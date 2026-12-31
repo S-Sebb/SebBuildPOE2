@@ -27,10 +27,9 @@ Components:
 from __future__ import annotations
 
 import math
-from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 from sebbuild_poe2.core import mechanics as mech
 
@@ -199,6 +198,8 @@ class AilmentTracker:
     #: supported skill (`data/poe2db_1.0/Ice_Bite_II.txt:65-88`). Kept `kw_only=True` so positional `AilmentTracker`
     #: construction never shifts, and defaulting to `None` preserves backward compatibility for legacy callers.
     ice_bite_source_skill: str | None = field(default=None, kw_only=True)
+    ignite_dur: float = field(default=5.0, kw_only=True)
+    shock_dur: float = field(default=8.0, kw_only=True)
 
     # Dynamic combat state
     unb_fury: float = 0.0
@@ -219,18 +220,23 @@ class AilmentTracker:
     last_hit_t: float = -1e9
     shroud_blind_start_t: float = -1e9
     shroud_blind_until_t: float = -1.0
+    shroud_blind_windows: list[tuple[float, float]] = field(default_factory=list)
 
     # Exact active `(start_t, end_t)` intervals (preventing retroactive uptime before a hit occurred!)
     chill_windows: list[tuple[float, float]] = field(default_factory=list)
     chilled_ground_windows: list[tuple[float, float]] = field(default_factory=list)
     freeze_windows: list[tuple[float, float]] = field(default_factory=list)
     player_freeze_windows: list[tuple[float, float]] = field(default_factory=list)
+    hit_rec_windows: list[tuple[float, float]] = field(default_factory=list)
+    player_chill_rec_windows: list[tuple[float, float]] = field(default_factory=list)
 
     # Rolling queues: (expiry_t, q_not_active) or (expiry_t, magnitude)
     shock_events: list[tuple[float, float]] = field(default_factory=_TrackedEventList)
     flam_events: list[tuple[float, float]] = field(default_factory=_TrackedEventList)
-    ignite_events: list[tuple[float, float]] = field(default_factory=list)
-    bleed_events: list[tuple[float, float, float]] = field(default_factory=list)  # (expiry_t, q_not_bleed, bleed_dps)
+    ignite_events: list[tuple[float, float, float]] = field(default_factory=list)  # (expiry_t, q_not_ig, start_t)
+    bleed_events: list[tuple[float, float, float, float]] = field(
+        default_factory=list
+    )  # (expiry_t, q_not_bl, bleed_dps, start_t)
     player_shock_rec_events: list[tuple[float, float]] = field(default_factory=list)
     player_ignite_rec_events: list[tuple[float, float]] = field(default_factory=list)
     crit_8s_events: list[tuple[float, float]] = field(default_factory=list)
@@ -241,6 +247,8 @@ class AilmentTracker:
     _flam_sum: float = field(default=0.0, init=False, repr=False, compare=False)
     _flam_list_ref: _TrackedEventList | None = field(default=None, init=False, repr=False, compare=False)
     _flam_ver: int = field(default=-1, init=False, repr=False, compare=False)
+    _flam_monotonic: bool = field(default=True, init=False, repr=False, compare=False)
+    _flam_last_ex: float = field(default=-1e18, init=False, repr=False, compare=False)
     _shock_qs: list[float] = field(default_factory=list, init=False, repr=False, compare=False)
     _shock_list_ref: _TrackedEventList | None = field(default=None, init=False, repr=False, compare=False)
     _shock_ver: int = field(default=-1, init=False, repr=False, compare=False)
@@ -248,20 +256,24 @@ class AilmentTracker:
     _shock_last_ex: float = field(default=-1e18, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        if isinstance(self.shock_events, _TrackedEventList):
-            ev = self.shock_events
-            self._shock_list_ref = ev
-            self._shock_ver = ev._ver
-            if ev:
-                self._shock_qs = [q for _, q in ev]
-                self._shock_monotonic = all(ev[i][0] <= ev[i + 1][0] for i in range(len(ev) - 1))
-                self._shock_last_ex = ev[-1][0]
-        if isinstance(self.flam_events, _TrackedEventList):
-            fl = self.flam_events
-            self._flam_list_ref = fl
-            self._flam_ver = fl._ver
-            if fl:
-                self._flam_sum = sum(m for _, m in fl)
+        if not isinstance(self.shock_events, _TrackedEventList):
+            self.shock_events = _TrackedEventList(self.shock_events)
+        if not isinstance(self.flam_events, _TrackedEventList):
+            self.flam_events = _TrackedEventList(self.flam_events)
+        ev = self.shock_events
+        self._shock_list_ref = ev
+        self._shock_ver = ev._ver
+        if ev:
+            self._shock_qs = [q for _, q in ev]
+            self._shock_monotonic = all(ev[i][0] <= ev[i + 1][0] for i in range(len(ev) - 1))
+            self._shock_last_ex = ev[-1][0]
+        fl = self.flam_events
+        self._flam_list_ref = fl
+        self._flam_ver = fl._ver
+        if fl:
+            self._flam_sum = sum(m for _, m in fl)
+            self._flam_monotonic = all(fl[i][0] <= fl[i + 1][0] for i in range(len(fl) - 1))
+            self._flam_last_ex = fl[-1][0]
 
     @classmethod
     def for_monster(cls, monster: mech.MonsterProfile, **kwargs: object) -> AilmentTracker:
@@ -275,133 +287,182 @@ class AilmentTracker:
 
     @staticmethod
     def _prune_ev_list(events: list, cutoff: float) -> None:
-        if events and events[0][0] <= cutoff:
-            if events[-1][0] <= cutoff:
+        """Out-of-order-safe queue prune: O(1)/slice when monotonic, exact filter otherwise."""
+        if not events:
+            return
+        n = len(events)
+        if n == 1:
+            if events[0][0] <= cutoff:
                 events.clear()
-                return
-            i = 1
-            n = len(events)
-            while i < n and events[i][0] <= cutoff:
-                i += 1
-            del events[:i]
+            return
+        prev_ex = events[0][0]
+        mono = True
+        has_exp = prev_ex <= cutoff
+        for j in range(1, n):
+            ex = events[j][0]
+            if ex < prev_ex:
+                mono = False
+            if ex <= cutoff:
+                has_exp = True
+            prev_ex = ex
+        if not has_exp:
+            return
+        if not mono:
+            events[:] = [e for e in events if e[0] > cutoff]
+            return
+        if events[-1][0] <= cutoff:
+            events.clear()
+            return
+        i = 1
+        while i < n and events[i][0] <= cutoff:
+            i += 1
+        del events[:i]
 
     def _prune(self, now_t: float) -> None:
+        if not self.shock_events and (not self._shock_monotonic or self._shock_qs or self._shock_last_ex > -1e17):
+            self._shock_qs.clear()
+            self._shock_monotonic = True
+            self._shock_last_ex = -1e18
+            self._shock_ver = self.shock_events._ver if self.shock_events is self._shock_list_ref else -1
+        if not self.flam_events and (not self._flam_monotonic or self._flam_sum != 0.0 or self._flam_last_ex > -1e17):
+            self._flam_sum = 0.0
+            self._flam_monotonic = True
+            self._flam_last_ex = -1e18
+            self._flam_ver = self.flam_events._ver if self.flam_events is self._flam_list_ref else -1
+        cutoff = now_t + 1e-9
+        # Direct short-circuit checks avoid generator/tuple allocations on every hit.
         if (
             now_t == self._last_pruned_t
             and self.shock_events is self._shock_list_ref
             and self.flam_events is self._flam_list_ref
             and self.shock_events._ver == self._shock_ver
             and self.flam_events._ver == self._flam_ver
+            and not self.ignite_events
+            and not self.bleed_events
+            and not self.player_shock_rec_events
+            and not self.player_ignite_rec_events
+            and not self.crit_8s_events
+            and not self.blind_events
         ):
             return
         self._last_pruned_t = now_t
-        cutoff = now_t + 1e-9
         ev = self.shock_events
-        if ev and ev[0][0] <= cutoff:
+        if ev:
             sh_synced = ev is self._shock_list_ref and ev._ver == self._shock_ver
-            if sh_synced and self._shock_monotonic and ev[-1][0] <= cutoff:
-                ev.clear()
-                self._shock_qs.clear()
-                self._shock_ver = ev._ver
-                self._shock_last_ex = -1e18
-            elif sh_synced and self._shock_monotonic:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                del ev[:i]
-                del self._shock_qs[:i]
-                self._shock_ver = ev._ver
+            if sh_synced and self._shock_monotonic:
+                if ev[0][0] <= cutoff:
+                    if ev[-1][0] <= cutoff:
+                        ev.clear()
+                        self._shock_qs.clear()
+                        self._shock_monotonic = True
+                        self._shock_ver = ev._ver
+                        self._shock_last_ex = -1e18
+                    else:
+                        i = 1
+                        n = len(ev)
+                        while i < n and ev[i][0] <= cutoff:
+                            i += 1
+                        del ev[:i]
+                        del self._shock_qs[:i]
+                        self._shock_ver = ev._ver
             else:
-                ev[:] = [e for e in ev if e[0] > cutoff]
-                self._shock_qs.clear()
+                if any(e[0] <= cutoff for e in ev):
+                    ev[:] = [e for e in ev if e[0] > cutoff]
+                    if ev is self._shock_list_ref:
+                        self._shock_qs = [q for _, q in ev]
+                        self._shock_monotonic = all(ev[i][0] <= ev[i + 1][0] for i in range(len(ev) - 1))
+                        self._shock_last_ex = ev[-1][0] if ev else -1e18
+                        self._shock_ver = ev._ver
+                    else:
+                        self._shock_qs.clear()
+                elif ev is self._shock_list_ref:
+                    self._shock_qs = [q for _, q in ev]
+                    self._shock_monotonic = all(ev[i][0] <= ev[i + 1][0] for i in range(len(ev) - 1))
+                    self._shock_last_ex = ev[-1][0]
+                    self._shock_ver = ev._ver
         ev = self.flam_events
-        if ev and ev[0][0] <= cutoff:
+        if ev:
             fl_synced = ev is self._flam_list_ref and ev._ver == self._flam_ver
-            if ev[-1][0] <= cutoff and fl_synced:
-                ev.clear()
-                self._flam_sum = 0.0
-                self._flam_ver = ev._ver
-            elif fl_synced:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                sub = 0.0
-                for j in range(i):
-                    sub += ev[j][1]
-                del ev[:i]
-                self._flam_sum -= sub
-                if self._flam_sum < 1.5:
+            if fl_synced and self._flam_monotonic:
+                if ev[0][0] <= cutoff:
+                    if ev[-1][0] <= cutoff:
+                        ev.clear()
+                        self._flam_sum = 0.0
+                        self._flam_monotonic = True
+                        self._flam_last_ex = -1e18
+                        self._flam_ver = ev._ver
+                    else:
+                        i = 1
+                        n = len(ev)
+                        while i < n and ev[i][0] <= cutoff:
+                            i += 1
+                        sub = 0.0
+                        for j in range(i):
+                            sub += ev[j][1]
+                        del ev[:i]
+                        self._flam_sum -= sub
+                        if self._flam_sum < 1.5:
+                            s = 0.0
+                            for _, m in ev:
+                                s += m
+                            self._flam_sum = s
+                        self._flam_ver = ev._ver
+            else:
+                if any(e[0] <= cutoff for e in ev):
+                    ev[:] = [e for e in ev if e[0] > cutoff]
+                if ev is self._flam_list_ref:
                     s = 0.0
-                    for _, m in ev:
-                        s += m
+                    mono = True
+                    prev_ex = -1e18
+                    for ex_fl, m_fl in ev:
+                        s += m_fl
+                        if ex_fl < prev_ex:
+                            mono = False
+                        prev_ex = ex_fl
                     self._flam_sum = s
-                self._flam_ver = ev._ver
-            else:
-                ev[:] = [e for e in ev if e[0] > cutoff]
-                self._flam_ver = -1
-        ev = self.ignite_events
-        if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
-                ev.clear()
-            else:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                del ev[:i]
-        ev_b = self.bleed_events
-        if ev_b and ev_b[0][0] <= cutoff:
-            self._prune_ev_list(ev_b, cutoff)
-        ev = self.player_shock_rec_events
-        if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
-                ev.clear()
-            else:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                del ev[:i]
-        ev = self.player_ignite_rec_events
-        if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
-                ev.clear()
-            else:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                del ev[:i]
-        ev = self.crit_8s_events
-        if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
-                ev.clear()
-            else:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                del ev[:i]
-        ev = self.blind_events
-        if ev and ev[0][0] <= cutoff:
-            if ev[-1][0] <= cutoff:
-                ev.clear()
-            else:
-                i = 1
-                n = len(ev)
-                while i < n and ev[i][0] <= cutoff:
-                    i += 1
-                del ev[:i]
+                    self._flam_monotonic = mono
+                    self._flam_last_ex = prev_ex
+                    self._flam_ver = ev._ver
+                else:
+                    self._flam_ver = -1
+        if self.ignite_events:
+            self._prune_ev_list(self.ignite_events, cutoff)
+        if self.bleed_events:
+            self._prune_ev_list(self.bleed_events, cutoff)
+        if self.player_shock_rec_events:
+            self._prune_ev_list(self.player_shock_rec_events, cutoff)
+        if self.player_ignite_rec_events:
+            self._prune_ev_list(self.player_ignite_rec_events, cutoff)
+        if self.crit_8s_events:
+            self._prune_ev_list(self.crit_8s_events, cutoff)
+        if self.blind_events:
+            self._prune_ev_list(self.blind_events, cutoff)
+
+    @staticmethod
+    def _record_recent_window(windows: list[tuple[float, float]], now_t: float) -> None:
+        end_t = now_t + 4.0
+        if windows and windows[-1][0] <= now_t <= windows[-1][1]:
+            if end_t > windows[-1][1]:
+                windows[-1] = (windows[-1][0], end_t)
+        else:
+            windows.append((now_t, end_t))
 
     def on_shroud_cast(self, now_t: float, *, applies_blind: bool = True, hits_target: bool = True) -> None:
         """Record a Shroud cast separating <=2.5m hit radius from <=8.0m Unique Blind radius."""
         if hits_target:
             self.last_hit_t = max(self.last_hit_t, now_t)
+            self._record_recent_window(self.hit_rec_windows, now_t)
         if applies_blind:
-            self.shroud_blind_start_t = now_t
-            self.shroud_blind_until_t = max(self.shroud_blind_until_t, now_t + self.blind_dur)
+            if self.shroud_blind_start_t <= -1e8 or now_t > self.shroud_blind_until_t:
+                self.shroud_blind_start_t = now_t
+            end_b = now_t + self.blind_dur
+            self.shroud_blind_until_t = max(self.shroud_blind_until_t, end_b)
+            wins_b = self.shroud_blind_windows
+            if wins_b and wins_b[-1][0] <= now_t <= wins_b[-1][1]:
+                if end_b > wins_b[-1][1]:
+                    wins_b[-1] = (wins_b[-1][0], end_b)
+            else:
+                wins_b.append((now_t, end_b))
 
     def _on_hit_group_pos(
         self,
@@ -419,6 +480,7 @@ class AilmentTracker:
         bleed_chance_override: float | None,
         enemy_moving: bool,
         source_skill: str | None = None,
+        ignite_dur_override: float | None = None,
     ) -> None:
         self._prune(now_t)
         n_h = int(n_hits)
@@ -428,6 +490,7 @@ class AilmentTracker:
         is_player = flags.is_player
         if is_player:
             self.last_hit_t = max(self.last_hit_t, now_t)
+            self._record_recent_window(self.hit_rec_windows, now_t)
             if p_hit_crit > 0.0:
                 self.last_crit_t = max(self.last_crit_t, now_t)
                 if self.track_crit_8s:
@@ -508,8 +571,9 @@ class AilmentTracker:
                         cw[-1] = (cw[-1][0], c_end)
                 else:
                     cw.append((now_t, c_end))
-                if is_player and now_t > self.last_player_chill_t:
-                    self.last_player_chill_t = now_t
+                if is_player:
+                    self.last_player_chill_t = max(self.last_player_chill_t, now_t)
+                    self._record_recent_window(self.player_chill_rec_windows, now_t)
 
         # 3. Shock (`core.mechanics.shock_chance`: `min(1, SHOCK_CHANCE_MULTIPLIER * (light / thresh) * mult)`, rolling 8.0s)
         p_sh_1 = 0.0
@@ -518,7 +582,7 @@ class AilmentTracker:
             p_sh_1 = min(p_sh_1, 1.0)
             if p_sh_1 > 0.0:
                 q_sh = (1.0 - p_sh_1) ** n_h
-                ex_sh = now_t + 8.0
+                ex_sh = now_t + self.shock_dur
                 sh_ev = self.shock_events
                 sh_qs = self._shock_qs
                 sh_synced = sh_ev is self._shock_list_ref and sh_ev._ver == self._shock_ver
@@ -580,17 +644,24 @@ class AilmentTracker:
                 if flam_ev and flam_ev[-1][0] == ex_fl:
                     flam_ev[-1] = (ex_fl, flam_ev[-1][1] + fl_add)
                 else:
+                    if ex_fl < self._flam_last_ex:
+                        self._flam_monotonic = False
+                    else:
+                        self._flam_last_ex = ex_fl
                     flam_ev.append((ex_fl, fl_add))
                 if fl_synced:
                     self._flam_sum += fl_add
                     self._flam_ver = flam_ev._ver
                 if q_ig < 1.0 - 1e-12:
-                    ex_ig = now_t + 5.0
+                    eff_ig_dur = (
+                        self.ignite_dur if ignite_dur_override is None else max(0.05, float(ignite_dur_override))
+                    )
+                    ex_ig = now_t + eff_ig_dur
                     ig_ev = self.ignite_events
-                    if ig_ev and ig_ev[-1][0] == ex_ig:
-                        ig_ev[-1] = (ex_ig, ig_ev[-1][1] * q_ig)
+                    if ig_ev and ig_ev[-1][0] == ex_ig and len(ig_ev[-1]) == 3 and ig_ev[-1][2] == now_t:
+                        ig_ev[-1] = (ex_ig, ig_ev[-1][1] * q_ig, now_t)
                     else:
-                        ig_ev.append((ex_ig, q_ig))
+                        ig_ev.append((ex_ig, q_ig, now_t))
                     if is_player:
                         self.last_player_ignite_t = max(self.last_player_ignite_t, now_t)
                         if self.track_echoing:
@@ -607,9 +678,10 @@ class AilmentTracker:
             p_b = max(0.0, min(1.0, p_bleed))
             q_b = (1.0 - p_b) ** n_h
             agg_mult = mech.BLEED_AGGRAVATED_MULT if (self.bleed_aggravated or enemy_moving) else 1.0
-            bleed_dps = per_phys * mech.BLEED_BASE_DPS_FRAC * self.bleed_mag_mult * self.bleed_faster_mult * agg_mult
-            bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-            self.bleed_events.append((now_t + bleed_dur, q_b, bleed_dps))
+            eff_faster = max(0.1, self.bleed_faster_mult)
+            bleed_dps = per_phys * mech.BLEED_BASE_DPS_FRAC * self.bleed_mag_mult * eff_faster * agg_mult
+            bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / eff_faster
+            self.bleed_events.append((now_t + bleed_dur, q_b, bleed_dps, now_t))
 
         # 6. Rolling 4.0s on-hit Blind
         if flags.can_blind and self.blind_chance_on_hit > 0.0:
@@ -644,6 +716,7 @@ class AilmentTracker:
         bleed_chance_override: float | None = None,
         enemy_moving: bool = False,
         source_skill: str | None = None,
+        ignite_dur_override: float | None = None,
     ) -> None:
         """Process one group of hits with full PoE2 1.0 ailment, Bleed, Blind & Herald self-chain rules."""
         self._on_hit_group_pos(
@@ -661,6 +734,7 @@ class AilmentTracker:
             bleed_chance_override,
             enemy_moving,
             source_skill,
+            ignite_dur_override,
         )
 
     def on_hits(
@@ -776,12 +850,14 @@ class AilmentTracker:
 
     # --- Read-only PR #16 fast-path probability & piecewise-constant integration ---
     @staticmethod
-    def _queue_prob(events: list[tuple[float, float]], now_t: float, dur: float) -> float:
+    def _queue_prob(events: Sequence[tuple[Any, ...]], now_t: float, dur: float) -> float:
         if not events:
             return 0.0
         q_tot = 1.0
-        for ex, q in reversed(events):
-            if (ex - dur) - 1e-9 <= now_t < ex - 1e-9:
+        for ev_t in reversed(events):
+            ex, q = ev_t[0], ev_t[1]
+            st = ev_t[2] if len(ev_t) >= 3 else (ex - dur)
+            if st - 1e-9 <= now_t < ex - 1e-9:
                 if q == 0.0:
                     return 1.0
                 q_tot *= q
@@ -790,76 +866,13 @@ class AilmentTracker:
         return 1.0 - q_tot
 
     @staticmethod
-    def _integrate_queue(events: list[tuple[float, float]], dur: float, t_start: float, t_end: float) -> float:
-        dt = t_end - t_start
-        if dt <= 1e-12 or not events:
-            return 0.0
-        lo_ex, hi_st = t_start + 5e-10, t_end + 2e-9
-        full_st, full_ex = t_start - 2e-9, t_end + 2e-9
-        last_ex, last_q = events[-1]
-        if last_q == 0.0 and last_ex >= full_ex and (last_ex - dur) <= full_st:
-            return dt
-        cut_lo, cut_hi = t_start + 1e-12, t_end - 1e-12
-        base_q = 1.0
-        partial: list[tuple[float, float, float]] = []
-        cuts: list[float] | None = None
-        for ex, q in events:
-            if ex <= lo_ex:
-                continue
-            st = ex - dur
-            if st >= hi_st:
-                continue
-            if st <= full_st and ex >= full_ex:
-                base_q *= q
-                if base_q == 0.0:
-                    return dt
-            else:
-                partial.append((st, ex, q))
-                if cut_lo < st < cut_hi:
-                    if cuts is None:
-                        cuts = [t_start, t_end, st]
-                    else:
-                        cuts.append(st)
-                if cut_lo < ex < cut_hi:
-                    if cuts is None:
-                        cuts = [t_start, t_end, ex]
-                    else:
-                        cuts.append(ex)
-        if not partial:
-            return dt * (1.0 - base_q)
-        if cuts is None:
-            m = 0.5 * (t_start + t_end)
-            q_tot = base_q
-            for st, ex, q in partial:
-                if st - 1e-9 <= m < ex - 1e-9:
-                    q_tot *= q
-            return dt * (1.0 - q_tot)
-        cuts.sort()
-        total = 0.0
-        prev = cuts[0]
-        for cur in cuts[1:]:
-            w = cur - prev
-            if w > 1e-12:
-                m = 0.5 * (prev + cur)
-                q_tot = base_q
-                for st, ex, q in partial:
-                    if st - 1e-9 <= m < ex - 1e-9:
-                        q_tot *= q
-                total += w * (1.0 - q_tot)
-            prev = cur
-        return total
-
-    @staticmethod
-    def _integrate_two_queues(
-        ev1: list[tuple[float, float]],
-        dur1: float,
-        ev2: list[tuple[float, float]],
-        dur2: float,
+    def _integrate_queues(
+        queues: tuple[tuple[Sequence[tuple[Any, ...]], float], ...],
         t_start: float,
         t_end: float,
     ) -> float:
         dt = t_end - t_start
-        if dt <= 1e-12 or (not ev1 and not ev2):
+        if dt <= 1e-12 or not any(ev for ev, _ in queues):
             return 0.0
         lo_ex, hi_st = t_start + 5e-10, t_end + 2e-9
         full_st, full_ex = t_start - 2e-9, t_end + 2e-9
@@ -867,11 +880,19 @@ class AilmentTracker:
         base_q = 1.0
         partial: list[tuple[float, float, float]] = []
         cuts: list[float] | None = None
-        for events, dur in ((ev1, dur1), (ev2, dur2)):
-            for ex, q in events:
+        for events, dur in queues:
+            if not events:
+                continue
+            last_ev = events[-1]
+            last_ex, last_q = last_ev[0], last_ev[1]
+            last_st = last_ev[2] if len(last_ev) >= 3 else (last_ex - dur)
+            if last_q == 0.0 and last_ex >= full_ex and last_st <= full_st:
+                return dt
+            for ev_t in events:
+                ex, q = ev_t[0], ev_t[1]
                 if ex <= lo_ex:
                     continue
-                st = ex - dur
+                st = ev_t[2] if len(ev_t) >= 3 else (ex - dur)
                 if st >= hi_st:
                     continue
                 if st <= full_st and ex >= full_ex:
@@ -914,6 +935,22 @@ class AilmentTracker:
             prev = cur
         return total
 
+    @classmethod
+    def _integrate_queue(cls, events: list[tuple[float, float]], dur: float, t_start: float, t_end: float) -> float:
+        return cls._integrate_queues(((events, dur),), t_start, t_end)
+
+    @classmethod
+    def _integrate_two_queues(
+        cls,
+        ev1: list[tuple[float, float]],
+        dur1: float,
+        ev2: list[tuple[float, float]],
+        dur2: float,
+        t_start: float,
+        t_end: float,
+    ) -> float:
+        return cls._integrate_queues(((ev1, dur1), (ev2, dur2)), t_start, t_end)
+
     def _shock_prob_fast(self, now_t: float) -> float:
         ev = self.shock_events
         if not ev:
@@ -923,15 +960,15 @@ class AilmentTracker:
             and ev is self._shock_list_ref
             and ev._ver == self._shock_ver
             and ev[0][0] - 1e-9 > now_t
-            and (ev[-1][0] - 8.0) - 1e-9 <= now_t
+            and (ev[-1][0] - self.shock_dur) - 1e-9 <= now_t
         ):
             return 1.0 - _MATH_PROD(self._shock_qs)
-        return self._queue_prob(ev, now_t, 8.0)
+        return self._queue_prob(ev, now_t, self.shock_dur)
 
     def ailment_probs(self, now_t: float) -> tuple[float, float]:
         return (
             self._shock_prob_fast(now_t),
-            self._queue_prob(self.ignite_events, now_t, 5.0),
+            self._queue_prob(self.ignite_events, now_t, self.ignite_dur),
         )
 
     def bleed_prob(self, now_t: float) -> float:
@@ -940,8 +977,10 @@ class AilmentTracker:
             return 0.0
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
         q_tot = 1.0
-        for ex, q, _ in self.bleed_events:
-            if (ex - bleed_dur) - 1e-9 <= now_t < ex - 1e-9:
+        for ev_b in self.bleed_events:
+            ex, q = ev_b[0], ev_b[1]
+            st = ev_b[3] if len(ev_b) >= 4 else (ex - bleed_dur)
+            if st - 1e-9 <= now_t < ex - 1e-9:
                 q_tot *= q
                 if q_tot == 0.0:
                     return 1.0
@@ -953,7 +992,9 @@ class AilmentTracker:
         if not ev_b:
             return 0.0
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
-        active = [(q, dps) for ex, q, dps in ev_b if (ex - bleed_dur) - 1e-9 <= now_t < ex - 1e-9]
+        active = [
+            (e[1], e[2]) for e in ev_b if (e[3] if len(e) >= 4 else (e[0] - bleed_dur)) - 1e-9 <= now_t < e[0] - 1e-9
+        ]
         n = len(active)
         if n == 0:
             return 0.0
@@ -1037,13 +1078,16 @@ class AilmentTracker:
         for events, dur in prob_queues:
             if not events:
                 continue
-            last_ex, last_q = events[-1]
-            if last_q == 0.0 and last_ex >= full_ex and (last_ex - dur) <= full_st:
+            last_ev = events[-1]
+            last_ex, last_q = last_ev[0], last_ev[1]
+            last_st = last_ev[2] if len(last_ev) >= 3 else (last_ex - dur)
+            if last_q == 0.0 and last_ex >= full_ex and last_st <= full_st:
                 return dt
-            for ex, q in events:
+            for ev_t in events:
+                ex, q = ev_t[0], ev_t[1]
                 if ex <= lo_ex:
                     continue
-                st = ex - dur
+                st = ev_t[2] if len(ev_t) >= 3 else (ex - dur)
                 if st >= hi_st:
                     continue
                 if q == 0.0 and st <= full_st and ex >= full_ex:
@@ -1123,14 +1167,22 @@ class AilmentTracker:
         return self._queue_prob(ev, now_t, 8.0)
 
     def echoing_probs(self, now_t: float) -> tuple[float, float, float]:
-        p_ch = 1.0 if (self.last_player_chill_t <= now_t and (now_t - self.last_player_chill_t) <= 4.0 + 1e-9) else 0.0
+        if self.player_chill_rec_windows:
+            p_ch = 1.0 if self._in_any_window(self.player_chill_rec_windows, now_t) else 0.0
+        else:
+            p_ch = (
+                1.0 if (self.last_player_chill_t <= now_t and (now_t - self.last_player_chill_t) <= 4.0 + 1e-9) else 0.0
+            )
         p_sh = self._queue_prob(self.player_shock_rec_events, now_t, 4.0)
         p_ig = self._queue_prob(self.player_ignite_rec_events, now_t, 4.0)
         return p_ch, p_sh, p_ig
 
     def blind_probs(self, now_t: float) -> tuple[float, float, float]:
         p_on_hit = self._queue_prob(self.blind_events, now_t, self.blind_dur)
-        p_shroud = 1.0 if (self.shroud_blind_start_t <= now_t < self.shroud_blind_until_t - 1e-9) else 0.0
+        if self.shroud_blind_windows:
+            p_shroud = 1.0 if self._in_any_window(self.shroud_blind_windows, now_t) else 0.0
+        else:
+            p_shroud = 1.0 if (self.shroud_blind_start_t <= now_t < self.shroud_blind_until_t - 1e-9) else 0.0
         return (1.0 if p_shroud >= 1.0 else p_on_hit), p_on_hit, p_shroud
 
     def blind_evasion_mult(self, now_t: float) -> float:
@@ -1140,6 +1192,8 @@ class AilmentTracker:
         return 1.0 - p_bl * less_frac
 
     def hit_recently(self, now_t: float) -> bool:
+        if self.hit_rec_windows:
+            return self._in_any_window(self.hit_rec_windows, now_t)
         return bool(self.last_hit_t <= now_t and (now_t - self.last_hit_t) <= 4.0 + 1e-9)
 
     def integrate_combat_uptimes(self, t_start: float, t_end: float) -> tuple[float, float]:
@@ -1148,74 +1202,108 @@ class AilmentTracker:
         if dt <= 1e-12:
             return 0.0, 0.0
         cut_lo, cut_hi = t_start + 1e-12, t_end - 1e-12
-        a_lh = self.last_hit_t
-        if a_lh <= -1e8:
-            agile_rec = 0.0
+        if self.hit_rec_windows:
+            agile_rec = self._integrate_windows_union(self.hit_rec_windows, t_start, t_end)
         else:
-            b_lh = a_lh + 4.0
-            if b_lh <= t_start - 2e-9 or a_lh >= t_end + 2e-9:
+            a_lh = self.last_hit_t
+            if a_lh <= -1e8:
                 agile_rec = 0.0
-            elif a_lh <= t_start - 2e-9 and b_lh >= t_end + 2e-9:
-                agile_rec = dt
             else:
-                pts = [t_start]
-                if cut_lo < a_lh < cut_hi:
-                    pts.append(a_lh)
-                if cut_lo < b_lh < cut_hi:
-                    pts.append(b_lh)
-                pts.append(t_end)
-                agile_rec = 0.0
-                for i in range(len(pts) - 1):
-                    u, v = pts[i], pts[i + 1]
-                    w = v - u
-                    m = 0.5 * (u + v)
-                    if w > 1e-12 and a_lh <= m and (m - a_lh) <= 4.0 + 1e-9:
-                        agile_rec += w
+                b_lh = a_lh + 4.0
+                if b_lh <= t_start - 2e-9 or a_lh >= t_end + 2e-9:
+                    agile_rec = 0.0
+                elif a_lh <= t_start - 2e-9 and b_lh >= t_end + 2e-9:
+                    agile_rec = dt
+                else:
+                    pts = [t_start]
+                    if cut_lo < a_lh < cut_hi:
+                        pts.append(a_lh)
+                    if cut_lo < b_lh < cut_hi:
+                        pts.append(b_lh)
+                    pts.append(t_end)
+                    agile_rec = 0.0
+                    for i in range(len(pts) - 1):
+                        u, v = pts[i], pts[i + 1]
+                        w = v - u
+                        m = 0.5 * (u + v)
+                        if w > 1e-12 and a_lh <= m and (m - a_lh) <= 4.0 + 1e-9:
+                            agile_rec += w
 
-        sh_a, sh_b = self.shroud_blind_start_t, self.shroud_blind_until_t
-        has_sh = sh_a > -1e8 and sh_b > sh_a
-        if not self.blind_events:
-            if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
-                blind_total = 0.0
-            elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
-                blind_total = dt
+        if self.shroud_blind_windows:
+            blind_shroud = self._integrate_windows_union(self.shroud_blind_windows, t_start, t_end)
+            if not self.blind_events:
+                blind_total = blind_shroud
             else:
-                pts = [t_start]
-                if cut_lo < sh_a < cut_hi:
-                    pts.append(sh_a)
-                if cut_lo < sh_b < cut_hi:
-                    pts.append(sh_b)
-                pts.append(t_end)
-                if len(pts) == 4 and pts[1] > pts[2]:
-                    pts[1], pts[2] = pts[2], pts[1]
-                blind_total = 0.0
-                for i in range(len(pts) - 1):
-                    u, v = pts[i], pts[i + 1]
-                    w = v - u
-                    if w > 1e-12 and sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
-                        blind_total += w
-        else:
-            blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
-            if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
-                blind_total = blind_on_hit
-            elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
-                blind_total = dt
-            else:
-                pts = [t_start]
-                if cut_lo < sh_a < cut_hi:
-                    pts.append(sh_a)
-                if cut_lo < sh_b < cut_hi:
-                    pts.append(sh_b)
-                pts.append(t_end)
-                blind_total = 0.0
-                for i in range(len(pts) - 1):
-                    u, v = pts[i], pts[i + 1]
-                    w = v - u
-                    if w > 1e-12:
-                        if sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
-                            blind_total += w
+                clipped_sh = [
+                    (max(t_start, a), min(t_end, b))
+                    for a, b in self.shroud_blind_windows
+                    if b > t_start + 1e-12 and a < t_end - 1e-12
+                ]
+                if not clipped_sh:
+                    blind_total = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
+                else:
+                    clipped_sh.sort()
+                    merged_sh: list[tuple[float, float]] = [clipped_sh[0]]
+                    for a, b in clipped_sh[1:]:
+                        if a <= merged_sh[-1][1] + 1e-12:
+                            if b > merged_sh[-1][1]:
+                                merged_sh[-1] = (merged_sh[-1][0], b)
                         else:
-                            blind_total += self._integrate_queue(self.blind_events, self.blind_dur, u, v)
+                            merged_sh.append((a, b))
+                    blind_total = 0.0
+                    cursor = t_start
+                    for a, b in merged_sh:
+                        if a > cursor + 1e-12:
+                            blind_total += self._integrate_queue(self.blind_events, self.blind_dur, cursor, a)
+                        blind_total += max(0.0, b - a)
+                        cursor = b
+                    if t_end > cursor + 1e-12:
+                        blind_total += self._integrate_queue(self.blind_events, self.blind_dur, cursor, t_end)
+        else:
+            sh_a, sh_b = self.shroud_blind_start_t, self.shroud_blind_until_t
+            has_sh = sh_a > -1e8 and sh_b > sh_a
+            if not self.blind_events:
+                if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
+                    blind_total = 0.0
+                elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
+                    blind_total = dt
+                else:
+                    pts = [t_start]
+                    if cut_lo < sh_a < cut_hi:
+                        pts.append(sh_a)
+                    if cut_lo < sh_b < cut_hi:
+                        pts.append(sh_b)
+                    pts.append(t_end)
+                    if len(pts) == 4 and pts[1] > pts[2]:
+                        pts[1], pts[2] = pts[2], pts[1]
+                    blind_total = 0.0
+                    for i in range(len(pts) - 1):
+                        u, v = pts[i], pts[i + 1]
+                        w = v - u
+                        if w > 1e-12 and sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
+                            blind_total += w
+            else:
+                blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
+                if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
+                    blind_total = blind_on_hit
+                elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
+                    blind_total = dt
+                else:
+                    pts = [t_start]
+                    if cut_lo < sh_a < cut_hi:
+                        pts.append(sh_a)
+                    if cut_lo < sh_b < cut_hi:
+                        pts.append(sh_b)
+                    pts.append(t_end)
+                    blind_total = 0.0
+                    for i in range(len(pts) - 1):
+                        u, v = pts[i], pts[i + 1]
+                        w = v - u
+                        if w > 1e-12:
+                            if sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
+                                blind_total += w
+                            else:
+                                blind_total += self._integrate_queue(self.blind_events, self.blind_dur, u, v)
         return agile_rec, blind_total
 
     def integrate_uptimes(self, t_start: float, t_end: float) -> dict[str, float]:
@@ -1287,23 +1375,31 @@ class AilmentTracker:
             if self.player_freeze_windows
             else (_window_strict(self.freeze_start_t, self.freeze_until_t) if self.frozen_by_player else 0.0)
         )
-        agile_rec = _window_recent(self.last_hit_t) if self.last_hit_t > -1e8 else 0.0
-        echoing_frost = _window_recent(self.last_player_chill_t) if self.last_player_chill_t > -1e8 else 0.0
+        agile_rec = (
+            self._integrate_windows_union(self.hit_rec_windows, t_start, t_end)
+            if self.hit_rec_windows
+            else (_window_recent(self.last_hit_t) if self.last_hit_t > -1e8 else 0.0)
+        )
+        echoing_frost = (
+            self._integrate_windows_union(self.player_chill_rec_windows, t_start, t_end)
+            if self.player_chill_rec_windows
+            else (_window_recent(self.last_player_chill_t) if self.last_player_chill_t > -1e8 else 0.0)
+        )
         crashing_wave = self._integrate_queue(self.crit_8s_events, 8.0, t_start, t_end)
         echoing_thunder = self._integrate_queue(self.player_shock_rec_events, 4.0, t_start, t_end)
         echoing_flames = self._integrate_queue(self.player_ignite_rec_events, 4.0, t_start, t_end)
         bleed_dur = mech.BLEED_DURATION_MONSTER_S * max(0.1, self.bleed_dur_mult) / max(0.1, self.bleed_faster_mult)
         if self.bleed_events:
-            bleed_q = [(ex, q) for ex, q, _ in self.bleed_events]
+            bleed_q = [(e[0], e[1], e[3] if len(e) >= 4 else (e[0] - bleed_dur)) for e in self.bleed_events]
             bleed_u = self._integrate_queue(bleed_q, bleed_dur, t_start, t_end)
-            prob_queues: list[tuple[Sequence[tuple[float, float]], float]] = [
-                (self.shock_events, 8.0),
-                (self.ignite_events, 5.0),
+            prob_queues: list[tuple[Sequence[tuple[float, ...]], float]] = [
+                (self.shock_events, self.shock_dur),
+                (self.ignite_events, self.ignite_dur),
                 (bleed_q, bleed_dur),
             ]
         else:
             bleed_u = 0.0
-            prob_queues = [(self.shock_events, 8.0), (self.ignite_events, 5.0)]
+            prob_queues = [(self.shock_events, self.shock_dur), (self.ignite_events, self.ignite_dur)]
 
         # True joint probability union `∫ 1 - q_chill * q_cg * q_freeze * q_shock * q_ignite * q_bleed dt`
         certain_ail_wins = [*self.chill_windows, *self.chilled_ground_windows, *self.freeze_windows]
@@ -1314,34 +1410,67 @@ class AilmentTracker:
             t_end,
         )
 
-        sh_a, sh_b = self.shroud_blind_start_t, self.shroud_blind_until_t
-        has_sh = sh_a > -1e8 and sh_b > sh_a
-        blind_shroud = _window_strict(sh_a, sh_b) if has_sh else 0.0
-        if not self.blind_events:
-            blind_on_hit = 0.0
-            blind_total = blind_shroud
-        else:
-            blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
-            if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
-                blind_total = blind_on_hit
-            elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
-                blind_total = dt
+        if self.shroud_blind_windows:
+            blind_shroud = self._integrate_windows_union(self.shroud_blind_windows, t_start, t_end)
+            if not self.blind_events:
+                blind_on_hit = 0.0
+                blind_total = blind_shroud
             else:
-                pts = [t_start]
-                if cut_lo < sh_a < cut_hi:
-                    pts.append(sh_a)
-                if cut_lo < sh_b < cut_hi:
-                    pts.append(sh_b)
-                pts.append(t_end)
-                blind_total = 0.0
-                for i in range(len(pts) - 1):
-                    u, v = pts[i], pts[i + 1]
-                    w = v - u
-                    if w > 1e-12:
-                        if sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
-                            blind_total += w
+                blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
+                clipped_sh = [
+                    (max(t_start, a), min(t_end, b))
+                    for a, b in self.shroud_blind_windows
+                    if b > t_start + 1e-12 and a < t_end - 1e-12
+                ]
+                if not clipped_sh:
+                    blind_total = blind_on_hit
+                else:
+                    clipped_sh.sort()
+                    merged_sh = [clipped_sh[0]]
+                    for a, b in clipped_sh[1:]:
+                        if a <= merged_sh[-1][1] + 1e-12:
+                            if b > merged_sh[-1][1]:
+                                merged_sh[-1] = (merged_sh[-1][0], b)
                         else:
-                            blind_total += self._integrate_queue(self.blind_events, self.blind_dur, u, v)
+                            merged_sh.append((a, b))
+                    blind_total = 0.0
+                    cursor = t_start
+                    for a, b in merged_sh:
+                        if a > cursor + 1e-12:
+                            blind_total += self._integrate_queue(self.blind_events, self.blind_dur, cursor, a)
+                        blind_total += max(0.0, b - a)
+                        cursor = b
+                    if t_end > cursor + 1e-12:
+                        blind_total += self._integrate_queue(self.blind_events, self.blind_dur, cursor, t_end)
+        else:
+            sh_a, sh_b = self.shroud_blind_start_t, self.shroud_blind_until_t
+            has_sh = sh_a > -1e8 and sh_b > sh_a
+            blind_shroud = _window_strict(sh_a, sh_b) if has_sh else 0.0
+            if not self.blind_events:
+                blind_on_hit = 0.0
+                blind_total = blind_shroud
+            else:
+                blind_on_hit = self._integrate_queue(self.blind_events, self.blind_dur, t_start, t_end)
+                if not has_sh or sh_b <= t_start - 2e-9 or sh_a >= t_end + 2e-9:
+                    blind_total = blind_on_hit
+                elif sh_a <= t_start - 2e-9 and sh_b >= t_end + 2e-9:
+                    blind_total = dt
+                else:
+                    pts = [t_start]
+                    if cut_lo < sh_a < cut_hi:
+                        pts.append(sh_a)
+                    if cut_lo < sh_b < cut_hi:
+                        pts.append(sh_b)
+                    pts.append(t_end)
+                    blind_total = 0.0
+                    for i in range(len(pts) - 1):
+                        u, v = pts[i], pts[i + 1]
+                        w = v - u
+                        if w > 1e-12:
+                            if sh_a <= 0.5 * (u + v) < sh_b - 1e-9:
+                                blind_total += w
+                            else:
+                                blind_total += self._integrate_queue(self.blind_events, self.blind_dur, u, v)
 
         return {
             "biting_frost": biting_frost,
@@ -1405,71 +1534,41 @@ class SustainLedgerReport:
     energy_residual: float
     is_sustainable: bool
 
-
-class FixedStepLeech:
-    """Strongest one-second instance on an integer tick clock (Keywords.txt:412–422,456–466).
-
-    Hits land at tick boundaries. A newer, stronger hit outlasts every weaker
-    active hit, so only decreasing rates with increasing expiries need storage.
-    """
-
-    def __init__(self, ticks_per_second: int):
-        self.duration = ticks_per_second
-        self.active: deque[tuple[int, float]] = deque()
-
-    def hit(self, tick: int, amount: float) -> None:
-        if amount <= 0:
-            return
-        active = self.active
-        while active and active[-1][1] <= amount:
-            active.pop()
-        active.append((tick + self.duration, amount))
-
-    def rate(self, tick: int) -> float:
-        active = self.active
-        while active and active[0][0] <= tick:
-            active.popleft()
-        return active[0][1] if active else 0.0
-
-    def clear(self) -> None:
-        self.active.clear()
-
-
-def advance_mana_leech(
-    active: list[tuple[float, float]],
-    start: float,
-    end: float,
-    missing: float,
-    regen: float,
-    flask_end: float,
-    flask_rate: float,
-) -> float:
-    """Return effective leech and expire instances on a campaign mana step.
-
-    Keywords.txt:456–466. Only the strongest instance applies. Split at its
-    expiry and at flask expiry, and discard every instance on filling mana.
-    """
-    gain = 0.0
-    now = start
-    while active and now < end:
-        if missing <= 1e-9:
-            active.clear()
-            break
-        active[:] = [(t, value) for t, value in active if t > now]
-        if not active:
-            break
-        expiry, rate = max(active, key=lambda x: x[1])
-        until = min(expiry, end, flask_end if flask_end > now else end)
-        total = rate + regen + (flask_rate if flask_end > now else 0.0)
-        if total <= 0.0:
-            now = until
-            continue
-        duration = min(until - now, missing / total)
-        gain += duration * rate
-        missing -= duration * total
-        now = until
-    active[:] = [(t, value) for t, value in active if t > end and missing > 1e-9]
-    return gain
+    @classmethod
+    def from_blood_report(
+        cls,
+        rep: Any,
+        pool_max: float,
+        *,
+        min_pool_pct_gate: float = 0.0,
+        allow_oom: bool = False,
+    ) -> SustainLedgerReport:
+        pmax = max(1.0, float(pool_max))
+        min_p = float(rep.min_pool)
+        end_p = float(rep.end_pool)
+        min_pct_exact = 100.0 * min_p / pmax
+        end_pct_exact = 100.0 * end_p / pmax
+        oom = int(rep.oom_events)
+        deficit = float(rep.total_drain_deficit)
+        sustainable = (allow_oom or (oom == 0 and deficit <= 1e-9)) and (min_pct_exact >= float(min_pool_pct_gate))
+        return cls(
+            pool_max=pmax,
+            min_pool=min_p,
+            end_pool=end_p,
+            min_pct_exact=min_pct_exact,
+            end_pct_exact=end_pct_exact,
+            oom_events=oom,
+            total_spent=float(rep.total_spent),
+            total_drain_deficit=deficit,
+            total_regen_effective=float(rep.total_regen_effective),
+            total_leech_effective=float(rep.total_leech_effective),
+            total_instant_leech=float(rep.total_instant_leech),
+            total_recoup_effective=float(rep.total_recoup_effective),
+            total_on_hit_effective=float(rep.total_on_hit_effective),
+            total_flask_effective=float(rep.total_flask_effective),
+            energy_residual=float(rep.energy_residual),
+            is_sustainable=sustainable,
+        )
 
 
 class LeechSustainLedger:
@@ -1493,6 +1592,9 @@ class LeechSustainLedger:
         pct_regen_per_s: float = 0.0,
         regen_rate_mult: float = 1.0,
         recovery_rate_mult: float = 1.0,
+        regen_eff_mult: float | None = None,
+        regen_pool_max: float | None = None,
+        non_regen_recovery_s: float = 0.0,
         drain_s: float = 0.0,
         leech_pct: float = 0.0,
         leech_amount_mult: float = 1.0,
@@ -1508,6 +1610,8 @@ class LeechSustainLedger:
         start_pool: float | None = None,
     ) -> None:
         self.pool_max = max(1.0, float(pool_max))
+        self.regen_pool_max = self.pool_max if regen_pool_max is None else max(0.0, float(regen_pool_max))
+        self.non_regen_recovery_s = max(0.0, float(non_regen_recovery_s))
         self.cur = self.pool_max if start_pool is None else max(0.0, min(self.pool_max, float(start_pool)))
         self.start_pool = self.cur
         self.min_pool = self.cur
@@ -1518,20 +1622,18 @@ class LeechSustainLedger:
         self.pct_regen_per_s = float(pct_regen_per_s)
         self.regen_rate_mult = max(0.0, float(regen_rate_mult))
         self.recovery_rate_mult = max(0.0, float(recovery_rate_mult))
+        self.regen_eff_mult = None if regen_eff_mult is None else max(0.0, float(regen_eff_mult))
         self.drain_s = max(0.0, float(drain_s))
 
         self.leech_pct = max(0.0, float(leech_pct))
         self.leech_amount_mult = max(0.0, float(leech_amount_mult))
         self.leech_rate_mult = max(0.01, float(leech_rate_mult))
-        self.instant_leech_frac = max(0.0, min(1.0, float(instant_leech_frac)))
+        _inst_raw = float(instant_leech_frac)
+        if not math.isfinite(_inst_raw):
+            raise ValueError(f"instant_leech_frac must be finite, got {instant_leech_frac!r}")
+        self.instant_leech_frac = max(0.0, min(1.0, _inst_raw))
         self.monster_level = int(monster_level)
         self._leech_res_mod = max(1.0 - mech.monster_leech_resistance(self.monster_level), 0.0)
-        self._regen_per_s = max(
-            0.0,
-            (self.flat_regen_s + self.pool_max * (self.pct_regen_per_s / 100.0))
-            * self.regen_rate_mult
-            * self.recovery_rate_mult,
-        )
         self.vaal_pact = bool(vaal_pact)
         self.recoup_duration_s = max(0.1, float(recoup_duration_s))
 
@@ -1557,9 +1659,18 @@ class LeechSustainLedger:
 
     @property
     def regen_per_s(self) -> float:
-        """Exact PoE2 1.0 combined regen: `(flat + pool_max * pct) * regen_rate_mult * recovery_rate_mult`."""
-        base_combined = self.flat_regen_s + self.pool_max * (self.pct_regen_per_s / 100.0)
-        return max(0.0, base_combined * self.regen_rate_mult * self.recovery_rate_mult)
+        """Exact PoE2 1.0 combined regen + pre-scaled non-regen recovery.
+
+        Uses explicit `regen_eff_mult` when supplied (exact PoB2 `CalcDefence.lua:1740-1755` additive INC bucket),
+        else multiplies `regen_rate_mult * recovery_rate_mult` (exact MORE recovery rate, e.g. Hale Heart 1.50x).
+        `non_regen_recovery_s` (e.g. Time of Need, Dustbloom) is added un-scaled by regen/recovery mults.
+        """
+        base_combined = self.flat_regen_s + self.regen_pool_max * (self.pct_regen_per_s / 100.0)
+        if self.regen_eff_mult is not None:
+            eff_m = self.regen_eff_mult
+        else:
+            eff_m = self.regen_rate_mult * self.recovery_rate_mult
+        return max(0.0, base_combined * eff_m) + self.non_regen_recovery_s
 
     def advance_to(self, target_t: float) -> None:
         """Advance chronological state to `target_t`, splitting exactly at every leech/recoup expiry and full-pool hit."""
@@ -1572,7 +1683,7 @@ class LeechSustainLedger:
         min_pool = self.min_pool
         drain_s = self.drain_s
         vaal_pact = self.vaal_pact
-        reg_s = self._regen_per_s
+        reg_s = self.regen_per_s
         flk_s = self.flask_rate_s
         leeches = self._active_leeches
         recoups = self._active_recoups
@@ -1644,12 +1755,24 @@ class LeechSustainLedger:
         target_m = target_t - 1e-12
         while t_p < target_m:
             t_p_eps = t_p + 1e-9
-            if leeches and leeches[0][0] <= t_p_eps:
-                leeches = [x for x in leeches if x[0] > t_p_eps]
-                self._active_leeches = leeches
-            if recoups and recoups[0][0] <= t_p_eps:
-                recoups = [x for x in recoups if x[0] > t_p_eps]
-                self._active_recoups = recoups
+            if leeches:
+                has_exp_l = False
+                for ex, _ in leeches:
+                    if ex <= t_p_eps:
+                        has_exp_l = True
+                        break
+                if has_exp_l:
+                    leeches = [x for x in leeches if x[0] > t_p_eps]
+                    self._active_leeches = leeches
+            if recoups:
+                has_exp_r = False
+                for ex, _ in recoups:
+                    if ex <= t_p_eps:
+                        has_exp_r = True
+                        break
+                if has_exp_r:
+                    recoups = [x for x in recoups if x[0] > t_p_eps]
+                    self._active_recoups = recoups
 
             t_nxt = target_t
             if leeches:
@@ -1750,7 +1873,10 @@ class LeechSustainLedger:
     def spend(self, t: float, cost: float) -> bool:
         """Pay a skill Life/Mana cost at timestamp `t`. Returns True iff pool covered the full cost."""
         self.advance_to(t)
-        c = max(0.0, float(cost))
+        _cost_raw = float(cost)
+        if not math.isfinite(_cost_raw):
+            raise ValueError(f"cost must be finite, got {cost!r}")
+        c = max(0.0, _cost_raw)
         self.total_spent += c
         ok = self.cur >= c - 1e-9
         if not ok:
@@ -1774,6 +1900,8 @@ class LeechSustainLedger:
         Returns `(instant_leech_applied, over_time_leech_rate_s)`.
         CRITICAL PoE2 1.0 ORDERING: instant leech is split BEFORE `Hale Heart` (`recovery_rate_mult`) scaling!
         """
+        if t < self.now_t - 1e-12:
+            return 0.0, 0.0
         self.advance_to(t)
         lp = self.leech_pct if leech_pct_override is None else float(leech_pct_override)
         if total_hit <= 0.0 or eligible_hit <= 0.0 or lp <= 0.0:
@@ -1822,6 +1950,8 @@ class LeechSustainLedger:
 
     def on_damage_taken_recoup(self, t: float, damage_taken: float, recoup_frac: float) -> float:
         """Register a Recoup instance (`damage_taken * recoup_frac / recoup_duration_s * recovery_rate_mult`)."""
+        if t < self.now_t - 1e-12:
+            return 0.0
         self.advance_to(t)
         if damage_taken <= 0.0 or recoup_frac <= 0.0:
             return 0.0
@@ -1947,6 +2077,8 @@ def _eclipse_expected_active_time(
     can_gen_while_active: bool,
 ) -> float:
     """Exact probabilistic Markov/branching expected active time over `[0, fight_dur_s]` for Eclipse Glory retention."""
+    if active_dur <= 0.0 or fight_dur_s <= 0.0:
+        return 0.0
     p = max(0.0, min(1.0, float(retain_prob)))
     memo: dict[int, float] = {}
 
@@ -1973,9 +2105,9 @@ def _eclipse_expected_active_time(
             next_no = t_act_end + charge_no_retain_t
 
         future = 0.0
-        if p > 0.0 and next_ret < fight_dur_s - 1e-12:
+        if p > 0.0 and next_ret > t_cast_start + 1e-12 and next_ret < fight_dur_s - 1e-12:
             future += p * _from_post_cast(next_ret)
-        if p < 1.0 and next_no < fight_dur_s - 1e-12:
+        if p < 1.0 and next_no > t_cast_start + 1e-12 and next_no < fight_dur_s - 1e-12:
             future += (1.0 - p) * _from_post_cast(next_no)
         ans = act_here + future
         memo[key] = ans
@@ -2066,7 +2198,8 @@ def sim_glory_uptime(
     if mode == "eclipse":
         q_stats = mech.get_skill_quality_effects("Eclipse", quality=quality, gemling_quality=gemling_quality)
         retain_chance = q_stats.get("chance_to_retain_40%_of_glory_on_use_%", 0) / 100.0
-        exp_retained = 40.0 * retain_chance
+        retained_amt = 0.40 * max_glory
+        exp_retained = retained_amt * retain_chance
         active_dur = (
             float(duration_s)
             if duration_s is not None
@@ -2082,11 +2215,11 @@ def sim_glory_uptime(
         cast_t = 0.75 if cast_time_s is None else float(cast_time_s)
         can_gen = False if can_gen_while_active is None else bool(can_gen_while_active)
         glory_rate_s = max(0.0, float(darkness_regen_per_s)) * gen_mult + passive_glory_s
-        if glory_rate_s <= 0.0 or fight_dur_s <= 0.0:
+        if glory_rate_s <= 0.0 or fight_dur_s <= 0.0 or (max_glory <= 0.0 and active_dur <= 0.0):
             return GloryUptimeResult("eclipse", 0.0, 999.0, 999.0, active_dur, exp_retained, 0.0)
         first_charge_t = max_glory / glory_rate_s
         charge_no_ret_t = max_glory / glory_rate_s
-        charge_ret_t = max(0.0, max_glory - 40.0) / glory_rate_s
+        charge_ret_t = max(0.0, max_glory - retained_amt) / glory_rate_s
         steady_charge_t = max(0.0, max_glory - exp_retained) / glory_rate_s
         period = (max(active_dur, steady_charge_t) + cast_t) if can_gen else (steady_charge_t + cast_t + active_dur)
         active_time = _eclipse_expected_active_time(
@@ -2174,9 +2307,16 @@ def campaign_ledger(
 
 def compute_mom_pool(life: float, available_mana: float, mom_frac: float) -> float:
     """Effective Life+Mana hit pool under Mind Over Matter (`mom_frac` in `[0, 1]`)."""
-    lf = max(0.0, float(life))
-    mn = max(0.0, float(available_mana))
-    f = max(0.0, min(1.0, float(mom_frac)))
+    lf_raw = float(life)
+    mn_raw = float(available_mana)
+    f_raw = float(mom_frac)
+    if not (math.isfinite(lf_raw) and math.isfinite(mn_raw) and math.isfinite(f_raw)):
+        raise ValueError(
+            f"compute_mom_pool arguments must be finite (life={life!r}, available_mana={available_mana!r}, mom_frac={mom_frac!r})"
+        )
+    lf = max(0.0, lf_raw)
+    mn = max(0.0, mn_raw)
+    f = max(0.0, min(1.0, f_raw))
     if f <= 0.0 or mn <= 0.0:
         return lf
     if f >= 1.0:
@@ -2247,6 +2387,7 @@ def compute_defense_summary(
     lucky_deflect: bool = False,
     enemy_blinded: bool = False,
     blind_effect_mult: float = 1.0,
+    cannot_evade: bool = False,
     campaign_choices: mech.CampaignChoices | None = None,
     boons: mech.ExpeditionBoons = mech.DEFAULT_ENDGAME_BOONS,
     monster_level: int = 82,
@@ -2299,15 +2440,18 @@ def compute_defense_summary(
     # Enemy accuracy under Blind (-20% * blind_effect_mult)
     blind_mult = (1.0 - min(0.95, BLIND_LESS_EV_ACC_FRAC * max(0.0, blind_effect_mult))) if enemy_blinded else 1.0
     enemy_acc_eff = monster.accuracy * blind_mult
-    evade_c = mech.player_evade_chance(eff_ev, enemy_acc_eff)
+    evade_c = 0.0 if cannot_evade else mech.player_evade_chance(eff_ev, enemy_acc_eff)
     defl_c = mech.deflect_chance(defl_rating, enemy_acc_eff)
     if lucky_deflect and defl_c > 0.0:
         defl_c = mech.lucky_prob(defl_c)
 
-    # Build hit_conversions map (merging Cloak of Flame `phys_taken_as_fire_pct` if given)
+    # Build hit_conversions map (summing case-insensitive source/destination keys + Cloak of Flame)
     merged_conv: dict[str, dict[str, float]] = {}
     for src, dsts in (hit_conversions or {}).items():
-        merged_conv[src.lower()] = {k.lower(): float(v) for k, v in dsts.items()}
+        s_row = merged_conv.setdefault(src.lower(), {})
+        for k, v in dsts.items():
+            dl = k.lower()
+            s_row[dl] = s_row.get(dl, 0.0) + float(v)
     if phys_taken_as_fire_pct > 0.0:
         p_row = merged_conv.setdefault("physical", {})
         p_row["fire"] = p_row.get("fire", 0.0) + float(phys_taken_as_fire_pct) / 100.0
@@ -2320,33 +2464,53 @@ def compute_defense_summary(
         if (protect_me_from_harm and phys_armour > 0.0)
         else tot_armour_to_ele
     )
-    dprof = mech.DefenceProfile(
-        life=mom_life,
+    ele_pen = monster.ele_pen_vs_player_pct if include_boss_ele_pen else 0.0
+    # Avoidance + Deflection EHP multiplier: hit_mult = (1 - evade) * (1 - deflect * 0.40)
+    avg_taken_mult = max(0.05, (1.0 - evade_c) * (1.0 - defl_c * mech.BASE_DEFLECT_DR))
+
+    from sebbuild_poe2.core import _blood_bridge as _bb
+
+    _conv_flat = (ctypes_conv := [0.0] * 25)
+    _dt_idx = {"physical": 0, "fire": 1, "cold": 2, "lightning": 3, "chaos": 4}
+    for _s_k, _dsts in merged_conv.items():
+        _si = _dt_idx.get(_s_k)
+        if _si is None:
+            raise KeyError(f"Unknown damage type {_s_k!r}; expected one of {mech.DAMAGE_TYPES}")
+        for _d_k, _fv in _dsts.items():
+            _di = _dt_idx.get(_d_k)
+            if _di is None:
+                raise KeyError(f"Unknown damage type {_d_k!r}; expected one of {mech.DAMAGE_TYPES}")
+            if _di != _si and _fv > 0.0:
+                ctypes_conv[_si * 5 + _di] += float(_fv)
+    import ctypes as _ct
+
+    _b_inp = _bb.DefenseInputC(
+        effective_life=mom_life,
         energy_shield=eff_es,
         armour=phys_armour,
         armour_applies_to_ele_pct=ele_armour_pct_eff,
-        fire_res=net_fire / 100.0,
-        cold_res=net_cold / 100.0,
-        lightning_res=net_light / 100.0,
-        chaos_res=net_chaos / 100.0,
-        chaos_inoculation=chaos_inoculation,
+        armour_defence_inc=0.0,
+        max_dr=0.90,
+        res=(_ct.c_double * 5)(0.0, net_fire / 100.0, net_cold / 100.0, net_light / 100.0, net_chaos / 100.0),
+        ele_pen_pct=ele_pen,
+        enemy_overwhelm=0.0,
+        avg_taken_mult=avg_taken_mult,
+        conv=(_ct.c_double * 25)(*_conv_flat),
+        chaos_inoculation=1 if chaos_inoculation else 0,
+        _pad=0,
     )
-
-    ele_pen = monster.ele_pen_vs_player_pct if include_boss_ele_pen else 0.0
-    phys_mh = mech.shifted_max_hit("physical", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    fire_mh = mech.shifted_max_hit("fire", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    cold_mh = mech.shifted_max_hit("cold", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    light_mh = mech.shifted_max_hit("lightning", dprof, hit_conversions=merged_conv or None, enemy_pen_pct=ele_pen)
-    chaos_mh = (
-        math.inf if chaos_inoculation else mech.shifted_max_hit("chaos", dprof, hit_conversions=merged_conv or None)
-    )
-    ele_mh = min(fire_mh, cold_mh, light_mh)
-
-    # Avoidance + Deflection EHP multiplier: hit_mult = (1 - evade) * (1 - deflect * 0.40)
-    avg_taken_mult = max(0.05, (1.0 - evade_c) * (1.0 - defl_c * mech.BASE_DEFLECT_DR))
-    phys_ehp = phys_mh / avg_taken_mult
-    ele_ehp = ele_mh / avg_taken_mult
-    chaos_ehp = math.inf if math.isinf(chaos_mh) else (chaos_mh / avg_taken_mult)
+    _b_out = _bb.compute_defense_max_hits_blood(_b_inp)
+    if _b_out is None:
+        raise RuntimeError("Blood compute_defense_max_hits_blood returned None")
+    phys_mh = float(_b_out.phys_max_hit)
+    fire_mh = float(_b_out.fire_max_hit)
+    cold_mh = float(_b_out.cold_max_hit)
+    light_mh = float(_b_out.light_max_hit)
+    ele_mh = float(_b_out.ele_max_hit)
+    chaos_mh = float(_b_out.chaos_max_hit)
+    phys_ehp = float(_b_out.phys_ehp)
+    ele_ehp = float(_b_out.ele_ehp)
+    chaos_ehp = float(_b_out.chaos_ehp)
 
     return DefenseSummary(
         level=int(level),

@@ -1,0 +1,3363 @@
+{
+  "schema_version": 1,
+  "source": "PathOfBuildingCommunity/PathOfBuilding-PoE2 PR #3194 (1a9ef1c4)",
+  "heroic_tragedy": {
+    "version": 6,
+    "seed_min": 100,
+    "seed_max": 8000,
+    "pool": [
+      {
+        "id": "kalguur_notable1",
+        "dn": "Scorched Earth",
+        "sd": [
+          "40% increased Fire Damage",
+          "+15 to Intelligence"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable2",
+        "dn": "War Tactics",
+        "sd": [
+          "20% increased Mana Regeneration Rate",
+          "40% increased Physical Damage"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable3",
+        "dn": "Kalguuran Forged",
+        "sd": [
+          "+2% to Maximum Fire Resistance",
+          "10% reduced Freeze Duration on you"
+        ],
+        "weight": 250
+      },
+      {
+        "id": "kalguur_notable4",
+        "dn": "Born of Middengard",
+        "sd": [
+          "40% increased Armour",
+          "+10% to Cold Resistance"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable5",
+        "dn": "Force of Will",
+        "sd": [
+          "2% increased maximum Mana",
+          "30% increased Stun Buildup"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable6",
+        "dn": "Runic Flows",
+        "sd": [
+          "10% increased Curse Duration",
+          "Regenerate 1.5% of maximum Life per second"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable7",
+        "dn": "Siege Mentality",
+        "sd": [
+          "10% faster start of Energy Shield Recharge",
+          "Break 40% increased Armour"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable8",
+        "dn": "Rune Knight",
+        "sd": [
+          "15% increased Critical Spell Damage Bonus",
+          "40% increased Melee Damage"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable9",
+        "dn": "Fiery Leadership",
+        "sd": [
+          "40% increased Flammability Magnitude",
+          "Minions have +15% to all Elemental Resistances"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable10",
+        "dn": "Druidic Alliance",
+        "sd": [
+          "+7% to Chaos Resistance",
+          "40% increased Totem Damage"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable11",
+        "dn": "Steel and Sorcery",
+        "sd": [
+          "20% increased Magnitude of Bleeding you inflict",
+          "10% increased effect of Arcane Surge on you"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable12",
+        "dn": "Triskelion's Light",
+        "sd": [
+          "10% increased Cold Exposure Effect",
+          "Empowered Attacks deal 50% increased Damage",
+          "10% increased Fire Exposure Effect",
+          "10% increased Lightning Exposure Effect"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable13",
+        "dn": "Stormtossed Voyager",
+        "sd": [
+          "+2% to Maximum Lightning Resistance",
+          "10% reduced Ignite Duration on you"
+        ],
+        "weight": 250
+      },
+      {
+        "id": "kalguur_notable14",
+        "dn": "Wrest Control",
+        "sd": [
+          "40% increased Lightning Damage",
+          "+15 to Strength"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable15",
+        "dn": "Firedancer",
+        "sd": [
+          "40% increased Evasion Rating",
+          "+10% to Fire Resistance"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable16",
+        "dn": "Mercenary's Lot",
+        "sd": [
+          "10% increased Attack Speed",
+          "15% increased Stun Threshold"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable17",
+        "dn": "Vorana's Fury",
+        "sd": [
+          "40% increased Projectile Damage",
+          "Gain 1 Rage on Melee Hit"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable18",
+        "dn": "Sensible Precautions",
+        "sd": [
+          "6% increased Block chance",
+          "40% increased Life Recovery from Flasks"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable19",
+        "dn": "Aim for the Jugular",
+        "sd": [
+          "30% increased Accuracy Rating",
+          "10% increased Magnitude of Bleeding you inflict"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable20",
+        "dn": "Survival Plan",
+        "sd": [
+          "2% increased maximum Life",
+          "40% increased Mana Recovery from Flasks"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable21",
+        "dn": "War of Attrition",
+        "sd": [
+          "10% increased amount of Life Leeched",
+          "20% increased Magnitude of Poison you inflict"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable22",
+        "dn": "Guerilla Warfare",
+        "sd": [
+          "40% increased chance to Shock",
+          "15% increased Totem Life"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable23",
+        "dn": "One for the Road",
+        "sd": [
+          "30% increased Flask Effect Duration",
+          "15% increased Warcry Cooldown Recovery Rate"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable24",
+        "dn": "Targeted Strike",
+        "sd": [
+          "8% increased Skill Effect Duration",
+          "20% increased Effect of your Mark Skills"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable25",
+        "dn": "Steel Bastion",
+        "sd": [
+          "40% increased Elemental Damage",
+          "20% increased Armour, Evasion and Energy Shield from Equipped Shield"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable26",
+        "dn": "Forceful Energies",
+        "sd": [
+          "10% increased Cast Speed",
+          "+10% Surpassing chance to Pierce a target"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable27",
+        "dn": "Winter Forest",
+        "sd": [
+          "40% increased Cold Damage",
+          "+15 to Dexterity"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable28",
+        "dn": "Fight as One",
+        "sd": [
+          "8% increased Accuracy Rating",
+          "Minions deal 40% increased Damage"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable29",
+        "dn": "Summer Meadows",
+        "sd": [
+          "15% increased Evasion Rating",
+          "Minions have 30% increased maximum Life"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable30",
+        "dn": "Druidic Training",
+        "sd": [
+          "40% increased Spell Damage",
+          "10% increased Flask and Charm Charges gained"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable31",
+        "dn": "Corrupted Vision",
+        "sd": [
+          "30% increased Critical Hit Chance for Spells",
+          "5% chance to Blind Enemies on Hit"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable32",
+        "dn": "Runic Tattoos",
+        "sd": [
+          "30% increased Mana Regeneration Rate",
+          "15% increased Elemental Ailment Threshold"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable33",
+        "dn": "Furs and Leather",
+        "sd": [
+          "+2% to Maximum Cold Resistance",
+          "10% reduced Shock duration on you"
+        ],
+        "weight": 250
+      },
+      {
+        "id": "kalguur_notable34",
+        "dn": "Sudden Hail",
+        "sd": [
+          "8% increased Projectile Speed",
+          "30% increased Freeze Buildup"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable35",
+        "dn": "Natural Energies",
+        "sd": [
+          "40% increased maximum Energy Shield",
+          "+10% to Lightning Resistance"
+        ],
+        "weight": 1000
+      },
+      {
+        "id": "kalguur_notable36",
+        "dn": "Oaken Form",
+        "sd": [
+          "10% increased Charm Effect Duration",
+          "10% of Damage taken Recouped as Life"
+        ],
+        "weight": 500
+      },
+      {
+        "id": "kalguur_notable37",
+        "dn": "Spider's Lesson",
+        "sd": [
+          "37% increased Chaos Damage",
+          "Projectiles have 6% chance to Chain an additional time from terrain"
+        ],
+        "weight": 500
+      }
+    ],
+    "keystones": [
+      {
+        "id": "kalguur_keystone_1",
+        "dn": "Black Scythe Training",
+        "sd": [
+          "Gain no inherent bonus from Strength",
+          "1% increased Energy Shield per 2 Strength"
+        ]
+      },
+      {
+        "id": "kalguur_keystone_2",
+        "dn": "Circular Teachings",
+        "sd": [
+          "Gain no inherent bonus from Dexterity",
+          "1% increased Armour per 2 Dexterity"
+        ]
+      },
+      {
+        "id": "kalguur_keystone_3",
+        "dn": "Knightly Tenets",
+        "sd": [
+          "Gain no inherent bonus from Intelligence",
+          "1% increased Evasion Rating per 2 Intelligence"
+        ]
+      }
+    ],
+    "sockets": {
+      "26725": [
+        2645,
+        4331,
+        5410,
+        13980,
+        44952,
+        59589
+      ],
+      "36634": [
+        7651,
+        11526,
+        60764
+      ],
+      "33989": [
+        4534,
+        17854,
+        19337,
+        23221,
+        29274,
+        30132,
+        31172,
+        32655,
+        35356,
+        42065,
+        42302,
+        47560,
+        61741,
+        63759
+      ],
+      "41263": [
+        22817,
+        24240,
+        28329,
+        31356,
+        34543,
+        39050,
+        39568,
+        42103,
+        42714,
+        46692,
+        48617,
+        50673,
+        51509
+      ],
+      "60735": [
+        55,
+        7449,
+        9472,
+        11578,
+        15644,
+        19183,
+        19442,
+        22532,
+        27761,
+        36630,
+        46182,
+        50884,
+        51213,
+        61104,
+        63086,
+        63585
+      ],
+      "61834": [
+        27417,
+        37688,
+        52245,
+        63659
+      ],
+      "31683": [
+        4544,
+        9421,
+        12611,
+        15030,
+        19337,
+        19391,
+        30341,
+        35356,
+        40270,
+        42065,
+        43677,
+        47560,
+        63759,
+        64851
+      ],
+      "28475": [
+        10315,
+        16150,
+        31129
+      ],
+      "6230": [
+        2745,
+        7604,
+        17372,
+        17664,
+        28272,
+        32543,
+        34478,
+        36364,
+        47853,
+        52257,
+        59720,
+        65265
+      ],
+      "48768": [
+        17854,
+        19183,
+        19337,
+        23685,
+        35809,
+        46182,
+        51606,
+        61741,
+        63086
+      ],
+      "34483": [
+        5191,
+        11774,
+        24344,
+        29530,
+        33099,
+        36976,
+        44756,
+        48549,
+        59303,
+        62803
+      ],
+      "7960": [
+        5728,
+        6133,
+        9328,
+        10681,
+        18972,
+        23940,
+        27096,
+        45400,
+        46384,
+        56237,
+        57079,
+        64139
+      ],
+      "46882": [
+        261,
+        712,
+        9227,
+        13895,
+        20414,
+        32858,
+        61112
+      ],
+      "55190": [
+        4331,
+        5410,
+        5580,
+        13980
+      ],
+      "61419": [
+        4579,
+        15083,
+        28975,
+        41972,
+        55708,
+        63074
+      ],
+      "2491": [
+        665,
+        27290,
+        46565,
+        59263
+      ],
+      "54127": [
+        6178,
+        7062,
+        9020,
+        12245,
+        33887,
+        36341,
+        53683,
+        65468
+      ],
+      "32763": [
+        11366,
+        15083,
+        19955,
+        23427,
+        27434,
+        35324,
+        41972,
+        42045,
+        47270
+      ],
+      "26196": [
+        3348,
+        6133,
+        8535,
+        14432,
+        20289,
+        32148,
+        42914,
+        49214,
+        49370
+      ],
+      "33631": [
+        11366,
+        19715,
+        35324
+      ],
+      "21984": [
+        4810,
+        7782,
+        26563,
+        33229,
+        35564,
+        55568
+      ],
+      "59740": [
+        6655,
+        7275,
+        9290,
+        10169,
+        14383,
+        18308,
+        20397,
+        21816,
+        26356,
+        33216,
+        35739,
+        49770,
+        50687,
+        52308
+      ],
+      "63132": [
+        16618,
+        57047
+      ],
+      "36044": [
+        2843,
+        9535,
+        9736,
+        10998,
+        12337,
+        37302,
+        44566,
+        51850,
+        53607,
+        55060,
+        55449,
+        55817,
+        58817,
+        61309,
+        64326
+      ],
+      "36578": [
+        4447,
+        10201,
+        17882,
+        20008,
+        31189,
+        31745,
+        37872,
+        38479,
+        46296,
+        57785,
+        64119
+      ],
+      "20785": [
+        1861,
+        3608,
+        4661,
+        9863,
+        15435,
+        17825,
+        19546,
+        23537,
+        24736,
+        32979,
+        43370,
+        53367,
+        53600,
+        55131,
+        55483,
+        59208
+      ],
+      "42961": [
+        2394,
+        12906,
+        20008,
+        31189,
+        31745,
+        35743,
+        37872,
+        38479,
+        44330,
+        45013,
+        46296,
+        62237
+      ],
+      "11753": [
+        2511,
+        4716,
+        24766,
+        25513,
+        25711,
+        32354,
+        42981,
+        51867,
+        52684,
+        56616,
+        58714,
+        64321,
+        65023
+      ],
+      "23788": [
+        2814,
+        8791,
+        30392,
+        42177,
+        45244,
+        45777,
+        49467,
+        56714,
+        61197
+      ],
+      "54258": [
+        5580,
+        11178,
+        50392,
+        51129,
+        62439,
+        63031
+      ],
+      "39047": [
+        1169,
+        18157,
+        40926,
+        47490,
+        60955
+      ],
+      "45196": [
+        9187,
+        10500,
+        13482,
+        14777,
+        18496,
+        18505,
+        22626,
+        26479,
+        32448,
+        40292,
+        45751,
+        48418,
+        50392
+      ],
+      "40415": [
+        1466,
+        5660,
+        5686,
+        18397,
+        25823,
+        26278,
+        27687,
+        28613,
+        37846,
+        39347,
+        46499,
+        46683,
+        48014,
+        53823,
+        57471
+      ],
+      "58953": [
+        4985,
+        5642,
+        24438,
+        26070,
+        27303,
+        35876,
+        40117,
+        50562,
+        51394,
+        52348,
+        54998,
+        64443
+      ],
+      "19598": [
+        15374,
+        15617,
+        17029,
+        25753,
+        28542,
+        29372,
+        32932,
+        46060,
+        49550,
+        56997
+      ],
+      "15484": [
+        3896,
+        6304,
+        6544,
+        9908,
+        27303,
+        39083,
+        42813,
+        50562,
+        52348,
+        64443
+      ],
+      "24912": [
+        7341,
+        10048,
+        13524,
+        18419,
+        26339,
+        35792,
+        45599,
+        53237,
+        62609
+      ],
+      "22613": [
+        9652,
+        13457,
+        13844,
+        19722,
+        21748,
+        29306,
+        30562,
+        33755,
+        34324,
+        34473,
+        40166,
+        51891,
+        52191,
+        52971,
+        59214
+      ],
+      "42747": [
+        4423,
+        5207,
+        34316,
+        56366,
+        62001
+      ],
+      "51396": [
+        2113,
+        2134,
+        3921,
+        9444,
+        22726,
+        37514,
+        38398,
+        41753,
+        42347,
+        49356,
+        55835
+      ],
+      "47055": [
+        2226,
+        4959,
+        5335,
+        7338,
+        8831,
+        20495,
+        36776,
+        40399,
+        44373,
+        51934,
+        55149
+      ],
+      "17820": [
+        16820,
+        18972,
+        26104,
+        30546,
+        36100,
+        36408,
+        41935,
+        52764,
+        60619
+      ],
+      "38296": [
+        336,
+        26363,
+        27875,
+        29726,
+        40480,
+        44573,
+        47418,
+        48974,
+        52803,
+        53287,
+        55114,
+        55193,
+        61921,
+        64543
+      ],
+      "53779": [
+        1403,
+        25362,
+        27513,
+        28963,
+        36085,
+        37742,
+        38342,
+        38628,
+        47514,
+        47994,
+        53150
+      ],
+      "32671": [
+        1420,
+        10451,
+        17254,
+        17548,
+        32664,
+        34300,
+        36931,
+        38969,
+        48658,
+        49819
+      ],
+      "25809": [
+        5257,
+        5703,
+        10451,
+        13724,
+        14559,
+        15443,
+        20677,
+        49819,
+        54805,
+        60692,
+        61601
+      ],
+      "15438": [
+        7809,
+        8273,
+        24062,
+        25361,
+        26107,
+        39881,
+        40990,
+        41601,
+        41811,
+        42760,
+        45713,
+        47569,
+        51871,
+        56988
+      ],
+      "28544": [
+        8483,
+        13542,
+        23738,
+        33922,
+        38614,
+        40985,
+        41905,
+        44917,
+        47441,
+        49088,
+        49740,
+        55180,
+        55847,
+        59541,
+        60269
+      ],
+      "36130": [
+        1506,
+        1603,
+        7302,
+        11838,
+        15287,
+        16466,
+        33093,
+        35046,
+        37806,
+        41033,
+        41394,
+        43633,
+        54425
+      ],
+      "50864": [
+        338,
+        2967,
+        4627,
+        13738,
+        14258,
+        16499,
+        24491,
+        26447,
+        27009,
+        40073,
+        40345,
+        59387,
+        62887
+      ],
+      "29123": [
+        3894,
+        13515,
+        23939,
+        28195,
+        29800,
+        30720,
+        31175,
+        32507,
+        43139,
+        46365,
+        48699,
+        50715,
+        61354,
+        62963
+      ],
+      "13511": [
+        3492,
+        8782,
+        14324,
+        23907,
+        24087,
+        27491,
+        34531,
+        36507,
+        51169,
+        60878,
+        61338
+      ],
+      "25970": [
+        1823,
+        3492,
+        7706,
+        12683,
+        21206,
+        31326,
+        34531,
+        35560,
+        52229,
+        52977,
+        54911,
+        65016
+      ],
+      "344": [
+        7128,
+        7777,
+        9009,
+        18959,
+        20032,
+        34617,
+        37967,
+        51105,
+        51820,
+        53910,
+        54814,
+        55375,
+        58016,
+        64770
+      ],
+      "60028": [
+        6088,
+        8660,
+        10029,
+        13468,
+        14945,
+        15114,
+        16940,
+        21251,
+        24483,
+        28482,
+        35918,
+        45422,
+        49153,
+        52115,
+        54640
+      ],
+      "38615": [
+        4091,
+        11428,
+        16820,
+        17229,
+        21784,
+        23078,
+        27388,
+        28267,
+        35966,
+        43939,
+        45632,
+        45874,
+        48565,
+        53030,
+        53910,
+        55450,
+        59433
+      ],
+      "60234": [
+        11645,
+        15825,
+        20558,
+        21164,
+        21213,
+        27049,
+        32094,
+        37778,
+        43250,
+        58894,
+        61404
+      ],
+      "57242": [
+        479,
+        3663,
+        7542,
+        10873,
+        17725,
+        18081,
+        26518,
+        30395,
+        31955,
+        35417,
+        37888,
+        39857,
+        41620,
+        50062,
+        52618,
+        57921
+      ],
+      "27860": [
+        4673,
+        8554,
+        19236,
+        20963,
+        21453,
+        28408,
+        28892,
+        29762,
+        34940,
+        38053,
+        42660,
+        56959,
+        64240
+      ],
+      "16878": [
+        11392,
+        23630,
+        27049,
+        32071,
+        35618,
+        51868
+      ]
+    }
+  },
+  "undying_hate": {
+    "version": 7,
+    "seed_min": 79,
+    "seed_max": 30977,
+    "pool": [
+      {
+        "id": "abyss_notable_1",
+        "dn": "Disciple of Darkness",
+        "sd": [
+          "20% increased Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_2",
+        "dn": "Creature of Death",
+        "sd": [
+          "1% of damage taken Recouped as Life per 10 Tribute",
+          "Recover 1% of maximum Life on Kill per 50 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_3",
+        "dn": "Creature of Magic",
+        "sd": [
+          "1% of damage taken Recouped as Mana per 10 Tribute",
+          "Recover 1% of maximum Mana on Kill per 50 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_4",
+        "dn": "Quickened Corpses",
+        "sd": [
+          "Minions have 3% increased Attack and Cast Speed per 50 Tribute",
+          "Minions deal 1% increased damage per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_5",
+        "dn": "Ambivalent Command",
+        "sd": [
+          "Minions have 4% increased Cooldown Recovery Rate per 10 Tribute",
+          "Minions lose 2% Life per 10 Tribute you have when following Commands"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_6",
+        "dn": "Boneshedder",
+        "sd": [
+          "Projectiles have 10% chance for an additional Projectile when Forking per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_7",
+        "dn": "Unfiltered Brutality",
+        "sd": [
+          "8% increased Attack Damage per 10 Tribute",
+          "1% increased damage taken per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_8",
+        "dn": "Derogatory Gaze",
+        "sd": [
+          "3% reduced Accuracy Rating per 25 Tribute",
+          "5% increased Attack Critical Hit Chance per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_9",
+        "dn": "Abyssal Conduit",
+        "sd": [
+          "2% increased Mana Cost Efficiency per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_10",
+        "dn": "Expedited Horrors",
+        "sd": [
+          "3% faster Curse Activation per 20 Tribute",
+          "3% increased Curse Duration per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_11",
+        "dn": "Confined Exaltation",
+        "sd": [
+          "1% increased Spirit Reservation Efficiency of Skills per 20 Tribute",
+          "2% reduced Presence Area of Effect per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_12",
+        "dn": "Arcane Ascension",
+        "sd": [
+          "1% of Maximum Life Converted to Energy Shield per 20 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_13",
+        "dn": "Ravenous Mind",
+        "sd": [
+          "2% increased Mana Recovery rate per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_14",
+        "dn": "Gluttonous Presence",
+        "sd": [
+          "2% increased Life Recovery rate per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_15",
+        "dn": "Unrestrained Intellect",
+        "sd": [
+          "1% increased Cooldown Recovery Rate per 10 Tribute",
+          "+2 to Intelligence per 25 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_16",
+        "dn": "Cruel Strength",
+        "sd": [
+          "+2 to Strength per 25 Tribute",
+          "2% increased Stun Buildup per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_17",
+        "dn": "Opportunistic Dexterity",
+        "sd": [
+          "+2 to Dexterity per 25 Tribute",
+          "2% increased Parried Debuff Duration per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_18",
+        "dn": "Unreal Potential",
+        "sd": [
+          "1% chance when you gain a Charge to gain an additional Charge per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_19",
+        "dn": "I Have Darkvision",
+        "sd": [
+          "2% increased Accuracy Rating per 10 Tribute",
+          "2% reduced Light Radius per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_20",
+        "dn": "Domineering Commands",
+        "sd": [
+          "Empowered Attacks deal 2% increased damage per 10 Tribute",
+          "4% increased Warcry Speed per 25 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_21",
+        "dn": "Worthy Tithes",
+        "sd": [
+          "Remnants you create have 2% increased effect per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_23",
+        "dn": "Fast Rot",
+        "sd": [
+          "2% increased Magnitude of Damaging Ailments you inflict per 10 Tribute",
+          "1% reduced Duration of Damaging Ailments per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_24",
+        "dn": "Hollow Bones",
+        "sd": [
+          "Gain Deflection Rating equal to 2% of Evasion Rating per 25 Tribute",
+          "2% increased Evasion Rating per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_25",
+        "dn": "Ancient Bastion",
+        "sd": [
+          "2% reduced Energy Shield Recharge Rate per 25 Tribute",
+          "4% increased maximum Energy Shield per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_26",
+        "dn": "Deformed Steel",
+        "sd": [
+          "5% increased Stun Threshold per 25 Tribute",
+          "2% increased Armour per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_27",
+        "dn": "Mystic Brew",
+        "sd": [
+          "3% increased Flask Effect Duration per 25 Tribute",
+          "1% increased Life and Mana Recovery from Flasks per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_28",
+        "dn": "Resilient Wards",
+        "sd": [
+          "3% increased Charm Effect Duration per 25 Tribute",
+          "Charms applied to you have 1% increased Effect per 10 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_29",
+        "dn": "Dreadful Fortitude",
+        "sd": [
+          "Your Heavy Stun buildup empties 1% faster per 10 Tribute",
+          "5% increased Armour, Evasion and Energy Shield from Equipped Shield per 25 Tribute"
+        ],
+        "weight": 100
+      },
+      {
+        "id": "abyss_notable_30",
+        "dn": "Barbed Allegiance",
+        "sd": [
+          "+0.5% to Thorns Critical Hit Chance per 50 Tribute",
+          "2% increased Thorns damage per 10 Tribute"
+        ],
+        "weight": 100
+      }
+    ],
+    "keystones": [
+      {
+        "id": "abyss_keystone_1",
+        "dn": "Sacrifice of Flesh",
+        "sd": [
+          "When taking damage from Hits, 20% of Life Loss is prevented, then 150% of Life Loss prevented this way is Lost over 4 seconds"
+        ]
+      },
+      {
+        "id": "abyss_keystone_2",
+        "dn": "Sacrifice of Loyalty",
+        "sd": [
+          "You deal 1% more Damage per 2 total Power of your Undead Minions",
+          "Undead Minions have 25% less maximum Life"
+        ]
+      },
+      {
+        "id": "abyss_keystone_3",
+        "dn": "Sacrifice of Mind",
+        "sd": [
+          "Mana Recovery from Regeneration Overflows maximum Mana",
+          "50% less Mana Regeneration Rate"
+        ]
+      },
+      {
+        "id": "abyss_keystone_4",
+        "dn": "Sacrifice of Blood",
+        "sd": [
+          "Regenerate 1 Life per second per 16 Life spent in the past 4 seconds",
+          "20% more Life Cost of Skills"
+        ]
+      },
+      {
+        "id": "abyss_keystone_5",
+        "dn": "Sacrifice of Sight",
+        "sd": [
+          "Projectiles do one of the following at random:",
+          "Fork an additional time",
+          "Chain an additional time",
+          "Chain from Terrain an additional time",
+          "Cannot collide with targets"
+        ]
+      }
+    ],
+    "sockets": {
+      "26725": [
+        2645,
+        4331,
+        5410,
+        13980,
+        44952,
+        59589
+      ],
+      "36634": [
+        7651,
+        11526,
+        60764
+      ],
+      "33989": [
+        4534,
+        17854,
+        19337,
+        23221,
+        29274,
+        30132,
+        31172,
+        32655,
+        35356,
+        42065,
+        42302,
+        47560,
+        61741,
+        63759
+      ],
+      "41263": [
+        22817,
+        24240,
+        28329,
+        31356,
+        34543,
+        39050,
+        39568,
+        42103,
+        42714,
+        46692,
+        48617,
+        50673,
+        51509
+      ],
+      "60735": [
+        55,
+        7449,
+        9472,
+        11578,
+        15644,
+        19183,
+        19442,
+        22532,
+        27761,
+        36630,
+        46182,
+        50884,
+        51213,
+        61104,
+        63086,
+        63585
+      ],
+      "61834": [
+        27417,
+        37688,
+        52245,
+        63659
+      ],
+      "31683": [
+        4544,
+        9421,
+        12611,
+        15030,
+        19337,
+        19391,
+        30341,
+        35356,
+        40270,
+        42065,
+        43677,
+        47560,
+        63759,
+        64851
+      ],
+      "28475": [
+        10315,
+        16150,
+        31129
+      ],
+      "6230": [
+        2745,
+        7604,
+        17372,
+        17664,
+        28272,
+        32543,
+        34478,
+        36364,
+        47853,
+        52257,
+        59720,
+        65265
+      ],
+      "48768": [
+        17854,
+        19183,
+        19337,
+        23685,
+        35809,
+        46182,
+        51606,
+        61741,
+        63086
+      ],
+      "34483": [
+        5191,
+        11774,
+        24344,
+        29530,
+        33099,
+        36976,
+        44756,
+        48549,
+        59303,
+        62803
+      ],
+      "7960": [
+        5728,
+        6133,
+        9328,
+        10681,
+        18972,
+        23940,
+        27096,
+        45400,
+        46384,
+        56237,
+        57079,
+        64139
+      ],
+      "46882": [
+        261,
+        712,
+        9227,
+        13895,
+        20414,
+        32858,
+        61112
+      ],
+      "55190": [
+        4331,
+        5410,
+        5580,
+        13980
+      ],
+      "61419": [
+        4579,
+        15083,
+        28975,
+        41972,
+        55708,
+        63074
+      ],
+      "2491": [
+        665,
+        27290,
+        46565,
+        59263
+      ],
+      "54127": [
+        6178,
+        7062,
+        9020,
+        12245,
+        33887,
+        36341,
+        53683,
+        65468
+      ],
+      "32763": [
+        11366,
+        15083,
+        19955,
+        23427,
+        27434,
+        35324,
+        41972,
+        42045,
+        47270
+      ],
+      "26196": [
+        3348,
+        6133,
+        8535,
+        14432,
+        20289,
+        32148,
+        42914,
+        49214,
+        49370
+      ],
+      "33631": [
+        11366,
+        19715,
+        35324
+      ],
+      "21984": [
+        4810,
+        7782,
+        26563,
+        33229,
+        35564,
+        55568
+      ],
+      "59740": [
+        6655,
+        7275,
+        9290,
+        10169,
+        14383,
+        18308,
+        20397,
+        21816,
+        26356,
+        33216,
+        35739,
+        49770,
+        50687,
+        52308
+      ],
+      "63132": [
+        16618,
+        57047
+      ],
+      "36044": [
+        2843,
+        9535,
+        9736,
+        10998,
+        12337,
+        37302,
+        44566,
+        51850,
+        53607,
+        55060,
+        55449,
+        55817,
+        58817,
+        61309,
+        64326
+      ],
+      "36578": [
+        4447,
+        10201,
+        17882,
+        20008,
+        31189,
+        31745,
+        37872,
+        38479,
+        46296,
+        57785,
+        64119
+      ],
+      "20785": [
+        1861,
+        3608,
+        4661,
+        9863,
+        15435,
+        17825,
+        19546,
+        23537,
+        24736,
+        32979,
+        43370,
+        53367,
+        53600,
+        55131,
+        55483,
+        59208
+      ],
+      "42961": [
+        2394,
+        12906,
+        20008,
+        31189,
+        31745,
+        35743,
+        37872,
+        38479,
+        44330,
+        45013,
+        46296,
+        62237
+      ],
+      "11753": [
+        2511,
+        4716,
+        24766,
+        25513,
+        25711,
+        32354,
+        42981,
+        51867,
+        52684,
+        56616,
+        58714,
+        64321,
+        65023
+      ],
+      "23788": [
+        2814,
+        8791,
+        30392,
+        42177,
+        45244,
+        45777,
+        49467,
+        56714,
+        61197
+      ],
+      "54258": [
+        5580,
+        11178,
+        50392,
+        51129,
+        62439,
+        63031
+      ],
+      "39047": [
+        1169,
+        18157,
+        40926,
+        47490,
+        60955
+      ],
+      "45196": [
+        9187,
+        10500,
+        13482,
+        14777,
+        18496,
+        18505,
+        22626,
+        26479,
+        32448,
+        40292,
+        45751,
+        48418,
+        50392
+      ],
+      "40415": [
+        1466,
+        5660,
+        5686,
+        18397,
+        25823,
+        26278,
+        27687,
+        28613,
+        37846,
+        39347,
+        46499,
+        46683,
+        48014,
+        53823,
+        57471
+      ],
+      "58953": [
+        4985,
+        5642,
+        24438,
+        26070,
+        27303,
+        35876,
+        40117,
+        50562,
+        51394,
+        52348,
+        54998,
+        64443
+      ],
+      "19598": [
+        15374,
+        15617,
+        17029,
+        25753,
+        28542,
+        29372,
+        32932,
+        46060,
+        49550,
+        56997
+      ],
+      "15484": [
+        3896,
+        6304,
+        6544,
+        9908,
+        27303,
+        39083,
+        42813,
+        50562,
+        52348,
+        64443
+      ],
+      "24912": [
+        7341,
+        10048,
+        13524,
+        18419,
+        26339,
+        35792,
+        45599,
+        53237,
+        62609
+      ],
+      "22613": [
+        9652,
+        13457,
+        13844,
+        19722,
+        21748,
+        29306,
+        30562,
+        33755,
+        34324,
+        34473,
+        40166,
+        51891,
+        52191,
+        52971,
+        59214
+      ],
+      "42747": [
+        4423,
+        5207,
+        34316,
+        56366,
+        62001
+      ],
+      "51396": [
+        2113,
+        2134,
+        3921,
+        9444,
+        22726,
+        37514,
+        38398,
+        41753,
+        42347,
+        49356,
+        55835
+      ],
+      "47055": [
+        2226,
+        4959,
+        5335,
+        7338,
+        8831,
+        20495,
+        36776,
+        40399,
+        44373,
+        51934,
+        55149
+      ],
+      "17820": [
+        16820,
+        18972,
+        26104,
+        30546,
+        36100,
+        36408,
+        41935,
+        52764,
+        60619
+      ],
+      "38296": [
+        336,
+        26363,
+        27875,
+        29726,
+        40480,
+        44573,
+        47418,
+        48974,
+        52803,
+        53287,
+        55114,
+        55193,
+        61921,
+        64543
+      ],
+      "53779": [
+        1403,
+        25362,
+        27513,
+        28963,
+        36085,
+        37742,
+        38342,
+        38628,
+        47514,
+        47994,
+        53150
+      ],
+      "32671": [
+        1420,
+        10451,
+        17254,
+        17548,
+        32664,
+        34300,
+        36931,
+        38969,
+        48658,
+        49819
+      ],
+      "25809": [
+        5257,
+        5703,
+        10451,
+        13724,
+        14559,
+        15443,
+        20677,
+        49819,
+        54805,
+        60692,
+        61601
+      ],
+      "15438": [
+        7809,
+        8273,
+        24062,
+        25361,
+        26107,
+        39881,
+        40990,
+        41601,
+        41811,
+        42760,
+        45713,
+        47569,
+        51871,
+        56988
+      ],
+      "28544": [
+        8483,
+        13542,
+        23738,
+        33922,
+        38614,
+        40985,
+        41905,
+        44917,
+        47441,
+        49088,
+        49740,
+        55180,
+        55847,
+        59541,
+        60269
+      ],
+      "36130": [
+        1506,
+        1603,
+        7302,
+        11838,
+        15287,
+        16466,
+        33093,
+        35046,
+        37806,
+        41033,
+        41394,
+        43633,
+        54425
+      ],
+      "50864": [
+        338,
+        2967,
+        4627,
+        13738,
+        14258,
+        16499,
+        24491,
+        26447,
+        27009,
+        40073,
+        40345,
+        59387,
+        62887
+      ],
+      "29123": [
+        3894,
+        13515,
+        23939,
+        28195,
+        29800,
+        30720,
+        31175,
+        32507,
+        43139,
+        46365,
+        48699,
+        50715,
+        61354,
+        62963
+      ],
+      "13511": [
+        3492,
+        8782,
+        14324,
+        23907,
+        24087,
+        27491,
+        34531,
+        36507,
+        51169,
+        60878,
+        61338
+      ],
+      "25970": [
+        1823,
+        3492,
+        7706,
+        12683,
+        21206,
+        31326,
+        34531,
+        35560,
+        52229,
+        52977,
+        54911,
+        65016
+      ],
+      "344": [
+        7128,
+        7777,
+        9009,
+        18959,
+        20032,
+        34617,
+        37967,
+        51105,
+        51820,
+        53910,
+        54814,
+        55375,
+        58016,
+        64770
+      ],
+      "60028": [
+        6088,
+        8660,
+        10029,
+        13468,
+        14945,
+        15114,
+        16940,
+        21251,
+        24483,
+        28482,
+        35918,
+        45422,
+        49153,
+        52115,
+        54640
+      ],
+      "38615": [
+        4091,
+        11428,
+        16820,
+        17229,
+        21784,
+        23078,
+        27388,
+        28267,
+        35966,
+        43939,
+        45632,
+        45874,
+        48565,
+        53030,
+        53910,
+        55450,
+        59433
+      ],
+      "60234": [
+        11645,
+        15825,
+        20558,
+        21164,
+        21213,
+        27049,
+        32094,
+        37778,
+        43250,
+        58894,
+        61404
+      ],
+      "57242": [
+        479,
+        3663,
+        7542,
+        10873,
+        17725,
+        18081,
+        26518,
+        30395,
+        31955,
+        35417,
+        37888,
+        39857,
+        41620,
+        50062,
+        52618,
+        57921
+      ],
+      "27860": [
+        4673,
+        8554,
+        19236,
+        20963,
+        21453,
+        28408,
+        28892,
+        29762,
+        34940,
+        38053,
+        42660,
+        56959,
+        64240
+      ],
+      "16878": [
+        11392,
+        23630,
+        27049,
+        32071,
+        35618,
+        51868
+      ]
+    },
+    "overrides": [
+      {
+        "hash": 32578,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_1",
+        "dn": "Ephemeral Contact",
+        "sd": [
+          "+1% to all maximum Resistances if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 50654,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_2",
+        "dn": "Ancient Reserve",
+        "sd": [
+          "Non-Instant skills with Cooldowns have +1 Cooldown use if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 45061,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_3",
+        "dn": "Unburdened Shadow",
+        "sd": [
+          "Ignore all Movement Penalties from Armour if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 15375,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_4",
+        "dn": "Unbuckling Resilience",
+        "sd": [
+          "+1 to Maximum Endurance Charges if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 24389,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_5",
+        "dn": "Uncompromising Efficacy",
+        "sd": [
+          "+1 to Maximum Power Charges if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 14833,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_6",
+        "dn": "Unfettered Hysteria",
+        "sd": [
+          "+1 to Maximum Frenzy Charges if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 11615,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_7",
+        "dn": "Enduring Threats",
+        "sd": [
+          "Warcries Empower an additional Attack if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 9390,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_8",
+        "dn": "Calloused Marrow",
+        "sd": [
+          "5% increased maximum Life if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 26534,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_9",
+        "dn": "Vainglorious",
+        "sd": [
+          "40% increased Glory generation if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 63475,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_10",
+        "dn": "Twisted Steel",
+        "sd": [
+          "+40% of Armour also applies to Elemental Damage if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 57206,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_11",
+        "dn": "Grand Tribute",
+        "sd": [
+          "Remnants can be collected from 80% further away if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 55477,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_12",
+        "dn": "Toll of Agony",
+        "sd": [
+          "5% of Thorns Damage Leeched as Life if you have at least 100 Tribute",
+          "25% chance for Thorns to Retaliate against Non-Melee Hits if you have at least 200 Tribute"
+        ]
+      },
+      {
+        "hash": 4617,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_13",
+        "dn": "Deep Venom",
+        "sd": [
+          "Targets can be affected by +1 of your Poisons at the same time if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 11642,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_14",
+        "dn": "Unrighteous Rally",
+        "sd": [
+          "Minions Revive 20% faster if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 38544,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_15",
+        "dn": "Terse Curses",
+        "sd": [
+          "50% increased Curse Duration if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 58943,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_16",
+        "dn": "Heightened Shadows",
+        "sd": [
+          "15% increased Aura Magnitudes if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 55791,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_17",
+        "dn": "Stratified Wards",
+        "sd": [
+          "Charms gain 1 charges per Second if you have at least 200 Tribute",
+          "+1 Charm Slot if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 58078,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_18",
+        "dn": "Unsavored Feast",
+        "sd": [
+          "Leech Life 35% faster if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 20452,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_19",
+        "dn": "Certain Hand",
+        "sd": [
+          "20% increased Block chance if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 25341,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_20",
+        "dn": "Diabolical Opportunity",
+        "sd": [
+          "5% increased Maximum Mana if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 46501,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_21",
+        "dn": "Spiritkeeper",
+        "sd": [
+          "8% increased Spirit if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 63656,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_22",
+        "dn": "Grim Grit",
+        "sd": [
+          "5% increased maximum Life if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 34953,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_23",
+        "dn": "Lavish Soul",
+        "sd": [
+          "5% increased Maximum Mana if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 64435,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_24",
+        "dn": "Kingslayer",
+        "sd": [
+          "50% increased Damage with Hits against Rare and Unique Enemies if you have at least 100 Tribute"
+        ]
+      },
+      {
+        "hash": 12628,
+        "id": "AbyssJewelHistoricOverrideNotable_T_T_25",
+        "dn": "Twice Bled",
+        "sd": [
+          "20% of Physical Damage prevented Recouped as Life if you have at least 100 Tribute"
+        ]
+      }
+    ],
+    "override_sockets": {
+      "26725": {
+        "acc_base": 270,
+        "candidates": [
+          13980,
+          2645,
+          4331,
+          5410,
+          44952,
+          59589
+        ]
+      },
+      "36634": {
+        "acc_base": 41,
+        "candidates": [
+          7651,
+          11526,
+          60764
+        ]
+      },
+      "33989": {
+        "acc_base": 284,
+        "candidates": [
+          63759,
+          47560,
+          42302,
+          61741,
+          32655,
+          4534,
+          42065,
+          17854,
+          23221,
+          35356,
+          31172,
+          30132,
+          29274,
+          19337
+        ]
+      },
+      "41263": {
+        "acc_base": 621,
+        "candidates": [
+          42103,
+          39568,
+          50673,
+          24240,
+          31356,
+          28329,
+          46692,
+          22817,
+          42714,
+          51509,
+          39050,
+          34543,
+          48617
+        ]
+      },
+      "60735": {
+        "acc_base": 514,
+        "candidates": [
+          61104,
+          63585,
+          15644,
+          46182,
+          50884,
+          9472,
+          19442,
+          63086,
+          36630,
+          51213,
+          7449,
+          11578,
+          19183,
+          55,
+          27761,
+          22532
+        ]
+      },
+      "61834": {
+        "acc_base": 144,
+        "candidates": [
+          63659,
+          37688,
+          27417,
+          52245
+        ]
+      },
+      "31683": {
+        "acc_base": 314,
+        "candidates": [
+          12611,
+          42065,
+          19391,
+          30341,
+          47560,
+          15030,
+          19337,
+          40270,
+          43677,
+          4544,
+          35356,
+          64851,
+          63759,
+          9421
+        ]
+      },
+      "28475": {
+        "acc_base": 142,
+        "candidates": [
+          16150,
+          31129,
+          10315
+        ]
+      },
+      "6230": {
+        "acc_base": 560,
+        "candidates": [
+          36364,
+          52257,
+          2745,
+          7604,
+          47853,
+          17372,
+          17664,
+          34478,
+          32543,
+          28272,
+          59720,
+          65265
+        ]
+      },
+      "48768": {
+        "acc_base": 241,
+        "candidates": [
+          23685,
+          51606,
+          35809,
+          17854,
+          46182,
+          19183,
+          63086,
+          19337,
+          61741
+        ]
+      },
+      "34483": {
+        "acc_base": 312,
+        "candidates": [
+          62803,
+          59303,
+          33099,
+          44756,
+          24344,
+          11774,
+          29530,
+          48549,
+          36976,
+          5191
+        ]
+      },
+      "7960": {
+        "acc_base": 313,
+        "candidates": [
+          10681,
+          5728,
+          23940,
+          46384,
+          6133,
+          27096,
+          57079,
+          9328,
+          18972,
+          45400,
+          56237,
+          64139
+        ]
+      },
+      "46882": {
+        "acc_base": 36,
+        "candidates": [
+          261,
+          13895,
+          61112,
+          32858,
+          20414,
+          9227,
+          712
+        ]
+      },
+      "55190": {
+        "acc_base": 61,
+        "candidates": [
+          5410,
+          4331,
+          13980,
+          5580
+        ]
+      },
+      "61419": {
+        "acc_base": 225,
+        "candidates": [
+          28975,
+          63074,
+          55708,
+          15083,
+          4579,
+          41972
+        ]
+      },
+      "2491": {
+        "acc_base": 23,
+        "candidates": [
+          46565,
+          27290,
+          59263,
+          665
+        ]
+      },
+      "54127": {
+        "acc_base": 88,
+        "candidates": [
+          7062,
+          53683,
+          9020,
+          6178,
+          33887,
+          36341,
+          12245,
+          65468
+        ]
+      },
+      "32763": {
+        "acc_base": 150,
+        "candidates": [
+          47270,
+          19955,
+          23427,
+          41972,
+          11366,
+          42045,
+          27434,
+          35324,
+          15083
+        ]
+      },
+      "26196": {
+        "acc_base": 241,
+        "candidates": [
+          32148,
+          8535,
+          49370,
+          42914,
+          3348,
+          14432,
+          20289,
+          49214,
+          6133
+        ]
+      },
+      "33631": {
+        "acc_base": 37,
+        "candidates": [
+          19715,
+          11366,
+          35324
+        ]
+      },
+      "21984": {
+        "acc_base": 223,
+        "candidates": [
+          7782,
+          33229,
+          26563,
+          4810,
+          35564,
+          55568
+        ]
+      },
+      "59740": {
+        "acc_base": 357,
+        "candidates": [
+          50687,
+          9290,
+          33216,
+          18308,
+          7275,
+          10169,
+          35739,
+          26356,
+          6655,
+          20397,
+          49770,
+          21816,
+          52308,
+          14383
+        ]
+      },
+      "63132": {
+        "acc_base": 1,
+        "candidates": [
+          16618,
+          57047
+        ]
+      },
+      "36044": {
+        "acc_base": 442,
+        "candidates": [
+          2843,
+          44566,
+          10998,
+          9736,
+          53607,
+          55060,
+          55449,
+          37302,
+          61309,
+          58817,
+          64326,
+          12337,
+          51850,
+          55817,
+          9535
+        ]
+      },
+      "36578": {
+        "acc_base": 234,
+        "candidates": [
+          57785,
+          17882,
+          38479,
+          46296,
+          64119,
+          31189,
+          37872,
+          31745,
+          20008,
+          10201,
+          4447
+        ]
+      },
+      "20785": {
+        "acc_base": 470,
+        "candidates": [
+          53367,
+          4661,
+          15435,
+          55483,
+          9863,
+          19546,
+          23537,
+          1861,
+          17825,
+          24736,
+          43370,
+          59208,
+          32979,
+          53600,
+          3608,
+          55131
+        ]
+      },
+      "42961": {
+        "acc_base": 188,
+        "candidates": [
+          45013,
+          20008,
+          35743,
+          31189,
+          62237,
+          37872,
+          31745,
+          38479,
+          2394,
+          12906,
+          44330,
+          46296
+        ]
+      },
+      "11753": {
+        "acc_base": 204,
+        "candidates": [
+          42981,
+          52684,
+          4716,
+          32354,
+          2511,
+          64321,
+          56616,
+          65023,
+          25513,
+          51867,
+          25711,
+          58714,
+          24766
+        ]
+      },
+      "23788": {
+        "acc_base": 308,
+        "candidates": [
+          45244,
+          42177,
+          56714,
+          30392,
+          45777,
+          49467,
+          8791,
+          2814,
+          61197
+        ]
+      },
+      "54258": {
+        "acc_base": 186,
+        "candidates": [
+          11178,
+          62439,
+          5580,
+          63031,
+          50392,
+          51129
+        ]
+      },
+      "39047": {
+        "acc_base": 202,
+        "candidates": [
+          40926,
+          1169,
+          18157,
+          47490,
+          60955
+        ]
+      },
+      "45196": {
+        "acc_base": 264,
+        "candidates": [
+          18496,
+          45751,
+          10500,
+          26479,
+          18505,
+          22626,
+          40292,
+          14777,
+          9187,
+          13482,
+          32448,
+          48418,
+          50392
+        ]
+      },
+      "40415": {
+        "acc_base": 473,
+        "candidates": [
+          37846,
+          48014,
+          5660,
+          39347,
+          25823,
+          5686,
+          57471,
+          46499,
+          28613,
+          18397,
+          53823,
+          46683,
+          1466,
+          27687,
+          26278
+        ]
+      },
+      "58953": {
+        "acc_base": 493,
+        "candidates": [
+          51394,
+          40117,
+          52348,
+          54998,
+          35876,
+          27303,
+          26070,
+          64443,
+          24438,
+          50562,
+          5642,
+          4985
+        ]
+      },
+      "19598": {
+        "acc_base": 450,
+        "candidates": [
+          32932,
+          56997,
+          29372,
+          25753,
+          49550,
+          28542,
+          46060,
+          15617,
+          17029,
+          15374
+        ]
+      },
+      "15484": {
+        "acc_base": 458,
+        "candidates": [
+          9908,
+          6544,
+          50562,
+          3896,
+          52348,
+          27303,
+          6304,
+          39083,
+          64443,
+          42813
+        ]
+      },
+      "24912": {
+        "acc_base": 79,
+        "candidates": [
+          45599,
+          10048,
+          62609,
+          13524,
+          26339,
+          18419,
+          53237,
+          35792,
+          7341
+        ]
+      },
+      "22613": {
+        "acc_base": 285,
+        "candidates": [
+          52971,
+          51891,
+          21748,
+          59214,
+          40166,
+          9652,
+          30562,
+          13844,
+          13457,
+          34473,
+          19722,
+          34324,
+          29306,
+          33755,
+          52191
+        ]
+      },
+      "42747": {
+        "acc_base": 206,
+        "candidates": [
+          62001,
+          4423,
+          56366,
+          5207,
+          34316
+        ]
+      },
+      "51396": {
+        "acc_base": 393,
+        "candidates": [
+          9444,
+          2113,
+          38398,
+          22726,
+          3921,
+          42347,
+          37514,
+          55835,
+          49356,
+          41753,
+          2134
+        ]
+      },
+      "47055": {
+        "acc_base": 232,
+        "candidates": [
+          5335,
+          55149,
+          36776,
+          7338,
+          44373,
+          51934,
+          20495,
+          4959,
+          2226,
+          40399,
+          8831
+        ]
+      },
+      "17820": {
+        "acc_base": 254,
+        "candidates": [
+          52764,
+          26104,
+          41935,
+          36408,
+          36100,
+          30546,
+          16820,
+          60619,
+          18972
+        ]
+      },
+      "38296": {
+        "acc_base": 503,
+        "candidates": [
+          64543,
+          27875,
+          52803,
+          29726,
+          26363,
+          48974,
+          55114,
+          61921,
+          336,
+          47418,
+          53287,
+          55193,
+          40480,
+          44573
+        ]
+      },
+      "53779": {
+        "acc_base": 345,
+        "candidates": [
+          28963,
+          25362,
+          1403,
+          37742,
+          38342,
+          27513,
+          36085,
+          47514,
+          47994,
+          38628,
+          53150
+        ]
+      },
+      "32671": {
+        "acc_base": 212,
+        "candidates": [
+          34300,
+          17548,
+          32664,
+          1420,
+          38969,
+          49819,
+          36931,
+          48658,
+          10451,
+          17254
+        ]
+      },
+      "25809": {
+        "acc_base": 102,
+        "candidates": [
+          13724,
+          20677,
+          54805,
+          5703,
+          14559,
+          60692,
+          10451,
+          5257,
+          49819,
+          61601,
+          15443
+        ]
+      },
+      "15438": {
+        "acc_base": 357,
+        "candidates": [
+          26107,
+          42760,
+          47569,
+          7809,
+          45713,
+          56988,
+          41811,
+          51871,
+          39881,
+          8273,
+          24062,
+          25361,
+          40990,
+          41601
+        ]
+      },
+      "28544": {
+        "acc_base": 292,
+        "candidates": [
+          8483,
+          55180,
+          41905,
+          49088,
+          60269,
+          59541,
+          40985,
+          55847,
+          38614,
+          47441,
+          33922,
+          13542,
+          49740,
+          23738,
+          44917
+        ]
+      },
+      "36130": {
+        "acc_base": 365,
+        "candidates": [
+          15287,
+          54425,
+          1506,
+          11838,
+          41033,
+          43633,
+          41394,
+          37806,
+          1603,
+          7302,
+          33093,
+          16466,
+          35046
+        ]
+      },
+      "50864": {
+        "acc_base": 105,
+        "candidates": [
+          2967,
+          24491,
+          16499,
+          40345,
+          14258,
+          338,
+          62887,
+          40073,
+          27009,
+          26447,
+          4627,
+          13738,
+          59387
+        ]
+      },
+      "29123": {
+        "acc_base": 541,
+        "candidates": [
+          13515,
+          32507,
+          62963,
+          46365,
+          3894,
+          48699,
+          31175,
+          30720,
+          61354,
+          28195,
+          23939,
+          50715,
+          29800,
+          43139
+        ]
+      },
+      "13511": {
+        "acc_base": 389,
+        "candidates": [
+          24087,
+          8782,
+          3492,
+          34531,
+          36507,
+          27491,
+          60878,
+          51169,
+          61338,
+          14324,
+          23907
+        ]
+      },
+      "25970": {
+        "acc_base": 297,
+        "candidates": [
+          54911,
+          31326,
+          65016,
+          21206,
+          35560,
+          7706,
+          1823,
+          52977,
+          52229,
+          3492,
+          34531,
+          12683
+        ]
+      },
+      "344": {
+        "acc_base": 302,
+        "candidates": [
+          34617,
+          64770,
+          9009,
+          58016,
+          51820,
+          20032,
+          55375,
+          37967,
+          7777,
+          54814,
+          18959,
+          53910,
+          51105,
+          7128
+        ]
+      },
+      "60028": {
+        "acc_base": 355,
+        "candidates": [
+          54640,
+          15114,
+          6088,
+          21251,
+          13468,
+          8660,
+          16940,
+          28482,
+          10029,
+          24483,
+          14945,
+          45422,
+          52115,
+          35918,
+          49153
+        ]
+      },
+      "38615": {
+        "acc_base": 576,
+        "candidates": [
+          23078,
+          28267,
+          55450,
+          16820,
+          11428,
+          21784,
+          45632,
+          17229,
+          27388,
+          4091,
+          45874,
+          43939,
+          48565,
+          53910,
+          53030,
+          59433,
+          35966
+        ]
+      },
+      "60234": {
+        "acc_base": 588,
+        "candidates": [
+          11645,
+          21164,
+          58894,
+          43250,
+          32094,
+          15825,
+          61404,
+          37778,
+          21213,
+          20558,
+          27049
+        ]
+      },
+      "57242": {
+        "acc_base": 524,
+        "candidates": [
+          3663,
+          17725,
+          57921,
+          35417,
+          18081,
+          30395,
+          10873,
+          479,
+          7542,
+          39857,
+          41620,
+          37888,
+          52618,
+          31955,
+          50062,
+          26518
+        ]
+      },
+      "27860": {
+        "acc_base": 399,
+        "candidates": [
+          28892,
+          28408,
+          38053,
+          20963,
+          34940,
+          19236,
+          42660,
+          64240,
+          56959,
+          8554,
+          4673,
+          21453,
+          29762
+        ]
+      },
+      "16878": {
+        "acc_base": 121,
+        "candidates": [
+          23630,
+          51868,
+          11392,
+          27049,
+          35618,
+          32071
+        ]
+      }
+    }
+  },
+  "jewel_slots": {
+    "26725": 0,
+    "36634": 1,
+    "33989": 2,
+    "41263": 3,
+    "60735": 4,
+    "61834": 5,
+    "31683": 6,
+    "28475": 7,
+    "6230": 8,
+    "48768": 9,
+    "34483": 10,
+    "7960": 11,
+    "46882": 12,
+    "55190": 13,
+    "61419": 14,
+    "2491": 15,
+    "54127": 16,
+    "32763": 17,
+    "26196": 18,
+    "33631": 19,
+    "21984": 20,
+    "59740": 21,
+    "63132": 22,
+    "36044": 23,
+    "36578": 31,
+    "20785": 32,
+    "42961": 33,
+    "11753": 34,
+    "23788": 35,
+    "54258": 36,
+    "39047": 37,
+    "45196": 38,
+    "40415": 39,
+    "58953": 40,
+    "19598": 41,
+    "15484": 42,
+    "24912": 43,
+    "22613": 44,
+    "42747": 45,
+    "51396": 46,
+    "47055": 47,
+    "17820": 48,
+    "38296": 49,
+    "53779": 50,
+    "32671": 51,
+    "25809": 52,
+    "15438": 53,
+    "28544": 54,
+    "36130": 55,
+    "50864": 56,
+    "29123": 57,
+    "13511": 58,
+    "25970": 59,
+    "344": 60,
+    "60028": 61,
+    "38615": 62,
+    "60234": 63,
+    "57242": 64,
+    "27860": 65,
+    "16878": 66
+  }
+}

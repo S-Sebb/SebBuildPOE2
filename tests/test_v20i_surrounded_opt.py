@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import inspect
 import os
 import subprocess
 import textwrap
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
@@ -62,14 +60,10 @@ def test_gear_synth_amanamu_desecrated_sword_mod_synthesized() -> None:
     )
 
 
-def test_optimizer_probe_deltas_support_rank_and_no_hardcoded_worldcutter() -> None:
+def test_optimizer_probe_deltas_and_defy_support_rank() -> None:
     deltas = dict(opt._STAT_PROBE_DELTAS)
     assert deltas["inc_atk_while_surrounded"] == pytest.approx(40.0)
     assert deltas["inc_as_while_surrounded"] == pytest.approx(15.0)
-
-    src_active = inspect.getsource(opt._optimize_active_skills)
-    assert '"Worldcutter"' not in src_active
-    assert "'Worldcutter'" not in src_active
 
     # Verify _sup_static_rank rewards Defy I / Defy II flags cleanly (independent of catalog timing).
     fake_cat = {
@@ -98,22 +92,9 @@ def test_optimizer_probe_deltas_support_rank_and_no_hardcoded_worldcutter() -> N
     assert r2_tight > r2_on
 
 
-def test_optimize_anoint_includes_surrounded_priority_keys() -> None:
-    src_anoint = inspect.getsource(opt._optimize_anoint)
-    for key in (
-        "inc_atk_while_surrounded",
-        "inc_as_while_surrounded",
-        "move_speed_while_surrounded",
-        "life_regen_pct_while_surrounded",
-    ):
-        assert f'"{key}"' in src_anoint
-
-
-def test_step_2d_safe_when_constricting_command_unavailable_or_only_3_fewer() -> None:
+def test_step_2d_constricting_command_filter_requires_4_fewer_and_handles_missing_ue() -> None:
     spec = specs.MAA_SWORD_SPEC
     stage = spec.stage("Late")
-    cfg = opt.OptimizerConfig.fast()
-    _st, _g, _ns, _arch = opt._make_seed_state(spec, stage, None, cfg)
     helm_3 = im.LiteralItem(
         slot="Helm1",
         name="Constricting Command",
@@ -123,8 +104,21 @@ def test_step_2d_safe_when_constricting_command_unavailable_or_only_3_fewer() ->
         quality=20,
         computed_global={"surrounded_fewer_enemies": 3.0},
     )
+    helm_4 = im.LiteralItem(
+        slot="Helm1",
+        name="Constricting Command",
+        base_name="Viper Cap",
+        rarity="Unique",
+        ilvl=75,
+        quality=20,
+        computed_global={"surrounded_fewer_enemies": 4.0},
+    )
 
-    class _FakeUE:
+    class _FakeUE3:
+        @staticmethod
+        def is_unique_modeled_and_safe(_name: str) -> bool:
+            return True
+
         @staticmethod
         def prescreen_uniques_for_slot(*args, **kwargs):
             return []
@@ -133,24 +127,28 @@ def test_step_2d_safe_when_constricting_command_unavailable_or_only_3_fewer() ->
         def synthesize_unique_variants(*args, **kwargs):
             return [(helm_3, 5.0, {"variant_id": "base_3fewer"})]
 
-    # When uniques_engine returns only -3 (or empty), Step 2d must not crash and keeps the incumbent intact.
-    with patch.object(opt, "_load_uniques_engine", return_value=_FakeUE()):
-        res = opt.optimize_stage(spec, stage, config=cfg)
-        assert res.sim.legal or res.state.items.get("Helm1") is not None
-        cur_helm = res.state.items.get("Helm1")
-        assert cur_helm is None or cur_helm.name != "Constricting Command"
+    class _FakeUE4:
+        @staticmethod
+        def is_unique_modeled_and_safe(_name: str) -> bool:
+            return True
 
-    with patch.object(opt, "_load_uniques_engine", return_value=None):
-        res_none = opt.optimize_stage(spec, stage, config=cfg)
-        assert res_none.state.items.get("Helm1") is not None
+        @staticmethod
+        def prescreen_uniques_for_slot(*args, **kwargs):
+            return []
 
-    # Verify Step 2d source guards exist and enforce strict adoption & Helm1 pinning.
-    src_opt_stage = inspect.getsource(opt.optimize_stage)
-    assert "2d. Surrounded Basin Probe" in src_opt_stage
-    assert "pinned_slots=_pin_helm_2d" in src_opt_stage
-    assert "surrounded_fewer_enemies" in src_opt_stage
-    assert "_whole_build_cost_within_budget(s_st, stage)" in src_opt_stage
-    assert "_respec_exceeded(s_st)" in src_opt_stage
+        @staticmethod
+        def synthesize_unique_variants(*args, **kwargs):
+            return [
+                (helm_3, 5.0, {"variant_id": "base_3fewer"}),
+                (helm_4, 10.0, {"variant_id": "base_4fewer"}),
+            ]
+
+    assert opt._find_legal_uniques_by_stat("Helm1", stage, spec, "surrounded_fewer_enemies", 4.0, ue=_FakeUE3()) == []
+    assert opt._find_legal_uniques_by_stat("Helm1", stage, spec, "surrounded_fewer_enemies", 4.0, ue=None) == []
+    matches_4 = opt._find_legal_uniques_by_stat("Helm1", stage, spec, "surrounded_fewer_enemies", 4.0, ue=_FakeUE4())
+    assert matches_4
+    returned_vals = [it.computed_global.get("surrounded_fewer_enemies") for _nm, vs in matches_4 for it, _p, _m in vs]
+    assert returned_vals == [4.0]
 
 
 def test_export_zh_tw_surrounded_and_defy_formatting() -> None:

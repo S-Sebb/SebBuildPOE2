@@ -16,7 +16,7 @@ from sebbuild_poe2.unified.specs import get_build_spec
 
 
 def _make_base_late_state() -> sim.BuildState:
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     st, _graph, _ns, _arch = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     return st
@@ -107,12 +107,6 @@ def test_literal_item_serialization_roundtrip_wave16_fields() -> None:
     assert legacy_back.corrupted_implicit_lines == ()
     assert legacy_back.affixes[0].is_desecrated is False
     assert legacy_back.affixes[0].is_essence is False
-
-
-def test_optimizer_config_full_tuned() -> None:
-    cfg = opt.OptimizerConfig.full()
-    assert cfg.outer_rounds == 3
-    assert cfg.stage_time_budget_s == 90.0
 
 
 def test_whole_build_cost_within_budget_rejects_expensive_lineage_and_rares() -> None:

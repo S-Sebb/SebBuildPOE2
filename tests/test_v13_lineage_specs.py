@@ -29,7 +29,7 @@ def test_stage_spec_min_item_rarity_defaults_and_tiers():
     )
     assert manual.min_item_rarity == 0.0
 
-    for build_spec in (specs.MONK_DAGGER_SPEC, specs.MAA_SWORD_SPEC):
+    for build_spec in (specs.CHAYULA_DAGGER_SPEC, specs.MAA_SWORD_SPEC):
         for name in ("Act 1", "Act 2", "Act 3", "Act 4", "Act 5", "Act 6", "Early", "Mid"):
             assert build_spec.stage(name).min_item_rarity == 0.0
         assert build_spec.stage("Late").min_item_rarity == 30.0

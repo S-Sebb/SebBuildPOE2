@@ -27,22 +27,76 @@ __all__ = [
     "INVOKER_DEFAULT_CAMPAIGN_CHOICES",
     "KARUI_LESSON_OPTIONS",
     "MAA_DEFAULT_CAMPAIGN_CHOICES",
+    "PERMANENT_CAMPAIGN_FIELDS",
+    "PERMANENT_QUEST_UNLOCK_ACT",
+    "SWAPPABLE_CAMPAIGN_FIELDS",
     "TATTOO_NGAMAHU_OPTIONS",
     "TATTOO_TASALIO_OPTIONS",
     "TATTOO_TAWHOA_OPTIONS",
     "VENOM_DRAUGHT_OPTIONS",
     "CampaignChoices",
+    "audit_permanent_campaign_consistency",
     "campaign_choices_to_dict",
     "campaign_tattoo_attribute_bonuses",
     "format_campaign_choices_pob2_inputs",
     "format_campaign_quest_guide_line",
     "inject_pob2_campaign_config_xml",
     "iter_campaign_choice_candidates",
+    "locked_campaign_fields_for_stage",
     "normalize_campaign_choices",
     "optimize_campaign_choices",
     "resolve_pack_campaign_choices",
     "restore_pob2_quest_multiline_entities",
 ]
+
+# Priority-1/2 PoE2 1.0+ permanence contract (`Quest_us.txt:90-275`, `QuestRewards.lua:55-260`):
+# Act 3 Venom Draught + Act 4 Karui Lesson & Halls of the Dead tattoos are one-time permanent choices;
+# Act 2 Valley of the Titans (Clan Relic) and Act 4 Abandoned Prison (Goddess of Justice) are swappable at altars.
+PERMANENT_QUEST_UNLOCK_ACT: dict[str, int] = {
+    "venom_draught": 3,
+    "karui_lesson": 4,
+    "tattoo_ngamahu": 4,
+    "tattoo_tasalio": 4,
+    "tattoo_tawhoa": 4,
+}
+PERMANENT_CAMPAIGN_FIELDS: frozenset[str] = frozenset(PERMANENT_QUEST_UNLOCK_ACT.keys())
+SWAPPABLE_CAMPAIGN_FIELDS: frozenset[str] = frozenset({"clan_relic", "goddess_of_justice"})
+
+
+def locked_campaign_fields_for_stage(stage_num: int, prev_stage_num: int | None) -> frozenset[str]:
+    """Return permanent campaign fields that MUST remain identical to ``prev_stage_num`` at ``stage_num``."""
+    if prev_stage_num is None:
+        return frozenset()
+    return frozenset(
+        fname
+        for fname, unlock_act in PERMANENT_QUEST_UNLOCK_ACT.items()
+        if prev_stage_num >= unlock_act and stage_num >= unlock_act
+    )
+
+
+def audit_permanent_campaign_consistency(
+    stage_choices: Sequence[tuple[int, CampaignChoices]],
+) -> list[str]:
+    """Return violation messages if any permanent campaign choice mutates after its unlock act."""
+    ordered = sorted(stage_choices, key=lambda pair: int(pair[0]))
+    seen: dict[str, tuple[int, str]] = {}
+    errors: list[str] = []
+    for snum, cc in ordered:
+        for fname, unlock_act in sorted(PERMANENT_QUEST_UNLOCK_ACT.items()):
+            if int(snum) < unlock_act:
+                continue
+            val = str(getattr(cc, fname))
+            if fname not in seen:
+                seen[fname] = (int(snum), val)
+            else:
+                first_snum, first_val = seen[fname]
+                if val != first_val:
+                    errors.append(
+                        f"Permanent campaign choice {fname!r} drifted from {first_val!r} (stage {first_snum}) "
+                        f"to {val!r} (stage {snum})"
+                    )
+    return errors
+
 
 CLAN_RELIC_OPTIONS: tuple[Literal["kabala", "sun"], ...] = ("kabala", "sun")
 VENOM_DRAUGHT_OPTIONS: tuple[Literal["stone", "veil", "clarity"], ...] = ("stone", "veil", "clarity")
@@ -110,12 +164,15 @@ def normalize_campaign_choices(
         return raw_or_choices
 
     src: Mapping[str, object] = raw_or_choices if isinstance(raw_or_choices, Mapping) else {}
+    outer_kl = src.get("karui_lesson")
     if "campaign_choices" in src and isinstance(src["campaign_choices"], Mapping):
         src = src["campaign_choices"]
 
     raw_kl = src.get("karui_lesson")
     if raw_kl is not None and str(raw_kl).strip():
         eff_kl = str(raw_kl).strip().lower()
+    elif outer_kl is not None and str(outer_kl).strip():
+        eff_kl = str(outer_kl).strip().lower()
     elif norm_kl:
         eff_kl = norm_kl
     else:
@@ -268,6 +325,43 @@ def format_campaign_choices_pob2_inputs(
         out.append(tattoo_entries[tk])
     out.append(("questAct 4Abandoned PrisonGoddess of Justice", goddess_str))
     return out
+
+
+# Exact PoB2 v0.27+/0.28.1 `isQuestReward=true` tree node IDs matching `Data/QuestRewards.lua`.
+# Keeps `Uhtred's/Vorana's/Medved's Boon` out so parity with core PoE2 campaign rewards stays exact.
+_POB2_FIXED_QUEST_NODES_BY_ACT: dict[int, tuple[str, ...]] = {
+    1: ("14354", "17386", "34570"),  # Gemrot Skull (+30 Spirit), Candlemass (+20 Life), Winter Wolf (+10% Cold)
+    2: ("49308",),  # Sisters of Garukhan (+10% Light)
+    3: ("46213", "49123"),  # Gembloom Skull (+30 Spirit), The Flame Core (+10% Fire)
+    4: ("9654",),  # Eye of Hinekora (+5% Mana)
+    5: ("48343", "55625"),  # Mysterious Vial (+5% Life), Gemcrust Skull (+40 Spirit)
+}
+
+
+def pob2_quest_reward_nodes_and_overrides(
+    act_num: int | None,
+    cc: CampaignChoices,
+) -> tuple[list[str], dict[str, int]]:
+    """Return ``(quest_node_ids, variant_overrides)`` for PoB2 v0.27+/0.28.1 XML `<Spec>`."""
+    act = 6 if act_num is None else max(1, int(act_num))
+    q_nodes: list[str] = []
+    q_vars: dict[str, int] = {}
+    for a in range(1, min(act, 6) + 1):
+        q_nodes.extend(_POB2_FIXED_QUEST_NODES_BY_ACT.get(a, ()))
+    if act >= 2:
+        q_nodes.append("22820")  # Clan Relics
+        q_vars["22820"] = 53229 if cc.clan_relic == "sun" else 59392
+    if act >= 3:
+        q_nodes.append("52660")  # Venom Draught
+        q_vars["52660"] = {"stone": 51539, "veil": 1322, "clarity": 23584}[cc.venom_draught]
+    if act >= 4:
+        q_nodes.extend(("7855", "30762", "61559", "61963", "64768"))
+        q_vars["7855"] = 28411 if cc.tattoo_ngamahu == "str" else 47471
+        q_vars["30762"] = 27836 if cc.tattoo_tawhoa == "dex" else 24890
+        q_vars["61559"] = 29191 if cc.tattoo_tasalio == "int" else 37405
+        q_vars["61963"] = 28333 if cc.karui_lesson == "rakiata" else 53541
+        q_vars["64768"] = 37114 if cc.goddess_of_justice == "life_flask" else 57480
+    return q_nodes, q_vars
 
 
 def restore_pob2_quest_multiline_entities(xml_text: str) -> str:

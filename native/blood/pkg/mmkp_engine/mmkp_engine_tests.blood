@@ -1,0 +1,736 @@
+namespace sebbuild.mmkp_engine
+
+// Deterministic xorshift64* PRNG for randomized brute-force verification.
+priv fn rng_next(mut state: [u64]) -> u64 {
+    let x = state[0u64]
+    x = x ^ (x >> 12u64)
+    x = x ^ (x << 25u64)
+    x = x ^ (x >> 27u64)
+    state[0u64] = x
+    x.wrapping_mul(2685821657736338717u64)
+}
+
+priv fn rng_range_i32(mut state: [u64], lo: i32, hi_incl: i32) -> i32 {
+    let span = (hi_incl - lo + 1i32).to_u64()
+    lo + (rng_next(mut state) % span).to_i32()
+}
+
+// Returns a rounded 2-decimal f64 in [lo_cents/100, hi_cents/100].
+priv fn rng_f64_2dec(mut state: [u64], lo_cents: i32, hi_cents: i32) -> f64 {
+    let c = rng_range_i32(mut state, lo_cents, hi_cents)
+    c.to_f64() / 100.0
+}
+
+priv fn test_hamming(a: [i32], a_off: u64, b: [i32], b_off: u64, ng: u64) -> i32 {
+    let d: i32 = 0i32
+    for g in 0u64..ng {
+        if a[a_off + g] != b[b_off + g] {
+            d = d + 1i32
+        }
+    }
+    d
+}
+
+// Exact brute-force MMKP enumerator returning all feasible solutions sorted by
+// (-value, cost, indices) using canonical Shewchuk `fsum`.
+priv fn brute_force_mmkp(
+    ng: u64,
+    nr: u64,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    mut out_vals: Vec<f64>,
+    mut out_costs: Vec<f64>,
+    mut out_idxs_flat: Vec<i32>,
+) -> u64 {
+    out_vals.clear()
+    out_costs.clear()
+    out_idxs_flat.clear()
+
+    let cur = Vec.filled<i32>(ng, 0i32)
+    let glen = Vec.with_capacity<i32>(ng)
+    for g in 0u64..ng {
+        glen.push(group_off[g + 1u64] - group_off[g])
+    }
+    let fbuf = Vec.with_capacity<f64>(ng + 2u64)
+
+    let raw_vals = Vec.new<f64>()
+    let raw_costs = Vec.new<f64>()
+    let raw_idxs = Vec.new<i32>()
+
+    let done = false
+    while !done {
+        let used: u64 = 0u64
+        let ok = true
+        for g in 0u64..ng {
+            let f = group_off[g].to_u64() + cur[g].to_u64()
+            let cm = cand_mask[f]
+            if cm != 0u64 && (used & cm) != 0u64 {
+                ok = false
+                break
+            }
+            used = used | cm
+        }
+        if ok {
+            fbuf.clear()
+            for g in 0u64..ng {
+                let f = group_off[g].to_u64() + cur[g].to_u64()
+                fsum_add(mut fbuf, cand_cost[f])
+            }
+            let c_cost = fsum_finish(fbuf)
+            if has_cost_cap && c_cost > cost_cap + EPS {
+                ok = false
+            }
+            if ok {
+                for m in 0u64..nr {
+                    fbuf.clear()
+                    for g in 0u64..ng {
+                        let f = group_off[g].to_u64() + cur[g].to_u64()
+                        fsum_add(mut fbuf, cand_res_flat[f * nr + m])
+                    }
+                    if fsum_finish(fbuf) > caps[m] + EPS {
+                        ok = false
+                        break
+                    }
+                }
+            }
+            if ok {
+                fbuf.clear()
+                for g in 0u64..ng {
+                    let f = group_off[g].to_u64() + cur[g].to_u64()
+                    fsum_add(mut fbuf, cand_val[f])
+                }
+                let c_val = fsum_finish(fbuf)
+                raw_vals.push(c_val)
+                raw_costs.push(c_cost)
+                for g in 0u64..ng {
+                    raw_idxs.push(cur[g])
+                }
+            }
+        }
+
+        // Increment odometer from right to left.
+        let pos: i64 = ng.to_i64() - 1i64
+        while pos >= 0i64 {
+            let pu = pos.to_u64()
+            cur[pu] = cur[pu] + 1i32
+            if cur[pu] < glen[pu] {
+                break
+            }
+            cur[pu] = 0i32
+            pos = pos - 1i64
+        }
+        if pos < 0i64 {
+            done = true
+        }
+    }
+
+    let n_sol = raw_vals.len()
+    let ord = Vec.with_capacity<u64>(n_sol)
+    for i in 0u64..n_sol {
+        ord.push(i)
+    }
+    // Simple insertion sort for test helper (n_sol <= 1024).
+    for i in 1u64..n_sol {
+        let key = ord[i]
+        let j = i
+        while j > 0u64 {
+            let prev = ord[j - 1u64]
+            let key_before = if raw_vals[key] != raw_vals[prev] {
+                raw_vals[key] > raw_vals[prev]
+            } else if raw_costs[key] != raw_costs[prev] {
+                raw_costs[key] < raw_costs[prev]
+            } else {
+                let lt = false
+                for g in 0u64..ng {
+                    let ik = raw_idxs[key * ng + g]
+                    let ip = raw_idxs[prev * ng + g]
+                    if ik != ip {
+                        lt = ik < ip
+                        break
+                    }
+                }
+                lt
+            }
+            if key_before {
+                ord[j] = prev
+                j = j - 1u64
+            } else {
+                break
+            }
+        }
+        ord[j] = key
+    }
+
+    for i in 0u64..n_sol {
+        let s = ord[i]
+        out_vals.push(raw_vals[s])
+        out_costs.push(raw_costs[s])
+        for g in 0u64..ng {
+            out_idxs_flat.push(raw_idxs[s * ng + g])
+        }
+    }
+    n_sol
+}
+
+test "mmkp edge cases, invalid args, empty groups, and impossible conflicts" {
+    let empty_i: [i32; 0] = []
+    let empty_f: [f64; 0] = []
+    let empty_u64: [u64; 0] = []
+    let out_idx = [0i32; 4]
+    let out_vals = [0.0f64; 4]
+    let out_costs = [0.0f64; 4]
+
+    // 0 groups, feasible caps & cost_cap
+    let r0 = solve_mmkp_mheu(
+        0i32, 2i32, [0i32], empty_f, empty_f, empty_f, empty_u64,
+        [10.0, 5.0], true, 20.0, 200i32, mut out_idx,
+    )
+    assert r0.status == 1i32 && r0.feasible == 1i32
+    assert std.f64.abs(r0.value) < 1e-12 && std.f64.abs(r0.cost) < 1e-12
+
+    let k0 = solve_mmkp_topk(
+        0i32, 1i32, [0i32], empty_f, empty_f, empty_f, empty_u64,
+        [10.0], false, 0.0, 3i32, 0i32, 1000i32, mut out_idx, mut out_vals, mut out_costs,
+    )
+    assert k0 == 1i32 && std.f64.abs(out_vals[0u64]) < 1e-12 && std.f64.abs(out_costs[0u64]) < 1e-12
+
+    // 0 groups, infeasible negative cap
+    let r0_inf = solve_mmkp_mheu(
+        0i32, 1i32, [0i32], empty_f, empty_f, empty_f, empty_u64,
+        [-1.0], false, 0.0, 200i32, mut out_idx,
+    )
+    assert r0_inf.status == 1i32 && r0_inf.feasible == 0i32
+    let k0_inf = solve_mmkp_topk(
+        0i32, 1i32, [0i32], empty_f, empty_f, empty_f, empty_u64,
+        [-1.0], false, 0.0, 3i32, 0i32, 1000i32, mut out_idx, mut out_vals, mut out_costs,
+    )
+    assert k0_inf == 0i32
+
+    // Empty group -> status 0 / 0 solutions
+    let re = solve_mmkp_mheu(
+        1i32, 1i32, [0i32, 0i32], empty_f, empty_f, empty_f, empty_u64,
+        [1.0], false, 0.0, 200i32, mut out_idx,
+    )
+    assert re.status == 0i32
+    let ke = solve_mmkp_topk(
+        1i32, 1i32, [0i32, 0i32], empty_f, empty_f, empty_f, empty_u64,
+        [1.0], false, 0.0, 3i32, 0i32, 1000i32, mut out_idx, mut out_vals, mut out_costs,
+    )
+    assert ke == 0i32
+
+    // top_k == 0 -> 0 solutions
+    let k_zero = solve_mmkp_topk(
+        1i32, 1i32, [0i32, 1i32], [1.0], [1.0], [0.0], [0u64],
+        [1.0], false, 0.0, 0i32, 0i32, 1000i32, mut out_idx, mut out_vals, mut out_costs,
+    )
+    assert k_zero == 0i32
+
+    // Impossible limit_mask conflict across 2 groups (both only offer bit 0b1)
+    let out_idx8 = [0i32; 8]
+    let r_conf = solve_mmkp_mheu(
+        2i32, 1i32, [0i32, 1i32, 2i32], [5.0, 5.0], [1.0, 1.0], [0.0, 0.0], [1u64, 1u64],
+        [10.0], false, 0.0, 200i32, mut out_idx,
+    )
+    assert r_conf.status == 0i32
+    let k_conf = solve_mmkp_topk(
+        2i32, 1i32, [0i32, 1i32, 2i32], [5.0, 5.0], [1.0, 1.0], [0.0, 0.0], [1u64, 1u64],
+        [10.0], false, 0.0, 4i32, 0i32, 1000i32, mut out_idx8, mut out_vals, mut out_costs,
+    )
+    assert k_conf == 0i32
+
+    // Invalid args return -1 without trapping
+    let r_bad1 = solve_mmkp_mheu(
+        -1i32, 1i32, [0i32], empty_f, empty_f, empty_f, empty_u64,
+        [1.0], false, 0.0, 100i32, mut out_idx,
+    )
+    assert r_bad1.status == -1i32
+    let r_bad2 = solve_mmkp_mheu(
+        1i32, 2i32, [0i32, 1i32], [1.0], [1.0], [0.0], [0u64],
+        [1.0, 2.0], false, 0.0, 100i32, mut out_idx,
+    )
+    assert r_bad2.status == -1i32
+    let r_bad3 = solve_mmkp_mheu(
+        1i32, 1i32, [2i32, 1i32], [1.0, 2.0], [1.0, 2.0], [0.0, 0.0], [0u64, 0u64],
+        [1.0], false, 0.0, 100i32, mut out_idx,
+    )
+    assert r_bad3.status == -1i32
+    let k_bad1 = solve_mmkp_topk(
+        1i32, 1i32, [0i32, 1i32], [1.0], [1.0], [0.0], [0u64],
+        [1.0], false, 0.0, 2i32, -1i32, 1000i32, mut out_idx, mut out_vals, mut out_costs,
+    )
+    assert k_bad1 == -1i32
+    let k_bad2 = solve_mmkp_topk(
+        2i32, 1i32, [0i32, 1i32, 2i32], [1.0, 2.0], [1.0, 2.0], [0.0, 0.0], [0u64, 0u64],
+        [5.0], false, 0.0, 3i32, 0i32, 1000i32, mut out_idx, mut out_vals, mut out_costs,
+    )
+    // out_idx has len 4 < 3*2=6
+    assert k_bad2 == -1i32
+    let _ = empty_i
+}
+
+test "mmkp mheu infeasible fallback returns lowest-violation assignment" {
+    // Group 0: c0=(val=10, cost=1, res=10), c1=(val=5, cost=1, res=4)
+    // Group 1: c0=(val=10, cost=1, res=10), c1=(val=5, cost=1, res=4)
+    // Cap = 5.0 -> minimum possible sum is 8.0 > 5.0 (infeasible).
+    // M-HEU must return status=1, feasible=0, indices=(1, 1) (lowest violation).
+    let out_idx = [0i32; 2]
+    let res = solve_mmkp_mheu(
+        2i32, 1i32, [0i32, 2i32, 4i32],
+        [10.0, 5.0, 10.0, 5.0],
+        [1.0, 1.0, 1.0, 1.0],
+        [10.0, 4.0, 10.0, 4.0],
+        [0u64, 0u64, 0u64, 0u64],
+        [5.0], false, 0.0, 200i32, mut out_idx,
+    )
+    assert res.status == 1i32
+    assert res.feasible == 0i32
+    assert out_idx[0u64] == 1i32 && out_idx[1u64] == 1i32
+    assert std.f64.abs(res.value - 10.0) < 1e-9
+
+    let out_f = [0i32; 4]
+    let out_v = [0.0f64; 2]
+    let out_c = [0.0f64; 2]
+    let k = solve_mmkp_topk(
+        2i32, 1i32, [0i32, 2i32, 4i32],
+        [10.0, 5.0, 10.0, 5.0],
+        [1.0, 1.0, 1.0, 1.0],
+        [10.0, 4.0, 10.0, 4.0],
+        [0u64, 0u64, 0u64, 0u64],
+        [5.0], false, 0.0, 2i32, 0i32, 1000i32, mut out_f, mut out_v, mut out_c,
+    )
+    assert k == 0i32
+}
+
+test "mmkp mheu finds 1-up-2-down escape and resolves limit_mask collision" {
+    // 1-up-2-down escape:
+    // Greedy baseline picks (0, 1, 1) with cost 10+10+10=30, val 10+10+10=30.
+    // Optimal upgrades g0->1 (cost +10, val +20) funded by downgrading g1->0 and g2->0
+    // (each cost -5, val -4), net cost=30, net val=42.
+    let out_idx = [0i32; 3]
+    let r = solve_mmkp_mheu(
+        3i32, 1i32, [0i32, 2i32, 4i32, 6i32],
+        [10.0, 30.0, 6.0, 10.0, 6.0, 10.0],
+        [10.0, 20.0, 5.0, 10.0, 5.0, 10.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0u64, 0u64, 0u64, 0u64, 0u64, 0u64],
+        [10.0], true, 30.0, 200i32, mut out_idx,
+    )
+    assert r.status == 1i32 && r.feasible == 1i32
+    assert std.f64.abs(r.value - 42.0) < 1e-9
+    assert out_idx[0u64] == 1i32 && out_idx[1u64] == 0i32 && out_idx[2u64] == 0i32
+
+    // Escape with limit_mask collision resolution:
+    // Group 0: c0=(val=5, cost=1, mask=0), c1=(val=25, cost=5, mask=0b1)
+    // Group 1: c0=(val=10, cost=1, mask=0b1), c1=(val=6, cost=1, mask=0)
+    // Group 2: c0=(val=10, cost=5, mask=0), c1=(val=8, cost=1, mask=0)
+    // Cost cap = 7.0 -> picking (1, 1, 1) gives val=39, cost=7, mask=0b1 (resolves g1 conflict AND downgrades g2).
+    let out_idx2 = [0i32; 3]
+    let r2 = solve_mmkp_mheu(
+        3i32, 1i32, [0i32, 2i32, 4i32, 6i32],
+        [5.0, 25.0, 10.0, 6.0, 10.0, 8.0],
+        [1.0, 5.0, 1.0, 1.0, 5.0, 1.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0u64, 1u64, 1u64, 0u64, 0u64, 0u64],
+        [10.0], true, 7.0, 200i32, mut out_idx2,
+    )
+    assert r2.status == 1i32 && r2.feasible == 1i32
+    assert std.f64.abs(r2.value - 39.0) < 1e-9
+    assert out_idx2[0u64] == 1i32 && out_idx2[1u64] == 1i32 && out_idx2[2u64] == 1i32
+}
+
+test "mmkp topk dominance pruning, tight cost_cap, and min_hamming diversity" {
+    // Same problem as Python `test_mmkp_topk_min_hamming_diversity_and_dominance`.
+    let group_off = [0i32, 4i32, 7i32, 10i32]
+    let cand_val = [2.0f64, 10.0, 9.0, 7.0, 10.0, 8.5, 6.0, 10.0, 8.0, 5.0]
+    let cand_cost = [8.0f64, 5.0, 4.0, 2.0, 5.0, 4.0, 2.0, 5.0, 3.0, 1.0]
+    let cand_res = [
+        5.0f64, 5.0,
+        2.0, 1.0,
+        1.0, 2.0,
+        0.0, 0.0,
+        2.0, 1.0,
+        1.0, 1.0,
+        0.0, 0.0,
+        1.0, 2.0,
+        1.0, 1.0,
+        0.0, 0.0,
+    ]
+    let cand_mask = [3u64, 1u64, 0u64, 0u64, 1u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+    let caps = [5.0f64, 5.0]
+    let cost_cap = 14.0
+
+    let bf_v = Vec.new<f64>()
+    let bf_c = Vec.new<f64>()
+    let bf_i = Vec.new<i32>()
+    let n_bf = brute_force_mmkp(
+        3u64, 2u64, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, cost_cap, mut bf_v, mut bf_c, mut bf_i,
+    )
+    assert n_bf >= 5u64
+
+    // Exact top-5 with min_hamming=0 matches brute force bit-for-bit.
+    let out_i = [0i32; 15]
+    let out_v = [0.0f64; 5]
+    let out_c = [0.0f64; 5]
+    let k5 = solve_mmkp_topk(
+        3i32, 2i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, cost_cap, 5i32, 0i32, 200000i32, mut out_i, mut out_v, mut out_c,
+    )
+    assert k5 == 5i32
+    for s in 0u64..5u64 {
+        assert std.f64.abs(out_v[s] - bf_v[s]) < 1e-12
+        assert std.f64.abs(out_c[s] - bf_c[s]) < 1e-12
+        // Dominated candidate g0_dom (idx 0) must never be selected.
+        assert out_i[s * 3u64] != 0i32
+        for g in 0u64..3u64 {
+            assert out_i[s * 3u64 + g] == bf_i[s * 3u64 + g]
+        }
+    }
+
+    // top_k=1, min_hamming=0 exercises per-group strict dominance pruning!
+    let out_i1 = [0i32; 3]
+    let out_v1 = [0.0f64; 1]
+    let out_c1 = [0.0f64; 1]
+    let k1 = solve_mmkp_topk(
+        3i32, 2i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, cost_cap, 1i32, 0i32, 200000i32, mut out_i1, mut out_v1, mut out_c1,
+    )
+    assert k1 == 1i32
+    assert std.f64.abs(out_v1[0u64] - bf_v[0u64]) < 1e-12
+    for g in 0u64..3u64 {
+        assert out_i1[g] == bf_i[g]
+    }
+
+    // Diverse top-5 with min_hamming=2 enforces pairwise Hamming >= 2 and preserves global optimum.
+    let div_i = [0i32; 15]
+    let div_v = [0.0f64; 5]
+    let div_c = [0.0f64; 5]
+    let kd = solve_mmkp_topk(
+        3i32, 2i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, cost_cap, 5i32, 2i32, 200000i32, mut div_i, mut div_v, mut div_c,
+    )
+    assert kd >= 2i32
+    assert std.f64.abs(div_v[0u64] - bf_v[0u64]) < 1e-12
+    let kdu = kd.to_u64()
+    for a in 0u64..kdu {
+        for b in (a + 1u64)..kdu {
+            assert test_hamming(div_i, a * 3u64, div_i, b * 3u64, 3u64) >= 2i32
+            assert div_v[a] >= div_v[b] - 1e-12
+        }
+    }
+}
+
+test "mmkp topk and mheu match brute-force across 45 randomized instances" {
+    let rng = [2026122801u64]
+    let feasible_cases: i32 = 0i32
+    let mheu_exact_hits: i32 = 0i32
+
+    let bf_v = Vec.new<f64>()
+    let bf_c = Vec.new<f64>()
+    let bf_i = Vec.new<i32>()
+
+    for trial in 0i32..45i32 {
+        let n_groups = rng_range_i32(mut rng, 3i32, 5i32)
+        // Include num_res=0 on trial 0..2 to test cost-only knapsack!
+        let num_res = if trial < 3i32 { 0i32 } else { rng_range_i32(mut rng, 1i32, 4i32) }
+        let ng = n_groups.to_u64()
+        let nr = num_res.to_u64()
+
+        let group_off = Vec.with_capacity<i32>(ng + 1u64)
+        group_off.push(0i32)
+        let cand_val = Vec.new<f64>()
+        let cand_cost = Vec.new<f64>()
+        let cand_res = Vec.new<f64>()
+        let cand_mask = Vec.new<u64>()
+
+        for _ in 0u64..ng {
+            let k = rng_range_i32(mut rng, 2i32, 4i32)
+            for _ in 0i32..k {
+                cand_val.push(rng_f64_2dec(mut rng, -200i32, 2000i32))
+                cand_cost.push(rng_f64_2dec(mut rng, 50i32, 1000i32))
+                for _ in 0u64..nr {
+                    cand_res.push(rng_f64_2dec(mut rng, -600i32, 800i32))
+                }
+                let mask: u64 = 0u64
+                if rng_range_i32(mut rng, 0i32, 3i32) == 0i32 {
+                    let bit = rng_range_i32(mut rng, 0i32, 2i32).to_u64()
+                    mask = 1u64 << bit
+                }
+                cand_mask.push(mask)
+            }
+            group_off.push(cand_val.len().to_i32())
+        }
+
+        let caps = Vec.with_capacity<f64>(nr)
+        for _ in 0u64..nr {
+            // Includes negative caps (negated min-floor constraints).
+            caps.push(rng_f64_2dec(mut rng, -500i32, 1400i32))
+        }
+        let has_cost_cap = (trial % 3i32) != 0i32 || num_res == 0i32
+        let cost_cap = rng_f64_2dec(mut rng, 800i32, 3000i32)
+
+        let n_bf = brute_force_mmkp(
+            ng, nr, group_off, cand_val, cand_cost, cand_res, cand_mask,
+            caps, has_cost_cap, cost_cap, mut bf_v, mut bf_c, mut bf_i,
+        )
+
+        let mheu_idx = Vec.filled<i32>(ng, -1i32)
+        let mheu_res = solve_mmkp_mheu(
+            n_groups, num_res, group_off, cand_val, cand_cost, cand_res, cand_mask,
+            caps, has_cost_cap, cost_cap, 200i32, mut mheu_idx,
+        )
+
+        let top_k: i32 = 6i32
+        let tk_idx = Vec.filled<i32>(top_k.to_u64() * ng, -1i32)
+        let tk_val = Vec.filled<f64>(top_k.to_u64(), 0.0)
+        let tk_cost = Vec.filled<f64>(top_k.to_u64(), 0.0)
+        let n_tk = solve_mmkp_topk(
+            n_groups, num_res, group_off, cand_val, cand_cost, cand_res, cand_mask,
+            caps, has_cost_cap, cost_cap, top_k, 0i32, 200000i32,
+            mut tk_idx, mut tk_val, mut tk_cost,
+        )
+
+        // Also test top_k=1 (with dominance pruning).
+        let t1_idx = Vec.filled<i32>(ng, -1i32)
+        let t1_val = [0.0f64; 1]
+        let t1_cost = [0.0f64; 1]
+        let n_t1 = solve_mmkp_topk(
+            n_groups, num_res, group_off, cand_val, cand_cost, cand_res, cand_mask,
+            caps, has_cost_cap, cost_cap, 1i32, 0i32, 200000i32,
+            mut t1_idx, mut t1_val, mut t1_cost,
+        )
+
+        if n_bf == 0u64 {
+            assert n_tk == 0i32
+            assert n_t1 == 0i32
+            assert mheu_res.status == 0i32 || mheu_res.feasible == 0i32
+            continue
+        }
+
+        feasible_cases = feasible_cases + 1i32
+        let exp_k = if n_bf < top_k.to_u64() { n_bf } else { top_k.to_u64() }
+        assert n_tk.to_u64() == exp_k
+        assert n_t1 == 1i32
+        assert std.f64.abs(t1_val[0u64] - bf_v[0u64]) < 1e-12
+        assert std.f64.abs(t1_cost[0u64] - bf_c[0u64]) < 1e-12
+
+        // Exact top-K match against brute force on every returned solution!
+        for s in 0u64..exp_k {
+            assert std.f64.abs(tk_val[s] - bf_v[s]) < 1e-12
+            assert std.f64.abs(tk_cost[s] - bf_c[s]) < 1e-12
+            let um: u64 = 0u64
+            for g in 0u64..ng {
+                let oj = tk_idx[s * ng + g]
+                assert oj == bf_i[s * ng + g]
+                let f = group_off[g].to_u64() + oj.to_u64()
+                let cm = cand_mask[f]
+                assert cm == 0u64 || (um & cm) == 0u64
+                um = um | cm
+            }
+        }
+
+        // Verify M-HEU quality and validity.
+        assert mheu_res.status == 1i32
+        if mheu_res.feasible == 1i32 {
+            assert mheu_res.value <= bf_v[0u64] + 1e-9
+            if std.f64.abs(mheu_res.value - bf_v[0u64]) < 1e-9 {
+                mheu_exact_hits = mheu_exact_hits + 1i32
+            }
+        }
+    }
+
+    assert feasible_cases >= 20i32
+    assert mheu_exact_hits * 10i32 >= feasible_cases * 7i32
+}
+
+test "mmkp topk preserves mheu primal incumbent even when node_limit is hit" {
+    let rng = [9900112233u64]
+    let n_groups: i32 = 10i32
+    let ng: u64 = 10u64
+    let group_off = Vec.with_capacity<i32>(ng + 1u64)
+    group_off.push(0i32)
+    let cand_val = Vec.new<f64>()
+    let cand_cost = Vec.new<f64>()
+    let cand_res = Vec.new<f64>()
+    let cand_mask = Vec.new<u64>()
+    for _ in 0u64..ng {
+        for _ in 0i32..6i32 {
+            cand_val.push(rng_f64_2dec(mut rng, 100i32, 1000i32))
+            cand_cost.push(rng_f64_2dec(mut rng, 100i32, 1000i32))
+            cand_res.push(rng_f64_2dec(mut rng, 0i32, 500i32))
+            cand_mask.push(0u64)
+        }
+        group_off.push(cand_val.len().to_i32())
+    }
+    let caps = [100.0f64]
+
+    // Even with node_limit = 0 or 1, the M-HEU primal seed is preserved and feasible.
+    let out_i = Vec.filled<i32>(40u64, -1i32)
+    let out_v = [0.0f64; 4]
+    let out_c = [0.0f64; 4]
+    let k0 = solve_mmkp_topk(
+        n_groups, 1i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, 100.0, 4i32, 0i32, 0i32, mut out_i, mut out_v, mut out_c,
+    )
+    assert k0 == 1i32
+    assert out_v[0u64] > 0.0
+    assert out_c[0u64] <= 100.0 + EPS
+
+    let k50 = solve_mmkp_topk(
+        n_groups, 1i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, 100.0, 4i32, 0i32, 50i32, mut out_i, mut out_v, mut out_c,
+    )
+    assert k50 >= 1i32
+    assert out_v[0u64] >= out_v[k50.to_u64() - 1u64] - 1e-12
+    for s in 0u64..k50.to_u64() {
+        assert out_c[s] <= 100.0 + EPS
+    }
+}
+
+test "mmkp canonical Shewchuk fsum eliminates summation-order tie drift" {
+    // Classic Shewchuk cancellation case: 1e16 + 1.0 + (-1e16) + 1.0 == 2.0 exactly.
+    // Naive left-to-right float addition yields 1.0 instead of 2.0!
+    let group_off = [0i32, 2i32, 4i32, 6i32, 8i32]
+    // Each group has 2 choices; choice 0 in all 4 groups sums to 2.0 via fsum,
+    // while choice 1 sums to 1.5.
+    let cand_val = [1e16f64, 0.5, 1.0, 0.5, -1e16, 0.25, 1.0, 0.25]
+    let cand_cost = [1.0f64, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    let cand_res = [0.0f64, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let cand_mask = [0u64; 8]
+    let caps = [10.0f64]
+    let out_i = [0i32; 8]
+    let out_v = [0.0f64; 2]
+    let out_c = [0.0f64; 2]
+    let k = solve_mmkp_topk(
+        4i32, 1i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, false, 0.0, 2i32, 0i32, 10000i32, mut out_i, mut out_v, mut out_c,
+    )
+    assert k == 2i32
+    // Notice (0, 0, 1, 0) has value 1e16 + 1.0 + 0.25 + 1.0 = 1e16 + 2.25; let's test exact cancellation
+    // when all groups are forced to single choice: [1e16, 1.0, -1e16, 1.0].
+    let group_off2 = [0i32, 1i32, 2i32, 3i32, 4i32]
+    let cand_val2 = [1e16f64, 1.0, -1e16, 1.0]
+    let cand_cost2 = [1e16f64, 0.25, -1e16, 0.75]
+    let cand_res2 = [1e16f64, 0.5, -1e16, 0.5]
+    let cand_mask2 = [0u64; 4]
+    let out_i2 = [0i32; 4]
+    let out_v2 = [0.0f64; 1]
+    let out_c2 = [0.0f64; 1]
+    let k2 = solve_mmkp_topk(
+        4i32, 1i32, group_off2, cand_val2, cand_cost2, cand_res2, cand_mask2,
+        [1.0f64], true, 1.0, 1i32, 0i32, 1000i32, mut out_i2, mut out_v2, mut out_c2,
+    )
+    assert k2 == 1i32
+    assert std.f64.abs(out_v2[0u64] - 2.0) < 1e-12
+    assert std.f64.abs(out_c2[0u64] - 1.0) < 1e-12
+}
+
+test "mmkp diverse min_hamming does not over-prune when later optimum displaces earlier winners" {
+    // 3 groups, each with 3 choices; min_hamming=3 requires completely disjoint choices.
+    // Even with top_k=2, B&B must explore all feasible leaves and return 2 solutions with Hamming == 3.
+    let group_off = [0i32, 3i32, 6i32, 9i32]
+    let cand_val = [10.0f64, 9.0, 5.0, 10.0, 9.0, 5.0, 10.0, 9.0, 5.0]
+    let cand_cost = [5.0f64, 4.0, 1.0, 5.0, 4.0, 1.0, 5.0, 4.0, 1.0]
+    let cand_res = [0.0f64; 9]
+    let cand_mask = [0u64; 9]
+    let caps = [10.0f64]
+    let out_i = [0i32; 9]
+    let out_v = [0.0f64; 3]
+    let out_c = [0.0f64; 3]
+    let k = solve_mmkp_topk(
+        3i32, 1i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, 15.0, 3i32, 3i32, 50000i32, mut out_i, mut out_v, mut out_c,
+    )
+    assert k == 3i32
+    // Optimal (0,0,0)=30, next disjoint (1,1,1)=27, third disjoint (2,2,2)=15
+    assert std.f64.abs(out_v[0u64] - 30.0) < 1e-12
+    assert std.f64.abs(out_v[1u64] - 27.0) < 1e-12
+    assert std.f64.abs(out_v[2u64] - 15.0) < 1e-12
+    for a in 0u64..3u64 {
+        for b in (a + 1u64)..3u64 {
+            assert test_hamming(out_i, a * 3u64, out_i, b * 3u64, 3u64) == 3i32
+        }
+    }
+}
+
+test "mmkp diverse pool compaction handles >2048 feasible leaves with min_hamming=2" {
+    // 4 groups x 8 candidates = 4096 feasible leaves (> 2 * pool_cap = 2048), exercising compaction + freelist reuse.
+    let ng: u64 = 4u64
+    let group_off = [0i32, 8i32, 16i32, 24i32, 32i32]
+    let cand_val = Vec.with_capacity<f64>(32u64)
+    let cand_cost = Vec.with_capacity<f64>(32u64)
+    let cand_res = Vec.with_capacity<f64>(32u64)
+    let cand_mask = Vec.filled<u64>(32u64, 0u64)
+    for g in 0u64..ng {
+        for j in 0i32..8i32 {
+            // Descending values with slight per-group offset so optimum is (0,0,0,0) = 400.0
+            cand_val.push(100.0 - j.to_f64() * 3.0 - g.to_f64() * 0.1)
+            cand_cost.push(1.0 + j.to_f64() * 0.5)
+            cand_res.push(1.0)
+        }
+    }
+    let caps = [10.0f64]
+    let out_i = [0i32; 20]
+    let out_v = [0.0f64; 5]
+    let out_c = [0.0f64; 5]
+    let k = solve_mmkp_topk(
+        4i32, 1i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, false, 0.0, 5i32, 2i32, 200000i32, mut out_i, mut out_v, mut out_c,
+    )
+    assert k == 5i32
+    // Optimum (0, 0, 0, 0): 100.0 + 99.9 + 99.8 + 99.7 = 399.4
+    assert std.f64.abs(out_v[0u64] - 399.4) < 1e-12
+    for g in 0u64..4u64 {
+        assert out_i[g] == 0i32
+    }
+    for a in 0u64..5u64 {
+        for b in (a + 1u64)..5u64 {
+            assert test_hamming(out_i, a * 4u64, out_i, b * 4u64, 4u64) >= 2i32
+            assert out_v[a] >= out_v[b] - 1e-12
+        }
+    }
+}
+
+test "mmkp mheu phase1 feasibility repair handles multi-dim negated resistance floors" {
+    // 3 groups, 2 negated resistance dimensions (need sum(res[0]) <= -60 and sum(res[1]) <= -60).
+    // Each group has:
+    //   c0: high value, zero res (val=50, cost=1, res=(0, 0))
+    //   c1: fire-heavy (val=30, cost=2, res=(-35, -5))
+    //   c2: cold-heavy (val=30, cost=2, res=(-5, -35))
+    //   c3: balanced (val=25, cost=3, res=(-25, -25))
+    // Unique feasible region needs >= -60 in both dims; optimal is (c1, c2, c3) -> res=(-65, -65), val=85, cost=7.
+    let group_off = [0i32, 4i32, 8i32, 12i32]
+    let cand_val = [50.0f64, 30.0, 30.0, 25.0, 50.0, 30.0, 30.0, 25.0, 50.0, 30.0, 30.0, 25.0]
+    let cand_cost = [1.0f64, 2.0, 2.0, 3.0, 1.0, 2.0, 2.0, 3.0, 1.0, 2.0, 2.0, 3.0]
+    let cand_res = [
+        0.0f64, 0.0, -35.0, -5.0, -5.0, -35.0, -25.0, -25.0,
+        0.0, 0.0, -35.0, -5.0, -5.0, -35.0, -25.0, -25.0,
+        0.0, 0.0, -35.0, -5.0, -5.0, -35.0, -25.0, -25.0,
+    ]
+    let cand_mask = [0u64; 12]
+    let caps = [-60.0f64, -60.0]
+    let out_idx = [0i32; 3]
+    let r = solve_mmkp_mheu(
+        3i32, 2i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, 8.0, 200i32, mut out_idx,
+    )
+    assert r.status == 1i32 && r.feasible == 1i32
+    assert std.f64.abs(r.value - 85.0) < 1e-9
+    assert r.cost <= 8.0 + EPS
+
+    // Verify topk matches 85.0 exact optimum.
+    let tk_i = [0i32; 3]
+    let tk_v = [0.0f64; 1]
+    let tk_c = [0.0f64; 1]
+    let k = solve_mmkp_topk(
+        3i32, 2i32, group_off, cand_val, cand_cost, cand_res, cand_mask,
+        caps, true, 8.0, 1i32, 0i32, 10000i32, mut tk_i, mut tk_v, mut tk_c,
+    )
+    assert k == 1i32 && std.f64.abs(tk_v[0u64] - 85.0) < 1e-12
+}

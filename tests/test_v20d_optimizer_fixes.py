@@ -17,7 +17,7 @@ from sebbuild_poe2.unified.specs import get_build_spec
 
 def test_unspent_point_fill_recomputes_budget_after_disconnected_cleanup(monkeypatch: Any) -> None:
     """When disconnected_nodes are cleared after tree solve, unspent point fill uses actual_eff_budget."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     cfg = replace(opt.OptimizerConfig.fast(), enable_ws_split=False)
     st, graph, _ns, _arch = opt._make_seed_state(spec, stage, None, cfg)
@@ -30,7 +30,7 @@ def test_unspent_point_fill_recomputes_budget_after_disconnected_cleanup(monkeyp
     ]
     assert fn_notables
     disc_nid = fn_notables[0]
-    sock_nid = min(geom.regular_jewel_sockets)
+    sock_nid = min(geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS)
     st.jewels = {sock_nid: je.FromNothingJewel(kname, sock_nid)}
     st.disconnected_nodes = (disc_nid,)
 
@@ -73,7 +73,7 @@ def test_unspent_point_fill_recomputes_budget_after_disconnected_cleanup(monkeyp
 
 def test_expired_deadline_still_runs_budget_repair_and_restores_best_legal(monkeypatch: Any) -> None:
     """_repair_whole_build_budget gets a fresh future deadline even when stage deadline has already expired."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     assert stage.budget_cap_div is not None
     cfg = replace(
@@ -126,7 +126,7 @@ def test_expired_deadline_still_runs_budget_repair_and_restores_best_legal(monke
 
 def test_late_to_chase_locks_permanent_campaign_choices() -> None:
     """Late -> Chase locks permanent Act 3-4 quest choices inside _optimize_campaign_choices."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     late_stage = spec.stage("late")
     chase_stage = spec.stage("chase")
     cfg = opt.OptimizerConfig.fast()

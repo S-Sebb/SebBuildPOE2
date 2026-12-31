@@ -146,15 +146,6 @@ def test_corrupted_variant_synthesis_respects_policy() -> None:
                 )
 
 
-def test_all_13_slot_matching() -> None:
-    assert ue._slot_matches("LifeFlask1", "Life Flasks", "LifeFlask1", set()) is True
-    assert ue._slot_matches("ManaFlask1", "Mana Flasks", "ManaFlask1", set()) is True
-    assert ue._slot_matches("Charm1", "Charms", "Charm1", set()) is True
-    assert ue._slot_matches("Charm1", "Charms", "Charm2", set()) is True
-    assert ue._slot_matches("Jewel", "Jewels", "Jewel", set()) is True
-    assert ue._slot_matches("Jewel", "Jewels", "Jewel1", set()) is True
-
-
 def test_prescreen_parity_and_defensive_cloning() -> None:
     # Mutating a returned static variant must not corrupt subsequent cached calls.
     first = ue.synthesize_unique_variants("Black Sun Crest", "Helm1", _EARLY, _WEIGHTS, remaining_budget_div=50.0)

@@ -1,0 +1,965 @@
+// Exact dense-compacted 1-for-1 shared/WS swap legality enumerator.
+// Uses sparse active-index inputs so frontier discovery runs in O(active * deg)
+// instead of scanning all N ~ 4,282 nodes per call.
+// Single-threaded, zero-global, and 100% fork-safe.
+namespace sebbuild.tree_engine
+
+priv fn active_with_swap(full: [u8], c_root: u64, drop_u: i64, add_v: i64, x: i32) -> bool {
+    if x < 0i32 {
+        return false
+    }
+    let xu = x.to_u64()
+    if xu == c_root {
+        return true
+    }
+    if x.to_i64() == add_v {
+        return true
+    }
+    if x.to_i64() == drop_u {
+        return false
+    }
+    full[xu] != 0u8
+}
+
+priv fn rule_ok(
+    cui: u64,
+    cu_tgt: [i32],
+    cu_off: [u64],
+    cu_req: [i32],
+    full: [u8],
+    c_root: u64,
+    drop_u: i64,
+    add_v: i64,
+) -> bool {
+    // Target node check (root cannot be required target)
+    let tgt = cu_tgt[cui]
+    let tgt_active = if tgt < 0i32 || tgt.to_u64() == c_root {
+        false
+    } else if tgt.to_i64() == add_v {
+        true
+    } else if tgt.to_i64() == drop_u {
+        false
+    } else {
+        full[tgt.to_u64()] != 0u8
+    }
+    if !tgt_active {
+        return true
+    }
+    let beg = cu_off[cui]
+    let end = cu_off[cui + 1u64]
+    for k in beg..end {
+        let p = cu_req[k]
+        if p < 0i32 {
+            return false
+        }
+        if p.to_u64() == c_root {
+            continue
+        }
+        let p_active = if p.to_i64() == add_v {
+            true
+        } else if p.to_i64() == drop_u {
+            false
+        } else {
+            full[p.to_u64()] != 0u8
+        }
+        if !p_active {
+            return false
+        }
+    }
+    true
+}
+
+priv fn unlock_ok_for(
+    cu_n: u64,
+    cu_tgt: [i32],
+    cu_off: [u64],
+    cu_req: [i32],
+    rev_off: [u64],
+    rev_list: [u64],
+    full: [u8],
+    base_ok: [u8],
+    base_bad: i64,
+    c_root: u64,
+    drop_u: u64,
+    add_v: u64,
+    mut seen_stamp: [i32],
+    stamp: i32,
+) -> bool {
+    if cu_n == 0u64 {
+        return true
+    }
+    let du_beg = rev_off[drop_u]
+    let du_end = rev_off[drop_u + 1u64]
+    let av_beg = rev_off[add_v]
+    let av_end = rev_off[add_v + 1u64]
+    if du_beg == du_end && av_beg == av_end {
+        return base_bad == 0i64
+    }
+    let bad = base_bad
+    let du_i = drop_u.to_i64()
+    let av_i = add_v.to_i64()
+    for r in du_beg..du_end {
+        let cui = rev_list[r]
+        if seen_stamp[cui] == stamp {
+            continue
+        }
+        seen_stamp[cui] = stamp
+        let old_ok = base_ok[cui].to_i64()
+        let new_ok: i64 = if rule_ok(cui, cu_tgt, cu_off, cu_req, full, c_root, du_i, av_i) { 1i64 } else { 0i64 }
+        bad = bad + (old_ok - new_ok)
+    }
+    for r in av_beg..av_end {
+        let cui = rev_list[r]
+        if seen_stamp[cui] == stamp {
+            continue
+        }
+        seen_stamp[cui] = stamp
+        let old_ok = base_ok[cui].to_i64()
+        let new_ok: i64 = if rule_ok(cui, cu_tgt, cu_off, cu_req, full, c_root, du_i, av_i) { 1i64 } else { 0i64 }
+        bad = bad + (old_ok - new_ok)
+    }
+    bad == 0i64
+}
+
+// Iterative Tarjan articulation points on compacted subgraph [0..m-1].
+priv fn compute_ap(
+    m: u64,
+    c_adj_off: [u64],
+    c_adj_dst: [u64],
+    full: [u8],
+    mut is_ap: [u8],
+) -> i64 {
+    for i in 0u64..m {
+        is_ap[i] = 0u8
+    }
+    let disc = Vec.filled<i32>(m, 0i32)
+    let low = Vec.filled<i32>(m, 0i32)
+    let parent = Vec.filled<i64>(m, -1i64)
+    let next_e = Vec.filled<u64>(m, 0u64)
+    let child_cnt = Vec.filled<i32>(m, 0i32)
+    let stk = Vec.with_capacity<u64>(m)
+    let timer: i32 = 0i32
+    let n_comps: i64 = 0i64
+
+    for s in 0u64..m {
+        if full[s] == 0u8 || disc[s] != 0i32 {
+            continue
+        }
+        n_comps = n_comps + 1i64
+        timer = timer + 1i32
+        disc[s] = timer
+        low[s] = timer
+        next_e[s] = c_adj_off[s]
+        stk.push(s)
+        while stk.len() > 0u64 {
+            let u = stk[stk.len() - 1u64]
+            let ei = next_e[u]
+            if ei < c_adj_off[u + 1u64] {
+                next_e[u] = ei + 1u64
+                let nb = c_adj_dst[ei]
+                if full[nb] == 0u8 {
+                    continue
+                }
+                if disc[nb] == 0i32 {
+                    parent[nb] = u.to_i64()
+                    child_cnt[u] = child_cnt[u] + 1i32
+                    timer = timer + 1i32
+                    disc[nb] = timer
+                    low[nb] = timer
+                    next_e[nb] = c_adj_off[nb]
+                    stk.push(nb)
+                } else if nb.to_i64() != parent[u] {
+                    if disc[nb] < low[u] {
+                        low[u] = disc[nb]
+                    }
+                }
+            } else {
+                stk.truncate(stk.len() - 1u64)
+                let pi = parent[u]
+                if pi >= 0i64 {
+                    let p = pi.to_u64()
+                    if low[u] < low[p] {
+                        low[p] = low[u]
+                    }
+                    if parent[p] >= 0i64 && low[u] >= disc[p] {
+                        is_ap[p] = 1u8
+                    }
+                } else if child_cnt[u] > 1i32 {
+                    is_ap[u] = 1u8
+                }
+            }
+        }
+    }
+    n_comps
+}
+
+priv fn label_comps(
+    m: u64,
+    c_adj_off: [u64],
+    c_adj_dst: [u64],
+    full: [u8],
+    skip_u: u64,
+    mut comp: [i32],
+    mut bfs_q: Vec<u64>,
+) -> i32 {
+    for i in 0u64..m {
+        comp[i] = -1i32
+    }
+    let nc: i32 = 0i32
+    for s in 0u64..m {
+        if s == skip_u || full[s] == 0u8 || comp[s] != -1i32 {
+            continue
+        }
+        let cid = nc
+        nc = nc + 1i32
+        comp[s] = cid
+        bfs_q.clear()
+        bfs_q.push(s)
+        let qi: u64 = 0u64
+        while qi < bfs_q.len() {
+            let x = bfs_q[qi]
+            qi = qi + 1u64
+            let beg = c_adj_off[x]
+            let end = c_adj_off[x + 1u64]
+            for ei in beg..end {
+                let nb = c_adj_dst[ei]
+                if nb != skip_u && full[nb] != 0u8 && comp[nb] == -1i32 {
+                    comp[nb] = cid
+                    bfs_q.push(nb)
+                }
+            }
+        }
+    }
+    nc
+}
+
+priv fn bridges_all(
+    c_adj_off: [u64],
+    c_adj_dst: [u64],
+    comp: [i32],
+    nc: i32,
+    v: u64,
+    mut seen_buf: [u8],
+) -> bool {
+    if nc <= 0i32 {
+        return false
+    }
+    if nc == 1i32 {
+        return true
+    }
+    let beg = c_adj_off[v]
+    let end = c_adj_off[v + 1u64]
+    if nc <= 64i32 {
+        let seen_mask: u64 = 0u64
+        let seen_cnt: i32 = 0i32
+        for ei in beg..end {
+            let c = comp[c_adj_dst[ei]]
+            if c >= 0i32 {
+                let bit: u64 = 1u64 << c.to_u64()
+                if (seen_mask & bit) == 0u64 {
+                    seen_mask = seen_mask | bit
+                    seen_cnt = seen_cnt + 1i32
+                    if seen_cnt == nc {
+                        return true
+                    }
+                }
+            }
+        }
+        return seen_cnt == nc
+    }
+    let nc_u = nc.to_u64()
+    for i in 0u64..nc_u {
+        seen_buf[i] = 0u8
+    }
+    let seen_cnt: i32 = 0i32
+    for ei in beg..end {
+        let c = comp[c_adj_dst[ei]]
+        if c >= 0i32 && seen_buf[c.to_u64()] == 0u8 {
+            seen_buf[c.to_u64()] = 1u8
+            seen_cnt = seen_cnt + 1i32
+            if seen_cnt == nc {
+                return true
+            }
+        }
+    }
+    seen_cnt == nc
+}
+
+priv fn hygiene_clean(
+    c_root: u64,
+    c_adj_off: [u64],
+    c_adj_dst: [u64],
+    c_attr: [u8],
+    c_imp: [u8],
+    c_attr_list: [u64],
+    full: [u8],
+    drop_u: u64,
+    add_v: u64,
+    mut h_seen: [i32],
+    mut h_tin: [i32],
+    mut h_low: [i32],
+    mut h_parent: [i64],
+    mut h_next_e: [u64],
+    mut h_sub_non_attr: [u8],
+    mut h_sub_imp: [u8],
+    mut h_disc_non_attr: [u8],
+    mut h_disc_imp: [u8],
+    mut h_stk: Vec<u64>,
+    stamp: i32,
+) -> bool {
+    if c_attr_list.len() == 0u64 {
+        return true
+    }
+    let any_attr = false
+    for ci in c_attr_list {
+        let act = if ci == c_root || ci == add_v {
+            true
+        } else if ci == drop_u {
+            false
+        } else {
+            full[ci] != 0u8
+        }
+        if !act {
+            continue
+        }
+        any_attr = true
+        let deg: i32 = 0i32
+        let beg = c_adj_off[ci]
+        let end = c_adj_off[ci + 1u64]
+        for ei in beg..end {
+            let nb = c_adj_dst[ei]
+            let nb_act = if nb == c_root || nb == add_v {
+                true
+            } else if nb == drop_u {
+                false
+            } else {
+                full[nb] != 0u8
+            }
+            if nb_act {
+                deg = deg + 1i32
+                if deg >= 2i32 {
+                    break
+                }
+            }
+        }
+        if deg <= 1i32 {
+            return false
+        }
+    }
+    if !any_attr {
+        return true
+    }
+
+    h_seen[c_root] = stamp
+    h_tin[c_root] = 0i32
+    h_low[c_root] = 0i32
+    h_parent[c_root] = -1i64
+    h_next_e[c_root] = c_adj_off[c_root]
+    h_sub_non_attr[c_root] = 0u8
+    h_sub_imp[c_root] = 0u8
+    h_disc_non_attr[c_root] = 0u8
+    h_disc_imp[c_root] = 0u8
+    let timer: i32 = 0i32
+    h_stk.clear()
+    h_stk.push(c_root)
+
+    while h_stk.len() > 0u64 {
+        let u = h_stk[h_stk.len() - 1u64]
+        let ei = h_next_e[u]
+        if ei < c_adj_off[u + 1u64] {
+            h_next_e[u] = ei + 1u64
+            let v = c_adj_dst[ei]
+            let v_act = if v == c_root || v == add_v {
+                true
+            } else if v == drop_u {
+                false
+            } else {
+                full[v] != 0u8
+            }
+            if !v_act || v.to_i64() == h_parent[u] {
+                continue
+            }
+            if h_seen[v] == stamp {
+                if h_tin[v] < h_low[u] {
+                    h_low[u] = h_tin[v]
+                }
+            } else {
+                timer = timer + 1i32
+                h_seen[v] = stamp
+                h_tin[v] = timer
+                h_low[v] = timer
+                h_parent[v] = u.to_i64()
+                h_next_e[v] = c_adj_off[v]
+                h_sub_non_attr[v] = if c_attr[v] == 0u8 { 1u8 } else { 0u8 }
+                h_sub_imp[v] = c_imp[v]
+                h_disc_non_attr[v] = 0u8
+                h_disc_imp[v] = 0u8
+                h_stk.push(v)
+            }
+        } else {
+            h_stk.truncate(h_stk.len() - 1u64)
+            let pi = h_parent[u]
+            if pi >= 0i64 {
+                let p = pi.to_u64()
+                if h_low[u] < h_low[p] {
+                    h_low[p] = h_low[u]
+                }
+                if h_sub_non_attr[u] != 0u8 {
+                    h_sub_non_attr[p] = 1u8
+                }
+                if h_sub_imp[u] != 0u8 {
+                    h_sub_imp[p] = 1u8
+                }
+                if h_low[u] >= h_tin[p] {
+                    if h_sub_non_attr[u] != 0u8 {
+                        h_disc_non_attr[p] = 1u8
+                    }
+                    if h_sub_imp[u] != 0u8 {
+                        h_disc_imp[p] = 1u8
+                    }
+                }
+            }
+        }
+    }
+
+    for ci in c_attr_list {
+        let act = if ci == c_root || ci == add_v {
+            true
+        } else if ci == drop_u {
+            false
+        } else {
+            full[ci] != 0u8
+        }
+        if !act {
+            continue
+        }
+        if h_seen[ci] != stamp {
+            return false
+        }
+        if h_disc_non_attr[ci] == 0u8 || h_disc_imp[ci] == 0u8 {
+            return false
+        }
+    }
+    true
+}
+
+priv fn mark_active_slice(
+    xs: [i32],
+    n: u64,
+    root_u: u64,
+    bit: u8,
+    adj_off: [i32],
+    adj_dst: [i32],
+    occ: [u8],
+    is_forb: [u8],
+    mut seen_act: [u8],
+    mut active_nodes: Vec<u64>,
+    mut adj_mask: [u8],
+    mut cand_front: Vec<u64>,
+) {
+    for xi in xs {
+        if xi >= 0i32 && xi.to_u64() < n {
+            let x = xi.to_u64()
+            if x == root_u {
+                continue
+            }
+            if seen_act[x] == 0u8 {
+                seen_act[x] = 1u8
+                active_nodes.push(x)
+            }
+            let b = adj_off[x].to_u64()
+            let e = adj_off[x + 1u64].to_u64()
+            for ei in b..e {
+                let nb = adj_dst[ei].to_u64()
+                if occ[nb] == 0u8 && is_forb[nb] == 0u8 {
+                    if adj_mask[nb] == 0u8 {
+                        cand_front.push(nb)
+                    }
+                    adj_mask[nb] = adj_mask[nb] | bit
+                }
+            }
+        }
+    }
+}
+
+/// Enumerate all legal 1-for-1 `(u, v)` swaps removing `u` from `shared` and adding frontier node `v` to `shared`.
+/// Uses sparse active index lists (`sh_idx`, `ws1_idx`, `ws2_idx`, `ws3_idx`, `req_idx`, `forb_idx`) for O(active * deg)
+/// frontier discovery without scanning all N graph nodes.
+/// Writes global indices to `(out_u, out_v)` and returns total count (capped at `out_u.len()`), or `-1` on invalid input.
+pub fn enumerate_legal_shared_ws_1for1_swaps(
+    n_i: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    sh_idx: [i32],
+    ws1_idx: [i32],
+    ws2_idx: [i32],
+    ws3_idx: [i32],
+    has_ws3: bool,
+    root_i: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    min_sockets: i32,
+    max_sockets: i32,
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_u: [i32],
+    mut out_v: [i32],
+) -> i32 {
+    if n_i <= 0i32 || root_i < 0i32 || root_i >= n_i || out_u.len() == 0u64 || out_v.len() < out_u.len() {
+        return -1i32
+    }
+    let n = n_i.to_u64()
+    let root_u = root_i.to_u64()
+    if adj_off.len() < n + 1u64 {
+        return -1i32
+    }
+    let adj_dst_len = adj_dst.len()
+    for i in 0u64..n {
+        let b_i = adj_off[i]
+        let e_i = adj_off[i + 1u64]
+        if b_i < 0i32 || e_i < b_i || e_i.to_u64() > adj_dst_len {
+            return -1i32
+        }
+        for ei in b_i.to_u64()..e_i.to_u64() {
+            let d_i = adj_dst[ei]
+            if d_i < 0i32 || d_i >= n_i {
+                return -1i32
+            }
+        }
+    }
+    let n_unlock_chk = unlock_node.len()
+    if n_unlock_chk > 0u64 {
+        if unlock_off.len() < n_unlock_chk + 1u64 {
+            return -1i32
+        }
+        let ureq_len = unlock_req.len()
+        for ui in 0u64..n_unlock_chk {
+            let ub_i = unlock_off[ui]
+            let ue_i = unlock_off[ui + 1u64]
+            if ub_i < 0i32 || ue_i < ub_i || ue_i.to_u64() > ureq_len {
+                return -1i32
+            }
+        }
+    }
+    let has_sock = is_socket.len() >= n
+    let has_attr = is_attr.len() >= n
+    let has_imp = is_important.len() >= n
+    let max_out = out_u.len()
+
+    // Sparse marks on global indices (zero dense scan of N for frontier).
+    let in_sh = Vec.filled<u8>(n, 0u8)
+    let full1 = Vec.filled<u8>(n, 0u8)
+    let full2 = Vec.filled<u8>(n, 0u8)
+    let full3 = Vec.filled<u8>(n, 0u8)
+    let occ = Vec.filled<u8>(n, 0u8)
+    let is_req = Vec.filled<u8>(n, 0u8)
+    let is_forb = Vec.filled<u8>(n, 0u8)
+    let is_front = Vec.filled<u8>(n, 0u8)
+    let adj_mask = Vec.filled<u8>(n, 0u8)
+
+    full1[root_u] = 1u8
+    full2[root_u] = 1u8
+    if has_ws3 {
+        full3[root_u] = 1u8
+    }
+    occ[root_u] = 1u8
+
+    let cur_socks: i32 = 0i32
+    for xi in sh_idx {
+        if xi >= 0i32 && xi.to_u64() < n {
+            let x = xi.to_u64()
+            if in_sh[x] == 0u8 {
+                in_sh[x] = 1u8
+                full1[x] = 1u8
+                full2[x] = 1u8
+                if has_ws3 {
+                    full3[x] = 1u8
+                }
+                occ[x] = 1u8
+                if has_sock && is_socket[x] != 0u8 {
+                    cur_socks = cur_socks + 1i32
+                }
+            }
+        }
+    }
+    for xi in ws1_idx {
+        if xi >= 0i32 && xi.to_u64() < n {
+            let x = xi.to_u64()
+            full1[x] = 1u8
+            occ[x] = 1u8
+        }
+    }
+    for xi in ws2_idx {
+        if xi >= 0i32 && xi.to_u64() < n {
+            let x = xi.to_u64()
+            full2[x] = 1u8
+            occ[x] = 1u8
+        }
+    }
+    if has_ws3 {
+        for xi in ws3_idx {
+            if xi >= 0i32 && xi.to_u64() < n {
+                let x = xi.to_u64()
+                full3[x] = 1u8
+                occ[x] = 1u8
+            }
+        }
+    }
+    for xi in req_idx {
+        if xi >= 0i32 && xi.to_u64() < n {
+            is_req[xi.to_u64()] = 1u8
+        }
+    }
+    for xi in forb_idx {
+        if xi >= 0i32 && xi.to_u64() < n {
+            is_forb[xi.to_u64()] = 1u8
+        }
+    }
+
+    // Collect global active nodes in deterministic order: root, then sorted via scan?
+    // Even better: sparse neighbor walk marks adjacency bits (bit 1=w1, 2=w2, 4=w3) -> exact O(active * deg)!
+    let req_mask: u8 = if has_ws3 { 7u8 } else { 3u8 }
+    let cand_front = Vec.with_capacity<u64>(256u64)
+    let active_nodes = Vec.with_capacity<u64>(256u64)
+    active_nodes.push(root_u)
+    // Mark neighbors of root
+    let rb = adj_off[root_u].to_u64()
+    let re = adj_off[root_u + 1u64].to_u64()
+    for ei in rb..re {
+        let nb = adj_dst[ei].to_u64()
+        if occ[nb] == 0u8 && is_forb[nb] == 0u8 {
+            if adj_mask[nb] == 0u8 {
+                cand_front.push(nb)
+            }
+            adj_mask[nb] = adj_mask[nb] | req_mask
+        }
+    }
+    // Collect active nodes from sparse slices (deduped via `seen_act`)
+    let seen_act = Vec.filled<u8>(n, 0u8)
+    seen_act[root_u] = 1u8
+    mark_active_slice(sh_idx, n, root_u, req_mask, adj_off, adj_dst, occ, is_forb, mut seen_act, mut active_nodes, mut adj_mask, mut cand_front)
+    mark_active_slice(ws1_idx, n, root_u, 1u8, adj_off, adj_dst, occ, is_forb, mut seen_act, mut active_nodes, mut adj_mask, mut cand_front)
+    mark_active_slice(ws2_idx, n, root_u, 2u8, adj_off, adj_dst, occ, is_forb, mut seen_act, mut active_nodes, mut adj_mask, mut cand_front)
+    if has_ws3 {
+        mark_active_slice(ws3_idx, n, root_u, 4u8, adj_off, adj_dst, occ, is_forb, mut seen_act, mut active_nodes, mut adj_mask, mut cand_front)
+    }
+
+    let frontier_all = Vec.with_capacity<u64>(cand_front.len())
+    for nb in cand_front {
+        if adj_mask[nb] == req_mask {
+            is_front[nb] = 1u8
+            frontier_all.push(nb)
+        }
+    }
+
+    // Sort active and frontier global indices so compacted order matches dense scan deterministically.
+    active_nodes.sort()
+    frontier_all.sort()
+
+    // Compact active + frontier into [0..m-1] with c_root == 0.
+    let g2c = Vec.filled<i64>(n, -1i64)
+    let c_nodes = Vec.with_capacity<u64>(active_nodes.len() + frontier_all.len())
+    g2c[root_u] = 0i64
+    c_nodes.push(root_u)
+    for g in active_nodes {
+        if g2c[g] < 0i64 {
+            g2c[g] = c_nodes.len().to_i64()
+            c_nodes.push(g)
+        }
+    }
+    for g in frontier_all {
+        if g2c[g] < 0i64 {
+            g2c[g] = c_nodes.len().to_i64()
+            c_nodes.push(g)
+        }
+    }
+
+    let c_root: u64 = 0u64
+    let m = c_nodes.len()
+    let c_sh = Vec.filled<u8>(m, 0u8)
+    let c_full1 = Vec.filled<u8>(m, 0u8)
+    let c_full2 = Vec.filled<u8>(m, 0u8)
+    let c_full3 = Vec.filled<u8>(m, 0u8)
+    let c_req = Vec.filled<u8>(m, 0u8)
+    let c_sock = Vec.filled<u8>(m, 0u8)
+    let c_attr = Vec.filled<u8>(m, 0u8)
+    let c_imp = Vec.filled<u8>(m, 0u8)
+    let c_attr_list = Vec.new<u64>()
+    let c_front_all = Vec.with_capacity<u64>(frontier_all.len())
+    let c_front_non_attr = Vec.with_capacity<u64>(frontier_all.len())
+    let c_adj_off = Vec.filled<u64>(m + 1u64, 0u64)
+    let c_adj_dst = Vec.with_capacity<u64>(m * 4u64)
+
+    for ci in 0u64..m {
+        let g = c_nodes[ci]
+        c_sh[ci] = in_sh[g]
+        c_full1[ci] = full1[g]
+        c_full2[ci] = full2[g]
+        if has_ws3 {
+            c_full3[ci] = full3[g]
+        }
+        c_req[ci] = is_req[g]
+        c_sock[ci] = if has_sock { is_socket[g] } else { 0u8 }
+        c_attr[ci] = if has_attr { is_attr[g] } else { 0u8 }
+        c_imp[ci] = if has_imp { is_important[g] } else { 0u8 }
+        if ci != c_root && c_attr[ci] != 0u8 {
+            c_attr_list.push(ci)
+        }
+        if is_front[g] != 0u8 {
+            c_front_all.push(ci)
+            if c_attr[ci] == 0u8 {
+                c_front_non_attr.push(ci)
+            }
+        }
+        let b = adj_off[g].to_u64()
+        let e = adj_off[g + 1u64].to_u64()
+        for ei in b..e {
+            let nb_c = g2c[adj_dst[ei].to_u64()]
+            if nb_c >= 0i64 {
+                c_adj_dst.push(nb_c.to_u64())
+            }
+        }
+        c_adj_off[ci + 1u64] = c_adj_dst.len()
+    }
+
+    // Compact unlock rules touching [0..m-1] with flat CSR rev_any.
+    let n_unlock = unlock_node.len()
+    let cu_tgt = Vec.new<i32>()
+    let cu_off = Vec.new<u64>()
+    cu_off.push(0u64)
+    let cu_req = Vec.new<i32>()
+    let rev_deg = Vec.filled<u64>(m, 0u64)
+    let tmp_rev_node = Vec.new<u64>()
+    let tmp_rev_rule = Vec.new<u64>()
+    if n_unlock > 0u64 && unlock_off.len() >= n_unlock + 1u64 {
+        for ui in 0u64..n_unlock {
+            let tgt_g = unlock_node[ui]
+            if tgt_g < 0i32 || tgt_g.to_u64() >= n {
+                continue
+            }
+            let tgt_c_i = g2c[tgt_g.to_u64()]
+            if tgt_c_i < 0i64 {
+                continue
+            }
+            let cui = cu_tgt.len()
+            let tgt_c = tgt_c_i.to_u64()
+            cu_tgt.push(tgt_c.to_i32())
+            rev_deg[tgt_c] = rev_deg[tgt_c] + 1u64
+            tmp_rev_node.push(tgt_c)
+            tmp_rev_rule.push(cui)
+
+            let ub = unlock_off[ui].to_u64()
+            let ue = unlock_off[ui + 1u64].to_u64()
+            for k in ub..ue {
+                let p_g = unlock_req[k]
+                let p_c_i: i64 = if p_g >= 0i32 && p_g.to_u64() < n { g2c[p_g.to_u64()] } else { -1i64 }
+                cu_req.push(p_c_i.to_i32())
+                if p_c_i >= 0i64 {
+                    let p_c = p_c_i.to_u64()
+                    rev_deg[p_c] = rev_deg[p_c] + 1u64
+                    tmp_rev_node.push(p_c)
+                    tmp_rev_rule.push(cui)
+                }
+            }
+            cu_off.push(cu_req.len())
+        }
+    }
+    let cu_n = cu_tgt.len()
+    let rev_off = Vec.filled<u64>(m + 1u64, 0u64)
+    for i in 0u64..m {
+        rev_off[i + 1u64] = rev_off[i] + rev_deg[i]
+    }
+    let rev_list = Vec.filled<u64>(rev_off[m], 0u64)
+    let rev_cur = Vec.with_capacity<u64>(m)
+    for i in 0u64..m {
+        rev_cur.push(rev_off[i])
+    }
+    for i in 0u64..tmp_rev_node.len() {
+        let nd = tmp_rev_node[i]
+        let sl = rev_cur[nd]
+        rev_list[sl] = tmp_rev_rule[i]
+        rev_cur[nd] = sl + 1u64
+    }
+
+    let base_ok_w1 = Vec.filled<u8>(cu_n, 1u8)
+    let base_ok_w2 = Vec.filled<u8>(cu_n, 1u8)
+    let base_ok_w3 = Vec.filled<u8>(cu_n, 1u8)
+    let base_bad1: i64 = 0i64
+    let base_bad2: i64 = 0i64
+    let base_bad3: i64 = 0i64
+    for cui in 0u64..cu_n {
+        if !rule_ok(cui, cu_tgt, cu_off, cu_req, c_full1, c_root, -1i64, -1i64) {
+            base_ok_w1[cui] = 0u8
+            base_bad1 = base_bad1 + 1i64
+        }
+        if !rule_ok(cui, cu_tgt, cu_off, cu_req, c_full2, c_root, -1i64, -1i64) {
+            base_ok_w2[cui] = 0u8
+            base_bad2 = base_bad2 + 1i64
+        }
+        if has_ws3 && !rule_ok(cui, cu_tgt, cu_off, cu_req, c_full3, c_root, -1i64, -1i64) {
+            base_ok_w3[cui] = 0u8
+            base_bad3 = base_bad3 + 1i64
+        }
+    }
+
+    let ap1 = Vec.filled<u8>(m, 0u8)
+    let ap2 = Vec.filled<u8>(m, 0u8)
+    let ap3 = Vec.filled<u8>(m, 0u8)
+    let bc1 = compute_ap(m, c_adj_off, c_adj_dst, c_full1, mut ap1)
+    let bc2 = compute_ap(m, c_adj_off, c_adj_dst, c_full2, mut ap2)
+    let bc3: i64 = if has_ws3 { compute_ap(m, c_adj_off, c_adj_dst, c_full3, mut ap3) } else { 1i64 }
+
+    let comp1 = Vec.filled<i32>(m, -1i32)
+    let comp2 = Vec.filled<i32>(m, -1i32)
+    let comp3 = Vec.filled<i32>(m, -1i32)
+    let bfs_q = Vec.with_capacity<u64>(m)
+    let seen_buf = Vec.filled<u8>(m, 0u8)
+    let ui_seen_stamp = Vec.filled<i32>(cu_n, 0i32)
+    let ui_stamp: i32 = 0i32
+
+    let h_seen = Vec.filled<i32>(m, 0i32)
+    let h_tin = Vec.filled<i32>(m, 0i32)
+    let h_low = Vec.filled<i32>(m, 0i32)
+    let h_parent = Vec.filled<i64>(m, -1i64)
+    let h_next_e = Vec.filled<u64>(m, 0u64)
+    let h_sub_non_attr = Vec.filled<u8>(m, 0u8)
+    let h_sub_imp = Vec.filled<u8>(m, 0u8)
+    let h_disc_non_attr = Vec.filled<u8>(m, 0u8)
+    let h_disc_imp = Vec.filled<u8>(m, 0u8)
+    let h_stk = Vec.with_capacity<u64>(m)
+    let h_stamp: i32 = 0i32
+
+    let out_cnt: u64 = 0u64
+    let can_skip_hyg = !has_attr || c_attr_list.len() == 0u64
+
+    for u in 0u64..m {
+        if c_sh[u] == 0u8 || u == c_root || c_req[u] != 0u8 {
+            continue
+        }
+        let u_sock = c_sock[u].to_i32()
+        let nc1: i32 = if bc1 == 1i64 && ap1[u] == 0u8 {
+            1i32
+        } else {
+            label_comps(m, c_adj_off, c_adj_dst, c_full1, u, mut comp1, mut bfs_q)
+        }
+        let nc2: i32 = if bc2 == 1i64 && ap2[u] == 0u8 {
+            1i32
+        } else {
+            label_comps(m, c_adj_off, c_adj_dst, c_full2, u, mut comp2, mut bfs_q)
+        }
+        let nc3: i32 = if !has_ws3 || (bc3 == 1i64 && ap3[u] == 0u8) {
+            1i32
+        } else {
+            label_comps(m, c_adj_off, c_adj_dst, c_full3, u, mut comp3, mut bfs_q)
+        }
+        let cands = if can_skip_hyg || nc1 > 1i32 || nc2 > 1i32 || nc3 > 1i32 {
+            c_front_all.view_of()
+        } else {
+            c_front_non_attr.view_of()
+        }
+        for v in cands {
+            let ns = cur_socks - u_sock + c_sock[v].to_i32()
+            if max_sockets >= 0i32 && ns > max_sockets {
+                continue
+            }
+            if min_sockets >= 0i32 && ns < min_sockets {
+                continue
+            }
+            if nc1 == 1i32 {
+                let ok1 = false
+                let b1 = c_adj_off[v]
+                let e1 = c_adj_off[v + 1u64]
+                for ei in b1..e1 {
+                    let nb = c_adj_dst[ei]
+                    if nb != u && c_full1[nb] != 0u8 {
+                        ok1 = true
+                        break
+                    }
+                }
+                if !ok1 {
+                    continue
+                }
+            } else if !bridges_all(c_adj_off, c_adj_dst, comp1, nc1, v, mut seen_buf) {
+                continue
+            }
+            if nc2 == 1i32 {
+                let ok2 = false
+                let b2 = c_adj_off[v]
+                let e2 = c_adj_off[v + 1u64]
+                for ei in b2..e2 {
+                    let nb = c_adj_dst[ei]
+                    if nb != u && c_full2[nb] != 0u8 {
+                        ok2 = true
+                        break
+                    }
+                }
+                if !ok2 {
+                    continue
+                }
+            } else if !bridges_all(c_adj_off, c_adj_dst, comp2, nc2, v, mut seen_buf) {
+                continue
+            }
+            if has_ws3 {
+                if nc3 == 1i32 {
+                    let ok3 = false
+                    let b3 = c_adj_off[v]
+                    let e3 = c_adj_off[v + 1u64]
+                    for ei in b3..e3 {
+                        let nb = c_adj_dst[ei]
+                        if nb != u && c_full3[nb] != 0u8 {
+                            ok3 = true
+                            break
+                        }
+                    }
+                    if !ok3 {
+                        continue
+                    }
+                } else if !bridges_all(c_adj_off, c_adj_dst, comp3, nc3, v, mut seen_buf) {
+                    continue
+                }
+            }
+            if cu_n > 0u64 {
+                ui_stamp = ui_stamp + 1i32
+                if !unlock_ok_for(cu_n, cu_tgt, cu_off, cu_req, rev_off, rev_list, c_full1, base_ok_w1, base_bad1, c_root, u, v, mut ui_seen_stamp, ui_stamp) {
+                    continue
+                }
+                ui_stamp = ui_stamp + 1i32
+                if !unlock_ok_for(cu_n, cu_tgt, cu_off, cu_req, rev_off, rev_list, c_full2, base_ok_w2, base_bad2, c_root, u, v, mut ui_seen_stamp, ui_stamp) {
+                    continue
+                }
+                if has_ws3 {
+                    ui_stamp = ui_stamp + 1i32
+                    if !unlock_ok_for(cu_n, cu_tgt, cu_off, cu_req, rev_off, rev_list, c_full3, base_ok_w3, base_bad3, c_root, u, v, mut ui_seen_stamp, ui_stamp) {
+                        continue
+                    }
+                }
+            }
+            if !can_skip_hyg {
+                h_stamp = h_stamp + 1i32
+                if !hygiene_clean(c_root, c_adj_off, c_adj_dst, c_attr, c_imp, c_attr_list, c_full1, u, v, mut h_seen, mut h_tin, mut h_low, mut h_parent, mut h_next_e, mut h_sub_non_attr, mut h_sub_imp, mut h_disc_non_attr, mut h_disc_imp, mut h_stk, h_stamp) {
+                    continue
+                }
+                h_stamp = h_stamp + 1i32
+                if !hygiene_clean(c_root, c_adj_off, c_adj_dst, c_attr, c_imp, c_attr_list, c_full2, u, v, mut h_seen, mut h_tin, mut h_low, mut h_parent, mut h_next_e, mut h_sub_non_attr, mut h_sub_imp, mut h_disc_non_attr, mut h_disc_imp, mut h_stk, h_stamp) {
+                    continue
+                }
+                if has_ws3 {
+                    h_stamp = h_stamp + 1i32
+                    if !hygiene_clean(c_root, c_adj_off, c_adj_dst, c_attr, c_imp, c_attr_list, c_full3, u, v, mut h_seen, mut h_tin, mut h_low, mut h_parent, mut h_next_e, mut h_sub_non_attr, mut h_sub_imp, mut h_disc_non_attr, mut h_disc_imp, mut h_stk, h_stamp) {
+                        continue
+                    }
+                }
+            }
+            if out_cnt < max_out {
+                out_u[out_cnt] = c_nodes[u].to_i32()
+                out_v[out_cnt] = c_nodes[v].to_i32()
+                out_cnt = out_cnt + 1u64
+            }
+        }
+    }
+    out_cnt.to_i32()
+}

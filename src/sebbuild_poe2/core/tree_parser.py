@@ -28,10 +28,8 @@ Design guarantees:
 from __future__ import annotations
 
 import functools
-import json
-import math
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from types import MappingProxyType
@@ -534,7 +532,7 @@ _RE_121_D_D_MORE_MANA_COST_OF_SKILLS = re.compile(r"(\d+(?:\.\d+)?)% more mana c
 _RE_122_D_D_INCREASED_MANA_COST_OF_SKILLS = re.compile(r"(\d+(?:\.\d+)?)% increased mana cost of skills")
 _RE_123_D_D_INCREASED_LIFE_COST_OF_SKILLS = re.compile(r"(\d+(?:\.\d+)?)% increased life cost of skills")
 _RE_124_D_D_REDUCED_LESS_SKILL_SPEED_ATTACK = re.compile(
-    r"(\d+(?:\.\d+)?)% (?:reduced|less) (skill speed|attack speed|movement speed|critical hit chance|critical damage bonus|accuracy rating|damage|area of effect|skill effect duration|presence area of effect|freeze duration on enemies|maximum life|maximum mana|maximum energy shield|energy shield recharge rate|armour, evasion and energy shield|armour and evasion rating|armour|evasion rating|life regeneration rate|mana regeneration rate|life recovery from flasks|mana recovery rate|spirit reservation efficiency of skills|attributes|bleeding duration|ignite duration|sand disk travel distance|magnitude of shock you inflict|magnitude of chill you inflict)"
+    r"(\d+(?:\.\d+)?)% (reduced|less) (skill speed|attack speed|movement speed|critical hit chance|critical damage bonus|accuracy rating|damage|area of effect|skill effect duration|presence area of effect|freeze duration on enemies|maximum life|maximum mana|maximum energy shield|energy shield recharge rate|armour, evasion and energy shield|armour and evasion rating|armour|evasion rating|life regeneration rate|mana regeneration rate|life recovery from flasks|mana recovery rate|spirit reservation efficiency of skills|attributes|bleeding duration|ignite duration|sand disk travel distance|magnitude of shock you inflict|magnitude of chill you inflict|magnitude of poison you inflict)"
 )
 _RE_125_A_Z0_9 = re.compile(r"[^a-z0-9]+")
 _RE_126_D_D_TO_FIRE_COLD_LIGHTNING_CHAOS_ALL = re.compile(
@@ -590,7 +588,7 @@ _RE_151_D_D_TO_MAXIMUM_ENERGY_SHIELD_PER_D_D = re.compile(
     r"\+(\d+(?:\.\d+)?) to maximum energy shield per (\d+(?:\.\d+)?) maximum life"
 )
 _RE_152_B_SHADES_MINIONS_ALLIES_ALLY_COMPANI = re.compile(
-    r"\b(?:shades?|minions?|allies|ally|companions?|totems?|enemies|their)\b"
+    r"\b(?:shades?|minions?|offerings?|allies|ally|companions?|totems?|enemies|their)\b"
 )
 _RE_153_GAIN_D_D_OF_EVASION_RATING_AS_EXTRA = re.compile(r"gain (\d+(?:\.\d+)?)% of evasion rating as extra armour")
 _RE_154_D_D_OF_EVASION_RATING_ALSO_GRANTS_EL = re.compile(
@@ -618,6 +616,10 @@ _RE_163_EVERY_D_RAGE_ALSO_GRANTS_D_D_INCREAS = re.compile(
 _RE_164_EVERY_RAGE_ALSO_GRANTS_D_D_INCREASED = re.compile(
     r"every rage also grants (\d+(?:\.\d+)?)% increased fire damage"
 )
+_RE_DELAYED_HIT_DMG_PCT = re.compile(r"take damage equal to\s+(\d+(?:\.\d+)?)%")
+_RE_ON_YOU_WORD = re.compile(r"\bon you\b")
+_RE_GAIN_CRIT_CHANCE_INC = re.compile(r"gain\s+(\d+(?:\.\d+)?)%\s+increased\s+critical\s+hit\s+chance")
+_RE_EVERY_RAGE_MORE_SPELL_DMG = re.compile(r"every (\d+(?:\.\d+)?) rage also grants (\d+(?:\.\d+)?)% more spell damage")
 _RE_165_D_D_TO_MAXIMUM_RAGE = re.compile(r"\+\d+(?:\.\d+)? (?:to )?maximum rage")
 _RE_166_ENEMIES_IGNITED_FROZEN_CHILLED_SHOCK = re.compile(
     r"enemies (?:ignited|frozen|chilled|shocked) by you have -(\d+(?:\.\d+)?)% to (fire|cold|lightning) resistance"
@@ -638,10 +640,10 @@ _RE_173_B_REDUCED_LESS_ENEMIES_MINIONS_COMPA = re.compile(
     r"\b(?:reduced|less|enemies|minions?|companions?|totems?|offerings?)\b"
 )
 _RE_174_B_CURSES_SPELLS_MINIONS_OFFERINGS_CO = re.compile(
-    r"\b(?:curses?|spells?|minions?|offerings?|companions?|totems?|enemies)\b"
+    r"\b(?:curses?|spells?|minions?|offerings?|companions?|totems?|enemies|traps?|hazards?|grenades?)\b"
 )
 _RE_175_B_REDUCED_LESS_OFFERINGS_CURSES_POIS = re.compile(
-    r"\b(?:reduced|less|offerings?|curses?|poisons?|minions?|companions?|totems?|enemies)\b"
+    r"\b(?:reduced|less|offerings?|curses?|poisons?|minions?|companions?|totems?|enemies|traps?|hazards?|grenades?)\b"
 )
 
 
@@ -680,10 +682,11 @@ def split_stat_clauses(raw: str) -> list[str]:
     return clauses
 
 
-@functools.lru_cache(maxsize=4)
 def load_tree_data(tree_path: Path = _P.TREE_JSON) -> dict:
-    """Cached raw `tree-1.0.0.json` loader."""
-    return json.loads(Path(tree_path).read_text(encoding="utf-8"))
+    """Cached raw `tree-1.0.0.json` loader (delegates to single cache in `core.tree_graph`)."""
+    from sebbuild_poe2.core import tree_graph
+
+    return tree_graph.load_raw_tree(tree_path)
 
 
 def classify_node_kind(node: Mapping[str, object]) -> NodeKind:
@@ -787,12 +790,17 @@ _PLAYER_SELF_PROTECTION_RE = re.compile(
 #: Lines on summon/companion keystones that directly penalize the PLAYER (must NOT be hidden as minion/companion misses!).
 _PLAYER_PENALTY_OVERRIDE_RE = re.compile(r"non-(?:companion|minion) skills|instead of you|^\d+% less spirit$")
 
-#: Lines whose stat recipient is a non-player entity (minions/companions/totems/allies/shades), NEVER player defence/sustain/offence.
+#: Lines whose stat recipient is a non-player entity (minions/companions/totems/allies/shades/stags), NEVER player defence/sustain/offence.
 _NON_PLAYER_RECIPIENT_RE = re.compile(
-    r"\b(?:minions?|companions?|totems?|allies|shades?)\s+(?:have|gain|recoup|regenerate|recover|take|deal)\b"
+    r"\b(?:minions?|offerings?|companions?|totems?|tamed\s+beasts?|allies|shades?|stags?)\s+"
+    r"(?:in\s+your\s+presence\s+)?(?:have|gain|recoup|regenerate|recover|take|deal)\b"
+)
+_TOTEM_OR_COMPANION_COND_RE = re.compile(
+    r"\b(?:while you have a totem|per summoned totem|while your companion is in your presence|while you have a companion)\b"
 )
 
 
+@functools.lru_cache(maxsize=65536)
 def line_architectural_miss_reason(line_lower: str, profile: BuildArchetypeProfile, node_name: str = "") -> str | None:
     """Return an explicit architectural-miss reason if `line_lower` cannot apply to `profile`, else `None`."""
     s = line_lower
@@ -1078,6 +1086,7 @@ def line_architectural_miss_reason(line_lower: str, profile: BuildArchetypeProfi
         if (
             _RE_068_BMANA_B.search(s)
             and "cost" not in s
+            and "less maximum mana" not in s
             and "blood magic" not in nl
             and "eldritch battery" not in nl
             and "mind over matter" not in nl
@@ -1314,10 +1323,8 @@ def _parse_single_clause(
         _add(buckets, "downsides", "no_spirit", 1.0)
         return ParsedStatLine(s, "downsides", "no_spirit", 1.0)
     if "nightguard" in sl:
-        nv = _extract_num(sl)
-        v = nv if nv is not None else 100.0
-        _add(buckets, "defence", "nightguard_mechanic", v)
-        return ParsedStatLine(s, "defence", "nightguard_mechanic", v)
+        buckets["defence"]["nightguard_mechanic"] = 1.0
+        return ParsedStatLine(s, "defence", "nightguard_mechanic", 1.0)
     if sl == "cannot use charms":
         _add(buckets, "downsides", "cannot_use_charms", 1.0)
         return ParsedStatLine(s, "downsides", "cannot_use_charms", 1.0)
@@ -1396,8 +1403,8 @@ def _parse_single_clause(
         _add(buckets, "utility", "glory_gen_inc", v)
         return ParsedStatLine(s, "utility", "glory_gen_inc", v)
     if "body armour grants" in sl and "increased spirit" in sl and (v := _extract_num(sl)) is not None:
-        _add(buckets, "sustain", "spirit_pct", v)
-        return ParsedStatLine(s, "sustain", "spirit_pct", v)
+        _add(buckets, "conditionals", "body_armour_spirit_pct", v)
+        return ParsedStatLine(s, "conditionals", "body_armour_spirit_pct", v)
     if "body armour sockets" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "utility", "extra_body_rune_sockets", v)
         return ParsedStatLine(s, "utility", "extra_body_rune_sockets", v)
@@ -1496,14 +1503,21 @@ def _parse_single_clause(
         or "if you have killed" in sl
         or "when you kill" in sl
         or "enemies you kill" in sl
+        or "killed by you" in sl
         or "per enemy killed" in sl
         or "for each enemy killed" in sl
         or "killing " in sl
     ):
         v = nv if (nv := _extract_num(sl)) is not None else 1.0
         if "explode" in sl:
+            if "totem" in sl:
+                _add(buckets, "conditionals", "totem_on_kill_explode_chance", v)
+                return ParsedStatLine(s, "conditionals", "totem_on_kill_explode_chance", v)
             _add(buckets, "clear", "on_kill_explode_chance", v)
             return ParsedStatLine(s, "clear", "on_kill_explode_chance", v)
+        if _NON_PLAYER_RECIPIENT_RE.search(sl):
+            _add(buckets, "conditionals", "non_player_on_kill_utility", v)
+            return ParsedStatLine(s, "conditionals", "non_player_on_kill_utility", v)
         if "attack speed" in sl or "skill speed" in sl:
             if m_cap := _RE_103_PER_ENEMY_KILLED_RECENTLY_S_UP_TO_A.search(sl):
                 _add(buckets, "clear", "killed_recently_as_per_kill", v)
@@ -1561,6 +1575,9 @@ def _parse_single_clause(
         if "damage" in sl:
             _add(buckets, "clear", "killed_recently_dmg", v)
             return ParsedStatLine(s, "clear", "killed_recently_dmg", v)
+        if "trap" in sl and "cooldown use" in sl:
+            _add(buckets, "conditionals", "trap_cooldown_use_on_kill", v)
+            return ParsedStatLine(s, "conditionals", "trap_cooldown_use_on_kill", v)
         _add(buckets, "clear", "on_kill_utility", v)
         return ParsedStatLine(s, "clear", "on_kill_utility", v)
 
@@ -1578,6 +1595,9 @@ def _parse_single_clause(
         _add(buckets, "defence", "poison_immune", 1.0)
         return ParsedStatLine(s, "defence", "poison_immune", 1.0)
     if _RE_106_BIMMUNE_TO_BLEEDING_B_BUNAFFECTED_BY.search(sl):
+        if "while affected by an" in sl and "archon" in sl:
+            _add(buckets, "conditionals", "bleed_immune_while_archon", 1.0)
+            return ParsedStatLine(s, "conditionals", "bleed_immune_while_archon", 1.0)
         _add(buckets, "defence", "bleed_immune", 1.0)
         return ParsedStatLine(s, "defence", "bleed_immune", 1.0)
     if _RE_107_BIMMUNE_TO_HINDER_B.search(sl):
@@ -1651,6 +1671,9 @@ def _parse_single_clause(
         _add(buckets, "defence", "ailment_or_debuff_immunity", 1.0)
         return ParsedStatLine(s, "defence", "ailment_or_debuff_immunity", 1.0)
     if "deflected hits cannot inflict" in sl or "hits against you cannot" in sl or "enemies cannot" in sl:
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            _add(buckets, "conditionals", "enemy_effect_prevention_totem_cond", 1.0)
+            return ParsedStatLine(s, "conditionals", "enemy_effect_prevention_totem_cond", 1.0)
         _add(buckets, "defence", "enemy_effect_prevention", 1.0)
         return ParsedStatLine(s, "defence", "enemy_effect_prevention", 1.0)
     if "cannot be evaded" in sl and "heavy stunned enemies" in sl:
@@ -1682,6 +1705,9 @@ def _parse_single_clause(
     ):
         v = float(m_red.group(1) or m_red.group(2) or m_red.group(3))
         if _RE_117_REDUCED_CRITICAL_HIT_CHANCE_DAMAGE_B.search(sl):
+            if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+                _add(buckets, "conditionals", "reduced_crit_dmg_taken_totem_cond", v)
+                return ParsedStatLine(s, "conditionals", "reduced_crit_dmg_taken_totem_cond", v)
             _add(buckets, "defence", "reduced_crit_dmg_taken", v)
             return ParsedStatLine(s, "defence", "reduced_crit_dmg_taken", v)
         _add(buckets, "defence", "enemy_offence_debuff", v)
@@ -1693,9 +1719,7 @@ def _parse_single_clause(
         _add(buckets, "defence", "armour_break_taken_red", v)
         return ParsedStatLine(s, "defence", "armour_break_taken_red", v)
     if (
-        _RE_118_REDUCED_MAGNITUDE_EFFECT_DURATION_OF.search(
-            sl,
-        )
+        (_RE_118_REDUCED_MAGNITUDE_EFFECT_DURATION_OF.search(sl) and "you inflict" not in sl)
         or "reduced slowing potency of debuffs on you" in sl
         or "debuffs on you expire" in sl
         or "corrupted blood" in sl
@@ -1719,6 +1743,9 @@ def _parse_single_clause(
             k = "debuff_expire_faster"
         else:
             k = "ailment_on_you_red"
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            _add(buckets, "conditionals", f"{k}_totem_cond", v)
+            return ParsedStatLine(s, "conditionals", f"{k}_totem_cond", v)
         _add(buckets, "defence", k, v)
         return ParsedStatLine(s, "defence", k, v)
     if (
@@ -1756,6 +1783,14 @@ def _parse_single_clause(
             return ParsedStatLine(s, "conditionals", "hit_dmg_taken_less_while_dodge_rolling", v)
         _add(buckets, "defence", "damage_taken_red_pct", v)
         return ParsedStatLine(s, "defence", "damage_taken_red_pct", v)
+    if (
+        "after being damaged by an enemy hit" in sl
+        and "take damage equal to" in sl
+        and (m_pf := _RE_DELAYED_HIT_DMG_PCT.search(sl))
+    ):
+        v_pf = float(m_pf.group(1))
+        _add(buckets, "downsides", "delayed_hit_damage_taken_pct", v_pf)
+        return ParsedStatLine(s, "downsides", "delayed_hit_damage_taken_pct", v_pf)
     if _RE_120_TAKE_D_D_MORE_INCREASED_DAMAGE_HITS.search(sl) and (v := _extract_num(sl)) is not None:
         if ("enemies" in sl or "enemy" in sl) and "against you" not in sl and "you take" not in sl:
             if "enemies you mark" in sl:
@@ -1809,26 +1844,39 @@ def _parse_single_clause(
         and "cost" not in sl
         and "requirement" not in sl
         and "taken" not in sl
-        and "on you" not in sl
+        and not _RE_ON_YOU_WORD.search(sl)
         and "of targets" not in sl
         and "enemies" not in sl.replace("freeze duration on enemies", "")
     ):
         v = float(m.group(1))
-        k = "reduced_" + _RE_125_A_Z0_9.sub("_", m.group(2)).strip("_")
-        if m.group(2) == "mana regeneration rate" and "while stationary" in sl:
-            k = "reduced_mana_regeneration_rate_while_stationary"
-        elif m.group(2) == "mana regeneration rate" and "while moving" in sl:
-            k = "reduced_mana_regeneration_rate_while_moving"
-        elif m.group(2) == "accuracy rating" and "while surrounded" in sl:
-            k = "reduced_accuracy_rating_while_surrounded"
-        elif m.group(2) == "accuracy rating" and "while moving" in sl:
-            k = "reduced_accuracy_rating_while_moving"
+        if _NON_PLAYER_RECIPIENT_RE.search(sl):
+            _add(buckets, "conditionals", "non_player_downside", v)
+            return ParsedStatLine(s, "conditionals", "non_player_downside", v)
+        op_kw = m.group(2)
+        target_txt = m.group(3)
+        k = f"{op_kw}_" + _RE_125_A_Z0_9.sub("_", target_txt).strip("_")
+        if target_txt == "mana regeneration rate" and "while stationary" in sl:
+            k = f"{op_kw}_mana_regeneration_rate_while_stationary"
+        elif target_txt == "mana regeneration rate" and "while moving" in sl:
+            k = f"{op_kw}_mana_regeneration_rate_while_moving"
+        elif target_txt == "accuracy rating" and "while surrounded" in sl:
+            k = f"{op_kw}_accuracy_rating_while_surrounded"
+        elif target_txt == "accuracy rating" and "while moving" in sl:
+            k = f"{op_kw}_accuracy_rating_while_moving"
+        elif target_txt == "evasion rating" and "if you haven't been hit recently" in sl:
+            k = f"{op_kw}_evasion_rating_if_not_hit_recently"
+        elif target_txt == "evasion rating" and "if you have been hit recently" in sl:
+            k = f"{op_kw}_evasion_rating_if_hit_recently"
         _add(buckets, "downsides", k, v)
         return ParsedStatLine(s, "downsides", k, v)
     if m := _RE_126_D_D_TO_FIRE_COLD_LIGHTNING_CHAOS_ALL.search(sl):
         v = float(m.group(1))
-        _add(buckets, "downsides", f"minus_{m.group(2).replace(' ', '_')}_res", v)
-        return ParsedStatLine(s, "downsides", f"minus_{m.group(2).replace(' ', '_')}_res", v)
+        if "per non-idol augment" in sl:
+            k_mr = f"minus_{m.group(2).replace(' ', '_')}_res_per_non_idol_augment"
+        else:
+            k_mr = f"minus_{m.group(2).replace(' ', '_')}_res"
+        _add(buckets, "downsides", k_mr, v)
+        return ParsedStatLine(s, "downsides", k_mr, v)
     if m := _RE_127_D_D_TO_AMOUNT_OF_DAMAGE_PREVENTED_BY.search(sl):
         v = float(m.group(1))
         _add(buckets, "downsides", "deflect_dr_penalty", v)
@@ -2105,6 +2153,9 @@ def _parse_single_clause(
             k = "banner_all_ele_res" if "all elemental" in sl else "banner_res"
             _add(buckets, "conditionals", k, v)
             return ParsedStatLine(s, "conditionals", k, v)
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            _add(buckets, "conditionals", "res_totem_cond", v)
+            return ParsedStatLine(s, "conditionals", "res_totem_cond", v)
         if "all elemental" in sl:
             _add(buckets, "defence", "fire_res", v)
             _add(buckets, "defence", "cold_res", v)
@@ -2189,6 +2240,10 @@ def _parse_single_clause(
         or "reduced skill cost" in sl
         or ("cost of skills" in sl and "more " not in sl and "increased " not in sl)
     ) and (v := _extract_num(sl)) is not None:
+        if "used by totems" in sl or "totem" in sl:
+            k_tot = "totem_mana_cost_eff" if "mana" in sl else "totem_cost_eff"
+            _add(buckets, "conditionals", k_tot, v)
+            return ParsedStatLine(s, "conditionals", k_tot, v)
         if "of marks" in sl or "mark skills" in sl:
             k = "mark_mana_cost_eff"
         elif "of attacks" in sl or "attack" in sl:
@@ -2218,13 +2273,27 @@ def _parse_single_clause(
             _add(buckets, "downsides", "totem_spirit_reservation_cost", v)
             return ParsedStatLine(s, "downsides", "totem_spirit_reservation_cost", v)
         if _RE_145_B_REDUCED_LESS_B.search(sl) and "reservation efficiency" in sl:
-            k_ds = "reduced_minion_res_eff" if "minion" in sl else "reduced_spirit_reservation_efficiency_of_skills"
+            k_ds = (
+                "reduced_minion_res_eff"
+                if ("minion" in sl and "non-minion" not in sl)
+                else "reduced_spirit_reservation_efficiency_of_skills"
+            )
             _add(buckets, "downsides", k_ds, v)
             return ParsedStatLine(s, "downsides", k_ds, v)
         if _RE_145_B_REDUCED_LESS_B.search(sl) and "spirit" in sl:
             k_ds = "less_spirit" if "less" in sl else "reduced_spirit"
             _add(buckets, "downsides", k_ds, v)
             return ParsedStatLine(s, "downsides", k_ds, v)
+        if "per idol" in sl and "reservation efficiency" in sl:
+            _add(buckets, "conditionals", "spirit_res_eff_per_idol", v)
+            return ParsedStatLine(s, "conditionals", "spirit_res_eff_per_idol", v)
+        if ("minion skills" in sl or "of minion" in sl) and "non-minion" not in sl and "reservation efficiency" in sl:
+            _add(buckets, "conditionals", "minion_res_eff", v)
+            return ParsedStatLine(s, "conditionals", "minion_res_eff", v)
+        if ("companion skills" in sl or "of companion" in sl) and "reservation efficiency" in sl:
+            k_cr = "companion_res_eff_more" if "more " in sl else "companion_res_eff"
+            _add(buckets, "conditionals", k_cr, v)
+            return ParsedStatLine(s, "conditionals", k_cr, v)
         if "herald" in sl:
             k = "herald_res_eff"
         elif "reservation" in sl:
@@ -2323,16 +2392,24 @@ def _parse_single_clause(
                 _add(buckets, "conditionals", "flask_life_rec_low_life_inc", v)
                 return ParsedStatLine(s, "conditionals", "flask_life_rec_low_life_inc", v)
             elif "life and mana" in sl:
+                if "recovery rate" in sl:
+                    _add(buckets, "sustain", "flask_life_rec_rate_inc", v)
+                    if profile.uses_mana:
+                        _add(buckets, "sustain", "flask_mana_rec_rate_inc", v)
+                    return ParsedStatLine(s, "sustain", "flask_life_rec_rate_inc", v)
                 _add(buckets, "sustain", "flask_life_rec_inc", v)
                 if profile.uses_mana:
                     _add(buckets, "sustain", "flask_mana_rec_inc", v)
                 return ParsedStatLine(s, "sustain", "flask_life_rec_inc", v)
+            elif "require consuming" in sl and "charges" in sl:
+                _add(buckets, "conditionals", "grenade_mana_flask_charge_cost", v)
+                return ParsedStatLine(s, "conditionals", "grenade_mana_flask_charge_cost", v)
             elif "mana" in sl:
-                k = "flask_mana_rec_inc"
+                k = "flask_mana_rec_rate_inc" if "recovery rate" in sl else "flask_mana_rec_inc"
             elif "life" in sl:
-                k = "flask_life_rec_inc"
+                k = "flask_life_rec_rate_inc" if "recovery rate" in sl else "flask_life_rec_inc"
             else:
-                k = "flask_rec_inc"
+                k = "flask_recovery_rate_inc" if "recovery rate" in sl else "flask_rec_inc"
             _add(buckets, "sustain", k, v)
             return ParsedStatLine(s, "sustain", k, v)
     if (
@@ -2358,6 +2435,12 @@ def _parse_single_clause(
                 _add(buckets, "conditionals", "faster_es_recharge_if_stunned_recently", v)
                 return ParsedStatLine(s, "conditionals", "faster_es_recharge_if_stunned_recently", v)
             k = "faster_es_recharge_not_full_life" if "not on full life" in sl else "faster_es_recharge_start"
+        elif "while on low" in sl or "low energy shield" in sl:
+            _add(buckets, "conditionals", "es_recharge_rate_more_low_es", v)
+            return ParsedStatLine(s, "conditionals", "es_recharge_rate_more_low_es", v)
+        elif "more" in sl:
+            _add(buckets, "conditionals", "es_recharge_rate_more", v)
+            return ParsedStatLine(s, "conditionals", "es_recharge_rate_more", v)
         else:
             k = "es_recharge_rate"
         _add(buckets, "sustain", k, v)
@@ -2382,6 +2465,9 @@ def _parse_single_clause(
         if "if you've used a life flask" in sl and "life" in sl and "instant" not in sl and "mana" not in sl:
             _add(buckets, "conditionals", "inc_life_leeched_if_life_flask_recent", v)
             return ParsedStatLine(s, "conditionals", "inc_life_leeched_if_life_flask_recent", v)
+        if "thorns" in sl:
+            _add(buckets, "conditionals", "thorns_life_leech_pct", v)
+            return ParsedStatLine(s, "conditionals", "thorns_life_leech_pct", v)
         if "more amount of life leeched" in sl:
             _add(buckets, "sustain", "more_life_leeched_pct", v)
             return ParsedStatLine(s, "sustain", "more_life_leeched_pct", v)
@@ -2431,11 +2517,23 @@ def _parse_single_clause(
             elif "while moving" in sl:
                 _add(buckets, "conditionals", "mana_regen_pct_while_moving", v)
                 return ParsedStatLine(s, "conditionals", "mana_regen_pct_while_moving", v)
+            elif "per hazard" in sl or "in the past" in sl:
+                _add(buckets, "conditionals", "mana_regen_pct_per_hazard_8s", v)
+                return ParsedStatLine(s, "conditionals", "mana_regen_pct_per_hazard_8s", v)
+            elif "maximum life" in sl and ("of maximum life" in sl or "equal to" in sl):
+                _add(buckets, "conditionals", "mana_regen_pct_max_life", v)
+                return ParsedStatLine(s, "conditionals", "mana_regen_pct_max_life", v)
+            elif "for each minion" in sl or "per minion" in sl:
+                _add(buckets, "conditionals", "regen_rate_per_minion", v)
+                return ParsedStatLine(s, "conditionals", "regen_rate_per_minion", v)
             else:
                 k = "mana_regen_pct"
         elif "energy shield" in sl:
             k = "es_regen_pct"
         elif "rage" in sl:
+            if "allies" in sl or "recently" in sl:
+                _add(buckets, "conditionals", "allies_rage_regen_cond", v)
+                return ParsedStatLine(s, "conditionals", "allies_rage_regen_cond", v)
             k = "rage_regen_s"
         elif "of maximum life per second" in sl:
             if "if you've used a life flask" in sl:
@@ -2456,6 +2554,9 @@ def _parse_single_clause(
             if "if you have been hit recently" in sl or "if you've been hit recently" in sl:
                 _add(buckets, "sustain", "life_regen_pct_if_hit_recently", v)
                 return ParsedStatLine(s, "sustain", "life_regen_pct_if_hit_recently", v)
+            if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+                _add(buckets, "conditionals", "life_regen_pct_totem_cond", v)
+                return ParsedStatLine(s, "conditionals", "life_regen_pct_totem_cond", v)
             k = "life_regen_pct"
         elif "used a life flask" in sl:
             _add(buckets, "conditionals", "inc_life_regen_rate_if_life_flask_recent", v)
@@ -2469,6 +2570,12 @@ def _parse_single_clause(
         elif "while on low life" in sl:
             _add(buckets, "conditionals", "inc_life_regen_rate_low_life", v)
             return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_low_life", v)
+        elif "per hazard" in sl or "in the past" in sl:
+            _add(buckets, "conditionals", "inc_life_regen_rate_per_hazard_8s", v)
+            return ParsedStatLine(s, "conditionals", "inc_life_regen_rate_per_hazard_8s", v)
+        elif "darkness" in sl:
+            _add(buckets, "utility", "darkness_regen_s", v)
+            return ParsedStatLine(s, "utility", "darkness_regen_s", v)
         else:
             k = "inc_life_regen_rate"
         _add(buckets, "sustain", k, v)
@@ -2506,6 +2613,36 @@ def _parse_single_clause(
         if "when you consume a" in sl and "power charge" in sl and "mana" in sl and "recover " in sl:
             _add(buckets, "conditionals", "mana_recover_pct_on_power_charge_consume", v)
             return ParsedStatLine(s, "conditionals", "mana_recover_pct_on_power_charge_consume", v)
+        if "when you block" in sl and "recover " in sl:
+            if "mana" in sl:
+                k = "mana_on_block_flat"
+            elif "energy shield" in sl:
+                k = "es_on_block_flat"
+            else:
+                k = "life_on_block_flat"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
+        if "recover " in sl and any(tok in sl for tok in ("when ", "for each", "per ", "on ", "if ", "consuming")):
+            if "place a banner" in sl:
+                k = "mana_recover_pct_on_banner" if "mana" in sl else "life_recover_pct_on_banner"
+            elif "endurance charge" in sl and "life" in sl:
+                k = "life_recover_pct_on_endurance_consume"
+            elif "mana" in sl:
+                k = "mana_recover_pct_cond"
+            elif "energy shield" in sl:
+                k = "es_recover_pct_cond"
+            else:
+                k = "life_recover_pct_cond"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
+        if any(tok in sl for tok in ("per ", "for each", "missing ", "while ", "recently", "in the past")):
+            ck_rec = (
+                "mana_recovery_rate_cond"
+                if "mana" in sl
+                else ("es_recovery_rate_cond" if "energy shield" in sl else "life_recovery_rate_cond")
+            )
+            _add(buckets, "conditionals", ck_rec, v)
+            return ParsedStatLine(s, "conditionals", ck_rec, v)
         if "mana" in sl:
             k = "mana_recovery_inc"
         elif "energy shield" in sl:
@@ -2526,6 +2663,9 @@ def _parse_single_clause(
         _add(buckets, "defence", "mom_pct", v)
         return ParsedStatLine(s, "defence", "mom_pct", v)
     if "armour also applies to" in sl and (v := _extract_num(sl)) is not None:
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            _add(buckets, "conditionals", "armour_to_ele_totem_cond", v)
+            return ParsedStatLine(s, "conditionals", "armour_to_ele_totem_cond", v)
         k = (
             "armour_to_ele"
             if "elemental" in sl
@@ -2672,12 +2812,15 @@ def _parse_single_clause(
     ):
         _add(buckets, "conditionals", "life_pct_if_red_supports", v)
         return ParsedStatLine(s, "conditionals", "life_pct_if_red_supports", v)
+    if "thorns" in sl and "maximum life" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "thorns_pct_max_life_shapeshifted", v)
+        return ParsedStatLine(s, "conditionals", "thorns_pct_max_life_shapeshifted", v)
     if (
         "maximum life" in sl
         and not _RE_152_B_SHADES_MINIONS_ALLIES_ALLY_COMPANI.search(sl)
         and (v := _extract_num(sl)) is not None
     ):
-        k = "life_pct" if "%" in sl else "life_flat"
+        k = "life_more_pct" if ("%" in sl and "more" in sl) else ("life_pct" if "%" in sl else "life_flat")
         _add(buckets, "defence", k, v)
         return ParsedStatLine(s, "defence", k, v)
     if (
@@ -2688,6 +2831,10 @@ def _parse_single_clause(
     ):
         _add(buckets, "conditionals", "mana_pct_if_blue_supports", v)
         return ParsedStatLine(s, "conditionals", "mana_pct_if_blue_supports", v)
+    if "per 100 maximum mana" in sl and (v := _extract_num(sl)) is not None:
+        ck_m100 = "unholy_might_mag_per_100_mana" if "unholy might" in sl else "spell_dmg_per_100_mana"
+        _add(buckets, "conditionals", ck_m100, v)
+        return ParsedStatLine(s, "conditionals", ck_m100, v)
     if "maximum mana" in sl and (v := _extract_num(sl)) is not None:
         k = "mana_pct" if "%" in sl else "mana_flat"
         _add(buckets, "sustain", k, v)
@@ -2756,18 +2903,21 @@ def _parse_single_clause(
             has_ev = "evasion" in pre
             has_es = "energy shield" in pre
             if has_ar or has_ev or has_es:
+                is_totem_cond = bool(_TOTEM_OR_COMPANION_COND_RE.search(sl))
+                b_slot = "conditionals" if is_totem_cond else "defence"
+                k_sfx = "_totem_cond" if is_totem_cond else ""
                 emitted_key: str | None = None
                 if has_ar and profile.uses_armour:
-                    emitted_key = f"{slot_prefix}_armour{suffix}"
-                    _add(buckets, "defence", emitted_key, v)
+                    emitted_key = f"{slot_prefix}_armour{suffix}{k_sfx}"
+                    _add(buckets, b_slot, emitted_key, v)
                 if has_ev and profile.uses_evasion:
-                    emitted_key = f"{slot_prefix}_ev{suffix}"
-                    _add(buckets, "defence", emitted_key, v)
+                    emitted_key = f"{slot_prefix}_ev{suffix}{k_sfx}"
+                    _add(buckets, b_slot, emitted_key, v)
                 if has_es and profile.uses_es:
-                    emitted_key = f"{slot_prefix}_es{suffix}"
-                    _add(buckets, "defence", emitted_key, v)
+                    emitted_key = f"{slot_prefix}_es{suffix}{k_sfx}"
+                    _add(buckets, b_slot, emitted_key, v)
                 if emitted_key is not None:
-                    return ParsedStatLine(s, "defence", emitted_key, v)
+                    return ParsedStatLine(s, b_slot, emitted_key, v)
                 return ParsedStatLine(s, None, None, 0.0, miss_reason="unused_defence_type")
     if (
         ("when on low life" in sl or "while on low life" in sl)
@@ -2838,11 +2988,59 @@ def _parse_single_clause(
         _add(buckets, "conditionals", k, v)
         return ParsedStatLine(s, "conditionals", k, v)
     if (
-        ("evasion" in sl or "energy shield" in sl or ("armour" in sl and "break" not in sl and "broken" not in sl))
+        "armour" in sl
+        and ("consumed an endurance charge" in sl or "in the past" in sl or "recently" in sl)
+        and "break" not in sl
+        and "broken" not in sl
         and not _NON_PLAYER_RECIPIENT_RE.search(sl)
         and not _RE_145_B_REDUCED_LESS_B.search(sl)
         and (v := _extract_num(sl)) is not None
     ):
+        _add(buckets, "conditionals", "armour_if_consumed_endurance_8s", v)
+        return ParsedStatLine(s, "conditionals", "armour_if_consumed_endurance_8s", v)
+    if "gain " in sl and "energy shield" in sl and "when you block" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "es_on_block_flat", v)
+        return ParsedStatLine(s, "conditionals", "es_on_block_flat", v)
+    if (
+        "thorns" in sl
+        and ("armour" in sl or "evasion" in sl or "energy shield" in sl)
+        and (v := _extract_num(sl)) is not None
+    ):
+        _add(buckets, "conditionals", "thorns_mod", v)
+        return ParsedStatLine(s, "conditionals", "thorns_mod", v)
+    if (
+        "attack damage" in sl
+        and "per " in sl
+        and ("armour" in sl or "evasion" in sl)
+        and (v := _extract_num(sl)) is not None
+    ):
+        _add(buckets, "conditionals", "attack_dmg_per_shield_def", v)
+        return ParsedStatLine(s, "conditionals", "attack_dmg_per_shield_def", v)
+    if "spell damage" in sl and "energy shield" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "spell_dmg_on_full_es", v)
+        return ParsedStatLine(s, "conditionals", "spell_dmg_on_full_es", v)
+    if "on equipped armour items" in sl and (v := _extract_num(sl)) is not None:
+        if "attack speed" in sl:
+            _add(buckets, "conditionals", "unarmed_as_per_item_ev", v)
+            return ParsedStatLine(s, "conditionals", "unarmed_as_per_item_ev", v)
+        if "critical hit chance" in sl:
+            _add(buckets, "conditionals", "unarmed_crit_per_item_es", v)
+            return ParsedStatLine(s, "conditionals", "unarmed_crit_per_item_es", v)
+        _add(buckets, "conditionals", "unarmed_per_equipped_armour_cond", v)
+        return ParsedStatLine(s, "conditionals", "unarmed_per_equipped_armour_cond", v)
+    if (
+        ("evasion" in sl or "energy shield" in sl or ("armour" in sl and "break" not in sl and "broken" not in sl))
+        and "thorns" not in sl
+        and "spell damage" not in sl
+        and "attack damage" not in sl
+        and "on equipped armour items" not in sl
+        and not _NON_PLAYER_RECIPIENT_RE.search(sl)
+        and not _RE_145_B_REDUCED_LESS_B.search(sl)
+        and (v := _extract_num(sl)) is not None
+    ):
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            _add(buckets, "conditionals", "defences_totem_or_companion_cond", v)
+            return ParsedStatLine(s, "conditionals", "defences_totem_or_companion_cond", v)
         if "evasion" in sl and "energy shield" in sl and "armour" in sl:
             if "while channelling" in sl:
                 _add(buckets, "conditionals", "global_defences_channelling_pct", v)
@@ -2876,6 +3074,9 @@ def _parse_single_clause(
                 _add(buckets, "defence", "es_pct", v)
             return ParsedStatLine(s, "defence", "ar_es_pct", v)
         if "energy shield" in sl:
+            if "recently" in sl or "in the past" in sl or "if you've" in sl:
+                _add(buckets, "conditionals", "es_pct_cond", v)
+                return ParsedStatLine(s, "conditionals", "es_pct_cond", v)
             k = "es_flat" if (sl.startswith("+") and "%" not in sl) else "es_pct"
             _add(buckets, "defence", k, v)
             return ParsedStatLine(s, "defence", k, v)
@@ -3020,25 +3221,105 @@ def _parse_single_clause(
         if "against bleeding" in sl:
             _add(buckets, "conditionals", "crit_multi_vs_bleeding", v)
             return ParsedStatLine(s, "conditionals", "crit_multi_vs_bleeding", v)
+        if "ambushing" in sl:
+            _add(buckets, "conditionals", "crit_multi_ambushing", v)
+            return ParsedStatLine(s, "conditionals", "crit_multi_ambushing", v)
+        if "against stunned" in sl or "against heavy stunned" in sl:
+            _add(buckets, "conditionals", "crit_multi_vs_stunned", v)
+            return ParsedStatLine(s, "conditionals", "crit_multi_vs_stunned", v)
+        if "pinned in the past" in sl or "for each enemy you've pinned" in sl:
+            _add(buckets, "conditionals", "crit_multi_per_pinned_8s", v)
+            return ParsedStatLine(s, "conditionals", "crit_multi_per_pinned_8s", v)
+        if "minion" in sl:
+            _add(buckets, "conditionals", "minion_crit_multi", v)
+            return ParsedStatLine(s, "conditionals", "minion_crit_multi", v)
+        if "ballista" in sl:
+            _add(buckets, "conditionals", "ballista_crit_multi", v)
+            return ParsedStatLine(s, "conditionals", "ballista_crit_multi", v)
+        if "trap" in sl:
+            _add(buckets, "conditionals", "trap_crit_multi", v)
+            return ParsedStatLine(s, "conditionals", "trap_crit_multi", v)
+        if "hazard" in sl:
+            _add(buckets, "conditionals", "hazard_crit_multi", v)
+            return ParsedStatLine(s, "conditionals", "hazard_crit_multi", v)
+        if "thorns" in sl:
+            _add(buckets, "conditionals", "thorns_crit_multi", v)
+            return ParsedStatLine(s, "conditionals", "thorns_crit_multi", v)
         _add(buckets, "offence", "crit_multi", v)
         return ParsedStatLine(s, "offence", "crit_multi", v)
+    if (
+        ("bone spells remove" in sl or "if able to gain" in sl)
+        and "critical hit chance" in sl
+        and (m_bs_c := _RE_GAIN_CRIT_CHANCE_INC.search(sl))
+    ):
+        v = float(m_bs_c.group(1))
+        _add(buckets, "conditionals", "bone_spell_crit_chance_inc", v)
+        return ParsedStatLine(s, "conditionals", "bone_spell_crit_chance_inc", v)
     if "critical hit chance of herald skills" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "offence", "herald_crit_chance", v)
         return ParsedStatLine(s, "offence", "herald_crit_chance", v)
+    if "stun buildup with critical hits" in sl and (v := _extract_num(sl)) is not None:
+        _add(buckets, "conditionals", "stun_buildup_crit_more", v)
+        return ParsedStatLine(s, "conditionals", "stun_buildup_crit_more", v)
     if (
         "critical hit chance" in sl
         or "critical strike chance" in sl
-        or ("critical hits" in sl and ("chance" in sl or "lucky" in sl or "more" in sl))
+        or (
+            "critical hits" in sl
+            and ("chance" in sl or "lucky" in sl)
+            and not any(
+                bad in sl
+                for bad in (
+                    "stun",
+                    "buildup",
+                    "knockback",
+                    "ailment",
+                    "freeze",
+                    "shock",
+                    "ignite",
+                    "bleed",
+                    "poison",
+                    "electrocute",
+                    "pin",
+                    "daze",
+                    "blind",
+                    "cull",
+                    "bonus",
+                )
+            )
+        )
     ) and (v := _extract_num(sl)) is not None:
+        if "per connected blue support" in sl or "connected blue support" in sl:
+            _add(buckets, "conditionals", "crit_chance_per_blue_support", v)
+            return ParsedStatLine(s, "conditionals", "crit_chance_per_blue_support", v)
+        if "thorns" in sl:
+            _add(buckets, "conditionals", "thorns_crit_chance", v)
+            return ParsedStatLine(s, "conditionals", "thorns_crit_chance", v)
         _add(buckets, "offence", "crit_chance_inc", v)
         return ParsedStatLine(s, "offence", "crit_chance_inc", v)
-    if ("attack speed" in sl or "attack and cast speed" in sl) and (v := _extract_num(sl)) is not None:
+    if (
+        ("attack speed" in sl or "attack and cast speed" in sl)
+        and not _NON_PLAYER_RECIPIENT_RE.search(sl)
+        and (v := _extract_num(sl)) is not None
+    ):
+        if "minion attack speed" in sl:
+            _add(buckets, "conditionals", "minion_as_per_rage" if "rage" in sl else "minion_attack_speed", v)
+            return ParsedStatLine(s, "conditionals", "minion_as_per_rage" if "rage" in sl else "minion_attack_speed", v)
+        if "ballista" in sl:
+            _add(buckets, "conditionals", "ballista_attack_speed", v)
+            return ParsedStatLine(s, "conditionals", "ballista_attack_speed", v)
         if "if you've used a flask" in sl or "used a flask in the past" in sl:
             _add(buckets, "conditionals", "as_if_flask_recent", v)
             return ParsedStatLine(s, "conditionals", "as_if_flask_recent", v)
+        if "summoned a totem recently" in sl:
+            _add(buckets, "conditionals", "as_if_totem_recent", v)
+            return ParsedStatLine(s, "conditionals", "as_if_totem_recent", v)
         if "if you've been hit recently" in sl:
             _add(buckets, "conditionals", "as_if_hit_recently", v)
             return ParsedStatLine(s, "conditionals", "as_if_hit_recently", v)
+        if "recently" in sl or "in the past" in sl:
+            _add(buckets, "conditionals", "as_cond", v)
+            return ParsedStatLine(s, "conditionals", "as_cond", v)
         if "per enemy within 2 metres" in sl:
             _add(buckets, "conditionals", "as_per_enemy_within_2m", v)
             return ParsedStatLine(s, "conditionals", "as_per_enemy_within_2m", v)
@@ -3046,14 +3327,33 @@ def _parse_single_clause(
             # Thrill of Battle (25711): conditional surrounded attack speed, never unconditional attack_speed.
             _add(buckets, "conditionals", "inc_as_while_surrounded", v)
             return ParsedStatLine(s, "conditionals", "inc_as_while_surrounded", v)
+        if "while not on low mana" in sl:
+            _add(buckets, "conditionals", "as_while_not_low_mana", v)
+            return ParsedStatLine(s, "conditionals", "as_while_not_low_mana", v)
+        if "per 20 dexterity" in sl and "maximum of 12%" in sl:
+            _add(buckets, "offence", "as_per_20_dex_cap12", v)
+            return ParsedStatLine(s, "offence", "as_per_20_dex_cap12", v)
         if m_sk := _RE_159_WITH_LIGHTNING_COLD_FIRE_CHAOS_ELEME.search(sl):
             el_tag = "ele" if m_sk.group(1) == "elemental" else m_sk.group(1)
             k = f"{el_tag}_skill_speed"
             _add(buckets, "offence", k, v)
             return ParsedStatLine(s, "offence", k, v)
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            _add(buckets, "conditionals", "attack_speed_totem_or_companion_cond", v)
+            return ParsedStatLine(s, "conditionals", "attack_speed_totem_or_companion_cond", v)
         _add(buckets, "offence", "attack_speed", v)
         return ParsedStatLine(s, "offence", "attack_speed", v)
     if "skill speed" in sl and (v := _extract_num(sl)) is not None:
+        if _NON_PLAYER_RECIPIENT_RE.search(sl) or "totem" in sl:
+            k_ts = "totem_skill_speed_more" if "more" in sl else "totem_skill_speed"
+            _add(buckets, "conditionals", k_ts, v)
+            return ParsedStatLine(s, "conditionals", k_ts, v)
+        if "per connected green support" in sl or "connected green support" in sl:
+            _add(buckets, "conditionals", "skill_speed_per_green_support", v)
+            return ParsedStatLine(s, "conditionals", "skill_speed_per_green_support", v)
+        if "open weakness" in sl or "while an enemy with" in sl:
+            _add(buckets, "conditionals", "skill_speed_open_weakness_presence", v)
+            return ParsedStatLine(s, "conditionals", "skill_speed_open_weakness_presence", v)
         if "with channelling skills" in sl:
             _add(buckets, "offence", "channelling_skill_speed", v)
             return ParsedStatLine(s, "offence", "channelling_skill_speed", v)
@@ -3074,6 +3374,9 @@ def _parse_single_clause(
         _add(buckets, "offence", "acc_range_penalty_red", v)
         return ParsedStatLine(s, "offence", "acc_range_penalty_red", v)
     if "accuracy" in sl and (v := _extract_num(sl)) is not None:
+        if _NON_PLAYER_RECIPIENT_RE.search(sl):
+            _add(buckets, "conditionals", "allies_accuracy_flat", v)
+            return ParsedStatLine(s, "conditionals", "allies_accuracy_flat", v)
         if "if you've used a life flask" in sl or "used a life flask in the past" in sl:
             _add(buckets, "conditionals", "acc_pct_if_life_flask_recent", v)
             return ParsedStatLine(s, "conditionals", "acc_pct_if_life_flask_recent", v)
@@ -3086,32 +3389,44 @@ def _parse_single_clause(
         k = "acc_flat" if (sl.startswith("+") and "%" not in sl) else "acc_pct"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
-    if "as extra" in sl and (v := _extract_num(sl)) is not None:
+    if "as extra" in sl and not _NON_PLAYER_RECIPIENT_RE.search(sl) and (v := _extract_num(sl)) is not None:
         _short_el = {
             "cold": "cold",
             "fire": "fire",
             "lightning": "light",
             "chaos": "chaos",
             "physical": "phys",
+            "random_ele": "random_ele",
         }
         m_ex = _RE_160_OF_PHYSICAL_ELEMENTAL_COLD_FIRE_LIGH.search(
             sl,
         )
         src_raw = m_ex.group(1) if m_ex else None
         dst_raw = (
-            m_ex.group(2)
-            if m_ex
+            "random_ele"
+            if "random element" in sl
             else (
-                "cold"
-                if "cold" in sl
+                m_ex.group(2)
+                if m_ex
                 else (
-                    "fire"
-                    if "fire" in sl
-                    else ("lightning" if "lightning" in sl else ("chaos" if "chaos" in sl else "physical"))
+                    "cold"
+                    if "cold" in sl
+                    else (
+                        "fire"
+                        if "fire" in sl
+                        else ("lightning" if "lightning" in sl else ("chaos" if "chaos" in sl else "physical"))
+                    )
                 )
             )
         )
         dst_short = _short_el[dst_raw]
+        if dst_raw == "random_ele" and "while shapeshifted" in sl:
+            _add(buckets, "conditionals", "extra_random_ele_shapeshift", v)
+            return ParsedStatLine(s, "conditionals", "extra_random_ele_shapeshift", v)
+        if _TOTEM_OR_COMPANION_COND_RE.search(sl):
+            k = f"extra_{dst_short}_totem_cond"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
         if "while readied" in sl:
             k = f"extra_{dst_short}_while_readied"
             _add(buckets, "conditionals", k, v)
@@ -3136,6 +3451,10 @@ def _parse_single_clause(
             k = f"extra_{dst_short}_consuming_heat"
             _add(buckets, "conditionals", k, v)
             return ParsedStatLine(s, "conditionals", k, v)
+        if "grenade fired in the past" in sl or "in the past 8 seconds" in sl:
+            k = "extra_fire_per_grenade_8s" if "grenade" in sl else f"extra_{dst_short}_cond_8s"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
         if src_raw in ("cold", "fire", "lightning", "elemental"):
             src_key = "ele" if src_raw == "elemental" else src_raw
             base_k = f"gain_{src_key}_as_{dst_raw}"
@@ -3151,6 +3470,10 @@ def _parse_single_clause(
             k = f"{base_k}_vs_chilled"
         elif "against shocked" in sl:
             k = f"{base_k}_vs_shocked"
+        elif "against dazed" in sl:
+            k = f"{base_k}_vs_dazed"
+            _add(buckets, "conditionals", k, v)
+            return ParsedStatLine(s, "conditionals", k, v)
         else:
             k = base_k
         _add(buckets, "offence", k, v)
@@ -3179,6 +3502,10 @@ def _parse_single_clause(
         _add(buckets, "offence", "armour_break_inc", v)
         return ParsedStatLine(s, "offence", "armour_break_inc", v)
     if "rage" in sl and (v := _extract_num(sl)) is not None:
+        if m_rg := _RE_EVERY_RAGE_MORE_SPELL_DMG.search(sl):
+            val_pr = float(m_rg.group(2)) / max(1.0, float(m_rg.group(1)))
+            _add(buckets, "offence", "more_spell_dmg_pct_per_rage", val_pr)
+            return ParsedStatLine(s, "offence", "more_spell_dmg_pct_per_rage", val_pr)
         if m_rg := _RE_163_EVERY_D_RAGE_ALSO_GRANTS_D_D_INCREAS.search(sl):
             val_10 = float(m_rg.group(2)) * 10.0 / max(1.0, float(m_rg.group(1)))
             _add(buckets, "offence", "inc_phys_per_10_rage", val_10)
@@ -3199,6 +3526,15 @@ def _parse_single_clause(
         if "gain up to your maximum rage" in sl:
             _add(buckets, "offence", "rage_fill_chance_on_hit", v)
             return ParsedStatLine(s, "offence", "rage_fill_chance_on_hit", v)
+        if "allies" in sl and "regenerate" in sl:
+            _add(buckets, "conditionals", "allies_rage_regen_cond", v)
+            return ParsedStatLine(s, "conditionals", "allies_rage_regen_cond", v)
+        if "minion" in sl:
+            _add(buckets, "conditionals", "minion_dmg_per_rage", v)
+            return ParsedStatLine(s, "conditionals", "minion_dmg_per_rage", v)
+        if "totem" in sl:
+            _add(buckets, "conditionals", "totem_rage_cond", v)
+            return ParsedStatLine(s, "conditionals", "totem_rage_cond", v)
         if _RE_165_D_D_TO_MAXIMUM_RAGE.search(sl):
             if "requires glory in the past" in sl:
                 _add(buckets, "conditionals", "max_rage_if_glory_skill_20s", v)
@@ -3224,8 +3560,23 @@ def _parse_single_clause(
         elif "duration" in sl:
             k = "inc_bleed_dur"
         elif "chance" in sl:
+            if "knock back" in sl or "knockback" in sl:
+                _add(buckets, "utility", "knockback_vs_bleeding_chance", v)
+                return ParsedStatLine(s, "utility", "knockback_vs_bleeding_chance", v)
+            if "maim" in sl:
+                _add(buckets, "conditionals", "maim_vs_bleeding_chance", v)
+                return ParsedStatLine(s, "conditionals", "maim_vs_bleeding_chance", v)
+            if "aggravat" in sl:
+                _add(buckets, "conditionals", "aggravate_bleed_chance", v)
+                return ParsedStatLine(s, "conditionals", "aggravate_bleed_chance", v)
             k = "bleed_chance"
         elif "magnitude" in sl or "damage" in sl or "blood loss" in sl:
+            if "against bleeding" in sl:
+                _add(buckets, "conditionals", "attack_dmg_vs_bleeding", v)
+                return ParsedStatLine(s, "conditionals", "attack_dmg_vs_bleeding", v)
+            if "recently" in sl or "consumed bleeding" in sl or "for each time you have hit" in sl:
+                _add(buckets, "conditionals", "bleed_mag_cond", v)
+                return ParsedStatLine(s, "conditionals", "bleed_mag_cond", v)
             k = "bleed_mag_inc"
         else:
             k = ""
@@ -3245,6 +3596,21 @@ def _parse_single_clause(
         if "per impale you have extracted" in sl:
             _add(buckets, "conditionals", "impale_mag_per_extracted_8s", v)
             return ParsedStatLine(s, "conditionals", "impale_mag_per_extracted_8s", v)
+        if "buried blade" in sl and "presence" in sl:
+            if "shock" in sl:
+                ck = "buried_blade_presence_shock_mag"
+            elif "lightning" in sl:
+                ck = "buried_blade_presence_light_dmg"
+            else:
+                ck = "buried_blade_presence_dmg"
+            _add(buckets, "conditionals", ck, v)
+            return ParsedStatLine(s, "conditionals", ck, v)
+        if "poison" in sl and "per impale" in sl:
+            _add(buckets, "conditionals", "poison_mag_per_impale", v)
+            return ParsedStatLine(s, "conditionals", "poison_mag_per_impale", v)
+        if "curse" in sl and "per impale" in sl:
+            _add(buckets, "conditionals", "curse_mag_per_impale", v)
+            return ParsedStatLine(s, "conditionals", "curse_mag_per_impale", v)
         k = "buried_blade_limit" if "limit" in sl else "impale_effect_inc"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
@@ -3278,10 +3644,26 @@ def _parse_single_clause(
         if "immobilis" in sl and "against constructs" in sl:
             _add(buckets, "conditionals", "immob_buildup_vs_constructs", v)
             return ParsedStatLine(s, "conditionals", "immob_buildup_vs_constructs", v)
+        if "minion" in sl:
+            _add(buckets, "conditionals", "minion_stun_buildup_inc", v)
+            return ParsedStatLine(s, "conditionals", "minion_stun_buildup_inc", v)
+        if "parry" in sl and "stun buildup" in sl:
+            _add(buckets, "conditionals", "parry_stun_buildup_inc", v)
+            return ParsedStatLine(s, "conditionals", "parry_stun_buildup_inc", v)
+        if any(tok in sl for tok in ("ballista", "hazard", "ambushing", "trap")):
+            ck_bi = "immob_buildup_scoped_cond" if "immobilis" in sl else "stun_buildup_scoped_cond"
+            _add(buckets, "conditionals", ck_bi, v)
+            return ParsedStatLine(s, "conditionals", ck_bi, v)
         if "within 2 metres" in sl:
             _add(buckets, "conditionals", "stun_buildup_close_range_inc", v)
             return ParsedStatLine(s, "conditionals", "stun_buildup_close_range_inc", v)
-        k = "immob_buildup_inc" if "immobilis" in sl else "stun_buildup_inc"
+        if "recently" in sl or "in the past" in sl or "if you have" in sl or "if you've" in sl:
+            _add(buckets, "conditionals", "stun_buildup_cond", v)
+            return ParsedStatLine(s, "conditionals", "stun_buildup_cond", v)
+        if "immobilis" in sl:
+            k = "immob_buildup_more" if "more" in sl else "immob_buildup_inc"
+        else:
+            k = "stun_buildup_inc"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
 
@@ -3361,10 +3743,19 @@ def _parse_single_clause(
             if "on beasts" in sl:
                 _add(buckets, "conditionals", "ailment_dur_on_beasts", v)
                 return ParsedStatLine(s, "conditionals", "ailment_dur_on_beasts", v)
-            k = "ailment_dur_inc"
+            k = "ignite_dur_more" if ("more" in sl and "ignite" in sl) else "ailment_dur_inc"
         elif "magnitude" in sl or "effect of" in sl:
+            if _NON_PLAYER_RECIPIENT_RE.search(sl):
+                k_np = "non_player_ailment_mag_more" if "more " in sl else "non_player_ailment_mag_inc"
+                _add(buckets, "conditionals", k_np, v)
+                return ParsedStatLine(s, "conditionals", k_np, v)
             if "ignite magnitude" in sl or "magnitude of ignite" in sl:
-                k = "ignite_mag_inc"
+                k = "ignite_mag_more" if "more " in sl else "ignite_mag_inc"
+            elif "more " in sl:
+                k = "ailment_mag_more"
+            elif "trap" in sl and "non-damaging ailments" in sl:
+                _add(buckets, "conditionals", "trap_ailment_mag_cond", v)
+                return ParsedStatLine(s, "conditionals", "trap_ailment_mag_cond", v)
             else:
                 k = "ailment_mag_vs_marked" if "against marked" in sl else "ailment_mag_inc"
         elif (
@@ -3386,6 +3777,18 @@ def _parse_single_clause(
         _add(buckets, "offence", "wither_chaos_hit_taken", 1.0)
         return ParsedStatLine(s, "offence", "wither_chaos_hit_taken", 1.0)
     if "chance for damage with hits to be lucky" in sl and (v := _extract_num(sl)) is not None:
+        if "trap" in sl:
+            k_trap = (
+                "trap_lucky_hit_dmg_chance_1st"
+                if "first trap" in sl
+                else (
+                    "trap_lucky_hit_dmg_chance_2nd"
+                    if "second trap" in sl
+                    else ("trap_lucky_hit_dmg_chance_3rd" if "third trap" in sl else "trap_lucky_hit_dmg_chance")
+                )
+            )
+            _add(buckets, "conditionals", k_trap, v)
+            return ParsedStatLine(s, "conditionals", k_trap, v)
         _add(buckets, "offence", "lucky_hit_dmg_chance", v)
         return ParsedStatLine(s, "offence", "lucky_hit_dmg_chance", v)
     if "chance to maim on hit" in sl and (v := _extract_num(sl)) is not None:
@@ -3535,6 +3938,9 @@ def _parse_single_clause(
         elif "maximum lightning" in sl:
             k = "more_max_light_dmg"
         else:
+            if _NON_PLAYER_RECIPIENT_RE.search(sl):
+                _add(buckets, "conditionals", "non_player_more_dmg", v)
+                return ParsedStatLine(s, "conditionals", "non_player_more_dmg", v)
             k = "more_dmg_conditional"
         _add(buckets, "offence", k, v)
         return ParsedStatLine(s, "offence", k, v)
@@ -3634,6 +4040,8 @@ def _parse_single_clause(
             k = "inc_dagger"
         elif "sword" in sl:
             k = "inc_sword"
+        elif "two handed melee" in sl:
+            k = "inc_2h_melee"
         elif "two handed" in sl:
             k = "inc_2h"
         elif "chaos damage over time" in sl and "per " in sl and "chaos resistance" in sl:
@@ -3663,10 +4071,14 @@ def _parse_single_clause(
         elif "lucky" in sl and "lightning" in sl:
             k = "lucky_light_hit_dmg_chance"
         elif "connected red support" in sl:
-            k = "inc_dmg_per_red_support"
+            _add(buckets, "conditionals", "inc_dmg_per_red_support", v)
+            return ParsedStatLine(s, "conditionals", "inc_dmg_per_red_support", v)
         elif "cold damage" in sl and "lucky" not in sl:
             k = "inc_cold"
         elif "fire damage" in sl and "lucky" not in sl:
+            if "in the past" in sl or "recently" in sl or "if you've" in sl:
+                _add(buckets, "conditionals", "fire_dmg_cond", v)
+                return ParsedStatLine(s, "conditionals", "fire_dmg_cond", v)
             k = "inc_fire"
         elif "lightning damage" in sl and "lucky" not in sl:
             k = "inc_light"
@@ -3676,6 +4088,9 @@ def _parse_single_clause(
             if "against heavy stunned" in sl:
                 _add(buckets, "conditionals", "inc_melee_vs_heavy_stunned", v)
                 return ParsedStatLine(s, "conditionals", "inc_melee_vs_heavy_stunned", v)
+            if "if you've dealt a" in sl and "projectile" in sl and "attack" in sl:
+                _add(buckets, "conditionals", "inc_melee_if_proj_hit_8s", v)
+                return ParsedStatLine(s, "conditionals", "inc_melee_if_proj_hit_8s", v)
             k = "inc_melee"
         elif "herald" in sl:
             k = "herald_dmg_inc"
@@ -3710,6 +4125,9 @@ def _parse_single_clause(
             _add(buckets, "utility", "ms_penalty_red", v)
             return ParsedStatLine(s, "utility", "ms_penalty_red", v)
         if not _RE_173_B_REDUCED_LESS_ENEMIES_MINIONS_COMPA.search(sl):
+            if _NON_PLAYER_RECIPIENT_RE.search(sl):
+                _add(buckets, "conditionals", "non_player_move_speed", v)
+                return ParsedStatLine(s, "conditionals", "non_player_move_speed", v)
             if "while sprinting" in sl:
                 _add(buckets, "conditionals", "move_speed_while_sprinting", v)
                 return ParsedStatLine(s, "conditionals", "move_speed_while_sprinting", v)
@@ -3725,15 +4143,28 @@ def _parse_single_clause(
             if "support gems socketed" in sl:
                 _add(buckets, "conditionals", "move_speed_if_green_supports", v)
                 return ParsedStatLine(s, "conditionals", "move_speed_if_green_supports", v)
+            if "while an enemy" in sl or "open weakness" in sl or "in your presence" in sl:
+                _add(buckets, "conditionals", "move_speed_cond", v)
+                return ParsedStatLine(s, "conditionals", "move_speed_cond", v)
+            if "in the past" in sl or "recently" in sl or "for each time you've blocked" in sl:
+                _add(buckets, "conditionals", "move_speed_cond", v)
+                return ParsedStatLine(s, "conditionals", "move_speed_cond", v)
             _add(buckets, "utility", "move_speed", v)
             return ParsedStatLine(s, "utility", "move_speed", v)
     if "sand disk" in sl and (v := _extract_num(sl)) is not None:
+        is_red = _RE_145_B_REDUCED_LESS_B.search(sl) is not None
         if "wind blade" in sl:
             _add(buckets, "offence", "sand_disk_wind_blade", v)
             return ParsedStatLine(s, "offence", "sand_disk_wind_blade", v)
         if "travel distance" in sl:
+            if is_red:
+                _add(buckets, "downsides", "reduced_sand_disk_travel_distance", v)
+                return ParsedStatLine(s, "downsides", "reduced_sand_disk_travel_distance", v)
             _add(buckets, "utility", "sand_disk_travel_distance_inc", v)
             return ParsedStatLine(s, "utility", "sand_disk_travel_distance_inc", v)
+        if is_red:
+            _add(buckets, "downsides", "reduced_sand_disk_aoe", v)
+            return ParsedStatLine(s, "downsides", "reduced_sand_disk_aoe", v)
         _add(buckets, "utility", "sand_disk_aoe_inc", v)
         return ParsedStatLine(s, "utility", "sand_disk_aoe_inc", v)
     if (
@@ -3759,12 +4190,24 @@ def _parse_single_clause(
         elif "stunned an enemy" in sl:
             _add(buckets, "conditionals", "aoe_if_stunned_recently", v)
             return ParsedStatLine(s, "conditionals", "aoe_if_stunned_recently", v)
+        elif "trap" in sl or "grenade" in sl or "hazard" in sl:
+            _add(buckets, "conditionals", "scoped_aoe_inc", v)
+            return ParsedStatLine(s, "conditionals", "scoped_aoe_inc", v)
         elif not _RE_174_B_CURSES_SPELLS_MINIONS_OFFERINGS_CO.search(sl):
             k = "inc_aoe"
         if k:
             _add(buckets, "utility", k, v)
             return ParsedStatLine(s, "utility", k, v)
-    if "cooldown" in sl and (v := _extract_num(sl)) is not None:
+    if "cooldown" in sl and not _NON_PLAYER_RECIPIENT_RE.search(sl) and (v := _extract_num(sl)) is not None:
+        if "cooldown use" in sl:
+            if "trap" in sl or "grenade" in sl:
+                _add(buckets, "conditionals", "trap_or_grenade_cooldown_uses", v)
+                return ParsedStatLine(s, "conditionals", "trap_or_grenade_cooldown_uses", v)
+            _add(buckets, "utility", "extra_cooldown_uses", v)
+            return ParsedStatLine(s, "utility", "extra_cooldown_uses", v)
+        if "trap" in sl or "grenade" in sl or "hazard" in sl:
+            _add(buckets, "conditionals", "scoped_cdr_inc", v)
+            return ParsedStatLine(s, "conditionals", "scoped_cdr_inc", v)
         k = "warcry_cdr" if "warcry" in sl else "cdr_inc"
         _add(buckets, "utility", k, v)
         return ParsedStatLine(s, "utility", k, v)
@@ -3793,6 +4236,16 @@ def _parse_single_clause(
     if (
         "duration" in sl
         and not _NON_PLAYER_RECIPIENT_RE.search(sl)
+        and (v := _extract_num(sl)) is not None
+        and ("hazard" in sl or "trap" in sl or "grenade" in sl)
+        and "reduced" not in sl
+        and "less" not in sl
+    ):
+        _add(buckets, "conditionals", "scoped_dur_inc", v)
+        return ParsedStatLine(s, "conditionals", "scoped_dur_inc", v)
+    if (
+        "duration" in sl
+        and not _NON_PLAYER_RECIPIENT_RE.search(sl)
         and not _RE_175_B_REDUCED_LESS_OFFERINGS_CURSES_POIS.search(sl)
         and (v := _extract_num(sl)) is not None
     ):
@@ -3811,7 +4264,7 @@ def _parse_single_clause(
     if "charm" in sl and (v := _extract_num(sl)) is not None:
         _add(buckets, "utility", "charm_utility", v)
         return ParsedStatLine(s, "utility", "charm_utility", v)
-    if "glory" in sl and (v := _extract_num(sl)) is not None:
+    if "glory" in sl and not _NON_PLAYER_RECIPIENT_RE.search(sl) and (v := _extract_num(sl)) is not None:
         if "not consume glory" in sl:
             _add(buckets, "utility", "glory_no_consume_chance", v)
             return ParsedStatLine(s, "utility", "glory_no_consume_chance", v)
@@ -3830,6 +4283,12 @@ def _parse_single_clause(
         _add(buckets, "utility", k, v)
         return ParsedStatLine(s, "utility", k, v)
     if ("darkness" in sl or "stealth" in sl) and (v := _extract_num(sl)) is not None:
+        if "trap" in sl and "rearm" in sl:
+            _add(buckets, "conditionals", "trap_rearm_chance_cond", v)
+            return ParsedStatLine(s, "conditionals", "trap_rearm_chance_cond", v)
+        if "first trap" in sl and "damage" in sl:
+            _add(buckets, "conditionals", "trap_trigger_dmg_cond", v)
+            return ParsedStatLine(s, "conditionals", "trap_trigger_dmg_cond", v)
         k = "max_darkness" if "maximum darkness" in sl else "stealth_or_darkness_utility"
         _add(buckets, "utility", k, v)
         return ParsedStatLine(s, "utility", k, v)
@@ -3837,6 +4296,9 @@ def _parse_single_clause(
         _add(buckets, "utility", "aura_magnitude_inc", v)
         return ParsedStatLine(s, "utility", "aura_magnitude_inc", v)
     if "slow magnitude" in sl and (v := _extract_num(sl)) is not None:
+        if "hazard" in sl:
+            _add(buckets, "conditionals", "hazard_slow_magnitude_inc", v)
+            return ParsedStatLine(s, "conditionals", "hazard_slow_magnitude_inc", v)
         _add(buckets, "utility", "slow_magnitude_inc", v)
         return ParsedStatLine(s, "utility", "slow_magnitude_inc", v)
     if ("weapon swap" in sl or "swapping weapons" in sl) and (v := _extract_num(sl)) is not None:
@@ -3858,8 +4320,16 @@ def _parse_single_clause(
     if ("presence" in sl or "charge" in sl) and (v := _extract_num(sl)) is not None:
         if "not remove charges" in sl:
             k = "charge_retain_chance_pct"
+        elif "instead gain up to maximum" in sl or ("chance" in sl and "gain" in sl):
+            k = "charge_gain_to_max_chance"
         elif "gain a frenzy charge to gain an additional frenzy charge" in sl:
             k = "frenzy_extra_gain_chance"
+        elif "maximum frenzy charge" in sl:
+            k = "max_frenzy_charges"
+        elif "maximum power charge" in sl:
+            k = "max_power_charges"
+        elif "maximum endurance charge" in sl:
+            k = "max_endurance_charges"
         else:
             k = "charge_utility" if "charge" in sl else "presence_utility"
         _add(buckets, "utility", k, v)
@@ -4011,6 +4481,9 @@ def _parse_single_node_cached(
             elif pl.bucket is None:
                 unparsed_lines.append(clause)
 
+    if "delayed_hit_damage_taken_pct" in buckets["downsides"] and "damage_taken_red_pct" in buckets["defence"]:
+        buckets["conditionals"]["phased_form_initial_less_dmg_pct"] = buckets["defence"].pop("damage_taken_red_pct")
+
     # Record canonical named conditional flags (for simulator lookup ONLY; NEVER flat-scored as bonus points!)
     nl = name.lower()
     cond_entry = _NAMED_COND_FLAGS.get(nl)
@@ -4078,123 +4551,3 @@ def parse_tree_nodes(
     raw = load_tree_data(tree_path)
     nodes = raw["nodes"]
     return {str(nid): parse_single_node(str(nid), ndata, profile) for nid, ndata in nodes.items()}
-
-
-@dataclass(frozen=True)
-class AggregatedTreeStats:
-    """Bucketed & flat totals aggregated across an allocated passive tree + travel choices + optional jewel deltas."""
-
-    node_count: int
-    travel_nodes: tuple[str, ...]
-    boss: dict[str, float]
-    clear: dict[str, float]
-    offence: dict[str, float]
-    defence: dict[str, float]
-    sustain: dict[str, float]
-    utility: dict[str, float]
-    attributes: dict[str, float]
-    conditionals: dict[str, float]
-    downsides: dict[str, float]
-    flat: dict[str, float]
-
-
-def aggregate_allocated_nodes(
-    alloc_nodes: Iterable[str | int],
-    travel_map: Mapping[str | int, str] | None,
-    profile: BuildArchetypeProfile,
-    jewel_deltas: Mapping[str, float] | None = None,
-    *,
-    anoint_node: str | int | None = None,
-    hulking_form: bool = False,
-    tree_path: Path = _P.TREE_JSON,
-) -> AggregatedTreeStats:
-    """Aggregate parsed stats across `alloc_nodes` (+ optional `anoint_node`, `travel_map`, `jewel_deltas`).
-
-    Every stat lives in ONE canonical bucket so `flat` never double-counts any stat!
-    """
-    parsed_map = parse_tree_nodes(profile, tree_path)
-    tmap = {str(k): str(v).strip().lower() for k, v in (travel_map or {}).items()}
-    anoint_s = str(anoint_node) if anoint_node is not None else None
-
-    seen: set[str] = set()
-    ordered_ids: list[str] = []
-    for nid in alloc_nodes:
-        s = str(nid)
-        if s not in seen:
-            seen.add(s)
-            ordered_ids.append(s)
-    if anoint_s and anoint_s not in seen and anoint_s in parsed_map:
-        seen.add(anoint_s)
-        ordered_ids.append(anoint_s)
-
-    buckets: dict[str, dict[str, float]] = {
-        "boss": {},
-        "clear": {},
-        "offence": {},
-        "defence": {},
-        "sustain": {},
-        "utility": {},
-        "attributes": {},
-        "conditionals": {},
-        "downsides": {},
-    }
-    travel_list: list[str] = []
-
-    for nid in ordered_ids:
-        pn = parsed_map.get(nid)
-        if pn is None:
-            continue
-        if pn.is_travel:
-            travel_list.append(nid)
-            choice = tmap.get(nid)
-            val = pn.attributes.get("travel_attr_choice", 5.0)
-            if choice in ("str", "dex", "int"):
-                buckets["attributes"][choice] = buckets["attributes"].get(choice, 0.0) + val
-            else:
-                buckets["attributes"]["travel_attr_choice"] = buckets["attributes"].get("travel_attr_choice", 0.0) + val
-            continue
-
-        sm = 1.5 if (hulking_form and pn.kind == "small" and nid != anoint_s) else 1.0
-        for bname in ("boss", "clear", "offence", "defence", "sustain", "utility", "attributes", "downsides"):
-            src = getattr(pn, bname)
-            dst = buckets[bname]
-            for k, v in src.items():
-                if bname == "attributes" and k in ("str", "dex", "int"):
-                    dst[k] = dst.get(k, 0.0) + float(math.floor(v * sm))
-                else:
-                    dst[k] = dst.get(k, 0.0) + v * sm
-        for k, v in pn.conditionals.items():
-            buckets["conditionals"][k] = max(buckets["conditionals"].get(k, 0.0), v)
-
-    flat: dict[str, float] = {}
-    for bname in ("boss", "clear", "offence", "defence", "sustain", "utility", "attributes"):
-        for k, v in buckets[bname].items():
-            flat[k] = flat.get(k, 0.0) + v
-    for k, v in buckets["conditionals"].items():
-        flat.setdefault(k, v)
-    for k, v in buckets["downsides"].items():
-        flat[f"downside_{k}"] = flat.get(f"downside_{k}", 0.0) + v
-
-    if jewel_deltas:
-        for k, v in jewel_deltas.items():
-            fv = float(v)
-            if fv == 0.0:
-                continue
-            flat[k] = flat.get(k, 0.0) + fv
-            if k in ("str", "dex", "int", "pct_str", "pct_dex", "pct_int", "pct_attr"):
-                buckets["attributes"][k] = buckets["attributes"].get(k, 0.0) + fv
-
-    return AggregatedTreeStats(
-        node_count=len(ordered_ids),
-        travel_nodes=tuple(travel_list),
-        boss=buckets["boss"],
-        clear=buckets["clear"],
-        offence=buckets["offence"],
-        defence=buckets["defence"],
-        sustain=buckets["sustain"],
-        utility=buckets["utility"],
-        attributes=buckets["attributes"],
-        conditionals=buckets["conditionals"],
-        downsides=buckets["downsides"],
-        flat=flat,
-    )

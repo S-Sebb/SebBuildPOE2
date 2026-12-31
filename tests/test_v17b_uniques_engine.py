@@ -26,13 +26,6 @@ _WEIGHTS = {
 }
 
 
-def test_exports_include_v17b_api() -> None:
-    assert "all_legal_uniques_for_slot" in ue.__all__
-    assert "estimate_build_total_cost_div" in ue.__all__
-    assert callable(ue.all_legal_uniques_for_slot)
-    assert callable(ue.estimate_build_total_cost_div)
-
-
 def test_primitive_only_unique_ranks_positively_and_enters_prescreen() -> None:
     idx = ue._precomputed_unique_index()
     # Find a real modeled unique that has primitives and an empty plain-stat parse

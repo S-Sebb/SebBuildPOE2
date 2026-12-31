@@ -60,7 +60,6 @@ _SIM_CONSUMED_TYPED_FIELDS: frozenset[str] = frozenset(
         "more_shock_mag",
         "inc_shock_mag",
         "more_minion_dmg",
-        "more_minion_life",
         "inc_as",
         "more_attack_speed",
         "inc_cast_speed",
@@ -79,8 +78,6 @@ _SIM_CONSUMED_TYPED_FIELDS: frozenset[str] = frozenset(
         "gain_extra_chaos",
         "extra_projectiles",
         "extra_chains",
-        "inc_proj_speed",
-        "more_proj_speed",
         "more_armour_break",
         "gem_lv_bonus",
         "phys_life_leech_pct",
@@ -114,8 +111,6 @@ _SIM_CONSUMED_MP_KEYS: frozenset[str] = frozenset(
         "curse_delay_mult",
         "bleed_chance_pct",
         "poison_chance_pct",
-        "more_ignite_chance",
-        "more_shock_chance",
         "ignite_faster_pct",
         "armour_break_applies_to_cold",
         "armour_break_applies_to_cold_and_lightning",
@@ -144,7 +139,6 @@ _SIM_CONSUMED_MP_KEYS: frozenset[str] = frozenset(
         "minion_non_command_more_dmg",
         "command_skill_cdr_inc",
         "banner_exposure_per_1000_armour_pct",
-        "banner_armour_applies_to_ele_pct",
         "gas_cloud_poison_mag_mult",
         "ward_cost_pct_of_cost",
         "ward_cost_flat",
@@ -155,15 +149,9 @@ _SIM_CONSUMED_MP_KEYS: frozenset[str] = frozenset(
         "extra_cooldown_uses",
         "cooldown_uses",
         "more_accuracy",
-        "reload_speed_more",
         "cannot_reload",
         "more_dmg_per_distinct_command",
         "repeat_interval_s",
-        "consume_ignite_on_hit",
-        "lightning_can_electrocute",
-        "inc_energy_generated",
-        "inc_attack_dmg_on_low_life",
-        "more_ms_penalty_while_using",
         "cannot_break_armour",
         "reflect_shock_to_self",
     }
@@ -187,7 +175,6 @@ class CompiledSupportPayload:
 # Unconditional GLOBAL `more_damage` stat keys (verified against exact 1.0.1 explicits).
 _GLOBAL_MORE_DMG_KEYS: frozenset[str] = frozenset(
     {
-        "support_additional_fissures_damage_+%_final",  # Seismic Upheaval (-40%), Upheaval (-20%)
         "support_ancestral_call_damage_+%_final",  # Ahuana's Aid (-50%)
         "support_auto_shotgun_damage_+%_final",  # Streamlined Rounds (-50%)
         "support_deadly_heralds_damage_+%_final",  # Deadly Herald (+30%)
@@ -203,13 +190,16 @@ _GLOBAL_MORE_DMG_KEYS: frozenset[str] = frozenset(
         "support_short_fuse_damage_+%_final",  # Short Fuse II (-30%)
         "support_spectral_arrows_damage_+%_final_with_non_spectral_projectiles",  # Spectral Twinshot (-30%)
         "support_spell_cascade_damage_+%_final",  # Spell Cascade (-30%)
+        "support_zerphis_legacy_damage_+%_final",  # Zerphi's Infamy (+50%)
     }
 )
 
 # Hit-only damage multipliers (NEVER routed into global `more_damage` so DoT/ailment scaling stays accurate).
 _HIT_ONLY_MORE_DMG_KEYS: frozenset[str] = frozenset(
     {
+        "support_additional_fissures_damage_+%_final",  # Seismic Upheaval (-40%), Upheaval (-20%)
         "support_deadly_poison_hit_damage_+%_final",  # Deadly Poison I/II (-25%/-30%)
+        "support_deep_cuts_hit_damage_+%_final",  # Deep Cuts I/II (-25%/-30%)
         "support_stronger_ignites_hit_damage_+%_final",  # Searing Flame I/II/III (-10%/-20%/-40%)
         "support_wall_fortress_hit_damage_+%_final",  # Fortress I/II (-40%/-30%)
     }
@@ -324,6 +314,7 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
     no_chaos_dmg = False
 
     # Process `constant_stats` deterministically.
+    _has_seal_repeats = any(k == "skill_rapid_fire_repeats_per_broken_seal" for k, _ in const_stats)
     for key, val in const_stats:
         if key in _GLOBAL_MORE_DMG_KEYS:
             if val != 0.0:
@@ -391,12 +382,14 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
         elif key == "support_mobile_assault_skill_speed_+%_final":
             # Hit and Run: 40% more Skill Speed, gated on 10m movement requirement!
             mp["hit_and_run_more_speed"] = val / 100.0
-        elif key == "base_skill_area_of_effect_+%":
+        elif key in ("base_skill_area_of_effect_+%", "support_zerphis_legacy_area_of_effect_+%"):
             inc_aoe += val / 100.0
         elif key in (
             "support_corrupting_cry_area_of_effect_+%_final",
             "support_echoing_cry_area_of_effect_+%_final",
             "support_spell_cascade_area_of_effect_+%_final",
+            "support_upheaval_area_of_effect_+%_final",
+            "support_approaching_storms_area_of_effect_+%_final",
         ):
             more_aoe = _mul_pct(more_aoe, val)
         elif key in (
@@ -408,7 +401,7 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
             more_duration = _mul_pct(more_duration, val)
             if key == "support_swift_affliction_skill_effect_and_damaging_ailment_duration_+%_final":
                 mp["less_ailment_and_skill_duration"] = abs(val) / 100.0
-        elif key == "base_cooldown_speed_+%":
+        elif key in ("base_cooldown_speed_+%", "support_cooldown_reduction_cooldown_recovery_+%"):
             inc_cdr += val / 100.0
         elif key == "base_cooldown_speed_+%_final":
             more_cdr = _mul_pct(more_cdr, val)
@@ -432,6 +425,7 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
         elif key == "support_increased_armour_break_armour_break_amount_+%_final":
             more_armour_break = _mul_pct(more_armour_break, val)
         elif key in (
+            "supported_active_skill_gem_level_+",
             "supported_chaos_skill_gem_level_+",
             "supported_cold_skill_gem_level_+",
             "supported_fire_skill_gem_level_+",
@@ -614,11 +608,20 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
         elif key == "base_added_cooldown_count":
             mp["extra_cooldown_uses"] = int(mp.get("extra_cooldown_uses", 0)) + round(val)
         elif key == "base_maximum_seals_for_skill":
-            mp["unleash_max_seals"] = round(val)
+            if _has_seal_repeats:
+                mp["unleash_max_seals"] = round(val)
+            else:
+                mp[key] = val
         elif key == "support_%_of_total_cast_time_as_base_skill_seal_gain_interval":
-            mp["unleash_seal_interval_cast_mult"] = val / 100.0
+            if _has_seal_repeats:
+                mp["unleash_seal_interval_cast_mult"] = val / 100.0
+            else:
+                mp[key] = val
         elif key == "support_spell_rapid_fire_repeat_use_damage_+%_final":
-            mp["unleash_repeat_dmg_mult"] = round(max(0.0, 1.0 + val / 100.0), 6)
+            if _has_seal_repeats:
+                mp["unleash_repeat_dmg_mult"] = round(max(0.0, 1.0 + val / 100.0), 6)
+            else:
+                mp[key] = val
         elif key == "skill_rapid_fire_repeats_per_broken_seal":
             mp["unleash_repeats_per_seal"] = round(val)
         elif key == "skill_cannot_be_used_unless_stationary_for_X_ms":
@@ -657,18 +660,29 @@ def compile_support_record(rec: Mapping[str, Any]) -> CompiledSupportPayload:
             # Generic unit-normalized archival into `mechanic_params` so no GGPK stat is lost.
             kl = key.lower()
             is_ms_key = (
-                kl.endswith(("_ms", "_duration"))
+                (kl.endswith("_ms") or (kl.endswith(("_duration", "_duration_override")) and "%" not in kl))
                 or "duration_x_ms" in kl
                 or "duration_ms_" in kl
                 or ("_ms_" in kl and "+%" not in kl and "_%" not in kl and not _RE_MS_DENOM.search(kl))
             )
             if is_ms_key:
                 mp[f"{key}_s"] = round(val / 1000.0, 6)
-            elif key.endswith(("_radius", "_distance_limit", "_distance_override")):
-                mp[f"{key}_m"] = round(val / 10.0, 6)
             elif kl.endswith("_per_minute") or "_per_minute_" in kl:
                 mp[f"{key}_per_s"] = round(val / 60.0, 6)
-            elif key.endswith("_permyriad"):
+            elif (
+                "%" not in kl
+                and (
+                    "number_of_" not in kl or key == "support_greatwood_number_of_active_totems_in_base_radius_to_track"
+                )
+                and (
+                    key.endswith(("_radius", "_distance_limit", "_distance_override"))
+                    or "_radius_" in kl
+                    or "_distance_" in kl
+                    or "_within_x_units_" in kl
+                )
+            ):
+                mp[f"{key}_m"] = round(val / 10.0, 6)
+            elif key.endswith("_permyriad") or "_permyriad_" in kl:
                 mp[f"{key}_pct"] = round(val / 100.0, 6)
             else:
                 mp[key] = val

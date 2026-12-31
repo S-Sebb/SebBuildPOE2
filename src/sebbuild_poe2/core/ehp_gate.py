@@ -3,8 +3,8 @@
 Authoritative PoB2 v0.26.0 raw headless requirements (default Average luck,
 ``EHPUnluckyWorstOf=1``, Pinnacle boss, default enemy damage/config, actual
 exported main skill and active weapon set):
-- Late (stage 9):  unrounded ``TotalEHP >= 12000.0``
-- Chase (stage 10): unrounded ``TotalEHP > 15000.0`` (strictly greater)
+- Late (stage 9):  unrounded ``TotalEHP >= 15000.0``
+- Chase (stage 10): unrounded ``TotalEHP > 20000.0`` (strictly greater)
 
 Used by both ``invoker`` and ``maa_sword`` builders so EHP floor checks,
 gameplay-bound XML hashes, PoB2 version detection, and atomic results JSON
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import os
 import re
 import tempfile
@@ -24,58 +23,71 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-POB_EHP_FLOOR_LATE: float = 12000.0
-POB_EHP_FLOOR_CHASE: float = 15000.0
+from sebbuild_poe2.core import pob_ehp as _core_pob_ehp
+from sebbuild_poe2.core.pob_ehp import (
+    CHASE_EHP_FLOOR as POB_EHP_FLOOR_CHASE,
+)
+from sebbuild_poe2.core.pob_ehp import (
+    EARLY_EHP_FLOOR as POB_EHP_FLOOR_EARLY,
+)
+from sebbuild_poe2.core.pob_ehp import (
+    LATE_EHP_FLOOR as POB_EHP_FLOOR_LATE,
+)
+from sebbuild_poe2.core.pob_ehp import (
+    MID_EHP_FLOOR as POB_EHP_FLOOR_MID,
+)
+from sebbuild_poe2.core.pob_ehp import (
+    POB_EHP_FLOORS,
+    POB_EHP_STRICT_TIERS,
+    meets_ehp_floor,
+)
+
+__all__ = [
+    "DEF_EHP_TARGETS",
+    "POB_EHP_FLOORS",
+    "POB_EHP_FLOOR_CHASE",
+    "POB_EHP_FLOOR_EARLY",
+    "POB_EHP_FLOOR_LATE",
+    "POB_EHP_FLOOR_MID",
+    "POB_EHP_STRICT_TIERS",
+    "SIM_EHP_FLOORS",
+    "assert_pob_ehp",
+    "assert_pob_ehp_values",
+    "atomic_write_json",
+    "compute_raw_section_gameplay_hash",
+    "compute_xml_gameplay_hash",
+    "detect_pob2_version",
+    "has_live_pob_ehp_env",
+    "make_pob_ehp_verification_record",
+    "measure_pob_ehp",
+    "meets_ehp_floor",
+    "verify_export_pob_ehp_gate",
+]
 
 # Simulator-side search floors include a modest safety margin so sim-qualified
 # finalists reliably clear the authoritative unrounded raw PoB2 gate.
 # NEVER treat simulator EHP estimates as proof; actual raw headless PoB2
 # measurement is the authoritative gate.
 SIM_EHP_FLOORS: dict[str, float] = {
-    "early": 0.0,
-    "mid": 0.0,
-    "late": 12600.0,
-    "chase": 15750.0,
+    "early": 6300.0,
+    "mid": 9450.0,
+    "late": 15750.0,
+    "chase": 21000.0,
 }
 
 # Soft defense targets used for capped defense scoring: below target the score
 # rewards climbing cleanly to qualification; above target defense reward stops
 # growing (leaving at most a tiny bounded tie-breaker for efficient near-ties).
 DEF_EHP_TARGETS: dict[str, float] = {
-    "early": 10000.0,
+    "early": 7500.0,
     "mid": 11000.0,
-    "late": 12600.0,
-    "chase": 15750.0,
+    "late": 17500.0,
+    "chase": 23000.0,
 }
-
-try:
-    from sebbuild_poe2.core import pob_ehp as _core_pob_ehp
-except ImportError:
-    _core_pob_ehp = None
-
-
-def meets_ehp_floor(tier: str, total_ehp: float) -> bool:
-    """Return True iff unrounded raw PoB2 ``total_ehp`` satisfies the tier floor."""
-    t = str(tier).strip().lower()
-    try:
-        val = float(total_ehp)
-    except (TypeError, ValueError):
-        return False
-    if not math.isfinite(val) or val < 0.0:
-        return False
-    if _core_pob_ehp is not None and hasattr(_core_pob_ehp, "meets_ehp_floor"):
-        return bool(_core_pob_ehp.meets_ehp_floor(t, val))
-    if t == "late":
-        return val >= POB_EHP_FLOOR_LATE
-    if t == "chase":
-        return val > POB_EHP_FLOOR_CHASE
-    if t in ("early", "mid"):
-        return True
-    raise ValueError(f"Unknown endgame tier for PoB EHP floor: {tier!r}")
 
 
 def assert_pob_ehp_values(ehp_by_tier: Mapping[str, float]) -> dict[str, float]:
-    """Validate unrounded PoB2 TotalEHP mapping for required ``late`` and ``chase`` tiers."""
+    """Validate unrounded PoB2 TotalEHP mapping for required ``late`` and ``chase`` (plus present ``early``/``mid``)."""
     missing = [t for t in ("late", "chase") if t not in ehp_by_tier or ehp_by_tier[t] is None]
     if missing:
         raise ValueError(f"Missing required PoB2 TotalEHP measurements for tiers: {missing}")
@@ -85,9 +97,9 @@ def assert_pob_ehp_values(ehp_by_tier: Mapping[str, float]) -> dict[str, float]:
         if t in ehp_by_tier and ehp_by_tier[t] is not None:
             v = float(ehp_by_tier[t])
             out[t] = v
-            if t in ("late", "chase") and not meets_ehp_floor(t, v):
-                op = ">=" if t == "late" else ">"
-                floor = POB_EHP_FLOOR_LATE if t == "late" else POB_EHP_FLOOR_CHASE
+            if not meets_ehp_floor(t, v):
+                op = ">" if t in POB_EHP_STRICT_TIERS else ">="
+                floor = POB_EHP_FLOORS[t]
                 failures.append(f"{t}: unrounded TotalEHP={v!r} fails hard floor ({op} {floor})")
     if failures:
         raise ValueError("PoB2 raw TotalEHP gate failed: " + "; ".join(failures))
@@ -95,16 +107,14 @@ def assert_pob_ehp_values(ehp_by_tier: Mapping[str, float]) -> dict[str, float]:
 
 
 def has_live_pob_ehp_env() -> bool:
-    """Return True when shared ``core.pob_ehp`` and required PoB2 env vars are configured."""
-    return (
-        _core_pob_ehp is not None
-        and bool(os.environ.get("SEBBUILD_POB2_SRC"))
-        and bool(os.environ.get("SEBBUILD_LUAJIT"))
-    )
+    """Return True when required PoB2 runtime env vars are configured."""
+    return bool(os.environ.get("SEBBUILD_POB2_SRC")) and bool(os.environ.get("SEBBUILD_LUAJIT"))
 
 
 def detect_pob2_version(default: str = "unknown") -> str:
     """Read PoB2 version from ``SEBBUILD_POB2_SRC/../manifest.xml`` when available."""
+    import logging
+
     pob_src = os.environ.get("SEBBUILD_POB2_SRC", "").strip()
     if not pob_src:
         return default
@@ -113,31 +123,22 @@ def detect_pob2_version(default: str = "unknown") -> str:
         return default
     try:
         version = ET.parse(manifest).find("Version")
-    except ET.ParseError:
+    except ET.ParseError as exc:
+        logging.getLogger(__name__).warning("Malformed PoB2 manifest XML %s: %s", manifest, exc)
         return default
     return str(version.get("number", default)) if version is not None else default
 
 
 def measure_pob_ehp(xml_text: str) -> dict[str, float]:
     """Measure unrounded raw headless PoB2 TotalEHP via ``sebbuild_poe2.core.pob_ehp``."""
-    if _core_pob_ehp is None or not hasattr(_core_pob_ehp, "measure_pob_ehp"):
-        raise RuntimeError(
-            "Live PoB2 TotalEHP measurement requires sebbuild_poe2.core.pob_ehp "
-            "and SEBBUILD_POB2_SRC / SEBBUILD_LUAJIT / LUA_PATH / LUA_CPATH."
-        )
     return dict(_core_pob_ehp.measure_pob_ehp(xml_text))
 
 
 def assert_pob_ehp(xml_text: str) -> dict[str, float]:
     """Measure and assert raw headless PoB2 TotalEHP via ``sebbuild_poe2.core.pob_ehp``."""
-    if _core_pob_ehp is not None and hasattr(_core_pob_ehp, "assert_pob_ehp"):
-        res = dict(_core_pob_ehp.assert_pob_ehp(xml_text))
-        assert_pob_ehp_values(res)
-        return res
-    raise RuntimeError(
-        "Live PoB2 TotalEHP assertion requires sebbuild_poe2.core.pob_ehp "
-        "and SEBBUILD_POB2_SRC / SEBBUILD_LUAJIT / LUA_PATH / LUA_CPATH."
-    )
+    res = dict(_core_pob_ehp.assert_pob_ehp(xml_text))
+    assert_pob_ehp_values(res)
+    return res
 
 
 def _canonicalize_element(elem: ET.Element) -> str:
@@ -233,7 +234,7 @@ def make_pob_ehp_verification_record(
 ) -> dict[str, Any]:
     """Build a verified raw headless PoB2 EHP record bound to exact XML gameplay content."""
     validated = assert_pob_ehp_values(unrounded_total_ehp)
-    if int(ehp_unlucky_worst_of) != 1:
+    if isinstance(ehp_unlucky_worst_of, bool) or not isinstance(ehp_unlucky_worst_of, int) or ehp_unlucky_worst_of != 1:
         raise ValueError(f"PoB2 EHP verification requires EHPUnluckyWorstOf=1, got {ehp_unlucky_worst_of!r}")
     return {
         "gameplay_sha256": compute_xml_gameplay_hash(xml_text),
@@ -266,13 +267,7 @@ def verify_export_pob_ehp_gate(
     actual_hash = compute_xml_gameplay_hash(xml_text)
 
     if upload:
-        if _core_pob_ehp is not None:
-            return assert_pob_ehp(xml_text)
-        if verif is None:
-            raise ValueError(
-                "Refusing live publish without raw headless PoB2 TotalEHP verification: "
-                "neither sebbuild_poe2.core.pob_ehp nor a bound pob_ehp_verification record is present."
-            )
+        return assert_pob_ehp(xml_text)
     if verif is None:
         raise ValueError(
             "Export PoB2 TotalEHP gate failed: missing gameplay-bound 'pob_ehp_verification' "
@@ -280,7 +275,8 @@ def verify_export_pob_ehp_gate(
         )
     if not isinstance(verif, Mapping):
         raise TypeError("Export PoB2 TotalEHP gate failed: 'pob_ehp_verification' must be a mapping.")
-    if int(verif.get("ehp_unlucky_worst_of", 0)) != 1:
+    _uwo = verif.get("ehp_unlucky_worst_of", 0)
+    if isinstance(_uwo, bool) or not isinstance(_uwo, int) or _uwo != 1:
         raise ValueError(
             f"Export PoB2 TotalEHP gate failed: verification used EHPUnluckyWorstOf="
             f"{verif.get('ehp_unlucky_worst_of')!r}, required 1 (Average luck)."

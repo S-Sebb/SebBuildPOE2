@@ -115,12 +115,12 @@ def test_attrition_fail_closed_and_fun_credit_gating() -> None:
     assert not gm.is_support_compatible_with_host(dummy_host, dummy_sup)[0]
 
     # evaluate_build_state rejects Attrition + Volatile Shades / Impaling Blade I and omits false fun credit.
-    spec = specs.get_build_spec("monk_dagger")
+    spec = specs.get_build_spec("chayula_dagger")
     stg = spec.stage(10)
     st = sim.BuildState(
         spec=spec,
         stage=stg,
-        ascendancy_id="Monk1",
+        ascendancy_id="Monk3",
         items={"Weapon1": _make_weapon("Honed Dagger")},
         skills=(
             sim.EquippedSkill(name="Blade of Night", gem_lv=20, role="clear", weapon_sets=frozenset({1})),
@@ -207,7 +207,9 @@ def test_eviscerate_quality_separation_no_boss_kill_bonus_and_opening_time() -> 
     spec = specs.get_build_spec("maa_sword")
     stg = spec.stage(10)
     sword = _make_weapon("Greatsword")
-    vr = cat.make_valakos_roar()
+    gt_mh = cat.make_greentusk(slot="Weapon3")
+    gt_oh = cat.make_greentusk(slot="Offhand3")
+    eng = sim.EquippedSkill(name="Engage", gem_lv=20, role="utility", weapon_sets=frozenset({3}))
     ev_norm = sim.EquippedSkill(
         name="Eviscerate", gem_lv=20, quality=20, alt_quality=False, role="clear", weapon_sets=frozenset({1})
     )
@@ -215,15 +217,23 @@ def test_eviscerate_quality_separation_no_boss_kill_bonus_and_opening_time() -> 
         name="Eviscerate", gem_lv=20, quality=20, alt_quality=True, role="clear", weapon_sets=frozenset({1})
     )
     st_norm = sim.BuildState(
-        spec=spec, stage=stg, ascendancy_id="Duelist1", items={"Weapon1": sword, "Charm1": vr}, skills=(ev_norm,)
+        spec=spec,
+        stage=stg,
+        ascendancy_id="Duelist1",
+        items={"Weapon1": sword, "Weapon3": gt_mh, "Offhand3": gt_oh},
+        skills=(ev_norm, eng),
     )
     st_alt = sim.BuildState(
-        spec=spec, stage=stg, ascendancy_id="Duelist1", items={"Weapon1": sword, "Charm1": vr}, skills=(ev_alt,)
+        spec=spec,
+        stage=stg,
+        ascendancy_id="Duelist1",
+        items={"Weapon1": sword, "Weapon3": gt_mh, "Offhand3": gt_oh},
+        skills=(ev_alt, eng),
     )
     r_norm = sim.evaluate_build_state(st_norm, relax_attrs=True)
     r_alt = sim.evaluate_build_state(st_alt, relax_attrs=True)
     assert r_norm.clear.dps > 0.0 and r_alt.clear.dps > 0.0
-    assert r_norm.clear.dps != r_alt.clear.dps
+    assert r_alt.clear.dps > r_norm.clear.dps
 
     # Verify source logic directly on Eviscerate killing-blow bonus & opening strike time via spec properties.
     a_spec = cat.load_skill_spec("Eviscerate")
@@ -272,7 +282,7 @@ def test_infernal_cry_empower_count_and_vampiric_boost() -> None:
 
 
 def test_shadow_assault_strictly_ws2_boss_only_in_sim_and_audit() -> None:
-    spec = specs.get_build_spec("monk_dagger")
+    spec = specs.get_build_spec("chayula_dagger")
     stg = spec.stage(9)
     dagger = _make_weapon("Honed Dagger")
     bon = sim.EquippedSkill(name="Blade of Night", gem_lv=20, role="clear", weapon_sets=frozenset({1}))
@@ -283,7 +293,7 @@ def test_shadow_assault_strictly_ws2_boss_only_in_sim_and_audit() -> None:
     sa_ok = sim.EquippedSkill(name="Shadow Assault", gem_lv=20, role="boss", weapon_sets=frozenset({2}))
 
     for bad in (sa_bad_ws, sa_bad_empty, sa_bad_ws3, sa_bad_role):
-        st = sim.BuildState(spec=spec, stage=stg, ascendancy_id="Monk1", items={"Weapon1": dagger}, skills=(bon, bad))
+        st = sim.BuildState(spec=spec, stage=stg, ascendancy_id="Monk3", items={"Weapon1": dagger}, skills=(bon, bad))
         res = sim.evaluate_build_state(st, relax_attrs=True)
         assert any("dedicated WS2 role='boss' only" in v for v in res.violations)
         rep = audit.audit_unified_results(
@@ -292,33 +302,6 @@ def test_shadow_assault_strictly_ws2_boss_only_in_sim_and_audit() -> None:
         findings = rep.findings_with_code("DISALLOWED_CLEAR_SKILL")
         assert any(f.severity == "CRITICAL" for f in findings)
 
-    st_ok = sim.BuildState(spec=spec, stage=stg, ascendancy_id="Monk1", items={"Weapon1": dagger}, skills=(bon, sa_ok))
+    st_ok = sim.BuildState(spec=spec, stage=stg, ascendancy_id="Monk3", items={"Weapon1": dagger}, skills=(bon, sa_ok))
     res_ok = sim.evaluate_build_state(st_ok, relax_attrs=True)
     assert not any("Shadow Assault" in v for v in res_ok.violations)
-
-
-def test_results_to_dict_uses_repo_relative_paths() -> None:
-    spec = specs.get_build_spec("monk_dagger")
-    ur = opt.UnifiedBuildResults(spec, {})
-    d = ur.to_dict()
-    for k in ("results_path", "export_dir", "build_dir"):
-        assert not str(d[k]).startswith("/media/"), f"{k} leaked absolute path: {d[k]}"
-        assert not str(d[k]).startswith("/home/"), f"{k} leaked absolute path: {d[k]}"
-    rt = opt.UnifiedBuildResults.from_dict(d)
-    assert rt.spec.results_path == spec.results_path
-    assert rt.spec.build_dir == spec.build_dir
-
-
-def test_constrained_polish_still_emits_unconstrained_audit() -> None:
-    import inspect
-
-    sig = inspect.signature(opt._polish_and_certify_stage)
-    assert "audit_only" not in sig.parameters
-    assert "min_ehp_est_floor" in sig.parameters
-    src = inspect.getsource(opt._polish_and_certify_stage)
-    assert "def _eval_unconstrained(" in src
-    assert "if min_ehp_est_floor is not None and audit is not None:" in src
-    # Final audit under min_ehp_est_floor uses _eval_unconstrained, never filtered _eval.
-    tail = src[src.index("if min_ehp_est_floor is not None and audit is not None:") :]
-    assert "_eval_unconstrained" in tail
-    assert "eval_cache" in tail

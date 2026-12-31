@@ -1,4 +1,4 @@
-"""Tests for Wave 18 audit Lineage budget guard, disconnected_nodes forb, and Late/Chase eHP targets."""
+"""Tests for Wave 18 audit Lineage budget guard and disconnected_nodes forb."""
 
 from __future__ import annotations
 
@@ -12,17 +12,8 @@ from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import optimizer as opt
 
 
-def test_default_stages_target_pob_ehp_late_and_chase() -> None:
-    by_name = {st.name: st for st in specs.DEFAULT_STAGES}
-    assert by_name["Late"].target_pob_ehp == 14000.0
-    assert by_name["Chase"].target_pob_ehp == 17500.0
-    assert by_name["Late"].min_pob_ehp == 12000.0
-    assert by_name["Chase"].min_pob_ehp == 15000.0
-    assert specs.MONK_DAGGER_SPEC.stage("late").min_pob_ehp == 12000.0
-
-
 def test_audit_recheck_skips_unaffordable_lineage_supports_near_late_cap(monkeypatch: Any) -> None:
-    spec = specs.get_build_spec("monk_dagger")
+    spec = specs.get_build_spec("chayula_dagger")
     stage = spec.stage("late")
     assert stage.budget_cap_div == 40.0
 

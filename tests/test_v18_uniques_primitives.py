@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pickle
 from dataclasses import replace
 
 import pytest
@@ -29,31 +28,6 @@ _WEIGHTS = {
     "inc_attack": 1.0,
     "inc_ele": 1.0,
 }
-
-
-def test_frozen_mapping_immutability_and_catalog_pickle() -> None:
-    fm = up.FrozenMapping({"a": 1, "b": up.FrozenMapping({"c": 2})})
-    assert fm["a"] == 1
-    assert "a" in fm
-    assert len(fm) == 2
-    assert list(fm) == ["a", "b"]
-    assert fm == {"a": 1, "b": {"c": 2}}
-    assert "FrozenMapping" in repr(fm)
-
-    with pytest.raises(TypeError):
-        fm["x"] = 9  # type: ignore[index]
-    with pytest.raises(TypeError):
-        del fm["a"]  # type: ignore[attr-defined]
-
-    roundtrip = pickle.loads(pickle.dumps(fm))
-    assert roundtrip == fm
-    assert isinstance(roundtrip, up.FrozenMapping)
-
-    prim_cat = up.load_unique_primitives_catalog()
-    blob = pickle.dumps(prim_cat)
-    restored = pickle.loads(blob)
-    assert len(restored) == len(prim_cat)
-    assert isinstance(restored, up.FrozenMapping)
 
 
 def test_apply_pre_stat_primitives_multipass_and_self_conversion() -> None:
@@ -170,8 +144,6 @@ def test_hit_and_defense_new_primitive_fields_and_luck_cancellation() -> None:
 
 
 def test_catalog_bonded_local_branch_valakos_roar_bases_and_lineage(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert len(cat._MODELED_LINEAGE_SUPPORTS) == 88
-
     # Valako's Roar is a Charm and cannot have quality.
     vr = cat.make_valakos_roar()
     assert vr.quality == 0

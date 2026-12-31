@@ -23,7 +23,7 @@ from sebbuild_poe2.unified.specs import get_build_spec
 def test_gem_level_probes_shadow_isolation_and_chase_amulet_synthesis() -> None:
     """Real gem-level probing returns non-zero melee/all weights, zero spell weight, isolates shadows, and rolls DPS Amulet."""
     repo_root = Path(__file__).resolve().parents[1]
-    res_path = repo_root / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
+    res_path = repo_root / "builds" / "maa_sword_zh_tw" / "maa_sword_unified_results.json"
     ubr = opt.UnifiedBuildResults.load_json(res_path)
     st = copy.deepcopy(ubr.stage("chase").state)
     # Keep pure melee/attack skills (ensure no spell skills) so spell_gem_lv is strictly 0.0.
@@ -76,7 +76,7 @@ def test_gem_level_probes_shadow_isolation_and_chase_amulet_synthesis() -> None:
 def test_restore_gem_levels_equips_laviangas_spirits_on_mana_unsustainable() -> None:
     """_restore_gem_levels b4 swaps ManaFlask1 to Lavianga's Spirits when mana blocks a primary Chase skill upgrade."""
     repo_root = Path(__file__).resolve().parents[1]
-    res_path = repo_root / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
+    res_path = repo_root / "builds" / "maa_sword_zh_tw" / "maa_sword_unified_results.json"
     ubr = opt.UnifiedBuildResults.load_json(res_path)
     st = copy.deepcopy(ubr.stage("chase").state)
 
@@ -157,39 +157,9 @@ def test_restore_gem_levels_equips_laviangas_spirits_on_mana_unsustainable() -> 
     assert out_boss_lv == 21
 
 
-def test_repair_item_rarity_preserves_original_sin_ring2() -> None:
-    """_repair_item_rarity upgrades Rare armour/ring slots first and preserves Unique Original Sin in Ring2."""
-    repo_root = Path(__file__).resolve().parents[1]
-    res_path = repo_root / "builds" / "unified_maa_sword_zh_tw" / "maa_sword_unified_results.json"
-    ubr = opt.UnifiedBuildResults.load_json(res_path)
-    st = copy.deepcopy(ubr.stage("chase").state)
-
-    osin_u = next(u for u in cat.legal_uniques_for_stage("Ring2", st.stage, st.spec) if u.name == "Original Sin")
-    st.items["Ring2"] = osin_u.builder(st.stage.tier)
-    # Strip rarity from Rare slots so we sit strictly below the 100% Chase floor, and re-cap resistances cleanly.
-    for slot in ("Amulet1", "Ring1", "Helm1", "Gloves1", "Boots1"):
-        it = st.items.get(slot)
-        if it is None or it.rarity != "Rare":
-            continue
-        c_it = copy.copy(it)
-        c_it.affixes = [a for a in it.affixes if "rarity" not in a.text.lower()]
-        cat.finalize_unified_item(c_it)
-        st.items[slot] = c_it
-    st = opt._repair_late_resistances(st, "ev_es")
-    r0 = sim.evaluate_build_state(st)
-    assert r0.equip_item_rarity_pct < 100.0
-    assert st.items["Ring2"].name == "Original Sin"
-
-    cfg = opt.OptimizerConfig.full(max_workers=2, use_live_pob_feedback=False)
-    rep_st, rep_res = opt._repair_item_rarity(st, r0, cfg)
-    assert rep_res.equip_item_rarity_pct >= 100.0
-    assert rep_st.items["Ring2"].name == "Original Sin"
-    assert rep_st.items["Ring2"].rarity == "Unique"
-
-
 def test_solve_global_passive_tree_socket_value_mult_boosts_socket_weights() -> None:
     """solve_global_passive_tree(..., socket_value_mult=3.0) runs cleanly and scales jewel socket weights above 1.0."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     stage = spec.stage("chase")
     cfg = opt.OptimizerConfig.fast()
     _st, graph, node_stats, _arch = opt._make_seed_state(spec, stage, None, cfg)
@@ -252,7 +222,7 @@ def test_solve_global_passive_tree_socket_value_mult_boosts_socket_weights() -> 
 
 def test_optimize_passive_tree_reserves_ws_split_time_on_tight_deadline(monkeypatch: Any) -> None:
     """_optimize_passive_tree in full mode reserves ~6s for WS split when deadline > 14s and passes socket_value_mult."""
-    spec = get_build_spec("monk_dagger")
+    spec = get_build_spec("chayula_dagger")
     chase = spec.stage("chase")
     cfg = replace(opt.OptimizerConfig.full(), max_workers=1, enable_ws_split=True, dp_iters=1)
     st, _g, _ns, _arch = opt._make_seed_state(spec, chase, None, cfg)

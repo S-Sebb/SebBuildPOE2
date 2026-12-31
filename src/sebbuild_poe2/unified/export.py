@@ -14,12 +14,15 @@ Guarantees ZERO prose/tooltip drift:
 
 from __future__ import annotations
 
+import copy
 import functools
+import hashlib
 import json
 import logging
 import math
 import re
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -152,6 +155,15 @@ _ZH_SKILLS: Mapping[str, str] = {
     "Alchemist's Boon": "煉金師恩惠",
     "Blood of the Arena": "競技場之血",
     "Heart of Ice": "冰雪之心",
+    "Magma Barrier": "熔岩屏障",
+    "Barkskin": "木質外膚",
+    "Eternal Rage": "無盡怒火",
+    "Cloak of Darkness": "暗夜斗篷",
+    "Elemental Conflux": "元素匯流",
+    "Trinity": "三相",
+    "Cast on Critical": "暴擊時施放",
+    "Grim Bargain": "幽冥血契",
+    "Arcane Parry": "祕法招架",
     # Unique-granted skills (v13bug-20)
     "Herald of the Royal Queen": "女皇之捷",
     "Batwing Brume": "蝠翼迷霧",
@@ -287,6 +299,13 @@ _ZH_RUNES: Mapping[str, str] = {
     "Saqawal's Rune of the Sky": "斯卡沃的天空符文",
     "Fenumus' Rune of Agony": "費努姆斯的苦痛符文",
     "Rune of Renown": "崇敬聲望符文",
+    "Amanamu's Gaze": "阿姆那姆的邪眼",
+    "Tecrod's Gaze": "特克羅德的邪眼",
+    "Kurgal's Gaze": "柯戈的邪眼",
+    "Ulaman's Gaze": "烏拉曼的邪眼",
+    "Legacy of Mjolner": "沉默之雷之遺產",
+    "Legacy of Mjölner": "沉默之雷之遺產",
+    "Raven-Touched Shard": "渡鴉碎片",
 }
 
 _ZH_BASES: Mapping[str, str] = {
@@ -856,53 +875,56 @@ def _loc_via_mod_templates(line: str) -> str | None:
 def _loc_skill(name: str, locale: ExportLocale) -> str:
     if locale != "zh_TW":
         return name
-    if name in _ZH_SKILLS:
-        return _ZH_SKILLS[name]
-    return _load_zh_tw_dictionary()["granted_skills"].get(name, name)
+    zh_gs = _load_zh_tw_dictionary()["granted_skills"]
+    if name in zh_gs:
+        return zh_gs[name]
+    return _ZH_SKILLS.get(name, name)
 
 
 def _loc_support(name: str, locale: ExportLocale) -> str:
     if locale != "zh_TW":
         return name
-    if name in _ZH_SUPPORTS:
-        return _ZH_SUPPORTS[name]
     zh_dict = _load_zh_tw_dictionary()
     if name in zh_dict["supports"]:
         return zh_dict["supports"][name]
-    return zh_dict["lineage_supports"].get(name, name)
+    if name in zh_dict["lineage_supports"]:
+        return zh_dict["lineage_supports"][name]
+    return _ZH_SUPPORTS.get(name, name)
 
 
 def _loc_rune(name: str, locale: ExportLocale) -> str:
     if locale != "zh_TW":
         return name
-    if name in _ZH_RUNES:
-        return _ZH_RUNES[name]
     zh_augs = _load_zh_tw_dictionary()["augments"]
     if name in zh_augs:
         return zh_augs[name]
+    if name in _ZH_RUNES:
+        return _ZH_RUNES[name]
     base_name = re.sub(r"\s*\([^)]+\)\s*$", "", name).strip()
     if base_name != name:
-        if base_name in _ZH_RUNES:
-            return _ZH_RUNES[base_name]
         if base_name in zh_augs:
             return zh_augs[base_name]
+        if base_name in _ZH_RUNES:
+            return _ZH_RUNES[base_name]
     return name
 
 
 def _loc_unique(name: str, locale: ExportLocale) -> str:
     if locale != "zh_TW":
         return name
-    if name in _ZH_UNIQUES:
-        return _ZH_UNIQUES[name]
-    return _load_zh_tw_dictionary()["uniques"].get(name, name)
+    zh_u = _load_zh_tw_dictionary()["uniques"]
+    if name in zh_u:
+        return zh_u[name]
+    return _ZH_UNIQUES.get(name, name)
 
 
 def _loc_anoint(name: str, locale: ExportLocale) -> str:
     if locale != "zh_TW":
         return name
-    if name in _ZH_ANOINTS:
-        return _ZH_ANOINTS[name]
-    return _load_zh_tw_dictionary()["notables"].get(name, name)
+    zh_n = _load_zh_tw_dictionary()["notables"]
+    if name in zh_n:
+        return zh_n[name]
+    return _ZH_ANOINTS.get(name, name)
 
 
 def _loc_keystone(name: str, locale: ExportLocale) -> str:
@@ -918,15 +940,15 @@ def _loc_build_title(display_name: str, locale: ExportLocale) -> str:
 def _loc_base(base_name: str, locale: ExportLocale) -> str:
     if locale != "zh_TW":
         return base_name
-    if base_name in _ZH_BASES:
-        return _ZH_BASES[base_name]
     zh_bases = _load_zh_tw_dictionary()["bases"]
     if base_name in zh_bases:
         return zh_bases[base_name]
+    if base_name in _ZH_BASES:
+        return _ZH_BASES[base_name]
     for en_pref, zh_pref in (("Runeforged ", "符鍛"), ("Runemastered ", "符煉")):
         if base_name.startswith(en_pref):
             stem = base_name[len(en_pref) :]
-            stem_zh = _ZH_BASES.get(stem) or zh_bases.get(stem)
+            stem_zh = zh_bases.get(stem) or _ZH_BASES.get(stem)
             if stem_zh:
                 return f"{zh_pref}{stem_zh}"
     _LOG.warning("Missing verified zh_TW base translation for %r; returning English base name", base_name)
@@ -1002,21 +1024,23 @@ def _compute_equip_item_rarity(st: Any, sim_res: Any) -> float:
                 }
                 total += float(r_glob.get("item_rarity", 0.0) or 0.0) * scale_delta
 
-        if "Fists of Stone" in item_names:
-            total = min(20.0, total)
+        if "Gravebind" in item_names:
+            total = 20.0
+        if "The Wanderer" in item_names:
+            total = 0.0
         ws_totals.append(total)
 
     return min(ws_totals) if ws_totals else 0.0
 
 
-_MOD_GS_LV_RE = re.compile(r"^Grants Skill:\s*Level\s+(\d+)\s+(.+)$")
+_MOD_GS_LV_RE = re.compile(r"^Grants(?: Skill:\s*|\s+)Level\s+(\d+(?:\.\d+)?)\s+(.+?)(?:\s+Skill)?$")
 _MOD_GS_RE = re.compile(r"^Grants Skill:\s*(.+)$")
 _MOD_DUAL_RES_RE = re.compile(r"^\+([0-9.]+)% to (Fire|Cold|Lightning) and (Fire|Cold|Lightning) Resistances$")
 _MOD_DUAL_ATTR_RE = re.compile(
     r"^\+([0-9.]+) to (Strength|Dexterity|Intelligence) and (Strength|Dexterity|Intelligence)$"
 )
 _MOD_EXTRA_DMG_RE = re.compile(
-    r"^Gain ([0-9.]+)% of (Physical |Elemental |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$"
+    r"^Gain ([0-9.]+)% of (Physical |Elemental |Fire |Cold |Lightning |Chaos |)?Damage as Extra (Fire|Cold|Lightning|Chaos|Physical) Damage$"
 )
 _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pat), repl)
@@ -1134,6 +1158,8 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^Inevitable Attack Critical Hits$", r"絕對暴擊"),
         (r"^Has ([0-9.]+) Charm Slots?$", r"有 \1 個護符欄位"),
         (r"^([0-9.]+)% increased Charm Effect Duration$", r"增加 \1% 護符效果持續時間"),
+        (r"^Also grants ([0-9.]+) Guard$", r"同時賦予 \1 層守護"),
+        (r"^Grants ([0-9.]+) Guard$", r"賦予 \1 層守護"),
         (r"^([0-9.]+)% reduced Ignite Duration on you$", r"減少 \1% 你身上的點燃持續時間"),
         (r"^([0-9.]+) to ([0-9.]+) Fire Thorns damage$", r"\1 至 \2 點火焰荊棘傷害"),
         (r"^You lose ([0-9.]+)% of maximum Energy Shield per second$", r"你每秒失去 \1% 最大能量護盾"),
@@ -1159,6 +1185,17 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^Removes ([0-9.]+)% of Life Recovered from Mana when used$", r"使用時，會扣除生命恢復值 \1% 的魔力"),
         (r"^([0-9.]+)% more Recovery if used while on Low Mana$", r"在低魔力狀態使用時，恢復量額外提高 \1%"),
         (r"^([0-9.]+)% more Recovery if used while on Low Life$", r"在低生命狀態使用時，恢復量額外提高 \1%"),
+        (
+            r"^Projectile Attacks have a ([0-9.]+)% chance to fire two additional Projectiles while moving$",
+            r"移動時，投射物攻擊有 \1% 機率額外發射 2 個投射物",
+        ),
+        (r"^([0-9.]+)% increased Attack Damage while on Low Life$", r"處於低生命時，攻擊傷害提高 \1%"),
+        (r"^([0-9.]+)% increased Spell Damage while on Full Energy Shield$", r"處於滿能量護盾時，法術傷害提高 \1%"),
+        (r"^([0-9.]+)% increased Cast Speed while on Full Mana$", r"處於滿魔力時，施法速度提高 \1%"),
+        (
+            r"^([0-9.]+)% increased Damage while at least ([0-9.]+) Buried Blades are in your Presence$",
+            r"你的存在範圍內至少有 \2 把埋葬之刃時，傷害提高 \1%",
+        ),
         (r"^([0-9.]+)% of Recovery applied Instantly$", r"恢復量的 \1% 立即生效"),
         (r"^Instant Recovery$", r"立即回復"),
         (r"^Gains ([0-9.]+) Charges per Second$", r"每秒獲得 \1 次充能"),
@@ -1205,17 +1242,20 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
             r"每擁有一件重複的魔遺，所有魔遺效果提高 \1%",
         ),
         (
-            r"^Mageblood Legacy \(Diamond\): ([0-9.]+)% increased Critical Hit Chance$",
-            r"魔血傳承（鑽石）：暴擊率提高 \1%",
+            r"^Makes the area within 2\.5 metres of you Consecrated Ground while you're stationary$",
+            r"靜止時使你周圍 2.5 公尺內的區域變成奉獻地面",
         ),
-        (
-            r"^Mageblood Legacy \(Quicksilver\): ([0-9.]+)% increased Movement Speed$",
-            r"魔血傳承（水銀）：移動速度提高 \1%",
-        ),
-        (
-            r"^Mageblood Legacy \(Bismuth\): \+([0-9.]+)% to all Elemental Resistances$",
-            r"魔血傳承（鉍金）：+\1% 全部元素抗性",
-        ),
+        (r"^\+([0-9.]+)% to Maximum Fire Resistance$", r"+\1% 最大火焰抗性"),
+        (r"^\+([0-9.]+)% to Maximum Cold Resistance$", r"+\1% 最大冰冷抗性"),
+        (r"^\+([0-9.]+)% to Maximum Lightning Resistance$", r"+\1% 最大閃電抗性"),
+        (r"^\+([0-9.]+) to Armour$", r"+\1 護甲"),
+        (r"^\+([0-9.]+) to Evasion Rating$", r"+\1 閃避值"),
+        (r"^([0-9.]+)% increased Movement Speed$", r"移動速度提高 \1%"),
+        (r"^([0-9.]+)% increased Skill Speed$", r"技能速度提高 \1%"),
+        (r"^([0-9.]+)% increased Armour$", r"護甲提高 \1%"),
+        (r"^([0-9.]+)% increased Evasion Rating$", r"閃避值提高 \1%"),
+        (r"^([0-9.]+)% increased Damage$", r"傷害提高 \1%"),
+        (r"^([0-9.]+)% increased Rarity of Items found$", r"物品稀有度提高 \1%"),
         (r"^Corrupted$", r"已汙染"),
         (r"^Sanctified$", r"已聖化"),
         (r"^Desecrated$", r"已褻瀆"),
@@ -1230,16 +1270,696 @@ _MOD_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^([0-9.]+)% increased Flask Effect Duration$", r"藥劑效果持續時間提高 \1%"),
         (r"^([0-9.]+)% reduced Flask Charges used$", r"藥劑充能消耗減少 \1%"),
         (r"^([0-9.]+)% increased Charm Charges gained$", r"護符充能獲取提高 \1%"),
+        (
+            r"^Gain Physical Thorns damage equal to ([0-9.]+)% of maximum Life$",
+            r"獲得相當於最大生命 \1% 的物理荊棘傷害",
+        ),
+        (r"^You can apply an additional Curse$", r"你可以額外施加一個詛咒"),
+        (r"^Requires no charge to use$", r"不需充能即可使用"),
+        (r"^Cannot be used more than once per second$", r"每秒最多只能使用一次"),
+        (
+            r"^([0-9.]+)% increased Melee Damage if you've dealt a Projectile Attack Hit in the past eight seconds$",
+            r"若你在過去八秒內造成投射物攻擊擊中，近戰傷害提高 \1%",
+        ),
+        (
+            r"^([0-9.]+)% increased Projectile Damage if you've dealt a Melee Hit in the past eight seconds$",
+            r"若你在過去八秒內造成近戰擊中，投射物傷害提高 \1%",
+        ),
+        (
+            r"^Gain 1 Reaper's Touch per Power of slain Rare or Unique Enemies$",
+            r"擊殺稀有或傳奇敵人時，依其強度每點獲得 1 層死神之觸",
+        ),
+        (
+            r"^Recover 1% of maximum Life per maximum Rage over 4 seconds when you Warcry while at maximum Rage$",
+            r"處於最大盛怒時使用戰吼，於 4 秒內依每點最大盛怒恢復 1% 最大生命",
+        ),
+        (
+            r"^Projectiles deal ([0-9.]+)% increased Damage with Hits for each time they have Pierced$",
+            r"投射物每次穿透，擊中傷害提高 \1%",
+        ),
+        (
+            r"^Projectiles have ([0-9.]+)% increased Critical Hit chance for each time they have Pierced$",
+            r"投射物每次穿透，暴擊率提高 \1%",
+        ),
+        (
+            r"^Gain 1 Runefather's Boast per Power of targets affected by Runefather's Challenge you kill$",
+            r"擊殺受符文之父挑戰影響的目標時，依其強度每點獲得 1 層符文之父之傲",
+        ),
+        (r"^\+([0-9.]+) to Armour per Strength$", r"每點力量 +\1 護甲"),
+        (
+            r"^([0-9.]+)% of Damage from Deflected Hits is taken from Damageable Companion 's Life before you$",
+            r"被偏斜的擊中傷害中，有 \1% 由可受傷盟友的生命先行承受",
+        ),
+        (
+            r"^Gain ([0-9.]+)% to ([0-9.]+)% increased Movement Speed at random when Hit, until Hit again$",
+            r"被擊中時隨機獲得 \1% 至 \2% 移動速度提高，直到下次被擊中",
+        ),
+        (r"^Loads an additional bolt$", r"額外裝填一發弩箭"),
+        (r"^Chaos Resistance is zero$", r"混沌抗性為零"),
+        (r"^Skills have \+ ?([0-9]+) to Limit$", r"技能數量上限 +\1"),
+        (r"^Mark Skills have \+ ?([0-9]+) to Limit$", r"印記技能數量上限 +\1"),
+        (
+            r"^Take ([0-9.]+) Chaos Damage per second per Entropic Wasting while not on Low Life$",
+            r"非低血量時，每層熵衰每秒承受 \1 混沌傷害",
+        ),
+        (
+            r"^Regenerate ([0-9.]+) Life per second per Maximum Energy Shield$",
+            r"每點最大能量護盾每秒恢復 \1 生命",
+        ),
+        (
+            r"^Damaging Attacks which do not already consume Endurance Charges consume an Endurance Charges? if able to Gain ([0-9.]+)% of damage as Chaos damage$",
+            r"未消耗耐力球的傷害性攻擊會消耗一顆耐力球（若可行），以獲得相當於 \1% 傷害的額外混沌傷害",
+        ),
+        (r"^Grants a random Lesser Affinity$", r"賦予一個隨機次級親和"),
+        (r"^Grants a random Moderate Affinity$", r"賦予一個隨機中級親和"),
+        (r"^Grants ([0-9.]+) random Greater Affinity$", r"賦予 \1 個隨機高級親和"),
+        (
+            r"^- ?([0-9.]+) seconds to Minion Revival timer when you cast Bunkerbuster$",
+            r"施放碉堡破壞者時，召喚物復活計時 -\1 秒",
+        ),
+        (
+            r"^Right ring slot: Projectiles from Spells Chain \+ ?([0-9]+) times?$",
+            r"右側戒指欄位：法術投射物連鎖次數 +\1",
+        ),
+        (
+            r"^When you Consume a Charge Trigger Chaotic Surge to gain ([0-9]+) Chaos Surges?$",
+            r"當你消耗充能球時，觸發混沌湧動並獲得 \1 層混沌湧動",
+        ),
+        (
+            r"^([0-9.]+)% of Damage from Hits is taken from your Damageable Companion 's Life before you$",
+            r"擊中傷害中，有 \1% 由你可受傷盟友的生命先行承受",
+        ),
+        (
+            r"^Copy a random Modifier from each enemy in your Presence when you Shapeshift to an Animal form$",
+            r"變形為野獸形態時，複製你周圍每個敵人的一個隨機詞綴",
+        ),
+        (
+            r"^Modifiers gained this way are lost after ([0-9.]+) seconds or when you next Shapeshift$",
+            r"以此方式獲得的詞綴會在 \1 秒後或下次變形時失去",
+        ),
+        (
+            r"^Every ([0-9.]+) seconds, gain a random non-damaging Shrine buff for ([0-9.]+) seconds$",
+            r"每 \1 秒，獲得一個持續 \2 秒的隨機非傷害型神殿增益",
+        ),
+        (r"^Gain ([0-9.]+) Valour for every metre travelled$", r"每移動一公尺獲得 \1 勇氣"),
+        (
+            r"^That Spell deals ([0-9.]+)% more Chaos Damage over Time per Flask Charge removed this way$",
+            r"該法術依此方式移除的每點藥劑充能造成 \1% 更多混沌持續傷害",
+        ),
+        (r"^Random ([0-9]+) Unique Ring Modifiers$", r"隨機 \1 個傳奇戒指詞綴"),
+        (r"^Allocates ([0-9]+) Sinister Jewel sockets?$", r"配置 \1 個不祥珠寶插槽"),
+        (r"^Allocates \(2\|3\|4\) Sinister Jewel sockets$", r"配置 (2|3|4) 個不祥珠寶插槽"),
+        # Charm mods
+        (r"^Recover ([0-9.]+) Life when Used$", r"使用時回復 \1 生命"),
+        (r"^Recover ([0-9.]+) Mana when Used$", r"使用時回復 \1 魔力"),
+        # Flask mods
+        (r"^([0-9.]+)% increased Recovery rate$", r"回復速度提高 \1%"),
+        (r"^([0-9.]+)% less Duration$", r"持續時間更少 \1%"),
+        (r"^Grants ([0-9.]+)% of Life Recovery to Minions$", r"賦予召喚物 \1% 的生命回復"),
+        (
+            r"^Grants Immunity to Bleeding for ([0-9.]+) seconds if used while Bleeding$",
+            r"流血時使用則獲得 \1 秒流血免疫",
+        ),
+        (
+            r"^Grants Immunity to Chill for ([0-9.]+) seconds if used while Chilled$",
+            r"冰緩時使用則獲得 \1 秒冰緩免疫",
+        ),
+        (
+            r"^Grants Immunity to Corrupted Blood for ([0-9.]+) seconds if used while affected by Corrupted Blood$",
+            r"受腐化之血影響時使用則獲得 \1 秒腐化之血免疫",
+        ),
+        (
+            r"^Grants Immunity to Freeze for ([0-9.]+) seconds if used while Frozen$",
+            r"冰凍時使用則獲得 \1 秒冰凍免疫",
+        ),
+        (
+            r"^Grants Immunity to Ignite for ([0-9.]+) seconds if used while Ignited$",
+            r"點燃時使用則獲得 \1 秒點燃免疫",
+        ),
+        (
+            r"^Grants Immunity to Poison for ([0-9.]+) seconds if used while Poisoned$",
+            r"中毒時使用則獲得 \1 秒中毒免疫",
+        ),
+        (
+            r"^Grants Immunity to Shock for ([0-9.]+) seconds if used while Shocked$",
+            r"感電時使用則獲得 \1 秒感電免疫",
+        ),
+        (r"^Immunity to Bleeding and Corrupted Blood during Effect$", r"藥劑效果期間免疫流血與腐化之血"),
+        (r"^Immunity to Freeze and Chill during Effect$", r"藥劑效果期間免疫冰凍與冰緩"),
+        (r"^Immunity to Ignite during Effect$", r"藥劑效果期間免疫點燃"),
+        (r"^Immunity to Poison during Effect$", r"藥劑效果期間免疫中毒"),
+        (r"^Immunity to Shock during Effect$", r"藥劑效果期間免疫感電"),
+        (r"^Removes Burning on use$", r"使用時移除燃燒"),
+        (r"^Removes Curses on use$", r"使用時移除詛咒"),
+        (r"^Removes all Burning when used$", r"使用時移除所有燃燒"),
+        # Corrupted / upgraded corrupted implicits
+        (r"^([0-9.]+) Life gained when you Block$", r"格擋時獲得 \1 生命"),
+        (r"^([0-9.]+) Mana gained when you Block$", r"格擋時獲得 \1 魔力"),
+        (r"^([0-9.]+)% chance to Blind Enemies on hit$", r"擊中時有 \1% 機率致盲敵人"),
+        (r"^([0-9.]+)% chance to Poison on Hit with this weapon$", r"此武器擊中時有 \1% 機率造成中毒"),
+        (r"^([0-9.]+)% increased Curse Magnitudes$", r"詛咒幅度提高 \1%"),
+        (r"^([0-9.]+)% increased Elemental Damage with Attacks$", r"攻擊元素傷害提高 \1%"),
+        (r"^([0-9.]+)% increased Freeze Threshold$", r"冰凍門檻提高 \1%"),
+        (r"^([0-9.]+)% increased Thorns damage$", r"荊棘傷害提高 \1%"),
+        (r"^([0-9.]+)% increased Weapon Swap Speed$", r"武器切換速度提高 \1%"),
+        (r"^([0-9.]+)% reduced Slowing Potency of Debuffs on You$", r"你身上的減益緩速效用減少 \1%"),
+        (r"^\+([0-9]+) to Level of all Fire Spell Skills$", r"所有火焰法術技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Lightning Spell Skills$", r"所有閃電法術技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Trap Skills$", r"所有陷阱技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Chaos Skills$", r"所有混沌技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Curse Skills$", r"所有詛咒技能等級 +\1"),
+        (r"^\+([0-9]+) to Maximum Endurance Charges$", r"最大耐力球數量 +\1"),
+        (r"^Bow Attacks fire an additional Arrow$", r"弓類攻擊額外射出 1 支箭矢"),
+        (r"^Bow Attacks fire ([0-9]+) additional Arrows?$", r"弓類攻擊額外射出 \1 支箭矢"),
+        (r"^Break ([0-9.]+)% increased Armour$", r"破壞護甲值效果提高 \1%"),
+        (r"^Charms gain ([0-9.]+) charges per Second$", r"護符每秒獲得 \1 充能"),
+        (r"^Damage Penetrates ([0-9.]+)% Cold Resistance$", r"傷害穿透 \1% 冰冷抗性"),
+        (r"^Damage Penetrates ([0-9.]+)% Fire Resistance$", r"傷害穿透 \1% 火焰抗性"),
+        (r"^Damage Penetrates ([0-9.]+)% Lightning Resistance$", r"傷害穿透 \1% 閃電抗性"),
+        (r"^Grants ([0-9.]+) Rage on Hit$", r"擊中時獲得 \1 點盛怒"),
+        (r"^Immune to Maim$", r"免疫癱瘓"),
+        (r"^You cannot be Hindered$", r"你無法被阻礙"),
+        (r"^Meta Skills gain ([0-9.]+)% increased Energy$", r"主要技能獲得的能量提高 \1%"),
+        (r"^Meta Skills gain ([0-9.]+)% reduced Energy$", r"主要技能獲得的能量減少 \1%"),
+        (r"^Loads ([0-9]+) additional bolts?$", r"額外裝填 \1 發弩箭"),
+        (
+            r"^Projectiles have ([0-9.]+)% chance to Chain an additional time from terrain$",
+            r"投射物有 \1% 機率從地形額外連鎖 1 次",
+        ),
+        # Common desecrated / cultivated templates
+        (r"^Enemies you Mark take ([0-9.]+)% increased Damage$", r"你印記的敵人承受的傷害提高 \1%"),
+        (r"^([0-9.]+)% increased Life Cost Efficiency$", r"生命消耗效率提高 \1%"),
+        (r"^([0-9.]+)% increased Cost Efficiency$", r"消耗效率提高 \1%"),
+        (r"^([0-9.]+)% reduced Cost Efficiency$", r"消耗效率減少 \1%"),
+        (r"^([0-9.]+)% reduced Mana Cost Efficiency$", r"魔力消耗效率減少 \1%"),
+        (r"^([0-9.]+)% increased Attributes$", r"全能力值提高 \1%"),
+        (r"^Glancing Blows$", r"偏斜打擊"),
+        (r"^You have Unholy Might$", r"你擁有穢邪之力"),
+        (r"^([0-9.]+)% increased Deflection Rating$", r"偏折值提高 \1%"),
+        (r"^([0-9.]+)% increased Energy Shield Recovery rate$", r"能量護盾回復速度提高 \1%"),
+        (r"^([0-9.]+)% of Leech is Instant$", r"\1% 的偷取立即回復"),
+        (r"^Warcries Empower an additional Attack$", r"戰吼額外強化 1 次攻擊"),
+        (r"^Attacks Chain an additional time$", r"攻擊額外連鎖 1 次"),
+        (
+            r"^You take ([0-9.]+)% of damage from Blocked Hits while Blocking$",
+            r"格擋時承受格擋擊中 \1% 的傷害",
+        ),
+        # Base item implicits (PoE2 1.0)
+        (r"^\+([0-9]+) to maximum Sockets$", r"最大插槽 +\1"),
+        (
+            r"^([0-9.]+)% chance to double Projectiles of Merging Skills$",
+            r"融合技能有 \1% 機率使投射物數量變為兩倍",
+        ),
+        (
+            r"^([0-9.]+)% of Blood Loss on enemies Leeched as Life on Killing Blow$",
+            r"致命一擊時，偷取等同於敵人失血量 \1% 的生命",
+        ),
+        (r"^Aimed Shot$", r"瞄準射擊"),
+        (r"^Attacks have ([0-9.]+)% chance to Maim on Hit$", r"攻擊擊中時有 \1% 機率造成癱瘓"),
+        (r"^Bolts Pierce ([0-9]+) additional targets?$", r"弩箭額外穿透 \1 名目標"),
+        (r"^Buried Blades are Ancestrally Boosted$", r"埋葬之刃會受到先祖強化"),
+        (r"^Can roll Ring Modifiers$", r"可骰出戒指詞綴"),
+        (r"^Catalysts can be applied to this item$", r"催化劑可使用於此物品"),
+        (r"^Extracts up to ([0-9]+) additional Impales? on Hit$", r"擊中時額外抽取最多 \1 層穿刺"),
+        (r"^Fissures Branch an additional time$", r"裂縫額外分支 1 次"),
+        (
+            r"^Gain ([0-9]+) Tailwind after expending a total of ([0-9]+) Combo$",
+            r"累計消耗 \2 連擊後獲得 \1 層順風",
+        ),
+        (r"^Generate ([0-9]+) Glory when you kill an enemy$", r"擊殺敵人時生成 \1 榮耀"),
+        (
+            r"^Grants ([0-9.]+) Rage on Hit Gains ([0-9.]+) to ([0-9.]+) Added Chaos damage per Rage$",
+            r"擊中時獲得 \1 點盛怒；每 1 盛怒獲得 \2 至 \3 附加混沌傷害",
+        ),
+        (r"^Has no Accuracy Penalty from Range$", r"遠程無命中懲罰"),
+        (
+            r"^Immune to Curses ([0-9.]+)% increased effect of Arcane Surge on you$",
+            r"免疫詛咒；你身上的秘能波動效果提高 \1%",
+        ),
+        (r"^Impales inflicted with this Weapon are Electrified$", r"以此武器施加的穿刺為觸電穿刺"),
+        (r"^Maintain Ready Stance when you Parry$", r"招架時維持就緒架勢"),
+        (r"^Rain Skills fire an additional Projectile$", r"雨技能額外發射 1 個投射物"),
+        (
+            r"^Ready Stance has ([0-9.]+)% less Movement Speed Penalty$",
+            r"就緒架勢的移動速度懲罰減少 \1%",
+        ),
+        (
+            r"^Repeatable Attacks have ([0-9.]+)% chance to Repeat an additional time$",
+            r"可重複攻擊有 \1% 機率額外重複 1 次",
+        ),
+        (r"^Skills generate ([0-9.]+) Glory when you Warcry$", r"戰吼時技能生成 \1 榮耀"),
+        (
+            r"^This item gains bonuses from Socketed Items as though it was Boots$",
+            r"此物品會被視為鞋子，自插槽中的物品獲得加成",
+        ),
+        (
+            r"^This item gains bonuses from Socketed Items as though it was Gloves$",
+            r"此物品會被視為手套，自插槽中的物品獲得加成",
+        ),
+        (r"^Unblockable$", r"無法被格擋"),
+        (r"^Used when you become Cursed$", r"當你被詛咒時使用"),
+        (
+            r"^Your Strikes are Holyflame Boosted once every ([0-9.]+) seconds$",
+            r"你的打擊每 \1 秒受到一次聖焰強化",
+        ),
+        (
+            r"^Your Strikes are Vampirically Boosted once every ([0-9.]+) seconds$",
+            r"你的打擊每 \1 秒受到一次吸血強化",
+        ),
+        # Atziri Soul Cores, Aldur's Legacy, and common augments_1.0.json templates
+        (
+            r"^([0-9.]+)% increased Skill Speed for each Corrupted Item Equipped$",
+            r"每裝備 1 件已汙染物品，技能速度提高 \1%",
+        ),
+        (
+            r"^([0-9.]+)% increased Spirit for each Corrupted Item Equipped$",
+            r"每裝備 1 件已汙染物品，精魂提高 \1%",
+        ),
+        (
+            r"^\+([0-9.]+)% to Chaos Resistance for each Corrupted Item Equipped$",
+            r"每裝備 1 件已汙染物品，混沌抗性 +\1%",
+        ),
+        (
+            r"^([0-9.]+)% increased Maximum Life for each Corrupted Item Equipped$",
+            r"每裝備 1 件已汙染物品，最大生命提高 \1%",
+        ),
+        (
+            r"^When socketed into a Unique Kalguuran or Ezomyte item, destroys the item to create a Rune imbued with that item's power$",
+            r"鑲嵌於傳奇卡爾葛或艾茲麥物品時，摧毀該物品並創造一個蘊含其力量的符文",
+        ),
+        (
+            r"^\+?([0-9.]+)% of Armour also applies to Elemental Damage while Shapeshifted$",
+            r"變形時護甲值的 \1% 亦套用於元素傷害",
+        ),
+        (
+            r"^\+?([0-9.]+)% of Armour also applies to Chaos Damage while on full Energy Shield$",
+            r"滿能量護盾時護甲值的 \1% 亦套用於混沌傷害",
+        ),
+        (r"^\+?([0-9.]+)% of Armour also applies to Fire Damage$", r"護甲值的 \1% 亦套用於火焰傷害"),
+        (r"^\+?([0-9.]+)% of Armour also applies to Cold Damage$", r"護甲值的 \1% 亦套用於冰冷傷害"),
+        (r"^\+?([0-9.]+)% of Armour also applies to Lightning Damage$", r"護甲值的 \1% 亦套用於閃電傷害"),
+        (r"^\+?([0-9.]+)% of Armour also applies to Chaos Damage$", r"護甲值的 \1% 亦套用於混沌傷害"),
+        (r"^\+([0-9]+) to Level of all Totem Skill(?:s| Gems)$", r"所有圖騰技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Mark Skill(?:s| Gems)$", r"所有印記技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Warcry Skill(?:s| Gems)$", r"所有戰吼技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Herald Skill(?:s| Gems)$", r"所有捷技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Strike Skill(?:s| Gems)$", r"所有打擊技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Nova Skill(?:s| Gems)$", r"所有新星技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Slam Skill(?:s| Gems)$", r"所有重擊技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Grenade Skill(?:s| Gems)$", r"所有榴彈技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Hazard Skill(?:s| Gems)$", r"所有危機物技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Plant Skill(?:s| Gems)$", r"所有植物技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Wind Skill(?:s| Gems)$", r"所有風技能等級 +\1"),
+        (r"^\+([0-9]+) to Level of all Storm Skill(?:s| Gems)$", r"所有風暴技能等級 +\1"),
+        (r"^Convert ([0-9.]+)% of Requirements to Strength$", r"將 \1% 的需求轉化為力量"),
+        (r"^Convert ([0-9.]+)% of Requirements to Dexterity$", r"將 \1% 的需求轉化為敏捷"),
+        (r"^Convert ([0-9.]+)% of Requirements to Intelligence$", r"將 \1% 的需求轉化為智慧"),
+        (
+            r"^Gain ([0-9.]+)% of Damage as Extra Damage of all Elements$",
+            r"獲得 \1% 傷害的額外全元素傷害",
+        ),
+        (
+            r"^Adds ([0-9.]+) to ([0-9.]+) Fire Damage to Attacks against Ignited Enemies$",
+            r"對點燃敵人的攻擊附加 \1 至 \2 火焰傷害",
+        ),
+        (
+            r"^Adds ([0-9.]+) to ([0-9.]+) Fire Damage against Ignited Enemies$",
+            r"對點燃敵人附加 \1 至 \2 火焰傷害",
+        ),
+        (
+            r"^Adds ([0-9.]+) to ([0-9.]+) Cold Damage to Attacks against Chilled Enemies$",
+            r"對冰緩敵人的攻擊附加 \1 至 \2 冰冷傷害",
+        ),
+        (
+            r"^Adds ([0-9.]+) to ([0-9.]+) Cold Damage against Chilled Enemies$",
+            r"對冰緩敵人附加 \1 至 \2 冰冷傷害",
+        ),
+        (
+            r"^Adds ([0-9.]+) to ([0-9.]+) Lightning Damage to Attacks against Shocked Enemies$",
+            r"對感電敵人的攻擊附加 \1 至 \2 閃電傷害",
+        ),
+        (
+            r"^Adds ([0-9.]+) to ([0-9.]+) Lightning Damage against Shocked Enemies$",
+            r"對感電敵人附加 \1 至 \2 閃電傷害",
+        ),
+        (r"^([0-9.]+)% increased Pin Duration$", r"釘身持續時間提高 \1%"),
+        (
+            r"^([0-9.]+)% reduced Effect of Non-Damaging Ailments on you$",
+            r"你身上的非傷害型異常狀態效果減少 \1%",
+        ),
+        (r"^Corrupting will always result in change$", r"汙染必定會造成變化"),
+        (r"^Upgrades a socketed Rune$", r"升級一個鑲嵌的符文"),
+        # PoE2 1.0 augments_1.0.json templates (Round 33: zero ASCII leaks)
+        (r"^([0-9.]+) Mana, no more than once every ([0-9.]+) seconds?$", r"\1 魔力，每 \2 秒最多觸發一次"),
+        (r"^Energy Shield Recharge starts after spending a total of$", r"能量護盾充能於累積消耗以下總量後開始"),
+        (r"^Gain Maximum Energy Shield equal to ([0-9.]+)% of total$", r"獲得等同於總量 \1% 的最大能量護盾"),
+        (r"^Strength Requirements of Equipped Armour Items$", r"已裝備護甲物品的力量需求"),
+        (
+            r"^Gain ([0-9.]+)% of Damage as Extra Damage of a random Element per$",
+            r"每項以下條件獲得 \1% 傷害的額外隨機元素傷害",
+        ),
+        (r"^Rune Socketed in Equipped Items$", r"已裝備物品中鑲嵌的符文"),
+        (r"^Damage of Enemies Hitting you is Unlucky if$", r"敵人擊中你的傷害視為不幸，若"),
+        (r"^your Runic Ward has been damaged Recently$", r"你的符文保護近期曾受到傷害"),
+        (
+            r"^On Hitting an enemy, gains maximum added Cold damage equal to the enemy's Power for ([0-9.]+) seconds?, up to a total of ([0-9.]+)$",
+            r"擊中敵人時，獲得等同於敵人力量的最大附加冰冷傷害，持續 \1 秒，最高 \2",
+        ),
+        (
+            r"^On Hitting an enemy, gains maximum added Lightning damage equal to the enemy's Power for ([0-9.]+) seconds?, up to a total of ([0-9.]+)$",
+            r"擊中敵人時，獲得等同於敵人力量的最大附加閃電傷害，持續 \1 秒，最高 \2",
+        ),
+        (
+            r"^On Hitting an enemy, gains maximum added Lightning damage equal to$",
+            r"擊中敵人時，獲得最大附加閃電傷害，等同於",
+        ),
+        (
+            r"^the enemy's Power for ([0-9.]+) seconds?, up to a total of ([0-9.]+)$",
+            r"敵人的力量，持續 \1 秒，最高 \2",
+        ),
+        (r"^Deflected no Hits Recently$", r"近期未曾偏斜任何擊中"),
+        (r"^\+([0-9]+) Charm Slots?$", r"+\1 護符欄位"),
+        (r"^\+([0-9.]+) [Mm]aximum Life per Level$", r"每級 +\1 最大生命"),
+        (r"^([+-]?[0-9.]+) to Spirit per ([0-9.]+) Levels?$", r"每 \2 級，精魂 \1"),
+        (
+            r"^\+([0-9.]+) to Accuracy Rating per ([0-9.]+) Item Evasion Rating on Equipped Helmet$",
+            r"已裝備頭盔每有 \2 點物品閃避值，+\1 命中值",
+        ),
+        (
+            r"^\+([0-9.]+) to maximum Mana per ([0-9.]+) Item Armour on Equipped Helmet$",
+            r"已裝備頭盔每有 \2 點物品護甲值，+\1 最大魔力",
+        ),
+        (
+            r"^\+([0-9.]+) to Spirit per Idol socketed in your Equipment$",
+            r"裝備中每鑲嵌 1 個魔偶，+\1 精魂",
+        ),
+        (r"^Can have ([0-9]+) additional Crafted Modifiers?$", r"可額外擁有 \1 個工藝詞綴"),
+        (
+            r"^Destroys all Augment Sockets on the item to create a Jewel Socket$",
+            r"摧毀該物品上的所有增幅插槽以創造 1 個珠寶插槽",
+        ),
+        (
+            r"^Other Idols socketed in this item gain the benefits of their Bonded modifiers$",
+            r"鑲嵌於此物品的其他魔偶獲得其命定詞綴的增益",
+        ),
+        (
+            r"^([+-]?[0-9.]+)% to all Maximum Elemental Resistances while on full Runic Ward$",
+            r"滿符文保護時，全部最大元素抗性 \1%",
+        ),
+        (
+            r"^\+([0-9.]+) to Deflection Rating per ([0-9.]+) maximum Runic Ward$",
+            r"每 \2 最大符文保護，+\1 偏斜值",
+        ),
+        (
+            r"^\+([0-9.]+) to Stun Threshold per ([0-9.]+) maximum Runic Ward$",
+            r"每 \2 最大符文保護，+\1 暈眩門檻",
+        ),
+        (
+            r"^([0-9.]+)% increased Energy Shield Recharge Rate per ([0-9.]+) maximum Runic Ward$",
+            r"每 \2 最大符文保護，能量護盾充能率提高 \1%",
+        ),
+        (
+            r"^([0-9.]+)% more Runic Ward Regeneration [Rr]ate per ([0-9.]+)% of maximum Runic Ward lost from Hits Recently, up to ([0-9.]+)% more$",
+            r"近期因擊中每失去 \2% 最大符文保護，符文保護回復率額外提高 \1%，最高額外提高 \3%",
+        ),
+        (r"^([0-9.]+)% reduced Runic Ward Cost Efficiency$", r"符文保護消耗效率降低 \1%"),
+        (r"^([0-9.]+)% increased Runic Ward Cost Efficiency$", r"符文保護消耗效率提高 \1%"),
+        (r"^([0-9.]+)% increased maximum Runic Ward$", r"最大符文保護提高 \1%"),
+        (r"^([0-9.]+)% increased Runic Ward$", r"符文保護提高 \1%"),
+        (
+            r"^([0-9.]+)% increased Runic Ward Regeneration Rate if you've dealt a Critical Hit Recently$",
+            r"若近期造成過暴擊，符文保護回復率提高 \1%",
+        ),
+        (
+            r"^([0-9.]+)% increased Armour and Evasion Rating while on Low Runic Ward$",
+            r"低符文保護時，護甲與閃避值提高 \1%",
+        ),
+        (r"^([0-9.]+)% increased Attack Speed while missing Runic Ward$", r"符文保護未滿時，攻擊速度提高 \1%"),
+        (
+            r"^([0-9.]+)% increased Runic Ward Regeneration Rate while Sprinting$",
+            r"衝刺時，符文保護回復率提高 \1%",
+        ),
+        (r"^All damage taken bypasses Runic Ward$", r"承受的所有傷害皆穿透符文保護"),
+        (
+            r"^Attacks Break Armour equal to ([0-9.]+)% of maximum Runic Ward$",
+            r"攻擊破壞等同於最大符文保護 \1% 的護甲",
+        ),
+        (
+            r"^Attacks spend ([0-9.]+)% of your maximum Runic Ward if possible to gain that much added Physical damage$",
+            r"攻擊若可行則消耗 \1% 最大符文保護，以獲得等量附加物理傷害",
+        ),
+        (
+            r"^Every ([0-9.]+) seconds?, gain Guard equal to ([0-9.]+)% of maximum Runic Ward for ([0-9.]+) seconds?$",
+            r"每 \1 秒，獲得等同於最大符文保護 \2% 的守護，持續 \3 秒",
+        ),
+        (
+            r"^Gain ([0-9.]+)% of maximum Life as Extra maximum Runic Ward$",
+            r"獲得等同於最大生命 \1% 的額外最大符文保護",
+        ),
+        (
+            r"^Gain maximum Runic Ward equal to ([0-9.]+)% of this Weapon's maximum damage$",
+            r"獲得等同於此武器最大傷害 \1% 的最大符文保護",
+        ),
+        (
+            r"^Mana Recovery from Regeneration is also applied to Runic Ward$",
+            r"回復來源的魔力恢復亦套用至符文保護",
+        ),
+        (
+            r"^Minions in your Presence have Onslaught while you are on Low Runic Ward$",
+            r"低符文保護時，你存在範圍內的召喚物擁有猛攻",
+        ),
+        (
+            r"^Recover ([0-9.]+)% of maximum Runic Ward when one of your Reviving Minions is Killed$",
+            r"當你的復甦召喚物之一被擊殺時，回復 \1% 最大符文保護",
+        ),
+        (r"^Regenerate ([0-9.]+) Runic Ward per second$", r"每秒回復 \1 點符文保護"),
+        (r"^Runic Ward Regeneration Rate is doubled$", r"符文保護回復率加倍"),
+        (
+            r"^Spell [Dd]amage Penetrates ([0-9.]+)% of enemy Elemental Resistances while on Low Runic Ward$",
+            r"低符文保護時，法術傷害穿透敵人 \1% 元素抗性",
+        ),
+        (
+            r"^([0-9.]+)% increased Movement Speed while Sprinting per Persistent Minion$",
+            r"每有 1 個常駐召喚物，衝刺時移動速度提高 \1%",
+        ),
+        (r"^([0-9.]+)% increased Guard gained$", r"獲得的守護提高 \1%"),
+        (
+            r"^Gain Guard equal to ([0-9.]+)% of maximum Life for ([0-9.]+) seconds? on taking Savage Hit$",
+            r"承受殘暴擊中時，獲得等同於最大生命 \1% 的守護，持續 \2 秒",
+        ),
+        (r"^Lose ([0-9.]+)% of maximum Life per second while Sprinting$", r"衝刺時每秒失去 \1% 最大生命"),
+        (
+            r"^Sacrifice ([0-9.]+)% of maximum Life to gain that much Guard when you Dodge Roll$",
+            r"閃避翻滾時獻祭 \1% 最大生命，以獲得等量守護",
+        ),
+        (
+            r"^When you stop Sprinting, gain Guard equal to ([0-9.]+)% of maximum Life per second spent Sprinting, up to a maximum of ([0-9.]+)%, for ([0-9.]+) seconds?$",
+            r"停止衝刺時，每衝刺 1 秒獲得等同於最大生命 \1% 的守護，最高 \2%，持續 \3 秒",
+        ),
+        (
+            r"^([0-9.]+)% increased Movement Speed per ([0-9.]+) Spirit, up to a maximum of ([0-9.]+)%$",
+            r"每 \2 精魂，移動速度提高 \1%，最高 \3%",
+        ),
+        (r"^([0-9.]+)% increased effects? of Rage$", r"盛怒效果提高 \1%"),
+        (r"^([0-9.]+)% increased Skill Speed while on Low Mana$", r"貧魔時，技能速度提高 \1%"),
+        (r"^([0-9.]+)% increased Mana Cost Efficiency while on Low Mana$", r"貧魔時，魔力消耗效用提高 \1%"),
+        (r"^([0-9.]+)% increased total Power counted by Warcries$", r"戰吼計算的總力量提高 \1%"),
+        (
+            r"^Every five Rage also grants you ([0-9.]+)% increased Movement Speed$",
+            r"每 5 層盛怒亦使你移動速度提高 \1%",
+        ),
+        (
+            r"^Gain ([0-9]+) Endurance Charges? on reaching Low Life, only once every ([0-9.]+) seconds?$",
+            r"達到貧血時獲得 \1 顆耐力球，每 \2 秒最多觸發一次",
+        ),
+        (
+            r"^Gain ([0-9.]+)% of Damage as Extra Physical Damage per ten percent missing Mana$",
+            r"每失去 10% 魔力，獲得 \1% 傷害的額外物理傷害",
+        ),
+        (
+            r"^([0-9.]+)% chance for Damage of Enemies Hitting you to be Unlucky$",
+            r"敵人擊中你的傷害有 \1% 機率視為不幸",
+        ),
+        (
+            r"^([0-9.]+)% increased Effect of Consecrated Ground you create$",
+            r"你創造的奉獻地面效果提高 \1%",
+        ),
+        (r"^([0-9.]+)% increased Parry Hit Area of Effect$", r"招架擊中效果範圍提高 \1%"),
+        (r"^([0-9.]+)% increased Parry Range$", r"招架範圍提高 \1%"),
+        (
+            r"^([0-9.]+)% chance to Aggravate Bleeding on targets you Critically Hit with Attacks$",
+            r"以攻擊暴擊目標時，有 \1% 機率加劇流血",
+        ),
+        (
+            r"^Critical Hit chance is Lucky against Parried enemies$",
+            r"對受招架敵人的暴擊率視為幸運",
+        ),
+        (
+            r"^Enemies have no Critical Damage Bonus for ([0-9.]+) seconds? after you Blind them$",
+            r"你致盲敵人後，敵人在 \1 秒內沒有暴擊傷害加成",
+        ),
+        (
+            r"^Enemies which are on Full Life cannot Evade your Hits$",
+            r"滿生命的敵人無法閃避你的擊中",
+        ),
+        (
+            r"^Enemies you Critically Hit get ([0-9.]+)% reduced Life Regeneration Rate for ([0-9.]+) seconds?$",
+            r"被你暴擊的敵人生命回復率降低 \1%，持續 \2 秒",
+        ),
+        (
+            r"^Hits against you have no Critical Damage Bonus while on Consecrated Ground$",
+            r"處於奉獻地面時，對你的擊中沒有暴擊傷害加成",
+        ),
+        (
+            r"^Targets that are Blinded, Maimed, and Bleeding cannot Evade your Hits$",
+            r"被致盲、癱瘓且流血的目標無法閃避你的擊中",
+        ),
+        (
+            r"^([0-9.]+)% increased Damage per each different Companion in your Presence$",
+            r"存在範圍內每有 1 種不同夥伴，傷害提高 \1%",
+        ),
+        (
+            r"^A random Skill that requires Glory generates ([0-9.]+)% of its maximum Glory when your Marks Activate$",
+            r"當你的印記觸發時，隨機 1 個需要榮耀的技能生成其最大榮耀的 \1%",
+        ),
+        (r"^Allies in your Presence share Charges with you$", r"你存在範圍內的友軍與你共享充能球"),
+        (
+            r"^Banners also grant ([0-9.]+)% of Life Regenerated per second to affected targets$",
+            r"鬥旗亦使受影響目標每秒回復 \1% 生命",
+        ),
+        (
+            r"^Companions deal ([0-9.]+)% more Damage for each different type of dead Companion you have$",
+            r"每有 1 種不同類型的陣亡夥伴，夥伴造成 \1% 更多傷害",
+        ),
+        (
+            r"^Companions gain Onslaught for ([0-9.]+) seconds? on Hitting your Marked targets$",
+            r"夥伴擊中你印記的目標時獲得猛攻，持續 \1 秒",
+        ),
+        (
+            r"^Companions in your Presence Gain ([0-9.]+)% of Damage as Extra Damage of a random Element$",
+            r"你存在範圍內的夥伴獲得 \1% 傷害的額外隨機元素傷害",
+        ),
+        (r"^Curse zones erupt after ([0-9.]+)% reduced delay$", r"詛咒區域爆發延遲減少 \1%"),
+        (
+            r"^Gain Onslaught for ([0-9.]+) seconds? when your Marks Activate$",
+            r"當你的印記觸發時，獲得猛攻，持續 \1 秒",
+        ),
+        (
+            r"^One of your Persistent Minions revives when an Offering expires$",
+            r"奉獻結束時，你的 1 個常駐召喚物復甦",
+        ),
+        (
+            r"^Plants have a ([0-9.]+)% chance to immediately Overgrow when they enter your Presence for the first time$",
+            r"植物首次進入你的存在範圍時，有 \1% 機率立即過度生長",
+        ),
+        (
+            r"^Recover ([0-9.]+)% of [Mm]aximum Mana when you collect a Remnant$",
+            r"收集痕跡時回復 \1% 最大魔力",
+        ),
+        (
+            r"^Recover ([0-9.]+)% of [Mm]aximum Life when one of your Minions is Revived$",
+            r"當你的召喚物之一復甦時，回復 \1% 最大生命",
+        ),
+        (
+            r"^Skills have ([0-9.]+)% chance to not remove Charges but still count as consuming them$",
+            r"技能有 \1% 機率不移除充能球，但仍視為消耗它們",
+        ),
+        (
+            r"^You Recoup ([0-9.]+)% of Damage taken by your Offerings as Life$",
+            r"你的奉獻承受的 \1% 傷害補償為你的生命",
+        ),
+        (
+            r"^Your Energy Shield Recharge starts when your Minions are Revived by the timer$",
+            r"當你的召喚物經由計時復甦時，你的能量護盾開始充能",
+        ),
+        (
+            r"^([0-9.]+)% of Chaos Damage from Hits taken as Damage of a random Element$",
+            r"擊中承受的 \1% 混沌傷害改為隨機元素傷害",
+        ),
+        (
+            r"^Gain ([0-9.]+)% of Damage as Extra Damage of a random Element$",
+            r"獲得 \1% 傷害的額外隨機元素傷害",
+        ),
+        (
+            r"^Gain ([0-9]+) Druidic Prowess when you Heavy Stun a Rare or Unique Enemy$",
+            r"當你沉重暈眩稀有或傳奇敵人時，獲得 \1 德魯伊之賦",
+        ),
+        (r"^Iron Reflexes$", r"霸體"),
+        (r"^Knocks Enemies Back on Hit$", r"擊中時擊退敵人"),
+        (r"^Leeches ([0-9.]+)% of maximum Life when you Cast a Spell$", r"施放法術時偷取 \1% 最大生命"),
+        (r"^Raven-Touched$", r"渡鴉觸碰"),
+        (
+            r"^Rolls only the minimum or maximum Damage value for Physical Damage$",
+            r"物理傷害僅骰出最小值或最大值",
+        ),
+        (r"^Can roll Berserking modifiers$", r"可骰出狂戰詞綴"),
+        (r"^Can roll Chronomancy modifiers$", r"可骰出時空法術詞綴"),
+        (r"^Can roll Decay modifiers$", r"可骰出衰敗詞綴"),
+        (r"^Can roll Destruction modifiers$", r"可骰出毀滅詞綴"),
+        (r"^Can roll Marksman modifiers$", r"可骰出神射詞綴"),
+        (r"^Can roll Soul modifiers$", r"可骰出靈魂詞綴"),
+        (
+            r"^Transforms all Cold and Lightning modifiers on the item into equivalent Fire modifiers$",
+            r"將此物品上的所有冰冷與閃電詞綴轉化為等效火焰詞綴",
+        ),
+        (
+            r"^Transforms all Fire and Cold modifiers on the item into equivalent Lightning modifiers$",
+            r"將此物品上的所有火焰與冰冷詞綴轉化為等效閃電詞綴",
+        ),
+        (
+            r"^Transforms all Fire, Cold and Lightning modifiers on the item into equivalent Chaos modifiers$",
+            r"將此物品上的所有火焰、冰冷與閃電詞綴轉化為等效混沌詞綴",
+        ),
+        (
+            r"^When socketed, transforms all Fire and Lightning modifiers to equivalent Cold modifiers$",
+            r"鑲嵌時，將所有火焰與閃電詞綴轉化為等效冰冷詞綴",
+        ),
+        # Desecrated & Essence modifiers (PoE2 1.0 poe2db.tw/tw/)
+        (
+            r"^Skills have ([0-9.]+)% chance to not remove Elemental Infusions but still count as consuming them if you've lost an Archon Buff in the past ([0-9.]+) seconds?$",
+            r"若你在過去 \2 秒內失去執政官增益，技能有 \1% 機率不移除元素灌注，但仍視為消耗它們",
+        ),
+        (
+            r"^Projectiles deal ([0-9.]+)% increased Damage with Hits against Enemies within ([0-9.]+)m$",
+            r"增加 \1% 投射物對距離 \2 公尺內的敵人造成的擊中傷害",
+        ),
+        (
+            r"^Projectiles have ([0-9.]+)% increased Critical Damage Bonus against Enemies within ([0-9.]+)m$",
+            r"增加 \1% 投射物對 \2 公尺內敵人的暴擊傷害加成",
+        ),
+        (
+            r"^Projectiles deal ([0-9.]+)% increased Damage with Hits against Enemies further than ([0-9.]+)m$",
+            r"增加 \1% 投射物對距離超過 \2 公尺的敵人造成的擊中傷害",
+        ),
+        (
+            r"^Projectiles have ([0-9.]+)% increased Critical Hit Chance against Enemies further than ([0-9.]+)m$",
+            r"增加 \1% 投射物對距離超過 \2 公尺的敵人暴擊率",
+        ),
+        (
+            r"^([0-9.]+)% chance to gain Onslaught on Killing Hits with this Weapon$",
+            r"以此武器擊中且為最後一擊時，有 \1% 機率獲得猛攻",
+        ),
+        (
+            r"^([0-9.]+)% increased Damage with Bow Skills$",
+            r"增加 \1% 弓技能的傷害",
+        ),
+        (
+            r"^On Corruption, Item gains two Enchantments$",
+            r"物品受腐化時，獲得兩個附魔",
+        ),
     )
 )
 
 
 _MOD_REDUCED_SURR_RE = re.compile(r"^(-?[0-9.]+)% reduced Attack Damage while Surrounded$")
+_RUNIC_WARD_BASE_LINE_RE = re.compile(
+    r"^(?:(.+?)\s+)?((?:Runemastered|Runeforged)\s+.+?)\s+Runic Ward:\s*([0-9]+)(?:\s+Requires:\s*(.+))?$"
+)
 
 
 @functools.lru_cache(maxsize=4096)
-def _loc_mod_line(line: str, locale: ExportLocale) -> str:
-    """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
+def _loc_mod_line_strict(line: str, locale: ExportLocale) -> str:
+    """Exact regex/template translation without word-level fallback (used first by ``_loc_jewel_line``)."""
     s = line.strip()
     if _is_hidden_datamine_line(s):
         return ""
@@ -1253,9 +1973,22 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     m_gs_lv = _MOD_GS_LV_RE.match(s)
     if m_gs_lv:
         return f"賦予技能：等級 {m_gs_lv.group(1)} {_loc_skill(m_gs_lv.group(2).strip(), locale)}"
-    m_gs = _MOD_GS_RE.match(s)
-    if m_gs:
+    if m_gs := _MOD_GS_RE.match(s):
         return f"賦予技能：{_loc_skill(m_gs.group(1).strip(), locale)}"
+    if m_rw := _RUNIC_WARD_BASE_LINE_RE.match(s):
+        _rw_parts: list[str] = []
+        if m_rw.group(1):
+            _rw_parts.append(_loc_mod_line_strict(m_rw.group(1).strip(), locale))
+        _rw_parts.append(_loc_base(m_rw.group(2).strip(), locale))
+        _rw_parts.append(f"符文保護：{m_rw.group(3)}")
+        if m_rw.group(4):
+            _req = m_rw.group(4).strip()
+            _req = re.sub(r"\bLevel\s+([0-9]+)", r"等級 \1", _req)
+            _req = re.sub(r"\b([0-9]+)\s+Str\b", r"\1 力量", _req)
+            _req = re.sub(r"\b([0-9]+)\s+Dex\b", r"\1 敏捷", _req)
+            _req = re.sub(r"\b([0-9]+)\s+Int\b", r"\1 智慧", _req)
+            _rw_parts.append(f"需求：{_req}")
+        return " ".join(_rw_parts)
     if m_dual_res := _MOD_DUAL_RES_RE.match(s):
         return f"+{m_dual_res.group(1)}% {_ZH_ELE[m_dual_res.group(2)]}與{_ZH_ELE[m_dual_res.group(3)]}抗性"
     if m_dual_attr := _MOD_DUAL_ATTR_RE.match(s):
@@ -1263,12 +1996,55 @@ def _loc_mod_line(line: str, locale: ExportLocale) -> str:
     if m_extra := _MOD_EXTRA_DMG_RE.match(s):
         src_prefix = f"{_ZH_ELE[m_extra.group(2).strip()]}" if m_extra.group(2) else ""
         return f"獲得 {m_extra.group(1)}% {src_prefix}傷害的額外{_ZH_ELE[m_extra.group(3)]}傷害"
+    if s.startswith("Mageblood Legacy (") and "): " in s:
+        _mb_m = re.match(r"^Mageblood Legacy \(([^)]+)\): (.+)$", s)
+        if _mb_m:
+            _mb_type = _mb_m.group(1).strip()
+            _mb_body = _mb_m.group(2).strip()
+            _mb_map = {
+                "Amethyst": "紫晶",
+                "Basalt": "玄武岩",
+                "Bismuth": "鉍金",
+                "Diamond": "鑽石",
+                "Gold": "黃金",
+                "Granite": "花崗岩",
+                "Jade": "翠玉",
+                "Quicksilver": "水銀",
+                "Ruby": "紅寶石",
+                "Sapphire": "藍寶石",
+                "Silver": "白銀",
+                "Stibnite": "輝銻",
+                "Sulphur": "硫磺",
+                "Topaz": "黃寶石",
+                "Sulphur Ground": "硫磺奉獻地面",
+                "Ruby MaxRes": "紅寶石最大抗性",
+                "Sapphire MaxRes": "藍寶石最大抗性",
+                "Topaz MaxRes": "黃寶石最大抗性",
+            }
+            _mb_zh = _mb_map.get(_mb_type, _mb_type)
+            return f"魔血傳承（{_mb_zh}）：{_loc_mod_line_strict(_mb_body, locale)}"
     for pat, repl in _MOD_PATTERNS_ZH:
         m = pat.match(s)
         if m:
             return m.expand(repl)
     if (via_tmpl := _loc_via_mod_templates(s)) is not None:
         return via_tmpl
+    return s
+
+
+@functools.lru_cache(maxsize=4096)
+def _loc_mod_line(line: str, locale: ExportLocale) -> str:
+    """Translate PoE2DB item affix stat line cleanly into zh_TW without leaving raw English stat names."""
+    strict = _loc_mod_line_strict(line, locale)
+    s = line.strip()
+    if locale != "zh_TW" or strict != s:
+        return strict
+    # Translate remaining non-bracketed mod lines cleanly so no raw English leaks into zh_TW pools.
+    if "[" not in s and "]" not in s:
+        out_fb = s
+        for pat_w, zh_w in _JEWEL_FALLBACK_WORD_PATS:
+            out_fb = pat_w.sub(zh_w, out_fb)
+        return out_fb
     return s
 
 
@@ -1394,6 +2170,33 @@ _JEWEL_PLUS_SKILL_LV_RE = re.compile(r"^\+(\d+) to Level of all (.+) Skills$")
 _JEWEL_RADIUS_ALSO_GRANT_RE = re.compile(r"^(Small|Notable) Passive Skills in Radius also grant (.+)$")
 _JEWEL_RADIUS_EFFECT_RE = re.compile(r"^([0-9.]+)% increased Effect of (Small|Notable) Passive Skills in Radius$")
 _JEWEL_ALLOCATES_RE = re.compile(r"^Allocates (.+)$")
+_ZH_TIMELESS_LEADERS: dict[str, str] = {
+    "Vorana": "沃拉娜",
+    "Medved": "梅德偉",
+    "Olroth": "奧爾羅斯",
+    "Amanamu": "阿姆那姆",
+    "Kulemak": "骷髏馬克",
+    "Kurgal": "柯戈",
+    "Tecrod": "特克羅德",
+    "Ulaman": "烏拉曼",
+}
+_ZH_BASE_CLASSES: dict[str, str] = {
+    "Warrior": "戰士",
+    "Ranger": "遊俠",
+    "Sorceress": "女術者",
+    "Mercenary": "傭兵",
+    "Templar": "聖堂武僧",
+    "Shadow": "暗影刺客",
+    "Monk": "僧侶",
+    "Witch": "女巫",
+    "Huntress": "女獵人",
+    "Druid": "德魯伊",
+    "Duelist": "決鬥者",
+}
+_JEWEL_HEROIC_TRAGEDY_RE = re.compile(r"^Remembrancing (\d+) songworthy deeds by the line of (.+)$")
+_JEWEL_UNDYING_HATE_RE = re.compile(r"^Glorifying the defilement of (\d+) souls in tribute to (.+)$")
+_JEWEL_SPLIT_PERS_RE = re.compile(r"^Can Allocate Passive Skills from the (.+?)'s starting point$")
+_JEWEL_VOICES_RE = re.compile(r"^Allocates (\d+) Sinister Jewel sockets?$")
 _JEWEL_FROM_NOTHING_NAME_RE = re.compile(r"^From Nothing\s*\((.+)\)$")
 _JEWEL_ALLOCATED_VIA_FN_RE = re.compile(r"^Allocated via From Nothing\s*\((.+)\)$")
 _JEWEL_ALLOCATED_VIA_CM_RE = re.compile(r"^Allocated via Controlled Metamorphosis\s*\((.+?)\s*Ring\)$")
@@ -1419,7 +2222,7 @@ _JEWEL_WGRP_RE = re.compile(
 _JEWEL_INC_POOL_RE = re.compile(r"^([0-9.]+)% increased maximum (Life|Mana|Energy Shield)$")
 _JEWEL_INC_ATTR_RE = re.compile(r"^([0-9.]+)% increased (Strength|Dexterity|Intelligence)$")
 _JEWEL_MAX_RES_RE = re.compile(r"^\+([0-9.]+)% to Maximum (Fire|Cold|Lightning|Chaos) Resistance$")
-_JEWEL_RECOVER_KILL_RE = re.compile(r"^Recover ([0-9.]+)% of (Life|Mana|Energy Shield) on Kill$")
+_JEWEL_RECOVER_KILL_RE = re.compile(r"^Recover ([0-9.]+)% of (maximum )?(Life|Mana|Energy Shield) on Kill$")
 _JEWEL_PEN_RES_RE = re.compile(r"^Penetrates ([0-9.]+)% (Fire|Cold|Lightning|Elemental) Resistance$")
 _JEWEL_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pat), repl)
@@ -1475,12 +2278,113 @@ _JEWEL_PATTERNS_ZH: tuple[tuple[re.Pattern[str], str], ...] = tuple(
             r"^([0-9.]+)% increased Effect of Corrupted Magic Jewels$",
             r"已汙染魔法珠寶效果提高 \1%",
         ),
+        (r"^You cannot be Maimed$", r"你無法被癱瘓"),
+        (r"^You cannot be Hindered$", r"你無法被阻礙"),
+        (r"^You cannot be Blinded$", r"你無法被致盲"),
+        (r"^([0-9.]+)% increased Shade Duration$", r"暗影持續時間提高 \1%"),
     )
 )
+_JEWEL_GRANTS_RE = re.compile(r"^Grants (.+)$", re.IGNORECASE)
+_ZH_AFFINITY_TIERS: dict[str, str] = {
+    "lesser": "次級",
+    "moderate": "中級",
+    "greater": "高級",
+}
+_ZH_AFFINITY_MID: dict[str, str] = {
+    "adjuration": "祈願",
+    "aegis": "神禦",
+    "agility": "靈巧",
+    "alacrity": "迅捷",
+    "anemia": "貧血",
+    "anima": "靈魂",
+    "arcana": "奧術",
+    "arctic": "極寒",
+    "assault": "強襲",
+    "bastion": "堡壘",
+    "berserk": "狂戰",
+    "bewitchment": "巫惑",
+    "boast": "自傲",
+    "bond": "羈絆",
+    "charged": "充能",
+    "conduction": "傳導",
+    "crushing": "粉碎",
+    "defiance": "頑抗",
+    "dispersion": "散逸",
+    "elusion": "閃躲",
+    "enhancement": "強化",
+    "entropy": "熵能",
+    "flow": "流轉",
+    "fulmination": "雷霆",
+    "gelid": "冰封",
+    "glacial": "冰河",
+    "horde": "軍團",
+    "hunger": "飢渴",
+    "idolatry": "崇拜",
+    "impact": "衝擊",
+    "infernal": "煉獄",
+    "influence": "影響",
+    "initiative": "先機",
+    "insulation": "絕緣",
+    "lancing": "穿刺",
+    "leadership": "統帥",
+    "liturgy": "儀典",
+    "marksman": "神射",
+    "menace": "威脅",
+    "molten": "熔融",
+    "monument": "紀念碑",
+    "morale": "士氣",
+    "order": "秩序",
+    "osteomancy": "骨術",
+    "principle": "法則",
+    "reaper": "收割",
+    "resilience": "韌性",
+    "root": "根源",
+    "ruination": "毀滅",
+    "sanguimancy": "血術",
+    "satiety": "飽足",
+    "scorching": "灼熱",
+    "siege": "圍城",
+    "skulking": "潛行",
+    "slinger": "投擲",
+    "static": "靜電",
+    "subdual": "壓制",
+    "thirst": "渴望",
+    "tumble": "翻滾",
+    "vigour": "活力",
+    "virulence": "劇毒",
+    "viscera": "內臟",
+    "vitae": "生機",
+    "wasting": "凋零",
+    "welling": "湧動",
+}
 # CRITICAL: preserve exact sequential order (e.g. "being" -> "" affects word boundaries of subsequent words).
 _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(rf"\b{re.escape(en_w)}\b", re.IGNORECASE), zh_w)
     for en_w, zh_w in (
+        # Multi-word phrases FIRST so single-word rules never shadow or split them.
+        ("for each", "每"),
+        ("when a Charm is used", "使用護符時"),
+        ("if you've used a Life Flask", "若你使用過生命藥劑"),
+        ("dealt a Melee Hit", "造成近戰擊中"),
+        ("in the past eight seconds", "在過去 8 秒內"),
+        ("in the past 10 seconds", "在過去 10 秒內"),
+        ("while at least", "當至少有"),
+        ("while on", "處於"),
+        ("while at", "處於"),
+        ("fire two", "發射兩發"),
+        ("near", "附近的"),
+        ("two", "兩"),
+        ("Rare and Unique Enemies", "稀有與傳奇敵人"),
+        ("all Elemental Resistances", "全元素抗性"),
+        ("Physical Damage Reduction", "物理傷害減免"),
+        ("Cooldown Recovery Rate", "冷卻回復速度"),
+        ("Critical Damage Bonus", "暴擊傷害加成"),
+        ("Attack and Cast Speed", "攻擊與施法速度"),
+        ("Critical Hit Chance", "暴擊率"),
+        ("Area of Effect", "效果範圍"),
+        ("Damage Penetrates", "傷害穿透"),
+        ("Elemental Ailment", "元素異常狀態"),
+        ("Damaging Ailments", "傷害型異常狀態"),
         ("Physical Damage", "物理傷害"),
         ("Elemental Damage", "元素傷害"),
         ("Chaos Damage", "混沌傷害"),
@@ -1490,22 +2394,77 @@ _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ("Attack Damage", "攻擊傷害"),
         ("Melee Damage", "近戰傷害"),
         ("Attack Speed", "攻擊速度"),
+        ("Cast Speed", "施法速度"),
         ("Skill Speed", "技能速度"),
+        ("Use Speed", "使用速度"),
+        ("Projectile Speed", "投射物速度"),
         ("Movement Speed", "移動速度"),
-        ("Critical Hit Chance", "暴擊率"),
-        ("Critical Damage Bonus", "暴擊傷害加成"),
         ("Energy Shield", "能量護盾"),
         ("Evasion Rating", "閃避值"),
         ("Accuracy Rating", "命中值"),
-        ("Area of Effect", "效果範圍"),
-        ("Cooldown Recovery Rate", "冷卻回復速度"),
+        ("Global Defences", "全域防禦"),
         ("Maximum Life", "最大生命"),
-        ("maximum Life", "最大生命"),
         ("Maximum Mana", "最大魔力"),
-        ("maximum Mana", "最大魔力"),
-        ("Rare and Unique Enemies", "稀有與傳奇敵人"),
+        ("Maximum Spirit", "最大精魂"),
+        ("Critical Hit", "暴擊"),
+        ("Meta Skills", "主要技能"),
+        ("Sand Disks", "沙盤"),
+        ("Sand Disk", "沙盤"),
         ("Two Handed", "雙手"),
         ("One Handed", "單手"),
+        ("on Killing", "擊殺時"),
+        ("on Enemies", "於敵人身上"),
+        ("on Kill", "擊殺時"),
+        ("on Hit", "擊中時"),
+        ("on Block", "格擋時"),
+        ("you have", "你擁有"),
+        ("haven't", "未曾"),
+        ("you've", "你已"),
+        ("Abyssal Wasting", "深淵凋零"),
+        ("Buried Blades", "埋葬之刃"),
+        ("Buried Blade", "埋葬之刃"),
+        ("Puppet Master", "傀儡大師"),
+        ("Arcane Surge", "秘能波動"),
+        ("Archon of Undeath", "不死執政官"),
+        ("Unholy Might", "穢邪之力"),
+        ("Ready Stance", "就緒架勢"),
+        ("Corrupted Blood", "腐化之血"),
+        ("Dodge Roll", "閃避翻滾"),
+        ("Light Radius", "照亮範圍"),
+        ("Weapon Swap", "武器切換"),
+        ("Warcry Buff Effect", "戰吼增益效果"),
+        ("Life Cost Efficiency", "生命消耗效率"),
+        ("Mana Cost Efficiency", "魔力消耗效率"),
+        ("Cost Efficiency", "消耗效率"),
+        ("Reservation Efficiency", "保留效率"),
+        ("Attribute Requirements", "能力值需求"),
+        ("Deflection Rating", "偏折值"),
+        ("Melee Splash", "近戰擴散"),
+        ("are transformed to apply to", "轉化為套用至"),
+        ("in Radius", "範圍內"),
+        ("Upgrades Radius to Very Large", "範圍升級為極大型"),
+        ("Increases and Reductions to", "提高與減少的"),
+        ("Full Energy Shield", "滿能量護盾"),
+        ("Full Life", "滿生命"),
+        ("Full Mana", "滿魔力"),
+        ("Low Life", "低血量"),
+        ("Low Mana", "貧魔"),
+        ("Item gains", "物品獲得"),
+        ("Bow Skills", "弓技能"),
+        ("Heavy Stun", "重度暈眩"),
+        ("Power Charges", "暴擊球"),
+        ("Power Charge", "暴擊球"),
+        ("Frenzy Charge", "狂怒球"),
+        ("Endurance Charge", "耐力球"),
+        ("Elemental Infusion", "元素灌注"),
+        ("Cold Infusion", "冰冷灌注"),
+        ("Fire Infusion", "火焰灌注"),
+        ("Lightning Infusion", "閃電灌注"),
+        ("Command Skill", "指揮技能"),
+        ("Mace Slam", "鎚類重擊"),
+        ("Prefix Modifier", "前綴詞綴"),
+        ("Suffix Modifier", "後綴詞綴"),
+        # Single-word rules (deduplicated case-insensitively).
         ("Armour", "護甲值"),
         ("Evasion", "閃避"),
         ("Resistances", "抗性"),
@@ -1526,7 +2485,9 @@ _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ("Attack", "攻擊"),
         ("Hits", "擊中"),
         ("Hit", "擊中"),
+        ("Damaging", "傷害型"),
         ("Ailments", "異常狀態"),
+        ("Ailment", "異常狀態"),
         ("Damage", "傷害"),
         ("increased", "提高"),
         ("reduced", "減少"),
@@ -1549,6 +2510,7 @@ _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ("Chance", "機率"),
         ("Duration", "持續時間"),
         ("Magnitude", "幅度"),
+        ("Magnitudes", "幅度"),
         ("Recovery", "回復"),
         ("Regeneration", "回復"),
         ("Recharge", "充能"),
@@ -1560,6 +2522,8 @@ _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ("Dexterity", "敏捷"),
         ("Intelligence", "智慧"),
         ("Attributes", "能力值"),
+        ("Attribute", "能力值"),
+        ("attr", "能力值"),
         ("Stun", "暈眩"),
         ("Threshold", "門檻"),
         ("Block", "格擋"),
@@ -1589,6 +2553,7 @@ _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ("Passive", "天賦"),
         ("Notable", "核心"),
         ("grant", "賦予"),
+        ("Grants", "賦予"),
         ("also", "亦"),
         ("without", "無需"),
         ("being", ""),
@@ -1606,7 +2571,364 @@ _JEWEL_FALLBACK_WORD_PATS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         ("Buildup", "累積"),
         ("Cost", "消耗"),
         ("gained", "獲得"),
-        ("used", "消耗"),
+        ("used", "使用"),
+        ("Maximum", "最大"),
+        ("Critical", "暴擊"),
+        ("Shades", "暗影"),
+        ("Shade", "暗影"),
+        ("Global", "全域"),
+        ("Elemental", "元素"),
+        ("Physical", "物理"),
+        ("Lightning", "閃電"),
+        ("Cold", "冰冷"),
+        ("Fire", "火焰"),
+        ("Chaos", "混沌"),
+        ("Spell", "法術"),
+        ("Spells", "法術"),
+        ("Minions", "召喚物"),
+        ("Minion", "召喚物"),
+        ("Companions", "夥伴"),
+        ("Companion", "夥伴"),
+        ("Totem", "圖騰"),
+        ("Traps", "陷阱"),
+        ("Trap", "陷阱"),
+        ("Hazards", "危機物"),
+        ("Hazard", "危機物"),
+        ("Offerings", "奉獻"),
+        ("Offering", "奉獻"),
+        ("Banners", "戰旗"),
+        ("Banner", "戰旗"),
+        ("Mark", "印記"),
+        ("Curses", "詛咒"),
+        ("Curse", "詛咒"),
+        ("Charms", "護符"),
+        ("Charm", "護符"),
+        ("Projectiles", "投射物"),
+        ("Projectile", "投射物"),
+        ("Quarterstaves", "細杖"),
+        ("Crossbows", "十字弓"),
+        ("Spears", "長矛"),
+        ("Bows", "弓"),
+        ("Maces", "鎚"),
+        ("Fissure", "裂縫"),
+        ("Crystal", "水晶"),
+        ("Plant", "植物"),
+        ("Ice", "冰霜"),
+        ("Fragment", "碎片"),
+        ("Focus", "法器"),
+        ("Activation", "啟動"),
+        ("active", "啟用"),
+        ("Add", "附加"),
+        ("additional", "額外"),
+        ("Aggravate", "加劇"),
+        ("all", "所有"),
+        ("an", "一個"),
+        ("a", "一個"),
+        ("and", "與"),
+        ("another", "另一個"),
+        ("applied", "施加於"),
+        ("been", "曾"),
+        ("Blinded", "致盲"),
+        ("Blind", "致盲"),
+        ("Broken", "破壞"),
+        ("cannot", "無法"),
+        ("be", "被"),
+        ("Cast", "施放"),
+        ("Chain", "連鎖"),
+        ("Chill", "冰緩"),
+        ("Consumed", "消耗"),
+        ("consuming", "消耗"),
+        ("Corpse", "屍體"),
+        ("create", "創造"),
+        ("Culling", "撲殺"),
+        ("deal", "造成"),
+        ("dealt", "造成"),
+        ("Debuffs", "減益效果"),
+        ("Distance", "距離"),
+        ("eight", "八"),
+        ("ele", "元素"),
+        ("Empowered", "強化"),
+        ("energy", "能量"),
+        ("expire", "消逝"),
+        ("Exposure", "曝曬"),
+        ("extract", "提取"),
+        ("for", "持續"),
+        ("Forking", "分裂"),
+        ("Fully", "完全"),
+        ("generation", "產生"),
+        ("Glory", "榮耀"),
+        ("half", "一半"),
+        ("Hindered", "阻礙"),
+        ("if", "若"),
+        ("in", "於"),
+        ("Instant", "立即"),
+        ("is", "為"),
+        ("Killing", "擊殺"),
+        ("Kill", "擊殺"),
+        ("Knockback", "擊退"),
+        ("Lucky", "幸運"),
+        ("Maimed", "癱瘓"),
+        ("Meta", "主要"),
+        ("moving", "移動"),
+        ("of", "的"),
+        ("on", "於"),
+        ("or", "或"),
+        ("Parrying", "招架"),
+        ("past", "過去"),
+        ("Penetrates", "穿透"),
+        ("Poisoned", "中毒"),
+        ("Potency", "效用"),
+        ("Rare", "稀有"),
+        ("Rearm", "重裝"),
+        ("Recently", "近期"),
+        ("Recover", "回復"),
+        ("Reduction", "減免"),
+        ("refund", "返還"),
+        ("regen", "回復"),
+        ("Regenerate", "回復"),
+        ("Sand", "沙"),
+        ("seconds", "秒"),
+        ("Second", "秒"),
+        ("Shapeshifted", "變形"),
+        ("Slowing", "緩速"),
+        ("Speed", "速度"),
+        ("Spent", "消耗"),
+        ("Strike", "打擊"),
+        ("Stunned", "暈眩"),
+        ("Surpassing", "超越"),
+        ("targets", "目標"),
+        ("terrain", "地形"),
+        ("the", "該"),
+        ("Thorns", "荊棘"),
+        ("throwing", "投擲"),
+        ("Abyssal", "深淵"),
+        ("activate", "觸發"),
+        ("affecting", "影響"),
+        ("aftershock", "餘震"),
+        ("allies", "友軍"),
+        ("allowed", "允許"),
+        ("ambushing", "伏擊"),
+        ("anaemia", "貧血"),
+        ("any", "任意"),
+        ("apply", "套用"),
+        ("arcane", "秘能"),
+        ("archon", "執政官"),
+        ("are", "為"),
+        ("arrows", "箭矢"),
+        ("as", "作為"),
+        ("at", "於"),
+        ("aura", "光環"),
+        ("away", "以外"),
+        ("axes", "斧類"),
+        ("ballista", "弩砲"),
+        ("before", "之前"),
+        ("blades", "刃"),
+        ("blade", "刃"),
+        ("blocked", "格擋的"),
+        ("blocking", "格擋時"),
+        ("blood", "鮮血"),
+        ("buffs", "增益"),
+        ("buff", "增益"),
+        ("build", "累積"),
+        ("buried", "埋葬"),
+        ("burning", "燃燒"),
+        ("by", "由"),
+        ("can", "可"),
+        ("cause", "引起"),
+        ("channelling", "引導"),
+        ("charge", "充能球"),
+        ("circle", "環形"),
+        ("collected", "收集"),
+        ("collecting", "收集"),
+        ("combo", "連擊"),
+        ("command", "指揮"),
+        ("consume", "消耗"),
+        ("containing", "鑲嵌"),
+        ("cooldown", "冷卻"),
+        ("corrupted", "已汙染"),
+        ("count", "視為"),
+        ("crossbow", "十字弓"),
+        ("dagger", "匕首"),
+        ("daze", "暈眩"),
+        ("dealing", "造成"),
+        ("debilitate", "衰弱"),
+        ("decay", "腐蝕"),
+        ("deflected", "偏折的"),
+        ("deflection", "偏折"),
+        ("different", "不同"),
+        ("dodge", "閃避"),
+        ("double", "加倍"),
+        ("during", "期間"),
+        ("echoed", "迴響"),
+        ("efficiency", "效率"),
+        ("emerald", "翠綠寶石"),
+        ("empties", "消退"),
+        ("endurance", "耐力"),
+        ("equal", "等於"),
+        ("equipment", "裝備"),
+        ("every", "每"),
+        ("expend", "消耗"),
+        ("expires", "結束"),
+        ("explode", "爆炸"),
+        ("extra", "額外"),
+        ("fired", "射出"),
+        ("fissures", "裂縫"),
+        ("flails", "鏈枷"),
+        ("fork", "分裂"),
+        ("frenzy", "狂怒"),
+        ("frequency", "頻率"),
+        ("frozen", "冰凍"),
+        ("full", "滿"),
+        ("further", "更遠"),
+        ("gems", "寶石"),
+        ("gigantic", "巨大化"),
+        ("grenades", "榴彈"),
+        ("grenade", "榴彈"),
+        ("heavy", "重度"),
+        ("herald", "捷"),
+        ("immediate", "立即"),
+        ("immobilisation", "定身"),
+        ("impales", "穿刺"),
+        ("incision", "切創"),
+        ("increases", "提高"),
+        ("increasing", "提高"),
+        ("infusions", "灌注"),
+        ("infusion", "灌注"),
+        ("instead", "改為"),
+        ("inverted", "反轉"),
+        ("invocated", "祈禱"),
+        ("jewels", "珠寶"),
+        ("jewel", "珠寶"),
+        ("killed", "擊殺的"),
+        ("leeched", "偷取"),
+        ("light", "照亮"),
+        ("limit", "上限"),
+        ("loss", "流失"),
+        ("lost", "失去"),
+        ("mace", "鎚"),
+        ("marked", "印記的"),
+        ("master", "大師"),
+        ("metres", "公尺"),
+        ("might", "之力"),
+        ("modifier", "詞綴"),
+        ("monster", "怪物"),
+        ("much", "多"),
+        ("not", "不"),
+        ("number", "數量"),
+        ("once", "一次"),
+        ("over", "持續"),
+        ("penalty", "懲罰"),
+        ("penetrate", "穿透"),
+        ("period", "期間"),
+        ("pierce", "穿透"),
+        ("poisons", "中毒"),
+        ("poison", "中毒"),
+        ("power", "力量"),
+        ("prefixes", "前綴"),
+        ("prefix", "前綴"),
+        ("prevent", "防止"),
+        ("puppet", "傀儡"),
+        ("quarter", "四分之一"),
+        ("random", "隨機"),
+        ("range", "範圍"),
+        ("rating", "值"),
+        ("readied", "就緒"),
+        ("ready", "就緒"),
+        ("reductions", "減少"),
+        ("reload", "裝填"),
+        ("remnants", "殘餘"),
+        ("remnant", "殘餘"),
+        ("remove", "移除"),
+        ("requirements", "需求"),
+        ("requires", "需要"),
+        ("reservation", "保留"),
+        ("retain", "保留"),
+        ("revived", "復甦"),
+        ("rolled", "翻滾"),
+        ("roll", "翻滾"),
+        ("ruby", "紅寶石"),
+        ("same", "相同"),
+        ("sapphire", "藍寶石"),
+        ("sealed", "封印"),
+        ("seals", "封印"),
+        ("seal", "封印"),
+        ("slam", "重擊"),
+        ("slower", "減慢"),
+        ("socketed", "鑲嵌"),
+        ("socket", "插槽"),
+        ("soul", "靈魂"),
+        ("spectres", "幽魂"),
+        ("splash", "擴散"),
+        ("sprinting", "衝刺"),
+        ("stacks", "層"),
+        ("stack", "層"),
+        ("stance", "架勢"),
+        ("stationary", "靜止"),
+        ("still", "仍"),
+        ("strikes", "打擊"),
+        ("suffixes", "後綴"),
+        ("suffix", "後綴"),
+        ("summoned", "召喚的"),
+        ("surge", "湧動"),
+        ("sword", "劍"),
+        ("taken", "承受"),
+        ("take", "承受"),
+        ("tenth", "十分之一"),
+        ("than", "於"),
+        ("that", "該"),
+        ("their", "其"),
+        ("them", "其"),
+        ("they", "其"),
+        ("this", "此"),
+        ("throw", "投擲"),
+        ("totems", "圖騰"),
+        ("transformed", "轉化"),
+        ("treat", "視為"),
+        ("type", "類型"),
+        ("unarmed", "空手"),
+        ("undeath", "不死"),
+        ("unholy", "穢邪"),
+        ("upgrades", "升級"),
+        ("using", "使用"),
+        ("values", "數值"),
+        ("value", "數值"),
+        ("volatility", "波動"),
+        ("wasting", "凋零"),
+        ("weapon", "武器"),
+        ("whenever", "每當"),
+        ("which", "所"),
+        ("wielding", "持用"),
+        ("within", "內"),
+        ("would", "將"),
+        ("yourself", "自身"),
+        ("time", "次"),
+        ("to", "至"),
+        ("Travel", "移動"),
+        ("tribute", "貢禮"),
+        ("Triggered", "觸發"),
+        ("Trigger", "觸發"),
+        ("Unique", "傳奇"),
+        ("use", "使用"),
+        ("Withered", "凋零"),
+        ("you", "你"),
+        ("conquered", "被征服的"),
+        ("haven", "未曾"),
+        ("ve", "已"),
+        ("but", "但"),
+        ("Darkness", "黑暗"),
+        ("Onslaught", "猛攻"),
+        ("Corruption", "腐化"),
+        ("Enchantments", "附魔"),
+        ("Low", "貧"),
+        ("Guard", "守護"),
+        ("Recovered", "恢復"),
+        ("Instantly", "立即"),
+        ("Immunity", "免疫"),
+        ("affected", "影響"),
+        ("Shocked", "感電"),
+        ("Chilled", "冰緩"),
+        ("Ignited", "點燃"),
+        ("Bow", "弓"),
     )
 )
 
@@ -1620,6 +2942,22 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
     s = line.strip()
     if s in _ZH_JEWEL_EXACT:
         return _ZH_JEWEL_EXACT[s]
+    d_zh = _load_zh_tw_dictionary()
+    if s in d_zh["uniques"]:
+        return d_zh["uniques"][s]
+    if s in d_zh["bases"]:
+        return d_zh["bases"][s]
+    if m := _JEWEL_HEROIC_TRAGEDY_RE.match(s):
+        ld = m.group(2).strip()
+        return f"憶起{_ZH_TIMELESS_LEADERS.get(ld, ld)}血脈 {m.group(1)} 件值得歌頌的事蹟"
+    if m := _JEWEL_UNDYING_HATE_RE.match(s):
+        ld = m.group(2).strip()
+        return f"以 {m.group(1)} 個玷污的靈魂榮耀{_ZH_TIMELESS_LEADERS.get(ld, ld)}之名"
+    if m := _JEWEL_SPLIT_PERS_RE.match(s):
+        cls = m.group(1).strip()
+        return f"可以從{_ZH_BASE_CLASSES.get(cls, cls)}的起點配置天賦"
+    if m := _JEWEL_VOICES_RE.match(s):
+        return f"配置 {m.group(1)} 個不祥珠寶插槽"
     if s.startswith(("Greater ", "Grand ")):
         pref = "進階" if s.startswith("Greater ") else "宏偉"
         rest = s.split(" ", 1)[1]
@@ -1632,7 +2970,10 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         rlbl = m.group(1).strip()
         return f"透過受控變形（{_JEWEL_RING_SIZE_ZH.get(rlbl, rlbl)}環）配置"
     if m := _JEWEL_PASSIVES_RADIUS_OF_RE.match(s):
-        return f"{_loc_keystone(m.group(1).strip(), locale)} 範圍內的天賦不需連線即可配置"
+        _fn_tgt = m.group(1).strip()
+        if _fn_tgt.lower() == "passive skill":
+            return "範圍內的天賦不需連線即可配置"
+        return f"{_loc_keystone(_fn_tgt, locale)} 範圍內的天賦不需連線即可配置"
     if m := _JEWEL_PER_ATTR_RE.match(s):
         attr_zh = _ZH_ATTR[m.group(4)]
         phrase = m.group(3)
@@ -1651,7 +2992,7 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         return f"你的存在範圍內有稀有或傳奇敵人時，增加 {m.group(1)}% 攻擊速度"
     if m := _JEWEL_MINION_ASCS_RE.match(s):
         return f"召喚物增加 {m.group(1)}% 攻擊和施法速度"
-    mod_tr = _loc_mod_line(s, locale)
+    mod_tr = _loc_mod_line_strict(s, locale)
     if mod_tr != s:
         return mod_tr
     if m := _JEWEL_PLUS_SKILL_LV_RE.match(s):
@@ -1664,7 +3005,28 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
         return f"範圍內{kind}天賦效果提高 {m.group(1)}%"
     if m := _JEWEL_ALLOCATES_RE.match(s):
         nm = m.group(1).strip()
-        return f"配置 {_loc_anoint(nm, locale)}"
+        loc_nm = _loc_anoint(nm, locale)
+        if loc_nm == nm:
+            loc_nm = _loc_keystone(nm, locale)
+        return f"配置 {loc_nm}"
+    if m := _JEWEL_GRANTS_RE.match(s):
+        aff_raw = m.group(1).strip()
+        aff_l = aff_raw.lower()
+        parts = aff_l.split()
+        if (
+            len(parts) == 3
+            and parts[0] in _ZH_AFFINITY_TIERS
+            and parts[2] == "affinity"
+            and parts[1] in _ZH_AFFINITY_MID
+        ):
+            return f"賦予{_ZH_AFFINITY_TIERS[parts[0]]}{_ZH_AFFINITY_MID[parts[1]]}親和"
+        ele_zh = _ZH_ELE.get(aff_raw.title()) or _ZH_DMG_TAG.get(aff_raw.title())
+        if ele_zh is not None:
+            return f"賦予{ele_zh}"
+        out_aff = aff_raw
+        for pat_w, zh_w in _JEWEL_FALLBACK_WORD_PATS:
+            out_aff = pat_w.sub(zh_w, out_aff)
+        return f"賦予 {out_aff}"
     if m := _JEWEL_RAGE_HIT_RE.match(s):
         return f"近戰擊中獲得 {m.group(1)} 點盛怒"
     if m := _JEWEL_EXTRA_DMG_RE.match(s):
@@ -1681,7 +3043,8 @@ def _loc_jewel_line(line: str, locale: ExportLocale) -> str:
     if m := _JEWEL_MAX_RES_RE.match(s):
         return f"最大{_ZH_ELE[m.group(2)]}抗性 +{m.group(1)}%"
     if m := _JEWEL_RECOVER_KILL_RE.match(s):
-        return f"擊殺時回復 {m.group(1)}% {_ZH_POOL[m.group(2)]}"
+        max_pfx = "最大" if m.group(2) else ""
+        return f"擊殺時回復 {m.group(1)}% {max_pfx}{_ZH_POOL[m.group(3)]}"
     if m := _JEWEL_PEN_RES_RE.match(s):
         return f"穿透 {m.group(1)}% {_ZH_ELE[m.group(2)]}抗性"
     for pat, repl in _JEWEL_PATTERNS_ZH:
@@ -1740,6 +3103,36 @@ def _class_and_asc_ids(class_name: str, asc_id: str) -> tuple[int, int, str]:
 # ===========================================================================
 
 
+def _scale_augment_line_by_eff(aug_clean: str, eff_mult: float) -> str:
+    """Scale magnitude values in an augment line by ``eff_mult``, preserving denominators, durations, counts, thresholds, and caps."""
+
+    def _repl(m: re.Match[str]) -> str:
+        before = aug_clean[: m.start()].lower()
+        after = aug_clean[m.end() :].lower()
+        # Denominators, durations, levels, and frequency windows.
+        if re.search(r"\b(?:per|for|every|within|lasts|after|level)\s+$", before):
+            return m.group(0)
+        if re.match(r"^\s*(?:seconds?|minutes?|hours?|metres?|meters?|ms)\b", after):
+            return m.group(0)
+        # Hard-coded caps (PoB2 ModStore:ScaleAddMod never scales tag.limit / limitTotal).
+        if re.search(r"\bup\s+to\s+(?:(?:a\s+)?(?:maximum|total)\s+of\s+)?$", before):
+            return m.group(0)
+        # Spend / resource thresholds (PoB2 MultiplierThreshold), including split lines.
+        if re.search(r"\b(?:after\s+)?(?:spending|expending)\s+(?:a\s+total\s+of\s+)?$", before):
+            return m.group(0)
+        if re.match(r"^\s*(?:mana|life|energy shield|rage|combo|runic ward)\s*,\s*no\s+more\s+than\s+once\b", after):
+            return m.group(0)
+        # Non-scalable additional counts (e.g. "fire 2 additional Projectiles", "1 additional Crafted Modifier").
+        if re.match(r"^\s*additional\s+(?:projectiles?|arrows?|bolts?|crafted\s+modifiers?)\b", after):
+            return m.group(0)
+        tok = m.group(0)
+        if "." in tok:
+            return f"{round(float(tok) * eff_mult, 2):g}"
+        return str(math.floor(float(tok) * eff_mult + 1e-9))
+
+    return re.sub(r"\d+(?:\.\d+)?", _repl, aug_clean)
+
+
 def format_unified_pob_item(item: im.LiteralItem) -> str:
     """Format any ``core.item_model.LiteralItem`` as valid PoB2 item text using ``catalog.all_base_items()``."""
     lines: list[str] = [f"Rarity: {item.rarity.upper()}", item.name, item.base_name]
@@ -1759,7 +3152,9 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
         bdef = cat.all_base_items().get(item.base_name)
         imps = list(bdef.implicit_lines) if (bdef is not None and bdef.implicit_lines) else []
     if item.anoint_name:
-        imps.append(f"Allocates {item.anoint_name}")
+        _alloc_line = f"Allocates {item.anoint_name}"
+        if not any(ln.strip().lower() == _alloc_line.lower() for ln in imps):
+            imps.append(_alloc_line)
     for c_imp in getattr(item, "corrupted_implicit_lines", ()) or ():
         c_clean = str(c_imp).strip()
         if c_clean and c_clean not in imps:
@@ -1792,13 +3187,16 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
     for ln in item.unique_lines:
         _emit_explicit_line(ln)
 
-    sc_mult = 1.0 + float(item.computed_global.get("soul_core_effect_pct", 0.0) or 0.0) / 100.0
-    aug_mult = 1.0 + float(item.computed_global.get("socketed_augment_effect_pct", 0.0) or 0.0) / 100.0
     for aug_name in item.augments:
         aug_def = im._resolve_augment(aug_name)
         if aug_def is not None:
-            is_soul_core = ("soul core" in aug_def.name.lower()) or ("soul core" in aug_name.lower())
-            eff_mult = (sc_mult * aug_mult) if (is_soul_core and sc_mult != 1.0) else aug_mult
+            eff_aug_glob = {
+                ek: float(item.computed_global.get(ek, 0.0) or 0.0) - float(aug_def.effects.get(ek, 0.0) or 0.0)
+                for ek in im._AUG_EFF_KEYS
+            }
+            eff_mult, _ = im.compute_augment_effect_mult(
+                aug_name, aug_def.name, eff_aug_glob, aug_type=aug_def.aug_type
+            )
             for aug_line in aug_def.text.splitlines():
                 aug_clean = aug_line.strip()
                 if aug_clean:
@@ -1807,11 +3205,7 @@ def format_unified_pob_item(item: im.LiteralItem) -> str:
                         and not _is_hidden_datamine_line(aug_clean)
                         and not aug_clean.lower().startswith(("grants ", "only ", "limited "))
                     ):
-                        aug_clean = re.sub(
-                            r"\d+(?:\.\d+)?",
-                            lambda m, _em=eff_mult: str(math.floor(float(m.group(0)) * _em + 1e-9)),
-                            aug_clean,
-                        )
+                        aug_clean = _scale_augment_line_by_eff(aug_clean, eff_mult)
                     lines.append(f"{{crafted}}{aug_clean}")
 
     if (getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False)) and "Corrupted" not in trailing:
@@ -1932,10 +3326,11 @@ def _format_duck_pob2_jewel(jw: Any) -> str:
 
     if cname == "FleshCrucibleJewel":
         ks = str(getattr(jw, "keystone_name", "") or "").strip()
-        try:
-            ks = je.get_default_geometry().canonical_keystone_name(ks)
-        except (KeyError, ValueError, AttributeError):
-            pass
+        if ks:
+            try:
+                ks = je.get_default_geometry().canonical_keystone_name(ks)
+            except KeyError as exc:
+                _LOG.warning("Unrecognized FleshCrucibleJewel keystone %r during XML export: %s", ks, exc)
         pen_type = str(getattr(jw, "penalty_type", "less_mana") or "less_mana")
         pen_pct = float(getattr(jw, "penalty_pct", 10.0) or 10.0)
         pen_lbl = _DUCK_FC_PENALTY_LABELS.get(pen_type, pen_type)
@@ -2000,10 +3395,17 @@ def _partition_export_jewels(jewels: Any) -> tuple[list[Any], list[Any]]:
 def _inject_duck_jewels_into_pob_xml(
     xml_text: str,
     duck_jewels_by_stage: list[list[Any]],
+    *,
+    validate: bool = True,
 ) -> str:
     """Append duck-typed Wave 21 jewels into PoB2 XML ``<Items>`` / ``<ItemSet>`` / ``<Tree><Spec><Sockets>``."""
     if not any(duck_jewels_by_stage):
         return xml_text
+    decl_prefix = ""
+    if xml_text.lstrip().startswith("<?xml"):
+        decl_end = xml_text.find("?>")
+        if decl_end != -1:
+            decl_prefix = xml_text[: decl_end + 2] + "\n"
     root = ET.fromstring(xml_text)
     items_el = root.find("Items")
     tree_el = root.find("Tree")
@@ -2018,6 +3420,7 @@ def _inject_duck_jewels_into_pob_xml(
         except ValueError:
             continue
     next_id = max_id + 1
+    _geom_duck = je.get_default_geometry() if validate else None
     for idx, dj_list in enumerate(duck_jewels_by_stage):
         if not dj_list or idx >= len(item_sets) or idx >= len(specs):
             continue
@@ -2026,6 +3429,28 @@ def _inject_duck_jewels_into_pob_xml(
         sockets_el = spec_el.find("Sockets")
         if sockets_el is None:
             sockets_el = ET.SubElement(spec_el, "Sockets")
+        if validate and _geom_duck is not None:
+            alloc_n = {s.strip() for s in str(spec_el.attrib.get("nodes") or "").split(",") if s.strip()}
+            occ_socks = {
+                str(sl.attrib.get("name") or "")[6:].strip()
+                for sl in iset_el.findall("Slot")
+                if str(sl.attrib.get("name") or "").startswith("Jewel ")
+            }
+            fam_cnts: dict[str, int] = {}
+            for jw in dj_list:
+                sid_v = str(getattr(jw, "socket_nid", "")).strip()
+                if not sid_v or not _geom_duck.is_regular_jewel_socket(sid_v):
+                    raise ValueError(f"Duck jewel targets non-regular jewel socket {sid_v!r}")
+                if alloc_n and sid_v not in alloc_n:
+                    raise ValueError(f"Duck jewel targets unallocated jewel socket {sid_v!r}")
+                if sid_v in occ_socks:
+                    raise ValueError(f"Duplicate jewel socket {sid_v!r} during duck jewel injection")
+                occ_socks.add(sid_v)
+                fam_v = str(getattr(jw, "family", "") or type(jw).__name__)
+                lim_v = getattr(jw, "unique_limit", None)
+                fam_cnts[fam_v] = fam_cnts.get(fam_v, 0) + 1
+                if lim_v is not None and fam_cnts[fam_v] > int(lim_v):
+                    raise ValueError(f"Duck jewel family {fam_v!r} exceeds Limit: {lim_v}")
         for jw in sorted(
             dj_list,
             key=lambda x: (
@@ -2042,7 +3467,8 @@ def _inject_duck_jewels_into_pob_xml(
             ET.SubElement(iset_el, "Slot", name=f"Jewel {sid}", itemId=str(next_id))
             ET.SubElement(sockets_el, "Socket", nodeId=sid, itemId=str(next_id))
             next_id += 1
-    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+    body = ET.tostring(root, encoding="unicode", xml_declaration=False)
+    return (decl_prefix or '<?xml version="1.0" encoding="UTF-8"?>\n') + body
 
 
 # ===========================================================================
@@ -2051,33 +3477,6 @@ def _inject_duck_jewels_into_pob_xml(
 
 
 _RARE_ATTR_RE = re.compile(r"^\+(\d+) to (Strength|Dexterity|Intelligence|all Attributes)$")
-
-
-def _rare_explicit_attr_totals(items: Mapping[str, im.LiteralItem]) -> tuple[int, int, int]:
-    """Sum explicit +Strength/+Dexterity/+Intelligence/+all Attributes lines across Rare items."""
-    s_tot = 0
-    d_tot = 0
-    i_tot = 0
-    for it in items.values():
-        if it.rarity != "Rare":
-            continue
-        for ln in it.all_explicit_lines():
-            m = _RARE_ATTR_RE.match(ln.strip())
-            if not m:
-                continue
-            val = int(m.group(1))
-            kind = m.group(2)
-            if kind == "Strength":
-                s_tot += val
-            elif kind == "Dexterity":
-                d_tot += val
-            elif kind == "Intelligence":
-                i_tot += val
-            else:
-                s_tot += val
-                d_tot += val
-                i_tot += val
-    return (s_tot, d_tot, i_tot)
 
 
 def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> str:
@@ -2102,7 +3501,6 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
 
     ws3_skills = [eq for eq in enabled if 3 in eq.weapon_sets and eq not in spirit_skills]
 
-    uniques = [it for it in st.items.values() if it.rarity == "Unique"]
     am = st.items.get("Amulet1")
     anoint_nm = am.anoint_name if (am is not None and am.anoint_name) else None
 
@@ -2110,7 +3508,7 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
     # non-Glory WS2 openers -> WS2 primary & feeder/extractor attacks -> WS2 Glory/Banner payoffs with >0% Boss uptime!
     def _boss_util_active(eq: sim.EquippedSkill) -> bool:
         if eq.name == "Engage":
-            return res.ws3_stats is not None and 3 in eq.weapon_sets
+            return getattr(res, "ws3_stats", None) is not None and 3 in eq.weapon_sets
         if 2 not in eq.weapon_sets:
             return False
         if eq.name == "War Banner":
@@ -2139,67 +3537,119 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
             return f"{nm}（滿 {g_req} 榮耀）" if locale == "zh_TW" else f"{nm} (at {g_req} Glory)"
         return nm
 
-    ws1_all_names = [e.name for e in enabled if 1 in e.weapon_sets]
-    ws2_all_names = [e.name for e in enabled if 2 in e.weapon_sets]
-    sets_identical = (ws1_all_names == ws2_all_names) and not ws3_skills
-    sp_res_diff = (
-        abs(res.spirit_ledger.total_reserved - res.spirit_ws2.total_reserved) > 0.5
-        or abs(res.spirit_ledger.total_capacity - res.spirit_ws2.total_capacity) > 0.5
+    def _fmt_mastery_short(nid: str, loc: ExportLocale) -> str:
+        name = _loc_mastery(nid, loc)
+        if loc != "zh_TW" and name.startswith("Weapon Mastery: "):
+            return name[len("Weapon Mastery: ") :]
+        return name
+
+    # Partition enabled skills cleanly without duplicating shared skills across both sets!
+    ws1_only = [e for e in enabled if 1 in e.weapon_sets and 2 not in e.weapon_sets]
+    ws2_only = [e for e in enabled if 2 in e.weapon_sets and 1 not in e.weapon_sets]
+    shared_12 = [e for e in enabled if 1 in e.weapon_sets and 2 in e.weapon_sets]
+    sets_differ = bool(ws1_only or ws2_only or ws3_skills)
+
+    # Clear line: concise gameplay loop from clear skills (plus WS1 Frenzy/travel opener when paired with a consumer).
+    clear_desc_skills = list(clear_skills)
+    has_fc_consumer = any(cat.load_skill_spec(e.name).consumes_frenzy_charges for e in clear_skills)
+    rd_ws1 = (
+        next((e for e in enabled if e.name == "Rending Dash" and 1 in e.weapon_sets and e not in clear_skills), None)
+        if has_fc_consumer
+        else None
     )
-    spirit_ws1 = [e for e in spirit_skills if 1 in e.weapon_sets]
-    spirit_ws2 = [e for e in spirit_skills if 2 in e.weapon_sets]
 
-    def _spirit_sig(eqs: list[sim.EquippedSkill]) -> list[tuple[str, tuple[str, ...], int]]:
-        return [(e.name, tuple(e.supports), int(e.gem_lv)) for e in eqs]
+    # Transition line: only on jump stages where a significant respec happened.
+    respec_n = int((getattr(sr, "search_metadata", None) or {}).get("respec_from_prev") or 0)
+    show_transition = (not st.stage.is_campaign) and respec_n >= 20
 
-    spirit_lists_same = _spirit_sig(spirit_ws1) == _spirit_sig(spirit_ws2)
-    spirit_split = (spirit_ws1 or spirit_ws2) and (not spirit_lists_same or sp_res_diff)
+    # Caution line: only genuine stage-specific gameplay pitfalls.
+    cautions: list[str] = []
+    if st.stage.stage_num == 6:
+        cautions.append("進終局前補齊三抗" if locale == "zh_TW" else "Cap Elemental Resistances before maps")
+    elif not st.stage.is_campaign:
+        _min_ele_res = min(
+            float(res.defense_ws1.net_fire_res_pct),
+            float(res.defense_ws1.net_cold_res_pct),
+            float(res.defense_ws1.net_light_res_pct),
+            float(res.defense_ws2.net_fire_res_pct),
+            float(res.defense_ws2.net_cold_res_pct),
+            float(res.defense_ws2.net_light_res_pct),
+        )
+        if _min_ele_res < 75.0 - 1e-6:
+            cautions.append(
+                "元素抗性未達 75% 上限（優先透過裝備或符文補齊）"
+                if locale == "zh_TW"
+                else "Elemental Resistances below 75% cap (cap via gear or runes)"
+            )
+    if res.ws1_stats.chaos_inoculation:
+        cautions.append(
+            "換好能量護盾裝備再點異靈之體"
+            if locale == "zh_TW"
+            else "Allocate Chaos Inoculation only after equipping ES gear"
+        )
+    if any(e.name == "Berserk" for e in enabled):
+        cautions.append(
+            "狂戰盛怒未流失時會持續扣血" if locale == "zh_TW" else "Berserk drains Life while Rage is not decaying"
+        )
+    if any("Silas' Hunger" in e.supports for e in enabled):
+        cautions.append(
+            "西拉斯的飢渴命中時會造成腐化之血（備妥解流血）"
+            if locale == "zh_TW"
+            else "Silas' Hunger inflicts Corrupted Blood on hit (keep bleed immunity)"
+        )
+    if any(e.name == "Shroud" and e.gem_lv == 1 for e in enabled):
+        cautions.append(f"{_loc_skill('Shroud', locale)}維持 1 等" if locale == "zh_TW" else "Keep Shroud at Lv1")
+    if sets_differ and any(sn in ("Culmination I", "Culmination II") for e in enabled for sn in e.supports):
+        cautions.append("集滿連擊後勿切換武器" if locale == "zh_TW" else "Avoid weapon-swapping at max Combo")
 
-    def _fmt_spirit_part(e: sim.EquippedSkill) -> str:
-        ps_sups = [s for s in e.supports if s in cat._support_catalog() and cat.get_support_effect(s).spirit_add > 0]
-        if locale == "zh_TW":
-            lbl = _loc_skill(e.name, locale)
-            if ps_sups:
-                lbl += f"（{'＋'.join(_loc_support(s, locale) for s in ps_sups)}）"
-            return lbl
-        return f"{e.name} ({', '.join(ps_sups)})" if ps_sups else e.name
-
+    ws1_m, ws2_m, _, _, _ = _resolve_mastery_export_sets(st)
     lines: list[str] = []
-    equip_iir = _compute_equip_item_rarity(st, res)
-    show_iir = (float(getattr(st.stage, "min_item_rarity", 0.0) or 0.0) > 0.0) or (equip_iir >= 1.0)
+
     if locale == "zh_TW":
         sep = "、"
-        # Line 1: Anoint + Uniques (only if actually present!)
-        head_bits: list[str] = []
-        if anoint_nm:
-            head_bits.append(f"<rgb(255, 220, 110)>{{塗油：}}{_loc_anoint(anoint_nm, locale)}")
-        if uniques:
-            u_str = sep.join(_loc_unique(u.name, locale) for u in uniques)
-            head_bits.append(f"<orange>{{核心傳奇：}}{u_str}")
-        if head_bits:
-            lines.append("｜".join(head_bits))
+        # Row 1: Quest (Acts 2, 3, 4 ONLY — verbatim pickable bonus text)
+        if st.stage.stage_num in (2, 3, 4):
+            q_line = cc.format_campaign_quest_guide_line(st.stage.stage_num, st.campaign_choices, locale="zh-TW")
+            if q_line:
+                lines.append(f"<rgb(255, 220, 110)>{{任務：}}{q_line}")
 
-        # Line 2: Clear rotation strictly from equipped skills
-        clr_str = sep.join(_loc_skill(e.name, locale) for e in clear_skills) or "主攻"
+        # Row 2: Anoint (+ Weapon Masteries on dual-mastery Manifold Master stages) — Endgame ONLY
+        if not st.stage.is_campaign and (anoint_nm or ws1_m or ws2_m):
+            an_bits: list[str] = []
+            if anoint_nm:
+                an_bits.append(f"<rgb(255, 220, 110)>{{塗油：}}{_loc_anoint(anoint_nm, locale)}")
+            if ws1_m or ws2_m:
+                m_parts = [f"{lbl} {_fmt_mastery_short(mn, locale)}" for lbl, mn in (("I", ws1_m), ("II", ws2_m)) if mn]
+                an_bits.append(f"武器專精：{'／'.join(m_parts)}")
+            lines.append("｜".join(an_bits))
+
+        # Row 3: Transition (major respec jump stages ONLY)
+        if show_transition:
+            lines.append(
+                f"<rgb(255, 220, 110)>{{轉型：}}備妥{_loc_stage(st.stage, locale)}裝備與珠寶再洗點（約 {respec_n} 點）"
+            )
+
+        # Row 4: Clear gameplay loop
+        clr_str = sep.join(_loc_skill(e.name, locale) for e in clear_desc_skills) or "主攻"
+        if rd_ws1 is not None:
+            clr_str = f"有狂怒球放{clr_str}，無球用{_loc_skill(rd_ws1.name, locale)}補球與趕路"
         lines.append(f"<rgb(255, 105, 105)>{{清怪：}}{clr_str}")
 
-        # Line 3: Boss rotation derived from simulated timeline order (openers -> WS2 attacks -> active Glory payoff)
+        # Row 5: Boss rotation
         boss_seq = [*non_glory_utils, *boss_skills, *ws2_extra_atks, *glory_payoffs]
         boss_str = " → ".join(dict.fromkeys(_fmt_boss_step(e) for e in boss_seq)) or "主攻"
         lines.append(f"<rgb(105, 220, 135)>{{打王：}}{boss_str}")
 
-        # Line 4: Weapon Sets I / II (/ III) strictly matching `weapon_sets` (omit redundant line if Set I == Set II!)
-        if not sets_identical:
+        # Row 6 (+ optional shared line): Weapon Set checkbox assignments ONLY when sets differ
+        if sets_differ:
             ws_bits: list[str] = []
-            ws1_disp = [e for e in enabled if 1 in e.weapon_sets]
-            ws2_disp = [e for e in enabled if 2 in e.weapon_sets]
-            if ws1_disp:
+            if ws1_only:
                 ws_bits.append(
-                    f"<rgb(255, 105, 105)>{{套裝 I：}}{sep.join(_loc_skill(e.name, locale) for e in ws1_disp)}"
+                    f"<rgb(255, 105, 105)>{{套裝 I：}}{sep.join(_loc_skill(e.name, locale) for e in ws1_only)}"
                 )
-            if ws2_disp:
+            if ws2_only:
                 ws_bits.append(
-                    f"<rgb(105, 220, 135)>{{套裝 II：}}{sep.join(_loc_skill(e.name, locale) for e in ws2_disp)}"
+                    f"<rgb(105, 220, 135)>{{套裝 II：}}{sep.join(_loc_skill(e.name, locale) for e in ws2_only)}"
                 )
             if ws3_skills:
                 ws_bits.append(
@@ -2207,141 +3657,59 @@ def _state_derived_description(sr: UnifiedStageResult, locale: ExportLocale) -> 
                 )
             if ws_bits:
                 lines.append("｜".join(ws_bits))
-
-        # Line 5: Spirit buffs (strictly from `spirit_skills`; separate Set I | Set II lists when different!)
-        if spirit_ws1 or spirit_ws2:
-            if spirit_split:
-                sp1 = sep.join(_fmt_spirit_part(e) for e in spirit_ws1) or "無"
-                sp2 = sep.join(_fmt_spirit_part(e) for e in spirit_ws2) or "無"
+            if shared_12:
                 lines.append(
-                    f"<rgb(170, 205, 235)>{{精魂：}}套裝 I（{res.spirit_ledger.total_reserved:.0f}/"
-                    f"{res.spirit_ledger.total_capacity:.0f}）：{sp1}｜套裝 II（{res.spirit_ws2.total_reserved:.0f}/"
-                    f"{res.spirit_ws2.total_capacity:.0f}）：{sp2}"
-                )
-            else:
-                sp_parts = sep.join(_fmt_spirit_part(e) for e in spirit_ws1)
-                lines.append(
-                    f"<rgb(170, 205, 235)>{{精魂（{res.spirit_ledger.total_reserved:.0f}/"
-                    f"{res.spirit_ledger.total_capacity:.0f}）：}}{sp_parts}"
+                    f"<rgb(170, 205, 235)>{{套裝 I+II：}}{sep.join(_loc_skill(e.name, locale) for e in shared_12)}"
                 )
 
-        # Line 6: Attributes & Resistances summary (+ per-act / campaign res & flask/charm guidance)
-        ws1 = res.ws1_stats
-        d1 = res.defense_ws1
-        chaos_zh = (
-            "／混 100%（異靈之體）"
-            if ws1.chaos_inoculation
-            else (
-                f"／混 {d1.net_chaos_res_pct:.0f}%" if (not st.stage.is_campaign or d1.net_chaos_res_pct != 0) else ""
-            )
-        )
-        res_note_zh = (
-            ""
-            if st.stage.require_ele_res_cap
-            else "（不含裝備抗性詞綴，請用掉落裝補齊元素抗性；藥劑選瞬回生命與魔力，護符帶解冰凍／解流血）"
-        )
-        attr_note_zh = ""
-        if not st.stage.require_ele_res_cap and st.stage.stage_num >= 3:
-            rs, rd, ri = _rare_explicit_attr_totals(st.items)
-            if rs + rd + ri > 0:
-                parts_zh = [lbl for val, lbl in ((rs, f"力 +{rs}"), (rd, f"敏 +{rd}"), (ri, f"智 +{ri}")) if val > 0]
-                attr_note_zh = f"｜裝備屬性詞綴需求：{'／'.join(parts_zh)}"
-        iir_zh = f"／稀有度 {equip_iir:.0f}%" if show_iir else ""
-        lines.append(
-            f"<rgb(200, 220, 255)>{{屬性與抗性：}}力 {ws1.strength}／敏 {ws1.dexterity}／智 {ws1.intelligence}｜"
-            f"火 {d1.net_fire_res_pct:.0f}%／冰 {d1.net_cold_res_pct:.0f}%／電 {d1.net_light_res_pct:.0f}%{chaos_zh}{iir_zh}{res_note_zh}{attr_note_zh}"
-        )
+        # Row 7: Caution (up to 3 genuine stage pitfalls)
+        if cautions:
+            lines.append(f"<orange>{{注意：}}{'；'.join(cautions[:3])}")
     else:
         sep = ", "
-        head_bits = []
-        if anoint_nm:
-            head_bits.append(f"<rgb(255, 210, 100)>{{Anoint:}} {anoint_nm}")
-        if uniques:
-            head_bits.append(f"<orange>{{Uniques:}} {sep.join(u.name for u in uniques)}")
-        if head_bits:
-            lines.append(" | ".join(head_bits))
+        if st.stage.stage_num in (2, 3, 4):
+            q_line = cc.format_campaign_quest_guide_line(st.stage.stage_num, st.campaign_choices, locale="en")
+            if q_line:
+                lines.append(f"<rgb(255, 210, 100)>{{Quest:}} {q_line}")
 
-        clr_str = sep.join(e.name for e in clear_skills) or "Primary"
+        if not st.stage.is_campaign and (anoint_nm or ws1_m or ws2_m):
+            an_bits = []
+            if anoint_nm:
+                an_bits.append(f"<rgb(255, 210, 100)>{{Anoint:}} {anoint_nm}")
+            if ws1_m or ws2_m:
+                m_parts = [f"{lbl} {_fmt_mastery_short(mn, locale)}" for lbl, mn in (("I", ws1_m), ("II", ws2_m)) if mn]
+                an_bits.append(f"Weapon Mastery: {' / '.join(m_parts)}")
+            lines.append(" | ".join(an_bits))
+
+        if show_transition:
+            lines.append(
+                f"<rgb(255, 210, 100)>{{Transition:}} Prepare {_loc_stage(st.stage, locale)} gear & jewels before respeccing (~{respec_n} pts)"
+            )
+
+        clr_str = sep.join(e.name for e in clear_desc_skills) or "Primary"
+        if rd_ws1 is not None:
+            clr_str = f"{clr_str} ({rd_ws1.name} for Frenzy/movement)"
         lines.append(f"<rgb(110, 195, 255)>{{Clear:}} {clr_str}")
 
         boss_seq = [*non_glory_utils, *boss_skills, *ws2_extra_atks, *glory_payoffs]
         boss_str = " -> ".join(dict.fromkeys(_fmt_boss_step(e) for e in boss_seq)) or "Primary"
         lines.append(f"<orange>{{Boss:}} {boss_str}")
 
-        if not sets_identical:
+        if sets_differ:
             ws_bits = []
-            ws1_disp = [e for e in enabled if 1 in e.weapon_sets]
-            ws2_disp = [e for e in enabled if 2 in e.weapon_sets]
-            if ws1_disp:
-                ws_bits.append(f"<rgb(110, 195, 255)>{{Set I:}} {sep.join(e.name for e in ws1_disp)}")
-            if ws2_disp:
-                ws_bits.append(f"<orange>{{Set II:}} {sep.join(e.name for e in ws2_disp)}")
+            if ws1_only:
+                ws_bits.append(f"<rgb(110, 195, 255)>{{Set I:}} {sep.join(e.name for e in ws1_only)}")
+            if ws2_only:
+                ws_bits.append(f"<orange>{{Set II:}} {sep.join(e.name for e in ws2_only)}")
             if ws3_skills:
                 ws_bits.append(f"<rgb(255, 210, 100)>{{Set III:}} {sep.join(e.name for e in ws3_skills)}")
             if ws_bits:
                 lines.append(" | ".join(ws_bits))
+            if shared_12:
+                lines.append(f"<rgb(170, 205, 235)>{{Set I+II:}} {sep.join(e.name for e in shared_12)}")
 
-        if spirit_ws1 or spirit_ws2:
-            if spirit_split:
-                sp1 = sep.join(_fmt_spirit_part(e) for e in spirit_ws1) or "None"
-                sp2 = sep.join(_fmt_spirit_part(e) for e in spirit_ws2) or "None"
-                lines.append(
-                    f"<rgb(170, 205, 235)>{{Spirit:}} Set I ({res.spirit_ledger.total_reserved:.0f}/"
-                    f"{res.spirit_ledger.total_capacity:.0f}): {sp1} | Set II ({res.spirit_ws2.total_reserved:.0f}/"
-                    f"{res.spirit_ws2.total_capacity:.0f}): {sp2}"
-                )
-            else:
-                sp_parts = sep.join(_fmt_spirit_part(e) for e in spirit_ws1)
-                lines.append(
-                    f"<rgb(170, 205, 235)>{{Spirit ({res.spirit_ledger.total_reserved:.0f}/"
-                    f"{res.spirit_ledger.total_capacity:.0f}):}} {sp_parts}"
-                )
-
-        ws1 = res.ws1_stats
-        d1 = res.defense_ws1
-        chaos_en = (
-            " / Ch 100% (CI)"
-            if ws1.chaos_inoculation
-            else (
-                f" / Ch {d1.net_chaos_res_pct:.0f}%" if (not st.stage.is_campaign or d1.net_chaos_res_pct != 0) else ""
-            )
-        )
-        res_note_en = (
-            ""
-            if st.stage.require_ele_res_cap
-            else " (Before gear res rolls; cap Ele Res with drops; use instant Life/Mana flasks + Freeze/Bleed charms)"
-        )
-        attr_note_en = ""
-        if not st.stage.require_ele_res_cap and st.stage.stage_num >= 3:
-            rs, rd, ri = _rare_explicit_attr_totals(st.items)
-            if rs + rd + ri > 0:
-                parts_en = [lbl for val, lbl in ((rs, f"+{rs} STR"), (rd, f"+{rd} DEX"), (ri, f"+{ri} INT")) if val > 0]
-                attr_note_en = f" | Gear suffix attrs: {' / '.join(parts_en)}"
-        iir_en = f" | IIR {equip_iir:.0f}%" if show_iir else ""
-        lines.append(
-            f"<rgb(200, 220, 255)>{{Stats & Res:}} {ws1.strength} STR / {ws1.dexterity} DEX / {ws1.intelligence} INT | "
-            f"F {d1.net_fire_res_pct:.0f}% / C {d1.net_cold_res_pct:.0f}% / L {d1.net_light_res_pct:.0f}%{chaos_en}{iir_en}{res_note_en}{attr_note_en}"
-        )
-
-    bd = econ.estimate_build_total_cost_div(st)
-    if locale == "zh_TW":
-        cap_zh = f"/ {float(bd.budget_cap_div):.1f} " if bd.budget_cap_div is not None else "/ 無上限 "
-        snap_zh = econ.MARKET_SNAPSHOT_DATE or "未知"
-        lines.append(
-            f"<rgb(255, 220, 110)>{{預估總造價：}}{bd.total_div:.1f} {cap_zh}神聖石"
-            f"（稀有裝備 {bd.rares_div:.1f} / 傳奇 {bd.uniques_div:.1f} / 特殊詞綴 {bd.special_mods_div:.1f} / "
-            f"鑲嵌物 {bd.socketables_div:.1f} / 血脈輔助 {bd.lineage_div:.1f} / 珠寶 {bd.jewels_div:.1f} / "
-            f"塗油 {bd.anoint_div:.1f}）［快照：{snap_zh}］"
-        )
-    else:
-        cap_en = f"/ {float(bd.budget_cap_div):.1f} div" if bd.budget_cap_div is not None else "div (Uncapped)"
-        snap_en = econ.MARKET_SNAPSHOT_DATE or "unknown"
-        lines.append(
-            f"<rgb(255, 210, 100)>{{Estimated Build Cost:}} {bd.total_div:.1f} {cap_en} "
-            f"(Rares {bd.rares_div:.1f} / Uniques {bd.uniques_div:.1f} / Special Mods {bd.special_mods_div:.1f} / "
-            f"Socketables {bd.socketables_div:.1f} / Lineage {bd.lineage_div:.1f} / Jewels {bd.jewels_div:.1f} / "
-            f"Anoint {bd.anoint_div:.1f}) [Snapshot: {snap_en}]"
-        )
+        if cautions:
+            lines.append(f"<orange>{{Caution:}} {'; '.join(cautions[:3])}")
 
     return "\n".join(lines[:8])
 
@@ -2391,7 +3759,7 @@ def _item_slot_tooltip(it: im.LiteralItem, locale: ExportLocale) -> str:
         if not loc:
             return
         if is_desecrated or clean.startswith("{desecrated}"):
-            des_tag = "{瀆神}" if locale == "zh_TW" else "{desecrated}"
+            des_tag = "{褻瀆}" if locale == "zh_TW" else "{desecrated}"
             if not loc.startswith(des_tag):
                 loc = f"{des_tag}{loc}"
         lines_exp.append(loc)
@@ -2448,20 +3816,46 @@ def _resolve_mastery_export_sets(
     state: sim.BuildState,
 ) -> tuple[str | None, str | None, str | None, list[str], list[tuple[int, int]]]:
     """Resolve explicit Weapon Masteries (`ws1_mastery`/`ws2_mastery`/`ws3_mastery`) & ascendancy variant effects."""
-    asc_list = [str(n) for n in state.asc_nodes]
+    asc_list = [str(n) for n in getattr(state, "asc_nodes", ())]
+    asc_choices = getattr(state, "asc_choices", None) or {}
     has_mm = sim.NODE_MANIFOLD_MASTER in set(asc_list)
-    ws1_m = str(state.asc_choices["ws1_mastery"]) if (has_mm and state.asc_choices.get("ws1_mastery")) else None
-    ws2_m = str(state.asc_choices["ws2_mastery"]) if (has_mm and state.asc_choices.get("ws2_mastery")) else None
-    ws3_m = str(state.asc_choices["ws3_mastery"]) if (has_mm and state.asc_choices.get("ws3_mastery")) else None
+    ws1_m = str(asc_choices["ws1_mastery"]) if (has_mm and asc_choices.get("ws1_mastery")) else None
+    ws2_m = str(asc_choices["ws2_mastery"]) if (has_mm and asc_choices.get("ws2_mastery")) else None
+    ws3_m = str(asc_choices["ws3_mastery"]) if (has_mm and asc_choices.get("ws3_mastery")) else None
     # Strip any mastery node IDs from shared `asc_list` so WS1/WS2/WS3 masteries are NEVER granted to both sets!
     clean_asc = [n for n in asc_list if n not in _MASTERY_NODE_IDS]
 
     extra_me: list[tuple[int, int]] = []
-    if state.ascendancy_id in exp3.ASC_VARIANT_EFFECTS:
-        asc_set = set(clean_asc)
-        for anid, eff_id in exp3.ASC_VARIANT_EFFECTS[state.ascendancy_id]:
-            if str(anid) in asc_set:
-                extra_me.append((int(anid), int(eff_id)))
+    asc_id = str(getattr(state, "ascendancy_id", "") or "")
+    asc_set = set(clean_asc)
+    seen_anids: set[int] = set()
+    raw_nodes = tg.load_raw_tree().get("nodes", {})
+    for k_raw, v_raw in sorted(asc_choices.items(), key=lambda kv: str(kv[0])):
+        k_str = str(k_raw)
+        if not (k_str.isdigit() and k_str in asc_set):
+            continue
+        node = raw_nodes.get(k_str)
+        if not (isinstance(node, Mapping) and node.get("isMultipleChoiceVariant")):
+            continue
+        valid_effs = {
+            int(ve["effect"])
+            for ve in (node.get("variantEffects") or ())
+            if isinstance(ve, Mapping) and ve.get("effect") is not None
+        }
+        try:
+            eff_int = int(v_raw)
+        except (TypeError, ValueError):
+            continue
+        if eff_int in valid_effs:
+            anid_int = int(k_str)
+            extra_me.append((anid_int, eff_int))
+            seen_anids.add(anid_int)
+    if asc_id in exp3.ASC_VARIANT_EFFECTS:
+        for anid, eff_id in exp3.ASC_VARIANT_EFFECTS[asc_id]:
+            anid_int = int(anid)
+            if str(anid) in asc_set and anid_int not in seen_anids:
+                extra_me.append((anid_int, int(eff_id)))
+                seen_anids.add(anid_int)
     return ws1_m, ws2_m, ws3_m, clean_asc, extra_me
 
 
@@ -2594,9 +3988,20 @@ def build_stage_build_doc(
             if pid not in passives_by_pid:
                 raise ValueError(f"Duck-typed jewel {type(dj).__name__}: socket {sid!r} is not allocated in tree")
             uname, jtxt = _format_duck_build_jewel_note(dj, loc)
+            landmark = je.socket_landmark_label(sid, geom, locale=loc)
+            if landmark and landmark not in jtxt:
+                jtxt = f"{landmark}\n{jtxt}" if jtxt else landmark
             if uname:
                 passives_by_pid[pid]["unique_name"] = uname
             passives_by_pid[pid]["additional_text"] = jtxt
+        for jw_c in core_jewels:
+            sid_c = str(getattr(jw_c, "socket_nid", "")).strip()
+            pid_c = str(raw_nodes.get(sid_c, {}).get("id") or "") if sid_c else ""
+            if pid_c in passives_by_pid:
+                landmark_c = je.socket_landmark_label(sid_c, geom, locale=loc)
+                prev_txt = str(passives_by_pid[pid_c].get("additional_text") or "")
+                if landmark_c and landmark_c not in prev_txt:
+                    passives_by_pid[pid_c]["additional_text"] = f"{landmark_c}\n{prev_txt}" if prev_txt else landmark_c
 
     skills_arr: list[dict[str, Any]] = []
     gem_map = gm.load_all_gem_meta()
@@ -2672,10 +4077,10 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
             stats_rank = sr.sim.ws2_stats
         else:
             stats_rank = sr.sim.ws1_stats
-        try:
+        if isinstance(stats_rank, sim.ResolvedWeaponSetStats):
             hb = sim.evaluate_skill_hit(stats_rank, eq, monster, context=context)
-            dps = float(hb.total_post_mit) / max(0.1, float(hb.attack_time_s))
-        except (ValueError, TypeError, KeyError, ZeroDivisionError, AttributeError):
+            dps = float(hb.total_post_mit) / max(0.1, float(hb.effective_cycle_s))
+        else:
             dps = 0.0
         role_rank = 0 if eq.role in (pref_role, "both") else 1
         return (
@@ -2745,7 +4150,9 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
     ws1_m, ws2_m, _, clean_asc, extra_me = _resolve_mastery_export_sets(st)
     ws1_full = list(dict.fromkeys([*st.ws1_nodes, *([ws1_m] if ws1_m else [])]))
     ws2_full = list(dict.fromkeys([*st.ws2_nodes, *([ws2_m] if ws2_m else [])]))
-    all_base_nodes = list(dict.fromkeys([*st.shared_nodes, *clean_asc, *st.disconnected_nodes]))
+    # PoB2 v0.27+/0.28.1 reads campaign quest rewards from `isQuestReward=true` tree nodes + <VariantOverride>.
+    q_nodes, q_vars = cc.pob2_quest_reward_nodes_and_overrides(st.stage.act_num, st.campaign_choices)
+    all_base_nodes = list(dict.fromkeys([*st.shared_nodes, *clean_asc, *st.disconnected_nodes, *q_nodes]))
 
     # Guarantee ordinary XML NEVER emits `useSecondWeaponSet="false"` with a Set-II-only main skill (or vice versa!)
     if force_ws is not None:
@@ -2776,6 +4183,7 @@ def _build_pob_stage_spec(sr: UnifiedStageResult, *, force_ws: int | None = None
         jewels=_partition_export_jewels(st.jewels.values())[0],
         use_second_weapon_set=use_ws2,
         point_budget=sim.effective_passive_budget(st.stage, st.asc_nodes),
+        variant_overrides=q_vars,
     )
 
 
@@ -2820,6 +4228,15 @@ def build_unified_pob2_xml(
         equip_iir = _compute_equip_item_rarity(st, s)
         if float(getattr(st.stage, "min_item_rarity", 0.0) or 0.0) > 0.0 or equip_iir >= 1.0:
             extra_bits.append(f"IIR {equip_iir:.0f}%")
+        bd_n = econ.estimate_build_total_cost_div(st)
+        cap_n = f"/ {float(bd_n.budget_cap_div):.1f} div" if bd_n.budget_cap_div is not None else "div (Uncapped)"
+        snap_n = econ.MARKET_SNAPSHOT_DATE or "unknown"
+        extra_bits.append(
+            f"Estimated Build Cost: {bd_n.total_div:.1f} {cap_n} "
+            f"(Rares {bd_n.rares_div:.1f} / Uniques {bd_n.uniques_div:.1f} / Special Mods {bd_n.special_mods_div:.1f} / "
+            f"Socketables {bd_n.socketables_div:.1f} / Lineage {bd_n.lineage_div:.1f} / Jewels {bd_n.jewels_div:.1f} / "
+            f"Anoint {bd_n.anoint_div:.1f}) [Snapshot: {snap_n}]"
+        )
         suffix = f" | {' | '.join(extra_bits)}" if extra_bits else ""
         note_lines.append(
             f"- {sr.stage_name} (Lv{st.stage.char_lv}): Boss {s.boss.dps:,.0f} DPS | Clear {s.clear.dps:,.0f} DPS | "
@@ -2848,9 +4265,17 @@ def build_unified_pob2_xml(
     )
     duck_by_stage = [_partition_export_jewels(sr.state.jewels.values())[1] for sr in ordered]
     if any(duck_by_stage):
-        xml_raw = _inject_duck_jewels_into_pob_xml(xml_raw, duck_by_stage)
-    # Inject native PoB2 campaign quest rewards (matching `core.campaign_choices` resistance/attribute/life rewards!)
+        xml_raw = _inject_duck_jewels_into_pob_xml(xml_raw, duck_by_stage, validate=validate)
+    # Single-ConfigSet native PoB2 campaign quest rewards (permanent quests are locked identically across stages).
     return cc.inject_pob2_campaign_config_xml(xml_raw, last_sr.state.campaign_choices)
+
+
+_POB_VERIFY_XML_CACHE_MAX = 128
+_POB_VERIFY_XML_CACHE: OrderedDict[
+    tuple[str, str, bool, tuple[tuple[int, bool], tuple[int, bool]]],
+    tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]],
+] = OrderedDict()
+_ORIG_MEASURE_POB_EHP_BATCH = pob_ehp.measure_pob_ehp_batch
 
 
 def verify_dual_weapon_set_pob_ehp(
@@ -2858,6 +4283,7 @@ def verify_dual_weapon_set_pob_ehp(
     *,
     measure_fn=None,
     enforce_floors: bool = True,
+    enforce_parity: bool | None = None,
     default_xml: str | None = None,
 ) -> dict[str, dict[str, float]]:
     """Verify live headless PoB2 TotalEHP & full import round-trip parity on BOTH Weapon Set I and Weapon Set II.
@@ -2872,14 +4298,19 @@ def verify_dual_weapon_set_pob_ehp(
           * PoB2 character attributes meet PoB2 item/gem requirements (0 unmet requirements!)
           * PoB2 Fire/Cold/Lightning Res >= 75% when ``stage.require_ele_res_cap`` is True
           * PoB2 Spirit reserved <= Spirit cap
-          * PoB2 EHP ``Late >= 12,000`` and ``Chase > 15,000`` on BOTH WS1 and WS2!
+          * PoB2 EHP ``Late >= 15,000`` and ``Chase > 20,000`` on BOTH WS1 and WS2!
     """
     ordered = results.ordered_stages()
-    target_srs = [sr for sr in ordered if sr.state.stage.tier in ("late", "chase")]
+    target_srs = [
+        sr
+        for sr in ordered
+        if sr.state.stage.tier in ("late", "chase") or float(sr.state.stage.min_pob_ehp or 0.0) > 0.0
+    ]
     present_target_tiers = [sr.state.stage.tier for sr in target_srs]
     if not present_target_tiers:
         return {}
     sr_by_tier = {sr.state.stage.tier: sr for sr in target_srs}
+    need_early_mid = any(t in ("early", "mid") for t in present_target_tiers)
 
     allow_partial = len(ordered) != 10
     xml_by_ws: dict[int, str] = {}
@@ -2890,7 +4321,7 @@ def verify_dual_weapon_set_pob_ehp(
         skill_sets = root.findall("./Skills/SkillSet")
         item_sets = root.findall("./Items/ItemSet")
         for idx_s, sr in enumerate(ordered):
-            if sr.state.stage.tier not in ("late", "chase"):
+            if sr.state.stage.tier not in sr_by_tier:
                 continue
             ss_el = skill_sets[idx_s]
             is_el = item_sets[idx_s]
@@ -2915,29 +4346,73 @@ def verify_dual_weapon_set_pob_ehp(
             xml_ws,
             expected_weapon_set=ws_num,
             allow_partial_pack=allow_partial,
+            include_early_mid=need_early_mid,
         )
         raw_vals = {t: float(info["total_ehp"]) for t, info in detailed_vals.items()}
         return ws_num, raw_vals, detailed_vals
 
     measured: dict[int, tuple[dict[str, float], dict[str, dict[str, Any]] | None]] = {}
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(_measure_one, ws_num) for ws_num in (1, 2)]
-        for fut in futures:
-            ws_num, raw_vals, detailed_vals = fut.result()
+    if measure_fn is None or measure_fn is pob_ehp.measure_pob_ehp_batch:
+        use_xml_cache = (
+            pob_ehp.measure_pob_ehp_detailed is pob_ehp._ORIG_MEASURE_POB_EHP_DETAILED
+            and pob_ehp.measure_pob_ehp_batch is _ORIG_MEASURE_POB_EHP_BATCH
+        )
+        expected_ws_key: tuple[tuple[int, bool], tuple[int, bool]] = (
+            (1, bool(allow_partial)),
+            (2, bool(allow_partial)),
+        )
+        cache_key = (
+            hashlib.sha256(xml_by_ws[1].encode("utf-8")).hexdigest(),
+            hashlib.sha256(xml_by_ws[2].encode("utf-8")).hexdigest(),
+            bool(need_early_mid),
+            expected_ws_key,
+        )
+        cached_batch = _POB_VERIFY_XML_CACHE.get(cache_key) if use_xml_cache else None
+        if cached_batch is not None:
+            _POB_VERIFY_XML_CACHE.move_to_end(cache_key)
+            batch_out = list(copy.deepcopy(cached_batch))
+        else:
+            batch_out = pob_ehp.measure_pob_ehp_batch(
+                [(xml_by_ws[1], 1, allow_partial), (xml_by_ws[2], 2, allow_partial)],
+                include_early_mid=need_early_mid,
+            )
+            if use_xml_cache:
+                _POB_VERIFY_XML_CACHE[cache_key] = copy.deepcopy((batch_out[0], batch_out[1]))
+                _POB_VERIFY_XML_CACHE.move_to_end(cache_key)
+                while len(_POB_VERIFY_XML_CACHE) > _POB_VERIFY_XML_CACHE_MAX:
+                    _POB_VERIFY_XML_CACHE.popitem(last=False)
+        for ws_num, detailed_vals in zip((1, 2), batch_out, strict=True):
+            raw_vals = {t: float(info["total_ehp"]) for t, info in detailed_vals.items()}
             measured[ws_num] = (raw_vals, detailed_vals)
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(_measure_one, ws_num) for ws_num in (1, 2)]
+            for fut in futures:
+                ws_num, raw_vals, detailed_vals = fut.result()
+                measured[ws_num] = (raw_vals, detailed_vals)
 
     out: dict[str, dict[str, float]] = {}
     for ws_num in (1, 2):
         raw_vals, detailed_vals = measured[ws_num]
         filtered = {t: float(raw_vals[t]) for t in present_target_tiers if t in raw_vals}
-        if enforce_floors:
+        eff_enforce_parity = enforce_floors if enforce_parity is None else enforce_parity
+        if enforce_floors or eff_enforce_parity:
             for t in present_target_tiers:
                 if t not in filtered:
+                    if measure_fn is not None and t in ("early", "mid"):
+                        continue
                     raise ValueError(f"WS{ws_num} PoB2 EHP verification missing measured tier {t!r}")
-                if not pob_ehp.meets_ehp_floor(t, filtered[t]):
-                    req = f">= {pob_ehp.LATE_EHP_FLOOR:g}" if t == "late" else f"> {pob_ehp.CHASE_EHP_FLOOR:g}"
-                    raise ValueError(f"WS{ws_num} {t}: TotalEHP={filtered[t]!r} failed floor ({req})")
-                if detailed_vals is not None and t in detailed_vals:
+                sr_t = sr_by_tier[t]
+                if enforce_floors:
+                    if not sr_t.state.stage.meets_ehp_floor(filtered[t]):
+                        op = ">" if sr_t.state.stage.strict_ehp_floor else ">="
+                        eff_floor = float(sr_t.state.stage.min_pob_ehp)
+                        raise ValueError(f"WS{ws_num} {t}: TotalEHP={filtered[t]!r} failed floor ({op} {eff_floor:g})")
+                    if t in ("late", "chase") and not pob_ehp.meets_ehp_floor(t, filtered[t]):
+                        op = ">" if t in pob_ehp.POB_EHP_STRICT_TIERS else ">="
+                        eff_floor = pob_ehp.POB_EHP_FLOORS[t]
+                        raise ValueError(f"WS{ws_num} {t}: TotalEHP={filtered[t]!r} failed floor ({op} {eff_floor:g})")
+                if eff_enforce_parity and detailed_vals is not None and t in detailed_vals:
                     info = detailed_vals[t]
                     sr_t = sr_by_tier[t]
                     # 1) Every equipped 2-set gear slot in BuildState must actually be populated in PoB2!
@@ -3011,6 +4486,13 @@ def verify_dual_weapon_set_pob_ehp(
             sr_t.pob_ehp_ws2 = float(out["ws2"][t])
         if sr_t.pob_ehp_ws1 is not None or sr_t.pob_ehp_ws2 is not None:
             sr_t.pob2_version = pob2_ver
+        if any(
+            isinstance(jw, (je.HeroicTragedyJewel, je.UndyingHateJewel)) for jw in (sr_t.state.jewels or {}).values()
+        ):
+            sr_t.search_metadata["timeless_pob2_pr3194_note"] = (
+                f"PoB2 {pob2_ver} does not yet include PR #3194 Timeless notable replacement tables; "
+                "bare PoB2 EHP excludes conquered notable bonuses."
+            )
 
     if all(t in out.get(f"ws{n}", {}) for n in (1, 2) for t in ("late", "chase")):
         min_ehp = {t: min(out["ws1"][t], out["ws2"][t]) for t in ("late", "chase")}
@@ -3115,6 +4597,47 @@ def export_unified_build(
         fpath.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         stage_files[sr.stage_num] = fpath
         stage_docs[sr.stage_num] = doc
+
+    if stage_files:
+        from sebbuild_poe2.core import versions as _versions
+
+        manifest_path = out_dir / "manifest.json"
+        m_ver = "1.0.0"
+        if manifest_path.is_file():
+            try:
+                old_m = json.loads(manifest_path.read_text(encoding="utf-8"))
+                old_ver = str(old_m.get("version") or "").strip()
+                if old_ver:
+                    _versions.parse_semver(old_ver)
+                    m_ver = old_ver
+            except (OSError, ValueError, TypeError):
+                m_ver = "1.0.0"
+        _asc_display_map = {
+            "Duelist1": "Master at Arms",
+            "Duelist2": "Knight",
+            "Monk1": "Martial Artist",
+            "Monk2": "Invoker",
+            "Monk3": "Acolyte of Chayula",
+            "Ranger1": "Deadeye",
+            "Ranger3": "Pathfinder",
+        }
+        _asc_id = str(spec.allowed_ascendancies[0]) if spec.allowed_ascendancies else ""
+        _asc_disp = _asc_display_map.get(_asc_id, _asc_id)
+        manifest_doc = {
+            "id": out_dir.name,
+            "name": spec.display_name,
+            "version": m_ver,
+            "game_version": "1.0",
+            "built_with_project_version": _versions.get_project_version(),
+            "language": "zh-TW" if loc == "zh_TW" else "en",
+            "class": spec.class_name,
+            "ascendancy": _asc_disp,
+            "stages_dir": "stages",
+            "pob2_dir": "pob2",
+            "stage_count": len(stage_files),
+            "pob_link_key": spec.build_id,
+        }
+        manifest_path.write_text(json.dumps(manifest_doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     return UnifiedExportSummary(
         build_id=spec.build_id,

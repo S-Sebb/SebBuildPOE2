@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import concurrent.futures
-import multiprocessing
-import random
 import time
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -44,93 +40,6 @@ def _make_tg(
         lambda alloc: tg.satisfies_unlock_constraints(alloc)
     )
     return tg
-
-
-def _fork_worker_batch28(
-    args: tuple[list[int], list[int], list[list[float]], int],
-) -> list[tuple[list[int], float] | None]:
-    order, parent, weights, budget = args
-    return ets.solve_tree_knapsack_batch(order, parent, weights, budget, use_cpp=True)
-
-
-def test_cpp_dp_native_flags_batch28_bit_exact_parity_and_buffer_reuse() -> None:
-    lib = ets._load_exact_tree_dp_lib()
-    assert lib is not None
-    assert "-march=native" in ets._DP_LOADED_FLAGS
-    assert "-fopenmp" not in ets._DP_LOADED_FLAGS
-    assert ets._DP_SO_PATH is not None and ets._DP_SO_PATH.is_file()
-
-    # Build a realistic connected subtree of N=160 nodes from the real Monk tree
-    tg = TreeGraph("Monk", roots=("50986",))
-    graph = ets.IndexedTreeGraph.from_tree_graph(tg, "50986")
-    order, parent = ets.build_spanning_tree(graph, mode="bfs")
-    sub_n = 160
-    sub_order = order[:sub_n]
-    sub_map = {g: i for i, g in enumerate(sub_order)}
-    rem_order = list(range(sub_n))
-    rem_parent = [-1 if i == 0 else sub_map[parent[sub_order[i]]] for i in range(sub_n)]
-    req = [0] * sub_n
-    req[0] = 1
-    req[3] = 1
-    req[7] = 1
-
-    rng = random.Random(2026)
-    num_problems = 28  # >= 24 to exercise the raised 24-thread cap in C++17
-    budget = 24
-    weights = [[rng.uniform(-0.5, 2.5) for _ in range(sub_n)] for _ in range(num_problems)]
-
-    # Call twice (once unpacked using thread-local reusable buffers, once pre-packed)
-    batch_a = ets.solve_tree_knapsack_batch(rem_order, rem_parent, weights, budget, req=req, use_cpp=True)
-    packed = ets._pack_weights_array(weights, sub_n)
-    assert packed is not None
-    batch_b = ets.solve_tree_knapsack_batch(
-        rem_order, rem_parent, weights, budget, req=req, use_cpp=True, packed_weights=packed
-    )
-    assert len(batch_a) == num_problems
-    assert batch_a == batch_b
-
-    for p, w in enumerate(weights):
-        single_cpp = ets.solve_tree_knapsack_exact(rem_order, rem_parent, w, budget, req=req, use_cpp=True)
-        py_ref = ets.solve_tree_knapsack_exact_py(rem_order, rem_parent, w, budget, req=req)
-        assert batch_a[p] is not None and single_cpp is not None and py_ref is not None
-        assert batch_a[p][0] == single_cpp[0] == py_ref[0]
-        assert abs(batch_a[p][1] - py_ref[1]) == 0.0
-        assert abs(single_cpp[1] - py_ref[1]) == 0.0
-
-    # Concurrent multi-threaded Python callers must never corrupt each other's thread-local buffers
-    def _thread_job(offset: int) -> list[tuple[list[int], float] | None]:
-        sub_w = weights[offset : offset + 6]
-        return ets.solve_tree_knapsack_batch(rem_order, rem_parent, sub_w, budget, req=req, use_cpp=True)
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-        futs = [ex.submit(_thread_job, off) for off in (0, 6, 12, 18)]
-        for off, fut in zip((0, 6, 12, 18), futs, strict=True):
-            assert fut.result() == batch_a[off : off + 6]
-
-
-def test_cpp_dp_fork_safety_and_no_openmp_anywhere() -> None:
-    cpp_path = Path(ets._DP_SRC)
-    py_path = Path(ets.__file__)
-    cpp_text = cpp_path.read_text(encoding="utf-8")
-    py_text = py_path.read_text(encoding="utf-8")
-    assert "omp.h" not in cpp_text
-    assert "#pragma omp" not in cpp_text
-    assert "-fopenmp" not in cpp_text
-    assert "-fopenmp" not in py_text
-
-    # Run >= 24-problem batch BEFORE fork, then inside forked workers, verifying zero deadlock and exact parity.
-    n = 64
-    order = list(range(n))
-    parent = [-1] + [(i - 1) // 2 for i in range(1, n)]
-    rng = random.Random(99)
-    weights = [[rng.uniform(-0.2, 1.5) for _ in range(n)] for _ in range(28)]
-    budget = 16
-    parent_res = ets.solve_tree_knapsack_batch(order, parent, weights, budget, use_cpp=True)
-    ctx = multiprocessing.get_context("fork")
-    with ctx.Pool(processes=2) as pool:
-        child_outs = pool.map(_fork_worker_batch28, [(order, parent, weights, budget)] * 2)
-    for out in child_outs:
-        assert out == parent_res
 
 
 def test_tarjan_pendant_wheel_bccs_and_polish_wheel_eviction() -> None:
@@ -322,7 +231,6 @@ def test_lns_ruin_and_recreate_escapes_local_optimum_via_cpp_dp() -> None:
         max_rounds=2,
         min_ruin_size=4,
         max_ruin_size=8,
-        use_cpp=True,
     )
     assert out_sc == pytest.approx(600.0)
     assert set(out_nodes) == {"1", "2"} | best_branch

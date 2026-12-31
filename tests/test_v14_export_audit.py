@@ -154,10 +154,13 @@ def test_compute_equip_item_rarity_fallback_mechanics() -> None:
     # WS2: same minus 10 from W2(5) = 75 -> min(85, 75) = 75
     assert exp._compute_equip_item_rarity(st, sim_res) == pytest.approx(75.0)
 
-    # Fists of Stone caps rarity at 20.0
+    # Gravebind locks rarity to 20.0; The Wanderer locks rarity to 0.0.
     items_cap = dict(items)
-    items_cap["Gloves1"] = _mk_item("Gloves1", "Fists of Stone", "Vaal Gauntlets")
+    items_cap["Gloves1"] = _mk_item("Gloves1", "Gravebind", "Rope Cuffs")
     assert exp._compute_equip_item_rarity(SimpleNamespace(items=items_cap), sim_res) == pytest.approx(20.0)
+    items_zero = dict(items)
+    items_zero["BodyArmour1"] = _mk_item("BodyArmour1", "The Wanderer", "Leather Vest")
+    assert exp._compute_equip_item_rarity(SimpleNamespace(items=items_zero), sim_res) == pytest.approx(0.0)
 
 
 def test_hidden_datamine_lines_filtered_from_export_and_loc_mod_line() -> None:

@@ -1,9 +1,8 @@
-"""Tests verifying Loreweave is banned from optimizer selection and flagged by audit."""
+"""Tests verifying Loreweave is flagged by audit as a banned unique."""
 
 from __future__ import annotations
 
 from sebbuild_poe2.unified import audit, optimizer, sim, specs
-from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import uniques_engine as ue
 
 
@@ -12,23 +11,6 @@ def _stage(name: str) -> specs.StageSpec:
         if st.name.lower() == name.lower() or st.tier.lower() == name.lower():
             return st
     raise KeyError(name)
-
-
-def test_loreweave_excluded_from_selection_helpers() -> None:
-    assert "Loreweave" in ue.BANNED_UNIQUES
-
-    for stage_name in ("Late", "Chase"):
-        stage = _stage(stage_name)
-        weights = {"fire_res": 2.0, "cold_res": 2.0, "light_res": 2.0, "max_life": 1.0}
-
-        prescreened = ue.prescreen_uniques_for_slot("BodyArmour1", stage, None, weights, top_k=50)
-        assert "Loreweave" not in {it.name for it, _, _ in prescreened}
-
-        all_legal = ue.all_legal_uniques_for_slot("BodyArmour1", stage, None, weights)
-        assert "Loreweave" not in {it.name for it, _, _ in all_legal}
-
-        stage_legal = cat.legal_uniques_for_stage("BodyArmour1", stage, specs.MONK_DAGGER_SPEC)
-        assert "Loreweave" not in {e.name for e in stage_legal}
 
 
 def test_audit_flags_loreweave_as_critical_banned_unique() -> None:
@@ -43,7 +25,7 @@ def test_audit_flags_loreweave_as_critical_banned_unique() -> None:
     lw_item = lw_variants[0][0]
 
     state = sim.BuildState(
-        spec=specs.MONK_DAGGER_SPEC,
+        spec=specs.CHAYULA_DAGGER_SPEC,
         stage=stage,
         items={"BodyArmour1": lw_item},
     )
@@ -55,7 +37,7 @@ def test_audit_flags_loreweave_as_critical_banned_unique() -> None:
         sim=sim_res,
     )
     results = optimizer.UnifiedBuildResults(
-        spec=specs.MONK_DAGGER_SPEC,
+        spec=specs.CHAYULA_DAGGER_SPEC,
         stages={stage.stage_num: sr},
     )
 

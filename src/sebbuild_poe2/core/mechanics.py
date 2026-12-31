@@ -31,7 +31,6 @@ import functools
 import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from itertools import pairwise
 from typing import Literal
 
 # ===========================================================================
@@ -198,14 +197,16 @@ def measure_stage_respec(
     next_asc_nodes: Iterable[str | int] | None = None,
     prev_ws1_nodes: Iterable[str | int] | None = None,
     prev_ws2_nodes: Iterable[str | int] | None = None,
+    prev_ws3_nodes: Iterable[str | int] | None = None,
     next_ws1_nodes: Iterable[str | int] | None = None,
     next_ws2_nodes: Iterable[str | int] | None = None,
+    next_ws3_nodes: Iterable[str | int] | None = None,
 ) -> RespecReport:
     """Measure node removals + travel-attribute flips on nodes allocated in BOTH stages.
 
     `prev_travel` / `next_travel` map travel (attribute) node IDs to the chosen attribute (`"str"`/`"dex"`/`"int"`).
-    Optional `*_asc_nodes` and `*_ws1_nodes`/`*_ws2_nodes` extend the report to ascendancy removals and retained
-    shared ↔ weapon-set transfers without double-counting any node that changed in multiple ways.
+    Optional `*_asc_nodes` and `*_ws1_nodes`/`*_ws2_nodes`/`*_ws3_nodes` extend the report to ascendancy removals
+    and retained shared ↔ weapon-set transfers without double-counting any node that changed in multiple ways.
     Newly allocated nodes are free; only removals, flips, and WS transfers on retained nodes cost respec points.
     """
     prev = {str(n) for n in prev_nodes}
@@ -215,35 +216,46 @@ def measure_stage_respec(
 
     ws_transfers_set: set[str] = set()
     ws_swaps_set: set[str] = set()
-    has_prev_ws = prev_ws1_nodes is not None or prev_ws2_nodes is not None
-    has_next_ws = next_ws1_nodes is not None or next_ws2_nodes is not None
+    has_prev_ws = prev_ws1_nodes is not None or prev_ws2_nodes is not None or prev_ws3_nodes is not None
+    has_next_ws = next_ws1_nodes is not None or next_ws2_nodes is not None or next_ws3_nodes is not None
     if has_prev_ws or has_next_ws:
         p_ws1 = {str(n) for n in (prev_ws1_nodes or ())}
         p_ws2 = {str(n) for n in (prev_ws2_nodes or ())}
+        p_ws3 = {str(n) for n in (prev_ws3_nodes or ())}
         n_ws1 = {str(n) for n in (next_ws1_nodes or ())}
         n_ws2 = {str(n) for n in (next_ws2_nodes or ())}
-        prev_all = prev | p_ws1 | p_ws2
-        nxt_all = nxt | n_ws1 | n_ws2
+        n_ws3 = {str(n) for n in (next_ws3_nodes or ())}
+        prev_ov = (p_ws1 & p_ws2) | (p_ws1 & p_ws3) | (p_ws2 & p_ws3)
+        next_ov = (n_ws1 & n_ws2) | (n_ws1 & n_ws3) | (n_ws2 & n_ws3)
+        if prev_ov or next_ov:
+            raise ValueError(
+                f"Overlapping weapon-set passive nodes in measure_stage_respec: "
+                f"prev={sorted(prev_ov)}, next={sorted(next_ov)}"
+            )
+        prev_all = prev | p_ws1 | p_ws2 | p_ws3
+        nxt_all = nxt | n_ws1 | n_ws2 | n_ws3
         kept = prev_all & nxt_all
 
         if has_prev_ws and has_next_ws:
-            p_shared = prev - p_ws1 - p_ws2
-            n_shared = nxt - n_ws1 - n_ws2
+            p_shared = prev - p_ws1 - p_ws2 - p_ws3
+            n_shared = nxt - n_ws1 - n_ws2 - n_ws3
 
-            def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str]) -> str:
+            def _ws_bucket(nid: str, sh: set[str], w1: set[str], w2: set[str], w3: set[str]) -> str:
                 if nid in w1:
                     return "ws1"
                 if nid in w2:
                     return "ws2"
+                if nid in w3:
+                    return "ws3"
                 if nid in sh:
                     return "shared"
                 return "none"
 
             for nid in kept:
-                b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2)
-                b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2)
+                b0 = _ws_bucket(nid, p_shared, p_ws1, p_ws2, p_ws3)
+                b1 = _ws_bucket(nid, n_shared, n_ws1, n_ws2, n_ws3)
                 if b0 != b1:
-                    if {b0, b1} == {"ws1", "ws2"}:
+                    if b0 in ("ws1", "ws2", "ws3") and b1 in ("ws1", "ws2", "ws3"):
                         ws_swaps_set.add(nid)
                     else:
                         ws_transfers_set.add(nid)
@@ -251,8 +263,8 @@ def measure_stage_respec(
             # One-sided WS metadata (e.g. campaign -> Early): do not fabricate transfers for
             # nodes present in both regular trees, but DO charge nodes that cross between a
             # regular tree and WS-only on the other side.
-            prev_ws_only = (p_ws1 | p_ws2) - prev
-            next_ws_only = (n_ws1 | n_ws2) - nxt
+            prev_ws_only = (p_ws1 | p_ws2 | p_ws3) - prev
+            next_ws_only = (n_ws1 | n_ws2 | n_ws3) - nxt
             ws_transfers_set.update((prev & next_ws_only) | (prev_ws_only & nxt))
     else:
         prev_all = prev
@@ -854,6 +866,8 @@ def player_hit_chance(accuracy: float, enemy_evasion: float, uncapped: bool = Fa
 
     `round(1.25 * acc / (acc + 0.3 * ev) * 100)` clamped to `[5%, 100%]` (lower clamp only when `uncapped`).
     """
+    if math.isnan(accuracy) or math.isnan(enemy_evasion):
+        return math.nan
     if accuracy <= 0:
         return 0.05
     denom = accuracy + enemy_evasion * 0.3
@@ -869,6 +883,8 @@ def enemy_hit_chance(evasion: float, enemy_accuracy: float) -> float:
 
     `round((1 - 0.95 * EV / (EV + 4 * Acc)) * 100)` clamped to `[5%, 100%]`.
     """
+    if math.isnan(evasion) or math.isnan(enemy_accuracy):
+        return math.nan
     if enemy_accuracy < 0:
         return 0.05
     denom = evasion + 4.0 * enemy_accuracy
@@ -889,6 +905,8 @@ def deflect_chance(deflection_rating: float, enemy_accuracy: float, cap: float =
     `0` if rating < 1, else `clamp(100 - round(150 * acc / (acc + 0.12 * defl) - 50), 0, cap)`.
     A deflected hit has `BASE_DEFLECT_DR` (40%) of its damage prevented.
     """
+    if math.isnan(deflection_rating) or math.isnan(enemy_accuracy) or math.isnan(cap):
+        return math.nan
     if deflection_rating < 1:
         return 0.0
     not_deflect = enemy_accuracy / (enemy_accuracy + deflection_rating * 0.12) * 150.0 - 50.0
@@ -909,6 +927,8 @@ def armour_reduction(
     `armour / (armour + 10 * raw_hit)`, capped at `max_dr`. With `rounded=True` the percentage is Lua-rounded to an
     integer first, exactly as PoB2's hit-mitigation path does. Negative armour yields negative reduction.
     """
+    if math.isnan(armour) or math.isnan(raw_hit) or math.isnan(max_dr):
+        return math.nan
     if armour == 0 and raw_hit == 0:
         return 0.0
     if armour < 0:
@@ -1019,20 +1039,42 @@ def mitigate_hit(
        taken = `max(raw * resMult * (1 - totalDR) + takenFlat, 0) * takenMult`.
     """
     dt = damage_type.lower()
+    if (
+        math.isnan(raw_hit)
+        or math.isnan(defences.max_dr)
+        or math.isnan(enemy_overwhelm)
+        or (dt in ELEMENTAL_TYPES and math.isnan(enemy_pen_pct))
+    ):
+        return MitigationResult(raw_hit, math.nan, math.nan, math.nan, math.nan)
     if dt == "chaos" and defences.chaos_inoculation:
         return MitigationResult(raw_hit, 0.0, 0.0, 0.0, 0.0)
     max_pct = defences.max_dr * 100.0
     eff_armour = (defences.armour * defences.armour_applies_pct(dt) / 100.0) * (1.0 + defences.armour_defence_inc)
+    if math.isnan(eff_armour):
+        return MitigationResult(raw_hit, math.nan, math.nan, math.nan, math.nan)
     armour_pct = 0.0
-    if eff_armour > 0:
-        armour_pct = min(max_pct, 100.0 * armour_reduction(eff_armour, raw_hit, max_dr=1.0, rounded=True))
+    if eff_armour > 0.0:
+        raw_ar_pct = 100.0 * armour_reduction(eff_armour, raw_hit, max_dr=1.0, rounded=True)
+        armour_pct = min(raw_ar_pct, max_pct)
     flat_pct = 100.0 * float(defences.flat_dr.get(dt, 0.0))
-    total_pct = min(max_pct, armour_pct + flat_pct)
-    reduct_mult = 1.0 - max(min(max_pct, total_pct - 100.0 * enemy_overwhelm), 0.0) / 100.0
+    raw_total = armour_pct + flat_pct
+    total_pct = min(raw_total, max_pct)
+    raw_red_pct = total_pct - 100.0 * enemy_overwhelm
+    if raw_red_pct > max_pct:
+        red_pct = max_pct
+    elif raw_red_pct < 0.0:
+        red_pct = 0.0
+    else:
+        red_pct = raw_red_pct
+    reduct_mult = 1.0 - red_pct / 100.0
     res_pct = 100.0 * defences.resistance(dt)
     res_mult = 1.0 - (max(res_pct - enemy_pen_pct, 0.0) if res_pct > 0 else res_pct) / 100.0
     taken_flat = float(defences.taken_flat.get(dt, 0.0))
-    taken = max(raw_hit * res_mult * reduct_mult + taken_flat, 0.0) * float(defences.taken_mult.get(dt, 1.0))
+    raw_taken = raw_hit * res_mult * reduct_mult + taken_flat
+    if math.isnan(raw_taken):
+        taken = raw_taken
+    else:
+        taken = max(raw_taken, 0.0) * float(defences.taken_mult.get(dt, 1.0))
     return MitigationResult(raw_hit, taken, armour_pct / 100.0, 1.0 - reduct_mult, res_mult)
 
 
@@ -1042,19 +1084,31 @@ def max_hit_taken(damage_type: str, defences: DefenceProfile, *, enemy_pen_pct: 
     if dt == "chaos" and defences.chaos_inoculation:
         return math.inf
     pool = defences.pool(dt)
+    if math.isnan(pool):
+        return math.nan
 
     def taken(x: float) -> float:
         return mitigate_hit(x, dt, defences, enemy_pen_pct=enemy_pen_pct).taken
 
-    hi = max(pool, 1.0)
-    while taken(hi) < pool:
+    if math.isnan(taken(1.0)):
+        return math.nan
+    hi = 1e12 if (math.isinf(pool) and pool > 0.0) else max(pool, 1.0)
+    while True:
+        t_hi = taken(hi)
+        if math.isnan(t_hi):
+            return math.nan
+        if not (t_hi < pool):
+            break
         hi *= 2.0
         if hi > 1e15:
             return math.inf
     lo = 0.0
     for _ in range(200):
         mid = (lo + hi) / 2.0
-        if taken(mid) < pool:
+        t_mid = taken(mid)
+        if math.isnan(t_mid):
+            return math.nan
+        if t_mid < pool:
             lo = mid
         else:
             hi = mid
@@ -1121,8 +1175,12 @@ def _route_single_source_hit(
             d = d_key.lower()
             if d not in DAMAGE_TYPES:
                 raise KeyError(f"Unknown destination damage type {d_key!r}; expected one of {DAMAGE_TYPES}")
-            if d != src and float(frac) > 0.0:
-                dsts[d] = dsts.get(d, 0.0) + float(frac)
+            if d != src:
+                fv = float(frac)
+                if not math.isfinite(fv):
+                    return {src: math.nan}
+                if fv > 0.0:
+                    dsts[d] = dsts.get(d, 0.0) + fv
     total = sum(dsts.values())
     scale = min(1.0, total) / total if total > 0.0 else 0.0
     retained = max(0.0, 1.0 - min(1.0, total))
@@ -1155,7 +1213,8 @@ def mitigate_shifted_hit(
     components: dict[str, MitigationResult] = {}
     total_taken = 0.0
     for dt, amt in routed.items():
-        res = mitigate_hit(amt, dt, defences, enemy_pen_pct=enemy_pen_pct, enemy_overwhelm=enemy_overwhelm)
+        dt_pen = enemy_pen_pct if dt in ELEMENTAL_TYPES else 0.0
+        res = mitigate_hit(amt, dt, defences, enemy_pen_pct=dt_pen, enemy_overwhelm=enemy_overwhelm)
         components[dt] = res
         total_taken += res.taken
     return ShiftedMitigationResult(
@@ -1206,12 +1265,19 @@ def shifted_max_hit(
                     dl = d.lower()
                     if dl not in DAMAGE_TYPES:
                         raise KeyError(f"Unknown damage type {d!r}; expected one of {DAMAGE_TYPES}")
-                    if dl != src and float(v) > 0.0:
-                        has_shift = True
+                    if dl != src:
+                        fv = float(v)
+                        if not math.isfinite(fv):
+                            return math.nan
+                        if fv > 0.0:
+                            has_shift = True
     if not has_shift:
         if src == "chaos" and defences.chaos_inoculation:
             return math.inf
-        es = max(0.0, float(defences.energy_shield))
+        raw_es = float(defences.energy_shield)
+        if math.isnan(raw_es):
+            return math.nan
+        es = max(0.0, raw_es)
         life = float(defences.effective_life)
         is_chaos = src == "chaos"
         max_pct = defences.max_dr * 100.0
@@ -1219,9 +1285,23 @@ def shifted_max_hit(
         flat_pct = 100.0 * float(defences.flat_dr.get(src, 0.0))
         overwhelm_pct = 100.0 * float(enemy_overwhelm)
         res_pct = 100.0 * defences.resistance(src)
-        res_mult = 1.0 - (max(res_pct - enemy_pen_pct, 0.0) if res_pct > 0 else res_pct) / 100.0
+        src_pen = enemy_pen_pct if src in ELEMENTAL_TYPES else 0.0
         taken_flat = float(defences.taken_flat.get(src, 0.0))
         taken_mult = float(defences.taken_mult.get(src, 1.0))
+        if (
+            math.isnan(life)
+            or math.isnan(es)
+            or math.isnan(max_pct)
+            or math.isnan(eff_armour)
+            or math.isnan(flat_pct)
+            or math.isnan(overwhelm_pct)
+            or math.isnan(res_pct)
+            or math.isnan(src_pen)
+            or math.isnan(taken_flat)
+            or math.isnan(taken_mult)
+        ):
+            return math.nan
+        res_mult = 1.0 - (max(res_pct - src_pen, 0.0) if res_pct > 0 else res_pct) / 100.0
         ar_ratio = ARMOUR_RATIO
         _floor = math.floor
 
@@ -1249,7 +1329,8 @@ def shifted_max_hit(
             es_for_o = min(es, taken)
             return (taken - es_for_o) < life
 
-        hi = max(life + es, 1.0)
+        hi_raw = life + es
+        hi = 1e12 if (math.isinf(hi_raw) and hi_raw > 0.0) else max(hi_raw, 1.0)
         while survives_fast(hi):
             hi *= 2.0
             if hi > 1e15:
@@ -1265,6 +1346,31 @@ def shifted_max_hit(
                 break
         return lo
 
+    routed_chk = _route_single_source_hit(1.0, src, hit_conversions)
+    if (
+        math.isnan(defences.effective_life)
+        or math.isnan(defences.energy_shield)
+        or math.isnan(defences.armour)
+        or math.isnan(defences.max_dr)
+        or math.isnan(enemy_overwhelm)
+        or any(
+            not (dt == "chaos" and defences.chaos_inoculation)
+            and (
+                math.isnan(defences.resistance(dt))
+                or math.isnan(float(defences.flat_dr.get(dt, 0.0)))
+                or math.isnan(float(defences.taken_flat.get(dt, 0.0)))
+                or math.isnan(float(defences.taken_mult.get(dt, 1.0)))
+                or math.isnan(
+                    (defences.armour * defences.armour_applies_pct(dt) / 100.0) * (1.0 + defences.armour_defence_inc)
+                )
+                or (dt in ELEMENTAL_TYPES and math.isnan(enemy_pen_pct))
+            )
+            for dt, amt in routed_chk.items()
+            if amt > 0.0
+        )
+    ):
+        return math.nan
+
     def survives(x: float) -> bool:
         res = mitigate_shifted_hit(
             x,
@@ -1276,7 +1382,8 @@ def shifted_max_hit(
         )
         return _survives_shifted_hit(res, defences)
 
-    hi = max(defences.effective_life + defences.energy_shield, 1.0)
+    hi_raw = defences.effective_life + max(0.0, defences.energy_shield)
+    hi = 1e12 if (math.isinf(hi_raw) and hi_raw > 0.0) else max(hi_raw, 1.0)
     while survives(hi):
         hi *= 2.0
         if hi > 1e15:
@@ -1371,11 +1478,6 @@ def lucky_prob(p: float) -> float:
     return 1.0 - (1.0 - p) ** 2
 
 
-def unlucky_prob(p: float) -> float:
-    """Probability an Unlucky roll succeeds: `p^2`."""
-    return p * p
-
-
 def lucky_range_expected(
     min_val: float, max_val: float, mode: Literal["normal", "lucky", "unlucky"] = "normal"
 ) -> float:
@@ -1453,46 +1555,6 @@ def flammability_gain(fire_dmg: float, ele_thresh: float, chance_mult: float = 1
     return IGNITE_CHANCE_MULTIPLIER * (fire_dmg / ele_thresh) * chance_mult
 
 
-def ignite_chance_from_flammability(
-    hit_flammability: float,
-    crit_flammability: float,
-    crit_chance: float,
-    hit_rate_per_s: float,
-    *,
-    duration_s: float = BASE_FLAMMABILITY_DURATION_S,
-) -> tuple[float, float]:
-    """PoB2 8-second Flammability accumulation and capped Ignite chance (`CalcOffence.lua:5996-6010`).
-
-    Returns `(ignite_chance_on_hit, ignite_chance_on_crit)` clamped to `[0, 1]`.
-    """
-    c = max(0.0, min(1.0, crit_chance))
-    avg = hit_flammability * (1.0 - c) + crit_flammability * c
-    other = avg * max(hit_rate_per_s * duration_s - 1.0, 0.0)
-    return (
-        max(0.0, min(1.0, hit_flammability + other)),
-        max(0.0, min(1.0, crit_flammability + other)),
-    )
-
-
-def ignite_damage_over_interval(ignites: Iterable[tuple[float, float]], start: float, end: float) -> float:
-    """Integrate the strongest active Ignite over [start, end].
-
-    Each pair is (application time, effective fire damage used as the Ignite base).
-    Keywords.txt:287-336,1839-1840 gives 20%/s for five seconds, strongest Debuff only.
-    Herald_of_Ash.txt:51-63,216-217 supplies an unscalable overkill-based fire amount.
-    """
-    if end <= start:
-        return 0.0
-    spans = [(max(start, t), min(end, t + 5.0), base) for t, base in ignites if t < end and t + 5.0 > start]
-    if not spans:
-        return 0.0
-    times = sorted({t for a, b, _ in spans for t in (a, b)})
-    return 0.20 * sum(
-        (right - left) * max((base for a, b, base in spans if a <= left < b), default=0.0)
-        for left, right in pairwise(times)
-    )
-
-
 def freeze_buildup_fraction(
     cold_dmg: float,
     poise_thresh: float,
@@ -1536,69 +1598,10 @@ def close_combat_more(dist_m: float, max_more: float) -> float:
     return 1.0 + float(max_more) * frac
 
 
-def bait_and_switch_deflect_prob(base_deflect: float, landed_hit_interval_s: float, cd_s: float = 4.0) -> float:
-    """Exact steady-state Deflect probability with Master at Arms `Bait and Switch` (`Master_at_Arms.txt:116-120`).
-
-    Guaranteed Deflect iff you have not Deflected in the last `cd_s` (4.0s). Any regular Deflect resets
-    the 4.0s timer, so marginal value shrinks as `base_deflect` increases.
-    """
-    p = min(1.0, max(0.0, float(base_deflect)))
-    if p >= 1.0 - 1e-12:
-        return 1.0
-    dt = max(0.05, float(landed_hit_interval_s))
-    k = max(0, math.floor(float(cd_s) / dt))
-    if p <= 1e-12:
-        return 1.0 / float(k + 1)
-    return min(1.0, p / max(1e-12, 1.0 - (1.0 - p) ** (k + 1)))
-
-
 RAGE_BASE_MAX: int = 30
 RAGE_GAIN_ICD_S: float = 0.5  # only one Hit every 0.5s can grant Rage
 RAGE_DECAY_DELAY_S: float = 4.0  # Rage loss paused for 4s upon gaining Rage or taking damage
 RAGE_DECAY_PER_S: float = 5.0  # 1 Rage lost every 0.2s
-
-
-def melee_rage_window(
-    duration: float,
-    start: float,
-    rage: float,
-    next_gain: float,
-    cap: float,
-    gain: float,
-    base_hits: float,
-    speed: float,
-    rage_iii: bool,
-    progress: float = 0.0,
-) -> tuple[float, float, float, float, float, int]:
-    """Return final Rage, next eligible time, mean Rage/speed, swing progress and hits during contact.
-
-    Keywords.txt:555–561 and Rage_III.txt:45–47,82–86. A partial swing cannot grant
-    Rage. The 0.5s cooldown carries across casts, while a new channel restarts the swing.
-    The caller supplies the contact window and handles any out-of-combat decay.
-    """
-    if duration < 0 or speed <= 0 or base_hits <= 0 or not 0 <= progress < 1:
-        raise ValueError("Expected positive hit rate, nonnegative duration and fractional progress")
-    if duration == 0:
-        return rage, next_gain, rage, speed + (0.10 if rage_iii and rage < cap else 0.0), progress, 0
-    elapsed = rage_area = speed_area = 0.0
-    hits = 0
-    while elapsed < duration:
-        current = speed + (0.10 if rage_iii and rage < cap else 0.0)
-        rate = base_hits * current
-        interval = (1.0 - progress) / rate
-        dt = min(interval, duration - elapsed)
-        rage_area += rage * dt
-        speed_area += current * dt
-        elapsed += dt
-        if dt + 1e-10 < interval:
-            progress += dt * rate
-            break
-        progress = 0.0
-        hits += 1
-        if gain > 0 and start + elapsed >= next_gain - 1e-9:
-            rage = min(cap, rage + gain)
-            next_gain = start + elapsed + RAGE_GAIN_ICD_S
-    return rage, next_gain, rage_area / duration, speed_area / duration, progress, hits
 
 
 def effective_rage(rage: float, rage_effect_mult: float = 1.0) -> int:
@@ -1629,6 +1632,17 @@ def host_spirit_reservation(
     / (1 + eff / 100) / effMore)`, floored at 0. `inc_res` / `inc_eff` are percentage points.
     Support-gem *cost* (Mana) multipliers never touch Spirit reservation — this function deliberately has no such input.
     """
+    for _nm, _val in (
+        ("base", base),
+        ("extra", extra),
+        ("res_mult", res_mult),
+        ("inc_res", inc_res),
+        ("more_res", more_res),
+        ("inc_eff", inc_eff),
+        ("more_eff", more_eff),
+    ):
+        if isinstance(_val, bool) or not math.isfinite(float(_val)):
+            raise ValueError(f"{_nm} must be finite real (got {_val!r})")
     if inc_eff <= -100.0:
         raise ValueError(f"inc_eff must be > -100.0 (got {inc_eff})")
     if more_eff <= 0.0:
@@ -1637,22 +1651,6 @@ def host_spirit_reservation(
     if not (more_res > 0 and inc_res > -100 and flat != 0):
         return 0
     return max(lua_round(flat * (100.0 + inc_res) / 100.0 * more_res / (1.0 + inc_eff / 100.0) / more_eff), 0)
-
-
-def server_tick_cooldown(
-    cooldown_s: float,
-    *,
-    stored_uses: int = 1,
-    tick_rate: float = SERVER_TICK_RATE,
-) -> float:
-    """Cooldown rounded up to server ticks when `stored_uses <= 1`, raw when `stored_uses > 1` (`CalcOffence.lua:420-435`)."""
-    if cooldown_s < 0.0:
-        raise ValueError(f"cooldown_s must be >= 0.0 (got {cooldown_s})")
-    if tick_rate <= 0.0:
-        raise ValueError(f"tick_rate must be > 0.0 (got {tick_rate})")
-    if cooldown_s == 0.0 or stored_uses > 1:
-        return float(cooldown_s)
-    return math.ceil(cooldown_s * tick_rate) / tick_rate
 
 
 def attack_time_s(
@@ -1911,13 +1909,6 @@ def get_skill_quality_effects(skill_name: str, quality: int = 20, gemling_qualit
     return out
 
 
-def skill_base_attack_time_s(skill_name: str, weapon_aps: float, total_speed_mult: float = 1.0) -> float:
-    """Attack time for a registered attack skill, honouring gem attack-time overrides and added attack time."""
-    spec = SKILL_QUALITY_SPECS[skill_name]
-    aps = 1.0 / spec.attack_time_override_s if spec.attack_time_override_s else weapon_aps
-    return attack_time_s(aps, spec.skill_as_mult, spec.additional_attack_time_s, total_speed_mult)
-
-
 # ===========================================================================
 # 13. Penetration floor & unified 5-type PoE2 1.0 damage pipeline (`CalcOffence.lua`)
 # ===========================================================================
@@ -1929,6 +1920,8 @@ def effective_penetration_res(enemy_res: float, pen: float) -> float:
     If `enemy_res > 0`, returns `max(enemy_res - max(0, pen), 0)`; if `enemy_res <= 0` (e.g. from Curse / Exposure /
     Rakiata's Flow inversion), returns `enemy_res` unchanged.
     """
+    if math.isnan(enemy_res) or math.isnan(pen):
+        return math.nan
     if enemy_res > 0.0:
         return max(enemy_res - max(0.0, pen), 0.0)
     return enemy_res
@@ -1953,13 +1946,6 @@ def _normalize_conv_row_cached(
         out = {d: v * scale for d, v in out.items()}
         total = 1.0
     return tuple(out.items()), total
-
-
-def _normalize_conv_row(row: Mapping[str, float] | None, src: str) -> tuple[dict[str, float], float]:
-    """Normalize outgoing conversion fractions from `src` (`CalcOffence.lua:74-103`), scaling if sum > 1.0."""
-    key_items = tuple((str(dst), float(frac)) for dst, frac in (row or {}).items())
-    norm_items, total = _normalize_conv_row_cached(src, key_items)
-    return dict(norm_items), total
 
 
 @dataclass(frozen=True)
@@ -2237,10 +2223,14 @@ def resolve_damage_pipeline(
             out_max[dt] = 0.0
             out_avg[dt] = 0.0
             continue
-        inc = max(0.0, 1.0 + global_inc + inc_l.get(dt, 0.0))
-        more = max(0.0, global_more * more_l.get(dt, 1.0))
-        min_m = max(0.0, min_m_l.get(dt, 1.0))
-        max_m = max(0.0, max_m_l.get(dt, 1.0))
+        _raw_inc = 1.0 + global_inc + inc_l.get(dt, 0.0)
+        inc = _raw_inc if math.isnan(_raw_inc) else max(0.0, _raw_inc)
+        _raw_more = global_more * more_l.get(dt, 1.0)
+        more = _raw_more if math.isnan(_raw_more) else max(0.0, _raw_more)
+        _raw_min_m = min_m_l.get(dt, 1.0)
+        min_m = _raw_min_m if math.isnan(_raw_min_m) else max(0.0, _raw_min_m)
+        _raw_max_m = max_m_l.get(dt, 1.0)
+        max_m = _raw_max_m if math.isnan(_raw_max_m) else max(0.0, _raw_max_m)
         f_min = s_min * inc * more * min_m
         f_max = s_max * inc * more * max_m
         if round_endpoints:

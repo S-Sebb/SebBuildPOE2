@@ -17,6 +17,7 @@ from sebbuild_poe2.core import fun_comfort as _fc
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import passive_stat_bridge as psb
 from sebbuild_poe2.core import paths as _P
+from sebbuild_poe2.core import pob_ehp as _pob_ehp
 from sebbuild_poe2.core import roll_policy as rp
 
 StageTier = Literal["campaign", "early", "mid", "late", "chase"]
@@ -24,9 +25,9 @@ ExportLocale = Literal["en", "zh_TW"]
 
 __all__ = [
     "BUILD_SPECS",
+    "CHAYULA_DAGGER_SPEC",
     "DEFAULT_STAGES",
     "MAA_SWORD_SPEC",
-    "MONK_DAGGER_SPEC",
     "BuildSpec",
     "ExportLocale",
     "StageSpec",
@@ -64,6 +65,14 @@ class StageSpec:
     banned_clear_skills: tuple[str, ...] = ()
     allowed_boss_skills: tuple[str, ...] = ()
     banned_boss_skills: tuple[str, ...] = ()
+    # Declarative capability flags (replace scattered `tier in ("late", "chase")` / `tier == "chase"` checks).
+    strict_ehp_floor: bool = False
+    min_boots_ms: float = 0.0
+    comfort_boots_ms: float = 0.0
+    allow_corrupt_gem_21: bool = False
+    min_chaos_res_pct: float = 0.0
+    require_boss_recovery: bool = False
+    stage_budget_floor_s: float = 0.0
 
     @property
     def is_campaign(self) -> bool:
@@ -72,6 +81,19 @@ class StageSpec:
     @property
     def act_num(self) -> int | None:
         return self.stage_num if 1 <= self.stage_num <= 6 else None
+
+    def meets_ehp_floor(self, total_ehp: float) -> bool:
+        """Return True iff finite ``total_ehp`` satisfies this stage's PoB2 EHP floor."""
+        import math
+
+        if self.min_pob_ehp <= 0.0:
+            return True
+        if isinstance(total_ehp, bool) or not isinstance(total_ehp, (int, float)):
+            return False
+        val = float(total_ehp)
+        if not math.isfinite(val) or val <= 0.0:
+            return False
+        return val > self.min_pob_ehp if self.strict_ehp_floor else val >= self.min_pob_ehp
 
 
 def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
@@ -83,18 +105,18 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
     camp_rows: tuple[tuple[int, int, int, int, int, int], ...] = (
         # (act, char_lv, passive_budget, asc_pts, max_sup_tier, max_links)
         (1, 16, 19, 0, 1, 3),
-        (2, 28, 36, 2, 2, 3),
-        (3, 44, 56, 4, 3, 4),
-        (4, 54, 70, 4, 4, 4),
-        (5, 60, 80, 4, 5, 4),
-        (6, 65, 89, 6, 5, 5),
+        (2, 28, 35, 2, 2, 3),
+        (3, 44, 55, 4, 3, 4),
+        (4, 54, 69, 4, 4, 4),
+        (5, 60, 79, 4, 5, 4),
+        (6, 65, 88, 6, 5, 5),
     )
     end_rows: tuple[tuple[int, str, StageTier, int, int, bool, int, float | None, bool, float], ...] = (
         # (num, name, tier, asc_pts, ilvl_cap, lineage, max_links, budget_div, ele_cap, min_ehp)
-        (7, "Early", "early", int(early_asc_pts), 75, False, 5, 5.0, False, 0.0),
-        (8, "Mid", "mid", 8, 82, True, 5, 10.0, False, 0.0),
-        (9, "Late", "late", 8, 82, True, 6, 40.0, True, 12000.0),
-        (10, "Chase", "chase", 8, 82, True, 6, None, True, 15000.0),
+        (7, "Early", "early", int(early_asc_pts), 75, False, 5, 5.0, False, _pob_ehp.EARLY_EHP_FLOOR),
+        (8, "Mid", "mid", 8, 82, True, 5, 10.0, False, _pob_ehp.MID_EHP_FLOOR),
+        (9, "Late", "late", 8, 82, True, 6, 40.0, True, _pob_ehp.LATE_EHP_FLOOR),
+        (10, "Chase", "chase", 8, 82, True, 6, None, True, _pob_ehp.CHASE_EHP_FLOOR),
     )
     names = [f"Act {act}" for act, *_ in camp_rows] + [row[1] for row in end_rows]
 
@@ -125,14 +147,11 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
             target_pob_ehp=None,
             min_fun_criteria=_fun_criteria("campaign"),
             require_full_runes=(act >= 2),
+            min_boots_ms=(10.0 if act >= 3 else 0.0),
         )
         for act, lv, pbud, apts, stier, mlinks in camp_rows
     ]
-    target_ehp_by_tier: dict[str, float] = {
-        **_ehp.DEF_EHP_TARGETS,
-        "late": 14000.0,
-        "chase": 17500.0,
-    }
+    target_ehp_by_tier: dict[str, float] = _ehp.DEF_EHP_TARGETS
     stages.extend(
         StageSpec(
             stage_num=num,
@@ -153,6 +172,13 @@ def make_default_stages(*, early_asc_pts: int = 8) -> tuple[StageSpec, ...]:
             min_fun_criteria=_fun_criteria(tier),
             require_full_runes=True,
             min_item_rarity=(30.0 if tier == "late" else (100.0 if tier == "chase" else 0.0)),
+            strict_ehp_floor=(tier in _pob_ehp.POB_EHP_STRICT_TIERS),
+            min_boots_ms=(20.0 if tier in ("late", "chase") else 10.0),
+            comfort_boots_ms=(30.0 if tier in ("late", "chase") else 0.0),
+            allow_corrupt_gem_21=(tier == "chase"),
+            min_chaos_res_pct=(50.0 if tier == "late" else (60.0 if tier == "chase" else 0.0)),
+            require_boss_recovery=(tier in ("late", "chase")),
+            stage_budget_floor_s=(90.0 if tier == "late" else (125.0 if tier == "chase" else 0.0)),
         )
         for num, name, tier, apts, icap, lin, mlinks, bdiv, ele_cap, min_ehp in end_rows
     )
@@ -181,6 +207,8 @@ class BuildSpec:
 
     def stage(self, key: int | str) -> StageSpec:
         """Look up a ``StageSpec`` by stage number (1..10) or case-insensitive name/tier."""
+        if isinstance(key, bool):
+            raise TypeError(f"stage key must be int or str, not bool ({key!r})")
         if isinstance(key, int):
             for st in self.stages:
                 if st.stage_num == key:
@@ -193,7 +221,7 @@ class BuildSpec:
         raise KeyError(f"Unknown stage {key!r} for build {self.build_id!r}")
 
 
-_MONK_DAGGER_STAGES: tuple[StageSpec, ...] = tuple(
+_CHAYULA_DAGGER_STAGES: tuple[StageSpec, ...] = tuple(
     replace(st, banned_clear_skills=("Shadow Assault",)) for st in DEFAULT_STAGES
 )
 
@@ -212,19 +240,19 @@ _MAA_SWORD_STAGES: tuple[StageSpec, ...] = tuple(
     for st in DEFAULT_STAGES
 )
 
-MONK_DAGGER_SPEC: BuildSpec = BuildSpec(
-    build_id="monk_dagger",
-    display_name="Monk Dagger",
+CHAYULA_DAGGER_SPEC: BuildSpec = BuildSpec(
+    build_id="chayula_dagger",
+    display_name="Chayula Dagger",
     class_name="Monk",
     tree_root=psb.CLASS_START_NODE["Monk"],
-    allowed_ascendancies=("Monk1", "Monk2", "Monk3"),
+    allowed_ascendancies=("Monk3",),
     allowed_weapon_classes=("Daggers",),
     dual_wield_allowed=True,
     default_armour_archetypes=("ev_es", "ev", "es"),
     locale="en",
-    results_path=_P.RESULTS_DIR / "unified_monk_dagger_results.json",
-    build_dir=_P.BUILDS_DIR / "unified_monk_dagger_en",
-    stages=_MONK_DAGGER_STAGES,
+    results_path=_P.CHAYULA_RESULTS_JSON,
+    build_dir=_P.CHAYULA_BUILD_ROOT,
+    stages=_CHAYULA_DAGGER_STAGES,
 )
 
 MAA_SWORD_SPEC: BuildSpec = BuildSpec(
@@ -232,18 +260,18 @@ MAA_SWORD_SPEC: BuildSpec = BuildSpec(
     display_name="Master at Arms Sword",
     class_name="Duelist",
     tree_root=psb.CLASS_START_NODE["Duelist"],
-    allowed_ascendancies=("Duelist1", "Duelist2"),
+    allowed_ascendancies=("Duelist1",),
     allowed_weapon_classes=("Two Hand Swords", "One Hand Swords"),
     dual_wield_allowed=True,
     default_armour_archetypes=("ar", "ar_ev", "ar_es"),
     locale="zh_TW",
-    results_path=_P.RESULTS_DIR / "unified_maa_sword_results.json",
-    build_dir=_P.BUILDS_DIR / "unified_maa_sword_zh_tw",
+    results_path=_P.MAA_RESULTS_JSON,
+    build_dir=_P.MAA_BUILD_ROOT,
     stages=_MAA_SWORD_STAGES,
 )
 
 BUILD_SPECS: dict[str, BuildSpec] = {
-    MONK_DAGGER_SPEC.build_id: MONK_DAGGER_SPEC,
+    CHAYULA_DAGGER_SPEC.build_id: CHAYULA_DAGGER_SPEC,
     MAA_SWORD_SPEC.build_id: MAA_SWORD_SPEC,
 }
 

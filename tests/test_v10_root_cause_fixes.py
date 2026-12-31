@@ -30,7 +30,7 @@ from sebbuild_poe2.unified import optimizer as opt
 
 
 def _monk_late_base_state() -> sim.BuildState:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stage("Late")
     st, graph, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     # Allocate a small valid connected shared tree + CI keystone for testing
@@ -95,36 +95,8 @@ def test_repair_stage_attributes_preserves_spirit_and_ci_ghost_dance() -> None:
     assert "Ghost Dance" in {eq.name for eq in rep_hard_st.skills}
 
 
-def test_step0_spirit_overreservation_drop_unpacks_3_tuple_cleanly() -> None:
-    cfg = opt.OptimizerConfig.fast()
-    st = _monk_late_base_state()
-    # Overload Spirit > 100 using bare persistent Spirit skills (no persistent supports to strip)
-    # so Step 0 hits the `else:` skill-drop branch (`vals = [(d_, s_, r_) ...]`).
-    st_over = copy.copy(st)
-    # Remove any +Spirit amulet by using a plain Rare Lapis Amulet? No, Rare Amulet has +Spirit,
-    # so equip 6 x 30+ Spirit skills (> 180 Spirit > max possible ~150 Spirit).
-    st_over.skills = (
-        sim.EquippedSkill("Shadow Assault", ("Close Combat II",), 10, 20, frozenset({1, 2}), "boss", True),
-        sim.EquippedSkill("Blade of Night", ("Elemental Armament II",), 10, 20, frozenset({1, 2}), "clear", True),
-        sim.EquippedSkill("Herald of Ice", (), 10, 20, frozenset({1, 2}), "herald", True),
-        sim.EquippedSkill("Herald of Thunder", (), 10, 20, frozenset({1, 2}), "herald", True),
-        sim.EquippedSkill("Wind Dancer", (), 10, 20, frozenset({1, 2}), "spirit", True),
-        sim.EquippedSkill("Ghost Dance", (), 10, 20, frozenset({1, 2}), "spirit", True),
-        sim.EquippedSkill("Combat Frenzy", (), 10, 20, frozenset({1, 2}), "spirit", True),
-        sim.EquippedSkill("Attrition", (), 10, 20, frozenset({1, 2}), "spirit", True),
-    )
-    r_pre = sim.evaluate_build_state(st_over)
-    assert not r_pre.spirit_ledger.is_legal, "Expected initial Spirit over-reservation for Step 0 test"
-
-    # Must NOT raise ValueError: not enough values to unpack (expected 3, got 2)
-    st_fixed, r_fixed = opt._optimize_spirit_and_persistent_supports(st_over, cfg)
-    assert r_fixed.spirit_ledger.is_legal
-    assert r_fixed.spirit_ws2.is_legal
-    assert any(eq.role in ("spirit", "herald", "banner") for eq in st_fixed.skills)
-
-
 def test_audit_exempts_kalandras_touch_ring_base() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stage("Chase")
     st, _, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     kt = next(u for u in cat.legal_uniques_for_stage("Ring2", stage, spec) if u.name == "Kalandra's Touch").builder(
@@ -156,7 +128,7 @@ def test_audit_exempts_kalandras_touch_ring_base() -> None:
 
 
 def test_bounded_respec_early_preserves_prev_ws_split_within_cap() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     act6 = spec.stage("Act 6")
     early = spec.stage("Early")
     assert early.max_respec_from_prev == 10
@@ -302,7 +274,7 @@ def test_solve_global_passive_tree_breaks_flat_ties_by_jacobian_weight() -> None
 
 
 def test_rare_ring_skips_dead_phys_mana_leech_on_ele_dominant_weapons() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     chase = spec.stage("Chase")
 
     # Elemental-dominant tri_ele_crit WITHOUT Original Sin / Sap of Nightmares -> NO dead phys_mana_leech!

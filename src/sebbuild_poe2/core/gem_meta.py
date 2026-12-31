@@ -15,6 +15,7 @@ import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 
 from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import validators as _V
@@ -122,7 +123,7 @@ _INNATE_PREFERRED_IDS: dict[str, str] = {
 
 
 @functools.lru_cache(maxsize=4096)
-def _norm_key(text: str) -> str:
+def norm_key(text: str) -> str:
     s = str(text)
     if s.isascii():
         sl = s.strip().lower()
@@ -138,6 +139,9 @@ def _norm_key(text: str) -> str:
         return " ".join(sl.split())
     folded = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
     return " ".join(folded.strip().lower().split())
+
+
+_norm_key = norm_key
 
 
 class _DiacriticFoldedFamilyDict(dict[str, tuple[str, ...]]):
@@ -256,7 +260,9 @@ class GemMeta:
 
         Raises ``ValueError`` if ``level < self.min_level`` (e.g. Worldcutter Lv1 when min level is 11).
         """
-        lv = int(level)
+        if isinstance(level, bool) or not isinstance(level, int):
+            raise TypeError(f"Gem {self.name!r} level must be int, not {type(level).__name__}")
+        lv = level
         if lv < self.min_level:
             raise ValueError(f"Gem {self.name!r} level {lv} is below minimum gem level {self.min_level}")
         if lv in self.level_table:
@@ -309,7 +315,6 @@ BLASPHEMY_SOCKETABLE_CURSES: frozenset[str] = frozenset(
         "Despair",
         "Elemental Weakness",
         "Enfeeble",
-        "Inevitable Agony",
         "Temporal Chains",
         "Vulnerability",
     }
@@ -345,6 +350,7 @@ TRIGGERED_EXCLUDED_SUPPORTS: frozenset[str] = frozenset(
         "avowed inexorable critical",
         "blade eruption",
         "blazing critical",
+        "breachlord's amalgam",
         "burgeon i",
         "burgeon ii",
         "cadence",
@@ -367,6 +373,7 @@ TRIGGERED_EXCLUDED_SUPPORTS: frozenset[str] = frozenset(
         "expanse",
         "extraction",
         "ferocity",
+        "fist of kalguur",
         "fist of war i",
         "fist of war ii",
         "fist of war iii",
@@ -385,6 +392,7 @@ TRIGGERED_EXCLUDED_SUPPORTS: frozenset[str] = frozenset(
         "impending doom",
         "inexorable critical",
         "mana flare",
+        "medved's felling",
         "meginord's pride",
         "minion pact i",
         "minion pact ii",
@@ -393,16 +401,19 @@ TRIGGERED_EXCLUDED_SUPPORTS: frozenset[str] = frozenset(
         "overextend",
         "pervasive profanity",
         "profanity",
+        "prototype seventeen",
         "relentless rage",
         "reprieve",
         "retaliate i",
         "retaliate ii",
+        "runeforged blades",
         "salvo",
         "second wind i",
         "second wind ii",
         "second wind iii",
         "shocking leap",
         "silas' hunger",
+        "solerai's spite",
         "spectral staggershot",
         "spectral twinshot",
         "spectral volley",
@@ -415,6 +426,9 @@ TRIGGERED_EXCLUDED_SUPPORTS: frozenset[str] = frozenset(
         "tectonic slams",
         "thrill of the kill i",
         "thrill of the kill ii",
+        "trickster's shard",
+        "tul's avalanche",
+        "uhtred's constellation",
         "unerring power",
         "unleash",
         "untouchable",
@@ -1141,25 +1155,48 @@ def _parse_quality_effects(head: str) -> tuple[str, ...]:
 
 def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
     """Extract gem tag line(s) right after the gem title in the PoE2DB stat card."""
+    header_prefixes = (
+        "Tier:",
+        "Level:",
+        "Cost",
+        "Category",
+        "Requires:",
+        "Reservation:",
+        "Support Requirements",
+    )
     lines = [ln.strip() for ln in head.splitlines() if ln.strip()]
     tags: list[str] = []
     start_idx = -1
+    fallback_idx = -1
     name_norm = _norm_key(name)
-    for i, ln in enumerate(lines):
-        if _norm_key(ln) == name_norm and i > 10:
+    for i in range(1, len(lines)):
+        if _norm_key(lines[i]) != name_norm:
+            continue
+        if fallback_idx == -1:
+            fallback_idx = i + 1
+        has_header_field = False
+        for ln in lines[i + 1 : i + 25]:
+            if any(ln.startswith(p) for p in header_prefixes):
+                has_header_field = True
+                break
+            if ln.endswith(".") or ln == "Show hidden stats":
+                break
+        if has_header_field:
             start_idx = i + 1
             break
     if start_idx == -1:
+        start_idx = fallback_idx
+    if start_idx == -1:
         return ()
     for ln in lines[start_idx : start_idx + 24]:
-        if any(
-            ln.startswith(p)
-            for p in ("Tier:", "Level:", "Cost", "Category", "Requires:", "Reservation:", "Support Requirements")
-        ):
+        if any(ln.startswith(p) for p in header_prefixes):
             break
         if ln.endswith(".") or len(ln) > 120:
             break
-        if '">' in ln or _norm_key(ln) == name_norm:
+        if '">' in ln:
+            tags.clear()
+            continue
+        if _norm_key(ln) == name_norm:
             continue
         for part in ln.split(","):
             tok = part.strip()
@@ -1168,10 +1205,12 @@ def _parse_header_tags(head: str, name: str) -> tuple[str, ...]:
     return tuple(tags)
 
 
-def _parse_supported_by(txt: str) -> frozenset[str]:
+def _parse_supported_by(txt: str, bt_end: int | None = None) -> frozenset[str]:
     """Extract normalized lowercase support gem names listed under the primary variant's PoE2DB ``Supported By /N``."""
-    m_bt = _BASETYPE_RE.search(txt)
-    idx = txt.find("Supported By /", m_bt.end()) if m_bt else -1
+    if bt_end is None:
+        m_bt = _BASETYPE_RE.search(txt)
+        bt_end = m_bt.end() if m_bt else -1
+    idx = txt.find("Supported By /", bt_end) if bt_end >= 0 else -1
     if idx == -1:
         idx = txt.rfind("Supported By /")
     if idx == -1:
@@ -1187,11 +1226,18 @@ def _parse_supported_by(txt: str) -> frozenset[str]:
         "\nLevel Effect /",
         "\nBaseType\n",
         "\nSupported By /",
+        "\nVersion history /",
     ):
         pos = sec.find(marker, 1)
         if pos != -1:
             stop_positions.append(pos)
-    for pat in (r"\n[^\n]+Monster\s*/\d+", r"\nLevel:\s*\(?\d+"):
+    for pat in (r"\n[^\n]+Monster\s*/\d+", r"\nLevel:\s*\(?\d+", r"\n[^\n]*Ref\s*/\d+"):
+        if (
+            (pat.startswith(r"\n[^\n]+Monster") and "Monster" not in sec)
+            or (pat.startswith(r"\nLevel:") and "\nLevel:" not in sec)
+            or (pat.startswith(r"\n[^\n]*Ref") and "Ref" not in sec)
+        ):
+            continue
         m_stop = re.search(pat, sec[1:])
         if m_stop:
             stop_positions.append(m_stop.start() + 1)
@@ -1230,22 +1276,31 @@ def _parse_gem_file(fp: Path, lineage_set: frozenset[str]) -> GemMeta | None:
     if not all_ids:
         return None
 
-    m_bt = _BASETYPE_RE.search(txt)
-    if not m_bt:
+    first_bt = _BASETYPE_RE.search(txt)
+    if not first_bt:
         return None
+    gem_bt_matches = [
+        m
+        for m in _BASETYPE_RE.finditer(txt)
+        if (mc := _CLASS_RE.search(txt, m.end(), m.end() + 120))
+        and mc.group(1).strip() in ("Skill Gems", "Support Gems")
+    ]
+    m_bt = gem_bt_matches[0] if gem_bt_matches else first_bt
     name = m_bt.group(1).strip()
+    has_preceding_item_block = m_bt.start() > first_bt.start()
 
-    m_cls = _CLASS_RE.search(txt)
+    m_cls = _CLASS_RE.search(txt, m_bt.end()) if has_preceding_item_block else _CLASS_RE.search(txt)
     gem_class = m_cls.group(1).strip() if m_cls else ("Support Gems" if "Support" in all_ids[0] else "Skill Gems")
     is_support = gem_class == "Support Gems" or "Support" in all_ids[0].split("/")[-1]
 
     if name in _INNATE_PREFERRED_IDS and _INNATE_PREFERRED_IDS[name] in all_ids:
         primary_id = _INNATE_PREFERRED_IDS[name]
     else:
-        m_it = _ITEMTYPE_RE.search(txt)
+        m_it = _ITEMTYPE_RE.search(txt, m_bt.end()) if has_preceding_item_block else _ITEMTYPE_RE.search(txt)
         primary_id = m_it.group(1) if (m_it and m_it.group(1) in all_ids) else all_ids[0]
 
-    head = txt.split("Show hidden stats", 1)[0]
+    gem_txt = txt[first_bt.end() :] if has_preceding_item_block else txt
+    head = gem_txt.split("Show hidden stats", 1)[0]
     m_tier = _TIER_RE.search(head)
     m_rlv = _REQ_LV_RE.search(head)
     m_res = _RES_RE.search(head)
@@ -1270,8 +1325,12 @@ def _parse_gem_file(fp: Path, lineage_set: frozenset[str]) -> GemMeta | None:
     min_lv = min(level_table) if level_table else 1
     req_lv = int(m_rlv.group(1)) if m_rlv else (level_table[min_lv].req_level if level_table else None)
     quality_effects = _parse_quality_effects(head)
-    supported_by = frozenset() if is_support else _parse_supported_by(txt)
-    m_st = _SKILL_TYPES_RE.search(txt) if not is_support else None
+    supported_by = frozenset() if is_support else _parse_supported_by(txt, bt_end=m_bt.end())
+    m_st = (
+        (_SKILL_TYPES_RE.search(txt, m_bt.end()) if has_preceding_item_block else _SKILL_TYPES_RE.search(txt))
+        if not is_support
+        else None
+    )
     skill_types = tuple(t.strip() for t in m_st.group(1).split(",") if t.strip()) if m_st else ()
 
     return GemMeta(
@@ -1304,6 +1363,85 @@ def _parse_gem_file(fp: Path, lineage_set: frozenset[str]) -> GemMeta | None:
 # (Priority 1 verified via upstream `PathOfBuilding-PoE2` `Data/Gems.lua` + `Data/Skills/sup_*.lua`
 # and cross-checked in `data/poe2db_1.0/Shadow_Assault.txt:487`).
 _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
+    GemMeta(
+        name="Enfeeble",
+        metadata_id="Metadata/Items/Gems/SkillGemEnfeeble",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SkillGemEnfeeble",
+            "Metadata/Items/Gem/SkillGemEnfeeble",
+        ),
+        is_support=False,
+        gem_class="Skill Gems",
+        source_file="GGPK:Gems.lua:947-961,act_int.lua:6896-6931",
+        tier=3,
+        min_level=3,
+        req_level=6,
+        tags=("Spell", "AoE", "Duration", "Curse", "Repeatable"),
+        skill_types=(
+            "Spell",
+            "Area",
+            "Duration",
+            "Totemable",
+            "Multicastable",
+            "Triggerable",
+            "Cascadable",
+            "AppliesCurse",
+            "Unleashable",
+            "AreaSpell",
+            "UsableWhileMoving",
+            "Necrotic",
+        ),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=0,
+                req_dex=0,
+                req_int=GEM_SINGLE_ATTR[lv],
+            )
+            for lv in range(3, 21)
+        },
+    ),
+    GemMeta(
+        name="Temporal Chains",
+        metadata_id="Metadata/Items/Gems/SkillGemTemporalChains",
+        all_metadata_ids=(
+            "Metadata/Items/Gems/SkillGemTemporalChains",
+            "Metadata/Items/Gem/SkillGemTemporalChains",
+        ),
+        is_support=False,
+        gem_class="Skill Gems",
+        source_file="GGPK:Gems.lua:917-946,act_int.lua:22408-22443",
+        tier=7,
+        min_level=7,
+        req_level=22,
+        tags=("Spell", "AoE", "Duration", "Curse", "Repeatable"),
+        skill_types=(
+            "Spell",
+            "Area",
+            "Duration",
+            "Totemable",
+            "Multicastable",
+            "Triggerable",
+            "Cascadable",
+            "AppliesCurse",
+            "Unleashable",
+            "AreaSpell",
+            "UsableWhileMoving",
+        ),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=0,
+                req_dex=0,
+                req_int=GEM_SINGLE_ATTR[lv],
+            )
+            for lv in range(7, 21)
+        },
+    ),
     GemMeta(
         name="Elemental Confluence",
         metadata_id="Metadata/Items/Gems/SupportGemPrimalArmamentThree",
@@ -2648,6 +2786,218 @@ _GGPK_SUPPLEMENTAL_GEMS: tuple[GemMeta, ...] = (
             for lv in range(4, 22)
         },
         quality_effects=("+1.0s to Withered duration at 20% Quality (+50ms per 1% Quality)",),
+    ),
+    GemMeta(
+        name="Magma Barrier",
+        metadata_id="Metadata/Items/Gem/SkillGemMagmaBarrier",
+        all_metadata_ids=("Metadata/Items/Gem/SkillGemMagmaBarrier",),
+        is_support=False,
+        gem_class="Spirit Gems",
+        source_file="GGPK:Gems.lua,act_str.lua:MagmaBarrierPlayer",
+        tier=4,
+        min_level=4,
+        req_level=10,
+        reservation_spirit=30,
+        tags=("Attack", "Buff", "Persistent", "Trigger", "Melee", "AoE", "Fire"),
+        skill_types=(
+            "Buff",
+            "OngoingSkill",
+            "HasReservation",
+            "Fire",
+            "Persistent",
+            "Shield",
+        ),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "fire mastery",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=GEM_SINGLE_ATTR[lv],
+                req_dex=0,
+                req_int=0,
+            )
+            for lv in range(4, 22)
+        },
+        quality_effects=("+(0-5)% increased Block Chance at 20% Quality (+0.25% per 1% Quality)",),
+    ),
+    GemMeta(
+        name="Barkskin",
+        metadata_id="Metadata/Items/Gem/SkillGemBarkskin",
+        all_metadata_ids=("Metadata/Items/Gem/SkillGemBarkskin",),
+        is_support=False,
+        gem_class="Spirit Gems",
+        source_file="GGPK:Gems.lua,act_str.lua:BarkskinPlayer",
+        tier=8,
+        min_level=8,
+        req_level=26,
+        reservation_spirit=30,
+        tags=("Buff", "Persistent", "Duration"),
+        skill_types=(
+            "OngoingSkill",
+            "HasReservation",
+            "Buff",
+            "Persistent",
+            "Duration",
+            "AttackInPlace",
+        ),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "prolonged duration i",
+                "prolonged duration ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=GEM_DUAL_ATTR[lv],
+                req_dex=0,
+                req_int=GEM_DUAL_ATTR[lv],
+            )
+            for lv in range(8, 22)
+        },
+        quality_effects=("+(0-15)% of Energy Shield lost as Armour at 20% Quality (+0.75% per 1% Quality)",),
+    ),
+    GemMeta(
+        name="Eternal Rage",
+        metadata_id="Metadata/Items/Gems/SkillGemEternalRage",
+        all_metadata_ids=("Metadata/Items/Gems/SkillGemEternalRage",),
+        is_support=False,
+        gem_class="Spirit Gems",
+        source_file="GGPK:Gems.lua,act_str.lua:EternalRagePlayer",
+        tier=14,
+        min_level=14,
+        req_level=58,
+        reservation_spirit=100,
+        tags=("Buff", "Persistent"),
+        skill_types=(
+            "Buff",
+            "OngoingSkill",
+            "HasReservation",
+            "Persistent",
+            "ReserveInAllSets",
+        ),
+        supported_by=frozenset(
+            {
+                "arbiter's reach",
+                "atmospheric mana",
+                "atziri's communion",
+                "cannibalism i",
+                "cannibalism ii",
+                "clarity i",
+                "clarity ii",
+                "cool headed",
+                "dialla's desire",
+                "direstrike i",
+                "direstrike ii",
+                "healing runes",
+                "her declaration",
+                "herbalism i",
+                "herbalism ii",
+                "mysticism i",
+                "mysticism ii",
+                "precision i",
+                "precision ii",
+                "puppet master i",
+                "puppet master ii",
+                "seraph's heart",
+                "strong hearted",
+                "thornskin i",
+                "thornskin ii",
+                "uhtred's augury",
+                "uhtred's exodus",
+                "uhtred's omen",
+                "upwelling i",
+                "upwelling ii",
+                "vitality i",
+                "vitality ii",
+                "warm blooded",
+            }
+        ),
+        is_lineage=False,
+        level_table={
+            lv: GemLevelReq(
+                level=lv,
+                req_level=GEM_REQ_LV[lv],
+                req_str=GEM_SINGLE_ATTR[lv],
+                req_dex=0,
+                req_int=0,
+            )
+            for lv in range(14, 22)
+        },
+        quality_effects=("+(0-30) Rage regenerated per minute at 20% Quality (+1.5/min per 1% Quality)",),
     ),
     GemMeta(
         name="Withering Touch",
@@ -4401,20 +4751,24 @@ def _load_all_gem_meta_cached(poe2db_dir: Path) -> dict[str, GemMeta]:
     return out
 
 
+@functools.lru_cache(maxsize=16)
+def _resolve_dir_cached(poe2db_dir: Path) -> Path:
+    return poe2db_dir.resolve()
+
+
 @functools.lru_cache(maxsize=8)
-def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, GemMeta]:
-    """Load and cache metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
-    return _load_all_gem_meta_cached(poe2db_dir.resolve())
+def load_all_gem_meta(poe2db_dir: Path = _P.POE2DB_DIR) -> Mapping[str, GemMeta]:
+    """Load and cache immutable metadata for all active, meta, and support gems in ``data/poe2db_1.0/``."""
+    return MappingProxyType(_load_all_gem_meta_cached(_resolve_dir_cached(poe2db_dir)))
 
 
 @functools.lru_cache(maxsize=4)
-def _norm_gem_index_cached(poe2db_dir: Path) -> dict[str, str]:
-    return {_norm_key(name): name for name in _load_all_gem_meta_cached(poe2db_dir)}
+def _norm_gem_index_cached(poe2db_dir: Path) -> Mapping[str, str]:
+    return MappingProxyType({norm_key(name): name for name in _load_all_gem_meta_cached(poe2db_dir)})
 
 
-@functools.lru_cache(maxsize=8)
-def _norm_gem_index(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
-    return _norm_gem_index_cached(poe2db_dir.resolve())
+def _norm_gem_index(poe2db_dir: Path = _P.POE2DB_DIR) -> Mapping[str, str]:
+    return _norm_gem_index_cached(_resolve_dir_cached(poe2db_dir))
 
 
 def get_gem_meta(
@@ -4464,10 +4818,18 @@ def max_legal_gem_lv(
     poe2db_dir: Path = _P.POE2DB_DIR,
 ) -> int:
     """Return the highest intrinsic gem level legal for ``char_lv`` and ``(tot_s, tot_d, tot_i)``."""
+    for _arg_nm, _arg_val in (("char_lv", char_lv), ("tot_s", tot_s), ("tot_d", tot_d), ("tot_i", tot_i)):
+        if isinstance(_arg_val, bool) or not isinstance(_arg_val, int):
+            raise TypeError(f"{_arg_nm} must be int, not {type(_arg_val).__name__}")
     gm = get_gem_meta(gem_name, meta=meta, poe2db_dir=poe2db_dir)
     if gm.is_support:
         raise ValueError(f"{gem_name!r} is a Support Gem and has no active skill level curve")
-    cap_lv = cap_override if cap_override is not None else (21 if allow_corrupt_21 else 20)
+    if cap_override is not None:
+        if isinstance(cap_override, bool) or not isinstance(cap_override, int):
+            raise TypeError(f"cap_override must be int or None, not {type(cap_override).__name__}")
+        cap_lv = min(cap_override, 21 if allow_corrupt_21 else 20)
+    else:
+        cap_lv = 21 if allow_corrupt_21 else 20
     best: int | None = None
     for glv in range(gm.min_level, cap_lv + 1):
         req = gm.req_at_level(glv)
@@ -4501,6 +4863,17 @@ def _iter_skill_bar(
     return entries
 
 
+@functools.lru_cache(maxsize=4096)
+def _calc_global_support_reqs_cached(supports_key: tuple[str, ...], poe2db_dir: Path) -> tuple[int, int, int]:
+    ts = td = ti = 0
+    for sn in supports_key:
+        sm = get_gem_meta(sn, poe2db_dir=poe2db_dir)
+        ts += sm.support_req_str
+        td += sm.support_req_dex
+        ti += sm.support_req_int
+    return ts, td, ti
+
+
 def calc_global_support_reqs(
     skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
     *,
@@ -4511,54 +4884,51 @@ def calc_global_support_reqs(
 ) -> tuple[int, int, int]:
     """PoE2 cumulative +5/support global attribute pool across enabled skills (optional weapon-set filter)."""
     excl = {_norm_key(s) for s in exclude_skills}
-    ts = td = ti = 0
+    supports_list: list[str] = []
     for entry in _iter_skill_bar(skill_bar):
-        if not entry.enabled or _norm_key(entry.name) in excl:
+        if not entry.enabled or (excl and _norm_key(entry.name) in excl):
             continue
         if weapon_set is not None and weapon_set not in entry.weapon_sets:
             continue
-        for sn in entry.supports:
-            sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
-            ts += sm.support_req_str
-            td += sm.support_req_dex
-            ti += sm.support_req_int
+        supports_list.extend(entry.supports)
+    supports_key = tuple(supports_list)
+    poe2db_dir_res = _resolve_dir_cached(poe2db_dir)
+    if meta is None or meta is load_all_gem_meta(poe2db_dir_res):
+        return _calc_global_support_reqs_cached(supports_key, poe2db_dir_res)
+    ts = td = ti = 0
+    for sn in supports_key:
+        sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
+        ts += sm.support_req_str
+        td += sm.support_req_dex
+        ti += sm.support_req_int
     return ts, td, ti
 
 
-def calc_per_skill_support_reqs(
-    skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
+_PerSkillReqEntryKey = tuple[str, int | None, int | None, tuple[str, ...], tuple[tuple[str, int], ...] | None]
+
+
+def _calc_per_skill_support_reqs_impl(
+    entries_key: tuple[_PerSkillReqEntryKey, ...],
     char_lv: int,
     *,
-    level_caps: Mapping[str, int] | None = None,
-    meta: Mapping[str, GemMeta] | None = None,
-    poe2db_dir: Path = _P.POE2DB_DIR,
-    weapon_set: int | None = None,
+    meta: Mapping[str, GemMeta] | None,
+    poe2db_dir: Path,
 ) -> tuple[int, int, int]:
-    """Stricter per-skill additive reading: ``max_skill(skill_req(lv) + sum(socketed_supports_req))``."""
-    caps = {_norm_key(k): int(v) for k, v in (level_caps or {}).items()}
     ms_out = md_out = mi_out = 0
-    for entry in _iter_skill_bar(skill_bar):
-        if not entry.enabled:
-            continue
-        if weapon_set is not None and weapon_set not in entry.weapon_sets:
-            continue
-        gm = get_gem_meta(entry.name, meta=meta, poe2db_dir=poe2db_dir)
-        if entry.level is not None:
-            glv = entry.level
+    for entry_name, entry_level, cap_lv, supports, lv_ov_key in entries_key:
+        gm = get_gem_meta(entry_name, meta=meta, poe2db_dir=poe2db_dir)
+        if entry_level is not None:
+            glv = entry_level
         else:
-            cap_lv = caps.get(_norm_key(entry.name), 20)
+            assert cap_lv is not None
             glv = gm.min_level
             for cand_lv in range(gm.min_level, cap_lv + 1):
                 if gm.req_at_level(cand_lv).req_level <= char_lv:
                     glv = cand_lv
         req = gm.req_at_level(glv)
         gs, gd, gi = req.req_str, req.req_dex, req.req_int
-        norm_lv_ov = (
-            {_norm_key(k): int(v) for k, v in entry.support_level_overrides.items()}
-            if entry.support_level_overrides
-            else {}
-        )
-        resolved_supports = [(sn, get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)) for sn in entry.supports]
+        norm_lv_ov = dict(lv_ov_key) if lv_ov_key is not None else {}
+        resolved_supports = [(sn, get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)) for sn in supports]
         # Pass 1 (order-independent): take max intrinsic Str/Dex/Int across host + socketed active spells/curses.
         for sn, sm in resolved_supports:
             if sm.is_support:
@@ -4585,13 +4955,61 @@ def calc_per_skill_support_reqs(
     return ms_out, md_out, mi_out
 
 
+@functools.lru_cache(maxsize=4096)
+def _calc_per_skill_support_reqs_cached(
+    entries_key: tuple[_PerSkillReqEntryKey, ...],
+    char_lv: int,
+    poe2db_dir: Path,
+) -> tuple[int, int, int]:
+    return _calc_per_skill_support_reqs_impl(entries_key, char_lv, meta=None, poe2db_dir=poe2db_dir)
+
+
+def calc_per_skill_support_reqs(
+    skill_bar: Sequence[SkillBarEntry | tuple[str, Sequence[str]] | tuple[str, Sequence[str], str]],
+    char_lv: int,
+    *,
+    level_caps: Mapping[str, int] | None = None,
+    meta: Mapping[str, GemMeta] | None = None,
+    poe2db_dir: Path = _P.POE2DB_DIR,
+    weapon_set: int | None = None,
+) -> tuple[int, int, int]:
+    """Stricter per-skill additive reading: ``max_skill(skill_req(lv) + sum(socketed_supports_req))``."""
+    caps: dict[str, int] = {}
+    for k, v in (level_caps or {}).items():
+        if isinstance(v, bool) or not isinstance(v, int):
+            raise TypeError(f"level_caps[{k!r}] must be int, not {type(v).__name__}")
+        caps[_norm_key(k)] = v
+    key_items: list[_PerSkillReqEntryKey] = []
+    for entry in _iter_skill_bar(skill_bar):
+        if not entry.enabled:
+            continue
+        if weapon_set is not None and weapon_set not in entry.weapon_sets:
+            continue
+        cap_lv = None if entry.level is not None else min(caps.get(_norm_key(entry.name), 20), 20)
+        lv_ov_key: tuple[tuple[str, int], ...] | None = None
+        if entry.support_level_overrides:
+            ov_dict: dict[str, int] = {}
+            for lk, lv_ov in entry.support_level_overrides.items():
+                if isinstance(lv_ov, bool) or not isinstance(lv_ov, int) or lv_ov < 1:
+                    continue
+                ov_dict[_norm_key(lk)] = lv_ov
+            if ov_dict:
+                lv_ov_key = tuple(sorted(ov_dict.items()))
+        key_items.append((entry.name, entry.level, cap_lv, tuple(entry.supports), lv_ov_key))
+    entries_key = tuple(key_items)
+    poe2db_dir_res = _resolve_dir_cached(poe2db_dir)
+    if meta is None or meta is load_all_gem_meta(poe2db_dir_res):
+        return _calc_per_skill_support_reqs_cached(entries_key, char_lv, poe2db_dir_res)
+    return _calc_per_skill_support_reqs_impl(entries_key, char_lv, meta=meta, poe2db_dir=poe2db_dir)
+
+
 # ---------------------------------------------------------------------------
 # Skill Gem Slot Budget (PoE2 1.0: 9 base slots + Unset Rings / Gemling)
 # ---------------------------------------------------------------------------
 
 
 @functools.lru_cache(maxsize=4)
-def _meta_id_index_cached(poe2db_dir: Path) -> dict[str, str]:
+def _meta_id_index_cached(poe2db_dir: Path) -> Mapping[str, str]:
     idx: dict[str, str] = {}
     for name, gm in _load_all_gem_meta_cached(poe2db_dir).items():
         for mid in (gm.metadata_id, *gm.all_metadata_ids):
@@ -4600,11 +5018,10 @@ def _meta_id_index_cached(poe2db_dir: Path) -> dict[str, str]:
                 tail = mid.rsplit("/", 1)[-1].lower()
                 if tail:
                     idx.setdefault(tail, name)
-    return idx
+    return MappingProxyType(idx)
 
 
-@functools.lru_cache(maxsize=8)
-def _meta_id_index(poe2db_dir: Path = _P.POE2DB_DIR) -> dict[str, str]:
+def _meta_id_index(poe2db_dir: Path = _P.POE2DB_DIR) -> Mapping[str, str]:
     return _meta_id_index_cached(poe2db_dir.resolve())
 
 
@@ -4937,6 +5354,8 @@ def is_support_compatible_with_host(
         or supports_via_reverse_host
         or (gm.supported_by and norm_sm in gm.supported_by)
     )
+    if check_poe2db_compatibility and not sm.obtainable_in_101:
+        return False, f"Skill {gm.name!r}: support {sm.name!r} is unobtainable in PoE2 1.0.1"
     if gm.name in TRIGGER_SPELL_META_HOSTS and not supports_meta_host:
         if norm_sm in TRIGGERED_EXCLUDED_SUPPORTS:
             return (
@@ -4972,6 +5391,15 @@ def is_support_compatible_with_host(
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported Gem table"
         if type_rule_ok is False and (not supports_meta_host or (has_added_types and base_type_rule_ok is not False)):
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK skill type rules"
+        # Host-level structural requirements (Persistent, Banner, Aura, AppliesCurse) cannot be satisfied
+        # by hidden triggered sub-skills; never allow a stale PoE2DB Supported By entry to override a failure.
+        if type_rule_ok is False and any(
+            t.lower() in {"persistent", "banner", "aura", "appliescurse"} for t in sm.support_require_skill_types
+        ):
+            return (
+                False,
+                f"Skill {gm.name!r}: support {sm.name!r} is not compatible per GGPK host-level skill type rules",
+            )
         if gm.supported_by and not supports_meta_host:
             return False, f"Skill {gm.name!r}: support {sm.name!r} is not compatible per PoE2DB Supported By table"
         if not gm.supported_by and type_rule_ok is None and not supports_meta_host:
@@ -5013,6 +5441,10 @@ def validate_skill_bar_legality(
       5. Spirit reservation budget (base skill Spirit + support ``Additional Reservation``).
       6. Optional Skill Gem slot budget (``max_skill_slots``, e.g. ``BASE_SKILL_GEM_SLOTS + extra_skill_slots``).
     """
+    if char_lv is not None and (isinstance(char_lv, bool) or not isinstance(char_lv, int)):
+        raise TypeError(f"char_lv must be int or None, not {type(char_lv).__name__}")
+    if isinstance(max_supports_per_host, bool) or not isinstance(max_supports_per_host, int):
+        raise TypeError(f"max_supports_per_host must be int, not {type(max_supports_per_host).__name__}")
     entries = _iter_skill_bar(skill_bar)
     errors: list[str] = []
 
@@ -5053,6 +5485,12 @@ def validate_skill_bar_legality(
                         resolved_lv = cand
             else:
                 resolved_lv = max(gm.min_level, 20)
+        elif isinstance(resolved_lv, bool) or not isinstance(resolved_lv, int) or resolved_lv < 1:
+            errors.append(f"Skill {gm.name!r}: invalid level={resolved_lv!r} (must be int in [1, 21])")
+            resolved_lv = gm.min_level
+        elif resolved_lv > 21:
+            errors.append(f"Skill {gm.name!r}: invalid level={resolved_lv!r} (must be int in [1, 21])")
+            resolved_lv = 21
 
         if resolved_lv < gm.min_level:
             errors.append(f"Skill {gm.name!r} Lv{resolved_lv} is below minimum gem level Lv{gm.min_level}")
@@ -5062,6 +5500,13 @@ def validate_skill_bar_legality(
 
         if char_lv is not None and lv_req.req_level > char_lv:
             errors.append(f"Skill {gm.name!r} Lv{resolved_lv} requires character Lv{lv_req.req_level} > Lv{char_lv}")
+
+        safe_quality = entry.quality
+        if safe_quality is not None and (
+            isinstance(safe_quality, bool) or not isinstance(safe_quality, int) or not (0 <= safe_quality <= 30)
+        ):
+            errors.append(f"Skill {gm.name!r}: invalid quality={safe_quality!r} (must be int in [0, 30])")
+            safe_quality = 0
 
         active_reqs.append(
             _V.ActiveGemRequirement(
@@ -5077,29 +5522,26 @@ def validate_skill_bar_legality(
         sup_specs: list[_V.SupportGemSpec] = []
         extra_spirit = 0
         blasphemy_curse_count = 0
-        norm_lv_ov = (
-            {_norm_key(k): int(v) for k, v in entry.support_level_overrides.items()}
-            if entry.support_level_overrides
-            else {}
-        )
+        blasphemy_seen_curses: set[str] = set()
+        norm_lv_ov: dict[str, int] = {}
+        if entry.support_level_overrides:
+            for lk, lv_ov in entry.support_level_overrides.items():
+                if isinstance(lv_ov, bool) or not isinstance(lv_ov, int) or not (1 <= lv_ov <= 21):
+                    errors.append(
+                        f"Skill {gm.name!r}: invalid support_level_overrides[{lk!r}]={lv_ov!r} (must be int in [1, 21])"
+                    )
+                    continue
+                norm_lv_ov[_norm_key(lk)] = lv_ov
         if entry.support_quality_overrides:
             for qk, qv in entry.support_quality_overrides.items():
                 if isinstance(qv, bool) or not isinstance(qv, int) or not (0 <= qv <= 30):
                     errors.append(
                         f"Skill {gm.name!r}: invalid support_quality_overrides[{qk!r}]={qv!r} (must be int in [0, 30])"
                     )
-        meta_socketed_spells: list[GemMeta] = []
-        if gm.name in TRIGGER_SPELL_META_HOSTS:
-            for sn in entry.supports:
-                try:
-                    cand_sm = get_gem_meta(sn, meta=meta, poe2db_dir=poe2db_dir)
-                except KeyError:
-                    continue
-                if not cand_sm.is_support and is_triggerable_spell_gem(cand_sm):
-                    meta_socketed_spells.append(cand_sm)
-
         base_host_types: frozenset[str] = frozenset(t.strip().lower() for t in gm.skill_types)
         resolved_supports: list[GemMeta] = []
+        meta_socketed_spells: list[GemMeta] = []
+        _is_meta_host = gm.name in TRIGGER_SPELL_META_HOSTS
 
         for sn in entry.supports:
             try:
@@ -5109,9 +5551,18 @@ def validate_skill_bar_legality(
                 sup_specs.append(_V.SupportGemSpec(sn))
                 errors.append(f"Skill {gm.name!r}: unknown PoE2 1.0 support gem {sn!r}")
                 continue
+            if sm.is_support and not sm.obtainable_in_101:
+                # Reported once by `is_support_compatible_with_host` unless skipped (e.g. non-support or meta host).
+                pass
+            if _is_meta_host and not sm.is_support and is_triggerable_spell_gem(sm):
+                meta_socketed_spells.append(sm)
 
             if not sm.is_support:
                 if gm.name == "Blasphemy" and sm.name in BLASPHEMY_SOCKETABLE_CURSES:
+                    if sm.name in blasphemy_seen_curses:
+                        errors.append(f"Skill {gm.name!r}: duplicate socketed curse gem {sm.name!r}")
+                        continue
+                    blasphemy_seen_curses.add(sm.name)
                     blasphemy_curse_count += 1
                     ov_c_lv = norm_lv_ov.get(_norm_key(sn), norm_lv_ov.get(_norm_key(sm.name)))
                     c_lv = ov_c_lv if ov_c_lv is not None else (sm.min_level or 1)
@@ -5226,7 +5677,7 @@ def validate_skill_bar_legality(
             _V.SkillHostSpec(
                 name=gm.name,
                 level=resolved_lv,
-                quality=entry.quality,
+                quality=safe_quality,
                 supports=tuple(sup_specs),
                 is_ascendancy_granted=entry.is_ascendancy_granted,
                 enabled=entry.enabled,
@@ -5254,45 +5705,93 @@ def validate_skill_bar_legality(
                 )
 
         natural_base_sp = 60 * blasphemy_curse_count if gm.name == "Blasphemy" else gm.reservation_spirit
-        if entry.spirit_reservation_override is not None and entry.spirit_reservation_override < 0:
-            errors.append(
-                f"Skill {gm.name!r}: negative spirit_reservation_override ({entry.spirit_reservation_override}) is invalid"
-            )
-        if natural_base_sp > 0 and not entry.no_reservation_grant:
-            if entry.spirit_reservation_override is not None and entry.spirit_reservation_override <= 0:
-                errors.append(
-                    f"Skill {gm.name!r}: zero/negative spirit_reservation_override ({entry.spirit_reservation_override}) "
-                    f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
-                )
-            if not math.isfinite(entry.spirit_res_mult) or entry.spirit_res_mult <= 0.0:
-                errors.append(
-                    f"Skill {gm.name!r}: non-positive spirit_res_mult ({entry.spirit_res_mult!r}) "
-                    f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
-                )
-            if not math.isfinite(entry.spirit_more_res) or entry.spirit_more_res <= 0.0:
-                errors.append(
-                    f"Skill {gm.name!r}: non-positive spirit_more_res ({entry.spirit_more_res!r}) "
-                    f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
-                )
-            if not math.isfinite(entry.spirit_inc_res) or (1.0 + entry.spirit_inc_res / 100.0) <= 0.0:
-                errors.append(
-                    f"Skill {gm.name!r}: spirit_inc_res ({entry.spirit_inc_res!r}) zeroes reservation and "
-                    f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
-                )
-            if not math.isfinite(entry.spirit_more_eff) or entry.spirit_more_eff <= 0.0:
-                errors.append(f"Skill {gm.name!r}: non-positive spirit_more_eff ({entry.spirit_more_eff!r}) is invalid")
-
+        _ov_raw = entry.spirit_reservation_override
+        _ov_bad = _ov_raw is not None and (
+            isinstance(_ov_raw, bool)
+            or not isinstance(_ov_raw, (int, float))
+            or not math.isfinite(_ov_raw)
+            or _ov_raw < 0
+        )
+        if _ov_bad:
+            errors.append(f"Skill {gm.name!r}: invalid spirit_reservation_override ({_ov_raw!r})")
         if entry.no_reservation_grant:
-            base_sp = 0 if entry.spirit_reservation_override is None else max(0, entry.spirit_reservation_override)
+            base_sp = 0 if (_ov_raw is None or _ov_bad) else max(0, _ov_raw)
             eff_res_mult = 0.0 if base_sp == 0 else entry.spirit_res_mult
-        elif entry.spirit_reservation_override is not None:
-            base_sp = entry.spirit_reservation_override
+        elif _ov_bad:
+            base_sp = natural_base_sp
+            eff_res_mult = entry.spirit_res_mult
+        elif _ov_raw is not None:
+            base_sp = _ov_raw
             eff_res_mult = entry.spirit_res_mult
         else:
             base_sp = natural_base_sp
             eff_res_mult = entry.spirit_res_mult
 
-        if base_sp > 0 or extra_spirit > 0:
+        _sp_fields_ok = True
+        for _sp_fn, _sp_fv in (
+            ("spirit_res_mult", entry.spirit_res_mult),
+            ("spirit_more_res", entry.spirit_more_res),
+            ("spirit_inc_res", entry.spirit_inc_res),
+            ("spirit_inc_eff", entry.spirit_inc_eff),
+            ("spirit_more_eff", entry.spirit_more_eff),
+        ):
+            if isinstance(_sp_fv, bool) or not isinstance(_sp_fv, (int, float)):
+                errors.append(f"Skill {gm.name!r}: invalid {_sp_fn} ({_sp_fv!r})")
+                _sp_fields_ok = False
+
+        if (
+            natural_base_sp > 0
+            and not entry.no_reservation_grant
+            and _ov_raw is not None
+            and not _ov_bad
+            and _ov_raw <= 0
+        ):
+            errors.append(
+                f"Skill {gm.name!r}: zero/negative spirit_reservation_override ({_ov_raw}) "
+                f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
+            )
+        if _sp_fields_ok and (
+            (natural_base_sp > 0 and not entry.no_reservation_grant) or base_sp > 0 or extra_spirit > 0
+        ):
+            _sp_need_grant = natural_base_sp > 0 and not entry.no_reservation_grant
+            if not math.isfinite(entry.spirit_res_mult) or entry.spirit_res_mult <= 0.0:
+                errors.append(
+                    f"Skill {gm.name!r}: non-positive spirit_res_mult ({entry.spirit_res_mult!r}) "
+                    + (
+                        f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
+                        if _sp_need_grant
+                        else "is invalid"
+                    )
+                )
+                _sp_fields_ok = False
+            if not math.isfinite(entry.spirit_more_res) or entry.spirit_more_res <= 0.0:
+                errors.append(
+                    f"Skill {gm.name!r}: non-positive spirit_more_res ({entry.spirit_more_res!r}) "
+                    + (
+                        f"requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
+                        if _sp_need_grant
+                        else "is invalid"
+                    )
+                )
+                _sp_fields_ok = False
+            if not math.isfinite(entry.spirit_inc_res) or (1.0 + entry.spirit_inc_res / 100.0) <= 0.0:
+                errors.append(
+                    f"Skill {gm.name!r}: spirit_inc_res ({entry.spirit_inc_res!r}) zeroes reservation"
+                    + (
+                        f" and requires no_reservation_grant=True (natural reservation {natural_base_sp} Spirit)"
+                        if _sp_need_grant
+                        else ""
+                    )
+                )
+                _sp_fields_ok = False
+            if not math.isfinite(entry.spirit_inc_eff) or (1.0 + entry.spirit_inc_eff / 100.0) <= 0.0:
+                errors.append(f"Skill {gm.name!r}: invalid spirit_inc_eff ({entry.spirit_inc_eff!r})")
+                _sp_fields_ok = False
+            if not math.isfinite(entry.spirit_more_eff) or entry.spirit_more_eff <= 0.0:
+                errors.append(f"Skill {gm.name!r}: non-positive spirit_more_eff ({entry.spirit_more_eff!r}) is invalid")
+                _sp_fields_ok = False
+
+        if _sp_fields_ok and (base_sp > 0 or extra_spirit > 0):
             spirit_hosts.append(
                 _V.PersistentSpiritHost(
                     name=gm.name,

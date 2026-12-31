@@ -170,12 +170,177 @@ def _all_support_canonical_names() -> frozenset[str]:
     return frozenset(meta.name for meta in gm.load_all_gem_meta().values() if meta.is_support)
 
 
+@functools.lru_cache(maxsize=1)
+def _support_filter_maps() -> tuple[dict[str, str], dict[str, str]]:
+    """Return ``(norm_by_name, lineage_by_name)`` for PoE2 1.0+ support gems."""
+    norm_by_name: dict[str, str] = {}
+    lineage_by_name: dict[str, str] = {}
+    for key, meta in gm.load_all_gem_meta().items():
+        if meta.is_support:
+            norm_by_name[key] = gm.norm_key(key)
+            if meta.is_lineage:
+                lineage_by_name[key] = meta.name
+    return norm_by_name, lineage_by_name
+
+
+def _filter_validated_supports(
+    candidates: Sequence[str],
+    *,
+    other_skills_supports: Iterable[Sequence[str]],
+    forbidden_supports: Iterable[str],
+    allow_lineage: bool,
+    dedupe_norm: bool,
+) -> list[str]:
+    """Apply ``forbidden_supports`` + Limit-1 Lineage exclusion (and optional norm dedup) without re-checking host compatibility."""
+    norm_by_name, lineage_by_name = _support_filter_maps()
+    used_lineage: set[str] = set()
+    for sups in other_skills_supports:
+        for s in sups:
+            if not s:
+                continue
+            lk = lineage_by_name.get(s) if s in norm_by_name else ss._lineage_key(s)
+            if lk is not None:
+                used_lineage.add(lk)
+    forb: set[str] = set()
+    for x in forbidden_supports:
+        if x:
+            xk = norm_by_name.get(x)
+            forb.add(xk if xk is not None else gm.norm_key(x))
+    if not dedupe_norm and not forb and not used_lineage:
+        return list(candidates)
+    if not dedupe_norm:
+        if not forb:
+            return [
+                s
+                for s in candidates
+                if (lineage_by_name.get(s) if s in norm_by_name else ss._lineage_key(s)) not in used_lineage
+            ]
+        if not used_lineage:
+            return [s for s in candidates if (norm_by_name[s] if s in norm_by_name else gm.norm_key(s)) not in forb]
+        return [
+            s
+            for s in candidates
+            if (norm_by_name[s] if s in norm_by_name else gm.norm_key(s)) not in forb
+            and (lineage_by_name.get(s) if s in norm_by_name else ss._lineage_key(s)) not in used_lineage
+        ]
+    out: list[str] = []
+    seen: set[str] = set()
+    for s in candidates:
+        if not s:
+            continue
+        sk = norm_by_name.get(s)
+        if sk is None:
+            sk = gm.norm_key(s)
+            lk = ss._lineage_key(s)
+        else:
+            lk = lineage_by_name.get(s)
+        if sk in seen or sk in forb:
+            continue
+        seen.add(sk)
+        if lk is not None and (not allow_lineage or lk in used_lineage):
+            continue
+        out.append(s)
+    return out
+
+
 @functools.lru_cache(maxsize=64)
 def _cached_pool_index(pool_tuple: tuple[str, ...]) -> tuple[frozenset[str], tuple[str, ...]]:
     pool_set = frozenset(pool_tuple)
     canon = _all_support_canonical_names()
     aliases = tuple(sorted(pool_set - canon))
     return pool_set, aliases
+
+
+def _resolve_matched_for_pool(
+    skill_name: str,
+    char_lv_i: int,
+    max_sup_tier_i: int,
+    allow_lineage: bool,
+    max_tier_rank: int | None,
+    pool_filter: frozenset[str],
+    alias_cands: tuple[str, ...],
+) -> tuple[str, ...]:
+    base_pool = _cached_legal_pool_for_skill(skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank)
+    matched: list[str] = [nm for nm in base_pool if nm in pool_filter]
+    if alias_cands:
+        lineage_min_ranks = _load_lineage_min_tier_ranks() if max_tier_rank is not None else {}
+        norm_by_name, _ = _support_filter_maps()
+        seen_in_matched = set(matched)
+        seen_lower = {nm.lower() for nm in matched}
+        seen_norms: set[str] | None = None
+        extra_raw: list[str] = []
+        for nm in alias_cands:
+            nm_low = nm.lower()
+            if nm in seen_in_matched or nm_low in seen_lower:
+                continue
+            try:
+                meta = gm.get_gem_meta(nm)
+            except KeyError:
+                continue
+            if not meta.is_support:
+                continue
+            if meta.name in seen_in_matched:
+                continue
+            if seen_norms is None:
+                seen_norms = set()
+                for m in matched:
+                    if m in norm_by_name:
+                        seen_norms.add(norm_by_name[m])
+                    else:
+                        try:
+                            seen_norms.add(gm.get_gem_meta(m).norm_name)
+                        except KeyError:
+                            pass
+            # Deduplicate case-insensitive / alias duplicates (`("Acute Affliction", "acute affliction")`).
+            if meta.norm_name in seen_norms:
+                continue
+            if meta.is_lineage:
+                if not allow_lineage or not _V.is_obtainable_lineage_support(meta.name):
+                    continue
+                if max_tier_rank is not None:
+                    min_r = lineage_min_ranks.get(meta.norm_name)
+                    if (min_r is None and lineage_min_ranks) or (min_r is not None and min_r > max_tier_rank):
+                        continue
+            elif meta.tier is not None and int(meta.tier) > max_sup_tier_i:
+                continue
+            if meta.min_level is not None and int(meta.min_level) > char_lv_i:
+                continue
+            if meta.req_level is not None and int(meta.req_level) > char_lv_i:
+                continue
+            seen_lower.add(nm_low)
+            seen_norms.add(meta.norm_name)
+            extra_raw.append(nm)
+        if extra_raw:
+            seen_norm_keys = {norm_by_name[m] if m in norm_by_name else gm.norm_key(m) for m in matched}
+            # Preserve exact deterministic order (`base_pool` order followed by `sorted(alias_cands)`).
+            for ex_nm in ss.legal_support_pool_for_skill(
+                skill_name,
+                extra_raw,
+                other_skills_supports=(),
+                forbidden_supports=(),
+                allow_lineage=allow_lineage,
+            ):
+                ex_nk = norm_by_name.get(ex_nm) or gm.norm_key(ex_nm)
+                if ex_nm not in seen_in_matched and ex_nk not in seen_norm_keys:
+                    matched.append(ex_nm)
+                    seen_in_matched.add(ex_nm)
+                    seen_norm_keys.add(ex_nk)
+    return tuple(matched)
+
+
+@functools.lru_cache(maxsize=256)
+def _cached_matched_for_pool(
+    skill_name: str,
+    char_lv_i: int,
+    max_sup_tier_i: int,
+    allow_lineage: bool,
+    max_tier_rank: int | None,
+    pool_tuple: tuple[str, ...],
+) -> tuple[str, ...]:
+    pool_filter, alias_cands = _cached_pool_index(pool_tuple)
+    return _resolve_matched_for_pool(
+        skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank, pool_filter, alias_cands
+    )
 
 
 def datamined_legal_supports(
@@ -200,90 +365,44 @@ def datamined_legal_supports(
     max_sup_tier_i = int(max_support_tier)
     max_tier_rank = _tier_rank(tier)
 
-    base_pool = _cached_legal_pool_for_skill(skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank)
     if candidate_pool is None:
+        base_pool = _cached_legal_pool_for_skill(skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank)
         if not other_skills_supports and not forbidden_supports:
             return list(base_pool)
-        return ss.legal_support_pool_for_skill(
-            skill_name,
+        return _filter_validated_supports(
             base_pool,
             other_skills_supports=other_skills_supports,
             forbidden_supports=forbidden_supports,
             allow_lineage=allow_lineage,
+            dedupe_norm=False,
         )
 
-    if isinstance(candidate_pool, tuple):
-        pool_filter, alias_cands = _cached_pool_index(candidate_pool)
-    elif isinstance(candidate_pool, frozenset):
-        pool_filter = candidate_pool
-        alias_cands = tuple(sorted(pool_filter - _all_support_canonical_names()))
+    if isinstance(candidate_pool, tuple) and len(candidate_pool) >= 16:
+        matched_t = _cached_matched_for_pool(
+            skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank, candidate_pool
+        )
     else:
-        pool_filter = frozenset(str(s) for s in candidate_pool)
-        alias_cands = tuple(sorted(pool_filter - _all_support_canonical_names()))
-
-    matched: list[str] = [nm for nm in base_pool if nm in pool_filter]
-    if alias_cands:
-        lineage_min_ranks = _load_lineage_min_tier_ranks() if max_tier_rank is not None else {}
-        seen_in_matched = set(matched)
-        seen_lower = {nm.lower() for nm in matched}
-        seen_norms: set[str] = set()
-        for nm in matched:
-            try:
-                seen_norms.add(gm.get_gem_meta(nm).norm_name)
-            except KeyError:
-                pass
-        extra_raw: list[str] = []
-        for nm in alias_cands:
-            nm_low = nm.lower()
-            if nm in seen_in_matched or nm_low in seen_lower:
-                continue
-            try:
-                meta = gm.get_gem_meta(nm)
-            except KeyError:
-                continue
-            if not meta.is_support:
-                continue
-            # Deduplicate case-insensitive / alias duplicates (`("Acute Affliction", "acute affliction")`).
-            if meta.norm_name in seen_norms or meta.name in seen_in_matched:
-                continue
-            if meta.is_lineage:
-                if not allow_lineage or not _V.is_obtainable_lineage_support(meta.name):
-                    continue
-                if max_tier_rank is not None:
-                    min_r = lineage_min_ranks.get(meta.norm_name)
-                    if (min_r is None and lineage_min_ranks) or (min_r is not None and min_r > max_tier_rank):
-                        continue
-            elif meta.tier is not None and int(meta.tier) > max_sup_tier_i:
-                continue
-            if meta.min_level is not None and int(meta.min_level) > char_lv_i:
-                continue
-            if meta.req_level is not None and int(meta.req_level) > char_lv_i:
-                continue
-            seen_lower.add(nm_low)
-            seen_norms.add(meta.norm_name)
-            extra_raw.append(nm)
-        if extra_raw:
-            # Preserve exact deterministic order (`base_pool` order followed by `sorted(alias_cands)`).
-            for ex_nm in ss.legal_support_pool_for_skill(
-                skill_name,
-                extra_raw,
-                other_skills_supports=(),
-                forbidden_supports=(),
-                allow_lineage=allow_lineage,
-            ):
-                if ex_nm not in seen_in_matched:
-                    matched.append(ex_nm)
-                    seen_in_matched.add(ex_nm)
+        if isinstance(candidate_pool, tuple):
+            pool_filter, alias_cands = _cached_pool_index(candidate_pool)
+        elif isinstance(candidate_pool, frozenset):
+            pool_filter = candidate_pool
+            alias_cands = tuple(sorted(pool_filter - _all_support_canonical_names()))
+        else:
+            pool_filter = frozenset(str(s) for s in candidate_pool)
+            alias_cands = tuple(sorted(pool_filter - _all_support_canonical_names()))
+        matched_t = _resolve_matched_for_pool(
+            skill_name, char_lv_i, max_sup_tier_i, allow_lineage, max_tier_rank, pool_filter, alias_cands
+        )
 
     if not other_skills_supports and not forbidden_supports:
-        return matched
+        return list(matched_t)
 
-    return ss.legal_support_pool_for_skill(
-        skill_name,
-        matched,
+    return _filter_validated_supports(
+        matched_t,
         other_skills_supports=other_skills_supports,
         forbidden_supports=forbidden_supports,
         allow_lineage=allow_lineage,
+        dedupe_norm=False,
     )
 
 
@@ -411,6 +530,7 @@ def optimize_all_skill_supports_fixed_point(
                 max_rounds=max_inner_rounds,
                 tol=tol,
                 allow_drop=allow_add_drop,
+                deadline=deadline,
             )
             total_evals += int(sres.evals)
             total_s1 += int(sres.swaps_1)

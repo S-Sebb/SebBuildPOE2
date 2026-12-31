@@ -13,7 +13,6 @@ from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core import scoring
 from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import sim
-from sebbuild_poe2.unified import unique_primitives as up
 from sebbuild_poe2.unified.specs import BuildSpec, StageSpec
 from sebbuild_poe2.unified.uniques_engine import MODELED_BESPOKE_UNIQUES
 
@@ -157,31 +156,6 @@ def test_legacy_uniques_match_modeled_bespoke_and_not_double_counted() -> None:
     assert ws1.equipped_prims == ()
 
 
-def test_non_legacy_unique_primitives_apply_upside_and_downside() -> None:
-    cat_prims = up.load_unique_primitives_catalog()
-    # Pick any modeled non-legacy unique that has at least one primitive.
-    sample_name = None
-    for nm in sorted(cat_prims):
-        if nm in sim._LEGACY_SIM_HANDLED_UNIQUES:
-            continue
-        if up.is_unique_primitive_modeled(nm, catalog=cat_prims) and up.get_unique_primitives(nm, catalog=cat_prims):
-            sample_name = nm
-            break
-    assert sample_name is not None, "Expected at least one non-legacy primitive-modeled unique in catalog"
-
-    fake_it = im.LiteralItem(
-        slot="Belt1",
-        rarity="Unique",
-        name=sample_name,
-        base_name="Rawhide Belt",
-        ilvl=70,
-        quality=0,
-    )
-    extracted = sim._extract_non_legacy_equipped_primitives({"Belt1": fake_it})
-    assert len(extracted) > 0
-    assert all(nm == sample_name for nm, _ in extracted)
-
-
 def test_new_bespoke_lineage_supports_affect_sim_output() -> None:
     weap = _make_weapon()
     boss = scoring.endgame_boss_profile()
@@ -241,15 +215,23 @@ def test_new_bespoke_lineage_supports_affect_sim_output() -> None:
     h_paq = sim.evaluate_skill_hit(sim.resolve_character_stats(st_paq, weapon_set=1), wc_paq, boss, context="boss")
     assert h_paq.life_cost > h_wc_base.life_cost
 
-    # Atziri's Allure reflects curse to player -> reduces EHP / total hit pool.
-    st_def_base = _make_minimal_state(items={"Weapon1": weap}, skills=(base_skill,))
+    # Atziri's Allure (Priority-1 Atziris_Allure.txt:57: Curse Spells only) reflects curse to player -> reduces EHP.
+    st_def_base = _make_minimal_state(
+        items={"Weapon1": weap},
+        skills=(base_skill, sim.EquippedSkill(name="Vulnerability", supports=(), gem_lv=20, quality=20, role="util")),
+    )
     res_base = sim.evaluate_build_state(st_def_base)
     st_atz = _make_minimal_state(
         items={"Weapon1": weap},
-        skills=(sim.EquippedSkill(name="Cyclone", supports=("Atziri's Allure",), gem_lv=20, quality=20, role="boss"),),
+        skills=(
+            base_skill,
+            sim.EquippedSkill(name="Vulnerability", supports=("Atziri's Allure",), gem_lv=20, quality=20, role="util"),
+        ),
     )
     res_atz = sim.evaluate_build_state(st_atz)
-    assert res_atz.defense_ws1.total_hit_pool < res_base.defense_ws1.total_hit_pool
+    assert res_atz.defense_ws1.net_fire_res_pct == pytest.approx(res_base.defense_ws1.net_fire_res_pct - 12.0)
+    assert res_atz.defense_ws1.net_cold_res_pct == pytest.approx(res_base.defense_ws1.net_cold_res_pct - 12.0)
+    assert res_atz.defense_ws1.net_light_res_pct == pytest.approx(res_base.defense_ws1.net_light_res_pct - 12.0)
 
 
 def test_flask_charm_slots_bonded_flag_corrupted_sig_and_gear_stat_keys() -> None:

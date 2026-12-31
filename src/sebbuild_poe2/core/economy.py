@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import re
 import statistics
 import unicodedata
@@ -230,6 +231,7 @@ def _normalize_tier(tier: str | None) -> str:
     return "mid"
 
 
+@functools.lru_cache(maxsize=4096)
 def _fold_name(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
     ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
@@ -325,11 +327,6 @@ def _weight_keys_for_item_class(item_class: str) -> tuple[str, ...]:
     return ()
 
 
-def _first_number_in(text: str) -> float | None:
-    m = re.search(r"\d+(?:\.\d+)?", text or "")
-    return float(m.group(0)) if m else None
-
-
 # ===========================================================================
 # 4. Cached Data Loaders (Priority-1 Datamine JSONs)
 # ===========================================================================
@@ -339,19 +336,54 @@ _FLAGSHIP_LINEAGE: frozenset[str] = frozenset(_fold_name(n) for n in _FLAGSHIP_L
 
 @functools.lru_cache(maxsize=1)
 def load_market_snapshot() -> dict[str, Any]:
-    """Load the live PoE2 1.0 market snapshot JSON if present."""
+    """Load the live PoE2 1.0 market snapshot JSON if present; fail loudly on corrupt JSON."""
     path = _P.POE2DB_DIR / "market_snapshot_1.0.json"
     if not path.exists():
         return {}
-    try:
-        with path.open(encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {}
+    with path.open(encoding="utf-8") as f:
+        data = json.load(f)
     return data if isinstance(data, dict) else {}
 
 
+def clear_caches() -> None:
+    """Clear all memoized economy/snapshot loaders (for tests or snapshot refreshes)."""
+    for fn in (
+        _fold_name,
+        _item_class_for_key,
+        load_market_snapshot,
+        _load_market_lineage_prices,
+        _load_market_socketable_prices,
+        _load_market_essence_prices,
+        _load_market_desecrated_anchors,
+        _load_market_unique_prices,
+        _load_market_unique_jewel_prices,
+        _load_market_anoint_prices,
+        _load_node_id_to_name,
+        _load_corrupted_implicits,
+        _load_unique_prices,
+        _load_augment_types,
+        _load_lineage_prices,
+        _load_drop_chance_lookup,
+        _corrupted_item_cost_cached,
+        _rare_item_cost_cached,
+        _unique_item_cost_cached,
+        _single_augment_cost,
+        _augments_tuple_cost_cached,
+        _single_lineage_cost,
+        _lineage_tuple_cost_cached,
+        _jewel_cost_cached,
+        _typed_jewel_cost_cached,
+        estimate_anoint_cost_div,
+    ):
+        if hasattr(fn, "cache_clear"):
+            fn.cache_clear()
+
+
 MARKET_SNAPSHOT_DATE: str = str(load_market_snapshot().get("snapshot_date") or "")
+
+
+def _is_valid_pos_price(p: Any) -> bool:
+    return isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(float(p)) and float(p) > 0.0
 
 
 @functools.lru_cache(maxsize=1)
@@ -364,7 +396,7 @@ def _load_market_lineage_prices() -> dict[str, float]:
             if not isinstance(info, Mapping):
                 continue
             p = info.get("price_div")
-            if isinstance(p, (int, float)) and p > 0:
+            if _is_valid_pos_price(p):
                 fk = _fold_name(str(name))
                 out[fk] = float(p)
                 if fk.endswith(" support"):
@@ -384,9 +416,21 @@ def _load_market_socketable_prices() -> dict[str, float]:
             if not isinstance(info, Mapping):
                 continue
             p = info.get("price_div")
-            if isinstance(p, (int, float)) and p > 0:
+            if _is_valid_pos_price(p):
                 out[_fold_name(str(name))] = float(p)
     return out
+
+
+_SPECIAL_CORRUPT_ESSENCES: frozenset[str] = frozenset(
+    {
+        "bloodbound essence",
+        "essence of delirium",
+        "essence of horror",
+        "essence of hysteria",
+        "essence of insanity",
+        "essence of the abyss",
+    }
+)
 
 
 @functools.lru_cache(maxsize=1)
@@ -406,7 +450,7 @@ def _load_market_essence_prices() -> tuple[dict[str, float], dict[str, float]]:
             if not isinstance(info, Mapping):
                 continue
             p = info.get("price_div")
-            if not isinstance(p, (int, float)) or p <= 0:
+            if not _is_valid_pos_price(p):
                 continue
             fp = float(p)
             fk = _fold_name(str(name))
@@ -417,10 +461,10 @@ def _load_market_essence_prices() -> tuple[dict[str, float], dict[str, float]]:
                 by_tier["greater"].append(fp)
             elif fk.startswith("perfect "):
                 by_tier["perfect"].append(fp)
+            elif fk in _SPECIAL_CORRUPT_ESSENCES or "corrupt" in fk:
+                by_tier["corrupt"].append(fp)
             elif fk.startswith("essence of "):
                 by_tier["regular"].append(fp)
-            else:
-                by_tier["corrupt"].append(fp)
     medians = {t: float(statistics.median(vals)) for t, vals in by_tier.items() if vals}
     return exact, medians
 
@@ -448,7 +492,7 @@ def _load_market_desecrated_anchors() -> tuple[float, float]:
         info = tbl.get(key)
         if isinstance(info, Mapping):
             p = info.get("price_div")
-            if isinstance(p, (int, float)) and p > 0:
+            if _is_valid_pos_price(p):
                 return float(p)
         return None
 
@@ -483,7 +527,7 @@ def _load_market_unique_prices() -> dict[str, float]:
         for name, info in raw.items():
             if isinstance(info, Mapping):
                 p = info.get("price_div")
-                if isinstance(p, (int, float)) and p > 0:
+                if _is_valid_pos_price(p):
                     out[_fold_name(str(name))] = float(p)
     return out
 
@@ -497,7 +541,7 @@ def _load_market_unique_jewel_prices() -> dict[str, float]:
         for name, info in raw.items():
             if isinstance(info, Mapping):
                 p = info.get("price_div")
-                if isinstance(p, (int, float)) and p > 0:
+                if _is_valid_pos_price(p):
                     out[_fold_name(str(name))] = float(p)
     return out
 
@@ -509,7 +553,7 @@ def _load_market_anoint_prices() -> dict[str, float]:
     out: dict[str, float] = {}
     if isinstance(raw, Mapping):
         for name, p in raw.items():
-            if isinstance(p, (int, float)) and p > 0:
+            if _is_valid_pos_price(p):
                 out[_fold_name(str(name))] = float(p)
     return out
 
@@ -519,10 +563,7 @@ def _load_node_id_to_name() -> dict[str, str]:
     """Load passive tree `node_id -> node_name` mapping for resolving anoint_node IDs."""
     from sebbuild_poe2.core import tree_graph
 
-    try:
-        raw = tree_graph.load_raw_tree()
-    except (OSError, ValueError):
-        return {}
+    raw = tree_graph.load_raw_tree()
     nodes = raw.get("nodes") or {}
     if not isinstance(nodes, Mapping):
         return {}
@@ -555,7 +596,7 @@ def _load_corrupted_implicits() -> tuple[dict[str, Any], ...]:
 @functools.lru_cache(maxsize=1)
 def _load_unique_prices() -> dict[str, float]:
     prices: dict[str, float] = {}
-    sv_path = _P.POE2DB_DIR / "special_variant_market_2026-12-16.json"
+    sv_path = _P.SPECIAL_VARIANT_MARKET_SNAPSHOT_JSON
     if sv_path.exists():
         with sv_path.open(encoding="utf-8") as f:
             sv = json.load(f)
@@ -568,13 +609,13 @@ def _load_unique_prices() -> dict[str, float]:
                     p = info
                 else:
                     p = None
-                if isinstance(p, (int, float)) and p > 0:
+                if _is_valid_pos_price(p):
                     prices[_fold_name(str(name))] = float(p)
         elif isinstance(base_uniques, Sequence):
             for info in base_uniques:
                 if isinstance(info, Mapping) and info.get("name"):
                     p = info.get("price_div")
-                    if isinstance(p, (int, float)) and p > 0:
+                    if _is_valid_pos_price(p):
                         prices[_fold_name(str(info["name"]))] = float(p)
 
     uq_path = _P.POE2DB_DIR / "uniques_1.0.json"
@@ -586,13 +627,13 @@ def _load_unique_prices() -> dict[str, float]:
             for name, info in uniques.items():
                 if isinstance(info, Mapping):
                     p = info.get("market_price_div")
-                    if isinstance(p, (int, float)) and p > 0:
+                    if _is_valid_pos_price(p):
                         prices[_fold_name(str(name))] = float(p)
         elif isinstance(uniques, Sequence):
             for info in uniques:
                 if isinstance(info, Mapping) and info.get("name"):
                     p = info.get("market_price_div")
-                    if isinstance(p, (int, float)) and p > 0:
+                    if _is_valid_pos_price(p):
                         prices[_fold_name(str(info["name"]))] = float(p)
     return prices
 
@@ -663,7 +704,7 @@ def _load_drop_chance_lookup() -> tuple[dict[tuple[str, str], float], dict[str, 
         try:
             with path.open(encoding="utf-8") as f:
                 rows = json.load(f)
-        except (OSError, ValueError):
+        except FileNotFoundError:
             continue
         if not isinstance(rows, list):
             continue
@@ -767,10 +808,16 @@ def estimate_corrupted_item_cost_div(
     corrupted_implicit_lines: Sequence[str],
 ) -> tuple[float, float]:
     """Return `(total_corrupted_price_div, added_corruption_cost_div)`."""
+    if isinstance(base_price_div, bool) or not isinstance(base_price_div, (int, float)):
+        return (0.0, 0.0)
+    bp = float(base_price_div)
+    if not math.isfinite(bp):
+        return (0.0, 0.0)
+    bp = max(0.0, bp)
     clean_lines = tuple(str(ln).strip() for ln in (corrupted_implicit_lines or ()) if str(ln).strip())
     if not clean_lines:
-        return (round(max(0.0, float(base_price_div)), 4), 0.0)
-    return _corrupted_item_cost_cached(round(max(0.0, float(base_price_div)), 6), str(item_class or ""), clean_lines)
+        return (round(bp, 4), 0.0)
+    return _corrupted_item_cost_cached(round(bp, 6), str(item_class or ""), clean_lines)
 
 
 # ===========================================================================
@@ -860,7 +907,7 @@ def _essence_tier_cost(mod_name: str, level: int, tier: str) -> tuple[float, boo
     low = _fold_name(mod_name or "")
     exact, medians = _load_market_essence_prices()
     is_high = False
-    if "corrupt" in low:
+    if "corrupt" in low or low in _SPECIAL_CORRUPT_ESSENCES:
         tier_key = "corrupt"
         is_high = True
     elif "perfect" in low:
@@ -871,11 +918,11 @@ def _essence_tier_cost(mod_name: str, level: int, tier: str) -> tuple[float, boo
         is_high = True
     elif "lesser" in low:
         tier_key = "lesser"
-    elif "regular" in low:
+    elif "regular" in low or low.startswith("essence of "):
         tier_key = "regular"
     else:
-        tier_key = "perfect" if tier == "chase" else "greater"
-        is_high = True
+        tier_key = "perfect" if (tier == "chase" or level >= 75) else ("greater" if level >= 55 else "regular")
+        is_high = tier_key in ("perfect", "greater")
 
     if low and low in exact:
         return (exact[low], is_high)
@@ -966,17 +1013,19 @@ def _rare_item_cost_cached(
         if ess_cost > 0.0 and has_high_ess and total_syn_incl_special >= 4:
             ess_cost += pres_overhead
     else:
-        # Late / Chase mod-combo synergy pricer
+        # Late / Chase mod-combo synergy pricer.
+        # Intentionally includes Desecrated and Essence affixes alongside natural mods in synergy,
+        # T1, and archetype combo multipliers on top of their crafting surcharge (see v19 tests).
         base_pts_sum = 0.0
-        n_syn_nat = 0
-        n_t1_nat = 0
+        n_syn_all = 0
+        n_t1_all = 0
         local_dps_count = 0
         has_amu_skills = False
         has_amu_partner = False
         has_boots_ms = False
         has_boots_life_es = False
         has_boots_rarity = False
-        n_core_nat = 0
+        n_core_all = 0
 
         for table, mod_name, affix_tier, level, text, is_des, is_ess in affixes_fp:
             bucket, is_local_dps = _classify_rare_affix(text, table, mod_name, is_weapon)
@@ -993,11 +1042,11 @@ def _rare_item_cost_cached(
 
             base_pts_sum += _affix_pts(bucket, affix_tier)
             if bucket in {"premium", "core"}:
-                n_syn_nat += 1
+                n_syn_all += 1
             if bucket == "core":
-                n_core_nat += 1
+                n_core_all += 1
             if affix_tier <= 1:
-                n_t1_nat += 1
+                n_t1_all += 1
             if is_local_dps:
                 local_dps_count += 1
 
@@ -1023,7 +1072,7 @@ def _rare_item_cost_cached(
         if ess_cost > 0.0 and has_high_ess and total_syn_incl_special >= 4:
             ess_cost += pres_overhead
 
-        syn_mult = _SYNERGY_MULT.get(min(6, n_syn_nat), 7.5)
+        syn_mult = _SYNERGY_MULT.get(min(6, n_syn_all), 7.5)
         archetype_mult = 1.0
         if is_weapon:
             if local_dps_count >= 4:
@@ -1032,10 +1081,10 @@ def _rare_item_cost_cached(
                 archetype_mult = 1.35
         elif is_amulet and has_amu_skills and has_amu_partner:
             archetype_mult = 1.5
-        elif is_boots and has_boots_ms and has_boots_life_es and (has_boots_rarity or n_core_nat >= 2):
+        elif is_boots and has_boots_ms and has_boots_life_es and (has_boots_rarity or n_core_all >= 2):
             archetype_mult = 1.35
 
-        t1_mult = _T1_MULT.get(n_t1_nat, 6.0)
+        t1_mult = _T1_MULT.get(n_t1_all, 6.0)
         base_natural = max(0.15, 0.18 * base_pts_sum * syn_mult * archetype_mult * t1_mult)
 
     special_surcharge = des_cost + ess_cost
@@ -1154,16 +1203,34 @@ def _unique_item_cost_cached(
 
 def estimate_unique_item_cost_div(item: im.LiteralItem, tier: str) -> tuple[float, float]:
     """Return `(total_unique_div, corruption_surcharge_div)`."""
-    if tier not in _FAST_TIERS:
-        _normalize_tier(tier)
+    t = _FAST_TIERS_GET(tier) or _normalize_tier(tier)
+    if t == "campaign":
+        return (0.0, 0.0)
     if type(item) is _LITERAL_ITEM:
         cg = item.computed_global
         if cg:
             exp_raw = cg.get("_unique_price_div")
-            explicit_price = float(exp_raw) if isinstance(exp_raw, (int, float)) else None
-            includes_corrupt = float(cg.get("_unique_price_includes_corrupt", 0.0) or 0.0) > 0.0
+            explicit_price = (
+                float(exp_raw)
+                if isinstance(exp_raw, (int, float)) and not isinstance(exp_raw, bool) and math.isfinite(float(exp_raw))
+                else None
+            )
+            inc_c_raw = cg.get("_unique_price_includes_corrupt")
+            includes_corrupt = (
+                bool(inc_c_raw)
+                if isinstance(inc_c_raw, bool)
+                else (
+                    isinstance(inc_c_raw, (int, float)) and math.isfinite(float(inc_c_raw)) and float(inc_c_raw) > 0.0
+                )
+            )
             exp_base_raw = cg.get("_unique_base_price_div")
-            explicit_base = float(exp_base_raw) if isinstance(exp_base_raw, (int, float)) else None
+            explicit_base = (
+                float(exp_base_raw)
+                if isinstance(exp_base_raw, (int, float))
+                and not isinstance(exp_base_raw, bool)
+                and math.isfinite(float(exp_base_raw))
+                else None
+            )
         else:
             explicit_price = None
             includes_corrupt = False
@@ -1182,10 +1249,25 @@ def estimate_unique_item_cost_div(item: im.LiteralItem, tier: str) -> tuple[floa
         )
     cg = item.computed_global or {}
     exp_raw = cg.get("_unique_price_div")
-    explicit_price = float(exp_raw) if isinstance(exp_raw, (int, float)) else None
-    includes_corrupt = float(cg.get("_unique_price_includes_corrupt", 0.0) or 0.0) > 0.0
+    explicit_price = (
+        float(exp_raw)
+        if isinstance(exp_raw, (int, float)) and not isinstance(exp_raw, bool) and math.isfinite(float(exp_raw))
+        else None
+    )
+    inc_c_raw = cg.get("_unique_price_includes_corrupt")
+    includes_corrupt = (
+        bool(inc_c_raw)
+        if isinstance(inc_c_raw, bool)
+        else (isinstance(inc_c_raw, (int, float)) and math.isfinite(float(inc_c_raw)) and float(inc_c_raw) > 0.0)
+    )
     exp_base_raw = cg.get("_unique_base_price_div")
-    explicit_base = float(exp_base_raw) if isinstance(exp_base_raw, (int, float)) else None
+    explicit_base = (
+        float(exp_base_raw)
+        if isinstance(exp_base_raw, (int, float))
+        and not isinstance(exp_base_raw, bool)
+        and math.isfinite(float(exp_base_raw))
+        else None
+    )
     is_corr = bool(getattr(item, "is_corrupted", False) or getattr(item, "corrupted", False))
     corr_lines = tuple(
         str(ln).strip() for ln in (getattr(item, "corrupted_implicit_lines", ()) or ()) if str(ln).strip()
@@ -1284,7 +1366,7 @@ def _single_lineage_cost(support_name: str, tier: str) -> float:
 
 @functools.lru_cache(maxsize=4096)
 def _lineage_tuple_cost_cached(supports: tuple[str, ...], tier: str) -> float:
-    if tier in _NO_LINEAGE_TIERS or not supports:
+    if not supports:
         return 0.0
     total = 0.0
     for sup in supports:
@@ -1295,7 +1377,7 @@ def _lineage_tuple_cost_cached(supports: tuple[str, ...], tier: str) -> float:
 def estimate_lineage_supports_cost_div(skills: Sequence[Any], tier: str) -> float:
     """Total Divine Orb cost of socketed Lineage Support gems."""
     t = _FAST_TIERS_GET(tier) or _normalize_tier(tier)
-    if t in _NO_LINEAGE_TIERS or not skills:
+    if not skills or t == "campaign":
         return 0.0
     total = 0.0
     for entry in skills:
@@ -1377,6 +1459,20 @@ def _jewel_cost_cached(
             eff_name = "From Nothing"
         elif "megalomaniac" in low_cls:
             eff_name = "Megalomaniac"
+        elif "grandspectrum" in low_cls:
+            eff_name = "Grand Spectrum"
+        elif "theadorned" in low_cls:
+            eff_name = "The Adorned"
+        elif "heroictragedy" in low_cls:
+            eff_name = "Heroic Tragedy"
+        elif "undyinghate" in low_cls:
+            eff_name = "Undying Hate"
+        elif "voices" in low_cls:
+            eff_name = "Voices"
+        elif "splitpersonality" in low_cls:
+            eff_name = "Split Personality"
+        elif "palesovereignsdemand" in low_cls:
+            eff_name = "Pale Sovereign's Demand"
     if eff_name:
         fk = _fold_name(eff_name)
         live = _load_market_unique_jewel_prices().get(fk) or _load_market_unique_prices().get(fk)
@@ -1398,8 +1494,42 @@ _DELEGATED_JEWEL_TYPES: frozenset[str] = frozenset(
         "FleshCrucibleJewel",
         "PrismOfBeliefJewel",
         "MegalomaniacJewel",
+        "HeroicTragedyJewel",
+        "UndyingHateJewel",
+        "SplitPersonalityJewel",
+        "GrandSpectrumJewel",
+        "TheAdornedJewel",
+        "VoicesJewel",
+        "PaleSovereignsDemandJewel",
     }
 )
+
+_JEWEL_DICT_DELEGATED_FAMILIES: frozenset[str] = frozenset(
+    {
+        "from_nothing",
+        "controlled_metamorphosis",
+        "against_the_darkness",
+        "heart_of_the_well",
+        "time_lost",
+        "flesh_crucible",
+        "prism_of_belief",
+        "megalomaniac",
+        "heroic_tragedy",
+        "undying_hate",
+        "split_personality",
+        "grand_spectrum",
+        "the_adorned",
+        "voices",
+        "pale_sovereigns_demand",
+        "standard_rare",
+    }
+)
+
+_JEWEL_VARIANT_MIN_ANCHOR: dict[str, float] = {
+    "VoicesJewel": 65.0,
+    "PaleSovereignsDemandJewel": 9.0,
+    "GrandSpectrumJewel": 1.5,
+}
 
 _JEWEL_CLASS_TO_MARKET_NAME: dict[str, str] = {
     "FromNothingJewel": "from nothing",
@@ -1409,6 +1539,13 @@ _JEWEL_CLASS_TO_MARKET_NAME: dict[str, str] = {
     "FleshCrucibleJewel": "flesh crucible",
     "PrismOfBeliefJewel": "prism of belief",
     "MegalomaniacJewel": "megalomaniac",
+    "HeroicTragedyJewel": "heroic tragedy",
+    "UndyingHateJewel": "undying hate",
+    "SplitPersonalityJewel": "split personality",
+    "GrandSpectrumJewel": "grand spectrum",
+    "TheAdornedJewel": "the adorned",
+    "VoicesJewel": "voices",
+    "PaleSovereignsDemandJewel": "pale sovereign's demand",
 }
 
 
@@ -1421,8 +1558,12 @@ def _typed_jewel_cost_cached(jewel: Any) -> float:
     mname = _JEWEL_CLASS_TO_MARKET_NAME.get(cls_name)
     if mname:
         floor = _load_market_unique_jewel_prices().get(mname) or _load_market_unique_prices().get(mname, 0.0)
-        if floor and floor > est:
-            est = float(floor)
+        if floor:
+            anchor = _JEWEL_VARIANT_MIN_ANCHOR.get(cls_name)
+            if anchor is not None and floor > anchor and est > 0.0:
+                est = max(est, float(floor) * (est / anchor))
+            elif floor > est:
+                est = float(floor)
     return round(est, 4)
 
 
@@ -1432,16 +1573,35 @@ def _single_jewel_cost(jewel: Any, tier: str) -> float:
 
     cls_name = type(jewel).__name__
     if cls_name == "StandardRareJewel":
-        return _jewel_cost_cached("standardrarejewel", tier, len(jewel.mods), 1, 0, 0, False, "")
+        if not jewel.mods and jewel.corrupt_implicit is None:
+            return 0.0
+        return _typed_jewel_cost_cached(jewel)
     if cls_name in _DELEGATED_JEWEL_TYPES:
         return _typed_jewel_cost_cached(jewel)
 
     if type(jewel) is dict or isinstance(jewel, Mapping):
         family = str(jewel.get("family", "") or "")
+        if family in _JEWEL_DICT_DELEGATED_FAMILIES:
+            try:
+                from sebbuild_poe2.core import jewel_engine as je
+
+                typed_j = je.deserialize_jewel_dict(jewel)
+                if type(typed_j).__name__ in _DELEGATED_JEWEL_TYPES:
+                    return _typed_jewel_cost_cached(typed_j)
+            except (KeyError, TypeError, ValueError):
+                pass
         eff_cls = family or cls_name
         low_cls = eff_cls.lower().replace("_", "").replace("-", "").replace(" ", "")
         if "standardrare" in low_cls:
-            return _jewel_cost_cached(low_cls, tier, len(jewel.get("mods", ()) or ()), 1, 0, 0, False, "")
+            if not (jewel.get("mods", ()) or ()) and jewel.get("corrupt_implicit") is None:
+                return 0.0
+            try:
+                from sebbuild_poe2.core import jewel_engine as je
+
+                typed_sr = je.deserialize_jewel_dict(jewel)
+                return _typed_jewel_cost_cached(typed_sr)
+            except (KeyError, TypeError, ValueError):
+                return _jewel_cost_cached(low_cls, tier, len(jewel.get("mods", ()) or ()), 1, 0, 0, False, "")
         if "prismofbelief" in low_cls:
             return _jewel_cost_cached(low_cls, tier, 0, int(jewel.get("level_bonus", 1) or 1), 0, 0, False, "")
         if "againstthedarkness" in low_cls or "heartofthewell" in low_cls:
@@ -1617,7 +1777,7 @@ def estimate_build_total_cost_div(
     lineage_div = estimate_lineage_supports_cost_div(eff_skills, tier)
     jewels_div = estimate_jewels_cost_div(eff_jewels, tier)
 
-    if not eff_anoint_name or not eff_anoint_node:
+    if not eff_anoint_name and not eff_anoint_node:
         amulet_item = (
             (items.get("Amulet1") or items.get("Amulet"))
             if (type(items) is dict or isinstance(items, Mapping))
@@ -1641,11 +1801,26 @@ def estimate_build_total_cost_div(
         4,
     )
 
-    stage_cap = getattr(eff_stage, "budget_cap_div", None) if eff_stage is not None else None
+    stage_cap = (
+        (
+            eff_stage.get("budget_cap_div")
+            if isinstance(eff_stage, Mapping)
+            else getattr(eff_stage, "budget_cap_div", None)
+        )
+        if eff_stage is not None
+        else None
+    )
     if stage_cap is None and tier != "chase":
         budget_cap_div = rp.TIER_TOTAL_BUILD_DIV_CAP.get(tier)
+    elif stage_cap is not None:
+        if isinstance(stage_cap, bool) or not isinstance(stage_cap, (int, float)):
+            raise TypeError(f"stage.budget_cap_div must be a finite number, not {type(stage_cap).__name__}")
+        cap_f = float(stage_cap)
+        if not math.isfinite(cap_f) or cap_f < 0.0:
+            raise ValueError(f"stage.budget_cap_div must be finite and >= 0, got {stage_cap!r}")
+        budget_cap_div = cap_f
     else:
-        budget_cap_div = float(stage_cap) if stage_cap is not None else None
+        budget_cap_div = None
 
     per_slot_cap_div = None if tier == "chase" else rp.TIER_PER_SLOT_DIV_CAP.get(tier)
 
@@ -1674,3 +1849,47 @@ def estimate_build_total_cost_div(
         itemized_notes=tuple(notes),
         violations=tuple(violations),
     )
+
+
+# ---------------------------------------------------------------------------
+# Wave 23: Pricing Realism, Lineage/Crystallisation Omens, Flux, & Craft Recipes
+# ---------------------------------------------------------------------------
+
+LINEAGE_DESECRATION_OMENS: dict[str, str] = {
+    "kurgal": "Omen of the Blackblooded",
+    "amanamu": "Omen of the Liege",
+    "ulaman": "Omen of the Sovereign",
+}
+
+
+def reforge_3to1_recovery_cost_div(base_cost_div: float) -> float:
+    """Expected net base recovery cost of 3-to-1 Reforging Bench recycling (``base_cost * 2 / 3``)."""
+    if isinstance(base_cost_div, bool) or not isinstance(base_cost_div, (int, float)):
+        raise TypeError(f"base_cost_div must be a real number, not {type(base_cost_div).__name__}")
+    val = float(base_cost_div)
+    if not math.isfinite(val):
+        raise ValueError(f"base_cost_div must be finite, got {base_cost_div!r}")
+    return round(max(0.0, val) * (2.0 / 3.0), 4)
+
+
+def _snapshot_item_price_div(category: str, name: str, default: float = 0.0) -> float:
+    snap = load_market_snapshot()
+    tbl = snap.get(category)
+    if isinstance(tbl, Mapping):
+        info = tbl.get(name)
+        if isinstance(info, Mapping):
+            p = info.get("price_div")
+            if _is_valid_pos_price(p):
+                return float(p)
+    return float(default)
+
+
+def estimate_flux_swap_cost_div(flux_name: str) -> float:
+    """Price one Expedition Flux resistance swap from ``market_snapshot_1.0.json['expedition']``."""
+    return round(_snapshot_item_price_div("expedition", flux_name, default=0.05), 4)
+
+
+def estimate_sanctification_cost_div() -> float:
+    """Live price of ``Omen of Sanctification`` + Divine Orb for Chase sanctification."""
+    op = _snapshot_item_price_div("omens", "Omen of Sanctification", default=5.0)
+    return round(op + 1.0, 4)

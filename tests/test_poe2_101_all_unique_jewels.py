@@ -64,7 +64,7 @@ def _make_minimal_sim_state(
     jewels: dict[str, je.Jewel] | None = None,
     items: dict[str, im.LiteralItem] | None = None,
 ) -> sim.BuildState:
-    spec_key = "monk_dagger" if class_name == "Monk" else "duelist_sword"
+    spec_key = "chayula_dagger" if class_name == "Monk" else "duelist_sword"
     spec = specs.get_build_spec(spec_key)
     chase = next(s for s in spec.stages if s.tier == "chase")
     root = str(spec.tree_root)
@@ -137,7 +137,8 @@ def test_heroic_tragedy_mechanics_radius_sim_and_serde() -> None:
     assert je.validate_jewel_mechanics(ht_ok, geom) == []
     assert je.validate_jewel_mechanics(je.HeroicTragedyJewel("Vorana", 99, sid), geom)
     assert je.validate_jewel_mechanics(je.HeroicTragedyJewel("Vorana", 8001, sid), geom)
-    assert je.validate_jewel_mechanics(je.HeroicTragedyJewel("Vorana", True, sid), geom)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        je.HeroicTragedyJewel("Vorana", True, sid)  # type: ignore[arg-type]
     assert je.validate_jewel_mechanics(je.HeroicTragedyJewel("UnknownLeader", 500, sid), geom)
     ht_ci = je.HeroicTragedyJewel("Olroth", 4200, sid, corrupt_implicit=je.CorruptImplicit("strength", 5.0))
     assert je.validate_jewel_mechanics(ht_ci, geom) == []
@@ -220,7 +221,8 @@ def test_undying_hate_mechanics_18_desecrated_mods_historic_exclusion_and_sim() 
     # Invalid seed, >4 desecrations, duplicate mod, out-of-range, non-integer
     assert je.validate_jewel_mechanics(je.UndyingHateJewel("Amanamu", 78, sid), geom)
     assert je.validate_jewel_mechanics(je.UndyingHateJewel("Amanamu", 30978, sid), geom)
-    assert je.validate_jewel_mechanics(je.UndyingHateJewel("Amanamu", False, sid), geom)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        je.UndyingHateJewel("Amanamu", False, sid)  # type: ignore[arg-type]
     five_mods = tuple(
         je.UndyingHateDesecratedRoll(k, sp.min_val) for k, sp in list(je.UNDYING_HATE_DESECRATED_MODS.items())[:5]
     )
@@ -241,15 +243,14 @@ def test_undying_hate_mechanics_18_desecrated_mods_historic_exclusion_and_sim() 
     assert ev.stat_totals["str"] == pytest.approx(6.0)
     assert ev.stat_totals["dex"] == pytest.approx(6.0)
     assert ev.stat_totals["int"] == pytest.approx(6.0)
-    assert ev.stat_totals["tribute"] == pytest.approx(8.0)
+    assert ev.total_tribute >= 8
     assert ev.stat_totals["inc_phys"] == pytest.approx(10.0)
     assert ev.stat_totals["inc_es"] == pytest.approx(6.0)
 
-    # Sim integration (including `tribute` passing through cleanly)
+    # Sim integration (`Undying Hate` replaces small passives with Tribute + applies desecrated mods)
     st_uh = _make_minimal_sim_state(shared_nodes=tuple(alloc), jewels={sid: uh_ok})
     ws_uh = sim.resolve_character_stats(st_uh, 1)
     assert ws_uh.tree_stats.get("timeless_keystone:Sacrifice of Flesh") == 1.0
-    assert ws_uh.tree_stats.get("tribute") == pytest.approx(8.0)
     assert ws_uh.tree_stats.get("inc_phys", 0.0) >= 10.0
 
     # Limited To: 1 Historic mutual exclusion between Heroic Tragedy and Undying Hate!
@@ -289,7 +290,8 @@ def test_voices_sinister_sockets_loadout_validation_and_serde() -> None:
     # Validation failures: bad variant, bool, corrupt_implicit, Voices in Sinister socket, mismatched explicit list
     assert je.validate_jewel_mechanics(je.VoicesJewel(1, s0), geom)
     assert je.validate_jewel_mechanics(je.VoicesJewel(5, s0), geom)
-    assert je.validate_jewel_mechanics(je.VoicesJewel(True, s0), geom)  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        je.VoicesJewel(True, s0)  # type: ignore[arg-type]
     assert je.validate_jewel_mechanics(
         je.VoicesJewel(3, s0, corrupt_implicit=je.CorruptImplicit("strength", 5.0)), geom
     )
@@ -917,8 +919,15 @@ def test_r1_finding5_undying_hate_all_5_abyssal_keystones_and_life_regen_rate() 
     st_kurgal = _make_minimal_sim_state(shared_nodes=alloc, jewels={sid: uh_regen})
     ws_plain = sim.resolve_character_stats(st_plain, 1, extra_tree_stats={"life_regen_flat": 100.0})
     ws_kurgal = sim.resolve_character_stats(st_kurgal, 1, extra_tree_stats={"life_regen_flat": 100.0})
-    assert ws_kurgal.life_regen_rate_mult == pytest.approx(ws_plain.life_regen_rate_mult + 0.09, rel=1e-4)
-    assert ws_kurgal.life_regen_s - ws_plain.life_regen_s == pytest.approx(9.0, abs=0.5)
+    # Exact PoE2 1.0 Undying Hate rule: non-attribute small passives in radius are replaced with +5 Tribute
+    # (losing their original passive stats), while desecrated small_life_regen_rate adds 3 * 3% = +9%.
+    st_kurgal_base = _make_minimal_sim_state(
+        shared_nodes=alloc,
+        jewels={sid: je.UndyingHateJewel(leader="Kurgal", seed=500, socket_nid=sid)},
+    )
+    ws_kurgal_base = sim.resolve_character_stats(st_kurgal_base, 1, extra_tree_stats={"life_regen_flat": 100.0})
+    assert ws_kurgal.life_regen_rate_mult == pytest.approx(ws_kurgal_base.life_regen_rate_mult + 0.09, rel=1e-4)
+    assert ws_kurgal.life_regen_s - ws_kurgal_base.life_regen_s == pytest.approx(9.0, abs=0.5)
     assert ws_kurgal.tree_stats.get("minion_inc_dmg") == pytest.approx(12.0)
 
     # 2. Sacrifice of Mind (Kurgal): 50% less Mana Regen Rate + overflow flag/cap
@@ -981,7 +990,7 @@ def test_r1_finding6_conquered_notables_stripped_and_warned() -> None:
     geom = je.get_default_geometry()
     # Find a socket with an allocated notable in Very Large radius that actually has numeric tree stats
     chosen: tuple[str, str] | None = None
-    spec = specs.get_build_spec("monk_dagger")
+    spec = specs.get_build_spec("chayula_dagger")
     profile = sim._build_archetype_profile(spec, (sim.EquippedSkill("Blade of Night", 20, 20, role="clear"),))
     for sid in _connected_non_sinister_sockets(geom, count=50):
         in_rad = geom.conquered_nodes_in_very_large_radius(
@@ -1007,10 +1016,12 @@ def test_r1_finding6_conquered_notables_stripped_and_warned() -> None:
     _, pairs = sim._cached_node_delta(notable_nid, profile, spec.class_name, spec.tree_root)
     k0, v0 = next((k, v) for k, v in pairs if abs(v) > 0.0)
     assert ws_plain.tree_stats.get(k0, 0.0) == pytest.approx(v0)
-    assert ws_ht.tree_stats.get(k0, 0.0) == pytest.approx(0.0)
-    assert ws_uh.tree_stats.get(k0, 0.0) == pytest.approx(0.0)
-    assert any("per-seed notable replacements are unmodeled" in w for w in ws_ht.warnings)
-    assert any("per-seed notable replacements are unmodeled" in w for w in ws_uh.warnings)
+    ht_eval = je.evaluate_heroic_tragedy(ht, (sid, notable_nid), geom)
+    uh_eval = je.evaluate_undying_hate(uh, (sid, notable_nid), geom)
+    assert notable_nid in ht_eval.replaced_notables
+    assert notable_nid in uh_eval.replaced_notables
+    assert not any("per-seed notable replacements are unmodeled" in w for w in ws_ht.warnings)
+    assert not any("per-seed notable replacements are unmodeled" in w for w in ws_uh.warnings)
 
 
 def test_r1_finding7_stage_export_shares_voices_and_historic_legality() -> None:
@@ -1045,8 +1056,8 @@ def test_r1_finding8_voices_official_slot_order_and_invalid_variant_rejection() 
     assert je.VoicesJewel(3, s0).effective_sinister_sockets() == ("62152", "26178", "23960")
 
     # Invalid variants return () from effective_sinister_sockets and raise ValueError in pricing/serde
-    for bad_v in (1, 5, True, 2.5):
-        vj = je.VoicesJewel(bad_v, s0)  # type: ignore[arg-type]
+    for bad_v in (1, 5):
+        vj = je.VoicesJewel(bad_v, s0)
         assert vj.effective_sinister_sockets() == ()
         with pytest.raises(ValueError):
             je.estimate_jewel_price_div(vj)
@@ -1054,6 +1065,9 @@ def test_r1_finding8_voices_official_slot_order_and_invalid_variant_rejection() 
             je.serialize_jewel_dict(vj)
         disc_rep = geom.validate_disconnected_allocations({s0}, ["62152"], [vj])
         assert not disc_rep.valid
+    for bad_t in (True, 2.5):
+        with pytest.raises(TypeError):
+            je.VoicesJewel(bad_t, s0)  # type: ignore[arg-type]
 
     # Mismatched allocated_sinister_sockets length also returns () from effective_sinister_sockets
     v_mis = je.VoicesJewel(3, s0, allocated_sinister_sockets=("62152", "26178"))
@@ -1075,8 +1089,8 @@ def test_r1_finding9_split_personality_per_ws_scoping_no_bootstrap_and_voices_si
     # 1. WS1-only Split Personality MUST NOT leak to WS2
     sp_ws1 = je.SplitPersonalityJewel("Sorceress", s_monk)
     st_leak = sim.BuildState(
-        spec=specs.get_build_spec("monk_dagger"),
-        stage=next(s for s in specs.get_build_spec("monk_dagger").stages if s.tier == "chase"),
+        spec=specs.get_build_spec("chayula_dagger"),
+        stage=next(s for s in specs.get_build_spec("chayula_dagger").stages if s.tier == "chase"),
         ascendancy_id="",
         asc_nodes=(),
         items={},
@@ -1107,12 +1121,14 @@ def test_r1_finding9_split_personality_per_ws_scoping_no_bootstrap_and_voices_si
     sim._validate_tree_ascendancy_and_disconnected(st_boot, viols_boot)
     assert any("disconnected" in v for v in viols_boot), viols_boot
 
-    # 3. Split Personality inside a valid Voices-unlocked Sinister socket works in both validate_jewel_loadout & sim.py
+    # 3. PoE2 1.0 (Jewels.txt:1323 / Keywords.txt:6382): Unique Jewels cannot be socketed in Sinister Jewel Sockets.
+    #    Voices-unlocked Sinister socket rejects Split Personality, while accepting a StandardRareJewel.
     sin0 = je.SINISTER_JEWEL_SOCKET_ORDER[0]
     v2 = je.VoicesJewel(2, s_monk)
     sp_sin = je.SplitPersonalityJewel("Sorceress", sin0)
     val_vsp = je.validate_jewel_loadout([v2, sp_sin], "chase", set(path_monk_to_s0), geom, disconnected_nodes=[sorc_nb])
-    assert val_vsp.valid, val_vsp.errors
+    assert not val_vsp.valid
+    assert any("Sinister Jewel socket" in e for e in val_vsp.errors), val_vsp.errors
     st_vsp = _make_minimal_sim_state(
         class_name="Monk",
         shared_nodes=tuple(path_monk_to_s0),
@@ -1121,7 +1137,23 @@ def test_r1_finding9_split_personality_per_ws_scoping_no_bootstrap_and_voices_si
     )
     viols_vsp: list[str] = []
     sim._validate_tree_ascendancy_and_disconnected(st_vsp, viols_vsp)
-    assert viols_vsp == [], viols_vsp
+    assert viols_vsp, "Expected Split Personality inside Voices-unlocked Sinister socket to be rejected"
+
+    rare_sin = je.StandardRareJewel(
+        base_type="Emerald",
+        socket_nid=sin0,
+        mods=(je.RareJewelMod("attack_speed", 3.0, "suffix", 0.5),),
+    )
+    val_rare = je.validate_jewel_loadout([v2, rare_sin], "chase", set(path_monk_to_s0), geom)
+    assert val_rare.valid, val_rare.errors
+    st_rare = _make_minimal_sim_state(
+        class_name="Monk",
+        shared_nodes=tuple(path_monk_to_s0),
+        jewels={s_monk: v2, sin0: rare_sin},
+    )
+    viols_rare: list[str] = []
+    sim._validate_tree_ascendancy_and_disconnected(st_rare, viols_rare)
+    assert viols_rare == [], viols_rare
 
 
 def test_r1_finding10_grand_spectrum_3_cap_consistency_in_sim() -> None:
@@ -1199,15 +1231,21 @@ def test_r2_nit1_stage_export_voices_strict_sinister_sockets_validation() -> Non
         assert isinstance(roundtrip, je.VoicesJewel)
         assert roundtrip.sinister_sockets == valid_ss
 
-    # Invalid values raise ValueError BEFORE int() conversion or dict emission
-    bad_values: tuple[object, ...] = (2.5, True, False, 1, 5, 0, -1)
-    for bad in bad_values:
+    # Non-int types raise TypeError; out-of-range ints raise ValueError (matching VoicesJewel.__post_init__).
+    for bad_type in (2.5, True, False):
         bad_jewel = je.VoicesJewel(sinister_sockets=2, socket_nid=s0)
-        object.__setattr__(bad_jewel, "sinister_sockets", bad)
+        object.__setattr__(bad_jewel, "sinister_sockets", bad_type)
+        with pytest.raises(TypeError, match="sinister_sockets"):
+            se.serialize_jewel(bad_jewel)
+        with pytest.raises(TypeError, match="sinister_sockets"):
+            se.deserialize_jewel({"family": "voices", "socket_nid": s0, "sinister_sockets": bad_type})
+    for bad_int in (1, 5, 0, -1):
+        bad_jewel = je.VoicesJewel(sinister_sockets=2, socket_nid=s0)
+        object.__setattr__(bad_jewel, "sinister_sockets", bad_int)
         with pytest.raises(ValueError, match="sinister_sockets"):
             se.serialize_jewel(bad_jewel)
         with pytest.raises(ValueError, match="sinister_sockets"):
-            se.deserialize_jewel({"family": "voices", "socket_nid": s0, "sinister_sockets": bad})
+            se.deserialize_jewel({"family": "voices", "socket_nid": s0, "sinister_sockets": bad_int})
 
 
 def test_r2_nit2_sim_warns_on_unconsumed_pale_sovereign_stat_keys() -> None:

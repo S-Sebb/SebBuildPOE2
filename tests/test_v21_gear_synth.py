@@ -297,8 +297,14 @@ def test_corrupted_extra_socket_and_upgraded_implicits_chase_only() -> None:
     corr_clean.is_corrupted = True
     corr_clean.corrupted = True
     corr_clean.corrupted_implicit_lines = ()
-    assert gs._item_socket_count(corr_clean, tier="chase") == 3
+    # Bare corrupted item without corrupted_extra_socket flag stays at base socket count (2).
+    assert gs._item_socket_count(corr_clean, tier="chase") == 2
     assert gs._item_socket_count(corr_clean, tier="late") == 2
+
+    corr_clean_flag = gs._clone_item(corr_clean)
+    corr_clean_flag.computed_global["corrupted_extra_socket"] = 1.0
+    assert gs._item_socket_count(corr_clean_flag, tier="chase") == 3
+    assert gs._item_socket_count(corr_clean_flag, tier="late") == 2
 
     corr_with_imp = gs._clone_item(corr_clean)
     corr_with_imp.corrupted_implicit_lines = ("+1% to all Maximum Elemental Resistances",)
@@ -306,7 +312,8 @@ def test_corrupted_extra_socket_and_upgraded_implicits_chase_only() -> None:
 
     corr_with_flag = gs._clone_item(corr_with_imp)
     corr_with_flag.computed_global["corrupted_extra_socket"] = 1.0
-    assert gs._item_socket_count(corr_with_flag, tier="chase") == 3
+    # Conflicting corrupted implicit blocks extra socket.
+    assert gs._item_socket_count(corr_with_flag, tier="chase") == 2
 
     # Chase socketable slots emit a clean (+1 extra rune socket, is_corrupted=True) candidate.
     for slot, bdef, sw in (

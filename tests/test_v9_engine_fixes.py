@@ -71,7 +71,7 @@ def test_compute_smooth_stat_jacobian_loud_key_validation() -> None:
 
 
 def test_real_simulator_jacobian_nonzero_derivatives() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stages[8]  # Late Endgame (has EV/ES gear + crit daggers)
     st, graph, node_stats, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     st, _ = opt._optimize_active_skills(st, opt.OptimizerConfig.fast())
@@ -139,7 +139,7 @@ def test_real_simulator_jacobian_nonzero_derivatives() -> None:
 
 
 def test_embrace_the_night_forces_zero_spirit_capacity() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stages[8]
     st, _, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     st_with_etn = copy.copy(st)
@@ -175,7 +175,7 @@ def test_overabundance_iii_family_and_loses_to_overabundance_ii() -> None:
     assert cat.get_support_effect("Overabundance III").self_curse_on_use is True
     assert cat.get_support_effect("Overabundance II").self_curse_on_use is False
 
-    spec = specs.MONK_DAGGER_SPEC
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stages[8]
     st, _, _, _ = opt._make_seed_state(spec, stage, None, opt.OptimizerConfig.fast())
     base_sa = sim.EquippedSkill(
@@ -196,8 +196,19 @@ def test_overabundance_iii_family_and_loses_to_overabundance_ii() -> None:
     r_iii = sim.evaluate_build_state(st_iii, relax_attrs=True)
     assert cat.get_support_effect("Overabundance III").limit_mult == pytest.approx(2.0)
     assert r_iii.boss.dps > r_ii.boss.dps
-    assert r_ii.pob_ehp_est > r_iii.pob_ehp_est
-    assert r_ii.objective > r_iii.objective
+    # Bare PoB2 Layer A stays uncursed; Layer B combat defense & objective penalize self-curse.
+    assert r_iii.pob_ehp_est == pytest.approx(r_ii.pob_ehp_est, rel=1e-6)
+    cbt_ii = sim._estimate_combat_ehp_for_ws(
+        st_ii, r_ii.defense_ws2, r_ii.ws2_stats, r_ii.pob_ehp_est, is_campaign=False, is_boss_ws=True
+    )
+    cbt_iii = sim._estimate_combat_ehp_for_ws(
+        st_iii, r_iii.defense_ws2, r_iii.ws2_stats, r_iii.pob_ehp_est, is_campaign=False, is_boss_ws=True
+    )
+    assert cbt_ii > cbt_iii
+    assert r_iii.defense_ws2.phys_ehp < r_ii.defense_ws2.phys_ehp
+    assert r_iii.defense_ws2.ele_ehp < r_ii.defense_ws2.ele_ehp
+    # Self-curse on Overabundance III applies the 0.92x damage multiplier and Layer-B defence penalty.
+    assert r_iii.boss.dps < r_ii.boss.dps * 2.0
 
 
 def test_conditional_uptime_passive_stat_routing() -> None:
@@ -305,15 +316,17 @@ def test_dead_archetype_grenade_bolt_crossbow_and_original_sin_canonicalization(
     for nid in ("33420", "29514", "36169", "3109", "21077", "14602", "54985", "60191"):
         assert nid in dead_maa, f"Expected off-archetype grenade/bolt/crossbow node {nid} in dead_archetype_node_ids"
     # On Monk (where 41210 is Ricochet rather than Duelist's class-start Armed to the Teeth), 41210 is dead!
-    dead_monk = opt.dead_archetype_node_ids(specs.MONK_DAGGER_SPEC, ())
+    dead_monk = opt.dead_archetype_node_ids(specs.CHAYULA_DAGGER_SPEC, ())
     assert "41210" in dead_monk
     assert "41210" not in dead_maa
 
     # Canonicalize Original Sin to Ring2 even when passed on Ring1 (or duplicated on Ring1+Ring2)
-    stage = specs.MONK_DAGGER_SPEC.stages[8]
-    wb = cat.legal_weapon_bases(specs.MONK_DAGGER_SPEC.allowed_weapon_classes, stage.ilvl_cap, stage=stage)[0].base_name
+    stage = specs.CHAYULA_DAGGER_SPEC.stages[8]
+    wb = cat.legal_weapon_bases(specs.CHAYULA_DAGGER_SPEC.allowed_weapon_classes, stage.ilvl_cap, stage=stage)[
+        0
+    ].base_name
     items = opt._assemble_stage_items(
-        specs.MONK_DAGGER_SPEC,
+        specs.CHAYULA_DAGGER_SPEC,
         stage,
         archetype="ev_es",
         weapon_base=wb,

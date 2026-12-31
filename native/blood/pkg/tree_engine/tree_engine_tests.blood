@@ -1,0 +1,141 @@
+namespace sebbuild.tree_engine
+
+test "tree knapsack exact selects highest weight connected subtree with required node" {
+    // Root 0 -> 1 -> 2 (req), 0 -> 3 -> 4 (high weight)
+    let order = [0i32, 1i32, 3i32, 2i32, 4i32]
+    let parent_idx = [-1i32, 0i32, 1i32, 0i32, 3i32]
+    let weight = [0.0f64, 1.0, 2.0, 5.0, 10.0]
+    let req = [0u8, 0u8, 1u8, 0u8, 0u8]
+    let out_nodes = [0i32, 0i32, 0i32, 0i32]
+    let (rc, cnt, best) = solve_tree_knapsack_exact(
+        5i32, order, parent_idx, weight, req, true, 4i32, mut out_nodes,
+    )
+    assert rc == 0i32
+    assert cnt == 4i32
+    // Must keep {0, 1, 2} plus best remaining connected node 3 (sum = 8.0)
+    assert std.f64.abs(best - 8.0) < 1e-12
+}
+
+test "tree knapsack batch reuses workspace and rejects infeasible budget" {
+    let order = [0i32, 1i32, 2i32]
+    let parent_idx = [-1i32, 0i32, 1i32]
+    let weights_flat = [0.0f64, 2.0, 3.0, 0.0, 10.0, 20.0]
+    let req = [0u8, 0u8, 0u8]
+    let out_nodes = [0i32, 0i32, 0i32, 0i32]
+    let out_counts = [0i32, 0i32]
+    let out_vals = [0.0f64, 0.0]
+    let ok = solve_tree_knapsack_batch(
+        3i32, order, parent_idx, 2i32, weights_flat, req, false, 2i32,
+        mut out_nodes, mut out_counts, mut out_vals,
+    )
+    assert ok == 2i32
+    assert std.f64.abs(out_vals[0u64] - 2.0) < 1e-12
+    assert std.f64.abs(out_vals[1u64] - 10.0) < 1e-12
+    let bad = solve_tree_knapsack_exact(
+        3i32, order, parent_idx, [0.0f64, 1.0, 1.0], req, false, 4i32, mut out_nodes,
+    )
+    assert bad.0 == -1i32
+}
+
+test "swap enum enforces AND unlock prereqs and unreachable -1 sentinel" {
+    // Graph: 0 -- 1 -- 3, 0 -- 2 -- 3, 0 -- 4
+    let adj_off = [0i32, 3i32, 5i32, 7i32, 9i32, 10i32]
+    let adj_dst = [1i32, 2i32, 4i32, 0i32, 3i32, 0i32, 3i32, 1i32, 2i32, 0i32]
+    let empty_u8: [u8; 5] = [0u8, 0u8, 0u8, 0u8, 0u8]
+    let sh = [1i32, 2i32, 3i32]
+    let empty_i: [i32; 0] = []
+    let out_u = [0i32; 16]
+    let out_v = [0i32; 16]
+    // Node 3 requires BOTH 1 AND 2 -> neither 1 nor 2 can be dropped for 4!
+    let c_and = enumerate_legal_shared_ws_1for1_swaps(
+        5i32, adj_off, adj_dst, empty_u8, empty_u8, empty_u8,
+        sh, empty_i, empty_i, empty_i, false, 0i32, empty_i, empty_i, -1i32, -1i32,
+        [3i32], [0i32, 2i32], [1i32, 2i32],
+        mut out_u, mut out_v,
+    )
+    assert c_and == 1i32
+    assert out_u[0u64] == 3i32 && out_v[0u64] == 4i32
+
+    // Node 4 has unreachable prerequisite sentinel (-1) -> must NOT be emitted!
+    let c_unr = enumerate_legal_shared_ws_1for1_swaps(
+        5i32, adj_off, adj_dst, empty_u8, empty_u8, empty_u8,
+        [1i32], empty_i, empty_i, empty_i, false, 0i32, empty_i, empty_i, -1i32, -1i32,
+        [4i32], [0i32, 1i32], [-1i32],
+        mut out_u, mut out_v,
+    )
+    // Node 4 has unreachable prerequisite sentinel (-1) -> only (1, 2) is legal, never (1, 4)!
+    assert c_unr == 1i32
+    assert out_v[0u64] == 2i32
+}
+
+test "repair_tree_hygiene strips dead attr, trims over budget, and refills 2-hop path" {
+    // 0(root) -- 1(attr) -- 2(imp) -- 3(small)
+    // 0(root) -- 4(attr, dead-end)
+    // 0(root) -- 5(small) -- 6(imp)
+    let adj_off = [0i32, 3i32, 5i32, 7i32, 8i32, 9i32, 11i32, 12i32]
+    let adj_dst = [1i32, 4i32, 5i32, 0i32, 2i32, 1i32, 3i32, 2i32, 0i32, 0i32, 6i32, 5i32]
+    let nid_key = [0i32, 1i32, 2i32, 3i32, 4i32, 5i32, 6i32]
+    let is_sock: [u8; 7] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
+    let is_attr: [u8; 7] = [0u8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8]
+    let is_imp: [u8; 7] = [0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 1u8]
+    let weights: [f64; 7] = [0.0, 0.1, 2.0, 0.5, 0.0, 1.0, 10.0]
+    let empty_i: [i32; 0] = []
+    let out_nodes = [0i32; 4]
+    // Alloc {1, 2, 3, 4} -> peels dead-end attr 4, leaving {1, 2, 3} (len=3), budget=2 -> must drop attr+leaf or refill to {5, 6}!
+    let cnt = repair_tree_hygiene(
+        7i32, adj_off, adj_dst, nid_key, is_sock, is_attr, is_imp, weights,
+        [1i32, 2i32, 3i32, 4i32], 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        empty_i, [0i32], empty_i, mut out_nodes,
+    )
+    assert cnt == 2i32
+    assert out_nodes[0u64] == 1i32 && out_nodes[1u64] == 2i32
+
+    // Refill from empty with budget=2 should pick 2-hop path {5, 6} (avg 5.5) over 1-hop {5} alone.
+    let cnt2 = repair_tree_hygiene(
+        7i32, adj_off, adj_dst, nid_key, is_sock, is_attr, is_imp, weights,
+        empty_i, 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        empty_i, [0i32], empty_i, mut out_nodes,
+    )
+    assert cnt2 == 2i32
+    assert out_nodes[0u64] == 5i32 && out_nodes[1u64] == 6i32
+}
+
+test "repair_tree_hygiene returns -1 without trapping on invalid CSR and slice lengths" {
+    let empty_i: [i32; 0] = []
+    let nid_key = [0i32, 1i32, 2i32]
+    let is_sock: [u8; 3] = [0u8, 0u8, 0u8]
+    let is_attr: [u8; 3] = [0u8, 0u8, 0u8]
+    let is_imp: [u8; 3] = [0u8, 0u8, 0u8]
+    let weights: [f64; 3] = [0.0, 1.0, 1.0]
+    let out_nodes = [0i32; 2]
+    // Short adj_off
+    assert repair_tree_hygiene(
+        3i32, [0i32], [1i32], nid_key, is_sock, is_attr, is_imp, weights,
+        empty_i, 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        empty_i, [0i32], empty_i, mut out_nodes,
+    ) == -1i32
+    // Out-of-bounds adj_dst
+    assert repair_tree_hygiene(
+        3i32, [0i32, 1i32, 1i32, 1i32], [99i32], nid_key, is_sock, is_attr, is_imp, weights,
+        empty_i, 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        empty_i, [0i32], empty_i, mut out_nodes,
+    ) == -1i32
+    // Short unlock_off
+    assert repair_tree_hygiene(
+        3i32, [0i32, 1i32, 1i32, 1i32], [1i32], nid_key, is_sock, is_attr, is_imp, weights,
+        [1i32], 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        [1i32], [0i32], [2i32], mut out_nodes,
+    ) == -1i32
+    // Out-of-bounds unlock_node / unlock_req
+    assert repair_tree_hygiene(
+        3i32, [0i32, 1i32, 1i32, 1i32], [1i32], nid_key, is_sock, is_attr, is_imp, weights,
+        [1i32], 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        [9i32], [0i32, 0i32], empty_i, mut out_nodes,
+    ) == -1i32
+    // Short weights
+    assert repair_tree_hygiene(
+        3i32, [0i32, 1i32, 1i32, 1i32], [1i32], nid_key, is_sock, is_attr, is_imp, [1.0],
+        empty_i, 0i32, 2i32, empty_i, empty_i, -1i32, -1i32,
+        empty_i, [0i32], empty_i, mut out_nodes,
+    ) == -1i32
+}

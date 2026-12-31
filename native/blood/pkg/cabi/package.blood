@@ -1,0 +1,58 @@
+Package {
+    name: "sebbuild.cabi"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "sebbuild.tree_engine" }
+        Dep { name: "sebbuild.combat_sim" }
+        Dep { name: "sebbuild.timeless_engine" }
+        Dep { name: "sebbuild.mmkp_engine" }
+        Dep { name: "sebbuild.gear_engine" }
+    ]
+    ffi: Ffi {
+        symbols: [
+            "sebbuild_tree_knapsack_exact",
+            "sebbuild_tree_knapsack_batch",
+            "sebbuild_enum_ws_1for1_swaps",
+            "sebbuild_repair_tree_hygiene",
+            "sebbuild_build_spanning_tree_csr",
+            "sebbuild_is_attr_hygiene_clean_csr",
+            "sebbuild_enum_ws_branch_1for1_swaps",
+            "sebbuild_enum_ws_cross_swaps",
+            "sebbuild_path_relink_walk_csr",
+            "sebbuild_timeless_eval_seed",
+            "sebbuild_timeless_place_overrides",
+            "sebbuild_timeless_scan_top_seeds",
+            "sebbuild_mmkp_solve_mheu",
+            "sebbuild_mmkp_solve_topk",
+            "sebbuild_gear_score_affix_combo_batch",
+            "sebbuild_gear_prune_rare_to_budget",
+            "sebbuild_simulate_ledger_events",
+            "sebbuild_simulate_ailment_events",
+            "sebbuild_compute_defense_max_hits",
+            "sebbuild_estimate_pob2_total_ehp",
+            "sebbuild_ail_session_new",
+            "sebbuild_ail_session_query",
+            "sebbuild_ail_session_hit_group",
+            "sebbuild_ail_session_shroud_cast",
+            "sebbuild_ail_session_finish",
+            "sebbuild_ail_session_drop",
+            "sebbuild_eval_hit_core",
+            "sebbuild_combat_session_new",
+            "sebbuild_combat_session_query",
+            "sebbuild_combat_session_step_ail",
+            "sebbuild_combat_session_step_sustain",
+            "sebbuild_combat_session_step_full",
+            "sebbuild_combat_session_step_herald_sustain",
+            "sebbuild_combat_session_spend",
+            "sebbuild_combat_session_spend_self_dmg",
+            "sebbuild_combat_session_advance",
+            "sebbuild_combat_session_ledger_hit",
+            "sebbuild_combat_session_push_ignite",
+            "sebbuild_combat_session_shroud_cast",
+            "sebbuild_combat_session_finish",
+            "sebbuild_combat_session_run_burst",
+            "sebbuild_combat_session_drop",
+        ]
+    }
+}

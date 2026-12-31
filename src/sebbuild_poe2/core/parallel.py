@@ -20,7 +20,7 @@ def available_cpu_count() -> int:
     if hasattr(os, "sched_getaffinity"):
         try:
             return max(1, len(os.sched_getaffinity(0)))
-        except OSError:
+        except (OSError, PermissionError):
             pass
     return max(1, os.cpu_count() or 1)
 
@@ -39,7 +39,7 @@ def available_memory_gb() -> float | None:
             avail = info.get("MemAvailable", info.get("MemFree"))
             if avail is not None and avail >= 0:
                 candidates.append(avail / (1024.0**3))
-    except (OSError, ValueError):
+    except (FileNotFoundError, PermissionError):
         pass
     if not candidates and hasattr(os, "sysconf"):
         try:
@@ -60,7 +60,7 @@ def available_memory_gb() -> float | None:
             if 0 < lim < (1 << 50):
                 cur = int(Path("/sys/fs/cgroup/memory/memory.usage_in_bytes").read_text(encoding="utf-8").strip())
                 candidates.append(max(0.0, (lim - cur) / (1024.0**3)))
-    except (OSError, ValueError):
+    except (FileNotFoundError, PermissionError):
         pass
     return min(candidates) if candidates else None
 
@@ -75,7 +75,7 @@ def _cgroup_v2_headroom_gb() -> list[float]:
             if line.startswith("0::"):
                 rel = line[3:].strip()
                 break
-    except OSError:
+    except (FileNotFoundError, PermissionError):
         rel = ""
     parts = [p for p in rel.split("/") if p and p != ".."]
     dirs = [root.joinpath(*parts[:i]) for i in range(len(parts), -1, -1)]
@@ -88,7 +88,7 @@ def _cgroup_v2_headroom_gb() -> list[float]:
             cur = int((d / "memory.current").read_text(encoding="utf-8").strip())
             if lim > 0:
                 out.append(max(0.0, (lim - cur) / (1024.0**3)))
-        except (OSError, ValueError):
+        except (FileNotFoundError, PermissionError):
             continue
     return out
 

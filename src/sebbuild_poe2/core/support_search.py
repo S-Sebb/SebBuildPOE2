@@ -14,6 +14,7 @@ Replaces ad-hoc single-slot greedy support loops with a class-agnostic, exact 1-
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import combinations
@@ -63,12 +64,12 @@ def _support_families(sup_name: str) -> tuple[str, ...]:
     low = sup_name.strip().lower()
     fams = sf.SUPPORT_GEM_FAMILIES.get(low, ())
     if not fams:
-        norm = gm._norm_key(sup_name)
+        norm = gm.norm_key(sup_name)
         fams = sf.SUPPORT_GEM_FAMILIES.get(norm, ())
     if not fams:
         try:
             canon = gm.get_gem_meta(sup_name).name
-            fams = sf.SUPPORT_GEM_FAMILIES.get(gm._norm_key(canon), ())
+            fams = sf.SUPPORT_GEM_FAMILIES.get(gm.norm_key(canon), ())
         except KeyError:
             fams = ()
     if fams:
@@ -84,9 +85,9 @@ def _is_support_obtainable(sup_name: str) -> bool:
     try:
         meta = gm.get_gem_meta(sup_name)
     except KeyError:
-        return True
+        return False
     if not meta.is_support:
-        return True
+        return False
     return bool(meta.obtainable_in_101)
 
 
@@ -105,7 +106,7 @@ def _is_support_legal_for_skill(
         return False
     if not allow_unobtainable and not sup.obtainable_in_101:
         return False
-    ok, _ = gm.is_support_compatible_with_host(host, sup, check_poe2db_compatibility=True)
+    ok, _ = gm.is_support_compatible_with_host(host, sup, check_poe2db_compatibility=not allow_unobtainable)
     return ok
 
 
@@ -127,13 +128,16 @@ def legal_support_pool_for_skill(
             lk = _lineage_key(s)
             if lk is not None:
                 used_lineage.add(lk)
-    forb = set(forbidden_supports)
+    forb = {gm.norm_key(x) for x in forbidden_supports if x}
     out: list[str] = []
     seen: set[str] = set()
     for s in candidate_pool:
-        if not s or s in seen or s in forb:
+        if not s:
             continue
-        seen.add(s)
+        sk = gm.norm_key(s)
+        if sk in seen or sk in forb:
+            continue
+        seen.add(sk)
         lk = _lineage_key(s)
         if lk is not None:
             if not allow_lineage or lk in used_lineage:
@@ -213,6 +217,7 @@ def optimize_skill_supports_2swap(
     allow_drop: bool = False,
     check_ggpk_legality: bool | None = None,
     allow_unobtainable: bool = False,
+    deadline: float | None = None,
 ) -> SupportSearchResult:
     """Converge a skill's support gems to an exact 1-swap + 2-swap local optimum on the real simulator.
 
@@ -315,6 +320,8 @@ def optimize_skill_supports_2swap(
 
     converged = False
     for _r in range(max(1, int(max_rounds))):
+        if deadline is not None and time.perf_counter() >= deadline:
+            break
         rounds += 1
         cur_set = set(cur)
         mutable_idxs = [i for i, s in enumerate(cur) if s not in locked]

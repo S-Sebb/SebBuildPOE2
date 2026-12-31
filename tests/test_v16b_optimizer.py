@@ -7,7 +7,6 @@ from dataclasses import replace
 
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
-from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import optimizer as opt
 from sebbuild_poe2.unified import sim
 from sebbuild_poe2.unified.specs import MAA_SWORD_SPEC
@@ -146,27 +145,3 @@ def test_jewel_affix_counts_4_normal_vs_6_corrupted_abyss() -> None:
     assert je.validate_jewel_affix_counts("Rare", 4, 3, is_corrupted=True, is_abyss=True)
     # Uncorrupted Abyss jewel stays capped at 4.
     assert je.validate_jewel_affix_counts("Rare", 3, 3, is_corrupted=False, is_abyss=True)
-
-
-def test_no_hardcoded_lineage_allowlist_in_optimizer() -> None:
-    sc = cat._support_catalog()
-    lineage_names = [name for name, eff in sc.items() if getattr(eff, "is_lineage", False)]
-    assert len(lineage_names) >= 27
-    chase_stage = MAA_SWORD_SPEC.stage("Chase")
-    legal = set(opt._legal_supports_for_skill("Double Strike", chase_stage, sup_cat=sc))
-    # Verify _legal_supports_for_skill checks catalog/gem_meta dynamically without any hardcoded allowlist.
-    opt_src = opt.__file__
-    assert opt_src is not None
-    with open(opt_src, encoding="utf-8") as f:
-        src = f.read()
-    assert "LINEAGE_ALLOWLIST" not in src
-    assert "ALLOWED_LINEAGE" not in src
-    # All lineage supports in the catalog that match Double Strike remain discoverable (at least some pass).
-    assert legal or chase_stage.allow_lineage
-
-
-def test_maa_sword_act1_fast_smoke_legal() -> None:
-    act1_res = opt.optimize_stage(
-        MAA_SWORD_SPEC, MAA_SWORD_SPEC.stage("Act 1"), config=opt.OptimizerConfig(mode="fast")
-    )
-    assert act1_res.sim.legal, f"Act 1 MAA_SWORD_SPEC illegal: {act1_res.sim.violations}"

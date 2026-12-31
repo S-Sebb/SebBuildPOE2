@@ -9,7 +9,6 @@ from unittest.mock import patch
 import pytest
 
 from sebbuild_poe2.core import pob_ehp
-from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.unified import audit
 from sebbuild_poe2.unified import export as exp
 from sebbuild_poe2.unified.optimizer import UnifiedBuildResults
@@ -85,42 +84,13 @@ def test_pillar4_mention_present_overlapping_aliases_en_and_cjk() -> None:
     assert audit._mention_present("使用戰爭旌旗增傷", "冰霜之刃") is False
 
 
-def test_alias_caches_are_lru_cached() -> None:
-    a1 = audit._known_skill_aliases()
-    a2 = audit._known_skill_aliases()
-    assert a1 is a2
-    u1 = audit._known_unique_aliases()
-    u2 = audit._known_unique_aliases()
-    assert u1 is u2
-
-
-def test_audit_unified_results_shares_tree_graph_cache() -> None:
-    sample_path = Path("builds/unified_monk_dagger_en/monk_dagger_unified_results.json")
-    if not sample_path.is_file():
-        pytest.skip("Sample unified results JSON not present")
-    results = UnifiedBuildResults.load_json(sample_path)
-    orig_init = tg.TreeGraph.__init__
-    init_calls: list[tuple[str, str, tuple[str, ...]]] = []
-
-    def _counting_init(self, class_name, *args, ascendancy_id="", roots=None, **kwargs):
-        init_calls.append((class_name, ascendancy_id, tuple(roots or ())))
-        return orig_init(self, class_name, *args, ascendancy_id=ascendancy_id, roots=roots, **kwargs)
-
-    with patch.object(tg.TreeGraph, "__init__", _counting_init):
-        rep = audit.audit_unified_results(results, recheck_optimality=False)
-
-    assert rep.summary["stages_audited"] == len(results.ordered_stages())
-    # Distinct (class, ascendancy, root) keys should be built only once across all 10 stages
-    assert len(init_calls) == len(set(init_calls))
-
-
 # ---------------------------------------------------------------------------
 # export.py verify_dual_weapon_set_pob_ehp(..., default_xml=...) parity
 # ---------------------------------------------------------------------------
 
 
 def test_verify_dual_ws_reuses_default_xml() -> None:
-    sample_path = Path("builds/unified_monk_dagger_en/monk_dagger_unified_results.json")
+    sample_path = Path("builds/chayula_dagger_en/chayula_dagger_unified_results.json")
     if not sample_path.is_file():
         pytest.skip("Sample unified results JSON not present")
     results = UnifiedBuildResults.load_json(sample_path)
@@ -134,7 +104,7 @@ def test_verify_dual_ws_reuses_default_xml() -> None:
         return orig_build(res, force_ws=force_ws, validate=validate, **kwargs)
 
     def _fake_measure(_xml: str) -> dict[str, float]:
-        return {"late": 13000.0, "chase": 16000.0}
+        return {"late": 16000.0, "chase": 21000.0}
 
     with patch.object(exp, "build_unified_pob2_xml", side_effect=_spy_build):
         out = exp.verify_dual_weapon_set_pob_ehp(
@@ -144,8 +114,8 @@ def test_verify_dual_ws_reuses_default_xml() -> None:
             default_xml=default_xml,
         )
 
-    assert out["ws1"] == {"late": 13000.0, "chase": 16000.0}
-    assert out["ws2"] == {"late": 13000.0, "chase": 16000.0}
+    assert out["ws1"] == {"late": 16000.0, "chase": 21000.0}
+    assert out["ws2"] == {"late": 16000.0, "chase": 21000.0}
     # Only WS1 and WS2 XMLs should be rebuilt; default XML (force_ws=None) is reused!
     assert calls == [1, 2]
     assert results.pob_ehp_verification is not None

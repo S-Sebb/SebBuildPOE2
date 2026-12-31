@@ -238,6 +238,7 @@ class StageTreeSnapshot:
     asc_nodes: frozenset[str] | None = None
     ws1_nodes: frozenset[str] | None = None
     ws2_nodes: frozenset[str] | None = None
+    ws3_nodes: frozenset[str] | None = None
 
 
 def _canon_transition_key(name: str) -> str:
@@ -294,7 +295,27 @@ def validate_stage_progression(
         elif snap.max_passives_override is not None and len(regular) > snap.max_passives_override:
             errors.append(f"{snap.stage}: {len(regular)} allocated passives exceeds cap {snap.max_passives_override}")
 
-        # 1b. Tree validity, connectivity & regular unlockConstraint prerequisites
+        # 1b. Graph-independent weapon-set membership & overlap checks
+        ws1_set = {str(n) for n in (snap.ws1_nodes or ())}
+        ws2_set = {str(n) for n in (snap.ws2_nodes or ())}
+        ws3_set = {str(n) for n in (snap.ws3_nodes or ())}
+        ws_union = ws1_set | ws2_set | ws3_set
+        if ws_union:
+            ws_not_alloc = sorted(ws_union - alloc)
+            if ws_not_alloc:
+                errors.append(
+                    f"{snap.stage}: weapon-set passive node(s) not present in allocated_nodes: {ws_not_alloc}"
+                )
+            ov_12 = sorted(ws1_set & ws2_set)
+            ov_13 = sorted(ws1_set & ws3_set)
+            ov_23 = sorted(ws2_set & ws3_set)
+            if ov_12 or ov_13 or ov_23:
+                errors.append(
+                    f"{snap.stage}: overlapping weapon-set passive node(s): "
+                    f"ws1∩ws2={ov_12}, ws1∩ws3={ov_13}, ws2∩ws3={ov_23}"
+                )
+
+        # 1c. Tree validity, connectivity & regular unlockConstraint prerequisites
         if tree_graph is not None:
             unknown = sorted(n for n in alloc if n not in tree_graph.eff_nodes)
             if unknown:
@@ -317,25 +338,53 @@ def validate_stage_progression(
                         for nid, reqs in unmet.items()
                     )
                     errors.append(f"{snap.stage}: unmet passive unlockConstraint(s): {details}")
-                if snap.ws1_nodes or snap.ws2_nodes:
-                    ws1_set = {str(n) for n in (snap.ws1_nodes or ())}
-                    ws2_set = {str(n) for n in (snap.ws2_nodes or ())}
-                    ws1_eff = (alloc - ws2_set) | ws1_set
-                    unmet_ws1 = tree_graph.unmet_unlock_constraints(ws1_eff)
-                    if unmet_ws1:
-                        details_ws1 = ", ".join(
-                            f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
-                            for nid, reqs in unmet_ws1.items()
+                if ws_union:
+                    ws_unknown = sorted(n for n in ws_union if n not in tree_graph.eff_nodes)
+                    if ws_unknown:
+                        errors.append(
+                            f"{snap.stage}: invalid/locked weapon-set passive node(s) not in class tree: {ws_unknown}"
                         )
-                        errors.append(f"{snap.stage} (Set I): unmet passive unlockConstraint(s): {details_ws1}")
-                    ws2_eff = (alloc - ws1_set) | ws2_set
-                    unmet_ws2 = tree_graph.unmet_unlock_constraints(ws2_eff)
-                    if unmet_ws2:
-                        details_ws2 = ", ".join(
-                            f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
-                            for nid, reqs in unmet_ws2.items()
-                        )
-                        errors.append(f"{snap.stage} (Set II): unmet passive unlockConstraint(s): {details_ws2}")
+                    ws_disc = disc if allow_disconnected_nodes else set()
+                    if not ws_unknown:
+                        ws1_eff = (alloc - ws2_set - ws3_set) | ws1_set
+                        if not tree_graph.is_connected((ws1_eff - ws_disc) | roots):
+                            errors.append(
+                                f"{snap.stage} (Set I): passive tree is disconnected from class root(s) {sorted(roots)}"
+                            )
+                        unmet_ws1 = tree_graph.unmet_unlock_constraints(ws1_eff)
+                        if unmet_ws1:
+                            details_ws1 = ", ".join(
+                                f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                                for nid, reqs in unmet_ws1.items()
+                            )
+                            errors.append(f"{snap.stage} (Set I): unmet passive unlockConstraint(s): {details_ws1}")
+                        ws2_eff = (alloc - ws1_set - ws3_set) | ws2_set
+                        if not tree_graph.is_connected((ws2_eff - ws_disc) | roots):
+                            errors.append(
+                                f"{snap.stage} (Set II): passive tree is disconnected from class root(s) {sorted(roots)}"
+                            )
+                        unmet_ws2 = tree_graph.unmet_unlock_constraints(ws2_eff)
+                        if unmet_ws2:
+                            details_ws2 = ", ".join(
+                                f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                                for nid, reqs in unmet_ws2.items()
+                            )
+                            errors.append(f"{snap.stage} (Set II): unmet passive unlockConstraint(s): {details_ws2}")
+                        if ws3_set:
+                            ws3_eff = (alloc - ws1_set - ws2_set) | ws3_set
+                            if not tree_graph.is_connected((ws3_eff - ws_disc) | roots):
+                                errors.append(
+                                    f"{snap.stage} (Set III): passive tree is disconnected from class root(s) {sorted(roots)}"
+                                )
+                            unmet_ws3 = tree_graph.unmet_unlock_constraints(ws3_eff)
+                            if unmet_ws3:
+                                details_ws3 = ", ".join(
+                                    f"{nid} requires {sorted(reqs, key=lambda x: int(x) if x.isdigit() else 10**9)}"
+                                    for nid, reqs in unmet_ws3.items()
+                                )
+                                errors.append(
+                                    f"{snap.stage} (Set III): unmet passive unlockConstraint(s): {details_ws3}"
+                                )
 
     # 2. Consecutive transition respec verification
     for (prev_snap, prev_reg), (cur_snap, cur_reg) in zip(
@@ -354,8 +403,10 @@ def validate_stage_progression(
                 next_asc_nodes=cur_snap.asc_nodes,
                 prev_ws1_nodes=prev_snap.ws1_nodes,
                 prev_ws2_nodes=prev_snap.ws2_nodes,
+                prev_ws3_nodes=prev_snap.ws3_nodes,
                 next_ws1_nodes=cur_snap.ws1_nodes,
                 next_ws2_nodes=cur_snap.ws2_nodes,
+                next_ws3_nodes=cur_snap.ws3_nodes,
             )
         except ValueError as exc:
             errors.append(f"{trans}: {exc}")
@@ -580,9 +631,21 @@ def validate_attribute_requirements(
             total_raw = total_raw + item.grants
 
         # 1. Per-item requirement check EXCLUDING that item's own granted attributes
+        #    and excluding negative grants from *other* items (which may be equipped AFTER
+        #    this item in a valid mixed-sign sequence; Step 2 verifies exact reachability).
         direct_failed: set[int] = set()
         for idx, item in enumerate(active_gear):
-            avail_without = _scale_attrs(total_raw - item.grants, inc_str_pct, inc_dex_pct, inc_int_pct)
+            other_pos = base
+            for o_idx, o_it in enumerate(active_gear):
+                if o_idx == idx:
+                    continue
+                og = o_it.grants
+                other_pos = other_pos + AttributeTriple(
+                    strength=max(0, og.strength),
+                    dexterity=max(0, og.dexterity),
+                    intelligence=max(0, og.intelligence),
+                )
+            avail_without = _scale_attrs(other_pos, inc_str_pct, inc_dex_pct, inc_int_pct)
             short = _attr_shortfalls(avail_without, item.req_str, item.req_dex, item.req_int)
             if short:
                 direct_failed.add(idx)
@@ -600,6 +663,15 @@ def validate_attribute_requirements(
 
         # 3. Active gem intrinsic-level requirements against full equipped attributes
         full_eff = _scale_attrs(total_raw, inc_str_pct, inc_dex_pct, inc_int_pct)
+        for idx, item in enumerate(active_gear):
+            if idx in direct_failed:
+                continue
+            short = _attr_shortfalls(full_eff, item.req_str, item.req_dex, item.req_int)
+            if short:
+                errors.append(
+                    f"Weapon Set {ws}: item {item.slot} ({item.name}) unmet requirement with full gear "
+                    f"({', '.join(short)})"
+                )
         for gem in active_gems:
             if ws not in gem.weapon_sets:
                 continue
@@ -684,6 +756,11 @@ def validate_spirit_budget(
         raise ValueError("Provide either spirit_sources or total_spirit, not both")
 
     errors: list[str] = []
+    if cannot_gain_spirit_from_equipment and total_spirit is not None:
+        errors.append(
+            "CannotGainSpiritFromEquipment (Lead me through Grace) requires explicit spirit_sources "
+            "instead of unattributed total_spirit"
+        )
     legal_sources: list[SpiritSource] = []
     for src in spirit_sources or ():
         if cannot_gain_spirit_from_equipment and src.kind in _BLOCKED_BY_LEAD_ME_THROUGH_GRACE and src.amount > 0:
@@ -902,6 +979,8 @@ def validate_gem_and_support_legality(
                     host_families[fam] = sup.name
 
             sup_key = _norm_key(sup.name)
+            if sup_key in UNOBTAINABLE_LINEAGE_1_0 or sup_key in _EXCLUDED_DNT_LINEAGE:
+                errors.append(f"Skill {host.name!r}: support {sup.name!r} is unobtainable in PoE2 1.0+")
             is_lin = sup.is_lineage if sup.is_lineage is not None else (sup_key in lineage_set)
             if is_lin:
                 holders = lineage_holders.setdefault(sup_key, [])
@@ -931,6 +1010,7 @@ BASE_AUGMENT_SOCKET_LIMITS: dict[str, int] = {
     "quarterstaff": 4,
     "warstaff": 4,
     "talisman": 4,
+    "trap": 4,
     "fishing rod": 4,
     "body armour": 4,
     # One-handed weapons, shields, foci & small armour pieces: socketLimit = 3
@@ -949,16 +1029,21 @@ BASE_AUGMENT_SOCKET_LIMITS: dict[str, int] = {
     "boots": 3,
     "boot": 3,
     "shield": 3,
+    "crest shield": 3,
+    "targe": 3,
+    "tower shield": 3,
+    "buckler": 3,
     "focus": 3,
-    # Jewellery / Quivers / Charms / Flasks / Jewels / Traps / Limb / Coin: socketLimit = 0 by default
+    # Jewellery / Quivers / Charms / Flasks / Jewels / Limb / Coin: socketLimit = 0 by default
     "amulet": 0,
     "ring": 0,
     "belt": 0,
     "quiver": 0,
     "charm": 0,
     "flask": 0,
+    "mana flask": 0,
+    "life flask": 0,
     "jewel": 0,
-    "trap": 0,
     "prospero's coin": 0,
     "transcendent limb": 0,
 }
@@ -983,9 +1068,24 @@ _GRID_CAP_6_CLASSES: frozenset[str] = frozenset(
         "quarterstaff",
         "warstaff",
         "talisman",
+        "trap",
     }
 )
-_GRID_CAP_4_CLASSES: frozenset[str] = frozenset({"helmet", "gloves", "glove", "boots", "boot", "shield", "focus"})
+_GRID_CAP_4_CLASSES: frozenset[str] = frozenset(
+    {
+        "helmet",
+        "gloves",
+        "glove",
+        "boots",
+        "boot",
+        "shield",
+        "crest shield",
+        "targe",
+        "tower shield",
+        "buckler",
+        "focus",
+    }
+)
 _GRID_CAP_3_CLASSES: frozenset[str] = frozenset(
     {
         "one hand sword",
@@ -1025,11 +1125,30 @@ def _lookup_base_socket_limit(item_class: str, slot: str) -> int | None:
     return _SLOT_FALLBACK_SOCKET_LIMITS.get(slot.strip().lower())
 
 
+BEJEWELLED_BASE_NAMES: frozenset[str] = frozenset(
+    {
+        "twilight longsword",
+        "montante",
+        "ornate longsword",
+        "primordial blade",
+    }
+)
+
+
+def is_bejewelled_base(base_name: str = "", implicits: Iterable[str] = ()) -> bool:
+    """Return True if ``base_name`` or ``implicits`` denotes a PoE2 1.0+ Bejewelled item (0 Augment Sockets)."""
+    if base_name and _norm_key(base_name) in BEJEWELLED_BASE_NAMES:
+        return True
+    return any(str(ln).strip().lower() == "bejewelled" for ln in implicits)
+
+
 def get_augment_socket_caps(
     item_class: str,
     slot: str = "",
     *,
     explicit_socket_override: int | None = None,
+    base_name: str = "",
+    is_bejewelled: bool = False,
 ) -> tuple[int, int, int] | None:
     """Return `(ordinary_artificer_cap, corrupted_normal_base_cap, hard_socket_limit)` for PoE2 1.0.
 
@@ -1037,6 +1156,8 @@ def get_augment_socket_caps(
     3 for 1H weapons, Shields, Foci, Helmets, Gloves, Boots; 0 for Jewellery/Quivers/Jewels) with
     PoE2 1.0 Artificer's Orb / Vaal Orb socket rules (`data/poe2db_1.0/Vaal_Orb.txt`,
     `poe2db.tw/us/Artificers_Orb`, `poe2wiki.net/wiki/Augment_socket`):
+      * Bejewelled bases (e.g. `Ornate Longsword`, `Twilight Longsword`, `Montante`, `Primordial Blade`)
+        hold Jewel Sockets and cannot gain Augment Sockets (`data/poe2db_1.0/Bejewelled.txt:38`) -> `(0, 0, 0)`.
       * Ordinary Artificer cap: 2 on Body Armours & 2H weapons, 1 on 1H weapons / small armour /
         shields / foci, 0 on jewellery / quivers / jewels.
       * Normal (non-Exceptional) base + Vaal Orb corruption (+1): 3 on Body Armours & 2H weapons,
@@ -1048,6 +1169,8 @@ def get_augment_socket_caps(
         and caps corrupted extra-socket at physical grid space (6 for Body Armours / 2H weapons,
         4 for 2x2 Helmets/Gloves/Boots/Shields, 3 for 1H weapons/Foci, 2 for jewellery/amulets).
     """
+    if is_bejewelled or is_bejewelled_base(base_name):
+        return (0, 0, 0)
     hard_lim = _lookup_base_socket_limit(item_class, slot)
     if explicit_socket_override is not None and explicit_socket_override > 0:
         ov = int(explicit_socket_override)

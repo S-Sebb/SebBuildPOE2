@@ -34,19 +34,22 @@ from sebbuild_poe2.core.scoring import (
     compute_unified_endgame_objective,
 )
 
+__all__ = [
+    "EXPEDITION_CLEAR_ARMOUR_MULT",
+    "EXPEDITION_CLEAR_CHAOS_RES",
+    "EXPEDITION_CLEAR_ELE_RES",
+    "EXPEDITION_CLEAR_HP_MULT",
+    "FUN_CRITERIA_KEYS",
+    "MIN_DAMAGE_FLOOR_FRAC",
+    "MIN_FUN_CRITERIA_MET",
+    "compute_unified_endgame_objective",
+]
+
 T = TypeVar("T")
 
 MIN_DAMAGE_FLOOR_FRAC: float = 0.75
 MIN_FUN_CRITERIA_MET: int = 5
 FUN_CRITERIA_KEYS: tuple[str, ...] = ("A", "B", "C", "D", "E", "F", "G")
-
-# Re-exported from `core.scoring` (canonical shared PoE2 Expedition Clearing monster toughness profile).
-__all_expedition_targets = (
-    EXPEDITION_CLEAR_HP_MULT,
-    EXPEDITION_CLEAR_ARMOUR_MULT,
-    EXPEDITION_CLEAR_ELE_RES,
-    EXPEDITION_CLEAR_CHAOS_RES,
-)
 
 # Invisible / stat-only buffs that MUST NEVER receive Criterion B (visuals),
 # Criterion C (auto triggers), Criterion E (other fun), or flashy score credit.
@@ -620,98 +623,6 @@ def passes_damage_floor(
     return True
 
 
-def metrics_pass_damage_floor(metrics: FunComfortMetrics, ref: DamageOptimumRef) -> bool:
-    """Convenience wrapper checking all active axes (Bossing, Clearing, Expedition Clearing) on ``metrics``."""
-    return passes_damage_floor(
-        metrics.boss_dps,
-        metrics.clear_dps,
-        ref,
-        expedition_clear_dps=metrics.expedition_clear_dps,
-    )
-
-
-def build_feasible_damage_ref(
-    stage: str,
-    axis_tuples: Sequence[tuple[float, float, float | None]],
-    *,
-    boss_metric: str,
-    clear_metric: str,
-    expedition_clear_metric: str | None = None,
-    threshold_frac: float = MIN_DAMAGE_FLOOR_FRAC,
-    eligible_indices: Sequence[int] | None = None,
-) -> tuple[DamageOptimumRef, bool, int]:
-    """Build a guaranteed-feasible 3-axis ``DamageOptimumRef`` shared by Monk and MAA.
-
-    1. First constructs the independent per-axis specialist optimum ``(max_boss, max_clear, max_exp)``.
-       Whenever at least one eligible candidate satisfies ``>= threshold_frac`` on all active axes
-       simultaneously, returns ``(chimera_ref, False, -1)`` (exact per-axis box).
-    2. When the 3-specialist chimera box is mathematically empty due to concave Pareto trade-offs
-       across Bossing, Clearing, and Expedition Clearing (e.g., mutually exclusive ascendancy/support
-       choices), anchors ``DamageOptimumRef`` to the single feasible global unified 35/30/35 optimum
-       ``argmax compute_unified_endgame_objective(boss, clear, exp)`` over ``eligible_indices`` and
-       returns ``(unified_ref, True, unified_idx)``. This keeps ``threshold_frac`` strictly intact
-       (no loosened floors or tier hardcoding) while guaranteeing feasibility.
-    """
-    if not axis_tuples:
-        raise ValueError(f"Cannot build DamageOptimumRef for stage={stage!r} from empty candidate pool")
-    elig = tuple(eligible_indices) if eligible_indices is not None else tuple(range(len(axis_tuples)))
-    if not elig:
-        elig = tuple(range(len(axis_tuples)))
-
-    has_exp = any(axis_tuples[i][2] is not None for i in elig)
-    max_b = max(float(axis_tuples[i][0]) for i in elig)
-    max_c = max(float(axis_tuples[i][1]) for i in elig)
-    max_e = max(float(axis_tuples[i][2]) for i in elig if axis_tuples[i][2] is not None) if has_exp else None
-
-    chimera_ref = DamageOptimumRef(
-        stage=stage,
-        boss_dps=max(1.0, max_b),
-        clear_dps=max(1.0, max_c),
-        expedition_clear_dps=(max(1.0, max_e) if max_e is not None else None),
-        boss_metric=boss_metric,
-        clear_metric=clear_metric,
-        expedition_clear_metric=expedition_clear_metric if has_exp else None,
-        threshold_frac=threshold_frac,
-    )
-    if any(
-        passes_damage_floor(
-            float(axis_tuples[i][0]),
-            float(axis_tuples[i][1]),
-            chimera_ref,
-            expedition_clear_dps=(float(axis_tuples[i][2]) if axis_tuples[i][2] is not None else None),
-        )
-        for i in elig
-    ):
-        return chimera_ref, False, -1
-
-    unified_elig = tuple(i for i in elig if axis_tuples[i][2] is not None) if has_exp else elig
-    best_idx = max(
-        unified_elig,
-        key=lambda i: (
-            compute_unified_endgame_objective(
-                max(1.0, float(axis_tuples[i][0])),
-                max(1.0, float(axis_tuples[i][1])),
-                max(1.0, float(axis_tuples[i][2]) if has_exp else float(axis_tuples[i][1])),
-            ),
-            float(axis_tuples[i][0]),
-            float(axis_tuples[i][1]),
-            -i,
-        ),
-    )
-    ub, uc, ue = axis_tuples[best_idx]
-    unified_ref = DamageOptimumRef(
-        stage=stage,
-        boss_dps=max(1.0, float(ub)),
-        clear_dps=max(1.0, float(uc)),
-        expedition_clear_dps=(max(1.0, float(ue)) if (has_exp and ue is not None) else None),
-        boss_metric=boss_metric,
-        clear_metric=clear_metric,
-        expedition_clear_metric=expedition_clear_metric if has_exp else None,
-        threshold_frac=threshold_frac,
-    )
-    return unified_ref, True, best_idx
-
-
 def damage_ratios(boss_dps: float, clear_dps: float, ref: DamageOptimumRef) -> tuple[float, float]:
     """Return ``(boss_dps / ref.boss_dps, clear_dps / ref.clear_dps)``."""
     return (boss_dps / ref.boss_dps, clear_dps / ref.clear_dps)
@@ -899,56 +810,3 @@ def compute_fun_comfort_score(
         "criterion_F": 1.0 if criteria["F"] else 0.0,
         "criterion_G": 1.0 if criteria["G"] else 0.0,
     }
-
-
-def rank_fun_comfort_key(
-    hard_ok: bool,
-    metrics: FunComfortMetrics,
-    ref: DamageOptimumRef,
-    *,
-    breakdown: dict[str, float] | None = None,
-    min_criteria: int = MIN_FUN_CRITERIA_MET,
-) -> tuple[bool, bool, bool, float, float, float]:
-    """Deterministic sort key (higher is better) for two-phase fun & comfort ranking.
-
-    Gate booleans (``passes_floor`` and ``passes_fun_gate``) are always computed directly from
-    ``(metrics, ref)`` so a stale or forged ``breakdown`` cannot bypass either gate.
-    """
-    req_criteria = _validate_min_criteria(min_criteria)
-    _ = breakdown  # Always recompute from (metrics, ref) so stale/forged breakdowns cannot spoof gates or total.
-    bd = compute_fun_comfort_score(metrics, ref, min_criteria=req_criteria)
-    passes_floor = bd["passes_floor"] >= 0.5
-    passes_fun_gate = bd["passes_fun_gate"] >= 0.5
-    total_key = _finite_or(float(bd["total"]), float("-inf"))
-    boss_key = metrics.boss_dps if math.isfinite(metrics.boss_dps) else 0.0
-    clear_key = metrics.clear_dps if math.isfinite(metrics.clear_dps) else 0.0
-    return (bool(hard_ok), passes_floor, passes_fun_gate, total_key, boss_key, clear_key)
-
-
-def select_fun_comfort_winner(
-    candidates: Sequence[tuple[T, bool, FunComfortMetrics]],
-    ref: DamageOptimumRef,
-    *,
-    min_criteria: int = MIN_FUN_CRITERIA_MET,
-) -> tuple[T, dict[str, float]] | None:
-    """Return the highest-ranked candidate with ``hard_ok``, ``passes_floor``, and ``criteria_met_count >= min_criteria``."""
-    req_criteria = _validate_min_criteria(min_criteria)
-    best_item: T | None = None
-    best_breakdown: dict[str, float] | None = None
-    best_key: tuple[bool, bool, bool, float, float, float, int] | None = None
-
-    for idx, (item, hard_ok, metrics) in enumerate(candidates):
-        if not hard_ok:
-            continue
-        breakdown = compute_fun_comfort_score(metrics, ref, min_criteria=req_criteria)
-        if breakdown["passes_floor"] < 0.5 or breakdown["passes_fun_gate"] < 0.5:
-            continue
-        key = (*rank_fun_comfort_key(True, metrics, ref, breakdown=breakdown, min_criteria=req_criteria), -idx)
-        if best_key is None or key > best_key:
-            best_key = key
-            best_item = item
-            best_breakdown = breakdown
-
-    if best_breakdown is None:
-        return None
-    return (best_item, best_breakdown)  # type: ignore[return-value]

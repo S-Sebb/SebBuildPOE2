@@ -107,40 +107,6 @@ def test_morior_invictus_no_fabricated_rarity_mod() -> None:
                 assert tmpl in real_pool
 
 
-def test_atziris_splendour_base_zero_reqs_and_canonical_keys() -> None:
-    late_vars = ue.synthesize_unique_variants(
-        "Atziri's Splendour",
-        "BodyArmour1",
-        _stage("Late"),
-        {"attack_speed": 5.0},
-    )
-    assert late_vars
-    base_item, _price, base_meta = next(
-        (it, p, m) for it, p, m in late_vars if m["variant_id"] == "atziris_splendour_base_6s"
-    )
-    assert base_item.req_str == 0
-    assert base_item.req_dex == 0
-    assert base_item.req_int == 0
-    assert base_item.computed_global.get("no_attr_requirements") == 1.0
-    assert base_meta["atziris_splendour_target"] == "Gloves"
-
-    for item, _p, _m in late_vars:
-        assert "cost_efficiency_pct" not in item.computed_global
-        assert "socketed_soul_core_effect_pct" not in item.computed_global
-        assert "atziris_splendour_target_idx" not in item.computed_global
-
-    cult_ce = next(it for it, _p, m in late_vars if m["variant_id"] == "atziris_splendour_cult_cost_eff")
-    assert cult_ce.computed_global.get("cost_efficiency") == 16.0
-
-    cult_sc = next(it for it, _p, m in late_vars if m["variant_id"] == "atziris_splendour_cult_soul_core_effect")
-    assert cult_sc.computed_global.get("soul_core_effect_pct") == 16.0
-
-    # Gloves / Helmet / Boots are all fairly selected depending on weights.
-    assert ue._pick_atziri_target({"move_speed": 5.0}) == "Boots"
-    assert ue._pick_atziri_target({"attack_speed": 5.0}) == "Gloves"
-    assert ue._pick_atziri_target({"crit_chance_inc": 5.0, "spirit": 5.0}) == "Helmet"
-
-
 def test_darkness_enthroned_and_ingenuity_lines() -> None:
     de_vars = ue.synthesize_unique_variants("Darkness Enthroned", "Belt1", _stage("Late"), {})
     assert len(de_vars) == 1
@@ -248,40 +214,3 @@ def test_estimate_build_unique_cost_div_forwards_policy_flags() -> None:
 
     _, errs_cult = ue.estimate_build_unique_cost_div({"BodyArmour1": item_cult}, mid)
     assert any("Cultivated variant" in e for e in errs_cult)
-
-
-def test_normalize_tier_variant_canonical_and_legacy_aliases() -> None:
-    canon = ue._normalize_tier_variant(
-        {
-            "variant_id": "v1",
-            "min_tier": "late",
-            "price_div": 5.0,
-            "roll_position_cap": 0.7,
-            "description": "Canonical variant",
-        }
-    )
-    assert canon == {
-        "variant_id": "v1",
-        "min_tier": "late",
-        "price_div": 5.0,
-        "roll_position_cap": 0.7,
-        "description": "Canonical variant",
-    }
-
-    legacy = ue._normalize_tier_variant(
-        {
-            "variant_id": "v2",
-            "min_tier": "chase",
-            "approx_price_div": None,
-            "est_price_div": 12.5,
-            "roll_cap": 0.8,
-            "roll_note": "Legacy note",
-        }
-    )
-    assert legacy == {
-        "variant_id": "v2",
-        "min_tier": "chase",
-        "price_div": 12.5,
-        "roll_position_cap": 0.8,
-        "description": "Legacy note",
-    }

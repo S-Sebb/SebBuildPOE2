@@ -324,7 +324,7 @@ def test_budget_passes_cleanly_within_caps() -> None:
 
 
 def test_export_build_doc_cost_breakdown_en_and_zh_tw_zero_leaks() -> None:
-    """Both EN and zh_TW .build descriptions include itemized cost breakdown & snapshot date; zh_TW has 0 EN leaks."""
+    """In-game .build descriptions stay player-focused (no cost/Stats&Res/Spirit dumps); PoB2 XML <Notes> keeps cost breakdown."""
     stage_capped = _mk_stage(name="Late", tier="late", budget_cap_div=40.0)
     stage_uncapped = _mk_stage(name="Chase", tier="chase", stage_num=10, budget_cap_div=None)
     items = {"Weapon1": _mk_cheap_rare("Weapon1", "Balanced Longsword")}
@@ -337,42 +337,45 @@ def test_export_build_doc_cost_breakdown_en_and_zh_tw_zero_leaks() -> None:
         ),
     )
 
-    # EN capped
+    # EN capped: .build overlay omits internal cost/stat dumps; PoB2 XML <Notes> keeps itemized cost.
     sr_en = _mk_stub_sr(items, skills=skills, stage=stage_capped, locale="en")
     doc_en = exp.build_stage_build_doc(sr_en, pob_url="https://pobb.in/test", locale="en")  # type: ignore[arg-type]
     desc_en = str(doc_en["description"])
-    assert "Estimated Build Cost:" in desc_en
-    assert "/ 40.0 div" in desc_en
-    assert "Rares " in desc_en
-    assert "Uniques " in desc_en
-    assert "Special Mods " in desc_en
-    assert "Socketables " in desc_en
-    assert "Lineage " in desc_en
-    assert "Jewels " in desc_en
-    assert "Anoint " in desc_en
+    assert "Estimated Build Cost:" not in desc_en
+    assert "Stats & Res:" not in desc_en
+    assert "Gear suffix attrs:" not in desc_en
+    assert "Spirit" not in desc_en
+    xml_en = exp.build_unified_pob2_xml(
+        exp.UnifiedBuildResults(sr_en.state.spec, {sr_en.stage_num: sr_en}), validate=False
+    )
+    assert "Estimated Build Cost:" in xml_en
+    assert "/ 40.0 div" in xml_en
+    assert "Rares " in xml_en
+    assert "Uniques " in xml_en
+    assert "Special Mods " in xml_en
+    assert "Socketables " in xml_en
+    assert "Lineage " in xml_en
+    assert "Jewels " in xml_en
+    assert "Anoint " in xml_en
     if econ.MARKET_SNAPSHOT_DATE:
-        assert f"[Snapshot: {econ.MARKET_SNAPSHOT_DATE}]" in desc_en
+        assert f"[Snapshot: {econ.MARKET_SNAPSHOT_DATE}]" in xml_en
 
     # EN uncapped
     sr_en_u = _mk_stub_sr(items, skills=skills, stage=stage_uncapped, locale="en")
     doc_en_u = exp.build_stage_build_doc(sr_en_u, pob_url="https://pobb.in/test", locale="en")  # type: ignore[arg-type]
-    assert "Uncapped" in str(doc_en_u["description"])
+    assert "Estimated Build Cost:" not in str(doc_en_u["description"])
+    xml_en_u = exp.build_unified_pob2_xml(
+        exp.UnifiedBuildResults(sr_en_u.state.spec, {sr_en_u.stage_num: sr_en_u}), validate=False
+    )
+    assert "Uncapped" in xml_en_u
 
-    # zh_TW capped — check text + zero UNLOCALIZED_ZH_TW findings
+    # zh_TW capped — clean overlay + zero UNLOCALIZED_ZH_TW findings
     sr_zh = _mk_stub_sr(items, skills=skills, stage=stage_capped, locale="zh_TW")
     doc_zh = exp.build_stage_build_doc(sr_zh, pob_url="https://pobb.in/test", locale="zh_TW")  # type: ignore[arg-type]
     desc_zh = str(doc_zh["description"])
-    assert "預估總造價：" in desc_zh
-    assert "/ 40.0 神聖石" in desc_zh
-    assert "稀有裝備 " in desc_zh
-    assert "傳奇 " in desc_zh
-    assert "特殊詞綴 " in desc_zh
-    assert "鑲嵌物 " in desc_zh
-    assert "血脈輔助 " in desc_zh
-    assert "珠寶 " in desc_zh
-    assert "塗油 " in desc_zh
-    if econ.MARKET_SNAPSHOT_DATE:
-        assert f"［快照：{econ.MARKET_SNAPSHOT_DATE}］" in desc_zh
+    assert "預估總造價：" not in desc_zh
+    assert "屬性與抗性：" not in desc_zh
+    assert "精魂" not in desc_zh
 
     findings_zh: list[audit.AuditFinding] = []
     res_zh = SimpleNamespace(spec=sr_zh.state.spec, ordered_stages=lambda: [sr_zh])
@@ -382,7 +385,7 @@ def test_export_build_doc_cost_breakdown_en_and_zh_tw_zero_leaks() -> None:
     # zh_TW uncapped
     sr_zh_u = _mk_stub_sr(items, skills=skills, stage=stage_uncapped, locale="zh_TW")
     doc_zh_u = exp.build_stage_build_doc(sr_zh_u, pob_url="https://pobb.in/test", locale="zh_TW")  # type: ignore[arg-type]
-    assert "無上限" in str(doc_zh_u["description"])
+    assert "預估總造價：" not in str(doc_zh_u["description"])
     findings_zh_u: list[audit.AuditFinding] = []
     res_zh_u = SimpleNamespace(spec=sr_zh_u.state.spec, ordered_stages=lambda: [sr_zh_u])
     audit._audit_pillar_4_exports(res_zh_u, findings_zh_u, stage_docs={sr_zh_u.stage_num: doc_zh_u})  # type: ignore[arg-type]

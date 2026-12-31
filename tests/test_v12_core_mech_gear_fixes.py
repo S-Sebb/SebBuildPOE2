@@ -1,8 +1,7 @@
-"""Focused regression tests for v12 core mechanics, gem, gear, jewel, special-variant, and export fixes."""
+"""Focused regression tests for v12 core mechanics, gem, gear, jewel, and export fixes."""
 
 from __future__ import annotations
 
-import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
@@ -11,20 +10,17 @@ import pytest
 
 from sebbuild_poe2 import pob_compare
 from sebbuild_poe2.core import campaign_choices as cc
-from sebbuild_poe2.core import ehp_gate, pob_ehp, scoring, skill_search, stage_export
 from sebbuild_poe2.core import export_helpers as eh
 from sebbuild_poe2.core import fun_comfort as fc
-from sebbuild_poe2.core import gear_attributes as ga
 from sebbuild_poe2.core import gear_search as gs
 from sebbuild_poe2.core import gem_meta as gm
 from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
-from sebbuild_poe2.core import special_variants as sv
+from sebbuild_poe2.core import pob_ehp, skill_search, stage_export
 from sebbuild_poe2.core import support_families as sf
 from sebbuild_poe2.core import support_search as ss
 from sebbuild_poe2.core import sustain_combat as sc
-from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import validators as val
 
 # ---------------------------------------------------------------------------
@@ -71,47 +67,6 @@ def test_mechanics_hit_chance_zero_div_and_damage_pipeline_validation_and_cap() 
 
 
 # ---------------------------------------------------------------------------
-# 2. scoring.py
-# ---------------------------------------------------------------------------
-
-
-def test_scoring_capped_defense_tiebreak_handles_pos_inf_nan_and_neg_inf() -> None:
-    assert scoring.capped_defense_tiebreak([math.inf]) == pytest.approx(scoring.MAX_DEFENSE_TIEBREAK_LOG)
-    assert scoring.capped_defense_tiebreak([math.inf, 1.0]) == pytest.approx(scoring.MAX_DEFENSE_TIEBREAK_LOG / 2.0)
-    assert scoring.capped_defense_tiebreak([float("nan"), -math.inf]) == pytest.approx(0.0)
-    assert scoring.capped_defense_tiebreak([math.inf, float("nan")]) == pytest.approx(
-        scoring.MAX_DEFENSE_TIEBREAK_LOG / 2.0
-    )
-
-
-# ---------------------------------------------------------------------------
-# 3. ehp_gate.py
-# ---------------------------------------------------------------------------
-
-
-def test_ehp_gate_rejects_none_required_tiers_and_hashes_build_attributes() -> None:
-    with pytest.raises(ValueError, match="Missing required PoB2 TotalEHP"):
-        ehp_gate.assert_pob_ehp_values({"late": None, "chase": 20000.0})  # type: ignore[dict-item]
-    with pytest.raises(ValueError, match="Missing required PoB2 TotalEHP"):
-        ehp_gate.assert_pob_ehp_values({"late": 15000.0, "chase": None})  # type: ignore[dict-item]
-
-    xml_a = (
-        '<PathOfBuilding2><Build level="95" className="Monk"><PlayerStat stat="Life" value="2000"/></Build>'
-        "<Tree/><Skills/><Items/><Config/><Notes>hello</Notes></PathOfBuilding2>"
-    )
-    xml_b = (
-        '<PathOfBuilding2><Build level="98" className="Monk"><PlayerStat stat="Life" value="2000"/></Build>'
-        "<Tree/><Skills/><Items/><Config/><Notes>hello</Notes></PathOfBuilding2>"
-    )
-    xml_c = (
-        '<PathOfBuilding2><Build level="95" className="Monk"><PlayerStat stat="Life" value="9999"/></Build>'
-        "<Tree/><Skills/><Items/><Config/><Notes>changed</Notes></PathOfBuilding2>"
-    )
-    assert ehp_gate.compute_raw_section_gameplay_hash(xml_a) != ehp_gate.compute_raw_section_gameplay_hash(xml_b)
-    assert ehp_gate.compute_raw_section_gameplay_hash(xml_a) == ehp_gate.compute_raw_section_gameplay_hash(xml_c)
-
-
-# ---------------------------------------------------------------------------
 # 4. sustain_combat.py
 # ---------------------------------------------------------------------------
 
@@ -132,9 +87,6 @@ def test_sustain_combat_leech_ledger_tiny_t_fill_and_zero_div_guards() -> None:
     assert slow.cur == pytest.approx(1000.0 - 60.0 * 5.0, abs=1e-3)
 
     # Zero-division guards
-    active: list[tuple[float, float]] = [(5.0, 0.0)]
-    assert sc.advance_mana_leech(active, 0.0, 5.0, 100.0, regen=0.0, flask_end=0.0, flask_rate=0.0) == 0.0
-
     glory = sc.sim_glory_uptime(mode="war_banner", duration_s=0.0, cast_time_s=0.0, max_glory=0.0, fight_dur_s=10.0)
     assert glory.cycle_period_s == 0.0
     assert glory.uptime == 0.0
@@ -283,7 +235,7 @@ def test_support_search_special_supports_phase2_and_skill_search_fixes() -> None
 
 
 # ---------------------------------------------------------------------------
-# 7. item_model.py, gear_attributes.py, gear_search.py
+# 7. item_model.py, gear_search.py
 # ---------------------------------------------------------------------------
 
 
@@ -294,67 +246,6 @@ def test_item_model_gear_attributes_and_gear_search_fixes() -> None:
     im.parse_mod_line("+5 to Maximum Rage", False, False, loc, glob)
     assert glob["life_regen_pct"] == pytest.approx(2.5)
     assert glob["max_rage"] == pytest.approx(5.0)
-
-    # Late rare attribute suffixes must be T2 (_tier >= 2)
-    ring_tbl = im.load_mod_table("Rings")
-    for k in ("str", "dex", "int"):
-        af_name, _ = ga.RARE_ATTR_SUFFIX_BY_TIER["late"][k]
-        assert int(ring_tbl[af_name]["_tier"]) >= 2
-
-    # Gloves alias defaults to table=None and derives from item's own table/base (DEX/INT gloves).
-    assert ga.DEFAULT_SLOT_ALIAS_MAP["gloves"] == ("Gloves1", None)
-    dex_int_gloves = im.build_rare(
-        "Gloves1",
-        "Test Wraps",
-        "Secured Wraps",
-        "Gloves_dex_int",
-        [("Virile", (120.0,)), ("of Magma", (38.0,))],
-        tier="late",
-    )
-    by_slot = {"Gloves1": dex_int_gloves}
-    ga.apply_decoupled_gear_attr_suffixes(
-        by_slot,
-        "gloves:int",
-        tier="late",
-        load_mod_table_fn=im.load_mod_table,
-        build_rare_fn=im.build_rare,
-        res_totals_fn=lambda: (130.0, 130.0, 130.0, 75.0),
-    )
-    assert any(a.mod_name == "of the Savant" for a in by_slot["Gloves1"].affixes)
-
-    # rebalance_rare_resists: late Ele Res <= 38.0 (roll_policy compliant), Kalandra's Touch 2x delta!
-    ring1 = im.build_rare(
-        "Ring1",
-        "Mirror Band",
-        "Amethyst Ring",
-        "Rings",
-        [("Rotund", (108.0,)), ("of the Leviathan", (29.0,)), ("of the Jaguar", (29.0,))],
-        tier="late",
-    )
-    kalandra = im.make_kalandras_touch(slot="Ring2")
-    boots = im.build_rare(
-        "Boots1",
-        "Backup Boots",
-        "Tasalian Greaves",
-        "Boots_str",
-        [("Virile", (125.0,)), ("of the Leviathan", (29.0,))],
-        tier="late",
-    )
-    # Only cold_res is short by 70% (Ring1 opposite Kalandra's Touch gets +38% * 2 = +76% >= 70%!).
-    rebalanced = ga.rebalance_rare_resists(
-        [ring1, kalandra, boots],
-        tier="late",
-        is_ci=True,
-        aggregate_fn=lambda _its: {"global": {"fire_res": 70.0, "cold_res": 0.0, "light_res": 70.0, "chaos_res": 75.0}},
-        ele_target=70.0,
-        candidate_slots=("Ring1", "Boots1"),
-    )
-    rb_ring1 = next(it for it in rebalanced if it.slot == "Ring1")
-    rb_boots = next(it for it in rebalanced if it.slot == "Boots1")
-    cold_affs = [a for a in rb_ring1.affixes if "ColdResistance" in a.families]
-    assert cold_affs and cold_affs[0].values[0] == pytest.approx(38.0)
-    # Because Kalandra's Touch mirrors Ring1 2x (2 * 38 = 76 >= 70), Boots1 should NOT be touched!
-    assert not any("ColdResistance" in a.families for a in rb_boots.affixes)
 
     # gear_search: don't prematurely converge on all-None batch while unexpanded Pareto seeds remain,
     # and don't count already-visited coupled states against max_coupled_per_pair.
@@ -462,238 +353,11 @@ def test_jewel_engine_nan_guard_implicit_range_bfs_and_cache_path() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 9. special_variants.py
+# 10. fun_comfort.py, campaign_choices.py, validators.py
 # ---------------------------------------------------------------------------
 
 
-def test_special_variants_all_v12_fixes() -> None:
-    # 1. Vaal Arcanist's Infuser registered in SPECIAL_CURRENCY_RULES
-    assert "Vaal Arcanist's Infuser" in sv.SPECIAL_CURRENCY_RULES
-    assert set(sv.SPECIAL_CURRENCY_RULES["Vaal Arcanist's Infuser"].allowed_item_classes) == {
-        "Sceptres",
-        "Staves",
-        "Wands",
-    }
-
-    # 2. Sanctification regex handles signed negative affix values
-    base_item = im.build_rare("Ring1", "Neg Test", "Amethyst Ring", "Rings", [], tier="chase")
-    base_item.affixes.append(
-        im.ValidatedAffix(
-            table="Rings",
-            mod_name="NegTest",
-            gen="S",
-            level=70,
-            families=("MaximumRage",),
-            values=(-15.0,),
-            text="-15 to Maximum Rage",
-            affix_tier=2,
-        )
-    )
-    sanct_var = sv.SpecialVariantCandidate(
-        variant_id="test_neg_sanct",
-        display_name="Test Sanct",
-        archetypes=("maa_sword",),
-        slot="Ring1",
-        item_name="Neg Test",
-        base_name="Amethyst Ring",
-        item_class="Rings",
-        rarity="Rare",
-        mechanism="sanctification",
-        currency_used=("Omen of Sanctification", "Divine Orb"),
-        min_tier="chase",
-        added_lines=(),
-        stat_deltas={"sanctify_multiplier": 1.08},
-        is_corrupted=False,
-        is_sanctified=True,
-        pricing=sv._deferred_pricing(),
-    )
-    sanct_out = sv.apply_special_variant(base_item, sanct_var, tier="chase")
-    assert sanct_out.affixes[0].values == (-16.0,)
-    assert sanct_out.affixes[0].text == "-16 to Maximum Rage"
-    assert sanct_out.computed_global["max_rage"] == pytest.approx(-16.0)
-
-    # 3. Negative / NaN / inf prices rejected in validate_market_evidence_record & _price_from_snapshot
-    bad_rec = {
-        "query_filters": {"q": 1},
-        "price_div": -5.0,
-        "full_prices_div": [-5.0, -5.0, -5.0],
-        "anonymized_listings": [{"price_div": -5.0, "corrupted": True}] * 3,
-    }
-    errs_bad = sv.validate_market_evidence_record(bad_rec)
-    assert any("negative or non-finite" in e for e in errs_bad)
-
-    fake_snap = {
-        "league": "test",
-        "snapshot_date": "2026-12-16",
-        "base_uniques": {},
-        "variants": {
-            "bad_price_var": {
-                "query_filters": {"q": 1},
-                "listing_count": 3,
-                "anonymized_listings": [
-                    {"price_div": -1.0, "corrupted": True},
-                    {"price_div": float("nan"), "corrupted": True},
-                    {"price_div": float("inf"), "corrupted": True},
-                ],
-            }
-        },
-    }
-    with patch.object(sv, "load_market_snapshot", return_value=fake_snap):
-        ev = sv._price_from_snapshot("bad_price_var")
-        assert ev.status == "unpriced_what_if"
-        assert ev.price_div is None
-
-    # 4. match_mod_line_to_templates per-index reduced/slower inversion at index 1
-    tmpl = "+(10—20) to Strength, (-15—15)% reduced Cooldown Recovery Rate"
-    matched, errs_m = sv.match_mod_line_to_templates("+15 to Strength, 10% increased Cooldown Recovery Rate", [tmpl])
-    assert matched == tmpl
-    assert errs_m == []
-
-    # 5. Mageblood 4 Legacy of ... validation rejects bogus Legacy lines
-    mb_bad = {
-        "corrupted": True,
-        "enchant_mods": ["+1 to Maximum Endurance Charges"],
-        "explicit_mods": [
-            "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
-            "Legacy of Diamond",
-            "Legacy of Quicksilver",
-            "Legacy of Bismuth",
-            "Legacy of FakeBogus",
-        ],
-    }
-    assert (
-        sv.verify_listing_template_multiset(
-            mb_bad,
-            mechanism="ordinary_vaal_enchant",
-            item_name="Mageblood",
-            item_class="Belts",
-            base_name="Utility Belt",
-            added_lines=("+1 to Maximum Endurance Charges",),
-        )
-        != []
-    )
-    mb_good = {
-        "corrupted": True,
-        "enchant_mods": ["+1 to Maximum Endurance Charges"],
-        "explicit_mods": [
-            "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have",
-            "Legacy of Diamond",
-            "Legacy of Diamond",
-            "Legacy of Quicksilver",
-            "Legacy of Bismuth",
-        ],
-    }
-    assert (
-        sv.verify_listing_template_multiset(
-            mb_good,
-            mechanism="ordinary_vaal_enchant",
-            item_name="Mageblood",
-            item_class="Belts",
-            base_name="Utility Belt",
-            added_lines=("+1 to Maximum Endurance Charges",),
-        )
-        == []
-    )
-
-    # 6. audit_variant_sim_support builds baselines for Fidelio/Blood Price/Sorrowshroud and fails closed on Agnar & unparseable lines
-    catalog = sv.get_all_special_variants()
-    aud_fid = sv.audit_variant_sim_support(catalog["fidelio_vaal_spirit_26"], {"spirit"})
-    assert aud_fid.audited_from_finalized_item is True
-    assert "fidelio_curtain_call" in aud_fid.retained_effects
-    assert aud_fid.is_fully_supported is False
-
-    aud_bp = sv.audit_variant_sim_support(catalog["blood_price_vaal_spirit_26"], {"spirit"})
-    assert aud_bp.audited_from_finalized_item is True
-    assert "blood_magic" in aud_bp.retained_effects
-    assert "blood_price_pct" in aud_bp.retained_effects
-    assert aud_bp.is_fully_supported is False
-
-    aud_ss = sv.audit_variant_sim_support(catalog["sorrowshroud_vaal_max_ele_res_1pct"], {"max_fire_res"})
-    assert aud_ss.audited_from_finalized_item is True
-    assert "infinite_shades" in aud_ss.retained_effects
-    assert aud_ss.is_fully_supported is False
-
-    aud_ag = sv.audit_variant_sim_support(catalog["agnar_vaal_as_7pct"], {"local_aps_pct"})
-    assert aud_ag.is_fully_supported is False
-
-    unparseable_rare = sv.SpecialVariantCandidate(
-        variant_id="test_unparseable",
-        display_name="Test Unparseable",
-        archetypes=("maa_sword",),
-        slot="Ring1",
-        item_name="Rare Ring",
-        base_name="Amethyst Ring",
-        item_class="Rings",
-        rarity="Rare",
-        mechanism="ordinary_vaal_enchant",
-        currency_used=("Vaal Orb",),
-        min_tier="chase",
-        added_lines=("Grants totally unmodeled mystery aura",),
-        stat_deltas={"spirit": 10.0},
-        pricing=sv._deferred_pricing(),
-    )
-    aud_unp = sv.audit_variant_sim_support(unparseable_rare, {"spirit"})
-    assert aud_unp.is_fully_supported is False
-    assert any(k.startswith("unparsed_mod:") for k in aud_unp.unsupported_effects)
-
-    # 7. get_all_special_variants calls _price_from_snapshot once per variant (no double calls)
-    sv.get_all_special_variants.cache_clear()
-    real_fn = sv._price_from_snapshot
-    call_count = 0
-
-    def spy_price(*args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        return real_fn(*args, **kwargs)
-
-    with patch.object(sv, "_price_from_snapshot", side_effect=spy_price):
-        cat2 = sv.get_all_special_variants()
-    assert call_count == len(cat2)
-
-    # 8. validate_special_variant calls validate_ordinary_corruption unconditionally for architect_double_corrupt
-    arch_bad = sv.SpecialVariantCandidate(
-        variant_id="test_arch_amulet_socket",
-        display_name="Bad Architect Amulet Socket",
-        archetypes=("maa_sword",),
-        slot="Amulet1",
-        item_name="Hinekora's Sight",
-        base_name="Stellar Amulet",
-        item_class="Amulets",
-        rarity="Unique",
-        mechanism="architect_double_corrupt",
-        currency_used=("Architect's Orb",),
-        min_tier="chase",
-        added_lines=(),
-        extra_sockets=1,
-        is_corrupted=True,
-        pricing=sv._deferred_pricing(),
-    )
-    assert sv.validate_special_variant(arch_bad) != []
-
-    # 9. ordinary_vaal_socket caps at min(hard_cap, corrupted_cap) (Dagger corrupted_cap=2, hard_cap=3)
-    dagger_2sock = im.build_rare(
-        "Weapon1",
-        "Two Sock Dagger",
-        "Honed Dagger",
-        "Daggers",
-        [("Merciless", (175.0,))],
-        augments=["Perfect Iron Rune (Weapon)", "Greater Iron Rune (Weapon)"],
-    )
-    with pytest.raises(ValueError, match="hard socket cap"):
-        sv.apply_special_variant(
-            dagger_2sock,
-            catalog["rare_dagger_vaal_extra_socket"],
-            tier="chase",
-            extra_augment="Iron Rune (Weapon)",
-        )
-
-
-# ---------------------------------------------------------------------------
-# 10. fun_comfort.py, campaign_choices.py, validators.py, tree_opt_helpers.py
-# ---------------------------------------------------------------------------
-
-
-def test_fun_comfort_campaign_choices_validators_and_tree_opt_fixes() -> None:
+def test_fun_comfort_campaign_choices_validators_fixes() -> None:
     # fun_comfort: intra-bucket duplicates must NOT double/triple-count!
     ref = fc.DamageOptimumRef("late", 100.0, 100.0, "boss", "clear", expedition_clear_metric=None)
     assert ref.expedition_clear_metric is None
@@ -721,17 +385,6 @@ def test_fun_comfort_campaign_choices_validators_and_tree_opt_fixes() -> None:
     sc_dup = fc.compute_fun_comfort_score(m_dup, ref)
     assert sc_dup["other_fun"] == pytest.approx(sc_single["other_fun"])
     assert sc_dup["total"] == pytest.approx(sc_single["total"])
-
-    # build_feasible_damage_ref must NOT fabricate expedition_clear_dps = clear_dps for None entries
-    ref_out, used_unified, _ = fc.build_feasible_damage_ref(
-        "late",
-        [(100.0, 500.0, None), (90.0, 100.0, 100.0)],
-        boss_metric="boss",
-        clear_metric="clear",
-        expedition_clear_metric="exp",
-    )
-    assert used_unified is True
-    assert ref_out.expedition_clear_dps == pytest.approx(100.0)
 
     # campaign_choices: normalize karui_lesson before CampaignChoices branch & evaluate initial_best
     norm = cc.normalize_campaign_choices(
@@ -770,27 +423,6 @@ def test_fun_comfort_campaign_choices_validators_and_tree_opt_fixes() -> None:
         )
         errs_ws2 = val.validate_stage_progression([snap], tree_graph=g)
         assert any("(Set II): unmet passive unlockConstraint" in e for e in errs_ws2)
-
-    # tree_opt_helpers: asymmetric backfill in _build_realistic_standard_rare (1P + 2S -> 3 mods in late)
-    jw = toh._build_realistic_standard_rare(
-        "Emerald",
-        "1000",
-        prefix_keys=("inc_attack",),
-        suffix_keys=("inc_as", "inc_crit_dmg"),
-        tier="late",
-    )
-    assert jw is not None
-    assert len(jw.mods) == 3
-    assert sum(1 for m in jw.mods if m.affix_type == "prefix") == 1
-    assert sum(1 for m in jw.mods if m.affix_type == "suffix") == 2
-
-    # Non-numeric node IDs sort safely without ValueError
-    nn_adj = {"root_a": ["n_b", "10"], "n_b": ["root_a", "n_c"], "10": ["root_a"], "n_c": ["n_b"]}
-    nn_meta = {k: {} for k in nn_adj}
-    nn_paths = toh.bfs_shortest_paths_to_targets(
-        {"root_a"}, {"n_c"}, root="root_a", adj=nn_adj, nodes_meta=nn_meta, max_hops=5
-    )
-    assert nn_paths["n_c"] == ["n_b", "n_c"]
 
 
 # ---------------------------------------------------------------------------

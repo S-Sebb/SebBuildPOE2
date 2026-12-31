@@ -1,0 +1,2387 @@
+// Pure native Blood v0.0.28 Multi-Choice Multidimensional Knapsack (MMKP) engine.
+// Mirrors `src/sebbuild_poe2/unified/mmkp.py`:
+// - `solve_mmkp_mheu`: Toyoda (1975) / Akbar et al. (2001) multi-start M-HEU
+//   constructive + feasibility repair + Toyoda upgrade + 1-up-N-down escape.
+// - `solve_mmkp_topk`: Strict dominance-pruned, iteratively stripped, M-HEU-seeded
+//   Branch-and-Bound with canonical Shewchuk `fsum`, `u64` `limit_mask` disjointness,
+//   `node_limit`, and greedy descending-value `min_hamming` diversity selection.
+// Single-threaded, zero-global, zero `std.Unsafe`, and 100% fork-safe.
+namespace sebbuild.mmkp_engine
+
+pub const EPS: f64 = 1e-9
+pub const VAL_EPS: f64 = 1e-12
+
+@repr(C)
+@derive(Copy)
+pub struct MmkpSingleResultC {
+    pub status: i32    // 1=solution written, 0=empty/no conflict-free assignment, -1=invalid args
+    pub feasible: i32  // 1=feasible, 0=infeasible lowest-violation fallback
+    pub value: f64
+    pub cost: f64
+}
+
+priv fn popcount_u64(x: u64) -> i32 {
+    let v = x
+    let c: i32 = 0i32
+    while v != 0u64 {
+        v = v & (v - 1u64)
+        c = c + 1i32
+    }
+    c
+}
+
+// Exact Shewchuk floating-point summation matching Python's `math.fsum`.
+priv fn fsum_add(mut partials: Vec<f64>, x_in: f64) {
+    let x = x_in
+    let i: u64 = 0u64
+    let n = partials.len()
+    for k in 0u64..n {
+        let y = partials[k]
+        if std.f64.abs(x) < std.f64.abs(y) {
+            let tmp = x
+            x = y
+            y = tmp
+        }
+        let hi = x + y
+        if std.f64.is_infinite(hi) || std.f64.is_nan(hi) {
+            partials.clear()
+            partials.push(hi)
+            return
+        }
+        let lo = y - (hi - x)
+        if lo != 0.0 {
+            partials[i] = lo
+            i = i + 1u64
+        }
+        x = hi
+    }
+    partials.truncate(i)
+    partials.push(x)
+}
+
+priv fn fsum_finish(partials: [f64]) -> f64 {
+    let n = partials.len()
+    if n == 0u64 {
+        return 0.0
+    }
+    let hi = partials[n - 1u64]
+    let rem = n - 1u64
+    while rem > 0u64 {
+        let x = hi
+        rem = rem - 1u64
+        let y = partials[rem]
+        hi = x + y
+        let lo = y - (hi - x)
+        if lo != 0.0 {
+            if rem > 0u64 {
+                let prev = partials[rem - 1u64]
+                if (lo < 0.0 && prev < 0.0) || (lo > 0.0 && prev > 0.0) {
+                    let y2 = lo * 2.0
+                    let x2 = hi + y2
+                    if y2 == x2 - hi {
+                        hi = x2
+                    }
+                }
+            }
+            break
+        }
+    }
+    hi
+}
+
+// Validate CSR inputs for `n_groups > 0`. Returns:
+//  -1 = invalid args/lengths/offsets
+//   0 = valid args, but at least one group is empty
+//   1 = valid args and all groups non-empty
+priv fn validate_csr_groups(
+    ng: u64,
+    nr: u64,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+) -> i32 {
+    if group_off.len() < ng + 1u64 {
+        return -1i32
+    }
+    if group_off[0u64] < 0i32 {
+        return -1i32
+    }
+    let has_empty = false
+    for g in 0u64..ng {
+        let b = group_off[g]
+        let e = group_off[g + 1u64]
+        if b < 0i32 || e < b {
+            return -1i32
+        }
+        if e == b {
+            has_empty = true
+        }
+    }
+    let total_cands = group_off[ng].to_u64()
+    if cand_val.len() < total_cands || cand_cost.len() < total_cands || cand_mask.len() < total_cands {
+        return -1i32
+    }
+    if nr > 0u64 && cand_res_flat.len() < total_cands * nr {
+        return -1i32
+    }
+    if has_empty { 0i32 } else { 1i32 }
+}
+
+priv fn compute_scales(
+    ng: u64,
+    nr: u64,
+    group_off: [i32],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    mut scales: Vec<f64>,
+) -> f64 {
+    scales.clear()
+    for m in 0u64..nr {
+        let span = 0.0
+        for g in 0u64..ng {
+            let b = group_off[g].to_u64()
+            let e = group_off[g + 1u64].to_u64()
+            let lo = cand_res_flat[b * nr + m]
+            let hi = lo
+            for c in (b + 1u64)..e {
+                let v = cand_res_flat[c * nr + m]
+                if v < lo {
+                    lo = v
+                }
+                if v > hi {
+                    hi = v
+                }
+            }
+            span = span + (hi - lo)
+        }
+        let s = std.f64.max(1e-6, std.f64.max(std.f64.abs(caps[m]), span))
+        scales.push(s)
+    }
+    let cost_span = 0.0
+    for g in 0u64..ng {
+        let b = group_off[g].to_u64()
+        let e = group_off[g + 1u64].to_u64()
+        let lo_c = cand_cost[b]
+        let hi_c = lo_c
+        for c in (b + 1u64)..e {
+            let cv = cand_cost[c]
+            if cv < lo_c {
+                lo_c = cv
+            }
+            if cv > hi_c {
+                hi_c = cv
+            }
+        }
+        cost_span = cost_span + (hi_c - lo_c)
+    }
+    let cap_abs = if has_cost_cap { std.f64.abs(cost_cap) } else { 0.0 }
+    std.f64.max(1e-6, std.f64.max(cap_abs, cost_span))
+}
+
+priv fn norm_violation(
+    res: [f64],
+    cost: f64,
+    nr: u64,
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    scales: [f64],
+    cost_scale: f64,
+) -> f64 {
+    let viol = 0.0
+    for m in 0u64..nr {
+        let ex = res[m] - caps[m]
+        if ex > EPS {
+            viol = viol + ex / scales[m]
+        }
+    }
+    if has_cost_cap {
+        let ex_c = cost - cost_cap
+        if ex_c > EPS {
+            viol = viol + ex_c / cost_scale
+        }
+    }
+    viol
+}
+
+priv fn is_feasible_vec(
+    res: [f64],
+    cost: f64,
+    nr: u64,
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+) -> bool {
+    if has_cost_cap && cost > cost_cap + EPS {
+        return false
+    }
+    for m in 0u64..nr {
+        if res[m] > caps[m] + EPS {
+            return false
+        }
+    }
+    true
+}
+
+priv fn toyoda_weights(
+    res: [f64],
+    cost: f64,
+    nr: u64,
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    scales: [f64],
+    cost_scale: f64,
+    mut w_res: [f64],
+) -> f64 {
+    for m in 0u64..nr {
+        let rel_slack = (caps[m] - res[m]) / scales[m]
+        if rel_slack >= 0.0 {
+            w_res[m] = 1.0 / (rel_slack + 0.05)
+        } else {
+            w_res[m] = 20.0 + 100.0 * std.f64.abs(rel_slack)
+        }
+    }
+    if !has_cost_cap {
+        return 0.0
+    }
+    let rel_slack_c = (cost_cap - cost) / cost_scale
+    if rel_slack_c >= 0.0 {
+        1.0 / (rel_slack_c + 0.05)
+    } else {
+        20.0 + 100.0 * std.f64.abs(rel_slack_c)
+    }
+}
+
+// Sort candidate local indices `0..glen` by ascending `(k1[j], k2[j], j)` via stable iterative mergesort.
+priv fn sort_local_by_two_keys(
+    k1: [f64],
+    k2: [f64],
+    n: u64,
+    mut dst: [i32],
+    dst_off: u64,
+    mut tmp: Vec<i32>,
+) {
+    for j in 0u64..n {
+        dst[dst_off + j] = j.to_i32()
+    }
+    if n <= 1u64 {
+        return
+    }
+    if tmp.len() < n {
+        tmp.clear()
+        for _ in 0u64..n {
+            tmp.push(0i32)
+        }
+    }
+    let width: u64 = 1u64
+    while width < n {
+        let left: u64 = 0u64
+        while left < n {
+            let mid = if left + width < n { left + width } else { n }
+            let right = if left + 2u64 * width < n { left + 2u64 * width } else { n }
+            let i = left
+            let j = mid
+            let k = left
+            while i < mid && j < right {
+                let a = dst[dst_off + i].to_u64()
+                let b = dst[dst_off + j].to_u64()
+                let take_a = if k1[a] < k1[b] {
+                    true
+                } else if k1[a] > k1[b] {
+                    false
+                } else if k2[a] < k2[b] {
+                    true
+                } else if k2[a] > k2[b] {
+                    false
+                } else {
+                    a <= b
+                }
+                if take_a {
+                    tmp[k] = dst[dst_off + i]
+                    i = i + 1u64
+                } else {
+                    tmp[k] = dst[dst_off + j]
+                    j = j + 1u64
+                }
+                k = k + 1u64
+            }
+            while i < mid {
+                tmp[k] = dst[dst_off + i]
+                i = i + 1u64
+                k = k + 1u64
+            }
+            while j < right {
+                tmp[k] = dst[dst_off + j]
+                j = j + 1u64
+                k = k + 1u64
+            }
+            for p in left..right {
+                dst[dst_off + p] = tmp[p]
+            }
+            left = left + 2u64 * width
+        }
+        width = width * 2u64
+    }
+}
+
+// Compute conflict-free DFS group order matching Python:
+// (sum(1 for c in grp if mask == 0) == 0, len(grp), -max(popcount(mask)), g)
+priv fn build_seed_group_order(
+    ng: u64,
+    group_off: [i32],
+    cand_mask: [u64],
+    mut g_order: Vec<u64>,
+) {
+    let no_zero = Vec.with_capacity<i32>(ng)
+    let g_len = Vec.with_capacity<u64>(ng)
+    let max_pc = Vec.with_capacity<i32>(ng)
+    g_order.clear()
+    for g in 0u64..ng {
+        let b = group_off[g].to_u64()
+        let e = group_off[g + 1u64].to_u64()
+        let has_zero = false
+        let mpc: i32 = 0i32
+        for c in b..e {
+            let m = cand_mask[c]
+            if m == 0u64 {
+                has_zero = true
+            } else {
+                let pc = popcount_u64(m)
+                if pc > mpc {
+                    mpc = pc
+                }
+            }
+        }
+        no_zero.push(if has_zero { 0i32 } else { 1i32 })
+        g_len.push(e - b)
+        max_pc.push(mpc)
+        g_order.push(g)
+    }
+    // Stable insertion/mergesort on ng groups
+    let tmp = Vec.filled<u64>(ng, 0u64)
+    let width: u64 = 1u64
+    while width < ng {
+        let left: u64 = 0u64
+        while left < ng {
+            let mid = if left + width < ng { left + width } else { ng }
+            let right = if left + 2u64 * width < ng { left + 2u64 * width } else { ng }
+            let i = left
+            let j = mid
+            let k = left
+            while i < mid && j < right {
+                let ga = g_order[i]
+                let gb = g_order[j]
+                let take_a = if no_zero[ga] != no_zero[gb] {
+                    no_zero[ga] < no_zero[gb]
+                } else if g_len[ga] != g_len[gb] {
+                    g_len[ga] < g_len[gb]
+                } else if max_pc[ga] != max_pc[gb] {
+                    max_pc[ga] > max_pc[gb]
+                } else {
+                    ga <= gb
+                }
+                if take_a {
+                    tmp[k] = ga
+                    i = i + 1u64
+                } else {
+                    tmp[k] = gb
+                    j = j + 1u64
+                }
+                k = k + 1u64
+            }
+            while i < mid {
+                tmp[k] = g_order[i]
+                i = i + 1u64
+                k = k + 1u64
+            }
+            while j < right {
+                tmp[k] = g_order[j]
+                j = j + 1u64
+                k = k + 1u64
+            }
+            for p in left..right {
+                g_order[p] = tmp[p]
+            }
+            left = left + 2u64 * width
+        }
+        width = width * 2u64
+    }
+}
+
+// Iterative DFS matching `_find_conflict_free_seed` with `step_limit = 20000`.
+// Returns `(found, hit_cutoff)`.
+priv fn find_conflict_free_seed(
+    ng: u64,
+    group_off: [i32],
+    cand_mask: [u64],
+    g_order: [u64],
+    cand_orders_flat: [i32],
+    step_limit: i32,
+    mut chosen: [i32],
+    mut pos: [u64],
+    mut mask_stk: [u64],
+) -> (bool, bool) {
+    for g in 0u64..ng {
+        chosen[g] = -1i32
+        pos[g] = 0u64
+    }
+    mask_stk[0u64] = 0u64
+    let steps: i32 = 0i32
+    let depth: i64 = 0i64
+    while depth >= 0i64 {
+        let d = depth.to_u64()
+        if d == ng {
+            return (true, false)
+        }
+        let g = g_order[d]
+        let gb = group_off[g].to_u64()
+        let glen = group_off[g + 1u64].to_u64() - gb
+        let p = pos[d]
+        if p >= glen {
+            chosen[g] = -1i32
+            pos[d] = 0u64
+            depth = depth - 1i64
+            continue
+        }
+        pos[d] = p + 1u64
+        steps = steps + 1i32
+        if steps > step_limit {
+            return (false, true)
+        }
+        let j = cand_orders_flat[gb + p]
+        let m = cand_mask[gb + j.to_u64()]
+        let um = mask_stk[d]
+        if m != 0u64 && (um & m) != 0u64 {
+            continue
+        }
+        chosen[g] = j
+        mask_stk[d + 1u64] = um | m
+        if d + 1u64 < ng {
+            pos[d + 1u64] = 0u64
+        }
+        depth = depth + 1i64
+    }
+    (false, false)
+}
+
+priv fn sort_escape_desc(
+    scores: [f64],
+    mut order: [u64],
+    n: u64,
+    mut tmp: Vec<u64>,
+) {
+    for i in 0u64..n {
+        order[i] = i
+    }
+    if n <= 1u64 {
+        return
+    }
+    if tmp.len() < n {
+        tmp.clear()
+        for _ in 0u64..n {
+            tmp.push(0u64)
+        }
+    }
+    let width: u64 = 1u64
+    while width < n {
+        let left: u64 = 0u64
+        while left < n {
+            let mid = if left + width < n { left + width } else { n }
+            let right = if left + 2u64 * width < n { left + 2u64 * width } else { n }
+            let i = left
+            let j = mid
+            let k = left
+            while i < mid && j < right {
+                let a = order[i]
+                let b = order[j]
+                if scores[a] >= scores[b] {
+                    tmp[k] = a
+                    i = i + 1u64
+                } else {
+                    tmp[k] = b
+                    j = j + 1u64
+                }
+                k = k + 1u64
+            }
+            while i < mid {
+                tmp[k] = order[i]
+                i = i + 1u64
+                k = k + 1u64
+            }
+            while j < right {
+                tmp[k] = order[j]
+                j = j + 1u64
+                k = k + 1u64
+            }
+            for p in left..right {
+                order[p] = tmp[p]
+            }
+            left = left + 2u64 * width
+        }
+        width = width * 2u64
+    }
+}
+
+priv fn eval_selection(
+    ng: u64,
+    nr: u64,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    sel: [i32],
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    mut out_res: [f64],
+) -> (bool, f64, f64) {
+    let tot_val = 0.0
+    let tot_cost = 0.0
+    for m in 0u64..nr {
+        out_res[m] = 0.0
+    }
+    let used_mask: u64 = 0u64
+    let mask_ok = true
+    for g in 0u64..ng {
+        let flat = group_off[g].to_u64() + sel[g].to_u64()
+        tot_val = tot_val + cand_val[flat]
+        tot_cost = tot_cost + cand_cost[flat]
+        let rbase = flat * nr
+        for m in 0u64..nr {
+            out_res[m] = out_res[m] + cand_res_flat[rbase + m]
+        }
+        let cm = cand_mask[flat]
+        if cm != 0u64 {
+            if (used_mask & cm) != 0u64 {
+                mask_ok = false
+            }
+            used_mask = used_mask | cm
+        }
+    }
+    let feas = mask_ok && is_feasible_vec(out_res, tot_cost, nr, caps, has_cost_cap, cost_cap)
+    (feas, tot_val, tot_cost)
+}
+
+// Run M-HEU Phase 1 (repair), Phase 2 (Toyoda upgrade), Phase 3 (1-up-N-down escape) from `seed`.
+// Writes final selection into `sel_out` and returns `(feasible, val, cost, final_viol)`.
+priv fn run_mheu_from_seed(
+    ng: u64,
+    nr: u64,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    seed: [i32],
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    scales: [f64],
+    cost_scale: f64,
+    max_iters: i32,
+    mut sel: [i32],
+) -> (bool, f64, f64, f64) {
+    let tot_val = 0.0
+    let tot_cost = 0.0
+    let tot_res = Vec.filled<f64>(nr, 0.0)
+    let used_mask: u64 = 0u64
+    for g in 0u64..ng {
+        let j = seed[g]
+        sel[g] = j
+        let flat = group_off[g].to_u64() + j.to_u64()
+        tot_val = tot_val + cand_val[flat]
+        tot_cost = tot_cost + cand_cost[flat]
+        let rbase = flat * nr
+        for m in 0u64..nr {
+            tot_res[m] = tot_res[m] + cand_res_flat[rbase + m]
+        }
+        used_mask = used_mask | cand_mask[flat]
+    }
+
+    let iters_left: i32 = if max_iters > 1i32 { max_iters } else { 1i32 }
+
+    // Phase 1: Feasibility repair (minimize normalized excess).
+    let cur_viol = norm_violation(tot_res, tot_cost, nr, caps, has_cost_cap, cost_cap, scales, cost_scale)
+    while cur_viol > 0.0 && iters_left > 0i32 {
+        iters_left = iters_left - 1i32
+        let has_best = false
+        let best_score = 0.0
+        let best_g: u64 = 0u64
+        let best_j: i32 = 0i32
+
+        for g in 0u64..ng {
+            let gb = group_off[g].to_u64()
+            let glen = group_off[g + 1u64].to_u64() - gb
+            let j_cur = sel[g]
+            let f_cur = gb + j_cur.to_u64()
+            let cur_val = cand_val[f_cur]
+            let cur_cost = cand_cost[f_cur]
+            let cur_rb = f_cur * nr
+            let base_mask = used_mask ^ cand_mask[f_cur]
+
+            for j_u in 0u64..glen {
+                let j_new = j_u.to_i32()
+                if j_new == j_cur {
+                    continue
+                }
+                let f_new = gb + j_u
+                let nm = cand_mask[f_new]
+                if nm != 0u64 && (base_mask & nm) != 0u64 {
+                    continue
+                }
+                let nc = tot_cost + (cand_cost[f_new] - cur_cost)
+                let new_rb = f_new * nr
+                let nv = 0.0
+                for m in 0u64..nr {
+                    let ex = tot_res[m] + (cand_res_flat[new_rb + m] - cand_res_flat[cur_rb + m]) - caps[m]
+                    if ex > EPS {
+                        nv = nv + ex / scales[m]
+                    }
+                }
+                if has_cost_cap {
+                    let ex_c = nc - cost_cap
+                    if ex_c > EPS {
+                        nv = nv + ex_c / cost_scale
+                    }
+                }
+                if nv + 1e-12 < cur_viol {
+                    let dv = cand_val[f_new] - cur_val
+                    let drop = cur_viol - nv
+                    let score = if dv >= -VAL_EPS {
+                        1e9 + drop + dv
+                    } else {
+                        drop / std.f64.max(1e-9, -dv)
+                    }
+                    if !has_best || score > best_score {
+                        has_best = true
+                        best_score = score
+                        best_g = g
+                        best_j = j_new
+                    }
+                }
+            }
+        }
+        if !has_best {
+            break
+        }
+        let gb = group_off[best_g].to_u64()
+        let f_old = gb + sel[best_g].to_u64()
+        let f_new = gb + best_j.to_u64()
+        tot_val = tot_val + (cand_val[f_new] - cand_val[f_old])
+        tot_cost = tot_cost + (cand_cost[f_new] - cand_cost[f_old])
+        let old_rb = f_old * nr
+        let new_rb = f_new * nr
+        for m in 0u64..nr {
+            tot_res[m] = tot_res[m] + (cand_res_flat[new_rb + m] - cand_res_flat[old_rb + m])
+        }
+        used_mask = (used_mask ^ cand_mask[f_old]) | cand_mask[f_new]
+        sel[best_g] = best_j
+        cur_viol = norm_violation(tot_res, tot_cost, nr, caps, has_cost_cap, cost_cap, scales, cost_scale)
+    }
+
+    // Reusable buffers for Phases 2 & 3
+    let w_res = Vec.filled<f64>(nr, 0.0)
+    let esc_score = Vec.new<f64>()
+    let esc_g = Vec.new<u64>()
+    let esc_j = Vec.new<i32>()
+    let esc_ord = Vec.new<u64>()
+    let esc_tmp = Vec.new<u64>()
+    let trial_sel = Vec.filled<i32>(ng, 0i32)
+    let trial_res = Vec.filled<f64>(nr, 0.0)
+    let fixed_groups = Vec.filled<u8>(ng, 0u8)
+    let conf_groups = Vec.with_capacity<u64>(ng)
+
+    // Phase 2 & 3: Toyoda aggregate-resource upgrade + 1-up-N-down escape.
+    while cur_viol == 0.0 && iters_left > 0i32 {
+        // Phase 2: greedy feasible upgrade using Toyoda weights.
+        let upgraded = true
+        while upgraded && iters_left > 0i32 {
+            upgraded = false
+            let w_cost = toyoda_weights(tot_res, tot_cost, nr, caps, has_cost_cap, cost_cap, scales, cost_scale, mut w_res)
+            let has_up = false
+            let best_tier: i32 = 0i32
+            let best_up_score = 0.0
+            let best_up_g: u64 = 0u64
+            let best_up_j: i32 = 0i32
+
+            for g in 0u64..ng {
+                let gb = group_off[g].to_u64()
+                let glen = group_off[g + 1u64].to_u64() - gb
+                let j_cur = sel[g]
+                let f_cur = gb + j_cur.to_u64()
+                let cur_val = cand_val[f_cur]
+                let cur_cost = cand_cost[f_cur]
+                let cur_rb = f_cur * nr
+                let base_mask = used_mask ^ cand_mask[f_cur]
+
+                for j_u in 0u64..glen {
+                    let j_new = j_u.to_i32()
+                    if j_new == j_cur {
+                        continue
+                    }
+                    let f_new = gb + j_u
+                    let dv = cand_val[f_new] - cur_val
+                    if dv <= VAL_EPS {
+                        continue
+                    }
+                    let nm = cand_mask[f_new]
+                    if nm != 0u64 && (base_mask & nm) != 0u64 {
+                        continue
+                    }
+                    let dc = cand_cost[f_new] - cur_cost
+                    let nc = tot_cost + dc
+                    if has_cost_cap && nc > cost_cap + EPS {
+                        continue
+                    }
+                    let feas = true
+                    let da = if has_cost_cap { (dc / cost_scale) * w_cost } else { 0.0 }
+                    let new_rb = f_new * nr
+                    for m in 0u64..nr {
+                        let dr = cand_res_flat[new_rb + m] - cand_res_flat[cur_rb + m]
+                        if tot_res[m] + dr > caps[m] + EPS {
+                            feas = false
+                            break
+                        }
+                        da = da + (dr / scales[m]) * w_res[m]
+                    }
+                    if !feas {
+                        continue
+                    }
+                    let tier: i32 = if da <= 1e-12 { 1i32 } else { 0i32 }
+                    let score = if da <= 1e-12 { dv } else { dv / da }
+                    let better = !has_up
+                        || tier > best_tier
+                        || (tier == best_tier && score > best_up_score)
+                    if better {
+                        has_up = true
+                        best_tier = tier
+                        best_up_score = score
+                        best_up_g = g
+                        best_up_j = j_new
+                    }
+                }
+            }
+            if has_up {
+                iters_left = iters_left - 1i32
+                let gb = group_off[best_up_g].to_u64()
+                let f_old = gb + sel[best_up_g].to_u64()
+                let f_new = gb + best_up_j.to_u64()
+                tot_val = tot_val + (cand_val[f_new] - cand_val[f_old])
+                tot_cost = tot_cost + (cand_cost[f_new] - cand_cost[f_old])
+                let old_rb = f_old * nr
+                let new_rb = f_new * nr
+                for m in 0u64..nr {
+                    tot_res[m] = tot_res[m] + (cand_res_flat[new_rb + m] - cand_res_flat[old_rb + m])
+                }
+                used_mask = (used_mask ^ cand_mask[f_old]) | cand_mask[f_new]
+                sel[best_up_g] = best_up_j
+                upgraded = true
+            }
+        }
+
+        if iters_left <= 0i32 {
+            break
+        }
+
+        // Phase 3: 1-up-N-down escape move.
+        esc_score.clear()
+        esc_g.clear()
+        esc_j.clear()
+        for g in 0u64..ng {
+            let gb = group_off[g].to_u64()
+            let glen = group_off[g + 1u64].to_u64() - gb
+            let j_cur = sel[g]
+            let f_cur = gb + j_cur.to_u64()
+            let cur_val = cand_val[f_cur]
+            let cur_cost = cand_cost[f_cur]
+            let cur_rb = f_cur * nr
+            let base_mask = used_mask ^ cand_mask[f_cur]
+
+            for j_u in 0u64..glen {
+                let j_new = j_u.to_i32()
+                if j_new == j_cur {
+                    continue
+                }
+                let f_new = gb + j_u
+                let dv = cand_val[f_new] - cur_val
+                if dv <= VAL_EPS {
+                    continue
+                }
+                let nc = tot_cost + (cand_cost[f_new] - cur_cost)
+                let ex_sum = if has_cost_cap {
+                    std.f64.max(0.0, nc - cost_cap) / cost_scale
+                } else {
+                    0.0
+                }
+                let new_rb = f_new * nr
+                for m in 0u64..nr {
+                    let ex_m = tot_res[m] + (cand_res_flat[new_rb + m] - cand_res_flat[cur_rb + m]) - caps[m]
+                    if ex_m > EPS {
+                        ex_sum = ex_sum + ex_m / scales[m]
+                    }
+                }
+                let nm = cand_mask[f_new]
+                let has_conf = nm != 0u64 && (base_mask & nm) != 0u64
+                if ex_sum > 0.0 || has_conf {
+                    let conf_pen = if has_conf { 0.25 } else { 0.0 }
+                    let denom = std.f64.max(1e-6, ex_sum + conf_pen)
+                    esc_score.push(dv / denom)
+                    esc_g.push(g)
+                    esc_j.push(j_new)
+                }
+            }
+        }
+
+        let n_esc = esc_score.len()
+        if n_esc == 0u64 {
+            break
+        }
+        esc_ord.clear()
+        for i in 0u64..n_esc {
+            esc_ord.push(i)
+        }
+        sort_escape_desc(esc_score, mut esc_ord, n_esc, mut esc_tmp)
+
+        let try_lim = if n_esc < 16u64 { n_esc } else { 16u64 }
+        let accepted = false
+        for ti in 0u64..try_lim {
+            let eidx = esc_ord[ti]
+            let g_star = esc_g[eidx]
+            let j_star = esc_j[eidx]
+            iters_left = iters_left - 1i32
+
+            for g in 0u64..ng {
+                trial_sel[g] = sel[g]
+                fixed_groups[g] = 0u8
+            }
+            for m in 0u64..nr {
+                trial_res[m] = tot_res[m]
+            }
+            let trial_val = tot_val
+            let trial_cost = tot_cost
+
+            let gb_s = group_off[g_star].to_u64()
+            let f_old_s = gb_s + trial_sel[g_star].to_u64()
+            let f_new_s = gb_s + j_star.to_u64()
+            trial_val = trial_val + (cand_val[f_new_s] - cand_val[f_old_s])
+            trial_cost = trial_cost + (cand_cost[f_new_s] - cand_cost[f_old_s])
+            let old_rbs = f_old_s * nr
+            let new_rbs = f_new_s * nr
+            for m in 0u64..nr {
+                trial_res[m] = trial_res[m] + (cand_res_flat[new_rbs + m] - cand_res_flat[old_rbs + m])
+            }
+            trial_sel[g_star] = j_star
+            fixed_groups[g_star] = 1u8
+
+            // Resolve any limit_mask collisions introduced by (g_star, j_star).
+            let trial_mask = cand_mask[f_new_s]
+            let conf_ok = true
+            conf_groups.clear()
+            for g in 0u64..ng {
+                if g == g_star {
+                    continue
+                }
+                let gm = cand_mask[group_off[g].to_u64() + trial_sel[g].to_u64()]
+                if gm != 0u64 && (trial_mask & gm) != 0u64 {
+                    conf_groups.push(g)
+                } else {
+                    trial_mask = trial_mask | gm
+                }
+            }
+            for ci in 0u64..conf_groups.len() {
+                let gc = conf_groups[ci]
+                let gbc = group_off[gc].to_u64()
+                let glenc = group_off[gc + 1u64].to_u64() - gbc
+                let j_old_c = trial_sel[gc]
+                let f_old_c = gbc + j_old_c.to_u64()
+                let val_old_c = cand_val[f_old_c]
+                let has_fix = false
+                let best_dv_fix = 0.0
+                let best_j_fix: i32 = 0i32
+                for jf_u in 0u64..glenc {
+                    let j_fix = jf_u.to_i32()
+                    if j_fix == j_old_c {
+                        continue
+                    }
+                    let f_fix = gbc + jf_u
+                    let fm = cand_mask[f_fix]
+                    if fm != 0u64 && (trial_mask & fm) != 0u64 {
+                        continue
+                    }
+                    let dv_fix = cand_val[f_fix] - val_old_c
+                    if trial_val + dv_fix <= tot_val + VAL_EPS {
+                        continue
+                    }
+                    if !has_fix || dv_fix > best_dv_fix {
+                        has_fix = true
+                        best_dv_fix = dv_fix
+                        best_j_fix = j_fix
+                    }
+                }
+                if !has_fix {
+                    conf_ok = false
+                    break
+                }
+                let f_fix = gbc + best_j_fix.to_u64()
+                trial_val = trial_val + (cand_val[f_fix] - val_old_c)
+                trial_cost = trial_cost + (cand_cost[f_fix] - cand_cost[f_old_c])
+                let old_rbc = f_old_c * nr
+                let fix_rbc = f_fix * nr
+                for m in 0u64..nr {
+                    trial_res[m] = trial_res[m] + (cand_res_flat[fix_rbc + m] - cand_res_flat[old_rbc + m])
+                }
+                trial_mask = trial_mask | cand_mask[f_fix]
+                trial_sel[gc] = best_j_fix
+                fixed_groups[gc] = 1u8
+            }
+            if !conf_ok {
+                continue
+            }
+
+            // Greedily downgrade other groups until feasible (or value gain vanishes).
+            let t_viol = norm_violation(trial_res, trial_cost, nr, caps, has_cost_cap, cost_cap, scales, cost_scale)
+            while t_viol > 0.0 && trial_val > tot_val + VAL_EPS {
+                let has_dn = false
+                let best_dn_score = 0.0
+                let best_dn_g: u64 = 0u64
+                let best_dn_j: i32 = 0i32
+                let best_dn_tv = 0.0
+
+                for g in 0u64..ng {
+                    if fixed_groups[g] != 0u8 {
+                        continue
+                    }
+                    let gb = group_off[g].to_u64()
+                    let glen = group_off[g + 1u64].to_u64() - gb
+                    let j_cur = trial_sel[g]
+                    let f_cur = gb + j_cur.to_u64()
+                    let cur_val = cand_val[f_cur]
+                    let cur_cost = cand_cost[f_cur]
+                    let cur_rb = f_cur * nr
+                    let base_m = trial_mask ^ cand_mask[f_cur]
+
+                    for jdn_u in 0u64..glen {
+                        let j_dn = jdn_u.to_i32()
+                        if j_dn == j_cur {
+                            continue
+                        }
+                        let f_dn = gb + jdn_u
+                        let dm = cand_mask[f_dn]
+                        if dm != 0u64 && (base_m & dm) != 0u64 {
+                            continue
+                        }
+                        let dv_dn = cand_val[f_dn] - cur_val
+                        if trial_val + dv_dn <= tot_val + VAL_EPS {
+                            continue
+                        }
+                        let nc_t = trial_cost + (cand_cost[f_dn] - cur_cost)
+                        let dn_rb = f_dn * nr
+                        let nv_t = 0.0
+                        for m in 0u64..nr {
+                            let ex = trial_res[m] + (cand_res_flat[dn_rb + m] - cand_res_flat[cur_rb + m]) - caps[m]
+                            if ex > EPS {
+                                nv_t = nv_t + ex / scales[m]
+                            }
+                        }
+                        if has_cost_cap {
+                            let ex_c = nc_t - cost_cap
+                            if ex_c > EPS {
+                                nv_t = nv_t + ex_c / cost_scale
+                            }
+                        }
+                        let drop = t_viol - nv_t
+                        if drop <= 1e-12 {
+                            continue
+                        }
+                        let dn_score = if dv_dn >= -VAL_EPS {
+                            1e9 + drop + dv_dn
+                        } else {
+                            drop / std.f64.max(1e-9, -dv_dn)
+                        }
+                        if !has_dn || dn_score > best_dn_score {
+                            has_dn = true
+                            best_dn_score = dn_score
+                            best_dn_g = g
+                            best_dn_j = j_dn
+                            best_dn_tv = nv_t
+                        }
+                    }
+                }
+                if !has_dn {
+                    break
+                }
+                let gb_d = group_off[best_dn_g].to_u64()
+                let f_old_d = gb_d + trial_sel[best_dn_g].to_u64()
+                let f_new_d = gb_d + best_dn_j.to_u64()
+                trial_val = trial_val + (cand_val[f_new_d] - cand_val[f_old_d])
+                trial_cost = trial_cost + (cand_cost[f_new_d] - cand_cost[f_old_d])
+                let old_rbd = f_old_d * nr
+                let new_rbd = f_new_d * nr
+                for m in 0u64..nr {
+                    trial_res[m] = trial_res[m] + (cand_res_flat[new_rbd + m] - cand_res_flat[old_rbd + m])
+                }
+                trial_mask = (trial_mask ^ cand_mask[f_old_d]) | cand_mask[f_new_d]
+                trial_sel[best_dn_g] = best_dn_j
+                fixed_groups[best_dn_g] = 1u8
+                t_viol = best_dn_tv
+            }
+
+            if t_viol == 0.0
+                && trial_val > tot_val + VAL_EPS
+                && is_feasible_vec(trial_res, trial_cost, nr, caps, has_cost_cap, cost_cap)
+            {
+                for g in 0u64..ng {
+                    sel[g] = trial_sel[g]
+                }
+                for m in 0u64..nr {
+                    tot_res[m] = trial_res[m]
+                }
+                tot_val = trial_val
+                tot_cost = trial_cost
+                used_mask = trial_mask
+                accepted = true
+                break
+            }
+
+            if iters_left <= 0i32 {
+                break
+            }
+        }
+        if !accepted {
+            break
+        }
+    }
+
+    let final_res = Vec.filled<f64>(nr, 0.0)
+    let (feas, fval, fcost) = eval_selection(
+        ng, nr, group_off, cand_val, cand_cost, cand_res_flat, cand_mask,
+        sel, caps, has_cost_cap, cost_cap, mut final_res,
+    )
+    let final_viol = norm_violation(final_res, fcost, nr, caps, has_cost_cap, cost_cap, scales, cost_scale)
+    (feas, fval, fcost, final_viol)
+}
+
+/// Solve MMKP approximately via multi-start Toyoda / Akbar M-HEU + 1-up-N-down escape.
+pub fn solve_mmkp_mheu(
+    n_groups: i32,
+    num_res: i32,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    max_iters: i32,
+    mut out_indices: [i32],
+) -> MmkpSingleResultC {
+    if n_groups < 0i32 || num_res < 0i32 {
+        return MmkpSingleResultC { status: -1i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+    }
+    let nr = num_res.to_u64()
+    if caps.len() < nr {
+        return MmkpSingleResultC { status: -1i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+    }
+    if n_groups == 0i32 {
+        let empty_res = Vec.new<f64>()
+        for _ in 0u64..nr {
+            empty_res.push(0.0)
+        }
+        let feas = is_feasible_vec(empty_res, 0.0, nr, caps, has_cost_cap, cost_cap)
+        return MmkpSingleResultC {
+            status: 1i32,
+            feasible: if feas { 1i32 } else { 0i32 },
+            value: 0.0,
+            cost: 0.0,
+        }
+    }
+    let ng = n_groups.to_u64()
+    if out_indices.len() < ng {
+        return MmkpSingleResultC { status: -1i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+    }
+    let v_rc = validate_csr_groups(ng, nr, group_off, cand_val, cand_cost, cand_res_flat, cand_mask)
+    if v_rc < 0i32 {
+        return MmkpSingleResultC { status: -1i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+    }
+    if v_rc == 0i32 {
+        return MmkpSingleResultC { status: 0i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+    }
+
+    let scales = Vec.with_capacity<f64>(nr)
+    let cost_scale = compute_scales(
+        ng, nr, group_off, cand_cost, cand_res_flat, caps, has_cost_cap, cost_cap, mut scales,
+    )
+
+    let total_cands = group_off[ng].to_u64()
+    let dim_orders: u64 = if nr < 8u64 { nr } else { 8u64 }
+    let num_orders: u64 = 2u64 + (if has_cost_cap { 1u64 } else { 0u64 }) + dim_orders
+
+    let g_order = Vec.with_capacity<u64>(ng)
+    build_seed_group_order(ng, group_off, cand_mask, mut g_order)
+
+    let cand_orders_flat = Vec.filled<i32>(total_cands, 0i32)
+    let k1 = Vec.new<f64>()
+    let k2 = Vec.new<f64>()
+    let sort_tmp = Vec.new<i32>()
+
+    let seed = Vec.filled<i32>(ng, -1i32)
+    let dfs_pos = Vec.filled<u64>(ng, 0u64)
+    let dfs_mask = Vec.filled<u64>(ng + 1u64, 0u64)
+    let seen_seeds = Vec.new<i32>()
+    let cur_sel = Vec.filled<i32>(ng, 0i32)
+
+    let has_best = false
+    let best_feas = false
+    let best_val: f64 = 0.0
+    let best_cost: f64 = 0.0
+    let best_viol: f64 = 1.0 / 0.0
+
+    let per_seed_iters: i32 = if max_iters > 0i32 {
+        let q = max_iters / num_orders.to_i32()
+        if q > 20i32 { q } else { 20i32 }
+    } else {
+        1i32
+    }
+
+    for oi in 0u64..num_orders {
+        // Populate candidate ordering `oi` for every group.
+        for g in 0u64..ng {
+            let gb = group_off[g].to_u64()
+            let glen = group_off[g + 1u64].to_u64() - gb
+            k1.clear()
+            k2.clear()
+            if oi == 0u64 {
+                // 1. Lowest normalized sum of resources + cost, tie-break -value.
+                for j in 0u64..glen {
+                    let f = gb + j
+                    let rb = f * nr
+                    let ns = if has_cost_cap { cand_cost[f] / cost_scale } else { 0.0 }
+                    for m in 0u64..nr {
+                        ns = ns + cand_res_flat[rb + m] / scales[m]
+                    }
+                    k1.push(ns)
+                    k2.push(-cand_val[f])
+                }
+            } else if oi == 1u64 {
+                // 2. Highest value first, tie-break lowest cost.
+                for j in 0u64..glen {
+                    let f = gb + j
+                    k1.push(-cand_val[f])
+                    k2.push(cand_cost[f])
+                }
+            } else if has_cost_cap && oi == 2u64 {
+                // 3. Lowest cost first, tie-break -value.
+                for j in 0u64..glen {
+                    let f = gb + j
+                    k1.push(cand_cost[f])
+                    k2.push(-cand_val[f])
+                }
+            } else {
+                // Per-dimension minimum ordering for m < min(num_res, 8).
+                let m_dim = oi - (if has_cost_cap { 3u64 } else { 2u64 })
+                for j in 0u64..glen {
+                    let f = gb + j
+                    k1.push(cand_res_flat[f * nr + m_dim])
+                    k2.push(-cand_val[f])
+                }
+            }
+            sort_local_by_two_keys(k1, k2, glen, mut cand_orders_flat, gb, mut sort_tmp)
+        }
+
+        let (found, cutoff) = find_conflict_free_seed(
+            ng, group_off, cand_mask, g_order, cand_orders_flat, 20000i32,
+            mut seed, mut dfs_pos, mut dfs_mask,
+        )
+        if !found {
+            if cutoff {
+                continue
+            }
+            return MmkpSingleResultC { status: 0i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+        }
+
+        // Deduplicate seen seeds.
+        let n_seen = seen_seeds.len() / ng
+        let dup = for si in 0u64..n_seen {
+            let sbase = si * ng
+            let same = for g in 0u64..ng {
+                if seen_seeds[sbase + g] != seed[g] {
+                    break false
+                }
+            } else {
+                true
+            }
+            if same {
+                break true
+            }
+        } else {
+            false
+        }
+        if dup {
+            continue
+        }
+        for g in 0u64..ng {
+            seen_seeds.push(seed[g])
+        }
+
+        let (feas, val, cost, viol) = run_mheu_from_seed(
+            ng, nr, group_off, cand_val, cand_cost, cand_res_flat, cand_mask,
+            seed, caps, has_cost_cap, cost_cap, scales, cost_scale, per_seed_iters,
+            mut cur_sel,
+        )
+
+        if feas {
+            let take = !has_best
+                || !best_feas
+                || val > best_val + VAL_EPS
+                || (std.f64.abs(val - best_val) <= VAL_EPS && cost < best_cost - EPS)
+            if take {
+                has_best = true
+                best_feas = true
+                best_val = val
+                best_cost = cost
+                best_viol = 0.0
+                for g in 0u64..ng {
+                    out_indices[g] = cur_sel[g]
+                }
+            }
+        } else if !has_best
+            || (!best_feas
+                && (viol < best_viol - 1e-12
+                    || (std.f64.abs(viol - best_viol) <= 1e-12 && val > best_val)))
+        {
+            has_best = true
+            best_feas = false
+            best_val = val
+            best_cost = cost
+            best_viol = viol
+            for g in 0u64..ng {
+                out_indices[g] = cur_sel[g]
+            }
+        }
+    }
+
+    if !has_best {
+        return MmkpSingleResultC { status: 0i32, feasible: 0i32, value: 0.0, cost: 0.0 }
+    }
+    MmkpSingleResultC {
+        status: 1i32,
+        feasible: if best_feas { 1i32 } else { 0i32 },
+        value: best_val,
+        cost: best_cost,
+    }
+}
+
+// ============================================================================
+// Dominance-pruned Branch-and-Bound Top-K Diverse Solver
+// ============================================================================
+
+priv struct SolStore {
+    ng: u64
+    vals: Vec<f64>
+    costs: Vec<f64>
+    idxs_flat: Vec<i32>
+    free_ids: Vec<u64>
+}
+
+priv fn SolStore.new(ng: u64) -> SolStore {
+    SolStore {
+        ng,
+        vals: Vec.new<f64>(),
+        costs: Vec.new<f64>(),
+        idxs_flat: Vec.new<i32>(),
+        free_ids: Vec.new<u64>(),
+    }
+}
+
+priv fn SolStore.alloc(mut st: SolStore, val: f64, cost: f64, idxs: [i32]) -> u64 {
+    let ng = st.ng
+    if st.free_ids.len() > 0u64 {
+        let top = st.free_ids.len() - 1u64
+        let sid = st.free_ids[top]
+        st.free_ids.truncate(top)
+        st.vals[sid] = val
+        st.costs[sid] = cost
+        let base = sid * ng
+        for g in 0u64..ng {
+            st.idxs_flat[base + g] = idxs[g]
+        }
+        return sid
+    }
+    let sid = st.vals.len()
+    st.vals.push(val)
+    st.costs.push(cost)
+    for g in 0u64..ng {
+        st.idxs_flat.push(idxs[g])
+    }
+    sid
+}
+
+priv fn SolStore.overwrite(mut st: SolStore, sid: u64, val: f64, cost: f64, idxs: [i32]) {
+    let ng = st.ng
+    st.vals[sid] = val
+    st.costs[sid] = cost
+    let base = sid * ng
+    for g in 0u64..ng {
+        st.idxs_flat[base + g] = idxs[g]
+    }
+}
+
+// Returns true iff solution `a` strictly ranks BEFORE solution `b`:
+// `(-a.val, a.cost, a.indices) < (-b.val, b.cost, b.indices)`
+priv fn sol_better(st: SolStore, a: u64, b: u64) -> bool {
+    let va = st.vals[a]
+    let vb = st.vals[b]
+    if va != vb {
+        return va > vb
+    }
+    let ca = st.costs[a]
+    let cb = st.costs[b]
+    if ca != cb {
+        return ca < cb
+    }
+    let ng = st.ng
+    let ba = a * ng
+    let bb = b * ng
+    for g in 0u64..ng {
+        let ia = st.idxs_flat[ba + g]
+        let ib = st.idxs_flat[bb + g]
+        if ia != ib {
+            return ia < ib
+        }
+    }
+    false
+}
+
+priv fn sol_better_raw(st: SolStore, val: f64, cost: f64, idxs: [i32], b: u64) -> bool {
+    let vb = st.vals[b]
+    if val != vb {
+        return val > vb
+    }
+    let cb = st.costs[b]
+    if cost != cb {
+        return cost < cb
+    }
+    let ng = st.ng
+    let bb = b * ng
+    for g in 0u64..ng {
+        let ia = idxs[g]
+        let ib = st.idxs_flat[bb + g]
+        if ia != ib {
+            return ia < ib
+        }
+    }
+    false
+}
+
+priv fn sol_eq(st: SolStore, a: u64, b: u64) -> bool {
+    let ng = st.ng
+    let ba = a * ng
+    let bb = b * ng
+    for g in 0u64..ng {
+        if st.idxs_flat[ba + g] != st.idxs_flat[bb + g] {
+            return false
+        }
+    }
+    true
+}
+
+priv fn sol_hamming(st: SolStore, a: u64, b: u64) -> i32 {
+    let ng = st.ng
+    let ba = a * ng
+    let bb = b * ng
+    let d: i32 = 0i32
+    for g in 0u64..ng {
+        if st.idxs_flat[ba + g] != st.idxs_flat[bb + g] {
+            d = d + 1i32
+        }
+    }
+    d
+}
+
+priv fn sol_hamming_raw(st: SolStore, idxs: [i32], b: u64) -> i32 {
+    let ng = st.ng
+    let bb = b * ng
+    let d: i32 = 0i32
+    for g in 0u64..ng {
+        if idxs[g] != st.idxs_flat[bb + g] {
+            d = d + 1i32
+        }
+    }
+    d
+}
+
+// Min-heap of solution IDs where `heap[0]` is the WORST solution among kept top-K.
+// `sol_better(parent, child) == false` (i.e. child is better than or equal to parent).
+priv fn heap_sift_up(st: SolStore, mut heap: [u64], idx_in: u64) {
+    let idx = idx_in
+    while idx > 0u64 {
+        let parent = (idx - 1u64) / 2u64
+        // Move worse item UP toward root: if parent is BETTER than idx, swap!
+        if sol_better(st, heap[parent], heap[idx]) {
+            let tmp = heap[parent]
+            heap[parent] = heap[idx]
+            heap[idx] = tmp
+            idx = parent
+        } else {
+            break
+        }
+    }
+}
+
+priv fn heap_sift_down(st: SolStore, mut heap: [u64], n: u64, idx_in: u64) {
+    let idx = idx_in
+    loop {
+        let left = 2u64 * idx + 1u64
+        if left >= n {
+            break
+        }
+        let right = left + 1u64
+        let worst = idx
+        if sol_better(st, heap[worst], heap[left]) {
+            worst = left
+        }
+        if right < n && sol_better(st, heap[worst], heap[right]) {
+            worst = right
+        }
+        if worst == idx {
+            break
+        }
+        let tmp = heap[idx]
+        heap[idx] = heap[worst]
+        heap[worst] = tmp
+        idx = worst
+    }
+}
+
+// Sort solution IDs best-first via iterative mergesort.
+priv fn sort_sol_ids_best_first(st: SolStore, mut ids: [u64], n: u64, mut tmp: Vec<u64>) {
+    if n <= 1u64 {
+        return
+    }
+    if tmp.len() < n {
+        tmp.clear()
+        for _ in 0u64..n {
+            tmp.push(0u64)
+        }
+    }
+    let width: u64 = 1u64
+    while width < n {
+        let left: u64 = 0u64
+        while left < n {
+            let mid = if left + width < n { left + width } else { n }
+            let right = if left + 2u64 * width < n { left + 2u64 * width } else { n }
+            let i = left
+            let j = mid
+            let k = left
+            while i < mid && j < right {
+                if !sol_better(st, ids[j], ids[i]) {
+                    tmp[k] = ids[i]
+                    i = i + 1u64
+                } else {
+                    tmp[k] = ids[j]
+                    j = j + 1u64
+                }
+                k = k + 1u64
+            }
+            while i < mid {
+                tmp[k] = ids[i]
+                i = i + 1u64
+                k = k + 1u64
+            }
+            while j < right {
+                tmp[k] = ids[j]
+                j = j + 1u64
+                k = k + 1u64
+            }
+            for p in left..right {
+                ids[p] = tmp[p]
+            }
+            left = left + 2u64 * width
+        }
+        width = width * 2u64
+    }
+}
+
+priv fn select_diverse_topk(
+    st: SolStore,
+    pool: [u64],
+    top_k: u64,
+    min_hamming: i32,
+    mut ranked: Vec<u64>,
+    mut sort_tmp: Vec<u64>,
+    mut out_sel: Vec<u64>,
+) {
+    ranked.clear()
+    for i in 0u64..pool.len() {
+        ranked.push(pool[i])
+    }
+    let rn = ranked.len()
+    sort_sol_ids_best_first(st, mut ranked, rn, mut sort_tmp)
+    out_sel.clear()
+    for i in 0u64..rn {
+        let sid = ranked[i]
+        let ok = for p in 0u64..out_sel.len() {
+            let prev = out_sel[p]
+            if min_hamming > 0i32 {
+                if sol_hamming(st, sid, prev) < min_hamming {
+                    break false
+                }
+            } else if sol_eq(st, sid, prev) {
+                break false
+            }
+        } else {
+            true
+        }
+        if ok {
+            out_sel.push(sid)
+            if out_sel.len() >= top_k {
+                break
+            }
+        }
+    }
+}
+
+// Compare two candidates `(orig_j, flat_idx)` in one group for dominance-pruning sort:
+// `(-val, cost, resources[0..nr], popcount(mask), orig_j)`
+priv fn dom_cand_before(
+    gb: u64,
+    nr: u64,
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    ja: i32,
+    jb: i32,
+) -> bool {
+    let fa = gb + ja.to_u64()
+    let fb = gb + jb.to_u64()
+    let va = cand_val[fa]
+    let vb = cand_val[fb]
+    if va != vb {
+        return va > vb
+    }
+    let ca = cand_cost[fa]
+    let cb = cand_cost[fb]
+    if ca != cb {
+        return ca < cb
+    }
+    let rba = fa * nr
+    let rbb = fb * nr
+    for m in 0u64..nr {
+        let ra = cand_res_flat[rba + m]
+        let rb = cand_res_flat[rbb + m]
+        if ra != rb {
+            return ra < rb
+        }
+    }
+    let pca = popcount_u64(cand_mask[fa])
+    let pcb = popcount_u64(cand_mask[fb])
+    if pca != pcb {
+        return pca < pcb
+    }
+    ja <= jb
+}
+
+priv fn sort_group_for_dominance(
+    gb: u64,
+    glen: u64,
+    nr: u64,
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    mut order: Vec<i32>,
+    mut tmp: Vec<i32>,
+) {
+    order.clear()
+    for j in 0u64..glen {
+        order.push(j.to_i32())
+    }
+    if glen <= 1u64 {
+        return
+    }
+    if tmp.len() < glen {
+        tmp.clear()
+        for _ in 0u64..glen {
+            tmp.push(0i32)
+        }
+    }
+    let width: u64 = 1u64
+    while width < glen {
+        let left: u64 = 0u64
+        while left < glen {
+            let mid = if left + width < glen { left + width } else { glen }
+            let right = if left + 2u64 * width < glen { left + 2u64 * width } else { glen }
+            let i = left
+            let j = mid
+            let k = left
+            while i < mid && j < right {
+                if dom_cand_before(gb, nr, cand_val, cand_cost, cand_res_flat, cand_mask, order[i], order[j]) {
+                    tmp[k] = order[i]
+                    i = i + 1u64
+                } else {
+                    tmp[k] = order[j]
+                    j = j + 1u64
+                }
+                k = k + 1u64
+            }
+            while i < mid {
+                tmp[k] = order[i]
+                i = i + 1u64
+                k = k + 1u64
+            }
+            while j < right {
+                tmp[k] = order[j]
+                j = j + 1u64
+                k = k + 1u64
+            }
+            for p in left..right {
+                order[p] = tmp[p]
+            }
+            left = left + 2u64 * width
+        }
+        width = width * 2u64
+    }
+}
+
+/// Solve MMKP for top-K diverse feasible solutions via dominance-pruned Branch-and-Bound.
+/// Returns number of solutions written `0..top_k`, or `-1` on invalid arguments.
+pub fn solve_mmkp_topk(
+    n_groups: i32,
+    num_res: i32,
+    group_off: [i32],
+    cand_val: [f64],
+    cand_cost: [f64],
+    cand_res_flat: [f64],
+    cand_mask: [u64],
+    caps: [f64],
+    has_cost_cap: bool,
+    cost_cap: f64,
+    top_k: i32,
+    min_hamming: i32,
+    node_limit: i32,
+    mut out_indices_flat: [i32],
+    mut out_values: [f64],
+    mut out_costs: [f64],
+) -> i32 {
+    if n_groups < 0i32 || num_res < 0i32 || min_hamming < 0i32 {
+        return -1i32
+    }
+    let nr = num_res.to_u64()
+    if caps.len() < nr {
+        return -1i32
+    }
+    if top_k <= 0i32 {
+        return 0i32
+    }
+    let tk_u = top_k.to_u64()
+    if out_values.len() < tk_u || out_costs.len() < tk_u {
+        return -1i32
+    }
+    if n_groups == 0i32 {
+        let empty_res = Vec.filled<f64>(nr, 0.0)
+        if !is_feasible_vec(empty_res, 0.0, nr, caps, has_cost_cap, cost_cap) {
+            return 0i32
+        }
+        out_values[0u64] = 0.0
+        out_costs[0u64] = 0.0
+        return 1i32
+    }
+    let ng = n_groups.to_u64()
+    if out_indices_flat.len() < tk_u * ng {
+        return -1i32
+    }
+    let v_rc = validate_csr_groups(ng, nr, group_off, cand_val, cand_cost, cand_res_flat, cand_mask)
+    if v_rc < 0i32 {
+        return -1i32
+    }
+    if v_rc == 0i32 {
+        return 0i32
+    }
+
+    // Step 1: Per-group strict dominance pruning (only when top_k == 1 && min_hamming == 0)
+    // or value-descending / cost-ascending sort.
+    let pruned_j = Vec.with_capacity<Vec<i32>>(ng)
+    let do_dom = top_k == 1i32 && min_hamming == 0i32
+    let ord_buf = Vec.new<i32>()
+    let tmp_buf = Vec.new<i32>()
+    let k1 = Vec.new<f64>()
+    let k2 = Vec.new<f64>()
+
+    for g in 0u64..ng {
+        let gb = group_off[g].to_u64()
+        let glen = group_off[g + 1u64].to_u64() - gb
+        let kept = Vec.with_capacity<i32>(glen)
+        if do_dom {
+            sort_group_for_dominance(
+                gb, glen, nr, cand_val, cand_cost, cand_res_flat, cand_mask,
+                mut ord_buf, mut tmp_buf,
+            )
+            for oi in 0u64..glen {
+                let oj = ord_buf[oi]
+                let f = gb + oj.to_u64()
+                let c_val = cand_val[f]
+                let c_cost = cand_cost[f]
+                let c_mask = cand_mask[f]
+                let c_rb = f * nr
+                let dominated = for ki in 0u64..kept.len() {
+                    let kf = gb + kept[ki].to_u64()
+                    if cand_val[kf] < c_val {
+                        continue
+                    }
+                    if cand_cost[kf] > c_cost {
+                        continue
+                    }
+                    if (cand_mask[kf] | c_mask) != c_mask {
+                        continue
+                    }
+                    let k_rb = kf * nr
+                    let res_dom = for m in 0u64..nr {
+                        if cand_res_flat[k_rb + m] > cand_res_flat[c_rb + m] {
+                            break false
+                        }
+                    } else {
+                        true
+                    }
+                    if res_dom {
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if !dominated {
+                    kept.push(oj)
+                }
+            }
+        } else {
+            k1.clear()
+            k2.clear()
+            for j in 0u64..glen {
+                let f = gb + j
+                k1.push(-cand_val[f])
+                k2.push(cand_cost[f])
+            }
+            ord_buf.clear()
+            for _ in 0u64..glen {
+                ord_buf.push(0i32)
+            }
+            sort_local_by_two_keys(k1, k2, glen, mut ord_buf, 0u64, mut tmp_buf)
+            for j in 0u64..glen {
+                kept.push(ord_buf[j])
+            }
+        }
+        pruned_j.push(kept)
+    }
+
+    // Step 2: Iteratively strip individually infeasible candidates against min sums of other groups.
+    let min_costs = Vec.filled<f64>(ng, 0.0)
+    let min_res = Vec.filled<f64>(ng * nr, 0.0)
+    let tot_min_res = Vec.filled<f64>(nr, 0.0)
+    let other_res = Vec.filled<f64>(nr, 0.0)
+    let kept_tmp = Vec.new<i32>()
+
+    let changed = true
+    while changed {
+        changed = false
+        let tot_min_cost = 0.0
+        for m in 0u64..nr {
+            tot_min_res[m] = 0.0
+        }
+        for g in 0u64..ng {
+            let gb = group_off[g].to_u64()
+            let pg = pruned_j[g].view_of()
+            let plen = pg.len()
+            let f0 = gb + pg[0u64].to_u64()
+            let mc = cand_cost[f0]
+            let g_mr_base = g * nr
+            for m in 0u64..nr {
+                min_res[g_mr_base + m] = cand_res_flat[f0 * nr + m]
+            }
+            for pi in 1u64..plen {
+                let f = gb + pg[pi].to_u64()
+                if cand_cost[f] < mc {
+                    mc = cand_cost[f]
+                }
+                let frb = f * nr
+                for m in 0u64..nr {
+                    let rv = cand_res_flat[frb + m]
+                    if rv < min_res[g_mr_base + m] {
+                        min_res[g_mr_base + m] = rv
+                    }
+                }
+            }
+            min_costs[g] = mc
+            tot_min_cost = tot_min_cost + mc
+            for m in 0u64..nr {
+                tot_min_res[m] = tot_min_res[m] + min_res[g_mr_base + m]
+            }
+        }
+
+        if has_cost_cap && tot_min_cost > cost_cap + EPS {
+            return 0i32
+        }
+        for m in 0u64..nr {
+            if tot_min_res[m] > caps[m] + EPS {
+                return 0i32
+            }
+        }
+
+        for g in 0u64..ng {
+            let gb = group_off[g].to_u64()
+            let other_cost = tot_min_cost - min_costs[g]
+            let g_mr_base = g * nr
+            for m in 0u64..nr {
+                other_res[m] = tot_min_res[m] - min_res[g_mr_base + m]
+            }
+            kept_tmp.clear()
+            let pg = pruned_j[g].view_of()
+            for pi in 0u64..pg.len() {
+                let oj = pg[pi]
+                let f = gb + oj.to_u64()
+                if has_cost_cap && cand_cost[f] + other_cost > cost_cap + EPS {
+                    changed = true
+                    continue
+                }
+                let frb = f * nr
+                let ok = for m in 0u64..nr {
+                    if cand_res_flat[frb + m] + other_res[m] > caps[m] + EPS {
+                        break false
+                    }
+                } else {
+                    true
+                }
+                if !ok {
+                    changed = true
+                    continue
+                }
+                kept_tmp.push(oj)
+            }
+            if kept_tmp.len() == 0u64 {
+                return 0i32
+            }
+            pruned_j[g].clear()
+            for pi in 0u64..kept_tmp.len() {
+                pruned_j[g].push(kept_tmp[pi])
+            }
+        }
+    }
+
+    // Step 3: Seed incumbent pool with M-HEU primal solution over PRUNED groups.
+    let p_off = Vec.with_capacity<i32>(ng + 1u64)
+    p_off.push(0i32)
+    let p_tot: u64 = 0u64
+    for g in 0u64..ng {
+        p_tot = p_tot + pruned_j[g].len()
+        p_off.push(p_tot.to_i32())
+    }
+    let p_val = Vec.with_capacity<f64>(p_tot)
+    let p_cost = Vec.with_capacity<f64>(p_tot)
+    let p_mask = Vec.with_capacity<u64>(p_tot)
+    let p_res_flat = Vec.with_capacity<f64>(p_tot * nr)
+    for g in 0u64..ng {
+        let gb = group_off[g].to_u64()
+        let pg = pruned_j[g].view_of()
+        for pi in 0u64..pg.len() {
+            let f = gb + pg[pi].to_u64()
+            p_val.push(cand_val[f])
+            p_cost.push(cand_cost[f])
+            p_mask.push(cand_mask[f])
+            let frb = f * nr
+            for m in 0u64..nr {
+                p_res_flat.push(cand_res_flat[frb + m])
+            }
+        }
+    }
+
+    let seed_pruned_sel = Vec.filled<i32>(ng, 0i32)
+    let mheu_res = solve_mmkp_mheu(
+        n_groups, num_res, p_off, p_val, p_cost, p_res_flat, p_mask,
+        caps, has_cost_cap, cost_cap, 200i32, mut seed_pruned_sel,
+    )
+
+    let has_seed = false
+    let seed_orig = Vec.filled<i32>(ng, 0i32)
+    let seed_val = 0.0
+    let seed_cost = 0.0
+    let fsum_buf = Vec.with_capacity<f64>(ng + 4u64)
+
+    if mheu_res.status == 1i32 && mheu_res.feasible == 1i32 {
+        for g in 0u64..ng {
+            let pj = seed_pruned_sel[g].to_u64()
+            seed_orig[g] = pruned_j[g][pj]
+        }
+        // Canonical Shewchuk fsum in original group order 0..ng.
+        fsum_buf.clear()
+        for g in 0u64..ng {
+            let f = group_off[g].to_u64() + seed_orig[g].to_u64()
+            fsum_add(mut fsum_buf, cand_val[f])
+        }
+        seed_val = fsum_finish(fsum_buf)
+
+        fsum_buf.clear()
+        for g in 0u64..ng {
+            let f = group_off[g].to_u64() + seed_orig[g].to_u64()
+            fsum_add(mut fsum_buf, cand_cost[f])
+        }
+        seed_cost = fsum_finish(fsum_buf)
+
+        let seed_ok = !has_cost_cap || seed_cost <= cost_cap + EPS
+        if seed_ok {
+            for m in 0u64..nr {
+                fsum_buf.clear()
+                for g in 0u64..ng {
+                    let f = group_off[g].to_u64() + seed_orig[g].to_u64()
+                    fsum_add(mut fsum_buf, cand_res_flat[f * nr + m])
+                }
+                if fsum_finish(fsum_buf) > caps[m] + EPS {
+                    seed_ok = false
+                    break
+                }
+            }
+        }
+        if seed_ok {
+            has_seed = true
+        }
+    }
+
+    // Step 4: Order groups fail-first:
+    // (len(pruned[g]), -(max_val - min_val), -(max_cost - min_cost), g)
+    let g_dom_len = Vec.with_capacity<u64>(ng)
+    let g_val_spread = Vec.with_capacity<f64>(ng)
+    let g_cost_spread = Vec.with_capacity<f64>(ng)
+    let g_order = Vec.with_capacity<u64>(ng)
+    for g in 0u64..ng {
+        let gb = group_off[g].to_u64()
+        let pg = pruned_j[g].view_of()
+        let plen = pg.len()
+        let f0 = gb + pg[0u64].to_u64()
+        let lo_v = cand_val[f0]
+        let hi_v = lo_v
+        let lo_c = cand_cost[f0]
+        let hi_c = lo_c
+        for pi in 1u64..plen {
+            let f = gb + pg[pi].to_u64()
+            let v = cand_val[f]
+            let c = cand_cost[f]
+            if v < lo_v { lo_v = v }
+            if v > hi_v { hi_v = v }
+            if c < lo_c { lo_c = c }
+            if c > hi_c { hi_c = c }
+        }
+        g_dom_len.push(plen)
+        g_val_spread.push(hi_v - lo_v)
+        g_cost_spread.push(hi_c - lo_c)
+        g_order.push(g)
+    }
+
+    let go_tmp = Vec.filled<u64>(ng, 0u64)
+    let width: u64 = 1u64
+    while width < ng {
+        let left: u64 = 0u64
+        while left < ng {
+            let mid = if left + width < ng { left + width } else { ng }
+            let right = if left + 2u64 * width < ng { left + 2u64 * width } else { ng }
+            let i = left
+            let j = mid
+            let k = left
+            while i < mid && j < right {
+                let ga = g_order[i]
+                let gb_idx = g_order[j]
+                let take_a = if g_dom_len[ga] != g_dom_len[gb_idx] {
+                    g_dom_len[ga] < g_dom_len[gb_idx]
+                } else if g_val_spread[ga] != g_val_spread[gb_idx] {
+                    g_val_spread[ga] > g_val_spread[gb_idx]
+                } else if g_cost_spread[ga] != g_cost_spread[gb_idx] {
+                    g_cost_spread[ga] > g_cost_spread[gb_idx]
+                } else {
+                    ga <= gb_idx
+                }
+                if take_a {
+                    go_tmp[k] = ga
+                    i = i + 1u64
+                } else {
+                    go_tmp[k] = gb_idx
+                    j = j + 1u64
+                }
+                k = k + 1u64
+            }
+            while i < mid {
+                go_tmp[k] = g_order[i]
+                i = i + 1u64
+                k = k + 1u64
+            }
+            while j < right {
+                go_tmp[k] = g_order[j]
+                j = j + 1u64
+                k = k + 1u64
+            }
+            for p in left..right {
+                g_order[p] = go_tmp[p]
+            }
+            left = left + 2u64 * width
+        }
+        width = width * 2u64
+    }
+
+    // Flatten ordered_groups into cache-friendly CSR arrays for zero-alloc B&B.
+    let ord_off = Vec.with_capacity<u64>(ng + 1u64)
+    ord_off.push(0u64)
+    let ord_orig_j = Vec.with_capacity<i32>(p_tot)
+    let ord_val = Vec.with_capacity<f64>(p_tot)
+    let ord_cost = Vec.with_capacity<f64>(p_tot)
+    let ord_mask = Vec.with_capacity<u64>(p_tot)
+    let ord_res_flat = Vec.with_capacity<f64>(p_tot * nr)
+    for d in 0u64..ng {
+        let g = g_order[d]
+        let gb = group_off[g].to_u64()
+        let pg = pruned_j[g].view_of()
+        for pi in 0u64..pg.len() {
+            let oj = pg[pi]
+            let f = gb + oj.to_u64()
+            ord_orig_j.push(oj)
+            ord_val.push(cand_val[f])
+            ord_cost.push(cand_cost[f])
+            ord_mask.push(cand_mask[f])
+            let frb = f * nr
+            for m in 0u64..nr {
+                ord_res_flat.push(cand_res_flat[frb + m])
+            }
+        }
+        ord_off.push(ord_orig_j.len())
+    }
+
+    // Step 5: Exact suffix bounds for depth d..ng-1.
+    let suf_max_val = Vec.filled<f64>(ng + 1u64, 0.0)
+    let suf_min_cost = Vec.filled<f64>(ng + 1u64, 0.0)
+    let suf_min_res = Vec.filled<f64>((ng + 1u64) * nr, 0.0)
+    let d_rev = ng
+    while d_rev > 0u64 {
+        d_rev = d_rev - 1u64
+        let beg = ord_off[d_rev]
+        let end = ord_off[d_rev + 1u64]
+        let max_v = ord_val[beg]
+        let min_c = ord_cost[beg]
+        for ci in (beg + 1u64)..end {
+            if ord_val[ci] > max_v { max_v = ord_val[ci] }
+            if ord_cost[ci] < min_c { min_c = ord_cost[ci] }
+        }
+        suf_max_val[d_rev] = suf_max_val[d_rev + 1u64] + max_v
+        suf_min_cost[d_rev] = suf_min_cost[d_rev + 1u64] + min_c
+        let cur_sb = d_rev * nr
+        let nxt_sb = (d_rev + 1u64) * nr
+        for m in 0u64..nr {
+            let min_r = ord_res_flat[beg * nr + m]
+            for ci in (beg + 1u64)..end {
+                let rv = ord_res_flat[ci * nr + m]
+                if rv < min_r { min_r = rv }
+            }
+            suf_min_res[cur_sb + m] = suf_min_res[nxt_sb + m] + min_r
+        }
+    }
+
+    // Step 6: Solution store, min-heap (when min_hamming == 0), or bounded diverse pool.
+    let use_diverse = min_hamming > 0i32
+    let store = SolStore.new(ng)
+    let heap = Vec.with_capacity<u64>(tk_u)
+    let diverse_pool = Vec.new<u64>()
+    let diverse_selected = Vec.with_capacity<u64>(tk_u)
+    let rank_tmp = Vec.new<u64>()
+    let sort_tmp = Vec.new<u64>()
+    let pool_cap_calc = tk_u * 32u64
+    let pool_cap: u64 = if pool_cap_calc > 1024u64 { pool_cap_calc } else { 1024u64 }
+    let has_cutoff = false
+    let cutoff_val: f64 = -1.0 / 0.0
+    let seed_in_pool = false
+    let seed_sid: u64 = 0u64
+
+    // Record M-HEU primal seed (never dropped even if node_limit hit).
+    if has_seed {
+        let sid = store.alloc(seed_val, seed_cost, seed_orig)
+        seed_sid = sid
+        seed_in_pool = true
+        if !use_diverse {
+            heap.push(sid)
+            let hlast = heap.len() - 1u64
+            heap_sift_up(store, mut heap, hlast)
+            if heap.len() == tk_u {
+                has_cutoff = true
+                cutoff_val = store.vals[heap[0u64]]
+            }
+        } else {
+            diverse_pool.push(sid)
+            diverse_selected.push(sid)
+        }
+    }
+
+    // Step 7: Iterative Branch-and-Bound DFS with zero per-node heap allocations.
+    let chosen_orig = Vec.filled<i32>(ng, 0i32)
+    let stk_val = Vec.filled<f64>(ng + 1u64, 0.0)
+    let stk_cost = Vec.filled<f64>(ng + 1u64, 0.0)
+    let stk_mask = Vec.filled<u64>(ng + 1u64, 0u64)
+    let stk_res = Vec.filled<f64>((ng + 1u64) * nr, 0.0)
+    let stk_ci = Vec.filled<u64>(ng + 1u64, 0u64)
+    let stk_entered = Vec.filled<u8>(ng + 1u64, 0u8)
+
+    let nodes_visited: i32 = 0i32
+    let aborted = false
+    let depth: i64 = 0i64
+
+    while depth >= 0i64 && !aborted {
+        let d = depth.to_u64()
+        if stk_entered[d] == 0u8 {
+            stk_entered[d] = 1u8
+            nodes_visited = nodes_visited + 1i32
+            if nodes_visited > node_limit {
+                aborted = true
+                break
+            }
+            let cur_val = stk_val[d]
+            let cur_cost = stk_cost[d]
+            if has_cutoff && cur_val + suf_max_val[d] < cutoff_val - VAL_EPS {
+                depth = depth - 1i64
+                continue
+            }
+            if has_cost_cap && cur_cost + suf_min_cost[d] > cost_cap + EPS {
+                depth = depth - 1i64
+                continue
+            }
+            let cur_rb = d * nr
+            let res_ok = for m in 0u64..nr {
+                if stk_res[cur_rb + m] + suf_min_res[cur_rb + m] > caps[m] + EPS {
+                    break false
+                }
+            } else {
+                true
+            }
+            if !res_ok {
+                depth = depth - 1i64
+                continue
+            }
+
+            if d == ng {
+                // Leaf: canonical Shewchuk fsum in original group order 0..ng.
+                fsum_buf.clear()
+                for g in 0u64..ng {
+                    let f = group_off[g].to_u64() + chosen_orig[g].to_u64()
+                    fsum_add(mut fsum_buf, cand_cost[f])
+                }
+                let canon_cost = fsum_finish(fsum_buf)
+                let leaf_ok = !has_cost_cap || canon_cost <= cost_cap + EPS
+                if leaf_ok {
+                    for m in 0u64..nr {
+                        fsum_buf.clear()
+                        for g in 0u64..ng {
+                            let f = group_off[g].to_u64() + chosen_orig[g].to_u64()
+                            fsum_add(mut fsum_buf, cand_res_flat[f * nr + m])
+                        }
+                        if fsum_finish(fsum_buf) > caps[m] + EPS {
+                            leaf_ok = false
+                            break
+                        }
+                    }
+                }
+                if leaf_ok {
+                    fsum_buf.clear()
+                    for g in 0u64..ng {
+                        let f = group_off[g].to_u64() + chosen_orig[g].to_u64()
+                        fsum_add(mut fsum_buf, cand_val[f])
+                    }
+                    let canon_val = fsum_finish(fsum_buf)
+
+                    // Every DFS leaf has a unique `chosen_orig`; only the M-HEU seed can duplicate it.
+                    let is_seed_dup = if seed_in_pool && canon_val == seed_val && canon_cost == seed_cost {
+                        for g in 0u64..ng {
+                            if chosen_orig[g] != seed_orig[g] {
+                                break false
+                            }
+                        } else {
+                            true
+                        }
+                    } else {
+                        false
+                    }
+
+                    if !is_seed_dup {
+                        if !use_diverse {
+                            if heap.len() < tk_u {
+                                let sid = store.alloc(canon_val, canon_cost, chosen_orig)
+                                heap.push(sid)
+                                let hlast = heap.len() - 1u64
+                                heap_sift_up(store, mut heap, hlast)
+                                if heap.len() == tk_u {
+                                    has_cutoff = true
+                                    cutoff_val = store.vals[heap[0u64]]
+                                }
+                            } else if sol_better_raw(store, canon_val, canon_cost, chosen_orig, heap[0u64]) {
+                                let evict_sid = heap[0u64]
+                                store.overwrite(evict_sid, canon_val, canon_cost, chosen_orig)
+                                heap_sift_down(store, mut heap, tk_u, 0u64)
+                                cutoff_val = store.vals[heap[0u64]]
+                            }
+                        } else {
+                            let sid = store.alloc(canon_val, canon_cost, chosen_orig)
+                            diverse_pool.push(sid)
+                            if diverse_selected.len() < tk_u {
+                                let far_ok = for pi in 0u64..diverse_selected.len() {
+                                    if sol_hamming_raw(store, chosen_orig, diverse_selected[pi]) < min_hamming {
+                                        break false
+                                    }
+                                } else {
+                                    true
+                                }
+                                if far_ok {
+                                    diverse_selected.push(sid)
+                                    if diverse_selected.len() == tk_u {
+                                        select_diverse_topk(
+                                            store, diverse_pool, tk_u, min_hamming,
+                                            mut rank_tmp, mut sort_tmp, mut diverse_selected,
+                                        )
+                                    }
+                                }
+                            }
+                            if diverse_pool.len() >= pool_cap * 2u64 {
+                                select_diverse_topk(
+                                    store, diverse_pool, tk_u, min_hamming,
+                                    mut rank_tmp, mut sort_tmp, mut diverse_selected,
+                                )
+                                let pn = diverse_pool.len()
+                                sort_sol_ids_best_first(store, mut diverse_pool, pn, mut sort_tmp)
+                                // Mark selected winners and compact to `pool_cap`.
+                                let keep_flag = Vec.filled<u8>(store.vals.len(), 0u8)
+                                for wi in 0u64..diverse_selected.len() {
+                                    keep_flag[diverse_selected[wi]] = 1u8
+                                }
+                                let new_pool = Vec.with_capacity<u64>(pool_cap)
+                                for pi in 0u64..pn {
+                                    let psid = diverse_pool[pi]
+                                    if keep_flag[psid] != 0u8 {
+                                        new_pool.push(psid)
+                                    }
+                                }
+                                for pi in 0u64..pn {
+                                    let psid = diverse_pool[pi]
+                                    if keep_flag[psid] != 0u8 {
+                                        continue
+                                    }
+                                    if new_pool.len() < pool_cap {
+                                        new_pool.push(psid)
+                                        keep_flag[psid] = 2u8
+                                    } else {
+                                        if seed_in_pool && psid == seed_sid {
+                                            seed_in_pool = false
+                                        }
+                                        store.free_ids.push(psid)
+                                    }
+                                }
+                                diverse_pool.clear()
+                                for pi in 0u64..new_pool.len() {
+                                    diverse_pool.push(new_pool[pi])
+                                }
+                            }
+                        }
+                    }
+                }
+                depth = depth - 1i64
+                continue
+            }
+
+            stk_ci[d] = ord_off[d]
+        }
+
+        // Advance candidate loop at depth `d`.
+        let cur_val = stk_val[d]
+        let cur_cost = stk_cost[d]
+        let used_mask = stk_mask[d]
+        let cur_rb = d * nr
+        let next_d = d + 1u64
+        let next_rb = next_d * nr
+        let next_max_v = suf_max_val[next_d]
+        let next_min_c = suf_min_cost[next_d]
+        let orig_g = g_order[d]
+
+        let ci = stk_ci[d]
+        let end_ci = ord_off[next_d]
+        let pushed = false
+
+        while ci < end_ci {
+            let cm = ord_mask[ci]
+            if cm != 0u64 && (used_mask & cm) != 0u64 {
+                ci = ci + 1u64
+                continue
+            }
+            let n_val = cur_val + ord_val[ci]
+            if has_cutoff && n_val + next_max_v < cutoff_val - VAL_EPS {
+                // ordered_groups[d] is sorted by descending value; later choices have <= value.
+                break
+            }
+            let n_cost = cur_cost + ord_cost[ci]
+            if has_cost_cap && n_cost + next_min_c > cost_cap + EPS {
+                ci = ci + 1u64
+                continue
+            }
+            let crb = ci * nr
+            let ok = for m in 0u64..nr {
+                if stk_res[cur_rb + m] + ord_res_flat[crb + m] + suf_min_res[next_rb + m] > caps[m] + EPS {
+                    break false
+                }
+            } else {
+                true
+            }
+            if !ok {
+                ci = ci + 1u64
+                continue
+            }
+            stk_ci[d] = ci + 1u64
+            chosen_orig[orig_g] = ord_orig_j[ci]
+            stk_val[next_d] = n_val
+            stk_cost[next_d] = n_cost
+            stk_mask[next_d] = used_mask | cm
+            for m in 0u64..nr {
+                stk_res[next_rb + m] = stk_res[cur_rb + m] + ord_res_flat[crb + m]
+            }
+            stk_entered[next_d] = 0u8
+            depth = depth + 1i64
+            pushed = true
+            break
+        }
+        if !pushed {
+            depth = depth - 1i64
+        }
+    }
+
+    // Step 8: Emit final sorted (and optionally diverse) top-K results.
+    let final_ids = Vec.with_capacity<u64>(tk_u)
+    if use_diverse {
+        select_diverse_topk(
+            store, diverse_pool, tk_u, min_hamming,
+            mut rank_tmp, mut sort_tmp, mut final_ids,
+        )
+    } else {
+        for i in 0u64..heap.len() {
+            final_ids.push(heap[i])
+        }
+        let fn_len = final_ids.len()
+        sort_sol_ids_best_first(store, mut final_ids, fn_len, mut sort_tmp)
+    }
+
+    let out_cnt = if final_ids.len() < tk_u { final_ids.len() } else { tk_u }
+    for si in 0u64..out_cnt {
+        let sid = final_ids[si]
+        out_values[si] = store.vals[sid]
+        out_costs[si] = store.costs[sid]
+        let sbase = sid * ng
+        let obase = si * ng
+        for g in 0u64..ng {
+            out_indices_flat[obase + g] = store.idxs_flat[sbase + g]
+        }
+    }
+    out_cnt.to_i32()
+}

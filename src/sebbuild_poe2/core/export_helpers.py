@@ -28,7 +28,7 @@ from sebbuild_poe2.core import paths as _P
 from sebbuild_poe2.core.item_model import AUGMENTS, BASES
 
 REF_DIR = _P.REF_DIR
-RESULTS_PATH = _P.MAA_V3_BASELINE_JSON
+RESULTS_PATH = _P.MAA_RESULTS_JSON
 OUT_DIR = _P.MAA_BUILD_ROOT
 POB_DIR = OUT_DIR / "pob2"
 

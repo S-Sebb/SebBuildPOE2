@@ -188,8 +188,8 @@ def test_move_speed_per_frenzy_and_charge_regulation_end_gen() -> None:
     assert ws_yes.max_frenzy_charges == 4
     # 4 * 5% = +20% MS when generator is active (not artificially capped at 3)
     assert math.isclose(ws_yes.move_speed_pct - ws_no.move_speed_pct, 20.0, abs_tol=1e-6)
-    # Charge Regulation counts as an Endurance Charge generator (renamed from Charge Infusion)
-    assert ws_yes.has_endurance_charge_gen
+    # Priority-1: Charge Regulation consumes charges instead of generating Endurance Charges
+    assert not ws_yes.has_endurance_charge_gen
 
 
 def test_eviscerate_perpetual_and_heightened_charges() -> None:
@@ -213,27 +213,45 @@ def test_eviscerate_perpetual_and_heightened_charges() -> None:
 def test_valako_and_defensive_styles_separate_timers_and_no_frenzy_during_eviscerate() -> None:
     sword = _make_weapon("Two Hand Swords")
     evis = sim.EquippedSkill(name="Eviscerate", gem_lv=18, quality=20, role="clear", weapon_sets=frozenset({1}))
-    st_vr = _make_state(items={"Weapon1": sword, "Charm1": cat.make_valakos_roar()}, skills=(evis,))
+    evis_b = sim.EquippedSkill(name="Eviscerate", gem_lv=18, quality=20, role="boss", weapon_sets=frozenset({2}))
+    mana_ring = _make_gear_item(
+        "Ring2", "Gold Ring", "Mana Ring", extra_global={"mana_regen_pct": 1000.0, "mana_flat": 500.0}
+    )
+    lc_ring = _make_gear_item("Ring1", "Gold Ring", "Shift Ring", extra_global={"phys_taken_as_light": 30.0})
+    st_vr_noshift = _make_state(
+        items={"Weapon1": sword, "Ring2": mana_ring, "Charm1": cat.make_valakos_roar()}, skills=(evis, evis_b)
+    )
+    st_vr = _make_state(
+        items={"Weapon1": sword, "Ring1": lc_ring, "Ring2": mana_ring, "Charm1": cat.make_valakos_roar()},
+        skills=(evis, evis_b),
+    )
     st_ds = _make_state(
-        items={"Weapon1": sword},
-        skills=(evis,),
+        items={"Weapon1": sword, "Ring2": mana_ring},
+        skills=(evis, evis_b),
         asc_nodes=(sim.NODE_DEFENSIVE_STYLES,),
         asc_choices={sim.NODE_DEFENSIVE_STYLES: "25284"},
     )
     st_both = _make_state(
-        items={"Weapon1": sword, "Charm1": cat.make_valakos_roar()},
-        skills=(evis,),
+        items={"Weapon1": sword, "Ring1": lc_ring, "Ring2": mana_ring, "Charm1": cat.make_valakos_roar()},
+        skills=(evis, evis_b),
         asc_nodes=(sim.NODE_DEFENSIVE_STYLES,),
         asc_choices={sim.NODE_DEFENSIVE_STYLES: "25284"},
     )
+    assert sim.has_frenzy_charge_generator(st_vr_noshift)
     assert sim.has_frenzy_charge_generator(st_vr)
     assert sim.has_frenzy_charge_generator(st_ds)
+    # Priority-1 Valako's Roar only triggers on Lightning hits -> NO reliable Boss frenzy without phys->light shift.
+    r_vr_ns = sim.evaluate_build_state(st_vr_noshift, relax_attrs=True)
+    assert r_vr_ns.boss.charge_reg_frenzy_uptime == 0.0
+    assert r_vr_ns.boss.dps == 0.0
+    assert r_vr_ns.clear.dps > 0.0
+    # With phys->light shift, 4.0s Defensive Styles cadence beats 10.0s Valako's Roar, and both together stack!
     r_vr = sim.evaluate_build_state(st_vr, relax_attrs=True)
     r_ds = sim.evaluate_build_state(st_ds, relax_attrs=True)
     r_both = sim.evaluate_build_state(st_both, relax_attrs=True)
-    # 4.0s Defensive Styles cadence yields higher DPS than 10.0s Valako's Roar, and both together stack!
-    assert r_ds.boss.dps >= r_vr.boss.dps
-    assert r_both.boss.dps >= r_ds.boss.dps
+    assert r_vr.boss.dps > 0.0
+    assert r_ds.boss.dps > r_vr.boss.dps
+    assert r_both.boss.dps > r_ds.boss.dps
 
 
 def test_combat_frenzy_cd_pin_electrocute_and_snipers_mark_eternal_mark() -> None:
@@ -288,9 +306,9 @@ def test_combat_frenzy_cd_pin_electrocute_and_snipers_mark_eternal_mark() -> Non
     # Normal Q20: base 6.1s CD, +10% extra charge (+30% Charge Profusion I = 40%)
     assert s_lv20_norm is not None and math.isclose(s_lv20_norm["cf_cd_s"], 6.1, abs_tol=1e-6)
     assert math.isclose(s_lv20_norm["cf_extra_pct"], 40.0, abs_tol=1e-6)
-    # Gemling Alternate Q20: -1.0s CD (5.1s), no extra-charge quality bonus (30% Charge Profusion I only)
+    # Gemling Alternate Q20: -1.0s CD (5.1s), additive extra-charge quality (10% base Q20 + 30% Charge Profusion I = 40%)
     assert s_lv20_alt is not None and math.isclose(s_lv20_alt["cf_cd_s"], 5.1, abs_tol=1e-6)
-    assert math.isclose(s_lv20_alt["cf_extra_pct"], 30.0, abs_tol=1e-6)
+    assert math.isclose(s_lv20_alt["cf_extra_pct"], 40.0, abs_tol=1e-6)
 
     # Pin triggers Combat Frenzy even without Freeze!
     st_pin = _make_state(items={"Weapon1": sword}, skills=(atk_pin, cf_lv20_q20_norm))
@@ -342,9 +360,13 @@ def test_weapon_gates_rending_dash_cull_the_weak_and_greentusk_engage() -> None:
     assert sim.has_frenzy_charge_generator(_make_state(items={"Weapon1": spear}, skills=(ctw,)))
     assert not sim.has_frenzy_charge_generator(_make_state(items={"Weapon1": sword}, skills=(ctw,)))
 
-    # Engage + Greentusk counts as generator
+    # Engage + Off-hand Greentusk paired with a legal main-hand 1H weapon counts as generator
+    sword_1h = _make_weapon("One Hand Swords", slot="Weapon3")
     assert sim.has_frenzy_charge_generator(
-        _make_state(items={"Weapon1": sword, "Offhand3": cat.make_greentusk(slot="Offhand3")}, skills=(eng,))
+        _make_state(
+            items={"Weapon1": sword, "Weapon3": sword_1h, "Offhand3": cat.make_greentusk(slot="Offhand3")},
+            skills=(eng,),
+        )
     )
     assert not sim.has_frenzy_charge_generator(_make_state(items={"Weapon1": sword}, skills=(eng,)))
 
@@ -401,7 +423,10 @@ def test_pure_brutality_silas_hunger_and_empowered_determination() -> None:
         weapon_sets=frozenset({1, 2}),
     )
     emp_ring = _make_gear_item(
-        "Ring1", "Gold Ring", "Emp Ring", extra_global={"inc_empowered": 100.0, "extra_fire": 50.0}
+        "Ring1",
+        "Gold Ring",
+        "Emp Ring",
+        extra_global={"inc_empowered": 100.0, "extra_fire": 50.0, "phys_taken_as_light": 30.0},
     )
     st_silas = _make_state(
         items={"Weapon1": sword, "Ring1": emp_ring, "Charm1": cat.make_valakos_roar()}, skills=(sk_silas,)
@@ -480,12 +505,13 @@ def test_volatile_shades_explosion_on_expiry_and_ws3_engage_parried() -> None:
         > sim.evaluate_build_state(st_plain, relax_attrs=True).boss.dps
     )
 
-    # WS3 Engage + Greentusk triggers parried_until and grants 1 Frenzy Charge
+    # WS3 Engage + dual Greentusk triggers parried_until and grants >= 1 Frenzy Charge
     sword_1h = _make_weapon("One Hand Swords", slot="Weapon1")
+    gt_mh = cat.make_greentusk(slot="Weapon3")
     gt = cat.make_greentusk(slot="Offhand3")
     eng = sim.EquippedSkill(name="Engage", gem_lv=18, role="utility", weapon_sets=frozenset({3}))
     cyc = sim.EquippedSkill(name="Cyclone", gem_lv=18, role="boss", weapon_sets=frozenset({1}))
-    st_eng = _make_state(items={"Weapon1": sword_1h, "Offhand3": gt}, skills=(cyc, eng))
+    st_eng = _make_state(items={"Weapon1": sword_1h, "Weapon3": gt_mh, "Offhand3": gt}, skills=(cyc, eng))
     ws1 = sim.resolve_character_stats(st_eng, 1)
     ws3 = sim.resolve_character_stats(st_eng, 3)
     s_eng = sim._select_timeline_skills(st_eng, ws1, sim._monster_for_context(_make_stage(), "boss"), "boss", 24.0, ws3)

@@ -8,12 +8,8 @@ combination (``core.jewel_engine.VERIFIED_JEWEL_MARKET_EVIDENCE`` is currently e
 
 from __future__ import annotations
 
-import json
-
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import paths as P
-from sebbuild_poe2.core import stage_export as se
-from sebbuild_poe2.core import tree_opt_helpers as toh
 from sebbuild_poe2.core import validators as val
 
 
@@ -96,56 +92,15 @@ def test_audited_obtainable_jewel_families_pass_obtainability():
         assert je.is_jewel_obtainable(jw, geom=geom)
 
 
-def test_generators_optimizer_and_compete_megalomaniac_never_emit_unverified_megalomaniac():
-    geom = je.get_default_geometry()
-    sid = _sample_socket(geom)
-
-    # Core generator
-    spec = toh.JewelProfileSpec(
-        rare_base_types=("Sapphire",),
-        rare_prefix_keys=("inc_es",),
-        megalomaniac_notable_tuples=(("Blazing Arms", "Unexpected Finesse"), ("Patient Barrier", "Silent Steps")),
-    )
-    gen = toh.generate_jewel_candidates("chase", [sid], spec, geom=geom)
-    assert all(not isinstance(j, je.MegalomaniacJewel) for j in gen[sid])
-
-    # Core optimizer refuses unverified Megalomaniac even if it scores higher
-    rare = gen[sid][0]
-    mega = je.MegalomaniacJewel(("Blazing Arms", "Unexpected Finesse"), sid)
-    res = toh.optimize_jewel_loadout(
-        {sid: [mega, rare]},
-        "chase",
-        [sid],
-        eval_fn=lambda combo: 9999.0 if isinstance(combo[0], je.MegalomaniacJewel) else 10.0,
-        geom=geom,
-    )
-    assert res.jewels == (rare,)
-
-    # compete_megalomaniac short-circuits without calling evaluate when evidence is empty
-    called = False
-
-    def _fail_eval(opts):
-        nonlocal called
-        called = True
-        return [1.0 for _ in opts]
-
-    ranked, count = toh.compete_megalomaniac(mega, (), _fail_eval, lambda _: 2.0, 100.0)
-    assert ranked == [] and count == 0 and not called
-
-
 def test_committed_results_contain_no_unobtainable_jewels():
-    geom = je.get_default_geometry()
-    inv_res = json.loads(P.INVOKER_RESULTS_JSON.read_text())["v8_2_nested"]
-    for tier in ("early", "mid", "late", "chase"):
-        for raw in inv_res[tier].get("jewel_loadout") or ():
-            jw = se.deserialize_jewel(raw)
-            assert je.is_jewel_obtainable(jw, geom=geom), f"Invoker {tier} contains unobtainable jewel: {raw}"
+    from sebbuild_poe2.unified import optimizer as opt
 
-    maa_res = json.loads(P.MAA_RESULTS_JSON.read_text())
-    for tier in ("early", "mid", "late", "chase"):
-        for raw in (maa_res[tier].get("jewel_summary") or {}).get("jewels") or ():
-            jw = se.deserialize_jewel(raw)
-            assert je.is_jewel_obtainable(jw, geom=geom), f"MAA {tier} contains unobtainable jewel: {raw}"
+    geom = je.get_default_geometry()
+    for label, path in (("Chayula", P.CHAYULA_RESULTS_JSON), ("MAA", P.MAA_RESULTS_JSON)):
+        ubr = opt.UnifiedBuildResults.load_json(path)
+        for tier in ("early", "mid", "late", "chase"):
+            for jw in (ubr.stage(tier).state.jewels or {}).values():
+                assert je.is_jewel_obtainable(jw, geom=geom), f"{label} {tier} contains unobtainable jewel: {jw!r}"
 
 
 def test_verified_exact_roll_price_overrides_generic_estimate():

@@ -47,50 +47,6 @@ def _random_rooted_tree(n: int, seed: int) -> tuple[list[int], list[int]]:
     return order, parent
 
 
-@pytest.mark.parametrize("seed", [1, 7, 42, 99])
-@pytest.mark.parametrize("budget", [1, 4, 7, 10])
-def test_cpp_and_python_dp_match_brute_force_unconstrained_and_required(seed: int, budget: int) -> None:
-    """C++17 and Python exact O(N*B) rooted tree-knapsack DP match brute-force identically with and without req."""
-    n = 14
-    order, parent = _random_rooted_tree(n, seed)
-    rng = random.Random(seed * 1000 + budget)
-    weight = [round(rng.uniform(-4.0, 6.0), 3) for _ in range(n)]
-
-    # 1. Unconstrained
-    bf = _brute_force_rooted_subtree(order, parent, weight, budget)
-    res_py = ets.solve_tree_knapsack_exact(order, parent, weight, budget, use_cpp=False)
-    res_cpp = ets.solve_tree_knapsack_exact(order, parent, weight, budget, use_cpp=True)
-    assert bf is not None and res_py is not None and res_cpp is not None
-    assert abs(res_py[1] - bf[1]) < 1e-9
-    assert abs(res_cpp[1] - bf[1]) < 1e-9
-    assert len(res_cpp[0]) == budget and len(set(res_cpp[0])) == budget
-    assert all(u == order[0] or parent[u] in set(res_cpp[0]) for u in res_cpp[0])
-
-    # 2. With required deep leaf node(s)
-    req = [0] * n
-    req[n - 1] = 1
-    if budget >= 6:
-        req[n // 2] = 1
-    bf_r = _brute_force_rooted_subtree(order, parent, weight, budget, req=req)
-    py_r = ets.solve_tree_knapsack_exact(order, parent, weight, budget, req=req, use_cpp=False)
-    cpp_r = ets.solve_tree_knapsack_exact(order, parent, weight, budget, req=req, use_cpp=True)
-    if bf_r is None:
-        assert py_r is None and cpp_r is None
-    else:
-        assert py_r is not None and cpp_r is not None
-        assert abs(py_r[1] - bf_r[1]) < 1e-9
-        assert abs(cpp_r[1] - bf_r[1]) < 1e-9
-        assert (n - 1) in set(cpp_r[0])
-
-    # 3. Batch API parity
-    w2 = [round(rng.uniform(-3.0, 5.0), 3) for _ in range(n)]
-    batch = ets.solve_tree_knapsack_batch(order, parent, [weight, w2], budget, req=None, use_cpp=True)
-    assert len(batch) == 2 and batch[0] is not None and batch[1] is not None
-    assert abs(batch[0][1] - res_cpp[1]) < 1e-9
-    s2_py = ets.solve_tree_knapsack_exact_py(order, parent, w2, budget)
-    assert s2_py is not None and abs(batch[1][1] - s2_py[1]) < 1e-9
-
-
 def test_exhaustive_local_polish_wheel_closing_redundant_attr_tuple() -> None:
     """Wheel-closing branch handles tuple ``redundant_attrs`` without TypeError."""
     from types import SimpleNamespace

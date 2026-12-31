@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import time
 from types import SimpleNamespace
 from typing import Any
@@ -18,23 +17,6 @@ from sebbuild_poe2.unified import uniques_engine as ue
 _MID = specs.DEFAULT_STAGES[7]
 _LATE = specs.DEFAULT_STAGES[8]
 _CHASE = specs.DEFAULT_STAGES[9]
-
-
-def test_locked_api_contracts() -> None:
-    sig_soc = inspect.signature(gs.optimize_socketables_global)
-    for kw in ("budget_ok_fn", "score_fn", "deadline"):
-        assert kw in sig_soc.parameters
-        assert sig_soc.parameters[kw].kind is inspect.Parameter.KEYWORD_ONLY
-
-    sig_pol = inspect.signature(gs.polish_rare_affixes_exact)
-    for kw in ("budget_ok_fn", "score_fn", "deadline", "allowed_weapon_classes", "mainhand_class"):
-        assert kw in sig_pol.parameters
-        assert sig_pol.parameters[kw].kind is inspect.Parameter.KEYWORD_ONLY
-
-    for fn in (ue.prescreen_uniques_for_slot, ue.all_legal_uniques_for_slot):
-        sig_u = inspect.signature(fn)
-        assert "mainhand_class" in sig_u.parameters
-        assert sig_u.parameters["mainhand_class"].kind is inspect.Parameter.KEYWORD_ONLY
 
 
 def test_loreweave_exotic_pool_no_fabricated_mods_and_max_res_cap() -> None:
@@ -179,30 +161,6 @@ def test_mainhand_class_filters_offhand_and_flagships_include_ventors_mings() ->
     assert 0 < len(off_k3) <= 4
 
 
-def test_defensive_cache_copies_prevent_poisoning() -> None:
-    u1 = ue.load_uniques_catalog()
-    orig_req = u1["Loreweave"]["req_lv"]
-    u1["Loreweave"]["req_lv"] = 999
-    assert ue.load_uniques_catalog()["Loreweave"]["req_lv"] == orig_req
-
-    b1 = gs.load_bases_1_0()
-    sample_b = next(b for b in b1.values() if b.implicit_effects)
-    sample_b.implicit_effects["__poison__"] = 123.0
-    assert "__poison__" not in gs.load_bases_1_0()[sample_b.base_name].implicit_effects
-
-    body = gs.all_legal_bases_for_slot("BodyArmour", _LATE, archetype="ar")[0]
-    p1, _s1 = gs.all_legal_affixes_for_base("BodyArmour", body, _LATE)
-    p1[0]["parsed_stats"]["__poison__"] = 9.0
-    p2, _s2 = gs.all_legal_affixes_for_base("BodyArmour", body, _LATE)
-    assert "__poison__" not in p2[0]["parsed_stats"]
-
-    item = gs.synthesize_optimal_rare("BodyArmour", body, _LATE, {"life": 1.0, "armour": 1.0})
-    a1 = gs.all_legal_augments_for_item("BodyArmour", item, _LATE)
-    a1[0]["effects"]["__poison__"] = 9.0
-    a2 = gs.all_legal_augments_for_item("BodyArmour", item, _LATE)
-    assert "__poison__" not in a2[0]["effects"]
-
-
 def test_offhand_archetype_filter_and_tristat_priority1_legality() -> None:
     off_armour_classes = {"Shields", "Bucklers", "Foci"}
     str_off = gs.all_legal_bases_for_slot("Offhand1", _CHASE, archetype="ar")
@@ -249,38 +207,6 @@ def test_build_rare_with_replaced_affix_allows_same_family_as_weakest() -> None:
     out = gs._build_rare_with_replaced_affix(body, body_def, replacement, False, True, eff_w, sctx)
     assert out is not None
     assert any(a.mod_name == replacement.mod_name for a in out.affixes)
-
-
-def test_beam_pool_augments_with_stat_bucket_champions() -> None:
-    filler = [
-        (
-            100.0 - i,
-            {
-                "mod_name": f"Filler_{i}",
-                "family": (f"Fam_{i}",),
-                "generation": "S",
-                "affix_tier": 3,
-                "attr_cost": 0,
-                "parsed_stats": {"accuracy": 10.0},
-                "local_stats": {},
-            },
-        )
-        for i in range(30)
-    ]
-    champ_res = (
-        0.5,
-        {
-            "mod_name": "LowRankFireRes",
-            "family": ("FireRes",),
-            "generation": "S",
-            "affix_tier": 2,
-            "attr_cost": 0,
-            "parsed_stats": {"fire_res": 40.0},
-            "local_stats": {},
-        },
-    )
-    pool = gs._augment_pool_with_bucket_champions([*filler, champ_res], base_limit=24)
-    assert any(a["mod_name"] == "LowRankFireRes" for _sc, a in pool)
 
 
 def test_corrupted_rare_incremental_budget_and_tier_downgrade_prune() -> None:

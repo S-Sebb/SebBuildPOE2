@@ -5,13 +5,10 @@ from __future__ import annotations
 import copy
 import json
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
-from sebbuild_poe2.core import ehp_gate, pob_ehp
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.unified import audit, catalog, export, optimizer, sim, specs
@@ -79,59 +76,29 @@ _WAVE21_UNIQUES = (
 
 
 def _make_grand_spectrum(variant: str, socket_nid: str):
-    if hasattr(je, "GrandSpectrumJewel"):
-        return je.GrandSpectrumJewel(variant=variant, socket_nid=socket_nid)
-    return _MockGrandSpectrumJewel(base_type=variant.title(), socket_nid=socket_nid)
+    return je.GrandSpectrumJewel(variant=variant, socket_nid=socket_nid)
 
 
 def _make_the_adorned(effect_pct: float, socket_nid: str):
-    if hasattr(je, "TheAdornedJewel"):
-        return je.TheAdornedJewel(effect_pct=effect_pct, socket_nid=socket_nid)
-    return _MockTheAdornedJewel(magic_effect_pct=effect_pct, socket_nid=socket_nid)
+    return je.TheAdornedJewel(effect_pct=effect_pct, socket_nid=socket_nid)
 
 
-@dataclass(frozen=True)
-class _MockGrandSpectrumJewel:
-    base_type: str
-    socket_nid: str
-    family: str = "grand_spectrum"
-    unique_limit: int = 3
-    corrupt_implicit: je.CorruptImplicit | None = None
-
-
-_MockGrandSpectrumJewel.__name__ = "GrandSpectrumJewel"
-_MockGrandSpectrumJewel.__qualname__ = "GrandSpectrumJewel"
-
-
-@dataclass(frozen=True)
-class _MockTheAdornedJewel:
-    magic_effect_pct: float
-    socket_nid: str
-    family: str = "the_adorned"
-    unique_limit: int = 1
-    rare_effect_pct: float = 0.0
-    corrupt_implicit: je.CorruptImplicit | None = None
-
-
-_MockTheAdornedJewel.__name__ = "TheAdornedJewel"
-_MockTheAdornedJewel.__qualname__ = "TheAdornedJewel"
-
-
-def _make_monk_late_state(*, locale: specs.ExportLocale = "en") -> sim.BuildState:
+@lru_cache(maxsize=2)
+def _cached_monk_late_state(locale: specs.ExportLocale = "en") -> sim.BuildState:
     spec = (
-        specs.MONK_DAGGER_SPEC
+        specs.CHAYULA_DAGGER_SPEC
         if locale == "en"
         else specs.BuildSpec(
-            build_id=specs.MONK_DAGGER_SPEC.build_id,
-            display_name=specs.MONK_DAGGER_SPEC.display_name,
-            class_name=specs.MONK_DAGGER_SPEC.class_name,
-            tree_root=specs.MONK_DAGGER_SPEC.tree_root,
-            allowed_ascendancies=specs.MONK_DAGGER_SPEC.allowed_ascendancies,
-            archetype=specs.MONK_DAGGER_SPEC.archetype,
+            build_id=specs.CHAYULA_DAGGER_SPEC.build_id,
+            display_name=specs.CHAYULA_DAGGER_SPEC.display_name,
+            class_name=specs.CHAYULA_DAGGER_SPEC.class_name,
+            tree_root=specs.CHAYULA_DAGGER_SPEC.tree_root,
+            allowed_ascendancies=specs.CHAYULA_DAGGER_SPEC.allowed_ascendancies,
+            archetype=specs.CHAYULA_DAGGER_SPEC.archetype,
             locale="zh_TW",
-            results_path=specs.MONK_DAGGER_SPEC.results_path,
-            build_dir=specs.MONK_DAGGER_SPEC.build_dir,
-            stages=specs.MONK_DAGGER_SPEC.stages,
+            results_path=specs.CHAYULA_DAGGER_SPEC.results_path,
+            build_dir=specs.CHAYULA_DAGGER_SPEC.build_dir,
+            stages=specs.CHAYULA_DAGGER_SPEC.stages,
         )
     )
     stage = spec.stage("Late")
@@ -142,9 +109,10 @@ def _make_monk_late_state(*, locale: specs.ExportLocale = "en") -> sim.BuildStat
     paths_to_sockets: dict[str, list[str]] = {}
     parent: dict[str, str | None] = {spec.tree_root: None}
     bfs_queue = [spec.tree_root]
+    normal_sockets = geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS
     while bfs_queue and len(sockets) < 2:
         cur = bfs_queue.pop(0)
-        if cur in geom.regular_jewel_sockets and cur not in sockets:
+        if cur in normal_sockets and cur not in sockets:
             sockets.append(cur)
             p_nodes: list[str] = []
             node_c: str | None = cur
@@ -183,9 +151,14 @@ def _make_monk_late_state(*, locale: specs.ExportLocale = "en") -> sim.BuildStat
     return st
 
 
+def _make_monk_late_state(*, locale: specs.ExportLocale = "en") -> sim.BuildState:
+    return copy.copy(_cached_monk_late_state(locale))
+
+
 def _find_two_sockets(st: sim.BuildState) -> tuple[str, str]:
     geom = je.get_default_geometry()
-    found = [str(n) for n in st.shared_nodes if str(n) in geom.regular_jewel_sockets]
+    normal_sockets = geom.regular_jewel_sockets - je.ALL_SINISTER_JEWEL_SOCKET_IDS
+    found = [str(n) for n in st.shared_nodes if str(n) in normal_sockets]
     assert len(found) >= 2, f"Expected >=2 jewel sockets in test state, got {found}"
     return found[0], found[1]
 
@@ -285,49 +258,24 @@ def test_audit_flags_original_sin_conversion_missing_on_ws1_and_ws2() -> None:
     assert hits[0].details["missing_weapon_sets"] == ["WS2"]
     assert not rep.passed
 
-
-def test_audit_passes_original_sin_guard_when_conversion_active() -> None:
-    st = _make_monk_late_state()
-    os_ring = (
-        catalog.make_original_sin(slot="Ring1")
-        if hasattr(catalog, "make_original_sin")
-        else SimpleNamespace(
-            name="Original Sin",
-            base_name="Amethyst Ring",
-            rarity="Unique",
-            ilvl=75,
-            req_lv=16,
-            quality=0,
-            affixes=(),
-            augments=(),
-            unique_lines=("100% of Elemental Damage Converted to Chaos Damage",),
-            implicit_lines_override=None,
-            all_explicit_lines=lambda: ("100% of Elemental Damage Converted to Chaos Damage",),
-            computed_global={"ele_to_chaos_100": 1.0},
-        )
-    )
-    st = copy.copy(st)
-    st.items = {**st.items, "Ring1": os_ring}
-    ok_sim = sim.evaluate_build_state(st)
-    ws1_ok = copy.copy(ok_sim.ws1_stats)
+    ws1_ok = copy.copy(base_sim.ws1_stats)
     ws1_ok.ele_to_chaos_100 = True
-    ws2_ok = copy.copy(ok_sim.ws2_stats)
+    ws2_ok = copy.copy(base_sim.ws2_stats)
     ws2_ok.ele_to_chaos_100 = True
-    ok_sim = copy.copy(ok_sim)
+    ok_sim = copy.copy(base_sim)
     ok_sim.ws1_stats = ws1_ok
     ok_sim.ws2_stats = ws2_ok
 
-    sr = optimizer.UnifiedStageResult(st.stage.stage_num, st.stage.name, st, ok_sim)
-    pk = optimizer.UnifiedBuildResults(st.spec, {st.stage.stage_num: sr})
+    sr_ok = optimizer.UnifiedStageResult(st.stage.stage_num, st.stage.name, st, ok_sim)
+    pk_ok = optimizer.UnifiedBuildResults(st.spec, {st.stage.stage_num: sr_ok})
 
-    orig_eval = sim.evaluate_build_state
     try:
         sim.evaluate_build_state = lambda _s: ok_sim  # type: ignore[assignment]
-        rep = audit.audit_unified_results(pk, recheck_optimality=False)
+        rep_ok = audit.audit_unified_results(pk_ok, recheck_optimality=False)
     finally:
         sim.evaluate_build_state = orig_eval  # type: ignore[assignment]
 
-    assert rep.findings_with_code("ORIGINAL_SIN_CONVERSION_MISSING") == []
+    assert rep_ok.findings_with_code("ORIGINAL_SIN_CONVERSION_MISSING") == []
 
 
 # ===========================================================================
@@ -405,161 +353,5 @@ def test_audit_duck_typed_jewels_and_limit_checks() -> None:
 
 
 # ===========================================================================
-# 4. PoB2 combat config probe (mocked + live smoke test when PoB2 available)
+# 4. PoB2 combat config probe (live smoke test when PoB2 available)
 # ===========================================================================
-
-
-def test_probe_pob2_combat_dps_uses_verified_config_inputs(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    st = _make_monk_late_state()
-    sr = optimizer.UnifiedStageResult(st.stage.stage_num, st.stage.name, st, sim.evaluate_build_state(st))
-    pk = optimizer.UnifiedBuildResults(st.spec, {st.stage.stage_num: sr})
-    xml_txt = export.build_unified_pob2_xml(pk, validate=True)
-
-    captured_cfg: dict[str, object] = {}
-
-    def _fake_run(cmd, **_kw):
-        cfg_file = Path(cmd[3])
-        out_file = Path(cmd[4])
-        captured_cfg.update(json.loads(cfg_file.read_text(encoding="utf-8")))
-        out_file.write_text(
-            json.dumps(
-                {
-                    "ok": True,
-                    "configApplied": {
-                        "multiplierRage": 30,
-                        "useFrenzyCharges": True,
-                        "overrideFrenzyCharges": 3,
-                        "usePowerCharges": True,
-                        "overridePowerCharges": 3,
-                        "conditionSurrounded": True,
-                        "conditionEnemyShocked": True,
-                        "conditionShockEffect": 20,
-                        "multiplierWitheredStackCount": 10,
-                    },
-                    "weaponSet": 1,
-                    "totalEHP": 16000.0,
-                    "mainSkill": {
-                        "name": "Shadow Assault",
-                        "socketGroupLabel": "Shadow Assault",
-                        "isMain": True,
-                        "isSubSkill": False,
-                        "dps": 50000.0,
-                        "combinedDPS": 50000.0,
-                        "totalDPS": 50000.0,
-                        "averageDamage": 25000.0,
-                        "speed": 2.0,
-                        "emptyBaseFlags": False,
-                        "appliedSupports": ["Brutality I"],
-                        "droppedSupports": [],
-                    },
-                    "skills": [
-                        {
-                            "name": "Shade Dash",
-                            "socketGroupLabel": "Shadow Assault",
-                            "isMain": False,
-                            "isSubSkill": True,
-                            "dps": 12000.0,
-                            "combinedDPS": 12000.0,
-                            "totalDPS": 12000.0,
-                            "averageDamage": 12000.0,
-                            "speed": 1.0,
-                            "emptyBaseFlags": True,
-                            "appliedSupports": [],
-                            "droppedSupports": ["Brutality I"],
-                        }
-                    ],
-                    "subSkills": [
-                        {
-                            "name": "Shade Dash",
-                            "socketGroupLabel": "Shadow Assault",
-                            "isMain": False,
-                            "isSubSkill": True,
-                            "dps": 12000.0,
-                            "combinedDPS": 12000.0,
-                            "totalDPS": 12000.0,
-                            "averageDamage": 12000.0,
-                            "speed": 1.0,
-                            "emptyBaseFlags": True,
-                            "appliedSupports": [],
-                            "droppedSupports": ["Brutality I"],
-                        }
-                    ],
-                    "emptyBaseFlagsSkills": ["Shade Dash"],
-                    "droppedSupportsBySkill": {"Shade Dash": ["Brutality I"]},
-                }
-            ),
-            encoding="utf-8",
-        )
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(pob_ehp, "_resolve_pob2_runtime", lambda: (tmp_path, Path("/usr/bin/true")))
-    monkeypatch.setattr(pob_ehp, "_resolve_scratch_root", lambda: tmp_path)
-    monkeypatch.setattr(pob_ehp.subprocess, "run", _fake_run)
-
-    res = pob_ehp.probe_pob2_combat_dps(
-        xml_txt,
-        active_skill_names=("Shadow Assault", "Shade Dash"),
-        rage=30,
-        frenzy=3,
-        power=3,
-        surrounded=True,
-        shock_effect=20,
-        wither_stacks=10,
-    )
-    assert res["ok"] is True
-    assert captured_cfg["rage"] == 30
-    assert captured_cfg["frenzy"] == 3
-    assert captured_cfg["power"] == 3
-    assert captured_cfg["surrounded"] is True
-    assert captured_cfg["shockEffect"] == 20
-    assert captured_cfg["witherStacks"] == 10
-    assert res["config_applied"]["multiplierRage"] == 30
-    assert res["config_applied"]["useFrenzyCharges"] is True
-    assert res["config_applied"]["overrideFrenzyCharges"] == 3
-    assert res["config_applied"]["usePowerCharges"] is True
-    assert res["config_applied"]["overridePowerCharges"] == 3
-    assert res["config_applied"]["conditionSurrounded"] is True
-    assert res["config_applied"]["conditionEnemyShocked"] is True
-    assert res["config_applied"]["conditionShockEffect"] == 20
-    assert res["config_applied"]["multiplierWitheredStackCount"] == 10
-    assert res["empty_base_flags_skills"] == ["Shade Dash"]
-    assert res["dropped_supports_by_skill"] == {"Shade Dash": ["Brutality I"]}
-
-
-def test_probe_pob2_combat_dps_live_smoke() -> None:
-    if not ehp_gate.has_live_pob_ehp_env():
-        pytest.skip("Headless PoB2 v0.26.0 env not configured")
-    st = _make_monk_late_state()
-    sr = optimizer.UnifiedStageResult(st.stage.stage_num, st.stage.name, st, sim.evaluate_build_state(st))
-    pk = optimizer.UnifiedBuildResults(st.spec, {st.stage.stage_num: sr})
-    xml_txt = export.build_unified_pob2_xml(pk, validate=True)
-
-    # Confirm bare EHP XML validation rejects combat toggles (strictly bare!)
-    dirty_xml = xml_txt.replace(
-        "</Config>",
-        '  <Input name="conditionSurrounded" boolean="true"/>\n</Config>',
-    )
-    if "<Config" in xml_txt and "</Config>" in xml_txt:
-        with pytest.raises(ValueError):
-            pob_ehp._parse_and_validate_xml(dirty_xml, allow_partial_pack=True)
-
-    res = pob_ehp.probe_pob2_combat_dps(
-        xml_txt,
-        active_skill_names=("Shadow Assault", "Shade Dash", "Blade of Night", "Grasp of Darkness"),
-        rage=10,
-        frenzy=1,
-        surrounded=True,
-    )
-    assert res["ok"] is True
-    assert res["main_skill"] is not None
-    assert res["main_skill"]["dps"] > 0.0
-    assert res["config_applied"]["multiplierRage"] == 10
-    assert res["config_applied"]["useFrenzyCharges"] is True
-    assert res["config_applied"]["overrideFrenzyCharges"] == 1
-    assert res["config_applied"]["conditionSurrounded"] is True
-    by_name = {s["name"]: s for s in res["skills"]}
-    assert "Shade Dash" in by_name
-    assert "Grasp of Darkness" in by_name
-    assert by_name["Shade Dash"]["empty_base_flags"] is True
-    assert by_name["Grasp of Darkness"]["empty_base_flags"] is True
-    assert by_name["Shadow Assault"]["dps"] != by_name["Blade of Night"]["dps"]

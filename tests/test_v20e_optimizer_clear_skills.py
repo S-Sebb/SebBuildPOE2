@@ -13,26 +13,21 @@ from sebbuild_poe2.unified import uniques_engine as ue
 
 
 @pytest.mark.parametrize("stage_name", ["Act 2", "Mid"])
-def test_maa_cyclone_clear_skill(stage_name: str) -> None:
-    spec = specs.MAA_SWORD_SPEC
-    stage = spec.stage(stage_name)
-    res = opt.optimize_stage(spec, stage, config=opt.OptimizerConfig.fast())
+def test_maa_cyclone_clear_skill(stage_name: str, unified_maa_fast_results: opt.UnifiedBuildResults) -> None:
+    res = unified_maa_fast_results.stage(stage_name)
     assert res.sim.legal, f"{stage_name} illegal: {res.sim.violations}"
     clr = sim._select_primary_skill(res.state, "clear", 1)
     assert clr is not None
     assert clr.name == "Cyclone"
 
 
-def test_maa_late_clear_and_boss_skill_limits() -> None:
-    spec = specs.MAA_SWORD_SPEC
-    cfg = opt.OptimizerConfig.fast()
-    mid = opt.optimize_stage(spec, spec.stage("Mid"), config=cfg)
+def test_maa_late_clear_and_boss_skill_limits(unified_maa_fast_results: opt.UnifiedBuildResults) -> None:
+    mid = unified_maa_fast_results.stage("Mid")
     assert mid.sim.legal, f"Mid illegal: {mid.sim.violations}"
     mid_clr = sim._select_primary_skill(mid.state, "clear", 1)
     assert mid_clr is not None and mid_clr.name == "Cyclone"
 
-    stage = spec.stage("Late")
-    res = opt.optimize_stage(spec, stage, prev_result=mid, config=cfg)
+    res = unified_maa_fast_results.stage("Late")
     assert res.sim.legal, f"Late illegal: {res.sim.violations}"
     clr = sim._select_primary_skill(res.state, "clear", 1)
     boss = sim._select_primary_skill(res.state, "boss", 2)
@@ -42,10 +37,10 @@ def test_maa_late_clear_and_boss_skill_limits() -> None:
         assert sim.has_frenzy_charge_generator(res.state)
 
 
-def test_monk_late_bans_shadow_assault_clear_only() -> None:
-    spec = specs.MONK_DAGGER_SPEC
+def test_monk_late_bans_shadow_assault_clear_only(unified_monk_fast_results: opt.UnifiedBuildResults) -> None:
+    spec = specs.CHAYULA_DAGGER_SPEC
     stage = spec.stage("Late")
-    res = opt.optimize_stage(spec, stage, config=opt.OptimizerConfig.fast())
+    res = unified_monk_fast_results.stage("Late")
     assert res.sim.legal, f"Monk Late illegal: {res.sim.violations}"
     clr = sim._select_primary_skill(res.state, "clear", 1)
     assert clr is not None

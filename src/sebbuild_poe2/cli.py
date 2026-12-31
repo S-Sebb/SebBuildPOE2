@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         "compare", help="Replay complete public PoB2 XMLs under the local Pinnacle configuration"
     )
     p_compare.add_argument(
-        "skill", choices=["Shadow Assault", "Blade of Night", "Cyclone", "Worldcutter", "Eviscerate"]
+        "skill", choices=["Shadow Assault", "Blade of Night", "Whirling Blades", "Cyclone", "Worldcutter", "Eviscerate"]
     )
     p_compare.add_argument("tier", choices=["late", "chase"])
     p_compare.add_argument("xml", type=Path, nargs="+")
@@ -65,7 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     p_ver.add_argument("--json", action="store_true", help="Output version metadata as JSON")
 
     p_uni = sub.add_parser("unified", help="Run the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor")
-    p_uni.add_argument("target", choices=["monk_dagger", "maa_sword", "all"])
+    from sebbuild_poe2.unified import specs as _uspecs
+
+    p_uni.add_argument("target", choices=[*_uspecs.BUILD_SPECS.keys(), "all"])
     p_uni.add_argument(
         "--stages",
         type=str,
@@ -115,8 +118,10 @@ def main(argv: list[str] | None = None) -> int:
             optimize_build,
         )
 
-        targets = ["monk_dagger", "maa_sword"] if args.target == "all" else [args.target]
-        stage_list = [s.strip() for s in args.stages.split(",") if s.strip()] if args.stages else None
+        targets = list(_uspecs.BUILD_SPECS.keys()) if args.target == "all" else [args.target]
+        stage_list = [s.strip() for s in args.stages.split(",") if s.strip()] if args.stages is not None else None
+        if args.stages is not None and not stage_list:
+            parser.error("--stages must contain at least one stage name")
 
         # CLI Safety: NEVER overwrite live builds/ or upload to poe.ninja when --fast is passed!
         if args.fast and not args.audit_only:
@@ -135,6 +140,52 @@ def main(argv: list[str] | None = None) -> int:
 
         cfg = OptimizerConfig.fast() if args.fast else OptimizerConfig.full(max_workers=args.workers)
         all_ok = True
+        if len(targets) > 1 and not args.audit_only and not args.fast:
+            import subprocess
+            import threading
+
+            per_w = min(32, max(1, (args.workers or os.cpu_count() or 8) // len(targets)))
+            procs: list[tuple[str, subprocess.Popen[str]]] = []
+            print_lock = threading.Lock()
+            threads: list[threading.Thread] = []
+
+            def _stream_proc(label: str, proc: subprocess.Popen[str]) -> None:
+                if proc.stdout is None:
+                    return
+                for line in proc.stdout:
+                    with print_lock:
+                        print(f"[{label}] {line}", end="", flush=True)
+
+            for bid in targets:
+                cmd = [sys.executable, "-m", "sebbuild_poe2.cli", "unified", bid, "--workers", str(per_w)]
+                if args.stages:
+                    cmd.extend(["--stages", str(args.stages)])
+                if args.output_dir is not None:
+                    cmd.extend(["--output-dir", str(args.output_dir / bid)])
+                if args.results_json is not None:
+                    cmd.extend(["--results-json", str(args.results_json.with_name(f"{bid}_{args.results_json.name}"))])
+                if args.no_upload:
+                    cmd.append("--no-upload")
+                if args.skip_pob_ehp:
+                    cmd.append("--skip-pob-ehp")
+                proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    bufsize=1,
+                )
+                procs.append((bid, proc))
+                t = threading.Thread(target=_stream_proc, args=(bid, proc), daemon=True)
+                t.start()
+                threads.append(t)
+            for t in threads:
+                t.join()
+            for _, proc in procs:
+                proc.wait()
+                if proc.returncode != 0:
+                    all_ok = False
+            return 0 if all_ok else 1
         for bid in targets:
             spec = get_build_spec(bid)
             out_dir = (
@@ -161,8 +212,11 @@ def main(argv: list[str] | None = None) -> int:
                     export_dir=out_dir,
                 )
             else:
+                _show_prog = os.environ.get("SEBBUILD_PROGRESS", "").strip().lower() in ("1", "true", "yes")
                 results = optimize_build(spec, stages=stage_list, config=cfg)
                 results.save_json(res_path)
+                if _show_prog:
+                    print(f"[{bid}] Exporting builds + live PoB2 dual-set EHP verification...", flush=True)
                 # Always export OFFLINE first and run 4-pillar audit BEFORE any poe.ninja upload!
                 exp_summary = export_unified_build(
                     results,
@@ -170,14 +224,18 @@ def main(argv: list[str] | None = None) -> int:
                     upload=False,
                     verify_pob_ehp=not args.skip_pob_ehp,
                 )
+                if _show_prog:
+                    print(f"[{bid}] Running 4-pillar audit...", flush=True)
                 report = audit_unified_results(
                     results,
                     export_dir=exp_summary.output_dir,
                     stage_docs=exp_summary.stage_docs,
                 )
-                if not args.skip_pob_ehp:
-                    results.save_json(res_path)
                 if report.passed and not args.no_upload:
+                    if not args.skip_pob_ehp and results.pob_ehp_verification:
+                        _default_res_path = (out_dir / f"{spec.build_id}_unified_results.json").resolve()
+                        if res_path.resolve() != _default_res_path:
+                            results.save_json(res_path)
                     export_unified_build(
                         results,
                         output_dir=out_dir,
@@ -185,12 +243,11 @@ def main(argv: list[str] | None = None) -> int:
                         verify_pob_ehp=False,
                     )
                 elif not args.skip_pob_ehp and results.pob_ehp_verification:
-                    export_unified_build(
-                        results,
-                        output_dir=out_dir,
-                        upload=False,
-                        verify_pob_ehp=False,
-                    )
+                    _default_res_path = (out_dir / f"{spec.build_id}_unified_results.json").resolve()
+                    if res_path.resolve() != _default_res_path:
+                        results.save_json(res_path)
+                else:
+                    results.save_json(res_path)
             print(json.dumps(report.summary, indent=2))
             if not report.passed:
                 all_ok = False

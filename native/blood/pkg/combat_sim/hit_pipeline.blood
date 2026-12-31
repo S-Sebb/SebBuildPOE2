@@ -1,0 +1,340 @@
+// Pure zero-alloc 5-type PoE2 1.0 hit damage & mitigation pipeline.
+// Mirrors `src/sebbuild_poe2/unified/sim.py:_evaluate_template_hit` (lines 6100-6500) to <= 1e-12.
+// Damage-type order: 0=physical, 1=fire, 2=cold, 3=lightning, 4=chaos.
+namespace sebbuild.combat_sim
+
+@repr(C)
+pub struct HitCoreInputC {
+    pub b_min: [f64; 5]
+    pub b_max: [f64; 5]
+    pub conv_rows: [f64; 25]
+    pub retained: [f64; 5]
+    pub gain_from_type: [f64; 25]
+    pub ga: [f64; 5]
+    pub inc_t: [f64; 5]
+    pub more_t: [f64; 5]
+    pub g_inc_tot: f64
+    pub global_more: f64
+    pub max_m_phys: f64
+    pub atk_time: f64
+    pub inc_spd: f64
+    pub trinity_more_per_30: f64
+    pub trinity_q_speed_inc: f64
+    pub defy_lk_w: f64
+    pub amb_lk_w: f64
+    pub lucky_crit_spell_w: f64
+    pub crit_dmg_mult: f64
+    pub eff_crit_chance: f64
+    pub hit_chance: f64
+    pub extracted_impale_phys: f64
+    pub eff_mon_armour: f64
+    pub pdr_delta: f64
+    pub enemy_taken_mult: f64
+    pub phys_t_inc: f64
+    pub ele_res_eff: [f64; 3]   // [fire, cold, light]
+    pub ele_pen: [f64; 3]       // [fire, cold, light]
+    pub ele_taken_add: [f64; 3] // [fire, cold, light]
+    pub pen_floor: f64
+    pub chaos_res_eff: f64
+    pub wither_hit_mult: f64
+    pub eff_echo_mult: f64
+    pub has_conv: i32
+    pub has_gft: i32
+    pub has_any_ga: i32
+    pub allow_trinity: i32
+    pub has_eshs_prowess: i32
+    pub phys_hits_lucky: i32
+    pub lk_idxs_mask: i32
+    pub uk_idxs_mask: i32
+    pub lucky_all_mode: i32 // 0=none, 1=lucky, 2=lucky_bimodal, -1=unlucky, -2=unlucky_bimodal
+    pub is_bimodal: i32
+    pub avatar_of_fire: i32
+    pub no_ele_dmg: i32
+    pub no_chaos_dmg: i32
+    pub enemy_armour_broken: i32
+    pub invert_ele_res: i32
+    pub crit_ignores_ele_res: i32
+    pub ele_ignore_mask: i32 // bit0=fire, bit1=cold, bit2=light
+    pub molten_gold: i32
+    pub crit_ignore_ele_mask: i32 // bit0=fire, bit1=cold, bit2=light
+}
+
+@repr(C)
+pub struct HitCoreOutputC {
+    pub pre: [f64; 5]
+    pub post: [f64; 5]
+    pub atk_time_out: f64
+    pub phys_lucky_out: i32
+}
+
+priv fn clamp_min0(x: f64) -> f64 {
+    if std.f64.is_nan(x) { x } else { std.f64.max(0.0, x) }
+}
+
+priv fn ele_crit_mult(
+    br: f64,
+    pen: f64,
+    ignored: bool,
+    invert_ele_res: bool,
+    pen_floor: f64,
+    crit_ignores_ele_res: bool,
+    eff_crit_chance: f64,
+    crit_dmg_mult: f64,
+) -> f64 {
+    let eff_r = if ignored {
+        0.0
+    } else if invert_ele_res {
+        -br
+    } else if pen_floor != 0.0 {
+        if std.f64.is_nan(br) || std.f64.is_nan(pen) || std.f64.is_nan(pen_floor) {
+            br + pen + pen_floor
+        } else if br > pen_floor {
+            std.f64.max(br - std.f64.max(0.0, pen), pen_floor)
+        } else {
+            br
+        }
+    } else {
+        effective_penetration_res(br, pen)
+    }
+    let base_m = clamp_min0(1.0 - eff_r)
+    if crit_ignores_ele_res && !invert_ele_res && eff_crit_chance > 0.0 && br > 0.0 {
+        let non_crit_w = 1.0 - eff_crit_chance
+        let crit_w = crit_dmg_mult - non_crit_w
+        let br_min0 = if std.f64.is_nan(br) { br } else { std.f64.min(0.0, br) }
+        non_crit_w * base_m + crit_w * clamp_min0(1.0 - br_min0)
+    } else {
+        base_m * crit_dmg_mult
+    }
+}
+
+priv fn lucky_or_bimodal(lo: f64, hi: f64, is_lucky: bool, bimodal: bool) -> f64 {
+    if bimodal {
+        if is_lucky { 0.25 * lo + 0.75 * hi } else { 0.75 * lo + 0.25 * hi }
+    } else {
+        lucky_range_expected(lo, hi, if is_lucky { 1i32 } else { -1i32 })
+    }
+}
+
+@budget(max_heap_allocs: 0)
+pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
+    let post_min: [f64; 5] = [inp.b_min[0u64], inp.b_min[1u64], inp.b_min[2u64], inp.b_min[3u64], inp.b_min[4u64]]
+    let post_max: [f64; 5] = [inp.b_max[0u64], inp.b_max[1u64], inp.b_max[2u64], inp.b_max[3u64], inp.b_max[4u64]]
+    if inp.has_conv != 0i32 {
+        for dt_i in 0u64..5u64 {
+            let p_lo = inp.b_min[dt_i] * inp.retained[dt_i]
+            let p_hi = inp.b_max[dt_i] * inp.retained[dt_i]
+            for s_i in 0u64..5u64 {
+                if s_i != dt_i {
+                    let c = inp.conv_rows[s_i * 5u64 + dt_i]
+                    if c > 0.0 {
+                        p_lo = p_lo + inp.b_min[s_i] * c
+                        p_hi = p_hi + inp.b_max[s_i] * c
+                    }
+                }
+            }
+            post_min[dt_i] = p_lo
+            post_max[dt_i] = p_hi
+        }
+    }
+
+    let out_min: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let out_max: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let out_avg: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let has_gft = inp.has_gft != 0i32
+    let any_ga = inp.has_any_ga != 0i32
+    let max_m_p = std.f64.max(0.0, inp.max_m_phys)
+    for dt_i in 0u64..5u64 {
+        let s_lo = post_min[dt_i]
+        let s_hi = post_max[dt_i]
+        if has_gft || any_ga {
+            let g_all = std.f64.max(0.0, inp.ga[dt_i])
+            let g_lo = 0.0
+            let g_hi = 0.0
+            let row_off = dt_i * 5u64
+            for s_i in 0u64..5u64 {
+                let gm = (if has_gft { inp.gain_from_type[row_off + s_i] } else { 0.0 }) + g_all
+                if gm > 0.0 {
+                    g_lo = g_lo + post_min[s_i] * gm
+                    g_hi = g_hi + post_max[s_i] * gm
+                }
+            }
+            s_lo = s_lo + g_lo
+            s_hi = s_hi + g_hi
+        }
+        if s_lo == 0.0 && s_hi == 0.0 {
+            continue
+        }
+        let inc_raw = 1.0 + inp.g_inc_tot + inp.inc_t[dt_i]
+        let inc = if std.f64.is_nan(inc_raw) { inc_raw } else { std.f64.max(0.0, inc_raw) }
+        let more_raw = inp.global_more * inp.more_t[dt_i]
+        let more = if std.f64.is_nan(more_raw) { more_raw } else { std.f64.max(0.0, more_raw) }
+        let f_lo = s_lo * inc * more
+        let f_hi = s_hi * inc * more * (if dt_i == 0u64 { max_m_p } else { 1.0 })
+        out_min[dt_i] = f_lo
+        out_max[dt_i] = f_hi
+        out_avg[dt_i] = (f_lo + f_hi) / 2.0
+    }
+
+    let atk_time_out = inp.atk_time
+    if inp.trinity_more_per_30 > 0.0 && inp.allow_trinity != 0i32 && inp.no_ele_dmg == 0i32 {
+        let e0 = out_avg[1u64]
+        let e1 = if inp.avatar_of_fire != 0i32 { 0.0 } else { out_avg[2u64] }
+        let e2 = if inp.avatar_of_fire != 0i32 { 0.0 } else { out_avg[3u64] }
+        if e0 < e1 { let tmp = e0; e0 = e1; e1 = tmp }
+        if e1 < e2 { let tmp = e1; e1 = e2; e2 = tmp }
+        if e0 < e1 { let tmp = e0; e0 = e1; e1 = tmp }
+        let tr_tot = if inp.avatar_of_fire != 0i32 { e0 } else { out_avg[0u64] + e0 + e1 + e2 + out_avg[4u64] }
+        if e0 > 0.0 && (e0 + e1 + e2) >= 0.05 * std.f64.max(1.0, tr_tot) {
+            let tr_bal = 100.0 * (
+                1.0
+                + std.f64.min(1.0, e1 / std.f64.max(1e-6, 0.25 * e0))
+                + std.f64.min(1.0, e2 / std.f64.max(1e-6, 0.20 * e0))
+            )
+            let tr_more = 1.0 + inp.trinity_more_per_30 * (tr_bal / 30.0)
+            for ti in 1u64..4u64 {
+                out_min[ti] = out_min[ti] * tr_more
+                out_max[ti] = out_max[ti] * tr_more
+                out_avg[ti] = out_avg[ti] * tr_more
+            }
+            if tr_bal >= 250.0 && inp.trinity_q_speed_inc > 0.0 {
+                atk_time_out = atk_time_out
+                    * std.f64.max(0.25, 1.0 + inp.inc_spd)
+                    / std.f64.max(0.25, 1.0 + inp.inc_spd + inp.trinity_q_speed_inc)
+            }
+        }
+    }
+
+    let pre: [f64; 5] = [out_avg[0u64], out_avg[1u64], out_avg[2u64], out_avg[3u64], out_avg[4u64]]
+    let lk_w: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let uk_w: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    if inp.phys_hits_lucky != 0i32 {
+        lk_w[0u64] = 1.0
+    }
+    let defy_w = inp.defy_lk_w
+    if defy_w > 0.0 {
+        for di in 0u64..5u64 {
+            lk_w[di] = std.f64.max(lk_w[di], defy_w)
+        }
+    }
+    let amb_w = inp.amb_lk_w
+    if amb_w > 0.0 {
+        for di in 0u64..5u64 {
+            lk_w[di] = std.f64.max(lk_w[di], amb_w)
+        }
+    }
+    let bimodal = inp.is_bimodal != 0i32
+    if inp.lk_idxs_mask != 0i32 || inp.uk_idxs_mask != 0i32 {
+        for di in 0u64..5u64 {
+            let bit = 1i32 << di.to_i32()
+            if (inp.lk_idxs_mask & bit) != 0i32 {
+                lk_w[di] = 1.0
+            }
+            if (inp.uk_idxs_mask & bit) != 0i32 {
+                uk_w[di] = 1.0
+            }
+        }
+    }
+    if inp.lucky_all_mode != 0i32 {
+        let is_lk = inp.lucky_all_mode > 0i32
+        if (inp.lucky_all_mode == 2i32) || (inp.lucky_all_mode == -2i32) {
+            bimodal = true
+        }
+        for di in 0u64..5u64 {
+            if is_lk {
+                lk_w[di] = 1.0
+            } else {
+                uk_w[di] = 1.0
+            }
+        }
+    }
+    let w_lk = std.f64.clamp(inp.lucky_crit_spell_w, 0.0, 1.0)
+    let phys_lucky_out = if (std.f64.max(lk_w[0u64], w_lk) - uk_w[0u64]) > 0.0 { 1i32 } else { 0i32 }
+    let has_esh = inp.has_eshs_prowess != 0i32
+    for di in 0u64..5u64 {
+        let di_bimodal = bimodal || (has_esh && di == 3u64)
+        let net_w = std.f64.clamp(std.f64.max(lk_w[di], w_lk) - uk_w[di], -1.0, 1.0)
+        if net_w > 0.0 {
+            let ev_lk = lucky_or_bimodal(out_min[di], out_max[di], true, di_bimodal)
+            pre[di] = (1.0 - net_w) * out_avg[di] + net_w * ev_lk
+        } else if net_w < 0.0 {
+            let uw = -net_w
+            let ev_uk = lucky_or_bimodal(out_min[di], out_max[di], false, di_bimodal)
+            pre[di] = (1.0 - uw) * out_avg[di] + uw * ev_uk
+        }
+    }
+
+    if inp.avatar_of_fire != 0i32 {
+        pre[0u64] = 0.0
+        pre[2u64] = 0.0
+        pre[3u64] = 0.0
+        pre[4u64] = 0.0
+    }
+    if inp.no_ele_dmg != 0i32 {
+        pre[1u64] = 0.0
+        pre[2u64] = 0.0
+        pre[3u64] = 0.0
+    }
+    if inp.no_chaos_dmg != 0i32 {
+        pre[4u64] = 0.0
+    }
+
+    let br_armour = inp.enemy_armour_broken != 0i32
+    let inv_ele = inp.invert_ele_res != 0i32
+    let crit_ign = inp.crit_ignores_ele_res != 0i32
+    let ext_imp = if inp.avatar_of_fire != 0i32 { 0.0 } else { clamp_min0(inp.extracted_impale_phys) }
+    let pre_p_imp = pre[0u64] * inp.crit_dmg_mult + ext_imp
+    let phys_dr = enemy_armour_reduction(inp.eff_mon_armour, pre_p_imp, br_armour) + inp.pdr_delta
+    let phys_taken_mult = clamp_min0(inp.enemy_taken_mult + inp.phys_t_inc)
+
+    let fm = ele_crit_mult(
+        inp.ele_res_eff[0u64], inp.ele_pen[0u64], (inp.ele_ignore_mask & 1i32) != 0i32,
+        inv_ele, inp.pen_floor, crit_ign || ((inp.crit_ignore_ele_mask & 1i32) != 0i32),
+        inp.eff_crit_chance, inp.crit_dmg_mult,
+    )
+    let cm = ele_crit_mult(
+        inp.ele_res_eff[1u64], inp.ele_pen[1u64], (inp.ele_ignore_mask & 2i32) != 0i32,
+        inv_ele, inp.pen_floor, crit_ign || ((inp.crit_ignore_ele_mask & 2i32) != 0i32),
+        inp.eff_crit_chance, inp.crit_dmg_mult,
+    )
+    let lm = ele_crit_mult(
+        inp.ele_res_eff[2u64], inp.ele_pen[2u64], (inp.ele_ignore_mask & 4i32) != 0i32,
+        inv_ele, inp.pen_floor, crit_ign || ((inp.crit_ignore_ele_mask & 4i32) != 0i32),
+        inp.eff_crit_chance, inp.crit_dmg_mult,
+    )
+
+    let fire_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[0u64])
+    let cold_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[1u64])
+    let light_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[2u64])
+
+    let pp = pre_p_imp * (1.0 - phys_dr) * inp.hit_chance * phys_taken_mult
+    let pf = pre[1u64] * fm * inp.hit_chance * fire_tm
+    let pc = pre[2u64] * cm * inp.hit_chance * cold_tm
+    let pl = pre[3u64] * lm * inp.hit_chance * light_tm
+
+    if inp.molten_gold != 0i32 {
+        let mg_rem_p_imp = 0.50 * pre[0u64] * inp.crit_dmg_mult + ext_imp
+        let mg_pdr = enemy_armour_reduction(inp.eff_mon_armour, mg_rem_p_imp, br_armour) + inp.pdr_delta
+        pp = mg_rem_p_imp * (1.0 - mg_pdr) * inp.hit_chance * phys_taken_mult
+        pc = 0.50 * pc
+        pl = 0.50 * pl
+        pf = pf + 0.50 * (pre[0u64] + pre[2u64] + pre[3u64]) * fm * inp.hit_chance * fire_tm
+    }
+
+    let ch_tm = clamp_min0(inp.enemy_taken_mult + (inp.wither_hit_mult - 1.0))
+    let pch = pre[4u64] * clamp_min0(1.0 - inp.chaos_res_eff) * inp.crit_dmg_mult * inp.hit_chance * ch_tm
+    if inp.eff_echo_mult != 1.0 {
+        let em = inp.eff_echo_mult
+        pp = pp * em
+        pf = pf * em
+        pc = pc * em
+        pl = pl * em
+        pch = pch * em
+    }
+
+    HitCoreOutputC {
+        pre,
+        post: [pp, pf, pc, pl, pch],
+        atk_time_out,
+        phys_lucky_out,
+    }
+}

@@ -36,9 +36,11 @@ from typing import Any, Literal
 
 import jsonschema
 
+from sebbuild_poe2.core import campaign_choices as cc_mod
 from sebbuild_poe2.core import economy as econ
 from sebbuild_poe2.core import exact_polish as ep
 from sebbuild_poe2.core import gem_meta as gm
+from sebbuild_poe2.core import item_model as im
 from sebbuild_poe2.core import jewel_engine as je
 from sebbuild_poe2.core import mechanics as mech
 from sebbuild_poe2.core import paths as _paths
@@ -50,10 +52,11 @@ from sebbuild_poe2.core import support_families as sf
 from sebbuild_poe2.core import tree_audit as ta
 from sebbuild_poe2.core import tree_graph as tg
 from sebbuild_poe2.core import validators as val
+from sebbuild_poe2.unified import build_intel, sim
 from sebbuild_poe2.unified import catalog as cat
 from sebbuild_poe2.unified import export as exp
 from sebbuild_poe2.unified import optimizer as opt
-from sebbuild_poe2.unified import sim
+from sebbuild_poe2.unified import unique_primitives as up
 
 __all__ = [
     "AuditFinding",
@@ -66,31 +69,8 @@ Severity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"]
 
 _FAIL_SEVERITIES: frozenset[str] = frozenset({"CRITICAL", "HIGH"})
 
-_TWO_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
-    {
-        "Two Hand Swords",
-        "Two Hand Axes",
-        "Two Hand Maces",
-        "Quarterstaves",
-        "Bows",
-        "Crossbows",
-        "Staves",
-        "Talismans",
-    }
-)
-_ONE_HAND_WEAPON_CLASSES: frozenset[str] = frozenset(
-    {
-        "One Hand Swords",
-        "One Hand Axes",
-        "One Hand Maces",
-        "Daggers",
-        "Claws",
-        "Flails",
-        "Spears",
-        "Wands",
-        "Sceptres",
-    }
-)
+_TWO_HAND_WEAPON_CLASSES: frozenset[str] = im.TWO_HAND_WEAPON_CLASSES
+_ONE_HAND_WEAPON_CLASSES: frozenset[str] = im.ONE_HAND_WEAPON_CLASSES
 _INNATE_SOCKET_UNIQUES: frozenset[str] = frozenset({"Morior Invictus", "Atziri's Splendour", "Darkness Enthroned"})
 
 
@@ -170,119 +150,117 @@ def _has_valid_impale_source(
     return bool(direct or support or bane or (malice and has_empower))
 
 
-_NAMED_UNIQUE_LINE_PATTERNS: Mapping[str, tuple[tuple[str, re.Pattern[str]], ...]] = {
-    "Cloak of Flame": (
-        ("energy_shield", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Energy Shield$", re.IGNORECASE)),
-        ("fire_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Fire Resistance$", re.IGNORECASE)),
-        ("reduced_ignite_duration", re.compile(r"^(\d+(?:\.\d+)?)%\s+reduced Ignite Duration on you$", re.IGNORECASE)),
-    ),
-    "Blood Price": (
-        ("inc_armour", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Armour$", re.IGNORECASE)),
-        ("life", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Life$", re.IGNORECASE)),
-        (
-            "life_cost_as_phys",
-            re.compile(
-                r"^Attacks gain added Physical damage equal to (\d+(?:\.\d+)?)% of their Life Cost$",
-                re.IGNORECASE,
-            ),
-        ),
-    ),
-    "Hinekora's Sight": (
-        ("all_attributes", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to all Attributes$", re.IGNORECASE)),
-        ("accuracy", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Accuracy Rating$", re.IGNORECASE)),
-        ("evasion", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Evasion Rating$", re.IGNORECASE)),
-    ),
-    "Mageblood": (
-        ("charm_slots", re.compile(r"^Has (\d+) Charm Slots?$", re.IGNORECASE)),
-        (
-            "duplicate_effect",
-            re.compile(r"^All Mage's Legacies have (\d+(?:\.\d+)?)% increased effect", re.IGNORECASE),
-        ),
-    ),
-    "Lavianga's Spirits": (
-        ("reduced_amount_recovered", re.compile(r"^(\d+(?:\.\d+)?)%\s+reduced Amount Recovered$", re.IGNORECASE)),
-    ),
-    "Sorrowshroud": (
-        ("inc_ev_es", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Evasion and Energy Shield$", re.IGNORECASE)),
-        ("dexterity", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Dexterity$", re.IGNORECASE)),
-        (
-            "ambushing_crit_chance",
-            re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Critical Hit Chance with Ambushing", re.IGNORECASE),
-        ),
-    ),
-    "Fidelio": (
-        ("inc_ev_es", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Evasion and Energy Shield$", re.IGNORECASE)),
-        ("dex_and_int", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Dexterity and Intelligence$", re.IGNORECASE)),
-    ),
-    "Berek's Respite": (
-        ("str_and_dex", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Strength and Dexterity$", re.IGNORECASE)),
-        ("fire_and_light_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Fire and Lightning Resistances$", re.IGNORECASE)),
-        ("crit_dmg_while_shocked", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Critical Damage Bonus", re.IGNORECASE)),
-    ),
-    "Berek's Pass": (
-        ("str_and_int", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Strength and Intelligence$", re.IGNORECASE)),
-        ("fire_and_cold_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Fire and Cold Resistances$", re.IGNORECASE)),
-        ("life_regen_while_ignited", re.compile(r"^Regenerate (\d+(?:\.\d+)?)% of Life per second", re.IGNORECASE)),
-    ),
-    "Polcirkeln": (
-        ("cold_res", re.compile(r"^\+(\d+(?:\.\d+)?)%\s+to Cold Resistance$", re.IGNORECASE)),
-        ("inc_cold_dmg", re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Cold Damage$", re.IGNORECASE)),
-        ("mana", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Mana$", re.IGNORECASE)),
-        ("strength", re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Strength$", re.IGNORECASE)),
-    ),
-}
-_OROS_FIRE_RE = re.compile(r"^Adds (\d+(?:\.\d+)?) to (\d+(?:\.\d+)?) Fire Damage$", re.IGNORECASE)
-_OROS_IAS_RE = re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Attack Speed$", re.IGNORECASE)
-_SOUL_TETHER_SPECS: tuple[tuple[str, float, float, re.Pattern[str]], ...] = (
-    ("energy_shield", 40.0, 60.0, re.compile(r"^\+(\d+(?:\.\d+)?)\s+to maximum Energy Shield$", re.IGNORECASE)),
-    ("intelligence", 20.0, 30.0, re.compile(r"^\+(\d+(?:\.\d+)?)\s+to Intelligence$", re.IGNORECASE)),
-    (
-        "charm_effect_duration",
-        15.0,
-        20.0,
-        re.compile(r"^(\d+(?:\.\d+)?)%\s+increased Charm Effect Duration$", re.IGNORECASE),
-    ),
-    ("charm_slots", 1.0, 3.0, re.compile(r"^Has (\d+) Charm Slots?$", re.IGNORECASE)),
-)
+def _is_cultivated_item(it: Any) -> bool:
+    return bool(
+        float((getattr(it, "computed_global", None) or {}).get("_unique_is_cultivated", 0.0) or 0.0) > 0.0
+        or "cultivated" in str(getattr(it, "notes", "") or "").lower()
+    )
 
 
 def _validate_equipped_unique_rolls(it: Any, tier: str) -> list[str]:
-    """Validate numeric rolls of an equipped Unique item against ``core.roll_policy``."""
+    """Validate numeric rolls of an equipped Unique item generically from ``uniques_engine.load_uniques_catalog()``.
+
+    Derives ``(min—max)`` range checks directly from Priority-1 ``data/poe2db_1.0/uniques_1.0.json``
+    mod templates instead of maintaining hardcoded per-unique regex tables.
+    """
+    from sebbuild_poe2.unified import uniques_engine as ue_mod
+
     eff_tier = str(tier).strip().lower()
     if eff_tier not in rp.TIERS:
         eff_tier = "early"
-    lines = [str(ln).strip() for ln in (*it.all_explicit_lines(), *(it.implicit_lines_override or ()))]
-    if it.name == "Oro's Sacrifice":
-        vals: dict[str, float] = {}
-        for ln in lines:
-            if m := _OROS_FIRE_RE.match(ln):
-                vals["fire_min"] = float(m.group(1))
-                vals["fire_max"] = float(m.group(2))
-            elif m := _OROS_IAS_RE.match(ln):
-                vals["inc_attack_speed"] = float(m.group(1))
-        return rp.validate_named_unique(it.name, vals, eff_tier) if vals else []
-    if it.name in rp.UNIQUE_ROLL_RANGES and it.name in _NAMED_UNIQUE_LINE_PATTERNS:
-        vals = {}
-        for rname, pat in _NAMED_UNIQUE_LINE_PATTERNS[it.name]:
-            for ln in lines:
-                if m := pat.match(ln):
-                    vals[rname] = float(m.group(1))
-                    break
-        return rp.validate_named_unique(it.name, vals, eff_tier) if vals else []
-    if it.name == "Soul Tether":
-        rolls: list[rp.UniqueRoll] = []
-        for rname, lo, hi, pat in _SOUL_TETHER_SPECS:
-            for ln in lines:
-                if m := pat.match(ln):
-                    rolls.append(rp.UniqueRoll(rname, float(m.group(1)), lo, hi))
-                    break
-        return rp.validate_unique_rolls("Soul Tether", rolls, eff_tier) if rolls else []
-    return []
+    cat_entry = _cached_unique_catalog().get(str(it.name))
+    if not cat_entry:
+        return []
+    imp_tmpls = [str(ln).strip() for ln in (cat_entry.get("implicit_lines") or ()) if "(" in str(ln) and ")" in str(ln)]
+    exp_tmpls = [str(ln).strip() for ln in (cat_entry.get("explicit_lines") or ()) if "(" in str(ln) and ")" in str(ln)]
+    is_cult = _is_cultivated_item(it)
+    if is_cult and cat_entry.get("cultivated_pool"):
+        cult_tmpls = [
+            str(ln).strip()
+            for pool_e in cat_entry["cultivated_pool"]
+            if isinstance(pool_e, Mapping)
+            for ln in (pool_e.get("added_mods") or ())
+            if "(" in str(ln) and ")" in str(ln)
+        ]
+        exp_tmpls = [*cult_tmpls, *exp_tmpls]
+    if not imp_tmpls and not exp_tmpls:
+        return []
+    imp_item_lines = [str(ln).strip() for ln in (it.implicit_lines_override or ())]
+    exp_item_lines = [str(ln).strip() for ln in it.all_explicit_lines()]
+    rng_re = re.compile(r"\(([-+]?\d+(?:\.\d+)?)\s*[-—–]\s*([-+]?\d+(?:\.\d+)?)\)")
+    rolls: list[rp.UniqueRoll] = []
+
+    def _collect_section(tmpls: list[str], item_lines: list[str]) -> None:
+        used_idx: set[int] = set()
+        for t_ln in tmpls:
+            if rng_re.search(t_ln) is None:
+                continue
+            parts = rng_re.split(t_ln)
+            pat_parts: list[str] = ["^"]
+            bounds: list[tuple[float, float]] = []
+            i = 0
+            while i < len(parts):
+                pat_parts.append(re.escape(parts[i]))
+                if i + 2 < len(parts):
+                    lo_v, hi_v = float(parts[i + 1]), float(parts[i + 2])
+                    bounds.append((min(lo_v, hi_v), max(lo_v, hi_v)))
+                    pat_parts.append(r"([-+]?\d+(?:\.\d+)?)")
+                i += 3
+            pat_parts.append("$")
+            pat = re.compile("".join(pat_parts), re.IGNORECASE)
+            for idx_ln, ln in enumerate(item_lines):
+                if idx_ln in used_idx:
+                    continue
+                m = pat.match(ln)
+                if m is None:
+                    continue
+                used_idx.add(idx_ln)
+                for idx_b, (lo_b, hi_b) in enumerate(bounds):
+                    val_b = float(m.group(idx_b + 1))
+                    # Discrete 2-value and constant rolls are handled natively by `rp.validate_unique_rolls`.
+                    rolls.append(
+                        rp.UniqueRoll(
+                            f"{t_ln[:32]}#{idx_b}",
+                            val_b,
+                            lo_b,
+                            hi_b,
+                            higher_is_better=not ue_mod.is_inverted_downside_line(t_ln),
+                        )
+                    )
+                break
+
+    # Match implicit templates strictly against implicit lines and explicit templates strictly against explicit lines
+    # so e.g. Berek's Pass implicit `+(12-16)%` never collides with explicit `+(10-20)%` Fire and Cold Resistances.
+    _collect_section(imp_tmpls, imp_item_lines)
+    _collect_section(exp_tmpls, exp_item_lines)
+    item_lines = [*exp_item_lines, *imp_item_lines]
+    # Keep Mageblood charm_slots / duplicate_effect named checks authoritative through roll_policy.
+    if it.name == "Mageblood":
+        mb_vals: dict[str, float] = {}
+        for ln in item_lines:
+            if m_cs := re.match(r"^Has (\d+) Charm Slots?$", ln, re.IGNORECASE):
+                mb_vals["charm_slots"] = float(m_cs.group(1))
+            elif m_de := re.match(r"^All Mage's Legacies have (\d+(?:\.\d+)?)% increased effect", ln, re.IGNORECASE):
+                mb_vals["duplicate_effect"] = float(m_de.group(1))
+        if mb_vals:
+            return rp.validate_named_unique(it.name, mb_vals, eff_tier)
+    _ = ue_mod  # ensure uniques_engine imported cleanly for catalog cache
+    justified_rolls: list[str] = []
+    if it.name == "Constricting Command" and eff_tier in ("late", "chase"):
+        justified_rolls = [r.name for r in rolls if "fewer enemies" in r.name.lower()]
+    return rp.validate_unique_rolls(it.name, rolls, eff_tier, justified=justified_rolls) if rolls else []
+
+
+@functools.lru_cache(maxsize=1)
+def _cached_unique_catalog() -> dict[str, Mapping[str, Any]]:
+    from sebbuild_poe2.unified import uniques_engine as ue_mod
+
+    return dict(ue_mod._load_uniques_catalog_cached())
 
 
 def _audit_pillar_1_legality(
     sr: opt.UnifiedStageResult,
-    fresh_sim: sim.SimResult,
+    fresh_sim: sim.SimResult | None,
     findings: list[AuditFinding],
     *,
     graph: tg.TreeGraph | None = None,
@@ -292,7 +270,7 @@ def _audit_pillar_1_legality(
     sname = stage.name
 
     # 1.1 Simulator legality & violations
-    if not fresh_sim.legal or fresh_sim.violations:
+    if fresh_sim is not None and (not fresh_sim.legal or fresh_sim.violations):
         for vmsg in fresh_sim.violations or ["sim.legal is False"]:
             code = (
                 "ELE_RES_UNCAP"
@@ -314,6 +292,20 @@ def _audit_pillar_1_legality(
             findings.append(AuditFinding(1, "CRITICAL", sname, code, vmsg))
 
     # 1.1b Weapon handedness legality across all weapon sets (Weapon{w}/Offhand{w})
+    _GB_ALLOWED_2H_CLASSES: frozenset[str] = frozenset({"Two Hand Axes", "Two Hand Maces", "Two Hand Swords"})
+    _has_bringer = any(it is not None and it.name == "The Bringer of Rain" for it in st.items.values())
+    _has_fc_gb = any(
+        isinstance(j, je.FleshCrucibleJewel) and j.keystone_name.strip().lower() == "giant's blood"
+        for j in (st.jewels or {}).values()
+    )
+    _granted_ks_low = {str(k).strip().lower() for k in up.collect_granted_keystones(st.items)}
+    if _has_bringer or _has_fc_gb or ("giant's blood" in _granted_ks_low):
+        _allow_gb_ws: frozenset[int] = frozenset({1, 2, 3})
+    else:
+        _base_sh_disc = set(st.shared_nodes) | set(st.disconnected_nodes)
+        _allow_gb_ws = frozenset(
+            ws for ws in (1, 2, 3) if sim.KS_GIANTS_BLOOD in (_base_sh_disc | set(getattr(st, f"ws{ws}_nodes", ())))
+        )
     for ws in (1, 2, 3):
         w_sl = f"Weapon{ws}"
         o_sl = f"Offhand{ws}"
@@ -325,7 +317,18 @@ def _audit_pillar_1_legality(
             o_cls = cat.get_base_def(o_it.base_name).item_class
         except KeyError:
             o_cls = ""
-        if o_cls in _TWO_HAND_WEAPON_CLASSES:
+        if w_it is None and (o_cls in _ONE_HAND_WEAPON_CLASSES or o_cls == "Quivers"):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "OFFHAND_WITHOUT_MAINHAND",
+                    f"{o_sl} ({o_it.name}, {o_cls}) cannot be equipped while {w_sl} is empty",
+                    details={"weapon_slot": w_sl, "offhand_slot": o_sl, "offhand_class": o_cls, "weapon_set": ws},
+                )
+            )
+        if o_cls in _TWO_HAND_WEAPON_CLASSES and not (ws in _allow_gb_ws and o_cls in _GB_ALLOWED_2H_CLASSES):
             findings.append(
                 AuditFinding(
                     1,
@@ -341,7 +344,11 @@ def _audit_pillar_1_legality(
                 w_cls = cat.get_base_def(w_it.base_name).item_class
             except KeyError:
                 w_cls = ""
-            if w_cls in _TWO_HAND_WEAPON_CLASSES and not (w_cls == "Bows" and o_cls == "Quivers"):
+            if (
+                w_cls in _TWO_HAND_WEAPON_CLASSES
+                and not (w_cls == "Bows" and o_cls == "Quivers")
+                and not (ws in _allow_gb_ws and w_cls in _GB_ALLOWED_2H_CLASSES)
+            ):
                 findings.append(
                     AuditFinding(
                         1,
@@ -477,6 +484,7 @@ def _audit_pillar_1_legality(
                 affix_ranges_and_values=sim.rare_item_affix_ranges_and_values(it),
                 stage_num=stage.stage_num,
                 special_affix_indices=special_idxs,
+                base_name=it.base_name,
             )
             for re_msg in rp_errs:
                 findings.append(AuditFinding(1, "CRITICAL", sname, "ROLL_POLICY_RARE", re_msg))
@@ -493,6 +501,17 @@ def _audit_pillar_1_legality(
                     f"{sl} ({it.name}): {d_msg}",
                 )
             )
+        if it.rarity == "Rare":
+            for fam_msg in rp.validate_affix_family_exclusivity(it.affixes):
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "AFFIX_FAMILY_COLLISION",
+                        f"{sl} ({it.name}): {fam_msg}",
+                    )
+                )
         is_corr = bool(getattr(it, "is_corrupted", False) or getattr(it, "corrupted", False))
         is_sanc = bool(getattr(it, "is_sanctified", False))
         corr_imps = getattr(it, "corrupted_implicit_lines", ()) or ()
@@ -504,6 +523,48 @@ def _audit_pillar_1_legality(
                     sname,
                     "CORRUPTION_POLICY_VIOLATION",
                     f"{sl} ({it.name}): {c_msg}",
+                )
+            )
+        for s_msg in rp.validate_sanctification_policy(stage.tier, is_corr, is_sanc):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "CRITICAL",
+                    sname,
+                    "SANCTIFICATION_POLICY_VIOLATION",
+                    f"{sl} ({it.name}): {s_msg}",
+                )
+            )
+        # Flag illegal anoint on "Cannot be Anointed" amulet (truthiness matches sim.py:13839).
+        _am_an = getattr(it, "anoint_node", None)
+        _eff_am_anoint = _am_an if bool(_am_an) else getattr(sr.state, "anoint_node", None)
+        if (
+            sl == "Amulet1"
+            and bool(_eff_am_anoint)
+            and any("cannot be anointed" in str(ln).lower() for ln in (getattr(it, "unique_lines", ()) or ()))
+        ):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "ILLEGAL_ANOINT_ON_UNANOINTABLE_AMULET",
+                    f"Amulet1 ({it.name}) cannot be anointed (has anoint_node={_eff_am_anoint!r})",
+                )
+            )
+        # Flag leaked non-amulet anoint_node (excluding explicit Raven-Touched / helmet anoint items).
+        if (
+            sl != "Amulet1"
+            and getattr(it, "anoint_node", None) is not None
+            and not (sl == "Helm1" and float(it.computed_global.get("raven_touched", 0.0) or 0.0) > 0.0)
+        ):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "NON_AMULET_ANOINT_LEAK",
+                    f"{sl} ({it.name}) carries unexpected anoint_node={it.anoint_node!r}",
                 )
             )
         if ic in ("Life Flasks", "Mana Flasks", "Charms"):
@@ -520,29 +581,23 @@ def _audit_pillar_1_legality(
 
         # Fail-closed check: every equipped Unique must be modeled and safe
         if it.rarity == "Unique":
-            try:
-                from sebbuild_poe2.unified import uniques_engine as ue_mod
+            from sebbuild_poe2.unified import uniques_engine as ue_mod
 
-                safe_fn = getattr(ue_mod, "is_unique_modeled_and_safe", None)
-                if callable(safe_fn) and not safe_fn(it.name):
-                    findings.append(
-                        AuditFinding(
-                            1,
-                            "HIGH",
-                            sname,
-                            "UNMODELED_UNIQUE_EQUIPPED",
-                            f"{sl}: equipped Unique {it.name!r} is not modeled and safe (fail-closed)",
-                            details={"slot": sl, "item_name": it.name},
-                        )
+            if not ue_mod.is_unique_modeled_and_safe(it.name):
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "HIGH",
+                        sname,
+                        "UNMODELED_UNIQUE_EQUIPPED",
+                        f"{sl}: equipped Unique {it.name!r} is not modeled and safe (fail-closed)",
+                        details={"slot": sl, "item_name": it.name},
                     )
-            except ImportError:
-                pass
+                )
 
         # Stale stage gear check (no Act 1-3 armour in Early/Mid or stale i60 weapons in Mid/Late!)
         if it.rarity == "Rare" and not stage.is_campaign and sl in ("Weapon1", "BodyArmour1", "Boots1"):
             min_ilvl = 55 if stage.tier == "early" else (65 if stage.tier == "mid" else 75)
-            if sl == "Boots1" and stage.tier == "mid":
-                min_ilvl = 55
             if it.ilvl < min_ilvl:
                 findings.append(
                     AuditFinding(
@@ -556,7 +611,15 @@ def _audit_pillar_1_legality(
 
         # Rune/socket underfill check on ordinary rare gear (Artificer cap from Priority-1 validators)
         if it.rarity == "Rare" and bdef is not None:
-            sock_caps = val.get_augment_socket_caps(bdef.item_class, sl)
+            sock_caps = val.get_augment_socket_caps(
+                bdef.item_class,
+                sl,
+                base_name=bdef.base_name,
+                is_bejewelled=(
+                    float((it.computed_global or {}).get("bejewelled", 0.0) or 0.0) > 0.0
+                    or val.is_bejewelled_base(bdef.base_name, bdef.implicit_lines)
+                ),
+            )
             art_cap = int(sock_caps[0]) if sock_caps is not None else 0
             if art_cap > 0:
                 require_full = bool(getattr(stage, "require_full_runes", stage.tier in ("late", "chase")))
@@ -664,24 +727,26 @@ def _audit_pillar_1_legality(
     alloc_reg = sh | w1 | w2 | w3
 
     # 1.2c Original Sin 100% Elemental->Chaos conversion fail-loud guard (prevents Monk Chase regression!)
-    for os_sl, os_it in st.items.items():
-        if os_it.name == "Original Sin":
-            ws_check_list: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
-            if has_ws3 and fresh_sim.ws3_stats is not None:
-                ws_check_list.append(("WS3", fresh_sim.ws3_stats))
-            missing_ws = [lbl for lbl, wst in ws_check_list if not bool(getattr(wst, "ele_to_chaos_100", False))]
-            if missing_ws:
-                findings.append(
-                    AuditFinding(
-                        1,
-                        "CRITICAL",
-                        sname,
-                        "ORIGINAL_SIN_CONVERSION_MISSING",
-                        f"{os_sl} (Original Sin) equipped on {sname}, but ele_to_chaos_100 is False on {missing_ws}",
-                        details={"slot": os_sl, "missing_weapon_sets": missing_ws},
+    if fresh_sim is not None:
+        for os_sl, os_it in st.items.items():
+            if os_it.name == "Original Sin":
+                ws_check_list: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
+                _ws3_os = getattr(fresh_sim, "ws3_stats", None)
+                if has_ws3 and _ws3_os is not None:
+                    ws_check_list.append(("WS3", _ws3_os))
+                missing_ws = [lbl for lbl, wst in ws_check_list if not bool(getattr(wst, "ele_to_chaos_100", False))]
+                if missing_ws:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "CRITICAL",
+                            sname,
+                            "ORIGINAL_SIN_CONVERSION_MISSING",
+                            f"{os_sl} (Original Sin) equipped on {sname}, but ele_to_chaos_100 is False on {missing_ws}",
+                            details={"slot": os_sl, "missing_weapon_sets": missing_ws},
+                        )
                     )
-                )
-            break
+                break
 
     _duck_jewel_names = ("GrandSpectrumJewel", "TheAdornedJewel")
     core_jewels: list[Any] = []
@@ -770,62 +835,65 @@ def _audit_pillar_1_legality(
             findings.append(AuditFinding(1, "CRITICAL", sname, "JEWEL_LOADOUT_ILLEGAL", j_err))
 
     # 1.3 Attribute safety margin check: ZERO_ATTR_MARGIN (HIGH) when margin == 0; warn <5 campaign / <10 endgame!
-    req_s, req_d, req_i = opt._calc_required_attrs(st)
-    min_safe_buf = 5 if stage.is_campaign else 10
-    ws_stats_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
-    if has_ws3 and fresh_sim.ws3_stats is not None:
-        ws_stats_checks.append(("WS3", fresh_sim.ws3_stats))
-    for ws_lbl, wst in ws_stats_checks:
-        for aname, cur_v, req_v in (
-            ("STR", wst.strength, req_s),
-            ("DEX", wst.dexterity, req_d),
-            ("INT", wst.intelligence, req_i),
-        ):
-            if req_v <= 0:
-                continue
-            margin = cur_v - req_v
-            if margin == 0:
-                findings.append(
-                    AuditFinding(
-                        1,
-                        "HIGH",
-                        sname,
-                        "ZERO_ATTR_MARGIN",
-                        f"{ws_lbl} {aname} has zero safety margin ({cur_v} == req {req_v})",
-                    )
-                )
-            elif 0 < margin < min_safe_buf:
-                findings.append(
-                    AuditFinding(
-                        1,
-                        "MEDIUM",
-                        sname,
-                        "THIN_ATTR_MARGIN",
-                        f"{ws_lbl} {aname} margin is thin ({cur_v} vs req {req_v}, +{margin} < +{min_safe_buf})",
-                    )
-                )
-
-    # 1.4 Hard 75% Ele Res when stage.require_ele_res_cap
-    if stage.require_ele_res_cap:
-        ws_def_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.defense_ws1), ("WS2", fresh_sim.defense_ws2)]
-        if has_ws3 and fresh_sim.ws3_stats is not None:
-            ws_def_checks.append(("WS3", sim._compute_defense_for_ws(st, fresh_sim.ws3_stats)))
-        for ws_lbl, dsum in ws_def_checks:
-            for rname, rval in (
-                ("Fire", dsum.net_fire_res_pct),
-                ("Cold", dsum.net_cold_res_pct),
-                ("Lightning", dsum.net_light_res_pct),
+    if fresh_sim is not None:
+        req_s, req_d, req_i = opt._calc_required_attrs(st)
+        min_safe_buf = 5 if stage.is_campaign else 10
+        ws_stats_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
+        _ws3_attr = getattr(fresh_sim, "ws3_stats", None)
+        if has_ws3 and _ws3_attr is not None:
+            ws_stats_checks.append(("WS3", _ws3_attr))
+        for ws_lbl, wst in ws_stats_checks:
+            for aname, cur_v, req_v in (
+                ("STR", wst.strength, req_s),
+                ("DEX", wst.dexterity, req_d),
+                ("INT", wst.intelligence, req_i),
             ):
-                if rval < 75.0 - 1e-6:
+                if req_v <= 0:
+                    continue
+                margin = cur_v - req_v
+                if margin == 0:
                     findings.append(
                         AuditFinding(
                             1,
-                            "CRITICAL",
+                            "HIGH",
                             sname,
-                            "ELE_RES_BELOW_75",
-                            f"{ws_lbl} {rname} Resistance {rval:.1f}% < 75% hard floor",
+                            "ZERO_ATTR_MARGIN",
+                            f"{ws_lbl} {aname} has zero safety margin ({cur_v} == req {req_v})",
                         )
                     )
+                elif 0 < margin < min_safe_buf:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "MEDIUM",
+                            sname,
+                            "THIN_ATTR_MARGIN",
+                            f"{ws_lbl} {aname} margin is thin ({cur_v} vs req {req_v}, +{margin} < +{min_safe_buf})",
+                        )
+                    )
+
+        # 1.4 Hard 75% Ele Res when stage.require_ele_res_cap
+        if stage.require_ele_res_cap:
+            ws_def_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.defense_ws1), ("WS2", fresh_sim.defense_ws2)]
+            _ws3_def = getattr(fresh_sim, "ws3_stats", None)
+            if has_ws3 and _ws3_def is not None:
+                ws_def_checks.append(("WS3", sim._compute_defense_for_ws(st, _ws3_def)))
+            for ws_lbl, dsum in ws_def_checks:
+                for rname, rval in (
+                    ("Fire", dsum.net_fire_res_pct),
+                    ("Cold", dsum.net_cold_res_pct),
+                    ("Lightning", dsum.net_light_res_pct),
+                ):
+                    if rval < 75.0 - 1e-6:
+                        findings.append(
+                            AuditFinding(
+                                1,
+                                "CRITICAL",
+                                sname,
+                                "ELE_RES_BELOW_75",
+                                f"{ws_lbl} {rname} Resistance {rval:.1f}% < 75% hard floor",
+                            )
+                        )
 
     # 1.5 Dead / stray attribute leaves, WS point caps & dead archetype-mismatched passives
     ws_cap = opt.ws_point_cap_for_stage(stage, st.asc_nodes)
@@ -913,18 +981,19 @@ def _audit_pillar_1_legality(
             )
     has_empower = _has_attack_empowering_warcry(st)
     ws_masteries = {str(st.asc_choices.get(k, "")) for k in ("ws1_mastery", "ws2_mastery", "ws3_mastery")}
-    has_impale_src = _has_valid_impale_source(st, fresh_sim, has_empower)
-    for eq in enabled_skills:
-        if cat.load_skill_spec(eq.name).special_flags.get("requires_impaled_target") and not has_impale_src:
-            findings.append(
-                AuditFinding(
-                    1,
-                    "CRITICAL",
-                    sname,
-                    "UNENABLED_MAIN_SKILL",
-                    f"{eq.name} requires extracting Impales to create blades, but build has 0 Impale sources",
+    if fresh_sim is not None:
+        has_impale_src = _has_valid_impale_source(st, fresh_sim, has_empower)
+        for eq in enabled_skills:
+            if cat.load_skill_spec(eq.name).special_flags.get("requires_impaled_target") and not has_impale_src:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "UNENABLED_MAIN_SKILL",
+                        f"{eq.name} requires extracting Impales to create blades, but build has 0 Impale sources",
+                    )
                 )
-            )
     if sim.NODE_MASTERY_MALICE in ws_masteries and not has_empower:
         findings.append(
             AuditFinding(
@@ -937,7 +1006,7 @@ def _audit_pillar_1_legality(
         )
 
     has_jagged = any(eq.name == "Jagged Edge" for eq in enabled_skills)
-    if has_jagged and not has_impale_src:
+    if fresh_sim is not None and has_jagged and not has_impale_src:
         findings.append(
             AuditFinding(
                 1,
@@ -950,7 +1019,12 @@ def _audit_pillar_1_legality(
 
     # Soul Tether & Late/Chase Boss Life Recovery checks
     has_soul_tether = any(it.rarity == "Unique" and it.name == "Soul Tether" for it in st.items.values())
-    if has_soul_tether and fresh_sim.ws2_stats.life_leech_pct <= 0.0:
+    if (
+        fresh_sim is not None
+        and has_soul_tether
+        and fresh_sim.ws1_stats.life_leech_pct <= 0.0
+        and fresh_sim.ws2_stats.life_leech_pct <= 0.0
+    ):
         findings.append(
             AuditFinding(
                 1,
@@ -960,32 +1034,32 @@ def _audit_pillar_1_legality(
                 "Soul Tether equipped with 0% Life Leech (loses 5% ES/s without Leech overflow!)",
             )
         )
-    if stage.tier in ("late", "chase"):
+    if fresh_sim is not None and stage.tier in ("late", "chase"):
         if fresh_sim.ws2_stats.chaos_inoculation:
-            if fresh_sim.ws2_stats.ghost_dance_es_regen_s <= 1e-6:
+            _es_rec_ok = (
+                (fresh_sim.ws2_stats.ghost_dance_es_regen_s + fresh_sim.ws2_stats.es_regen_s)
+                if fresh_sim.ws2_stats.max_es > 0.0
+                else 0.0
+            )
+            if _es_rec_ok <= 1e-6:
                 findings.append(
                     AuditFinding(
                         1,
                         "HIGH",
                         sname,
                         "ZERO_BOSS_ES_RECOVERY",
-                        f"{sname} (CI) has zero continuous boss ES recovery (0 Ghost Dance ES recovery)",
+                        f"{sname} (CI) has zero continuous boss ES recovery (0 Ghost Dance / ES regen)",
                     )
                 )
         else:
-            ws2_rec = (
-                fresh_sim.ws2_stats.life_regen_s
-                + fresh_sim.ws2_stats.life_leech_pct
-                + fresh_sim.ws2_stats.ghost_dance_es_regen_s
-            )
-            if ws2_rec <= 1e-6:
+            if not sim.has_valid_boss_recovery(fresh_sim.ws2_stats):
                 findings.append(
                     AuditFinding(
                         1,
                         "HIGH",
                         sname,
                         "ZERO_BOSS_LIFE_RECOVERY",
-                        f"{sname} has zero continuous boss Life/ES recovery (0 life regen, 0 life leech, 0 Ghost Dance)",
+                        f"{sname} has zero valid continuous boss Life/ES recovery (0 life regen/leech and insufficient ES recovery)",
                     )
                 )
 
@@ -1007,8 +1081,50 @@ def _audit_pillar_1_legality(
                 )
             )
 
+    # 1.6b Generic forced 0% Elemental Resistance ban & ReserveInAllSets (e.g. Blink / Eternal Rage) check
+    if fresh_sim is not None:
+        _ws_res_chk = [
+            ("WS1", fresh_sim.ws1_stats),
+            ("WS2", fresh_sim.ws2_stats),
+        ]
+        if getattr(fresh_sim, "ws3_stats", None) is not None:
+            _ws_res_chk.append(("WS3", fresh_sim.ws3_stats))
+        for ws_lbl, wst in _ws_res_chk:
+            if getattr(wst, "equipped_prims", None):
+                _dp_au = up.compute_defense_primitive_mods(wst.equipped_prims, context="boss")
+                for _el_k, _res_v in (_dp_au.get("res_overrides") or {}).items():
+                    if _el_k in ("fire", "cold", "lightning") and float(_res_v) <= 0.0:
+                        findings.append(
+                            AuditFinding(
+                                1,
+                                "HIGH",
+                                sname,
+                                "FORCED_ZERO_ELE_RES",
+                                f"{ws_lbl} item forces 0% Elemental Resistance ({_el_k})",
+                            )
+                        )
+    _req_all_ws_au = (
+        frozenset({1, 2, 3})
+        if (fresh_sim is not None and getattr(fresh_sim, "ws3_stats", None) is not None)
+        else frozenset({1, 2})
+    )
+    for eq in enabled_skills:
+        sp_au = cat.load_skill_spec(eq.name)
+        if sp_au.must_be_both_weapon_sets and not _req_all_ws_au.issubset(eq.weapon_sets):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "HIGH",
+                    sname,
+                    "MUST_BE_BOTH_WEAPON_SETS",
+                    f"{eq.name} must be active in both Weapon Sets (got {sorted(eq.weapon_sets)})",
+                )
+            )
+
     # 1.7 Self-drain check across Expedition / Boss / Clear
-    if not (fresh_sim.expedition.self_drain_ok and fresh_sim.boss.self_drain_ok and fresh_sim.clear.self_drain_ok):
+    if fresh_sim is not None and not (
+        fresh_sim.expedition.self_drain_ok and fresh_sim.boss.self_drain_ok and fresh_sim.clear.self_drain_ok
+    ):
         findings.append(
             AuditFinding(
                 1,
@@ -1022,7 +1138,7 @@ def _audit_pillar_1_legality(
 
     # 1.8 Hard Equipment Item Rarity floor check (Late >= 30%, Chase >= 100%)
     min_iir = float(getattr(stage, "min_item_rarity", 0.0) or 0.0)
-    if min_iir > 0.0:
+    if fresh_sim is not None and min_iir > 0.0:
         equip_iir = exp._compute_equip_item_rarity(st, fresh_sim)
         if equip_iir + 1e-6 < min_iir:
             findings.append(
@@ -1040,7 +1156,7 @@ def _audit_pillar_1_legality(
     _audit_unique_budget_and_variant_policy(st, stage, sname, findings)
 
     # 1.10 Lineage support obtainability & Limit-1 check
-    _audit_lineage_supports(st, sname, findings, stage=stage)
+    _audit_lineage_supports(st, sname, findings, stage=stage, fresh_sim=fresh_sim)
 
     # 1.11 Main clearing & bossing skill hard limits
     allowed_clr = getattr(stage, "allowed_clear_skills", ()) or ()
@@ -1138,13 +1254,10 @@ def _audit_pillar_1_legality(
 
 @functools.lru_cache(maxsize=1)
 def _load_unique_market_base_prices() -> dict[str, float]:
-    fp = _paths.POE2DB_DIR / "special_variant_market_2026-12-16.json"
+    fp = _paths.SPECIAL_VARIANT_MARKET_SNAPSHOT_JSON
     if not fp.is_file():
         return {}
-    try:
-        raw = json.loads(fp.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    raw = json.loads(fp.read_text(encoding="utf-8"))
     out: dict[str, float] = {}
     base_u = raw.get("base_uniques", {}) if isinstance(raw, Mapping) else {}
     if isinstance(base_u, Mapping):
@@ -1162,10 +1275,7 @@ def _load_augment_meta() -> dict[str, dict[str, Any]]:
     fp = _paths.POE2DB_DIR / "augments_1.0.json"
     if not fp.is_file():
         return {}
-    try:
-        raw = json.loads(fp.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    raw = json.loads(fp.read_text(encoding="utf-8"))
     entries = raw.get("augments", raw) if isinstance(raw, Mapping) else ()
     if isinstance(entries, Mapping):
         entries = list(entries.values())
@@ -1212,6 +1322,16 @@ def _audit_limited_augments(
 
     for sl, it in st.items.items():
         for raw_aug in it.augments:
+            if rp.is_unobtainable_augment_1_0(raw_aug):
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "CRITICAL",
+                        sname,
+                        "UNOBTAINABLE_AUGMENT_1_0",
+                        f"{sl} ({it.name}) sockets removed PoE2 1.0.0 augment {raw_aug!r}",
+                    )
+                )
             key = val._canonical_augment_key(raw_aug)
             if not key:
                 continue
@@ -1252,30 +1372,11 @@ def _load_lineage_support_meta() -> dict[str, dict[str, Any]]:
     fp = _paths.POE2DB_DIR / "lineage_supports_1.0.json"
     if not fp.is_file():
         return {}
-    try:
-        raw = json.loads(fp.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
+    raw = json.loads(fp.read_text(encoding="utf-8"))
     entries = raw.get("lineage_supports", {}) if isinstance(raw, Mapping) else {}
     if not isinstance(entries, Mapping):
         return {}
     return {val._norm_key(str(k)): dict(v) for k, v in entries.items() if isinstance(v, Mapping)}
-
-
-def _estimate_unique_cost_fallback(st: sim.BuildState) -> tuple[float, dict[str, float]]:
-    prices = _load_unique_market_base_prices()
-    total = 0.0
-    by_slot: dict[str, float] = {}
-    for sl, it in st.items.items():
-        if it.rarity != "Unique":
-            continue
-        if sl in ("Weapon2", "Offhand2", "Weapon3", "Offhand3"):
-            continue
-        p = prices.get(it.name)
-        if p is not None:
-            total += p
-            by_slot[sl] = p
-    return total, by_slot
 
 
 def _audit_unique_budget_and_variant_policy(
@@ -1350,21 +1451,15 @@ def _audit_unique_budget_and_variant_policy(
     if not unique_items:
         return
 
-    ue_violations: list[str] = []
-    banned_uniques: frozenset[str] = frozenset()
-    try:
-        from sebbuild_poe2.unified import uniques_engine as ue_mod
+    from sebbuild_poe2.unified import uniques_engine as ue_mod
 
-        banned_raw = getattr(ue_mod, "BANNED_UNIQUES", None)
-        if banned_raw:
-            banned_uniques = frozenset(str(x) for x in banned_raw)
-        est_fn = getattr(ue_mod, "estimate_build_unique_cost_div", None)
-        if callable(est_fn):
-            res = est_fn(st.items, stage)
-            if isinstance(res, tuple) and len(res) >= 2 and isinstance(res[1], (list, tuple)):
-                ue_violations = [str(v) for v in res[1]]
-    except ImportError:
-        pass
+    banned_uniques: frozenset[str] = frozenset(str(x) for x in (getattr(ue_mod, "BANNED_UNIQUES", ()) or ()))
+    ue_violations: list[str] = []
+    est_fn = getattr(ue_mod, "estimate_build_unique_cost_div", None)
+    if callable(est_fn):
+        res = est_fn(st.items, stage)
+        if isinstance(res, tuple) and len(res) >= 2 and isinstance(res[1], (list, tuple)):
+            ue_violations = [str(v) for v in res[1]]
     for ue_msg in ue_violations:
         findings.append(
             AuditFinding(
@@ -1388,13 +1483,17 @@ def _audit_unique_budget_and_variant_policy(
                     details={"slot": sl, "item_name": it.name},
                 )
             )
-        eff_sockets = max(len(it.augments), int(getattr(it, "socket_count", 0) or 0))
+        eff_sockets = max(
+            len(it.augments),
+            int((it.computed_global or {}).get("socket_count", 0) or 0),
+            int(getattr(it, "socket_count", 0) or 0),
+        )
         notes_l = str(getattr(it, "notes", "") or "").lower()
-        is_cultivated = "cultivated" in notes_l
-        has_vaal_extra = bool(getattr(it, "corrupted", False)) and (
+        is_cultivated = _is_cultivated_item(it)
+        has_vaal_extra = bool(getattr(it, "is_corrupted", False) or getattr(it, "corrupted", False)) and (
             ("vaal" in notes_l and "socket" in notes_l)
             or (it.name == "Morior Invictus" and eff_sockets >= 5)
-            or (it.name == "Atziri's Splendour" and eff_sockets >= 6)
+            or (it.name == "Atziri's Splendour" and eff_sockets >= 7)
             or (it.name == "Darkness Enthroned" and eff_sockets >= 3)
         )
         p_div = prices.get(it.name)
@@ -1431,6 +1530,7 @@ def _audit_lineage_supports(
     findings: list[AuditFinding],
     *,
     stage: Any | None = None,
+    fresh_sim: sim.SimResult | None = None,
 ) -> None:
     lin_meta = _load_lineage_support_meta()
     seen_lineage: dict[str, list[str]] = {}
@@ -1438,12 +1538,81 @@ def _audit_lineage_supports(
     cur_tier = str(getattr(stage, "tier", "") or "") if stage is not None else ""
     cur_rank = _tier_rank(cur_tier) if cur_tier else 999
 
+    if fresh_sim is not None:
+        bm_by_ws_a: dict[int, bool] = {
+            1: bool(getattr(fresh_sim.ws1_stats, "blood_magic", False)),
+            2: bool(getattr(fresh_sim.ws2_stats, "blood_magic", False)),
+        }
+        ci_by_ws_a: dict[int, bool] = {
+            1: bool(getattr(fresh_sim.ws1_stats, "chaos_inoculation", False)),
+            2: bool(getattr(fresh_sim.ws2_stats, "chaos_inoculation", False)),
+        }
+        _ws3_a = getattr(fresh_sim, "ws3_stats", None)
+        if _ws3_a is not None:
+            bm_by_ws_a[3] = bool(getattr(_ws3_a, "blood_magic", False))
+            ci_by_ws_a[3] = bool(getattr(_ws3_a, "chaos_inoculation", False))
+        stats_by_ws_a: dict[int, sim.ResolvedWeaponSetStats] | None = {
+            1: fresh_sim.ws1_stats,
+            2: fresh_sim.ws2_stats,
+            **({3: _ws3_a} if _ws3_a is not None else {}),
+        }
+        has_ci_audit = any(ci_by_ws_a.values())
+        has_bm_audit = any(bm_by_ws_a.values())
+    else:
+        stats_by_ws_a = None
+        _sh_a = set(getattr(st, "shared_nodes", ())) | set(getattr(st, "disconnected_nodes", ()))
+        ci_by_ws_a = {
+            1: sim.KS_CHAOS_INOCULATION in (_sh_a | set(getattr(st, "ws1_nodes", ()))),
+            2: sim.KS_CHAOS_INOCULATION in (_sh_a | set(getattr(st, "ws2_nodes", ()))),
+            3: sim.KS_CHAOS_INOCULATION in (_sh_a | set(getattr(st, "ws3_nodes", ()))),
+        }
+        bm_by_ws_a = {
+            1: sim.KS_BLOOD_MAGIC in (_sh_a | set(getattr(st, "ws1_nodes", ()))),
+            2: sim.KS_BLOOD_MAGIC in (_sh_a | set(getattr(st, "ws2_nodes", ()))),
+            3: sim.KS_BLOOD_MAGIC in (_sh_a | set(getattr(st, "ws3_nodes", ()))),
+        }
+        has_ci_audit = any(ci_by_ws_a.values())
+        has_bm_audit = any(bm_by_ws_a.values())
+
     for eq in st.skills:
         if not eq.enabled:
             continue
         skill_fams = seen_families_by_skill.setdefault(eq.name, {})
         for sn in eq.supports:
             sn_key = val._norm_key(sn)
+            if sn_key == "zerphi's infamy":
+                _z_err = sim.zerphis_infamy_unusable_reason(
+                    st,
+                    has_ci=has_ci_audit,
+                    has_bm=has_bm_audit,
+                    bm_by_ws=bm_by_ws_a,
+                    ci_by_ws=ci_by_ws_a,
+                    stats_by_ws=stats_by_ws_a,
+                    host_skill_name=eq.name,
+                )
+                if _z_err is not None:
+                    findings.append(
+                        AuditFinding(
+                            1,
+                            "HIGH",
+                            sname,
+                            _z_err[0],
+                            _z_err[1],
+                            details={"skill": eq.name, "support": sn},
+                        )
+                    )
+            _dead_sup = cat.dead_support_reason_for_host(eq.name, sn)
+            if _dead_sup is not None:
+                findings.append(
+                    AuditFinding(
+                        2,
+                        "HIGH",
+                        sname,
+                        _dead_sup[0],
+                        _dead_sup[1],
+                        details={"skill": eq.name, "support": sn},
+                    )
+                )
             if sn_key in val.UNOBTAINABLE_LINEAGE_1_0:
                 findings.append(
                     AuditFinding(
@@ -1624,18 +1793,21 @@ def _audit_pillar_2_optimality(
                         f"Allocated {spent_asc}/{stage.asc_pts} ascendancy points ({stage.asc_pts - spent_asc} unspent)",
                     )
                 )
+    # Weapon Set III (`ws3_nodes`) is an optional utility-only swap (`2x Greentusk + Engage`) and is
+    # intentionally excluded from Pillar 2 `UNSPENT_PASSIVE_POINTS`.
     eff_budget = sim.effective_passive_budget(stage, st.asc_nodes)
-    tot_pas = (
-        len(st.shared_nodes) + len(st.disconnected_nodes) + max(len(st.ws1_nodes), len(st.ws2_nodes), len(st.ws3_nodes))
-    )
-    if tot_pas < eff_budget:
+    tot_ws1 = len(st.shared_nodes) + len(st.disconnected_nodes) + len(st.ws1_nodes)
+    tot_ws2 = len(st.shared_nodes) + len(st.disconnected_nodes) + len(st.ws2_nodes)
+    min_pas = min(tot_ws1, tot_ws2)
+    if min_pas < eff_budget:
         findings.append(
             AuditFinding(
                 2,
                 "HIGH",
                 sname,
                 "UNSPENT_PASSIVE_POINTS",
-                f"Allocated {tot_pas}/{eff_budget} passive points ({eff_budget - tot_pas} unspent)",
+                f"Allocated WS1={tot_ws1}/{eff_budget}, WS2={tot_ws2}/{eff_budget} passive points "
+                f"({eff_budget - min_pas} unspent)",
             )
         )
 
@@ -1937,6 +2109,8 @@ def _audit_pillar_2_optimality(
             if missed_ps:
                 break
 
+        # Weapon Set III Spirit is intentionally excluded from Pillar 2 `UNSPENT_SPIRIT_CAPACITY`
+        # because WS3 is an optional utility-only swap (`2x Greentusk + Engage`).
         if missed_ps:
             findings.append(
                 AuditFinding(
@@ -2236,7 +2410,9 @@ def _audit_pillar_3_playfeel(
                     f"{sname} has no verified flashy visual/trigger effects",
                 )
             )
-        missing_fc = [sl for sl in ("LifeFlask1", "ManaFlask1", "Charm1") if sl not in st.items]
+        _is_ci_fc = bool(fresh_sim.ws1_stats.chaos_inoculation or fresh_sim.ws2_stats.chaos_inoculation)
+        _req_fc_slots = ("ManaFlask1", "Charm1") if _is_ci_fc else ("LifeFlask1", "ManaFlask1", "Charm1")
+        missing_fc = [sl for sl in _req_fc_slots if sl not in st.items]
         if missing_fc:
             findings.append(
                 AuditFinding(
@@ -2352,6 +2528,10 @@ _SET_SEGMENT_PATTERNS: tuple[tuple[int, re.Pattern[str]], ...] = (
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _ENG_WORD_RE = re.compile(r"[A-Za-z]{4,}")
+_SHORT_ENG_LEAK_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:a|an|of|to|in|on|at|by|for|the|and|or|is|be|as|if|per|you|has|are|can|all|any|not|its|was|who|may|use|hit|dmg|low|up|no|one|but|get|off|new|max|min|add|end|out|non|own|due|via|yet|too|two|six|ten)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
 _ALLOWED_EN_TOKENS = frozenset({"PoB2", "PoE2", "http", "https", "ninja", "github"})
 _ALIAS_PATTERNS: dict[str, re.Pattern[str] | None] = {}
 
@@ -2460,9 +2640,29 @@ def _audit_stage_doc_consistency(
     ]
     combined_prose = "\n".join(prose_blobs)
 
+    equipped_support_aliases: set[str] = set()
+    for eq in st.skills:
+        if not eq.enabled:
+            continue
+        for sn in eq.supports:
+            equipped_support_aliases.add(sn.lower())
+            equipped_support_aliases.add(exp._loc_support(sn, "zh_TW").lower())
+
+    def _has_skill_ctx_mention(text: str, al: str) -> bool:
+        esc = re.escape(al)
+        return bool(
+            re.search(
+                rf"(?:開啟|使用|掛上|開|常駐|放|施放)\s*{esc}|{esc}\s*(?:精魂技|光環|詛咒|技能|常駐|buff)",
+                text,
+                re.IGNORECASE,
+            )
+        )
+
     seen_stale_sk: set[str] = set()
     for alias, canon in skill_aliases.items():
         if canon in equipped_skill_names or canon in seen_stale_sk:
+            continue
+        if alias in equipped_support_aliases and not _has_skill_ctx_mention(combined_prose, alias):
             continue
         # Avoid false positives on short common words like "Shroud" inside "Sorrowshroud" (word boundary handles EN)
         if _mention_present(combined_prose, alias):
@@ -2628,7 +2828,14 @@ def _audit_stage_doc_consistency(
         if isinstance(inv_obj, Mapping) and inv_obj.get("inventory_id"):
             k_inv = (str(inv_obj["inventory_id"]), int(inv_obj.get("slot_x", 0)), int(inv_obj.get("slot_y", 0)))
             doc_inv_by_key[k_inv] = inv_obj
-    loc_doc = st.spec.locale
+    _doc_title = str(doc.get("name") or "").strip() or str(doc.get("title") or "").strip()
+    _doc_author = str(doc.get("author") or "").strip()
+    if _doc_title or _doc_author:
+        loc_doc: exp.ExportLocale = (
+            "zh_TW" if any("\u4e00" <= _ch <= "\u9fff" for _ch in f"{_doc_title}{_doc_author}") else "en"
+        )
+    else:
+        loc_doc = st.spec.locale
     expected_inv_keys = exp.expected_inventory_slot_keys(st.items)
     slot_by_inv_key = {v: k for k, v in exp._SLOT_TO_INVENTORY_ID.items()}
     for missing_key in sorted(expected_inv_keys - set(doc_inv_by_key)):
@@ -2696,6 +2903,10 @@ def _audit_stage_doc_consistency(
                 w = m_w.group(0)
                 if w not in _ALLOWED_EN_TOKENS and w not in leaked_words:
                     leaked_words.append(w)
+            for m_s in _SHORT_ENG_LEAK_RE.finditer(cleaned):
+                w_s = m_s.group(0)
+                if w_s not in leaked_words:
+                    leaked_words.append(w_s)
         if leaked_words:
             findings.append(
                 AuditFinding(
@@ -2750,6 +2961,13 @@ def _audit_stage_doc_consistency(
         )
 
 
+@functools.lru_cache(maxsize=1)
+def _cached_build_schema_validator() -> jsonschema.Draft202012Validator:
+    """Compile and cache the Draft 2020-12 ``.build`` JSON schema validator once per process."""
+    schema = se.load_build_schema()
+    return jsonschema.Draft202012Validator(schema)
+
+
 def _audit_pillar_4_exports(
     results: opt.UnifiedBuildResults,
     findings: list[AuditFinding],
@@ -2758,8 +2976,7 @@ def _audit_pillar_4_exports(
     stage_docs: Mapping[int, Mapping[str, Any]] | None = None,
     pob_xml_text: str | None = None,
 ) -> None:
-    schema = se.load_build_schema()
-    schema_validator = jsonschema.Draft202012Validator(schema)
+    schema_validator = _cached_build_schema_validator()
     skill_aliases = _known_skill_aliases()
     unique_aliases = _known_unique_aliases()
 
@@ -2980,7 +3197,11 @@ def _audit_pillar_4_exports(
                             f"PoB2 XML Spec[{idx_s + 1}] missing {len(missing_xn)} passive/mastery node(s): {missing_xn[:5]}",
                         )
                     )
-                extra_xn = sorted(xml_nodes - exp_xml_nodes)
+                quest_xml_nodes = {
+                    str(n)
+                    for n in cc_mod.pob2_quest_reward_nodes_and_overrides(st.stage.act_num, st.campaign_choices)[0]
+                }
+                extra_xn = sorted(xml_nodes - exp_xml_nodes - quest_xml_nodes)
                 if extra_xn:
                     findings.append(
                         AuditFinding(
@@ -3114,10 +3335,20 @@ def audit_unified_results(
     """Run the 4-pillar pre-deploy audit on ``results`` (and optional exported `.build` / PoB2 XML)."""
     findings: list[AuditFinding] = []
     ordered = results.ordered_stages()
+    # Pillar 1 pack-wide invariant: permanent PoE2 1.0+ campaign quest choices MUST NOT mutate after unlock.
+    for cc_err in cc_mod.audit_permanent_campaign_consistency(
+        [(sr.stage_num, sr.state.campaign_choices) for sr in ordered]
+    ):
+        findings.append(AuditFinding(1, "CRITICAL", "Pack", "PERMANENT_CAMPAIGN_CHOICE_DRIFT", cc_err))
     prev_sr: opt.UnifiedStageResult | None = None
     graph_cache: dict[tuple[str, str, str], tg.TreeGraph] = {}
 
     for sr in ordered:
+        g_key = (sr.state.spec.class_name, sr.state.ascendancy_id, sr.state.spec.tree_root)
+        graph = graph_cache.get(g_key)
+        if graph is None:
+            graph = tg.TreeGraph(class_name=g_key[0], ascendancy_id=g_key[1], roots=[g_key[2]])
+            graph_cache[g_key] = graph
         try:
             fresh_sim = sim.evaluate_build_state(sr.state)
         except (KeyError, ValueError) as exc:
@@ -3131,6 +3362,7 @@ def audit_unified_results(
                     details={"error_type": type(exc).__name__, "error": str(exc)},
                 )
             )
+            _audit_pillar_1_legality(sr, None, findings, graph=graph)
             prev_sr = sr
             continue
         use_prev = (
@@ -3138,16 +3370,63 @@ def audit_unified_results(
             if (prev_sr is not None and (sr.state.stage.is_campaign or prev_sr.stage_num == sr.stage_num - 1))
             else None
         )
-        g_key = (sr.state.spec.class_name, sr.state.ascendancy_id, sr.state.spec.tree_root)
-        graph = graph_cache.get(g_key)
-        if graph is None:
-            graph = tg.TreeGraph(class_name=g_key[0], ascendancy_id=g_key[1], roots=[g_key[2]])
-            graph_cache[g_key] = graph
         _audit_pillar_1_legality(sr, fresh_sim, findings, graph=graph)
         _audit_pillar_2_optimality(
             sr, fresh_sim, findings, prev_sr=use_prev, recheck_optimality=recheck_optimality, graph=graph
         )
         _audit_pillar_3_playfeel(sr, fresh_sim, findings, prev_sr=use_prev)
+        # Wave 23 warning-level build intelligence diagnostics (MEDIUM / LOW — never block hard gates).
+        if sr.state.stage.tier in ("late", "chase"):
+            _, _rw_exp = sim.sc.campaign_ledger(sr.state.stage.char_lv, choices=sr.state.campaign_choices)
+            _ws_exp_checks: list[tuple[str, Any]] = [("WS1", fresh_sim.ws1_stats), ("WS2", fresh_sim.ws2_stats)]
+            if getattr(fresh_sim, "ws3_stats", None) is not None:
+                _ws_exp_checks.append(("WS3", fresh_sim.ws3_stats))
+            for _ws_lbl, _wst in _ws_exp_checks:
+                for _rk, _rraw, _rmax in (
+                    ("Fire", _wst.fire_res_raw + _rw_exp.net_res_pct["fire"], _wst.max_fire_res),
+                    ("Cold", _wst.cold_res_raw + _rw_exp.net_res_pct["cold"], _wst.max_cold_res),
+                    ("Lightning", _wst.light_res_raw + _rw_exp.net_res_pct["lightning"], _wst.max_light_res),
+                ):
+                    _overcap = float(_rraw) - float(_rmax)
+                    if _overcap < 30.0:
+                        findings.append(
+                            AuditFinding(
+                                1,
+                                "LOW",
+                                sr.stage_name,
+                                "EXPOSURE_OVERCAP_LOW",
+                                f"{_ws_lbl} {_rk} Resistance overcap is {_overcap:.1f}% (<30% Exposure buffer)",
+                                details={"weapon_set": _ws_lbl, "resistance": _rk, "overcap_pct": round(_overcap, 1)},
+                            )
+                        )
+        # Flag unbacked combat toggle assumptions if any asc_choices flags lack matching skill/item sources.
+        _asc_c = sr.state.asc_choices or {}
+        if bool(_asc_c.get("assume_surrounded")):
+            _has_surr = any(
+                getattr(it, "name", "") in ("Constricting Command", "Surrounded")
+                for it in (sr.state.items or {}).values()
+                if it is not None
+            )
+            if not _has_surr:
+                findings.append(
+                    AuditFinding(
+                        1,
+                        "MEDIUM",
+                        sr.stage_name,
+                        "UNBACKED_CONFIG_FLAG",
+                        "asc_choices sets assume_surrounded without a backing surrounded-enabling item",
+                    )
+                )
+        for _di in build_intel.diff_build_invariants(use_prev.state if use_prev is not None else None, sr.state):
+            findings.append(
+                AuditFinding(
+                    1,
+                    "MEDIUM" if _di.severity == "HIGH" else "LOW",
+                    sr.stage_name,
+                    _di.code,
+                    _di.message,
+                )
+            )
         prev_sr = sr
 
     if export_dir is not None or stage_docs is not None or pob_xml_text is not None:

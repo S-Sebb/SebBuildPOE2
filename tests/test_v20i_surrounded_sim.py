@@ -372,7 +372,8 @@ def test_surrounded_passive_nodes_and_lead_the_crusade_double_dip() -> None:
     hb_4 = sim.evaluate_skill_hit(ws_b4, eq, monster, context="boss", surrounded=True)
     assert hb_4.pre_phys == pytest.approx(hb_3.pre_phys, rel=1e-6)
 
-    # Variant 996 ("surrounded"): 15% less dmg taken always; 15% more boss dmg iff -4
+    # Variant 996 ("surrounded"): bare PoB2 v0.26.0 does NOT activate single-enemy Presence DR
+    # under bare config; 15% more boss dmg applies iff -4.
     st_ltc_s3 = _build_state(helm=_constricting_command(3), shared_nodes=("52121",), asc_choices={"52121": 996})
     st_ltc_s4 = _build_state(helm=_constricting_command(4), shared_nodes=("52121",), asc_choices={"52121": 996})
     ws_s3 = sim.resolve_character_stats(st_ltc_s3, 2)
@@ -380,8 +381,8 @@ def test_surrounded_passive_nodes_and_lead_the_crusade_double_dip() -> None:
     assert ws_s3.lead_the_crusade_mode == "surrounded"
     ehp_s3 = sim._estimate_pob2_total_ehp(sim._compute_defense_for_ws(st_ltc_s3, ws_s3), ws_s3, is_campaign=False)
     ehp_s4 = sim._estimate_pob2_total_ehp(sim._compute_defense_for_ws(st_ltc_s4, ws_s4), ws_s4, is_campaign=False)
-    assert ehp_s3 == pytest.approx(ehp_b4, rel=1e-6)
-    assert ehp_s4 == pytest.approx(ehp_b4, rel=1e-6)
+    assert ehp_s3 == pytest.approx(ehp_b3, rel=1e-6)
+    assert ehp_s4 == pytest.approx(ehp_b3, rel=1e-6)
     hs_3 = sim.evaluate_skill_hit(ws_s3, eq, monster, context="boss", surrounded=False)
     hs_4 = sim.evaluate_skill_hit(ws_s4, eq, monster, context="boss", surrounded=True)
     assert hs_4.pre_phys == pytest.approx(hs_3.pre_phys * 1.15, rel=1e-6)

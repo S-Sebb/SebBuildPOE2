@@ -1,0 +1,1058 @@
+// Extended CSR graph operations for PoE2 passive tree solver & polish:
+//   1. `build_spanning_tree_csr`: exact binary-heap Dijkstra spanning tree
+//   2. `is_attr_hygiene_clean_csr`: exact Tarjan AP + dead-end + zero-notable-sub hygiene check
+//   3. `enumerate_legal_ws_branch_1for1_swaps`: exact 1-for-1 swaps within WS1 or WS2
+//   4. `enumerate_legal_ws_cross_swaps`: exact single-node WS1 <-> WS2 cross-swaps
+// Reuses package-internal helpers from `hygiene.blood` and `swaps.blood`.
+// Zero `std.Unsafe`, zero lint suppressions, single-threaded, zero-global, and fork-safe.
+namespace sebbuild.tree_engine
+
+priv fn validate_csr_graph(n_i: i32, root_i: i32, adj_off: [i32], adj_dst: [i32]) -> bool {
+    if n_i <= 0i32 || root_i < 0i32 || root_i >= n_i {
+        return false
+    }
+    let n = n_i.to_u64()
+    if adj_off.len() < n + 1u64 {
+        return false
+    }
+    let dst_len = adj_dst.len()
+    for i in 0u64..n {
+        let b_i = adj_off[i]
+        let e_i = adj_off[i + 1u64]
+        if b_i < 0i32 || e_i < b_i || e_i.to_u64() > dst_len {
+            return false
+        }
+        for ei in b_i.to_u64()..e_i.to_u64() {
+            let d_i = adj_dst[ei]
+            if d_i < 0i32 || d_i >= n_i {
+                return false
+            }
+        }
+    }
+    true
+}
+
+priv fn validate_unlock_csr(unlock_node: [i32], unlock_off: [i32], unlock_req: [i32]) -> bool {
+    let n_unl = unlock_node.len()
+    if n_unl == 0u64 {
+        return true
+    }
+    if unlock_off.len() < n_unl + 1u64 {
+        return false
+    }
+    let ureq_len = unlock_req.len()
+    for ui in 0u64..n_unl {
+        let ub = unlock_off[ui]
+        let ue = unlock_off[ui + 1u64]
+        if ub < 0i32 || ue < ub || ue.to_u64() > ureq_len {
+            return false
+        }
+    }
+    true
+}
+
+priv fn dijk_less(ad: f64, ak: i32, au: u64, bd: f64, bk: i32, bu: u64) -> bool {
+    if ad != bd {
+        return ad < bd
+    }
+    if ak != bk {
+        return ak < bk
+    }
+    au < bu
+}
+
+priv fn dijk_push(
+    mut h_d: Vec<f64>,
+    mut h_k: Vec<i32>,
+    mut h_u: Vec<u64>,
+    d: f64,
+    k: i32,
+    u: u64,
+) {
+    let i = h_d.len()
+    h_d.push(d)
+    h_k.push(k)
+    h_u.push(u)
+    while i > 0u64 {
+        let p = (i - 1u64) / 2u64
+        if dijk_less(h_d[i], h_k[i], h_u[i], h_d[p], h_k[p], h_u[p]) {
+            let td = h_d[i]
+            let tk = h_k[i]
+            let tu = h_u[i]
+            h_d[i] = h_d[p]
+            h_k[i] = h_k[p]
+            h_u[i] = h_u[p]
+            h_d[p] = td
+            h_k[p] = tk
+            h_u[p] = tu
+            i = p
+        } else {
+            break
+        }
+    }
+}
+
+priv fn dijk_pop_sift(
+    mut h_d: Vec<f64>,
+    mut h_k: Vec<i32>,
+    mut h_u: Vec<u64>,
+) {
+    let sz = h_d.len()
+    if sz <= 1u64 {
+        h_d.truncate(0u64)
+        h_k.truncate(0u64)
+        h_u.truncate(0u64)
+        return
+    }
+    let last = sz - 1u64
+    h_d[0u64] = h_d[last]
+    h_k[0u64] = h_k[last]
+    h_u[0u64] = h_u[last]
+    h_d.truncate(last)
+    h_k.truncate(last)
+    h_u.truncate(last)
+    let i: u64 = 0u64
+    loop {
+        let left = i * 2u64 + 1u64
+        if left >= last {
+            break
+        }
+        let right = left + 1u64
+        let best = if right < last && dijk_less(h_d[right], h_k[right], h_u[right], h_d[left], h_k[left], h_u[left]) {
+            right
+        } else {
+            left
+        }
+        if !dijk_less(h_d[best], h_k[best], h_u[best], h_d[i], h_k[i], h_u[i]) {
+            break
+        }
+        let td = h_d[i]
+        let tk = h_k[i]
+        let tu = h_u[i]
+        h_d[i] = h_d[best]
+        h_k[i] = h_k[best]
+        h_u[i] = h_u[best]
+        h_d[best] = td
+        h_k[best] = tk
+        h_u[best] = tu
+        i = best
+    }
+}
+
+/// Build a rooted Dijkstra spanning tree over the non-forbidden component reachable from `root_idx`.
+/// Edge traversal cost into node `v` is `max(0.0, weight[v] + jitter[v] + edge_penalty)` (default
+/// `weight[v] = 1.0`, `jitter[v] = 0.0` when those slices are empty; NaN clamped to `0.0`).
+/// Min-heap tie-breaks lexicographically on `(dist, nid_key[u], u)`.
+/// Writes settled topological preorder to `out_order[0..count]` and parent indices to `out_parent[0..n]`
+/// (`-1` for `root_idx` and unreachable/forbidden nodes). Returns reachable count `<= n`, or `-1` on invalid input.
+pub fn build_spanning_tree_csr(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    nid_key: [i32],
+    weights: [f64],
+    forb: [u8],
+    root_idx: i32,
+    edge_penalty: f64,
+    jitter: [f64],
+    mut out_order: [i32],
+    mut out_parent: [i32],
+) -> i32 {
+    if !validate_csr_graph(n, root_idx, adj_off, adj_dst) {
+        return -1i32
+    }
+    let n_u = n.to_u64()
+    if out_order.len() < n_u || out_parent.len() < n_u {
+        return -1i32
+    }
+    if nid_key.len() != 0u64 && nid_key.len() < n_u {
+        return -1i32
+    }
+    if weights.len() != 0u64 && weights.len() < n_u {
+        return -1i32
+    }
+    if forb.len() != 0u64 && forb.len() < n_u {
+        return -1i32
+    }
+    if jitter.len() != 0u64 && jitter.len() < n_u {
+        return -1i32
+    }
+
+    let has_key = nid_key.len() >= n_u
+    let has_w = weights.len() >= n_u
+    let has_forb = forb.len() >= n_u
+    let has_jit = jitter.len() >= n_u
+    let root_u = root_idx.to_u64()
+
+    let inf_d: f64 = 1e300
+    let dist = Vec.filled<f64>(n_u, inf_d)
+    let settled = Vec.filled<u8>(n_u, 0u8)
+    for i in 0u64..n_u {
+        out_parent[i] = -1i32
+    }
+
+    let h_d = Vec.with_capacity<f64>(n_u)
+    let h_k = Vec.with_capacity<i32>(n_u)
+    let h_u = Vec.with_capacity<u64>(n_u)
+
+    let root_k: i32 = if has_key { nid_key[root_u] } else { root_idx }
+    dist[root_u] = 0.0f64
+    dijk_push(mut h_d, mut h_k, mut h_u, 0.0f64, root_k, root_u)
+
+    let out_cnt: u64 = 0u64
+    while h_d.len() > 0u64 {
+        let d = h_d[0u64]
+        let u = h_u[0u64]
+        dijk_pop_sift(mut h_d, mut h_k, mut h_u)
+        if settled[u] != 0u8 {
+            continue
+        }
+        settled[u] = 1u8
+        out_order[out_cnt] = u.to_i32()
+        out_cnt = out_cnt + 1u64
+
+        let beg = adj_off[u].to_u64()
+        let end = adj_off[u + 1u64].to_u64()
+        for ei in beg..end {
+            let v = adj_dst[ei].to_u64()
+            if settled[v] != 0u8 {
+                continue
+            }
+            if has_forb && v != root_u && forb[v] != 0u8 {
+                continue
+            }
+            let w_v: f64 = if has_w { weights[v] } else { 1.0f64 }
+            let j_v: f64 = if has_jit { jitter[v] } else { 0.0f64 }
+            let step = w_v + j_v + edge_penalty
+            if !(step >= 0.0f64) {
+                step = 0.0f64
+            }
+            let nd = d + step
+            if nd < dist[v] {
+                dist[v] = nd
+                out_parent[v] = u.to_i32()
+                let k_v: i32 = if has_key { nid_key[v] } else { v.to_i32() }
+                dijk_push(mut h_d, mut h_k, mut h_u, nd, k_v, v)
+            }
+        }
+    }
+    out_cnt.to_i32()
+}
+
+/// Fast exact boolean CSR equivalent of `tree_audit.is_attribute_node_hygiene_clean`.
+/// Returns `1` if clean, `0` if any allocated attribute node is dead-end, redundant, or has zero
+/// notable/keystone/socket nodes in its disconnected subtree (or own component if disconnected),
+/// and `-1` on invalid CSR/slice inputs.
+pub fn is_attr_hygiene_clean_csr(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_attr: [u8],
+    is_important: [u8],
+    alloc_idx: [i32],
+    root_idx: i32,
+) -> i32 {
+    if !validate_csr_graph(n, root_idx, adj_off, adj_dst) {
+        return -1i32
+    }
+    let n_u = n.to_u64()
+    if is_attr.len() != 0u64 && is_attr.len() < n_u {
+        return -1i32
+    }
+    if is_important.len() != 0u64 && is_important.len() < n_u {
+        return -1i32
+    }
+    if is_attr.len() == 0u64 {
+        return 1i32
+    }
+    let root_u = root_idx.to_u64()
+    let alloc = Vec.filled<u8>(n_u, 0u8)
+    let has_attr_alloc = false
+    for xi in alloc_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u {
+                alloc[x] = 1u8
+                if is_attr[x] != 0u8 {
+                    has_attr_alloc = true
+                }
+            }
+        }
+    }
+    if !has_attr_alloc {
+        return 1i32
+    }
+
+    let imp_fallback = Vec.filled<u8>(if is_important.len() >= n_u { 0u64 } else { n_u }, 0u8)
+    let imp_slice = if is_important.len() >= n_u { is_important } else { imp_fallback.view_of() }
+
+    let empty_u8_a = Vec.new<u8>()
+    let empty_u8_b = Vec.new<u8>()
+    let empty_u8_c = Vec.new<u8>()
+    let stamp_box = Vec.filled<i32>(1u64, 0i32)
+    let tin = Vec.filled<i32>(n_u, 0i32)
+    let low = Vec.filled<i32>(n_u, 0i32)
+    let parent = Vec.filled<i64>(n_u, -1i64)
+    let next_e = Vec.filled<i32>(n_u, 0i32)
+    let sub_na = Vec.filled<u8>(n_u, 0u8)
+    let sub_imp = Vec.filled<u8>(n_u, 0u8)
+    let disc_na = Vec.filled<u8>(n_u, 0u8)
+    let disc_imp = Vec.filled<u8>(n_u, 0u8)
+    let stk = Vec.with_capacity<u64>(n_u)
+    let active_list = Vec.with_capacity<u64>(n_u)
+    let attr_list = Vec.with_capacity<u64>(n_u)
+    let empty_deg = Vec.new<i32>()
+    let alive = Vec.filled<u8>(n_u, 1u8)
+    let empty_leaf_q = Vec.new<u64>()
+    let vis = Vec.filled<i32>(n_u, 0i32)
+    let bfs_q = Vec.with_capacity<u64>(n_u)
+
+    let clean = check_or_audit_hygiene(
+        n_u, adj_off, adj_dst, is_attr, imp_slice, alloc.view_of(), root_u,
+        -1i64, -1i64, -1i64, false,
+        mut empty_u8_a, mut empty_u8_b, mut empty_u8_c,
+        mut stamp_box, mut tin, mut low, mut parent, mut next_e,
+        mut sub_na, mut sub_imp, mut disc_na, mut disc_imp,
+        mut stk, mut active_list, mut attr_list,
+        mut empty_deg, mut alive, mut empty_leaf_q, mut vis, mut bfs_q,
+    )
+    if clean { 1i32 } else { 0i32 }
+}
+
+priv fn compact_unlocks_for_nodes(
+    n: u64,
+    m: u64,
+    g2c: [i64],
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut cu_tgt: Vec<i32>,
+    mut cu_off: Vec<u64>,
+    mut cu_req: Vec<i32>,
+    mut rev_off: Vec<u64>,
+    mut rev_list: Vec<u64>,
+) -> u64 {
+    cu_tgt.clear()
+    cu_off.clear()
+    cu_off.push(0u64)
+    cu_req.clear()
+    let rev_deg = Vec.filled<u64>(m, 0u64)
+    let tmp_rev_node = Vec.new<u64>()
+    let tmp_rev_rule = Vec.new<u64>()
+    let n_unlock = unlock_node.len()
+    if n_unlock > 0u64 && unlock_off.len() >= n_unlock + 1u64 {
+        for ui in 0u64..n_unlock {
+            let tgt_g = unlock_node[ui]
+            if tgt_g < 0i32 || tgt_g.to_u64() >= n {
+                continue
+            }
+            let tgt_c_i = g2c[tgt_g.to_u64()]
+            if tgt_c_i < 0i64 {
+                continue
+            }
+            let cui = cu_tgt.len()
+            let tgt_c = tgt_c_i.to_u64()
+            cu_tgt.push(tgt_c.to_i32())
+            rev_deg[tgt_c] = rev_deg[tgt_c] + 1u64
+            tmp_rev_node.push(tgt_c)
+            tmp_rev_rule.push(cui)
+
+            let ub = unlock_off[ui].to_u64()
+            let ue = unlock_off[ui + 1u64].to_u64()
+            for k in ub..ue {
+                let p_g = unlock_req[k]
+                let p_c_i: i64 = if p_g >= 0i32 && p_g.to_u64() < n { g2c[p_g.to_u64()] } else { -1i64 }
+                cu_req.push(p_c_i.to_i32())
+                if p_c_i >= 0i64 {
+                    let p_c = p_c_i.to_u64()
+                    rev_deg[p_c] = rev_deg[p_c] + 1u64
+                    tmp_rev_node.push(p_c)
+                    tmp_rev_rule.push(cui)
+                }
+            }
+            cu_off.push(cu_req.len())
+        }
+    }
+    rev_off.clear()
+    rev_off.push(0u64)
+    for i in 0u64..m {
+        rev_off.push(rev_off[i] + rev_deg[i])
+    }
+    let total_rev = rev_off[m]
+    rev_list.clear()
+    rev_list.reserve(total_rev)
+    for _ in 0u64..total_rev {
+        rev_list.push(0u64)
+    }
+    let rev_cur = Vec.with_capacity<u64>(m)
+    for i in 0u64..m {
+        rev_cur.push(rev_off[i])
+    }
+    for i in 0u64..tmp_rev_node.len() {
+        let nd = tmp_rev_node[i]
+        let sl = rev_cur[nd]
+        rev_list[sl] = tmp_rev_rule[i]
+        rev_cur[nd] = sl + 1u64
+    }
+    cu_tgt.len()
+}
+
+/// Enumerate all legal 1-for-1 swaps `(u_drop, v_add)` within one weapon-set branch
+/// (`branch_id == 1` for WS1, `2` for WS2), mirroring `exact_polish._enumerate_legal_ws_branch_1for1_swaps`.
+/// Enforces disjointness from `shared | other_ws | ws3 (if has_ws3) | forb_idx (minus req_idx) | {root}`,
+/// forbids adding jewel sockets (`is_socket[v] != 0`), requires callers to encode keystones/ascendancy/banned
+/// nodes in `forb_idx`, enforces connectivity of `shared | new_own_ws | {root}`, unlock constraints, and clean
+/// attribute hygiene. Writes global indices to `(out_u, out_v)` (capped at `out_u.len()`) sorted by `(u, v)`.
+/// Returns count emitted, or `-1` on invalid input.
+pub fn enumerate_legal_ws_branch_1for1_swaps(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    sh_idx: [i32],
+    ws1_idx: [i32],
+    ws2_idx: [i32],
+    ws3_idx: [i32],
+    has_ws3: bool,
+    branch_id: i32,
+    root_idx: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_u: [i32],
+    mut out_v: [i32],
+) -> i32 {
+    if !validate_csr_graph(n, root_idx, adj_off, adj_dst) {
+        return -1i32
+    }
+    if !validate_unlock_csr(unlock_node, unlock_off, unlock_req) {
+        return -1i32
+    }
+    if (branch_id != 1i32 && branch_id != 2i32) || out_u.len() == 0u64 || out_v.len() < out_u.len() {
+        return -1i32
+    }
+    let n_u = n.to_u64()
+    let root_u = root_idx.to_u64()
+    let has_sock = is_socket.len() >= n_u
+    let has_attr = is_attr.len() >= n_u
+    let has_imp = is_important.len() >= n_u
+    let max_out = out_u.len()
+
+    let own_slice = if branch_id == 1i32 { ws1_idx } else { ws2_idx }
+    let oth_slice = if branch_id == 1i32 { ws2_idx } else { ws1_idx }
+
+    let in_sh = Vec.filled<u8>(n_u, 0u8)
+    let in_own = Vec.filled<u8>(n_u, 0u8)
+    let is_req = Vec.filled<u8>(n_u, 0u8)
+    let in_full = Vec.filled<u8>(n_u, 0u8)
+    let blocked = Vec.filled<u8>(n_u, 0u8)
+
+    in_full[root_u] = 1u8
+    blocked[root_u] = 1u8
+
+    let active_nodes = Vec.with_capacity<u64>(256u64)
+    active_nodes.push(root_u)
+
+    for xi in sh_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && in_sh[x] == 0u8 {
+                in_sh[x] = 1u8
+                in_full[x] = 1u8
+                blocked[x] = 1u8
+                active_nodes.push(x)
+            }
+        }
+    }
+    let own_cnt: u64 = 0u64
+    for xi in own_slice {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && in_sh[x] == 0u8 && in_own[x] == 0u8 {
+                in_own[x] = 1u8
+                in_full[x] = 1u8
+                blocked[x] = 1u8
+                active_nodes.push(x)
+                own_cnt = own_cnt + 1u64
+            }
+        }
+    }
+    if own_cnt == 0u64 {
+        return 0i32
+    }
+    for xi in oth_slice {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && in_sh[x] == 0u8 && in_own[x] == 0u8 {
+                blocked[x] = 1u8
+            }
+        }
+    }
+    if has_ws3 {
+        for xi in ws3_idx {
+            if xi >= 0i32 && xi < n {
+                let x = xi.to_u64()
+                if x != root_u {
+                    blocked[x] = 1u8
+                }
+            }
+        }
+    }
+    for xi in req_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u {
+                is_req[x] = 1u8
+            }
+        }
+    }
+    // Mirror Python: `forb_set = (forb - {root}) - req_set`.
+    for xi in forb_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && is_req[x] == 0u8 {
+                blocked[x] = 1u8
+            }
+        }
+    }
+
+    // Discover frontier neighbors of `full` (excluding blocked and jewel sockets).
+    let is_front = Vec.filled<u8>(n_u, 0u8)
+    let frontier = Vec.with_capacity<u64>(256u64)
+    for x in active_nodes {
+        let beg = adj_off[x].to_u64()
+        let end = adj_off[x + 1u64].to_u64()
+        for ei in beg..end {
+            let nb = adj_dst[ei].to_u64()
+            if blocked[nb] != 0u8 || is_front[nb] != 0u8 {
+                continue
+            }
+            if has_sock && is_socket[nb] != 0u8 {
+                continue
+            }
+            is_front[nb] = 1u8
+            frontier.push(nb)
+        }
+    }
+
+    active_nodes.sort()
+    frontier.sort()
+
+    // Compact `active_nodes U frontier` into [0..m-1] with `c_root == 0`.
+    let g2c = Vec.filled<i64>(n_u, -1i64)
+    let c_nodes = Vec.with_capacity<u64>(active_nodes.len() + frontier.len())
+    g2c[root_u] = 0i64
+    c_nodes.push(root_u)
+    for g in active_nodes {
+        if g2c[g] < 0i64 {
+            g2c[g] = c_nodes.len().to_i64()
+            c_nodes.push(g)
+        }
+    }
+    for g in frontier {
+        if g2c[g] < 0i64 {
+            g2c[g] = c_nodes.len().to_i64()
+            c_nodes.push(g)
+        }
+    }
+
+    let c_root: u64 = 0u64
+    let m = c_nodes.len()
+    let c_own = Vec.filled<u8>(m, 0u8)
+    let c_full = Vec.filled<u8>(m, 0u8)
+    let c_req = Vec.filled<u8>(m, 0u8)
+    let c_attr = Vec.filled<u8>(m, 0u8)
+    let c_imp = Vec.filled<u8>(m, 0u8)
+    let c_attr_list = Vec.new<u64>()
+    let c_front_all = Vec.with_capacity<u64>(frontier.len())
+    let c_front_non_attr = Vec.with_capacity<u64>(frontier.len())
+    let c_adj_off = Vec.filled<u64>(m + 1u64, 0u64)
+    let c_adj_dst = Vec.with_capacity<u64>(m * 4u64)
+
+    for ci in 0u64..m {
+        let g = c_nodes[ci]
+        c_own[ci] = in_own[g]
+        c_full[ci] = in_full[g]
+        c_req[ci] = is_req[g]
+        c_attr[ci] = if has_attr { is_attr[g] } else { 0u8 }
+        c_imp[ci] = if has_imp { is_important[g] } else { 0u8 }
+        if ci != c_root && c_attr[ci] != 0u8 {
+            c_attr_list.push(ci)
+        }
+        if is_front[g] != 0u8 {
+            c_front_all.push(ci)
+            if c_attr[ci] == 0u8 {
+                c_front_non_attr.push(ci)
+            }
+        }
+        let b = adj_off[g].to_u64()
+        let e = adj_off[g + 1u64].to_u64()
+        for ei in b..e {
+            let nb_c = g2c[adj_dst[ei].to_u64()]
+            if nb_c >= 0i64 {
+                c_adj_dst.push(nb_c.to_u64())
+            }
+        }
+        c_adj_off[ci + 1u64] = c_adj_dst.len()
+    }
+
+    let cu_tgt = Vec.new<i32>()
+    let cu_off = Vec.new<u64>()
+    let cu_req = Vec.new<i32>()
+    let rev_off = Vec.new<u64>()
+    let rev_list = Vec.new<u64>()
+    let cu_n = compact_unlocks_for_nodes(
+        n_u, m, g2c.view_of(), unlock_node, unlock_off, unlock_req,
+        mut cu_tgt, mut cu_off, mut cu_req, mut rev_off, mut rev_list,
+    )
+
+    let base_ok = Vec.filled<u8>(cu_n, 1u8)
+    let base_bad: i64 = 0i64
+    for cui in 0u64..cu_n {
+        if !rule_ok(cui, cu_tgt.view_of(), cu_off.view_of(), cu_req.view_of(), c_full.view_of(), c_root, -1i64, -1i64) {
+            base_ok[cui] = 0u8
+            base_bad = base_bad + 1i64
+        }
+    }
+
+    let ap = Vec.filled<u8>(m, 0u8)
+    let base_c = compute_ap(m, c_adj_off.view_of(), c_adj_dst.view_of(), c_full.view_of(), mut ap)
+    let comp = Vec.filled<i32>(m, -1i32)
+    let bfs_q = Vec.with_capacity<u64>(m)
+    let seen_buf = Vec.filled<u8>(m, 0u8)
+    let ui_seen_stamp = Vec.filled<i32>(cu_n, 0i32)
+    let ui_stamp: i32 = 0i32
+
+    let h_seen = Vec.filled<i32>(m, 0i32)
+    let h_tin = Vec.filled<i32>(m, 0i32)
+    let h_low = Vec.filled<i32>(m, 0i32)
+    let h_parent = Vec.filled<i64>(m, -1i64)
+    let h_next_e = Vec.filled<u64>(m, 0u64)
+    let h_sub_non_attr = Vec.filled<u8>(m, 0u8)
+    let h_sub_imp = Vec.filled<u8>(m, 0u8)
+    let h_disc_non_attr = Vec.filled<u8>(m, 0u8)
+    let h_disc_imp = Vec.filled<u8>(m, 0u8)
+    let h_stk = Vec.with_capacity<u64>(m)
+    let h_stamp: i32 = 0i32
+
+    let can_skip_hyg = !has_attr || c_attr_list.len() == 0u64
+    let out_cnt: u64 = 0u64
+
+    for u in 0u64..m {
+        if c_own[u] == 0u8 || u == c_root || c_req[u] != 0u8 {
+            continue
+        }
+        let nc: i32 = if base_c == 1i64 && ap[u] == 0u8 {
+            1i32
+        } else {
+            label_comps(m, c_adj_off.view_of(), c_adj_dst.view_of(), c_full.view_of(), u, mut comp, mut bfs_q)
+        }
+        let cands = if can_skip_hyg || nc > 1i32 {
+            c_front_all.view_of()
+        } else {
+            c_front_non_attr.view_of()
+        }
+        for v in cands {
+            if nc == 1i32 {
+                let ok_conn = false
+                let b_v = c_adj_off[v]
+                let e_v = c_adj_off[v + 1u64]
+                for ei in b_v..e_v {
+                    let nb = c_adj_dst[ei]
+                    if nb != u && c_full[nb] != 0u8 {
+                        ok_conn = true
+                        break
+                    }
+                }
+                if !ok_conn {
+                    continue
+                }
+            } else if !bridges_all(c_adj_off.view_of(), c_adj_dst.view_of(), comp.view_of(), nc, v, mut seen_buf) {
+                continue
+            }
+            if cu_n > 0u64 {
+                ui_stamp = ui_stamp + 1i32
+                if !unlock_ok_for(
+                    cu_n, cu_tgt.view_of(), cu_off.view_of(), cu_req.view_of(),
+                    rev_off.view_of(), rev_list.view_of(), c_full.view_of(),
+                    base_ok.view_of(), base_bad, c_root, u, v, mut ui_seen_stamp, ui_stamp,
+                ) {
+                    continue
+                }
+            }
+            if !can_skip_hyg {
+                h_stamp = h_stamp + 1i32
+                if !hygiene_clean(
+                    c_root, c_adj_off.view_of(), c_adj_dst.view_of(), c_attr.view_of(), c_imp.view_of(),
+                    c_attr_list.view_of(), c_full.view_of(), u, v,
+                    mut h_seen, mut h_tin, mut h_low, mut h_parent, mut h_next_e,
+                    mut h_sub_non_attr, mut h_sub_imp, mut h_disc_non_attr, mut h_disc_imp,
+                    mut h_stk, h_stamp,
+                ) {
+                    continue
+                }
+            }
+            if out_cnt < max_out {
+                out_u[out_cnt] = c_nodes[u].to_i32()
+                out_v[out_cnt] = c_nodes[v].to_i32()
+                out_cnt = out_cnt + 1u64
+            }
+        }
+    }
+    out_cnt.to_i32()
+}
+
+/// Enumerate all legal single-node cross-swaps `(u_from_ws1, v_from_ws2)` exchanging one WS1 node and one WS2 node,
+/// mirroring `exact_polish._enumerate_legal_ws_cross_swaps`.
+/// Output semantics: `new_ws1 = (ws1 - {out_u[k]}) | {out_v[k]}`, `new_ws2 = (ws2 - {out_v[k]}) | {out_u[k]}`.
+/// `is_socket`, `ws3_idx`, `has_ws3`, and `forb_idx` are accepted for uniform ABI signature and do not filter
+/// existing WS1/WS2 nodes (matching `exact_polish.py:1543-1642`).
+/// Writes global indices sorted by `(u, v)` capped at `out_u.len()`. Returns count emitted, or `-1` on invalid input.
+pub fn enumerate_legal_ws_cross_swaps(
+    n: i32,
+    adj_off: [i32],
+    adj_dst: [i32],
+    is_socket: [u8],
+    is_attr: [u8],
+    is_important: [u8],
+    sh_idx: [i32],
+    ws1_idx: [i32],
+    ws2_idx: [i32],
+    ws3_idx: [i32],
+    has_ws3: bool,
+    root_idx: i32,
+    req_idx: [i32],
+    forb_idx: [i32],
+    unlock_node: [i32],
+    unlock_off: [i32],
+    unlock_req: [i32],
+    mut out_u: [i32],
+    mut out_v: [i32],
+) -> i32 {
+    if !validate_csr_graph(n, root_idx, adj_off, adj_dst) {
+        return -1i32
+    }
+    if !validate_unlock_csr(unlock_node, unlock_off, unlock_req) {
+        return -1i32
+    }
+    if out_u.len() == 0u64 || out_v.len() < out_u.len() {
+        return -1i32
+    }
+    let _unused_sock = is_socket.len()
+    let _unused_ws3 = ws3_idx.len()
+    let _unused_has_ws3 = has_ws3
+    let _unused_forb = forb_idx.len()
+
+    let n_u = n.to_u64()
+    let root_u = root_idx.to_u64()
+    let has_attr = is_attr.len() >= n_u
+    let has_imp = is_important.len() >= n_u
+    let max_out = out_u.len()
+
+    let in_sh = Vec.filled<u8>(n_u, 0u8)
+    let in_w1 = Vec.filled<u8>(n_u, 0u8)
+    let in_w2 = Vec.filled<u8>(n_u, 0u8)
+    let is_req = Vec.filled<u8>(n_u, 0u8)
+    let full1 = Vec.filled<u8>(n_u, 0u8)
+    let full2 = Vec.filled<u8>(n_u, 0u8)
+    full1[root_u] = 1u8
+    full2[root_u] = 1u8
+
+    let active_nodes = Vec.with_capacity<u64>(256u64)
+    active_nodes.push(root_u)
+
+    for xi in sh_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && in_sh[x] == 0u8 {
+                in_sh[x] = 1u8
+                full1[x] = 1u8
+                full2[x] = 1u8
+                active_nodes.push(x)
+            }
+        }
+    }
+    let w1_cnt: u64 = 0u64
+    for xi in ws1_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && in_sh[x] == 0u8 && in_w1[x] == 0u8 {
+                in_w1[x] = 1u8
+                full1[x] = 1u8
+                active_nodes.push(x)
+                w1_cnt = w1_cnt + 1u64
+            }
+        }
+    }
+    let w2_cnt: u64 = 0u64
+    for xi in ws2_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u && in_sh[x] == 0u8 && in_w1[x] == 0u8 && in_w2[x] == 0u8 {
+                in_w2[x] = 1u8
+                full2[x] = 1u8
+                active_nodes.push(x)
+                w2_cnt = w2_cnt + 1u64
+            }
+        }
+    }
+    if w1_cnt == 0u64 || w2_cnt == 0u64 {
+        return 0i32
+    }
+    for xi in req_idx {
+        if xi >= 0i32 && xi < n {
+            let x = xi.to_u64()
+            if x != root_u {
+                is_req[x] = 1u8
+            }
+        }
+    }
+
+    active_nodes.sort()
+
+    // Compact `sh U w1 U w2 U {root}` into [0..m-1] with `c_root == 0`.
+    let g2c = Vec.filled<i64>(n_u, -1i64)
+    let c_nodes = Vec.with_capacity<u64>(active_nodes.len())
+    g2c[root_u] = 0i64
+    c_nodes.push(root_u)
+    for g in active_nodes {
+        if g2c[g] < 0i64 {
+            g2c[g] = c_nodes.len().to_i64()
+            c_nodes.push(g)
+        }
+    }
+
+    let c_root: u64 = 0u64
+    let m = c_nodes.len()
+    let c_full1 = Vec.filled<u8>(m, 0u8)
+    let c_full2 = Vec.filled<u8>(m, 0u8)
+    let c_attr = Vec.filled<u8>(m, 0u8)
+    let c_imp = Vec.filled<u8>(m, 0u8)
+    let c_attr_list = Vec.new<u64>()
+    let u_list = Vec.with_capacity<u64>(w1_cnt)
+    let v_list = Vec.with_capacity<u64>(w2_cnt)
+    let c_adj_off = Vec.filled<u64>(m + 1u64, 0u64)
+    let c_adj_dst = Vec.with_capacity<u64>(m * 4u64)
+
+    for ci in 0u64..m {
+        let g = c_nodes[ci]
+        c_full1[ci] = full1[g]
+        c_full2[ci] = full2[g]
+        c_attr[ci] = if has_attr { is_attr[g] } else { 0u8 }
+        c_imp[ci] = if has_imp { is_important[g] } else { 0u8 }
+        if ci != c_root && c_attr[ci] != 0u8 {
+            c_attr_list.push(ci)
+        }
+        if ci != c_root && is_req[g] == 0u8 {
+            if in_w1[g] != 0u8 {
+                u_list.push(ci)
+            } else if in_w2[g] != 0u8 {
+                v_list.push(ci)
+            }
+        }
+        let b = adj_off[g].to_u64()
+        let e = adj_off[g + 1u64].to_u64()
+        for ei in b..e {
+            let nb_c = g2c[adj_dst[ei].to_u64()]
+            if nb_c >= 0i64 {
+                c_adj_dst.push(nb_c.to_u64())
+            }
+        }
+        c_adj_off[ci + 1u64] = c_adj_dst.len()
+    }
+    if u_list.len() == 0u64 || v_list.len() == 0u64 {
+        return 0i32
+    }
+
+    let cu_tgt = Vec.new<i32>()
+    let cu_off = Vec.new<u64>()
+    let cu_req = Vec.new<i32>()
+    let rev_off = Vec.new<u64>()
+    let rev_list = Vec.new<u64>()
+    let cu_n = compact_unlocks_for_nodes(
+        n_u, m, g2c.view_of(), unlock_node, unlock_off, unlock_req,
+        mut cu_tgt, mut cu_off, mut cu_req, mut rev_off, mut rev_list,
+    )
+
+    let base_ok1 = Vec.filled<u8>(cu_n, 1u8)
+    let base_ok2 = Vec.filled<u8>(cu_n, 1u8)
+    let base_bad1: i64 = 0i64
+    let base_bad2: i64 = 0i64
+    for cui in 0u64..cu_n {
+        if !rule_ok(cui, cu_tgt.view_of(), cu_off.view_of(), cu_req.view_of(), c_full1.view_of(), c_root, -1i64, -1i64) {
+            base_ok1[cui] = 0u8
+            base_bad1 = base_bad1 + 1i64
+        }
+        if !rule_ok(cui, cu_tgt.view_of(), cu_off.view_of(), cu_req.view_of(), c_full2.view_of(), c_root, -1i64, -1i64) {
+            base_ok2[cui] = 0u8
+            base_bad2 = base_bad2 + 1i64
+        }
+    }
+
+    let ap1 = Vec.filled<u8>(m, 0u8)
+    let ap2 = Vec.filled<u8>(m, 0u8)
+    let bc1 = compute_ap(m, c_adj_off.view_of(), c_adj_dst.view_of(), c_full1.view_of(), mut ap1)
+    let bc2 = compute_ap(m, c_adj_off.view_of(), c_adj_dst.view_of(), c_full2.view_of(), mut ap2)
+
+    let comp1 = Vec.filled<i32>(m, -1i32)
+    let comp2 = Vec.filled<i32>(m, -1i32)
+    let bfs_q = Vec.with_capacity<u64>(m)
+    let seen_buf = Vec.filled<u8>(m, 0u8)
+    let ui_seen_stamp = Vec.filled<i32>(cu_n, 0i32)
+    let ui_stamp: i32 = 0i32
+
+    // Precompute WS2 component count and labeling cache per `v` in `v_list`.
+    let nv = v_list.len()
+    let v_nc2 = Vec.filled<i32>(nv, 1i32)
+    let v_comp_slot = Vec.filled<i64>(nv, -1i64)
+    let v_comp_data = Vec.new<i32>()
+    for vi in 0u64..nv {
+        let v = v_list[vi]
+        if bc2 == 1i64 && ap2[v] == 0u8 {
+            v_nc2[vi] = 1i32
+        } else {
+            let nc2 = label_comps(m, c_adj_off.view_of(), c_adj_dst.view_of(), c_full2.view_of(), v, mut comp2, mut bfs_q)
+            v_nc2[vi] = nc2
+            if nc2 > 1i32 {
+                let slot = v_comp_data.len().to_i64()
+                v_comp_slot[vi] = slot
+                for ci in 0u64..m {
+                    v_comp_data.push(comp2[ci])
+                }
+            }
+        }
+    }
+
+    let h_seen = Vec.filled<i32>(m, 0i32)
+    let h_tin = Vec.filled<i32>(m, 0i32)
+    let h_low = Vec.filled<i32>(m, 0i32)
+    let h_parent = Vec.filled<i64>(m, -1i64)
+    let h_next_e = Vec.filled<u64>(m, 0u64)
+    let h_sub_non_attr = Vec.filled<u8>(m, 0u8)
+    let h_sub_imp = Vec.filled<u8>(m, 0u8)
+    let h_disc_non_attr = Vec.filled<u8>(m, 0u8)
+    let h_disc_imp = Vec.filled<u8>(m, 0u8)
+    let h_stk = Vec.with_capacity<u64>(m)
+    let h_stamp: i32 = 0i32
+
+    let can_skip_hyg = !has_attr || c_attr_list.len() == 0u64
+    let out_cnt: u64 = 0u64
+
+    for u in u_list {
+        let nc1: i32 = if bc1 == 1i64 && ap1[u] == 0u8 {
+            1i32
+        } else {
+            label_comps(m, c_adj_off.view_of(), c_adj_dst.view_of(), c_full1.view_of(), u, mut comp1, mut bfs_q)
+        }
+        let u_beg = c_adj_off[u]
+        let u_end = c_adj_off[u + 1u64]
+
+        for vi in 0u64..nv {
+            let v = v_list[vi]
+            if nc1 == 1i32 {
+                let ok1 = false
+                let v_beg = c_adj_off[v]
+                let v_end = c_adj_off[v + 1u64]
+                for ei in v_beg..v_end {
+                    let nb = c_adj_dst[ei]
+                    if nb != u && c_full1[nb] != 0u8 {
+                        ok1 = true
+                        break
+                    }
+                }
+                if !ok1 {
+                    continue
+                }
+            } else if !bridges_all(c_adj_off.view_of(), c_adj_dst.view_of(), comp1.view_of(), nc1, v, mut seen_buf) {
+                continue
+            }
+
+            let nc2 = v_nc2[vi]
+            if nc2 == 1i32 {
+                let ok2 = for ei in u_beg..u_end {
+                    let nb = c_adj_dst[ei]
+                    if nb != v && c_full2[nb] != 0u8 {
+                        break true
+                    }
+                } else {
+                    false
+                }
+                if !ok2 {
+                    continue
+                }
+            } else {
+                let slot = v_comp_slot[vi].to_u64()
+                let nc2_u = nc2.to_u64()
+                for si in 0u64..nc2_u {
+                    seen_buf[si] = 0u8
+                }
+                let seen_cnt: i32 = 0i32
+                for ei in u_beg..u_end {
+                    let nb = c_adj_dst[ei]
+                    let c = v_comp_data[slot + nb]
+                    if c >= 0i32 && seen_buf[c.to_u64()] == 0u8 {
+                        seen_buf[c.to_u64()] = 1u8
+                        seen_cnt = seen_cnt + 1i32
+                        if seen_cnt == nc2 {
+                            break
+                        }
+                    }
+                }
+                if seen_cnt != nc2 {
+                    continue
+                }
+            }
+
+            if cu_n > 0u64 {
+                ui_stamp = ui_stamp + 1i32
+                if !unlock_ok_for(
+                    cu_n, cu_tgt.view_of(), cu_off.view_of(), cu_req.view_of(),
+                    rev_off.view_of(), rev_list.view_of(), c_full1.view_of(),
+                    base_ok1.view_of(), base_bad1, c_root, u, v, mut ui_seen_stamp, ui_stamp,
+                ) {
+                    continue
+                }
+                ui_stamp = ui_stamp + 1i32
+                if !unlock_ok_for(
+                    cu_n, cu_tgt.view_of(), cu_off.view_of(), cu_req.view_of(),
+                    rev_off.view_of(), rev_list.view_of(), c_full2.view_of(),
+                    base_ok2.view_of(), base_bad2, c_root, v, u, mut ui_seen_stamp, ui_stamp,
+                ) {
+                    continue
+                }
+            }
+            if !can_skip_hyg {
+                h_stamp = h_stamp + 1i32
+                if !hygiene_clean(
+                    c_root, c_adj_off.view_of(), c_adj_dst.view_of(), c_attr.view_of(), c_imp.view_of(),
+                    c_attr_list.view_of(), c_full1.view_of(), u, v,
+                    mut h_seen, mut h_tin, mut h_low, mut h_parent, mut h_next_e,
+                    mut h_sub_non_attr, mut h_sub_imp, mut h_disc_non_attr, mut h_disc_imp,
+                    mut h_stk, h_stamp,
+                ) {
+                    continue
+                }
+                h_stamp = h_stamp + 1i32
+                if !hygiene_clean(
+                    c_root, c_adj_off.view_of(), c_adj_dst.view_of(), c_attr.view_of(), c_imp.view_of(),
+                    c_attr_list.view_of(), c_full2.view_of(), v, u,
+                    mut h_seen, mut h_tin, mut h_low, mut h_parent, mut h_next_e,
+                    mut h_sub_non_attr, mut h_sub_imp, mut h_disc_non_attr, mut h_disc_imp,
+                    mut h_stk, h_stamp,
+                ) {
+                    continue
+                }
+            }
+            if out_cnt < max_out {
+                out_u[out_cnt] = c_nodes[u].to_i32()
+                out_v[out_cnt] = c_nodes[v].to_i32()
+                out_cnt = out_cnt + 1u64
+            }
+        }
+    }
+    out_cnt.to_i32()
+}

@@ -1,0 +1,58 @@
+// Shared stateful ailment session backed by `std.hot.try_box_new_shared` (zero `std.Unsafe`).
+// Lets `simulate_timeline` keep all rolling ailment queues natively inside Blood across steps,
+// and lets cross-thread finalizers safely drop orphaned handles.
+namespace sebbuild.combat_sim
+
+priv struct AilSession {
+    cfg: AilmentConfigC
+    st: AilState
+}
+
+pub fn ail_session_new(cfg: AilmentConfigC) -> u64 {
+    let sess = AilSession {
+        cfg: clone_ail_config(cfg),
+        st: new_ail_state(),
+    }
+    match std.hot.try_box_new_shared(move sess) {
+        .Ok(h) => h,
+        .Err(_) => 0u64,
+    }
+}
+
+pub fn ail_session_query(handle: u64, t: f64) -> Option<AilQueryC> {
+    std.hot.try_with_box(handle) { (s: AilSession) -> AilQueryC =>
+        query_ail_state(s.st, t)
+    }
+}
+
+pub fn ail_session_hit_group(
+    handle: u64,
+    ev: AilmentEventC,
+    fbm_scale: f64,
+    shm_scale: f64,
+) -> Option<AilQueryC> {
+    std.hot.try_with_box_mut(handle) { (mut s: AilSession) -> AilQueryC =>
+        apply_hit_group_state(mut s.st, s.cfg, ev, fbm_scale, shm_scale)
+        query_ail_state(s.st, ev.t)
+    }
+}
+
+pub fn ail_session_shroud_cast(handle: u64, ev: AilmentEventC) -> Option<AilQueryC> {
+    std.hot.try_with_box_mut(handle) { (mut s: AilSession) -> AilQueryC =>
+        apply_shroud_cast_state(mut s.st, s.cfg, ev)
+        query_ail_state(s.st, ev.t)
+    }
+}
+
+pub fn ail_session_finish(handle: u64, t_start: f64, t_end: f64) -> Option<AilmentReportC> {
+    std.hot.try_with_box(handle) { (s: AilSession) -> AilmentReportC =>
+        finish_ail_report(s.st, t_start, t_end)
+    }
+}
+
+pub fn ail_session_drop(handle: u64) -> bool {
+    if handle == 0u64 {
+        return false
+    }
+    std.hot.try_box_drop<AilSession>(handle)
+}

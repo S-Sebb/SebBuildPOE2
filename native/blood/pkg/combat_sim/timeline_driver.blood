@@ -1,0 +1,1592 @@
+// Native Blood v0.0.28 multi-step steady-state timeline burst driver.
+// Runs consecutive attack/cast steps inside `CombatSession` with 1 C-ABI crossing per burst.
+// Zero `std.Unsafe`, zero lint suppressions, exact IEEE-754 f64 parity with `unified/sim.py`.
+namespace sebbuild.combat_sim
+
+pub const BF_IS_BOSS: u64 = 1u64
+pub const BF_IS_EXPEDITION: u64 = 2u64
+pub const BF_IS_CAMPAIGN: u64 = 4u64
+pub const BF_IS_ATTACK: u64 = 8u64
+pub const BF_IS_MELEE: u64 = 16u64
+pub const BF_IS_PROJECTILE: u64 = 32u64
+pub const BF_IS_CHANNEL_KEEP: u64 = 64u64
+pub const BF_IS_TRAVEL_RESET_STOIC: u64 = 128u64
+pub const BF_RAGE_LIN: u64 = 256u64
+pub const BF_HAS_BURG: u64 = 512u64
+pub const BF_BURG_RESET_CH: u64 = 1024u64
+pub const BF_HAS_ATT: u64 = 2048u64
+pub const BF_HAS_ITB: u64 = 4096u64
+pub const BF_SG_ACTIVE: u64 = 8192u64
+pub const BF_HAS_RBM: u64 = 16384u64
+pub const BF_RB_INITIAL: u64 = 32768u64
+pub const BF_HAS_REC_CRIT: u64 = 65536u64
+pub const BF_HAS_RF: u64 = 131072u64
+pub const BF_HAS_STOIC: u64 = 262144u64
+pub const BF_SA_COMBO: u64 = 524288u64
+pub const BF_DOUBLE_FINAL: u64 = 1048576u64
+pub const BF_IS_DUAL_WIELD: u64 = 2097152u64
+pub const BF_CAN_SHOCK: u64 = 4194304u64
+pub const BF_CAN_IGNITE: u64 = 8388608u64
+pub const BF_NO_DOT: u64 = 16777216u64
+pub const BF_HAS_OPEN_WOUND: u64 = 33554432u64
+pub const BF_HAS_STYRN: u64 = 67108864u64
+pub const BF_IS_MOLTEN_GOLD: u64 = 134217728u64
+pub const BF_ARMOUR_BROKEN: u64 = 268435456u64
+pub const BF_AB_COLD: u64 = 536870912u64
+pub const BF_AB_LIGHT: u64 = 1073741824u64
+pub const BF_WAIVE_MANA: u64 = 2147483648u64
+pub const BF_COMPLEX_KILL: u64 = 4294967296u64
+pub const BF_HAS_HOCH_BOSS: u64 = 8589934592u64
+pub const BF_HAS_PROTO17: u64 = 17179869184u64
+pub const BF_HAS_MEDVED: u64 = 34359738368u64
+pub const BF_HAS_SAA: u64 = 68719476736u64
+pub const BF_STOP_ON_FREEZE: u64 = 137438953472u64
+pub const BF_STOP_ON_META_E: u64 = 274877906944u64
+pub const BF_USES_LL: u64 = 549755813888u64
+pub const BF_HAS_SELF_LL_GATE: u64 = 1099511627776u64
+pub const BF_SELF_LL_INITIAL: u64 = 2199023255552u64
+pub const BF_HAS_WB: u64 = 4398046511104u64
+pub const BF_HAS_DB: u64 = 8796093022208u64
+pub const BF_HAS_DRB: u64 = 17592186044416u64
+pub const BF_HAS_SB: u64 = 35184372088832u64
+pub const BF_HAS_ARCHON: u64 = 70368744177664u64
+pub const BF_HAS_EONYR: u64 = 140737488355328u64
+pub const BF_NON_REGEN_MANA_LOCK: u64 = 281474976710656u64
+pub const BF_CHAOS_INOCULATION: u64 = 562949953421312u64
+pub const BF_BLOOD_MAGIC: u64 = 1125899906842624u64
+pub const BF_HAS_LIFE_DRAIN: u64 = 2251799813685248u64
+pub const BF_OISINS_OATH: u64 = 4503599627370496u64
+pub const BF_SAP_NIGHTMARES: u64 = 9007199254740992u64
+pub const BF_ETERNAL_RAGE: u64 = 18014398509481984u64
+pub const BF_DO_POISON: u64 = 36028797018963968u64
+pub const BF_DO_IGNITE: u64 = 72057594037927936u64
+pub const BF_TRACK_PROJ_HIT: u64 = 144115188075855872u64
+pub const BF_TRACK_MELEE_HIT: u64 = 288230376151711744u64
+pub const BF_BANNER_ON: u64 = 576460752303423488u64
+pub const BF_ARCHON_ON: u64 = 1152921504606846976u64
+pub const BF_FMARK_ON: u64 = 2305843009213693952u64
+pub const BF_HAS_POISON_CHAIN: u64 = 4611686018427387904u64
+pub const BF_CAN_ELE_AILMENTS: u64 = 9223372036854775808u64
+
+pub const BF2_HAS_ES_COST: u64 = 1u64
+pub const BF2_IS_COST_PER_S: u64 = 2u64
+pub const BF2_STOP_ON_ARCHON_READY: u64 = 4u64
+pub const BF2_STOP_ON_WB_READY: u64 = 8u64
+pub const BF2_STOP_ON_DB_READY: u64 = 16u64
+pub const BF2_STOP_ON_DRB_READY: u64 = 32u64
+pub const BF2_STOP_ON_SB_READY: u64 = 64u64
+pub const BF2_STOP_ON_MEG: u64 = 128u64
+pub const BF2_STOP_ON_ZERPHI: u64 = 256u64
+pub const BF2_ARCHON_REC_OK: u64 = 512u64
+pub const BF2_SB_READY_WIN: u64 = 1024u64
+pub const BF2_HAS_SB_HIT: u64 = 2048u64
+pub const BF2_HAS_LOK_POS: u64 = 4096u64
+pub const BF2_HAS_LOK_NEG: u64 = 8192u64
+pub const BF2_HAS_MOK: u64 = 16384u64
+pub const BF2_TOC_COLD: u64 = 32768u64
+pub const BF2_TOC_FIRE: u64 = 65536u64
+pub const BF2_TOC_LIGHT: u64 = 131072u64
+pub const BF2_HAS_BLEED_SRC: u64 = 262144u64
+pub const BF2_HAS_SELF_PHYS_MANA: u64 = 524288u64
+pub const BF2_HAS_SELF_CB: u64 = 1048576u64
+pub const BF2_IS_STRIKE_FOR_COMBO: u64 = 2097152u64
+pub const BF2_IS_SURROUNDED_BOSS: u64 = 4194304u64
+pub const BF2_HAS_HOT: u64 = 8388608u64
+pub const BF2_HAS_COC_TRIG: u64 = 16777216u64
+pub const BF2_HAS_COEA_TRIG: u64 = 33554432u64
+pub const BF2_HAS_ECLIPSE: u64 = 67108864u64
+pub const BF2_DARKNESS_REQUIRES_CRIT: u64 = 134217728u64
+pub const BF2_HAS_HOC: u64 = 268435456u64
+pub const BF2_HOC_AOF: u64 = 536870912u64
+pub const BF2_HAS_HOB: u64 = 1073741824u64
+pub const BF2_HOB_AOF: u64 = 2147483648u64
+pub const BF2_HAS_HOI: u64 = 4294967296u64
+pub const BF2_HAS_HOA: u64 = 8589934592u64
+pub const BF2_HAS_MREM_KILL: u64 = 17179869184u64
+pub const BF2_SHROUD_ON_CD: u64 = 34359738368u64
+pub const BF2_CLEAR_DEBUFF_ON: u64 = 68719476736u64
+pub const BF2_SAA_ACTIVE: u64 = 137438953472u64
+pub const BF2_SB_ACTIVE: u64 = 274877906944u64
+pub const BF2_SMARK_ACTIVE: u64 = 549755813888u64
+pub const BF2_HAS_ARMOUR_BREAK: u64 = 1099511627776u64
+pub const BF2_HAS_SHADE_SYS: u64 = 2199023255552u64
+
+pub const STOP_DONE: i32 = 0i32
+pub const STOP_RF_FLIP: i32 = 1i32
+pub const STOP_RB_FLIP: i32 = 2i32
+pub const STOP_COMPLEX_KILL: i32 = 3i32
+pub const STOP_FREEZE: i32 = 4i32
+pub const STOP_META_ENERGY: i32 = 5i32
+pub const STOP_GLORY: i32 = 6i32
+pub const STOP_LOW_LIFE: i32 = 7i32
+pub const STOP_SELF_LL: i32 = 8i32
+pub const STOP_ECLIPSE_READY: i32 = 9i32
+pub const STOP_ECLIPSE_END: i32 = 10i32
+pub const STOP_AM_IMMOBILISE: i32 = 11i32
+pub const STOP_SHROUD_RESET: i32 = 12i32
+pub const STOP_CLEAR_DEBUFF_EXPIRE: i32 = 13i32
+pub const STOP_RAGE_BUCKET: i32 = 14i32
+pub const STOP_SMARK_PROC: i32 = 15i32
+pub const STOP_ARMOUR_BREAK: i32 = 16i32
+
+pub const ACTIVATED_HOT: u32 = 1u32
+pub const ACTIVATED_HOB: u32 = 2u32
+pub const ACTIVATED_HOC: u32 = 4u32
+pub const ACTIVATED_HOI: u32 = 8u32
+pub const ACTIVATED_HOA: u32 = 16u32
+
+pub const EV_SHROUD_RESET: u32 = 1u32
+pub const EV_CLEAR_DEBUFF_EXPIRE: u32 = 2u32
+pub const EV_SMARK_PROC: u32 = 4u32
+pub const EV_ARMOUR_BREAK: u32 = 8u32
+pub const EV_AM_IMMOBILISE: u32 = 16u32
+
+@repr(C)
+pub struct TimelineBurstCfgC {
+    pub flags: u64
+    pub flags2: u64
+    pub dur_s: f64
+    pub stop_t: f64
+    pub attack_time_s: f64
+    pub base_pre_phys: f64
+    pub base_post_phys: f64
+    pub base_post_cold: f64
+    pub base_post_fire: f64
+    pub base_post_light: f64
+    pub base_pre_chaos: f64
+    pub base_post_chaos: f64
+    pub pf_slope_pre: f64
+    pub pf_slope_post: f64
+    pub crit_chance: f64
+    pub crit_mult: f64
+    pub hit_chance: f64
+    pub base_taken: f64
+    pub phys_t_inc: f64
+    pub ab_c_inc: f64
+    pub ab_l_inc: f64
+    pub eff_mon_armour: f64
+    pub pdr_delta: f64
+    pub echo_div: f64
+    pub em_pp: f64
+    pub wither_hit_mult: f64
+    pub wither_dot_mult: f64
+    pub bz_eff: f64
+    pub att_cap: f64
+    pub att_step_base: f64
+    pub presence_uptime: f64
+    pub breach_rate: f64
+    pub purple_buff_dur_s: f64
+    pub sg_shock_val: f64
+    pub eff_shk_v: f64
+    pub burg_per_s: f64
+    pub burg_cap: f64
+    pub burg_reset_ch_s: f64
+    pub stoic_per_s: f64
+    pub stoic_cap: f64
+    pub rf_rage_cost: f64
+    pub rf_free_chance: f64
+    pub rec_crit_multi_pct: f64
+    pub base_cdb_mult: f64
+    pub dw_hits_per_swing: f64
+    pub boss_overlap_hits: f64
+    pub sa_rat: f64
+    pub sa_shade_dur: f64
+    pub shade_exp_hit_dmg: f64
+    pub monster_base_life: f64
+    pub monster_light_res: f64
+    pub pack_hp: f64
+    pub clear_cov_base: f64
+    pub clear_cov_poisoned: f64
+    pub boss_max_hp: f64
+    pub mana_cost: f64
+    pub life_cost: f64
+    pub es_cost: f64
+    pub max_es: f64
+    pub max_life: f64
+    pub max_rage: f64
+    pub rg_step: f64
+    pub eternal_rage_per_s: f64
+    pub rage_delay_s: f64
+    pub base_kill_degen_s: f64
+    pub moh_flat_per_hit: f64
+    pub loh_flat_per_hit: f64
+    pub eff_ll_pct: f64
+    pub eff_ml_pct: f64
+    pub self_phys_mana_scale: f64
+    pub self_cb_scale: f64
+    pub lok_amt: f64
+    pub mok_amt: f64
+    pub ci_es_regen_s: f64
+    pub ign_dur_ov: f64
+    pub ign_dur_step: f64
+    pub ign_fast_m: f64
+    pub eff_ign_mag: f64
+    pub more_ailment_mag: f64
+    pub poison_ch: f64
+    pub poison_res_mult: f64
+    pub poison_mult_const: f64
+    pub poison_dur_base: f64
+    pub poison_faster_per_rage: f64
+    pub more_freeze_buildup: f64
+    pub shock_chance_mult: f64
+    pub bleed_faster_mult: f64
+    pub open_wound_bl_add: f64
+    pub wc_blood_dps: f64
+    pub blood_ground_until: f64
+    pub hoch_dph: f64
+    pub saa_glory_per_shock: f64
+    pub wb_glory_req: f64
+    pub db_glory_req: f64
+    pub drb_glory_req: f64
+    pub monster_power: f64
+    pub meg_gain_scale: f64
+    pub meg_req: f64
+    pub zerphi_gain_scale: f64
+    pub zerphi_req: f64
+    pub glory_gain_amt: f64
+    pub max_steps: i32
+    pub ail_flags: i32
+    pub ail_ib_sid: i32
+    pub sa_shade_limit: i32
+    pub poison_max_stacks: i32
+    pub base_n_hits: i32
+    pub ht_bolt_count: i32
+    pub _pad_ht: i32
+    pub ht_total_dmg: f64
+    pub ht_light_dmg: f64
+    pub archon_cw_hit_dmg: f64
+    pub max_darkness: f64
+    pub darkness_regen_s: f64
+    pub ecl_dur_s: f64
+    pub ecl_grace_s: f64
+    pub ecl_base_drain_s: f64
+    pub dw_combo_len: i32
+    pub dw_combo_hits: [i32; 4]
+    pub _pad_ext: i32
+    pub hc_base_factor: f64
+    pub hc_purple_slope: f64
+    pub hb_rp_v: f64
+    pub hb_crit_avg: f64
+    pub hb_armour: f64
+    pub hb_bleed_frac: f64
+    pub hb_aof_fire_crit_m: f64
+    pub hb_aof_base_fm: f64
+    pub hi_total_dmg: f64
+    pub hi_cold_dmg: f64
+    pub hoa_ok_frac: f64
+    pub hoa_fire_res_m: f64
+    pub mrem_kill_globe: f64
+    pub saa_until: f64
+    pub saa_bolt_dmg: f64
+    pub sb_until: f64
+    pub sb_tick_dmg: f64
+    pub intimidate_sw_dmg: f64
+    pub smark_target_until: f64
+    pub ab_flat_per_ail_hit: f64
+    pub ab_chaos_pct: f64
+    pub ab_frz_pct: f64
+    pub ab_elec_pct: f64
+    pub ab_mon_poise: f64
+    pub ab_mult: f64
+    pub monster_armour: f64
+    pub rage_bucket_div: i32
+    pub init_rage_bucket: i32
+    pub grasp_exp_mult: f64
+}
+
+@repr(C)
+pub struct TimelineBurstStateC {
+    pub t: f64
+    pub boss_spawn_t: f64
+    pub boss_dmg_acc: f64
+    pub last_pack_kill_t: f64
+    pub mob_hp: f64
+    pub mob_bl: f64
+    pub mob_decay: f64
+    pub total_direct_dmg: f64
+    pub total_bleed_dmg: f64
+    pub boss_decay: f64
+    pub rage: f64
+    pub max_rage_reached: f64
+    pub last_rage_t: f64
+    pub last_glory_t: f64
+    pub last_crit_t: f64
+    pub last_proj_hit_t: f64
+    pub last_melee_hit_t: f64
+    pub stoicism_t: f64
+    pub continuous_channel_s: f64
+    pub active_shock_val: f64
+    pub meta_energy: f64
+    pub coc_energy: f64
+    pub coea_energy: f64
+    pub glory_saa: f64
+    pub glory_wb: f64
+    pub glory_db: f64
+    pub glory_drb: f64
+    pub glory_sb: f64
+    pub glory_archon: f64
+    pub glory_meg: f64
+    pub glory_zerphi: f64
+    pub es_cost_total: f64
+    pub es_self_dmg_total: f64
+    pub es_pool_rem: f64
+    pub wither_mult_area: f64
+    pub eff_purple_area: f64
+    pub att_m_area: f64
+    pub archon_active_s: f64
+    pub wb_active_s: f64
+    pub banner_on_s: f64
+    pub fmark_active_s: f64
+    pub frenzy_uptime_s: f64
+    pub breach_area: f64
+    pub step_enemy_taken_mult: f64
+    pub step_pre_chaos: f64
+    pub step_pf_val: f64
+    pub step_att_m: f64
+    pub step_eff_purple: f64
+    pub steps_run: i32
+    pub stop_reason: i32
+    pub sa_combo_idx: i32
+    pub shades_len: i32
+    pub saa_prev_shock_cnt: i32
+    pub last_sh_len_mag: i32
+    pub dw_steps: i32
+    pub combo: i32
+    pub frenzy: i32
+    pub es_cost_failed: i32
+    pub hot_bolts: i32
+    pub hot_activated: i32
+    pub n_archon_torns: i32
+    pub _pad_st: i32
+    pub total_herald_dmg: f64
+    pub archon_torn_exp: [f64; 8]
+    pub darkness_cur: f64
+    pub eclipse_t: f64
+    pub glory_eclipse: f64
+    pub am_marked_until: f64
+    pub dw_combo_idx: i32
+    pub eclipse_active: i32
+    pub saa_bolt_next_t: f64
+    pub next_sb_tick_t: f64
+    pub smark_crit_acc: f64
+    pub armour_break_acc: f64
+    pub intimidate_sw_left: i32
+    pub activated_mask: u32
+    pub event_flags: u32
+    pub _pad_st2: i32
+}
+
+priv fn has_flag(mask: u64, bit: u64) -> bool {
+    (mask & bit) != 0u64
+}
+
+@budget(max_heap_allocs: 0)
+priv fn ln_pos(x_in: f64) -> f64 {
+    // IEEE-754 range-reduced natural log via atanh series (zero external imports, <= 1e-15).
+    if x_in <= 0.0 {
+        return -1e300
+    }
+    let x = x_in
+    let k = 0i32
+    while x >= 2.0 {
+        x = x * 0.5
+        k = k + 1i32
+    }
+    while x < 0.5 {
+        x = x * 2.0
+        k = k - 1i32
+    }
+    let t = (x - 1.0) / (x + 1.0)
+    let t2 = t * t
+    let term = t
+    let sum = t
+    for i in 1i32..16i32 {
+        term = term * t2
+        sum = sum + term / (2i32 * i + 1i32).to_f64()
+    }
+    2.0 * sum + k.to_f64() * 0.693147180559945309417232121458176568
+}
+
+@budget(max_heap_allocs: 0)
+priv fn clear_strike_eff(per_strike: f64, base_life: f64, is_exp: bool, is_camp: bool) -> f64 {
+    if per_strike <= 0.0 {
+        return 0.0
+    }
+    if base_life <= 0.0 {
+        return per_strike
+    }
+    if is_exp {
+        return std.f64.min(per_strike, base_life * 2.25)
+    }
+    if is_camp {
+        let t1 = base_life
+        let t2 = 2.5 * base_life
+        if per_strike <= t1 {
+            return per_strike
+        }
+        if per_strike <= t2 {
+            return t1 + 0.35 * (per_strike - t1)
+        }
+        return t1 + 0.35 * (t2 - t1) + 0.10 * t1 * ln_pos(1.0 + (per_strike - t2) / t1)
+    }
+    let t1 = base_life
+    let t2 = 3.0 * base_life
+    let t3 = 12.0 * base_life
+    if per_strike <= t1 {
+        return per_strike
+    }
+    if per_strike <= t2 {
+        return t1 + 0.35 * (per_strike - t1)
+    }
+    if per_strike <= t3 {
+        return t1 + 0.35 * (t2 - t1) + 0.12 * (per_strike - t2)
+    }
+    t1 + 0.35 * (t2 - t1) + 0.12 * (t3 - t2) + 0.05 * t1 * ln_pos(1.0 + (per_strike - t3) / t1)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn round_pos_half_even(x: f64) -> i32 {
+    let f = std.f64.floor(x)
+    let rem = x - f
+    let fi = f.to_i32()
+    if rem > 0.5 {
+        fi + 1i32
+    } else if rem < 0.5 {
+        fi
+    } else if (fi & 1i32) != 0i32 {
+        fi + 1i32
+    } else {
+        fi
+    }
+}
+
+pub fn combat_session_run_burst(
+    handle: u64,
+    cfg: TimelineBurstCfgC,
+    mut st: TimelineBurstStateC,
+    mut shades: [f64],
+) -> Option<CombatQueryC> {
+    std.hot.try_with_box_mut(handle) { (mut s: CombatSession) -> CombatQueryC =>
+        let fl = cfg.flags
+        let fl2 = cfg.flags2
+        let is_boss = has_flag(fl, BF_IS_BOSS)
+        let is_exp = has_flag(fl, BF_IS_EXPEDITION)
+        let is_camp = has_flag(fl, BF_IS_CAMPAIGN)
+        let is_atk = has_flag(fl, BF_IS_ATTACK)
+        let is_melee = has_flag(fl, BF_IS_MELEE)
+        let is_ch_keep = has_flag(fl, BF_IS_CHANNEL_KEEP)
+        let reset_stoic = has_flag(fl, BF_IS_TRAVEL_RESET_STOIC)
+        let rage_lin = has_flag(fl, BF_RAGE_LIN)
+        let has_burg = has_flag(fl, BF_HAS_BURG)
+        let burg_reset_ch = has_flag(fl, BF_BURG_RESET_CH)
+        let has_att = has_flag(fl, BF_HAS_ATT)
+        let has_itb = has_flag(fl, BF_HAS_ITB)
+        let sg_active = has_flag(fl, BF_SG_ACTIVE)
+        let has_rbm = has_flag(fl, BF_HAS_RBM)
+        let rb_init = has_flag(fl, BF_RB_INITIAL)
+        let has_rec_crit = has_flag(fl, BF_HAS_REC_CRIT)
+        let has_rf = has_flag(fl, BF_HAS_RF)
+        let has_stoic = has_flag(fl, BF_HAS_STOIC)
+        let sa_combo = has_flag(fl, BF_SA_COMBO)
+        let double_final = has_flag(fl, BF_DOUBLE_FINAL)
+        let is_dw = has_flag(fl, BF_IS_DUAL_WIELD)
+        let can_shock = has_flag(fl, BF_CAN_SHOCK)
+        let no_dot = has_flag(fl, BF_NO_DOT)
+        let has_ow = has_flag(fl, BF_HAS_OPEN_WOUND)
+        let has_styrn = has_flag(fl, BF_HAS_STYRN)
+        let is_mg = has_flag(fl, BF_IS_MOLTEN_GOLD)
+        let ab_on = has_flag(fl, BF_ARMOUR_BROKEN)
+        let waive_mana = has_flag(fl, BF_WAIVE_MANA)
+        let complex_kill = has_flag(fl, BF_COMPLEX_KILL)
+        let has_hoch_boss = has_flag(fl, BF_HAS_HOCH_BOSS)
+        let has_proto17 = has_flag(fl, BF_HAS_PROTO17)
+        let has_medved = has_flag(fl, BF_HAS_MEDVED)
+        let has_saa = has_flag(fl, BF_HAS_SAA)
+        let stop_freeze = has_flag(fl, BF_STOP_ON_FREEZE)
+        let stop_meta = has_flag(fl, BF_STOP_ON_META_E)
+        let uses_ll = has_flag(fl, BF_USES_LL)
+        let has_self_ll_gate = has_flag(fl, BF_HAS_SELF_LL_GATE)
+        let self_ll_init = has_flag(fl, BF_SELF_LL_INITIAL)
+        let has_wb = has_flag(fl, BF_HAS_WB)
+        let has_db = has_flag(fl, BF_HAS_DB)
+        let has_drb = has_flag(fl, BF_HAS_DRB)
+        let has_sb = has_flag(fl, BF_HAS_SB)
+        let has_archon = has_flag(fl, BF_HAS_ARCHON)
+        let has_eonyr = has_flag(fl, BF_HAS_EONYR)
+        let non_regen_lock = has_flag(fl, BF_NON_REGEN_MANA_LOCK)
+        let is_ci = has_flag(fl, BF_CHAOS_INOCULATION)
+        let is_bm = has_flag(fl, BF_BLOOD_MAGIC)
+        let has_ldrain = has_flag(fl, BF_HAS_LIFE_DRAIN)
+        let is_oisin = has_flag(fl, BF_OISINS_OATH)
+        let is_sap = has_flag(fl, BF_SAP_NIGHTMARES)
+        let is_et_rage = has_flag(fl, BF_ETERNAL_RAGE)
+        let do_poi_cfg = has_flag(fl, BF_DO_POISON)
+        let do_ign_cfg = has_flag(fl, BF_DO_IGNITE)
+        let track_proj = has_flag(fl, BF_TRACK_PROJ_HIT)
+        let track_melee = has_flag(fl, BF_TRACK_MELEE_HIT)
+        let banner_on = has_flag(fl, BF_BANNER_ON)
+        let archon_on = has_flag(fl, BF_ARCHON_ON)
+        let fmark_on = has_flag(fl, BF_FMARK_ON)
+        let has_poi_chain = has_flag(fl, BF_HAS_POISON_CHAIN)
+        let can_ele_ail = has_flag(fl, BF_CAN_ELE_AILMENTS)
+
+        let has_es_cost = has_flag(fl2, BF2_HAS_ES_COST)
+        let cost_per_s = has_flag(fl2, BF2_IS_COST_PER_S)
+        let stop_archon_r = has_flag(fl2, BF2_STOP_ON_ARCHON_READY)
+        let stop_wb_r = has_flag(fl2, BF2_STOP_ON_WB_READY)
+        let stop_db_r = has_flag(fl2, BF2_STOP_ON_DB_READY)
+        let stop_drb_r = has_flag(fl2, BF2_STOP_ON_DRB_READY)
+        let stop_sb_r = has_flag(fl2, BF2_STOP_ON_SB_READY)
+        let stop_meg = has_flag(fl2, BF2_STOP_ON_MEG)
+        let stop_zerphi = has_flag(fl2, BF2_STOP_ON_ZERPHI)
+        let archon_rec_ok = has_flag(fl2, BF2_ARCHON_REC_OK)
+        let sb_ready_win = has_flag(fl2, BF2_SB_READY_WIN)
+        let has_lok_pos = has_flag(fl2, BF2_HAS_LOK_POS)
+        let has_lok_neg = has_flag(fl2, BF2_HAS_LOK_NEG)
+        let has_mok = has_flag(fl2, BF2_HAS_MOK)
+        let toc_cold = has_flag(fl2, BF2_TOC_COLD)
+        let toc_fire = has_flag(fl2, BF2_TOC_FIRE)
+        let toc_light = has_flag(fl2, BF2_TOC_LIGHT)
+        let has_bleed_src = has_flag(fl2, BF2_HAS_BLEED_SRC)
+        let has_self_pm = has_flag(fl2, BF2_HAS_SELF_PHYS_MANA)
+        let has_self_cb = has_flag(fl2, BF2_HAS_SELF_CB)
+        let has_hot = has_flag(fl2, BF2_HAS_HOT)
+        let has_coc_trig = has_flag(fl2, BF2_HAS_COC_TRIG)
+        let has_coea_trig = has_flag(fl2, BF2_HAS_COEA_TRIG)
+        let has_eclipse = has_flag(fl2, BF2_HAS_ECLIPSE)
+        let dark_req_crit = has_flag(fl2, BF2_DARKNESS_REQUIRES_CRIT)
+        let has_hoc = has_flag(fl2, BF2_HAS_HOC)
+        let hoc_aof = has_flag(fl2, BF2_HOC_AOF)
+        let has_hob = has_flag(fl2, BF2_HAS_HOB)
+        let hob_aof = has_flag(fl2, BF2_HOB_AOF)
+        let has_hoi = has_flag(fl2, BF2_HAS_HOI)
+        let has_hoa = has_flag(fl2, BF2_HAS_HOA)
+        let has_mrem_kill = has_flag(fl2, BF2_HAS_MREM_KILL)
+        let shroud_on_cd = has_flag(fl2, BF2_SHROUD_ON_CD)
+        let clear_debuff_on = has_flag(fl2, BF2_CLEAR_DEBUFF_ON)
+        let saa_active = has_flag(fl2, BF2_SAA_ACTIVE)
+        let sb_active = has_flag(fl2, BF2_SB_ACTIVE)
+        let smark_active = has_flag(fl2, BF2_SMARK_ACTIVE)
+        let has_armour_break = has_flag(fl2, BF2_HAS_ARMOUR_BREAK)
+        let has_shade_sys = has_flag(fl2, BF2_HAS_SHADE_SYS)
+
+        let shades_cap = shades.len().to_i32()
+        let step_dt = std.f64.max(0.05, cfg.attack_time_s)
+        let max_life_safe = std.f64.max(1.0, cfg.max_life)
+        let last_aq = query_ail_state(s.ail, st.t)
+        let dw_w = if is_dw { 2.0 } else { 1.0 }
+        let combo_len = if double_final { 4i32 } else { 3i32 }
+        let eff_stop_t = cfg.stop_t
+        if saa_active {
+            eff_stop_t = std.f64.min(eff_stop_t, cfg.saa_until)
+        }
+        if sb_active {
+            eff_stop_t = std.f64.min(eff_stop_t, cfg.sb_until)
+        }
+        let init_rf_spend = if has_rf { cfg.rf_rage_cost * (1.0 - cfg.rf_free_chance) } else { 0.0 }
+        let init_rage_k = std.f64.floor(std.f64.max(0.0, st.rage - init_rf_spend))
+        let init_eff_r = std.f64.floor(init_rage_k * std.f64.max(0.0, cfg.bz_eff))
+        let init_rage_m = 1.0 + 0.01 * init_eff_r
+        st.stop_reason = STOP_DONE
+        st.event_flags = 0u32
+
+        while st.steps_run < cfg.max_steps && st.t < eff_stop_t - 1e-9 && st.t < cfg.dur_s - 1e-9 {
+            let t = st.t
+            if smark_active && t > cfg.smark_target_until {
+                break
+            }
+            if has_rf && st.rage < cfg.rf_rage_cost {
+                st.stop_reason = STOP_RF_FLIP
+                break
+            }
+            let rf_spend = if has_rf { cfg.rf_rage_cost * (1.0 - cfg.rf_free_chance) } else { 0.0 }
+            let eff_step_rage = st.rage - rf_spend
+            if cfg.rage_bucket_div > 0i32 {
+                let r_bkt = std.f64.floor(std.f64.max(0.0, eff_step_rage)).to_i32() / cfg.rage_bucket_div
+                if r_bkt != cfg.init_rage_bucket {
+                    st.stop_reason = STOP_RAGE_BUCKET
+                    break
+                }
+            }
+            if has_rbm {
+                let rb_now = eff_step_rage < cfg.max_rage - 1e-6
+                if rb_now != rb_init {
+                    st.stop_reason = STOP_RB_FLIP
+                    break
+                }
+            }
+            if has_self_ll_gate {
+                let sl_c = if s.same_life { s.life.cur } else { s.self_life.cur }
+                let sll_now = sl_c <= 0.35 * max_life_safe
+                if sll_now != self_ll_init {
+                    st.stop_reason = STOP_SELF_LL
+                    break
+                }
+            }
+
+            let aq_pre = query_ail_state(s.ail, t)
+            let prev_frz = s.ail.freeze_count
+            let shk_p = if sg_active {
+                1.0
+            } else if s.ail.shock_events.len() > 0u64 {
+                aq_pre.shock_prob
+            } else {
+                0.0
+            }
+            let eff_shk_v = if sg_active {
+                std.f64.max(st.active_shock_val, cfg.sg_shock_val)
+            } else {
+                st.active_shock_val
+            }
+            let shock_m = if shk_p > 0.0 { 1.0 + eff_shk_v * shk_p } else { 1.0 }
+
+            let boss_pres_t = if is_boss { std.f64.max(0.0, t - st.boss_spawn_t) } else { 0.0 }
+            let att_m = if has_att {
+                let ticks = std.f64.floor((boss_pres_t * cfg.presence_uptime) / 2.0)
+                1.0 + std.f64.min(cfg.att_cap, ticks * 0.01)
+            } else {
+                1.0
+            }
+            let eff_purple = if has_itb {
+                std.f64.min(10.0, cfg.breach_rate * std.f64.min(t, cfg.purple_buff_dur_s))
+            } else {
+                0.0
+            }
+            let chan_s = if has_burg {
+                std.f64.min(4.0, if burg_reset_ch { cfg.burg_reset_ch_s } else { st.continuous_channel_s })
+            } else {
+                0.0
+            }
+            let burg_m = if has_burg && chan_s > 0.0 {
+                1.0 + std.f64.min(cfg.burg_cap, cfg.burg_per_s * chan_s)
+            } else {
+                1.0
+            }
+            let stoic_m = if has_stoic && st.stoicism_t > 0.0 {
+                1.0 + std.f64.min(cfg.stoic_cap, cfg.stoic_per_s * st.stoicism_t)
+            } else {
+                1.0
+            }
+            let g_scale = att_m * burg_m * stoic_m
+            let rage_k = std.f64.floor(std.f64.max(0.0, eff_step_rage))
+            if is_atk {
+                if rage_lin {
+                    if rage_k > 0.0 {
+                        let eff_r = std.f64.floor(rage_k * std.f64.max(0.0, cfg.bz_eff))
+                        if eff_r > 0.0 {
+                            g_scale = g_scale * (1.0 + 0.01 * eff_r)
+                        }
+                    }
+                } else if cfg.rage_bucket_div > 1i32 {
+                    let eff_r = std.f64.floor(rage_k * std.f64.max(0.0, cfg.bz_eff))
+                    if eff_r != init_eff_r {
+                        g_scale = g_scale * ((1.0 + 0.01 * eff_r) / init_rage_m)
+                    }
+                }
+            }
+            let rec_win_s = if is_boss {
+                std.f64.min(4.0, std.f64.max(0.0, t - st.boss_spawn_t))
+            } else {
+                std.f64.min(4.0, std.f64.max(0.0, t - st.last_pack_kill_t))
+            }
+            let eff_cm = cfg.crit_mult
+            let cm_ratio = 1.0
+            if has_rec_crit && cfg.crit_chance > 0.0 {
+                let hits_rec = std.f64.max(0.0, (rec_win_s / step_dt) * cfg.dw_hits_per_swing)
+                let no_rec_p = std.f64.clamp(
+                    std.f64.pow(1.0 - std.f64.clamp(cfg.crit_chance, 0.0, 1.0), hits_rec),
+                    0.0,
+                    1.0,
+                )
+                let delta_cdb = (cfg.rec_crit_multi_pct * no_rec_p / 100.0) * cfg.base_cdb_mult
+                eff_cm = cfg.crit_mult + cfg.crit_chance * delta_cdb
+                cm_ratio = if cfg.crit_mult > 1e-12 { eff_cm / cfg.crit_mult } else { 1.0 }
+            }
+
+            let enemy_taken_mult = cfg.base_taken + std.f64.max(0.0, shock_m - 1.0)
+            let shock_eff_scale = enemy_taken_mult / cfg.base_taken
+            let h_pre_p = cfg.base_pre_phys * g_scale
+            let ele_s = g_scale * shock_eff_scale * cm_ratio
+            let h_pc = if cfg.ab_c_inc != 0.0 {
+                cfg.base_post_cold * g_scale * cm_ratio * std.f64.max(0.0, enemy_taken_mult + cfg.ab_c_inc) / std.f64.max(1e-9, cfg.base_taken + cfg.ab_c_inc)
+            } else {
+                cfg.base_post_cold * ele_s
+            }
+            let h_pf = cfg.base_post_fire * ele_s
+            let h_pl = if cfg.ab_l_inc != 0.0 {
+                cfg.base_post_light * g_scale * cm_ratio * std.f64.max(0.0, enemy_taken_mult + cfg.ab_l_inc) / std.f64.max(1e-9, cfg.base_taken + cfg.ab_l_inc)
+            } else {
+                cfg.base_post_light * ele_s
+            }
+            let base_pre_ch = cfg.base_pre_chaos + eff_purple * cfg.pf_slope_pre
+            let base_post_ch = cfg.base_post_chaos + eff_purple * cfg.pf_slope_post
+            let wither_hit_inc = cfg.wither_hit_mult - 1.0
+            let h_pch = if wither_hit_inc != 0.0 {
+                base_post_ch * g_scale * cm_ratio * std.f64.max(0.0, enemy_taken_mult + wither_hit_inc) / cfg.base_taken
+            } else {
+                base_post_ch * ele_s
+            }
+            let step_pre_chaos = base_pre_ch * g_scale
+
+            let ow_hit = if has_ow && aq_pre.has_bleed_events != 0i32 && aq_pre.bleed_dps > 0.0 {
+                cfg.open_wound_bl_add
+            } else {
+                0.0
+            }
+            let h_pp = if h_pre_p == 0.0 {
+                0.0
+            } else if g_scale == 1.0 && cm_ratio == 1.0 && (cfg.base_taken + cfg.phys_t_inc) > 1e-9 {
+                if cfg.phys_t_inc != 0.0 || ow_hit != 0.0 {
+                    cfg.base_post_phys * std.f64.max(0.0, enemy_taken_mult + cfg.phys_t_inc + ow_hit) / (cfg.base_taken + cfg.phys_t_inc)
+                } else {
+                    cfg.base_post_phys * shock_eff_scale
+                }
+            } else {
+                let pre_p_hit = (if is_mg { 0.50 } else { 1.0 }) * h_pre_p * eff_cm
+                let pdr = enemy_armour_reduction(cfg.eff_mon_armour, pre_p_hit, ab_on)
+                if has_styrn {
+                    pdr = pdr - 0.15
+                }
+                if cfg.pdr_delta != 0.0 {
+                    pdr = pdr + cfg.pdr_delta
+                }
+                pre_p_hit * (1.0 - pdr) * std.f64.max(0.0, enemy_taken_mult + cfg.phys_t_inc + ow_hit) * cfg.hit_chance * cfg.em_pp
+            }
+            let h_tot = h_pp + h_pc + h_pf + h_pl + h_pch
+            let dt = std.f64.min(step_dt, cfg.dur_s - t)
+            let frac = dt / step_dt
+
+            // Preview DW combo hits & Shadow Assault combo & shades count without mutating yet (safe on Clear kill bail).
+            let has_dw_combo = cfg.dw_combo_len > 0i32 && cfg.dw_combo_len <= 4i32
+            let dw_c_idx = if has_dw_combo {
+                if st.dw_combo_idx >= 0i32 { st.dw_combo_idx % cfg.dw_combo_len } else { 0i32 }
+            } else {
+                0i32
+            }
+            let dw_hits_cur = if has_dw_combo {
+                cfg.dw_combo_hits[dw_c_idx.to_u64()]
+            } else {
+                cfg.base_n_hits
+            }
+            let dw_next_idx = if has_dw_combo { (dw_c_idx + 1i32) % cfg.dw_combo_len } else { st.dw_combo_idx }
+            let n_hits = dw_hits_cur
+            let st_dmg = h_tot * dw_hits_cur.to_f64() * frac
+            let sa_next_idx = st.sa_combo_idx
+            let sa_is_final = false
+            if sa_combo {
+                let strike_hits = if is_atk && st.eclipse_active != 0i32 {
+                    sa_is_final = true
+                    sa_next_idx = 0i32
+                    dw_w
+                } else {
+                    let c_idx = st.sa_combo_idx % combo_len
+                    sa_is_final = c_idx >= 2i32
+                    sa_next_idx = (c_idx + 1i32) % combo_len
+                    if c_idx == 0i32 || sa_is_final { dw_w } else { 1.0 }
+                }
+                let next_sh_len = st.shades_len
+                if sa_is_final && cfg.sa_shade_limit > 0i32 {
+                    next_sh_len = if next_sh_len >= cfg.sa_shade_limit { cfg.sa_shade_limit } else { next_sh_len + 1i32 }
+                }
+                let dash_cnt = if sa_is_final { next_sh_len.to_f64() } else { 0.0 }
+                st_dmg = h_tot * (strike_hits + dash_cnt * cfg.sa_rat * dw_w) * frac
+                let nh_r = round_pos_half_even(strike_hits + dash_cnt * dw_w)
+                n_hits = if nh_r > 1i32 { nh_r } else { 1i32 }
+            } else if double_final {
+                st_dmg = st_dmg * (4.0 / 3.0)
+            }
+            if !sa_combo && is_boss && cfg.boss_overlap_hits != 1.0 {
+                st_dmg = st_dmg * cfg.boss_overlap_hits
+            }
+
+            // Preview lingering Archon tornado hits (non-Archon-active window only) without mutating yet.
+            let cw_step_dmg_pre = 0.0
+            if !archon_on && st.n_archon_torns > 0i32 && cfg.archon_cw_hit_dmg > 0.0 {
+                let tn = st.n_archon_torns
+                let cw_hits_pre = 0.0
+                for ti in 0i32..tn {
+                    let ex_t = st.archon_torn_exp[ti.to_u64()]
+                    if ex_t > t + 1e-9 {
+                        cw_hits_pre = cw_hits_pre + std.f64.min(dt, ex_t - t) / 0.20
+                    }
+                }
+                cw_step_dmg_pre = cw_hits_pre * cfg.archon_cw_hit_dmg
+            }
+
+            // On Clear/Expedition with complex herald/on-kill hooks, bail BEFORE mutating session state if hit may kill.
+            if !is_boss && complex_kill {
+                let may_have_bleed = !no_dot && (s.ail.bleed_events.len() > 0u64 || (cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until))
+                let est_b = if may_have_bleed {
+                    let act_bl = if s.ail.bleed_events.len() > 0u64 { aq_pre.bleed_dps } else { 0.0 }
+                    let ow_b = if has_ow && act_bl > 0.0 { 0.15 } else { 0.0 }
+                    let bl_t = std.f64.max(0.0, enemy_taken_mult + ow_b + std.f64.max(0.0, cfg.wither_dot_mult - 1.0))
+                    let bd = act_bl * bl_t * std.f64.max(0.1, cfg.bleed_faster_mult)
+                    if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until { bd = bd + cfg.wc_blood_dps * cfg.wither_dot_mult }
+                    bd * dt * 2.5
+                } else {
+                    0.0
+                }
+                if st.mob_hp <= st_dmg + est_b + cw_step_dmg_pre + 1e-6 {
+                    st.stop_reason = STOP_COMPLEX_KILL
+                    break
+                }
+            }
+
+            // Commit step state.
+            let rf_ok = true
+            if has_rf {
+                st.rage = st.rage - rf_spend
+            }
+            st.stoicism_t = if reset_stoic { 0.0 } else { st.stoicism_t + dt }
+            st.continuous_channel_s = if is_ch_keep { std.f64.min(4.0, st.continuous_channel_s + dt) } else { 0.0 }
+            if has_dw_combo {
+                st.dw_combo_idx = dw_next_idx
+            }
+            let shade_ovf_dmg = 0.0
+            if sa_combo {
+                st.sa_combo_idx = sa_next_idx
+                if sa_is_final && cfg.sa_shade_limit > 0i32 && cfg.sa_shade_limit <= shades_cap {
+                    if st.shades_len >= cfg.sa_shade_limit {
+                        let sl_n = st.shades_len.to_u64()
+                        for si in 1u64..sl_n {
+                            shades[si - 1u64] = shades[si]
+                        }
+                        st.shades_len = st.shades_len - 1i32
+                        if cfg.shade_exp_hit_dmg > 0.0 {
+                            shade_ovf_dmg = cfg.shade_exp_hit_dmg
+                            st.total_direct_dmg = st.total_direct_dmg + shade_ovf_dmg
+                        }
+                    }
+                    shades[st.shades_len.to_u64()] = cfg.sa_shade_dur
+                    st.shades_len = st.shades_len + 1i32
+                }
+            }
+
+            let cycle_dmg = if is_boss {
+                st_dmg
+            } else {
+                let cov_m = if has_poi_chain && has_poison_after(s.poison_instances, t) {
+                    cfg.clear_cov_poisoned
+                } else {
+                    cfg.clear_cov_base
+                }
+                let eff_st = clear_strike_eff(st_dmg, cfg.monster_base_life, is_exp, is_camp)
+                let cd = eff_st * cov_m
+                if has_eonyr && h_pl > 0.0 {
+                    cd = cd + 0.15 * cfg.pack_hp * std.f64.max(0.0, 1.0 - cfg.monster_light_res) * std.f64.min(1.0, st_dmg / std.f64.max(1.0, cfg.pack_hp))
+                }
+                cd
+            }
+            let sb_step_dmg = 0.0
+            if sb_active && t < cfg.sb_until {
+                let sb_lim = std.f64.min(t + dt + 1e-9, cfg.sb_until)
+                while st.next_sb_tick_t <= sb_lim {
+                    st.total_direct_dmg = st.total_direct_dmg + cfg.sb_tick_dmg
+                    sb_step_dmg = sb_step_dmg + cfg.sb_tick_dmg
+                    st.next_sb_tick_t = st.next_sb_tick_t + 0.15
+                }
+            }
+            st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
+            let intim_sw_step_dmg = 0.0
+            let saa_step_dmg = 0.0
+            if h_tot > 0.0 {
+                if is_melee && st.intimidate_sw_left > 0i32 {
+                    st.intimidate_sw_left = st.intimidate_sw_left - 1i32
+                    intim_sw_step_dmg = cfg.intimidate_sw_dmg
+                    st.total_direct_dmg = st.total_direct_dmg + intim_sw_step_dmg
+                }
+                if saa_active && is_melee && t < cfg.saa_until && cfg.saa_bolt_dmg > 0.0 && t >= st.saa_bolt_next_t - 1e-9 {
+                    let n_bolts = if n_hits < 1i32 { 1i32 } else if n_hits > 3i32 { 3i32 } else { n_hits }
+                    saa_step_dmg = cfg.saa_bolt_dmg * n_bolts.to_f64()
+                    st.total_direct_dmg = st.total_direct_dmg + saa_step_dmg
+                    st.saa_bolt_next_t = t + 0.10
+                }
+            }
+            if cfg.crit_chance > 0.0 && cfg.hit_chance > 0.0 {
+                st.last_crit_t = t
+            }
+            if track_proj && cfg.hit_chance > 0.0 && h_tot > 0.0 {
+                st.last_proj_hit_t = t
+            }
+            if track_melee && cfg.hit_chance > 0.0 && h_tot > 0.0 {
+                st.last_melee_hit_t = t
+            }
+
+            // Ailment + Ignite + Poison step directly inside Blood (zero ctypes marshaling!).
+            let n_ail_hits_r = round_pos_half_even(n_hits.to_f64() * cfg.echo_div)
+            let n_ail_hits = if n_ail_hits_r > 1i32 { n_ail_hits_r } else { 1i32 }
+            let sh_tot = h_tot / cfg.echo_div
+            let sh_pc = h_pc / cfg.echo_div
+            let sh_pf = h_pf / cfg.echo_div
+            let sh_pl = h_pl / cfg.echo_div
+            let sh_pch = h_pch / cfg.echo_div
+            let ail_c = if can_ele_ail { sh_pc + (if toc_cold { sh_pch } else { 0.0 }) } else { 0.0 }
+            let ail_f = if can_ele_ail { sh_pf + (if toc_fire { sh_pch } else { 0.0 }) } else { 0.0 }
+            let ail_l = if can_ele_ail { sh_pl + (if toc_light { sh_pch } else { 0.0 }) } else { 0.0 }
+            let do_ail_hit = if ail_c > 0.0 || ail_f > 0.0 || ail_l > 0.0 || has_bleed_src { 1i32 } else { 0i32 }
+
+            let do_ign = 0i32
+            let ign_coeff = 0.0
+            if do_ign_cfg && !no_dot && ail_f > 0.0 {
+                do_ign = 1i32
+                let ibt = std.f64.max(1e-6, enemy_taken_mult)
+                let ign_ws = (ibt + std.f64.max(0.0, cfg.wither_dot_mult - 1.0)) / ibt
+                ign_coeff = 0.20 * ail_f * ign_ws * cfg.eff_ign_mag * cfg.more_ailment_mag * cfg.ign_fast_m
+            }
+            let do_poi = 0i32
+            let poi_dur = 0.0
+            let poi_dps_1 = 0.0
+            if do_poi_cfg && !no_dot && cfg.poison_ch > 0.0 {
+                let pre_p_ch = (h_pre_p + step_pre_chaos) * eff_cm * cfg.hit_chance
+                if pre_p_ch > 0.0 {
+                    let p_tm = std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, cfg.wither_dot_mult - 1.0))
+                    let p_fast = std.f64.max(0.1, 1.0 + cfg.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
+                    let pd = 0.20 * pre_p_ch * cfg.poison_res_mult * p_tm * cfg.poison_mult_const * p_fast
+                    if pd > 0.0 {
+                        do_poi = 1i32
+                        poi_dur = cfg.poison_dur_base / p_fast
+                        poi_dps_1 = pd
+                    }
+                }
+            }
+            let ail_in = CombatAilStepInC {
+                t,
+                do_ail_hit,
+                n_ail_hits,
+                ail_flags: cfg.ail_flags,
+                ail_source_skill_id: cfg.ail_ib_sid,
+                ail_total_dmg: sh_tot * n_ail_hits.to_f64(),
+                ail_cold_dmg: ail_c * n_ail_hits.to_f64(),
+                ail_fire_dmg: ail_f * n_ail_hits.to_f64(),
+                ail_light_dmg: ail_l * n_ail_hits.to_f64(),
+                ail_phys_pre_mit_dmg: h_pre_p * eff_cm * cfg.hit_chance * n_ail_hits.to_f64(),
+                ail_p_hit_crit: cfg.crit_chance,
+                ail_ign_dur_ov: cfg.ign_dur_ov,
+                ail_fbm_scale: cfg.more_freeze_buildup,
+                ail_shm_scale: cfg.shock_chance_mult,
+                do_ignite: do_ign,
+                do_poison: do_poi,
+                ign_dur: cfg.ign_dur_step,
+                ign_coeff,
+                poison_n_hits: n_ail_hits,
+                poison_max_stacks: cfg.poison_max_stacks,
+                poison_dur: poi_dur,
+                poison_dps_1: poi_dps_1,
+            }
+            let (aq_post, _) = do_step_ail(mut s, ail_in)
+            last_aq = aq_post
+            let am_immob = st.am_marked_until >= t - 1e-9 && t < aq_post.freeze_until_t
+            if am_immob {
+                st.am_marked_until = -1.0
+                st.event_flags = st.event_flags | EV_AM_IMMOBILISE
+            }
+            let ab_broke_step = false
+            let step_ab_on = ab_on
+            if has_armour_break && cfg.monster_armour > 0.0 {
+                let ab_gain = 0.0
+                let frz_delta = s.ail.freeze_count - prev_frz
+                if cfg.ab_frz_pct > 0.0 && frz_delta > 0i32 {
+                    ab_gain = ab_gain + cfg.monster_armour * cfg.ab_frz_pct * frz_delta.to_f64()
+                }
+                if cfg.ab_elec_pct > 0.0 && ail_l > 0.0 {
+                    let elec_frac = std.f64.min(1.0, (ail_l * n_ail_hits.to_f64()) / std.f64.max(1.0, cfg.ab_mon_poise))
+                    ab_gain = ab_gain + cfg.monster_armour * cfg.ab_elec_pct * elec_frac
+                }
+                if cfg.ab_chaos_pct > 0.0 && h_pch > 0.0 {
+                    ab_gain = ab_gain + h_pch * cfg.ab_chaos_pct * n_hits.to_f64()
+                }
+                if cfg.ab_flat_per_ail_hit > 0.0 {
+                    ab_gain = ab_gain + cfg.ab_flat_per_ail_hit * n_ail_hits.to_f64()
+                }
+                if ab_gain > 0.0 {
+                    st.armour_break_acc = st.armour_break_acc + ab_gain * cfg.ab_mult
+                    if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
+                        st.armour_break_acc = 0.0
+                        ab_broke_step = true
+                        step_ab_on = true
+                        st.event_flags = st.event_flags | EV_ARMOUR_BREAK
+                    }
+                }
+            }
+            let cur_sh_len = aq_post.shock_event_count
+            if has_saa {
+                if cur_sh_len > st.saa_prev_shock_cnt {
+                    st.glory_saa = std.f64.min(50.0, st.glory_saa + cfg.saa_glory_per_shock * (cur_sh_len - st.saa_prev_shock_cnt).to_f64())
+                }
+                st.saa_prev_shock_cnt = cur_sh_len
+            }
+            if cur_sh_len == 0i32 {
+                st.active_shock_val = 0.0
+            } else if can_shock && ail_l > 0.0 {
+                st.active_shock_val = cfg.eff_shk_v
+                st.last_sh_len_mag = cur_sh_len
+            }
+            if has_coc_trig && cfg.crit_chance > 0.0 && h_tot > 0.0 {
+                st.coc_energy = st.coc_energy + n_hits.to_f64() * cfg.crit_chance * 2.0
+            }
+            let sh_ig_act = (aq_post.has_shock_events != 0i32 && aq_post.shock_prob > 0.0) || (aq_post.has_ignite_events != 0i32 && aq_post.ignite_prob > 0.0)
+            if has_coea_trig && (t < aq_post.freeze_until_t || t < aq_post.chill_until_t || sh_ig_act) {
+                st.coea_energy = st.coea_energy + n_hits.to_f64()
+            }
+            if has_coc_trig || has_coea_trig {
+                st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
+            }
+
+            st.step_enemy_taken_mult = enemy_taken_mult
+            st.step_pre_chaos = step_pre_chaos
+            st.step_pf_val = eff_purple
+            st.step_att_m = att_m
+            st.step_eff_purple = eff_purple
+            st.dw_steps = st.dw_steps + 1i32
+            st.wither_mult_area = st.wither_mult_area + cfg.wither_hit_mult
+            st.eff_purple_area = st.eff_purple_area + eff_purple
+            st.att_m_area = st.att_m_area + att_m
+            if banner_on {
+                st.banner_on_s = st.banner_on_s + dt
+            }
+            if has_hoch_boss && h_tot > 0.0 {
+                st.boss_decay = st.boss_decay + cfg.hoch_dph * n_hits.to_f64()
+            }
+
+            // Commit lingering Archon of Chayula tornado hits (exact `sim.py:13495-13515` order).
+            let cw_step_dmg = 0.0
+            if !archon_on && st.n_archon_torns > 0i32 && cfg.archon_cw_hit_dmg > 0.0 {
+                let tn_c = st.n_archon_torns
+                let w_t = 0i32
+                let cw_hits = 0.0
+                for ti in 0i32..tn_c {
+                    let ex_t = st.archon_torn_exp[ti.to_u64()]
+                    if ex_t > t + 1e-9 {
+                        st.archon_torn_exp[w_t.to_u64()] = ex_t
+                        w_t = w_t + 1i32
+                        cw_hits = cw_hits + std.f64.min(dt, ex_t - t) / 0.20
+                    }
+                }
+                st.n_archon_torns = w_t
+                if cw_hits > 0.0 {
+                    cw_step_dmg = cw_hits * cfg.archon_cw_hit_dmg
+                    if is_boss {
+                        st.total_direct_dmg = st.total_direct_dmg + cw_step_dmg
+                    } else {
+                        let cw_cap = cfg.pack_hp * (if is_exp { 2.25 } else { 1.25 })
+                        st.total_direct_dmg = st.total_direct_dmg + std.f64.min(cw_step_dmg, cw_cap)
+                        st.mob_hp = st.mob_hp - cw_step_dmg
+                    }
+                }
+            }
+
+            // Sniper's Mark crit accumulator (`sim.py:15453-15475`).
+            let smark_proc_now = false
+            if smark_active && t <= cfg.smark_target_until && cfg.crit_chance > 0.0 {
+                st.smark_crit_acc = st.smark_crit_acc + cfg.hit_chance * cfg.crit_chance * n_hits.to_f64()
+                if st.smark_crit_acc >= 1.0 - 1e-9 {
+                    smark_proc_now = true
+                    st.event_flags = st.event_flags | EV_SMARK_PROC
+                }
+            }
+
+            // Bleed tick.
+            let b_dps = 0.0
+            if !no_dot {
+                let act_bl = if aq_post.has_bleed_events != 0i32 { aq_post.bleed_dps } else { 0.0 }
+                let ow_b = if has_ow && act_bl > 0.0 { cfg.open_wound_bl_add } else { 0.0 }
+                let bl_t = std.f64.max(0.0, enemy_taken_mult + ow_b + std.f64.max(0.0, cfg.wither_dot_mult - 1.0))
+                b_dps = act_bl * bl_t * std.f64.max(0.1, cfg.bleed_faster_mult)
+                if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
+                    b_dps = b_dps + cfg.wc_blood_dps * cfg.wither_dot_mult
+                }
+                st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
+            }
+
+            // Clear/Expedition pack HP, on-kill recovery, and all 5 Heralds (`sim.py:11835-12154`).
+            let shroud_reset_now = false
+            let clear_debuff_now = false
+            if !is_boss {
+                st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
+                if cfg.hoch_dph > 0.0 && st_dmg > 0.0 {
+                    st.mob_decay = st.mob_decay + cfg.hoch_dph * n_hits.to_f64()
+                }
+                st.mob_hp = st.mob_hp - (st_dmg + b_dps * dt)
+                if st.hot_bolts > 0i32 && cfg.ht_total_dmg > 0.0 {
+                    st.total_herald_dmg = st.total_herald_dmg + cfg.ht_total_dmg
+                    st.hot_activated = 1i32
+                    st.activated_mask = st.activated_mask | ACTIVATED_HOT
+                    let ht_flags = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER
+                    let ht_in = CombatAilStepInC {
+                        t,
+                        do_ail_hit: 1i32,
+                        n_ail_hits: 1i32,
+                        ail_flags: ht_flags,
+                        ail_source_skill_id: 0i32,
+                        ail_total_dmg: cfg.ht_total_dmg,
+                        ail_cold_dmg: 0.0,
+                        ail_fire_dmg: 0.0,
+                        ail_light_dmg: cfg.ht_light_dmg,
+                        ail_phys_pre_mit_dmg: 0.0,
+                        ail_p_hit_crit: 0.0,
+                        ail_ign_dur_ov: 0.0,
+                        ail_fbm_scale: 1.0,
+                        ail_shm_scale: 1.0,
+                        do_ignite: 0i32,
+                        do_poison: 0i32,
+                        ign_dur: 0.0,
+                        ign_coeff: 0.0,
+                        poison_n_hits: 0i32,
+                        poison_max_stacks: 0i32,
+                        poison_dur: 0.0,
+                        poison_dps_1: 0.0,
+                    }
+                    let (ht_aq, _) = do_step_ail(mut s, ht_in)
+                    last_aq = ht_aq
+                    st.hot_bolts = st.hot_bolts - 1i32
+                }
+                let frozen_now = t < last_aq.freeze_until_t
+                if cfg.grasp_exp_mult > 0.0 && (st.mob_hp <= 0.0 || frozen_now) {
+                    st.total_direct_dmg = st.total_direct_dmg + h_tot * cfg.grasp_exp_mult * frac
+                    if has_shade_sys {
+                        let cur_d = st.darkness_cur
+                        let new_d = std.f64.min(cfg.max_darkness, cur_d + 3.0)
+                        st.darkness_cur = new_d
+                        if has_eclipse {
+                            st.glory_eclipse = std.f64.min(100.0, st.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
+                        }
+                    }
+                }
+                if st.mob_hp <= 0.0 {
+                    if has_lok_pos {
+                        ledger_on_hit(mut s.life, t, 0.0, 0.0, cfg.lok_amt, false, 0.0)
+                        if !s.same_life {
+                            ledger_on_hit(mut s.self_life, t, 0.0, 0.0, cfg.lok_amt, false, 0.0)
+                        }
+                    } else if has_lok_neg && !is_ci {
+                        ledger_spend(mut s.life, t, cfg.lok_amt)
+                        if !s.same_life {
+                            ledger_spend(mut s.self_life, t, cfg.lok_amt)
+                        }
+                    }
+                    if has_mok && !is_bm && !non_regen_lock {
+                        ledger_on_hit(mut s.mana, t, 0.0, 0.0, cfg.mok_amt, false, 0.0)
+                    }
+                    if has_mrem_kill && cfg.mrem_kill_globe > 0.0 && !is_bm && !non_regen_lock {
+                        let ps = if last_aq.has_shock_events != 0i32 { last_aq.shock_prob } else { 0.0 }
+                        let pi = if last_aq.has_ignite_events != 0i32 { last_aq.ignite_prob } else { 0.0 }
+                        let no_ch = if t < last_aq.chill_until_t { 0.0 } else { 1.0 }
+                        let no_fr = if t < last_aq.freeze_until_t { 0.0 } else { 1.0 }
+                        let p_ail = 1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)
+                        if p_ail > 0.0 {
+                            ledger_on_hit(mut s.mana, t, 0.0, 0.0, cfg.mrem_kill_globe * 0.25 * p_ail, false, 0.0)
+                        }
+                    }
+                    if shroud_on_cd {
+                        shroud_reset_now = true
+                        st.event_flags = st.event_flags | EV_SHROUD_RESET
+                    }
+                    let overkill = std.f64.max(0.0, -st.mob_hp)
+                    if has_hob && st.mob_bl > 0.0 {
+                        let hd = if hob_aof {
+                            let hb_taken_aof = std.f64.max(0.0, enemy_taken_mult)
+                            (0.75 * cfg.hb_rp_v * cfg.hb_aof_fire_crit_m + 0.75 * cfg.hb_bleed_frac * st.mob_bl * cfg.hb_aof_base_fm) * hb_taken_aof
+                        } else {
+                            let hb_taken_m = std.f64.max(
+                                0.0,
+                                enemy_taken_mult + (if step_ab_on { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }),
+                            )
+                            cfg.hb_rp_v * (1.0 - enemy_armour_reduction(cfg.hb_armour, cfg.hb_rp_v, step_ab_on)) * cfg.hb_crit_avg * hb_taken_m
+                                + cfg.hb_bleed_frac * st.mob_bl
+                        }
+                        let hb_phys_pre = if hob_aof { 0.0 } else { cfg.hb_rp_v }
+                        st.total_herald_dmg = st.total_herald_dmg + hd
+                        st.activated_mask = st.activated_mask | ACTIVATED_HOB
+                        let hb_flags = FLAG_CAN_CHILL | FLAG_CAN_FREEZE | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER
+                        let hb_in = CombatAilStepInC {
+                            t,
+                            do_ail_hit: 1i32,
+                            n_ail_hits: 1i32,
+                            ail_flags: hb_flags,
+                            ail_source_skill_id: 0i32,
+                            ail_total_dmg: hd,
+                            ail_cold_dmg: 0.0,
+                            ail_fire_dmg: 0.0,
+                            ail_light_dmg: 0.0,
+                            ail_phys_pre_mit_dmg: hb_phys_pre,
+                            ail_p_hit_crit: 0.0,
+                            ail_ign_dur_ov: 0.0,
+                            ail_fbm_scale: 1.0,
+                            ail_shm_scale: 1.0,
+                            do_ignite: 0i32,
+                            do_poison: 0i32,
+                            ign_dur: 0.0,
+                            ign_coeff: 0.0,
+                            poison_n_hits: 0i32,
+                            poison_max_stacks: 0i32,
+                            poison_dur: 0.0,
+                            poison_dps_1: 0.0,
+                        }
+                        let (hb_aq, _) = do_step_ail(mut s, hb_in)
+                        last_aq = hb_aq
+                    }
+                    if has_hoc && st.mob_decay > 0.0 {
+                        let hc_overlap = if is_exp { 2.0 } else { 1.5 }
+                        let hc_att = if att_m > 1.0 { att_m } else { 1.0 }
+                        let hc_eff_factor = if hoc_aof {
+                            cfg.hc_base_factor
+                        } else {
+                            cfg.hc_base_factor + (if eff_purple > 0.0 { eff_purple * cfg.hc_purple_slope } else { 0.0 })
+                        }
+                        let hc_taken = if hoc_aof {
+                            std.f64.max(0.0, enemy_taken_mult)
+                        } else {
+                            std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, cfg.wither_hit_mult - 1.0))
+                        }
+                        let hc_dmg = st.mob_decay * hc_eff_factor * hc_att * hc_taken * hc_overlap
+                        st.total_herald_dmg = st.total_herald_dmg + hc_dmg
+                        st.activated_mask = st.activated_mask | ACTIVATED_HOC
+                    }
+                    if has_hoi && frozen_now {
+                        st.total_herald_dmg = st.total_herald_dmg + cfg.hi_total_dmg
+                        st.activated_mask = st.activated_mask | ACTIVATED_HOI
+                        let hi_flags = FLAG_CAN_CHILL | FLAG_CAN_SHOCK | FLAG_CAN_IGNITE | FLAG_CAN_BLEED | FLAG_CAN_BLIND | FLAG_CAN_UNBOUND_FURY | FLAG_IS_PLAYER
+                        let hi_in = CombatAilStepInC {
+                            t,
+                            do_ail_hit: 1i32,
+                            n_ail_hits: 1i32,
+                            ail_flags: hi_flags,
+                            ail_source_skill_id: 0i32,
+                            ail_total_dmg: cfg.hi_total_dmg,
+                            ail_cold_dmg: cfg.hi_cold_dmg,
+                            ail_fire_dmg: 0.0,
+                            ail_light_dmg: 0.0,
+                            ail_phys_pre_mit_dmg: 0.0,
+                            ail_p_hit_crit: 0.0,
+                            ail_ign_dur_ov: 0.0,
+                            ail_fbm_scale: 1.0,
+                            ail_shm_scale: 1.0,
+                            do_ignite: 0i32,
+                            do_poison: 0i32,
+                            ign_dur: 0.0,
+                            ign_coeff: 0.0,
+                            poison_n_hits: 0i32,
+                            poison_max_stacks: 0i32,
+                            poison_dur: 0.0,
+                            poison_dps_1: 0.0,
+                        }
+                        let (hi_aq, _) = do_step_ail(mut s, hi_in)
+                        last_aq = hi_aq
+                    }
+                    if has_hot && cfg.ht_bolt_count > 0i32 {
+                        let hot_shk = sg_active || (last_aq.has_shock_events != 0i32 && last_aq.shock_prob > 0.0)
+                        if hot_shk {
+                            st.hot_bolts = cfg.ht_bolt_count
+                        }
+                    }
+                    if !no_dot && has_hoa && overkill >= 0.20 * cfg.monster_base_life {
+                        let single_hit_dmg = if n_hits == 1i32 { h_tot * frac } else { h_tot }
+                        let kb_overkill = std.f64.min(overkill, single_hit_dmg)
+                        if kb_overkill >= 0.20 * cfg.monster_base_life {
+                            st.activated_mask = st.activated_mask | ACTIVATED_HOA
+                            let hoa_taken_m = std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, cfg.wither_dot_mult - 1.0))
+                            let hoa_dps = 0.35 * 0.20 * cfg.hoa_ok_frac * kb_overkill * cfg.hoa_fire_res_m * hoa_taken_m
+                            if hoa_dps > 0.0 {
+                                s.ignite_instances.push(TimedDot { a: t, b: t + 5.0, dps: hoa_dps })
+                            }
+                        }
+                    }
+                    if clear_debuff_on {
+                        clear_debuff_now = true
+                        st.event_flags = st.event_flags | EV_CLEAR_DEBUFF_EXPIRE
+                    }
+                    st.mob_hp = cfg.pack_hp
+                    st.mob_bl = 0.0
+                    st.mob_decay = 0.0
+                    st.last_pack_kill_t = t
+                }
+            }
+
+            // Sustain prep + Rage advance BEFORE do_step_sustain (matches `sim.py:11622-11635`).
+            let m_mult = if cost_per_s { dt } else { frac }
+            let mana_spent = cfg.mana_cost * m_mult
+            let life_spent = cfg.life_cost * m_mult
+            let extra_sl = 0.0
+            if has_es_cost {
+                if cfg.max_es < cfg.es_cost - 1e-9 {
+                    st.es_cost_failed = 1i32
+                }
+                let es_step = cfg.es_cost * m_mult
+                st.es_cost_total = st.es_cost_total + es_step
+                st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es_step)
+            }
+            if has_self_pm && mana_spent > 0.0 && !is_bm {
+                let sb_dmg = mana_spent * cfg.self_phys_mana_scale
+                if sb_dmg > 0.0 {
+                    if is_ci {
+                        st.es_self_dmg_total = st.es_self_dmg_total + sb_dmg
+                        st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - sb_dmg)
+                    } else {
+                        extra_sl = extra_sl + sb_dmg
+                    }
+                }
+            }
+            if has_self_cb {
+                let cb_dmg = cfg.self_cb_scale * n_hits.to_f64() * frac
+                if cb_dmg > 0.0 {
+                    if is_ci {
+                        st.es_self_dmg_total = st.es_self_dmg_total + cb_dmg
+                        st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - cb_dmg)
+                    } else {
+                        extra_sl = extra_sl + cb_dmg
+                    }
+                }
+            }
+            if stop_zerphi && life_spent > 0.0 && !is_ci {
+                let z_cap = std.f64.max(100.0, cfg.zerphi_req)
+                st.glory_zerphi = std.f64.min(z_cap, st.glory_zerphi + life_spent * cfg.zerphi_gain_scale)
+            }
+            let moh_f = if !is_bm && !non_regen_lock && cfg.moh_flat_per_hit > 0.0 {
+                cfg.moh_flat_per_hit * n_hits.to_f64()
+            } else {
+                0.0
+            }
+            let loh_f = if !is_ci && cfg.loh_flat_per_hit > 0.0 {
+                cfg.loh_flat_per_hit * n_hits.to_f64()
+            } else {
+                0.0
+            }
+            let ml_elig = (if is_oisin { h_pc + h_pf + h_pl } else { h_pp }) + (if is_sap { h_pch } else { 0.0 })
+            let ll_elig = h_pp + (if is_sap { h_pch } else { 0.0 })
+            let do_ml = if !is_bm && !non_regen_lock && cfg.eff_ml_pct > 0.0 && ml_elig > 0.0 { 1i32 } else { 0i32 }
+            let do_ll = if has_ldrain && cfg.eff_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
+
+            if has_proto17 && cfg.crit_chance > 0.0 && cfg.hit_chance > 0.0 {
+                st.rage = std.f64.max(0.0, st.rage * (1.0 - std.f64.min(1.0, cfg.crit_chance)))
+            }
+            if is_melee {
+                st.combo = if st.combo + n_hits > 20i32 { 20i32 } else { st.combo + n_hits }
+                if has_medved {
+                    st.rage = std.f64.min(cfg.max_rage, st.rage + 0.20 * cfg.max_rage)
+                    st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+                }
+                if stop_meg {
+                    let m_cap = std.f64.max(100.0, cfg.meg_req)
+                    st.glory_meg = std.f64.min(m_cap, st.glory_meg + cfg.monster_power * cfg.meg_gain_scale * n_hits.to_f64())
+                }
+                if cfg.rg_step > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
+                    st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.rg_step)
+                    st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+                    st.last_rage_t = t
+                }
+            }
+            if is_et_rage && cfg.eternal_rage_per_s > 0.0 {
+                st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.eternal_rage_per_s * dt)
+                st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+            } else if !is_et_rage && st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
+                st.rage = std.f64.max(0.0, st.rage - 5.0 * dt)
+            }
+
+            if t - st.last_glory_t >= 0.5 - 1e-9 {
+                let gg = cfg.glory_gain_amt
+                if has_wb {
+                    st.glory_wb = std.f64.min(100.0, st.glory_wb + gg)
+                }
+                if has_db {
+                    st.glory_db = std.f64.min(100.0, st.glory_db + gg)
+                }
+                if has_drb {
+                    st.glory_drb = std.f64.min(100.0, st.glory_drb + gg)
+                }
+                if has_sb && sb_ready_win {
+                    st.glory_sb = std.f64.min(100.0, st.glory_sb + gg)
+                }
+                if has_archon && h_pch > 0.0 && !archon_on && archon_rec_ok {
+                    st.glory_archon = std.f64.min(100.0, st.glory_archon + cfg.monster_power)
+                }
+                st.last_glory_t = t
+            }
+
+            if archon_on { st.archon_active_s = st.archon_active_s + dt }
+            if banner_on { st.wb_active_s = st.wb_active_s + dt }
+            if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
+            if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
+            st.breach_area = st.breach_area + eff_purple * dt
+            if is_ci && st.es_self_dmg_total > 0.0 && cfg.ci_es_regen_s > 0.0 {
+                st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.ci_es_regen_s * dt)
+            }
+
+            if is_boss && cfg.boss_max_hp > 0.0 {
+                let ign_step = active_ignite_dps_at(s.ignite_instances, t) * dt
+                let poi_step = active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks) * dt
+                st.boss_dmg_acc = st.boss_dmg_acc + cycle_dmg + sb_step_dmg + intim_sw_step_dmg + saa_step_dmg + cw_step_dmg + shade_ovf_dmg + b_dps * dt + ign_step + poi_step
+                if st.boss_dmg_acc >= cfg.boss_max_hp {
+                    st.boss_dmg_acc = 0.0
+                    st.boss_spawn_t = t + dt
+                }
+            }
+
+            // Advance shades, Darkness & Eclipse (`sim.py:_advance_darkness_and_shades`).
+            let was_ecl = st.eclipse_active != 0i32
+            let ecl_ended_step = false
+            if !was_ecl && st.shades_len > 0i32 && st.shades_len <= shades_cap {
+                let n_sh = st.shades_len.to_u64()
+                let w_sh = 0u64
+                let exp_n = 0i32
+                for si in 0u64..n_sh {
+                    let rem = shades[si] - dt
+                    if rem > 1e-9 {
+                        shades[w_sh] = rem
+                        w_sh = w_sh + 1u64
+                    } else {
+                        exp_n = exp_n + 1i32
+                    }
+                }
+                st.shades_len = w_sh.to_i32()
+                if exp_n > 0i32 && cfg.shade_exp_hit_dmg > 0.0 {
+                    st.total_direct_dmg = st.total_direct_dmg + cfg.shade_exp_hit_dmg * exp_n.to_f64()
+                }
+            }
+            let eff_dark_regen = if cfg.darkness_regen_s > 0.0 {
+                if dark_req_crit && (t - st.last_crit_t) > 4.0 { 0.0 } else { cfg.darkness_regen_s }
+            } else {
+                0.0
+            }
+            if was_ecl {
+                if cfg.ecl_base_drain_s > 0.0 {
+                    let rem_dt = dt
+                    let ecl_t = st.eclipse_t
+                    let dark = st.darkness_cur
+                    let net_gain = eff_dark_regen * 0.20
+                    let max_d = cfg.max_darkness
+                    let grace_s = cfg.ecl_grace_s
+                    let base_dr = cfg.ecl_base_drain_s
+                    while rem_dt > 1e-9 && dark > 1e-9 {
+                        if ecl_t < grace_s - 1e-9 {
+                            let seg = std.f64.min(rem_dt, grace_s - ecl_t)
+                            dark = std.f64.min(max_d, dark + net_gain * seg)
+                            ecl_t = ecl_t + seg
+                            rem_dt = rem_dt - seg
+                        } else {
+                            let step_k = std.f64.floor(ecl_t - grace_s + 1e-9)
+                            let next_edge = grace_s + (step_k + 1.0)
+                            let seg = std.f64.min(rem_dt, std.f64.max(1e-6, next_edge - ecl_t))
+                            let drain_r = base_dr * (1.0 + step_k) - net_gain
+                            if drain_r > 0.0 && dark <= drain_r * seg {
+                                ecl_t = ecl_t + dark / drain_r
+                                dark = 0.0
+                                break
+                            }
+                            dark = std.f64.min(max_d, std.f64.max(0.0, dark - drain_r * seg))
+                            ecl_t = ecl_t + seg
+                            rem_dt = rem_dt - seg
+                        }
+                    }
+                    st.darkness_cur = dark
+                    st.eclipse_t = ecl_t
+                    if dark <= 1e-9 || (cfg.ecl_dur_s > 0.0 && st.eclipse_t >= cfg.ecl_dur_s - 1e-9) {
+                        st.eclipse_active = 0i32
+                        ecl_ended_step = true
+                    }
+                } else {
+                    st.eclipse_t = st.eclipse_t + dt
+                    if cfg.ecl_dur_s > 0.0 && st.eclipse_t >= cfg.ecl_dur_s - 1e-9 {
+                        st.eclipse_active = 0i32
+                        ecl_ended_step = true
+                    }
+                }
+            } else if cfg.max_darkness > 0.0 && eff_dark_regen > 0.0 {
+                let cur_d = st.darkness_cur
+                let new_d = std.f64.min(cfg.max_darkness, cur_d + eff_dark_regen * dt)
+                let gained = std.f64.max(0.0, new_d - cur_d)
+                st.darkness_cur = new_d
+                if has_eclipse && gained > 0.0 {
+                    st.glory_eclipse = std.f64.min(100.0, st.glory_eclipse + gained)
+                }
+            }
+
+            let t_next = t + dt
+            let sus_in = CombatSustainStepInC {
+                t,
+                t_next,
+                rage: st.rage,
+                base_kill_degen_s: cfg.base_kill_degen_s,
+                mana_spend: mana_spent,
+                life_spend: life_spent,
+                waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
+                n_hits,
+                extra_self_life_spend: extra_sl,
+                mana_on_hit_flat: moh_f,
+                life_on_hit_flat: loh_f,
+                mana_leech_total_hit: h_tot,
+                mana_leech_elig: ml_elig,
+                mana_leech_pct: cfg.eff_ml_pct,
+                do_mana_leech: do_ml,
+                do_life_leech: do_ll,
+                life_leech_total_hit: h_tot,
+                life_leech_elig: ll_elig,
+                life_leech_pct: cfg.eff_ll_pct,
+            }
+            do_step_sustain(mut s, sus_in)
+            st.t = t_next
+            st.steps_run = st.steps_run + 1i32
+
+            if am_immob {
+                st.stop_reason = STOP_AM_IMMOBILISE
+                break
+            }
+            if ab_broke_step {
+                st.stop_reason = STOP_ARMOUR_BREAK
+                break
+            }
+            if smark_proc_now {
+                st.stop_reason = STOP_SMARK_PROC
+                break
+            }
+            if shroud_reset_now {
+                st.stop_reason = STOP_SHROUD_RESET
+                break
+            }
+            if clear_debuff_now {
+                st.stop_reason = STOP_CLEAR_DEBUFF_EXPIRE
+                break
+            }
+            if stop_freeze && s.ail.freeze_count > prev_frz {
+                st.stop_reason = STOP_FREEZE
+                break
+            }
+            if ecl_ended_step {
+                st.stop_reason = STOP_ECLIPSE_END
+                break
+            }
+            if has_eclipse && st.eclipse_active == 0i32 && st.glory_eclipse >= 100.0 - 1e-9 && st.darkness_cur > 1e-6 {
+                st.stop_reason = STOP_ECLIPSE_READY
+                break
+            }
+            if stop_meta && (st.coc_energy >= 10.0 - 1e-9 || st.coea_energy >= 10.0 - 1e-9) {
+                st.stop_reason = STOP_META_ENERGY
+                break
+            }
+            let glory_trip = (stop_archon_r && st.glory_archon >= 100.0 - 1e-9)
+                || (stop_wb_r && st.glory_wb >= cfg.wb_glory_req - 1e-9)
+                || (stop_db_r && st.glory_db >= cfg.db_glory_req - 1e-9)
+                || (stop_drb_r && st.glory_drb >= cfg.drb_glory_req - 1e-9)
+                || (stop_sb_r && st.glory_sb >= 100.0 - 1e-9)
+                || (has_saa && !saa_active && st.glory_saa >= 50.0 - 1e-9)
+                || (stop_meg && st.glory_meg >= cfg.meg_req - 1e-9)
+                || (stop_zerphi && st.glory_zerphi >= cfg.zerphi_req - 1e-9)
+            if glory_trip {
+                st.stop_reason = STOP_GLORY
+                break
+            }
+            if uses_ll {
+                let ll_now = if is_boss {
+                    st.boss_dmg_acc >= 0.65 * cfg.boss_max_hp || (st.boss_spawn_t == 0.0 && t_next >= 0.65 * cfg.dur_s)
+                } else {
+                    st.mob_hp <= 0.35 * cfg.pack_hp
+                }
+                if ll_now {
+                    st.stop_reason = STOP_LOW_LIFE
+                    break
+                }
+            }
+            let _ = rf_ok
+        }
+        make_combat_query(s, move last_aq, st.t, s.ail.freeze_count)
+    }
+}

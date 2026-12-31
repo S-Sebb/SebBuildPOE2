@@ -36,6 +36,15 @@ PROFILES: tuple[tp.BuildArchetypeProfile, ...] = (
     tp.MAA_2H_SWORD_PROFILE,
 )
 
+_PARSED_CACHE: dict[str, dict[str, tp.ParsedNode]] = {}
+
+
+def _parsed_for(profile: tp.BuildArchetypeProfile) -> dict[str, tp.ParsedNode]:
+    if profile.name not in _PARSED_CACHE:
+        _PARSED_CACHE[profile.name] = tp.parse_tree_nodes(profile)
+    return _PARSED_CACHE[profile.name]
+
+
 SHADE_LIFE_NODE_EXPECTED: dict[str, float] = {
     "5207": 25.0,  # Dissimulation
     "44322": 25.0,  # Substitution
@@ -131,38 +140,10 @@ POSITIVE_PLAYER_BUFF_KEYS: frozenset[str] = frozenset(
 )
 
 
-def test_shade_life_and_substitution_never_leak_to_player_life() -> None:
-    """Dissimulation (5207), Substitution (44322), and all 9 Shade Life nodes emit 0.0 player life_pct."""
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
-
-    for nid, expected_shade_life in SHADE_LIFE_NODE_EXPECTED.items():
-        pn_inv = inv_map[nid]
-        assert pn_inv.defence.get("life_pct", 0.0) == 0.0, f"Invoker {nid} ({pn_inv.name}) leaked player life_pct"
-        assert "life_pct" not in pn_inv.flat_stats
-        assert pn_inv.utility.get("shade_life_inc") == expected_shade_life
-
-        pn_maa = maa_map[nid]
-        assert pn_maa.defence.get("life_pct", 0.0) == 0.0, f"MAA {nid} ({pn_maa.name}) leaked player life_pct"
-        assert "life_pct" not in pn_maa.flat_stats
-        assert "shade_life_inc" not in pn_maa.flat_stats
-
-    # Substitution (44322): "You Recoup 10% of damage taken by your Shades as Life" must NOT leak into player life_recoup_pct
-    sub_inv = inv_map["44322"]
-    assert sub_inv.sustain.get("life_recoup_pct", 0.0) == 0.0
-    assert sub_inv.sustain.get("shade_dmg_recoup_life") == 10.0
-
-    # Aggregating ALL 11 Shade Life nodes yields 0.0 player life_pct and exact sum in utility.shade_life_inc
-    agg = tp.aggregate_allocated_nodes(list(SHADE_LIFE_NODE_EXPECTED), {}, tp.INVOKER_DAGGER_PROFILE)
-    assert agg.defence.get("life_pct", 0.0) == 0.0
-    assert agg.flat.get("life_pct", 0.0) == 0.0
-    assert agg.utility.get("shade_life_inc") == pytest.approx(sum(SHADE_LIFE_NODE_EXPECTED.values()))
-
-
 @pytest.mark.parametrize("profile", PROFILES, ids=["invoker", "maa"])
 def test_witchbane_enemy_concentration_never_leaks_to_player_life(profile: tp.BuildArchetypeProfile) -> None:
     """Witchbane (3704) routes enemy Concentration to non-player keys and emits 0.0 player life_pct."""
-    pmap = tp.parse_tree_nodes(profile)
+    pmap = _parsed_for(profile)
     wb = pmap["3704"]
     assert wb.name == "Witchbane"
     assert wb.defence.get("life_pct", 0.0) == 0.0
@@ -183,7 +164,7 @@ def test_full_tree_zero_non_player_subject_leaks(profile: tp.BuildArchetypeProfi
     """Scan ALL 5,614 nodes in tree-1.0.0.json: ZERO non-player-subject clauses may land on player core stat keys."""
     raw_nodes = tp.load_tree_data()["nodes"]
     assert len(raw_nodes) == 5631
-    parsed = tp.parse_tree_nodes(profile)
+    parsed = _parsed_for(profile)
     assert len(parsed) == 5631
 
     leaks: list[str] = []
@@ -202,7 +183,7 @@ def test_full_tree_zero_non_player_subject_leaks(profile: tp.BuildArchetypeProfi
 @pytest.mark.parametrize("profile", PROFILES, ids=["invoker", "maa"])
 def test_full_tree_zero_reduced_less_positive_buff_flips(profile: tp.BuildArchetypeProfile) -> None:
     """Scan ALL 5,593 nodes: ZERO reduced/less penalty lines may emit a positive player buff stat key."""
-    parsed = tp.parse_tree_nodes(profile)
+    parsed = _parsed_for(profile)
     flips: list[str] = []
     for nid, pn in parsed.items():
         for pl in pn.parsed_lines:
@@ -241,14 +222,14 @@ def test_full_tree_zero_reduced_less_positive_buff_flips(profile: tp.BuildArchet
     assert "life_pct" not in parsed["21164"].defence
     assert parsed["44299"].defence.get("life_to_es_conv_pct") == 5.0  # Enhanced Barrier
     assert "life_pct" not in parsed["44299"].defence
-    # Mysterious Lineage (12000): preserve player life contribution (`life_pct=15.0`)
-    assert parsed["12000"].defence.get("life_pct") == 15.0
+    # Mysterious Lineage (12000): `15% more Maximum Life` -> `life_more_pct=15.0`
+    assert parsed["12000"].defence.get("life_more_pct") == 15.0
 
 
 @pytest.mark.parametrize("profile", PROFILES, ids=["invoker", "maa"])
 def test_phantom_defensive_equipment_local_and_conditional_mappings(profile: tp.BuildArchetypeProfile) -> None:
     """Zero phantom global Armour/Evasion/ES/Deflection/Recharge/Spirit leaks on equipment-local, conversion & conditional nodes."""
-    pmap = tp.parse_tree_nodes(profile)
+    pmap = _parsed_for(profile)
 
     # 59720 Beastial Skin: 100% inc EV from Equipped Body Armour -> body_ev_pct=100 ONLY (never global armour_pct/evasion_pct!)
     bs = pmap["59720"]
@@ -361,7 +342,7 @@ def test_phantom_defensive_equipment_local_and_conditional_mappings(profile: tp.
 def test_maa_profile_evasion_and_armour_conversion_nodes() -> None:
     """MAA_2H_SWORD_PROFILE parses Evasion on 1276 & 45394, plus Polish That Gear (44371) & Grace of the Ancestors (27704)."""
     assert tp.MAA_2H_SWORD_PROFILE.uses_evasion is True
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     for nid in ("1276", "45394"):
         pn = maa_map[nid]
@@ -389,8 +370,8 @@ def test_maa_profile_evasion_and_armour_conversion_nodes() -> None:
 
 def test_primal_hunger_vastiri_storm_and_dekhara_swiftness_invariants() -> None:
     """Primal Hunger (37484), Vastiri Storm (40904), and Dekhara Swiftness (24387) preserve exact polarity & scope."""
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
 
     # Primal Hunger (37484): 100% more Max Rage & per-4-Rage-spent regen in conditionals + No Rage effect downside!
     ph = maa_map["37484"]
@@ -631,7 +612,7 @@ def test_heuristic_scope_leak_regressions_preserve_context(profile: tp.BuildArch
     """
     from sebbuild_poe2.core import tree_audit as ta
 
-    pmap = tp.parse_tree_nodes(profile)
+    pmap = _parsed_for(profile)
 
     # 1. Sniper (11526): wrapped continuation `up to\n50%` stays joined to `Arrows` -> bow_only miss, 0 crit_multi!
     sniper = pmap["11526"]

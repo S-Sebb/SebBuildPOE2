@@ -572,16 +572,16 @@ def test_validate_pob_xml_export_weapon_sets_share_code_and_version():
     # Verify both committed repository PoB2 exports decode byte-identically and pass VERSION == "0.1.0".
     assert (
         v.validate_pob_xml_export(
-            P.INVOKER_POB_DIR / "invoker.xml",
-            pob2_code_path_or_text=P.INVOKER_POB_DIR / "invoker.pob2.txt",
+            P.CHAYULA_POB_DIR / "chayula_dagger_1.0.xml",
+            pob2_code_path_or_text=P.CHAYULA_POB_DIR / "chayula_dagger_1.0.pob2.txt",
             expected_project_version="0.1.0",
         )
         == []
     )
     assert (
         v.validate_pob_xml_export(
-            P.MAA_POB_DIR / "master_at_arms_sword_10stage.xml",
-            pob2_code_path_or_text=P.MAA_POB_DIR / "master_at_arms_sword_10stage.pob2.txt",
+            P.MAA_POB_DIR / "maa_sword_1.0.xml",
+            pob2_code_path_or_text=P.MAA_POB_DIR / "maa_sword_1.0.pob2.txt",
             expected_project_version="0.1.0",
         )
         == []

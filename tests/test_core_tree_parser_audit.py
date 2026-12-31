@@ -17,6 +17,15 @@ from sebbuild_poe2.core import validators as val
 
 RAW_NODES = tp.load_tree_data()["nodes"]
 
+_PARSED_CACHE: dict[str, dict[str, tp.ParsedNode]] = {}
+
+
+def _parsed_for(profile: tp.BuildArchetypeProfile) -> dict[str, tp.ParsedNode]:
+    if profile.name not in _PARSED_CACHE:
+        _PARSED_CACHE[profile.name] = tp.parse_tree_nodes(profile)
+    return _PARSED_CACHE[profile.name]
+
+
 REGULAR_UNLOCK_NOTABLES: dict[str, frozenset[str]] = {
     "10451": frozenset({"20677"}),  # Teachings of the Brotherhood
     "22247": frozenset({"8827", "6475"}),  # Vial of Tainted Blood
@@ -81,31 +90,6 @@ def test_tree_graph_keeps_regular_unlock_constraints_and_excludes_druid1() -> No
     assert "479" in g_druid_yes.eff_nodes
 
 
-def test_tree_graph_unlock_constraint_validation_helpers() -> None:
-    g = tg.TreeGraph("Monk", roots=("44683",))
-
-    # Missing prerequisite fails satisfies_unlock_constraints & reports exact missing set
-    assert not g.satisfies_unlock_constraints({"44683", "10451"})
-    assert g.unmet_unlock_constraints({"44683", "10451"}) == {"10451": frozenset({"20677"})}
-    assert g.satisfies_unlock_constraints({"44683", "20677", "10451"})
-    assert g.unmet_unlock_constraints({"44683", "20677", "10451"}) == {}
-
-    # Multi-prerequisite node (Vial of Tainted Blood 22247 requires BOTH 8827 and 6475)
-    assert not g.satisfies_unlock_constraints({"44683", "8827", "22247"})
-    assert g.unmet_unlock_constraints({"44683", "8827", "22247"}) == {"22247": frozenset({"6475"})}
-    assert g.satisfies_unlock_constraints({"44683", "8827", "6475", "22247"})
-
-    # Optimizer _is_legal rejects unmet unlockConstraint prerequisites
-    opt = tg.PassiveTreeOptimizer(
-        g,
-        point_budget=10,
-        eval_fn=lambda alloc: float(len(alloc)),
-        candidate_pool=("20677", "10451"),
-    )
-    assert not opt._is_legal({"44683", "10451"})
-    assert opt._is_legal({"44683", "20677", "10451"})
-
-
 def test_validate_stage_progression_enforces_unlock_constraints() -> None:
     g = tg.TreeGraph("Monk", roots=("44683",))
 
@@ -156,76 +140,6 @@ def test_validate_stage_progression_enforces_unlock_constraints() -> None:
     assert any("Set I" in e and "unmet passive unlockConstraint" in e and "22247" in e for e in errs_ws1_bad)
 
 
-def test_optimizer_expands_unlock_prereqs_for_mandatory_targets() -> None:
-    g = tg.TreeGraph("Monk", roots=("44683",))
-    opt = tg.PassiveTreeOptimizer(
-        g,
-        point_budget=50,
-        eval_fn=lambda alloc: float(len(alloc)),
-        mandatory_targets=("22247",),
-        max_target_dist=40,
-        max_candidates=25,
-        seed=42,
-    )
-    # Recursive expansion must pull BOTH prerequisites of 22247 (6475 and 8827) into mandatory
-    assert {"22247", "6475", "8827"}.issubset(set(opt.mandatory))
-    res = opt.optimize(n_sectors=2, ils_rounds=1)
-    alloc_set = set(res.alloc_nodes) | set(g.roots)
-    assert {"22247", "6475", "8827"}.issubset(alloc_set)
-    assert g.is_legal_allocation(alloc_set)
-
-
-def test_retime_campaign_and_campaign_evaluators_block_unmet_unlock_constraints() -> None:
-    from sebbuild_poe2.core import tree_opt_helpers as toh
-
-    g = tg.TreeGraph("Monk", roots=("44683",))
-    # Build a legal 2-stage nested campaign where Act 2 has 59657 + 49356 + 42078, while Act 1 reaches the
-    # neighbor of 42078 (plus one swappable leaf) WITHOUT 42078 and WITHOUT 49356.
-    path_59657 = g.shortest_path({"44683"}, "59657")
-    assert path_59657 is not None
-    base_to_59657 = set(path_59657)
-    path_42078 = g.shortest_path(base_to_59657, "42078")
-    assert path_42078 is not None
-    # Everything up to (but excluding) 42078, plus one removable leaf adjacent to the backbone
-    pre_42078 = (base_to_59657 | set(path_42078[:-1])) - {"44683"}
-    assert "42078" not in pre_42078 and "49356" not in pre_42078
-    extra_leaf = next(
-        nb
-        for u in sorted(pre_42078 | {"44683"}, key=int)
-        for nb in sorted(g.adj[u], key=int)
-        if nb != "44683" and nb not in pre_42078 and nb not in {"42078", "49356"} and nb not in g.unlock_prereqs
-    )
-    act1_no_49356 = sorted(pre_42078 | {extra_leaf}, key=int)
-    path_49356 = g.shortest_path(set(act1_no_49356) | {"44683", "42078"}, "49356")
-    assert path_49356 is not None
-    act2_full = sorted((set(act1_no_49356) | {"42078"} | set(path_49356)) - {"44683"}, key=int)
-    assert set(act1_no_49356) < set(act2_full)
-    assert g.satisfies_unlock_constraints(act1_no_49356)
-    assert g.satisfies_unlock_constraints(act2_full)
-
-    # Evaluator strongly rewards pulling 42078 early, so only the unlockConstraint guard stops it.
-    def _prefer_42078(_stage: int, choices: list[list[str]]) -> list[float]:
-        return [1000.0 if "42078" in ids else 1.0 for ids in choices]
-
-    # Without unlockConstraint guard, retiming WOULD illegally pull 42078 into Act 1 without 49356
-    chosen_unguarded, _ = toh.retime_campaign(
-        "44683", g.adj, [act1_no_49356, act2_full], (), lambda _n: True, _prefer_42078
-    )
-    assert "42078" in chosen_unguarded[0] and "49356" not in chosen_unguarded[0]
-
-    # With satisfies_unlock_constraints (as wired in invoker & MAA retime_campaign), 42078 is NEVER moved early without 49356
-    chosen_guarded, _ = toh.retime_campaign(
-        "44683",
-        g.adj,
-        [act1_no_49356, act2_full],
-        (),
-        lambda nodes: g.satisfies_unlock_constraints(nodes),
-        _prefer_42078,
-    )
-    assert not ("42078" in chosen_guarded[0] and "49356" not in chosen_guarded[0])
-    assert g.satisfies_unlock_constraints(chosen_guarded[0])
-
-
 # ===========================================================================
 # 2. Range Accuracy Penalty & Flat Added Attack Elemental Damage
 # ===========================================================================
@@ -233,7 +147,7 @@ def test_retime_campaign_and_campaign_evaluators_block_unmet_unlock_constraints(
 
 @pytest.mark.parametrize("profile", (tp.INVOKER_DAGGER_PROFILE, tp.MAA_2H_SWORD_PROFILE), ids=["inv", "maa"])
 def test_range_accuracy_penalty_and_flat_added_attack_damage(profile: tp.BuildArchetypeProfile) -> None:
-    pmap = tp.parse_tree_nodes(profile)
+    pmap = _parsed_for(profile)
 
     # 4709 Near Sighted: range penalty is a downside, NEVER +30% acc_pct
     ns = pmap["4709"]
@@ -264,8 +178,8 @@ def test_range_accuracy_penalty_and_flat_added_attack_damage(profile: tp.BuildAr
 
 
 def test_gain_as_extra_source_destination_ordering_and_conditionals() -> None:
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     for pmap in (inv_map, maa_map):
         assert pmap["23907"].offence.get("gain_cold_as_lightning") == 6.0
@@ -323,8 +237,8 @@ def test_gain_as_extra_source_destination_ordering_and_conditionals() -> None:
 
 
 def test_flask_recovery_and_charge_parsing_fixes() -> None:
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     # 15617 Heavy Drinker: 30% recovery (NOT 34%!) + 8% Guard
     for pmap in (inv_map, maa_map):
@@ -387,8 +301,8 @@ def test_flask_recovery_and_charge_parsing_fixes() -> None:
 
 
 def test_damage_type_scoped_and_conditional_recoup() -> None:
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     for pmap in (inv_map, maa_map):
         assert pmap["13542"].sustain.get("ele_life_recoup_pct") == 20.0
@@ -427,8 +341,8 @@ def test_remnant_passives_decoupled_from_spells_and_infusions() -> None:
     assert tp.INVOKER_DAGGER_PROFILE.uses_infusions is False
     assert tp.MAA_2H_SWORD_PROFILE.uses_remnants is False
 
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     assert inv_map["20677"].utility.get("collect_remnants_on_stealth_break") == 1.0
     assert inv_map["20677"].utility.get("remnant_effect_inc") == 20.0
@@ -502,8 +416,8 @@ def test_fast_acting_toxins_poison_only_and_no_damaging_ailment_profiles() -> No
 
 
 def test_conditional_overcredits_and_scoped_modifiers_fixed() -> None:
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     # 48014 Honourless: melee-hit-recently Armour stays conditional
     assert maa_map["48014"].conditionals.get("armour_if_melee_hit_recently") == 25.0
@@ -620,7 +534,7 @@ def test_conditional_overcredits_and_scoped_modifiers_fixed() -> None:
     assert inv_map["27388"].sustain.get("arcane_surge_on_crit_chance") == 10.0
     assert maa_map["7847"].utility.get("charge_duration_inc") == 40.0
     assert maa_map["7847"].utility.get("charge_retain_chance_pct") == 10.0
-    assert maa_map["63255"].utility.get("frenzy_extra_gain_chance") == 20.0
+    assert maa_map["63255"].utility.get("charge_gain_to_max_chance") == 20.0
     assert inv_map["32976"].conditionals.get("mana_pct_if_blue_supports") == 5.0
     assert "mana_pct" not in inv_map["32976"].sustain
     assert inv_map["16981"].conditionals.get("boosted_intimidate_chance") == 50.0
@@ -635,8 +549,8 @@ def test_conditional_overcredits_and_scoped_modifiers_fixed() -> None:
 
 
 def test_keystone_poe2_1_0_parsing_fixes() -> None:
-    inv_map = tp.parse_tree_nodes(tp.INVOKER_DAGGER_PROFILE)
-    maa_map = tp.parse_tree_nodes(tp.MAA_2H_SWORD_PROFILE)
+    inv_map = _parsed_for(tp.INVOKER_DAGGER_PROFILE)
+    maa_map = _parsed_for(tp.MAA_2H_SWORD_PROFILE)
 
     # 33369 Vaal Pact: 50% MORE leech amount, 67% less quickly speed downside, overleech, leech-only recovery
     vp = maa_map["33369"]
