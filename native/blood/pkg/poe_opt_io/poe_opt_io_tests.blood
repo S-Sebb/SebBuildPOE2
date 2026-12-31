@@ -1838,3 +1838,80 @@ test "w24a-10 computed_local ms_pen/spirit and STAT_EX_BLOOD_MAGIC_FLAG round-tr
     assert std.f64.abs(legacy_rt.local.ms_pen) < 1e-9
     assert std.f64.abs(legacy_rt.local.spirit) < 1e-9
 }
+
+fn count_i32_in_slice(xs: [i32], target: i32) -> i32 {
+    let cnt = 0i32
+    for x in xs {
+        if x == target { cnt = cnt + 1i32 }
+    }
+    cnt
+}
+
+test "w25a-04 legacy Manifold Master ws1_mastery/ws2_mastery hydration on maa_sword and modern JSON" {
+    provide { std.sys.Host } {
+        let ma = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        assert ma.results.stages.len() == 10u64
+
+        // Stage 1 (index 0): no Manifold Master (50042) -> untouched
+        let st1 = ma.results.stages[0u64].state
+        assert count_i32_in_slice(st1.asc_nodes.view_of(), 50042i32) == 0i32
+        assert count_i32_in_slice(st1.asc_nodes.view_of(), 13437i32) == 0i32
+
+        // Stage 2 (index 1): ws1_mastery="13437", ws2_mastery="13437" -> shared in asc_nodes, not duplicated in ws1/ws2
+        let st2 = ma.results.stages[1u64].state
+        assert count_i32_in_slice(st2.asc_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st2.ws1_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st2.ws2_nodes.view_of(), 13437i32) == 0i32
+        assert st2.ws3_nodes.len() == 0u64
+
+        // Stage 6 (index 5): ws1_mastery="46444", ws2_mastery="13437" -> distinct in ws1_nodes and ws2_nodes
+        let st6 = ma.results.stages[5u64].state
+        assert count_i32_in_slice(st6.asc_nodes.view_of(), 46444i32) == 0i32
+        assert count_i32_in_slice(st6.asc_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(st6.ws1_nodes.view_of(), 46444i32) == 1i32
+        assert count_i32_in_slice(st6.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert st6.ws3_nodes.len() == 0u64
+
+        // Stage 9 (index 8): ws1_mastery="13437", ws2_mastery="46444"
+        let st9 = ma.results.stages[8u64].state
+        assert count_i32_in_slice(st9.ws1_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(st9.ws2_nodes.view_of(), 46444i32) == 1i32
+        assert st9.ws3_nodes.len() == 0u64
+
+        // Stage 10 (index 9): ws1_mastery="49122", ws2_mastery="13437" (no stale ws3_mastery leak)
+        let st10 = ma.results.stages[9u64].state
+        assert count_i32_in_slice(st10.ws1_nodes.view_of(), 49122i32) == 1i32
+        assert count_i32_in_slice(st10.ws2_nodes.view_of(), 13437i32) == 1i32
+        assert st10.ws3_nodes.len() == 0u64
+
+        // Round-trip save -> reload is idempotent (no duplicate masteries)
+        let ma_rt = load_results_raw(serialize_results_json(ma))?
+        let rt2 = ma_rt.results.stages[1u64].state
+        assert count_i32_in_slice(rt2.asc_nodes.view_of(), 13437i32) == 1i32
+        assert count_i32_in_slice(rt2.ws1_nodes.view_of(), 13437i32) == 0i32
+        assert count_i32_in_slice(rt2.ws2_nodes.view_of(), 13437i32) == 0i32
+        let rt6 = ma_rt.results.stages[5u64].state
+        assert count_i32_in_slice(rt6.ws1_nodes.view_of(), 46444i32) == 1i32
+        assert count_i32_in_slice(rt6.ws2_nodes.view_of(), 13437i32) == 1i32
+    }
+
+    // Modern JSON without legacy ws*_mastery keys is untouched
+    let js_modern = "{\"stage_num\":1,\"stage_name\":\"Modern\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[\"46444\"],\"ws2_nodes\":[\"13437\"],\"asc_choices\":{}}"
+    let st_mod = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_modern).view_of()), "b", "Duelist", 90i32)?
+    assert st_mod.asc_nodes.len() == 1u64 && st_mod.asc_nodes[0u64] == 50042i32
+    assert st_mod.ws1_nodes.len() == 1u64 && st_mod.ws1_nodes[0u64] == 46444i32
+    assert st_mod.ws2_nodes.len() == 1u64 && st_mod.ws2_nodes[0u64] == 13437i32
+
+    // Modern JSON already storing masteries alongside legacy keys never duplicates or overwrites
+    let js_both = "{\"stage_num\":1,\"stage_name\":\"Both\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[\"46444\"],\"ws2_nodes\":[\"13437\"],\"asc_choices\":{\"ws1_mastery\":\"13437\",\"ws2_mastery\":\"13437\"}}"
+    let st_both = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_both).view_of()), "b", "Duelist", 90i32)?
+    assert st_both.asc_nodes.len() == 1u64 && st_both.asc_nodes[0u64] == 50042i32
+    assert st_both.ws1_nodes.len() == 1u64 && st_both.ws1_nodes[0u64] == 46444i32
+    assert st_both.ws2_nodes.len() == 1u64 && st_both.ws2_nodes[0u64] == 13437i32
+
+    // Numeric legacy mastery IDs work identically to stringified IDs
+    let js_num = "{\"stage_num\":1,\"stage_name\":\"Num\",\"asc_nodes\":[\"50042\"],\"ws1_nodes\":[],\"ws2_nodes\":[],\"asc_choices\":{\"ws1_mastery\":46444,\"ws2_mastery\":13437}}"
+    let st_num = parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js_num).view_of()), "b", "Duelist", 90i32)?
+    assert st_num.ws1_nodes.len() == 1u64 && st_num.ws1_nodes[0u64] == 46444i32
+    assert st_num.ws2_nodes.len() == 1u64 && st_num.ws2_nodes[0u64] == 13437i32
+}

@@ -1351,13 +1351,93 @@ fn sort_asc_choices(choices: [(i32, i32)]) -> Vec<(i32, i32)> {
     out
 }
 
-fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool, Vec<(i32, i32)>) fails { std.json.Bad } {
+const NODE_MANIFOLD_MASTER: i32 = 50042i32
+
+fn is_known_weapon_mastery_id(nid: i32) -> bool {
+    nid == 32805i32
+        || nid == 46444i32
+        || nid == 49122i32
+        || nid == 18378i32
+        || nid == 13437i32
+        || nid == 18262i32
+        || nid == 8478i32
+}
+
+fn i32_vec_contains(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+fn has_any_weapon_mastery(xs: [i32]) -> bool {
+    for x in xs {
+        if is_known_weapon_mastery_id(x) { return true }
+    }
+    false
+}
+
+struct ParsedAscChoices {
+    lucid_color: str,
+    toc_ele: str,
+    assume_surrounded: bool,
+    choices: Vec<(i32, i32)>,
+    ws1_mastery: i32,
+    ws2_mastery: i32,
+}
+
+fn hydrate_legacy_weapon_masteries(
+    mut asc_nodes: Vec<i32>,
+    mut ws1_nodes: Vec<i32>,
+    mut ws2_nodes: Vec<i32>,
+    ws3_nodes: [i32],
+    ws1_m: i32,
+    ws2_m: i32,
+) {
+    if !i32_vec_contains(asc_nodes.view_of(), NODE_MANIFOLD_MASTER) {
+        return
+    }
+    if ws1_m <= 0i32 && ws2_m <= 0i32 {
+        return
+    }
+    // Note: legacy snapshots carry a stale default ws3_mastery (e.g. "32805")
+    // even when WS3 has no passives, and neither committed maa_sword_1.0.xml
+    // nor poe_audit's XML parity check materializes ws3_mastery. Hydrate only
+    // ws1_mastery / ws2_mastery here without duplicating any mastery already
+    // stored in modern asc_nodes / ws*_nodes arrays.
+    if ws1_m > 0i32 && ws1_m == ws2_m {
+        if !has_any_weapon_mastery(asc_nodes.view_of())
+            && !has_any_weapon_mastery(ws1_nodes.view_of())
+            && !has_any_weapon_mastery(ws2_nodes.view_of())
+            && !has_any_weapon_mastery(ws3_nodes)
+        {
+            asc_nodes.push(ws1_m)
+        }
+        return
+    }
+    if ws1_m > 0i32
+        && !has_any_weapon_mastery(asc_nodes.view_of())
+        && !has_any_weapon_mastery(ws1_nodes.view_of())
+    {
+        ws1_nodes.push(ws1_m)
+    }
+    if ws2_m > 0i32
+        && !has_any_weapon_mastery(asc_nodes.view_of())
+        && !has_any_weapon_mastery(ws2_nodes.view_of())
+    {
+        ws2_nodes.push(ws2_m)
+    }
+}
+
+fn parse_asc_choices(c: std.json.Cursor) -> ParsedAscChoices fails { std.json.Bad } {
     let lucid_explicit = ""
     let lucid_from_id = ""
     let toc_explicit = ""
     let toc_from_id = ""
     let assume_surrounded = false
     let choices = Vec.new<(i32, i32)>()
+    let ws1_mastery = 0i32
+    let ws2_mastery = 0i32
     let iter = c
     while true {
         match iter.next_field()? {
@@ -1373,6 +1453,16 @@ fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool, Vec<(i32, i32)>) fa
                     }
                 } else if k == "assume_surrounded" {
                     assume_surrounded = parse_json_bool_any(fld.value)?
+                } else if k == "ws1_mastery" {
+                    let vid = parse_json_variant_id(fld.value)?
+                    if is_known_weapon_mastery_id(vid) {
+                        ws1_mastery = vid
+                    }
+                } else if k == "ws2_mastery" {
+                    let vid = parse_json_variant_id(fld.value)?
+                    if is_known_weapon_mastery_id(vid) {
+                        ws2_mastery = vid
+                    }
                 } else {
                     match parse_strict_pos_i32(k) {
                         .Some(nid) => {
@@ -1417,7 +1507,14 @@ fn parse_asc_choices(c: std.json.Cursor) -> (str, str, bool, Vec<(i32, i32)>) fa
         }
     }
     let sorted = sort_asc_choices(choices.view_of())
-    (lucid_color, toc_ele, assume_surrounded, sorted)
+    ParsedAscChoices {
+        lucid_color: lucid_color,
+        toc_ele: toc_ele,
+        assume_surrounded: assume_surrounded,
+        choices: sorted,
+        ws1_mastery: ws1_mastery,
+        ws2_mastery: ws2_mastery,
+    }
 }
 
 fn write_asc_choices_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState) {
@@ -1584,10 +1681,40 @@ pub fn parse_build_state_json(
         .Some(cc_cur) => if cc_cur.kind()? == .Object { parse_campaign_choices(cc_cur)? } else { sebbuild.poe_types.CampaignChoices {} },
         .None => sebbuild.poe_types.CampaignChoices {},
     }
-    let (lucid_color, toc_ele, assume_surrounded, asc_choices) = match c.opt_field("asc_choices")? {
-        .Some(ac_cur) => if ac_cur.kind()? == .Object { parse_asc_choices(ac_cur)? } else { ("", "", false, Vec.new<(i32, i32)>()) },
-        .None => ("", "", false, Vec.new<(i32, i32)>()),
+    let parsed_ac = match c.opt_field("asc_choices")? {
+        .Some(ac_cur) => if ac_cur.kind()? == .Object {
+            parse_asc_choices(ac_cur)?
+        } else {
+            ParsedAscChoices {
+                lucid_color: "",
+                toc_ele: "",
+                assume_surrounded: false,
+                choices: Vec.new<(i32, i32)>(),
+                ws1_mastery: 0i32,
+                ws2_mastery: 0i32,
+            }
+        },
+        .None => ParsedAscChoices {
+            lucid_color: "",
+            toc_ele: "",
+            assume_surrounded: false,
+            choices: Vec.new<(i32, i32)>(),
+            ws1_mastery: 0i32,
+            ws2_mastery: 0i32,
+        },
     }
+    let ws1_nodes = parse_opt_i32_vec(c, "ws1_nodes")?
+    let ws2_nodes = parse_opt_i32_vec(c, "ws2_nodes")?
+    let ws3_nodes = parse_opt_i32_vec(c, "ws3_nodes")?
+    let asc_nodes = parse_opt_i32_vec(c, "asc_nodes")?
+    hydrate_legacy_weapon_masteries(
+        mut asc_nodes,
+        mut ws1_nodes,
+        mut ws2_nodes,
+        ws3_nodes.view_of(),
+        parsed_ac.ws1_mastery,
+        parsed_ac.ws2_mastery,
+    )
     sebbuild.poe_types.BuildState {
         build_id: build_id.clone(),
         stage_num: opt_i32_or(c, "stage_num", 1i32)?,
@@ -1596,10 +1723,10 @@ pub fn parse_build_state_json(
         class_name: class_name.clone(),
         ascendancy: opt_str_or(c, "ascendancy_id", "")?,
         shared_nodes: parse_opt_i32_vec(c, "shared_nodes")?,
-        ws1_nodes: parse_opt_i32_vec(c, "ws1_nodes")?,
-        ws2_nodes: parse_opt_i32_vec(c, "ws2_nodes")?,
-        ws3_nodes: parse_opt_i32_vec(c, "ws3_nodes")?,
-        asc_nodes: parse_opt_i32_vec(c, "asc_nodes")?,
+        ws1_nodes: ws1_nodes,
+        ws2_nodes: ws2_nodes,
+        ws3_nodes: ws3_nodes,
+        asc_nodes: asc_nodes,
         disconnected_nodes: parse_opt_i32_vec(c, "disconnected_nodes")?,
         travel_attrs: travel_attrs,
         items: items,
@@ -1608,10 +1735,10 @@ pub fn parse_build_state_json(
         campaign_choices: cc,
         primary_boss_skill: primary_boss,
         primary_clear_skill: primary_clear,
-        lucid_dreaming_color: lucid_color,
-        threads_of_chaos_ele: toc_ele,
-        assume_surrounded: assume_surrounded,
-        asc_choices: asc_choices,
+        lucid_dreaming_color: parsed_ac.lucid_color,
+        threads_of_chaos_ele: parsed_ac.toc_ele,
+        assume_surrounded: parsed_ac.assume_surrounded,
+        asc_choices: parsed_ac.choices,
     }
 }
 
