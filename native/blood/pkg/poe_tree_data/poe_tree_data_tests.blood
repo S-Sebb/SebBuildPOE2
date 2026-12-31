@@ -1806,6 +1806,7 @@ test "W29B-02 R25 Beidat, Sacred Flow, Cadigan's Forge, Ruinic Helm, Insulating 
     let p35849 = parse_node_stats(.Notable, n35849.name, n35849.stats.view_of(), all_arch)
     assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_REGEN_PCT) == 0.5
     assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) == 0.0
+    assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY) == 40.0
     assert lookup_delta(p35849.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == 0.0
 
     let n6304 = raw.nodes[find_raw_node_idx(raw, 6304i32)]

@@ -877,6 +877,7 @@ pub const STAT_CADIGANS_FORGE_FLAG: u16 = 875u16
 pub const STAT_RUINIC_HELM_AR_TO_ES_DENOM: u16 = 876u16
 pub const STAT_LIFE_REGEN_PCT_WHILE_STATIONARY: u16 = 877u16
 pub const STAT_INTIMIDATE_ON_KILL_FLAG: u16 = 878u16
+pub const STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY: u16 = 879u16
 pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 
 pub fn stat_name_from_id(id: u16) -> str {
@@ -1753,6 +1754,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         876u16 => "ruinic_helm_ar_to_es_denom",
         877u16 => "life_regen_pct_while_stationary",
         878u16 => "intimidate_on_kill_flag",
+        879u16 => "inc_life_regen_rate_while_stationary",
         _ => "",
     }
 }
@@ -2443,6 +2445,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "ruinic_helm_ar_to_es_denom" => .Some(876u16),
         "life_regen_pct_while_stationary" => .Some(877u16),
         "intimidate_on_kill_flag" => .Some(878u16),
+        "inc_life_regen_rate_while_stationary" => .Some(879u16),
         _ => .None,
     }
 }
@@ -3455,6 +3458,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "ruinic_helm_ar_to_es_denom" => .Some(876u16),
         "life_regen_pct_while_stationary" => .Some(877u16),
         "intimidate_on_kill_flag" => .Some(878u16),
+        "inc_life_regen_rate_while_stationary" => .Some(879u16),
         "phys_taken_as_fire_pct" => .Some(538u16),
         "pin_buildup" => .Some(544u16),
         "poison_chance" => .Some(546u16),

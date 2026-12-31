@@ -1694,9 +1694,16 @@ pub fn resolve_ws_stats_full(
         + ts.get(sebbuild.poe_types.STAT_LIFE_RECOVERY_RATE_INC)
         + gs.get(sebbuild.poe_types.STAT_LIFE_RECOVERY_RATE_INC)
     let life_rec_mult: f64 = std.f64.max(0.1, 1.0 + life_rec_inc_sum / 100.0)
+    let stat_lreg_rate_stat: f64 = if opts.assume_stationary && !ci {
+        ts.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
+            + gs.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
+            + prim_b.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
+    } else {
+        0.0
+    }
     let life_regen_eff_mult: f64 = std.f64.max(
         0.0,
-        1.0 + (ts.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) + gs.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) + life_rec_inc_sum) / 100.0,
+        1.0 + (ts.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) + gs.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) + stat_lreg_rate_stat + life_rec_inc_sum) / 100.0,
     ) * std.f64.max(
         0.0,
         1.0 - (ts.get(sebbuild.poe_types.STAT_LESS_LIFE_REGEN_RATE_PCT) + gs.get(sebbuild.poe_types.STAT_LESS_LIFE_REGEN_RATE_PCT)) / 100.0,

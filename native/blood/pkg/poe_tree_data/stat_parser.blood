@@ -2599,6 +2599,8 @@ fn parse_clause(
                     }
                 } else if contains_sub(sl, "while moving") && contains_sub(sl, "life") {
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING, v); return 0i32
+                } else if contains_sub(sl, "life regeneration rate") && contains_sub(sl, "while stationary") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, v); return 0i32
                 } else if contains_sub(sl, "life regeneration rate") && !contains_sub(sl, "while ") && !contains_sub(sl, "used a life flask") {
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE, v); return 0i32
                 }
