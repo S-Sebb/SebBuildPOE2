@@ -1,0 +1,741 @@
+// Localization dictionary loader, hidden datamine line filter, and zh_TW / EN helpers.
+namespace sebbuild.poe_export_core
+
+pub struct ZhTwDict {
+    pub uniques: Map<str, str>,
+    pub supports: Map<str, str>,
+    pub lineage_supports: Map<str, str>,
+    pub bases: Map<str, str>,
+    pub augments: Map<str, str>,
+    pub notables: Map<str, str>,
+    pub keystones: Map<str, str>,
+    pub mod_templates: Map<str, str>,
+    pub granted_skills: Map<str, str>,
+}
+
+pub fn ZhTwDict.empty() -> ZhTwDict {
+    ZhTwDict {
+        uniques: Map.new<str, str>(),
+        supports: Map.new<str, str>(),
+        lineage_supports: Map.new<str, str>(),
+        bases: Map.new<str, str>(),
+        augments: Map.new<str, str>(),
+        notables: Map.new<str, str>(),
+        keystones: Map.new<str, str>(),
+        mod_templates: Map.new<str, str>(),
+        granted_skills: Map.new<str, str>(),
+    }
+}
+
+pub fn is_ascii_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
+}
+
+pub fn is_ascii_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+pub fn ascii_lower_str(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b >= 65u8 && b <= 90u8 {
+            out.push_byte(b + 32u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn is_hidden_datamine_line(line: str) -> bool {
+    let low = ascii_lower_str(line.trim())
+    low.contains("(hidden)") ||
+        low.contains("replace damage hit effect index") ||
+        low.contains("local weapon implicit hidden") ||
+        low.contains("local jewel effect base radius") ||
+        low.contains("local level requirement override")
+}
+
+// ---------------------------------------------------------------------------
+// Minimal exact UTF-8 JSON scanner for dictionary loading & schema validation
+// ---------------------------------------------------------------------------
+
+pub struct JsonScanner {
+    pub src: str,
+    pub pos: u64,
+}
+
+pub fn JsonScanner.new(src: str) -> JsonScanner {
+    JsonScanner { src: src.clone(), pos: 0u64 }
+}
+
+pub fn JsonScanner.skip_ws(mut s: JsonScanner) {
+    let n = s.src.len()
+    while s.pos < n && is_ascii_ws(s.src.byte(s.pos)) {
+        s.pos = s.pos + 1u64
+    }
+}
+
+pub fn hex_nibble(b: u8) -> Option<u32> {
+    if b >= 48u8 && b <= 57u8 {
+        .Some((b - 48u8).to_u32())
+    } else if b >= 65u8 && b <= 70u8 {
+        .Some((b - 55u8).to_u32())
+    } else if b >= 97u8 && b <= 102u8 {
+        .Some((b - 87u8).to_u32())
+    } else {
+        .None
+    }
+}
+
+pub fn push_utf8_cp(mut out: std.bytes.Bytes, cp: u32) {
+    if cp <= 0x7Fu32 {
+        out.push_byte(cp.to_u8())
+    } else if cp <= 0x7FFu32 {
+        out.push_byte((0xC0u32 | (cp >> 6u32)).to_u8())
+        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else if cp <= 0xFFFFu32 {
+        out.push_byte((0xE0u32 | (cp >> 12u32)).to_u8())
+        out.push_byte((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
+        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    } else if cp <= 0x10FFFFu32 {
+        out.push_byte((0xF0u32 | (cp >> 18u32)).to_u8())
+        out.push_byte((0x80u32 | ((cp >> 12u32) & 0x3Fu32)).to_u8())
+        out.push_byte((0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8())
+        out.push_byte((0x80u32 | (cp & 0x3Fu32)).to_u8())
+    }
+}
+
+fn parse_hex4(s: str, pos: u64) -> u32 fails { std.Malformed } {
+    if pos + 4u64 > s.len() {
+        fail std.Malformed { at: pos }
+    }
+    let v = 0u32
+    for i in 0u64..4u64 {
+        let .Some(nib) = hex_nibble(s.byte(pos + i)) else {
+            fail std.Malformed { at: pos + i }
+        }
+        v = (v << 4u32) | nib
+    }
+    v
+}
+
+pub fn JsonScanner.parse_string(mut s: JsonScanner) -> str fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n || s.src.byte(s.pos) != 34u8 {
+        fail std.Malformed { at: s.pos }
+    }
+    s.pos = s.pos + 1u64
+    let out = std.bytes.Bytes.with_capacity(32u64)
+    while s.pos < n {
+        let b = s.src.byte(s.pos)
+        if b == 34u8 {
+            s.pos = s.pos + 1u64
+            return out.to_str()?
+        } else if b == 92u8 {
+            s.pos = s.pos + 1u64
+            if s.pos >= n {
+                fail std.Malformed { at: s.pos }
+            }
+            let esc = s.src.byte(s.pos)
+            s.pos = s.pos + 1u64
+            if esc == 34u8 { out.push_byte(34u8) }
+            else if esc == 92u8 { out.push_byte(92u8) }
+            else if esc == 47u8 { out.push_byte(47u8) }
+            else if esc == 98u8 { out.push_byte(8u8) }
+            else if esc == 102u8 { out.push_byte(12u8) }
+            else if esc == 110u8 { out.push_byte(10u8) }
+            else if esc == 114u8 { out.push_byte(13u8) }
+            else if esc == 116u8 { out.push_byte(9u8) }
+            else if esc == 117u8 {
+                let cp = parse_hex4(s.src, s.pos)?
+                s.pos = s.pos + 4u64
+                if cp >= 0xD800u32 && cp <= 0xDBFFu32 {
+                    if s.pos + 2u64 <= n && s.src.byte(s.pos) == 92u8 && s.src.byte(s.pos + 1u64) == 117u8 {
+                        let low = parse_hex4(s.src, s.pos + 2u64)?
+                        if low >= 0xDC00u32 && low <= 0xDFFFu32 {
+                            s.pos = s.pos + 6u64
+                            let full = 0x10000u32 + ((cp - 0xD800u32) << 10u32) + (low - 0xDC00u32)
+                            push_utf8_cp(mut out, full)
+                        } else {
+                            fail std.Malformed { at: s.pos }
+                        }
+                    } else {
+                        fail std.Malformed { at: s.pos }
+                    }
+                } else {
+                    push_utf8_cp(mut out, cp)
+                }
+            } else {
+                fail std.Malformed { at: s.pos }
+            }
+        } else {
+            out.push_byte(b)
+            s.pos = s.pos + 1u64
+        }
+    }
+    fail std.Malformed { at: s.pos }
+}
+
+pub fn JsonScanner.skip_value(mut s: JsonScanner) fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n {
+        fail std.Malformed { at: s.pos }
+    }
+    let b = s.src.byte(s.pos)
+    if b == 34u8 {
+        let _ = s.parse_string()?
+    } else if b == 123u8 {
+        s.pos = s.pos + 1u64
+        s.skip_ws()
+        if s.pos < n && s.src.byte(s.pos) == 125u8 {
+            s.pos = s.pos + 1u64
+            return ()
+        }
+        while true {
+            let _ = s.parse_string()?
+            s.skip_ws()
+            if s.pos >= n || s.src.byte(s.pos) != 58u8 {
+                fail std.Malformed { at: s.pos }
+            }
+            s.pos = s.pos + 1u64
+            s.skip_value()?
+            s.skip_ws()
+            if s.pos >= n {
+                fail std.Malformed { at: s.pos }
+            }
+            let sep = s.src.byte(s.pos)
+            s.pos = s.pos + 1u64
+            if sep == 125u8 { break }
+            if sep != 44u8 { fail std.Malformed { at: s.pos } }
+        }
+    } else if b == 91u8 {
+        s.pos = s.pos + 1u64
+        s.skip_ws()
+        if s.pos < n && s.src.byte(s.pos) == 93u8 {
+            s.pos = s.pos + 1u64
+            return ()
+        }
+        while true {
+            s.skip_value()?
+            s.skip_ws()
+            if s.pos >= n {
+                fail std.Malformed { at: s.pos }
+            }
+            let sep = s.src.byte(s.pos)
+            s.pos = s.pos + 1u64
+            if sep == 93u8 { break }
+            if sep != 44u8 { fail std.Malformed { at: s.pos } }
+        }
+    } else if b == 116u8 {
+        if s.pos + 4u64 > n { fail std.Malformed { at: s.pos } }
+        s.pos = s.pos + 4u64
+    } else if b == 102u8 {
+        if s.pos + 5u64 > n { fail std.Malformed { at: s.pos } }
+        s.pos = s.pos + 5u64
+    } else if b == 110u8 {
+        if s.pos + 4u64 > n { fail std.Malformed { at: s.pos } }
+        s.pos = s.pos + 4u64
+    } else {
+        // number
+        if s.pos < n && s.src.byte(s.pos) == 45u8 { s.pos = s.pos + 1u64 }
+        let start = s.pos
+        while s.pos < n && is_ascii_digit(s.src.byte(s.pos)) { s.pos = s.pos + 1u64 }
+        if s.pos == start { fail std.Malformed { at: s.pos } }
+        if s.pos < n && s.src.byte(s.pos) == 46u8 {
+            s.pos = s.pos + 1u64
+            while s.pos < n && is_ascii_digit(s.src.byte(s.pos)) { s.pos = s.pos + 1u64 }
+        }
+        if s.pos < n && (s.src.byte(s.pos) == 101u8 || s.src.byte(s.pos) == 69u8) {
+            s.pos = s.pos + 1u64
+            if s.pos < n && (s.src.byte(s.pos) == 43u8 || s.src.byte(s.pos) == 45u8) { s.pos = s.pos + 1u64 }
+            while s.pos < n && is_ascii_digit(s.src.byte(s.pos)) { s.pos = s.pos + 1u64 }
+        }
+    }
+}
+
+fn parse_str_map(mut s: JsonScanner) -> Map<str, str> fails { std.Malformed } {
+    s.skip_ws()
+    let n = s.src.len()
+    let out = Map.new<str, str>()
+    if s.pos >= n || s.src.byte(s.pos) != 123u8 {
+        s.skip_value()?
+        return out
+    }
+    s.pos = s.pos + 1u64
+    s.skip_ws()
+    if s.pos < n && s.src.byte(s.pos) == 125u8 {
+        s.pos = s.pos + 1u64
+        return out
+    }
+    while true {
+        let k = s.parse_string()?
+        s.skip_ws()
+        if s.pos >= n || s.src.byte(s.pos) != 58u8 {
+            fail std.Malformed { at: s.pos }
+        }
+        s.pos = s.pos + 1u64
+        s.skip_ws()
+        if s.pos < n && s.src.byte(s.pos) == 34u8 {
+            let v = s.parse_string()?
+            if !k.is_empty() && !v.is_empty() {
+                out.insert(k, v)
+            }
+        } else {
+            s.skip_value()?
+        }
+        s.skip_ws()
+        if s.pos >= n {
+            fail std.Malformed { at: s.pos }
+        }
+        let sep = s.src.byte(s.pos)
+        s.pos = s.pos + 1u64
+        if sep == 125u8 { break }
+        if sep != 44u8 { fail std.Malformed { at: s.pos } }
+    }
+    out
+}
+
+pub fn ZhTwDict.load_from_json(raw: str) -> ZhTwDict fails { std.Malformed } {
+    let dict = ZhTwDict.empty()
+    let s = JsonScanner.new(raw)
+    s.skip_ws()
+    let n = s.src.len()
+    if s.pos >= n || s.src.byte(s.pos) != 123u8 {
+        fail std.Malformed { at: s.pos }
+    }
+    s.pos = s.pos + 1u64
+    s.skip_ws()
+    if s.pos < n && s.src.byte(s.pos) == 125u8 {
+        return dict
+    }
+    while true {
+        let sec = s.parse_string()?
+        s.skip_ws()
+        if s.pos >= n || s.src.byte(s.pos) != 58u8 {
+            fail std.Malformed { at: s.pos }
+        }
+        s.pos = s.pos + 1u64
+        if sec == "uniques" { dict.uniques = parse_str_map(mut s)? }
+        else if sec == "supports" { dict.supports = parse_str_map(mut s)? }
+        else if sec == "lineage_supports" { dict.lineage_supports = parse_str_map(mut s)? }
+        else if sec == "bases" { dict.bases = parse_str_map(mut s)? }
+        else if sec == "augments" { dict.augments = parse_str_map(mut s)? }
+        else if sec == "notables" { dict.notables = parse_str_map(mut s)? }
+        else if sec == "keystones" { dict.keystones = parse_str_map(mut s)? }
+        else if sec == "mod_templates" { dict.mod_templates = parse_str_map(mut s)? }
+        else if sec == "granted_skills" { dict.granted_skills = parse_str_map(mut s)? }
+        else { s.skip_value()? }
+        s.skip_ws()
+        if s.pos >= n { fail std.Malformed { at: s.pos } }
+        let sep = s.src.byte(s.pos)
+        s.pos = s.pos + 1u64
+        if sep == 125u8 { break }
+        if sep != 44u8 { fail std.Malformed { at: s.pos } }
+    }
+    dict
+}
+
+pub fn ZhTwDict.load(path: str) -> ZhTwDict needs { std.sys.Fs } {
+    let exists = try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+    if !exists {
+        return ZhTwDict.empty()
+    }
+    let text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => return ZhTwDict.empty(),
+        std.Malformed { .. } => return ZhTwDict.empty(),
+    }
+    try {
+        ZhTwDict.load_from_json(text)?
+    } catch {
+        std.Malformed { .. } => ZhTwDict.empty(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lookup & mod template translation helpers
+// ---------------------------------------------------------------------------
+
+pub fn ZhTwDict.loc_unique(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return name.clone() }
+    d.uniques.lookup(name) ?? name.clone()
+}
+
+pub fn ZhTwDict.loc_support(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return name.clone() }
+    if d.supports.lookup(name) is .Some(v) { return v }
+    if d.lineage_supports.lookup(name) is .Some(v) { return v }
+    name.clone()
+}
+
+pub fn ZhTwDict.loc_skill(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return name.clone() }
+    d.granted_skills.lookup(name) ?? name.clone()
+}
+
+pub fn strip_trailing_paren(name: str) -> str {
+    let trimmed = name.trim()
+    if !trimmed.ends_with(")") {
+        return trimmed.clone()
+    }
+    let n = trimmed.len()
+    let i = n
+    while i > 0u64 {
+        i = i - 1u64
+        if trimmed.byte(i) == 40u8 {
+            return trimmed[0u64..i].trim()
+        }
+    }
+    trimmed.clone()
+}
+
+pub fn ZhTwDict.loc_rune(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return name.clone() }
+    if d.augments.lookup(name) is .Some(v) { return v }
+    let base = strip_trailing_paren(name)
+    if base != name {
+        if d.augments.lookup(base) is .Some(v) { return v }
+    }
+    name.clone()
+}
+
+pub fn ZhTwDict.loc_anoint(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return name.clone() }
+    d.notables.lookup(name) ?? name.clone()
+}
+
+pub fn ZhTwDict.loc_keystone(d: ZhTwDict, name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return name.clone() }
+    d.keystones.lookup(name) ?? name.clone()
+}
+
+pub fn ZhTwDict.loc_base(d: ZhTwDict, base_name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return base_name.clone() }
+    if d.bases.lookup(base_name) is .Some(v) { return v }
+    if base_name.starts_with("Runeforged ") {
+        let stem = base_name[11u64..base_name.len()]
+        if d.bases.lookup(stem) is .Some(v) { return "符鍛${v}" }
+    }
+    if base_name.starts_with("Runemastered ") {
+        let stem = base_name[13u64..base_name.len()]
+        if d.bases.lookup(stem) is .Some(v) { return "符煉${v}" }
+    }
+    base_name.clone()
+}
+
+pub fn loc_stage_name(stage_name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale == .ZhTw {
+        match stage_name {
+            "Act 1" => "第一章",
+            "Act 2" => "第二章",
+            "Act 3" => "第三章",
+            "Act 4" => "第四章",
+            "Act 5" => "第五章",
+            "Act 6" => "第六章",
+            "Early" => "終局前期",
+            "Mid" => "終局中期",
+            "Late" => "終局後期",
+            "Chase" => "畢業階段",
+            _ => stage_name.clone(),
+        }
+    } else {
+        match stage_name {
+            "Early" => "Early Endgame",
+            "Mid" => "Mid Endgame",
+            "Late" => "Late Endgame",
+            "Chase" => "Chase Endgame",
+            _ => stage_name.clone(),
+        }
+    }
+}
+
+pub fn loc_ascendancy(asc_id: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale == .ZhTw {
+        match asc_id {
+            "Duelist1" => "萬兵之主",
+            "Duelist2" => "騎士",
+            "Monk1" => "武術家",
+            "Monk2" => "祈喚師",
+            "Monk3" => "夏烏拉侍僧",
+            "Ranger1" => "銳眼",
+            "Ranger3" => "追獵者",
+            _ => asc_id.clone(),
+        }
+    } else {
+        match asc_id {
+            "Duelist1" => "Master at Arms",
+            "Duelist2" => "Knight",
+            "Monk1" => "Martial Artist",
+            "Monk2" => "Invoker",
+            "Monk3" => "Acolyte of Chayula",
+            "Ranger1" => "Deadeye",
+            "Ranger3" => "Pathfinder",
+            _ => asc_id.clone(),
+        }
+    }
+}
+
+pub fn loc_build_title(display_name: str, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale != .ZhTw { return display_name.clone() }
+    match display_name {
+        "Master at Arms Sword" => "萬兵之主劍士",
+        "Monk Dagger" => "武僧匕首",
+        "Invoker Dagger" => "祈喚師匕首",
+        _ => display_name.clone(),
+    }
+}
+
+pub fn default_travel_label(attr: sebbuild.poe_types.TravelAttr, locale: sebbuild.poe_types.ExportLocale) -> str {
+    if locale == .ZhTw {
+        match attr {
+            .Str => "<rgb(200, 103, 110)>{選擇力量（+5 力量）}",
+            .Dex => "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}",
+            .Int => "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}",
+            .Dmg => "選擇傷害（+5% 傷害）",
+        }
+    } else {
+        match attr {
+            .Str => "Select Strength (+5 Str)",
+            .Dex => "Select Dexterity (+5 Dex)",
+            .Int => "Select Intelligence (+5 Int)",
+            .Dmg => "Traveller's Wisdom: +5% increased Damage",
+        }
+    }
+}
+
+fn is_neg_tok(tok: str) -> bool {
+    let t = tok.trim()
+    if t.starts_with("-") { return true }
+    if t.starts_with("(") && t.len() > 1u64 {
+        let rest = t[1u64..t.len()].trim()
+        return rest.starts_with("-")
+    }
+    false
+}
+
+fn collapse_ws_bytes(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_ws = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if is_ascii_ws(b) {
+            if !in_ws && out.len() > 0u64 {
+                out.push_byte(32u8)
+            }
+            in_ws = true
+        } else {
+            out.push_byte(b)
+            in_ws = false
+        }
+    }
+    let res = out.to_str() ?? s.clone()
+    res.trim()
+}
+
+fn is_range_dash(s: str, pos: u64) -> Option<u64> {
+    let n = s.len()
+    if pos >= n { return .None }
+    let b = s.byte(pos)
+    if b == 45u8 { return .Some(1u64) }
+    // UTF-8 en-dash (E2 80 93) or em-dash (E2 80 94)
+    if b == 0xE2u8 && pos + 2u64 < n && s.byte(pos + 1u64) == 0x80u8 {
+        let b3 = s.byte(pos + 2u64)
+        if b3 == 0x93u8 || b3 == 0x94u8 {
+            return .Some(3u64)
+        }
+    }
+    .None
+}
+
+fn scan_number_at(s: str, start: u64) -> Option<u64> {
+    let n = s.len()
+    let p = start
+    if p < n && s.byte(p) == 45u8 { p = p + 1u64 }
+    let ds = p
+    while p < n && is_ascii_digit(s.byte(p)) { p = p + 1u64 }
+    if p == ds { return .None }
+    if p < n && s.byte(p) == 46u8 && p + 1u64 < n && is_ascii_digit(s.byte(p + 1u64)) {
+        p = p + 1u64
+        while p < n && is_ascii_digit(s.byte(p)) { p = p + 1u64 }
+    }
+    .Some(p)
+}
+
+pub fn tokenize_mod_template_key(line: str) -> (str, Vec<str>) {
+    let s = collapse_ws_bytes(line)
+    let n = s.len()
+    let nums = Vec.new<str>()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        let b = s.byte(i)
+        let matched = false
+        if b == 40u8 {
+            // Try matching (min-max) range token
+            let p = i + 1u64
+            while p < n && is_ascii_ws(s.byte(p)) { p = p + 1u64 }
+            if scan_number_at(s, p) is .Some(p1) {
+                let p2 = p1
+                while p2 < n && is_ascii_ws(s.byte(p2)) { p2 = p2 + 1u64 }
+                if is_range_dash(s, p2) is .Some(dlen) {
+                    let p3 = p2 + dlen
+                    while p3 < n && is_ascii_ws(s.byte(p3)) { p3 = p3 + 1u64 }
+                    if scan_number_at(s, p3) is .Some(p4) {
+                        let p5 = p4
+                        while p5 < n && is_ascii_ws(s.byte(p5)) { p5 = p5 + 1u64 }
+                        if p5 < n && s.byte(p5) == 41u8 {
+                            nums.push(s[i..(p5 + 1u64)].clone())
+                            out.push_byte(35u8)
+                            i = p5 + 1u64
+                            matched = true
+                        }
+                    }
+                }
+            }
+        }
+        if !matched {
+            if scan_number_at(s, i) is .Some(end_p) {
+                nums.push(s[i..end_p].clone())
+                out.push_byte(35u8)
+                i = end_p
+            } else {
+                if b >= 65u8 && b <= 90u8 {
+                    out.push_byte(b + 32u8)
+                } else {
+                    out.push_byte(b)
+                }
+                i = i + 1u64
+            }
+        }
+    }
+    let raw_key = out.to_str() ?? ""
+    // Collapse "# %" -> "#%"
+    let k2 = std.bytes.Bytes.with_capacity(raw_key.len())
+    let kn = raw_key.len()
+    let j = 0u64
+    while j < kn {
+        if raw_key.byte(j) == 35u8 {
+            k2.push_byte(35u8)
+            let p = j + 1u64
+            while p < kn && is_ascii_ws(raw_key.byte(p)) { p = p + 1u64 }
+            if p < kn && raw_key.byte(p) == 37u8 {
+                k2.push_byte(37u8)
+                j = p + 1u64
+            } else {
+                j = j + 1u64
+            }
+        } else {
+            k2.push_byte(raw_key.byte(j))
+            j = j + 1u64
+        }
+    }
+    let final_key = collapse_ws_bytes(k2.to_str() ?? raw_key)
+    (final_key, nums)
+}
+
+pub fn ZhTwDict.loc_via_mod_templates(d: ZhTwDict, line: str) -> Option<str> {
+    if d.mod_templates.len() == 0u64 { return .None }
+    let (en_key, nums) = tokenize_mod_template_key(line)
+    if en_key.is_empty() { return .None }
+
+    let candidates = Vec.new<str>()
+    candidates.push(en_key.clone())
+    if en_key.contains("+#") {
+        candidates.push(en_key.replace("+#", "#"))
+    }
+    if en_key.starts_with("#") {
+        candidates.push("+${en_key}")
+    } else if en_key.contains(" #") {
+        candidates.push(en_key.replace(" #", " +#"))
+    }
+    let base_len = candidates.len()
+    for ci in 0u64..base_len {
+        let c = candidates[ci].clone()
+        if c.contains(" use") {
+            if c.contains(" uses") {
+                candidates.push(c.replace(" uses", " use"))
+            } else {
+                candidates.push(c.replace(" use", " uses"))
+            }
+        }
+        if c.contains(" second") {
+            if c.contains(" seconds") {
+                candidates.push(c.replace(" seconds", " second"))
+            } else {
+                candidates.push(c.replace(" second", " seconds"))
+            }
+        }
+    }
+
+    let tmpl_opt: Option<str> = .None
+    for cand in candidates {
+        if d.mod_templates.lookup(cand) is .Some(t) {
+            tmpl_opt = .Some(t)
+            break
+        }
+    }
+    let .Some(tmpl) = tmpl_opt else { return .None }
+
+    // Format {0}, {1}, ... stripping leading '+' when corresponding numeric token is negative.
+    let tn = tmpl.len()
+    let out = std.bytes.Bytes.with_capacity(tn + 16u64)
+    let seen = Set.new<u64>()
+    let max_idx = 0u64
+    let has_idx = false
+    let min_idx = 0u64
+    let i = 0u64
+    while i < tn {
+        let b = tmpl.byte(i)
+        if b == 123u8 {
+            let p = i + 1u64
+            while p < tn && is_ascii_digit(tmpl.byte(p)) { p = p + 1u64 }
+            if p > i + 1u64 && p < tn && tmpl.byte(p) == 125u8 {
+                let idx_str = tmpl[(i + 1u64)..p]
+                let idx_opt: Option<u64> = try {
+                    .Some(std.num.parse_u64(idx_str)?)
+                } catch {
+                    std.Malformed { .. } => .None,
+                    std.Overflow { .. } => .None,
+                }
+                if idx_opt is .Some(idx) {
+                    if idx >= nums.len() { return .None }
+                    if !has_idx || idx < min_idx { min_idx = idx }
+                    if !has_idx || idx > max_idx { max_idx = idx }
+                    has_idx = true
+                    let _ = seen.insert(idx)
+                    let tok = nums[idx].clone()
+                    if is_neg_tok(tok) && out.len() > 0u64 {
+                        let prev = out.view_of()[out.len() - 1u64]
+                        if prev == 43u8 {
+                            // Rebuild without trailing '+'
+                            let prev_bytes = out.view_of()[0u64..(out.len() - 1u64)].to_vec()
+                            out.clear()
+                            out.push_bytes(prev_bytes.view_of())
+                        }
+                    }
+                    out.push_str(tok)
+                    i = p + 1u64
+                } else {
+                    out.push_byte(b)
+                    i = i + 1u64
+                }
+            } else {
+                out.push_byte(b)
+                i = i + 1u64
+            }
+        } else {
+            out.push_byte(b)
+            i = i + 1u64
+        }
+    }
+    if seen.len() != nums.len() { return .None }
+    if has_idx && (min_idx != 0u64 || max_idx >= nums.len()) { return .None }
+    .Some(out.to_str() ?? "")
+}

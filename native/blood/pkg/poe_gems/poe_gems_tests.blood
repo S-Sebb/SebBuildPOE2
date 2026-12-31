@@ -1,0 +1,355 @@
+// Comprehensive integration and unit tests for sebbuild.poe_gems.
+// Loads real data/poe2db_1.0/ and verifies:
+//   - 662 supports, 90 Lineage, 88 obtainable Lineage, 11 DNT excluded
+//   - 129 active/spirit/meta skills with level tables, skill types, and Supported By bitsets
+//   - W06 Bug #1: reservation_multiplier_pct defaults to 100 when omitted/null
+//   - W14 Bug #1: support_additional_fissures_damage_+%_final routes to global more_damage
+//   - Exact unit conversions (ms->s, per_min->per_s, dm->m, permyriad->pct)
+//   - Stoicism 20% cap, Adhesive Grenades II 10%/s cap 40%, Double Barrel reload inversion
+//   - Canonical sorted family_ids: [u16; 2] across all 400 unique gemFamily IDs
+//   - zh_tw_dictionary_1.0.json lookups (supports, lineage_supports, granted_skills)
+//   - O(1) bitset compatibility (Shadow Assault, Cyclone, Eviscerate, Herald of Chayula)
+//   - Family conflict bitset [u64; 7], Lineage Limit-1, fixed-point add_skill_types pass
+namespace sebbuild.poe_gems
+
+
+fn path_exists(p: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(p)? } catch { std.sys.IoError { .. } => false }
+}
+
+fn find_poe2db_dir() -> str needs { std.sys.Fs } {
+    if path_exists("../../data/poe2db_1.0/supports_1.0.1.json") {
+        return "../../data/poe2db_1.0"
+    }
+    if path_exists("../../../data/poe2db_1.0/supports_1.0.1.json") {
+        return "../../../data/poe2db_1.0"
+    }
+    if path_exists("data/poe2db_1.0/supports_1.0.1.json") {
+        return "data/poe2db_1.0"
+    }
+    "../../data/poe2db_1.0"
+}
+
+fn approx_eq(a: f64, b: f64, eps: f64) -> bool {
+    let d: f64 = a - b
+    let ad: f64 = if d < 0.0 { 0.0 - d } else { d }
+    ad <= eps
+}
+
+test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Supports & Lineage counts
+    assert db.supports.len() == 662u64
+    assert db.lineage_count == 90u64
+    assert db.obtainable_lineage_count == 88u64
+    assert db.lineage_json_count == 90u64
+    assert db.dnt_excluded_count == 11u64
+
+    // Active / spirit / meta skills (119 .txt + 10 GGPK supplemental = 129)
+    assert db.skills.len() == 129u64
+
+    // Families & SkillTypes fit in fixed bitsets
+    assert db.families.len() == 400u64
+    assert db.families.len() <= FAM_BITSET_CAP
+    assert db.skill_types.len() <= 256u64
+    assert db.skill_types.len() > 150u64
+
+    // Excluded unobtainable Lineage supports
+    let bb_id = get_support_by_name(db, "Brutus' Brain") ?? 65535u16
+    assert bb_id != 65535u16
+    assert db.supports[bb_id.to_u64()].is_lineage
+    assert !db.supports[bb_id.to_u64()].obtainable_in_101
+
+    let cb_id = get_support_by_name(db, "Catha's Brilliance") ?? 65535u16
+    assert cb_id != 65535u16
+    assert db.supports[cb_id.to_u64()].is_lineage
+    assert !db.supports[cb_id.to_u64()].obtainable_in_101
+
+    // Metadata ID index lookup
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_meta = db.supports[ah_id.to_u64()].metadata_id.clone()
+    let ah_by_mid = get_support_by_meta_id(db, ah_meta) ?? 65535u16
+    assert ah_by_mid == ah_id
+
+    // zh_TW dictionary lookups
+    assert db.zh_tw_supports.len() >= 570u64
+    assert db.zh_tw_lineage.len() == 90u64
+    assert db.zh_tw_granted_skills.len() >= 250u64
+    assert get_support_zh_tw(db, "Abiding Hex") == "永久咒術"
+    assert get_support_zh_tw(db, "Ahn's Citadel") == "漢恩的城塞"
+    assert !get_skill_zh_tw(db, "Ancestral Cry").is_empty()
+} }
+
+test "bugfix W06 #1 reservation_mult defaults to 100 and preserves explicit" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Omitted/null -> must default to 100 (NOT 0!)
+    let ah = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert db.supports[ah.to_u64()].reservation_mult_pct == 100u16
+    let up = get_support_by_name(db, "Upheaval") ?? 65535u16
+    assert db.supports[up.to_u64()].reservation_mult_pct == 100u16
+
+    // Explicit non-100 preserved
+    let hm = get_support_by_name(db, "Hulking Minions") ?? 65535u16
+    assert db.supports[hm.to_u64()].reservation_mult_pct == 130u16
+
+    // Zero reservation_mult_pct must NEVER occur across all 662 supports
+    for sup in db.supports {
+        assert sup.reservation_mult_pct > 0u16
+    }
+} }
+
+test "bugfix W14 #1 Upheaval and Seismic Upheaval route to global more_damage" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let up_id = get_support_by_name(db, "Upheaval") ?? 65535u16
+    let up = db.supports[up_id.to_u64()]
+    assert approx_eq(up.more_damage, 0.80, 0.0001)
+    assert approx_eq(up.more_hit_damage, 1.0, 0.0001)
+    assert db.support_mech[up_id.to_u64()].additional_fissures == 1i32
+    assert approx_eq(db.support_mech[up_id.to_u64()].more_skill_speed, 0.80, 0.0001)
+    assert up.sim_modeled
+
+    let su_id = get_support_by_name(db, "Seismic Upheaval") ?? 65535u16
+    let su = db.supports[su_id.to_u64()]
+    assert approx_eq(su.more_damage, 0.60, 0.0001)
+    assert approx_eq(su.more_hit_damage, 1.0, 0.0001)
+    assert db.support_mech[su_id.to_u64()].additional_fissures == 2i32
+    assert su.sim_modeled
+} }
+
+test "support unit conversions and special caps" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Stoicism I/II: cap is 20% (not legacy 30%)
+    let st1 = get_support_by_name(db, "Stoicism I") ?? 65535u16
+    assert approx_eq(db.support_mech[st1.to_u64()].stoicism_more_dmg_per_s, 0.04, 0.0001)
+    assert approx_eq(db.support_mech[st1.to_u64()].stoicism_more_dmg_cap, 0.20, 0.0001)
+    let st2 = get_support_by_name(db, "Stoicism II") ?? 65535u16
+    assert approx_eq(db.support_mech[st2.to_u64()].stoicism_more_dmg_per_s, 0.05, 0.0001)
+    assert approx_eq(db.support_mech[st2.to_u64()].stoicism_more_dmg_cap, 0.20, 0.0001)
+
+    // Adhesive Grenades II: 10%/s stationary, cap 40%
+    let ag2 = get_support_by_name(db, "Adhesive Grenades II") ?? 65535u16
+    assert approx_eq(db.support_mech[ag2.to_u64()].grenade_more_dmg_per_s_stationary, 0.10, 0.0001)
+    assert approx_eq(db.support_mech[ag2.to_u64()].grenade_more_dmg_stationary_cap, 0.40, 0.0001)
+
+    // Double Barrel I/II reload speed inversion: 30% / 20% less -> 0.70 / 0.80
+    let db1 = get_support_by_name(db, "Double Barrel I") ?? 65535u16
+    assert approx_eq(db.support_mech[db1.to_u64()].reload_speed_more, 0.70, 0.0001)
+    let db2 = get_support_by_name(db, "Double Barrel II") ?? 65535u16
+    assert approx_eq(db.support_mech[db2.to_u64()].reload_speed_more, 0.80, 0.0001)
+
+    // Infernal Legion I: 600 per minute -> 10.0 per second (/60)
+    let il1 = get_support_by_name(db, "Infernal Legion I") ?? 65535u16
+    assert approx_eq(db.support_mech[il1.to_u64()].minion_self_burn_life_pct_per_s, 10.0, 0.0001)
+
+    // Life Leech I / Mana Leech: permyriad -> pct (/100)
+    let ll1 = get_support_by_name(db, "Life Leech I") ?? 65535u16
+    assert approx_eq(db.support_mech[ll1.to_u64()].phys_life_leech_pct, 12.0, 0.0001)
+    let ml = get_support_by_name(db, "Mana Leech") ?? 65535u16
+    assert approx_eq(db.support_mech[ml.to_u64()].phys_mana_leech_pct, 8.0, 0.0001)
+
+    // Hulking Minions: Gigantic -> 20% more minion dmg & life, 20% size inc
+    let hm = get_support_by_name(db, "Hulking Minions") ?? 65535u16
+    assert db.support_mech[hm.to_u64()].has_flag(SMFLAG_MINIONS_GIGANTIC)
+    assert approx_eq(db.support_mech[hm.to_u64()].more_minion_dmg, 1.20, 0.0001)
+    assert approx_eq(db.support_mech[hm.to_u64()].more_minion_life, 1.20, 0.0001)
+    assert approx_eq(db.support_mech[hm.to_u64()].minion_size_inc, 0.20, 0.0001)
+
+    // Explicit-only supports: Toxic Residue & Scattered Fragments
+    let tr = get_support_by_name(db, "Toxic Residue") ?? 65535u16
+    assert approx_eq(db.support_mech[tr.to_u64()].gas_cloud_poison_mag_mult, 1.15, 0.0001)
+    let sf = get_support_by_name(db, "Scattered Fragments") ?? 65535u16
+    assert approx_eq(db.support_mech[sf.to_u64()].more_proj_speed, 1.30, 0.0001)
+
+    // Canonical sorted family_ids invariant across all 662 supports
+    for sup in db.supports {
+        if sup.family_count == 2u8 {
+            assert sup.family_ids[0] <= sup.family_ids[1]
+            assert sup.family_ids[1].to_u64() < db.families.len()
+        } else if sup.family_count == 1u8 {
+            assert sup.family_ids[0].to_u64() < db.families.len()
+            assert sup.family_ids[1] == 0xFFFFu16
+        } else {
+            assert sup.family_count == 0u8
+        }
+    }
+} }
+
+test "active skills parsed and target compatibility checks" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    let sa = get_skill_by_name(db, "Shadow Assault") ?? 65535u16
+    let cy = get_skill_by_name(db, "Cyclone") ?? 65535u16
+    let ev = get_skill_by_name(db, "Eviscerate") ?? 65535u16
+    let hc = get_skill_by_name(db, "Herald of Chayula") ?? 65535u16
+
+    assert sa != 65535u16
+    assert cy != 65535u16
+    assert ev != 65535u16
+    assert hc != 65535u16
+
+    // Basic metadata parsed from .txt cards
+    assert db.skills[sa.to_u64()].is_attack
+    assert db.skills[sa.to_u64()].is_melee
+    assert approx_eq(db.skills[sa.to_u64()].attack_speed_mult, 1.10, 0.001)
+    assert db.skills[sa.to_u64()].levels.len() >= 10u64
+    assert db.skill_compat[sa.to_u64()].supported_by.count() >= 250u64
+
+    assert approx_eq(db.skills[cy.to_u64()].attack_speed_mult, 3.30, 0.001)
+    assert db.skill_compat[cy.to_u64()].supported_by.count() >= 250u64
+
+    assert approx_eq(db.skills[ev.to_u64()].attack_speed_mult, 1.40, 0.001)
+    assert db.skill_compat[ev.to_u64()].supported_by.count() >= 240u64
+
+    assert db.skills[hc.to_u64()].is_herald
+    assert db.skill_compat[hc.to_u64()].supported_by.count() >= 200u64
+
+    // Supplemental GGPK skills present
+    assert (get_skill_by_name(db, "Enfeeble") ?? 65535u16) != 65535u16
+    assert (get_skill_by_name(db, "Temporal Chains") ?? 65535u16) != 65535u16
+    assert (get_skill_by_name(db, "Eye of Winter") ?? 65535u16) != 65535u16
+
+    let brut1 = get_support_by_name(db, "Brutality I") ?? 65535u16
+    let brut2 = get_support_by_name(db, "Brutality II") ?? 65535u16
+    let fw = get_support_by_name(db, "Find Weakness") ?? 65535u16
+    let cresc1 = get_support_by_name(db, "Crescendo I") ?? 65535u16
+    let hs = get_support_by_name(db, "Heavy Swing") ?? 65535u16
+    let echo = get_support_by_name(db, "Spell Echo") ?? 65535u16
+    let up = get_support_by_name(db, "Upheaval") ?? 65535u16
+    let dialla = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+    let uruk = get_support_by_name(db, "Uruk's Smelting") ?? 65535u16
+    let br_brain = get_support_by_name(db, "Brutus' Brain") ?? 65535u16
+    let conc = get_support_by_name(db, "Concentrated Area") ?? 65535u16
+    let vit1 = get_support_by_name(db, "Vitality I") ?? 65535u16
+    let cla1 = get_support_by_name(db, "Clarity I") ?? 65535u16
+
+    // Shadow Assault compatibility
+    assert is_support_compatible(db, sa, brut1)
+    assert is_support_compatible(db, sa, fw)
+    assert is_support_compatible(db, sa, cresc1)
+    assert is_support_compatible(db, sa, hs)
+    assert !is_support_compatible(db, sa, echo)
+    assert !is_support_compatible(db, sa, up)
+    assert is_support_compatible(db, sa, dialla)
+    assert is_support_compatible(db, sa, uruk)
+    assert !is_support_compatible(db, sa, br_brain)
+    assert is_support_compatible(db, sa, conc)
+    assert !is_support_compatible(db, sa, vit1)
+    assert !is_support_compatible(db, sa, cla1)
+
+    // Cyclone compatibility
+    assert is_support_compatible(db, cy, brut1)
+    assert is_support_compatible(db, cy, fw)
+    assert !is_support_compatible(db, cy, cresc1)
+    assert is_support_compatible(db, cy, hs)
+    assert !is_support_compatible(db, cy, echo)
+    assert is_support_compatible(db, cy, dialla)
+    assert is_support_compatible(db, cy, uruk)
+    assert !is_support_compatible(db, cy, vit1)
+
+    // Eviscerate compatibility
+    assert is_support_compatible(db, ev, brut1)
+    assert is_support_compatible(db, ev, fw)
+    assert !is_support_compatible(db, ev, cresc1)
+    assert is_support_compatible(db, ev, hs)
+    assert !is_support_compatible(db, ev, echo)
+    assert is_support_compatible(db, ev, dialla)
+    assert is_support_compatible(db, ev, uruk)
+    assert !is_support_compatible(db, ev, vit1)
+
+    // Herald of Chayula compatibility
+    assert is_support_compatible(db, hc, brut1)
+    assert is_support_compatible(db, hc, fw)
+    assert !is_support_compatible(db, hc, cresc1)
+    assert !is_support_compatible(db, hc, hs)
+    assert !is_support_compatible(db, hc, echo)
+    assert is_support_compatible(db, hc, dialla)
+    assert is_support_compatible(db, hc, uruk)
+    assert is_support_compatible(db, hc, conc)
+    assert is_support_compatible(db, hc, vit1)
+    assert is_support_compatible(db, hc, cla1)
+
+    // Group validation: legal group
+    let ok_grp = validate_support_group(db, sa, [brut1, fw, cresc1, hs])
+    assert ok_grp.ok
+
+    // Group validation: family conflict (Brutality I + Brutality II)
+    let fam_grp = validate_support_group(db, sa, [brut1, brut2])
+    assert !fam_grp.ok
+
+    // Group validation: Lineage Limit-1
+    let ahn = get_support_by_name(db, "Ailith's Chimes") ?? 65535u16
+    let arb = get_support_by_name(db, "Arakaali's Lust") ?? 65535u16
+    let lin_grp = validate_support_group(db, sa, [ahn, arb])
+    assert !lin_grp.ok
+
+    // Global attr requirements calculation
+    let (rs, rd, ri) = calc_global_support_reqs(db, [brut1, fw])
+    assert rs + rd + ri > 0u32
+
+    // Reverse supported_skills check (Scattered Fragments -> Escape Shot)
+    let esc = get_skill_by_name(db, "Escape Shot") ?? 65535u16
+    let sf = get_support_by_name(db, "Scattered Fragments") ?? 65535u16
+    if esc != 65535u16 && sf != 65535u16 {
+        assert is_support_compatible(db, esc, sf)
+        assert !is_support_compatible(db, sa, sf)
+    }
+
+    // All 129 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    let n_skills = db.skills.len()
+    assert n_skills == 129u64
+    for i in 0u64..n_skills {
+        let sk = db.skills[i]
+        assert sk.id.to_u64() == i
+        assert !sk.name.is_empty()
+        assert sk.levels.len() > 0u64
+        assert sk.attack_speed_mult > 0.0
+    }
+
+    // Fixed-point add_skill_types propagation runs cleanly and is monotone
+    let base_st = db.skills[sa.to_u64()].skill_types
+    let eff_st = compute_effective_host_types(db, sa, [brut1, fw, cresc1])
+    assert (eff_st.words[0] & base_st.words[0]) == base_st.words[0]
+    assert (eff_st.words[1] & base_st.words[1]) == base_st.words[1]
+    assert (eff_st.words[2] & base_st.words[2]) == base_st.words[2]
+    assert (eff_st.words[3] & base_st.words[3]) == base_st.words[3]
+} }
+
+test "eval_skill_type_rpn boolean logic" {
+    let st = sebbuild.poe_types.SkillTypeSet.empty()
+    st.set(1u8)
+    st.set(3u8)
+
+    // 1 AND 3 -> true
+    let e1: [u16; 3] = [1u16, 3u16, RPN_AND]
+    assert eval_skill_type_rpn(e1, st)
+
+    // 1 AND 2 -> false
+    let e2: [u16; 3] = [1u16, 2u16, RPN_AND]
+    assert !eval_skill_type_rpn(e2, st)
+
+    // 2 OR 3 -> true
+    let e3: [u16; 3] = [2u16, 3u16, RPN_OR]
+    assert eval_skill_type_rpn(e3, st)
+
+    // 2 NOT -> true
+    let e4: [u16; 2] = [2u16, RPN_NOT]
+    assert eval_skill_type_rpn(e4, st)
+
+    // 1 3 OR NOT -> false
+    let e5: [u16; 4] = [1u16, 3u16, RPN_OR, RPN_NOT]
+    assert !eval_skill_type_rpn(e5, st)
+
+    // Multiple leftover items on stack are OR'd (CalcTools.lua semantics)
+    let e6: [u16; 2] = [2u16, 3u16]
+    assert eval_skill_type_rpn(e6, st)
+}

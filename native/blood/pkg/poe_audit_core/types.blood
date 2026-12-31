@@ -1,0 +1,149 @@
+// Core types and helpers for the 4-pillar PoE2 1.0+ pre-deploy auditor.
+namespace sebbuild.poe_audit_core
+
+
+pub fn is_fail_severity(sev: sebbuild.poe_types.AuditSeverity) -> bool {
+    match sev {
+        .Critical | .High => true,
+        .Medium | .Low | .Info => false,
+    }
+}
+
+pub fn make_finding(
+    pillar: i32,
+    severity: sebbuild.poe_types.AuditSeverity,
+    stage: str,
+    code: str,
+    message: str,
+) -> sebbuild.poe_types.AuditFinding {
+    sebbuild.poe_types.AuditFinding {
+        pillar: pillar,
+        stage: stage.clone(),
+        severity: severity,
+        code: code.clone(),
+        message: message.clone(),
+    }
+}
+
+pub fn push_finding(
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+    pillar: i32,
+    severity: sebbuild.poe_types.AuditSeverity,
+    stage: str,
+    code: str,
+    message: str,
+) {
+    findings.push(make_finding(pillar, severity, stage, code, message))
+}
+
+// Metadata for a single support gem referenced in Pillar 1 / Pillar 2 checks.
+pub struct SupportAuditInfo {
+    pub name: str,
+    pub is_lineage: bool = false,
+    pub gem_family: str = "",
+    pub is_persistent_spirit: bool = false,
+    pub spirit_cost: f64 = 0.0,
+}
+
+// Metadata for a candidate 30-Spirit skill tested by Pillar 2 unspent-Spirit checks.
+// FIX W23 Bug #3: must_be_both_weapon_sets prevents bogus single-WS recommendations.
+pub struct SpiritCandidate {
+    pub name: str,
+    pub reservation_spirit: f64,
+    pub must_be_both_weapon_sets: bool = false,
+    pub is_herald: bool = false,
+    pub objective_gain: f64 = 0.0,
+    pub legal: bool = true,
+}
+
+// Optional per-stage context supplied alongside UnifiedStageResult.
+pub struct StageAuditContext {
+    pub stage_spec: Option<sebbuild.poe_types.StageSpec> = .None,
+    pub is_fast_mode: bool = false,
+    pub support_audit_complete: bool = true,
+    pub improving_passive_swaps: i32 = 0i32,
+    pub improving_support_swaps: i32 = 0i32,
+    pub has_optimality_audit: bool = true,
+    pub dead_attr_leaves: i32 = 0i32,
+    pub dead_archetype_passives: i32 = 0i32,
+    pub unused_gem_links: i32 = 0i32,
+    pub ws_point_cap: i32 = 0i32,
+    pub spent_asc_pts: i32 = 0i32,
+    pub effective_passive_budget: i32 = 0i32,
+    pub spirit_ws1_unreserved: f64 = 0.0,
+    pub spirit_ws2_unreserved: f64 = 0.0,
+    pub spirit_candidates: Vec<SpiritCandidate> = [],
+    pub has_ci_ws1: bool = false,
+    pub has_ci_ws2: bool = false,
+    pub max_es_ws1: f64 = 0.0,
+    pub max_es_ws2: f64 = 0.0,
+    pub has_boss_es_recovery: bool = true,
+    pub has_boss_life_recovery: bool = true,
+    pub self_drain_ok: bool = true,
+    pub ws1_fire_res: f64 = 75.0,
+    pub ws1_cold_res: f64 = 75.0,
+    pub ws1_light_res: f64 = 75.0,
+    pub ws2_fire_res: f64 = 75.0,
+    pub ws2_cold_res: f64 = 75.0,
+    pub ws2_light_res: f64 = 75.0,
+    pub ws1_chaos_res: f64 = 0.0,
+    pub ws2_chaos_res: f64 = 0.0,
+    pub attr_margin_min: i32 = 12i32,
+    pub boss_mana_ok: bool = true,
+    pub boss_life_ok: bool = true,
+    pub clear_mana_ok: bool = true,
+    pub clear_life_ok: bool = true,
+    pub clear_active_buttons: i32 = 1i32,
+    pub boots_ms_pct: f64 = 0.0,
+    pub equip_item_rarity_pct: f64 = 0.0,
+    pub whole_build_cost_div: f64 = 0.0,
+    pub per_slot_cap_div: f64 = 0.0,
+    pub max_item_cost_div: f64 = 0.0,
+    pub has_must_be_both_ws_violation: bool = false,
+    pub must_be_both_ws_skill: str = "",
+    pub support_meta: Vec<SupportAuditInfo> = [],
+    pub respec_points_from_prev: i32 = 0i32,
+    pub has_campaign_asc_regression: bool = false,
+    pub clear_uses_concentrated_area: bool = false,
+    pub missing_flasks_or_charms: bool = false,
+    pub required_slots_count: i32 = 0i32,
+    pub exp_clear_dps_floor: f64 = 0.0,
+}
+
+// Pillar 4 exported `.build` JSON document snapshot for cross-checking against BuildState.
+pub struct Pillar4BuildDoc {
+    pub stage_num: i32,
+    pub stage_name: str,
+    pub description: str,
+    pub link: str,
+    pub passive_ids: Vec<i32>,
+    pub skill_names: Vec<str>,
+    pub item_names: Vec<str>,
+    pub tooltip_blobs: Vec<str>,
+    pub known_unequipped_skills: Vec<str>,
+}
+
+// Pillar 4 PoB2 XML snapshot for cross-checking against BuildState.
+pub struct Pillar4XmlStage {
+    pub stage_num: i32,
+    pub stage_name: str,
+    pub passive_ids: Vec<i32>,
+    pub skill_names: Vec<str>,
+    pub skill_ws_masks: Vec<u8>,
+    pub item_count: i32,
+    pub xml_valid: bool = true,
+}
+
+pub fn str_vec_contains(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+pub fn i32_vec_contains(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}

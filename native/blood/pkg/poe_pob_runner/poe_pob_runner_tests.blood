@@ -1,0 +1,233 @@
+// Unit tests for sebbuild.poe_pob_runner.
+namespace sebbuild.poe_pob_runner
+
+priv fn make_10_stage_xml(config_inner: str, extra_top: str, items_extra: str) -> str {
+    let specs = std.bytes.Bytes.new()
+    let isets = std.bytes.Bytes.new()
+    let ssets = std.bytes.Bytes.new()
+    for i in 1i32..11i32 {
+        let lv = if i == 9i32 { "95" } else if i == 10i32 { "98" } else { "80" }
+        let tier = if i == 7i32 { "Early" } else if i == 8i32 { "Mid" } else if i == 9i32 { "Late" } else if i == 10i32 { "Chase" } else { "Act" }
+        let title = "${tier} Lv${lv} S${i}"
+        specs.push_str("<Spec title=\"${title}\"/>")
+        isets.push_str("<ItemSet id=\"${i}\" title=\"${title}\"/>")
+        ssets.push_str("<SkillSet id=\"${i}\" title=\"${title}\"><Skill enabled=\"true\"><Gem nameSpec=\"Shadow Assault\"/></Skill></SkillSet>")
+    }
+    let cfg = if config_inner.len() > 0u64 {
+        "<Config>${config_inner}</Config>"
+    } else {
+        "<Config><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"-60\"/></Config>"
+    }
+    let sp = specs.to_str() ?? ""
+    let is_s = isets.to_str() ?? ""
+    let ss_s = ssets.to_str() ?? ""
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><PathOfBuilding2><Build level=\"98\" mainSocketGroup=\"1\"/><Tree activeSpec=\"10\">${sp}</Tree><Items activeItemSet=\"10\">${items_extra}${is_s}</Items><Skills activeSkillSet=\"10\">${ss_s}</Skills>${cfg}${extra_top}</PathOfBuilding2>"
+}
+
+priv fn assert_err_xml(xml: str) {
+    let kind = try {
+        let _ = parse_and_validate_xml(xml, false, false)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert kind == "validation"
+}
+
+test "meets_ehp_floor enforces thresholds, strict chase, finiteness, and valid tier" {
+    assert (meets_ehp_floor("early", 6000.0) ?? false)
+    assert !(meets_ehp_floor("early", 5999.99) ?? true)
+    assert (meets_ehp_floor("mid", 9000.0) ?? false)
+    assert !(meets_ehp_floor("mid", 8999.99) ?? true)
+    assert (meets_ehp_floor("late", 15000.0) ?? false)
+    assert !(meets_ehp_floor("late", 14999.99) ?? true)
+    // Chase is strictly greater than 20000
+    assert !(meets_ehp_floor("chase", 20000.0) ?? true)
+    assert (meets_ehp_floor("chase", 20000.01) ?? false)
+    // Non-positive and nonfinite return false
+    assert !(meets_ehp_floor("early", 0.0) ?? true)
+    assert !(meets_ehp_floor("early", -100.0) ?? true)
+    assert !(meets_ehp_floor("late", 0.0 / 0.0) ?? true)
+    assert !(meets_ehp_floor("chase", 1.0 / 0.0) ?? true)
+    assert !(meets_ehp_floor("early", -1.0 / 0.0) ?? true)
+    // Unknown tier fails with error
+    let kind = try {
+        let _ = meets_ehp_floor("uber", 99999.0)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert kind == "validation"
+}
+
+test "rejects XML parser differentials and invalid identifiers" {
+    assert_err_xml("<!DOCTYPE PathOfBuilding2><PathOfBuilding2/>")
+    assert_err_xml("<!ENTITY foo \"bar\"><PathOfBuilding2/>")
+    assert_err_xml("<PathOfBuilding2><![CDATA[x]]></PathOfBuilding2>")
+    assert_err_xml("<?php echo 1; ?><PathOfBuilding2/>")
+    assert_err_xml("<PathOfBuilding2><!-- unterminated")
+    assert_err_xml("<PathOfBuilding2><Bad-Tag/></PathOfBuilding2>")
+    assert_err_xml("<PathOfBuilding2><Build bad.attr=\"1\"/></PathOfBuilding2>")
+    assert_err_xml("<PathOfBuilding2><ns:Build/></PathOfBuilding2>")
+}
+
+test "rejects anti-inflation violations in PoB2 XML" {
+    assert_err_xml("<PathOfBuilding/>")
+    assert_err_xml(make_10_stage_xml("", "<Evil/>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Build level=\"98\"/>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Party><ImportedBuffs name=\"aura\">Determination</ImportedBuffs></Party>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Calcs><Input name=\"Cond_Leeching\" boolean=\"true\"/></Calcs>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Calcs><Input name=\"buff_Onslaught\" boolean=\"true\"/></Calcs>", ""))
+    assert_err_xml(make_10_stage_xml("", "<Calcs><Input name=\"effective_EHP\" number=\"1\"/></Calcs>", ""))
+    assert_err_xml(make_10_stage_xml("", "", "<Slot name=\"Weapon 1\" itemId=\"1\"/>"))
+    assert_err_xml(make_10_stage_xml("<ConfigSet id=\"1\"/><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<CustomModifierBlock enabled=\"true\">+1000 Life</CustomModifierBlock>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Placeholder name=\"foo\" string=\"bar\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Shaper\"/><Input name=\"resistancePenalty\" number=\"-60\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"0\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"enemyIsBoss\" string=\"Pinnacle\"/><Input name=\"resistancePenalty\" number=\"-60\"/><Input name=\"EHPUnluckyWorstOf\" number=\"2\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"useFrenzyCharges\" boolean=\"true\"/>", "", ""))
+    assert_err_xml(make_10_stage_xml("<Input name=\"questAct 4Halls Of The DeadNgamahu's Test\" string=\"+999 to Strength\"/>", "", ""))
+}
+
+test "extracts PackPlan from synthetic 10-stage XML" {
+    let xml = make_10_stage_xml("", "", "")
+    let plan = parse_and_validate_xml(xml, false, true)?
+    assert plan.expected_stage_count == 10i32
+    assert plan.expected_main_socket_group == 1i32
+    assert plan.config_set_count == 1i32
+    assert plan.stages.len() == 4u64
+    assert plan.stages[0].tier == "early"
+    assert plan.stages[1].tier == "mid"
+    assert plan.stages[2].tier == "late"
+    assert plan.stages[2].spec_index == 9i32
+    assert plan.stages[2].level == 95i32
+    assert plan.stages[3].tier == "chase"
+    assert plan.stages[3].spec_index == 10i32
+    assert plan.stages[3].level == 98i32
+    let plan_json = encode_plan_json(plan, .Some(1i32))
+    assert plan_json.len() > 20u64
+}
+
+test "extracts PackPlan from real chayula_dagger_1.0.xml if present" {
+    provide { std.sys.SystemFs } {
+        let path = "../../builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"
+        let exists = std.sys.Fs.exists(path)?
+        assert exists
+        let xml_text = std.sys.Fs.read_text(path)?
+        let plan = parse_and_validate_xml(xml_text, false, false)?
+        assert plan.expected_stage_count == 10i32
+        assert plan.stages.len() == 2u64
+        assert plan.stages[0].tier == "late"
+        assert plan.stages[1].tier == "chase"
+    }
+}
+
+test "attribute-scoped newline and tab preservation leaves body text untouched" {
+    let xml = "<PathOfBuilding2>\n\t<Config>\n\t\t<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"30% increased Charm Effect Duration\n\t+1 Charm Slot\"/>\n\t</Config>\n</PathOfBuilding2>"
+    let escaped = escape_attr_multiline_entities(xml)
+    // Formatting outside attributes must still be literal `\n\t`, NOT `&#10;&#9;`
+    assert escaped.byte(17u64) == 10u8
+    assert escaped.byte(18u64) == 9u8
+    let parsed = parse_xml(escaped)?
+    let cfg = elem_find_child(parsed, "Config")
+    assert cfg is .Some(_)
+    let raw_in = "<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"line1&#10;&#9;line2\"/>"
+    let restored_in = restore_pob2_quest_multiline_entities(raw_in)
+    assert restored_in == "<Input name=\"questAct 2Valley of the TitansMedallion\" string=\"line1\n\tline2\"/>"
+}
+
+test "pob_compare handles missing Config/ConfigSet explicitly without panic" {
+    let no_cfg = parse_xml("<PathOfBuilding2><Build level=\"98\"/></PathOfBuilding2>")?
+    let k1 = try {
+        let _ = extract_pinnacle_config(no_cfg)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert k1 == "validation"
+
+    let no_cset = parse_xml("<PathOfBuilding2><Config><Input name=\"enemyIsBoss\" string=\"Pinnacle\"/></Config></PathOfBuilding2>")?
+    let k2 = try {
+        let _ = extract_pinnacle_config(no_cset)?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert k2 == "validation"
+}
+
+test "pob_compare checks finiteness on all 4 metrics" {
+    let valid_json = "{\"TotalDPS\": 12345.0, \"TotalEHP\": 25000.0, \"minAttributeMargin\": 5.0, \"SpiritUnreserved\": 0.0}"
+    let m = validate_compare_metrics(valid_json, "test.xml", "abc")?
+    assert m.requirements_met
+
+    let k1 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 200.0, \"minAttributeMargin\": 1.0}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k1 == "validation"
+
+    let k2 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 0.0, \"minAttributeMargin\": 1.0, \"SpiritUnreserved\": 0.0}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k2 == "validation"
+
+    let k3 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 200.0, \"minAttributeMargin\": 1e400, \"SpiritUnreserved\": 0.0}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k3 == "validation"
+
+    let k4 = try {
+        let _ = validate_compare_metrics("{\"TotalDPS\": 100.0, \"TotalEHP\": 200.0, \"minAttributeMargin\": 1.0, \"SpiritUnreserved\": 1e400}", "t.xml", "a")?
+        ""
+    } catch { e => e.kind }
+    assert k4 == "validation"
+}
+
+test "luajit_daemon env checks, cache, GetLoadoutByName, and ack.ok=false eviction" {
+    let k1 = try {
+        let _ = validate_scratch_dir_path("/tmp")?
+        ""
+    } catch { e => e.kind }
+    assert k1 == "dependency"
+
+    let k2 = try {
+        let _ = validate_scratch_dir_path("/tmp/sub")?
+        ""
+    } catch { e => e.kind }
+    assert k2 == "dependency"
+
+    let ok_dir = validate_scratch_dir_path("/media/ssd2/tony/scratch/SebBuildPOE2/pob-ehp")?
+    assert ok_dir == "/media/ssd2/tony/scratch/SebBuildPOE2/pob-ehp"
+
+    assert is_daemon_disabled_value("1")
+    assert is_daemon_disabled_value("TRUE")
+    assert is_daemon_disabled_value(" yes ")
+    assert !is_daemon_disabled_value("0")
+
+    let lp = build_lua_path("/opt/pob2/src", "/custom/?.lua;;")
+    assert lp.len() > 20u64
+
+    let cache = response_cache_new()
+    let k = cache_key_for_xml("<xml/>", "{}")
+    assert k.len() == 64u64
+    assert response_cache_get(cache, k) is .None
+    response_cache_put(mut cache, k, "{\"ok\":true}")
+    assert (response_cache_get(cache, k) ?? "") == "{\"ok\":true}"
+
+    let sess = daemon_session_new()
+    sess.active = true
+    let err_kind = try {
+        let _ = handle_daemon_ack(mut sess, "{\"ok\":false,\"error\":\"boom\"}")?
+        ""
+    } catch {
+        e => e.kind,
+    }
+    assert err_kind == "dependency"
+    assert !sess.active
+    assert sess.evicted
+    assert sess.evicted_reason == "boom"
+}

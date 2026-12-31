@@ -1,0 +1,124 @@
+// Final stage objective computation matching `src/sebbuild_poe2/core/scoring.py`
+// and `src/sebbuild_poe2/unified/sim.py:_finalize_sim_result_from_parts` (35/30/35 unified objective).
+namespace sebbuild.poe_sim_defense
+
+pub const UNIFIED_BOSS_WEIGHT: f64 = 0.35
+pub const UNIFIED_CLEAR_WEIGHT: f64 = 0.30
+pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = 0.35
+pub const MAX_DEFENSE_TIEBREAK_LOG: f64 = 0.010
+
+/// Smooth, strictly capped `[0, cap]` near-tie defense bonus above hard floors.
+/// Ratios `<= 1.0` contribute `0.0`.
+pub fn capped_defense_tiebreak(ratio: f64, cap: f64) -> f64 {
+    if !std.f64.is_finite(cap) || cap <= 0.0 {
+        return 0.0
+    }
+    if std.f64.is_infinite(ratio) && ratio > 0.0 {
+        return cap
+    }
+    if !std.f64.is_finite(ratio) {
+        return 0.0
+    }
+    let excess: f64 = std.f64.max(0.0, ratio - 1.0)
+    if excess <= 0.0 {
+        return 0.0
+    }
+    std.f64.min(cap, cap * (1.0 - std.f64.exp(-2.0 * excess)))
+}
+
+/// Canonical 3-axis endgame objective shared across all builds:
+/// `0.35 * ln(boss_dps) + 0.30 * ln(clear_dps) + 0.35 * ln(exp_dps) + capped_defense_tiebreak(ratio) - floor_penalty`.
+pub fn compute_unified_endgame_objective(
+    boss_dps: f64,
+    clear_dps: f64,
+    exp_dps: f64,
+    def_headroom_ratio: f64,
+    floor_penalty: f64,
+) -> f64 {
+    let b: f64 = if std.f64.is_finite(boss_dps) { std.f64.max(1.0, boss_dps) } else { 1.0 }
+    let c: f64 = if std.f64.is_finite(clear_dps) { std.f64.max(1.0, clear_dps) } else { 1.0 }
+    let e: f64 = if std.f64.is_finite(exp_dps) { std.f64.max(1.0, exp_dps) } else { 1.0 }
+    let base: f64 = UNIFIED_BOSS_WEIGHT * std.f64.ln(b)
+        + UNIFIED_CLEAR_WEIGHT * std.f64.ln(c)
+        + UNIFIED_EXPEDITION_CLEAR_WEIGHT * std.f64.ln(e)
+    let def_tb: f64 = capped_defense_tiebreak(def_headroom_ratio, MAX_DEFENSE_TIEBREAK_LOG)
+    let pen: f64 = if std.f64.is_finite(floor_penalty) { floor_penalty } else { 0.0 }
+    base + def_tb - pen
+}
+
+/// Compute full stage objective matching `unified/sim.py:_finalize_sim_result_from_parts`.
+/// Campaign stages use 50/50 Boss/Clear log-DPS; endgame stages use 35/30/35 Boss/Clear/Expedition
+/// plus capped defense tiebreak, EHP shaping term, playfeel bonus, and shortfall/legality penalties.
+pub fn compute_stage_objective(
+    stage: sebbuild.poe_types.StageSpec,
+    boss_dps: f64,
+    clear_dps: f64,
+    exp_dps: f64,
+    ehp_min: f64,
+    pool: f64,
+    ms: f64,
+    iir: f64,
+    fun_score: f64,
+    legal: bool,
+) -> f64 {
+    let _ = pool
+    let ehp_shortfall: f64 = if stage.min_pob_ehp > 0.0 && !stage.meets_ehp_floor(ehp_min) {
+        std.f64.max(0.0, stage.min_pob_ehp - ehp_min)
+    } else {
+        0.0
+    }
+    let ms_shortfall: f64 = if stage.min_boots_ms > 0.0 && ms < stage.min_boots_ms - 1e-6 {
+        std.f64.max(0.0, stage.min_boots_ms - ms) / stage.min_boots_ms
+    } else {
+        0.0
+    }
+    let ms_comfort_pen: f64 = if stage.comfort_boots_ms > 0.0 && ms < stage.comfort_boots_ms {
+        0.08 * std.f64.ln(1.0 + std.f64.max(0.0, stage.comfort_boots_ms - ms) / 10.0)
+    } else {
+        0.0
+    }
+    let iir_shortfall: f64 = if stage.min_item_rarity > 0.0 && iir + 1e-6 < stage.min_item_rarity {
+        (stage.min_item_rarity - iir) / std.f64.max(1.0, stage.min_item_rarity)
+    } else {
+        0.0
+    }
+    let ehp_denom: f64 = std.f64.max(1000.0, 0.25 * (if stage.min_pob_ehp > 0.0 { stage.min_pob_ehp } else { 4000.0 }))
+    let mag_pen: f64 = 0.50 * std.f64.ln(1.0 + ehp_shortfall / ehp_denom)
+    let legal_pen: f64 = if legal { 0.0 } else { 2.0 }
+    let pen: f64 = legal_pen + mag_pen + 1.5 * iir_shortfall + 0.50 * ms_shortfall + ms_comfort_pen
+
+    if stage.is_campaign() {
+        let b: f64 = std.f64.max(1.0, boss_dps)
+        let c: f64 = std.f64.max(1.0, clear_dps)
+        let nudge: f64 = if stage.stage_num >= 2i32 { 0.03 * std.f64.ln(std.f64.max(200.0, ehp_min)) } else { 0.0 }
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge - pen
+    }
+
+    let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
+        stage.min_pob_ehp
+    } else if stage.tier == .Early {
+        4500.0
+    } else {
+        7500.0
+    }
+    let hr: f64 = if stage.min_pob_ehp > 0.0 {
+        ehp_min / ref_ehp
+    } else {
+        std.f64.min(1.5, ehp_min / ref_ehp)
+    }
+    let tgt_raw: f64 = match stage.target_pob_ehp {
+        .Some(v) => v,
+        .None => ref_ehp,
+    }
+    let tgt_ref: f64 = std.f64.max(500.0, tgt_raw)
+    let eff_ehp: f64 = std.f64.max(500.0, ehp_min)
+    let ehp_term: f64 = if eff_ehp <= tgt_ref {
+        0.16 * std.f64.tanh(std.f64.ln(eff_ehp / tgt_ref))
+    } else if eff_ehp <= 1.25 * tgt_ref {
+        0.025 * std.f64.tanh(std.f64.ln(eff_ehp / tgt_ref))
+    } else {
+        0.025 * std.f64.tanh(std.f64.ln(1.25)) + 0.008 * std.f64.tanh(std.f64.ln(eff_ehp / (1.25 * tgt_ref)))
+    }
+    let playfeel: f64 = 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
+    compute_unified_endgame_objective(boss_dps, clear_dps, exp_dps, hr, pen) + ehp_term + playfeel
+}

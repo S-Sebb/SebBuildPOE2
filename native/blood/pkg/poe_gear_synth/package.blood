@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_gear_synth"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.gear_engine" }
+    ]
+}

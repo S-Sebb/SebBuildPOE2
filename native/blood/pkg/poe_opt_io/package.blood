@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_opt_io"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs, .Env, .Stdio, .Process, .Net, .Clock, .Random, .Tty, .Db, .Scheduler]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+    ]
+}

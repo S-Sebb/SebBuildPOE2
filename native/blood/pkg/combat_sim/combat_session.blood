@@ -151,7 +151,7 @@ priv struct TimedDot {
     dps: f64
 }
 
-priv struct CombatSession {
+pub struct CombatSession {
     ail_cfg: AilmentConfigC
     ail: AilState
     mana: LedgerState
@@ -619,8 +619,8 @@ priv fn do_step_sustain(mut s: CombatSession, inp: CombatSustainStepInC) {
     do_advance(mut s, inp.t_next, inp.rage, inp.base_kill_degen_s)
 }
 
-pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
-    let sess = CombatSession {
+pub fn CombatSession.new(cfg: CombatSessionConfigC) -> CombatSession {
+    CombatSession {
         ail_cfg: clone_ail_config(cfg.ail_cfg),
         ail: new_ail_state(),
         mana: new_ledger_state(cfg.mana_cfg),
@@ -644,6 +644,166 @@ pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
         poison_max_stacks: 1i32,
         max_self_life_last_q_pct: 0.0,
     }
+}
+
+pub fn CombatSession.query(s: CombatSession, t: f64) -> CombatQueryC {
+    let aq = query_ail_state(s.ail, t)
+    make_combat_query(s, move aq, t, s.ail.freeze_count)
+}
+
+pub fn CombatSession.step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> CombatQueryC {
+    let (aq, prev_frz) = do_step_ail(mut s, inp)
+    make_combat_query(s, move aq, inp.t, prev_frz)
+}
+
+pub fn CombatSession.step_sustain(mut s: CombatSession, inp: CombatSustainStepInC) -> CombatQueryC {
+    do_step_sustain(mut s, inp)
+    let aq = query_ail_state(s.ail, inp.t_next)
+    make_combat_query(s, move aq, inp.t_next, s.ail.freeze_count)
+}
+
+pub fn CombatSession.step_full(
+    mut s: CombatSession,
+    ail_in: CombatAilStepInC,
+    sus_in: CombatSustainStepInC,
+) -> CombatQueryC {
+    let (aq, prev_frz) = do_step_ail(mut s, ail_in)
+    do_step_sustain(mut s, sus_in)
+    make_combat_query(s, move aq, ail_in.t, prev_frz)
+}
+
+pub fn CombatSession.spend(mut s: CombatSession, t: f64, mc: f64, lc: f64, waive_mana: bool) {
+    do_spend(mut s, t, mc, lc, waive_mana)
+}
+
+pub fn CombatSession.spend_self_dmg(mut s: CombatSession, t: f64, amt: f64) {
+    if amt > 0.0 {
+        ledger_spend(mut s.life, t, amt)
+        if !s.same_life {
+            ledger_spend(mut s.self_life, t, amt)
+        }
+    }
+}
+
+pub fn CombatSession.advance(mut s: CombatSession, t_next: f64, rage: f64, base_kill_degen_s: f64) {
+    do_advance(mut s, t_next, rage, base_kill_degen_s)
+}
+
+pub fn CombatSession.ledger_hit(
+    mut s: CombatSession,
+    target_mask: i32,
+    t: f64,
+    total_hit: f64,
+    eligible_hit: f64,
+    on_hit_flat: f64,
+    has_lp_ov: bool,
+    lp_ov: f64,
+) {
+    if (target_mask & 1i32) != 0i32 {
+        ledger_on_hit(mut s.mana, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+    }
+    if (target_mask & 2i32) != 0i32 {
+        ledger_on_hit(mut s.life, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        if !s.same_life {
+            ledger_on_hit(mut s.self_life, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+        }
+    } else if (target_mask & 4i32) != 0i32 && !s.same_life {
+        ledger_on_hit(mut s.self_life, t, total_hit, eligible_hit, on_hit_flat, has_lp_ov, lp_ov)
+    }
+}
+
+pub fn CombatSession.push_ignite(mut s: CombatSession, a: f64, b: f64, dps: f64) {
+    if dps > 0.0 {
+        s.ignite_instances.push(TimedDot { a, b, dps })
+    }
+}
+
+pub fn CombatSession.shroud_cast(mut s: CombatSession, ev: AilmentEventC) -> CombatQueryC {
+    apply_shroud_cast_state(mut s.ail, s.ail_cfg, ev)
+    let aq = query_ail_state(s.ail, ev.t)
+    make_combat_query(s, move aq, ev.t, s.ail.freeze_count)
+}
+
+pub fn CombatSession.step_herald_sustain(
+    mut s: CombatSession,
+    inp: CombatHeraldSustainInC,
+) -> CombatQueryC {
+    let t = inp.sus.t
+    if inp.do_h1 != 0i32 {
+        apply_herald_ail(mut s, t, inp.h1_flags, inp.h1_total_dmg, inp.h1_cold_dmg, inp.h1_fire_dmg, inp.h1_light_dmg, inp.h1_phys_pre_mit)
+    }
+    if inp.kill_life_flat > 0.0 {
+        ledger_on_hit(mut s.life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
+        if !s.same_life {
+            ledger_on_hit(mut s.self_life, t, 0.0, 0.0, inp.kill_life_flat, false, 0.0)
+        }
+    }
+    if inp.kill_self_life_spend > 0.0 {
+        ledger_spend(mut s.life, t, inp.kill_self_life_spend)
+        if !s.same_life {
+            ledger_spend(mut s.self_life, t, inp.kill_self_life_spend)
+        }
+    }
+    if inp.kill_mana_flat > 0.0 {
+        ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.kill_mana_flat, false, 0.0)
+    }
+    if inp.mrem_kill_globe > 0.0 {
+        let aq_m = query_ail_state(s.ail, t)
+        let ps = if aq_m.has_shock_events != 0i32 { aq_m.shock_prob } else { 0.0 }
+        let pi = if aq_m.has_ignite_events != 0i32 { aq_m.ignite_prob } else { 0.0 }
+        let no_ch = if t < aq_m.chill_until_t { 0.0 } else { 1.0 }
+        let no_fr = if t < aq_m.freeze_until_t { 0.0 } else { 1.0 }
+        let p_ail = 1.0 - no_ch * no_fr * (1.0 - ps) * (1.0 - pi)
+        if p_ail > 0.0 {
+            ledger_on_hit(mut s.mana, t, 0.0, 0.0, inp.mrem_kill_globe * 0.25 * p_ail, false, 0.0)
+        }
+    }
+    if inp.do_h2 != 0i32 {
+        apply_herald_ail(mut s, t, inp.h2_flags, inp.h2_total_dmg, inp.h2_cold_dmg, inp.h2_fire_dmg, inp.h2_light_dmg, inp.h2_phys_pre_mit)
+    }
+    if inp.do_h3 != 0i32 {
+        apply_herald_ail(mut s, t, inp.h3_flags, inp.h3_total_dmg, inp.h3_cold_dmg, inp.h3_fire_dmg, inp.h3_light_dmg, inp.h3_phys_pre_mit)
+    }
+    if inp.do_h4 != 0i32 {
+        apply_herald_ail(mut s, t, inp.h4_flags, inp.h4_total_dmg, inp.h4_cold_dmg, inp.h4_fire_dmg, inp.h4_light_dmg, inp.h4_phys_pre_mit)
+    }
+    if inp.do_push_ign != 0i32 && inp.push_ign_dps > 0.0 {
+        s.ignite_instances.push(TimedDot { a: inp.push_ign_a, b: inp.push_ign_b, dps: inp.push_ign_dps })
+    }
+    do_step_sustain(mut s, inp.sus)
+    let aq = query_ail_state(s.ail, inp.sus.t_next)
+    make_combat_query(s, move aq, inp.sus.t_next, s.ail.freeze_count)
+}
+
+pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    if s.blood_magic {
+        ledger_advance_to(mut s.mana, dur_s)
+    }
+    if !s.has_life_drain {
+        ledger_advance_to(mut s.life, dur_s)
+        if !s.same_life {
+            ledger_advance_to(mut s.self_life, dur_s)
+        }
+    }
+    let m_rep = ledger_finish(s.mana)
+    let l_rep = ledger_finish(s.life)
+    let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
+    let a_rep = finish_ail_report(s.ail, 0.0, dur_s)
+    let tot_ign = integrate_ignite_max_overlap(s.ignite_instances, dur_s)
+    let tot_poi = integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
+    CombatFinishC {
+        ail: a_rep,
+        mana: m_rep,
+        life: l_rep,
+        self_life: sl_rep,
+        total_ignite_dmg: tot_ign,
+        total_poison_dmg: tot_poi,
+        max_self_life_last_q_pct: s.max_self_life_last_q_pct,
+    }
+}
+
+pub fn combat_session_new(cfg: CombatSessionConfigC) -> u64 {
+    let sess = CombatSession.new(cfg)
     match std.hot.try_box_new_shared(move sess) {
         .Ok(h) => h,
         .Err(_) => 0u64,

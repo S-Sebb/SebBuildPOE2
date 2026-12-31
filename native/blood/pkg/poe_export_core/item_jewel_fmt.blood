@@ -1,0 +1,850 @@
+// PoB2 item text renderer, augment scaling, and all-16-family jewel formatter.
+namespace sebbuild.poe_export_core
+
+pub fn fmt_num_compact(val: f64) -> str {
+    let rounded = sebbuild.poe_types.lua_round(val).to_f64()
+    let diff = if val > rounded { val - rounded } else { rounded - val }
+    if diff < 0.000001 {
+        let out = std.bytes.Bytes.with_capacity(16u64)
+        out.push_i64(sebbuild.poe_types.lua_round(val))
+        return out.to_str() ?? "0"
+    }
+    // Round to 2 decimal places and strip trailing zeroes
+    let r2 = sebbuild.poe_types.lua_round_dec(val, 2i32)
+    let neg = r2 < 0.0
+    let abs_v = if neg { -r2 } else { r2 }
+    let scaled = sebbuild.poe_types.lua_round(abs_v * 100.0)
+    let whole = scaled / 100i64
+    let frac = scaled % 100i64
+    let out = std.bytes.Bytes.with_capacity(16u64)
+    if neg { out.push_byte(45u8) }
+    out.push_i64(whole)
+    if frac != 0i64 {
+        out.push_byte(46u8)
+        let d1 = frac / 10i64
+        let d2 = frac % 10i64
+        out.push_byte((48i64 + d1).to_u8())
+        if d2 != 0i64 {
+            out.push_byte((48i64 + d2).to_u8())
+        }
+    }
+    out.to_str() ?? "0"
+}
+
+fn ends_with_word_ci(before_low: str, word: str) -> bool {
+    let b = before_low.trim()
+    if !b.ends_with(word) { return false }
+    let blen = b.len()
+    let wlen = word.len()
+    if blen == wlen { return true }
+    let prev = b.byte(blen - wlen - 1u64)
+    // Not preceded by ASCII letter/digit/underscore
+    !((prev >= 97u8 && prev <= 122u8) || is_ascii_digit(prev) || prev == 95u8)
+}
+
+fn starts_with_word_ci(after_low: str, word: str) -> bool {
+    let a = after_low.trim()
+    if !a.starts_with(word) { return false }
+    let alen = a.len()
+    let wlen = word.len()
+    if alen == wlen { return true }
+    let next = a.byte(wlen)
+    !((next >= 97u8 && next <= 122u8) || is_ascii_digit(next) || next == 95u8)
+}
+
+fn should_skip_aug_scale(before_raw: str, after_raw: str) -> bool {
+    // Only skip when there is trailing whitespace before the token (matching \s+$)
+    if before_raw.len() > 0u64 && is_ascii_ws(before_raw.byte(before_raw.len() - 1u64)) {
+        let bl = ascii_lower_str(before_raw)
+        if ends_with_word_ci(bl, "per") ||
+           ends_with_word_ci(bl, "for") ||
+           ends_with_word_ci(bl, "every") ||
+           ends_with_word_ci(bl, "within") ||
+           ends_with_word_ci(bl, "lasts") ||
+           ends_with_word_ci(bl, "after") ||
+           ends_with_word_ci(bl, "level") ||
+           ends_with_word_ci(bl, "up to") ||
+           ends_with_word_ci(bl, "up to a maximum of") ||
+           ends_with_word_ci(bl, "up to a total of") ||
+           ends_with_word_ci(bl, "up to maximum of") ||
+           ends_with_word_ci(bl, "up to total of") ||
+           ends_with_word_ci(bl, "spending") ||
+           ends_with_word_ci(bl, "after spending") ||
+           ends_with_word_ci(bl, "spending a total of") ||
+           ends_with_word_ci(bl, "after spending a total of") ||
+           ends_with_word_ci(bl, "expending") ||
+           ends_with_word_ci(bl, "after expending") ||
+           ends_with_word_ci(bl, "expending a total of") ||
+           ends_with_word_ci(bl, "after expending a total of") {
+            return true
+        }
+    }
+    let al = ascii_lower_str(after_raw)
+    if starts_with_word_ci(al, "second") ||
+       starts_with_word_ci(al, "seconds") ||
+       starts_with_word_ci(al, "minute") ||
+       starts_with_word_ci(al, "minutes") ||
+       starts_with_word_ci(al, "hour") ||
+       starts_with_word_ci(al, "hours") ||
+       starts_with_word_ci(al, "metre") ||
+       starts_with_word_ci(al, "metres") ||
+       starts_with_word_ci(al, "meter") ||
+       starts_with_word_ci(al, "meters") ||
+       starts_with_word_ci(al, "ms") ||
+       starts_with_word_ci(al, "additional projectile") ||
+       starts_with_word_ci(al, "additional projectiles") ||
+       starts_with_word_ci(al, "additional arrow") ||
+       starts_with_word_ci(al, "additional arrows") ||
+       starts_with_word_ci(al, "additional bolt") ||
+       starts_with_word_ci(al, "additional bolts") ||
+       starts_with_word_ci(al, "additional crafted modifier") ||
+       starts_with_word_ci(al, "additional crafted modifiers") {
+        return true
+    }
+    let a_trim = al.trim()
+    if a_trim.starts_with("mana, no more than once") ||
+       a_trim.starts_with("life, no more than once") ||
+       a_trim.starts_with("energy shield, no more than once") ||
+       a_trim.starts_with("rage, no more than once") ||
+       a_trim.starts_with("combo, no more than once") ||
+       a_trim.starts_with("runic ward, no more than once") {
+        return true
+    }
+    false
+}
+
+pub fn scale_augment_line_by_eff(aug_clean: str, eff_mult: f64) -> str {
+    let n = aug_clean.len()
+    let out = std.bytes.Bytes.with_capacity(n + 16u64)
+    let i = 0u64
+    while i < n {
+        if is_ascii_digit(aug_clean.byte(i)) {
+            let start = i
+            let has_dot = false
+            while i < n && is_ascii_digit(aug_clean.byte(i)) { i = i + 1u64 }
+            if i < n && aug_clean.byte(i) == 46u8 && i + 1u64 < n && is_ascii_digit(aug_clean.byte(i + 1u64)) {
+                has_dot = true
+                i = i + 1u64
+                while i < n && is_ascii_digit(aug_clean.byte(i)) { i = i + 1u64 }
+            }
+            let tok = aug_clean[start..i]
+            let before = aug_clean[0u64..start]
+            let after = aug_clean[i..n]
+            if should_skip_aug_scale(before, after) {
+                out.push_str(tok)
+            } else {
+                let val = try { std.num.parse_f64(tok)? } catch { std.Malformed { .. } => 0.0 }
+                if has_dot {
+                    out.push_str(fmt_num_compact(val * eff_mult))
+                } else {
+                    let scaled = sebbuild.poe_types.floor_f64(val * eff_mult + 0.000000001).to_i64()
+                    out.push_i64(scaled)
+                }
+            }
+        } else {
+            out.push_byte(aug_clean.byte(i))
+            i = i + 1u64
+        }
+    }
+    out.to_str() ?? aug_clean.clone()
+}
+
+fn push_unique_str(mut xs: Vec<str>, s: str) {
+    if !xs.contains(s) {
+        xs.push(s.clone())
+    }
+}
+
+fn emit_explicit_line(
+    raw_ln: str,
+    is_desecrated: bool,
+    mut lines: Vec<str>,
+    mut trailing: Vec<str>,
+) {
+    let clean = raw_ln.trim()
+    if clean.is_empty() || is_hidden_datamine_line(clean) {
+        return ()
+    }
+    if clean == "Corrupted" || clean == "Sanctified" {
+        push_unique_str(mut trailing, clean)
+        return ()
+    }
+    // PoB2 v0.26.0 parses raw stat lines directly and silently ignores "Mageblood Legacy (...): " prefixes
+    let processed = if clean.starts_with("Mageblood Legacy (") {
+        let sep_opt: Option<u64> = try { .Some(clean.find("): ")?) } catch { std.NotFound { .. } => .None }
+        if sep_opt is .Some(idx) {
+            clean[(idx + 3u64)..clean.len()].trim()
+        } else {
+            clean
+        }
+    } else {
+        clean
+    }
+    let final_ln = if is_desecrated && !processed.starts_with("{desecrated}") {
+        "{desecrated}${processed}"
+    } else {
+        processed
+    }
+    lines.push(final_ln)
+}
+
+pub fn format_unified_pob_item(
+    item: sebbuild.poe_types.LiteralItem,
+    base_implicits: [str],
+    augment_texts: [str],
+    augment_eff_mult: f64,
+) -> str {
+    let lines = Vec.new<str>()
+    lines.push("Rarity: ${item.rarity.as_str()}")
+    lines.push(item.name.clone())
+    lines.push(item.base_name.clone())
+    if item.quality > 0i32 {
+        let qbuf = std.bytes.Bytes.with_capacity(16u64)
+        qbuf.push_str("Quality: ")
+        qbuf.push_i64(item.quality.to_i64())
+        lines.push(qbuf.to_str() ?? "Quality: 0")
+    }
+    let aug_len = item.augments.len().to_i32()
+    let sock_count = if aug_len > item.socket_count { aug_len } else { item.socket_count }
+    if sock_count > 0i32 {
+        let sbuf = std.bytes.Bytes.with_capacity(32u64)
+        sbuf.push_str("Sockets: ")
+        for i in 0i32..sock_count {
+            if i > 0i32 { sbuf.push_byte(32u8) }
+            sbuf.push_byte(83u8) // 'S'
+        }
+        lines.push(sbuf.to_str() ?? "Sockets: S")
+    }
+    let ibuf = std.bytes.Bytes.with_capacity(20u64)
+    ibuf.push_str("Item Level: ")
+    ibuf.push_i64(item.ilvl.to_i64())
+    lines.push(ibuf.to_str() ?? "Item Level: 1")
+
+    let imps = Vec.new<str>()
+    if item.implicit_lines_override.len() > 0u64 {
+        for ln in item.implicit_lines_override {
+            imps.push(ln.clone())
+        }
+    } else {
+        for ln in base_implicits {
+            imps.push(ln.clone())
+        }
+    }
+    if !item.anoint_name.is_empty() {
+        let alloc_line = "Allocates ${item.anoint_name}"
+        let alloc_low = ascii_lower_str(alloc_line)
+        let found = for existing in imps {
+            if ascii_lower_str(existing.trim()) == alloc_low {
+                break true
+            }
+        } else { false }
+        if !found {
+            imps.push(alloc_line)
+        }
+    }
+    for c_imp in item.corrupted_implicit_lines {
+        let c_clean = c_imp.trim()
+        if !c_clean.is_empty() && !imps.contains(c_clean) {
+            imps.push(c_clean)
+        }
+    }
+
+    let imp_hdr = std.bytes.Bytes.with_capacity(16u64)
+    imp_hdr.push_str("Implicits: ")
+    imp_hdr.push_u64(imps.len())
+    lines.push(imp_hdr.to_str() ?? "Implicits: 0")
+    for imp in imps {
+        lines.push(imp.clone())
+    }
+
+    let trailing = Vec.new<str>()
+    for affix in item.affixes {
+        let aff_lines = affix.text.lines()
+        for ln in aff_lines {
+            emit_explicit_line(ln, affix.is_desecrated, mut lines, mut trailing)
+        }
+    }
+    for ln in item.unique_lines {
+        emit_explicit_line(ln, false, mut lines, mut trailing)
+    }
+
+    for aug_txt in augment_texts {
+        let alines = aug_txt.lines()
+        for aug_line in alines {
+            let aug_clean = aug_line.trim()
+            if !aug_clean.is_empty() {
+                let low = ascii_lower_str(aug_clean)
+                let scaled = if augment_eff_mult != 1.0 &&
+                                !is_hidden_datamine_line(aug_clean) &&
+                                !low.starts_with("grants ") &&
+                                !low.starts_with("only ") &&
+                                !low.starts_with("limited ") {
+                    scale_augment_line_by_eff(aug_clean, augment_eff_mult)
+                } else {
+                    aug_clean
+                }
+                lines.push("{crafted}${scaled}")
+            }
+        }
+    }
+
+    if item.corrupted {
+        push_unique_str(mut trailing, "Corrupted")
+    }
+    if item.is_sanctified {
+        push_unique_str(mut trailing, "Sanctified")
+    }
+    for t in trailing {
+        lines.push(t.clone())
+    }
+    std.text.join(lines, "\n")
+}
+
+pub fn format_unified_pob_item_simple(item: sebbuild.poe_types.LiteralItem) -> str {
+    let empty_imps = Vec.new<str>()
+    let empty_augs = Vec.new<str>()
+    format_unified_pob_item(item, empty_imps.view_of(), empty_augs.view_of(), 1.0)
+}
+
+// ---------------------------------------------------------------------------
+// Jewel Formatting (all 16 PoE2 1.0+ JewelKind families)
+// ---------------------------------------------------------------------------
+
+fn ring_display_name(ring: str) -> str {
+    match ring {
+        "very_small" => "Very Small",
+        "small" => "Small",
+        "medium_small" => "Medium-Small",
+        "medium" => "Medium",
+        "medium_large" => "Medium-Large",
+        "large" => "Large",
+        "very_large" => "Very Large",
+        "massive" => "Massive",
+        _ => ring.clone(),
+    }
+}
+
+fn flesh_crucible_penalty_label(pen: str) -> str {
+    match pen {
+        "less_damage" => "Damage",
+        "less_defences" => "Global Defences",
+        "less_life" => "Maximum Life",
+        "less_mana" => "Maximum Mana",
+        "less_ms" => "Movement Speed",
+        "less_spirit" => "Maximum Spirit",
+        _ => pen.clone(),
+    }
+}
+
+fn format_corrupt_implicit_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    match key {
+        "strength" => "+${v} to Strength",
+        "dexterity" => "+${v} to Dexterity",
+        "intelligence" => "+${v} to Intelligence",
+        "fire_res" => "+${v}% to Fire Resistance",
+        "cold_res" => "+${v}% to Cold Resistance",
+        "lightning_res" => "+${v}% to Lightning Resistance",
+        "chaos_res" => "+${v}% to Chaos Resistance",
+        "immune_maim" => "You cannot be Maimed",
+        "cannot_be_hindered" => "You cannot be Hindered",
+        "corrupted_blood_immunity" => "Corrupted Blood cannot be inflicted on you",
+        "cannot_be_blinded" => "You cannot be Blinded",
+        _ => "${key}: ${v}",
+    }
+}
+
+fn format_rare_mod_line(key: str, val: f64) -> str {
+    let v = fmt_num_compact(val)
+    match key {
+        "es_pct" | "energy_shield" => "${v}% increased Energy Shield",
+        "evasion_pct" | "evasion" => "${v}% increased Evasion Rating",
+        "armour_pct" => "${v}% increased Armour",
+        "crit_multi" | "critical_damage" => "${v}% increased Critical Damage Bonus",
+        "crit_chance_inc" | "crit_chance" => "${v}% increased Critical Hit Chance",
+        "attack_speed" => "${v}% increased Attack Speed",
+        "skill_speed" => "${v}% increased Skill Speed",
+        "inc_dagger" | "damage_dagger" => "${v}% increased Damage with Daggers",
+        "inc_sword" => "${v}% increased Damage with Swords",
+        "inc_two_hand" => "${v}% increased Damage with Two Handed Weapons",
+        "inc_phys" => "${v}% increased Physical Damage",
+        "inc_ele" | "elemental_damage" => "${v}% increased Elemental Damage",
+        "inc_cold" => "${v}% increased Cold Damage",
+        "inc_light" => "${v}% increased Lightning Damage",
+        "inc_fire" => "${v}% increased Fire Damage",
+        "inc_attack" => "${v}% increased Attack Damage",
+        "inc_melee" => "${v}% increased Melee Damage",
+        "inc_ambush" => "${v}% increased Damage with Ambushing Skills",
+        "inc_aoe" => "${v}% increased Area of Effect",
+        "mana_regen_pct" => "${v}% increased Mana Regeneration Rate",
+        "flask_mana_rec_inc" => "${v}% increased Mana Recovery from Flasks",
+        "flask_life_rec_rate_inc" => "${v}% increased Flask Life Recovery rate",
+        "flask_mana_rec_rate_inc" => "${v}% increased Flask Mana Recovery rate",
+        "flask_recovery_rate_inc" => "${v}% increased Recovery rate",
+        "mom_pct" => "${v}% of Damage is taken from Mana before Life",
+        "shade_dur_inc" => "${v}% increased Shade Duration",
+        "max_cold_res" => "+${v}% to Maximum Cold Resistance",
+        "max_fire_res" => "+${v}% to Maximum Fire Resistance",
+        "max_light_res" => "+${v}% to Maximum Lightning Resistance",
+        "max_chaos_res" => "+${v}% to Maximum Chaos Resistance",
+        _ => "${key} +${v}",
+    }
+}
+
+fn push_imps_section(mut lines: Vec<str>, imps: [str]) {
+    let hdr = std.bytes.Bytes.with_capacity(16u64)
+    hdr.push_str("Implicits: ")
+    hdr.push_u64(imps.len())
+    lines.push(hdr.to_str() ?? "Implicits: 0")
+    for imp in imps {
+        lines.push(imp.clone())
+    }
+}
+
+pub fn format_pob2_jewel(jewel: sebbuild.poe_types.JewelRecord, rare_name_prefix: str) -> str {
+    let imps = Vec.new<str>()
+    if !jewel.corrupt_implicit_key.is_empty() {
+        imps.push(format_corrupt_implicit_line(jewel.corrupt_implicit_key, jewel.corrupt_implicit_val))
+    }
+    let has_imp = imps.len() > 0u64
+    let lines = Vec.new<str>()
+
+    match jewel.kind {
+        .FromNothing => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("From Nothing")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            lines.push("Radius: Small")
+            push_imps_section(mut lines, imps.view_of())
+            lines.push("Passives in Radius of ${jewel.keystone_name} can be Allocated without being connected to your tree")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .ControlledMetamorphosis => {
+            let rlbl = ring_display_name(jewel.ring_name)
+            lines.push("Rarity: UNIQUE")
+            lines.push("Controlled Metamorphosis")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            lines.push("Radius: Variable")
+            push_imps_section(mut lines, imps.view_of())
+            lines.push("Only affects Passives in ${rlbl} Ring")
+            lines.push("Passives in Radius can be Allocated without being connected to your tree")
+            lines.push("${fmt_num_compact(jewel.ele_res_penalty)}% to all Elemental Resistances")
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .TimeLost => {
+            let base_name = if jewel.base_name.is_empty() { "Time-Lost Emerald" } else { jewel.base_name.clone() }
+            let title = if jewel.name.is_empty() { base_name.clone() } else { jewel.name.clone() }
+            lines.push("Rarity: RARE")
+            lines.push(title)
+            lines.push(base_name)
+            lines.push("Item Level: 80")
+            lines.push("Radius: Small")
+            push_imps_section(mut lines, imps.view_of())
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                if k == "radius_medium" {
+                    lines.push("Upgrades Radius to Medium")
+                } else if k == "radius_large" {
+                    lines.push("Upgrades Radius to Large")
+                    lines.push("25% reduced Effect of Small Passive Skills in Radius")
+                } else if k == "small_effect_pct" {
+                    lines.push("${fmt_num_compact(v)}% increased Effect of Small Passive Skills in Radius")
+                } else if k == "notable_effect_pct" {
+                    lines.push("${fmt_num_compact(v)}% increased Effect of Notable Passive Skills in Radius")
+                } else if k.starts_with("notable:") {
+                    lines.push("Notable Passive Skills in Radius also grant ${format_rare_mod_line(k[8u64..k.len()], v)}")
+                } else if k.starts_with("small:") {
+                    lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k[6u64..k.len()], v)}")
+                } else {
+                    lines.push("Small Passive Skills in Radius also grant ${format_rare_mod_line(k, v)}")
+                }
+            }
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .PrismOfBelief => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Prism of Belief")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            let bbuf = std.bytes.Bytes.with_capacity(64u64)
+            bbuf.push_byte(43u8)
+            bbuf.push_i64(jewel.level_bonus.to_i64())
+            bbuf.push_str(" to Level of all ")
+            bbuf.push_str(jewel.skill_name)
+            bbuf.push_str(" Skills")
+            lines.push(bbuf.to_str() ?? "+1 to Level of all Skills")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .FleshCrucible => {
+            let pen_lbl = flesh_crucible_penalty_label(jewel.penalty_type)
+            lines.push("Rarity: UNIQUE")
+            lines.push("Flesh Crucible")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            lines.push("Allocates ${jewel.keystone_name}")
+            let pbuf = std.bytes.Bytes.with_capacity(32u64)
+            pbuf.push_i64(jewel.penalty_pct.to_i64())
+            pbuf.push_str("% less ")
+            pbuf.push_str(pen_lbl)
+            lines.push(pbuf.to_str() ?? "0% less Damage")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .Megalomaniac => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Megalomaniac")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            for nt in jewel.notables {
+                lines.push("Allocates ${nt}")
+            }
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .AgainstTheDarkness => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Against the Darkness")
+            lines.push("Time-Lost Diamond")
+            lines.push("Item Level: 80")
+            lines.push("Radius: Small")
+            push_imps_section(mut lines, imps.view_of())
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_rare_mod_line(k, v))
+            }
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .HeartOfTheWell => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Heart of the Well")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_rare_mod_line(k, v))
+            }
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .GrandSpectrum => {
+            let b_raw = if jewel.base_name.is_empty() { "Ruby" } else { jewel.base_name.clone() }
+            let b_low = ascii_lower_str(b_raw)
+            let gs_line = if b_low == "emerald" {
+                "2% increased Spirit per socketed Grand Spectrum"
+            } else if b_low == "sapphire" {
+                "+6% to all Elemental Resistances per socketed Grand Spectrum"
+            } else {
+                "2% increased Maximum Life per socketed Grand Spectrum"
+            }
+            let gs_base = if b_low == "emerald" { "Emerald" } else if b_low == "sapphire" { "Sapphire" } else { "Ruby" }
+            lines.push("Rarity: UNIQUE")
+            lines.push("Grand Spectrum")
+            lines.push(gs_base)
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            lines.push(gs_line)
+            lines.push("Limited to: 3")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .TheAdorned => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("The Adorned")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            if jewel.penalty_type == "cultivated" {
+                let v = if jewel.mod_vals.len() > 0u64 { fmt_num_compact(jewel.mod_vals[0]) } else { "50" }
+                lines.push("${v}% increased Effect of Jewel Socket Passive Skills containing Corrupted Rare Jewels")
+            } else {
+                let v = if jewel.mod_vals.len() > 0u64 { fmt_num_compact(jewel.mod_vals[0]) } else { "50" }
+                lines.push("${v}% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels")
+            }
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .HeroicTragedy => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Heroic Tragedy")
+            lines.push("Timeless Jewel")
+            lines.push("Item Level: 80")
+            lines.push("Radius: Very Large")
+            push_imps_section(mut lines, imps.view_of())
+            let leader = if jewel.name.is_empty() { "Vorana" } else { jewel.name.clone() }
+            let sbuf = std.bytes.Bytes.with_capacity(64u64)
+            sbuf.push_str("Remembrancing ")
+            sbuf.push_i64(jewel.seed.to_i64())
+            sbuf.push_str(" songworthy deeds by the line of ")
+            sbuf.push_str(leader)
+            lines.push(sbuf.to_str() ?? "Remembrancing 0 songworthy deeds")
+            lines.push("Passives in radius are Conquered by the Kalguur")
+            lines.push("Historic")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .UndyingHate => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Undying Hate")
+            lines.push("Timeless Jewel")
+            lines.push("Item Level: 80")
+            lines.push("Radius: Very Large")
+            push_imps_section(mut lines, imps.view_of())
+            let leader = if jewel.name.is_empty() { "Amanamu" } else { jewel.name.clone() }
+            let sbuf = std.bytes.Bytes.with_capacity(64u64)
+            sbuf.push_str("Glorifying the defilement of ")
+            sbuf.push_i64(jewel.seed.to_i64())
+            sbuf.push_str(" souls in tribute to ")
+            sbuf.push_str(leader)
+            lines.push(sbuf.to_str() ?? "Glorifying the defilement of 0 souls")
+            lines.push("Passives in radius are Conquered by the Abyssals")
+            let mcount = jewel.mod_keys.len()
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_rare_mod_line(k, v))
+            }
+            lines.push("Desecration makes this item unstable")
+            lines.push("Historic")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .Voices => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Voices")
+            lines.push("Sapphire")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            let scount = if jewel.level_bonus > 0i32 { jewel.level_bonus } else { 3i32 }
+            let vbuf = std.bytes.Bytes.with_capacity(48u64)
+            vbuf.push_str("Allocates ")
+            vbuf.push_i64(scount.to_i64())
+            vbuf.push_str(" Sinister Jewel sockets")
+            lines.push(vbuf.to_str() ?? "Allocates 3 Sinister Jewel sockets")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .SplitPersonality => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Split Personality")
+            lines.push("Ruby")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            let cls = if jewel.skill_name.is_empty() { "Duelist" } else { jewel.skill_name.clone() }
+            lines.push("Can Allocate Passive Skills from the ${cls}'s starting point")
+            lines.push("Limited to: 1")
+            lines.push("Corrupted")
+        }
+        .PaleSovereignsDemand => {
+            lines.push("Rarity: UNIQUE")
+            lines.push("Pale Sovereign's Demand")
+            lines.push("Diamond")
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            for aff in jewel.notables {
+                lines.push("Grants ${aff}")
+            }
+            lines.push("Limited to: 1")
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+        .StandardRare => {
+            let base = if jewel.base_name.is_empty() { "Emerald" } else { jewel.base_name.clone() }
+            let mcount = jewel.mod_keys.len()
+            let is_magic = jewel.is_corrupted && mcount <= 2u64
+            lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
+            lines.push("${rare_name_prefix} ${base}")
+            lines.push(base)
+            lines.push("Item Level: 80")
+            push_imps_section(mut lines, imps.view_of())
+            for i in 0u64..mcount {
+                let k = jewel.mod_keys[i].clone()
+                let v = if i < jewel.mod_vals.len() { jewel.mod_vals[i] } else { 0.0 }
+                lines.push(format_rare_mod_line(k, v))
+            }
+            if has_imp || jewel.is_corrupted { lines.push("Corrupted") }
+        }
+    }
+
+    std.text.join(lines, "\n")
+}
+
+pub fn format_build_jewel_note(
+    jewel: sebbuild.poe_types.JewelRecord,
+    rare_name_prefix: str,
+    locale: sebbuild.poe_types.ExportLocale,
+    dict: ZhTwDict,
+) -> (Option<str>, str) {
+    let pob_lines = format_pob2_jewel(jewel, rare_name_prefix).lines()
+    if pob_lines.len() < 3u64 {
+        return (.None, "")
+    }
+    let rarity = pob_lines[0].replace("Rarity: ", "").trim()
+    let name = pob_lines[1].trim()
+    let base = pob_lines[2].trim()
+    let imp_idx = 0u64
+    let n = pob_lines.len()
+    for i in 0u64..n {
+        if pob_lines[i].starts_with("Implicits:") {
+            imp_idx = i
+            break
+        }
+    }
+    let body = Vec.new<str>()
+    for i in (imp_idx + 1u64)..n {
+        let ln = pob_lines[i].clone()
+        if !ln.starts_with("Limited to:") {
+            let translated = if locale == .ZhTw {
+                dict.loc_via_mod_templates(ln) ?? ln
+            } else {
+                ln
+            }
+            body.push(translated)
+        }
+    }
+    let is_unique = rarity == "UNIQUE"
+    let disp_name = if is_unique { dict.loc_unique(name, locale) } else { name.clone() }
+    let disp_base = dict.loc_base(base, locale)
+    let u_lbl = if locale == .ZhTw { "傳奇珠寶：" } else { "UNIQUE JEWEL:" }
+    let r_lbl = if locale == .ZhTw { "珠寶：" } else { "JEWEL:" }
+    let header = if is_unique {
+        "<orange>{${u_lbl}} ${disp_name} (${disp_base})"
+    } else {
+        "<green>{${r_lbl}} ${disp_name} (${disp_base})"
+    }
+    let uname: Option<str> = if is_unique { .Some(name) } else { .None }
+    if body.len() > 0u64 {
+        (uname, "${header}\n${std.text.join(body, "\n")}")
+    } else {
+        (uname, header)
+    }
+}
+
+pub fn item_slot_tooltip(
+    it: sebbuild.poe_types.LiteralItem,
+    base_implicits: [str],
+    locale: sebbuild.poe_types.ExportLocale,
+    dict: ZhTwDict,
+) -> str {
+    let raw_imps = Vec.new<str>()
+    if it.implicit_lines_override.len() > 0u64 {
+        for ln in it.implicit_lines_override { raw_imps.push(ln.clone()) }
+    } else {
+        for ln in base_implicits { raw_imps.push(ln.clone()) }
+    }
+    for c_imp in it.corrupted_implicit_lines {
+        let c_clean = c_imp.trim()
+        if !c_clean.is_empty() && !raw_imps.contains(c_clean) {
+            raw_imps.push(c_clean)
+        }
+    }
+
+    let trailing = Vec.new<str>()
+    let lines_exp = Vec.new<str>()
+
+    for affix in it.affixes {
+        let aff_lines = affix.text.lines()
+        for raw_ln in aff_lines {
+            let clean = raw_ln.trim()
+            if clean.is_empty() || is_hidden_datamine_line(clean) { continue }
+            if clean == "Corrupted" || clean == "Sanctified" {
+                push_unique_str(mut trailing, clean)
+                continue
+            }
+            let has_des = affix.is_desecrated || clean.starts_with("{desecrated}")
+            let stripped = if clean.starts_with("{desecrated}") {
+                clean[12u64..clean.len()].trim()
+            } else {
+                clean
+            }
+            if stripped == "Corrupted" || stripped == "Sanctified" {
+                push_unique_str(mut trailing, stripped)
+                continue
+            }
+            let loc = if locale == .ZhTw { dict.loc_via_mod_templates(stripped) ?? stripped } else { stripped }
+            if has_des {
+                let dtag = if locale == .ZhTw { "{褻瀆}" } else { "{desecrated}" }
+                lines_exp.push(if loc.starts_with(dtag) { loc } else { "${dtag}${loc}" })
+            } else {
+                lines_exp.push(loc)
+            }
+        }
+    }
+    for raw_ln in it.unique_lines {
+        let clean = raw_ln.trim()
+        if clean.is_empty() || is_hidden_datamine_line(clean) { continue }
+        if clean == "Corrupted" || clean == "Sanctified" {
+            push_unique_str(mut trailing, clean)
+            continue
+        }
+        let loc = if locale == .ZhTw { dict.loc_via_mod_templates(clean) ?? clean } else { clean }
+        lines_exp.push(loc)
+    }
+    if it.corrupted { push_unique_str(mut trailing, "Corrupted") }
+    if it.is_sanctified { push_unique_str(mut trailing, "Sanctified") }
+
+    let parts = Vec.new<str>()
+    let is_unique = it.rarity == .Unique
+    if locale == .ZhTw {
+        let disp = if is_unique { dict.loc_unique(it.name, locale) } else { dict.loc_base(it.base_name, locale) }
+        let hdr = if is_unique {
+            "<orange>{傳奇：}${disp}"
+        } else {
+            let ib = std.bytes.Bytes.with_capacity(16u64)
+            ib.push_i64(it.ilvl.to_i64())
+            "<green>{基底：}${disp}（物品等級 ${ib.to_str() ?? "1"}）"
+        }
+        parts.push(hdr)
+    } else {
+        let hdr = if is_unique {
+            "<orange>{Unique:} ${it.name} (${it.base_name})"
+        } else {
+            let ib = std.bytes.Bytes.with_capacity(16u64)
+            ib.push_i64(it.ilvl.to_i64())
+            "<green>{Base:} ${it.base_name} (iLvl ${ib.to_str() ?? "1"})"
+        }
+        parts.push(hdr)
+    }
+    for ln in raw_imps {
+        let loc = if locale == .ZhTw { dict.loc_via_mod_templates(ln) ?? ln.clone() } else { ln.clone() }
+        parts.push(loc)
+    }
+    for ln in lines_exp { parts.push(ln.clone()) }
+    if !it.anoint_name.is_empty() {
+        if locale == .ZhTw {
+            parts.push("塗油：${dict.loc_anoint(it.anoint_name, locale)}")
+        } else {
+            parts.push("Anoint: ${it.anoint_name}")
+        }
+    }
+    if it.augments.len() > 0u64 {
+        let al = Vec.new<str>()
+        for a in it.augments {
+            al.push(if locale == .ZhTw { dict.loc_rune(a, locale) } else { a.clone() })
+        }
+        if locale == .ZhTw {
+            parts.push("符文：${std.text.join(al, "、")}")
+        } else {
+            parts.push("Runes: ${std.text.join(al, ", ")}")
+        }
+    }
+    for t in trailing {
+        if locale == .ZhTw {
+            parts.push(if t == "Corrupted" { "已汙染" } else if t == "Sanctified" { "已聖化" } else { t.clone() })
+        } else {
+            parts.push(t.clone())
+        }
+    }
+    std.text.join(parts, "\n")
+}

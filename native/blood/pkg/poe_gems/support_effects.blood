@@ -1,0 +1,902 @@
+// Deterministic compiler for all PoE2 1.0.1 Support Gems from supports_1.0.1.json.
+// Ports src/sebbuild_poe2/unified/support_effects_101.py with Priority-1 unit conversions
+// and bugfixes:
+//   - FIX W06 Bug #1: reservation_multiplier_pct defaults to 100 when omitted/null.
+//   - FIX W14 Bug #1: support_additional_fissures_damage_+%_final routes to global more_damage
+//     (not hit-only), per supports_1.0.1.json ("Supported Skills deal 20%/40% less Damage").
+namespace sebbuild.poe_gems
+
+
+// Bitmask flags for SupportMechParams.flags (avoids allocating a string map per support).
+pub const SMFLAG_CANNOT_CRIT: u64 = 1u64 << 0u64
+pub const SMFLAG_CANNOT_FREEZE: u64 = 1u64 << 1u64
+pub const SMFLAG_CANNOT_IGNITE: u64 = 1u64 << 2u64
+pub const SMFLAG_CANNOT_SHOCK: u64 = 1u64 << 3u64
+pub const SMFLAG_CANNOT_BLEED: u64 = 1u64 << 4u64
+pub const SMFLAG_CANNOT_POISON: u64 = 1u64 << 5u64
+pub const SMFLAG_CANNOT_EXTRACT_IMPALE: u64 = 1u64 << 6u64
+pub const SMFLAG_CAN_PIN: u64 = 1u64 << 7u64
+pub const SMFLAG_NO_ELE_DMG: u64 = 1u64 << 8u64
+pub const SMFLAG_NO_CHAOS_DMG: u64 = 1u64 << 9u64
+pub const SMFLAG_MINIONS_GIGANTIC: u64 = 1u64 << 10u64
+pub const SMFLAG_ARMOUR_BREAK_COLD: u64 = 1u64 << 11u64
+pub const SMFLAG_REFLECT_SHOCK_SELF: u64 = 1u64 << 12u64
+pub const SMFLAG_CANNOT_BREAK_ARMOUR: u64 = 1u64 << 13u64
+pub const SMFLAG_CANNOT_PIN: u64 = 1u64 << 14u64
+pub const SMFLAG_CANNOT_BLIND: u64 = 1u64 << 15u64
+pub const SMFLAG_PROJECTILES_FORK: u64 = 1u64 << 16u64
+pub const SMFLAG_ALWAYS_PIERCE: u64 = 1u64 << 17u64
+pub const SMFLAG_PROJECTILES_NOVA: u64 = 1u64 << 18u64
+pub const SMFLAG_STRIKES_ANCESTRAL: u64 = 1u64 << 19u64
+pub const SMFLAG_GRENADES_STOP: u64 = 1u64 << 20u64
+pub const SMFLAG_FINAL_STRIKE_ANCESTRAL: u64 = 1u64 << 21u64
+pub const SMFLAG_ZERO_PROJ_DMG: u64 = 1u64 << 22u64
+pub const SMFLAG_ZERO_MELEE_DMG: u64 = 1u64 << 23u64
+pub const SMFLAG_SPELL_HIT_ONLY: u64 = 1u64 << 24u64
+pub const SMFLAG_CANNOT_GEN_FRENZY: u64 = 1u64 << 25u64
+pub const SMFLAG_STOICISM_RESETS: u64 = 1u64 << 26u64
+pub const SMFLAG_BANNER_PLACED_ONLY: u64 = 1u64 << 27u64
+pub const SMFLAG_FRAG_RANDOM_SPREAD: u64 = 1u64 << 28u64
+pub const SMFLAG_GAS_CLOUD_RESIDUE: u64 = 1u64 << 29u64
+pub const SMFLAG_CANNOT_RELOAD: u64 = 1u64 << 30u64
+pub const SMFLAG_HAS_SIM_MP: u64 = 1u64 << 31u64
+
+pub struct SupportMechParams {
+    pub flags: u64 = 0u64,
+    pub more_spell_dmg: f64 = 1.0,
+    pub more_proj_dmg: f64 = 1.0,
+    pub more_ele_attack: f64 = 1.0,
+    pub more_dot_dmg: f64 = 1.0,
+    pub more_ailment_mag: f64 = 1.0,
+    pub more_poison_mag: f64 = 1.0,
+    pub more_ignite_mag: f64 = 1.0,
+    pub more_shock_mag: f64 = 1.0,
+    pub inc_shock_mag: f64 = 0.0,
+    pub more_minion_dmg: f64 = 1.0,
+    pub more_minion_life: f64 = 1.0,
+    pub minion_size_inc: f64 = 0.0,
+    pub minion_self_burn_life_pct_per_s: f64 = 0.0,
+    pub minion_non_command_more_dmg: f64 = 1.0,
+    pub command_skill_cdr_inc: f64 = 0.0,
+    pub command_skill_more_dmg: f64 = 1.0,
+    pub inc_cast_speed: f64 = 0.0,
+    pub more_skill_speed: f64 = 1.0,
+    pub inc_duration: f64 = 0.0,
+    pub inc_cdr: f64 = 0.0,
+    pub more_cdr: f64 = 1.0,
+    pub inc_crit_chance: f64 = 0.0,
+    pub inc_curse_effect: f64 = 0.0,
+    pub pen_ele_res: f64 = 0.0,
+    pub gain_extra_chaos: f64 = 0.0,
+    pub extra_projectiles: i32 = 0i32,
+    pub extra_chains: i32 = 0i32,
+    pub inc_proj_speed: f64 = 0.0,
+    pub more_proj_speed: f64 = 1.0,
+    pub more_armour_break: f64 = 1.0,
+    pub gem_lv_bonus: i32 = 0i32,
+    pub phys_life_leech_pct: f64 = 0.0,
+    pub phys_mana_leech_pct: f64 = 0.0,
+    pub remnant_pickup_inc: f64 = 0.0,
+    pub remnant_effect_inc: f64 = 0.0,
+    pub combo_cost: i32 = 0i32,
+    pub combo_finisher_more: f64 = 1.0,
+    pub more_vs_bleeding: f64 = 0.0,
+    pub additional_fissures: i32 = 0i32,
+    pub cooldown_s: f64 = 0.0,
+    pub stoicism_more_dmg_per_s: f64 = 0.0,
+    pub stoicism_more_dmg_cap: f64 = 0.0,
+    pub grenade_more_dmg_per_s_stationary: f64 = 0.0,
+    pub grenade_more_dmg_stationary_cap: f64 = 0.0,
+    pub reload_speed_more: f64 = 1.0,
+    pub cadence_more_as_per_stack: f64 = 0.0,
+    pub cadence_max_stacks: i32 = 0i32,
+    pub cadence_lockout_s: f64 = 0.0,
+    pub unusable_until_moved_m: f64 = 0.0,
+    pub no_collide_within_m: f64 = 0.0,
+    pub extra_es_cost_pct_of_mana: f64 = 0.0,
+    pub sacrifice_life_pct_on_use: f64 = 0.0,
+    pub spell_echo_cascades: i32 = 0i32,
+    pub unleash_max_seals: i32 = 0i32,
+    pub unleash_repeats_per_seal: i32 = 0i32,
+    pub dauntless_stationary_req_s: f64 = 0.0,
+    pub dauntless_more_dmg_per_250ms: f64 = 0.0,
+    pub dauntless_more_dmg_cap: f64 = 0.0,
+    pub clash_more_vs_higher: f64 = 0.0,
+    pub clash_more_vs_lower: f64 = 0.0,
+    pub charged_shots_every_n: i32 = 0i32,
+    pub retaliate_more_atk_dmg: f64 = 0.0,
+    pub exploit_weakness_more_dmg: f64 = 0.0,
+    pub overpowering_fury_extra_phys: f64 = 0.0,
+    pub overpowering_fury_dur_s: f64 = 0.0,
+    pub bleed_duration_inc: f64 = 0.0,
+    pub break_armour_pct_on_freeze_or_electrocute: f64 = 0.0,
+    pub more_dmg_per_distinct_command: f64 = 0.0,
+    pub repeat_interval_s: f64 = 0.0,
+    pub gas_cloud_poison_mag_mult: f64 = 1.0,
+    pub more_spell_dmg_above_90pct_mana: f64 = 0.0,
+    pub mana_cost_efficiency_inc: f64 = 0.0,
+    pub more_accuracy: f64 = 0.0,
+    pub more_crit_dmg_bonus: f64 = 0.0,
+    pub curse_delay_mult: f64 = 1.0,
+    pub bleed_chance_pct: f64 = 0.0,
+    pub poison_chance_pct: f64 = 0.0,
+    pub ignite_faster_pct: f64 = 0.0,
+    pub ward_cost_pct_of_cost: f64 = 0.0,
+    pub ward_cost_flat: f64 = 0.0,
+    pub ward_cost_max_pct: f64 = 0.0,
+    pub added_phys_pct_ward_cost: f64 = 0.0,
+    pub added_cold_pct_ward_cost: f64 = 0.0,
+    pub extra_cooldown_uses: i32 = 0i32,
+    pub more_attack_per_ele_ailment: f64 = 0.0,
+    pub trigger_dmg_mult_lo: f64 = 1.0,
+    pub trigger_dmg_mult_hi: f64 = 1.0,
+    pub distance_more_dmg_max: f64 = 0.0,
+    pub proj_hit_buff_more_melee: f64 = 0.0,
+    pub melee_hit_buff_more_proj: f64 = 0.0,
+    pub banner_exposure_per_1000_armour_pct: f64 = 0.0,
+    pub banner_exposure_cap_pct: f64 = 0.0,
+    pub raw_param_count: u16 = 0u16,
+    pub ggpk_flag_count: u16 = 0u16,
+}
+
+pub fn SupportMechParams.has_flag(m: SupportMechParams, flag: u64) -> bool {
+    (m.flags & flag) != 0u64
+}
+
+// Intermediate parsed record before SkillTypeRegistry / FamilyRegistry indexing.
+pub struct RawCompiledSupport {
+    pub effect: sebbuild.poe_types.SupportEffect,
+    pub mech: SupportMechParams,
+    pub require_skill_types: Vec<str>,
+    pub exclude_skill_types: Vec<str>,
+    pub add_skill_types: Vec<str>,
+    pub raw_families: Vec<str>,
+    pub all_metadata_ids: Vec<str>,
+    pub supported_skills: Vec<str>,
+    pub ignore_minion_types: bool,
+}
+
+fn mul_pct(cur: f64, pct: f64) -> f64 {
+    let factor: f64 = 1.0 + pct / 100.0
+    let clamped: f64 = if factor > 0.0 { factor } else { 0.0 }
+    cur * clamped
+}
+
+fn round6(x: f64) -> f64 {
+    sebbuild.poe_types.lua_round_dec(x, 6i32)
+}
+
+fn is_global_more_dmg_key(key: str) -> bool {
+    match key {
+        // FIX W14 Bug #1: Upheaval (-20%) & Seismic Upheaval (-40%) explicits state
+        // "Supported Skills deal 20%/40% less Damage" (global, NOT hit-only).
+        "support_additional_fissures_damage_+%_final" => true,
+        "support_ancestral_call_damage_+%_final" => true,
+        "support_auto_shotgun_damage_+%_final" => true,
+        "support_deadly_heralds_damage_+%_final" => true,
+        "support_decay_damage_+%_final" => true,
+        "support_deliberation_damage_+%_final" => true,
+        "support_echoing_cry_damage_+%_final" => true,
+        "support_faster_attacks_damage_+%_final" => true,
+        "support_hourglass_damage_+%_final" => true,
+        "support_multiple_damage_+%_final" => true,
+        "support_multithrow_damage_+%_final" => true,
+        "support_nova_projectiles_damage_+%_final" => true,
+        "support_overpower_damage_+%_final" => true,
+        "support_short_fuse_damage_+%_final" => true,
+        "support_spectral_arrows_damage_+%_final_with_non_spectral_projectiles" => true,
+        "support_spell_cascade_damage_+%_final" => true,
+        "support_zerphis_legacy_damage_+%_final" => true,
+        _ => false,
+    }
+}
+
+fn is_hit_only_more_dmg_key(key: str) -> bool {
+    match key {
+        "support_deadly_poison_hit_damage_+%_final" => true,
+        "support_deep_cuts_hit_damage_+%_final" => true,
+        "support_stronger_ignites_hit_damage_+%_final" => true,
+        "support_wall_fortress_hit_damage_+%_final" => true,
+        _ => false,
+    }
+}
+
+pub fn is_excluded_unobtainable_support(name: str) -> bool {
+    let nk = sebbuild.poe_types.norm_key(name)
+    nk == "brutus' brain" || nk == "catha's brilliance"
+}
+
+pub fn is_dnt_lineage_name(name: str) -> bool {
+    let nk = sebbuild.poe_types.norm_key(name)
+    nk == "atziri's call"
+        || nk == "dreamer's knell"
+        || nk == "styrn's anthem"
+        || nk.contains("[dnt")
+}
+
+// Extract the first decimal number immediately following `prefix` inside `s`.
+fn extract_number_after(s: str, prefix: str) -> Option<f64> {
+    let idx = try { s.find(prefix)? } catch { std.NotFound { .. } => return .None }
+    let start = idx + prefix.len()
+    let n = s.len()
+    let pos = start
+    while pos < n {
+        let b = s.byte(pos)
+        if b == 32u8 || b == 9u8 {
+            pos = pos + 1u64
+        } else {
+            break
+        }
+    }
+    let num_start = pos
+    let seen_dot = false
+    while pos < n {
+        let b = s.byte(pos)
+        if b >= 48u8 && b <= 57u8 {
+            pos = pos + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+            pos = pos + 1u64
+        } else {
+            break
+        }
+    }
+    if pos == num_start { return .None }
+    let num_str = s[num_start..pos]
+    try { .Some(std.num.parse_f64(num_str)?) } catch { std.Malformed { .. } => .None }
+}
+
+// Extract the first decimal number immediately preceding `suffix` inside `s`.
+fn extract_number_before(s: str, suffix: str) -> Option<f64> {
+    let idx = try { s.find(suffix)? } catch { std.NotFound { .. } => return .None }
+    if idx == 0u64 { return .None }
+    let end = idx
+    let pos = end
+    while pos > 0u64 {
+        let b = s.byte(pos - 1u64)
+        if (b >= 48u8 && b <= 57u8) || b == 46u8 {
+            pos = pos - 1u64
+        } else {
+            break
+        }
+    }
+    if pos == end { return .None }
+    let num_str = s[pos..end]
+    try { .Some(std.num.parse_f64(num_str)?) } catch { std.Malformed { .. } => .None }
+}
+
+fn read_str_array(c: std.json.Cursor, key: str) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    let opt = c.opt_field(key)?
+    let .Some(arr) = opt else { return out }
+    if arr.kind()? != .Array { return out }
+    let iter = arr
+    while iter.next_elem()? is .Some(elem) {
+        if elem.kind()? == .Str {
+            out.push(elem.as_str()?)
+        }
+    }
+    out
+}
+
+fn push_stat(mut deltas: Vec<sebbuild.poe_types.StatDelta>, id: u16, val: f64) {
+    if val != 0.0 {
+        deltas.push(sebbuild.poe_types.StatDelta { id: id, val: round6(val) })
+    }
+}
+
+pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupport fails { std.json.Bad } {
+    let name = c.str_or("name", "")?
+    let is_lineage = c.bool_or("is_lineage", false)?
+    let raw_ob = c.bool_or("obtainable_in_101", true)?
+    let obtainable = raw_ob && !is_excluded_unobtainable_support(name)
+
+    let tier_u8: u8 = match c.opt_u64("tier")? {
+        .Some(v) => if v <= 255u64 { v.to_u8() } else { 255u8 },
+        .None => 0u8,
+    }
+    let req_lv_u8: u8 = match c.opt_u64("req_level")? {
+        .Some(v) => if v > 0u64 && v <= 255u64 { v.to_u8() } else if is_lineage { 65u8 } else { 1u8 },
+        .None => if is_lineage { 65u8 } else { 1u8 },
+    }
+    let cost_mult_pct: u16 = match c.opt_u64("cost_multiplier_pct")? {
+        .Some(v) => if v > 0u64 && v <= 65535u64 { v.to_u16() } else { 100u16 },
+        .None => 100u16,
+    }
+    // FIX W06 Bug #1: default reservation_multiplier_pct to 100 when omitted or null.
+    let res_mult_pct: u16 = match c.opt_u64("reservation_multiplier_pct")? {
+        .Some(v) => if v <= 65535u64 { v.to_u16() } else { 100u16 },
+        .None => 100u16,
+    }
+    let add_sp = c.u64_or("additional_reservation_spirit", 0u64)?
+    let res_sp = c.u64_or("reservation_spirit", 0u64)?
+    let total_sp = add_sp + res_sp
+    let add_spirit_u16: u16 = if total_sp <= 65535u64 { total_sp.to_u16() } else { 65535u16 }
+
+    let req_str_u8 = c.u64_or("support_req_str", 0u64)?.to_u8()
+    let req_dex_u8 = c.u64_or("support_req_dex", 0u64)?.to_u8()
+    let req_int_u8 = c.u64_or("support_req_int", 0u64)?.to_u8()
+    let ignore_minion_types = c.bool_or("ignore_minion_types", false)?
+    let cooldown_s: f64 = c.f64_or("cooldown_s", 0.0)?
+
+    let raw_families = read_str_array(c, "gem_families")?
+    let require_skill_types = read_str_array(c, "require_skill_types")?
+    let exclude_skill_types = read_str_array(c, "exclude_skill_types")?
+    let add_skill_types = read_str_array(c, "add_skill_types")?
+    let supported_skills = read_str_array(c, "supported_skills")?
+    let explicits = read_str_array(c, "explicits")?
+    let all_metadata_ids = read_str_array(c, "all_metadata_ids")?
+    let metadata_id = match c.opt_str("metadata_id")? {
+        .Some(m) => if !m.is_empty() { m } else if all_metadata_ids.len() > 0u64 { all_metadata_ids[0].clone() } else { "" },
+        .None => if all_metadata_ids.len() > 0u64 { all_metadata_ids[0].clone() } else { "" },
+    }
+    let ggpk_flags = read_str_array(c, "ggpk_stats")?
+
+    // Parse constant_stats array: [[key, val], ...]
+    let cs_keys = Vec.new<str>()
+    let cs_vals = Vec.new<f64>()
+    let has_seal_repeats = false
+    if c.opt_field("constant_stats")? is .Some(cs_arr) {
+        if cs_arr.kind()? == .Array {
+            let iter = cs_arr
+            while iter.next_elem()? is .Some(pair) {
+                if pair.kind()? == .Array {
+                    let p_iter = pair
+                    let k_opt = p_iter.next_elem()?
+                    let v_opt = p_iter.next_elem()?
+                    if k_opt is .Some(k_cur) {
+                        if v_opt is .Some(v_cur) {
+                            if k_cur.kind()? == .Str && v_cur.kind()? == .Number {
+                                let k = k_cur.as_str()?
+                                let v: f64 = v_cur.as_f64()?
+                                if k == "skill_rapid_fire_repeats_per_broken_seal" {
+                                    has_seal_repeats = true
+                                }
+                                cs_keys.push(k)
+                                cs_vals.push(v)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Typed accumulators
+    let more_damage: f64 = 1.0
+    let more_hit_dmg: f64 = 1.0
+    let more_attack_speed: f64 = 1.0
+    let more_cast_speed: f64 = 1.0
+    let more_crit_chance: f64 = 1.0
+    let more_aoe: f64 = 1.0
+    let more_duration: f64 = 1.0
+    let inc_as: f64 = 0.0
+    let inc_aoe: f64 = 0.0
+    let mech = SupportMechParams { cooldown_s: cooldown_s }
+    let has_sim_typed = false
+    let flags: u64 = 0u64
+
+    let n_cs = cs_keys.len()
+    mech.raw_param_count = if n_cs <= 65535u64 { n_cs.to_u16() } else { 65535u16 }
+    for idx in 0u64..n_cs {
+        let key = cs_keys[idx].clone()
+        let val: f64 = cs_vals[idx]
+        if is_global_more_dmg_key(key) {
+            if val != 0.0 {
+                more_damage = mul_pct(more_damage, val)
+                has_sim_typed = true
+            }
+        } else if is_hit_only_more_dmg_key(key) {
+            if val != 0.0 {
+                more_hit_dmg = mul_pct(more_hit_dmg, val)
+                has_sim_typed = true
+            }
+        } else if key == "support_controlled_destruction_spell_damage_+%_final" {
+            mech.more_spell_dmg = mul_pct(mech.more_spell_dmg, val)
+            flags = flags | SMFLAG_SPELL_HIT_ONLY
+            has_sim_typed = true
+        } else if key == "support_slow_cast_spell_damage_+%_final" {
+            mech.more_spell_dmg = mul_pct(mech.more_spell_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_deceleration_projectile_damage_+%_final" {
+            mech.more_proj_dmg = mul_pct(mech.more_proj_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_attack_skills_elemental_damage_+%_final" {
+            mech.more_ele_attack = mul_pct(mech.more_ele_attack, val)
+            has_sim_typed = true
+        } else if key == "support_acrimony_damage_over_time_+%_final"
+            || key == "support_derange_damage_over_time_+%_final"
+            || key == "support_rapid_decay_damage_over_time_+%_final"
+        {
+            mech.more_dot_dmg = mul_pct(mech.more_dot_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_swift_affliction_damaging_ailment_effect_+%_final" {
+            mech.more_ailment_mag = mul_pct(mech.more_ailment_mag, val)
+            has_sim_typed = true
+        } else if key == "support_deadly_poison_poison_effect_+%_final" {
+            mech.more_poison_mag = mul_pct(mech.more_poison_mag, val)
+            has_sim_typed = true
+        } else if key == "support_stronger_ignites_ignite_effect_+%_final"
+            || key == "support_scouring_flame_ignite_effect_+%_final"
+        {
+            mech.more_ignite_mag = mul_pct(mech.more_ignite_mag, val)
+            has_sim_typed = true
+        } else if key == "shock_effect_+%" {
+            mech.inc_shock_mag = mech.inc_shock_mag + val / 100.0
+            has_sim_typed = true
+        } else if key == "feeding_frenzy_minion_damage_+%_final"
+            || key == "support_meat_shield_minion_damage_+%_final"
+        {
+            mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, val)
+            has_sim_typed = true
+        } else if key == "support_trusty_companion_minion_life_+%_final" {
+            mech.more_minion_life = mul_pct(mech.more_minion_life, val)
+        } else if key == "support_minion_damage_with_non_command_skills_+%_final" {
+            let f: f64 = 1.0 + val / 100.0
+            mech.minion_non_command_more_dmg = if f > 0.0 { f } else { 0.0 }
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "minion_command_skill_cooldown_speed_+%" {
+            mech.command_skill_cdr_inc = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_command_skill_damage_+%_final" {
+            mech.command_skill_more_dmg = round6(1.0 + val / 100.0)
+        } else if key == "attack_speed_+%" {
+            inc_as = inc_as + val / 100.0
+            has_sim_typed = true
+        } else if key == "support_auto_shotgun_attack_speed_+%_final"
+            || key == "support_dual_cascade_aftershocks_attack_speed_+%_final"
+        {
+            more_attack_speed = mul_pct(more_attack_speed, val)
+            has_sim_typed = true
+        } else if key == "base_cast_speed_+%" {
+            mech.inc_cast_speed = mech.inc_cast_speed + val / 100.0
+            has_sim_typed = true
+        } else if key == "support_multicast_cast_speed_+%_final"
+            || key == "support_slow_cast_cast_speed_+%_final"
+        {
+            more_cast_speed = mul_pct(more_cast_speed, val)
+            has_sim_typed = true
+        } else if key == "support_scattershot_skill_speed_+%_final"
+            || key == "support_additional_fissures_skill_speed_+%_final"
+        {
+            mech.more_skill_speed = mul_pct(mech.more_skill_speed, val)
+            has_sim_typed = true
+        } else if key == "base_skill_area_of_effect_+%"
+            || key == "support_zerphis_legacy_area_of_effect_+%"
+        {
+            inc_aoe = inc_aoe + val / 100.0
+            has_sim_typed = true
+        } else if key == "support_corrupting_cry_area_of_effect_+%_final"
+            || key == "support_echoing_cry_area_of_effect_+%_final"
+            || key == "support_spell_cascade_area_of_effect_+%_final"
+            || key == "support_upheaval_area_of_effect_+%_final"
+            || key == "support_approaching_storms_area_of_effect_+%_final"
+        {
+            more_aoe = mul_pct(more_aoe, val)
+            has_sim_typed = true
+        } else if key == "support_chaotic_assassination_skill_effect_duration_+%_final"
+            || key == "support_impending_doom_curse_duration_+%_final"
+            || key == "support_reduced_duration_skill_effect_duration_+%_final"
+            || key == "support_swift_affliction_skill_effect_and_damaging_ailment_duration_+%_final"
+        {
+            more_duration = mul_pct(more_duration, val)
+            has_sim_typed = true
+        } else if key == "base_cooldown_speed_+%"
+            || key == "support_cooldown_reduction_cooldown_recovery_+%"
+        {
+            mech.inc_cdr = mech.inc_cdr + val / 100.0
+            has_sim_typed = true
+        } else if key == "base_cooldown_speed_+%_final" {
+            mech.more_cdr = mul_pct(mech.more_cdr, val)
+            has_sim_typed = true
+        } else if key == "support_crit_cooldown_crit_chance_+%_final" {
+            more_crit_chance = mul_pct(more_crit_chance, val)
+            has_sim_typed = true
+        } else if key == "curse_effect_+%" {
+            mech.inc_curse_effect = mech.inc_curse_effect + val / 100.0
+            has_sim_typed = true
+        } else if key == "base_penetrate_elemental_resistances_%" {
+            mech.pen_ele_res = mech.pen_ele_res + val / 100.0
+            has_sim_typed = true
+        } else if key == "non_skill_base_all_damage_%_to_gain_as_chaos" {
+            mech.gain_extra_chaos = mech.gain_extra_chaos + val / 100.0
+            has_sim_typed = true
+        } else if key == "number_of_additional_projectiles" {
+            mech.extra_projectiles = mech.extra_projectiles + sebbuild.poe_types.lua_round(val).to_i32()
+            has_sim_typed = true
+        } else if key == "number_of_chains" {
+            mech.extra_chains = mech.extra_chains + sebbuild.poe_types.lua_round(val).to_i32()
+            has_sim_typed = true
+        } else if key == "base_projectile_speed_+%" {
+            mech.inc_proj_speed = mech.inc_proj_speed + val / 100.0
+        } else if key == "support_slower_projectiles_projectile_speed_+%_final" {
+            mech.more_proj_speed = mul_pct(mech.more_proj_speed, val)
+        } else if key == "support_increased_armour_break_armour_break_amount_+%_final" {
+            mech.more_armour_break = mul_pct(mech.more_armour_break, val)
+            has_sim_typed = true
+        } else if key == "supported_active_skill_gem_level_+"
+            || key == "supported_chaos_skill_gem_level_+"
+            || key == "supported_cold_skill_gem_level_+"
+            || key == "supported_fire_skill_gem_level_+"
+            || key == "supported_lightning_skill_gem_level_+"
+            || key == "supported_minion_skill_gem_level_+"
+            || key == "supported_physical_skill_gem_level_+"
+        {
+            mech.gem_lv_bonus = mech.gem_lv_bonus + sebbuild.poe_types.lua_round(val).to_i32()
+            has_sim_typed = true
+        } else if key == "base_life_leech_from_physical_attack_damage_permyriad" {
+            // Unit conversion: permyriad -> percent (/ 100.0)
+            mech.phys_life_leech_pct = mech.phys_life_leech_pct + val / 100.0
+            has_sim_typed = true
+        } else if key == "base_mana_leech_from_physical_attack_damage_permyriad" {
+            // Unit conversion: permyriad -> percent (/ 100.0)
+            mech.phys_mana_leech_pct = mech.phys_mana_leech_pct + val / 100.0
+            has_sim_typed = true
+        } else if key == "remnant_pickup_range_+%" {
+            mech.remnant_pickup_inc = mech.remnant_pickup_inc + val / 100.0
+            has_sim_typed = true
+        } else if key == "remnant_effect_+%" {
+            mech.remnant_effect_inc = mech.remnant_effect_inc + val / 100.0
+            has_sim_typed = true
+        } else if key == "support_combo_finisher_required_number_of_combo_stacks" {
+            let v = sebbuild.poe_types.lua_round(val).to_i32()
+            if v > mech.combo_cost { mech.combo_cost = v }
+            has_sim_typed = true
+        } else if key == "support_combo_finisher_damage_+%_final" {
+            mech.combo_finisher_more = mul_pct(mech.combo_finisher_more, val)
+            has_sim_typed = true
+        } else if key == "support_bloodlust_melee_physical_damage_+%_final_vs_bleeding_enemies" {
+            mech.more_vs_bleeding = (1.0 + mech.more_vs_bleeding) * (1.0 + val / 100.0) - 1.0
+            has_sim_typed = true
+        } else if key == "base_number_of_additional_fissures" {
+            mech.additional_fissures = sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "minion_fire_damage_%_of_maximum_life_taken_per_minute" {
+            // Unit conversion: per_minute -> per_s (/ 60.0)
+            mech.minion_self_burn_life_pct_per_s = round6(val / 60.0)
+        } else if key == "support_no_fear_damage_+%_final_per_second_up_to_30%" {
+            // PoE2 1.0.0: explicit cap is 20% (not legacy internal stat key 30%).
+            let cap_pct: f64 = 20.0
+            for ex in explicits {
+                if extract_number_after(ex, "up to ") is .Some(v) {
+                    cap_pct = v
+                    break
+                }
+            }
+            mech.stoicism_more_dmg_per_s = val / 100.0
+            mech.stoicism_more_dmg_cap = cap_pct / 100.0
+            flags = flags | SMFLAG_STOICISM_RESETS | SMFLAG_HAS_SIM_MP
+        } else if key == "grenade_hit_damage_+%_final_per_500_ms_stopped_up_to_cap" {
+            // PoE2 1.0.0: Adhesive Grenades II is 10% more Damage per SECOND stationary.
+            mech.grenade_more_dmg_per_s_stationary = val / 100.0
+        } else if key == "grenade_hit_damage_+%_final_per_500_ms_stopped_cap" {
+            mech.grenade_more_dmg_stationary_cap = val / 100.0
+        } else if key == "support_measured_speed_attack_speed_+%_final_per_stack" {
+            mech.cadence_more_as_per_stack = val / 100.0
+        } else if key == "support_measured_speed_maximum_stacks" {
+            mech.cadence_max_stacks = sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_measured_speed_disabled_ms" {
+            // Unit conversion: ms -> s (/ 1000.0)
+            mech.cadence_lockout_s = round6(val / 1000.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "skill_unusable_until_moved_X_distance" {
+            // Unit conversion: dm -> m (/ 10.0)
+            mech.unusable_until_moved_m = round6(val / 10.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "enemies_within_x_units_avoid_your_projectiles" {
+            // Unit conversion: dm -> m (/ 10.0)
+            mech.no_collide_within_m = round6(val / 10.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_skill_gain_es_cost_%_of_mana_cost" {
+            mech.extra_es_cost_pct_of_mana = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "sacrifice_%_life_on_skill_use" {
+            mech.sacrifice_life_pct_on_use = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_spell_echo_number_of_echo_cascades" {
+            mech.spell_echo_cascades = sebbuild.poe_types.lua_round(val).to_i32()
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_tempered_valour_banner_applies_%_elemental_exposure_per_1000_armour" {
+            let cap_val: f64 = 50.0
+            for ex in explicits {
+                if extract_number_after(ex, "up to a maximum of ") is .Some(v) {
+                    cap_val = v
+                    break
+                }
+            }
+            mech.banner_exposure_per_1000_armour_pct = val
+            mech.banner_exposure_cap_pct = cap_val
+            flags = flags | SMFLAG_BANNER_PLACED_ONLY | SMFLAG_HAS_SIM_MP
+        } else if key == "support_advancing_assault_projectile_damage_+%_final" {
+            if val <= -100.0 { flags = flags | SMFLAG_ZERO_PROJ_DMG | SMFLAG_HAS_SIM_MP }
+        } else if key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_4_seconds"
+            || key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_8_seconds"
+        {
+            mech.proj_hit_buff_more_melee = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_retreating_assault_melee_damage_+%_final" {
+            if val <= -100.0 { flags = flags | SMFLAG_ZERO_MELEE_DMG | SMFLAG_HAS_SIM_MP }
+        } else if key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_4_seconds"
+            || key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds"
+        {
+            mech.melee_hit_buff_more_proj = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_far_combat_attack_damage_+%_final_from_distance" {
+            mech.distance_more_dmg_max = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_elemental_armament_attack_damage_+%_final_per_elemental_ailment_on_target" {
+            mech.more_attack_per_ele_ailment = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_randomise_lower_damage_+%_final" {
+            mech.trigger_dmg_mult_lo = round6(1.0 + val / 100.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_randomise_higher_damage_+%_final" {
+            mech.trigger_dmg_mult_hi = round6(1.0 + val / 100.0)
+        } else if key == "support_spell_damage_+%_final_while_above_90%_maximum_mana" {
+            mech.more_spell_dmg_above_90pct_mana = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_mana_cost_efficiency_+%" {
+            mech.mana_cost_efficiency_inc = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_additional_accurary_rating_+%_final" {
+            mech.more_accuracy = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_overextend_critical_strike_multiplier_+%_final" {
+            mech.more_crit_dmg_bonus = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_focus_curse_curse_delay_+%_final"
+            || key == "support_ritual_curse_curse_delay_+%_final"
+        {
+            mech.curse_delay_mult = round6(1.0 + val / 100.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_chance_to_inflict_bleeding_%" {
+            mech.bleed_chance_pct = val
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_chance_to_poison_on_hit_%" {
+            mech.poison_chance_pct = val
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "faster_burn_%" {
+            mech.ignite_faster_pct = val
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_hourglass_display_cooldown_time_ms" {
+            if mech.cooldown_s <= 0.0 {
+                mech.cooldown_s = round6(val / 1000.0)
+            }
+        } else if key == "support_double_barrel_crossbow_reload_speed_-%_final" {
+            // Double Barrel reload inversion: positive val (30/20) = 30%/20% LESS reload speed (0.70/0.80).
+            let mult: f64 = 1.0 - val / 100.0
+            mech.reload_speed_more = round6(if mult > 0.0 { mult } else { 0.0 })
+        } else if key == "base_skill_ward_cost_as_%_of_life_and_mana_cost" {
+            mech.ward_cost_pct_of_cost = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_ward_cost_+" {
+            mech.ward_cost_flat = val
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_ward_cost_+_%_of_maximum_ward" {
+            mech.ward_cost_max_pct = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "added_physical_damage_%_ward_cost" {
+            mech.added_phys_pct_ward_cost = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "added_cold_damage_%_ward_cost" {
+            mech.added_cold_pct_ward_cost = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "added_cooldown_count_if_not_instant"
+            || key == "base_added_cooldown_count"
+        {
+            mech.extra_cooldown_uses = mech.extra_cooldown_uses + sebbuild.poe_types.lua_round(val).to_i32()
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "base_maximum_seals_for_skill" && has_seal_repeats {
+            mech.unleash_max_seals = sebbuild.poe_types.lua_round(val).to_i32()
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "skill_rapid_fire_repeats_per_broken_seal" {
+            mech.unleash_repeats_per_seal = sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "skill_cannot_be_used_unless_stationary_for_X_ms" {
+            mech.dauntless_stationary_req_s = round6(val / 1000.0)
+        } else if key == "support_unmoving_damage_+%_final_per_250_ms_stationary" {
+            mech.dauntless_more_dmg_per_250ms = val / 100.0
+        } else if key == "support_unmoving_damage_multiplier_cap" {
+            mech.dauntless_more_dmg_cap = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_melee_damage_+%_final_vs_higher_percent_life_target" {
+            mech.clash_more_vs_higher = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_melee_damage_+%_final_vs_lower_percent_life_target" {
+            mech.clash_more_vs_lower = val / 100.0
+        } else if key == "support_charged_shots_applies_every_X_shots" {
+            mech.charged_shots_every_n = sebbuild.poe_types.lua_round(val).to_i32()
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_max_attack_damage_+%_final_if_current_poise_is_nonzero" {
+            mech.retaliate_more_atk_dmg = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_gem_consume_enemy_fully_broken_armour_to_gain_damage_+%_final" {
+            mech.exploit_weakness_more_dmg = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_fury_buff_grant_%_added_physical_damage" {
+            mech.overpowering_fury_extra_phys = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_fury_base_buff_duration" {
+            mech.overpowering_fury_dur_s = round6(val / 1000.0)
+        } else if key == "base_bleed_duration_+%" {
+            mech.bleed_duration_inc = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_break_%_armour_on_freeze_or_electrocute" {
+            mech.break_armour_pct_on_freeze_or_electrocute = val
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_djinn_lineage_damage_+%_final_per_different_command_in_last_8_seconds" {
+            mech.more_dmg_per_distinct_command = val / 100.0
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "support_lundaras_gale_base_repeat_interval_ms" {
+            mech.repeat_interval_s = round6(val / 1000.0)
+            flags = flags | SMFLAG_HAS_SIM_MP
+        }
+    }
+
+    // Process ggpk_stats boolean flags.
+    mech.ggpk_flag_count = if ggpk_flags.len() <= 65535u64 { ggpk_flags.len().to_u16() } else { 65535u16 }
+    for g in ggpk_flags {
+        if g == "global_cannot_crit" {
+            flags = flags | SMFLAG_CANNOT_CRIT
+            has_sim_typed = true
+        } else if g == "never_freeze" {
+            flags = flags | SMFLAG_CANNOT_FREEZE
+            has_sim_typed = true
+        } else if g == "never_ignite" {
+            flags = flags | SMFLAG_CANNOT_IGNITE
+            has_sim_typed = true
+        } else if g == "never_shock" {
+            flags = flags | SMFLAG_CANNOT_SHOCK
+            has_sim_typed = true
+        } else if g == "cannot_inflict_elemental_ailments" || g == "active_skill_never_freeze_shock_ignite" {
+            flags = flags | SMFLAG_CANNOT_FREEZE | SMFLAG_CANNOT_IGNITE | SMFLAG_CANNOT_SHOCK
+            has_sim_typed = true
+        } else if g == "cannot_cause_bleeding" {
+            flags = flags | SMFLAG_CANNOT_BLEED
+            has_sim_typed = true
+        } else if g == "cannot_extract_impale" {
+            flags = flags | SMFLAG_CANNOT_EXTRACT_IMPALE
+            has_sim_typed = true
+        } else if g == "support_pin_physical_damage_can_pin" {
+            flags = flags | SMFLAG_CAN_PIN
+            has_sim_typed = true
+        } else if g == "deal_no_elemental_damage" {
+            flags = flags | SMFLAG_NO_ELE_DMG
+            has_sim_typed = true
+        } else if g == "base_deal_no_chaos_damage" {
+            flags = flags | SMFLAG_NO_CHAOS_DMG
+            has_sim_typed = true
+        } else if g == "skill_cannot_generate_frenzy_charges" {
+            flags = flags | SMFLAG_CANNOT_GEN_FRENZY
+        } else if g == "minions_are_gigantic" {
+            mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, 20.0)
+            mech.more_minion_life = mul_pct(mech.more_minion_life, 20.0)
+            mech.minion_size_inc = 0.20
+            flags = flags | SMFLAG_MINIONS_GIGANTIC
+            has_sim_typed = true
+        } else if g == "fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_damage" {
+            flags = flags | SMFLAG_ARMOUR_BREAK_COLD | SMFLAG_HAS_SIM_MP
+        } else if g == "shocks_reflected_to_self" {
+            flags = flags | SMFLAG_REFLECT_SHOCK_SELF | SMFLAG_HAS_SIM_MP
+        } else if g == "cannot_break_armour" {
+            flags = flags | SMFLAG_CANNOT_BREAK_ARMOUR | SMFLAG_HAS_SIM_MP
+        } else if g == "cannot_pin" {
+            flags = flags | SMFLAG_CANNOT_PIN
+        } else if g == "cannot_inflict_blind" {
+            flags = flags | SMFLAG_CANNOT_BLIND
+        } else if g == "projectiles_fork" {
+            flags = flags | SMFLAG_PROJECTILES_FORK | SMFLAG_HAS_SIM_MP
+        } else if g == "always_pierce" {
+            flags = flags | SMFLAG_ALWAYS_PIERCE
+        } else if g == "projectiles_nova" {
+            flags = flags | SMFLAG_PROJECTILES_NOVA
+        } else if g == "strikes_are_ancestrally_boosted" {
+            flags = flags | SMFLAG_STRIKES_ANCESTRAL
+        } else if g == "grenade_skill_does_not_bounce_off_ground" {
+            flags = flags | SMFLAG_GRENADES_STOP
+        } else if g == "final_strike_is_ancestrally_boosted" {
+            flags = flags | SMFLAG_FINAL_STRIKE_ANCESTRAL
+        } else if g == "cannot_reload" {
+            flags = flags | SMFLAG_CANNOT_RELOAD | SMFLAG_HAS_SIM_MP
+        }
+    }
+
+    // Explicit-only PoE2 1.0.1 supports (empty constant_stats in GGPK).
+    if name == "Toxic Residue" {
+        let mag: f64 = 15.0
+        for ex in explicits {
+            if extract_number_before(ex, "% more Magnitude") is .Some(v) {
+                mag = v
+                break
+            }
+        }
+        mech.gas_cloud_poison_mag_mult = round6(1.0 + mag / 100.0)
+        flags = flags | SMFLAG_GAS_CLOUD_RESIDUE | SMFLAG_HAS_SIM_MP
+    } else if name == "Scattered Fragments" {
+        let spd: f64 = 30.0
+        for ex in explicits {
+            if extract_number_before(ex, "% more Projectile speed") is .Some(v) {
+                spd = v
+                break
+            }
+        }
+        mech.more_proj_speed = mul_pct(mech.more_proj_speed, spd)
+        flags = flags | SMFLAG_FRAG_RANDOM_SPREAD
+    } else if name == "Hulking Minions" && (flags & SMFLAG_MINIONS_GIGANTIC) == 0u64 {
+        mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, 20.0)
+        mech.more_minion_life = mul_pct(mech.more_minion_life, 20.0)
+        mech.minion_size_inc = 0.20
+        flags = flags | SMFLAG_MINIONS_GIGANTIC
+        has_sim_typed = true
+    }
+
+    mech.flags = flags
+    let sim_modeled = has_sim_typed || (flags & SMFLAG_HAS_SIM_MP) != 0u64
+
+    // Populate dense StatDelta summary for downstream consumers.
+    let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
+    push_stat(mut deltas, sebbuild.poe_types.STAT_ATTACK_SPEED, inc_as * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_CAST_SPEED, mech.inc_cast_speed * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_INC_AOE, inc_aoe * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_CDR_INC, mech.inc_cdr * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_CURSE_MAG_INC, mech.inc_curse_effect * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_PEN_ELE, mech.pen_ele_res * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_CHAOS, mech.gain_extra_chaos * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_PROJ_SPEED_INC, mech.inc_proj_speed * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_ARMOUR_BREAK_INC, (mech.more_armour_break - 1.0) * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_SHOCK_MAG_INC, mech.inc_shock_mag * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC, mech.remnant_pickup_inc * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_REMNANT_EFFECT_INC, mech.remnant_effect_inc * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_BLEED_DURATION_INC, mech.bleed_duration_inc * 100.0)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_IGNITE_FASTER_PCT, mech.ignite_faster_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_BLEED_CHANCE_PCT, mech.bleed_chance_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_POISON_CHANCE_PCT, mech.poison_chance_pct)
+    push_stat(mut deltas, sebbuild.poe_types.STAT_ALL_GEM_LV, mech.gem_lv_bonus.to_f64())
+    push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_COOLDOWN_USES, mech.extra_cooldown_uses.to_f64())
+
+    let extra_phys_as: [f64; 5] = [0.0, 0.0, 0.0, 0.0, round6(mech.gain_extra_chaos)]
+    let eff = sebbuild.poe_types.SupportEffect {
+        id: id,
+        name: name,
+        name_zh_tw: "",
+        metadata_id: metadata_id,
+        tier: tier_u8,
+        req_level: req_lv_u8,
+        cost_mult_pct: cost_mult_pct,
+        reservation_mult_pct: res_mult_pct,
+        add_spirit: add_spirit_u16,
+        req_str: req_str_u8,
+        req_dex: req_dex_u8,
+        req_int: req_int_u8,
+        is_lineage: is_lineage,
+        obtainable_in_101: obtainable,
+        sim_modeled: sim_modeled,
+        family_ids: [0xFFFFu16, 0xFFFFu16],
+        family_count: 0u8,
+        more_damage: round6(more_damage),
+        more_hit_damage: round6(more_hit_dmg),
+        more_ailment_damage: round6(mech.more_ailment_mag),
+        more_attack_speed: round6(more_attack_speed),
+        more_cast_speed: round6(more_cast_speed),
+        more_crit_chance: round6(more_crit_chance),
+        more_crit_damage: round6(1.0 + mech.more_crit_dmg_bonus),
+        more_aoe: round6(more_aoe),
+        more_duration: round6(more_duration),
+        inc_damage: 0.0,
+        inc_attack_speed: round6(inc_as),
+        inc_aoe: round6(inc_aoe),
+        flat_crit_chance: 0.0,
+        extra_phys_as: extra_phys_as,
+        stat_deltas: deltas,
+    }
+
+    RawCompiledSupport {
+        effect: eff,
+        mech: mech,
+        require_skill_types: require_skill_types,
+        exclude_skill_types: exclude_skill_types,
+        add_skill_types: add_skill_types,
+        raw_families: raw_families,
+        all_metadata_ids: all_metadata_ids,
+        supported_skills: supported_skills,
+        ignore_minion_types: ignore_minion_types,
+    }
+}

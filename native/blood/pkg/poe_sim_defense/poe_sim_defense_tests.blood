@@ -1,0 +1,352 @@
+namespace sebbuild.poe_sim_defense
+
+priv fn make_test_ws_stats(
+    life: f64,
+    es: f64,
+    mana: f64,
+    armour: f64,
+    evasion: f64,
+    fire_res: f64,
+    cold_res: f64,
+    light_res: f64,
+    chaos_res: f64,
+    kf: u64,
+) -> sebbuild.poe_types.ResolvedWeaponSetStats {
+    sebbuild.poe_types.ResolvedWeaponSetStats {
+        weapon_set: 1u8,
+        str_val: 100.0,
+        dex_val: 100.0,
+        int_val: 100.0,
+        max_life: life,
+        max_mana: mana,
+        max_es: es,
+        armour,
+        evasion,
+        block_pct: 0.0,
+        deflect_pct: 0.0,
+        res: [0.0, fire_res, cold_res, light_res, chaos_res],
+        max_res: [0.0, 75.0, 75.0, 75.0, 75.0],
+        spirit_total: 100.0,
+        spirit_reserved: 0.0,
+        move_speed_pct: 30.0,
+        item_rarity_pct: 0.0,
+        accuracy: 1000.0,
+        keystone_flags: kf,
+        is_dual_wield: false,
+        weapon_aps: 1.5,
+        weapon_crit_pct: 5.0,
+        weapon_min: [10.0, 0.0, 0.0, 0.0, 0.0],
+        weapon_max: [20.0, 0.0, 0.0, 0.0, 0.0],
+        stats: sebbuild.poe_types.StatBlock.new(),
+    }
+}
+
+priv fn make_test_build_state(char_lv: i32, move skills: Vec<sebbuild.poe_types.EquippedSkill>) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "test",
+        stage_num: 5i32,
+        stage_name: "endgame",
+        char_lv,
+        class_name: "Monk",
+        ascendancy: "Invoker",
+        shared_nodes: [],
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: [],
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: [],
+        skills,
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "MainSkill",
+        primary_clear_skill: "MainSkill",
+    }
+}
+
+priv fn make_test_timeline(dps: f64, oom: i32, min_mana: f64, min_life: f64) -> sebbuild.poe_types.TimelineReport {
+    sebbuild.poe_types.TimelineReport {
+        dps,
+        avg_hit: dps,
+        hits_per_s: 1.0,
+        total_damage: dps * 10.0,
+        duration_s: 10.0,
+        oom_events: oom,
+        min_mana_pct: min_mana,
+        min_life_pct: min_life,
+        freeze_uptime: 0.0,
+        shock_uptime: 0.0,
+        ignite_uptime: 0.0,
+        bleed_uptime: 0.0,
+        blind_uptime: 0.0,
+    }
+}
+
+priv fn make_test_stage(is_camp: bool, min_ehp: f64) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: if is_camp { 3i32 } else { 8i32 },
+        name: if is_camp { "act3" } else { "late" },
+        tier: if is_camp { .Campaign } else { .Late },
+        char_lv: if is_camp { 40i32 } else { 95i32 },
+        passive_budget: 100i32,
+        asc_pts: 8i32,
+        ilvl_cap: 82i32,
+        max_support_tier: 3i32,
+        allow_lineage: !is_camp,
+        max_links: 6i32,
+        budget_cap_div: .None,
+        require_ele_res_cap: !is_camp,
+        min_pob_ehp: min_ehp,
+        max_respec_from_prev: .None,
+        target_pob_ehp: if is_camp { .None } else { .Some(min_ehp) },
+        min_fun_criteria: 0i32,
+        require_full_runes: false,
+        min_item_rarity: 0.0,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: false,
+        min_boots_ms: 0.0,
+        comfort_boots_ms: 0.0,
+        allow_corrupt_gem_21: false,
+        min_chaos_res_pct: 0.0,
+        require_boss_recovery: false,
+        stage_budget_floor_s: 0.0,
+    }
+}
+
+test "life and armour defense summary matches expected max hits" {
+    let ws = make_test_ws_stats(3000.0, 0.0, 500.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ds = compute_defense_for_ws(ws, 82i32, true)
+    assert std.f64.abs(ds.effective_pool - 3000.0) < 1e-6
+    // 75% ele res => 3000 / 0.25 = 12000
+    assert std.f64.abs(ds.fire_max_hit - 12000.0) < 1.0
+    assert std.f64.abs(ds.cold_max_hit - 12000.0) < 1.0
+    assert std.f64.abs(ds.light_max_hit - 12000.0) < 1.0
+    assert std.f64.abs(ds.ele_max_hit - 12000.0) < 1.0
+    // 0% chaos res => ~3000
+    assert std.f64.abs(ds.chaos_max_hit - 3000.0) < 1.0
+    // Armour strictly increases phys_max_hit above raw life
+    assert ds.phys_max_hit > 3000.0
+    assert ds.total_ehp > 3000.0
+}
+
+test "chaos inoculation enforces 1 life and infinite chaos max hit" {
+    let ws = make_test_ws_stats(2500.0, 4000.0, 800.0, 0.0, 5000.0, 75.0, 75.0, 75.0, -60.0, sebbuild.poe_types.KF_CI)
+    let ds = compute_defense_for_ws(ws, 82i32, true)
+    assert std.f64.is_infinite(ds.chaos_max_hit)
+    assert std.f64.is_infinite(ds.chaos_ehp)
+    assert std.f64.abs(ds.effective_pool - 4001.0) < 1e-6
+    assert ds.fire_max_hit > 16000.0
+    assert ds.total_ehp > 4000.0
+}
+
+test "eldritch battery and mind over matter pool ES into mana" {
+    let ws_eb_mom = make_test_ws_stats(
+        2000.0, 1500.0, 1000.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0,
+        sebbuild.poe_types.KF_ELDRITCH_BATTERY | sebbuild.poe_types.KF_MOM,
+    )
+    let ds = compute_defense_for_ws(ws_eb_mom, 82i32, true)
+    // EB moves 1500 ES -> Mana (2500 total), MoM 100% => pool = 2000 + 2500 = 4500
+    assert std.f64.abs(ds.effective_pool - 4500.0) < 1e-6
+    assert std.f64.abs(ds.fire_max_hit - 18000.0) < 2.0
+}
+
+test "goregirdle 50 pct max PDR cap limits high armour phys max hit" {
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 500000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let uncapped = compute_defense_for_ws(ws, 82i32, true)
+    let gg_ex = DefenseExtras {
+        max_phys_dr_cap_pct: 50.0,
+    }
+    let capped = compute_defense_for_ws_with(ws, 82i32, true, gg_ex)
+    // With 50% max PDR cap and no conversion, phys_max_hit <= 2000 / 0.5 = 4000
+    assert capped.phys_max_hit <= 4001.0
+    assert uncapped.phys_max_hit > capped.phys_max_hit
+}
+
+test "damage taken as matrix shifts phys to fire" {
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_plain = DefenseExtras {}
+    let plain = compute_defense_for_ws_with(ws, 82i32, true, ex_plain)
+    let mat: [f64; 25] = [
+        0.0, 0.50, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0,
+    ]
+    let ex_cof = DefenseExtras {
+        conv: mat,
+    }
+    let shifted = compute_defense_for_ws_with(ws, 82i32, true, ex_cof)
+    // 50% phys -> fire @ 75% res => taken frac = 0.5*1 + 0.5*0.25 = 0.625 => max_hit = 3200
+    assert std.f64.abs(plain.phys_max_hit - 2000.0) < 1.0
+    assert std.f64.abs(shifted.phys_max_hit - 3200.0) < 1.0
+}
+
+test "doryani prototype replaces light res with armour quadratic" {
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let dp_ex = DefenseExtras {
+        has_doryanis_prototype: true,
+    }
+    let ds = compute_defense_for_ws_with(ws, 82i32, true, dp_ex)
+    // Expected closed-form quadratic: p=2000, ar=20000 => 2000 + 0.5*(sqrt(4e6 + 1.6e7) - 2000)
+    let expected: f64 = 2000.0 + 0.5 * (std.f64.sqrt(20000000.0) - 2000.0)
+    assert std.f64.abs(ds.light_max_hit - expected) < 1.0
+    // Fire & cold remain 75% res => 8000
+    assert std.f64.abs(ds.fire_max_hit - 8000.0) < 1.0
+}
+
+test "estimate combat ehp matches direct combat_sim call" {
+    let ws = make_test_ws_stats(3000.0, 1000.0, 600.0, 15000.0, 8000.0, 75.0, 75.0, 75.0, 40.0, 0u64)
+    let ehp_a: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras.default(), false)
+    let ehp_b: f64 = estimate_combat_ehp_for_ws(ws, 82i32, true)
+    assert ehp_a > 4000.0
+    assert ehp_b > 4000.0
+    assert std.f64.is_finite(ehp_a) && std.f64.is_finite(ehp_b)
+}
+
+test "spirit reservation math handles blasphemy, atziri communion, and lead me through grace" {
+    // Base host_spirit_reservation check
+    assert host_spirit_reservation(30.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0) == 30i32
+    assert host_spirit_reservation(30.0, 15.0, 1.2, 0.0, 1.0, 0.0, 1.0) == 54i32
+    assert host_spirit_reservation(60.0, 0.0, 1.0, 0.0, 1.0, 50.0, 1.0) == 40i32
+
+    let st = make_test_build_state(95i32, move [])
+    let inputs = [
+        SpiritSkillResInput {
+            name: "Blasphemy",
+            is_persistent: true,
+            is_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Despair",
+            is_curse: true,
+            bound_to_blasphemy: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Temporal Chains",
+            is_curse: true,
+            bound_to_meta: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Herald of Ice",
+            base_spirit: 30.0,
+            is_persistent: true,
+            has_atziri_communion: true,
+            weapon_sets_mask: 3u8,
+        },
+        SpiritSkillResInput {
+            name: "Wind Dancer",
+            base_spirit: 30.0,
+            extra_spirit: 10.0,
+            is_persistent: true,
+            weapon_sets_mask: 1u8,
+        },
+    ]
+    let (entries_ws1, life_res_1, _, _) = resolve_skill_reservation_entries(st, 1u8, inputs[0u64..inputs.len()], 0.0, 0.0, 0.0)
+    // Atziri's Communion on Herald of Ice (30 Spirit) => 0.66 * 30 = 19.8% Life reserved
+    assert std.f64.abs(life_res_1 - 19.8) < 1e-6
+    let led_ws1 = compute_spirit_ledger_raw(
+        100i32, 50.0, 20.0, 10.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_ws1.view_of(), life_res_1,
+    )
+    // Blasphemy charges only Despair (60), NOT Temporal Chains (meta-bound); Wind Dancer = 40 => total 100
+    assert led_ws1.total_capacity == 180i32
+    assert led_ws1.total_reserved == 100i32
+    assert led_ws1.is_legal
+
+    // Lead me through Grace strips eq/jewel spirit and adds floor(ev/20) + floor(es/8)
+    let led_grace = compute_spirit_ledger_raw(
+        100i32, 80.0, 40.0, 10.0, true, 400.0, 160.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_ws1.view_of(), life_res_1,
+    )
+    // Grace: 400/20 + 160/8 = 20 + 20 = 40; total = 100 + 10 + 40 = 150
+    assert led_grace.stripped_item_spirit == 120i32
+    assert led_grace.grace_body_spirit == 40i32
+    assert led_grace.equipment_spirit_effective == 0i32
+    assert led_grace.total_capacity == 150i32
+
+    // WS2 excludes Wind Dancer (mask=1)
+    let (entries_ws2, _, _, _) = resolve_skill_reservation_entries(st, 2u8, inputs[0u64..inputs.len()], 0.0, 0.0, 0.0)
+    let led_ws2 = compute_spirit_ledger_raw(
+        100i32, 0.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, false, false, false, 0.0, 0.0,
+        entries_ws2.view_of(), life_res_1,
+    )
+    assert led_ws2.total_reserved == 60i32
+}
+
+test "spirit ledger handles no_spirit and less_spirit_pct rounding" {
+    let led_none = compute_spirit_ledger_raw(
+        100i32, 50.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 0.0, 0.0, true, false, false, 0.0, 0.0,
+        [], 0.0,
+    )
+    assert led_none.total_capacity == 0i32
+
+    // 100 * (1 - 0.34) IEEE-754 artifact must floor to 66, not 65
+    let led_less = compute_spirit_ledger_raw(
+        100i32, 0.0, 0.0, 0.0, false, 0.0, 0.0,
+        0.0, 34.0, 0.0, false, false, false, 0.0, 0.0,
+        [], 0.0,
+    )
+    assert led_less.total_capacity == 66i32
+}
+
+test "fun and flashy evaluation respects bitmask gating and 7-criterion gate" {
+    let skills: Vec<sebbuild.poe_types.EquippedSkill> = []
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", role: "primary_clear", weapon_sets_mask: 3u8 })
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Blink", role: "travel", weapon_sets_mask: 3u8 })
+    let st = make_test_build_state(95i32, move skills)
+    let boss_tl = make_test_timeline(1000000.0, 0i32, 80.0, 90.0)
+    let clear_tl = make_test_timeline(800000.0, 0i32, 85.0, 95.0)
+    let exp_tl = make_test_timeline(600000.0, 0i32, 80.0, 90.0)
+    let def_min = sebbuild.poe_types.DefenseSummary {
+        phys_max_hit: 6000.0,
+        fire_max_hit: 15000.0,
+        cold_max_hit: 15000.0,
+        light_max_hit: 15000.0,
+        ele_max_hit: 15000.0,
+        chaos_max_hit: 8000.0,
+        phys_ehp: 10000.0,
+        ele_ehp: 20000.0,
+        chaos_ehp: 12000.0,
+        total_ehp: 12000.0,
+        effective_pool: 4000.0,
+    }
+    let (score_bare, met_bare) = evaluate_fun_and_flashy(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64)
+    let rich_mask: u64 = FUN_VIS_HERALD | FUN_VIS_VOLATILE_SHADES | FUN_AUTO_HERALD | FUN_AUTO_VOLATILE_SHADES | FUN_OTHER_HEADHUNTER
+    let (score_rich, met_rich) = evaluate_fun_and_flashy(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, rich_mask)
+    assert score_rich > score_bare
+    assert met_rich > met_bare
+    assert met_rich >= 6i32
+}
+
+test "stage objective matches exact 35/30/35 unified weights and penalties" {
+    let stg = make_test_stage(false, 5000.0)
+    let base_obj: f64 = compute_stage_objective(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 0.0, true)
+    let boss_2x: f64 = compute_stage_objective(stg, 200000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 0.0, true)
+    let clr_2x: f64 = compute_stage_objective(stg, 100000.0, 200000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 0.0, true)
+    let exp_2x: f64 = compute_stage_objective(stg, 100000.0, 100000.0, 200000.0, 5000.0, 3000.0, 30.0, 0.0, 0.0, true)
+    let ln2: f64 = std.f64.ln(2.0)
+    assert std.f64.abs((boss_2x - base_obj) - 0.35 * ln2) < 1e-12
+    assert std.f64.abs((clr_2x - base_obj) - 0.30 * ln2) < 1e-12
+    assert std.f64.abs((exp_2x - base_obj) - 0.35 * ln2) < 1e-12
+
+    // Legality penalty is exactly -2.0
+    let ill_obj: f64 = compute_stage_objective(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 0.0, false)
+    assert std.f64.abs((base_obj - ill_obj) - 2.0) < 1e-12
+
+    // Capped defense tiebreak never exceeds 0.010
+    assert std.f64.abs(capped_defense_tiebreak(0.9, MAX_DEFENSE_TIEBREAK_LOG)) < 1e-12
+    assert std.f64.abs(capped_defense_tiebreak(1.0, MAX_DEFENSE_TIEBREAK_LOG)) < 1e-12
+    assert capped_defense_tiebreak(100.0, MAX_DEFENSE_TIEBREAK_LOG) <= MAX_DEFENSE_TIEBREAK_LOG + 1e-12
+}

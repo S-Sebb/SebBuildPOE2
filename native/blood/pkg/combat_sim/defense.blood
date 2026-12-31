@@ -3,8 +3,6 @@
 // and `core/sustain_combat.py:compute_defense_summary` to <= 1e-9.
 namespace sebbuild.combat_sim
 
-priv const ARMOUR_RATIO: f64 = 10.0
-
 @repr(C)
 pub struct DefenseInputC {
     pub effective_life: f64
@@ -208,6 +206,18 @@ priv fn shifted_max_hit_src(inp: DefenseInputC, src: u64, enemy_pen_pct: f64) ->
     lo
 }
 
+priv fn safe_div_ehp(mh: f64, avg_m: f64) -> f64 {
+    if std.f64.is_nan(mh) || std.f64.is_nan(avg_m) {
+        0.0 / 0.0
+    } else if avg_m <= 0.0 {
+        1.0 / 0.0
+    } else if std.f64.is_infinite(mh) {
+        mh
+    } else {
+        mh / avg_m
+    }
+}
+
 /// Compute all 5 shifted max hits and EHPs with zero heap allocations.
 pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
     let phys_mh = shifted_max_hit_src(inp, 0u64, inp.ele_pen_pct)
@@ -221,11 +231,6 @@ pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
         std.f64.min(fire_mh, std.f64.min(cold_mh, light_mh))
     }
     let avg_m = inp.avg_taken_mult
-    let chaos_ehp = if std.f64.is_infinite(chaos_mh) {
-        1.0 / 0.0
-    } else {
-        chaos_mh / avg_m
-    }
     DefenseOutputC {
         phys_max_hit: phys_mh,
         fire_max_hit: fire_mh,
@@ -233,17 +238,15 @@ pub fn compute_defense_max_hits(inp: DefenseInputC) -> DefenseOutputC {
         light_max_hit: light_mh,
         ele_max_hit: ele_mh,
         chaos_max_hit: chaos_mh,
-        phys_ehp: phys_mh / avg_m,
-        ele_ehp: ele_mh / avg_m,
-        chaos_ehp,
+        phys_ehp: safe_div_ehp(phys_mh, avg_m),
+        ele_ehp: safe_div_ehp(ele_mh, avg_m),
+        chaos_ehp: safe_div_ehp(chaos_mh, avg_m),
     }
 }
 
 pub const EHP_UNLUCKY_PHYS: i32 = 1i32
 pub const EHP_UNLUCKY_LIGHT: i32 = 2i32
 pub const EHP_UNLUCKY_ALL_LL: i32 = 4i32
-
-priv const BASE_DEFLECT_DR: f64 = 0.40
 
 @repr(C)
 pub struct Pob2EhpInputC {
@@ -314,7 +317,7 @@ priv fn round_half_even_pos(x: f64) -> f64 {
     }
 }
 
-priv fn compute_mom_pool_pure(life: f64, avail_mana: f64, mom_frac: f64) -> f64 {
+pub fn compute_mom_pool_pure(life: f64, avail_mana: f64, mom_frac: f64) -> f64 {
     let lf = std.f64.max(0.0, life)
     let mn = std.f64.max(0.0, avail_mana)
     let f = std.f64.clamp(mom_frac, 0.0, 1.0)
@@ -408,17 +411,17 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
                 continue
             }
             if dt == 0u64 {
-                let ar_p = enemy_armour_reduction(inp.effective_armour_for_phys, amt, false)
+                let ar_p = armour_reduction_signed(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap)
                 let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
                 non_ch_raw = non_ch_raw + amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_m * unlk_all_m
             } else if dt == 1u64 {
-                let ar_f = enemy_armour_reduction(fire_arm, amt, false)
+                let ar_f = armour_reduction_signed(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
                 non_ch_raw = non_ch_raw + amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_all_m
             } else if dt == 2u64 {
-                let ar_c = enemy_armour_reduction(ele_arm, amt, false)
+                let ar_c = armour_reduction_signed(ele_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
                 non_ch_raw = non_ch_raw + amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_all_m
             } else if dt == 3u64 {
-                let ar_l = enemy_armour_reduction(t_light_arm, amt, false)
+                let ar_l = armour_reduction_signed(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
                 non_ch_raw = non_ch_raw + amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_m * unlk_all_m
             } else {
                 t_chaos = t_chaos + amt * ch_m * chaos_ti_m * unlk_all_m
@@ -487,5 +490,194 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         ehp * (1.0 / 0.85)
     } else {
         ehp
+    }
+}
+
+/// Resolved input bundle for `compute_defense_summary` (mirrors `sustain_combat.py:compute_defense_summary`).
+pub struct DefenseSummaryInput {
+    pub level: i32
+    pub life: f64
+    pub energy_shield: f64
+    pub armour: f64
+    pub evasion: f64
+    pub raw_fire_res_pct: f64
+    pub raw_cold_res_pct: f64
+    pub raw_light_res_pct: f64
+    pub raw_chaos_res_pct: f64
+    pub max_fire_res_pct: f64
+    pub max_cold_res_pct: f64
+    pub max_light_res_pct: f64
+    pub max_chaos_res_pct: f64
+    pub reward_fire_res_pct: f64
+    pub reward_cold_res_pct: f64
+    pub reward_light_res_pct: f64
+    pub reward_chaos_res_pct: f64
+    pub ele_res_penalty_pct: f64
+    pub has_res_penalty_override: bool
+    pub res_penalty_override_pct: f64
+    pub armour_applies_to_ele_pct: f64
+    pub reward_armour_applies_to_ele_pct: f64
+    pub deflection_pct_of_evasion: f64
+    pub reward_deflection_pct_of_evasion: f64
+    pub flat_deflection: f64
+    pub faster_es_recharge_start_pct: f64
+    pub reward_faster_es_recharge_start_pct: f64
+    pub phys_taken_as_fire_pct: f64
+    pub conv: [f64; 25]
+    pub protect_me_from_harm: bool
+    pub chaos_inoculation: bool
+    pub mind_over_matter_pct: f64
+    pub available_mana: f64
+    pub lucky_deflect: bool
+    pub enemy_blinded: bool
+    pub blind_effect_mult: f64
+    pub cannot_evade: bool
+    pub monster_accuracy: f64
+    pub monster_ele_pen_pct: f64
+    pub include_boss_ele_pen: bool
+    pub max_dr: f64
+}
+
+/// Complete PoE2 1.0 defensive snapshot matching `sustain_combat.py:DefenseSummary`.
+pub struct DefenseSummary {
+    pub level: i32
+    pub effective_life: f64
+    pub energy_shield: f64
+    pub mom_effective_life: f64
+    pub total_hit_pool: f64
+    pub armour: f64
+    pub effective_armour_for_phys: f64
+    pub evasion: f64
+    pub deflection_rating: f64
+    pub evade_chance: f64
+    pub deflect_chance: f64
+    pub net_fire_res_pct: f64
+    pub net_cold_res_pct: f64
+    pub net_light_res_pct: f64
+    pub net_chaos_res_pct: f64
+    pub phys_max_hit: f64
+    pub fire_max_hit: f64
+    pub cold_max_hit: f64
+    pub light_max_hit: f64
+    pub ele_max_hit: f64
+    pub chaos_max_hit: f64
+    pub phys_ehp: f64
+    pub ele_ehp: f64
+    pub chaos_ehp: f64
+    pub campaign_net_fire_res_pct: f64
+    pub campaign_net_cold_res_pct: f64
+    pub campaign_net_light_res_pct: f64
+    pub armour_applies_to_ele_pct: f64
+    pub faster_es_recharge_start_pct: f64
+    pub enemy_accuracy_eff: f64
+}
+
+/// Compute PoE2 1.0 Max Hits, EHP, Evade, Deflect & Resistances matching `sustain_combat.py:compute_defense_summary`.
+pub fn compute_defense_summary(inp: DefenseSummaryInput) -> DefenseSummary {
+    let eff_ev = std.f64.max(0.0, inp.evasion) * (if inp.protect_me_from_harm { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 })
+    let eff_armour = std.f64.max(0.0, inp.armour)
+    let phys_armour = if inp.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
+
+    let tot_armour_to_ele = inp.armour_applies_to_ele_pct + inp.reward_armour_applies_to_ele_pct
+    let tot_defl_pct = inp.deflection_pct_of_evasion + inp.reward_deflection_pct_of_evasion
+    let tot_es_start = inp.faster_es_recharge_start_pct + inp.reward_faster_es_recharge_start_pct
+    let defl_rating = inp.flat_deflection + eff_ev * (tot_defl_pct / 100.0)
+
+    let res_pen_delta = if inp.has_res_penalty_override {
+        inp.res_penalty_override_pct - inp.ele_res_penalty_pct
+    } else {
+        0.0
+    }
+    let net_fire = std.f64.min(inp.max_fire_res_pct, inp.raw_fire_res_pct + inp.reward_fire_res_pct + res_pen_delta)
+    let net_cold = std.f64.min(inp.max_cold_res_pct, inp.raw_cold_res_pct + inp.reward_cold_res_pct + res_pen_delta)
+    let net_light = std.f64.min(inp.max_light_res_pct, inp.raw_light_res_pct + inp.reward_light_res_pct + res_pen_delta)
+    let net_chaos = std.f64.min(inp.max_chaos_res_pct, inp.raw_chaos_res_pct + inp.reward_chaos_res_pct)
+
+    let eff_life = if inp.chaos_inoculation { 1.0 } else { std.f64.max(1.0, inp.life) }
+    let eff_es = std.f64.max(0.0, inp.energy_shield)
+    let mom_life = if inp.chaos_inoculation {
+        eff_life
+    } else {
+        compute_mom_pool_pure(eff_life, inp.available_mana, inp.mind_over_matter_pct / 100.0)
+    }
+
+    let blind_mult = if inp.enemy_blinded {
+        1.0 - std.f64.min(0.95, BLIND_LESS_EV_ACC_FRAC * std.f64.max(0.0, inp.blind_effect_mult))
+    } else {
+        1.0
+    }
+    let enemy_acc_eff = inp.monster_accuracy * blind_mult
+    let evade_c = if inp.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc_eff) }
+    let raw_defl_c = deflect_chance(defl_rating, enemy_acc_eff, DEFLECT_CHANCE_CAP)
+    let defl_c = if inp.lucky_deflect && raw_defl_c > 0.0 { lucky_prob(raw_defl_c) } else { raw_defl_c }
+
+    let merged_conv: [f64; 25] = [
+        inp.conv[0u64], inp.conv[1u64], inp.conv[2u64], inp.conv[3u64], inp.conv[4u64],
+        inp.conv[5u64], inp.conv[6u64], inp.conv[7u64], inp.conv[8u64], inp.conv[9u64],
+        inp.conv[10u64], inp.conv[11u64], inp.conv[12u64], inp.conv[13u64], inp.conv[14u64],
+        inp.conv[15u64], inp.conv[16u64], inp.conv[17u64], inp.conv[18u64], inp.conv[19u64],
+        inp.conv[20u64], inp.conv[21u64], inp.conv[22u64], inp.conv[23u64], inp.conv[24u64],
+    ]
+    if inp.phys_taken_as_fire_pct > 0.0 {
+        merged_conv[1u64] = merged_conv[1u64] + inp.phys_taken_as_fire_pct / 100.0
+    }
+
+    let ele_armour_pct_eff = if inp.protect_me_from_harm && phys_armour > 0.0 {
+        tot_armour_to_ele * eff_armour / phys_armour
+    } else {
+        tot_armour_to_ele
+    }
+    let ele_pen = if inp.include_boss_ele_pen { inp.monster_ele_pen_pct } else { 0.0 }
+    let avg_taken_mult = std.f64.max(0.05, (1.0 - evade_c) * (1.0 - defl_c * BASE_DEFLECT_DR))
+    let max_dr = if inp.max_dr > 0.0 { inp.max_dr } else { PLAYER_MAX_PHYS_DR }
+
+    let d_in = DefenseInputC {
+        effective_life: mom_life,
+        energy_shield: eff_es,
+        armour: phys_armour,
+        armour_applies_to_ele_pct: ele_armour_pct_eff,
+        armour_defence_inc: 0.0,
+        max_dr,
+        res: [0.0, net_fire / 100.0, net_cold / 100.0, net_light / 100.0, net_chaos / 100.0],
+        ele_pen_pct: ele_pen,
+        enemy_overwhelm: 0.0,
+        avg_taken_mult,
+        conv: merged_conv,
+        chaos_inoculation: if inp.chaos_inoculation { 1i32 } else { 0i32 },
+        _pad: 0i32,
+    }
+    let d_out = compute_defense_max_hits(d_in)
+
+    DefenseSummary {
+        level: inp.level,
+        effective_life: eff_life,
+        energy_shield: eff_es,
+        mom_effective_life: mom_life,
+        total_hit_pool: mom_life + eff_es,
+        armour: eff_armour,
+        effective_armour_for_phys: phys_armour,
+        evasion: eff_ev,
+        deflection_rating: defl_rating,
+        evade_chance: evade_c,
+        deflect_chance: defl_c,
+        net_fire_res_pct: net_fire,
+        net_cold_res_pct: net_cold,
+        net_light_res_pct: net_light,
+        net_chaos_res_pct: net_chaos,
+        phys_max_hit: d_out.phys_max_hit,
+        fire_max_hit: d_out.fire_max_hit,
+        cold_max_hit: d_out.cold_max_hit,
+        light_max_hit: d_out.light_max_hit,
+        ele_max_hit: d_out.ele_max_hit,
+        chaos_max_hit: d_out.chaos_max_hit,
+        phys_ehp: d_out.phys_ehp,
+        ele_ehp: d_out.ele_ehp,
+        chaos_ehp: d_out.chaos_ehp,
+        campaign_net_fire_res_pct: inp.reward_fire_res_pct,
+        campaign_net_cold_res_pct: inp.reward_cold_res_pct,
+        campaign_net_light_res_pct: inp.reward_light_res_pct,
+        armour_applies_to_ele_pct: tot_armour_to_ele,
+        faster_es_recharge_start_pct: tot_es_start,
+        enemy_accuracy_eff: enemy_acc_eff,
     }
 }

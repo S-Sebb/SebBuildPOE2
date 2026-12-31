@@ -461,7 +461,7 @@ priv fn ledger_set_drain(mut st: LedgerState, t: f64, new_drain_s: f64) {
 }
 
 priv fn ledger_set_flat_regen(mut st: LedgerState, new_flat_regen_s: f64) {
-    st.flat_regen_s = std.f64.max(0.0, new_flat_regen_s)
+    st.flat_regen_s = new_flat_regen_s
 }
 
 priv fn ledger_add_on_hit_instant(mut st: LedgerState, t: f64, amt: f64) {
@@ -525,4 +525,42 @@ pub fn simulate_ledger_events(cfg: LedgerConfigC, events: [LedgerEventC]) -> Led
         }
     }
     ledger_finish(st)
+}
+
+/// Exact PoE2 1.0 `Lavianga's Spirits` continuous Mana/s recovery.
+/// `mana_regen_inc_pct` is strictly gated on `has_celestial_concoction=true` (node `54425`).
+pub fn compute_laviangas_spirits_rate(
+    base_mps: f64,
+    flask_recovery_inc_pct: f64,
+    mana_regen_inc_pct: f64,
+    has_celestial_concoction: bool,
+    recovery_rate_mult: f64,
+) -> f64 {
+    if base_mps <= 0.0 {
+        return 0.0
+    }
+    let mreg_add = if has_celestial_concoction { mana_regen_inc_pct } else { 0.0 }
+    let inc_mult = std.f64.max(0.0, 1.0 + (flask_recovery_inc_pct + mreg_add) / 100.0)
+    base_mps * inc_mult * std.f64.max(0.0, recovery_rate_mult)
+}
+
+/// Exact unrounded minimum pool percentage from a `LedgerReportC`.
+pub fn LedgerReportC.min_pct_exact(rep: LedgerReportC, pool_max: f64) -> f64 {
+    100.0 * rep.min_pool / std.f64.max(1.0, pool_max)
+}
+
+/// Exact unrounded ending pool percentage from a `LedgerReportC`.
+pub fn LedgerReportC.end_pct_exact(rep: LedgerReportC, pool_max: f64) -> f64 {
+    100.0 * rep.end_pool / std.f64.max(1.0, pool_max)
+}
+
+/// Unrounded float sustainability gate evaluation mirroring `SustainLedgerReport.from_blood_report`.
+pub fn LedgerReportC.is_sustainable(
+    rep: LedgerReportC,
+    pool_max: f64,
+    min_pool_pct_gate: f64,
+    allow_oom: bool,
+) -> bool {
+    let ok_oom = allow_oom || (rep.oom_events == 0i32 && rep.total_drain_deficit <= 1e-9)
+    ok_oom && (rep.min_pct_exact(pool_max) >= min_pool_pct_gate)
 }

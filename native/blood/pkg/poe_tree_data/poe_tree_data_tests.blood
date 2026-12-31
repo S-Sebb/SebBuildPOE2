@@ -1,0 +1,318 @@
+// Comprehensive tests for sebbuild.poe_tree_data against live `data/reference/tree-1.0.0.json`.
+namespace sebbuild.poe_tree_data
+
+fn lookup_delta(deltas: [sebbuild.poe_types.StatDelta], id: u16) -> f64 {
+    for d in deltas {
+        if d.id == id { return d.val }
+    }
+    0.0
+}
+
+fn find_raw_node_idx(raw: RawTreeData, nid: i32) -> u64 {
+    (raw.id_to_raw_idx.lookup(nid) ?? 0i32).to_u64()
+}
+
+fn load_real_tree() -> RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    load_raw_tree("../../data/reference/tree-1.0.0.json")?
+}
+
+test "clause normalizer strips markup and rejoins wrapped lines" {
+    let c1 = clean_stat_text("• [Armour|Armour] and <underline>{Evasion}\n  Rating")
+    assert c1 == "Armour and {Evasion} Rating"
+
+    let clauses = split_stat_clauses("20% of Damage is taken from Mana before Life if you've\nused a Mana [Flask] in the past 8 seconds")
+    assert clauses.len() == 1u64
+    assert clauses[0] == "20% of Damage is taken from Mana before Life if you've used a Mana Flask in the past 8 seconds"
+
+    let multi = split_stat_clauses("All [DamageTypes|Damage] is taken from Mana before Life\n50% less Mana Recovery Rate")
+    assert multi.len() == 2u64
+    assert multi[0] == "All Damage is taken from Mana before Life"
+    assert multi[1] == "50% less Mana Recovery Rate"
+}
+
+test "W03 and W04 stat parser fixes and downside sign rules" {
+    let inv = ArchetypeMask.invoker_dagger()
+    let all_arch = ArchetypeMask.all()
+
+    // 54425 Celestial Concoction: single-counted (1.0, never 2.0)
+    let cc_stats = ["Increases and Reductions to Mana Regeneration Rate also\napply to amount of Mana Recovered by [Flask|Flasks]"]
+    let cc = parse_node_stats(.Notable, "Celestial Concoction", cc_stats, inv)
+    assert lookup_delta(cc.deltas.view_of(), sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION) == 1.0
+
+    // 29875 Fortified Flask: ONLY STAT_FORTIFIED_FLASK_MOM_PCT (20.0), never STAT_MOM_PCT
+    let ff_stats = ["20% of Damage is taken from Mana before Life if you've\nused a Mana [Flask] in the past 8 seconds"]
+    let ff = parse_node_stats(.Notable, "Fortified Flask", ff_stats, inv)
+    assert lookup_delta(ff.deltas.view_of(), sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT) == 20.0
+    assert lookup_delta(ff.deltas.view_of(), sebbuild.poe_types.STAT_MOM_PCT) == 0.0
+
+    // 28153 Phased Form: initial 30% less dmg moved out of generic damage_taken_red_pct
+    let pf_stats = [
+        "Take 30% less Damage",
+        "4 seconds after being Damaged by an Enemy [Hit], take Damage equal to 30% of that [Hit]'s Damage",
+    ]
+    let pf = parse_node_stats(.Ascendancy, "Phased Form", pf_stats, all_arch)
+    assert lookup_delta(pf.deltas.view_of(), TREE_STAT_PHASED_FORM_INITIAL_LESS_DMG_PCT) == 30.0
+    assert lookup_delta(pf.deltas.view_of(), TREE_STAT_DELAYED_HIT_DAMAGE_TAKEN_PCT) == 30.0
+    assert lookup_delta(pf.deltas.view_of(), TREE_STAT_DAMAGE_TAKEN_RED_PCT) == 0.0
+
+    // extra_phys_cold consistently mapped to STAT_EXTRA_PHYS_COLD
+    let epc_stats = ["Gain 12% of Physical Damage as Extra Cold Damage"]
+    let epc = parse_node_stats(.Notable, "Winter Edge", epc_stats, inv)
+    assert lookup_delta(epc.deltas.view_of(), sebbuild.poe_types.STAT_EXTRA_PHYS_COLD) == 12.0
+
+    // wither_chaos_hit_taken single-counted (1.0)
+    let w_stats = ["Withered you inflict also increases Chaos Hit Damage taken"]
+    let w = parse_node_stats(.Notable, "Wither Test", w_stats, inv)
+    assert lookup_delta(w.deltas.view_of(), sebbuild.poe_types.STAT_WITHER_CHAOS_HIT_TAKEN) == 1.0
+
+    // COMMON_DOWNSIDE_RULES signs baked in
+    let ds_stats = [
+        "-10% to Chaos Resistance",
+        "8% reduced Attack Speed",
+        "15% less maximum Life",
+    ]
+    let ds = parse_node_stats(.Keystone, "Downside Test", ds_stats, inv)
+    assert lookup_delta(ds.deltas.view_of(), sebbuild.poe_types.STAT_CHAOS_RES) == -10.0
+    assert lookup_delta(ds.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_SPEED) == -8.0
+    assert lookup_delta(ds.deltas.view_of(), TREE_STAT_LESS_MAX_LIFE_PCT) == 15.0
+}
+
+test "ArchetypeMask O(1) filtering keeps self-protection and excludes off-archetype lines" {
+    let inv = ArchetypeMask.invoker_dagger()
+    let sp_stats = ["20% increased Cast Speed", "15% increased Minion Damage", "25% increased Bow Damage"]
+    let sp = parse_node_stats(.Notable, "Off Archetype", sp_stats, inv)
+    assert sp.missed_count == 3i32
+    assert sp.deltas.len() == 0u64
+
+    // Self-protection against unused ailment (bleed) is NOT missed
+    let def_stats = ["15% reduced Magnitude of Bleeding on you"]
+    let df = parse_node_stats(.Small, "Self Prot", def_stats, inv)
+    assert df.missed_count == 0i32
+}
+
+test "live tree-1.0.0.json exact counts, CSR invariants, keystones, and parse speed" {
+    let t0 = std.perf.now_ns()
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let t1 = std.perf.now_ns()
+    let parse_ms = (t1 - t0) / 1000000u64
+
+    // Exact raw metadata counts
+    assert raw.nodes.len() == 5631u64
+    assert raw.classes.len() == 12u64
+    assert raw.skill_overrides.len() == 337u64
+    assert parse_ms < 5000u64
+
+    // Class base attributes
+    let (m_str, m_dex, m_int) = class_base_attrs(raw, "Monk")
+    assert m_str == 7i32 && m_dex == 11i32 && m_int == 11i32
+    let (d_str, d_dex, d_int) = class_base_attrs(raw, "Duelist")
+    assert d_str == 11i32 && d_dex == 11i32 && d_int == 7i32
+    let (w_str, w_dex, w_int) = class_base_attrs(raw, "Warrior")
+    assert w_str == 15i32 && w_dex == 7i32 && w_int == 7i32
+
+    // Build Monk CSR
+    let t2 = std.perf.now_ns()
+    let inv = ArchetypeMask.invoker_dagger()
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+    let t3 = std.perf.now_ns()
+    let csr_ms = (t3 - t2) / 1000000u64
+    assert csr_ms < 5000u64
+
+    assert monk.csr.n == 4341i32
+    assert monk.csr.root_idx >= 0i32
+    assert monk.csr.raw_ids[monk.csr.root_idx.to_u64()] == 44683i32
+    assert monk.root_dist[monk.csr.root_idx.to_u64()] == 0i32
+    assert monk.csr.unlock_node.len() == 15u64
+
+    let monk_reach = 0i32
+    let monk_ks = 0i32
+    let monk_notables = 0i32
+    let monk_notables_reach = 0i32
+    let monk_sockets = 0i32
+    let monk_sockets_reach = 0i32
+    for i in 0u64..monk.csr.n.to_u64() {
+        let is_reach = monk.root_dist[i] >= 0i32
+        if is_reach { monk_reach = monk_reach + 1i32 }
+        if (monk.csr.flags[i] & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { monk_ks = monk_ks + 1i32 }
+        if (monk.csr.flags[i] & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8 {
+            monk_notables = monk_notables + 1i32
+            if is_reach { monk_notables_reach = monk_notables_reach + 1i32 }
+        }
+        if (monk.csr.flags[i] & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 {
+            monk_sockets = monk_sockets + 1i32
+            if is_reach { monk_sockets_reach = monk_sockets_reach + 1i32 }
+        }
+    }
+    assert monk_reach == 4299i32
+    assert monk_ks == 38i32
+    assert monk_notables == 1027i32
+    assert monk_notables_reach == 1010i32
+    assert monk_sockets == 66i32
+    assert monk_sockets_reach == 60i32
+
+    // Verify symmetrized sorted adjacency invariant across all Monk nodes
+    for u in 0u64..monk.csr.n.to_u64() {
+        let a0 = monk.csr.adj_off[u].to_u64()
+        let a1 = monk.csr.adj_off[u + 1u64].to_u64()
+        let prev = -1i32
+        for p in a0..a1 {
+            let v = monk.csr.adj_dst[p]
+            assert v > prev
+            prev = v
+            // Verify reverse edge (v -> u) exists
+            let vu0 = monk.csr.adj_off[v.to_u64()].to_u64()
+            let vu1 = monk.csr.adj_off[v.to_u64() + 1u64].to_u64()
+            let found = false
+            for rp in vu0..vu1 {
+                if monk.csr.adj_dst[rp] == u.to_i32() {
+                    found = true
+                    break
+                }
+            }
+            assert found
+        }
+    }
+
+    // Verify reverse unlock CSR matches forward unlock CSR
+    let fwd_edges = 0i32
+    let rev_edges = 0i32
+    for ui in 0u64..monk.csr.unlock_node.len() {
+        let p0 = monk.csr.unlock_off[ui].to_u64()
+        let p1 = monk.csr.unlock_off[ui + 1u64].to_u64()
+        fwd_edges = fwd_edges + (p1 - p0).to_i32()
+    }
+    assert monk.unlock_rev_off.len() == monk.csr.n.to_u64() + 1u64
+    rev_edges = monk.unlock_rev_dst.len().to_i32()
+    assert fwd_edges == rev_edges && fwd_edges > 0i32
+
+    // Verify root neighbors have root_dist == 1
+    let ru = monk.csr.root_idx.to_u64()
+    for p in monk.csr.adj_off[ru].to_u64()..monk.csr.adj_off[ru + 1u64].to_u64() {
+        assert monk.root_dist[monk.csr.adj_dst[p].to_u64()] == 1i32
+    }
+
+    // Build Duelist CSR
+    let maa = ArchetypeMask.maa_2h_sword()
+    let duelist = build_tree_bundle_default(raw, "Duelist", maa)
+    assert duelist.csr.n == 4341i32
+    assert duelist.csr.raw_ids[duelist.csr.root_idx.to_u64()] == 50986i32
+    assert duelist.csr.unlock_node.len() == 15u64
+    let duel_reach = 0i32
+    let duel_ks = 0i32
+    for i in 0u64..duelist.csr.n.to_u64() {
+        if duelist.root_dist[i] >= 0i32 { duel_reach = duel_reach + 1i32 }
+        if (duelist.csr.flags[i] & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8 { duel_ks = duel_ks + 1i32 }
+    }
+    assert duel_reach == 4299i32
+    assert duel_ks == 38i32
+
+    // Verify Duelist overridePairs applied (`59915`: Projectile Damage -> Attack Damage via skillOverrides[64678])
+    let ov_duel_idx = duelist.raw_id_to_idx.lookup(59915i32) ?? -1i32
+    assert ov_duel_idx >= 0i32
+    assert duelist.csr.names[ov_duel_idx.to_u64()] == "Attack Damage"
+    let sb_ov = sebbuild.poe_types.StatBlock.new()
+    let ov_arr = [ov_duel_idx]
+    aggregate_tree_stats(duelist.csr, ov_arr, 1.0, -1i32, mut sb_ov)
+    assert sb_ov.get(sebbuild.poe_types.STAT_INC_ATTACK) == 10.0
+
+    // Verify Monk keeps raw `59915`: Projectile Damage
+    let ov_monk_idx = monk.raw_id_to_idx.lookup(59915i32) ?? -1i32
+    assert ov_monk_idx >= 0i32
+    assert monk.csr.names[ov_monk_idx.to_u64()] == "Projectile Damage"
+
+    // Verify live notable/keystone stats from parsed tree-1.0.0.json
+    let mom_idx = (monk.raw_id_to_idx.lookup(45918i32) ?? -1i32)
+    assert mom_idx >= 0i32
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let mom_arr = [mom_idx]
+    aggregate_tree_stats(monk.csr, mom_arr, 1.0, -1i32, mut sb)
+    assert sb.get(sebbuild.poe_types.STAT_MOM_PCT) == 100.0
+    assert sb.get(TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT) == 50.0
+
+    // Giant's Blood (32349) on Duelist MAA 2H Sword
+    let gb_idx = (duelist.raw_id_to_idx.lookup(32349i32) ?? -1i32)
+    assert gb_idx >= 0i32
+    let sb_gb = sebbuild.poe_types.StatBlock.new()
+    let gb_arr = [gb_idx]
+    aggregate_tree_stats(duelist.csr, gb_arr, 1.0, -1i32, mut sb_gb)
+    assert sb_gb.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) == 1.0
+    assert sb_gb.get(TREE_STAT_TRIPLE_WEAPON_ATTR_REQ) == 200.0
+    assert sb_gb.get(TREE_STAT_STR_LIFE_HALVED) == 50.0
+
+    // Live Celestial Concoction (54425) & Fortified Flask (29875)
+    let cc_idx = (monk.raw_id_to_idx.lookup(54425i32) ?? -1i32)
+    let ff_idx = (monk.raw_id_to_idx.lookup(29875i32) ?? -1i32)
+    assert cc_idx >= 0i32 && ff_idx >= 0i32
+    let sb_cf = sebbuild.poe_types.StatBlock.new()
+    let cf_arr = [cc_idx, ff_idx]
+    aggregate_tree_stats(monk.csr, cf_arr, 1.0, -1i32, mut sb_cf)
+    assert sb_cf.get(sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION) == 1.0
+    assert sb_cf.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT) == 20.0
+    assert sb_cf.get(sebbuild.poe_types.STAT_MOM_PCT) == 0.0
+
+    // Live 28153 Phased Form (ascendancy node parsed directly from raw)
+    let pf_ri = find_raw_node_idx(raw, 28153i32)
+    let pf_res = parse_node_stats(.Ascendancy, raw.nodes[pf_ri].name, raw.nodes[pf_ri].stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(pf_res.deltas.view_of(), TREE_STAT_PHASED_FORM_INITIAL_LESS_DMG_PCT) == 30.0
+    assert lookup_delta(pf_res.deltas.view_of(), TREE_STAT_DELAYED_HIT_DAMAGE_TAKEN_PCT) == 30.0
+    assert lookup_delta(pf_res.deltas.view_of(), TREE_STAT_DAMAGE_TAKEN_RED_PCT) == 0.0
+}
+
+test "aggregate_tree_stats anoint dedup, small_mult, and O(nnz) apply_swap_delta roundtrip" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let inv = ArchetypeMask.invoker_dagger()
+    let monk = build_tree_bundle_default(raw, "Monk", inv)
+
+    let mom_idx = monk.raw_id_to_idx.lookup(45918i32) ?? -1i32
+    let ff_idx = monk.raw_id_to_idx.lookup(29875i32) ?? -1i32
+    let cc_idx = monk.raw_id_to_idx.lookup(54425i32) ?? -1i32
+
+    // Duplicate + anoint overlap must NEVER double-count
+    let sb1 = sebbuild.poe_types.StatBlock.new()
+    let dup_alloc = [ff_idx, ff_idx, mom_idx]
+    aggregate_tree_stats(monk.csr, dup_alloc, 1.0, ff_idx, mut sb1)
+    assert sb1.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT) == 20.0
+    assert sb1.get(sebbuild.poe_types.STAT_MOM_PCT) == 100.0
+
+    // Swap out mom_idx, swap in cc_idx incrementally
+    let rem = [mom_idx]
+    let add = [cc_idx]
+    apply_swap_delta(monk.csr, rem, add, 1.0, ff_idx, mut sb1)
+    assert sb1.get(sebbuild.poe_types.STAT_MOM_PCT) == 0.0
+    assert sb1.get(TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT) == 0.0
+    assert sb1.get(sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION) == 1.0
+    assert sb1.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT) == 20.0
+
+    // Verify exact match with fresh aggregate_tree_stats
+    let sb_fresh = sebbuild.poe_types.StatBlock.new()
+    let fresh_alloc = [ff_idx, cc_idx]
+    aggregate_tree_stats(monk.csr, fresh_alloc, 1.0, -1i32, mut sb_fresh)
+    for k in 0u64..sebbuild.poe_types.STAT_BLOCK_CAP {
+        assert sb1.vals[k] == sb_fresh.vals[k]
+    }
+
+    // Verify small_mult (Hulking Form 1.5x) scales a small node with stats, but not when anointed
+    let small_idx = -1i32
+    for i in 0u64..monk.csr.n.to_u64() {
+        let fl = monk.csr.flags[i]
+        if (fl & sebbuild.poe_types.NODE_FLAG_SMALL) != 0u8 && (fl & sebbuild.poe_types.NODE_FLAG_TRAVEL) == 0u8 {
+            if monk.csr.stat_off[i + 1u64] > monk.csr.stat_off[i] {
+                small_idx = i.to_i32()
+                break
+            }
+        }
+    }
+    assert small_idx >= 0i32
+    let sid = monk.csr.stat_ids[monk.csr.stat_off[small_idx.to_u64()].to_u64()]
+    let sval = monk.csr.stat_vals[monk.csr.stat_off[small_idx.to_u64()].to_u64()]
+    let sb_base = sebbuild.poe_types.StatBlock.new()
+    let sb_scaled = sebbuild.poe_types.StatBlock.new()
+    let sb_anoint = sebbuild.poe_types.StatBlock.new()
+    let sm_arr = [small_idx]
+    aggregate_tree_stats(monk.csr, sm_arr, 1.0, -1i32, mut sb_base)
+    aggregate_tree_stats(monk.csr, sm_arr, 1.5, -1i32, mut sb_scaled)
+    aggregate_tree_stats(monk.csr, sm_arr, 1.5, small_idx, mut sb_anoint)
+    assert sb_base.get(sid) == sval
+    assert sb_scaled.get(sid) == sval * 1.5
+    assert sb_anoint.get(sid) == sval
+}

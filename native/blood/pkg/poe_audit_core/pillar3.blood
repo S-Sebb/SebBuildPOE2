@@ -1,0 +1,210 @@
+// Pillar 3 — Playfeel, 3-Axis DPS, EHP Floors & Respec Continuity.
+namespace sebbuild.poe_audit_core
+
+
+pub fn audit_pillar_3_playfeel(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    ctx: StageAuditContext,
+    prev_sr: Option<sebbuild.poe_types.UnifiedStageResult>,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let sim = sr.sim
+    let sname = sr.stage_name
+
+    // 3.1 Boss & Clear sustain + OOM events
+    if !ctx.boss_mana_ok {
+        push_finding(mut findings, 3i32, .High, sname, "BOSS_MANA_FAIL", "Boss rotation mana is unsustainable")
+    }
+    if !ctx.boss_life_ok {
+        push_finding(mut findings, 3i32, .High, sname, "BOSS_LIFE_FAIL", "Boss rotation life sustain fails")
+    }
+    if !ctx.clear_mana_ok {
+        push_finding(mut findings, 3i32, .High, sname, "CLEAR_MANA_FAIL", "Clear rotation mana is unsustainable")
+    }
+    if !ctx.clear_life_ok {
+        push_finding(mut findings, 3i32, .High, sname, "CLEAR_LIFE_FAIL", "Clear rotation life sustain fails")
+    }
+    if sim.boss_oom_events > 0i32 || sim.boss_timeline.oom_events > 0i32 {
+        let ev = if sim.boss_oom_events > sim.boss_timeline.oom_events { sim.boss_oom_events } else { sim.boss_timeline.oom_events }
+        push_finding(mut findings, 3i32, .High, sname, "FAILED_CASTS", "Boss timeline suffered $ev OOM/failed cast event(s)")
+    }
+    if sim.clear_oom_events > 0i32 || sim.clear_timeline.oom_events > 0i32 {
+        let ev = if sim.clear_oom_events > sim.clear_timeline.oom_events { sim.clear_oom_events } else { sim.clear_timeline.oom_events }
+        push_finding(mut findings, 3i32, .High, sname, "FAILED_CASTS", "Clear timeline suffered $ev OOM/failed cast event(s)")
+    }
+
+    // 3.2 Piano clear bar (>= 6 active buttons)
+    if ctx.clear_active_buttons >= 6i32 {
+        push_finding(
+            mut findings,
+            3i32,
+            .High,
+            sname,
+            "PIANO_CLEAR_BAR",
+            "Clear bar has ${ctx.clear_active_buttons} active buttons (>= 6 piano bloat)",
+        )
+    }
+
+    // 3.3 Positive 3-axis DPS sanity (Boss / Clear / Expedition-Clear)
+    if sim.boss_dps <= 0.0 || sim.clear_dps <= 0.0 {
+        push_finding(
+            mut findings,
+            3i32,
+            .Critical,
+            sname,
+            "ZERO_DPS",
+            "Non-positive DPS: boss=${sim.boss_dps}, clear=${sim.clear_dps}",
+        )
+    }
+    if ctx.exp_clear_dps_floor > 0.0 && sim.exp_clear_dps < ctx.exp_clear_dps_floor {
+        push_finding(
+            mut findings,
+            3i32,
+            .High,
+            sname,
+            "LOW_EXP_CLEAR_DPS",
+            "Expedition-Clear DPS ${sim.exp_clear_dps} < floor ${ctx.exp_clear_dps_floor}",
+        )
+    }
+
+    // 3.4 Movement speed / boots MS floor
+    let eff_ms: f64 = if sim.move_speed_pct != 0.0 { sim.move_speed_pct } else { ctx.boots_ms_pct }
+    if sr.tier == .Late || sr.tier == .Chase {
+        if eff_ms < 20.0 - 1e-6 {
+            push_finding(
+                mut findings,
+                3i32,
+                .High,
+                sname,
+                "LOW_MOVE_SPEED",
+                "WS1 movement speed $eff_ms% < +20% floor for $sname",
+            )
+        }
+    } else if sr.tier == .Early || sr.tier == .Mid {
+        if eff_ms < 10.0 - 1e-6 {
+            push_finding(
+                mut findings,
+                3i32,
+                .High,
+                sname,
+                "LOW_MOVE_SPEED",
+                "WS1 movement speed $eff_ms% < +10% floor for $sname",
+            )
+        }
+    } else if eff_ms < 0.0 {
+        push_finding(
+            mut findings,
+            3i32,
+            .Medium,
+            sname,
+            "LOW_MOVE_SPEED",
+            "WS1 movement speed modifier is sluggish ($eff_ms%)",
+        )
+    }
+
+    // 3.5 Shrunken Clear AoE
+    if ctx.clear_uses_concentrated_area {
+        push_finding(
+            mut findings,
+            3i32,
+            .High,
+            sname,
+            "SHRUNKEN_CLEAR_AOE",
+            "Primary Clear skill uses Concentrated Area (-50% AoE on clear)",
+        )
+    }
+
+    // 3.6 Missing flasks/charms & fun criteria & Chaos res & Live PoB2 EHP floors
+    if ctx.missing_flasks_or_charms {
+        push_finding(
+            mut findings,
+            3i32,
+            .High,
+            sname,
+            "MISSING_FLASKS_OR_CHARMS",
+            "$sname is missing required flask/charm equipment slot(s)",
+        )
+    }
+    match ctx.stage_spec {
+        .Some(sp) => {
+            if sp.min_fun_criteria > 0i32 && sim.fun_criteria_met < sp.min_fun_criteria {
+                push_finding(
+                    mut findings,
+                    3i32,
+                    .High,
+                    sname,
+                    "FUN_CRITERIA_INSUFFICIENT",
+                    "Fun criteria met ${sim.fun_criteria_met} < required ${sp.min_fun_criteria} on $sname",
+                )
+            }
+            if sp.min_boots_ms > 0.0 && ctx.boots_ms_pct + 1e-6 < sp.min_boots_ms {
+                push_finding(
+                    mut findings,
+                    3i32,
+                    .High,
+                    sname,
+                    "BOOTS_MS_BELOW_FLOOR",
+                    "Boots MS ${ctx.boots_ms_pct}% < floor ${sp.min_boots_ms}% on $sname",
+                )
+            }
+            if sp.min_chaos_res_pct != 0.0 {
+                let min_ch: f64 = if ctx.ws1_chaos_res < ctx.ws2_chaos_res { ctx.ws1_chaos_res } else { ctx.ws2_chaos_res }
+                if !ctx.has_ci_ws1 && !ctx.has_ci_ws2 && min_ch + 1e-6 < sp.min_chaos_res_pct {
+                    push_finding(
+                        mut findings,
+                        3i32,
+                        .High,
+                        sname,
+                        "LOW_CHAOS_RES",
+                        "Chaos Resistance $min_ch% < floor ${sp.min_chaos_res_pct}% on $sname",
+                    )
+                }
+            }
+            if sp.min_pob_ehp > 0.0 {
+                let pob_min: f64 = if sr.pob_ehp_ws1 > 0.0 && sr.pob_ehp_ws2 > 0.0 {
+                    if sr.pob_ehp_ws1 < sr.pob_ehp_ws2 { sr.pob_ehp_ws1 } else { sr.pob_ehp_ws2 }
+                } else {
+                    sim.sim_ehp_min
+                }
+                if !sp.meets_ehp_floor(pob_min) {
+                    push_finding(
+                        mut findings,
+                        3i32,
+                        .Critical,
+                        sname,
+                        "POB_EHP_BELOW_FLOOR",
+                        "Live PoB2 EHP $pob_min < floor ${sp.min_pob_ehp} on $sname",
+                    )
+                }
+            }
+            // 3.7 Monotonic respec & campaign ascendancy continuity
+            match (prev_sr, sp.max_respec_from_prev) {
+                (.Some(prev), .Some(max_res)) => {
+                    if ctx.has_campaign_asc_regression {
+                        push_finding(
+                            mut findings,
+                            3i32,
+                            .Critical,
+                            sname,
+                            "CAMPAIGN_ASC_REGRESSION",
+                            "Transition ${prev.stage_name} -> $sname regressed campaign ascendancy with 0 respec cap",
+                        )
+                    }
+                    let used_respec = if ctx.respec_points_from_prev > 0i32 { ctx.respec_points_from_prev } else { sr.respec_from_prev }
+                    if used_respec > max_res {
+                        push_finding(
+                            mut findings,
+                            3i32,
+                            .Critical,
+                            sname,
+                            "RESPEC_CAP_EXCEEDED",
+                            "Transition ${prev.stage_name} -> $sname uses $used_respec respec points (limit $max_res)",
+                        )
+                    }
+                },
+                _ => {},
+            }
+        },
+        .None => {},
+    }
+}

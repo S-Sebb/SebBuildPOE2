@@ -1,0 +1,345 @@
+// Pillar 4 — Export & Localization Integrity.
+// Includes W23 Bug #5 FIX: explicit `locale: ExportLocale` parameter — never sniff title/author text!
+namespace sebbuild.poe_audit_core
+
+
+pub fn has_balanced_braces(s: str) -> bool {
+    let depth = 0i32
+    let n = s.len()
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 123u8 { // '{'
+            depth = depth + 1i32
+        } else if b == 125u8 { // '}'
+            depth = depth - 1i32
+            if depth < 0i32 { return false }
+        }
+    }
+    depth == 0i32
+}
+
+fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+fn is_allowed_en_token(tok: str) -> bool {
+    tok == "PoB2" || tok == "PoE2" || tok == "http" || tok == "https" || tok == "ninja" || tok == "github"
+}
+
+// Strips <...> markup tags and returns up to 8 unlocalized ASCII words (len >= 4).
+pub fn find_english_leaks_zh_tw(text: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let n = text.len()
+    let i = 0u64
+    let in_tag = false
+    let word = std.bytes.Bytes.with_capacity(32u64)
+    while i < n {
+        let b = text.byte(i)
+        if b == 60u8 { // '<'
+            in_tag = true
+            word.clear()
+        } else if b == 62u8 { // '>'
+            in_tag = false
+        } else if !in_tag {
+            if is_ascii_alpha(b) {
+                word.push_byte(b)
+            } else {
+                if word.len() >= 4u64 {
+                    let w = word.to_str() ?? ""
+                    if !w.is_empty() && !is_allowed_en_token(w) && !str_vec_contains(out.view_of(), w) {
+                        out.push(w)
+                        if out.len() >= 8u64 { return out }
+                    }
+                }
+                word.clear()
+            }
+        }
+        i = i + 1u64
+    }
+    if word.len() >= 4u64 {
+        let w = word.to_str() ?? ""
+        if !w.is_empty() && !is_allowed_en_token(w) && !str_vec_contains(out.view_of(), w) {
+            out.push(w)
+        }
+    }
+    out
+}
+
+fn count_non_empty_lines(s: str) -> i32 {
+    let count = 0i32
+    let lines = s.lines()
+    for ln in lines {
+        if !ln.trim().is_empty() {
+            count = count + 1i32
+        }
+    }
+    count
+}
+
+pub fn audit_pillar_4_doc(
+    sr: sebbuild.poe_types.UnifiedStageResult,
+    doc: Pillar4BuildDoc,
+    locale: sebbuild.poe_types.ExportLocale,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let st = sr.state
+    let sname = sr.stage_name
+
+    // 4.1 Balanced braces & description line cap <= 8 & URL link
+    if !has_balanced_braces(doc.description) {
+        push_finding(mut findings, 4i32, .Critical, sname, "UNBALANCED_BRACES", ".build description has unbalanced {} braces")
+    }
+    let n_lines = count_non_empty_lines(doc.description)
+    if n_lines > 8i32 {
+        push_finding(
+            mut findings,
+            4i32,
+            .High,
+            sname,
+            "DESCRIPTION_TOO_LONG",
+            ".build description has $n_lines lines (max 8)",
+        )
+    }
+    let trimmed_link = doc.link.trim()
+    if trimmed_link.is_empty() || (!trimmed_link.starts_with("http://") && !trimmed_link.starts_with("https://")) {
+        push_finding(mut findings, 4i32, .High, sname, "INVALID_POB_LINK", ".build link is missing or non-URL")
+    }
+
+    // 4.2 Stale skill prose check
+    let equipped_names = Vec.new<str>()
+    for sk in st.skills {
+        if sk.enabled { equipped_names.push(sk.name.clone()) }
+    }
+    for stale_sk in doc.known_unequipped_skills {
+        if !str_vec_contains(equipped_names.view_of(), stale_sk) && doc.description.contains(stale_sk) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "STALE_PROSE_SKILL",
+                ".build prose mentions skill '$stale_sk' which is NOT equipped on skill bar",
+            )
+        }
+    }
+
+    // 4.3 Skills cross-check: BuildState vs .build doc
+    for eq_name in equipped_names {
+        if !str_vec_contains(doc.skill_names.view_of(), eq_name) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_SKILLS_MISMATCH",
+                ".build skills array is missing equipped skill '$eq_name'",
+            )
+        }
+    }
+    for ds in doc.skill_names {
+        if !str_vec_contains(equipped_names.view_of(), ds) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_EXTRA_SKILL",
+                ".build skills array contains extra unequipped skill '$ds'",
+            )
+        }
+    }
+
+    // 4.4 Items cross-check: BuildState vs .build doc
+    let expected_items = Vec.new<str>()
+    for it in st.items {
+        let key = if it.rarity == .Unique { it.name.clone() } else { it.base_name.clone() }
+        expected_items.push(key)
+    }
+    for exp_nm in expected_items {
+        if !str_vec_contains(doc.item_names.view_of(), exp_nm) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_ITEMS_MISMATCH",
+                ".build inventory is missing expected item '$exp_nm'",
+            )
+        }
+    }
+    for din in doc.item_names {
+        if !str_vec_contains(expected_items.view_of(), din) {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "BUILD_EXTRA_ITEM",
+                ".build inventory contains unexpected/extra item '$din'",
+            )
+        }
+    }
+
+    // 4.5 Passives cross-check: BuildState vs .build doc
+    let expected_nids = Vec.new<i32>()
+    for n in st.shared_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.ws1_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.ws2_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.disconnected_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    for n in st.asc_nodes { if !i32_vec_contains(expected_nids.view_of(), n) { expected_nids.push(n) } }
+    let missing_p = 0i32
+    for nid in expected_nids {
+        if !i32_vec_contains(doc.passive_ids.view_of(), nid) {
+            missing_p = missing_p + 1i32
+        }
+    }
+    if missing_p > 0i32 {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_PASSIVES_MISMATCH",
+            ".build passives missing $missing_p allocated passive/mastery node(s)",
+        )
+    }
+    let extra_p = 0i32
+    for pid in doc.passive_ids {
+        if !i32_vec_contains(expected_nids.view_of(), pid) {
+            extra_p = extra_p + 1i32
+        }
+    }
+    if extra_p > 0i32 {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            sname,
+            "BUILD_EXTRA_PASSIVE",
+            ".build passives contains $extra_p extra unallocated passive(s)",
+        )
+    }
+
+    // 4.6 zh_TW localization leak check — FIX W23 Bug #5: driven by explicit `locale` param!
+    if locale == .ZhTw {
+        let leaks = find_english_leaks_zh_tw(doc.description)
+        if leaks.len() < 8u64 {
+            for blob in doc.tooltip_blobs {
+                let more = find_english_leaks_zh_tw(blob)
+                for w in more {
+                    if !str_vec_contains(leaks.view_of(), w) {
+                        leaks.push(w.clone())
+                        if leaks.len() >= 8u64 { break }
+                    }
+                }
+                if leaks.len() >= 8u64 { break }
+            }
+        }
+        if !leaks.is_empty() {
+            let joined = std.text.join(leaks, ", ")
+            push_finding(
+                mut findings,
+                4i32,
+                .High,
+                sname,
+                "UNLOCALIZED_ZH_TW",
+                "zh_TW .build text contains unlocalized English word(s): [$joined]",
+            )
+        }
+    }
+}
+
+pub fn audit_pillar_4_xml(
+    stages: [sebbuild.poe_types.UnifiedStageResult],
+    xml_stages: [Pillar4XmlStage],
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    if xml_stages.is_empty() { return }
+    if xml_stages.len() != stages.len() {
+        push_finding(
+            mut findings,
+            4i32,
+            .Critical,
+            "Pack",
+            "XML_SPEC_COUNT_MISMATCH",
+            "PoB2 XML has ${xml_stages.len()} stage specs, expected ${stages.len()}",
+        )
+    }
+    let lim = if stages.len() < xml_stages.len() { stages.len() } else { xml_stages.len() }
+    for i in 0u64..lim {
+        let sr = stages[i]
+        let st = sr.state
+        let xs = xml_stages[i]
+        let sname = sr.stage_name
+        if !xs.xml_valid {
+            push_finding(mut findings, 4i32, .Critical, sname, "INVALID_POB_XML", "PoB2 XML validation failed for $sname")
+            continue
+        }
+        if xs.item_count < st.items.len().to_i32() {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "XML_ITEMS_MISSING",
+                "PoB2 XML has ${xs.item_count} equipped items, expected ${st.items.len()}",
+            )
+        }
+        // Passives
+        let missing_xn = 0i32
+        for n in st.shared_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) { missing_xn = missing_xn + 1i32 }
+        }
+        for n in st.ws1_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) { missing_xn = missing_xn + 1i32 }
+        }
+        for n in st.ws2_nodes {
+            if !i32_vec_contains(xs.passive_ids.view_of(), n) { missing_xn = missing_xn + 1i32 }
+        }
+        if missing_xn > 0i32 {
+            push_finding(
+                mut findings,
+                4i32,
+                .Critical,
+                sname,
+                "XML_PASSIVES_MISMATCH",
+                "PoB2 XML missing $missing_xn passive/mastery node(s)",
+            )
+        }
+        // Skills & weapon-set masks
+        for sk in st.skills {
+            if !sk.enabled { continue }
+            let exp_mask = sk.weapon_sets_mask & 3u8
+            if exp_mask == 0u8 { continue }
+            let found_idx = -1i32
+            for j in 0u64..xs.skill_names.len() {
+                if xs.skill_names[j] == sk.name {
+                    found_idx = j.to_i32()
+                    break
+                }
+            }
+            if found_idx < 0i32 {
+                push_finding(
+                    mut findings,
+                    4i32,
+                    .Critical,
+                    sname,
+                    "XML_SKILLS_MISMATCH",
+                    "PoB2 XML missing equipped skill '${sk.name}'",
+                )
+            } else if found_idx.to_u64() < xs.skill_ws_masks.len() {
+                let got_mask = xs.skill_ws_masks[found_idx.to_u64()] & 3u8
+                if got_mask != exp_mask {
+                    push_finding(
+                        mut findings,
+                        4i32,
+                        .Critical,
+                        sname,
+                        "XML_WEAPON_SET_MISMATCH",
+                        "PoB2 XML skill '${sk.name}' set mask $got_mask != expected $exp_mask",
+                    )
+                }
+            }
+        }
+    }
+}

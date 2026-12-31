@@ -1,0 +1,1653 @@
+// Precomputed SkillHitTemplate and pure-Blood PoE2 1.0+ hit template builder.
+// Mirrors `src/sebbuild_poe2/unified/sim.py:_build_skill_hit_template` and
+// `src/sebbuild_poe2/core/mechanics.py` conversion, hit-chance, crit, and speed formulas.
+// Canonical damage-type order everywhere: 0=Phys, 1=Fire, 2=Cold, 3=Light, 4=Chaos.
+// Zero `std.Unsafe`, zero C-ABI marshalling overhead.
+namespace sebbuild.poe_sim_hit
+
+pub const DT_PHYS: u64 = 0u64
+pub const DT_FIRE: u64 = 1u64
+pub const DT_COLD: u64 = 2u64
+pub const DT_LIGHT: u64 = 3u64
+pub const DT_CHAOS: u64 = 4u64
+
+pub const BASE_CRIT_DAMAGE_BONUS_PCT: f64 = 100.0
+pub const INEVITABLE_CRIT_BONUS_PER_REROLL: f64 = -0.50
+pub const RAGE_BASE_MAX: i32 = 30i32
+pub const FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: f64 = 0.25
+
+// Exact PoE2 1.0+ Lundara's Gale base physical damage table (levels 1..40: min, max).
+// Mirrors `_LUNDARA_GALE_TABLE` in `src/sebbuild_poe2/unified/sim.py:477-518`.
+priv const LUNDARA_GALE_MIN: [f64; 40] = [
+    7.0, 9.0, 12.0, 16.0, 20.0, 25.0, 30.0, 35.0, 42.0, 49.0,
+    56.0, 65.0, 75.0, 85.0, 97.0, 111.0, 125.0, 142.0, 160.0, 180.0,
+    203.0, 229.0, 257.0, 289.0, 325.0, 365.0, 410.0, 460.0, 517.0, 580.0,
+    652.0, 732.0, 823.0, 925.0, 1041.0, 1171.0, 1319.0, 1486.0, 1676.0, 1891.0,
+]
+
+priv const LUNDARA_GALE_MAX: [f64; 40] = [
+    10.0, 14.0, 19.0, 24.0, 30.0, 37.0, 45.0, 53.0, 63.0, 73.0,
+    85.0, 98.0, 112.0, 128.0, 146.0, 166.0, 188.0, 213.0, 240.0, 271.0,
+    305.0, 343.0, 386.0, 434.0, 487.0, 547.0, 615.0, 690.0, 775.0, 870.0,
+    978.0, 1098.0, 1234.0, 1388.0, 1561.0, 1757.0, 1979.0, 2230.0, 2514.0, 2836.0,
+]
+
+pub fn lundara_gale_base_damage(gem_lv: i32) -> (f64, f64) {
+    let idx = std.num.clamp(gem_lv, 1i32, 40i32) - 1i32
+    let u = idx.to_u64()
+    (LUNDARA_GALE_MIN[u], LUNDARA_GALE_MAX[u])
+}
+
+@derive(Copy, Eq)
+pub struct CritExpectation {
+    pub effective_crit_chance: f64,
+    pub damage_multiplier: f64,
+    pub crit_bonus_multiplier: f64,
+    pub less_crit_bonus_pct: i64,
+}
+
+// Enemy defense profile passed to `build_skill_hit_template`.
+pub struct EnemyDefenseProfile {
+    pub armour: f64,
+    pub evasion: f64,
+    pub res: [f64; 5], // [Phys, Fire, Cold, Light, Chaos] fractions
+    pub level: i32,
+    pub is_boss: bool,
+    pub poise_threshold: f64,
+    pub ele_threshold: f64,
+}
+
+pub fn EnemyDefenseProfile.zero() -> EnemyDefenseProfile {
+    EnemyDefenseProfile {
+        armour: 0.0,
+        evasion: 0.0,
+        res: [0.0, 0.0, 0.0, 0.0, 0.0],
+        level: 82i32,
+        is_boss: false,
+        poise_threshold: 0.0,
+        ele_threshold: 0.0,
+    }
+}
+
+pub fn EnemyDefenseProfile.default_boss(level: i32) -> EnemyDefenseProfile {
+    EnemyDefenseProfile {
+        armour: 5000.0,
+        evasion: 400.0,
+        res: [0.0, 0.40, 0.40, 0.40, 0.25],
+        level: level,
+        is_boss: true,
+        poise_threshold: 100000.0,
+        ele_threshold: 100000.0,
+    }
+}
+
+pub fn EnemyDefenseProfile.default_clear(level: i32) -> EnemyDefenseProfile {
+    EnemyDefenseProfile {
+        armour: 1500.0,
+        evasion: 200.0,
+        res: [0.0, 0.20, 0.20, 0.20, 0.10],
+        level: level,
+        is_boss: false,
+        poise_threshold: 15000.0,
+        ele_threshold: 15000.0,
+    }
+}
+
+// Optional skill/unique/context flags not directly stored on `poe_types.ResolvedWeaponSetStats`
+// or `poe_types.SkillSpec`. Use `TemplateBuildOptions.default()` for standard calls.
+pub struct TemplateBuildOptions {
+    pub is_boss_ctx: bool,
+    pub is_expedition_ctx: bool,
+    pub has_skill_conv: bool,
+    pub skill_conv: [f64; 25], // row-major src*5 + dst fractions
+    pub has_extra_global_conv: bool,
+    pub extra_global_conv: [f64; 25],
+    pub has_extra_gft: bool,
+    pub extra_gft: [f64; 25], // row-major dst*5 + src fractions
+    pub has_sword: bool,
+    pub has_2h: bool,
+    pub has_dagger: bool,
+    pub has_bow: bool,
+    pub has_shield: bool,
+    pub has_base_crit_override: bool,
+    pub base_crit_pct_override: f64,
+    pub has_ad_pct_override: bool,
+    pub ad_pct_override: f64,
+    pub phys_hits_lucky: bool,
+    pub ele_to_chaos_100: bool,
+    pub has_benevolence: bool,
+    pub avatar_of_fire: bool,
+    pub resolute_technique: bool,
+    pub crit_ignores_ele_res: bool,
+    pub inevitable_attack_crits: bool,
+    pub has_maligaros_virtuosity: bool,
+    pub has_yoke_of_suffering: bool,
+    pub yoke_inc_dmg_per_ailment_pct: f64,
+    pub has_ryslathas_coil: bool,
+    pub has_abyssus: bool,
+    pub has_styrns_ferocity: bool,
+    pub has_open_wound: bool,
+    pub has_her_declaration: bool,
+    pub has_invert_emp: bool,
+    pub has_eshs_prowess: bool,
+    pub has_molten_gold: bool,
+    pub has_the_burden_of_shadows: bool,
+    pub has_myris_uxor: bool,
+    pub embitter: bool,
+    pub no_ele_dmg: bool,
+    pub no_chaos_dmg: bool,
+    pub sup_cannot_crit: bool,
+    pub converts_to_life: bool,
+    pub deals_no_damage: bool,
+    pub can_only_damage_low_life: bool,
+    pub is_storm: bool,
+    pub is_cost_per_second: bool,
+    pub dw_hits_per_swing: f64,
+    pub dw_as_mult: f64,
+    pub additional_attack_time_s: f64,
+    pub echo_hit_mult: f64,
+    pub unleash_max_seals: i32,
+    pub unleash_repeats_per_seal: i32,
+    pub unleash_repeat_dmg_mult: f64,
+    pub unleash_seal_interval_cast_mult: f64,
+    pub pen_floor: f64,
+    pub ele_ignore_mask: i32,
+    pub crit_ignore_ele_mask: i32,
+    pub enemy_res_lowest: bool,
+    pub enemy_pdr_delta_pct: f64,
+    pub enemy_dmg_taken_inc_pct: f64,
+    pub armour_break_applies_to_cold: bool,
+    pub armour_break_applies_to_lightning: bool,
+    pub lucky_hits_while_surrounded: bool,
+    pub trinity_more_per_30: f64,
+    pub trinity_q_speed_inc: f64,
+    pub has_lundaras_gale: bool,
+    pub lundara_interval_s: f64,
+    pub has_bone_spire: bool,
+    pub bone_spire_phys_avg: f64,
+    pub bone_spire_crit_chance: f64,
+    pub bone_spire_crit_dmg_bonus: f64,
+    pub has_seviras_devotion: bool,
+    pub sevira_nova_ad_pct: f64,
+    pub purple_flame_extra_chaos_per_stack: f64,
+    pub karui_pct: f64,
+    pub atalui_rate: f64,
+    pub atalui_cap: f64,
+    pub crit_multi_no_recent_crit: f64,
+    pub crit_multi_ambushing: f64,
+    pub inc_phys_per_10_rage: f64,
+    pub fire_dmg_pct_per_rage: f64,
+    pub extra_es_cost_pct_of_mana: f64,
+    pub mana_cost_recovery_mult: f64,
+    pub more_mana_cost_no_es_pct: f64,
+    pub quality_dmg_inc_pct: f64,
+    pub quality_crit_pct: f64,
+    pub quality_as_inc_pct: f64,
+    pub inc_dmg_maimed: f64,
+    pub inc_empowered_sum: f64,
+    pub inc_atk_surrounded_sum: f64,
+    pub inc_atk_moving: f64,
+    pub inc_atk_full_life: f64,
+    pub inc_atk_low_life: f64,
+    pub inc_dmg_vs_immobilised: f64,
+    pub inc_dmg_recent_crit_8s_sum: f64,
+    pub extra_mana_cost_mult: f64,
+    pub extra_more_damage_mult: f64,
+    pub extra_more_attack_speed_mult: f64,
+    pub extra_more_ele_dmg_mult: f64,
+    pub max_rage_override: i32,
+    pub has_uruk: bool,
+    pub has_bhatair: bool,
+    pub has_garukhan: bool,
+    pub has_medved: bool,
+}
+
+pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
+    TemplateBuildOptions {
+        is_boss_ctx: true,
+        is_expedition_ctx: false,
+        has_skill_conv: false,
+        skill_conv: [0.0; 25],
+        has_extra_global_conv: false,
+        extra_global_conv: [0.0; 25],
+        has_extra_gft: false,
+        extra_gft: [0.0; 25],
+        has_sword: false,
+        has_2h: false,
+        has_dagger: false,
+        has_bow: false,
+        has_shield: false,
+        has_base_crit_override: false,
+        base_crit_pct_override: 0.0,
+        has_ad_pct_override: false,
+        ad_pct_override: 0.0,
+        phys_hits_lucky: false,
+        ele_to_chaos_100: false,
+        has_benevolence: false,
+        avatar_of_fire: false,
+        resolute_technique: false,
+        crit_ignores_ele_res: false,
+        inevitable_attack_crits: false,
+        has_maligaros_virtuosity: false,
+        has_yoke_of_suffering: false,
+        yoke_inc_dmg_per_ailment_pct: 17.5,
+        has_ryslathas_coil: false,
+        has_abyssus: false,
+        has_styrns_ferocity: false,
+        has_open_wound: false,
+        has_her_declaration: false,
+        has_invert_emp: false,
+        has_eshs_prowess: false,
+        has_molten_gold: false,
+        has_the_burden_of_shadows: false,
+        has_myris_uxor: false,
+        embitter: false,
+        no_ele_dmg: false,
+        no_chaos_dmg: false,
+        sup_cannot_crit: false,
+        converts_to_life: false,
+        deals_no_damage: false,
+        can_only_damage_low_life: false,
+        is_storm: false,
+        is_cost_per_second: false,
+        dw_hits_per_swing: 1.0,
+        dw_as_mult: 1.0,
+        additional_attack_time_s: 0.0,
+        echo_hit_mult: 1.0,
+        unleash_max_seals: 0i32,
+        unleash_repeats_per_seal: 1i32,
+        unleash_repeat_dmg_mult: 1.0,
+        unleash_seal_interval_cast_mult: 1.0,
+        pen_floor: 0.0,
+        ele_ignore_mask: 0i32,
+        crit_ignore_ele_mask: 0i32,
+        enemy_res_lowest: false,
+        enemy_pdr_delta_pct: 0.0,
+        enemy_dmg_taken_inc_pct: 0.0,
+        armour_break_applies_to_cold: false,
+        armour_break_applies_to_lightning: false,
+        lucky_hits_while_surrounded: false,
+        trinity_more_per_30: 0.0,
+        trinity_q_speed_inc: 0.0,
+        has_lundaras_gale: false,
+        lundara_interval_s: 2.5,
+        has_bone_spire: false,
+        bone_spire_phys_avg: 0.0,
+        bone_spire_crit_chance: 0.0,
+        bone_spire_crit_dmg_bonus: 0.0,
+        has_seviras_devotion: false,
+        sevira_nova_ad_pct: 0.0,
+        purple_flame_extra_chaos_per_stack: 0.07,
+        karui_pct: 0.0,
+        atalui_rate: 0.0,
+        atalui_cap: 0.0,
+        crit_multi_no_recent_crit: 0.0,
+        crit_multi_ambushing: 0.0,
+        inc_phys_per_10_rage: 0.0,
+        fire_dmg_pct_per_rage: 0.0,
+        extra_es_cost_pct_of_mana: 0.0,
+        mana_cost_recovery_mult: 1.0,
+        more_mana_cost_no_es_pct: 0.0,
+        quality_dmg_inc_pct: 0.0,
+        quality_crit_pct: 0.0,
+        quality_as_inc_pct: 0.0,
+        inc_dmg_maimed: 0.0,
+        inc_empowered_sum: 0.0,
+        inc_atk_surrounded_sum: 0.0,
+        inc_atk_moving: 0.0,
+        inc_atk_full_life: 0.0,
+        inc_atk_low_life: 0.0,
+        inc_dmg_vs_immobilised: 0.0,
+        inc_dmg_recent_crit_8s_sum: 0.0,
+        extra_mana_cost_mult: 1.0,
+        extra_more_damage_mult: 1.0,
+        extra_more_attack_speed_mult: 1.0,
+        extra_more_ele_dmg_mult: 1.0,
+        max_rage_override: 0i32,
+        has_uruk: false,
+        has_bhatair: false,
+        has_garukhan: false,
+        has_medved: false,
+    }
+}
+
+// Flat POD template precomputing everything invariant across timeline ticks.
+// Deliberately NOT `@derive(Copy)` (>64 bytes).
+pub struct SkillHitTemplate {
+    // Skill metadata flags
+    pub skill_id: u16,
+    pub is_attack: bool,
+    pub is_spell: bool,
+    pub is_melee: bool,
+    pub is_projectile: bool,
+    pub is_aoe: bool,
+    pub is_channelled: bool,
+    pub is_herald: bool,
+    pub is_warcry: bool,
+    pub is_travel: bool,
+    pub is_storm: bool,
+    pub is_dual_wield: bool,
+    pub dw_hits_per_swing: f64,
+    pub dw_as_mult: f64,
+    pub is_cost_per_second: bool,
+    pub deals_no_damage: bool,
+    pub can_only_damage_low_life: bool,
+
+    // Skill level & quality scaling
+    pub effective_gem_lv: i32,
+    pub quality: i32,
+    pub ad_scale: f64,
+    pub row_mana: f64,
+    pub row_flat_min: f64,
+    pub row_flat_max: f64,
+    pub row_crit_pct: f64,
+
+    // Folded support multipliers
+    pub base_cost_mult: f64,
+    pub base_more_cost: f64,
+    pub base_more_as: f64,
+    pub base_inc_as: f64,
+    pub base_more_crit: f64,
+    pub base_inc_crit_pct: f64,
+    pub base_inc_crit_dmg_pct: f64,
+    pub base_more_crit_dmg_mult: f64,
+    pub base_less_crit_dmg_mult: f64,
+    pub base_inc_dmg: f64,
+    pub base_global_more: f64,
+    pub echo_hit_mult: f64,
+    pub sup_cannot_crit: bool,
+
+    // Base/added 5-element damage [Phys, Fire, Cold, Light, Chaos] (post-Ryslatha)
+    pub b_min: [f64; 5],
+    pub b_max: [f64; 5],
+
+    // Compiled PoE2 1.0 two-pass conversion matrix & retained fractions
+    pub conv_rows: [f64; 25], // row-major src*5 + dst
+    pub retained: [f64; 5],
+    pub has_conv: bool,
+
+    // Gain-as-extra matrix [dst*5 + src] (pre-redirected for Embitter / ele_to_chaos_100)
+    pub gain_from_type: [f64; 25],
+    pub gain_all: [f64; 5],
+    pub has_gft: bool,
+    pub has_any_ga: bool,
+
+    // Increased / More per element [Phys, Fire, Cold, Light, Chaos]
+    pub base_g_inc: f64,
+    pub base_inc_by_type: [f64; 5],
+    pub base_more_by_type: [f64; 5],
+
+    // Speed, crit, accuracy, costs, cooldown
+    pub base_inc_spd: f64,
+    pub weapon_aps: f64,
+    pub skill_as_mult: f64,
+    pub base_cast_time_s: f64,
+    pub additional_attack_time_s: f64,
+    pub base_attack_time_s: f64,
+    pub base_crit_pct: f64,
+    pub global_base_crit_flat: f64,
+    pub crit_chance_inc_sum: f64,
+    pub base_crit_raw: f64,
+    pub base_crit_dmg_bonus: f64,
+    pub base_cdb_mult: f64,
+    pub accuracy: f64,
+    pub base_hit_chance: f64,
+    pub converts_to_life: bool,
+    pub hybrid_life_cost_frac: f64,
+    pub mana_cost_inc_mult: f64,
+    pub life_cost_inc_mult: f64,
+    pub mana_cost_eff_denom: f64,
+    pub life_cost_eff_denom: f64,
+    pub eb_mult: f64,
+    pub mana_cost_recovery_mult: f64,
+    pub more_mana_cost_no_es_pct: f64,
+    pub extra_es_cost_pct_of_mana: f64,
+    pub max_life: f64,
+    pub max_es: f64,
+    pub base_mana_cost: f64,
+    pub base_life_cost: f64,
+    pub base_es_cost: f64,
+    pub cooldown_s: f64,
+
+    // Enemy & resistance / penetration constants
+    pub enemy_armour: f64,
+    pub enemy_evasion: f64,
+    pub enemy_res: [f64; 5],
+    pub ele_pen: [f64; 3], // [Fire, Cold, Light]
+    pub pen_floor: f64,
+    pub ele_ignore_mask: i32,
+    pub crit_ignore_ele_mask: i32,
+    pub crit_ignores_ele_res: bool,
+    pub enemy_res_lowest: bool,
+    pub enemy_dmg_taken_inc_pct: f64,
+    pub enemy_pdr_delta_pct: f64,
+    pub wither_mag_inc: f64,
+    pub wither_chaos_hit_taken: f64,
+    pub cursed_enemies_inc_dmg_taken: f64,
+    pub cold_pen_vs_frozen: f64,
+    pub max_m_phys: f64,
+
+    // Mechanics & keystone flags
+    pub keystone_flags: u64,
+    pub avatar_of_fire: bool,
+    pub ele_to_chaos_100: bool,
+    pub resolute_technique: bool,
+    pub phys_hits_lucky: bool,
+    pub has_maligaros_virtuosity: bool,
+    pub has_yoke_of_suffering: bool,
+    pub yoke_inc_dmg_per_ailment_pct: f64,
+    pub has_ryslathas_coil: bool,
+    pub has_abyssus: bool,
+    pub abyssus_phys_min_per_rage: f64,
+    pub abyssus_phys_max_per_rage: f64,
+    pub has_styrns_ferocity: bool,
+    pub has_shield: bool,
+    pub has_open_wound: bool,
+    pub has_her_declaration: bool,
+    pub has_invert_emp: bool,
+    pub has_eshs_prowess: bool,
+    pub has_molten_gold: bool,
+    pub has_the_burden_of_shadows: bool,
+    pub has_myris_uxor: bool,
+    pub embitter: bool,
+    pub no_ele_dmg: bool,
+    pub no_chaos_dmg: bool,
+    pub inevitable_crits: bool,
+    pub cannot_reroll_crit: bool,
+    pub lucky_hits_while_surrounded: bool,
+    pub armour_break_applies_to_cold: bool,
+    pub armour_break_applies_to_lightning: bool,
+    pub trinity_more_per_30: f64,
+    pub trinity_q_speed_inc: f64,
+    pub max_rage: i32,
+    pub less_rage_effect_pct: f64,
+    pub cdr_inc_pct: f64,
+    pub is_boss_ctx: bool,
+    pub has_uruk: bool,
+    pub has_bhatair: bool,
+    pub has_garukhan: bool,
+    pub has_medved: bool,
+
+    // Dynamic bonus slopes / conditional additive buckets
+    pub karui_pct: f64,
+    pub atalui_rate: f64,
+    pub atalui_cap: f64,
+    pub inc_phys_per_10_rage: f64,
+    pub fire_dmg_pct_per_rage: f64,
+    pub inc_empowered_sum: f64,
+    pub inc_dmg_maimed: f64,
+    pub inc_atk_surrounded_sum: f64,
+    pub inc_atk_moving: f64,
+    pub inc_atk_full_life: f64,
+    pub inc_atk_low_life: f64,
+    pub inc_dmg_vs_immobilised: f64,
+    pub inc_dmg_recent_crit_8s_sum: f64,
+    pub crit_multi_no_recent_crit: f64,
+    pub crit_multi_ambushing: f64,
+
+    // Purple flame affine slope flags
+    pub purple_flame_extra_chaos_per_stack: f64,
+    pub pf_affine_allowed: bool,
+
+    // Unleash repeat burst settings
+    pub unleash_max_seals: i32,
+    pub unleash_repeats_per_seal: i32,
+    pub unleash_repeat_dmg_mult: f64,
+    pub unleash_seal_interval_cast_mult: f64,
+
+    // Secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion)
+    pub has_lundaras_gale: bool,
+    pub lundara_avg_phys: f64,
+    pub lundara_base_inc: f64,
+    pub lundara_base_more: f64,
+    pub lundara_crit_chance: f64,
+    pub lundara_crit_dmg_bonus: f64,
+    pub lundara_interval_s: f64,
+
+    pub bone_spire_phys_avg: f64,
+    pub bone_spire_crit_chance: f64,
+    pub bone_spire_crit_dmg_bonus: f64,
+
+    pub has_seviras_devotion: bool,
+    pub sevira_blood_nova_phys_avg: f64,
+    pub sevira_blood_nova_crit_chance: f64,
+    pub sevira_blood_nova_crit_dmg_bonus: f64,
+
+    // Embedded `HitCoreInputC` template for zero-marshalling direct `eval_hit_core` call.
+    pub core_inp: sebbuild.combat_sim.HitCoreInputC,
+}
+
+// ---------------------------------------------------------------------------
+// Exact PoE2 1.0+ Combat Math Helpers (matching `core/mechanics.py`)
+// ---------------------------------------------------------------------------
+
+// `calcs.hitChance` (`CalcDefence.lua:33-39`): `round(1.25 * acc / (acc + 0.3 * ev) * 100)` clamped [5%, 100%].
+pub fn player_hit_chance(accuracy: f64, enemy_evasion: f64) -> f64 {
+    if std.f64.is_nan(accuracy) || std.f64.is_nan(enemy_evasion) {
+        return 0.0 / 0.0
+    }
+    if accuracy <= 0.0 {
+        return 0.05
+    }
+    let denom: f64 = accuracy + enemy_evasion * 0.3
+    if denom <= 0.0 {
+        return 1.0
+    }
+    let raw: f64 = (accuracy * 1.25) / denom * 100.0
+    let pct: i64 = std.num.clamp(sebbuild.poe_types.lua_round(raw), 5i64, 100i64)
+    pct.to_f64() / 100.0
+}
+
+@derive(Copy, Eq)
+pub struct CritRollFlags {
+    pub lucky_crit: bool,
+    pub bifurcate: bool,
+    pub inevitable: bool,
+    pub accuracy_check: bool,
+}
+
+// `CalcOffence.lua:4057-4101`, `4150-4202` effective crit expectation.
+pub fn effective_crit_expectation(
+    raw_crit: f64,
+    hit_chance: f64,
+    cdb_bonus: f64,
+    flags: CritRollFlags,
+    enemy_self_crit_bonus: f64,
+) -> CritExpectation {
+    let c: f64 = std.f64.clamp(raw_crit, 0.0, 1.0)
+    if flags.accuracy_check {
+        c = c * std.f64.clamp(hit_chance, 0.0, 1.0)
+    }
+    if flags.lucky_crit {
+        let q: f64 = 1.0 - c
+        c = 1.0 - q * q
+    }
+    let pre_bif: f64 = c
+    if flags.bifurcate {
+        let q2: f64 = 1.0 - c
+        c = 1.0 - q2 * q2
+    }
+    if flags.inevitable && c > 0.0 {
+        let q_i: f64 = 1.0 - c
+        let bonus_mult: f64 = 0.0
+        let rerolls: i32 = 0i32
+        while rerolls < 100i32 {
+            let b: f64 = 1.0 + INEVITABLE_CRIT_BONUS_PER_REROLL * rerolls.to_f64()
+            if b <= 0.0 {
+                break
+            }
+            bonus_mult = bonus_mult + b * std.f64.pow(q_i, rerolls.to_f64()) * c
+            rerolls = rerolls + 1i32
+        }
+        if flags.bifurcate {
+            bonus_mult = bonus_mult * 2.0 * pre_bif / c
+        }
+        let less: i64 = sebbuild.poe_types.lua_round((1.0 - bonus_mult) * -100.0)
+        let factor: f64 = 1.0 + less.to_f64() / 100.0
+        let extra: f64 = sebbuild.poe_types.lua_round_dec(cdb_bonus * factor + enemy_self_crit_bonus, 2i32)
+        let mult: f64 = 1.0 + std.f64.max(0.0, extra)
+        return CritExpectation {
+            effective_crit_chance: 1.0,
+            damage_multiplier: mult,
+            crit_bonus_multiplier: bonus_mult,
+            less_crit_bonus_pct: less,
+        }
+    }
+    let extra2: f64 = cdb_bonus
+    if flags.bifurcate && c > 0.0 {
+        extra2 = cdb_bonus + (pre_bif * pre_bif / c) * cdb_bonus
+    }
+    extra2 = sebbuild.poe_types.lua_round_dec(extra2 + enemy_self_crit_bonus, 2i32)
+    let crit_mult: f64 = 1.0 + std.f64.max(0.0, extra2)
+    CritExpectation {
+        effective_crit_chance: c,
+        damage_multiplier: 1.0 - c + c * crit_mult,
+        crit_bonus_multiplier: 1.0,
+        less_crit_bonus_pct: 0i64,
+    }
+}
+
+// `CalcOffence.lua:3040-3053`: `(1/aps + added) / (skill_as_mult * total_speed_mult)`.
+pub fn attack_time_s(
+    weapon_aps: f64,
+    skill_as_mult: f64,
+    added_time_s: f64,
+    total_speed_mult: f64,
+) -> f64 {
+    let aps = std.f64.max(0.1, weapon_aps)
+    let sam = std.f64.max(0.05, skill_as_mult)
+    let tsm = std.f64.max(0.05, total_speed_mult)
+    (1.0 / aps + added_time_s) / (sam * tsm)
+}
+
+// `CalcPerform.lua:1004`: `math.floor(stacks * rageEffect)`.
+pub fn effective_rage(rage: f64, rage_effect_mult: f64) -> i32 {
+    let v: f64 = std.f64.max(0.0, rage) * std.f64.max(0.0, rage_effect_mult)
+    std.f64.floor(v).to_i32()
+}
+
+// Normalize one row of outgoing conversions (self-entry zeroed, >100% scaled proportionally).
+priv fn normalize_conv_row(row_in: [f64; 5], src_idx: u64) -> ([f64; 5], f64) {
+    let out: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let total: f64 = 0.0
+    for d in 0u64..5u64 {
+        if d != src_idx {
+            let v: f64 = std.f64.max(0.0, row_in[d])
+            out[d] = v
+            total = total + v
+        }
+    }
+    if total > 1.0 {
+        let inv: f64 = 1.0 / total
+        for d in 0u64..5u64 {
+            out[d] = out[d] * inv
+        }
+        return (out, 1.0)
+    }
+    (out, total)
+}
+
+// Compile skill + simultaneous global conversion into flat 5x5 matrix `conv_rows` (src*5 + dst)
+// and `retained` fractions. Mirrors `mechanics.py:compile_damage_conversion_matrix` with
+// exact two-pass skill->global composition and PoE2 whole-percent largest-remainder rounding
+// (`CalcOffence.lua:2668-2676`).
+pub fn compile_damage_conversion_matrix(
+    skill_conv: [f64; 25],
+    global_conv: [f64; 25],
+) -> ([f64; 25], [f64; 5], bool) {
+    let norm_g: [f64; 25] = [0.0; 25]
+    let g_tot: [f64; 5] = [0.0; 5]
+    let any_in: bool = false
+    for s in 0u64..5u64 {
+        let g_slice: [f64; 5] = [
+            global_conv[s * 5u64 + 0u64],
+            global_conv[s * 5u64 + 1u64],
+            global_conv[s * 5u64 + 2u64],
+            global_conv[s * 5u64 + 3u64],
+            global_conv[s * 5u64 + 4u64],
+        ]
+        let (gr, gt) = normalize_conv_row(g_slice, s)
+        g_tot[s] = gt
+        if gt > 0.0 {
+            any_in = true
+        }
+        for d in 0u64..5u64 {
+            norm_g[s * 5u64 + d] = gr[d]
+            if skill_conv[s * 5u64 + d] > 0.0 {
+                any_in = true
+            }
+        }
+    }
+    if !any_in {
+        return ([0.0; 25], [1.0, 1.0, 1.0, 1.0, 1.0], false)
+    }
+
+    let out_rows: [f64; 25] = [0.0; 25]
+    let retained: [f64; 5] = [1.0; 5]
+    let has_any: bool = false
+
+    for s in 0u64..5u64 {
+        let s_slice: [f64; 5] = [
+            skill_conv[s * 5u64 + 0u64],
+            skill_conv[s * 5u64 + 1u64],
+            skill_conv[s * 5u64 + 2u64],
+            skill_conv[s * 5u64 + 3u64],
+            skill_conv[s * 5u64 + 4u64],
+        ]
+        let (sr, st) = normalize_conv_row(s_slice, s)
+        let s_ret: f64 = 1.0 - st
+
+        let dst_w: [f64; 5] = [0.0; 5]
+        if s_ret > 0.0 {
+            dst_w[s] = dst_w[s] + s_ret * (1.0 - g_tot[s])
+            for gd in 0u64..5u64 {
+                let gf: f64 = norm_g[s * 5u64 + gd]
+                if gf > 0.0 {
+                    dst_w[gd] = dst_w[gd] + s_ret * gf
+                }
+            }
+        }
+        for sd in 0u64..5u64 {
+            let sf: f64 = sr[sd]
+            if sf > 0.0 {
+                dst_w[sd] = dst_w[sd] + sf * (1.0 - g_tot[sd])
+                for gd in 0u64..5u64 {
+                    let gf: f64 = norm_g[sd * 5u64 + gd]
+                    if gf > 0.0 {
+                        dst_w[gd] = dst_w[gd] + sf * gf
+                    }
+                }
+            }
+        }
+
+        // Whole-percent largest-remainder rounding capped at 100%.
+        let exact_pct: [f64; 5] = [0.0; 5]
+        let round_pct: [i64; 5] = [0i64; 5]
+        let conv_pct_tot: i64 = 0i64
+        for d in 0u64..5u64 {
+            if d != s {
+                let ep: f64 = dst_w[d] * 100.0
+                let rp: i64 = sebbuild.poe_types.lua_round(ep)
+                exact_pct[d] = ep
+                round_pct[d] = rp
+                conv_pct_tot = conv_pct_tot + rp
+            }
+        }
+        if conv_pct_tot > 100i64 {
+            let excess: i64 = conv_pct_tot - 100i64
+            while excess > 0i64 {
+                // Find destination with smallest (exact - rounded) remainder among those > 0 (tie-break: lowest idx).
+                let best_d: u64 = 99u64
+                let best_rem: f64 = 1e9
+                for d in 0u64..5u64 {
+                    if d != s && round_pct[d] > 0i64 {
+                        let rem: f64 = exact_pct[d] - round_pct[d].to_f64()
+                        if best_d == 99u64 || rem < best_rem {
+                            best_d = d
+                            best_rem = rem
+                        }
+                    }
+                }
+                if best_d == 99u64 {
+                    break
+                }
+                let take: i64 = std.num.min(excess, round_pct[best_d])
+                round_pct[best_d] = round_pct[best_d] - take
+                excess = excess - take
+            }
+            conv_pct_tot = 0i64
+            for d in 0u64..5u64 {
+                conv_pct_tot = conv_pct_tot + round_pct[d]
+            }
+        }
+
+        for d in 0u64..5u64 {
+            if d != s && round_pct[d] > 0i64 {
+                out_rows[s * 5u64 + d] = round_pct[d].to_f64() / 100.0
+                has_any = true
+            }
+        }
+        retained[s] = std.f64.max(0.0, 1.0 - conv_pct_tot.to_f64() / 100.0)
+    }
+
+    (out_rows, retained, has_any)
+}
+
+// Lookup or linearly interpolate `SkillLevelRow` for `gem_lv`.
+pub fn resolve_skill_level_row(skill: sebbuild.poe_types.SkillSpec, gem_lv: i32) -> sebbuild.poe_types.SkillLevelRow {
+    let n: u64 = skill.levels.len()
+    if n == 0u64 {
+        return sebbuild.poe_types.SkillLevelRow {
+            gem_lv: gem_lv,
+            req_lv: 1i32,
+            req_str: 0i32,
+            req_dex: 0i32,
+            req_int: 0i32,
+            attack_dmg_pct: if skill.is_attack { 100.0 } else { 0.0 },
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: 0.0,
+            spirit_cost: skill.base_spirit,
+            crit_chance_pct: if skill.is_spell { 7.0 } else { 0.0 },
+            extra_val: 0.0,
+        }
+    }
+    if n == 1u64 || gem_lv <= skill.levels[0u64].gem_lv {
+        return skill.levels[0u64]
+    }
+    if gem_lv >= skill.levels[n - 1u64].gem_lv {
+        return skill.levels[n - 1u64]
+    }
+    for i in 0u64..(n - 1u64) {
+        let lo = skill.levels[i]
+        let hi = skill.levels[i + 1u64]
+        if gem_lv == lo.gem_lv {
+            return lo
+        }
+        if gem_lv == hi.gem_lv {
+            return hi
+        }
+        if gem_lv > lo.gem_lv && gem_lv < hi.gem_lv {
+            let span: f64 = (hi.gem_lv - lo.gem_lv).to_f64()
+            let frac: f64 = if span > 0.0 { (gem_lv - lo.gem_lv).to_f64() / span } else { 0.0 }
+            return sebbuild.poe_types.SkillLevelRow {
+                gem_lv: gem_lv,
+                req_lv: lo.req_lv,
+                req_str: lo.req_str,
+                req_dex: lo.req_dex,
+                req_int: lo.req_int,
+                attack_dmg_pct: lo.attack_dmg_pct + (hi.attack_dmg_pct - lo.attack_dmg_pct) * frac,
+                flat_min: lo.flat_min + (hi.flat_min - lo.flat_min) * frac,
+                flat_max: lo.flat_max + (hi.flat_max - lo.flat_max) * frac,
+                mana_cost: lo.mana_cost + (hi.mana_cost - lo.mana_cost) * frac,
+                spirit_cost: lo.spirit_cost + (hi.spirit_cost - lo.spirit_cost) * frac,
+                crit_chance_pct: lo.crit_chance_pct + (hi.crit_chance_pct - lo.crit_chance_pct) * frac,
+                extra_val: lo.extra_val + (hi.extra_val - lo.extra_val) * frac,
+            }
+        }
+    }
+    skill.levels[n - 1u64]
+}
+
+// Compute effective gem level from `eq.gem_lv` + matching `ws_stats.stats` gem-level bonuses.
+pub fn effective_gem_lv(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    skill: sebbuild.poe_types.SkillSpec,
+    eq: sebbuild.poe_types.EquippedSkill,
+) -> i32 {
+    let sb = ws_stats.stats
+    let bonus: f64 = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV)
+    if skill.is_attack {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_ATTACK_GEM_LV)
+    }
+    if skill.is_melee {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_MELEE_GEM_LV)
+    }
+    if skill.is_projectile {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_PROJECTILE_GEM_LV)
+    }
+    if skill.is_spell {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
+    }
+    if skill.is_herald {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_HERALD_GEM_LV)
+    }
+    if skill.is_warcry {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_WARCRY_GEM_LV)
+    }
+    if skill.is_curse {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV)
+    }
+    if skill.is_mark {
+        bonus = bonus + sb.get(sebbuild.poe_types.STAT_MARK_GEM_LV)
+    }
+    let eff: i32 = eq.gem_lv + bonus.to_i32()
+    std.num.clamp(eff, 1i32, 40i32)
+}
+
+// Redirect gain-as-extra matrix `dst*5 + src` for Embitter (all->Cold) and Original Sin (ele->Chaos).
+priv fn redirect_gft_matrix(
+    gft_in: [f64; 25],
+    embitter: bool,
+    ele_to_chaos_100: bool,
+) -> ([f64; 25], bool) {
+    let g: [f64; 25] = [0.0; 25]
+    for i in 0u64..25u64 {
+        g[i] = gft_in[i]
+    }
+    if embitter {
+        for s in 0u64..5u64 {
+            let mv: f64 = g[DT_PHYS * 5u64 + s]
+                + g[DT_FIRE * 5u64 + s]
+                + g[DT_LIGHT * 5u64 + s]
+                + g[DT_CHAOS * 5u64 + s]
+            if mv > 0.0 {
+                g[DT_COLD * 5u64 + s] = g[DT_COLD * 5u64 + s] + mv
+                g[DT_PHYS * 5u64 + s] = 0.0
+                g[DT_FIRE * 5u64 + s] = 0.0
+                g[DT_LIGHT * 5u64 + s] = 0.0
+                g[DT_CHAOS * 5u64 + s] = 0.0
+            }
+        }
+    }
+    if ele_to_chaos_100 {
+        for s in 0u64..5u64 {
+            let mv_e: f64 = g[DT_FIRE * 5u64 + s]
+                + g[DT_COLD * 5u64 + s]
+                + g[DT_LIGHT * 5u64 + s]
+            if mv_e > 0.0 {
+                g[DT_CHAOS * 5u64 + s] = g[DT_CHAOS * 5u64 + s] + mv_e
+                g[DT_FIRE * 5u64 + s] = 0.0
+                g[DT_COLD * 5u64 + s] = 0.0
+                g[DT_LIGHT * 5u64 + s] = 0.0
+            }
+        }
+    }
+    let has_any: bool = false
+    for i in 0u64..25u64 {
+        if g[i] > 0.0 {
+            has_any = true
+        }
+    }
+    (g, has_any)
+}
+
+// Primary builder with full options.
+pub fn build_skill_hit_template_with_opts(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    skill: sebbuild.poe_types.SkillSpec,
+    eq: sebbuild.poe_types.EquippedSkill,
+    supports: [sebbuild.poe_types.SupportEffect],
+    enemy: EnemyDefenseProfile,
+    opts: TemplateBuildOptions,
+) -> SkillHitTemplate {
+    let sb = ws_stats.stats
+    let kf: u64 = ws_stats.keystone_flags
+    let has_bm: bool = (kf & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+    let has_eb: bool = (kf & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
+    let has_rt: bool = opts.resolute_technique || ((kf & sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE) != 0u64)
+    let has_aof: bool = opts.avatar_of_fire
+        || ((kf & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64)
+        || (sb.get(sebbuild.poe_types.STAT_AVATAR_OF_FIRE) > 0.0)
+    let ele_to_chaos: bool = opts.ele_to_chaos_100
+        || (sb.get(sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) > 0.0)
+    let crit_ignores_ele: bool = opts.crit_ignores_ele_res
+        || (sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0)
+    let inev_crits: bool = opts.inevitable_attack_crits
+        || (skill.is_attack && sb.get(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) > 0.0)
+    let cannot_reroll: bool = sb.get(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT) > 0.0
+
+    let eff_lv: i32 = effective_gem_lv(ws_stats, skill, eq)
+    let row = resolve_skill_level_row(skill, eff_lv)
+
+    // Fold support gem multipliers cleanly (invariant across timeline ticks).
+    let cost_mult: f64 = 1.0
+    let sup_more_dmg: f64 = opts.extra_more_damage_mult
+    let sup_more_as: f64 = opts.extra_more_attack_speed_mult
+    let sup_more_crit: f64 = 1.0
+    let sup_more_crit_dmg: f64 = 1.0
+    let sup_inc_dmg: f64 = 0.0
+    let sup_inc_as: f64 = 0.0
+    let sup_flat_crit: f64 = 0.0
+    let sup_gft: [f64; 25] = [0.0; 25]
+
+    for se in supports {
+        if se.cost_mult_pct > 0u16 {
+            cost_mult = cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
+        }
+        let md: f64 = if se.more_damage != 0.0 { se.more_damage } else { 1.0 }
+        let mhd: f64 = if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
+        sup_more_dmg = sup_more_dmg * md * mhd
+        let mspd: f64 = if skill.is_spell && !skill.is_attack {
+            if se.more_cast_speed != 0.0 { se.more_cast_speed } else { 1.0 }
+        } else {
+            if se.more_attack_speed != 0.0 { se.more_attack_speed } else { 1.0 }
+        }
+        sup_more_as = sup_more_as * mspd
+        let mcc: f64 = if se.more_crit_chance != 0.0 { se.more_crit_chance } else { 1.0 }
+        sup_more_crit = sup_more_crit * mcc
+        let mcd: f64 = if se.more_crit_damage != 0.0 { se.more_crit_damage } else { 1.0 }
+        sup_more_crit_dmg = sup_more_crit_dmg * mcd
+        sup_inc_dmg = sup_inc_dmg + se.inc_damage
+        sup_inc_as = sup_inc_as + se.inc_attack_speed
+        sup_flat_crit = sup_flat_crit + se.flat_crit_chance
+        for dst in 0u64..5u64 {
+            let ep: f64 = se.extra_phys_as[dst]
+            if ep > 0.0 {
+                sup_gft[dst * 5u64 + DT_PHYS] = sup_gft[dst * 5u64 + DT_PHYS] + ep
+            }
+        }
+    }
+    cost_mult = cost_mult * opts.extra_mana_cost_mult
+
+    // Attack damage scale & base 5-element damage [Phys, Fire, Cold, Light, Chaos].
+    let ad_pct: f64 = if opts.has_ad_pct_override {
+        opts.ad_pct_override
+    } else if skill.is_attack {
+        if row.attack_dmg_pct > 0.0 { row.attack_dmg_pct } else { 100.0 }
+    } else {
+        100.0
+    }
+    let ad_scale: f64 = if skill.is_attack { ad_pct / 100.0 } else { 1.0 }
+
+    let b_min: [f64; 5] = [0.0; 5]
+    let b_max: [f64; 5] = [0.0; 5]
+    if skill.is_attack {
+        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + row.flat_min) * ad_scale
+        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + row.flat_max) * ad_scale
+        b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN)) * ad_scale
+        b_max[DT_FIRE] = (ws_stats.weapon_max[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX)) * ad_scale
+        b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN)) * ad_scale
+        b_max[DT_COLD] = (ws_stats.weapon_max[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX)) * ad_scale
+        b_min[DT_LIGHT] = (ws_stats.weapon_min[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN)) * ad_scale
+        b_max[DT_LIGHT] = (ws_stats.weapon_max[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX)) * ad_scale
+        b_min[DT_CHAOS] = (ws_stats.weapon_min[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN)) * ad_scale
+        b_max[DT_CHAOS] = (ws_stats.weapon_max[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX)) * ad_scale
+    } else {
+        // Spells scale from gem row flat damage + global flat added damage (default Physical if unsplit).
+        b_min[DT_PHYS] = row.flat_min + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN)
+        b_max[DT_PHYS] = row.flat_max + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX)
+        b_min[DT_FIRE] = sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN)
+        b_max[DT_FIRE] = sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX)
+        b_min[DT_COLD] = sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN)
+        b_max[DT_COLD] = sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX)
+        b_min[DT_LIGHT] = sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN)
+        b_max[DT_LIGHT] = sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX)
+        b_min[DT_CHAOS] = sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN)
+        b_max[DT_CHAOS] = sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX)
+    }
+
+    // Ryslatha's Coil: apply AFTER all flat added Physical Attack damage and BEFORE conversion.
+    let rys_less_min: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT)
+    let rys_more_max: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT)
+    let rys_eff_less: f64 = if rys_less_min > 0.0 { rys_less_min } else { 30.0 }
+    let rys_eff_more: f64 = if rys_more_max > 0.0 { rys_more_max } else { 35.0 }
+    if opts.has_ryslathas_coil && skill.is_attack {
+        b_min[DT_PHYS] = b_min[DT_PHYS] * std.f64.max(0.0, 1.0 - rys_eff_less / 100.0)
+        b_max[DT_PHYS] = std.f64.max(b_min[DT_PHYS], b_max[DT_PHYS] * (1.0 + rys_eff_more / 100.0))
+    }
+    for i in 0u64..5u64 {
+        b_min[i] = std.f64.max(0.0, b_min[i])
+        b_max[i] = std.f64.max(b_min[i], b_max[i])
+    }
+
+    // Global conversion matrix (Original Sin ele->chaos, Avatar of Fire 75% non-fire->fire, stat conversions).
+    let global_conv: [f64; 25] = [0.0; 25]
+    if opts.has_extra_global_conv {
+        for i in 0u64..25u64 {
+            global_conv[i] = opts.extra_global_conv[i]
+        }
+    }
+    let p2c_pct: f64 = sb.get(sebbuild.poe_types.STAT_PHYS_TO_CHAOS_PCT)
+    if p2c_pct > 0.0 {
+        global_conv[DT_PHYS * 5u64 + DT_CHAOS] = global_conv[DT_PHYS * 5u64 + DT_CHAOS] + p2c_pct / 100.0
+    }
+    let b2c_pct: f64 = sb.get(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT)
+    if b2c_pct > 0.0 {
+        global_conv[DT_PHYS * 5u64 + DT_COLD] = global_conv[DT_PHYS * 5u64 + DT_COLD] + b2c_pct / 100.0
+    }
+    let b2f_pct: f64 = sb.get(sebbuild.poe_types.STAT_BASE_DMG_TO_FIRE_PCT)
+    if b2f_pct > 0.0 {
+        global_conv[DT_PHYS * 5u64 + DT_FIRE] = global_conv[DT_PHYS * 5u64 + DT_FIRE] + b2f_pct / 100.0
+    }
+    if ele_to_chaos || (opts.has_benevolence && skill.is_attack) {
+        if opts.has_benevolence && skill.is_attack {
+            global_conv[DT_PHYS * 5u64 + DT_CHAOS] = 1.0
+        }
+        // Original Sin: 100% of Elemental Damage Converted to Chaos Damage.
+        global_conv[DT_FIRE * 5u64 + DT_CHAOS] = 1.0
+        global_conv[DT_COLD * 5u64 + DT_CHAOS] = 1.0
+        global_conv[DT_LIGHT * 5u64 + DT_CHAOS] = 1.0
+        global_conv[DT_FIRE * 5u64 + DT_COLD] = 0.0
+        global_conv[DT_FIRE * 5u64 + DT_LIGHT] = 0.0
+        global_conv[DT_COLD * 5u64 + DT_FIRE] = 0.0
+        global_conv[DT_COLD * 5u64 + DT_LIGHT] = 0.0
+        global_conv[DT_LIGHT * 5u64 + DT_FIRE] = 0.0
+        global_conv[DT_LIGHT * 5u64 + DT_COLD] = 0.0
+    } else if has_aof {
+        // Avatar of Fire: 75% of Phys/Cold/Light/Chaos Converted to Fire Damage.
+        global_conv[DT_PHYS * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_PHYS * 5u64 + DT_FIRE], 0.75)
+        global_conv[DT_COLD * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_COLD * 5u64 + DT_FIRE], 0.75)
+        global_conv[DT_LIGHT * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_LIGHT * 5u64 + DT_FIRE], 0.75)
+        global_conv[DT_CHAOS * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_CHAOS * 5u64 + DT_FIRE], 0.75)
+    }
+
+    let skill_conv_in: [f64; 25] = if opts.has_skill_conv { opts.skill_conv } else { [0.0; 25] }
+    let (conv_rows, retained, has_conv) = compile_damage_conversion_matrix(skill_conv_in, global_conv)
+
+    // Gain-as-extra matrix `dst*5 + src` from supports + stats + options.
+    let raw_gft: [f64; 25] = [0.0; 25]
+    for i in 0u64..25u64 {
+        raw_gft[i] = sup_gft[i] + (if opts.has_extra_gft { opts.extra_gft[i] } else { 0.0 })
+    }
+    raw_gft[DT_FIRE * 5u64 + DT_PHYS] = raw_gft[DT_FIRE * 5u64 + DT_PHYS] + sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS_FIRE) / 100.0
+    raw_gft[DT_COLD * 5u64 + DT_PHYS] = raw_gft[DT_COLD * 5u64 + DT_PHYS] + sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS_COLD) / 100.0
+    raw_gft[DT_LIGHT * 5u64 + DT_PHYS] = raw_gft[DT_LIGHT * 5u64 + DT_PHYS] + sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS_LIGHT) / 100.0
+    raw_gft[DT_CHAOS * 5u64 + DT_PHYS] = raw_gft[DT_CHAOS * 5u64 + DT_PHYS] + sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS) / 100.0
+    let ep_ele: f64 = sb.get(sebbuild.poe_types.STAT_EXTRA_ELE_PHYS) / 100.0
+    let ef_ele: f64 = sb.get(sebbuild.poe_types.STAT_EXTRA_ELE_FIRE) / 100.0
+    let ec_ele: f64 = sb.get(sebbuild.poe_types.STAT_EXTRA_ELE_COLD) / 100.0
+    let el_ele: f64 = sb.get(sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT) / 100.0
+    let ech_ele: f64 = sb.get(sebbuild.poe_types.STAT_EXTRA_ELE_CHAOS) / 100.0
+    for es in 1u64..4u64 {
+        raw_gft[DT_PHYS * 5u64 + es] = raw_gft[DT_PHYS * 5u64 + es] + ep_ele
+        raw_gft[DT_FIRE * 5u64 + es] = raw_gft[DT_FIRE * 5u64 + es] + ef_ele
+        raw_gft[DT_COLD * 5u64 + es] = raw_gft[DT_COLD * 5u64 + es] + ec_ele
+        raw_gft[DT_LIGHT * 5u64 + es] = raw_gft[DT_LIGHT * 5u64 + es] + el_ele
+        raw_gft[DT_CHAOS * 5u64 + es] = raw_gft[DT_CHAOS * 5u64 + es] + ech_ele
+    }
+    let (gain_from_type, has_gft) = redirect_gft_matrix(raw_gft, opts.embitter, ele_to_chaos)
+
+    // Gain-from-all vector [Phys, Fire, Cold, Light, Chaos].
+    let ga_p: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS) } else { 0.0 })) / 100.0
+    let ga_f: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_FIRE) + sb.get(sebbuild.poe_types.STAT_EXTRA_FIRE_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_FIRE) } else { 0.0 })) / 100.0
+    let ga_c: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_COLD) + sb.get(sebbuild.poe_types.STAT_EXTRA_COLD_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_COLD) } else { 0.0 })) / 100.0
+    let ga_l: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_LIGHT) + sb.get(sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_LIGHT) } else { 0.0 })) / 100.0
+    let ga_ch: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_CHAOS) + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAOS) } else { 0.0 })) / 100.0
+    if opts.embitter {
+        ga_c = ga_c + ga_p + ga_f + ga_l + ga_ch
+        ga_p = 0.0
+        ga_f = 0.0
+        ga_l = 0.0
+        ga_ch = 0.0
+    }
+    if ele_to_chaos {
+        ga_ch = ga_ch + ga_f + ga_c + ga_l
+        ga_f = 0.0
+        ga_c = 0.0
+        ga_l = 0.0
+    }
+    let gain_all: [f64; 5] = [ga_p, ga_f, ga_c, ga_l, ga_ch]
+    let has_any_ga: bool = ga_p > 0.0 || ga_f > 0.0 || ga_c > 0.0 || ga_l > 0.0 || ga_ch > 0.0
+
+    // Generic & per-element increased damage fractions.
+    let g_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG) + opts.quality_dmg_inc_pct
+    if skill.is_attack {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_ATTACK)
+        if opts.is_boss_ctx {
+            g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE)
+                + sb.get(sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE)
+        }
+        if opts.has_sword {
+            g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SWORD)
+        }
+        if opts.has_2h {
+            g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_2H)
+            if skill.is_melee {
+                g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_2H_MELEE)
+            }
+        }
+        if opts.has_dagger {
+            g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_DAGGER)
+        }
+        if opts.has_bow {
+            g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_BOW)
+        }
+    }
+    if skill.is_spell {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL)
+        if skill.is_aoe {
+            g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL_AREA_DMG)
+        }
+    }
+    if skill.is_melee {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_MELEE)
+    }
+    if skill.is_projectile {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_PROJ) + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
+    }
+    if skill.is_aoe {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_AREA) + sb.get(sebbuild.poe_types.STAT_INC_AOE)
+    }
+    if skill.is_herald {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
+    }
+    if skill.is_channelled {
+        g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_DMG_CHANNELLING)
+    }
+    let base_g_inc: f64 = g_inc_pct / 100.0 + sup_inc_dmg
+
+    let ea_pct: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_INC_ELE_ATTACK) } else { 0.0 }
+    let ele_pct: f64 = sb.get(sebbuild.poe_types.STAT_INC_ELE) + ea_pct
+    let base_inc_by_type: [f64; 5] = [
+        sb.get(sebbuild.poe_types.STAT_INC_PHYS) / 100.0,
+        (sb.get(sebbuild.poe_types.STAT_INC_FIRE) + ele_pct) / 100.0,
+        (sb.get(sebbuild.poe_types.STAT_INC_COLD) + ele_pct) / 100.0,
+        (sb.get(sebbuild.poe_types.STAT_INC_LIGHT) + ele_pct) / 100.0,
+        sb.get(sebbuild.poe_types.STAT_INC_CHAOS) / 100.0,
+    ]
+
+    let global_more: f64 = sup_more_dmg
+    if skill.is_attack {
+        let la_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_ATTACK_DMG_PCT)
+        if la_pct > 0.0 {
+            global_more = global_more * std.f64.max(0.0, 1.0 - la_pct / 100.0)
+        }
+    }
+    if skill.is_spell {
+        let ms_pct: f64 = sb.get(sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT)
+        if ms_pct != 0.0 {
+            global_more = global_more * std.f64.max(0.0, 1.0 + ms_pct / 100.0)
+        }
+    }
+
+    let base_more_by_type: [f64; 5] = [
+        if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 },
+        opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT) / 100.0) } else { 1.0 }),
+        opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT) / 100.0) } else { 1.0 }),
+        opts.extra_more_ele_dmg_mult * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_LIGHT_DMG_PCT) / 100.0) } else { 1.0 }),
+        if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_CHAOS_DMG_PCT) / 100.0) } else { 1.0 },
+    ]
+
+    // Speed & attack/cast time.
+    let spd_pct: f64 = sb.get(sebbuild.poe_types.STAT_SKILL_SPEED) + opts.quality_as_inc_pct
+    if skill.is_attack {
+        let dex_bonus: f64 = std.f64.min(12.0, std.f64.floor(std.f64.max(0.0, ws_stats.dex_val) / 20.0))
+        spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_ATTACK_SPEED) + dex_bonus * sb.get(sebbuild.poe_types.STAT_AS_PER_20_DEX_CAP12)
+    } else {
+        spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_CAST_SPEED)
+    }
+    if skill.is_channelled {
+        spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_CHANNELLING_SKILL_SPEED)
+    }
+    let less_spd_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_SKILL_SPEED_PCT)
+    let more_as_eff: f64 = sup_more_as * std.f64.max(0.05, 1.0 - less_spd_pct / 100.0)
+    let base_inc_spd: f64 = spd_pct / 100.0 + sup_inc_as
+    let total_spd: f64 = std.f64.max(0.25, (1.0 + base_inc_spd) * more_as_eff)
+    let dw_as_m: f64 = if ws_stats.is_dual_wield { std.f64.max(0.1, opts.dw_as_mult) } else { 1.0 }
+    let eff_spd: f64 = total_spd * dw_as_m
+    let weap_aps: f64 = std.f64.max(0.5, ws_stats.weapon_aps)
+    let skill_as_m: f64 = if skill.attack_speed_mult > 0.0 { skill.attack_speed_mult } else { 1.0 }
+    let base_atk_time: f64 = if skill.base_cast_time_s > 0.0 && !skill.is_attack {
+        let cast_add: f64 = std.f64.max(0.0, sb.get(sebbuild.poe_types.STAT_SPELL_TOTAL_CAST_TIME_ADD_S))
+        skill.base_cast_time_s / total_spd + cast_add
+    } else {
+        attack_time_s(weap_aps, skill_as_m, opts.additional_attack_time_s, eff_spd)
+    }
+
+    // Crit chance & crit damage bonus.
+    let typed_crit_inc: f64 = if skill.is_spell && !skill.is_attack {
+        sb.get(sebbuild.poe_types.STAT_SPELL_CRIT_CHANCE_INC)
+    } else {
+        sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC)
+    }
+    let crit_inc_sum: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC) + typed_crit_inc + opts.quality_crit_pct
+    let base_crit_pct: f64 = if opts.has_base_crit_override {
+        opts.base_crit_pct_override
+    } else if skill.is_spell && !skill.is_attack && row.crit_chance_pct > 0.0 {
+        row.crit_chance_pct
+    } else {
+        std.f64.max(5.0, ws_stats.weapon_crit_pct)
+    }
+    let glob_base_crit: f64 = sb.get(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)
+        + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_BASE_CRIT_FLAT) } else { 0.0 })
+        + sup_flat_crit
+    let base_cr_frac: f64 = std.f64.max(0.0, (base_crit_pct + glob_base_crit) / 100.0)
+    let base_crit_raw: f64 = if opts.sup_cannot_crit || has_rt {
+        0.0
+    } else {
+        std.f64.clamp(base_cr_frac * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
+    }
+
+    let typed_cdb: f64 = if skill.is_spell && !skill.is_attack {
+        sb.get(sebbuild.poe_types.STAT_SPELL_CRIT_DMG_BONUS)
+    } else {
+        sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
+    }
+    let cdb_inc_pct: f64 = BASE_CRIT_DAMAGE_BONUS_PCT
+        + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
+        + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
+        + typed_cdb
+    let base_crit_dmg_bonus: f64 = if opts.has_maligaros_virtuosity {
+        2.50
+    } else {
+        std.f64.max(0.0, (cdb_inc_pct / 100.0) * sup_more_crit_dmg)
+    }
+    let base_hit_chance: f64 = if !skill.is_attack {
+        1.0
+    } else {
+        player_hit_chance(ws_stats.accuracy, enemy.evasion)
+    }
+    let allow_reroll: bool = !opts.has_maligaros_virtuosity && !cannot_reroll
+    let base_crit_exp = if has_rt || opts.sup_cannot_crit {
+        CritExpectation {
+            effective_crit_chance: 0.0,
+            damage_multiplier: 1.0,
+            crit_bonus_multiplier: 1.0,
+            less_crit_bonus_pct: 0i64,
+        }
+    } else {
+        effective_crit_expectation(
+            base_crit_raw,
+            base_hit_chance,
+            base_crit_dmg_bonus,
+            CritRollFlags {
+                lucky_crit: false,
+                bifurcate: opts.has_garukhan && allow_reroll,
+                inevitable: inev_crits && allow_reroll,
+                accuracy_check: skill.is_attack,
+            },
+            0.0,
+        )
+    }
+
+    // Costs & cooldown.
+    let converts_to_life: bool = opts.converts_to_life || has_bm
+    let atk_ce: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) } else { 0.0 }
+    let spl_ce: f64 = if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) } else { 0.0 }
+    let mana_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
+    let life_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_LIFE_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+    let mana_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + mana_ce_pct / 100.0)
+    let life_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + life_ce_pct / 100.0)
+    let mana_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MANA_COST_INC) / 100.0)
+    let life_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_LIFE_COST_INC) / 100.0)
+    let partial_m2l_pct: f64 = sb.get(sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT) + sb.get(sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE)
+    let hybrid_life_cost_frac: f64 = if converts_to_life { 0.0 } else { std.f64.clamp(partial_m2l_pct / 100.0, 0.0, 1.0) }
+    let eb_mult: f64 = if has_eb { 2.0 } else { 1.0 }
+    let no_es_m: f64 = if ws_stats.max_es <= 0.0 { 1.0 + opts.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
+    let common_cost: f64 = row.mana_cost * cost_mult * (if opts.is_cost_per_second { eff_spd } else { 1.0 })
+    let gross_mana: f64 = if converts_to_life {
+        0.0
+    } else if hybrid_life_cost_frac > 0.0 {
+        common_cost * (1.0 - hybrid_life_cost_frac) * mana_cost_inc_mult / mana_cost_eff_denom * eb_mult * no_es_m
+    } else {
+        common_cost * mana_cost_inc_mult / mana_cost_eff_denom * eb_mult * no_es_m
+    }
+    let base_life_cost: f64 = if converts_to_life {
+        common_cost * life_cost_inc_mult / life_cost_eff_denom
+    } else if hybrid_life_cost_frac > 0.0 {
+        common_cost * hybrid_life_cost_frac * life_cost_inc_mult / life_cost_eff_denom
+    } else {
+        0.0
+    }
+    let base_es_cost: f64 = if opts.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 {
+        gross_mana * opts.extra_es_cost_pct_of_mana
+    } else {
+        0.0
+    }
+    let base_mana_cost: f64 = gross_mana * opts.mana_cost_recovery_mult
+
+    let cdr_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CDR_INC) + sb.get(sebbuild.poe_types.STAT_CDR)
+    let eff_cd_s: f64 = if skill.cooldown_s > 0.0 {
+        skill.cooldown_s / std.f64.max(0.25, 1.0 + cdr_inc_pct / 100.0)
+    } else {
+        0.0
+    }
+
+    // Penetration & ignore resistance flags.
+    let pen_all: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_ELE) + sb.get(sebbuild.poe_types.STAT_ELE_PEN_ALL)) / 100.0
+    let pen_fire: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_FIRE) + sb.get(sebbuild.poe_types.STAT_FIRE_PEN)) / 100.0 + pen_all
+    let pen_cold: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_COLD) + sb.get(sebbuild.poe_types.STAT_COLD_PEN)) / 100.0 + pen_all
+    let pen_light: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_LIGHT) + sb.get(sebbuild.poe_types.STAT_LIGHT_PEN)) / 100.0 + pen_all
+    let ele_ignore_mask: i32 = opts.ele_ignore_mask
+    if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_FIRE_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 1i32 }
+    if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_COLD_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 2i32 }
+    if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_LIGHT_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 4i32 }
+    if sb.get(sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) > 0.0 { ele_ignore_mask = ele_ignore_mask | 7i32 }
+
+    let enemy_fire_res: f64 = enemy.res[DT_FIRE]
+    let enemy_cold_res: f64 = enemy.res[DT_COLD]
+    let enemy_light_res: f64 = enemy.res[DT_LIGHT]
+    if opts.enemy_res_lowest {
+        let low_r: f64 = std.f64.min(enemy_fire_res, std.f64.min(enemy_cold_res, enemy_light_res))
+        enemy_fire_res = low_r
+        enemy_cold_res = low_r
+        enemy_light_res = low_r
+    }
+    let enemy_chaos_res: f64 = if ele_to_chaos { 0.0 } else { enemy.res[DT_CHAOS] }
+
+    // Secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion).
+    let lundara_avg_phys: f64 = 0.0
+    let lundara_base_inc: f64 = 0.0
+    let lundara_base_more: f64 = 1.0
+    let lundara_cc: f64 = 0.0
+    let lundara_cdb: f64 = 0.0
+    if opts.has_lundaras_gale && opts.is_storm {
+        let (lg_lo, lg_hi) = lundara_gale_base_damage(eff_lv)
+        lundara_avg_phys = 0.5 * (lg_lo + lg_hi)
+        lundara_base_inc = (sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG) + sb.get(sebbuild.poe_types.STAT_INC_PHYS) + sb.get(sebbuild.poe_types.STAT_INC_SPELL) + sb.get(sebbuild.poe_types.STAT_INC_AREA)) / 100.0 + sup_inc_dmg
+        lundara_base_more = sup_more_dmg
+        lundara_cc = if has_rt || opts.sup_cannot_crit {
+            0.0
+        } else {
+            std.f64.clamp((10.0 + glob_base_crit) / 100.0 * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
+        }
+        lundara_cdb = base_crit_dmg_bonus
+    }
+
+    let sevira_avg: f64 = 0.0
+    let sevira_cc: f64 = 0.0
+    let sevira_cdb: f64 = 0.0
+    if opts.has_seviras_devotion && skill.is_attack && opts.sevira_nova_ad_pct > 0.0 {
+        let sd_base: f64 = 0.25 * std.f64.max(0.0, ws_stats.max_life) * (opts.sevira_nova_ad_pct / 100.0)
+        let sd_inc: f64 = std.f64.max(0.0, 1.0 + base_g_inc + base_inc_by_type[DT_PHYS])
+        sevira_avg = sd_base * sd_inc * std.f64.max(0.0, global_more)
+        sevira_cc = if has_rt || opts.sup_cannot_crit {
+            0.0
+        } else {
+            std.f64.clamp((7.0 + glob_base_crit) / 100.0 * std.f64.max(0.0, 1.0 + crit_inc_sum / 100.0) * sup_more_crit, 0.0, 1.0)
+        }
+        sevira_cdb = base_crit_dmg_bonus
+    }
+
+    let pf_affine_allowed: bool = opts.trinity_more_per_30 == 0.0
+        && !opts.embitter
+        && !opts.no_chaos_dmg
+        && !has_aof
+        && !opts.has_molten_gold
+
+    let max_rage_val: i32 = if opts.max_rage_override > 0i32 {
+        opts.max_rage_override
+    } else {
+        let mr: i32 = RAGE_BASE_MAX + sb.get(sebbuild.poe_types.STAT_MAX_RAGE).to_i32()
+        if mr > 0i32 { mr } else { RAGE_BASE_MAX }
+    }
+
+    let base_taken_mult: f64 = std.f64.max(
+        0.0,
+        1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if opts.has_her_declaration && opts.is_boss_ctx { 0.10 } else { 0.0 }),
+    )
+    let pdr_delta: f64 = (if opts.has_styrns_ferocity && skill.is_attack && opts.has_shield { -0.15 } else { 0.0 })
+        + opts.enemy_pdr_delta_pct / 100.0
+
+    let core_inp = sebbuild.combat_sim.HitCoreInputC {
+        b_min,
+        b_max,
+        conv_rows,
+        retained,
+        gain_from_type,
+        ga: gain_all,
+        inc_t: base_inc_by_type,
+        more_t: base_more_by_type,
+        g_inc_tot: base_g_inc,
+        global_more,
+        max_m_phys: 1.0,
+        atk_time: base_atk_time,
+        inc_spd: base_inc_spd,
+        trinity_more_per_30: opts.trinity_more_per_30,
+        trinity_q_speed_inc: opts.trinity_q_speed_inc,
+        defy_lk_w: 0.0,
+        amb_lk_w: 0.0,
+        lucky_crit_spell_w: 0.0,
+        crit_dmg_mult: base_crit_exp.damage_multiplier,
+        eff_crit_chance: base_crit_exp.effective_crit_chance,
+        hit_chance: base_hit_chance,
+        extracted_impale_phys: 0.0,
+        eff_mon_armour: enemy.armour,
+        pdr_delta,
+        enemy_taken_mult: base_taken_mult,
+        phys_t_inc: 0.0,
+        ele_res_eff: [enemy_fire_res, enemy_cold_res, enemy_light_res],
+        ele_pen: [pen_fire, pen_cold, pen_light],
+        ele_taken_add: [0.0, 0.0, 0.0],
+        pen_floor: opts.pen_floor,
+        chaos_res_eff: enemy_chaos_res,
+        wither_hit_mult: 1.0,
+        eff_echo_mult: opts.echo_hit_mult,
+        has_conv: if has_conv { 1i32 } else { 0i32 },
+        has_gft: if has_gft { 1i32 } else { 0i32 },
+        has_any_ga: if has_any_ga { 1i32 } else { 0i32 },
+        allow_trinity: if opts.trinity_more_per_30 > 0.0 && !ele_to_chaos && !opts.no_ele_dmg { 1i32 } else { 0i32 },
+        has_eshs_prowess: if opts.has_eshs_prowess { 1i32 } else { 0i32 },
+        phys_hits_lucky: if opts.phys_hits_lucky { 1i32 } else { 0i32 },
+        lk_idxs_mask: 0i32,
+        uk_idxs_mask: 0i32,
+        lucky_all_mode: 0i32,
+        is_bimodal: 0i32,
+        avatar_of_fire: if has_aof { 1i32 } else { 0i32 },
+        no_ele_dmg: if opts.no_ele_dmg { 1i32 } else { 0i32 },
+        no_chaos_dmg: if opts.no_chaos_dmg { 1i32 } else { 0i32 },
+        enemy_armour_broken: 0i32,
+        invert_ele_res: 0i32,
+        crit_ignores_ele_res: if crit_ignores_ele { 1i32 } else { 0i32 },
+        ele_ignore_mask,
+        molten_gold: if opts.has_molten_gold { 1i32 } else { 0i32 },
+        crit_ignore_ele_mask: opts.crit_ignore_ele_mask,
+    }
+
+    SkillHitTemplate {
+        skill_id: skill.id,
+        is_attack: skill.is_attack,
+        is_spell: skill.is_spell,
+        is_melee: skill.is_melee,
+        is_projectile: skill.is_projectile,
+        is_aoe: skill.is_aoe,
+        is_channelled: skill.is_channelled,
+        is_herald: skill.is_herald,
+        is_warcry: skill.is_warcry,
+        is_travel: skill.is_travel,
+        is_storm: opts.is_storm,
+        is_dual_wield: ws_stats.is_dual_wield,
+        dw_hits_per_swing: if opts.dw_hits_per_swing > 0.0 { opts.dw_hits_per_swing } else { 1.0 },
+        dw_as_mult: dw_as_m,
+        is_cost_per_second: opts.is_cost_per_second,
+        deals_no_damage: opts.deals_no_damage,
+        can_only_damage_low_life: opts.can_only_damage_low_life,
+        effective_gem_lv: eff_lv,
+        quality: eq.quality,
+        ad_scale,
+        row_mana: row.mana_cost,
+        row_flat_min: row.flat_min,
+        row_flat_max: row.flat_max,
+        row_crit_pct: row.crit_chance_pct,
+        base_cost_mult: cost_mult,
+        base_more_cost: 1.0,
+        base_more_as: more_as_eff,
+        base_inc_as: sup_inc_as,
+        base_more_crit: sup_more_crit,
+        base_inc_crit_pct: 0.0,
+        base_inc_crit_dmg_pct: 0.0,
+        base_more_crit_dmg_mult: sup_more_crit_dmg,
+        base_less_crit_dmg_mult: 1.0,
+        base_inc_dmg: sup_inc_dmg,
+        base_global_more: global_more,
+        echo_hit_mult: opts.echo_hit_mult,
+        sup_cannot_crit: opts.sup_cannot_crit,
+        b_min,
+        b_max,
+        conv_rows,
+        retained,
+        has_conv,
+        gain_from_type,
+        gain_all,
+        has_gft,
+        has_any_ga,
+        base_g_inc,
+        base_inc_by_type,
+        base_more_by_type,
+        base_inc_spd,
+        weapon_aps: weap_aps,
+        skill_as_mult: skill_as_m,
+        base_cast_time_s: skill.base_cast_time_s,
+        additional_attack_time_s: opts.additional_attack_time_s,
+        base_attack_time_s: base_atk_time,
+        base_crit_pct,
+        global_base_crit_flat: glob_base_crit,
+        crit_chance_inc_sum: crit_inc_sum,
+        base_crit_raw,
+        base_crit_dmg_bonus,
+        base_cdb_mult: sup_more_crit_dmg,
+        accuracy: ws_stats.accuracy,
+        base_hit_chance,
+        converts_to_life,
+        hybrid_life_cost_frac,
+        mana_cost_inc_mult,
+        life_cost_inc_mult,
+        mana_cost_eff_denom,
+        life_cost_eff_denom,
+        eb_mult,
+        mana_cost_recovery_mult: opts.mana_cost_recovery_mult,
+        more_mana_cost_no_es_pct: opts.more_mana_cost_no_es_pct,
+        extra_es_cost_pct_of_mana: opts.extra_es_cost_pct_of_mana,
+        max_life: ws_stats.max_life,
+        max_es: ws_stats.max_es,
+        base_mana_cost,
+        base_life_cost,
+        base_es_cost,
+        cooldown_s: eff_cd_s,
+        enemy_armour: enemy.armour,
+        enemy_evasion: enemy.evasion,
+        enemy_res: [enemy.res[0u64], enemy.res[1u64], enemy.res[2u64], enemy.res[3u64], enemy.res[4u64]],
+        ele_pen: [pen_fire, pen_cold, pen_light],
+        pen_floor: opts.pen_floor,
+        ele_ignore_mask,
+        crit_ignore_ele_mask: opts.crit_ignore_ele_mask,
+        crit_ignores_ele_res: crit_ignores_ele,
+        enemy_res_lowest: opts.enemy_res_lowest,
+        enemy_dmg_taken_inc_pct: opts.enemy_dmg_taken_inc_pct,
+        enemy_pdr_delta_pct: opts.enemy_pdr_delta_pct,
+        wither_mag_inc: sb.get(sebbuild.poe_types.STAT_WITHER_MAG_INC),
+        wither_chaos_hit_taken: sb.get(sebbuild.poe_types.STAT_WITHER_CHAOS_HIT_TAKEN),
+        cursed_enemies_inc_dmg_taken: sb.get(sebbuild.poe_types.STAT_CURSED_ENEMIES_INC_DMG_TAKEN),
+        cold_pen_vs_frozen: sb.get(sebbuild.poe_types.STAT_COLD_PEN_VS_FROZEN),
+        max_m_phys: 1.0,
+        keystone_flags: kf,
+        avatar_of_fire: has_aof,
+        ele_to_chaos_100: ele_to_chaos,
+        resolute_technique: has_rt,
+        phys_hits_lucky: opts.phys_hits_lucky,
+        has_maligaros_virtuosity: opts.has_maligaros_virtuosity,
+        has_yoke_of_suffering: opts.has_yoke_of_suffering,
+        yoke_inc_dmg_per_ailment_pct: opts.yoke_inc_dmg_per_ailment_pct,
+        has_ryslathas_coil: opts.has_ryslathas_coil,
+        has_abyssus: opts.has_abyssus,
+        abyssus_phys_min_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE),
+        abyssus_phys_max_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE),
+        has_styrns_ferocity: opts.has_styrns_ferocity,
+        has_shield: opts.has_shield,
+        has_open_wound: opts.has_open_wound,
+        has_her_declaration: opts.has_her_declaration,
+        has_invert_emp: opts.has_invert_emp,
+        has_eshs_prowess: opts.has_eshs_prowess,
+        has_molten_gold: opts.has_molten_gold,
+        has_the_burden_of_shadows: opts.has_the_burden_of_shadows,
+        has_myris_uxor: opts.has_myris_uxor,
+        embitter: opts.embitter,
+        no_ele_dmg: opts.no_ele_dmg,
+        no_chaos_dmg: opts.no_chaos_dmg,
+        inevitable_crits: inev_crits,
+        cannot_reroll_crit: cannot_reroll,
+        lucky_hits_while_surrounded: opts.lucky_hits_while_surrounded,
+        armour_break_applies_to_cold: opts.armour_break_applies_to_cold,
+        armour_break_applies_to_lightning: opts.armour_break_applies_to_lightning,
+        trinity_more_per_30: opts.trinity_more_per_30,
+        trinity_q_speed_inc: opts.trinity_q_speed_inc,
+        max_rage: max_rage_val,
+        less_rage_effect_pct: sb.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT),
+        cdr_inc_pct,
+        is_boss_ctx: opts.is_boss_ctx,
+        has_uruk: opts.has_uruk,
+        has_bhatair: opts.has_bhatair,
+        has_garukhan: opts.has_garukhan,
+        has_medved: opts.has_medved,
+        karui_pct: opts.karui_pct,
+        atalui_rate: opts.atalui_rate,
+        atalui_cap: opts.atalui_cap,
+        inc_phys_per_10_rage: opts.inc_phys_per_10_rage + sb.get(sebbuild.poe_types.STAT_INC_PHYS_PER_10_RAGE),
+        fire_dmg_pct_per_rage: opts.fire_dmg_pct_per_rage,
+        inc_empowered_sum: opts.inc_empowered_sum + sb.get(sebbuild.poe_types.STAT_INC_EMPOWERED),
+        inc_dmg_maimed: opts.inc_dmg_maimed + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED),
+        inc_atk_surrounded_sum: opts.inc_atk_surrounded_sum + sb.get(sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED),
+        inc_atk_moving: opts.inc_atk_moving + sb.get(sebbuild.poe_types.STAT_INC_ATK_WHILE_MOVING),
+        inc_atk_full_life: opts.inc_atk_full_life + sb.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE),
+        inc_atk_low_life: opts.inc_atk_low_life + sb.get(sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE),
+        inc_dmg_vs_immobilised: opts.inc_dmg_vs_immobilised + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_IMMOBILISED),
+        inc_dmg_recent_crit_8s_sum: opts.inc_dmg_recent_crit_8s_sum + sb.get(sebbuild.poe_types.STAT_INC_DMG_RECENT_CRIT_8S),
+        crit_multi_no_recent_crit: opts.crit_multi_no_recent_crit + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT),
+        crit_multi_ambushing: opts.crit_multi_ambushing + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING),
+        purple_flame_extra_chaos_per_stack: opts.purple_flame_extra_chaos_per_stack,
+        pf_affine_allowed,
+        unleash_max_seals: opts.unleash_max_seals,
+        unleash_repeats_per_seal: opts.unleash_repeats_per_seal,
+        unleash_repeat_dmg_mult: opts.unleash_repeat_dmg_mult,
+        unleash_seal_interval_cast_mult: opts.unleash_seal_interval_cast_mult,
+        has_lundaras_gale: opts.has_lundaras_gale,
+        lundara_avg_phys,
+        lundara_base_inc,
+        lundara_base_more,
+        lundara_crit_chance: lundara_cc,
+        lundara_crit_dmg_bonus: lundara_cdb,
+        lundara_interval_s: if opts.lundara_interval_s > 0.0 { opts.lundara_interval_s } else { 2.5 },
+        bone_spire_phys_avg: if opts.has_bone_spire { opts.bone_spire_phys_avg } else { 0.0 },
+        bone_spire_crit_chance: opts.bone_spire_crit_chance,
+        bone_spire_crit_dmg_bonus: opts.bone_spire_crit_dmg_bonus,
+        has_seviras_devotion: opts.has_seviras_devotion,
+        sevira_blood_nova_phys_avg: sevira_avg,
+        sevira_blood_nova_crit_chance: sevira_cc,
+        sevira_blood_nova_crit_dmg_bonus: sevira_cdb,
+        core_inp,
+    }
+}
+
+// Standard entry point requested by the package contract.
+pub fn build_skill_hit_template(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    skill: sebbuild.poe_types.SkillSpec,
+    eq: sebbuild.poe_types.EquippedSkill,
+    supports: [sebbuild.poe_types.SupportEffect],
+    enemy: EnemyDefenseProfile,
+) -> SkillHitTemplate {
+    let opts = TemplateBuildOptions.default()
+    opts.is_boss_ctx = enemy.is_boss
+    build_skill_hit_template_with_opts(ws_stats, skill, eq, supports, enemy, opts)
+}

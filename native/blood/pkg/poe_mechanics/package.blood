@@ -1,0 +1,6 @@
+Package {
+    name: "sebbuild.poe_mechanics"
+    version: "0.1.0"
+    deps: [Dep { name: "sebbuild.poe_types" }]
+    caps: []
+}

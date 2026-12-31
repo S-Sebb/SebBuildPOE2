@@ -1,0 +1,286 @@
+// Ultra-fast 64-bit FNV-1a + wyhash-style finalizer structural fingerprints.
+// Replaces Python repr()/id()/_item_content_key for O(1) cache & dedup keys.
+namespace sebbuild.poe_opt_io
+
+
+pub const FNV_OFFSET_BASIS: u64 = 14695981039346656037u64
+pub const FNV_PRIME: u64 = 1099511628211u64
+
+pub fn fnv1a_byte(h: u64, b: u8) -> u64 {
+    std.u64.wrapping_mul(h ^ b.to_u64(), FNV_PRIME)
+}
+
+pub fn fnv1a_u64(h: u64, x: u64) -> u64 {
+    let acc = h
+    acc = fnv1a_byte(acc, (x & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 8u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 16u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 24u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 32u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 40u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 48u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((x >> 56u64) & 0xFFu64).to_u8())
+    acc
+}
+
+pub fn fnv1a_u16(h: u64, x: u16) -> u64 {
+    let u = x.to_u64()
+    fnv1a_byte(fnv1a_byte(h, (u & 0xFFu64).to_u8()), ((u >> 8u64) & 0xFFu64).to_u8())
+}
+
+pub fn fnv1a_i32(h: u64, x: i32) -> u64 {
+    let u = std.i32.cast_unsigned(x).to_u64()
+    let acc = h
+    acc = fnv1a_byte(acc, (u & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((u >> 8u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((u >> 16u64) & 0xFFu64).to_u8())
+    acc = fnv1a_byte(acc, ((u >> 24u64) & 0xFFu64).to_u8())
+    acc
+}
+
+pub fn fnv1a_i64(h: u64, x: i64) -> u64 {
+    fnv1a_u64(h, std.i64.cast_unsigned(x))
+}
+
+pub fn fnv1a_bool(h: u64, b: bool) -> u64 {
+    fnv1a_byte(h, if b { 1u8 } else { 0u8 })
+}
+
+// Canonicalizes -0.0 to +0.0 and hashes IEEE-754 bits.
+pub fn fnv1a_f64(h: u64, x: f64) -> u64 {
+    let norm: f64 = if x == 0.0 { 0.0 } else { x }
+    fnv1a_u64(h, std.f64.to_bits(norm))
+}
+
+pub fn fnv1a_str(h: u64, s: str) -> u64 {
+    let n = s.len()
+    let acc = fnv1a_u64(h, n)
+    for i in 0u64..n {
+        acc = fnv1a_byte(acc, s.byte(i))
+    }
+    fnv1a_byte(acc, 0xFFu8)
+}
+
+// wyhash-style splitmix64 avalanche finalizer.
+pub fn mix64(x: u64) -> u64 {
+    let z = x
+    z = std.u64.wrapping_mul(z ^ (z >> 30u64), 0xBF58476D1CE4E5B9u64)
+    z = std.u64.wrapping_mul(z ^ (z >> 27u64), 0x94D049BB133111EBu64)
+    z ^ (z >> 31u64)
+}
+
+pub fn fnv1a_stat_deltas(h: u64, deltas: [sebbuild.poe_types.StatDelta]) -> u64 {
+    let acc = fnv1a_u64(h, deltas.len())
+    for d in deltas {
+        acc = fnv1a_u16(acc, d.id)
+        acc = fnv1a_f64(acc, d.val)
+    }
+    acc
+}
+
+pub fn fnv1a_strs(h: u64, xs: [str]) -> u64 {
+    let acc = fnv1a_u64(h, xs.len())
+    for s in xs {
+        acc = fnv1a_str(acc, s)
+    }
+    acc
+}
+
+pub fn fnv1a_i32s(h: u64, xs: [i32]) -> u64 {
+    let acc = fnv1a_u64(h, xs.len())
+    for x in xs {
+        acc = fnv1a_i32(acc, x)
+    }
+    acc
+}
+
+pub fn affix_fingerprint(a: sebbuild.poe_types.ValidatedAffix) -> u64 {
+    let h = FNV_OFFSET_BASIS
+    h = fnv1a_str(h, a.table)
+    h = fnv1a_str(h, a.mod_name)
+    h = fnv1a_bool(h, a.is_prefix)
+    h = fnv1a_i32(h, a.level)
+    h = fnv1a_strs(h, a.families.view_of())
+    h = fnv1a_u64(h, a.values.len())
+    for v in a.values {
+        h = fnv1a_f64(h, v)
+    }
+    h = fnv1a_str(h, a.text)
+    h = fnv1a_i32(h, a.affix_tier)
+    h = fnv1a_bool(h, a.is_desecrated)
+    h = fnv1a_bool(h, a.is_essence)
+    h = fnv1a_strs(h, a.tags.view_of())
+    h = fnv1a_stat_deltas(h, a.stats.view_of())
+    mix64(h)
+}
+
+pub fn item_fingerprint(item: sebbuild.poe_types.LiteralItem) -> u64 {
+    let h = FNV_OFFSET_BASIS
+    h = fnv1a_u64(h, item.slot.index())
+    h = fnv1a_str(h, item.rarity.as_str())
+    h = fnv1a_str(h, item.name)
+    h = fnv1a_str(h, item.base_name)
+    h = fnv1a_u16(h, item.base_id)
+    h = fnv1a_i32(h, item.unique_id)
+    h = fnv1a_i32(h, item.ilvl)
+    h = fnv1a_i32(h, item.quality)
+    h = fnv1a_i32(h, item.socket_count)
+    h = fnv1a_u64(h, item.affixes.len())
+    for a in item.affixes {
+        h = fnv1a_u64(h, affix_fingerprint(a))
+    }
+    h = fnv1a_strs(h, item.unique_lines.view_of())
+    h = fnv1a_strs(h, item.augments.view_of())
+    h = fnv1a_u64(h, item.augment_ids.len())
+    for aid in item.augment_ids {
+        h = fnv1a_u16(h, aid)
+    }
+    // LocalItemStats
+    h = fnv1a_f64(h, item.local.phys_min)
+    h = fnv1a_f64(h, item.local.phys_max)
+    h = fnv1a_f64(h, item.local.fire_min)
+    h = fnv1a_f64(h, item.local.fire_max)
+    h = fnv1a_f64(h, item.local.cold_min)
+    h = fnv1a_f64(h, item.local.cold_max)
+    h = fnv1a_f64(h, item.local.light_min)
+    h = fnv1a_f64(h, item.local.light_max)
+    h = fnv1a_f64(h, item.local.chaos_min)
+    h = fnv1a_f64(h, item.local.chaos_max)
+    h = fnv1a_f64(h, item.local.aps)
+    h = fnv1a_f64(h, item.local.crit_pct)
+    h = fnv1a_f64(h, item.local.armour)
+    h = fnv1a_f64(h, item.local.evasion)
+    h = fnv1a_f64(h, item.local.es)
+    h = fnv1a_f64(h, item.local.block_pct)
+    h = fnv1a_f64(h, item.local.ms_pen)
+    h = fnv1a_f64(h, item.local.spirit)
+    h = fnv1a_stat_deltas(h, item.global_stats.view_of())
+    h = fnv1a_i32(h, item.req_lv)
+    h = fnv1a_i32(h, item.req_str)
+    h = fnv1a_i32(h, item.req_dex)
+    h = fnv1a_i32(h, item.req_int)
+    h = fnv1a_i32(h, item.anoint_node)
+    h = fnv1a_str(h, item.anoint_name)
+    h = fnv1a_strs(h, item.implicit_lines_override.view_of())
+    h = fnv1a_bool(h, item.corrupted)
+    h = fnv1a_strs(h, item.corrupted_implicit_lines.view_of())
+    h = fnv1a_bool(h, item.is_sanctified)
+    h = fnv1a_bool(h, item.bonded_applied)
+    mix64(h)
+}
+
+pub fn skill_fingerprint(sk: sebbuild.poe_types.EquippedSkill) -> u64 {
+    let h = FNV_OFFSET_BASIS
+    h = fnv1a_str(h, sk.name)
+    h = fnv1a_u16(h, sk.skill_id)
+    h = fnv1a_i32(h, sk.gem_lv)
+    h = fnv1a_i32(h, sk.quality)
+    h = fnv1a_strs(h, sk.supports.view_of())
+    h = fnv1a_u64(h, sk.support_ids.len())
+    for sid in sk.support_ids {
+        h = fnv1a_u16(h, sid)
+    }
+    h = fnv1a_bool(h, sk.enabled)
+    h = fnv1a_byte(h, sk.weapon_sets_mask)
+    h = fnv1a_str(h, sk.role)
+    h = fnv1a_bool(h, sk.granted_by_item)
+    h = fnv1a_bool(h, sk.granted_by_asc)
+    mix64(h)
+}
+
+fn jewel_kind_tag(k: sebbuild.poe_types.JewelKind) -> u8 {
+    match k {
+        .FromNothing => 0u8,
+        .ControlledMetamorphosis => 1u8,
+        .PrismOfBelief => 2u8,
+        .FleshCrucible => 3u8,
+        .Megalomaniac => 4u8,
+        .AgainstTheDarkness => 5u8,
+        .HeartOfTheWell => 6u8,
+        .GrandSpectrum => 7u8,
+        .TheAdorned => 8u8,
+        .HeroicTragedy => 9u8,
+        .UndyingHate => 10u8,
+        .Voices => 11u8,
+        .SplitPersonality => 12u8,
+        .PaleSovereignsDemand => 13u8,
+        .TimeLost => 14u8,
+        .StandardRare => 15u8,
+    }
+}
+
+pub fn jewel_fingerprint(jw: sebbuild.poe_types.JewelRecord) -> u64 {
+    let h = FNV_OFFSET_BASIS
+    h = fnv1a_byte(h, jewel_kind_tag(jw.kind))
+    h = fnv1a_i32(h, jw.socket_nid)
+    h = fnv1a_str(h, jw.name)
+    h = fnv1a_str(h, jw.base_name)
+    h = fnv1a_bool(h, jw.is_corrupted)
+    h = fnv1a_str(h, jw.keystone_name)
+    h = fnv1a_str(h, jw.ring_name)
+    h = fnv1a_str(h, jw.skill_name)
+    h = fnv1a_i32(h, jw.seed)
+    h = fnv1a_i32(h, jw.level_bonus)
+    h = fnv1a_str(h, jw.penalty_type)
+    h = fnv1a_i32(h, jw.penalty_pct)
+    h = fnv1a_f64(h, jw.ele_res_penalty)
+    h = fnv1a_strs(h, jw.notables.view_of())
+    h = fnv1a_strs(h, jw.mod_keys.view_of())
+    h = fnv1a_u64(h, jw.mod_vals.len())
+    for mv in jw.mod_vals {
+        h = fnv1a_f64(h, mv)
+    }
+    h = fnv1a_str(h, jw.corrupt_implicit_key)
+    h = fnv1a_f64(h, jw.corrupt_implicit_val)
+    h = fnv1a_stat_deltas(h, jw.stats.view_of())
+    mix64(h)
+}
+
+pub fn campaign_choices_fingerprint(cc: sebbuild.poe_types.CampaignChoices) -> u64 {
+    let h = FNV_OFFSET_BASIS
+    h = fnv1a_byte(h, match cc.clan_relic { .CharmCharges => 0u8, .PresenceAoe => 1u8 })
+    h = fnv1a_byte(h, match cc.venom_draught { .StunThreshold => 0u8, .EleAilmentThreshold => 1u8, .ManaRegen => 2u8 })
+    h = fnv1a_byte(h, match cc.tattoo_hinekora { .Attr => 0u8, .Res => 1u8 })
+    h = fnv1a_byte(h, match cc.tattoo_tasalio { .Attr => 0u8, .Res => 1u8 })
+    h = fnv1a_byte(h, match cc.tattoo_ngamahu { .Attr => 0u8, .Res => 1u8 })
+    h = fnv1a_byte(h, match cc.goddess_of_justice { .FlaskLife => 0u8, .FlaskMana => 1u8 })
+    h = fnv1a_byte(h, match cc.karui_lesson { .Kaom => 0u8, .Rakiata => 1u8 })
+    mix64(h)
+}
+
+pub fn state_fingerprint(st: sebbuild.poe_types.BuildState) -> u64 {
+    let h = FNV_OFFSET_BASIS
+    h = fnv1a_str(h, st.build_id)
+    h = fnv1a_i32(h, st.stage_num)
+    h = fnv1a_str(h, st.stage_name)
+    h = fnv1a_i32(h, st.char_lv)
+    h = fnv1a_str(h, st.class_name)
+    h = fnv1a_str(h, st.ascendancy)
+    h = fnv1a_i32s(h, st.shared_nodes.view_of())
+    h = fnv1a_i32s(h, st.ws1_nodes.view_of())
+    h = fnv1a_i32s(h, st.ws2_nodes.view_of())
+    h = fnv1a_i32s(h, st.ws3_nodes.view_of())
+    h = fnv1a_i32s(h, st.asc_nodes.view_of())
+    h = fnv1a_i32s(h, st.disconnected_nodes.view_of())
+    h = fnv1a_u64(h, st.travel_attrs.len())
+    for ta in st.travel_attrs {
+        h = fnv1a_i32(h, ta.0)
+        h = fnv1a_str(h, ta.1.as_str())
+    }
+    h = fnv1a_u64(h, st.items.len())
+    for it in st.items {
+        h = fnv1a_u64(h, item_fingerprint(it))
+    }
+    h = fnv1a_u64(h, st.skills.len())
+    for sk in st.skills {
+        h = fnv1a_u64(h, skill_fingerprint(sk))
+    }
+    h = fnv1a_u64(h, st.jewels.len())
+    for jw in st.jewels {
+        h = fnv1a_u64(h, jewel_fingerprint(jw))
+    }
+    h = fnv1a_u64(h, campaign_choices_fingerprint(st.campaign_choices))
+    h = fnv1a_str(h, st.primary_boss_skill)
+    h = fnv1a_str(h, st.primary_clear_skill)
+    mix64(h)
+}

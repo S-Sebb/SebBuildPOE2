@@ -1,0 +1,447 @@
+// Builds `sebbuild.poe_types.TreeGraphCSR` + BFS `root_dist` + reverse unlock CSR
+// from `RawTreeData` with exact class `overridePairs`, `unlockConstraint` enforcement,
+// symmetrized sorted undirected adjacency, `NODE_FLAG_*` bitmasks, and pre-compiled
+// per-node sparse `StatDelta` CSR (with COMMON_DOWNSIDE_RULES signs baked in).
+namespace sebbuild.poe_tree_data
+
+pub struct TreeGraphBundle {
+    pub csr: sebbuild.poe_types.TreeGraphCSR,
+    pub root_dist: Vec<i32>,
+    pub raw_id_to_idx: std.Map<i32, i32>,
+    pub extra_root_idxs: Vec<i32>,
+    pub unlock_rev_off: Vec<i32>,
+    pub unlock_rev_dst: Vec<i32>,
+    pub rx: f64,
+    pub ry: f64,
+}
+
+fn vec_contains_i32(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+fn push_unique_i32(mut xs: Vec<i32>, val: i32) {
+    if !vec_contains_i32(xs.view_of(), val) {
+        xs.push(val)
+    }
+}
+
+fn sort_and_dedup_i32(mut xs: Vec<i32>) -> Vec<i32> {
+    if xs.len() <= 1u64 { return xs.clone() }
+    xs.sort()
+    let out = Vec.with_capacity<i32>(xs.len())
+    let prev = xs[0]
+    out.push(prev)
+    let n = xs.len()
+    for i in 1u64..n {
+        let v = xs[i]
+        if v != prev {
+            out.push(v)
+            prev = v
+        }
+    }
+    out
+}
+
+pub fn build_tree_bundle(
+    raw: RawTreeData,
+    class_name: str,
+    ascendancy_id: str,
+    asc_nodes: [i32],
+    root_raw_id: i32,
+    extra_root_raw_ids: [i32],
+    arch: ArchetypeMask,
+) -> TreeGraphBundle {
+    // 1. Build class override lookup: from_raw_id -> (is_skill_override, target_idx)
+    let ov_kind = std.Map.new<i32, bool>()
+    let ov_target = std.Map.new<i32, i32>()
+    match find_class_idx(raw, class_name) {
+        .Some(ci) => {
+            let pair_count = raw.classes[ci.to_u64()].override_pairs.len()
+            for pi in 0u64..pair_count {
+                let s_id = raw.classes[ci.to_u64()].override_pairs[pi].from_id
+                let d_id = raw.classes[ci.to_u64()].override_pairs[pi].to_id
+                match raw.override_to_idx.lookup(d_id) {
+                    .Some(oi) => {
+                        ov_kind.insert(s_id, true)
+                        ov_target.insert(s_id, oi)
+                    }
+                    .None => {
+                        match raw.id_to_raw_idx.lookup(d_id) {
+                            .Some(ri) => {
+                                ov_kind.insert(s_id, false)
+                                ov_target.insert(s_id, ri)
+                            }
+                            .None => {}
+                        }
+                    }
+                }
+            }
+        }
+        .None => {}
+    }
+
+    // 2. Build asc_nodes membership map for O(1) unlockConstraint checks
+    let asc_set = std.Map.new<i32, bool>()
+    for an in asc_nodes {
+        asc_set.insert(an, true)
+    }
+
+    // 3. Collect valid regular node raw_ids (matching tree_graph.TreeGraph.__init__)
+    let valid_raw_ids = Vec.with_capacity<i32>(4400u64)
+    let raw_count = raw.nodes.len()
+    for ri in 0u64..raw_count {
+        let nid = raw.nodes[ri].raw_id
+        if nid <= 0i32 { continue }
+        if raw.nodes[ri].is_mastery || raw.nodes[ri].is_only_image { continue }
+        if raw.nodes[ri].ascendancy_id.len() > 0u64 { continue }
+        if raw.nodes[ri].has_unlock {
+            if raw.nodes[ri].unlock.has_asc && raw.nodes[ri].unlock.ascendancy != ascendancy_id {
+                continue
+            }
+            let ok = true
+            let req_n = raw.nodes[ri].unlock.nodes.len()
+            for rni in 0u64..req_n {
+                let req_id = raw.nodes[ri].unlock.nodes[rni]
+                let is_asc_req = match raw.id_to_raw_idx.lookup(req_id) {
+                    .Some(rr) => raw.nodes[rr.to_u64()].ascendancy_id.len() > 0u64,
+                    .None => false,
+                }
+                if is_asc_req && !asc_set.contains(req_id) {
+                    ok = false
+                    break
+                }
+            }
+            if !ok { continue }
+        }
+        valid_raw_ids.push(nid)
+    }
+
+    // Sort deterministically by ascending raw_id (exact parity with TreeGraph)
+    let sorted_ids = sort_and_dedup_i32(mut valid_raw_ids)
+    let n = sorted_ids.len().to_i32()
+    let nu = sorted_ids.len()
+
+    let raw_id_to_idx = std.Map.with_capacity<i32, i32>(nu + 64u64)
+    for idx in 0u64..nu {
+        raw_id_to_idx.insert(sorted_ids[idx], idx.to_i32())
+    }
+
+    // 4. Populate per-node metadata, flags, coordinates, unlock CSR, and StatDelta CSR
+    let flags = Vec.filled<u8>(nu, 0u8)
+    let xs = Vec.filled<f64>(nu, 0.0)
+    let ys = Vec.filled<f64>(nu, 0.0)
+    let names = Vec.with_capacity<str>(nu)
+    let stat_off = Vec.with_capacity<i32>(nu + 1u64)
+    let stat_ids = Vec.with_capacity<u16>(nu * 2u64)
+    let stat_vals = Vec.with_capacity<f64>(nu * 2u64)
+
+    let unlock_node = Vec.new<i32>()
+    let unlock_off = Vec.new<i32>()
+    let unlock_req = Vec.new<i32>()
+    unlock_off.push(0i32)
+
+    let adj_lists = Vec.with_capacity<Vec<i32>>(nu)
+    for _ in 0u64..nu {
+        adj_lists.push(Vec.new<i32>())
+    }
+
+    for idx in 0u64..nu {
+        let nid = sorted_ids[idx]
+        let ri = (raw.id_to_raw_idx.lookup(nid) ?? 0i32).to_u64()
+        xs[idx] = raw.nodes[ri].x
+        ys[idx] = raw.nodes[ri].y
+
+        // Symmetrize adjacency using original raw_nodes out/in edges
+        let out_n = raw.nodes[ri].out_ids.len()
+        for oi in 0u64..out_n {
+            let nb = raw.nodes[ri].out_ids[oi]
+            match raw_id_to_idx.lookup(nb) {
+                .Some(nb_idx) => {
+                    push_unique_i32(mut adj_lists[idx], nb_idx)
+                    push_unique_i32(mut adj_lists[nb_idx.to_u64()], idx.to_i32())
+                }
+                .None => {}
+            }
+        }
+        let in_n = raw.nodes[ri].in_ids.len()
+        for ii in 0u64..in_n {
+            let nb = raw.nodes[ri].in_ids[ii]
+            match raw_id_to_idx.lookup(nb) {
+                .Some(nb_idx) => {
+                    push_unique_i32(mut adj_lists[idx], nb_idx)
+                    push_unique_i32(mut adj_lists[nb_idx.to_u64()], idx.to_i32())
+                }
+                .None => {}
+            }
+        }
+
+        // Collect regular unlockConstraint prerequisites
+        if raw.nodes[ri].has_unlock {
+            let tmp_reqs = Vec.new<i32>()
+            let req_n = raw.nodes[ri].unlock.nodes.len()
+            for rni in 0u64..req_n {
+                let req_id = raw.nodes[ri].unlock.nodes[rni]
+                let is_asc_req = match raw.id_to_raw_idx.lookup(req_id) {
+                    .Some(rr) => raw.nodes[rr.to_u64()].ascendancy_id.len() > 0u64,
+                    .None => false,
+                }
+                if !is_asc_req {
+                    match raw_id_to_idx.lookup(req_id) {
+                        .Some(req_idx) => push_unique_i32(mut tmp_reqs, req_idx),
+                        .None => {}
+                    }
+                }
+            }
+            if tmp_reqs.len() > 0u64 {
+                tmp_reqs.sort()
+                unlock_node.push(idx.to_i32())
+                for req_idx in tmp_reqs {
+                    unlock_req.push(req_idx)
+                }
+                unlock_off.push(unlock_req.len().to_i32())
+            }
+        }
+
+        // Determine effective node (class overridePairs or raw node) and parse stats
+        stat_off.push(stat_ids.len().to_i32())
+        let eff_is_skill_ov = ov_kind.lookup(nid)
+        match eff_is_skill_ov {
+            .Some(is_sk) => {
+                let ti = (ov_target.lookup(nid) ?? 0i32).to_u64()
+                if is_sk {
+                    let eff_name = raw.skill_overrides[ti].name.clone()
+                    let is_not = raw.skill_overrides[ti].is_notable
+                    let is_ks = raw.skill_overrides[ti].is_keystone
+                    let is_js = raw.skill_overrides[ti].is_jewel_socket
+                    let is_ga = raw.skill_overrides[ti].is_generic_attribute
+                    let kind = classify_node_kind(
+                        "", -1i32, eff_name,
+                        NodeKindFlags {
+                            is_mastery: false,
+                            is_only_image: false,
+                            is_jewel_socket: is_js,
+                            is_ascendancy_start: false,
+                            is_keystone: is_ks,
+                            is_notable: is_not,
+                            is_generic_attribute: is_ga,
+                        },
+                        raw.skill_overrides[ti].stats.view_of(),
+                    )
+                    let parsed = parse_node_stats(kind, eff_name, raw.skill_overrides[ti].stats.view_of(), arch)
+                    let fl: u8 = 0u8
+                    if eff_name == "Attribute" || is_ga { fl = fl | sebbuild.poe_types.NODE_FLAG_ATTR }
+                    if is_not { fl = fl | sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                    if is_ks { fl = fl | sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                    if is_js { fl = fl | sebbuild.poe_types.NODE_FLAG_SOCKET | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                    if parsed.is_travel { fl = fl | sebbuild.poe_types.NODE_FLAG_TRAVEL }
+                    if parsed.is_small_kind { fl = fl | sebbuild.poe_types.NODE_FLAG_SMALL }
+                    flags[idx] = fl
+                    names.push(eff_name)
+                    for d in parsed.deltas {
+                        stat_ids.push(d.id)
+                        stat_vals.push(d.val)
+                    }
+                } else {
+                    let eff_name = raw.nodes[ti].name.clone()
+                    let is_not = raw.nodes[ti].is_notable
+                    let is_ks = raw.nodes[ti].is_keystone
+                    let is_js = raw.nodes[ti].is_jewel_socket
+                    let is_ga = raw.nodes[ti].is_generic_attribute
+                    let kind = classify_node_kind(
+                        raw.nodes[ti].ascendancy_id,
+                        raw.nodes[ti].class_start_index,
+                        eff_name,
+                        NodeKindFlags {
+                            is_mastery: raw.nodes[ti].is_mastery,
+                            is_only_image: raw.nodes[ti].is_only_image,
+                            is_jewel_socket: is_js,
+                            is_ascendancy_start: raw.nodes[ti].is_ascendancy_start,
+                            is_keystone: is_ks,
+                            is_notable: is_not,
+                            is_generic_attribute: is_ga,
+                        },
+                        raw.nodes[ti].stats.view_of(),
+                    )
+                    let parsed = parse_node_stats(kind, eff_name, raw.nodes[ti].stats.view_of(), arch)
+                    let fl: u8 = 0u8
+                    if eff_name == "Attribute" || is_ga { fl = fl | sebbuild.poe_types.NODE_FLAG_ATTR }
+                    if is_not { fl = fl | sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                    if is_ks { fl = fl | sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                    if is_js { fl = fl | sebbuild.poe_types.NODE_FLAG_SOCKET | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                    if parsed.is_travel { fl = fl | sebbuild.poe_types.NODE_FLAG_TRAVEL }
+                    if parsed.is_small_kind { fl = fl | sebbuild.poe_types.NODE_FLAG_SMALL }
+                    flags[idx] = fl
+                    names.push(eff_name)
+                    for d in parsed.deltas {
+                        stat_ids.push(d.id)
+                        stat_vals.push(d.val)
+                    }
+                }
+            }
+            .None => {
+                let eff_name = raw.nodes[ri].name.clone()
+                let is_not = raw.nodes[ri].is_notable
+                let is_ks = raw.nodes[ri].is_keystone
+                let is_js = raw.nodes[ri].is_jewel_socket
+                let is_ga = raw.nodes[ri].is_generic_attribute
+                let kind = classify_node_kind(
+                    raw.nodes[ri].ascendancy_id,
+                    raw.nodes[ri].class_start_index,
+                    eff_name,
+                    NodeKindFlags {
+                        is_mastery: raw.nodes[ri].is_mastery,
+                        is_only_image: raw.nodes[ri].is_only_image,
+                        is_jewel_socket: is_js,
+                        is_ascendancy_start: raw.nodes[ri].is_ascendancy_start,
+                        is_keystone: is_ks,
+                        is_notable: is_not,
+                        is_generic_attribute: is_ga,
+                    },
+                    raw.nodes[ri].stats.view_of(),
+                )
+                let parsed = parse_node_stats(kind, eff_name, raw.nodes[ri].stats.view_of(), arch)
+                let fl: u8 = 0u8
+                if eff_name == "Attribute" || is_ga { fl = fl | sebbuild.poe_types.NODE_FLAG_ATTR }
+                if is_not { fl = fl | sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                if is_ks { fl = fl | sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                if is_js { fl = fl | sebbuild.poe_types.NODE_FLAG_SOCKET | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
+                if parsed.is_travel { fl = fl | sebbuild.poe_types.NODE_FLAG_TRAVEL }
+                if parsed.is_small_kind { fl = fl | sebbuild.poe_types.NODE_FLAG_SMALL }
+                flags[idx] = fl
+                names.push(eff_name)
+                for d in parsed.deltas {
+                    stat_ids.push(d.id)
+                    stat_vals.push(d.val)
+                }
+            }
+        }
+    }
+    stat_off.push(stat_ids.len().to_i32())
+
+    // 5. Flatten sorted undirected adjacency CSR (sorted_ids is ascending by raw_id, so sorting idx sorts by raw_id!)
+    let adj_off = Vec.with_capacity<i32>(nu + 1u64)
+    let adj_dst = Vec.with_capacity<i32>(nu * 3u64)
+    for idx in 0u64..nu {
+        adj_off.push(adj_dst.len().to_i32())
+        adj_lists[idx].sort()
+        let deg = adj_lists[idx].len()
+        for j in 0u64..deg {
+            adj_dst.push(adj_lists[idx][j])
+        }
+    }
+    adj_off.push(adj_dst.len().to_i32())
+
+    // 6. Build reverse unlock CSR (`req_idx -> [gated_node_idx...]`)
+    let rev_lists = Vec.with_capacity<Vec<i32>>(nu)
+    for _ in 0u64..nu {
+        rev_lists.push(Vec.new<i32>())
+    }
+    let un_cnt = unlock_node.len()
+    for ui in 0u64..un_cnt {
+        let gated = unlock_node[ui]
+        let p0 = unlock_off[ui].to_u64()
+        let p1 = unlock_off[ui + 1u64].to_u64()
+        for p in p0..p1 {
+            let req_i = unlock_req[p].to_u64()
+            push_unique_i32(mut rev_lists[req_i], gated)
+        }
+    }
+    let unlock_rev_off = Vec.with_capacity<i32>(nu + 1u64)
+    let unlock_rev_dst = Vec.with_capacity<i32>(unlock_req.len())
+    for idx in 0u64..nu {
+        unlock_rev_off.push(unlock_rev_dst.len().to_i32())
+        rev_lists[idx].sort()
+        let deg = rev_lists[idx].len()
+        for j in 0u64..deg {
+            unlock_rev_dst.push(rev_lists[idx][j])
+        }
+    }
+    unlock_rev_off.push(unlock_rev_dst.len().to_i32())
+
+    // 7. BFS `root_dist` from `{root_idx} U extra_root_idxs`
+    let root_idx = raw_id_to_idx.lookup(root_raw_id) ?? -1i32
+    let extra_root_idxs = Vec.new<i32>()
+    for er in extra_root_raw_ids {
+        match raw_id_to_idx.lookup(er) {
+            .Some(ei) => {
+                if ei != root_idx {
+                    push_unique_i32(mut extra_root_idxs, ei)
+                }
+            }
+            .None => {}
+        }
+    }
+
+    let root_dist = Vec.filled<i32>(nu, -1i32)
+    let queue = Vec.with_capacity<i32>(nu)
+    let q_head = 0u64
+    if root_idx >= 0i32 {
+        root_dist[root_idx.to_u64()] = 0i32
+        queue.push(root_idx)
+    }
+    for ei in extra_root_idxs {
+        if root_dist[ei.to_u64()] < 0i32 {
+            root_dist[ei.to_u64()] = 0i32
+            queue.push(ei)
+        }
+    }
+    while q_head < queue.len() {
+        let u = queue[q_head].to_u64()
+        q_head = q_head + 1u64
+        let du = root_dist[u]
+        let a0 = adj_off[u].to_u64()
+        let a1 = adj_off[u + 1u64].to_u64()
+        for p in a0..a1 {
+            let v = adj_dst[p].to_u64()
+            if root_dist[v] < 0i32 {
+                root_dist[v] = du + 1i32
+                queue.push(v.to_i32())
+            }
+        }
+    }
+
+    let rx: f64 = if root_idx >= 0i32 { xs[root_idx.to_u64()] } else { 0.0 }
+    let ry: f64 = if root_idx >= 0i32 { ys[root_idx.to_u64()] } else { 0.0 }
+
+    let csr = sebbuild.poe_types.TreeGraphCSR {
+        n,
+        root_idx,
+        adj_off,
+        adj_dst,
+        raw_ids: sorted_ids,
+        flags,
+        xs,
+        ys,
+        unlock_node,
+        unlock_off,
+        unlock_req,
+        stat_off,
+        stat_ids,
+        stat_vals,
+        names,
+    }
+
+    TreeGraphBundle {
+        csr,
+        root_dist,
+        raw_id_to_idx,
+        extra_root_idxs,
+        unlock_rev_off,
+        unlock_rev_dst,
+        rx,
+        ry,
+    }
+}
+
+pub fn build_tree_bundle_default(
+    raw: RawTreeData,
+    class_name: str,
+    arch: ArchetypeMask,
+) -> TreeGraphBundle {
+    let empty_i32 = Vec.new<i32>()
+    let root_raw_id = class_start_node_id(class_name)
+    build_tree_bundle(raw, class_name, "", empty_i32.view_of(), root_raw_id, empty_i32.view_of(), arch)
+}

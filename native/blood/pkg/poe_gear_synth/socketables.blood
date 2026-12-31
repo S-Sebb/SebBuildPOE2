@@ -1,0 +1,434 @@
+// Global PoE2 1.0+ socketable optimizer with O(1) `[u64; 4]` Limit-1 bitset
+// (covers all 226 Limit-1 IDs in 0..255 with zero heap allocations per swap).
+// Ports `optimize_socketables_global` from `src/sebbuild_poe2/unified/gear_synth.py`.
+namespace sebbuild.poe_gear_synth
+
+pub const MAX_LIMIT_IDS: u64 = 256u64
+
+// O(1) 256-bit Limit-1 occupancy bitset covering all 226 PoE2 1.0+ limit IDs.
+@derive(Eq)
+pub struct LimitBitSet256 {
+    pub words: [u64; 4],
+}
+
+pub fn LimitBitSet256.empty() -> LimitBitSet256 {
+    LimitBitSet256 { words: [0u64; 4] }
+}
+
+pub fn LimitBitSet256.set(mut b: LimitBitSet256, id: u16) {
+    let idx = id.to_u64()
+    if idx < MAX_LIMIT_IDS {
+        let w = idx >> 6u64
+        let bit = idx & 63u64
+        b.words[w] = b.words[w] | (1u64 << bit)
+    }
+}
+
+pub fn LimitBitSet256.clear(mut b: LimitBitSet256, id: u16) {
+    let idx = id.to_u64()
+    if idx < MAX_LIMIT_IDS {
+        let w = idx >> 6u64
+        let bit = idx & 63u64
+        b.words[w] = b.words[w] & ((1u64 << bit) ^ std.u64.MAX)
+    }
+}
+
+pub fn LimitBitSet256.has(b: LimitBitSet256, id: u16) -> bool {
+    let idx = id.to_u64()
+    if idx >= MAX_LIMIT_IDS { return false }
+    let w = idx >> 6u64
+    let bit = idx & 63u64
+    ((b.words[w] >> bit) & 1u64) != 0u64
+}
+
+pub fn LimitBitSet256.toggle(mut b: LimitBitSet256, id: u16) {
+    let idx = id.to_u64()
+    if idx < MAX_LIMIT_IDS {
+        let w = idx >> 6u64
+        let bit = idx & 63u64
+        b.words[w] = b.words[w] ^ (1u64 << bit)
+    }
+}
+
+pub fn LimitBitSet256.count(b: LimitBitSet256) -> u64 {
+    sebbuild.poe_types.popcount_u64(b.words[0])
+        + sebbuild.poe_types.popcount_u64(b.words[1])
+        + sebbuild.poe_types.popcount_u64(b.words[2])
+        + sebbuild.poe_types.popcount_u64(b.words[3])
+}
+
+pub struct SocketableCand {
+    pub id: u16,
+    pub name: str,
+    pub limit_id: u16,        // 0..255 for Limit: 1 augments
+    pub has_limit_one: bool,
+    pub can_socket_in_unique: bool,
+    pub level_req: i32,
+    pub cost_div: f64,
+    pub pre_score: f64,       // heuristic score used to pick top_k candidates per socket
+    pub effects: Vec<sebbuild.poe_types.StatDelta>,
+}
+
+pub struct SocketSlotState {
+    pub slot: sebbuild.poe_types.ItemSlot,
+    pub is_unique: bool,
+    pub pinned: bool,
+    pub socket_count: u64,
+    pub assigned: Vec<i32>,   // index into `aug_pool`, or -1 for empty
+    pub legal_aug_idxs: Vec<i32>,
+}
+
+pub fn clone_socket_slot(s: SocketSlotState) -> SocketSlotState {
+    let asg = Vec.with_capacity<i32>(s.assigned.len())
+    for a in s.assigned { asg.push(a) }
+    let leg = Vec.with_capacity<i32>(s.legal_aug_idxs.len())
+    for l in s.legal_aug_idxs { leg.push(l) }
+    SocketSlotState {
+        slot: s.slot,
+        is_unique: s.is_unique,
+        pinned: s.pinned,
+        socket_count: s.socket_count,
+        assigned: asg,
+        legal_aug_idxs: leg,
+    }
+}
+
+pub struct SocketOptConfig {
+    pub max_rounds: i32 = 2i32,
+    pub top_k_per_socket: u64 = 12u64,
+    pub max_aug_cost_div: f64 = 1e30,
+    pub total_budget_div: f64 = 1e30,
+    pub use_budget_filter: bool = false,
+    pub force_fill_empty: bool = false,
+    pub char_lv: i32 = 98i32,
+}
+
+pub struct SocketOptResult {
+    pub slots: Vec<SocketSlotState>,
+    pub used_limit_bits: LimitBitSet256,
+    pub score: f64,
+    pub total_cost_div: f64,
+    pub evals: i32,
+    pub improved_rounds: i32,
+}
+
+priv fn total_socket_cost(slots: [SocketSlotState], aug_pool: [SocketableCand]) -> f64 {
+    let sum: f64 = 0.0
+    for s in slots {
+        for ai in s.assigned {
+            if ai >= 0i32 && ai.to_u64() < aug_pool.len() {
+                sum = sum + aug_pool[ai.to_u64()].cost_div
+            }
+        }
+    }
+    sum
+}
+
+priv fn build_used_limit_bits(slots: [SocketSlotState], aug_pool: [SocketableCand]) -> LimitBitSet256 {
+    let bits = LimitBitSet256.empty()
+    for s in slots {
+        for ai in s.assigned {
+            if ai >= 0i32 && ai.to_u64() < aug_pool.len() {
+                let a = aug_pool[ai.to_u64()]
+                if a.has_limit_one {
+                    bits.set(a.limit_id)
+                }
+            }
+        }
+    }
+    bits
+}
+
+priv fn sort_idxs_by_pre_score_desc(mut idxs: Vec<i32>, aug_pool: [SocketableCand]) {
+    let n = idxs.len()
+    for i in 1u64..n {
+        let key = idxs[i]
+        let key_sc = aug_pool[key.to_u64()].pre_score
+        let j = i
+        while j > 0u64 && aug_pool[idxs[j - 1u64].to_u64()].pre_score < key_sc {
+            idxs[j] = idxs[j - 1u64]
+            j = j - 1u64
+        }
+        idxs[j] = key
+    }
+}
+
+priv fn sort_idxs_by_cost_asc(mut idxs: Vec<i32>, aug_pool: [SocketableCand]) {
+    let n = idxs.len()
+    for i in 1u64..n {
+        let key = idxs[i]
+        let kc = aug_pool[key.to_u64()].cost_div
+        let ks = aug_pool[key.to_u64()].pre_score
+        let j = i
+        while j > 0u64 {
+            let prev = aug_pool[idxs[j - 1u64].to_u64()]
+            let swap = if prev.cost_div > kc {
+                true
+            } else if prev.cost_div == kc && prev.pre_score < ks {
+                true
+            } else {
+                false
+            }
+            if !swap { break }
+            idxs[j] = idxs[j - 1u64]
+            j = j - 1u64
+        }
+        idxs[j] = key
+    }
+}
+
+// Jointly optimize socketables across all unpinned socketed slots using a direct
+// scoring callback `score_cb(slots, aug_pool) -> f64` and an O(1) `[u64; 4]`
+// `used_limit_bits` bitset covering all 226 PoE2 1.0+ Limit-1 IDs.
+pub fn optimize_socketables_global(
+    init_slots: [SocketSlotState],
+    aug_pool: [SocketableCand],
+    cfg: SocketOptConfig,
+    score_cb: fn([SocketSlotState], [SocketableCand]) -> f64,
+) -> SocketOptResult {
+    let slots = Vec.with_capacity<SocketSlotState>(init_slots.len())
+    for s in init_slots {
+        let cs = clone_socket_slot(s)
+        while cs.assigned.len() < cs.socket_count {
+            cs.assigned.push(-1i32)
+        }
+        slots.push(cs)
+    }
+
+    let used_limit_bits = build_used_limit_bits(slots, aug_pool)
+    let cur_score = score_cb(slots, aug_pool)
+    let cur_cost = total_socket_cost(slots, aug_pool)
+    let evals = 1i32
+    let improved_rounds = 0i32
+    let max_rnd = if cfg.max_rounds < 1i32 { 1i32 } else { cfg.max_rounds }
+
+    for _rnd in 0i32..max_rnd {
+        let improved_any = false
+        for si in 0u64..slots.len() {
+            if slots[si].pinned || slots[si].socket_count == 0u64 { continue }
+            let is_uniq = slots[si].is_unique
+
+            // Build scored & cheapest legal candidate lists for this slot.
+            let by_score = Vec.new<i32>()
+            let by_cost = Vec.new<i32>()
+            for li in slots[si].legal_aug_idxs {
+                if li < 0i32 || li.to_u64() >= aug_pool.len() { continue }
+                let a = aug_pool[li.to_u64()]
+                if a.level_req > cfg.char_lv { continue }
+                if is_uniq && !a.can_socket_in_unique { continue }
+                by_score.push(li)
+                if cfg.use_budget_filter { by_cost.push(li) }
+            }
+            if by_score.len() == 0u64 { continue }
+            sort_idxs_by_pre_score_desc(mut by_score, aug_pool)
+            if cfg.use_budget_filter {
+                sort_idxs_by_cost_asc(mut by_cost, aug_pool)
+            }
+
+            let n_sock = slots[si].socket_count
+            for idx in 0u64..n_sock {
+                let old_ai = slots[si].assigned[idx]
+                let old_has_lim = false
+                let old_lid: u16 = 0u16
+                let old_cost: f64 = 0.0
+                if old_ai >= 0i32 && old_ai.to_u64() < aug_pool.len() {
+                    let oa = aug_pool[old_ai.to_u64()]
+                    old_has_lim = oa.has_limit_one
+                    old_lid = oa.limit_id
+                    old_cost = oa.cost_div
+                }
+                // O(1) release of current socket's Limit-1 bit while evaluating replacements.
+                if old_has_lim { used_limit_bits.clear(old_lid) }
+
+                let best_ai = old_ai
+                let best_score = cur_score
+                let best_cost = cur_cost
+                let force_fill = cfg.force_fill_empty || is_uniq
+
+                let tried = 0u64
+                for ci in by_score {
+                    if tried >= cfg.top_k_per_socket { break }
+                    if ci == old_ai { continue }
+                    let cand = aug_pool[ci.to_u64()]
+                    if cand.has_limit_one && used_limit_bits.has(cand.limit_id) {
+                        continue
+                    }
+                    if cfg.use_budget_filter && cand.cost_div > cfg.max_aug_cost_div + 1e-6 {
+                        continue
+                    }
+                    let trial_cost = cur_cost - old_cost + cand.cost_div
+                    if cfg.use_budget_filter && trial_cost > cfg.total_budget_div + 1e-6 {
+                        continue
+                    }
+                    slots[si].assigned[idx] = ci
+                    let trial_score = score_cb(slots, aug_pool)
+                    evals = evals + 1i32
+                    let better = if trial_score > best_score + 1e-12 {
+                        true
+                    } else if force_fill && best_ai < 0i32 && trial_score >= best_score - 1e-12 {
+                        true
+                    } else {
+                        false
+                    }
+                    if better {
+                        best_ai = ci
+                        best_score = trial_score
+                        best_cost = trial_cost
+                    }
+                    tried = tried + 1u64
+                }
+
+                // Commit winning choice and O(1) set its Limit-1 bit.
+                slots[si].assigned[idx] = best_ai
+                if best_ai >= 0i32 && best_ai.to_u64() < aug_pool.len() {
+                    let ba = aug_pool[best_ai.to_u64()]
+                    if ba.has_limit_one { used_limit_bits.set(ba.limit_id) }
+                }
+                if best_ai != old_ai {
+                    cur_score = best_score
+                    cur_cost = best_cost
+                    improved_any = true
+                }
+            }
+
+            // Budget-constrained socket-fill rescue: downgrade priciest filled socket
+            // (in this slot OR another unpinned slot) atomically with filling an empty socket.
+            if (cfg.force_fill_empty || is_uniq) && cfg.use_budget_filter && by_cost.len() > 0u64 {
+                let rescue_limit = n_sock * 2u64
+                for _r in 0u64..rescue_limit {
+                    let empty_idx = -1i32
+                    for idx in 0u64..n_sock {
+                        if slots[si].assigned[idx] < 0i32 {
+                            empty_idx = idx.to_i32()
+                            break
+                        }
+                    }
+                    if empty_idx < 0i32 { break }
+                    let ei = empty_idx.to_u64()
+                    let filled_one = false
+                    for ci in by_cost {
+                        let cand = aug_pool[ci.to_u64()]
+                        if cand.cost_div > cfg.max_aug_cost_div + 1e-6 { break }
+                        if cand.has_limit_one && used_limit_bits.has(cand.limit_id) { continue }
+                        let trial_cost = cur_cost + cand.cost_div
+                        if trial_cost > cfg.total_budget_div + 1e-6 { continue }
+                        slots[si].assigned[ei] = ci
+                        let trial_score = score_cb(slots, aug_pool)
+                        evals = evals + 1i32
+                        if trial_score >= cur_score - 1e-12 {
+                            if cand.has_limit_one { used_limit_bits.set(cand.limit_id) }
+                            cur_score = trial_score
+                            cur_cost = trial_cost
+                            improved_any = true
+                            filled_one = true
+                            break
+                        }
+                        slots[si].assigned[ei] = -1i32
+                    }
+                    if filled_one { continue }
+
+                    // Atomic cross-slot paired rescue: downgrade the priciest filled socket
+                    // across all unpinned slots AND fill (si, ei) simultaneously.
+                    let best_ds: u64 = 0u64
+                    let best_di: u64 = 0u64
+                    let best_dc: i32 = -1i32
+                    let best_fc: i32 = -1i32
+                    let best_sc: f64 = -1e300
+                    let best_tc: f64 = cur_cost
+                    let found_pair = false
+
+                    for ds in 0u64..slots.len() {
+                        if slots[ds].pinned { continue }
+                        let d_is_uniq = slots[ds].is_unique
+                        let d_n = slots[ds].socket_count
+                        for di in 0u64..d_n {
+                            let old_ai = slots[ds].assigned[di]
+                            if old_ai < 0i32 || old_ai.to_u64() >= aug_pool.len() { continue }
+                            let oa = aug_pool[old_ai.to_u64()]
+                            let max_c = oa.cost_div
+                            if max_c <= 0.0 { continue }
+
+                            if oa.has_limit_one { used_limit_bits.clear(oa.limit_id) }
+
+                            for d_ci in slots[ds].legal_aug_idxs {
+                                if d_ci == old_ai || d_ci < 0i32 || d_ci.to_u64() >= aug_pool.len() {
+                                    continue
+                                }
+                                let dcand = aug_pool[d_ci.to_u64()]
+                                if dcand.level_req > cfg.char_lv { continue }
+                                if d_is_uniq && !dcand.can_socket_in_unique { continue }
+                                if dcand.cost_div >= max_c - 1e-6 || dcand.cost_div > cfg.max_aug_cost_div + 1e-6 {
+                                    continue
+                                }
+                                if dcand.has_limit_one && used_limit_bits.has(dcand.limit_id) {
+                                    continue
+                                }
+                                if dcand.has_limit_one { used_limit_bits.set(dcand.limit_id) }
+                                slots[ds].assigned[di] = d_ci
+
+                                for f_ci in by_cost {
+                                    let fcand = aug_pool[f_ci.to_u64()]
+                                    if fcand.cost_div > cfg.max_aug_cost_div + 1e-6 { break }
+                                    if fcand.has_limit_one && used_limit_bits.has(fcand.limit_id) {
+                                        continue
+                                    }
+                                    let tc = cur_cost - max_c + dcand.cost_div + fcand.cost_div
+                                    if tc > cfg.total_budget_div + 1e-6 { continue }
+                                    slots[si].assigned[ei] = f_ci
+                                    let tsc = score_cb(slots, aug_pool)
+                                    evals = evals + 1i32
+                                    if !found_pair || tsc > best_sc + 1e-12 {
+                                        found_pair = true
+                                        best_ds = ds
+                                        best_di = di
+                                        best_dc = d_ci
+                                        best_fc = f_ci
+                                        best_sc = tsc
+                                        best_tc = tc
+                                    }
+                                    slots[si].assigned[ei] = -1i32
+                                }
+
+                                slots[ds].assigned[di] = old_ai
+                                if dcand.has_limit_one { used_limit_bits.clear(dcand.limit_id) }
+                            }
+
+                            if oa.has_limit_one { used_limit_bits.set(oa.limit_id) }
+                        }
+                    }
+
+                    if found_pair {
+                        let old_ai = slots[best_ds].assigned[best_di]
+                        let oa = aug_pool[old_ai.to_u64()]
+                        if oa.has_limit_one { used_limit_bits.clear(oa.limit_id) }
+                        let dcand = aug_pool[best_dc.to_u64()]
+                        let fcand = aug_pool[best_fc.to_u64()]
+                        slots[best_ds].assigned[best_di] = best_dc
+                        if dcand.has_limit_one { used_limit_bits.set(dcand.limit_id) }
+                        slots[si].assigned[ei] = best_fc
+                        if fcand.has_limit_one { used_limit_bits.set(fcand.limit_id) }
+                        cur_score = best_sc
+                        cur_cost = best_tc
+                        improved_any = true
+                    } else {
+                        break
+                    }
+                }
+            }
+        }
+        if improved_any {
+            improved_rounds = improved_rounds + 1i32
+        } else {
+            break
+        }
+    }
+
+    SocketOptResult {
+        slots: slots,
+        used_limit_bits: used_limit_bits,
+        score: cur_score,
+        total_cost_div: cur_cost,
+        evals: evals,
+        improved_rounds: improved_rounds,
+    }
+}

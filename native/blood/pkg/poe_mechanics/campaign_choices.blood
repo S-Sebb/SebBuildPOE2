@@ -1,0 +1,495 @@
+// Unified PoE2 1.0+ 7-choice campaign reward layer using closed enums from `sebbuild.poe_types`.
+// Fixes W09 Bug #1/#2 (typed closed enums + exact tawhoa/hinekora & kabala/sun mapping).
+// Mirrors `src/sebbuild_poe2/core/mechanics.py` Section 4 & `src/sebbuild_poe2/core/campaign_choices.py`.
+namespace sebbuild.poe_mechanics
+
+
+pub const CAMPAIGN_ELE_RES_PENALTY_PCT: i32 = -60i32
+pub const CAMPAIGN_CHAOS_RES_PENALTY_PCT: i32 = 0i32
+pub const CAMPAIGN_SPIRIT: i32 = 100i32
+pub const CAMPAIGN_FLAT_LIFE: i32 = 20i32
+pub const CAMPAIGN_INC_LIFE_PCT: i32 = 5i32
+pub const CAMPAIGN_INC_MANA_PCT: i32 = 5i32
+
+pub fn act_ele_res_penalty_pct(act_num: Option<i32>) -> i32 {
+    match act_num {
+        .None => CAMPAIGN_ELE_RES_PENALTY_PCT,
+        .Some(a) => match a {
+            1i32 => 0i32,
+            2i32 => -10i32,
+            3i32 => -20i32,
+            4i32 => -30i32,
+            5i32 => -40i32,
+            6i32 => -50i32,
+            _ => CAMPAIGN_ELE_RES_PENALTY_PCT,
+        },
+    }
+}
+
+pub fn support_tier_min_level(tier: i32) -> i32 {
+    match tier {
+        1i32 => 1i32,
+        2i32 => 22i32,
+        3i32 => 41i32,
+        4i32 => 45i32,
+        5i32 => 55i32,
+        _ => 1i32,
+    }
+}
+
+pub fn maa_default_campaign_choices() -> sebbuild.poe_types.CampaignChoices {
+    sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .StunThreshold,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskLife,
+        karui_lesson: .Kaom,
+    }
+}
+
+pub fn invoker_default_campaign_choices() -> sebbuild.poe_types.CampaignChoices {
+    sebbuild.poe_types.CampaignChoices {
+        clan_relic: .CharmCharges,
+        venom_draught: .ManaRegen,
+        tattoo_hinekora: .Res,
+        tattoo_tasalio: .Res,
+        tattoo_ngamahu: .Res,
+        goddess_of_justice: .FlaskMana,
+        karui_lesson: .Kaom,
+    }
+}
+
+@derive(Copy, Eq)
+pub struct ExpeditionBoons {
+    pub olroth: bool = false,
+    pub vorana: bool = false,
+    pub uhtred: bool = false,
+    pub medved: bool = false,
+}
+
+@derive(Eq)
+pub struct CampaignRewards {
+    pub passive_points: i32,
+    pub spirit: i32,
+    pub flat_life: i32,
+    pub inc_life_pct: i32,
+    pub inc_mana_pct: i32,
+    pub fire_res_pct: i32,
+    pub cold_res_pct: i32,
+    pub lightning_res_pct: i32,
+    pub chaos_res_pct: i32,
+    pub net_fire_res_pct: i32,
+    pub net_cold_res_pct: i32,
+    pub net_lightning_res_pct: i32,
+    pub net_chaos_res_pct: i32,
+    pub ele_res_penalty_pct: i32,
+    pub weapon_set_passive_points: i32,
+    pub strength: i32,
+    pub dexterity: i32,
+    pub intelligence: i32,
+    pub charm_slots: i32,
+    pub inc_charm_charges_gained_pct: i32,
+    pub inc_charm_duration_pct: i32,
+    pub inc_stun_threshold_pct: i32,
+    pub inc_ele_ailment_threshold_pct: i32,
+    pub inc_mana_regen_pct: i32,
+    pub inc_global_defences_pct: i32,
+    pub armour_applies_to_ele_pct: i32,
+    pub deflection_pct_of_evasion: i32,
+    pub faster_es_recharge_start_pct: i32,
+    pub inc_life_flask_recovery_pct: i32,
+    pub inc_mana_flask_recovery_pct: i32,
+    pub boons: ExpeditionBoons,
+}
+
+pub fn resolve_campaign_rewards(
+    c: sebbuild.poe_types.CampaignChoices,
+    boons: ExpeditionBoons,
+    act_num: Option<i32>,
+) -> CampaignRewards {
+    let fire: i32 = match act_num { .None => 10i32, .Some(a) => if a >= 3i32 { 10i32 } else { 0i32 } }
+    let cold: i32 = match act_num { .None => 10i32, .Some(a) => if a >= 1i32 { 10i32 } else { 0i32 } }
+    let light: i32 = match act_num { .None => 10i32, .Some(a) => if a >= 2i32 { 10i32 } else { 0i32 } }
+    let str_b: i32 = 0i32
+    let dex_b: i32 = 0i32
+    let int_b: i32 = 0i32
+
+    let has_act4: bool = match act_num { .None => true, .Some(a) => a >= 4i32 }
+    if has_act4 {
+        match c.tattoo_ngamahu { .Res => fire = fire + 5i32, .Attr => str_b = 5i32 }
+        match c.tattoo_tasalio { .Res => cold = cold + 5i32, .Attr => int_b = 5i32 }
+        match c.tattoo_hinekora { .Res => light = light + 5i32, .Attr => dex_b = 5i32 }
+    }
+
+    if boons.vorana {
+        fire = fire + 5i32
+        cold = cold + 5i32
+        light = light + 5i32
+    }
+
+    let pen = act_ele_res_penalty_pct(act_num)
+    let rakiata = c.karui_lesson == .Rakiata
+
+    CampaignRewards {
+        passive_points: CAMPAIGN_QUEST_PASSIVES,
+        spirit: CAMPAIGN_SPIRIT + (if boons.uhtred { 10i32 } else { 0i32 }),
+        flat_life: CAMPAIGN_FLAT_LIFE,
+        inc_life_pct: CAMPAIGN_INC_LIFE_PCT + (if boons.medved { 5i32 } else { 0i32 }),
+        inc_mana_pct: CAMPAIGN_INC_MANA_PCT + (if boons.medved { 5i32 } else { 0i32 }),
+        fire_res_pct: fire,
+        cold_res_pct: cold,
+        lightning_res_pct: light,
+        chaos_res_pct: 0i32,
+        net_fire_res_pct: fire + pen,
+        net_cold_res_pct: cold + pen,
+        net_lightning_res_pct: light + pen,
+        net_chaos_res_pct: CAMPAIGN_CHAOS_RES_PENALTY_PCT,
+        ele_res_penalty_pct: pen,
+        weapon_set_passive_points: if boons.olroth { 1i32 } else { 0i32 },
+        strength: str_b,
+        dexterity: dex_b,
+        intelligence: int_b,
+        charm_slots: 1i32,
+        inc_charm_charges_gained_pct: if c.clan_relic == .CharmCharges { 30i32 } else { 0i32 },
+        inc_charm_duration_pct: if c.clan_relic == .PresenceAoe { 30i32 } else { 0i32 },
+        inc_stun_threshold_pct: if c.venom_draught == .StunThreshold { 25i32 } else { 0i32 },
+        inc_ele_ailment_threshold_pct: if c.venom_draught == .EleAilmentThreshold { 30i32 } else { 0i32 },
+        inc_mana_regen_pct: if c.venom_draught == .ManaRegen { 25i32 } else { 0i32 },
+        inc_global_defences_pct: if c.karui_lesson == .Kaom { 30i32 } else { 0i32 },
+        armour_applies_to_ele_pct: if rakiata { 15i32 } else { 0i32 },
+        deflection_pct_of_evasion: if rakiata { 12i32 } else { 0i32 },
+        faster_es_recharge_start_pct: if rakiata { 12i32 } else { 0i32 },
+        inc_life_flask_recovery_pct: if c.goddess_of_justice == .FlaskLife { 30i32 } else { 0i32 },
+        inc_mana_flask_recovery_pct: if c.goddess_of_justice == .FlaskMana { 30i32 } else { 0i32 },
+        boons: boons,
+    }
+}
+
+pub fn campaign_tattoo_attribute_bonuses(cc: sebbuild.poe_types.CampaignChoices, stage_num: Option<i32>) -> (i32, i32, i32) {
+    match stage_num {
+        .Some(s) => if s < 4i32 { return (0i32, 0i32, 0i32) },
+        .None => {},
+    }
+    (
+        if cc.tattoo_ngamahu == .Attr { 5i32 } else { 0i32 },
+        if cc.tattoo_hinekora == .Attr { 5i32 } else { 0i32 },
+        if cc.tattoo_tasalio == .Attr { 5i32 } else { 0i32 },
+    )
+}
+
+// Permanent choice drift audit (Act 3 Venom Draught, Act 4 Karui Lesson & Tattoos).
+pub fn audit_permanent_campaign_consistency(stage_choices: [(i32, sebbuild.poe_types.CampaignChoices)]) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let seen_vd = false
+    let vd0: sebbuild.poe_types.VenomDraughtChoice = .StunThreshold
+    let seen_kl = false
+    let kl0: sebbuild.poe_types.KaruiLessonChoice = .Kaom
+    let seen_ng = false
+    let ng0: sebbuild.poe_types.TattooChoice = .Res
+    let seen_ta = false
+    let ta0: sebbuild.poe_types.TattooChoice = .Res
+    let seen_tw = false
+    let tw0: sebbuild.poe_types.TattooChoice = .Res
+
+    for pair in stage_choices {
+        let snum = pair.0
+        let cc = pair.1
+        if snum >= 3i32 {
+            if !seen_vd { seen_vd = true; vd0 = cc.venom_draught }
+            else if cc.venom_draught != vd0 { errors.push("Permanent campaign choice 'venom_draught' drifted") }
+        }
+        if snum >= 4i32 {
+            if !seen_kl { seen_kl = true; kl0 = cc.karui_lesson }
+            else if cc.karui_lesson != kl0 { errors.push("Permanent campaign choice 'karui_lesson' drifted") }
+            if !seen_ng { seen_ng = true; ng0 = cc.tattoo_ngamahu }
+            else if cc.tattoo_ngamahu != ng0 { errors.push("Permanent campaign choice 'tattoo_ngamahu' drifted") }
+            if !seen_ta { seen_ta = true; ta0 = cc.tattoo_tasalio }
+            else if cc.tattoo_tasalio != ta0 { errors.push("Permanent campaign choice 'tattoo_tasalio' drifted") }
+            if !seen_tw { seen_tw = true; tw0 = cc.tattoo_hinekora }
+            else if cc.tattoo_hinekora != tw0 { errors.push("Permanent campaign choice 'tattoo_tawhoa' drifted") }
+        }
+    }
+    errors
+}
+
+// Map all 7 choices to exact PoB2 `Data/QuestRewards.lua` `<Input name="..." string="..." />` pairs.
+// Preserves raw `\n\t` multiline strings required by PoB2 `runtime/lua/xml.lua`.
+pub fn format_campaign_choices_pob2_inputs(cc: sebbuild.poe_types.CampaignChoices) -> [(str, str); 7] {
+    let med: str = match cc.clan_relic {
+        .PresenceAoe => "30% increased Charm Effect Duration\n\t+1 Charm Slot",
+        .CharmCharges => "30% increased Charm Charges Gained\n\t+1 Charm Slot",
+    }
+    let vd: str = match cc.venom_draught {
+        .StunThreshold => "25% increased Stun Threshold",
+        .EleAilmentThreshold => "30% increased Elemental Ailment Threshold",
+        .ManaRegen => "25% increased Mana Regeneration Rate",
+    }
+    let karui: str = match cc.karui_lesson {
+        .Rakiata => "+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge",
+        .Kaom => "30% increased Global Armour, Evasion and Energy Shield",
+    }
+    let ng: str = match cc.tattoo_ngamahu {
+        .Attr => "+5 to Strength",
+        .Res => "+5% to Fire Resistance",
+    }
+    let ta: str = match cc.tattoo_tasalio {
+        .Attr => "+5 to Intelligence",
+        .Res => "+5% to Cold Resistance",
+    }
+    let tw: str = match cc.tattoo_hinekora {
+        .Attr => "+5 to Dexterity",
+        .Res => "+5% to Lightning Resistance",
+    }
+    let gj: str = match cc.goddess_of_justice {
+        .FlaskLife => "30% increased Life Recovery from Flasks",
+        .FlaskMana => "30% increased Mana Recovery from Flasks",
+    }
+    [
+        ("questAct 2Valley of the TitansMedallion", med),
+        ("questAct 3Venom CryptsVenom Draught", vd),
+        ("questAct 4Eye of HinekoraTribal Medicine", karui),
+        ("questAct 4Halls Of The DeadNgamahu's Test", ng),
+        ("questAct 4Halls Of The DeadTasalio's Test", ta),
+        ("questAct 4Halls Of The DeadTawhoa's Test", tw),
+        ("questAct 4Abandoned PrisonGoddess of Justice", gj),
+    ]
+}
+
+pub fn format_campaign_choices_pob2_xml_lines(cc: sebbuild.poe_types.CampaignChoices) -> str {
+    let inputs = format_campaign_choices_pob2_inputs(cc)
+    let buf = std.bytes.Bytes.new()
+    for i in 0u64..7u64 {
+        if i > 0u64 { buf.push_byte(10u8) }
+        buf.push_str("<Input name=\"")
+        buf.push_str(inputs[i].0)
+        buf.push_str("\" string=\"")
+        buf.push_str(inputs[i].1)
+        buf.push_str("\"/>")
+    }
+    buf.to_str() ?? ""
+}
+
+// Restore raw `\n` and `\t` inside XML numeric entities (`&#10;`, `&#09;`, `&#9;`, `&#x0A;`, `&#x09;`).
+pub fn restore_pob2_quest_multiline_entities(xml_text: str) -> str {
+    let n = xml_text.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let i = 0u64
+    while i < n {
+        if xml_text.byte(i) == 38u8 && i + 4u64 <= n {
+            if i + 5u64 <= n && xml_text[i..i + 5u64] == "&#10;" {
+                out.push_byte(10u8)
+                i = i + 5u64
+                continue
+            }
+            if i + 5u64 <= n && xml_text[i..i + 5u64] == "&#09;" {
+                out.push_byte(9u8)
+                i = i + 5u64
+                continue
+            }
+            if xml_text[i..i + 4u64] == "&#9;" {
+                out.push_byte(9u8)
+                i = i + 4u64
+                continue
+            }
+            if i + 6u64 <= n {
+                let s6 = xml_text[i..i + 6u64]
+                if s6 == "&#x0A;" || s6 == "&#x0a;" {
+                    out.push_byte(10u8)
+                    i = i + 6u64
+                    continue
+                }
+                if s6 == "&#x09;" {
+                    out.push_byte(9u8)
+                    i = i + 6u64
+                    continue
+                }
+            }
+        }
+        out.push_byte(xml_text.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? xml_text.clone()
+}
+
+pub fn pob2_quest_reward_nodes_and_overrides(
+    act_num: Option<i32>,
+    cc: sebbuild.poe_types.CampaignChoices,
+) -> (Vec<i32>, Vec<(i32, i32)>) {
+    let act: i32 = match act_num { .None => 6i32, .Some(a) => if a < 1i32 { 1i32 } else { a } }
+    let nodes = Vec.new<i32>()
+    let vars = Vec.new<(i32, i32)>()
+    if act >= 1i32 { nodes.push(14354i32); nodes.push(17386i32); nodes.push(34570i32) }
+    if act >= 2i32 {
+        nodes.push(49308i32)
+        nodes.push(22820i32)
+        vars.push((22820i32, if cc.clan_relic == .PresenceAoe { 53229i32 } else { 59392i32 }))
+    }
+    if act >= 3i32 {
+        nodes.push(46213i32); nodes.push(49123i32)
+        nodes.push(52660i32)
+        let vd_var = match cc.venom_draught {
+            .StunThreshold => 51539i32,
+            .EleAilmentThreshold => 1322i32,
+            .ManaRegen => 23584i32,
+        }
+        vars.push((52660i32, vd_var))
+    }
+    if act >= 4i32 {
+        nodes.push(9654i32)
+        nodes.push(7855i32); nodes.push(30762i32); nodes.push(61559i32); nodes.push(61963i32); nodes.push(64768i32)
+        vars.push((7855i32, if cc.tattoo_ngamahu == .Attr { 28411i32 } else { 47471i32 }))
+        vars.push((30762i32, if cc.tattoo_hinekora == .Attr { 27836i32 } else { 24890i32 }))
+        vars.push((61559i32, if cc.tattoo_tasalio == .Attr { 29191i32 } else { 37405i32 }))
+        vars.push((61963i32, if cc.karui_lesson == .Rakiata { 28333i32 } else { 53541i32 }))
+        vars.push((64768i32, if cc.goddess_of_justice == .FlaskLife { 37114i32 } else { 57480i32 }))
+    }
+    if act >= 5i32 { nodes.push(48343i32); nodes.push(55625i32) }
+    (nodes, vars)
+}
+
+pub fn format_campaign_quest_guide_line(stage: i32, cc: sebbuild.poe_types.CampaignChoices, locale: sebbuild.poe_types.ExportLocale) -> Option<str> {
+    if locale == .ZhTw {
+        if stage == 2i32 {
+            return .Some(match cc.clan_relic {
+                .CharmCharges => "+1 護符欄位、增加 30% 護符充能獲取",
+                .PresenceAoe => "+1 護符欄位、增加 30% 護符效果持續時間",
+            })
+        }
+        if stage == 3i32 {
+            return .Some(match cc.venom_draught {
+                .StunThreshold => "增加 25% 暈眩門檻",
+                .EleAilmentThreshold => "增加 30% 元素異常狀態門檻",
+                .ManaRegen => "增加 25% 魔力回復率",
+            })
+        }
+        if stage == 4i32 {
+            let karui: str = match cc.karui_lesson {
+                .Kaom => "增加 30% 全域護甲、閃避和能量護盾",
+                .Rakiata => "+15% 護甲套用至元素傷、12% 閃避偏斜、護盾充能加快 12%",
+            }
+            let res_t = Vec.new<str>()
+            let attr_t = Vec.new<str>()
+            match cc.tattoo_ngamahu { .Res => res_t.push("火焰"), .Attr => attr_t.push("+5 力量") }
+            match cc.tattoo_tasalio { .Res => res_t.push("冰冷"), .Attr => attr_t.push("+5 智慧") }
+            match cc.tattoo_hinekora { .Res => res_t.push("閃電"), .Attr => attr_t.push("+5 敏捷") }
+            let buf = std.bytes.Bytes.new()
+            buf.push_str(karui)
+            buf.push_str("｜")
+            let need_sep = false
+            if res_t.len() > 0u64 {
+                buf.push_str("+5% ")
+                for i in 0u64..res_t.len() {
+                    if i > 0u64 { buf.push_str("、") }
+                    buf.push_str(res_t[i])
+                }
+                buf.push_str("抗性")
+                need_sep = true
+            }
+            for a in attr_t {
+                if need_sep { buf.push_str("、") }
+                buf.push_str(a)
+                need_sep = true
+            }
+            buf.push_str("｜")
+            buf.push_str(match cc.goddess_of_justice {
+                .FlaskLife => "增加 30% 藥劑的生命恢復",
+                .FlaskMana => "增加 30% 藥劑的魔力恢復",
+            })
+            return .Some(buf.to_str() ?? "")
+        }
+        return .None
+    }
+
+    // English (`en`)
+    if stage == 2i32 {
+        return .Some(match cc.clan_relic {
+            .PresenceAoe => "+1 Charm Slot, 30% increased Charm Effect Duration",
+            .CharmCharges => "+1 Charm Slot, 30% increased Charm Charges gained",
+        })
+    }
+    if stage == 3i32 {
+        return .Some(match cc.venom_draught {
+            .StunThreshold => "25% increased Stun Threshold",
+            .EleAilmentThreshold => "30% increased Elemental Ailment Threshold",
+            .ManaRegen => "25% increased Mana Regeneration Rate",
+        })
+    }
+    if stage == 4i32 {
+        let karui: str = match cc.karui_lesson {
+            .Rakiata => "15% Armour to Ele, 12% EV Deflection, 12% faster ES Recharge",
+            .Kaom => "30% increased Armour, Evasion and Energy Shield",
+        }
+        let res_t = Vec.new<str>()
+        let attr_t = Vec.new<str>()
+        match cc.tattoo_ngamahu { .Res => res_t.push("Fire"), .Attr => attr_t.push("+5 Strength") }
+        match cc.tattoo_tasalio { .Res => res_t.push("Cold"), .Attr => attr_t.push("+5 Intelligence") }
+        match cc.tattoo_hinekora { .Res => res_t.push("Lightning"), .Attr => attr_t.push("+5 Dexterity") }
+        let buf = std.bytes.Bytes.new()
+        buf.push_str(karui)
+        buf.push_str(" | ")
+        let need_sep = false
+        if res_t.len() > 0u64 {
+            buf.push_str("+5% ")
+            if res_t.len() == 3u64 {
+                buf.push_str("Fire, Cold & Lightning Resistance")
+            } else if res_t.len() == 2u64 {
+                buf.push_str(res_t[0])
+                buf.push_str(" & ")
+                buf.push_str(res_t[1])
+                buf.push_str(" Resistance")
+            } else {
+                buf.push_str(res_t[0])
+                buf.push_str(" Resistance")
+            }
+            need_sep = true
+        }
+        for a in attr_t {
+            if need_sep { buf.push_str(", ") }
+            buf.push_str(a)
+            need_sep = true
+        }
+        buf.push_str(" | ")
+        buf.push_str(match cc.goddess_of_justice {
+            .FlaskLife => "30% increased Life Recovery from Flasks",
+            .FlaskMana => "30% increased Mana Recovery from Flasks",
+        })
+        return .Some(buf.to_str() ?? "")
+    }
+    .None
+}
+
+// Enumerate all 2 * 3 * 2 * 2 * 2 * 2 * 2 = 192 legal PoE2 1.0+ 7-choice combinations.
+pub fn iter_all_campaign_choice_candidates() -> Vec<sebbuild.poe_types.CampaignChoices> {
+    let out = Vec.new<sebbuild.poe_types.CampaignChoices>()
+    let kl_opts: [sebbuild.poe_types.KaruiLessonChoice; 2] = [.Kaom, .Rakiata]
+    let tat_opts: [sebbuild.poe_types.TattooChoice; 2] = [.Res, .Attr]
+    let vd_opts: [sebbuild.poe_types.VenomDraughtChoice; 3] = [.StunThreshold, .EleAilmentThreshold, .ManaRegen]
+    let gj_opts: [sebbuild.poe_types.GoddessChoice; 2] = [.FlaskLife, .FlaskMana]
+    let cr_opts: [sebbuild.poe_types.ClanRelicChoice; 2] = [.CharmCharges, .PresenceAoe]
+    for kl in kl_opts {
+        for ng in tat_opts {
+            for ta in tat_opts {
+                for tw in tat_opts {
+                    for vd in vd_opts {
+                        for gj in gj_opts {
+                            for cr in cr_opts {
+                                out.push(sebbuild.poe_types.CampaignChoices {
+                                    clan_relic: cr,
+                                    venom_draught: vd,
+                                    tattoo_hinekora: tw,
+                                    tattoo_tasalio: ta,
+                                    tattoo_ngamahu: ng,
+                                    goddess_of_justice: gj,
+                                    karui_lesson: kl,
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}

@@ -1,0 +1,620 @@
+// Comprehensive test suite for `sebbuild.poe_sim_timeline`:
+// - Bossing, Clearing, ExpeditionClear scenarios
+// - Sustain / OOM ledger accounting & 60-pack steady-state + fast-pack checks
+// - All 5 Heralds (HoI, HoT, HoA, HoB, HoC)
+// - W19 bugfix verification:
+//   1. Herald of Ash non-Herald Attack gate
+//   2. Grim Bargain probability-weighted `last_crit_t` / recent crit probability
+//   3. Echoing Strikes quality scaling (+0.5% more afterimage dmg/q, +1% CDR/q)
+//   4. `poisoned_extra_chains_eff` using effective gem level (not raw `gem_lv`)
+// - WS3 Dual Greentusk Engage chronological replay
+// - Darkness / Shades / Eclipse / Nightmare lifecycle
+// - Declarative attack-triggered effects
+namespace sebbuild.poe_sim_timeline
+
+priv fn make_base_session_cfg(dur_s: f64, mana_max: f64, mana_regen: f64, life_max: f64, life_regen: f64) -> sebbuild.combat_sim.CombatSessionConfigC {
+    let a_cfg = sebbuild.combat_sim.AilmentConfigC {
+        ailment_threshold: 1000.0,
+        poise_threshold: 1000.0,
+        boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0,
+        freeze_dur_mult: 1.0,
+        chill_dur_mult: 1.0,
+        chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0,
+        shock_val: 0.20,
+        ignite_chance_mult: 1.0,
+        bleed_chance: 0.0,
+        bleed_mag_mult: 1.0,
+        bleed_dur_mult: 1.0,
+        bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0,
+        blind_chance_on_hit: 0.0,
+        blind_effect_mult: 1.0,
+        blind_dur: 4.0,
+        ignite_dur: 5.0,
+        shock_dur: 8.0,
+        t_start: 0.0,
+        t_end: dur_s,
+        bleed_aggravated: 0i32,
+        use_unbound: 0i32,
+        has_ice_bite2: 0i32,
+        ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32,
+        track_crit_8s: 0i32,
+    }
+    let m_cfg = sebbuild.combat_sim.LedgerConfigC {
+        pool_max: mana_max,
+        regen_pool_max: mana_max,
+        start_pool: mana_max,
+        flat_regen_s: mana_regen,
+        pct_regen_per_s: 0.0,
+        regen_rate_mult: 1.0,
+        recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32,
+        monster_level: 82i32,
+        regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0,
+        drain_s: 0.0,
+        flask_rate_s: 0.0,
+        leech_pct: 0.0,
+        leech_amount_mult: 1.0,
+        leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0,
+        vaal_pact: 0i32,
+        _pad: 0i32,
+    }
+    let l_cfg = sebbuild.combat_sim.LedgerConfigC {
+        pool_max: life_max,
+        regen_pool_max: life_max,
+        start_pool: life_max,
+        flat_regen_s: life_regen,
+        pct_regen_per_s: 0.0,
+        regen_rate_mult: 1.0,
+        recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32,
+        monster_level: 82i32,
+        regen_eff_mult: 1.0,
+        non_regen_recovery_s: 0.0,
+        drain_s: 0.0,
+        flask_rate_s: 0.0,
+        leech_pct: 0.0,
+        leech_amount_mult: 1.0,
+        leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0,
+        recoup_duration_s: 8.0,
+        vaal_pact: 0i32,
+        _pad: 0i32,
+    }
+    sebbuild.combat_sim.CombatSessionConfigC {
+        ail_cfg: a_cfg,
+        mana_cfg: m_cfg,
+        life_cfg: l_cfg.clone(),
+        self_life_cfg: l_cfg,
+        dur_s,
+        base_life_flat_regen_s: life_regen,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: life_max,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 1i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+}
+
+priv fn make_base_cfg(scenario: ScenarioKind, dur_s: f64) -> TimelineConfig {
+    TimelineConfig {
+        scenario,
+        dur_s,
+        is_campaign: false,
+        monster_base_life: 1000.0,
+        pack_hp: 1000.0,
+        boss_max_hp: 10000.0,
+        monster_armour: 1000.0,
+        monster_poise: 1000.0,
+        monster_light_res: 0.0,
+        monster_power: 20.0,
+        max_life: 2000.0,
+        max_mana: 1000.0,
+        max_es: 500.0,
+        max_ward: 0.0,
+        max_rage: 30.0,
+        max_fc: 3i32,
+        max_darkness: 100.0,
+        chaos_inoculation: false,
+        blood_magic: false,
+        non_regen_mana_lock: false,
+        has_life_drain: true,
+        primary_mana_waived: false,
+        es_drain_ok: true,
+        es_regen_s: 0.0,
+        base_kill_degen_s: 0.0,
+        eternal_rage_per_s: 0.0,
+        rage_delay_s: 4.0,
+        life_on_kill_net: 0.0,
+        mana_on_kill: 0.0,
+        mrem_per_globe: 0.0,
+        has_mrem: false,
+        blood_price_pct: 0.0,
+        boss_life_reserved_pct: 0.0,
+        skill_dur_mult: 1.0,
+        wither_mag_inc: 0.0,
+        has_wither: false,
+        yoke_dur_mult: 1.0,
+        wc_blood_dps: 0.0,
+        blood_ground_until: -1.0,
+        primary_shade_limit: 5i32,
+        shade_exp_hit_dmg: 250.0,
+        max_steps: 5000i32,
+        session_cfg: make_base_session_cfg(dur_s, 1000.0, 100.0, 2000.0, 100.0),
+        heralds: HeraldConfig.empty(),
+        init_utilities: UtilitySkillState.empty(),
+    }
+}
+
+priv fn hit_boss_basic(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 500.0, 20.0)
+    h.rage_on_hit = 5.0
+    h.new_impales = 1i32
+    h.wither_on_hit_chance = 1.0
+    h
+}
+
+test "bossing scenario accumulates DPS, rage, impales, wither, and boss HoC decay bonus" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.has_wither = true
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 108.0
+    cfg.heralds.hoc_boss_cast_as = 1.0
+    let rep = simulate_timeline(cfg, hit_boss_basic)
+    assert rep.steps_run == 20i32
+    assert std.f64.abs(rep.direct_dps - 1000.0) < 1e-6
+    assert rep.max_rage_reached >= 25.0
+    assert rep.impales_inflicted == 20i32
+    assert rep.herald_dps > 0.0
+    assert (rep.activated_mask & ACT_HOC) != 0u64
+    assert rep.mana_ok
+    assert rep.life_ok
+    assert rep.self_drain_ok
+    assert std.f64.abs(rep.mana_report.energy_residual) < 1e-6
+    assert std.f64.abs(rep.life_report.energy_residual) < 1e-6
+}
+
+priv fn hit_clear_overkill(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 1600.0, 15.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_STRIKE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK
+    h.base_pack_mult = 1.5
+    h
+}
+
+test "clearing scenario kills packs, applies overkill curve, and sustains" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.life_on_kill_net = 50.0
+    cfg.mana_on_kill = 30.0
+    let rep = simulate_timeline(cfg, hit_clear_overkill)
+    assert rep.steps_run == 10i32
+    assert rep.packs_killed == 10i32
+    // Overkill curve: 1000 + 0.35 * (1600 - 1000) = 1210 -> * 1.5 = 1815 per step -> 3630 DPS
+    assert std.f64.abs(rep.direct_dps - 3630.0) < 1e-6
+    assert rep.mana_ok
+    assert rep.life_ok
+}
+
+test "expedition clear uses 2.25x overkill cap and higher HoC overlap" {
+    let cfg_clear = make_base_cfg(.Clear, 2.0)
+    cfg_clear.heralds.has_hoc = true
+    cfg_clear.heralds.hoc_decay_per_hit = 200.0
+    let rep_c = simulate_timeline(cfg_clear, hit_clear_overkill)
+
+    let cfg_exp = make_base_cfg(.ExpeditionClear, 2.0)
+    cfg_exp.heralds.has_hoc = true
+    cfg_exp.heralds.hoc_decay_per_hit = 200.0
+    let rep_e = simulate_timeline(cfg_exp, hit_clear_overkill)
+
+    // ExpeditionClear has 2.0 HoC overlap vs Clear's 1.5 (exact 4/3 ratio).
+    assert rep_c.herald_dps > 0.0
+    assert std.f64.abs(rep_e.herald_dps / rep_c.herald_dps - (2.0 / 1.5)) < 1e-6
+}
+
+priv fn hit_oom_mana(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    HitEvalOutput.simple_phys(0.5, 100.0, 200.0)
+}
+
+test "sustain detects OOM and Blood Magic routes mana cost to life" {
+    let cfg_oom = make_base_cfg(.Boss, 5.0)
+    cfg_oom.session_cfg = make_base_session_cfg(5.0, 100.0, 10.0, 2000.0, 100.0)
+    let rep_oom = simulate_timeline(cfg_oom, hit_oom_mana)
+    assert !rep_oom.mana_ok
+    assert rep_oom.mana_report.oom_events > 0i32
+    assert std.f64.abs(rep_oom.mana_report.energy_residual) < 1e-6
+
+    let cfg_bm = make_base_cfg(.Boss, 5.0)
+    cfg_bm.blood_magic = true
+    cfg_bm.session_cfg = make_base_session_cfg(5.0, 100.0, 0.0, 2000.0, 500.0)
+    cfg_bm.session_cfg.blood_magic = 1i32
+    let rep_bm = simulate_timeline(cfg_bm, hit_oom_mana)
+    assert rep_bm.mana_ok
+    assert rep_bm.life_report.total_spent > 1000.0
+    assert rep_bm.life_ok
+}
+
+test "60-pack steady-state and fast-pack sustain check passes for sustainable build" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    let (rep, sus) = simulate_timeline_steady_state(cfg, hit_clear_overkill, 2.0)
+    assert rep.mana_ok
+    assert sus.steady_60pack_ok
+    assert sus.fast_pack_ok
+    assert sus.packs_simulated >= 50i32
+    assert std.f64.abs(sus.mana_energy_residual) < 1e-6
+    assert std.f64.abs(sus.life_energy_residual) < 1e-6
+}
+
+priv fn hit_herald_attack_ok(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 2000.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+priv fn hit_herald_tagged_ok(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 2000.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_HERALD | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+priv fn hit_spell_ok(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 2000.0, 0.0)
+    h.flags = HIT_FLAG_SPELL | HIT_FLAG_IS_PRIMARY
+    h
+}
+
+test "W19 FIX #1: Herald of Ash overkill strictly gated to non-Herald Attacks" {
+    // Non-Herald Attack kill triggers HoA ignite.
+    let cfg_atk = make_base_cfg(.Clear, 4.0)
+    cfg_atk.monster_base_life = 1000.0
+    cfg_atk.pack_hp = 1000.0
+    cfg_atk.heralds.has_hoa = true
+    cfg_atk.heralds.hoa_overkill_pct = 49.0
+    cfg_atk.heralds.hoa_quality = 20.0
+    let rep_atk = simulate_timeline(cfg_atk, hit_herald_attack_ok)
+    assert (rep_atk.activated_mask & ACT_HOA) != 0u64
+    assert rep_atk.ignite_dps > 0.0
+
+    // Herald Attack kill must NOT trigger HoA!
+    let cfg_h = cfg_atk.clone()
+    let rep_h = simulate_timeline(cfg_h, hit_herald_tagged_ok)
+    assert (rep_h.activated_mask & ACT_HOA) == 0u64
+    assert std.f64.abs(rep_h.ignite_dps) < 1e-12
+
+    // Spell kill must NOT trigger HoA!
+    let cfg_sp = cfg_atk.clone()
+    let rep_sp = simulate_timeline(cfg_sp, hit_spell_ok)
+    assert (rep_sp.activated_mask & ACT_HOA) == 0u64
+    assert std.f64.abs(rep_sp.ignite_dps) < 1e-12
+}
+
+test "W19 FIX #2: Grim Bargain uses probability-weighted recent crit & last_crit_t" {
+    let cfg_low = make_base_cfg(.Boss, 4.0)
+    cfg_low.max_darkness = 100.0
+    cfg_low.init_utilities.has_shade_sys = true
+    cfg_low.init_utilities.has_grim_bargain = true
+    let st_low = TimelineState.new(cfg_low.clone())
+    st_low.darkness_cur = 0.0
+    st_low.t = 1.0
+    record_crit_prob_event(mut st_low, 1.0, 1.0, 0.001, 1i32)
+    let p_low: f64 = recent_crit_probability(st_low, 1.0)
+    assert std.f64.abs(p_low - 0.001) < 1e-12
+    advance_darkness_and_shades(mut st_low, cfg_low, 1.0)
+    // Old buggy code would grant 3.0 darkness/s; fixed code grants 3.0 * 0.001 = 0.003!
+    assert std.f64.abs(st_low.darkness_cur - 0.003) < 1e-9
+
+    let cfg_hi = make_base_cfg(.Boss, 4.0)
+    cfg_hi.max_darkness = 100.0
+    cfg_hi.init_utilities.has_shade_sys = true
+    cfg_hi.init_utilities.has_grim_bargain = true
+    let st_hi = TimelineState.new(cfg_hi.clone())
+    st_hi.darkness_cur = 0.0
+    st_hi.t = 1.0
+    record_crit_prob_event(mut st_hi, 1.0, 1.0, 1.0, 1i32)
+    advance_darkness_and_shades(mut st_hi, cfg_hi, 1.0)
+    assert std.f64.abs(st_hi.darkness_cur - 3.0) < 1e-9
+
+    // Weighted last_crit_t with two equal 50% crit events at t=1.0 and t=3.0:
+    // P(latest=3.0) = 0.5, P(latest=1.0) = 0.25 -> weighted avg = (0.5*3.0 + 0.25*1.0) / 0.75 = 7/3
+    let st_w = TimelineState.new(make_base_cfg(.Boss, 5.0))
+    record_crit_prob_event(mut st_w, 1.0, 1.0, 0.5, 1i32)
+    record_crit_prob_event(mut st_w, 3.0, 1.0, 0.5, 1i32)
+    let wt: f64 = weighted_last_crit_t(st_w, 3.0)
+    assert std.f64.abs(wt - (7.0 / 3.0)) < 1e-9
+}
+
+test "W19 FIX #3: Echoing Strikes quality scaling applies +0.5% more dmg and +1% CDR per q" {
+    assert std.f64.abs(echoing_strikes_afterimage_mult(0.0) - 1.0) < 1e-12
+    assert std.f64.abs(echoing_strikes_afterimage_mult(20.0) - 1.10) < 1e-12
+    assert std.f64.abs(echoing_strikes_effective_cd(9.0, 0.0, 0.0) - 9.0) < 1e-12
+    assert std.f64.abs(echoing_strikes_effective_cd(9.0, 0.0, 20.0) - 7.5) < 1e-12
+
+    // Verify inside attack-triggered execution: q=20 produces exactly 1.10x the afterimage bonus of q=0.
+    let cfg0 = make_base_cfg(.Clear, 5.0)
+    cfg0.init_utilities.echo_afterimages = 2i32
+    cfg0.init_utilities.echo_quality = 0.0
+    let st0 = TimelineState.new(cfg0.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    step_attack_triggered_effects(mut st0, cfg0, hit.clone(), 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+
+    let cfg20 = make_base_cfg(.Clear, 5.0)
+    cfg20.init_utilities.echo_afterimages = 2i32
+    cfg20.init_utilities.echo_quality = 20.0
+    let st20 = TimelineState.new(cfg20.clone())
+    step_attack_triggered_effects(mut st20, cfg20, hit, 100.0, 100.0, 100.0, 0.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+
+    assert std.f64.abs(st0.total_direct_dmg - 200.0) < 1e-9
+    assert std.f64.abs(st20.total_direct_dmg - 220.0) < 1e-9
+}
+
+test "W19 FIX #4: poisoned_extra_chains uses effective gem level, not raw gem level" {
+    // Skill with min_lv=10, lo=1.0, hi=5.0:
+    // At raw gem_lv=15 -> 3.0; at eff_gem_lv=20 (+5 levels) -> 5.0.
+    let ch_raw: f64 = poisoned_extra_chains_eff(1.0, 5.0, 15i32, 10i32)
+    let ch_eff: f64 = poisoned_extra_chains_eff(1.0, 5.0, 20i32, 10i32)
+    assert std.f64.abs(ch_raw - 3.0) < 1e-12
+    assert std.f64.abs(ch_eff - 5.0) < 1e-12
+}
+
+priv fn hit_all_heralds(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 2500.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK
+    h.post_cold = 2000.0
+    h.post_light = 2000.0
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_CHILL
+        | sebbuild.combat_sim.FLAG_CAN_FREEZE
+        | sebbuild.combat_sim.FLAG_CAN_SHOCK
+        | sebbuild.combat_sim.FLAG_CAN_BLEED
+        | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+test "all 5 heralds trigger properly in Clear scenario (HoI, HoT, HoA, HoB, HoC)" {
+    let cfg = make_base_cfg(.Clear, 4.0)
+    cfg.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg.heralds.has_hoi = true
+    cfg.heralds.hoi_total_dmg = 300.0
+    cfg.heralds.hoi_cold_dmg = 300.0
+    cfg.heralds.has_hot = true
+    cfg.heralds.hot_bolt_count = 3i32
+    cfg.heralds.hot_total_dmg = 200.0
+    cfg.heralds.hot_light_dmg = 200.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 49.0
+    cfg.heralds.has_hob = true
+    cfg.heralds.hob_rp_v = 250.0
+    cfg.heralds.hob_crit_avg = 1.2
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 100.0
+
+    let rep = simulate_timeline(cfg, hit_all_heralds)
+    assert (rep.activated_mask & ACT_HOI) != 0u64
+    assert (rep.activated_mask & ACT_HOT) != 0u64
+    assert (rep.activated_mask & ACT_HOA) != 0u64
+    assert (rep.activated_mask & ACT_HOB) != 0u64
+    assert (rep.activated_mask & ACT_HOC) != 0u64
+    assert rep.herald_dps > 0.0
+}
+
+test "WS3 Dual Greentusk Engage opener applies Parried and grants 3 Frenzy at Lv16+" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_parry_capable = true
+    cfg.init_utilities.engage_keeps_parried = true
+    cfg.init_utilities.engage_dual_wield = true
+    cfg.init_utilities.engage_eff_gem_lv = 18i32
+    cfg.init_utilities.engage_hit_dmg = 150.0
+    cfg.init_utilities.engage_atk_time_s = 0.5
+    cfg.init_utilities.engage_cd_s = 10.0
+
+    let rep = simulate_timeline(cfg, hit_boss_basic)
+    assert (rep.activated_mask & ACT_ENGAGE) != 0u64
+    assert rep.ws3_engage_parried
+    assert rep.frenzy_uptime > 0.5
+}
+
+test "Darkness, Shades overflow explosion, Eclipse grace/drain, and Nightmare transform" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.max_darkness = 100.0
+    cfg.primary_shade_limit = 2i32
+    cfg.shade_exp_hit_dmg = 123.0
+    cfg.init_utilities.has_shade_sys = true
+    cfg.init_utilities.has_nm = true
+    cfg.init_utilities.has_eclipse = true
+    cfg.init_utilities.ecl_grace_s = 2.0
+    cfg.init_utilities.ecl_base_drain_s = 10.0
+    cfg.init_utilities.eclipse_active = true
+    let st = TimelineState.new(cfg.clone())
+
+    // Shade FIFO overflow triggers explosion damage
+    spawn_shade(mut st, 6.0, 2i32, 123.0)
+    spawn_shade(mut st, 6.0, 2i32, 123.0)
+    spawn_shade(mut st, 6.0, 2i32, 123.0)
+    assert st.shades_len == 2i32
+    assert std.f64.abs(st.total_direct_dmg - 123.0) < 1e-9
+    assert std.f64.abs(st.util.glory_nm - 30.0) < 1e-9
+
+    // Eclipse grace keeps darkness intact for first 2s
+    advance_darkness_and_shades(mut st, cfg.clone(), 2.0)
+    assert std.f64.abs(st.darkness_cur - 100.0) < 1e-9
+    assert st.util.eclipse_active
+    // After grace, drain escalates (10/s, 20/s, 30/s, 40/s => 100 drained in 4s)
+    advance_darkness_and_shades(mut st, cfg, 4.5)
+    assert st.darkness_cur <= 1e-9
+    assert !st.util.eclipse_active
+}
+
+test "declarative attack-triggered effects fire accurately" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.init_utilities.intimidate_sw_left = 1i32
+    cfg.init_utilities.intimidate_sw_dmg = 75.0
+    cfg.init_utilities.intimidate_sw_max_t = 3i32
+    cfg.init_utilities.seismic_slam_left = 1i32
+    cfg.init_utilities.has_botb = true
+    cfg.init_utilities.botb_dmg = 50.0
+    cfg.init_utilities.botb_charges = 5i32
+    cfg.init_utilities.sw_until = 5.0
+    cfg.init_utilities.sw_wave_dmg = 40.0
+    cfg.init_utilities.saa_until = 5.0
+    cfg.init_utilities.saa_bolt_dmg = 30.0
+    cfg.init_utilities.vs_burst_left = 1i32
+    cfg.init_utilities.vs_burst_dmg = 60.0
+    cfg.init_utilities.fate_link_until = 5.0
+    cfg.init_utilities.fate_link_share = 0.50
+    cfg.init_utilities.bw_storm_len = 1i32
+    cfg.init_utilities.bw_storms[0u64] = 5.0
+    cfg.init_utilities.bw_storm_dmg = 25.0
+    cfg.init_utilities.bw_next_tick_t = 0.33
+
+    let st = TimelineState.new(cfg.clone())
+    let hit = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    hit.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_SLAM | HIT_FLAG_SWORD_EQUIPPED
+    hit.post_chaos = 100.0
+    step_attack_triggered_effects(mut st, cfg.clone(), hit, 100.0, 200.0, 100.0, 100.0, 1i32, 0.5, 1.0, TriggerStepFlags { is_ambush: false, archon_on: false })
+
+    assert st.util.intimidate_sw_left == 0i32
+    assert st.util.seismic_slam_left == 0i32
+    assert (st.activated_mask & ACT_BLACKGUARD) != 0u64
+    assert (st.activated_mask & ACT_VIPER_STRIKE) != 0u64
+    assert st.util.wind_blades_len == 1i32
+    assert st.util.bw_ev_uptime_s > 0.0
+    assert st.total_direct_dmg > 300.0
+    flush_remaining_wind_blades(mut st, cfg.monster_armour)
+    assert st.util.wind_blades_len == 0i32
+}
+
+test "Wither stack cap (10), Impale extraction, and Rising Tempest element window" {
+    let st = TimelineState.new(make_base_cfg(.Boss, 5.0))
+    for i in 0i32..14i32 {
+        push_wither_stack(mut st, 4.0 + i.to_f64() * 0.1)
+    }
+    assert count_active_withers(st, 0.0) == 10i32
+    prune_withers(mut st, 10.0)
+    assert count_active_withers(st, 10.0) == 0i32
+
+    st.impales[0u64] = ImpaleStack { stored_phys: 40.0 }
+    st.impales[1u64] = ImpaleStack { stored_phys: 60.0 }
+    st.impales_len = 2i32
+    let ext: f64 = extract_impale_phys(mut st)
+    assert std.f64.abs(ext - 100.0) < 1e-12
+    assert st.impales_extracted == 2i32
+    assert st.impales_len == 0i32
+
+    record_recent_ele_skill(mut st, ELE_BIT_FIRE | ELE_BIT_COLD, 2.0)
+    assert recent_ele_skill_count(st, 5.0) == 2i32
+    assert recent_ele_skill_count(st, 12.0) == 0i32
+}
+
+priv fn hit_proj_poi_lv15(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 500.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_PROJECTILE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.poison_chance = 1.0
+    h.poison_dur_base = 4.0
+    h.poisoned_extra_chains_lo = 1.0
+    h.poisoned_extra_chains_hi = 5.0
+    h.gem_min_lv = 10i32
+    h.eff_gem_lv = 15i32
+    h
+}
+
+priv fn hit_proj_poi_lv20(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = hit_proj_poi_lv15(_st, _t, _amb)
+    h.eff_gem_lv = 20i32
+    h
+}
+
+test "W19 FIX #4 end-to-end: poisoned projectile Clear DPS scales with effective gem level" {
+    let cfg = make_base_cfg(.Clear, 4.0)
+    let rep15 = simulate_timeline(cfg.clone(), hit_proj_poi_lv15)
+    let rep20 = simulate_timeline(cfg, hit_proj_poi_lv20)
+    assert rep15.poison_dps > 0.0
+    assert rep20.direct_dps > rep15.direct_dps
+}
+
+test "utility casts: Shroud CD reset on kill, Echoing Strikes quality CD, Blood Rage, Shock and Awe, and Batwing Brume cap" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.primary_shade_limit = 3i32
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shade_sys = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_has_conceal = true
+    cfg.init_utilities.shroud_cd_s = 6.0
+    cfg.init_utilities.has_eclipse = true
+    cfg.init_utilities.ecl_retain_pct = 100i32
+    cfg.init_utilities.glory_eclipse = 100.0
+    cfg.init_utilities.has_echo_strikes = true
+    cfg.init_utilities.echo_base_cd_s = 9.0
+    cfg.init_utilities.echo_quality = 20.0
+    cfg.init_utilities.has_br = true
+    cfg.init_utilities.br_cd_s = 8.0
+    cfg.init_utilities.has_saa = true
+    cfg.init_utilities.saa_dur_s = 6.0
+    cfg.init_utilities.glory_saa = 50.0
+    cfg.init_utilities.has_bw = true
+    cfg.init_utilities.bw_storm_dmg = 40.0
+    cfg.init_utilities.bw_dur_s = 12.0
+    cfg.init_utilities.bw_cd_s = 4.0
+
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg.clone())
+    assert h != 0u64
+    let st = TimelineState.new(cfg.clone())
+    // Eclipse fires first when glory_eclipse >= 100 and darkness > 0.
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert (st.activated_mask & ACT_ECLIPSE) != 0u64
+    assert st.util.eclipse_active
+    assert std.f64.abs(st.util.glory_eclipse - 40.0) < 1e-9
+
+    // Echoing Strikes consumes frenzy and schedules quality-scaled CD (9.0 / 1.2 = 7.5s).
+    st.frenzy = 2i32
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert (st.activated_mask & ACT_ECHOING_STRIKES) != 0u64
+    assert st.util.echo_afterimages == 3i32
+    assert std.f64.abs((st.util.next_echo_t - st.t) - 7.5) < 1e-9
+
+    // Shock and Awe fires when glory_saa >= 50.
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert (st.activated_mask & ACT_SHOCK_AND_AWE) != 0u64
+    assert st.util.saa_until > st.t
+
+    // Blood Rage consumes rage >= 20 -> Frenzy Charge.
+    st.rage = 25.0
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert (st.activated_mask & ACT_BLOOD_RAGE) != 0u64
+    assert st.frenzy == 1i32
+    assert std.f64.abs(st.rage) < 1e-9
+
+    // Batwing Brume gets 1.5x duration (18s) during Eclipse and caps at 2 active storms.
+    assert step_utility_casts(mut st, cfg.clone(), h)
+    assert (st.activated_mask & ACT_BATWING_BRUME) != 0u64
+    assert st.util.bw_storm_len == 1i32
+    assert std.f64.abs((st.util.bw_storms[0u64] - st.t) - 18.0) < 1e-9
+
+    assert sebbuild.combat_sim.combat_session_drop(h)
+}
+
+test "Herald of Blood AoF conversion and CI ES self-damage check" {
+    let cfg = make_base_cfg(.Clear, 4.0)
+    cfg.chaos_inoculation = true
+    cfg.max_es = 1000.0
+    cfg.es_regen_s = 100.0
+    cfg.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg.heralds.has_hob = true
+    cfg.heralds.hob_aof = true
+    cfg.heralds.hob_rp_v = 200.0
+    cfg.heralds.hob_aof_fire_crit_m = 1.5
+    cfg.heralds.hob_aof_base_fm = 1.0
+    let rep = simulate_timeline(cfg, hit_all_heralds)
+    assert (rep.activated_mask & ACT_HOB) != 0u64
+    assert rep.herald_dps > 0.0
+    assert rep.self_drain_ok
+}

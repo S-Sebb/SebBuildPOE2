@@ -1,0 +1,268 @@
+// Comprehensive tests for sebbuild.poe_export_core.
+namespace sebbuild.poe_export_core
+
+test "hidden datamine line filter" {
+    assert is_hidden_datamine_line("Foo (hidden)")
+    assert is_hidden_datamine_line("  Replace Damage Hit Effect Index 2 ")
+    assert is_hidden_datamine_line("Local Weapon Implicit Hidden")
+    assert is_hidden_datamine_line("local jewel effect base radius +1")
+    assert is_hidden_datamine_line("Local Level Requirement Override 50")
+    assert !is_hidden_datamine_line("+50 to maximum Life")
+    assert !is_hidden_datamine_line("20% increased Attack Speed")
+}
+
+test "zh_tw dict json loading and lookups" {
+    let sample = "{\"uniques\":{\"Mageblood\":\"魔血\"},\"supports\":{\"Heft\":\"分量\"},\"lineage_supports\":{\"Rakiata's Flow\":\"萊基亞塔的流動\"},\"bases\":{\"Bastard Sword\":\"半手劍\"},\"augments\":{\"Iron Rune\":\"鍛鐵符文\"},\"notables\":{\"Devastation\":\"毀滅\"},\"keystones\":{\"Blood Magic\":\"祭血術\"},\"granted_skills\":{\"Purity of Fire\":\"火焰淨化\"},\"mod_templates\":{\"+#% to fire resistance\":\"火焰抗性 +{0}%\",\"+# to maximum life\":\"最大生命 +{0}\"}}"
+    let dict = ZhTwDict.load_from_json(sample)?
+    assert dict.loc_unique("Mageblood", .ZhTw) == "魔血"
+    assert dict.loc_unique("Mageblood", .En) == "Mageblood"
+    assert dict.loc_support("Heft", .ZhTw) == "分量"
+    assert dict.loc_support("Rakiata's Flow", .ZhTw) == "萊基亞塔的流動"
+    assert dict.loc_base("Runeforged Bastard Sword", .ZhTw) == "符鍛半手劍"
+    assert dict.loc_rune("Iron Rune (Weapon)", .ZhTw) == "鍛鐵符文"
+    assert dict.loc_anoint("Devastation", .ZhTw) == "毀滅"
+    assert dict.loc_keystone("Blood Magic", .ZhTw) == "祭血術"
+    assert dict.loc_skill("Purity of Fire", .ZhTw) == "火焰淨化"
+    // Mod template substitution + negative value strips leading '+'
+    assert (dict.loc_via_mod_templates("+35% to Fire Resistance") ?? "") == "火焰抗性 +35%"
+    assert (dict.loc_via_mod_templates("-12% to Fire Resistance") ?? "") == "火焰抗性 -12%"
+    assert (dict.loc_via_mod_templates("(20-30) to maximum Life") ?? "") == "最大生命 +(20-30)"
+    assert loc_stage_name("Late", .ZhTw) == "終局後期"
+    assert loc_ascendancy("Duelist1", .ZhTw) == "萬兵之主"
+}
+
+test "format_unified_pob_item and augment scaling" {
+    let scaled = scale_augment_line_by_eff("20% increased Damage for 4 seconds, up to 100%, fire 2 additional Projectiles", 1.5)
+    assert scaled.contains("30% increased Damage")
+    assert scaled.contains("for 4 seconds")
+    assert scaled.contains("up to 100%")
+    assert scaled.contains("2 additional Projectiles")
+
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Belt,
+        rarity: .Unique,
+        name: "Mageblood",
+        base_name: "Heavy Belt",
+        ilvl: 85i32,
+        quality: 20i32,
+        socket_count: 1i32,
+        affixes: [
+            sebbuild.poe_types.ValidatedAffix {
+                table: "explicit",
+                mod_name: "DesLife",
+                is_prefix: true,
+                level: 70i32,
+                families: [],
+                values: [80.0],
+                text: "+80 to maximum Life",
+                is_desecrated: true,
+            }
+        ],
+        unique_lines: [
+            "Mageblood Legacy (Ruby): +40% to Fire Resistance",
+            "Local Weapon Implicit Hidden",
+            "Sanctified",
+        ],
+        augments: ["Iron Rune (Weapon)"],
+        corrupted: true,
+        corrupted_implicit_lines: ["+10 to Strength"],
+        anoint_name: "Devastation",
+    }
+    let base_imps = ["+25 to Strength"]
+    let aug_txts = ["20% increased Physical Damage"]
+    let txt = format_unified_pob_item(it, base_imps, aug_txts, 1.5)
+    assert txt.starts_with("Rarity: UNIQUE\nMageblood\nHeavy Belt\nQuality: 20\nSockets: S\nItem Level: 85\n")
+    assert txt.contains("Implicits: 3\n+25 to Strength\nAllocates Devastation\n+10 to Strength")
+    assert txt.contains("{desecrated}+80 to maximum Life")
+    assert txt.contains("+40% to Fire Resistance")
+    assert !txt.contains("Mageblood Legacy")
+    assert !txt.contains("Local Weapon Implicit Hidden")
+    assert txt.contains("{crafted}30% increased Physical Damage")
+    assert txt.ends_with("Sanctified\nCorrupted") || txt.ends_with("Corrupted\nSanctified")
+}
+
+test "format_pob2_jewel covers all 16 jewel families" {
+    let dict = ZhTwDict.empty()
+    let kinds: [sebbuild.poe_types.JewelKind; 16] = [
+        .FromNothing, .ControlledMetamorphosis, .PrismOfBelief, .FleshCrucible,
+        .Megalomaniac, .AgainstTheDarkness, .HeartOfTheWell, .GrandSpectrum,
+        .TheAdorned, .HeroicTragedy, .UndyingHate, .Voices,
+        .SplitPersonality, .PaleSovereignsDemand, .TimeLost, .StandardRare,
+    ]
+    for k in kinds {
+        let jw = sebbuild.poe_types.JewelRecord {
+            kind: k,
+            socket_nid: 1234i32,
+            name: "Vorana",
+            base_name: if k == .GrandSpectrum { "Sapphire" } else if k == .TimeLost { "Time-Lost Emerald" } else { "Emerald" },
+            keystone_name: "Chaos Inoculation",
+            ring_name: "medium",
+            skill_name: "Worldcutter",
+            seed: 4242i32,
+            level_bonus: 3i32,
+            penalty_type: if k == .TheAdorned { "cultivated" } else { "less_life" },
+            penalty_pct: 10i32,
+            ele_res_penalty: -10.0,
+            notables: ["Devastation"],
+            mod_keys: ["radius_large", "small:attack_speed"],
+            mod_vals: [75.0, 4.0],
+            corrupt_implicit_key: "fire_res",
+            corrupt_implicit_val: 5.0,
+            is_corrupted: true,
+        }
+        let txt = format_pob2_jewel(jw, "Rare")
+        assert txt.starts_with("Rarity: ")
+        assert txt.contains("Implicits: 1\n+5% to Fire Resistance")
+        let (uname, note) = format_build_jewel_note(jw, "Rare", .En, dict)
+        assert note.contains("JEWEL:")
+        if k == .FromNothing {
+            assert uname is .Some(_)
+            assert txt.contains("Radius: Small")
+            assert txt.contains("Chaos Inoculation")
+        } else if k == .TimeLost {
+            assert txt.contains("Upgrades Radius to Large")
+            assert txt.contains("25% reduced Effect of Small Passive Skills in Radius")
+        } else if k == .GrandSpectrum {
+            assert txt.contains("Limited to: 3")
+        } else if k == .TheAdorned {
+            assert txt.contains("Corrupted Rare Jewels")
+        }
+    }
+}
+
+test "build_doc json assembly, utf-8, braces, and Draft 2020-12 validator" {
+    let dict = ZhTwDict.empty()
+    let items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Blade", base_name: "Bastard Sword", ilvl: 82i32 },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Unique, name: "SwapBlade", base_name: "Longsword", ilvl: 80i32 },
+        sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Rare, name: "Armour", base_name: "Vaal Cuirass", ilvl: 82i32 },
+    ]
+    let inv = build_stage_inventory_slots(items, .En, dict)
+    // Weapon1 + Body + baseline LifeFlask1 + ManaFlask1 + Charm1 = 5 entries
+    assert inv.len() == 5u64
+    // WS3 tooltip embedded in Weapon1
+    assert inv[0].additional_text.contains("Weapon Set III (Main Hand):")
+    assert inv[0].additional_text.contains("SwapBlade")
+
+    let doc = BuildStageDoc {
+        name: "終局後期 - 萬兵之主",
+        author: "SebBuildPOE2",
+        link: "https://poe.ninja/poe2/pob/test",
+        description: "<orange>{主技能：}滅世天切",
+        ascendancy: "Duelist1",
+        passives: [
+            BuildPassiveEntry { id: "node_1", weapon_set: 2i32, additional_text: "<green>{Set II:} Node" },
+        ],
+        skills: [
+            BuildSkillEntry {
+                id: "Metadata/Items/Gems/SkillGemWorldcutter",
+                additional_text: "<orange>{Boss:} Worldcutter",
+                support_skills: [
+                    BuildSupportSkillEntry { id: "Metadata/Items/Gems/SupportGemHeft" },
+                ],
+            },
+        ],
+        inventory_slots: inv,
+    }
+    let .Ok(json_str) = assemble_build_stage_doc_json(doc) else {
+        assert false
+        return ()
+    }
+    // Canonical field order
+    let i_name = json_str.find("\"name\":")?
+    let i_author = json_str.find("\"author\":")?
+    let i_link = json_str.find("\"link\":")?
+    let i_desc = json_str.find("\"description\":")?
+    let i_asc = json_str.find("\"ascendancy\":")?
+    let i_pass = json_str.find("\"passives\":")?
+    let i_sk = json_str.find("\"skills\":")?
+    let i_inv = json_str.find("\"inventory_slots\":")?
+    assert i_name < i_author && i_author < i_link && i_link < i_desc
+    assert i_desc < i_asc && i_asc < i_pass && i_pass < i_sk && i_sk < i_inv
+    // UTF-8 unescaped
+    assert json_str.contains("終局後期 - 萬兵之主")
+    assert !json_str.contains("\\u7d42")
+
+    // Brace checker catches unbalanced braces
+    assert check_balanced_braces("<orange>{broken", "test") is .Some(_)
+    assert check_balanced_braces("ok}bad{", "test") is .Some(_)
+    assert check_balanced_braces("<orange>{ok}", "test") is .None
+
+    // Validator rejects invalid weapon_set and bad level_interval
+    let bad_json = "{\"name\":\"x\",\"passives\":[{\"id\":\"n1\",\"level_interval\":[50,10],\"weapon_set\":3}],\"skills\":[],\"inventory_slots\":[]}"
+    let bad_errs = validate_build_doc_json(bad_json)
+    assert bad_errs.len() >= 2u64
+}
+
+test "pob2 xml builder fixes W23#2, W13#5, W13#6, W13#8 and roundtrips" {
+    let st = PobStageSpec {
+        title: "Stage 09 Late Lv92",
+        char_level: 92i32,
+        class_id: 3i32,
+        ascend_class_id: 1i32,
+        nodes: [100i32, 101i32, 102i32, 200i32, 300i32],
+        ws1_nodes: [101i32, 102i32],
+        ws2_nodes: [101i32, 103i32], // 101 overlaps WS1 & WS2 -> moved to shared!
+        asc_nodes: [300i32],
+        class_start_nodes: [100i32],
+        travel_map: [(200i32, .Str)],
+        extra_mastery_effects: [
+            // Node 999 is NOT in all_nodes -> must be ignored (W13 Bug #5)!
+            PobMasteryEffect { node_id: 999i32, effect_id: 111i32, is_variant: false, is_generic_attr: false },
+            PobMasteryEffect { node_id: 300i32, effect_id: 49529i32, is_variant: true, is_generic_attr: false },
+        ],
+        skills: [
+            // WS3-only skill with huge DPS must be filtered out BEFORE ranking primary (W23 Bug #2)!
+            PobSkillSpec {
+                name: "Ws3OnlyHuge",
+                gem_id: "Meta/Ws3",
+                weapon_sets_mask: 4u8,
+                is_primary_eligible: true,
+                rank_role: 0i32,
+                rank_dps: 99999999.0,
+            },
+            PobSkillSpec {
+                name: "Worldcutter",
+                gem_id: "Meta/WC",
+                weapon_sets_mask: 2u8,
+                is_primary_eligible: true,
+                rank_role: 0i32,
+                rank_dps: 5000000.0,
+                supports: [PobGemSpec { name: "Heft", gem_id: "Meta/Heft", level: 1i32, quality: 0i32 }],
+            },
+        ],
+        items: [PobItemEntry { slot_name: "Weapon 1 Swap", text: "Rarity: RARE\nSword\nBastard Sword\nItem Level: 82\nImplicits: 0" }],
+        use_second_weapon_set: true,
+        // Regular nodes: {101 (shared via overlap), 200 (shared), 102 (ws1 only), 103 (ws2 only)}
+        // effective_pts = shared(2) + max(1, 1) = 3! (W13 Bug #6)
+        point_budget: 3i32,
+    }
+    let opts = PobXmlOptions {
+        class_name: "Duelist",
+        ascend_class_name: "Master at Arms",
+        player_stats: [PobStatEntry { name: "Life", value: "3200" }],
+        notes: "Test notes",
+    }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else {
+        assert false
+        return ()
+    }
+    assert xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PathOfBuilding2>\n")
+    assert xml.contains("classInternalId=\"3\"")
+    assert xml.contains("ascendancyInternalId=\"Duelist1\"")
+    assert xml.contains("set1=\"false\" set2=\"true\"")
+    assert !xml.contains("Ws3OnlyHuge")
+    assert !xml.contains("{999,111}")
+    assert xml.contains("{200,26297}")
+    assert xml.contains("{300,49529}")
+    assert xml.contains("<VariantOverride nodeId=\"300\" effectId=\"49529\" />")
+    assert xml.contains("<AttributeOverride strNodes=\"200\" dexNodes=\"\" intNodes=\"\" />")
+    assert xml.contains("<Config activeConfigSet=\"1\">")
+    assert xml.contains("<Input name=\"resistancePenalty\" number=\"-60\" />")
+
+    // W13 Bug #8: trailing newline in .pob2.txt & lossless roundtrip
+    let code_file = encode_pob_file(xml)
+    assert code_file.ends_with("\n")
+    let decoded = decode_pob_file(code_file)?
+    assert decoded == xml
+}

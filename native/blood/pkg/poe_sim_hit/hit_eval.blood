@@ -1,0 +1,1098 @@
+// Zero-C-ABI-overhead pure-Blood hit evaluator, fast factored step evaluator,
+// and Herald of Chayula explosion evaluator.
+// Mirrors `src/sebbuild_poe2/unified/sim.py`:
+//   - `_evaluate_template_hit` (calling `sebbuild.combat_sim.eval_hit_core` directly)
+//   - `_evaluate_step_hit` (affine purple-flames, factored g_scale, additive enemy taken,
+//     factored crit_multi_no_recent_crit, physical re-mitigation, secondary procs)
+//   - `_herald_of_chayula_explosion_dmg` (PoE2 1.0+ `Herald_of_Chayula.txt`: 1 Chaos / Decay)
+namespace sebbuild.poe_sim_hit
+
+// Per-tick dynamic state for `evaluate_template_hit`.
+pub struct HitDynState {
+    pub rage: f64,
+    pub rage_effect_mult: f64,
+    pub frenzy_charges: i32,
+    pub charge_reg_speed_inc: f64,
+    pub wither_stacks: i32,
+    pub archon_active: bool,
+    pub empowered_extra_phys: f64,
+    pub empowered_extra_fire: f64,
+    pub empowered_extra_chaos: f64,
+    pub extra_fire_gain: f64,
+    pub vampiric_boost: bool,
+    pub freezing_mark_active: bool,
+    pub freezing_mark_cold_gain: f64,
+    pub ice_bite_extra_cold: f64,
+    pub jagged_shards: f64,
+    pub jagged_flat_phys_min: f64,
+    pub jagged_flat_phys_max: f64,
+    pub purple_flames: f64,
+    pub purple_flame_extra_chaos_per_stack: f64,
+    pub enemy_low_life: bool,
+    pub enemy_bleeding: bool,
+    pub enemy_frozen: bool,
+    pub enemy_chilled: bool,
+    pub enemy_ignited: bool,
+    pub enemy_electrocuted: bool,
+    pub enemy_maimed: bool,
+    pub enemy_armour_broken: bool,
+    pub enemy_intimidated: bool,
+    pub enemy_cursed: bool,
+    pub enemy_heavy_stunned: bool,
+    pub enemy_shocked_mult: f64,
+    pub has_enemy_shock_prob: bool,
+    pub enemy_shock_prob: f64,
+    pub enemy_armour_reduction_flat: f64,
+    pub enemy_ele_res_delta: f64,
+    pub enemy_chaos_res_delta: f64,
+    pub banner_exposure_pct: f64,
+    pub crit_weakness_stacks: f64,
+    pub crit_weakness_mag_mult: f64,
+    pub enemy_self_crit_bonus: f64,
+    pub grim_crit_inc: f64,
+    pub moving: bool,
+    pub surrounded: bool,
+    pub self_low_life: bool,
+    pub is_ambush: bool,
+    pub war_banner_active: bool,
+    pub attrition_more: f64,
+    pub ambush_more: f64,
+    pub ancestral_boost: bool,
+    pub extracted_impale_phys: f64,
+    pub cannot_be_evaded: bool,
+    pub molten_gold_active: bool,
+    pub use_clear_defy_lucky_prob: bool,
+    pub apply_no_recent_crit: bool,
+    pub recent_window_s: f64,
+    pub bonus_flat_phys_min: f64,
+    pub bonus_flat_phys_max: f64,
+    pub bonus_flat_light_min: f64,
+    pub bonus_flat_light_max: f64,
+    pub bonus_inc_dmg_pct: f64,
+    pub uruk_breaks: i32,
+}
+
+pub fn HitDynState.default() -> HitDynState {
+    HitDynState {
+        rage: 0.0,
+        rage_effect_mult: 1.0,
+        frenzy_charges: 0i32,
+        charge_reg_speed_inc: 0.0,
+        wither_stacks: 0i32,
+        archon_active: false,
+        empowered_extra_phys: 0.0,
+        empowered_extra_fire: 0.0,
+        empowered_extra_chaos: 0.0,
+        extra_fire_gain: 0.0,
+        vampiric_boost: false,
+        freezing_mark_active: false,
+        freezing_mark_cold_gain: 0.30,
+        ice_bite_extra_cold: 0.0,
+        jagged_shards: 0.0,
+        jagged_flat_phys_min: 3.0,
+        jagged_flat_phys_max: 4.0,
+        purple_flames: 0.0,
+        purple_flame_extra_chaos_per_stack: 0.07,
+        enemy_low_life: false,
+        enemy_bleeding: false,
+        enemy_frozen: false,
+        enemy_chilled: false,
+        enemy_ignited: false,
+        enemy_electrocuted: false,
+        enemy_maimed: false,
+        enemy_armour_broken: false,
+        enemy_intimidated: false,
+        enemy_cursed: false,
+        enemy_heavy_stunned: false,
+        enemy_shocked_mult: 1.0,
+        has_enemy_shock_prob: false,
+        enemy_shock_prob: 0.0,
+        enemy_armour_reduction_flat: 0.0,
+        enemy_ele_res_delta: 0.0,
+        enemy_chaos_res_delta: 0.0,
+        banner_exposure_pct: 0.0,
+        crit_weakness_stacks: 0.0,
+        crit_weakness_mag_mult: 1.0,
+        enemy_self_crit_bonus: 0.0,
+        grim_crit_inc: 0.0,
+        moving: false,
+        surrounded: false,
+        self_low_life: false,
+        is_ambush: false,
+        war_banner_active: false,
+        attrition_more: 1.0,
+        ambush_more: 1.0,
+        ancestral_boost: false,
+        extracted_impale_phys: 0.0,
+        cannot_be_evaded: false,
+        molten_gold_active: false,
+        use_clear_defy_lucky_prob: false,
+        apply_no_recent_crit: true,
+        recent_window_s: 4.0,
+        bonus_flat_phys_min: 0.0,
+        bonus_flat_phys_max: 0.0,
+        bonus_flat_light_min: 0.0,
+        bonus_flat_light_max: 0.0,
+        bonus_inc_dmg_pct: 0.0,
+        uruk_breaks: 0i32,
+    }
+}
+
+// Compute effective Fire multiplier for AoF-converted secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion).
+priv fn aof_proc_fire_mult(
+    tpl: SkillHitTemplate,
+    fire_res_eff: f64,
+    invert_ele_res: bool,
+    cc_eff: f64,
+    cm_eff: f64,
+) -> f64 {
+    let eff_r: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {
+        0.0
+    } else if invert_ele_res {
+        -fire_res_eff
+    } else if tpl.pen_floor != 0.0 {
+        if fire_res_eff > tpl.pen_floor {
+            std.f64.max(fire_res_eff - std.f64.max(0.0, tpl.ele_pen[0u64]), tpl.pen_floor)
+        } else {
+            fire_res_eff
+        }
+    } else {
+        sebbuild.combat_sim.effective_penetration_res(fire_res_eff, tpl.ele_pen[0u64])
+    }
+    let base_m: f64 = std.f64.max(0.0, 1.0 - eff_r)
+    let crit_ign: bool = tpl.crit_ignores_ele_res || ((tpl.crit_ignore_ele_mask & 1i32) != 0i32)
+    if crit_ign && !invert_ele_res && cc_eff > 0.0 && fire_res_eff > 0.0 {
+        let nc_w: f64 = 1.0 - cc_eff
+        let fr_min0: f64 = std.f64.min(0.0, fire_res_eff)
+        return nc_w * base_m + (cm_eff - nc_w) * std.f64.max(0.0, 1.0 - fr_min0)
+    }
+    base_m * cm_eff
+}
+
+// Unleash amortized repeat multiplier applied post-mitigation so single-hit armour DR is never inflated.
+priv fn unleash_echo_mult(tpl: SkillHitTemplate, atk_time: f64) -> f64 {
+    let em: f64 = tpl.echo_hit_mult
+    if tpl.unleash_max_seals > 0i32 && tpl.is_spell {
+        let seal_int_s: f64 = std.f64.max(0.05, atk_time * std.f64.max(0.10, tpl.unleash_seal_interval_cast_mult))
+        let cast_gap_s: f64 = std.f64.max(atk_time, tpl.cooldown_s)
+        let seals_per_cast: f64 = std.f64.min(tpl.unleash_max_seals.to_f64(), cast_gap_s / seal_int_s)
+        em = em * (1.0 + seals_per_cast * tpl.unleash_repeats_per_seal.to_f64() * tpl.unleash_repeat_dmg_mult)
+    }
+    em
+}
+
+priv fn sum_post_mit(p: [f64; 5]) -> f64 {
+    p[0u64] + p[1u64] + p[2u64] + p[3u64] + p[4u64]
+}
+
+// Direct pure-Blood hit evaluation calling `sebbuild.combat_sim.eval_hit_core` with zero C-ABI marshalling.
+pub fn evaluate_template_hit(
+    tpl: SkillHitTemplate,
+    dyn_state: HitDynState,
+) -> sebbuild.poe_types.HitBreakdown {
+    let med_stacks: f64 = if tpl.has_medved && dyn_state.rage >= 5.0 {
+        std.f64.floor(dyn_state.rage / 5.0)
+    } else {
+        0.0
+    }
+    let inc_spd: f64 = tpl.base_inc_spd
+        + 0.05 * med_stacks
+        + (if dyn_state.war_banner_active && tpl.is_attack { 0.25 } else { 0.0 })
+        + (if dyn_state.frenzy_charges >= 1i32 { dyn_state.charge_reg_speed_inc } else { 0.0 })
+    let total_spd: f64 = std.f64.max(0.25, (1.0 + inc_spd) * tpl.base_more_as)
+    let eff_spd: f64 = total_spd * (if tpl.is_dual_wield { tpl.dw_as_mult } else { 1.0 })
+    let atk_time: f64 = if tpl.base_cast_time_s > 0.0 && !tpl.is_attack {
+        tpl.base_cast_time_s / total_spd
+    } else {
+        attack_time_s(tpl.weapon_aps, tpl.skill_as_mult, tpl.additional_attack_time_s, eff_spd)
+    }
+
+    // Resource costs (mana / life / ES).
+    let common_cost: f64 = tpl.row_mana * tpl.base_cost_mult * tpl.base_more_cost * (if tpl.is_cost_per_second { eff_spd } else { 1.0 })
+    let no_es_m: f64 = if tpl.max_es <= 0.0 { 1.0 + tpl.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
+    let gross_mana: f64 = 0.0
+    let life_cost: f64 = 0.0
+    if tpl.converts_to_life {
+        life_cost = common_cost * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
+        gross_mana = 0.0
+    } else if tpl.hybrid_life_cost_frac > 0.0 {
+        let hf: f64 = tpl.hybrid_life_cost_frac
+        gross_mana = common_cost * (1.0 - hf) * tpl.mana_cost_inc_mult / tpl.mana_cost_eff_denom * tpl.eb_mult * no_es_m
+        life_cost = common_cost * hf * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
+    } else {
+        gross_mana = common_cost * tpl.mana_cost_inc_mult / tpl.mana_cost_eff_denom * tpl.eb_mult * no_es_m
+        life_cost = 0.0
+    }
+    if med_stacks > 0.0 {
+        life_cost = life_cost + tpl.max_life * 0.01 * med_stacks
+    }
+    let sevira_cd_scale: f64 = 0.0
+    if tpl.has_seviras_devotion && tpl.is_attack {
+        let aps_sd: f64 = 1.0 / std.f64.max(0.05, atk_time)
+        sevira_cd_scale = 1.0 / std.f64.max(1.0, 4.0 * aps_sd)
+        life_cost = life_cost + 0.25 * tpl.max_life * sevira_cd_scale
+    }
+    let es_cost: f64 = if tpl.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 {
+        gross_mana * tpl.extra_es_cost_pct_of_mana
+    } else {
+        0.0
+    }
+    let mana_cost: f64 = gross_mana * tpl.mana_cost_recovery_mult
+
+    if tpl.deals_no_damage || (tpl.can_only_damage_low_life && !dyn_state.enemy_low_life) {
+        return sebbuild.poe_types.HitBreakdown {
+            pre_mit: [0.0; 5],
+            post_mit: [0.0; 5],
+            total_post_mit: 0.0,
+            crit_chance: 0.0,
+            crit_mult: 1.0,
+            hit_chance: 1.0,
+            attack_time_s: atk_time,
+            mana_cost,
+            life_cost,
+            es_cost,
+            cooldown_s: tpl.cooldown_s,
+            is_cost_per_second: tpl.is_cost_per_second,
+            lucky_phys_applied: tpl.phys_hits_lucky,
+            ele_to_chaos_converted: tpl.ele_to_chaos_100,
+        }
+    }
+
+    // Dynamic flat damage additions (Jagged Shards, Abyssus, Karui Artefacts, bonus flat).
+    let j_lo: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * dyn_state.jagged_flat_phys_min * tpl.ad_scale } else { 0.0 }
+    let j_hi: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * dyn_state.jagged_flat_phys_max * tpl.ad_scale } else { 0.0 }
+    let ab_lo: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_min_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
+    let ab_hi: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_max_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
+    let ka_flat: f64 = if tpl.karui_pct > 0.0 && life_cost > 0.0 { (tpl.karui_pct / 100.0) * life_cost * tpl.ad_scale } else { 0.0 }
+    let bf_p_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_min > 0.0 { dyn_state.bonus_flat_phys_min * tpl.ad_scale } else { 0.0 }
+    let bf_p_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_max > 0.0 { dyn_state.bonus_flat_phys_max * tpl.ad_scale } else { 0.0 }
+    let bf_l_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_light_min > 0.0 { dyn_state.bonus_flat_light_min * tpl.ad_scale } else { 0.0 }
+    let bf_l_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_light_max > 0.0 { dyn_state.bonus_flat_light_max * tpl.ad_scale } else { 0.0 }
+
+    let b0_lo: f64 = tpl.b_min[DT_PHYS] + j_lo + ab_lo + ka_flat + bf_p_lo
+    let b0_hi: f64 = std.f64.max(b0_lo, tpl.b_max[DT_PHYS] + j_hi + ab_hi + ka_flat + bf_p_hi)
+    let b_min: [f64; 5] = [b0_lo, tpl.b_min[DT_FIRE], tpl.b_min[DT_COLD], tpl.b_min[DT_LIGHT] + bf_l_lo, tpl.b_min[DT_CHAOS]]
+    let b_max: [f64; 5] = [b0_hi, tpl.b_max[DT_FIRE], tpl.b_max[DT_COLD], tpl.b_max[DT_LIGHT] + bf_l_hi, tpl.b_max[DT_CHAOS]]
+
+    // Dynamic gain-as-extra vector [Phys, Fire, Cold, Light, Chaos].
+    let bhatair_cold: f64 = if tpl.has_bhatair && dyn_state.enemy_frozen && dyn_state.rage >= 2.0 {
+        0.01 * std.f64.floor(dyn_state.rage / 2.0)
+    } else {
+        0.0
+    }
+    let atalui_gain: f64 = if tpl.atalui_rate > 0.0 && life_cost > 0.0 {
+        std.f64.min(tpl.atalui_cap, tpl.atalui_rate * (life_cost / 20.0))
+    } else {
+        0.0
+    }
+    let pf_per_stack: f64 = if dyn_state.purple_flame_extra_chaos_per_stack > 0.0 {
+        dyn_state.purple_flame_extra_chaos_per_stack
+    } else {
+        tpl.purple_flame_extra_chaos_per_stack
+    }
+    let burden_chaos: f64 = if tpl.has_the_burden_of_shadows && life_cost >= 3.0 && (!tpl.no_chaos_dmg || tpl.embitter) && !tpl.avatar_of_fire {
+        std.f64.floor(life_cost / 3.0) / 100.0
+    } else {
+        0.0
+    }
+
+    let ga_p: f64 = tpl.gain_all[DT_PHYS] + atalui_gain + dyn_state.empowered_extra_phys
+    let ga_f: f64 = tpl.gain_all[DT_FIRE] + dyn_state.empowered_extra_fire + dyn_state.extra_fire_gain
+    let ga_c: f64 = tpl.gain_all[DT_COLD] + dyn_state.ice_bite_extra_cold
+        + (if dyn_state.freezing_mark_active { dyn_state.freezing_mark_cold_gain } else { 0.0 })
+        + bhatair_cold
+    let ga_l: f64 = tpl.gain_all[DT_LIGHT]
+    let ga_ch: f64 = tpl.gain_all[DT_CHAOS]
+        + dyn_state.purple_flames * pf_per_stack
+        + dyn_state.empowered_extra_chaos
+        + burden_chaos
+
+    if tpl.embitter {
+        ga_c = ga_c + ga_p + ga_f + ga_l + ga_ch
+        ga_p = 0.0
+        ga_f = 0.0
+        ga_l = 0.0
+        ga_ch = 0.0
+    }
+    if tpl.ele_to_chaos_100 {
+        ga_ch = ga_ch + ga_f + ga_c + ga_l
+        ga_f = 0.0
+        ga_c = 0.0
+        ga_l = 0.0
+    }
+    let ga: [f64; 5] = [ga_p, ga_f, ga_c, ga_l, ga_ch]
+    let any_ga: bool = ga_p > 0.0 || ga_f > 0.0 || ga_c > 0.0 || ga_l > 0.0 || ga_ch > 0.0
+
+    // Global more & rage scaling.
+    let global_more: f64 = tpl.base_global_more * dyn_state.attrition_more * dyn_state.ambush_more
+    let less_rage_m: f64 = std.f64.max(0.0, 1.0 - tpl.less_rage_effect_pct / 100.0)
+    let eff_rage: i32 = if tpl.is_attack {
+        effective_rage(dyn_state.rage, dyn_state.rage_effect_mult * less_rage_m)
+    } else {
+        0i32
+    }
+    if eff_rage > 0i32 {
+        global_more = global_more * (1.0 + 0.01 * eff_rage.to_f64())
+    }
+
+    let archon_m: f64 = if dyn_state.archon_active { 1.20 } else { 1.0 }
+    let vamp_phys_m: f64 = if dyn_state.vampiric_boost { 1.30 } else { 1.0 }
+    let more_t: [f64; 5] = [
+        tpl.base_more_by_type[DT_PHYS] * archon_m * vamp_phys_m,
+        tpl.base_more_by_type[DT_FIRE],
+        tpl.base_more_by_type[DT_COLD],
+        tpl.base_more_by_type[DT_LIGHT],
+        tpl.base_more_by_type[DT_CHAOS] * archon_m,
+    ]
+
+    // Accuracy & hit chance.
+    let acc_eff: f64 = tpl.accuracy * (if dyn_state.war_banner_active && tpl.is_attack { 1.50 } else { 1.0 })
+    let hit_ch: f64 = if dyn_state.cannot_be_evaded || !tpl.is_attack {
+        1.0
+    } else {
+        player_hit_chance(acc_eff, tpl.enemy_evasion)
+    }
+
+    // Critical expectation.
+    let crit_exp = if tpl.resolute_technique || tpl.sup_cannot_crit {
+        CritExpectation {
+            effective_crit_chance: 0.0,
+            damage_multiplier: 1.0,
+            crit_bonus_multiplier: 1.0,
+            less_crit_bonus_pct: 0i64,
+        }
+    } else {
+        let raw_cr: f64 = tpl.base_crit_raw
+        if dyn_state.grim_crit_inc > 0.0 {
+            let bcr: f64 = std.f64.max(0.0, (tpl.base_crit_pct + tpl.global_base_crit_flat) / 100.0)
+            raw_cr = std.f64.min(1.0, bcr * std.f64.max(0.0, 1.0 + (tpl.crit_chance_inc_sum + dyn_state.grim_crit_inc) / 100.0) * tpl.base_more_crit)
+        }
+        if dyn_state.crit_weakness_stacks > 0.0 {
+            raw_cr = std.f64.min(1.0, raw_cr + std.f64.min(10.0, dyn_state.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, dyn_state.crit_weakness_mag_mult))
+        }
+        if tpl.has_garukhan {
+            raw_cr = std.f64.min(0.50, raw_cr)
+        }
+        let allow_reroll: bool = !tpl.has_maligaros_virtuosity && !tpl.cannot_reroll_crit
+        let acc_c: bool = tpl.is_attack && !dyn_state.cannot_be_evaded
+        let eff_cdb: f64 = if tpl.has_maligaros_virtuosity {
+            2.50
+        } else {
+            let cdb: f64 = tpl.base_crit_dmg_bonus
+            if dyn_state.is_ambush && tpl.crit_multi_ambushing != 0.0 {
+                cdb = cdb + (tpl.crit_multi_ambushing / 100.0) * tpl.base_cdb_mult
+            }
+            if dyn_state.apply_no_recent_crit && tpl.crit_multi_no_recent_crit != 0.0 {
+                let p_c: f64 = effective_crit_expectation(
+                    raw_cr,
+                    hit_ch,
+                    cdb,
+                    CritRollFlags {
+                        lucky_crit: false,
+                        bifurcate: tpl.has_garukhan && allow_reroll,
+                        inevitable: tpl.inevitable_crits && allow_reroll,
+                        accuracy_check: acc_c,
+                    },
+                    0.0,
+                ).effective_crit_chance
+                let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(dyn_state.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, atk_time)) * (if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }))
+                let no_rec_p: f64 = std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(p_c, 0.0, 1.0), hits_rec), 0.0, 1.0)
+                cdb = cdb + (tpl.crit_multi_no_recent_crit * no_rec_p / 100.0) * tpl.base_cdb_mult
+            }
+            cdb
+        }
+        effective_crit_expectation(
+            raw_cr,
+            hit_ch,
+            eff_cdb,
+            CritRollFlags {
+                lucky_crit: false,
+                bifurcate: tpl.has_garukhan && allow_reroll,
+                inevitable: tpl.inevitable_crits && allow_reroll,
+                accuracy_check: acc_c,
+            },
+            dyn_state.enemy_self_crit_bonus,
+        )
+    }
+
+    // Recent-crit 8s uptime for conditional inc_dmg_recent_crit_8s.
+    let eff_crit_8s: f64 = std.f64.clamp(crit_exp.effective_crit_chance, 0.0, 1.0)
+    let hps_8s: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
+    let hits_in_8s: f64 = std.f64.max(0.0, (8.0 / std.f64.max(0.05, atk_time)) * hps_8s)
+    let crit_8s_uptime: f64 = if tpl.resolute_technique || eff_crit_8s <= 0.0 || hits_in_8s <= 0.0 {
+        0.0
+    } else {
+        std.f64.clamp(1.0 - std.f64.pow(1.0 - eff_crit_8s, hits_in_8s), 0.0, 1.0)
+    }
+
+    let is_empowered: bool = (dyn_state.empowered_extra_phys > 0.0)
+        || (dyn_state.empowered_extra_fire > 0.0)
+        || (dyn_state.empowered_extra_chaos > 0.0)
+        || dyn_state.vampiric_boost
+        || dyn_state.ancestral_boost
+    let dyn_g_inc: f64 = (
+        dyn_state.bonus_inc_dmg_pct
+        + (if is_empowered { tpl.inc_empowered_sum } else { 0.0 })
+        + (if dyn_state.moving { tpl.inc_atk_moving } else { 0.0 })
+        + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
+        + (if dyn_state.surrounded { tpl.inc_atk_surrounded_sum } else { 0.0 })
+        + (if tpl.is_attack { if !dyn_state.self_low_life { tpl.inc_atk_full_life } else { tpl.inc_atk_low_life } } else { 0.0 })
+        + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
+        + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
+        + (if dyn_state.enemy_low_life && tpl.has_myris_uxor { 100.0 } else { 0.0 })
+    ) / 100.0
+    let g_inc_tot: f64 = tpl.base_g_inc + dyn_g_inc
+    let inc_t: [f64; 5] = [
+        tpl.base_inc_by_type[DT_PHYS] + (tpl.inc_phys_per_10_rage * (eff_rage / 10i32).to_f64()) / 100.0,
+        tpl.base_inc_by_type[DT_FIRE] + (tpl.fire_dmg_pct_per_rage * eff_rage.to_f64()) / 100.0,
+        tpl.base_inc_by_type[DT_COLD],
+        tpl.base_inc_by_type[DT_LIGHT],
+        tpl.base_inc_by_type[DT_CHAOS],
+    ]
+
+    // Additive enemy-damage-taken bucket (Shock + Yoke + Intimidate + Cursed + base).
+    let yoke_shk: f64 = if dyn_state.has_enemy_shock_prob {
+        std.f64.clamp(dyn_state.enemy_shock_prob, 0.0, 1.0)
+    } else if dyn_state.enemy_shocked_mult > 1.0 {
+        1.0
+    } else {
+        0.0
+    }
+    let yoke_ailments: f64 = (if dyn_state.enemy_frozen { 1.0 } else { 0.0 })
+        + (if dyn_state.enemy_chilled { 1.0 } else { 0.0 })
+        + (if dyn_state.enemy_ignited { 1.0 } else { 0.0 })
+        + (if dyn_state.enemy_electrocuted { 1.0 } else { 0.0 })
+        + yoke_shk
+    let yoke_inc: f64 = if tpl.has_yoke_of_suffering && yoke_ailments > 0.0 {
+        (tpl.yoke_inc_dmg_per_ailment_pct / 100.0) * yoke_ailments
+    } else {
+        0.0
+    }
+    let intimidate_inc: f64 = if dyn_state.enemy_intimidated || (tpl.has_her_declaration && tpl.is_boss_ctx) { 0.10 } else { 0.0 }
+    let shock_inc: f64 = std.f64.max(0.0, dyn_state.enemy_shocked_mult - 1.0)
+    let cursed_inc: f64 = if dyn_state.enemy_cursed && tpl.cursed_enemies_inc_dmg_taken > 0.0 {
+        tpl.cursed_enemies_inc_dmg_taken / 100.0
+    } else {
+        0.0
+    }
+    let enemy_taken_mult: f64 = std.f64.max(
+        0.0,
+        1.0 + tpl.enemy_dmg_taken_inc_pct / 100.0 + shock_inc + yoke_inc + intimidate_inc + cursed_inc,
+    )
+
+    // Physical taken additions (armour break, open wound, Uruk's Smelting).
+    let uruk_inc: f64 = if dyn_state.enemy_armour_broken && tpl.has_uruk {
+        0.05 * std.num.clamp(dyn_state.uruk_breaks, 0i32, 4i32).to_f64()
+    } else {
+        0.0
+    }
+    let phys_t_inc: f64 = (if dyn_state.enemy_armour_broken { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 })
+        + (if dyn_state.enemy_bleeding && tpl.has_open_wound { 0.15 } else { 0.0 })
+        + uruk_inc
+
+    let cold_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+    let light_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+
+    let res_delta: f64 = (dyn_state.enemy_ele_res_delta - dyn_state.banner_exposure_pct) / 100.0
+    let fire_res_eff: f64 = tpl.enemy_res[DT_FIRE] + res_delta
+    let cold_res_eff: f64 = tpl.enemy_res[DT_COLD] + res_delta
+    let light_res_eff: f64 = tpl.enemy_res[DT_LIGHT] + res_delta
+    if tpl.enemy_res_lowest {
+        let low_r: f64 = std.f64.min(fire_res_eff, std.f64.min(cold_res_eff, light_res_eff))
+        fire_res_eff = low_r
+        cold_res_eff = low_r
+        light_res_eff = low_r
+    }
+    let chaos_res_eff: f64 = if tpl.ele_to_chaos_100 { 0.0 } else { tpl.enemy_res[DT_CHAOS] + dyn_state.enemy_chaos_res_delta / 100.0 }
+    let eff_pen_cold: f64 = tpl.ele_pen[1u64] + (if dyn_state.enemy_frozen && tpl.cold_pen_vs_frozen > 0.0 { tpl.cold_pen_vs_frozen / 100.0 } else { 0.0 })
+    let wither_hit_inc: f64 = if dyn_state.wither_stacks > 0i32 && tpl.wither_chaos_hit_taken > 0.0 {
+        0.05 * std.num.clamp(dyn_state.wither_stacks, 0i32, 10i32).to_f64() * (1.0 + tpl.wither_mag_inc / 100.0)
+    } else {
+        0.0
+    }
+    let eff_mon_armour: f64 = std.f64.max(0.0, tpl.enemy_armour - std.f64.max(0.0, dyn_state.enemy_armour_reduction_flat))
+    let pdr_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
+        + tpl.enemy_pdr_delta_pct / 100.0
+    let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time)
+    let defy_lk_w: f64 = if tpl.lucky_hits_while_surrounded && dyn_state.surrounded {
+        if dyn_state.use_clear_defy_lucky_prob { 0.40 } else { 1.0 }
+    } else {
+        0.0
+    }
+    let invert_ele: bool = tpl.has_invert_emp && is_empowered
+
+    // Copy embedded `HitCoreInputC` template and patch only per-tick fields. Zero C-ABI marshalling!
+    let inp = tpl.core_inp
+    inp.b_min = b_min
+    inp.b_max = b_max
+    inp.ga = ga
+    inp.inc_t = inc_t
+    inp.more_t = more_t
+    inp.g_inc_tot = g_inc_tot
+    inp.global_more = global_more
+    inp.atk_time = atk_time
+    inp.inc_spd = inc_spd
+    inp.defy_lk_w = defy_lk_w
+    inp.crit_dmg_mult = crit_exp.damage_multiplier
+    inp.eff_crit_chance = crit_exp.effective_crit_chance
+    inp.hit_chance = hit_ch
+    inp.extracted_impale_phys = dyn_state.extracted_impale_phys
+    inp.eff_mon_armour = eff_mon_armour
+    inp.pdr_delta = pdr_delta
+    inp.enemy_taken_mult = enemy_taken_mult
+    inp.phys_t_inc = phys_t_inc
+    inp.ele_res_eff = [fire_res_eff, cold_res_eff, light_res_eff]
+    inp.ele_pen = [tpl.ele_pen[0u64], eff_pen_cold, tpl.ele_pen[2u64]]
+    inp.ele_taken_add = [0.0, cold_t_add, light_t_add]
+    inp.chaos_res_eff = chaos_res_eff
+    inp.wither_hit_mult = 1.0 + wither_hit_inc
+    inp.eff_echo_mult = eff_echo_mult
+    inp.has_any_ga = if any_ga { 1i32 } else { 0i32 }
+    inp.enemy_armour_broken = if dyn_state.enemy_armour_broken { 1i32 } else { 0i32 }
+    inp.invert_ele_res = if invert_ele { 1i32 } else { 0i32 }
+    inp.molten_gold = if tpl.has_molten_gold || dyn_state.molten_gold_active { 1i32 } else { 0i32 }
+
+    let out = sebbuild.combat_sim.eval_hit_core(inp)
+    let post: [f64; 5] = [out.post[0u64], out.post[1u64], out.post[2u64], out.post[3u64], out.post[4u64]]
+    let pre: [f64; 5] = [out.pre[0u64], out.pre[1u64], out.pre[2u64], out.pre[3u64], out.pre[4u64]]
+    let atk_time_out: f64 = out.atk_time_out
+    let phys_taken_mult: f64 = std.f64.max(0.0, enemy_taken_mult + phys_t_inc)
+
+    // Secondary procs: Lundara's Gale, Bone Spire, Sevira's Devotion.
+    if tpl.has_lundaras_gale && tpl.is_storm && tpl.lundara_avg_phys > 0.0 {
+        let gale_cdr: f64 = std.f64.max(0.25, 1.0 + tpl.cdr_inc_pct / 100.0)
+        let gale_int: f64 = std.f64.max(0.25, tpl.lundara_interval_s / gale_cdr)
+        let gale_hits: f64 = std.f64.min(3.0, (atk_time_out / gale_int) * 2.0)
+        let gale_dyn_inc: f64 = (
+            dyn_state.bonus_inc_dmg_pct
+            + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
+            + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
+            + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
+            + (if dyn_state.enemy_low_life && tpl.has_myris_uxor { 100.0 } else { 0.0 })
+        ) / 100.0
+        let gale_more: f64 = tpl.lundara_base_more * dyn_state.attrition_more * archon_m
+        let gale_pre: f64 = tpl.lundara_avg_phys * std.f64.max(0.0, 1.0 + tpl.lundara_base_inc + gale_dyn_inc) * std.f64.max(0.0, gale_more)
+        let gale_cc: f64 = tpl.lundara_crit_chance
+        if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.lundara_crit_dmg_bonus > 0.0 && dyn_state.crit_weakness_stacks > 0.0 {
+            gale_cc = std.f64.min(1.0, gale_cc + std.f64.min(10.0, dyn_state.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, dyn_state.crit_weakness_mag_mult))
+        }
+        let gale_cm: f64 = 1.0 + gale_cc * tpl.lundara_crit_dmg_bonus
+        if tpl.avatar_of_fire {
+            if !tpl.no_ele_dmg {
+                post[DT_FIRE] = post[DT_FIRE] + 0.75 * gale_pre * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, gale_cc, gale_cm) * enemy_taken_mult * gale_hits
+            }
+        } else {
+            let gale_pre_crit: f64 = gale_pre * gale_cm
+            let gale_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, gale_pre_crit, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
+            post[DT_PHYS] = post[DT_PHYS] + gale_pre_crit * (1.0 - gale_dr) * phys_taken_mult * gale_hits
+        }
+    }
+
+    if tpl.bone_spire_phys_avg > 0.0 {
+        let bs_cc: f64 = tpl.bone_spire_crit_chance
+        if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.bone_spire_crit_dmg_bonus > 0.0 && dyn_state.crit_weakness_stacks > 0.0 {
+            bs_cc = std.f64.min(1.0, bs_cc + std.f64.min(10.0, dyn_state.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, dyn_state.crit_weakness_mag_mult))
+        }
+        let bs_cm: f64 = 1.0 + bs_cc * tpl.bone_spire_crit_dmg_bonus
+        if tpl.avatar_of_fire {
+            if !tpl.no_ele_dmg {
+                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, bs_cc, bs_cm) * enemy_taken_mult * eff_echo_mult * 0.25
+            }
+        } else {
+            let bs_single: f64 = tpl.bone_spire_phys_avg * bs_cm
+            let bs_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, bs_single, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
+            post[DT_PHYS] = post[DT_PHYS] + bs_single * (1.0 - bs_dr) * phys_taken_mult * eff_echo_mult * 0.25
+        }
+    }
+
+    if tpl.sevira_blood_nova_phys_avg > 0.0 && sevira_cd_scale > 0.0 {
+        let sd_cc: f64 = tpl.sevira_blood_nova_crit_chance
+        if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.sevira_blood_nova_crit_dmg_bonus > 0.0 && dyn_state.crit_weakness_stacks > 0.0 {
+            sd_cc = std.f64.min(1.0, sd_cc + std.f64.min(10.0, dyn_state.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, dyn_state.crit_weakness_mag_mult))
+        }
+        let sd_cm: f64 = 1.0 + sd_cc * tpl.sevira_blood_nova_crit_dmg_bonus
+        if tpl.avatar_of_fire {
+            if !tpl.no_ele_dmg {
+                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, sd_cc, sd_cm) * enemy_taken_mult * sevira_cd_scale
+            }
+        } else {
+            let sd_crit: f64 = tpl.sevira_blood_nova_phys_avg * sd_cm
+            let sd_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, sd_crit, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
+            post[DT_PHYS] = post[DT_PHYS] + sd_crit * (1.0 - sd_dr) * phys_taken_mult * sevira_cd_scale
+        }
+    }
+
+    sebbuild.poe_types.HitBreakdown {
+        pre_mit: pre,
+        post_mit: post,
+        total_post_mit: sum_post_mit(post),
+        crit_chance: crit_exp.effective_crit_chance,
+        crit_mult: crit_exp.damage_multiplier,
+        hit_chance: hit_ch,
+        attack_time_s: atk_time_out,
+        mana_cost,
+        life_cost,
+        es_cost,
+        cooldown_s: tpl.cooldown_s,
+        is_cost_per_second: tpl.is_cost_per_second,
+        lucky_phys_applied: out.phys_lucky_out != 0i32,
+        ele_to_chaos_converted: tpl.ele_to_chaos_100,
+    }
+}
+
+// Fast factored per-step hit modifiers mirroring `sim.py:_evaluate_step_hit`.
+pub struct StepHitMods {
+    pub base_hit: sebbuild.poe_types.HitBreakdown,
+    // Affine purple-flame slope (evaluated at pf=0 and pf=1).
+    pub pf_affine_ok: bool,
+    pub pf_val: f64,
+    pub pf_pre_chaos_slope: f64,
+    pub pf_post_chaos_slope: f64,
+    // Factored multiplicative scalar components (`g_scale`).
+    pub att_m: f64,
+    pub amb_m: f64,
+    pub burgeon_mult: f64,
+    pub stoicism_mult: f64,
+    pub rage_linear_factored: bool,
+    pub rage_k: i32,
+    pub rage_effect_mult: f64,
+    // Additive enemy-damage-taken state.
+    pub shock_m: f64,
+    pub has_shock_prob: bool,
+    pub shock_prob: f64,
+    pub enemy_frozen: bool,
+    pub enemy_chilled: bool,
+    pub enemy_ignited: bool,
+    pub enemy_electrocuted: bool,
+    pub enemy_bleeding: bool,
+    pub enemy_intimidated: bool,
+    pub enemy_cursed: bool,
+    pub enemy_armour_broken: bool,
+    pub base_armour_broken: bool,
+    pub uruk_breaks: i32,
+    pub wither_stacks: i32,
+    // Factored crit_multi_no_recent_crit.
+    pub rec_crit_factored: bool,
+    pub recent_window_s: f64,
+    // Re-mitigation & proc overrides.
+    pub extracted_impale_phys: f64,
+    pub enemy_armour_reduction_flat: f64,
+    pub enemy_ele_res_delta: f64,
+    pub banner_exposure_pct: f64,
+    pub empowered: bool,
+    pub crit_weakness_stacks: f64,
+    pub crit_weakness_mag_mult: f64,
+    pub lundara_pre_base: f64,
+    pub extra_proc_post_fire: f64,
+    pub cdr_mult: f64,
+}
+
+pub fn StepHitMods.default(base_hit: sebbuild.poe_types.HitBreakdown) -> StepHitMods {
+    StepHitMods {
+        base_hit: base_hit.clone(),
+        pf_affine_ok: false,
+        pf_val: 0.0,
+        pf_pre_chaos_slope: 0.0,
+        pf_post_chaos_slope: 0.0,
+        att_m: 1.0,
+        amb_m: 1.0,
+        burgeon_mult: 1.0,
+        stoicism_mult: 1.0,
+        rage_linear_factored: false,
+        rage_k: 0i32,
+        rage_effect_mult: 1.0,
+        shock_m: 1.0,
+        has_shock_prob: false,
+        shock_prob: 0.0,
+        enemy_frozen: false,
+        enemy_chilled: false,
+        enemy_ignited: false,
+        enemy_electrocuted: false,
+        enemy_bleeding: false,
+        enemy_intimidated: false,
+        enemy_cursed: false,
+        enemy_armour_broken: false,
+        base_armour_broken: false,
+        uruk_breaks: 0i32,
+        wither_stacks: 0i32,
+        rec_crit_factored: false,
+        recent_window_s: 4.0,
+        extracted_impale_phys: 0.0,
+        enemy_armour_reduction_flat: 0.0,
+        enemy_ele_res_delta: 0.0,
+        banner_exposure_pct: 0.0,
+        empowered: false,
+        crit_weakness_stacks: 0.0,
+        crit_weakness_mag_mult: 1.0,
+        lundara_pre_base: 0.0,
+        extra_proc_post_fire: 0.0,
+        cdr_mult: 1.0,
+    }
+}
+
+// Fast factored hit evaluation mirroring `sim.py:_evaluate_step_hit`:
+//  1) Affine purple flames slope for Chaos pre/post
+//  2) Factored `g_scale` (att_m * amb_m * burgeon * stoicism * rage_lin)
+//  3) Additive enemy damage taken (Shock + Yoke + Intimidate + Cursed)
+//  4) Factored `crit_multi_no_recent_crit`
+//  5) Physical re-mitigation (armour break, Styrn's Ferocity, enemy_pdr_delta, Unleash seals)
+//  6) Secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion) with AoF fire conversion
+pub fn evaluate_step_hit(
+    tpl: SkillHitTemplate,
+    step_mods: StepHitMods,
+) -> sebbuild.poe_types.HitBreakdown {
+    let base_hit = step_mods.base_hit
+
+    // 1) Affine purple flames.
+    let base_pre_ch: f64 = if step_mods.pf_affine_ok && tpl.pf_affine_allowed && step_mods.pf_val > 0.0 {
+        base_hit.pre_mit[DT_CHAOS] + step_mods.pf_val * step_mods.pf_pre_chaos_slope
+    } else {
+        base_hit.pre_mit[DT_CHAOS]
+    }
+    let base_post_ch: f64 = if step_mods.pf_affine_ok && tpl.pf_affine_allowed && step_mods.pf_val > 0.0 {
+        base_hit.post_mit[DT_CHAOS] + step_mods.pf_val * step_mods.pf_post_chaos_slope
+    } else {
+        base_hit.post_mit[DT_CHAOS]
+    }
+
+    // 2) Factored `g_scale`.
+    let g_scale: f64 = step_mods.att_m * step_mods.amb_m * step_mods.burgeon_mult * step_mods.stoicism_mult
+    if step_mods.rage_linear_factored && step_mods.rage_k > 0i32 && tpl.is_attack {
+        let less_rm: f64 = std.f64.max(0.0, 1.0 - tpl.less_rage_effect_pct / 100.0)
+        let eff_r: i32 = effective_rage(step_mods.rage_k.to_f64(), step_mods.rage_effect_mult * less_rm)
+        if eff_r > 0i32 {
+            g_scale = g_scale * (1.0 + 0.01 * eff_r.to_f64())
+        }
+    }
+
+    // 3) Additive enemy damage taken bucket (Shock + Yoke + Intimidate + Cursed).
+    let yoke_p: f64 = if tpl.has_yoke_of_suffering { tpl.yoke_inc_dmg_per_ailment_pct / 100.0 } else { 0.0 }
+    let shock_inc_dyn: f64 = std.f64.max(0.0, step_mods.shock_m - 1.0)
+    let yoke_base_cnt: f64 = (if step_mods.enemy_frozen { 1.0 } else { 0.0 })
+        + (if step_mods.enemy_chilled { 1.0 } else { 0.0 })
+        + (if step_mods.enemy_ignited { 1.0 } else { 0.0 })
+        + (if step_mods.enemy_electrocuted { 1.0 } else { 0.0 })
+    let base_taken: f64 = std.f64.max(
+        1e-6,
+        1.0
+        + tpl.enemy_dmg_taken_inc_pct / 100.0
+        + (if yoke_p > 0.0 { yoke_p * yoke_base_cnt } else { 0.0 })
+        + (if step_mods.enemy_intimidated || (tpl.has_her_declaration && tpl.is_boss_ctx) { 0.10 } else { 0.0 })
+        + (if step_mods.enemy_cursed && tpl.cursed_enemies_inc_dmg_taken > 0.0 { tpl.cursed_enemies_inc_dmg_taken / 100.0 } else { 0.0 }),
+    )
+    let yoke_shk_w: f64 = if step_mods.has_shock_prob {
+        std.f64.clamp(step_mods.shock_prob, 0.0, 1.0)
+    } else if shock_inc_dyn > 0.0 {
+        1.0
+    } else {
+        0.0
+    }
+    let yoke_shk_add: f64 = if yoke_p > 0.0 && shock_inc_dyn > 0.0 { yoke_p * yoke_shk_w } else { 0.0 }
+    let enemy_taken_mult: f64 = base_taken + shock_inc_dyn + yoke_shk_add
+    let shock_eff_scale: f64 = enemy_taken_mult / base_taken
+
+    // 4) Factored `crit_multi_no_recent_crit`.
+    let eff_cm: f64 = base_hit.crit_mult
+    let cm_ratio: f64 = 1.0
+    if step_mods.rec_crit_factored && tpl.crit_multi_no_recent_crit != 0.0 && base_hit.crit_chance > 0.0 {
+        let hps: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
+        let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(step_mods.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, base_hit.attack_time_s)) * hps)
+        let no_rec_p: f64 = std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(base_hit.crit_chance, 0.0, 1.0), hits_rec), 0.0, 1.0)
+        let delta_cdb: f64 = (tpl.crit_multi_no_recent_crit * no_rec_p / 100.0) * tpl.base_cdb_mult
+        eff_cm = base_hit.crit_mult + base_hit.crit_chance * delta_cdb
+        if base_hit.crit_mult > 1e-12 {
+            cm_ratio = eff_cm / base_hit.crit_mult
+        }
+    }
+
+    let h_pre_p: f64 = base_hit.pre_mit[DT_PHYS] * g_scale
+    let ele_s: f64 = g_scale * shock_eff_scale * cm_ratio
+
+    let ab_c_inc: f64 = if step_mods.enemy_armour_broken && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+    let ab_l_inc: f64 = if step_mods.enemy_armour_broken && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+
+    let h_pf: f64 = base_hit.post_mit[DT_FIRE] * ele_s
+    let h_pc: f64 = if ab_c_inc != 0.0 {
+        base_hit.post_mit[DT_COLD] * g_scale * cm_ratio * std.f64.max(0.0, enemy_taken_mult + ab_c_inc) / std.f64.max(1e-9, base_taken + ab_c_inc)
+    } else {
+        base_hit.post_mit[DT_COLD] * ele_s
+    }
+    let h_pl: f64 = if ab_l_inc != 0.0 {
+        base_hit.post_mit[DT_LIGHT] * g_scale * cm_ratio * std.f64.max(0.0, enemy_taken_mult + ab_l_inc) / std.f64.max(1e-9, base_taken + ab_l_inc)
+    } else {
+        base_hit.post_mit[DT_LIGHT] * ele_s
+    }
+    let wither_hit_inc: f64 = if step_mods.wither_stacks > 0i32 && tpl.wither_chaos_hit_taken > 0.0 {
+        0.05 * std.num.clamp(step_mods.wither_stacks, 0i32, 10i32).to_f64() * (1.0 + tpl.wither_mag_inc / 100.0)
+    } else {
+        0.0
+    }
+    let h_pch: f64 = if wither_hit_inc != 0.0 {
+        base_post_ch * g_scale * cm_ratio * std.f64.max(0.0, enemy_taken_mult + wither_hit_inc) / base_taken
+    } else {
+        base_post_ch * ele_s
+    }
+
+    // 5) Physical re-mitigation & 6) Secondary procs.
+    let pt_ab: f64 = if step_mods.enemy_armour_broken { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+    let pt_uruk: f64 = if step_mods.enemy_armour_broken && tpl.has_uruk {
+        0.05 * std.num.clamp(step_mods.uruk_breaks, 0i32, 4i32).to_f64()
+    } else {
+        0.0
+    }
+    let phys_t_inc: f64 = pt_ab + pt_uruk + (if step_mods.enemy_bleeding && tpl.has_open_wound { 0.15 } else { 0.0 })
+    let has_gale: bool = tpl.has_lundaras_gale && tpl.is_storm && tpl.lundara_avg_phys > 0.0
+    let has_bs: bool = tpl.bone_spire_phys_avg > 0.0
+    let has_sd: bool = tpl.sevira_blood_nova_phys_avg > 0.0 && tpl.has_seviras_devotion && tpl.is_attack
+    let h_pp: f64 = 0.0
+
+    if h_pre_p == 0.0 && step_mods.extracted_impale_phys == 0.0 && !has_gale && !has_bs && !has_sd {
+        h_pp = 0.0
+    } else if g_scale == 1.0
+        && step_mods.extracted_impale_phys == 0.0
+        && cm_ratio == 1.0
+        && step_mods.enemy_armour_broken == step_mods.base_armour_broken
+        && step_mods.enemy_armour_reduction_flat == 0.0
+        && (base_taken + phys_t_inc) > 1e-9
+    {
+        h_pp = if phys_t_inc != 0.0 {
+            base_hit.post_mit[DT_PHYS] * std.f64.max(0.0, enemy_taken_mult + phys_t_inc) / (base_taken + phys_t_inc)
+        } else {
+            base_hit.post_mit[DT_PHYS] * shock_eff_scale
+        }
+    } else {
+        if step_mods.extra_proc_post_fire > 0.0 {
+            h_pf = std.f64.max(0.0, h_pf - step_mods.extra_proc_post_fire * ele_s)
+        }
+        let eff_mon_armour: f64 = std.f64.max(0.0, tpl.enemy_armour - std.f64.max(0.0, step_mods.enemy_armour_reduction_flat))
+        let phys_taken_m: f64 = std.f64.max(0.0, enemy_taken_mult + phys_t_inc)
+        let em_pp: f64 = unleash_echo_mult(tpl, base_hit.attack_time_s)
+        let pdr_base_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
+            + tpl.enemy_pdr_delta_pct / 100.0
+        if h_pre_p != 0.0 || step_mods.extracted_impale_phys != 0.0 {
+            let mg_f: f64 = if tpl.has_molten_gold { 0.50 } else { 1.0 }
+            let pre_p_hit: f64 = mg_f * h_pre_p * eff_cm + step_mods.extracted_impale_phys
+            let pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, pre_p_hit, step_mods.enemy_armour_broken) + pdr_base_delta
+            h_pp = pre_p_hit * (1.0 - pdr) * phys_taken_m * base_hit.hit_chance * em_pp
+        }
+
+        let res_d: f64 = (step_mods.enemy_ele_res_delta - step_mods.banner_exposure_pct) / 100.0
+        let fire_r_s: f64 = tpl.enemy_res[DT_FIRE] + res_d
+        if tpl.enemy_res_lowest {
+            let cold_r_s: f64 = tpl.enemy_res[DT_COLD] + res_d
+            let light_r_s: f64 = tpl.enemy_res[DT_LIGHT] + res_d
+            fire_r_s = std.f64.min(fire_r_s, std.f64.min(cold_r_s, light_r_s))
+        }
+        let inv_s: bool = tpl.has_invert_emp && step_mods.empowered
+
+        if has_gale && step_mods.lundara_pre_base > 0.0 {
+            let gale_cdr: f64 = std.f64.max(0.25, step_mods.cdr_mult)
+            let gale_int: f64 = std.f64.max(0.25, tpl.lundara_interval_s / gale_cdr)
+            let gale_hits: f64 = std.f64.min(3.0, (base_hit.attack_time_s / gale_int) * 2.0)
+            let gale_cc_s: f64 = tpl.lundara_crit_chance
+            if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.lundara_crit_dmg_bonus > 0.0 && step_mods.crit_weakness_stacks > 0.0 {
+                gale_cc_s = std.f64.min(1.0, gale_cc_s + std.f64.min(10.0, step_mods.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, step_mods.crit_weakness_mag_mult))
+            }
+            let gale_cm_s: f64 = 1.0 + gale_cc_s * tpl.lundara_crit_dmg_bonus
+            if tpl.avatar_of_fire {
+                if !tpl.no_ele_dmg {
+                    h_pf = h_pf + 0.75 * (step_mods.lundara_pre_base * step_mods.att_m) * aof_proc_fire_mult(tpl, fire_r_s, inv_s, gale_cc_s, gale_cm_s) * enemy_taken_mult * gale_hits
+                }
+            } else {
+                let gale_pre: f64 = step_mods.lundara_pre_base * step_mods.att_m * gale_cm_s
+                let gale_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, gale_pre, step_mods.enemy_armour_broken) + tpl.enemy_pdr_delta_pct / 100.0
+                h_pp = h_pp + gale_pre * (1.0 - gale_dr) * phys_taken_m * gale_hits
+            }
+        }
+
+        if has_bs {
+            let bs_cc_s: f64 = tpl.bone_spire_crit_chance
+            if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.bone_spire_crit_dmg_bonus > 0.0 && step_mods.crit_weakness_stacks > 0.0 {
+                bs_cc_s = std.f64.min(1.0, bs_cc_s + std.f64.min(10.0, step_mods.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, step_mods.crit_weakness_mag_mult))
+            }
+            let bs_cm_s: f64 = 1.0 + bs_cc_s * tpl.bone_spire_crit_dmg_bonus
+            if tpl.avatar_of_fire {
+                if !tpl.no_ele_dmg {
+                    h_pf = h_pf + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, bs_cc_s, bs_cm_s) * enemy_taken_mult * em_pp * 0.25
+                }
+            } else {
+                let bs_single: f64 = tpl.bone_spire_phys_avg * bs_cm_s
+                let bs_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, bs_single, step_mods.enemy_armour_broken) + tpl.enemy_pdr_delta_pct / 100.0
+                h_pp = h_pp + bs_single * (1.0 - bs_dr) * phys_taken_m * em_pp * 0.25
+            }
+        }
+
+        if has_sd {
+            let sevira_cd_scale_s: f64 = 1.0 / std.f64.max(1.0, 4.0 * (1.0 / std.f64.max(0.05, base_hit.attack_time_s)))
+            let sd_cc_s: f64 = tpl.sevira_blood_nova_crit_chance
+            if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.sevira_blood_nova_crit_dmg_bonus > 0.0 && step_mods.crit_weakness_stacks > 0.0 {
+                sd_cc_s = std.f64.min(1.0, sd_cc_s + std.f64.min(10.0, step_mods.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, step_mods.crit_weakness_mag_mult))
+            }
+            let sd_cm_s: f64 = 1.0 + sd_cc_s * tpl.sevira_blood_nova_crit_dmg_bonus
+            if tpl.avatar_of_fire {
+                if !tpl.no_ele_dmg {
+                    h_pf = h_pf + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, sd_cc_s, sd_cm_s) * enemy_taken_mult * sevira_cd_scale_s
+                }
+            } else {
+                let sd_crit_s: f64 = tpl.sevira_blood_nova_phys_avg * sd_cm_s
+                let sd_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, sd_crit_s, step_mods.enemy_armour_broken) + tpl.enemy_pdr_delta_pct / 100.0
+                h_pp = h_pp + sd_crit_s * (1.0 - sd_dr) * phys_taken_m * sevira_cd_scale_s
+            }
+        }
+    }
+
+    let post_out: [f64; 5] = [h_pp, h_pf, h_pc, h_pl, h_pch]
+    let pre_out: [f64; 5] = [
+        base_hit.pre_mit[DT_PHYS] * g_scale,
+        base_hit.pre_mit[DT_FIRE] * g_scale,
+        base_hit.pre_mit[DT_COLD] * g_scale,
+        base_hit.pre_mit[DT_LIGHT] * g_scale,
+        base_pre_ch * g_scale,
+    ]
+    sebbuild.poe_types.HitBreakdown {
+        pre_mit: pre_out,
+        post_mit: post_out,
+        total_post_mit: sum_post_mit(post_out),
+        crit_chance: base_hit.crit_chance,
+        crit_mult: eff_cm,
+        hit_chance: base_hit.hit_chance,
+        attack_time_s: base_hit.attack_time_s,
+        mana_cost: base_hit.mana_cost,
+        life_cost: base_hit.life_cost,
+        es_cost: base_hit.es_cost,
+        cooldown_s: base_hit.cooldown_s,
+        is_cost_per_second: base_hit.is_cost_per_second,
+        lucky_phys_applied: base_hit.lucky_phys_applied,
+        ele_to_chaos_converted: base_hit.ele_to_chaos_converted,
+    }
+}
+
+pub struct HeraldExplosionState {
+    pub decay_consumed: f64,
+    pub archon_on: bool,
+    pub wither_mult: f64,
+    pub eff_purple: f64,
+    pub banner_on: bool,
+    pub banner_exposure_pct: f64,
+    pub att_m: f64,
+    pub enemy_taken_mult: f64,
+    pub chaos_res_delta_pct: f64,
+    pub ele_res_delta_pct: f64,
+}
+
+pub fn HeraldExplosionState.default(decay_consumed: f64) -> HeraldExplosionState {
+    HeraldExplosionState {
+        decay_consumed,
+        archon_on: false,
+        wither_mult: 1.0,
+        eff_purple: 0.0,
+        banner_on: false,
+        banner_exposure_pct: 0.0,
+        att_m: 1.0,
+        enemy_taken_mult: 1.0,
+        chaos_res_delta_pct: 0.0,
+        ele_res_delta_pct: 0.0,
+    }
+}
+
+// Detailed PoE2 1.0+ `Herald of Chayula` explosion damage (`Herald_of_Chayula.txt:46-48`, `sim.py:12195-12336`).
+// Base damage = 1 Chaos damage per Decay Consumed (14% base crit, Can't be Evaded, Attack, AoE, Herald, Chaos).
+pub fn eval_herald_of_chayula_explosion_detailed(
+    tpl: SkillHitTemplate,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    st: HeraldExplosionState,
+) -> f64 {
+    if st.decay_consumed <= 0.0 {
+        return 0.0
+    }
+    let sb = ws_stats.stats
+    let aof: bool = tpl.avatar_of_fire || ((ws_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64)
+    if aof && tpl.no_ele_dmg {
+        return 0.0
+    }
+
+    let inc_sum_pct: f64 = sb.get(sebbuild.poe_types.STAT_INC_ATTACK)
+        + sb.get(sebbuild.poe_types.STAT_INC_AREA)
+        + sb.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
+        + sb.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+        + (if aof {
+            sb.get(sebbuild.poe_types.STAT_INC_FIRE) + sb.get(sebbuild.poe_types.STAT_INC_ELE) + sb.get(sebbuild.poe_types.STAT_INC_ELE_ATTACK)
+        } else {
+            sb.get(sebbuild.poe_types.STAT_INC_CHAOS)
+        })
+    let hi: f64 = std.f64.max(0.1, 1.0 + inc_sum_pct / 100.0 + tpl.base_inc_dmg)
+
+    let crit_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC)
+        + sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC)
+    let cannot_crit: bool = tpl.resolute_technique || tpl.sup_cannot_crit
+    let hc_base_cc: f64 = std.f64.max(0.0, (14.0 + sb.get(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)) / 100.0)
+    let hcr: f64 = if cannot_crit {
+        0.0
+    } else {
+        std.f64.min(1.0, hc_base_cc * std.f64.max(0.0, 1.0 + crit_inc_pct / 100.0) * tpl.base_more_crit)
+    }
+    let cdb_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
+        + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
+        + sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
+    let eff_cdb: f64 = if tpl.has_maligaros_virtuosity {
+        2.50
+    } else {
+        std.f64.max(0.0, (1.0 + cdb_inc_pct / 100.0) * tpl.base_less_crit_dmg_mult * tpl.base_more_crit_dmg_mult)
+    }
+    let crit_avg: f64 = 1.0 + hcr * eff_cdb
+
+    let hm: f64 = tpl.base_global_more
+    if !aof && st.eff_purple > 0.0 {
+        hm = hm * (1.0 + st.eff_purple * tpl.purple_flame_extra_chaos_per_stack)
+    }
+    if st.archon_on {
+        hm = hm * 1.20
+    }
+    if st.banner_on {
+        hm = hm * 1.25
+    }
+    if st.att_m > 1.0 {
+        hm = hm * st.att_m
+    }
+
+    if aof {
+        let f_res_d: f64 = st.ele_res_delta_pct / 100.0 - (if st.banner_on { st.banner_exposure_pct / 100.0 } else { 0.0 })
+        let raw_f: f64 = tpl.enemy_res[DT_FIRE] + f_res_d
+        let eff_f: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {
+            0.0
+        } else {
+            sebbuild.combat_sim.effective_penetration_res(raw_f, tpl.ele_pen[0u64])
+        }
+        let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
+        let mit_crit: f64 = if tpl.crit_ignores_ele_res && hcr > 0.0 && raw_f > 0.0 {
+            (1.0 - hcr) * base_fm + hcr * (1.0 + eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
+        } else {
+            base_fm * crit_avg
+        }
+        return 0.75 * st.decay_consumed * hi * hm * mit_crit * std.f64.max(0.0, st.enemy_taken_mult)
+    }
+
+    let eff_ch_res: f64 = if tpl.ele_to_chaos_100 {
+        0.0
+    } else {
+        tpl.enemy_res[DT_CHAOS] + st.chaos_res_delta_pct / 100.0
+    }
+    let ch_m: f64 = std.f64.max(0.0, 1.0 - eff_ch_res)
+        * std.f64.max(0.0, st.enemy_taken_mult + std.f64.max(0.0, st.wither_mult - 1.0))
+    st.decay_consumed * hi * hm * crit_avg * ch_m
+}
+
+// Required signature matching package contract.
+// Per Priority-1 `Herald_of_Chayula.txt:46-48` and `sim.py:12206`, explosion base damage is
+// 1 Chaos damage per Decay Consumed; `pack_hp` is passed as the consumed Decay amount.
+pub fn eval_herald_of_chayula_explosion(
+    tpl: SkillHitTemplate,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    pack_hp: f64,
+) -> f64 {
+    eval_herald_of_chayula_explosion_detailed(
+        tpl,
+        ws_stats,
+        HeraldExplosionState.default(pack_hp),
+    )
+}

@@ -154,7 +154,7 @@ test "timeless_scan_top_seeds matches Python range scan with tie-breaking" {
         assert std.f64.abs(out_scores[i] - exp_scores[i]) < 1e-12
     }
 
-    // Negative scores sort correctly without a zero sentinel.
+    // Non-positive scores are skipped cleanly by the `score > 0.0` guard.
     let ps_neg: [f64; 37] = [0.0; 37]
     for i in 0u64..37u64 {
         ps_neg[i] = -1.0 - (i % 5u64).to_f64()
@@ -164,10 +164,53 @@ test "timeless_scan_top_seeds matches Python range scan with tie-breaking" {
     let ncnt = timeless_scan_top_seeds(
         6u32, 0u32, 100u32, 110u32, nids, weights, ps_neg, 3i32, mut ns, mut nsc,
     )
-    assert ncnt == 3i32
-    assert ns[0u64] == 100u32 && std.f64.abs(nsc[0u64] - (-6.0)) < 1e-12
-    assert ns[1u64] == 103u32 && std.f64.abs(nsc[1u64] - (-8.0)) < 1e-12
-    assert ns[2u64] == 105u32 && std.f64.abs(nsc[2u64] - (-11.0)) < 1e-12
+    assert ncnt == 0i32
+}
+
+test "timeless_scan_top_seeds_tribute scales by inc_tribute_pct, min_tribute, and denom" {
+    // 3 notables:
+    //   0: base=1.0, trib_score=0.0, inc_tribute_pct=50.0, denom=0, min=0
+    //   1: base=0.0, trib_score=2.0, inc_tribute_pct=0.0,  denom=10, min=20
+    //   2: base=0.0, trib_score=5.0, inc_tribute_pct=0.0,  denom=25, min=30
+    let weights: [u32; 3] = [100u32, 100u32, 100u32]
+    let nids: [u32; 2] = [2645u32, 4331u32]
+    let base_s: [f64; 3] = [1.0, 0.0, 0.0]
+    let trib_s: [f64; 3] = [0.0, 2.0, 5.0]
+    let inc_pct: [f64; 3] = [50.0, 0.0, 0.0]
+    let denom: [i32; 3] = [0i32, 10i32, 25i32]
+    let min_t: [i32; 3] = [0i32, 20i32, 30i32]
+
+    let out_s: [u32; 4] = [0u32; 4]
+    let out_sc: [f64; 4] = [0.0; 4]
+    // With base_tribute=20:
+    //   picks (0,0): trib=40, sc=2.0
+    //   picks (0,1): trib=30, sc=1.0 + 2.0*(30/10)=7.0
+    //   picks (0,2): trib=30, sc=1.0 + 5.0*(30/25)=6.0
+    //   picks (1,1): trib=20, sc=0.0 + 2.0*(20/10)+2.0*(20/10)=8.0
+    //   picks (1,2): trib=20 (<30 so 2 gives 0), sc=4.0
+    //   picks (2,2): trib=20 (<30), sc=0.0 (skipped by > 0.0 guard!)
+    let cnt = timeless_scan_top_seeds_tribute(
+        7u32, 0u32, 79u32, 120u32, nids, weights,
+        base_s, trib_s, inc_pct, denom, min_t, 20i32,
+        4i32, mut out_s, mut out_sc,
+    )
+    assert cnt == 4i32
+    // Verify descending score order with ascending seed tie-breaks and all positive.
+    for i in 0u64..4u64 {
+        assert out_sc[i] > 0.0
+    }
+    for i in 1u64..4u64 {
+        assert out_sc[i - 1u64] > out_sc[i]
+            || (out_sc[i - 1u64] == out_sc[i] && out_s[i - 1u64] < out_s[i])
+    }
+
+    // Verify invalid inputs return 0 cleanly.
+    let bad = timeless_scan_top_seeds_tribute(
+        7u32, 0u32, 79u32, 80u32, nids, weights,
+        base_s, trib_s, [0.0], denom, min_t, 20i32,
+        4i32, mut out_s, mut out_sc,
+    )
+    assert bad == 0i32
 }
 
 test "eval_seed and scan_top_seeds handle empty, truncated, and u32::MAX edge cases" {

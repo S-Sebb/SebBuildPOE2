@@ -1,0 +1,186 @@
+// Unit and live integration tests for sebbuild.poe_versions.
+namespace sebbuild.poe_versions
+
+priv fn find_repo_root() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let candidates = Vec.new<str>()
+    candidates.push(".")
+    candidates.push("..")
+    candidates.push("../..")
+    candidates.push("../../..")
+    candidates.push("../../../..")
+    for i in 0u64..candidates.len() {
+        let root = candidates[i]
+        let vpath = std.path.join(root, "VERSION")
+        if std.sys.Fs.exists(vpath)? {
+            return root.clone()
+        }
+    }
+    fail std.Malformed { at: 0u64 }
+}
+
+priv fn expect_semver_invalid(s: str) {
+    let ok = try {
+        let _v = parse_semver(s)?
+        true
+    } catch {
+        std.Malformed { .. } => false,
+    }
+    assert !ok
+}
+
+test "parse_semver valid and strict rejections" {
+    let v0 = parse_semver("0.0.0")?
+    assert v0.major == 0i64 && v0.minor == 0i64 && v0.patch == 0i64
+    assert SemVer.to_str(v0) == "0.0.0"
+
+    let v1 = parse_semver("0.1.0")?
+    assert v1.major == 0i64 && v1.minor == 1i64 && v1.patch == 0i64
+    assert SemVer.to_str(v1) == "0.1.0"
+
+    let v2 = parse_semver("1.12.345")?
+    assert v2.major == 1i64 && v2.minor == 12i64 && v2.patch == 345i64
+    assert SemVer.to_str(v2) == "1.12.345"
+
+    assert SemVer.lt(v0, v1)
+    assert SemVer.lt(v1, v2)
+    assert SemVer.gt(v2, v1)
+    assert SemVer.eq(v1, parse_semver("0.1.0")?)
+    assert SemVer.le(v1, v1)
+    assert SemVer.ge(v1, v0)
+
+    expect_semver_invalid("")
+    expect_semver_invalid("1.0")
+    expect_semver_invalid("1.0.0.0")
+    expect_semver_invalid("01.0.0")
+    expect_semver_invalid("1.02.0")
+    expect_semver_invalid("1.0.03")
+    expect_semver_invalid("v1.0.0")
+    expect_semver_invalid("1.0.0-alpha")
+    expect_semver_invalid("1.0.0 ")
+    expect_semver_invalid("-1.0.0")
+}
+
+test "format empty manifests text and json" {
+    let empty = Vec.new<BuildManifest>()
+    let txt = format_versions_text("0.1.0", empty.view_of())
+    assert txt == "SebBuildPOE2 v0.1.0\n"
+    let js = format_versions_json("0.1.0", empty.view_of())
+    assert js == "{\n  \"project_version\": \"0.1.0\",\n  \"builds\": []\n}\n"
+}
+
+test "live repo VERSION and builds manifests byte-exact formatting" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()?
+    let ver = get_project_version(root)?
+    assert ver == "0.1.0"
+
+    let manifests = list_build_manifests(root)?
+    assert manifests.len() == 2u64
+
+    let m0 = manifests[0]
+    assert m0.id == "chayula_dagger_en"
+    assert m0.display_name() == "Chayula Dagger"
+    assert m0.version == "1.0.0"
+    assert m0.game_version == "1.0"
+    assert m0.built_with_project_version == "0.1.0"
+    assert m0.language == "en"
+    assert m0.class_name == "Monk"
+    assert m0.ascendancy == "Acolyte of Chayula"
+    assert m0.stages_dir == "stages"
+    assert m0.pob2_dir == "pob2"
+    assert m0.stage_count == 10i64
+    assert m0.pob_link_key == "chayula_dagger"
+    assert m0.pob_link() == Option.Some("https://poe.ninja/poe2/pob/357e6")
+    assert m0.rel_path == "builds/chayula_dagger_en"
+
+    let m1 = manifests[1]
+    assert m1.id == "maa_sword_zh_tw"
+    assert m1.display_name() == "Master at Arms Sword"
+    assert m1.language == "zh-TW"
+    assert m1.class_name == "Duelist"
+    assert m1.ascendancy == "Master at Arms"
+    assert m1.pob_link_key == "maa_sword"
+    assert m1.pob_link() == Option.Some("https://poe.ninja/poe2/pob/348f4")
+    assert m1.rel_path == "builds/maa_sword_zh_tw"
+
+    // get_build_manifest lookup and traversal rejection
+    let fetched = get_build_manifest(root, "chayula_dagger_en")?
+    assert fetched.id == "chayula_dagger_en"
+    let bad_ok = try {
+        let _x = get_build_manifest(root, "../VERSION")?
+        true
+    } catch {
+        std.Malformed { .. } => false,
+        std.sys.IoError { .. } => false,
+        std.json.Bad { .. } => false,
+    }
+    assert !bad_ok
+
+    let expected_text = "SebBuildPOE2 v0.1.0\n\nBuilds:\n  chayula_dagger_en  v1.0.0  (PoE2 1.0, en)     builds/chayula_dagger_en\n  maa_sword_zh_tw    v1.0.0  (PoE2 1.0, zh-TW)  builds/maa_sword_zh_tw\n"
+    let got_text = format_versions_text(ver, manifests.view_of())
+    assert got_text == expected_text
+
+    let expected_json = "{\n  \"project_version\": \"0.1.0\",\n  \"builds\": [\n    {\n      \"id\": \"chayula_dagger_en\",\n      \"name\": \"Chayula Dagger\",\n      \"version\": \"1.0.0\",\n      \"game_version\": \"1.0\",\n      \"built_with_project_version\": \"0.1.0\",\n      \"language\": \"en\",\n      \"class\": \"Monk\",\n      \"ascendancy\": \"Acolyte of Chayula\",\n      \"stages_dir\": \"stages\",\n      \"pob2_dir\": \"pob2\",\n      \"stage_count\": 10,\n      \"pob_link_key\": \"chayula_dagger\",\n      \"pob_url\": \"https://poe.ninja/poe2/pob/357e6\",\n      \"path\": \"builds/chayula_dagger_en\"\n    },\n    {\n      \"id\": \"maa_sword_zh_tw\",\n      \"name\": \"Master at Arms Sword\",\n      \"version\": \"1.0.0\",\n      \"game_version\": \"1.0\",\n      \"built_with_project_version\": \"0.1.0\",\n      \"language\": \"zh-TW\",\n      \"class\": \"Duelist\",\n      \"ascendancy\": \"Master at Arms\",\n      \"stages_dir\": \"stages\",\n      \"pob2_dir\": \"pob2\",\n      \"stage_count\": 10,\n      \"pob_link_key\": \"maa_sword\",\n      \"pob_url\": \"https://poe.ninja/poe2/pob/348f4\",\n      \"path\": \"builds/maa_sword_zh_tw\"\n    }\n  ]\n}\n"
+    let got_json = format_versions_json(ver, manifests.view_of())
+    assert got_json == expected_json
+    }
+}
+
+test "parallel pure parsers" {
+    let meminfo = "MemTotal:       65536000 kB\nMemFree:         1024000 kB\nMemAvailable:   32768000 kB\n"
+    assert parse_proc_meminfo_avail_bytes(meminfo) == Option.Some(32768000u64 * 1024u64)
+
+    let meminfo_free_only = "MemFree: 2048 kB\n"
+    assert parse_proc_meminfo_avail_bytes(meminfo_free_only) == Option.Some(2048u64 * 1024u64)
+    assert parse_proc_meminfo_avail_bytes("MemTotal: 100 kB\n") is .None
+
+    assert parse_cgroup_v2_rel_path("0::/user.slice/app.scope\n") == Option.Some("/user.slice/app.scope")
+    assert parse_cgroup_v2_rel_path("12:memory:/legacy\n") is .None
+
+    assert parse_cgroup_v2_mem_max_bytes("max\n") is .None
+    assert parse_cgroup_v2_mem_max_bytes("4294967296\n") == Option.Some(4294967296u64)
+
+    assert parse_cgroup_cpu_quota_workers("max 100000\n") is .None
+    assert parse_cgroup_cpu_quota_workers("200000 100000\n") == Option.Some(2i32)
+    assert parse_cgroup_cpu_quota_workers("150000 100000\n") == Option.Some(2i32)
+    assert parse_cgroup_cpu_quota_workers("50000 100000\n") == Option.Some(1i32)
+
+    assert parse_cpu_list_count("0-3,6,8-9") == Option.Some(7i32)
+    assert parse_cpu_list_count("0") == Option.Some(1i32)
+    assert parse_cpu_list_count("") is .None
+
+    assert parse_positive_i32_env("8") == Option.Some(8i32)
+    assert parse_positive_i32_env("0") is .None
+    assert parse_positive_i32_env("-2") is .None
+    assert parse_positive_i32_env("abc") is .None
+}
+
+test "compute_max_workers capping matrix" {
+    assert DEFAULT_WORKER_CAP == 48i32
+    // Default cap bounds 96-core host with plenty of RAM
+    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(128.0)) == 48i32
+    // cgroup cpu.max caps auto workers
+    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.Some(6i32), Option.Some(128.0)) == 6i32
+    // RAM cap bounds workers (5.0 GiB * 0.8 = 4.0 GiB / 0.5 = 8 workers)
+    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(5.0)) == 8i32
+    // SEBBUILD_MAX_WORKERS caps auto workers
+    assert compute_max_workers(Option.None, Option.Some(4i32), DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(128.0)) == 4i32
+    // Explicit requested honors value up to cpu_cap and total_targets
+    assert compute_max_workers(Option.Some(12i32), Option.Some(2i32), DEFAULT_WORKER_CAP, 100i32, 96i32, Option.None, Option.Some(128.0)) == 12i32
+    assert compute_max_workers(Option.Some(12i32), Option.None, DEFAULT_WORKER_CAP, 5i32, 96i32, Option.None, Option.Some(128.0)) == 5i32
+    // cgroup cpu.max also bounds explicit request
+    assert compute_max_workers(Option.Some(16i32), Option.None, DEFAULT_WORKER_CAP, 100i32, 96i32, Option.Some(4i32), Option.Some(128.0)) == 4i32
+    // Minimum is always 1
+    assert compute_max_workers(Option.None, Option.None, DEFAULT_WORKER_CAP, 0i32, 0i32, Option.None, Option.Some(0.1)) == 1i32
+}
+
+test "live resolve_max_workers smoke test" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let w_one = resolve_max_workers(Option.None, DEFAULT_WORKER_CAP, 1i32)
+        assert w_one == 1i32
+        let w_many = resolve_max_workers(Option.None, DEFAULT_WORKER_CAP, 100i32)
+        assert w_many >= 1i32 && w_many <= DEFAULT_WORKER_CAP
+        let w_req = resolve_max_workers(Option.Some(2i32), DEFAULT_WORKER_CAP, 10i32)
+        assert w_req >= 1i32 && w_req <= 2i32
+    }
+}

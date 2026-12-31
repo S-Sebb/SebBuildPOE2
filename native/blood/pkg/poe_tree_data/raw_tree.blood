@@ -1,0 +1,536 @@
+// Fast streaming std.json.Cursor parser for PoE2 1.0+ `data/reference/tree-1.0.0.json`.
+namespace sebbuild.poe_tree_data
+
+@derive(Copy, Eq)
+pub struct OverridePair {
+    pub from_id: i32,
+    pub to_id: i32,
+}
+
+pub struct AscendancyDef {
+    pub id: str,
+    pub name: str,
+}
+
+pub struct ClassDef {
+    pub name: str,
+    pub base_str: i32,
+    pub base_dex: i32,
+    pub base_int: i32,
+    pub ascendancies: Vec<AscendancyDef>,
+    pub override_pairs: Vec<OverridePair>,
+}
+
+pub struct UnlockConstraint {
+    pub has_asc: bool,
+    pub ascendancy: str,
+    pub nodes: Vec<i32>,
+}
+
+pub struct RawTreeNode {
+    pub raw_id: i32,
+    pub name: str,
+    pub x: f64,
+    pub y: f64,
+    pub out_ids: Vec<i32>,
+    pub in_ids: Vec<i32>,
+    pub stats: Vec<str>,
+    pub recipe: Vec<str>,
+    pub ascendancy_id: str,
+    pub granted_skill_name: str,
+    pub is_mastery: bool,
+    pub is_only_image: bool,
+    pub is_notable: bool,
+    pub is_keystone: bool,
+    pub is_jewel_socket: bool,
+    pub is_generic_attribute: bool,
+    pub is_blighted: bool,
+    pub is_ascendancy_start: bool,
+    pub class_start_index: i32,
+    pub granted_passive_points: i32,
+    pub weapon_passive_points_granted: i32,
+    pub has_unlock: bool,
+    pub unlock: UnlockConstraint,
+}
+
+pub struct SkillOverrideNode {
+    pub raw_id: i32,
+    pub name: str,
+    pub stats: Vec<str>,
+    pub recipe: Vec<str>,
+    pub granted_skill_name: str,
+    pub is_notable: bool,
+    pub is_keystone: bool,
+    pub is_jewel_socket: bool,
+    pub is_generic_attribute: bool,
+    pub is_blighted: bool,
+}
+
+pub struct RawTreeData {
+    pub tree_name: str,
+    pub classes: Vec<ClassDef>,
+    pub nodes: Vec<RawTreeNode>,
+    pub id_to_raw_idx: std.Map<i32, i32>,
+    pub skill_overrides: Vec<SkillOverrideNode>,
+    pub override_to_idx: std.Map<i32, i32>,
+    pub min_x: f64,
+    pub min_y: f64,
+    pub max_x: f64,
+    pub max_y: f64,
+}
+
+// Parse ASCII decimal integer from raw bytes (returns -1 if empty or non-digit).
+fn parse_ascii_id_bytes(bs: [u8]) -> i32 {
+    let n = bs.len()
+    if n == 0u64 { return -1i32 }
+    let acc: i64 = 0i64
+    for i in 0u64..n {
+        let b = bs[i]
+        if b < 48u8 || b > 57u8 { return -1i32 }
+        acc = acc * 10i64 + (b - 48u8).to_i64()
+        if acc > 2147483647i64 { return -1i32 }
+    }
+    acc.to_i32()
+}
+
+fn parse_id_cursor(c: std.json.Cursor) -> i32 fails { std.json.Bad } {
+    let k = c.kind()?
+    match k {
+        .Number => c.as_i64()?.to_i32(),
+        .Str => {
+            let bs = c.as_str_raw()?
+            parse_ascii_id_bytes(bs)
+        }
+        _ => -1i32,
+    }
+}
+
+fn parse_id_array(c: std.json.Cursor) -> Vec<i32> fails { std.json.Bad } {
+    let out = Vec.new<i32>()
+    let it = c
+    while it.next_elem()? is .Some(elem) {
+        let id = parse_id_cursor(elem)?
+        if id >= 0i32 {
+            out.push(id)
+        }
+    }
+    out
+}
+
+fn parse_str_array(c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let out = Vec.new<str>()
+    let it = c
+    while it.next_elem()? is .Some(elem) {
+        let k = elem.kind()?
+        if k == .Str {
+            out.push(elem.as_str()?)
+        }
+    }
+    out
+}
+
+fn parse_granted_skill_name(c: std.json.Cursor) -> str fails { std.json.Bad } {
+    let k = c.kind()?
+    if k == .Str {
+        return c.as_str()?
+    }
+    if k != .Object {
+        return ""
+    }
+    let name_val = ""
+    let type_line = ""
+    let it = c
+    while it.next_field()? is .Some(f) {
+        if f.key_eq("typeLine") {
+            if f.value.kind()? == .Str {
+                type_line = f.value.as_str()?
+            }
+        } else if f.key_eq("name") {
+            if f.value.kind()? == .Str {
+                name_val = f.value.as_str()?
+            }
+        }
+    }
+    if type_line.len() > 0u64 { type_line } else { name_val }
+}
+
+fn parse_unlock_constraint(c: std.json.Cursor) -> UnlockConstraint fails { std.json.Bad } {
+    let has_asc = false
+    let asc = ""
+    let nodes = Vec.new<i32>()
+    let it = c
+    while it.next_field()? is .Some(f) {
+        if f.key_eq("ascendancy") {
+            if f.value.kind()? == .Str {
+                let s = f.value.as_str()?
+                if s.len() > 0u64 {
+                    has_asc = true
+                    asc = s
+                }
+            }
+        } else if f.key_eq("nodes") {
+            if f.value.kind()? == .Array {
+                nodes = parse_id_array(f.value)?
+            }
+        }
+    }
+    UnlockConstraint { has_asc, ascendancy: asc, nodes }
+}
+
+fn empty_unlock() -> UnlockConstraint {
+    UnlockConstraint { has_asc: false, ascendancy: "", nodes: Vec.new<i32>() }
+}
+
+fn parse_raw_node(raw_id: i32, c: std.json.Cursor) -> RawTreeNode fails { std.json.Bad } {
+    let name = ""
+    let x: f64 = 0.0
+    let y: f64 = 0.0
+    let out_ids = Vec.new<i32>()
+    let in_ids = Vec.new<i32>()
+    let stats = Vec.new<str>()
+    let recipe = Vec.new<str>()
+    let ascendancy_id = ""
+    let granted_skill_name = ""
+    let is_mastery = false
+    let is_only_image = false
+    let is_notable = false
+    let is_keystone = false
+    let is_jewel_socket = false
+    let is_generic_attribute = false
+    let is_blighted = false
+    let is_ascendancy_start = false
+    let class_start_index = -1i32
+    let granted_passive_points = 0i32
+    let weapon_passive_points_granted = 0i32
+    let has_unlock = false
+    let unlock = empty_unlock()
+
+    let it = c
+    while it.next_field()? is .Some(f) {
+        if f.key_eq("name") {
+            if f.value.kind()? == .Str { name = f.value.as_str()? }
+        } else if f.key_eq("x") {
+            if f.value.kind()? == .Number { x = f.value.as_f64()? }
+        } else if f.key_eq("y") {
+            if f.value.kind()? == .Number { y = f.value.as_f64()? }
+        } else if f.key_eq("out") {
+            if f.value.kind()? == .Array { out_ids = parse_id_array(f.value)? }
+        } else if f.key_eq("in") {
+            if f.value.kind()? == .Array { in_ids = parse_id_array(f.value)? }
+        } else if f.key_eq("stats") {
+            if f.value.kind()? == .Array { stats = parse_str_array(f.value)? }
+        } else if f.key_eq("recipe") {
+            if f.value.kind()? == .Array { recipe = parse_str_array(f.value)? }
+        } else if f.key_eq("ascendancyId") {
+            if f.value.kind()? == .Str { ascendancy_id = f.value.as_str()? }
+        } else if f.key_eq("grantedSkill") {
+            granted_skill_name = parse_granted_skill_name(f.value)?
+        } else if f.key_eq("isMastery") {
+            if f.value.kind()? == .Bool { is_mastery = f.value.as_bool()? }
+        } else if f.key_eq("isOnlyImage") {
+            if f.value.kind()? == .Bool { is_only_image = f.value.as_bool()? }
+        } else if f.key_eq("isNotable") {
+            if f.value.kind()? == .Bool { is_notable = f.value.as_bool()? }
+        } else if f.key_eq("isKeystone") {
+            if f.value.kind()? == .Bool { is_keystone = f.value.as_bool()? }
+        } else if f.key_eq("isJewelSocket") {
+            if f.value.kind()? == .Bool { is_jewel_socket = f.value.as_bool()? }
+        } else if f.key_eq("isGenericAttribute") {
+            if f.value.kind()? == .Bool { is_generic_attribute = f.value.as_bool()? }
+        } else if f.key_eq("isBlighted") {
+            if f.value.kind()? == .Bool { is_blighted = f.value.as_bool()? }
+        } else if f.key_eq("isAscendancyStart") {
+            if f.value.kind()? == .Bool { is_ascendancy_start = f.value.as_bool()? }
+        } else if f.key_eq("classStartIndex") {
+            if f.value.kind()? == .Number { class_start_index = f.value.as_i64()?.to_i32() }
+        } else if f.key_eq("grantedPassivePoints") {
+            if f.value.kind()? == .Number { granted_passive_points = f.value.as_i64()?.to_i32() }
+        } else if f.key_eq("weaponPassivePointsGranted") {
+            if f.value.kind()? == .Number { weapon_passive_points_granted = f.value.as_i64()?.to_i32() }
+        } else if f.key_eq("unlockConstraint") {
+            if f.value.kind()? == .Object {
+                has_unlock = true
+                unlock = parse_unlock_constraint(f.value)?
+            }
+        }
+    }
+
+    RawTreeNode {
+        raw_id,
+        name,
+        x,
+        y,
+        out_ids,
+        in_ids,
+        stats,
+        recipe,
+        ascendancy_id,
+        granted_skill_name,
+        is_mastery,
+        is_only_image,
+        is_notable,
+        is_keystone,
+        is_jewel_socket,
+        is_generic_attribute,
+        is_blighted,
+        is_ascendancy_start,
+        class_start_index,
+        granted_passive_points,
+        weapon_passive_points_granted,
+        has_unlock,
+        unlock,
+    }
+}
+
+fn parse_skill_override(raw_id: i32, c: std.json.Cursor) -> SkillOverrideNode fails { std.json.Bad } {
+    let name = ""
+    let stats = Vec.new<str>()
+    let recipe = Vec.new<str>()
+    let granted_skill_name = ""
+    let is_notable = false
+    let is_keystone = false
+    let is_jewel_socket = false
+    let is_generic_attribute = false
+    let is_blighted = false
+
+    let it = c
+    while it.next_field()? is .Some(f) {
+        if f.key_eq("name") {
+            if f.value.kind()? == .Str { name = f.value.as_str()? }
+        } else if f.key_eq("stats") {
+            if f.value.kind()? == .Array { stats = parse_str_array(f.value)? }
+        } else if f.key_eq("recipe") {
+            if f.value.kind()? == .Array { recipe = parse_str_array(f.value)? }
+        } else if f.key_eq("grantedSkill") {
+            granted_skill_name = parse_granted_skill_name(f.value)?
+        } else if f.key_eq("isNotable") {
+            if f.value.kind()? == .Bool { is_notable = f.value.as_bool()? }
+        } else if f.key_eq("isKeystone") {
+            if f.value.kind()? == .Bool { is_keystone = f.value.as_bool()? }
+        } else if f.key_eq("isJewelSocket") {
+            if f.value.kind()? == .Bool { is_jewel_socket = f.value.as_bool()? }
+        } else if f.key_eq("isGenericAttribute") {
+            if f.value.kind()? == .Bool { is_generic_attribute = f.value.as_bool()? }
+        } else if f.key_eq("isBlighted") {
+            if f.value.kind()? == .Bool { is_blighted = f.value.as_bool()? }
+        }
+    }
+
+    SkillOverrideNode {
+        raw_id,
+        name,
+        stats,
+        recipe,
+        granted_skill_name,
+        is_notable,
+        is_keystone,
+        is_jewel_socket,
+        is_generic_attribute,
+        is_blighted,
+    }
+}
+
+fn parse_ascendancies(c: std.json.Cursor) -> Vec<AscendancyDef> fails { std.json.Bad } {
+    let out = Vec.new<AscendancyDef>()
+    let it = c
+    while it.next_elem()? is .Some(elem) {
+        if elem.kind()? == .Object {
+            let id = ""
+            let name = ""
+            let fi = elem
+            while fi.next_field()? is .Some(f) {
+                if f.key_eq("id") {
+                    if f.value.kind()? == .Str { id = f.value.as_str()? }
+                } else if f.key_eq("name") {
+                    if f.value.kind()? == .Str { name = f.value.as_str()? }
+                }
+            }
+            out.push(AscendancyDef { id, name })
+        }
+    }
+    out
+}
+
+fn parse_override_pairs(c: std.json.Cursor) -> Vec<OverridePair> fails { std.json.Bad } {
+    let out = Vec.new<OverridePair>()
+    let k = c.kind()?
+    if k == .Object {
+        let it = c
+        while it.next_field()? is .Some(f) {
+            let from_id = parse_ascii_id_bytes(f.key_raw)
+            let to_id = parse_id_cursor(f.value)?
+            if from_id >= 0i32 && to_id >= 0i32 {
+                out.push(OverridePair { from_id, to_id })
+            }
+        }
+    } else if k == .Array {
+        let it = c
+        while it.next_elem()? is .Some(elem) {
+            if elem.kind()? == .Object {
+                let from_id = -1i32
+                let to_id = -1i32
+                let fi = elem
+                while fi.next_field()? is .Some(f) {
+                    if f.key_eq("from") || f.key_eq("node") {
+                        from_id = parse_id_cursor(f.value)?
+                    } else if f.key_eq("to") || f.key_eq("override") {
+                        to_id = parse_id_cursor(f.value)?
+                    }
+                }
+                if from_id >= 0i32 && to_id >= 0i32 {
+                    out.push(OverridePair { from_id, to_id })
+                }
+            }
+        }
+    }
+    out
+}
+
+fn parse_class_def(c: std.json.Cursor) -> ClassDef fails { std.json.Bad } {
+    let name = ""
+    let base_str = 0i32
+    let base_dex = 0i32
+    let base_int = 0i32
+    let ascendancies = Vec.new<AscendancyDef>()
+    let override_pairs = Vec.new<OverridePair>()
+
+    let it = c
+    while it.next_field()? is .Some(f) {
+        if f.key_eq("name") {
+            if f.value.kind()? == .Str { name = f.value.as_str()? }
+        } else if f.key_eq("base_str") {
+            if f.value.kind()? == .Number { base_str = f.value.as_i64()?.to_i32() }
+        } else if f.key_eq("base_dex") {
+            if f.value.kind()? == .Number { base_dex = f.value.as_i64()?.to_i32() }
+        } else if f.key_eq("base_int") {
+            if f.value.kind()? == .Number { base_int = f.value.as_i64()?.to_i32() }
+        } else if f.key_eq("ascendancies") {
+            if f.value.kind()? == .Array { ascendancies = parse_ascendancies(f.value)? }
+        } else if f.key_eq("overridePairs") {
+            override_pairs = parse_override_pairs(f.value)?
+        }
+    }
+
+    ClassDef { name, base_str, base_dex, base_int, ascendancies, override_pairs }
+}
+
+pub fn parse_raw_tree_bytes(src: [u8]) -> RawTreeData fails { std.json.Bad } {
+    let tree_name = ""
+    let classes = Vec.with_capacity<ClassDef>(16u64)
+    let nodes = Vec.with_capacity<RawTreeNode>(5648u64)
+    let id_to_raw_idx = std.Map.with_capacity<i32, i32>(6144u64)
+    let skill_overrides = Vec.with_capacity<SkillOverrideNode>(360u64)
+    let override_to_idx = std.Map.with_capacity<i32, i32>(512u64)
+    let min_x: f64 = 0.0
+    let min_y: f64 = 0.0
+    let max_x: f64 = 0.0
+    let max_y: f64 = 0.0
+
+    let root = std.json.Cursor.new(src)
+    while root.next_field()? is .Some(f) {
+        if f.key_eq("tree") {
+            if f.value.kind()? == .Str { tree_name = f.value.as_str()? }
+        } else if f.key_eq("min_x") {
+            if f.value.kind()? == .Number { min_x = f.value.as_f64()? }
+        } else if f.key_eq("min_y") {
+            if f.value.kind()? == .Number { min_y = f.value.as_f64()? }
+        } else if f.key_eq("max_x") {
+            if f.value.kind()? == .Number { max_x = f.value.as_f64()? }
+        } else if f.key_eq("max_y") {
+            if f.value.kind()? == .Number { max_y = f.value.as_f64()? }
+        } else if f.key_eq("classes") {
+            if f.value.kind()? == .Array {
+                let ci = f.value
+                while ci.next_elem()? is .Some(ce) {
+                    if ce.kind()? == .Object {
+                        classes.push(parse_class_def(ce)?)
+                    }
+                }
+            }
+        } else if f.key_eq("nodes") {
+            if f.value.kind()? == .Object {
+                let ni = f.value
+                while ni.next_field()? is .Some(nf) {
+                    if nf.value.kind()? == .Object {
+                        let raw_id = parse_ascii_id_bytes(nf.key_raw)
+                        let node = parse_raw_node(raw_id, nf.value)?
+                        let idx = nodes.len().to_i32()
+                        if raw_id >= 0i32 {
+                            id_to_raw_idx.insert(raw_id, idx)
+                        }
+                        nodes.push(move node)
+                    }
+                }
+            }
+        } else if f.key_eq("skillOverrides") {
+            if f.value.kind()? == .Object {
+                let oi = f.value
+                while oi.next_field()? is .Some(of) {
+                    if of.value.kind()? == .Object {
+                        let raw_id = parse_ascii_id_bytes(of.key_raw)
+                        let ov = parse_skill_override(raw_id, of.value)?
+                        let idx = skill_overrides.len().to_i32()
+                        if raw_id >= 0i32 {
+                            override_to_idx.insert(raw_id, idx)
+                        }
+                        skill_overrides.push(move ov)
+                    }
+                }
+            }
+        }
+    }
+
+    RawTreeData {
+        tree_name,
+        classes,
+        nodes,
+        id_to_raw_idx,
+        skill_overrides,
+        override_to_idx,
+        min_x,
+        min_y,
+        max_x,
+        max_y,
+    }
+}
+
+pub fn load_raw_tree(path: str) -> RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let bytes = std.sys.Fs.read(path)?
+    parse_raw_tree_bytes(bytes.view_of())?
+}
+
+pub fn find_class_idx(raw: RawTreeData, class_name: str) -> Option<i32> {
+    let n = raw.classes.len()
+    for i in 0u64..n {
+        if raw.classes[i].name == class_name {
+            return .Some(i.to_i32())
+        }
+    }
+    .None
+}
+
+pub fn class_base_attrs(raw: RawTreeData, class_name: str) -> (i32, i32, i32) {
+    match find_class_idx(raw, class_name) {
+        .Some(ci) => {
+            let c = raw.classes[ci.to_u64()]
+            (c.base_str, c.base_dex, c.base_int)
+        }
+        .None => (0i32, 0i32, 0i32),
+    }
+}
+
+pub fn class_start_node_id(class_name: str) -> i32 {
+    match class_name {
+        "Warrior" => 47175i32,
+        "Ranger" => 50459i32,
+        "Witch" => 54447i32,
+        "Mercenary" => 50986i32,
+        "Duelist" => 50986i32,
+        "Monk" => 44683i32,
+        "Shadow" => 44683i32,
+        "Huntress" => 50459i32,
+        "Sorceress" => 54447i32,
+        "Druid" => 61525i32,
+        _ => -1i32,
+    }
+}

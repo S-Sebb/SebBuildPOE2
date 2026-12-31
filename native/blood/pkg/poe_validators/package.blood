@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_validators"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "sebbuild.poe_types" },
+        Dep { name: "sebbuild.tree_engine" },
+    ]
+    caps: []
+}

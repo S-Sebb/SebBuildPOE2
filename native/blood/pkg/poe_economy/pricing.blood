@@ -1,0 +1,1153 @@
+// Pure-Blood pricing engine for sebbuild.poe_economy.
+// Exact port of src/sebbuild_poe2/core/economy.py with fixes:
+//   - W09 Bug #5: ItemCost carries sebbuild.poe_types.PriceSource (Live/Table/Fallback/Unknown)
+//   - W09 Bug #6: TimeLost jewel fallback respects sebbuild.poe_types.StageTier
+namespace sebbuild.poe_economy
+
+@derive(Copy, Eq, Show)
+pub struct ItemCost {
+    pub div: f64,
+    pub source: sebbuild.poe_types.PriceSource,
+}
+
+pub struct SlotCost {
+    pub slot: str,
+    pub div: f64,
+    pub source: sebbuild.poe_types.PriceSource,
+}
+
+pub struct BuildCostBreakdown {
+    pub rares_div: f64,
+    pub uniques_div: f64,
+    pub special_mods_div: f64,
+    pub socketables_div: f64,
+    pub lineage_div: f64,
+    pub jewels_div: f64,
+    pub anoint_div: f64,
+    pub total_div: f64,
+    pub budget_cap_div: Option<f64>,
+    pub per_slot_cap_div: Option<f64>,
+    pub per_slot_div: Vec<SlotCost>,
+    pub itemized_notes: Vec<str>,
+    pub violations: Vec<str>,
+    pub unknown_price_count: i32,
+}
+
+pub fn round4(x: f64) -> f64 {
+    if !std.f64.is_finite(x) {
+        return 0.0
+    }
+    sebbuild.poe_types.lua_round_dec(x, 4i32)
+}
+
+pub fn tier_per_slot_cap_div(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
+    match tier {
+        .Campaign => .Some(0.25),
+        .Early => .Some(1.5),
+        .Mid => .Some(4.5),
+        .Late => .Some(20.0),
+        .Chase => .None,
+    }
+}
+
+pub fn tier_total_build_cap_div(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
+    match tier {
+        .Campaign => .Some(0.5),
+        .Early => .Some(5.0),
+        .Mid => .Some(10.0),
+        .Late => .Some(40.0),
+        .Chase => .None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Item class & weight-key helpers
+// ---------------------------------------------------------------------------
+
+pub fn item_class_from_slot(slot: sebbuild.poe_types.ItemSlot) -> str {
+    match slot {
+        .Weapon1 | .Weapon2 | .Weapon3 => "One Hand Swords",
+        .Offhand1 | .Offhand2 | .Offhand3 => "Shields",
+        .Body => "Body Armours",
+        .Helmet => "Helmets",
+        .Gloves => "Gloves",
+        .Boots => "Boots",
+        .Amulet => "Amulets",
+        .Ring1 | .Ring2 => "Rings",
+        .Belt => "Belts",
+        .LifeFlask1 => "Life Flasks",
+        .ManaFlask1 => "Mana Flasks",
+        .Charm1 | .Charm2 | .Charm3 => "Charms",
+    }
+}
+
+pub fn is_weapon_class(item_class: str) -> bool {
+    let ic = sebbuild.poe_types.norm_key(item_class)
+    ic == "bows" || ic == "crossbows" || ic == "quarterstaves" || ic == "staves" ||
+    ic == "wands" || ic == "sceptres" || ic == "daggers" || ic == "claws" ||
+    ic == "flails" || ic == "spears" || ic == "talismans" ||
+    ic == "one hand swords" || ic == "two hand swords" ||
+    ic == "one hand axes" || ic == "two hand axes" ||
+    ic == "one hand maces" || ic == "two hand maces" ||
+    ic == "warstaff" || ic == "weapon" || ic == "one_hand_weapon" || ic == "two_hand_weapon"
+}
+
+pub fn is_flask_or_charm_class(item_class: str) -> bool {
+    let ic = sebbuild.poe_types.norm_key(item_class)
+    ic == "life flasks" || ic == "mana flasks" || ic == "utility flasks" || ic == "charms" || ic == "flasks"
+}
+
+fn weight_keys_for_item_class(item_class: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let ic = sebbuild.poe_types.norm_key(item_class)
+    if ic == "body armours" || ic == "body_armour" {
+        out.push("body_armour")
+        out.push("armour")
+    } else if ic == "helmets" || ic == "helmet" {
+        out.push("helmet")
+        out.push("armour")
+    } else if ic == "gloves" {
+        out.push("gloves")
+        out.push("armour")
+    } else if ic == "boots" {
+        out.push("boots")
+        out.push("armour")
+    } else if ic == "shields" || ic == "tower shields" || ic == "targes" || ic == "crest shields" || ic == "shield" {
+        out.push("shield")
+        out.push("armour")
+    } else if ic == "bucklers" || ic == "buckler" {
+        out.push("buckler")
+        out.push("shield")
+        out.push("armour")
+    } else if ic == "foci" || ic == "focus" {
+        out.push("focus")
+        out.push("armour")
+    } else if ic == "amulets" || ic == "amulet" {
+        out.push("amulet")
+    } else if ic == "rings" || ic == "ring" {
+        out.push("ring")
+    } else if ic == "belts" || ic == "belt" {
+        out.push("belt")
+    } else if ic == "quivers" || ic == "quiver" {
+        out.push("quiver")
+    } else if ic == "bows" || ic == "bow" {
+        out.push("bow")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "crossbows" || ic == "crossbow" {
+        out.push("crossbow")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "quarterstaves" || ic == "warstaff" {
+        out.push("warstaff")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "staves" || ic == "staff" {
+        out.push("staff")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "wands" || ic == "wand" {
+        out.push("wand")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "sceptres" || ic == "sceptre" {
+        out.push("sceptre")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "daggers" || ic == "dagger" {
+        out.push("dagger")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "claws" || ic == "claw" {
+        out.push("claw")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "flails" || ic == "flail" {
+        out.push("flail")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "spears" || ic == "spear" {
+        out.push("spear")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "talismans" || ic == "talisman" {
+        out.push("talisman")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "one hand swords" {
+        out.push("sword")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "two hand swords" {
+        out.push("sword")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "one hand axes" {
+        out.push("axe")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "two hand axes" {
+        out.push("axe")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "one hand maces" {
+        out.push("mace")
+        out.push("one_hand_weapon")
+        out.push("weapon")
+    } else if ic == "two hand maces" {
+        out.push("mace")
+        out.push("two_hand_weapon")
+        out.push("weapon")
+    } else if ic == "jewels" || ic == "jewel" {
+        out.push("jewel")
+    }
+    out
+}
+
+fn str_vec_contains(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    false
+}
+
+fn is_high_value_corrupt_line(low_line: str) -> bool {
+    low_line.contains("additional socket") ||
+    low_line.contains("level of all") ||
+    low_line.contains("spirit") ||
+    (low_line.contains("maximum ") && low_line.contains("resistance")) ||
+    low_line.contains("critical")
+}
+
+fn clamp_f64_p(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo { lo } else if x > hi { hi } else { x }
+}
+
+// ---------------------------------------------------------------------------
+// Vaal Corruption Pricing
+// ---------------------------------------------------------------------------
+
+pub fn estimate_corrupted_item_cost_div(
+    db: EconomyDb,
+    base_price_div: f64,
+    item_class: str,
+    corrupted_lines: [str],
+) -> (f64, f64) {
+    if !std.f64.is_finite(base_price_div) {
+        return (0.0, 0.0)
+    }
+    let base: f64 = if base_price_div > 0.0 { base_price_div } else { 0.0 }
+    if corrupted_lines.len() == 0u64 {
+        return (round4(base), 0.0)
+    }
+
+    let wkeys = weight_keys_for_item_class(item_class)
+    let norm_inputs = Vec.new<str>()
+    let high_value = false
+    for ln in corrupted_lines {
+        let t = ln.trim()
+        if t.len() > 0u64 {
+            let nl = normalize_mod_line(t)
+            norm_inputs.push(nl)
+            if is_high_value_corrupt_line(sebbuild.poe_types.norm_key(t)) {
+                high_value = true
+            }
+        }
+    }
+    if norm_inputs.len() == 0u64 {
+        return (round4(base), 0.0)
+    }
+
+    let pool_weight_sum: f64 = 0.0
+    let target_weight: f64 = 0.0
+    let matched_target = false
+
+    for entry in db.corrupted_implicits {
+        let wk_len = entry.weight_keys.len()
+        let wv_len = entry.weight_vals.len()
+        let pair_len = if wk_len < wv_len { wk_len } else { wv_len }
+        let entry_w: f64 = 0.0
+        let in_pool = false
+        for i in 0u64..pair_len {
+            let k = entry.weight_keys[i]
+            let v = entry.weight_vals[i]
+            if v > 0.0 && str_vec_contains(wkeys.view_of(), k) {
+                if v > entry_w {
+                    entry_w = v
+                }
+                in_pool = true
+            }
+        }
+        if in_pool {
+            pool_weight_sum = pool_weight_sum + entry_w
+            let hit = for el in entry.norm_lines {
+                if str_vec_contains(norm_inputs.view_of(), el) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if hit {
+                if entry_w > target_weight {
+                    target_weight = entry_w
+                }
+                matched_target = true
+            }
+        }
+    }
+
+    let corrupt_mult: f64 = if wkeys.len() == 0u64 || pool_weight_sum <= 0.0 || !matched_target || target_weight <= 0.0 {
+        1.45
+    } else {
+        let expected_odds: f64 = 4.0 * (pool_weight_sum / target_weight)
+        let eff_odds: f64 = if expected_odds < 4.0 { 4.0 } else { expected_odds }
+        clamp_f64_p(1.2 + 0.01 * eff_odds, 1.35, 2.0)
+    }
+
+    let min_floor: f64 = if high_value {
+        let m = corrupt_mult * 1.2
+        corrupt_mult = if m > 2.4 { 2.4 } else { m }
+        2.0
+    } else {
+        1.5
+    }
+
+    let a = base * corrupt_mult
+    let b = base + min_floor
+    let total: f64 = if a > b { a } else { b }
+    (round4(total), round4(total - base))
+}
+
+// ---------------------------------------------------------------------------
+// Rare Affix Classification & Pricing
+// ---------------------------------------------------------------------------
+
+fn parse_leading_number_before(low: str, needle: str) -> f64 {
+    let total: f64 = 0.0
+    let start = 0u64
+    let n = low.len()
+    let m = needle.len()
+    while start + m <= n {
+        let pos = try { low.find_from(needle, start)? } catch { std.NotFound { .. } => n }
+        if pos >= n {
+            break
+        }
+        // Walk backwards skipping optional spaces to collect digits and '.'
+        let end = pos
+        while end > 0u64 && low.byte(end - 1u64) == 32u8 {
+            end = end - 1u64
+        }
+        let beg = end
+        while beg > 0u64 {
+            let b = low.byte(beg - 1u64)
+            if (b >= 48u8 && b <= 57u8) || b == 46u8 {
+                beg = beg - 1u64
+            } else {
+                break
+            }
+        }
+        if beg < end {
+            let num_str = low[beg..end]
+            let parsed: f64 = try { std.num.parse_f64(num_str)? } catch { std.Malformed { .. } => 0.0 }
+            total = total + parsed
+        }
+        start = pos + m
+    }
+    total
+}
+
+fn has_skill_level_mod(low: str) -> bool {
+    low.contains("to level of all") || (low.contains("level of all ") && low.contains("skills"))
+}
+
+fn has_spirit_mod(low: str) -> bool {
+    low.contains("to spirit") || low.contains(" spirit")
+}
+
+fn has_flat_damage_mod(low: str) -> bool {
+    low.contains("adds ") && (
+        low.contains("physical damage") ||
+        low.contains("fire damage") ||
+        low.contains("cold damage") ||
+        low.contains("lightning damage") ||
+        low.contains("chaos damage")
+    )
+}
+
+fn has_speed_mod(low: str) -> bool {
+    low.contains("increased attack speed") ||
+    low.contains("increased cast speed") ||
+    low.contains("increased skill speed")
+}
+
+fn has_life_es_mod(low: str) -> bool {
+    low.contains("maximum life") || low.contains("maximum energy shield")
+}
+
+fn has_def_core_mod(low: str) -> bool {
+    has_life_es_mod(low) ||
+    low.contains("armour") ||
+    low.contains("evasion") ||
+    low.contains("energy shield")
+}
+
+// Classify a rare affix into bucket code: 2 = premium, 1 = core, 0 = standard.
+// Returns (bucket, is_local_weapon_dps).
+fn classify_rare_affix(text: str, is_weapon: bool) -> (i32, bool) {
+    let low = collapse_ws(sebbuild.poe_types.norm_key(text))
+    let is_skill = has_skill_level_mod(low)
+    let is_spirit = has_spirit_mod(low)
+    let has_local_phys_pct = low.contains("% increased physical damage")
+    let has_acc = low.contains("accuracy rating")
+    let has_crit_chance = low.contains("critical hit chance")
+    let has_crit_bonus = low.contains("critical damage bonus")
+    let has_flat_dmg = has_flat_damage_mod(low)
+    let has_speed = has_speed_mod(low)
+
+    let is_local_dps = is_weapon && (has_local_phys_pct || has_flat_dmg || has_speed || has_crit_chance || is_skill)
+
+    if is_skill || is_spirit || low.contains("additional charm slot") {
+        return (2i32, is_local_dps)
+    }
+
+    if parse_leading_number_before(low, "% increased movement speed") >= 25.0 {
+        return (2i32, is_local_dps)
+    }
+
+    if parse_leading_number_before(low, "% increased rarity of items found") >= 18.0 {
+        return (2i32, is_local_dps)
+    }
+
+    if is_weapon {
+        if has_local_phys_pct && has_acc {
+            return (2i32, true)
+        }
+        if has_local_phys_pct && parse_leading_number_before(low, "% increased physical damage") >= 130.0 {
+            return (2i32, true)
+        }
+        if has_crit_chance {
+            return (2i32, true)
+        }
+    }
+
+    if parse_leading_number_before(low, "% to all elemental resistances") >= 12.0 {
+        return (2i32, is_local_dps)
+    }
+
+    if has_flat_dmg ||
+       has_speed ||
+       has_crit_bonus ||
+       has_crit_chance ||
+       has_acc ||
+       has_local_phys_pct ||
+       has_def_core_mod(low) ||
+       low.contains("to chaos resistance") ||
+       low.contains("mana regeneration") ||
+       (low.contains("leech") && (low.contains("as life") || low.contains("as mana"))) ||
+       low.contains("to all attributes") ||
+       low.contains("block chance") ||
+       (low.contains("quality of ") && low.contains("gems")) ||
+       low.contains("area of effect") {
+        return (1i32, is_local_dps)
+    }
+
+    (0i32, false)
+}
+
+fn is_special_corrupt_ess_name(fk: str) -> bool {
+    fk == "bloodbound essence" ||
+    fk == "essence of delirium" ||
+    fk == "essence of horror" ||
+    fk == "essence of hysteria" ||
+    fk == "essence of insanity" ||
+    fk == "essence of the abyss"
+}
+
+fn essence_tier_cost(db: EconomyDb, mod_name: str, level: i32, tier: sebbuild.poe_types.StageTier) -> (f64, bool) {
+    let low = sebbuild.poe_types.norm_key(mod_name)
+    let is_high = false
+    let tier_key = "regular"
+    if low.contains("corrupt") || is_special_corrupt_ess_name(low) {
+        tier_key = "corrupt"
+        is_high = true
+    } else if low.contains("perfect") {
+        tier_key = "perfect"
+        is_high = true
+    } else if low.contains("greater") {
+        tier_key = "greater"
+        is_high = true
+    } else if low.contains("lesser") {
+        tier_key = "lesser"
+    } else if low.contains("regular") || low.starts_with("essence of ") {
+        tier_key = "regular"
+    } else if tier == .Chase || level >= 75i32 {
+        tier_key = "perfect"
+        is_high = true
+    } else if level >= 55i32 {
+        tier_key = "greater"
+        is_high = true
+    } else {
+        tier_key = "regular"
+    }
+
+    if low.len() > 0u64 {
+        if db.essence_prices.lookup(low) is .Some(p) {
+            return (p, is_high)
+        }
+    }
+    if db.essence_medians.lookup(tier_key) is .Some(mp) {
+        return (mp, is_high)
+    }
+
+    let fb: f64 = match tier_key {
+        "corrupt" => 4.5,
+        "perfect" => 2.5,
+        "greater" => 0.75,
+        "lesser" => 0.05,
+        _ => 0.15,
+    }
+    (fb, is_high)
+}
+
+fn affix_pts(bucket: i32, affix_tier: i32) -> f64 {
+    if bucket == 2i32 {
+        match affix_tier {
+            1i32 => 2.6,
+            2i32 => 1.5,
+            3i32 => 0.75,
+            _ => 0.35,
+        }
+    } else if bucket == 1i32 {
+        match affix_tier {
+            1i32 => 1.5,
+            2i32 => 0.85,
+            3i32 => 0.40,
+            _ => 0.18,
+        }
+    } else {
+        match affix_tier {
+            1i32 => 0.55,
+            2i32 => 0.30,
+            3i32 => 0.14,
+            _ => 0.06,
+        }
+    }
+}
+
+fn synergy_mult_for(n_syn: i32) -> f64 {
+    if n_syn <= 1i32 { 1.0 }
+    else if n_syn == 2i32 { 1.25 }
+    else if n_syn == 3i32 { 1.75 }
+    else if n_syn == 4i32 { 2.75 }
+    else if n_syn == 5i32 { 4.6 }
+    else { 7.5 }
+}
+
+fn t1_mult_for(n_t1: i32) -> f64 {
+    if n_t1 <= 0i32 { 1.0 }
+    else if n_t1 == 1i32 { 1.85 }
+    else if n_t1 == 2i32 { 3.4 }
+    else { 6.0 }
+}
+
+// Return (total_rare_div, special_mod_surcharge_div).
+pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> (f64, f64) {
+    if tier == .Campaign || item.rarity == .Normal {
+        return (0.0, 0.0)
+    }
+
+    let item_class = item_class_from_slot(item.slot)
+    if is_flask_or_charm_class(item_class) && item.rarity == .Magic {
+        let n_fc = item.affixes.len()
+        if n_fc == 0u64 {
+            return (0.0, 0.0)
+        }
+        let val: f64 = if n_fc == 1u64 {
+            match tier {
+                .Early => 0.005,
+                .Mid => 0.015,
+                .Late => 0.05,
+                .Chase => 0.125,
+                .Campaign => 0.0,
+            }
+        } else {
+            match tier {
+                .Early => 0.01,
+                .Mid => 0.03,
+                .Late => 0.10,
+                .Chase => 0.25,
+                .Campaign => 0.0,
+            }
+        }
+        return (val, 0.0)
+    }
+
+    let is_weapon = is_weapon_class(item_class)
+    let is_amulet = item.slot == .Amulet
+    let is_boots = item.slot == .Boots
+
+    let des_core: f64 = db.desecrated_core_div
+    let des_prem: f64 = db.desecrated_premium_div
+    let pres_overhead: f64 = if db.has_live_essences { 0.35 } else { 1.0 }
+    let des_cost: f64 = 0.0
+    let ess_cost: f64 = 0.0
+    let has_high_ess = false
+    let total_syn_incl_special = 0i32
+
+    let base_natural: f64 = if tier == .Early || tier == .Mid {
+        let n_aff = 0i32
+        let n_t2 = 0i32
+        for a in item.affixes {
+            let (bucket, _) = classify_rare_affix(a.text, is_weapon)
+            if bucket >= 1i32 {
+                total_syn_incl_special = total_syn_incl_special + 1i32
+            }
+            if a.is_desecrated {
+                des_cost = des_cost + (if bucket == 2i32 { des_prem } else { des_core })
+            }
+            if a.is_essence {
+                let (ec, is_hi) = essence_tier_cost(db, a.mod_name, a.level, tier)
+                ess_cost = ess_cost + ec
+                if is_hi { has_high_ess = true }
+            }
+            if !a.is_desecrated && !a.is_essence {
+                n_aff = n_aff + 1i32
+                if a.affix_tier <= 2i32 {
+                    n_t2 = n_t2 + 1i32
+                }
+            }
+        }
+        if ess_cost > 0.0 && has_high_ess && total_syn_incl_special >= 4i32 {
+            ess_cost = ess_cost + pres_overhead
+        }
+        if tier == .Early {
+            0.02 + 0.015 * n_aff.to_f64() + 0.025 * n_t2.to_f64()
+        } else {
+            0.04 + 0.025 * n_aff.to_f64() + 0.04 * n_t2.to_f64()
+        }
+    } else {
+        // Late / Chase mod-combo synergy pricer
+        let base_pts_sum: f64 = 0.0
+        let n_syn_all = 0i32
+        let n_t1_all = 0i32
+        let local_dps_count = 0i32
+        let has_amu_skills = false
+        let has_amu_partner = false
+        let has_boots_ms = false
+        let has_boots_life_es = false
+        let has_boots_rarity = false
+        let n_core_all = 0i32
+
+        for a in item.affixes {
+            let (bucket, is_local_dps) = classify_rare_affix(a.text, is_weapon)
+            if bucket >= 1i32 {
+                total_syn_incl_special = total_syn_incl_special + 1i32
+            }
+            if a.is_desecrated {
+                des_cost = des_cost + (if bucket == 2i32 { des_prem } else { des_core })
+            }
+            if a.is_essence {
+                let (ec, is_hi) = essence_tier_cost(db, a.mod_name, a.level, tier)
+                ess_cost = ess_cost + ec
+                if is_hi { has_high_ess = true }
+            }
+
+            base_pts_sum = base_pts_sum + affix_pts(bucket, a.affix_tier)
+            if bucket >= 1i32 { n_syn_all = n_syn_all + 1i32 }
+            if bucket == 1i32 { n_core_all = n_core_all + 1i32 }
+            if a.affix_tier <= 1i32 { n_t1_all = n_t1_all + 1i32 }
+            if is_local_dps { local_dps_count = local_dps_count + 1i32 }
+
+            let low_t = collapse_ws(sebbuild.poe_types.norm_key(a.text))
+            if is_amulet {
+                if has_skill_level_mod(low_t) {
+                    has_amu_skills = true
+                }
+                if has_spirit_mod(low_t) ||
+                   low_t.contains("critical hit chance") ||
+                   low_t.contains("critical damage bonus") ||
+                   parse_leading_number_before(low_t, "% increased rarity of items found") >= 18.0 {
+                    has_amu_partner = true
+                }
+            }
+            if is_boots {
+                if parse_leading_number_before(low_t, "% increased movement speed") >= 25.0 {
+                    has_boots_ms = true
+                }
+                if has_life_es_mod(low_t) {
+                    has_boots_life_es = true
+                }
+                if parse_leading_number_before(low_t, "% increased rarity of items found") >= 18.0 {
+                    has_boots_rarity = true
+                }
+            }
+        }
+
+        if ess_cost > 0.0 && has_high_ess && total_syn_incl_special >= 4i32 {
+            ess_cost = ess_cost + pres_overhead
+        }
+
+        let syn_mult: f64 = synergy_mult_for(n_syn_all)
+        let arch_mult: f64 = 1.0
+        if is_weapon {
+            if local_dps_count >= 4i32 {
+                arch_mult = 1.85
+            } else if local_dps_count >= 3i32 {
+                arch_mult = 1.35
+            }
+        } else if is_amulet && has_amu_skills && has_amu_partner {
+            arch_mult = 1.5
+        } else if is_boots && has_boots_ms && has_boots_life_es && (has_boots_rarity || n_core_all >= 2i32) {
+            arch_mult = 1.35
+        }
+
+        let t1_mult: f64 = t1_mult_for(n_t1_all)
+        let raw_nat: f64 = 0.18 * base_pts_sum * syn_mult * arch_mult * t1_mult
+        if raw_nat > 0.15 { raw_nat } else { 0.15 }
+    }
+
+    let special_surcharge: f64 = des_cost + ess_cost
+    let subtotal: f64 = base_natural + special_surcharge
+
+    if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 {
+        let non_neg: f64 = if subtotal > 0.0 { subtotal } else { 0.0 }
+        let (corr_total, corr_added) = estimate_corrupted_item_cost_div(
+            db,
+            non_neg,
+            item_class,
+            item.corrupted_implicit_lines.view_of(),
+        )
+        return (round4(corr_total), round4(special_surcharge + corr_added))
+    }
+
+    (round4(subtotal), round4(special_surcharge))
+}
+
+pub fn estimate_rare_item_cost(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> ItemCost {
+    let (total, _) = estimate_rare_item_cost_div(db, item, tier)
+    let src: sebbuild.poe_types.PriceSource = if tier == .Campaign || item.rarity == .Normal {
+        .Table
+    } else if db.has_live_essences {
+        .Live
+    } else {
+        .Fallback
+    }
+    ItemCost { div: total, source: src }
+}
+
+// ---------------------------------------------------------------------------
+// Unique Item Pricing (FIX W09 Bug #5: honest sebbuild.poe_types.PriceSource tracking)
+// ---------------------------------------------------------------------------
+
+pub fn estimate_unique_item_cost_div(
+    db: EconomyDb,
+    item: sebbuild.poe_types.LiteralItem,
+    tier: sebbuild.poe_types.StageTier,
+) -> (ItemCost, f64) {
+    if tier == .Campaign {
+        return (ItemCost { div: 0.0, source: .Table }, 0.0)
+    }
+
+    let fk = sebbuild.poe_types.norm_key(item.name)
+    let base: f64 = 0.0
+    let src: sebbuild.poe_types.PriceSource = .Unknown
+
+    if is_valid_pos_price(item.cost_div) && item.price_source != .Unknown {
+        base = item.cost_div
+        src = item.price_source
+    } else if db.unique_prices_live.lookup(fk) is .Some(live_p) {
+        base = live_p
+        src = .Live
+    } else if db.unique_prices_table.lookup(fk) is .Some(tbl_p) {
+        base = tbl_p
+        src = .Table
+    }
+
+    if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 && src != .Unknown {
+        let ic = item_class_from_slot(item.slot)
+        let (corr_total, corr_added) = estimate_corrupted_item_cost_div(
+            db,
+            base,
+            ic,
+            item.corrupted_implicit_lines.view_of(),
+        )
+        return (ItemCost { div: round4(corr_total), source: src }, round4(corr_added))
+    }
+
+    (ItemCost { div: round4(base), source: src }, 0.0)
+}
+
+// ---------------------------------------------------------------------------
+// Socketables, Lineage Supports, Anointments, Jewels, Misc
+// ---------------------------------------------------------------------------
+
+fn is_high_soul_core(norm: str) -> bool {
+    norm.contains("citaqualotl") ||
+    norm.contains("tacati") ||
+    norm.contains("jiquani") ||
+    norm.contains("ticaba") ||
+    norm.contains("zalatl")
+}
+
+pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
+    let norm = normalize_augment_name(aug_name)
+    if norm.len() == 0u64 {
+        return ItemCost { div: 0.0, source: .Unknown }
+    }
+    if db.socketable_prices.lookup(norm) is .Some(live_p) {
+        return ItemCost { div: round4(live_p), source: .Live }
+    }
+    if norm.contains("idol") || norm.contains("erian") || norm.contains("rabbit") {
+        let p: f64 = if norm.contains("rarity") || norm.contains("rabbit") || norm.contains("erian") { 1.5 } else { 0.6 }
+        return ItemCost { div: p, source: .Fallback }
+    }
+    if norm.contains("rune") {
+        return ItemCost { div: 0.03, source: .Fallback }
+    }
+    if norm.contains("soul core") {
+        let p: f64 = if norm.contains("azcapa") {
+            1.2
+        } else if is_high_soul_core(norm) {
+            0.8
+        } else {
+            0.35
+        }
+        return ItemCost { div: p, source: .Fallback }
+    }
+    if norm.contains("abyssal eye") || norm.contains("congealed mist") {
+        return ItemCost { div: 1.0, source: .Fallback }
+    }
+    ItemCost { div: 0.0, source: .Unknown }
+}
+
+pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
+    if tier == .Campaign {
+        return ItemCost { div: 0.0, source: .Table }
+    }
+    let norm = sebbuild.poe_types.norm_key(sup_name)
+    if norm.len() == 0u64 {
+        return ItemCost { div: 0.0, source: .Unknown }
+    }
+    if db.lineage_prices.lookup(norm) is .Some(live_p) {
+        return ItemCost { div: round4(live_p), source: .Live }
+    }
+    let stripped = strip_support_suffix(norm)
+    if stripped != norm {
+        if db.lineage_prices.lookup(stripped) is .Some(live_p) {
+            return ItemCost { div: round4(live_p), source: .Live }
+        }
+    }
+    ItemCost { div: 0.0, source: .Unknown }
+}
+
+fn is_chase_anoint(fk: str) -> bool {
+    fk == "whisper of doom" || fk == "whispers of doom" || fk == "charisma" ||
+    fk == "sovereignty" || fk == "overcharge" || fk == "pure power" ||
+    fk == "heartseeker" || fk == "throatseeker" || fk == "fatal blade" ||
+    fk == "assassination" || fk == "wild storm" || fk == "tempestuous" ||
+    fk == "crushing verdict" || fk == "titanic" || fk == "jack of all trades"
+}
+
+pub fn estimate_anoint_cost_div(db: EconomyDb, notable_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
+    if tier == .Campaign {
+        return ItemCost { div: 0.0, source: .Table }
+    }
+    let fk = sebbuild.poe_types.norm_key(notable_name)
+    if fk.len() == 0u64 {
+        return ItemCost { div: 0.0, source: .Unknown }
+    }
+    if db.anoint_prices.lookup(fk) is .Some(live_p) {
+        return ItemCost { div: round4(live_p), source: .Live }
+    }
+    if db.has_live_delirium {
+        let p: f64 = match tier {
+            .Early => 0.05,
+            .Mid => 0.15,
+            _ => 0.5,
+        }
+        return ItemCost { div: p, source: .Fallback }
+    }
+    let fb: f64 = match tier {
+        .Early => 0.1,
+        .Mid => 0.25,
+        _ => if is_chase_anoint(fk) { 1.5 } else { 0.5 },
+    }
+    ItemCost { div: fb, source: .Fallback }
+}
+
+fn jewel_market_name(kind: sebbuild.poe_types.JewelKind) -> str {
+    match kind {
+        .FromNothing => "from nothing",
+        .ControlledMetamorphosis => "controlled metamorphosis",
+        .PrismOfBelief => "prism of belief",
+        .FleshCrucible => "flesh crucible",
+        .Megalomaniac => "megalomaniac",
+        .AgainstTheDarkness => "against the darkness",
+        .HeartOfTheWell => "heart of the well",
+        .GrandSpectrum => "grand spectrum",
+        .TheAdorned => "the adorned",
+        .HeroicTragedy => "heroic tragedy",
+        .UndyingHate => "undying hate",
+        .Voices => "voices",
+        .SplitPersonality => "split personality",
+        .PaleSovereignsDemand => "pale sovereign's demand",
+        .TimeLost => "",
+        .StandardRare => "",
+    }
+}
+
+fn lookup_jewel_market_price(db: EconomyDb, key: str) -> Option<f64> {
+    if key.len() == 0u64 {
+        return .None
+    }
+    if db.unique_jewel_prices.lookup(key) is .Some(p) {
+        return .Some(p)
+    }
+    db.unique_prices_live.lookup(key)
+}
+
+// FIX W09 Bug #6: TimeLost fallback respects sebbuild.poe_types.StageTier instead of ignoring tier.
+pub fn estimate_jewel_cost_div(db: EconomyDb, jewel: sebbuild.poe_types.JewelRecord, tier: sebbuild.poe_types.StageTier) -> ItemCost {
+    if tier == .Campaign {
+        return ItemCost { div: 0.0, source: .Table }
+    }
+
+    match jewel.kind {
+        .StandardRare => {
+            let n_mods = jewel.mod_keys.len()
+            if n_mods == 0u64 && jewel.corrupt_implicit_key.len() == 0u64 {
+                return ItemCost { div: 0.0, source: .Table }
+            }
+            let p: f64 = if n_mods == 0u64 {
+                0.0
+            } else if n_mods == 1u64 {
+                0.05
+            } else if n_mods == 2u64 {
+                0.25
+            } else if n_mods == 3u64 {
+                1.2
+            } else if n_mods == 4u64 {
+                4.0
+            } else {
+                12.0
+            }
+            ItemCost { div: p, source: .Fallback }
+        },
+        .PrismOfBelief => {
+            let live_opt = lookup_jewel_market_price(db, "prism of belief")
+            let live_base: f64 = live_opt ?? 0.0
+            let src: sebbuild.poe_types.PriceSource = if live_opt.is_some() { .Live } else { .Fallback }
+            let p: f64 = if jewel.level_bonus >= 3i32 {
+                let a = live_base * 4.0
+                if a > 25.0 { a } else { 25.0 }
+            } else if jewel.level_bonus == 2i32 {
+                let a = live_base
+                if a > 6.0 { a } else { 6.0 }
+            } else {
+                let a = live_base * 0.35
+                if a > 1.5 { a } else { 1.5 }
+            }
+            ItemCost { div: round4(p), source: src }
+        },
+        .TimeLost => {
+            let n_grants = jewel.notables.len() + jewel.mod_keys.len()
+            let base: f64 = 1.5 + 1.0 * n_grants.to_f64()
+            let tier_mult: f64 = match tier {
+                .Campaign => 0.0,
+                .Early => 0.4,
+                .Mid => 0.7,
+                .Late => 1.0,
+                .Chase => 1.5,
+            }
+            ItemCost { div: round4(base * tier_mult), source: .Fallback }
+        },
+        _ => {
+            let mname = jewel_market_name(jewel.kind)
+            let name_key = sebbuild.poe_types.norm_key(jewel.name)
+            if lookup_jewel_market_price(db, mname) is .Some(p) {
+                return ItemCost { div: round4(p), source: .Live }
+            }
+            if name_key != mname {
+                if lookup_jewel_market_price(db, name_key) is .Some(p) {
+                    return ItemCost { div: round4(p), source: .Live }
+                }
+            }
+            if db.unique_prices_table.lookup(mname) is .Some(p) {
+                return ItemCost { div: round4(p), source: .Table }
+            }
+            if name_key != mname {
+                if db.unique_prices_table.lookup(name_key) is .Some(p) {
+                    return ItemCost { div: round4(p), source: .Table }
+                }
+            }
+            let fb: f64 = if jewel.kind == .AgainstTheDarkness || jewel.kind == .HeartOfTheWell {
+                if tier == .Chase { 10.0 } else { 4.0 }
+            } else {
+                if tier == .Chase { 5.0 } else { 3.5 }
+            }
+            ItemCost { div: fb, source: .Fallback }
+        },
+    }
+}
+
+pub fn reforge_3to1_recovery_cost_div(base_cost_div: f64) -> f64 {
+    if !std.f64.is_finite(base_cost_div) || base_cost_div <= 0.0 {
+        return 0.0
+    }
+    round4(base_cost_div * (2.0 / 3.0))
+}
+
+pub fn estimate_flux_swap_cost_div(db: EconomyDb, flux_name: str) -> ItemCost {
+    let fk = sebbuild.poe_types.norm_key(flux_name)
+    if db.expedition_prices.lookup(fk) is .Some(p) {
+        return ItemCost { div: round4(p), source: .Live }
+    }
+    ItemCost { div: 0.05, source: .Fallback }
+}
+
+pub fn estimate_sanctification_cost_div(db: EconomyDb) -> ItemCost {
+    match db.omen_prices.lookup("omen of sanctification") {
+        .Some(op) => ItemCost { div: round4(op + 1.0), source: .Live },
+        .None => ItemCost { div: 6.0, source: .Fallback },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Full Build Aggregation
+// ---------------------------------------------------------------------------
+
+pub fn estimate_build_total_cost_div(
+    db: EconomyDb,
+    state: sebbuild.poe_types.BuildState,
+    tier: sebbuild.poe_types.StageTier,
+) -> BuildCostBreakdown {
+    let rares_div: f64 = 0.0
+    let uniques_div: f64 = 0.0
+    let special_mods_div: f64 = 0.0
+    let socketables_raw: f64 = 0.0
+    let per_slot_div = Vec.new<SlotCost>()
+    let notes = Vec.new<str>()
+    let unknown_count = 0i32
+    let anoint_name = ""
+
+    let is_campaign = tier == .Campaign
+
+    for item in state.items {
+        let slot_name = sebbuild.poe_types.ItemSlot.as_str(item.slot)
+        let slot_sock_div: f64 = 0.0
+        if !is_campaign {
+            for aug in item.augments {
+                let ac = estimate_socketable_cost_div(db, aug)
+                slot_sock_div = slot_sock_div + ac.div
+            }
+            socketables_raw = socketables_raw + slot_sock_div
+        }
+
+        if item.slot == .Amulet && anoint_name.len() == 0u64 && item.anoint_name.len() > 0u64 {
+            anoint_name = item.anoint_name.clone()
+        }
+
+        if item.rarity == .Unique {
+            let (ucost, u_corr) = estimate_unique_item_cost_div(db, item, tier)
+            if ucost.source == .Unknown {
+                unknown_count = unknown_count + 1i32
+            }
+            let u_base: f64 = if ucost.div > u_corr { ucost.div - u_corr } else { 0.0 }
+            uniques_div = uniques_div + u_base
+            special_mods_div = special_mods_div + u_corr
+            let slot_tot: f64 = if slot_sock_div > 0.0 { round4(ucost.div + slot_sock_div) } else { ucost.div }
+            per_slot_div.push(SlotCost { slot: slot_name.clone(), div: slot_tot, source: ucost.source })
+            if u_corr > 0.0 {
+                notes.push("${slot_name} (${item.name}): ${u_base} + ${u_corr} corrupt = ${ucost.div} Div")
+            }
+        } else {
+            let (r_total, r_spec) = estimate_rare_item_cost_div(db, item, tier)
+            let r_base: f64 = if r_total > r_spec { r_total - r_spec } else { 0.0 }
+            rares_div = rares_div + r_base
+            special_mods_div = special_mods_div + r_spec
+            let slot_tot: f64 = if slot_sock_div > 0.0 { round4(r_total + slot_sock_div) } else { r_total }
+            let r_src: sebbuild.poe_types.PriceSource = if is_campaign || item.rarity == .Normal {
+                .Table
+            } else if db.has_live_essences {
+                .Live
+            } else {
+                .Fallback
+            }
+            per_slot_div.push(SlotCost { slot: slot_name.clone(), div: slot_tot, source: r_src })
+            if r_spec > 0.0 {
+                notes.push("${slot_name} (${item.name}): ${r_base} + ${r_spec} special = ${r_total} Div")
+            }
+        }
+    }
+
+    let socketables_div: f64 = if socketables_raw > 0.0 { round4(socketables_raw) } else { 0.0 }
+
+    let lineage_raw: f64 = 0.0
+    if !is_campaign {
+        for sk in state.skills {
+            for sup in sk.supports {
+                let lc = estimate_lineage_support_cost_div(db, sup, tier)
+                lineage_raw = lineage_raw + lc.div
+            }
+        }
+    }
+    let lineage_div: f64 = if lineage_raw > 0.0 { round4(lineage_raw) } else { 0.0 }
+
+    let jewels_raw: f64 = 0.0
+    if !is_campaign {
+        for j in state.jewels {
+            let jc = estimate_jewel_cost_div(db, j, tier)
+            jewels_raw = jewels_raw + jc.div
+        }
+    }
+    let jewels_div: f64 = if jewels_raw > 0.0 { round4(jewels_raw) } else { 0.0 }
+
+    let anoint_div: f64 = if !is_campaign && anoint_name.len() > 0u64 {
+        estimate_anoint_cost_div(db, anoint_name, tier).div
+    } else {
+        0.0
+    }
+
+    let rares_r: f64 = round4(rares_div)
+    let uniques_r: f64 = round4(uniques_div)
+    let special_r: f64 = round4(special_mods_div)
+    let total_div: f64 = round4(
+        rares_r + uniques_r + special_r + socketables_div + lineage_div + jewels_div + anoint_div
+    )
+
+    let budget_cap_div = tier_total_build_cap_div(tier)
+    let per_slot_cap_div = tier_per_slot_cap_div(tier)
+    let violations = Vec.new<str>()
+
+    if per_slot_cap_div is .Some(sc) {
+        for entry in per_slot_div {
+            if entry.div > sc + 0.000001 {
+                violations.push("slot ${entry.slot} cost ${entry.div} Div exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} per-slot cap ${sc} Div")
+            }
+        }
+    }
+    if budget_cap_div is .Some(bc) {
+        if total_div > bc + 0.000001 {
+            violations.push("total build cost ${total_div} Div exceeds ${sebbuild.poe_types.StageTier.as_str(tier)} budget cap ${bc} Div")
+        }
+    }
+
+    BuildCostBreakdown {
+        rares_div: rares_r,
+        uniques_div: uniques_r,
+        special_mods_div: special_r,
+        socketables_div: socketables_div,
+        lineage_div: lineage_div,
+        jewels_div: jewels_div,
+        anoint_div: anoint_div,
+        total_div: total_div,
+        budget_cap_div: budget_cap_div,
+        per_slot_cap_div: per_slot_cap_div,
+        per_slot_div: per_slot_div,
+        itemized_notes: notes,
+        violations: violations,
+        unknown_price_count: unknown_count,
+    }
+}

@@ -1,0 +1,812 @@
+// Headless PoB2 v0.26.0+ LuaJIT runtime resolver, persistent daemon runner,
+// one-shot fallback, JSON protocol codec, and SHA-256 response cache.
+// Pure Blood port of the runner core of `src/sebbuild_poe2/core/pob_ehp.py`.
+// Fixes W12 Bug #2 (consistent `build:GetLoadoutByName`) and
+// W12 Bug #3 (evict and close daemon when `ack.ok == false`).
+namespace sebbuild.poe_pob_runner
+
+pub const ENV_POB2_SRC: str = "SEBBUILD_POB2_SRC"
+pub const ENV_LUAJIT: str = "SEBBUILD_LUAJIT"
+pub const ENV_SCRATCH_DIR: str = "SEBBUILD_SCRATCH_DIR"
+pub const ENV_DISABLE_DAEMON: str = "SEBBUILD_DISABLE_POB_DAEMON"
+
+pub const DAEMON_READY_SENTINEL: str = "__SEBBUILD_DAEMON_READY__"
+pub const DAEMON_RESP_PREFIX: str = "__SEBBUILD_RESP__ "
+pub const SUBPROCESS_TIMEOUT_NS: u64 = 120000000000u64
+
+pub fn lua_core_script() -> str {
+    let b = std.bytes.Bytes.with_capacity(8192u64)
+    b.push_str("\ndofile(\"HeadlessWrapper.lua\")\n\n")
+    b.push_str("local origConPrintf = ConPrintf\n")
+    b.push_str("function ConPrintf(fmt, ...)\n")
+    b.push_str("    if type(fmt) == \"string\" and fmt:match(\"^minionTypes:\") then return end\n")
+    b.push_str("    return origConPrintf(fmt, ...)\nend\n\n")
+    b.push_str("local dkjson = require(\"dkjson\")\nlocal xml = require(\"xml\")\n\n")
+    b.push_str("local function readFile(path)\n")
+    b.push_str("    local f, err = io.open(path, \"rb\")\n")
+    b.push_str("    if not f then error(\"Failed to open \" .. tostring(path) .. \": \" .. tostring(err)) end\n")
+    b.push_str("    local data = f:read(\"*a\")\n    f:close()\n    return data\nend\n\n")
+    b.push_str("local function writeJson(path, obj)\n")
+    b.push_str("    local f, err = io.open(path, \"wb\")\n")
+    b.push_str("    if not f then error(\"Failed to write \" .. tostring(path) .. \": \" .. tostring(err)) end\n")
+    b.push_str("    f:write(dkjson.encode(obj))\n    f:close()\nend\n\n")
+    b.push_str("local function isFinitePositive(v)\n")
+    b.push_str("    return type(v) == \"number\" and v == v and v ~= math.huge and v ~= -math.huge and v > 0\nend\n\n")
+    b.push_str("local function isPermittedDefaultOverride(k, v)\n")
+    b.push_str("    if k == \"EHPUnluckyWorstOf\" and v == 1 then return true end\n")
+    b.push_str("    if k == \"enemyIsBoss\" and v == \"Pinnacle\" then return true end\n")
+    b.push_str("    if k == \"resistancePenalty\" and v == -60 then return true end\n")
+    b.push_str("    if k == \"enemyDamageType\" and v == \"Average\" then return true end\n")
+    b.push_str("    if k == \"presetBossSkills\" and v == \"None\" then return true end\n")
+    b.push_str("    return false\nend\n\n")
+    b.push_str("local function evalOne(xmlText, plan)\n")
+    b.push_str("    local function failValidation(msg) error({ kind = \"validation\", message = tostring(msg) }, 0) end\n")
+    b.push_str("    if type(plan) ~= \"table\" or type(plan.stages) ~= \"table\" then error(\"Invalid evaluation plan JSON\") end\n")
+    b.push_str("    local parsedXml, xmlErr = xml.ParseXML(xmlText)\n")
+    b.push_str("    if not parsedXml or xmlErr then failValidation(\"PoB2 xml.ParseXML failed: \" .. tostring(xmlErr)) end\n")
+    b.push_str("    if type(parsedXml[1]) ~= \"table\" or parsedXml[1].elem ~= \"PathOfBuilding2\" then failValidation(\"PoB2 xml.ParseXML root is not PathOfBuilding2\") end\n")
+    b.push_str("    local allowedSections = { Build=true, Tree=true, Items=true, Skills=true, Config=true, Notes=true, Party=true, Calcs=true, TreeView=true, Import=true }\n")
+    b.push_str("    local sectionCounts = {}\n")
+    b.push_str("    for _, sec in ipairs(parsedXml[1]) do\n")
+    b.push_str("        if type(sec) == \"table\" then\n")
+    b.push_str("            if not allowedSections[sec.elem] then failValidation(\"Disallowed section <\" .. tostring(sec.elem) .. \">\") end\n")
+    b.push_str("            sectionCounts[sec.elem] = (sectionCounts[sec.elem] or 0) + 1\n")
+    b.push_str("        end\n    end\n")
+    b.push_str("    for _, req in ipairs({ \"Build\", \"Tree\", \"Items\", \"Skills\" }) do\n")
+    b.push_str("        if sectionCounts[req] ~= 1 then failValidation(\"Expected exactly 1 <\" .. req .. \">\") end\n")
+    b.push_str("    end\n")
+    b.push_str("    __mainObject__.promptMsg = nil\n    newBuild()\n")
+    b.push_str("    local baselineConfigInputs = copyTable(build.configTab.input or {}, true)\n")
+    b.push_str("    local baselinePlaceholders = copyTable(build.configTab.placeholder or {}, true)\n")
+    b.push_str("    loadBuildFromXML(xmlText, \"PobEhpValidation\")\n")
+    b.push_str("    if __mainObject__.promptMsg then failValidation(\"PoB2 failed to load XML: \" .. tostring(__mainObject__.promptMsg)) end\n")
+    b.push_str("    if not __mainObject__.main or __mainObject__.main.mode ~= \"BUILD\" then failValidation(\"PoB2 did not enter BUILD mode\") end\n")
+    b.push_str("    local expectedStageCount = tonumber(plan.expectedStageCount) or 10\n")
+    b.push_str("    if #build.treeTab.specList ~= expectedStageCount then failValidation(\"Spec count mismatch in PoB2\") end\n")
+    b.push_str("    local expectedMainGroup = tonumber(plan.expectedMainSocketGroup)\n")
+    b.push_str("    if build.mainSocketGroup ~= expectedMainGroup then failValidation(\"Exported mainSocketGroup was altered by PoB2 on load\") end\n")
+    b.push_str("    for _, cfgId in ipairs(build.configTab.configSetOrderList or {}) do\n")
+    b.push_str("        local cfgSet = build.configTab.configSets and build.configTab.configSets[cfgId]\n")
+    b.push_str("        if cfgSet and type(cfgSet.placeholder) == \"table\" then\n")
+    b.push_str("            for k in pairs(cfgSet.placeholder) do cfgSet.placeholder[k] = nil end\n")
+    b.push_str("            for k, v in pairs(baselinePlaceholders) do cfgSet.placeholder[k] = v end\n")
+    b.push_str("        end\n    end\n")
+    b.push_str("    build.configTab:UpdateControls()\n    build.configTab:BuildModList()\n")
+    b.push_str("    local results = {}\n")
+    b.push_str("    for _, st in ipairs(plan.stages) do\n")
+    b.push_str("        local tier = st.tier\n")
+    b.push_str("        local specIdx = tonumber(st.specIndex)\n")
+    b.push_str("        local itemSetId = tonumber(st.itemSetId)\n")
+    b.push_str("        local skillSetId = tonumber(st.skillSetId)\n")
+    b.push_str("        local configSetId = tonumber(st.configSetId)\n")
+    b.push_str("        local stageLv = tonumber(st.level)\n")
+    b.push_str("        local specObj = build.treeTab.specList[specIdx]\n")
+    b.push_str("        if not specObj then failValidation(tier .. \": missing spec index\") end\n")
+    // W12 Bug #2 fix: resolve named loadouts consistently via build:GetLoadoutByName
+    b.push_str("        if #build.configTab.configSetOrderList > 1 then\n")
+    b.push_str("            local loadout = build:GetLoadoutByName(specObj.title or \"Default\")\n")
+    b.push_str("            if not loadout or loadout.configSetId ~= configSetId then failValidation(tier .. \": PoB2 GetLoadoutByName mismatch\") end\n")
+    b.push_str("        end\n")
+    b.push_str("        build.treeTab:SetActiveSpec(specIdx, true)\n")
+    b.push_str("        build.itemsTab:SetActiveItemSet(itemSetId, true)\n")
+    b.push_str("        build.skillsTab:SetActiveSkillSet(skillSetId, true)\n")
+    b.push_str("        if build.configTab.activeConfigSetId ~= configSetId then build.configTab:SetActiveConfigSet(configSetId, false, true) end\n")
+    b.push_str("        build.characterLevel = stageLv\n        build.characterLevelAutoMode = false\n")
+    b.push_str("        if build.controls and build.controls.characterLevel then build.controls.characterLevel:SetText(tostring(stageLv)) end\n")
+    b.push_str("        build.mainSocketGroup = expectedMainGroup\n")
+    b.push_str("        local cfgInput = build.configTab.input or {}\n")
+    b.push_str("        local allowedQuestSet = {}\n")
+    b.push_str("        if type(st.questInputs) == \"table\" then for _, qname in ipairs(st.questInputs) do allowedQuestSet[qname] = true end end\n")
+    b.push_str("        for k, v in pairs(cfgInput) do\n")
+    b.push_str("            if v ~= baselineConfigInputs[k] and not allowedQuestSet[k] and not isPermittedDefaultOverride(k, v) then\n")
+    b.push_str("                failValidation(tier .. \": non-default PoB2 config input \" .. tostring(k))\n")
+    b.push_str("            end\n        end\n")
+    b.push_str("        if cfgInput.enemyIsBoss ~= \"Pinnacle\" or cfgInput.resistancePenalty ~= -60 then failValidation(tier .. \": invalid boss/resistance config\") end\n")
+    b.push_str("        build.configTab:BuildModList()\n        build.buildFlag = true\n        runCallback(\"OnFrame\")\n")
+    b.push_str("        local env = build.calcsTab and build.calcsTab.mainEnv\n")
+    b.push_str("        local out = build.calcsTab and build.calcsTab.mainOutput\n")
+    b.push_str("        if not env or not out then failValidation(tier .. \": missing mainEnv/mainOutput\") end\n")
+    b.push_str("        local totalEHP = out.TotalEHP\n")
+    b.push_str("        if not isFinitePositive(totalEHP) then failValidation(tier .. \": invalid TotalEHP\") end\n")
+    b.push_str("        local resolvedWs = tonumber(env.weaponSet) or 1\n")
+    b.push_str("        local expectedWs = tonumber(plan.expectedWeaponSet)\n")
+    b.push_str("        if expectedWs and resolvedWs ~= expectedWs then failValidation(tier .. \": weaponSet mismatch\") end\n")
+    b.push_str("        results[tier] = {\n")
+    b.push_str("            totalEHPExact = string.format(\"%.17g\", totalEHP), level = build.characterLevel,\n")
+    b.push_str("            mainSocketGroup = env.mainSocketGroup, weaponSet = resolvedWs,\n")
+    b.push_str("            enemyIsBoss = env.configInput.enemyIsBoss, ehpUnluckyWorstOf = env.configInput.EHPUnluckyWorstOf or 1,\n")
+    b.push_str("            resistancePenalty = env.configInput.resistancePenalty,\n")
+    b.push_str("            str = tonumber(out.Str) or 0, dex = tonumber(out.Dex) or 0, int = tonumber(out.Int) or 0,\n")
+    b.push_str("            reqStr = tonumber(out.ReqStr) or 0, reqDex = tonumber(out.ReqDex) or 0, reqInt = tonumber(out.ReqInt) or 0,\n")
+    b.push_str("            fireRes = tonumber(out.FireResist) or 0, coldRes = tonumber(out.ColdResist) or 0,\n")
+    b.push_str("            lightRes = tonumber(out.LightningResist) or 0, chaosRes = tonumber(out.ChaosResist) or 0,\n")
+    b.push_str("            spirit = tonumber(out.Spirit) or 0, spiritReserved = tonumber(out.SpiritReserved) or 0,\n")
+    b.push_str("            life = tonumber(out.Life) or 0, es = tonumber(out.EnergyShield) or 0,\n")
+    b.push_str("        }\n    end\n    return results\nend\n")
+    b.to_str() ?? ""
+}
+
+pub fn lua_runner_script() -> str {
+    let b = std.bytes.Bytes.with_capacity(8192u64)
+    b.push_str("local xmlPath = arg[1]\nlocal specPath = arg[2]\nlocal outPath = arg[3]\n")
+    b.push_str("if not xmlPath or not specPath or not outPath then os.exit(1) end\n")
+    b.push_str(lua_core_script())
+    b.push_str("local xmlText = readFile(xmlPath)\nlocal plan = dkjson.decode(readFile(specPath))\n")
+    b.push_str("local ok, res = pcall(evalOne, xmlText, plan)\n")
+    b.push_str("if not ok then\n")
+    b.push_str("    if type(res) == \"table\" and res.kind == \"validation\" then writeJson(outPath, { ok=false, kind=\"validation\", error=tostring(res.message) }); os.exit(2) end\n")
+    b.push_str("    error(res)\nend\n")
+    b.push_str("writeJson(outPath, { ok = true, stages = res })\n")
+    b.to_str() ?? ""
+}
+
+pub fn lua_batch_runner_script() -> str {
+    let b = std.bytes.Bytes.with_capacity(8192u64)
+    b.push_str("local manifestPath = arg[1]\nlocal outPath = arg[2]\n")
+    b.push_str("if not manifestPath or not outPath then os.exit(1) end\n")
+    b.push_str(lua_core_script())
+    b.push_str("local manifest = dkjson.decode(readFile(manifestPath))\n")
+    b.push_str("if type(manifest) ~= \"table\" then error(\"Invalid batch manifest JSON\") end\n")
+    b.push_str("local batchResults = {}\n")
+    b.push_str("for idx, item in ipairs(manifest) do\n")
+    b.push_str("    local xmlText = readFile(item.xmlPath)\n")
+    b.push_str("    local plan = dkjson.decode(readFile(item.specPath))\n")
+    b.push_str("    local ok, res = pcall(evalOne, xmlText, plan)\n")
+    b.push_str("    if ok then batchResults[idx] = { ok = true, stages = res }\n")
+    b.push_str("    elseif type(res) == \"table\" and res.kind == \"validation\" then batchResults[idx] = { ok = false, kind = \"validation\", error = res.message }\n")
+    b.push_str("    else batchResults[idx] = { ok = false, kind = \"runtime\", error = tostring(res) } end\n")
+    b.push_str("end\nwriteJson(outPath, { ok = true, results = batchResults })\n")
+    b.to_str() ?? ""
+}
+
+pub fn lua_daemon_runner_script() -> str {
+    let b = std.bytes.Bytes.with_capacity(8192u64)
+    b.push_str(lua_core_script())
+    b.push_str("io.stdout:write(\"\\n${DAEMON_READY_SENTINEL}\\n\")\nio.stdout:flush()\n")
+    b.push_str("while true do\n    local line = io.stdin:read(\"*l\")\n    if not line then break end\n")
+    b.push_str("    if line ~= \"\" then\n        local req, decErr = dkjson.decode(line)\n")
+    b.push_str("        if type(req) ~= \"table\" then\n")
+    b.push_str("            io.stdout:write(\"\\n${DAEMON_RESP_PREFIX}\" .. dkjson.encode({ ok=false, error=tostring(decErr) }) .. \"\\n\")\n            io.stdout:flush()\n")
+    b.push_str("        elseif req.op == \"quit\" then\n")
+    b.push_str("            io.stdout:write(\"\\n${DAEMON_RESP_PREFIX}\" .. dkjson.encode({ ok=true }) .. \"\\n\")\n            io.stdout:flush()\n            break\n")
+    b.push_str("        else\n            local outPath, items = req.outPath, req.items\n")
+    b.push_str("            if type(outPath) ~= \"string\" or type(items) ~= \"table\" then\n")
+    b.push_str("                io.stdout:write(\"\\n${DAEMON_RESP_PREFIX}\" .. dkjson.encode({ ok=false, error=\"missing items or outPath\" }) .. \"\\n\")\n                io.stdout:flush()\n")
+    b.push_str("            else\n                local runOk, runErr = pcall(function()\n")
+    b.push_str("                    local batchResults = {}\n")
+    b.push_str("                    for idx, item in ipairs(items) do\n")
+    b.push_str("                        local ok, res = pcall(evalOne, readFile(item.xmlPath), dkjson.decode(readFile(item.specPath)))\n")
+    b.push_str("                        if ok then batchResults[idx] = { ok=true, stages=res }\n")
+    b.push_str("                        elseif type(res) == \"table\" and res.kind == \"validation\" then batchResults[idx] = { ok=false, kind=\"validation\", error=res.message }\n")
+    b.push_str("                        else batchResults[idx] = { ok=false, kind=\"runtime\", error=tostring(res) } end\n")
+    b.push_str("                    end\n                    writeJson(outPath, { ok=true, results=batchResults })\n                end)\n")
+    b.push_str("                if runOk then io.stdout:write(\"\\n${DAEMON_RESP_PREFIX}\" .. dkjson.encode({ ok=true }) .. \"\\n\")\n")
+    b.push_str("                else io.stdout:write(\"\\n${DAEMON_RESP_PREFIX}\" .. dkjson.encode({ ok=false, error=tostring(runErr) }) .. \"\\n\") end\n")
+    b.push_str("                io.stdout:flush()\n            end\n        end\n    end\nend\n")
+    b.to_str() ?? ""
+}
+
+pub struct Pob2Runtime {
+    pub pob_src: str,
+    pub luajit_path: str,
+    pub lua_path: str,
+}
+
+pub struct StageMetrics {
+    pub tier: str,
+    pub total_ehp: f64,
+    pub weapon_set: i32,
+    pub level: i32,
+    pub str_val: f64,
+    pub dex_val: f64,
+    pub int_val: f64,
+    pub req_str: f64,
+    pub req_dex: f64,
+    pub req_int: f64,
+    pub fire_res: f64,
+    pub cold_res: f64,
+    pub light_res: f64,
+    pub chaos_res: f64,
+    pub spirit: f64,
+    pub spirit_reserved: f64,
+    pub life: f64,
+    pub es: f64,
+}
+
+pub struct DaemonManifestItem {
+    pub xml_path: str,
+    pub spec_path: str,
+}
+
+pub struct DaemonAck {
+    pub ok: bool,
+    pub error_msg: str,
+}
+
+pub struct ResponseCacheEntry {
+    pub key: str,
+    pub json_body: str,
+}
+
+pub struct ResponseCache {
+    pub entries: Vec<ResponseCacheEntry>,
+}
+
+pub fn response_cache_new() -> ResponseCache {
+    ResponseCache { entries: Vec.new<ResponseCacheEntry>() }
+}
+
+pub fn cache_key_for_xml(xml_text: str, plan_json: str) -> str {
+    let combined = "${xml_text}\n---\n${plan_json}"
+    let raw = std.bytes.of_str(combined)
+    sebbuild.poe_types.sha256_hex(raw.view_of())
+}
+
+pub fn response_cache_get(cache: ResponseCache, key: str) -> Option<str> {
+    for i in 0u64..cache.entries.len() {
+        if cache.entries[i].key == key {
+            return .Some(cache.entries[i].json_body.clone())
+        }
+    }
+    .None
+}
+
+pub fn response_cache_put(mut cache: ResponseCache, key: str, json_body: str) {
+    for i in 0u64..cache.entries.len() {
+        if cache.entries[i].key == key {
+            cache.entries[i].json_body = json_body.clone()
+            return
+        }
+    }
+    cache.entries.push(ResponseCacheEntry { key: key.clone(), json_body: json_body.clone() })
+}
+
+pub fn is_daemon_disabled_value(raw: str) -> bool {
+    let v = ascii_lower(raw.trim())
+    v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+pub fn daemon_disabled() -> bool needs { std.sys.Env } {
+    match std.sys.Env.var(ENV_DISABLE_DAEMON) {
+        .Some(v) => is_daemon_disabled_value(v),
+        .None => false,
+    }
+}
+
+pub fn is_tmp_path(p: str) -> bool {
+    let norm = std.path.normalize(p.trim())
+    norm == "/tmp" || (norm.len() > 5u64 &&
+        norm.byte(0u64) == 47u8 &&
+        norm.byte(1u64) == 116u8 &&
+        norm.byte(2u64) == 109u8 &&
+        norm.byte(3u64) == 112u8 &&
+        norm.byte(4u64) == 47u8)
+}
+
+pub fn validate_scratch_dir_path(raw: str) -> str fails { PobError } {
+    let trimmed = raw.trim()
+    if trimmed.len() == 0u64 {
+        fail pob_dependency_error("Scratch directory path must not be empty")
+    }
+    let norm = std.path.normalize(trimmed)
+    if is_tmp_path(norm) {
+        fail pob_dependency_error(
+            "Scratch directory '${norm}' must not reside in /tmp; configure ${ENV_SCRATCH_DIR} to a persistent scratch directory."
+        )
+    }
+    norm
+}
+
+pub fn resolve_scratch_root() -> str needs { std.sys.Env, std.sys.Fs } fails { PobError } {
+    let chosen = match std.sys.Env.var_non_empty(ENV_SCRATCH_DIR) {
+        .Some(v) => v,
+        .None => {
+            let ssd2 = "/media/ssd2/tony"
+            let ssd2_exists = try {
+                std.sys.Fs.exists(ssd2)?
+            } catch {
+                std.sys.IoError { .. } => false,
+            }
+            if ssd2_exists {
+                "/media/ssd2/tony/scratch/SebBuildPOE2/pob-ehp"
+            } else {
+                let home = std.sys.Env.var_non_empty("HOME") ?? "."
+                std.path.join_in(std.path.host_flavor(), home, "scratch/SebBuildPOE2/pob-ehp")
+            }
+        },
+    }
+    let valid = validate_scratch_dir_path(chosen)?
+    try {
+        std.sys.Fs.make_dir_all(valid)?
+    } catch {
+        _ => fail pob_dependency_error("Failed to create scratch directory '${valid}'"),
+    }
+    valid
+}
+
+priv fn split_semicolon(s: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let n = s.len()
+    let start = 0u64
+    let i = 0u64
+    while i <= n {
+        if i == n || s.byte(i) == 59u8 {
+            if i > start {
+                let part = std.bytes.Bytes.with_capacity(i - start)
+                for j in start..i {
+                    part.push_byte(s.byte(j))
+                }
+                let ps = part.to_str() ?? ""
+                if ps.len() > 0u64 {
+                    out.push(ps)
+                }
+            }
+            start = i + 1u64
+        }
+        i = i + 1u64
+    }
+    out
+}
+
+priv fn vec_has_str(xs: Vec<str>, target: str) -> bool {
+    for i in 0u64..xs.len() {
+        if xs[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn build_lua_path(pob_src: str, existing_lua_path: str) -> str {
+    let flavor = std.path.host_flavor()
+    let pob_parent = try {
+        std.path.parent_in(flavor, pob_src)?
+    } catch {
+        std.NotFound { .. } => pob_src.clone(),
+    }
+    let runtime_lua = std.path.join_in(flavor, std.path.join_in(flavor, pob_parent, "runtime"), "lua")
+    let req = [
+        std.path.join_in(flavor, runtime_lua, "?.lua"),
+        std.path.join_in(flavor, std.path.join_in(flavor, runtime_lua, "?"), "init.lua"),
+        std.path.join_in(flavor, pob_src, "?.lua"),
+    ]
+    let parts = Vec.new<str>()
+    let existing = existing_lua_path.trim()
+    if existing.len() > 0u64 {
+        let trimmed = if existing.len() >= 2u64 &&
+            existing.byte(existing.len() - 2u64) == 59u8 &&
+            existing.byte(existing.len() - 1u64) == 59u8 {
+            let b = std.bytes.Bytes.with_capacity(existing.len() - 2u64)
+            for i in 0u64..(existing.len() - 2u64) {
+                b.push_byte(existing.byte(i))
+            }
+            b.to_str() ?? ""
+        } else {
+            existing
+        }
+        let existing_parts = split_semicolon(trimmed)
+        for i in 0u64..existing_parts.len() {
+            parts.push(existing_parts[i].clone())
+        }
+    }
+    for i in 0u64..req.len() {
+        if !vec_has_str(parts, req[i]) {
+            parts.push(req[i].clone())
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    for i in 0u64..parts.len() {
+        if i > 0u64 {
+            out.push_byte(59u8)
+        }
+        out.push_str(parts[i])
+    }
+    out.push_str(";;")
+    out.to_str() ?? ";;"
+}
+
+pub fn resolve_pob2_runtime() -> Pob2Runtime needs { std.sys.Env, std.sys.Fs } fails { PobError } {
+    let raw_src = match std.sys.Env.var_non_empty(ENV_POB2_SRC) {
+        .Some(v) => v,
+        .None => fail pob_dependency_error(
+            "Headless PoB2 v0.26.0 is not configured: set ${ENV_POB2_SRC} to PoB2's src/ directory (containing HeadlessWrapper.lua)."
+        ),
+    }
+    let flavor = std.path.host_flavor()
+    let wrapper = std.path.join_in(flavor, raw_src, "HeadlessWrapper.lua")
+    let launch = std.path.join_in(flavor, raw_src, "Launch.lua")
+    let w_ok = try { std.sys.Fs.exists(wrapper)? } catch { std.sys.IoError { .. } => false }
+    let l_ok = try { std.sys.Fs.exists(launch)? } catch { std.sys.IoError { .. } => false }
+    if !w_ok || !l_ok {
+        fail pob_dependency_error(
+            "${ENV_POB2_SRC}='${raw_src}' is invalid: expected directory containing HeadlessWrapper.lua and Launch.lua."
+        )
+    }
+    let luajit = match std.sys.Env.var_non_empty(ENV_LUAJIT) {
+        .Some(v) => v,
+        .None => match std.sys.which("luajit", std.sys.WhichMode.AllowScripts) {
+            .Some(found) => found,
+            .None => fail pob_dependency_error(
+                "luajit executable not found on PATH; set ${ENV_LUAJIT} to a working luajit binary."
+            ),
+        },
+    }
+    let existing_lua_path = std.sys.Env.var("LUA_PATH") ?? ""
+    Pob2Runtime {
+        pob_src: raw_src.clone(),
+        luajit_path: luajit,
+        lua_path: build_lua_path(raw_src, existing_lua_path),
+    }
+}
+
+pub fn encode_plan_json(plan: PackPlan, expected_weapon_set: Option<i32>) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_i64("expectedMainSocketGroup", plan.expected_main_socket_group.to_i64())
+    w.field_i64("configSetCount", plan.config_set_count.to_i64())
+    w.field_i64("expectedStageCount", plan.expected_stage_count.to_i64())
+    match expected_weapon_set {
+        .Some(ws) => w.field_i64("expectedWeaponSet", ws.to_i64()),
+        .None => w.field_null("expectedWeaponSet"),
+    }
+    w.key("stages")
+    w.begin_array()
+    for i in 0u64..plan.stages.len() {
+        let st = plan.stages[i]
+        w.begin_object()
+        w.field_str("tier", st.tier)
+        w.field_i64("specIndex", st.spec_index.to_i64())
+        w.field_i64("itemSetId", st.item_set_id.to_i64())
+        w.field_i64("skillSetId", st.skill_set_id.to_i64())
+        w.field_i64("configSetId", st.config_set_id.to_i64())
+        w.field_i64("level", st.level.to_i64())
+        w.key("questInputs")
+        w.begin_array()
+        for q in 0u64..st.quest_inputs.len() {
+            w.str(st.quest_inputs[q])
+        }
+        w.end_array()
+        w.end_object()
+    }
+    w.end_array()
+    w.end_object()
+    w.finish()
+}
+
+pub fn encode_daemon_request_json(items: Vec<DaemonManifestItem>, out_path: str) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.key("items")
+    w.begin_array()
+    for i in 0u64..items.len() {
+        w.begin_object()
+        w.field_str("xmlPath", items[i].xml_path)
+        w.field_str("specPath", items[i].spec_path)
+        w.end_object()
+    }
+    w.end_array()
+    w.field_str("outPath", out_path)
+    w.end_object()
+    w.finish()
+}
+
+pub fn decode_daemon_ack(resp_json: str) -> DaemonAck fails { PobError } {
+    let val = try {
+        std.json.Value.parse(resp_json)?
+    } catch {
+        _ => fail pob_dependency_error("Malformed daemon response JSON"),
+    }
+    if !val.is_object() {
+        fail pob_dependency_error("Daemon response JSON is not an object")
+    }
+    let ok = match val.get_view("ok") {
+        .Some(v) => v.as_bool() ?? false,
+        .None => false,
+    }
+    let err_msg = match val.get_view("error") {
+        .Some(v) => v.as_str() ?? "unknown daemon error",
+        .None => if ok { "" } else { "unknown daemon error" },
+    }
+    DaemonAck { ok: ok, error_msg: err_msg }
+}
+
+priv fn json_f64_or_zero(obj: view std.json.Value, key: str) -> f64 {
+    match obj.get_view(key) {
+        .Some(v) => v.as_f64() ?? 0.0,
+        .None => 0.0,
+    }
+}
+
+priv fn json_i32_or(obj: view std.json.Value, key: str, fallback: i32) -> i32 {
+    match obj.get_view(key) {
+        .Some(v) => match v.as_i64() {
+            .Some(n) => n.to_i32(),
+            .None => fallback,
+        },
+        .None => fallback,
+    }
+}
+
+pub fn decode_detailed_stages_json(
+    plan: PackPlan,
+    stages_json: str,
+    expected_weapon_set: Option<i32>,
+) -> Vec<StageMetrics> fails { PobError } {
+    let root = try {
+        std.json.Value.parse(stages_json)?
+    } catch {
+        _ => fail pob_dependency_error("Headless PoB2 runner emitted invalid JSON"),
+    }
+    if !root.is_object() {
+        fail pob_dependency_error("Headless PoB2 runner returned malformed stages payload")
+    }
+    let out = Vec.new<StageMetrics>()
+    for i in 0u64..plan.stages.len() {
+        let st = plan.stages[i]
+        let entry = match root.get_view(st.tier) {
+            .Some(v) if v.is_object() => v,
+            _ => fail pob_dependency_error("Headless PoB2 runner output missing stage '${st.tier}'"),
+        }
+        let raw_exact = match entry.get_view("totalEHPExact") {
+            .Some(v) => match v.as_str() {
+                .Some(s) => s,
+                .None => fail pob_dependency_error("Headless PoB2 runner missing totalEHPExact for '${st.tier}'"),
+            },
+            .None => fail pob_dependency_error("Headless PoB2 runner missing totalEHPExact for '${st.tier}'"),
+        }
+        let ehp_val = parse_strict_f64(.Some(raw_exact), "stages.${st.tier}.totalEHPExact")?
+        if !is_finite_f64(ehp_val) || ehp_val <= 0.0 {
+            fail pob_validation_error("PoB2 returned invalid TotalEHP for '${st.tier}'")
+        }
+        let resolved_ws = json_i32_or(entry, "weaponSet", 1i32)
+        match expected_weapon_set {
+            .Some(ews) if resolved_ws != ews => {
+                fail pob_validation_error("${st.tier}: PoB2 resolved weaponSet mismatch")
+            },
+            _ => {},
+        }
+        out.push(StageMetrics {
+            tier: st.tier.clone(),
+            total_ehp: ehp_val,
+            weapon_set: resolved_ws,
+            level: json_i32_or(entry, "level", st.level),
+            str_val: json_f64_or_zero(entry, "str"),
+            dex_val: json_f64_or_zero(entry, "dex"),
+            int_val: json_f64_or_zero(entry, "int"),
+            req_str: json_f64_or_zero(entry, "reqStr"),
+            req_dex: json_f64_or_zero(entry, "reqDex"),
+            req_int: json_f64_or_zero(entry, "reqInt"),
+            fire_res: json_f64_or_zero(entry, "fireRes"),
+            cold_res: json_f64_or_zero(entry, "coldRes"),
+            light_res: json_f64_or_zero(entry, "lightRes"),
+            chaos_res: json_f64_or_zero(entry, "chaosRes"),
+            spirit: json_f64_or_zero(entry, "spirit"),
+            spirit_reserved: json_f64_or_zero(entry, "spiritReserved"),
+            life: json_f64_or_zero(entry, "life"),
+            es: json_f64_or_zero(entry, "es"),
+        })
+    }
+    out
+}
+
+// Persistent LuaJIT daemon session with explicit W12 Bug #3 eviction on `ack.ok == false`.
+pub struct PobDaemonSession {
+    pub active: bool,
+    pub evicted: bool,
+    pub evicted_reason: str,
+}
+
+pub fn daemon_session_new() -> PobDaemonSession {
+    PobDaemonSession { active: false, evicted: false, evicted_reason: "" }
+}
+
+// Process a daemon ack JSON line. When `ack.ok == false`, marks the session evicted & inactive
+// so the caller immediately closes and drops the wedged daemon instead of reusing it (W12 Bug #3).
+pub fn handle_daemon_ack(mut session: PobDaemonSession, ack_json: str) -> DaemonAck fails { PobError } {
+    let ack = try {
+        decode_daemon_ack(ack_json)?
+    } catch {
+        e => {
+            session.active = false
+            session.evicted = true
+            session.evicted_reason = e.message.clone()
+            fail e
+        },
+    }
+    if !ack.ok {
+        session.active = false
+        session.evicted = true
+        session.evicted_reason = ack.error_msg.clone()
+        fail pob_dependency_error("Headless PoB2 daemon returned ok=false: ${ack.error_msg}")
+    }
+    ack
+}
+
+priv fn build_cmd_env(lua_path: str) -> Vec<str> needs { std.sys.Env } {
+    let raw = std.sys.Env.vars()
+    let env_list = Vec.new<str>()
+    let replaced = false
+    for i in 0u64..raw.len() {
+        let (k, v) = raw[i]
+        if k == "LUA_PATH" {
+            env_list.push("LUA_PATH=${lua_path}")
+            replaced = true
+        } else {
+            env_list.push("${k}=${v}")
+        }
+    }
+    if !replaced {
+        env_list.push("LUA_PATH=${lua_path}")
+    }
+    env_list
+}
+
+// One-shot fallback execution using `std.sys.Process.run`.
+pub fn run_oneshot_lua(
+    runtime: Pob2Runtime,
+    script_path: str,
+    args: Vec<str>,
+) -> str needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    let cmd = std.sys.command(runtime.luajit_path)
+    std.sys.arg(mut cmd, script_path)
+    for i in 0u64..args.len() {
+        std.sys.arg(mut cmd, args[i])
+    }
+    std.sys.in_dir(mut cmd, runtime.pob_src)
+    std.sys.timeout(mut cmd, SUBPROCESS_TIMEOUT_NS)
+    cmd.env = .Some(build_cmd_env(runtime.lua_path))
+    let out = try {
+        std.sys.Process.run(cmd)?
+    } catch {
+        _ => fail pob_dependency_error("Headless PoB2 one-shot LuaJIT execution failed"),
+    }
+    out.stdout
+}
+
+// Persistent daemon request using `std.sys.spawn_io`; evicts & aborts child on `ack.ok == false`.
+pub fn run_daemon_request(
+    runtime: Pob2Runtime,
+    runner_script_path: str,
+    items: Vec<DaemonManifestItem>,
+    out_path: str,
+) -> DaemonAck needs { std.sys.Process, std.sys.Env } fails { PobError } {
+    let cmd = std.sys.command(runtime.luajit_path)
+    std.sys.arg(mut cmd, runner_script_path)
+    std.sys.in_dir(mut cmd, runtime.pob_src)
+    std.sys.timeout(mut cmd, SUBPROCESS_TIMEOUT_NS)
+    cmd.env = .Some(build_cmd_env(runtime.lua_path))
+    let child = try {
+        std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped())?
+    } catch {
+        _ => fail pob_dependency_error("Failed to launch persistent LuaJIT daemon"),
+    }
+    let req_line = "${encode_daemon_request_json(items, out_path)}\n"
+    let req_bytes = std.bytes.of_str(req_line)
+    let buf = std.bytes.Bytes.with_capacity(8192u64)
+    let stdout_acc = std.bytes.Bytes.with_capacity(4096u64)
+    let ready = false
+    for _ in 0i32..64i32 {
+        buf.clear()
+        let n = try {
+            child.read_stdout_within(mut buf, SUBPROCESS_TIMEOUT_NS)?
+        } catch {
+            _ => {
+                child.abort()
+                fail pob_dependency_error("Headless PoB2 daemon failed while waiting for ready sentinel")
+            },
+        }
+        if n == 0u64 {
+            break
+        }
+        stdout_acc.push_bytes(buf.view_of())
+        let text = stdout_acc.to_str() ?? ""
+        if find_str_pos(text, DAEMON_READY_SENTINEL) is .Some(_) {
+            ready = true
+            break
+        }
+    }
+    if !ready {
+        child.abort()
+        fail pob_dependency_error("Headless PoB2 daemon exited before emitting ready sentinel")
+    }
+    try {
+        child.write_all(req_bytes.view_of())?
+    } catch {
+        _ => {
+            child.abort()
+            fail pob_dependency_error("Failed to write request to persistent LuaJIT daemon stdin")
+        },
+    }
+    let resp_acc = std.bytes.Bytes.with_capacity(4096u64)
+    let resp_json = ""
+    let got_resp = false
+    for _ in 0i32..128i32 {
+        buf.clear()
+        let n = try {
+            child.read_stdout_within(mut buf, SUBPROCESS_TIMEOUT_NS)?
+        } catch {
+            _ => {
+                child.abort()
+                fail pob_dependency_error("Headless PoB2 daemon timed out waiting for response")
+            },
+        }
+        if n == 0u64 {
+            break
+        }
+        resp_acc.push_bytes(buf.view_of())
+        let text = resp_acc.to_str() ?? ""
+        match find_str_pos(text, DAEMON_RESP_PREFIX) {
+            .Some(pos) => {
+                let start = pos + DAEMON_RESP_PREFIX.len()
+                let end = text.len()
+                let line_buf = std.bytes.Bytes.new()
+                let found_nl = for k in start..end {
+                    let b = text.byte(k)
+                    if b == 10u8 || b == 13u8 {
+                        break true
+                    }
+                    line_buf.push_byte(b)
+                } else {
+                    false
+                }
+                if found_nl {
+                    resp_json = line_buf.to_str() ?? ""
+                    got_resp = true
+                    break
+                }
+            },
+            .None => {},
+        }
+    }
+    if !got_resp {
+        child.abort()
+        fail pob_dependency_error("Headless PoB2 daemon exited before returning response JSON")
+    }
+    let session = daemon_session_new()
+    session.active = true
+    let ack = try {
+        handle_daemon_ack(mut session, resp_json)?
+    } catch {
+        e => {
+            // W12 Bug #3 fix: immediately terminate/evict daemon when ack.ok == false or malformed.
+            child.abort()
+            fail e
+        },
+    }
+    let quit_bytes = std.bytes.of_str("{\"op\":\"quit\"}\n")
+    let _quit_ok = try {
+        child.write_all(quit_bytes.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    child.close_stdin()
+    let _exit_ok = try {
+        let _ = child.close_exit()?
+        true
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    ack
+}
+
+priv fn find_str_pos(haystack: str, needle: str) -> Option<u64> {
+    let hn = haystack.len()
+    let nn = needle.len()
+    if nn == 0u64 { return .Some(0u64) }
+    if nn > hn { return .None }
+    let limit = hn - nn + 1u64
+    for i in 0u64..limit {
+        let matched = for j in 0u64..nn {
+            if haystack.byte(i + j) != needle.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if matched {
+            return .Some(i)
+        }
+    }
+    .None
+}

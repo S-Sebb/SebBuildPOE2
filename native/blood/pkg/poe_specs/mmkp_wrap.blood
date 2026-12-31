@@ -1,0 +1,434 @@
+// Native Blood wrapper over `sebbuild.mmkp_engine` with zero C-ABI/ctypes marshalling.
+// Pure Blood port of `src/sebbuild_poe2/unified/mmkp.py`.
+namespace sebbuild.poe_specs
+
+pub const MMKP_EPS: f64 = 1e-9
+pub const NUM_MMKP_RES8: u64 = 8u64
+
+/// Named 8-dimension resource vector for gear MMKP constraints so indices never drift.
+/// Sign convention: `sum(resources[m]) <= caps[m]`. For minimum floors (res/attr/spirit),
+/// store negated deltas (`-delta_stat`) and caps (`cur_stat - floor`).
+@derive(Copy, Eq)
+pub struct MmkpResources8 {
+    pub fire_res: f64,
+    pub cold_res: f64,
+    pub light_res: f64,
+    pub chaos_res: f64,
+    pub str_req: f64,
+    pub dex_req: f64,
+    pub int_req: f64,
+    pub spirit: f64,
+}
+
+pub fn MmkpResources8.zero() -> MmkpResources8 {
+    MmkpResources8 {
+        fire_res: 0.0,
+        cold_res: 0.0,
+        light_res: 0.0,
+        chaos_res: 0.0,
+        str_req: 0.0,
+        dex_req: 0.0,
+        int_req: 0.0,
+        spirit: 0.0,
+    }
+}
+
+pub fn MmkpResources8.to_vec(r: MmkpResources8) -> Vec<f64> {
+    let v = Vec.with_capacity<f64>(NUM_MMKP_RES8)
+    v.push(r.fire_res)
+    v.push(r.cold_res)
+    v.push(r.light_res)
+    v.push(r.chaos_res)
+    v.push(r.str_req)
+    v.push(r.dex_req)
+    v.push(r.int_req)
+    v.push(r.spirit)
+    v
+}
+
+pub fn MmkpResources8.from_slice(s: [f64]) -> Option<MmkpResources8> {
+    if s.len() != NUM_MMKP_RES8 {
+        return .None
+    }
+    .Some(MmkpResources8 {
+        fire_res: s[0u64],
+        cold_res: s[1u64],
+        light_res: s[2u64],
+        chaos_res: s[3u64],
+        str_req: s[4u64],
+        dex_req: s[5u64],
+        int_req: s[6u64],
+        spirit: s[7u64],
+    })
+}
+
+pub fn MmkpResources8.add(a: MmkpResources8, b: MmkpResources8) -> MmkpResources8 {
+    MmkpResources8 {
+        fire_res: a.fire_res + b.fire_res,
+        cold_res: a.cold_res + b.cold_res,
+        light_res: a.light_res + b.light_res,
+        chaos_res: a.chaos_res + b.chaos_res,
+        str_req: a.str_req + b.str_req,
+        dex_req: a.dex_req + b.dex_req,
+        int_req: a.int_req + b.int_req,
+        spirit: a.spirit + b.spirit,
+    }
+}
+
+pub fn MmkpResources8.scale2(r: MmkpResources8) -> MmkpResources8 {
+    MmkpResources8 {
+        fire_res: 2.0 * r.fire_res,
+        cold_res: 2.0 * r.cold_res,
+        light_res: 2.0 * r.light_res,
+        chaos_res: 2.0 * r.chaos_res,
+        str_req: 2.0 * r.str_req,
+        dex_req: 2.0 * r.dex_req,
+        int_req: 2.0 * r.int_req,
+        spirit: 2.0 * r.spirit,
+    }
+}
+
+pub struct MmkpCandidate {
+    pub cand_id: str,
+    pub group_idx: i32,
+    pub value: f64,
+    pub cost: f64,
+    pub resources: Vec<f64>,
+    pub limit_mask: u64 = 0u64,
+    pub payload_a: i32 = -1i32,
+    pub payload_b: i32 = -1i32,
+}
+
+pub fn MmkpCandidate.with_res8(
+    cand_id: str,
+    group_idx: i32,
+    value: f64,
+    cost: f64,
+    res: MmkpResources8,
+    limit_mask: u64,
+    payload_a: i32,
+) -> MmkpCandidate {
+    MmkpCandidate {
+        cand_id: cand_id.clone(),
+        group_idx: group_idx,
+        value: value,
+        cost: cost,
+        resources: MmkpResources8.to_vec(res),
+        limit_mask: limit_mask,
+        payload_a: payload_a,
+        payload_b: -1i32,
+    }
+}
+
+pub struct MmkpSolution {
+    pub indices: Vec<i32>,
+    pub value: f64,
+    pub cost: f64,
+    pub resources: Vec<f64>,
+    pub feasible: bool,
+}
+
+priv struct PackedCsr {
+    group_off: Vec<i32>,
+    cand_val: Vec<f64>,
+    cand_cost: Vec<f64>,
+    cand_res_flat: Vec<f64>,
+    cand_mask: Vec<u64>,
+}
+
+priv fn validate_and_pack(groups: Vec<Vec<MmkpCandidate>>, num_res: u64) -> Option<PackedCsr> {
+    let group_off = Vec.with_capacity<i32>(groups.len() + 1u64)
+    let cand_val = Vec.new<f64>()
+    let cand_cost = Vec.new<f64>()
+    let cand_res_flat = Vec.new<f64>()
+    let cand_mask = Vec.new<u64>()
+    group_off.push(0i32)
+
+    for g in 0u64..groups.len() {
+        let grp = groups[g]
+        for j in 0u64..grp.len() {
+            let c = grp[j]
+            if c.resources.len() != num_res {
+                return .None
+            }
+            cand_val.push(c.value)
+            cand_cost.push(c.cost)
+            for m in 0u64..num_res {
+                cand_res_flat.push(c.resources[m])
+            }
+            cand_mask.push(c.limit_mask)
+        }
+        group_off.push(cand_val.len().to_i32())
+    }
+    .Some(PackedCsr {
+        group_off: group_off,
+        cand_val: cand_val,
+        cand_cost: cand_cost,
+        cand_res_flat: cand_res_flat,
+        cand_mask: cand_mask,
+    })
+}
+
+priv fn eval_selection(
+    groups: Vec<Vec<MmkpCandidate>>,
+    indices: Vec<i32>,
+    caps: Vec<f64>,
+    has_cost_cap: bool,
+    cost_cap: f64,
+) -> MmkpSolution {
+    let num_res = caps.len()
+    let tot_val: f64 = 0.0
+    let tot_cost: f64 = 0.0
+    let tot_res = Vec.filled<f64>(num_res, 0.0)
+    let used_mask: u64 = 0u64
+    let mask_ok = true
+    for g in 0u64..indices.len() {
+        let j = indices[g].to_u64()
+        let c = groups[g][j]
+        tot_val = tot_val + c.value
+        tot_cost = tot_cost + c.cost
+        for m in 0u64..num_res {
+            tot_res[m] = tot_res[m] + c.resources[m]
+        }
+        if c.limit_mask != 0u64 {
+            if (used_mask & c.limit_mask) != 0u64 {
+                mask_ok = false
+            }
+            used_mask = used_mask | c.limit_mask
+        }
+    }
+    let feas = mask_ok && (!has_cost_cap || tot_cost <= cost_cap + MMKP_EPS)
+    if feas {
+        for m in 0u64..num_res {
+            if tot_res[m] > caps[m] + MMKP_EPS {
+                feas = false
+                break
+            }
+        }
+    }
+    MmkpSolution {
+        indices: indices.clone(),
+        value: tot_val,
+        cost: tot_cost,
+        resources: tot_res,
+        feasible: feas,
+    }
+}
+
+/// Solve MMKP approximately via native Blood Toyoda / Akbar M-HEU + 1-up-N-down search.
+pub fn solve_mmkp_mheu_native(
+    groups: Vec<Vec<MmkpCandidate>>,
+    resource_caps: Vec<f64>,
+    has_cost_cap: bool,
+    cost_cap: f64,
+    max_iters: i32,
+) -> Option<MmkpSolution> {
+    let num_res = resource_caps.len()
+    if groups.len() == 0u64 {
+        let feas = !has_cost_cap || 0.0 <= cost_cap + MMKP_EPS
+        if feas {
+            for m in 0u64..num_res {
+                if 0.0 > resource_caps[m] + MMKP_EPS {
+                    feas = false
+                    break
+                }
+            }
+        }
+        return .Some(MmkpSolution {
+            indices: [],
+            value: 0.0,
+            cost: 0.0,
+            resources: Vec.filled<f64>(num_res, 0.0),
+            feasible: feas,
+        })
+    }
+    for g in 0u64..groups.len() {
+        if groups[g].len() == 0u64 {
+            return .None
+        }
+    }
+    let csr = match validate_and_pack(groups, num_res) {
+        .Some(p) => p,
+        .None => return .None,
+    }
+    let out_indices = Vec.filled<i32>(groups.len(), 0i32)
+    let eff_iters: i32 = if max_iters < 0i32 { 0i32 } else { max_iters }
+    let res = sebbuild.mmkp_engine.solve_mmkp_mheu(
+        groups.len().to_i32(),
+        num_res.to_i32(),
+        csr.group_off.view_of(),
+        csr.cand_val.view_of(),
+        csr.cand_cost.view_of(),
+        csr.cand_res_flat.view_of(),
+        csr.cand_mask.view_of(),
+        resource_caps.view_of(),
+        has_cost_cap,
+        cost_cap,
+        eff_iters,
+        mut out_indices,
+    )
+    if res.status != 1i32 {
+        return .None
+    }
+    .Some(eval_selection(groups, out_indices, resource_caps, has_cost_cap, cost_cap))
+}
+
+/// Solve MMKP for top-K diverse feasible solutions via native Blood dominance-pruned B&B.
+pub fn solve_mmkp_topk_native(
+    groups: Vec<Vec<MmkpCandidate>>,
+    resource_caps: Vec<f64>,
+    has_cost_cap: bool,
+    cost_cap: f64,
+    top_k: i32,
+    min_hamming: i32,
+    node_limit: i32,
+) -> Vec<MmkpSolution> {
+    let out = Vec.new<MmkpSolution>()
+    if top_k <= 0i32 {
+        return out
+    }
+    let num_res = resource_caps.len()
+    if groups.len() == 0u64 {
+        let feas = !has_cost_cap || 0.0 <= cost_cap + MMKP_EPS
+        if feas {
+            for m in 0u64..num_res {
+                if 0.0 > resource_caps[m] + MMKP_EPS {
+                    feas = false
+                    break
+                }
+            }
+        }
+        if feas {
+            out.push(MmkpSolution {
+                indices: [],
+                value: 0.0,
+                cost: 0.0,
+                resources: Vec.filled<f64>(num_res, 0.0),
+                feasible: true,
+            })
+        }
+        return out
+    }
+    for g in 0u64..groups.len() {
+        if groups[g].len() == 0u64 {
+            return out
+        }
+    }
+    let csr = match validate_and_pack(groups, num_res) {
+        .Some(p) => p,
+        .None => return out,
+    }
+    let ng = groups.len()
+    let tk_u = top_k.to_u64()
+    let out_indices_flat = Vec.filled<i32>(tk_u * ng, 0i32)
+    let out_values = Vec.filled<f64>(tk_u, 0.0)
+    let out_costs = Vec.filled<f64>(tk_u, 0.0)
+    let eff_hamming: i32 = if min_hamming < 0i32 { 0i32 } else { min_hamming }
+    let eff_nodes: i32 = if node_limit < 0i32 { 0i32 } else { node_limit }
+
+    let n_found = sebbuild.mmkp_engine.solve_mmkp_topk(
+        ng.to_i32(),
+        num_res.to_i32(),
+        csr.group_off.view_of(),
+        csr.cand_val.view_of(),
+        csr.cand_cost.view_of(),
+        csr.cand_res_flat.view_of(),
+        csr.cand_mask.view_of(),
+        resource_caps.view_of(),
+        has_cost_cap,
+        cost_cap,
+        top_k,
+        eff_hamming,
+        eff_nodes,
+        mut out_indices_flat,
+        mut out_values,
+        mut out_costs,
+    )
+    if n_found <= 0i32 {
+        return out
+    }
+    for s in 0u64..n_found.to_u64() {
+        let idxs = Vec.with_capacity<i32>(ng)
+        let base = s * ng
+        for g in 0u64..ng {
+            idxs.push(out_indices_flat[base + g])
+        }
+        out.push(eval_selection(groups, idxs, resource_caps, has_cost_cap, cost_cap))
+    }
+    out
+}
+
+/// Pair `Ring1` and `Ring2` candidates into one coupled super-group.
+/// Models `Kalandra's Touch` ("Reflects your other Ring") by mirroring the other ring's
+/// `value` and `resources` (`2 * other`) while summing both rings' `cost` and OR-ing their
+/// `limit_mask` bits. Excludes double-Kalandra pairs and overlapping `limit_mask` bits.
+/// Pass `reflect_dims < 0` to reflect all resource dimensions.
+pub fn build_ring_pair_group(
+    ring1_cands: Vec<MmkpCandidate>,
+    ring2_cands: Vec<MmkpCandidate>,
+    is_kalandra_1: Vec<bool>,
+    is_kalandra_2: Vec<bool>,
+    reflect_dims: i32,
+) -> Vec<MmkpCandidate> {
+    let paired = Vec.new<MmkpCandidate>()
+    if ring1_cands.len() == 0u64 || ring2_cands.len() == 0u64 {
+        return paired
+    }
+    if is_kalandra_1.len() < ring1_cands.len() || is_kalandra_2.len() < ring2_cands.len() {
+        return paired
+    }
+    let group_idx = ring1_cands[0u64].group_idx
+    for i in 0u64..ring1_cands.len() {
+        let r1 = ring1_cands[i]
+        let k1 = is_kalandra_1[i]
+        for j in 0u64..ring2_cands.len() {
+            let r2 = ring2_cands[j]
+            if r1.resources.len() != r2.resources.len() {
+                continue
+            }
+            let k2 = is_kalandra_2[j]
+            if k1 && k2 {
+                continue
+            }
+            if r1.limit_mask != 0u64 && r2.limit_mask != 0u64 && (r1.limit_mask & r2.limit_mask) != 0u64 {
+                continue
+            }
+            let nr = r1.resources.len()
+            let res = Vec.with_capacity<f64>(nr)
+            let value: f64 = if k1 {
+                2.0 * r2.value
+            } else if k2 {
+                2.0 * r1.value
+            } else {
+                r1.value + r2.value
+            }
+            for m in 0u64..nr {
+                let reflect = reflect_dims < 0i32 || m.to_i32() < reflect_dims
+                let rv: f64 = if k1 && reflect {
+                    2.0 * r2.resources[m]
+                } else if k2 && reflect {
+                    2.0 * r1.resources[m]
+                } else {
+                    r1.resources[m] + r2.resources[m]
+                }
+                res.push(rv)
+            }
+            let id_buf = std.bytes.Bytes.with_capacity(r1.cand_id.len() + 1u64 + r2.cand_id.len())
+            id_buf.push_str(r1.cand_id)
+            id_buf.push_str("+")
+            id_buf.push_str(r2.cand_id)
+            let cid = id_buf.to_str() ?? r1.cand_id.clone()
+            paired.push(MmkpCandidate {
+                cand_id: cid,
+                group_idx: group_idx,
+                value: value,
+                cost: r1.cost + r2.cost,
+                resources: res,
+                limit_mask: r1.limit_mask | r2.limit_mask,
+                payload_a: i.to_i32(),
+                payload_b: j.to_i32(),
+            })
+        }
+    }
+    paired
+}

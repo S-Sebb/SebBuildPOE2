@@ -1,0 +1,496 @@
+// Pure-Blood port of PoE2 1.0 Herald effects (`sim.py:_step_herald_effects`,
+// `_herald_of_chayula_explosion_dmg`, `_effective_clear_strike_damage`).
+// Includes W19 bugfixes:
+//   - Herald of Ash strictly gated to non-Herald Attack kills (`can_trigger_hoa`).
+//   - Echoing Strikes quality scaling (+0.5% more afterimage dmg/q, +1% CDR/q).
+//   - `poisoned_extra_chains_eff` uses effective gem level (`eff_gem_lv`), not raw `gem_lv`.
+namespace sebbuild.poe_sim_timeline
+
+@budget(max_heap_allocs: 0)
+priv fn ln_pos(x_in: f64) -> f64 {
+    if x_in <= 0.0 {
+        return -1e300
+    }
+    let x: f64 = x_in
+    let k: i32 = 0i32
+    while x >= 2.0 {
+        x = x * 0.5
+        k = k + 1i32
+    }
+    while x < 0.5 {
+        x = x * 2.0
+        k = k - 1i32
+    }
+    let t: f64 = (x - 1.0) / (x + 1.0)
+    let t2: f64 = t * t
+    let term: f64 = t
+    let sum: f64 = t
+    for i in 1i32..16i32 {
+        term = term * t2
+        sum = sum + term / (2i32 * i + 1i32).to_f64()
+    }
+    2.0 * sum + k.to_f64() * 0.693147180559945309417232121458176568
+}
+
+/// Clear/Expedition/Campaign single-strike overkill & coverage curve.
+@budget(max_heap_allocs: 0)
+pub fn clear_strike_eff(
+    per_strike: f64,
+    base_life: f64,
+    scenario: ScenarioKind,
+    is_campaign: bool,
+) -> f64 {
+    if per_strike <= 0.0 {
+        return 0.0
+    }
+    if base_life <= 0.0 {
+        return per_strike
+    }
+    if scenario.is_expedition() {
+        return std.f64.min(per_strike, base_life * 2.25)
+    }
+    if is_campaign {
+        let t1: f64 = base_life
+        let t2: f64 = 2.5 * base_life
+        if per_strike <= t1 {
+            return per_strike
+        }
+        if per_strike <= t2 {
+            return t1 + 0.35 * (per_strike - t1)
+        }
+        return t1 + 0.35 * (t2 - t1) + 0.10 * t1 * ln_pos(1.0 + (per_strike - t2) / t1)
+    }
+    let t1: f64 = base_life
+    let t2: f64 = 3.0 * base_life
+    let t3: f64 = 12.0 * base_life
+    if per_strike <= t1 {
+        return per_strike
+    }
+    if per_strike <= t2 {
+        return t1 + 0.35 * (per_strike - t1)
+    }
+    if per_strike <= t3 {
+        return t1 + 0.35 * (t2 - t1) + 0.12 * (per_strike - t2)
+    }
+    t1 + 0.35 * (t2 - t1) + 0.12 * (t3 - t2) + 0.05 * t1 * ln_pos(1.0 + (per_strike - t3) / t1)
+}
+
+/// W19 FIX: Compute poisoned extra chains using effective gem level (`eff_gem_lv`),
+/// NOT raw `gem_lv`.
+@budget(max_heap_allocs: 0)
+pub fn poisoned_extra_chains_eff(
+    lo: f64,
+    hi: f64,
+    eff_gem_lv: i32,
+    gem_min_lv: i32,
+) -> f64 {
+    if hi <= 0.0 {
+        return 0.0
+    }
+    let denom: f64 = std.f64.max(1.0, (20i32 - gem_min_lv).to_f64())
+    let frac: f64 = std.f64.clamp((eff_gem_lv - gem_min_lv).to_f64() / denom, 0.0, 1.0)
+    lo + (hi - lo) * frac
+}
+
+/// W19 FIX: Priority-1 `Echoing_Strikes.txt` quality scaling:
+/// `(0 — 10)% more damage with Afterimages` (+0.5% more per 1% quality).
+@budget(max_heap_allocs: 0)
+pub fn echoing_strikes_afterimage_mult(quality: f64) -> f64 {
+    1.0 + 0.005 * std.f64.max(0.0, quality)
+}
+
+/// W19 FIX: Priority-1 `Echoing_Strikes.txt` quality scaling:
+/// `(0 — 20)% increased Cooldown Recovery Rate` (+1% CDR per 1% quality).
+@budget(max_heap_allocs: 0)
+pub fn echoing_strikes_effective_cd(base_cd_s: f64, cdr_inc: f64, quality: f64) -> f64 {
+    if base_cd_s <= 0.0 {
+        return 0.0
+    }
+    let eff_cdr: f64 = std.f64.max(0.10, 1.0 + cdr_inc + 0.01 * std.f64.max(0.0, quality))
+    base_cd_s / eff_cdr
+}
+
+/// Priority-1 `Herald of Chayula` Explosion (`other.lua:27556, 27574`).
+@budget(max_heap_allocs: 0)
+pub fn herald_of_chayula_explosion_dmg(
+    hc: HeraldConfig,
+    decay_consumed: f64,
+    ctx: HocContextFlags,
+    wither_mult: f64,
+    eff_purple: f64,
+    att_m: f64,
+    step_enemy_taken_mult: f64,
+    step_ele_res_delta: f64,
+    step_chaos_res_delta: f64,
+) -> f64 {
+    if !hc.has_hoc || hc.hoc_zeroed || decay_consumed <= 0.0 {
+        return 0.0
+    }
+    let hm: f64 = if hc.hoc_aof {
+        hc.hoc_hm_core
+    } else {
+        let purple_add: f64 = if eff_purple > 0.0 { eff_purple * hc.hoc_purple_slope } else { 0.0 }
+        hc.hoc_hm_core * (1.0 + hc.hoc_extra_chaos + purple_add)
+    }
+    if ctx.archon_on {
+        hm = hm * 1.20
+    }
+    if ctx.banner_on {
+        hm = hm * 1.25
+    }
+    if att_m > 1.0 {
+        hm = hm * att_m
+    }
+    if hc.hoc_aof {
+        let f_res_d: f64 = step_ele_res_delta / 100.0 - (if ctx.banner_on { hc.hoc_wb_exposure_pct / 100.0 } else { 0.0 })
+        let raw_f: f64 = hc.hoc_fire_res + f_res_d
+        let eff_f: f64 = if hc.hoc_ignore_fire_res {
+            0.0
+        } else {
+            sebbuild.combat_sim.effective_penetration_res(raw_f, hc.hoc_fire_pen)
+        }
+        let base_fm: f64 = std.f64.max(0.0, 1.0 - eff_f)
+        let mit_crit: f64 = if hc.hoc_crit_ignores_res && hc.hoc_crit_chance > 0.0 && raw_f > 0.0 {
+            (1.0 - hc.hoc_crit_chance) * base_fm
+                + hc.hoc_crit_chance * (1.0 + hc.hoc_eff_cdb) * std.f64.max(0.0, 1.0 - std.f64.min(0.0, raw_f))
+        } else {
+            base_fm * hc.hoc_crit_avg
+        }
+        return 0.75 * decay_consumed * hc.hoc_hi * hm * mit_crit * std.f64.max(0.0, step_enemy_taken_mult)
+    }
+    let ch_res_d: f64 = step_chaos_res_delta / 100.0
+    let ch_res: f64 = if hc.hoc_ele_to_chaos_100 { 0.0 } else { hc.hoc_chaos_res + ch_res_d }
+    let chaos_res_m: f64 = std.f64.max(0.0, 1.0 - ch_res)
+        * std.f64.max(0.0, step_enemy_taken_mult + std.f64.max(0.0, wither_mult - 1.0))
+    decay_consumed * hc.hoc_hi * hm * hc.hoc_crit_avg * chaos_res_m
+}
+
+/// Net boss-fight `Herald of Chayula` detonation bonus when accumulated Decay >= 10x single hit.
+@budget(max_heap_allocs: 0)
+pub fn compute_boss_decay_window_bonus(
+    hc: HeraldConfig,
+    boss_decay: f64,
+    dur_s: f64,
+    dw_steps: i32,
+    archon_active_s: f64,
+    wither_mult_area: f64,
+    eff_purple_area: f64,
+    banner_on_s: f64,
+    att_m_area: f64,
+    avg_boss_dps: f64,
+) -> f64 {
+    if !hc.has_hoc || boss_decay < 10.0 * hc.hoc_decay_per_hit || dur_s <= 0.0 {
+        return 0.0
+    }
+    let n_s: f64 = (if dw_steps > 0i32 { dw_steps } else { 1i32 }).to_f64()
+    let dw_cast_s: f64 = 0.60 / std.f64.max(0.5, hc.hoc_boss_cast_as)
+    let dw_dmg: f64 = herald_of_chayula_explosion_dmg(
+        hc,
+        boss_decay,
+        HocContextFlags {
+            archon_on: (archon_active_s / dur_s) >= 0.5,
+            banner_on: (banner_on_s / dur_s) >= 0.5,
+        },
+        std.f64.max(1.0, wither_mult_area / n_s),
+        eff_purple_area / n_s,
+        std.f64.max(1.0, att_m_area / n_s),
+        1.0,
+        0.0,
+        0.0,
+    )
+    std.f64.max(0.0, dw_dmg - avg_boss_dps * dw_cast_s)
+}
+
+priv fn apply_herald_ail_step(
+    session_h: u64,
+    t: f64,
+    flags: i32,
+    total_dmg: f64,
+    cold_dmg: f64,
+    fire_dmg: f64,
+    light_dmg: f64,
+    phys_pre_mit: f64,
+) -> Option<sebbuild.combat_sim.CombatQueryC> {
+    let inp = sebbuild.combat_sim.CombatAilStepInC {
+        t,
+        do_ail_hit: 1i32,
+        n_ail_hits: 1i32,
+        ail_flags: flags,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: total_dmg,
+        ail_cold_dmg: cold_dmg,
+        ail_fire_dmg: fire_dmg,
+        ail_light_dmg: light_dmg,
+        ail_phys_pre_mit_dmg: phys_pre_mit,
+        ail_p_hit_crit: 0.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 0i32,
+        do_poison: 0i32,
+        ign_dur: 0.0,
+        ign_coeff: 0.0,
+        poison_n_hits: 0i32,
+        poison_max_stacks: 0i32,
+        poison_dur: 0.0,
+        poison_dps_1: 0.0,
+    }
+    sebbuild.combat_sim.combat_session_step_ail(session_h, inp)
+}
+
+/// Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness,
+/// and all 5 Heralds (`HoI`, `HoT`, `HoA`, `HoB`, `HoC`) calling `CombatSession` directly.
+///
+/// W19 FIX: `can_trigger_hoa` enforces the non-Herald Attack gate for Herald of Ash overkill ignites!
+pub fn step_herald_effects(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    session_h: u64,
+    single_target_dmg: f64,
+    single_hit_dmg: f64,
+    b_dps: f64,
+    dt: f64,
+    n_hits: i32,
+    grasp_exp_dmg: f64,
+    step_flags: HeraldStepFlags,
+) {
+    let t: f64 = st.t
+    let hc = cfg.heralds
+    let can_gain_frenzy: bool = step_flags.can_gain_frenzy
+    let can_inflict_decay: bool = step_flags.can_inflict_decay
+    let can_trigger_hoa: bool = step_flags.can_trigger_hoa
+    let no_dot: bool = step_flags.no_dot
+    let mut_q_opt = sebbuild.combat_sim.combat_session_query(session_h, t)
+    let frozen_now: bool = match mut_q_opt {
+        .Some(q) => t < q.ail.freeze_until_t,
+        .None => false,
+    }
+    let shock_prob_now: f64 = match mut_q_opt {
+        .Some(q) => if q.ail.has_shock_events != 0i32 { q.ail.shock_prob } else { 0.0 },
+        .None => 0.0,
+    }
+    let ignite_prob_now: f64 = match mut_q_opt {
+        .Some(q) => if q.ail.has_ignite_events != 0i32 { q.ail.ignite_prob } else { 0.0 },
+        .None => 0.0,
+    }
+    let chill_now: bool = match mut_q_opt {
+        .Some(q) => t < q.ail.chill_until_t,
+        .None => false,
+    }
+
+    st.mob_bl = std.f64.min(cfg.monster_base_life, st.mob_bl + b_dps * dt)
+    if can_inflict_decay && hc.has_hoc {
+        st.mob_decay = st.mob_decay + hc.hoc_decay_per_hit * n_hits.to_f64()
+    }
+    st.mob_hp = st.mob_hp - (single_target_dmg + b_dps * dt)
+
+    // Herald of Thunder bolt expenditure (explicitly omits FLAG_CAN_SHOCK).
+    if st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
+        st.total_herald_dmg = st.total_herald_dmg + hc.hot_total_dmg
+        st.activated_mask = st.activated_mask | ACT_HOT
+        let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
+            | sebbuild.combat_sim.FLAG_CAN_FREEZE
+            | sebbuild.combat_sim.FLAG_CAN_IGNITE
+            | sebbuild.combat_sim.FLAG_CAN_BLEED
+            | sebbuild.combat_sim.FLAG_CAN_BLIND
+            | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
+            | sebbuild.combat_sim.FLAG_IS_PLAYER
+        let _ = apply_herald_ail_step(
+            session_h,
+            t,
+            ht_flags,
+            hc.hot_total_dmg,
+            0.0,
+            0.0,
+            hc.hot_light_dmg,
+            0.0,
+        )
+        st.hot_bolts = st.hot_bolts - 1i32
+    }
+
+    let killed_now: bool = st.mob_hp <= 0.0
+    if grasp_exp_dmg > 0.0 && (killed_now || frozen_now) {
+        st.total_direct_dmg = st.total_direct_dmg + grasp_exp_dmg
+        st.activated_mask = st.activated_mask | ACT_GRASP_DARKNESS
+        if st.util.has_shade_sys {
+            let cur_d: f64 = st.darkness_cur
+            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 3.0)
+            st.darkness_cur = new_d
+            if st.util.has_eclipse {
+                st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
+            }
+        }
+    }
+
+    if !killed_now {
+        return
+    }
+    st.packs_killed = st.packs_killed + 1i32
+
+    // On-kill recovery / drain
+    if cfg.life_on_kill_net > 0.0 {
+        let _ = sebbuild.combat_sim.combat_session_ledger_hit(
+            session_h, 2i32, t, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0
+        )
+    } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {
+        let _ = sebbuild.combat_sim.combat_session_spend_self_dmg(session_h, t, -cfg.life_on_kill_net)
+    }
+    if cfg.mana_on_kill > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
+        let _ = sebbuild.combat_sim.combat_session_ledger_hit(
+            session_h, 1i32, t, 0.0, 0.0, cfg.mana_on_kill, false, 0.0
+        )
+    }
+    if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
+        let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }
+        let no_fr: f64 = if frozen_now { 0.0 } else { 1.0 }
+        let p_ail: f64 = 1.0 - no_ch * no_fr * (1.0 - shock_prob_now) * (1.0 - ignite_prob_now)
+        if p_ail > 0.0 {
+            let _ = sebbuild.combat_sim.combat_session_ledger_hit(
+                session_h, 1i32, t, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail, false, 0.0
+            )
+        }
+    }
+
+    // On-kill Frenzy Charges (Cull The Weak / Rending Dash)
+    if can_gain_frenzy && st.util.has_ctw_spear {
+        let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.ctw_extra_fc_pct)
+    }
+    if can_gain_frenzy && st.util.has_rd_sword && !st.scenario.is_boss() && t >= st.util.next_rd_frenzy_t - 1e-9 {
+        let amt: i32 = if st.scenario.is_expedition() { 2i32 } else { 1i32 }
+        let _ = gain_frenzy(mut st, amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
+        st.util.next_rd_frenzy_t = t + st.util.rd_cd_s
+    }
+
+    // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
+    if st.util.has_shroud && !st.util.ambush_pending && st.util.next_shroud_t > t {
+        st.util.next_shroud_t = t
+    }
+
+    let overkill: f64 = std.f64.max(0.0, -st.mob_hp)
+
+    // Herald of Blood (triggers when mob had accumulated bleed).
+    if hc.has_hob && st.mob_bl > 0.0 {
+        let bleed_frac: f64 = 0.15 + 0.002 * hc.hob_quality
+        let mut_hd: f64 = 0.0
+        let mut_phys_pre: f64 = 0.0
+        if hc.hob_aof {
+            if !hc.hob_no_ele_dmg {
+                let hb_taken_aof: f64 = std.f64.max(0.0, st.step_enemy_taken_mult)
+                mut_hd = (0.75 * hc.hob_rp_v * hc.hob_aof_fire_crit_m + 0.75 * bleed_frac * st.mob_bl * hc.hob_aof_base_fm)
+                    * hb_taken_aof
+            }
+        } else {
+            let e_ab: bool = t < st.armour_broken_until
+            let ab_add: f64 = if e_ab { sebbuild.combat_sim.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+            let hb_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + ab_add)
+            mut_hd = hc.hob_rp_v * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(hc.hob_armour, hc.hob_rp_v, e_ab)) * hc.hob_crit_avg * hb_taken_m
+                + bleed_frac * st.mob_bl
+            mut_phys_pre = hc.hob_rp_v
+        }
+        st.total_herald_dmg = st.total_herald_dmg + mut_hd
+        st.activated_mask = st.activated_mask | ACT_HOB
+        let hb_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
+            | sebbuild.combat_sim.FLAG_CAN_FREEZE
+            | sebbuild.combat_sim.FLAG_CAN_SHOCK
+            | sebbuild.combat_sim.FLAG_CAN_IGNITE
+            | sebbuild.combat_sim.FLAG_CAN_BLIND
+            | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
+            | sebbuild.combat_sim.FLAG_IS_PLAYER
+        let _ = apply_herald_ail_step(
+            session_h,
+            t,
+            hb_flags,
+            mut_hd,
+            0.0,
+            0.0,
+            0.0,
+            mut_phys_pre,
+        )
+    }
+
+    // Herald of Chayula proliferation explosion.
+    if hc.has_hoc && st.mob_decay > 0.0 {
+        let hc_overlap: f64 = if st.scenario.is_expedition() { 2.0 } else { 1.5 }
+        let hc_dmg: f64 = herald_of_chayula_explosion_dmg(
+            hc,
+            st.mob_decay,
+            HocContextFlags {
+                archon_on: st.step_archon_on,
+                banner_on: st.step_banner_on,
+            },
+            st.step_wither_mult,
+            st.step_eff_purple,
+            st.step_att_m,
+            st.step_enemy_taken_mult,
+            st.step_ele_res_delta,
+            st.step_chaos_res_delta,
+        )
+        st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
+        st.activated_mask = st.activated_mask | ACT_HOC
+    }
+
+    // Herald of Ice shatter explosion (frozen targets only, omits FLAG_CAN_FREEZE).
+    if hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0 {
+        st.total_herald_dmg = st.total_herald_dmg + hc.hoi_total_dmg
+        st.activated_mask = st.activated_mask | ACT_HOI
+        let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
+            | sebbuild.combat_sim.FLAG_CAN_SHOCK
+            | sebbuild.combat_sim.FLAG_CAN_IGNITE
+            | sebbuild.combat_sim.FLAG_CAN_BLEED
+            | sebbuild.combat_sim.FLAG_CAN_BLIND
+            | sebbuild.combat_sim.FLAG_CAN_UNBOUND_FURY
+            | sebbuild.combat_sim.FLAG_IS_PLAYER
+        let _ = apply_herald_ail_step(
+            session_h,
+            t,
+            hi_flags,
+            hc.hoi_total_dmg,
+            hc.hoi_cold_dmg,
+            0.0,
+            0.0,
+            0.0,
+        )
+    }
+
+    // Herald of Thunder bolt reload on killing a Shocked enemy.
+    if hc.has_hot && hc.hot_bolt_count > 0i32 {
+        let hot_shk: bool = (t < st.util.shocked_ground_until) || shock_prob_now > 0.0
+        if hot_shk {
+            st.hot_bolts = hc.hot_bolt_count
+        }
+    }
+
+    // Herald of Ash overkill Ignite:
+    // W19 FIX: STRICTLY gated on `can_trigger_hoa` (non-Herald Attack kills only!).
+    if !no_dot && can_trigger_hoa && hc.has_hoa && !hc.hoa_no_ele_dmg && overkill >= 0.20 * cfg.monster_base_life {
+        let kb_overkill: f64 = if single_hit_dmg > 0.0 {
+            std.f64.min(overkill, single_hit_dmg)
+        } else {
+            overkill
+        }
+        if kb_overkill >= 0.20 * cfg.monster_base_life {
+            let active_w: i32 = count_active_withers(st, t)
+            let w_st: i32 = if active_w > 10i32 { 10i32 } else { active_w }
+            let wither_dot: f64 = 1.0 + 0.05 * w_st.to_f64() * (1.0 + cfg.wither_mag_inc)
+            let hoa_ok_frac: f64 = hc.hoa_overkill_pct / 100.0 + 0.0025 * std.f64.max(0.0, hc.hoa_quality)
+            let hoa_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + std.f64.max(0.0, wither_dot - 1.0))
+            let hoa_res_m: f64 = std.f64.max(0.0, 1.0 - hc.hoa_fire_res)
+            let hoa_dps: f64 = 0.35 * 0.20 * hoa_ok_frac * kb_overkill * hoa_res_m * hoa_taken_m
+            if hoa_dps > 0.0 {
+                st.activated_mask = st.activated_mask | ACT_HOA
+                let _ = sebbuild.combat_sim.combat_session_push_ignite(session_h, t, t + 5.0, hoa_dps)
+            }
+        }
+    }
+
+    // Clear pack transition resets temporary single-pack ground/debuff effects.
+    if match st.scenario { .Clear => true, _ => false } {
+        st.util.shocked_ground_until = -1.0
+        st.util.intimidate_until = -1.0
+        st.util.fate_link_until = -1.0
+    }
+    st.mob_hp = cfg.pack_hp
+    st.mob_bl = 0.0
+    st.mob_decay = 0.0
+    st.last_pack_kill_t = t
+}

@@ -1,0 +1,1143 @@
+// Pure-Blood port of PoE2 1.0 utility casts, Chayula darkness/shades/eclipse,
+// frenzy charges, WS3 Dual Greentusk Engage, warcries/curses/marks/banners,
+// and declarative attack-triggered effects (`sim.py:10827-11475, 15748-15862`).
+// Includes W19 bugfixes:
+//   - Probability-weighted recent crit tracking & `weighted_last_crit_t` for Grim Bargain.
+//   - Echoing Strikes quality scaling (+0.5% more afterimage dmg/q, +1% CDR/q).
+namespace sebbuild.poe_sim_timeline
+
+priv fn has_hit_flag(mask: u32, bit: u32) -> bool {
+    (mask & bit) != 0u32
+}
+
+// ---------------------------------------------------------------------------
+// Wither stack tracking (fixed ring/array buffer, max 10 active stacks)
+// ---------------------------------------------------------------------------
+pub fn prune_withers(mut st: TimelineState, now_t: f64) {
+    let w: i32 = 0i32
+    let n: i32 = st.withers_len
+    for i in 0i32..n {
+        let ex: f64 = st.withers[i.to_u64()].expiry_t
+        if ex > now_t + 1e-9 {
+            st.withers[w.to_u64()] = WitherStack { expiry_t: ex }
+            w = w + 1i32
+        }
+    }
+    st.withers_len = w
+}
+
+pub fn count_active_withers(st: TimelineState, now_t: f64) -> i32 {
+    let c: i32 = 0i32
+    let n: i32 = st.withers_len
+    for i in 0i32..n {
+        if st.withers[i.to_u64()].expiry_t > now_t + 1e-9 {
+            c = c + 1i32
+        }
+    }
+    if c > 10i32 { 10i32 } else { c }
+}
+
+pub fn push_wither_stack(mut st: TimelineState, expiry_t: f64) {
+    if st.withers_len >= 10i32 {
+        for i in 1i32..10i32 {
+            st.withers[(i - 1i32).to_u64()] = st.withers[i.to_u64()]
+        }
+        st.withers[9u64] = WitherStack { expiry_t }
+        st.withers_len = 10i32
+    } else {
+        st.withers[st.withers_len.to_u64()] = WitherStack { expiry_t }
+        st.withers_len = st.withers_len + 1i32
+    }
+}
+
+// ---------------------------------------------------------------------------
+// W19 FIX: Probability-weighted recent crit tracking for Grim Bargain
+// ---------------------------------------------------------------------------
+pub fn record_crit_prob_event(
+    mut st: TimelineState,
+    t: f64,
+    hit_chance: f64,
+    crit_chance: f64,
+    n_hits: i32,
+) {
+    let p_hit: f64 = std.f64.clamp(hit_chance, 0.0, 1.0)
+    let p_crit: f64 = std.f64.clamp(crit_chance, 0.0, 1.0)
+    let nh: i32 = if n_hits > 0i32 { n_hits } else { 1i32 }
+    let p_one: f64 = p_hit * p_crit
+    if p_one <= 0.0 {
+        return
+    }
+    let q_no_crit: f64 = std.f64.clamp(std.f64.pow(1.0 - p_one, nh.to_f64()), 0.0, 1.0)
+    let idx: u64 = (st.crit_head + st.crit_len) % MAX_CRIT_EVENTS
+    if st.crit_len == MAX_CRIT_EVENTS {
+        st.crit_head = (st.crit_head + 1u64) % MAX_CRIT_EVENTS
+    } else {
+        st.crit_len = st.crit_len + 1u64
+    }
+    st.crit_events[idx] = CritProbEvent { t, q_no_crit }
+    // Keep probability-weighted `last_crit_t` synchronized with the rolling 4s window.
+    st.last_crit_t = weighted_last_crit_t(st, t)
+}
+
+/// Exact probability that at least one crit occurred in `[t - 4.0, t]`.
+pub fn recent_crit_probability(st: TimelineState, t: f64) -> f64 {
+    if st.crit_len == 0u64 {
+        return 0.0
+    }
+    let cutoff: f64 = t - 4.0 - 1e-9
+    let q_tot: f64 = 1.0
+    let i: u64 = 0u64
+    while i < st.crit_len {
+        let ev = st.crit_events[(st.crit_head + i) % MAX_CRIT_EVENTS]
+        if ev.t >= cutoff && ev.t <= t + 1e-9 {
+            q_tot = q_tot * ev.q_no_crit
+            if q_tot <= 0.0 {
+                return 1.0
+            }
+        }
+        i = i + 1u64
+    }
+    std.f64.clamp(1.0 - q_tot, 0.0, 1.0)
+}
+
+/// Probability-weighted expected time of the most recent crit inside `[t - 4.0, t]`.
+/// Returns `-100.0` if no positive-probability crit events exist in the window.
+pub fn weighted_last_crit_t(st: TimelineState, t: f64) -> f64 {
+    if st.crit_len == 0u64 {
+        return -100.0
+    }
+    let cutoff: f64 = t - 4.0 - 1e-9
+    let prob_no_later: f64 = 1.0
+    let w_sum: f64 = 0.0
+    let t_sum: f64 = 0.0
+    let i: u64 = st.crit_len
+    while i > 0u64 {
+        i = i - 1u64
+        let ev = st.crit_events[(st.crit_head + i) % MAX_CRIT_EVENTS]
+        if ev.t < cutoff || ev.t > t + 1e-9 {
+            continue
+        }
+        let p_ev: f64 = 1.0 - ev.q_no_crit
+        let p_latest: f64 = prob_no_later * p_ev
+        t_sum = t_sum + p_latest * ev.t
+        w_sum = w_sum + p_latest
+        prob_no_later = prob_no_later * ev.q_no_crit
+        if prob_no_later <= 1e-12 {
+            break
+        }
+    }
+    if w_sum <= 1e-12 {
+        return -100.0
+    }
+    t_sum / w_sum
+}
+
+// ---------------------------------------------------------------------------
+// Frenzy charges, Shades, Rising Tempest recent elemental skill timestamps
+// ---------------------------------------------------------------------------
+pub fn gain_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct: f64) -> i32 {
+    if base_amt <= 0i32 || max_fc <= 0i32 {
+        return st.frenzy
+    }
+    let eff_extra: f64 = std.f64.max(0.0, extra_pct)
+    let total_amt: i32 = base_amt
+    if eff_extra > 0.0 {
+        st.frenzy_extra_acc = st.frenzy_extra_acc + base_amt.to_f64() * (eff_extra / 100.0)
+        let bonus: i32 = std.f64.floor(st.frenzy_extra_acc).to_i32()
+        if bonus > 0i32 {
+            st.frenzy_extra_acc = st.frenzy_extra_acc - bonus.to_f64()
+            total_amt = total_amt + bonus
+        }
+    }
+    let next_fc: i32 = st.frenzy + total_amt
+    st.frenzy = if next_fc > max_fc { max_fc } else { next_fc }
+    st.frenzy
+}
+
+pub fn spawn_shade(
+    mut st: TimelineState,
+    shade_dur_s: f64,
+    shade_limit: i32,
+    shade_exp_hit_dmg: f64,
+) {
+    if shade_limit <= 0i32 {
+        return
+    }
+    let cap: i32 = if shade_limit > MAX_SHADES.to_i32() { MAX_SHADES.to_i32() } else { shade_limit }
+    if st.shades_len >= cap {
+        for i in 1i32..st.shades_len {
+            st.shades[(i - 1i32).to_u64()] = st.shades[i.to_u64()]
+        }
+        st.shades_len = st.shades_len - 1i32
+        if shade_exp_hit_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + shade_exp_hit_dmg
+        }
+    }
+    st.shades[st.shades_len.to_u64()] = ActiveShade {
+        remaining_s: shade_dur_s,
+        is_demon: false,
+    }
+    st.shades_len = st.shades_len + 1i32
+    if st.util.has_nm {
+        st.util.glory_nm = std.f64.min(100.0, st.util.glory_nm + 10.0)
+    }
+}
+
+pub fn record_recent_ele_skill(mut st: TimelineState, ele_mask: u8, t: f64) {
+    if (ele_mask & ELE_BIT_FIRE) != 0u8 {
+        st.recent_ele_t[0u64] = t
+    }
+    if (ele_mask & ELE_BIT_COLD) != 0u8 {
+        st.recent_ele_t[1u64] = t
+    }
+    if (ele_mask & ELE_BIT_LIGHT) != 0u8 {
+        st.recent_ele_t[2u64] = t
+    }
+}
+
+/// Count distinct elemental skill types used within the past 8.0s (Rising Tempest).
+pub fn recent_ele_skill_count(st: TimelineState, t: f64) -> i32 {
+    let c: i32 = 0i32
+    let cut: f64 = t - 8.0 - 1e-9
+    for i in 0u64..3u64 {
+        if st.recent_ele_t[i] >= cut {
+            c = c + 1i32
+        }
+    }
+    c
+}
+
+// ---------------------------------------------------------------------------
+// Darkness, Shades, and Eclipse advancement (`sim.py:_advance_darkness_and_shades`)
+// ---------------------------------------------------------------------------
+pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, dt_s: f64) {
+    if !st.util.has_shade_sys || dt_s <= 0.0 {
+        return
+    }
+    let max_d: f64 = cfg.max_darkness
+    let in_ecl: bool = st.util.eclipse_active
+    if !in_ecl && st.shades_len > 0i32 {
+        let w: i32 = 0i32
+        let expired_n: i32 = 0i32
+        for i in 0i32..st.shades_len {
+            let rem: f64 = st.shades[i.to_u64()].remaining_s - dt_s
+            if rem > 1e-9 {
+                st.shades[w.to_u64()] = ActiveShade {
+                    remaining_s: rem,
+                    is_demon: st.shades[i.to_u64()].is_demon,
+                }
+                w = w + 1i32
+            } else {
+                expired_n = expired_n + 1i32
+            }
+        }
+        st.shades_len = w
+        if expired_n > 0i32 && cfg.shade_exp_hit_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + cfg.shade_exp_hit_dmg * expired_n.to_f64()
+        }
+    }
+
+    // W19 FIX: Probability-weighted recent crit probability for Grim Bargain darkness regen.
+    let p_recent_crit: f64 = recent_crit_probability(st, st.t)
+    let regen_s: f64 = if st.util.has_grim_bargain { 3.0 * p_recent_crit } else { 0.0 }
+
+    if in_ecl {
+        let rem_dt: f64 = dt_s
+        let ecl_t: f64 = st.util.eclipse_t
+        let dark: f64 = st.darkness_cur
+        let net_gain: f64 = regen_s * 0.20
+        let grace_s: f64 = st.util.ecl_grace_s
+        let base_dr: f64 = st.util.ecl_base_drain_s
+        while rem_dt > 1e-9 && dark > 1e-9 {
+            if ecl_t < grace_s - 1e-9 {
+                let seg: f64 = std.f64.min(rem_dt, grace_s - ecl_t)
+                dark = std.f64.min(max_d, dark + net_gain * seg)
+                ecl_t = ecl_t + seg
+                rem_dt = rem_dt - seg
+            } else {
+                let step_k: f64 = std.f64.floor(ecl_t - grace_s + 1e-9)
+                let next_edge: f64 = grace_s + (step_k + 1.0)
+                let seg: f64 = std.f64.min(rem_dt, std.f64.max(1e-6, next_edge - ecl_t))
+                let drain_r: f64 = base_dr * (1.0 + step_k) - net_gain
+                if drain_r > 0.0 && dark <= drain_r * seg {
+                    ecl_t = ecl_t + dark / drain_r
+                    dark = 0.0
+                    in_ecl = false
+                    break
+                }
+                dark = std.f64.min(max_d, std.f64.max(0.0, dark - drain_r * seg))
+                ecl_t = ecl_t + seg
+                rem_dt = rem_dt - seg
+            }
+        }
+        st.darkness_cur = dark
+        st.util.eclipse_t = ecl_t
+        if dark <= 1e-9 {
+            st.util.eclipse_active = false
+        }
+    } else if regen_s > 0.0 {
+        let cur_d: f64 = st.darkness_cur
+        let new_d: f64 = std.f64.min(max_d, cur_d + regen_s * dt_s)
+        let gained: f64 = std.f64.max(0.0, new_d - cur_d)
+        st.darkness_cur = new_d
+        if st.util.has_eclipse && gained > 0.0 {
+            st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + gained)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Utility cast helper: spends resources, advances darkness/shades, time & ledgers
+// ---------------------------------------------------------------------------
+priv fn finish_utility_cast(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    session_h: u64,
+    dt: f64,
+    mc: f64,
+    lc: f64,
+    reset_ch: bool,
+    waive_mana: bool,
+) -> bool {
+    let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - st.t))
+    let _ = sebbuild.combat_sim.combat_session_spend(session_h, st.t, mc, lc, waive_mana)
+    advance_darkness_and_shades(mut st, cfg, step)
+    st.t = st.t + step
+    let _ = sebbuild.combat_sim.combat_session_advance(session_h, st.t, st.rage, cfg.base_kill_degen_s)
+    if reset_ch {
+        st.continuous_channel_s = 0.0
+    }
+    true
+}
+
+priv fn max_mark_until(u: UtilitySkillState) -> f64 {
+    std.f64.max(
+        std.f64.max(u.am_marked_until, u.fmark_target_until),
+        u.smark_target_until,
+    )
+}
+
+/// Execute one ready opener/utility cast (`sim.py:_step_utility_casts`).
+/// Returns `true` if a utility cast consumed this step.
+pub fn step_utility_casts(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    session_h: u64,
+) -> bool {
+    if !st.util.enabled {
+        return false
+    }
+    let t: f64 = st.t
+    let is_boss: bool = st.scenario.is_boss()
+
+    // 1. WS3 Dual Greentusk Engage (opener + FC refill chronological replay).
+    if st.util.has_engage_ws3 {
+        let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield
+        let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
+        let eng_ready: bool = t >= st.util.next_engage_t - 1e-9
+        let need_opener: bool = (!st.util.ws3_engage_done) && eng_ready
+        let need_refill: bool = can_gen_fc && eng_ready && (
+            (st.util.primary_req_fc > 0i32 && st.frenzy < st.util.primary_req_fc)
+            || (st.util.has_charge_regulation && st.frenzy == 0i32)
+        )
+        if need_opener || need_refill {
+            st.total_direct_dmg = st.total_direct_dmg + st.util.engage_hit_dmg
+            st.activated_mask = st.activated_mask | ACT_ENGAGE
+            st.util.ws3_engage_done = true
+            if can_apply_parry {
+                st.util.ws3_engage_parried = true
+                st.util.parried_until = t + 2.0 + st.util.parried_extra_s
+                if st.util.engage_keeps_parried {
+                    let eng_lv: i32 = st.util.engage_eff_gem_lv
+                    let eng_fc: i32 = if eng_lv >= 16i32 { 3i32 } else if eng_lv >= 8i32 { 2i32 } else { 1i32 }
+                    let _ = gain_frenzy(mut st, eng_fc, cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
+                }
+            }
+            let eng_dt: f64 = if need_opener {
+                std.f64.max(0.20, st.util.engage_atk_time_s)
+            } else {
+                std.f64.max(0.35, st.util.engage_atk_time_s + 0.10)
+            }
+            st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s)
+            return finish_utility_cast(
+                mut st,
+                cfg,
+                session_h,
+                eng_dt,
+                st.util.engage_mana_cost,
+                st.util.engage_life_cost,
+                false,
+                st.util.engage_waive_mana,
+            )
+        }
+    }
+
+    // 2. Self-cast / meta-triggered Curses.
+    let cc: i32 = st.util.curse_count
+    for ci in 0i32..cc {
+        let cu: u64 = ci.to_u64()
+        if !st.util.curses[cu].active || st.util.curses[cu].is_aura {
+            continue
+        }
+        if st.util.curses[cu].pending_from <= t + 1e-9 && st.util.curses[cu].pending_until > st.util.curses[cu].pending_from {
+            st.util.curses[cu].active_from = st.util.curses[cu].pending_from
+            st.util.curses[cu].active_until = st.util.curses[cu].pending_until
+            st.util.curses[cu].pending_from = 1e9
+            st.util.curses[cu].pending_until = -1.0
+        }
+        if t < st.util.curses[cu].next_cast_t - 1e-9 {
+            continue
+        }
+        if st.util.curses[cu].is_triggered {
+            let energy: f64 = if st.util.curses[cu].trig_coea { st.coea_energy } else { st.coc_energy }
+            if t > 1e-6 && energy >= 10.0 && t >= st.util.curses[cu].active_until - 1e-6 {
+                if st.util.curses[cu].trig_coea {
+                    st.coea_energy = std.f64.max(0.0, st.coea_energy - 10.0)
+                } else {
+                    st.coc_energy = std.f64.max(0.0, st.coc_energy - 10.0)
+                }
+                st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
+                let _ = sebbuild.combat_sim.combat_session_spend(session_h, t, st.util.curses[cu].mana_cost, 0.0, false)
+                st.activated_mask = st.activated_mask | ACT_CURSE
+                record_recent_ele_skill(mut st, st.util.curses[cu].ele_mask, t)
+                let af: f64 = t + st.util.curses[cu].delay_s
+                st.util.curses[cu].active_from = af
+                st.util.curses[cu].active_until = af + st.util.curses[cu].dur_s
+                st.util.curses[cu].pending_from = 1e9
+                st.util.curses[cu].pending_until = -1.0
+                st.util.curses[cu].next_cast_t = t + std.f64.max(2.0, st.util.curses[cu].dur_s * 0.85)
+            }
+            continue
+        }
+        if st.util.curses[cu].pending_from >= 1e8 && t >= st.util.curses[cu].active_until - st.util.curses[cu].delay_s {
+            let cast_s: f64 = st.util.curses[cu].cast_s
+            let mana: f64 = st.util.curses[cu].mana_cost
+            let dly: f64 = st.util.curses[cu].delay_s
+            let dur: f64 = st.util.curses[cu].dur_s
+            let em: u8 = st.util.curses[cu].ele_mask
+            let _ = finish_utility_cast(mut st, cfg, session_h, cast_s, mana, 0.0, false, false)
+            st.activated_mask = st.activated_mask | ACT_CURSE
+            record_recent_ele_skill(mut st, em, st.t)
+            let new_from: f64 = st.t + dly
+            let new_until: f64 = new_from + dur
+            if dly > 1e-9 && st.util.curses[cu].active_from <= st.t && st.t <= st.util.curses[cu].active_until {
+                st.util.curses[cu].pending_from = new_from
+                st.util.curses[cu].pending_until = new_until
+            } else {
+                st.util.curses[cu].active_from = new_from
+                st.util.curses[cu].active_until = new_until
+                st.util.curses[cu].pending_from = 1e9
+                st.util.curses[cu].pending_until = -1.0
+            }
+            st.util.curses[cu].next_cast_t = st.t + std.f64.max(1.0, dur - dly)
+            return true
+        }
+    }
+
+    // 3. Assassin's Mark (mutually exclusive with Freezing / Sniper's Mark).
+    if st.util.has_amark && t >= st.util.next_amark_t - 1e-9
+        && t >= std.f64.max(max_mark_until(st.util), st.util.am_cw_until - 1.0)
+    {
+        if st.util.am_is_triggered {
+            let energy: f64 = if st.util.am_trig_coea { st.coea_energy } else { st.coc_energy }
+            if t > 1e-6 && energy >= 10.0 {
+                if st.util.am_trig_coea {
+                    st.coea_energy = std.f64.max(0.0, st.coea_energy - 10.0)
+                } else {
+                    st.coc_energy = std.f64.max(0.0, st.coc_energy - 10.0)
+                }
+                st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
+                let _ = sebbuild.combat_sim.combat_session_spend(session_h, t, st.util.am_mana, 0.0, false)
+                st.activated_mask = st.activated_mask | ACT_AMARK
+                st.util.active_mark = .AssassinsMark
+                st.util.am_marked_until = t + st.util.am_dur_s
+                st.util.fmark_target_until = -1.0
+                st.util.smark_target_until = -1.0
+                st.util.smark_crit_acc = 0.0
+                st.util.smark_uses_left = 0i32
+                st.util.next_amark_t = t + st.util.am_cd_s
+            }
+        } else {
+            let _ = finish_utility_cast(mut st, cfg, session_h, st.util.am_cast_s, st.util.am_mana, 0.0, false, false)
+            st.activated_mask = st.activated_mask | ACT_AMARK
+            st.util.active_mark = .AssassinsMark
+            st.util.am_marked_until = st.t + st.util.am_dur_s
+            st.util.fmark_target_until = -1.0
+            st.util.smark_target_until = -1.0
+            st.util.smark_crit_acc = 0.0
+            st.util.smark_uses_left = 0i32
+            st.util.next_amark_t = st.t + st.util.am_cd_s
+            return true
+        }
+    }
+
+    // 4. Eclipse (100 Glory + Darkness > 0).
+    if st.util.has_eclipse && !st.util.eclipse_active && st.util.glory_eclipse >= 100.0 - 1e-9 && st.darkness_cur > 1e-6 {
+        let _ = finish_utility_cast(mut st, cfg, session_h, st.util.ecl_cast_s, st.util.ecl_mana, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_ECLIPSE
+        st.util.eclipse_active = true
+        st.util.eclipse_t = 0.0
+        let prev_cyc: i32 = st.util.eclipse_cycles
+        st.util.eclipse_cycles = prev_cyc + 1i32
+        let ret: bool = ((st.util.eclipse_cycles * st.util.ecl_retain_pct) / 100i32) > ((prev_cyc * st.util.ecl_retain_pct) / 100i32)
+        st.util.glory_eclipse = if ret { 40.0 } else { 0.0 }
+        return true
+    }
+
+    // 5. Shroud (spawns Shade, Ambush pending, Darkness gain).
+    if st.util.has_shroud && t >= st.util.next_shroud_t - 1e-9 && !st.util.eclipse_active {
+        let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
+        let _ = finish_utility_cast(mut st, cfg, session_h, sh_dt, st.util.shroud_mana, 0.0, false, false)
+        st.activated_mask = st.activated_mask | ACT_SHROUD
+        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
+        st.util.ambush_pending = true
+        if st.util.shroud_has_conceal || st.darkness_cur < cfg.max_darkness {
+            let cur_d: f64 = st.darkness_cur
+            let add_d: f64 = if st.util.shroud_has_conceal { 10.0 } else { 5.0 }
+            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + add_d)
+            st.darkness_cur = new_d
+            if st.util.has_eclipse {
+                st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
+            }
+        }
+        st.util.next_shroud_t = st.t + st.util.shroud_cd_s
+        return true
+    }
+
+    // 6. Freezing Mark.
+    if st.util.has_fmark && t >= st.util.next_fmark_t - 1e-9
+        && t >= std.f64.max(max_mark_until(st.util), st.util.fmark_buff_until)
+    {
+        let _ = finish_utility_cast(mut st, cfg, session_h, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false)
+        st.activated_mask = st.activated_mask | ACT_FMARK
+        record_recent_ele_skill(mut st, ELE_BIT_COLD, st.t)
+        st.util.active_mark = .FreezingMark
+        st.util.fmark_target_until = st.t + st.util.fm_dur_s
+        st.util.next_fmark_t = st.t + st.util.fm_cd_s
+        st.util.am_marked_until = -1.0
+        st.util.smark_target_until = -1.0
+        st.util.smark_crit_acc = 0.0
+        st.util.smark_uses_left = 0i32
+        return true
+    }
+
+    // 7. Sniper's Mark.
+    if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util) {
+        let _ = finish_utility_cast(mut st, cfg, session_h, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false)
+        st.activated_mask = st.activated_mask | ACT_SMARK
+        st.util.active_mark = .SnipersMark
+        st.util.smark_target_until = st.t + st.util.sm_dur_s
+        st.util.smark_crit_acc = 0.0
+        st.util.next_smark_t = st.t + st.util.sm_cd_s
+        st.util.am_marked_until = -1.0
+        st.util.fmark_target_until = -1.0
+        st.util.smark_uses_left = 1i32 + st.util.sm_extra_acts
+        return true
+    }
+
+    // 8. Infernal Cry.
+    if st.util.has_infernal_cry && !st.util.has_no_warcries
+        && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
+    {
+        let _ = finish_utility_cast(mut st, cfg, session_h, st.util.ic_use_s, st.util.ic_mana, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
+        record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
+        let mp_clamped: i32 = std.num.clamp(cfg.monster_power.to_i32(), 1i32, 50i32)
+        let base_emp: i32 = mp_clamped / 10i32
+        st.util.empowered_left = (if base_emp > 1i32 { base_emp } else { 1i32 }) + st.util.ic_extra_empowered
+        st.util.next_warcry_t = st.t + st.util.ic_cd_s
+        if st.util.ic_raging_cry_rage > 0.0 {
+            st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.monster_power * st.util.ic_raging_cry_rage)
+            st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+        }
+        return true
+    }
+
+    // 9. Unified declarative Warcry entries (Intimidate, Whispers of the Damned, Seismic Cry).
+    let wc_n: i32 = st.util.warcry_count
+    for wi in 0i32..wc_n {
+        let wu: u64 = wi.to_u64()
+        if !st.util.warcries[wu].active || st.util.has_no_warcries || t < st.util.warcries[wu].next_t - 1e-9 {
+            continue
+        }
+        if st.util.warcries[wu].requires_glory > 0.0
+            && st.util.warcries[wu].glory_cur < st.util.warcries[wu].requires_glory - 1e-9
+        {
+            continue
+        }
+        let need_intim: bool = st.util.warcries[wu].intimidate_dur_s > 0.0 && t >= st.util.intimidate_until - 0.5
+        let need_chaos: bool = st.util.warcries[wu].empower_extra_chaos > 0.0 && st.util.wc_chaos_empowered_left <= 0i32
+        let need_slam: bool = st.util.warcries[wu].empower_slam_aftershock
+            && st.util.has_slam_skill_ready()
+            && st.util.seismic_slam_left <= 0i32
+        if !(need_intim || need_chaos || need_slam) {
+            continue
+        }
+        if st.util.warcries[wu].requires_glory > 0.0 {
+            st.util.warcries[wu].glory_cur = st.util.warcries[wu].glory_cur - st.util.warcries[wu].requires_glory
+        }
+        let use_s: f64 = st.util.warcries[wu].use_s
+        let mana: f64 = st.util.warcries[wu].mana_cost
+        let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
+        let _ = finish_utility_cast(mut st, cfg, session_h, use_s, mana, 0.0, reset_ch, false)
+        st.activated_mask = st.activated_mask | ACT_WARCRY
+        record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
+        let mp_clamped: i32 = std.num.clamp(cfg.monster_power.to_i32(), 1i32, 50i32)
+        let emp_base: i32 = mp_clamped / 10i32
+        let wc_emp: i32 = (if emp_base > 1i32 { emp_base } else { 1i32 }) + st.util.warcries[wu].extra_empowered
+        st.util.warcries[wu].next_t = st.t + st.util.warcries[wu].cd_s
+        if st.util.warcries[wu].intimidate_dur_s > 0.0 {
+            st.activated_mask = st.activated_mask | ACT_INTIMIDATE
+            st.util.intimidate_until = st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m
+            st.util.intimidate_sw_left = wc_emp
+            st.util.intimidate_sw_dmg = st.util.warcries[wu].intimidate_sw_dmg
+            st.util.intimidate_sw_max_t = std.num.max(1i32, st.util.warcries[wu].intimidate_sw_max_t)
+        }
+        if st.util.warcries[wu].empower_extra_chaos > 0.0 {
+            st.util.wc_chaos_empowered_left = wc_emp
+            st.util.wc_chaos_extra = st.util.warcries[wu].empower_extra_chaos
+            if st.util.warcries[wu].fate_link_dur_s > 0.0 {
+                st.activated_mask = st.activated_mask | ACT_FATE_LINK
+                st.util.fate_link_until = st.t + st.util.warcries[wu].fate_link_dur_s * st.util.warcries[wu].dur_m
+                st.util.fate_link_share = st.util.warcries[wu].fate_link_share
+            }
+        }
+        if st.util.warcries[wu].empower_slam_aftershock {
+            st.activated_mask = st.activated_mask | ACT_SEISMIC_CRY
+            st.util.seismic_slam_left = wc_emp
+        }
+        if st.util.warcries[wu].rage_per_power > 0.0 {
+            st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.monster_power * st.util.warcries[wu].rage_per_power)
+            st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+        }
+        return true
+    }
+
+    // 10. Shocked Ground opener/refresh.
+    if st.util.has_sg && t >= st.util.next_sg_t - 1e-9 && t >= st.util.shocked_ground_until - 0.15 {
+        st.total_direct_dmg = st.total_direct_dmg + st.util.sg_hit_dmg * st.util.sg_hits_per_swing
+        let sg_dt: f64 = std.f64.max(0.20, st.util.sg_atk_time_s)
+        let _ = finish_utility_cast(mut st, cfg, session_h, sg_dt, st.util.sg_mana, st.util.sg_life_cost, true, st.util.sg_waive_mana)
+        st.activated_mask = st.activated_mask | ACT_SHOCKED_GROUND
+        record_recent_ele_skill(mut st, st.util.sg_ele_mask, st.t)
+        st.util.shocked_ground_until = st.t + st.util.sg_dur_s
+        st.util.next_sg_t = st.t + st.util.sg_cd_s
+        if st.util.has_saa {
+            st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock)
+        }
+        return true
+    }
+
+    // 11. Slicing Winds.
+    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - 0.5 && t >= st.util.next_sw_t - 1e-9 {
+        let fc_u: i32 = st.frenzy
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.75, st.util.sw_mana, 0.0, true, false)
+        let keep_p: f64 = std.f64.min(0.95, st.util.sw_keep_q)
+        st.util.fc_keep_acc = st.util.fc_keep_acc + fc_u.to_f64() * keep_p
+        let k_fc: i32 = std.f64.floor(st.util.fc_keep_acc).to_i32()
+        st.util.fc_keep_acc = st.util.fc_keep_acc - k_fc.to_f64()
+        st.frenzy = std.num.min(cfg.max_fc, k_fc)
+        st.util.sw_fc_stacks = std.num.min(cfg.max_fc, fc_u)
+        st.util.sw_until = st.t + 6.0 * fc_u.to_f64() * st.util.sw_dur_mult
+        if st.util.sw_cd_s > 0.0 {
+            st.util.next_sw_t = st.t + st.util.sw_cd_s
+        }
+        st.activated_mask = st.activated_mask | ACT_SLICING_WINDS
+        return true
+    }
+
+    // 12. Echoing Strikes (W19 FIX: quality-scaled CDR via `echoing_strikes_effective_cd`).
+    if st.util.has_echo_strikes && st.frenzy >= 1i32
+        && st.util.echo_afterimages == 0i32 && t >= st.util.next_echo_t - 1e-9
+    {
+        let fc_u: i32 = st.frenzy
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.80, st.util.echo_mana, 0.0, true, false)
+        st.frenzy = 0i32
+        st.util.echo_afterimages = 1i32 + fc_u
+        let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality)
+        st.util.next_echo_t = st.t + eff_cd
+        st.activated_mask = st.activated_mask | ACT_ECHOING_STRIKES
+        return true
+    }
+
+    // 13. Shock and Awe (requires 50 real Glory from Shocks).
+    if st.util.has_saa && st.util.glory_saa >= 50.0 - 1e-9
+        && t >= st.util.saa_until && t >= st.util.next_saa_t - 1e-9
+    {
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.75, st.util.saa_mana, 0.0, true, false)
+        st.util.glory_saa = 0.0
+        st.util.saa_until = st.t + st.util.saa_dur_s
+        if st.util.saa_cd_s > 0.0 {
+            st.util.next_saa_t = st.t + st.util.saa_cd_s
+        }
+        st.activated_mask = st.activated_mask | ACT_SHOCK_AND_AWE
+        return true
+    }
+
+    // 14. Blood Rage (consumes Rage >= 20 -> Frenzy Charges).
+    if st.util.has_br && st.rage >= 20.0 && st.frenzy < cfg.max_fc && t >= st.util.br_cd_until - 1e-9 {
+        let rage_u: f64 = st.rage
+        st.rage = 0.0
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.50, 0.0, st.util.br_life_cost, true, false)
+        st.util.br_fc_frac = st.util.br_fc_frac + rage_u * 0.05
+        let fc_gain: i32 = std.f64.floor(st.util.br_fc_frac).to_i32()
+        st.util.br_fc_frac = st.util.br_fc_frac - fc_gain.to_f64()
+        if fc_gain > 0i32 {
+            let _ = gain_frenzy(mut st, fc_gain, cfg.max_fc, st.util.base_extra_fc_pct + st.util.br_extra_fc_q)
+        }
+        st.util.br_cd_until = st.t + st.util.br_cd_s
+        st.activated_mask = st.activated_mask | ACT_BLOOD_RAGE
+        return true
+    }
+
+    // 15. Nightmare (100 Glory from Shade creation -> Demon Shades).
+    if st.util.has_nm && st.util.glory_nm >= 100.0 - 1e-9 && t >= st.util.nm_until {
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.60, st.util.nm_mana, 0.0, true, false)
+        st.util.glory_nm = 0.0
+        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
+        let n_dem: i32 = if st.shades_len > 1i32 { st.shades_len } else { 1i32 }
+        st.shades_len = 0i32
+        st.util.demon_shades = n_dem
+        st.util.nm_until = st.t + st.util.nm_dur_s
+        st.util.next_demon_t = st.t + st.util.nm_whip_interval_s
+        st.activated_mask = st.activated_mask | ACT_NIGHTMARE
+        return true
+    }
+
+    // 16. Batwing Brume (4s CD, max 2 active storms, 1.5x duration in Eclipse or Ambush).
+    if st.util.has_bw && st.util.bw_storm_dmg > 0.0 && t >= st.util.next_bw_t - 1e-9 {
+        let active_cnt: i32 = 0i32
+        let w_bw: i32 = 0i32
+        for bi in 0i32..st.util.bw_storm_len {
+            let ex: f64 = st.util.bw_storms[bi.to_u64()]
+            if ex > t + 1e-9 {
+                st.util.bw_storms[w_bw.to_u64()] = ex
+                w_bw = w_bw + 1i32
+                active_cnt = active_cnt + 1i32
+            }
+        }
+        st.util.bw_storm_len = w_bw
+        if active_cnt < 2i32 {
+            let used_ambush: bool = (!st.util.eclipse_active) && st.util.ambush_pending
+            let bw_dur: f64 = st.util.bw_dur_s * (if st.util.eclipse_active || st.util.ambush_pending { 1.5 } else { 1.0 })
+            let bw_dt: f64 = std.f64.max(0.20, st.util.bw_atk_time_s)
+            let _ = finish_utility_cast(mut st, cfg, session_h, bw_dt, st.util.bw_mana, st.util.bw_life_cost, false, false)
+            if used_ambush {
+                st.util.ambush_pending = false
+            }
+            let was_empty: bool = st.util.bw_storm_len == 0i32
+            st.util.bw_storms[st.util.bw_storm_len.to_u64()] = st.t + bw_dur
+            st.util.bw_storm_len = st.util.bw_storm_len + 1i32
+            if was_empty || st.util.bw_next_tick_t > st.t + 1e6 {
+                st.util.bw_next_tick_t = st.t + 0.33
+            }
+            st.util.next_bw_t = st.t + st.util.bw_cd_s
+            st.activated_mask = st.activated_mask | ACT_BATWING_BRUME
+            return true
+        }
+    }
+
+    // 17. Skewer (boss only).
+    if st.util.has_skewer && is_boss && t >= st.util.next_skewer_t - 1e-9 && st.util.weakness_rem <= 0.0 {
+        let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
+        let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
+        if st.util.skewer_meg_req > 0.0 && meg_ok {
+            st.util.skewer_meg_glory = st.util.skewer_meg_glory - st.util.skewer_meg_req
+        }
+        if st.util.skewer_rf_cost > 0.0 && rf_ok {
+            st.rage = st.rage - st.util.skewer_rf_cost * (1.0 - st.util.skewer_rf_free_ch)
+        }
+        st.total_direct_dmg = st.total_direct_dmg + st.util.skewer_dmg
+        let sk_dt: f64 = std.f64.max(0.20, st.util.skewer_atk_time_s)
+        let _ = finish_utility_cast(mut st, cfg, session_h, sk_dt, st.util.skewer_mana, st.util.skewer_life_cost, true, false)
+        st.activated_mask = st.activated_mask | ACT_SKEWER
+        st.util.weakness_rem = st.util.skewer_weakness_pct * cfg.monster_base_life
+        st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
+        return true
+    }
+
+    // 18. Archon of Chayula.
+    if st.util.has_archon && st.util.glory_archon >= 100.0 - 1e-9
+        && t >= std.f64.max(st.util.archon_until, st.util.archon_rec_until)
+    {
+        let dt_a: f64 = std.f64.min(1.0, std.f64.max(0.0, cfg.dur_s - t))
+        let _ = finish_utility_cast(mut st, cfg, session_h, dt_a, 0.0, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_ARCHON
+        let archon_dur: f64 = 10.0 * st.util.archon_dur_mult
+        st.util.glory_archon = 0.0
+        st.util.archon_until = st.t + archon_dur
+        st.util.archon_rec_until = st.util.archon_until + 20.0 * (1.0 + st.util.archon_rec_slower / 100.0)
+        st.util.next_chayula_will_t = st.t + 3.0
+        return true
+    }
+
+    // 19. Banners (War / Defiance / Dread).
+    if st.util.has_wb && st.util.glory_wb >= st.util.wb_glory_req - 1e-9 && t >= st.util.wb_until {
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.5, 0.0, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_WAR_BANNER
+        st.util.glory_wb = 0.0
+        st.util.wb_until = st.t + st.util.wb_dur_s
+        return true
+    }
+    if st.util.has_db && st.util.glory_db >= st.util.db_glory_req - 1e-9 && t >= st.util.db_until {
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.5, 0.0, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_DEFIANCE_BANNER
+        st.util.glory_db = 0.0
+        st.util.db_until = st.t + st.util.db_dur_s
+        return true
+    }
+    if st.util.has_drb && st.util.glory_drb >= st.util.drb_glory_req - 1e-9 && t >= st.util.drb_until {
+        let _ = finish_utility_cast(mut st, cfg, session_h, 0.5, 0.0, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_DREAD_BANNER
+        st.util.glory_drb = 0.0
+        st.util.drb_until = st.t + st.util.drb_dur_s
+        return true
+    }
+
+    // 20. Sandblast.
+    if st.util.has_sb && st.util.glory_sb >= 100.0 - 1e-9
+        && t >= st.util.sb_until && t >= st.util.next_sb_t - 1e-9
+    {
+        let _ = finish_utility_cast(mut st, cfg, session_h, st.util.sb_cast_s, st.util.sb_mana, 0.0, true, false)
+        st.activated_mask = st.activated_mask | ACT_SANDBLAST
+        st.util.glory_sb = 0.0
+        st.util.sb_until = st.t + 10.0 * st.util.sb_more_dur
+        st.util.next_sb_tick_t = st.t + 0.15
+        if st.util.sb_cd_s > 0.0 {
+            st.util.next_sb_t = st.t + st.util.sb_cd_s
+        }
+        return true
+    }
+
+    false
+}
+
+priv fn UtilitySkillState.has_slam_skill_ready(u: UtilitySkillState) -> bool {
+    for i in 0i32..u.warcry_count {
+        if u.warcries[i.to_u64()].has_slam_skill {
+            return true
+        }
+    }
+    false
+}
+
+priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) {
+    let n: i32 = st.util.wind_blades_len
+    if n <= 0i32 {
+        return
+    }
+    let wb_tot: f64 = 0.0
+    for i in 0i32..n {
+        wb_tot = wb_tot + st.util.wind_blades[i.to_u64()]
+    }
+    let avg_hit: f64 = wb_tot / n.to_f64()
+    let wb_pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(monster_armour, avg_hit, false)
+    st.total_direct_dmg = st.total_direct_dmg + wb_tot * (1.0 - wb_pdr)
+    st.util.wind_blades_len = 0i32
+}
+
+/// Declarative attack-triggered skill effects (`sim.py:15748-15862`):
+/// `Echoing Strikes`, `Intimidate`, `Seismic Cry`, `Blades of the Blackguard`,
+/// `Slicing Winds` wave + `Wind Blades`, `Shock and Awe` Charged Bolts,
+/// `Viper Strike` Virulent Burst, `Fate Link`, `Nightmare` Demon Shades,
+/// `Batwing Brume` storms, `Impale` & `Wither` stacks.
+pub fn step_attack_triggered_effects(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    hit: HitEvalOutput,
+    cycle_dmg: f64,
+    h_tot: f64,
+    h_pre_p: f64,
+    h_pch: f64,
+    n_hits: i32,
+    dt: f64,
+    frac: f64,
+    step_flags: TriggerStepFlags,
+) {
+    let t: f64 = st.t
+    let is_ambush: bool = step_flags.is_ambush
+    let archon_on: bool = step_flags.archon_on
+    let is_boss: bool = st.scenario.is_boss()
+    let fl: u32 = hit.flags
+    let deals_dmg: bool = !has_hit_flag(fl, HIT_FLAG_NO_DAMAGE) && h_tot > 0.0
+    let is_attack: bool = has_hit_flag(fl, HIT_FLAG_ATTACK)
+    let is_melee: bool = has_hit_flag(fl, HIT_FLAG_MELEE)
+    let is_strike: bool = has_hit_flag(fl, HIT_FLAG_STRIKE)
+    let is_slam: bool = has_hit_flag(fl, HIT_FLAG_SLAM)
+    let is_area: bool = has_hit_flag(fl, HIT_FLAG_AREA)
+    let has_sword: bool = has_hit_flag(fl, HIT_FLAG_SWORD_EQUIPPED)
+    let has_dagger: bool = has_hit_flag(fl, HIT_FLAG_DAGGER_EQUIPPED)
+
+    // Impale infliction (max 20 stacks, 30% pre-mit phys * impale_mag)
+    if hit.new_impales > 0i32 && h_pre_p > 0.0 {
+        let cap_rem: i32 = MAX_IMPALES.to_i32() - st.impales_len
+        let add_n: i32 = if hit.new_impales < cap_rem { hit.new_impales } else { cap_rem }
+        for _ in 0i32..add_n {
+            st.impales[st.impales_len.to_u64()] = ImpaleStack { stored_phys: 0.30 * h_pre_p * hit.impale_mag }
+            st.impales_len = st.impales_len + 1i32
+            st.impales_inflicted = st.impales_inflicted + 1i32
+        }
+    }
+
+    // Sandblast periodic ticks (0.15s)
+    if st.util.has_sb && t < st.util.sb_until && st.util.sb_tick_dmg > 0.0 {
+        let lim: f64 = std.f64.min(t + dt + 1e-9, st.util.sb_until)
+        while st.util.next_sb_tick_t <= lim {
+            st.total_direct_dmg = st.total_direct_dmg + st.util.sb_tick_dmg * st.util.sb_cov_mult
+            st.util.next_sb_tick_t = st.util.next_sb_tick_t + 0.15
+        }
+    }
+
+    if deals_dmg {
+        // Echoing Strikes (W19 FIX: quality scaling `+0.5% more dmg / 1% quality`).
+        if is_strike && st.util.echo_afterimages > 0i32 {
+            let n_ai: i32 = st.util.echo_afterimages
+            st.util.echo_afterimages = 0i32
+            let base_ai_mult: f64 = if !is_boss {
+                n_ai.to_f64()
+            } else if is_area {
+                0.25 * (if n_ai < 2i32 { n_ai } else { 2i32 }).to_f64()
+            } else {
+                0.0
+            }
+            let q_mult: f64 = echoing_strikes_afterimage_mult(st.util.echo_quality)
+            let ai_mult: f64 = base_ai_mult * q_mult
+            if ai_mult > 0.0 {
+                let nh_f: f64 = std.f64.max(1.0, n_hits.to_f64())
+                st.total_direct_dmg = st.total_direct_dmg + cycle_dmg * (ai_mult / nh_f)
+            }
+        }
+
+        // Intimidate Shockwave
+        if is_melee && st.util.intimidate_sw_left > 0i32 && st.util.intimidate_sw_dmg > 0.0 {
+            st.util.intimidate_sw_left = st.util.intimidate_sw_left - 1i32
+            let sw_t_cnt: f64 = if is_boss {
+                1.0
+            } else {
+                let est: i32 = std.f64.floor(hit.aoe_cov * 2.5 + 0.5).to_i32()
+                std.num.clamp(est, 1i32, std.num.max(1i32, st.util.intimidate_sw_max_t)).to_f64()
+            }
+            st.total_direct_dmg = st.total_direct_dmg + st.util.intimidate_sw_dmg * sw_t_cnt
+        }
+
+        // Seismic Cry Slam Aftershock (+70% cycle damage)
+        if is_slam && st.util.seismic_slam_left > 0i32 {
+            st.util.seismic_slam_left = st.util.seismic_slam_left - 1i32
+            st.total_direct_dmg = st.total_direct_dmg + cycle_dmg * 0.70
+        }
+
+        // Blades of the Blackguard (up to 5 charges, recharge 0.50s)
+        if is_slam && st.util.has_botb && st.util.botb_dmg > 0.0 {
+            if st.util.botb_charges < 5i32 && t >= st.util.botb_next_recharge_t - 1e-9 {
+                st.util.botb_charges = std.num.min(5i32, st.util.botb_charges + 1i32)
+                st.util.botb_next_recharge_t = if st.util.botb_charges < 5i32 { t + 0.50 } else { 1e9 }
+            }
+            if st.util.botb_charges >= 1i32 {
+                st.util.botb_charges = st.util.botb_charges - 1i32
+                if st.util.botb_next_recharge_t > 1e8 {
+                    st.util.botb_next_recharge_t = t + 0.50
+                }
+                let bl_cnt: f64 = if is_boss {
+                    2.0
+                } else {
+                    std.num.clamp(std.f64.floor(hit.aoe_cov * 2.0 + 0.5).to_i32(), 1i32, 5i32).to_f64()
+                }
+                st.total_direct_dmg = st.total_direct_dmg + st.util.botb_dmg * bl_cnt
+                st.activated_mask = st.activated_mask | ACT_BLACKGUARD
+            }
+        }
+
+        // Slicing Winds wave & Wind Blades accumulator
+        if t < st.util.sw_until && is_attack && has_sword {
+            if st.util.sw_wave_dmg > 0.0 {
+                let sw_cov: f64 = if is_boss { 1.0 } else { std.f64.min(2.5, hit.aoe_cov * 1.5) }
+                st.total_direct_dmg = st.total_direct_dmg + st.util.sw_wave_dmg * sw_cov
+            }
+            if h_pre_p > 0.0 && st.util.wind_blades_len < MAX_WIND_BLADES.to_i32() {
+                st.util.wind_blades[st.util.wind_blades_len.to_u64()] = 0.20 * h_pre_p
+                st.util.wind_blades_len = st.util.wind_blades_len + 1i32
+                st.util.wind_blades_flush_t = t + 2.0
+                if st.util.wind_blades_len >= 10i32 {
+                    flush_wind_blades(mut st, cfg.monster_armour)
+                }
+            }
+        }
+
+        // Shock and Awe Charged Bolts (1..3 bolts, 0.10s ICD, explicitly cannot Shock!)
+        if t < st.util.saa_until && is_melee && st.util.saa_bolt_dmg > 0.0 && t >= st.util.saa_bolt_next_t - 1e-9 {
+            let n_bolts: i32 = std.num.clamp(n_hits, 1i32, 3i32)
+            st.total_direct_dmg = st.total_direct_dmg + st.util.saa_bolt_dmg * n_bolts.to_f64()
+            st.util.saa_bolt_next_t = t + 0.10
+        }
+
+        // Viper Strike Virulent Burst
+        if has_hit_flag(fl, HIT_FLAG_IS_VIPER_STRIKE) && is_ambush && st.util.vs_burst_count > 0i32 {
+            st.util.vs_burst_left = st.util.vs_burst_count
+        } else if is_melee && st.util.vs_burst_left > 0i32 && st.util.vs_burst_dmg > 0.0 {
+            st.util.vs_burst_left = st.util.vs_burst_left - 1i32
+            let vs_cov: f64 = if is_boss { 1.0 } else { std.f64.max(1.0, hit.aoe_cov * 1.5) }
+            st.total_direct_dmg = st.total_direct_dmg + st.util.vs_burst_dmg * vs_cov
+            st.activated_mask = st.activated_mask | ACT_VIPER_STRIKE
+        }
+
+        // Fate Link chaos splash (Clear / ExpeditionClear only)
+        if !is_boss && t < st.util.fate_link_until && h_pch > 0.0 {
+            let n_t: i32 = std.num.clamp(std.f64.floor(hit.aoe_cov * 2.0 + 0.5).to_i32(), 1i32, 5i32)
+            let fl_share: f64 = st.util.fate_link_share * std.f64.max(0.50, 1.0 - 0.10 * n_t.to_f64())
+            st.total_direct_dmg = st.total_direct_dmg + h_pch * fl_share * n_hits.to_f64() * frac
+        }
+    }
+
+    // Time-based Wind Blades flush
+    if st.util.wind_blades_len > 0i32 && t >= st.util.wind_blades_flush_t - 1e-9 {
+        flush_wind_blades(mut st, cfg.monster_armour)
+    }
+
+    // Nightmare Demon Shades tick
+    if st.util.nm_whip_dmg > 0.0 && st.util.demon_shades > 0i32 {
+        if t >= st.util.nm_until {
+            st.util.demon_shades = 0i32
+        } else {
+            let lim: f64 = std.f64.min(t + dt + 1e-9, st.util.nm_until)
+            while st.util.next_demon_t <= lim {
+                st.total_direct_dmg = st.total_direct_dmg + st.util.nm_whip_dmg * st.util.demon_shades.to_f64()
+                st.util.next_demon_t = st.util.next_demon_t + st.util.nm_whip_interval_s
+            }
+        }
+    }
+
+    // Batwing Brume storms tick + Layer B Evasion uptime
+    if st.util.bw_storm_len > 0i32 && st.util.bw_storm_dmg > 0.0 {
+        let w_b: i32 = 0i32
+        let max_ex: f64 = -1.0
+        for bi in 0i32..st.util.bw_storm_len {
+            let ex: f64 = st.util.bw_storms[bi.to_u64()]
+            if ex > t + 1e-9 {
+                st.util.bw_storms[w_b.to_u64()] = ex
+                w_b = w_b + 1i32
+                if ex > max_ex {
+                    max_ex = ex
+                }
+            }
+        }
+        st.util.bw_storm_len = w_b
+        if w_b == 0i32 {
+            st.util.bw_next_tick_t = 1e9
+        } else {
+            let bw_t_end: f64 = t + dt
+            st.util.bw_ev_uptime_s = st.util.bw_ev_uptime_s + std.f64.max(0.0, std.f64.min(dt, max_ex - t))
+            let tick_cap: f64 = std.f64.min(bw_t_end, max_ex) + 1e-9
+            while st.util.bw_next_tick_t <= tick_cap {
+                let tt: f64 = st.util.bw_next_tick_t
+                let n_act: i32 = 0i32
+                for bi in 0i32..st.util.bw_storm_len {
+                    if st.util.bw_storms[bi.to_u64()] >= tt - 1e-9 {
+                        n_act = n_act + 1i32
+                    }
+                }
+                if n_act > 0i32 {
+                    st.total_direct_dmg = st.total_direct_dmg + st.util.bw_storm_dmg * n_act.to_f64()
+                }
+                st.util.bw_next_tick_t = tt + 0.33
+            }
+            let w_b2: i32 = 0i32
+            for bi in 0i32..st.util.bw_storm_len {
+                let ex: f64 = st.util.bw_storms[bi.to_u64()]
+                if ex > bw_t_end + 1e-9 {
+                    st.util.bw_storms[w_b2.to_u64()] = ex
+                    w_b2 = w_b2 + 1i32
+                }
+            }
+            st.util.bw_storm_len = w_b2
+            if w_b2 == 0i32 {
+                st.util.bw_next_tick_t = 1e9
+            }
+        }
+    }
+
+    // Archon of Chayula tornado spawning & hits
+    if archon_on && st.util.archon_cw_hit_dmg > 0.0 {
+        while t >= st.util.next_chayula_will_t - 1e-9 {
+            if st.util.archon_torn_len < MAX_ARCHON_TORNS.to_i32() {
+                st.util.archon_torns[st.util.archon_torn_len.to_u64()] = t + 8.0 * st.util.archon_dur_mult
+                st.util.archon_torn_len = st.util.archon_torn_len + 1i32
+            }
+            st.util.next_chayula_will_t = st.util.next_chayula_will_t + 3.0
+        }
+    }
+    if st.util.archon_cw_hit_dmg > 0.0 && st.util.archon_torn_len > 0i32 {
+        let w_t: i32 = 0i32
+        let cw_hits: f64 = 0.0
+        for ti in 0i32..st.util.archon_torn_len {
+            let ex: f64 = st.util.archon_torns[ti.to_u64()]
+            if ex > t + 1e-9 {
+                st.util.archon_torns[w_t.to_u64()] = ex
+                w_t = w_t + 1i32
+                cw_hits = cw_hits + std.f64.min(dt, ex - t) / 0.20
+            }
+        }
+        st.util.archon_torn_len = w_t
+        if cw_hits > 0.0 {
+            let ac_m: f64 = if archon_on {
+                1.0 + 0.20 * std.f64.max(0.0, 1.0 - st.util.archon_less_effect / 100.0)
+            } else {
+                1.0
+            }
+            let cw_dmg: f64 = cw_hits * st.util.archon_cw_hit_dmg * ac_m
+            if is_boss {
+                st.total_direct_dmg = st.total_direct_dmg + cw_dmg
+            } else {
+                let cap_m: f64 = if st.scenario.is_expedition() { 2.25 } else { 1.25 }
+                st.total_direct_dmg = st.total_direct_dmg + std.f64.min(cw_dmg, cfg.pack_hp * cap_m)
+                st.mob_hp = st.mob_hp - cw_dmg
+            }
+            if archon_on {
+                st.wither_hit_acc = st.wither_hit_acc + 0.25 * cw_hits
+                while st.wither_hit_acc >= 1.0 {
+                    st.wither_hit_acc = st.wither_hit_acc - 1.0
+                    push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
+                }
+            }
+        }
+    }
+
+    // Wither stack infliction
+    if (cfg.has_wither && (hit.wither_on_hit_chance > 0.0 || hit.blighted_wither_chance > 0.0)) || archon_on {
+        let p_w: f64 = (if cfg.has_wither { hit.wither_on_hit_chance } else { 0.0 })
+            + (if cfg.has_wither && is_ambush && has_dagger { hit.blighted_wither_chance } else { 0.0 })
+            + (if archon_on { 0.25 } else { 0.0 })
+        if p_w > 0.0 {
+            st.wither_hit_acc = st.wither_hit_acc + std.f64.min(1.0, p_w) * std.num.max(1i32, n_hits).to_f64()
+            while st.wither_hit_acc >= 1.0 {
+                st.wither_hit_acc = st.wither_hit_acc - 1.0
+                push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
+            }
+        }
+    }
+
+    // Seething Metal periodic trigger
+    if st.util.has_seething_metal && st.util.sm_dmg > 0.0 && t >= st.util.next_sm_t - 1e-9 {
+        st.total_direct_dmg = st.total_direct_dmg + st.util.sm_dmg
+        st.activated_mask = st.activated_mask | ACT_SEETHING_METAL
+        st.util.next_sm_t = t + 2.0
+    }
+}
+
+/// Extract stored impale stacks (used on non-impaling physical hits or burst finishers).
+pub fn extract_impale_phys(mut st: TimelineState) -> f64 {
+    if st.impales_len <= 0i32 {
+        return 0.0
+    }
+    let total: f64 = 0.0
+    for i in 0i32..st.impales_len {
+        total = total + st.impales[i.to_u64()].stored_phys
+    }
+    st.impales_extracted = st.impales_extracted + st.impales_len
+    st.impales_len = 0i32
+    total
+}
+
+/// Finalize any remaining Wind Blades at timeline end.
+pub fn flush_remaining_wind_blades(mut st: TimelineState, monster_armour: f64) {
+    flush_wind_blades(mut st, monster_armour)
+}

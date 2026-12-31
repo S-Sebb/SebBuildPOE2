@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_tree_data"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+    ]
+}

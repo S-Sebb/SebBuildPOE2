@@ -1,0 +1,9 @@
+Package {
+    name: "sebbuild.poe_economy"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "sebbuild.poe_types" },
+    ]
+    caps: []
+    test_caps: [.Fs]
+}

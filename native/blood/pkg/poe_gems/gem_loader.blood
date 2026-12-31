@@ -1,0 +1,1300 @@
+// Unified PoE2 1.0.1 gem database loader (pure Blood, zero unsafe).
+// Ports src/sebbuild_poe2/core/gem_meta.py and src/sebbuild_poe2/core/support_families.py:
+//   - supports_1.0.1.json (all 662 supports -> Vec<sebbuild.poe_types.SupportEffect> + SupportMechParams)
+//   - lineage_supports_1.0.json (90 Lineage records, 11 dnt_unused excluded, 88 obtainable)
+//   - zh_tw_dictionary_1.0.json (supports, lineage_supports, granted_skills)
+//   - data/poe2db_1.0/*.txt (119 active/spirit/meta gems + 10 GGPK supplemental = 129 SkillSpecs)
+//   - Canonical sorted FamilyRegistry (400 unique gemFamily IDs -> sorted [u16; 2])
+//   - SkillTypeRegistry (<= 256 unique skill types -> sebbuild.poe_types.SkillTypeSet)
+//   - 704-bit Supported By bitsets ([u64; 11])
+namespace sebbuild.poe_gems
+
+
+// ---------------------------------------------------------------------------
+// Standard PoE2 1.0 gem requirement curves (levels 1..21)
+// ---------------------------------------------------------------------------
+pub fn gem_req_lv(level: i32) -> i32 {
+    match level {
+        1i32 => 1i32,
+        2i32 => 3i32,
+        3i32 => 6i32,
+        4i32 => 10i32,
+        5i32 => 14i32,
+        6i32 => 18i32,
+        7i32 => 22i32,
+        8i32 => 26i32,
+        9i32 => 31i32,
+        10i32 => 36i32,
+        11i32 => 41i32,
+        12i32 => 46i32,
+        13i32 => 52i32,
+        14i32 => 58i32,
+        15i32 => 64i32,
+        16i32 => 66i32,
+        17i32 => 72i32,
+        18i32 => 78i32,
+        19i32 => 84i32,
+        _ => 90i32,
+    }
+}
+
+pub fn gem_single_attr(level: i32) -> i32 {
+    match level {
+        1i32 => 4i32,
+        2i32 => 7i32,
+        3i32 => 14i32,
+        4i32 => 21i32,
+        5i32 => 28i32,
+        6i32 => 35i32,
+        7i32 => 41i32,
+        8i32 => 48i32,
+        9i32 => 57i32,
+        10i32 => 65i32,
+        11i32 => 74i32,
+        12i32 => 82i32,
+        13i32 => 92i32,
+        14i32 => 103i32,
+        15i32 => 113i32,
+        16i32 => 116i32,
+        17i32 => 126i32,
+        18i32 => 137i32,
+        19i32 => 147i32,
+        _ => 157i32,
+    }
+}
+
+pub fn gem_dual_attr(level: i32) -> i32 {
+    match level {
+        1i32 => 4i32,
+        2i32 => 7i32,
+        3i32 => 9i32,
+        4i32 => 13i32,
+        5i32 => 17i32,
+        6i32 => 20i32,
+        7i32 => 24i32,
+        8i32 => 28i32,
+        9i32 => 32i32,
+        10i32 => 37i32,
+        11i32 => 41i32,
+        12i32 => 46i32,
+        13i32 => 51i32,
+        14i32 => 57i32,
+        15i32 => 62i32,
+        16i32 => 64i32,
+        17i32 => 70i32,
+        18i32 => 75i32,
+        19i32 => 80i32,
+        _ => 86i32,
+    }
+}
+
+pub const BASE_SKILL_GEM_SLOTS: i32 = 9i32
+pub const SUPPORT_ATTR_REQ_PER_GEM: u32 = 5u32
+
+// ---------------------------------------------------------------------------
+// Registries & GemDB
+// ---------------------------------------------------------------------------
+pub struct SkillTypeRegistry {
+    pub names: Vec<str>,
+    pub by_norm: Map<str, u8>,
+}
+
+pub fn SkillTypeRegistry.new() -> SkillTypeRegistry {
+    SkillTypeRegistry {
+        names: Vec.new<str>(),
+        by_norm: Map.new<str, u8>(),
+    }
+}
+
+pub fn SkillTypeRegistry.intern(mut r: SkillTypeRegistry, name: str) -> u16 {
+    let nk = sebbuild.poe_types.norm_key(name)
+    if nk.is_empty() { return 0xFFFFu16 }
+    if r.by_norm.lookup(nk) is .Some(existing) {
+        return existing.to_u16()
+    }
+    let idx = r.names.len()
+    if idx >= 256u64 {
+        return 0xFFFFu16
+    }
+    let id = idx.to_u8()
+    r.names.push(nk.clone())
+    r.by_norm.insert(nk, id)
+    id.to_u16()
+}
+
+pub fn SkillTypeRegistry.lookup(r: SkillTypeRegistry, name: str) -> Option<u8> {
+    let nk = sebbuild.poe_types.norm_key(name)
+    r.by_norm.lookup(nk)
+}
+
+pub fn SkillTypeRegistry.len(r: SkillTypeRegistry) -> u64 {
+    r.names.len()
+}
+
+pub struct FamilyRegistry {
+    pub names: Vec<str>,
+    pub by_name: Map<str, u16>,
+}
+
+pub fn FamilyRegistry.build_sorted(raw_names: Vec<str>) -> FamilyRegistry {
+    let sorted = Vec.new<str>()
+    let seen = Set.new<str>()
+    for n in raw_names {
+        if !n.is_empty() && !seen.contains(n) {
+            seen.insert(n.clone())
+            sorted.push(n.clone())
+        }
+    }
+    sorted.sort()
+    let by_name = Map.new<str, u16>()
+    let n = sorted.len()
+    for i in 0u64..n {
+        if i < FAM_BITSET_CAP {
+            by_name.insert(sorted[i].clone(), i.to_u16())
+        }
+    }
+    FamilyRegistry { names: sorted, by_name: by_name }
+}
+
+pub fn FamilyRegistry.lookup(r: FamilyRegistry, name: str) -> Option<u16> {
+    r.by_name.lookup(name)
+}
+
+pub fn FamilyRegistry.len(r: FamilyRegistry) -> u64 {
+    r.names.len()
+}
+
+pub struct GemDB {
+    pub skills: Vec<sebbuild.poe_types.SkillSpec>,
+    pub skill_compat: Vec<SkillCompatMeta>,
+    pub skill_by_norm: Map<str, u16>,
+    pub supports: Vec<sebbuild.poe_types.SupportEffect>,
+    pub support_mech: Vec<SupportMechParams>,
+    pub support_compat: Vec<SupportCompatMeta>,
+    pub support_by_norm: Map<str, u16>,
+    pub support_by_meta_id: Map<str, u16>,
+    pub lineage_count: u64,
+    pub obtainable_lineage_count: u64,
+    pub lineage_json_count: u64,
+    pub dnt_excluded_count: u64,
+    pub skill_types: SkillTypeRegistry,
+    pub families: FamilyRegistry,
+    pub zh_tw_supports: Map<str, str>,
+    pub zh_tw_lineage: Map<str, str>,
+    pub zh_tw_granted_skills: Map<str, str>,
+}
+
+// ---------------------------------------------------------------------------
+// Public lookup & utility helpers
+// ---------------------------------------------------------------------------
+pub fn get_skill_by_name(db: GemDB, name: str) -> Option<u16> {
+    db.skill_by_norm.lookup(sebbuild.poe_types.norm_key(name))
+}
+
+pub fn get_support_by_name(db: GemDB, name: str) -> Option<u16> {
+    db.support_by_norm.lookup(sebbuild.poe_types.norm_key(name))
+}
+
+pub fn get_support_by_meta_id(db: GemDB, meta_id: str) -> Option<u16> {
+    db.support_by_meta_id.lookup(meta_id)
+}
+
+pub fn get_support_zh_tw(db: GemDB, name: str) -> str {
+    if db.zh_tw_supports.lookup(name) is .Some(zh) {
+        return zh
+    }
+    if db.zh_tw_lineage.lookup(name) is .Some(zh) {
+        return zh
+    }
+    ""
+}
+
+pub fn get_skill_zh_tw(db: GemDB, name: str) -> str {
+    db.zh_tw_granted_skills.lookup(name) ?? ""
+}
+
+pub fn get_support_families(db: GemDB, sup_id: u16) -> Vec<str> {
+    let out = Vec.new<str>()
+    let si = sup_id.to_u64()
+    if si >= db.supports.len() { return out }
+    let sup = db.supports[si]
+    let cnt = sup.family_count.to_u64()
+    for i in 0u64..cnt {
+        if i < 2u64 {
+            let fid = sup.family_ids[i].to_u64()
+            if fid < db.families.names.len() {
+                out.push(db.families.names[fid].clone())
+            }
+        }
+    }
+    out
+}
+
+pub fn calc_global_support_reqs(db: GemDB, support_ids: [u16]) -> (u32, u32, u32) {
+    let req_s = 0u32
+    let req_d = 0u32
+    let req_i = 0u32
+    let seen = SupportBitSet704.empty()
+    for sid in support_ids {
+        let si = sid.to_u64()
+        if si < db.supports.len() && !seen.has(sid) {
+            seen.set(sid)
+            let sup = db.supports[si]
+            req_s = req_s + sup.req_str.to_u32()
+            req_d = req_d + sup.req_dex.to_u32()
+            req_i = req_i + sup.req_int.to_u32()
+        }
+    }
+    (req_s, req_d, req_i)
+}
+
+pub fn max_legal_gem_lv(skill: sebbuild.poe_types.SkillSpec, char_lv: i32) -> i32 {
+    let best = 0i32
+    for row in skill.levels {
+        if row.req_lv <= char_lv && row.gem_lv > best {
+            best = row.gem_lv
+        }
+    }
+    if best == 0i32 && skill.levels.len() > 0u64 {
+        return skill.levels[0].gem_lv
+    }
+    best
+}
+
+// ---------------------------------------------------------------------------
+// Low-level ASCII scanning helpers (avoiding regex allocations)
+// ---------------------------------------------------------------------------
+fn is_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 13u8 || b == 10u8
+}
+
+fn is_digit(b: u8) -> bool {
+    b >= 48u8 && b <= 57u8
+}
+
+fn is_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+fn is_ident_char(b: u8) -> bool {
+    is_alpha(b) || is_digit(b) || b == 95u8
+}
+
+fn skip_ws(s: str, start: u64) -> u64 {
+    let n = s.len()
+    let i = start
+    while i < n && is_ws(s.byte(i)) {
+        i = i + 1u64
+    }
+    i
+}
+
+fn read_line_at(s: str, start: u64) -> str {
+    let n = s.len()
+    let i = start
+    while i < n && s.byte(i) != 10u8 && s.byte(i) != 13u8 {
+        i = i + 1u64
+    }
+    s[start..i].trim()
+}
+
+fn scan_number(s: str, start: u64) -> Option<(f64, u64)> {
+    let n = s.len()
+    let p = start
+    if p >= n { return .None }
+    let neg = false
+    if s.byte(p) == 45u8 {
+        neg = true
+        p = p + 1u64
+    }
+    let num_start = p
+    let seen_dot = false
+    while p < n {
+        let b = s.byte(p)
+        if is_digit(b) {
+            p = p + 1u64
+        } else if b == 46u8 && !seen_dot {
+            seen_dot = true
+            p = p + 1u64
+        } else {
+            break
+        }
+    }
+    if p == num_start || (p == num_start + 1u64 && s.byte(num_start) == 46u8) {
+        return .None
+    }
+    let slice = s[if neg { start } else { num_start }..p]
+    try { .Some((std.num.parse_f64(slice)?, p)) } catch { std.Malformed { .. } => .None }
+}
+
+// Parse either `(lo — hi)` or `val` after skipping whitespace.
+fn scan_num_or_range(s: str, start: u64) -> Option<(f64, f64)> {
+    let n = s.len()
+    let p = skip_ws(s, start)
+    if p >= n { return .None }
+    if s.byte(p) == 40u8 {
+        // '('
+        let p1 = skip_ws(s, p + 1u64)
+        let .Some((lo, p2)) = scan_number(s, p1) else { return .None }
+        // Advance to next digit (skips em-dash / en-dash / hyphen / whitespace)
+        let p3 = p2
+        while p3 < n && !is_digit(s.byte(p3)) && s.byte(p3) != 41u8 {
+            p3 = p3 + 1u64
+        }
+        if p3 < n && is_digit(s.byte(p3)) {
+            if scan_number(s, p3) is .Some((hi, _)) {
+                return .Some((lo, hi))
+            }
+        }
+        return .Some((lo, lo))
+    }
+    let .Some((v, _)) = scan_number(s, p) else { return .None }
+    .Some((v, v))
+}
+
+fn find_label_line_value(txt: str, label: str) -> Option<str> {
+    let n = txt.len()
+    let pos = 0u64
+    while pos < n {
+        let found = try { txt.find_from(label, pos)? } catch { std.NotFound { .. } => return .None }
+        let at_bol = found == 0u64 || txt.byte(found - 1u64) == 10u8
+        let after = found + label.len()
+        if at_bol && after < n {
+            // Check only horizontal whitespace/newlines follow label on that line
+            let p = after
+            while p < n && (txt.byte(p) == 32u8 || txt.byte(p) == 9u8 || txt.byte(p) == 13u8) {
+                p = p + 1u64
+            }
+            if p < n && txt.byte(p) == 10u8 {
+                let val_start = skip_ws(txt, p + 1u64)
+                if val_start < n {
+                    return .Some(read_line_at(txt, val_start))
+                }
+            }
+        }
+        pos = after
+    }
+    .None
+}
+
+fn find_metadata_id(txt: str) -> str {
+    let prefixes: [str; 2] = ["Metadata/Items/Gems/", "Metadata/Items/Gem/"]
+    for pref in prefixes {
+        let found_opt: Option<u64> = try { .Some(txt.find(pref)?) } catch { std.NotFound { .. } => .None }
+        if found_opt is .Some(idx) {
+            let p = idx + pref.len()
+            let n = txt.len()
+            while p < n && is_ident_char(txt.byte(p)) {
+                p = p + 1u64
+            }
+            if p > idx + pref.len() {
+                return txt[idx..p]
+            }
+        }
+    }
+    ""
+}
+
+fn find_first_range(txt: str, label: str, max_len: u64) -> Option<(f64, f64)> {
+    let limit = if txt.len() < max_len { txt.len() } else { max_len }
+    let head = txt[0u64..limit]
+    let pos = 0u64
+    while pos < head.len() {
+        let idx = try { head.find_from(label, pos)? } catch { std.NotFound { .. } => return .None }
+        let after = idx + label.len()
+        if label == "Reservation:" && idx >= 11u64 {
+            let prev = head[idx - 11u64..idx]
+            if prev == "Additional " {
+                pos = after
+                continue
+            }
+        }
+        if scan_num_or_range(head, after) is .Some(pair) {
+            return .Some(pair)
+        }
+        pos = after
+    }
+    .None
+}
+
+fn parse_skill_types_from_txt(txt: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let val_opt = find_label_line_value(txt, "Type")
+    let .Some(line) = val_opt else { return out }
+    let parts = line.split(",")
+    for p in parts {
+        let tok = p.trim()
+        if !tok.is_empty() && is_alpha(tok.byte(0u64)) && tok.byte(0u64) >= 65u8 && tok.byte(0u64) <= 90u8 {
+            out.push(tok)
+        }
+    }
+    out
+}
+
+fn parse_level_table_rows(
+    txt: str,
+    dmg_lo: f64,
+    dmg_hi: f64,
+    mana_lo: f64,
+    mana_hi: f64,
+    base_spirit: f64,
+    base_crit: f64,
+) -> Vec<sebbuild.poe_types.SkillLevelRow> {
+    let rows = Vec.new<sebbuild.poe_types.SkillLevelRow>()
+    let idx = try { txt.find("Level Effect /")? } catch { std.NotFound { .. } => return rows }
+    let end = idx + 28000u64
+    if end > txt.len() { end = txt.len() }
+    let safe_end = txt.floor_char_boundary(end)
+    let safe_chunk = txt[idx..safe_end]
+    let lines_raw = safe_chunk.lines()
+    let lines = Vec.new<str>()
+    for ln in lines_raw {
+        let t = ln.trim()
+        if !t.is_empty() {
+            lines.push(t)
+        }
+    }
+    if lines.len() < 3u64 { return rows }
+
+    // Pipe-delimited Markdown table (e.g. Defiance_Banner.txt)
+    if lines[1].starts_with("|") {
+        let hdr_raw = lines[1].trim()
+        let hdr_cells = hdr_raw.split("|")
+        let str_col = 99u64
+        let dex_col = 99u64
+        let int_col = 99u64
+        let col_i = 0u64
+        for hc in hdr_cells {
+            let t = hc.trim()
+            if !t.is_empty() {
+                if t == "Str" { str_col = col_i }
+                else if t == "Dex" { dex_col = col_i }
+                else if t == "Int" { int_col = col_i }
+                col_i = col_i + 1u64
+            }
+        }
+        for li in 2u64..lines.len() {
+            let l = lines[li].clone()
+            if !l.starts_with("|") { break }
+            let parts = l.split("|")
+            let cells = Vec.new<str>()
+            for cp in parts {
+                let ct = cp.trim()
+                if !ct.is_empty() { cells.push(ct) }
+            }
+            if cells.len() >= 2u64 {
+                if scan_number(cells[0], 0u64) is .Some((lv_f, _)) {
+                    if scan_number(cells[1], 0u64) is .Some((rlv_f, _)) {
+                        let lv = lv_f.to_i32()
+                        let rlv = rlv_f.to_i32()
+                        if lv >= 1i32 && lv <= 40i32 && rlv >= 0i32 && rlv <= 100i32 {
+                            let rs = if str_col < cells.len() {
+                                if scan_number(cells[str_col], 0u64) is .Some((v, _)) { v.to_i32() } else { 0i32 }
+                            } else { 0i32 }
+                            let rd = if dex_col < cells.len() {
+                                if scan_number(cells[dex_col], 0u64) is .Some((v, _)) { v.to_i32() } else { 0i32 }
+                            } else { 0i32 }
+                            let ri = if int_col < cells.len() {
+                                if scan_number(cells[int_col], 0u64) is .Some((v, _)) { v.to_i32() } else { 0i32 }
+                            } else { 0i32 }
+                            rows.push(sebbuild.poe_types.SkillLevelRow {
+                                gem_lv: lv,
+                                req_lv: rlv,
+                                req_str: rs,
+                                req_dex: rd,
+                                req_int: ri,
+                                attack_dmg_pct: 0.0,
+                                flat_min: 0.0,
+                                flat_max: 0.0,
+                                mana_cost: 0.0,
+                                spirit_cost: base_spirit,
+                                crit_chance_pct: base_crit,
+                                extra_val: 0.0,
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        return rows
+    }
+
+    // Standard multi-line PoE2DB Level Effect table
+    if lines[1] != "Level" || lines[2] != "Requires Level" {
+        return rows
+    }
+    let attr_order = Vec.new<str>()
+    let mana_col = 99u64
+    let col = 2u64
+    let li = 3u64
+    while li < lines.len() && li < 12u64 {
+        let tok = lines[li].clone()
+        if tok == "Str" || tok == "Dex" || tok == "Int" {
+            attr_order.push(tok)
+            col = col + 1u64
+            li = li + 1u64
+        } else if tok == "Mana" || tok == "Life" {
+            if tok == "Mana" { mana_col = col }
+            col = col + 1u64
+            li = li + 1u64
+        } else {
+            break
+        }
+    }
+    // Skip remaining header labels until first numeric row (1..40)
+    while li < lines.len() {
+        let tok = lines[li].clone()
+        if is_digit(tok.byte(0u64)) {
+            if scan_number(tok, 0u64) is .Some((v, end_p)) {
+                if end_p == tok.len() && v >= 1.0 && v <= 40.0 {
+                    break
+                }
+            }
+        }
+        li = li + 1u64
+    }
+    // Walk lines collecting integer/req rows
+    let n_attrs = attr_order.len()
+    let prev_lv = 0i32
+    while li + 1u64 < lines.len() {
+        let s0 = lines[li].clone()
+        if s0.starts_with("Level Effect") || s0.starts_with("Version history") || s0.starts_with("Skills can be managed") {
+            break
+        }
+        let is_pure_int = false
+        let lv = 0i32
+        if is_digit(s0.byte(0u64)) {
+            if scan_number(s0, 0u64) is .Some((v, ep)) {
+                if ep == s0.len() && !s0.contains(".") {
+                    lv = v.to_i32()
+                    is_pure_int = lv >= 1i32 && lv <= 40i32 && (prev_lv == 0i32 || lv == prev_lv + 1i32)
+                }
+            }
+        }
+        if !is_pure_int {
+            li = li + 1u64
+            continue
+        }
+        let s1 = lines[li + 1u64].clone()
+        let rlv_ok = false
+        let rlv = 0i32
+        if is_digit(s1.byte(0u64)) {
+            if scan_number(s1, 0u64) is .Some((v, ep)) {
+                if ep == s1.len() && !s1.contains(".") {
+                    rlv = v.to_i32()
+                    rlv_ok = rlv >= 0i32 && rlv <= 100i32
+                }
+            }
+        }
+        if !rlv_ok {
+            li = li + 1u64
+            continue
+        }
+        let rs = 0i32
+        let rd = 0i32
+        let ri = 0i32
+        let cur_idx = li + 2u64
+        for ai in 0u64..n_attrs {
+            if cur_idx < lines.len() {
+                if scan_number(lines[cur_idx], 0u64) is .Some((av, ep)) {
+                    if ep == lines[cur_idx].len() && !lines[cur_idx].contains(".") {
+                        let iv = av.to_i32()
+                        let attr_name = attr_order[ai].clone()
+                        if attr_name == "Str" { rs = iv }
+                        else if attr_name == "Dex" { rd = iv }
+                        else if attr_name == "Int" { ri = iv }
+                    }
+                }
+                cur_idx = cur_idx + 1u64
+            }
+        }
+        let mana_v: f64 = if mana_col < 99u64 && cur_idx < lines.len() {
+            if scan_number(lines[cur_idx], 0u64) is .Some((mv, ep)) {
+                if ep == lines[cur_idx].len() { mv } else { mana_lo }
+            } else { mana_lo }
+        } else {
+            mana_lo
+        }
+        // Only record levels 1..20 (matching gem_meta.py Level Effect table)
+        if lv <= 20i32 {
+            let t: f64 = if dmg_hi > dmg_lo && lv > 1i32 {
+                (lv - 1i32).to_f64() / 19.0
+            } else { 0.0 }
+            rows.push(sebbuild.poe_types.SkillLevelRow {
+                gem_lv: lv,
+                req_lv: rlv,
+                req_str: rs,
+                req_dex: rd,
+                req_int: ri,
+                attack_dmg_pct: dmg_lo + (dmg_hi - dmg_lo) * t,
+                flat_min: 0.0,
+                flat_max: 0.0,
+                mana_cost: if mana_v > 0.0 { mana_v } else { mana_lo + (mana_hi - mana_lo) * t },
+                spirit_cost: base_spirit,
+                crit_chance_pct: base_crit,
+                extra_val: 0.0,
+            })
+            prev_lv = lv
+        } else {
+            break
+        }
+        li = cur_idx
+    }
+    rows
+}
+
+fn parse_supported_by_names(txt: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let seen = Set.new<str>()
+    let pos = 0u64
+    let n = txt.len()
+    let last_sb = 0u64
+    let found_any = false
+    while pos < n {
+        let idx = try { txt.find_from("Supported By /", pos)? } catch { std.NotFound { .. } => break }
+        last_sb = idx
+        found_any = true
+        pos = idx + 14u64
+    }
+    if !found_any { return out }
+    let end = txt.floor_char_boundary(n)
+    let chunk = txt[last_sb..end]
+    let lines = chunk.lines()
+    let prev_line = ""
+    for i in 1u64..lines.len() {
+        let ln = lines[i].trim()
+        if ln.is_empty() { continue }
+        if ln.starts_with("Level Effect") || ln.starts_with("Version history") || ln.starts_with("From /") {
+            break
+        }
+        // Pattern 1a: "Tier: <d>" or "Supports ..." on line immediately after "<Name>"
+        if ln.starts_with("Tier:") || ln.starts_with("Supports ") {
+            if !prev_line.is_empty() && prev_line.len() < 60u64 {
+                let nk = sebbuild.poe_types.norm_key(prev_line)
+                if !seen.contains(nk) {
+                    seen.insert(nk.clone())
+                    out.push(nk)
+                }
+            }
+            prev_line = ""
+            continue
+        }
+        // Pattern 1b: "<Name> Tier: <d>"
+        let ti_opt: Option<u64> = try { .Some(ln.find(" Tier:")?) } catch { std.NotFound { .. } => .None }
+        if ti_opt is .Some(ti) {
+            if ti > 0u64 {
+                let raw_name = ln[0u64..ti].trim()
+                if !raw_name.is_empty() && raw_name.len() < 60u64 {
+                    let nk = sebbuild.poe_types.norm_key(raw_name)
+                    if !seen.contains(nk) {
+                        seen.insert(nk.clone())
+                        out.push(nk)
+                    }
+                }
+            }
+            prev_line = ""
+            continue
+        }
+        // Pattern 2: "<Name> Supports ..."
+        let si_opt: Option<u64> = try { .Some(ln.find(" Supports ")?) } catch { std.NotFound { .. } => .None }
+        if si_opt is .Some(si) {
+            if si > 1u64 && si <= 55u64 {
+                let raw_name = ln[0u64..si].trim()
+                if !raw_name.is_empty() && raw_name.byte(0u64) >= 65u8 && raw_name.byte(0u64) <= 90u8 {
+                    let nk = sebbuild.poe_types.norm_key(raw_name)
+                    if !seen.contains(nk) {
+                        seen.insert(nk.clone())
+                        out.push(nk)
+                    }
+                }
+            }
+            prev_line = ""
+            continue
+        }
+        prev_line = ln
+    }
+    out
+}
+
+fn has_type_norm(types: [str], target: str) -> bool {
+    for t in types {
+        if sebbuild.poe_types.norm_key(t) == target {
+            return true
+        }
+    }
+    false
+}
+
+struct ParsedSkillFile {
+    pub spec: sebbuild.poe_types.SkillSpec,
+    pub raw_skill_types: Vec<str>,
+    pub raw_supported_by: Vec<str>,
+}
+
+fn build_synthetic_levels(min_lv: i32, ms: i32, md: i32, mi: i32, base_spirit: f64) -> Vec<sebbuild.poe_types.SkillLevelRow> {
+    // mode: 0=none, 1=single, 2=dual
+    let rows = Vec.new<sebbuild.poe_types.SkillLevelRow>()
+    for lv in min_lv..21i32 {
+        let rs = if ms == 1i32 { gem_single_attr(lv) } else if ms == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        let rd = if md == 1i32 { gem_single_attr(lv) } else if md == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        let ri = if mi == 1i32 { gem_single_attr(lv) } else if mi == 2i32 { gem_dual_attr(lv) } else { 0i32 }
+        rows.push(sebbuild.poe_types.SkillLevelRow {
+            gem_lv: lv,
+            req_lv: gem_req_lv(lv),
+            req_str: rs,
+            req_dex: rd,
+            req_int: ri,
+            attack_dmg_pct: 0.0,
+            flat_min: 0.0,
+            flat_max: 0.0,
+            mana_cost: 0.0,
+            spirit_cost: base_spirit,
+            crit_chance_pct: 0.0,
+            extra_val: 0.0,
+        })
+    }
+    rows
+}
+
+fn make_supplemental_skill(
+    move name: str,
+    move meta_id: str,
+    move gem_class: str,
+    min_lv: i32,
+    base_spirit: f64,
+    ms: i32,
+    md: i32,
+    mi: i32,
+    move raw_types: Vec<str>,
+) -> ParsedSkillFile {
+    let is_attack = has_type_norm(raw_types.view_of(), "attack")
+    let is_spell = has_type_norm(raw_types.view_of(), "spell")
+    let is_melee = has_type_norm(raw_types.view_of(), "melee")
+    let is_proj = has_type_norm(raw_types.view_of(), "projectile")
+    let is_aoe = has_type_norm(raw_types.view_of(), "area")
+    let is_spirit = base_spirit > 0.0 || gem_class == "Spirit Gems"
+    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
+    let is_warcry = has_type_norm(raw_types.view_of(), "warcry")
+    let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
+    let is_mark = has_type_norm(raw_types.view_of(), "mark")
+    let is_herald = has_type_norm(raw_types.view_of(), "herald")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channelled")
+    let is_travel = has_type_norm(raw_types.view_of(), "travel")
+    let spec = sebbuild.poe_types.SkillSpec {
+        id: 0u16,
+        name: name,
+        name_zh_tw: "",
+        metadata_id: meta_id,
+        gem_class: gem_class,
+        is_attack: is_attack,
+        is_spell: is_spell,
+        is_melee: is_melee,
+        is_projectile: is_proj,
+        is_aoe: is_aoe,
+        is_spirit: is_spirit,
+        is_triggered: is_triggered,
+        is_warcry: is_warcry,
+        is_curse: is_curse,
+        is_mark: is_mark,
+        is_herald: is_herald,
+        is_channelled: is_channelled,
+        is_travel: is_travel,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: has_type_norm(raw_types.view_of(), "reserveinallsets"),
+        attack_speed_mult: 1.0,
+        base_cast_time_s: 0.0,
+        cooldown_s: 0.0,
+        base_spirit: base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: build_synthetic_levels(min_lv, ms, md, mi, base_spirit),
+    }
+    ParsedSkillFile {
+        spec: spec,
+        raw_skill_types: raw_types,
+        raw_supported_by: Vec.new<str>(),
+    }
+}
+
+fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
+    let out = Vec.new<ParsedSkillFile>()
+    out.push(make_supplemental_skill(
+        "Attrition", "Metadata/Items/Gem/SkillGemAttrition", "Skill Gems", 4i32, 30.0, 2i32, 2i32, 0i32,
+        ["OngoingSkill", "HasReservation", "Buff", "Persistent", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
+        "Barkskin", "Metadata/Items/Gem/SkillGemBarkskin", "Spirit Gems", 8i32, 30.0, 2i32, 0i32, 2i32,
+        ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Duration", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
+        "Blood Rage", "Metadata/Items/Gems/SkillGemBloodRage", "Skill Gems", 7i32, 0.0, 2i32, 2i32, 0i32,
+        ["OngoingSkill", "Buff", "UsableWhileMoving", "HasUsageCondition", "GeneratesCharges", "Cooldown"],
+    ))
+    out.push(make_supplemental_skill(
+        "Enfeeble", "Metadata/Items/Gems/SkillGemEnfeeble", "Skill Gems", 3i32, 0.0, 0i32, 0i32, 1i32,
+        ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "AppliesCurse", "Unleashable", "AreaSpell", "UsableWhileMoving", "Necrotic"],
+    ))
+    out.push(make_supplemental_skill(
+        "Eternal Rage", "Metadata/Items/Gems/SkillGemEternalRage", "Spirit Gems", 14i32, 100.0, 1i32, 0i32, 0i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Persistent", "ReserveInAllSets"],
+    ))
+    out.push(make_supplemental_skill(
+        "Eye of Winter", "Metadata/Items/Gems/SkillGemEyeOfWinter", "Skill Gems", 13i32, 0.0, 0i32, 0i32, 1i32,
+        ["Spell", "Hit", "Projectile", "ProjectileSpiral", "SingleMainProjectile", "Cold", "Totemable", "Triggerable", "UsableWhileMoving", "InteractsWithElementalGround"],
+    ))
+    out.push(make_supplemental_skill(
+        "Magma Barrier", "Metadata/Items/Gem/SkillGemMagmaBarrier", "Spirit Gems", 4i32, 30.0, 1i32, 0i32, 0i32,
+        ["Buff", "OngoingSkill", "HasReservation", "Fire", "Persistent", "Shield"],
+    ))
+    out.push(make_supplemental_skill(
+        "Mana Remnants", "Metadata/Items/Gem/SkillGemManaRemnants", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
+        ["Buff", "HasReservation", "TotemCastsAlone", "OngoingSkill", "Persistent", "GeneratesRemnants", "AttackInPlace"],
+    ))
+    out.push(make_supplemental_skill(
+        "Temporal Chains", "Metadata/Items/Gems/SkillGemTemporalChains", "Skill Gems", 7i32, 0.0, 0i32, 0i32, 1i32,
+        ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "AppliesCurse", "Unleashable", "AreaSpell", "UsableWhileMoving"],
+    ))
+    out.push(make_supplemental_skill(
+        "Withering Presence", "Metadata/Items/Gem/SkillGemWitheringPresence", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
+        ["Buff", "HasReservation", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Chaos", "Duration", "AttackInPlace"],
+    ))
+    out
+}
+
+fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
+    let cls_opt = find_label_line_value(txt, "Class")
+    let .Some(gem_class) = cls_opt else { return .None }
+    if gem_class != "Skill Gems" && gem_class != "Spirit Gems" && gem_class != "Meta Skill Gem" {
+        return .None
+    }
+    let name_opt = find_label_line_value(txt, "BaseType")
+    let .Some(name) = name_opt else { return .None }
+    if name.is_empty() { return .None }
+
+    let meta_id = find_metadata_id(txt)
+    let raw_types = parse_skill_types_from_txt(txt)
+    let sb = parse_supported_by_names(txt)
+
+    let res_pair = find_first_range(txt, "Reservation:", 4000u64)
+    let base_spirit: f64 = match res_pair {
+        .Some((v, _)) => v,
+        .None => 0.0,
+    }
+    let as_pair = find_first_range(txt, "Attack Speed:", 4000u64)
+    let attack_speed_mult: f64 = match as_pair {
+        .Some((v, _)) => v / 100.0,
+        .None => 1.0,
+    }
+    let ct_pair = find_first_range(txt, "Cast Time:", 4000u64)
+    let base_cast_time_s: f64 = match ct_pair {
+        .Some((v, _)) => v,
+        .None => 0.0,
+    }
+    let cd_pair = find_first_range(txt, "Cooldown Time:", 4000u64)
+    let cooldown_s: f64 = match cd_pair {
+        .Some((v, _)) => v,
+        .None => 0.0,
+    }
+    let crit_pair = find_first_range(txt, "Chance:", 4000u64)
+    let base_crit: f64 = match crit_pair {
+        .Some((v, _)) => v,
+        .None => 0.0,
+    }
+    let dmg_pair = find_first_range(txt, "Attack Damage:", 4000u64)
+    let dmg_lo: f64 = match dmg_pair {
+        .Some((lo, _)) => lo,
+        .None => 0.0,
+    }
+    let dmg_hi: f64 = match dmg_pair {
+        .Some((_, hi)) => hi,
+        .None => 0.0,
+    }
+    let cost_pair = find_first_range(txt, "Cost:", 4000u64)
+    let mana_lo: f64 = match cost_pair {
+        .Some((lo, _)) => lo,
+        .None => 0.0,
+    }
+    let mana_hi: f64 = match cost_pair {
+        .Some((_, hi)) => hi,
+        .None => 0.0,
+    }
+
+    let levels = parse_level_table_rows(txt, dmg_lo, dmg_hi, mana_lo, mana_hi, base_spirit, base_crit)
+    let is_attack = has_type_norm(raw_types.view_of(), "attack")
+    let is_spell = has_type_norm(raw_types.view_of(), "spell")
+    let is_melee = has_type_norm(raw_types.view_of(), "melee")
+    let is_proj = has_type_norm(raw_types.view_of(), "projectile")
+    let is_aoe = has_type_norm(raw_types.view_of(), "area")
+    let is_spirit = base_spirit > 0.0 || gem_class == "Spirit Gems"
+    let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
+    let is_warcry = has_type_norm(raw_types.view_of(), "warcry")
+    let is_curse = has_type_norm(raw_types.view_of(), "appliescurse")
+    let is_mark = has_type_norm(raw_types.view_of(), "mark")
+    let is_herald = has_type_norm(raw_types.view_of(), "herald")
+    let is_channelled = has_type_norm(raw_types.view_of(), "channelled")
+    let is_travel = has_type_norm(raw_types.view_of(), "travel")
+
+    let spec = sebbuild.poe_types.SkillSpec {
+        id: 0u16,
+        name: name,
+        name_zh_tw: "",
+        metadata_id: meta_id.clone(),
+        gem_class: gem_class,
+        is_attack: is_attack,
+        is_spell: is_spell,
+        is_melee: is_melee,
+        is_projectile: is_proj,
+        is_aoe: is_aoe,
+        is_spirit: is_spirit,
+        is_triggered: is_triggered,
+        is_warcry: is_warcry,
+        is_curse: is_curse,
+        is_mark: is_mark,
+        is_herald: is_herald,
+        is_channelled: is_channelled,
+        is_travel: is_travel,
+        requires_dual_wield: false,
+        must_be_both_weapon_sets: has_type_norm(raw_types.view_of(), "reserveinallsets"),
+        attack_speed_mult: attack_speed_mult,
+        base_cast_time_s: base_cast_time_s,
+        cooldown_s: cooldown_s,
+        base_spirit: base_spirit,
+        tags_mask: 0u64,
+        skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
+        weapon_class_mask: 0u32,
+        levels: levels,
+    }
+    .Some(ParsedSkillFile { spec: spec, raw_skill_types: raw_types, raw_supported_by: sb })
+}
+
+fn compile_rpn_tokens(raw: [str], mut reg: SkillTypeRegistry) -> Vec<u16> {
+    let out = Vec.with_capacity<u16>(raw.len())
+    for tok in raw {
+        let nk = sebbuild.poe_types.norm_key(tok)
+        if nk == "or" {
+            out.push(RPN_OR)
+        } else if nk == "and" {
+            out.push(RPN_AND)
+        } else if nk == "not" {
+            out.push(RPN_NOT)
+        } else if !nk.is_empty() {
+            let id = reg.intern(nk)
+            out.push(id)
+        }
+    }
+    out
+}
+
+fn read_json_str_map(c: std.json.Cursor, key: str) -> Map<str, str> fails { std.json.Bad, std.Malformed } {
+    let out = Map.new<str, str>()
+    let .Some(obj) = c.opt_field(key)? else { return out }
+    if obj.kind()? != .Object { return out }
+    let iter = obj
+    while iter.next_field()? is .Some(f) {
+        if f.value.kind()? == .Str {
+            let k = std.text.from_utf8_slice(f.key_raw)?
+            let v = f.value.as_str()?
+            out.insert(k, v)
+        }
+    }
+    out
+}
+
+fn is_deprioritized_dump(filename: str) -> bool {
+    filename == "Sand_and_Blood.txt" || filename == "Sniper_Mark.txt"
+}
+
+fn is_ggpk_unrestricted_support(norm_name: str) -> bool {
+    norm_name == "uruk's smelting"
+}
+
+// ---------------------------------------------------------------------------
+// Main loader: loads directly from data/poe2db_1.0/
+// ---------------------------------------------------------------------------
+pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    // 1. Load zh_tw_dictionary_1.0.json
+    let zh_path = std.path.join(poe2db_dir, "zh_tw_dictionary_1.0.json")
+    let zh_bytes = std.sys.Fs.read(zh_path)?
+    let zh_cur = std.json.Cursor.new(zh_bytes.view_of())
+    let zh_supports = read_json_str_map(zh_cur, "supports")?
+    let zh_lineage = read_json_str_map(zh_cur, "lineage_supports")?
+    let zh_granted = read_json_str_map(zh_cur, "granted_skills")?
+
+    // 2. Load lineage_supports_1.0.json (90 Lineage records + dnt_unused exclusions)
+    let lin_path = std.path.join(poe2db_dir, "lineage_supports_1.0.json")
+    let lin_bytes = std.sys.Fs.read(lin_path)?
+    let lin_cur = std.json.Cursor.new(lin_bytes.view_of())
+    let dnt_excluded_count = 0u64
+    let dnt_names = Set.new<str>()
+    if lin_cur.opt_field("dnt_unused")? is .Some(dnt_arr) {
+        if dnt_arr.kind()? == .Array {
+            let iter = dnt_arr
+            while iter.next_elem()? is .Some(elem) {
+                dnt_excluded_count = dnt_excluded_count + 1u64
+                if elem.kind()? == .Object {
+                    let n = elem.str_or("name", "")?
+                    if !n.is_empty() {
+                        dnt_names.insert(sebbuild.poe_types.norm_key(n))
+                    }
+                }
+            }
+        }
+    }
+    let lineage_json_count = 0u64
+    let lineage_names_set = Set.new<str>()
+    if lin_cur.opt_field("lineage_supports")? is .Some(ls_obj) {
+        if ls_obj.kind()? == .Object {
+            let iter = ls_obj
+            while iter.next_field()? is .Some(f) {
+                if f.value.kind()? == .Object {
+                    let n = f.value.str_or("name_en", "")?
+                    if !n.is_empty() {
+                        let nk = sebbuild.poe_types.norm_key(n)
+                        if !dnt_names.contains(nk) && !is_dnt_lineage_name(n) {
+                            lineage_json_count = lineage_json_count + 1u64
+                            lineage_names_set.insert(nk)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Load and compile supports_1.0.1.json (all 662 supports)
+    let sup_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
+    let sup_bytes = std.sys.Fs.read(sup_path)?
+    let sup_cur = std.json.Cursor.new(sup_bytes.view_of())
+    let raw_supports = Vec.new<RawCompiledSupport>()
+    let all_fam_names = Vec.new<str>()
+    let support_by_norm = Map.new<str, u16>()
+    let support_by_meta_id = Map.new<str, u16>()
+    if sup_cur.opt_field("supports")? is .Some(arr) {
+        if arr.kind()? == .Array {
+            let iter = arr
+            while iter.next_elem()? is .Some(elem) {
+                if elem.kind()? == .Object {
+                    let name = elem.str_or("name", "")?
+                    if name.is_empty() { continue }
+                    let nk = sebbuild.poe_types.norm_key(name)
+                    if dnt_names.contains(nk) || is_dnt_lineage_name(name) {
+                        continue
+                    }
+                    let id = raw_supports.len().to_u16()
+                    let rs = compile_support_from_json(elem, id)?
+                    if lineage_names_set.contains(nk) {
+                        rs.effect.is_lineage = true
+                    }
+                    if is_excluded_unobtainable_support(name) {
+                        rs.effect.obtainable_in_101 = false
+                    }
+                    if zh_supports.lookup(name) is .Some(zh) {
+                        rs.effect.name_zh_tw = zh
+                    } else if zh_lineage.lookup(name) is .Some(zh) {
+                        rs.effect.name_zh_tw = zh
+                    }
+                    for fam in rs.raw_families {
+                        if !fam.is_empty() {
+                            all_fam_names.push(fam.clone())
+                        }
+                    }
+                    support_by_norm.insert(nk, id)
+                    if !rs.effect.metadata_id.is_empty() {
+                        support_by_meta_id.insert(rs.effect.metadata_id.clone(), id)
+                    }
+                    for mid in rs.all_metadata_ids {
+                        if !mid.is_empty() && !support_by_meta_id.contains(mid) {
+                            support_by_meta_id.insert(mid.clone(), id)
+                        }
+                    }
+                    raw_supports.push(rs)
+                }
+            }
+        }
+    }
+
+    // 4. Build canonical sorted FamilyRegistry (400 unique gemFamily IDs)
+    let families = FamilyRegistry.build_sorted(all_fam_names)
+    let skill_types = SkillTypeRegistry.new()
+
+    // 5. Parse active/spirit/meta gem .txt files + 10 GGPK supplemental gems -> 129 SkillSpecs
+    let entries = std.sys.Fs.list(poe2db_dir)?
+    let filenames = Vec.new<str>()
+    for e in entries {
+        if e.name.ends_with(".txt") && !is_deprioritized_dump(e.name) {
+            filenames.push(e.name.clone())
+        }
+    }
+    filenames.sort()
+
+    let parsed_skills = Vec.new<ParsedSkillFile>()
+    let seen_skill_norm = Set.new<str>()
+    for fn_name in filenames {
+        let full = std.path.join(poe2db_dir, fn_name)
+        let txt = std.sys.Fs.read_text(full)?
+        if parse_skill_txt(txt) is .Some(ps) {
+            let nk = sebbuild.poe_types.norm_key(ps.spec.name)
+            if !seen_skill_norm.contains(nk) {
+                seen_skill_norm.insert(nk)
+                parsed_skills.push(move ps)
+            }
+        }
+    }
+    let supp_skills = ggpk_supplemental_skills()
+    for ps in supp_skills {
+        let nk = sebbuild.poe_types.norm_key(ps.spec.name)
+        if !seen_skill_norm.contains(nk) {
+            seen_skill_norm.insert(nk)
+            parsed_skills.push(ps.clone())
+        }
+    }
+
+    // 6. Finalize SkillSpecs & SkillCompatMeta with SkillTypeSet & 704-bit Supported By bitsets
+    let brittle_id = support_by_norm.lookup("brittle armour") ?? 0xFFFFu16
+    let remnant_id = support_by_norm.lookup("remnant potency") ?? 0xFFFFu16
+
+    let skills = Vec.with_capacity<sebbuild.poe_types.SkillSpec>(parsed_skills.len())
+    let skill_compat = Vec.with_capacity<SkillCompatMeta>(parsed_skills.len())
+    let skill_by_norm = Map.new<str, u16>()
+
+    for ps in parsed_skills {
+        let id = skills.len().to_u16()
+        let spec = ps.spec.clone()
+        spec.id = id
+        if zh_granted.lookup(spec.name) is .Some(zh) {
+            spec.name_zh_tw = zh
+        }
+        let st_set = sebbuild.poe_types.SkillTypeSet.empty()
+        for t in ps.raw_skill_types {
+            let tid = skill_types.intern(t)
+            if tid < 256u16 {
+                st_set.set(tid.to_u8())
+            }
+        }
+        spec.skill_types = st_set
+
+        let sb_bits = SupportBitSet704.empty()
+        let has_sb = ps.raw_supported_by.len() > 0u64
+        for sup_nk in ps.raw_supported_by {
+            if support_by_norm.lookup(sup_nk) is .Some(sid) {
+                sb_bits.set(sid)
+            }
+        }
+        let sc_meta = SkillCompatMeta {
+            supported_by: sb_bits,
+            has_supported_by: has_sb,
+            level_row_count: spec.levels.len().to_u16(),
+            is_trigger_spell_meta_host: is_trigger_spell_meta_host(spec.name),
+            is_blasphemy_curse: is_blasphemy_socketable_curse(spec.name),
+            brittle_armour_sup_id: brittle_id,
+            remnant_potency_sup_id: remnant_id,
+        }
+        skill_by_norm.insert(sebbuild.poe_types.norm_key(spec.name), id)
+        skills.push(spec)
+        skill_compat.push(sc_meta)
+    }
+
+    // 7. Finalize SupportEffect, SupportMechParams, SupportCompatMeta (sorted family_ids, RPN, reverse hosts)
+    let supports = Vec.with_capacity<sebbuild.poe_types.SupportEffect>(raw_supports.len())
+    let support_mech = Vec.with_capacity<SupportMechParams>(raw_supports.len())
+    let support_compat = Vec.with_capacity<SupportCompatMeta>(raw_supports.len())
+    let lineage_count = 0u64
+    let obtainable_lineage_count = 0u64
+
+    for rs in raw_supports {
+        let eff = rs.effect.clone()
+        // Canonical sorted family_ids: [u16; 2]
+        let fids: [u16; 2] = [0xFFFFu16, 0xFFFFu16]
+        let fc = 0u64
+        let tmp_fids = Vec.new<u16>()
+        for fn_str in rs.raw_families {
+            if families.lookup(fn_str) is .Some(fid) {
+                tmp_fids.push(fid)
+            }
+        }
+        tmp_fids.sort()
+        for fid in tmp_fids {
+            if fc < 2u64 {
+                fids[fc] = fid
+                fc = fc + 1u64
+            }
+        }
+        eff.family_ids = fids
+        eff.family_count = fc.to_u8()
+
+        if eff.is_lineage {
+            lineage_count = lineage_count + 1u64
+            if eff.obtainable_in_101 {
+                obtainable_lineage_count = obtainable_lineage_count + 1u64
+            }
+        }
+
+        let req_rpn = compile_rpn_tokens(rs.require_skill_types.view_of(), mut skill_types)
+        let exc_rpn = compile_rpn_tokens(rs.exclude_skill_types.view_of(), mut skill_types)
+        let add_set = sebbuild.poe_types.SkillTypeSet.empty()
+        for t in rs.add_skill_types {
+            let tid = skill_types.intern(t)
+            if tid < 256u16 {
+                add_set.set(tid.to_u8())
+            }
+        }
+        let has_host_lv_req = for t in rs.require_skill_types {
+            if is_host_level_req_type(sebbuild.poe_types.norm_key(t)) {
+                break true
+            }
+        } else {
+            false
+        }
+
+        let sup_host_ids = Vec.new<u16>()
+        let has_sup_hosts = rs.supported_skills.len() > 0u64
+        for h_name in rs.supported_skills {
+            if skill_by_norm.lookup(sebbuild.poe_types.norm_key(h_name)) is .Some(hid) {
+                sup_host_ids.push(hid)
+                // Also wire into host's 704-bit Supported By bitset!
+                skill_compat[hid.to_u64()].supported_by.set(eff.id)
+                skill_compat[hid.to_u64()].has_supported_by = true
+            }
+        }
+
+        let sup_nk = sebbuild.poe_types.norm_key(eff.name)
+        let sc = SupportCompatMeta {
+            require_rpn: req_rpn,
+            exclude_rpn: exc_rpn,
+            add_skill_types: add_set,
+            has_supported_hosts: has_sup_hosts,
+            supported_host_ids: sup_host_ids,
+            ignore_minion_types: rs.ignore_minion_types,
+            is_unrestricted: is_ggpk_unrestricted_support(sup_nk),
+            is_diallas: eff.name == "Dialla's Desire",
+            is_breachlords_rift: sup_nk == "breachlord's rift",
+            is_magnetic_remnants: sup_nk == "magnetic remnants",
+            is_triggered_excluded: is_triggered_excluded_name(sup_nk),
+            has_host_level_req: has_host_lv_req,
+        }
+
+        supports.push(eff)
+        support_mech.push(rs.mech.clone())
+        support_compat.push(sc)
+    }
+
+    GemDB {
+        skills: skills,
+        skill_compat: skill_compat,
+        skill_by_norm: skill_by_norm,
+        supports: supports,
+        support_mech: support_mech,
+        support_compat: support_compat,
+        support_by_norm: support_by_norm,
+        support_by_meta_id: support_by_meta_id,
+        lineage_count: lineage_count,
+        obtainable_lineage_count: obtainable_lineage_count,
+        lineage_json_count: lineage_json_count,
+        dnt_excluded_count: dnt_excluded_count,
+        skill_types: skill_types,
+        families: families,
+        zh_tw_supports: zh_supports,
+        zh_tw_lineage: zh_lineage,
+        zh_tw_granted_skills: zh_granted,
+    }
+}

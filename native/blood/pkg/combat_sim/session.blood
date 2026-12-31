@@ -3,16 +3,43 @@
 // and lets cross-thread finalizers safely drop orphaned handles.
 namespace sebbuild.combat_sim
 
-priv struct AilSession {
+pub struct AilSession {
     cfg: AilmentConfigC
     st: AilState
 }
 
-pub fn ail_session_new(cfg: AilmentConfigC) -> u64 {
-    let sess = AilSession {
+pub fn AilSession.new(cfg: AilmentConfigC) -> AilSession {
+    AilSession {
         cfg: clone_ail_config(cfg),
         st: new_ail_state(),
     }
+}
+
+pub fn AilSession.query(s: AilSession, t: f64) -> AilQueryC {
+    query_ail_state(s.st, t)
+}
+
+pub fn AilSession.hit_group(
+    mut s: AilSession,
+    ev: AilmentEventC,
+    fbm_scale: f64,
+    shm_scale: f64,
+) -> AilQueryC {
+    apply_hit_group_state(mut s.st, s.cfg, ev, fbm_scale, shm_scale)
+    query_ail_state(s.st, ev.t)
+}
+
+pub fn AilSession.shroud_cast(mut s: AilSession, ev: AilmentEventC) -> AilQueryC {
+    apply_shroud_cast_state(mut s.st, s.cfg, ev)
+    query_ail_state(s.st, ev.t)
+}
+
+pub fn AilSession.finish(s: AilSession, t_start: f64, t_end: f64) -> AilmentReportC {
+    finish_ail_report(s.st, t_start, t_end)
+}
+
+pub fn ail_session_new(cfg: AilmentConfigC) -> u64 {
+    let sess = AilSession.new(cfg)
     match std.hot.try_box_new_shared(move sess) {
         .Ok(h) => h,
         .Err(_) => 0u64,

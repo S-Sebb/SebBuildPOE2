@@ -1,0 +1,541 @@
+// Skill quality specs (all 18), keystone exclusions, persistent Spirit supports,
+// Wind Dancer Markov steady state, and Ghost Dance ES regen.
+// Mirrors `src/sebbuild_poe2/core/mechanics.py` Sections 11, 12, 14.
+//
+// FIDELITY FIX: `ghost_dance_es_regen_s` accepts `cdr_mult: f64` per Priority-1
+// `data/poe2db_1.0/Ghost_Dance.txt:15` ("Modifiers to Cooldown Recovery Rate also apply
+// to Ghost Shroud gain frequency").
+namespace sebbuild.poe_mechanics
+
+// ===========================================================================
+// 11. Keystone exclusivity
+// ===========================================================================
+
+pub struct KeystoneExclusion {
+    pub a: str,
+    pub b: str,
+    pub reason: str,
+}
+
+pub fn keystone_exclusions() -> [KeystoneExclusion; 4] {
+    [
+        KeystoneExclusion {
+            a: "Chaos Inoculation",
+            b: "Blood Magic",
+            reason: "Maximum Life is 1 while every Mana cost is converted to a Life cost — no skill can be paid",
+        },
+        KeystoneExclusion {
+            a: "Blood Magic",
+            b: "Eldritch Battery",
+            reason: "'You have no Mana' contradicts converting Energy Shield to Mana",
+        },
+        KeystoneExclusion {
+            a: "Blood Magic",
+            b: "Mind Over Matter",
+            reason: "'You have no Mana' leaves Mind Over Matter with an empty pool",
+        },
+        KeystoneExclusion {
+            a: "Chaos Inoculation",
+            b: "Eternal Youth",
+            reason: "Life Recharge on a 1-Life pool replaces all Energy Shield recharge",
+        },
+    ]
+}
+
+fn has_ks(active: [str], target_lower: str) -> bool {
+    for k in active {
+        if sebbuild.poe_types.norm_key(k) == target_lower {
+            return true
+        }
+    }
+    false
+}
+
+pub fn validate_keystone_combination(active_keystones: [str]) -> Vec<str> {
+    let errors = Vec.new<str>()
+    let excls = keystone_exclusions()
+    for ex in excls {
+        if has_ks(active_keystones, sebbuild.poe_types.norm_key(ex.a)) && has_ks(active_keystones, sebbuild.poe_types.norm_key(ex.b)) {
+            let buf = std.bytes.Bytes.with_capacity(64u64 + ex.a.len() + ex.b.len() + ex.reason.len())
+            buf.push_str("Illegal keystone combination: ")
+            buf.push_str(ex.a)
+            buf.push_str(" + ")
+            buf.push_str(ex.b)
+            buf.push_str(" (")
+            buf.push_str(ex.reason)
+            buf.push_str(")")
+            errors.push(buf.to_str() ?? "Illegal keystone combination")
+        }
+    }
+    errors
+}
+
+// ===========================================================================
+// 12. Ordinary vs. Gemling skill quality registry (18 specs)
+// ===========================================================================
+
+pub const WORLDCUTTER_DAMAGE_PER_ADDITIONAL_STAGE_PCT: i32 = 150i32
+pub const WORLDCUTTER_MAX_STAGES: i32 = 3i32
+pub const ECLIPSE_BASE_DRAIN_DELAY_MS: i32 = 3000i32
+
+pub struct QualityStatEntry {
+    pub stat: str,
+    pub per_quality: f64,
+}
+
+pub struct SkillQualitySpec {
+    pub name: str,
+    pub skill_id: str,
+    pub source: str,
+    pub quality_stats: Vec<QualityStatEntry>,
+    pub alt_quality_stats: Vec<QualityStatEntry>,
+    pub cast_time_s: f64,
+    pub is_attack: bool,
+    pub attack_speed_multiplier_pct: f64,
+    pub additional_attack_time_s: f64,
+    pub attack_time_override_s: Option<f64>,
+    pub cooldown_s: Option<f64>,
+    pub spirit_reservation_flat: Option<i32>,
+}
+
+pub fn SkillQualitySpec.skill_as_mult(s: SkillQualitySpec) -> f64 {
+    1.0 + s.attack_speed_multiplier_pct / 100.0
+}
+
+pub fn skill_quality_spec(skill_name: str) -> Option<SkillQualitySpec> {
+    match skill_name {
+        // ---- Invoker (Monk) ----
+        "Shadow Assault" => .Some(SkillQualitySpec {
+            name: "Shadow Assault",
+            skill_id: "ShadowAssaultPlayer",
+            source: "act_int.lua:30177",
+            quality_stats: [QualityStatEntry { stat: "shade_duration_+%", per_quality: 1.0 }],
+            alt_quality_stats: [],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: 10.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Shade Dash" => .Some(SkillQualitySpec {
+            name: "Shade Dash",
+            skill_id: "ShadowAssaultShadeStabPlayer",
+            source: "act_int.lua:30300",
+            quality_stats: [QualityStatEntry { stat: "dummy_stat_display_nothing", per_quality: 0.0 }],
+            alt_quality_stats: [QualityStatEntry { stat: "apply_X_stacks_of_critical_weakness_on_hit", per_quality: 0.05 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: -10.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Grim Bargain" => .Some(SkillQualitySpec {
+            name: "Grim Bargain",
+            skill_id: "GrimBargainPlayer",
+            source: "act_int.lua:28537",
+            quality_stats: [QualityStatEntry { stat: "skill_buff_grants_skills_count_as_consuming_darkness_amount_+%", per_quality: 0.25 }],
+            alt_quality_stats: [QualityStatEntry { stat: "skill_buff_grants_critical_strike_chance_+%_while_not_at_maximum_darkness", per_quality: 1.0 }],
+            cast_time_s: 1.0,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .Some(60i32),
+        }),
+        "Eclipse" => .Some(SkillQualitySpec {
+            name: "Eclipse",
+            skill_id: "EclipsePlayer",
+            source: "act_int.lua:26972",
+            quality_stats: [QualityStatEntry { stat: "chance_to_retain_40%_of_glory_on_use_%", per_quality: 1.25 }],
+            alt_quality_stats: [
+                QualityStatEntry { stat: "eclipse_duration_until_darkness_drain_starts_ms", per_quality: 100.0 },
+                QualityStatEntry { stat: "eclipse_base_darkness_drain_per_minute", per_quality: 6.0 },
+            ],
+            cast_time_s: 0.75,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Shroud" => .Some(SkillQualitySpec {
+            name: "Shroud",
+            skill_id: "ShroudPlayer",
+            source: "act_int.lua:30921",
+            quality_stats: [QualityStatEntry { stat: "shade_maximum_life_+%", per_quality: 1.0 }],
+            alt_quality_stats: [QualityStatEntry { stat: "base_cooldown_speed_+%", per_quality: 1.0 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: -20.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .Some(9.0),
+            spirit_reservation_flat: .None,
+        }),
+        "Whispers of the Damned" => .Some(SkillQualitySpec {
+            name: "Whispers of the Damned",
+            skill_id: "WhispersOfTheDamnedPlayer",
+            source: "act_int.lua:32211",
+            quality_stats: [QualityStatEntry { stat: "dark_whispers_cry_gain_all_damage_%_as_chaos", per_quality: 0.5 }],
+            alt_quality_stats: [QualityStatEntry { stat: "base_skill_effect_duration", per_quality: 100.0 }],
+            cast_time_s: 0.8,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .Some(6.0),
+            spirit_reservation_flat: .None,
+        }),
+        "Unbound Avatar" => .Some(SkillQualitySpec {
+            name: "Unbound Avatar",
+            skill_id: "UnboundAvatarPlayer",
+            source: "other.lua:19660",
+            quality_stats: [QualityStatEntry { stat: "base_skill_effect_duration", per_quality: 50.0 }],
+            alt_quality_stats: [],
+            cast_time_s: 0.0,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .Some(12.0),
+            spirit_reservation_flat: .None,
+        }),
+        "Sniper's Mark" => .Some(SkillQualitySpec {
+            name: "Sniper's Mark",
+            skill_id: "SnipersMarkPlayer",
+            source: "act_dex.lua:7523",
+            quality_stats: [QualityStatEntry { stat: "enemy_additional_critical_strike_multiplier_against_self", per_quality: 0.75 }],
+            alt_quality_stats: [QualityStatEntry { stat: "gem_quality_marked_enemy_damage_dealt_+%_final", per_quality: -0.5 }],
+            cast_time_s: 0.5,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .Some(6.0),
+            spirit_reservation_flat: .None,
+        }),
+        // ---- Master at Arms (Duelist) ----
+        "Worldcutter" => .Some(SkillQualitySpec {
+            name: "Worldcutter",
+            skill_id: "WorldcutterPlayer",
+            source: "act_str.lua:28240",
+            quality_stats: [QualityStatEntry { stat: "active_skill_stun_threshold_+%_while_performing_action", per_quality: 5.0 }],
+            alt_quality_stats: [QualityStatEntry { stat: "world_cutter_damage_+%_final_per_additional_stage", per_quality: 2.5 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .Some(2.666),
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Cyclone" => .Some(SkillQualitySpec {
+            name: "Cyclone",
+            skill_id: "CyclonePlayer",
+            source: "act_str.lua:23689",
+            quality_stats: [QualityStatEntry { stat: "movement_speed_penalty_+%_while_performing_action", per_quality: -1.0 }],
+            alt_quality_stats: [QualityStatEntry { stat: "active_skill_area_of_effect_+%_final", per_quality: 1.0 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: 230.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Bloodied Blade" => .Some(SkillQualitySpec {
+            name: "Bloodied Blade",
+            skill_id: "ChannelledBloodiedBladePlayer",
+            source: "act_str.lua:23124",
+            quality_stats: [QualityStatEntry { stat: "active_skill_bleeding_effect_+%_final", per_quality: 1.0 }],
+            alt_quality_stats: [QualityStatEntry { stat: "active_skill_area_of_effect_+%_final", per_quality: 1.0 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: -10.0,
+            additional_attack_time_s: 0.5,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Sand Scour" => .Some(SkillQualitySpec {
+            name: "Sand Scour",
+            skill_id: "ChannelledSandScourPlayer",
+            source: "act_str.lua:26844",
+            quality_stats: [QualityStatEntry { stat: "active_skill_hit_damage_stun_multiplier_+%_final", per_quality: 1.5 }],
+            alt_quality_stats: [QualityStatEntry { stat: "sand_disk_base_number_of_disks_to_create", per_quality: 0.05 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.25,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "Sandblast" => .Some(SkillQualitySpec {
+            name: "Sandblast",
+            skill_id: "SandblastPlayer",
+            source: "act_str.lua:27035",
+            quality_stats: [QualityStatEntry { stat: "base_skill_effect_duration", per_quality: 150.0 }],
+            alt_quality_stats: [QualityStatEntry { stat: "active_skill_base_area_of_effect_radius", per_quality: 0.5 }],
+            cast_time_s: 0.75,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .None,
+        }),
+        "War Banner" => .Some(SkillQualitySpec {
+            name: "War Banner",
+            skill_id: "WarBannerReservationPlayer",
+            source: "act_str.lua:20631",
+            quality_stats: [QualityStatEntry { stat: "base_reservation_efficiency_+%", per_quality: 0.5 }],
+            alt_quality_stats: [QualityStatEntry { stat: "active_skill_area_of_effect_+%_final", per_quality: 1.5 }],
+            cast_time_s: 1.0,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .Some(30i32),
+        }),
+        "Infernal Cry" => .Some(SkillQualitySpec {
+            name: "Infernal Cry",
+            skill_id: "InfernalCryPlayer",
+            source: "act_str.lua:7704",
+            quality_stats: [QualityStatEntry { stat: "infernal_cry_exerted_attack_all_damage_%_to_gain_as_fire_%", per_quality: 0.5 }],
+            alt_quality_stats: [QualityStatEntry { stat: "active_skill_area_of_effect_+%_final", per_quality: 1.0 }],
+            cast_time_s: 0.8,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .Some(8.0),
+            spirit_reservation_flat: .None,
+        }),
+        "Berserk" => .Some(SkillQualitySpec {
+            name: "Berserk",
+            skill_id: "BerserkPlayer",
+            source: "act_str.lua:1431",
+            quality_stats: [QualityStatEntry { stat: "skill_base_rage_effect_+%_to_apply", per_quality: 0.5 }],
+            alt_quality_stats: [QualityStatEntry { stat: "berserk_maximum_rage_granted_+", per_quality: 0.25 }],
+            cast_time_s: 1.0,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .Some(30i32),
+        }),
+        "Herald of Blood" => .Some(SkillQualitySpec {
+            name: "Herald of Blood",
+            skill_id: "HeraldOfBloodPlayer",
+            source: "act_str.lua:7491",
+            quality_stats: [QualityStatEntry { stat: "skill_herald_bleeding_enemies_explode_for_%_blood_loss_as_unscalable_physical_damage", per_quality: 0.2 }],
+            alt_quality_stats: [QualityStatEntry { stat: "herald_of_blood_global_physical_damage_granted_+%", per_quality: 1.0 }],
+            cast_time_s: 1.0,
+            is_attack: false,
+            attack_speed_multiplier_pct: 0.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .None,
+            spirit_reservation_flat: .Some(30i32),
+        }),
+        "Rending Dash" => .Some(SkillQualitySpec {
+            name: "Rending Dash",
+            skill_id: "RendingDashPlayer",
+            source: "act_str.lua:26707",
+            quality_stats: [QualityStatEntry { stat: "active_skill_base_area_of_effect_radius", per_quality: 0.2 }],
+            alt_quality_stats: [QualityStatEntry { stat: "base_cooldown_speed_+%", per_quality: 1.5 }],
+            cast_time_s: 1.0,
+            is_attack: true,
+            attack_speed_multiplier_pct: -10.0,
+            additional_attack_time_s: 0.0,
+            attack_time_override_s: .None,
+            cooldown_s: .Some(4.1),
+            spirit_reservation_flat: .None,
+        }),
+        _ => .None,
+    }
+}
+
+pub const ALL_SKILL_QUALITY_NAMES: [str; 18] = [
+    "Shadow Assault",
+    "Shade Dash",
+    "Grim Bargain",
+    "Eclipse",
+    "Shroud",
+    "Whispers of the Damned",
+    "Unbound Avatar",
+    "Sniper's Mark",
+    "Worldcutter",
+    "Cyclone",
+    "Bloodied Blade",
+    "Sand Scour",
+    "Sandblast",
+    "War Banner",
+    "Infernal Cry",
+    "Berserk",
+    "Herald of Blood",
+    "Rending Dash",
+]
+
+pub fn get_skill_quality_effects(
+    skill_name: str,
+    quality: i32,
+    gemling_quality: bool,
+) -> Option<Vec<(str, i64)>> {
+    let spec_opt = skill_quality_spec(skill_name)
+    match spec_opt {
+        .None => .None,
+        .Some(spec) => {
+            let out = Vec.new<(str, i64)>()
+            if quality <= 0i32 {
+                return .Some(out)
+            }
+            for e in spec.quality_stats {
+                let v = sebbuild.poe_types.quality_stat_trunc(e.per_quality, quality)
+                let found = false
+                for i in 0u64..out.len() {
+                    if out[i].0 == e.stat {
+                        let k = out[i].0.clone()
+                        let prev = out[i].1
+                        out[i] = (k, prev + v)
+                        found = true
+                        break
+                    }
+                }
+                if !found {
+                    out.push((e.stat.clone(), v))
+                }
+            }
+            if gemling_quality {
+                for e in spec.alt_quality_stats {
+                    let v = sebbuild.poe_types.quality_stat_trunc(e.per_quality, quality)
+                    let found = false
+                    for i in 0u64..out.len() {
+                        if out[i].0 == e.stat {
+                            let k = out[i].0.clone()
+                            let prev = out[i].1
+                            out[i] = (k, prev + v)
+                            found = true
+                            break
+                        }
+                    }
+                    if !found {
+                        out.push((e.stat.clone(), v))
+                    }
+                }
+            }
+            .Some(out)
+        }
+    }
+}
+
+// ===========================================================================
+// 14. Persistent Spirit Supports, Wind Dancer & Ghost Dance
+// ===========================================================================
+
+@derive(Copy, Eq)
+pub struct PersistentSpiritSupportEffect {
+    pub spirit: f64,
+    pub mana_regen_inc_pct: f64,
+    pub life_regen_pct_s: f64,
+    pub life_on_kill_pct: f64,
+    pub life_flask_rec_inc_pct: f64,
+    pub accuracy_inc_pct: f64,
+}
+
+pub fn persistent_spirit_support_effect(name: str) -> Option<PersistentSpiritSupportEffect> {
+    match name {
+        "Clarity I" => .Some(PersistentSpiritSupportEffect { spirit: 10.0, mana_regen_inc_pct: 30.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Clarity II" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 50.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Vitality I" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 1.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Vitality II" => .Some(PersistentSpiritSupportEffect { spirit: 40.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 2.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Cannibalism I" => .Some(PersistentSpiritSupportEffect { spirit: 15.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 2.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Cannibalism II" => .Some(PersistentSpiritSupportEffect { spirit: 30.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 3.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 0.0 }),
+        "Herbalism I" => .Some(PersistentSpiritSupportEffect { spirit: 15.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 30.0, accuracy_inc_pct: 0.0 }),
+        "Herbalism II" => .Some(PersistentSpiritSupportEffect { spirit: 30.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 50.0, accuracy_inc_pct: 0.0 }),
+        "Precision I" => .Some(PersistentSpiritSupportEffect { spirit: 10.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 30.0 }),
+        "Precision II" => .Some(PersistentSpiritSupportEffect { spirit: 20.0, mana_regen_inc_pct: 0.0, life_regen_pct_s: 0.0, life_on_kill_pct: 0.0, life_flask_rec_inc_pct: 0.0, accuracy_inc_pct: 50.0 }),
+        _ => .None,
+    }
+}
+
+pub fn wind_dancer_stage_interval_s(gem_lv: i32) -> f64 {
+    let lv = if gem_lv < 4i32 { 4i32 } else if gem_lv > 20i32 { 20i32 } else { gem_lv }
+    sebbuild.poe_types.lua_round_dec(1.52 - 0.02 * lv.to_f64(), 4i32)
+}
+
+pub fn wind_dancer_expected_stages(
+    base_evasion: f64,
+    monster_accuracy: f64,
+    gem_lv: i32,
+    incoming_attack_rate_s: f64,
+) -> f64 {
+    if incoming_attack_rate_s <= 0.0 {
+        return 3.0
+    }
+    let iv = wind_dancer_stage_interval_s(gem_lv)
+    let g: f64 = 1.0 / (if iv > 0.5 { iv } else { 0.5 })
+    let h = [0.0f64; 4]
+    for k in 0u64..4u64 {
+        let ev_k: f64 = (if base_evasion > 0.0 { base_evasion } else { 0.0 }) * (1.0 + 0.10 * k.to_f64())
+        let p_ev: f64 = if ev_k > 0.0 {
+            let raw_pe = player_evade_chance(ev_k, monster_accuracy)
+            if raw_pe > 0.95 { 0.95 } else { raw_pe }
+        } else {
+            0.0
+        }
+        h[k] = incoming_attack_rate_s * (1.0 - p_ev)
+    }
+    let pi0: f64 = 1.0
+    let pi1: f64 = pi0 * g / (g + h[1])
+    let pi2: f64 = pi1 * g / (g + h[2])
+    let h3_safe: f64 = if h[3] > 1e-6 { h[3] } else { 1e-6 }
+    let pi3: f64 = pi2 * g / h3_safe
+    (pi1 + 2.0 * pi2 + 3.0 * pi3) / (pi0 + pi1 + pi2 + pi3)
+}
+
+pub fn wind_dancer_expected_evasion_mult(
+    base_evasion: f64,
+    monster_accuracy: f64,
+    gem_lv: i32,
+    incoming_attack_rate_s: f64,
+) -> f64 {
+    1.0 + 0.10 * wind_dancer_expected_stages(base_evasion, monster_accuracy, gem_lv, incoming_attack_rate_s)
+}
+
+pub fn ghost_dance_shroud_interval_s(gem_lv: i32) -> f64 {
+    let lv = if gem_lv < 4i32 { 4i32 } else if gem_lv > 20i32 { 20i32 } else { gem_lv }
+    sebbuild.poe_types.lua_round_dec(12.1 - 0.1 * lv.to_f64(), 4i32)
+}
+
+// FIDELITY FIX (`data/poe2db_1.0/Ghost_Dance.txt:15`):
+// "Modifiers to Cooldown Recovery Rate also apply to Ghost Shroud gain frequency."
+pub fn ghost_dance_es_regen_s(
+    evasion: f64,
+    monster_accuracy: f64,
+    gem_lv: i32,
+    incoming_attack_rate_s: f64,
+    cdr_mult: f64,
+) -> f64 {
+    let ev: f64 = if evasion > 0.0 { evasion } else { 0.0 }
+    if ev <= 0.0 || incoming_attack_rate_s <= 0.0 || cdr_mult <= 0.0 {
+        return 0.0
+    }
+    let raw_pe = player_evade_chance(ev, monster_accuracy)
+    let p_ev: f64 = if raw_pe > 0.95 { 0.95 } else { raw_pe }
+    let r_hit: f64 = incoming_attack_rate_s * (1.0 - p_ev)
+    let iv = ghost_dance_shroud_interval_s(gem_lv)
+    let r_gain: f64 = cdr_mult / (if iv > 1.0 { iv } else { 1.0 })
+    let r_consume: f64 = if r_hit < r_gain { r_hit } else { r_gain }
+    let recent_uptime: f64 = if 4.0 * r_consume < 1.0 { 4.0 * r_consume } else { 1.0 }
+    0.02 * ev * recent_uptime
+}

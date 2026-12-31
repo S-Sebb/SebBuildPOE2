@@ -1,0 +1,264 @@
+// Unit & real-data parity tests for sebbuild.poe_economy.
+namespace sebbuild.poe_economy
+
+fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d: f64 = a - b
+    let ad: f64 = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+fn load_real_db() -> EconomyDb needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    load_economy_db("../../data/poe2db_1.0")?
+}
+
+priv fn make_affix(mod_name: str, text: str, affix_tier: i32, level: i32, is_des: bool, is_ess: bool) -> sebbuild.poe_types.ValidatedAffix {
+    sebbuild.poe_types.ValidatedAffix {
+        table: "",
+        mod_name: mod_name.clone(),
+        is_prefix: true,
+        level: level,
+        families: Vec.new<str>(),
+        values: Vec.new<f64>(),
+        text: text.clone(),
+        affix_tier: affix_tier,
+        is_desecrated: is_des,
+        is_essence: is_ess,
+    }
+}
+
+test "load real market snapshot and lookup tables" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.snapshot_date.len() > 0u64
+    assert db.lineage_prices.len() > 50u64
+    assert db.socketable_prices.len() > 100u64
+    assert db.essence_prices.len() > 40u64
+    assert db.essence_medians.len() >= 4u64
+    assert db.unique_prices_live.len() > 400u64
+    assert db.unique_prices_table.len() > 400u64
+    assert db.unique_jewel_prices.len() > 5u64
+    assert db.anoint_prices.len() > 500u64
+    assert db.corrupted_implicits.len() > 100u64
+    assert db.has_live_delirium
+    assert db.has_live_essences
+    assert db.desecrated_core_div >= 1.0 && db.desecrated_core_div <= 2.5
+    assert db.desecrated_premium_div >= 3.5 && db.desecrated_premium_div <= 6.5
+}
+
+test "exact lineage support lookup with trailing support suffix alias" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let c1 = estimate_lineage_support_cost_div(db, "Ailith's Chimes", .Late)
+    let c2 = estimate_lineage_support_cost_div(db, "Ailith’s Chimes Support", .Late)
+    assert c1.source == .Live
+    assert c2.source == .Live
+    assert approx_eq(c1.div, 0.0303, 0.0001)
+    assert approx_eq(c1.div, c2.div, 0.0001)
+
+    let missing = estimate_lineage_support_cost_div(db, "Nonexistent Lineage Gem", .Late)
+    assert missing.source == .Unknown
+    assert missing.div == 0.0
+}
+
+test "socketable, anoint, flux, sanctification, and reforge helpers" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let rune = estimate_socketable_cost_div(db, "Adept Rune (Body Armour)")
+    assert rune.source == .Live
+    assert approx_eq(rune.div, 0.0134, 0.0001)
+
+    let fb_rune = estimate_socketable_cost_div(db, "Unknown Test Rune")
+    assert fb_rune.source == .Fallback
+    assert approx_eq(fb_rune.div, 0.03, 0.0001)
+
+    let anoint = estimate_anoint_cost_div(db, "A Debt to Darkness", .Mid)
+    assert anoint.source == .Live
+    assert approx_eq(anoint.div, 1.2866, 0.0001)
+
+    let flux = estimate_flux_swap_cost_div(db, "Blazing Flux")
+    assert flux.source == .Live
+    assert approx_eq(flux.div, 0.0733, 0.0001)
+
+    let sanct = estimate_sanctification_cost_div(db)
+    assert sanct.div >= 1.0
+
+    assert approx_eq(reforge_3to1_recovery_cost_div(3.0), 2.0, 0.0001)
+    assert reforge_3to1_recovery_cost_div(-1.0) == 0.0
+}
+
+test "unique pricing distinguishes Live, Table, and Unknown (W09 Bug #5)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    let live_item = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Unique,
+        name: "Ab Aeterno",
+        base_name: "Grand Cuisses",
+    }
+    let (lc, lcorr) = estimate_unique_item_cost_div(db, live_item, .Mid)
+    assert lc.source == .Live
+    assert approx_eq(lc.div, 0.0428, 0.0001)
+    assert lcorr == 0.0
+
+    let unknown_item = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Totally Fake Unique That Does Not Exist",
+        base_name: "Greathelm",
+    }
+    let (uc, _) = estimate_unique_item_cost_div(db, unknown_item, .Late)
+    assert uc.source == .Unknown
+    assert uc.div == 0.0
+
+    // Table-only price source check via synthetic db
+    let syn = EconomyDb.empty()
+    syn.unique_prices_table.insert("table only helm", 2.5)
+    let table_item = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Table Only Helm",
+        base_name: "Greathelm",
+    }
+    let (tc, _) = estimate_unique_item_cost_div(syn, table_item, .Late)
+    assert tc.source == .Table
+    assert approx_eq(tc.div, 2.5, 0.0001)
+}
+
+test "rare item pricing early/mid vs late/chase and special surcharges" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    let affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
+    affixes.push(make_affix("Athletic", "+85 to maximum Life", 2i32, 60i32, false, false))
+    affixes.push(make_affix("Cheetah's", "30% increased Movement Speed", 1i32, 65i32, false, false))
+    affixes.push(make_affix("of the Magpie", "22% increased Rarity of Items found", 2i32, 60i32, false, false))
+    affixes.push(make_affix("of Kurgal", "+25% to Chaos Resistance", 2i32, 65i32, true, false))
+
+    let boots = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Rare,
+        name: "Test Boots",
+        base_name: "Armoured Boots",
+        affixes: affixes,
+    }
+
+    let (camp_tot, camp_spec) = estimate_rare_item_cost_div(db, boots, .Campaign)
+    assert camp_tot == 0.0 && camp_spec == 0.0
+
+    let (early_tot, early_spec) = estimate_rare_item_cost_div(db, boots, .Early)
+    let (mid_tot, mid_spec) = estimate_rare_item_cost_div(db, boots, .Mid)
+    let (late_tot, late_spec) = estimate_rare_item_cost_div(db, boots, .Late)
+
+    assert early_spec > 0.0
+    assert mid_spec == early_spec
+    assert mid_tot > early_tot
+    assert late_tot > mid_tot
+    assert approx_eq(late_spec, db.desecrated_core_div, 0.0001)
+}
+
+test "jewel pricing respects tier on TimeLost fallback (W09 Bug #6)" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let notables = Vec.new<str>()
+    notables.push("Test Notable")
+    let tl = sebbuild.poe_types.JewelRecord {
+        kind: .TimeLost,
+        socket_nid: 1i32,
+        name: "Time-Lost Diamond",
+        base_name: "Time-Lost Diamond",
+        notables: notables,
+    }
+    let jc_camp = estimate_jewel_cost_div(db, tl, .Campaign)
+    let jc_early = estimate_jewel_cost_div(db, tl, .Early)
+    let jc_mid = estimate_jewel_cost_div(db, tl, .Mid)
+    let jc_late = estimate_jewel_cost_div(db, tl, .Late)
+    let jc_chase = estimate_jewel_cost_div(db, tl, .Chase)
+
+    assert jc_camp.div == 0.0
+    assert jc_early.source == .Fallback
+    assert jc_early.div < jc_mid.div
+    assert jc_mid.div < jc_late.div
+    assert jc_late.div < jc_chase.div
+    assert approx_eq(jc_late.div, 2.5, 0.0001)
+
+    let atd = sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 2i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+    }
+    let ac = estimate_jewel_cost_div(db, atd, .Late)
+    assert ac.source == .Live
+    assert approx_eq(ac.div, 3.73, 0.0001)
+}
+
+test "full build total cost aggregation and cap violations" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let augs = Vec.new<str>()
+    augs.push("Adept Rune")
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Unique,
+        name: "Ab Aeterno",
+        base_name: "Grand Cuisses",
+        augments: augs,
+    })
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Amulet,
+        rarity: .Rare,
+        name: "Test Amulet",
+        base_name: "Amber Amulet",
+        anoint_name: "A Debt to Darkness",
+    })
+    items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Unknown Unique Helm",
+        base_name: "Greathelm",
+    })
+
+    let sups = Vec.new<str>()
+    sups.push("Ailith's Chimes")
+    let skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    skills.push(sebbuild.poe_types.EquippedSkill { name: "Test Skill", supports: sups })
+
+    let jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+    jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .AgainstTheDarkness,
+        socket_nid: 1i32,
+        name: "Against the Darkness",
+        base_name: "Time-Lost Diamond",
+    })
+
+    let state = sebbuild.poe_types.BuildState {
+        build_id: "test",
+        stage_num: 3i32,
+        stage_name: "Mid",
+        char_lv: 70i32,
+        class_name: "Warrior",
+        ascendancy: "Titan",
+        shared_nodes: Vec.new<i32>(),
+        ws1_nodes: Vec.new<i32>(),
+        ws2_nodes: Vec.new<i32>(),
+        ws3_nodes: Vec.new<i32>(),
+        asc_nodes: Vec.new<i32>(),
+        disconnected_nodes: Vec.new<i32>(),
+        travel_attrs: Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
+        items: items,
+        skills: skills,
+        jewels: jewels,
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "Test Skill",
+        primary_clear_skill: "Test Skill",
+    }
+
+    let b = estimate_build_total_cost_div(db, state, .Mid)
+    assert b.unknown_price_count == 1i32
+    assert approx_eq(b.uniques_div, 0.0428, 0.0001)
+    assert approx_eq(b.socketables_div, 0.0134, 0.0001)
+    assert approx_eq(b.lineage_div, 0.0303, 0.0001)
+    assert approx_eq(b.jewels_div, 3.73, 0.0001)
+    assert approx_eq(b.anoint_div, 1.2866, 0.0001)
+    assert approx_eq(
+        b.total_div,
+        round4(b.rares_div + b.uniques_div + b.special_mods_div + b.socketables_div + b.lineage_div + b.jewels_div + b.anoint_div),
+        0.0001,
+    )
+}

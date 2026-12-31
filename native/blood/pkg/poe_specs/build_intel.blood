@@ -1,0 +1,255 @@
+// Build Intelligence, Damage Cadence Classification, Rune Compensation, & Invariant Diffing.
+// Pure Blood port of `src/sebbuild_poe2/unified/build_intel.py`.
+// Fixes W14 Bug #4: consistent WS1 scoping across invariant checks 2–4.
+namespace sebbuild.poe_specs
+
+// Verified against data/poe2db_1.0/augments_1.0.json:
+// Desert/Glacial/Storm +14% single ele res, Soul Core of Tacati +13% chaos res,
+// Soul Core of Citaqualotl +6% all ele res.
+pub struct RuneCompensation {
+    pub name: str,
+    pub fire_res: f64,
+    pub cold_res: f64,
+    pub light_res: f64,
+    pub chaos_res: f64,
+}
+
+pub fn rune_compensation_table() -> Vec<RuneCompensation> {
+    let t = Vec.with_capacity<RuneCompensation>(5u64)
+    t.push(RuneCompensation {
+        name: "Desert Rune",
+        fire_res: 14.0,
+        cold_res: 0.0,
+        light_res: 0.0,
+        chaos_res: 0.0,
+    })
+    t.push(RuneCompensation {
+        name: "Glacial Rune",
+        fire_res: 0.0,
+        cold_res: 14.0,
+        light_res: 0.0,
+        chaos_res: 0.0,
+    })
+    t.push(RuneCompensation {
+        name: "Storm Rune",
+        fire_res: 0.0,
+        cold_res: 0.0,
+        light_res: 14.0,
+        chaos_res: 0.0,
+    })
+    t.push(RuneCompensation {
+        name: "Soul Core of Tacati",
+        fire_res: 0.0,
+        cold_res: 0.0,
+        light_res: 0.0,
+        chaos_res: 13.0,
+    })
+    t.push(RuneCompensation {
+        name: "Soul Core of Citaqualotl",
+        fire_res: 6.0,
+        cold_res: 6.0,
+        light_res: 6.0,
+        chaos_res: 0.0,
+    })
+    t
+}
+
+@derive(Copy, Eq, Show)
+pub enum DamageCadence {
+    PerHitBurst,
+    DotSingleInstance,
+    CooldownTrigger,
+    SustainedHit,
+}
+
+pub fn DamageCadence.as_str(c: DamageCadence) -> str {
+    match c {
+        .PerHitBurst => "per_hit_burst",
+        .DotSingleInstance => "dot_single_instance",
+        .CooldownTrigger => "cooldown_trigger",
+        .SustainedHit => "sustained_hit",
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum SlotSafety {
+    Safe,
+    FixableWithRunes,
+    BreaksConstraints,
+}
+
+@derive(Copy, Eq, Show)
+pub enum InvariantSeverity {
+    Warning,
+    High,
+}
+
+pub struct InvariantDiffFinding {
+    pub code: str,
+    pub severity: InvariantSeverity,
+    pub message: str,
+}
+
+@derive(Copy, Eq)
+pub struct CadenceInput {
+    pub is_dot_skill: bool = false,
+    pub cooldown_s: f64 = 0.0,
+    pub is_triggered: bool = false,
+    pub consumes_frenzy_charges: bool = false,
+    pub glory_cost: f64 = 0.0,
+}
+
+/// Classify a skill's damage cadence for speed-perturbation discounting in weight probes.
+pub fn classify_damage_cadence(inp: CadenceInput) -> DamageCadence {
+    if inp.is_dot_skill {
+        return .DotSingleInstance
+    }
+    if inp.cooldown_s >= 1.5 || inp.is_triggered {
+        return .CooldownTrigger
+    }
+    if inp.consumes_frenzy_charges || inp.glory_cost > 0.0 {
+        return .PerHitBurst
+    }
+    .SustainedHit
+}
+
+/// Classify a `poe_types.SkillSpec`'s damage cadence using its modeled fields.
+pub fn classify_skill_spec_cadence(spec: sebbuild.poe_types.SkillSpec) -> DamageCadence {
+    classify_damage_cadence(CadenceInput {
+        cooldown_s: spec.cooldown_s,
+        is_triggered: spec.is_triggered,
+    })
+}
+
+/// Return speed-perturbation weight multiplier (0.25x for burst/DoT/cooldown skills).
+pub fn speed_probe_discount(cadence: DamageCadence) -> f64 {
+    match cadence {
+        .SustainedHit => 1.0,
+        .PerHitBurst | .DotSingleInstance | .CooldownTrigger => 0.25,
+    }
+}
+
+pub struct ManaFlaskNotable {
+    pub node_id: i32,
+    pub name: str,
+}
+
+/// WS1-scoped snapshot for invariant diffing (keeps `poe_specs` decoupled from `sim`/`tree_data`).
+/// Callers must pass only active Weapon Set 1 nodes and notables for WS1-scoped checks (2–4),
+/// never leaking WS2/WS3 or orphaned disconnected nodes (W14 Bug #4 fix).
+pub struct InvariantInput {
+    pub item_names: Vec<str>,
+    pub asc_nodes: Vec<i32>,
+    pub ws1_nodes: Vec<i32>,
+    pub mana_flask_notables_ws1: Vec<ManaFlaskNotable>,
+    pub flesh_crucible_keystones: Vec<str>,
+    pub tier: sebbuild.poe_types.StageTier,
+    pub min_chaos_res_pct: f64,
+    pub max_es: f64,
+    pub net_chaos_res_pct: f64,
+    pub has_rageforged_support: bool,
+    pub has_rage_source: bool,
+    pub helm_had_anoint_before: bool,
+    pub helm_has_anoint_after: bool,
+}
+
+priv fn vec_has_str(xs: Vec<str>, target: str) -> bool {
+    for i in 0u64..xs.len() {
+        if xs[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+priv fn vec_has_i32(xs: Vec<i32>, target: i32) -> bool {
+    for i in 0u64..xs.len() {
+        if xs[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+/// Detect high-impact PoE2 1.0 mechanic regressions & trap combinations.
+/// Checks 2, 3, and 4 are ALL consistently WS1-scoped (fixing W14 Bug #4).
+pub fn diff_build_invariants(inp: InvariantInput) -> Vec<InvariantDiffFinding> {
+    let findings = Vec.new<InvariantDiffFinding>()
+    let has_cradle = vec_has_str(inp.item_names, "Cradle of Blood")
+
+    // 1. Karui Artefacts (node 49874) + Cradle of Blood => zero Guard conflict!
+    if vec_has_i32(inp.asc_nodes, 49874i32) && has_cradle {
+        findings.push(InvariantDiffFinding {
+            code: "KARUI_CRADLE_ZERO_GUARD",
+            severity: .High,
+            message: "Karui Artefacts (node 49874) paired with Cradle of Blood grants zero Guard.",
+        })
+    }
+
+    // 2. Cradle of Blood + Mana-Flask-dependent notables (WS1-scoped only — W14 Bug #4 fix)
+    if has_cradle {
+        for i in 0u64..inp.mana_flask_notables_ws1.len() {
+            let nf = inp.mana_flask_notables_ws1[i]
+            let msg_buf = std.bytes.Bytes.with_capacity(nf.name.len() + 96u64)
+            msg_buf.push_str("Notable ")
+            msg_buf.push_str(nf.name)
+            msg_buf.push_str(" references Mana Flasks on WS1 while Cradle of Blood is equipped.")
+            findings.push(InvariantDiffFinding {
+                code: "CRADLE_MANA_FLASK_NOTABLE",
+                severity: .Warning,
+                message: msg_buf.to_str() ?? "Notable references Mana Flasks while Cradle of Blood is equipped.",
+            })
+        }
+    }
+
+    // 3. Iron Reflexes (node 28492 on WS1 or Flesh Crucible) zeros Deflect/Evade
+    if vec_has_i32(inp.ws1_nodes, sebbuild.poe_types.KS_IRON_REFLEXES)
+        || vec_has_str(inp.flesh_crucible_keystones, "Iron Reflexes")
+    {
+        findings.push(InvariantDiffFinding {
+            code: "IRON_REFLEXES_NO_EVADE_DEFLECT",
+            severity: .Warning,
+            message: "Iron Reflexes (node 28492) converts all Evasion Rating to Armour, eliminating Evade and Deflect.",
+        })
+    }
+
+    // 4. Non-CI endgame ES build with low Chaos Res (WS1-scoped)
+    let has_ci = vec_has_i32(inp.ws1_nodes, sebbuild.poe_types.KS_CHAOS_INOCULATION)
+        || vec_has_str(inp.flesh_crucible_keystones, "Chaos Inoculation")
+    let is_endgame_high = inp.tier == .Late || inp.tier == .Chase
+    if !has_ci && is_endgame_high {
+        let default_req: f64 = if inp.tier == .Chase { 60.0 } else { 50.0 }
+        let chaos_req: f64 = if inp.min_chaos_res_pct > 0.0 {
+            inp.min_chaos_res_pct
+        } else {
+            default_req
+        }
+        if inp.max_es >= 1500.0 && inp.net_chaos_res_pct < chaos_req {
+            findings.push(InvariantDiffFinding {
+                code: "LOW_CHAOS_RES_HIGH_ES",
+                severity: .Warning,
+                message: "Non-CI endgame ES build has Chaos Res below stage floor.",
+            })
+        }
+    }
+
+    // 5. Rageforged II / I without an active Rage source
+    if inp.has_rageforged_support && !inp.has_rage_source {
+        findings.push(InvariantDiffFinding {
+            code: "RAGEFORGED_NO_RAGE_SOURCE",
+            severity: .High,
+            message: "Rageforged support is socketed with no active Rage generation source (e.g. Rage III / Rage on Hit).",
+        })
+    }
+
+    // 6. Before/after diff: Raven-Touched Helmet 2nd anoint drop
+    if inp.helm_had_anoint_before && !inp.helm_has_anoint_after {
+        findings.push(InvariantDiffFinding {
+            code: "HELM_SECOND_ANOINT_DROPPED",
+            severity: .Warning,
+            message: "Helmet secondary anoint (Raven-Touched) was present before and is missing after.",
+        })
+    }
+
+    findings
+}

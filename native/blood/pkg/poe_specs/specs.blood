@@ -1,0 +1,393 @@
+// Declarative build and stage specifications for the unified PoE2 1.0+ engine.
+// Pure Blood port of `src/sebbuild_poe2/unified/specs.py`.
+namespace sebbuild.poe_specs
+
+pub const EARLY_EHP_FLOOR: f64 = 6000.0
+pub const MID_EHP_FLOOR: f64 = 9000.0
+pub const LATE_EHP_FLOOR: f64 = 15000.0
+pub const CHASE_EHP_FLOOR: f64 = 20000.0
+
+pub const EARLY_EHP_TARGET: f64 = 7500.0
+pub const MID_EHP_TARGET: f64 = 11000.0
+pub const LATE_EHP_TARGET: f64 = 17500.0
+pub const CHASE_EHP_TARGET: f64 = 23000.0
+
+pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
+
+// Canonical class start node IDs from `core.passive_stat_bridge.CLASS_START_NODE`.
+pub fn class_start_node(class_name: str) -> Option<i32> {
+    match class_name {
+        "Warrior" => .Some(47175i32),
+        "Ranger" => .Some(50459i32),
+        "Witch" => .Some(54447i32),
+        "Mercenary" => .Some(50986i32),
+        "Duelist" => .Some(50986i32),
+        "Monk" => .Some(44683i32),
+        "Shadow" => .Some(44683i32),
+        "Huntress" => .Some(50459i32),
+        "Sorceress" => .Some(54447i32),
+        "Druid" => .Some(61525i32),
+        _ => .None,
+    }
+}
+
+// Campaign act max area level from `core.roll_policy.CAMPAIGN_ACT_MAX_AREA_LEVEL`.
+pub fn campaign_act_ilvl_cap(act: i32) -> i32 {
+    match act {
+        1i32 => 15i32,
+        2i32 => 31i32,
+        3i32 => 45i32,
+        4i32 => 53i32,
+        5i32 => 60i32,
+        6i32 => 64i32,
+        _ => 64i32,
+    }
+}
+
+// Endgame stage level from `core.mechanics.TIER_LEVELS`.
+pub fn endgame_stage_level(name: str) -> i32 {
+    match name {
+        "Early" => 75i32,
+        "Mid" => 85i32,
+        "Late" => 95i32,
+        "Chase" => 98i32,
+        _ => 98i32,
+    }
+}
+
+// Endgame passive budget from `core.mechanics.stage_passive_budget`.
+pub fn endgame_passive_budget(name: str) -> i32 {
+    match name {
+        "Early" => 98i32,
+        "Mid" => 108i32,
+        "Late" => 118i32,
+        "Chase" => 121i32,
+        _ => 121i32,
+    }
+}
+
+// Transition respec limit from `core.mechanics.STAGE_RESPEC_LIMITS`.
+priv fn stage_respec_limit(stage_num: i32) -> Option<i32> {
+    if stage_num <= 1i32 {
+        .None
+    } else if stage_num <= 6i32 {
+        .Some(0i32)
+    } else if stage_num <= 8i32 {
+        .Some(10i32)
+    } else {
+        .None
+    }
+}
+
+priv fn make_campaign_stage(
+    act: i32,
+    name: str,
+    char_lv: i32,
+    passive_budget: i32,
+    asc_pts: i32,
+    max_support_tier: i32,
+    max_links: i32,
+) -> sebbuild.poe_types.StageSpec {
+    sebbuild.poe_types.StageSpec {
+        stage_num: act,
+        name: name.clone(),
+        tier: .Campaign,
+        char_lv: char_lv,
+        passive_budget: passive_budget,
+        asc_pts: asc_pts,
+        ilvl_cap: campaign_act_ilvl_cap(act),
+        max_support_tier: max_support_tier,
+        allow_lineage: false,
+        max_links: max_links,
+        budget_cap_div: .None,
+        require_ele_res_cap: false,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: stage_respec_limit(act),
+        target_pob_ehp: .None,
+        min_fun_criteria: 0i32,
+        require_full_runes: act >= 2i32,
+        min_item_rarity: 0.0,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: false,
+        min_boots_ms: if act >= 3i32 { 10.0 } else { 0.0 },
+        comfort_boots_ms: 0.0,
+        allow_corrupt_gem_21: false,
+        min_chaos_res_pct: 0.0,
+        require_boss_recovery: false,
+        stage_budget_floor_s: 0.0,
+    }
+}
+
+priv fn make_endgame_stage(
+    stage_num: i32,
+    name: str,
+    tier: sebbuild.poe_types.StageTier,
+    asc_pts: i32,
+    ilvl_cap: i32,
+    allow_lineage: bool,
+    max_links: i32,
+    budget_cap_div: Option<f64>,
+    require_ele_res_cap: bool,
+    min_pob_ehp: f64,
+    target_pob_ehp: f64,
+    strict_ehp_floor: bool,
+) -> sebbuild.poe_types.StageSpec {
+    let is_late_or_chase = tier == .Late || tier == .Chase
+    let is_chase = tier == .Chase
+    let is_late = tier == .Late
+    let min_rarity: f64 = if is_late {
+        30.0
+    } else if is_chase {
+        100.0
+    } else {
+        0.0
+    }
+    let min_chaos: f64 = if is_late {
+        50.0
+    } else if is_chase {
+        60.0
+    } else {
+        0.0
+    }
+    let budget_floor_s: f64 = if is_late {
+        90.0
+    } else if is_chase {
+        125.0
+    } else {
+        0.0
+    }
+    sebbuild.poe_types.StageSpec {
+        stage_num: stage_num,
+        name: name.clone(),
+        tier: tier,
+        char_lv: endgame_stage_level(name),
+        passive_budget: endgame_passive_budget(name),
+        asc_pts: asc_pts,
+        ilvl_cap: ilvl_cap,
+        max_support_tier: 5i32,
+        allow_lineage: allow_lineage,
+        max_links: max_links,
+        budget_cap_div: budget_cap_div,
+        require_ele_res_cap: require_ele_res_cap,
+        min_pob_ehp: min_pob_ehp,
+        max_respec_from_prev: stage_respec_limit(stage_num),
+        target_pob_ehp: .Some(target_pob_ehp),
+        min_fun_criteria: if is_late_or_chase { MIN_FUN_CRITERIA_MET } else { 0i32 },
+        require_full_runes: true,
+        min_item_rarity: min_rarity,
+        allowed_clear_skills: [],
+        banned_clear_skills: [],
+        allowed_boss_skills: [],
+        banned_boss_skills: [],
+        strict_ehp_floor: strict_ehp_floor,
+        min_boots_ms: if is_late_or_chase { 20.0 } else { 10.0 },
+        comfort_boots_ms: if is_late_or_chase { 30.0 } else { 0.0 },
+        allow_corrupt_gem_21: is_chase,
+        min_chaos_res_pct: min_chaos,
+        require_boss_recovery: is_late_or_chase,
+        stage_budget_floor_s: budget_floor_s,
+    }
+}
+
+/// Construct the canonical 10-stage PoE2 1.0 progression ladder shared by all builds.
+pub fn make_default_stages(early_asc_pts: i32) -> Vec<sebbuild.poe_types.StageSpec> {
+    let stages = Vec.with_capacity<sebbuild.poe_types.StageSpec>(10u64)
+    stages.push(make_campaign_stage(1i32, "Act 1", 16i32, 19i32, 0i32, 1i32, 3i32))
+    stages.push(make_campaign_stage(2i32, "Act 2", 28i32, 35i32, 2i32, 2i32, 3i32))
+    stages.push(make_campaign_stage(3i32, "Act 3", 44i32, 55i32, 4i32, 3i32, 4i32))
+    stages.push(make_campaign_stage(4i32, "Act 4", 54i32, 69i32, 4i32, 4i32, 4i32))
+    stages.push(make_campaign_stage(5i32, "Act 5", 60i32, 79i32, 4i32, 5i32, 4i32))
+    stages.push(make_campaign_stage(6i32, "Act 6", 65i32, 88i32, 6i32, 5i32, 5i32))
+    stages.push(make_endgame_stage(
+        7i32, "Early", .Early, early_asc_pts, 75i32, false, 5i32, .Some(5.0), false,
+        EARLY_EHP_FLOOR, EARLY_EHP_TARGET, false,
+    ))
+    stages.push(make_endgame_stage(
+        8i32, "Mid", .Mid, 8i32, 82i32, true, 5i32, .Some(10.0), false,
+        MID_EHP_FLOOR, MID_EHP_TARGET, false,
+    ))
+    stages.push(make_endgame_stage(
+        9i32, "Late", .Late, 8i32, 82i32, true, 6i32, .Some(40.0), true,
+        LATE_EHP_FLOOR, LATE_EHP_TARGET, false,
+    ))
+    stages.push(make_endgame_stage(
+        10i32, "Chase", .Chase, 8i32, 82i32, true, 6i32, .None, true,
+        CHASE_EHP_FLOOR, CHASE_EHP_TARGET, true,
+    ))
+    stages
+}
+
+pub fn default_stages() -> Vec<sebbuild.poe_types.StageSpec> {
+    make_default_stages(8i32)
+}
+
+/// Canonical Chayula Dagger (Monk / Acolyte of Chayula) build spec.
+pub fn chayula_dagger_spec() -> sebbuild.poe_types.BuildSpec {
+    let base = default_stages()
+    let stages = Vec.with_capacity<sebbuild.poe_types.StageSpec>(base.len())
+    for i in 0u64..base.len() {
+        let st = base[i].clone()
+        st.banned_clear_skills.push("Shadow Assault")
+        stages.push(st)
+    }
+    sebbuild.poe_types.BuildSpec {
+        build_id: "chayula_dagger",
+        display_name: "Chayula Dagger",
+        class_name: "Monk",
+        tree_root: 44683i32,
+        allowed_ascendancies: ["Monk3"],
+        allowed_weapon_classes: ["Daggers"],
+        dual_wield_allowed: true,
+        default_armour_archetype: "ev_es",
+        export_locale: .En,
+        build_dir: "builds/chayula_dagger_en",
+        pob_stem: "chayula_dagger_unified_results.json",
+        stage_file_prefix: "chayula_dagger",
+        stages: stages,
+    }
+}
+
+/// Canonical Master at Arms Sword (Duelist) build spec.
+pub fn maa_sword_spec() -> sebbuild.poe_types.BuildSpec {
+    let base = default_stages()
+    let stages = Vec.with_capacity<sebbuild.poe_types.StageSpec>(base.len())
+    for i in 0u64..base.len() {
+        let st = base[i].clone()
+        if st.stage_num >= 2i32 && st.stage_num <= 8i32 {
+            st.allowed_clear_skills.push("Cyclone")
+        } else if st.stage_num == 9i32 || st.stage_num == 10i32 {
+            st.allowed_clear_skills.push("Eviscerate")
+            st.allowed_clear_skills.push("Infernal Step")
+            st.allowed_boss_skills.push("Worldcutter")
+        }
+        stages.push(st)
+    }
+    sebbuild.poe_types.BuildSpec {
+        build_id: "maa_sword",
+        display_name: "Master at Arms Sword",
+        class_name: "Duelist",
+        tree_root: 50986i32,
+        allowed_ascendancies: ["Duelist1"],
+        allowed_weapon_classes: ["Two Hand Swords", "One Hand Swords"],
+        dual_wield_allowed: true,
+        default_armour_archetype: "ar",
+        export_locale: .ZhTw,
+        build_dir: "builds/maa_sword_zh_tw",
+        pob_stem: "maa_sword_unified_results.json",
+        stage_file_prefix: "maa_sword",
+        stages: stages,
+    }
+}
+
+pub fn all_build_spec_ids() -> Vec<str> {
+    let ids = Vec.with_capacity<str>(2u64)
+    ids.push("chayula_dagger")
+    ids.push("maa_sword")
+    ids
+}
+
+/// Look up a registered canonical `BuildSpec` by case-insensitive `build_id`.
+pub fn get_build_spec(build_id: str) -> Option<sebbuild.poe_types.BuildSpec> {
+    let key = sebbuild.poe_types.norm_key(build_id)
+    match key {
+        "chayula_dagger" => .Some(chayula_dagger_spec()),
+        "maa_sword" => .Some(maa_sword_spec()),
+        _ => .None,
+    }
+}
+
+/// Normalize a build_id slug (trim, lowercase, spaces -> underscores).
+priv fn slugify_build_id(raw: str) -> str {
+    let k = sebbuild.poe_types.norm_key(raw)
+    let out = std.bytes.Bytes.with_capacity(k.len())
+    for i in 0u64..k.len() {
+        let b = k.byte(i)
+        if b == 32u8 {
+            out.push_byte(95u8)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? k
+}
+
+/// Create a declarative `BuildSpec` for any PoE2 1.0+ class and weapon family.
+pub fn make_custom_build_spec(
+    build_id: str,
+    display_name: str,
+    class_name: str,
+    allowed_ascendancies: Vec<str>,
+    allowed_weapon_classes: Vec<str>,
+    dual_wield_allowed: bool,
+    default_armour_archetype: str,
+    export_locale: sebbuild.poe_types.ExportLocale,
+    tree_root_override: Option<i32>,
+    stages_override: Option<Vec<sebbuild.poe_types.StageSpec>>,
+) -> Option<sebbuild.poe_types.BuildSpec> {
+    let root = match tree_root_override {
+        .Some(r) => r,
+        .None => match class_start_node(class_name) {
+            .Some(r) => r,
+            .None => return .None,
+        },
+    }
+    let slug = slugify_build_id(build_id)
+    let stages = match stages_override {
+        .Some(s) => s.clone(),
+        .None => default_stages(),
+    }
+    let loc_dir = match export_locale {
+        .En => "en",
+        .ZhTw => "zh_tw",
+    }
+    let dir_buf = std.bytes.Bytes.with_capacity(slug.len() + 16u64)
+    dir_buf.push_str("builds/")
+    dir_buf.push_str(slug)
+    dir_buf.push_str("_")
+    dir_buf.push_str(loc_dir)
+    let build_dir = dir_buf.to_str() ?? "builds/custom"
+
+    let stem_buf = std.bytes.Bytes.with_capacity(slug.len() + 16u64)
+    stem_buf.push_str(slug)
+    stem_buf.push_str("_results.json")
+    let pob_stem = stem_buf.to_str() ?? "custom_results.json"
+
+    .Some(sebbuild.poe_types.BuildSpec {
+        build_id: slug.clone(),
+        display_name: display_name.clone(),
+        class_name: class_name.clone(),
+        tree_root: root,
+        allowed_ascendancies: allowed_ascendancies.clone(),
+        allowed_weapon_classes: allowed_weapon_classes.clone(),
+        dual_wield_allowed: dual_wield_allowed,
+        default_armour_archetype: default_armour_archetype.clone(),
+        export_locale: export_locale,
+        build_dir: build_dir,
+        pob_stem: pob_stem,
+        stage_file_prefix: slug,
+        stages: stages,
+    })
+}
+
+pub fn find_stage_by_num(spec: sebbuild.poe_types.BuildSpec, stage_num: i32) -> Option<sebbuild.poe_types.StageSpec> {
+    for i in 0u64..spec.stages.len() {
+        if spec.stages[i].stage_num == stage_num {
+            return .Some(spec.stages[i].clone())
+        }
+    }
+    .None
+}
+
+pub fn find_stage_by_name(spec: sebbuild.poe_types.BuildSpec, key: str) -> Option<sebbuild.poe_types.StageSpec> {
+    let norm = sebbuild.poe_types.norm_key(key)
+    for i in 0u64..spec.stages.len() {
+        let st = spec.stages[i]
+        if sebbuild.poe_types.norm_key(st.name) == norm || sebbuild.poe_types.StageTier.as_str(st.tier) == norm {
+            return .Some(st.clone())
+        }
+    }
+    .None
+}

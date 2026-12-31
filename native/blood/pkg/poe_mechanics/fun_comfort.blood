@@ -1,0 +1,838 @@
+// Deterministic two-phase Late/Chase fun & comfort selection contract.
+// Mirrors `src/sebbuild_poe2/core/fun_comfort.py`.
+namespace sebbuild.poe_mechanics
+
+pub const MIN_DAMAGE_FLOOR_FRAC: f64 = 0.75
+pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
+pub const FUN_CRITERIA_COUNT: i32 = 7i32
+
+// Fixed-width 128-bit bitset for fast allow/deny fun-source membership checks.
+@derive(Copy, Eq)
+pub struct FunBitSet {
+    pub lo: u64,
+    pub hi: u64,
+}
+
+pub fn FunBitSet.empty() -> FunBitSet {
+    FunBitSet { lo: 0u64, hi: 0u64 }
+}
+
+pub fn FunBitSet.set(mut b: FunBitSet, bit: u64) {
+    if bit < 64u64 {
+        b.lo = b.lo | (1u64 << bit)
+    } else if bit < 128u64 {
+        b.hi = b.hi | (1u64 << (bit - 64u64))
+    }
+}
+
+pub fn FunBitSet.has(b: FunBitSet, bit: u64) -> bool {
+    if bit < 64u64 {
+        ((b.lo >> bit) & 1u64) != 0u64
+    } else if bit < 128u64 {
+        ((b.hi >> (bit - 64u64)) & 1u64) != 0u64
+    } else {
+        false
+    }
+}
+
+pub fn FunBitSet.is_disjoint(a: FunBitSet, b: FunBitSet) -> bool {
+    ((a.lo & b.lo) == 0u64) && ((a.hi & b.hi) == 0u64)
+}
+
+pub const EXCLUDED_STAT_ONLY_BUFFS: [str; 39] = [
+    "unbound_avatar",
+    "mageblood",
+    "archon_of_chayula",
+    "hollow_focus",
+    "into_the_breach",
+    "berserk",
+    "war_banner",
+    "dread_banner",
+    "defiance_banner",
+    "bannerlord",
+    "charge_regulation",
+    "attrition",
+    "elemental_conflux",
+    "wind_dancer",
+    "ghost_dance",
+    "giants_blood",
+    "cloak_of_darkness",
+    "bereks_grip",
+    "hinekoras_sight",
+    "blood_price",
+    "cloak_of_flame",
+    "eternal_rage",
+    "cradle_of_blood",
+    "original_sin",
+    "the_pandemonius",
+    "sine_aequo",
+    "pale_sovereigns_demand",
+    "abyssus",
+    "ryslathas_coil",
+    "cowards_legacy",
+    "sable_edge",
+    "meginords_girdle",
+    "daressos_defiance",
+    "onslaught",
+    "tailwind",
+    "rage",
+    "blood_stance",
+    "sand_scour",
+    "",
+]
+
+pub const MANUAL_ONLY_SKILLS: [str; 20] = [
+    "echoing_strikes",
+    "infernal_step",
+    "eviscerate",
+    "rending_dash",
+    "blink",
+    "sandblast",
+    "worldcutter",
+    "shadow_assault",
+    "blade_of_night",
+    "batwing_brume",
+    "dreamers_path",
+    "hollow_form",
+    "liberators_chariot",
+    "reapers_invocation_burst",
+    "melting_maelstrom",
+    "tear_through_reality",
+    "perfect_draw",
+    "blade_vortex",
+    "whirling_blades",
+    "rain_of_steel",
+]
+
+pub const HERALD_TOKENS: [str; 7] = [
+    "verified_herald",
+    "herald_ice",
+    "herald_ash",
+    "herald_thunder",
+    "herald_blood",
+    "herald_of_chayula",
+    "herald_of_the_royal_queen",
+]
+
+pub const ALLOWED_VISUAL_SOURCES: [str; 71] = [
+    "verified_herald",
+    "herald_ice",
+    "herald_ash",
+    "herald_thunder",
+    "herald_blood",
+    "herald_of_chayula",
+    "herald_of_the_royal_queen",
+    "elemental_expression",
+    "grasp_of_darkness",
+    "void_illusion",
+    "hollow_resonance",
+    "hollow_form",
+    "volatile_shades",
+    "shade_swarm_5plus",
+    "shade_swarm_6plus",
+    "nightwalker_8shades",
+    "frozen_spite",
+    "eonyr_thunder",
+    "sevira_blood_nova",
+    "coc_comet",
+    "coea_comet",
+    "reapers_invocation_burst",
+    "choir_lightning_bolt",
+    "trampletoe",
+    "legacy_of_trampletoe",
+    "everlasting_gaze_moonbeams",
+    "midnight_zenith",
+    "batwing_brume",
+    "dreamers_path",
+    "coming_calamity_triherald",
+    "blood_waves",
+    "repeated_worldcutter",
+    "echoing_strikes",
+    "shock_and_awe",
+    "slicing_winds",
+    "honourbound_blade",
+    "infernal_step",
+    "eviscerate",
+    "liberators_chariot",
+    "sandblast",
+    "sand_disks",
+    "blade_conduit",
+    "flamewalker",
+    "venopuncture_shatter",
+    "ancestral_cry_volcanic",
+    "fan_the_flames",
+    "haemocrystals",
+    "impaling_blade",
+    "warband_heat_mirage",
+    "warband_brinerot_arc",
+    "warband_tempest",
+    "vaal_blood_field",
+    "karui_standard_slam",
+    "maraketh_standard_whirlwind",
+    "kalguuran_runemarks",
+    "edyrn_exploding_boars",
+    "valako_charge_bolts",
+    "melting_maelstrom",
+    "byrnabas_storm",
+    "gloomform_shadow_illusion",
+    "vow_of_naoma_mirages",
+    "blade_vortex",
+    "whirling_blades",
+    "rain_of_steel",
+    "seething_metal",
+    "blade_plunge",
+    "fangs_of_agnar",
+    "tear_through_reality",
+    "perfect_draw",
+    "guillotine",
+    "fidelio_curtain_call",
+]
+
+pub const ALLOWED_AUTO_TRIGGER_SOURCES: [str; 50] = [
+    "verified_herald",
+    "herald_ice",
+    "herald_ash",
+    "herald_thunder",
+    "herald_blood",
+    "herald_of_chayula",
+    "herald_of_the_royal_queen",
+    "elemental_expression",
+    "grasp_of_darkness",
+    "void_illusion",
+    "hollow_resonance",
+    "volatile_shades",
+    "frozen_spite",
+    "eonyr_thunder",
+    "sevira_blood_nova",
+    "coc_comet",
+    "coea_comet",
+    "choir_lightning_bolt",
+    "trampletoe",
+    "legacy_of_trampletoe",
+    "everlasting_gaze_moonbeams",
+    "midnight_zenith",
+    "blood_waves",
+    "shock_and_awe",
+    "slicing_winds",
+    "honourbound_blade",
+    "sand_disks",
+    "blade_conduit",
+    "flamewalker",
+    "venopuncture_shatter",
+    "ancestral_cry_volcanic",
+    "fan_the_flames",
+    "haemocrystals",
+    "impaling_blade",
+    "warband_heat_mirage",
+    "warband_brinerot_arc",
+    "warband_tempest",
+    "vaal_blood_field",
+    "karui_standard_slam",
+    "maraketh_standard_whirlwind",
+    "kalguuran_runemarks",
+    "edyrn_exploding_boars",
+    "valako_charge_bolts",
+    "armour_explosion",
+    "gloomform_shadow_illusion",
+    "byrnabas_storm",
+    "coming_calamity_triherald",
+    "fidelio_curtain_call",
+    "seething_metal",
+    "armour_explosion",
+]
+
+pub const ALLOWED_OTHER_FUN_SOURCES: [str; 41] = [
+    "headhunter",
+    "temporalis_fast_cd",
+    "trampletoe",
+    "legacy_of_trampletoe",
+    "choir_of_the_storm",
+    "volatile_shades",
+    "batwing_brume",
+    "coc_comet",
+    "coea_comet",
+    "reapers_invocation_burst",
+    "shade_swarm_6plus",
+    "nightwalker_8shades",
+    "infernal_step_flicker",
+    "eviscerate_flicker",
+    "dreamers_path_swap",
+    "hollow_form_clones",
+    "sand_blink_3charge",
+    "uhtred_3charge_blink",
+    "liberators_chariot",
+    "honourbound_shrines",
+    "warband_thrown_weapon",
+    "flamewalker_trail",
+    "frozen_spite_shards",
+    "rending_dash_cull_frenzy",
+    "summon_squire_active",
+    "masters_reach_souleater",
+    "venopuncture_shatter",
+    "coming_calamity_triherald",
+    "everlasting_gaze_moonbeams",
+    "royal_queen_explosions",
+    "ancestral_cry_volcanic",
+    "fan_the_flames",
+    "haemocrystals",
+    "sevira_blood_nova",
+    "eonyr_thunder_explosion",
+    "edyrn_exploding_boars",
+    "fidelio_curtain_call",
+    "midnight_zenith",
+    "vow_of_naoma_mirages",
+    "behead_rare_mods",
+    "valako_roar_frenzy_engine",
+]
+
+pub fn is_excluded_stat_only_buff(token: str) -> bool {
+    if token.len() == 0u64 { return true }
+    for t in EXCLUDED_STAT_ONLY_BUFFS {
+        if t.len() > 0u64 && t == token { return true }
+    }
+    false
+}
+
+pub fn is_manual_only_skill(token: str) -> bool {
+    for t in MANUAL_ONLY_SKILLS {
+        if t == token { return true }
+    }
+    false
+}
+
+pub fn is_herald_token(token: str) -> bool {
+    for t in HERALD_TOKENS {
+        if t == token { return true }
+    }
+    false
+}
+
+pub fn is_specific_herald_token(token: str) -> bool {
+    token != "verified_herald" && is_herald_token(token)
+}
+
+pub fn is_allowed_visual_source(token: str) -> bool {
+    if token == "armour_explosion" { return true }
+    for t in ALLOWED_VISUAL_SOURCES {
+        if t == token { return true }
+    }
+    false
+}
+
+pub fn is_allowed_auto_trigger_source(token: str) -> bool {
+    for t in ALLOWED_AUTO_TRIGGER_SOURCES {
+        if t == token { return true }
+    }
+    false
+}
+
+pub fn is_allowed_other_fun_source(token: str) -> bool {
+    for t in ALLOWED_OTHER_FUN_SOURCES {
+        if t == token { return true }
+    }
+    false
+}
+
+pub fn canonical_fun_family(token: str) -> str {
+    match token {
+        "eviscerate_flicker" => "eviscerate",
+        "infernal_step_flicker" => "infernal_step",
+        "dreamers_path_swap" => "dreamers_path",
+        "hollow_form_clones" => "hollow_form",
+        "flamewalker_trail" => "flamewalker",
+        "frozen_spite_shards" => "frozen_spite",
+        "venopuncture_shatter" => "venopuncture",
+        "coming_calamity_triherald" => "coming_calamity",
+        "everlasting_gaze_moonbeams" => "everlasting_gaze",
+        "royal_queen_explosions" => "herald_of_the_royal_queen",
+        "eonyr_thunder_explosion" => "eonyr_thunder",
+        "choir_of_the_storm" => "choir_lightning_bolt",
+        "shade_swarm_5plus" | "shade_swarm_6plus" | "nightwalker_8shades" => "shade_swarm",
+        "valako_charge_bolts" => "valako_coil",
+        _ => token.clone(),
+    }
+}
+
+pub fn norm_source_key(token: str) -> str {
+    let lower = sebbuild.poe_types.norm_key(token)
+    let out = std.bytes.Bytes.with_capacity(lower.len())
+    let prev_us = true
+    let n = lower.len()
+    for i in 0u64..n {
+        let b = lower.byte(i)
+        if b == 39u8 {
+            // strip apostrophe
+        } else if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 || b == 45u8 || b == 95u8 {
+            if !prev_us {
+                out.push_byte(95u8)
+                prev_us = true
+            }
+        } else {
+            out.push_byte(b)
+            prev_us = false
+        }
+    }
+    let s = out.to_str() ?? ""
+    if s.len() > 0u64 && s.byte(s.len() - 1u64) == 95u8 {
+        s[0u64..s.len() - 1u64].clone()
+    } else {
+        s.clone()
+    }
+}
+
+fn push_unique_sorted(mut xs: Vec<str>, val: str) {
+    for x in xs {
+        if x == val { return }
+    }
+    xs.push(val.clone())
+}
+
+fn sort_strs(mut xs: Vec<str>) {
+    let n = xs.len()
+    for i in 0u64..n {
+        for j in (i + 1u64)..n {
+            if xs[j] < xs[i] {
+                let tmp = xs[i].clone()
+                xs[i] = xs[j].clone()
+                xs[j] = tmp
+            }
+        }
+    }
+}
+
+fn dedupe_generic_herald(tokens: Vec<str>) -> Vec<str> {
+    let has_specific = false
+    for t in tokens {
+        if is_specific_herald_token(t) {
+            has_specific = true
+            break
+        }
+    }
+    if !has_specific {
+        return tokens.clone()
+    }
+    let out = Vec.new<str>()
+    for t in tokens {
+        if t != "verified_herald" {
+            out.push(t.clone())
+        }
+    }
+    out
+}
+
+pub fn sanitize_fun_sources(sources: [str], mode: i32) -> Vec<str> {
+    // mode: 0 = no allowlist, 1 = visual allowlist, 2 = auto_trigger allowlist (excludes manual), 3 = other_fun allowlist
+    let out = Vec.new<str>()
+    for raw in sources {
+        let key = norm_source_key(raw)
+        if key.len() == 0u64 || is_excluded_stat_only_buff(key) {
+            continue
+        }
+        if mode == 1i32 && !is_allowed_visual_source(key) {
+            continue
+        }
+        if mode == 2i32 && (is_manual_only_skill(key) || !is_allowed_auto_trigger_source(key)) {
+            continue
+        }
+        if mode == 3i32 && !is_allowed_other_fun_source(key) {
+            continue
+        }
+        push_unique_sorted(mut out, key)
+    }
+    sort_strs(mut out)
+    out
+}
+
+fn finite_or(v: f64, d: f64) -> f64 {
+    if v.is_finite() { v } else { d }
+}
+
+pub struct DamageOptimumRef {
+    pub stage: str,
+    pub boss_dps: f64,
+    pub clear_dps: f64,
+    pub threshold_frac: f64 = 0.75,
+    pub expedition_clear_dps: Option<f64> = .None,
+}
+
+pub struct FunComfortMetrics {
+    pub boss_dps: f64,
+    pub clear_dps: f64,
+    pub clear_active_buttons: i32,
+    pub boss_active_buttons: i32,
+    pub clear_coverage_score: f64,
+    pub herald_active_and_verified: bool,
+    pub flashy_trigger_sources: Vec<str> = [],
+    pub has_blink: bool = false,
+    pub blink_cd_s: f64 = 4.0,
+    pub has_teleport_attack: bool = false,
+    pub net_move_speed_pct: f64 = 0.0,
+    pub ehp_headroom_ratio: f64 = 1.0,
+    pub phys_mh_headroom_ratio: f64 = 1.0,
+    pub sustain_margin_norm: f64 = 0.0,
+    pub auto_utility_comfort: bool = false,
+    pub extra_shade_bonus: f64 = 0.0,
+    pub clear_effective_radius_m: f64 = 0.0,
+    pub has_screen_clear_chain: bool = false,
+    pub verified_flashy_visual_sources: Option<Vec<str>> = .None,
+    pub verified_auto_trigger_sources: Option<Vec<str>> = .None,
+    pub verified_other_fun_sources: Vec<str> = [],
+    pub attack_movement_speed_pct: Option<f64> = .None,
+    pub attack_travel_distance_m: f64 = 0.0,
+    pub sustained_map_ms_pct: Option<f64> = .None,
+    pub has_fast_travel_skill: bool = false,
+    pub travel_skill_cd_s: f64 = 99.0,
+    pub travel_skill_distance_m: f64 = 0.0,
+    pub periodic_buff_buttons: i32 = 0i32,
+    pub expedition_clear_dps: Option<f64> = .None,
+}
+
+@derive(Copy, Eq)
+pub struct FunCriteria {
+    pub a: bool,
+    pub b: bool,
+    pub c: bool,
+    pub d: bool,
+    pub e: bool,
+    pub f: bool,
+    pub g: bool,
+}
+
+pub fn FunCriteria.met_count(c: FunCriteria) -> i32 {
+    (if c.a { 1i32 } else { 0i32 })
+        + (if c.b { 1i32 } else { 0i32 })
+        + (if c.c { 1i32 } else { 0i32 })
+        + (if c.d { 1i32 } else { 0i32 })
+        + (if c.e { 1i32 } else { 0i32 })
+        + (if c.f { 1i32 } else { 0i32 })
+        + (if c.g { 1i32 } else { 0i32 })
+}
+
+pub fn resolve_visual_sources(m: FunComfortMetrics) -> Vec<str> {
+    match m.verified_flashy_visual_sources {
+        .Some(xs) => dedupe_generic_herald(sanitize_fun_sources(xs.view_of(), 1i32)),
+        .None => {
+            let base = sanitize_fun_sources(m.flashy_trigger_sources.view_of(), 1i32)
+            let has_h = false
+            for t in base {
+                if is_herald_token(t) { has_h = true; break }
+            }
+            if m.herald_active_and_verified && !has_h {
+                base.push("verified_herald")
+                sort_strs(mut base)
+            }
+            dedupe_generic_herald(base)
+        }
+    }
+}
+
+pub fn resolve_auto_trigger_sources(m: FunComfortMetrics) -> Vec<str> {
+    match m.verified_auto_trigger_sources {
+        .Some(xs) => dedupe_generic_herald(sanitize_fun_sources(xs.view_of(), 2i32)),
+        .None => {
+            let base = sanitize_fun_sources(m.flashy_trigger_sources.view_of(), 2i32)
+            let has_h = false
+            for t in base {
+                if is_herald_token(t) { has_h = true; break }
+            }
+            if m.herald_active_and_verified && !has_h {
+                base.push("verified_herald")
+                sort_strs(mut base)
+            }
+            dedupe_generic_herald(base)
+        }
+    }
+}
+
+pub fn resolve_other_fun_sources(m: FunComfortMetrics) -> Vec<str> {
+    let base = sanitize_fun_sources(m.verified_other_fun_sources.view_of(), 3i32)
+    let blink_cd = finite_or(m.blink_cd_s, 99.0)
+    if m.has_blink && blink_cd > 0.0 && blink_cd <= 4.0 {
+        return base
+    }
+    let out = Vec.new<str>()
+    for s in base {
+        if s != "uhtred_3charge_blink" {
+            out.push(s.clone())
+        }
+    }
+    out
+}
+
+pub fn evaluate_fun_criteria(m: FunComfortMetrics) -> FunCriteria {
+    let cov = finite_or(m.clear_coverage_score, 0.0)
+    let clear_radius_m = finite_or(m.clear_effective_radius_m, 0.0)
+    let vis = resolve_visual_sources(m)
+    let auto_t = resolve_auto_trigger_sources(m)
+    let other = resolve_other_fun_sources(m)
+
+    let atk_ms: f64 = match m.attack_movement_speed_pct {
+        .Some(v) => finite_or(v, 0.0),
+        .None => finite_or(m.net_move_speed_pct, 0.0),
+    }
+    let atk_travel = finite_or(m.attack_travel_distance_m, 0.0)
+    let map_ms: f64 = match m.sustained_map_ms_pct {
+        .Some(v) => finite_or(v, 0.0),
+        .None => finite_or(m.net_move_speed_pct, 0.0),
+    }
+    let ehp_r = finite_or(m.ehp_headroom_ratio, 0.0)
+    let phys_r = finite_or(m.phys_mh_headroom_ratio, 0.0)
+    let sustain = finite_or(m.sustain_margin_norm, 0.0)
+    let blink_cd = finite_or(m.blink_cd_s, 99.0)
+    let travel_cd = finite_or(m.travel_skill_cd_s, 99.0)
+    let travel_dist = finite_or(m.travel_skill_distance_m, 0.0)
+
+    FunCriteria {
+        a: m.clear_active_buttons <= 2i32
+            && cov >= 0.85
+            && (m.has_screen_clear_chain || m.herald_active_and_verified || clear_radius_m >= 4.0),
+        b: vis.len() >= 2u64,
+        c: auto_t.len() >= 1u64,
+        d: m.has_teleport_attack || (atk_ms >= 25.0 && atk_travel >= 5.0),
+        e: other.len() >= 1u64,
+        f: ehp_r >= 1.05
+            && phys_r >= 1.0
+            && sustain >= 0.40
+            && m.clear_active_buttons <= 2i32
+            && (m.boss_active_buttons <= 4i32 || (m.boss_active_buttons <= 5i32 && m.auto_utility_comfort))
+            && map_ms >= 15.0,
+        g: (m.has_blink && blink_cd > 0.0 && blink_cd <= 3.00)
+            || (m.has_blink && blink_cd > 0.0 && blink_cd <= 3.60 && map_ms >= 25.0)
+            || (m.has_fast_travel_skill && travel_cd > 0.0 && travel_cd <= 4.2 && travel_dist >= 8.0 && map_ms >= 20.0)
+            || (m.has_teleport_attack && map_ms >= 25.0)
+            || (map_ms >= 45.0),
+    }
+}
+
+pub fn passes_damage_floor(
+    boss_dps: f64,
+    clear_dps: f64,
+    ref_opt: DamageOptimumRef,
+    expedition_clear_dps: Option<f64>,
+) -> bool {
+    let base_ok = boss_dps.is_finite()
+        && clear_dps.is_finite()
+        && boss_dps >= ref_opt.threshold_frac * ref_opt.boss_dps
+        && clear_dps >= ref_opt.threshold_frac * ref_opt.clear_dps
+    if !base_ok {
+        return false
+    }
+    match ref_opt.expedition_clear_dps {
+        .None => true,
+        .Some(ref_exp) => match expedition_clear_dps {
+            .None => false,
+            .Some(exp_dps) => exp_dps.is_finite() && exp_dps >= ref_opt.threshold_frac * ref_exp,
+        },
+    }
+}
+
+pub fn damage_ratios(boss_dps: f64, clear_dps: f64, ref_opt: DamageOptimumRef) -> (f64, f64) {
+    (boss_dps / ref_opt.boss_dps, clear_dps / ref_opt.clear_dps)
+}
+
+@derive(Eq)
+pub struct FunComfortScore {
+    pub total: f64,
+    pub mobility_blink: f64,
+    pub clear_feel: f64,
+    pub flashy_triggers: f64,
+    pub other_fun: f64,
+    pub comfort_buttons: f64,
+    pub comfort_defense: f64,
+    pub comfort_sustain: f64,
+    pub criteria_bonus: f64,
+    pub dps_tiebreak: f64,
+    pub boss_ratio: f64,
+    pub clear_ratio: f64,
+    pub expedition_clear_ratio: f64,
+    pub passes_floor: bool,
+    pub criteria_met_count: i32,
+    pub passes_fun_gate: bool,
+    pub criteria: FunCriteria,
+}
+
+pub fn compute_fun_comfort_score(
+    m: FunComfortMetrics,
+    ref_opt: DamageOptimumRef,
+    min_criteria: i32,
+) -> FunComfortScore {
+    let req_c = if min_criteria < MIN_FUN_CRITERIA_MET {
+        MIN_FUN_CRITERIA_MET
+    } else if min_criteria > FUN_CRITERIA_COUNT {
+        FUN_CRITERIA_COUNT
+    } else {
+        min_criteria
+    }
+    let passes = passes_damage_floor(m.boss_dps, m.clear_dps, ref_opt, m.expedition_clear_dps)
+    let ratios = damage_ratios(m.boss_dps, m.clear_dps, ref_opt)
+    let boss_ratio = ratios.0
+    let clear_ratio = ratios.1
+    let exp_clr_ratio: f64 = match ref_opt.expedition_clear_dps {
+        .None => clear_ratio,
+        .Some(ref_exp) => match m.expedition_clear_dps {
+            .Some(v) => if v.is_finite() { v / ref_exp } else { 0.0 },
+            .None => 0.0,
+        },
+    }
+
+    let criteria = evaluate_fun_criteria(m)
+    let met_count = criteria.met_count()
+    let passes_fun = met_count >= req_c
+
+    let vis = resolve_visual_sources(m)
+    let auto_t = resolve_auto_trigger_sources(m)
+    let other = resolve_other_fun_sources(m)
+
+    let blink_cd = finite_or(m.blink_cd_s, 4.0)
+    let blink_pts: f64 = if m.has_blink && blink_cd > 0.0 {
+        let base_r: f64 = 1.6 / f64_max(1.0, blink_cd)
+        12.0 * f64_min(1.0, std.f64.pow(base_r, 0.70))
+    } else {
+        0.0
+    }
+    let travel_cd = finite_or(m.travel_skill_cd_s, 99.0)
+    let travel_dist = finite_or(m.travel_skill_distance_m, 0.0)
+    let fast_travel_pts: f64 = if m.has_fast_travel_skill && travel_dist >= 8.0 && travel_cd > 0.0 && travel_cd <= 4.2 {
+        f64_min(12.0, 6.0 * f64_min(1.5, travel_dist / 8.0) * f64_min(1.5, 4.2 / f64_max(1.5, travel_cd)))
+    } else {
+        0.0
+    }
+    let atk_ms: f64 = match m.attack_movement_speed_pct {
+        .Some(v) => finite_or(v, 0.0),
+        .None => finite_or(m.net_move_speed_pct, 0.0),
+    }
+    let atk_travel = finite_or(m.attack_travel_distance_m, 0.0)
+    let tp_pts: f64 = if m.has_teleport_attack { 6.0 } else if atk_ms >= 25.0 && atk_travel >= 5.0 { 4.0 } else { 0.0 }
+    let map_ms: f64 = match m.sustained_map_ms_pct {
+        .Some(v) => finite_or(v, 0.0),
+        .None => finite_or(m.net_move_speed_pct, 0.0),
+    }
+    let ms_pts: f64 = if map_ms >= 0.0 {
+        12.0 * std.f64.ln(1.0 + map_ms / 35.0)
+    } else {
+        -20.0 * (-map_ms) / 30.0
+    }
+    let travel_combo: f64 = if m.has_blink && blink_cd > 0.0 && blink_cd <= 1.80 {
+        f64_max(blink_pts, fast_travel_pts) + 0.25 * f64_min(blink_pts, fast_travel_pts)
+    } else {
+        f64_max(blink_pts, fast_travel_pts)
+    }
+    let mobility_blink = travel_combo + tp_pts + ms_pts
+
+    let clear_btn_pts: f64 = if m.clear_active_buttons <= 1i32 { 14.0 }
+        else if m.clear_active_buttons == 2i32 { 10.0 }
+        else if m.clear_active_buttons == 3i32 { 4.0 }
+        else { 0.0 }
+    let cov = finite_or(m.clear_coverage_score, 0.0)
+    let clear_radius_m = finite_or(m.clear_effective_radius_m, 0.0)
+    let has_reach = m.has_screen_clear_chain || m.herald_active_and_verified || clear_radius_m >= 4.0
+    let cov_gate: f64 = if cov <= 0.0 { 0.0 } else if cov < 0.25 && !has_reach { cov / 0.25 } else { 1.0 }
+    let reach_pts: f64 = if has_reach && cov >= 0.50 { 4.0 } else { 0.0 }
+    let clear_feel = clear_btn_pts * cov_gate + 12.0 * f64_min(1.5, f64_max(0.0, cov)) + reach_pts
+
+    let other_w: [f64; 4] = [8.0, 5.5, 3.5, 2.0]
+    let auto_w: [f64; 5] = [6.0, 5.0, 4.0, 3.0, 2.0]
+    let vis_w: [f64; 5] = [5.0, 4.5, 3.5, 2.5, 1.5]
+
+    let claimed = Vec.new<str>()
+    let uniq_other: u64 = 0u64
+    for s in other {
+        let fam = canonical_fun_family(s)
+        let seen = false
+        for c in claimed { if c == fam { seen = true; break } }
+        if !seen {
+            claimed.push(fam)
+            uniq_other = uniq_other + 1u64
+        }
+    }
+    let other_fun: f64 = 0.0
+    let oc = if uniq_other < 4u64 { uniq_other } else { 4u64 }
+    for i in 0u64..oc { other_fun = other_fun + other_w[i] }
+
+    let uniq_auto: u64 = 0u64
+    for s in auto_t {
+        let fam = canonical_fun_family(s)
+        let seen = false
+        for c in claimed { if c == fam { seen = true; break } }
+        if !seen {
+            claimed.push(fam)
+            uniq_auto = uniq_auto + 1u64
+        }
+    }
+    let auto_pts: f64 = 0.0
+    let ac = if uniq_auto < 5u64 { uniq_auto } else { 5u64 }
+    for i in 0u64..ac { auto_pts = auto_pts + auto_w[i] }
+
+    let uniq_vis: u64 = 0u64
+    for s in vis {
+        let fam = canonical_fun_family(s)
+        let seen = false
+        for c in claimed { if c == fam { seen = true; break } }
+        if !seen {
+            claimed.push(fam)
+            uniq_vis = uniq_vis + 1u64
+        }
+    }
+    let vis_pts: f64 = 0.0
+    let vc = if uniq_vis < 5u64 { uniq_vis } else { 5u64 }
+    for i in 0u64..vc { vis_pts = vis_pts + vis_w[i] }
+
+    let herald_pts: f64 = if m.herald_active_and_verified { 8.0 } else { 0.0 }
+    let shade = finite_or(m.extra_shade_bonus, 0.0)
+    let flashy_triggers = herald_pts + vis_pts + auto_pts + 4.0 * f64_min(1.0, f64_max(0.0, shade))
+
+    let periodic_pen: f64 = 0.5 * (if m.periodic_buff_buttons > 0i32 { m.periodic_buff_buttons } else { 0i32 }).to_f64()
+    let boss_extra: i32 = if m.boss_active_buttons > 2i32 { m.boss_active_buttons - 2i32 } else { 0i32 }
+    let boss_btn_pts: f64 = 10.0 * f64_max(0.0, 1.0 - boss_extra.to_f64() * 0.20)
+    let comfort_buttons = f64_max(0.0, boss_btn_pts - periodic_pen) + (if m.auto_utility_comfort { 5.0 } else { 0.0 })
+
+    let ehp_r = finite_or(m.ehp_headroom_ratio, 0.0)
+    let phys_r = finite_or(m.phys_mh_headroom_ratio, 0.0)
+    let comfort_defense = f64_min(
+        1.0,
+        0.65 * (1.0 - std.f64.exp(-2.0 * f64_max(0.0, ehp_r - 1.0)))
+            + 0.35 * (1.0 - std.f64.exp(-2.0 * f64_max(0.0, phys_r - 1.0))),
+    )
+    let sustain = finite_or(m.sustain_margin_norm, 0.0)
+    let comfort_sustain = 12.0 * f64_min(1.5, f64_max(0.0, sustain))
+    let criteria_bonus = 6.0 * met_count.to_f64()
+
+    let dps_tiebreak: f64 = if passes {
+        match ref_opt.expedition_clear_dps {
+            .Some(_) => 25.0 * (
+                0.35 * std.f64.ln(f64_max(ref_opt.threshold_frac, boss_ratio) / ref_opt.threshold_frac)
+                    + 0.30 * std.f64.ln(f64_max(ref_opt.threshold_frac, clear_ratio) / ref_opt.threshold_frac)
+                    + 0.35 * std.f64.ln(f64_max(ref_opt.threshold_frac, exp_clr_ratio) / ref_opt.threshold_frac)
+            ),
+            .None => 25.0 * (
+                0.50 * std.f64.ln(f64_max(ref_opt.threshold_frac, boss_ratio) / ref_opt.threshold_frac)
+                    + 0.50 * std.f64.ln(f64_max(ref_opt.threshold_frac, clear_ratio) / ref_opt.threshold_frac)
+            ),
+        }
+    } else {
+        0.0
+    }
+
+    let total = mobility_blink + clear_feel + flashy_triggers + other_fun
+        + comfort_buttons + comfort_defense + comfort_sustain + criteria_bonus + dps_tiebreak
+
+    FunComfortScore {
+        total: total,
+        mobility_blink: mobility_blink,
+        clear_feel: clear_feel,
+        flashy_triggers: flashy_triggers,
+        other_fun: other_fun,
+        comfort_buttons: comfort_buttons,
+        comfort_defense: comfort_defense,
+        comfort_sustain: comfort_sustain,
+        criteria_bonus: criteria_bonus,
+        dps_tiebreak: dps_tiebreak,
+        boss_ratio: finite_or(boss_ratio, 0.0),
+        clear_ratio: finite_or(clear_ratio, 0.0),
+        expedition_clear_ratio: finite_or(exp_clr_ratio, 0.0),
+        passes_floor: passes,
+        criteria_met_count: met_count,
+        passes_fun_gate: passes_fun,
+        criteria: criteria,
+    }
+}

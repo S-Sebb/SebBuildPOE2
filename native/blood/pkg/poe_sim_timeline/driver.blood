@@ -1,0 +1,825 @@
+// Unified pure-Blood timeline driver fusing `sebbuild.combat_sim` (CombatSession, ailments,
+// ledgers, ignite max-overlap, poison top-K overlap) with native utility casts, all 5 heralds,
+// W19 bugfixes, and 60-pack steady-state + fast-pack sustain checks.
+// ZERO Python round-trips, ZERO burst marshalling, ZERO `std.Unsafe`.
+namespace sebbuild.poe_sim_timeline
+
+priv fn round_pos_half_even(x: f64) -> i32 {
+    let f: f64 = std.f64.floor(x)
+    let rem: f64 = x - f
+    let fi: i32 = f.to_i32()
+    if rem > 0.5 {
+        fi + 1i32
+    } else if rem < 0.5 {
+        fi
+    } else if (fi & 1i32) != 0i32 {
+        fi + 1i32
+    } else {
+        fi
+    }
+}
+
+priv fn has_u32(mask: u32, bit: u32) -> bool {
+    (mask & bit) != 0u32
+}
+
+priv fn build_report(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    fin: sebbuild.combat_sim.CombatFinishC,
+) -> TimelineReport {
+    flush_remaining_wind_blades(mut st, cfg.monster_armour)
+    let dur_s: f64 = std.f64.max(1e-9, cfg.dur_s)
+    let total_ign: f64 = fin.total_ignite_dmg
+    let total_poison: f64 = fin.total_poison_dmg
+    st.total_poison_dmg = total_poison
+
+    let tot_dot: f64 = st.total_bleed_dmg + total_ign + total_poison + st.total_non_ailment_dot_dmg
+
+    // Boss Herald of Chayula decay detonation bonus (when boss_decay >= 10 * decay_per_hit)
+    let dw_net_dmg: f64 = if st.scenario.is_boss() {
+        let avg_boss_dps: f64 = (st.total_direct_dmg + tot_dot + st.total_herald_dmg) / dur_s
+        let bonus: f64 = compute_boss_decay_window_bonus(
+            cfg.heralds,
+            st.boss_decay,
+            dur_s,
+            st.dw_steps,
+            st.archon_active_s,
+            st.wither_mult_area,
+            st.eff_purple_area,
+            st.wb_active_s,
+            st.att_m_area,
+            avg_boss_dps,
+        )
+        if bonus > 0.0 {
+            st.activated_mask = st.activated_mask | ACT_HOC
+        }
+        bonus
+    } else {
+        0.0
+    }
+    let tot_herald: f64 = st.total_herald_dmg + dw_net_dmg
+
+    // Ledger sustainability checks (matching `sim.py:_build_timeline_report`)
+    let m_rep = fin.mana
+    let l_rep = fin.life
+    let sl_rep = fin.self_life
+    let m_max: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
+    let l_max: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
+    let sl_max: f64 = std.f64.max(1.0, cfg.session_cfg.self_life_cfg.pool_max)
+    let m_min_pct: f64 = 100.0 * m_rep.min_pool / m_max
+    let l_min_pct: f64 = 100.0 * l_rep.min_pool / l_max
+    let sl_min_pct: f64 = 100.0 * sl_rep.min_pool / sl_max
+    let sl_end_pct: f64 = 100.0 * sl_rep.end_pool / sl_max
+    let sl_start_pct: f64 = 100.0 * cfg.session_cfg.self_life_cfg.start_pool / sl_max
+
+    let m_inflow: f64 = m_rep.total_regen_effective
+        + m_rep.total_leech_effective
+        + m_rep.total_on_hit_effective
+        + m_rep.total_flask_effective
+        + m_rep.total_recoup_effective
+    let steady_mana: bool = cfg.blood_magic
+        || cfg.primary_mana_waived
+        || cfg.is_campaign
+        || m_min_pct >= 15.0
+        || m_rep.total_spent <= 1e-9
+        || m_inflow >= 0.95 * m_rep.total_spent
+    let m_sust: bool = m_rep.oom_events == 0i32 && m_min_pct >= 0.0
+    let mana_ok: bool = if cfg.blood_magic { true } else { m_sust && steady_mana }
+
+    let sl_inflow: f64 = sl_rep.total_regen_effective
+        + sl_rep.total_leech_effective
+        + sl_rep.total_on_hit_effective
+        + sl_rep.total_flask_effective
+        + sl_rep.total_recoup_effective
+    let net_loss_pct_s: f64 = (sl_start_pct - sl_end_pct) / std.f64.max(1.0, dur_s)
+    let max_lq_pct: f64 = std.f64.max(
+        std.f64.max(fin.max_self_life_last_q_pct, st.max_self_life_last_q_pct),
+        sl_end_pct,
+    )
+    let steady_life_ok: bool = !cfg.has_life_drain
+        || sl_rep.total_spent <= 1e-9
+        || sl_inflow >= 0.99 * sl_rep.total_spent
+        || (sl_end_pct >= 95.0 && net_loss_pct_s <= 0.05)
+        || (max_lq_pct >= 99.0 && sl_end_pct >= 70.0)
+
+    let ci_es_self_ok: bool = if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 {
+        let ci_es_rec: f64 = cfg.es_regen_s * std.f64.max(1.0, dur_s)
+        cfg.max_es > 0.0 && (st.es_pool_rem >= 0.50 * cfg.max_es || ci_es_rec >= 0.99 * st.es_self_dmg_total)
+    } else {
+        true
+    }
+    let es_cost_ok: bool = if st.es_cost_failed {
+        false
+    } else if st.es_cost_total > 0.0 {
+        let es_rec: f64 = cfg.es_regen_s * std.f64.max(1.0, dur_s)
+        cfg.max_es > 0.0 && (st.es_pool_rem > 0.0 || es_rec >= 0.95 * st.es_cost_total)
+    } else {
+        true
+    }
+    let ward_cost_ok: bool = !st.ward_cost_failed
+    let self_drain_ok: bool = sl_rep.oom_events == 0i32
+        && sl_min_pct >= 50.0
+        && steady_life_ok
+        && cfg.es_drain_ok
+        && ci_es_self_ok
+        && es_cost_ok
+        && ward_cost_ok
+    let life_ok: bool = l_rep.oom_events == 0i32 && (!cfg.has_life_drain || l_min_pct > 0.0)
+
+    // Blood Price effective enemy HP reservation multiplier
+    let bp_res: f64 = if st.scenario.is_boss() { cfg.boss_life_reserved_pct } else { cfg.blood_price_pct }
+    let bp_mult: f64 = if bp_res > 0.0 { 1.0 / std.f64.max(0.50, 1.0 - bp_res / 100.0) } else { 1.0 }
+
+    let su: f64 = std.f64.max(fin.ail.shock_uptime, std.f64.min(1.0, st.shocked_ground_uptime_s / dur_s))
+    let bw_ev_mult: f64 = 1.0 + st.util.bw_more_ev * std.f64.min(1.0, st.util.bw_ev_uptime_s / dur_s)
+
+    TimelineReport {
+        scenario: st.scenario,
+        dur_s,
+        steps_run: st.steps_run,
+        packs_killed: st.packs_killed,
+        total_dps: bp_mult * (st.total_direct_dmg + tot_dot + tot_herald) / dur_s,
+        direct_dps: bp_mult * st.total_direct_dmg / dur_s,
+        dot_dps: bp_mult * tot_dot / dur_s,
+        bleed_dps: bp_mult * st.total_bleed_dmg / dur_s,
+        ignite_dps: bp_mult * total_ign / dur_s,
+        poison_dps: bp_mult * total_poison / dur_s,
+        non_ailment_dot_dps: bp_mult * st.total_non_ailment_dot_dmg / dur_s,
+        herald_dps: bp_mult * tot_herald / dur_s,
+        impales_inflicted: st.impales_inflicted,
+        impales_extracted: st.impales_extracted,
+        freeze_uptime: fin.ail.freeze_uptime,
+        chill_uptime: fin.ail.chill_uptime,
+        shock_uptime: su,
+        ignite_uptime: fin.ail.ignite_uptime,
+        archon_uptime: st.archon_active_s / dur_s,
+        banner_uptime: st.wb_active_s / dur_s,
+        fmark_uptime: st.fmark_active_s / dur_s,
+        frenzy_uptime: st.frenzy_uptime_s / dur_s,
+        max_rage_reached: st.max_rage_reached,
+        ws3_engage_parried: st.util.ws3_engage_parried,
+        mana_ok,
+        life_ok,
+        self_drain_ok,
+        es_cost_ok,
+        ward_cost_ok,
+        self_life_min_pct: sl_min_pct,
+        mana_report: m_rep,
+        life_report: l_rep,
+        self_life_report: sl_rep,
+        activated_mask: st.activated_mask,
+        batwing_ev_mult: bw_ev_mult,
+    }
+}
+
+/// Core pure-Blood timeline simulation loop fusing `sebbuild.combat_sim.CombatSession`
+/// with native utility casts, all 5 Heralds, W19 bugfixes, and declarative attack triggers.
+pub fn simulate_timeline(
+    cfg: TimelineConfig,
+    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+) -> TimelineReport {
+    let st = TimelineState.new(cfg.clone())
+    let session_h: u64 = sebbuild.combat_sim.combat_session_new(cfg.session_cfg.clone())
+    if session_h == 0u64 {
+        let empty_l = sebbuild.combat_sim.LedgerReportC {
+            min_pool: 0.0, end_pool: 0.0, total_spent: 0.0, total_drain_deficit: 0.0,
+            total_regen_effective: 0.0, total_leech_effective: 0.0, total_instant_leech: 0.0,
+            total_recoup_effective: 0.0, total_on_hit_effective: 0.0, total_flask_effective: 0.0,
+            energy_residual: 0.0, oom_events: 1i32, _pad: 0i32,
+        }
+        let empty_a = sebbuild.combat_sim.AilmentReportC {
+            biting_frost: 0.0, agile_rec: 0.0, crashing_wave: 0.0, vile_wounds: 0.0,
+            echoing_frost: 0.0, echoing_thunder: 0.0, echoing_flames: 0.0,
+            blind: 0.0, blind_on_hit: 0.0, blind_shroud: 0.0, bleed: 0.0,
+            freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
+            shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
+            flam_sum_end: 0.0, bleed_dps_end: 0.0, unb_fury_end: 0.0,
+            ss_freezes: 0i32, _pad: 0i32,
+        }
+        let empty_fin = sebbuild.combat_sim.CombatFinishC {
+            ail: empty_a, mana: empty_l.clone(), life: empty_l.clone(), self_life: empty_l,
+            total_ignite_dmg: 0.0, total_poison_dmg: 0.0, max_self_life_last_q_pct: 0.0,
+        }
+        return build_report(mut st, cfg, empty_fin)
+    }
+
+    let is_boss: bool = cfg.scenario.is_boss()
+    let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
+
+    while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
+        // 1. Check ready opener/utility casts first.
+        if step_utility_casts(mut st, cfg.clone(), session_h) {
+            st.steps_run = st.steps_run + 1i32
+            continue
+        }
+
+        let t: f64 = st.t
+        let is_ambush: bool = st.util.ambush_pending
+        let hit: HitEvalOutput = hit_fn(st.clone(), t, is_ambush)
+        let fl: u32 = hit.flags
+        let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
+        let is_herald: bool = has_u32(fl, HIT_FLAG_HERALD)
+        let is_melee: bool = has_u32(fl, HIT_FLAG_MELEE)
+        let is_proj: bool = has_u32(fl, HIT_FLAG_PROJECTILE)
+        let no_dot: bool = has_u32(fl, HIT_FLAG_NO_DOT)
+        let waive_mana: bool = has_u32(fl, HIT_FLAG_WAIVE_MANA)
+        let cost_per_s: bool = has_u32(fl, HIT_FLAG_COST_PER_S)
+        let can_ele_ail: bool = has_u32(fl, HIT_FLAG_CAN_ELE_AIL)
+        let can_shock: bool = has_u32(fl, HIT_FLAG_CAN_SHOCK)
+        let can_ignite: bool = has_u32(fl, HIT_FLAG_CAN_IGNITE)
+        let can_poison: bool = has_u32(fl, HIT_FLAG_CAN_POISON)
+        let can_gen_fc: bool = !has_u32(fl, HIT_FLAG_CANNOT_GEN_FC)
+
+        // Consume pending Ambush on primary damaging action
+        if is_ambush && !has_u32(fl, HIT_FLAG_NO_DAMAGE) {
+            st.util.ambush_pending = false
+        }
+
+        let step_dt: f64 = std.f64.max(0.05, hit.attack_time_s)
+        let dt: f64 = std.f64.min(step_dt, cfg.dur_s - t)
+        let frac: f64 = dt / step_dt
+        let n_hits: i32 = if hit.n_hits > 0i32 { hit.n_hits } else { 1i32 }
+        let seq_strikes: i32 = if hit.seq_strikes > 0i32 { hit.seq_strikes } else { 1i32 }
+
+        let q_pre_opt = sebbuild.combat_sim.combat_session_query(session_h, t)
+        let prev_frz: i32 = match q_pre_opt {
+            .Some(q) => q.prev_freeze_count,
+            .None => 0i32,
+        }
+        let has_act_poi: bool = match q_pre_opt {
+            .Some(q) => q.has_active_poison != 0i32,
+            .None => false,
+        }
+        let active_ign_dps_pre: f64 = match q_pre_opt {
+            .Some(q) => q.active_ignite_dps,
+            .None => 0.0,
+        }
+        let active_poi_dps_pre: f64 = match q_pre_opt {
+            .Some(q) => q.active_poison_dps,
+            .None => 0.0,
+        }
+        let prev_bl_dps: f64 = match q_pre_opt {
+            .Some(q) => if q.ail.has_bleed_events != 0i32 { q.ail.bleed_dps } else { 0.0 },
+            .None => 0.0,
+        }
+
+        // Update active Wither stacks & Archon / Banner / Mark flags
+        prune_withers(mut st, t)
+        let active_w: i32 = count_active_withers(st, t)
+        let wither_hit_mult: f64 = 1.0 + 0.05 * active_w.to_f64() * (1.0 + cfg.wither_mag_inc)
+        let wither_dot_mult: f64 = wither_hit_mult
+        let archon_on: bool = t < st.util.archon_until
+        let banner_on: bool = t < st.util.wb_until
+        let fmark_on: bool = t < st.util.fmark_target_until
+        let sg_active: bool = t < st.util.shocked_ground_until
+
+        let h_pre_p: f64 = hit.pre_phys
+        let h_pc: f64 = hit.post_cold
+        let h_pf: f64 = hit.post_fire
+        let h_pl: f64 = hit.post_light
+        let h_pch: f64 = hit.post_chaos
+        let h_pp: f64 = hit.post_phys
+        let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
+        let st_dmg: f64 = h_tot * n_hits.to_f64() * frac
+
+        // Clear/Expedition coverage (W19 FIX: `poisoned_extra_chains_eff` uses `hit.eff_gem_lv`!)
+        let cycle_dmg: f64 = if !is_boss {
+            let proj_cov_m: f64 = 1.0
+            if is_proj {
+                if hit.extra_projectiles > 0i32 {
+                    proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.55, 0.12 * hit.extra_projectiles.to_f64()))
+                }
+                if hit.extra_chains > 0i32 {
+                    proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.45, 0.18 * hit.extra_chains.to_f64()))
+                }
+                if hit.poisoned_extra_chains_hi > 0.0 && has_act_poi {
+                    let cl_ch: f64 = poisoned_extra_chains_eff(
+                        hit.poisoned_extra_chains_lo,
+                        hit.poisoned_extra_chains_hi,
+                        hit.eff_gem_lv,
+                        hit.gem_min_lv,
+                    )
+                    proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.65, 0.10 * cl_ch))
+                }
+                if hit.projectiles_fork {
+                    proj_cov_m = proj_cov_m * 1.25
+                }
+            }
+            let per_strike_dmg: f64 = st_dmg / seq_strikes.to_f64()
+            let eff_st: f64 = clear_strike_eff(per_strike_dmg, cfg.monster_base_life, cfg.scenario, cfg.is_campaign)
+                * seq_strikes.to_f64()
+            let cov_m: f64 = if has_u32(fl, HIT_FLAG_SEQ_CHAIN) {
+                std.f64.max(0.15, hit.chain_splash_mult * std.f64.min(1.35, hit.aoe_cov))
+            } else {
+                std.f64.max(0.15, hit.base_pack_mult * hit.aoe_cov * proj_cov_m)
+            }
+            let cd: f64 = eff_st * cov_m
+            if has_u32(fl, HIT_FLAG_HAS_EONYRS) && h_pl > 0.0 {
+                cd = cd + 0.15 * cfg.pack_hp * std.f64.max(0.0, 1.0 - cfg.monster_light_res)
+                    * std.f64.min(1.0, st_dmg / std.f64.max(1.0, cfg.pack_hp))
+            }
+            cd
+        } else {
+            st_dmg
+        }
+
+        let prev_total_dmg: f64 = st.total_direct_dmg + st.total_bleed_dmg + st.total_non_ailment_dot_dmg
+        st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
+
+        // Record elemental skill usage for Rising Tempest
+        if hit.ele_mask != 0u8 {
+            record_recent_ele_skill(mut st, hit.ele_mask, t)
+        }
+
+        // Declarative attack-triggered effects & Wither/Impale/Archon tornadoes
+        step_attack_triggered_effects(
+            mut st,
+            cfg.clone(),
+            hit.clone(),
+            cycle_dmg,
+            h_tot,
+            h_pre_p,
+            h_pch,
+            n_hits,
+            dt,
+            frac,
+            TriggerStepFlags { is_ambush, archon_on },
+        )
+
+        // Shocked ground uptime
+        if sg_active {
+            st.shocked_ground_uptime_s = st.shocked_ground_uptime_s + dt
+        }
+
+        // W19 FIX: probability-weighted recent crit tracking for Grim Bargain
+        if hit.crit_chance > 0.0 && hit.hit_chance > 0.0 && h_tot > 0.0 {
+            record_crit_prob_event(mut st, t, hit.hit_chance, hit.crit_chance, n_hits)
+        }
+
+        // Ailment + Ignite + Poison step via CombatSession
+        let echo_div: f64 = std.f64.max(1.0, hit.echo_div)
+        let n_ail_r: i32 = round_pos_half_even(n_hits.to_f64() * echo_div)
+        let n_ail_hits: i32 = if n_ail_r > 1i32 { n_ail_r } else { 1i32 }
+        let sh_tot: f64 = h_tot / echo_div
+        let ail_c: f64 = if can_ele_ail { h_pc / echo_div } else { 0.0 }
+        let ail_f: f64 = if can_ele_ail { h_pf / echo_div } else { 0.0 }
+        let ail_l: f64 = if can_ele_ail { h_pl / echo_div } else { 0.0 }
+        let do_ail_hit: i32 = if ail_c > 0.0 || ail_f > 0.0 || ail_l > 0.0 || cfg.session_cfg.ail_cfg.bleed_chance > 0.0 {
+            1i32
+        } else {
+            0i32
+        }
+
+        let enemy_taken_mult: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
+        let do_ign: i32 = 0i32
+        let ign_dur: f64 = 0.0
+        let ign_coeff: f64 = 0.0
+        if !no_dot && can_ignite && ail_f > 0.0 {
+            do_ign = 1i32
+            let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
+            ign_dur = (5.0 / ign_fast_m) * cfg.yoke_dur_mult
+            let ign_ws: f64 = (enemy_taken_mult + std.f64.max(0.0, wither_dot_mult - 1.0)) / enemy_taken_mult
+            ign_coeff = 0.20 * ail_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
+        }
+
+        let do_poi: i32 = 0i32
+        let poi_dur: f64 = 0.0
+        let poi_dps_1: f64 = 0.0
+        if !no_dot && can_poison && hit.poison_chance > 0.0 {
+            let pre_p_ch: f64 = (h_pre_p + hit.pre_chaos) * hit.crit_mult * hit.hit_chance
+            if pre_p_ch > 0.0 {
+                let p_tm: f64 = std.f64.max(0.0, enemy_taken_mult + std.f64.max(0.0, wither_dot_mult - 1.0))
+                let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
+                let pd: f64 = 0.20 * pre_p_ch * hit.poison_res_mult * p_tm * hit.poison_mag_mult
+                    * hit.more_ailment_mag * hit.poison_chance * p_fast
+                if pd > 0.0 {
+                    do_poi = 1i32
+                    poi_dur = hit.poison_dur_base / p_fast
+                    poi_dps_1 = pd
+                }
+            }
+        }
+
+        let ail_in = sebbuild.combat_sim.CombatAilStepInC {
+            t,
+            do_ail_hit,
+            n_ail_hits,
+            ail_flags: hit.ail_flags | sebbuild.combat_sim.FLAG_HAS_IGN_DUR_OV,
+            ail_source_skill_id: hit.ail_source_skill_id,
+            ail_total_dmg: sh_tot * n_ail_hits.to_f64(),
+            ail_cold_dmg: ail_c * n_ail_hits.to_f64(),
+            ail_fire_dmg: ail_f * n_ail_hits.to_f64(),
+            ail_light_dmg: ail_l * n_ail_hits.to_f64(),
+            ail_phys_pre_mit_dmg: h_pre_p * hit.crit_mult * hit.hit_chance * n_ail_hits.to_f64(),
+            ail_p_hit_crit: hit.crit_chance,
+            ail_ign_dur_ov: 5.0 / std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0),
+            ail_fbm_scale: hit.more_freeze_buildup,
+            ail_shm_scale: hit.shock_chance_mult,
+            do_ignite: do_ign,
+            do_poison: do_poi,
+            ign_dur,
+            ign_coeff,
+            poison_n_hits: n_ail_hits,
+            poison_max_stacks: if hit.poison_max_stacks > 0i32 { hit.poison_max_stacks } else { 1i32 },
+            poison_dur: poi_dur,
+            poison_dps_1: poi_dps_1,
+        }
+
+        // Advance sustain & resource costs
+        let m_mult: f64 = if cost_per_s { dt } else { frac }
+        let mana_spent: f64 = hit.mana_cost * m_mult
+        let life_spent: f64 = hit.life_cost * m_mult
+        let extra_sl: f64 = 0.0
+        if hit.es_cost > 0.0 {
+            if cfg.max_es < hit.es_cost - 1e-9 {
+                st.es_cost_failed = true
+            }
+            let es_step: f64 = hit.es_cost * m_mult
+            st.es_cost_total = st.es_cost_total + es_step
+            st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es_step)
+        }
+        if hit.ward_cost > 0.0 && cfg.max_ward < hit.ward_cost - 1e-9 {
+            st.ward_cost_failed = true
+        }
+        if hit.self_phys_mana_scale > 0.0 && mana_spent > 0.0 && !cfg.blood_magic {
+            let sb_dmg: f64 = mana_spent * hit.self_phys_mana_scale
+            if sb_dmg > 0.0 {
+                if cfg.chaos_inoculation {
+                    st.es_self_dmg_total = st.es_self_dmg_total + sb_dmg
+                    st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - sb_dmg)
+                } else {
+                    extra_sl = extra_sl + sb_dmg
+                }
+            }
+        }
+        if hit.self_cb_scale > 0.0 && !has_u32(fl, HIT_FLAG_NO_DAMAGE) {
+            let cb_dmg: f64 = hit.self_cb_scale * n_hits.to_f64() * frac
+            if cb_dmg > 0.0 {
+                if cfg.chaos_inoculation {
+                    st.es_self_dmg_total = st.es_self_dmg_total + cb_dmg
+                    st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - cb_dmg)
+                } else {
+                    extra_sl = extra_sl + cb_dmg
+                }
+            }
+        }
+
+        // Advance rage before sustain step so Berserk drain sees exact end-of-step rage.
+        if is_melee {
+            st.combo = std.num.min(20i32, st.combo + n_hits)
+            if hit.rage_on_hit > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
+                st.rage = std.f64.min(cfg.max_rage, st.rage + hit.rage_on_hit)
+                st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+                st.last_rage_t = t
+            }
+        }
+        if cfg.eternal_rage_per_s > 0.0 {
+            st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.eternal_rage_per_s * dt)
+            st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
+        } else if st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
+            st.rage = std.f64.max(0.0, st.rage - 5.0 * dt)
+        }
+
+        let moh_f: f64 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.moh_flat_per_hit > 0.0 {
+            hit.moh_flat_per_hit * n_hits.to_f64()
+        } else {
+            0.0
+        }
+        let loh_f: f64 = if !cfg.chaos_inoculation && hit.loh_flat_per_hit > 0.0 {
+            hit.loh_flat_per_hit * n_hits.to_f64()
+        } else {
+            0.0
+        }
+        let ml_elig: f64 = (if has_u32(fl, HIT_FLAG_OISINS_OATH) { h_pc + h_pf + h_pl } else { h_pp })
+            + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
+        let ll_elig: f64 = h_pp + (if has_u32(fl, HIT_FLAG_SAP_NIGHTMARES) { h_pch } else { 0.0 })
+        let do_ml: i32 = if !cfg.blood_magic && !cfg.non_regen_mana_lock && hit.eff_ml_pct > 0.0 && ml_elig > 0.0 {
+            1i32
+        } else {
+            0i32
+        }
+        let do_ll: i32 = if cfg.has_life_drain && hit.eff_ll_pct > 0.0 && ll_elig > 0.0 { 1i32 } else { 0i32 }
+
+        let t_next: f64 = t + dt
+        let sus_in = sebbuild.combat_sim.CombatSustainStepInC {
+            t,
+            t_next,
+            rage: st.rage,
+            base_kill_degen_s: cfg.base_kill_degen_s,
+            mana_spend: mana_spent,
+            life_spend: life_spent,
+            waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
+            n_hits,
+            extra_self_life_spend: extra_sl,
+            mana_on_hit_flat: moh_f,
+            life_on_hit_flat: loh_f,
+            mana_leech_total_hit: h_tot,
+            mana_leech_elig: ml_elig,
+            mana_leech_pct: hit.eff_ml_pct,
+            do_mana_leech: do_ml,
+            do_life_leech: do_ll,
+            life_leech_total_hit: h_tot,
+            life_leech_elig: ll_elig,
+            life_leech_pct: hit.eff_ll_pct,
+        }
+        let q_post_opt = sebbuild.combat_sim.combat_session_step_full(session_h, ail_in, sus_in)
+
+        let cur_sh_len: i32 = match q_post_opt { .Some(q) => q.ail.shock_event_count, .None => 0i32 }
+        let cur_frz_cnt: i32 = match q_post_opt { .Some(q) => q.prev_freeze_count, .None => prev_frz }
+        let cur_frz_until: f64 = match q_post_opt { .Some(q) => q.ail.freeze_until_t, .None => -1.0 }
+        let cur_chill_until: f64 = match q_post_opt { .Some(q) => q.ail.chill_until_t, .None => -1.0 }
+        let cur_sh_prob: f64 = match q_post_opt {
+            .Some(q) => if q.ail.has_shock_events != 0i32 { q.ail.shock_prob } else { 0.0 },
+            .None => 0.0,
+        }
+        let cur_ig_prob: f64 = match q_post_opt {
+            .Some(q) => if q.ail.has_ignite_events != 0i32 { q.ail.ignite_prob } else { 0.0 },
+            .None => 0.0,
+        }
+        let cur_bl_dps: f64 = match q_post_opt {
+            .Some(q) => if q.ail.has_bleed_events != 0i32 { q.ail.bleed_dps } else { prev_bl_dps },
+            .None => prev_bl_dps,
+        }
+
+        // Shock and Awe glory ONLY from genuine new Shock events (Charged Bolts explicitly Cannot Shock!).
+        if st.util.has_saa {
+            if cur_sh_len > st.util.saa_prev_shock_cnt {
+                let d_sh: i32 = cur_sh_len - st.util.saa_prev_shock_cnt
+                st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock * d_sh.to_f64())
+            }
+            st.util.saa_prev_shock_cnt = cur_sh_len
+        }
+        if cur_sh_len == 0i32 {
+            st.active_shock_val = 0.0
+        } else if can_shock && ail_l > 0.0 {
+            st.active_shock_val = hit.eff_shock_val
+            st.last_sh_len_mag = cur_sh_len
+        }
+
+        // Meta-trigger energy (CoC / CoEA)
+        if hit.coc_trig && hit.crit_chance > 0.0 && h_tot > 0.0 {
+            st.coc_energy = st.coc_energy + n_hits.to_f64() * hit.crit_chance * 2.0
+        }
+        if hit.coea_trig && (t < cur_frz_until || t < cur_chill_until || cur_sh_prob > 0.0 || cur_ig_prob > 0.0) {
+            st.coea_energy = st.coea_energy + n_hits.to_f64()
+        }
+        if hit.coc_trig || hit.coea_trig {
+            st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
+        }
+
+        // Assassin's Mark activates CW on Immobilise (Freeze)
+        if st.util.am_marked_until >= t - 1e-9 && t < cur_frz_until {
+            st.util.am_marked_until = -1.0
+            st.util.am_cw_until = t + 8.0
+        }
+
+        // Armour Break accumulation
+        if !hit.cannot_break_armour && cfg.monster_armour > 0.0 {
+            let ab_gain: f64 = 0.0
+            let frz_delta: i32 = cur_frz_cnt - prev_frz
+            if hit.ab_frz_pct > 0.0 && frz_delta > 0i32 {
+                ab_gain = ab_gain + cfg.monster_armour * (hit.ab_frz_pct / 100.0) * frz_delta.to_f64()
+            }
+            if hit.ab_elec_pct > 0.0 && ail_l > 0.0 {
+                let elec_frac: f64 = std.f64.min(1.0, (ail_l * n_ail_hits.to_f64()) / std.f64.max(1.0, cfg.monster_poise))
+                ab_gain = ab_gain + cfg.monster_armour * (hit.ab_elec_pct / 100.0) * elec_frac
+            }
+            if hit.ab_chaos_pct > 0.0 && h_pch > 0.0 {
+                ab_gain = ab_gain + h_pch * hit.ab_chaos_pct * n_hits.to_f64()
+            }
+            if hit.ab_flat_per_ail_hit > 0.0 {
+                ab_gain = ab_gain + hit.ab_flat_per_ail_hit * n_ail_hits.to_f64()
+            }
+            if ab_gain > 0.0 {
+                st.armour_break_acc = st.armour_break_acc + ab_gain * hit.ab_mult
+                if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
+                    st.armour_break_acc = 0.0
+                    st.armour_broken_until = std.f64.max(st.armour_broken_until, t + 12.0)
+                }
+            }
+        }
+
+        // Sniper's Mark crit accumulator
+        if can_gen_fc && st.util.has_smark && t <= st.util.smark_target_until && hit.crit_chance > 0.0 {
+            st.util.smark_crit_acc = st.util.smark_crit_acc + hit.hit_chance * hit.crit_chance * n_hits.to_f64()
+            if st.util.smark_crit_acc >= 1.0 - 1e-9 {
+                let fc_amt: i32 = if is_boss { 3i32 } else if cfg.scenario.is_expedition() { 2i32 } else { 1i32 }
+                let _ = gain_frenzy(mut st, fc_amt, cfg.max_fc, st.util.base_extra_fc_pct + st.util.sm_extra_fc_pct)
+                st.util.smark_uses_left = std.num.max(0i32, st.util.smark_uses_left - 1i32)
+                if st.util.smark_uses_left <= 0i32 {
+                    st.util.smark_target_until = -1.0
+                    st.util.smark_crit_acc = 0.0
+                } else {
+                    st.util.smark_crit_acc = std.f64.max(0.0, st.util.smark_crit_acc - 1.0)
+                }
+            }
+        }
+
+        // Combat Frenzy on Freeze
+        if can_gen_fc && st.util.has_cfrenzy && t < cur_frz_until && t - st.util.last_cf_t >= st.util.cf_cd_s - 1e-9 {
+            let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.cf_extra_fc_pct)
+            st.util.last_cf_t = t
+        }
+
+        // Bleed tick
+        let b_dps: f64 = 0.0
+        if !no_dot {
+            let ow_b: f64 = if has_u32(fl, HIT_FLAG_OPEN_WOUND) && cur_bl_dps > 0.0 { 0.15 } else { 0.0 }
+            let bl_t: f64 = std.f64.max(0.0, enemy_taken_mult + ow_b + std.f64.max(0.0, wither_dot_mult - 1.0))
+            b_dps = cur_bl_dps * bl_t * std.f64.max(0.1, hit.bleed_faster_mult)
+            if cfg.wc_blood_dps > 0.0 && t < cfg.blood_ground_until {
+                b_dps = b_dps + cfg.wc_blood_dps * wither_dot_mult
+            }
+            st.total_bleed_dmg = st.total_bleed_dmg + b_dps * dt
+        }
+
+        // Bookkeeping for boss HoC decay & state areas
+        st.step_enemy_taken_mult = enemy_taken_mult
+        st.step_archon_on = archon_on
+        st.step_wither_mult = wither_hit_mult
+        st.step_banner_on = banner_on
+        st.dw_steps = st.dw_steps + 1i32
+        st.wither_mult_area = st.wither_mult_area + wither_hit_mult
+        st.eff_purple_area = st.eff_purple_area + st.step_eff_purple
+        st.att_m_area = st.att_m_area + st.step_att_m
+
+        let non_herald_attack: bool = is_attack && !is_herald
+        if is_boss && cfg.heralds.has_hoc && non_herald_attack && h_tot > 0.0 {
+            st.boss_decay = st.boss_decay + cfg.heralds.hoc_decay_per_hit * n_hits.to_f64()
+        }
+
+        // Clear / Expedition pack HP, on-kill recovery & all 5 Heralds (with W19 HoA gate!)
+        if !is_boss {
+            let grasp_dmg: f64 = if hit.grasp_exp_mult > 0.0 { h_tot * hit.grasp_exp_mult * frac } else { 0.0 }
+            let single_hit: f64 = if n_hits == 1i32 { h_tot * frac } else { h_tot }
+            step_herald_effects(
+                mut st,
+                cfg.clone(),
+                session_h,
+                st_dmg,
+                single_hit,
+                b_dps,
+                dt,
+                n_hits,
+                grasp_dmg,
+                HeraldStepFlags {
+                    can_gain_frenzy: can_gen_fc,
+                    can_inflict_decay: non_herald_attack && st_dmg > 0.0,
+                    can_trigger_hoa: non_herald_attack,
+                    no_dot,
+                },
+            )
+        }
+
+        // Mana Remnants periodic proc on crit vs ailmented target
+        if cfg.has_mrem && !cfg.non_regen_mana_lock && t >= st.next_mrem_t - 1e-9 {
+            let no_ch: f64 = if t < cur_chill_until { 0.0 } else { 1.0 }
+            let no_fr: f64 = if t < cur_frz_until { 0.0 } else { 1.0 }
+            let p_sp: f64 = (1.0 - no_ch * no_fr * (1.0 - cur_sh_prob) * (1.0 - cur_ig_prob)) * hit.crit_chance
+            if p_sp > 0.0 {
+                st.mana_rem_exp = st.mana_rem_exp + p_sp
+                let _ = sebbuild.combat_sim.combat_session_ledger_hit(
+                    session_h, 1i32, t, 0.0, 0.0, cfg.mrem_per_globe * p_sp, false, 0.0
+                )
+                st.next_mrem_t = t + 2.0
+            }
+        }
+
+        // Periodic Glory ticks (0.5s)
+        if t - st.last_glory_t >= 0.5 - 1e-9 {
+            let gg: f64 = if is_boss { 10.0 } else { 15.0 }
+            if st.util.has_wb { st.util.glory_wb = std.f64.min(100.0, st.util.glory_wb + gg) }
+            if st.util.has_db { st.util.glory_db = std.f64.min(100.0, st.util.glory_db + gg) }
+            if st.util.has_drb { st.util.glory_drb = std.f64.min(100.0, st.util.glory_drb + gg) }
+            if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
+            if st.util.has_archon && h_pch > 0.0 && !archon_on && t >= st.util.archon_rec_until {
+                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power)
+            }
+            st.last_glory_t = t
+        }
+
+        // Uptimes & CI ES regen
+        if archon_on { st.archon_active_s = st.archon_active_s + dt }
+        if banner_on { st.wb_active_s = st.wb_active_s + dt }
+        if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
+        if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
+        st.breach_area = st.breach_area + st.step_eff_purple * dt
+        if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
+            st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * dt)
+        }
+
+        // Boss HP phase rollover
+        if is_boss && cfg.boss_max_hp > 0.0 {
+            let new_tot: f64 = st.total_direct_dmg + st.total_bleed_dmg + st.total_non_ailment_dot_dmg
+            st.boss_dmg_acc = st.boss_dmg_acc
+                + std.f64.max(0.0, new_tot - prev_total_dmg)
+                + active_ign_dps_pre * dt
+                + active_poi_dps_pre * dt
+            if st.boss_dmg_acc >= cfg.boss_max_hp {
+                st.boss_dmg_acc = 0.0
+                st.boss_spawn_t = t_next
+            }
+        }
+
+        // Advance Darkness & Shades (W19 probability-weighted Grim Bargain!)
+        advance_darkness_and_shades(mut st, cfg.clone(), dt)
+
+        st.t = t_next
+        st.steps_run = st.steps_run + 1i32
+    }
+
+    let fin_opt = sebbuild.combat_sim.combat_session_finish(session_h, cfg.dur_s)
+    let _ = sebbuild.combat_sim.combat_session_drop(session_h)
+    match fin_opt {
+        .Some(fin) => build_report(mut st, cfg, fin),
+        .None => {
+            let empty_l = sebbuild.combat_sim.LedgerReportC {
+                min_pool: 0.0, end_pool: 0.0, total_spent: 0.0, total_drain_deficit: 0.0,
+                total_regen_effective: 0.0, total_leech_effective: 0.0, total_instant_leech: 0.0,
+                total_recoup_effective: 0.0, total_on_hit_effective: 0.0, total_flask_effective: 0.0,
+                energy_residual: 0.0, oom_events: 1i32, _pad: 0i32,
+            }
+            let empty_a = sebbuild.combat_sim.AilmentReportC {
+                biting_frost: 0.0, agile_rec: 0.0, crashing_wave: 0.0, vile_wounds: 0.0,
+                echoing_frost: 0.0, echoing_thunder: 0.0, echoing_flames: 0.0,
+                blind: 0.0, blind_on_hit: 0.0, blind_shroud: 0.0, bleed: 0.0,
+                freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
+                shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
+                flam_sum_end: 0.0, bleed_dps_end: 0.0, unb_fury_end: 0.0,
+                ss_freezes: 0i32, _pad: 0i32,
+            }
+            let empty_fin = sebbuild.combat_sim.CombatFinishC {
+                ail: empty_a, mana: empty_l.clone(), life: empty_l.clone(), self_life: empty_l,
+                total_ignite_dmg: 0.0, total_poison_dmg: 0.0, max_self_life_last_q_pct: 0.0,
+            }
+            build_report(mut st, cfg, empty_fin)
+        },
+    }
+}
+
+/// Unified steady-state timeline runner executing:
+/// 1. The primary timeline (`cfg.dur_s`),
+/// 2. A 60-pack steady-state sustain check (extended Clear/Expedition duration), and
+/// 3. A fast-pack burst sustain check (`fast_pack_dur_s`),
+/// all natively inside Blood with zero Python round-trips!
+pub fn simulate_timeline_steady_state(
+    cfg: TimelineConfig,
+    hit_fn: fn(TimelineState, f64, bool) -> HitEvalOutput,
+    fast_pack_dur_s: f64,
+) -> (TimelineReport, SustainCheckReport) {
+    let primary_rep = simulate_timeline(cfg.clone(), hit_fn)
+
+    // 60-pack steady-state sustain verification
+    let ss_cfg = cfg.clone()
+    if ss_cfg.scenario.is_boss() {
+        ss_cfg.scenario = .Clear
+    }
+    let avg_pack_time: f64 = if primary_rep.packs_killed > 0i32 {
+        std.f64.clamp(primary_rep.dur_s / primary_rep.packs_killed.to_f64(), 0.25, 4.0)
+    } else {
+        1.0
+    }
+    ss_cfg.dur_s = std.f64.max(60.0 * avg_pack_time, 15.0)
+    ss_cfg.session_cfg.dur_s = ss_cfg.dur_s
+    ss_cfg.session_cfg.ail_cfg.t_end = ss_cfg.dur_s
+    ss_cfg.max_steps = 40000i32
+    let ss_rep = simulate_timeline(ss_cfg, hit_fn)
+
+    // Fast-pack burst sustain verification
+    let fp_cfg = cfg.clone()
+    fp_cfg.dur_s = std.f64.max(1.0, fast_pack_dur_s)
+    fp_cfg.session_cfg.dur_s = fp_cfg.dur_s
+    fp_cfg.session_cfg.ail_cfg.t_end = fp_cfg.dur_s
+    let fp_rep = simulate_timeline(fp_cfg, hit_fn)
+
+    let ss_ok: bool = ss_rep.mana_ok && ss_rep.life_ok && ss_rep.self_drain_ok
+    let fp_ok: bool = fp_rep.mana_ok && fp_rep.life_ok && fp_rep.self_drain_ok
+    let sus = SustainCheckReport {
+        mana_ok: primary_rep.mana_ok,
+        life_ok: primary_rep.life_ok,
+        self_drain_ok: primary_rep.self_drain_ok,
+        es_cost_ok: primary_rep.es_cost_ok,
+        ward_cost_ok: primary_rep.ward_cost_ok,
+        steady_60pack_ok: ss_ok,
+        fast_pack_ok: fp_ok,
+        mana_energy_residual: primary_rep.mana_report.energy_residual,
+        life_energy_residual: primary_rep.life_report.energy_residual,
+        self_life_min_pct: primary_rep.self_life_min_pct,
+        mana_oom_events: primary_rep.mana_report.oom_events,
+        life_oom_events: primary_rep.life_report.oom_events,
+        packs_simulated: ss_rep.packs_killed,
+    }
+    (primary_rep, sus)
+}
+
+/// Pass-through to `sebbuild.combat_sim.combat_session_run_burst` for zero-alloc
+/// steady-state burst segments inside the pure-Blood timeline layer.
+pub fn run_burst_segment(
+    session_h: u64,
+    cfg: sebbuild.combat_sim.TimelineBurstCfgC,
+    mut bst: sebbuild.combat_sim.TimelineBurstStateC,
+    mut shades: [f64],
+) -> Option<sebbuild.combat_sim.CombatQueryC> {
+    sebbuild.combat_sim.combat_session_run_burst(session_h, cfg, mut bst, mut shades)
+}

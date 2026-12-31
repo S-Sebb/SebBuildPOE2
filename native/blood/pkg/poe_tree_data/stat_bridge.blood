@@ -1,0 +1,101 @@
+// Zero-alloc sparse CSR passive stat aggregation & O(nnz) incremental swap updates.
+namespace sebbuild.poe_tree_data
+
+// Add or subtract a single node's pre-compiled sparse StatDelta CSR slice into `out`.
+pub fn apply_node_delta(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    idx: i32,
+    sign: f64,
+    small_mult: f64,
+    anoint_idx: i32,
+    mut out: sebbuild.poe_types.StatBlock,
+) {
+    if idx < 0i32 || idx >= csr.n { return }
+    let ui = idx.to_u64()
+    let fl = csr.flags[ui]
+    if (fl & sebbuild.poe_types.NODE_FLAG_TRAVEL) != 0u8 { return }
+    let is_small = (fl & sebbuild.poe_types.NODE_FLAG_SMALL) != 0u8
+    let scale: f64 = if is_small && idx != anoint_idx { sign * small_mult } else { sign }
+    let s0 = csr.stat_off[ui].to_u64()
+    let s1 = csr.stat_off[ui + 1u64].to_u64()
+    let cap = out.vals.len()
+    for p in s0..s1 {
+        let sid = csr.stat_ids[p].to_u64()
+        if sid < cap {
+            out.vals[sid] = out.vals[sid] + csr.stat_vals[p] * scale
+        }
+    }
+}
+
+// Aggregate all allocated passive node deltas (+ optional `anoint_idx`) into `out`.
+// Uses a stack BitSet88 to guarantee zero double-counting even if `alloc_idxs` contains
+// duplicates or overlaps `anoint_idx`. Travel nodes are skipped (flags & NODE_FLAG_TRAVEL).
+pub fn aggregate_tree_stats(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc_idxs: [i32],
+    small_mult: f64,
+    anoint_idx: i32,
+    mut out: sebbuild.poe_types.StatBlock,
+) {
+    let seen = sebbuild.poe_types.BitSet88.empty()
+    let n_alloc = alloc_idxs.len()
+    for i in 0u64..n_alloc {
+        let idx = alloc_idxs[i]
+        if idx >= 0i32 && idx < csr.n {
+            let ui = idx.to_u64()
+            if !seen.has(ui) {
+                seen.set(ui)
+                apply_node_delta(csr, idx, 1.0, small_mult, anoint_idx, mut out)
+            }
+        }
+    }
+    if anoint_idx >= 0i32 && anoint_idx < csr.n {
+        let ua = anoint_idx.to_u64()
+        if !seen.has(ua) {
+            apply_node_delta(csr, anoint_idx, 1.0, small_mult, anoint_idx, mut out)
+        }
+    }
+}
+
+// O(nnz) incremental update for a 1-for-1 (or k-for-m) swap: subtracts `remove_idxs`
+// and adds `add_idxs` directly in `out`.
+pub fn apply_swap_delta(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    remove_idxs: [i32],
+    add_idxs: [i32],
+    small_mult: f64,
+    anoint_idx: i32,
+    mut out: sebbuild.poe_types.StatBlock,
+) {
+    let nr = remove_idxs.len()
+    for i in 0u64..nr {
+        apply_node_delta(csr, remove_idxs[i], -1.0, small_mult, anoint_idx, mut out)
+    }
+    let na = add_idxs.len()
+    for i in 0u64..na {
+        apply_node_delta(csr, add_idxs[i], 1.0, small_mult, anoint_idx, mut out)
+    }
+}
+
+// Return the raw_ids of all travel nodes present in `alloc_idxs` (excluding duplicates).
+pub fn collect_travel_node_ids(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc_idxs: [i32],
+) -> Vec<i32> {
+    let seen = sebbuild.poe_types.BitSet88.empty()
+    let out = Vec.new<i32>()
+    let n = alloc_idxs.len()
+    for i in 0u64..n {
+        let idx = alloc_idxs[i]
+        if idx >= 0i32 && idx < csr.n {
+            let ui = idx.to_u64()
+            if !seen.has(ui) {
+                seen.set(ui)
+                if (csr.flags[ui] & sebbuild.poe_types.NODE_FLAG_TRAVEL) != 0u8 {
+                    out.push(csr.raw_ids[ui])
+                }
+            }
+        }
+    }
+    out
+}

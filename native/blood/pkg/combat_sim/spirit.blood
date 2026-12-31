@@ -1,0 +1,143 @@
+// Unified PoE2 1.0 Spirit Capacity & Reservation Ledger.
+// Mirrors `src/sebbuild_poe2/core/sustain_combat.py` section 5 (`CalcSetup.lua:1522-1530`, `CalcDefence.lua:202-268`).
+namespace sebbuild.combat_sim
+
+pub struct PersistentSpiritSkill {
+    pub name: str
+    pub base_spirit: f64
+    pub extra_spirit: f64
+    pub res_mult: f64
+    pub inc_res: f64
+    pub more_res: f64
+    pub inc_eff: f64
+    pub more_eff: f64
+}
+
+pub struct SpiritReservationEntry {
+    pub name: str
+    pub cost: i32
+}
+
+pub struct SpiritLedgerConfig {
+    pub campaign_spirit: i32
+    pub equipment_flat_spirit: f64
+    pub jewel_item_flat_spirit: f64
+    pub passive_area_spirit: f64
+    pub lead_me_through_grace: bool
+    pub body_local_evasion: f64
+    pub body_local_es: f64
+    pub global_inc_res_eff_pct: f64
+    pub less_spirit_pct: f64
+    pub inc_spirit_pct: f64
+    pub has_no_spirit: bool
+    pub less_spirit_res_eff_pct: f64
+}
+
+pub struct SpiritLedger {
+    pub campaign_spirit: i32
+    pub equipment_spirit_effective: i32
+    pub jewel_item_spirit_effective: i32
+    pub passive_area_spirit: i32
+    pub grace_body_spirit: i32
+    pub stripped_item_spirit: i32
+    pub less_spirit_mult: f64
+    pub total_capacity: i32
+    pub reservations: Vec<SpiritReservationEntry>
+    pub total_reserved: i32
+    pub unreserved_spirit: i32
+    pub is_legal: bool
+}
+
+pub fn SpiritLedger.reservation_for(ledger: SpiritLedger, name: str) -> Option<i32> {
+    for i in 0u64..ledger.reservations.len() {
+        if ledger.reservations[i].name == name {
+            return .Some(ledger.reservations[i].cost)
+        }
+    }
+    .None
+}
+
+priv fn round_9dp(x: f64) -> f64 {
+    let scale = 1000000000.0
+    std.f64.floor(x * scale + 0.5) / scale
+}
+
+/// Compute exact Spirit capacity & reservations (`CalcSetup.lua:1522-1530`, `CalcDefence.lua:202-268`).
+/// When a duplicate persistent Spirit skill name appears, `is_legal` is marked `false`.
+pub fn compute_spirit_ledger(skills: [PersistentSpiritSkill], cfg: SpiritLedgerConfig) -> SpiritLedger {
+    let eq_eff: i32 = 0i32
+    let jwl_eff: i32 = 0i32
+    let area_sp: i32 = 0i32
+    let grace_sp: i32 = 0i32
+    let stripped: i32 = 0i32
+    let less_mult: f64 = 0.0
+    let total_cap: i32 = 0i32
+
+    if cfg.has_no_spirit {
+        stripped = std.f64.floor(
+            std.f64.max(0.0, cfg.equipment_flat_spirit) + std.f64.max(0.0, cfg.jewel_item_flat_spirit)
+        ).to_i32()
+    } else {
+        if cfg.lead_me_through_grace {
+            stripped = std.f64.floor(
+                std.f64.max(0.0, cfg.equipment_flat_spirit) + std.f64.max(0.0, cfg.jewel_item_flat_spirit)
+            ).to_i32()
+            grace_sp = std.f64.floor(std.f64.max(0.0, cfg.body_local_evasion) / 20.0).to_i32()
+                + std.f64.floor(std.f64.max(0.0, cfg.body_local_es) / 8.0).to_i32()
+        } else {
+            eq_eff = std.f64.floor(std.f64.max(0.0, cfg.equipment_flat_spirit)).to_i32()
+            jwl_eff = std.f64.floor(std.f64.max(0.0, cfg.jewel_item_flat_spirit)).to_i32()
+        }
+        area_sp = std.f64.floor(std.f64.max(0.0, cfg.passive_area_spirit)).to_i32()
+        let raw_cap = (cfg.campaign_spirit + eq_eff + jwl_eff + area_sp + grace_sp).to_f64()
+        less_mult = std.f64.max(0.0, 1.0 - cfg.less_spirit_pct / 100.0)
+        let inc_mult = std.f64.max(0.0, 1.0 + cfg.inc_spirit_pct / 100.0)
+        let scaled = std.f64.floor(round_9dp(raw_cap * inc_mult * less_mult)).to_i32()
+        total_cap = std.num.max(0i32, scaled)
+    }
+
+    let res_eff_more_mult = std.f64.max(0.01, 1.0 - cfg.less_spirit_res_eff_pct / 100.0)
+    let reservations = Vec.with_capacity<SpiritReservationEntry>(skills.len())
+    let tot_res: i32 = 0i32
+    let has_dup = false
+    for i in 0u64..skills.len() {
+        let sk = skills[i]
+        let dup = for j in 0u64..reservations.len() {
+            if reservations[j].name == sk.name {
+                break true
+            }
+        } else {
+            false
+        }
+        if dup {
+            has_dup = true
+            continue
+        }
+        let cost = host_spirit_reservation(
+            sk.base_spirit,
+            sk.extra_spirit,
+            sk.res_mult,
+            sk.inc_res,
+            sk.more_res,
+            sk.inc_eff + cfg.global_inc_res_eff_pct,
+            sk.more_eff * res_eff_more_mult,
+        )
+        reservations.push(SpiritReservationEntry { name: sk.name.clone(), cost })
+        tot_res = tot_res + cost
+    }
+    let unres = total_cap - tot_res
+    SpiritLedger {
+        campaign_spirit: cfg.campaign_spirit,
+        equipment_spirit_effective: eq_eff,
+        jewel_item_spirit_effective: jwl_eff,
+        passive_area_spirit: area_sp,
+        grace_body_spirit: grace_sp,
+        stripped_item_spirit: stripped,
+        less_spirit_mult: less_mult,
+        total_capacity: total_cap,
+        reservations,
+        total_reserved: tot_res,
+        unreserved_spirit: unres,
+        is_legal: !has_dup && (tot_res <= total_cap),
+    }
+}

@@ -1,0 +1,72 @@
+// Clean std.tasks.Tasks parallel map / chunked batch evaluation helpers
+// for zero-pickle shared-memory worker pools.
+namespace sebbuild.poe_opt_io
+
+pub fn par_eval_indices<U: std.Portable>(
+    n: u64,
+    f: |u64| -> U from {},
+) -> Vec<U> needs { std.tasks.Tasks } {
+    if n == 0u64 {
+        return Vec.new<U>()
+    }
+    let indices = Vec.with_capacity<u64>(n)
+    for i in 0u64..n {
+        indices.push(i)
+    }
+    std.tasks.par_map_dynamic<u64, U>(indices.view_of(), 1u64, f)
+}
+
+pub fn par_eval_chunked<U: std.Portable>(
+    n: u64,
+    chunk_len: u64,
+    f: |u64| -> U from {},
+) -> Vec<U> needs { std.tasks.Tasks } {
+    if n == 0u64 {
+        return Vec.new<U>()
+    }
+    let eff_chunk = if chunk_len == 0u64 { 1u64 } else { chunk_len }
+    let indices = Vec.with_capacity<u64>(n)
+    for i in 0u64..n {
+        indices.push(i)
+    }
+    std.tasks.par_map_dynamic<u64, U>(indices.view_of(), eff_chunk, f)
+}
+
+pub fn par_map_batch<T: ?Discard, U>(
+    items: [T],
+    f: |T| -> U from {},
+) -> Vec<U> needs { std.tasks.Tasks } {
+    std.tasks.par_map<T, U>(items, f)
+}
+
+pub fn par_sum_f64(
+    n: u64,
+    f: |u64| -> f64 from {},
+) -> f64 needs { std.tasks.Tasks } {
+    let vals = par_eval_indices<f64>(n, f)
+    let total: f64 = 0.0
+    for v in vals {
+        total = total + v
+    }
+    total
+}
+
+pub fn par_argmax_f64(
+    n: u64,
+    f: |u64| -> f64 from {},
+) -> Option<(u64, f64)> needs { std.tasks.Tasks } {
+    if n == 0u64 {
+        return .None
+    }
+    let vals = par_eval_indices<f64>(n, f)
+    let best_idx: u64 = 0u64
+    let best_val: f64 = vals[0u64]
+    for i in 1u64..n {
+        let v: f64 = vals[i]
+        if v > best_val {
+            best_val = v
+            best_idx = i
+        }
+    }
+    .Some((best_idx, best_val))
+}

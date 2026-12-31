@@ -1,0 +1,891 @@
+// Item finalization & loadout aggregation for PoE2 1.0+ (fixes all W07 confirmed bugs).
+namespace sebbuild.poe_items
+
+// ---------------------------------------------------------------------------
+// Local stat accumulator (no Copy — clean mutable struct during finalize)
+// ---------------------------------------------------------------------------
+struct LocalAccum {
+    phys_min: f64 = 0.0,
+    phys_max: f64 = 0.0,
+    phys_pct: f64 = 0.0,
+    fire_min: f64 = 0.0,
+    fire_max: f64 = 0.0,
+    fire_pct: f64 = 0.0,
+    cold_min: f64 = 0.0,
+    cold_max: f64 = 0.0,
+    cold_pct: f64 = 0.0,
+    light_min: f64 = 0.0,
+    light_max: f64 = 0.0,
+    light_pct: f64 = 0.0,
+    chaos_min: f64 = 0.0,
+    chaos_max: f64 = 0.0,
+    ele_pct: f64 = 0.0,
+    aps_pct: f64 = 0.0,
+    crit_flat: f64 = 0.0,
+    crit_pct: f64 = 0.0,
+    ar_flat: f64 = 0.0,
+    ar_pct: f64 = 0.0,
+    ev_flat: f64 = 0.0,
+    ev_pct: f64 = 0.0,
+    es_flat: f64 = 0.0,
+    es_pct: f64 = 0.0,
+    block_pct: f64 = 0.0,
+    spirit_flat: f64 = 0.0,
+    no_phys_dmg: bool = false,
+    quality_bonus: f64 = 0.0,
+    max_quality_bonus: f64 = 0.0,
+}
+
+fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
+    if stat_id == LOCAL_STAT_PHYS_MIN { a.phys_min = a.phys_min + v }
+    else if stat_id == LOCAL_STAT_PHYS_MAX { a.phys_max = a.phys_max + v }
+    else if stat_id == LOCAL_STAT_PHYS_PCT { a.phys_pct = a.phys_pct + v }
+    else if stat_id == LOCAL_STAT_FIRE_MIN { a.fire_min = a.fire_min + v }
+    else if stat_id == LOCAL_STAT_FIRE_MAX { a.fire_max = a.fire_max + v }
+    else if stat_id == LOCAL_STAT_FIRE_PCT { a.fire_pct = a.fire_pct + v }
+    else if stat_id == LOCAL_STAT_COLD_MIN { a.cold_min = a.cold_min + v }
+    else if stat_id == LOCAL_STAT_COLD_MAX { a.cold_max = a.cold_max + v }
+    else if stat_id == LOCAL_STAT_COLD_PCT { a.cold_pct = a.cold_pct + v }
+    else if stat_id == LOCAL_STAT_LIGHT_MIN { a.light_min = a.light_min + v }
+    else if stat_id == LOCAL_STAT_LIGHT_MAX { a.light_max = a.light_max + v }
+    else if stat_id == LOCAL_STAT_LIGHT_PCT { a.light_pct = a.light_pct + v }
+    else if stat_id == LOCAL_STAT_CHAOS_MIN { a.chaos_min = a.chaos_min + v }
+    else if stat_id == LOCAL_STAT_CHAOS_MAX { a.chaos_max = a.chaos_max + v }
+    else if stat_id == LOCAL_STAT_ELE_PCT { a.ele_pct = a.ele_pct + v }
+    else if stat_id == LOCAL_STAT_APS_PCT { a.aps_pct = a.aps_pct + v }
+    else if stat_id == LOCAL_STAT_CRIT_FLAT { a.crit_flat = a.crit_flat + v }
+    else if stat_id == LOCAL_STAT_CRIT_PCT { a.crit_pct = a.crit_pct + v }
+    else if stat_id == LOCAL_STAT_AR_FLAT { a.ar_flat = a.ar_flat + v }
+    else if stat_id == LOCAL_STAT_AR_PCT { a.ar_pct = a.ar_pct + v }
+    else if stat_id == LOCAL_STAT_EV_FLAT { a.ev_flat = a.ev_flat + v }
+    else if stat_id == LOCAL_STAT_EV_PCT { a.ev_pct = a.ev_pct + v }
+    else if stat_id == LOCAL_STAT_ES_FLAT { a.es_flat = a.es_flat + v }
+    else if stat_id == LOCAL_STAT_ES_PCT { a.es_pct = a.es_pct + v }
+    else if stat_id == LOCAL_STAT_BLOCK_PCT { a.block_pct = a.block_pct + v }
+    else if stat_id == LOCAL_STAT_SPIRIT_FLAT { a.spirit_flat = a.spirit_flat + v }
+    else if stat_id == LOCAL_STAT_NO_PHYS_DMG { if v > 0.0 { a.no_phys_dmg = true } }
+    else if stat_id == LOCAL_STAT_QUALITY_BONUS { a.quality_bonus = a.quality_bonus + v }
+    else if stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { a.max_quality_bonus = a.max_quality_bonus + v }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+fn clamp_non_neg(x: f64) -> f64 {
+    if x < 0.0 { 0.0 } else { x }
+}
+
+fn pob_round_ep(val: f64) -> f64 {
+    if val > 0.0 { sebbuild.poe_types.floor_f64(val + 0.5) } else { 0.0 }
+}
+
+fn item_all_explicit_lines(item: sebbuild.poe_types.LiteralItem) -> Vec<str> {
+    let out = Vec.new<str>()
+    for a in item.affixes {
+        let s = a.text
+        let start = 0u64
+        let n = s.len()
+        for i in 0u64..n {
+            if s.byte(i) == 10u8 {
+                out.push(str_slice_ascii(s, start, i))
+                start = i + 1u64
+            }
+        }
+        if start < n {
+            out.push(str_slice_ascii(s, start, n))
+        }
+    }
+    for ln in item.unique_lines {
+        out.push(ln.clone())
+    }
+    out
+}
+
+fn collect_stat_deltas_from_dense(vals: [f64]) -> Vec<sebbuild.poe_types.StatDelta> {
+    let out = Vec.new<sebbuild.poe_types.StatDelta>()
+    for i in 0u64..vals.len() {
+        let v: f64 = vals[i]
+        if v != 0.0 && std.f64.is_finite(v) {
+            out.push(sebbuild.poe_types.StatDelta { id: i.to_u16(), val: v })
+        }
+    }
+    out
+}
+
+fn augment_effect_multiplier(aug_type: str, aug_eff_inc: f64, rune_eff_inc: f64) -> f64 {
+    let pct: f64 = aug_eff_inc
+    if aug_type == "Rune" {
+        pct = pct + rune_eff_inc
+    }
+    clamp_non_neg(1.0 + pct / 100.0)
+}
+
+fn scale_aug_value(raw_v: f64, eff_mult: f64) -> f64 {
+    if eff_mult != 1.0 {
+        sebbuild.poe_types.floor_f64(raw_v * eff_mult + 1e-9)
+    } else {
+        raw_v
+    }
+}
+
+fn is_unobtainable_augment(name: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(name)
+    let stripped = if std.text.starts_with(low, "rune:") {
+        str_slice_ascii(low, 5u64, low.len()).trim()
+    } else {
+        low
+    }
+    // Strip trailing "(...)" suffix if present
+    let base_nm = try {
+        let p = std.text.rfind(stripped, "(")?
+        if std.text.ends_with(stripped, ")") && p > 0u64 {
+            str_slice_ascii(stripped, 0u64, p).trim()
+        } else {
+            stripped
+        }
+    } catch {
+        std.NotFound => stripped
+    }
+    let clean = base_nm.trim()
+    clean == "vision rune" ||
+    clean == "legacy of kingsguard" ||
+    clean == "legacy of kingsguard rune" ||
+    clean == "rune of the ancients"
+}
+
+fn detect_unique_flags_from_name(name: str) -> u64 {
+    let low = sebbuild.poe_types.norm_key(name)
+    let f = 0u64
+    if std.text.contains(low, "kalandra's touch") { f = f | FLAG_KALANDRAS_TOUCH }
+    if std.text.contains(low, "soul tether") { f = f | FLAG_SOUL_TETHER }
+    if std.text.contains(low, "lavianga's spirits") { f = f | FLAG_LAVIANGAS_SPIRITS }
+    if std.text.contains(low, "hinekora's sight") { f = f | FLAG_CANNOT_BE_BLINDED | FLAG_INEVITABLE_ATTACK_CRITS }
+    f
+}
+
+// Check if an item's augment list matches a base item's slot class (including extra granted slot mask).
+fn augment_slot_compatible(aug_slot: str, item_class: str, add_mask: u16) -> bool {
+    let st = aug_slot
+    if st == "trap" {
+        return false
+    }
+    if is_armour_subslot(st) {
+        if st == "armour" && is_armour_class(item_class) { return true }
+        if (st == "body" || st == "body armour") && (item_class == "Body Armours" || (add_mask & ADD_SLOT_BODY) != 0u16) { return true }
+        if st == "helmet" && (item_class == "Helmets" || (add_mask & ADD_SLOT_HELMET) != 0u16) { return true }
+        if st == "gloves" && (item_class == "Gloves" || (add_mask & ADD_SLOT_GLOVES) != 0u16) { return true }
+        if st == "boots" && (item_class == "Boots" || (add_mask & ADD_SLOT_BOOTS) != 0u16) { return true }
+        if st == "focus" && (item_class == "Foci" || (add_mask & ADD_SLOT_FOCUS) != 0u16) { return true }
+        if (st == "shield" || st == "tower shield" || st == "buckler" || st == "targe" || st == "crest shield") &&
+           (is_shield_class(item_class) || (add_mask & ADD_SLOT_SHIELD) != 0u16) {
+            return true
+        }
+        return false
+    }
+    if is_weapon_subslot(st) {
+        if st == "weapon" { return is_martial_weapon_class(item_class) || (add_mask & ADD_SLOT_WEAPON) != 0u16 }
+        if st == "caster" { return is_caster_weapon_class(item_class) }
+        if st == "bow" { return item_class == "Bows" }
+        if st == "crossbow" { return item_class == "Crossbows" }
+        if st == "dagger" { return item_class == "Daggers" }
+        if st == "claw" { return item_class == "Claws" }
+        if st == "flail" { return item_class == "Flails" }
+        if st == "one hand mace" { return item_class == "One Hand Maces" }
+        if st == "one hand sword" { return item_class == "One Hand Swords" }
+        if st == "one hand axe" { return item_class == "One Hand Axes" }
+        if st == "two hand mace" { return item_class == "Two Hand Maces" }
+        if st == "two hand sword" { return item_class == "Two Hand Swords" }
+        if st == "two hand axe" { return item_class == "Two Hand Axes" }
+        if st == "sword" { return item_class == "One Hand Swords" || item_class == "Two Hand Swords" }
+        if st == "quarterstaff" { return item_class == "Quarterstaves" }
+        if st == "spear" { return item_class == "Spears" }
+        if st == "talisman" { return item_class == "Talismans" }
+        if st == "wand" { return item_class == "Wands" }
+        if st == "staff" { return item_class == "Staves" }
+        if st == "sceptre" { return item_class == "Sceptres" }
+    }
+    false
+}
+
+fn find_compatible_augment_id(db: ItemDatabase, key: str, item_class: str, add_mask: u16) -> Option<u16> {
+    let norm = sebbuild.poe_types.norm_key(key)
+    match db.augment_by_key.lookup_str(norm) {
+        .Some(id) => {
+            if augment_slot_compatible(db.augments[id.to_u64()].slot_type, item_class, add_mask) {
+                return .Some(id)
+            }
+        }
+        .None => {}
+    }
+    // Check preferred exact slot name match if item_class maps cleanly
+    let pref = if item_class == "Body Armours" { "body" }
+               else if item_class == "Helmets" { "helmet" }
+               else if item_class == "Gloves" { "gloves" }
+               else if item_class == "Boots" { "boots" }
+               else if item_class == "Foci" { "focus" }
+               else if is_shield_class(item_class) { "shield" }
+               else if is_martial_weapon_class(item_class) { "weapon" }
+               else if is_caster_weapon_class(item_class) { "caster" }
+               else { "" }
+    if pref.len() > 0u64 {
+        match db.augment_by_name_slot.lookup_str("${norm}\t${pref}") {
+            .Some(id) => { return .Some(id) }
+            .None => {}
+        }
+    }
+    // Fallback to first registered slot for this augment name
+    match db.augment_by_name.lookup_str(norm) {
+        .Some(id) => {
+            if augment_slot_compatible(db.augments[id.to_u64()].slot_type, item_class, add_mask) {
+                return .Some(id)
+            }
+        }
+        .None => {}
+    }
+    // Full scan across slots matching name (rare, only multi-slot Soul Cores with unusual base class)
+    for i in 0u64..db.augments.len() {
+        let a = db.augments[i]
+        if sebbuild.poe_types.norm_key(a.name) == norm && augment_slot_compatible(a.slot_type, item_class, add_mask) {
+            return .Some(i.to_u16())
+        }
+    }
+    .None
+}
+
+// ---------------------------------------------------------------------------
+// Public: finalize_item
+// Computes exact PoE2 1.0+ local weapon/armour/shield stats, quality,
+// two-pass order-independent augment & bonded scaling (preserving non-derived
+// global stats!), and merges global StatDeltas using explicit StatMergeMode.
+// ---------------------------------------------------------------------------
+pub fn finalize_item(
+    db: ItemDatabase,
+    mut item: sebbuild.poe_types.LiteralItem,
+    req_lv_override: i32,
+    can_use_bonded: bool,
+) -> sebbuild.poe_types.LiteralItem fails { ItemError } {
+    let base_id = if item.base_id.to_u64() < db.bases.len() &&
+                     db.bases[item.base_id.to_u64()].base_name == item.base_name {
+        item.base_id
+    } else {
+        match db.find_base(item.base_name) {
+            .Some(id) => id,
+            .None => fail item_err("Unknown base item: ${item.base_name}"),
+        }
+    }
+    item.base_id = base_id
+    let base = db.bases[base_id.to_u64()]
+    let is_weapon = is_weapon_class(base.item_class)
+    let is_armour = is_armour_class(base.item_class)
+
+    // 1. Validate rare/magic affix counts, table compatibility, family & signature exclusivity
+    if item.rarity == .Rare || item.rarity == .Magic {
+        let p_cnt = 0i32
+        let s_cnt = 0i32
+        let seen_fams = std.Map.new<str, u8>()
+        let seen_sigs = std.Map.new<str, u8>()
+        let max_lv = base.req_lv
+        for a in item.affixes {
+            if a.table.len() > 0u64 && !validate_mod_table_for_base(a.table, base) {
+                fail item_err("${item.name}: mod table '${a.table}' incompatible with base '${base.base_name}'")
+            }
+            if a.is_prefix { p_cnt = p_cnt + 1i32 } else { s_cnt = s_cnt + 1i32 }
+            if a.level > max_lv { max_lv = a.level }
+            for rf in a.families {
+                let cf = canonicalize_mod_family(rf)
+                if cf.len() > 0u64 {
+                    if seen_fams.contains_str(cf) {
+                        fail item_err("${item.name}: duplicate canonical ModFamily '${cf}'")
+                    }
+                    seen_fams.insert(cf, 1u8)
+                }
+            }
+            let sig = normalize_mod_stat_signature(a.text)
+            if sig.len() >= 8u64 {
+                let pfx = if a.is_prefix { "P" } else { "S" }
+                let sk = "${pfx}|${sig}"
+                if seen_sigs.contains_str(sk) {
+                    fail item_err("${item.name}: duplicate normalized affix mod '${sig}'")
+                }
+                seen_sigs.insert(sk, 1u8)
+            }
+        }
+        let max_p = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { 3i32 }
+        let max_s = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { 3i32 }
+        if p_cnt > max_p || s_cnt > max_s {
+            fail item_err("${item.name}: illegal affix counts")
+        }
+        if item.rarity == .Rare && base.item_class == "Jewels" && item.affixes.len() > 3u64 {
+            fail item_err("${item.name}: rare jewel must have <= 3 mods")
+        }
+        item.ilvl = max_lv
+    }
+
+    item.req_lv = if req_lv_override > 0i32 { req_lv_override } else { base.req_lv }
+    item.req_str = base.req_str
+    item.req_dex = base.req_dex
+    item.req_int = base.req_int
+
+    // Dense global accumulator + local accumulator + flags
+    let glob = Vec.filled<f64>(sebbuild.poe_types.STAT_BLOCK_CAP, 0.0)
+    let loc = LocalAccum {}
+    let flags = detect_unique_flags_from_name(item.name)
+
+    // W07 FIX: preserve any pre-seeded non-derived global stats (e.g., from unique overrides or external metadata)
+    // that are NOT overwritten by re-parsing lines (we track parsed stats below cleanly).
+    let preserved_globals = Vec.new<sebbuild.poe_types.StatDelta>()
+    for pd in item.global_stats {
+        preserved_globals.push(pd)
+    }
+
+    // Implicits (override or base)
+    if item.implicit_lines_override.len() > 0u64 {
+        for ln in item.implicit_lines_override {
+            flags = flags | detect_item_flags_from_line(ln)
+            for op in parse_mod_line(ln, is_weapon, is_armour) {
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+            }
+        }
+    } else {
+        for d in base.implicit_effects {
+            apply_stat_merge(mut glob, d.id, d.val, stat_merge_mode(d.id))
+        }
+        for ln in base.implicit_lines {
+            flags = flags | detect_item_flags_from_line(ln)
+        }
+    }
+
+    // All explicit lines (affixes + unique_lines)
+    let explicit_lines = item_all_explicit_lines(item)
+    for ln in explicit_lines {
+        flags = flags | detect_item_flags_from_line(ln)
+        for op in parse_mod_line(ln, is_weapon, is_armour) {
+            if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+        }
+    }
+
+    // Corrupted implicits
+    if item.corrupted {
+        for ln in item.corrupted_implicit_lines {
+            flags = flags | detect_item_flags_from_line(ln)
+            for op in parse_mod_line(ln, is_weapon, is_armour) {
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+            }
+        }
+    }
+
+    // Attribute requirements
+    if (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob[sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ.to_u64()] > 0.0 {
+        item.req_str = 0i32
+        item.req_dex = 0i32
+        item.req_int = 0i32
+    } else {
+        let req_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] / 100.0)
+        if glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()] != 0.0 {
+            let s_val = item.req_str + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()]).to_i32()
+            item.req_str = if s_val > 0i32 { s_val } else { 0i32 }
+        }
+        if glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()] != 0.0 {
+            let d_val = item.req_dex + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()]).to_i32()
+            item.req_dex = if d_val > 0i32 { d_val } else { 0i32 }
+        }
+        if glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()] != 0.0 {
+            let i_val = item.req_int + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()]).to_i32()
+            item.req_int = if i_val > 0i32 { i_val } else { 0i32 }
+        }
+        if glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] != 0.0 {
+            item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * req_mult + 1e-9).to_i32()
+            item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * req_mult + 1e-9).to_i32()
+            item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * req_mult + 1e-9).to_i32()
+        }
+    }
+
+    // Two-pass order-independent augment resolution
+    let add_slot_mask = parse_additional_augment_slot_mask(explicit_lines.view_of())
+    let only_sc = (flags & FLAG_ONLY_SOUL_CORES) != 0u64
+    let eff_can_bonded = can_use_bonded || (flags & FLAG_USE_BONDED_MODS) != 0u64
+    let resolved_ids = Vec.new<u16>()
+    let total_aug_eff: f64 = glob[sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT.to_u64()]
+    let total_rune_eff: f64 = glob[sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT.to_u64()]
+
+    // Pass 1: validate & resolve augments, sum effect bonuses
+    for i in 0u64..item.augments.len() {
+        let aug_key = item.augments[i]
+        if is_unobtainable_augment(aug_key) {
+            fail item_err("${item.name}: augment '${aug_key}' is unobtainable in PoE2 1.0+")
+        }
+        let aid = if i < item.augment_ids.len() && item.augment_ids[i].to_u64() < db.augments.len() {
+            item.augment_ids[i]
+        } else {
+            match find_compatible_augment_id(db, aug_key, base.item_class, add_slot_mask) {
+                .Some(found) => found,
+                .None => fail item_err("${item.name}: augment '${aug_key}' not compatible with ${base.item_class}"),
+            }
+        }
+        let ad = db.augments[aid.to_u64()]
+        if is_unobtainable_augment(ad.name) {
+            fail item_err("${item.name}: augment '${ad.name}' is unobtainable in PoE2 1.0+")
+        }
+        if only_sc && ad.aug_type != "SoulCore" && !std.text.contains(sebbuild.poe_types.norm_key(ad.name), "soul core") {
+            fail item_err("${item.name}: only Soul Cores may be socketed (got '${ad.name}')")
+        }
+        if item.rarity == .Unique && !ad.can_socket_in_unique {
+            fail item_err("${item.name}: augment '${ad.name}' cannot be socketed in Unique items")
+        }
+        for op in ad.global_effects {
+            if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT {
+                total_aug_eff = total_aug_eff + op.val
+            } else if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT {
+                total_rune_eff = total_rune_eff + op.val
+            }
+        }
+        resolved_ids.push(aid)
+    }
+
+    // Pass 2: apply augment effects excluding each augment's own self-bonus
+    let any_bonded_applied = false
+    for aid in resolved_ids {
+        let ad = db.augments[aid.to_u64()]
+        let self_aug_eff: f64 = 0.0
+        let self_rune_eff: f64 = 0.0
+        for op in ad.global_effects {
+            if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT { self_aug_eff = self_aug_eff + op.val }
+            else if op.stat_id == sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT { self_rune_eff = self_rune_eff + op.val }
+        }
+        let eff_mult: f64 = augment_effect_multiplier(
+            ad.aug_type,
+            total_aug_eff - self_aug_eff,
+            total_rune_eff - self_rune_eff,
+        )
+        for op in ad.local_effects {
+            loc.apply(op.stat_id, scale_aug_value(op.val, eff_mult))
+        }
+        for op in ad.global_effects {
+            apply_stat_merge(mut glob, op.stat_id, scale_aug_value(op.val, eff_mult), op.mode)
+        }
+        if eff_can_bonded && ad.bonded_lines.len() > 0u64 {
+            any_bonded_applied = true
+            for bl in ad.bonded_lines {
+                for bop in parse_mod_line(bl, is_weapon, is_armour) {
+                    let bv: f64 = if bop.mode == .Add { scale_aug_value(bop.val, eff_mult) } else { bop.val }
+                    if bop.is_local {
+                        loc.apply(bop.stat_id, bv)
+                    } else {
+                        apply_stat_merge(mut glob, bop.stat_id, bv, bop.mode)
+                    }
+                }
+            }
+        }
+    }
+    item.augment_ids = resolved_ids
+    item.bonded_applied = any_bonded_applied
+
+    // Per-socket scaling
+    let n_sock: f64 = item.augments.len().to_f64()
+    if n_sock > 0.0 && glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] != 0.0 {
+        let bonus: f64 = glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] * n_sock
+        apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ITEM_RARITY, bonus, .Add)
+    }
+
+    // Quality validation
+    if is_charm_class(base.item_class) {
+        if item.quality != 0i32 {
+            fail item_err("${item.name}: Charm quality must be 0")
+        }
+    } else if is_flask_class(base.item_class) {
+        if item.quality < 0i32 || item.quality > 20i32 {
+            fail item_err("${item.name}: Flask quality must be in [0, 20]")
+        }
+    } else {
+        let max_q = 30i32 + sebbuild.poe_types.lua_round(clamp_non_neg(loc.max_quality_bonus)).to_i32()
+        if item.quality < 0i32 || item.quality > max_q {
+            fail item_err("${item.name}: quality out of range [0, ${max_q}]")
+        }
+    }
+    let eff_q: f64 = item.quality.to_f64() + loc.quality_bonus
+    let q_mult: f64 = clamp_non_neg(1.0 + eff_q / 100.0)
+
+    // Compute exact local weapon & armour stats (W07 FIX: clamp negative % multipliers to >= 0.0!)
+    let local_out = sebbuild.poe_types.LocalItemStats {}
+    if is_weapon {
+        let base_cold_frac: f64 = if base.cold_max <= 0.0 {
+            std.f64.clamp(glob[sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT.to_u64()] / 100.0, 0.0, 1.0)
+        } else {
+            0.0
+        }
+        let base_fire_frac: f64 = if base.fire_max <= 0.0 {
+            std.f64.clamp(glob[sebbuild.poe_types.STAT_BASE_DMG_TO_FIRE_PCT.to_u64()] / 100.0, 0.0, 1.0 - base_cold_frac)
+        } else {
+            0.0
+        }
+        let eff_pmin: f64 = base.phys_min * (1.0 - base_cold_frac - base_fire_frac)
+        let eff_pmax: f64 = base.phys_max * (1.0 - base_cold_frac - base_fire_frac)
+        let eff_cmin: f64 = base.cold_min + base.phys_min * base_cold_frac
+        let eff_cmax: f64 = base.cold_max + base.phys_max * base_cold_frac
+        let eff_fmin: f64 = base.fire_min + base.phys_min * base_fire_frac
+        let eff_fmax: f64 = base.fire_max + base.phys_max * base_fire_frac
+
+        // Quality applies STRICTLY to Physical weapon damage (NOT innate elemental/chaos).
+        let phys_mult: f64 = clamp_non_neg(1.0 + loc.phys_pct / 100.0)
+        let pmin: f64 = if loc.no_phys_dmg { 0.0 } else { (eff_pmin + loc.phys_min) * phys_mult * q_mult }
+        let pmax: f64 = if loc.no_phys_dmg { 0.0 } else { (eff_pmax + loc.phys_max) * phys_mult * q_mult }
+
+        let c_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.cold_pct) / 100.0)
+        let f_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.fire_pct) / 100.0)
+        let l_mult: f64 = clamp_non_neg(1.0 + (loc.ele_pct + loc.light_pct) / 100.0)
+
+        local_out.phys_min = sebbuild.poe_types.lua_round_dec(clamp_non_neg(pmin), 1i32)
+        local_out.phys_max = sebbuild.poe_types.lua_round_dec(clamp_non_neg(pmax), 1i32)
+        local_out.cold_min = pob_round_ep(clamp_non_neg(eff_cmin + loc.cold_min) * c_mult)
+        local_out.cold_max = pob_round_ep(clamp_non_neg(eff_cmax + loc.cold_max) * c_mult)
+        local_out.fire_min = pob_round_ep(clamp_non_neg(eff_fmin + loc.fire_min) * f_mult)
+        local_out.fire_max = pob_round_ep(clamp_non_neg(eff_fmax + loc.fire_max) * f_mult)
+        local_out.light_min = pob_round_ep(clamp_non_neg(base.light_min + loc.light_min) * l_mult)
+        local_out.light_max = pob_round_ep(clamp_non_neg(base.light_max + loc.light_max) * l_mult)
+        local_out.chaos_min = pob_round_ep(clamp_non_neg(base.chaos_min + loc.chaos_min))
+        local_out.chaos_max = pob_round_ep(clamp_non_neg(base.chaos_max + loc.chaos_max))
+
+        let aps_mult: f64 = clamp_non_neg(1.0 + loc.aps_pct / 100.0)
+        let crit_mult: f64 = clamp_non_neg(1.0 + loc.crit_pct / 100.0)
+        local_out.aps = sebbuild.poe_types.lua_round_dec(base.base_aps * aps_mult, 3i32)
+        local_out.crit_pct = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_crit + loc.crit_flat) * crit_mult, 2i32)
+    }
+
+    if is_armour {
+        let ar_mult: f64 = clamp_non_neg(1.0 + loc.ar_pct / 100.0)
+        let ev_mult: f64 = clamp_non_neg(1.0 + loc.ev_pct / 100.0)
+        let es_mult: f64 = clamp_non_neg(1.0 + loc.es_pct / 100.0)
+        local_out.armour = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_armour + loc.ar_flat) * ar_mult * q_mult, 1i32)
+        local_out.evasion = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_evasion + loc.ev_flat) * ev_mult * q_mult, 1i32)
+        local_out.es = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_es + loc.es_flat) * es_mult * q_mult, 1i32)
+        let blk: f64 = base.base_block
+        if is_shield_class(base.item_class) && loc.block_pct != 0.0 {
+            blk = sebbuild.poe_types.floor_f64(base.base_block * clamp_non_neg(1.0 + loc.block_pct / 100.0) + 0.5)
+        }
+        local_out.block_pct = blk
+        local_out.ms_pen = base.base_ms_pen
+    }
+    local_out.spirit = glob[sebbuild.poe_types.STAT_SPIRIT.to_u64()] + loc.spirit_flat
+
+    if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
+        let mps: f64 = 185.0 * 0.25 * q_mult / 2.0
+        apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
+    }
+
+    // W07 FIX: preserve non-derived global stats (any stat ID that was non-zero before finalize
+    // and is still zero after parsing lines/implicits/augments) so bonded/re-finalize NEVER drops them!
+    for pd in preserved_globals {
+        let idx = pd.id.to_u64()
+        if idx < glob.len() && glob[idx] == 0.0 && pd.val != 0.0 && std.f64.is_finite(pd.val) {
+            glob[idx] = pd.val
+        }
+    }
+
+    item.local = local_out
+    item.global_stats = collect_stat_deltas_from_dense(glob.view_of())
+    item.clone()
+}
+
+// ---------------------------------------------------------------------------
+// Public: aggregate_loadout
+// Dense StatBlock aggregation with Weapon Set selection, Kalandra's Touch
+// reflection, Limited-to-1 augment limit_id enforcement, bonded preservation,
+// and lead_me_through_grace Spirit stripping.
+// ---------------------------------------------------------------------------
+fn slot_is_weapon_set(slot: sebbuild.poe_types.ItemSlot, ws: u8) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 => ws == 1u8,
+        .Weapon2 | .Offhand2 => ws == 2u8,
+        .Weapon3 | .Offhand3 => ws == 3u8,
+        _ => true,
+    }
+}
+
+fn slot_is_any_weapon_slot(slot: sebbuild.poe_types.ItemSlot) -> bool {
+    match slot {
+        .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => true,
+        _ => false,
+    }
+}
+
+fn weapon_slot_dps(loc: sebbuild.poe_types.LocalItemStats) -> (f64, f64, f64) {
+    let pdps: f64 = 0.5 * (loc.phys_min + loc.phys_max) * loc.aps
+    let edps: f64 = 0.5 * (loc.cold_min + loc.cold_max + loc.fire_min + loc.fire_max + loc.light_min + loc.light_max) * loc.aps
+    let cdps: f64 = 0.5 * (loc.chaos_min + loc.chaos_max) * loc.aps
+    (pdps, edps, cdps)
+}
+
+pub fn aggregate_loadout(
+    db: ItemDatabase,
+    items: [sebbuild.poe_types.LiteralItem],
+    ws: u8,
+    lead_me_through_grace: bool,
+    giants_blood: bool,
+    weapon_attr_red_pct: f64,
+    enforce_limited_augments: bool,
+    can_use_bonded: bool,
+) -> LoadoutSummary fails { ItemError } {
+    // Determine active weapon set (fall back to WS1 if requested set has no weapons)
+    let has_pref_ws = false
+    for it in items {
+        if slot_is_any_weapon_slot(it.slot) && slot_is_weapon_set(it.slot, ws) {
+            has_pref_ws = true
+        }
+    }
+    let eff_ws: u8 = if has_pref_ws { ws } else { 1u8 }
+
+    // Enforce Limited-to-1 augments by interned limit_id and augment name
+    if enforce_limited_augments {
+        let seen_limit_ids = std.Map.new<u16, i32>()
+        for it in items {
+            if !slot_is_weapon_set(it.slot, eff_ws) {
+                continue
+            }
+            for i in 0u64..it.augments.len() {
+                let ak = it.augments[i]
+                if is_unobtainable_augment(ak) {
+                    fail item_err("${it.name}: augment '${ak}' is unobtainable in PoE2 1.0+")
+                }
+                let aid_opt: Option<u16> = if i < it.augment_ids.len() && it.augment_ids[i].to_u64() < db.augments.len() {
+                    .Some(it.augment_ids[i])
+                } else {
+                    db.find_augment_for_key(ak)
+                }
+                match aid_opt {
+                    .Some(aid) => {
+                        let ad = db.augments[aid.to_u64()]
+                        if ad.limit > 0i32 && ad.limit_id != 0u16 {
+                            let cur = seen_limit_ids.lookup(ad.limit_id) ?? 0i32
+                            let nxt = cur + 1i32
+                            if nxt > ad.limit {
+                                fail item_err("Limited augment exceeded for limit_id '${ad.limit_id_name}' (max ${ad.limit})")
+                            }
+                            seen_limit_ids.insert(ad.limit_id, nxt)
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+    }
+
+    // Locate opposite ring for Kalandra's Touch reflection
+    let ring1_idx: i32 = -1i32
+    let ring2_idx: i32 = -1i32
+    for i in 0u64..items.len() {
+        let it = items[i]
+        if it.slot == .Ring1 { ring1_idx = i.to_i32() }
+        else if it.slot == .Ring2 { ring2_idx = i.to_i32() }
+    }
+
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let total_flags = 0u64
+    let stripped_spirit: f64 = 0.0
+    let tot_ar: f64 = 0.0
+    let tot_ev: f64 = 0.0
+    let tot_es: f64 = 0.0
+    let tot_ms_pen: f64 = 0.0
+    let body_ar: f64 = 0.0
+    let body_ev: f64 = 0.0
+    let body_es: f64 = 0.0
+    let helm_es: f64 = 0.0
+    let shield_blk: f64 = 0.0
+    let req_lv = 0i32
+    let req_str = 0i32
+    let req_dex = 0i32
+    let req_int = 0i32
+
+    let w_bases = Vec.new<str>()
+    let w_pmin: f64 = 0.0
+    let w_pmax: f64 = 0.0
+    let w_cmin: f64 = 0.0
+    let w_cmax: f64 = 0.0
+    let w_fmin: f64 = 0.0
+    let w_fmax: f64 = 0.0
+    let w_lmin: f64 = 0.0
+    let w_lmax: f64 = 0.0
+    let w_chmin: f64 = 0.0
+    let w_chmax: f64 = 0.0
+    let w_aps: f64 = 0.0
+    let w_crit: f64 = 0.0
+    let w_pdps: f64 = 0.0
+    let w_edps: f64 = 0.0
+    let w_cdps: f64 = 0.0
+    let martial_w_count = 0i32
+    let active_w_count = 0i32
+
+    for i in 0u64..items.len() {
+        let raw_it = items[i]
+        if !slot_is_weapon_set(raw_it.slot, eff_ws) {
+            continue
+        }
+        // Apply bonded modifiers cleanly via finalize_item (preserving non-derived globals!)
+        let it_flags = detect_unique_flags_from_name(raw_it.name)
+        for ln in item_all_explicit_lines(raw_it) {
+            it_flags = it_flags | detect_item_flags_from_line(ln)
+        }
+        let needs_refinalize = (can_use_bonded || (it_flags & FLAG_USE_BONDED_MODS) != 0u64) &&
+                               raw_it.augments.len() > 0u64 && !raw_it.bonded_applied
+        let it = if needs_refinalize {
+            let tmp_it = raw_it.clone()
+            finalize_item(db, mut tmp_it, raw_it.req_lv, true)?
+        } else {
+            raw_it.clone()
+        }
+
+        let base_opt = db.find_base(it.base_name)
+        let cls = match base_opt {
+            .Some(bid) => db.bases[bid.to_u64()].item_class,
+            .None => "",
+        }
+
+        // Requirements
+        let s_req = it.req_str
+        let d_req = it.req_dex
+        let i_req = it.req_int
+        if is_martial_weapon_class(cls) {
+            martial_w_count = martial_w_count + 1i32
+            let mult: f64 = if giants_blood { 3.0 } else { 1.0 }
+            let scale: f64 = clamp_non_neg(1.0 - weapon_attr_red_pct / 100.0)
+            s_req = sebbuild.poe_types.floor_f64(s_req.to_f64() * mult * scale).to_i32()
+            d_req = sebbuild.poe_types.floor_f64(d_req.to_f64() * mult * scale).to_i32()
+            i_req = sebbuild.poe_types.floor_f64(i_req.to_f64() * mult * scale).to_i32()
+        }
+        if it.req_lv > req_lv { req_lv = it.req_lv }
+        if s_req > req_str { req_str = s_req }
+        if d_req > req_dex { req_dex = d_req }
+        if i_req > req_int { req_int = i_req }
+
+        // Active weapons
+        if is_weapon_class(cls) && slot_is_any_weapon_slot(it.slot) {
+            active_w_count = active_w_count + 1i32
+            w_bases.push(it.base_name.clone())
+            w_pmin = w_pmin + it.local.phys_min
+            w_pmax = w_pmax + it.local.phys_max
+            w_cmin = w_cmin + it.local.cold_min
+            w_cmax = w_cmax + it.local.cold_max
+            w_fmin = w_fmin + it.local.fire_min
+            w_fmax = w_fmax + it.local.fire_max
+            w_lmin = w_lmin + it.local.light_min
+            w_lmax = w_lmax + it.local.light_max
+            w_chmin = w_chmin + it.local.chaos_min
+            w_chmax = w_chmax + it.local.chaos_max
+            w_aps = w_aps + it.local.aps
+            w_crit = w_crit + it.local.crit_pct
+            let (pd, ed, cd) = weapon_slot_dps(it.local)
+            w_pdps = w_pdps + pd
+            w_edps = w_edps + ed
+            w_cdps = w_cdps + cd
+        }
+
+        // Armour totals
+        if is_armour_class(cls) {
+            tot_ar = tot_ar + it.local.armour
+            tot_ev = tot_ev + it.local.evasion
+            tot_es = tot_es + it.local.es
+            tot_ms_pen = tot_ms_pen + it.local.ms_pen
+            if it.slot == .Body {
+                body_ar = it.local.armour
+                body_ev = it.local.evasion
+                body_es = it.local.es
+            } else if it.slot == .Helmet {
+                helm_es = it.local.es
+            } else if is_shield_class(cls) {
+                shield_blk = it.local.block_pct
+            }
+        }
+
+        // Merge item global_stats with explicit StatMergeMode (+ Spirit stripping for lead_me_through_grace)
+        total_flags = total_flags | it_flags
+        for d in it.global_stats {
+            if d.id == sebbuild.poe_types.STAT_SPIRIT && lead_me_through_grace {
+                stripped_spirit = stripped_spirit + d.val
+                continue
+            }
+            apply_stat_merge(mut sb.vals, d.id, d.val, stat_merge_mode(d.id))
+        }
+
+        // Kalandra's Touch dynamic opposite-ring reflection
+        if (it_flags & FLAG_KALANDRAS_TOUCH) != 0u64 {
+            let opp_idx = if it.slot == .Ring2 { ring1_idx } else if it.slot == .Ring1 { ring2_idx } else { -1i32 }
+            if opp_idx >= 0i32 && opp_idx.to_u64() < items.len() {
+                let opp = items[opp_idx.to_u64()]
+                if (detect_unique_flags_from_name(opp.name) & FLAG_KALANDRAS_TOUCH) == 0u64 {
+                    for d in opp.global_stats {
+                        if d.id == sebbuild.poe_types.STAT_SPIRIT && lead_me_through_grace {
+                            stripped_spirit = stripped_spirit + d.val
+                            continue
+                        }
+                        apply_stat_merge(mut sb.vals, d.id, d.val, stat_merge_mode(d.id))
+                    }
+                }
+            }
+        }
+    }
+
+    let nw: f64 = if active_w_count > 0i32 { active_w_count.to_f64() } else { 1.0 }
+    let avg_aps: f64 = if active_w_count > 0i32 { sebbuild.poe_types.lua_round_dec(w_aps / nw, 3i32) } else { 1.0 }
+    let avg_crit: f64 = if active_w_count > 0i32 { sebbuild.poe_types.lua_round_dec(w_crit / nw, 2i32) } else { 5.0 }
+    let avg_pdps: f64 = sebbuild.poe_types.lua_round_dec(w_pdps / nw, 1i32)
+    let avg_edps: f64 = sebbuild.poe_types.lua_round_dec(w_edps / nw, 1i32)
+    let avg_cdps: f64 = sebbuild.poe_types.lua_round_dec(w_cdps / nw, 1i32)
+
+    LoadoutSummary {
+        weapon_set: eff_ws,
+        is_dual_wield: martial_w_count >= 2i32,
+        weapon_bases: w_bases,
+        weapon_phys_min: sebbuild.poe_types.lua_round_dec(w_pmin / nw, 1i32),
+        weapon_phys_max: sebbuild.poe_types.lua_round_dec(w_pmax / nw, 1i32),
+        weapon_cold_min: sebbuild.poe_types.lua_round_dec(w_cmin / nw, 1i32),
+        weapon_cold_max: sebbuild.poe_types.lua_round_dec(w_cmax / nw, 1i32),
+        weapon_fire_min: sebbuild.poe_types.lua_round_dec(w_fmin / nw, 1i32),
+        weapon_fire_max: sebbuild.poe_types.lua_round_dec(w_fmax / nw, 1i32),
+        weapon_light_min: sebbuild.poe_types.lua_round_dec(w_lmin / nw, 1i32),
+        weapon_light_max: sebbuild.poe_types.lua_round_dec(w_lmax / nw, 1i32),
+        weapon_chaos_min: sebbuild.poe_types.lua_round_dec(w_chmin / nw, 1i32),
+        weapon_chaos_max: sebbuild.poe_types.lua_round_dec(w_chmax / nw, 1i32),
+        weapon_aps: avg_aps,
+        weapon_crit: avg_crit,
+        weapon_pdps: avg_pdps,
+        weapon_edps: avg_edps,
+        weapon_cdps: avg_cdps,
+        weapon_total_dps: sebbuild.poe_types.lua_round_dec(avg_pdps + avg_edps + avg_cdps, 1i32),
+        glob_phys_min: sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN),
+        glob_phys_max: sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX),
+        glob_cold_min: sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN),
+        glob_cold_max: sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX),
+        glob_fire_min: sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN),
+        glob_fire_max: sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX),
+        glob_light_min: sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN),
+        glob_light_max: sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX),
+        glob_chaos_min: sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN),
+        glob_chaos_max: sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX),
+        gear_local_armour: sebbuild.poe_types.lua_round_dec(tot_ar, 1i32),
+        gear_local_evasion: sebbuild.poe_types.lua_round_dec(tot_ev, 1i32),
+        gear_local_es: sebbuild.poe_types.lua_round_dec(tot_es, 1i32),
+        body_local_armour: sebbuild.poe_types.lua_round_dec(body_ar, 1i32),
+        body_local_evasion: sebbuild.poe_types.lua_round_dec(body_ev, 1i32),
+        body_local_es: sebbuild.poe_types.lua_round_dec(body_es, 1i32),
+        helm_local_es: sebbuild.poe_types.lua_round_dec(helm_es, 1i32),
+        shield_block: sebbuild.poe_types.lua_round_dec(shield_blk, 1i32),
+        gear_ms_pen: sebbuild.poe_types.lua_round_dec(tot_ms_pen, 1i32),
+        req_lv: req_lv,
+        req_str: req_str,
+        req_dex: req_dex,
+        req_int: req_int,
+        equipment_spirit: sebbuild.poe_types.lua_round_dec(sb.get(sebbuild.poe_types.STAT_SPIRIT), 1i32),
+        stripped_equipment_spirit: sebbuild.poe_types.lua_round_dec(stripped_spirit, 1i32),
+        cannot_be_blinded: (total_flags & FLAG_CANNOT_BE_BLINDED) != 0u64,
+        inevitable_attack_crits: (total_flags & FLAG_INEVITABLE_ATTACK_CRITS) != 0u64 ||
+                                 sb.get(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) > 0.0,
+        phys_taken_as_fire_pct: sb.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE),
+        soul_tether: (total_flags & FLAG_SOUL_TETHER) != 0u64 || sb.get(sebbuild.poe_types.STAT_SOUL_TETHER) > 0.0,
+        blood_magic: (total_flags & FLAG_BLOOD_MAGIC) != 0u64,
+        blood_price_pct: sb.get(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT),
+        crit_ignores_ele_res: (total_flags & FLAG_CRIT_IGNORES_ELE_RES) != 0u64 ||
+                              sb.get(sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES) > 0.0,
+        laviangas_spirits_base_mps: sb.get(sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS),
+        flags: total_flags,
+        stats: sb,
+    }
+}

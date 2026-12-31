@@ -1,0 +1,364 @@
+// Comprehensive tests for sebbuild.poe_items loading real ../../data/poe2db_1.0/.
+namespace sebbuild.poe_items
+
+const TEST_POE2DB_DIR: str = "../../data/poe2db_1.0"
+
+test "data_loader loads real bases, augments, 61 mod tables, and special mods" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // 1. bases_1.0.json exact count = 1,823
+    assert db.bases.len() == 1823u64
+    let gs_id = db.find_base("Greatsword") ?? 65535u16
+    assert gs_id != 65535u16
+    let gs = db.bases[gs_id.to_u64()]
+    assert gs.item_class == "Two Hand Swords"
+    assert gs.phys_min > 0.0
+    assert gs.phys_max > gs.phys_min
+
+    let ab_id = db.find_base("Abyssal Cuirass") ?? 65535u16
+    assert ab_id != 65535u16
+    assert db.bases[ab_id.to_u64()].base_armour > 0.0
+
+    // 2. augments_1.0.json exact unique count = 318 + interned limit IDs
+    assert db.unique_augment_count == 318u64
+    assert db.augments.len() >= 318u64
+    assert db.limit_id_by_name.contains_str("AldursLegacyLimit1")
+    assert db.limit_id_by_name.contains_str("AncientAugment")
+
+    // 3. mods_json/*.json exact 61 files and 8,500 raw rows (all gen 1/2)
+    assert db.mod_tables.len() == 61u64
+    assert db.total_affix_rows == 8500u64
+
+    // Verify affix_tier precomputation (T1 = highest level) on Two_Hand_Swords Merciless
+    let ths_id = db.mod_table_by_name.lookup_str("Two_Hand_Swords") ?? 65535u16
+    assert ths_id != 65535u16
+    let ths_tbl = db.mod_tables[ths_id.to_u64()]
+    let found_t1 = false
+    for r in ths_tbl.rows {
+        if r.affix_tier == 1i32 && r.family_ids.len() > 0u64 && r.tag_mask != 0u64 {
+            found_t1 = true
+            break
+        }
+    }
+    assert found_t1
+
+    // Verify Belts.Lush decimal range preservation (0.3—0.35)
+    let belt_id = db.mod_table_by_name.lookup_str("Belts") ?? 65535u16
+    assert belt_id != 65535u16
+    let belt_tbl = db.mod_tables[belt_id.to_u64()]
+    let lush_idx = belt_tbl.by_name.lookup_str("Lush") ?? 999999u32
+    assert lush_idx != 999999u32
+    let lush = belt_tbl.rows[lush_idx.to_u64()]
+    assert lush.range_lo.len() == 1u64
+    assert std.f64.abs(lush.range_lo[0] - 0.3) < 1e-6
+    assert std.f64.abs(lush.range_hi[0] - 0.35) < 1e-6
+
+    // 4. special_mods_1.0.json exact counts across all 8 sections
+    assert db.special_mods.desecrated_mods.len() == 297u64
+    assert db.special_mods.desecrated_jewel_mods.len() == 146u64
+    assert db.special_mods.corrupted_implicits.len() == 127u64
+    assert db.special_mods.upgraded_corrupted_implicits.len() == 111u64
+    assert db.special_mods.essences.len() == 82u64
+    assert db.special_mods.flask_mods.len() == 78u64
+    assert db.special_mods.charm_mods.len() == 51u64
+    assert db.special_mods.jewel_mods.len() == 398u64
+}
+
+test "mod_parser handles local/global, unified extra_*, decimal formatting, and families" {
+    // Local vs global flat & % damage
+    let w_flat = parse_mod_line_tuples("Adds 10 to 20 Fire Damage", true, false)
+    assert w_flat.len() == 2u64
+    let (loc0, id0, v0) = w_flat[0]
+    assert loc0 && id0 == LOCAL_STAT_FIRE_MIN && v0 == 10.0
+
+    let g_flat = parse_mod_line_tuples("Adds 10 to 20 Fire Damage to Attacks", true, false)
+    assert g_flat.len() == 2u64
+    let (gloc, gid, gv) = g_flat[0]
+    assert !gloc && gid == sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN && gv == 10.0
+
+    // Unified extra_* stat IDs
+    let extra_all = parse_mod_line_tuples("Gain 5% of Damage as Extra Damage of all Elements", true, false)
+    assert extra_all.len() == 3u64
+    let (_, e0, ev0) = extra_all[0]
+    let (_, e1, _) = extra_all[1]
+    let (_, e2, _) = extra_all[2]
+    assert e0 == sebbuild.poe_types.STAT_EXTRA_FIRE_ALL && ev0 == 5.0
+    assert e1 == sebbuild.poe_types.STAT_EXTRA_COLD_ALL
+    assert e2 == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL
+
+    let extra_chaos = parse_mod_line_tuples("Gain 13% of Damage as Extra Chaos Damage", true, false)
+    assert extra_chaos.len() == 1u64
+    let (_, ec_id, ec_v) = extra_chaos[0]
+    assert ec_id == sebbuild.poe_types.STAT_EXTRA_CHAOS && ec_v == 13.0
+
+    // Decimal formatting preserves precision
+    assert format_mod_value(0.35) == "0.35"
+    assert format_mod_value(0.3) == "0.3"
+    assert format_mod_value(12.0) == "12"
+
+    // Canonical mod family aliasing
+    assert canonicalize_mod_family("LocalIncreasedAttackSpeed") == "IncreasedAttackSpeed"
+    assert canonicalize_mod_family("GlobalSkillGemLevel") == "IncreaseSocketedGemLevel"
+    assert canonicalize_mod_family("GlobalIncreaseMeleeSkillGemLevelWeapon") == "IncreaseSocketedGemLevel"
+
+    // Explicit StatMergeMode
+    assert stat_merge_mode(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) == .FlagOr
+    assert stat_merge_mode(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) == .Max
+    assert stat_merge_mode(sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT) == .Min
+    assert stat_merge_mode(sebbuild.poe_types.STAT_FIRE_RES) == .Add
+}
+
+test "finalize_item weapon/armour math, negative clamp, and bonded preservation" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Weapon: Greatsword with +100% phys, +20% quality, +10% AS, and +10-20 Fire
+    let gs_id = db.find_base("Greatsword") ?? 0u16
+    let gs_base = db.bases[gs_id.to_u64()]
+    let wep = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Test Sword",
+        base_name: "Greatsword",
+        ilvl: 82i32,
+        quality: 20i32,
+        unique_lines: [
+            "100% increased Physical Damage",
+            "Adds 10 to 20 Fire Damage",
+            "10% increased Attack Speed",
+        ],
+    }
+    let fin_w = finalize_item(db, mut wep, 0i32, false)?
+    let exp_pmin: f64 = sebbuild.poe_types.lua_round_dec(gs_base.phys_min * 2.0 * 1.2, 1i32)
+    let exp_pmax: f64 = sebbuild.poe_types.lua_round_dec(gs_base.phys_max * 2.0 * 1.2, 1i32)
+    assert std.f64.abs(fin_w.local.phys_min - exp_pmin) < 0.2
+    assert std.f64.abs(fin_w.local.phys_max - exp_pmax) < 0.2
+    assert fin_w.local.fire_min == 10.0
+    assert fin_w.local.fire_max == 20.0
+    assert std.f64.abs(fin_w.local.aps - sebbuild.poe_types.lua_round_dec(gs_base.base_aps * 1.1, 3i32)) < 0.002
+
+    // W07 FIX: negative local % multiplier clamped to >= 0.0 (never negative damage/armour!)
+    let neg_w = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Unique,
+        name: "Broken Sword",
+        base_name: "Greatsword",
+        ilvl: 82i32,
+        quality: 0i32,
+        unique_lines: [
+            "150% reduced Physical Damage",
+            "150% reduced Attack Speed",
+        ],
+    }
+    let fin_neg_w = finalize_item(db, mut neg_w, 0i32, false)?
+    assert fin_neg_w.local.phys_min == 0.0
+    assert fin_neg_w.local.phys_max == 0.0
+    assert fin_neg_w.local.aps == 0.0
+
+    let neg_a = sebbuild.poe_types.LiteralItem {
+        slot: .Body,
+        rarity: .Unique,
+        name: "Crumbling Plate",
+        base_name: "Abyssal Cuirass",
+        ilvl: 82i32,
+        quality: 0i32,
+        unique_lines: ["200% reduced Armour"],
+    }
+    let fin_neg_a = finalize_item(db, mut neg_a, 0i32, false)?
+    assert fin_neg_a.local.armour == 0.0
+
+    // W07 FIX: bonded augment preserves non-derived global stats!
+    let bonded_w = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Bonded Test Sword",
+        base_name: "Greatsword",
+        ilvl: 82i32,
+        quality: 20i32,
+        augments: ["Desert Rune"],
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 42.0 }],
+    }
+    let fin_b = finalize_item(db, mut bonded_w, 0i32, true)?
+    assert fin_b.bonded_applied
+    let kept_rarity: f64 = 0.0
+    let got_ignite_mag: f64 = 0.0
+    for d in fin_b.global_stats {
+        if d.id == sebbuild.poe_types.STAT_ITEM_RARITY { kept_rarity = d.val }
+        if d.id == sebbuild.poe_types.STAT_IGNITE_MAG_INC { got_ignite_mag = d.val }
+    }
+    assert kept_rarity == 42.0
+    assert got_ignite_mag == 30.0
+
+    // Unobtainable PoE2 1.0 augment rejected
+    let bad_aug = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1,
+        rarity: .Rare,
+        name: "Illegal Sword",
+        base_name: "Greatsword",
+        ilvl: 82i32,
+        quality: 20i32,
+        augments: ["Vision Rune"],
+    }
+    let rejected = false
+    try {
+        let _ = finalize_item(db, mut bad_aug, 0i32, false)?
+    } catch {
+        ItemError => { rejected = true }
+    }
+    assert rejected
+}
+
+test "aggregate_loadout handles Spirit stripping, Kalandra reflection, and StatMergeMode" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    let ring1_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Unique,
+        name: "Test Ring",
+        base_name: "Prismatic Ring",
+        ilvl: 82i32,
+        quality: 0i32,
+        implicit_lines_override: ["+9% to all Elemental Resistances"],
+        unique_lines: [
+            "+40% to Fire Resistance",
+            "+30 to Spirit",
+        ],
+    }
+    let ring1 = finalize_item(db, mut ring1_raw, 0i32, false)?
+
+    let ring2_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Ring2,
+        rarity: .Unique,
+        name: "Kalandra's Touch",
+        base_name: "Ring",
+        ilvl: 82i32,
+        quality: 0i32,
+        unique_lines: ["Reflects your other Ring"],
+    }
+    let ring2 = finalize_item(db, mut ring2_raw, 0i32, false)?
+
+    let helmet_raw = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Unique,
+        name: "Test Blood Helm",
+        base_name: "Imperial Greathelm",
+        ilvl: 82i32,
+        quality: 20i32,
+        unique_lines: ["Inevitable Attack Critical Hits"],
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, val: 18.0 }],
+    }
+    let helmet = finalize_item(db, mut helmet_raw, 0i32, false)?
+
+    let items: Vec<sebbuild.poe_types.LiteralItem> = [ring1, ring2, helmet]
+
+    // Without lead_me_through_grace: Ring1 Spirit + Kalandra reflected Spirit = 60
+    let sum_normal = aggregate_loadout(db, items.view_of(), 1u8, false, false, 0.0, true, false)?
+    assert std.f64.abs(sum_normal.equipment_spirit - 60.0) < 0.1
+    assert sum_normal.stripped_equipment_spirit == 0.0
+    assert sum_normal.inevitable_attack_crits
+    assert std.f64.abs(sum_normal.blood_price_pct - 18.0) < 0.1
+    // Fire res = (9 implicit + 40 explicit) * 2 (reflected) = 98
+    assert std.f64.abs(sum_normal.stats.get(sebbuild.poe_types.STAT_FIRE_RES) - 98.0) < 0.1
+
+    // With lead_me_through_grace=true: all 60 equipment Spirit is stripped!
+    let sum_lmg = aggregate_loadout(db, items.view_of(), 1u8, true, false, 0.0, true, false)?
+    assert sum_lmg.equipment_spirit == 0.0
+    assert std.f64.abs(sum_lmg.stripped_equipment_spirit - 60.0) < 0.1
+}
+
+test "roll_policy gates, clamping, Belts.Lush decimal step, exclusivity, and UniqueRoll" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+
+    // Constants
+    assert campaign_act_max_area_level(1i32) == .Some(15i32)
+    assert campaign_act_max_area_level(6i32) == .Some(64i32)
+    assert campaign_act_max_area_level(7i32) == .None
+    assert rare_max_t1(.Late) == 0i32
+    assert rare_max_t1(.Chase) == 2i32
+    assert rare_roll_frac(.Early) == .Some(0.55)
+    assert rare_roll_frac(.Chase) == .None
+    assert stage_generic_rare_attr_budget(1i32, .Campaign) == .Some(0i32)
+    assert stage_generic_rare_attr_budget(8i32, .Mid) == .Some(65i32)
+    assert stage_generic_rare_attr_budget(8i32, .Late) == .None
+
+    let pol_early = tier_rare_policy(.Early)
+    assert pol_early.generic_only && pol_early.allow_non_weapon_ele_res && !pol_early.allow_chaos_res
+    let pol_camp = tier_rare_policy(.Campaign)
+    assert !pol_camp.allow_non_weapon_ele_res
+
+    // Decimal precision clamping on Belts.Lush (0.3-0.35 -> step 0.01, 6 values)
+    let clamped_lush = clamp_rare_affix_values("Flasks gain (0.3—0.35) charges per Second", [0.35], .Early)
+    assert clamped_lush.len() == 1u64
+    assert clamped_lush[0] <= 0.3 + 0.05 * 0.55 + 1e-6
+    assert clamped_lush[0] >= 0.3 - 1e-6
+
+    // Integer clamping on Early (cap 0.55: 10..20 -> floor(15.5) = 15)
+    let clamped_int = clamp_rare_affix_values("+(10—20) to maximum Life", [20.0], .Early)
+    assert std.f64.abs(clamped_int[0] - 15.0) < 1e-6
+
+    // Attribute counting
+    let (sp, dp, ip, tp) = count_rare_explicit_attr_points(["+10 to Strength", "+5 to all Attributes"])
+    assert sp == 15i32 && dp == 5i32 && ip == 5i32 && tp == 25i32
+
+    // Rare policy validation
+    let bad_camp = validate_rare_item_policy(
+        .Campaign, .Ring1, "Test Ring", ["+20% to Fire Resistance"], [3i32], false, 1i32
+    )
+    assert bad_camp.len() > 0u64
+
+    let ok_early = validate_rare_item_policy(
+        .Early, .Boots, "Test Boots", ["+40 to maximum Life", "20% increased Movement Speed"], [3i32, 3i32], false, 7i32
+    )
+    assert ok_early.len() == 0u64
+
+    // Affix family exclusivity (cross-source canonical alias collision!)
+    let a1 = sebbuild.poe_types.ValidatedAffix {
+        table: "Two_Hand_Swords", mod_name: "of Skill", is_prefix: false, level: 10i32,
+        families: ["IncreasedAttackSpeed"], values: [10.0], text: "10% increased Attack Speed",
+    }
+    let a2 = sebbuild.poe_types.ValidatedAffix {
+        table: "Two_Hand_Swords", mod_name: "Essence Speed", is_prefix: false, level: 50i32,
+        families: ["LocalIncreasedAttackSpeed"], values: [15.0], text: "15% increased Attack Speed",
+    }
+    let fam_errs = validate_affix_family_exclusivity(db, [a1, a2])
+    assert fam_errs.len() >= 1u64
+
+    // UniqueRoll.is_two_value fix verification
+    let two_val = UniqueRoll.new(3.0, 2.0, 3.0)
+    assert two_val.is_two_value()
+    let six_val = UniqueRoll.new(2.5, 2.0, 2.5)
+    assert !six_val.is_two_value()
+    assert six_val.possible_values() == 6i64
+
+    // All-max multi-roll rejection + two-value exemption
+    let r_errs = validate_unique_rolls(
+        "Test Unique",
+        ["r1", "r2"],
+        [UniqueRoll.new(50.0, 30.0, 50.0), UniqueRoll.new(50.0, 30.0, 50.0)],
+        .Chase,
+    )
+    assert r_errs.len() >= 1u64
+
+    // Lavianga's lower-is-better roll
+    let lav = UniqueRoll.penalty(70.0, 70.0, 80.0)
+    assert lav.is_best()
+
+    // Variant policy checks
+    let var_errs = validate_unique_variant_policy(
+        .Late, "Test Unique", .Some(5.0), "normal", true, false, 1i32, [0.5]
+    )
+    assert var_errs.len() >= 1u64
+    let var_ok = validate_unique_variant_policy(
+        .Late, "Test Unique", .Some(10.0), "normal", false, true, 1i32, [0.6]
+    )
+    assert var_ok.len() == 0u64
+
+    // Desecrated, Essence, Corruption, Sanctification, Flask/Charm, Forgemark checks
+    assert validate_essence_policy(.Campaign, "lesser").len() > 0u64
+    assert validate_essence_policy(.Early, "lesser").len() == 0u64
+    assert validate_essence_policy(.Early, "greater").len() > 0u64
+    assert validate_corruption_policy(.Late, "Charms", true, false, []).len() > 0u64
+    assert validate_sanctification_policy(.Late, false, true).len() > 0u64
+    assert validate_sanctification_policy(.Chase, true, true).len() > 0u64
+    assert validate_flask_charm_policy("Charms", [], 10i32).len() > 0u64
+    assert validate_forgemark_policy(.Late, "Crimson Iron", 70i32, false, 0i32).len() > 0u64
+}

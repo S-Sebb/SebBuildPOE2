@@ -1,0 +1,269 @@
+// Comprehensive unit tests for sebbuild.poe_validators.
+namespace sebbuild.poe_validators
+
+priv fn make_test_csr(
+    n: i32,
+    root_idx: i32,
+    adj_off: Vec<i32>,
+    adj_dst: Vec<i32>,
+    flags: Vec<u8>,
+    unlock_node: Vec<i32>,
+    unlock_off: Vec<i32>,
+    unlock_req: Vec<i32>,
+) -> sebbuild.poe_types.TreeGraphCSR {
+    sebbuild.poe_types.TreeGraphCSR {
+        n: n,
+        root_idx: root_idx,
+        adj_off: adj_off.clone(),
+        adj_dst: adj_dst.clone(),
+        raw_ids: Vec.filled<i32>(n.to_u64(), 0i32),
+        flags: flags.clone(),
+        xs: Vec.filled<f64>(n.to_u64(), 0.0),
+        ys: Vec.filled<f64>(n.to_u64(), 0.0),
+        unlock_node: unlock_node.clone(),
+        unlock_off: unlock_off.clone(),
+        unlock_req: unlock_req.clone(),
+        stat_off: Vec.filled<i32>((n + 1i32).to_u64(), 0i32),
+        stat_ids: Vec.new<u16>(),
+        stat_vals: Vec.new<f64>(),
+        names: Vec.new<str>(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 1. Circular self-equip & attribute requirements tests
+// ---------------------------------------------------------------------------
+
+test "attr_equip detects 2-item circular self-equip loop" {
+    let base = AttributeTriple.from_ints(20i32, 20i32, 20i32)
+    let gear = [
+        GearAttributeSpec { slot: "Ring1", name: "LoopA", req_str: 50i32, grant_str: 30i32, weapon_sets_mask: 3u8 },
+        GearAttributeSpec { slot: "Ring2", name: "LoopB", req_str: 50i32, grant_str: 30i32, weapon_sets_mask: 3u8 },
+    ]
+    let stuck = find_unequippable_item_indices(base, gear, 0.0, 0.0, 0.0)
+    assert stuck.len() == 2u64
+}
+
+test "attr_equip allows valid equip chain and mixed-sign DFS order" {
+    // Base 50 Str. Item A needs 50, grants +30. Item B needs 70, grants -10.
+    // Equip A first (50->80), then B (80->70): full gear has 70 Str >= 70, legal!
+    let base = AttributeTriple.from_ints(50i32, 10i32, 10i32)
+    let gear = [
+        GearAttributeSpec { slot: "Helmet", name: "MinusB", req_str: 70i32, grant_str: -10i32, weapon_sets_mask: 1u8 },
+        GearAttributeSpec { slot: "Belt", name: "PlusA", req_str: 50i32, grant_str: 30i32, weapon_sets_mask: 1u8 },
+    ]
+    let stuck = find_unequippable_item_indices(base, gear, 0.0, 0.0, 0.0)
+    assert stuck.len() == 0u64
+
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let empty_sg: [SupportGemRequirement; 0] = []
+    let errs = validate_attribute_requirements(base, gear, empty_ag, empty_sg, [1u8], 0.0, 0.0, 0.0)
+    assert errs.len() == 0u64
+}
+
+test "attr_equip checks float scaling boundary and +5 cumulative support req" {
+    let raw = AttributeTriple.from_ints(100i32, 50i32, 10i32)
+    let scaled = scale_attrs(raw, 10.0, 0.0, 0.0)
+    assert scaled.strength == 110.0
+    assert scaled.dexterity == 50.0
+
+    let empty_g: [GearAttributeSpec; 0] = []
+    let empty_ag: [ActiveGemRequirement; 0] = []
+    let sups = [
+        SupportGemRequirement { name: "S1", color: "B", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "S2", color: "blue", weapon_sets_mask: 1u8 },
+        SupportGemRequirement { name: "S3", color: "int", weapon_sets_mask: 1u8 },
+    ]
+    // 3 blue supports -> requires 15 Int, base has 10 -> error!
+    let errs = validate_attribute_requirements(raw, empty_g, empty_ag, sups, [1u8], 0.0, 0.0, 0.0)
+    assert errs.len() == 1u64
+}
+
+// ---------------------------------------------------------------------------
+// 2. Skill slots, Lineage Limit-1, gemFamily, Spirit (LMTG), Limited augments
+// ---------------------------------------------------------------------------
+
+test "skill gem slot budget caps at 9 plus unset rings and skips granted skills" {
+    let skills = Vec.new<SkillSlotEntry>()
+    for i in 0i32..10i32 {
+        skills.push(SkillSlotEntry { name: "S", enabled: true, source: "", is_granted_free: false, weapon_sets_mask: 3u8 })
+    }
+    skills.push(SkillSlotEntry { name: "AscFree", enabled: true, source: "ascendancy", is_granted_free: true, weapon_sets_mask: 3u8 })
+    // 10 active vs 9 base -> error
+    let e1 = validate_skill_gem_slot_budget(skills.view_of(), 0i32, 0i32)
+    assert e1.len() == 1u64
+    // With 1 Unset Ring (cap=10) -> ok
+    let e2 = validate_skill_gem_slot_budget(skills.view_of(), 1i32, 0i32)
+    assert e2.len() == 0u64
+}
+
+test "gem legality enforces Lineage Limit-1 and gemFamily exclusion" {
+    let hosts = [
+        SkillHostSpec {
+            name: "Main",
+            level: 20i32,
+            quality: 20i32,
+            supports: [
+                SupportGemSpec { name: "Brutality II", is_lineage: false },
+                SupportGemSpec { name: "Brutality III", is_lineage: false },
+                SupportGemSpec { name: "Atalui's Bloodletting", is_lineage: true },
+            ],
+            enabled: true,
+        },
+        SkillHostSpec {
+            name: "Second",
+            level: 20i32,
+            quality: 20i32,
+            supports: [
+                SupportGemSpec { name: "Atalui's Bloodletting", is_lineage: true },
+            ],
+            enabled: true,
+        },
+    ]
+    let empty_lin: [str; 0] = []
+    let errs = validate_gem_and_support_legality(hosts, false, empty_lin, 5i32, 1i32)
+    // Expect: 1 gemFamily conflict (brutality) + 1 Lineage Limit-1 violation
+    assert errs.len() == 2u64
+}
+
+test "spirit budget enforces Lead me through Grace blocking equipment and jewel_item" {
+    let hosts = [
+        PersistentSpiritHost { name: "Herald", base_spirit: 30.0, res_mult: 1.0, weapon_sets_mask: 3u8 },
+    ]
+    let sources = [
+        SpiritSource { name: "Campaign", amount: 100.0, kind: .Campaign, weapon_sets_mask: 3u8 },
+        SpiritSource { name: "Against the Darkness", amount: 12.0, kind: .PassiveArea, weapon_sets_mask: 3u8 },
+        SpiritSource { name: "Amulet Spirit", amount: 40.0, kind: .Equipment, weapon_sets_mask: 3u8 },
+        SpiritSource { name: "Jewel Spirit", amount: 10.0, kind: .JewelItem, weapon_sets_mask: 3u8 },
+    ]
+    // LMTG active: rejects equipment + jewel_item (2 errors), keeps campaign + passive_area (112 >= 30)
+    let errs = validate_spirit_budget(hosts, sources, true, [1u8, 2u8])
+    assert errs.len() == 2u64
+}
+
+test "limited augments enforce shared groups and Bejewelled 0 socket cap" {
+    let caps_bej = get_augment_socket_caps("Two Hand Sword", "", 0i32, "Ornate Longsword", false)
+    match caps_bej {
+        .Some(c) => { assert c.0 == 0i32 && c.1 == 0i32 && c.2 == 0i32 }
+        .None => assert false,
+    }
+    let caps_body = get_augment_socket_caps("Body Armour", "", 0i32, "Vaal Cuirass", false)
+    match caps_body {
+        .Some(c) => { assert c.0 == 2i32 && c.1 == 3i32 && c.2 == 4i32 }
+        .None => assert false,
+    }
+    let reg = [
+        AugmentLimitEntry { name: "Ancient A", limit: 1i32, limit_group: "Ancient Augment" },
+        AugmentLimitEntry { name: "Ancient B", limit: 1i32, limit_group: "Ancient Augment" },
+    ]
+    let items = [
+        ItemAugmentSpec { slot: "Body", item_class: "Body Armour", augments: ["Ancient A"], weapon_sets_mask: 3u8 },
+        ItemAugmentSpec { slot: "Helmet", item_class: "Helmet", augments: ["Ancient B"], weapon_sets_mask: 3u8 },
+    ]
+    let errs = validate_limited_augments(items, [1u8], reg)
+    assert errs.len() == 1u64
+}
+
+// ---------------------------------------------------------------------------
+// 3. Stage progression & travel-attr lookahead tie-break fix (W09 Bug #3 & #4)
+// ---------------------------------------------------------------------------
+
+test "stage progression checks unlockConstraints and respec limits" {
+    // 0(root) -- 1 -- 2 (2 requires both 0 and 1)
+    let csr = make_test_csr(
+        3i32, 0i32,
+        [0i32, 1i32, 3i32, 4i32],
+        [1i32, 0i32, 2i32, 1i32],
+        [0u8, 0u8, sebbuild.poe_types.NODE_FLAG_NOTABLE],
+        [2i32], [0i32, 2i32], [0i32, 1i32],
+    )
+    let a1 = StageTreeSnapshot {
+        stage: "Act 1", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32, 2i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(),
+        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+    }
+    let a2 = StageTreeSnapshot {
+        stage: "Act 2", tier: .Campaign,
+        allocated: bitset_from_indices([0i32, 1i32]),
+        disconnected: sebbuild.poe_types.BitSet88.empty(),
+        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
+        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
+    }
+    // Act 1 -> Act 2 removes node 2, violates 0-respec limit!
+    let errs = validate_stage_progression([a1, a2], csr, true, true)
+    assert errs.len() == 1u64
+}
+
+test "travel planner lookahead uses consistent (-need, attr != default_attr) tie-break (W09 Bug #4)" {
+    // Tied need: Str=2, Dex=2, Int=2. With default_attr = Int, must pick Int (not hardcoded Str)!
+    assert pick_attr_by_need_and_default(2i32, 2i32, 2i32, .Int) == .Int
+    assert pick_attr_by_need_and_default(2i32, 2i32, 2i32, .Dex) == .Dex
+    assert pick_attr_by_need_and_default(3i32, 2i32, 2i32, .Int) == .Str
+
+    let s1 = StageTravelInput {
+        stage: "Act 1", tier: .Campaign,
+        travel_nodes: [10i32, 11i32],
+        req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        base_attrs: AttributeTriple.zero(),
+        fixed_attrs: AttributeTriple.zero(),
+    }
+    // Next stage needs 10 Str and 10 Int (equal need of 2 nodes each, slack = -3 < 0 -> CRITICAL branch!)
+    let s2 = StageTravelInput {
+        stage: "Act 2", tier: .Campaign,
+        travel_nodes: [10i32, 11i32],
+        req_str: 10i32, req_dex: 0i32, req_int: 10i32,
+        base_attrs: AttributeTriple.zero(),
+        fixed_attrs: AttributeTriple.zero(),
+    }
+    let res = plan_stage_travel_attributes([s1, s2], .Int)
+    // First node in Act 1 must pick Int due to consistent (-need, attr != default_attr) tie-break in critical branch!
+    assert res.stages[0].assignments[0].1 == .Int
+    assert res.stages[0].assignments[1].1 == .Str
+}
+
+// ---------------------------------------------------------------------------
+// 4. Tree hygiene audit (wrapping tree_engine.is_attr_hygiene_clean_csr)
+// ---------------------------------------------------------------------------
+
+test "tree_audit detects dead-end attribute leaf and passes clean chain" {
+    // 0(root) -- 1(attr) -- 2(notable)
+    // 0(root) -- 3(attr, dead-end)
+    let csr = make_test_csr(
+        4i32, 0i32,
+        [0i32, 2i32, 4i32, 5i32, 6i32],
+        [1i32, 3i32, 0i32, 2i32, 1i32, 0i32],
+        [0u8, sebbuild.poe_types.NODE_FLAG_ATTR, sebbuild.poe_types.NODE_FLAG_NOTABLE, sebbuild.poe_types.NODE_FLAG_ATTR],
+        [], [0i32], [],
+    )
+    let dirty = audit_attribute_node_hygiene(csr, bitset_from_indices([0i32, 1i32, 2i32, 3i32]))
+    assert !dirty.is_clean
+    assert dirty.dead_end_attrs.len() == 1u64
+    assert dirty.dead_end_attrs[0] == 3i32
+
+    let clean = audit_attribute_node_hygiene(csr, bitset_from_indices([0i32, 1i32, 2i32]))
+    assert clean.is_clean
+    assert is_attribute_node_hygiene_clean(csr, bitset_from_indices([0i32, 1i32, 2i32]))
+}
+
+test "tree_audit zero value report flags unexplained zero and unparsed lines" {
+    let ok_rep = audit_tree_zero_value([
+        NodeAuditEntry { node_id: 1i32, status: .Relevant, max_abs_score: 2.5 },
+        NodeAuditEntry { node_id: 2i32, status: .ArchitecturalMiss, max_abs_score: 0.0 },
+        NodeAuditEntry { node_id: 3i32, status: .EmptyOrSocket, max_abs_score: 0.0 },
+    ])
+    assert ok_rep.passed
+    assert ok_rep.relevant_nonzero_count == 1i32
+
+    let bad_rep = audit_tree_zero_value([
+        NodeAuditEntry { node_id: 4i32, status: .Relevant, max_abs_score: 0.0, unparsed_line_count: 1i32 },
+    ])
+    assert !bad_rep.passed
+    assert bad_rep.unexplained_zero_nodes.len() == 1u64
+    assert bad_rep.unparsed_line_nodes.len() == 1u64
+}

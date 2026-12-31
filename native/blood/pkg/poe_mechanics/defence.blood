@@ -1,0 +1,492 @@
+// Hit / evade / deflect / armour / shifted mitigation / max-hit (`CalcDefence.lua`).
+// Mirrors `src/sebbuild_poe2/core/mechanics.py` Section 6 & resistance floor routing (Section 11).
+//
+// BUGFIX: `mitigate_hit` now gates `enemy_pen_pct` strictly to elemental damage types
+// (Fire, Cold, Lightning), never penetrating Chaos or Physical resistance.
+namespace sebbuild.poe_mechanics
+
+
+pub const ARMOUR_RATIO: f64 = 10.0
+pub const FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC: f64 = 0.25
+pub const FULLY_BROKEN_ARMOUR_DURATION_S: f64 = 15.0
+
+fn f64_min(a: f64, b: f64) -> f64 {
+    if a < b { a } else { b }
+}
+
+fn f64_max(a: f64, b: f64) -> f64 {
+    if a > b { a } else { b }
+}
+
+pub fn player_hit_chance(accuracy: f64, enemy_evasion: f64, uncapped: bool) -> f64 {
+    if accuracy.is_nan() || enemy_evasion.is_nan() {
+        return std.f64.NAN
+    }
+    if accuracy <= 0.0 {
+        return 0.05
+    }
+    let denom: f64 = accuracy + enemy_evasion * 0.3
+    if denom <= 0.0 {
+        return 1.0
+    }
+    let raw: f64 = (accuracy * 1.25) / denom * 100.0
+    let r = sebbuild.poe_types.lua_round(raw)
+    let pct: i64 = if uncapped {
+        if r < 5i64 { 5i64 } else { r }
+    } else {
+        if r < 5i64 { 5i64 } else if r > 100i64 { 100i64 } else { r }
+    }
+    pct.to_f64() / 100.0
+}
+
+pub fn enemy_hit_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
+    if evasion.is_nan() || enemy_accuracy.is_nan() {
+        return std.f64.NAN
+    }
+    if enemy_accuracy < 0.0 {
+        return 0.05
+    }
+    let denom: f64 = evasion + 4.0 * enemy_accuracy
+    if denom <= 0.0 {
+        return if evasion > 0.0 { 0.05 } else { 1.0 }
+    }
+    let raw: f64 = (1.0 - (0.95 * evasion) / denom) * 100.0
+    let r = sebbuild.poe_types.lua_round(raw)
+    let pct: i64 = if r < 5i64 { 5i64 } else if r > 100i64 { 100i64 } else { r }
+    pct.to_f64() / 100.0
+}
+
+pub fn player_evade_chance(evasion: f64, enemy_accuracy: f64) -> f64 {
+    1.0 - enemy_hit_chance(evasion, enemy_accuracy)
+}
+
+pub fn deflect_chance(deflection_rating: f64, enemy_accuracy: f64, cap: f64) -> f64 {
+    if deflection_rating.is_nan() || enemy_accuracy.is_nan() || cap.is_nan() {
+        return std.f64.NAN
+    }
+    if deflection_rating < 1.0 {
+        return 0.0
+    }
+    let not_deflect: f64 = enemy_accuracy / (enemy_accuracy + deflection_rating * 0.12) * 150.0 - 50.0
+    let raw: f64 = (100i64 - sebbuild.poe_types.lua_round(not_deflect)).to_f64()
+    let capped: f64 = f64_min(raw, cap * 100.0)
+    f64_max(capped, 0.0) / 100.0
+}
+
+pub fn armour_reduction(armour: f64, raw_hit: f64, max_dr: f64, rounded: bool) -> f64 {
+    if armour.is_nan() || raw_hit.is_nan() || max_dr.is_nan() {
+        return std.f64.NAN
+    }
+    if armour == 0.0 && raw_hit == 0.0 {
+        return 0.0
+    }
+    let pct0: f64 = if armour < 0.0 {
+        let a: f64 = -armour
+        -(a / (a + raw_hit * ARMOUR_RATIO) * 100.0)
+    } else {
+        armour / (armour + raw_hit * ARMOUR_RATIO) * 100.0
+    }
+    let pct: f64 = if rounded { sebbuild.poe_types.lua_round(pct0).to_f64() } else { pct0 }
+    f64_min(max_dr, pct / 100.0)
+}
+
+pub fn enemy_armour_reduction(
+    enemy_armour: f64,
+    phys_hit: f64,
+    fully_broken: bool,
+    max_dr: f64,
+    rounded: bool,
+) -> f64 {
+    if fully_broken && enemy_armour >= 0.0 {
+        return 0.0
+    }
+    armour_reduction(enemy_armour, f64_max(0.0, phys_hit), max_dr, rounded)
+}
+
+@derive(Eq)
+pub struct DefenceProfile {
+    pub life: f64,
+    pub energy_shield: f64 = 0.0,
+    pub armour: f64 = 0.0,
+    pub armour_applies_to_ele_pct: f64 = 0.0,
+    pub armour_applies_to_chaos_pct: f64 = 0.0,
+    pub flat_dr: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0],
+    pub fire_res: f64 = 0.0,
+    pub cold_res: f64 = 0.0,
+    pub lightning_res: f64 = 0.0,
+    pub chaos_res: f64 = 0.0,
+    pub max_dr: f64 = PLAYER_MAX_PHYS_DR,
+    pub chaos_inoculation: bool = false,
+    pub taken_mult: [f64; 5] = [1.0, 1.0, 1.0, 1.0, 1.0],
+    pub taken_flat: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0],
+    pub armour_defence_inc: f64 = 0.0,
+}
+
+pub fn DefenceProfile.resistance(d: DefenceProfile, dt: sebbuild.poe_types.DmgType) -> f64 {
+    match dt {
+        .Phys => 0.0,
+        .Fire => d.fire_res,
+        .Cold => d.cold_res,
+        .Light => d.lightning_res,
+        .Chaos => d.chaos_res,
+    }
+}
+
+pub fn DefenceProfile.armour_applies_pct(d: DefenceProfile, dt: sebbuild.poe_types.DmgType) -> f64 {
+    match dt {
+        .Phys => 100.0,
+        .Fire | .Cold | .Light => d.armour_applies_to_ele_pct,
+        .Chaos => d.armour_applies_to_chaos_pct,
+    }
+}
+
+pub fn DefenceProfile.effective_life(d: DefenceProfile) -> f64 {
+    if d.chaos_inoculation { 1.0 } else { d.life }
+}
+
+pub fn DefenceProfile.pool(d: DefenceProfile, dt: sebbuild.poe_types.DmgType) -> f64 {
+    let life = d.effective_life()
+    match dt {
+        .Chaos => life + d.energy_shield / 2.0,
+        _ => life + d.energy_shield,
+    }
+}
+
+@derive(Copy, Eq)
+pub struct MitigationResult {
+    pub raw_hit: f64,
+    pub taken: f64,
+    pub armour_dr: f64,
+    pub total_dr: f64,
+    pub res_mult: f64,
+}
+
+// PoB2 hit mitigation ordering (`CalcDefence.lua:2509-2630`).
+// FIX: `enemy_pen_pct` applies ONLY to elemental damage types (Fire, Cold, Lightning),
+// never penetrating Chaos or Physical resistance.
+pub fn mitigate_hit(
+    raw_hit: f64,
+    dt: sebbuild.poe_types.DmgType,
+    defences: DefenceProfile,
+    enemy_pen_pct: f64,
+    enemy_overwhelm: f64,
+) -> MitigationResult {
+    let eff_pen: f64 = if dt.is_elemental() { enemy_pen_pct } else { 0.0 }
+    if raw_hit.is_nan() || defences.max_dr.is_nan() || enemy_overwhelm.is_nan() || eff_pen.is_nan() {
+        return MitigationResult {
+            raw_hit: raw_hit,
+            taken: std.f64.NAN,
+            armour_dr: std.f64.NAN,
+            total_dr: std.f64.NAN,
+            res_mult: std.f64.NAN,
+        }
+    }
+    if dt == .Chaos && defences.chaos_inoculation {
+        return MitigationResult {
+            raw_hit: raw_hit,
+            taken: 0.0,
+            armour_dr: 0.0,
+            total_dr: 0.0,
+            res_mult: 0.0,
+        }
+    }
+    let idx = dt.index()
+    let max_pct: f64 = defences.max_dr * 100.0
+    let eff_armour: f64 =
+        (defences.armour * defences.armour_applies_pct(dt) / 100.0) * (1.0 + defences.armour_defence_inc)
+    if eff_armour.is_nan() {
+        return MitigationResult {
+            raw_hit: raw_hit,
+            taken: std.f64.NAN,
+            armour_dr: std.f64.NAN,
+            total_dr: std.f64.NAN,
+            res_mult: std.f64.NAN,
+        }
+    }
+    let armour_pct: f64 = if eff_armour > 0.0 {
+        let raw_ar_pct: f64 = 100.0 * armour_reduction(eff_armour, raw_hit, 1.0, true)
+        f64_min(raw_ar_pct, max_pct)
+    } else {
+        0.0
+    }
+    let flat_pct: f64 = 100.0 * defences.flat_dr[idx]
+    let total_pct: f64 = f64_min(armour_pct + flat_pct, max_pct)
+    let raw_red_pct: f64 = total_pct - 100.0 * enemy_overwhelm
+    let red_pct: f64 = if raw_red_pct > max_pct {
+        max_pct
+    } else if raw_red_pct < 0.0 {
+        0.0
+    } else {
+        raw_red_pct
+    }
+    let reduct_mult: f64 = 1.0 - red_pct / 100.0
+    let res_pct: f64 = 100.0 * defences.resistance(dt)
+    let after_pen: f64 = if res_pct > 0.0 { f64_max(res_pct - eff_pen, 0.0) } else { res_pct }
+    let res_mult: f64 = 1.0 - after_pen / 100.0
+    let taken_flat: f64 = defences.taken_flat[idx]
+    let raw_taken: f64 = raw_hit * res_mult * reduct_mult + taken_flat
+    let taken: f64 = if raw_taken.is_nan() {
+        raw_taken
+    } else {
+        f64_max(raw_taken, 0.0) * defences.taken_mult[idx]
+    }
+    MitigationResult {
+        raw_hit: raw_hit,
+        taken: taken,
+        armour_dr: armour_pct / 100.0,
+        total_dr: 1.0 - reduct_mult,
+        res_mult: res_mult,
+    }
+}
+
+pub fn max_hit_taken(dt: sebbuild.poe_types.DmgType, defences: DefenceProfile, enemy_pen_pct: f64) -> f64 {
+    if dt == .Chaos && defences.chaos_inoculation {
+        return std.f64.INFINITY
+    }
+    let pool = defences.pool(dt)
+    if pool.is_nan() {
+        return std.f64.NAN
+    }
+    let t1 = mitigate_hit(1.0, dt, defences, enemy_pen_pct, 0.0).taken
+    if t1.is_nan() {
+        return std.f64.NAN
+    }
+    let hi: f64 = if !pool.is_finite() && pool > 0.0 { 1e12 } else { f64_max(pool, 1.0) }
+    while true {
+        let t_hi = mitigate_hit(hi, dt, defences, enemy_pen_pct, 0.0).taken
+        if t_hi.is_nan() {
+            return std.f64.NAN
+        }
+        if !(t_hi < pool) {
+            break
+        }
+        hi = hi * 2.0
+        if hi > 1e15 {
+            return std.f64.INFINITY
+        }
+    }
+    let lo: f64 = 0.0
+    for _ in 0i32..200i32 {
+        let mid: f64 = (lo + hi) / 2.0
+        let t_mid = mitigate_hit(mid, dt, defences, enemy_pen_pct, 0.0).taken
+        if t_mid.is_nan() {
+            return std.f64.NAN
+        }
+        if t_mid < pool {
+            lo = mid
+        } else {
+            hi = mid
+        }
+        if hi - lo <= 1e-6 * f64_max(1.0, hi) {
+            break
+        }
+    }
+    lo
+}
+
+pub fn phys_max_hit(defences: DefenceProfile) -> f64 {
+    max_hit_taken(.Phys, defences, 0.0)
+}
+
+pub fn ele_max_hit(defences: DefenceProfile, element: sebbuild.poe_types.DmgType, enemy_pen_pct: f64) -> f64 {
+    max_hit_taken(element, defences, enemy_pen_pct)
+}
+
+pub fn chaos_max_hit(defences: DefenceProfile) -> f64 {
+    max_hit_taken(.Chaos, defences, 0.0)
+}
+
+pub fn mitigated_damage_and_max_hit(
+    raw_hit: f64,
+    dt: sebbuild.poe_types.DmgType,
+    defences: DefenceProfile,
+    enemy_pen_pct: f64,
+) -> (f64, f64) {
+    let res = mitigate_hit(raw_hit, dt, defences, enemy_pen_pct, 0.0)
+    (res.taken, max_hit_taken(dt, defences, enemy_pen_pct))
+}
+
+// Single-pass damage-taken shift matrix (5x5: row = source, col = dest fraction).
+pub struct ShiftedMitigationResult {
+    pub raw_hit: f64,
+    pub source_type: sebbuild.poe_types.DmgType,
+    pub taken: f64,
+    pub routed: [f64; 5],
+    pub component_taken: [f64; 5],
+}
+
+fn dmg_type_by_index(i: u64) -> sebbuild.poe_types.DmgType {
+    match i {
+        0u64 => .Phys,
+        1u64 => .Fire,
+        2u64 => .Cold,
+        3u64 => .Light,
+        _ => .Chaos,
+    }
+}
+
+pub fn route_single_source_hit(raw_hit: f64, src: sebbuild.poe_types.DmgType, shifts: [f64; 5]) -> [f64; 5] {
+    let out = [0.0f64; 5]
+    if raw_hit <= 0.0 {
+        return out
+    }
+    let src_idx = src.index()
+    let total: f64 = 0.0
+    for d in 0u64..5u64 {
+        if d != src_idx {
+            let fv = shifts[d]
+            if !fv.is_finite() {
+                out[src_idx] = std.f64.NAN
+                return out
+            }
+            if fv > 0.0 {
+                total = total + fv
+            }
+        }
+    }
+    let scale: f64 = if total > 0.0 { f64_min(1.0, total) / total } else { 0.0 }
+    let retained: f64 = f64_max(0.0, 1.0 - f64_min(1.0, total))
+    if retained > 0.0 {
+        out[src_idx] = raw_hit * retained
+    }
+    for d in 0u64..5u64 {
+        if d != src_idx && shifts[d] > 0.0 {
+            out[d] = raw_hit * shifts[d] * scale
+        }
+    }
+    out
+}
+
+pub fn mitigate_shifted_hit(
+    raw_hit: f64,
+    src: sebbuild.poe_types.DmgType,
+    defences: DefenceProfile,
+    shifts: [f64; 5],
+    enemy_pen_pct: f64,
+    enemy_overwhelm: f64,
+) -> ShiftedMitigationResult {
+    let routed = route_single_source_hit(raw_hit, src, shifts)
+    let comp = [0.0f64; 5]
+    let total_taken: f64 = 0.0
+    for i in 0u64..5u64 {
+        let amt = routed[i]
+        if amt != 0.0 || amt.is_nan() {
+            let dt = dmg_type_by_index(i)
+            let dt_pen: f64 = if dt.is_elemental() { enemy_pen_pct } else { 0.0 }
+            let res = mitigate_hit(amt, dt, defences, dt_pen, enemy_overwhelm)
+            comp[i] = res.taken
+            total_taken = total_taken + res.taken
+        }
+    }
+    ShiftedMitigationResult {
+        raw_hit: raw_hit,
+        source_type: src,
+        taken: total_taken,
+        routed: routed,
+        component_taken: comp,
+    }
+}
+
+fn survives_shifted_hit(res: ShiftedMitigationResult, defences: DefenceProfile) -> bool {
+    let es: f64 = f64_max(0.0, defences.energy_shield)
+    let life: f64 = defences.effective_life()
+    let chaos_taken: f64 = res.component_taken[4]
+    let other_taken: f64 =
+        res.component_taken[0] + res.component_taken[1] + res.component_taken[2] + res.component_taken[3]
+
+    let es_for_chaos: f64 = f64_min(chaos_taken * 2.0, es)
+    let es_rem: f64 = es - es_for_chaos
+    let life_lost: f64 = chaos_taken - es_for_chaos / 2.0
+    let es_for_other: f64 = f64_min(other_taken, es_rem)
+    let total_lost: f64 = life_lost + (other_taken - es_for_other)
+    total_lost < life
+}
+
+pub fn shifted_max_hit(
+    src: sebbuild.poe_types.DmgType,
+    defences: DefenceProfile,
+    shifts: [f64; 5],
+    enemy_pen_pct: f64,
+    enemy_overwhelm: f64,
+) -> f64 {
+    let src_idx = src.index()
+    let has_shift = false
+    for d in 0u64..5u64 {
+        if d != src_idx {
+            let fv = shifts[d]
+            if !fv.is_finite() {
+                return std.f64.NAN
+            }
+            if fv > 0.0 {
+                has_shift = true
+            }
+        }
+    }
+    if !has_shift && enemy_overwhelm == 0.0 {
+        return max_hit_taken(src, defences, enemy_pen_pct)
+    }
+    if !has_shift && src == .Chaos && defences.chaos_inoculation {
+        return std.f64.INFINITY
+    }
+    let hi_raw: f64 = defences.effective_life() + f64_max(0.0, defences.energy_shield)
+    let hi: f64 = if !hi_raw.is_finite() && hi_raw > 0.0 { 1e12 } else { f64_max(hi_raw, 1.0) }
+    while true {
+        let r_hi = mitigate_shifted_hit(hi, src, defences, shifts, enemy_pen_pct, enemy_overwhelm)
+        if r_hi.taken.is_nan() {
+            return std.f64.NAN
+        }
+        if !survives_shifted_hit(r_hi, defences) {
+            break
+        }
+        hi = hi * 2.0
+        if hi > 1e15 {
+            return std.f64.INFINITY
+        }
+    }
+    let lo: f64 = 0.0
+    for _ in 0i32..200i32 {
+        let mid: f64 = (lo + hi) / 2.0
+        let r_mid = mitigate_shifted_hit(mid, src, defences, shifts, enemy_pen_pct, enemy_overwhelm)
+        if r_mid.taken.is_nan() {
+            return std.f64.NAN
+        }
+        if survives_shifted_hit(r_mid, defences) {
+            lo = mid
+        } else {
+            hi = mid
+        }
+        if hi - lo <= 1e-6 * f64_max(1.0, hi) {
+            break
+        }
+    }
+    lo
+}
+
+// Resolve which resistance floors remain reachable after single-pass shifts & immunities.
+pub fn resolve_resistance_floors(
+    base_floors: [Option<f64>; 5],
+    chaos_immune: bool,
+    immune_mask: u8,
+    hit_shifts: [[f64; 5]; 5],
+    dot_shifts: [[f64; 5]; 5],
+) -> [Option<f64>; 5] {
+    let hit_w = [0.0f64; 5]
+    let dot_w = [0.0f64; 5]
+    for s in 0u64..5u64 {
+        let src = dmg_type_by_index(s)
+        let hr = route_single_source_hit(1.0, src, hit_shifts[s])
+        let dr = route_single_source_hit(1.0, src, dot_shifts[s])
+        for d in 0u64..5u64 {
+            hit_w[d] = hit_w[d] + hr[d]
+            dot_w[d] = dot_w[d] + dr[d]
+        }
+    }
+    let out: [Option<f64>; 5] = [.None; 5]
+    for i in 0u64..5u64 {
+        let is_imm = (((immune_mask >> i.to_u8()) & 1u8) != 0u8) || (chaos_immune && i == 4u64)
+        if !is_imm && (hit_w[i] > 1e-12 || dot_w[i] > 1e-12) {
+            out[i] = base_floors[i]
+        }
+    }
+    out
+}

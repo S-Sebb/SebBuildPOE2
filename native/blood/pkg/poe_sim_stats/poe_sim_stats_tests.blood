@@ -1,0 +1,358 @@
+// Unit tests for `sebbuild.poe_sim_stats` covering Chayula CI, MAA Life/Armour/DW/Giant's Blood,
+// Kalandra's Touch mirroring, Widowhail scaling, 34 legacy bespoke unique bitflags, and all 4 W18 bugfixes.
+namespace sebbuild.poe_sim_stats
+
+priv fn mk_item(
+    slot: sebbuild.poe_types.ItemSlot,
+    rarity: sebbuild.poe_types.ItemRarity,
+    name: str,
+    base_name: str,
+) -> sebbuild.poe_types.LiteralItem {
+    sebbuild.poe_types.LiteralItem {
+        slot: slot,
+        rarity: rarity,
+        name: name.clone(),
+        base_name: base_name.clone(),
+    }
+}
+
+priv fn mk_state(
+    class_name: str,
+    stage_num: i32,
+    char_lv: i32,
+    move shared_nodes: Vec<i32>,
+    move asc_nodes: Vec<i32>,
+    move items: Vec<sebbuild.poe_types.LiteralItem>,
+) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "test",
+        stage_num: stage_num,
+        stage_name: if stage_num >= 1i32 && stage_num <= 6i32 { "Act" } else { "Endgame" },
+        char_lv: char_lv,
+        class_name: class_name.clone(),
+        ascendancy: "",
+        shared_nodes: shared_nodes,
+        ws1_nodes: [],
+        ws2_nodes: [],
+        ws3_nodes: [],
+        asc_nodes: asc_nodes,
+        disconnected_nodes: [],
+        travel_attrs: [],
+        items: items,
+        skills: [],
+        jewels: [],
+        campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "",
+        primary_clear_skill: "",
+    }
+}
+
+priv fn approx(a: f64, b: f64, eps: f64) -> bool {
+    std.f64.abs(a - b) <= eps
+}
+
+test "legacy unique flags are 34 distinct bits and tables match Priority-1" {
+    let names: [str; 34] = [
+        "Abyssus", "Atziri's Disdain", "Atziri's Splendour", "Blood Price",
+        "Cloak of Defiance", "Cloak of Flame", "Constricting Command", "Darkness Enthroned",
+        "Ghostwrithe", "Hand of Wisdom and Action", "Headhunter", "Hinekora's Sight",
+        "Ingenuity", "Kalandra's Touch", "Kaom's Heart", "Lightning Coil",
+        "Loreweave", "Mageblood", "Maligaro's Virtuosity", "Ming's Heart",
+        "Morior Invictus", "Original Sin", "Oro's Sacrifice", "Pillar of the Caged God",
+        "Ryslatha's Coil", "Skin of the Loyal", "Soul Tether", "Temporalis",
+        "The Brass Dome", "The Everlasting Gaze", "Ventor's Gamble", "Widowhail",
+        "Xoph's Blood", "Yoke of Suffering",
+    ]
+    let mask = 0u64
+    for nm in names {
+        let b = legacy_unique_bit(nm)
+        assert b != 0u64
+        assert (mask & b) == 0u64
+        mask = mask | b
+    }
+    assert mask == LEGACY_UNIQUE_MASK_ALL
+    assert sebbuild.poe_types.popcount_u64(mask) == 34u64
+    assert is_legacy_bespoke_unique_name("Atziri's Splendor")
+    assert !is_legacy_bespoke_unique_name("Adonia's Ego")
+
+    let mf = mana_flask_base("Ultimate Mana Flask")
+    assert mf is .Some(_)
+    let mfv = mf ?? FlaskBase { amount: 0.0, duration_s: 0.0, max_charges: 0.0, charges_per_use: 0.0 }
+    assert approx(mfv.amount, 310.0, 1e-9)
+    assert approx(mfv.duration_s, 3.0, 1e-9)
+
+    let lf = life_flask_base("Ultimate Life Flask")
+    assert lf is .Some(_)
+    let lfv = lf ?? FlaskBase { amount: 0.0, duration_s: 0.0, max_charges: 0.0, charges_per_use: 0.0 }
+    assert approx(lfv.amount, 920.0, 1e-9)
+    assert approx(lfv.duration_s, 3.0, 1e-9)
+
+    let monk = class_base_attrs("Monk")
+    assert monk.base_str == 7i32 && monk.base_dex == 11i32 && monk.base_int == 11i32
+    let war = class_base_attrs("Warrior")
+    assert war.base_str == 15i32 && war.base_dex == 7i32 && war.base_int == 7i32
+
+    assert approx(monster_accuracy(1i32), 32.0, 1e-9)
+    assert approx(monster_accuracy(82i32), 2114.0, 1e-9)
+    assert approx(monster_accuracy(100i32), 4011.0, 1e-9)
+
+    assert approx(act_ele_res_penalty_pct(1i32), 0.0, 1e-9)
+    assert approx(act_ele_res_penalty_pct(6i32), -50.0, 1e-9)
+    assert approx(act_ele_res_penalty_pct(0i32), -60.0, 1e-9)
+}
+
+test "chayula CI ES, chaos res, Lead me through Grace spirit stripping, and Protect me from Harm" {
+    let body = mk_item(.Body, .Rare, "Regalia", "Vaal Regalia")
+    body.local.es = 400.0
+    body.local.evasion = 200.0
+    body.local.spirit = 50.0
+    body.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 30.0 },
+    ]
+    let shared: Vec<i32> = [KS_CHAOS_INOCULATION]
+    let asc: Vec<i32> = [NODE_LEAD_ME_THROUGH_GRACE, NODE_PROTECT_ME_FROM_HARM, NODE_CHAYULAS_GIFT]
+    let state = mk_state("Monk", 10i32, 90i32, move shared, move asc, [body])
+
+    let tree_d: [sebbuild.poe_types.StatDelta; 5] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 60.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 120.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_CHAOS_RES, val: 10.0 },
+    ]
+    let out = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+
+    // CI forces max_life == 1.0 and chaos immunity (res[4] == 100, max_res[4] == 100)
+    assert approx(out.max_life, 1.0, 1e-9)
+    assert approx(out.res[4], 100.0, 1e-9)
+    assert approx(out.max_res[4], 100.0, 1e-9)
+    // ES: 400 * (1 + 0.30 Kaom + 1.0) = 920.0
+    assert approx(out.max_es, 920.0, 1e-6)
+    // Evasion: (7 + 200) * 1.30 (Kaom) * 0.75 (Protect me from Harm) = 201.825
+    assert approx(out.evasion, 201.825, 1e-6)
+    // Lead me through Grace strips ALL 80.0 equipment spirit (50 local + 30 global);
+    // keeps campaign 100.0 + tree 60.0 = 160.0!
+    assert approx(out.spirit_total, 160.0, 1e-6)
+    assert approx(out.stats.get(EX_STRIPPED_EQUIP_SPIRIT), 80.0, 1e-6)
+    // Fire res (endgame -60 + 15 campaign + 120 tree = 75.0)
+    assert approx(out.res[1], 75.0, 1e-6)
+    // Non-CI Chayula's Gift doubles chaos_res & does NOT double-add +10% max_chaos_res
+    let state_non_ci = mk_state("Monk", 10i32, 90i32, [], [NODE_CHAYULAS_GIFT], [])
+    let td_non_ci: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 25.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_CHAOS_RES, val: 10.0 },
+    ]
+    let out_nc = resolve_ws_stats(state_non_ci, 1u8, td_non_ci, [], [], [])
+    assert approx(out_nc.res[4], 50.0, 1e-6)
+    assert approx(out_nc.max_res[4], 85.0, 1e-6)
+}
+
+test "MAA life, armour, Iron Reflexes, dual-wield averaging, and Giant's Blood" {
+    let mh = mk_item(.Weapon1, .Rare, "Greataxe A", "Sundering Axe")
+    mh.local.phys_min = 100.0
+    mh.local.phys_max = 200.0
+    mh.local.aps = 1.2
+    mh.local.crit_pct = 5.0
+    mh.req_str = 100i32
+
+    let oh = mk_item(.Offhand1, .Rare, "Greataxe B", "Sundering Axe")
+    oh.local.phys_min = 140.0
+    oh.local.phys_max = 260.0
+    oh.local.aps = 1.4
+    oh.local.crit_pct = 7.0
+    oh.req_str = 120i32
+
+    let body = mk_item(.Body, .Rare, "Plate", "Steel Plate")
+    body.local.armour = 500.0
+    body.local.evasion = 200.0
+
+    let shared: Vec<i32> = [KS_GIANTS_BLOOD, KS_IRON_REFLEXES]
+    let asc: Vec<i32> = [NODE_MANIFOLD_MASTER]
+    let state = mk_state("Warrior", 10i32, 80i32, move shared, move asc, [mh, oh, body])
+    let tree_d: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: EX_BODY_ARMOUR_MORE_PCT, val: 50.0 },
+    ]
+    let out = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+
+    assert out.is_dual_wield
+    assert approx(out.weapon_min[0], 120.0, 1e-6)
+    assert approx(out.weapon_max[0], 230.0, 1e-6)
+    assert approx(out.weapon_aps, 1.3, 1e-6)
+    assert approx(out.weapon_crit_pct, 6.0, 1e-6)
+    // Giant's Blood 3x req scaled by Manifold Master (20% reduced) => floor(120 * 3 * 0.8) = 288
+    assert approx(out.stats.get(EX_WEAPON_REQ_STR), 288.0, 1e-6)
+    // Str = 15 (Warrior base) + 100 = 115
+    assert approx(out.str_val, 115.0, 1e-6)
+    // Giant's Blood subtracts tot_str from flat life:
+    // base_life = 16 + 12*80 + 2*115 = 1206; - 115 (GB) + 20 (campaign) = 1111; * 1.05 (campaign) = 1166.55
+    assert approx(out.max_life, 1166.55, 1e-4)
+    // Armour = body 500 * (1 + 0.30 Kaom + 1.0) * 1.5 (body more) = 1725;
+    // Iron Reflexes adds ev (7 + 200) * 1.30 Kaom = 269.1 => 1994.1
+    assert approx(out.armour, 1994.1, 1e-6)
+    assert approx(out.evasion, 0.0, 1e-6)
+}
+
+test "Kalandra's Touch mirrors opposite ring and Ingenuity scales without double-mirroring" {
+    let r1 = mk_item(.Ring1, .Rare, "Ruby Ring", "Ruby Ring")
+    r1.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 60.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 15.0 },
+    ]
+    let r2 = mk_item(.Ring2, .Unique, "Kalandra's Touch", "Ring")
+    r2.global_stats = [
+        sebbuild.poe_types.StatDelta { id: EX_KALANDRAS_TOUCH_FLAG, val: 1.0 },
+    ]
+    let belt = mk_item(.Belt, .Unique, "Ingenuity", "Utility Belt")
+    belt.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT, val: 50.0 },
+    ]
+    let state = mk_state("Ranger", 10i32, 80i32, [], [], [r1, r2, belt])
+    let out = resolve_ws_stats(state, 1u8, [], [], [], [])
+
+    // 2 effective rings (r1 + mirrored r2) * (1 + 0.50 Ingenuity) = 3.0x r1 stats
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_LIFE_FLAT), 180.0, 1e-6)
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_FIRE_RES), 90.0, 1e-6)
+    assert approx(out.spirit_total, 100.0 + 45.0, 1e-6)
+    // Verify Kalandra's Touch flag was NOT double-mirrored
+    assert approx(out.stats.get(EX_KALANDRAS_TOUCH_FLAG), 1.0, 1e-9)
+}
+
+test "W18 Bugfix #1: split STAT_LIFE_ON_KILL_FLAT vs STAT_LIFE_ON_KILL_PCT" {
+    let state = mk_state("Monk", 10i32, 80i32, [], [], [])
+    let tree_d: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT, val: 45.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, val: 3.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL, val: 2.0 },
+    ]
+    let out = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+
+    // Flat must stay strictly 45.0 and NEVER leak into pct!
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT), 45.0, 1e-9)
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT), 5.0, 1e-9)
+    assert approx(out.stats.get(EX_LIFE_ON_KILL_FLAT_OUT), 45.0, 1e-9)
+    assert approx(out.stats.get(EX_LIFE_ON_KILL_PCT_OUT), 5.0, 1e-9)
+}
+
+test "W18 Bugfix #2: Adonia's Ego & pre-prim res change recomputes defences preserving body_armour_more_pct & EB mana_extra_es" {
+    let body = mk_item(.Body, .Rare, "Plate", "Steel Plate")
+    body.local.armour = 400.0
+    body.local.es = 100.0
+    let wand = mk_item(.Weapon1, .Unique, "Adonia's Ego", "Siphoning Wand")
+    wand.local.aps = 1.4
+    let shared: Vec<i32> = [KS_ELDRITCH_BATTERY]
+    let state = mk_state("Witch", 10i32, 80i32, move shared, [], [body, wand])
+
+    let tree_d: [sebbuild.poe_types.StatDelta; 6] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 145.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 145.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_UNCAPPED_COLD_RES_TO_ES, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT, val: 50.0 },
+        sebbuild.poe_types.StatDelta { id: EX_BODY_ARMOUR_MORE_PCT, val: 50.0 },
+    ]
+    let out = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+
+    // Adonia's Ego applies -30% all ele res (3 max PC * 10%).
+    // Effective uncapped fire/cold res for Skin = 145 - 30 + 15 (campaign) - 60 (endgame) = 70.0%
+    // Armour = 400 * (1 + 0.30 Kaom + 0.70) * 1.50 (body_armour_more_pct preserved!) = 1200.0
+    assert approx(out.armour, 1200.0, 1e-6)
+    // Base mana = 30 + 4*80 + 2*15 = 380; * 1.05 (campaign) = 399.0
+    // mana_extra_es = 399.0 * 0.50 = 199.5
+    // ES = 100 * (1 + 0.30 Kaom + 0.70) + 199.5 = 399.5
+    // EB converts ES into Mana => max_mana = 399.0 + 399.5 = 798.5, max_es = 0.0!
+    assert approx(out.max_es, 0.0, 1e-6)
+    assert approx(out.max_mana, 798.5, 1e-4)
+
+    // Also verify prim_pre_deltas res penalty cleanly recomputes defences
+    let prim_d: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: EX_RES_PEN_ALL_PRIM, val: 20.0 },
+    ]
+    let out_p = resolve_ws_stats(state, 1u8, tree_d, [], [], prim_d)
+    // Fire/cold skin res drops from 70% to 50%:
+    // Armour = 400 * (1 + 0.30 + 0.50) * 1.50 = 1080.0
+    // ES = 100 * (1 + 0.30 + 0.50) + 199.5 = 379.5 => max_mana = 399.0 + 379.5 = 778.5
+    assert approx(out_p.armour, 1080.0, 1e-6)
+    assert approx(out_p.max_mana, 778.5, 1e-4)
+}
+
+test "W18 Bugfix #3: unified flask recovery rate additive inc bucket" {
+    let mf = mk_item(.ManaFlask1, .Magic, "Swift Mana Flask", "Ultimate Mana Flask")
+    mf.quality = 0i32
+    mf.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_MANA_REC_RATE_INC, val: 30.0 },
+    ]
+    let lf = mk_item(.LifeFlask1, .Magic, "Swift Life Flask", "Ultimate Life Flask")
+    lf.quality = 0i32
+    lf.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC, val: 25.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC, val: 25.0 },
+    ]
+    let state = mk_state("Ranger", 10i32, 80i32, [], [], [mf, lf])
+    let out = resolve_ws_stats(state, 1u8, [], [], [], [])
+
+    // Single additive bucket: 1.0 + (40 + 30)/100 = 1.70 (NOT 1.40 * 1.30 = 1.82!)
+    // eff_dur = 3.0 / 1.70 = 1.764705882...
+    assert approx(out.stats.get(EX_MANA_FLASK_EFF_DUR_S), 3.0 / 1.70, 1e-6)
+    // Life flask: 1.0 + (25 + 25)/100 = 1.50 (NOT 1.25 * 1.25 = 1.5625!)
+    assert approx(out.stats.get(EX_LIFE_FLASK_EFF_DUR_S), 3.0 / 1.50, 1e-6)
+}
+
+test "W18 Bugfix #4: max_res[i] clamped at 90.0 consistently" {
+    let belt = mk_item(.Belt, .Unique, "Goregirdle", "Heavy Belt")
+    let state = mk_state("Warrior", 10i32, 80i32, [], [], [belt])
+    let tree_d: [sebbuild.poe_types.StatDelta; 8] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_FIRE_RES, val: 25.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_COLD_RES, val: 20.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_LIGHT_RES, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MAX_CHAOS_RES, val: 22.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 200.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 120.0 },
+    ]
+    let out = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
+
+    assert approx(out.max_res[0], 50.0, 1e-9)
+    assert approx(out.max_res[1], 90.0, 1e-9)
+    assert approx(out.max_res[2], 90.0, 1e-9)
+    assert approx(out.max_res[3], 90.0, 1e-9)
+    assert approx(out.max_res[4], 90.0, 1e-9)
+    assert approx(out.res[1], 90.0, 1e-9)
+    assert approx(out.res[2], 90.0, 1e-9)
+    assert approx(out.res[3], 90.0, 1e-9)
+    assert approx(out.res[4], 90.0, 1e-9)
+}
+
+test "Widowhail quiver scaling and Gravebind/Queen of the Forest overrides" {
+    let bow = mk_item(.Weapon1, .Unique, "Widowhail", "Crude Bow")
+    bow.local.aps = 1.5
+    bow.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_WIDOWHAIL_QUIVER_EFF_PCT, val: 250.0 },
+    ]
+    let quiv = mk_item(.Offhand1, .Rare, "Broadhead Quiver", "Broadhead Quiver")
+    quiv.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 20.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLAT, val: 40.0 },
+    ]
+    let gloves = mk_item(.Gloves, .Unique, "Gravebind", "Hydra Gauntlets")
+    gloves.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 99.0 },
+    ]
+    let body = mk_item(.Body, .Unique, "Queen of the Forest", "Smuggler Coat")
+    body.local.evasion = 6000.0
+    let state = mk_state("Ranger", 10i32, 80i32, [], [], [bow, quiv, gloves, body])
+    let out = resolve_ws_stats(state, 1u8, [], [], [], [])
+
+    // Dex: 15 (Ranger base) + 20 * (1 + 2.50) = 15 + 70 = 85
+    assert approx(out.dex_val, 85.0, 1e-6)
+    // Life flat: 40 * (1 + 2.50) = 140
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_LIFE_FLAT), 140.0, 1e-6)
+    // Gravebind forces IIR = 20.0
+    assert approx(out.item_rarity_pct, 20.0, 1e-9)
+    // Queen of the Forest: ev_eff = 6007 * 1.30 (Kaom) = 7809.1 => min(75, 25 + floor(7809.1 / 600)) = 38.0
+    assert approx(out.move_speed_pct, 38.0, 1e-6)
+}

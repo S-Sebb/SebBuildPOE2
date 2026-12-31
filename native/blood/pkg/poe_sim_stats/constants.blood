@@ -1,0 +1,454 @@
+// PoE2 1.0+ notable/ascendancy/keystone IDs, 34 legacy bespoke unique bitflags,
+// flask base tables, class base attributes, monster accuracy table, and StatBlock
+// extension IDs for `sebbuild.poe_sim_stats`.
+// Zero `std.Unsafe`; exact Priority-1 constants mirroring `src/sebbuild_poe2/unified/sim.py`
+// and `src/sebbuild_poe2/core/mechanics.py`.
+namespace sebbuild.poe_sim_stats
+
+// ---------------------------------------------------------------------------
+// PoE2 1.0+ notable / ascendancy / keystone node IDs (`tree-1.0.0.json`)
+// ---------------------------------------------------------------------------
+pub const NODE_RAW_POWER: i32 = 51184i32
+pub const NODE_FRANTIC_FIGHTER: i32 = 59208i32
+pub const NODE_MASTERY_CONVICTION: i32 = 13437i32
+pub const NODE_MASTERY_MALICE: i32 = 8478i32
+pub const NODE_MASTERY_PINPOINT: i32 = 49122i32
+pub const NODE_MASTERY_RUIN: i32 = 32805i32
+pub const NODE_MASTERY_DETERMINATION: i32 = 46444i32
+pub const NODE_KARUI_ARTEFACTS: i32 = 49874i32
+pub const NODE_SUNDER_MY_ENEMIES: i32 = 63713i32
+pub const NODE_LEAD_THE_CRUSADE: i32 = 52121i32
+pub const NODE_DEFENSIVE_STYLES: i32 = 57008i32
+pub const NODE_LEAD_ME_THROUGH_GRACE: i32 = 8143i32
+pub const NODE_PROTECT_ME_FROM_HARM: i32 = 65173i32
+pub const NODE_MANIFOLD_MASTER: i32 = 50042i32
+pub const NODE_THREADS_OF_CHAOS: i32 = 3781i32
+pub const NODE_CHAYULAS_GIFT: i32 = 59759i32
+pub const NODE_LUCID_DREAMING: i32 = 52395i32
+pub const NODE_ARCHON_OF_CHAYULA: i32 = 34567i32
+pub const NODE_RUNIC_MERIDIANS: i32 = 39552i32
+pub const NODE_WHISPERS_OF_DOOM: i32 = 47759i32
+
+// Canonical keystone node IDs (mirroring `sebbuild.poe_types.KS_*`)
+pub const KS_CHAOS_INOCULATION: i32 = sebbuild.poe_types.KS_CHAOS_INOCULATION
+pub const KS_BLOOD_MAGIC: i32 = sebbuild.poe_types.KS_BLOOD_MAGIC
+pub const KS_MIND_OVER_MATTER: i32 = sebbuild.poe_types.KS_MIND_OVER_MATTER
+pub const KS_ELDRITCH_BATTERY: i32 = sebbuild.poe_types.KS_ELDRITCH_BATTERY
+pub const KS_RESOLUTE_TECHNIQUE: i32 = sebbuild.poe_types.KS_RESOLUTE_TECHNIQUE
+pub const KS_AVATAR_OF_FIRE: i32 = sebbuild.poe_types.KS_AVATAR_OF_FIRE
+pub const KS_IRON_REFLEXES: i32 = sebbuild.poe_types.KS_IRON_REFLEXES
+pub const KS_GIANTS_BLOOD: i32 = sebbuild.poe_types.KS_GIANTS_BLOOD
+pub const KS_VAAL_PACT: i32 = sebbuild.poe_types.KS_VAAL_PACT
+
+// Extra keystone / ascendancy flag bits stored above `poe_types.KF_*` (bits 0..8)
+pub const KF_LEAD_ME_THROUGH_GRACE: u64 = 1u64 << 9u64
+pub const KF_PROTECT_ME_FROM_HARM: u64 = 1u64 << 10u64
+pub const KF_MANIFOLD_MASTER: u64 = 1u64 << 11u64
+pub const KF_CHAYULAS_GIFT: u64 = 1u64 << 12u64
+pub const KF_LUCID_DREAMING: u64 = 1u64 << 13u64
+pub const KF_ARCHON_OF_CHAYULA: u64 = 1u64 << 14u64
+pub const KF_THREADS_OF_CHAOS: u64 = 1u64 << 15u64
+pub const KF_SUNDER_MY_ENEMIES: u64 = 1u64 << 16u64
+pub const KF_RUNIC_MERIDIANS: u64 = 1u64 << 17u64
+pub const KF_WHISPERS_OF_DOOM: u64 = 1u64 << 18u64
+pub const KF_MASTERY_CONVICTION: u64 = 1u64 << 19u64
+pub const KF_MASTERY_MALICE: u64 = 1u64 << 20u64
+pub const KF_MASTERY_PINPOINT: u64 = 1u64 << 21u64
+pub const KF_MASTERY_RUIN: u64 = 1u64 << 22u64
+pub const KF_MASTERY_DETERMINATION: u64 = 1u64 << 23u64
+pub const KF_KARUI_ARTEFACTS: u64 = 1u64 << 24u64
+pub const KF_LEAD_THE_CRUSADE: u64 = 1u64 << 25u64
+pub const KF_DEFENSIVE_STYLES: u64 = 1u64 << 26u64
+pub const KF_RAW_POWER: u64 = 1u64 << 27u64
+pub const KF_FRANTIC_FIGHTER: u64 = 1u64 << 28u64
+
+// ---------------------------------------------------------------------------
+// 34 Legacy Bespoke Unique Bitflags (`_LEGACY_SIM_HANDLED_UNIQUES` in `sim.py`)
+// ---------------------------------------------------------------------------
+pub const UF_ABYSSUS: u64 = 1u64 << 0u64
+pub const UF_ATZIRIS_DISDAIN: u64 = 1u64 << 1u64
+pub const UF_ATZIRIS_SPLENDOUR: u64 = 1u64 << 2u64
+pub const UF_BLOOD_PRICE: u64 = 1u64 << 3u64
+pub const UF_CLOAK_OF_DEFIANCE: u64 = 1u64 << 4u64
+pub const UF_CLOAK_OF_FLAME: u64 = 1u64 << 5u64
+pub const UF_CONSTRICTING_COMMAND: u64 = 1u64 << 6u64
+pub const UF_DARKNESS_ENTHRONED: u64 = 1u64 << 7u64
+pub const UF_GHOSTWRITHE: u64 = 1u64 << 8u64
+pub const UF_HOWA: u64 = 1u64 << 9u64
+pub const UF_HEADHUNTER: u64 = 1u64 << 10u64
+pub const UF_HINEKORAS_SIGHT: u64 = 1u64 << 11u64
+pub const UF_INGENUITY: u64 = 1u64 << 12u64
+pub const UF_KALANDRAS_TOUCH: u64 = 1u64 << 13u64
+pub const UF_KAOMS_HEART: u64 = 1u64 << 14u64
+pub const UF_LIGHTNING_COIL: u64 = 1u64 << 15u64
+pub const UF_LOREWEAVE: u64 = 1u64 << 16u64
+pub const UF_MAGEBLOOD: u64 = 1u64 << 17u64
+pub const UF_MALIGAROS_VIRTUOSITY: u64 = 1u64 << 18u64
+pub const UF_MINGS_HEART: u64 = 1u64 << 19u64
+pub const UF_MORIOR_INVICTUS: u64 = 1u64 << 20u64
+pub const UF_ORIGINAL_SIN: u64 = 1u64 << 21u64
+pub const UF_OROS_SACRIFICE: u64 = 1u64 << 22u64
+pub const UF_PILLAR_OF_THE_CAGED_GOD: u64 = 1u64 << 23u64
+pub const UF_RYSLATHAS_COIL: u64 = 1u64 << 24u64
+pub const UF_SKIN_OF_THE_LOYAL: u64 = 1u64 << 25u64
+pub const UF_SOUL_TETHER: u64 = 1u64 << 26u64
+pub const UF_TEMPORALIS: u64 = 1u64 << 27u64
+pub const UF_THE_BRASS_DOME: u64 = 1u64 << 28u64
+pub const UF_THE_EVERLASTING_GAZE: u64 = 1u64 << 29u64
+pub const UF_VENTORS_GAMBLE: u64 = 1u64 << 30u64
+pub const UF_WIDOWHAIL: u64 = 1u64 << 31u64
+pub const UF_XOPHS_BLOOD: u64 = 1u64 << 32u64
+pub const UF_YOKE_OF_SUFFERING: u64 = 1u64 << 33u64
+
+pub const LEGACY_UNIQUE_MASK_ALL: u64 = (1u64 << 34u64) - 1u64
+
+// Additional bespoke unique flags referenced directly by `resolve_character_stats`
+pub const UF_EX_ADONIAS_EGO: u64 = 1u64 << 0u64
+pub const UF_EX_DORYANIS_PROTOTYPE: u64 = 1u64 << 1u64
+pub const UF_EX_GRAVEBIND: u64 = 1u64 << 2u64
+pub const UF_EX_THE_WANDERER: u64 = 1u64 << 3u64
+pub const UF_EX_ATZIRIS_ACUITY: u64 = 1u64 << 4u64
+pub const UF_EX_DEFIANCE_OF_DESTINY: u64 = 1u64 << 5u64
+pub const UF_EX_AEGIS_AURORA: u64 = 1u64 << 6u64
+pub const UF_EX_SACRED_FLAME: u64 = 1u64 << 7u64
+pub const UF_EX_ENFOLDING_DAWN: u64 = 1u64 << 8u64
+pub const UF_EX_QUEEN_OF_THE_FOREST: u64 = 1u64 << 9u64
+pub const UF_EX_LAVIANGAS_SPIRITS: u64 = 1u64 << 10u64
+pub const UF_EX_THIEFS_TORMENT: u64 = 1u64 << 11u64
+pub const UF_EX_BRINGER_OF_RAIN: u64 = 1u64 << 12u64
+pub const UF_EX_BELMUNDS_BANE: u64 = 1u64 << 13u64
+pub const UF_EX_GREENTUSK_OH: u64 = 1u64 << 14u64
+pub const UF_EX_GREENTUSK_MH: u64 = 1u64 << 15u64
+pub const UF_EX_STONE_OF_LAZHWAR: u64 = 1u64 << 16u64
+pub const UF_EX_DARESSOS_DEFIANCE: u64 = 1u64 << 17u64
+pub const UF_EX_REINS_OF_THE_LORD: u64 = 1u64 << 18u64
+pub const UF_EX_GLOAMGOWN: u64 = 1u64 << 19u64
+pub const UF_EX_GOREGIRDLE: u64 = 1u64 << 20u64
+pub const UF_EX_AURSEIZE: u64 = 1u64 << 21u64
+pub const UF_EX_ARVILS_WHEEL: u64 = 1u64 << 22u64
+pub const UF_EX_COAT_OF_RED: u64 = 1u64 << 23u64
+pub const UF_EX_DOEDRES_TENURE: u64 = 1u64 << 24u64
+pub const UF_EX_DUSTBLOOM: u64 = 1u64 << 25u64
+pub const UF_EX_INDIGON: u64 = 1u64 << 26u64
+pub const UF_EX_CRADLE_OF_BLOOD: u64 = 1u64 << 27u64
+pub const UF_EX_OLROTHS_RESOLVE: u64 = 1u64 << 28u64
+pub const UF_EX_EVENTIDE_PETALS: u64 = 1u64 << 29u64
+pub const UF_EX_DUALITY: u64 = 1u64 << 30u64
+pub const UF_EX_UHTREDS_CHALICE: u64 = 1u64 << 31u64
+pub const UF_EX_WINDSCREAM: u64 = 1u64 << 32u64
+pub const UF_EX_BURDEN_OF_SHADOWS: u64 = 1u64 << 33u64
+pub const UF_EX_RATHPITH_GLOBE: u64 = 1u64 << 34u64
+
+pub fn legacy_unique_bit(name: str) -> u64 {
+    match name {
+        "Abyssus" => UF_ABYSSUS,
+        "Atziri's Disdain" => UF_ATZIRIS_DISDAIN,
+        "Atziri's Splendour" | "Atziri's Splendor" => UF_ATZIRIS_SPLENDOUR,
+        "Blood Price" => UF_BLOOD_PRICE,
+        "Cloak of Defiance" => UF_CLOAK_OF_DEFIANCE,
+        "Cloak of Flame" => UF_CLOAK_OF_FLAME,
+        "Constricting Command" => UF_CONSTRICTING_COMMAND,
+        "Darkness Enthroned" => UF_DARKNESS_ENTHRONED,
+        "Ghostwrithe" => UF_GHOSTWRITHE,
+        "Hand of Wisdom and Action" => UF_HOWA,
+        "Headhunter" => UF_HEADHUNTER,
+        "Hinekora's Sight" => UF_HINEKORAS_SIGHT,
+        "Ingenuity" => UF_INGENUITY,
+        "Kalandra's Touch" => UF_KALANDRAS_TOUCH,
+        "Kaom's Heart" => UF_KAOMS_HEART,
+        "Lightning Coil" => UF_LIGHTNING_COIL,
+        "Loreweave" => UF_LOREWEAVE,
+        "Mageblood" => UF_MAGEBLOOD,
+        "Maligaro's Virtuosity" => UF_MALIGAROS_VIRTUOSITY,
+        "Ming's Heart" => UF_MINGS_HEART,
+        "Morior Invictus" => UF_MORIOR_INVICTUS,
+        "Original Sin" => UF_ORIGINAL_SIN,
+        "Oro's Sacrifice" => UF_OROS_SACRIFICE,
+        "Pillar of the Caged God" => UF_PILLAR_OF_THE_CAGED_GOD,
+        "Ryslatha's Coil" => UF_RYSLATHAS_COIL,
+        "Skin of the Loyal" => UF_SKIN_OF_THE_LOYAL,
+        "Soul Tether" => UF_SOUL_TETHER,
+        "Temporalis" => UF_TEMPORALIS,
+        "The Brass Dome" => UF_THE_BRASS_DOME,
+        "The Everlasting Gaze" => UF_THE_EVERLASTING_GAZE,
+        "Ventor's Gamble" => UF_VENTORS_GAMBLE,
+        "Widowhail" => UF_WIDOWHAIL,
+        "Xoph's Blood" => UF_XOPHS_BLOOD,
+        "Yoke of Suffering" => UF_YOKE_OF_SUFFERING,
+        _ => 0u64,
+    }
+}
+
+pub fn is_legacy_bespoke_unique_name(name: str) -> bool {
+    legacy_unique_bit(name) != 0u64
+}
+
+pub fn extra_unique_bit(name: str) -> u64 {
+    match name {
+        "Adonia's Ego" => UF_EX_ADONIAS_EGO,
+        "Doryani's Prototype" => UF_EX_DORYANIS_PROTOTYPE,
+        "Gravebind" => UF_EX_GRAVEBIND,
+        "The Wanderer" => UF_EX_THE_WANDERER,
+        "Atziri's Acuity" => UF_EX_ATZIRIS_ACUITY,
+        "Defiance of Destiny" => UF_EX_DEFIANCE_OF_DESTINY,
+        "Aegis Aurora" => UF_EX_AEGIS_AURORA,
+        "Sacred Flame" => UF_EX_SACRED_FLAME,
+        "Enfolding Dawn" => UF_EX_ENFOLDING_DAWN,
+        "Queen of the Forest" => UF_EX_QUEEN_OF_THE_FOREST,
+        "Lavianga's Spirits" => UF_EX_LAVIANGAS_SPIRITS,
+        "Thief's Torment" => UF_EX_THIEFS_TORMENT,
+        "The Bringer of Rain" => UF_EX_BRINGER_OF_RAIN,
+        "Belmund's Bane" => UF_EX_BELMUNDS_BANE,
+        "Stone of Lazhwar" => UF_EX_STONE_OF_LAZHWAR,
+        "Daresso's Defiance" => UF_EX_DARESSOS_DEFIANCE,
+        "Reins of the Lord" => UF_EX_REINS_OF_THE_LORD,
+        "Gloamgown" => UF_EX_GLOAMGOWN,
+        "Goregirdle" => UF_EX_GOREGIRDLE,
+        "Aurseize" => UF_EX_AURSEIZE,
+        "Arvil's Wheel" => UF_EX_ARVILS_WHEEL,
+        "Coat of Red" => UF_EX_COAT_OF_RED,
+        "Doedre's Tenure" => UF_EX_DOEDRES_TENURE,
+        "Dustbloom" => UF_EX_DUSTBLOOM,
+        "Indigon" => UF_EX_INDIGON,
+        "Cradle of Blood" => UF_EX_CRADLE_OF_BLOOD,
+        "Olroth's Resolve" => UF_EX_OLROTHS_RESOLVE,
+        "Eventide Petals" => UF_EX_EVENTIDE_PETALS,
+        "Duality" => UF_EX_DUALITY,
+        "Uhtred's Chalice" => UF_EX_UHTREDS_CHALICE,
+        "Windscream" => UF_EX_WINDSCREAM,
+        "The Burden of Shadows" => UF_EX_BURDEN_OF_SHADOWS,
+        "Rathpith Globe" => UF_EX_RATHPITH_GLOBE,
+        _ => 0u64,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Extension StatBlock indices (strictly inside unused headroom 659..767)
+// Canonical indices 0..658 from `sebbuild.poe_types` are NEVER altered.
+// ---------------------------------------------------------------------------
+pub const EX_BODY_ARMOUR_MORE_PCT: u16 = 659u16
+pub const EX_LESS_MAX_LIFE_PCT: u16 = 660u16
+pub const EX_LESS_MAX_MANA_PCT: u16 = 661u16
+pub const EX_LESS_ES_PCT: u16 = 662u16
+pub const EX_LESS_ARMOUR_PCT: u16 = 663u16
+pub const EX_LESS_EVASION_PCT: u16 = 664u16
+pub const EX_LESS_MANA_RECOVERY_RATE_PCT: u16 = 665u16
+pub const EX_LESS_ATTR_PCT: u16 = 666u16
+pub const EX_PCT_ALL_ATTR: u16 = 667u16
+pub const EX_FLAT_DEFLECTION_RATING: u16 = 668u16
+pub const EX_BLOOD_MAGIC_FLAG: u16 = 669u16
+pub const EX_KALANDRAS_TOUCH_FLAG: u16 = 670u16
+pub const EX_CANNOT_HAVE_ES_FLAG: u16 = 671u16
+pub const EX_CANNOT_EVADE_FLAG: u16 = 672u16
+pub const EX_CANNOT_BLOCK_FLAG: u16 = 673u16
+pub const EX_NO_LIFE_REGEN_FLAG: u16 = 674u16
+pub const EX_NO_MANA_REGEN_FLAG: u16 = 675u16
+pub const EX_VAAL_PACT_FLAG: u16 = 676u16
+pub const EX_RES_OVERRIDE_FIRE: u16 = 677u16
+pub const EX_RES_OVERRIDE_COLD: u16 = 678u16
+pub const EX_RES_OVERRIDE_LIGHT: u16 = 679u16
+pub const EX_RES_OVERRIDE_CHAOS: u16 = 680u16
+// Bitmask (bit 0=fire, bit 1=cold, bit 2=light, bit 3=chaos) stored as f64 integer
+pub const EX_RES_OVERRIDE_MASK: u16 = 681u16
+pub const EX_ADONIAS_RES_PEN_PER_PC: u16 = 682u16
+pub const EX_RES_PEN_ALL_PRIM: u16 = 683u16
+pub const EX_ACT_NUM_OVERRIDE: u16 = 684u16
+pub const EX_LEGACY_UNIQUE_FLAGS_LO: u16 = 685u16
+pub const EX_RAW_FIRE_RES: u16 = 686u16
+pub const EX_RAW_COLD_RES: u16 = 687u16
+pub const EX_RAW_LIGHT_RES: u16 = 688u16
+pub const EX_RAW_CHAOS_RES: u16 = 689u16
+pub const EX_DORYANI_LIGHT_RES: u16 = 690u16
+pub const EX_LIFE_REGEN_OUT_S: u16 = 691u16
+pub const EX_MANA_REGEN_OUT_S: u16 = 692u16
+pub const EX_ES_REGEN_OUT_S: u16 = 693u16
+pub const EX_MANA_FLASK_BOSS_S: u16 = 694u16
+pub const EX_MANA_FLASK_CLEAR_S: u16 = 695u16
+pub const EX_LIFE_FLASK_BOSS_S: u16 = 696u16
+pub const EX_LIFE_FLASK_CLEAR_S: u16 = 697u16
+pub const EX_MANA_FLASK_EFF_DUR_S: u16 = 698u16
+pub const EX_LIFE_FLASK_EFF_DUR_S: u16 = 699u16
+pub const EX_TEMPORALIS_CDR_S: u16 = 700u16
+pub const EX_CORRUPTED_MANA_TO_LIFE_PCT: u16 = 701u16
+pub const EX_YOKE_DMG_PER_AILMENT_PCT: u16 = 702u16
+pub const EX_ABYSSUS_PHYS_MIN_PER_RAGE: u16 = 703u16
+pub const EX_ABYSSUS_PHYS_MAX_PER_RAGE: u16 = 704u16
+pub const EX_ABYSSUS_PHYS_TAKEN_PER_RAGE: u16 = 705u16
+pub const EX_ABYSSUS_LOK_PER_RAGE: u16 = 706u16
+pub const EX_RYSLATHA_LESS_MIN_PHYS_PCT: u16 = 707u16
+pub const EX_RYSLATHA_MORE_MAX_PHYS_PCT: u16 = 708u16
+pub const EX_UNRESERVED_MAX_LIFE: u16 = 709u16
+pub const EX_ES_RECHARGE_DELAY_S: u16 = 710u16
+pub const EX_AEGIS_ES_REGEN_ON_BLOCK_S: u16 = 711u16
+pub const EX_RUNIC_WARD_MAX: u16 = 712u16
+pub const EX_RUNIC_WARD_REGEN_S: u16 = 713u16
+pub const EX_MANA_REC_MULT: u16 = 714u16
+pub const EX_LIFE_REC_MULT: u16 = 715u16
+pub const EX_LIFE_REGEN_EFF_MULT: u16 = 716u16
+pub const EX_LIFE_REGEN_RATE_MULT: u16 = 717u16
+pub const EX_MANA_REGEN_RATE_MULT: u16 = 718u16
+pub const EX_WIND_DANCER_MULT: u16 = 719u16
+pub const EX_GHOST_DANCE_ES_REGEN_S: u16 = 720u16
+pub const EX_CAN_USE_BONDED_FLAG: u16 = 721u16
+pub const EX_CORRUPTED_ITEM_COUNT: u16 = 722u16
+pub const EX_SOCKETED_RUNE_COUNT: u16 = 723u16
+pub const EX_SOCKETED_IDOL_COUNT: u16 = 724u16
+pub const EX_EXTRA_CURSE_LIMIT: u16 = 725u16
+pub const EX_EXTRA_RUNE_SOCKETS: u16 = 726u16
+pub const EX_LIFE_ON_KILL_PCT_OUT: u16 = 727u16
+pub const EX_LIFE_ON_KILL_FLAT_OUT: u16 = 728u16
+pub const EX_SELF_LIFE_DEGEN_PCT_S: u16 = 729u16
+pub const EX_MAX_PHYS_DR_CAP: u16 = 730u16
+pub const EX_BLOCK_DMG_TAKEN_PCT: u16 = 731u16
+pub const EX_LUCKY_BLOCK_FLAG: u16 = 732u16
+pub const EX_WEAPON_REQ_STR: u16 = 733u16
+pub const EX_WEAPON_REQ_DEX: u16 = 734u16
+pub const EX_WEAPON_REQ_INT: u16 = 735u16
+pub const EX_GLOBAL_PHYS_MIN: u16 = 736u16
+pub const EX_GLOBAL_PHYS_MAX: u16 = 737u16
+pub const EX_GLOBAL_FIRE_MIN: u16 = 738u16
+pub const EX_GLOBAL_FIRE_MAX: u16 = 739u16
+pub const EX_GLOBAL_COLD_MIN: u16 = 740u16
+pub const EX_GLOBAL_COLD_MAX: u16 = 741u16
+pub const EX_GLOBAL_LIGHT_MIN: u16 = 742u16
+pub const EX_GLOBAL_LIGHT_MAX: u16 = 743u16
+pub const EX_GLOBAL_CHAOS_MIN: u16 = 744u16
+pub const EX_GLOBAL_CHAOS_MAX: u16 = 745u16
+pub const EX_HAS_SHIELD_FLAG: u16 = 746u16
+pub const EX_STONE_OF_LAZHWAR_BLK_PCT: u16 = 747u16
+pub const EX_STRIPPED_EQUIP_SPIRIT: u16 = 748u16
+pub const EX_DEFLECT_RATING: u16 = 749u16
+pub const EX_EV_PRE: u16 = 750u16
+pub const EX_EV_BASE: u16 = 751u16
+pub const EX_LOREWEAVE_CAP: u16 = 752u16
+pub const EX_FLESH_CRUCIBLE_LESS_LIFE: u16 = 753u16
+pub const EX_FLESH_CRUCIBLE_LESS_MANA: u16 = 754u16
+pub const EX_FLESH_CRUCIBLE_LESS_DEF: u16 = 755u16
+pub const EX_FLESH_CRUCIBLE_LESS_MS: u16 = 756u16
+pub const EX_LIFE_RESERVED_PCT: u16 = 757u16
+pub const EX_SLOWER_ES_RECHARGE_START: u16 = 758u16
+
+// ---------------------------------------------------------------------------
+// Core PoE2 1.0+ Base Mechanics Constants (`mechanics.py:329-396`)
+// ---------------------------------------------------------------------------
+pub const BASE_LIFE: f64 = 16.0
+pub const BASE_MANA: f64 = 30.0
+pub const BASE_EVASION: f64 = 7.0
+pub const LIFE_PER_LEVEL: f64 = 12.0
+pub const MANA_PER_LEVEL: f64 = 4.0
+pub const ACCURACY_PER_LEVEL: f64 = 6.0
+pub const LIFE_PER_STRENGTH: f64 = 2.0
+pub const MANA_PER_INTELLIGENCE: f64 = 2.0
+pub const ACCURACY_PER_DEXTERITY: f64 = 6.0
+pub const BASE_MANA_REGEN_PCT_PER_S: f64 = 4.0
+pub const BASE_ES_RECHARGE_PCT_PER_S: f64 = 12.5
+pub const BASE_ES_RECHARGE_DELAY_S: f64 = 4.0
+pub const PLAYER_MAX_PHYS_DR_PCT: f64 = 90.0
+pub const BASE_MAX_RES_PCT: f64 = 75.0
+pub const HARD_MAX_RES_PCT: f64 = 90.0
+pub const DEFLECT_CHANCE_CAP: f64 = 0.95
+pub const PROTECT_ME_FROM_HARM_EV_MULT: f64 = 0.75
+pub const CAMPAIGN_ELE_RES_PENALTY_PCT: f64 = -60.0
+pub const CAMPAIGN_SPIRIT: f64 = 100.0
+pub const CAMPAIGN_FLAT_LIFE: f64 = 20.0
+pub const CAMPAIGN_INC_LIFE_PCT: f64 = 5.0
+pub const CAMPAIGN_INC_MANA_PCT: f64 = 5.0
+
+// ---------------------------------------------------------------------------
+// Class Base Attributes (Priority-1 `data/reference/tree-1.0.0.json`)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub struct ClassBaseAttrs {
+    pub base_str: i32,
+    pub base_dex: i32,
+    pub base_int: i32,
+}
+
+pub fn class_base_attrs(class_name: str) -> ClassBaseAttrs {
+    match class_name {
+        "Marauder" | "Warrior" => ClassBaseAttrs { base_str: 15i32, base_dex: 7i32, base_int: 7i32 },
+        "Witch" | "Sorceress" => ClassBaseAttrs { base_str: 7i32, base_dex: 7i32, base_int: 15i32 },
+        "Ranger" | "Huntress" => ClassBaseAttrs { base_str: 7i32, base_dex: 15i32, base_int: 7i32 },
+        "Duelist" | "Mercenary" => ClassBaseAttrs { base_str: 11i32, base_dex: 11i32, base_int: 7i32 },
+        "Shadow" | "Monk" => ClassBaseAttrs { base_str: 7i32, base_dex: 11i32, base_int: 11i32 },
+        "Templar" | "Druid" => ClassBaseAttrs { base_str: 11i32, base_dex: 7i32, base_int: 11i32 },
+        _ => ClassBaseAttrs { base_str: 10i32, base_dex: 10i32, base_int: 10i32 },
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Flask Base Tables (Priority-1 GGPK `Data/Bases/flask.lua:140-327`)
+// (amount, duration_s, max_charges, charges_per_use)
+// ---------------------------------------------------------------------------
+@derive(Copy, Eq, Show)
+pub struct FlaskBase {
+    pub amount: f64,
+    pub duration_s: f64,
+    pub max_charges: f64,
+    pub charges_per_use: f64,
+}
+
+pub fn mana_flask_base(base_name: str) -> Option<FlaskBase> {
+    match base_name {
+        "Lesser Mana Flask" => .Some(FlaskBase { amount: 50.0, duration_s: 2.0, max_charges: 60.0, charges_per_use: 10.0 }),
+        "Medium Mana Flask" => .Some(FlaskBase { amount: 70.0, duration_s: 3.0, max_charges: 65.0, charges_per_use: 10.0 }),
+        "Greater Mana Flask" => .Some(FlaskBase { amount: 90.0, duration_s: 2.5, max_charges: 70.0, charges_per_use: 10.0 }),
+        "Grand Mana Flask" => .Some(FlaskBase { amount: 110.0, duration_s: 2.5, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Giant Mana Flask" => .Some(FlaskBase { amount: 165.0, duration_s: 3.5, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Colossal Mana Flask" => .Some(FlaskBase { amount: 165.0, duration_s: 2.5, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Gargantuan Mana Flask" => .Some(FlaskBase { amount: 185.0, duration_s: 2.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Transcendent Mana Flask" => .Some(FlaskBase { amount: 285.0, duration_s: 3.5, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Ultimate Mana Flask" => .Some(FlaskBase { amount: 310.0, duration_s: 3.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        _ => .None,
+    }
+}
+
+pub fn life_flask_base(base_name: str) -> Option<FlaskBase> {
+    match base_name {
+        "Lesser Life Flask" => .Some(FlaskBase { amount: 50.0, duration_s: 3.0, max_charges: 60.0, charges_per_use: 10.0 }),
+        "Medium Life Flask" => .Some(FlaskBase { amount: 90.0, duration_s: 5.0, max_charges: 65.0, charges_per_use: 10.0 }),
+        "Greater Life Flask" => .Some(FlaskBase { amount: 150.0, duration_s: 4.0, max_charges: 70.0, charges_per_use: 10.0 }),
+        "Grand Life Flask" => .Some(FlaskBase { amount: 260.0, duration_s: 5.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Giant Life Flask" => .Some(FlaskBase { amount: 340.0, duration_s: 4.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Colossal Life Flask" => .Some(FlaskBase { amount: 450.0, duration_s: 4.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Gargantuan Life Flask" => .Some(FlaskBase { amount: 710.0, duration_s: 5.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Transcendent Life Flask" => .Some(FlaskBase { amount: 840.0, duration_s: 4.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        "Ultimate Life Flask" => .Some(FlaskBase { amount: 920.0, duration_s: 3.0, max_charges: 75.0, charges_per_use: 10.0 }),
+        _ => .None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PoB2 `src/Data/Misc.lua:7` (`data.monsterAccuracyTable`), levels 1..100
+// ---------------------------------------------------------------------------
+priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
+    32i32, 35i32, 39i32, 43i32, 48i32, 52i32, 57i32, 62i32, 67i32, 72i32,
+    78i32, 84i32, 90i32, 96i32, 103i32, 110i32, 117i32, 124i32, 132i32, 140i32,
+    149i32, 158i32, 167i32, 176i32, 186i32, 196i32, 207i32, 218i32, 230i32, 242i32,
+    254i32, 267i32, 281i32, 295i32, 309i32, 325i32, 340i32, 356i32, 373i32, 391i32,
+    409i32, 428i32, 447i32, 468i32, 489i32, 511i32, 533i32, 557i32, 581i32, 606i32,
+    632i32, 659i32, 688i32, 717i32, 747i32, 778i32, 810i32, 844i32, 878i32, 914i32,
+    951i32, 990i32, 1030i32, 1071i32, 1114i32, 1158i32, 1204i32, 1251i32, 1300i32, 1351i32,
+    1403i32, 1457i32, 1514i32, 1572i32, 1632i32, 1694i32, 1758i32, 1824i32, 1893i32, 1964i32,
+    2038i32, 2114i32, 2192i32, 2273i32, 2357i32, 2444i32, 2534i32, 2626i32, 2722i32, 2821i32,
+    2923i32, 3029i32, 3138i32, 3251i32, 3368i32, 3488i32, 3613i32, 3741i32, 3874i32, 4011i32,
+]
+
+pub fn monster_accuracy(level: i32) -> f64 {
+    let lv = std.num.clamp(level, 1i32, 100i32)
+    MONSTER_ACCURACY_TABLE[(lv - 1i32).to_u64()].to_f64()
+}
+
+// Per-act campaign elemental resistance penalty (`mechanics.py:385-400`).
+// `act_num` in `1..=6` returns act penalty; `0` or `>6` (endgame) returns `-60.0`.
+pub fn act_ele_res_penalty_pct(act_num: i32) -> f64 {
+    match act_num {
+        1i32 => 0.0,
+        2i32 => -10.0,
+        3i32 => -20.0,
+        4i32 => -30.0,
+        5i32 => -40.0,
+        6i32 => -50.0,
+        _ => CAMPAIGN_ELE_RES_PENALTY_PCT,
+    }
+}
