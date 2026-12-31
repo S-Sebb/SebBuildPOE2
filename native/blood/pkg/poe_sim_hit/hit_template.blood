@@ -602,6 +602,11 @@ pub struct SkillHitTemplate {
     pub unleash_repeat_dmg_mult: f64,
     pub unleash_seal_interval_cast_mult: f64,
 
+    // Spell Echo repeats & projectile chain/proj counts (defaulted for backward compatibility)
+    pub spell_echo_repeats: i32 = 0i32,
+    pub extra_chains: i32 = 0i32,
+    pub extra_projectiles: i32 = 0i32,
+
     // Secondary procs (Lundara's Gale, Bone Spire, Sevira's Devotion)
     pub has_lundaras_gale: bool,
     pub lundara_avg_phys: f64,
@@ -1083,6 +1088,83 @@ priv fn redirect_gft_matrix(
     (g, has_any)
 }
 
+// Chain I/II/III (data/poe2db_1.0/Chain_I.txt, Chain_II.txt, supports_1.0.1.json):
+// Chain I = +1 chain (-30% after chain), Chain II = +2 (-50%), Chain III = +2 (-40%).
+// Excludes Chain Reaction (different support family).
+priv fn is_chain_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "chain i"
+        || sup_nk == "chain ii"
+        || sup_nk == "chain iii"
+        || metadata_id == "SupportGemChain"
+        || metadata_id == "SkillGemChainSupport"
+        || metadata_id == "Metadata/Items/Gems/SupportGemChain"
+        || metadata_id == "Metadata/Items/Gems/SkillGemChainSupport"
+        || metadata_id == "SupportGemChainTwo"
+        || metadata_id == "SkillGemChainSupportTwo"
+        || metadata_id == "Metadata/Items/Gems/SupportGemChainTwo"
+        || metadata_id == "Metadata/Items/Gems/SkillGemChainSupportTwo"
+        || metadata_id == "SupportGemChainThree"
+        || metadata_id == "SkillGemChainSupportThree"
+        || metadata_id == "Metadata/Items/Gems/SupportGemChainThree"
+        || metadata_id == "Metadata/Items/Gems/SkillGemChainSupportThree"
+        || (metadata_id.contains("ChainSupport") && !metadata_id.contains("ChainReaction"))
+}
+
+priv fn chain_support_extra_chains(sup_nk: str, metadata_id: str) -> i32 {
+    if sup_nk == "chain iii"
+        || metadata_id == "SupportGemChainThree"
+        || metadata_id == "SkillGemChainSupportThree"
+        || metadata_id == "Metadata/Items/Gems/SupportGemChainThree"
+        || metadata_id == "Metadata/Items/Gems/SkillGemChainSupportThree"
+        || metadata_id.contains("ChainSupportThree")
+    {
+        2i32
+    } else if sup_nk == "chain ii"
+        || metadata_id == "SupportGemChainTwo"
+        || metadata_id == "SkillGemChainSupportTwo"
+        || metadata_id == "Metadata/Items/Gems/SupportGemChainTwo"
+        || metadata_id == "Metadata/Items/Gems/SkillGemChainSupportTwo"
+        || metadata_id.contains("ChainSupportTwo")
+    {
+        2i32
+    } else if is_chain_support(sup_nk, metadata_id) {
+        1i32
+    } else {
+        0i32
+    }
+}
+
+// Heavy Swing (data/poe2db_1.0/Heavy_Swing.txt:45-47, supports_1.0.1.json):
+// 35% more Melee Physical Damage, 10% less Attack Speed.
+priv fn is_heavy_swing_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "heavy swing"
+        || metadata_id == "SupportGemHeavySwing"
+        || metadata_id == "SkillGemMeleePhysicalDamageSupport"
+        || metadata_id == "MeleePhysicalDamageSupport"
+        || metadata_id.contains("HeavySwing")
+        || metadata_id.contains("MeleePhysicalDamageSupport")
+}
+
+// Spell Echo (data/poe2db_1.0/Spell_Echo.txt:45-48, supports_1.0.1.json):
+// Supported Spells Echo 1 time, 30% less Cast Speed, 150% Cost Multiplier.
+priv fn is_spell_echo_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "spell echo"
+        || metadata_id == "SupportGemSpellEcho"
+        || metadata_id == "SkillGemSpellEchoSupport"
+        || metadata_id == "SpellEchoSupport"
+        || metadata_id.contains("SpellEcho")
+}
+
+// Unleash (data/poe2db_1.0/Unleash.txt:50-54, supports_1.0.1.json):
+// Max 2 Seals, 1 Seal every 200% of cast time, 1 repeat per Seal, 50% less repeat damage.
+priv fn is_unleash_support(sup_nk: str, metadata_id: str) -> bool {
+    sup_nk == "unleash"
+        || metadata_id == "SupportGemUnleash"
+        || metadata_id == "SkillGemUnleashSupport"
+        || metadata_id == "UnleashSupport"
+        || metadata_id.contains("Unleash")
+}
+
 // Identify supports that ONLY boost projectile damage (so non-projectile strikes
 // do not receive their bonus when `opts.projectile_component_active` is false).
 priv fn is_projectile_only_dmg_support(sup_nk: str, metadata_id: str) -> bool {
@@ -1096,6 +1178,7 @@ priv fn is_projectile_only_dmg_support(sup_nk: str, metadata_id: str) -> bool {
         || sup_nk == "retreat i"
         || sup_nk == "retreat ii"
         || sup_nk == "retreat iii"
+        || is_chain_support(sup_nk, metadata_id)
         || metadata_id.contains("Deceleration")
         || metadata_id.contains("AlignmentSupport")
         || metadata_id.contains("ForkSupport")
@@ -1166,6 +1249,13 @@ pub fn build_skill_hit_template_with_opts(
     let sup_no_chaos_dmg: bool = opts.no_chaos_dmg
     let sup_no_phys_dmg: bool = opts.no_phys_dmg
     let sup_has_hit_and_run: bool = false
+    let sup_spell_echo_repeats: i32 = 0i32
+    let sup_extra_chains: i32 = 0i32
+    let sup_extra_projectiles: i32 = 0i32
+    let eff_unleash_max_seals: i32 = opts.unleash_max_seals
+    let eff_unleash_repeats_per_seal: i32 = opts.unleash_repeats_per_seal
+    let eff_unleash_repeat_dmg_mult: f64 = opts.unleash_repeat_dmg_mult
+    let eff_unleash_seal_interval_cast_mult: f64 = opts.unleash_seal_interval_cast_mult
     let sup_gft: [f64; 25] = [0.0; 25]
 
     // Close Combat I/II (data/poe2db_1.0/Close_Combat_II.txt:13-16):
@@ -1181,6 +1271,12 @@ pub fn build_skill_hit_template_with_opts(
 
     for se in supports {
         let sup_nk = sebbuild.poe_types.norm_key(se.name)
+        let is_heavy_swing: bool = is_heavy_swing_support(sup_nk, se.metadata_id)
+        let is_spell_echo: bool = is_spell_echo_support(sup_nk, se.metadata_id)
+        let is_unleash: bool = is_unleash_support(sup_nk, se.metadata_id)
+        if opts.projectile_component_active {
+            sup_extra_chains = sup_extra_chains + chain_support_extra_chains(sup_nk, se.metadata_id)
+        }
         if se.cost_mult_pct > 0u16 {
             cost_mult = cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
         }
@@ -1196,16 +1292,31 @@ pub fn build_skill_hit_template_with_opts(
             sup_more_dmg = sup_more_dmg * m_area
         }
         if skill.is_melee {
-            let m_melee: f64 = if se.more_melee_dmg != 0.0 { se.more_melee_dmg } else { 1.0 }
-            sup_more_dmg = sup_more_dmg * m_melee
+            if is_heavy_swing {
+                // Heavy Swing (Heavy_Swing.txt:45-47) boosts Melee Physical Damage ONLY,
+                // never elemental/chaos weapon damage via global `sup_more_dmg`.
+                let hs_phys: f64 = if se.more_phys_dmg != 0.0 && se.more_phys_dmg != 1.0 {
+                    se.more_phys_dmg
+                } else if se.more_melee_dmg != 0.0 && se.more_melee_dmg != 1.0 {
+                    se.more_melee_dmg
+                } else {
+                    1.35
+                }
+                sup_more_phys = sup_more_phys * hs_phys
+            } else {
+                let m_melee: f64 = if se.more_melee_dmg != 0.0 { se.more_melee_dmg } else { 1.0 }
+                sup_more_dmg = sup_more_dmg * m_melee
+            }
         }
         if skill.is_attack && skill.is_melee && se.close_combat_max_more > 0.0 {
             sup_more_dmg = sup_more_dmg * (1.0 + se.close_combat_max_more * cc_eff)
         }
         let m_ele: f64 = if se.more_ele_dmg != 0.0 { se.more_ele_dmg } else { 1.0 }
         sup_more_ele = sup_more_ele * m_ele
-        let m_phys: f64 = if se.more_phys_dmg != 0.0 { se.more_phys_dmg } else { 1.0 }
-        sup_more_phys = sup_more_phys * m_phys
+        if !is_heavy_swing {
+            let m_phys: f64 = if se.more_phys_dmg != 0.0 { se.more_phys_dmg } else { 1.0 }
+            sup_more_phys = sup_more_phys * m_phys
+        }
         let m_chaos: f64 = if se.more_chaos_dmg != 0.0 { se.more_chaos_dmg } else { 1.0 }
         sup_more_chaos = sup_more_chaos * m_chaos
         let mad: f64 = if se.more_ailment_damage != 0.0 { se.more_ailment_damage } else { 1.0 }
@@ -1217,11 +1328,22 @@ pub fn build_skill_hit_template_with_opts(
         let m_ign: f64 = if se.more_ignite_mag != 0.0 { se.more_ignite_mag } else { 1.0 }
         extra_ignite_m = extra_ignite_m * m_ign
         let mspd: f64 = if skill.is_spell && !skill.is_attack {
-            if se.more_cast_speed != 0.0 { se.more_cast_speed } else { 1.0 }
+            let cspd: f64 = if se.more_cast_speed != 0.0 { se.more_cast_speed } else { 1.0 }
+            if is_spell_echo && cspd >= 0.999 { 0.70 } else { cspd }
         } else {
-            if se.more_attack_speed != 0.0 { se.more_attack_speed } else { 1.0 }
+            let aspd: f64 = if se.more_attack_speed != 0.0 { se.more_attack_speed } else { 1.0 }
+            if is_heavy_swing && aspd >= 0.999 { 0.90 } else { aspd }
         }
         sup_more_as = sup_more_as * mspd
+        if skill.is_spell && is_spell_echo {
+            sup_spell_echo_repeats = sup_spell_echo_repeats + 1i32
+        }
+        if skill.is_spell && is_unleash && eff_unleash_max_seals == 0i32 {
+            eff_unleash_max_seals = 2i32
+            eff_unleash_repeats_per_seal = 1i32
+            eff_unleash_repeat_dmg_mult = 0.50
+            eff_unleash_seal_interval_cast_mult = 2.0
+        }
         if se.hit_and_run_more_speed > 0.0 {
             sup_more_as = sup_more_as * (1.0 + se.hit_and_run_more_speed)
             sup_has_hit_and_run = true
@@ -1822,6 +1944,11 @@ pub fn build_skill_hit_template_with_opts(
     let pdr_delta: f64 = (if opts.has_styrns_ferocity && skill.is_attack && opts.has_shield { -0.15 } else { 0.0 })
         + opts.enemy_pdr_delta_pct / 100.0
 
+    let eff_echo_hit_mult: f64 = opts.echo_hit_mult * (1.0 + sup_spell_echo_repeats.to_f64())
+    let eff_is_projectile: bool = skill.is_projectile && opts.projectile_component_active
+    let eff_extra_chains: i32 = if opts.projectile_component_active { sup_extra_chains } else { 0i32 }
+    let eff_extra_projectiles: i32 = if opts.projectile_component_active { sup_extra_projectiles } else { 0i32 }
+
     let core_inp = sebbuild.combat_sim.HitCoreInputC {
         b_min,
         b_max,
@@ -1855,7 +1982,7 @@ pub fn build_skill_hit_template_with_opts(
         pen_floor: opts.pen_floor,
         chaos_res_eff: enemy_chaos_res,
         wither_hit_mult: 1.0,
-        eff_echo_mult: opts.echo_hit_mult,
+        eff_echo_mult: eff_echo_hit_mult,
         has_conv: if has_conv { 1i32 } else { 0i32 },
         has_gft: if has_gft { 1i32 } else { 0i32 },
         has_any_ga: if has_any_ga { 1i32 } else { 0i32 },
@@ -1882,7 +2009,7 @@ pub fn build_skill_hit_template_with_opts(
         is_attack: skill.is_attack,
         is_spell: skill.is_spell,
         is_melee: skill.is_melee,
-        is_projectile: skill.is_projectile,
+        is_projectile: eff_is_projectile,
         is_aoe: skill.is_aoe,
         is_channelled: skill.is_channelled,
         is_herald: skill.is_herald,
@@ -1923,7 +2050,7 @@ pub fn build_skill_hit_template_with_opts(
         base_more_ailment_mag: sup_more_ailment_mag,
         base_more_armour_break,
         no_dot: opts.no_dot,
-        echo_hit_mult: opts.echo_hit_mult,
+        echo_hit_mult: eff_echo_hit_mult,
         sup_cannot_crit: opts.sup_cannot_crit,
         b_min,
         b_max,
@@ -2052,10 +2179,13 @@ pub fn build_skill_hit_template_with_opts(
         crit_multi_ambushing: opts.crit_multi_ambushing + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING),
         purple_flame_extra_chaos_per_stack: opts.purple_flame_extra_chaos_per_stack,
         pf_affine_allowed,
-        unleash_max_seals: opts.unleash_max_seals,
-        unleash_repeats_per_seal: opts.unleash_repeats_per_seal,
-        unleash_repeat_dmg_mult: opts.unleash_repeat_dmg_mult,
-        unleash_seal_interval_cast_mult: opts.unleash_seal_interval_cast_mult,
+        unleash_max_seals: eff_unleash_max_seals,
+        unleash_repeats_per_seal: eff_unleash_repeats_per_seal,
+        unleash_repeat_dmg_mult: eff_unleash_repeat_dmg_mult,
+        unleash_seal_interval_cast_mult: eff_unleash_seal_interval_cast_mult,
+        spell_echo_repeats: sup_spell_echo_repeats,
+        extra_chains: eff_extra_chains,
+        extra_projectiles: eff_extra_projectiles,
         has_lundaras_gale: opts.has_lundaras_gale,
         lundara_avg_phys,
         lundara_base_inc,

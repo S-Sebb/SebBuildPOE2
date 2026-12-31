@@ -2735,3 +2735,149 @@ test "W17A-05 Heavy Projectiles projectile_component_active gate" {
     assert approx_eq(bh_off.pre_mit[DT_PHYS], 100.0, 1e-9)
     assert approx_eq(bh_off.mana_cost, 12.0, 1e-9)
 }
+
+test "W18A-07 Heavy Swing phys-only 1.35x and 0.90x attack speed" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 100.0, 0.0, 100.0, 0.0],
+        [100.0, 100.0, 0.0, 100.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    sk.is_melee = true
+    let eq = make_eq("Melee Slam")
+
+    // Legacy shape before W18A-02: more_melee_dmg = 1.35, more_phys_dmg = 1.0, more_attack_speed = 1.0.
+    let hs_legacy = sebbuild.poe_types.SupportEffect {
+        id: 601u16, name: "Heavy Swing", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemHeavySwing",
+        tier: 4u8, req_level: 45u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 5u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_melee_dmg: 1.35, more_phys_dmg: 1.0,
+    }
+    let bh_legacy = evaluate_template_hit(build_skill_hit_template(ws, sk, eq, [hs_legacy], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_legacy.pre_mit[DT_PHYS], 135.0, 1e-9)
+    assert approx_eq(bh_legacy.pre_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_legacy.pre_mit[DT_LIGHT], 100.0, 1e-9)
+    assert approx_eq(bh_legacy.attack_time_s, 1.0 / 0.90, 1e-9)
+
+    // Post-W18A-02 shape: more_melee_dmg = 1.0, more_phys_dmg = 1.35, more_attack_speed = 0.90 (no double-apply).
+    let hs_new = sebbuild.poe_types.SupportEffect {
+        id: 601u16, name: "Heavy Swing", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemHeavySwing",
+        tier: 4u8, req_level: 45u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 5u8, req_dex: 0u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 0.90, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+        more_melee_dmg: 1.0, more_phys_dmg: 1.35,
+    }
+    let bh_new = evaluate_template_hit(build_skill_hit_template(ws, sk, eq, [hs_new], EnemyDefenseProfile.zero()), HitDynState.default())
+    assert approx_eq(bh_new.pre_mit[DT_PHYS], 135.0, 1e-9)
+    assert approx_eq(bh_new.pre_mit[DT_FIRE], 100.0, 1e-9)
+    assert approx_eq(bh_new.pre_mit[DT_LIGHT], 100.0, 1e-9)
+    assert approx_eq(bh_new.attack_time_s, 1.0 / 0.90, 1e-9)
+}
+
+test "W18A-07 Spell Echo 2 hits at 0.70x cast speed and Unleash seal wiring" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [0.0; 5],
+        [0.0; 5],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 20.0)
+    let eq = make_eq("Ice Nova")
+    let spell_echo = sebbuild.poe_types.SupportEffect {
+        id: 602u16, name: "Spell Echo", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemSpellEcho",
+        tier: 2u8, req_level: 16u8, cost_mult_pct: 150u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 0.70, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let tpl_echo = build_skill_hit_template(ws, sk_sp, eq, [spell_echo], EnemyDefenseProfile.zero())
+    assert tpl_echo.spell_echo_repeats == 1i32
+    assert approx_eq(tpl_echo.echo_hit_mult, 2.0, 1e-9)
+    let bh_echo = evaluate_template_hit(tpl_echo, HitDynState.default())
+    assert approx_eq(bh_echo.post_mit[DT_PHYS], 200.0, 1e-9)
+    assert approx_eq(bh_echo.attack_time_s, 1.0 / 0.70, 1e-9)
+    let echo_dps: f64 = bh_echo.total_post_mit / bh_echo.attack_time_s
+    assert approx_eq(echo_dps, 140.0, 1e-9)
+
+    // Unleash activates repeat damage from support alone (without manual opts.unleash_*).
+    let unleash = sebbuild.poe_types.SupportEffect {
+        id: 603u16, name: "Unleash", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemUnleash",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 150u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 0u8, req_int: 5u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.0, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let tpl_u = build_skill_hit_template(ws, sk_sp, eq, [unleash], EnemyDefenseProfile.zero())
+    assert tpl_u.unleash_max_seals == 2i32
+    assert tpl_u.unleash_repeats_per_seal == 1i32
+    assert approx_eq(tpl_u.unleash_repeat_dmg_mult, 0.50, 1e-9)
+    assert approx_eq(tpl_u.unleash_seal_interval_cast_mult, 2.0, 1e-9)
+    let bh_u = evaluate_template_hit(tpl_u, HitDynState.default())
+    // 1.0s cast time, seal interval 2.0s => 0.5 seals/cast * 1 repeat * 0.50 dmg = +0.25x => 125.0.
+    assert approx_eq(bh_u.post_mit[DT_PHYS], 125.0, 1e-9)
+}
+
+test "W18A-07 Charged Slash inactive projectile gate clears is_projectile and Chain I" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0,
+        0.0,
+        10000.0,
+        sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE,
+        sb,
+    )
+    let sk = make_attack_skill(100.0, 10.0)
+    sk.is_melee = true
+    sk.is_projectile = true
+    let eq = make_eq("Charged Slash")
+    let chain_1 = sebbuild.poe_types.SupportEffect {
+        id: 604u16, name: "Chain I", name_zh_tw: "", metadata_id: "Metadata/Items/Gems/SupportGemChain",
+        tier: 1u8, req_level: 1u8, cost_mult_pct: 100u16, reservation_mult_pct: 100u16, add_spirit: 0u16,
+        req_str: 0u8, req_dex: 5u8, req_int: 0u8, is_lineage: false, obtainable_in_101: true, sim_modeled: true,
+        family_ids: [0u16, 0u16], family_count: 0u8,
+        more_damage: 1.25, more_hit_damage: 1.0, more_ailment_damage: 1.0,
+        more_attack_speed: 1.0, more_cast_speed: 1.0, more_crit_chance: 1.0, more_crit_damage: 1.0,
+        more_aoe: 1.0, more_duration: 1.0, inc_damage: 0.0, inc_attack_speed: 0.0, inc_aoe: 0.0,
+        flat_crit_chance: 0.0, extra_phys_as: [0.0; 5], stat_deltas: [],
+    }
+    let opts_on = TemplateBuildOptions.default()
+    opts_on.projectile_component_active = true
+    let tpl_on = build_skill_hit_template_with_opts(ws, sk, eq, [chain_1.clone()], EnemyDefenseProfile.zero(), opts_on)
+    assert tpl_on.is_projectile
+    assert tpl_on.extra_chains == 1i32
+    assert approx_eq(evaluate_template_hit(tpl_on, HitDynState.default()).pre_mit[DT_PHYS], 125.0, 1e-9)
+
+    let opts_off = TemplateBuildOptions.default()
+    opts_off.projectile_component_active = false
+    let tpl_off = build_skill_hit_template_with_opts(ws, sk, eq, [chain_1], EnemyDefenseProfile.zero(), opts_off)
+    assert !tpl_off.is_projectile
+    assert tpl_off.extra_chains == 0i32
+    assert tpl_off.extra_projectiles == 0i32
+    assert approx_eq(evaluate_template_hit(tpl_off, HitDynState.default()).pre_mit[DT_PHYS], 100.0, 1e-9)
+}
