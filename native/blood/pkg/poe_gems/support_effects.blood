@@ -201,6 +201,8 @@ pub struct SupportMechParams {
     pub extra_charge_chance_pct: f64 = 0.0,
     pub random_extra_charge_chance_pct: f64 = 0.0,
     pub wind_blade_stacks_on_hit: i32 = 0i32,
+    pub rage_on_melee_hit: f64 = 0.0,
+    pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -608,6 +610,15 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         {
             more_attack_speed = mul_pct(more_attack_speed, val)
             has_sim_typed = true
+        } else if key == "gain_x_rage_on_melee_hit" {
+            // Rage I/II/III (Rage_I.txt:45-61, Rage_II.txt:45-61, Rage_III.txt:45-47, supports_1.0.1.json):
+            // "Supported Skills grant 3/5/5 Rage on Melee Hit".
+            // Keep sim_modeled false until poe_sim / poe_sim_timeline consume SupportMechParams.rage_on_melee_hit.
+            mech.rage_on_melee_hit = mech.rage_on_melee_hit + val
+        } else if key == "support_rage_attack_speed_+%_while_not_at_maximum_rage" {
+            // Rage III (Rage_III.txt:45-47, supports_1.0.1.json:32349-32361):
+            // "Supported Skills have 10% increased Attack speed while you are not at maximum Rage".
+            mech.inc_atk_spd_below_max_rage_pct = mech.inc_atk_spd_below_max_rage_pct + val
         } else if key == "base_cast_speed_+%" {
             mech.inc_cast_speed = mech.inc_cast_speed + val / 100.0
             has_sim_typed = true
@@ -1153,6 +1164,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     push_stat(mut deltas, sebbuild.poe_types.STAT_POISON_CHANCE_PCT, mech.poison_chance_pct)
     push_stat(mut deltas, sebbuild.poe_types.STAT_ALL_GEM_LV, mech.gem_lv_bonus.to_f64())
     push_stat(mut deltas, sebbuild.poe_types.STAT_EXTRA_COOLDOWN_USES, mech.extra_cooldown_uses.to_f64())
+    push_stat(mut deltas, sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT, mech.rage_on_melee_hit)
 
     let extra_phys_as: [f64; 5] = [0.0, 0.0, 0.0, 0.0, round6(mech.gain_extra_chaos)]
     let eff = sebbuild.poe_types.SupportEffect {
