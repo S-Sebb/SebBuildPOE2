@@ -2028,8 +2028,8 @@ test "W17B-02: granted skill source/slot, persistent buffs exclusion, Frenzy rot
         let _plan = sebbuild.poe_pob_runner.parse_and_validate_xml(xml, true, true)?
         assert xml.contains("label=\"Into the Breach\" source=\"Tree:50098\"")
         assert xml.contains("label=\"Herald of Chayula\" source=\"Tree:34817\"")
-        assert xml.contains("label=\"Dagger Stab\" slot=\"Weapon 1\"")
-        assert xml.contains("label=\"Infernal Step\" source=\"Item:Oro&apos;s Sacrifice\" slot=\"Body Armour\"")
+        assert xml.contains("label=\"Dagger Stab\" source=\"Default Attack\" slot=\"Weapon 1\"")
+        assert xml.contains("label=\"Infernal Step\" source=\"Item:2:Oro&apos;s Sacrifice\" slot=\"Body Armour\"")
         assert xml.contains("Item Level: 53\n")
         assert !xml.contains("Item Level: 80\n")
 
@@ -2131,5 +2131,175 @@ test "W17B-02: corrupt pob_links.json fails cleanly instead of overwriting" {
         }
         assert exp_failed
         assert (std.sys.Fs.read_text(links_path)?) == bad_raw
+    }
+}
+
+test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback, Lineage req_level, default attack WS2 split, jewel ilvl, and localized caveats" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // 1. Blood of the Arena classified as persistent buff (even with role="boss") and notes WS2-only uptime
+        let bota_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Blood of the Arena", gem_lv: 18i32, quality: 0i32,
+            supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            granted_by_asc: true,
+        }
+        assert is_persistent_buff_skill_eq(bota_eq, gem_db)
+        assert !is_primary_active_skill_eq(bota_eq, gem_db)
+
+        let bota_sr = make_stub_stage_result(9i32, "Late", .Late)
+        bota_sr.state.ascendancy = "Mercenary2"
+        bota_sr.state.skills = [
+            bota_eq,
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+        ]
+        let bota_en = state_derived_description(maa_spec, bota_sr, .En, gem_db, zh_dict)
+        let .Some(bota_boss_s) = find_substr(bota_en, "{Boss:}", 0u64) else { assert false; return () }
+        let bota_boss_e = find_substr(bota_en, "\n", bota_boss_s) ?? bota_en.len()
+        let bota_boss_line = bota_en[bota_boss_s..bota_boss_e]
+        assert bota_boss_line.contains("Worldcutter")
+        assert !bota_boss_line.contains("Blood of the Arena")
+        assert bota_en.contains("Blood of the Arena (Set II only)")
+
+        let bota_zh = state_derived_description(maa_spec, bota_sr, .ZhTw, gem_db, zh_dict)
+        assert bota_zh.contains("競技場之血（僅套裝 II）")
+
+        // 2. Act 1/2 boss skill on WS1 (in2 == false) chosen over Dagger Stab fallback
+        let act1_sr = make_stub_stage_result(1i32, "Act 1", .Campaign)
+        act1_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 5i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Dagger Stab", gem_lv: 5i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+        ]
+        let act1_en = state_derived_description(ch_spec, act1_sr, .En, gem_db, zh_dict)
+        let .Some(a1_boss_s) = find_substr(act1_en, "{Boss:}", 0u64) else { assert false; return () }
+        let a1_boss_e = find_substr(act1_en, "\n", a1_boss_s) ?? act1_en.len()
+        let a1_boss_line = act1_en[a1_boss_s..a1_boss_e]
+        let .Some(a1_clr_s) = find_substr(act1_en, "{Clear:}", 0u64) else { assert false; return () }
+        let a1_clr_e = find_substr(act1_en, "\n", a1_clr_s) ?? act1_en.len()
+        let a1_clr_line = act1_en[a1_clr_s..a1_clr_e]
+        assert a1_boss_line.contains("Shadow Assault")
+        assert !a1_boss_line.contains("Dagger Stab")
+        assert a1_clr_line.contains("Dagger Stab")
+
+        let act1_zh = state_derived_description(ch_spec, act1_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(a1z_boss_s) = find_substr(act1_zh, "{打王：}", 0u64) else { assert false; return () }
+        let a1z_boss_e = find_substr(act1_zh, "\n", a1z_boss_s) ?? act1_zh.len()
+        assert act1_zh[a1z_boss_s..a1z_boss_e].contains("潛影突襲")
+
+        // 3. Lineage supports emit real req_level (65 -> [65, 100]) in .build guide JSON
+        let sup_ids = Map.new<str, str>()
+        let (_, atz_lv) = lookup_support_meta_with_ids("Atziri's Impatience", gem_db, sup_ids)
+        let (_, dar_lv) = lookup_support_meta_with_ids("Daresso's Passion", gem_db, sup_ids)
+        let (_, rak_lv) = lookup_support_meta_with_ids("Rakiata's Flow", gem_db, sup_ids)
+        let (_, br2_lv) = lookup_support_meta_with_ids("Brutality II", gem_db, sup_ids)
+        assert atz_lv == 65i32
+        assert dar_lv == 65i32
+        assert rak_lv == 65i32
+        assert br2_lv == 22i32
+
+        let lin_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        lin_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 20i32,
+                supports: ["Atziri's Impatience", "Dauntless"],
+                enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Berserk", gem_lv: 20i32, quality: 0i32,
+                supports: ["Silas' Hunger"],
+                enabled: true, weapon_sets_mask: 3u8, role: "spirit",
+            },
+        ]
+        let lin_json = build_stage_build_doc_full(
+            ch_spec, lin_sr, gem_db, zh_dict, Map.new<i32, str>(), .None, sup_ids, "",
+        )
+        assert lin_json.contains("65,\n            100")
+
+        // 4. Shared default attack with distinct Weapon2 emits separate Weapon 1 & Weapon 1 Swap groups
+        let split_sr = make_stub_stage_result(4i32, "Act 4", .Campaign)
+        split_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Clear Dagger", base_name: "Glass Shank",
+                ilvl: 53i32, req_lv: 40i32,
+            },
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon2, rarity: .Rare, name: "Boss Dagger", base_name: "Flaying Knife",
+                ilvl: 53i32, req_lv: 40i32,
+            },
+        ]
+        split_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Dagger Stab", gem_lv: 13i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+        ]
+        // 5. Stage ilvl (53) applied to unique & Time-Lost jewels (not hardcoded 80)
+        split_sr.state.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .FromNothing,
+                socket_nid: 26725i32,
+                name: "From Nothing",
+                base_name: "Diamond",
+                keystone_name: "Resolute Technique",
+            },
+            sebbuild.poe_types.JewelRecord {
+                kind: .TimeLost,
+                socket_nid: 61834i32,
+                name: "Time-Lost Emerald",
+                base_name: "Time-Lost Emerald",
+            },
+        ]
+        let split_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [split_sr],
+        }
+        let .Ok(split_xml) = build_unified_pob2_xml_full_checked(ch_spec, split_res, raw_tree, gem_db, .None, sup_ids, .None) else {
+            assert false
+            return ()
+        }
+        assert split_xml.contains("label=\"Dagger Stab\" source=\"Default Attack\" slot=\"Weapon 1\" set1=\"true\" set2=\"false\"")
+        assert split_xml.contains("label=\"Dagger Stab\" source=\"Default Attack\" slot=\"Weapon 1 Swap\" set1=\"false\" set2=\"true\"")
+        assert split_xml.contains("From Nothing\nDiamond\nItem Level: 53\n")
+        assert split_xml.contains("Time-Lost Emerald\nItem Level: 53\n")
+        assert !split_xml.contains("Item Level: 80\n")
+
+        // 6. Localized EN & zh_TW caveats for Atziri's Impatience and Dauntless (with 4 cautions total)
+        let cav_en = state_derived_description(ch_spec, lin_sr, .En, gem_db, zh_dict)
+        assert cav_en.contains("Atziri's Impatience: loses 25% max Life/Mana/ES on use")
+        assert cav_en.contains("Dauntless: stand still 1.5s before using")
+        assert count_lines(cav_en) <= 8u64
+
+        let cav_zh = state_derived_description(maa_spec, lin_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(cz_s) = find_substr(cav_zh, "{注意：}", 0u64) else { assert false; return () }
+        let cz_e = find_substr(cav_zh, "\n", cz_s) ?? cav_zh.len()
+        let cz_line = cav_zh[cz_s + "{注意：}".len()..cz_e]
+        assert cz_line.contains("阿茲里的不耐施放時損失 25% 最大生命、魔力與能量護盾")
+        assert cz_line.contains("無畏需靜止 1.5 秒後才能使用")
+        assert !has_ascii_letter(cz_line)
+        assert count_lines(cav_zh) <= 8u64
     }
 }

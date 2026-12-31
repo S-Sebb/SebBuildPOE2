@@ -875,13 +875,18 @@ fn is_persistent_buff_skill_eq(eq: sebbuild.poe_types.EquippedSkill, gem_db: seb
         || nk == "combat frenzy"
         || nk == "defiance banner"
         || nk == "war banner"
+        || nk == "blood of the arena"
         || nk.starts_with("herald of ") {
         return true
     }
     match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
         .Some(sid) => {
             let sp = gem_db.skills[sid.to_u64()]
-            sp.is_spirit || sp.is_herald || sp.is_banner || sp.base_spirit > 0.0
+            let has_persistent = match gem_db.skill_types.lookup("Persistent") {
+                .Some(pid) => sp.skill_types.has(pid),
+                .None => false,
+            }
+            sp.is_spirit || sp.is_herald || sp.is_banner || sp.base_spirit > 0.0 || has_persistent
         }
         .None => false,
     }
@@ -976,7 +981,15 @@ fn lookup_support_meta_with_ids(
                 name.clone()
             }
             let tier = sup.tier.to_i32()
-            let req_lv = sebbuild.poe_mechanics.support_tier_min_level(if tier > 0i32 { tier } else { 1i32 })
+            let tier_min = sebbuild.poe_mechanics.support_tier_min_level(if tier > 0i32 { tier } else { 1i32 })
+            let direct_req = if sup.req_level > 1u8 {
+                sup.req_level.to_i32()
+            } else if sup.is_lineage {
+                65i32
+            } else {
+                1i32
+            }
+            let req_lv = if direct_req > tier_min { direct_req } else { tier_min }
             if req_lv < 1i32 { req_lv = 1i32 }
             if req_lv > 100i32 { req_lv = 100i32 }
             (mid, req_lv)
@@ -1156,9 +1169,16 @@ fn state_derived_description(
     }
 
     let clear_names = Vec.new<str>()
+    let clear_role_ws1 = Vec.new<str>()
+    let clear_both_ws1 = Vec.new<str>()
+    let clear_role_ws2_fb = Vec.new<str>()
     let clear_raw_names = Vec.new<str>()
     let boss_names = Vec.new<str>()
+    let boss_role_ws2 = Vec.new<str>()
+    let boss_both_ws2 = Vec.new<str>()
+    let boss_role_ws1_fb = Vec.new<str>()
     let non_glory_utils = Vec.new<str>()
+    let non_glory_utils_ws1_fb = Vec.new<str>()
     let persistent_names = Vec.new<str>()
     let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
@@ -1191,28 +1211,50 @@ fn state_derived_description(
         if is_trig {
             push_unique_str(mut triggered_names, nm)
         } else if is_pers {
-            let lbl = if is_banner {
+            let ws_note = if in1 && !in2 {
+                if is_zh { "僅套裝 I" } else { "Set I only" }
+            } else if in2 && !in1 {
+                if is_zh { "僅套裝 II" } else { "Set II only" }
+            } else {
+                ""
+            }
+            let lbl = if is_banner && !ws_note.is_empty() {
+                if is_zh { "${nm}（滿 100 榮耀、${ws_note}）" } else { "${nm} (at 100 Glory, ${ws_note})" }
+            } else if is_banner {
                 if is_zh { "${nm}（滿 100 榮耀）" } else { "${nm} (at 100 Glory)" }
+            } else if !ws_note.is_empty() {
+                if is_zh { "${nm}（${ws_note}）" } else { "${nm} (${ws_note})" }
             } else {
                 nm.clone()
             }
             push_unique_str(mut persistent_names, lbl)
         } else {
-            if (eq.role == "clear" || eq.role == "both") && in1 {
-                if skill_requires_frenzy_charge(eq.name) && !frenzy_gen_name.is_empty() {
-                    let gnm = loc_skill_name(frenzy_gen_name, locale, gem_db, zh_dict)
-                    let step = if is_zh { "${gnm}（狂怒球）→ ${nm}" } else { "${gnm} (Frenzy) -> ${nm}" }
-                    push_unique_str(mut clear_names, step)
-                } else {
-                    push_unique_str(mut clear_names, nm)
-                }
-                push_unique_str(mut clear_raw_names, eq.name)
+            let clear_lbl = if skill_requires_frenzy_charge(eq.name) && !frenzy_gen_name.is_empty() {
+                let gnm = loc_skill_name(frenzy_gen_name, locale, gem_db, zh_dict)
+                if is_zh { "${gnm}（狂怒球）→ ${nm}" } else { "${gnm} (Frenzy) -> ${nm}" }
+            } else {
+                nm.clone()
             }
-            if (eq.role == "boss" || eq.role == "both") && in2 {
-                push_unique_str(mut boss_names, nm)
+            if eq.role == "clear" && in1 {
+                push_unique_str(mut clear_role_ws1, clear_lbl)
+                push_unique_str(mut clear_raw_names, eq.name)
+            } else if eq.role == "both" && in1 {
+                push_unique_str(mut clear_both_ws1, clear_lbl)
+                push_unique_str(mut clear_raw_names, eq.name)
+            } else if eq.role == "clear" && !in1 && in2 {
+                push_unique_str(mut clear_role_ws2_fb, clear_lbl)
+            }
+            if eq.role == "boss" && in2 {
+                push_unique_str(mut boss_role_ws2, nm)
+            } else if eq.role == "both" && in2 {
+                push_unique_str(mut boss_both_ws2, nm)
+            } else if eq.role == "boss" && !in2 && in1 {
+                push_unique_str(mut boss_role_ws1_fb, nm)
             }
             if (eq.role == "warcry" || eq.role == "mark" || eq.role == "utility") && in2 {
                 push_unique_str(mut non_glory_utils, nm)
+            } else if (eq.role == "warcry" || eq.role == "mark" || eq.role == "utility") && !in2 && in1 {
+                push_unique_str(mut non_glory_utils_ws1_fb, nm)
             }
         }
         if in1 && !in2 {
@@ -1225,6 +1267,26 @@ fn state_derived_description(
         if in3 && !is_pers {
             push_unique_str(mut ws3_only, nm)
         }
+    }
+
+    if clear_role_ws1.len() > 0u64 {
+        for nm in clear_role_ws1 { push_unique_str(mut clear_names, nm) }
+    } else if clear_both_ws1.len() > 0u64 {
+        for nm in clear_both_ws1 { push_unique_str(mut clear_names, nm) }
+    } else if clear_role_ws2_fb.len() > 0u64 {
+        for nm in clear_role_ws2_fb { push_unique_str(mut clear_names, nm) }
+    }
+
+    if boss_role_ws2.len() > 0u64 {
+        for nm in boss_role_ws2 { push_unique_str(mut boss_names, nm) }
+    } else if boss_role_ws1_fb.len() > 0u64 {
+        for nm in boss_role_ws1_fb { push_unique_str(mut boss_names, nm) }
+    } else if boss_both_ws2.len() > 0u64 {
+        for nm in boss_both_ws2 { push_unique_str(mut boss_names, nm) }
+    }
+
+    if non_glory_utils.len() == 0u64 && boss_role_ws2.len() == 0u64 && non_glory_utils_ws1_fb.len() > 0u64 {
+        for nm in non_glory_utils_ws1_fb { push_unique_str(mut non_glory_utils, nm) }
     }
 
     if clear_names.len() == 0u64 && boss_names.len() > 0u64 {
@@ -1253,12 +1315,16 @@ fn state_derived_description(
     let has_silas = false
     let has_shroud_lv1 = false
     let has_culmination = false
+    let has_atziri = false
+    let has_dauntless = false
     for eq in enabled {
         if eq.name == "Berserk" { has_berserk = true }
         if eq.name == "Shroud" && eq.gem_lv == 1i32 { has_shroud_lv1 = true }
         for sn in eq.supports {
             if sn == "Silas' Hunger" { has_silas = true }
             if sn == "Culmination I" || sn == "Culmination II" { has_culmination = true }
+            if sn == "Atziri's Impatience" { has_atziri = true }
+            if sn == "Dauntless" { has_dauntless = true }
         }
     }
     if has_berserk {
@@ -1266,6 +1332,14 @@ fn state_derived_description(
     }
     if has_silas {
         cautions.push(if is_zh { "西拉斯的飢渴命中時會造成腐化之血（備妥解流血）" } else { "Silas' Hunger inflicts Corrupted Blood on hit (keep bleed immunity)" })
+    }
+    if has_atziri {
+        let anm = loc_support_name("Atziri's Impatience", locale, gem_db, zh_dict)
+        cautions.push(if is_zh { "${anm}施放時損失 25% 最大生命、魔力與能量護盾" } else { "${anm}: loses 25% max Life/Mana/ES on use" })
+    }
+    if has_dauntless {
+        let dnm = loc_support_name("Dauntless", locale, gem_db, zh_dict)
+        cautions.push(if is_zh { "${dnm}需靜止 1.5 秒後才能使用" } else { "${dnm}: stand still 1.5s before using" })
     }
     if has_shroud_lv1 {
         let snm = loc_skill_name("Shroud", locale, gem_db, zh_dict)
@@ -1315,7 +1389,7 @@ fn state_derived_description(
             if shared_12.len() > 0u64 { lines.push("<rgb(170, 205, 235)>{套裝 I+II：}${std.text.join(shared_12, sep)}") }
         }
         if cautions.len() > 0u64 {
-            let cap = if cautions.len() < 3u64 { cautions.len() } else { 3u64 }
+            let cap = if cautions.len() < 5u64 { cautions.len() } else { 5u64 }
             let trimmed = Vec.new<str>()
             for i in 0u64..cap { trimmed.push(cautions[i].clone()) }
             lines.push("<orange>{注意：}${std.text.join(trimmed, "；")}")
@@ -1356,7 +1430,7 @@ fn state_derived_description(
             if shared_12.len() > 0u64 { lines.push("<rgb(170, 205, 235)>{Set I+II:} ${std.text.join(shared_12, sep)}") }
         }
         if cautions.len() > 0u64 {
-            let cap = if cautions.len() < 3u64 { cautions.len() } else { 3u64 }
+            let cap = if cautions.len() < 5u64 { cautions.len() } else { 5u64 }
             let trimmed = Vec.new<str>()
             for i in 0u64..cap { trimmed.push(cautions[i].clone()) }
             lines.push("<orange>{Caution:} ${std.text.join(trimmed, "; ")}")
@@ -3047,6 +3121,17 @@ fn build_pob_stage_spec_full_with_variants(
     }
     let pref_role = if force_ws_i32 == 1i32 { "clear" } else { "boss" }
 
+    let has_distinct_w2 = false
+    let has_distinct_o2 = false
+    let st_has_w1 = false
+    let st_has_o1 = false
+    for it in st.items {
+        if it.slot == .Weapon1 { st_has_w1 = true }
+        else if it.slot == .Offhand1 { st_has_o1 = true }
+        else if it.slot == .Weapon2 { has_distinct_w2 = true }
+        else if it.slot == .Offhand2 { has_distinct_o2 = true }
+    }
+
     let pob_skills = Vec.new<sebbuild.poe_export_core.PobSkillSpec>()
     for eq in st.skills {
         if !eq.enabled { continue }
@@ -3085,6 +3170,10 @@ fn build_pob_stage_spec_full_with_variants(
             if !unique_granter.is_empty() {
                 let src_nm = if !found_item_name.is_empty() { found_item_name } else { unique_granter }
                 sk_source = "Item:${src_nm}"
+            } else if is_default_atk {
+                sk_source = "Default Attack"
+            } else if !found_item_name.is_empty() {
+                sk_source = "Item:${found_item_name}"
             }
         }
 
@@ -3102,22 +3191,63 @@ fn build_pob_stage_spec_full_with_variants(
         }
         let rank_role = if eq.role == pref_role || eq.role == "both" { 0i32 } else { 1i32 }
         let rank_dps: f64 = if eq.role == "boss" || eq.role == "both" { sr.sim.boss_dps } else { sr.sim.clear_dps }
-        pob_skills.push(sebbuild.poe_export_core.PobSkillSpec {
-            name: eq.name.clone(),
-            gem_id: sk_gem_id,
-            level: sk_level,
-            quality: sk_quality,
-            supports: sups,
-            enabled: eq.enabled,
-            label: eq.name.clone(),
-            weapon_sets_mask: ws12,
-            is_primary_eligible: is_primary_active_skill_eq(eq, gem_db),
-            rank_role: rank_role,
-            rank_dps: rank_dps,
-            is_attack: is_atk,
-            source: sk_source,
-            slot: sk_slot,
-        })
+        let is_parry = sebbuild.poe_types.norm_key(eq.name) == "parry"
+        let split_default_atk = is_default_atk
+            && ws12 == 3u8
+            && if is_parry { st_has_o1 && has_distinct_o2 } else { st_has_w1 && has_distinct_w2 }
+        if split_default_atk {
+            let slot_ws1 = if is_parry { "Weapon 2" } else { "Weapon 1" }
+            let slot_ws2 = if is_parry { "Weapon 2 Swap" } else { "Weapon 1 Swap" }
+            pob_skills.push(sebbuild.poe_export_core.PobSkillSpec {
+                name: eq.name.clone(),
+                gem_id: sk_gem_id.clone(),
+                level: sk_level,
+                quality: sk_quality,
+                supports: sups.clone(),
+                enabled: eq.enabled,
+                label: eq.name.clone(),
+                weapon_sets_mask: 1u8,
+                is_primary_eligible: is_primary_active_skill_eq(eq, gem_db),
+                rank_role: rank_role,
+                rank_dps: rank_dps,
+                is_attack: is_atk,
+                source: "Default Attack",
+                slot: slot_ws1,
+            })
+            pob_skills.push(sebbuild.poe_export_core.PobSkillSpec {
+                name: eq.name.clone(),
+                gem_id: sk_gem_id,
+                level: sk_level,
+                quality: sk_quality,
+                supports: sups,
+                enabled: eq.enabled,
+                label: eq.name.clone(),
+                weapon_sets_mask: 2u8,
+                is_primary_eligible: is_primary_active_skill_eq(eq, gem_db),
+                rank_role: rank_role,
+                rank_dps: rank_dps,
+                is_attack: is_atk,
+                source: "Default Attack",
+                slot: slot_ws2,
+            })
+        } else {
+            pob_skills.push(sebbuild.poe_export_core.PobSkillSpec {
+                name: eq.name.clone(),
+                gem_id: sk_gem_id,
+                level: sk_level,
+                quality: sk_quality,
+                supports: sups,
+                enabled: eq.enabled,
+                label: eq.name.clone(),
+                weapon_sets_mask: ws12,
+                is_primary_eligible: is_primary_active_skill_eq(eq, gem_db),
+                rank_role: rank_role,
+                rank_dps: rank_dps,
+                is_attack: is_atk,
+                source: sk_source,
+                slot: sk_slot,
+            })
+        }
     }
 
     // Build items list (skip WS3-only slots; mirror WS1 into Swap when explicit Weapon2 absent)
