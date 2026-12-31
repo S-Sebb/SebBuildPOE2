@@ -759,7 +759,7 @@ priv fn hit_clear_ms_cov(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutp
     h
 }
 
-test "W6-03 smooth_ms_cov and Clear coverage match sim.py with Defiance Banner boost" {
+test "W6-03 smooth_ms_cov and Clear coverage curve with Defiance Banner boost" {
     assert std.f64.abs(smooth_ms_cov(-50.0) - 0.45) < 1e-12
     assert std.f64.abs(smooth_ms_cov(0.0) - 0.85) < 1e-12
     assert std.f64.abs(smooth_ms_cov(45.0) - 1.30) < 1e-12
@@ -1534,23 +1534,24 @@ test "W14-04 Infernal Cry defaults 0.8s use, 8.0s CD, 2 empowerments on 20-power
     assert (rep.activated_mask & ACT_INFERNAL_CRY) != 0u64
     assert std.f64.abs(rep.direct_dps * 5.0 - 1040.0) < 1e-6
 
-    // Combust-on-death explodes for ic_combust_on_death_pct of monster_base_life mitigated by enemy_fire_res.
+    // Combust-on-death uses weapon-attack Fire hit dmg scaled by corpse Power strictly while destabilised.
     let cfg_c = make_base_cfg(.Clear, 2.0)
     cfg_c.pack_hp = 500.0
     cfg_c.monster_base_life = 1000.0
-    cfg_c.enemy_fire_res = 0.20
     cfg_c.init_utilities.has_infernal_cry = true
-    cfg_c.init_utilities.ic_combust_on_death_pct = 10.0
+    cfg_c.init_utilities.ic_combust_base_hit_dmg = 200.0
+    cfg_c.init_utilities.ic_corpse_power = 10.0
     cfg_c.init_utilities.ic_destabilised_until = 5.0
     let st_c = TimelineState.new(cfg_c.clone())
+    st_c.step_enemy_taken_mult = 1.25
     let hc = sebbuild.combat_sim.combat_session_new(cfg_c.session_cfg)
     assert hc != 0u64
     let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
     step_herald_effects(mut st_c, cfg_c, hc, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
     let _ = sebbuild.combat_sim.combat_session_drop(hc)
-    // 10% of 1000 * (1 - 0.20) = 80.0
+    // 200 * (1 + 0.10 * 10) * 1.25 = 500.0
     assert (st_c.activated_mask & ACT_INFERNAL_CRY) != 0u64
-    assert std.f64.abs(st_c.total_direct_dmg - 80.0) < 1e-9
+    assert std.f64.abs(st_c.total_direct_dmg - 500.0) < 1e-9
     assert st_c.util.ic_destabilised_until == -1.0
 }
 
@@ -1778,4 +1779,405 @@ test "W14-04 Berserk life drain is suppressed while Rage is decaying" {
     // t=3..4: decaying (25->20) -> Berserk drain = 0!
     // Total Berserk drain = 60.0 (end_pool = 940.0), NOT 60 + 25 + 20 = 105.0!
     assert std.f64.abs(rep.life_report.end_pool - 940.0) < 1e-6
+}
+
+// ---------------------------------------------------------------------------
+// W15A-04: Infernal Cry Combust weapon attack & destabilisation gate,
+//          Eviscerate FC requirement / kill-gated strikes / quality,
+//          DoT pack-death t_death preservation, HoA first-lethal-strike overkill,
+//          Freezing Mark custom buff duration, Eternal Mark exemptions,
+//          and Herald of Thunder target HP accounting.
+// ---------------------------------------------------------------------------
+
+test "W15A-04 Infernal Cry Combust uses weapon attack formula and requires active destabilisation" {
+    let u = UtilitySkillState.empty()
+    assert std.f64.abs(u.ic_combust_base_hit_dmg - 0.0) < 1e-9
+    assert std.f64.abs(u.ic_corpse_power - 1.0) < 1e-9
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+
+    // 1. Unused empowerment charges MUST NOT substitute for active destabilisation.
+    let cfg_no_destab = make_base_cfg(.Clear, 2.0)
+    cfg_no_destab.pack_hp = 500.0
+    cfg_no_destab.monster_base_life = 1000.0
+    cfg_no_destab.init_utilities.has_infernal_cry = true
+    cfg_no_destab.init_utilities.empowered_left = 3i32
+    cfg_no_destab.init_utilities.ic_destabilised_until = -1.0
+    cfg_no_destab.init_utilities.ic_combust_base_hit_dmg = 300.0
+    cfg_no_destab.init_utilities.ic_corpse_power = 2.0
+    let st_no = TimelineState.new(cfg_no_destab.clone())
+    let h_no = sebbuild.combat_sim.combat_session_new(cfg_no_destab.session_cfg)
+    assert h_no != 0u64
+    step_herald_effects(mut st_no, cfg_no_destab, h_no, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_no)
+    assert st_no.packs_killed == 1i32
+    assert (st_no.activated_mask & ACT_INFERNAL_CRY) == 0u64
+    assert std.f64.abs(st_no.total_direct_dmg - 0.0) < 1e-9
+
+    // 2. Setting ic_combust_on_death_pct alone without ic_combust_base_hit_dmg deals 0 (no % max life fallback).
+    let cfg_no_base = make_base_cfg(.Clear, 2.0)
+    cfg_no_base.pack_hp = 500.0
+    cfg_no_base.monster_base_life = 10000.0
+    cfg_no_base.init_utilities.has_infernal_cry = true
+    cfg_no_base.init_utilities.ic_destabilised_until = 5.0
+    cfg_no_base.init_utilities.ic_combust_on_death_pct = 20.0
+    cfg_no_base.init_utilities.ic_combust_base_hit_dmg = 0.0
+    let st_nb = TimelineState.new(cfg_no_base.clone())
+    let h_nb = sebbuild.combat_sim.combat_session_new(cfg_no_base.session_cfg)
+    assert h_nb != 0u64
+    step_herald_effects(mut st_nb, cfg_no_base, h_nb, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_nb)
+    assert (st_nb.activated_mask & ACT_INFERNAL_CRY) == 0u64
+    assert std.f64.abs(st_nb.total_direct_dmg - 0.0) < 1e-9
+
+    // 3. Active destabilisation scales weapon-attack Fire hit by (1 + 0.10 * corpse_power) * enemy_taken_mult.
+    let cfg_ok = make_base_cfg(.Clear, 2.0)
+    cfg_ok.pack_hp = 500.0
+    cfg_ok.monster_base_life = 10000.0
+    cfg_ok.init_utilities.has_infernal_cry = true
+    cfg_ok.init_utilities.ic_destabilised_until = 5.0
+    cfg_ok.init_utilities.ic_combust_base_hit_dmg = 250.0
+    cfg_ok.init_utilities.ic_corpse_power = 2.0
+    let st_ok = TimelineState.new(cfg_ok.clone())
+    st_ok.step_enemy_taken_mult = 1.10
+    let h_ok = sebbuild.combat_sim.combat_session_new(cfg_ok.session_cfg)
+    assert h_ok != 0u64
+    step_herald_effects(mut st_ok, cfg_ok, h_ok, 1000.0, 1000.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h_ok)
+    // 250 * (1 + 0.10 * 2) * 1.10 = 330.0 (independent of monster_base_life=10000!)
+    assert (st_ok.activated_mask & ACT_INFERNAL_CRY) != 0u64
+    assert std.f64.abs(st_ok.total_direct_dmg - 330.0) < 1e-9
+}
+
+priv fn hit_eviscerate_costed(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let emp: f64 = if st.util.empowered_left > 0i32 { 50.0 } else { 0.0 }
+    let h = HitEvalOutput.simple_phys(0.5, 200.0 + emp, 50.0)
+    h.chain_splash_mult = 1.25
+    h.aoe_cov = 1.0
+    h.life_cost = 25.0
+    h
+}
+
+test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills, and scales with quality" {
+    let per_strike_dt: f64 = 0.5 / 5.8
+
+    // 1. Zero Frenzy Charges: Eviscerate deals 0 dmg and spends 0 mana/life.
+    let cfg_zero = make_base_cfg(.Boss, 2.0)
+    cfg_zero.eviscerate_charge_strikes = true
+    cfg_zero.init_utilities.enabled = false
+    cfg_zero.init_utilities.empowered_left = 1i32
+    let rep_zero = simulate_timeline(cfg_zero, hit_eviscerate_costed)
+    assert std.f64.abs(rep_zero.total_dps - 0.0) < 1e-9
+    assert std.f64.abs(rep_zero.mana_report.total_spent - 0.0) < 1e-9
+    assert std.f64.abs(rep_zero.life_report.total_spent - 0.0) < 1e-9
+
+    // 2. Clear pack that SURVIVES all 9 strikes (pack_hp = 5000 vs 2160 dmg): NO bonus strike!
+    let dur_surv: f64 = 0.5 + (0.5 + 8.0 * per_strike_dt)
+    let cfg_surv = make_eviscerate_cfg(.Clear, dur_surv)
+    cfg_surv.pack_hp = 5000.0
+    let rep_surv = simulate_timeline(cfg_surv, hit_eviscerate)
+    assert rep_surv.packs_killed == 0i32
+    // 9 strikes -> dmg_mult = 1.20; cov_m = 1.25; total = 200 * 9 * 1.20 * 1.25 = 2700.0 (NOT 3062.5).
+    assert std.f64.abs(rep_surv.direct_dps * dur_surv - 2700.0) < 1e-6
+
+    // 3. Quality 20%: +1 strike per FC (3 FC -> 12 strikes, dmg_mult = 1.275 -> 3060.0 in Boss).
+    let dur_q20: f64 = 0.5 + (0.5 + 11.0 * per_strike_dt)
+    let cfg_q20 = make_eviscerate_cfg(.Boss, dur_q20)
+    cfg_q20.eviscerate_quality = 20.0
+    let rep_q20 = simulate_timeline(cfg_q20, hit_eviscerate)
+    assert std.f64.abs(rep_q20.direct_dps * dur_q20 - 3060.0) < 1e-6
+
+    // 4. Quality 20% retention: 10% chance per consumed FC (3 FC -> 0.3/use, keeps 1 FC on 4th use).
+    //    Opener Engage takes 0.5s; refill Engages take 0.6s (engage_atk_time_s + 0.10).
+    //    At the end of the 4th Eviscerate, 1 FC is retained so Engage is skipped and a 4-strike
+    //    Eviscerate fires immediately for 200 * 4 * 1.075 = 860.0 (total = 4*3060 + 860 = 13100.0).
+    let evis_12_dt: f64 = 0.5 + 11.0 * per_strike_dt
+    let dur_ret: f64 = (0.5 + evis_12_dt) + 3.0 * (0.6 + evis_12_dt) + (0.5 + 3.0 * per_strike_dt)
+    let cfg_ret = make_base_cfg(.Boss, dur_ret)
+    cfg_ret.eviscerate_charge_strikes = true
+    cfg_ret.eviscerate_quality = 20.0
+    cfg_ret.init_utilities.enabled = true
+    cfg_ret.init_utilities.has_engage_ws3 = true
+    cfg_ret.init_utilities.engage_parry_capable = true
+    cfg_ret.init_utilities.engage_keeps_parried = true
+    cfg_ret.init_utilities.engage_dual_wield = true
+    cfg_ret.init_utilities.engage_eff_gem_lv = 18i32
+    cfg_ret.init_utilities.engage_hit_dmg = 0.0
+    cfg_ret.init_utilities.engage_atk_time_s = 0.5
+    cfg_ret.init_utilities.engage_cd_s = 0.5
+    cfg_ret.init_utilities.primary_req_fc = 1i32
+    let rep_ret = simulate_timeline(cfg_ret, hit_eviscerate)
+    assert std.f64.abs(rep_ret.direct_dps * dur_ret - 13100.0) < 1e-4
+}
+
+test "W15A-04 DoT-caused pack death preserves integrated Poison damage through t_death" {
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+
+    // Target with 100 HP + new 100 DPS Poison over 1.0s step dies AND reports 100.0 Poison damage.
+    let cfg = make_base_cfg(.Clear, 1.0)
+    cfg.pack_hp = 100.0
+    cfg.monster_base_life = 100.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    let poi_in = sebbuild.combat_sim.CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 0i32,
+        n_ail_hits: 1i32,
+        ail_flags: 0i32,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: 0.0,
+        ail_cold_dmg: 0.0,
+        ail_fire_dmg: 0.0,
+        ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0,
+        ail_p_hit_crit: 0.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 0i32,
+        do_poison: 1i32,
+        ign_dur: 0.0,
+        ign_coeff: 0.0,
+        poison_n_hits: 1i32,
+        poison_max_stacks: 1i32,
+        poison_dur: 2.0,
+        poison_dps_1: 100.0,
+    }
+    let _ = sebbuild.combat_sim.combat_session_step_ail(h, poi_in)
+    step_herald_effects(mut st, cfg, h, 0.0, 0.0, 0.0, 1.0, 1i32, 0.0, atk_flags)
+    let fin_opt = sebbuild.combat_sim.combat_session_finish(h, 1.0)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert st.packs_killed == 1i32
+    assert std.f64.abs(st.last_pack_kill_t - 1.0) < 1e-9
+    match fin_opt {
+        .Some(fin) => assert std.f64.abs(fin.total_poison_dmg - 100.0) < 1e-6,
+        .None => assert false,
+    }
+
+    // Target with 100 HP + new 200 DPS Poison over 1.0s step dies at t_death = 0.5 and reports 100.0 Poison damage.
+    let cfg2 = make_base_cfg(.Clear, 1.0)
+    cfg2.pack_hp = 100.0
+    cfg2.monster_base_life = 100.0
+    let st2 = TimelineState.new(cfg2.clone())
+    let h2 = sebbuild.combat_sim.combat_session_new(cfg2.session_cfg)
+    assert h2 != 0u64
+    let poi_in2 = sebbuild.combat_sim.CombatAilStepInC {
+        t: 0.0,
+        do_ail_hit: 0i32,
+        n_ail_hits: 1i32,
+        ail_flags: 0i32,
+        ail_source_skill_id: 0i32,
+        ail_total_dmg: 0.0,
+        ail_cold_dmg: 0.0,
+        ail_fire_dmg: 0.0,
+        ail_light_dmg: 0.0,
+        ail_phys_pre_mit_dmg: 0.0,
+        ail_p_hit_crit: 0.0,
+        ail_ign_dur_ov: 0.0,
+        ail_fbm_scale: 1.0,
+        ail_shm_scale: 1.0,
+        do_ignite: 0i32,
+        do_poison: 1i32,
+        ign_dur: 0.0,
+        ign_coeff: 0.0,
+        poison_n_hits: 1i32,
+        poison_max_stacks: 1i32,
+        poison_dur: 2.0,
+        poison_dps_1: 200.0,
+    }
+    let _ = sebbuild.combat_sim.combat_session_step_ail(h2, poi_in2)
+    step_herald_effects(mut st2, cfg2, h2, 0.0, 0.0, 0.0, 1.0, 1i32, 0.0, atk_flags)
+    let fin_opt2 = sebbuild.combat_sim.combat_session_finish(h2, 1.0)
+    let _ = sebbuild.combat_sim.combat_session_drop(h2)
+    assert st2.packs_killed == 1i32
+    assert std.f64.abs(st2.last_pack_kill_t - 0.5) < 1e-9
+    match fin_opt2 {
+        .Some(fin2) => assert std.f64.abs(fin2.total_poison_dmg - 100.0) < 1e-6,
+        .None => assert false,
+    }
+}
+
+test "W15A-04 Herald of Ash overkill comes strictly from the first lethal strike" {
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+
+    // 1. 100 HP target hit by three 55-damage strikes: kills on strike 2 with 55 - 45 = 10 overkill (< 20% of 100).
+    let cfg = make_base_cfg(.Clear, 2.0)
+    cfg.pack_hp = 100.0
+    cfg.monster_base_life = 100.0
+    cfg.heralds.has_hoa = true
+    cfg.heralds.hoa_overkill_pct = 50.0
+    let st = TimelineState.new(cfg.clone())
+    let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg)
+    assert h != 0u64
+    step_herald_effects(mut st, cfg, h, 165.0, 55.0, 0.0, 0.5, 3i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h)
+    assert st.packs_killed == 1i32
+    assert (st.activated_mask & ACT_HOA) == 0u64
+
+    // 2. 100 HP target hit by two 75-damage strikes: kills on strike 2 with 75 - 25 = 50 overkill (>= 20% of 100).
+    let cfg2 = make_base_cfg(.Clear, 2.0)
+    cfg2.pack_hp = 100.0
+    cfg2.monster_base_life = 100.0
+    cfg2.heralds.has_hoa = true
+    cfg2.heralds.hoa_overkill_pct = 50.0
+    let st2 = TimelineState.new(cfg2.clone())
+    let h2 = sebbuild.combat_sim.combat_session_new(cfg2.session_cfg)
+    assert h2 != 0u64
+    step_herald_effects(mut st2, cfg2, h2, 150.0, 75.0, 0.0, 0.5, 2i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h2)
+    assert st2.packs_killed == 1i32
+    assert (st2.activated_mask & ACT_HOA) != 0u64
+
+    // 3. Escalating Eviscerate strikes (base 50, +5%/strike -> 50, 52.5, 55) vs 100 HP:
+    //    strike 0: 50 -> 50 rem; strike 1: 52.5 -> kills with 2.5 overkill (< 20) -> NO HoA!
+    let ev_flags = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: true,
+        no_dot: false,
+        strike_esc_step: 0.05,
+        strike_count: 3i32,
+    }
+    let cfg3 = make_base_cfg(.Clear, 2.0)
+    cfg3.pack_hp = 100.0
+    cfg3.monster_base_life = 100.0
+    cfg3.heralds.has_hoa = true
+    cfg3.heralds.hoa_overkill_pct = 50.0
+    let st3 = TimelineState.new(cfg3.clone())
+    let h3 = sebbuild.combat_sim.combat_session_new(cfg3.session_cfg)
+    assert h3 != 0u64
+    step_herald_effects(mut st3, cfg3, h3, 157.5, 50.0, 0.0, 0.5, 3i32, 0.0, ev_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h3)
+    assert st3.packs_killed == 1i32
+    assert (st3.activated_mask & ACT_HOA) == 0u64
+}
+
+test "W15A-04 Freezing Mark respects custom fmark_buff_dur_s and defaults to 10s per PoE2 1.0 datamine" {
+    let u = UtilitySkillState.empty()
+    assert std.f64.abs(u.fmark_buff_dur_s - 10.0) < 1e-9
+
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.session_cfg.ail_cfg.ailment_threshold = 500.0
+    cfg.init_utilities.fmark_target_until = 8.0
+    cfg.init_utilities.fmark_buff_dur_s = 4.0
+    cfg.init_utilities.fmark_dur_mult = 1.5
+    let rep = simulate_timeline(cfg, hit_freeze_once)
+    // Freeze lands on step 0 (t=0.0): fmark_buff_until = 4.0 * 1.5 = 6.0.
+    // Over 10.0s timeline, buff is active for [0.5, 6.0] = 5.5s (0.55 uptime, NOT 1.0!).
+    assert rep.freeze_uptime > 0.0
+    assert std.f64.abs(rep.fmark_uptime - 0.55) < 1e-6
+}
+
+priv fn hit_am_eternal_detect(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, if st.util.am_marked_until >= t - 1e-9 { 200.0 } else { 100.0 }, 0.0)
+    h.pin_proc = true
+    h
+}
+
+priv fn hit_fm_eternal_detect(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, if st.util.fmark_target_until >= t - 1e-9 { 200.0 } else { 100.0 }, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_MELEE | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_ELE_AIL
+    h.post_cold = 5000.0
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h
+}
+
+priv fn hit_sm_eternal_detect(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, if st.util.smark_target_until >= t - 1e-9 { 200.0 } else { 100.0 }, 0.0)
+    h.crit_chance = 1.0
+    h.crit_mult = 2.0
+    h.hit_chance = 1.0
+    h
+}
+
+test "W15A-04 Eternal Mark preserves Freezing, Assassin's, and Sniper's Mark on first activation and consumes on second" {
+    // 1. Assassin's Mark with am_extra_acts = 1:
+    //    t=0.0 cast AM (am_cast_s=0.5) -> am_marked_until=4.5, am_extra_acts_rem=1.
+    //    t=0.5 hit sees mark (200), Pin activates -> rem 1->0, mark KEPT.
+    //    t=1.0 hit sees mark (200), Pin activates -> rem 0, mark CONSUMED.
+    //    t=1.5 hit sees NO mark (100). Total = 500.0.
+    let cfg_am = make_base_cfg(.Boss, 2.0)
+    cfg_am.init_utilities.enabled = true
+    cfg_am.init_utilities.has_amark = true
+    cfg_am.init_utilities.am_cast_s = 0.5
+    cfg_am.init_utilities.am_cd_s = 10.0
+    cfg_am.init_utilities.am_dur_s = 4.0
+    cfg_am.init_utilities.am_extra_acts = 1i32
+    let rep_am = simulate_timeline(cfg_am, hit_am_eternal_detect)
+    assert std.f64.abs(rep_am.direct_dps * 2.0 - 500.0) < 1e-6
+
+    // 2. Freezing Mark with fm_extra_acts = 1:
+    //    t=0.0 cast FM (0.5s) -> fmark_target_until=8.5, fm_extra_acts_rem=1.
+    //    t=0.5 hit sees mark (200), freezes -> rem 1->0, mark KEPT (adds 5000 cold).
+    //    t=1.0 hit sees mark (200), freezes -> rem 0, mark CONSUMED (adds 5000 cold).
+    //    t=1.5 hit sees NO mark (100) (adds 5000 cold). Total = 500 + 15000 = 15500.0.
+    let cfg_fm = make_base_cfg(.Boss, 2.0)
+    cfg_fm.session_cfg.ail_cfg.ailment_threshold = 500.0
+    cfg_fm.session_cfg.ail_cfg.freeze_dur_mult = 0.01
+    cfg_fm.init_utilities.enabled = true
+    cfg_fm.init_utilities.has_fmark = true
+    cfg_fm.init_utilities.fm_cast_s = 0.5
+    cfg_fm.init_utilities.fm_cd_s = 10.0
+    cfg_fm.init_utilities.fm_dur_s = 8.0
+    cfg_fm.init_utilities.fm_extra_acts = 1i32
+    let rep_fm = simulate_timeline(cfg_fm, hit_fm_eternal_detect)
+    assert std.f64.abs(rep_fm.direct_dps * 2.0 - 15500.0) < 1e-6
+
+    // 3. Sniper's Mark with sm_extra_acts = 1:
+    //    t=0.0 cast SM (0.5s) -> smark_uses_left=2.
+    //    t=0.5 hit sees mark (200), crit -> uses 2->1, mark KEPT.
+    //    t=1.0 hit sees mark (200), crit -> uses 1->0, mark CONSUMED.
+    //    t=1.5 hit sees NO mark (100). Total = 500.0.
+    let cfg_sm = make_base_cfg(.Boss, 2.0)
+    cfg_sm.init_utilities.enabled = true
+    cfg_sm.init_utilities.has_smark = true
+    cfg_sm.init_utilities.sm_cast_s = 0.5
+    cfg_sm.init_utilities.sm_cd_s = 10.0
+    cfg_sm.init_utilities.sm_dur_s = 8.0
+    cfg_sm.init_utilities.sm_extra_acts = 1i32
+    let rep_sm = simulate_timeline(cfg_sm, hit_sm_eternal_detect)
+    assert std.f64.abs(rep_sm.direct_dps * 2.0 - 500.0) < 1e-6
+}
+
+test "W15A-04 Herald of Thunder bolt damage subtracts from mob_hp without triggering HoA" {
+    let atk_flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
+
+    // 1. Non-lethal HoT bolt reduces mob_hp (500 - 100 atk - 150 bolt = 250).
+    let cfg1 = make_base_cfg(.Clear, 2.0)
+    cfg1.pack_hp = 500.0
+    cfg1.monster_base_life = 500.0
+    cfg1.heralds.has_hot = true
+    cfg1.heralds.hot_bolt_count = 3i32
+    cfg1.heralds.hot_total_dmg = 150.0
+    cfg1.heralds.hot_light_dmg = 150.0
+    let st1 = TimelineState.new(cfg1.clone())
+    st1.hot_bolts = 1i32
+    let h1 = sebbuild.combat_sim.combat_session_new(cfg1.session_cfg)
+    assert h1 != 0u64
+    step_herald_effects(mut st1, cfg1, h1, 100.0, 100.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h1)
+    assert st1.packs_killed == 0i32
+    assert std.f64.abs(st1.mob_hp - 250.0) < 1e-9
+
+    // 2. Lethal HoT bolt kills pack (500 - 100 atk - 600 bolt = -200 <= 0),
+    //    increments packs_killed, and MUST NOT trigger HoA overkill ignite or HoI shatter!
+    let cfg2 = make_base_cfg(.Clear, 2.0)
+    cfg2.pack_hp = 500.0
+    cfg2.monster_base_life = 500.0
+    cfg2.heralds.has_hot = true
+    cfg2.heralds.hot_bolt_count = 3i32
+    cfg2.heralds.hot_total_dmg = 600.0
+    cfg2.heralds.hot_light_dmg = 600.0
+    cfg2.heralds.has_hoa = true
+    cfg2.heralds.hoa_overkill_pct = 50.0
+    let st2 = TimelineState.new(cfg2.clone())
+    st2.hot_bolts = 1i32
+    let h2 = sebbuild.combat_sim.combat_session_new(cfg2.session_cfg)
+    assert h2 != 0u64
+    step_herald_effects(mut st2, cfg2, h2, 100.0, 100.0, 0.0, 0.5, 1i32, 0.0, atk_flags)
+    let _ = sebbuild.combat_sim.combat_session_drop(h2)
+    assert st2.packs_killed == 1i32
+    assert (st2.activated_mask & ACT_HOT) != 0u64
+    assert (st2.activated_mask & ACT_HOA) == 0u64
+    assert std.f64.abs(st2.total_herald_dmg - 600.0) < 1e-9
 }

@@ -1,6 +1,6 @@
-// Pure-Blood port of PoE2 1.0 utility casts, Chayula darkness/shades/eclipse,
+// Pure-Blood implementation of PoE2 1.0 utility casts, Chayula darkness/shades/eclipse,
 // frenzy charges, WS3 Dual Greentusk Engage, warcries/curses/marks/banners,
-// and declarative attack-triggered effects (`sim.py:10827-11475, 15748-15862`).
+// and declarative attack-triggered effects.
 // Includes W19 bugfixes:
 //   - Probability-weighted recent crit tracking & `weighted_last_crit_t` for Grim Bargain.
 //   - Echoing Strikes quality scaling (+0.5% more afterimage dmg/q, +1% CDR/q).
@@ -208,7 +208,7 @@ pub fn recent_ele_skill_count(st: TimelineState, t: f64) -> i32 {
 }
 
 // ---------------------------------------------------------------------------
-// Darkness, Shades, and Eclipse advancement (`sim.py:_advance_darkness_and_shades`)
+// Darkness, Shades, and Eclipse advancement
 // ---------------------------------------------------------------------------
 pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, dt_s: f64) {
     if (!st.util.has_shade_sys && st.shades_len <= 0i32) || dt_s <= 0.0 {
@@ -320,7 +320,7 @@ priv fn max_mark_until(u: UtilitySkillState) -> f64 {
     )
 }
 
-/// Execute one ready opener/utility cast (`sim.py:_step_utility_casts`) directly on an owned `CombatSession`.
+/// Execute one ready opener/utility cast directly on an owned `CombatSession`.
 /// Returns `true` if a utility cast consumed this step.
 pub fn step_utility_casts_session(
     mut st: TimelineState,
@@ -454,7 +454,9 @@ pub fn step_utility_casts_session(
                 st.activated_mask = st.activated_mask | ACT_AMARK
                 st.util.active_mark = .AssassinsMark
                 st.util.am_marked_until = t + st.util.am_dur_s
+                st.util.am_extra_acts_rem = st.util.am_extra_acts
                 st.util.fmark_target_until = -1.0
+                st.util.fm_extra_acts_rem = 0i32
                 st.util.smark_target_until = -1.0
                 st.util.smark_crit_acc = 0.0
                 st.util.smark_uses_left = 0i32
@@ -465,7 +467,9 @@ pub fn step_utility_casts_session(
             st.activated_mask = st.activated_mask | ACT_AMARK
             st.util.active_mark = .AssassinsMark
             st.util.am_marked_until = st.t + st.util.am_dur_s
+            st.util.am_extra_acts_rem = st.util.am_extra_acts
             st.util.fmark_target_until = -1.0
+            st.util.fm_extra_acts_rem = 0i32
             st.util.smark_target_until = -1.0
             st.util.smark_crit_acc = 0.0
             st.util.smark_uses_left = 0i32
@@ -516,8 +520,10 @@ pub fn step_utility_casts_session(
         record_recent_ele_skill(mut st, ELE_BIT_COLD, st.t)
         st.util.active_mark = .FreezingMark
         st.util.fmark_target_until = st.t + st.util.fm_dur_s
+        st.util.fm_extra_acts_rem = st.util.fm_extra_acts
         st.util.next_fmark_t = st.t + st.util.fm_cd_s
         st.util.am_marked_until = -1.0
+        st.util.am_extra_acts_rem = 0i32
         st.util.smark_target_until = -1.0
         st.util.smark_crit_acc = 0.0
         st.util.smark_uses_left = 0i32
@@ -533,7 +539,9 @@ pub fn step_utility_casts_session(
         st.util.smark_crit_acc = 0.0
         st.util.next_smark_t = st.t + st.util.sm_cd_s
         st.util.am_marked_until = -1.0
+        st.util.am_extra_acts_rem = 0i32
         st.util.fmark_target_until = -1.0
+        st.util.fm_extra_acts_rem = 0i32
         st.util.smark_uses_left = 1i32 + st.util.sm_extra_acts
         return true
     }
@@ -816,7 +824,7 @@ pub fn step_utility_casts_session(
     false
 }
 
-/// Execute one ready opener/utility cast (`sim.py:_step_utility_casts`) via a boxed `CombatSession` handle.
+/// Execute one ready opener/utility cast via a boxed `CombatSession` handle.
 /// Returns `true` if a utility cast consumed this step.
 pub fn step_utility_casts(
     mut st: TimelineState,
@@ -856,7 +864,7 @@ priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) {
     st.util.wind_blades_len = 0i32
 }
 
-/// Declarative attack-triggered skill effects (`sim.py:15748-15862`):
+/// Declarative attack-triggered skill effects:
 /// `Echoing Strikes`, `Intimidate`, `Seismic Cry`, `Blades of the Blackguard`,
 /// `Slicing Winds` wave + `Wind Blades`, `Shock and Awe` Charged Bolts,
 /// `Viper Strike` Virulent Burst, `Fate Link`, `Nightmare` Demon Shades,

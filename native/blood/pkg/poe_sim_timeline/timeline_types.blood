@@ -1,5 +1,5 @@
 // Flat POD state structs and fixed/bounded buffers for pure-Blood PoE2 1.0 timeline simulation.
-// Zero Python dict/string churn, zero `std.Unsafe`, no `Copy` on structs > 64B.
+// Zero dynamic map/string churn, zero `std.Unsafe`, no `Copy` on structs > 64B.
 namespace sebbuild.poe_sim_timeline
 
 pub const MAX_SHADES: u64 = 16u64
@@ -366,6 +366,8 @@ pub struct UtilitySkillState {
     pub am_marked_until: f64,
     pub am_cw_until: f64,
     pub am_immob_buildup_inc: f64 = 0.0,
+    pub am_extra_acts: i32 = 0i32,
+    pub am_extra_acts_rem: i32 = 0i32,
     pub next_amark_t: f64,
 
     pub has_fmark: bool,
@@ -375,7 +377,10 @@ pub struct UtilitySkillState {
     pub fm_cd_s: f64,
     pub fmark_target_until: f64,
     pub fmark_buff_until: f64,
+    pub fmark_buff_dur_s: f64 = 10.0,
     pub fmark_dur_mult: f64 = 1.0,
+    pub fm_extra_acts: i32 = 0i32,
+    pub fm_extra_acts_rem: i32 = 0i32,
     pub next_fmark_t: f64,
 
     pub has_smark: bool,
@@ -424,6 +429,8 @@ pub struct UtilitySkillState {
     pub ic_extra_empowered: i32,
     pub ic_raging_cry_rage: f64,
     pub ic_combust_on_death_pct: f64 = 0.0,
+    pub ic_combust_base_hit_dmg: f64 = 0.0,
+    pub ic_corpse_power: f64 = 1.0,
     pub ic_destabilised_until: f64 = -1.0,
     pub empowered_left: i32,
     pub next_warcry_t: f64,
@@ -1093,6 +1100,7 @@ pub struct TimelineConfig {
     pub threads_of_chaos_ele: u8 = 0u8,
     // W8-04 parity fields (defaulted so existing struct literals stay 100% compatible)
     pub eviscerate_charge_strikes: bool = false,
+    pub eviscerate_quality: f64 = 0.0,
     pub is_sequential_chain: bool = false,
     pub moves_while_using: bool = false,
     // W12-06 primary skill cooldown gating (0.0 = no cooldown limit)
@@ -1129,6 +1137,7 @@ pub struct TimelineState {
     pub last_glory_t: f64,
     pub frenzy: i32,
     pub frenzy_extra_acc: f64,
+    pub eviscerate_fc_keep_acc: f64 = 0.0,
     pub combo: i32,
 
     pub darkness_cur: f64,
@@ -1325,6 +1334,8 @@ pub struct HeraldStepFlags {
     pub can_inflict_decay: bool,
     pub can_trigger_hoa: bool,
     pub no_dot: bool,
+    pub strike_esc_step: f64 = 0.0,
+    pub strike_count: i32 = 0i32,
 }
 
 @derive(Copy)
