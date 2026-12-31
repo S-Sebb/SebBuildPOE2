@@ -1047,7 +1047,7 @@ test "plan_travel_map_compute progression fallback does not add margin when axis
     assert count_attr(out.view_of(), .Str) == 2i32
 }
 
-test "build state clone helpers preserve lucid_dreaming_color, threads_of_chaos_ele, and assume_surrounded" {
+test "build state clone helpers preserve lucid_dreaming_color, threads_of_chaos_ele, assume_surrounded, and asc_choices" {
     let base = make_base_state(8i32, 82i32)
     let st = sebbuild.poe_types.BuildState {
         build_id: base.build_id.clone(),
@@ -1072,25 +1072,321 @@ test "build state clone helpers preserve lucid_dreaming_color, threads_of_chaos_
         lucid_dreaming_color: "purple",
         threads_of_chaos_ele: "cold",
         assume_surrounded: true,
+        asc_choices: [(101i32, 2i32), (202i32, 3i32)],
     }
 
     let s1 = clone_state_with_skills(st, Vec.new<sebbuild.poe_types.EquippedSkill>())
     assert s1.lucid_dreaming_color == "purple"
     assert s1.threads_of_chaos_ele == "cold"
     assert s1.assume_surrounded
+    assert s1.asc_choices.len() == 2u64
+    assert s1.asc_choices[0u64] == (101i32, 2i32)
+    assert s1.asc_choices[1u64] == (202i32, 3i32)
 
     let s2 = clone_state_with_items(st, Vec.new<sebbuild.poe_types.LiteralItem>())
     assert s2.lucid_dreaming_color == "purple"
     assert s2.threads_of_chaos_ele == "cold"
     assert s2.assume_surrounded
+    assert s2.asc_choices.len() == 2u64
+    assert s2.asc_choices[0u64] == (101i32, 2i32)
+    assert s2.asc_choices[1u64] == (202i32, 3i32)
 
     let s3 = clone_state_with_travel(st, Vec.new<(i32, sebbuild.poe_types.TravelAttr)>())
     assert s3.lucid_dreaming_color == "purple"
     assert s3.threads_of_chaos_ele == "cold"
     assert s3.assume_surrounded
+    assert s3.asc_choices.len() == 2u64
+    assert s3.asc_choices[0u64] == (101i32, 2i32)
+    assert s3.asc_choices[1u64] == (202i32, 3i32)
 
     let s4 = clone_state_with_cc(st, sebbuild.poe_types.CampaignChoices {})
     assert s4.lucid_dreaming_color == "purple"
     assert s4.threads_of_chaos_ele == "cold"
     assert s4.assume_surrounded
+    assert s4.asc_choices.len() == 2u64
+    assert s4.asc_choices[0u64] == (101i32, 2i32)
+    assert s4.asc_choices[1u64] == (202i32, 3i32)
+}
+
+// ---------------------------------------------------------------------------
+// 8. Wave 12 W12-13 regression tests (Audit B #3 & #21)
+// ---------------------------------------------------------------------------
+
+test "apply_attr_suffix_from_db selects real datamined suffixes <= ilvl and rejects infeasible repairs" {
+    let item_db = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")? }
+
+    // Case A1: ilvl-82 Ruby Ring at Late (char_lv=85, ilvl_cap=82, max_t1=0, roll_frac=0.70)
+    // -> real Rings T2 suffix "of the Leviathan" (lv 66 <= 82, 28..30 -> 29), never GenericAttrRepair or 85!
+    let stage_late = make_stage(9i32, "Late", .Late, 85i32, .None)
+    let ring82 = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Test Ring 82",
+        base_name: "Ruby Ring",
+        ilvl: 82i32,
+    }
+    let req82 = RareAttrSuffixRequest {
+        slot: .Ring1,
+        base_item: ring82.clone(),
+        stage: stage_late.clone(),
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 33i32,
+        preserve_es_prefix: false,
+    }
+    match apply_attr_suffix_from_db(req82, item_db) {
+        .Some(out) => {
+            assert out.affixes.len() == 1u64
+            let a = out.affixes[0u64]
+            assert a.table == "Rings"
+            assert a.table != "GenericAttrRepair"
+            assert !a.is_prefix
+            assert a.level <= 82i32
+            assert out.ilvl <= 82i32
+            assert a.mod_name == "of the Leviathan"
+            assert a.values.len() == 1u64
+            // Late roll frac = 0.70 on T2 (28..30) -> floor(28 + 2 * 0.70) = 29
+            assert std.f64.abs(a.values[0u64] - 29.0) < 1e-6
+        }
+        .None => assert false,
+    }
+
+    // Case A2: ilvl-82 Ruby Ring at Chase (max_t1=2, uncapped roll) -> T1 "of the Titan" (lv 74 <= 82, 33)
+    let stage_chase = make_stage(10i32, "Chase", .Chase, 95i32, .None)
+    let req82_chase = RareAttrSuffixRequest {
+        slot: .Ring1,
+        base_item: ring82.clone(),
+        stage: stage_chase.clone(),
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 33i32,
+        preserve_es_prefix: false,
+    }
+    match apply_attr_suffix_from_db(req82_chase, item_db) {
+        .Some(out) => {
+            assert out.affixes.len() == 1u64
+            let a = out.affixes[0u64]
+            assert a.table == "Rings"
+            assert a.level <= 82i32
+            assert a.mod_name == "of the Titan"
+            assert std.f64.abs(a.values[0u64] - 33.0) < 1e-6
+        }
+        .None => assert false,
+    }
+
+    // Case B: ilvl-53 Ruby Ring at char_lv=54, ilvl_cap=53 -> picks real suffix with level <= 53 (lv 44 of the Gorilla)
+    let stage_53 = sebbuild.poe_types.StageSpec {
+        stage_num: 5i32,
+        name: "Act 5",
+        tier: .Campaign,
+        char_lv: 54i32,
+        passive_budget: 50i32,
+        asc_pts: 4i32,
+        ilvl_cap: 53i32,
+        max_support_tier: 3i32,
+        allow_lineage: false,
+        max_links: 4i32,
+        budget_cap_div: .None,
+        require_ele_res_cap: false,
+        min_pob_ehp: 0.0,
+        max_respec_from_prev: .None,
+    }
+    let ring53 = sebbuild.poe_types.LiteralItem {
+        slot: .Ring2,
+        rarity: .Rare,
+        name: "Test Ring 53",
+        base_name: "Ruby Ring",
+        ilvl: 53i32,
+    }
+    let req53 = RareAttrSuffixRequest {
+        slot: .Ring2,
+        base_item: ring53.clone(),
+        stage: stage_53.clone(),
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 30i32,
+        preserve_es_prefix: false,
+    }
+    match apply_attr_suffix_from_db(req53, item_db) {
+        .Some(out) => {
+            assert out.affixes.len() == 1u64
+            let a = out.affixes[0u64]
+            assert a.table == "Rings"
+            assert a.level <= 53i32
+            assert out.ilvl <= 53i32
+            assert a.mod_name == "of the Gorilla"
+        }
+        .None => assert false,
+    }
+
+    // Case C: Ring AllAttributes obeys tier density & real Rings max (lv 33, of the Comet) even at ilvl 82!
+    let req_all_late = RareAttrSuffixRequest {
+        slot: .Ring1,
+        base_item: ring82.clone(),
+        stage: stage_late.clone(),
+        suffix_tags: ["all_attr"],
+        max_attr_suffix_points: 50i32,
+        preserve_es_prefix: false,
+    }
+    match apply_attr_suffix_from_db(req_all_late, item_db) {
+        .Some(out) => {
+            assert out.affixes.len() == 1u64
+            let a = out.affixes[0u64]
+            assert a.table == "Rings"
+            assert a.level <= 33i32
+            assert a.mod_name == "of the Meteor"
+        }
+        .None => assert false,
+    }
+    let req_all_chase = RareAttrSuffixRequest {
+        slot: .Ring1,
+        base_item: ring82,
+        stage: stage_chase,
+        suffix_tags: ["all_attr"],
+        max_attr_suffix_points: 50i32,
+        preserve_es_prefix: false,
+    }
+    match apply_attr_suffix_from_db(req_all_chase, item_db) {
+        .Some(out) => {
+            assert out.affixes.len() == 1u64
+            let a = out.affixes[0u64]
+            assert a.table == "Rings"
+            assert a.level <= 33i32
+            assert a.mod_name == "of the Comet"
+        }
+        .None => assert false,
+    }
+
+    // Case D: Infeasible repairs return .None
+    // D1: pure INT boots (Bangled Sandals, Boots_int) have NO Strength suffix
+    let boots_int = sebbuild.poe_types.LiteralItem {
+        slot: .Boots,
+        rarity: .Rare,
+        name: "Pure ES Boots",
+        base_name: "Bangled Sandals",
+        ilvl: 82i32,
+    }
+    let req_bad_slot = RareAttrSuffixRequest {
+        slot: .Boots,
+        base_item: boots_int,
+        stage: stage_late.clone(),
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 33i32,
+        preserve_es_prefix: true,
+    }
+    assert apply_attr_suffix_from_db(req_bad_slot, item_db) is .None
+
+    // D2: budget below minimum suffix roll (5)
+    let req_tiny = RareAttrSuffixRequest {
+        slot: .Ring1,
+        base_item: ring53.clone(),
+        stage: stage_53.clone(),
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 2i32,
+        preserve_es_prefix: false,
+    }
+    assert apply_attr_suffix_from_db(req_tiny, item_db) is .None
+
+    // D3: unknown base item
+    let bad_base = sebbuild.poe_types.LiteralItem {
+        slot: .Ring1,
+        rarity: .Rare,
+        name: "Fake",
+        base_name: "Nonexistent Ring",
+        ilvl: 82i32,
+    }
+    let req_unknown = RareAttrSuffixRequest {
+        slot: .Ring1,
+        base_item: bad_base,
+        stage: stage_late.clone(),
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 33i32,
+        preserve_es_prefix: false,
+    }
+    assert apply_attr_suffix_from_db(req_unknown, item_db) is .None
+
+    // Case E: Legacy fallback clamps level strictly <= min(item.ilvl, stage.ilvl_cap), never stage.char_lv!
+    let legacy_53 = RareAttrSuffixRequest {
+        slot: .Ring2,
+        base_item: ring53,
+        stage: stage_53,
+        suffix_tags: ["str"],
+        max_attr_suffix_points: 30i32,
+        preserve_es_prefix: false,
+    }
+    match apply_attr_suffix_preserving_prefixes(legacy_53) {
+        .Some(out) => {
+            assert out.affixes.len() == 1u64
+            assert out.affixes[0u64].level <= 53i32
+            assert out.affixes[0u64].values[0u64] <= 24.0
+        }
+        .None => assert false,
+    }
+}
+
+test "fit_gems_to_ws_attrs checks each skill only against its active weapon sets" {
+    let db = make_test_gem_db()
+    // WS1 Str=20 (fails lv12 req_str=46), WS2 Str=60 (passes lv12 req_str=46).
+    let ws_a: [(u8, i32, i32, i32); 2] = [
+        (1u8, 20i32, 100i32, 100i32),
+        (2u8, 60i32, 100i32, 100i32),
+    ]
+
+    // WS2-only skill MUST NOT be downleveled when only WS1 lacks Str!
+    let st_ws2 = make_base_state(9i32, 95i32)
+    st_ws2.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 12i32,
+            quality: 20i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 2u8,
+            role: "boss",
+        },
+    ]
+    let (kept_ws2, ch_ws2) = fit_gems_to_ws_attrs(db, st_ws2, 20i32, 100i32, 100i32, 0i32, ws_a)
+    assert !ch_ws2
+    assert kept_ws2.skills[0u64].gem_lv == 12i32
+
+    // WS1-only skill MUST be downleveled to lv3 (req_str=19 <= 20).
+    let st_ws1 = make_base_state(9i32, 95i32)
+    st_ws1.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "StrSlam",
+            skill_id: 0u16,
+            gem_lv: 12i32,
+            quality: 20i32,
+            supports: Vec.new<str>(),
+            support_ids: Vec.new<u16>(),
+            enabled: true,
+            weapon_sets_mask: 1u8,
+            role: "boss",
+        },
+    ]
+    let (fit_ws1, ch_ws1) = fit_gems_to_ws_attrs(db, st_ws1, 20i32, 100i32, 100i32, 0i32, ws_a)
+    assert ch_ws1
+    assert fit_ws1.skills[0u64].gem_lv == 3i32
+
+    // Sentinel -1i32 falls back to aggregate cur_s/cur_d/cur_i.
+    let ws_sentinel: [(u8, i32, i32, i32); 2] = [
+        (1u8, -1i32, -1i32, -1i32),
+        (2u8, 60i32, 100i32, 100i32),
+    ]
+    let (fit_sent, ch_sent) = fit_gems_to_ws_attrs(db, st_ws2, 20i32, 100i32, 100i32, 0i32, ws_sentinel)
+    assert !ch_sent
+    assert fit_sent.skills[0u64].gem_lv == 12i32
+
+    let (fit_sent_ws1, ch_sent_ws1) = fit_gems_to_ws_attrs(db, st_ws1, 20i32, 100i32, 100i32, 0i32, ws_sentinel)
+    assert ch_sent_ws1
+    assert fit_sent_ws1.skills[0u64].gem_lv == 3i32
+
+    // max_attr_fitting_gem_lv_for_ws also respects WS2-only weapon_sets_mask.
+    let stage = make_stage(9i32, "Late", .Late, 95i32, .None)
+    let ws_stats = [
+        make_ws_stats(1u8, 20.0, 100.0, 100.0, false, false),
+        make_ws_stats(2u8, 60.0, 100.0, 100.0, false, false),
+    ]
+    let max_ws2 = max_attr_fitting_gem_lv_for_ws(db, st_ws2.skills[0u64], stage, ws_stats, false, 0i32)
+    // lv16 req_str = 10 + 48 = 58 <= 60; lv17 req_str = 61 > 60
+    assert max_ws2 == 16i32
 }

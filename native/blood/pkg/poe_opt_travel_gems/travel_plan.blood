@@ -687,6 +687,7 @@ pub fn remaining_travel_flips(
         lucid_dreaming_color: cur_state.lucid_dreaming_color.clone(),
         threads_of_chaos_ele: cur_state.threads_of_chaos_ele.clone(),
         assume_surrounded: cur_state.assume_surrounded,
+        asc_choices: cur_state.asc_choices.clone(),
     }
     let used = total_stage_respec(prev, base)
     .Some(max_i32(0i32, cap - used))
@@ -1316,6 +1317,7 @@ priv fn clone_state_with_travel(
         lucid_dreaming_color: st.lucid_dreaming_color.clone(),
         threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
         assume_surrounded: st.assume_surrounded,
+        asc_choices: st.asc_choices.clone(),
     }
 }
 
@@ -1346,6 +1348,7 @@ priv fn clone_state_with_cc(
         lucid_dreaming_color: st.lucid_dreaming_color.clone(),
         threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
         assume_surrounded: st.assume_surrounded,
+        asc_choices: st.asc_choices.clone(),
     }
 }
 
