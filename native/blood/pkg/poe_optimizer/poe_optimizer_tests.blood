@@ -518,6 +518,56 @@ test "optimize_build fast stage_filters and results_json_override write exact pa
     }
 }
 
+test "round-5 build_skill_opt_ctx and build_spirit_opt_ctx honor Unset Ring and per-WS spirit capacities" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+        let st = sebbuild.poe_types.BuildState {
+            build_id: "maa_sword", stage_num: 9i32, stage_name: "Late", char_lv: 90i32,
+            class_name: "Duelist", ascendancy: "Master at Arms",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [
+                sebbuild.poe_types.LiteralItem {
+                    slot: .Ring1, rarity: .Rare, name: "Slot Ring", base_name: "Unset Ring",
+                    ilvl: 80i32, quality: 0i32,
+                },
+            ],
+            skills: [], jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "Worldcutter", primary_clear_skill: "Eviscerate",
+        }
+        let sim_a = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+        let snap = build_eval_snapshot(world, spec, stage, st, sim_a)
+
+        // Unset Ring raises skill_slots_max from 9 to 10.
+        let sk_ctx = build_skill_opt_ctx(world, spec, stage, st, snap, true)
+        assert sk_ctx.skill_slots_max == 10i32
+
+        // Independent per-WS spirit capacities: 100/60 and 100/0 preserved verbatim.
+        let sim_100_60 = sim_a.clone()
+        sim_100_60.spirit_total = 60.0
+        sim_100_60.spirit_total_ws1 = 100.0
+        sim_100_60.spirit_total_ws2 = 60.0
+        sim_100_60.has_ws_spirit = true
+        let sp_100_60 = build_spirit_opt_ctx(world, spec, stage, st, snap, sim_100_60, true)
+        assert sp_100_60.skill_slots_max == 10i32
+        assert sp_100_60.spirit_total_ws1 == 100i32
+        assert sp_100_60.spirit_total_ws2 == 60i32
+
+        let sim_100_0 = sim_a.clone()
+        sim_100_0.spirit_total = 0.0
+        sim_100_0.spirit_total_ws1 = 100.0
+        sim_100_0.spirit_total_ws2 = 0.0
+        sim_100_0.has_ws_spirit = true
+        let sp_100_0 = build_spirit_opt_ctx(world, spec, stage, st, snap, sim_100_0, true)
+        assert sp_100_0.spirit_total_ws1 == 100i32
+        assert sp_100_0.spirit_total_ws2 == 0i32
+    }
+}
+
 test "full 10-stage fast optimize_build chayula_dagger" {
     provide { std.sys.SystemFs, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.SystemProcess, std.sys.Clock.Live, std.tasks.PoolTasks } {
         verify_full_10_stage_fast("chayula_dagger")?

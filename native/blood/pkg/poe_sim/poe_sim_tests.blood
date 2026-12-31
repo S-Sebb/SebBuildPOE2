@@ -778,5 +778,29 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         let (rep_br1, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_lt, br_enemy, tpl_br1, eq_br_elec, meta_br1, rf_ab)
         // With Electrocute + Breachlord's Rift, Electrocution procs break Armour and boost Lightning DPS.
         assert rep_br1.dps > rep_br0.dps
+
+        // 8. Single-hit Electrocute cap (5.0s duration, max 1 proc per hit -> 50% AB, NOT instant 100%)
+        //    AND Master at Arms node 9029 ("The Storm Lord"): no normal Lightning Shock below Poise,
+        //    Electrocutes & Shocks targets once Poise threshold is crossed.
+        let sl_high_poise = boss_enemy.clone()
+        sl_high_poise.armour = 5000.0
+        sl_high_poise.poise_threshold = 1e9
+        let sl_low_poise = boss_enemy.clone()
+        sl_low_poise.armour = 5000.0
+        sl_low_poise.poise_threshold = 500.0
+        let rf_storm_lord = TimelineRunFlags { has_storm_lord: true }
+        let (rep_sl_hi, _) = run_template_timeline(.Boss, 3.0, 10000.0, 50000.0, 1000000.0, ws_lt, sl_high_poise, tpl_br0, eq_br_only, meta_br0, rf_storm_lord)
+        let (rep_sl_lo, _) = run_template_timeline(.Boss, 3.0, 10000.0, 50000.0, 1000000.0, ws_lt, sl_low_poise, tpl_br0, eq_br_only, meta_br0, rf_storm_lord)
+        // Below Poise threshold: Storm Lord suppresses normal Lightning Shock (shock_uptime == 0).
+        assert rep_sl_hi.shock_uptime == 0.0
+        // Crossing Poise threshold: Storm Lord Electrocutes and Shocks the target (shock_uptime > 0, higher DPS).
+        assert rep_sl_lo.shock_uptime > 0.0
+        assert rep_sl_lo.dps > rep_sl_hi.dps
+
+        // Over a 3.0s window (< 5.0s Electrocution duration), even a huge Lightning hit can trigger
+        // at most ONE 50% Armour Break proc (never 100% Full Break in 1 hit -> no Breachlord +20% Cold/Light boost yet).
+        let (rep_br1_short, _) = run_template_timeline(.Boss, 3.0, 10000.0, 50000.0, 1000000.0, ws_lt, sl_low_poise, tpl_br1, eq_br_elec, meta_br1, rf_ab)
+        let (rep_br0_short, _) = run_template_timeline(.Boss, 3.0, 10000.0, 50000.0, 1000000.0, ws_lt, sl_low_poise, tpl_br0, eq_br_only, meta_br0, rf_ab)
+        assert std.f64.abs(rep_br1_short.dps - rep_br0_short.dps) < 1e-3
     }
 }

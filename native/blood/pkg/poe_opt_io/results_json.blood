@@ -1709,8 +1709,14 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "spirit_ws1_cap", false); write_json_f64(mut out, spirit_ws1_cap)
     write_json_kv_sep(mut out, "spirit_ws2_used", false); write_json_f64(mut out, spirit_ws2_used)
     write_json_kv_sep(mut out, "spirit_ws2_cap", false); write_json_f64(mut out, spirit_ws2_cap)
+    let unset_rings: i32 = 0i32
+    for it in st.items {
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
+    }
     write_json_kv_sep(mut out, "skill_slots_used", false); write_json_i32(mut out, slots_used)
-    write_json_kv_sep(mut out, "skill_slots_max", false); write_json_i32(mut out, 9i32)
+    write_json_kv_sep(mut out, "skill_slots_max", false); write_json_i32(mut out, 9i32 + unset_rings)
     write_json_kv_sep(mut out, "ws1_res", false); write_res_obj_into(mut out, s.def_ws1)
     write_json_kv_sep(mut out, "ws2_res", false); write_res_obj_into(mut out, s.def_ws2)
     write_json_kv_sep(mut out, "fun_score", false); write_json_f64(mut out, s.fun_score)

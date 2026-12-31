@@ -401,15 +401,18 @@ priv fn parse_unified_args(args: [str], start: u64, init_repo_root: Option<str>)
             i = next_i
         } else if a == "--out-dir" || a.starts_with("--out-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--out-dir")?
-            out_dir = .Some(v)
+            let vt = v.trim()
+            out_dir = .Some(vt.clone())
             i = next_i
         } else if a == "--output-dir" || a.starts_with("--output-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--output-dir")?
-            out_dir = .Some(v)
+            let vt = v.trim()
+            out_dir = .Some(vt.clone())
             i = next_i
         } else if a == "--results-json" || a.starts_with("--results-json=") {
             let (v, next_i) = take_flag_value(args, i, "--results-json")?
-            results_json = .Some(v)
+            let vt = v.trim()
+            results_json = .Some(vt.clone())
             i = next_i
         } else if a == "--workers" || a.starts_with("--workers=") {
             let (v, next_i) = take_flag_value(args, i, "--workers")?
@@ -538,15 +541,18 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
             i = next_i
         } else if a == "--out-dir" || a.starts_with("--out-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--out-dir")?
-            out_dir = .Some(v)
+            let vt = v.trim()
+            out_dir = .Some(vt.clone())
             i = next_i
         } else if a == "--output-dir" || a.starts_with("--output-dir=") {
             let (v, next_i) = take_flag_value(args, i, "--output-dir")?
-            out_dir = .Some(v)
+            let vt = v.trim()
+            out_dir = .Some(vt.clone())
             i = next_i
         } else if a == "--results-json" || a.starts_with("--results-json=") {
             let (v, next_i) = take_flag_value(args, i, "--results-json")?
-            results_json = .Some(v)
+            let vt = v.trim()
+            results_json = .Some(vt.clone())
             i = next_i
         } else if a == "--json" {
             as_json = true

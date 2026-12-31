@@ -523,9 +523,13 @@ pub fn build_skill_opt_ctx(
     let wmask = sebbuild.poe_catalog.weapon_class_mask(spec.allowed_weapon_classes.view_of())
     let has_oh1 = false
     let has_oh3 = false
+    let unset_rings = 0i32
     for it in state.items.view_of() {
         if it.slot == .Offhand1 { has_oh1 = true }
         if it.slot == .Offhand3 { has_oh3 = true }
+        if sebbuild.poe_types.norm_key(it.base_name) == "unset ring" {
+            unset_rings = unset_rings + 1i32
+        }
     }
     let bud = match stage.budget_cap_div {
         .Some(c) => c,
@@ -538,7 +542,7 @@ pub fn build_skill_opt_ctx(
         avs: if avs > 0i32 { avs } else { 100i32 },
         avd: if avd > 0i32 { avd } else { 100i32 },
         avi: if avi > 0i32 { avi } else { 100i32 },
-        skill_slots_max: 9i32,
+        skill_slots_max: 9i32 + unset_rings,
         is_fast: is_fast,
         has_chaos_inoculation: is_ci_active(state),
         has_frenzy_generator: false,
@@ -583,7 +587,14 @@ pub fn build_spirit_opt_ctx(
             }
         }
     }
-    let sp_tot = if res.spirit_total >= 1.0 { res.spirit_total.to_i32() } else { 100i32 }
+    let (sp_ws1, sp_ws2): (i32, i32) = if res.has_ws_spirit {
+        let w1 = if res.spirit_total_ws1 >= 0.0 { res.spirit_total_ws1.to_i32() } else { 0i32 }
+        let w2 = if res.spirit_total_ws2 >= 0.0 { res.spirit_total_ws2.to_i32() } else { 0i32 }
+        (w1, w2)
+    } else {
+        let sp_tot = if res.spirit_total >= 1.0 { res.spirit_total.to_i32() } else { 100i32 }
+        (sp_tot, sp_tot)
+    }
     sebbuild.poe_opt_skills_spirit.SpiritOptContext {
         avs: sk_ctx.avs,
         avd: sk_ctx.avd,
@@ -591,8 +602,8 @@ pub fn build_spirit_opt_ctx(
         skill_slots_max: sk_ctx.skill_slots_max,
         is_fast: is_fast,
         has_chaos_inoculation: sk_ctx.has_chaos_inoculation,
-        spirit_total_ws1: sp_tot,
-        spirit_total_ws2: sp_tot,
+        spirit_total_ws1: sp_ws1,
+        spirit_total_ws2: sp_ws2,
         base_res_eff_pct: 0.0,
         global_inc_res_eff_pct: 0.0,
         less_spirit_res_eff_pct: 0.0,

@@ -166,16 +166,26 @@ pub fn validate_fast_output_paths(
     let multi = targets.len() > 1u64
 
     match uargs.out_dir {
-        .Some(raw_out) => match check_path_outside_builds(guard, "--out-dir", raw_out) {
-            .Ok(()) => {},
-            .Err(msg) => return .Err(msg),
+        .Some(raw_out) => {
+            let t_out = raw_out.trim()
+            if !t_out.is_empty() {
+                match check_path_outside_builds(guard, "--out-dir", t_out) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+            }
         },
         .None => {},
     }
     match uargs.results_json {
-        .Some(raw_res) => match check_path_outside_builds(guard, "--results-json", raw_res) {
-            .Ok(()) => {},
-            .Err(msg) => return .Err(msg),
+        .Some(raw_res) => {
+            let t_res = raw_res.trim()
+            if !t_res.is_empty() {
+                match check_path_outside_builds(guard, "--results-json", t_res) {
+                    .Ok(()) => {},
+                    .Err(msg) => return .Err(msg),
+                }
+            }
         },
         .None => {},
     }
@@ -303,8 +313,11 @@ pub fn resolve_target_out_dir(
     multi_target: bool,
 ) -> str {
     match out_dir_opt {
-        .Some(base) => {
-            if multi_target {
+        .Some(raw_base) => {
+            let base = raw_base.trim()
+            if base.is_empty() {
+                std.path.join(repo_root, spec.build_dir)
+            } else if multi_target {
                 std.path.join(base, spec.build_id)
             } else {
                 base.clone()
@@ -321,8 +334,11 @@ pub fn resolve_target_results_path(
     multi_target: bool,
 ) -> str {
     match results_json_opt {
-        .Some(p) => {
-            if multi_target {
+        .Some(raw_p) => {
+            let p = raw_p.trim()
+            if p.is_empty() {
+                std.path.join(out_dir, spec.pob_stem)
+            } else if multi_target {
                 let flavor = std.path.host_flavor()
                 let fname = try {
                     std.path.file_name_in(flavor, p)?

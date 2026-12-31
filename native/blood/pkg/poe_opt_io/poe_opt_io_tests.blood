@@ -1064,7 +1064,7 @@ test "round-3 per-WS spirit preserves legitimate zero WS2 capacity and min/max a
     }
     let sr = sebbuild.poe_types.UnifiedStageResult {
         stage_num: 7i32, stage_name: "Early", tier: .Early,
-        state: st, sim: sim, elapsed_s: 0.5, respec_from_prev: 0i32,
+        state: st, sim: sim.clone(), elapsed_s: 0.5, respec_from_prev: 0i32,
         passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
     }
     let res = sebbuild.poe_types.UnifiedBuildResults {
@@ -1095,4 +1095,25 @@ test "round-3 per-WS spirit preserves legitimate zero WS2 capacity and min/max a
     assert js2.contains("\"spirit_ws1_used\":60")
     assert js2.contains("\"spirit_ws2_cap\":0")
     assert js2.contains("\"spirit_ws2_used\":0")
+    assert js2.contains("\"skill_slots_max\":9")
+
+    // With 1 equipped Unset Ring, skill_slots_max MUST serialize as 10.
+    let st_u = make_sample_state()
+    st_u.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Rare, name: "Extra Slot Ring", base_name: "Unset Ring",
+        ilvl: 80i32, quality: 0i32,
+    })
+    let sr_u = sebbuild.poe_types.UnifiedStageResult {
+        stage_num: 7i32, stage_name: "Early", tier: .Early,
+        state: st_u, sim: sim, elapsed_s: 0.5, respec_from_prev: 0i32,
+        passive_audit_complete: true, pob_ehp_ws1: 10000.0, pob_ehp_ws2: 10000.0,
+    }
+    let res_u = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: UNIFIED_SCHEMA_VERSION,
+        build_id: "unset_slot_max", display_name: "Unset", class_name: "Duelist",
+        tree_root: 50986i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
+        stages: [sr_u],
+    }
+    let js_u = serialize_unified_results(res_u)
+    assert js_u.contains("\"skill_slots_max\":10")
 }

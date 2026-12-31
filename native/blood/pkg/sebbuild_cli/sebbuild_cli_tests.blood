@@ -775,5 +775,14 @@ test "fast mode rejects protected builds/ paths including traversal and symlinks
             assert r_tmp_sym.exit_code == 2u8
             assert r_tmp_sym.stderr.contains("protected builds/")
         }
+
+        // 9. Whitespace-padded --results-json / --out-dir targeting builds/ MUST be rejected
+        let r_ws_res = dispatch_cli(make_args([
+            "--repo-root", root.clone(), "unified", "maa_sword",
+            "--fast", "--no-upload", "--out-dir", "/tmp/sebbuild-fast-safe-dir",
+            "--results-json", " builds/maa_sword_zh_tw/maa_sword_unified_results.json ",
+        ]).view_of())
+        assert r_ws_res.exit_code == 2u8
+        assert r_ws_res.stderr.contains("protected builds/")
     }
 }
