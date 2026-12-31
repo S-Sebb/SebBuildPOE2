@@ -1,5 +1,5 @@
 // Unified PoB2 XML & 10-stage `.build` exporter (EN & zh_TW) with 100% state-derived prose.
-// Pure Blood port of `src/sebbuild_poe2/unified/export.py` orchestration wiring
+// Orchestrates PoB2 XML, share-code, and 10-stage `.build` generation across
 // `poe_export_core`, `poe_pob_runner`, `poe_mechanics`, `poe_versions`, `poe_tree_data`,
 // `poe_gems`, `poe_items`, `poe_specs`, and `poe_opt_io`.
 //
@@ -314,6 +314,7 @@ fn class_and_asc_ids(
     class_name: str,
     asc_id: str,
 ) -> (i32, i32, str) {
+    let norm_asc = asc_id.trim()
     let c_id = 0i32
     let a_id = 0i32
     let a_name = ""
@@ -323,12 +324,14 @@ fn class_and_asc_ids(
         if cls.name == class_name {
             c_id = ci.to_i32()
             found_cls = true
-            for ai in 0u64..cls.ascendancies.len() {
-                let asc = cls.ascendancies[ai]
-                if asc.id == asc_id || asc.name == asc_id {
-                    a_id = (ai + 1u64).to_i32()
-                    a_name = asc.name.clone()
-                    break
+            if !norm_asc.is_empty() {
+                for ai in 0u64..cls.ascendancies.len() {
+                    let asc = cls.ascendancies[ai]
+                    if asc.id == norm_asc || asc.name == norm_asc {
+                        a_id = (ai + 1u64).to_i32()
+                        a_name = asc.name.clone()
+                        break
+                    }
                 }
             }
             break
@@ -337,10 +340,13 @@ fn class_and_asc_ids(
     if !found_cls {
         c_id = sebbuild.poe_export_core.pob2_class_internal_id(class_name, 0i32)
     }
-    if a_name.is_empty() && !asc_id.is_empty() {
-        a_name = sebbuild.poe_export_core.loc_ascendancy(asc_id, .En)
+    if norm_asc.is_empty() {
+        return (c_id, 0i32, "")
+    }
+    if a_name.is_empty() {
+        a_name = sebbuild.poe_export_core.loc_ascendancy(norm_asc, .En)
         if a_id == 0i32 {
-            a_id = match asc_id {
+            a_id = match norm_asc {
                 "Duelist1" | "Monk1" | "Ranger1" | "Warrior1" | "Mercenary1" | "Huntress1" => 1i32,
                 "Duelist2" | "Monk2" | "Warrior2" => 2i32,
                 "Monk3" | "Ranger3" => 3i32,
@@ -523,7 +529,7 @@ fn is_ascii_ws_byte(b: u8) -> bool {
     b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8
 }
 
-// Extract `ItemType\s*\n?\s*(Metadata/Items/Gems?/[A-Za-z0-9_]+)` matching core/gem_meta.py:103.
+// Extract `ItemType\s*\n?\s*(Metadata/Items/Gems?/[A-Za-z0-9_]+)` from gem datamine text.
 fn extract_item_type_metadata_id(txt: str) -> Option<str> {
     let label = "ItemType"
     let n = txt.len()
@@ -881,6 +887,23 @@ fn normalize_timeless_jewel(jw: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_
         }
         let out = jw.clone()
         out.leader = resolved
+        return out
+    }
+    if jw.kind == .TimeLost {
+        let out = jw.clone()
+        let norm_base = sebbuild.poe_export_core.normalize_time_lost_base_name(jw.base_name)
+        out.base_name = norm_base.clone()
+        if out.name.trim().is_empty() || out.name.trim() == jw.base_name.trim() {
+            out.name = norm_base
+        }
+        let rlines = sebbuild.poe_export_core.time_lost_radius_lines(jw.ring_name, jw.mod_keys.view_of())
+        if out.ring_name.trim().is_empty() && rlines.len() > 0u64 {
+            if rlines[0u64] == "Upgrades Radius to Large" {
+                out.ring_name = "Large"
+            } else if rlines[0u64] == "Upgrades Radius to Medium" {
+                out.ring_name = "Medium"
+            }
+        }
         return out
     }
     jw.clone()
@@ -1363,6 +1386,47 @@ fn localize_zh_tw_jewel_mod_key(key: str, v: str) -> Option<str> {
     .Some(res)
 }
 
+fn extract_single_num_template(s: str) -> Option<(str, str)> {
+    let n = s.len()
+    let i = 0u64
+    let start = 0u64
+    let found = false
+    while i < n {
+        if is_ascii_digit_byte(s.byte(i)) {
+            start = i
+            found = true
+            break
+        }
+        i = i + 1u64
+    }
+    if !found { return .None }
+    let p = start
+    while p < n && is_ascii_digit_byte(s.byte(p)) {
+        p = p + 1u64
+    }
+    if p < n && s.byte(p) == 46u8 && p + 1u64 < n && is_ascii_digit_byte(s.byte(p + 1u64)) {
+        p = p + 1u64
+        while p < n && is_ascii_digit_byte(s.byte(p)) {
+            p = p + 1u64
+        }
+    }
+    let num = s[start..p].clone()
+    let tpl = std.bytes.Bytes.with_capacity(n)
+    for idx in 0u64..start {
+        let b = s.byte(idx)
+        let lb = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        tpl.push_byte(lb)
+    }
+    tpl.push_byte(35u8)
+    for idx in p..n {
+        let b = s.byte(idx)
+        let lb = if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+        tpl.push_byte(lb)
+    }
+    let tpl_str = tpl.to_str() ?? ""
+    .Some((tpl_str, num))
+}
+
 fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) -> str {
     let s = line.trim()
     if s.is_empty() { return "" }
@@ -1379,6 +1443,13 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
     // Priority-1 verified from https://poe2db.tw/tw/Two_Hand_Swords
     if s == "Culling Strike against Unique Enemies" { return "撲殺傳奇敵人" }
     if s == "Purifies on Killing Blow" { return "致命一擊時淨化" }
+    // Jewel corrupt implicit & Time-Lost radius upgrade exact lines
+    if s == "You cannot be Maimed" { return "你無法被癱瘓" }
+    if s == "You cannot be Hindered" { return "你無法被阻礙" }
+    if s == "You cannot be Blinded" { return "你無法被致盲" }
+    if s == "Upgrades Radius to Medium" { return "將範圍升級為中" }
+    if s == "Upgrades Radius to Large" { return "將範圍升級為大" }
+    if s == "Upgrades Radius to Very Large" { return "將範圍升級為極大" }
     // Undying Hate timeless jewel flavor line ("Glorifying the defilement of <N> souls in tribute to <Leader>")
     if s.starts_with("Glorifying the defilement of ") {
         let pfx_len = "Glorifying the defilement of ".len()
@@ -1463,6 +1534,98 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
         }
         if rest == "% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels" {
             return "增加${num}%含有已汙染魔法珠寶的珠寶插槽天賦效果"
+        }
+    }
+    // Single-number fallback templates covering all jewel affixes absent from zh_tw_dictionary_1.0.json
+    if extract_single_num_template(s) is .Some((tpl, num)) {
+        match tpl {
+            // Committed builds/maa_sword_zh_tw/stages/Master_at_Arms_Sword_Chase.build:345
+            "break #% increased armour" => return "破壞護甲值效果提高 ${num}%",
+            "#% increased chance to inflict ailments" => return "增加${num}%異常狀態機率",
+            "#% increased magnitude of ailments you inflict" => return "增加${num}%你施加的異常狀態幅度",
+            "#% increased bleeding duration" => return "增加${num}%流血持續時間",
+            "#% increased blind effect" => return "增加${num}%致盲效果",
+            "#% increased accuracy rating with bows" => return "增加${num}%弓命中值",
+            "projectiles have #% chance to chain an additional time from terrain" => return "投射物有${num}%機率從地形額外連鎖一次",
+            "#% increased magnitude of damaging ailments you inflict with critical hits" => return "暴擊時增加${num}%你施加的造成傷害的異常狀態幅度",
+            "#% increased area of effect of curses" => return "增加${num}%詛咒範圍效果",
+            "#% increased curse duration" => return "增加${num}%詛咒持續時間",
+            "#% increased magnitude of your curses" => return "增加${num}%你的詛咒效果",
+            "#% increased duration of damaging ailments on enemies" => return "增加${num}%敵人身上造成傷害的異常狀態持續時間",
+            "#% increased duration of ignite, shock and chill on enemies" => return "增加${num}%敵人身上的點燃、感電與冰緩持續時間",
+            "#% increased elemental ailment threshold" => return "增加${num}%元素異常狀態門檻",
+            "add #% of maximum energy shield to your ailment threshold" => return "將最大能量護盾的${num}%加至異常狀態門檻",
+            "add #% of maximum energy shield to your stun threshold" => return "將最大能量護盾的${num}%加至暈眩門檻",
+            "damaging ailments deal damage #% faster" => return "造成傷害的異常狀態速度加快${num}%",
+            "#% faster curse activation" => return "詛咒生效速度加快${num}%",
+            "debuffs on you expire #% faster" => return "你身上的負面狀態消散速度加快${num}%",
+            "#% increased flask effect duration" => return "增加${num}%藥劑效果持續時間",
+            "projectiles have #% chance for an additional projectile when forking" => return "投射物分裂時有${num}%機率額外發射投射物",
+            "#% increased freeze threshold" => return "增加${num}%冰凍門檻",
+            "hazards have #% surpassing chance to rearm" => return "陷阱區域有${num}%超限機率重新觸發",
+            "#% increased impale magnitude" => return "增加${num}%穿刺幅度",
+            "banner skills have #% increased area of effect" => return "戰旗技能增加${num}%範圍效果",
+            "banner skills have #% increased duration" => return "戰旗技能增加${num}%持續時間",
+            "#% increased glory generation for banner skills" => return "增加${num}%戰旗技能榮耀獲取",
+            "#% increased damage with bows" => return "增加${num}%弓傷害",
+            "companions deal #% increased damage" => return "夥伴增加${num}%傷害",
+            "#% increased damage with crossbows" => return "增加${num}%十字弓傷害",
+            "#% increased damage while you have an active charm" => return "有啟動護符時增加${num}%傷害",
+            "#% increased damage if you have consumed a corpse recently" => return "若近期消耗過屍體則增加${num}%傷害",
+            "#% increased damage while shapeshifted" => return "變形期間增加${num}%傷害",
+            "#% increased damage against enemies with fully broken armour" => return "對護甲完全破壞的敵人增加${num}%傷害",
+            "#% increased damage with hits against rare and unique enemies" => return "擊中稀有與傳奇敵人時增加${num}%傷害",
+            "empowered attacks deal #% increased damage" => return "強化攻擊增加${num}%傷害",
+            "#% increased energy shield from equipped focus" => return "增加${num}%已裝備法器的能量護盾",
+            "fragment skills deal #% increased damage" => return "破片技能增加${num}%傷害",
+            "#% increased hazard damage" => return "增加${num}%陷阱區域傷害",
+            "#% increased knockback distance" => return "增加${num}%擊退距離",
+            "#% increased damage with maces" => return "增加${num}%錘類傷害",
+            "#% increased melee damage if you've dealt a projectile attack hit in the past eight seconds" => return "若過去八秒內曾造成投射物攻擊擊中則增加${num}%近戰傷害",
+            "#% increased global physical damage" => return "增加${num}%全域物理傷害",
+            "#% increased damage with plant skills" => return "增加${num}%植物技能傷害",
+            "#% increased projectile damage if you've dealt a melee hit in the past eight seconds" => return "若過去八秒內曾造成近戰擊中則增加${num}%投射物傷害",
+            "#% increased damage with quarterstaves" => return "增加${num}%細杖傷害",
+            "#% increased armour, evasion and energy shield from equipped shield" => return "增加${num}%已裝備盾牌的護甲值、閃避值與能量護盾",
+            "#% increased damage with spears" => return "增加${num}%長矛傷害",
+            "#% increased thorns damage" => return "增加${num}%荊棘傷害",
+            "#% increased totem damage" => return "增加${num}%圖騰傷害",
+            "#% increased trap damage" => return "增加${num}%陷阱傷害",
+            "triggered spells deal #% increased spell damage" => return "觸發法術增加${num}%法術傷害",
+            "#% increased damage with warcries" => return "增加${num}%戰吼傷害",
+            "#% increased life flask charges gained" => return "增加${num}%生命藥劑充能獲取",
+            "#% increased stun buildup with maces" => return "錘類增加${num}%暈眩累積",
+            "#% increased mana flask charges gained" => return "增加${num}%魔力藥劑充能獲取",
+            "recover #% of maximum mana on kill" => return "擊殺時恢復${num}%最大魔力",
+            "mark skills have #% increased skill effect duration" => return "印記技能增加${num}%技能效果持續時間",
+            "mark skills have #% increased use speed" => return "印記技能增加${num}%施放速度",
+            "meta skills gain #% increased energy" => return "元技能增加${num}%能量獲取",
+            "minions have #% increased area of effect" => return "召喚物增加${num}%範圍效果",
+            "minions have #% increased attack and cast speed" => return "召喚物增加${num}%攻擊與施法速度",
+            "minions have #% increased critical damage bonus" => return "召喚物增加${num}%暴擊傷害加成",
+            "minions have +#% to all elemental resistances" => return "召喚物+${num}%全部元素抗性",
+            "minions have #% additional physical damage reduction" => return "召喚物增加${num}%額外物理傷害減免",
+            "offering skills have #% increased duration" => return "奉獻技能增加${num}%持續時間",
+            "offerings have #% increased maximum life" => return "奉獻增加${num}%最大生命",
+            "damage penetrates #% cold resistance" => return "傷害穿透${num}%冰冷抗性",
+            "damage penetrates #% fire resistance" => return "傷害穿透${num}%火焰抗性",
+            "damage penetrates #% lightning resistance" => return "傷害穿透${num}%閃電抗性",
+            "#% increased freeze buildup with quarterstaves" => return "細杖增加${num}%冰凍累積",
+            "recover #% of maximum life on kill" => return "擊殺時恢復${num}%最大生命",
+            "#% reduced slowing potency of debuffs on you" => return "減少${num}%你身上負面狀態的減速效果",
+            "sand disks have #% increased area of effect" => return "沙盤增加${num}%範圍效果",
+            "sand disks have #% increased travel distance" => return "沙盤增加${num}%移動距離",
+            "#% increased shade duration" => return "增加${num}%暗影持續時間",
+            "shades have #% increased maximum life" => return "暗影增加${num}%最大生命",
+            "#% increased shock duration" => return "增加${num}%感電持續時間",
+            "#% increased stun threshold while parrying" => return "招架期間增加${num}%暈眩門檻",
+            "#% increased stun threshold if you haven't been stunned recently" => return "若近期未被暈眩則增加${num}%暈眩門檻",
+            "#% surpassing chance to create an additional fissure" => return "有${num}%超限機率額外創造一條裂隙",
+            "#% surpassing chance to extract an additional impale" => return "有${num}%超限機率額外萃取一層穿刺",
+            "#% increased cooldown recovery rate for throwing traps" => return "投擲陷阱增加${num}%冷卻時間恢復率",
+            "#% increased warcry cooldown recovery rate" => return "增加${num}%戰吼冷卻時間恢復率",
+            "#% increased withered magnitude" => return "增加${num}%凋零幅度",
+            _ => (),
         }
     }
     s
@@ -1983,7 +2146,7 @@ fn range_dash_len(s: str, pos: u64) -> u64 {
     0u64
 }
 
-// Normalize PoE2DB `(lo-hi)` / `(lo—hi)` implicit roll ranges to their midpoint (matching catalog.py:4459).
+// Normalize PoE2DB `(lo-hi)` / `(lo—hi)` implicit roll ranges to their midpoint.
 fn normalize_implicit_range(raw: str) -> str {
     let n = raw.len()
     let out = std.bytes.Bytes.with_capacity(n + 8u64)
@@ -2100,7 +2263,7 @@ fn lookup_augment_texts_and_effs(
         if ai >= idb.augments.len() { continue }
         let aug = idb.augments[ai]
 
-        // Exclude this augment's own self-bonus (matching src/sebbuild_poe2/unified/export.py:3193-3198)
+        // Exclude this augment's own self-bonus when summing socketed augment effect scaling.
         let self_aug_eff: f64 = 0.0
         let self_sc_eff: f64 = 0.0
         let self_rune_eff: f64 = 0.0
@@ -2211,7 +2374,7 @@ fn build_pob_stage_spec_full(
         let sups = Vec.new<sebbuild.poe_export_core.PobGemSpec>()
         for sn in eq.supports {
             let (sup_id, _) = lookup_support_meta_with_ids(sn, gem_db, sup_gem_ids)
-            // PoB2 support gems default to level="1", quality="0" (core/stage_export.py:903-904).
+            // PoB2 support gems default to level="1", quality="0".
             sups.push(sebbuild.poe_export_core.PobGemSpec {
                 name: sn.clone(),
                 gem_id: sup_id,
@@ -3279,6 +3442,8 @@ fn serialize_manifest_json(
     proj_ver: str,
     asc_disp: str,
     stage_count: u64,
+    is_partial: bool,
+    exported_stage_nums: [i32],
 ) -> str {
     let lang = if spec.export_locale == .ZhTw { "zh-TW" } else { "en" }
     let out = std.bytes.Bytes.with_capacity(512u64)
@@ -3296,6 +3461,17 @@ fn serialize_manifest_json(
     out.push_str("  \"stage_count\": ")
     out.push_u64(stage_count)
     out.push_str(",\n")
+    if is_partial {
+        out.push_str("  \"partial\": true,\n")
+        out.push_str("  \"exported_stage_nums\": [")
+        for i in 0u64..exported_stage_nums.len() {
+            if i > 0u64 {
+                out.push_str(", ")
+            }
+            out.push_i64(exported_stage_nums[i].to_i64())
+        }
+        out.push_str("],\n")
+    }
     push_manifest_kv_str(mut out, "pob_link_key", spec.build_id, false)
     out.push_str("}\n")
     out.to_str() ?? "{}\n"
@@ -3365,21 +3541,22 @@ pub fn export_unified_build(
     let stem = "${spec.build_id}_1.0"
     let xml_path = std.path.join(pob_dir, "${stem}.xml")
     let code_path = std.path.join(pob_dir, "${stem}.pob2.txt")
+    let links_path = std.path.join(pob_dir, "pob_links.json")
     let prev_xml_opt = read_text_opt(xml_path)
 
-    // 1. Build & write PoB2 XML + .pob2.txt share code (with trailing '\n')
+    // 1. Build PoB2 XML, ensure directories exist, and persist stale link invalidation
+    // BEFORE overwriting XML or share-code artifacts (so a failed share-code write
+    // cannot cause a retry to match prev_xml == new_xml and revive a stale legacy URL).
     let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, .None))?
     let new_xml_hash = xml_content_hash(xml_text)
     std.sys.Fs.make_dir_all(stages_dir)?
     std.sys.Fs.make_dir_all(pob_dir)?
+    let (links, pob_link, _) = reconcile_and_persist_pob_links(links_path, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)?
+
+    // 2. Write PoB2 XML + .pob2.txt share code (with trailing '\n')
     write_file_atomic(xml_path, xml_text)?
     let code_text = sebbuild.poe_export_core.encode_pob_file(xml_text)
     write_file_atomic(code_path, code_text)?
-
-    // 2. Reconcile pob2/pob_links.json and persist stale link invalidation BEFORE
-    // verifying PoB2 EHP, attempting upload, or writing `.build` files.
-    let links_path = std.path.join(pob_dir, "pob_links.json")
-    let (links, pob_link, _) = reconcile_and_persist_pob_links(links_path, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)?
 
     // 3. Optional dual weapon set live PoB2 EHP verification (full XML with implicits, augments, support gem IDs)
     let pob_ehp_passed = false
@@ -3416,12 +3593,14 @@ pub fn export_unified_build(
 
     // 5. Write stage `.build` JSON files in ascending stage_num order
     let build_files = Vec.new<str>()
+    let exported_stage_nums = Vec.new<i32>()
     for sr in sorted_results.stages {
         let st_spec = find_stage_spec_for_res(spec, sr)
         let doc_json = build_stage_build_doc_full(spec, sr, gem_db, zh_dict, node_str_ids, item_db_opt, sup_gem_ids, pob_link)
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?
         build_files.push(fpath)
+        exported_stage_nums.push(st_spec.stage_num)
     }
 
     // 6. Write manifest.json preserving existing valid semver
@@ -3437,7 +3616,17 @@ pub fn export_unified_build(
         let out_id = resolve_manifest_id(spec, output_dir)
         let asc_id = if spec.allowed_ascendancies.len() > 0u64 { spec.allowed_ascendancies[0] } else { "" }
         let asc_disp = sebbuild.poe_export_core.loc_ascendancy(asc_id, .En)
-        let manifest_json = serialize_manifest_json(out_id, spec, m_ver, proj_ver, asc_disp, build_files.len())
+        let is_partial = sorted_results.stages.len() < spec.stages.len()
+        let manifest_json = serialize_manifest_json(
+            out_id,
+            spec,
+            m_ver,
+            proj_ver,
+            asc_disp,
+            build_files.len(),
+            is_partial,
+            exported_stage_nums.view_of(),
+        )
         write_file_atomic(manifest_path, manifest_json)?
     }
 

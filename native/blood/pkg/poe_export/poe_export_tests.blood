@@ -1295,3 +1295,351 @@ test "W14B-02 Astra 4 Optional #2: stale link invalidation is persisted on disk 
         assert lookup_link(e2e_on_disk.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep456"
     }
 }
+
+fn count_exact_line_local(text: str, target: str) -> u64 {
+    let n = 0u64
+    for ln in text.lines() {
+        if ln.trim() == target {
+            n = n + 1u64
+        }
+    }
+    n
+}
+
+test "W15B-02 Astra 4 #1: empty asc_id yields ascendClassId=0 and empty ascendancyInternalId" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let sup_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+
+        // Direct check on Duelist (which has unnamed Duelist3 with name="")
+        let (c_id, a_id, a_name) = class_and_asc_ids(raw_tree, "Duelist", "")
+        assert c_id == 3i32
+        assert a_id == 0i32
+        assert a_name == ""
+
+        let (_, a_id_ws, a_name_ws) = class_and_asc_ids(raw_tree, "Duelist", "   ")
+        assert a_id_ws == 0i32
+        assert a_name_ws == ""
+
+        // Non-empty ascendancy still resolves properly
+        let (_, a_id_ma, a_name_ma) = class_and_asc_ids(raw_tree, "Duelist", "Duelist1")
+        assert a_id_ma == 1i32
+        assert a_name_ma == "Master at Arms"
+
+        // End-to-end XML for Act 1 Duelist before ascending
+        let act1 = make_stub_stage_result(1i32, "Act 1", .Campaign)
+        act1.state.ascendancy = ""
+        act1.state.asc_nodes = []
+        let act1_res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "maa_sword",
+            display_name: "Master at Arms Sword",
+            class_name: "Duelist",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [act1],
+        }
+        let .Ok(xml) = build_unified_pob2_xml_full_checked(ma_spec, act1_res, raw_tree, gem_db, .None, sup_ids, .None) else {
+            assert false
+            return ()
+        }
+        assert xml.contains("ascendClassId=\"0\" ascendancyInternalId=\"\"")
+        assert !xml.contains("ascendClassId=\"3\"")
+    }
+}
+
+test "W15B-02 Astra 4 #2: Time-Lost bare Ruby + Large/Medium radius in zh_TW notes without leaks or duplicates" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+
+        // Bare "Ruby" + ring_name "Large" + legacy duplicate "radius_large"
+        let jw_large = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 26725i32,
+            name: "",
+            base_name: "Ruby",
+            ring_name: "Large",
+            mod_keys: ["radius_large", "radius_large", "armour_break_inc"],
+            mod_vals: [0.0, 0.0, 12.0],
+            mod_targets: ["", "", "notable"],
+        }
+        let norm_large = normalize_timeless_jewel(jw_large)
+        assert norm_large.base_name == "Time-Lost Ruby"
+        assert norm_large.name == "Time-Lost Ruby"
+        assert norm_large.ring_name == "Large"
+
+        let (_, raw_large) = sebbuild.poe_export_core.format_build_jewel_note(norm_large, "稀有", .ZhTw, zh_dict)
+        let loc_large = localize_zh_tw_tooltip(raw_large, zh_dict)
+        assert loc_large.contains("<green>{珠寶：} 時迭紅寶石 (時迭紅寶石)")
+        assert count_exact_line_local(loc_large, "將範圍升級為大") == 1u64
+        assert count_exact_line_local(loc_large, "減少25%範圍內小型天賦效果") == 1u64
+        assert loc_large.contains("範圍內核心天賦額外賦予：破壞護甲值效果提高 12%")
+        for ln in loc_large.lines() {
+            if !ln.starts_with("<") {
+                assert !has_ascii_letter(ln)
+            }
+        }
+
+        // Bare "Emerald" + ring_name "Medium"
+        let jw_med = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 26725i32,
+            name: "Emerald",
+            base_name: "Emerald",
+            ring_name: "Medium",
+            mod_keys: ["radius_medium", "inc_attack"],
+            mod_vals: [0.0, 3.0],
+            mod_targets: ["", "small"],
+        }
+        let norm_med = normalize_timeless_jewel(jw_med)
+        assert norm_med.base_name == "Time-Lost Emerald"
+        assert norm_med.name == "Time-Lost Emerald"
+        let (_, raw_med) = sebbuild.poe_export_core.format_build_jewel_note(norm_med, "稀有", .ZhTw, zh_dict)
+        let loc_med = localize_zh_tw_tooltip(raw_med, zh_dict)
+        assert loc_med.contains("<green>{珠寶：} 時迭綠寶石 (時迭綠寶石)")
+        assert count_exact_line_local(loc_med, "將範圍升級為中") == 1u64
+        assert !loc_med.contains("減少25%範圍內小型天賦效果")
+        for ln in loc_med.lines() {
+            if !ln.starts_with("<") {
+                assert !has_ascii_letter(ln)
+            }
+        }
+
+        // Empty ring_name with legacy radius_large key infers Large without duplicating
+        let jw_legacy = sebbuild.poe_types.JewelRecord {
+            kind: .TimeLost,
+            socket_nid: 26725i32,
+            name: "",
+            base_name: "sapphire",
+            ring_name: "",
+            mod_keys: ["radius_large"],
+            mod_vals: [0.0],
+        }
+        let norm_legacy = normalize_timeless_jewel(jw_legacy)
+        assert norm_legacy.base_name == "Time-Lost Sapphire"
+        assert norm_legacy.ring_name == "Large"
+        let (_, raw_legacy) = sebbuild.poe_export_core.format_build_jewel_note(norm_legacy, "稀有", .ZhTw, zh_dict)
+        let loc_legacy = localize_zh_tw_tooltip(raw_legacy, zh_dict)
+        assert loc_legacy.contains("<green>{珠寶：} 時迭藍寶石 (時迭藍寶石)")
+        assert count_exact_line_local(loc_legacy, "將範圍升級為大") == 1u64
+        assert count_exact_line_local(loc_legacy, "減少25%範圍內小型天賦效果") == 1u64
+    }
+}
+
+test "W15B-02 CI UNLOCALIZED_ZH_TW: Break Armour and all jewel mod lines translate with zero English leak" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+
+        assert localize_zh_tw_stat_line("Break 12% increased Armour", zh_dict) == "破壞護甲值效果提高 12%"
+        assert localize_zh_tw_tooltip("Break 12% increased Armour", zh_dict) == "破壞護甲值效果提高 12%"
+
+        let jewel_lines = [
+            "Break 12% increased Armour",
+            "Upgrades Radius to Medium",
+            "Upgrades Radius to Large",
+            "Upgrades Radius to Very Large",
+            "25% reduced Effect of Small Passive Skills in Radius",
+            "You cannot be Maimed",
+            "You cannot be Hindered",
+            "You cannot be Blinded",
+            "5% increased chance to inflict Ailments",
+            "6% increased Magnitude of Ailments you inflict",
+            "8% increased Bleeding Duration",
+            "7% increased Blind Effect",
+            "10% increased Accuracy Rating with Bows",
+            "Projectiles have 4% chance to Chain an additional time from terrain",
+            "9% increased Magnitude of Damaging Ailments you inflict with Critical Hits",
+            "6% increased Area of Effect of Curses",
+            "8% increased Curse Duration",
+            "5% increased Magnitude of your Curses",
+            "8% increased Duration of Damaging Ailments on Enemies",
+            "8% increased Duration of Ignite, Shock and Chill on Enemies",
+            "12% increased Elemental Ailment Threshold",
+            "Add 15% of maximum Energy Shield to your Ailment Threshold",
+            "Add 15% of maximum Energy Shield to your Stun Threshold",
+            "Damaging Ailments deal damage 6% faster",
+            "10% faster Curse Activation",
+            "Debuffs on you expire 8% faster",
+            "10% increased Flask Effect Duration",
+            "Projectiles have 5% chance for an additional Projectile when Forking",
+            "12% increased Freeze Threshold",
+            "Hazards have 4% Surpassing Chance to Rearm",
+            "8% increased Impale Magnitude",
+            "Banner Skills have 8% increased Area of Effect",
+            "Banner Skills have 8% increased Duration",
+            "10% increased Glory generation for Banner Skills",
+            "12% increased Damage with Bows",
+            "Companions deal 12% increased Damage",
+            "12% increased Damage with Crossbows",
+            "10% increased Damage while you have an active Charm",
+            "12% increased Damage if you have Consumed a Corpse Recently",
+            "10% increased Damage while Shapeshifted",
+            "12% increased Damage against Enemies with Fully Broken Armour",
+            "10% increased Damage with Hits against Rare and Unique Enemies",
+            "Empowered Attacks deal 12% increased Damage",
+            "24% increased Energy Shield from Equipped Focus",
+            "Fragment Skills deal 10% increased Damage",
+            "10% increased Hazard Damage",
+            "10% increased Knockback Distance",
+            "12% increased Damage with Maces",
+            "12% increased Melee Damage if you've dealt a Projectile Attack Hit in the past eight seconds",
+            "12% increased Global Physical Damage",
+            "10% increased Damage with Plant Skills",
+            "12% increased Projectile Damage if you've dealt a Melee Hit in the past eight seconds",
+            "12% increased Damage with Quarterstaves",
+            "20% increased Armour, Evasion and Energy Shield from Equipped Shield",
+            "12% increased Damage with Spears",
+            "12% increased Thorns damage",
+            "12% increased Totem Damage",
+            "12% increased Trap Damage",
+            "Triggered Spells deal 12% increased Spell Damage",
+            "12% increased Damage with Warcries",
+            "10% increased Life Flask Charges gained",
+            "12% increased Stun Buildup with Maces",
+            "10% increased Mana Flask Charges gained",
+            "Recover 2% of maximum Mana on Kill",
+            "Mark Skills have 10% increased Skill Effect Duration",
+            "Mark Skills have 10% increased Use Speed",
+            "Meta Skills gain 10% increased Energy",
+            "Minions have 8% increased Area of Effect",
+            "Minions have 6% increased Attack and Cast Speed",
+            "Minions have 12% increased Critical Damage Bonus",
+            "Minions have +6% to all Elemental Resistances",
+            "Minions have 4% additional Physical Damage Reduction",
+            "Offering Skills have 10% increased Duration",
+            "Offerings have 10% increased Maximum Life",
+            "Damage Penetrates 6% Cold Resistance",
+            "Damage Penetrates 6% Fire Resistance",
+            "Damage Penetrates 6% Lightning Resistance",
+            "12% increased Freeze Buildup with Quarterstaves",
+            "Recover 2% of maximum Life on Kill",
+            "8% reduced Slowing Potency of Debuffs on You",
+            "Sand Disks have 4% increased Area of Effect",
+            "Sand Disks have 4% increased Travel Distance",
+            "6% increased Shade duration",
+            "Shades have 6% increased maximum Life",
+            "10% increased Shock Duration",
+            "12% increased Stun Threshold while Parrying",
+            "12% increased Stun Threshold if you haven't been Stunned Recently",
+            "4% Surpassing Chance to create an additional Fissure",
+            "4% Surpassing chance to extract an additional Impale",
+            "8% increased Cooldown Recovery Rate for throwing Traps",
+            "8% increased Warcry Cooldown Recovery Rate",
+            "8% increased Withered Magnitude",
+        ]
+        for line in jewel_lines {
+            let loc = localize_zh_tw_tooltip(line, zh_dict)
+            assert !has_ascii_letter(loc)
+        }
+    }
+}
+
+test "W15B-02 Astra 4 #3: stale legacy link invalidation persists before share-code write failure" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let out_tmp = std.r#test.TempDir.with_prefix("poe_export_prewrite_inv_")?
+        defer std.r#test.TempDir.close_quiet(move out_tmp)
+        let pob_dir = std.path.join(out_tmp.path(), "pob2")
+        let links_path = std.path.join(pob_dir, "pob_links.json")
+        let xml_path = std.path.join(pob_dir, "chayula_dagger_1.0.xml")
+        let code_path = std.path.join(pob_dir, "chayula_dagger_1.0.pob2.txt")
+        std.sys.Fs.make_dir_all(pob_dir)?
+
+        // Legacy hashless pob_links.json + old XML
+        let seeded = Vec.new<(str, str)>()
+        seeded.push(("chayula_dagger", "https://poe.ninja/poe2/pob/legacy_stale"))
+        seeded.push(("maa_sword", "https://poe.ninja/poe2/pob/keep_other"))
+        write_file_atomic(links_path, serialize_links_json(seeded.view_of()))?
+        write_file_atomic(xml_path, "<xml>old-legacy</xml>")?
+
+        // Create a directory at code_path so writing .pob2.txt fails after invalidation and XML write
+        std.sys.Fs.make_dir_all(code_path)?
+
+        let partial = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [make_stub_stage_result(9i32, "Late", .Late)],
+        }
+        let first_failed = try {
+            let _ = export_unified_build(root, ch_spec, partial, out_tmp.path(), false, false)?
+            false
+        } catch {
+            std.sys.IoError { .. } => true,
+            std.Malformed { .. } => false,
+            std.json.Bad { .. } => false,
+        }
+        assert first_failed
+
+        // Stale legacy link was already durably cleared BEFORE xml_path/code_path writes
+        let after_fail_links = load_links_map(links_path)
+        assert lookup_link(after_fail_links.view_of(), "chayula_dagger") == ""
+        assert lookup_link(after_fail_links.view_of(), "chayula_dagger_xml_hash") == ""
+        assert lookup_link(after_fail_links.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep_other"
+        assert (std.sys.Fs.read_text(xml_path)?) != "<xml>old-legacy</xml>"
+
+        // Remove blocking directory at code_path and retry offline: stale URL must NOT revive
+        std.sys.Fs.remove(code_path)?
+        let retry_sum = export_unified_build(root, ch_spec, partial, out_tmp.path(), false, false)?
+        assert retry_sum.pob_link == ""
+        let after_retry_links = load_links_map(links_path)
+        assert lookup_link(after_retry_links.view_of(), "chayula_dagger") == ""
+        assert lookup_link(after_retry_links.view_of(), "maa_sword") == "https://poe.ninja/poe2/pob/keep_other"
+    }
+}
+
+test "W15B-02 Astra 5 #2: partial export manifest emits partial=true and sorted exported_stage_nums; full omits them" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        // Partial export with unsorted input [10, 9]
+        let partial_tmp = std.r#test.TempDir.with_prefix("poe_export_manifest_partial_")?
+        defer std.r#test.TempDir.close_quiet(move partial_tmp)
+        let partial = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: "unified_wave2_v2",
+            build_id: "chayula_dagger",
+            display_name: "Chayula Dagger",
+            class_name: "Monk",
+            tree_root: 50986i32,
+            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            stages: [
+                make_stub_stage_result(10i32, "Chase", .Chase),
+                make_stub_stage_result(9i32, "Late", .Late),
+            ],
+        }
+        let psum = export_unified_build(root, ch_spec, partial, partial_tmp.path(), false, false)?
+        let pm_raw = std.sys.Fs.read_text(std.path.join(psum.output_dir, "manifest.json"))?
+        assert pm_raw.contains("\"partial\": true,")
+        assert pm_raw.contains("\"exported_stage_nums\": [9, 10],")
+        let pm_cur = std.json.Cursor.new(std.bytes.of_str(pm_raw).view_of())
+        assert (pm_cur.opt_i64("stage_count")? ?? 0i64) == 2i64
+
+        // Full export omits partial and exported_stage_nums
+        let full_manifest = serialize_manifest_json(
+            "chayula_dagger_en",
+            ch_spec,
+            "1.0.0",
+            "0.1.0",
+            "Acolyte of Chayula",
+            10u64,
+            false,
+            [],
+        )
+        assert !full_manifest.contains("\"partial\"")
+        assert !full_manifest.contains("\"exported_stage_nums\"")
+        assert full_manifest.contains("\"stage_count\": 10,")
+    }
+}
