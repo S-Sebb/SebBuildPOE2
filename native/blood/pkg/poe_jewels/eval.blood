@@ -686,6 +686,13 @@ priv fn push_unique_str(mut out: Vec<str>, val: str) {
     out.push(val.clone())
 }
 
+priv fn push_unique_i32(mut out: Vec<i32>, val: i32) {
+    for existing in out.view_of() {
+        if existing == val { return }
+    }
+    out.push(val)
+}
+
 priv fn add_skill_bonus(mut bonuses: Vec<(str, i32)>, skill: str, delta: i32) {
     if skill == "" || delta == 0i32 { return }
     for i in 0u64..bonuses.len() {
@@ -761,7 +768,7 @@ pub fn extract_prism_skill_bonuses(jewels: [sebbuild.poe_types.JewelRecord]) -> 
 // Unified Loadout Evaluator (All 16 Jewel Kinds -> StatDelta / StatBlock)
 // ---------------------------------------------------------------------------
 
-pub fn aggregate_jewel_loadout_stats(
+pub fn aggregate_jewel_loadout_detailed(
     jewels: [Jewel],
     allocated_mask: sebbuild.poe_types.BitSet88,
     geom: PassiveTreeGeometry,
@@ -775,9 +782,11 @@ pub fn aggregate_jewel_loadout_stats(
     unlocked_req_mask: sebbuild.poe_types.BitSet88,
     has_eligible: bool,
     eligible_mask: sebbuild.poe_types.BitSet88,
-) -> JewelEvalOutput {
+) -> JewelLoadoutEvalResult {
     let totals = std.Map.new<str, f64>()
     let granted_keystones = Vec.new<str>()
+    let suppressed_node_ids = Vec.new<i32>()
+    let conquered_keystone_ids = Vec.new<i32>()
     let skill_bonuses = Vec.new<(str, i32)>()
     let adorned_mult = evaluate_the_adorned_multiplier(jewels)
     let adorned_rare_mult = evaluate_the_adorned_rare_multiplier(jewels)
@@ -842,6 +851,13 @@ pub fn aggregate_jewel_loadout_stats(
                     .Some(td) => {
                         let ev = evaluate_heroic_tragedy(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
                         for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        for e in ev.replaced_notables.entries() {
+                            push_unique_i32(mut suppressed_node_ids, e.0)
+                        }
+                        for ks_nid in geom.mask_to_raw_ids(ev.keystone_mask) {
+                            push_unique_i32(mut suppressed_node_ids, ks_nid)
+                            push_unique_i32(mut conquered_keystone_ids, ks_nid)
+                        }
                         if ev.converted_keystone != "" {
                             push_unique_str(mut granted_keystones, ev.converted_keystone)
                         }
@@ -855,6 +871,16 @@ pub fn aggregate_jewel_loadout_stats(
                     .Some(td) => {
                         let ev = evaluate_undying_hate(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
                         for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        for e in ev.replaced_notables.entries() {
+                            push_unique_i32(mut suppressed_node_ids, e.0)
+                        }
+                        for e in ev.override_placements.entries() {
+                            push_unique_i32(mut suppressed_node_ids, e.0)
+                        }
+                        for ks_nid in geom.mask_to_raw_ids(ev.keystone_mask) {
+                            push_unique_i32(mut suppressed_node_ids, ks_nid)
+                            push_unique_i32(mut conquered_keystone_ids, ks_nid)
+                        }
                         if ev.converted_keystone != "" {
                             push_unique_str(mut granted_keystones, ev.converted_keystone)
                         }
@@ -915,12 +941,52 @@ pub fn aggregate_jewel_loadout_stats(
         }
     }
 
+    suppressed_node_ids.sort_by_key({ x => x })
+    conquered_keystone_ids.sort_by_key({ x => x })
     let eval_out = stat_map_to_eval_output(totals)
-    JewelEvalOutput {
-        stats: eval_out.stats,
-        deltas: eval_out.deltas,
-        unmapped_stats: eval_out.unmapped_stats,
-        granted_keystones: granted_keystones,
-        skill_level_bonuses: skill_bonuses,
+    let granted_keystone_names = granted_keystones.clone()
+    JewelLoadoutEvalResult {
+        output: JewelEvalOutput {
+            stats: eval_out.stats,
+            deltas: eval_out.deltas,
+            unmapped_stats: eval_out.unmapped_stats,
+            granted_keystones: granted_keystones,
+            skill_level_bonuses: skill_bonuses,
+        },
+        suppressed_node_ids: suppressed_node_ids,
+        granted_keystone_names: granted_keystone_names,
+        conquered_keystone_ids: conquered_keystone_ids,
     }
+}
+
+pub fn aggregate_jewel_loadout_stats(
+    jewels: [Jewel],
+    allocated_mask: sebbuild.poe_types.BitSet88,
+    geom: PassiveTreeGeometry,
+    td_opt: Option<TimelessData>,
+    equipped_items: [AffinityItem],
+    affinities: std.Map<str, PaleSovereignAffinitySpec>,
+    node_stats: std.Map<i32, Vec<(str, f64)>>,
+    amulet_anoint: str,
+    baryanic_leylines: bool,
+    asc_id: str,
+    unlocked_req_mask: sebbuild.poe_types.BitSet88,
+    has_eligible: bool,
+    eligible_mask: sebbuild.poe_types.BitSet88,
+) -> JewelEvalOutput {
+    aggregate_jewel_loadout_detailed(
+        jewels,
+        allocated_mask,
+        geom,
+        td_opt,
+        equipped_items,
+        affinities,
+        node_stats,
+        amulet_anoint,
+        baryanic_leylines,
+        asc_id,
+        unlocked_req_mask,
+        has_eligible,
+        eligible_mask,
+    ).output
 }

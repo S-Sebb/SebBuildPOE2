@@ -674,6 +674,13 @@ pub struct JewelEvalOutput {
     pub skill_level_bonuses: Vec<(str, i32)> = [],
 }
 
+pub struct JewelLoadoutEvalResult {
+    pub output: JewelEvalOutput,
+    pub suppressed_node_ids: Vec<i32>,
+    pub granted_keystone_names: Vec<str>,
+    pub conquered_keystone_ids: Vec<i32>,
+}
+
 pub struct JewelLoadoutValidation {
     pub valid: bool,
     pub tier: str,

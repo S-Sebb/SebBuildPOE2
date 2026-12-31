@@ -871,3 +871,108 @@ test "W17A-09: integer-bounded jewel grants reject fractional rolls like 1.65 an
     })
     assert validate_jewel_mechanics(tl_eps, g, .None, .None).len() == 0u64
 } }
+
+priv fn contains_i32(xs: [i32], target: i32) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+priv fn contains_str(xs: [str], target: str) -> bool {
+    for x in xs {
+        if x == target { return true }
+    }
+    false
+}
+
+test "W18A-03: aggregate_jewel_loadout_detailed exports Timeless suppression and jewel-granted keystones" { provide { std.sys.SystemFs } {
+    let g = PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let td = TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
+    let eb = empty_bs()
+
+    // Socket 26725 has keystone 18684 (Avatar of Fire) and valid timeless notables 4331, 5410, 13980 in Very Large radius.
+    let alloc = g.raw_ids_to_mask([26725i32, 18684i32, 4331i32, 5410i32, 13980i32])
+    let ht = Jewel.HeroicTragedy(HeroicTragedyJewel { leader: "Vorana", seed: 1234i32, socket_nid: 26725i32 })
+    let fc_oasis = Jewel.FleshCrucible(FleshCrucibleJewel {
+        keystone_name: "  oasis ",
+        penalty_type: "less_life",
+        penalty_pct: 12.0,
+        socket_nid: 36634i32,
+    })
+
+    let res = aggregate_jewel_loadout_detailed(
+        [ht.clone(), fc_oasis.clone()],
+        alloc, g, .Some(td.clone()), empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+
+    // Conquered keystone 18684 is in both suppressed_node_ids and conquered_keystone_ids.
+    assert res.conquered_keystone_ids.len() == 1u64
+    assert res.conquered_keystone_ids[0u64] == 18684i32
+    assert contains_i32(res.suppressed_node_ids.view_of(), 18684i32)
+
+    // All 3 replaced notables are in suppressed_node_ids (total 4: 3 notables + 1 keystone).
+    assert res.suppressed_node_ids.len() == 4u64
+    assert contains_i32(res.suppressed_node_ids.view_of(), 4331i32)
+    assert contains_i32(res.suppressed_node_ids.view_of(), 5410i32)
+    assert contains_i32(res.suppressed_node_ids.view_of(), 13980i32)
+
+    // Small/attribute passives in radius are NOT replaced and MUST NOT be suppressed.
+    let small_in_rad = g.nodes_in_circle_mask(26725i32, .VeryLarge, true, false, false, false, false, false, "", eb, false, eb)
+    let small_raws = g.mask_to_raw_ids(small_in_rad)
+    assert small_raws.len() > 0u64
+    let alloc_with_small = alloc.clone()
+    let small_idx = g.raw_to_idx.lookup(small_raws[0u64]) ?? 0u64
+    alloc_with_small.set(small_idx)
+    let res_small = aggregate_jewel_loadout_detailed(
+        [ht.clone(), fc_oasis.clone()],
+        alloc_with_small, g, .Some(td.clone()), empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert !contains_i32(res_small.suppressed_node_ids.view_of(), small_raws[0u64])
+    assert res_small.suppressed_node_ids.len() == 4u64
+
+    // Both Timeless converted keystone and Flesh Crucible Oasis are recorded in granted_keystone_names.
+    assert res.granted_keystone_names.len() == 2u64
+    assert contains_str(res.granted_keystone_names.view_of(), "Black Scythe Training")
+    assert contains_str(res.granted_keystone_names.view_of(), "Oasis")
+    assert res.output.granted_keystones.len() == 2u64
+    assert contains_str(res.output.granted_keystones.view_of(), "Black Scythe Training")
+    assert contains_str(res.output.granted_keystones.view_of(), "Oasis")
+
+    // Replacement stats and Flesh Crucible penalty are present in output.deltas.
+    assert res.output.deltas.len() > 0u64
+    assert approx_eq(find_delta_val(res.output.deltas.view_of(), sebbuild.poe_types.STAT_EX_FLESH_CRUCIBLE_LESS_LIFE) ?? 0.0, 0.88)
+
+    // Existing aggregate_jewel_loadout_stats delegates cleanly and matches output.
+    let compat = aggregate_jewel_loadout_stats(
+        [ht, fc_oasis],
+        alloc, g, .Some(td.clone()), empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert compat.deltas.len() == res.output.deltas.len()
+    assert compat.granted_keystones.len() == res.output.granted_keystones.len()
+
+    // Undying Hate with override also suppresses replaced/overridden notables and conquered keystones.
+    let uh = Jewel.UndyingHate(UndyingHateJewel {
+        leader: "Amanamu",
+        seed: 15000i32,
+        socket_nid: 26725i32,
+        override_names: ["Ephemeral Contact"],
+    })
+    let uh_res = aggregate_jewel_loadout_detailed(
+        [uh],
+        alloc, g, .Some(td), empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        "", false, "", eb, false, eb,
+    )
+    assert uh_res.conquered_keystone_ids.len() == 1u64
+    assert uh_res.conquered_keystone_ids[0u64] == 18684i32
+    assert uh_res.suppressed_node_ids.len() == 4u64
+    assert contains_i32(uh_res.suppressed_node_ids.view_of(), 18684i32)
+    assert contains_i32(uh_res.suppressed_node_ids.view_of(), 4331i32)
+    assert contains_i32(uh_res.suppressed_node_ids.view_of(), 5410i32)
+    assert contains_i32(uh_res.suppressed_node_ids.view_of(), 13980i32)
+    assert uh_res.granted_keystone_names.len() == 1u64
+    assert uh_res.granted_keystone_names[0u64] == "Sacrifice of Flesh"
+} }
