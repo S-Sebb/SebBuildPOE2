@@ -564,6 +564,38 @@ test "equipped_ws_weapon_profile and skill_weapon_requirements_ok with real cata
     assert cls_dw.len() == 1u64
     assert cls_dw[0] == "One Hand Swords"
 
+    // WS3 empty -> falls back cleanly to WS1
+    let (cls_ws3_fb, dw_ws3_fb) = equipped_ws_weapon_profile(cat, sword_and_shield, 3u8)
+    assert !dw_ws3_fb
+    assert cls_ws3_fb.len() == 1u64
+    assert cls_ws3_fb[0] == "One Hand Swords"
+
+    // WS1 2H Sword + WS3 Dual 1H Swords -> resolves distinct WS3 weapon classes and dual-wield status
+    let with_ws3_dual_1h: [sebbuild.poe_types.LiteralItem; 3] = [
+        make_test_item(.Weapon1, two_hand_name),
+        make_test_item(.Weapon3, "Molten Shortsword"),
+        make_test_item(.Offhand3, "Molten Shortsword"),
+    ]
+    let (cls_ws1_2h, dw_ws1_2h) = equipped_ws_weapon_profile(cat, with_ws3_dual_1h, 1u8)
+    assert !dw_ws1_2h
+    assert cls_ws1_2h.len() == 1u64
+    assert cls_ws1_2h[0] == "Two Hand Swords"
+
+    let (cls_ws3_dw, dw_ws3_dw) = equipped_ws_weapon_profile(cat, with_ws3_dual_1h, 3u8)
+    assert dw_ws3_dw
+    assert cls_ws3_dw.len() == 1u64
+    assert cls_ws3_dw[0] == "One Hand Swords"
+
+    // WS3 with only an Offhand3 weapon -> does NOT fall back to WS1 mainhand or falsely report dual-wield
+    let with_ws3_oh_only: [sebbuild.poe_types.LiteralItem; 2] = [
+        make_test_item(.Weapon1, two_hand_name),
+        make_test_item(.Offhand3, "Molten Shortsword"),
+    ]
+    let (cls_ws3_oh, dw_ws3_oh) = equipped_ws_weapon_profile(cat, with_ws3_oh_only, 3u8)
+    assert !dw_ws3_oh
+    assert cls_ws3_oh.len() == 1u64
+    assert cls_ws3_oh[0] == "One Hand Swords"
+
     // Priority-1 skill weapon requirement checks (with loader mask == 0u32)
     let worldcutter = make_dummy_skill("Worldcutter", 41i32, 0u32, false)
     let cyclone = make_dummy_skill("Cyclone", 22i32, 0u32, false)

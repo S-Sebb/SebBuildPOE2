@@ -107,7 +107,7 @@ priv fn item_base_class(cat: Catalog, it: sebbuild.poe_types.LiteralItem) -> str
 }
 
 /// Derive the equipped weapon class list and true dual-wield status for a given
-/// weapon set (`ws = 1u8` or `2u8`), falling back to WS1 when WS2 has no weapons.
+/// weapon set (`ws = 1u8`, `2u8`, or `3u8`), falling back to WS1 when WS2/WS3 has no weapons.
 /// Shields / Foci / Bucklers / Quivers have `weapon_class_bit == 0u32` and are NEVER
 /// treated as a dual-wield offhand weapon.
 pub fn equipped_ws_weapon_profile(
@@ -117,11 +117,15 @@ pub fn equipped_ws_weapon_profile(
 ) -> (Vec<str>, bool) {
     let mh_slot = if ws == 2u8 {
         sebbuild.poe_types.ItemSlot.Weapon2
+    } else if ws == 3u8 {
+        sebbuild.poe_types.ItemSlot.Weapon3
     } else {
         sebbuild.poe_types.ItemSlot.Weapon1
     }
     let oh_slot = if ws == 2u8 {
         sebbuild.poe_types.ItemSlot.Offhand2
+    } else if ws == 3u8 {
+        sebbuild.poe_types.ItemSlot.Offhand3
     } else {
         sebbuild.poe_types.ItemSlot.Offhand1
     }
@@ -141,7 +145,7 @@ pub fn equipped_ws_weapon_profile(
             oh1_cls = item_base_class(cat, it)
         }
     }
-    if ws == 2u8 && mh_cls.is_empty() && oh_cls.is_empty() {
+    if (ws == 2u8 || ws == 3u8) && mh_cls.is_empty() && oh_cls.is_empty() {
         mh_cls = mh1_cls
         oh_cls = oh1_cls
     }
