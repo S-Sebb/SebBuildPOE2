@@ -674,6 +674,9 @@ test "disabled skills do not consume lineage support budget (R20 Code 3 #5)" {
 
 test "Legacy rune acquisition charges catalyst and donor once unless a finished quote exists" {
     let db = provide { std.sys.SystemFs } { load_real_db()? }
+    // market_snapshot_1.0.json:871-872,4455-4456, rounded to four decimals.
+    let helmet = estimate_socketable_cost_div(db, "Legacy of Erian's Cobble (Helmet)")
+    assert helmet.source == .Fallback && approx_eq(helmet.div, 194.2023, 1e-6)
     let shield = estimate_socketable_cost_div(db, "Legacy of Dionadair (shield)")
     assert shield.source == .Fallback && approx_eq(shield.div, 194.2007, 1e-6)
     assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Facebreaker").div, 194.2249, 1e-6)

@@ -74,12 +74,12 @@ jobs:
                   [$bid, .stage_num, .legality_errors]] | sort) == ([
               ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div"]],
-              ["chayula_dagger", 9, ["total build cost 61.8156 Div exceeds late budget cap 25.0 Div"]],
+              ["chayula_dagger", 9, ["slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"]],
               ["chayula_dagger", 10, ["Pack sustain failed on expedition_wave Lv82 (break_on_use): 30 kills, 3.6472029619623703 primary hits/s, 0 Engage uses, 0 OOM, 46.72060443345875% minimum mana, life=true, ES/ward=true"]],
               ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
               ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
               ["maa_sword", 8, ["total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
-              ["maa_sword", 9, ["total build cost 72.1497 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
+              ["maa_sword", 9, ["slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
               ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 14 OOM events", "Primary boss skill Worldcutter is not allowed in stage 10"]]
             ] | sort)
             and ([.builds[] | .build_id as $bid | .stages[] |
@@ -96,11 +96,11 @@ jobs:
               [$sim.builds[] | select(.build_id == $build) | .stages[] | select(.stage_num >= $first)] as $stages |
               ([$stages[] | select(.legal != true) |
                 [.stage_name, "Current replay rejects this loadout: " + (.legality_errors | join("; "))]] | sort) as $illegal |
-              (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
+              (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
                              ["Late","DISALLOWED_BOSS_SKILL"], ["Chase","DISALLOWED_BOSS_SKILL"]]
-               elif $first == 9 then [["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
+               elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
-                     ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
+                     ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
               (if $maa then [["Early",2],["Mid",7],["Late",12],["Chase",4]]
                elif $first == 9 then [] else [["Early",3],["Mid",3]] end) as $flips |
               (.stages_audited == ($stages | length))
