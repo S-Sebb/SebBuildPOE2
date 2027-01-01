@@ -758,6 +758,12 @@ pub fn derive_armour_archetype(
     fallback.clone()
 }
 
+// tree-1.0.0.json:50042 grants a third passive tree even before its first
+// allocation or weapon. Keep gear and skill availability checks separate.
+pub fn has_third_passive_tree(st: sebbuild.poe_types.BuildState) -> bool {
+    st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) || stage_has_ws3(st)
+}
+
 pub fn stage_has_ws3(st: sebbuild.poe_types.BuildState) -> bool {
     if st.ws3_nodes.len() > 0u64 {
         return true
@@ -1094,7 +1100,7 @@ pub fn build_tree_split_state(
         ws2: raw_ids_to_bitset(bundle.raw_id_to_idx, st.ws2_nodes.view_of()),
         ws3: raw_ids_to_bitset(bundle.raw_id_to_idx, st.ws3_nodes.view_of()),
         disconnected: raw_ids_to_bitset(bundle.raw_id_to_idx, st.disconnected_nodes.view_of()),
-        has_ws3: stage_has_ws3(st),
+        has_ws3: has_third_passive_tree(st),
     }
 }
 

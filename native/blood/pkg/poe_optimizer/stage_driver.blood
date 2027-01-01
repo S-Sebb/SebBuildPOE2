@@ -5372,7 +5372,7 @@ fn passive_spent_count(st: sebbuild.poe_types.BuildState) -> u64 {
     } else {
         st.ws2_nodes.len()
     }
-    if stage_has_ws3(st) && st.ws3_nodes.len() > max_ws {
+    if has_third_passive_tree(st) && st.ws3_nodes.len() > max_ws {
         max_ws = st.ws3_nodes.len()
     }
     st.shared_nodes.len() + st.disconnected_nodes.len() + max_ws
@@ -5384,7 +5384,7 @@ pub fn passive_min_allocated_count(st: sebbuild.poe_types.BuildState) -> u64 {
     } else {
         st.ws2_nodes.len()
     }
-    if stage_has_ws3(st) && st.ws3_nodes.len() < min_ws {
+    if has_third_passive_tree(st) && st.ws3_nodes.len() < min_ws {
         min_ws = st.ws3_nodes.len()
     }
     st.shared_nodes.len() + st.disconnected_nodes.len() + min_ws
@@ -5447,7 +5447,7 @@ pub fn passive_spent_paid_count(
     let p1 = ws_paid_len_with_tree(raw_tree, st, st.ws1_nodes.view_of())
     let p2 = ws_paid_len_with_tree(raw_tree, st, st.ws2_nodes.view_of())
     let mx = if p1 > p2 { p1 } else { p2 }
-    if stage_has_ws3(st) {
+    if has_third_passive_tree(st) {
         let p3 = ws_paid_len_with_tree(raw_tree, st, st.ws3_nodes.view_of())
         if p3 > mx { mx = p3 }
     }
@@ -5461,7 +5461,7 @@ pub fn passive_min_paid_count(
     let p1 = ws_paid_len_with_tree(raw_tree, st, st.ws1_nodes.view_of())
     let p2 = ws_paid_len_with_tree(raw_tree, st, st.ws2_nodes.view_of())
     let mn = if p1 < p2 { p1 } else { p2 }
-    if stage_has_ws3(st) {
+    if has_third_passive_tree(st) {
         let p3 = ws_paid_len_with_tree(raw_tree, st, st.ws3_nodes.view_of())
         if p3 < mn { mn = p3 }
     }
@@ -6075,7 +6075,7 @@ fn run_final_passive_refill(
     if n_u > 0u64 && passive_min_paid_count(world.raw_tree, cur_st).to_i32() < eff_bud {
         for _ws_round in 0i32..12i32 {
             if passive_min_paid_count(world.raw_tree, cur_st).to_i32() >= eff_bud { break }
-            let has3_refill = stage_has_ws3(cur_st)
+            let has3_refill = has_third_passive_tree(cur_st)
             let p1_ws = ws_paid_len_with_tree(world.raw_tree, cur_st, cur_st.ws1_nodes.view_of())
             let p2_ws = ws_paid_len_with_tree(world.raw_tree, cur_st, cur_st.ws2_nodes.view_of())
             let p3_ws = if has3_refill {
@@ -6118,6 +6118,7 @@ fn run_final_passive_refill(
             let best_ws_st = clone_build_state(cur_st)
             let best_ws_res = clone_sim_result(cur_res)
             let found_ws = false
+            let best_ws3_ehp = 0.0
             for ai in 0u64..n_u {
                 if alloc_m[ai] == 0u8 { continue }
                 let ab = csr.adj_off[ai].to_u64()
@@ -6158,7 +6159,20 @@ fn run_final_passive_refill(
                     let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
                     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                     if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir {
-                        if !found_ws || r.objective > best_ws_res.objective + 1e-7 {
+                        // The two primary timelines can tie on every WS3
+                        // choice. Prefer actual defenses on the swap set
+                        // over whichever connected passive appeared first.
+                        let ws3_ehp = 0.0
+                        if fill_ws == 3u8 && (!found_ws || r.objective >= best_ws_res.objective - 1e-7) {
+                            let sets = resolve_active_ws_stats_for_state(world, spec, stage, cand)
+                            let (enemy, _) = sebbuild.poe_sim.build_boss_enemy_profile(stage)
+                            if sets.len() >= 3u64 {
+                                ws3_ehp = sebbuild.poe_sim_defense.compute_defense_for_ws(sets[2u64], enemy.level, true).total_ehp
+                            }
+                        }
+                        if !found_ws || r.objective > best_ws_res.objective + 1e-7
+                            || (std.f64.abs(r.objective - best_ws_res.objective) <= 1e-7 && ws3_ehp > best_ws3_ehp) {
+                            best_ws3_ehp = ws3_ehp
                             found_ws = true
                             best_ws_st = cand
                             best_ws_res = r
@@ -6188,7 +6202,7 @@ fn run_final_passive_refill(
             let mn_paid = passive_min_paid_count(world.raw_tree, cur_st).to_i32()
             if mn_paid >= eff_bud { break }
             let add_to_shared = sp_paid < eff_bud
-            let has3_lr = stage_has_ws3(cur_st)
+            let has3_lr = has_third_passive_tree(cur_st)
             let p1_lr = ws_paid_len_with_tree(world.raw_tree, cur_st, cur_st.ws1_nodes.view_of())
             let p2_lr = ws_paid_len_with_tree(world.raw_tree, cur_st, cur_st.ws2_nodes.view_of())
             let p3_lr = if has3_lr {
@@ -6553,6 +6567,12 @@ fn finalist_tree_ok(
     st: sebbuild.poe_types.BuildState,
 ) -> bool {
     if st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) {
+        // A retained pre-refill split must not displace the completed tree.
+        // Count paid passives independently of the one free mastery per set.
+        let asc = st.asc_nodes.view_of()
+        let paid = sebbuild.poe_opt_tree_rules.paid_ws_node_count(asc, st.ws1_nodes.view_of())
+        if paid != sebbuild.poe_opt_tree_rules.paid_ws_node_count(asc, st.ws2_nodes.view_of())
+            || paid != sebbuild.poe_opt_tree_rules.paid_ws_node_count(asc, st.ws3_nodes.view_of()) { return false }
         let (a, b, c) = extract_active_wm_ids(st, sebbuild.poe_types.MANIFOLD_MASTER_WEAPON_MASTERY_IDS, true)
         if (a >= 0i32 || b >= 0i32 || c >= 0i32) && !wm_slots_complete(a, b, c, true) { return false }
     }
