@@ -1,0 +1,79 @@
+// Passive drawbacks. The simple ones are applied here; a passive whose drawback is
+// not applied is refused as soon as the build has what the drawback refers to.
+namespace sebbuild.poe_sim
+
+// Keywords.txt:558. Rage loss starts 4 seconds after the last gain.
+// Anger Management (45422): 200% faster start of inherent Rage loss.
+fn rage_loss_delay(state: sebbuild.poe_types.BuildState, ws: u8) -> f64 {
+    if has_notable_for_ws(state, ws, 45422i32, "anger management") { 4.0 / 3.0 } else { 4.0 }
+}
+
+// Crimson Assault (9085): Base Bleeding Duration is 1 second. Keywords.txt:155
+// gives 8 seconds on enemies.
+fn bleed_base_mult(state: sebbuild.poe_types.BuildState, ws: u8) -> f64 {
+    if has_notable_for_ws(state, ws, 9085i32, "crimson assault") { 1.0 / 8.0 } else { 1.0 }
+}
+
+// Event Horizon (52191): Lose 3% of maximum Life and Energy Shield when you use a
+// Chaos Skill. The type such a skill has, or -1. Paid in the timeline per use.
+fn event_horizon_type(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8) -> i32 {
+    if !has_notable_for_ws(state, ws, 52191i32, "event horizon") { return -1i32 }
+    match world.gems.skill_types.lookup("Chaos") { .Some(t) => t.to_i32(), .None => -1i32 }
+}
+
+// Sand in the Eyes (25619) blinds the player with every Blind inflicted by Hits.
+// Keywords.txt:182-187: 20% less Accuracy and Evasion for 4 seconds, which steady
+// hitting keeps up. 1.0 when nothing here inflicts Blind.
+fn self_blind_mult(state: sebbuild.poe_types.BuildState, ws: u8, stats: sebbuild.poe_types.StatBlock) -> f64 {
+    if !has_notable_for_ws(state, ws, 25619i32, "sand in the eyes") { return 1.0 }
+    if stats.get(sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT) > 0.0 { return 0.8 }
+    for sk in state.skills.view_of() {
+        if !sk.enabled { continue }
+        // GGPK act_*.lua and sup_dex.lua: "chance_to_blind_on_hit_%", "blind_on_hit_vs_enemies_on_full_life"; Shroud.txt:72.
+        match sebbuild.poe_types.norm_key(sk.name) { "shroud" | "twister" | "black powder blitz" | "flash grenade" | "sand scour" => return 0.8, _ => {} }
+        for s in sk.supports.view_of() { if sebbuild.poe_types.norm_key(s) == "surprise attack" { return 0.8 } }
+    }
+    1.0
+}
+
+fn has_trigger(world: WorldContext, state: sebbuild.poe_types.BuildState, t: sebbuild.poe_mods.CostTrigger) -> bool {
+    if t.kind == .Item {
+        for it in state.items.view_of() {
+            let .Some(b) = world.items.find_base(it.base_name) else { continue }
+            if (sebbuild.poe_mods.ItemClass.from_name(world.items.bases[b.to_u64()].item_class).bit() & t.item) != 0u32 { return true }
+        }
+        return false
+    }
+    for sk in state.skills.view_of() {
+        if !sk.enabled { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { return true }
+        let s = world.gems.skills[id.to_u64()]
+        if !s.skill_types.has(t.skill_type) || (t.kind != .Has && s.is_persistent) || (t.kind == .Side && is_primary(state, sk)) { continue }
+        return true
+    }
+    false
+}
+
+// Passives this build takes although a drawback of theirs would be ignored.
+fn refuse_costly_passives(world: WorldContext, state: sebbuild.poe_types.BuildState, mut errors: Vec<str>) {
+    let taken: Vec<u32> = []
+    for list in [state.shared_nodes.view_of(), state.ws1_nodes.view_of(), state.ws2_nodes.view_of(), state.ws3_nodes.view_of(), state.asc_nodes.view_of(), state.disconnected_nodes.view_of()] {
+        for id in list { if world.costly_passives.by_id.lookup(id) is .Some(at) { taken.push(at) } }
+    }
+    for c in state.asc_choices.view_of() { if world.costly_passives.by_id.lookup(c.1) is .Some(at) { taken.push(at) } }
+    for it in state.items.view_of() {
+        if it.anoint_node > 0i32 { if world.costly_passives.by_id.lookup(it.anoint_node) is .Some(at) { taken.push(at) } }
+            else if !it.anoint_name.is_empty() && world.costly_passives.by_name.lookup(sebbuild.poe_types.norm_key(it.anoint_name)) is .Some(at) { taken.push(at) }
+    }
+    for j in state.jewels.view_of() {
+        if !j.keystone_name.is_empty() && world.costly_passives.by_name.lookup(sebbuild.poe_types.norm_key(j.keystone_name)) is .Some(at) { taken.push(at) }
+        for n in j.notables { if world.costly_passives.by_name.lookup(sebbuild.poe_types.norm_key(n)) is .Some(at) { taken.push(at) } }
+    }
+    for at in taken {
+        let p = world.costly_passives.list[at.to_u64()]
+        for c in p.costs {
+            let counts = c.when.is_empty() || (for t in c.when { if has_trigger(world, state, t) { break true } } else { false })
+            if counts { errors.push("${p.name}: unsupported drawback: ${c.line}") }
+        }
+    }
+}

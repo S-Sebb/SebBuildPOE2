@@ -11,11 +11,12 @@ pub struct PassivePattern {
 
 pub struct PassiveStates {
     pub lines: Map<str, Outcome>,
+    pub when: Map<str, Vec<str>>,   // what a drawback needs to matter, as written in the file
     pub patterns: Vec<PassivePattern>,
     pub unread: Vec<u16>,      // stats the passive rules fill in and nothing reads
 }
 
-fn PassiveStates.empty() -> PassiveStates { PassiveStates { lines: Map.new(), patterns: [], unread: [] } }
+fn PassiveStates.empty() -> PassiveStates { PassiveStates { lines: Map.new(), when: Map.new(), patterns: [], unread: [] } }
 
 fn PassiveStates.load(root: std.json.Cursor) -> PassiveStates fails { std.json.Bad, std.Malformed } {
     let out = PassiveStates.empty()
@@ -27,7 +28,12 @@ fn PassiveStates.load(root: std.json.Cursor) -> PassiveStates fails { std.json.B
         out.patterns.push(PassivePattern { starts: !start.is_empty(), text: if start.is_empty() { e.str_or("has", "")? } else { start }, outcome: parse_outcome(e.str_or("state", "")?) })
     }
     let lines = root.field("passive_lines")?
-    while lines.next_field()? is .Some(f) { out.lines.insert(f.key_str()?, parse_outcome(f.value.str_or("state", "")?)) }
+    while lines.next_field()? is .Some(f) {
+        out.lines.insert(f.key_str()?, parse_outcome(f.value.str_or("state", "")?))
+        let when: Vec<str> = []
+        if f.value.opt_field("when")? is .Some(a) { let it = a; while it.next_elem()? is .Some(e) { when.push(e.as_str()?) } }
+        if !when.is_empty() { out.when.insert(f.key_str()?, when) }
+    }
     out
 }
 
@@ -62,4 +68,80 @@ pub fn Catalog.passive_outcome(c: Catalog, line: str, stats: [sebbuild.poe_types
     if may_cost(key) { return .None }
     for x in p.patterns { if if x.starts { key.starts_with(x.text) } else { key.contains(x.text) } { return .Some(x.outcome) } }
     .None
+}
+
+@derive(Copy, Eq, Show)
+pub enum CostWhen {
+    Used,     // an enabled skill of this type that is pressed
+    Side,     // the same, other than a primary skill
+    Has,      // any enabled skill of this type
+    Item,     // an equipped item of this class
+}
+
+@derive(Copy)
+pub struct CostTrigger {
+    pub kind: CostWhen,
+    pub skill_type: u8 = 0u8,
+    pub item: u32 = 0u32,
+}
+
+pub struct PassiveCost {
+    pub line: str,
+    pub when: Vec<CostTrigger>,   // empty: always
+}
+
+// A passive with drawbacks the simulator does not apply.
+pub struct CostlyPassive {
+    pub name: str,
+    pub costs: Vec<PassiveCost>,
+}
+
+pub struct CostlyPassives {
+    pub list: Vec<CostlyPassive>,
+    pub by_id: Map<i32, u32>,
+    pub by_name: Map<str, u32>,
+}
+
+// An unknown trigger is left out, and without any the drawback always counts.
+fn read_triggers(c: Catalog, texts: [str]) -> Vec<CostTrigger> {
+    let out: Vec<CostTrigger> = []
+    for t in texts {
+        let at = t.find(":") ?? 0u64
+        let arg = t[at + 1u64..t.len()].clone()
+        let kind: CostWhen = match t[0u64..at] { "used" => .Used, "side" => .Side, "has" => .Has, "item" => .Item, _ => return [] }
+        if kind == .Item {
+            let class = ItemClass.from_name(arg)
+            if class == .Other { return [] }
+            out.push(CostTrigger { kind: kind, item: class.bit() })
+        } else {
+            let .Some(id) = c.types.reg.lookup(arg) else { return [] }
+            out.push(CostTrigger { kind: kind, skill_type: id })
+        }
+    }
+    out
+}
+
+// Every passive a build must not take as long as its drawback would be ignored.
+// A line without any outcome counts, so new game data fails closed.
+pub fn Catalog.costly_passives(c: Catalog, raw: sebbuild.poe_tree_data.RawTreeData) -> CostlyPassives {
+    let out = CostlyPassives { list: [], by_id: Map.new(), by_name: Map.new() }
+    let all = sebbuild.poe_tree_data.ArchetypeMask.all()
+    for n in raw.nodes {
+        let costs: Vec<PassiveCost> = []
+        for s in n.stats {
+            for l in sebbuild.poe_tree_data.split_stat_clauses(s) {
+                let typed: Option<sebbuild.poe_tree_data.PassiveLine> = match raw.lines { .Some(m) => m.get_cloned(l), .None => .None }
+                let stats: Vec<sebbuild.poe_types.StatDelta> = if typed is .Some(t) && t.complete { [sebbuild.poe_types.StatDelta { id: x.id, val: x.val } for x in t.stats] }
+                    else { sebbuild.poe_tree_data.parse_node_lines(.Notable, n.name, [l.clone()], all, .None).deltas }
+                if (c.passive_outcome(l, stats.view_of()) ?? .UnsupportedDrawback) != .UnsupportedDrawback { continue }
+                let when: Vec<CostTrigger> = match c.states.passive.when.get_cloned(line_key(l)) { .Some(t) => read_triggers(c, t.view_of()), .None => [] }
+                costs.push(PassiveCost { line: l.clone(), when: when })
+            }
+        }
+        if costs.is_empty() { continue }
+        out.by_id.insert(n.raw_id, out.list.len().to_u32())
+        out.by_name.insert(sebbuild.poe_types.norm_key(n.name), out.list.len().to_u32())
+        out.list.push(CostlyPassive { name: n.name.clone(), costs: costs })
+    }
+    out
 }

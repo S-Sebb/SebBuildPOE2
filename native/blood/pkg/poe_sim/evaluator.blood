@@ -4513,6 +4513,12 @@ pub struct TimelineRunFlags {
     pub ic_life_rec_pct_per_sec_cd: f64 = 0.0,
     pub bw_life_rec_pct_per_sec_cd: f64 = 0.0,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
+    // Passive drawbacks, see passive_costs.blood.
+    pub rage_delay_s: f64 = 4.0,
+    pub bleed_base_mult: f64 = 1.0,
+    pub self_blind_mult: f64 = 1.0,
+    // Skill type whose use costs 3% of Life and Energy Shield (Event Horizon), or -1.
+    pub costly_type: i32 = -1i32,
     pub rd_atziri_loss_pct: f64 = 0.0,
     pub rd_own_hit_dmg: f64 = 0.0,
     pub rd_own_attack_time_s: f64 = 0.0,
@@ -4843,6 +4849,10 @@ priv fn scan_timeline_run_flags_for_ws(
         has_killer_instinct: has_notable_for_ws(state, ws, 56453i32, "killer instinct"),
         has_vile_wounds: has_notable_for_ws(state, ws, 30695i32, "vile wounds"),
         // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`tree-1.0.0.json`: 11836/11871/53471 = +15% each, 32721 = +20%).
+        rage_delay_s: rage_loss_delay(state, ws),
+        bleed_base_mult: bleed_base_mult(state, ws),
+        self_blind_mult: self_blind_mult(state, ws, ws_stats.stats),
+        costly_type: event_horizon_type(world, state, ws),
         inc_dmg_vs_blinded_pct: (if has_allocated_node_for_ws(state, ws, 11836i32) { 15.0 } else { 0.0 })
             + (if has_allocated_node_for_ws(state, ws, 11871i32) { 15.0 } else { 0.0 })
             + (if has_allocated_node_for_ws(state, ws, 53471i32) { 15.0 } else { 0.0 })
@@ -5635,6 +5645,7 @@ priv fn scan_timeline_run_flags(
     rf1.has_killer_instinct = rf1.has_killer_instinct || rf2.has_killer_instinct
     rf1.has_vile_wounds = rf1.has_vile_wounds || rf2.has_vile_wounds
     rf1.inc_dmg_vs_blinded_pct = std.f64.max(rf1.inc_dmg_vs_blinded_pct, rf2.inc_dmg_vs_blinded_pct)
+    rf1.costly_type = std.num.max(rf1.costly_type, rf2.costly_type)
     rf1.has_hob = rf1.has_hob || rf2.has_hob
     rf1.has_hoc = rf1.has_hoc || rf2.has_hoc
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
@@ -5784,6 +5795,8 @@ pub struct StepCtx {
     pub has_ice_bite2: bool = false,
     pub ice_bite_gain: f64 = 0.30,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
+    pub life_lost_per_use: f64 = 0.0,
+    pub es_lost_per_use: f64 = 0.0,
     pub charge_reg_speed_inc: f64 = 0.0,
     pub charge_reg_crit_pct: f64 = 0.0,
     pub ab_frozen_phys_pct: f64 = 0.0,
@@ -6056,13 +6069,13 @@ priv fn eval_step_with_ctx(
     out.crit_chance = hb.crit_chance
     out.crit_mult = hb.crit_mult
     out.hit_chance = hb.hit_chance
-    out.life_cost = hb.life_cost
+    out.life_cost = hb.life_cost + ctx.life_lost_per_use
     out.nova_life = hb.nova_life
     out.nova_damage = hb.nova_damage
     out.nova_cd_s = hb.nova_cd_s
     out.medved_cost = hb.medved_cost
     out.medved_blocked = hb.medved_blocked
-    out.es_cost = hb.es_cost
+    out.es_cost = hb.es_cost + ctx.es_lost_per_use
     out.aoe_cov = ctx.aoe_cov
     out.base_pack_mult = ctx.base_pack_mult
     out.chain_splash_mult = ctx.chain_splash_mult
@@ -7214,18 +7227,20 @@ priv fn run_template_timeline_impl(
     let enemy = target
     if tpl.zero_ele_res_in_presence { enemy.res = tpl.enemy_res }
     let has_berserk_eff: bool = rflags.has_berserk && !rflags.no_rage_effect
+    let use_loss: f64 = if rflags.costly_type >= 0i32 && sk_spec.skill_types.has(rflags.costly_type.to_u8()) { 0.03 } else { 0.0 }
     let sess_cfg = make_session_config_ex(
         dur_s,
         ws_stats,
         enemy,
         sup_meta,
         tpl.extra_more_bleed_mag,
-        tpl.base_life_cost > 0.0,
+        tpl.base_life_cost > 0.0 || use_loss > 0.0,
         has_berserk_eff,
         rflags.has_blood_price,
         rflags.hob_bleed_mag_inc,
         tpl.is_attack,
     )
+    sess_cfg.ail_cfg.bleed_dur_mult = sess_cfg.ail_cfg.bleed_dur_mult * rflags.bleed_base_mult
     let tpl_eff = tpl.clone()
     if rflags.no_dot {
         sess_cfg.ail_cfg.bleed_chance = 0.0
@@ -7417,6 +7432,7 @@ priv fn run_template_timeline_impl(
         1.0
     }
     let eff_poison_mag: f64 = tpl_eff.extra_more_poison_mag * vs_poison_mag
+        * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_MAG_INC) / 100.0)
     let poison_res_mult: f64 = std.f64.max(0.0, 1.0 - enemy.res[4u64])
     let poison_dur_base: f64 = poison_base_duration_s(ws_stats, sup_meta.inc_duration) * sup_meta.poison_duration_mult
     // R23 Code 2 #1: Add passive/gear +max Poisons (Building Toxins 15986, Stacking Toxins 63759, Bombardment 18378).
@@ -7647,6 +7663,8 @@ priv fn run_template_timeline_impl(
         has_ice_bite2: sup_meta.has_ice_bite2,
         ice_bite_gain: sup_meta.ice_bite_gain,
         inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
+        life_lost_per_use: use_loss * ws_stats.max_life,
+        es_lost_per_use: use_loss * ws_stats.max_es,
         boss_max_hp: std.f64.max(1000.0, boss_hp),
         silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },
         charge_reg_speed_inc: rflags.charge_reg_speed_inc,
@@ -7853,7 +7871,7 @@ priv fn run_template_timeline_impl(
         base_kill_degen_s: 0.0,
         // Regeneration without decay. With decay it would only slow the loss, which is not credited.
         eternal_rage_per_s: if ws_stats.stats.get(sebbuild.poe_types.STAT_NO_RAGE_LOSS) > 0.0 { ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_REGEN_PER_S) } else { 0.0 },
-        rage_delay_s: 4.0,
+        rage_delay_s: rflags.rage_delay_s,
         life_on_kill_net: life_on_kill_amount(ws_stats),
         mana_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL),
         mana_on_kill_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT) / 100.0,
@@ -7996,7 +8014,8 @@ priv fn run_template_timeline_impl(
         intimidate_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0,
         // R26 MAA 3 #2 (`Charged_Slash.txt:50-56,435-439`): Base slash has 325% more chance to Shock (4.25x).
         shock_duration_mult: 1.0 + sup_meta.shock_duration_inc,
-        freeze_duration_mult: (1.0 + sup_meta.freeze_duration_inc) * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_DURATION_MORE_PCT) / 100.0),
+        freeze_duration_mult: std.f64.max(0.1, 1.0 + sup_meta.freeze_duration_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_DUR_INC) / 100.0)
+            * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_DURATION_MORE_PCT) / 100.0),
         shock_chance_more_mult: if sk_low == "charged slash" { 4.25 } else { 1.0 },
         // R26 Chayula 3 #2 (`tree-1.0.0.json` node 40480 Harmonic Generator): additive with shock_mag_inc on crits.
         shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC),
@@ -9052,6 +9071,7 @@ priv fn build_defense_extras_for_ws(
     let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
     ex.bare_pob = bare_pob
     ex.is_boss_ws = is_boss_ws
+    ex.self_blinded_ev_mult = rf.self_blind_mult
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
         for sn in sk.supports.view_of() {
@@ -12556,6 +12576,9 @@ priv fn evaluate_hydrated_windows(
         world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws2.timeless_keystone_mask,
     )
 
+    ws1_stats.accuracy = ws1_stats.accuracy * tl_flags_ws1.self_blind_mult
+    ws2_stats.accuracy = ws2_stats.accuracy * tl_flags_ws2.self_blind_mult
+
     // 4b. Spirit ledger BEFORE defense/EHP & timelines so `Atziri's Communion` life reservation
     //     reduces unreserved Life for defense/EHP and sustain (Audit A #14).
     let spirit_ws1 = compute_build_spirit(world, eff_state_ws1, 1u8, ws1_stats, flags_ws1, tree_ws1.view_of(), jewel_ws1.view_of(), cr)
@@ -13036,6 +13059,7 @@ priv fn evaluate_hydrated_windows(
     for he in hydrate_errors {
         errors.push(he.clone())
     }
+    refuse_costly_passives(world, state, mut errors)
     // Keep the short timeline diagnostics intact. Use the measured layout
     // scores for final ranking, fun, exported DPS and the observed floors.
     let clear_score = match measured { .Some(m) => m.clear, .None => clear_tl.dps }

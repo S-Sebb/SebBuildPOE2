@@ -1763,3 +1763,17 @@ test "weapon passives count for the sets that hold the weapon" {
         }
     }
 }
+
+test "every trigger of a passive drawback names something in the game data" {
+    provide { std.sys.Host } {
+        let c = Catalog.load(DATA, sebbuild.poe_gems.load_gem_db(DATA)?)?
+        let (raw, _) = load_passive_tree(c, "../../data/reference/tree-1.0.0.json")?
+        let bad: Vec<str> = []
+        for (line, when) in c.states.passive.when.entries() { if read_triggers(c, when.view_of()).len() != when.len() { bad.push("$line: ${std.text.join(when, " ")}") } }
+        assert std.text.join(bad, " / ") == ""
+        let costly = c.costly_passives(raw)
+        assert costly.by_id.contains(25520i32) && costly.by_id.contains(52191i32)
+        // Modelled, harmless or plain benefits.
+        for id in [25619i32, 45422i32, 9085i32, 56605i32, 53938i32] { assert !costly.by_id.contains(id) }
+    }
+}

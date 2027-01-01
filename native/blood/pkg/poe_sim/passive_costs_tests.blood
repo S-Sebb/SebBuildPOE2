@@ -1,0 +1,49 @@
+namespace sebbuild.poe_sim
+
+fn refused(world: WorldContext, state: sebbuild.poe_types.BuildState) -> str {
+    let errors: Vec<str> = []
+    refuse_costly_passives(world, state, mut errors)
+    std.text.join(errors, " / ")
+}
+
+fn pressed(name: str) -> sebbuild.poe_types.EquippedSkill {
+    sebbuild.poe_types.EquippedSkill { name: name.clone(), gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8, role: "utility" }
+}
+
+test "a passive is refused only when the build has what its ignored drawback refers to" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        st.skills = [pressed("Dagger Stab")]
+        st.primary_boss_skill = "Dagger Stab"
+        st.primary_clear_skill = "Dagger Stab"
+        st.shared_nodes = [52191i32, 55208i32, 8483i32]
+        assert refused(world, st) == ""
+
+        // Event Horizon: a primary Chaos Skill pays in the timeline, another one would not.
+        st.skills = [pressed("Dagger Stab"), pressed("Viper Strike")]
+        assert refused(world, st) == "Event Horizon: unsupported drawback: Lose 3% of maximum Life and Energy Shield when you use a Chaos Skill"
+        st.primary_clear_skill = "Viper Strike"
+        assert refused(world, st) == ""
+        assert event_horizon_type(world, st, 1u8) >= 0i32
+
+        // Resonance always matters, also from an anoint or a jewel.
+        st.shared_nodes = []
+        st.items = [sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Rare, name: "A", base_name: "Amber Amulet", anoint_node: 25520i32 }]
+        assert refused(world, st).starts_with("Resonance: unsupported drawback: ")
+        st.items = []
+        st.jewels = [sebbuild.poe_types.JewelRecord { kind: .FleshCrucible, socket_nid: 1i32, name: "Flesh Crucible", base_name: "Ruby", keystone_name: "Resonance" }]
+        assert refused(world, st).starts_with("Resonance: unsupported drawback: ")
+    }
+}
+
+test "Sand in the Eyes blinds the player only when the build inflicts Blind" {
+    let st = mk_test_state_w14b(90i32)
+    let stats = sebbuild.poe_types.StatBlock.new()
+    st.shared_nodes = [25619i32]
+    assert self_blind_mult(st, 1u8, stats) == 1.0
+    stats.set(sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT, 5.0)
+    assert self_blind_mult(st, 1u8, stats) == 0.8
+    st.shared_nodes = []
+    assert self_blind_mult(st, 1u8, stats) == 1.0
+}
