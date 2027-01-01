@@ -34,6 +34,7 @@ priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
 // that extend `poe_types.ResolvedWeaponSetStats`.
 pub struct DefenseExtras {
     pub bare_pob: bool = true,
+    pub pob_primary_hit: bool = false,
     pub hit_enemy_recently: bool = false,
     pub es_recharge_started_recently: bool = false,
     pub used_life_flask_8s: bool = false,
@@ -354,6 +355,15 @@ priv fn vengeful_fury_armour_mult(
 
 // tree-1.0.0.json 4716, 47895, 56493, 19156 and 52803.
 // Hitting an enemy and being hit are distinct events.
+priv fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
+    // ConfigOptions.lua:95-96 only enables HaveEnergyShield on request.
+    // Remove Immaterial's initial-pool bonus from the unconfigured PoB
+    // estimate while retaining it in resolved stats and combat defence.
+    let shield = if ws.max_es > 0.0 { ws.stats.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES) } else { 0.0 }
+    let hit = if ex.pob_primary_hit { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
+    std.f64.max(0.0, ws.evasion + (hit - shield) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
+}
+
 priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
     let inc = if ex.hit_enemy_recently { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
     if ex.es_recharge_started_recently && ws.max_es > 0.0 && ws.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) <= 0.0 {
@@ -867,7 +877,7 @@ pub fn compute_defense_for_ws_with(
     let mom_eff_pct: f64 = if is_mom { 100.0 } else { std.f64.clamp(raw_mom_pct, 0.0, 100.0) }
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_eff_pct / 100.0)
 
-    let base_ev: f64 = std.f64.max(0.0, if bare { ws_stats.evasion } else { combat_evasion(ws_stats, ex) * ex.self_blinded_ev_mult })
+    let base_ev: f64 = std.f64.max(0.0, if bare { pob_evasion(ws_stats, ex) } else { combat_evasion(ws_stats, ex) * ex.self_blinded_ev_mult })
     // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
     // Retain `ex.protect_me_from_harm` solely for combined Armour+Evasion physical mitigation below.
     let eff_ev: f64 = base_ev
@@ -1565,7 +1575,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
     }
     estimate_pob2_total_ehp_core(
         ws_stats, enemy_lv, boss, ex, include_combat_mods,
-        eff_armour_ws, if include_combat_mods { combat_evasion(ws_stats, ex) } else { ws_stats.evasion }, ws_stats.max_es,
+        eff_armour_ws, if include_combat_mods { combat_evasion(ws_stats, ex) } else { pob_evasion(ws_stats, ex) }, ws_stats.max_es,
         ws_stats.block_pct, 0.75,
         ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
         if ex.runic_ward_max > 0.0 { ex.runic_ward_max } else { ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX) },

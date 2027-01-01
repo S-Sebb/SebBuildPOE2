@@ -11652,6 +11652,21 @@ priv fn collect_legality_errors(
 // ---------------------------------------------------------------------------
 // 8. Main Entry Point: `evaluate_build_state`
 // ---------------------------------------------------------------------------
+// PoB2 dev CalcPerform.lua:621-625 infers HitRecently from the main
+// skill's direct hit flags, independently of the sustained combat timeline.
+priv fn pob_primary_hit_evasion(
+    world: WorldContext,
+    stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    spec: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    if stats.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) == 0.0 { return false }
+    if !spec.is_attack && !spec.skill_types.has(world.gems.skill_types.lookup("Hit") ?? 255u8) { return false }
+    for kind in ["FakeHit", "Trap", "Mine", "Totem", "SummonsTotem"] {
+        if spec.skill_types.has(world.gems.skill_types.lookup(kind) ?? 255u8) { return false }
+    }
+    true
+}
+
 pub fn evaluate_build_state(
     world: WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -11835,6 +11850,8 @@ pub fn evaluate_build_state(
     let boss_sc_up: f64 = 0.0
     let clear_sc_up: f64 = 0.0
     let exp_sc_up: f64 = 0.0
+    let pob_hit_ws1 = false
+    let pob_hit_ws2 = false
     let hit_ws1 = false
     let hit_ws2 = false
     let sc_up_ws1: f64 = 0.0
@@ -11920,12 +11937,14 @@ pub fn evaluate_build_state(
             act_mask = act_mask | m
             boss_sc_up = sc_b
             if b_ws == 1u8 {
+                pob_hit_ws1 = pob_hit_ws1 || pob_primary_hit_evasion(world, b_stats, b_spec)
                 hit_ws1 = hit_ws1 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_b)
                 if db_b > db_up_ws1 { db_up_ws1 = db_b }
                 if drb_b > drb_up_ws1 { drb_up_ws1 = drb_b }
                 if mr_b > max_rage_ws1 { max_rage_ws1 = mr_b }
             } else if b_ws == 2u8 {
+                pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, b_stats, b_spec)
                 hit_ws2 = hit_ws2 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_b)
                 if db_b > db_up_ws2 { db_up_ws2 = db_b }
@@ -12009,12 +12028,14 @@ pub fn evaluate_build_state(
             act_mask = act_mask | m_c
             clear_sc_up = sc_c
             if c_ws == 1u8 {
+                pob_hit_ws1 = pob_hit_ws1 || pob_primary_hit_evasion(world, c_stats, c_spec)
                 hit_ws1 = hit_ws1 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_c)
                 if db_c > db_up_ws1 { db_up_ws1 = db_c }
                 if drb_c > drb_up_ws1 { drb_up_ws1 = drb_c }
                 if mr_c > max_rage_ws1 { max_rage_ws1 = mr_c }
             } else if c_ws == 2u8 {
+                pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, c_stats, c_spec)
                 hit_ws2 = hit_ws2 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_c)
                 if db_c > db_up_ws2 { db_up_ws2 = db_c }
@@ -12076,6 +12097,8 @@ pub fn evaluate_build_state(
     let ex2_bare = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, true)
     let ex1_cbt = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags_ws1, false, false)
     let ex2_cbt = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, false)
+    ex1_bare.pob_primary_hit = pob_hit_ws1
+    ex2_bare.pob_primary_hit = pob_hit_ws2
     // Sustained combat approximation: at least one damaging hit per four seconds.
     ex1_cbt.hit_enemy_recently = hit_ws1
     ex2_cbt.hit_enemy_recently = hit_ws2

@@ -380,7 +380,8 @@ pub fn compute_defences(
         evasion_on_hit: evasion_on_hit,
         // Apply conditional increases to raw Evasion, before more/less multipliers.
         ev_per_inc_pct: if inp.cannot_evade || inp.ir { 0.0 } else {
-            std.f64.max(0.0, ev_base_raw) * inp.fc_def_m * more_ev_m * less_ev_m * pmfh_m / 100.0
+            std.f64.max(0.0, ev_base_raw) * inp.fc_def_m * more_ev_m * less_ev_m * pmfh_m
+                * (if inp.double_ev_not_hit_recently { 2.0 } else { 1.0 }) / 100.0
         },
         mana_regen_not_low_bonus_s: if inp.bm || inp.no_mana_regen || inp.mana_regen_pct_not_low <= 0.0 {
             0.0
