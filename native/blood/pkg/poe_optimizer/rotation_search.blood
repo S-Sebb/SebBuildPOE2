@@ -1,0 +1,204 @@
+// Joint primary and utility search on a fitted equipment/tree candidate.
+// Keep each damage axis and both bar shapes alive through link fitting.
+namespace sebbuild.poe_optimizer
+
+struct RotationPick {
+    state: sebbuild.poe_types.BuildState,
+    result: sebbuild.poe_types.SimResult,
+    deficit: i32,
+}
+
+priv fn rotation_value(r: sebbuild.poe_types.SimResult, axis: u64) -> f64 {
+    match axis {
+        0u64 => r.boss_dps,
+        1u64 => r.clear_dps,
+        2u64 => r.exp_clear_dps,
+        3u64 => r.fun_criteria_met.to_f64(),
+        _ => r.objective,
+    }
+}
+
+priv fn rotation_keep(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    mut picks: Vec<RotationPick>,
+) -> u64 {
+    if !stage_budget_ok(world.economy, st, stage) { return 0u64 }
+    let r = eval_state(world, spec, stage, st)
+    let hard = stage.clone()
+    hard.min_fun_criteria = 0i32
+    hard.damage_benchmark = .None
+    let deficit = if stage_gates_met(st, r, hard) { 0i32 }
+        else if r.legal { 1i32 } else { 2i32 + r.legality_errors.len().to_i32() }
+    let shared = st.primary_boss_skill == st.primary_clear_skill
+    for axis in 0u64..7u64 {
+        if (axis == 5u64 && !shared) || (axis == 6u64 && shared) { continue }
+        let old = picks[axis]
+        let value = rotation_value(r, axis)
+        let prior = rotation_value(old.result, axis)
+        if deficit < old.deficit || (deficit == old.deficit
+            && (value > prior || (value == prior && r.objective > old.result.objective))) {
+            picks[axis] = RotationPick { state: st.clone(), result: r.clone(), deficit }
+        }
+    }
+    1u64
+}
+
+// Recheck every imported group on this host. A previous level, grant or
+// link budget does not establish eligibility on the new equipment.
+priv fn rotation_fit_links(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, mut eq: sebbuild.poe_types.EquippedSkill,
+    names: [str],
+) {
+    for name in names {
+        if eq.supports.len().to_i32() >= stage.max_links - 1i32 { break }
+        let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+        let sup = world.gems.supports[id.to_u64()]
+        if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage)
+            || (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier)
+            || eq.support_ids.contains(id) || !is_support_allowed_for_skill_in_state(world.gems, st, eq, id, name) { continue }
+        let ids = eq.support_ids.clone()
+        ids.push(id)
+        if !sebbuild.poe_gems.validate_support_group(world.gems, eq.skill_id, ids.view_of()).ok
+            || !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, eq, ids.view_of()) { continue }
+        eq.support_ids = ids
+        eq.supports.push(name.clone())
+    }
+}
+
+priv fn rotation_bar(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+    boss: sebbuild.poe_types.EquippedSkill, clear: sebbuild.poe_types.EquippedSkill,
+    donor: sebbuild.poe_types.BuildState, lean: bool,
+) -> Option<sebbuild.poe_types.BuildState> {
+    let trial = st.clone()
+    trial.primary_boss_skill = boss.name.clone()
+    trial.primary_clear_skill = clear.name.clone()
+    trial.skills = []
+    let shared = boss.name == clear.name
+    let b = boss.clone()
+    if shared {
+        b.role = "both"
+        b.weapon_sets_mask = boss.weapon_sets_mask | clear.weapon_sets_mask
+    }
+    trial.skills.push(b)
+    if !shared { trial.skills.push(clear.clone()) }
+    let count = trial.skills.len()
+    for i in 0u64..count {
+        let eq = trial.skills[i].clone()
+        let role_name = if i == 0u64 { donor.primary_boss_skill } else { donor.primary_clear_skill }
+        let same = for old in donor.skills.view_of() {
+            if old.name == eq.name && !old.supports.is_empty() { break true }
+        } else { false }
+        for old in donor.skills.view_of() {
+            if (same && old.name == eq.name) || (!same && old.enabled && old.name == role_name) {
+                rotation_fit_links(world, stage, trial, mut eq, old.supports.view_of())
+                break
+            }
+        }
+        trial.skills[i] = eq
+    }
+
+    // Rending_Dash.txt:96-112,550-556 and Eviscerate.txt:49-52.
+    // Generate on the actual mapping set. Keep a real boss refill on its
+    // own weapon set where available, without charging a second primary slot.
+    if clear.name == "Eviscerate" && !sebbuild.poe_opt_skills_spirit.has_skill_named(trial.skills.view_of(), "Rending Dash") {
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") else { return .None }
+        let .Some(dash) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, world.gems.skills[id.to_u64()], stage, "travel", clear.weapon_sets_mask, ctx) else { return .None }
+        if !lean {
+            for old in st.skills.view_of() {
+                if old.name == dash.name { rotation_fit_links(world, stage, trial, mut dash, old.supports.view_of()); break }
+            }
+        }
+        trial.skills.push(dash)
+    }
+    for old in st.skills.view_of() {
+        if !old.enabled || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
+            || sebbuild.poe_opt_skills_spirit.has_skill_named(trial.skills.view_of(), old.name) { continue }
+        if lean && !old.granted_by_asc && !old.granted_by_item && old.name != "Engage"
+            && (old.role == "utility" || old.role == "warcry" || old.role == "mark") { continue }
+        if sebbuild.poe_types.uses_active_gem_slot(old)
+            && sebbuild.poe_opt_skills_spirit.skill_slots_used(trial.skills.view_of()) >= ctx.skill_slots_max { continue }
+        trial.skills.push(old.clone())
+    }
+    if sebbuild.poe_opt_skills_spirit.skill_slots_used(trial.skills.view_of()) > ctx.skill_slots_max { return .None }
+    .Some(trial)
+}
+
+fn search_rotations(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    fast: bool, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if stage.is_campaign() { return 0u64 }
+    let snap = build_eval_snapshot(world, spec, stage, st, score)
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+    let bosses = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    let clears = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
+    let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 2u8)
+    let p3 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 3u8)
+    let third = item_slot_present(st.items.view_of(), .Weapon3)
+    for id in ctx.eligible_skill_ids.view_of() {
+        let sk = world.gems.skills[id.to_u64()]
+        if !sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false) { continue }
+        let (ok, _, _, _, grant) = skill_provenance_ok_for_state(st, sk.name)
+        if !ok { continue }
+        for mask in [1u8, 2u8, 4u8] {
+            if (grant & mask) == 0u8 || (mask == 4u8 && !third) { continue }
+            let profile = if mask == 1u8 { p1 } else if mask == 2u8 { p2 } else { p3 }
+            if !sebbuild.poe_catalog.skill_matches_weapon_profile(sk, profile) { continue }
+            if sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) {
+                if sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, "boss", mask, ctx) is .Some(eq) { bosses.push(eq) }
+            }
+            if sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) {
+                if sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, "clear", mask, ctx) is .Some(eq) { clears.push(eq) }
+            }
+        }
+    }
+    if bosses.is_empty() || clears.is_empty() { return 0u64 }
+    let picks = Vec.new<RotationPick>()
+    for _ in 0u64..7u64 { picks.push(RotationPick { state: st.clone(), result: score.clone(), deficit: 99999i32 }) }
+    let evals = 0u64
+    let prior = match prev { .Some(p) => p.state.clone(), .None => st.clone() }
+    let cap = if fast { 56u64 } else { 160u64 }
+    // Visit established and shared groups first. Rotate the remaining pairs
+    // diagonally so a large clear pool cannot starve later boss skills.
+    for pass in 0u64..3u64 {
+        for offset in 0u64..clears.len() {
+            for bi in 0u64..bosses.len() {
+                if evals >= cap { break }
+                let b = bosses[bi]
+                let c = clears[(bi + offset) % clears.len()]
+                if b.name == c.name && b.weapon_sets_mask != c.weapon_sets_mask
+                    && !(b.weapon_sets_mask == 2u8 && c.weapon_sets_mask == 1u8) { continue }
+                let retained = (b.name == st.primary_boss_skill || b.name == prior.primary_boss_skill)
+                    && (c.name == st.primary_clear_skill || c.name == prior.primary_clear_skill)
+                let phase = if retained { 0u64 } else if b.name == c.name || b.name == st.primary_boss_skill || c.name == st.primary_clear_skill { 1u64 } else { 2u64 }
+                if phase != pass { continue }
+                if rotation_bar(world, stage, st, ctx, b, c, st, false) is .Some(trial) {
+                    evals = evals + rotation_keep(world, spec, stage, trial, mut picks)
+                }
+                if retained && prev is .Some(_) {
+                    if rotation_bar(world, stage, st, ctx, b, c, prior, true) is .Some(trial) {
+                        evals = evals + rotation_keep(world, spec, stage, trial, mut picks)
+                    }
+                }
+            }
+            if evals >= cap { break }
+        }
+    }
+    let seen = std.Set.new<str>()
+    for p in picks.view_of() {
+        if p.deficit == 99999i32 { continue }
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(p.state)
+        if seen.contains(key) { continue }
+        seen.insert(key)
+        out.push(p.state.clone())
+    }
+    evals
+}
