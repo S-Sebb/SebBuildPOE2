@@ -711,6 +711,8 @@ priv fn refit_measured_mapping(
     if donors.is_empty() { return 0u64 }
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
     let evals = search_mapping_rotations(world, spec, stage, st, short, donors.view_of(), mut trials)
+    evals += refit_attack_gear(world, spec, stage, st, mut pool)
+    evals += refit_mapping_speed(world, spec, stage, st, short, mut pool)
     let (leader, rank) = measured_rank(world, spec, stage, pool)
     if rank < 2i32 && leader < pool.keys.len()
         && pool.keys[leader] != sebbuild.poe_opt_io.serialize_build_state_json(st) {
