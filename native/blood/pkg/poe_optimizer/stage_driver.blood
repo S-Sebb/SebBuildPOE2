@@ -13451,7 +13451,9 @@ priv fn verify_final_move(
     trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
 ) -> bool {
     if !measured_challenge(world, spec, stage, mut pool, current, base, trial, short) { return false }
-    if !pool.compare_mapping { return true }
+    // A move the final ranking would undo returns the loop to a state it
+    // has already visited, which ends it without any certificate.
+    if !pool.compare_mapping && !stage.is_campaign() { return true }
     let candidate = trial.clone()
     let score = measure_or_reuse(world, spec, trial, short, mut pool)
     !reselect_measured(world, spec, pool.scoring_stage, mut pool, mut candidate, mut score)
