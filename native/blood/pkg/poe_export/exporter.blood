@@ -2031,6 +2031,30 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
         if eq.name == st.primary_boss_skill && (skill_has_support_norm(eq, "lifetap") || skill_has_support_norm(eq, "atalui's bloodletting")) { life_boss = true }
         if eq.name == "Berserk" { berserk = true }
     }
+    for it in st.items {
+        // Live https://poe2db.tw/us/Abyssus specifies physical damage, unlike
+        // the stale generic line in Abyssus.txt:101. Essentia_Sanguis.txt:87-91.
+        if it.name == "Abyssus" {
+            notes.push(if zh { "深淵之喚使每點盛怒增加 1% 承受的物理傷害，盛怒高時避開重擊" } else { "Abyssus increases physical damage taken by 1% per Rage. Avoid heavy hits at high Rage" })
+        } else if it.name == "Essentia Sanguis" && berserk {
+            notes.push(if zh { "精華收割器將生命偷取轉為能量護盾偷取。狂戰扣血時留意生命，必要時喝生命藥劑" } else { "Essentia Sanguis redirects Life Leech to Energy Shield. Watch Life during Berserk and use your life flask as needed" })
+        } else if it.name == "Scold's Bridle" && !blood_magic {
+            // https://poe2db.tw/us/Scolds_Bridle. Only actual Mana paid counts.
+            for line in it.unique_lines {
+                if !line.contains("of Mana Costs you pay for Skills as Physical Damage") { continue }
+                if extract_single_num_template(line) is .Some(pair) {
+                    let (_, pct) = pair
+                    notes.push(if zh { "轉為生命消耗的部分直接扣血，禁語再依實付魔力的 ${pct}% 造成物理自傷。連攻時留意兩種資源" } else { "Pay any converted portion of skill costs in Life. Scold's Bridle deals physical damage equal to ${pct}% of the Mana actually paid. Watch both pools during sustained attacks" })
+                }
+            }
+        } else if it.name == "Blood of the Warrior" {
+            // https://poe2db.tw/us/Blood_of_the_Warrior
+            notes.push(if zh { "戰士之血使生命藥劑回復量減少 90%，預期受傷前使用以獲得生命補償" } else { "Blood of the Warrior recovers 90% less Life. Use it before incoming damage for recoup during the effect" })
+        } else if it.name == "Blood Price" && blood_magic {
+            // Blood_Price.txt:77,290-295 and Keywords.txt:2046-49.
+            notes.push(if zh { "血之代價的祭血術將技能魔力消耗轉為生命消耗，補球與攻擊前都要留足生命" } else { "Blood Price grants Blood Magic. Leave enough Life to pay for both the refill and the attack" })
+        }
+    }
     // Keywords.txt:1480-1496. The equipped flask contributes to modeled recovery.
     if !blood_magic {
         for it in st.items {
@@ -2101,6 +2125,29 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
         if (eq.name == "Engage" || eq.name == "Sandblast") && skill_has_support_norm(eq, "sevira's devotion") {
             let skill = if !zh { eq.name } else if eq.name == "Engage" { "無畏突刺" } else { "沙暴衝擊" }
             notes.push(if zh { "${skill}擊中觸發的血之新星會消耗目前生命的 25%" } else { "Blood Nova triggered by ${skill} consumes 25% of current Life" })
+        }
+        // Cyclone.txt:43-52 and supports_1.0.1.json:11259-75.
+        if eq.name == "Skewer" && st.primary_clear_skill == "Cyclone" && (m & clear_set) != 0u8
+            && skill_has_support_norm(eq, "culmination ii") && !skill_has_support_norm(eq, "zerphi's infamy")
+            && !skill_has_support_norm(eq, "meginord's pride") && !skill_has_support_norm(eq, "hit and run") {
+            let badge = format_ws_badge(clear_set, zh)
+            notes.push(if zh { "${badge}先用旋風斬擊中累積連擊（最多 10 層），切武前可用無情刺穿消耗連擊對付硬怪" } else { "${badge}Build up to 10 Combo with Cyclone hits. Before swapping, spend it on Skewer against a tough target" })
+        }
+        // supports_1.0.1.json:26675-86,3198-3202,21058-62,21088-91.
+        if eq.name == "Eviscerate" && skill_has_support_norm(eq, "medved's felling") {
+            notes.push(if zh { "梅德偉的殞落需額外支付每 5 點盛怒 1% 最大生命，付得起才有加成" } else { "Medved's Felling only grants its bonus if you can pay 1% of maximum Life per 5 Rage" })
+        }
+        if eq.name == "Blood of the Arena" && skill_has_support_norm(eq, "atziri's communion") && skill_has_support_norm(eq, "her declaration") {
+            notes.push(if zh { "競技場之血啟用時，阿茲里的共融將她的宣告額外的 30 精魂保留轉為生命保留。敵人進入你身邊時受威嚇 4 秒" } else { "While Blood of the Arena is active, Atziri's Communion converts Her Declaration's added 30 Spirit reservation into reserved Life. Enemies entering your Presence are Intimidated for 4s" })
+        }
+        if eq.name == "War Banner" && (m & clear_set) != 0u8 && st.primary_clear_skill == "Dagger Stab" {
+            let badge = format_ws_badge(clear_set, zh)
+            notes.push(if zh { "${badge}清怪時以匕首刺擊累積榮耀，滿後在可留守的怪群旁插戰爭之旗" } else { "${badge}On packs, build Glory with Dagger Stab and place War Banner once full where you can fight inside its aura" })
+        }
+        if eq.name == "Intimidate" && (m & clear_set) != 0u8 && st.primary_clear_skill == "Dagger Stab"
+            && !skill_has_support_norm(eq, "zerphi's infamy") && !skill_has_support_norm(eq, "meginord's pride") && eq.triggered_by.trim().is_empty() {
+            let badge = format_ws_badge(clear_set, zh)
+            notes.push(if zh { "${badge}接近怪群後先用威嚇再用匕首刺擊，仍有敵人在附近時冷卻好再用" } else { "${badge}Use Intimidate near the pack before Dagger Stab. Repeat when ready if enemies remain nearby" })
         }
         // Into_the_Breach.txt:45-55, Keywords.txt:3222-28.
         if pob && eq.name == "Into the Breach" {
@@ -2178,10 +2225,62 @@ fn transition_guide(sr: sebbuild.poe_types.UnifiedStageResult, stage_name: str, 
     else { "Prepare ${stage_name} gear and jewels${needed} before refunding ${sr.respec_from_prev} points. Socket jewels before taking dependent passives" }
 }
 
+// DropLevel, not required player level. Verified on the individual
+// https://poe2db.tw/us/<item_name> cards (spaces to underscores, omit
+// apostrophes), e.g. /Body_Rune, /Bear_Idol, /Greater_Iron_Rune,
+// /Perfect_Storm_Rune, /Idol_of_Sirrius. Greater_Body_Rune.txt:69-70,117-118.
+fn campaign_augment_note(st: sebbuild.poe_types.BuildState, stage: sebbuild.poe_types.StageSpec,
+    locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    if stage.tier != .Campaign { return "" }
+    let later = Vec.new<str>()
+    for it in st.items {
+        for raw in it.augments {
+            let name = sebbuild.poe_export_core.strip_trailing_paren(raw)
+            let drop = match name {
+                "Storm Rune" | "Iron Rune" | "Glacial Rune" | "Desert Rune" => 31i32,
+                "Bear Idol" | "Soul Core of Citaqualotl" => 35i32,
+                "Body Rune" => 37i32,
+                "Greater Iron Rune" | "Greater Desert Rune" | "Greater Storm Rune" | "Greater Glacial Rune" => 52i32,
+                "Greater Body Rune" => 57i32,
+                "Perfect Storm Rune" | "Perfect Glacial Rune" | "Perfect Desert Rune" | "Idol of Sirrius"
+                | "Farrul's Rune of the Hunt" | "Thane Myrk's Rune of Summer" | "The Greatwolf's Rune of Claws" | "Idol of the Sycophant" => 65i32,
+                _ => 0i32,
+            }
+            if drop > stage.char_lv {
+                let label = "${dict.loc_rune(name, locale)} (${drop})"
+                push_unique_str(mut later, label)
+            }
+        }
+    }
+    if later.is_empty() { return "" }
+    if locale == .ZhTw { "下列物品的掉落等級高於此階段角色等級，可交易或從倉庫調用：${std.text.join(later, "、")}" }
+    else { "Plan to trade or transfer these from your stash if needed. Their drop levels exceed this stage's character level: ${std.text.join(later, ", ")}" }
+}
+
+fn chest_spirit(st: sebbuild.poe_types.BuildState) -> f64 {
+    let total = 0.0
+    for it in st.items {
+        if it.slot != .Body { continue }
+        for d in it.global_stats { if d.id == sebbuild.poe_types.STAT_SPIRIT { total = total + d.val } }
+    }
+    total
+}
+
 fn stage_change_guide(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult, zh: bool) -> str {
+    stage_change_guide_with_ehp(prev, sr, zh, .None, .None)
+}
+
+fn stage_change_guide_with_ehp(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult,
+    zh: bool, old_measured: Option<(f64, f64)>, new_measured: Option<(f64, f64)>) -> str {
     let notes = Vec.new<str>()
     let level = shadow_level_change(prev.state, sr.state, zh)
     if !level.is_empty() { notes.push(level) }
+    // Quest_us.txt:127-131,569-571 and Quest_tw.txt:545-547.
+    if prev.stage_num == 2i32 && sr.stage_num == 3i32 && chest_spirit(prev.state) > chest_spirit(sr.state)
+        && ((sr.sim.spirit_total_ws1 > 0.0 && sr.sim.spirit_reserved_ws1 > sr.sim.spirit_total_ws1 - 30.0)
+            || (sr.sim.spirit_total_ws2 > 0.0 && sr.sim.spirit_reserved_ws2 > sr.sim.spirit_total_ws2 - 30.0)) {
+        notes.push(if zh { "先保留第 2 章加精魂的胸甲。在阿札克泥沼擊敗沼澤女巫．尹娜杜克並使用傑洛特顱骨取得 30 精魂後，再換第 3 章胸甲" } else { "Keep the Act 2 Spirit chest until you defeat Ignagduk in the Azak Bog and use the Gemrot Skull for 30 Spirit, then switch to the Act 3 chest" })
+    }
     if prev.stage_num + 1i32 == sr.stage_num && sr.stage_num >= 7i32 {
         let drops = Vec.new<str>()
         for bit in [1u8, 2u8] {
@@ -2189,6 +2288,14 @@ fn stage_change_guide(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.
             let now = if bit == 1u8 { sr.sim.def_ws1 } else { sr.sim.def_ws2 }
             let before = if bit == 1u8 { prev.sim.sim_ehp_ws1 } else { prev.sim.sim_ehp_ws2 }
             let after = if bit == 1u8 { sr.sim.sim_ehp_ws1 } else { sr.sim.sim_ehp_ws2 }
+            if old_measured is .Some(old_pair) {
+                if new_measured is .Some(new_pair) {
+                    let (a1, a2) = old_pair
+                    let (b1, b2) = new_pair
+                    before = if bit == 1u8 { a1 } else { a2 }
+                    after = if bit == 1u8 { b1 } else { b2 }
+                }
+            }
             if before <= 0.0 || after <= 0.0 { continue }
             let names = if zh { ["火抗", "冰抗", "電抗", "混沌抗性", "有效生命"] } else { ["Fire res", "Cold res", "Lightning res", "Chaos res", "EHP"] }
             let a = [old.net_fire_res_pct, old.net_cold_res_pct, old.net_light_res_pct, old.net_chaos_res_pct, before]
@@ -2400,6 +2507,7 @@ fn state_derived_description_with_items_and_tree(
     let herald_of_chayula_mask: u8 = 0u8
     let herald_zerphi_mask = 0u8
     let banner_names = Vec.new<str>()
+    let banner_masks = Vec.new<u8>()
     let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
     let ws2_only = Vec.new<str>()
@@ -2533,7 +2641,8 @@ fn state_derived_description_with_items_and_tree(
                 nm.clone()
             }
             if is_banner {
-                push_unique_str(mut banner_names, lbl)
+                banner_names.push(lbl)
+                banner_masks.push(m12)
             } else {
                 assignment = lbl
             }
@@ -3107,8 +3216,14 @@ fn state_derived_description_with_items_and_tree(
             cautions.push(sandblast_guide(eq, mask, is_zh))
         }
     }
-    if !banner_names.is_empty() {
-        let banners = std.text.join(banner_names, sep)
+    let usable_banners = Vec.new<str>()
+    for i in 0u64..banner_names.len() {
+        if (boss_ws_mask | clear_ws_mask) == 0u8 || (banner_masks[i] & (boss_ws_mask | clear_ws_mask)) != 0u8 {
+            push_unique_str(mut usable_banners, banner_names[i])
+        }
+    }
+    if !usable_banners.is_empty() {
+        let banners = std.text.join(usable_banners, sep)
         cautions.push(if is_zh { "攻擊擊中累積榮耀後插旗，留在光環內：${banners}。再次集滿且可用時重插" } else { "Build Glory with attack hits, place the banner and stay in its aura: ${banners}. Repeat when ready after rebuilding Glory" })
     }
     if !triggered_names.is_empty() {
@@ -6418,7 +6533,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
 
     let play = stage_play_notes(st, loc == .ZhTw, false, has_bm)
     let tips = Vec.new<str>()
-    for tip in [play, offhand_guide(st, item_db_opt, loc == .ZhTw), level_change.clone()] {
+    for tip in [play, offhand_guide(st, item_db_opt, loc == .ZhTw), level_change.clone(), campaign_augment_note(st, stage_spec, loc, zh_dict)] {
         if !tip.is_empty() { tips.push(tip.clone()) }
     }
     let tip = std.text.join(tips, if loc == .ZhTw { "。" } else { ". " })
@@ -7645,7 +7760,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
 
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
-    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact, paid skill costs and full flask charges at the start. Space life flask uses across the fight. Missed hits, movement and interrupted channels reduce damage.")
+    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact, paid skill costs and full flask charges at the start. Est EHP is the optimizer estimate. Check PoB Calcs for the selected weapon set's actual EHP. Space life flask uses across the fight. Missed hits, movement and interrupted channels reduce damage.")
 
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]
@@ -7689,6 +7804,8 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
         let bm = state_has_blood_magic(sr.state, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
         let play = stage_play_notes(sr.state, false, true, bm)
         if !play.is_empty() { extra.push(play) }
+        let drop_note = campaign_augment_note(sr.state, stage_spec, .En, sebbuild.poe_export_core.ZhTwDict.empty())
+        if !drop_note.is_empty() { extra.push(drop_note) }
         let defense = offhand_guide(sr.state, item_db_opt, false)
         if !defense.is_empty() { extra.push(defense) }
         if sr.stage_num >= 7i32 && sr.respec_from_prev > 0i32 {
@@ -8833,12 +8950,25 @@ pub fn export_unified_build(
     }
     write_file_atomic(links_path, serialize_links_json(links.view_of()))?
 
+    // Only planner transitions can use live measurements. XML and its share
+    // code must stay identical when re-exported after verification.
+    let measured = Map.new<i32, (f64, f64)>()
+    for i in 0u64..pob_stage_nums.len() {
+        if pob_stage_statuses[i] == "verified" {
+            measured.insert(pob_stage_nums[i], (pob_ehp_ws1[i], pob_ehp_ws2[i]))
+        }
+    }
     // 5. Write stage `.build` JSON files in ascending stage_num order
     let build_files = Vec.new<str>()
     let exported_stage_nums = Vec.new<i32>()
     for si in 0u64..sorted_results.stages.len() {
         let sr = sorted_results.stages[si]
-        let change = if si > 0u64 { stage_change_guide(sorted_results.stages[si - 1u64], sr, spec.export_locale == .ZhTw) } else { "" }
+        let change = if si > 0u64 {
+            let prev = sorted_results.stages[si - 1u64]
+            let old = measured.lookup(prev.stage_num)
+            let now = measured.lookup(sr.stage_num)
+            stage_change_guide_with_ehp(prev, sr, spec.export_locale == .ZhTw, old, now)
+        } else { "" }
         let st_spec = find_stage_spec_for_res(spec, sr)
         let doc_json = build_stage_build_doc_full_with_variants_and_tree(
             spec,

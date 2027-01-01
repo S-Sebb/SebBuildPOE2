@@ -5332,3 +5332,22 @@ test "Sandblast waits for its own Glory even when the banner costs less" {
         assert notes.contains("enemy level cap is 52")
     }
 }
+
+test "Stage advice waits for Spirit unlocks and compares both measured sets together" {
+    let prev = make_stub_stage_result(2i32, "Act 2", .Campaign)
+    let sr = make_stub_stage_result(3i32, "Act 3", .Campaign)
+    prev.state.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Body, name: "Spirit chest", rarity: .Rare, base_name: "Shrouded Vest",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SPIRIT, val: 35.0 }],
+    }]
+    sr.sim.spirit_total_ws1 = 60.0
+    sr.sim.spirit_total_ws2 = 60.0
+    sr.sim.spirit_reserved_ws1 = 60.0
+    assert stage_change_guide(prev, sr, false).contains("Gemrot Skull")
+    sr.sim.spirit_reserved_ws1 = 30.0
+    assert !stage_change_guide(prev, sr, false).contains("Gemrot Skull")
+    let early = make_stub_stage_result(7i32, "Early", .Early)
+    let mid = make_stub_stage_result(8i32, "Mid", .Mid)
+    let warning = stage_change_guide_with_ehp(early, mid, false, .Some((8000.0,9000.0)), .Some((8200.0,7000.0)))
+    assert warning.contains("(Set II) EHP 9,000 → 7,000")
+}
