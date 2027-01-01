@@ -7492,6 +7492,10 @@ priv fn run_template_timeline_impl(
         max_rage: max_rage,
         max_fc: std.num.max(0i32, rflags.max_frenzy_charges),
         max_darkness: resolve_max_darkness(ws_stats, rflags, has_blade_of_night),
+        // Keywords.txt:2041-2051. Only unconditional damage redirection.
+        damage_to_mana_frac: if bm { 0.0 } else if (ws_stats.keystone_flags & sebbuild.poe_types.KF_MOM) != 0u64 {
+            1.0
+        } else { std.f64.clamp(ws_stats.stats.get(sebbuild.poe_types.STAT_MOM_PCT) / 100.0, 0.0, 1.0) },
         chaos_inoculation: ci,
         blood_magic: bm,
         non_regen_mana_lock: false,

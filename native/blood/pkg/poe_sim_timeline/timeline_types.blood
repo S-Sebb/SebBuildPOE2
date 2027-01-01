@@ -1313,6 +1313,7 @@ pub struct TimelineConfig {
     pub max_rage: f64,
     pub max_fc: i32,
     pub max_darkness: f64,
+    pub damage_to_mana_frac: f64 = 0.0,
     pub chaos_inoculation: bool,
     pub blood_magic: bool,
     pub non_regen_mana_lock: bool,

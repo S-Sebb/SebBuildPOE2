@@ -305,6 +305,32 @@ test "warcry pays its converted life cost only after passing mana gate" {
     cfg.init_utilities.warcries[0u64].mana_cost = 0.0
     let paid = simulate_timeline(cfg, hit_100_05)
     assert (paid.activated_mask & ACT_WARCRY) != 0u64 && paid.life_report.total_spent == 20.0
+
+    // Atziri's loss can deplete the remaining pool after an affordable cast.
+    cfg.max_mana = 10.0
+    cfg.init_utilities.warcries[0u64].mana_cost = 9.0
+    cfg.init_utilities.wc_atziri_loss_pct = 25.0
+    let depleted = simulate_timeline(cfg, hit_100_05)
+    assert depleted.mana_report.total_spent == 10.0 && depleted.mana_report.oom_events == 0i32
+}
+
+test "Mind over Matter routes Infernal Step damage to available Mana before Life" {
+    let cfg = make_base_cfg(.Boss, 0.5)
+    cfg.session_cfg = make_base_session_cfg(0.5, 300.0, 0.0, 2000.0, 0.0)
+    cfg.is_infernal_step = true
+    cfg.infernal_step_max_flames = 3i32
+    cfg.infernal_step_self_fire_per_flame = 400.0
+    cfg.max_es = 0.0
+    let base = simulate_timeline(cfg, hit_100_05)
+    assert base.life_report.total_spent == 400.0 && base.mana_report.total_spent == 0.0
+    cfg.damage_to_mana_frac = 1.0
+    let mom = simulate_timeline(cfg, hit_100_05)
+    assert mom.life_report.total_spent == 100.0 && mom.mana_report.total_spent == 300.0
+    assert mom.mana_report.oom_events == 0i32
+    assert std.f64.abs(mom.mana_report.energy_residual) < 1e-6
+    cfg.damage_to_mana_frac = 0.25
+    let partial = simulate_timeline(cfg, hit_100_05)
+    assert partial.life_report.total_spent == 300.0 && partial.mana_report.total_spent == 100.0
 }
 
 test "60-pack steady-state and fast-pack sustain check passes for sustainable build" {
@@ -7112,6 +7138,8 @@ test "w31 combat low mana efficiency and crossing threshold within regeneration 
     cfg.mana_cfg.start_pool = 35.0
     let session = sebbuild.combat_sim.CombatSession.new(cfg)
     session.configure_low_mana(5.0, 1.25, 25.0)
+    assert session.try_mana_cost(0.0, 42.0, false)
+    assert !session.try_mana_cost(0.0, 43.0, false)
     session.spend(0.0, 12.0, 0.0, false)
     assert std.f64.abs(session.query(0.0).mana_cur - 25.0) < 1e-9
     session.advance(2.0, 0.0, 0.0)

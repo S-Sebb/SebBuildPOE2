@@ -171,7 +171,7 @@ priv fn apply_atziri_loss(
         session.spend_self_dmg(st.t, life_loss)
     }
     if mana_loss > 0.0 {
-        session.spend(st.t, mana_loss, 0.0, false)
+        let _ = session.lose_mana(st.t, mana_loss)
     }
     if es_loss > 0.0 {
         st.es_cost_total = st.es_cost_total + es_loss
@@ -959,6 +959,7 @@ priv fn finish_utility_cast_session_ex(
     reset_ch: bool,
     waive_mana: bool,
     spender: GlorySpender,
+    atziri_loss_pct: f64,
 ) -> bool {
     let t0: f64 = st.t
     let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - t0))
@@ -974,8 +975,10 @@ priv fn finish_utility_cast_session_ex(
     }
     accrue_itb_flames_at(cfg, mut st, t0)
     let (u_red_n, u_red_amt, u_blue_n, u_blue_amt) = drain_matured_rb_flames(cfg, mut st)
-    let actual_mc = session.effective_mana_cost(mc)
     session.spend(t0, mc, lc, waive_mana)
+    // Atziris_Impatience.txt:46-48. The loss follows successful use.
+    apply_atziri_loss(mut st, cfg, mut session, atziri_loss_pct)
+    let after_cost = session.query(t0)
     if u_red_n > 0i32 && u_red_amt > 0.0 {
         for _ in 0i32..u_red_n {
             session.admit_non_hit_life_leech(t0, u_red_amt, false)
@@ -986,9 +989,7 @@ priv fn finish_utility_cast_session_ex(
             session.admit_non_hit_mana_leech(t0, u_blue_amt, false)
         }
     }
-    let m_cur_u: f64 = std.f64.max(0.0, q_pre.mana_cur - actual_mc)
-    let l_cur_u: f64 = std.f64.max(0.0, q_pre.life_cur - lc)
-    record_flame_leech_tracker(mut st, cfg, l_cur_u, m_cur_u, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
+    record_flame_leech_tracker(mut st, cfg, after_cost.life_cur, after_cost.mana_cur, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
     // Zerphi's Infamy gains 5% of actual Life spent on OTHER skills (including Blood Magic converted costs).
     let actual_life_spent: f64 = if cfg.blood_magic { lc + mc } else { lc }
     credit_zerphi_spend(mut st, cfg, actual_life_spent, spender)
@@ -1024,7 +1025,7 @@ priv fn finish_utility_cast_session(
     reset_ch: bool,
     waive_mana: bool,
 ) -> bool {
-    finish_utility_cast_session_ex(mut st, cfg, mut session, dt, mc, lc, reset_ch, waive_mana, .Other)
+    finish_utility_cast_session_ex(mut st, cfg, mut session, dt, mc, lc, reset_ch, waive_mana, .Other, 0.0)
 }
 
 priv fn max_mark_until(u: UtilitySkillState) -> f64 {
@@ -1227,6 +1228,7 @@ pub fn step_utility_casts_session(
                 false,
                 st.util.engage_waive_mana,
                 .Engage,
+                0.0,
             )
         }
     }
@@ -1293,8 +1295,7 @@ pub fn step_utility_casts_session(
             let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)
-        apply_atziri_loss(mut st, cfg, mut session, st.util.rd_atziri_loss_pct)
-        let _ = finish_utility_cast_session(
+        let _ = finish_utility_cast_session_ex(
             mut st,
             cfg,
             mut session,
@@ -1303,6 +1304,8 @@ pub fn step_utility_casts_session(
             eff_rd_life,
             false,
             false,
+            .Other,
+            st.util.rd_atziri_loss_pct,
         )
         // Rending Dash is a Travel skill: resets Stoicism & Dauntless stationary timers.
         st.stoicism_s = 0.0
@@ -1362,8 +1365,7 @@ pub fn step_utility_casts_session(
             let dly: f64 = st.util.curses[cu].delay_s
             let dur: f64 = st.util.curses[cu].dur_s
             let em: u8 = st.util.curses[cu].ele_mask
-            apply_atziri_loss(mut st, cfg, mut session, st.util.curse_atziri_loss_pct)
-            let _ = finish_utility_cast_session(mut st, cfg, mut session, cast_s, mana, 0.0, false, false)
+            let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, cast_s, mana, 0.0, false, false, .Other, st.util.curse_atziri_loss_pct)
             st.activated_mask = st.activated_mask | ACT_CURSE
             record_recent_ele_skill(mut st, em, st.t)
             let new_from: f64 = st.t + dly
@@ -1414,8 +1416,7 @@ pub fn step_utility_casts_session(
                 st.util.next_amark_t = t + st.util.am_cd_s
             }
         } else if session.try_mana_cost(t, st.util.am_mana, false) {
-            apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
-            let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false)
+            let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
             st.activated_mask = st.activated_mask | ACT_AMARK
             st.util.active_mark = .AssassinsMark
             st.util.am_marked_until = st.t + st.util.am_dur_s
@@ -1477,8 +1478,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.shroud_mana, false)
     {
         let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
-        apply_atziri_loss(mut st, cfg, mut session, st.util.shroud_atziri_loss_pct)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false, .Other, st.util.shroud_atziri_loss_pct)
         // Shroud is a Travel skill: resets Stoicism & Dauntless stationary timers.
         st.stoicism_s = 0.0
         st.stoicism_t = 0.0
@@ -1593,8 +1593,7 @@ pub fn step_utility_casts_session(
         && t >= std.f64.max(max_mark_until(st.util), st.util.fmark_buff_until)
         && session.try_mana_cost(t, st.util.fm_mana, false)
     {
-        apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
         st.activated_mask = st.activated_mask | ACT_FMARK
         record_recent_ele_skill(mut st, ELE_BIT_COLD, st.t)
         st.util.active_mark = .FreezingMark
@@ -1613,8 +1612,7 @@ pub fn step_utility_casts_session(
     if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util)
         && session.try_mana_cost(t, st.util.sm_mana, false)
     {
-        apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
         st.activated_mask = st.activated_mask | ACT_SMARK
         st.util.active_mark = .SnipersMark
         st.util.smark_target_until = st.t + st.util.sm_dur_s
@@ -1787,7 +1785,7 @@ pub fn step_utility_casts_session(
                 process_expired_wind_blades_session(mut st, cfg, mut session, st.t)
                 st.continuous_channel_s = 0.0
             } else {
-                let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, .Skewer)
+                let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, .Skewer, 0.0)
             }
             // Skewer is a Travel skill: resets Stoicism & Dauntless stationary timers.
             st.stoicism_s = 0.0
@@ -1829,9 +1827,8 @@ pub fn step_utility_casts_session(
         && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
         && session.try_mana_cost(t, st.util.ic_mana, false)
     {
-        apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
         let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false, .Other, st.util.wc_atziri_loss_pct)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
         let mp_clamped: f64 = std.f64.clamp(cfg.monster_power, 0.0, 50.0)
@@ -1875,8 +1872,7 @@ pub fn step_utility_casts_session(
         let use_s: f64 = st.util.warcries[wu].use_s
         let mana: f64 = st.util.warcries[wu].mana_cost
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
-        apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false, .Other, st.util.wc_atziri_loss_pct)
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
         let mp_clamped: i32 = std.num.clamp(cfg.monster_power.to_i32(), 1i32, 50i32)

@@ -1537,6 +1537,17 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
+        // Keywords.txt:2041-2045, Infernal_Step.txt:48-49. Pay the skill
+        // before routing damage to Mana, before any on-hit recovery.
+        let mana_damage = 0.0
+        let pending_mana_cost = mana_due
+        if extra_sl > 0.0 && cfg.damage_to_mana_frac > 0.0 && !cfg.blood_magic {
+            session.spend(t, mana_due, 0.0, waive_mana)
+            pending_mana_cost = 0.0
+            mana_damage = session.lose_mana(t, extra_sl * std.f64.min(1.0, cfg.damage_to_mana_frac))
+            extra_sl = extra_sl - mana_damage
+        }
+
         // Keywords.txt:2409-2420. Only damage to Life consumes existing Corrupted
         // Blood. Skill costs and newly inflicted stacks cannot trigger that loss.
         if extra_sl > 0.0 && st.corrupted_blood > 0.0 {
@@ -1622,7 +1633,7 @@ pub fn simulate_timeline_with_ctx<C>(
             t_next,
             rage: berserk_rage_for_sustain,
             base_kill_degen_s: cfg.base_kill_degen_s,
-            mana_spend: mana_due,
+            mana_spend: pending_mana_cost,
             life_spend: life_spent,
             waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
             n_hits: eff_n_hits,
@@ -1648,7 +1659,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let shock_probability = q_post.ail.last_hit_shock_prob
         if do_ml != 0i32 {
             let m_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
-            let m_cur_hit: f64 = std.f64.min(m_max_h, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
+            let m_cur_hit: f64 = std.f64.min(m_max_h, std.f64.max(0.0, q_pre.mana_cur - mana_spent - mana_damage) + moh_f)
             record_mana_leech_instance(mut st, cfg, m_cur_hit, t)
         }
         if do_ll != 0i32 {
@@ -1658,7 +1669,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         let m_cur_fl: f64 = std.f64.min(
             std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max),
-            std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f,
+            std.f64.max(0.0, q_pre.mana_cur - mana_spent - mana_damage) + moh_f,
         )
         let l_cur_fl: f64 = std.f64.min(
             std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max),

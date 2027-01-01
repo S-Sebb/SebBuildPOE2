@@ -871,6 +871,16 @@ pub fn CombatSession.spend(mut s: CombatSession, t: f64, mc: f64, lc: f64, waive
     do_spend(mut s, t, mc, lc, waive_mana)
 }
 
+// Resource loss is not a skill cost. It cannot benefit from cost efficiency
+// or Blood Magic, and any excess damage remains for the Life pool.
+pub fn CombatSession.lose_mana(mut s: CombatSession, t: f64, amount: f64) -> f64 {
+    if s.blood_magic || amount <= 0.0 { return 0.0 }
+    ledger_advance_to(mut s.mana, t)
+    let lost = std.f64.min(amount, std.f64.max(0.0, s.mana.cur))
+    if lost > 0.0 { ledger_spend(mut s.mana, t, lost) }
+    lost
+}
+
 pub fn CombatSession.spend_self_dmg(mut s: CombatSession, t: f64, amt: f64) {
     if amt > 0.0 {
         ledger_spend(mut s.life, t, amt)
