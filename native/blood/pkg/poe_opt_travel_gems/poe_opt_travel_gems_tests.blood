@@ -307,9 +307,28 @@ test "calc_required_attrs sums cumulative +5 supports and respects Vertex waiver
         make_ws_stats(2u8, 55.0, 70.0, 15.0, false, false),
     ]
     let (rs, rd, ri) = calc_required_attrs(db, st, ws_normal, eq_reqs)
-    assert rs == 50i32  // 40 + 5 + 5
+    assert rs == 40i32  // max(40 intrinsic, 10 cumulative, 30 equipment)
     assert rd == 65i32  // from WS1 equipment
     assert ri == 10i32  // 0 + 5 + 5 cumulative supports
+
+    // At 41 STR this level fits with one point of margin. Dropping the
+    // attribute below the intrinsic 40 still forces a real level reduction.
+    let (_, changed) = fit_gems_to_ws_attrs(db, st, 41i32, 70i32, 15i32, 1i32, [])
+    assert !changed
+    let (lower, lowered) = fit_gems_to_ws_attrs(db, st, 39i32, 70i32, 15i32, 1i32, [])
+    assert lowered && lower.skills[0].gem_lv == 9i32
+
+    // Another group on WS2 contributes its supports to the global pool,
+    // even on WS1. Lowering the active gem cannot erase that deficit.
+    let more = st.clone()
+    let group = st.skills[0].clone()
+    group.weapon_sets_mask = 2u8
+    more.skills.push(group)
+    let short = [make_ws_stats(1u8, 41.0, 70.0, 19.0, false, false)]
+    let stage = make_stage(9i32, "Late", .Late, 95i32, .None)
+    let m = attr_margin_for_state(db, more, stage, short, eq_reqs, false)
+    assert m.req_str == 40i32 && m.req_int == 20i32 && m.hard_deficit == 1i32
+    assert !m.ok
 
     // Both WS waive gem & equipment reqs -> all 0
     let ws_waived = [
@@ -2326,8 +2345,8 @@ test "W17A-11: per-WS independent equipment and active skill attr reqs" {
     let eq_fb = calc_eq_reqs_by_ws(no_ws2_items, false)
     assert eq_fb[1u64] == (2u8, 50i32, 150i32, 0i32)
 
-    // WS1 comfortably clears (STR 90 >= 75+10, DEX 165 >= 150+10, INT 20).
-    // WS2 has STR 62 (>= 50+10, < 75!), DEX 20 (<< 150!), INT 55 (>= 40+10).
+    // WS1 comfortably clears (STR 90 >= 70+10, DEX 165 >= 150+10, INT 20).
+    // WS2 has STR 62 (>= 50+10, < 70!), DEX 20 (<< 150!), INT 55 (>= 40+10).
     // Because WS2 is checked against its OWN eq + active skill reqs (plus global +5 support req),
     // there MUST be zero deficit and zero-margin MUST be false!
     let ws_stats = [
@@ -2335,7 +2354,7 @@ test "W17A-11: per-WS independent equipment and active skill attr reqs" {
         make_ws_stats(2u8, 62.0, 20.0, 55.0, false, false),
     ]
     let m = attr_margin_for_state(db, st.clone(), stage, ws_stats, eq_r.view_of(), false)
-    assert m.req_str == 75i32
+    assert m.req_str == 70i32
     assert m.req_dex == 150i32
     assert m.req_int == 40i32
     assert m.hard_deficit == 0i32

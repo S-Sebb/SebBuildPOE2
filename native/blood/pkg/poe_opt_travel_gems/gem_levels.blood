@@ -510,22 +510,7 @@ pub fn max_attr_fitting_gem_lv(
         let lv = real_lvs[idx]
         if lv > max_lv || lv < min_lv { continue }
         if skill_level_req_lv(sk, lv) > stage.char_lv { continue }
-        let trial = clone_skill_with_lv(eq, lv)
-        // Solo gem requirement without sockets.
-        let solo = sebbuild.poe_types.EquippedSkill {
-            name: trial.name.clone(),
-            skill_id: trial.skill_id,
-            gem_lv: lv,
-            quality: trial.quality,
-            supports: Vec.new<str>(),
-            support_ids: Vec.new<u16>(),
-            enabled: true,
-            weapon_sets_mask: 3u8,
-            role: trial.role.clone(),
-            granted_by_item: trial.granted_by_item,
-            granted_by_asc: trial.granted_by_asc,
-        }
-        let (ps, pd, pi) = calc_per_skill_support_reqs(gem_db, [solo], stage.char_lv, 1u8)
+        let (ps, pd, pi) = resolve_skill_level_req(sk, lv)
         let fits_cur = ps <= cur_s && pd <= cur_d && pi <= cur_i
         let fits_joint = match joint_budget {
             .Some((fs, fd, fi, tp)) => attrs_jointly_satisfiable(ps, pd, pi, fs, fd, fi, tp),
@@ -652,7 +637,7 @@ pub fn fit_gem_levels_to_attrs(
         let lv = if eq.gem_lv < min_lv { min_lv } else { eq.gem_lv }
         while lv > min_lv {
             let cur_eq = clone_skill_with_lv(eq, lv)
-            let (cs_r, cd_r, ci_r) = calc_per_skill_support_reqs(gem_db, [cur_eq], state.char_lv, 0u8)
+            let (cs_r, cd_r, ci_r) = calc_active_gem_reqs(gem_db, [cur_eq], state.char_lv, 0u8)
 
             let any_viol = false
             let viol_s = Vec.filled<bool>(check_ws.len(), false)
@@ -673,7 +658,7 @@ pub fn fit_gem_levels_to_attrs(
             }
             if nxt_lv < min_lv { break }
             let nxt_eq = clone_skill_with_lv(eq, nxt_lv)
-            let (ns_r, nd_r, ni_r) = calc_per_skill_support_reqs(gem_db, [nxt_eq], state.char_lv, 0u8)
+            let (ns_r, nd_r, ni_r) = calc_active_gem_reqs(gem_db, [nxt_eq], state.char_lv, 0u8)
             let improves = false
             for wi in 0u64..check_ws.len() {
                 if eq.weapon_sets_mask != 0u8 && !skill_active_on_ws(eq, check_ws[wi]) { continue }

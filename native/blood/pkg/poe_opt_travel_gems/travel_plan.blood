@@ -408,10 +408,12 @@ pub fn calc_global_support_reqs_for_ws(
     (rs, rd, ri)
 }
 
-/// Stricter per-skill additive requirement:
-///   max_skill(skill_req(lv) + sum(socketed_support_reqs))
-/// Pass `ws = 0` to evaluate all enabled skills across weapon sets.
-pub fn calc_per_skill_support_reqs(
+// Active gems and the cumulative support cost are separate requirements.
+// Shadow_Assault.txt:196-199,357-361 gives the intrinsic level-18 costs.
+// PoB2 CalcSetup.lua:2777-2815 groups enabled supports by colour, then
+// CalcPerform.lua:2191-2216 takes the maximum across requirement sources.
+// Lowering an active gem level cannot reduce the cost of its supports.
+priv fn calc_active_gem_reqs(
     gem_db: sebbuild.poe_gems.GemDB,
     skills: [sebbuild.poe_types.EquippedSkill],
     char_lv: i32,
@@ -424,11 +426,6 @@ pub fn calc_per_skill_support_reqs(
         if !eq.enabled { continue }
         if ws != 0u8 && !skill_active_on_ws(eq, ws) { continue }
 
-        let gs = 0i32
-        let gd = 0i32
-        let gi = 0i32
-
-        // Pass 1: active skill intrinsic requirement at clamped level (<= char_lv cap when unset)
         if resolve_skill_id(gem_db, eq) is .Some(sk_id) {
             let sk = gem_db.skills[sk_id.to_u64()]
             let eff_lv = if eq.gem_lv > 0i32 {
@@ -437,25 +434,10 @@ pub fn calc_per_skill_support_reqs(
                 sebbuild.poe_gems.max_legal_gem_lv(sk, char_lv)
             }
             let (rs, rd, ri) = resolve_skill_level_req(sk, eff_lv)
-            gs = max_i32(gs, rs)
-            gd = max_i32(gd, rd)
-            gi = max_i32(gi, ri)
+            ms = max_i32(ms, rs)
+            md = max_i32(md, rd)
+            mi = max_i32(mi, ri)
         }
-
-        // Pass 2: cumulative +5 support gem attribute requirements for supports socketed on this skill
-        let n_sup = if eq.support_ids.len() > eq.supports.len() { eq.support_ids.len() } else { eq.supports.len() }
-        for si in 0u64..n_sup {
-            if resolve_support_id(gem_db, eq, si) is .Some(sup_id) {
-                let sup = gem_db.supports[sup_id.to_u64()]
-                gs = gs + sup.req_str.to_i32()
-                gd = gd + sup.req_dex.to_i32()
-                gi = gi + sup.req_int.to_i32()
-            }
-        }
-
-        ms = max_i32(ms, gs)
-        md = max_i32(md, gd)
-        mi = max_i32(mi, gi)
     }
     (ms, md, mi)
 }
@@ -650,12 +632,11 @@ priv fn calc_required_attrs_for_ws(
     let (gs_s, gs_d, gs_i) = if gems_waived {
         (0i32, 0i32, 0i32)
     } else {
-        let p_ws = calc_per_skill_support_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
-        let g_ws = calc_global_support_reqs_for_ws(gem_db, state.skills.view_of(), wn)
+        let p_ws = calc_active_gem_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
         (
-            max_i32(g_all.0, max_i32(p_ws.0, g_ws.0)),
-            max_i32(g_all.1, max_i32(p_ws.1, g_ws.1)),
-            max_i32(g_all.2, max_i32(p_ws.2, g_ws.2)),
+            max_i32(g_all.0, p_ws.0),
+            max_i32(g_all.1, p_ws.1),
+            max_i32(g_all.2, p_ws.2),
         )
     }
 
@@ -1058,12 +1039,11 @@ pub fn plan_travel_map_compute(
         let (gs_s, gs_d, gs_i) = if af.vertex_gems_no_attr_req || input.skills.len() == 0u64 {
             (0i32, 0i32, 0i32)
         } else {
-            let (ps, pd, pi) = calc_per_skill_support_reqs(gem_db, input.skills.view_of(), input.stage.char_lv, ws)
-            let (gs, gd, gi) = calc_global_support_reqs_for_ws(gem_db, input.skills.view_of(), ws)
+            let (ps, pd, pi) = calc_active_gem_reqs(gem_db, input.skills.view_of(), input.stage.char_lv, ws)
             (
-                max_i32(all_gs, max_i32(ps, gs)),
-                max_i32(all_gd, max_i32(pd, gd)),
-                max_i32(all_gi, max_i32(pi, gi)),
+                max_i32(all_gs, ps),
+                max_i32(all_gd, pd),
+                max_i32(all_gi, pi),
             )
         }
         let hs = max_i32(eq_s, gs_s)
@@ -1114,7 +1094,7 @@ pub fn plan_travel_map_compute(
         if boosted.len() > 0u64 {
             for wi in 0u64..n_ws {
                 if affs[wi].vertex_gems_no_attr_req { continue }
-                let (ts, td, ti) = calc_per_skill_support_reqs(gem_db, boosted.view_of(), input.stage.char_lv, active_ws[wi])
+                let (ts, td, ti) = calc_active_gem_reqs(gem_db, boosted.view_of(), input.stage.char_lv, active_ws[wi])
                 ws_reqs[wi * 3u64 + 0u64] = max_i32(ws_reqs[wi * 3u64 + 0u64], ts)
                 ws_reqs[wi * 3u64 + 1u64] = max_i32(ws_reqs[wi * 3u64 + 1u64], td)
                 ws_reqs[wi * 3u64 + 2u64] = max_i32(ws_reqs[wi * 3u64 + 2u64], ti)
