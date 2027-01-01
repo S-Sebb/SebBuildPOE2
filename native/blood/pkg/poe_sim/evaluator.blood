@@ -2989,6 +2989,22 @@ priv fn count_ws_support_colors(
     (red, blue, green)
 }
 
+// Borrow cached graphs at the call site. Returning the whole bundle by
+// value copies every node of the passive tree into each weapon-set probe.
+priv fn class_node_has_stat(world: WorldContext, class_name: str, pid: i32, sid: u16) -> bool {
+    if WorldContext.is_monk_class(class_name) { return bundle_node_has_stat(world.monk_bundle, pid, sid) }
+    if WorldContext.is_duelist_class(class_name) { return bundle_node_has_stat(world.duelist_bundle, pid, sid) }
+    bundle_node_has_stat(world.tree_bundle_for_class(class_name), pid, sid)
+}
+
+priv fn aggregate_class_tree_stats(
+    world: WorldContext, class_name: str, state: sebbuild.poe_types.BuildState, ws: u8,
+) -> (sebbuild.poe_types.StatBlock, Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
+    if WorldContext.is_monk_class(class_name) { return aggregate_ws_tree_stats(world.monk_bundle, state, ws) }
+    if WorldContext.is_duelist_class(class_name) { return aggregate_ws_tree_stats(world.duelist_bundle, state, ws) }
+    aggregate_ws_tree_stats(world.tree_bundle_for_class(class_name), state, ws)
+}
+
 priv fn bundle_node_has_stat(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     raw_id: i32,
@@ -3076,7 +3092,6 @@ priv fn append_ws_dynamic_tree_deltas(
     //    Bombardment (18378) grant +1 to max Poisons (`tree-1.0.0.json`). Only emit if the
     //    compiled bundle node does not already carry STAT_MAX_POISONS (zero double-counting).
     let poison_bonus_ids: [i32; 3] = [15986i32, 63759i32, 18378i32]
-    let bundle_pb = world.tree_bundle_for_class(state.class_name)
     let nt_pb: bool = is_necromantic_talisman_active(state, ws)
     for pid in poison_bonus_ids {
         let has_alloc: bool = has_allocated_node_for_ws(state, ws, pid)
@@ -3086,7 +3101,7 @@ priv fn append_ws_dynamic_tree_deltas(
             false
         })
         if (has_alloc || has_anoint)
-            && !bundle_node_has_stat(bundle_pb, pid, sebbuild.poe_types.STAT_MAX_POISONS)
+            && !class_node_has_stat(world, state.class_name, pid, sebbuild.poe_types.STAT_MAX_POISONS)
         {
             add_nz_delta(mut tree_deltas, sebbuild.poe_types.STAT_MAX_POISONS, 1.0)
         }
@@ -11636,7 +11651,6 @@ priv fn collect_legality_errors_full_with_root(
         }
     }
     // Audit A #3 + Audit B #4: Circular equip-order & effective weapon reqs & cumulative support attrs (WS1, WS2, and WS3 if active).
-    let bundle_leg = world.tree_bundle_for_class(state.class_name)
     let ws3_stats_leg = ws1_stats.clone()
     let has_ws3_stats_leg: bool = false
     let spirit_ws3_leg = spirit_ws1.clone()
@@ -11655,7 +11669,7 @@ priv fn collect_legality_errors_full_with_root(
                 je3.conquered_keystone_ids.view_of(),
                 je3.granted_keystones.view_of(),
             )
-            let (_, t3, f3) = aggregate_ws_tree_stats(bundle_leg, eff_st3, 3u8)
+            let (_, t3, f3) = aggregate_class_tree_stats(world, state.class_name, eff_st3, 3u8)
             let j3 = je3.deltas.clone()
             let p3 = collect_unique_primitives(world, eff_st3, 3u8, 1u8, 0u64).pre_deltas
             append_ws_dynamic_tree_deltas(world, eff_st3, 3u8, j3.view_of(), p3.view_of(), mut t3)
@@ -12148,8 +12162,6 @@ priv fn evaluate_hydrated(
     state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
 ) -> sebbuild.poe_types.SimResult {
-    let bundle = world.tree_bundle_for_class(if !state.class_name.is_empty() { state.class_name } else { spec.class_name })
-
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
     let jewel_eval_ws1 = collect_jewel_eval(world, state, 1u8)
     let jewel_eval_ws2 = collect_jewel_eval(world, state, 2u8)
@@ -12188,8 +12200,8 @@ priv fn evaluate_hydrated(
     )
 
     // 3. Tree deltas (WS1, WS2) with TREE_STAT_* -> EX_* reconciliation.
-    let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, eff_state_ws1, 1u8)
-    let (_, tree_ws2, flags_ws2) = aggregate_ws_tree_stats(bundle, eff_state_ws2, 2u8)
+    let (_, tree_ws1, flags_ws1) = aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws1, 1u8)
+    let (_, tree_ws2, flags_ws2) = aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws2, 2u8)
 
     // 3b. Unique primitive pre-stat/hit/defense/spirit modifiers.
     let ctx_boss: u8 = 1u8
@@ -12270,7 +12282,7 @@ priv fn evaluate_hydrated(
     } else {
         eff_state_ws1.clone()
     }
-    let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_ws_tree_stats(bundle, eff_state_ws3, 3u8) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
+    let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws3, 3u8) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
     let prims_ws3 = if need_ws3_ev { collect_unique_primitives(world, eff_state_ws3, 3u8, ctx_boss, 0u64) } else { prims_ws1.clone() }
     if need_ws3_ev {
         append_ws_dynamic_tree_deltas(world, eff_state_ws3, 3u8, jewel_eval_ws3.deltas.view_of(), prims_ws3.pre_deltas.view_of(), mut tree_ws3)

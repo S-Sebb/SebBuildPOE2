@@ -8076,6 +8076,19 @@ test "Link batches preserve equipment errors and match isolated evaluations in b
         bare.supports = []
         bare.support_ids = []
         let variants = [state.skills[host].clone(), bare]
+        let gear = prepare_gear(world, state)
+        let changed = state.clone()
+        changed.skills[host] = variants[1u64].clone()
+        for n in 0u64..4u64 {
+            if n == 1u64 { changed.items.push(state.items[0u64].clone()) }
+            if n == 2u64 { changed.items[0u64].ilvl = -1i32 }
+            if n == 3u64 { changed.items.clear() }
+            let probe = evaluate_gear_trial(world, spec, stage, changed, gear)
+            let isolated = evaluate_build_state(world, spec, stage, changed)
+            assert probe.legality_errors == isolated.legality_errors && probe.legal == isolated.legal
+            assert probe.objective == isolated.objective && probe.boss_dps == isolated.boss_dps
+            assert probe.clear_dps == isolated.clear_dps && probe.exp_clear_dps == isolated.exp_clear_dps
+        }
         for invalid in [false, true] {
             if invalid { state.items[0u64].ilvl = -1i32 }
             for parallel in [false, true] {
