@@ -103,15 +103,15 @@ jobs:
                elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
                      ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
-              (if $maa then [["Early",2],["Mid",7],["Late",12],["Chase",4]]
-               elif $first == 9 then [] else [["Early",3],["Mid",3]] end) as $flips |
+              (if $maa then 94 else 76 end) as $respec |
+              (if $maa then 6 elif $first == 9 then 3 else 5 end) as $offline_critical |
               (.stages_audited == ($stages | length))
-              and (.severity_counts.CRITICAL == (($illegal + $saved + $flips) | length))
+              and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
               and (.severity_counts.HIGH == (3 * ($stages | length) + (if $maa then 2 else 0 end)))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
-              and (.pillar_counts["3"] == (($flips | length) + (if $maa then 2 else 0 end)))
-              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3 and .code == "TRAVEL_ATTRIBUTE_FLIP") |
-                    [.stage,.message]] | sort) == ([$flips[] | [.[0], "Changed \(.[1]) retained travel attributes (limit 0)"]] | sort)
+              and (.pillar_counts["3"] == (if $maa then 3 else 1 end))
+              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3) |
+                    [.stage,.code,.message]] == [["Late","RESPEC_CAP_EXCEEDED","Transition Mid -> Late uses \($respec) respec points (limit 10)"]])
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
                     [.stage,.message]] | sort) == $illegal
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code != "CURRENT_SIM_ILLEGAL") |
