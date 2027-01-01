@@ -5466,3 +5466,256 @@ test "w30a r26 code1 #6 #7 Made to Last and Mending Deflection recoup" {
     e_ci_base.chaos_inoculation = 1i32
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_ci) - run_pob2_ehp_zero_alloc(e_ci_base)) < 1e-10
 }
+
+@budget(max_heap_allocs: 0)
+priv fn run_nightguard_hit_zero_alloc(
+    max_nightguard: f64,
+    nightguard_reserved: f64,
+    incoming_es_loss: f64,
+    incoming_life_loss: f64,
+) -> NightguardHitResultC {
+    apply_nightguard_hit(max_nightguard, nightguard_reserved, incoming_es_loss, incoming_life_loss)
+}
+
+test "w31a r27 maa3 #1 Abundance life leech overflow and full life penalty" {
+    // Default config (overflow=1.0, full_life_mult=1.0): caps strictly at pool_max.
+    let base = LedgerConfigC {
+        pool_max: 2000.0, regen_pool_max: -1.0, start_pool: 1800.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0,
+        regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 0i32,
+        regen_eff_mult: 1.0, non_regen_recovery_s: 0.0,
+        drain_s: 0.0, flask_rate_s: 0.0,
+        leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0,
+        vaal_pact: 0i32, _pad: 0i32,
+    }
+    let ev_leech_2k: [LedgerEventC; 2] = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 2000.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_def = simulate_ledger_events(base, ev_leech_2k)
+    assert std.f64.abs(r_def.end_pool - 2000.0) < 1e-9
+    assert std.f64.abs(r_def.total_leech_effective - 200.0) < 1e-9
+    assert std.f64.abs(r_def.energy_residual) < 1e-9
+
+    // Abundance (14514): overflow cap 1.5x (3000), 80% less leech while on Full Life (0.20x).
+    // 1800 -> 2000 takes 0.1s (200 leeched); remaining 0.9s at 2000 * 0.20 = 400/s -> +360 = 2360.
+    let ab = base
+    ab.life_overflow_cap_mult = 1.5
+    ab.full_life_leech_mult = 0.20
+    let r_ab = simulate_ledger_events(ab, ev_leech_2k)
+    assert std.f64.abs(r_ab.end_pool - 2360.0) < 1e-9
+    assert std.f64.abs(r_ab.total_leech_effective - 560.0) < 1e-9
+    assert std.f64.abs(r_ab.energy_residual) < 1e-9
+
+    // Overflow cap at 1.5x maximum Life (3000) and clears non-persistent leeches at cap.
+    let ev_leech_10k: [LedgerEventC; 2] = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 10000.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let ab_full = ab
+    ab_full.start_pool = 2000.0
+    let r_cap = simulate_ledger_events(ab_full, ev_leech_10k)
+    assert std.f64.abs(r_cap.end_pool - 3000.0) < 1e-9
+    assert std.f64.abs(r_cap.total_leech_effective - 1000.0) < 1e-9
+    assert std.f64.abs(r_cap.energy_residual) < 1e-9
+
+    // Non-leech regen and flask recovery MUST NOT overflow above max Life (2000).
+    let ab_reg = ab_full
+    ab_reg.flat_regen_s = 500.0
+    ab_reg.flask_rate_s = 400.0
+    let ev_adv_only: [LedgerEventC; 1] = [
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 2.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_reg = simulate_ledger_events(ab_reg, ev_adv_only)
+    assert std.f64.abs(r_reg.end_pool - 2000.0) < 1e-9
+    assert std.f64.abs(r_reg.total_regen_effective) < 1e-9
+    assert std.f64.abs(r_reg.total_flask_effective) < 1e-9
+    assert std.f64.abs(r_reg.energy_residual) < 1e-9
+
+    // Already overflowed (2500) after leech expires does NOT snap down to 2000,
+    // and regen does NOT offset drain while strictly above 2000.
+    let ev_ov_drain: [LedgerEventC; 4] = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 2500.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_SET_DRAIN, has_leech_pct_override: 0i32, t: 1.0, a: 1000.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 2.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let ab_dr = ab_full
+    ab_dr.flat_regen_s = 500.0
+    let r_dr = simulate_ledger_events(ab_dr, ev_ov_drain)
+    // t=0..1: 2000 -> 2500 (2500*0.20 = 500/s for 1s); t=1..1.5: 2500 -> 2000 (0 regen); t=1.5..2.0: 2000 -> 1750 (250 regen).
+    assert std.f64.abs(r_dr.end_pool - 1750.0) < 1e-9
+    assert std.f64.abs(r_dr.total_regen_effective - 250.0) < 1e-9
+    assert std.f64.abs(r_dr.energy_residual) < 1e-9
+
+    // Instant leech crossing Full Life (1900 -> 2000 at 100%, remaining 900 at 20% -> 2180).
+    let ab_inst = ab
+    ab_inst.start_pool = 1900.0
+    ab_inst.instant_leech_frac = 1.0
+    let ev_inst: [LedgerEventC; 1] = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 1000.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_inst = simulate_ledger_events(ab_inst, ev_inst)
+    assert std.f64.abs(r_inst.end_pool - 2180.0) < 1e-9
+    assert std.f64.abs(r_inst.total_instant_leech - 280.0) < 1e-9
+    assert std.f64.abs(r_inst.energy_residual) < 1e-9
+
+    // Full-life flat on-hit recovery caps at pool_max (2000) and preserves active leeches.
+    let ev_oh_keep: [LedgerEventC; 3] = [
+        LedgerEventC { kind: LEDGER_EV_NON_HIT_LEECH, has_leech_pct_override: 0i32, t: 0.0, a: 2500.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADD_ON_HIT_INSTANT, has_leech_pct_override: 0i32, t: 0.0, a: 500.0, b: 0.0, c: 0.0, d: 0.0 },
+        LedgerEventC { kind: LEDGER_EV_ADVANCE, has_leech_pct_override: 0i32, t: 1.0, a: 0.0, b: 0.0, c: 0.0, d: 0.0 },
+    ]
+    let r_oh = simulate_ledger_events(ab, ev_oh_keep)
+    assert std.f64.abs(r_oh.total_on_hit_effective - 200.0) < 1e-9
+    assert std.f64.abs(r_oh.end_pool - 2500.0) < 1e-9
+    assert std.f64.abs(r_oh.energy_residual) < 1e-9
+}
+
+test "w31a r27 code1 #5 Embrace the Night Nightguard zero-alloc" {
+    // Node 14793: Lv 90 -> 100 + 10*90 = 1000 max Nightguard.
+    // Hit 1: 500 phys loss <= 1000 available -> 0 Life lost, 500 reserved.
+    let h1 = run_nightguard_hit_zero_alloc(1000.0, 0.0, 0.0, 500.0)
+    assert h1.life_lost == 0.0
+    assert h1.es_lost == 0.0
+    assert h1.nightguard_intercepted == 500.0
+    assert h1.nightguard_reserved_after == 500.0
+
+    // Hit 2: 600 loss > 500 remaining -> NOT intercepted ("if able").
+    let h2 = run_nightguard_hit_zero_alloc(1000.0, h1.nightguard_reserved_after, 0.0, 600.0)
+    assert h2.life_lost == 600.0
+    assert h2.es_lost == 0.0
+    assert h2.nightguard_intercepted == 0.0
+    assert h2.nightguard_reserved_after == 500.0
+
+    // Hit 3: 400 ES loss <= 500 remaining -> intercepted, reserves 400 (total 900).
+    let h3 = run_nightguard_hit_zero_alloc(1000.0, h2.nightguard_reserved_after, 400.0, 0.0)
+    assert h3.life_lost == 0.0
+    assert h3.es_lost == 0.0
+    assert h3.nightguard_intercepted == 400.0
+    assert h3.nightguard_reserved_after == 900.0
+
+    // EHP integration: Lv 90, 2000 Life, 0 ES, default max_nightguard=0.0 unchanged.
+    let e_base = base_pob2_ehp_input()
+    e_base.level = 90i32
+    e_base.effective_life = 2000.0
+    e_base.mom_effective_life = 2000.0
+    let ehp_base = run_pob2_ehp_zero_alloc(e_base)
+    let e_zero = e_base
+    e_zero.max_nightguard = 0.0
+    assert run_pob2_ehp_zero_alloc(e_zero) == ehp_base
+
+    // With 1000 Nightguard (all 5 endgame hit types <= 1000 at 75% ele / 0% chaos res): exact 1.5x EHP.
+    let e_ng = e_base
+    e_ng.max_nightguard = 1000.0
+    let ehp_ng = run_pob2_ehp_zero_alloc(e_ng)
+    assert ehp_ng > ehp_base
+    assert std.f64.abs(ehp_ng - ehp_base * 1.5) < 1e-10
+
+    // If Nightguard is too small to intercept any hit type (100 < min hit 279.66), zero bonus.
+    let e_tiny = e_base
+    e_tiny.max_nightguard = 100.0
+    assert run_pob2_ehp_zero_alloc(e_tiny) == ehp_base
+
+    // Partial interceptability (500: ele/chaos <= 500, phys ~998.78 > 500):
+    // strictly between baseline and full 1.5x bonus.
+    let e_part = e_base
+    e_part.max_nightguard = 500.0
+    let ehp_part = run_pob2_ehp_zero_alloc(e_part)
+    assert ehp_part > ehp_base
+    assert ehp_part < ehp_ng
+
+    // When un-interceptable phys hits kill Life before Nightguard fills up (life=500, ng=990),
+    // effective Nightguard contribution is bounded by life * (rate_int / rate_pass).
+    let e_cap_base = e_base
+    e_cap_base.effective_life = 500.0
+    e_cap_base.mom_effective_life = 500.0
+    let ehp_cap_base = run_pob2_ehp_zero_alloc(e_cap_base)
+    let e_cap_ng = e_cap_base
+    e_cap_ng.max_nightguard = 990.0
+    let ehp_cap_ng = run_pob2_ehp_zero_alloc(e_cap_ng)
+    let crit_eff: f64 = 1.0 + 0.05 * 0.70
+    let r_int: f64 = (3.0 * 965.0 * 0.28 + 386.0) * crit_eff
+    let r_pass: f64 = 965.0 * crit_eff
+    let exp_ng_eff: f64 = 500.0 * (r_int / r_pass)
+    assert exp_ng_eff < 990.0
+    assert std.f64.abs(ehp_cap_ng - ehp_cap_base * ((500.0 + exp_ng_eff) / 500.0)) < 1e-10
+
+    // CI intercepts before Energy Shield loss.
+    let e_ci = base_pob2_ehp_input()
+    e_ci.level = 90i32
+    e_ci.chaos_inoculation = 1i32
+    e_ci.energy_shield = 2000.0
+    let ehp_ci_base = run_pob2_ehp_zero_alloc(e_ci)
+    let e_ci_ng = e_ci
+    e_ci_ng.max_nightguard = 1000.0
+    let ehp_ci_ng = run_pob2_ehp_zero_alloc(e_ci_ng)
+    assert std.f64.abs(ehp_ci_ng - ehp_ci_base * (3001.0 / 2001.0)) < 1e-10
+}
+
+test "w31a r27 code2 #11 #14 per-hit shock probability and expected shocks" {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.20, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 5.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let s = AilSession.new(cfg)
+
+    // Single hit: SHOCK_CHANCE_MULT (0.25) * (100 / 100) = 0.25.
+    let ev1 = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_SHOCK,
+        source_skill_id: 0i32, t: 0.0,
+        total_dmg: 100.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 100.0,
+        phys_pre_mit_dmg: 0.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let q1 = s.hit_group(ev1, 1.0, 1.0)
+    assert std.f64.abs(q1.last_hit_shock_prob - 0.25) < 1e-12
+    assert std.f64.abs(q1.last_hit_expected_shocks - 0.25) < 1e-12
+
+    // Multi-hit group (4 hits, each p=0.25): p_any = 1 - 0.75^4, expected = 4 * 0.25 = 1.0.
+    let ev4 = ev1
+    ev4.n_hits = 4i32
+    ev4.t = 0.5
+    ev4.total_dmg = 400.0
+    ev4.light_dmg = 400.0
+    let q4 = s.hit_group(ev4, 1.0, 1.0)
+    assert std.f64.abs(q4.last_hit_shock_prob - (1.0 - std.f64.pow(0.75, 4.0))) < 1e-12
+    assert std.f64.abs(q4.last_hit_expected_shocks - 1.0) < 1e-12
+
+    // Over-capped shock chance clamps to 1.0 per hit.
+    let ev_big = ev1
+    ev_big.n_hits = 3i32
+    ev_big.t = 1.0
+    ev_big.total_dmg = 6000.0
+    ev_big.light_dmg = 6000.0
+    let q_big = s.hit_group(ev_big, 1.0, 1.0)
+    assert std.f64.abs(q_big.last_hit_shock_prob - 1.0) < 1e-12
+    assert std.f64.abs(q_big.last_hit_expected_shocks - 3.0) < 1e-12
+
+    // Non-shocking hit resets both fields to 0.0.
+    let ev_none = ev1
+    ev_none.t = 1.5
+    ev_none.light_dmg = 0.0
+    ev_none.total_dmg = 100.0
+    ev_none.fire_dmg = 100.0
+    let q_none = s.hit_group(ev_none, 1.0, 1.0)
+    assert q_none.last_hit_shock_prob == 0.0
+    assert q_none.last_hit_expected_shocks == 0.0
+
+    // Shock again, then verify clear_target_ailments resets both fields to 0.0.
+    let ev_again = ev1
+    ev_again.t = 2.0
+    let q_again = s.hit_group(ev_again, 1.0, 1.0)
+    assert std.f64.abs(q_again.last_hit_shock_prob - 0.25) < 1e-12
+    s.clear_target_ailments(2.1)
+    let q_clr = s.query(2.1)
+    assert q_clr.last_hit_shock_prob == 0.0
+    assert q_clr.last_hit_expected_shocks == 0.0
+}

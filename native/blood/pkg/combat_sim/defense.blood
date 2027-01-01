@@ -311,6 +311,49 @@ pub struct Pob2EhpInputC {
     pub crit_dmg_taken_red_pct: f64 = 0.0
     pub phys_prevented_life_recoup_pct: f64 = 0.0
     pub deflected_recoup_life_pct: f64 = 0.0
+    pub max_nightguard: f64 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct NightguardHitResultC {
+    pub life_lost: f64
+    pub es_lost: f64
+    pub nightguard_reserved_after: f64
+    pub nightguard_intercepted: f64
+}
+
+/// Embrace the Night (`tree-1.0.0.json` node `14793`):
+/// "If you would lose Energy Shield or Life from taking Damage, Reserve that much
+/// Nightguard instead if able. Nightguard Reservation lasts for 5 seconds."
+@budget(max_heap_allocs: 0)
+pub fn apply_nightguard_hit(
+    max_nightguard: f64,
+    nightguard_reserved: f64,
+    incoming_es_loss: f64,
+    incoming_life_loss: f64,
+) -> NightguardHitResultC {
+    let cap = std.f64.max(0.0, max_nightguard)
+    let resv = std.f64.clamp(nightguard_reserved, 0.0, cap)
+    let avail = cap - resv
+    let es_loss = std.f64.max(0.0, incoming_es_loss)
+    let life_loss = std.f64.max(0.0, incoming_life_loss)
+    let total_loss = es_loss + life_loss
+    if cap > 0.0 && total_loss > 0.0 && total_loss <= avail {
+        NightguardHitResultC {
+            life_lost: 0.0,
+            es_lost: 0.0,
+            nightguard_reserved_after: resv + total_loss,
+            nightguard_intercepted: total_loss,
+        }
+    } else {
+        NightguardHitResultC {
+            life_lost: life_loss,
+            es_lost: es_loss,
+            nightguard_reserved_after: resv,
+            nightguard_intercepted: 0.0,
+        }
+    }
 }
 
 priv fn round_half_even_pos(x: f64) -> f64 {
@@ -420,6 +463,9 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     ]
     let t_phys = 0.0
     let t_phys_prevented = 0.0
+    let t_fire = 0.0
+    let t_cold = 0.0
+    let t_light = 0.0
     let t_ele = 0.0
     let non_ch_raw = 0.0
     let t_chaos = 0.0
@@ -461,16 +507,19 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
             } else if dt == 1u64 {
                 let ar_f = armour_reduction_signed(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
                 let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_other_eff
+                t_fire = t_fire + taken_f
                 t_ele = t_ele + taken_f
                 non_ch_raw = non_ch_raw + taken_f
             } else if dt == 2u64 {
                 let ar_c = armour_reduction_signed(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
                 let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_other_eff
+                t_cold = t_cold + taken_c
                 t_ele = t_ele + taken_c
                 non_ch_raw = non_ch_raw + taken_c
             } else if dt == 3u64 {
                 let ar_l = armour_reduction_signed(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
                 let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_eff
+                t_light = t_light + taken_l
                 t_ele = t_ele + taken_l
                 non_ch_raw = non_ch_raw + taken_l
             } else {
@@ -571,6 +620,43 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         }
     } else {
         life_pool / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
+    }
+    // Embrace the Night (tree node 14793): Nightguard intercepts Life or ES loss
+    // from any hit whose post-mitigation loss is <= available Nightguard, reserving it for 5s.
+    if inp.max_nightguard > 0.0 {
+        let ng_cap = inp.max_nightguard
+        let overenc_m = if inc_cm && inp.overencumbrance_on_dodge_roll != 0i32 { 1.08 } else { 1.0 }
+        let mit_ov = mit * overenc_m
+        let h_p = t_phys * mit_ov
+        let h_f = t_fire * mit_ov
+        let h_c = t_cold * mit_ov
+        let h_l = t_light * mit_ov
+        let ch_loss_m = if es_pool > 0.0 && !is_ci {
+            2.0 * (1.0 - bypass) + bypass
+        } else {
+            ch_life_mult
+        }
+        let h_ch_loss = ch_hit * ch_loss_m
+        let ng_int = (if h_p <= ng_cap { h_p } else { 0.0 })
+            + (if h_f <= ng_cap { h_f } else { 0.0 })
+            + (if h_c <= ng_cap { h_c } else { 0.0 })
+            + (if h_l <= ng_cap { h_l } else { 0.0 })
+            + (if h_ch_loss <= ng_cap { h_ch_loss } else { 0.0 })
+        let ng_tot = h_p + h_f + h_c + h_l + h_ch_loss
+        if ng_int > 1e-9 {
+            let ng_pass = std.f64.max(0.0, ng_tot - ng_int)
+            let ng_eff = if ng_pass <= 1e-9 {
+                ng_cap
+            } else {
+                std.f64.min(ng_cap, (life_pool + es_pool) * (ng_int / ng_pass))
+            }
+            let ng_rate = if es_pool > 0.0 && es_rate > 1e-9 {
+                es_rate + life_rate_while_es
+            } else {
+                non_ch + ch_life_mult * ch_hit
+            }
+            hits_to_die = hits_to_die + ng_eff / std.f64.max(1e-9, ng_rate)
+        }
     }
     let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c)
     if inp.lead_the_crusade_boss != 0i32 {
