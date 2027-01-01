@@ -12087,6 +12087,14 @@ fn evaluate_with_layout_scores(
     measured: Option<LayoutScores>,
 ) -> sebbuild.poe_types.SimResult {
     let (state, hydrate_errors) = hydrate_state_for_eval_with_errors(world, raw_state)
+    evaluate_hydrated(world, spec, stage, state, hydrate_errors.view_of(), replay, measured)
+}
+
+priv fn evaluate_hydrated(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
+    replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
+) -> sebbuild.poe_types.SimResult {
     let bundle = world.tree_bundle_for_class(if !state.class_name.is_empty() { state.class_name } else { spec.class_name })
 
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
@@ -12608,7 +12616,7 @@ fn evaluate_with_layout_scores(
         boss_tl, clear_tl, exp_tl,
         stage, ehp_min, cost_bd, spec.tree_root,
     )
-    for he in hydrate_errors.view_of() {
+    for he in hydrate_errors {
         errors.push(he.clone())
     }
     let legal: bool = errors.is_empty()
@@ -12778,6 +12786,34 @@ fn evaluate_with_layout_scores(
 // ---------------------------------------------------------------------------
 // 9. Parallel Batch Evaluation (`std.tasks.par_map`)
 // ---------------------------------------------------------------------------
+// One host gem varies. Reuse finalized equipment and every import error.
+// All skill-dependent stats, linked effects, requirements and costs are
+// evaluated afresh. The parallel path owns one bar per worker invocation.
+pub fn evaluate_link_batch(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    base: sebbuild.poe_types.BuildState, host: u64, variants: [sebbuild.poe_types.EquippedSkill],
+    parallel: bool,
+) -> Vec<sebbuild.poe_types.SimResult> needs { std.tasks.Tasks } {
+    let scores = Vec.with_capacity<sebbuild.poe_types.SimResult>(variants.len())
+    if variants.is_empty() { return scores }
+    let (state, errors) = hydrate_state_for_eval_with_errors(world, base)
+    if parallel && variants.len() > 1u64 {
+        return std.tasks.par_map<sebbuild.poe_types.EquippedSkill, sebbuild.poe_types.SimResult>(
+            variants,
+            |gem| {
+                let trial = state.clone()
+                trial.skills[host] = gem.clone()
+                evaluate_hydrated(world, spec, stage, trial, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None)
+            },
+        )
+    }
+    for gem in variants {
+        state.skills[host] = gem.clone()
+        scores.push(evaluate_hydrated(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None))
+    }
+    scores
+}
+
 pub fn evaluate_build_batch_par(
     world: WorldContext,
     spec: sebbuild.poe_types.BuildSpec,

@@ -8778,6 +8778,15 @@ fn run_full_support_swap_sweep(
     run_full_support_swap_sweep_cached(world, spec, stage, t0, deadline_ms, max_passes, threads, in_st, in_res, mut memo)
 }
 
+priv fn score_support_trials(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    base: sebbuild.poe_types.BuildState, host: u64, trials: [sebbuild.poe_types.BuildState], threads: u64,
+) -> Vec<sebbuild.poe_types.SimResult> needs { std.tasks.Tasks } {
+    let links = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(trials.len())
+    for trial in trials { links.push(trial.skills[host].clone()) }
+    sebbuild.poe_sim.evaluate_link_batch(world, spec, stage, base, host, links.view_of(), threads > 1u64)
+}
+
 priv fn run_full_support_swap_sweep_cached(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -8940,7 +8949,7 @@ priv fn run_full_support_swap_sweep_cached(
                             }
                             trials.push(cand_st_a)
                         }
-                        let scores = eval_states_maybe_par(world, spec, stage, trials.view_of(), threads)
+                        let scores = score_support_trials(world, spec, stage, cur_st, sk_i, trials.view_of(), threads)
                         for j in 0u64..scores.len() {
                             let cand_st_a = trials[j]
                             let next_sim = scores[j]
@@ -9047,7 +9056,7 @@ priv fn run_full_support_swap_sweep_cached(
                             trial.skills[sk_i] = eq_with_synced_replaced_support(world.gems, eq, sup_pos, sup.id, sup.name)
                             trials.push(trial)
                         }
-                        let scores = eval_states_maybe_par(world, spec, stage, trials.view_of(), threads)
+                        let scores = score_support_trials(world, spec, stage, cur_st, sk_i, trials.view_of(), threads)
                         for j in start..stop {
                             let cand_sup = world.gems.supports[eligible[j]]
                             let next_sim = scores[j - start]
@@ -9688,7 +9697,7 @@ priv fn run_full_support_2swap_sweep_ex_cached(
                         trials.push(trial)
                     }
                 }
-                let scores = eval_states_maybe_par(world, spec, stage, trials.view_of(), threads)
+                let scores = score_support_trials(world, spec, stage, cur_st, sk_i, trials.view_of(), threads)
                 evals = evals + scores.len()
                 checked = checked + scores.len().to_i32()
                 for i in 0u64..scores.len() {

@@ -8052,3 +8052,39 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     assert scores.clear_mask == sebbuild.poe_sim_timeline.ACT_HOI
     assert scores.manual_seen == 32u64 && scores.manual_repeated == 0u64
 }
+
+test "Link batches preserve equipment errors and match isolated evaluations in both execution modes" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let spec = make_build_spec(saved)
+        let stage = saved.stage_specs[9u64]
+        let state = saved.results.stages[9u64].state.clone()
+        let host = for i in 0u64..state.skills.len() {
+            if state.skills[i].name == state.primary_boss_skill && !state.skills[i].supports.is_empty() { break i }
+        } else { state.skills.len() }
+        assert host < state.skills.len()
+        let bare = state.skills[host].clone()
+        bare.supports = []
+        bare.support_ids = []
+        let variants = [state.skills[host].clone(), bare]
+        for invalid in [false, true] {
+            if invalid { state.items[0u64].ilvl = -1i32 }
+            for parallel in [false, true] {
+                let scores = provide { std.tasks.PoolTasks } {
+                    evaluate_link_batch(world, spec, stage, state, host, variants, parallel)
+                }
+                assert scores.len() == 2u64
+                for i in 0u64..2u64 {
+                    let trial = state.clone()
+                    trial.skills[host] = variants[i].clone()
+                    let expected = evaluate_build_state(world, spec, stage, trial)
+                    if invalid { assert !expected.legal }
+                    assert scores[i].boss_dps == expected.boss_dps && scores[i].clear_dps == expected.clear_dps
+                    assert scores[i].exp_clear_dps == expected.exp_clear_dps && scores[i].objective == expected.objective
+                    assert scores[i].legal == expected.legal && scores[i].legality_errors == expected.legality_errors
+                }
+            }
+        }
+    }
+}
