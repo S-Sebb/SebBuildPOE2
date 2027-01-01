@@ -31,6 +31,55 @@ pub fn fmt_num_compact(val: f64) -> str {
     out.to_str() ?? "0"
 }
 
+// build_unified_mageblood stores four rolls followed by one simulator stat per
+// distinct roll. PoB CalcPerform.lua:1778-1808 grants those effects from the
+// rolls themselves. Match exact generated stats (uniques_1.0.json:18236-18340)
+// so unrelated explicits and older effect-only saves remain visible.
+fn mageblood_roll_stat(roll: str, mult: f64) -> str {
+    match roll {
+        "Legacy of Amethyst" => "+${fmt_num_compact(45.0 * mult)}% to Chaos Resistance",
+        "Legacy of Basalt" => "${fmt_num_compact(150.0 * mult)}% increased Armour",
+        "Legacy of Bismuth" => "+${fmt_num_compact(45.0 * mult)}% to all Elemental Resistances",
+        "Legacy of Diamond" => "${fmt_num_compact(75.0 * mult)}% increased Critical Hit Chance",
+        "Legacy of Gold" => "${fmt_num_compact(45.0 * mult)}% increased Rarity of Items found",
+        "Legacy of Granite" => "+${fmt_num_compact(2000.0 * mult)} to Armour",
+        "Legacy of Jade" => "+${fmt_num_compact(2000.0 * mult)} to Evasion Rating",
+        "Legacy of Quicksilver" => "${fmt_num_compact(30.0 * mult)}% increased Movement Speed",
+        "Legacy of Ruby" => "+${fmt_num_compact(60.0 * mult)}% to Fire Resistance and +${fmt_num_compact(5.0 * mult)}% to Maximum Fire Resistance",
+        "Legacy of Sapphire" => "+${fmt_num_compact(60.0 * mult)}% to Cold Resistance and +${fmt_num_compact(5.0 * mult)}% to Maximum Cold Resistance",
+        "Legacy of Silver" => "${fmt_num_compact(30.0 * mult)}% increased Skill Speed",
+        "Legacy of Stibnite" => "${fmt_num_compact(150.0 * mult)}% increased Evasion Rating",
+        "Legacy of Sulphur" => "${fmt_num_compact(60.0 * mult)}% increased Damage, and makes the area within 2.5 metres of you Consecrated Ground while you're stationary",
+        "Legacy of Topaz" => "+${fmt_num_compact(60.0 * mult)}% to Lightning Resistance and +${fmt_num_compact(5.0 * mult)}% to Maximum Lightning Resistance",
+        _ => "",
+    }
+}
+
+pub fn mageblood_derived_indices(item: sebbuild.poe_types.LiteralItem) -> Vec<u64> {
+    let derived = Vec.new<u64>()
+    if item.slot != .Belt || item.rarity != .Unique || item.name != "Mageblood" ||
+       item.unique_lines.len() < 6u64 { return derived }
+    let rolls = Vec.new<str>()
+    for i in 0u64..4u64 {
+        let roll = item.unique_lines[i]
+        if !roll.starts_with("Legacy of ") { return derived }
+        if !rolls.contains(roll) { rolls.push(roll.clone()) }
+    }
+    let end = 4u64 + rolls.len()
+    if item.unique_lines.len() <= end ||
+       item.unique_lines[end] != "All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have" {
+        return derived
+    }
+    let mult = 1.0 + (4u64 - rolls.len()).to_f64() * 0.4
+    for i in 0u64..rolls.len() {
+        let stat = mageblood_roll_stat(rolls[i], mult)
+        if !stat.is_empty() && stat == item.unique_lines[i + 4u64] {
+            derived.push(i + 4u64)
+        }
+    }
+    derived
+}
+
 fn ends_with_word_ci(before_low: str, word: str) -> bool {
     let b = before_low.trim()
     if !b.ends_with(word) { return false }
@@ -312,8 +361,10 @@ pub fn format_unified_pob_item_with_effs(
             emit_explicit_line(ln, affix.is_desecrated, mut lines, mut trailing)
         }
     }
-    for ln in item.unique_lines {
-        emit_explicit_line(ln, false, mut lines, mut trailing)
+    let derived = mageblood_derived_indices(item)
+    for i in 0u64..item.unique_lines.len() {
+        if derived.contains(i) { continue }
+        emit_explicit_line(item.unique_lines[i], false, mut lines, mut trailing)
     }
 
     let aug_n = augment_texts.len()

@@ -7646,8 +7646,10 @@ fn check_xml_item_mods_parity_with_db(
             expected_body_raw.push(ln.clone())
         }
     }
-    for uln in it.unique_lines {
-        for ln in uln.lines() {
+    let derived = sebbuild.poe_export_core.mageblood_derived_indices(it)
+    for i in 0u64..it.unique_lines.len() {
+        if derived.contains(i) { continue }
+        for ln in it.unique_lines[i].lines() {
             expected_body_raw.push(ln.clone())
         }
     }
