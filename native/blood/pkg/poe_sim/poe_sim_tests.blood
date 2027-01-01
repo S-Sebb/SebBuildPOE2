@@ -2612,6 +2612,30 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     assert has_err_substr(e_def_atk.view_of(), "Default weapon attack Dagger Stab must have 0% quality")
     assert has_err_substr(e_def_atk.view_of(), "Default weapon attack Dagger Stab cannot exceed Lv 20")
 
+    // Dagger_Stab.txt:136-220 and Keywords.txt:5548-5559. A tenth
+    // enabled entry is legal only because the attack has no active gem.
+    st_def_atk.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, name: "Test Dagger", base_name: "Honed Dagger", rarity: .Rare },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon2, name: "Test Sword", base_name: "Twilight Longsword", rarity: .Rare },
+    ]
+    st_def_atk.skills[0u64].quality = 0i32
+    st_def_atk.skills[0u64].gem_lv = 20i32
+    for name in ["Shadow Assault", "Blade of Night", "Shroud", "War Banner", "Wind Dancer", "Attrition", "Ghost Dance", "Herald of Thunder", "Intimidate"] {
+        st_def_atk.skills.push(sebbuild.poe_types.EquippedSkill { name: name.clone(), enabled: true, weapon_sets_mask: 1u8, gem_lv: 20i32 })
+    }
+    let at_cap = collect_legality_errors(world, st_def_atk, ws_base, ws_base, spirit_ok, spirit_ok, 0i32, 0i32, stage_end, 1000.0, 0.0)
+    assert !has_err_substr(at_cap.view_of(), "Skill gem slots used")
+    assert !has_err_substr(at_cap.view_of(), "Dagger Stab")
+    st_def_atk.skills[0u64].gem_lv = 19i32
+    st_def_atk.skills[0u64].weapon_sets_mask = 3u8
+    st_def_atk.skills.push(sebbuild.poe_types.EquippedSkill { name: "Berserk", granted_by_item: true, enabled: true, weapon_sets_mask: 1u8 })
+    let invalid = collect_legality_errors(world, st_def_atk, ws_base, ws_base, spirit_ok, spirit_ok, 0i32, 0i32, stage_end, 1000.0, 0.0)
+    assert has_err_substr(invalid.view_of(), "Skill gem slots used (10)")
+    assert has_err_substr(invalid.view_of(), "Berserk has unverified granted_by_item")
+    assert has_err_substr(invalid.view_of(), "Dagger Stab must be Lv 20 at character level 90")
+    assert has_err_substr(invalid.view_of(), "WS2 skill Dagger Stab incompatible")
+    assert !has_err_substr(invalid.view_of(), "WS1 skill Dagger Stab incompatible")
+
     // 4. Atziri's Disdain ES bypass wired into BOTH bare and combat EHP.
     let st_ad = mk_test_state_w14b(90i32)
     st_ad.items = [

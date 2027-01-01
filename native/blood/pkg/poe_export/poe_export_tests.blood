@@ -2288,7 +2288,8 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
         ]
         split_sr.state.skills = [
             sebbuild.poe_types.EquippedSkill {
-                name: "Dagger Stab", gem_lv: 13i32, quality: 0i32,
+                // A stale snapshot must not dictate either weapon group’s level.
+                name: "Dagger Stab", gem_lv: 9i32, quality: 10i32,
                 supports: [], enabled: true, weapon_sets_mask: 3u8, role: "both",
             },
         ]
@@ -2323,6 +2324,7 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
         }
         assert split_xml.contains("label=\"Dagger Stab\" source=\"Default Attack\" slot=\"Weapon 1\" set1=\"true\" set2=\"false\"")
         assert split_xml.contains("label=\"Dagger Stab\" source=\"Default Attack\" slot=\"Weapon 1 Swap\" set1=\"false\" set2=\"true\"")
+        assert std.text.split(split_xml, "level=\"13\" quality=\"0\"").len() == 3u64
         assert split_xml.contains("From Nothing\nDiamond\nItem Level: 53\n")
         assert split_xml.contains("Time-Lost Emerald\nItem Level: 53\n")
         assert !split_xml.contains("Item Level: 80\n")

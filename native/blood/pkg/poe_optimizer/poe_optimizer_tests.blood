@@ -4002,6 +4002,17 @@ test "W25B-04: full-bar primary skill replacement keeps slot count within 9/9 ca
         assert cand_b.skills[t_idx_b].name == "Earthshatter"
         assert cand_b.primary_boss_skill == "Earthshatter"
         assert cand_b.primary_clear_skill == "Cleave"
+
+        // Splitting with an innate attack must keep all nine paid gems.
+        let .Some(ds_id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Dagger Stab") else { assert false; return }
+        let ds = world.gems.skills[ds_id.to_u64()]
+        let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(ds, stg.char_lv)
+        assert resolve_obtainable_skill_level(ds, stg, 1i32, -1i32, -1i32, -1i32) == auto_lv
+        let (cand_c, idx_c, ok_c) = prepare_primary_skill_probe_candidate(
+            world, stg, st_both, ds, true, 1u8, auto_lv, false, false, true, 7i32,
+        )
+        assert ok_c && cand_c.skills[7u64].enabled && cand_c.skills[idx_c].quality == 0i32
+        assert sebbuild.poe_opt_skills_spirit.skill_slots_used(cand_c.skills.view_of()) == 9i32
     }
 }
 

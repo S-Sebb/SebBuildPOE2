@@ -670,6 +670,12 @@ test "pillar 1 unset ring adds +1 skill slot cap" {
     }
     let ctx = StageAuditContext {}
 
+    let innate = sr.clone()
+    innate.state.skills[9u64].name = "Dagger Stab"
+    let f_innate = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(innate, ctx, mut f_innate)
+    assert !has_code(f_innate.view_of(), "SKILL_SLOTS_EXCEEDED")
+
     // Without Unset Ring: 10 > 9 -> SKILL_SLOTS_EXCEEDED
     let f_no_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_1_legality(sr, ctx, mut f_no_ring)
@@ -1021,6 +1027,12 @@ test "round-4 pillar 2 honors Unset Ring extra skill slot for UNSPENT_SPIRIT_CAP
     let f_no_ring = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_2_optimality(sr, ctx, mut f_no_ring)
     assert !has_code(f_no_ring.view_of(), "UNSPENT_SPIRIT_CAPACITY")
+
+    let innate = sr.clone()
+    innate.state.skills[8u64].name = "Dagger Stab"
+    let f_innate = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(innate, ctx, mut f_innate)
+    assert has_code(f_innate.view_of(), "UNSPENT_SPIRIT_CAPACITY")
 
     // With 1 Unset Ring: 9/10 slots -> MUST emit UNSPENT_SPIRIT_CAPACITY.
     sr.state.items.push(sebbuild.poe_types.LiteralItem {
