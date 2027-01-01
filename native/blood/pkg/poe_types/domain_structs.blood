@@ -540,6 +540,7 @@ pub struct TimelineReport {
     pub ward_cost_ok: bool = true,
     pub engage_uses: i32 = 0i32,
     // Paid utility inputs per encounter, independent of weapon-set assignment.
+    pub activated_mask: u64 = 0u64,
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
     pub eviscerate_uses: i32 = 0i32,

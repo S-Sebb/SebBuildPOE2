@@ -202,7 +202,7 @@ pub fn run_sim_command_ex(
                     for c in cases.view_of() {
                         let result = sebbuild.poe_sim.evaluate_pack_replay(world, spec, st_spec, sr.state, c.replay)
                         let tl = if c.replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
-                        measured.observe(c, tl.dps)
+                        measured.observe(c, tl)
                         let ok = c.passes(tl)
                         if !ok && passed {
                             passed = false

@@ -56,11 +56,22 @@ pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport
 pub struct LayoutScores {
     pub clear: f64 = 0.0,
     pub wave: f64 = 0.0,
+    pub clear_mask: u64 = 0u64,
+    pub wave_mask: u64 = 0u64,
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
 }
 
-pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, dps: f64) {
+pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.poe_types.TimelineReport) {
     if c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { return }
-    if c.replay.is_wave() { m.wave = dps; return }
+    if c.replay.is_wave() {
+        m.wave = tl.dps
+        m.wave_mask = tl.activated_mask
+        return
+    }
+    m.clear_mask = m.clear_mask | tl.activated_mask
+    m.manual_seen = m.manual_seen | tl.manual_seen
+    m.manual_repeated = m.manual_repeated | tl.manual_repeated
     let weight = match c.replay.layout {
         .Standard | .Chain => 0.45,
         .Spread => 0.25,
@@ -69,7 +80,7 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, dps: f64) {
         .ToughRare => 0.15,
         _ => 0.0,
     }
-    m.clear = m.clear + weight * dps
+    m.clear = m.clear + weight * tl.dps
 }
 
 pub fn score_measured_layouts(
@@ -101,7 +112,7 @@ priv fn first_sustain_failure(
         let result = evaluate_pack_replay(world, spec, stage, state, replay)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
         reset_mask = tl.shroud_reset_mask
-        measured.observe(c, tl.dps)
+        measured.observe(c, tl)
         if !c.passes(tl) { return .Some(c.failure(tl)) }
     }
     .None

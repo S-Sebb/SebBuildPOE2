@@ -4368,6 +4368,7 @@ pub struct TimelineRunFlags {
     pub hoa_gem_lv: i32 = 20i32,
     pub hoa_quality: f64 = 0.0,
     pub hob_gem_lv: i32 = 20i32,
+    pub hob_radius: f64 = 1.5,
     pub hob_quality: f64 = 0.0,
     pub hob_bleed_mag_inc: f64 = 0.0,
     pub hoc_gem_lv: i32 = 20i32,
@@ -4739,8 +4740,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_move_req = 0.0
         let sup_stationary_req = 0.0
         let sup_zerphi_glory_req: f64 = 0.0
-        let hoc_area = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE)
-        let hoc_more_area = 1.0
+        let herald_area = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE)
+        let herald_more_area = 1.0
         let sup_extra_cd_uses: i32 = 0i32
         let sup_double_cd_uses: bool = false
         let sup_life_rec_pct_per_sec_cd: f64 = 0.0
@@ -4802,8 +4803,8 @@ priv fn scan_timeline_run_flags_for_ws(
                 .Some(sup_id) => {
                     let se = world.gems.supports[sup_id.to_u64()]
                     if sup_id.to_u64() >= world.gems.support_mech.len() || world.gems.support_mech[sup_id.to_u64()].zerphi_glory_req <= 0.0 {
-                        hoc_area = hoc_area + se.inc_aoe
-                        if se.more_aoe > 0.0 { hoc_more_area = hoc_more_area * se.more_aoe }
+                        herald_area = herald_area + se.inc_aoe
+                        if se.more_aoe > 0.0 { herald_more_area = herald_more_area * se.more_aoe }
                     }
                     if se.more_crit_chance > 0.0 && se.more_crit_chance != 1.0 {
                         sup_hoc_crit_more_mult = sup_hoc_crit_more_mult * se.more_crit_chance
@@ -5024,6 +5025,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_hob = true
             rf.hob_gem_lv = eff_lv
             rf.hob_quality = eff_q
+            // Herald_of_Blood.txt:81-92,121-131,395-405. This explosion
+            // uses its own supports and global area, not the primary's.
+            rf.hob_radius = 1.5 * std.f64.sqrt(std.f64.max(0.0, (1.0 + herald_area / 100.0) * herald_more_area))
             rf.hob_supports = sk.supports.clone()
             rf.hob_no_ele_dmg = sup_has_brutality_no_ele
             rf.hob_sup_more_phys_scale = sup_hob_more_phys_scale
@@ -5035,7 +5039,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_hoc = true
             rf.hoc_gem_lv = eff_lv
             rf.hoc_quality = eff_q
-            rf.hoc_radius = (2.0 + 0.02 * eff_q) * std.f64.sqrt(std.f64.max(0.0, (1.0 + hoc_area / 100.0) * hoc_more_area))
+            rf.hoc_radius = (2.0 + 0.02 * eff_q) * std.f64.sqrt(std.f64.max(0.0, (1.0 + herald_area / 100.0) * herald_more_area))
             rf.hoc_supports = sk.supports.clone()
             rf.dw_zerphi_req = sup_zerphi_glory_req
             rf.hoc_crit_inc_pct = sup_hoc_crit_inc_pct
@@ -7520,6 +7524,7 @@ priv fn run_template_timeline_impl(
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
     let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe
     replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
+    replay.hob_radius = rflags.hob_radius
     replay.hoc_radius = rflags.hoc_radius
     // §2.2 excludes Engage from ordinary packs, even with a WS3 primary.
     // The swap flag alone cannot distinguish that case from a same-set action.
@@ -7757,6 +7762,7 @@ priv fn run_template_timeline_impl(
     rep.shade_pack_procs = trep.shade_pack_procs
     rep.shade_pack_damage = trep.shade_pack_damage
     rep.targets_killed = trep.packs_killed
+    rep.activated_mask = trep.activated_mask
     rep.shroud_reset_mask = trep.shroud_reset_mask
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
@@ -12638,6 +12644,16 @@ fn evaluate_with_layout_scores(
     fun_ex.blood_magic_ws2 = (ws2_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
     if stage.min_pob_ehp > 0.0 {
         fun_ex.ehp_ref_override = stage.min_pob_ehp
+    }
+    // Short probes guide search only. Final credit requires witnessed
+    // events on the same layouts that established the measured score.
+    if measured is .Some(m) {
+        clear_mask = m.clear_mask
+        act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask
+        clear_tl.activated_mask = clear_mask
+        exp_tl.activated_mask = m.wave_mask
+        clear_tl.manual_seen = m.manual_seen
+        clear_tl.manual_repeated = m.manual_repeated
     }
     // Only clear actions can demonstrate mapping mobility and reach.
     let clear_fun = translate_act_to_fun_mask(clear_mask)

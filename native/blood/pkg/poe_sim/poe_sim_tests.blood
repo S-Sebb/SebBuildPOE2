@@ -8033,3 +8033,22 @@ test "Final pack gates reject partial and OOM replays, below-floor mana and ordi
     tl.targets_killed = 1i32
     assert !sword[3u64].passes(tl)
 }
+
+test "measured mapping inputs exclude alternate resets, lower levels and wave-only Heralds" {
+    let cases = sustain_cases("chayula_dagger")
+    let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let scores = LayoutScores {}
+    tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOB
+    tl.manual_seen = 32u64
+    tl.manual_repeated = 32u64
+    for c in cases.view_of() {
+        if c.replay.is_wave() || c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { scores.observe(c, tl) }
+    }
+    assert scores.clear_mask == 0u64 && scores.manual_repeated == 0u64
+    assert scores.wave_mask == sebbuild.poe_sim_timeline.ACT_HOB
+    tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOI
+    tl.manual_repeated = 0u64
+    scores.observe(cases[0u64], tl)
+    assert scores.clear_mask == sebbuild.poe_sim_timeline.ACT_HOI
+    assert scores.manual_seen == 32u64 && scores.manual_repeated == 0u64
+}
