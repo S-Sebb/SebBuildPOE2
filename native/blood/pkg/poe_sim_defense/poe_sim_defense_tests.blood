@@ -484,9 +484,15 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     let rw_ex = DefenseExtras { bare_pob: false, runic_ward_max: 600.0 }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, rw_ex) > base_ehp
 
-    // Abyssus lowers Layer B EHP
+    // An unused Rage capacity cannot activate Abyssus.
     let ab_ex = DefenseExtras { bare_pob: false, has_abyssus: true, max_rage: 30.0 }
-    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, ab_ex) < base_ehp
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, ab_ex) == base_ehp
+    ab_ex.combat_rage = 10.0
+    assert effective_abyssus_inc_taken_pct(ws, ab_ex) == 10.0
+    let partial = estimate_combat_ehp_for_ws_full(ws, 82i32, false, ab_ex)
+    assert partial < base_ehp
+    ab_ex.combat_rage = 30.0
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, ab_ex) < partial
 
     // Self-curse / Atziri's Allure / reflected curses lower Layer B EHP
     let sc_ex = DefenseExtras { bare_pob: false, self_cursed: true }

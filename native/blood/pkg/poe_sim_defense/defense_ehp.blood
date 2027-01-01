@@ -415,7 +415,9 @@ priv fn effective_abyssus_inc_taken_pct(
     } else if ex.has_abyssus {
         let per_rage: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE)
         let eff_pr: f64 = if per_rage > 0.0 { per_rage } else { 1.0 }
-        eff_pr * std.f64.max(0.0, ex.max_rage) * 0.5
+        // Abyssus.txt:100–102,135–139 applies per Rage actually held.
+        // combat_rage already includes the timeline's half-peak approximation.
+        eff_pr * std.f64.max(0.0, ex.combat_rage)
     } else {
         0.0
     }
