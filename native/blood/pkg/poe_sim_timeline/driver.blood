@@ -1381,17 +1381,6 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
             }
         }
-        if hit.self_cb_scale > 0.0 && !no_damage {
-            let cb_dmg: f64 = hit.self_cb_scale * eff_n_hits.to_f64() * frac
-            if cb_dmg > 0.0 {
-                if cfg.chaos_inoculation {
-                    st.es_self_dmg_total = st.es_self_dmg_total + cb_dmg
-                    st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - cb_dmg)
-                } else {
-                    extra_sl = extra_sl + cb_dmg
-                }
-            }
-        }
         if inf_self_fire > 0.0 {
             if cfg.chaos_inoculation {
                 st.es_self_dmg_total = st.es_self_dmg_total + inf_self_fire
@@ -1399,6 +1388,18 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 extra_sl = extra_sl + inf_self_fire
             }
+        }
+
+        // Keywords.txt:2409-2420. Only damage to Life consumes existing Corrupted
+        // Blood. Skill costs and newly inflicted stacks cannot trigger that loss.
+        if extra_sl > 0.0 && st.corrupted_blood > 0.0 {
+            let consumed = std.f64.min(extra_sl, st.corrupted_blood)
+            extra_sl = extra_sl + consumed
+            st.corrupted_blood = st.corrupted_blood - consumed
+        }
+        if hit.self_cb_scale > 0.0 && !no_damage && !cfg.chaos_inoculation {
+            st.corrupted_blood = std.f64.min(0.5 * cfg.max_life,
+                st.corrupted_blood + hit.self_cb_scale * eff_n_hits.to_f64() * frac * hit.hit_chance)
         }
 
         // Advance rage before sustain step so Berserk drain sees exact end-of-step rage

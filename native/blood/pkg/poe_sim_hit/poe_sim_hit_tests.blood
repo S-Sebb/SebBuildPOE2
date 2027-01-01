@@ -3796,3 +3796,19 @@ test "w31 combat Invocation spell crit bonus and Shock and Awe buff level" {
     let (lo, hi) = shock_and_awe_flat_light(20i32)
     assert lo == 2.0 && hi == 47.0
 }
+
+test "Attack-only affixes scale with attack damage and do not add spell damage" {
+    // mods_json/Rings.json:3205-3213 (Flaring).
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN, 17.0)
+    sb.add(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX, 29.0)
+    sb.add(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX, 20.0)
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 1000.0, 0u64, sb)
+    let enemy = EnemyDefenseProfile.zero()
+    let atk = build_skill_hit_template(ws, make_attack_skill(150.0, 20.0), make_eq("Test Strike"), [], enemy)
+    let spell = build_skill_hit_template(ws, make_spell_skill(100.0, 200.0, 10.0, 1.0, 40.0), make_eq("Test Nova"), [], enemy)
+    assert atk.b_min[DT_PHYS] == 25.5 && atk.b_max[DT_PHYS] == 43.5
+    assert atk.b_max[DT_COLD] == 30.0
+    assert spell.b_min[DT_PHYS] == 100.0 && spell.b_max[DT_PHYS] == 200.0
+    assert spell.b_max[DT_COLD] == 0.0
+}

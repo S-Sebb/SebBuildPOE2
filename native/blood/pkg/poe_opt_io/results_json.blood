@@ -984,6 +984,9 @@ fn write_skill_into(mut out: std.bytes.Bytes, sk: sebbuild.poe_types.EquippedSki
     write_json_kv_sep(mut out, "enabled", false); write_json_bool(mut out, sk.enabled)
     write_json_kv_sep(mut out, "granted_by_item", false); write_json_bool(mut out, sk.granted_by_item)
     write_json_kv_sep(mut out, "is_ascendancy_granted", false); write_json_bool(mut out, sk.granted_by_asc)
+    if sk.distance_m >= 0.0 {
+        write_json_kv_sep(mut out, "distance_m", false); write_json_f64(mut out, sk.distance_m)
+    }
     if !sk.triggered_by.is_empty() {
         write_json_kv_sep(mut out, "triggered_by", false); write_json_str(mut out, sk.triggered_by)
     }
@@ -1025,7 +1028,8 @@ fn parse_skill(c: std.json.Cursor) -> sebbuild.poe_types.EquippedSkill fails { s
         role: opt_str_or(c, "role", "")?,
         granted_by_item: opt_bool_or(c, "granted_by_item", false)?,
         granted_by_asc: opt_bool_or(c, "is_ascendancy_granted", false)?,
-        triggered_by: opt_str_or(c, "triggered_by", "")?,
+        triggered_by: opt_str_or(c, "triggered_by", opt_str_or(c, "trigger_parent", "")?)?,
+        distance_m: opt_f64_or(c, "distance_m", -1.0)?,
     }
 }
 

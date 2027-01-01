@@ -1404,6 +1404,7 @@ pub struct TimelineState {
     pub mob_bl: f64,
     pub mob_decay: f64,
     pub boss_dmg_acc: f64,
+    pub corrupted_blood: f64 = 0.0,
     pub boss_spawn_t: f64,
     pub boss_decay: f64,
     pub last_pack_kill_t: f64,

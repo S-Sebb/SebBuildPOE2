@@ -190,6 +190,13 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
+    // Conditional passives share their canonical IDs with the raw tree.
+    for i in 886u64..897u64 {
+        push_ex_delta(mut deltas, raw_block, i.to_u16(), i.to_u16())
+    }
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE, sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED, sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER, sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
@@ -1951,6 +1958,7 @@ pub struct SupportFoldMeta {
     pub bleed_chance_pct: f64 = 0.0,
     pub poison_chance_pct: f64 = 0.0,
     pub phys_life_leech_pct: f64 = 0.0,
+    pub silas_hunger: bool = false,
     pub phys_mana_leech_pct: f64 = 0.0,
     pub life_leech_persist_at_full_life: bool = false,
     pub cost_mult: f64 = 1.0,
@@ -2019,6 +2027,10 @@ pub struct SupportFoldMeta {
     pub has_ice_bite2: bool = false,
     // Wave 30C: Second Wind III & Uul-Netol's Embrace support mechanics.
     pub life_recovery_pct_per_sec_cd: f64 = 0.0,
+    pub freeze_phys_dmg_as_armour_break_pct: f64 = 0.0,
+    pub poison_dmg_as_armour_break_pct: f64 = 0.0,
+    pub can_only_damage_low_life: bool = false,
+    pub is_invocation_triggered: bool = false,
     pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
 }
 
@@ -2189,6 +2201,8 @@ priv fn resolve_skill_and_supports_with_proj(
     }
     let sups = Vec.new<sebbuild.poe_types.SupportEffect>()
     let meta = SupportFoldMeta.empty()
+    // Deadly Invocations (29288) applies only to spells invoked by an Invocation.
+    meta.is_invocation_triggered = spec.is_spell && sebbuild.poe_types.norm_key(eq.triggered_by).contains("invocation")
     let is_atk: bool = spec.is_attack
     let is_sp: bool = spec.is_spell && !spec.is_attack
     let is_proj: bool = spec.is_projectile && proj_active
@@ -2200,6 +2214,11 @@ priv fn resolve_skill_and_supports_with_proj(
         }
         // Priority-1 `supports_1.0.1.json`: Atalui's Bloodletting converts 100% mana cost to life
         // and grants 2% of damage as extra physical per 20 life cost, up to 40%.
+        if sn_low == "silas' hunger" && is_atk && eq.triggered_by.is_empty() && is_skill_strike(world, spec) {
+            // supports_1.0.1.json:37260-37276 and Keywords.txt:7172-7188.
+            meta.silas_hunger = true
+            meta.phys_life_leech_pct = meta.phys_life_leech_pct + 30.0
+        }
         if sn_low == "atalui's bloodletting" {
             meta.converts_to_life = true
             meta.atalui_rate = 0.02
@@ -2382,6 +2401,9 @@ priv fn resolve_skill_and_supports_with_proj(
                     if mp.life_recovery_pct_per_sec_cd > 0.0 {
                         meta.life_recovery_pct_per_sec_cd = meta.life_recovery_pct_per_sec_cd + mp.life_recovery_pct_per_sec_cd
                     }
+                    meta.freeze_phys_dmg_as_armour_break_pct = meta.freeze_phys_dmg_as_armour_break_pct + mp.freeze_phys_dmg_as_armour_break_pct
+                    meta.poison_dmg_as_armour_break_pct = meta.poison_dmg_as_armour_break_pct + mp.poison_dmg_as_armour_break_pct
+                    meta.can_only_damage_low_life = meta.can_only_damage_low_life || mp.can_only_damage_low_life
                     if mp.armour_break_pct_of_chaos_dmg > 0.0 {
                         meta.armour_break_pct_of_chaos_dmg = meta.armour_break_pct_of_chaos_dmg + mp.armour_break_pct_of_chaos_dmg
                     }
@@ -2524,6 +2546,8 @@ priv fn build_template_opts(
     }
     let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { effective_dw_dmg_mult(sk_spec) } else { 1.0 }
     let more_as_mult: f64 = effective_more_as_mult(sk_spec)
+    opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
+    opts.is_invocation_triggered = sup_meta.is_invocation_triggered
     opts.is_boss_ctx = is_boss
     opts.is_expedition_ctx = is_exp
     // R26 Chayula 3 #3: General Electric (27875) gates Attack/Cast Speed strictly on Lightning tag.
@@ -3914,6 +3938,8 @@ pub struct TimelineRunFlags {
     pub has_smark: bool = false,
     pub has_cfrenzy: bool = false,
     pub has_charge_reg: bool = false,
+    pub charge_reg_speed_inc: f64 = 0.0,
+    pub charge_reg_interval_s: f64 = 10.0,
     pub has_wind_dancer: bool = false,
     pub has_ghost_dance: bool = false,
     pub has_berserk: bool = false,
@@ -4657,6 +4683,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.cf_random_charge_pct = sup_random_charge_pct
         } else if sn == "charge regulation" {
             rf.has_charge_reg = true
+            // Charge_Regulation.txt:170-298,328-330. GGPK act_int.lua normal quality adds 120 ms per point.
+            rf.charge_reg_speed_inc = (18i32 + (std.num.clamp(eff_lv, 14i32, 40i32) - 13i32) / 4i32).to_f64() / 100.0
+            if !rf.gemling_alt_quality { rf.charge_reg_interval_s = 10.0 + 0.12 * eff_q }
         } else if sn == "wind dancer" {
             rf.has_wind_dancer = true
         } else if sn == "ghost dance" {
@@ -4894,6 +4923,10 @@ priv fn scan_timeline_run_flags(
     rf1.has_amark = rf1.has_amark || rf2.has_amark
     rf1.has_smark = rf1.has_smark || rf2.has_smark
     rf1.has_cfrenzy = rf1.has_cfrenzy || rf2.has_cfrenzy
+    if !rf1.has_charge_reg && rf2.has_charge_reg {
+        rf1.charge_reg_speed_inc = rf2.charge_reg_speed_inc
+        rf1.charge_reg_interval_s = rf2.charge_reg_interval_s
+    }
     rf1.has_charge_reg = rf1.has_charge_reg || rf2.has_charge_reg
     rf1.has_wind_dancer = rf1.has_wind_dancer || rf2.has_wind_dancer
     rf1.has_ghost_dance = rf1.has_ghost_dance || rf2.has_ghost_dance
@@ -5014,7 +5047,11 @@ pub struct StepCtx {
     pub leech_chaos_allowed: bool = false,
     pub has_ice_bite2: bool = false,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
-    pub perforate_drill_mult: f64 = 1.0,
+    pub charge_reg_speed_inc: f64 = 0.0,
+    pub ab_frozen_phys_pct: f64 = 0.0,
+    pub ab_poison_pct: f64 = 0.0,
+    pub boss_max_hp: f64 = 0.0,
+    pub silas_cb_per_hit: f64 = 0.0,
 }
 
 priv fn eval_step_with_ctx(
@@ -5061,8 +5098,10 @@ priv fn eval_step_with_ctx(
     dyn_st.is_empowered = (st.util.empowered_left > 0i32) || (st.util.wc_chaos_empowered_left > 0i32)
     // Audit A #13: Resolved Berserk Rage effect from gem level & quality (never hardcoded 1.30).
     dyn_st.rage_effect_mult = ctx.base_rage_eff_mult * (if ctx.has_berserk { ctx.berserk_rage_eff_mult } else { 1.0 })
+    dyn_st.vampiric_boost = ctx.silas_cb_per_hit > 0.0
     dyn_st.frenzy_charges = st.frenzy
-    dyn_st.charge_reg_speed_inc = if ctx.has_charge_reg && st.frenzy > 0i32 { 0.14 } else { 0.0 }
+    dyn_st.charge_reg_speed_inc = if ctx.has_charge_reg && st.frenzy > 0i32 { ctx.charge_reg_speed_inc } else { 0.0 }
+    dyn_st.enemy_armour_reduction_flat = dyn_st.enemy_armour_reduction_flat + st.armour_break_acc
     dyn_st.wither_stacks = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
     dyn_st.archon_active = archon_on
     dyn_st.war_banner_active = banner_on
@@ -5077,7 +5116,12 @@ priv fn eval_step_with_ctx(
     // Heavy Frost (4959) checks active frozen status at timestamp `t` (never unconditional).
     dyn_st.enemy_frozen = sebbuild.poe_sim_timeline.is_enemy_frozen(st, t)
     dyn_st.enemy_cursed = ctx.has_curse_skill
-    dyn_st.enemy_low_life = ctx.is_boss && t >= 0.65 * ctx.dur_s
+    // Keywords.txt:425-426. Use the current target, including after a respawn.
+    dyn_st.enemy_low_life = if ctx.is_boss {
+        ctx.boss_max_hp > 0.0 && st.boss_dmg_acc >= 0.65 * ctx.boss_max_hp
+    } else {
+        st.cur_target_max_life > 0.0 && st.mob_hp <= 0.35 * st.cur_target_max_life
+    }
     // Killer Instinct (56453) explicit life state:
     // - CI: Life is always 1/1 -> self_full_life = true (100% Full Life uptime).
     // - Blood Magic: actively spending Life on every skill -> self_full_life = false (0% Full Life uptime).
@@ -5161,6 +5205,12 @@ priv fn eval_step_with_ctx(
 
     // Apply all dynamic modifiers once inside `evaluate_template_hit_detailed` so shock,
     // wither, armour break, and curses are never double-applied via `evaluate_step_hit`.
+    // Shock_and_Awe.txt:49-53,108-243. The flat bonus lasts only while the buff is active.
+    if st.util.has_saa && t < st.util.saa_until && ctx.tpl.is_attack {
+        let (lo, hi) = sebbuild.poe_sim_hit.shock_and_awe_flat_light(st.util.saa_gem_lv)
+        dyn_st.bonus_flat_light_min = dyn_st.bonus_flat_light_min + lo
+        dyn_st.bonus_flat_light_max = dyn_st.bonus_flat_light_max + hi
+    }
     let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(ctx.tpl, dyn_st)
     let hb = hit_res.breakdown
 
@@ -5170,16 +5220,14 @@ priv fn eval_step_with_ctx(
     let seq_strikes: i32 = if ctx.has_shadow_assault { 2i32 } else { 1i32 }
     // Worldcutter Blood Ground / Sandstorm are modeled as real timeline secondary events
     // via `UtilitySkillState.wc_blood_ground_dps` / `wc_sandstorm_hit_dmg` (no flat 1.25x hack).
-    // R26 MAA 3 #1: Perforate final-strike drill adds 3 ticks (0.15s interval) across the 3-strike combo.
-    let skill_mult: f64 = ctx.perforate_drill_mult
-    let post_p: f64 = hb.post_mit[0u64] * skill_mult
-    let post_f: f64 = hb.post_mit[1u64] * skill_mult
-    let post_c: f64 = hb.post_mit[2u64] * skill_mult
-    let post_l: f64 = hb.post_mit[3u64] * skill_mult
-    let post_ch: f64 = hb.post_mit[4u64] * skill_mult
-    let pre_p: f64 = hb.pre_mit[0u64] * skill_mult
-    let pre_f: f64 = hb.pre_mit[1u64] * skill_mult
-    let pre_ch: f64 = hb.pre_mit[4u64] * skill_mult
+    let post_p: f64 = hb.post_mit[0u64]
+    let post_f: f64 = hb.post_mit[1u64]
+    let post_c: f64 = hb.post_mit[2u64]
+    let post_l: f64 = hb.post_mit[3u64]
+    let post_ch: f64 = hb.post_mit[4u64]
+    let pre_p: f64 = hb.pre_mit[0u64]
+    let pre_f: f64 = hb.pre_mit[1u64]
+    let pre_ch: f64 = hb.pre_mit[4u64]
 
     let out = sebbuild.poe_sim_timeline.HitEvalOutput.simple_phys(
         std.f64.max(0.05, hb.attack_time_s),
@@ -5266,6 +5314,9 @@ priv fn eval_step_with_ctx(
     out.ab_frz_pct = ctx.ab_frz_pct
     out.ab_elec_pct = ctx.ab_elec_pct
     out.ab_chaos_pct = ctx.ab_chaos_pct
+    out.self_cb_scale = ctx.silas_cb_per_hit
+    out.ab_frozen_phys_pct = ctx.ab_frozen_phys_pct
+    out.ab_poison_pct = ctx.ab_poison_pct
     out.cannot_break_armour = ctx.cannot_break_armour
     out.can_electrocute = ctx.can_electrocute
     out.shock_on_electrocute = ctx.shock_on_electrocute
@@ -5552,6 +5603,7 @@ priv fn build_utility_state(
     }
     if rf.has_saa {
         u.has_saa = true
+        u.saa_gem_lv = rf.saa_gem_lv
         u.saa_mana = rf.saa_mana
         u.saa_dur_s = if rf.saa_dur_s > 0.0 { rf.saa_dur_s } else { 10.0 }
         u.saa_cd_s = rf.saa_cd_s
@@ -6262,13 +6314,6 @@ priv fn run_template_timeline_impl(
     } else {
         1.0
     }
-    if is_perforate && !rflags.no_dot && !sup_meta.cannot_bleed {
-        sess_cfg.ail_cfg.bleed_chance = 1.0
-        // Drill inflicts guaranteed Bleeding at 400% more magnitude (5.0x) off drill AD%.
-        // Divide by `perf_drill_mult` because `eval_step_with_ctx` scales `pre_p` by `skill_mult`.
-        let drill_bleed_mag: f64 = (5.0 * perf_drill_ratio) / std.f64.max(1.0, perf_drill_mult)
-        sess_cfg.ail_cfg.bleed_mag_mult = sess_cfg.ail_cfg.bleed_mag_mult * drill_bleed_mag
-    }
     let moves_while_using: bool = effective_moves_while_using(sk_spec)
     let ci_base: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm_base: bool = sess_cfg.blood_magic != 0i32
@@ -6276,6 +6321,7 @@ priv fn run_template_timeline_impl(
         || sess_cfg.life_cfg.leech_pct > 0.0
         || (!tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT) > 0.0)
     let base_dyn = sebbuild.poe_sim_hit.HitDynState.default()
+    base_dyn.vampiric_boost = sup_meta.silas_hunger
     base_dyn.stationary_s = 0.0
     base_dyn.is_moving = moves_while_using
     base_dyn.surrounded = assume_surrounded
@@ -6630,7 +6676,11 @@ priv fn run_template_timeline_impl(
         leech_chaos_allowed: leech_chaos_tl,
         has_ice_bite2: sup_meta.has_ice_bite2,
         inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
-        perforate_drill_mult: perf_drill_mult,
+        boss_max_hp: std.f64.max(1000.0, boss_hp),
+        silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },
+        charge_reg_speed_inc: rflags.charge_reg_speed_inc,
+        ab_frozen_phys_pct: sup_meta.freeze_phys_dmg_as_armour_break_pct,
+        ab_poison_pct: sup_meta.poison_dmg_as_armour_break_pct,
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {
@@ -6758,6 +6808,14 @@ priv fn run_template_timeline_impl(
         util.skewer_stun_buildup_mult = std.f64.max(0.0, rflags.skewer_stun_buildup_mult) / boss_stun_per_dmg
     }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        charge_duration_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CHARGE_DURATION_INC),
+        armour_break_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_DUR_INC),
+        charge_reg_interval_s: rflags.charge_reg_interval_s,
+        perforate_drill_ratio: if rflags.no_dot || sup_meta.cannot_bleed { 0.0 } else { perf_drill_ratio },
+        perforate_drill_hit_ratio: perf_drill_mult - 1.0,
+        mana_cost_eff_base_denom: tpl.mana_cost_eff_denom,
+        mana_regen_not_low_bonus_s: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_NOT_LOW_BONUS_S),
+        mana_cost_eff_low_mana_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_COST_EFF_LOW_MANA),
         scenario: scenario,
         dur_s: dur_s,
         is_campaign: rflags.is_campaign,
@@ -7781,7 +7839,11 @@ priv fn populate_utility_own_hits(
                 saa_opts.skill_conv = saa_sc
                 let ws_saa = apply_support_meta_to_ws_stats(ws_stats, saa_meta)
                 let saa_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_saa, saa_spec, saa_eq_eff, saa_sups.view_of(), enemy, saa_opts)
-                let saa_hb = sebbuild.poe_sim_hit.evaluate_template_hit(saa_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+                let saa_dyn = sebbuild.poe_sim_hit.HitDynState.default()
+                let (lo, hi) = sebbuild.poe_sim_hit.shock_and_awe_flat_light(saa_lv)
+                saa_dyn.bonus_flat_light_min = lo
+                saa_dyn.bonus_flat_light_max = hi
+                let saa_hb = sebbuild.poe_sim_hit.evaluate_template_hit(saa_tpl, saa_dyn)
                 rf.saa_bolt_dmg = std.f64.max(0.0, saa_hb.total_post_mit)
             },
             .None => {},
@@ -8082,6 +8144,7 @@ priv fn compute_build_spirit(
         let sk_low = sebbuild.poe_types.norm_key(sk.name)
         let is_blasphemy: bool = sk_low == "blasphemy"
         let is_meta_trig: bool = sk_low == "cast on critical" || sk_low == "cast on elemental ailment"
+        let is_meta_skill: bool = is_meta_trig
         let is_curse: bool = role == "curse"
         let is_herald_sk: bool = role == "herald" || sk_low.starts_with("herald of ")
         let is_spirit_sk: bool = role == "spirit" || role == "herald" || role == "banner" || is_blasphemy || is_meta_trig
@@ -8097,6 +8160,7 @@ priv fn compute_build_spirit(
             .Some(sid) => {
                 let sdef = world.gems.skills[sid.to_u64()]
                 sdef_opt = .Some(sdef.clone())
+                is_meta_skill = sdef.is_meta
                 if sdef.is_curse { is_curse = true }
                 if sdef.is_herald { is_herald_sk = true }
                 match totem_type_idx {
@@ -8194,7 +8258,9 @@ priv fn compute_build_spirit(
             base_spirit: if is_curse && !is_spirit_sk { 0.0 } else { base_sp },
             extra_spirit: extra_sp,
             res_mult: res_mult,
-            inc_eff: if is_herald_sk { herald_res_eff } else { 0.0 },
+            // Efficient Inscriptions (42245) affects the reserving Meta skill only.
+            inc_eff: (if is_herald_sk { herald_res_eff } else { 0.0 })
+                + (if is_meta_skill { ws_stats.stats.get(sebbuild.poe_types.STAT_META_SKILL_RES_EFF) } else { 0.0 }),
             quality: sk.quality.to_f64(),
             quality_res_eff_per_q: q_res_eff,
             is_persistent: is_spirit_sk,
@@ -8244,13 +8310,16 @@ priv fn compute_build_spirit(
     let has_solid_plan: bool = has_allocated_node_for_ws(state, ws, 15044i32)
     let buff_res_eff_pct: f64 = std.f64.floor(std.f64.max(0.0, ws_stats.max_life) / 100.0) * buff_res_eff_per_100
     let lmtg: bool = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_LEAD_ME_THROUGH_GRACE) != 0u64
+    // Idolatry (56489) counts only Idols on this weapon set.
     let res_eff: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SPIRIT_RES_EFF)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_RES_EFF_PER_IDOL) * ws_stats.stats.get(sebbuild.poe_sim_stats.EX_SOCKETED_IDOL_COUNT)
     let spirit_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SPIRIT_PCT)
 
     let camp_sp_raw: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_CAMPAIGN_SPIRIT)
     let camp_sp: i32 = if camp_sp_raw > 0.0 { camp_sp_raw.to_i32() } else { cr.spirit }
 
-    let tree_flat_spirit: f64 = 0.0
+    // Reuse resolved Beidat's Will (46644) and Sacred Flow (16204) before capacity multipliers.
+    let tree_flat_spirit: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_DERIVED_PASSIVE_SPIRIT)
     for sd in tree_deltas {
         if sd.id == sebbuild.poe_types.STAT_SPIRIT {
             tree_flat_spirit = tree_flat_spirit + sd.val
@@ -11200,6 +11269,8 @@ pub fn evaluate_build_state(
     let boss_sc_up: f64 = 0.0
     let clear_sc_up: f64 = 0.0
     let exp_sc_up: f64 = 0.0
+    let hit_ws1 = false
+    let hit_ws2 = false
     let sc_up_ws1: f64 = 0.0
     let sc_up_ws2: f64 = 0.0
     let db_up_ws1: f64 = -1.0
@@ -11283,11 +11354,13 @@ pub fn evaluate_build_state(
             act_mask = act_mask | m
             boss_sc_up = sc_b
             if b_ws == 1u8 {
+                hit_ws1 = hit_ws1 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_b)
                 if db_b > db_up_ws1 { db_up_ws1 = db_b }
                 if drb_b > drb_up_ws1 { drb_up_ws1 = drb_b }
                 if mr_b > max_rage_ws1 { max_rage_ws1 = mr_b }
             } else if b_ws == 2u8 {
+                hit_ws2 = hit_ws2 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_b)
                 if db_b > db_up_ws2 { db_up_ws2 = db_b }
                 if drb_b > drb_up_ws2 { drb_up_ws2 = drb_b }
@@ -11370,11 +11443,13 @@ pub fn evaluate_build_state(
             act_mask = act_mask | m_c
             clear_sc_up = sc_c
             if c_ws == 1u8 {
+                hit_ws1 = hit_ws1 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_c)
                 if db_c > db_up_ws1 { db_up_ws1 = db_c }
                 if drb_c > drb_up_ws1 { drb_up_ws1 = drb_c }
                 if mr_c > max_rage_ws1 { max_rage_ws1 = mr_c }
             } else if c_ws == 2u8 {
+                hit_ws2 = hit_ws2 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_c)
                 if db_c > db_up_ws2 { db_up_ws2 = db_c }
                 if drb_c > drb_up_ws2 { drb_up_ws2 = drb_c }
@@ -11435,6 +11510,9 @@ pub fn evaluate_build_state(
     let ex2_bare = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, true)
     let ex1_cbt = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags_ws1, false, false)
     let ex2_cbt = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, false)
+    // Sustained combat approximation: at least one damaging hit per four seconds.
+    ex1_cbt.hit_enemy_recently = hit_ws1
+    ex2_cbt.hit_enemy_recently = hit_ws2
     ex1_cbt.self_curse_uptime = sc_up_ws1
     ex2_cbt.self_curse_uptime = sc_up_ws2
     ex1_cbt.defiance_banner_uptime = db_up_ws1

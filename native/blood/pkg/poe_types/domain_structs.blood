@@ -334,6 +334,7 @@ pub struct EquippedSkill {
     pub granted_by_item: bool = false,
     pub granted_by_asc: bool = false,
     pub triggered_by: str = "",
+    pub distance_m: f64 = -1.0,
 }
 
 pub struct JewelRecord {

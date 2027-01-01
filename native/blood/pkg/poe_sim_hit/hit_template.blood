@@ -1451,6 +1451,8 @@ pub fn build_skill_hit_template_with_opts(
     // full bonus within 1.0m, scaling linearly down to 0% at 3.5m or further.
     let cc_dist_m: f64 = if opts.melee_engagement_dist_m >= 0.0 {
         opts.melee_engagement_dist_m
+    } else if eq.distance_m >= 0.0 {
+        eq.distance_m
     } else if skill.is_aoe && !opts.is_strike_skill {
         2.0
     } else {
@@ -1647,16 +1649,16 @@ pub fn build_skill_hit_template_with_opts(
     let b_min: [f64; 5] = [0.0; 5]
     let b_max: [f64; 5] = [0.0; 5]
     if skill.is_attack {
-        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + row.flat_min) * ad_scale
-        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + row.flat_max) * ad_scale
-        b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN)) * ad_scale
-        b_max[DT_FIRE] = (ws_stats.weapon_max[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX)) * ad_scale
-        b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN)) * ad_scale
-        b_max[DT_COLD] = (ws_stats.weapon_max[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX)) * ad_scale
-        b_min[DT_LIGHT] = (ws_stats.weapon_min[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN)) * ad_scale
-        b_max[DT_LIGHT] = (ws_stats.weapon_max[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX)) * ad_scale
-        b_min[DT_CHAOS] = (ws_stats.weapon_min[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN)) * ad_scale
-        b_max[DT_CHAOS] = (ws_stats.weapon_max[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX)) * ad_scale
+        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + row.flat_min) * ad_scale
+        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + row.flat_max) * ad_scale
+        b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN)) * ad_scale
+        b_max[DT_FIRE] = (ws_stats.weapon_max[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX)) * ad_scale
+        b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN)) * ad_scale
+        b_max[DT_COLD] = (ws_stats.weapon_max[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX)) * ad_scale
+        b_min[DT_LIGHT] = (ws_stats.weapon_min[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN)) * ad_scale
+        b_max[DT_LIGHT] = (ws_stats.weapon_max[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX)) * ad_scale
+        b_min[DT_CHAOS] = (ws_stats.weapon_min[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MIN)) * ad_scale
+        b_max[DT_CHAOS] = (ws_stats.weapon_max[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MAX)) * ad_scale
     } else {
         // Spells scale from gem row flat damage + global flat added damage (default Physical if unsplit).
         b_min[DT_PHYS] = row.flat_min + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN)

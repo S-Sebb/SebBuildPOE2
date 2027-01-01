@@ -759,6 +759,11 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         // 7. Breachlord's Rift (PoE2 1.0.1): applies Fully Broken Armour to BOTH Cold & Lightning
         //    AND only breaks Armour on Electrocute when the skill can actually Electrocute.
         let ws_lt = ws_base.clone()
+        // Isolate elemental hits. Even a partial Armour Break affects flat Physical damage on gear.
+        ws_lt.stats.set(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN, 0.0)
+        ws_lt.stats.set(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX, 0.0)
+        ws_lt.stats.set(sebbuild.poe_types.STAT_GLOB_PHYS_MIN, 0.0)
+        ws_lt.stats.set(sebbuild.poe_types.STAT_GLOB_PHYS_MAX, 0.0)
         ws_lt.weapon_min[0u64] = 0.0
         ws_lt.weapon_max[0u64] = 0.0
         ws_lt.weapon_min[2u64] = 0.0
@@ -7415,5 +7420,35 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     )
     assert sk_fired
     assert st_sk_tl.armour_broken_until > 0.0
+    }
+}
+
+test "Spirit legality uses derived passive capacity, Meta-only and per-Idol efficiency" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let (_, cr) = collect_campaign_deltas(st, mk_test_stage_w14b(90i32, true))
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cast on Critical", role: "meta", quality: 0i32 },
+            sebbuild.poe_types.EquippedSkill { name: "Ghost Dance", role: "spirit", quality: 0i32 },
+        ]
+        let ws = mk_test_ws_stats_w14b()
+        let flags = TreeExtraFlags.empty()
+        let (_, _, silas) = resolve_skill_and_supports(world, sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter", supports: ["Silas' Hunger"],
+        }, true)
+        assert silas.silas_hunger && silas.phys_life_leech_pct == 30.0
+        let base = compute_build_spirit(world, st, 1u8, ws, flags, [], [], cr)
+        ws.stats.set(sebbuild.poe_sim_stats.EX_DERIVED_PASSIVE_SPIRIT, 80.0)
+        ws.stats.set(sebbuild.poe_types.STAT_META_SKILL_RES_EFF, 20.0)
+        let meta = compute_build_spirit(world, st, 1u8, ws, flags, [], [], cr)
+        assert meta.total_capacity == base.total_capacity + 80i32
+        assert meta.entries.len() == 2u64
+        assert meta.entries[0u64].reserved_spirit < base.entries[0u64].reserved_spirit
+        assert meta.entries[1u64].reserved_spirit == base.entries[1u64].reserved_spirit
+        ws.stats.set(sebbuild.poe_types.STAT_RES_EFF_PER_IDOL, 2.0)
+        ws.stats.set(sebbuild.poe_sim_stats.EX_SOCKETED_IDOL_COUNT, 3.0)
+        let idols = compute_build_spirit(world, st, 1u8, ws, flags, [], [], cr)
+        assert idols.entries[1u64].reserved_spirit < meta.entries[1u64].reserved_spirit
     }
 }

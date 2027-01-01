@@ -854,6 +854,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
+    // Farrul's Rune of the Hunt, augments_1.0.json:5462-5478.
+    if std.text.ends_with(s, "% increased attack damage against rare or unique enemies") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE, v0))
+        return ops
+    }
+
     // 2. Added flat damage: "Adds X to Y <type> Damage [to Attacks]"
     if std.text.starts_with(s, "adds ") && nums.len() >= 2u64 && std.text.contains(s, " damage") {
         let vmin: f64 = nums[0]
@@ -1482,7 +1488,8 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
             ops.push(ModOp.global(sebbuild.poe_types.STAT_CHAOS_GEM_LV, v0))
         } else if std.text.contains(s, "physical") {
             ops.push(ModOp.global(sebbuild.poe_types.STAT_PHYSICAL_GEM_LV, v0))
-        } else if std.text.contains(s, "skill gems") {
+        } else if std.text.contains(s, "skill gems") || std.text.ends_with(s, "to level of all skills") {
+            // UpgradedCorrupted GlobalSkillGemLevel, special_mods_1.0.json:17130-17143.
             ops.push(ModOp.global(sebbuild.poe_types.STAT_ALL_GEM_LV, v0))
         }
         return ops
