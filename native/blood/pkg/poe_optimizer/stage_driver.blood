@@ -12643,7 +12643,7 @@ fn independent_reference(
     if benchmark.samples == 1i32 && keys.len() == 1u64 && keys[0u64] == final_key {
         return sebbuild.poe_types.DamageBenchmark {}
     }
-    benchmark.clone()
+    benchmark
 }
 
 // G-FUN-01: compare complete same-stage alternatives before comfort selection.
@@ -13344,7 +13344,7 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + finalists.len()
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
-    let benchmark = pool.benchmark.clone()
+    let benchmark = pool.benchmark
     let measured_winner = cur_st.clone()
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
     if pool.qualified {
@@ -14125,7 +14125,7 @@ priv fn optimize_stage_from_seed(
             mut discrete_audit_ok, mut discrete_settled,
         )
     }
-    let short_floor = stage.damage_benchmark.clone()
+    let short_floor = stage.damage_benchmark
     let short = out_res.clone()
     stage.damage_benchmark = .None
     out_res = measure_or_reuse(world, spec, stage, out_st, short, pool)
