@@ -882,16 +882,23 @@ priv fn weapon_ws_selector(items: [sebbuild.poe_types.LiteralItem], eff_ws: u8) 
 
 // Canonical active-weapon-set equipment resolver: shared non-weapon slots are always
 // included; when `ws` has no weapon/offhand equipped, fall back to WS1 weapons/offhands.
-pub fn active_items_for_ws(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> Vec<sebbuild.poe_types.LiteralItem> {
+pub fn active_item_indices_for_ws(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> Vec<u64> {
     let eff_ws: u8 = if ws == 2u8 { 2u8 } else if ws == 3u8 { 3u8 } else { 1u8 }
     let weapon_ws_sel: u8 = weapon_ws_selector(items, eff_ws)
-    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let out = Vec.with_capacity<u64>(items.len())
     for i in 0u64..items.len() {
         let slot = items[i].slot
         if !is_any_ws_slot(slot) || is_slot_weapon_for_ws(slot, weapon_ws_sel) {
-            out.push(items[i].clone())
+            out.push(i)
         }
     }
+    out
+}
+
+pub fn active_items_for_ws(items: [sebbuild.poe_types.LiteralItem], ws: u8) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let indices = active_item_indices_for_ws(items, ws)
+    let out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(indices.len())
+    for i in indices.view_of() { out.push(items[i].clone()) }
     out
 }
 

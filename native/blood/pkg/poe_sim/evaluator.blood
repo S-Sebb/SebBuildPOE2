@@ -1507,8 +1507,9 @@ pub fn collect_unique_primitives(
 ) -> UniquePrimBundle {
     let prims = Vec.new<sebbuild.poe_uniques.EquippedPrimitive>()
     let necromantic_talisman = is_necromantic_talisman_active(state, ws)
-    let active_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
-    for it in active_its.view_of() {
+    let active_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for item_idx in active_its.view_of() {
+        let it = state.items[item_idx]
         if it.rarity != .Unique {
             continue
         }
@@ -2906,8 +2907,9 @@ priv fn build_template_opts(
     }
 
     let nt_active: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
-    let active_tpl_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
-    for it in active_tpl_its.view_of() {
+    let active_tpl_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for item_idx in active_tpl_its.view_of() {
+        let it = state.items[item_idx]
         if nt_active && it.slot == .Amulet {
             continue
         }
@@ -4754,8 +4756,9 @@ priv fn scan_timeline_run_flags_for_ws(
     let has_imp_src: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES) > 0.0
     let has_sword_eq: bool = false
     let has_dagger_eq: bool = false
-    let active_rf_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
-    for it in active_rf_its.view_of() {
+    let active_rf_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for item_idx in active_rf_its.view_of() {
+        let it = state.items[item_idx]
         if it.name == "Blood Price" {
             has_bp = true
         }
@@ -9093,8 +9096,9 @@ priv fn build_defense_extras_for_ws(
         )
     }
     let has_mf_eq: bool = false
-    let active_def_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
-    for it in active_def_its.view_of() {
+    let active_def_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for item_idx in active_def_its.view_of() {
+        let it = state.items[item_idx]
         if it.slot == .ManaFlask1 && !it.base_name.is_empty() {
             has_mf_eq = true
         }
@@ -9345,8 +9349,9 @@ priv fn compute_build_spirit(
     let body_es: f64 = 0.0
     let buff_res_eff_per_100: f64 = 0.0
     let nt_active_sp: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
-    let active_sp_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
-    for it in active_sp_its.view_of() {
+    let active_sp_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for item_idx in active_sp_its.view_of() {
+        let it = state.items[item_idx]
         // Necromantic Talisman (39935): amulet bonuses apply to Minions instead of the player.
         if nt_active_sp && it.slot == .Amulet {
             continue
@@ -11022,8 +11027,9 @@ priv fn count_zero_margin_attrs_for_ws(
     let weap_mult: f64 = (if gb { 3.0 } else { 1.0 }) * (if has_mm { 0.80 } else { 1.0 })
     let vertex_equip: bool = false
     let vertex_gems: bool = false
-    let active_its = sebbuild.poe_sim_stats.active_items_for_ws(state.items.view_of(), ws)
-    for it in active_its.view_of() {
+    let active_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for item_idx in active_its.view_of() {
+        let it = state.items[item_idx]
         for sd in it.global_stats.view_of() {
             if sd.id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ && sd.val > 0.0 {
                 vertex_equip = true
@@ -11037,7 +11043,8 @@ priv fn count_zero_margin_attrs_for_ws(
     let req_d: i32 = 0i32
     let req_i: i32 = 0i32
     if !vertex_equip {
-        for it in active_its.view_of() {
+        for item_idx in active_its.view_of() {
+            let it = state.items[item_idx]
             let cls = match world.items.find_base(it.base_name) {
                 .Some(bid) => world.items.bases[bid.to_u64()].item_class,
                 .None => "",

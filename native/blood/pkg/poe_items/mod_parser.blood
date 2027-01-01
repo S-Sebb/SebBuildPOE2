@@ -1686,6 +1686,10 @@ pub fn parse_mod_line_tuples(line: str, is_weapon: bool, is_armour: bool) -> Vec
 }
 
 priv fn buff_spirit_res_eff_per_100_life_from_line(raw: str) -> f64 {
+    // Both "buff" and "maximum life" are required. HTML stripping and
+    // norm_key cannot introduce either consonant, even for split tags.
+    if !std.text.contains(raw, "b") && !std.text.contains(raw, "B") { return 0.0 }
+    if !std.text.contains(raw, "x") && !std.text.contains(raw, "X") { return 0.0 }
     let sum: f64 = 0.0
     for sub in split_mod_lines(clean_mod_html(raw)) {
         let s = sebbuild.poe_types.norm_key(sub)
