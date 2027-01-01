@@ -58,3 +58,17 @@ test "one path stays with its clear attack until the last stage" {
     let kept = keep_paths([ProgressionPath {}], runs.view_of())
     assert kept.len() == 3u64 && kept[0u64].value == 12.0 && kept[2u64].keeps_clear
 }
+
+priv fn with_passives(move nodes: Vec<i32>) -> StageOptOutcome {
+    let o = path_run(0u64, 1.0, true, "sword").outcome
+    o.stage_result.state.shared_nodes = nodes
+    o
+}
+
+test "a path pays a little for each passive it refunds and buys again" {
+    let a = with_passives([1i32, 2i32])
+    let b = with_passives([1i32])
+    assert rebought_passives([a.clone(), b.clone(), with_passives([1i32, 2i32, 3i32])]) == 1u64
+    assert rebought_passives([a.clone(), a.clone(), with_passives([1i32, 3i32])]) == 0u64
+    assert rebought_passives([b, with_passives([2i32])]) == 0u64
+}

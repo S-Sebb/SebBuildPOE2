@@ -377,6 +377,8 @@ fn filter_stages(
 
 // Independent progressions kept side by side.
 priv const PATH_WIDTH: u64 = 3u64
+// In log damage for each passive refunded and bought again.
+priv const REBUY_COST: f64 = 0.004
 
 // One complete run of consecutive stages. Respec limits and carried gear
 // only ever refer to the stage before it on the same path.
@@ -535,6 +537,23 @@ priv fn can_keep_clear(stage: sebbuild.poe_types.StageSpec, path: ProgressionPat
         stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }
 
+// Passives of the last stage that an earlier one had and the stage between
+// had given up. The player pays to refund them and then buys them again.
+priv fn rebought_passives(outcomes: [StageOptOutcome]) -> u64 {
+    if outcomes.len() < 3u64 { return 0u64 }
+    let last = outcomes[outcomes.len() - 1u64].stage_result.state
+    let before = outcomes[outcomes.len() - 2u64].stage_result.state
+    let count = 0u64
+    for id in last.shared_nodes.view_of() {
+        if before.shared_nodes.contains(id) { continue }
+        let had = for i in 0u64..(outcomes.len() - 2u64) {
+            if outcomes[i].stage_result.state.shared_nodes.contains(id) { break true }
+        } else { false }
+        if had { count += 1u64 }
+    }
+    count
+}
+
 // Keep the best path, then the best ones with different equipment. Near
 // copies of the leader would only repeat its next stage.
 fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath> {
@@ -546,6 +565,7 @@ fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath>
         p.alternatives = r.alternatives.clone()
         // An illegal stage never beats a legal one, whatever its damage.
         p.value = p.value + (if sim.legal { sim.objective } else { -1000.0 })
+        p.value = p.value - REBUY_COST * rebought_passives(p.outcomes.view_of()).to_f64()
         p.keeps_clear = r.start == .KeepClear && sim.legal
         all.push(p)
     }
