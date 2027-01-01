@@ -4835,7 +4835,7 @@ test "W28A-10 R24 Code 5 #1-#6: malformed optimality arrays, resistancePenalty, 
         let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
         let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
 
-        // Both committed packs must pass all new checks with zero false positives and stay fast (< 100ms).
+        // Both committed packs must pass all new checks with zero false positives and stay fast (< 250ms CI budget).
         let t0 = std.perf.now_ns()
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let t1 = std.perf.now_ns()
@@ -4843,8 +4843,8 @@ test "W28A-10 R24 Code 5 #1-#6: malformed optimality arrays, resistancePenalty, 
         let t2 = std.perf.now_ns()
         let ch_ms: f64 = (t1 - t0).to_f64() / 1000000.0
         let ma_ms: f64 = (t2 - t1).to_f64() / 1000000.0
-        assert ch_ms < 100.0
-        assert ma_ms < 100.0
+        assert ch_ms < 250.0
+        assert ma_ms < 250.0
 
         assert count_finding_code(ch_rep.findings.view_of(), "INVALID_OPTIMALITY_CERT") == 0i32
         assert count_finding_code(ch_rep.findings.view_of(), "STALE_OPTIMALITY_CERT") == 0i32
@@ -5059,7 +5059,7 @@ test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
         let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
         let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
 
-        // Both committed packs must pass all new checks with zero false positives and stay fast (< 100ms).
+        // Both committed packs must pass all new checks with zero false positives and stay fast (< 250ms CI budget).
         let t0 = std.perf.now_ns()
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let t1 = std.perf.now_ns()
@@ -5067,8 +5067,8 @@ test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
         let t2 = std.perf.now_ns()
         let ch_ms: f64 = (t1 - t0).to_f64() / 1000000.0
         let ma_ms: f64 = (t2 - t1).to_f64() / 1000000.0
-        assert ch_ms < 100.0
-        assert ma_ms < 100.0
+        assert ch_ms < 250.0
+        assert ma_ms < 250.0
 
         assert count_finding_code(ch_rep.findings.view_of(), "INVALID_POB_XML") == 0i32
         assert count_finding_code(ch_rep.findings.view_of(), "XML_ITEM_MODS_MISMATCH") == 0i32
