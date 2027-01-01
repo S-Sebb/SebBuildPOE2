@@ -1630,8 +1630,9 @@ fn line_grants_frenzy_charge(line: str) -> bool {
     if low.contains("cannot gain") || low.contains("instead of frenzy") {
         return false
     }
-    (low.contains("gain") && low.contains("frenzy charge"))
-        || low.contains("grants a frenzy charge")
+    // uniques_1.0.json:2125 grants Daresso's Dance, consuming a charge.
+    low.contains("gain a frenzy charge") || low.contains("gain 1 frenzy charge")
+        || low.contains("gain frenzy charge") || low.contains("grants a frenzy charge")
 }
 
 fn line_grants_endurance_charge(line: str) -> bool {
@@ -1639,7 +1640,9 @@ fn line_grants_endurance_charge(line: str) -> bool {
     if low.contains("cannot gain") || low.contains("instead of endurance") {
         return false
     }
-    (low.contains("gain") && low.contains("endurance charge"))
+    // The_Leviathan.txt:47-49,81-85 grants Scales per charge consumed.
+    low.contains("gain an endurance charge") || low.contains("gain 1 endurance charge")
+        || low.contains("gain endurance charge")
         || low.contains("grants an endurance charge")
         || low.contains("grants endurance charge")
 }
@@ -1684,6 +1687,7 @@ fn collect_other_frenzy_sources(
         // ("Gain Frenzy Charges instead of Endurance Charges").
         if alloc_set.contains(25520i32) {
             has_resonance = true
+            continue // Direct Frenzy gains become Power Charges on this set.
         }
         for it in st.items {
             if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, eff_ws) { continue }
@@ -1730,6 +1734,7 @@ fn collect_other_frenzy_sources(
         }
         if endu_src.is_empty() {
             for it in st.items {
+                if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, ws_mask) { continue }
                 for ul in it.unique_lines {
                     if line_grants_endurance_charge(ul) {
                         endu_src = if it.rarity == .Unique { zh_dict.loc_unique(it.name, locale) } else { it.name.clone() }
@@ -2073,22 +2078,41 @@ fn state_derived_description_with_items_and_tree(
         if !boss_hint_nk.is_empty() && nk == boss_hint_nk && boss_hint_eq is .None {
             boss_hint_eq = .Some(eq.clone())
         }
-        if nk == "rending dash" {
-            has_rending_dash = true
-            // Priority-1: data/poe2db_1.0/Rending_Dash.txt:1996-2005 & supports_1.0.1.json:17065-17073:
-            // Ferocity prevents supported skills from generating Frenzy Charges.
-            if skill_has_support_norm(eq, "ferocity") {
-                rending_dash_blocked_by_ferocity = true
-            } else if frenzy_gen_active.is_empty() {
-                frenzy_gen_active = eq.name.clone()
-            }
-        } else if nk == "eviscerate" {
+        if nk == "eviscerate" && (eq.weapon_sets_mask & 3u8) != 0u8 {
             has_eviscerate = true
             eviscerate_mask = eviscerate_mask | (eq.weapon_sets_mask & 3u8)
-        } else if nk == "combat frenzy" {
-            has_combat_frenzy = true
-        } else if is_active_frenzy_charge_generator_name(eq.name) && !skill_has_support_norm(eq, "ferocity") && frenzy_gen_active.is_empty() {
-            frenzy_gen_active = eq.name.clone()
+        }
+    }
+    // tree-1.0.0.json:25520 converts Frenzy to Power and Endurance to Frenzy.
+    // Resolve the clear set first so generators on the other set cannot leak in.
+    let ev_mask = resolve_role_ws_mask(eviscerate_mask, false, enabled.view_of())
+    let ev_ws: u8 = if ev_mask == 2u8 { 2u8 } else { 1u8 }
+    let ev_resonance = false
+    let dash_zerphi = false
+    let dash_meginord = false
+    if has_eviscerate {
+        let (_, nodes, _) = collect_ws_alloc_ids_and_anoint(st, ev_ws)
+        ev_resonance = nodes.contains(25520i32)
+        for eq in enabled {
+            if (eq.weapon_sets_mask & ev_ws) == 0u8 { continue }
+            if is_active_frenzy_charge_generator_name(eq.name) {
+                // supports_1.0.1.json:17065-17073,26765-26769,44774-44780.
+                // A Glory-gated dash is never an unconditional opener.
+                if skill_has_support_norm(eq, "zerphi's infamy") {
+                    dash_zerphi = true
+                } else if skill_has_support_norm(eq, "meginord's pride") {
+                    dash_meginord = true
+                } else if !ev_resonance {
+                    has_rending_dash = true
+                    if skill_has_support_norm(eq, "ferocity") {
+                        rending_dash_blocked_by_ferocity = true
+                    } else {
+                        frenzy_gen_active = eq.name.clone()
+                    }
+                }
+            } else if !ev_resonance && sebbuild.poe_types.norm_key(eq.name) == "combat frenzy" {
+                has_combat_frenzy = true
+            }
         }
     }
     // Never promote persistent Spirit buff Combat Frenzy to an active rotation opener.
@@ -2492,10 +2516,32 @@ fn state_derived_description_with_items_and_tree(
         let evnm = loc_skill_name("Eviscerate", locale, gem_db, zh_dict)
         let rdnm = loc_skill_name("Rending Dash", locale, gem_db, zh_dict)
         let cfnm = loc_skill_name("Combat Frenzy", locale, gem_db, zh_dict)
-        if has_rending_dash && rending_dash_blocked_by_ferocity && frenzy_gen_name.is_empty() {
+        if dash_zerphi {
+            let can_spend = has_life_spend_mechanism_for_ws(
+                st, enabled.view_of(), "rending dash", ev_ws, ev_ws,
+                gem_db, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+            )
+            let warning = if can_spend { "" } else if is_zh { "，此套裝無其他耗血機制" } else { ", no other Life-spending mechanism on this set" }
+            cautions.push(if is_zh {
+                "${rdnm}需 50 榮耀（先以其他技能消耗 1,000 生命${warning}）"
+            } else {
+                "${rdnm} requires 50 Glory (spend 1,000 Life on other skills first${warning})"
+            })
+        } else if dash_meginord {
+            cautions.push(if is_zh { "${rdnm}需 30 榮耀" } else { "${rdnm} requires 30 Glory" })
+        }
+        let other_frenzy = collect_other_frenzy_sources(st, enabled.view_of(), ev_ws, locale, gem_db, zh_dict)
+        let other_str = std.text.join(other_frenzy, if is_zh { "／" } else { " / " })
+        if ev_resonance {
+            let res_nm = zh_dict.loc_keystone("Resonance", locale)
+            let source = if !other_str.is_empty() { other_str } else if is_zh { "缺少耐力球來源" } else { "missing an Endurance Charge source" }
+            cautions.push(if is_zh {
+                "${evnm}需先有狂怒球（${res_nm}將狂怒球轉為暴擊球，耐力球轉為狂怒球；${source}）"
+            } else {
+                "${evnm} needs a Frenzy Charge first (${res_nm} converts Frenzy to Power and Endurance to Frenzy, ${source})"
+            })
+        } else if has_rending_dash && rending_dash_blocked_by_ferocity && frenzy_gen_name.is_empty() {
             let fnm = loc_support_name("Ferocity", locale, gem_db, zh_dict)
-            let other_frenzy = collect_other_frenzy_sources(st, enabled.view_of(), eviscerate_mask, locale, gem_db, zh_dict)
-            let other_str = std.text.join(other_frenzy, if is_zh { "／" } else { " / " })
             if has_combat_frenzy && other_frenzy.len() > 0u64 {
                 cautions.push(if is_zh {
                     "${evnm}需先有狂怒球（${fnm}使${rdnm}無法產生狂怒球；改由常駐${cfnm}於冰凍／觸電／釘身時取得，或${other_str}）"

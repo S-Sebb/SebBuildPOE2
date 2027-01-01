@@ -5091,3 +5091,35 @@ test "W30B-06: R26 support BaseItemTypes IDs, Clear/non-Skewer Glory, Oro's/Reso
         assert tmp_zh.contains("會對自身造成腐化之血")
     }
 }
+
+test "R27 Eviscerate rejects converted, consumed and Glory-gated Frenzy sources" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(paths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let gems = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear" },
+            sebbuild.poe_types.EquippedSkill { name: "Rending Dash", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "travel" },
+            sebbuild.poe_types.EquippedSkill { name: "Combat Frenzy", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "buff" },
+        ]
+        sr.state.shared_nodes = [25520i32]
+        let en = state_derived_description(spec, sr, .En, gems, dict)
+        assert !en.contains("Rending Dash (Frenzy) -> Eviscerate")
+        assert !en.contains("persistent Combat Frenzy on Freeze")
+        assert en.contains("missing an Endurance Charge source")
+        assert state_derived_description(spec, sr, .ZhTw, gems, dict).contains("缺少耐力球來源")
+        assert !line_grants_frenzy_charge("Gain 1 Daresso's Dance whenever you Consume a Frenzy Charge")
+        assert !line_grants_endurance_charge("Gain 3 Leviathan Scales for each Endurance Charge you consume")
+        assert line_grants_frenzy_charge("25% chance to gain a Frenzy Charge when you Consume a Corpse")
+        sr.state.shared_nodes = []
+        sr.state.skills[2].enabled = false
+        sr.state.skills[1].supports = ["Zerphi's Infamy"]
+        let gated = state_derived_description(spec, sr, .En, gems, dict)
+        assert !gated.contains("Rending Dash (Frenzy) -> Eviscerate")
+        assert gated.contains("Rending Dash requires 50 Glory")
+        assert gated.contains("no other Life-spending mechanism")
+        assert state_derived_description(spec, sr, .ZhTw, gems, dict).contains("需 50 榮耀")
+    }
+}

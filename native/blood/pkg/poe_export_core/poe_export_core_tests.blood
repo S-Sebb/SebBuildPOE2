@@ -2653,3 +2653,20 @@ test "W31A-08 R27 Code 5 #2: single-stage ConfigSet emits stage title (fallback 
     }
     assert xml_empty.contains("<ConfigSet id=\"1\" title=\"Default\">")
 }
+
+test "R27 Set II split default attack leads the boss SkillSet" {
+    let st = PobStageSpec {
+        title: "Stage 05 Act 5", stage_num: 5i32, is_campaign: true,
+        char_level: 60i32, class_id: 6i32, ascend_class_id: 1i32,
+        use_second_weapon_set: true,
+        skills: [
+            PobSkillSpec { name: "Dagger Stab", source: "Default Attack", slot: "Weapon 1", weapon_sets_mask: 1u8, is_primary_eligible: true },
+            PobSkillSpec { name: "Dagger Stab", source: "Default Attack", slot: "Weapon 1 Swap", weapon_sets_mask: 2u8, is_primary_eligible: true },
+        ],
+    }
+    let opts = PobXmlOptions { class_name: "Monk", ascend_class_name: "Acolyte of Chayula" }
+    let .Ok(xml) = build_pob2_xml_with_weapon_sets([st], opts) else { assert false; return () }
+    assert xml.find("slot=\"Weapon 1 Swap\"")? < xml.find("slot=\"Weapon 1\"")?
+    assert xml.contains("<ConfigSet id=\"1\" title=\"Stage 05 Act 5\">")
+    assert xml.contains("name=\"resistancePenalty\" number=\"-40\"")
+}

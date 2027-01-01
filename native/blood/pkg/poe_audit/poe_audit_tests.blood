@@ -4553,6 +4553,15 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
         }
         assert bad_bs_p2
 
+        let zero_obj = replace_first_substr(ch_res_txt, "\"objective\": 7.226135196729565", "\"objective\": 0")
+        assert zero_obj != ch_res_txt
+        std.sys.Fs.write(tmp_bs_json, std.bytes.of_str(zero_obj))?
+        let zero_rep = audit_unified_results_with_options(
+            res, ch_spec, ch_loaded.results, ch_dir,
+            AuditOptions { results_json_path: tmp_bs_json.clone(), stage_filter: 1i32, allow_unverified_pob_ehp: true },
+        )
+        assert has_finding_code_sev(zero_rep.findings.view_of(), "STALE_OPTIMALITY_CERT", .High)
+
         // 3. R22 Code 5 #4: XML active-stage selectors (activeSpec, activeItemSet, activeSkillSet).
         let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
         let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
@@ -5555,5 +5564,53 @@ test "W30A-07 R26 Code 5 #1-#6: missing Build, duplicate Config, config whitelis
         std.sys.Fs.remove(tmp_pob2)?
         std.sys.Fs.remove(tmp_stages)?
         std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+test "R27 manifest bounds, certificate arrays and XML ambiguity" {
+    provide { std.sys.Host } {
+        let dir = std.path.join(std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp", "sebbuild_r27_manifest")
+        std.sys.Fs.make_dir_all(dir)?
+        let path = std.path.join(dir, "manifest.json")
+        for invalid in [
+            "{\"stage_count\":4294967306}",
+            "{\"stages_dir\":\"../stages\"}",
+            "{\"pob2_dir\":\"nested/../../pob2\"}",
+        ] {
+            std.sys.Fs.write(path, std.bytes.of_str(invalid))?
+            assert load_manifest(dir) is .None
+        }
+        std.sys.Fs.write(path, std.bytes.of_str("{\"stages\":{\"A\":{\"stage_num\":1,\"optimality_audit\":{\"improving_support_2swaps\":[{}],\"improving_discrete_choices\":[{},{}],\"improving_passive_swaps\":null}}}}"))?
+        let metas = load_json_stage_sim_metas(path)
+        assert metas.len() == 1u64
+        assert metas[0].improving_support_swaps == 1i32
+        assert metas[0].improving_discrete_swaps == 2i32
+        assert metas[0].malformed_optimality_fields == "improving_passive_swaps"
+        std.sys.Fs.remove(path)?
+        std.sys.Fs.remove(dir)?
+        let root = sebbuild.poe_pob_runner.parse_xml(
+            "<PathOfBuilding2><Build mainSocketGroup=\"1\"/><Tree><Spec title=\"Stage 09 Late\"/></Tree><Tree/><Skills><Skill/><SkillSet id=\"1\"/></Skills><Skills/><Config><ConfigSet title=\"Act 1\"><Input name=\"resistancePenalty\" number=\"0\"/></ConfigSet></Config></PathOfBuilding2>",
+        )?
+        let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
+        check_xml_build_header(root, mut findings)
+        check_xml_config_inflation(root, mut findings)
+        assert count_finding_code(findings.view_of(), "INVALID_POB_XML") >= 4i32
+        assert count_finding_code(findings.view_of(), "XML_CONFIG_INFLATION") == 1i32
+    }
+}
+
+test "R27 Undying Hate counts conquered small passives for the equipped socket" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let (k, t) = build_class_override_maps(res.raw_tree, spec.class_name)
+        let sr = make_synth_stage(10i32, "Chase", .Chase, "Duelist1", [], [], [], 0.0)
+        sr.state.shared_nodes = [64345i32, 42961i32]
+        assert compute_dead_archetype_passives(sr.state, spec, res, k, t) == 1i32
+        sr.state.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .UndyingHate, socket_nid: 42961i32, seed: 3186i32,
+            name: "Undying Hate", base_name: "Timeless Jewel", keystone_name: "Amanamu",
+        }]
+        assert compute_dead_archetype_passives(sr.state, spec, res, k, t) == 0i32
     }
 }

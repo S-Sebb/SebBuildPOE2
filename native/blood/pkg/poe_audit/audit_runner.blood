@@ -914,6 +914,12 @@ pub fn load_fast_audit_resources(repo_root: str) -> AuditResources needs { std.s
 // ---------------------------------------------------------------------------
 // Manifest, pob_links.json & results JSON metadata parsers
 // ---------------------------------------------------------------------------
+fn safe_manifest_subdir(dir: str) -> bool {
+    if dir.trim().is_empty() || dir.starts_with("/") || dir.contains("\\") || dir.contains(":") { return false }
+    let path = "/$dir/"
+    !path.contains("/../") && !path.contains("/./") && !path.contains("//")
+}
+
 pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs } {
     let mpath = std.path.join(export_dir, "manifest.json")
     if !fs_exists_safe(mpath) { return .None }
@@ -958,7 +964,11 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
                         "pob_url" => { pob_url = fld.value.as_str()? },
                         "stages_dir" => { stages_dir = fld.value.as_str()? },
                         "pob2_dir" => { pob2_dir = fld.value.as_str()? },
-                        "stage_count" => { stage_count = fld.value.as_i64()?.to_i32() },
+                        "stage_count" => {
+                            let count = fld.value.as_i64()?
+                            if count < 0i64 || count > 2147483647i64 { return .None }
+                            stage_count = count.to_i32()
+                        },
                         "partial" => { partial = fld.value.as_bool()? },
                         "exported_stage_nums" => {
                             if fld.value.kind()? != .Array {
@@ -974,8 +984,8 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
                                                 std.json.Bad { .. } => .None,
                                             }
                                             match ev_opt {
-                                                .Some(ev) => exported_stage_nums.push(ev.to_i32()),
-                                                .None => { exported_stage_nums_invalid = true },
+                                                .Some(ev) if ev > 0i64 && ev <= 2147483647i64 => exported_stage_nums.push(ev.to_i32()),
+                                                _ => { exported_stage_nums_invalid = true },
                                             }
                                         },
                                         .None => break,
@@ -989,6 +999,7 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
                 .None => break,
             }
         }
+        if !safe_manifest_subdir(stages_dir) || !safe_manifest_subdir(pob2_dir) { return .None }
         .Some(ManifestInfo {
             id: id,
             language: language,
@@ -1101,47 +1112,39 @@ fn count_json_array_len(c: std.json.Cursor, key: str) -> i32 {
     }
 }
 
-fn count_json_array_len_checked(c: std.json.Cursor, key: str) -> (i32, bool) {
-    let opt_res: Result<Option<std.json.Cursor>, bool> = try {
-        Result.Ok(c.opt_field(key)?)
+// opt_field treats explicit null as absent. Iterate the fields so omitted
+// optional arrays remain valid while every supplied array is type checked.
+fn count_cert_improvements(c: std.json.Cursor) -> (i32, i32, i32, str) {
+    let passive = 0i32
+    let support = 0i32
+    let discrete = 0i32
+    let bad = Vec.new<str>()
+    let iter = c
+    try {
+        while true {
+            let .Some(fld) = iter.next_field()? else { break }
+            let key = std.text.from_utf8_slice(fld.key_raw)?
+            if key != "improving_passive_swaps" && key != "improving_support_swaps"
+                && key != "improving_support_2swaps" && key != "improving_discrete_swaps"
+                && key != "improving_discrete_choices" { continue }
+            let arr = fld.value
+            if arr.kind()? != .Array {
+                bad.push(key)
+                continue
+            }
+            let n = 0i32
+            while arr.next_elem()? is .Some(_) { n = n + 1i32 }
+            match key {
+                "improving_passive_swaps" => { passive = passive + n },
+                "improving_support_swaps" | "improving_support_2swaps" => { support = support + n },
+                _ => { discrete = discrete + n },
+            }
+        }
     } catch {
-        std.json.Bad { .. } => Result.Err(true),
+        std.json.Bad { .. } => bad.push("optimality_audit"),
+        std.Malformed { .. } => bad.push("optimality_audit"),
     }
-    let opt = match opt_res {
-        .Ok(o) => o,
-        .Err(_) => return (0i32, true),
-    }
-    match opt {
-        .None => (0i32, false),
-        .Some(ac) => {
-            let kind_opt: Option<std.json.Kind> = try {
-                Option.Some(ac.kind()?)
-            } catch {
-                std.json.Bad { .. } => .None,
-            }
-            match kind_opt {
-                .Some(.Null) => (0i32, false),
-                .Some(.Array) => {
-                    let n = 0i32
-                    let iter = ac
-                    while true {
-                        let el_res: Result<Option<std.json.Cursor>, bool> = try {
-                            Result.Ok(iter.next_elem()?)
-                        } catch {
-                            std.json.Bad { .. } => Result.Err(true),
-                        }
-                        match el_res {
-                            .Ok(.Some(_)) => { n = n + 1i32 },
-                            .Ok(.None) => break,
-                            .Err(_) => return (n, true),
-                        }
-                    }
-                    (n, false)
-                },
-                _ => (0i32, true),
-            }
-        },
-    }
+    (passive, support, discrete, std.text.join(bad, ", "))
 }
 
 fn parse_pct_before_needle(line: str, needle_lower: str) -> f64 {
@@ -1479,23 +1482,11 @@ fn load_json_stage_sim_metas_with_augs(
                                     s_done = try { oac.opt_bool("support_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
                                     d_done = try { oac.opt_bool("discrete_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
                                     s2_done = try { oac.opt_bool("support_2swap_audit_complete")? ?? false } catch { std.json.Bad { .. } => false }
-                                    let bad_opt = Vec.new<str>()
-                                    let (cnt_p, bad_p) = count_json_array_len_checked(oac, "improving_passive_swaps")
-                                    imp_p = cnt_p
-                                    if bad_p { bad_opt.push("improving_passive_swaps") }
-                                    let (cnt_s, bad_s) = count_json_array_len_checked(oac, "improving_support_swaps")
-                                    imp_s = cnt_s
-                                    if bad_s { bad_opt.push("improving_support_swaps") }
-                                    let (cnt_d, bad_d) = count_json_array_len_checked(oac, "improving_discrete_swaps")
-                                    imp_d = cnt_d
-                                    if bad_d { bad_opt.push("improving_discrete_swaps") }
-                                    let (_, bad_dc) = count_json_array_len_checked(oac, "improving_discrete_choices")
-                                    if bad_dc { bad_opt.push("improving_discrete_choices") }
-                                    let (_, bad_s2) = count_json_array_len_checked(oac, "improving_support_2swaps")
-                                    if bad_s2 { bad_opt.push("improving_support_2swaps") }
-                                    if !bad_opt.is_empty() {
-                                        malformed_opt_fields = std.text.join(bad_opt, ", ")
-                                    }
+                                    let (np, ns, nd, invalid) = count_cert_improvements(oac)
+                                    imp_p = np
+                                    imp_s = ns
+                                    imp_d = nd
+                                    malformed_opt_fields = invalid
                                     cert_stage_name = (try { oac.opt_str("stage_name")? } catch { std.json.Bad { .. } => .None }) ?? ""
                                     let bs_opt = try { oac.opt_f64("baseline_score")? } catch { std.json.Bad { .. } => .None }
                                     match bs_opt {
@@ -4237,8 +4228,27 @@ fn compute_dead_archetype_passives(
     for n in st.ws1_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
     for n in st.ws2_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
     for n in st.ws3_nodes { if !sebbuild.poe_audit_core.i32_vec_contains(alloc.view_of(), n) { alloc.push(n) } }
+    // uniques_1.0.json:29679-29700, tree-1.0.0.json node 64345.
+    // Undying Hate counts conquered small passives for tribute. Only credit
+    // nodes allocated on a set where the socket is also active.
+    let useful = Set.new<i32>()
+    if res.sim_world is .Some(world) {
+        for jr in st.jewels {
+            if jr.kind != .UndyingHate { continue }
+            let empty = sebbuild.poe_types.BitSet88.empty()
+            let radius = world.jewel_geom.conquered_very_large_mask(jr.socket_nid, st.ascendancy, empty, false, empty)
+            let small = radius.and_with(world.jewel_geom.all_small_mask)
+            for ws in 1u8..4u8 {
+                let nodes = collect_ws_raw_nodes(st, ws)
+                if !sebbuild.poe_audit_core.i32_vec_contains(nodes.view_of(), jr.socket_nid) { continue }
+                let active = small.and_with(world.jewel_geom.raw_ids_to_mask(nodes.view_of()))
+                for id in world.jewel_geom.mask_to_raw_ids(active) { useful.insert(id) }
+            }
+        }
+    }
     let dead_count = 0i32
     for nid in alloc {
+        if useful.contains(nid) { continue }
         match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
             .Some((stats, is_gen_attr, is_sock, is_asc, csi)) => {
                 if is_asc || csi >= 0i32 || is_gen_attr || is_sock || stats.is_empty() { continue }
@@ -6252,6 +6262,26 @@ fn check_xml_build_header(
     root: sebbuild.poe_pob_runner.XmlElem,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
+    for section in ["Tree", "Skills"] {
+        let elements = sebbuild.poe_pob_runner.elem_findall(root, section)
+        if elements.len() > 1u64 {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                "PoB2 XML contains duplicate <$section> sections",
+            )
+        }
+        if section == "Skills" {
+            for el in elements {
+                if !sebbuild.poe_pob_runner.elem_findall(el, "Skill").is_empty()
+                    && !sebbuild.poe_pob_runner.elem_findall(el, "SkillSet").is_empty() {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                        "PoB2 XML <Skills> mixes direct <Skill> and <SkillSet> children",
+                    )
+                }
+            }
+        }
+    }
     let build_els = sebbuild.poe_pob_runner.elem_findall(root, "Build")
     if build_els.is_empty() {
         sebbuild.poe_audit_core.push_finding(
@@ -6908,6 +6938,13 @@ fn check_xml_config_inflation(
     root: sebbuild.poe_pob_runner.XmlElem,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
+    let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
+        .Some(tree) => sebbuild.poe_pob_runner.elem_findall(tree, "Spec"),
+        .None => [],
+    }
+    let single_title = if specs.len() == 1u64 {
+        (sebbuild.poe_pob_runner.elem_get_attr(specs[0], "title") ?? "").trim()
+    } else { "" }
     let cfg_els = sebbuild.poe_pob_runner.elem_findall(root, "Config")
     if cfg_els.len() > 1u64 {
         sebbuild.poe_audit_core.push_finding(
@@ -6932,7 +6969,7 @@ fn check_xml_config_inflation(
                 "PoB2 XML <$cfg_label> mixes direct config entries with <ConfigSet> children",
             )
         }
-        check_xml_config_inflation_container(cfg_el, cfg_label, "", true, mut findings)
+        check_xml_config_inflation_container(cfg_el, cfg_label, single_title, true, mut findings)
         let cfg_ids = Set.new<i32>()
         for ci in 0u64..csets.len() {
             let cs = csets[ci]
@@ -6957,7 +6994,16 @@ fn check_xml_config_inflation(
                 },
             }
             let ctitle = (sebbuild.poe_pob_runner.elem_get_attr(cs, "title") ?? "").trim()
-            check_xml_config_inflation_container(cs, "$cfg_label/ConfigSet(id=$cid_label)", ctitle, false, mut findings)
+            if !single_title.is_empty() && ctitle != single_title {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                    "ConfigSet title '$ctitle' does not match single Spec title '$single_title'",
+                )
+            }
+            let stage_title = if specs.len() > 1u64 && csets.len() == 1u64 {
+                "" // Shared config uses the endgame penalty regardless of its editable title.
+            } else if single_title.is_empty() { ctitle } else { single_title }
+            check_xml_config_inflation_container(cs, "$cfg_label/ConfigSet(id=$cid_label)", stage_title, false, mut findings)
         }
         // R24 Code 5 #5: Reject dangling or invalid Config/@activeConfigSet (align with xml_validate.blood:1501).
         if sebbuild.poe_pob_runner.elem_has_attr(cfg_el, "activeConfigSet") {
@@ -10187,9 +10233,11 @@ pub fn audit_unified_results_with_options(
             }
         },
         .None => {
+            let present = fs_exists_safe(std.path.join(export_dir, "manifest.json"))
             sebbuild.poe_audit_core.push_finding(
-                mut extra_findings, 4i32, .High, "Pack", "MISSING_MANIFEST",
-                "manifest.json not found in $export_dir",
+                mut extra_findings, 4i32, .High, "Pack", if present { "INVALID_MANIFEST" } else { "MISSING_MANIFEST" },
+                if present { "Invalid manifest.json in $export_dir (check field types, stage count and relative directories)" }
+                else { "manifest.json not found in $export_dir" },
             )
         },
     }
@@ -10563,22 +10611,16 @@ pub fn audit_unified_results_with_options(
                             "optimality_audit.stage_name '${jm.cert_stage_name}' does not match stage '${sr.stage_name}'",
                         )
                     }
-                    let ref_obj: f64 = if sr.sim.objective > 0.0 {
-                        sr.sim.objective
-                    } else if jm.has_sim_objective && jm.sim_objective > 0.0 {
-                        jm.sim_objective
-                    } else {
-                        0.0
-                    }
+                    let ref_obj = if jm.has_sim_objective { jm.sim_objective } else { sr.sim.objective }
                     if !jm.has_cert_baseline_score || jm.cert_baseline_score <= 0.0 {
                         sebbuild.poe_audit_core.push_finding(
                             mut extra_findings, 2i32, .High, sr.stage_name, "STALE_OPTIMALITY_CERT",
                             "optimality_audit.baseline_score is missing or non-positive for stage '${sr.stage_name}'",
                         )
-                    } else if ref_obj > 0.0 {
+                    } else {
                         let diff = std.f64.abs(jm.cert_baseline_score - ref_obj)
                         let tol = if ref_obj > 1.0 { ref_obj * 0.005 } else { 0.01 }
-                        if diff > tol {
+                        if ref_obj <= 0.0 || diff > tol {
                             sebbuild.poe_audit_core.push_finding(
                                 mut extra_findings, 2i32, .High, sr.stage_name, "STALE_OPTIMALITY_CERT",
                                 "optimality_audit.baseline_score ${jm.cert_baseline_score} differs materially from stage objective $ref_obj (diff=$diff)",

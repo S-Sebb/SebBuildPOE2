@@ -359,6 +359,10 @@ fn push_campaign_choice_inputs_for_act(
 // ---------------------------------------------------------------------------
 
 pub fn select_ordered_pob_skills(skills: [PobSkillSpec], force_ws: i32) -> Vec<PobSkillSpec> {
+    order_pob_skills(skills, force_ws, false)
+}
+
+fn order_pob_skills(skills: [PobSkillSpec], force_ws: i32, use_second: bool) -> Vec<PobSkillSpec> {
     let filtered = Vec.new<PobSkillSpec>()
     for sk in skills {
         if !sk.enabled { continue }
@@ -380,7 +384,13 @@ pub fn select_ordered_pob_skills(skills: [PobSkillSpec], force_ws: i32) -> Vec<P
             .None => { best_idx = .Some(i) }
             .Some(bi) => {
                 let best = filtered[bi].clone()
-                let better =
+                // CalcSetup.lua:1081-1082 and SkillsTab.lua:1440-1450 select
+                // the weapon set from group 1. Break split default-attack ties
+                // with the active ItemSet without forcing shared gems to one set.
+                let prefer_swap = use_second && sk.name == best.name && sk.source == "Default Attack"
+                    && best.source == sk.source && (sk.weapon_sets_mask & 2u8) != 0u8
+                    && (best.weapon_sets_mask & 2u8) == 0u8
+                let better = prefer_swap ||
                     (sk.rank_role < best.rank_role) ||
                     (sk.rank_role == best.rank_role && sk.rank_dps > best.rank_dps) ||
                     (sk.rank_role == best.rank_role && sk.rank_dps == best.rank_dps && sk.is_attack && !best.is_attack) ||
@@ -640,7 +650,7 @@ pub fn build_pob2_xml_with_weapon_sets(
     for sidx in 0u64..scount {
         let st = stages[sidx].clone()
         let stage_slot_map = slot_item_maps[sidx].clone()
-        let ordered = select_ordered_pob_skills(st.skills.view_of(), st.force_ws)
+        let ordered = order_pob_skills(st.skills.view_of(), st.force_ws, st.use_second_weapon_set)
         let ord_len = ordered.len()
         // Resolve triggered skills (e.g. Despair with triggered_by="Blasphemy") into their
         // matching enabled Meta gem's <Skill> group within the same SkillSet & weapon set.
