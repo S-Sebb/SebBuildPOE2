@@ -66,6 +66,8 @@ pub const FUN_FLAG_HAS_TELEPORT_ATK: u64 = 1u64 << 49u64
 pub const FUN_FLAG_HAS_FAST_TRAVEL: u64 = 1u64 << 50u64
 pub const FUN_FLAG_SCREEN_CLEAR_CHAIN: u64 = 1u64 << 51u64
 
+pub const FUN_SPECIFIC_HERALDS: u64 = 31u64 << 52u64
+
 pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
 
 @derive(Copy, Eq)
@@ -148,6 +150,7 @@ pub struct FunEvalExtras {
     pub triggered_mask: u64 = 0u64,
     pub travel_mask: u64 = 0u64,
     // Real computed metrics (`< 0.0` falls back to heuristic defaults):
+    pub clear_herald_verified: Option<bool> = .None,
     pub clear_coverage_override: f64 = -1.0,
     pub clear_radius_m_override: f64 = -1.0,
     pub atk_travel_m_override: f64 = -1.0,
@@ -202,7 +205,7 @@ pub fn evaluate_fun_detailed_with(
     let has_tp_atk: bool = (activated_mask & FUN_FLAG_HAS_TELEPORT_ATK) != 0u64
     let has_fast_travel: bool = (activated_mask & FUN_FLAG_HAS_FAST_TRAVEL) != 0u64
     let has_screen_chain: bool = (activated_mask & FUN_FLAG_SCREEN_CLEAR_CHAIN) != 0u64
-    let herald_verified: bool = (activated_mask & (FUN_VIS_HERALD | FUN_AUTO_HERALD)) != 0u64
+    let herald_verified = ex.clear_herald_verified ?? ((activated_mask & (FUN_VIS_HERALD | FUN_AUTO_HERALD)) != 0u64)
 
     for i in 0u64..state.skills.len() {
         let eq = state.skills[i]
@@ -220,8 +223,7 @@ pub fn evaluate_fun_detailed_with(
         }
         // Credit a primary teleport only when its timeline actually ran.
         if (eq.name == "Infernal Step" || eq.name == "Flicker Strike")
-            && ((state.primary_clear_skill == eq.name && clear_tl.hits_per_s > 0.0)
-                || (state.primary_boss_skill == eq.name && boss_tl.hits_per_s > 0.0)) {
+            && state.primary_clear_skill == eq.name && clear_tl.hits_per_s > 0.0 {
             has_tp_atk = true
         }
         let excluded: bool = is_pers
@@ -246,9 +248,12 @@ pub fn evaluate_fun_detailed_with(
 
     // Eviscerate.txt:49-52,253-257. Require actual paid uses for mobility
     // and a sustained repeat for the distinct Eviscerate flicker source.
-    if clear_tl.eviscerate_uses > 0i32 || boss_tl.eviscerate_uses > 0i32 { has_tp_atk = true }
-    let vis_cnt: i32 = popcount_u64(activated_mask & FUN_VIS_ALL_MASK)
-    let auto_cnt: i32 = popcount_u64(activated_mask & FUN_AUTO_ALL_MASK)
+    if clear_tl.eviscerate_uses > 0i32 { has_tp_atk = true }
+    // Mirror poe_mechanics.fun_comfort.dedupe_generic_herald. A second
+    // distinct Herald can qualify, the generic alias adds no further credit.
+    let additional = std.num.max(0i32, popcount_u64(activated_mask & FUN_SPECIFIC_HERALDS) - 1i32)
+    let vis_cnt = popcount_u64(activated_mask & FUN_VIS_ALL_MASK) + additional
+    let auto_cnt = popcount_u64(activated_mask & FUN_AUTO_ALL_MASK) + additional
     let other_mask = if clear_tl.eviscerate_sustained || boss_tl.eviscerate_sustained {
         activated_mask | FUN_OTHER_EVISCERATE_FLICKER
     } else { activated_mask }

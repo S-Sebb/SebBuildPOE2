@@ -9655,6 +9655,9 @@ priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
         | sebbuild.poe_sim_timeline.ACT_HOB
         | sebbuild.poe_sim_timeline.ACT_HOC
     if (act_mask & any_herald) != 0u64 {
+        // ACT_HOI..ACT_HOC are contiguous bits 0..4. Preserve distinct
+        // measured visuals through the combined boss / clear / wave mask.
+        fm = fm | ((act_mask & any_herald) << 52u64)
         fm = fm | sebbuild.poe_sim_defense.FUN_VIS_HERALD | sebbuild.poe_sim_defense.FUN_AUTO_HERALD
     }
     if (act_mask & sebbuild.poe_sim_timeline.ACT_GRASP_DARKNESS) != 0u64 {
@@ -12187,6 +12190,7 @@ pub fn evaluate_pack_replay(
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let clear_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, clear_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let exp_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, exp_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let clear_mask: u64 = 0u64
     let shade_credit: u64 = 0u64
     let act_mask: u64 = 0u64
     let boss_sc_up: f64 = 0.0
@@ -12395,6 +12399,7 @@ pub fn evaluate_pack_replay(
                 shade_credit = shade_fun_mask(procs, damage, total)
             }
             clear_tl = rep_c
+            clear_mask = m_c
             act_mask = act_mask | m_c
             clear_sc_up = sc_c
             if c_ws == 1u8 {
@@ -12571,7 +12576,11 @@ pub fn evaluate_pack_replay(
     if stage.min_pob_ehp > 0.0 {
         fun_ex.ehp_ref_override = stage.min_pob_ehp
     }
-    let fun_mask: u64 = translate_act_to_fun_mask(act_mask) | shade_credit
+    // Only clear actions can demonstrate mapping mobility and reach.
+    let clear_fun = translate_act_to_fun_mask(clear_mask)
+    fun_ex.clear_herald_verified = .Some((clear_fun & sebbuild.poe_sim_defense.FUN_VIS_HERALD) != 0u64)
+    let movement = sebbuild.poe_sim_defense.FUN_FLAG_HAS_TELEPORT_ATK | sebbuild.poe_sim_defense.FUN_FLAG_HAS_FAST_TRAVEL
+    let fun_mask = (translate_act_to_fun_mask(act_mask) & ~movement) | (clear_fun & movement) | shade_credit
     let (fun_score, fun_met) = sebbuild.poe_sim_defense.evaluate_fun_and_flashy_with(
         state, boss_tl, clear_tl, exp_tl, def_min, move_speed, fun_mask, fun_ex,
     )
