@@ -97,14 +97,14 @@ test "audit_unified_results_dir on both real committed packs matches expected fi
         let ch_err = format_critical_high_stderr(ch_rep)
         // W17B-03: Act 2 Valley of the Titans quest grants +1 Charm Slot (S2+), making frozen
         // S3 & S4 (Chayula) and S3, S4, S6 (MAA) Forking Belt (1) + Quest (+1) = 2 charms legal.
-        // W17B-01 accurate PoE2 1.0 sim legitimately finds 1 strictly improving unused gem link
-        // on the frozen builds/chayula_dagger_en Chase snapshot (0 CRITICAL, 0 P3, 0 P4).
+        // supports_1.0.1.json:41354-41356. Adding Chaos Mastery to Herald of Chayula
+        // forfeits Uhtred's Augury (+2 with exactly two other supports).
         assert count_finding_code(ch_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 0i32
         assert count_finding_code(ma_rep.findings.view_of(), "CHARM_SLOTS_EXCEEDED") == 0i32
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 1i32
-        assert count_finding_code(ch_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
-        assert ch_err.contains("UNUSED_GEM_LINK")
+        assert ch_rep.high_count == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "UNUSED_GEM_LINK") == 0i32
+        assert !ch_err.contains("UNUSED_GEM_LINK")
     }
 }
 
@@ -1348,7 +1348,7 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         // 6. Both committed packs pass Pillar 4 parity and exact Pillar 2 UNUSED_GEM_LINK counts
         let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
-        assert count_finding_code(ch_full_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
+        assert count_finding_code(ch_full_rep.findings.view_of(), "UNUSED_GEM_LINK") == 0i32
         assert !has_finding_code(ma_full_rep.findings.view_of(), "UNUSED_GEM_LINK")
         assert count_finding_code(ch_full_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
         assert count_finding_code(ma_full_rep.findings.view_of(), "POB_SHARE_CODE_MISMATCH") == 0i32
@@ -1485,8 +1485,8 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
             },
         )
         assert ch_s9_10_rep.critical_count == 0i32
-        assert ch_s9_10_rep.high_count == 1i32
-        assert count_finding_code(ch_s9_10_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
+        assert ch_s9_10_rep.high_count == 0i32
+        assert count_finding_code(ch_s9_10_rep.findings.view_of(), "UNUSED_GEM_LINK") == 0i32
 
         // 3. Single-stage exported pack (exported_stage_nums: [10], 1-stage manifest/XML, full 10-stage results)
         //    passes with 0 manifest/XML count mismatches!
@@ -3450,7 +3450,7 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
         // EMPTY_UNIQUE_RUNE_SOCKET at .Medium severity.
         let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         assert ch_full_rep.critical_count == 0i32
-        assert ch_full_rep.high_count == 1i32
+        assert ch_full_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_full_rep).contains("\"4\":0")
         assert has_finding_code_sev(ch_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
         let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
@@ -3610,7 +3610,7 @@ test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleCho
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 1i32
+        assert ch_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
         assert ma_rep.critical_count == 0i32
         assert ma_rep.high_count == 2i32
@@ -3713,7 +3713,7 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 1i32
+        assert ch_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
         assert ma_rep.critical_count == 0i32
         assert ma_rep.high_count == 2i32
@@ -3913,7 +3913,7 @@ test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class i
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ch_sum = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 1i32
+        assert ch_rep.high_count == 0i32
         assert ch_sum.contains("\"4\":0")
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
@@ -4177,7 +4177,7 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         let ch_sum = format_audit_summary_json("chayula_dagger", 10i32, ch_rep)
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 1i32
+        assert ch_rep.high_count == 0i32
         assert ch_sum.contains("\"4\":0")
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
@@ -4444,12 +4444,11 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
         let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         assert ch_loaded.results.stages.len() == 10u64
         assert ch_rep.critical_count == 0i32
-        assert ch_rep.high_count == 1i32
-        assert count_finding_code(ch_rep.findings.view_of(), "UNUSED_GEM_LINK") == 1i32
+        assert ch_rep.high_count == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "UNUSED_GEM_LINK") == 0i32
         let ch_p3 = 0i32
         let ch_p4 = 0i32
         for f in ch_rep.findings {
-            if f.code == "UNUSED_GEM_LINK" { assert f.stage == "Chase" }
             if f.pillar == 3i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p3 = ch_p3 + 1i32 }
             if f.pillar == 4i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p4 = ch_p4 + 1i32 }
         }

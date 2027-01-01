@@ -82,27 +82,27 @@ jobs:
           CH_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --json \
             --out-dir builds/chayula_dagger_en \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_RC=$?
-          test "$CH_RC" -eq 1
+          test "$CH_RC" -eq 0
           echo "$CH_AUDIT_JSON" | jq -e '
             (.stages_audited == 10)
             and (.severity_counts.CRITICAL == 0)
-            and (.severity_counts.HIGH == 1)
+            and (.severity_counts.HIGH == 0)
             and (.pillar_counts["3"] == 0)
             and (.pillar_counts["4"] == 0)
-            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
+            and (.pillar_counts["2"] == 0)
           ' > /dev/null
           CH_910_RC=0
           CH_910_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 --json \
             --out-dir builds/chayula_dagger_en \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_910_RC=$?
-          test "$CH_910_RC" -eq 1
+          test "$CH_910_RC" -eq 0
           echo "$CH_910_JSON" | jq -e '
             (.stages_audited == 2)
             and (.severity_counts.CRITICAL == 0)
-            and (.severity_counts.HIGH == 1)
+            and (.severity_counts.HIGH == 0)
             and (.pillar_counts["3"] == 0)
             and (.pillar_counts["4"] == 0)
-            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
+            and (.pillar_counts["2"] == 0)
           ' > /dev/null
           MAA_RC=0
           MAA_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified maa_sword --audit-only --json \
@@ -134,7 +134,8 @@ jobs:
             "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON" || EXP_RC=$?
-            test "$EXP_RC" -eq 1
+            if [ "$TARGET" = "chayula_dagger" ]; then expected_rc=0; else expected_rc=1; fi
+            test "$EXP_RC" -eq "$expected_rc"
 
             test -s "${TMP_OUT}/manifest.json"
             jq -e '.stage_count == 10' "${TMP_OUT}/manifest.json" > /dev/null
@@ -165,15 +166,15 @@ jobs:
             OFF_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --no-upload --skip-pob-ehp --json \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON")" || OFF_RC=$?
-            test "$OFF_RC" -eq 1
+            test "$OFF_RC" -eq "$expected_rc"
             if [ "$TARGET" = "chayula_dagger" ]; then
               echo "$OFF_JSON" | jq -e '
                 (.stages_audited == 10)
                 and (.severity_counts.CRITICAL == 0)
-                and (.severity_counts.HIGH == 1)
+                and (.severity_counts.HIGH == 0)
                 and (.pillar_counts["3"] == 0)
                 and (.pillar_counts["4"] == 0)
-                and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
+                and (.pillar_counts["2"] == 0)
               ' > /dev/null
             else
               echo "$OFF_JSON" | jq -e '
@@ -194,20 +195,20 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --export-only --stages 9,10 --no-upload --skip-pob-ehp \
             --out-dir "$TMP_PARTIAL" \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json || PART_EXP_RC=$?
-          test "$PART_EXP_RC" -eq 1
+          test "$PART_EXP_RC" -eq 0
           test -s "${TMP_PARTIAL}/manifest.json"
           jq -e '.stage_count == 2 and .partial == true' "${TMP_PARTIAL}/manifest.json" > /dev/null
           PART_AUD_RC=0
           PART_AUD_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --no-upload --skip-pob-ehp --json \
             --out-dir "$TMP_PARTIAL" \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || PART_AUD_RC=$?
-          test "$PART_AUD_RC" -eq 1
+          test "$PART_AUD_RC" -eq 0
           echo "$PART_AUD_JSON" | jq -e '
             (.stages_audited == 2)
             and (.severity_counts.CRITICAL == 0)
-            and (.severity_counts.HIGH == 1)
+            and (.severity_counts.HIGH == 0)
             and (.pillar_counts["3"] == 0)
             and (.pillar_counts["4"] == 0)
-            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Chase:UNUSED_GEM_LINK"])
+            and (.pillar_counts["2"] == 0)
           ' > /dev/null
           echo "OK: isolated partial offline export + standalone audit-only (stages_audited=2) passed for chayula_dagger"
