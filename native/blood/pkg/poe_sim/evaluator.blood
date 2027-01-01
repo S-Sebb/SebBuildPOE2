@@ -7328,7 +7328,7 @@ priv fn run_template_timeline_impl(
 
     let is_seq_chain: bool = effective_is_seq_chain(sk_spec)
     // Round 8 #1: `SMFLAG_CANNOT_ELE_AILMENTS` clears Chill/Freeze/Shock/Ignite AND disables Electrocute.
-    let no_ele_ail: bool = sup_meta.cannot_ele_ailments
+    let no_ele_ail: bool = sup_meta.cannot_ele_ailments || ws_stats.stats.get(sebbuild.poe_types.STAT_NO_ELE_AILMENTS) > 0.0
     let hit_flags: u32 = sebbuild.poe_sim_timeline.HIT_FLAG_IS_PRIMARY
         | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_OISIN) { sebbuild.poe_sim_timeline.HIT_FLAG_OISINS_OATH } else { 0u32 })
         | (if is_channelled && !tpl.resets_channel_each_cast { sebbuild.poe_sim_timeline.HIT_FLAG_CHANNEL_KEEP } else { 0u32 })
@@ -7985,7 +7985,7 @@ priv fn run_template_timeline_impl(
         intimidate_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0,
         // R26 MAA 3 #2 (`Charged_Slash.txt:50-56,435-439`): Base slash has 325% more chance to Shock (4.25x).
         shock_duration_mult: 1.0 + sup_meta.shock_duration_inc,
-        freeze_duration_mult: 1.0 + sup_meta.freeze_duration_inc,
+        freeze_duration_mult: (1.0 + sup_meta.freeze_duration_inc) * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_DURATION_MORE_PCT) / 100.0),
         shock_chance_more_mult: if sk_low == "charged slash" { 4.25 } else { 1.0 },
         // R26 Chayula 3 #2 (`tree-1.0.0.json` node 40480 Harmonic Generator): additive with shock_mag_inc on crits.
         shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC),
@@ -9066,7 +9066,8 @@ priv fn build_defense_extras_for_ws(
     ex.flat_pdr_pct = 0.0
     ex.dmg_taken_inc_pct = tree_flags.increased_damage_taken
     ex.dmg_taken_red_pct = tree_flags.damage_taken_red_pct
-    ex.enemy_crit_dmg_more_pct = tree_flags.enemy_crit_dmg_more_pct
+    // Pain Attunement is one keystone, from the tree or from an item.
+    ex.enemy_crit_dmg_more_pct = std.f64.max(tree_flags.enemy_crit_dmg_more_pct, ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ENEMY_CRIT_DMG_MORE_PCT))
     ex.dot_taken_inc_pct_conditional = tree_flags.dot_taken_inc_pct_conditional
     // `resolve_ws_stats` already applied `act_ele_res_penalty_pct` and campaign quest res rewards!
     // Leave these 0.0 so `poe_sim_defense` never double-penalizes or double-credits resistances.

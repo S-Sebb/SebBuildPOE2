@@ -1441,6 +1441,8 @@ pub fn resolve_ws_stats_full(
     }
     if gs.get(sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD) > 0.0 {
         kflags = kflags | sebbuild.poe_types.KF_GIANTS_BLOOD
+        // Treefingers: the keystone also halves the Life from Strength.
+        gb = true
     }
     if ts.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
         || gs.get(sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN) > 0.0
@@ -2535,7 +2537,8 @@ pub fn resolve_ws_stats_full(
     let eternal_youth_life_flask_mult: f64 = if eternal_youth { 0.5 } else { 1.0 }
     let oasis_flask_mult: f64 = if oasis { 1.3 } else { 1.0 }
     let mf_rec_mult_eff: f64 = defs.mana_rec_mult * oasis_flask_mult
-    let lf_rec_mult_eff: f64 = life_rec_mult * eternal_youth_life_flask_mult * oasis_flask_mult
+    let no_life_flask_mult: f64 = if gs.get(sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY) > 0.0 { 0.0 } else { 1.0 }
+    let lf_rec_mult_eff: f64 = no_life_flask_mult * life_rec_mult * eternal_youth_life_flask_mult * oasis_flask_mult
 
     let boss_dur_ref: f64 = if act_num > 0i32 { 25.0 } else { 48.0 }
     let mf_eff_base = if has_mf && !bm && (extra_uflags & UF_EX_INDIGON) == 0u64 && (extra_uflags & UF_EX_CRADLE_OF_BLOOD) == 0u64 {

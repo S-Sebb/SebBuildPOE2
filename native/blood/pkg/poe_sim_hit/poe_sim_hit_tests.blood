@@ -3980,3 +3980,24 @@ test "Sevira live Nova uses current life after mandatory cost, separately from p
     assert h.nova_life == 250.0 && h.nova_cd_s == 4.0 && h.nova_damage == 250.0
     assert h.life_cost == 20.0 && h.total_post_mit == 100.0
 }
+
+priv fn with_item_stat(key: u16, val: f64) -> SkillHitTemplate {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    if val > 0.0 { sb.add(key, val) }
+    let ws = make_test_ws([100.0, 50.0, 0.0, 0.0, 0.0], [100.0, 50.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, 0u64, sb)
+    build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 10.0), make_eq("Item Costs"), [], EnemyDefenseProfile.zero(), TemplateBuildOptions.default())
+}
+
+test "costs and conversions printed on items reach the hit template" {
+    let max_life = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 10000.0, 0u64, sebbuild.poe_types.StatBlock.new()).max_life
+    let plain = with_item_stat(0u16, 0.0)
+    // Crown of Thorns, Hiltless, Mind of the Council, Chaos Incarnate.
+    assert approx_eq(with_item_stat(sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE, 5.0).base_life_cost - plain.base_life_cost, 5.0, 1e-9)
+    assert approx_eq(with_item_stat(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE, 8.0).base_life_cost - plain.base_life_cost, 0.08 * max_life, 1e-9)
+    assert with_item_stat(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA, 6.0).base_mana_cost > plain.base_mana_cost
+    let tpl = with_item_stat(sebbuild.poe_types.STAT_ATTACK_DMG_TO_CHAOS, 1.0)
+    let chaos = evaluate_template_hit(tpl, HitDynState.default())
+    assert chaos.pre_mit[DT_CHAOS] > 0.0 && chaos.pre_mit[DT_PHYS] == 0.0 && chaos.pre_mit[DT_FIRE] == 0.0
+    // Unlike Original Sin, the enemy keeps its Chaos Resistance.
+    assert !tpl.ele_to_chaos_100
+}

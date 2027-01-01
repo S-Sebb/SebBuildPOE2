@@ -238,6 +238,15 @@ fn character_rows() -> Vec<StatRow> {
         glob("local_can_only_be_wielded_in_main_hand", sebbuild.poe_types.STAT_MAIN_HAND_ONLY), glob("maximum_chance_to_evade_is_50%", sebbuild.poe_types.STAT_EVADE_CHANCE_CAP_50),
         scaled("override_weapon_base_critical_strike_chance", sebbuild.poe_types.STAT_WEAPON_BASE_CRIT_SET_PCT, 0.01),
         glob("enemies_in_presence_physical_damage_%_to_gain_as_fire", sebbuild.poe_types.STAT_ENEMY_PHYS_AS_EXTRA_FIRE_PCT), glob("enemies_in_presence_non_skill_base_all_damage_%_to_gain_as_chaos", sebbuild.poe_types.STAT_ENEMY_EXTRA_CHAOS_PCT),
+        glob("cannot_inflict_elemental_ailments", sebbuild.poe_types.STAT_NO_ELE_AILMENTS), glob("unique_fire_damage_shocks", sebbuild.poe_types.STAT_NO_ELE_AILMENTS),
+        glob("unique_cold_damage_ignites", sebbuild.poe_types.STAT_NO_ELE_AILMENTS), glob("unique_lightning_damage_freezes", sebbuild.poe_types.STAT_NO_ELE_AILMENTS),
+        glob("unique_dagger_freeze_duration_+%_final", sebbuild.poe_types.STAT_FREEZE_DURATION_MORE_PCT),
+        glob("base_life_flasks_do_not_recover_life", sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY), glob("life_flasks_do_not_recover_life", sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY),
+        // Reverie's flasks work differently; nothing is credited for them.
+        glob("non_unique_life_flasks_always_applied_with_no_instant_recovery_only_to_you", sebbuild.poe_types.STAT_NO_LIFE_FLASK_RECOVERY),
+        glob("unique_take_damage_equal_to_%_of_maximum_life_inflicting_blood_loss_when_you_use_an_attack", sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE),
+        scaled("keystone_pain_attunement", sebbuild.poe_types.STAT_TREE_STAT_ENEMY_CRIT_DMG_MORE_PCT, 50.0),
+        glob("lose_x_life_when_you_use_skill", sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE), glob("keystone_chaos_incarnate", sebbuild.poe_types.STAT_ATTACK_DMG_TO_CHAOS),
         glob("base_skill_gain_life_cost_%_of_mana_cost", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),
         // Counted as Life spent in full, before any mitigation of that damage.
         glob("skills_deal_you_x%_of_mana_cost_as_physical_damage", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),

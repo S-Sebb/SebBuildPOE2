@@ -132,7 +132,6 @@ pub struct TemplateBuildOptions {
     pub ad_pct_override: f64,
     pub phys_hits_lucky: bool,
     pub ele_to_chaos_100: bool,
-    pub has_benevolence: bool,
     pub avatar_of_fire: bool,
     pub resolute_technique: bool,
     pub crit_ignores_ele_res: bool,
@@ -302,7 +301,6 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         ad_pct_override: 0.0,
         phys_hits_lucky: false,
         ele_to_chaos_100: false,
-        has_benevolence: false,
         avatar_of_fire: false,
         resolute_technique: false,
         crit_ignores_ele_res: false,
@@ -1768,8 +1766,10 @@ pub fn build_skill_hit_template_with_opts(
     if b2f_pct > 0.0 {
         global_conv[DT_PHYS * 5u64 + DT_FIRE] = global_conv[DT_PHYS * 5u64 + DT_FIRE] + b2f_pct / 100.0
     }
-    if ele_to_chaos || (opts.has_benevolence && skill.is_attack) {
-        if opts.has_benevolence && skill.is_attack {
+    // Chaos Incarnate (Benevolence): all Attack damage.
+    let attack_to_chaos: bool = skill.is_attack && sb.get(sebbuild.poe_types.STAT_ATTACK_DMG_TO_CHAOS) > 0.0
+    if ele_to_chaos || attack_to_chaos {
+        if attack_to_chaos {
             global_conv[DT_PHYS * 5u64 + DT_CHAOS] = 1.0
         }
         // Original Sin: 100% of Elemental Damage Converted to Chaos Damage.
@@ -2144,6 +2144,9 @@ pub fn build_skill_hit_template_with_opts(
     let extra_life_cost: f64 = (common_cost * sb.get(sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT) / 100.0
         + (if skill.is_spell && !skill.is_channelled { std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 }))
         * life_cost_inc_mult / life_cost_eff_denom
+        // Lost, not paid, so cost modifiers do not apply.
+        + sb.get(sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE)
+        + (if skill.is_attack { std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 })
     let base_life_cost: f64 = (if converts_to_life {
         common_cost * life_cost_inc_mult / life_cost_eff_denom
     } else if hybrid_life_cost_frac > 0.0 {

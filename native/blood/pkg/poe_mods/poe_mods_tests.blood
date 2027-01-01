@@ -143,7 +143,7 @@ test "a modifier the simulator cannot apply is never dropped silently" {
         assert c.line_outcome("You are Blind", .Helmet, .Item) == .UnsupportedDrawback
 
         // Resolving keeps what it could not apply, and taking the source out again forgets it.
-        let (_, mods) = lowered(c, "Charms cannot be used", .BodyArmour, .Item)
+        let (_, mods) = lowered(c, "You are Blind", .Helmet, .Item)
         assert mods.len() == 1u64
         let r = Resolved.new()
         r.add(c, j, mods.view_of(), 1u8)

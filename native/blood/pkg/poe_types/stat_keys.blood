@@ -3,7 +3,7 @@ namespace sebbuild.poe_types
 
 pub const CANONICAL_STAT_COUNT: u64 = 659u64
 pub const STAT_BLOCK_CAP: u64 = 960u64
-// Free ids, take one from here: 59 66-67 81-82 132 164 176-177 216 227 241 243 268 299 329 341 349
+// Free ids, take one from here: 66-67 81-82 176-177 243 268 299 329 341 349
 // 358 362 371 391-393 406 410 425 433-434 437 510 517-519 550 559 567 571 587-588 594 612 623 625
 // 631 633-634 638 645 648 827-828 850-854
 
@@ -916,6 +916,15 @@ pub const STAT_NO_LIGHT_RES: u16 = 955u16
 pub const STAT_NO_CHAOS_RES: u16 = 956u16
 pub const STAT_CRIT_IGNORES_LIGHT_RES: u16 = 957u16
 pub const STAT_PHYS_DMG_LUCKY: u16 = 958u16
+// Hiltless: damage to the wielder, not mitigated here.
+pub const STAT_ATTACK_COST_PCT_MAX_LIFE: u16 = 241u16
+// Chaos Incarnate: all Attack damage.
+pub const STAT_ATTACK_DMG_TO_CHAOS: u16 = 227u16
+pub const STAT_LIFE_LOST_PER_SKILL_USE: u16 = 216u16
+pub const STAT_NO_LIFE_FLASK_RECOVERY: u16 = 164u16
+pub const STAT_FREEZE_DURATION_MORE_PCT: u16 = 132u16
+// Plaguefinger. Also The Three Dragons, whose swapped ailments are not credited.
+pub const STAT_NO_ELE_AILMENTS: u16 = 59u16
 pub const STAT_SHIELD_DEFENCES_PCT: u16 = 959u16
 pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 
@@ -1823,6 +1832,12 @@ pub fn stat_name_from_id(id: u16) -> str {
         956u16 => "no_chaos_res",
         957u16 => "crit_ignores_light_res",
         958u16 => "phys_dmg_lucky",
+        241u16 => "attack_cost_pct_max_life",
+        227u16 => "attack_dmg_to_chaos",
+        216u16 => "life_lost_per_skill_use",
+        164u16 => "no_life_flask_recovery",
+        132u16 => "freeze_duration_more_pct",
+        59u16 => "no_ele_ailments",
         959u16 => "inc_shield_defences",
         _ => "",
     }
@@ -2544,6 +2559,12 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "no_chaos_res" => .Some(956u16),
         "crit_ignores_light_res" => .Some(957u16),
         "phys_dmg_lucky" => .Some(958u16),
+        "attack_cost_pct_max_life" => .Some(241u16),
+        "attack_dmg_to_chaos" => .Some(227u16),
+        "life_lost_per_skill_use" => .Some(216u16),
+        "no_life_flask_recovery" => .Some(164u16),
+        "freeze_duration_more_pct" => .Some(132u16),
+        "no_ele_ailments" => .Some(59u16),
         "inc_shield_defences" => .Some(959u16),
         _ => .None,
     }
@@ -3587,6 +3608,12 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "no_chaos_res" => .Some(956u16),
         "crit_ignores_light_res" => .Some(957u16),
         "phys_dmg_lucky" => .Some(958u16),
+        "attack_cost_pct_max_life" => .Some(241u16),
+        "attack_dmg_to_chaos" => .Some(227u16),
+        "life_lost_per_skill_use" => .Some(216u16),
+        "no_life_flask_recovery" => .Some(164u16),
+        "freeze_duration_more_pct" => .Some(132u16),
+        "no_ele_ailments" => .Some(59u16),
         "inc_shield_defences" => .Some(959u16),
         "phys_taken_as_fire_pct" => .Some(538u16),
         "pin_buildup" => .Some(544u16),
