@@ -1072,13 +1072,14 @@ fn lookup_support_meta_with_ids(
         .Some(sid) => {
             let sup = gem_db.supports[sid.to_u64()]
             let pob_id = sup_gem_ids.lookup(name) ?? ""
-            let mid = if !pob_id.is_empty() {
+            let raw_mid = if !pob_id.is_empty() {
                 pob_id
             } else if !sup.metadata_id.is_empty() {
                 sup.metadata_id.clone()
             } else {
                 name.clone()
             }
+            let mid = sebbuild.poe_export_core.normalize_support_gem_id(raw_mid)
             let tier = sup.tier.to_i32()
             let tier_min = sebbuild.poe_mechanics.support_tier_min_level(if tier > 0i32 { tier } else { 1i32 })
             let direct_req = if sup.req_level > 1u8 {
@@ -1095,7 +1096,7 @@ fn lookup_support_meta_with_ids(
         }
         .None => {
             let pob_id = sup_gem_ids.lookup(name) ?? name.clone()
-            (pob_id, 1i32)
+            (sebbuild.poe_export_core.normalize_support_gem_id(pob_id), 1i32)
         }
     }
 }
@@ -1153,8 +1154,13 @@ fn extract_item_type_metadata_id(txt: str) -> Option<str> {
     .None
 }
 
+fn is_support_base_item_metadata_id(id: str) -> bool {
+    id.starts_with("Metadata/Items/Gem/Support") || id.starts_with("Metadata/Items/Gems/Support")
+}
+
 // Load PoB2/game support gemId overrides from Priority-1 `data/poe2db_1.0/` dumps:
-// matches `supports_1.0.1.json` slugs against `<slug>.txt` `ItemType` headers.
+// prefers `<slug>.txt` `ItemType` headers when present, falls back to `all_metadata_ids`
+// BaseItemTypes entries (`Metadata/Items/Gem(s)/Support*`) and `normalize_support_gem_id`.
 fn load_support_pob_gem_ids(poe2db_dir: str) -> Map<str, str> needs { std.sys.Fs } {
     let out = Map.new<str, str>()
     let txt_files = Set.new<str>()
@@ -1188,14 +1194,36 @@ fn load_support_pob_gem_ids(poe2db_dir: str) -> Map<str, str> needs { std.sys.Fs
                         if elem.kind()? != .Object { continue }
                         let nm = elem.str_or("name", "")?
                         let slug = elem.str_or("slug", "")?
-                        if nm.is_empty() || slug.is_empty() { continue }
-                        let fname = "${slug}.txt"
-                        if txt_files.contains(fname) {
-                            if read_text_opt(std.path.join(poe2db_dir, fname)) is .Some(txt) {
-                                if extract_item_type_metadata_id(txt) is .Some(mid) {
-                                    out.insert(nm, mid)
+                        if nm.is_empty() { continue }
+                        let found_mid = ""
+                        if !slug.is_empty() {
+                            let fname = "${slug}.txt"
+                            if txt_files.contains(fname) {
+                                if read_text_opt(std.path.join(poe2db_dir, fname)) is .Some(txt) {
+                                    if extract_item_type_metadata_id(txt) is .Some(mid) {
+                                        found_mid = mid
+                                    }
                                 }
                             }
+                        }
+                        if found_mid.is_empty() {
+                            if elem.opt_field("all_metadata_ids")? is .Some(mids_cur) {
+                                if mids_cur.kind()? == .Array {
+                                    let mit = mids_cur
+                                    while mit.next_elem()? is .Some(me) {
+                                        if me.kind()? == .Str {
+                                            let cand = me.as_str()?
+                                            if is_support_base_item_metadata_id(cand) {
+                                                found_mid = cand
+                                                break
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if !found_mid.is_empty() {
+                            out.insert(nm, sebbuild.poe_export_core.normalize_support_gem_id(found_mid))
                         }
                     }
                 }
@@ -1358,11 +1386,12 @@ fn line_grants_life_cost_conversion(line: str, has_boss_spell: bool) -> bool {
     false
 }
 
-fn has_life_spend_mechanism_for_boss_ws(
+fn has_life_spend_mechanism_for_ws(
     st: sebbuild.poe_types.BuildState,
     enabled_skills: [sebbuild.poe_types.EquippedSkill],
-    boss_eff_ws: u8,
-    boss_eff_ws_bit: u8,
+    exclude_skill_nk: str,
+    eff_ws: u8,
+    eff_ws_bit: u8,
     gem_db: sebbuild.poe_gems.GemDB,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
@@ -1370,16 +1399,17 @@ fn has_life_spend_mechanism_for_boss_ws(
     item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
     pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
 ) -> bool {
-    // 1. Any non-Skewer enabled skill on the Boss WS linked to a life-cost support gem.
+    // 1. Any other enabled skill on the active WS linked to a life-cost support gem.
     // Priority-1: data/poe2db_1.0/Support_Gems.txt:1040-1042, 1476-1482
-    // (Atalui's Bloodletting, Lifetap, Paquate's Pact).
-    let has_boss_spell = false
+    // (Atalui's Bloodletting, Lifetap, Paquate's Pact) and supports_1.0.1.json Zerphi's Infamy
+    // ("gain Glory equal to 5% of Life spent on other Skills").
+    let has_ws_spell = false
     for eq in enabled_skills {
-        if sebbuild.poe_types.norm_key(eq.name) == "skewer" { continue }
-        if (eq.weapon_sets_mask & boss_eff_ws_bit) == 0u8 { continue }
+        if sebbuild.poe_types.norm_key(eq.name) == exclude_skill_nk { continue }
+        if (eq.weapon_sets_mask & eff_ws_bit) == 0u8 { continue }
         if sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) is .Some(sid) {
             if gem_db.skills[sid.to_u64()].is_spell {
-                has_boss_spell = true
+                has_ws_spell = true
             }
         }
         for sn in eq.supports {
@@ -1393,17 +1423,17 @@ fn has_life_spend_mechanism_for_boss_ws(
     // Priority-1: data/poe2db_1.0/Heart_of_the_Well.txt:667-673
     // ((2-3)% of Skill Mana Costs Converted to Life Costs).
     let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
-    let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(st, boss_eff_ws)
+    let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(st, eff_ws)
     if alloc_set.contains(sebbuild.poe_types.KS_BLOOD_MAGIC) {
         return true
     }
     let has_any_tree_nodes = alloc_ids.len() > 0u64
     let (jewel_deltas, suppressed_set) = collect_ws_jewel_deltas_and_suppressed(
-        st, boss_eff_ws, alloc_ids.view_of(), alloc_set, amulet_anoint, arch,
+        st, eff_ws, alloc_ids.view_of(), alloc_set, amulet_anoint, arch,
         raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
     )
     for sd in jewel_deltas {
-        if is_life_spend_stat_id(sd.id, has_boss_spell) && sd.val > 0.0 {
+        if is_life_spend_stat_id(sd.id, has_ws_spell) && sd.val > 0.0 {
             return true
         }
     }
@@ -1439,18 +1469,18 @@ fn has_life_spend_mechanism_for_boss_ws(
             }
         }
         for sd in jr.stats {
-            if is_life_spend_stat_id(sd.id, has_boss_spell) && sd.val > 0.0 {
+            if is_life_spend_stat_id(sd.id, has_ws_spell) && sd.val > 0.0 {
                 return true
             }
         }
         let mk_n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
         for i in 0u64..mk_n {
-            if is_life_spend_mod_key(jr.mod_keys[i], has_boss_spell) && jr.mod_vals[i] > 0.0 {
+            if is_life_spend_mod_key(jr.mod_keys[i], has_ws_spell) && jr.mod_vals[i] > 0.0 {
                 return true
             }
         }
         if !jr.corrupt_implicit_key.is_empty()
-            && is_life_spend_mod_key(jr.corrupt_implicit_key, has_boss_spell)
+            && is_life_spend_mod_key(jr.corrupt_implicit_key, has_ws_spell)
             && jr.corrupt_implicit_val > 0.0
         {
             return true
@@ -1464,30 +1494,366 @@ fn has_life_spend_mechanism_for_boss_ws(
             append_node_tree_deltas(raw_tree, nid, arch, mut seen_nids, mut tree_deltas)
         }
         for sd in tree_deltas {
-            if is_life_spend_stat_id(sd.id, has_boss_spell) && sd.val > 0.0 {
+            if is_life_spend_stat_id(sd.id, has_ws_spell) && sd.val > 0.0 {
                 return true
             }
         }
     }
     for it in st.items {
-        if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, boss_eff_ws) { continue }
+        if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, eff_ws) { continue }
         for sd in it.global_stats {
-            if is_life_spend_stat_id(sd.id, has_boss_spell) && sd.val > 0.0 {
+            if is_life_spend_stat_id(sd.id, has_ws_spell) && sd.val > 0.0 {
                 return true
             }
         }
         for ul in it.unique_lines {
-            if line_grants_life_cost_conversion(ul, has_boss_spell) {
+            if line_grants_life_cost_conversion(ul, has_ws_spell) {
                 return true
             }
         }
         for cl in it.corrupted_implicit_lines {
-            if line_grants_life_cost_conversion(cl, has_boss_spell) {
+            if line_grants_life_cost_conversion(cl, has_ws_spell) {
                 return true
             }
         }
     }
     false
+}
+
+fn line_grants_corrupted_blood_immunity(line: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(line)
+    if low.contains("during effect")
+        || low.contains("if used while")
+        || low.contains("when you use")
+        || low.contains("seconds")
+        || low.contains(" for ")
+    {
+        return false
+    }
+    low.contains("corrupted blood cannot be inflicted")
+        || low.contains("immune to corrupted blood")
+        || low.contains("immune to [corruptedblood|corrupted blood]")
+}
+
+fn ws_has_corrupted_blood_immunity(
+    st: sebbuild.poe_types.BuildState,
+    eff_ws: u8,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> bool {
+    let arch = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let (alloc_ids, alloc_set, amulet_anoint) = collect_ws_alloc_ids_and_anoint(st, eff_ws)
+    let has_any_tree_nodes = alloc_ids.len() > 0u64
+    let (_, suppressed_set) = collect_ws_jewel_deltas_and_suppressed(
+        st, eff_ws, alloc_ids.view_of(), alloc_set, amulet_anoint, arch,
+        raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+    )
+    // Priority-1: data/reference/tree-1.0.0.json node 62804 "Wildwood Persistence"
+    // ("Immune to [CorruptedBlood|Corrupted Blood]").
+    if alloc_set.contains(62804i32) && !suppressed_set.contains(62804i32) {
+        return true
+    }
+    let voices_unlocked = Set.new<i32>()
+    for jr in st.jewels {
+        if jr.kind == .Voices && (!has_any_tree_nodes || jr.socket_nid <= 0i32 || alloc_set.contains(jr.socket_nid)) {
+            let vj = sebbuild.poe_jewels.VoicesJewel {
+                sinister_sockets: jr.level_bonus,
+                socket_nid: jr.socket_nid,
+                corrupt_implicit: .None,
+            }
+            match geom_opt {
+                .Some(geom) => {
+                    let v_eval = sebbuild.poe_jewels.evaluate_voices(vj, geom)
+                    for snid in v_eval.unlocked_socket_nids {
+                        voices_unlocked.insert(snid)
+                    }
+                },
+                .None => {
+                    for snid in vj.effective_sinister_sockets() {
+                        voices_unlocked.insert(snid)
+                    }
+                },
+            }
+        }
+    }
+    for jr in st.jewels {
+        if has_any_tree_nodes && jr.socket_nid > 0i32 {
+            if !alloc_set.contains(jr.socket_nid) && !voices_unlocked.contains(jr.socket_nid) {
+                continue
+            }
+        }
+        if sebbuild.poe_types.norm_key(jr.corrupt_implicit_key) == "corrupted_blood_immunity"
+            && jr.corrupt_implicit_val > 0.0
+        {
+            return true
+        }
+        let mk_n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
+        for i in 0u64..mk_n {
+            if sebbuild.poe_types.norm_key(jr.mod_keys[i]) == "corrupted_blood_immunity"
+                && jr.mod_vals[i] > 0.0
+            {
+                return true
+            }
+        }
+    }
+    // Priority-1: data/poe2db_1.0/uniques_1.0.json:18018-18053 (Zerphi's Genesis uncultivated has
+    // "Corrupted Blood cannot be inflicted on you"; cultivated pool can remove that line).
+    for it in st.items {
+        if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, eff_ws) { continue }
+        for ul in it.unique_lines {
+            if line_grants_corrupted_blood_immunity(ul) { return true }
+        }
+        for cl in it.corrupted_implicit_lines {
+            if line_grants_corrupted_blood_immunity(cl) { return true }
+        }
+        for il in it.implicit_lines_override {
+            if line_grants_corrupted_blood_immunity(il) { return true }
+        }
+        for af in it.affixes {
+            if line_grants_corrupted_blood_immunity(af.text) { return true }
+        }
+        if it.unique_lines.len() == 0u64
+            && sebbuild.poe_types.norm_key(it.name) == "zerphi's genesis"
+            && !sebbuild.poe_types.norm_key(it.notes).contains("cultivated")
+        {
+            return true
+        }
+    }
+    false
+}
+
+fn line_grants_frenzy_charge(line: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(line)
+    if low.contains("cannot gain") || low.contains("instead of frenzy") {
+        return false
+    }
+    (low.contains("gain") && low.contains("frenzy charge"))
+        || low.contains("grants a frenzy charge")
+}
+
+fn line_grants_endurance_charge(line: str) -> bool {
+    let low = sebbuild.poe_types.norm_key(line)
+    if low.contains("cannot gain") || low.contains("instead of endurance") {
+        return false
+    }
+    (low.contains("gain") && low.contains("endurance charge"))
+        || low.contains("grants an endurance charge")
+        || low.contains("grants endurance charge")
+}
+
+fn item_is_oros_sacrifice_frenzy(it: sebbuild.poe_types.LiteralItem) -> bool {
+    // Priority-1: data/poe2db_1.0/uniques_1.0.json:21784-21804 (Oro's Sacrifice:
+    // "Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame").
+    if sebbuild.poe_types.norm_key(it.name) == "oro's sacrifice" {
+        return true
+    }
+    for sd in it.global_stats {
+        if sd.id == sebbuild.poe_types.STAT_FRENZY_PER_SEC_AT_MAX_SACRIFICIAL_FLAME && sd.val > 0.0 {
+            return true
+        }
+    }
+    for ul in it.unique_lines {
+        let low = sebbuild.poe_types.norm_key(ul)
+        if low.contains("frenzy charge") && low.contains("sacrificial flame") {
+            return true
+        }
+    }
+    false
+}
+
+fn collect_other_frenzy_sources(
+    st: sebbuild.poe_types.BuildState,
+    enabled_skills: [sebbuild.poe_types.EquippedSkill],
+    ws_mask: u8,
+    locale: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+) -> Vec<str> {
+    let out = Vec.new<str>()
+    let check_ws1 = (ws_mask & 1u8) != 0u8 || (ws_mask & 3u8) == 0u8
+    let check_ws2 = (ws_mask & 2u8) != 0u8
+    let has_resonance = false
+    for ws_i in 0u8..2u8 {
+        let eff_ws: u8 = if ws_i == 0u8 { 1u8 } else { 2u8 }
+        if (eff_ws == 1u8 && !check_ws1) || (eff_ws == 2u8 && !check_ws2) { continue }
+        let (_, alloc_set, _) = collect_ws_alloc_ids_and_anoint(st, eff_ws)
+        // Priority-1: data/reference/tree-1.0.0.json node 25520 "Resonance"
+        // ("Gain Frenzy Charges instead of Endurance Charges").
+        if alloc_set.contains(25520i32) {
+            has_resonance = true
+        }
+        for it in st.items {
+            if !is_item_active_for_ws_in_export(st.items.view_of(), it.slot, eff_ws) { continue }
+            if item_is_oros_sacrifice_frenzy(it) {
+                push_unique_str(mut out, zh_dict.loc_unique("Oro's Sacrifice", locale))
+                continue
+            }
+            let item_grants = false
+            for ul in it.unique_lines {
+                if line_grants_frenzy_charge(ul) { item_grants = true; break }
+            }
+            if !item_grants {
+                for cl in it.corrupted_implicit_lines {
+                    if line_grants_frenzy_charge(cl) { item_grants = true; break }
+                }
+            }
+            if !item_grants {
+                for il in it.implicit_lines_override {
+                    if line_grants_frenzy_charge(il) { item_grants = true; break }
+                }
+            }
+            if item_grants {
+                let lbl = if it.rarity == .Unique {
+                    zh_dict.loc_unique(it.name, locale)
+                } else {
+                    it.name.clone()
+                }
+                push_unique_str(mut out, lbl)
+            }
+        }
+    }
+    if has_resonance {
+        let endu_src = ""
+        for eq in enabled_skills {
+            if (eq.weapon_sets_mask & ws_mask) == 0u8 && (ws_mask & 3u8) != 0u8 { continue }
+            if sebbuild.poe_types.norm_key(eq.name) == "enduring cry" {
+                endu_src = loc_skill_name(eq.name, locale, gem_db, zh_dict)
+                break
+            }
+            if skill_has_support_norm(eq, "break endurance") {
+                endu_src = loc_support_name("Break Endurance", locale, gem_db, zh_dict)
+                break
+            }
+        }
+        if endu_src.is_empty() {
+            for it in st.items {
+                for ul in it.unique_lines {
+                    if line_grants_endurance_charge(ul) {
+                        endu_src = if it.rarity == .Unique { zh_dict.loc_unique(it.name, locale) } else { it.name.clone() }
+                        break
+                    }
+                }
+                if !endu_src.is_empty() { break }
+            }
+        }
+        if !endu_src.is_empty() {
+            let res_nm = zh_dict.loc_keystone("Resonance", locale)
+            let is_zh = locale == .ZhTw
+            push_unique_str(mut out, if is_zh { "${res_nm}＋${endu_src}" } else { "${res_nm} + ${endu_src}" })
+        }
+    }
+    out
+}
+
+fn find_fallback_castable_attack(
+    enabled: [sebbuild.poe_types.EquippedSkill],
+    exclude_nk: str,
+    eff_ws: u8,
+    eff_ws_bit: u8,
+    prefer_boss: bool,
+    st: sebbuild.poe_types.BuildState,
+    locale: sebbuild.poe_types.ExportLocale,
+    gem_db: sebbuild.poe_gems.GemDB,
+    zh_dict: sebbuild.poe_export_core.ZhTwDict,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+) -> str {
+    let fb_any_atk = ""
+    let fb_any_dmg = ""
+    for eq in enabled {
+        let eq_nk = sebbuild.poe_types.norm_key(eq.name)
+        if eq_nk == exclude_nk { continue }
+        if (eq.weapon_sets_mask & eff_ws_bit) == 0u8 { continue }
+        if is_persistent_buff_skill_eq(eq, gem_db) || is_banner_skill_eq(eq, gem_db) || is_triggered_only_skill_eq(eq, gem_db) {
+            continue
+        }
+        let nr = sebbuild.poe_types.norm_key(eq.role)
+        if nr == "warcry" || nr == "mark" || nr == "curse" || nr == "utility" { continue }
+        if skill_has_support_norm(eq, "zerphi's infamy") {
+            let ok = has_life_spend_mechanism_for_ws(
+                st, enabled, eq_nk, eff_ws, eff_ws_bit,
+                gem_db, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+            )
+            if !ok { continue }
+        }
+        let is_atk = match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
+            .Some(sid) => gem_db.skills[sid.to_u64()].is_attack,
+            .None => true,
+        }
+        let disp = loc_skill_name(eq.name, locale, gem_db, zh_dict)
+        if is_atk {
+            let role_hit = if prefer_boss {
+                nr == "primary_boss" || nr == "boss" || nr == "both"
+            } else {
+                nr == "primary_clear" || nr == "clear" || nr == "both"
+            }
+            if role_hit {
+                return disp
+            }
+            if fb_any_atk.is_empty() { fb_any_atk = disp.clone() }
+        }
+        if fb_any_dmg.is_empty() { fb_any_dmg = disp.clone() }
+    }
+    if !fb_any_atk.is_empty() { fb_any_atk } else { fb_any_dmg }
+}
+
+fn push_unique_skill_entry(
+    mut names: Vec<str>,
+    mut eqs: Vec<sebbuild.poe_types.EquippedSkill>,
+    lbl: str,
+    eq: sebbuild.poe_types.EquippedSkill,
+) {
+    if !names.contains(lbl) {
+        names.push(lbl.clone())
+        eqs.push(eq.clone())
+    }
+}
+
+fn format_glory_gated_skill_label(
+    skill_nk: str,
+    disp: str,
+    has_zerphi: bool,
+    has_life_spend: bool,
+    has_meginord: bool,
+    is_zh: bool,
+) -> str {
+    if has_zerphi {
+        if has_life_spend {
+            if skill_nk == "skewer" {
+                if is_zh {
+                    "${disp}（榮耀門檻：先透過其他技能耗 1,000 生命集榮耀後開破綻）"
+                } else {
+                    "${disp} (Glory-gated: spend 1,000 Life on other skills first, then use to open Weakness)"
+                }
+            } else {
+                if is_zh {
+                    "${disp}（榮耀門檻：先透過其他技能耗 1,000 生命集榮耀）"
+                } else {
+                    "${disp} (Glory-gated: spend 1,000 Life on other skills first)"
+                }
+            }
+        } else {
+            if is_zh {
+                "${disp}（無法施放：需先耗 1,000 生命集榮耀）"
+            } else {
+                "${disp} (uncastable: needs 1,000 Life spent for Glory)"
+            }
+        }
+    } else if has_meginord {
+        if is_zh {
+            "${disp}（達 30 榮耀時施放）"
+        } else {
+            "${disp} (at 30 Glory)"
+        }
+    } else {
+        disp
+    }
 }
 
 fn format_ws_badge(mask: u8, is_zh: bool) -> str {
@@ -1639,21 +2005,29 @@ fn state_derived_description_with_items_and_tree(
     }
 
     let clear_names = Vec.new<str>()
+    let clear_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let clear_hint_eq: Option<sebbuild.poe_types.EquippedSkill> = .None
     let clear_primary_role = Vec.new<str>()
+    let clear_primary_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let clear_primary_mask: u8 = 0u8
     let clear_role_list = Vec.new<str>()
+    let clear_role_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let clear_role_mask: u8 = 0u8
     let clear_both_list = Vec.new<str>()
+    let clear_both_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let clear_both_mask: u8 = 0u8
 
     let boss_names = Vec.new<str>()
+    let boss_skills = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let boss_hint_eq: Option<sebbuild.poe_types.EquippedSkill> = .None
     let boss_primary_role = Vec.new<str>()
+    let boss_primary_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let boss_primary_mask: u8 = 0u8
     let boss_role_list = Vec.new<str>()
+    let boss_role_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let boss_role_mask: u8 = 0u8
     let boss_both_list = Vec.new<str>()
+    let boss_both_eqs = Vec.new<sebbuild.poe_types.EquippedSkill>()
     let boss_both_mask: u8 = 0u8
 
     let non_glory_utils_ws1 = Vec.new<str>()
@@ -1674,6 +2048,7 @@ fn state_derived_description_with_items_and_tree(
     let shared_12 = Vec.new<str>()
     let frenzy_gen_active = ""
     let has_eviscerate = false
+    let eviscerate_mask: u8 = 0u8
     let has_combat_frenzy = false
     let has_rending_dash = false
     let rending_dash_blocked_by_ferocity = false
@@ -1709,6 +2084,7 @@ fn state_derived_description_with_items_and_tree(
             }
         } else if nk == "eviscerate" {
             has_eviscerate = true
+            eviscerate_mask = eviscerate_mask | (eq.weapon_sets_mask & 3u8)
         } else if nk == "combat frenzy" {
             has_combat_frenzy = true
         } else if is_active_frenzy_charge_generator_name(eq.name) && !skill_has_support_norm(eq, "ferocity") && frenzy_gen_active.is_empty() {
@@ -1777,24 +2153,24 @@ fn state_derived_description_with_items_and_tree(
         } else {
             let clear_lbl = format_clear_skill_label(eq, frenzy_gen_name, locale, gem_db, zh_dict)
             if nr == "primary_clear" && m12 != 0u8 {
-                push_unique_str(mut clear_primary_role, clear_lbl)
+                push_unique_skill_entry(mut clear_primary_role, mut clear_primary_eqs, clear_lbl, eq)
                 clear_primary_mask = clear_primary_mask | m12
             } else if nr == "clear" && m12 != 0u8 {
-                push_unique_str(mut clear_role_list, clear_lbl)
+                push_unique_skill_entry(mut clear_role_list, mut clear_role_eqs, clear_lbl, eq)
                 clear_role_mask = clear_role_mask | m12
             } else if nr == "both" && m12 != 0u8 {
-                push_unique_str(mut clear_both_list, clear_lbl)
+                push_unique_skill_entry(mut clear_both_list, mut clear_both_eqs, clear_lbl, eq)
                 clear_both_mask = clear_both_mask | m12
             }
 
             if nr == "primary_boss" && m12 != 0u8 {
-                push_unique_str(mut boss_primary_role, nm)
+                push_unique_skill_entry(mut boss_primary_role, mut boss_primary_eqs, nm, eq)
                 boss_primary_mask = boss_primary_mask | m12
             } else if nr == "boss" && m12 != 0u8 {
-                push_unique_str(mut boss_role_list, nm)
+                push_unique_skill_entry(mut boss_role_list, mut boss_role_eqs, nm, eq)
                 boss_role_mask = boss_role_mask | m12
             } else if nr == "both" && m12 != 0u8 {
-                push_unique_str(mut boss_both_list, nm)
+                push_unique_skill_entry(mut boss_both_list, mut boss_both_eqs, nm, eq)
                 boss_both_mask = boss_both_mask | m12
             }
 
@@ -1833,41 +2209,63 @@ fn state_derived_description_with_items_and_tree(
     // Priority: explicit st.primary_clear_skill -> role "primary_clear" -> role "clear" -> role "both"
     let clear_ws_mask: u8 = 0u8
     if clear_hint_eq is .Some(eq_ch) {
-        push_unique_str(mut clear_names, format_clear_skill_label(eq_ch, frenzy_gen_name, locale, gem_db, zh_dict))
+        push_unique_skill_entry(
+            mut clear_names, mut clear_skills,
+            format_clear_skill_label(eq_ch, frenzy_gen_name, locale, gem_db, zh_dict), eq_ch,
+        )
         clear_ws_mask = eq_ch.weapon_sets_mask & 3u8
     } else if clear_primary_role.len() > 0u64 {
-        for nm in clear_primary_role { push_unique_str(mut clear_names, nm) }
+        for i in 0u64..clear_primary_role.len() {
+            push_unique_skill_entry(mut clear_names, mut clear_skills, clear_primary_role[i], clear_primary_eqs[i])
+        }
         clear_ws_mask = clear_primary_mask
     } else if clear_role_list.len() > 0u64 {
-        for nm in clear_role_list { push_unique_str(mut clear_names, nm) }
+        for i in 0u64..clear_role_list.len() {
+            push_unique_skill_entry(mut clear_names, mut clear_skills, clear_role_list[i], clear_role_eqs[i])
+        }
         clear_ws_mask = clear_role_mask
     } else if clear_both_list.len() > 0u64 {
-        for nm in clear_both_list { push_unique_str(mut clear_names, nm) }
+        for i in 0u64..clear_both_list.len() {
+            push_unique_skill_entry(mut clear_names, mut clear_skills, clear_both_list[i], clear_both_eqs[i])
+        }
         clear_ws_mask = clear_both_mask
     }
 
     // Priority: explicit st.primary_boss_skill -> role "primary_boss" -> role "boss" -> role "both"
     let boss_ws_mask: u8 = 0u8
     if boss_hint_eq is .Some(eq_bh) {
-        push_unique_str(mut boss_names, loc_skill_name(eq_bh.name, locale, gem_db, zh_dict))
+        push_unique_skill_entry(
+            mut boss_names, mut boss_skills,
+            loc_skill_name(eq_bh.name, locale, gem_db, zh_dict), eq_bh,
+        )
         boss_ws_mask = eq_bh.weapon_sets_mask & 3u8
     } else if boss_primary_role.len() > 0u64 {
-        for nm in boss_primary_role { push_unique_str(mut boss_names, nm) }
+        for i in 0u64..boss_primary_role.len() {
+            push_unique_skill_entry(mut boss_names, mut boss_skills, boss_primary_role[i], boss_primary_eqs[i])
+        }
         boss_ws_mask = boss_primary_mask
     } else if boss_role_list.len() > 0u64 {
-        for nm in boss_role_list { push_unique_str(mut boss_names, nm) }
+        for i in 0u64..boss_role_list.len() {
+            push_unique_skill_entry(mut boss_names, mut boss_skills, boss_role_list[i], boss_role_eqs[i])
+        }
         boss_ws_mask = boss_role_mask
     } else if boss_both_list.len() > 0u64 {
-        for nm in boss_both_list { push_unique_str(mut boss_names, nm) }
+        for i in 0u64..boss_both_list.len() {
+            push_unique_skill_entry(mut boss_names, mut boss_skills, boss_both_list[i], boss_both_eqs[i])
+        }
         boss_ws_mask = boss_both_mask
     }
 
     if clear_names.len() == 0u64 && boss_names.len() > 0u64 {
-        for nm in boss_names { push_unique_str(mut clear_names, nm) }
+        for i in 0u64..boss_names.len() {
+            push_unique_skill_entry(mut clear_names, mut clear_skills, boss_names[i], boss_skills[i])
+        }
         clear_ws_mask = boss_ws_mask
     }
     if boss_names.len() == 0u64 && clear_names.len() > 0u64 {
-        for nm in clear_names { push_unique_str(mut boss_names, nm) }
+        for i in 0u64..clear_names.len() {
+            push_unique_skill_entry(mut boss_names, mut boss_skills, clear_names[i], clear_skills[i])
+        }
         boss_ws_mask = clear_ws_mask
     }
 
@@ -1875,6 +2273,11 @@ fn state_derived_description_with_items_and_tree(
     // (matching poe_sim/evaluator.blood active_ws_for_skill fallback and role-specific buffs).
     clear_ws_mask = resolve_role_ws_mask(clear_ws_mask, false, enabled.view_of())
     boss_ws_mask = resolve_role_ws_mask(boss_ws_mask, true, enabled.view_of())
+
+    let clear_has_ws1 = (clear_ws_mask & 1u8) != 0u8
+    let clear_has_ws2 = (clear_ws_mask & 2u8) != 0u8
+    let clear_eff_ws_bit: u8 = if clear_has_ws1 { 1u8 } else if clear_has_ws2 { 2u8 } else { 0u8 }
+    let clear_eff_ws: u8 = if clear_has_ws1 { 1u8 } else if clear_has_ws2 { 2u8 } else { 1u8 }
 
     let non_glory_utils = Vec.new<str>()
     let boss_has_ws1 = (boss_ws_mask & 1u8) != 0u8
@@ -1890,55 +2293,123 @@ fn state_derived_description_with_items_and_tree(
         for nm in non_glory_utils_ws1 { push_unique_str(mut non_glory_utils, nm) }
     }
 
-    // Filter Skewer and Herald of Chayula strictly to the active Boss weapon set.
+    // Apply uniform Glory-gating checks (Zerphi's Infamy / Meginord's Pride) to BOTH Boss and Clear
+    // rotations (any skill, not only Skewer), and track deduplicated missing-Life-spend cautions.
+    // Priority-1: data/poe2db_1.0/supports_1.0.1.json (Zerphi's Infamy: 50 Glory from Life spent on
+    // other Skills; Meginord's Pride: 30 Glory from Hits with Attacks).
     let boss_eff_ws_bit: u8 = if boss_has_ws2 { 2u8 } else if boss_has_ws1 { 1u8 } else { 0u8 }
     let boss_eff_ws: u8 = if boss_has_ws2 { 2u8 } else { 1u8 }
+    let missing_life_spend_cautions = Vec.new<str>()
+    let missing_life_spend_nks = Set.new<str>()
+    let znm = loc_support_name("Zerphi's Infamy", locale, gem_db, zh_dict)
+
+    let resolved_boss_names = Vec.new<str>()
+    let boss_has_skewer_primary = false
+    for i in 0u64..boss_names.len() {
+        let eq = boss_skills[i]
+        let eq_nk = sebbuild.poe_types.norm_key(eq.name)
+        if eq_nk == "skewer" { boss_has_skewer_primary = true }
+        let disp = loc_skill_name(eq.name, locale, gem_db, zh_dict)
+        let has_zerphi = skill_has_support_norm(eq, "zerphi's infamy")
+        let has_meginord = skill_has_support_norm(eq, "meginord's pride")
+        if has_zerphi {
+            let has_ls = has_life_spend_mechanism_for_ws(
+                st, enabled.view_of(), eq_nk, boss_eff_ws, boss_eff_ws_bit,
+                gem_db, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+            )
+            if has_ls {
+                push_unique_str(mut resolved_boss_names, format_glory_gated_skill_label(eq_nk, disp, true, true, false, is_zh))
+            } else {
+                if !missing_life_spend_nks.contains(eq_nk) {
+                    let _ = missing_life_spend_nks.insert(eq_nk.clone())
+                    missing_life_spend_cautions.push(if is_zh {
+                        "${disp} 串聯${znm}（需先耗 1,000 生命集榮耀），但打王套裝無其他耗血機制"
+                    } else {
+                        "${disp} is linked to ${znm} (requires 1,000 Life spent on other skills for Glory) but Boss set has no Life-spending mechanism"
+                    })
+                }
+                let fb = find_fallback_castable_attack(
+                    enabled.view_of(), eq_nk, boss_eff_ws, boss_eff_ws_bit, true,
+                    st, locale, gem_db, zh_dict, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+                )
+                if !fb.is_empty() {
+                    push_unique_str(mut resolved_boss_names, fb)
+                } else {
+                    push_unique_str(mut resolved_boss_names, format_glory_gated_skill_label(eq_nk, disp, true, false, false, is_zh))
+                }
+            }
+        } else if has_meginord {
+            push_unique_str(mut resolved_boss_names, format_glory_gated_skill_label(eq_nk, disp, false, false, true, is_zh))
+        } else if eq_nk == "skewer" && !skewer_boss_lbl.is_empty() {
+            push_unique_str(mut resolved_boss_names, skewer_boss_lbl)
+        } else {
+            push_unique_str(mut resolved_boss_names, boss_names[i])
+        }
+    }
+
+    let resolved_clear_names = Vec.new<str>()
+    for i in 0u64..clear_names.len() {
+        let eq = clear_skills[i]
+        let eq_nk = sebbuild.poe_types.norm_key(eq.name)
+        let disp = loc_skill_name(eq.name, locale, gem_db, zh_dict)
+        let has_zerphi = skill_has_support_norm(eq, "zerphi's infamy")
+        let has_meginord = skill_has_support_norm(eq, "meginord's pride")
+        if has_zerphi {
+            let has_ls = has_life_spend_mechanism_for_ws(
+                st, enabled.view_of(), eq_nk, clear_eff_ws, clear_eff_ws_bit,
+                gem_db, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+            )
+            if has_ls {
+                push_unique_str(mut resolved_clear_names, format_glory_gated_skill_label(eq_nk, disp, true, true, false, is_zh))
+            } else {
+                if !missing_life_spend_nks.contains(eq_nk) {
+                    let _ = missing_life_spend_nks.insert(eq_nk.clone())
+                    missing_life_spend_cautions.push(if is_zh {
+                        "${disp} 串聯${znm}（需先耗 1,000 生命集榮耀），但清怪套裝無其他耗血機制"
+                    } else {
+                        "${disp} is linked to ${znm} (requires 1,000 Life spent on other skills for Glory) but Clear set has no Life-spending mechanism"
+                    })
+                }
+                let fb = find_fallback_castable_attack(
+                    enabled.view_of(), eq_nk, clear_eff_ws, clear_eff_ws_bit, false,
+                    st, locale, gem_db, zh_dict, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+                )
+                if !fb.is_empty() {
+                    push_unique_str(mut resolved_clear_names, fb)
+                } else {
+                    push_unique_str(mut resolved_clear_names, format_glory_gated_skill_label(eq_nk, disp, true, false, false, is_zh))
+                }
+            }
+        } else if has_meginord {
+            push_unique_str(mut resolved_clear_names, format_glory_gated_skill_label(eq_nk, disp, false, false, true, is_zh))
+        } else {
+            push_unique_str(mut resolved_clear_names, clear_names[i])
+        }
+    }
+
+    // Secondary (travel-role) Skewer and Herald of Chayula filtered strictly to active Boss weapon set.
     let skewer_on_boss_ws = has_skewer_m12 && (skewer_mask & boss_eff_ws_bit) != 0u8
     let has_herald_of_chayula_on_boss_ws = (herald_of_chayula_mask & boss_eff_ws_bit) != 0u8
-    let has_boss_life_spend = false
-    if skewer_on_boss_ws && skewer_has_zerphi {
-        has_boss_life_spend = has_life_spend_mechanism_for_boss_ws(
-            st,
-            enabled.view_of(),
-            boss_eff_ws,
-            boss_eff_ws_bit,
-            gem_db,
-            raw_tree,
-            geom_opt,
-            td_opt,
-            item_db_opt,
-            pale_sovereign_affinities,
-        )
-    }
     let glory_skewer_lbl = ""
-    let skewer_missing_life_spend_caution = ""
-    if skewer_on_boss_ws && !skewer_boss_lbl.is_empty() {
+    if skewer_on_boss_ws && !skewer_boss_lbl.is_empty() && !boss_has_skewer_primary {
         if skewer_has_zerphi {
-            // Priority-1: data/poe2db_1.0/Support_Gems.txt:1356-1359 (Zerphi's Infamy):
-            // Glory-gated (requires spending 1,000 Life on other skills to reach 50 Glory).
+            let has_boss_life_spend = has_life_spend_mechanism_for_ws(
+                st, enabled.view_of(), "skewer", boss_eff_ws, boss_eff_ws_bit,
+                gem_db, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+            )
             if has_boss_life_spend {
-                glory_skewer_lbl = if is_zh {
-                    "${skewer_disp}（榮耀門檻：先透過其他技能耗 1,000 生命集榮耀後開破綻）"
-                } else {
-                    "${skewer_disp} (Glory-gated: spend 1,000 Life on other skills first, then use to open Weakness)"
-                }
-            } else {
-                let znm = loc_support_name("Zerphi's Infamy", locale, gem_db, zh_dict)
-                skewer_missing_life_spend_caution = if is_zh {
+                glory_skewer_lbl = format_glory_gated_skill_label("skewer", skewer_disp, true, true, false, is_zh)
+            } else if !missing_life_spend_nks.contains("skewer") {
+                let _ = missing_life_spend_nks.insert("skewer")
+                missing_life_spend_cautions.push(if is_zh {
                     "${skewer_disp} 串聯${znm}（需先耗 1,000 生命集榮耀），但打王套裝無其他耗血機制"
                 } else {
                     "${skewer_disp} is linked to ${znm} (requires 1,000 Life spent on other skills for Glory) but Boss set has no Life-spending mechanism"
-                }
+                })
             }
         } else if skewer_has_meginord {
-            // Priority-1: data/poe2db_1.0/supports_1.0.1.json:26765-26776 (Meginord's Pride):
-            // Glory-gated (requires 30 Glory; builds Glory when Hitting enemies with Attacks).
-            glory_skewer_lbl = if is_zh {
-                "${skewer_disp}（達 30 榮耀時施放）"
-            } else {
-                "${skewer_disp} (at 30 Glory)"
-            }
-        } else if !boss_names.contains(skewer_disp) {
+            glory_skewer_lbl = format_glory_gated_skill_label("skewer", skewer_disp, false, false, true, is_zh)
+        } else {
             push_unique_str(mut non_glory_utils, skewer_boss_lbl)
         }
     }
@@ -1964,11 +2435,12 @@ fn state_derived_description_with_items_and_tree(
     if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, ws1_res, ws2_res, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
         cautions.push(res_caut)
     }
-    if !skewer_missing_life_spend_caution.is_empty() {
-        cautions.push(skewer_missing_life_spend_caution)
+    for mc in missing_life_spend_cautions {
+        cautions.push(mc.clone())
     }
     let has_berserk = false
     let has_silas = false
+    let silas_mask: u8 = 0u8
     let has_shroud_lv1 = false
     let has_culmination = false
     let has_atziri = false
@@ -1980,7 +2452,10 @@ fn state_derived_description_with_items_and_tree(
         if eq.name == "Berserk" { has_berserk = true }
         if eq.name == "Shroud" && eq.gem_lv == 1i32 { has_shroud_lv1 = true }
         for sn in eq.supports {
-            if sn == "Silas' Hunger" { has_silas = true }
+            if sn == "Silas' Hunger" {
+                has_silas = true
+                silas_mask = silas_mask | (eq.weapon_sets_mask & 3u8)
+            }
             if sn == "Culmination I" || sn == "Culmination II" { has_culmination = true }
             if sn == "Atziri's Impatience" { has_atziri = true }
             if sn == "Dauntless" { has_dauntless = true }
@@ -1994,18 +2469,46 @@ fn state_derived_description_with_items_and_tree(
         cautions.push(if is_zh { "${bnm}盛怒未流失時會持續扣血" } else { "${bnm} drains Life while Rage is not decaying" })
     }
     if has_silas {
-        // Priority-1: data/poe2db_1.0/Silas_Hunger.txt:60-78, Corrupted_Blood.txt:60-71, zh_tw_dictionary_1.0.json:565
-        let snm = loc_support_name("Silas' Hunger", locale, gem_db, zh_dict)
-        cautions.push(if is_zh { "${snm}命中時會對自身造成腐化之血（非流血，需足夠過量生命回復移除）" } else { "${snm} inflicts self Corrupted Blood on hit (not Bleeding; remove with excess Life recovery)" })
+        // Priority-1: data/poe2db_1.0/Silas_Hunger.txt:60-78, Corrupted_Blood.txt:60-71,
+        // uniques_1.0.json:18018-18053 (Zerphi's Genesis), tree-1.0.0.json:62804 (Wildwood Persistence),
+        // zh_tw_dictionary_1.0.json:565.
+        let need_ws1 = (silas_mask & 1u8) != 0u8 || silas_mask == 0u8
+        let need_ws2 = (silas_mask & 2u8) != 0u8
+        let cb_immune_ws1 = !need_ws1 || ws_has_corrupted_blood_immunity(
+            st, 1u8, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+        )
+        let cb_immune_ws2 = !need_ws2 || ws_has_corrupted_blood_immunity(
+            st, 2u8, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+        )
+        if !(cb_immune_ws1 && cb_immune_ws2) {
+            let snm = loc_support_name("Silas' Hunger", locale, gem_db, zh_dict)
+            cautions.push(if is_zh { "${snm}命中時會對自身造成腐化之血（非流血，需足夠過量生命回復移除）" } else { "${snm} inflicts self Corrupted Blood on hit (not Bleeding; remove with excess Life recovery)" })
+        }
     }
     if has_eviscerate {
-        // Priority-1: Eviscerate.txt:49-52, Rending_Dash.txt:104-110, Combat_Frenzy.txt:61-82, zh_tw_dictionary_1.0.json:5276,5370
+        // Priority-1: Eviscerate.txt:49-52, Rending_Dash.txt:104-110, Combat_Frenzy.txt:61-82,
+        // uniques_1.0.json:21784-21804 (Oro's Sacrifice), tree-1.0.0.json:25520 (Resonance),
+        // zh_tw_dictionary_1.0.json:5276,5370.
         let evnm = loc_skill_name("Eviscerate", locale, gem_db, zh_dict)
         let rdnm = loc_skill_name("Rending Dash", locale, gem_db, zh_dict)
         let cfnm = loc_skill_name("Combat Frenzy", locale, gem_db, zh_dict)
         if has_rending_dash && rending_dash_blocked_by_ferocity && frenzy_gen_name.is_empty() {
             let fnm = loc_support_name("Ferocity", locale, gem_db, zh_dict)
-            if has_combat_frenzy {
+            let other_frenzy = collect_other_frenzy_sources(st, enabled.view_of(), eviscerate_mask, locale, gem_db, zh_dict)
+            let other_str = std.text.join(other_frenzy, if is_zh { "／" } else { " / " })
+            if has_combat_frenzy && other_frenzy.len() > 0u64 {
+                cautions.push(if is_zh {
+                    "${evnm}需先有狂怒球（${fnm}使${rdnm}無法產生狂怒球；改由常駐${cfnm}於冰凍／觸電／釘身時取得，或${other_str}）"
+                } else {
+                    "${evnm} needs a Frenzy Charge first (${fnm} prevents ${rdnm} from generating Frenzy Charges; rely on persistent ${cfnm} on Freeze/Electrocute/Pin or ${other_str})"
+                })
+            } else if other_frenzy.len() > 0u64 {
+                cautions.push(if is_zh {
+                    "${evnm}需先有狂怒球（${fnm}使${rdnm}無法產生狂怒球；改由${other_str}取得）"
+                } else {
+                    "${evnm} needs a Frenzy Charge first (${fnm} prevents ${rdnm} from generating Frenzy Charges; rely on ${other_str})"
+                })
+            } else if has_combat_frenzy {
                 cautions.push(if is_zh {
                     "${evnm}需先有狂怒球（${fnm}使${rdnm}無法產生狂怒球；改由常駐${cfnm}於冰凍／觸電／釘身時取得）"
                 } else {
@@ -2086,76 +2589,15 @@ fn state_derived_description_with_items_and_tree(
     let ws_only_line_idx: Option<u64> = .None
     let ws_shared_line_idx: Option<u64> = .None
 
-    // Build boss rotation once for both EN & zh_TW so blocked Zerphi's Infamy Skewer never contradicts the caution.
-    let skewer_blocked = skewer_on_boss_ws && skewer_has_zerphi && !has_boss_life_spend
-    let boss_has_skewer_primary = skewer_on_boss_ws && !skewer_disp.is_empty() && boss_names.contains(skewer_disp)
-    let fallback_boss_name = ""
-    if skewer_blocked && boss_has_skewer_primary {
-        for nm in boss_names {
-            if nm != skewer_disp {
-                fallback_boss_name = nm.clone()
-                break
-            }
-        }
-        if fallback_boss_name.is_empty() {
-            // Prefer boss/both-role active attacks on the boss WS, then any active attack, then any active damaging spell.
-            let fb_any_atk = ""
-            let fb_any_dmg = ""
-            for eq in enabled {
-                if sebbuild.poe_types.norm_key(eq.name) == "skewer" { continue }
-                if (eq.weapon_sets_mask & boss_eff_ws_bit) == 0u8 { continue }
-                if is_persistent_buff_skill_eq(eq, gem_db) || is_banner_skill_eq(eq, gem_db) || is_triggered_only_skill_eq(eq, gem_db) {
-                    continue
-                }
-                let nr = sebbuild.poe_types.norm_key(eq.role)
-                if nr == "warcry" || nr == "mark" || nr == "curse" || nr == "utility" { continue }
-                let is_atk = match sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) {
-                    .Some(sid) => gem_db.skills[sid.to_u64()].is_attack,
-                    .None => true,
-                }
-                let disp = loc_skill_name(eq.name, locale, gem_db, zh_dict)
-                if is_atk {
-                    if nr == "primary_boss" || nr == "boss" || nr == "both" {
-                        fallback_boss_name = disp.clone()
-                        break
-                    }
-                    if fb_any_atk.is_empty() { fb_any_atk = disp.clone() }
-                }
-                if fb_any_dmg.is_empty() { fb_any_dmg = disp.clone() }
-            }
-            if fallback_boss_name.is_empty() {
-                fallback_boss_name = if !fb_any_atk.is_empty() { fb_any_atk } else { fb_any_dmg }
-            }
-        }
-    }
-    let blocked_skewer_lbl = if is_zh {
-        "${skewer_disp}（無法施放：需先耗 1,000 生命集榮耀）"
-    } else {
-        "${skewer_disp} (uncastable: needs 1,000 Life spent for Glory)"
-    }
+    // Build boss rotation from already Glory-resolved skills (both EN & zh_TW).
     let skewer_is_glory_gated = skewer_has_zerphi || skewer_has_meginord
-    let skewer_primary_lbl = if skewer_is_glory_gated {
-        if !glory_skewer_lbl.is_empty() {
-            glory_skewer_lbl.clone()
-        } else if !fallback_boss_name.is_empty() {
-            fallback_boss_name.clone()
-        } else {
-            blocked_skewer_lbl.clone()
-        }
-    } else {
-        skewer_boss_lbl.clone()
-    }
     let boss_seq = Vec.new<str>()
     for nm in non_glory_utils {
         if boss_has_skewer_primary && nm == skewer_boss_lbl { continue }
         push_unique_str(mut boss_seq, nm)
     }
-    for nm in boss_names {
-        if boss_has_skewer_primary && nm == skewer_disp {
-            push_unique_str(mut boss_seq, skewer_primary_lbl)
-        } else {
-            push_unique_str(mut boss_seq, nm)
-        }
+    for nm in resolved_boss_names {
+        push_unique_str(mut boss_seq, nm)
     }
     if skewer_on_boss_ws && skewer_is_glory_gated && !boss_has_skewer_primary && !glory_skewer_lbl.is_empty() {
         push_unique_str(mut boss_seq, glory_skewer_lbl)
@@ -2182,7 +2624,7 @@ fn state_derived_description_with_items_and_tree(
         if show_transition {
             lines.push("<rgb(255, 220, 110)>{轉型：}備妥${st_disp}裝備與珠寶再洗點（約 ${i32_to_str(sr.respec_from_prev)} 點）")
         }
-        let clr_str = if clear_names.len() > 0u64 { std.text.join(clear_names, sep) } else { "主攻" }
+        let clr_str = if resolved_clear_names.len() > 0u64 { std.text.join(resolved_clear_names, sep) } else { "主攻" }
         let clr_ws_pfx = if sets_differ { format_ws_badge(clear_ws_mask, true) } else { "" }
         lines.push("<rgb(255, 105, 105)>{清怪：}${clr_ws_pfx}${clr_str}")
 
@@ -2253,7 +2695,7 @@ fn state_derived_description_with_items_and_tree(
         if show_transition {
             lines.push("<rgb(255, 210, 100)>{Transition:} Prepare ${st_disp} gear & jewels before respeccing (~${i32_to_str(sr.respec_from_prev)} pts)")
         }
-        let clr_str = if clear_names.len() > 0u64 { std.text.join(clear_names, sep) } else { "Primary" }
+        let clr_str = if resolved_clear_names.len() > 0u64 { std.text.join(resolved_clear_names, sep) } else { "Primary" }
         let clr_ws_pfx = if sets_differ { format_ws_badge(clear_ws_mask, false) } else { "" }
         lines.push("<rgb(110, 195, 255)>{Clear:} ${clr_ws_pfx}${clr_str}")
 

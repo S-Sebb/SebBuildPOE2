@@ -4811,3 +4811,283 @@ test "W29A-06: R25 Ferocity/Eviscerate, Meginord Skewer, Daresso Banner 50 Glory
         assert !hc_ws1_zh.contains("幻夢者之怒")
     }
 }
+
+test "W30B-06: R26 support BaseItemTypes IDs, Clear/non-Skewer Glory, Oro's/Resonance Ferocity, CB immunity" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let rpaths = sebbuild.poe_types.repo_paths(root)
+        let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+        let sup_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let rd_zh_nm = loc_skill_name("Rending Dash", .ZhTw, gem_db, zh_dict)
+        let sk_zh_nm = loc_skill_name("Skewer", .ZhTw, gem_db, zh_dict)
+        let wc_zh_nm = loc_skill_name("Worldcutter", .ZhTw, gem_db, zh_dict)
+        let ev_zh_nm = loc_skill_name("Eviscerate", .ZhTw, gem_db, zh_dict)
+        let fer_zh_nm = loc_support_name("Ferocity", .ZhTw, gem_db, zh_dict)
+        let oro_zh_nm = zh_dict.loc_unique("Oro's Sacrifice", .ZhTw)
+        let res_zh_nm = zh_dict.loc_keystone("Resonance", .ZhTw)
+
+        // 1. R26 MAA 2 #1 & Chayula 2 #1: 100% of supports resolve to BaseItemTypes IDs (zero SkillGem*Support leaks)
+        assert sup_ids.len() == 662u64
+        for sup in gem_db.supports {
+            let (resolved_id, _) = lookup_support_meta_with_ids(sup.name, gem_db, sup_ids)
+            assert is_support_base_item_metadata_id(resolved_id)
+            assert !resolved_id.contains("SkillGem")
+            let (fallback_id, _) = lookup_support_meta(sup.name, gem_db)
+            assert is_support_base_item_metadata_id(fallback_id)
+            assert !fallback_id.contains("SkillGem")
+        }
+        // Supports without .txt files (Abiding Hex, Acrimony, Acute Affliction) emit BaseItemTypes IDs in .build JSON
+        let no_txt_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        no_txt_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: ["Abiding Hex", "Acrimony", "Acute Affliction"],
+                enabled: true, weapon_sets_mask: 3u8, role: "both",
+            },
+        ]
+        let no_txt_build_en = build_stage_build_doc_full(
+            ch_spec, no_txt_sr, gem_db, zh_dict, Map.new<i32, str>(), .None,
+            sup_ids, "https://pobb.in/test",
+        )
+        let no_txt_build_zh = build_stage_build_doc_full(
+            maa_spec, no_txt_sr, gem_db, zh_dict, Map.new<i32, str>(), .None,
+            sup_ids, "https://pobb.in/test",
+        )
+        assert no_txt_build_en.contains("Metadata/Items/Gem/SupportGemAbidingHex")
+        assert no_txt_build_en.contains("Metadata/Items/Gem/SupportGemAcrimony")
+        assert no_txt_build_en.contains("Metadata/Items/Gem/SupportGemSwiftAfflictionThree")
+        assert !no_txt_build_en.contains("SkillGemAbidingHexSupport")
+        assert !no_txt_build_en.contains("SkillGemAcrimonySupport")
+        assert !no_txt_build_en.contains("SkillGemSwiftAfflictionSupportThree")
+        let .Some(en_sup_s) = find_substr(no_txt_build_en, "\"support_skills\"", 0u64) else { assert false; return () }
+        assert !no_txt_build_en[en_sup_s..no_txt_build_en.len()].contains("SkillGem")
+        assert no_txt_build_zh.contains("Metadata/Items/Gem/SupportGemAbidingHex")
+        assert no_txt_build_zh.contains("Metadata/Items/Gem/SupportGemAcrimony")
+        assert no_txt_build_zh.contains("Metadata/Items/Gem/SupportGemSwiftAfflictionThree")
+        assert !no_txt_build_zh.contains("SkillGemAbidingHexSupport")
+        assert !no_txt_build_zh.contains("SkillGemAcrimonySupport")
+        assert !no_txt_build_zh.contains("SkillGemSwiftAfflictionSupportThree")
+        let .Some(zh_sup_s) = find_substr(no_txt_build_zh, "\"support_skills\"", 0u64) else { assert false; return () }
+        assert !no_txt_build_zh[zh_sup_s..no_txt_build_zh.len()].contains("SkillGem")
+
+        // 2. R26 Code 4 #1: Unusable Skewer-only + Zerphi's Infamy + no Life spend must be uncastable in BOTH Clear and Boss (EN & zh_TW)
+        let sk_only_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sk_only_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Skewer", gem_lv: 20i32, quality: 0i32,
+                supports: ["Zerphi's Infamy"], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+        ]
+        let sk_en = state_derived_description(ch_spec, sk_only_sr, .En, gem_db, zh_dict)
+        let sk_zh = state_derived_description(maa_spec, sk_only_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(sk_en_cs) = find_substr(sk_en, "{Clear:}", 0u64) else { assert false; return () }
+        let sk_en_ce = find_substr(sk_en, "\n", sk_en_cs) ?? sk_en.len()
+        assert sk_en[sk_en_cs..sk_en_ce].contains("Skewer (uncastable: needs 1,000 Life spent for Glory)")
+        let .Some(sk_en_bs) = find_substr(sk_en, "{Boss:}", 0u64) else { assert false; return () }
+        let sk_en_be = find_substr(sk_en, "\n", sk_en_bs) ?? sk_en.len()
+        assert sk_en[sk_en_bs..sk_en_be].contains("Skewer (uncastable: needs 1,000 Life spent for Glory)")
+        assert sk_en.contains("no Life-spending mechanism")
+        let .Some(sk_zh_cs) = find_substr(sk_zh, "{清怪：}", 0u64) else { assert false; return () }
+        let sk_zh_ce = find_substr(sk_zh, "\n", sk_zh_cs) ?? sk_zh.len()
+        assert sk_zh[sk_zh_cs..sk_zh_ce].contains("${sk_zh_nm}（無法施放：需先耗 1,000 生命集榮耀）")
+        let .Some(sk_zh_bs) = find_substr(sk_zh, "{打王：}", 0u64) else { assert false; return () }
+        let sk_zh_be = find_substr(sk_zh, "\n", sk_zh_bs) ?? sk_zh.len()
+        assert sk_zh[sk_zh_bs..sk_zh_be].contains("${sk_zh_nm}（無法施放：需先耗 1,000 生命集榮耀）")
+        assert sk_zh.contains("無其他耗血機制")
+
+        // 3. R26 Code 4 #2: Glory restrictions apply uniformly to non-Skewer attacks (e.g. Rending Dash) in BOTH EN & zh_TW
+        // 3a. Rending Dash alone + Zerphi's Infamy + Lifetap on ITSELF (does NOT satisfy "other Skills") -> uncastable in Clear & Boss
+        let rd_self_lt_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        rd_self_lt_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 0i32,
+                supports: ["Zerphi's Infamy", "Lifetap"], enabled: true, weapon_sets_mask: 1u8, role: "primary_clear",
+            },
+        ]
+        let rd_self_en = state_derived_description(maa_spec, rd_self_lt_sr, .En, gem_db, zh_dict)
+        let rd_self_zh = state_derived_description(maa_spec, rd_self_lt_sr, .ZhTw, gem_db, zh_dict)
+        assert rd_self_en.contains("Rending Dash (uncastable: needs 1,000 Life spent for Glory)")
+        assert rd_self_en.contains("no Life-spending mechanism")
+        assert rd_self_zh.contains("${rd_zh_nm}（無法施放：需先耗 1,000 生命集榮耀）")
+        assert rd_self_zh.contains("無其他耗血機制")
+
+        // 3b. Rending Dash (Zerphi's Infamy) + Worldcutter (clear, no Lifetap) -> falls back to Worldcutter in Clear & Boss
+        let rd_fb_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        rd_fb_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 0i32,
+                supports: ["Zerphi's Infamy"], enabled: true, weapon_sets_mask: 1u8, role: "primary_clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+        ]
+        let rd_fb_en = state_derived_description(maa_spec, rd_fb_sr, .En, gem_db, zh_dict)
+        let rd_fb_zh = state_derived_description(maa_spec, rd_fb_sr, .ZhTw, gem_db, zh_dict)
+        let .Some(rd_en_cs) = find_substr(rd_fb_en, "{Clear:}", 0u64) else { assert false; return () }
+        let rd_en_ce = find_substr(rd_fb_en, "\n", rd_en_cs) ?? rd_fb_en.len()
+        assert rd_fb_en[rd_en_cs..rd_en_ce].contains("Worldcutter")
+        assert !rd_fb_en[rd_en_cs..rd_en_ce].contains("Rending Dash")
+        assert rd_fb_en.contains("no Life-spending mechanism")
+        let .Some(rd_zh_cs) = find_substr(rd_fb_zh, "{清怪：}", 0u64) else { assert false; return () }
+        let rd_zh_ce = find_substr(rd_fb_zh, "\n", rd_zh_cs) ?? rd_fb_zh.len()
+        assert rd_fb_zh[rd_zh_cs..rd_zh_ce].contains(wc_zh_nm)
+        assert !rd_fb_zh[rd_zh_cs..rd_zh_ce].contains(rd_zh_nm)
+        assert rd_fb_zh.contains("無其他耗血機制")
+
+        // 3c. Rending Dash (Zerphi's Infamy) + Lifetap on another skill -> Glory-gated label, no missing Life-spend caution
+        let rd_ls_sr = rd_fb_sr.clone()
+        rd_ls_sr.state.skills[1u64].supports = ["Lifetap"]
+        let rd_ls_en = state_derived_description(maa_spec, rd_ls_sr, .En, gem_db, zh_dict)
+        let rd_ls_zh = state_derived_description(maa_spec, rd_ls_sr, .ZhTw, gem_db, zh_dict)
+        assert rd_ls_en.contains("Rending Dash (Glory-gated: spend 1,000 Life on other skills first)")
+        assert !rd_ls_en.contains("no Life-spending mechanism")
+        assert rd_ls_zh.contains("${rd_zh_nm}（榮耀門檻：先透過其他技能耗 1,000 生命集榮耀）")
+        assert !rd_ls_zh.contains("無其他耗血機制")
+
+        // 3d. Rending Dash (Meginord's Pride) -> Glory-gated at 30 Glory, no missing Life-spend caution
+        let rd_meg_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        rd_meg_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 0i32,
+                supports: ["Meginord's Pride"], enabled: true, weapon_sets_mask: 2u8, role: "primary_boss",
+            },
+        ]
+        let rd_meg_en = state_derived_description(maa_spec, rd_meg_sr, .En, gem_db, zh_dict)
+        let rd_meg_zh = state_derived_description(maa_spec, rd_meg_sr, .ZhTw, gem_db, zh_dict)
+        assert rd_meg_en.contains("Rending Dash (at 30 Glory)")
+        assert !rd_meg_en.contains("no Life-spending mechanism")
+        assert rd_meg_zh.contains("${rd_zh_nm}（達 30 榮耀時施放）")
+        assert !rd_meg_zh.contains("無其他耗血機制")
+
+        // 4. R26 Code 4 #3: Ferocity warning recognizes Oro's Sacrifice and Resonance + Endurance Charge source
+        let oro_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        oro_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 20i32,
+                supports: ["Ferocity"], enabled: true, weapon_sets_mask: 1u8, role: "travel",
+            },
+        ]
+        oro_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Unique, name: "Oro's Sacrifice", base_name: "Twilight Longsword",
+                unique_lines: ["Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame"],
+            },
+        ]
+        let oro_en = state_derived_description(maa_spec, oro_sr, .En, gem_db, zh_dict)
+        let oro_zh = state_derived_description(maa_spec, oro_sr, .ZhTw, gem_db, zh_dict)
+        assert oro_en.contains("rely on Oro's Sacrifice")
+        assert !oro_en.contains("add another Frenzy source")
+        assert oro_zh.contains("改由${oro_zh_nm}取得")
+        assert !oro_zh.contains("補其他狂怒球來源")
+        assert oro_zh.contains("${fer_zh_nm}使${rd_zh_nm}無法產生狂怒球")
+        assert oro_en.contains("Eviscerate needs a Frenzy Charge first")
+        assert oro_zh.contains("${ev_zh_nm}需先有狂怒球")
+
+        let res_endu_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        res_endu_sr.state.shared_nodes = [25520i32]
+        res_endu_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Eviscerate", gem_lv: 20i32, quality: 20i32,
+                supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Rending Dash", gem_lv: 20i32, quality: 20i32,
+                supports: ["Ferocity"], enabled: true, weapon_sets_mask: 1u8, role: "travel",
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "Worldcutter", gem_lv: 20i32, quality: 0i32,
+                supports: ["Break Endurance"], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+            },
+        ]
+        let res_en = state_derived_description(maa_spec, res_endu_sr, .En, gem_db, zh_dict)
+        let res_zh = state_derived_description(maa_spec, res_endu_sr, .ZhTw, gem_db, zh_dict)
+        assert res_en.contains("Resonance + Break Endurance")
+        assert !res_en.contains("add another Frenzy source")
+        assert res_zh.contains("${res_zh_nm}＋")
+        assert !res_zh.contains("補其他狂怒球來源")
+
+        // 5. R26 Code 4 #4: Silas' Hunger warning suppressed when permanently immune to Corrupted Blood (EN & zh_TW)
+        let silas_base_sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        silas_base_sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Shadow Assault", gem_lv: 20i32, quality: 20i32,
+                supports: ["Silas' Hunger"], enabled: true, weapon_sets_mask: 2u8, role: "boss",
+            },
+        ]
+        // 5a. Uncultivated Zerphi's Genesis -> suppresses warning
+        let zg_sr = silas_base_sr.clone()
+        zg_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Belt, rarity: .Unique, name: "Zerphi's Genesis", base_name: "Heavy Belt",
+                unique_lines: ["Corrupted Blood cannot be inflicted on you"],
+            },
+        ]
+        let zg_en = state_derived_description(ch_spec, zg_sr, .En, gem_db, zh_dict)
+        let zg_zh = state_derived_description(maa_spec, zg_sr, .ZhTw, gem_db, zh_dict)
+        assert !zg_en.contains("inflicts self Corrupted Blood")
+        assert !zg_zh.contains("會對自身造成腐化之血")
+
+        // 5b. Cultivated Zerphi's Genesis (CB immunity removed) -> STILL warns
+        let zg_cult_sr = silas_base_sr.clone()
+        zg_cult_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Belt, rarity: .Unique, name: "Zerphi's Genesis", base_name: "Heavy Belt",
+                unique_lines: ["Remove Bleeding on you when you use a Life Flask"],
+                notes: "Cultivated",
+            },
+        ]
+        let zg_cult_en = state_derived_description(ch_spec, zg_cult_sr, .En, gem_db, zh_dict)
+        let zg_cult_zh = state_derived_description(maa_spec, zg_cult_sr, .ZhTw, gem_db, zh_dict)
+        assert zg_cult_en.contains("inflicts self Corrupted Blood")
+        assert zg_cult_zh.contains("會對自身造成腐化之血")
+
+        // 5c. Corrupted jewel implicit corrupted_blood_immunity -> suppresses warning
+        let jcb_sr = silas_base_sr.clone()
+        jcb_sr.state.shared_nodes = [26725i32]
+        jcb_sr.state.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: 26725i32,
+                name: "CB Jewel",
+                base_name: "Emerald",
+                is_corrupted: true,
+                corrupt_implicit_key: "corrupted_blood_immunity",
+                corrupt_implicit_val: 1.0,
+            },
+        ]
+        let jcb_en = state_derived_description(ch_spec, jcb_sr, .En, gem_db, zh_dict)
+        let jcb_zh = state_derived_description(maa_spec, jcb_sr, .ZhTw, gem_db, zh_dict)
+        assert !jcb_en.contains("inflicts self Corrupted Blood")
+        assert !jcb_zh.contains("會對自身造成腐化之血")
+
+        // 5d. Wildwood Persistence (node 62804) -> suppresses warning
+        let wp_sr = silas_base_sr.clone()
+        wp_sr.state.shared_nodes = [62804i32]
+        let wp_en = state_derived_description(ch_spec, wp_sr, .En, gem_db, zh_dict)
+        let wp_zh = state_derived_description(maa_spec, wp_sr, .ZhTw, gem_db, zh_dict)
+        assert !wp_en.contains("inflicts self Corrupted Blood")
+        assert !wp_zh.contains("會對自身造成腐化之血")
+
+        // 5e. Temporary flask line does NOT suppress warning
+        let tmp_sr = silas_base_sr.clone()
+        tmp_sr.state.items = [
+            sebbuild.poe_types.LiteralItem {
+                slot: .Belt, rarity: .Rare, name: "Temp Charm", base_name: "Belt",
+                implicit_lines_override: ["Immunity to Bleeding and Corrupted Blood during Effect"],
+            },
+        ]
+        let tmp_en = state_derived_description(ch_spec, tmp_sr, .En, gem_db, zh_dict)
+        let tmp_zh = state_derived_description(maa_spec, tmp_sr, .ZhTw, gem_db, zh_dict)
+        assert tmp_en.contains("inflicts self Corrupted Blood")
+        assert tmp_zh.contains("會對自身造成腐化之血")
+    }
+}
