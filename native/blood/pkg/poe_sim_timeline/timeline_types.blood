@@ -46,6 +46,8 @@ pub const ACT_CURSE: u64 = 1u64 << 29u64
 pub const ACT_GRASP_DARKNESS: u64 = 1u64 << 30u64
 pub const ACT_SEISMIC_CRY: u64 = 1u64 << 31u64
 pub const ACT_INTIMIDATE: u64 = 1u64 << 32u64
+pub const ACT_CHARGED_BOLTS: u64 = 1u64 << 37u64
+pub const ACT_AMBUSH_DASH: u64 = 1u64 << 38u64
 pub const ACT_BEHEAD: u64 = 1u64 << 34u64
 pub const ACT_ARMOUR_EXPLOSION: u64 = 1u64 << 35u64
 pub const ACT_VOLATILE_SHADES: u64 = 1u64 << 36u64
@@ -1501,6 +1503,8 @@ pub struct TimelineState {
     pub last_pack_kill_t: f64,
     pub packs_killed: i32,
 
+    pub shade_pack_procs: i32 = 0i32,
+    pub shade_pack_damage: f64 = 0.0,
     pub total_direct_dmg: f64,
     pub total_bleed_dmg: f64,
     pub total_herald_dmg: f64,
@@ -1844,6 +1848,8 @@ pub struct TimelineReport {
     pub ignite_dps: f64,
     pub poison_dps: f64,
     pub non_ailment_dot_dps: f64,
+    pub shade_pack_procs: i32 = 0i32,
+    pub shade_pack_damage: f64 = 0.0,
     pub herald_dps: f64,
     pub impales_inflicted: i32,
     pub impales_extracted: i32,

@@ -658,7 +658,7 @@ pub fn step_herald_effects_session(
             if hot_dmg > 0.0 && hp_before_hot > 0.0 && st.mob_hp <= 0.0 {
                 hot_bolt_killed = true
             }
-            st.activated_mask = st.activated_mask | ACT_HOT
+            if hot_dmg > 0.0 { st.activated_mask = st.activated_mask | ACT_HOT }
             let ht_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
                 | sebbuild.combat_sim.FLAG_CAN_FREEZE
                 | sebbuild.combat_sim.FLAG_CAN_IGNITE
@@ -746,6 +746,10 @@ pub fn step_herald_effects_session(
     // (`Herald_of_Chayula.txt:32-62,311-316`, `Herald_of_Thunder.txt:19-22`).
     let is_hit_kill: bool = direct_hit_killed
     let attack_hit_kill: bool = can_trigger_hoa && is_hit_kill
+    // Behead_II.txt:45-46, Keywords.txt:945-952. A boss hit is no rare kill.
+    if cfg.primary_behead && attack_hit_kill && !st.scenario.is_boss() && pack_power(cfg, st.packs_killed - 1i32) == 5.0 {
+        st.activated_mask = st.activated_mask | ACT_BEHEAD
+    }
     let hoc_attack_kill: bool = attack_hit_kill || hot_bolt_killed
 
     // Blood of the Arena (Blood_of_the_Arena.txt:48) + Weapon Mastery: Conviction (13437)
@@ -850,7 +854,7 @@ pub fn step_herald_effects_session(
             mut_phys_pre = hob_base_phys
         }
         st.total_herald_dmg = st.total_herald_dmg + mut_hd
-        st.activated_mask = st.activated_mask | ACT_HOB
+        if mut_hd > 0.0 { st.activated_mask = st.activated_mask | ACT_HOB }
         let hb_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
             | sebbuild.combat_sim.FLAG_CAN_FREEZE
             | sebbuild.combat_sim.FLAG_CAN_SHOCK
@@ -923,7 +927,7 @@ pub fn step_herald_effects_session(
         )
         let hc_dmg: f64 = hc_parts.0
         st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
-        st.activated_mask = st.activated_mask | ACT_HOC
+        if hc_dmg * hc_overlap > 0.0 { st.activated_mask = st.activated_mask | ACT_HOC }
         // R21 Chayula 3 #2: Ordinary Lightning damage in HoC explosions contributes to Shock
         // even WITHOUT Threads of Chaos; ELE_BIT_LIGHT unlocks Chaos contributing to Shock.
         let has_toc_light: bool = (cfg.threads_of_chaos_ele & ELE_BIT_LIGHT) != 0u8

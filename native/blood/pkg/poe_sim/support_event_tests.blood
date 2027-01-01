@@ -26,7 +26,7 @@ test "W31 supports distinguish linked skills, activations and trigger levels" {
         let fun = translate_act_to_fun_mask(sebbuild.poe_sim_timeline.ACT_BEHEAD | sebbuild.poe_sim_timeline.ACT_ARMOUR_EXPLOSION | sebbuild.poe_sim_timeline.ACT_VOLATILE_SHADES)
         assert (fun & sebbuild.poe_sim_defense.FUN_OTHER_BEHEAD) != 0u64
         assert (fun & sebbuild.poe_sim_defense.FUN_AUTO_ARMOUR_EXPLOSION) != 0u64
-        assert (fun & sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES) != 0u64
+        assert (fun & sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES) == 0u64
         let (enemy, _) = build_boss_enemy_profile(stage)
         eq.name = "Shadow Assault"
         eq.supports = ["Volatile Shades"]
@@ -75,4 +75,17 @@ test "W31 supports Mobility affects moving clear and Maim rewards later hits" {
         let (plain, _) = run_template_timeline(.Clear, 4.0, 1e8, 1e8, 1e8, ws, enemy, tpl, eq, meta, rf)
         assert both.dps > mobile.dps && mobile.dps > plain.dps
     }
+}
+
+test "G-FUN manual casts and stat buffs do not establish trigger credit" {
+    let stats = sebbuild.poe_sim_timeline.ACT_WAR_BANNER | sebbuild.poe_sim_timeline.ACT_DREAD_BANNER
+        | sebbuild.poe_sim_timeline.ACT_DEFIANCE_BANNER | sebbuild.poe_sim_timeline.ACT_ARCHON
+    assert translate_act_to_fun_mask(stats) == 0u64
+    let manual = translate_act_to_fun_mask(sebbuild.poe_sim_timeline.ACT_SANDBLAST | sebbuild.poe_sim_timeline.ACT_SHOCK_AND_AWE)
+    assert manual == sebbuild.poe_sim_defense.FUN_VIS_SANDBLAST
+    assert (translate_act_to_fun_mask(sebbuild.poe_sim_timeline.ACT_CHARGED_BOLTS) & sebbuild.poe_sim_defense.FUN_AUTO_ALL_MASK) != 0u64
+    assert shade_fun_mask(3i32, 9.0, 100.0) == 0u64
+    assert shade_fun_mask(4i32, 7.99999, 100.0) == 0u64
+    assert shade_fun_mask(4i32, 8.0, 100.0) == (sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES
+        | sebbuild.poe_sim_defense.FUN_AUTO_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_OTHER_VOLATILE_SHADES)
 }

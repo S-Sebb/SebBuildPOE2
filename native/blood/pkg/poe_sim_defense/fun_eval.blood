@@ -219,13 +219,10 @@ pub fn evaluate_fun_detailed_with(
         if eq.name == "Blink" {
             has_blink = true
         }
-        if eq.name == "Shadow Assault"
-            || eq.name == "Blade of Night"
-            || eq.name == "Eviscerate"
-            || eq.name == "Flicker Strike"
-            || eq.name == "Infernal Step"
-            || eq.name == "Rending Dash"
-        {
+        // Credit a primary teleport only when its timeline actually ran.
+        if (eq.name == "Infernal Step" || eq.name == "Flicker Strike")
+            && ((state.primary_clear_skill == eq.name && clear_tl.hits_per_s > 0.0)
+                || (state.primary_boss_skill == eq.name && boss_tl.hits_per_s > 0.0)) {
             has_tp_atk = true
         }
         let excluded: bool = is_pers
@@ -251,9 +248,15 @@ pub fn evaluate_fun_detailed_with(
     if ws1_btns < 1i32 { ws1_btns = 1i32 }
     if ws2_btns < 1i32 { ws2_btns = 1i32 }
 
+    // Eviscerate.txt:49-52,253-257. Require actual paid uses for mobility
+    // and a sustained repeat for the distinct Eviscerate flicker source.
+    if clear_tl.eviscerate_uses > 0i32 || boss_tl.eviscerate_uses > 0i32 { has_tp_atk = true }
     let vis_cnt: i32 = popcount_u64(activated_mask & FUN_VIS_ALL_MASK)
     let auto_cnt: i32 = popcount_u64(activated_mask & FUN_AUTO_ALL_MASK)
-    let other_cnt: i32 = popcount_u64(activated_mask & FUN_OTHER_ALL_MASK)
+    let other_mask = if clear_tl.eviscerate_sustained || boss_tl.eviscerate_sustained {
+        activated_mask | FUN_OTHER_EVISCERATE_FLICKER
+    } else { activated_mask }
+    let other_cnt: i32 = popcount_u64(other_mask & FUN_OTHER_ALL_MASK)
 
     let clear_cov: f64 = if ex.clear_coverage_override >= 0.0 {
         std.f64.min(1.55, ex.clear_coverage_override)

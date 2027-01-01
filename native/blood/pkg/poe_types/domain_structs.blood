@@ -528,6 +528,8 @@ pub struct PlagueSpread {
 
 @derive(Eq)
 pub struct TimelineReport {
+    pub shade_pack_procs: i32 = 0i32,
+    pub shade_pack_damage: f64 = 0.0,
     pub targets_killed: i32 = 0i32,
     pub ward_cost_ok: bool = true,
     pub engage_uses: i32 = 0i32,

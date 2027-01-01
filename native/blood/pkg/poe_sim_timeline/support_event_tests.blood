@@ -19,7 +19,7 @@ test "W31 supports trigger exactly once on full break and Maim follows first hit
     let linked = simulate_timeline(cfg, break_probe)
     assert std.f64.abs(linked.direct_dps - plain.direct_dps - 100.0) < 1e-6
     assert (linked.activated_mask & ACT_ARMOUR_EXPLOSION) != 0u64
-    assert (linked.activated_mask & ACT_BEHEAD) != 0u64
+    assert (linked.activated_mask & ACT_BEHEAD) == 0u64
     cfg.monster_armour = 2000.0
     let partial = simulate_timeline(cfg, break_probe)
     assert (partial.activated_mask & ACT_ARMOUR_EXPLOSION) == 0u64
@@ -40,4 +40,16 @@ test "W31 supports shade explosion belongs to the expired or displaced shade" {
     spawn_shade(mut st, 5.0, 2i32, 0.0)
     spawn_shade(mut st, 5.0, 2i32, 0.0)
     assert st.total_direct_dmg == 500.0
+}
+
+test "G-FUN shade procs require a live pack outside transit" {
+    let st = TimelineState.new(make_base_cfg(.Clear, 10.0))
+    st.mob_hp = 100.0
+    st.pack_travel_s = 0.2
+    explode_shade(mut st, 10.0)
+    assert st.shade_pack_procs == 0i32
+    st.pack_travel_s = 0.0
+    explode_shade(mut st, 100.0)
+    explode_shade(mut st, 20.0)
+    assert st.shade_pack_procs == 1i32 && st.shade_pack_damage == 100.0
 }

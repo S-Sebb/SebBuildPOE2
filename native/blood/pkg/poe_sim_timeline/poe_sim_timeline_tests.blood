@@ -576,6 +576,7 @@ test "declarative attack-triggered effects fire accurately" {
 
     assert st.util.intimidate_sw_left == 0i32
     assert st.util.seismic_slam_left == 0i32
+    assert (st.activated_mask & ACT_CHARGED_BOLTS) != 0u64
     assert (st.activated_mask & ACT_BLACKGUARD) != 0u64
     assert (st.activated_mask & ACT_VIPER_STRIKE) != 0u64
     assert st.util.wind_blades_len == 1i32
@@ -676,6 +677,7 @@ test "utility casts: Shroud CD reset on kill, Echoing Strikes quality CD, Blood 
     // Shock and Awe fires when glory_saa >= 50.
     assert step_utility_casts(mut st, cfg.clone(), h)
     assert (st.activated_mask & ACT_SHOCK_AND_AWE) != 0u64
+    assert (st.activated_mask & ACT_CHARGED_BOLTS) == 0u64
     assert st.util.saa_until > st.t
 
     // Blood Rage consumes rage >= 20 -> Frenzy Charge.

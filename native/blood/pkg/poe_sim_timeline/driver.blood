@@ -274,6 +274,8 @@ priv fn build_report(
         ignite_dps: bp_mult * total_ign / dur_s,
         poison_dps: bp_mult * total_poison / dur_s,
         non_ailment_dot_dps: bp_mult * st.total_non_ailment_dot_dmg / dur_s,
+        shade_pack_procs: st.shade_pack_procs,
+        shade_pack_damage: bp_mult * st.shade_pack_damage,
         herald_dps: bp_mult * tot_herald / dur_s,
         impales_inflicted: st.impales_inflicted,
         impales_extracted: st.impales_extracted,
@@ -1343,7 +1345,10 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_bleed: f64 = st.total_bleed_dmg
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
-        if cfg.primary_behead && cycle_dmg > 0.0 { st.activated_mask = st.activated_mask | ACT_BEHEAD }
+        // Shadow_Assault.txt:16,357-361 and Blade_of_Night.txt:85-94,493-498.
+        if is_ambush && cycle_dmg > 0.0 && (cfg.sa_enabled || hit.grasp_exp_mult > 0.0) {
+            st.activated_mask = st.activated_mask | ACT_AMBUSH_DASH
+        }
 
         // Maim.txt:53-66 and Keywords.txt:433-438. The hit inflicts
         // Maim for subsequent hits on this target, never for its own roll.

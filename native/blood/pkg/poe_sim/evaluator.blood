@@ -7689,6 +7689,8 @@ priv fn run_template_timeline_impl(
         0.0,
     )
     // Audit A #10: Preserve sustain legality flags from the timeline driver!
+    rep.shade_pack_procs = trep.shade_pack_procs
+    rep.shade_pack_damage = trep.shade_pack_damage
     rep.targets_killed = trep.packs_killed
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
@@ -9603,6 +9605,12 @@ priv fn count_asc_costs_and_bonus_passives(
 
 // Audit A #41: Explicitly translate `poe_sim_timeline.ACT_*` bits into
 // `poe_sim_defense.FUN_*` category bits (never pass raw `ACT_*` mask into `fun_eval`).
+priv fn shade_fun_mask(procs: i32, damage: f64, total: f64) -> u64 {
+    if procs < 4i32 || !total.is_finite() || total <= 0.0 || !damage.is_finite() || damage < 0.08 * total { return 0u64 }
+    sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_AUTO_VOLATILE_SHADES
+        | sebbuild.poe_sim_defense.FUN_OTHER_VOLATILE_SHADES
+}
+
 priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
     let fm: u64 = 0u64
     if (act_mask & sebbuild.poe_sim_timeline.ACT_BEHEAD) != 0u64 {
@@ -9611,8 +9619,10 @@ priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
     if (act_mask & sebbuild.poe_sim_timeline.ACT_ARMOUR_EXPLOSION) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_VIS_ARMOUR_EXPLOSION | sebbuild.poe_sim_defense.FUN_AUTO_ARMOUR_EXPLOSION
     }
-    if (act_mask & sebbuild.poe_sim_timeline.ACT_VOLATILE_SHADES) != 0u64 {
-        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_AUTO_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_OTHER_VOLATILE_SHADES
+    // Raw Volatile Shades activations include boss hits. Only the paired
+    // clear probes below may grant credit. Comet has no attributed procs yet.
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_AMBUSH_DASH) != 0u64 {
+        fm = fm | sebbuild.poe_sim_defense.FUN_FLAG_HAS_TELEPORT_ATK
     }
     let any_herald: u64 = sebbuild.poe_sim_timeline.ACT_HOI
         | sebbuild.poe_sim_timeline.ACT_HOT
@@ -9626,7 +9636,7 @@ priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_VIS_GRASP_OF_DARKNESS | sebbuild.poe_sim_defense.FUN_AUTO_GRASP_OF_DARKNESS
     }
     if (act_mask & sebbuild.poe_sim_timeline.ACT_SANDBLAST) != 0u64 {
-        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_SANDBLAST | sebbuild.poe_sim_defense.FUN_AUTO_SAND_DISKS
+        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_SANDBLAST
     }
     if (act_mask & sebbuild.poe_sim_timeline.ACT_BLACKGUARD) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_VIS_STANDARD | sebbuild.poe_sim_defense.FUN_AUTO_STANDARD
@@ -9640,29 +9650,17 @@ priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
     if (act_mask & sebbuild.poe_sim_timeline.ACT_SEETHING_METAL) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_VIS_SAND_DISKS | sebbuild.poe_sim_defense.FUN_AUTO_SAND_DISKS
     }
-    if (act_mask & sebbuild.poe_sim_timeline.ACT_WAR_BANNER) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_DEFIANCE_BANNER) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_DREAD_BANNER) != 0u64 {
-        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_STANDARD
-    }
-    if (act_mask & sebbuild.poe_sim_timeline.ACT_SHOCK_AND_AWE) != 0u64 {
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_CHARGED_BOLTS) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_VIS_STANDARD | sebbuild.poe_sim_defense.FUN_AUTO_OTHER
     }
     if (act_mask & sebbuild.poe_sim_timeline.ACT_ENGAGE) != 0u64
         || (act_mask & sebbuild.poe_sim_timeline.ACT_SHROUD) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_FLAG_HAS_FAST_TRAVEL
     }
-    if (act_mask & sebbuild.poe_sim_timeline.ACT_ECLIPSE) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_ARCHON) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_NIGHTMARE) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_BATWING_BRUME) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_BLOOD_RAGE) != 0u64 {
+    // G-FUN-02: the stat-only banners and Archon grant no credit. A
+    // generic warcry cast is not evidence of Ancestral Cry projectiles.
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_BATWING_BRUME) != 0u64 {
         fm = fm | sebbuild.poe_sim_defense.FUN_OTHER_MISC
-    }
-    if (act_mask & sebbuild.poe_sim_timeline.ACT_INFERNAL_CRY) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_WARCRY) != 0u64
-        || (act_mask & sebbuild.poe_sim_timeline.ACT_SEISMIC_CRY) != 0u64 {
-        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_ANCESTRAL_CRY
     }
     if (act_mask & sebbuild.poe_sim_timeline.ACT_VIPER_STRIKE) != 0u64
         || (act_mask & sebbuild.poe_sim_timeline.ACT_SKEWER) != 0u64 {
@@ -12155,6 +12153,7 @@ pub fn evaluate_pack_replay(
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let clear_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, clear_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let exp_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, exp_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let shade_credit: u64 = 0u64
     let act_mask: u64 = 0u64
     let boss_sc_up: f64 = 0.0
     let clear_sc_up: f64 = 0.0
@@ -12339,6 +12338,26 @@ pub fn evaluate_pack_replay(
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
             )
+            // G-FUN-06: measure both layouts for the ordinary clear window.
+            // Keep the expensive 60-pack sustain cases out of candidate scoring.
+            if replay.layout == .Off && (c_meta.volatile_shades || c_tl_flags.shroud_volatile) {
+                let procs = 0i32
+                let damage = 0.0
+                let total = 0.0
+                for layout in [sebbuild.poe_sim_timeline.PackLayout.Standard, .Spread] {
+                    let probe = c_tl_flags.clone()
+                    probe.replay.layout = layout
+                    let (sample, _, _, _, _, _) = run_template_timeline_impl(
+                        .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, probe,
+                        state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
+                        c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
+                    )
+                    procs = procs + sample.shade_pack_procs
+                    damage = damage + sample.shade_pack_damage
+                    total = total + sample.total_damage
+                }
+                shade_credit = shade_fun_mask(procs, damage, total)
+            }
             clear_tl = rep_c
             act_mask = act_mask | m_c
             clear_sc_up = sc_c
@@ -12506,7 +12525,7 @@ pub fn evaluate_pack_replay(
     if stage.min_pob_ehp > 0.0 {
         fun_ex.ehp_ref_override = stage.min_pob_ehp
     }
-    let fun_mask: u64 = translate_act_to_fun_mask(act_mask)
+    let fun_mask: u64 = translate_act_to_fun_mask(act_mask) | shade_credit
     let (fun_score, fun_met) = sebbuild.poe_sim_defense.evaluate_fun_and_flashy_with(
         state, boss_tl, clear_tl, exp_tl, def_min, move_speed, fun_mask, fun_ex,
     )

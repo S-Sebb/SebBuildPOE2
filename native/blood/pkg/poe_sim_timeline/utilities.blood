@@ -808,6 +808,11 @@ priv fn gain_direct_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, ex
 priv fn explode_shade(mut st: TimelineState, damage: f64) {
     if damage <= 0.0 { return }
     st.total_direct_dmg = st.total_direct_dmg + damage
+    // G-FUN-06 excludes transit, dead targets, bosses and Expedition.
+    if st.scenario == .Clear && st.pack_travel_s <= 0.0 && st.mob_hp > 0.0 {
+        st.shade_pack_procs = st.shade_pack_procs + 1i32
+        st.shade_pack_damage = st.shade_pack_damage + damage
+    }
     st.activated_mask = st.activated_mask | ACT_VOLATILE_SHADES
     if !st.scenario.is_boss() { st.mob_hp = st.mob_hp - damage }
     deplete_weakness(mut st, damage)
@@ -2463,6 +2468,8 @@ pub fn step_attack_triggered_effects(
         if t < st.util.saa_until && is_melee && st.util.saa_bolt_dmg > 0.0 && t >= st.util.saa_bolt_next_t - 1e-9 {
             let n_bolts: i32 = std.num.clamp(n_hits, 1i32, 3i32)
             st.total_direct_dmg = st.total_direct_dmg + st.util.saa_bolt_dmg * n_bolts.to_f64()
+            // Shock_and_Awe.txt:49-52,75,259-263. The buff cast alone fires no bolt.
+            st.activated_mask = st.activated_mask | ACT_CHARGED_BOLTS
             st.util.saa_bolt_next_t = t + 0.10
         }
 
