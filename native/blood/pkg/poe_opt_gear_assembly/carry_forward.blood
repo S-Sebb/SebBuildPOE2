@@ -84,32 +84,13 @@ pub fn free_search_score(
 // ---------------------------------------------------------------------------
 // Attribute Grant Delta Detection (for W20 travel-map replan fix)
 // ---------------------------------------------------------------------------
-pub fn item_attr_grants(it: sebbuild.poe_types.LiteralItem) -> (f64, f64, f64) {
-    let s: f64 = 0.0
-    let d: f64 = 0.0
-    let i: f64 = 0.0
-    for sd in it.global_stats {
-        if sd.id == sebbuild.poe_types.STAT_STR {
-            s = s + sd.val
-        } else if sd.id == sebbuild.poe_types.STAT_DEX {
-            d = d + sd.val
-        } else if sd.id == sebbuild.poe_types.STAT_INT {
-            i = i + sd.val
-        } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
-            s = s + sd.val
-            d = d + sd.val
-            i = i + sd.val
-        }
-    }
-    (s, d, i)
-}
-
 pub fn slot_upgrade_reduced_attrs(
     old_it: sebbuild.poe_types.LiteralItem,
     new_it: sebbuild.poe_types.LiteralItem,
+    char_lv: i32,
 ) -> bool {
-    let (os, od, oi) = item_attr_grants(old_it)
-    let (ns, nd, ni) = item_attr_grants(new_it)
+    let (os, od, oi) = sebbuild.poe_types.item_attr_grants(old_it, char_lv)
+    let (ns, nd, ni) = sebbuild.poe_types.item_attr_grants(new_it, char_lv)
     ns < os - 1e-6 || nd < od - 1e-6 || ni < oi - 1e-6
 }
 
@@ -319,13 +300,13 @@ pub fn build_carry_forward_state_with_templates(
         let ni_sync = sync_amulet_anoint_for_swap(cand.items.view_of(), sl, ni)
         tr.items = replace_item_for_slot(cand.items.view_of(), sl, ni_sync)
         let synced_oh = false
-        let reduced_attrs = slot_upgrade_reduced_attrs(oi, ni_sync)
+        let reduced_attrs = slot_upgrade_reduced_attrs(oi, ni_sync, stage.char_lv)
 
         if sl == .Weapon1 {
             if get_item_by_slot(tr.items.view_of(), .Offhand1) is .Some(old_oh) {
                 if old_oh.rarity == .Rare {
                     if get_item_by_slot(tmpl_items, .Offhand1) is .Some(new_oh) {
-                        if slot_upgrade_reduced_attrs(old_oh, new_oh) {
+                        if slot_upgrade_reduced_attrs(old_oh, new_oh, stage.char_lv) {
                             reduced_attrs = true
                         }
                         tr.items = replace_item_for_slot(tr.items.view_of(), .Offhand1, new_oh)

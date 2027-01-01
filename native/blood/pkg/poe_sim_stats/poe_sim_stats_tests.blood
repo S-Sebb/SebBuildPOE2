@@ -3252,3 +3252,22 @@ test "W31 Stonefist scales once per two current player levels" {
         assert approx(with_gloves.max_es, expected.max_es, 1e-6)
     }
 }
+
+test "Greymake scales once before attribute multipliers on both weapon sets" {
+    let helm = mk_item(.Helmet, .Unique, "Greymake", "Brimmed Helm")
+    helm.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR, val: 45.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, val: -1.0 },
+    ]
+    let st = mk_state("Warrior", 10i32, 45i32, [], [], [helm])
+    let tree = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PCT_ATTR, val: 20.0 },
+    ]
+    let early = resolve_ws_stats(st, 1u8, tree, [], [], [])
+    st.char_lv = 95i32
+    let late = resolve_ws_stats(st, 2u8, tree, [], [], [])
+    assert early.str_val - late.str_val == 60.0
+    assert early.dex_val - late.dex_val == 60.0
+    assert early.int_val - late.int_val == 60.0
+}

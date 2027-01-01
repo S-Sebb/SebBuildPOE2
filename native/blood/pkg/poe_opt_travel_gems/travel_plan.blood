@@ -693,27 +693,7 @@ pub fn calc_required_attrs(
 }
 
 pub fn item_self_attr_grants(it: sebbuild.poe_types.LiteralItem, char_lv: i32) -> (i32, i32, i32) {
-    let gs: f64 = 0.0
-    let gd: f64 = 0.0
-    let gi: f64 = 0.0
-    for d in it.global_stats.view_of() {
-        if d.id == sebbuild.poe_types.STAT_STR {
-            gs = gs + d.val
-        } else if d.id == sebbuild.poe_types.STAT_DEX {
-            gd = gd + d.val
-        } else if d.id == sebbuild.poe_types.STAT_INT {
-            gi = gi + d.val
-        } else if d.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL {
-            let scaled = d.val * char_lv.to_f64()
-            gs = gs + scaled
-            gd = gd + scaled
-            gi = gi + scaled
-        } else if d.id == sebbuild.poe_types.STAT_ALL_ATTR {
-            gs = gs + d.val
-            gd = gd + d.val
-            gi = gi + d.val
-        }
-    }
+    let (gs, gd, gi) = sebbuild.poe_types.item_attr_grants(it, char_lv)
     let os = if gs > 0.0 { std.f64.ceil(gs).to_i32() } else { 0i32 }
     let od = if gd > 0.0 { std.f64.ceil(gd).to_i32() } else { 0i32 }
     let oi = if gi > 0.0 { std.f64.ceil(gi).to_i32() } else { 0i32 }

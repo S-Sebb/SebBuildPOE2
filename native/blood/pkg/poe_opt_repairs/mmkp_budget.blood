@@ -93,10 +93,10 @@ pub fn default_current_stats_from_state(
         if ip > ing_pct { ing_pct = ip }
         inc_er = inc_er + item_global_stat(it, sebbuild.poe_types.STAT_INC_ELE_RES_PCT)
         raw_chaos = raw_chaos + item_global_stat(it, sebbuild.poe_types.STAT_CHAOS_RES)
-        let all_a = item_global_stat(it, sebbuild.poe_types.STAT_ALL_ATTR)
-        s_tot = s_tot + item_global_stat(it, sebbuild.poe_types.STAT_STR) + all_a
-        d_tot = d_tot + item_global_stat(it, sebbuild.poe_types.STAT_DEX) + all_a
-        i_tot = i_tot + item_global_stat(it, sebbuild.poe_types.STAT_INT) + all_a
+        let (sv, dv, iv) = sebbuild.poe_types.item_attr_grants(it, st.char_lv)
+        s_tot = s_tot + sv
+        d_tot = d_tot + dv
+        i_tot = i_tot + iv
         if it.req_str.to_f64() > req_s { req_s = it.req_str.to_f64() }
         if it.req_dex.to_f64() > req_d { req_d = it.req_dex.to_f64() }
         if it.req_int.to_f64() > req_i { req_i = it.req_int.to_f64() }
@@ -154,7 +154,7 @@ pub fn build_mmkp_resource_caps(
                 } else {
                     sebbuild.poe_gear_synth.clone_literal_item(it_raw)
                 }
-                let sv = item_mmkp_stat_vec(eff_it)
+                let sv = item_mmkp_stat_vec(eff_it, stage.char_lv)
                 let r_mult: f64 = if (sl == .Ring1 || sl == .Ring2) && ing_d > 0.0 {
                     1.0 + ing_d
                 } else {
@@ -182,7 +182,7 @@ pub fn build_mmkp_resource_caps(
                     } else {
                         sebbuild.poe_gear_synth.clone_literal_item(rit)
                     }
-                    sum_cur = res8_add_scaled(sum_cur, item_mmkp_stat_vec(eff_r), ing_d)
+                    sum_cur = res8_add_scaled(sum_cur, item_mmkp_stat_vec(eff_r, stage.char_lv), ing_d)
                 }
             }
         }
@@ -330,9 +330,10 @@ fn make_mmkp_cand(
     val: f64,
     cost: f64,
     has_attr_bud: bool,
+    char_lv: i32,
     mut tag_names: Vec<str>,
 ) -> sebbuild.poe_specs.MmkpCandidate {
-    let res8 = negate_res8(item_mmkp_stat_vec(it))
+    let res8 = negate_res8(item_mmkp_stat_vec(it, char_lv))
     let res_v = sebbuild.poe_specs.MmkpResources8.to_vec(res8)
     if has_attr_bud {
         let ap: f64 = if it.rarity == .Rare { rare_explicit_attr_pts(it).to_f64() } else { 0.0 }
@@ -603,7 +604,7 @@ pub fn run_mmkp_budget_repair_pass(
         let grp = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
         for j in 0u64..slot_items[i].len() {
             let (it, dv, cost) = slot_items[i][j]
-            grp.push(make_mmkp_cand(item_db, sl, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+            grp.push(make_mmkp_cand(item_db, sl, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, stage.char_lv, mut tag_names))
         }
         groups.push(grp)
         group_is_ring_pair.push(false)
@@ -621,14 +622,14 @@ pub fn run_mmkp_budget_repair_pass(
         let r1_k = Vec.new<bool>()
         for j in 0u64..slot_items[i1].len() {
             let (it, dv, cost) = slot_items[i1][j]
-            r1_c.push(make_mmkp_cand(item_db, .Ring1, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+            r1_c.push(make_mmkp_cand(item_db, .Ring1, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, stage.char_lv, mut tag_names))
             r1_k.push(item_is_kalandra(it))
         }
         let r2_c = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
         let r2_k = Vec.new<bool>()
         for j in 0u64..slot_items[i2].len() {
             let (it, dv, cost) = slot_items[i2][j]
-            r2_c.push(make_mmkp_cand(item_db, .Ring2, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+            r2_c.push(make_mmkp_cand(item_db, .Ring2, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, stage.char_lv, mut tag_names))
             r2_k.push(item_is_kalandra(it))
         }
         let paired = sebbuild.poe_specs.build_ring_pair_group(r1_c, r2_c, r1_k, r2_k, 8i32)
@@ -1274,7 +1275,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
             let grp = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
             for j in 0u64..active_items[i].len() {
                 let (it, dv, cost) = active_items[i][j]
-                grp.push(make_mmkp_cand(item_db, sl, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+                grp.push(make_mmkp_cand(item_db, sl, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, stage.char_lv, mut tag_names))
             }
             groups.push(grp)
             group_is_ring_pair.push(false)
@@ -1292,14 +1293,14 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
             let r1_k = Vec.new<bool>()
             for j in 0u64..active_items[i1].len() {
                 let (it, dv, cost) = active_items[i1][j]
-                r1_c.push(make_mmkp_cand(item_db, .Ring1, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+                r1_c.push(make_mmkp_cand(item_db, .Ring1, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, stage.char_lv, mut tag_names))
                 r1_k.push(item_is_kalandra(it))
             }
             let r2_c = Vec.new<sebbuild.poe_specs.MmkpCandidate>()
             let r2_k = Vec.new<bool>()
             for j in 0u64..active_items[i2].len() {
                 let (it, dv, cost) = active_items[i2][j]
-                r2_c.push(make_mmkp_cand(item_db, .Ring2, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, mut tag_names))
+                r2_c.push(make_mmkp_cand(item_db, .Ring2, gi, j.to_i32(), it, dv, cost, cap_res.has_attr_bud, stage.char_lv, mut tag_names))
                 r2_k.push(item_is_kalandra(it))
             }
             let paired = sebbuild.poe_specs.build_ring_pair_group(r1_c, r2_c, r1_k, r2_k, 8i32)

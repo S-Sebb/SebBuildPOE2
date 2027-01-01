@@ -2733,3 +2733,19 @@ test "W18A-10 effective martial weapon requirement multipliers match evaluator" 
     assert ve_d == 0i32
     assert ve_i == 0i32
 }
+
+test "Greymake travel requirements exclude only positive net self grants" {
+    let helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Greymake", base_name: "Brimmed Helm", req_str: 7i32, req_dex: 7i32,
+        global_stats: [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 45.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 40.0 },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, val: -1.0 },
+        ],
+    }
+    let early = calc_eq_reqs_at_level([helm.clone()], true, 42i32)
+    let late = calc_eq_reqs_at_level([helm], true, 95i32)
+    assert early.len() == 3u64 && late.len() == 3u64
+    for r in early { assert r.1 == 10i32 && r.2 == 7i32 }
+    for r in late { assert r.1 == 7i32 && r.2 == 7i32 }
+}

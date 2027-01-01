@@ -371,16 +371,13 @@ pub fn stage_attr_budget_opt(stage: sebbuild.poe_types.StageSpec) -> Option<i32>
     if b >= 0i32 { .Some(b) } else { .None }
 }
 
-pub fn item_mmkp_stat_vec(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_specs.MmkpResources8 {
+pub fn item_mmkp_stat_vec(it: sebbuild.poe_types.LiteralItem, char_lv: i32) -> sebbuild.poe_specs.MmkpResources8 {
     let all_e = item_global_stat(it, sebbuild.poe_types.STAT_ALL_ELE_RES)
-    let all_a = item_global_stat(it, sebbuild.poe_types.STAT_ALL_ATTR)
+    let (sv, dv, iv) = sebbuild.poe_types.item_attr_grants(it, char_lv)
     let fire = item_global_stat(it, sebbuild.poe_types.STAT_FIRE_RES) + all_e
     let cold = item_global_stat(it, sebbuild.poe_types.STAT_COLD_RES) + all_e
     let light = item_global_stat(it, sebbuild.poe_types.STAT_LIGHT_RES) + all_e
     let chaos = item_global_stat(it, sebbuild.poe_types.STAT_CHAOS_RES)
-    let sv = item_global_stat(it, sebbuild.poe_types.STAT_STR) + all_a
-    let dv = item_global_stat(it, sebbuild.poe_types.STAT_DEX) + all_a
-    let iv = item_global_stat(it, sebbuild.poe_types.STAT_INT) + all_a
     let sp = it.local.spirit + item_global_stat(it, sebbuild.poe_types.STAT_SPIRIT)
     sebbuild.poe_specs.MmkpResources8 {
         fire_res: fire,

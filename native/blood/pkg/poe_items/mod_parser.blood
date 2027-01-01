@@ -702,6 +702,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
     let s = sebbuild.poe_types.norm_key(clean)
     let nums = extract_numbers(s)
 
+    // uniques_1.0.json:10037-10038,11467. Unarmed melee hit bonuses and
+    // low-life rarity cannot contribute to unconditional equipment totals.
+    if s.contains("to unarmed melee") || s.contains("rarity of items found when on low life") {
+        return ops
+    }
+
     // 1. Flag / boolean lines (zero or fixed numeric argument)
     if std.text.contains(s, "cannot be ignited") {
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_CANNOT_BE_IGNITED, .FlagOr, 1.0))
@@ -1261,7 +1267,7 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
 
     // 9. Attributes. Greymake scales with character level, not item level
     // (uniques_1.0.json:5564-5583). Keep the signed coefficient until equip.
-    if s == "-1 to all attributes per level" {
+    if s.ends_with(" to all attributes per level") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, v0))
         return ops
     }

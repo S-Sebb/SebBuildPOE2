@@ -635,7 +635,7 @@ test "W20 fix: build_carry_forward_state replans travel map when upgrade reduces
         slot: .Body, rarity: .Rare, name: "New Body", base_name: "Regalia", ilvl: 82i32,
         global_stats: [],
     }
-    assert slot_upgrade_reduced_attrs(old_body, new_body_less_str)
+    assert slot_upgrade_reduced_attrs(old_body, new_body_less_str, 90i32)
 
     let prev_st = empty_state(move [sebbuild.poe_gear_synth.clone_literal_item(old_body)])
     prev_st.travel_attrs = [(101i32, .Dex)]
@@ -664,7 +664,7 @@ test "W20 fix: build_carry_forward_state replans travel map when upgrade reduces
         slot: .Body, rarity: .Rare, name: "New Body+", base_name: "Regalia", ilvl: 82i32,
         global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 40.0 }],
     }
-    assert !slot_upgrade_reduced_attrs(old_body, new_body_more_str)
+    assert !slot_upgrade_reduced_attrs(old_body, new_body_more_str, 90i32)
     let out_b = build_carry_forward_state_with_templates(
         prev_res, next_stage, db, cat, udb, [new_body_more_str], hooks,
     )

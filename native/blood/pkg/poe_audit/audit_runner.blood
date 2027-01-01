@@ -3610,20 +3610,12 @@ fn compute_single_ws_metrics(
         if eff_rs > req_s { req_s = eff_rs }
         if eff_rd > req_d { req_d = eff_rd }
         if eff_ri > req_i { req_i = eff_ri }
+        let (gs, gd, gi) = sebbuild.poe_types.item_attr_grants(it, st.char_lv)
+        f_str = f_str + gs
+        f_dex = f_dex + gd
+        f_int = f_int + gi
         for sd in it.global_stats {
-            if sd.id == sebbuild.poe_types.STAT_STR { f_str = f_str + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_DEX { f_dex = f_dex + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_INT { f_int = f_int + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL {
-                let scaled = sd.val * st.char_lv.to_f64()
-                f_str = f_str + scaled
-                f_dex = f_dex + scaled
-                f_int = f_int + scaled
-            } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
-                f_str = f_str + sd.val
-                f_dex = f_dex + sd.val
-                f_int = f_int + sd.val
-            } else if sd.id == sebbuild.poe_types.STAT_PCT_STR { i_str = i_str + sd.val }
+            if sd.id == sebbuild.poe_types.STAT_PCT_STR { i_str = i_str + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_PCT_DEX { i_dex = i_dex + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_PCT_INT { i_int = i_int + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_PCT_ATTR || sd.id == sebbuild.poe_types.STAT_EX_PCT_ALL_ATTR {
@@ -3849,22 +3841,53 @@ fn compute_stage_ws_metrics(
     ov_kind: Map<i32, bool>,
     ov_target: Map<i32, i32>,
 ) -> StageWsAuditMetrics {
-    let has_ws3 = !st.ws3_nodes.is_empty()
-    let (m1, _es1, _lr1, of1, oc1, ol1, max_es1) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 1u8)
+    // Legacy exports folded per-level attributes into a flat -1. Rebuild
+    // from the item lines once so every weapon set sees the signed coefficient.
+    if res.sim_world is .Some(world) {
+        for it in st.items {
+            let has_coeff = for d in it.global_stats {
+                if d.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL { break true }
+            } else { false }
+            if has_coeff { continue }
+            for line in it.unique_lines {
+                if sebbuild.poe_types.norm_key(line).ends_with(" to all attributes per level") {
+                    let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, st)
+                    return resolved_stage_ws_metrics(hydrated, tier, stage_num, res, ov_kind, ov_target)
+                }
+            }
+        }
+    }
+    resolved_stage_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target)
+}
+
+fn resolved_stage_ws_metrics(
+    st: sebbuild.poe_types.BuildState,
+    tier: sebbuild.poe_types.StageTier,
+    stage_num: i32,
+    res: AuditResources,
+    ov_kind: Map<i32, bool>,
+    ov_target: Map<i32, i32>,
+) -> StageWsAuditMetrics {
+    let boss_ws = sebbuild.poe_sim.boss_weapon_set(st)
+    let has_ws3 = !st.ws3_nodes.is_empty() || boss_ws == 3u8
+    let (m1, es1, lr1, of1, oc1, ol1, max_es1) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 1u8)
     let (m2, es2, lr2, of2, oc2, ol2, max_es2) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 2u8)
+    let boss_es = if boss_ws == 1u8 { es1 } else { es2 }
+    let boss_life = if boss_ws == 1u8 { lr1 } else { lr2 }
     let min_m = if m1 < m2 { m1 } else { m2 }
     let of3: f64 = 0.0
     let oc3: f64 = 0.0
     let ol3: f64 = 0.0
     if has_ws3 {
-        let (m3, _es3, _lr3, aof3, aoc3, aol3, _max_es3) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 3u8)
+        let (m3, es3, lr3, aof3, aoc3, aol3, _max_es3) = compute_single_ws_metrics(st, tier, stage_num, res, ov_kind, ov_target, 3u8)
+        if boss_ws == 3u8 { boss_es = es3; boss_life = lr3 }
         if m3 < min_m { min_m = m3 }
         of3 = aof3; oc3 = aoc3; ol3 = aol3
     }
     StageWsAuditMetrics {
         attr_margin_min: min_m,
-        has_boss_es_recovery: es2,
-        has_boss_life_recovery: lr2,
+        has_boss_es_recovery: boss_es,
+        has_boss_life_recovery: boss_life,
         ws1_overcap_f: of1,
         ws1_overcap_c: oc1,
         ws1_overcap_l: ol1,
@@ -9421,7 +9444,7 @@ fn expected_xml_class_identity(
 // Silas_Hunger.txt:60-78,105-111 and Keywords.txt:7172-7188 grant
 // 30% physical Life leech to self-used Strikes. Use the simulator's boss
 // hit check for conversion and leech eligibility, including Vaal Pact.
-fn silas_boss_recovery(
+fn attack_leech_boss_recovery(
     st: sebbuild.poe_types.BuildState,
     spec: sebbuild.poe_types.BuildSpec,
     sp_opt: Option<sebbuild.poe_types.StageSpec>,
@@ -9430,7 +9453,18 @@ fn silas_boss_recovery(
     let .Some(stage) = sp_opt else { return false }
     if !stage.require_boss_recovery { return false }
     let .Some(world) = res.sim_world else { return false }
-    let .Some(strike) = world.gems.skill_types.lookup("strike") else { return false }
+    // https://poe2db.tw/us/Carnage_Heart (1.0.0) grants physical attack
+    // leech. Only active equipment can supply it.
+    let ws = sebbuild.poe_sim.boss_weapon_set(st)
+    let has_w2 = for it in st.items { if it.slot == .Weapon2 { break true } } else { false }
+    let has_o2 = for it in st.items { if it.slot == .Offhand2 { break true } } else { false }
+    let gear_leech = false
+    for it in st.items {
+        if !item_active_for_ws_with_mirror(it.slot, ws, has_w2, has_o2) { continue }
+        for d in it.global_stats {
+            if d.id == sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH && d.val > 0.0 { gear_leech = true }
+        }
+    }
     let primary = sebbuild.poe_types.norm_key(st.primary_boss_skill)
     for sk in st.skills {
         if !sk.enabled || !sk.triggered_by.is_empty() { continue }
@@ -9439,15 +9473,20 @@ fn silas_boss_recovery(
         } else if sebbuild.poe_types.norm_key(sk.name) != primary { continue }
         let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
         let gem = world.gems.skills[id.to_u64()]
-        if !gem.is_attack || !gem.skill_types.has(strike) || gem.is_triggered { continue }
-        for sn in sk.supports {
-            if sebbuild.poe_types.norm_key(sn) != "silas' hunger" { continue }
-            let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
-            for err in sim.legality_errors {
-                if err.starts_with("Missing continuous boss recovery") { return false }
-            }
-            return sim.boss_dps > 0.0
+        if !gem.is_attack || gem.is_triggered || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        if !gear_leech {
+            let .Some(strike) = world.gems.skill_types.lookup("strike") else { continue }
+            if !gem.skill_types.has(strike) { continue }
+            let silas = for sn in sk.supports {
+                if sebbuild.poe_types.norm_key(sn) == "silas' hunger" { break true }
+            } else { false }
+            if !silas { continue }
         }
+        let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+        for err in sim.legality_errors {
+            if err.starts_with("Missing continuous boss recovery") { return false }
+        }
+        return sim.boss_dps > 0.0
     }
     false
 }
@@ -9812,7 +9851,7 @@ fn build_stage_contexts_with_opts(
             max_es_ws1: wm.max_es_ws1,
             max_es_ws2: wm.max_es_ws2,
             has_boss_es_recovery: wm.has_boss_es_recovery,
-            has_boss_life_recovery: wm.has_boss_life_recovery || silas_boss_recovery(st, spec, sp_opt, res),
+            has_boss_life_recovery: wm.has_boss_life_recovery || attack_leech_boss_recovery(st, spec, sp_opt, res),
             self_drain_ok: self_drain_ok,
             ws1_fire_res: ws1_f,
             ws1_cold_res: ws1_c,

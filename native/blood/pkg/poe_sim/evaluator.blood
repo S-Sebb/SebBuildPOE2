@@ -2621,6 +2621,13 @@ priv fn resolve_skill_and_supports_with_proj(
     (spec, sups, meta)
 }
 
+pub fn boss_weapon_set(state: sebbuild.poe_types.BuildState) -> u8 {
+    match find_primary_skill(state, "boss", state.primary_boss_skill) {
+        .Some(eq_b) => active_ws_for_skill(eq_b, 2u8),
+        .None => 2u8,
+    }
+}
+
 priv fn active_ws_for_skill(eq: sebbuild.poe_types.EquippedSkill, fallback_ws: u8) -> u8 {
     if fallback_ws == 3u8 && (eq.weapon_sets_mask & 4u8) != 0u8 { 3u8 }
     else if fallback_ws == 2u8 && (eq.weapon_sets_mask & 2u8) != 0u8 { 2u8 }
@@ -11332,20 +11339,12 @@ priv fn collect_legality_errors_full_with_root(
             let g_i: f64 = 0.0
             // Necromantic Talisman (39935): keep amulet requirements intact, but exclude player attribute grants.
             if !(nt_active_eq && it.slot == .Amulet) {
+                let (gs, gd, gi) = sebbuild.poe_types.item_attr_grants(it, state.char_lv)
+                g_s = gs
+                g_d = gd
+                g_i = gi
                 for sd in it.global_stats.view_of() {
-                    if sd.id == sebbuild.poe_types.STAT_STR { g_s = g_s + sd.val }
-                    else if sd.id == sebbuild.poe_types.STAT_DEX { g_d = g_d + sd.val }
-                    else if sd.id == sebbuild.poe_types.STAT_INT { g_i = g_i + sd.val }
-                    else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL {
-                        let scaled = sd.val * state.char_lv.to_f64()
-                        g_s = g_s + scaled
-                        g_d = g_d + scaled
-                        g_i = g_i + scaled
-                    } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
-                        g_s = g_s + sd.val
-                        g_d = g_d + sd.val
-                        g_i = g_i + sd.val
-                    } else if sd.id == sebbuild.poe_types.STAT_PCT_ATTR || sd.id == sebbuild.poe_sim_stats.EX_PCT_ALL_ATTR {
+                    if sd.id == sebbuild.poe_types.STAT_PCT_ATTR || sd.id == sebbuild.poe_sim_stats.EX_PCT_ALL_ATTR {
                         eq_inc_s = eq_inc_s + sd.val
                         eq_inc_d = eq_inc_d + sd.val
                         eq_inc_i = eq_inc_i + sd.val
@@ -11459,10 +11458,7 @@ priv fn collect_legality_errors_full_with_root(
     // Audit A #10 & Astra 3 #4: Life, self-drain, ES cost, mana OOM, and continuous boss recovery checks.
     // Evaluate strictly on the weapon set actually used by the boss timeline (`boss_ws`).
     if stage.require_boss_recovery {
-        let boss_ws: u8 = match find_primary_skill(state, "boss", state.primary_boss_skill) {
-            .Some(eq_b) => active_ws_for_skill(eq_b, 2u8),
-            .None => 2u8,
-        }
+        let boss_ws: u8 = boss_weapon_set(state)
         let boss_ws_stats = if boss_ws == 1u8 {
             ws1_stats
         } else if boss_ws == 3u8 && has_ws3_stats_leg {

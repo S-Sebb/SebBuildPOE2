@@ -5629,14 +5629,69 @@ test "Silas boss recovery requires a self-used boss Strike" {
         // Worldcutter.txt:42-52,339-350 and Silas_Hunger.txt:60-78,105-111.
         st.primary_boss_skill = "Worldcutter"
         assert st.skills[0].name == "Worldcutter"
-        assert silas_boss_recovery(st, spec, stage, res)
+        assert attack_leech_boss_recovery(st, spec, stage, res)
         st.skills[0].triggered_by = "Invocation"
-        assert !silas_boss_recovery(st, spec, stage, res)
+        assert !attack_leech_boss_recovery(st, spec, stage, res)
         st.skills[0].triggered_by = ""
         st.skills[0].enabled = false
-        assert !silas_boss_recovery(st, spec, stage, res)
+        assert !attack_leech_boss_recovery(st, spec, stage, res)
         st.skills[0].enabled = true
         st.skills[0].supports = []
-        assert !silas_boss_recovery(st, spec, stage, res)
+        assert !attack_leech_boss_recovery(st, spec, stage, res)
+    }
+}
+
+test "Carnage Heart attack leech requires an eligible active boss attack" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let loaded = load_results_from_dir("../../builds/maa_sword_zh_tw", spec.pob_stem)?
+        let st = loaded.results.stages[9].state.clone()
+        let stage = sebbuild.poe_specs.find_stage_by_num(spec, 10i32)
+        st.primary_boss_skill = "Worldcutter"
+        st.skills[0].supports = []
+        for idx in 0u64..st.items.len() {
+            if st.items[idx].slot == .Amulet {
+                st.items[idx] = sebbuild.poe_types.LiteralItem {
+                    slot: .Amulet, rarity: .Unique, name: "Carnage Heart", base_name: "Amber Amulet",
+                    unique_lines: ["Leech 25% of Physical Attack Damage as Life"],
+                    global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 25.0 }],
+                }
+            }
+        }
+        assert attack_leech_boss_recovery(st, spec, stage, res)
+        st.skills[0].name = "Spark"
+        st.primary_boss_skill = "Spark"
+        assert !attack_leech_boss_recovery(st, spec, stage, res)
+    }
+}
+
+test "Greymake legacy flat exports fail late equipment legality and audit" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let st = empty_r12_state()
+        st.build_id = spec.build_id.clone()
+        st.class_name = spec.class_name.clone()
+        st.ascendancy = "Monk3"
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Unique, name: "Greymake", base_name: "Brimmed Helm",
+            req_str: 7i32, req_dex: 7i32, ilvl: 82i32,
+            unique_lines: ["+45 to Strength", "+45 to Dexterity", "+45 to Intelligence", "-1 to all Attributes per Level"],
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ATTR, val: 44.0 }],
+        }]
+        let (k, t) = build_class_override_maps(res.raw_tree, spec.class_name)
+        let late = compute_stage_ws_metrics(st, .Late, 9i32, res, k, t)
+        assert late.attr_margin_min < 0i32
+        let .Some(world) = res.sim_world else { assert false; return }
+        let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, 9i32) else { assert false; return }
+        let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+        let rejected = for err in sim.legality_errors {
+            if err.contains("Greymake") && err.contains("requirement") { break true }
+        } else { false }
+        assert rejected
+        st.char_lv = 10i32
+        let early = compute_stage_ws_metrics(st, .Campaign, 1i32, res, k, t)
+        assert early.attr_margin_min > 0i32
     }
 }

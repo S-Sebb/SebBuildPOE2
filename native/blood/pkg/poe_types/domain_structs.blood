@@ -656,3 +656,25 @@ pub struct UnifiedBuildResults {
     pub config: OptimizerConfig,
     pub stages: Vec<UnifiedStageResult>,
 }
+
+/// Signed flat grants before attribute multipliers. Greymake scales with character level.
+pub fn item_attr_grants(it: LiteralItem, char_lv: i32) -> (f64, f64, f64) {
+    let s: f64 = 0.0
+    let d: f64 = 0.0
+    let i: f64 = 0.0
+    for sd in it.global_stats.view_of() {
+        if sd.id == STAT_STR {
+            s = s + sd.val
+        } else if sd.id == STAT_DEX {
+            d = d + sd.val
+        } else if sd.id == STAT_INT {
+            i = i + sd.val
+        } else if sd.id == STAT_ALL_ATTR || sd.id == STAT_ALL_ATTR_PER_LEVEL {
+            let value = if sd.id == STAT_ALL_ATTR { sd.val } else { sd.val * char_lv.to_f64() }
+            s = s + value
+            d = d + value
+            i = i + value
+        }
+    }
+    (s, d, i)
+}
