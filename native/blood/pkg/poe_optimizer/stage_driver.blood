@@ -1971,6 +1971,43 @@ priv fn try_jewellery_with_travel(
     evals
 }
 
+// Keep the four full-mode replays. Reserve the best improvement on each
+// damage axis, then fill any remaining slots in boss DPS order.
+priv fn mana_rescue_shortlist(
+    slots: [sebbuild.poe_types.ItemSlot], results: [sebbuild.poe_types.SimResult],
+    incumbent: sebbuild.poe_types.SimResult,
+) -> Vec<u64> {
+    let eligible = Vec.new<u64>()
+    let sustain = mana_sustainable(incumbent)
+    let clear = results.len()
+    let expedition = results.len()
+    let best_clear = incumbent.clear_dps
+    let best_exp = incumbent.exp_clear_dps
+    for i in 0u64..results.len() {
+        if slots[i] == .ManaFlask1 || mana_sustainable(results[i]) { continue }
+        if sustain && results[i].boss_dps <= incumbent.boss_dps
+            && results[i].clear_dps <= incumbent.clear_dps && results[i].exp_clear_dps <= incumbent.exp_clear_dps { continue }
+        eligible.push(i)
+        if results[i].clear_dps > best_clear { clear = i; best_clear = results[i].clear_dps }
+        if results[i].exp_clear_dps > best_exp { expedition = i; best_exp = results[i].exp_clear_dps }
+    }
+    if eligible.is_empty() { return [] }
+    eligible.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+        if results[a].boss_dps > results[b].boss_dps { .Less }
+        else if results[a].boss_dps < results[b].boss_dps { .Greater }
+        else { .Equal }
+    })
+    let picks = Vec.new<u64>()
+    for i in [eligible[0u64], clear, expedition] {
+        if i < results.len() && !picks.contains(i) { picks.push(i) }
+    }
+    for i in eligible {
+        if picks.len() == 4u64 { break }
+        if !picks.contains(i) { picks.push(i) }
+    }
+    picks
+}
+
 priv fn try_mana_flask_rescue(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -2249,22 +2286,11 @@ fn run_gear_and_unique_phase(
         let (cur_ok_b, _ct, _cbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, cur_st, stage)
         let b_res = eval_states_maybe_par(world, spec, stage, batch_states.view_of(), threads)
         evals = evals + b_res.len()
-        // Probe the highest-DPS mana-blocked swaps with a real, priced
-        // flask. Revalidate weapon skills before replaying both timelines.
         if !cfg.is_fast && round_idx == 0i32 {
-            let blocked = Vec.new<u64>()
-            for bi in 0u64..b_res.len() {
-                if batch_slots[bi] == .ManaFlask1 || mana_sustainable(b_res[bi]) { continue }
-                if b_res[bi].boss_dps > cur_res.boss_dps || !mana_sustainable(cur_res) { blocked.push(bi) }
-            }
-            blocked.sort_by({ (a: u64, b: u64) -> std.Ordering =>
-                if b_res[a].boss_dps > b_res[b].boss_dps { .Less }
-                else if b_res[a].boss_dps < b_res[b].boss_dps { .Greater }
-                else { .Equal }
-            })
-            for i in 0u64..std.num.min(blocked.len(), 4u64) {
+            let blocked = mana_rescue_shortlist(batch_slots.view_of(), b_res.view_of(), cur_res)
+            for bi in blocked {
                 let (count, changed) = try_mana_flask_rescue(
-                    world, spec, stage, batch_states[blocked[i]], mut cur_st, mut cur_res,
+                    world, spec, stage, batch_states[bi], mut cur_st, mut cur_res,
                 )
                 evals = evals + count
                 if changed { cur_ok_b = true }

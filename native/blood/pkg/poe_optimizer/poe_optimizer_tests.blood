@@ -5756,6 +5756,29 @@ test "Below-floor tree repair scores retain intermediates and rank viable trees 
     assert repair_tree_rank(11.0, true, true, 0u64) > repair_tree_rank(10.0, true, true, 0u64)
 }
 
+test "mana rescue shortlist preserves boss probes and pure clear and Expedition improvements" {
+    let base = make_test_stage_result(9i32, "Late", 1.0).sim
+    base.boss_dps = 100.0
+    base.clear_dps = 100.0
+    base.exp_clear_dps = 100.0
+    let rows = Vec.new<sebbuild.poe_types.SimResult>()
+    let slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+    for i in 0u64..9u64 {
+        let r = base.clone()
+        if i < 4u64 { r.boss_dps += i.to_f64() + 1.0; r.boss_oom_events = 1i32 }
+        else if i == 4u64 { r.clear_dps = 130.0; r.clear_oom_events = 1i32 }
+        else if i == 5u64 { r.exp_clear_dps = 140.0; r.exp_timeline.oom_events = 1i32 }
+        else if i == 6u64 { r.clear_dps = 200.0 }
+        else if i == 7u64 { r.exp_clear_dps = 200.0; r.exp_timeline.oom_events = 1i32 }
+        else { r.clear_oom_events = 1i32 }
+        rows.push(r)
+        slots.push(if i == 7u64 { sebbuild.poe_types.ItemSlot.ManaFlask1 } else { .Weapon1 })
+    }
+    let picks = mana_rescue_shortlist(slots.view_of(), rows.view_of(), base)
+    assert picks.len() == 4u64 && picks.contains(3u64) && picks.contains(2u64)
+    assert picks.contains(4u64) && picks.contains(5u64)
+}
+
 test "mana flask rescue replays real gear under both timeline and budget gates" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
@@ -5783,6 +5806,20 @@ test "mana flask rescue replays real gear under both timeline and budget gates" 
         assert magic.rarity == .Magic
         let baseline = eval_state(world, spec, stage, trial)
         assert baseline.boss_oom_events == 0i32 && baseline.clear_oom_events > 0i32 && baseline.exp_timeline.oom_events > 0i32
+        let current = trial.clone()
+        for i in 0u64..current.skills.len() {
+            if current.skills[i].name == current.primary_clear_skill { current.skills[i].gem_lv = 15i32 }
+        }
+        let current_sim = eval_state(world, spec, stage, current)
+        // A clear-only upgrade can still run dry alongside existing leech.
+        assert state_has_mana_leech_source(world, trial) && mana_sustainable(current_sim)
+        assert baseline.boss_dps == current_sim.boss_dps && baseline.clear_dps > current_sim.clear_dps
+        let picks = mana_rescue_shortlist([sebbuild.poe_types.ItemSlot.Weapon1], [baseline.clone()], current_sim)
+        assert picks.len() == 1u64 && picks[0u64] == 0u64
+        let (_, changed) = try_mana_flask_rescue(world, spec, stage, trial, mut current, mut current_sim)
+        assert changed && current_sim.legal && mana_sustainable(current_sim)
+        assert current_sim.boss_dps == baseline.boss_dps && current_sim.clear_dps >= baseline.clear_dps
+        assert current_sim.exp_clear_dps >= baseline.exp_clear_dps && stage_budget_ok(world.economy, current, stage)
         let items = Vec.new<sebbuild.poe_types.LiteralItem>()
         for it in trial.items.view_of() {
             if it.slot != .ManaFlask1 { items.push(it.clone()) }
