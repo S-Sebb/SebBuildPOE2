@@ -61,13 +61,21 @@ pub fn lua_core_script() -> str {
     b.push_str("    __mainObject__.promptMsg = nil\n    newBuild()\n")
     b.push_str("    local baselineConfigInputs = copyTable(build.configTab.input or {}, true)\n")
     b.push_str("    local baselinePlaceholders = copyTable(build.configTab.placeholder or {}, true)\n")
-    // PoB2 0.28.0 draws the initial tab on import. PassiveTreeView.lua:1305
-    // dereferences absent Timeless Jewel textures in headless mode. Change
-    // only the initial tab in memory, keeping the exported XML untouched.
-    b.push_str("    xmlText = xmlText:gsub('(<Build%s[^>]-)viewMode=\"TREE\"', '%1viewMode=\"NOTES\"', 1)\n")
     b.push_str("    loadBuildFromXML(xmlText, \"PobEhpValidation\")\n")
     b.push_str("    if __mainObject__.promptMsg then failValidation(\"PoB2 failed to load XML: \" .. tostring(__mainObject__.promptMsg)) end\n")
     b.push_str("    if not __mainObject__.main or __mainObject__.main.mode ~= \"BUILD\" then failValidation(\"PoB2 did not enter BUILD mode\") end\n")
+    // PoB2 finds a gem by id, or else by name. An item grant has no name lookup, so
+    // with an unknown id PoB2 silently replaces it with its own enabled copy.
+    b.push_str("    local function isKnownGem(gem)\n")
+    b.push_str("        if build.data.gemsByGameId[gem.gemId or \"\"] then return true end\n")
+    b.push_str("        local _, found = build.skillsTab:FindSkillGem(gem.nameSpec or \"\")\n")
+    b.push_str("        return found and found.name == gem.nameSpec\n    end\n")
+    b.push_str("    for _, sec in ipairs(parsedXml[1]) do\n")
+    b.push_str("        for _, set in ipairs(sec.elem == \"Skills\" and sec or {}) do\n")
+    b.push_str("            for _, skill in ipairs(type(set) == \"table\" and set or {}) do\n")
+    b.push_str("                for _, gem in ipairs(type(skill) == \"table\" and skill or {}) do\n")
+    b.push_str("                    if type(gem) == \"table\" and gem.elem == \"Gem\" and not isKnownGem(gem.attrib) then failValidation(\"PoB2 does not recognise gem \" .. tostring(gem.attrib.nameSpec) .. \" (gemId \" .. tostring(gem.attrib.gemId) .. \")\") end\n")
+    b.push_str("                end\n            end\n        end\n    end\n")
     b.push_str("    local expectedStageCount = tonumber(plan.expectedStageCount) or 10\n")
     b.push_str("    if #build.treeTab.specList ~= expectedStageCount then failValidation(\"Spec count mismatch in PoB2\") end\n")
     b.push_str("    local expectedMainGroup = tonumber(plan.expectedMainSocketGroup)\n")

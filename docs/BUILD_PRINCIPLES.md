@@ -28,7 +28,7 @@ Keep all 10 stages coherent on the winning ascendancy (`0` mid-pack Trial respec
 
 ## 3. Qualify Survival and Sustain
 
-Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final 10-stage XML using headless PoB2 **`v0.26.0`**, default **Average** luck (`EHPUnluckyWorstOf=1`), and **Pinnacle** boss settings (`resistancePenalty=-60`, native quest `<Input>` tags from `core/campaign_choices.py` only; both WS2 boss and WS1 clear gated on dual-set MAA).
+Run [`assert_pob_ehp(xml_text)`](../src/sebbuild_poe2/core/pob_ehp.py) on the final 10-stage XML using headless PoB2 **`v0.28.0`**, default **Average** luck (`EHPUnluckyWorstOf=1`), and **Pinnacle** boss settings (`resistancePenalty=-60`, native quest rewards from `core/campaign_choices.py` only; both WS2 boss and WS1 clear gated on dual-set MAA).
 
 | Stage | Required Live Unrounded `TotalEHP` |
 | --- | --- |
@@ -112,6 +112,6 @@ Use identical literal items for simulation and export, enforcing [`core/roll_pol
      注意：集滿連擊後嚴禁切換武器（切武連擊歸零）；滿 50 榮耀放戰旗；狂戰盛怒未流失時會持續扣血
      ```
 4. **Verify exports before sharing:**
-   - **PoB2 XML:** Load all 10 stages in PoB2 `v0.26.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings, all 7 quest `<Input>` choices, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
+   - **PoB2 XML:** Load all 10 stages in PoB2 `v0.28.0`, verify trees, gear, `<= 9` (+ Unset Ring) Skill Gem Slots, `0` headless PoB2 warnings, all 7 quest choices on the tree, travel attributes, weapon sets, jewel bindings, clean `<Notes>`, and live `TotalEHP`.
    - **Solved Exile `.build`:** Validate all 10 files against [`poe2-build.schema.json`](../data/reference/poe2-build.schema.json) with official localized names, legal support links, compliant in-game guides, and shared [`core/stage_pack.py`](../src/sebbuild_poe2/core/stage_pack.py) cross-pack invariant audits.
    - **Offline reproduction vs. publishing:** Confirm `sebbuild build all --no-upload` reproduces local `.xml`, `.pob2.txt`, and `.build` artifacts deterministically; run an explicit publish (`sebbuild build <target>`) whenever `pob2/pob_links.json` needs fresh `poe.ninja` URLs (`main @ 2147308` is published live at `31fc0` and `31fc2`).

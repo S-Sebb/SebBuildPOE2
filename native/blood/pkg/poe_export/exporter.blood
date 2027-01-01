@@ -1068,6 +1068,12 @@ fn lookup_skill_meta(name: str, gem_lv: i32, gem_db: sebbuild.poe_gems.GemDB) ->
     }
 }
 
+// A skill missing from our gem data is an item grant, which PoB2 finds by id only.
+fn pob_skill_gem_id(name: str, gem_lv: i32, gem_db: sebbuild.poe_gems.GemDB) -> str {
+    let (gid, _) = lookup_skill_meta(name, gem_lv, gem_db)
+    if gid == name { sebbuild.poe_export_core.item_skill_gem_id(name) ?? gid } else { gid }
+}
+
 fn lookup_support_meta_with_ids(
     name: str,
     gem_db: sebbuild.poe_gems.GemDB,
@@ -7259,7 +7265,7 @@ fn resolve_default_attack_slot_for_ws(
     if is_ws2 { "Weapon 1 Swap" } else { "Weapon 1" }
 }
 
-// PoB 0.26.0 Classes/Item.lua:1457,2943 keys granted groups by the
+// PoB 0.28.0 Classes/Item.lua:1492 keys granted groups by the
 // full display name. A title-only source loses links and group order on import.
 fn pob_grant_source_name(it: sebbuild.poe_types.LiteralItem) -> str {
     if it.name.is_empty() { return it.base_name.clone() }
@@ -7386,7 +7392,7 @@ fn build_pob_stage_spec_full_with_variants(
         // Exclude WS3-only skills (mask must overlap WS {1, 2})
         let ws12 = eq.weapon_sets_mask & 3u8
         if ws12 == 0u8 { continue }
-        let (sk_gem_id, _) = lookup_skill_meta(eq.name, eq.gem_lv, gem_db)
+        let sk_gem_id = pob_skill_gem_id(eq.name, eq.gem_lv, gem_db)
         let sid_opt = sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name)
         let is_atk = match sid_opt {
             .Some(sid) => gem_db.skills[sid.to_u64()].is_attack,
@@ -7567,7 +7573,7 @@ fn build_pob_stage_spec_full_with_variants(
                 }
                 if grant_used || name.is_empty() { continue }
                 let level = parse_i32_dec(lv)
-                let (gid, _) = lookup_skill_meta(name, level, gem_db)
+                let gid = pob_skill_gem_id(name, level, gem_db)
                 unused_grants.push(sebbuild.poe_export_core.PobSkillSpec {
                     name: name.clone(), gem_id: gid, level: level, quality: 0i32,
                     source: source.clone(), slot: slot_name.clone(), enabled: false,

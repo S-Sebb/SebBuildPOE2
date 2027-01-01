@@ -2736,3 +2736,9 @@ test "Companion possessive spacing resolves both hit redirection templates" {
     assert deflected == "#% of damage from deflected hits is taken from damageable companion's life before you"
     assert rolls.len() == 1u64 && rolls[0u64] == "14"
 }
+
+test "item-granted skills outside our gem data use PoB's real gem id" {
+    assert item_skill_gem_id("Bonespear Field") == .Some("Metadata/Items/Gems/SkillGemBonespearField")
+    assert item_skill_gem_id("Bone Blast") == .Some("Metadata/Items/Gem/SkillGemBoneBlast")
+    assert item_skill_gem_id("Not A Skill") is .None
+}

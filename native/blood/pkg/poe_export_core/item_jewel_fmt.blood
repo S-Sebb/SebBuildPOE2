@@ -234,7 +234,7 @@ fn emit_explicit_line(
         push_unique_str(mut trailing, clean)
         return ()
     }
-    // PoB2 v0.26.0 parses raw stat lines directly and silently ignores "Mageblood Legacy (...): " prefixes
+    // PoB2 v0.28.0 parses raw stat lines directly and silently ignores "Mageblood Legacy (...): " prefixes
     let processed = if clean.starts_with("Mageblood Legacy (") {
         let sep_opt: Option<u64> = try { .Some(clean.find("): ")?) } catch { std.NotFound { .. } => .None }
         if sep_opt is .Some(idx) {
