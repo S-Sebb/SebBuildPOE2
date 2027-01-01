@@ -2460,6 +2460,7 @@ fn run_jewels_and_anoint_phase(
     kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     cfg: sebbuild.poe_types.OptimizerConfig,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
@@ -2482,7 +2483,8 @@ fn run_jewels_and_anoint_phase(
     evals = evals + jstats.eval_count
     let (st_jt, res_jt, _jt_chg, jt_ev) = trim_jewels_to_budget(world, spec, stage, restore_asc_choices(cur_st, st_j), res_j)
     evals = evals + jt_ev
-    if is_strictly_better_for_stage(st_jt, res_jt, cur_st, cur_res, stage, 1e-7) {
+    if !respec_exceeded_with_csr(prev, stage, st_jt, bundle.csr)
+        && is_strictly_better_for_stage(st_jt, res_jt, cur_st, cur_res, stage, 1e-7) {
         cur_st = st_jt
         cur_res = res_jt
     }
@@ -2496,7 +2498,8 @@ fn run_jewels_and_anoint_phase(
         )
         evals = evals + a_evals
         let st_ar = restore_asc_choices(cur_st, st_a)
-        if is_strictly_better_for_stage(st_ar, res_a, cur_st, cur_res, stage, 1e-7) {
+        if !respec_exceeded_with_csr(prev, stage, st_ar, bundle.csr)
+            && is_strictly_better_for_stage(st_ar, res_a, cur_st, cur_res, stage, 1e-7) {
             cur_st = st_ar
             cur_res = res_a
         }
@@ -13750,7 +13753,7 @@ priv fn optimize_stage_from_seed(
 
         // Phase 4: Jewels & Amulet Anoint (guarded against dual Boss+Clear DPS regression vs prev_opt / severe gutting).
         let (s4, r4, e4) = run_jewels_and_anoint_phase(
-            world, bundle, kw_table, spec, stage, cfg, cur_st, cur_res,
+            world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res,
         )
         frontier.retain(s4, r4)
         total_evals = total_evals + e4

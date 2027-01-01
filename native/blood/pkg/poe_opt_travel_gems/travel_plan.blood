@@ -247,44 +247,6 @@ priv fn eq_item_applies_to_ws(slot: sebbuild.poe_types.ItemSlot, ws: u8) -> bool
     }
 }
 
-priv fn i32_to_str_vec(xs: [i32]) -> Vec<str> {
-    let out = Vec.new<str>()
-    for x in xs {
-        out.push("${x}")
-    }
-    out
-}
-
-priv fn travel_pairs_to_str_pairs(
-    tm: [(i32, sebbuild.poe_types.TravelAttr)],
-) -> Vec<(str, str)> {
-    let out = Vec.new<(str, str)>()
-    for p in tm {
-        out.push(("${p.0}", sebbuild.poe_types.TravelAttr.as_str(p.1)))
-    }
-    out
-}
-
-priv fn count_unique_transfers(
-    prev_a: [i32],
-    prev_b: [i32],
-    cur_a: [i32],
-    cur_b: [i32],
-    kept: [i32],
-) -> Vec<i32> {
-    let out = Vec.new<i32>()
-    for nid in kept {
-        let in_pa = contains_i32(prev_a, nid)
-        let in_ca = contains_i32(cur_a, nid)
-        let in_pb = contains_i32(prev_b, nid)
-        let in_cb = contains_i32(cur_b, nid)
-        if in_pa != in_ca || in_pb != in_cb {
-            out.push(nid)
-        }
-    }
-    out
-}
-
 priv fn axis_margin_floor(hard_req: i32, preserve_margin: bool) -> i32 {
     if hard_req > 0i32 && preserve_margin {
         hard_req + 1i32
@@ -825,59 +787,10 @@ pub fn total_stage_respec(
     prev_st: sebbuild.poe_types.BuildState,
     cur_st: sebbuild.poe_types.BuildState,
 ) -> i32 {
-    let p_all = Vec.new<i32>()
-    for n in prev_st.shared_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
-    for n in prev_st.ws1_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
-    for n in prev_st.ws2_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
-    for n in prev_st.ws3_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
-    for n in prev_st.disconnected_nodes { if !contains_i32(p_all.view_of(), n) { p_all.push(n) } }
-
-    let c_all = Vec.new<i32>()
-    for n in cur_st.shared_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
-    for n in cur_st.ws1_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
-    for n in cur_st.ws2_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
-    for n in cur_st.ws3_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
-    for n in cur_st.disconnected_nodes { if !contains_i32(c_all.view_of(), n) { c_all.push(n) } }
-
-    let rep = sebbuild.poe_mechanics.measure_stage_respec_with_ws(
-        i32_to_str_vec(p_all.view_of()).view_of(),
-        i32_to_str_vec(c_all.view_of()).view_of(),
-        travel_pairs_to_str_pairs(prev_st.travel_attrs.view_of()).view_of(),
-        travel_pairs_to_str_pairs(cur_st.travel_attrs.view_of()).view_of(),
-        i32_to_str_vec(prev_st.asc_nodes.view_of()).view_of(),
-        i32_to_str_vec(cur_st.asc_nodes.view_of()).view_of(),
-        i32_to_str_vec(prev_st.ws1_nodes.view_of()).view_of(),
-        i32_to_str_vec(prev_st.ws2_nodes.view_of()).view_of(),
-        i32_to_str_vec(prev_st.ws3_nodes.view_of()).view_of(),
-        i32_to_str_vec(cur_st.ws1_nodes.view_of()).view_of(),
-        i32_to_str_vec(cur_st.ws2_nodes.view_of()).view_of(),
-        i32_to_str_vec(cur_st.ws3_nodes.view_of()).view_of(),
-    )
-
-    let kept = Vec.new<i32>()
-    for n in p_all.view_of() {
-        if contains_i32(c_all.view_of(), n) {
-            kept.push(n)
-        }
-    }
-    let transfers = count_unique_transfers(
-        prev_st.ws3_nodes.view_of(),
-        prev_st.disconnected_nodes.view_of(),
-        cur_st.ws3_nodes.view_of(),
-        cur_st.disconnected_nodes.view_of(),
-        kept.view_of(),
-    )
-    let combined = rep.combined_changed_nodes()
-    let extra = 0i32
-    for tn in transfers {
-        let key = "${tn}"
-        let seen = false
-        for cn in combined {
-            if cn == key { seen = true }
-        }
-        if !seen { extra = extra + 1i32 }
-    }
-    combined.len().to_i32() + extra
+    // Share anoint, free mastery and set-transfer accounting with final admission.
+    sebbuild.poe_validators.measure_stage_respec_with_map(
+        prev_st, cur_st, std.Map.new<i32, i32>(),
+    ).respec_points
 }
 
 pub fn allocated_travel_attrs(prev: sebbuild.poe_types.BuildState) -> Vec<(i32, sebbuild.poe_types.TravelAttr)> {
@@ -939,44 +852,10 @@ pub fn remaining_travel_flips(
         return .Some(0i32)
     }
 
-    let all_cur = Vec.new<i32>()
-    for n in cur_state.shared_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
-    for n in cur_state.ws1_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
-    for n in cur_state.ws2_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
-    for n in cur_state.ws3_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
-    for n in cur_state.disconnected_nodes { if !contains_i32(all_cur.view_of(), n) { all_cur.push(n) } }
-
-    let kept_tm = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
-    for pair in prev.travel_attrs {
-        if contains_i32(all_cur.view_of(), pair.0) {
-            kept_tm.push(pair)
-        }
-    }
-    let base = sebbuild.poe_types.BuildState {
-        build_id: cur_state.build_id.clone(),
-        stage_num: cur_state.stage_num,
-        stage_name: cur_state.stage_name.clone(),
-        char_lv: cur_state.char_lv,
-        class_name: cur_state.class_name.clone(),
-        ascendancy: cur_state.ascendancy.clone(),
-        shared_nodes: cur_state.shared_nodes.clone(),
-        ws1_nodes: cur_state.ws1_nodes.clone(),
-        ws2_nodes: cur_state.ws2_nodes.clone(),
-        ws3_nodes: cur_state.ws3_nodes.clone(),
-        asc_nodes: cur_state.asc_nodes.clone(),
-        disconnected_nodes: cur_state.disconnected_nodes.clone(),
-        travel_attrs: kept_tm,
-        items: cur_state.items.clone(),
-        skills: cur_state.skills.clone(),
-        jewels: cur_state.jewels.clone(),
-        campaign_choices: cur_state.campaign_choices,
-        primary_boss_skill: cur_state.primary_boss_skill.clone(),
-        primary_clear_skill: cur_state.primary_clear_skill.clone(),
-        lucid_dreaming_color: cur_state.lucid_dreaming_color.clone(),
-        threads_of_chaos_ele: cur_state.threads_of_chaos_ele.clone(),
-        assume_surrounded: cur_state.assume_surrounded,
-        asc_choices: cur_state.asc_choices.clone(),
-    }
+    // Price the fixed changes first. Retained travel choices are still
+    // available to the planner, so exclude their proposed flips here.
+    let base = cur_state.clone()
+    base.travel_attrs = allocated_travel_attrs(prev)
     let used = total_stage_respec(prev, base)
     .Some(max_i32(0i32, cap - used))
 }

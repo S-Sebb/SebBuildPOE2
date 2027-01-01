@@ -127,7 +127,7 @@ fn benchmark_finalists(
     let seen = std.Set.new<str>()
     let unique = Vec.new<sebbuild.poe_types.BuildState>()
     let anchor = current.clone()
-    if !finalist_tree_ok(bundle, stage, anchor) {
+    if !finalist_tree_ok(bundle, stage, anchor) || respec_exceeded_with_csr(prev, stage, anchor, csr) {
         for candidate in candidates {
             if finalist_tree_ok(bundle, stage, candidate) && !respec_exceeded_with_csr(prev, stage, candidate, csr) {
                 anchor = candidate.clone()
@@ -135,13 +135,13 @@ fn benchmark_finalists(
             }
         }
     }
-    let clean_current = finalist_tree_ok(bundle, stage, anchor)
+    let clean_current = finalist_tree_ok(bundle, stage, anchor) && !respec_exceeded_with_csr(prev, stage, anchor, csr)
     for candidate in candidates {
         let st = candidate.clone()
         complete_split_mastery(mut st)
         // Earlier phases may have retained a partial tree. Keep the gear
         // and skills in contention on the cleaned incumbent allocation.
-        if !finalist_tree_ok(bundle, stage, st) {
+        if !finalist_tree_ok(bundle, stage, st) || respec_exceeded_with_csr(prev, stage, st, csr) {
             if !clean_current { continue }
             let fitted = apply_tree_split_state(bundle, st, build_tree_split_state(bundle, anchor))
             fitted.travel_attrs = anchor.travel_attrs.clone()

@@ -524,6 +524,22 @@ test "remaining_travel_flips accounts for WS3 transfers and respec cap" {
     assert remaining_travel_flips(.None, cur, .None) == .None
 }
 
+test "anoint replacement and removal share the travel budget while acquisition is free" {
+    let prev = make_base_state(8i32, 85i32)
+    let cur = make_base_state(9i32, 95i32)
+    cur.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Amulet", base_name: "Gold Amulet", anoint_node: 19206i32,
+    }]
+    assert remaining_travel_flips(.Some(prev.clone()), cur, .Some(10i32)) == .Some(10i32)
+    prev.items = cur.items.clone()
+    assert remaining_travel_flips(.Some(prev.clone()), cur, .Some(10i32)) == .Some(10i32)
+    cur.items[0].anoint_node = 17955i32
+    assert remaining_travel_flips(.Some(prev.clone()), cur, .Some(10i32)) == .Some(9i32)
+    cur.items = []
+    assert remaining_travel_flips(.Some(prev.clone()), cur, .Some(10i32)) == .Some(9i32)
+    assert remaining_travel_flips(.Some(prev), cur, .None) == .None
+}
+
 test "collect_travel_nodes_from_state extracts NODE_FLAG_ATTR owners from CSR" {
     // 3 nodes: raw_id 100 (shared, ATTR), 200 (ws1, ATTR), 300 (shared, notable only)
     let csr = sebbuild.poe_types.TreeGraphCSR {
