@@ -1525,7 +1525,9 @@ fn run_tree_phase_with_deadline_and_req(
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
             let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
-            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+            // The start can lack the required node. It must not win as the incumbent.
+            let lacks = match extra_req_raw { .Some(id) => !cand_rec.shared_nodes.contains(id), .None => false }
+            if lacks || respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                 || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
                 .Illegal
             } else {
