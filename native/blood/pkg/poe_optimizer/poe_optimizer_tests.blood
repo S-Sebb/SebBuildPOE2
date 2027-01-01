@@ -6185,3 +6185,12 @@ test "Combo cannot be carried to a dedicated Engage swap but same-set attacks ke
     eq.weapon_sets_mask = 1u8
     assert is_support_allowed_for_skill_role(st, eq, "Culmination II")
 }
+
+test "paired suffix repair closes the targeted gap before spending a second socket" {
+    let initial = [-60.0, -49.0, 5.0, 0.0, 0.0, 4.0]
+    assert paired_suffix_progress(initial, [-60.0, -49.0, 0.0, 0.0, 0.0, 4.0], 2u64)
+    assert !paired_suffix_progress(initial, [-60.0, -49.0, 1.0, 0.0, 0.0, 4.0], 2u64)
+    assert !paired_suffix_progress(initial, [-60.0, -49.0, 0.0, 0.0, 0.0, 5.0], 2u64)
+    assert !paired_suffix_progress(initial, [-60.0, -49.0, 0.0, 0.0, 1.0, 4.0], 2u64)
+    assert !paired_suffix_progress(initial, [-60.0, -49.0, 0.0, 0.0, 0.0, 0.0], 2u64)
+}

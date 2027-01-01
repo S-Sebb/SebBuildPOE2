@@ -524,17 +524,16 @@ priv fn spare_suffix_fit(
     mut out: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 {
     if stage.is_campaign() || !stage_budget_ok(world.economy, st, stage) { return 0u64 }
-    let (s, d, i, _, _, _) = compute_ws_min_attr_margins(world, spec, stage, st)
-    let need = [1.0 - s.to_f64(), 1.0 - d.to_f64(), 1.0 - i.to_f64(), 0.0, 0.0, 0.0]
-    for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
-        for k in 1u64..4u64 { need[k + 2u64] = std.f64.max(need[k + 2u64], ws.max_res[k] - ws.res[k]) }
-    }
+    let need = suffix_gaps(world, spec, stage, st)
+    let pending = false
     let stats = [sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX, sebbuild.poe_types.STAT_INT,
         sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES]
     let current = st.clone()
     let evals = 0u64
     for k in 0u64..need.len() {
         if need[k] <= 0.0 { continue }
+        let partial: Option<sebbuild.poe_types.BuildState> = .None
+        let partial_cost = 1e30
         let best = 1e30
         let value = 0.0
         let pick: Option<sebbuild.poe_types.BuildState> = .None
@@ -548,22 +547,85 @@ priv fn spare_suffix_fit(
                 if !paid || cost > best || (cost == best && gain <= value) { continue }
                 let r = eval_state(world, spec, stage, trial)
                 evals += 1u64
-                if !r.legal { continue }
+                if !r.legal {
+                    // One intermediate at most. Recompute actual margins after
+                    // hydration so replacing a suffix cannot move the deficit.
+                    if !pending && pick is .None && cost < partial_cost
+                        && paired_suffix_progress(need, suffix_gaps(world, spec, stage, trial), k) {
+                        partial = .Some(trial)
+                        partial_cost = cost
+                    }
+                    continue
+                }
                 best = cost
                 value = gain
                 pick = .Some(trial)
             }
         }
+        // A capped rare may have no open suffix. Try an attribute
+        // socket before spending another socket on the missing resistance.
+        if k < 3u64 && !pending && pick is .None && partial is .None
+            && (need[3u64] > 0.0 || need[4u64] > 0.0 || need[5u64] > 0.0) {
+            for it in current.items.view_of() {
+                let variants = Vec.new<sebbuild.poe_types.LiteralItem>()
+                priced_socket_alternatives(world, stage, current, it, mut variants)
+                for fin in variants.view_of() {
+                    let gain = sebbuild.poe_opt_repairs.item_global_stat(fin, stats[k])
+                        + sebbuild.poe_opt_repairs.item_global_stat(fin, sebbuild.poe_types.STAT_ALL_ATTR)
+                    if gain < need[k] { continue }
+                    let trial = sebbuild.poe_opt_repairs.with_item_replaced(current, it.slot, fin)
+                    if !stage_budget_ok(world.economy, trial, stage)
+                        || !paired_suffix_progress(need, suffix_gaps(world, spec, stage, trial), k) { continue }
+                    let r = eval_state(world, spec, stage, trial)
+                    evals += 1u64
+                    if r.boss_dps > value { value = r.boss_dps; partial = .Some(trial) }
+                }
+            }
+        }
         if pick is .Some(t) {
             current = t
+            pending = false
+            need = suffix_gaps(world, spec, stage, current)
             out.push(current.clone())
+        } else if partial is .Some(next) {
+            current = next
+            pending = true
+            need = suffix_gaps(world, spec, stage, current)
         } else if k >= 3u64 {
             // Stage mod limits can leave just one suffix for two needs.
             // Use an existing socket for the resistance in that case.
-            append_pinned_res_repairs(world, stage, current, k - 3u64, mut out)
+            let repairs = Vec.new<sebbuild.poe_types.BuildState>()
+            append_pinned_res_repairs(world, stage, current, k - 3u64, mut repairs)
+            for fit in repairs {
+                let r = eval_state(world, spec, stage, fit)
+                evals += 1u64
+                if r.legal { out.push(fit.clone()) }
+            }
         }
     }
     evals
+}
+
+priv fn suffix_gaps(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+) -> [f64; 6] {
+    let (s, d, i, _, _, _) = compute_ws_min_attr_margins(world, spec, stage, st)
+    let need = [1.0 - s.to_f64(), 1.0 - d.to_f64(), 1.0 - i.to_f64(), 0.0, 0.0, 0.0]
+    for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
+        for k in 1u64..4u64 { need[k + 2u64] = std.f64.max(need[k + 2u64], ws.max_res[k] - ws.res[k]) }
+    }
+    need
+}
+
+fn paired_suffix_progress(before: [f64; 6], after: [f64; 6], target: u64) -> bool {
+    if before[target] <= 0.0 || after[target] > 0.0 { return false }
+    let remaining = 0u64
+    for k in 0u64..6u64 {
+        if after[k] <= 0.0 { continue }
+        if after[k] > before[k] || k <= target { return false }
+        remaining += 1u64
+    }
+    remaining == 1u64
 }
 
 priv fn spare_suffix_items(
