@@ -1688,9 +1688,14 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
 }
 
 priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, Vec<str>) {
-    let items_out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(state.items.len())
+    let (items, errors) = hydrate_items(world, state.items.view_of())
+    (with_hydrated_items(state, move items), errors)
+}
+
+priv fn hydrate_items(world: WorldContext, items: [sebbuild.poe_types.LiteralItem]) -> (Vec<sebbuild.poe_types.LiteralItem>, Vec<str>) {
+    let items_out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(items.len())
     let hydrate_errors = Vec.new<str>()
-    for it in state.items.view_of() {
+    for it in items {
         let mut_it = it.clone()
         // Repair misclassified slots loaded by `poe_opt_io`.
         mut_it.slot = infer_slot_from_base(world, mut_it.base_name, mut_it.slot)
@@ -1790,7 +1795,11 @@ priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.
         items_out.push(mut_it)
     }
 
-    (sebbuild.poe_types.BuildState {
+    (items_out, hydrate_errors)
+}
+
+priv fn with_hydrated_items(state: sebbuild.poe_types.BuildState, move items_out: Vec<sebbuild.poe_types.LiteralItem>) -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
         build_id: state.build_id.clone(),
         stage_num: state.stage_num,
         stage_name: state.stage_name.clone(),
@@ -1814,7 +1823,41 @@ priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.
         threads_of_chaos_ele: state.threads_of_chaos_ele.clone(),
         assume_surrounded: state.assume_surrounded,
         asc_choices: state.asc_choices.clone(),
-    }, hydrate_errors)
+    }
+}
+
+// Scoped to trials in the same WorldContext. Compare complete input items,
+// including unfinalized lines, costs and injected stats, never fingerprints.
+pub struct PreparedGear {
+    raw: Vec<sebbuild.poe_types.LiteralItem>,
+    items: Vec<sebbuild.poe_types.LiteralItem>,
+    errors: Vec<str>,
+}
+
+pub fn prepare_gear(world: WorldContext, base: sebbuild.poe_types.BuildState) -> PreparedGear {
+    let (items, errors) = hydrate_items(world, base.items.view_of())
+    PreparedGear { raw: base.items.clone(), items, errors }
+}
+
+pub fn evaluate_gear_trial(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    trial: sebbuild.poe_types.BuildState, gear: PreparedGear,
+) -> sebbuild.poe_types.SimResult {
+    if trial.items.len() < gear.raw.len() { return evaluate_build_state(world, spec, stage, trial) }
+    for i in 0u64..gear.raw.len() {
+        if trial.items[i] != gear.raw[i] { return evaluate_build_state(world, spec, stage, trial) }
+    }
+    let items = gear.items.clone()
+    let errors = gear.errors.clone()
+    // Jacobian probes append synthetic items. Process the suffix normally.
+    if trial.items.len() > gear.raw.len() {
+        let (extra, more_errors) = hydrate_items(world, trial.items.view_of()[gear.raw.len()..trial.items.len()])
+        for it in extra { items.push(it.clone()) }
+        for err in more_errors { errors.push(err.clone()) }
+    }
+    let state = with_hydrated_items(trial, move items)
+    evaluate_hydrated(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None)
+
 }
 
 // ---------------------------------------------------------------------------

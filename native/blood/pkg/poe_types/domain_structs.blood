@@ -130,6 +130,7 @@ pub struct BuildSpec {
 // ---------------------------------------------------------------------------
 // Items, Affixes, Augments, Bases
 // ---------------------------------------------------------------------------
+@derive(Eq)
 pub struct ValidatedAffix {
     pub table: str,
     pub mod_name: str,
@@ -211,6 +212,7 @@ pub struct LocalItemStats {
     pub spirit: f64 = 0.0,
 }
 
+@derive(Eq)
 pub struct LiteralItem {
     pub slot: ItemSlot,
     pub rarity: ItemRarity,
