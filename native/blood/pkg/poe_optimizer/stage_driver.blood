@@ -9978,6 +9978,9 @@ fn finalize_and_reconcile_state_with_prev(
         cur_res = eval_state(world, spec, stage, cur_st)
         evals = evals + 1u64
     }
+    let groups_before = cur_st.skills.len()
+    evals = evals + trim_unused_rotation(world, spec, stage, mut cur_st, mut cur_res)
+    if cur_st.skills.len() != groups_before { changed = true }
     (cur_st, cur_res, changed, evals, warns)
 }
 
@@ -11716,6 +11719,63 @@ priv fn keeps_utility_recovery(after: sebbuild.poe_types.TimelineReport, before:
         && after.blind_uptime >= before.blind_uptime && after.freeze_uptime >= before.freeze_uptime
 }
 
+// Both primaries may be bound to the same set. A reservation on the
+// other regular set cannot benefit either timeline. Retain swaps, granted
+// groups and dependencies, and verify the remaining bar on real stats.
+fn trim_unused_rotation(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    mut st: sebbuild.poe_types.BuildState, mut res: sebbuild.poe_types.SimResult,
+) -> u64 {
+    if stage.is_campaign() || !res.legal { return 0u64 }
+    let clear = sebbuild.poe_sim.primary_weapon_mask(st, false)
+    let boss = sebbuild.poe_sim.primary_weapon_mask(st, true)
+    if clear == 0u8 || boss == 0u8 { return 0u64 }
+    let required = collect_skill_only_asc_required_skills(world.raw_tree)
+    let evals = 0u64
+    let i = st.skills.len()
+    while i > 0u64 {
+        i = i - 1u64
+        let eq = st.skills[i]
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc || !eq.triggered_by.is_empty()
+            || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
+        let inactive = (eq.weapon_sets_mask & (clear | boss | 4u8)) == 0u8
+        let .Some(id) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+        let sk = world.gems.skills[id.to_u64()]
+        if sk.is_meta || sk.is_triggered { continue }
+        let dependent = for other in st.skills.view_of() {
+            if other.enabled && other.triggered_by == eq.name { break true }
+        } else { false }
+        if dependent { continue }
+        if !inactive && eq.role != "utility" && eq.role != "warcry" { continue }
+        if !inactive && (sk.is_travel || sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk)) { continue }
+        let cand = st.clone()
+        cand.skills = []
+        for j in 0u64..st.skills.len() {
+            if j != i { cand.skills.push(st.skills[j].clone()) }
+        }
+        if sebbuild.poe_opt_skills_spirit.dead_asc_node_count(st.asc_nodes.view_of(), cand.skills.view_of(), required.view_of())
+            > sebbuild.poe_opt_skills_spirit.dead_asc_node_count(st.asc_nodes.view_of(), st.skills.view_of(), required.view_of()) { continue }
+        let r = eval_state(world, spec, stage, cand)
+        evals = evals + 1u64
+        if !discrete_keep_gates(stage, st, res, cand, r) || r.fun_criteria_met < res.fun_criteria_met
+            || r.boss_dps < res.boss_dps || r.clear_dps < res.clear_dps || r.exp_clear_dps < res.exp_clear_dps
+            || r.sim_ehp_min < res.sim_ehp_min || r.move_speed_pct < res.move_speed_pct
+            || ((clear | boss) & 1u8 != 0u8 && r.def_ws1 != res.def_ws1)
+            || ((clear | boss) & 2u8 != 0u8 && r.def_ws2 != res.def_ws2)
+            || (!keeps_utility_recovery(r.boss_timeline, res.boss_timeline)
+                && !(r.boss_dps > res.boss_dps && r.boss_timeline.oom_events == 0i32
+                    && r.boss_timeline.life_ok && r.boss_timeline.self_drain_ok
+                    && r.boss_timeline.blind_uptime >= res.boss_timeline.blind_uptime
+                    && r.boss_timeline.freeze_uptime >= res.boss_timeline.freeze_uptime))
+            || !keeps_utility_recovery(r.clear_timeline, res.clear_timeline)
+            || !keeps_utility_recovery(r.exp_timeline, res.exp_timeline) { continue }
+        st = cand
+        res = r
+    }
+    evals
+}
+
 // A weapon-set flip or a support replacement can strand previously useful
 // skills. Re-evaluate removal on the actual rotation before certification.
 // Preserve travel, granted and triggered skills, active passive dependencies,
@@ -11730,7 +11790,8 @@ fn trim_redundant_secondary_skills(
     mut res: sebbuild.poe_types.SimResult,
 ) -> u64 {
     let slots_before = sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of())
-    let evals = probe_unlinked_secondaries(world, spec, stage, mut st, mut res)
+    let evals = trim_unused_rotation(world, spec, stage, mut st, mut res)
+    evals = evals + probe_unlinked_secondaries(world, spec, stage, mut st, mut res)
     if !res.legal { return evals }
     let required = collect_skill_only_asc_required_skills(world.raw_tree)
     let i = st.skills.len()
