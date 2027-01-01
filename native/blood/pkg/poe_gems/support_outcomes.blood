@@ -1,0 +1,45 @@
+// What becomes of every support stat, by the game's stat id. The states are those of
+// poe_mods, plus `modelled_cost`: an applied limit, which is no reason to pick a gem.
+// A support is offered only if the simulator applies a benefit of it and leaves no
+// drawback out. An undeclared stat counts as a drawback, so new data fails closed.
+namespace sebbuild.poe_gems
+
+pub struct SupportOutcomes {
+    states: Map<str, str>,
+    reasons: Map<str, str>,
+    // Supports whose rules exist only as text.
+    without_stats: Set<str>,
+}
+
+pub fn SupportOutcomes.load(poe2db_dir: str) -> SupportOutcomes needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let out = SupportOutcomes { states: Map.new(), reasons: Map.new(), without_stats: Set.new() }
+    let raw = std.sys.Fs.read(std.path.join(poe2db_dir, "support_outcomes_1.0.json"))?
+    let root = std.json.Cursor.new(raw.view_of())
+    for name in read_str_array(root, "supports_without_stats")? { out.without_stats.insert(name.clone()) }
+    let groups = root.field("stats")?
+    while groups.next_elem()? is .Some(g) {
+        let state = g.str_or("state", "unsupported_drawback")?
+        let reason = g.str_or("reason", "")?
+        for stat in read_str_array(g, "stats")? {
+            out.states.insert(stat.clone(), state.clone())
+            out.reasons.insert(stat.clone(), reason.clone())
+        }
+    }
+    out
+}
+
+pub fn SupportOutcomes.state(o: SupportOutcomes, stat: str) -> str { o.states.lookup(stat) ?? "unsupported_drawback" }
+
+/// Whether the optimizer may use the support, and the drawbacks it would get for free.
+pub fn SupportOutcomes.judge(o: SupportOutcomes, name: str, stats: [str]) -> (bool, Vec<str>) {
+    let helps = o.without_stats.contains(name)
+    let missing = Vec.new<str>()
+    for stat in stats {
+        match o.state(stat) {
+            "modelled" => { helps = true },
+            "unsupported_drawback" => missing.push("${stat}: ${o.reasons.lookup(stat) ?? "not declared"}"),
+            _ => {},
+        }
+    }
+    (helps && missing.is_empty(), missing)
+}

@@ -5327,6 +5327,22 @@ priv fn audit_pillar_1_round12_inner(
                 }
             }
         }
+        for name in eq.supports {
+            let id = sebbuild.poe_gems.get_support_by_name(gem_db, name) ?? 65535u16
+            if !has_gems || id.to_u64() >= gem_db.support_missing.len() { continue }
+            let missing = gem_db.support_missing[id.to_u64()]
+            if !missing.is_empty() {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .High, sname, "SUPPORT_DRAWBACK_NOT_SIMULATED",
+                    "${name} on ${eq.name} gets its benefit without its drawback. ${std.text.join(missing, "; ")}",
+                )
+            } else if !gem_db.supports[id.to_u64()].sim_modeled {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 1i32, .Low, sname, "SUPPORT_WITHOUT_SIMULATED_BENEFIT",
+                    "${name} on ${eq.name} does nothing in the simulator, so its link may be better used",
+                )
+            }
+        }
         // 0. Reject obsolete/unobtainable PoE2 1.0+ active skill gems (e.g. Flammability merged into Elemental Weakness)
         if sebbuild.poe_gems.skill_is_obsolete_or_unused(eq.name)
             || (has_gems

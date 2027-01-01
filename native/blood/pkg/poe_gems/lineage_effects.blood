@@ -110,5 +110,4 @@ priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut 
     mech.lineage.flags = flag
     if flag == LINEAGE_HAYOXI { mech.cooldown_s = 2.0 }
     if flag == LINEAGE_AMALGAM { mech.cooldown_s = 6.0 }
-    effect.sim_modeled = true
 }

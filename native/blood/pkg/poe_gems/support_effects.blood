@@ -39,7 +39,6 @@ pub const SMFLAG_BANNER_PLACED_ONLY: u64 = 1u64 << 27u64
 pub const SMFLAG_FRAG_RANDOM_SPREAD: u64 = 1u64 << 28u64
 pub const SMFLAG_GAS_CLOUD_RESIDUE: u64 = 1u64 << 29u64
 pub const SMFLAG_CANNOT_RELOAD: u64 = 1u64 << 30u64
-pub const SMFLAG_HAS_SIM_MP: u64 = 1u64 << 31u64
 pub const SMFLAG_CRESCENDO_DOUBLE_FINAL: u64 = 1u64 << 32u64
 pub const SMFLAG_SELF_CURSE_ON_USE: u64 = 1u64 << 33u64
 pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
@@ -249,6 +248,7 @@ pub struct RawCompiledSupport {
     pub raw_families: Vec<str>,
     pub all_metadata_ids: Vec<str>,
     pub supported_skills: Vec<str>,
+    pub stat_ids: Vec<str>,
     pub ignore_minion_types: bool,
 }
 
@@ -482,7 +482,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     let remnant_extra_chance: f64 = 0.0
     let invert_enemy_ele_res: bool = false
     let mech = SupportMechParams { cooldown_s: cooldown_s }
-    let has_sim_typed = false
     let flags: u64 = 0u64
 
     let n_cs = cs_keys.len()
@@ -492,83 +491,62 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         let val: f64 = cs_vals[idx]
         if key == "slam_aftershock_chance_%" {
             mech.slam_aftershock_chance = val / 100.0
-            has_sim_typed = has_sim_typed || val > 0.0
         } else if key == "ancestral_call_spirit_strike_interval_ms" {
             mech.ancestral_call_s = val / 1000.0
-            has_sim_typed = has_sim_typed || val > 0.0
         } else if key == "ancestral_slam_interval_duration" {
             mech.ancestral_slam_s = val / 1000.0
-            has_sim_typed = has_sim_typed || val > 0.0
         } else if key == "support_window_of_opportunity_perfect_timing_damage_+%_final" {
             mech.perfect_timing_more = val / 100.0
-            has_sim_typed = has_sim_typed || val > 0.0
         } else if key == "support_%_chance_trigger_flesh_chunks_on_slice" {
             mech.chunks_on_slice_chance = val / 100.0
-            has_sim_typed = has_sim_typed || val > 0.0
         } else if is_global_more_dmg_key(key) {
             if val != 0.0 {
                 more_damage = mul_pct(more_damage, val)
-                has_sim_typed = true
             }
         } else if is_hit_only_more_dmg_key(key) {
             if val != 0.0 {
                 more_hit_dmg = mul_pct(more_hit_dmg, val)
-                has_sim_typed = true
             }
         } else if key == "support_controlled_destruction_spell_damage_+%_final" {
             mech.more_spell_dmg = mul_pct(mech.more_spell_dmg, val)
             flags = flags | SMFLAG_SPELL_HIT_ONLY
-            has_sim_typed = true
         } else if key == "support_slow_cast_spell_damage_+%_final" {
             mech.more_spell_dmg = mul_pct(mech.more_spell_dmg, val)
-            has_sim_typed = true
         } else if key == "support_deceleration_projectile_damage_+%_final" {
             mech.more_proj_dmg = mul_pct(mech.more_proj_dmg, val)
-            has_sim_typed = true
         } else if key == "support_area_concentrate_area_damage_+%_final" {
             // Concentrated Area: 30% more Area Damage (scoped, never routed to global more_damage).
             mech.more_area_dmg = mul_pct(mech.more_area_dmg, val)
-            has_sim_typed = true
         } else if key == "support_concentrated_effect_skill_area_of_effect_+%_final" {
             // Concentrated Area: 50% less Area of Effect -> more_aoe = 0.50.
             more_aoe = mul_pct(more_aoe, val)
-            has_sim_typed = true
         } else if key == "support_close_combat_attack_damage_+%_final_from_distance" {
             // Close Combat I/II: 20%/30% more Attack Damage at close range (<=1m -> 0 at >=3.5m).
             mech.close_combat_max_more = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_crescendo_non_final_strike_attack_speed_+%" {
             // Crescendo II: +25% increased Attack Speed on non-final strikes.
             mech.crescendo_non_final_inc_as = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_limit_+" {
             // Overabundance I/II: +1 to Limit.
             mech.extra_limit = mech.extra_limit + sebbuild.poe_types.lua_round(val).to_i32()
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_limit_skill_effect_duration_+%_final" {
             // Overabundance I/II: 50%/40% less Skill Effect Duration.
             more_duration = mul_pct(more_duration, val)
-            has_sim_typed = true
         } else if key == "support_mobile_assault_skill_speed_+%_final" {
             // Hit and Run: 40% more Skill Speed, gated on 10m movement requirement.
             mech.hit_and_run_more_speed = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_attack_skills_elemental_damage_+%_final" {
             mech.more_ele_attack = mul_pct(mech.more_ele_attack, val)
-            has_sim_typed = true
         } else if key == "support_acrimony_damage_over_time_+%_final"
             || key == "support_derange_damage_over_time_+%_final"
         {
             mech.more_dot_dmg = mul_pct(mech.more_dot_dmg, val)
             mech.requires_non_ailment_dot = true
-            has_sim_typed = true
         } else if key == "support_rapid_decay_damage_over_time_+%_final" {
             mech.more_dot_dmg = mul_pct(mech.more_dot_dmg, val)
-            has_sim_typed = true
         } else if key == "support_swift_affliction_damaging_ailment_effect_+%_final" {
             mech.more_ailment_mag = mul_pct(mech.more_ailment_mag, val)
             mech.more_damaging_ailment_mag_mult = mul_pct(mech.more_damaging_ailment_mag_mult, val)
-            has_sim_typed = true
         } else if key == "support_swift_affliction_non_ailment_damage_over_time_+%_final_if_duration_below_1_second" {
             // Acute Affliction (supports_1.0.1.json:345-408): non-ailment DoT only if duration < 1s.
             mech.non_ailment_dot_more_below_1s_mult = mul_pct(mech.non_ailment_dot_more_below_1s_mult, val)
@@ -580,35 +558,27 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.requires_non_ailment_dot = true
         } else if key == "support_deadly_poison_poison_effect_+%_final" {
             mech.more_poison_mag = mul_pct(mech.more_poison_mag, val)
-            has_sim_typed = true
         } else if key == "support_deep_cuts_bleeding_effect_+%_final" {
             more_bleed_mag = mul_pct(more_bleed_mag, val)
-            has_sim_typed = true
         } else if key == "support_gem_elemental_damage_+%_final"
             || key == "support_steel_infusion_elemental_damage_+%_final"
         {
             more_ele_dmg = mul_pct(more_ele_dmg, val)
-            has_sim_typed = true
         } else if key == "support_cold_and_lightning_damage_+%_final" {
             // Fire Attunement: 50% less Cold and Lightning Damage.
             mech.more_non_fire_mult = mul_pct(mech.more_non_fire_mult, val)
-            has_sim_typed = true
         } else if key == "support_fire_and_lightning_damage_+%_final" {
             // Cold Attunement: 50% less Fire and Lightning Damage.
             mech.more_non_cold_mult = mul_pct(mech.more_non_cold_mult, val)
-            has_sim_typed = true
         } else if key == "support_cold_and_fire_damage_+%_final" {
             // Lightning Attunement: 50% less Cold and Fire Damage.
             mech.more_non_light_mult = mul_pct(mech.more_non_light_mult, val)
-            has_sim_typed = true
         } else if key == "support_brutality_physical_damage_+%_final" {
             more_phys_dmg = mul_pct(more_phys_dmg, val)
-            has_sim_typed = true
         } else if key == "support_melee_physical_damage_+%_final" {
             // Heavy Swing (Heavy_Swing.txt:45-47, supports_1.0.1.json:20635-20648):
             // "Supported Skills deal 35% more Melee Physical Damage" (phys-only, NOT generic more_melee_dmg).
             more_phys_dmg = mul_pct(more_phys_dmg, val)
-            has_sim_typed = true
         } else if key == "chance_to_gain_1_more_charge_%" {
             // Charge Profusion I/II (Charge_Profusion_I.txt:52-61): 30% chance for an additional Charge.
             mech.extra_charge_chance_pct = mech.extra_charge_chance_pct + val
@@ -619,22 +589,18 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Wind Blades (Wind_Blades.txt:61-76,100-106, supports_1.0.1.json:43963-43988):
             // "Hits from Supported Skills inflict 1 Wind Blades".
             // hit_template -> TimelineConfig -> utilities accumulates and expires each blade.
-            has_sim_typed = true
             mech.wind_blade_stacks_on_hit = mech.wind_blade_stacks_on_hit + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "support_stronger_ignites_ignite_effect_+%_final"
             || key == "support_scouring_flame_ignite_effect_+%_final"
         {
             mech.more_ignite_mag = mul_pct(mech.more_ignite_mag, val)
-            has_sim_typed = true
         } else if key == "shock_effect_+%" {
             mech.inc_shock_mag = mech.inc_shock_mag + val / 100.0
             mech.inc_shock_mag_pct = mech.inc_shock_mag_pct + val
-            has_sim_typed = true
         } else if key == "feeding_frenzy_minion_damage_+%_final"
             || key == "support_meat_shield_minion_damage_+%_final"
         {
             mech.more_minion_dmg = mul_pct(mech.more_minion_dmg, val)
-            has_sim_typed = true
         } else if key == "feeding_frenzy_minion_damage_taken_+%_final"
             || key == "support_minion_defensive_stance_minion_damage_taken_+%_final"
         {
@@ -644,29 +610,23 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_minion_damage_with_non_command_skills_+%_final" {
             let f: f64 = 1.0 + val / 100.0
             mech.minion_non_command_more_dmg = if f > 0.0 { f } else { 0.0 }
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "minion_command_skill_cooldown_speed_+%" {
             mech.command_skill_cdr_inc = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_command_skill_damage_+%_final" {
             mech.command_skill_more_dmg = round6(1.0 + val / 100.0)
         } else if key == "attack_speed_+%" {
             inc_as = inc_as + val / 100.0
-            has_sim_typed = true
         } else if key == "support_auto_shotgun_attack_speed_+%_final"
             || key == "support_dual_cascade_aftershocks_attack_speed_+%_final"
             || key == "support_melee_physical_damage_attack_speed_+%_final"
         {
             more_attack_speed = mul_pct(more_attack_speed, val)
-            has_sim_typed = true
         } else if key == "gain_x_rage_on_hit_bleeding_enemy" {
             // Bloodthirst, supports_1.0.1.json:4959-5020. The target must already bleed.
             mech.rage_on_bleeding_hit = val
-            has_sim_typed = true
         } else if key == "gain_x_rage_on_melee_hit" {
             // Rage I/II/III (Rage_I.txt:45-61, Rage_II.txt:45-61, Rage_III.txt:45-47, supports_1.0.1.json):
             // "Supported Skills grant 3/5/5 Rage on Melee Hit".
-            has_sim_typed = true
             mech.rage_on_melee_hit = mech.rage_on_melee_hit + val
         } else if key == "support_rage_attack_speed_+%_while_not_at_maximum_rage" {
             // Rage III (Rage_III.txt:45-47, supports_1.0.1.json:32349-32361):
@@ -674,22 +634,18 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.inc_atk_spd_below_max_rage_pct = mech.inc_atk_spd_below_max_rage_pct + val
         } else if key == "base_cast_speed_+%" {
             mech.inc_cast_speed = mech.inc_cast_speed + val / 100.0
-            has_sim_typed = true
         } else if key == "support_multicast_cast_speed_+%_final"
             || key == "support_slow_cast_cast_speed_+%_final"
         {
             more_cast_speed = mul_pct(more_cast_speed, val)
-            has_sim_typed = true
         } else if key == "support_scattershot_skill_speed_+%_final"
             || key == "support_additional_fissures_skill_speed_+%_final"
         {
             mech.more_skill_speed = mul_pct(mech.more_skill_speed, val)
-            has_sim_typed = true
         } else if key == "base_skill_area_of_effect_+%"
             || key == "support_zerphis_legacy_area_of_effect_+%"
         {
             inc_aoe = inc_aoe + val / 100.0
-            has_sim_typed = true
         } else if key == "support_corrupting_cry_area_of_effect_+%_final"
             || key == "support_echoing_cry_area_of_effect_+%_final"
             || key == "support_spell_cascade_area_of_effect_+%_final"
@@ -697,86 +653,65 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             || key == "support_approaching_storms_area_of_effect_+%_final"
         {
             more_aoe = mul_pct(more_aoe, val)
-            has_sim_typed = true
         } else if key == "support_chaotic_assassination_skill_effect_duration_+%_final"
             || key == "support_impending_doom_curse_duration_+%_final"
             || key == "support_reduced_duration_skill_effect_duration_+%_final"
             || key == "support_more_duration_skill_effect_duration_+%_final"
         {
             more_duration = mul_pct(more_duration, val)
-            has_sim_typed = true
         } else if key == "support_swift_affliction_skill_effect_and_damaging_ailment_duration_+%_final" {
             more_duration = mul_pct(more_duration, val)
             mech.more_damaging_ailment_dur_mult = mul_pct(mech.more_damaging_ailment_dur_mult, val)
-            has_sim_typed = true
         } else if key == "base_cooldown_speed_+%"
             || key == "support_cooldown_reduction_cooldown_recovery_+%"
         {
             mech.inc_cdr = mech.inc_cdr + val / 100.0
-            has_sim_typed = true
         } else if key == "base_cooldown_speed_+%_final" {
             mech.more_cdr = mul_pct(mech.more_cdr, val)
-            has_sim_typed = true
         } else if key == "restore_%_life_on_skill_use_per_1000_ms_cooldown" {
             // Second Wind III (supports_1.0.1.json:36206-36227, Second_Wind_III.txt):
             // "When a Supported Skill is used and goes on cooldown, recover 1% of maximum Life per second of cooldown".
             mech.life_recovery_pct_per_sec_cd = mech.life_recovery_pct_per_sec_cd + val
         } else if key == "base_skill_cost_life_instead_of_mana_%" && val == 100.0 {
             costs_life = true
-            has_sim_typed = true
         } else if key == "support_hypothermia_hit_damage_freeze_multiplier_+%_final" {
             mech.more_freeze_buildup = mul_pct(mech.more_freeze_buildup, val)
-            has_sim_typed = true
         } else if key == "support_ice_bite_buff_grant_%_added_cold_attack_damage" {
             mech.ice_bite_extra_cold = val / 100.0
-            has_sim_typed = true
         } else if key == "support_heft_maximum_physical_damage_+%_final" {
             more_max_phys = mul_pct(more_max_phys, val)
-            has_sim_typed = true
         } else if key == "support_executioner_damage_vs_enemies_on_low_life_+%_final" {
             more_vs_low_life = mul_pct(more_vs_low_life, val)
-            has_sim_typed = true
         } else if key == "support_executioner_damage_+%_final_while_on_low_life" {
             more_on_low_life = mul_pct(more_on_low_life, val)
-            has_sim_typed = true
         } else if key == "base_critical_strike_multiplier_+" {
             inc_crit_bonus_pct = inc_crit_bonus_pct + val
-            has_sim_typed = true
         } else if key == "support_crit_cooldown_crit_chance_+%_final"
             || key == "support_critical_damage_critical_strike_chance_+%_final" {
             more_crit_chance = mul_pct(more_crit_chance, val)
-            has_sim_typed = true
         } else if key == "curse_effect_+%" {
             mech.inc_curse_effect = mech.inc_curse_effect + val / 100.0
-            has_sim_typed = true
         } else if key == "base_penetrate_elemental_resistances_%" {
             mech.pen_ele_res = mech.pen_ele_res + val / 100.0
-            has_sim_typed = true
         } else if key == "non_skill_base_all_damage_%_to_gain_as_physical" {
             // Brutality I/II: Gain 25%/30% of ALL Damage as Extra Physical Damage.
             mech.gain_all_as_phys_pct = mech.gain_all_as_phys_pct + val
-            has_sim_typed = true
         } else if key == "non_skill_base_all_damage_%_to_gain_as_fire" {
             // Fire Attunement: Gain 25% of ALL Damage as Extra Fire Damage.
             mech.gain_all_as_fire_pct = mech.gain_all_as_fire_pct + val
-            has_sim_typed = true
         } else if key == "non_skill_base_all_damage_%_to_gain_as_cold" {
             // Cold Attunement: Gain 25% of ALL Damage as Extra Cold Damage.
             mech.gain_all_as_cold_pct = mech.gain_all_as_cold_pct + val
-            has_sim_typed = true
         } else if key == "non_skill_base_all_damage_%_to_gain_as_lightning" {
             // Lightning Attunement: Gain 25% of ALL Damage as Extra Lightning Damage.
             mech.gain_all_as_light_pct = mech.gain_all_as_light_pct + val
-            has_sim_typed = true
         } else if key == "non_skill_base_all_damage_%_to_gain_as_chaos" {
             // Chaos Attunement (20%) & Extraction (35%): ALL-damage gain as extra Chaos,
             // NOT phys-only `extra_phys_as[4]` / `STAT_EXTRA_PHYS_CHAOS`.
             mech.gain_all_as_chaos_pct = mech.gain_all_as_chaos_pct + val
-            has_sim_typed = true
         } else if key == "non_skill_base_physical_damage_%_to_gain_as_chaos" {
             // Uul-Netol's Embrace (40%): true physical-only gain as extra Chaos.
             mech.gain_extra_chaos = mech.gain_extra_chaos + val / 100.0
-            has_sim_typed = true
         } else if key == "chaos_damage_%_dealt_as_armour_break" {
             // Uul-Netol's Embrace (supports_1.0.1.json:42440-42500):
             // "Break Armour equal to 5% of Chaos Damage dealt by Supported Skills".
@@ -785,25 +720,20 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Brittle Armour (supports_1.0.1.json:6036-6055):
             // "Hits against targets Frozen by Supported Skills Break Armour equal to 100% of Physical damage dealt".
             mech.freeze_phys_dmg_as_armour_break_pct = mech.freeze_phys_dmg_as_armour_break_pct + val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "armour_break_for_%_of_poison_damage_over_poison_duration" {
             // Corrosion (Corrosion.txt:75,126-129, supports_1.0.1.json:10273-10289):
             // PoE2 1.0.0: "Poison applied by supported Skills also Breaks Armour equal to 30% of Poison damage" (previously 80%).
             mech.poison_dmg_as_armour_break_pct = mech.poison_dmg_as_armour_break_pct + val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "number_of_additional_projectiles" {
             mech.extra_projectiles = mech.extra_projectiles + sebbuild.poe_types.lua_round(val).to_i32()
-            has_sim_typed = true
         } else if key == "number_of_chains" {
             mech.extra_chains = mech.extra_chains + sebbuild.poe_types.lua_round(val).to_i32()
-            has_sim_typed = true
         } else if key == "base_projectile_speed_+%" {
             mech.inc_proj_speed = mech.inc_proj_speed + val / 100.0
         } else if key == "support_slower_projectiles_projectile_speed_+%_final" {
             mech.more_proj_speed = mul_pct(mech.more_proj_speed, val)
         } else if key == "support_increased_armour_break_armour_break_amount_+%_final" {
             mech.more_armour_break = mul_pct(mech.more_armour_break, val)
-            has_sim_typed = true
         } else if key == "supported_active_skill_gem_level_+"
             || key == "supported_chaos_skill_gem_level_+"
             || key == "supported_cold_skill_gem_level_+"
@@ -813,52 +743,39 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             || key == "supported_physical_skill_gem_level_+"
         {
             mech.gem_lv_bonus = mech.gem_lv_bonus + sebbuild.poe_types.lua_round(val).to_i32()
-            has_sim_typed = true
         } else if key == "supported_active_skill_gem_quality_%" {
             // Dialla's Desire (0.5.0/1.0+): +5% Quality (previously +10%).
             mech.gem_quality_bonus = mech.gem_quality_bonus + sebbuild.poe_types.lua_round(val).to_i32()
-            has_sim_typed = true
         } else if key == "base_life_leech_from_physical_attack_damage_permyriad" {
             // Unit conversion: permyriad -> percent (/ 100.0)
             mech.phys_life_leech_pct = mech.phys_life_leech_pct + val / 100.0
-            has_sim_typed = true
         } else if key == "base_mana_leech_from_physical_attack_damage_permyriad" {
             // Unit conversion: permyriad -> percent (/ 100.0)
             mech.phys_mana_leech_pct = mech.phys_mana_leech_pct + val / 100.0
-            has_sim_typed = true
         } else if key == "remnant_pickup_range_+%" {
             mech.remnant_pickup_inc = mech.remnant_pickup_inc + val / 100.0
-            has_sim_typed = true
         } else if key == "remnant_effect_+%" {
             mech.remnant_effect_inc = mech.remnant_effect_inc + val / 100.0
-            has_sim_typed = true
         } else if key == "remnant_delay_X_ms" {
             // Remnant Resonance (5000ms -> 5.0s), Remnant Potency III (3000ms -> 3.0s).
             mech.remnant_delay_s = round6(val / 1000.0)
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_glory_required_+%_final" {
             banner_glory_mult = mul_pct(banner_glory_mult, val)
-            has_sim_typed = true
         } else if key == "chance_%_to_create_additional_remnant" {
             remnant_extra_chance = remnant_extra_chance + val / 100.0
-            has_sim_typed = true
         } else if key == "empowered_skills_treat_enemy_resistances_as_negated_on_elemental_damage_hit_%_chance" {
             if val > 0.0 {
                 invert_enemy_ele_res = true
                 // Rakiata's Flow (1.0.0 rework): restricts resistance inversion to Empowered hits.
                 mech.invert_res_empowered_only = true
-                has_sim_typed = true
             }
         } else if key == "support_combo_finisher_required_number_of_combo_stacks" {
             let v = sebbuild.poe_types.lua_round(val).to_i32()
             if v > mech.combo_cost { mech.combo_cost = v }
-            has_sim_typed = true
         } else if key == "support_combo_finisher_damage_+%_final" {
             mech.combo_finisher_more = mul_pct(mech.combo_finisher_more, val)
-            has_sim_typed = true
         } else if key == "support_bloodlust_melee_physical_damage_+%_final_vs_bleeding_enemies" {
             mech.more_vs_bleeding = (1.0 + mech.more_vs_bleeding) * (1.0 + val / 100.0) - 1.0
-            has_sim_typed = true
         } else if key == "base_number_of_additional_fissures" {
             mech.additional_fissures = sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "minion_fire_damage_%_of_maximum_life_taken_per_minute" {
@@ -877,7 +794,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.stoicism_more_dmg_cap = cap_pct / 100.0
             mech.stoicism_more_per_s = val
             mech.stoicism_cap_pct = cap_pct
-            flags = flags | SMFLAG_STOICISM_RESETS | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_STOICISM_RESETS
         } else if key == "grenade_hit_damage_+%_final_per_500_ms_stopped_up_to_cap" {
             // PoE2 1.0.0: Adhesive Grenades II is 10% more Damage per SECOND stationary.
             mech.grenade_more_dmg_per_s_stationary = val / 100.0
@@ -890,7 +807,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_measured_speed_disabled_ms" {
             // Unit conversion: ms -> s (/ 1000.0)
             mech.cadence_lockout_s = round6(val / 1000.0)
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "skill_unusable_until_moved_X_distance" {
             // Unit conversion: dm -> m (/ 10.0)
             let moved_m = round6(val / 10.0)
@@ -898,29 +814,23 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             if name == "Hit and Run" {
                 mech.hit_and_run_move_m = moved_m
             }
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "active_skill_requires_X_glory" {
             if name == "Zerphi's Infamy" {
                 mech.zerphi_glory_req = round6(val)
-                flags = flags | SMFLAG_ZERPHI_GLORY | SMFLAG_HAS_SIM_MP
+                flags = flags | SMFLAG_ZERPHI_GLORY
             }
         } else if key == "enemies_within_x_units_avoid_your_projectiles" {
             // Unit conversion: dm -> m (/ 10.0)
             mech.no_collide_within_m = round6(val / 10.0)
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_skill_gain_es_cost_%_of_mana_cost" {
             mech.extra_es_cost_pct_of_mana = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "sacrifice_%_life_on_skill_use" {
             mech.sacrifice_life_pct_on_use = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "lose_%_of_life_es_and_mana_when_skill_is_used" {
             // Atziri's Impatience: lose 25% of maximum Life, Mana, and Energy Shield on use.
             mech.lose_max_life_mana_es_pct_on_use = val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_spell_echo_number_of_echo_cascades" {
             mech.spell_echo_cascades = sebbuild.poe_types.lua_round(val).to_i32()
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_tempered_valour_banner_applies_%_elemental_exposure_per_1000_armour" {
             let cap_val: f64 = 50.0
             for ex in explicits {
@@ -931,58 +841,45 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             }
             mech.banner_exposure_per_1000_armour_pct = val
             mech.banner_exposure_cap_pct = cap_val
-            flags = flags | SMFLAG_BANNER_PLACED_ONLY | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_BANNER_PLACED_ONLY
         } else if key == "support_advancing_assault_projectile_damage_+%_final" {
-            if val <= -100.0 { flags = flags | SMFLAG_ZERO_PROJ_DMG | SMFLAG_HAS_SIM_MP }
+            if val <= -100.0 { flags = flags | SMFLAG_ZERO_PROJ_DMG }
         } else if key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_4_seconds"
             || key == "support_advancing_assault_melee_damage_+%_final_if_projectile_attack_damage_hit_in_past_8_seconds"
         {
             mech.proj_hit_buff_more_melee = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_retreating_assault_melee_damage_+%_final" {
-            if val <= -100.0 { flags = flags | SMFLAG_ZERO_MELEE_DMG | SMFLAG_HAS_SIM_MP }
+            if val <= -100.0 { flags = flags | SMFLAG_ZERO_MELEE_DMG }
         } else if key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_4_seconds"
             || key == "support_retreating_assault_projectile_damage_+%_final_if_melee_hit_in_past_8_seconds"
         {
             mech.melee_hit_buff_more_proj = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_far_combat_attack_damage_+%_final_from_distance" {
             mech.distance_more_dmg_max = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_elemental_armament_attack_damage_+%_final_per_elemental_ailment_on_target" {
             mech.more_attack_per_ele_ailment = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_randomise_lower_damage_+%_final" {
             mech.trigger_dmg_mult_lo = round6(1.0 + val / 100.0)
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_randomise_higher_damage_+%_final" {
             mech.trigger_dmg_mult_hi = round6(1.0 + val / 100.0)
         } else if key == "support_spell_damage_+%_final_while_above_90%_maximum_mana" {
             mech.more_spell_dmg_above_90pct_mana = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_mana_cost_efficiency_+%" {
             mech.mana_cost_efficiency_inc = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_additional_accurary_rating_+%_final" {
             mech.more_accuracy = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_overextend_critical_strike_multiplier_+%_final" {
             mech.more_crit_dmg_bonus = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_focus_curse_curse_delay_+%_final"
             || key == "support_ritual_curse_curse_delay_+%_final"
         {
             mech.curse_delay_mult = round6(1.0 + val / 100.0)
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_chance_to_inflict_bleeding_%" {
             mech.bleed_chance_pct = val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_chance_to_poison_on_hit_%" {
             mech.poison_chance_pct = val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "faster_burn_%" {
             mech.ignite_faster_pct = val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_hourglass_display_cooldown_time_ms" {
             if mech.cooldown_s <= 0.0 {
                 mech.cooldown_s = round6(val / 1000.0)
@@ -993,27 +890,20 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.reload_speed_more = round6(if mult > 0.0 { mult } else { 0.0 })
         } else if key == "base_skill_ward_cost_as_%_of_life_and_mana_cost" {
             mech.ward_cost_pct_of_cost = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_ward_cost_+" {
             mech.ward_cost_flat = val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_ward_cost_+_%_of_maximum_ward" {
             mech.ward_cost_max_pct = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "added_physical_damage_%_ward_cost" {
             mech.added_phys_pct_ward_cost = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "added_cold_damage_%_ward_cost" {
             mech.added_cold_pct_ward_cost = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "added_cooldown_count_if_not_instant"
             || key == "base_added_cooldown_count"
         {
             mech.extra_cooldown_uses = mech.extra_cooldown_uses + sebbuild.poe_types.lua_round(val).to_i32()
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "base_maximum_seals_for_skill" && has_seal_repeats {
             mech.unleash_max_seals = sebbuild.poe_types.lua_round(val).to_i32()
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "skill_rapid_fire_repeats_per_broken_seal" {
             mech.unleash_repeats_per_seal = sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "skill_cannot_be_used_unless_stationary_for_X_ms" {
@@ -1024,56 +914,43 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.dauntless_more_dmg_per_250ms = val / 100.0
         } else if key == "support_unmoving_damage_multiplier_cap" {
             mech.dauntless_more_dmg_cap = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_melee_damage_+%_final_vs_higher_percent_life_target" {
             mech.clash_more_vs_higher = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_melee_damage_+%_final_vs_lower_percent_life_target" {
             mech.clash_more_vs_lower = val / 100.0
         } else if key == "support_charged_shots_applies_every_X_shots" {
             mech.charged_shots_every_n = sebbuild.poe_types.lua_round(val).to_i32()
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_max_attack_damage_+%_final_if_current_poise_is_nonzero" {
             mech.retaliate_more_atk_dmg = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_gem_consume_enemy_fully_broken_armour_to_gain_damage_+%_final" {
             mech.exploit_weakness_more_dmg = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_fury_buff_grant_%_added_physical_damage" {
             mech.overpowering_fury_extra_phys = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_fury_base_buff_duration" {
             mech.overpowering_fury_dur_s = round6(val / 1000.0)
         } else if key == "base_bleed_duration_+%" {
             mech.bleed_dur_inc_pct = mech.bleed_dur_inc_pct + val
             mech.bleed_duration_inc = mech.bleed_duration_inc + val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "ignite_duration_+%" {
             // Eternal Flame I/II (supports_1.0.1.json:15715-15731, 15777-15789):
             // "Supported Skills have 75%/100% increased Ignite Duration on Enemies".
             // evaluator passes the duration to primary Ignite and Herald of Ash.
-            has_sim_typed = true
             // Note: Cool Headed's support_ignite_protection_spirit_cost_ignite_duration_on_self_+%_final
             // is Ignite duration on self, NOT on enemies, so it is intentionally not mapped here.
             mech.inc_ignite_duration_pct = mech.inc_ignite_duration_pct + val
         } else if key == "refresh_ignite_duration_on_critical_strike_chance_%" {
             // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162):
             // "Supported Skills have 20% chance to refresh Ignite duration on Critical Hit".
-            // Keep sim_modeled false until poe_sim / poe_sim_timeline consume this.
             mech.refresh_ignite_on_crit_pct = mech.refresh_ignite_on_crit_pct + val
         } else if key == "support_physical_damage_taken_while_bleeding_+%" {
             // Open Wound / Open Wound II: targets take 15% increased Physical Damage while Bleeding.
             mech.open_wound_phys_taken_pct = mech.open_wound_phys_taken_pct + val
-            has_sim_typed = true
         } else if key == "support_break_%_armour_on_freeze_or_electrocute" {
             mech.break_armour_pct_on_freeze_or_electrocute = val
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_djinn_lineage_damage_+%_final_per_different_command_in_last_8_seconds" {
             mech.more_dmg_per_distinct_command = val / 100.0
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "support_lundaras_gale_base_repeat_interval_ms" {
             mech.repeat_interval_s = round6(val / 1000.0)
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "echoed_spell_area_of_effect_+%" {
             mech.echoed_spell_inc_aoe = val / 100.0
         } else if key == "support_tempered_valour_%_armour_to_apply_to_elemental_damage" {
@@ -1116,34 +993,26 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         // supports_1.0.1.json:12418-12475,15353-15412,24198-24259,36776-36834.
         } else if key == "freeze_duration_+%" {
             mech.freeze_duration_inc = val / 100.0
-            has_sim_typed = true
         } else if key == "shock_duration_+%" {
             mech.shock_duration_inc = val / 100.0
-            has_sim_typed = true
         } else if key == "withered_on_hit_chance_%_for_every_100%_target_ailment_threshold_dealt_as_chaos_damage" {
             // supports_1.0.1.json:44192-44264. 1.0.0 removed the less-damage penalty.
             mech.wither_per_threshold = val / 100.0
-            has_sim_typed = true
         } else if key == "support_life_flask_charges_gained_+%_final_from_killing_blow" && name == "Life Bounty" {
             // supports_1.0.1.json:24260-24312,25913-25965. Bounty II is retired.
             mech.life_bounty = mul_pct(1.0, val)
-            has_sim_typed = true
         } else if key == "support_mana_flask_charges_gained_+%_final_from_killing_blow" && name == "Mana Bounty" {
             mech.mana_bounty = mul_pct(1.0, val)
-            has_sim_typed = true
         } else if key == "extract_up_to_X_additional_impale_stacks_on_hit" {
             // Excision, supports_1.0.1.json:15966-15992. This does not inflict Impale.
             mech.extra_impale_extract = val.to_i32()
-            has_sim_typed = true
         } else if key == "number_of_additional_poison_stacks" {
             mech.extra_poison_stacks = val.to_i32()
-            has_sim_typed = true
         } else if key == "support_multi_poison_poison_duration_+%_final" {
             mech.poison_duration_mult = mul_pct(mech.poison_duration_mult, val)
         } else if key == "support_conduction_chance_to_shock_+%_final"
             || key == "support_lasting_shock_chance_to_shock_+%_final"
         {
-            has_sim_typed = true
             mech.more_shock_chance = val / 100.0
             mech.more_shock_chance_mult = mul_pct(mech.more_shock_chance_mult, val)
         } else if key == "support_%_of_total_cast_time_as_base_skill_seal_gain_interval" && has_seal_repeats {
@@ -1158,53 +1027,41 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         }
     }
 
+    let stat_ids = cs_keys.clone()
+    for g in ggpk_flags { stat_ids.push(g.clone()) }
     // Process ggpk_stats boolean flags.
     mech.ggpk_flag_count = if ggpk_flags.len() <= 65535u64 { ggpk_flags.len().to_u16() } else { 65535u16 }
     for g in ggpk_flags {
         if g == "all_damage_gained_as_cold_instead" {
             mech.embitter = true
-            has_sim_typed = true
         } else if g == "double_ancestral_boost_effect" {
             mech.double_ancestral_boost = true
         } else if g == "global_cannot_crit" {
             flags = flags | SMFLAG_CANNOT_CRIT
-            has_sim_typed = true
         } else if g == "never_freeze" {
             flags = flags | SMFLAG_CANNOT_FREEZE
-            has_sim_typed = true
         } else if g == "never_ignite" {
             flags = flags | SMFLAG_CANNOT_IGNITE
-            has_sim_typed = true
         } else if g == "never_shock" {
             flags = flags | SMFLAG_CANNOT_SHOCK
-            has_sim_typed = true
         } else if g == "cannot_inflict_elemental_ailments" {
             flags = flags | SMFLAG_CANNOT_ELE_AILMENTS | SMFLAG_CANNOT_FREEZE | SMFLAG_CANNOT_IGNITE | SMFLAG_CANNOT_SHOCK
-            has_sim_typed = true
         } else if g == "active_skill_never_freeze_shock_ignite" {
             flags = flags | SMFLAG_CANNOT_FREEZE | SMFLAG_CANNOT_IGNITE | SMFLAG_CANNOT_SHOCK
-            has_sim_typed = true
         } else if g == "cannot_cause_bleeding" {
             flags = flags | SMFLAG_CANNOT_BLEED
-            has_sim_typed = true
         } else if g == "attack_damage_is_lucky_if_surrounded" {
             mech.lucky_when_surrounded = true
-            has_sim_typed = true
         } else if g == "skills_are_usable_without_mana_cost_while_surrounded" {
             mech.waive_shortfall_when_surrounded = true
-            has_sim_typed = true
         } else if g == "cannot_extract_impale" {
             flags = flags | SMFLAG_CANNOT_EXTRACT_IMPALE
-            has_sim_typed = true
         } else if g == "support_pin_physical_damage_can_pin" {
             flags = flags | SMFLAG_CAN_PIN
-            has_sim_typed = true
         } else if g == "deal_no_elemental_damage" {
             flags = flags | SMFLAG_NO_ELE_DMG
-            has_sim_typed = true
         } else if g == "base_deal_no_chaos_damage" {
             flags = flags | SMFLAG_NO_CHAOS_DMG
-            has_sim_typed = true
         } else if g == "skill_cannot_generate_frenzy_charges" {
             flags = flags | SMFLAG_CANNOT_GEN_FRENZY
         } else if g == "minions_are_gigantic" {
@@ -1212,28 +1069,26 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.more_minion_life = mul_pct(mech.more_minion_life, 20.0)
             mech.minion_size_inc = 0.20
             flags = flags | SMFLAG_MINIONS_GIGANTIC
-            has_sim_typed = true
         } else if g == "fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_damage" {
-            flags = flags | SMFLAG_ARMOUR_BREAK_COLD | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_ARMOUR_BREAK_COLD
         } else if g == "fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_and_lightning_damage" {
-            flags = flags | SMFLAG_ARMOUR_BREAK_COLD | SMFLAG_ARMOUR_BREAK_LIGHTNING | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_ARMOUR_BREAK_COLD | SMFLAG_ARMOUR_BREAK_LIGHTNING
         } else if g == "base_lightning_damage_can_electrocute" {
-            flags = flags | SMFLAG_CAN_ELECTROCUTE | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_CAN_ELECTROCUTE
         } else if g == "shocks_reflected_to_self" {
-            flags = flags | SMFLAG_REFLECT_SHOCK_SELF | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_REFLECT_SHOCK_SELF
         } else if g == "cannot_break_armour" {
-            flags = flags | SMFLAG_CANNOT_BREAK_ARMOUR | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_CANNOT_BREAK_ARMOUR
         } else if g == "can_only_damage_low_life_enemies" {
             // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
             // "Supported Skills can only Damage Low Life Enemies".
             mech.can_only_damage_low_life = true
-            flags = flags | SMFLAG_HAS_SIM_MP
         } else if g == "cannot_pin" {
             flags = flags | SMFLAG_CANNOT_PIN
         } else if g == "cannot_inflict_blind" {
             flags = flags | SMFLAG_CANNOT_BLIND
         } else if g == "projectiles_fork" {
-            flags = flags | SMFLAG_PROJECTILES_FORK | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_PROJECTILES_FORK
         } else if g == "always_pierce" {
             flags = flags | SMFLAG_ALWAYS_PIERCE
         } else if g == "projectiles_nova" {
@@ -1245,10 +1100,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if g == "final_strike_is_ancestrally_boosted" {
             flags = flags | SMFLAG_FINAL_STRIKE_ANCESTRAL
         } else if g == "cannot_reload" {
-            flags = flags | SMFLAG_CANNOT_RELOAD | SMFLAG_HAS_SIM_MP
+            flags = flags | SMFLAG_CANNOT_RELOAD
         } else if g == "repeat_last_step_of_combo_attack" {
             flags = flags | SMFLAG_CRESCENDO_DOUBLE_FINAL
-            has_sim_typed = true
         }
     }
 
@@ -1262,7 +1116,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             }
         }
         mech.gas_cloud_poison_mag_mult = round6(1.0 + mag / 100.0)
-        flags = flags | SMFLAG_GAS_CLOUD_RESIDUE | SMFLAG_HAS_SIM_MP
+        flags = flags | SMFLAG_GAS_CLOUD_RESIDUE
     } else if name == "Scattered Fragments" {
         let spd: f64 = 30.0
         for ex in explicits {
@@ -1278,33 +1132,13 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         mech.more_minion_life = mul_pct(mech.more_minion_life, 20.0)
         mech.minion_size_inc = 0.20
         flags = flags | SMFLAG_MINIONS_GIGANTIC
-        has_sim_typed = true
     } else if name == "Overabundance III" {
         // PoE2 1.0.1 explicit-only support: "Limits of Supported Skills are doubled" + self-curse on use.
         mech.limit_mult = 2.0
-        flags = flags | SMFLAG_SELF_CURSE_ON_USE | SMFLAG_HAS_SIM_MP
+        flags = flags | SMFLAG_SELF_CURSE_ON_USE
     }
 
     mech.flags = flags
-    // poe_sim/evaluator.blood handles these effects on the host skill or timeline.
-    // They have no static damage multiplier for the generic compiler to detect.
-    let dynamic = match name {
-        "Silas' Hunger" | "Atalui's Bloodletting" | "Burgeon I" | "Burgeon II"
-        | "Momentum" | "Rakiata's Flow" | "Dialla's Desire" | "Efficiency I" | "Efficiency II"
-        | "Clarity I" | "Clarity II" | "Vitality I" | "Vitality II" | "Precision I" | "Precision II"
-        | "Herbalism I" | "Herbalism II" | "Cannibalism I" | "Cannibalism II"
-        | "Behead I" | "Behead II" | "Mobility" | "Maim" | "Eternal Mark" | "Armour Explosion" | "Volatile Shades"
-        // supports_1.0.1.json:9466-9477,39404-39416,39463-39475.
-        // Shroud awards Darkness on Stealth, and hit_template scales Stun.
-        | "Conceal" | "Stun I" | "Stun II"
-        | "Culmination I" | "Culmination II" | "Rising Tempest" | "Practiced Combo"
-        | "Rageforged I" | "Rageforged II" | "Raging Cry" | "Perpetual Charge" | "Heightened Charges" | "Ferocity"
-        | "Impale" | "Impaling Blade I" | "Impaling Blade II" | "Impaling Blade III"
-        | "Abundant Remnants I" | "Abundant Remnants II" | "Charge Profusion I" | "Charge Profusion II" => true,
-        _ => false,
-    }
-    let sim_modeled = dynamic || has_sim_typed || (flags & SMFLAG_HAS_SIM_MP) != 0u64
-
     // Populate dense StatDelta summary for downstream consumers.
     let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
     push_stat(mut deltas, sebbuild.poe_types.STAT_ATTACK_SPEED, inc_as * 100.0)
@@ -1351,7 +1185,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         req_int: req_int_u8,
         is_lineage: is_lineage,
         obtainable_in_101: obtainable,
-        sim_modeled: sim_modeled,
+        sim_modeled: false, // decided by support_outcomes_1.0.json after loading
         family_ids: [0xFFFFu16, 0xFFFFu16],
         family_count: 0u8,
         more_damage: round6(more_damage),
@@ -1400,6 +1234,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         raw_families: raw_families,
         all_metadata_ids: all_metadata_ids,
         supported_skills: supported_skills,
+        stat_ids: stat_ids,
         ignore_minion_types: ignore_minion_types,
     }
 }

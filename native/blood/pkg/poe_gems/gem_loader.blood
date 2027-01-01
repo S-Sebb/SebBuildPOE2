@@ -171,6 +171,8 @@ pub struct GemDB {
     pub skill_by_norm: Map<str, u16>,
     pub supports: Vec<sebbuild.poe_types.SupportEffect>,
     pub support_mech: Vec<SupportMechParams>,
+    // Per support: drawbacks the simulator does not apply, with the reason.
+    pub support_missing: Vec<Vec<str>> = [],
     pub support_compat: Vec<SupportCompatMeta>,
     pub support_by_norm: Map<str, u16>,
     pub support_by_meta_id: Map<str, u16>,
@@ -2278,6 +2280,8 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let sup_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
     let sup_bytes = std.sys.Fs.read(sup_path)?
     let sup_cur = std.json.Cursor.new(sup_bytes.view_of())
+    let outcomes = SupportOutcomes.load(poe2db_dir)?
+    let support_missing = Vec.new<Vec<str>>()
     let raw_supports = Vec.new<RawCompiledSupport>()
     let all_fam_names = Vec.new<str>()
     let support_by_norm = Map.new<str, u16>()
@@ -2295,6 +2299,9 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
                     }
                     let id = raw_supports.len().to_u16()
                     let rs = compile_support_from_json(elem, id)?
+                    let (offered, missing) = outcomes.judge(name, rs.stat_ids.view_of())
+                    rs.effect.sim_modeled = offered
+                    support_missing.push(missing)
                     if lineage_names_set.contains(nk) {
                         rs.effect.is_lineage = true
                     }
@@ -2512,6 +2519,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
         skill_by_norm: skill_by_norm,
         supports: supports,
         support_mech: support_mech,
+        support_missing: support_missing,
         support_compat: support_compat,
         support_by_norm: support_by_norm,
         support_by_meta_id: support_by_meta_id,

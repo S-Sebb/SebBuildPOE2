@@ -2129,6 +2129,7 @@ pub struct SupportFoldMeta {
     pub exploit_more: f64 = 0.0,
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
+    pub chained_more: f64 = 1.0,
     pub cannot_shock: bool = false,
     pub cannot_freeze: bool = false,
     pub cannot_ignite: bool = false,
@@ -2603,6 +2604,7 @@ priv fn resolve_skill_and_supports_with_proj(
                     // Melee, Attack and Combo supports, supports_1.0.1.json.
                     meta.more_accuracy = meta.more_accuracy * (1.0 + mp.more_accuracy)
                     meta.exploit_more = std.f64.max(meta.exploit_more, mp.exploit_weakness_more_dmg)
+                    meta.chained_more = meta.chained_more * mp.post_chain_more_dmg
                     if spec.is_melee {
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
                         meta.clash_higher = meta.clash_higher + mp.clash_more_vs_higher
@@ -5932,6 +5934,7 @@ pub struct StepCtx {
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
     pub max_life: f64 = 0.0,
+    pub chained_more: f64 = 1.0,
     pub banner_exposure_pct: f64 = 0.0,
 }
 
@@ -6282,6 +6285,7 @@ priv fn eval_step_with_ctx(
     out.rage_on_bleeding_hit = ctx.rage_on_bleeding_hit
     out.phys_more_vs_bleeding = ctx.more_vs_bleeding
     out.consumes_broken_armour = exploits
+    out.chained_more = ctx.chained_more
     out.ele_mask = ctx.ele_mask
     out.ail_flags = ctx.base_ail_flags
     out.ail_source_skill_id = ctx.tpl.skill_id.to_i32()
@@ -7825,6 +7829,7 @@ priv fn run_template_timeline_impl(
         clash_higher: sup_meta.clash_higher,
         clash_lower: sup_meta.clash_lower,
         max_life: ws_stats.max_life,
+        chained_more: sup_meta.chained_more,
         banner_exposure_pct: std.f64.min(rflags.banner_exposure_cap, rflags.banner_exposure_per_1000 * ws_stats.armour / 1000.0),
     }
 

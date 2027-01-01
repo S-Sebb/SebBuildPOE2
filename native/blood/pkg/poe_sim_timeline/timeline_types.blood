@@ -1178,6 +1178,7 @@ pub struct HitEvalOutput {
     pub rage_on_bleeding_hit: f64 = 0.0,
     pub phys_more_vs_bleeding: f64 = 0.0,
     pub consumes_broken_armour: bool = false,
+    pub chained_more: f64 = 1.0,
     pub grasp_exp_mult: f64,
     pub ele_mask: u8,
     pub ail_flags: i32,

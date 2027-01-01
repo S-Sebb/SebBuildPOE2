@@ -1392,7 +1392,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.55, 0.12 * hit.extra_projectiles.to_f64()))
                 }
                 if hit.extra_chains > 0i32 {
-                    proj_cov_m = proj_cov_m * (1.0 + std.f64.min(0.45, 0.18 * hit.extra_chains.to_f64()))
+                    proj_cov_m = proj_cov_m * (1.0 + hit.chained_more * std.f64.min(0.45, 0.18 * hit.extra_chains.to_f64()))
                 }
                 if hit.poisoned_extra_chains_hi > 0.0 && has_act_poi {
                     let cl_ch: f64 = poisoned_extra_chains_eff(

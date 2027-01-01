@@ -3494,7 +3494,8 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
         assert has_finding_code_sev(ch_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
         let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert_historical_critical(ma_full_rep, true, false)
-        assert ma_full_rep.high_count == 2i32
+        // Garukhan's Resolve on the published Slicing Winds has an unsimulated critical cap.
+        assert ma_full_rep.high_count == 3i32 && count_finding_code(ma_full_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED") == 1i32
         assert format_audit_summary_json("maa_sword", 10i32, ma_full_rep).contains("\"4\":0")
         assert has_finding_code_sev(ma_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
 
@@ -3652,7 +3653,8 @@ test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleCho
         assert ch_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
         assert_historical_critical(ma_rep, true, false)
-        assert ma_rep.high_count == 2i32
+        // Garukhan's Resolve on the published Slicing Winds has an unsimulated critical cap.
+        assert ma_rep.high_count == 3i32 && count_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED") == 1i32
         assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
 
         let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
@@ -3755,7 +3757,8 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
         assert ch_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
         assert_historical_critical(ma_rep, true, false)
-        assert ma_rep.high_count == 2i32
+        // Garukhan's Resolve on the published Slicing Winds has an unsimulated critical cap.
+        assert ma_rep.high_count == 3i32 && count_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED") == 1i32
         assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
 
         let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
@@ -3957,7 +3960,8 @@ test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class i
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
         assert_historical_critical(ma_rep, true, false)
-        assert ma_rep.high_count == 2i32
+        // Garukhan's Resolve on the published Slicing Winds has an unsimulated critical cap.
+        assert ma_rep.high_count == 3i32 && count_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED") == 1i32
         assert ma_sum.contains("\"2\":0")
         assert ma_sum.contains("\"4\":0")
 
@@ -4221,7 +4225,8 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
         assert_historical_critical(ma_rep, true, false)
-        assert ma_rep.high_count == 2i32
+        // Garukhan's Resolve on the published Slicing Winds has an unsimulated critical cap.
+        assert ma_rep.high_count == 3i32 && count_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED") == 1i32
         assert ma_sum.contains("\"2\":0")
         assert ma_sum.contains("\"4\":0")
 
@@ -4497,7 +4502,8 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert ma_loaded.results.stages.len() == 10u64
         assert_historical_critical(ma_rep, true, false)
-        assert ma_rep.high_count == 2i32
+        // Garukhan's Resolve on the published Slicing Winds has an unsimulated critical cap.
+        assert ma_rep.high_count == 3i32 && count_finding_code(ma_rep.findings.view_of(), "SUPPORT_DRAWBACK_NOT_SIMULATED") == 1i32
         assert count_finding_code(ma_rep.findings.view_of(), "LOW_CHAOS_RES") == 2i32
         let ma_p2 = 0i32
         let ma_p4 = 0i32
