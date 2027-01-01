@@ -1240,6 +1240,20 @@ priv fn timeless_inputs(world: WorldContext, jewels: [sebbuild.poe_jewels.Jewel]
     .None
 }
 
+// collect_jewel_eval_mode reads the set only for allocated nodes (including
+// the anoint checks) and Pale Sovereign's Demand's active equipment. Share
+// only on identical ordered allocations and no affinity-dependent jewel.
+priv fn same_jewel_inputs(state: sebbuild.poe_types.BuildState) -> bool {
+    if state.ws1_nodes.len() != state.ws2_nodes.len() { return false }
+    for i in 0u64..state.ws1_nodes.len() {
+        if state.ws1_nodes[i] != state.ws2_nodes[i] { return false }
+    }
+    for jewel in state.jewels.view_of() {
+        if jewel.kind == .PaleSovereignsDemand { return false }
+    }
+    true
+}
+
 priv fn collect_jewel_eval(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -12462,7 +12476,8 @@ priv fn evaluate_hydrated_windows(
 ) -> sebbuild.poe_types.SimResult {
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
     let jewel_eval_ws1 = collect_jewel_eval(world, state, 1u8)
-    let jewel_eval_ws2 = collect_jewel_eval(world, state, 2u8)
+    let jewel_eval_ws2 = if same_jewel_inputs(state) { jewel_eval_ws1.clone() }
+        else { collect_jewel_eval(world, state, 2u8) }
     let jewel_ws1 = jewel_eval_ws1.deltas.clone()
     let jewel_ws2 = jewel_eval_ws2.deltas.clone()
     let (camp_deltas, cr) = collect_campaign_deltas(state, stage)
