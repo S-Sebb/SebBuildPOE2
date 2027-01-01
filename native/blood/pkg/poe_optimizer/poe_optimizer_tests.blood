@@ -5326,3 +5326,42 @@ test "Below-floor tree repair scores retain intermediates and rank viable trees 
     assert repair_tree_rank(11.0, false, false, 1u64) > repair_tree_rank(10.0, false, false, 1u64)
     assert repair_tree_rank(11.0, true, true, 0u64) > repair_tree_rank(10.0, true, true, 0u64)
 }
+
+test "mana flask rescue replays real gear under both timeline and budget gates" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let rescued = false
+        for i in 0u64..loaded.results.stages.len() {
+            let stage = spec.stages[i]
+            if stage.is_campaign() { continue }
+            let trial = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[i].state)
+            let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+            for it in trial.items.view_of() {
+                if it.slot != .ManaFlask1 { items.push(it.clone()) }
+            }
+            trial.items = items
+            let best = trial.clone()
+            let sim = eval_state(world, spec, stage, trial)
+            if mana_sustainable(sim) { continue }
+            let (_, ok) = try_mana_flask_rescue(world, spec, stage, trial, mut best, mut sim)
+            if !ok { continue }
+            assert sim.legal && mana_sustainable(sim) && stage_budget_ok(world.economy, best, stage)
+            assert item_slot_present(best.items.view_of(), .ManaFlask1)
+            let restored = sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .ManaFlask1).get()?
+            let only_flask = sebbuild.poe_opt_repairs.with_item_replaced(trial, .ManaFlask1, restored)
+            let replay = eval_state(world, spec, stage, only_flask)
+            assert replay.legal && mana_sustainable(replay)
+            let locked = stage.clone()
+            locked.budget_cap_div = .Some(0.0001)
+            let rejected = trial.clone()
+            let bad = eval_state(world, spec, stage, trial)
+            let (_, over) = try_mana_flask_rescue(world, spec, locked, trial, mut rejected, mut bad)
+            assert !over && !mana_sustainable(bad) && !item_slot_present(rejected.items.view_of(), .ManaFlask1)
+            rescued = true
+            break
+        }
+        assert rescued
+    }
+}

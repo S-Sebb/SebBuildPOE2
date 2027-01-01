@@ -1728,6 +1728,39 @@ priv fn try_jewellery_with_travel(
     evals
 }
 
+priv fn try_mana_flask_rescue(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    trial: sebbuild.poe_types.BuildState,
+    mut cur_st: sebbuild.poe_types.BuildState,
+    mut cur_res: sebbuild.poe_types.SimResult,
+) -> (u64, bool) {
+    let evals = 0u64
+    let changed = false
+    let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
+    let flasks = stage_rare_alternatives(world, spec, stage, trial, .ManaFlask1, is_ci_active(trial))
+    for fi in 0u64..std.num.min(6u64, flasks.len()) {
+        let flask = flasks[fi]
+        if per_slot_cap_opt is .Some(cap)
+            && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, flask, stage.tier) > cap + 1e-6 { continue }
+        let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, trial, [flask.clone()], .None, [], .Some(world.uniques),
+        ) else { continue }
+        let (cand, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, pair)
+        if !stage_budget_ok(world.economy, cand, stage) { continue }
+        let score = eval_state(world, spec, stage, cand)
+        evals = evals + 1u64
+        if mana_sustainable(score) && discrete_keep_gates(stage, cur_st, cur_res, cand, score)
+            && is_strictly_better_for_stage(cand, score, cur_st, cur_res, stage, 1e-7) {
+            cur_st = restore_asc_choices(cur_st, cand)
+            cur_res = score
+            changed = true
+        }
+    }
+    (evals, changed)
+}
+
 // Keywords.txt:4483-4494. A missing set normally inherits WS1. Only
 // explore a separate loadout for an explicit WS2 boss and WS1 clear split.
 priv fn missing_boss_weapon_skill(
@@ -1916,26 +1949,11 @@ fn run_gear_and_unique_phase(
                 else { .Equal }
             })
             for i in 0u64..std.num.min(blocked.len(), 4u64) {
-                let trial = batch_states[blocked[i]]
-                let flasks = stage_rare_alternatives(world, spec, stage, trial, .ManaFlask1, ci_on)
-                for fi in 0u64..std.num.min(6u64, flasks.len()) {
-                    let flask = flasks[fi]
-                    if per_slot_cap_opt is .Some(cap)
-                        && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, flask, stage.tier) > cap + 1e-6 { continue }
-                    let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
-                        world.catalog, trial, [flask.clone()], .None, [], .Some(world.uniques),
-                    ) else { continue }
-                    let (cand, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, pair)
-                    if !stage_budget_ok(world.economy, cand, stage) { continue }
-                    let score = eval_state(world, spec, stage, cand)
-                    evals = evals + 1u64
-                    if mana_sustainable(score) && discrete_keep_gates(stage, cur_st, cur_res, cand, score)
-                        && is_strictly_better_for_stage(cand, score, cur_st, cur_res, stage, 1e-7) {
-                        cur_st = restore_asc_choices(cur_st, cand)
-                        cur_res = score
-                        cur_ok_b = true
-                    }
-                }
+                let (count, changed) = try_mana_flask_rescue(
+                    world, spec, stage, batch_states[blocked[i]], mut cur_st, mut cur_res,
+                )
+                evals = evals + count
+                if changed { cur_ok_b = true }
             }
         }
         if !cfg.is_fast && stage.require_boss_recovery {
