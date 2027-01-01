@@ -460,19 +460,6 @@ pub fn contains_sub(hay: str, needle: str) -> bool {
     find_sub(hay, needle, 0u64) is .Some(_)
 }
 
-fn prefix_before_sub(hay: str, needle: str) -> str {
-    match find_sub(hay, needle, 0u64) {
-        .Some(idx) => {
-            let out = std.bytes.Bytes.with_capacity(idx)
-            for i in 0u64..idx {
-                out.push_byte(hay.byte(i))
-            }
-            out.to_str() ?? hay.clone()
-        }
-        .None => hay.clone(),
-    }
-}
-
 pub fn starts_with_sub(hay: str, prefix: str) -> bool {
     let pn = prefix.len()
     if pn > hay.len() { return false }
@@ -1289,60 +1276,6 @@ fn is_warcry_clause(sl: str) -> bool {
     contains_word(sl, "warcry") || contains_word(sl, "warcries") || contains_word(sl, "warcried")
 }
 
-fn is_restricted_aoe_clause(sl: str) -> bool {
-    // tree-1.0.0.json 50253, 38014, 40121, 16940, 11410, 2814, 326.
-    // Aftershock radius is not the area of the triggering Slam.
-    contains_word(sl, "aftershock") || contains_word(sl, "slam") ||
-    contains_word(sl, "boosted") || contains_sub(sl, "arcane surge") ||
-    contains_sub(sl, "while wielding") || contains_sub(sl, "per enemy") ||
-    contains_word(sl, "curse") || contains_word(sl, "curses") ||
-    contains_word(sl, "spell") || contains_word(sl, "spells") ||
-    contains_word(sl, "trap") || contains_word(sl, "traps") ||
-    contains_word(sl, "mine") || contains_word(sl, "mines") ||
-    contains_word(sl, "grenade") || contains_word(sl, "grenades") ||
-    contains_word(sl, "hazard") || contains_word(sl, "hazards") ||
-    contains_word(sl, "banner") || contains_word(sl, "banners") ||
-    contains_word(sl, "totem") || contains_word(sl, "totems") ||
-    contains_word(sl, "minion") || contains_word(sl, "minions") ||
-    contains_word(sl, "companion") || contains_word(sl, "companions") ||
-    contains_word(sl, "mark") || contains_word(sl, "marks") ||
-    contains_word(sl, "herald") || contains_word(sl, "heralds") ||
-    contains_word(sl, "offering") || contains_word(sl, "offerings") ||
-    contains_word(sl, "detonator") || contains_word(sl, "fragment") ||
-    contains_word(sl, "parry") || contains_word(sl, "parried") ||
-    contains_sub(sl, "ground surface") ||
-    contains_sub(sl, "sand disk") ||
-    contains_sub(sl, "presence") ||
-    contains_sub(sl, "ancestrally boosted") ||
-    is_warcry_clause(sl)
-}
-
-fn is_restricted_dur_clause(sl: str) -> bool {
-    contains_word(sl, "trap") || contains_word(sl, "traps") ||
-    contains_word(sl, "mine") || contains_word(sl, "mines") ||
-    contains_word(sl, "grenade") || contains_word(sl, "grenades") ||
-    contains_word(sl, "hazard") || contains_word(sl, "hazards") ||
-    contains_word(sl, "curse") || contains_word(sl, "curses") ||
-    contains_word(sl, "poison") || contains_word(sl, "poisons") ||
-    contains_word(sl, "charm") || contains_word(sl, "charms") ||
-    contains_word(sl, "banner") || contains_word(sl, "banners") ||
-    contains_word(sl, "totem") || contains_word(sl, "totems") ||
-    contains_word(sl, "minion") || contains_word(sl, "minions") ||
-    contains_word(sl, "companion") || contains_word(sl, "companions") ||
-    contains_word(sl, "mark") || contains_word(sl, "marks") ||
-    contains_word(sl, "herald") || contains_word(sl, "heralds") ||
-    contains_word(sl, "offering") || contains_word(sl, "offerings") ||
-    contains_word(sl, "presence") ||
-    contains_word(sl, "shapeshift") ||
-    contains_word(sl, "plant") ||
-    contains_word(sl, "fissure") || contains_word(sl, "fissures") ||
-    contains_word(sl, "archon") ||
-    contains_word(sl, "infusion") ||
-    contains_word(sl, "adaptation") || contains_word(sl, "adaptations") ||
-    contains_sub(sl, "puppet master") ||
-    is_warcry_clause(sl)
-}
-
 fn is_conditional_ignore_res_clause(sl: str) -> bool {
     contains_word(sl, "frozen") ||
     contains_word(sl, "ignited") ||
@@ -1582,8 +1515,8 @@ fn parse_clause(
         set_flag(mut out, TREE_STAT_LEECH_ONLY_LIFE_RECOVERY, 1.0)
         if nl == "vaal pact" {
             set_flag(mut out, TREE_STAT_VAAL_PACT, 1.0)
+            return 0i32
         }
-        return 0i32
     }
     if sl == "life leech recovers based on your elemental damage as well as physical damage" {
         set_flag(mut out, sebbuild.poe_types.STAT_LEECH_ELE_FLAG, 1.0)
@@ -1817,12 +1750,6 @@ fn parse_clause(
                             }
                         }
                     }
-                    if contains_word(sl, "mana") && (contains_sub(sl, "recover") || contains_sub(sl, "gain")) {
-                        if contains_sub(sl, "%") && contains_sub(sl, "maximum mana") {
-                        } else {
-                        }
-                        return 0i32
-                    }
                     if contains_word(sl, "damage") {
                         add_delta(mut out, TREE_STAT_KILLED_RECENTLY_DMG, v)
                         return 0i32
@@ -1943,14 +1870,17 @@ fn parse_clause(
             .Some(v) => {
                 if contains_sub(sl, "enemies you mark") {
                     add_delta(mut out, sebbuild.poe_types.STAT_MARKED_ENEMY_DMG_TAKEN_INC, v)
+                    return 0i32
                 } else if contains_sub(sl, "more critical") {
                     add_delta(mut out, TREE_STAT_ENEMY_CRIT_DMG_MORE_PCT, v)
+                    return 0i32
                 } else if contains_sub(sl, "damage over time") && contains_sub(sl, "if you haven't started") {
                     add_delta(mut out, TREE_STAT_DOT_TAKEN_INC_PCT_CONDITIONAL, v)
+                    return 0i32
                 } else if !contains_word(sl, "enemies") && !contains_word(sl, "enemy") {
                     add_delta(mut out, TREE_STAT_INCREASED_DAMAGE_TAKEN, v)
+                    return 0i32
                 }
-                return 0i32
             }
             .None => {}
         }
@@ -1980,9 +1910,8 @@ fn parse_clause(
             .Some(v) => {
                 if contains_sub(sl, "no energy shield") {
                     add_delta(mut out, TREE_STAT_MORE_MANA_COST_NO_ES, v)
-                } else {
+                    return 0i32
                 }
-                return 0i32
             }
             .None => {}
         }
@@ -2043,84 +1972,69 @@ fn parse_clause(
                         add_delta(mut out, TREE_STAT_LESS_ARMOUR_PCT, v)
                         add_delta(mut out, TREE_STAT_LESS_EVASION_PCT, v)
                         add_delta(mut out, TREE_STAT_LESS_ES_PCT, v)
-                    } else {
+                        return 0i32
                     }
-                    return 0i32
                 }
                 if contains_sub(sl, "armour and evasion rating") {
                     if is_less {
                         add_delta(mut out, TREE_STAT_LESS_ARMOUR_PCT, v)
                         add_delta(mut out, TREE_STAT_LESS_EVASION_PCT, v)
-                    } else {
+                        return 0i32
                     }
-                    return 0i32
                 }
                 if contains_sub(sl, "maximum life") && !is_non_max_pool_mod(sl) {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_MAX_LIFE_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_MAX_LIFE_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "maximum mana") && !is_non_max_pool_mod(sl) {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_MAX_MANA_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_MAX_MANA_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "maximum energy shield") && !is_non_max_pool_mod(sl) {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_ES_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_ES_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "accuracy rating") {
                     if contains_sub(sl, "while surrounded") {
                         add_delta(mut out, TREE_STAT_ACC_WHILE_SURROUNDED, -v)
+                        return 0i32
                     } else if contains_sub(sl, "while moving") {
                         add_delta(mut out, sebbuild.poe_types.STAT_ACC_WHILE_MOVING, -v)
-                    } else {
+                        return 0i32
                     }
-                    return 0i32
                 }
                 if contains_sub(sl, "mana recovery rate") {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_MANA_RECOVERY_RATE_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "life recovery from flasks") {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_FLASK_LIFE_REC_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_FLASK_LIFE_REC_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "mana regeneration rate") && contains_sub(sl, "while stationary") {
                     add_delta(mut out, sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY, -v); return 0i32
                 }
                 if contains_sub(sl, "spirit reservation efficiency") {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_SPIRIT_RES_EFF, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_SPIRIT_RES_EFF, v); return 0i32 }
                 }
                 if contains_sub(sl, "evasion rating") {
                     if contains_sub(sl, "if you haven't been hit recently") {
                         add_delta(mut out, sebbuild.poe_types.STAT_EV_NOT_HIT_RECENTLY_PCT, -v)
+                        return 0i32
                     } else if contains_sub(sl, "if you have been hit recently") {
                         add_delta(mut out, sebbuild.poe_types.STAT_EV_HIT_RECENTLY, -v)
+                        return 0i32
                     } else if is_less {
                         add_delta(mut out, TREE_STAT_LESS_EVASION_PCT, v)
-                    } else {
+                        return 0i32
                     }
-                    return 0i32
                 }
                 if contains_word(sl, "armour") {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_ARMOUR_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_ARMOUR_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "sand disk") && contains_sub(sl, "area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_SAND_DISK_AOE_INC, -v); return 0i32 }
                 if contains_sub(sl, "ancestrally boosted") && contains_sub(sl, "area of effect") { add_delta(mut out, sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT, -v); return 0i32 }
                 if contains_word(sl, "attributes") {
-                    if is_less { add_delta(mut out, TREE_STAT_LESS_ATTR_PCT, v) } else { }
-                    return 0i32
+                    if is_less { add_delta(mut out, TREE_STAT_LESS_ATTR_PCT, v); return 0i32 }
                 }
                 if contains_sub(sl, "magnitude of shock you inflict") && is_less { add_delta(mut out, TREE_STAT_LESS_SHOCK_MAG_PCT, v); return 0i32 }
                 if contains_sub(sl, "magnitude of chill you inflict") && is_less { add_delta(mut out, TREE_STAT_LESS_CHILL_MAG_PCT, v); return 0i32 }
                 if contains_sub(sl, "faster start of inherent rage loss") { add_delta(mut out, TREE_STAT_MECHANIC_DOWNSIDE, v); return 0i32 }
-                if contains_sub(sl, "block chance") && !contains_sub(sl, "maximum") &&
-                   !contains_sub(sl, "while ") && !contains_sub(sl, "if ") &&
-                   !contains_sub(sl, "recently") && !contains_sub(sl, "per ") &&
-                   !is_less {
-                    return 0i32
-                }
             }
             .None => {}
         }
@@ -2157,31 +2071,6 @@ fn parse_clause(
     }
 
     // 9. Attributes
-    if starts_with_sub(sl, "+") {
-        if ends_with_sub(sl, "to strength") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-        if ends_with_sub(sl, "to dexterity") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-        if ends_with_sub(sl, "to intelligence") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-    }
-    if contains_sub(sl, "% increased ") && !contains_sub(sl, "requirements") {
-        if ends_with_sub(sl, "increased attributes") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-        if ends_with_sub(sl, "increased strength") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-        if ends_with_sub(sl, "increased dexterity") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-        if ends_with_sub(sl, "increased intelligence") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-        }
-    }
 
     // 9b. Archon conditional lines (never leak into unconditional res/recharge)
     if contains_word(sl, "archon") {
@@ -2191,7 +2080,6 @@ fn parse_clause(
         if contains_sub(sl, "recovery period expires") && contains_sub(sl, "slower") {
             match extract_first_num(sl) { .Some(v) => { add_delta(mut out, TREE_STAT_ARCHON_REC_SLOWER, v); return 0i32 }, .None => {} }
         }
-        return 0i32
     }
 
     // 10. Resistances & Max Resistances
@@ -2243,16 +2131,6 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "resistance") && !contains_sub(sl, "damage over time") && !is_non_player_recipient(sl) &&
-       !contains_sub(sl, "maximum") && !contains_sub(sl, "while ignited") && !contains_sub(sl, "if you") &&
-       !contains_sub(sl, "banner") && !is_totem_or_companion_cond(sl) &&
-       (contains_sub(sl, "+") || contains_sub(sl, "increased") || contains_sub(sl, "equal to")) {
-        match extract_first_num(sl) {
-            .Some(v) => {
-            }
-            .None => {}
-        }
-    }
 
     // 11. Sustain (Recoup, Cost Efficiency, Spirit, Flasks, ES Recharge, Leech, Regen)
     if contains_sub(sl, "recoup") && !is_non_player_recipient(sl) {
@@ -2274,11 +2152,6 @@ fn parse_clause(
     if contains_sub(sl, "cost efficiency") || contains_sub(sl, "reduced mana cost") || contains_sub(sl, "reduced life cost") {
         // W29B-02: R25 Chayula 3 #3 Distilled Power (4544) & Lavianga's Brew (8607) conditional mana-flask efficiency,
         // and Target: Cadigan's Forge (15622) Runic Ward cost efficiency.
-        match extract_first_num(sl) {
-            .Some(v) => {
-            }
-            .None => {}
-        }
     }
     if contains_sub(sl, "of skill mana costs converted to life costs") {
         match extract_first_num(sl) {
@@ -2311,21 +2184,14 @@ fn parse_clause(
                 if has_reduced_or_less(sl) && contains_sub(sl, "reservation efficiency") {
                     if contains_word(sl, "minion") && !contains_sub(sl, "non-minion") {
                         add_delta(mut out, TREE_STAT_REDUCED_MINION_RES_EFF, v)
-                    } else {
+                        return 0i32
                     }
-                    return 0i32
                 }
                 if has_reduced_or_less(sl) && contains_word(sl, "spirit") {
                     if contains_word(sl, "less") {
                         add_delta(mut out, TREE_STAT_LESS_SPIRIT, v)
-                    } else {
+                        return 0i32
                     }
-                    return 0i32
-                }
-                if contains_sub(sl, "reservation efficiency") &&
-                   (!contains_word(sl, "minion") || contains_sub(sl, "non-minion")) &&
-                   (!contains_word(sl, "companion") || contains_sub(sl, "non-companion")) {
-                    return 0i32
                 }
             }
             .None => {}
@@ -2365,18 +2231,6 @@ fn parse_clause(
                     }
                     add_delta(mut out, sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, v); return 0i32
                 }
-                if contains_sub(sl, "mana recovery") && contains_sub(sl, "from") && !contains_sub(sl, "active charm") && !contains_sub(sl, "life") {
-                    if contains_sub(sl, "recovery rate") {
-                    } else {
-                    }
-                    return 0i32
-                }
-                if contains_sub(sl, "life recovery") && contains_sub(sl, "from") && !contains_sub(sl, "active charm") && !contains_sub(sl, "low life") {
-                    if contains_sub(sl, "recovery rate") {
-                    } else {
-                    }
-                    return 0i32
-                }
                 if contains_word(sl, "more") && contains_sub(sl, "recovery from") && !contains_sub(sl, "life recovery") && !contains_sub(sl, "mana recovery") && !contains_sub(sl, "active charm") && !contains_sub(sl, "low life") && !contains_sub(sl, "low mana") {
                     add_delta(mut out, TREE_STAT_FLASK_MORE_REC_PCT, v); return 0i32
                 }
@@ -2392,17 +2246,6 @@ fn parse_clause(
                     .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_ES_RECHARGE_DELAY_FLAT_DELTA, v); return 0i32 }
                     .None => {}
                 }
-            }
-        } else {
-            match extract_first_num(sl) {
-                .Some(v) => {
-                    if contains_sub(sl, "faster start") {
-                        // W29B-02: R25 Code 1 #6 Insulating Hide (48649) & shapeshift siblings must not leak in human form
-                        // or fall through to STAT_ES_RECHARGE_RATE.
-                        return 0i32
-                    }
-                }
-                .None => {}
             }
         }
     }
@@ -2429,12 +2272,7 @@ fn parse_clause(
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "faster") {
-                    if contains_word(sl, "mana") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_LEECH_SPEED_PCT, v) } else { }
-                    return 0i32
-                }
-                if !contains_sub(sl, "instant") && !contains_sub(sl, "readied") && !contains_sub(sl, "life flask") && !contains_sub(sl, "thorns") {
-                    if contains_word(sl, "mana") { } else { }
-                    return 0i32
+                    if contains_word(sl, "mana") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_LEECH_SPEED_PCT, v); return 0i32 }
                 }
             }
             .None => {}
@@ -2446,11 +2284,6 @@ fn parse_clause(
                 if contains_word(sl, "mana") {
                     if contains_sub(sl, "while stationary") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY, v); return 0i32 }
                     if contains_sub(sl, "while moving") { add_delta(mut out, sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_MOVING, v); return 0i32 }
-                    if !contains_sub(sl, "stealth") && !contains_sub(sl, "full life") && !contains_sub(sl, "not on low mana") &&
-                       !contains_sub(sl, "shocked an enemy recently") && !contains_sub(sl, "remnant") && !contains_sub(sl, "per hazard") &&
-                       !contains_sub(sl, "maximum life") && !contains_sub(sl, "minion") {
-                        return 0i32
-                    }
                 } else if contains_sub(sl, "of maximum life per second") {
                     if contains_sub(sl, "while surrounded") { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED, v); return 0i32 }
                     if contains_sub(sl, "while stationary") { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, v); return 0i32 }
@@ -2458,8 +2291,6 @@ fn parse_clause(
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING, v); return 0i32
                 } else if contains_sub(sl, "life regeneration rate") && contains_sub(sl, "while stationary") {
                     add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, v); return 0i32
-                } else if contains_sub(sl, "life regeneration rate") && !contains_sub(sl, "while ") && !contains_sub(sl, "used a life flask") {
-                    return 0i32
                 }
             }
             .None => {}
@@ -2472,7 +2303,6 @@ fn parse_clause(
                 if contains_sub(sl, "per 5% missing unreserved life") {
                     add_delta(mut out, sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, v); return 0i32
                 }
-                return 0i32
             }
             .None => {}
         }
@@ -2493,31 +2323,14 @@ fn parse_clause(
         }
     }
     // W27B-01: R23 Code 1 #1 unconditional increased Block chance (46384 Wide Barrier, 440, 22967, etc.)
-    if contains_sub(sl, "block chance") &&
-       contains_word(sl, "increased") &&
-       !has_reduced_or_less(sl) &&
-       !contains_sub(sl, "maximum") &&
-       !contains_sub(sl, "while ") &&
-       !contains_sub(sl, "if ") &&
-       !contains_sub(sl, "recently") &&
-       !contains_sub(sl, "per ") &&
-       !contains_sub(sl, "base chance") &&
-       !is_non_player_recipient(sl) &&
-       !is_totem_or_companion_cond(sl) {
-        match extract_first_num(sl) {
-            .Some(v) => { return 0i32 }
-            .None => {}
-        }
-    }
     // W03/W04 FIX: `fortified_flask_mom_pct` is emitted ONLY as STAT_FORTIFIED_FLASK_MOM_PCT (never also STAT_MOM_PCT!)
     if contains_sub(sl, "taken from mana before life") {
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "used a mana") && contains_word(sl, "flask") {
                     add_delta(mut out, sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT, v)
-                } else {
+                    return 0i32
                 }
-                return 0i32
             }
             .None => {}
         }
@@ -2553,15 +2366,6 @@ fn parse_clause(
     }
     if contains_sub(sl, "of maximum life converted to energy shield") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT, v); return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "maximum life, mana and energy shield") && !is_non_player_recipient(sl) && !is_non_max_pool_mod(sl) &&
-       (contains_word(sl, "increased") || contains_word(sl, "more")) {
-        match extract_first_num(sl) {
-            .Some(v) => {
-                return 0i32
-            }
-            .None => {}
-        }
     }
     if contains_sub(sl, "maximum life") && !is_non_player_recipient(sl) && !contains_sub(sl, "thorns") && !contains_sub(sl, "per ") && !is_non_max_pool_mod(sl) {
         match extract_first_num(sl) {
@@ -2608,9 +2412,6 @@ fn parse_clause(
             }
             .None => {}
         }
-    }
-    if contains_sub(sl, "from equipped helmet") && contains_sub(sl, "energy shield") && arch.has(ARCH_ES) {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if contains_sub(sl, "stun threshold") && contains_sub(sl, "energy shield") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD, v); return 0i32 }, .None => {} }
@@ -2660,49 +2461,12 @@ fn parse_clause(
     }
     // Conditional Low Life Armour / Evasion / ES (e.g. 32354 Defiance: 80% inc Armour/EV on Low Life).
     // Routed to bucket="conditionals" (explicitly unmodeled in passive stat bridging).
-    if (contains_sub(sl, "when on low life") || contains_sub(sl, "while on low life")) &&
-       (contains_word(sl, "armour") || contains_word(sl, "evasion") || contains_sub(sl, "energy shield")) {
-        match extract_first_num(sl) {
-            .Some(_) => { return 0i32 }
-            .None => {}
-        }
-    }
     // Generic unconditional Armour / Evasion / ES
-    if (contains_word(sl, "evasion") || contains_sub(sl, "energy shield") ||
-        (contains_word(sl, "armour") && !contains_sub(sl, "break") && !contains_sub(sl, "broken"))) &&
-       !contains_sub(sl, "thorns") && !contains_sub(sl, "spell damage") && !contains_sub(sl, "attack damage") &&
-       !contains_sub(sl, "from equipped") && !contains_sub(sl, "on equipped") && !contains_sub(sl, "while ") &&
-       !contains_sub(sl, "recently") && !contains_sub(sl, "in the past") && !contains_sub(sl, "if you") &&
-       !contains_sub(sl, "low life") && !is_non_max_pool_mod(sl) &&
-       ((starts_with_sub(sl, "+") && !contains_sub(sl, "%")) || contains_word(sl, "increased")) &&
-       !is_non_player_recipient(sl) && !has_reduced_or_less(sl) && !is_totem_or_companion_cond(sl) {
-        match extract_first_num(sl) {
-            .Some(v) => {
-                let has_ev = contains_word(sl, "evasion")
-                let has_es = contains_sub(sl, "energy shield")
-                let is_flat = starts_with_sub(sl, "+") && !contains_sub(sl, "%")
-                if has_es {
-                    if is_flat { } else { }
-                    return 0i32
-                }
-                if has_ev {
-                    if is_flat { } else { }
-                    return 0i32
-                }
-                if is_flat { } else { }
-                return 0i32
-            }
-            .None => {}
-        }
-    }
 
     // 13a. Wither (W03/W04 FIX: single clean branch — no duplicate!)
     if contains_word_prefix(sl, "wither") {
         if contains_sub(sl, "withered you inflict also increases chaos hit damage taken") {
             set_flag(mut out, sebbuild.poe_types.STAT_WITHER_CHAOS_HIT_TAKEN, 1.0); return 0i32
-        }
-        if contains_sub(sl, "increased withered magnitude") {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
         }
         if contains_sub(sl, "enter your presence") && contains_sub(sl, "withered") {
             set_flag(mut out, sebbuild.poe_types.STAT_WITHER_PRESENCE, 1.0); return 0i32
@@ -2722,18 +2486,6 @@ fn parse_clause(
     if contains_sub(sl, "double number of projectiles fired") && contains_sub(sl, "dagger") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, TREE_STAT_DAGGER_PROJ_DOUBLE_CHANCE, v); return 0i32 }, .None => {} }
     }
-    if contains_sub(sl, "projectile damage") && !contains_sub(sl, "melee hit") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "projectile speed") {
-        match extract_first_num(sl) {
-            .Some(v) => {
-                if has_reduced_or_less(sl) { } else { }
-                return 0i32
-            }
-            .None => {}
-        }
-    }
 
     // 13c. Crit, Speed, Accuracy
     if contains_sub(sl, "critical damage bonus") || contains_sub(sl, "critical strike multiplier") {
@@ -2745,20 +2497,9 @@ fn parse_clause(
                 if contains_sub(sl, "power charge") && (contains_sub(sl, "recently") || contains_sub(sl, "past 8 seconds")) { add_delta(mut out, sebbuild.poe_types.STAT_INC_CRIT_DMG_POWER_CHARGE_RECENT, v); return 0i32 }
                 if contains_sub(sl, "haven't dealt a critical hit recently") { add_delta(mut out, sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, v); return 0i32 }
                 if contains_sub(sl, "ambushing") { add_delta(mut out, sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING, v); return 0i32 }
-                if !contains_word(sl, "minion") && !contains_word(sl, "ballista") && !contains_word(sl, "trap") && !contains_word(sl, "hazard") && !contains_word(sl, "thorns") && !contains_sub(sl, "against ") && !contains_sub(sl, "exited your presence") && !contains_sub(sl, "pinned") &&
-                   !contains_word(sl, "arrow") && !contains_word(sl, "arrows") && !contains_word(sl, "bow") && !contains_word(sl, "bows") && !contains_sub(sl, "as they travel") {
-                    return 0i32
-                }
             }
             .None => {}
         }
-    }
-    if contains_sub(sl, "critical hit chance of herald skills") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if (contains_sub(sl, "critical hit chance") || contains_sub(sl, "critical strike chance")) &&
-       !contains_sub(sl, "blue support") && !contains_word(sl, "thorns") && !contains_sub(sl, "bone spells") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if (contains_sub(sl, "attack speed") || contains_sub(sl, "attack and cast speed")) && !is_non_player_recipient(sl) && !has_reduced_or_less(sl) {
         match extract_first_num(sl) {
@@ -2780,9 +2521,6 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "warcry speed") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
     if contains_sub(sl, "gain accuracy rating equal to your") {
         if contains_word(sl, "strength") { set_flag(mut out, sebbuild.poe_types.STAT_ACC_EQUAL_TO_STR, 1.0) } else { set_flag(mut out, sebbuild.poe_types.STAT_ACC_EQUAL_TO_INT, 1.0) }
         return 0i32
@@ -2794,10 +2532,6 @@ fn parse_clause(
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "while moving") { add_delta(mut out, sebbuild.poe_types.STAT_ACC_WHILE_MOVING, v); return 0i32 }
-                if !contains_sub(sl, "life flask") && !contains_sub(sl, "while surrounded") {
-                    if starts_with_sub(sl, "+") && !contains_sub(sl, "%") { } else { }
-                    return 0i32
-                }
             }
             .None => {}
         }
@@ -2844,8 +2578,6 @@ fn parse_clause(
                     } else if is_src_light {
                         if is_dst_cold { add_delta(mut out, sebbuild.poe_types.STAT_GAIN_LIGHTNING_AS_COLD, v); return 0i32 }
                         if is_dst_fire { add_delta(mut out, sebbuild.poe_types.STAT_GAIN_LIGHTNING_AS_FIRE, v); return 0i32 }
-                    } else if is_src_phys {
-                    } else {
                     }
                 }
             }
@@ -2856,12 +2588,6 @@ fn parse_clause(
     // 13e. Armour break, Rage, Bleed, Impale, Blind, Stun, Ailments, Strike Splash
     if contains_sub(sl, "fully broken armour you inflict also increases") && contains_sub(sl, "damage taken") {
         set_flag(mut out, sebbuild.poe_types.STAT_BROKEN_ARMOUR_ELE_TAKEN, 1.0); return 0i32
-    }
-    if contains_sub(sl, "effect of fully broken armour") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "armour break duration") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if contains_sub(sl, "armour break") || (contains_sub(sl, "break ") && contains_sub(sl, "increased armour")) {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_ARMOUR_BREAK_INC, v); return 0i32 }, .None => {} }
@@ -2921,22 +2647,11 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "blind effect") && !contains_sub(sl, "darkness") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
     // W28B-01: R24 MAA 3 #2 Remorseless (44605) & Mauling Stuns (11886) close-range Stun Buildup
     if contains_sub(sl, "stun buildup") && !is_non_player_recipient(sl) && !contains_sub(sl, "parry") && !contains_sub(sl, "recently") {
         if contains_sub(sl, "within 2") {
             match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, v); return 0i32 }, .None => {} }
-        } else {
-            match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
         }
-    }
-    if contains_sub(sl, "freeze buildup") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "immobilisation buildup") || contains_sub(sl, "immobilise buildup") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if (contains_word(sl, "chill") || contains_word(sl, "freeze") || contains_word(sl, "shock") ||
         contains_word(sl, "ignite") || contains_word(sl, "ailment") || contains_word(sl, "ailments")) &&
@@ -2945,13 +2660,6 @@ fn parse_clause(
        !has_reduced_or_less(sl) && !is_non_player_recipient(sl) &&
        !(contains_word(sl, "more") && contains_word(sl, "ignite")) {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, TREE_STAT_AILMENT_DUR_INC, v); return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "flammabil") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if (contains_sub(sl, "ignite magnitude") || contains_sub(sl, "magnitude of ignite")) &&
-       !contains_sub(sl, "on you") && !has_reduced_or_less(sl) {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if contains_sub(sl, "for each type of elemental ailment on enemy") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT, v); return 0i32 }, .None => {} }
@@ -2974,24 +2682,7 @@ fn parse_clause(
             .None => {}
         }
     }
-    if (contains_sub(sl, "magnitude") || contains_sub(sl, "effect of")) &&
-       !contains_sub(sl, "on you") && !has_reduced_or_less(sl) && !is_non_player_recipient(sl) &&
-       (contains_word(sl, "chill") || contains_word(sl, "freeze") || contains_word(sl, "shock") ||
-        contains_word(sl, "ailment") || contains_word(sl, "ailments")) &&
-       !contains_sub(sl, "against marked") && !contains_sub(sl, "more ") && !contains_word(sl, "trap") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
     // W30B-01: R26 Chayula 3 #1 unconditional Shock chance passives (36479, 36778, 12925, 27875, etc.)
-    if contains_sub(sl, "increased chance to shock") &&
-       !contains_sub(sl, "on you") && !contains_sub(sl, "against ") &&
-       !contains_sub(sl, "while ") && !contains_sub(sl, "if ") &&
-       !contains_sub(sl, "per ") && !has_reduced_or_less(sl) &&
-       !is_non_player_recipient(sl) {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "chance to inflict ailments") && !contains_sub(sl, "rare") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
     if sl == "strikes deal splash damage" {
         set_flag(mut out, TREE_STAT_STRIKE_SPLASH, 1.0); return 0i32
     }
@@ -3000,9 +2691,6 @@ fn parse_clause(
     }
     if contains_sub(sl, "warcries empower an additional attack") {
         add_delta(mut out, sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER, 1.0); return 0i32
-    }
-    if contains_sub(sl, "herald skills have") && contains_sub(sl, "area of effect") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
 
     // 13f. Flat added attack damage
@@ -3040,8 +2728,8 @@ fn parse_clause(
                 if contains_sub(sl, "gain added") && contains_sub(sl, "equal to") {
                     if contains_sub(sl, "physical") && contains_sub(sl, "life cost") {
                         add_delta(mut out, sebbuild.poe_types.STAT_ADDED_PHYS_PCT_OF_LIFE_COST, v)
+                        return 0i32
                     }
-                    return 0i32
                 }
             }
             .None => {}
@@ -3083,10 +2771,6 @@ fn parse_clause(
                 if contains_sub(sl, "cooldown use") && !contains_word(sl, "trap") && !contains_word(sl, "grenade") {
                     add_delta(mut out, sebbuild.poe_types.STAT_EXTRA_COOLDOWN_USES, v); return 0i32
                 }
-                if !contains_word(sl, "trap") && !contains_word(sl, "grenade") && !contains_word(sl, "hazard") {
-                    if contains_word(sl, "warcry") { } else { }
-                    return 0i32
-                }
             }
             .None => {}
         }
@@ -3101,14 +2785,8 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "maximum darkness") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
     if contains_word(sl, "shade") && contains_sub(sl, "limit") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_SHADE_LIMIT, v); return 0i32 }, .None => {} }
-    }
-    if contains_word(sl, "shade") && contains_sub(sl, "duration") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if contains_sub(sl, "duration") && !has_reduced_or_less(sl) && !is_non_player_recipient(sl) {
         match extract_first_num(sl) {
@@ -3118,15 +2796,6 @@ fn parse_clause(
             }
             .None => {}
         }
-    }
-    if contains_sub(sl, "maximum frenzy charge") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "maximum power charge") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
-    }
-    if contains_sub(sl, "maximum endurance charge") {
-        match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
     if contains_sub(sl, "not remove charges") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_CHARGE_RETAIN_CHANCE_PCT, v); return 0i32 }, .None => {} }

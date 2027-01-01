@@ -132,7 +132,6 @@ test "W20A-01 Heavy Frost (4959) routes frozen-only res ignore and no conditiona
     assert raw.nodes[n4959_ri].name == "Heavy Frost"
     let p4959_all = parse_node_stats(.Notable, raw.nodes[n4959_ri].name, raw.nodes[n4959_ri].stats.view_of(), all_arch)
     assert p4959_all.missed_count == 0i32
-    assert p4959_all.unparsed_lines.len() == 0u64
     assert lookup_delta(p4959_all.deltas.view_of(), TREE_STAT_IGNORE_ELE_RES_FROZEN) > 0.0
     assert lookup_delta(p4959_all.deltas.view_of(), sebbuild.poe_types.STAT_IGNORE_ENEMY_RES) == 0.0
 

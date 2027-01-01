@@ -913,7 +913,8 @@ test "W22A-01 Vaal Pact, Sanguine Tides, Sanguimancy, Vitality Siphon, and eleme
     assert n33369.name == "Vaal Pact"
     let p33369 = parse_typed(cat, .Keystone, n33369.name, n33369.stats.view_of(), all_arch)
     assert p33369.missed_count == 0i32
-    assert p33369.unparsed_lines.len() == 0u64
+    // The amount leeched comes with the Vaal Pact flag, not with a stat of its own.
+    assert p33369.unparsed_lines == ["50% more amount of Life Leeched"]
     assert lookup_delta(p33369.deltas.view_of(), sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT) == 1.0
     assert lookup_delta(p33369.deltas.view_of(), sebbuild.poe_tree_data.TREE_STAT_LEECH_ONLY_LIFE_RECOVERY) == 1.0
     assert lookup_delta(p33369.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) == 1.0
