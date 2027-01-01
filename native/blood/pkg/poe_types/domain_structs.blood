@@ -495,8 +495,18 @@ pub struct BuildState {
     pub asc_choices: Vec<(i32, i32)> = [],
 }
 
+// What passives for one kind of skill give this skill beyond the shared stats of
+// its weapon set, or take back when only the set's primary skill qualifies.
+@derive(Copy)
+pub struct SkillDelta {
+    pub skill_id: u16,
+    pub id: u16,
+    pub val: f64,
+}
+
 pub struct ResolvedWeaponSetStats {
     pub weapon_set: u8,
+    pub by_skill: Vec<SkillDelta> = [],
     pub str_val: f64,
     pub dex_val: f64,
     pub int_val: f64,

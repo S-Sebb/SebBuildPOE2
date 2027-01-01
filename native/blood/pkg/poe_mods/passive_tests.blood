@@ -1777,3 +1777,29 @@ test "every trigger of a passive drawback names something in the game data" {
         for id in [25619i32, 45422i32, 9085i32, 56605i32, 53938i32] { assert !costly.by_id.contains(id) }
     }
 }
+
+test "a skill of another kind gets its own answer from the passives of its weapon set" {
+    provide { std.sys.Host } {
+        let c = Catalog.load(DATA, sebbuild.poe_gems.load_gem_db(DATA)?)?
+        let list = homes(c)
+        let gates = Gates { scopes: [Scope { evidence: .GameText, ..Scope.new() }] }
+        let stats: Vec<GatedStat> = []
+        for line in ["16% increased Damage with Warcries", "10% increased Attack Speed while Dual Wielding"] {
+            let .Some(p) = read_line(c, list.view_of(), line, mut gates) else { assert false; continue }
+            for x in p.stats { stats.push(GatedStat { id: x.id, val: x.val, gate: x.gate }) }
+        }
+        // Only the first depends on the kind of skill.
+        assert stats.len() == 2u64 && gates.by_skill(stats[0].gate) && !gates.by_skill(stats[1].gate)
+        let a = c.types.set_of("Attack") ?? sebbuild.poe_types.SkillTypeSet.empty()
+        let w = c.types.set_of("Warcry") ?? sebbuild.poe_types.SkillTypeSet.empty()
+        let attack = Held { weapons: [.Dagger], offhand: 0u32, skills: a, any: a }
+        let warcry = Held { weapons: [.Dagger], offhand: 0u32, skills: w, any: w }
+        let d: Vec<sebbuild.poe_types.SkillDelta> = []
+        gates.difference(stats.view_of(), attack, attack, 7u16, mut d)
+        assert d.is_empty()
+        // The shared stats follow the attack, so the Warcry gets its line on top, and the other way round.
+        gates.difference(stats.view_of(), attack, warcry, 8u16, mut d)
+        gates.difference(stats.view_of(), warcry, attack, 7u16, mut d)
+        assert d.len() == 2u64 && d[0].val == 16.0 && d[0].skill_id == 8u16 && d[1].val == -16.0
+    }
+}

@@ -596,7 +596,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         meta_boost.extra_inc_crit = 0.50
         meta_boost.more_cdr = 1.25
         meta_boost.extra_inc_dmg = 0.30
-        let ws_meta = apply_support_meta_to_ws_stats(ws_base, meta_boost)
+        let ws_meta = apply_support_meta_to_ws_stats(ws_base, 65535u16, meta_boost)
         assert std.f64.abs(ws_meta.stats.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC) - (ws_base.stats.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC) + 50.0)) < 1e-6
         let tpl_crit_pen = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_meta, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
         let hb_crit_pen = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_crit_pen, sebbuild.poe_sim_hit.HitDynState.default())
@@ -646,8 +646,8 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         let (sp_bare, sups_bare, meta_bare) = resolve_skill_and_supports(world, eq_bare, true)
         let (sp_pen, sups_pen, meta_pen) = resolve_skill_and_supports(world, eq_pen, true)
         assert meta_pen.pen_ele_res > 0.0
-        let ws_bare = apply_support_meta_to_ws_stats(ws_base, meta_bare)
-        let ws_pen = apply_support_meta_to_ws_stats(ws_base, meta_pen)
+        let ws_bare = apply_support_meta_to_ws_stats(ws_base, 65535u16, meta_bare)
+        let ws_pen = apply_support_meta_to_ws_stats(ws_base, 65535u16, meta_pen)
         // ws_pen must NOT pre-add STAT_PEN_ELE on top of se.stat_deltas
         assert std.f64.abs(ws_pen.stats.get(sebbuild.poe_types.STAT_PEN_ELE) - ws_bare.stats.get(sebbuild.poe_types.STAT_PEN_ELE)) < 1e-6
 

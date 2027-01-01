@@ -105,8 +105,6 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     // Reconcile extension IDs 659..734 against `poe_sim_stats.EX_*`.
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BODY_ARMOUR_MORE_PCT, sebbuild.poe_types.STAT_EX_BODY_ARMOUR_MORE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE, sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH, sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FOCUS_ES_PCT, sebbuild.poe_types.STAT_FOCUS_ES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT)
@@ -2946,13 +2944,12 @@ priv fn build_template_opts(
 // `STAT_PEN_ELE`, `STAT_CDR_INC`, and `STAT_ARMOUR_BREAK_INC` once from `SupportEffect.stat_deltas`.
 priv fn apply_support_meta_to_ws_stats(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    skill_id: u16,
     sup_meta: SupportFoldMeta,
 ) -> sebbuild.poe_types.ResolvedWeaponSetStats {
-    if sup_meta.extra_inc_crit == 0.0 {
-        return ws_stats.clone()
-    }
     let ws_sk = ws_stats.clone()
-    ws_sk.stats.add(sebbuild.poe_types.STAT_CRIT_CHANCE_INC, sup_meta.extra_inc_crit * 100.0)
+    for d in ws_stats.by_skill { if d.skill_id == skill_id { ws_sk.stats.add(d.id, d.val) } }
+    if sup_meta.extra_inc_crit != 0.0 { ws_sk.stats.add(sebbuild.poe_types.STAT_CRIT_CHANCE_INC, sup_meta.extra_inc_crit * 100.0) }
     ws_sk
 }
 
@@ -3026,10 +3023,10 @@ priv fn is_primary(state: sebbuild.poe_types.BuildState, sk: sebbuild.poe_types.
     sk.name == state.primary_boss_skill || sk.name == state.primary_clear_skill
 }
 
-// What `ws` holds and uses, for passives limited to some weapons or skills.
-// Judged for the primary skills used there, or for every damaging skill when a set
-// has none. A utility skill of another kind shares the block, as it always has.
-pub fn open_passive_gates(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8) -> Vec<bool> {
+// What `ws` holds and uses, for passives limited to some weapons or skills. The
+// shared stats are judged for the primary skills used there, or for every damaging
+// skill when a set has none. `gate_differences` corrects them for each skill.
+fn held_on_ws(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8) -> sebbuild.poe_mods.Held {
     let held = sebbuild.poe_mods.Held {
         weapons: [], offhand: 0u32, skills: sebbuild.poe_types.SkillTypeSet.empty(), any: sebbuild.poe_types.SkillTypeSet.empty(),
     }
@@ -3048,20 +3045,75 @@ pub fn open_passive_gates(world: WorldContext, state: sebbuild.poe_types.BuildSt
     } else { false }
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & bit) == 0u8 || (primary && !is_primary(state, sk)) { continue }
-        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
+        let .Some(id) = skill_of(world, sk) else { continue }
         let spec = world.gems.skills[id.to_u64()]
         if spec.is_spirit || spec.is_persistent || !(spec.is_attack || spec.is_spell) { continue }
         held.any = held.any.or_with(spec.skill_types)
         if first { held.skills = spec.skill_types; first = false; continue }
         for w in 0u64..4u64 { held.skills.words[w] = held.skills.words[w] & spec.skill_types.words[w] }
     }
-    world.passive_gates.open(held)
+    held
+}
+
+pub fn open_passive_gates(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8) -> Vec<bool> {
+    world.passive_gates.open(held_on_ws(world, state, ws))
+}
+
+// Judges the passives again for each skill of the set. Only skills that differ
+// from the shared stats are listed, and only by the stats that differ.
+fn gate_differences(world: WorldContext, class_name: str, state: sebbuild.poe_types.BuildState, ws: u8, shared: sebbuild.poe_mods.Held) -> Vec<sebbuild.poe_types.SkillDelta> {
+    if WorldContext.is_monk_class(class_name) { return gate_differences_in(world, world.monk_bundle, state, ws, shared) }
+    if WorldContext.is_duelist_class(class_name) { return gate_differences_in(world, world.duelist_bundle, state, ws, shared) }
+    gate_differences_in(world, world.tree_bundle_for_class(class_name), state, ws, shared)
+}
+
+fn gate_differences_in(world: WorldContext, b: sebbuild.poe_tree_data.TreeGraphBundle, state: sebbuild.poe_types.BuildState, ws: u8, shared: sebbuild.poe_mods.Held) -> Vec<sebbuild.poe_types.SkillDelta> {
+    let out: Vec<sebbuild.poe_types.SkillDelta> = []
+    let stats: Vec<sebbuild.poe_mods.GatedStat> = []
+    let own = if ws == 1u8 { state.ws1_nodes.view_of() } else if ws == 2u8 { state.ws2_nodes.view_of() } else { state.ws3_nodes.view_of() }
+    for list in [state.shared_nodes.view_of(), own, state.disconnected_nodes.view_of()] {
+        for id in list { if b.raw_id_to_idx.lookup(id) is .Some(i) { push_gated(world.passive_gates, b, i, mut stats) } }
+    }
+    let anoint = find_amulet_anoint_idx_for_ws(b, state, ws)
+    if anoint >= 0i32 && anoint < b.csr.n { push_gated(world.passive_gates, b, anoint, mut stats) }
+    for id in state.asc_nodes.view_of() {
+        if b.asc_deltas_by_raw_id.lookup(id) is .Some(l) { for x in l { if x.gate != 0u8 && world.passive_gates.by_skill(x.gate) { stats.push(sebbuild.poe_mods.GatedStat { id: x.id, val: x.val, gate: x.gate }) } } }
+    }
+    if stats.is_empty() { return out }
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        let .Some(id) = skill_of(world, sk) else { continue }
+        let types = world.gems.skills[id.to_u64()].skill_types
+        if types == shared.skills && types == shared.any { continue }
+        world.passive_gates.difference(stats.view_of(), shared, sebbuild.poe_mods.Held { skills: types, any: types, ..shared.clone() }, id, mut out)
+    }
+    out
+}
+
+// By the id hydration resolved, else by name.
+fn skill_of(world: WorldContext, sk: sebbuild.poe_types.EquippedSkill) -> Option<u16> {
+    let id = sk.skill_id.to_u64()
+    if id < world.gems.skills.len() && world.gems.skills[id].name == sk.name { return .Some(sk.skill_id) }
+    sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name)
+}
+
+fn push_gated(g: sebbuild.poe_mods.Gates, b: sebbuild.poe_tree_data.TreeGraphBundle, node: i32, mut out: Vec<sebbuild.poe_mods.GatedStat>) {
+    let c = b.csr
+    for p in c.stat_off[node.to_u64()].to_u64()..c.stat_off[node.to_u64() + 1u64].to_u64() {
+        if c.stat_gate[p] != 0u8 && g.by_skill(c.stat_gate[p]) { out.push(sebbuild.poe_mods.GatedStat { id: c.stat_ids[p], val: c.stat_vals[p], gate: c.stat_gate[p] }) }
+    }
 }
 
 pub fn aggregate_class_tree_stats(
     world: WorldContext, class_name: str, state: sebbuild.poe_types.BuildState, ws: u8,
 ) -> (sebbuild.poe_types.StatBlock, Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
-    let open = open_passive_gates(world, state, ws)
+    aggregate_class_tree_held(world, class_name, state, ws, held_on_ws(world, state, ws))
+}
+
+priv fn aggregate_class_tree_held(
+    world: WorldContext, class_name: str, state: sebbuild.poe_types.BuildState, ws: u8, held: sebbuild.poe_mods.Held,
+) -> (sebbuild.poe_types.StatBlock, Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
+    let open = world.passive_gates.open(held)
     if WorldContext.is_monk_class(class_name) { return aggregate_ws_tree_stats(world.monk_bundle, state, ws, open.view_of()) }
     if WorldContext.is_duelist_class(class_name) { return aggregate_ws_tree_stats(world.duelist_bundle, state, ws, open.view_of()) }
     aggregate_ws_tree_stats(world.tree_bundle_for_class(class_name), state, ws, open.view_of())
@@ -6951,7 +7003,8 @@ priv fn build_independent_herald_hit(
     opts.extra_more_damage_mult = std.f64.max(0.01, sup_meta.extra_more_dmg_mult)
     opts.extra_more_ele_dmg_mult = std.f64.max(0.01, sup_meta.extra_more_ele_dmg_mult)
     opts.invert_enemy_ele_res = sup_meta.invert_enemy_ele_res
-    let h_ws = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
+    // A Herald's own hit has no gem id here, so it uses the shared stats of the set.
+    let h_ws = apply_support_meta_to_ws_stats(ws_stats, 65535u16, sup_meta)
     // Herald of Ice shatter & Herald of Thunder bolts cannot be evaded.
     h_ws.accuracy = 1e9
     let h_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(h_ws, spec, eq, sups, enemy, opts)
@@ -7055,7 +7108,7 @@ priv fn build_hot_purple_flame_chaos_per_stack_with_inc(
     opts.extra_more_damage_mult = std.f64.max(0.01, hot_meta.extra_more_dmg_mult)
     opts.extra_more_ele_dmg_mult = 1.0
     opts.invert_enemy_ele_res = false
-    let h_ws = apply_support_meta_to_ws_stats(ws_stats, hot_meta)
+    let h_ws = apply_support_meta_to_ws_stats(ws_stats, 65535u16, hot_meta)
     h_ws.accuracy = 1e9
     let h_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(h_ws, spec, eq, hot_sups, enemy, opts)
     h_tpl.is_herald = true
@@ -8334,7 +8387,7 @@ priv fn build_independent_skill_hit_info_ex(
         sc[sebbuild.poe_sim_hit.DT_PHYS * 5u64 + sebbuild.poe_sim_hit.DT_CHAOS] = std.f64.clamp(phys_to_chaos_frac, 0.0, 1.0)
         opts.skill_conv = sc
     }
-    let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
+    let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sk_spec.id, sup_meta)
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
     let dyn_ind = sebbuild.poe_sim_hit.HitDynState.default()
     if cannot_be_evaded {
@@ -8611,7 +8664,7 @@ priv fn build_engage_own_metrics(
     let (sk_spec_raw, sups, sup_meta) = resolve_skill_and_supports(world, eng_eq, is_boss)
     let sk_spec = sk_spec_raw.clone()
     let opts = build_template_opts(world, state, sk_spec, eng_ws, is_boss, false, eng_flags, eng_ws_stats, sup_meta)
-    let ws_sk = apply_support_meta_to_ws_stats(eng_ws_stats, sup_meta)
+    let ws_sk = apply_support_meta_to_ws_stats(eng_ws_stats, sk_spec.id, sup_meta)
     let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eng_eq, sups.view_of(), enemy, opts)
     let hb = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, sebbuild.poe_sim_hit.HitDynState.default())
     // Priority-1 `Engage.txt`: while Dual Wielding, both weapons hit separately at 35% less damage
@@ -8994,7 +9047,7 @@ priv fn populate_utility_own_hits(
                 let saa_sc: [f64; 25] = [0.0; 25]
                 saa_sc[sebbuild.poe_sim_hit.DT_PHYS * 5u64 + sebbuild.poe_sim_hit.DT_LIGHT] = 1.0
                 saa_opts.skill_conv = saa_sc
-                let ws_saa = apply_support_meta_to_ws_stats(ws_stats, saa_meta)
+                let ws_saa = apply_support_meta_to_ws_stats(ws_stats, saa_spec.id, saa_meta)
                 let saa_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_saa, saa_spec, saa_eq_eff, saa_sups.view_of(), enemy, saa_opts)
                 let saa_dyn = sebbuild.poe_sim_hit.HitDynState.default()
                 let (lo, hi) = sebbuild.poe_sim_hit.shock_and_awe_flat_light(saa_lv)
@@ -10479,7 +10532,7 @@ priv fn ws_has_eligible_leech_for_fortifying_blood(
         }
         let (sk_spec, sups, sup_meta) = resolve_skill_and_supports_with_proj(world, eq, is_boss, false)
         let opts = build_template_opts(world, state, sk_spec, ws, is_boss, false, tree_flags, ws_stats, sup_meta)
-        let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
+        let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sk_spec.id, sup_meta)
         let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
         let hb = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
         if hb.total_post_mit <= 0.0 {
@@ -10576,7 +10629,7 @@ priv fn boss_skill_leech_info_full(
             let (b_spec, b_sups, b_meta) = resolve_skill_and_supports_with_proj(world, eq_b, true, false)
             let b_opts = build_template_opts(world, state, b_spec, boss_ws, true, false, boss_ws_flags, boss_ws_stats, b_meta)
             let (boss_enemy, _) = build_boss_enemy_profile(stage)
-            let ws_b_sk = apply_support_meta_to_ws_stats(boss_ws_stats, b_meta)
+            let ws_b_sk = apply_support_meta_to_ws_stats(boss_ws_stats, b_spec.id, b_meta)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             let hb = sebbuild.poe_sim_hit.evaluate_template_hit(b_tpl, sebbuild.poe_sim_hit.HitDynState.default())
             let has_ll_sup: bool = b_meta.phys_life_leech_pct > 0.0 || skill_has_life_leech_support(eq_b)
@@ -12564,8 +12617,10 @@ priv fn evaluate_hydrated_windows(
     )
 
     // 3. Tree deltas (WS1, WS2) with TREE_STAT_* -> EX_* reconciliation.
-    let (_, tree_ws1, flags_ws1) = aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws1, 1u8)
-    let (_, tree_ws2, flags_ws2) = aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws2, 2u8)
+    let held_ws1 = held_on_ws(world, eff_state_ws1, 1u8)
+    let held_ws2 = held_on_ws(world, eff_state_ws2, 2u8)
+    let (_, tree_ws1, flags_ws1) = aggregate_class_tree_held(world, eff_class_name_ev, eff_state_ws1, 1u8, held_ws1)
+    let (_, tree_ws2, flags_ws2) = aggregate_class_tree_held(world, eff_class_name_ev, eff_state_ws2, 2u8, held_ws2)
 
     // 3b. Unique primitive pre-stat/hit/defense/spirit modifiers.
     let prims_ws1 = collect_timed_uniques(eff_state_ws1, 1u8)
@@ -12595,6 +12650,9 @@ priv fn evaluate_hydrated_windows(
         red_ws2, blue_ws2, green_ws2,
     )
 
+    ws1_stats_raw.by_skill = gate_differences(world, eff_class_name_ev, eff_state_ws1, 1u8, held_ws1)
+    ws2_stats_raw.by_skill = gate_differences(world, eff_class_name_ev, eff_state_ws2, 2u8, held_ws2)
+
     // 4a. Audit A #24: Scan enabled skills SEPARATELY for WS1 vs WS2, then gate Fortifying Blood (35855).
     let tl_flags_ws1 = scan_timeline_run_flags_for_ws(world, eff_state_ws1, stage, 1u8, ws1_stats_raw, jewel_eval_ws1.prism_skill_bonuses)
     let tl_flags_ws2 = scan_timeline_run_flags_for_ws(world, eff_state_ws2, stage, 2u8, ws2_stats_raw, jewel_eval_ws2.prism_skill_bonuses)
@@ -12609,6 +12667,8 @@ priv fn evaluate_hydrated_windows(
         world.generic_attr_nids, has_ga_filter, true, jewel_eval_ws2.timeless_keystone_mask,
     )
 
+    ws1_stats.by_skill = ws1_stats_raw.by_skill.clone()
+    ws2_stats.by_skill = ws2_stats_raw.by_skill.clone()
     ws1_stats.accuracy = ws1_stats.accuracy * tl_flags_ws1.self_blind_mult
     ws2_stats.accuracy = ws2_stats.accuracy * tl_flags_ws2.self_blind_mult
 
@@ -12647,7 +12707,8 @@ priv fn evaluate_hydrated_windows(
     } else {
         eff_state_ws1.clone()
     }
-    let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws3, 3u8) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
+    let held_ws3 = if need_ws3_ev { held_on_ws(world, eff_state_ws3, 3u8) } else { held_ws1.clone() }
+    let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_class_tree_held(world, eff_class_name_ev, eff_state_ws3, 3u8, held_ws3) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
     let prims_ws3 = if need_ws3_ev { collect_timed_uniques(eff_state_ws3, 3u8) } else { prims_ws1.clone() }
     if need_ws3_ev {
         append_ws_dynamic_tree_deltas(world, eff_state_ws3, 3u8, jewel_eval_ws3.deltas.view_of(), prims_ws3.pre_deltas.view_of(), mut tree_ws3)
@@ -12662,6 +12723,7 @@ priv fn evaluate_hydrated_windows(
     } else {
         ws1_stats.clone()
     }
+    if need_ws3_ev { ws3_stats_raw.by_skill = gate_differences(world, eff_class_name_ev, eff_state_ws3, 3u8, held_ws3) }
     let tl_flags_ws3 = if need_ws3_ev {
         scan_timeline_run_flags_for_ws(world, eff_state_ws3, stage, 3u8, ws3_stats_raw, jewel_eval_ws3.prism_skill_bonuses)
     } else {
@@ -12675,6 +12737,10 @@ priv fn evaluate_hydrated_windows(
         )
     } else {
         ws1_stats.clone()
+    }
+    if need_ws3_ev {
+        ws3_stats.by_skill = ws3_stats_raw.by_skill.clone()
+        ws3_stats.accuracy = ws3_stats.accuracy * tl_flags_ws3.self_blind_mult
     }
     let spirit_ws3 = if need_ws3_ev {
         compute_build_spirit(world, eff_state_ws3, 3u8, ws3_stats, flags_ws3, tree_ws3.view_of(), jewel_eval_ws3.deltas.view_of(), cr)
@@ -12758,7 +12824,7 @@ priv fn evaluate_hydrated_windows(
             if b_jwl.flesh_crucible_less_dmg_mult != 1.0 && b_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 b_opts.extra_more_damage_mult = b_opts.extra_more_damage_mult * b_jwl.flesh_crucible_less_dmg_mult
             }
-            let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_meta)
+            let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_spec_tpl.id, b_meta)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
             // Audit A #19: `hit_template.blood:1600-1601` already divides `cooldown_s` by `cdr_rate`
             // (which includes `extra_more_cdr_mult`). Do NOT divide a second time here!
@@ -12855,7 +12921,7 @@ priv fn evaluate_hydrated_windows(
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 c_opts.extra_more_damage_mult = c_opts.extra_more_damage_mult * c_jwl.flesh_crucible_less_dmg_mult
             }
-            let ws_c_sk = apply_support_meta_to_ws_stats(c_stats, c_meta)
+            let ws_c_sk = apply_support_meta_to_ws_stats(c_stats, c_spec_tpl.id, c_meta)
             let c_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_c_sk, c_spec_tpl, eq_c, c_sups.view_of(), clear_enemy, c_opts)
             let c_tl_flags = populate_utility_own_hits(
                 world, c_eff_state, c_ws, clear_enemy, false, c_spec, c_meta, c_stats, c_flags,

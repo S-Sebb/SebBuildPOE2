@@ -182,7 +182,9 @@ pub struct Held {
     pub any: sebbuild.poe_types.SkillTypeSet,
 }
 
-pub fn Gates.open(g: Gates, h: Held) -> Vec<bool> {
+pub fn Gates.open(g: Gates, h: Held) -> Vec<bool> { [is_open(s, h) for s in g.scopes] }
+
+fn is_open(s: Scope, h: Held) -> bool {
     let wields = h.offhand
     for w in h.weapons { wields = wields | w.bit() }
     let on: u64 = 0u64
@@ -190,15 +192,41 @@ pub fn Gates.open(g: Gates, h: Held) -> Vec<bool> {
     if (h.offhand & (ItemClass.Shield.bit() | ItemClass.Buckler.bit())) != 0u32 { on = on | Cond.HoldingShield.bit() }
     if (h.offhand & ItemClass.Focus.bit()) != 0u32 { on = on | Cond.HoldingFocus.bit() }
     let known = Cond.DualWielding.bit() | Cond.HoldingShield.bit() | Cond.HoldingFocus.bit()
-    let ctx = Context { skill: h.skills, weapons: 0u32, wields: wields, on: on, off: known & (on ^ std.u64.MAX) }
-    let out = Vec.with_capacity<bool>(g.scopes.len())
-    for s in g.scopes {
-        // Either hand may strike, so a weapon type has to match both.
-        let hands = s.weapons == 0u32 || h.weapons.len() > 0u64 && (for w in h.weapons { if (w.bit() & s.weapons) == 0u32 { break false } } else { true })
-        let c = Context { weapons: s.weapons, ..ctx }
-        out.push(hands && !overlaps(h.any, s.no_types) && applies(s, c) == .Yes)
+    // Either hand may strike, so a weapon type has to match both.
+    let hands = s.weapons == 0u32 || h.weapons.len() > 0u64 && (for w in h.weapons { if (w.bit() & s.weapons) == 0u32 { break false } } else { true })
+    hands && !overlaps(h.any, s.no_types)
+        && applies(s, Context { skill: h.skills, weapons: s.weapons, wields: wields, on: on, off: known & (on ^ std.u64.MAX) }) == .Yes
+}
+
+// Whether a gate can differ between two skills of one weapon set.
+pub fn Gates.by_skill(g: Gates, gate: u8) -> bool {
+    let none = sebbuild.poe_types.SkillTypeSet.empty()
+    let s = g.scopes[gate.to_u64()]
+    s.all_types != none || s.any_types != none || s.no_types != none
+}
+
+// One stat of an allocated passive that depends on the weapon or the skill.
+@derive(Copy)
+pub struct GatedStat {
+    pub id: u16,
+    pub val: f64,
+    pub gate: u8,
+}
+
+// What skill `id` gets differently from the shared stats, which were judged by `shared`.
+pub fn Gates.difference(g: Gates, stats: [GatedStat], shared: Held, skill: Held, id: u16, mut out: Vec<sebbuild.poe_types.SkillDelta>) {
+    // Passives name few different kinds of skill, often in runs.
+    let last: i32 = -1i32
+    let has = false
+    let want = false
+    for s in stats {
+        if s.gate.to_i32() != last {
+            last = s.gate.to_i32()
+            has = is_open(g.scopes[s.gate.to_u64()], shared)
+            want = is_open(g.scopes[s.gate.to_u64()], skill)
+        }
+        if has != want { out.push(sebbuild.poe_types.SkillDelta { skill_id: id, id: s.id, val: if has { -s.val } else { s.val } }) }
     }
-    out
 }
 
 // The tree as the simulator reads it. Everything that loads a tree for its stats
