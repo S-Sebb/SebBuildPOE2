@@ -293,12 +293,6 @@ fn vec_contains_u16(xs: [u16], target: u16) -> bool {
     false
 }
 
-// Efficiency_I.txt:52-57 and Efficiency_II.txt:51-56 explicitly exclude
-// Spirit reservation even where the reverse Supported By list includes it.
-pub fn excludes_spirit_reservation(support_name: str) -> bool {
-    support_name == "Efficiency I" || support_name == "Efficiency II"
-}
-
 priv fn check_support_compatible_core(
     host: sebbuild.poe_types.SkillSpec,
     hc: SkillCompatMeta,
@@ -311,8 +305,10 @@ priv fn check_support_compatible_core(
     if !sup.obtainable_in_101 {
         return CompatVerdict { ok: false, reason: "support is unobtainable in PoE2 1.0.1" }
     }
+    // The card counts even where the "Supported By" list of a banner names the gem:
+    // that list follows the placed banner, which is not Persistent by itself.
     // Trigger meta links can apply to the socketed spell instead of the host.
-    if host.base_spirit > 0.0 && excludes_spirit_reservation(sup.name) && !compat_with_meta_spell {
+    if host.base_spirit > 0.0 && sup.refuses_spirit_skills && !compat_with_meta_spell {
         return CompatVerdict { ok: false, reason: "support cannot apply to skills which reserve Spirit" }
     }
     let base_types = host.skill_types

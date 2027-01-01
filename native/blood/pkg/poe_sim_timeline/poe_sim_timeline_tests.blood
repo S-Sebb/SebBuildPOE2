@@ -2804,7 +2804,8 @@ test "R13-10 Stoicism timer increments and resets on HIT_FLAG_RESET_STOIC" {
     advance_idle_step(mut st, cfg, mut sebbuild.combat_sim.CombatSession.new(cfg.session_cfg), base_hit, 1.5, false)
     assert std.f64.abs(st.stoicism_s - 1.5) < 1e-9
     advance_idle_step(mut st, cfg, mut sebbuild.combat_sim.CombatSession.new(cfg.session_cfg), base_hit, 0.5, true)
-    assert st.stoicism_s == 0.0
+    // Walking is not a Dodge Roll.
+    assert std.f64.abs(st.stoicism_s - 2.0) < 1e-9
     let _ = sebbuild.combat_sim.combat_session_drop(h)
     let _ = simulate_timeline(cfg, hit_stoicism_reset)
 }
@@ -3561,6 +3562,39 @@ test "R15-11 Periodic boss repositioning resets Stoicism and Dauntless stationar
     let rep_move = simulate_timeline(cfg_move, hit_r15_reposition)
     // Periodic dodge forces stationary re-wait + Stoicism reset, strictly lowering DPS vs zero-movement!
     assert rep_move.direct_dps < rep_static.direct_dps
+}
+
+priv fn hit_by_mana(st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, if st.not_low_mana { 100.0 } else { 0.0 }, 0.0)
+    h.mana_cost = 30.0
+    h
+}
+
+test "Low Mana is read from the pool before each attack" {
+    let cfg = make_base_cfg(.Boss, 8.0)
+    cfg.max_mana = 100.0
+    cfg.session_cfg = make_base_session_cfg(8.0, 100.0, 0.0, 1000.0, 0.0)
+    let few = simulate_timeline(cfg, hit_by_mana)
+    cfg.max_mana = 1000.0
+    cfg.session_cfg = make_base_session_cfg(8.0, 1000.0, 0.0, 1000.0, 0.0)
+    let plenty = simulate_timeline(cfg, hit_by_mana)
+    assert few.direct_dps > 0.0 && few.direct_dps < plenty.direct_dps
+}
+
+test "Stoicism survives a walk but not a Dodge Roll, in clear as against a boss" {
+    let cfg = make_base_cfg(.Clear, 20.0)
+    cfg.dodge_interval_s = 6.0
+    let st = TimelineState.new(cfg.clone())
+    for _ in 0i32..5i32 { advance_stoicism(mut st, cfg, 1.0) }
+    assert stoicism_completed_seconds(st) == 5.0
+    advance_stoicism(mut st, cfg, 1.0)
+    assert stoicism_completed_seconds(st) == 0.0
+    // One endless target: the same fight without rolls keeps the full bonus.
+    cfg.pack_hp = 1e12
+    cfg.clear_target_life = 1e12
+    let still = cfg.clone()
+    still.dodge_interval_s = 0.0
+    assert simulate_timeline(cfg, hit_r15_reposition).direct_dps < simulate_timeline(still, hit_r15_reposition).direct_dps
 }
 
 // ===========================================================================

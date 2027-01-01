@@ -416,13 +416,10 @@ priv fn advance_idle_step(
         st.util.engage_moved_m = st.util.engage_moved_m + eff_ms_m_s * idle_dt
         st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * idle_dt
         st.stationary_s = 0.0
-        st.stoicism_s = 0.0
-        st.stoicism_t = 0.0
     } else {
         st.stationary_s = st.stationary_s + idle_dt
-        st.stoicism_s = st.stoicism_s + idle_dt
-        st.stoicism_t = st.stoicism_s
     }
+    advance_stoicism(mut st, cfg, idle_dt)
     if st.sacrificial_flames > 0i32 && t_next >= st.sacrificial_flame_until - 1e-9 {
         st.sacrificial_flames = 0i32
     }
@@ -674,6 +671,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let rep_hit = hit_fn(ctx, st, t, st.util.ambush_pending)
             st.next_boss_reposition_t = t + rep_dt + cfg.boss_reposition_interval_s
             advance_idle_step(mut st, cfg, mut session, rep_hit, rep_dt, true)
+            reset_stoicism(mut st)
             continue
         }
         // Expire Storm Lord Electrocution-derived Shock BEFORE evaluating the next hit
@@ -700,6 +698,8 @@ pub fn simulate_timeline_with_ctx<C>(
         // Keywords.txt:425-426. Check life before paying for this attack.
         st.life_before_use = start_life
         st.self_low_life = cfg.counts_as_low_life || (cfg.max_life > 0.0 && start_life <= cfg.max_life * 0.35)
+        // Keywords: Low Mana is 35% of maximum Mana or less. Without Mana there is none.
+        st.not_low_mana = !cfg.blood_magic && start_mana > cfg.max_mana * 0.35
         refresh_is_leeching_active(mut st, cfg, start_life, start_mana, t)
         // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
@@ -2267,11 +2267,9 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Track stationary & Stoicism durations BEFORE step_herald_effects_session so pack kills reset stationary.
         if has_u32(fl, HIT_FLAG_RESET_STOIC) {
-            st.stoicism_s = 0.0
-            st.stoicism_t = 0.0
+            reset_stoicism(mut st)
         } else {
-            st.stoicism_s = st.stoicism_s + dt
-            st.stoicism_t = st.stoicism_s
+            advance_stoicism(mut st, cfg, dt)
         }
         if cfg.moves_while_using {
             let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)

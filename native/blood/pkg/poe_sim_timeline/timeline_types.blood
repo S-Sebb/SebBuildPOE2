@@ -1467,6 +1467,8 @@ pub struct TimelineConfig {
     // Round-15 boss dodge/reposition (0.0 disables, preserving deterministic unit tests)
     pub boss_reposition_interval_s: f64 = 0.0,
     pub boss_reposition_dur_s: f64 = 0.35,
+    // Clear and Expedition: longest time between two Dodge Rolls (0.0 disables).
+    pub dodge_interval_s: f64 = 0.0,
     // Wave-24B parity fields (defaulted for backward compatibility)
     pub is_attack: bool = true,
     pub inevitable_crit_dmg_mult: f64 = 1.0,
@@ -1551,6 +1553,7 @@ pub struct TimelineState {
     pub eviscerate_refilled: bool = false,
     pub eviscerate_sustained: bool = false,
     pub self_low_life: bool = false,
+    pub not_low_mana: bool = false,
     // Ignited, Chilled, Shocked, Bleeding, Poisoned: the chance before the next hit.
     pub target_ailments: [f64; 5] = [0.0; 5],
     pub extract_acc: f64 = 0.0,

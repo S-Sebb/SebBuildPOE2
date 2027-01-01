@@ -112,6 +112,7 @@ pub const STAT_CRIT_CHANCE_INC: u16 = 131u16
 pub const STAT_CRIT_DMG_BONUS: u16 = 133u16
 // "+X% to Critical Damage Bonus" joins the base 100%. Increases then multiply the sum.
 pub const STAT_CRIT_DMG_BONUS_ADDED: u16 = 13u16
+pub const STAT_AS_WHILE_NOT_LOW_MANA: u16 = 22u16
 pub const STAT_CRIT_DMG_TAKEN_RED_PCT: u16 = 134u16
 pub const STAT_CRIT_IGNORES_ELE_RES: u16 = 136u16
 pub const STAT_CRIT_MULTI: u16 = 137u16
@@ -837,7 +838,6 @@ pub const STAT_AOE_IF_STUNNED_RECENTLY: u16 = 1021u16
 pub const STAT_AOE_WHILE_READIED: u16 = 1022u16
 pub const STAT_ARMOUR_IF_MELEE_HIT_RECENTLY: u16 = 1029u16
 pub const STAT_AS_PER_ENEMY_WITHIN_2M: u16 = 1041u16
-pub const STAT_AS_WHILE_NOT_LOW_MANA: u16 = 1042u16
 pub const STAT_ATTACK_MANA_ON_HIT: u16 = 1055u16
 pub const STAT_AUGMENT_ALSO_BODY: u16 = 1060u16
 pub const STAT_AURA_MAGNITUDE_INC: u16 = 1063u16
@@ -1040,7 +1040,6 @@ pub fn stat_name_from_id(id: u16) -> str {
         39u16 => "armour_while_surrounded",
         40u16 => "as_per_20_dex_cap12",
         1041u16 => "as_per_enemy_within_2m",
-        1042u16 => "as_while_not_low_mana",
         43u16 => "attack_aoe_inc",
         44u16 => "attack_base_crit_flat",
         45u16 => "attack_cost_efficiency",
@@ -1127,6 +1126,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         131u16 => "crit_chance_inc",
         133u16 => "crit_dmg_bonus",
         13u16 => "crit_dmg_bonus_added",
+        22u16 => "as_while_not_low_mana",
         134u16 => "crit_dmg_taken_red_pct",
         1135u16 => "crit_dmg_vs_broken_armour",
         136u16 => "crit_ignores_ele_res",
@@ -2010,7 +2010,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "armour_while_surrounded" => .Some(39u16),
         "as_per_20_dex_cap12" => .Some(40u16),
         "as_per_enemy_within_2m" => .Some(1041u16),
-        "as_while_not_low_mana" => .Some(1042u16),
+        "as_while_not_low_mana" => .Some(22u16),
         "attack_aoe_inc" => .Some(43u16),
         "attack_base_crit_flat" => .Some(44u16),
         "attack_cost_efficiency" => .Some(45u16),
@@ -2788,7 +2788,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "armour_while_surrounded" => .Some(39u16),
         "as_per_20_dex_cap12" => .Some(40u16),
         "as_per_enemy_within_2m" => .Some(1041u16),
-        "as_while_not_low_mana" => .Some(1042u16),
+        "as_while_not_low_mana" => .Some(22u16),
         "attack_aoe_inc" => .Some(43u16),
         "attack_base_crit_flat" => .Some(44u16),
         "attack_cost_efficiency" => .Some(45u16),

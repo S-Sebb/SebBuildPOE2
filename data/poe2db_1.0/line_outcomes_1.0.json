@@ -2215,7 +2215,7 @@
     "#% increased area of effect while you have arcane surge": {"state": "unsupported_benefit", "reason": "The gain is never credited."},
     "#% increased attack speed per enemy within # metres": {"state": "unsupported_benefit", "reason": "The gain is never credited."},
     "#% increased attack speed while a rare or unique enemy is in your presence": {"state": "unsupported_benefit", "reason": "The gain is never credited."},
-    "#% increased attack speed while not on low mana": {"state": "unsupported_benefit", "reason": "The gain is never credited."},
+    "#% increased attack speed while not on low mana": {"state": "modelled", "via": "parser", "scope": "player", "stat_ids": ["attack_speed_+%_while_not_on_low_mana"]},
     "#% increased bonuses gained from equipped rings and amulets": {"state": "unsupported_benefit", "reason": "The gain is never credited."},
     "#% increased duration of ailments against enemies with exposure": {"state": "unsupported_benefit", "reason": "The gain is never credited."},
     "#% increased duration of ailments on beasts": {"state": "unsupported_benefit", "reason": "The gain is never credited."},

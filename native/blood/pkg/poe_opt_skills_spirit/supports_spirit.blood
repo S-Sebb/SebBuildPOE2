@@ -1052,7 +1052,7 @@ pub fn is_support_excluded_for_host_skill(
     let sup = db.supports[si]
     // Recheck inherited links as well as new candidates. A trigger
     // container can still pass Efficiency through to its socketed spell.
-    if sk.base_spirit > 0.0 && sebbuild.poe_gems.excludes_spirit_reservation(sup.name)
+    if sk.base_spirit > 0.0 && sup.refuses_spirit_skills
         && !sebbuild.poe_gems.is_trigger_spell_meta_host(sk.name) { return true }
     // Trigger containers have permissive compatibility before their spell
     // is known. A plain container is not a Companion (GGPK other.lua:18354).

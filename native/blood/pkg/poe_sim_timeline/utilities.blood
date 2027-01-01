@@ -147,6 +147,21 @@ pub fn compute_remnant_effect_mult(st: TimelineState, cfg: TimelineConfig, t: f6
 
 /// Return completed integer seconds accumulated for Stoicism I/II
 /// (`Stoicism_II.txt`: "gain 5% more Damage every second, up to 20%").
+// The bonus "resets if you Dodge Roll or use a Travel Skill" (live Stoicism_II page).
+// Walking keeps it. A player rolls on the way to each pack and once per
+// `dodge_interval_s` of standing in one (G-CLR-05), and boss fights have their own
+// repositioning at the same interval.
+fn reset_stoicism(mut st: TimelineState) {
+    st.stoicism_s = 0.0
+    st.stoicism_t = 0.0
+}
+
+fn advance_stoicism(mut st: TimelineState, cfg: TimelineConfig, dt: f64) {
+    st.stoicism_s = st.stoicism_s + dt
+    if cfg.dodge_interval_s > 0.0 && st.stoicism_s >= cfg.dodge_interval_s - 1e-9 { st.stoicism_s = 0.0 }
+    st.stoicism_t = st.stoicism_s
+}
+
 pub fn stoicism_completed_seconds(st: TimelineState) -> f64 {
     std.f64.floor(std.f64.max(0.0, st.stoicism_s))
 }
@@ -1096,8 +1111,7 @@ priv fn finish_utility_cast_session_ex(
     } else {
         st.stationary_s = st.stationary_s + step
     }
-    st.stoicism_s = st.stoicism_s + step
-    st.stoicism_t = st.stoicism_s
+    advance_stoicism(mut st, cfg, step)
     advance_darkness_and_shades(mut st, cfg, step)
     st.t = t0 + step
     process_expired_wind_blades_session(mut st, cfg, mut session, st.t)

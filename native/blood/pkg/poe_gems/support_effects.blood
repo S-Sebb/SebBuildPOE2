@@ -1188,6 +1188,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         req_int: req_int_u8,
         is_lineage: is_lineage,
         obtainable_in_101: obtainable,
+        refuses_spirit_skills: c.str_or("description", "")?.contains("Cannot Support Skills which reserve Spirit"),
         sim_modeled: false, // decided by support_outcomes_1.0.json after loading
         family_ids: [0xFFFFu16, 0xFFFFu16],
         family_count: 0u8,

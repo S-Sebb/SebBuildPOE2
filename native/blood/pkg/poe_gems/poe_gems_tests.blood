@@ -540,7 +540,8 @@ test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std
     let banner = get_skill_by_name(db, "War Banner") ?? 65535u16
     let duration = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
     assert validate_support_group(db, banner, [duration]).ok
-    for eff in [eff1, get_support_by_name(db, "Efficiency II") ?? 65535u16] {
+    for eff in [eff1, get_support_by_name(db, "Efficiency II") ?? 65535u16,
+        get_support_by_name(db, "Lifetap") ?? 65535u16, get_support_by_name(db, "Atalui's Bloodletting") ?? 65535u16] {
         assert !is_support_compatible(db, banner, eff)
         assert !validate_support_group(db, banner, [duration, eff]).ok
         assert is_support_compatible(db, comet, eff)
@@ -779,6 +780,8 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert perf.dw_combo_hits == 122i32
     let haem = db.skills[(get_skill_by_name(db, "Haemorrhage") ?? 65535u16).to_u64()]
     assert haem.dw_combo_hits == 212i32
+    assert approx_eq(perf.dw_dmg_mult, 0.8, 0.0001) && approx_eq(haem.dw_dmg_mult, 0.8, 0.0001)
+    assert approx_eq(bon.dw_ambush_mult, 0.65, 0.0001) && sa.dw_ambush_mult == 0.0
 
     // Bloodied Blade / Sand Scour: additional attack time + DW 2 hits
     let bb_sk = db.skills[(get_skill_by_name(db, "Bloodied Blade") ?? 65535u16).to_u64()]
@@ -800,6 +803,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     let vs = db.skills[(get_skill_by_name(db, "Viper Strike") ?? 65535u16).to_u64()]
     assert approx_eq(vs.base_pack_mult, 1.15, 0.0001)
     assert approx_eq(vs.dw_hits_per_swing, 2.0, 0.0001)
+    assert approx_eq(vs.dw_dmg_mult, 0.7, 0.0001)
 
     // Eviscerate & Infernal Step: sequential_chain delivery & splash multipliers
     let ev = db.skills[(get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
@@ -847,7 +851,8 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
         if sk.is_meta { meta_cnt = meta_cnt + 1u64 }
         if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
     }
-    assert dw2_cnt == 15u64
+    // Not Sword Slash and the thrown weapons: only the parts they set off use both.
+    assert dw2_cnt == 13u64
     assert banner_cnt == 4u64
     assert meta_cnt == 7u64
     assert cps_cnt == 4u64

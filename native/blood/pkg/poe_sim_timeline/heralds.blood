@@ -1270,6 +1270,7 @@ fn apply_heralds_from_query(
     st.last_pack_kill_t = t_death
     // Walking to the next pack breaks stationary state (e.g. Dauntless).
     st.stationary_s = 0.0
+    if idx == 0u64 { reset_stoicism(mut st) }
 }
 
 /// Update Clear/Expedition pack mob HP, overkill, on-kill recovery, Grasp of Darkness,

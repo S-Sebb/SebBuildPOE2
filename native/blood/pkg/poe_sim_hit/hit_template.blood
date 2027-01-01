@@ -662,6 +662,7 @@ pub struct SkillHitTemplate {
     pub inc_dmg_recent_crit_8s_sum: f64,
     pub inc_dmg_while_leeching: f64 = 0.0,
     pub inc_as_while_leeching: f64 = 0.0,
+    pub inc_as_not_low_mana: f64 = 0.0,
     pub crit_multi_no_recent_crit: f64,
     pub crit_multi_ambushing: f64,
 
@@ -2537,6 +2538,7 @@ pub fn build_skill_hit_template_with_opts(
         inc_dmg_vs_immobilised: opts.inc_dmg_vs_immobilised + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_IMMOBILISED),
         inc_dmg_recent_crit_8s_sum: opts.inc_dmg_recent_crit_8s_sum + sb.get(sebbuild.poe_types.STAT_INC_DMG_RECENT_CRIT_8S),
         inc_dmg_while_leeching: sb.get(sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING),
+        inc_as_not_low_mana: sb.get(sebbuild.poe_types.STAT_AS_WHILE_NOT_LOW_MANA),
         inc_as_while_leeching: sb.get(sebbuild.poe_types.STAT_ATTACK_SPEED_WHILE_LEECHING) + sb.get(sebbuild.poe_types.STAT_INC_AS_WHILE_LEECHING),
         crit_multi_no_recent_crit: opts.crit_multi_no_recent_crit + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT),
         crit_multi_ambushing: opts.crit_multi_ambushing + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI_AMBUSHING),

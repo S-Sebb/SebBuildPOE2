@@ -2010,49 +2010,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let is_triggered = has_type_norm(raw_types.view_of(), "triggered")
         || std.text.contains(primary_norm, "this skill is triggered")
         || (has_type_norm(raw_types.view_of(), "trigger") && !is_meta && !is_spirit)
-    let base_deals_no_damage = std.text.contains(primary_norm, "base deal no damage")
-        || std.text.contains(primary_norm, "display statset no hit damage")
-    let dw_search = if base_deals_no_damage { full_norm.clone() } else { primary_norm.clone() }
-
-    let dw_hits_per_swing: f64 = if std.text.contains(dw_search, "both weapons hit separately")
-        // https://poe2db.tw/us/Eviscerate 1.0.0C adds the missing descriptive line.
-        || name == "Eviscerate"
-        || std.text.contains(dw_search, "performs an additional main hand hit while dual wielding")
-    {
-        2.0
-    } else {
-        1.0
-    }
-
-    // Encode 3-strike DW combo patterns losslessly as base-10 digits (e.g. (2,1,2) -> 212, (1,2,2) -> 122, (2,1,1) -> 211).
-    let dw_combo_hits: i32 = if dw_hits_per_swing > 1.0 {
-        1i32
-    } else if std.text.contains(full_norm, "first attack hits separately with both weapons while dual wielding") {
-        match slice_after(full_norm, "final strike") {
-            .Some(fsec) => if std.text.contains(fsec, "both weapons hit separately while dual wielding") {
-                212i32
-            } else {
-                211i32
-            },
-            .None => 211i32,
-        }
-    } else if std.text.contains(full_norm, "second and third attack hit separately with both weapons while dual wielding") {
-        122i32
-    } else if std.text.contains(full_norm, "first and third attack hit separately with both weapons while dual wielding") {
-        212i32
-    } else {
-        1i32
-    }
-
-    // Dual-wield attack speed multiplier from primary card (e.g. Blade of Night/Vortex/Cobra Lash 1.3, Cyclone 0.65).
-    let dw_as_mult: f64 = match parse_pct_before_marker(primary_norm, "% more attack speed while dual wielding") {
-        .Some(pct) => 1.0 + pct / 100.0,
-        .None => match parse_pct_before_marker(primary_norm, "% less attack speed and both weapons hit separately") {
-            .Some(pct) => 1.0 - pct / 100.0,
-            .None => 1.0,
-        },
-    }
-
     // Fixed skill attack time override (Worldcutter exact GGPK 2.666s vs rounded 2.67s card; Liberator's Chariot 0.50s).
     let attack_time_override_s: f64 = if name == "Worldcutter" {
         2.666
@@ -2150,9 +2107,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         skill_types: sebbuild.poe_types.SkillTypeSet.empty(),
         weapon_class_mask: weapon_class_mask,
         levels: levels,
-        dw_hits_per_swing: dw_hits_per_swing,
-        dw_as_mult: dw_as_mult,
-        dw_combo_hits: dw_combo_hits,
         attack_time_override_s: attack_time_override_s,
         additional_attack_time_s: additional_attack_time_s,
         max_stages: max_stages,
@@ -2377,7 +2331,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let skill_compat = Vec.with_capacity<SkillCompatMeta>(parsed_skills.len())
     let skill_by_norm = Map.new<str, u16>()
     let quality_by_name = load_gem_quality(poe2db_dir)?
-    let part_by_name = load_area_damage(poe2db_dir)?
+    let part_by_name = load_skill_parts(poe2db_dir)?
     let skill_quality = Vec.with_capacity<Vec<GemQuality>>(parsed_skills.len())
 
     for ps in parsed_skills {
@@ -2420,7 +2374,14 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             phys_to_chaos: ps.phys_to_chaos,
         }
         skill_by_norm.insert(sebbuild.poe_types.norm_key(spec.name), id)
-        if part_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) is .Some(area) { spec.area_damage = area }
+        if part_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) is .Some(p) {
+            spec.area_damage = p.area_damage
+            spec.dw_hits_per_swing = p.dw_hits
+            spec.dw_as_mult = p.dw_speed
+            spec.dw_dmg_mult = p.dw_damage
+            spec.dw_combo_hits = p.dw_steps
+            spec.dw_ambush_mult = p.dw_ambush
+        }
         skill_quality.push(quality_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) ?? Vec.new<GemQuality>())
         skills.push(spec)
         skill_compat.push(sc_meta)

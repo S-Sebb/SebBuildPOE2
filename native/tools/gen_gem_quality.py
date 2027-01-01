@@ -47,9 +47,21 @@ def parts(block):
                 "dual_wield_speed",
                 "active_skill_attack_speed_+%_final_while_dual_wielding",
             ),
+            # This one brings the second weapon with it.
+            (
+                "ambush_dual_wield_damage",
+                "active_skill_damage_+%_final_while_dual_wielding_when_ambushing",
+            ),
         ):
             if amount(stat):
                 part[key] = amount(stat)
+        # 23: the second and third strike of the combo.
+        steps = amount("display_attack_X_hits_with_both_weapons_while_dual_wielding")
+        if steps:
+            part["both_weapons_steps"] = str(int(steps))
+        extra = amount("display_hits_X_additional_times_while_dual_wielding")
+        if extra:
+            part["dual_wield_extra_hits"] = int(extra)
         out.append(part)
     return out
 

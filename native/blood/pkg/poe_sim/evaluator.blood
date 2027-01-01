@@ -1914,7 +1914,9 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
         poise_threshold: mp.poise_threshold.to_f64() * mp.poise_threshold_mult,
         ele_threshold: mp.ailment_threshold.to_f64(),
     }
-    (prof, mp.base_life.to_f64() * 20.0)
+    // ASSUMPTIONS.md G-MON-01. Less Life than one hit deals would show a boss that is
+    // always at full Life: Clash without its penalty, and no last third for Execute.
+    (prof, (if stage.tier == .Chase { sebbuild.poe_mechanics.SCENARIO_HP_UBER } else { sebbuild.poe_mechanics.SCENARIO_HP_ARBITER_T3 }).to_f64())
 }
 
 pub fn build_clear_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
@@ -2197,20 +2199,6 @@ pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
     SupportFoldMeta {}
 }
 
-priv fn effective_dw_hits_per_swing(spec: sebbuild.poe_types.SkillSpec) -> f64 {
-    if spec.dw_hits_per_swing > 0.0 && spec.dw_hits_per_swing != 1.0 {
-        return spec.dw_hits_per_swing
-    }
-    let sk_low = sebbuild.poe_types.norm_key(spec.name)
-    // Priority-1 fallbacks while W8-01 populates `SkillSpec` in `poe_gems`:
-    // Cyclone.txt:39, Charged_Slash.txt:59, Engage.txt
-    if sk_low == "cyclone" || sk_low == "charged slash" || sk_low == "engage" {
-        2.0
-    } else {
-        1.0
-    }
-}
-
 priv fn effective_dw_combo_hits(spec: sebbuild.poe_types.SkillSpec) -> ([f64; 4], i32) {
     // Support decimal-encoded combo patterns when populated (e.g. 122 -> [1, 2, 2], len 3).
     if spec.dw_combo_hits >= 11i32 && spec.dw_combo_hits <= 9999i32 {
@@ -2229,44 +2217,7 @@ priv fn effective_dw_combo_hits(spec: sebbuild.poe_types.SkillSpec) -> ([f64; 4]
         }
         return (out, n)
     }
-    let sk_low = sebbuild.poe_types.norm_key(spec.name)
-    // Priority-1 fallback: Perforate.txt:55-56 (2nd and 3rd strikes hit with both weapons).
-    if sk_low == "perforate" {
-        ([1.0, 2.0, 2.0, 1.0], 3i32)
-    } else {
-        ([1.0, 1.0, 1.0, 1.0], 0i32)
-    }
-}
-
-priv fn effective_dw_as_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
-    if spec.dw_as_mult > 0.0 && spec.dw_as_mult != 1.0 {
-        return spec.dw_as_mult
-    }
-    let sk_low = sebbuild.poe_types.norm_key(spec.name)
-    // Priority-1 fallbacks: Cyclone.txt:39 (35% less AS DW), Blade_of_Night.txt:46 (30% more AS DW).
-    if sk_low == "cyclone" {
-        0.65
-    } else if sk_low == "blade of night" {
-        1.30
-    } else {
-        1.0
-    }
-}
-
-priv fn effective_dw_dmg_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
-    let sk_low = sebbuild.poe_types.norm_key(spec.name)
-    // Priority-1 fallbacks (Perforate.txt:54, Charged_Slash.txt:57, Engage.txt):
-    // Perforate.txt:54 (20% less DW dmg), Charged_Slash.txt:57 (30% less DW dmg),
-    // Engage.txt (35% less DW dmg; both weapons hit separately -> 2 * 0.65 = 1.30x).
-    if sk_low == "perforate" {
-        0.80
-    } else if sk_low == "charged slash" {
-        0.70
-    } else if sk_low == "engage" {
-        0.65
-    } else {
-        1.0
-    }
+    ([1.0, 1.0, 1.0, 1.0], 0i32)
 }
 
 priv fn effective_more_as_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
@@ -2410,7 +2361,7 @@ priv fn resolve_skill_and_supports_with_proj(
         match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
             .Some(sup_id) => {
                 let se = world.gems.supports[sup_id.to_u64()].clone()
-                if spec.base_spirit > 0.0 && sebbuild.poe_gems.excludes_spirit_reservation(se.name) { continue }
+                if spec.base_spirit > 0.0 && se.refuses_spirit_skills { continue }
                 // Priority-1 fallback (`data/poe2db_1.0/Efficiency_I.txt:55-57` = 30% less Cost;
                 // `Efficiency_II.txt:54-56` = 40% less Cost). `supports_1.0.1.json` leaves both at 100%.
                 if se.cost_mult_pct == 100u16 {
@@ -2828,7 +2779,7 @@ priv fn build_template_opts(
     } else {
         effective_stage_mult(sk_spec)
     }
-    let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { effective_dw_dmg_mult(sk_spec) } else { 1.0 }
+    let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { sk_spec.dw_dmg_mult } else { 1.0 }
     let more_as_mult: f64 = effective_more_as_mult(sk_spec)
     opts.more_accuracy_mult = sup_meta.more_accuracy
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
@@ -2842,8 +2793,8 @@ priv fn build_template_opts(
     opts.is_lightning_skill = opts.is_lightning_skill
         || has_skill_type_tag(world, sk_spec, "Lightning")
         || has_skill_type_tag(world, sk_spec, "lightning")
-    opts.dw_hits_per_swing = if ws_stats.is_dual_wield { effective_dw_hits_per_swing(sk_spec) } else { 1.0 }
-    opts.dw_as_mult = if atk_ov_s > 0.0 { 1.0 } else { effective_dw_as_mult(sk_spec) }
+    opts.dw_hits_per_swing = if ws_stats.is_dual_wield { sk_spec.dw_hits_per_swing } else { 1.0 }
+    opts.dw_as_mult = if atk_ov_s > 0.0 { 1.0 } else { sk_spec.dw_as_mult }
     opts.additional_attack_time_s = if atk_ov_s > 0.0 { 0.0 } else { sk_spec.additional_attack_time_s }
     opts.is_cost_per_second = effective_is_cost_per_second(sk_spec)
     if sup_meta.converts_to_life {
@@ -5114,7 +5065,7 @@ priv fn scan_timeline_run_flags_for_ws(
                     if se.flat_crit_chance != 0.0 {
                         sup_hoc_crit_flat_pct = sup_hoc_crit_flat_pct + se.flat_crit_chance
                     }
-                    if sebbuild.poe_gems.excludes_spirit_reservation(se.name)
+                    if se.refuses_spirit_skills
                         && sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) is .Some(host) {
                         if world.gems.skills[host.to_u64()].base_spirit > 0.0 { continue }
                     }
@@ -5876,6 +5827,7 @@ pub struct StepCtx {
     pub has_volatility: bool,
     pub has_shadow_assault: bool,
     pub has_blade_of_night: bool = false,
+    pub dw_ambush_mult: f64 = 0.0,
     pub sa_shade_rat: f64,
     pub sa_shade_limit: i32,
     pub sa_double_final: bool,
@@ -6064,6 +6016,7 @@ priv fn eval_step_with_ctx(
         }
     }
     dyn_st.self_low_life = st.self_low_life
+    dyn_st.not_low_mana = st.not_low_mana
     dyn_st.target_ailments = st.target_ailments
     dyn_st.is_ambush = is_ambush && ctx.tpl.is_attack
     if t < st.util.br_recent_until {
@@ -6159,17 +6112,16 @@ priv fn eval_step_with_ctx(
     // Blade_of_Night.txt:49–100,486–492. Ambushing replaces the
     // normal strike speed. Resolve both reduced hits before mitigation.
     let blade_ambush = ctx.has_blade_of_night && dyn_st.is_ambush
+    let both_ambush = dyn_st.is_ambush && ctx.tpl.is_dual_wield && ctx.dw_ambush_mult > 0.0
     let exploits = ctx.exploit_more > 0.0 && arm_broken
     let clash = clash_mult(ctx, st)
     let paced = if uses.cadence_uses > 0i32 { std.num.min(uses.cadence_max, st.cadence.recent(t)) } else { 0i32 }
-    let hb = if blade_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
+    let hb = if blade_ambush || both_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
         let boosted = ctx.tpl.clone()
-        if blade_ambush {
-            boosted.base_more_as = boosted.base_more_as * 1.40
-            if boosted.is_dual_wield {
-                boosted.dw_as_mult = 1.0
-                boosted.base_global_more = boosted.base_global_more * 0.65
-            }
+        if blade_ambush { boosted.base_more_as = boosted.base_more_as * 1.40 }
+        if both_ambush {
+            boosted.dw_as_mult = 1.0
+            boosted.base_global_more = boosted.base_global_more * ctx.dw_ambush_mult
         }
         if combo > 0i32 {
             boosted.base_global_more = boosted.base_global_more * (1.0 + uses.culmination_pct.to_f64() * combo.to_f64() / 100.0)
@@ -6196,7 +6148,7 @@ priv fn eval_step_with_ctx(
 
     // Shadow Assault combo/shades & Crescendo `double_final` are now computed natively
     // by `poe_sim_timeline/driver.blood` via `tl_cfg.sa_enabled` / `tl_cfg.sa_double_final`.
-    let n_hits: i32 = if blade_ambush && ctx.tpl.is_dual_wield { 2i32 } else { 1i32 }
+    let n_hits: i32 = if both_ambush { 2i32 } else { 1i32 }
     let seq_strikes: i32 = if ctx.has_shadow_assault { 2i32 } else { 1i32 }
     // Worldcutter Blood Ground / Sandstorm are modeled as real timeline secondary events
     // via `UtilitySkillState.wc_blood_ground_dps` / `wc_sandstorm_hit_dmg` (no flat 1.25x hack).
@@ -7655,7 +7607,7 @@ priv fn run_template_timeline_impl(
         ([1.0, 1.0, 1.0, 1.0], 0i32)
     }
     let dw_hits_eff: f64 = if tpl.is_dual_wield && !has_shadow_assault {
-        effective_dw_hits_per_swing(sk_spec)
+        sk_spec.dw_hits_per_swing
     } else {
         1.0
     }
@@ -7749,6 +7701,7 @@ priv fn run_template_timeline_impl(
         has_volatility: rflags.has_volatility,
         has_shadow_assault: has_shadow_assault,
         has_blade_of_night: has_blade_of_night,
+        dw_ambush_mult: sk_spec.dw_ambush_mult,
         sa_shade_rat: sa_shade_rat,
         sa_shade_limit: sa_shade_limit,
         sa_double_final: sup_meta.double_final,
@@ -8145,6 +8098,7 @@ priv fn run_template_timeline_impl(
         clear_target_life: std.f64.max(100.0, pack_hp),
         boss_reposition_interval_s: if is_boss { 6.0 } else { 0.0 },
         boss_reposition_dur_s: 0.35,
+        dodge_interval_s: if is_boss { 0.0 } else { 6.0 },
         is_attack: tpl.is_attack,
         inevitable_crit_dmg_mult: tpl.inevitable_crit_dmg_mult,
         hit_life_leech_persist_at_full_life: tpl.is_attack && sup_meta.life_leech_persist_at_full_life,
@@ -8769,10 +8723,10 @@ priv fn build_engage_own_metrics(
     let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eng_eq, sups.view_of(), enemy, opts)
     let hb = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, sebbuild.poe_sim_hit.HitDynState.default())
     // Priority-1 `Engage.txt`: while Dual Wielding, both weapons hit separately at 35% less damage
-    // (0.65x per hit via `effective_dw_dmg_mult` * 2 hits = 1.30x total per cast).
+    // (0.65x per hit via `dw_dmg_mult` * 2 hits = 1.30x total per cast).
     // `utilities.blood` applies `engage_own_avg_hit` and `engage_own_stun_buildup` once per cast.
     let eng_dw_hits: f64 = if eng_ws_stats.is_dual_wield {
-        effective_dw_hits_per_swing(sk_spec)
+        sk_spec.dw_hits_per_swing
     } else {
         1.0
     }
@@ -9027,7 +8981,8 @@ priv fn populate_utility_own_hits(
                     sk_ad, 0.70, sk_mana_fb, false, true, 0.0,
                 )
                 rf.skewer_impale = linked_impale(sk_eq, ws_stats, sk_info.physical)
-                rf.skewer_own_hit_dmg = sk_info.total_post_mit
+                let hits = if ws_stats.is_dual_wield { 2.0 } else { 1.0 }
+                rf.skewer_own_hit_dmg = sk_info.total_post_mit * hits
                 rf.skewer_hit_chance = sk_info.hit_chance
                 rf.skewer_own_attack_time_s = sk_info.attack_time_s
                 rf.skewer_own_mana_cost = sk_info.mana_cost
@@ -9036,13 +8991,13 @@ priv fn populate_utility_own_hits(
                 rf.skewer_crit_chance = sk_info.crit_chance
                 rf.skewer_crit_mult = sk_info.crit_mult
                 rf.skewer_inevitable_crit_mult = sk_info.inevitable_crit_mult
-                rf.skewer_post_phys = sk_info.post_mit_phys
+                rf.skewer_post_phys = sk_info.post_mit_phys * hits
                 rf.skewer_life_leech_pct = sk_info.life_leech_pct
                 rf.skewer_life_leech_persist_at_full_life = sk_info.life_leech_persist_at_full_life
                 rf.skewer_mana_leech_pct = sk_info.mana_leech_pct
-                rf.skewer_life_leech_elig_override = sk_info.life_leech_elig_override
+                rf.skewer_life_leech_elig_override = sk_info.life_leech_elig_override * hits
                 rf.skewer_stun_buildup_mult = sk_info.stun_buildup_mult
-                rf.skewer_chaos_dmg = sk_info.post_mit_chaos
+                rf.skewer_chaos_dmg = sk_info.post_mit_chaos * hits
                 rf.skewer_ab_chaos_pct = sk_info.ab_chaos_pct
                 rf.skewer_ab_mult = sk_info.ab_mult
             },

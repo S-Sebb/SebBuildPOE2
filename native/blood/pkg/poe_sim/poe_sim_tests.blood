@@ -332,8 +332,6 @@ test "W8-17 wires SkillSpec helpers, hydrate preserves asc fields, and assume_su
         sp.clear_delivery = "sequential_chain"
         sp.chain_splash_mult = 1.4
         sp.base_pack_mult = 3.2
-        assert effective_dw_hits_per_swing(sp) == 2.0
-        assert effective_dw_as_mult(sp) == 0.75
         let (combo, clen) = effective_dw_combo_hits(sp)
         assert clen == 3i32
         assert combo[0u64] == 1.0 && combo[1u64] == 2.0 && combo[2u64] == 2.0
@@ -2494,6 +2492,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
         [], en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
     blade.has_blade_of_night = true
+    blade.dw_ambush_mult = world.gems.skills[blade_id.to_u64()].dw_ambush_mult
     let normal_blade = eval_step_with_ctx(blade, tl_st0, 1.0, false)
     let ambush_blade = eval_step_with_ctx(blade, tl_st0, 1.0, true)
     assert normal_blade.n_hits == 1i32 && ambush_blade.n_hits == 2i32
@@ -5011,8 +5010,8 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
         enabled: true, weapon_sets_mask: 1u8, role: "utility",
     }
     let (eng_spec, _, _) = resolve_skill_and_supports(world, eng_eq, true)
-    assert std.f64.abs(effective_dw_dmg_mult(eng_spec) - 0.65) < 1e-9
-    assert std.f64.abs(effective_dw_hits_per_swing(eng_spec) - 2.0) < 1e-9
+    assert std.f64.abs(eng_spec.dw_dmg_mult - 0.65) < 1e-9
+    assert std.f64.abs(eng_spec.dw_hits_per_swing - 2.0) < 1e-9
     let st_eng_dw = mk_test_state_w14b(90i32)
     st_eng_dw.class_name = "Duelist"
     st_eng_dw.ascendancy = "Master at Arms"

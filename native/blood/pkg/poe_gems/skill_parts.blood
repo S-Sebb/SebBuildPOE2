@@ -1,17 +1,56 @@
-// What the game's skill tables say about the first damaging part of each attack.
+// What the game's skill tables say about the main damaging part of each attack.
+// Card wording changes between patches ("separately" came to Perforate in 1.0.1),
+// so the number of hits never depends on it.
 namespace sebbuild.poe_gems
 
-/// Whether that part deals Area Damage, by normalised skill name. An "AoE" tag alone does
-/// not say so: Eviscerate's Strikes and Herald of Thunder's Bolts are not Area Damage.
-fn load_area_damage(poe2db_dir: str) -> Map<str, bool> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
-    let out = Map.new<str, bool>()
+struct SkillParts {
+    // An "AoE" tag alone does not say so: Eviscerate's Strikes and Herald of
+    // Thunder's Bolts are not Area Damage.
+    area_damage: bool = false,
+    // While Dual Wielding.
+    dw_hits: f64 = 1.0,
+    dw_speed: f64 = 1.0,
+    dw_damage: f64 = 1.0,
+    dw_steps: i32 = 1i32,
+    dw_ambush: f64 = 0.0,
+}
+
+fn more_of(c: std.json.Cursor, key: str) -> f64 fails { std.json.Bad } { 1.0 + (c.opt_f64(key)? ?? 0.0) / 100.0 }
+
+fn read_skill_parts(mut parts: std.json.Cursor) -> Option<SkillParts> fails { std.json.Bad } {
+    let .Some(main) = parts.next_elem()? else { return .None }
+    let out = SkillParts {
+        area_damage: main.bool_or("area_damage", false)?,
+        dw_hits: (if main.bool_or("both_weapons_hit", false)? { 2.0 } else { 1.0 }) + (main.opt_f64("dual_wield_extra_hits")? ?? 0.0),
+        dw_speed: more_of(main, "dual_wield_speed")?,
+        dw_damage: more_of(main, "dual_wield_damage")?,
+    }
+    if main.opt_f64("ambush_dual_wield_damage")? is .Some(_) { out.dw_ambush = more_of(main, "ambush_dual_wield_damage")? }
+    let steps = main.str_or("both_weapons_steps", "")?
+    let final_strike = false
+    while parts.next_elem()? is .Some(p) {
+        let name = p.str_or("part", "")?
+        let both = p.bool_or("both_weapons_hit", false)?
+        if name == "Final Strike" && both { final_strike = true }
+        if name == "Ambushing" && both { out.dw_ambush = more_of(p, "dual_wield_damage")? }
+    }
+    // Every such combo has three strikes.
+    if !steps.is_empty() {
+        out.dw_steps = (if steps.contains("1") { 200i32 } else { 100i32 })
+            + (if steps.contains("2") { 20i32 } else { 10i32 })
+            + (if steps.contains("3") || final_strike { 2i32 } else { 1i32 })
+    }
+    .Some(out)
+}
+
+/// By normalised skill name.
+fn load_skill_parts(poe2db_dir: str) -> Map<str, SkillParts> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let out = Map.new<str, SkillParts>()
     let raw = std.sys.Fs.read(std.path.join(poe2db_dir, "skill_parts_1.0.json"))?
     let skills = std.json.Cursor.new(raw.view_of()).field("skills")?
     while skills.next_field()? is .Some(s) {
-        let parts = s.value
-        if parts.next_elem()? is .Some(first) {
-            out.insert(sebbuild.poe_types.norm_key(s.key_str()?), first.bool_or("area_damage", false)?)
-        }
+        let c = s.value
+        if read_skill_parts(mut c)? is .Some(p) { out.insert(sebbuild.poe_types.norm_key(s.key_str()?), p) }
     }
     out
 }

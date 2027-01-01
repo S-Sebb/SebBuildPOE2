@@ -328,7 +328,11 @@ pub struct SkillSpec {
     pub levels: Vec<SkillLevelRow>,
     pub dw_hits_per_swing: f64 = 1.0,
     pub dw_as_mult: f64 = 1.0,
+    pub dw_dmg_mult: f64 = 1.0,
+    // Hits per strike of a combo, as digits: 122 is one hit, then two and two.
     pub dw_combo_hits: i32 = 1i32,
+    // Ambushing with both weapons at once: the damage of each hit. 0 means one weapon.
+    pub dw_ambush_mult: f64 = 0.0,
     pub attack_time_override_s: f64 = 0.0,
     pub additional_attack_time_s: f64 = 0.0,
     pub max_stages: i32 = 0i32,
@@ -358,6 +362,8 @@ pub struct SupportEffect {
     pub is_lineage: bool,
     pub obtainable_in_101: bool,
     pub sim_modeled: bool,
+    // The card says "Cannot Support Skills which reserve Spirit".
+    pub refuses_spirit_skills: bool = false,
     pub family_ids: [u16; 2],
     pub family_count: u8,
     pub more_damage: f64,
