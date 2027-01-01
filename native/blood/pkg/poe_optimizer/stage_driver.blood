@@ -717,6 +717,9 @@ fn run_skills_and_spirit_phase(
         }
     }
 
+    // Rebuild a blocked utility from an unlinked baseline before greedy filling.
+    evals = evals + probe_unlinked_secondaries(world, spec, stage, mut cur_st, mut cur_res)
+
     // 1e. Full-mode secondary supports, lineage rebalance & utility competition.
     if !is_fast {
         let (st_sec, res_sec) = sebbuild.poe_opt_skills_spirit.optimize_secondary_skill_supports(
@@ -11522,6 +11525,199 @@ priv fn run_ehp_floor_recovery_pass(
     (cur_st, cur_res, changed, evals)
 }
 
+// Greedy single swaps cannot escape stacked usage conditions when
+// removing either one still leaves the generator unable to start.
+fn probe_unlinked_secondaries(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    mut st: sebbuild.poe_types.BuildState,
+    mut res: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let n = 0u64
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i].clone()
+        if !eq.enabled || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill
+            || !sebbuild.poe_opt_skills_spirit.is_secondary_role(eq.role) { continue }
+        let gated = for name in eq.supports.view_of() {
+            let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+            let m = world.gems.support_mech[id.to_u64()]
+            if m.zerphi_glory_req > 0.0 || m.cooldown_s > 0.0 || m.unusable_until_moved_m > 0.0
+                || m.req_stationary_s > 0.0 { break true }
+        } else { false }
+        if !gated { continue }
+        let cand = st.clone()
+        cand.skills[i].supports = []
+        cand.skills[i].support_ids = []
+        let trial = eval_state(world, spec, stage, cand)
+        n = n + 1u64
+        if discrete_keep_gates(stage, st, res, cand, trial)
+            && is_strictly_better_for_stage(cand, trial, st, res, stage, 1e-7) {
+            st = cand
+            res = trial
+            // Rebuild the old group one link at a time. A conditional link
+            // may still win if the actual rotation pays its activation cost.
+            let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+            for name in eq.supports.view_of() {
+                let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+                let linked = st.clone()
+                linked.skills[i] = sebbuild.poe_opt_skills_spirit.eq_with_added_support(st.skills[i], id, name)
+                if !sebbuild.poe_gems.validate_support_group(world.gems, host, linked.skills[i].support_ids.view_of()).ok { continue }
+                let score = eval_state(world, spec, stage, linked)
+                n = n + 1u64
+                if discrete_keep_gates(stage, st, res, linked, score)
+                    && is_strictly_better_for_stage(linked, score, st, res, stage, 1e-7) {
+                    st = linked
+                    res = score
+                }
+            }
+        }
+    }
+    n
+}
+
+priv fn keeps_utility_recovery(after: sebbuild.poe_types.TimelineReport, before: sebbuild.poe_types.TimelineReport) -> bool {
+    after.min_life_pct >= before.min_life_pct && after.min_mana_pct >= before.min_mana_pct
+        && after.oom_events <= before.oom_events && after.frenzy_wait_s <= before.frenzy_wait_s
+        && after.blind_uptime >= before.blind_uptime && after.freeze_uptime >= before.freeze_uptime
+}
+
+// A weapon-set flip or a support replacement can strand previously useful
+// skills. Re-evaluate removal on the actual rotation before certification.
+// Preserve travel, granted and triggered skills, active passive dependencies,
+// and benefits that the scalar objective may cap or round away.
+fn trim_redundant_secondary_skills(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    mut st: sebbuild.poe_types.BuildState,
+    mut res: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let slots_before = sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of())
+    let evals = probe_unlinked_secondaries(world, spec, stage, mut st, mut res)
+    if !res.legal { return evals }
+    let required = collect_skill_only_asc_required_skills(world.raw_tree)
+    let i = st.skills.len()
+    while i > 0u64 {
+        i = i - 1u64
+        let eq = st.skills[i].clone()
+        if !eq.enabled || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill
+            || !sebbuild.poe_opt_skills_spirit.is_secondary_role(eq.role)
+            || eq.granted_by_item || eq.granted_by_asc || !eq.triggered_by.is_empty() { continue }
+        let .Some(sid) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+        let sk = world.gems.skills[sid.to_u64()]
+        if sk.is_triggered || sk.is_travel || eq.role == "travel" || sk.is_meta { continue }
+        // Ghost_Dance.txt:15-19, Time_of_Need.txt:67-85, Vitality_I.txt:82.
+        // Defensive recovery can matter between hits even when the simulated
+        // player never loses life. Preserve those independent recovery paths.
+        if eq.name == "Ghost Dance" || eq.name == "Time of Need"
+            || eq.supports.contains("Vitality I") || eq.supports.contains("Vitality II") { continue }
+        let dependent = for other in st.skills.view_of() {
+            if other.enabled && other.triggered_by == eq.name { break true }
+        } else { false }
+        if dependent { continue }
+        // First test dropping the whole group. If it contributes, test its
+        // individual links back to front so remaining indices stay stable.
+        let j = eq.supports.len() + 1u64
+        while j > 0u64 {
+            j = j - 1u64
+            let group = j == eq.supports.len()
+            let cand = st.clone()
+            if group {
+                cand.skills = []
+                for k in 0u64..st.skills.len() {
+                    if k != i { cand.skills.push(st.skills[k].clone()) }
+                }
+                if sebbuild.poe_opt_skills_spirit.dead_asc_node_count(st.asc_nodes.view_of(), cand.skills.view_of(), required.view_of())
+                    > sebbuild.poe_opt_skills_spirit.dead_asc_node_count(st.asc_nodes.view_of(), st.skills.view_of(), required.view_of()) { continue }
+            } else {
+                // Keep persistent links with benefits outside the sampled fights.
+                if sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk) { break }
+                cand.skills[i] = sebbuild.poe_opt_skills_spirit.eq_without_support(st.skills[i], j)
+                let ids = sync_skill_support_ids(world.gems, cand.skills[i].supports.view_of())
+                if !sebbuild.poe_gems.validate_support_group(world.gems, sid, ids.view_of()).ok { continue }
+                cand.skills[i].support_ids = ids
+            }
+            let trial = eval_state(world, spec, stage, cand)
+            evals = evals + 1u64
+            if !discrete_keep_gates(stage, st, res, cand, trial)
+                || trial.objective < res.objective || trial.boss_dps < res.boss_dps
+                || trial.clear_dps < res.clear_dps || trial.exp_clear_dps < res.exp_clear_dps
+                || trial.sim_ehp_ws1 < res.sim_ehp_ws1 || trial.sim_ehp_ws2 < res.sim_ehp_ws2
+                || trial.item_rarity_pct < res.item_rarity_pct || trial.move_speed_pct < res.move_speed_pct
+                || trial.fun_criteria_met < res.fun_criteria_met || trial.fun_score < res.fun_score
+                || trial.boss_oom_events > res.boss_oom_events || trial.clear_oom_events > res.clear_oom_events
+                || trial.total_cost_div > res.total_cost_div
+                || trial.def_ws1 != res.def_ws1 || trial.def_ws2 != res.def_ws2
+                || !keeps_utility_recovery(trial.boss_timeline, res.boss_timeline)
+                || !keeps_utility_recovery(trial.clear_timeline, res.clear_timeline)
+                || !keeps_utility_recovery(trial.exp_timeline, res.exp_timeline) { continue }
+            let before = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, build_dead_arch_flags_for_state(world, spec, st))
+            let after = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, build_dead_arch_flags_for_state(world, spec, cand))
+            if count_locked_dead_passives(bundle, after, cand, st) > count_locked_dead_passives(bundle, before, st, st) { continue }
+            st = cand
+            res = trial
+            if group { break }
+        }
+    }
+    // Revisit both shared-primary bindings and the newly available slots.
+    // The original mask may only have won by hiding a now-removed utility.
+    if sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) < slots_before {
+        if st.primary_clear_skill == st.primary_boss_skill {
+            for k in 0u64..st.skills.len() {
+                if !st.skills[k].enabled || st.skills[k].name != st.primary_boss_skill || st.skills[k].weapon_sets_mask == 3u8 { continue }
+                let both = st.clone()
+                both.skills[k].weapon_sets_mask = 3u8
+                let score = eval_state(world, spec, stage, both)
+                evals = evals + 1u64
+                if discrete_keep_gates(stage, st, res, both, score)
+                    && is_strictly_better_for_stage(both, score, st, res, stage, 1e-7) {
+                    st = both
+                    res = score
+                }
+                break
+            }
+        }
+        let snap = build_eval_snapshot(world, spec, stage, st, res)
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+        let (alt, alt_res) = sebbuild.poe_opt_skills_spirit.post_spirit_util_competition(
+            st, stage, world.gems, ctx, { s =>
+                evals = evals + 1u64
+                eval_state(world, spec, stage, s)
+            },
+        )
+        if discrete_keep_gates(stage, st, res, alt, alt_res) && is_strictly_better_for_stage(alt, alt_res, st, res, stage, 1e-7) {
+            st = alt
+            res = alt_res
+        }
+        let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, res, false)
+        if sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) < sp.skill_slots_max {
+            let best = st.clone()
+            let best_r = res.clone()
+            for id in sp.pool_skill_ids.view_of() {
+                let sk = world.gems.skills[id.to_u64()]
+                if sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+                for mask in [3u8, 1u8, 2u8] {
+                    let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp) else { continue }
+                    let trial = st.clone()
+                    trial.skills.push(eq)
+                    let score = eval_state(world, spec, stage, trial)
+                    evals = evals + 1u64
+                    if discrete_keep_gates(stage, st, res, trial, score) && is_strictly_better_for_stage(trial, score, best, best_r, stage, 1e-7) {
+                        best = trial
+                        best_r = score
+                    }
+                }
+            }
+            st = best
+            res = best_r
+        }
+    }
+    evals
+}
+
 /// Canonicalize an accepted Phase 7 move (finalize items, reconcile travel attrs,
 /// prune orphaned jewels, revalidate skills, reconcile free ascendancy grants,
 /// and repair zero-attr margin) so clean convergence leaves post-Phase-7 checks as NO-OPs.
@@ -12079,6 +12275,7 @@ priv fn optimize_stage_from_seed(
         total_evals = total_evals + travel_evals
         opt_discrete_evals = opt_discrete_evals + travel_evals
     }
+    total_evals = total_evals + trim_redundant_secondary_skills(world, bundle, kw_table, spec, stage, mut cur_st, mut cur_res)
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take_pre_p7 = match (best_legal_st.clone(), best_legal_res.clone()) {
             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
@@ -12332,6 +12529,7 @@ priv fn optimize_stage_from_seed(
                     let (fn_st, fn_res, fn_ev, fn_warns) = canonicalize_phase7_state(
                         world, bundle, spec, stage, cfg, prev_opt, st_dp, res_dp,
                     )
+                    total_evals = total_evals + trim_redundant_secondary_skills(world, bundle, kw_table, spec, stage, mut fn_st, mut fn_res)
                     total_evals = total_evals + fn_ev
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)

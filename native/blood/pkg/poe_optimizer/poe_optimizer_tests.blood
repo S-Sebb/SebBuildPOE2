@@ -5542,3 +5542,30 @@ test "MAA shared Eviscerate and Engage use two paid slots and sustain both roles
         }
     }
 }
+
+
+test "secondary replay recovers an unlinked Frenzy generator and keeps beneficial links" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[9u64].state.clone()
+        // supports_1.0.1.json:21315-21349,44745-44761. Both conditions
+        // apply, so the generator cannot open with an empty Glory pool.
+        st.primary_clear_skill = "Eviscerate"
+        st.primary_boss_skill = "Eviscerate"
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", role: "both", weapon_sets_mask: 3u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Engage", role: "utility", weapon_sets_mask: 4u8, gem_lv: 16i32,
+                supports: ["Rapid Attacks II", "Hit and Run", "Zerphi's Infamy"] },
+        ]
+        let score = eval_state(world, spec, stage, st)
+        assert !score.boss_timeline.eviscerate_sustained
+        let _ = probe_unlinked_secondaries(world, spec, stage, mut st, mut score)
+        assert score.legal && score.boss_timeline.eviscerate_sustained
+        assert score.boss_timeline.frenzy_wait_s == 0.0
+        assert st.skills[1u64].supports.contains("Rapid Attacks II")
+    }
+}
