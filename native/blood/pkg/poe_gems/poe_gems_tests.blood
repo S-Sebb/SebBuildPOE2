@@ -1,7 +1,7 @@
 // Comprehensive integration and unit tests for sebbuild.poe_gems.
 // Loads real data/poe2db_1.0/ and verifies:
 //   - 662 supports, 90 Lineage, 88 obtainable Lineage, 11 DNT excluded
-//   - 129 active/spirit/meta skills with level tables, skill types, and Supported By bitsets
+//   - 130 active/spirit/meta skills with level tables, skill types, and Supported By bitsets
 //   - W06 Bug #1: reservation_multiplier_pct defaults to 100 when omitted/null
 //   - W14 Bug #1: support_additional_fissures_damage_+%_final routes to global more_damage
 //   - Exact unit conversions (ms->s, per_min->per_s, dm->m, permyriad->pct)
@@ -717,7 +717,8 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
     }
 
     // Any Martial Weapon (including multi-line Requires:)
-    for name in ["Herald of Ash", "Herald of Blood", "Herald of Chayula", "Herald of Ice", "Herald of Thunder", "Wind Dancer", "Void Illusion"] {
+    // https://poe2db.tw/us/Herald_of_Plague (1.0.1) requires Any Martial Weapon.
+    for name in ["Herald of Ash", "Herald of Blood", "Herald of Chayula", "Herald of Ice", "Herald of Plague", "Herald of Thunder", "Wind Dancer", "Void Illusion"] {
         let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
         assert sk.weapon_class_mask == wc_martial
         assert !sk.requires_dual_wield
@@ -734,7 +735,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 60u64
+    assert restricted_count == 61u64
     assert dw_count == 2u64
 } }
 
