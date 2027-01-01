@@ -502,7 +502,7 @@ pub struct SkillHitTemplate {
     pub retained: [f64; 5],
     pub has_conv: bool,
 
-    // Gain-as-extra matrix [dst*5 + src] (pre-redirected for Embitter / ele_to_chaos_100)
+    // Gain-as-extra matrix [dst*5 + src] (pre-redirected for Embitter)
     pub gain_from_type: [f64; 25],
     pub gain_all: [f64; 5],
     pub has_gft: bool,
@@ -1145,11 +1145,12 @@ pub fn effective_gem_lv(
     effective_gem_lv_with_supports(ws_stats, skill, eq, [], TemplateBuildOptions.default())
 }
 
-// Redirect gain-as-extra matrix `dst*5 + src` for Embitter (all->Cold) and Original Sin (ele->Chaos).
+// Redirect gain-as-extra matrix `dst*5 + src` for Embitter (all->Cold).
+// Original Sin does not touch it: gains happen in the same step as its conversion
+// (Keywords.txt, Damage Conversion and Damage Gained as extra X), so gained damage keeps its type.
 priv fn redirect_gft_matrix(
     gft_in: [f64; 25],
     embitter: bool,
-    ele_to_chaos_100: bool,
 ) -> ([f64; 25], bool) {
     let g: [f64; 25] = [0.0; 25]
     for i in 0u64..25u64 {
@@ -1167,19 +1168,6 @@ priv fn redirect_gft_matrix(
                 g[DT_FIRE * 5u64 + s] = 0.0
                 g[DT_LIGHT * 5u64 + s] = 0.0
                 g[DT_CHAOS * 5u64 + s] = 0.0
-            }
-        }
-    }
-    if ele_to_chaos_100 {
-        for s in 0u64..5u64 {
-            let mv_e: f64 = g[DT_FIRE * 5u64 + s]
-                + g[DT_COLD * 5u64 + s]
-                + g[DT_LIGHT * 5u64 + s]
-            if mv_e > 0.0 {
-                g[DT_CHAOS * 5u64 + s] = g[DT_CHAOS * 5u64 + s] + mv_e
-                g[DT_FIRE * 5u64 + s] = 0.0
-                g[DT_COLD * 5u64 + s] = 0.0
-                g[DT_LIGHT * 5u64 + s] = 0.0
             }
         }
     }
@@ -1795,7 +1783,7 @@ pub fn build_skill_hit_template_with_opts(
         raw_gft[DT_LIGHT * 5u64 + es] = raw_gft[DT_LIGHT * 5u64 + es] + el_ele
         raw_gft[DT_CHAOS * 5u64 + es] = raw_gft[DT_CHAOS * 5u64 + es] + ech_ele
     }
-    let (gain_from_type, has_gft) = redirect_gft_matrix(raw_gft, opts.embitter, ele_to_chaos)
+    let (gain_from_type, has_gft) = redirect_gft_matrix(raw_gft, opts.embitter)
 
     // Gain-from-all vector [Phys, Fire, Cold, Light, Chaos].
     let ga_p: f64 = (sb.get(sebbuild.poe_types.STAT_EXTRA_PHYS) + sup_ga_p_pct + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS) } else { 0.0 })) / 100.0
@@ -1809,12 +1797,6 @@ pub fn build_skill_hit_template_with_opts(
         ga_f = 0.0
         ga_l = 0.0
         ga_ch = 0.0
-    }
-    if ele_to_chaos {
-        ga_ch = ga_ch + ga_f + ga_c + ga_l
-        ga_f = 0.0
-        ga_c = 0.0
-        ga_l = 0.0
     }
     let gain_all: [f64; 5] = [ga_p, ga_f, ga_c, ga_l, ga_ch]
     let has_any_ga: bool = ga_p > 0.0 || ga_f > 0.0 || ga_c > 0.0 || ga_l > 0.0 || ga_ch > 0.0
@@ -2309,7 +2291,7 @@ pub fn build_skill_hit_template_with_opts(
         has_conv: if has_conv { 1i32 } else { 0i32 },
         has_gft: if has_gft { 1i32 } else { 0i32 },
         has_any_ga: if has_any_ga { 1i32 } else { 0i32 },
-        allow_trinity: if opts.trinity_more_per_30 > 0.0 && !ele_to_chaos && !sup_no_ele_dmg { 1i32 } else { 0i32 },
+        allow_trinity: if opts.trinity_more_per_30 > 0.0 && !sup_no_ele_dmg { 1i32 } else { 0i32 },
         has_eshs_prowess: if opts.has_eshs_prowess { 1i32 } else { 0i32 },
         phys_hits_lucky: if opts.phys_hits_lucky { 1i32 } else { 0i32 },
         lk_idxs_mask: 0i32,

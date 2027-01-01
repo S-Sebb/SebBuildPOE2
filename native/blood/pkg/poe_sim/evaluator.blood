@@ -6707,20 +6707,15 @@ priv fn build_herald_config_with_tpl_dmg(
 ) -> sebbuild.poe_sim_timeline.HeraldConfig {
     let hc = sebbuild.poe_sim_timeline.HeraldConfig.empty()
     // Herald of Ice is clear/expedition only.
-    // Under Original Sin (`ele_to_chaos_100`), elemental damage converts to chaos so cold shatter is 0.
     hc.has_hoi = rf.has_hoi && !is_boss
     if hc.has_hoi {
         if has_ind_hoi {
             hc.hoi_cold_dmg = hoi_ind_cold
             hc.hoi_total_dmg = hoi_ind_total
         } else {
-            let cold_dmg: f64 = if tpl.ele_to_chaos_100 { 0.0 } else { std.f64.max(0.0, base_hb.post_mit[2u64] * 1.15) }
+            let cold_dmg: f64 = std.f64.max(0.0, base_hb.post_mit[2u64] * 1.15)
             hc.hoi_cold_dmg = cold_dmg
-            hc.hoi_total_dmg = if tpl.ele_to_chaos_100 {
-                std.f64.max(0.0, base_hb.post_mit[4u64] * 0.55)
-            } else {
-                std.f64.max(cold_dmg, base_hb.total_post_mit * 0.55)
-            }
+            hc.hoi_total_dmg = std.f64.max(cold_dmg, base_hb.total_post_mit * 0.55)
         }
     }
     hc.has_hot = rf.has_hot && !is_boss
@@ -6734,7 +6729,7 @@ priv fn build_herald_config_with_tpl_dmg(
             hc.hot_light_dmg = hot_ind_light
             hc.hot_total_dmg = hot_ind_total
         } else {
-            hc.hot_light_dmg = if tpl.ele_to_chaos_100 { 0.0 } else { std.f64.max(0.0, base_hb.post_mit[3u64] * 0.90) }
+            hc.hot_light_dmg = std.f64.max(0.0, base_hb.post_mit[3u64] * 0.90)
             hc.hot_total_dmg = std.f64.max(hc.hot_light_dmg, base_hb.total_post_mit * 0.40)
         }
     }
@@ -6910,28 +6905,18 @@ priv fn populate_hoc_scaling_config(
         1.0 + (hoc_shared_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_LIGHT) + hoc_ele_inc_common) / 100.0,
     )
     if hc.hoc_aof {
-        // Under Avatar of Fire, non-Fire converts at 0.75x inside `heralds.blood` while extra Fire
-        // stays at 1.0x (divide out `conv_factor` so `fire_extra * hm_shared` does not double-scale).
-        let conv_factor: f64 = 1.0 + (extra_c_pct + extra_l_pct + extra_ch_pct) / 100.0
-        hc.hoc_hm_core = hc.hoc_hm_core * conv_factor
+        // Under Avatar of Fire, the base converts at 0.75x inside `heralds.blood` while extra Fire
+        // stays at 1.0x. Other gained types are not converted, and only Fire can be dealt.
         hc.hoc_extra_chaos = 0.0
-        hc.hoc_extra_fire_pct = extra_f_pct / conv_factor
+        hc.hoc_extra_fire_pct = extra_f_pct
         hc.hoc_extra_cold_pct = 0.0
         hc.hoc_extra_light_pct = 0.0
         hc.hoc_fire_scale_mult = hoc_fire_scale
         hc.hoc_cold_scale_mult = 0.0
         hc.hoc_light_scale_mult = 0.0
-    } else if hc.hoc_ele_to_chaos_100 {
-        // Original Sin: all elemental damage converts 100% to Chaos and scales with Chaos.
-        hc.hoc_extra_chaos = (extra_ch_pct + extra_f_pct + extra_c_pct + extra_l_pct) / 100.0
-        hc.hoc_extra_fire_pct = 0.0
-        hc.hoc_extra_cold_pct = 0.0
-        hc.hoc_extra_light_pct = 0.0
-        hc.hoc_fire_scale_mult = 0.0
-        hc.hoc_cold_scale_mult = 0.0
-        hc.hoc_light_scale_mult = 0.0
     } else {
-        // Separate Chaos vs elemental scaling & mitigation (never fold ele into Chaos!).
+        // Separate Chaos vs elemental scaling & mitigation (never fold ele into Chaos, also not
+        // under Original Sin: gained damage is not converted).
         hc.hoc_extra_chaos = extra_ch_pct / 100.0
         hc.hoc_extra_fire_pct = extra_f_pct
         hc.hoc_extra_cold_pct = extra_c_pct
@@ -7107,9 +7092,7 @@ priv fn build_independent_herald_hit(
     h_tpl.core_inp.hit_chance = 1.0
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
     let hb = sebbuild.poe_sim_hit.evaluate_template_hit(h_tpl, dyn_st)
-    let eff_elem: f64 = if primary_tpl.ele_to_chaos_100 {
-        0.0
-    } else if is_cold {
+    let eff_elem: f64 = if is_cold {
         std.f64.max(0.0, hb.post_mit[2u64])
     } else {
         std.f64.max(0.0, hb.post_mit[3u64])

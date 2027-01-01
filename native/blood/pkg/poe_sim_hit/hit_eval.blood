@@ -435,12 +435,6 @@ priv fn evaluate_hit_with_medved_stacks(
         ga_l = 0.0
         ga_ch = 0.0
     }
-    if tpl.ele_to_chaos_100 {
-        ga_ch = ga_ch + ga_f + ga_c + ga_l
-        ga_f = 0.0
-        ga_c = 0.0
-        ga_l = 0.0
-    }
     let ga: [f64; 5] = [ga_p, ga_f, ga_c, ga_l, ga_ch]
     let any_ga: bool = ga_p > 0.0 || ga_f > 0.0 || ga_c > 0.0 || ga_l > 0.0 || ga_ch > 0.0
 

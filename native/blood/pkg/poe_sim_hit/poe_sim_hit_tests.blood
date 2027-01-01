@@ -307,6 +307,13 @@ test "original sin converts all elemental damage to chaos" {
     assert approx_eq(bh.pre_mit[DT_CHAOS], 300.0, 1e-9)
     // Original Sin zeroes enemy Chaos res in template
     assert approx_eq(bh.post_mit[DT_CHAOS], 300.0, 1e-9)
+
+    // Gained damage is not converted again (Keywords.txt, Damage Gained as extra X).
+    ws.stats.set(sebbuild.poe_types.STAT_EXTRA_COLD, 50.0)
+    let gained = evaluate_template_hit(build_skill_hit_template(ws, sk, eq, [], enemy), HitDynState.default())
+    assert approx_eq(gained.pre_mit[DT_CHAOS], 300.0, 1e-9)
+    assert approx_eq(gained.pre_mit[DT_COLD], 150.0, 1e-9)
+    assert approx_eq(gained.post_mit[DT_COLD], 37.5, 1e-9)
 }
 
 test "avatar of fire converts 75% non-fire to fire and zeroes non-fire" {

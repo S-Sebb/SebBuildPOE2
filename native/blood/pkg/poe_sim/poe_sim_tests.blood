@@ -4399,16 +4399,16 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         hc_bm.has_hoc = true
         populate_hoc_scaling_config(mut hc_bm, ws_hoc, rf_hoc, en_hoc, tpl_hoc, false, true, false, true)
         assert std.f64.abs(hc_bm.hoc_hi - 3.00) < 1e-6
-        // Original Sin converts all extra elemental to Chaos cleanly.
+        // Original Sin does not convert gained damage: each extra part keeps its type.
         let hc_os = sebbuild.poe_sim_timeline.HeraldConfig.empty()
         hc_os.has_hoc = true
         hc_os.hoc_ele_to_chaos_100 = true
         populate_hoc_scaling_config(mut hc_os, ws_hoc, rf_hoc, en_hoc, tpl_hoc, true, false, false, true)
-        assert std.f64.abs(hc_os.hoc_extra_chaos - 1.10) < 1e-6
-        assert hc_os.hoc_extra_fire_pct == 0.0
-        assert hc_os.hoc_extra_cold_pct == 0.0
-        assert hc_os.hoc_extra_light_pct == 0.0
-        // Avatar of Fire keeps extra Fire at 1.0x and converts non-Fire at 0.75x without double-scaling extra Fire.
+        assert std.f64.abs(hc_os.hoc_extra_chaos - 0.10) < 1e-6
+        assert std.f64.abs(hc_os.hoc_extra_fire_pct - 50.0) < 1e-6
+        assert std.f64.abs(hc_os.hoc_extra_cold_pct - 30.0) < 1e-6
+        assert std.f64.abs(hc_os.hoc_extra_light_pct - 20.0) < 1e-6
+        // Avatar of Fire converts the base at 0.75x, keeps extra Fire at 1.0x and deals no extra Cold.
         let hc_aof = sebbuild.poe_sim_timeline.HeraldConfig.empty()
         hc_aof.has_hoc = true
         hc_aof.hoc_aof = true
@@ -4423,8 +4423,8 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         let d_aof = sebbuild.poe_sim_timeline.herald_of_chayula_explosion_dmg(
             hc_aof, 100.0, sebbuild.poe_sim_timeline.HocContextFlags { archon_on: false, banner_on: false }, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0,
         )
-        // Expected: 0.75 * (100 + 40) + 50 = 155.0
-        assert std.f64.abs(d_aof - 155.0) < 1e-6
+        // Expected: 0.75 * 100 + 50 = 125.0
+        assert std.f64.abs(d_aof - 125.0) < 1e-6
 
         // 10. Siphon (15829) STAT_MANA_ON_KILL_PCT = 2.0 -> TimelineConfig.mana_on_kill_pct = 0.02.
         let st_siph = mk_test_state_w14b(90i32)
