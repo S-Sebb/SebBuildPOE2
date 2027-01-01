@@ -1628,6 +1628,21 @@ pub fn filter_skills_provenance_and_levels(
         out.primary_clear_skill = ""
         changed = true
     }
+    // Persist the same enabled role fallback used by the simulator. A missing
+    // primary name otherwise survives scoring but fails the exported audit.
+    for sk in kept.view_of() {
+        if !sk.enabled { continue }
+        if out.primary_boss_skill.is_empty() && (sk.role == "boss" || sk.role == "primary_boss")
+            && skill_allowed_and_not_banned_opt(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) {
+            out.primary_boss_skill = sk.name.clone()
+            changed = true
+        }
+        if out.primary_clear_skill.is_empty() && (sk.role == "clear" || sk.role == "primary_clear")
+            && skill_allowed_and_not_banned_opt(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) {
+            out.primary_clear_skill = sk.name.clone()
+            changed = true
+        }
+    }
     if changed {
         out.skills = kept
     }

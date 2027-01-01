@@ -4279,25 +4279,6 @@ fn compute_dead_archetype_passives(
     dead_count
 }
 
-fn is_candidate_objective_support(sup: sebbuild.poe_types.SupportEffect) -> bool {
-    sup.more_damage > 1.0 || sup.more_hit_damage > 1.0 || sup.more_ailment_damage > 1.0
-        || sup.more_attack_speed > 1.0 || sup.more_cast_speed > 1.0
-        || sup.more_crit_chance > 1.0 || sup.more_crit_damage > 1.0
-        || sup.more_aoe > 1.0 || sup.more_duration > 1.0
-        || sup.inc_damage > 0.0 || sup.inc_attack_speed > 0.0 || sup.inc_aoe > 0.0
-        || sup.flat_crit_chance > 0.0
-        || sup.more_area_dmg > 1.0 || sup.more_melee_dmg > 1.0
-        || sup.more_poison_mag > 1.0 || sup.more_bleed_mag > 1.0 || sup.more_ignite_mag > 1.0
-        || sup.more_ele_dmg > 1.0 || sup.more_phys_dmg > 1.0 || sup.more_chaos_dmg > 1.0
-        || sup.close_combat_max_more > 0.0 || sup.hit_and_run_more_speed > 0.0
-        || sup.crescendo_non_final_inc_as > 0.0 || sup.banner_glory_mult > 1.0
-        || sup.remnant_extra_chance > 0.0 || sup.invert_enemy_ele_res
-        || sup.extra_phys_as[0u64] > 0.0 || sup.extra_phys_as[1u64] > 0.0
-        || sup.extra_phys_as[2u64] > 0.0 || sup.extra_phys_as[3u64] > 0.0
-        || sup.extra_phys_as[4u64] > 0.0
-        || !sup.stat_deltas.is_empty()
-}
-
 fn compute_unused_gem_links(
     st: sebbuild.poe_types.BuildState,
     spec: sebbuild.poe_types.BuildSpec,
@@ -4345,7 +4326,7 @@ fn compute_unused_gem_links(
                     if sup.req_level.to_i32() > sp.char_lv { continue }
                     if sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), sup.name) { continue }
                     if sebbuild.poe_gems.has_family_conflict(fam_bits, sup) { continue }
-                    if !is_candidate_objective_support(sup) { continue }
+                    // Conditional effects can improve a build without static damage fields.
                     if sebbuild.poe_gems.is_support_compatible(res.gem_db, host_id, sup.id) {
                         cands.push(sup.name.clone())
                     }

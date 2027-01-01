@@ -1499,9 +1499,9 @@ fn run_gear_and_unique_phase(
                         )
                         match upg_opt {
                             .Some(upg_it) => {
-                                let trial = sebbuild.poe_opt_repairs.with_item_replaced(
-                                    cur_st, .Weapon1, upg_it,
-                                )
+                                let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                                    world.catalog, cur_st, [upg_it], .None, [], .Some(world.uniques),
+                                ) else { continue }
                                 if stage.stage_num >= 2i32 {
                                     let w_rcfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
                                         archetype: archetype.clone(),
@@ -11968,7 +11968,9 @@ priv fn polish_endgame_loadout(
                     fill_all_unique_sockets: false,
                 },
             )
-            let trial = sebbuild.poe_opt_repairs.with_item_replaced(in_st, .Weapon1, items[0u64])
+            let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                world.catalog, in_st, [items[0u64].clone()], .None, [], .Some(world.uniques),
+            ) else { continue }
             let (rv, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, trial)
             let st = restore_asc_choices(trial, rv)
             let r = eval_state(world, spec, stage, st)

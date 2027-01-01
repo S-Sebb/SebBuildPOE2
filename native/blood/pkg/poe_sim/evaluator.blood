@@ -10587,6 +10587,12 @@ priv fn collect_legality_errors_full_with_root(
     spec_tree_root: i32,
 ) -> Vec<str> {
     let errors = Vec.new<str>()
+    let gb_mask = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws_with_uniques(
+        state, state.items.view_of(), .Some(world.uniques),
+    )
+    if sebbuild.poe_opt_gear_assembly.is_illegal_pair_items(world.catalog, state.items.view_of(), gb_mask) {
+        errors.push("Incompatible equipment slots or weapon and offhand pairing")
+    }
     let char_lv: i32 = if state.char_lv > 0i32 { state.char_lv } else { stage.char_lv }
     let slot_entries = Vec.new<sebbuild.poe_validators.SkillSlotEntry>()
     let host_specs = Vec.new<sebbuild.poe_validators.SkillHostSpec>()
