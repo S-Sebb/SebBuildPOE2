@@ -937,23 +937,33 @@ test "W16A-10: stage-specific campaign ConfigSet resistancePenalty and act-gated
     let b4 = xml[i4..i5]
     let b5 = xml[i5..xml.len()]
 
-    // Act 1: resistancePenalty=0, NO Act 2/3/4 quest inputs
+    // Act 1: resistancePenalty=0, no future choices, fixed rewards explicitly off
     assert b1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
-    assert !b1.contains("questAct 2")
-    assert !b1.contains("questAct 3")
-    assert !b1.contains("questAct 4")
+    assert !b1.contains("questAct 2Valley of the Titans")
+    assert !b1.contains("questAct 3Venom Crypts")
+    assert !b1.contains("questAct 4Halls Of The Dead")
 
-    // Act 2: resistancePenalty=-10, ONLY Act 2 quest input
+    assert b1.contains("Sisters of Garukhan Shrine\" boolean=\"false\"")
+    assert !b2.contains("Sisters of Garukhan Shrine")
+    assert b2.contains("Blackjaw\" boolean=\"false\"")
+    assert !b3.contains("Blackjaw")
+    assert b3.contains("Silent Hall\" boolean=\"false\"")
+    assert !b4.contains("Silent Hall")
+    assert b4.contains("Molten Shrine\" boolean=\"false\"")
+    assert b4.contains("Lythara\" boolean=\"false\"")
+    assert !b5.contains("questInterlude")
+
+    // Act 2: resistancePenalty=-10, ONLY Act 2 quest choice
     assert b2.contains("<Input name=\"resistancePenalty\" number=\"-10\" />")
     assert b2.contains("questAct 2Valley of the TitansMedallion")
-    assert !b2.contains("questAct 3")
-    assert !b2.contains("questAct 4")
+    assert !b2.contains("questAct 3Venom Crypts")
+    assert !b2.contains("questAct 4Halls Of The Dead")
 
     // Act 3: resistancePenalty=-20, Act 2 + Act 3 only, NO Act 4 tattoos/lessons
     assert b3.contains("<Input name=\"resistancePenalty\" number=\"-20\" />")
     assert b3.contains("questAct 2Valley of the TitansMedallion")
     assert b3.contains("questAct 3Venom CryptsVenom Draught")
-    assert !b3.contains("questAct 4")
+    assert !b3.contains("questAct 4Halls Of The Dead")
     assert !b3.contains("Ngamahu")
     assert !b3.contains("Tasalio")
     assert !b3.contains("Tawhoa")
@@ -971,15 +981,15 @@ test "W16A-10: stage-specific campaign ConfigSet resistancePenalty and act-gated
     assert b5.contains("questAct 3Venom CryptsVenom Draught")
     assert b5.contains("questAct 4Halls Of The DeadNgamahu&apos;s Test")
 
-    // Single-stage Act 1 also emits resistancePenalty=0 and omits Act 2/3/4 quest inputs
+    // Single-stage Act 1 also emits resistancePenalty=0 and omits future choices
     let .Ok(xml_a1) = build_pob2_xml_with_weapon_sets([st_act1], opts) else {
         assert false
         return ()
     }
     assert xml_a1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
-    assert !xml_a1.contains("questAct 2")
-    assert !xml_a1.contains("questAct 3")
-    assert !xml_a1.contains("questAct 4")
+    assert !xml_a1.contains("questAct 2Valley of the Titans")
+    assert !xml_a1.contains("questAct 3Venom Crypts")
+    assert !xml_a1.contains("questAct 4Halls Of The Dead")
 
     // Explicit resistance_penalty=-20 (without is_campaign) gates Act 3 correctly
     let st_res_only = PobStageSpec {
@@ -998,7 +1008,7 @@ test "W16A-10: stage-specific campaign ConfigSet resistancePenalty and act-gated
     assert xml_r3.contains("<Input name=\"resistancePenalty\" number=\"-20\" />")
     assert xml_r3.contains("questAct 2Valley of the TitansMedallion")
     assert xml_r3.contains("questAct 3Venom CryptsVenom Draught")
-    assert !xml_r3.contains("questAct 4")
+    assert !xml_r3.contains("questAct 4Halls Of The Dead")
 
     // Act 5 & Act 6 penalties
     let st_act5 = PobStageSpec {

@@ -337,6 +337,26 @@ fn quest_input_min_act(input_name: str) -> i32 {
     }
 }
 
+// PoB 0.26 ConfigOptions.lua:68-82 enables every fixed reward by default.
+// Use Data/QuestRewards.lua:81-107,126,155,254,280 for the literal PoB keys,
+// including its legacy Interlude labels for Act 5 (Quest_us.txt:2385-99).
+fn push_future_quest_disables(mut out: std.bytes.Bytes, act: i32) {
+    if act < 2i32 {
+        out.push_str("      <Input name=\"questAct 2Spires of DesharSisters of Garukhan Shrine\" boolean=\"false\" />\n")
+    }
+    if act < 3i32 {
+        out.push_str("      <Input name=\"questAct 3Azak BogIgnagduk\" boolean=\"false\" />\n")
+        out.push_str("      <Input name=\"questAct 3Jiquani&apos;s MachinariumBlackjaw\" boolean=\"false\" />\n")
+    }
+    if act < 4i32 {
+        out.push_str("      <Input name=\"questAct 4Eye of HinekoraSilent Hall\" boolean=\"false\" />\n")
+    }
+    if act < 5i32 {
+        out.push_str("      <Input name=\"questInterlude 2Khari CrossingMolten Shrine\" boolean=\"false\" />\n")
+        out.push_str("      <Input name=\"questInterlude 3Kriar VillageLythara\" boolean=\"false\" />\n")
+    }
+}
+
 fn push_campaign_choice_inputs_for_act(
     mut out: std.bytes.Bytes,
     cc: sebbuild.poe_types.CampaignChoices,
@@ -1054,6 +1074,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             out.push_str("      <Input name=\"resistancePenalty\" number=\"")
             out.push_i64(rp.to_i64())
             out.push_str("\" />\n")
+            push_future_quest_disables(mut out, ac)
             if st.campaign_choices is .Some(cc) {
                 push_campaign_choice_inputs_for_act(mut out, cc, ac)
             } else if any_cc {
@@ -1075,6 +1096,7 @@ pub fn build_pob2_xml_with_weapon_sets(
         out.push_str("      <Input name=\"resistancePenalty\" number=\"")
         out.push_i64(first_rp.to_i64())
         out.push_str("\" />\n")
+        push_future_quest_disables(mut out, first_ac)
         if any_cc {
             push_campaign_choice_inputs_for_act(mut out, first_cc, first_ac)
         }

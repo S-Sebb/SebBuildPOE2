@@ -391,6 +391,16 @@ test "W4-09: campaign Spirit act scaling, LMTG body Spirit, less_spirit_pct, and
 
     let o1 = resolve_ws_stats(s1, 1u8, [], [], [], [])
     let o3 = resolve_ws_stats(s3, 1u8, [], [], [], [])
+    // Hold character level and equipment constant across the quest boundaries.
+    let s4 = s3.clone()
+    s4.stage_num = 4i32
+    let o4 = resolve_ws_stats(s4, 1u8, [], [], [], [])
+    s4.stage_num = 5i32
+    let after_life = resolve_ws_stats(s4, 1u8, [], [], [], [])
+    assert approx(o4.max_mana, o3.max_mana * 1.05, 1e-6)
+    assert approx(o4.max_life, o3.max_life, 1e-6)
+    assert approx(after_life.max_life, o4.max_life * 1.05, 1e-6)
+    assert approx(after_life.max_mana, o4.max_mana, 1e-6)
     let o5 = resolve_ws_stats(s5, 1u8, [], [], [], [])
     let oe = resolve_ws_stats(se, 1u8, [], [], [], [])
     assert approx(o1.spirit_total, 50.0, 1e-9)
@@ -1719,7 +1729,7 @@ test "W24A-02: Enhanced Effectiveness (58591) doubles inherent attribute bonuses
     let o_ee = resolve_ws_stats(st_base, 1u8, td_ee, [], [], [])
 
     // Warrior base attrs: 15 Str / 7 Dex / 7 Int => total 115 / 57 / 87.
-    // Inherent bonuses doubled (scaled by Act 3+ +5% Life & +5% Mana campaign bonuses):
+    // Inherent bonuses doubled (scaled by Act 5+ +5% Life & Act 4+ +5% Mana campaign bonuses):
     //   Life delta = (2 * 115) * 1.05 = 241.5
     //   Mana delta = (2 * 87) * 1.05 = 182.7
     //   Acc delta  = 6 * 57 = 342.0

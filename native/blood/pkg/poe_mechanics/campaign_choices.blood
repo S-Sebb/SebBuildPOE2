@@ -116,7 +116,9 @@ pub fn resolve_campaign_rewards(
     let dex_b: i32 = 0i32
     let int_b: i32 = 0i32
 
-    let has_act4: bool = match act_num { .None => true, .Some(a) => a >= 4i32 }
+    // Quest_us.txt:2284-2312,2326-42,2371-99 and poe2db.tw/us/Quest.
+    let act = act_num ?? 6i32
+    let has_act4 = act >= 4i32
     if has_act4 {
         match c.tattoo_ngamahu { .Res => fire = fire + 5i32, .Attr => str_b = 5i32 }
         match c.tattoo_tasalio { .Res => cold = cold + 5i32, .Attr => int_b = 5i32 }
@@ -130,7 +132,7 @@ pub fn resolve_campaign_rewards(
     }
 
     let pen = act_ele_res_penalty_pct(act_num)
-    let rakiata = c.karui_lesson == .Rakiata
+    let rakiata = has_act4 && c.karui_lesson == .Rakiata
     let camp_spirit: i32 = match act_num {
         .None => CAMPAIGN_SPIRIT,
         .Some(a) => if a <= 2i32 { 30i32 } else if a <= 4i32 { 60i32 } else { CAMPAIGN_SPIRIT },
@@ -140,8 +142,8 @@ pub fn resolve_campaign_rewards(
         passive_points: CAMPAIGN_QUEST_PASSIVES,
         spirit: camp_spirit + (if boons.uhtred { 10i32 } else { 0i32 }),
         flat_life: CAMPAIGN_FLAT_LIFE,
-        inc_life_pct: CAMPAIGN_INC_LIFE_PCT + (if boons.medved { 5i32 } else { 0i32 }),
-        inc_mana_pct: CAMPAIGN_INC_MANA_PCT + (if boons.medved { 5i32 } else { 0i32 }),
+        inc_life_pct: (if act >= 5i32 { CAMPAIGN_INC_LIFE_PCT } else { 0i32 }) + (if boons.medved { 5i32 } else { 0i32 }),
+        inc_mana_pct: (if has_act4 { CAMPAIGN_INC_MANA_PCT } else { 0i32 }) + (if boons.medved { 5i32 } else { 0i32 }),
         fire_res_pct: fire,
         cold_res_pct: cold,
         lightning_res_pct: light,
@@ -155,18 +157,18 @@ pub fn resolve_campaign_rewards(
         strength: str_b,
         dexterity: dex_b,
         intelligence: int_b,
-        charm_slots: 1i32,
-        inc_charm_charges_gained_pct: if c.clan_relic == .CharmCharges { 30i32 } else { 0i32 },
-        inc_charm_duration_pct: if c.clan_relic == .PresenceAoe { 30i32 } else { 0i32 },
-        inc_stun_threshold_pct: if c.venom_draught == .StunThreshold { 25i32 } else { 0i32 },
-        inc_ele_ailment_threshold_pct: if c.venom_draught == .EleAilmentThreshold { 30i32 } else { 0i32 },
-        inc_mana_regen_pct: if c.venom_draught == .ManaRegen { 25i32 } else { 0i32 },
-        inc_global_defences_pct: if c.karui_lesson == .Kaom { 30i32 } else { 0i32 },
+        charm_slots: if act >= 2i32 { 1i32 } else { 0i32 },
+        inc_charm_charges_gained_pct: if act >= 2i32 && c.clan_relic == .CharmCharges { 30i32 } else { 0i32 },
+        inc_charm_duration_pct: if act >= 2i32 && c.clan_relic == .PresenceAoe { 30i32 } else { 0i32 },
+        inc_stun_threshold_pct: if act >= 3i32 && c.venom_draught == .StunThreshold { 25i32 } else { 0i32 },
+        inc_ele_ailment_threshold_pct: if act >= 3i32 && c.venom_draught == .EleAilmentThreshold { 30i32 } else { 0i32 },
+        inc_mana_regen_pct: if act >= 3i32 && c.venom_draught == .ManaRegen { 25i32 } else { 0i32 },
+        inc_global_defences_pct: if has_act4 && c.karui_lesson == .Kaom { 30i32 } else { 0i32 },
         armour_applies_to_ele_pct: if rakiata { 15i32 } else { 0i32 },
         deflection_pct_of_evasion: if rakiata { 12i32 } else { 0i32 },
         faster_es_recharge_start_pct: if rakiata { 12i32 } else { 0i32 },
-        inc_life_flask_recovery_pct: if c.goddess_of_justice == .FlaskLife { 30i32 } else { 0i32 },
-        inc_mana_flask_recovery_pct: if c.goddess_of_justice == .FlaskMana { 30i32 } else { 0i32 },
+        inc_life_flask_recovery_pct: if has_act4 && c.goddess_of_justice == .FlaskLife { 30i32 } else { 0i32 },
+        inc_mana_flask_recovery_pct: if has_act4 && c.goddess_of_justice == .FlaskMana { 30i32 } else { 0i32 },
         boons: boons,
     }
 }

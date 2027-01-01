@@ -244,6 +244,12 @@ test "campaign choices rewards xml and localized guides" {
     // Per-act campaign Spirit progression:
     // Acts 1-2 -> 30, Acts 3-4 -> 60, Acts 5-6 & Endgame (.None) -> 100.
     let no_boons = ExpeditionBoons {}
+    assert resolve_campaign_rewards(cc, no_boons, .Some(1i32)).charm_slots == 0i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(2i32)).charm_slots == 1i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(3i32)).inc_mana_pct == 0i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(4i32)).inc_mana_pct == 5i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(4i32)).inc_life_pct == 0i32
+    assert resolve_campaign_rewards(cc, no_boons, .Some(5i32)).inc_life_pct == 5i32
     assert resolve_campaign_rewards(cc, no_boons, .Some(1i32)).spirit == 30i32
     assert resolve_campaign_rewards(cc, no_boons, .Some(2i32)).spirit == 30i32
     assert resolve_campaign_rewards(cc, no_boons, .Some(3i32)).spirit == 60i32

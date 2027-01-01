@@ -3026,7 +3026,7 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
             ch_spec, psd_sr, psd_stage_spec, raw_tree, 2u8, .Some(geom.clone()), td_opt, item_db_opt, affs,
         )
         // Greater Vitae Affinity with 1 active Life item on WS1 grants +60 flat maximum Life
-        // (scaled by Act 3+ CAMPAIGN_INC_LIFE_PCT = +5% => +63.0 net Life in resolve_ws_stats).
+        // (scaled by Act 5+ CAMPAIGN_INC_LIFE_PCT = +5% => +63.0 net Life in resolve_ws_stats).
         assert (life_ws1_aff - life_base) >= 62.9
         assert (life_ws1_aff - life_base) <= 63.1
         // On WS2, the WS2-only Life weapon gives a 2nd Life tag (bonus #2 is Recoup, no extra flat Life).

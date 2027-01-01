@@ -1577,12 +1577,13 @@ pub fn resolve_ws_stats_full(
         }
     }
     let c_life: f64 = if act_num == 0i32 || act_num >= 1i32 { CAMPAIGN_FLAT_LIFE } else { 0.0 }
-    let c_ilife: f64 = if act_num == 0i32 || act_num >= 3i32 { CAMPAIGN_INC_LIFE_PCT } else { 0.0 }
-    let c_imana: f64 = if act_num == 0i32 || act_num >= 3i32 { CAMPAIGN_INC_MANA_PCT } else { 0.0 }
+    // Quest_us.txt:2371-79,2385-91. Act 4 grants Mana and flask recovery, Act 5 Life.
+    let c_ilife: f64 = if act_num == 0i32 || act_num >= 5i32 { CAMPAIGN_INC_LIFE_PCT } else { 0.0 }
+    let c_imana: f64 = if act_num == 0i32 || act_num >= 4i32 { CAMPAIGN_INC_MANA_PCT } else { 0.0 }
     let c_mreg: f64 = if (act_num == 0i32 || act_num >= 3i32) && cc.venom_draught == .ManaRegen { 25.0 } else { 0.0 }
     let inc_def: f64 = if (act_num == 0i32 || act_num >= 4i32) && cc.karui_lesson == .Kaom { 0.30 } else { 0.0 }
-    let crw_lf_rec_pct: f64 = if cc.goddess_of_justice == .FlaskLife { 30.0 } else { 0.0 }
-    let crw_mf_rec_pct: f64 = if cc.goddess_of_justice == .FlaskMana { 30.0 } else { 0.0 }
+    let crw_lf_rec_pct: f64 = if (act_num == 0i32 || act_num >= 4i32) && cc.goddess_of_justice == .FlaskLife { 30.0 } else { 0.0 }
+    let crw_mf_rec_pct: f64 = if (act_num == 0i32 || act_num >= 4i32) && cc.goddess_of_justice == .FlaskMana { 30.0 } else { 0.0 }
 
     // 8. Combined lookup closure equivalent via helper variables (`s = ts + gs`).
     let base_attrs = class_base_attrs(state.class_name)
