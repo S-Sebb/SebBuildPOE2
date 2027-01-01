@@ -223,6 +223,27 @@ test "basic attack hit evaluation with support folding and cost" {
     assert approx_eq(bh.mana_cost, 26.0, 1e-9)
 }
 
+test "Heft scales only the maximum, Execute checks each life state and Lifetap converts cost" {
+    let ws = make_test_ws(
+        [100.0, 0.0, 0.0, 0.0, 0.0], [200.0, 0.0, 0.0, 0.0, 0.0],
+        2.0, 10.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new(),
+    )
+    let sup = make_support(1.0, 100u16, 0.0, [0.0; 5])
+    sup.more_max_phys = 1.30
+    sup.more_vs_low_life = 1.30
+    sup.more_on_low_life = 1.30
+    sup.costs_life = true
+    let tpl = build_skill_hit_template(ws, make_attack_skill(100.0, 20.0), make_eq("Test Strike"), [sup], EnemyDefenseProfile.zero())
+    let dyn_st = HitDynState.default()
+    let full = evaluate_template_hit(tpl, dyn_st)
+    assert approx_eq(full.total_post_mit, 180.0, 1e-9)
+    assert full.mana_cost == 0.0 && full.life_cost == 20.0
+    dyn_st.enemy_low_life = true
+    assert approx_eq(evaluate_template_hit(tpl, dyn_st).total_post_mit, 234.0, 1e-9)
+    dyn_st.self_low_life = true
+    assert approx_eq(evaluate_template_hit(tpl, dyn_st).total_post_mit, 304.2, 1e-9)
+}
+
 test "spell hit calculation always hits and scales from gem row" {
     let sb = sebbuild.poe_types.StatBlock.new()
     sb.add(sebbuild.poe_types.STAT_INC_SPELL, 50.0)
