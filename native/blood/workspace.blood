@@ -31,6 +31,7 @@ Workspace {
         "pkg/poe_export",
         "pkg/poe_audit",
         "pkg/poe_bench",
+        "pkg/poe_pobdiff",
         "pkg/poe_opt_tree_rules",
         "pkg/poe_opt_travel_gems",
         "pkg/poe_opt_gear_assembly",

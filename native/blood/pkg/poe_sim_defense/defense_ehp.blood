@@ -368,7 +368,7 @@ priv fn life_conditional_evasion_pct(ws: sebbuild.poe_types.ResolvedWeaponSetSta
 
 // tree-1.0.0.json 4716, 47895, 56493, 19156 and 52803.
 // Hitting an enemy and being hit are distinct events.
-priv fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
+pub fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
     // ConfigOptions.lua:95-96 only enables HaveEnergyShield on request.
     // Remove Immaterial's initial-pool bonus from the unconfigured PoB
     // estimate while retaining it in resolved stats and combat defence.

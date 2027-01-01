@@ -1,0 +1,246 @@
+// Developer tool: evaluate many one-change variants with our simulator and with
+// headless PoB2, writing both sides for `report.py`. See README.md.
+//   poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base]
+namespace sebbuild.poe_pobdiff
+
+const BATCH: u64 = 20u64
+const SESSION: u64 = 3u64
+
+// evalOne leaves the evaluated build in PoB's globals. Return its full scalar
+// output, plus item lines PoB itself could not parse.
+fn daemon_script() -> str {
+    let core = sebbuild.poe_pob_runner.lua_core_script()
+    let full = sebbuild.poe_pob_runner.lua_daemon_runner_script()
+    let hook = r#"
+-- The Calcs view repeats the whole calculation for breakdown text. Reuse the
+-- main result instead. report.py never reads it. The empty build that evalOne
+-- opens before each import is also calculated only once.
+-- POBDIFF_FULL=1 disables both shortcuts, to check they change nothing.
+local calcsTab = common.classes.CalcsTab
+local buildOutput = calcsTab.BuildOutput
+if not os.getenv("POBDIFF_FULL") then
+    local loading, empty = false, nil
+    local emptyBuild = newBuild
+    newBuild = function(...)
+        loading = true
+        local ok, err = pcall(emptyBuild, ...)
+        loading = false
+        if not ok then error(err, 0) end
+    end
+    calcsTab.BuildOutput = function(self, ...)
+        if not self.reuseMain then
+            local build = self.calcs.buildOutput
+            self.calcs.buildOutput = function(b, mode)
+                if mode == "CALCS" then return b.calcsTab.mainEnv end
+                return build(b, mode)
+            end
+            self.reuseMain = true
+        end
+        if loading and empty then
+            self.mainEnv, self.calcsEnv = empty, empty
+            self.mainOutput, self.calcsOutput = empty.player.output, empty.player.output
+            return
+        end
+        local res = buildOutput(self, ...)
+        empty = empty or self.mainEnv
+        return res
+    end
+end
+local baseEval = evalOne
+evalOne = function(xmlText, plan)
+    local res = baseEval(xmlText, plan)
+    for _, st in pairs(res) do
+        st.out, st.unparsed = {}, {}
+        for k, v in pairs(build.calcsTab.mainOutput) do
+            if type(v) == "boolean" or (type(v) == "number" and v == v and math.abs(v) < 1e15) then st.out[k] = v end
+        end
+        local modDB = build.calcsTab.mainEnv.player.modDB
+        for _, e in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+            st.out[e .. "ResistMax"] = modDB:Override(nil, e .. "ResistMax")
+                or math.min(data.misc.MaxResistCap, modDB:Sum("BASE", nil, e .. "ResistMax", e ~= "Chaos" and "ElementalResistMax" or nil))
+        end
+        for _, item in pairs(build.itemsTab.items) do
+            for _, list in ipairs({ "enchantModLines", "runeModLines", "implicitModLines", "explicitModLines" }) do
+                for _, ml in ipairs(item[list] or {}) do
+                    if ml.extra then table.insert(st.unparsed, (item.name or "?") .. " :: " .. ml.line) end
+                end
+            end
+        end
+    end
+    return res
+end
+"#
+    "${core}${hook}${full[core.len()..full.len()]}"
+}
+
+fn num(mut w: std.json.Writer, key: str, v: f64) {
+    w.field_f64(key, if std.f64.is_finite(v) { v } else { -1.0 })
+}
+
+fn write_side(mut w: std.json.Writer, key: str, p: sebbuild.poe_sim.ProbedStats, spirit: f64, reserved: f64, ehp: f64) {
+    let s = p.stats
+    w.key(key)
+    w.begin_object()
+    num(mut w, "Str", s.str_val)
+    num(mut w, "Dex", s.dex_val)
+    num(mut w, "Int", s.int_val)
+    num(mut w, "ReqStr", p.req[0u64].to_f64())
+    num(mut w, "ReqDex", p.req[1u64].to_f64())
+    num(mut w, "ReqInt", p.req[2u64].to_f64())
+    num(mut w, "Life", s.max_life)
+    num(mut w, "Mana", s.max_mana)
+    num(mut w, "EnergyShield", s.max_es)
+    num(mut w, "Armour", s.armour - s.combat_leech_armour)
+    num(mut w, "Evasion", p.pob_evasion)
+    num(mut w, "BlockChance", s.block_pct)
+    num(mut w, "DeflectChance", s.deflect_pct)
+    num(mut w, "FireResist", s.res[1u64])
+    num(mut w, "ColdResist", s.res[2u64])
+    num(mut w, "LightningResist", s.res[3u64])
+    num(mut w, "ChaosResist", s.res[4u64])
+    num(mut w, "FireResistTotal", s.stats.get(sebbuild.poe_sim_stats.EX_RAW_FIRE_RES))
+    num(mut w, "ColdResistTotal", s.stats.get(sebbuild.poe_sim_stats.EX_RAW_COLD_RES))
+    num(mut w, "LightningResistTotal", s.stats.get(sebbuild.poe_sim_stats.EX_RAW_LIGHT_RES))
+    num(mut w, "FireResistMax", s.max_res[1u64])
+    num(mut w, "ColdResistMax", s.max_res[2u64])
+    num(mut w, "LightningResistMax", s.max_res[3u64])
+    num(mut w, "ChaosResistMax", s.max_res[4u64])
+    num(mut w, "MovementSpeed", s.move_speed_pct)
+    num(mut w, "Spirit", spirit)
+    num(mut w, "SpiritReserved", reserved)
+    num(mut w, "TotalEHP", ehp)
+    w.end_object()
+}
+
+fn write_strs(mut w: std.json.Writer, key: str, xs: [str]) {
+    w.key(key)
+    w.begin_array()
+    for x in xs { w.str(x) }
+    w.end_array()
+}
+
+fn die(msg: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("poe_pobdiff: ${msg}")
+    1u8
+}
+
+fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, std.Overflow, sebbuild.poe_items.ItemError, sebbuild.poe_pob_runner.PobError } {
+    if args.len() < 6u64 { return die("usage: poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base]") }
+    let root = args[0]
+    let stage_num = std.num.parse_i64(args[2])?.to_i32()
+    let out_dir = args[3]
+    let shard = std.num.parse_u64(args[4])?
+    let shards = std.num.parse_u64(args[5])?
+    let world = sebbuild.poe_sim.load_world_context(root)?
+    let loaded = sebbuild.poe_opt_io.load_results_file_raw(args[1])?
+    let .Some(spec) = sebbuild.poe_specs.get_build_spec(loaded.results.build_id) else { return die("unknown build") }
+    let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, stage_num) else { return die("unknown stage") }
+    let saved: Option<sebbuild.poe_types.UnifiedStageResult> = for sr in loaded.results.stages.view_of() {
+        if sr.stage_num == stage_num { break .Some(sr.clone()) }
+    } else { .None }
+    let .Some(sr0) = saved else { return die("stage not in results") }
+
+    let paths = sebbuild.poe_types.repo_paths(root)
+    let sup_ids = sebbuild.poe_export.load_support_pob_gem_ids(paths.poe2db_dir)
+    let choices = sebbuild.poe_export.load_tree_variants(paths.tree_json)
+    let runtime = sebbuild.poe_pob_runner.resolve_pob2_runtime()?
+    let base = sebbuild.poe_sim.hydrate_state_for_eval(world, sr0.state)
+    let set = build_variants(world, spec, stage, base, args.len() > 6u64 && args[6] == "base")
+
+    let work = std.path.join(out_dir, "shard${shard}")
+    std.sys.Fs.make_dir_all(work)?
+    let script = std.path.join(work, "daemon.lua")
+    std.sys.write_text(script, daemon_script())?
+    if shard == 0u64 { std.sys.write_text(std.path.join(out_dir, "skipped.txt"), std.text.join(set.skipped, "\n"))? }
+
+    let ours = std.bytes.Bytes.new()
+    let requests = Vec.new<sebbuild.poe_pob_runner.DaemonBatchRequest>()
+    let items = Vec.new<sebbuild.poe_pob_runner.DaemonManifestItem>()
+    let count = 0u64
+    for vi in 0u64..set.variants.len() {
+        if vi % shards != shard { continue }
+        let v = set.variants[vi]
+        let (sim, probed) = sebbuild.poe_sim.probe_build_state(world, spec, stage, v.state)
+        let w = std.json.Writer.new()
+        w.begin_object()
+        w.field_str("key", v.key)
+        w.field_str("kind", v.kind)
+        w.field_str("ref", v.reference)
+        w.field_str("slot", v.slot)
+        w.field_str("label", v.label)
+        write_strs(mut w, "lines", v.lines.view_of())
+        w.field_bool("legal", sim.legal)
+        write_strs(mut w, "errors", sim.legality_errors.view_of())
+        write_side(mut w, "ws1", probed[0u64], sim.spirit_total_ws1, sim.spirit_reserved_ws1, sim.sim_ehp_ws1)
+        write_side(mut w, "ws2", probed[1u64], sim.spirit_total_ws2, sim.spirit_reserved_ws2, sim.sim_ehp_ws2)
+
+        let res = sebbuild.poe_types.UnifiedBuildResults {
+            schema_version: loaded.results.schema_version.clone(), build_id: loaded.results.build_id.clone(),
+            display_name: loaded.results.display_name.clone(), class_name: loaded.results.class_name.clone(),
+            tree_root: loaded.results.tree_root, config: loaded.results.config, stages: [],
+        }
+        let sr = sr0.clone()
+        sr.state = v.state.clone()
+        res.stages.push(sr)
+        let export_error = ""
+        // Single-line changes behave the same on both sets. Check one.
+        let both = match v.kind { "base" | "blank" | "unique" | "spirit_gem" | "keystone" | "ascendancy" => true, _ => false }
+        for ws in (if both { 1i32 } else { 2i32 })..3i32 {
+            let built = sebbuild.poe_export.build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
+                spec, res, world.raw_tree, world.gems, .Some(world.items.clone()), sup_ids, choices,
+                .Some(world.jewel_geom.clone()), .Some(world.timeless.clone()), world.pale_sovereign_affinities, .Some(ws.to_u8()),
+            )
+            let xml = match built { .Ok(x) => x, .Err(m) => { export_error = m; continue } }
+            let plan: Result<str, str> = try {
+                .Ok(sebbuild.poe_pob_runner.encode_plan_json(sebbuild.poe_pob_runner.parse_export_plan(xml, true)?, .Some(ws)))
+            } catch { e => .Err(e.message) }
+            let plan_json = match plan { .Ok(p) => p, .Err(m) => { export_error = m; continue } }
+            let stem = std.path.join(work, "${vi}-ws${ws}")
+            std.sys.write_text("${stem}.xml", xml)?
+            std.sys.write_text("${stem}.json", plan_json)?
+            w.field_str("pob_ws${ws}", "${requests.len()}:${items.len()}")
+            items.push(sebbuild.poe_pob_runner.DaemonManifestItem { xml_path: "${stem}.xml", spec_path: "${stem}.json" })
+        }
+        w.field_str("export_error", export_error)
+        w.end_object()
+        ours.push_str("${w.finish()}\n")
+        if items.len() >= BATCH {
+            requests.push(sebbuild.poe_pob_runner.DaemonBatchRequest { items: items.clone(), out_path: std.path.join(work, "pob${requests.len()}.json") })
+            items = Vec.new<sebbuild.poe_pob_runner.DaemonManifestItem>()
+        }
+        count = count + 1u64
+    }
+    if !items.is_empty() {
+        requests.push(sebbuild.poe_pob_runner.DaemonBatchRequest { items: items.clone(), out_path: std.path.join(work, "pob${requests.len()}.json") })
+    }
+    std.sys.write_text(std.path.join(work, "ours.jsonl"), ours.to_str()?)?
+    std.sys.Stdio.eprintln("shard ${shard}: simulated ${count} of ${set.variants.len()} variants, running PoB2")
+    // The runner limits a daemon's whole lifetime, so start a new one every few
+    // batches. Completed batches are kept, which makes an interrupted run resumable.
+    let pending = Vec.new<sebbuild.poe_pob_runner.DaemonBatchRequest>()
+    for i in 0u64..requests.len() {
+        if !std.sys.Fs.exists(requests[i].out_path)? { pending.push(requests[i].clone()) }
+        if pending.len() == SESSION || (i + 1u64 == requests.len() && !pending.is_empty()) {
+            let _ = sebbuild.poe_pob_runner.run_daemon_batch(runtime, script, pending)?
+            pending = Vec.new<sebbuild.poe_pob_runner.DaemonBatchRequest>()
+        }
+    }
+    std.sys.Stdio.eprintln("shard ${shard}: done")
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        try {
+            run(args.view_of())?
+        } catch {
+            std.sys.IoError { path, .. } => die("I/O error: ${path}"),
+            sebbuild.poe_items.ItemError { msg } => die(msg),
+            sebbuild.poe_pob_runner.PobError { message, .. } => die(message),
+            std.Malformed { .. } => die("malformed input"),
+            std.json.Bad { .. } => die("invalid JSON"),
+            std.Overflow { .. } => die("number out of range"),
+        }
+    }
+}

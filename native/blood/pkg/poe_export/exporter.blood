@@ -278,13 +278,13 @@ pub fn load_node_str_ids(tree_json_path: str) -> Map<i32, str> needs { std.sys.F
 // Ascendancy variant / multiple-choice metadata loader & localizer
 // ---------------------------------------------------------------------------
 
-struct TreeVariantInfo {
+pub struct TreeVariantInfo {
     effect_id: i32,
     granted_skill: str,
     stat_text: str,
 }
 
-struct TreeChoiceNodeInfo {
+pub struct TreeChoiceNodeInfo {
     node_id: i32,
     variants: Vec<TreeVariantInfo>,
     mc_children: Vec<(i32, str)>,
@@ -458,7 +458,7 @@ fn load_tree_variants_from_bytes(src: [u8]) -> Map<i32, TreeChoiceNodeInfo> fail
     out
 }
 
-fn load_tree_variants(tree_json_path: str) -> Map<i32, TreeChoiceNodeInfo> needs { std.sys.Fs } {
+pub fn load_tree_variants(tree_json_path: str) -> Map<i32, TreeChoiceNodeInfo> needs { std.sys.Fs } {
     let raw_opt: Option<Vec<u8>> = try {
         .Some(std.sys.Fs.read(tree_json_path)?)
     } catch {
@@ -1166,7 +1166,7 @@ fn is_support_base_item_metadata_id(id: str) -> bool {
 // Load PoB2/game support gemId overrides from Priority-1 `data/poe2db_1.0/` dumps:
 // prefers `<slug>.txt` `ItemType` headers when present, falls back to `all_metadata_ids`
 // BaseItemTypes entries (`Metadata/Items/Gem(s)/Support*`) and `normalize_support_gem_id`.
-fn load_support_pob_gem_ids(poe2db_dir: str) -> Map<str, str> needs { std.sys.Fs } {
+pub fn load_support_pob_gem_ids(poe2db_dir: str) -> Map<str, str> needs { std.sys.Fs } {
     let out = Map.new<str, str>()
     let txt_files = Set.new<str>()
     let entries_opt: Option<Vec<std.sys.DirEntry>> = try {
@@ -7739,7 +7739,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels(
     )
 }
 
-fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
+pub fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
