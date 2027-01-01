@@ -3223,3 +3223,16 @@ test "all three observed damage floors are inclusive and Expedition failed casts
     audit_pillar_3_playfeel(sr, StageAuditContext {}, .None, mut clean)
     assert has_code(clean.view_of(), "FAILED_CASTS")
 }
+
+test "Chayula rejects Dagger Stab clear even without a saved stage spec" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.state.build_id = "chayula_dagger"
+    sr.state.primary_boss_skill = "Dagger Stab"
+    let ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, StageAuditContext {}, mut ok)
+    assert !has_code(ok.view_of(), "DISALLOWED_BOSS_SKILL")
+    sr.state.primary_clear_skill = "PlayerDefaultDaggerDagger"
+    let bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_1_legality(sr, StageAuditContext {}, mut bad)
+    assert has_critical_code(bad.view_of(), "DISALLOWED_CLEAR_SKILL")
+}

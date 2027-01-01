@@ -230,6 +230,7 @@ pub fn chayula_dagger_spec() -> sebbuild.poe_types.BuildSpec {
         let st = base[i].clone()
         if st.is_campaign() { st.allowed_clear_skills.push("Blade of Night") }
         st.banned_clear_skills.push("Shadow Assault")
+        st.banned_clear_skills.push("Dagger Stab")
         stages.push(st)
     }
     sebbuild.poe_types.BuildSpec {

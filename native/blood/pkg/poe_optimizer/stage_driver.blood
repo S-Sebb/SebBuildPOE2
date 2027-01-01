@@ -428,9 +428,8 @@ fn stage_primary_skills_allowed_opt(
     st: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
-    if st.primary_boss_skill.is_empty() || st.primary_clear_skill.is_empty() {
-        return false
-    }
+    if st.primary_boss_skill.is_empty() || st.primary_clear_skill.is_empty() { return false }
+    if st.build_id == "chayula_dagger" && sebbuild.poe_types.is_dagger_stab(st.primary_clear_skill) { return false }
     skill_allowed_and_not_banned_opt(st.primary_boss_skill, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
         && skill_allowed_and_not_banned_opt(st.primary_clear_skill, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }

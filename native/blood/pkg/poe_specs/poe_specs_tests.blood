@@ -73,11 +73,12 @@ test "chayula_dagger and maa_sword specs have 10 stages and proper restrictions"
     assert ch.tree_root == 44683i32
     assert ch.export_locale == .En
     assert ch.stages.len() == 10u64
-    assert ch.stages[0u64].banned_clear_skills.len() == 1u64
     assert ch.stages[0u64].banned_clear_skills[0u64] == "Shadow Assault"
     assert ch.stages[9u64].banned_clear_skills[0u64] == "Shadow Assault"
     for i in 0u64..ch.stages.len() {
         let stage = ch.stages[i]
+        assert stage.banned_clear_skills == ["Shadow Assault", "Dagger Stab"]
+        assert stage.banned_boss_skills.is_empty()
         assert stage.allowed_boss_skills.is_empty()
         if i < 6u64 {
             assert stage.allowed_clear_skills.len() == 1u64

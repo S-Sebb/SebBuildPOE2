@@ -563,7 +563,7 @@ pub fn is_skill_allowed_by_lists(name: str, allowed: [str], banned: [str]) -> bo
     if allowed.len() > 0u64 && !contains_str(allowed, name) {
         return false
     }
-    if contains_str(banned, name) {
+    if contains_str(banned, name) || (contains_str(banned, "Dagger Stab") && sebbuild.poe_types.is_dagger_stab(name)) {
         return false
     }
     true

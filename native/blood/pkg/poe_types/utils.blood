@@ -215,6 +215,20 @@ pub fn pob_code_decode(code: str) -> str fails { std.Malformed } {
     std.text.from_utf8(plain)?
 }
 
+// Dagger_Stab.txt:59-61,284-296,3278-3290. Both weapon profiles
+// represent the same attack in saved bars and exported metadata.
+pub fn is_dagger_stab(name: str) -> bool {
+    match norm_key(name) {
+        "dagger stab" | "dagger_stab" | "daggerstab" | "匕首刺擊"
+        | "playerdefaultdagger" | "playerdefaultdaggerdagger"
+        | "skillgemplayerdefaultdagger" | "skillgemplayerdefaultdaggerdagger"
+        | "metadata/items/gem/skillgemplayerdefaultdagger"
+        | "metadata/items/gem/skillgemplayerdefaultdaggerdagger"
+        | "player_melee_dagger" | "player_melee_dagger_dagger" => true,
+        _ => false,
+    }
+}
+
 // Weapon-granted default attacks (including Parry) verified against Priority-1
 // data/poe2db_1.0/ (Dagger_Stab.txt:59-61, Sword_Slash.txt:36-42,
 // Stoicism_II.txt:244-265,293-296, Two_Hand_Swords.txt:199,302).

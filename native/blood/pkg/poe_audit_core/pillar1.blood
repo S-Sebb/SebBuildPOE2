@@ -559,6 +559,13 @@ fn audit_pillar_1_legality_inner(
         )
     }
 
+    // Imported bars can lack a current stage spec.
+    let banned_stab = st.build_id == "chayula_dagger" && sebbuild.poe_types.is_dagger_stab(st.primary_clear_skill)
+    if banned_stab {
+        push_finding(mut findings, 1i32, .Critical, sname, "DISALLOWED_CLEAR_SKILL",
+            "$sname main clear skill '${st.primary_clear_skill}' is banned")
+    }
+
     // 1.6 Stage spec gates: ilvl cap, ele res cap, budget gates, skill allow/ban, rarity floor
     match ctx.stage_spec {
         .Some(sp) => {
@@ -686,7 +693,7 @@ fn audit_pillar_1_legality_inner(
                 )
             }
             // Allowed / banned clear & boss skills
-            if !sp.allowed_clear_skills.is_empty() && !str_vec_contains(sp.allowed_clear_skills.view_of(), st.primary_clear_skill) {
+            if !banned_stab && !sp.allowed_clear_skills.is_empty() && !str_vec_contains(sp.allowed_clear_skills.view_of(), st.primary_clear_skill) {
                 push_finding(
                     mut findings,
                     1i32,
@@ -696,7 +703,7 @@ fn audit_pillar_1_legality_inner(
                     "$sname main clear skill '${st.primary_clear_skill}' is not in allowed_clear_skills",
                 )
             }
-            if !sp.banned_clear_skills.is_empty() && str_vec_contains(sp.banned_clear_skills.view_of(), st.primary_clear_skill) {
+            if !banned_stab && !sp.banned_clear_skills.is_empty() && str_vec_contains(sp.banned_clear_skills.view_of(), st.primary_clear_skill) {
                 push_finding(
                     mut findings,
                     1i32,

@@ -12414,7 +12414,9 @@ pub fn enforce_final_skill_roles(
                 if !hint.is_empty() && key != sebbuild.poe_types.norm_key(hint) {
                     sim.legality_errors.push("Primary ${role} skill ${hint} is not enabled on the skill bar")
                 }
-                if (!allowed.is_empty() && !role_list_contains(allowed, key)) || role_list_contains(banned, key) {
+                // Older snapshots predate the clear restriction.
+                if (!boss && state.build_id == "chayula_dagger" && sebbuild.poe_types.is_dagger_stab(eq.name))
+                    || (!allowed.is_empty() && !role_list_contains(allowed, key)) || role_list_contains(banned, key) {
                     sim.legality_errors.push("Primary ${role} skill ${eq.name} is not allowed in stage ${stage.stage_num}")
                 }
             },

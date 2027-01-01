@@ -6197,3 +6197,36 @@ test "paired suffix repair closes the targeted gap before spending a second sock
     assert !paired_suffix_progress(initial, [-60.0, -49.0, 0.0, 0.0, 1.0, 4.0], 2u64)
     assert !paired_suffix_progress(initial, [-60.0, -49.0, 0.0, 0.0, 0.0, 0.0], 2u64)
 }
+
+test "Chayula rejects Dagger Stab clear aliases and keeps boss use" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let sr = make_test_stage_result(9i32, "Late", 1.0)
+    let st = sr.state.clone()
+    st.build_id = spec.build_id.clone()
+    st.primary_boss_skill = "Dagger Stab"
+    st.primary_clear_skill = "Blade of Night"
+    st.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", enabled: true, role: "boss" },
+        sebbuild.poe_types.EquippedSkill { name: "Blade of Night", enabled: true, role: "clear" },
+    ]
+    for stage in spec.stages.view_of() {
+        st.primary_clear_skill = "Blade of Night"
+        st.skills[1u64].name = "Blade of Night"
+        let ok = sr.sim.clone()
+        assert stage_primary_skills_allowed_opt(st, stage)
+        sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut ok)
+        assert ok.legal
+        for name in ["Dagger Stab", " dagger  STAB ", "PlayerDefaultDagger", "PlayerDefaultDaggerDagger",
+            "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger", "player_melee_dagger", "匕首刺擊"] {
+            st.primary_clear_skill = name.clone()
+            st.skills[1u64].name = name.clone()
+            assert !sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+            let stale = stage.clone()
+            stale.banned_clear_skills = ["Shadow Assault"]
+            assert !stage_primary_skills_allowed_opt(st, stale)
+            let blocked = sr.sim.clone()
+            sebbuild.poe_sim.enforce_final_skill_roles(stale, st, mut blocked)
+            assert !blocked.legal && blocked.objective == 0.0
+        }
+    }
+}
