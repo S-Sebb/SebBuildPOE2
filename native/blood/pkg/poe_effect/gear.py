@@ -357,6 +357,7 @@ def uniques(lab, hosts, only=None):
                 text=text,
                 removed=True,
                 want=-1 if p.get("downside") else None,
+                downside=bool(p.get("downside")),
                 missing=unmet(text, refs),
                 says=text,
                 **more,
@@ -496,7 +497,8 @@ def affixes(lab, hosts):
                 slot,
                 plain,
                 with_,
-                text=a["text"] + (f" {cls}" if group(cls) == "weapon" else ""),
+                text=a["text"],
+                cls=cls if group(cls) == "weapon" else "",
                 base=b["name"],
             )
     special = lab.data("special_mods_1.0.json")
@@ -547,7 +549,8 @@ def affixes(lab, hosts):
                     slot,
                     plain,
                     with_,
-                    text=text + (f" {cls}" if group(cls) == "weapon" else ""),
+                    text=text,
+                    cls=cls if group(cls) == "weapon" else "",
                     base=b["name"],
                     says=m["id"],
                 )
@@ -581,7 +584,8 @@ def affixes(lab, hosts):
                 slot,
                 blank(slot, n, implicit_lines_override=less),
                 with_,
-                text=text + (f" {cls}" if group(cls) == "weapon" else ""),
+                text=text,
+                cls=cls if group(cls) == "weapon" else "",
             )
     seen = set()
     for name, a in lab.data("augments_1.0.json")["augments"].items():
@@ -621,7 +625,8 @@ def affixes(lab, hosts):
                 slot,
                 {**plain, "augments": [f"{INERT} {s['type']} ({where})"]},
                 {**plain, "augments": [f"{name} ({where})"]},
-                text=text + (f" {cls}" if group(cls) == "weapon" else ""),
+                text=text,
+                cls=cls if group(cls) == "weapon" else "",
                 base=f"{b['name']}+{s['type']} {where}",
             )
     # Some builds gain per socketed Rune, so compare with an inert augment of the same type.

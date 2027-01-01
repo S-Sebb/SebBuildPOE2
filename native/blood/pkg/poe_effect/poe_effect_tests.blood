@@ -1,0 +1,41 @@
+// The comparison itself. Rules are checked by running the tool, not by this suite.
+namespace sebbuild.poe_effect
+
+const STATE: str = r#"{"key":"a","build_id":"chayula_dagger","stage":10,"state":{"ascendancy_id":"Monk3","shared_nodes":["722"],"items":{"Ring1":{"rarity":"Rare","name":"R","base_name":"Golden Hoop"},"Belt1":{"rarity":"Rare","name":"B","base_name":"Utility Belt"}},"skills":[{"name":"Shroud","supports":[],"gem_lv":1,"quality":0,"weapon_sets":[1,2],"role":"travel"}]}}"#
+
+test "a patch changes only the fields and slots it names" {
+    let text = "${STATE}\n{\"key\":\"b\",\"base\":\"a\",\"ref\":\"a\",\"patch\":{\"items\":{\"Ring1\":null}}}\n{\"key\":\"c\",\"base\":\"b\",\"patch\":{\"skills\":[]}}"
+    let cases = read_cases(text)?
+    assert cases.len() == 3u64
+    assert cases[0u64].state.items.len() == 2u64
+    assert cases[1u64].state.items.len() == 1u64
+    assert cases[1u64].state.items[0u64].slot == .Belt
+    assert cases[1u64].state.skills.len() == 1u64
+    assert cases[1u64].state.shared_nodes == cases[0u64].state.shared_nodes
+    assert cases[1u64].reference == "a"
+    assert cases[2u64].state.skills.is_empty()
+    assert cases[2u64].state.items.len() == 1u64
+}
+
+test "an unknown patch field is refused, not ignored" {
+    let text = "${STATE}\n{\"key\":\"b\",\"base\":\"a\",\"patch\":{\"itmes\":{}}}"
+    let refused = try { let _ = read_cases(text)?; false } catch { std.json.Bad { .. } => true }
+    assert refused
+}
+
+test "differences list changed, new and vanished values only" {
+    let was = Outcome { metrics: [Metric { name: "x", val: 1.0 }, Metric { name: "y", val: 2.0 }, Metric { name: "gone", val: 3.0 }], errors: ["old"] }
+    let now = Outcome { metrics: [Metric { name: "x", val: 1.0 }, Metric { name: "y", val: 4.0 }, Metric { name: "new", val: 5.0 }], errors: ["fresh"] }
+    assert diff_line("k", was, was) == "{\"key\":\"k\",\"d\":{},\"stored\":{},\"new_errors\":[],\"old_errors\":[]}"
+    let d = diff_line("k", was, now)
+    assert !d.contains("\"x\"")
+    let raw = std.bytes.of_str(d)
+    let c = std.json.Cursor.new(raw.view_of()).field("d")?
+    let want: [(str, f64, f64); 3] = [("y", 2.0, 4.0), ("new", 0.0, 5.0), ("gone", 3.0, 0.0)]
+    for (name, before, after) in want {
+        let pair = c.field(name)?
+        assert pair.next_elem()? is .Some(a) && a.as_f64()? == before
+        assert pair.next_elem()? is .Some(b) && b.as_f64()? == after
+    }
+    assert d.contains("\"new_errors\":[\"fresh\"]") && d.contains("\"old_errors\":[\"old\"]")
+}

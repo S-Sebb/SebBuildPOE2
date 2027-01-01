@@ -31,6 +31,10 @@ class Lab:
 
     def __init__(self, runner, builds, root=REPO):
         self.run, self.root, self.work = runner, root, runner.work
+        # Altered data folders left by an interrupted or `--questions` run.
+        for e in os.listdir(self.work):
+            if re.fullmatch(r"roots\d+|bare\d+|placebo", e):
+                shutil.rmtree(os.path.join(self.work, e))
         cat = runner.catalog()
         self.skills = {x["name"]: x for x in cat if x["kind"] == "skill"}
         self.bases = {x["name"]: x for x in cat if x["kind"] == "base"}
@@ -55,7 +59,10 @@ class Lab:
                     {"key": key, "build_id": build, "stage": n, "state": st}
                 )
         self.rows = []
+        self.origin = {}  # key: (case, data folder it was compared with)
+        self.keep = False  # keep altered data folders, for second_opinion.py
         self.words = {}
+        self.altered = 0
         self.armed = collections.defaultdict(list)
 
     def card(self, name):
@@ -71,15 +78,19 @@ class Lab:
         return read_json(self.root, DB, name)
 
     def eval(self, cases, root=None):
+        for c in self.defs + cases:
+            self.origin[c["key"]] = (c, root)
         return self.run.run(self.defs + cases, root)
 
     def eval_altered(self, jobs, root=None):
         """jobs: [(name, {file: text} or function returning it, [case])] -> {key: result}"""
         out = {}
-        top = os.path.join(self.work, "roots")
+        self.altered += 1
+        top = os.path.join(self.work, f"roots{self.altered}")
         for i in range(0, len(jobs), ROOTS_AT_ONCE):
             part = jobs[i : i + ROOTS_AT_ONCE]
-            shutil.rmtree(top, ignore_errors=True)
+            if not self.keep:
+                shutil.rmtree(top, ignore_errors=True)
 
             def make(j):
                 files = j[1]() if callable(j[1]) else j[1]
@@ -89,15 +100,55 @@ class Lab:
                 paths = list(ex.map(make, part))
             cases = [{**c, "root": p} for p, j in zip(paths, part) for c in j[2]]
             out.update(self.eval(cases, root))
-        shutil.rmtree(top, ignore_errors=True)
+        if not self.keep:
+            shutil.rmtree(top, ignore_errors=True)
         return out
 
     def eval_bare(self, cases, files):
         """Evaluate with one altered data folder as the only data."""
-        shutil.rmtree(os.path.join(self.work, "bare"), ignore_errors=True)
-        root = altered_root(self.work, "bare", files, self.root)
+        self.altered += 1
+        root = altered_root(self.work, f"bare{self.altered}", files, self.root)
         out = self.eval(cases, root)
-        shutil.rmtree(root)
+        if not self.keep:
+            shutil.rmtree(root)
+        return out
+
+    def state(self, key):
+        """(build, data folder, full state) of an evaluated case."""
+        c, root = self.origin[key]
+        if "state" in c:
+            return c["build_id"], root or self.root, c["state"]
+        build, _, st = self.state(c["base"])
+        p = c.get("patch", {})
+        st = {**st, **{k: v for k, v in p.items() if k != "items"}}
+        items = {**st["items"], **p.get("items", {})}
+        st["items"] = {k: v for k, v in items.items() if v}
+        return build, c.get("root") or root or self.root, st
+
+    def questions(self, results):
+        """For rules with these results: the same comparisons, as full states."""
+        out = []
+        for r in self.rows:
+            pairs = []
+            for key in r.get("keys", []) if r["result"] in results else []:
+                c, root = self.origin[key]
+                build, folder, st = self.state(key)
+                if "ref" in c:
+                    _, before, old = self.state(c["ref"])
+                else:
+                    before, old = root or self.root, st
+                pairs.append(
+                    {"build": build, "without": [before, old], "with": [folder, st]}
+                )
+            if pairs:
+                out.append(
+                    {
+                        "source": r["source"],
+                        "owner": r["owner"],
+                        "rule": r["rule"],
+                        "pairs": pairs,
+                    }
+                )
         return out
 
     def add(self, source, owner, rule, result, **more):
@@ -135,6 +186,7 @@ def judge(
         if d:
             moved.append((c, d))
     info = {"contexts": len(tests), "moved": len(moved), **more}
+    info["keys"] = [r["key"] for _, r in tests[:3]]
     stored = collections.Counter(
         k.split(":", 1)[1] for _, r in tests for k in r.get("stored", {})
     )
@@ -462,6 +514,15 @@ def unmet(text, refs):
         for f in ("boss", "clear", "exp")
     ):
         out.append("low life")
+    res = [
+        k
+        for k in ("fire", "cold", "light", "chaos")
+        if re.search(rf"\+.*{k}.*resistance|\+.*all.*resistance", low)
+    ]
+    if res and all(
+        r["m"].get(f"ws{w}.{k}_res", 0) >= 75 for r in refs for w in (1, 2) for k in res
+    ):
+        out.append("a resistance below its cap")
     return ", ".join(out)
 
 

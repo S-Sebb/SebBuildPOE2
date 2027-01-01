@@ -229,7 +229,8 @@ def supports(lab, hosts):
         [(f"s{i}", edited(e), todo) for i, (e, todo) in enumerate(batches.values())],
         root,
     )
-    shutil.rmtree(top)
+    if not lab.keep:
+        shutil.rmtree(top)
 
     for g in gems:
         name = g["name"]
@@ -238,7 +239,7 @@ def supports(lab, hosts):
             "says": text,
             "hosts": len(fits[name]),
             "worn": sum(h in worn for h in fits[name]),
-            "key": g["metadata_id"],
+            "usable": f"support:{name}" in lab.modelled,
         }
         if not fits[name]:
             lab.add(

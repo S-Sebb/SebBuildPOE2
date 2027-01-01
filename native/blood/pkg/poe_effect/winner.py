@@ -11,8 +11,10 @@ with status 2 when something must be looked at before the numbers are trusted.
 
 import argparse
 import collections
+import json
 import os
 import re
+import shutil
 import sys
 import time
 
@@ -21,13 +23,16 @@ from common import (
     DB,
     PRIMARY,
     REPO,
+    UNMEASURED,
     Runner,
+    altered_root,
     changes,
     core,
     intent,
     load_results,
     read_json,
 )
+from gems import stat_words
 
 # One line worth more than this share of a result is unusual. A line that lifts a
 # result by more than half gives a third of it.
@@ -193,30 +198,73 @@ def removals(stage, st, tree):
             )
 
 
-def drawbacks(part, kind, text, sup, prims):
-    """Drawback lines of a part, as the game words them."""
-    if kind == "line":
-        return [text] if intent(text) < 0 else []
-    if kind == "support":
-        return [x for x in sup.get(text, {}).get("explicits", []) if intent(x) < 0]
-    return []
+def data_drawbacks(states, raw_sup, raw_aug):
+    """(part, file, new text, stages, wording) for each drawback of a worn support or augment."""
+    worn, socketed = collections.defaultdict(set), collections.defaultdict(set)
+    for n, st in states.items():
+        for s in st["skills"]:
+            for x in s["supports"]:
+                worn[x].add(n)
+        for it in st["items"].values():
+            for x in (it or {}).get("augments") or []:
+                socketed[x].add(n)
+    for i, g in enumerate(raw_sup["supports"]):
+        for field in ("constant_stats", "ggpk_stats") if g["name"] in worn else ():
+            for k, stat in enumerate(g[field]):
+                words = stat_words(
+                    stat if isinstance(stat, str) else f"{stat[0]} = {stat[1]:g}"
+                )
+                if intent(words) < 0:
+
+                    def edit(i=i, field=field, k=k):
+                        d = json.loads(json.dumps(raw_sup))
+                        d["supports"][i][field].pop(k)
+                        return json.dumps(d)
+
+                    yield (
+                        g["name"],
+                        f"{DB}/supports_1.0.1.json",
+                        edit,
+                        sorted(worn[g["name"]]),
+                        words,
+                    )
+    for full, where in socketed.items():
+        m = re.match(r"(.*) \((.*)\)$", full)
+        lines = (
+            raw_aug["augments"]
+            .get(m.group(1), {})
+            .get("slots", {})
+            .get(m.group(2), {})
+            .get("lines", [])
+            if m
+            else []
+        )
+        for k, line in enumerate(lines):
+            if intent(line) < 0:
+
+                def edit(m=m, k=k):
+                    d = json.loads(json.dumps(raw_aug))
+                    d["augments"][m.group(1)]["slots"][m.group(2)]["lines"][k] = (
+                        NOTHING[0]
+                    )
+                    return json.dumps(d)
+
+                yield full, f"{DB}/augments_1.0.json", edit, sorted(where), line
 
 
 def stem(text):
     return re.sub(r"[\d.]+", "#", text).lower().strip()
 
 
-def known_faults(files):
-    """{(owner, wording)} and {owner} whose rules failed effect.py."""
-    bad = {}
+def known_rules(files):
+    """What effect.py found: {(owner or "", wording): [rows]}."""
+    out = collections.defaultdict(list)
     for f in files:
         for r in read_json(f):
-            if r["result"] in ("no_effect", "wrong_direction", "out_of_scope"):
-                bad.setdefault((r["owner"], stem(r["rule"])), r)
-                if r["rule"] == "whole gem":
-                    bad.setdefault((r["owner"], ""), r)
-                bad.setdefault(("", stem(r["rule"])), r)
-    return bad
+            word = stat_words(r["rule"]) if r["source"] == "support stat" else r["rule"]
+            for owner in {r["owner"], r["owner"].split(" (")[0], ""}:
+                out[owner, stem(word)].append(r)
+    return out
 
 
 def main():
@@ -235,9 +283,31 @@ def main():
     run = Runner(a.exe, a.work, a.threads)
     build, states = load_results(a.results)
     tree = read_json(REPO, "data/reference/tree-1.0.0.json")["nodes"]
-    sup = {s["name"]: s for s in read_json(REPO, DB, "supports_1.0.1.json")["supports"]}
-    aug = read_json(REPO, DB, "augments_1.0.json")["augments"]
-    bad = known_faults(a.rules)
+    raw_sup, raw_aug = (
+        read_json(REPO, DB, "supports_1.0.1.json"),
+        read_json(REPO, DB, "augments_1.0.json"),
+    )
+    aug = raw_aug["augments"]
+    known = known_rules(a.rules)
+
+    def silent(owner, text):
+        """(level, note) for a drawback that changes nothing in this build."""
+        seen = {
+            r["result"]
+            for r in known.get((owner, stem(text))) or known.get(("", stem(text)), [])
+        }
+        if "effect" in seen:
+            return 2, "drawback costs nothing here, but works in other contexts"
+        if "by_name" in seen:
+            return (
+                2,
+                "drawback costs nothing here. Code keyed by the name may apply it elsewhere",
+            )
+        if UNMEASURED.search(text):
+            return 2, "drawback on something the evaluator does not measure"
+        return 0, "DRAWBACK WITHOUT EFFECT" + (
+            " in any context" if "no_effect" in seen else ""
+        )
 
     cases, parts = [], []
     for n, st in states.items():
@@ -246,7 +316,17 @@ def main():
             key = f"{n}#{i}"
             cases.append({"key": key, "base": f"{n}", "ref": f"{n}", "patch": patch})
             parts.append((n, key, part, kind, text))
+    # Drawbacks inside augments and supports: delete only that line from the data.
+    hidden, top = [], os.path.join(a.work, "roots")
+    shutil.rmtree(top, ignore_errors=True)
+    for name, rel, edit, where, text in data_drawbacks(states, raw_sup, raw_aug):
+        root = altered_root(top, f"r{len(hidden)}", {rel: edit()})
+        for n in where:
+            key = f"hidden{len(hidden)}@{n}"
+            cases.append({"key": key, "base": f"{n}", "root": root})
+            hidden.append((n, key, name, text))
     res = run.run(cases)
+    shutil.rmtree(top, ignore_errors=True)
 
     rows, flags = [], []
     for n, key, part, kind, text in parts:
@@ -284,21 +364,18 @@ def main():
                 if m
                 else []
             )
-            for x in lines:
-                if intent(x) < 0:
-                    flag(1, f"drawback not separable from its augment: {x}")
-        for x in drawbacks(part, kind, text, sup, None):
-            if kind == "line" and not d:
-                flag(0, "DRAWBACK WITHOUT EFFECT")
-            elif (
-                kind == "line"
-                and share
-                and max(share.values()) > 0.005
-                and min(share.values()) >= -0.005
-            ):
-                flag(0, "DRAWBACK THAT HELPS")
+        if kind == "line" and intent(text) < 0:
+            if not d:
+                flag(*silent(name, text))
+            elif share and max(share.values()) > 0.02 and min(share.values()) >= -0.005:
+                flag(0, f"DRAWBACK THAT HELPS, by up to {max(share.values()):.0%}")
+        # A weapon's own damage is always a large share of an attack build.
+        own = part.startswith(("Weapon", "Offhand")) and re.search(
+            r"Physical Damage|Attack Speed", text
+        )
         if (
             kind in ("line", "support", "augment")
+            and not own
             and share
             and max(share.values()) > BIG_LINE
         ):
@@ -314,26 +391,34 @@ def main():
             else []
         ):
             owner = text if kind == "support" else name
-            r = bad.get((owner, stem(x))) or (
-                bad.get(("", stem(x))) if x and kind != "support" else None
-            )
-            if r and r["result"] != "no_effect":
-                flag(
-                    1,
-                    f"rests on a rule flagged {r['result']}: {x or r['rule']} ({r['why'] or r.get('change', '')})",
+            rule = "whole gem" if kind == "support" else x
+            for r in (
+                known.get((owner, stem(rule)))
+                or ([] if kind == "support" else known.get(("", stem(rule)), []))
+            )[:1]:
+                if r["result"] in ("wrong_direction", "out_of_scope"):
+                    flag(
+                        1,
+                        f"rests on a rule flagged {r['result']}: {x or rule} ({r['why'] or r.get('change', '')})",
+                    )
+                elif r["result"] == "no_effect" and kind == "support":
+                    flag(2, "this support has no effect in any context")
+    for n, key, name, text in hidden:
+        share = {m: x for m, x in core(changes(res[key])).items()}
+        if not changes(res[key]):
+            level, what = silent(re.sub(r" \(.*", "", name), text)
+            flags.append((level, 0, n, name, text, what))
+        elif share and min(share.values()) < -0.02 and max(share.values()) <= 0.005:
+            flags.append(
+                (
+                    0,
+                    -min(share.values()),
+                    n,
+                    name,
+                    text,
+                    f"DRAWBACK THAT HELPS, by up to {-min(share.values()):.0%}",
                 )
-            elif r and kind == "support":
-                flag(2, "this support has no effect in any context")
-        if kind == "support":
-            for (owner, rule), r in bad.items():
-                if (
-                    owner == text
-                    and rule
-                    and r["source"] == "support stat"
-                    and r["result"] == "no_effect"
-                    and intent(stat_sentence(r["rule"])) < 0
-                ):
-                    flag(0, f"DRAWBACK WITHOUT EFFECT: {r['rule']}")
+            )
 
     os.makedirs(a.work, exist_ok=True)
     rows.sort(key=lambda r: (r[0], -max((abs(x) for x in r[4].values()), default=0)))
@@ -380,12 +465,6 @@ def main():
         )
     print("\n".join(out))
     sys.exit(2 if any(f[0] == 0 for f in flags) else 0)
-
-
-def stat_sentence(stat):
-    from gems import stat_words
-
-    return stat_words(stat)
 
 
 if __name__ == "__main__":

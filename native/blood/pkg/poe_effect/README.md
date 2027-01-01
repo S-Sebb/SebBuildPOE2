@@ -1,0 +1,54 @@
+# poe_effect
+
+Developer tool. Checks that every rule in the game data changes the final numbers of
+a build, through the public evaluator only. It knows nothing about parsers or the
+simulator, so it works unchanged when their insides change. It is not part of the
+CLI and costs normal evaluation nothing.
+
+```sh
+cd native/blood
+blood build pkg/poe_effect --release --emit exe -o "$OUT/poe_effect"
+# 1. Rules. One source takes 10 to 60 s, so run them side by side.
+python3 pkg/poe_effect/effect.py --exe "$OUT/poe_effect" --work "$OUT/rules" --only supports results.json:7,10
+# 2. A finished build. About 3 s for 10 stages. Exit status 2 means do not trust its DPS yet.
+python3 pkg/poe_effect/winner.py --exe "$OUT/poe_effect" --work "$OUT/win" --rules "$OUT/rules/effects.json" results.json
+# 3. Data that is produced but never read.
+python3 pkg/poe_effect/unread.py "$OUT/unread"
+```
+
+`--only` takes `supports`, `cards` (active and Spirit gems), `flasks` (and charms),
+`uniques`, `affixes` (also corrupted, desecrated, implicits, augments), `passives`.
+
+## How a rule is tested
+
+The rule is the only difference between two evaluations: a line, gem, item or node is
+added to a state, or one statistic is deleted from a copy of the game data, which is
+then loaded again. Contexts come from the rule: every skill a support fits, weapon
+classes and skill kinds its text names, real links of saved builds. Supports and
+augments are compared with an inert placebo in the same socket, because one more link
+or Rune can matter by itself. Mana multipliers are tested as their own rules.
+
+| Result | Meaning |
+| --- | --- |
+| `effect` | some result changed, in a plausible direction |
+| `no_effect` | nothing changed in any suitable context |
+| `wrong_direction` | a bonus only hurt, or a drawback only helped |
+| `out_of_scope` | acts with a weapon the text excludes |
+| `unexpected_metric` | changed only results the text does not mention |
+| `no_context` | no suitable context found. Not a pass |
+| `by_name` | code keyed by the gem's or item's name acts, so the line cannot be separated |
+| `fixed_in_code`, `not_read` | a number on a gem card that changes nothing when altered. The first has the same number in code near the gem's name, which is a hint only |
+| `rejected`, `grants_skill` | the evaluator refused the item; or the skill is tested as a gem |
+
+`priority` 1 makes builds look stronger than they are, 2 is usable but gains nothing,
+3 cannot be picked by the optimizer. `stored` names values that reached the resolved
+stats: with `no_effect` the rule was lost after the parser, without it before.
+Direction is judged from wording alone. Read the line before believing a flag.
+
+## Second opinions
+
+Both are leads. The 1.0 datamine decides (`AGENTS.md`).
+
+- The original Python evaluator: add `--questions q.json` to `effect.py`, then run
+  `second_opinion.py`. A rule it applied and Blood does not was probably lost in the rewrite.
+- PoB2: `pkg/poe_pobdiff` covers items, passives and Spirit gems, without DPS.

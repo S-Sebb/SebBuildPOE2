@@ -152,13 +152,21 @@ UNMEASURED = re.compile(
     re.IGNORECASE,
 )
 BAD_NOUN = re.compile(
-    r"damage taken|cost|reserv|requirement|delay|penalty|self|"
-    r"duration of .* on you|taken from|charges per use|used? per|cooldown(?! rec)",
+    r"damage taken|\bcosts?\b(?! (efficiency|attack|thorns|converted))|reserv(?!ation efficiency)|requirement|"
+    r"\bdelay|penalty|\bself\b|taken from|charges (per use|used)|used? per|(increased|reduced) cooldown(?! rec)|"
+    r"against you|(effect|duration|magnitude|potency)\b[^/]* on you|armour break taken",
     re.IGNORECASE,
 )
 DRAWBACK = re.compile(
-    r"\byou (have|deal|gain|regenerate) no\b|\bcannot\b|\bcan't\b|\blose\b|sacrific|"
-    r"\bmaximum life is 1\b|\bno (critical|spirit|life|mana|energy)|deal no|are unaffected by your",
+    r"\byou (have|deal|gain|regenerate) no\b|\bcannot\b|\bcan't\b|\blose\b|sacrifices? (%|\d|.*\b(life|mana)\b)|"
+    r"\bmaximum life is 1\b|\bno (critical|spirit|life|mana|energy)|deal no",
+    re.IGNORECASE,
+)
+# "Cannot be Frozen" protects, and a rule about enemies may cut either way.
+SHIELDED = re.compile(
+    r"enem|target|monster|minions? .*cannot|cannot be (\w+ )?(frozen|chilled|shocked|ignited|stunned|poisoned|cursed|knocked|"
+    r"electrocuted|blinded|maimed|pinned|slowed|broken|critically|evaded|inflicted)|cannot inflict \w+ on you|cannot bypass|"
+    r"no .*penalty|lose combo|cannot avoid",
     re.IGNORECASE,
 )
 
@@ -167,19 +175,17 @@ def intent(text):
     """+1 a bonus, -1 a drawback, 0 unclear. Wording only."""
     t = text.lower()
     if DRAWBACK.search(t):
-        return (
-            0
-            if re.search(
-                r"enem|be (frozen|chilled|shocked|ignited|stunned|poisoned|cursed)", t
-            )
-            else -1
-        )
+        return 0 if SHIELDED.search(t) else -1
     more = re.search(r"\b(more|increased|faster|additional|gain)\b|(^|\s)\+\(?\d", t)
     less = re.search(r"\b(less|reduced|slower|fewer)\b|(^|\s)[-−]\(?\d", t)
     if bool(more) == bool(less):
         return 0
     sign = 1 if more else -1
-    if re.search(r"enem|monster", t) and not re.search(r"damage|against", t):
+    if re.search(r"enem|monster|target|minion|while bleeding|pinned", t) and re.search(
+        r"taken|duration|life", t
+    ):
+        return 0
+    if re.search(r"enem|monster|target", t) and not re.search(r"damage|against", t):
         return 0
     return -sign if BAD_NOUN.search(t) else sign
 

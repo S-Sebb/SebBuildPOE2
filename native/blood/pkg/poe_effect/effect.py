@@ -16,7 +16,7 @@ import time
 
 import gear
 import gems
-from common import Runner
+from common import Runner, intent
 from lab import Lab, find_hosts
 
 SOURCES = {
@@ -29,8 +29,45 @@ SOURCES = {
 }
 
 
+def priority(r):
+    """1: makes builds look stronger than they are. 2: the optimizer may use it and
+    gains nothing. 3: the optimizer cannot pick it, so it is only a missed option."""
+    if r["result"] not in (
+        "no_effect",
+        "wrong_direction",
+        "out_of_scope",
+        "unexpected_metric",
+    ):
+        return ""
+    if r.get("usable") is False:
+        return "3"
+    words = (
+        gems.stat_words(r["rule"])
+        if r["source"] == "support stat"
+        else r.get("says") or r["rule"]
+    )
+    if "primitive" in r["source"] and r.get("downside"):
+        return "1"
+    if (
+        r["result"] in ("out_of_scope", "wrong_direction")
+        or intent(
+            words
+            if r["rule"] == "whole gem"
+            else r["rule"]
+            if r["source"] != "support stat"
+            else words
+        )
+        < 0
+    ):
+        return "1"
+    return "2"
+
+
 def write(lab, out):
+    for r in lab.rows:
+        r["priority"] = priority(r)
     cols = [
+        "priority",
         "result",
         "source",
         "owner",
@@ -65,7 +102,13 @@ def write(lab, out):
             + "\n"
             for r in sorted(
                 lab.rows,
-                key=lambda r: (r["source"], r["result"], -r.get("size", 0), r["owner"]),
+                key=lambda r: (
+                    r["priority"] or "9",
+                    r["source"],
+                    r["result"],
+                    -r.get("size", 0),
+                    r["owner"],
+                ),
             )
         )
     with open(os.path.join(out, "effects.json"), "w") as f:
@@ -90,6 +133,10 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument("--only", default=",".join(SOURCES))
+    ap.add_argument(
+        "--questions",
+        help="write flagged comparisons here for second_opinion.py, and keep the altered data folders",
+    )
     a = ap.parse_args()
     builds = []
     for b in a.builds:
@@ -101,12 +148,26 @@ def main():
     print(
         f"{time.time() - t:5.1f} s  contexts for {sum(map(bool, hosts.values()))} of {len(lab.skills)} skills"
     )
+    lab.keep = bool(a.questions)
     for name in a.only.split(","):
         SOURCES[name](lab, hosts)
         print(
             f"{time.time() - t:5.1f} s  {name}, {lab.run.evaluated} evaluations so far"
         )
     write(lab, a.work)
+    if a.questions:
+        with open(a.questions, "w") as f:
+            json.dump(
+                lab.questions(
+                    {
+                        "no_effect",
+                        "wrong_direction",
+                        "unexpected_metric",
+                        "out_of_scope",
+                    }
+                ),
+                f,
+            )
 
 
 if __name__ == "__main__":
