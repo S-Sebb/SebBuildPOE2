@@ -487,7 +487,7 @@ fn search_rotations(
 fn search_rotation_utilities(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
+    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>, mut pool: FinalistPool,
 ) -> u64 {
     if stage.is_campaign() || !stage_primary_skills_allowed_opt(st, stage) { return 0u64 }
     let first = out.len()
@@ -611,7 +611,7 @@ fn search_rotation_utilities(
         }
     }
     if st.primary_clear_skill == "Eviscerate" {
-        evals += refine_charge_rotation(world, spec, stage, st, first, mut out)
+        evals += refine_charge_rotation(world, spec, stage, st, first, mut out, mut pool)
     }
     evals
 }
@@ -621,30 +621,25 @@ fn search_rotation_utilities(
 // time across packs, so compare the complete rotation on the actual layouts.
 priv fn charge_layout_trial(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
 ) -> Option<(sebbuild.poe_types.SimResult, f64)> {
-    let layouts = sebbuild.poe_sim.LayoutScores {}
-    let wait = 0.0
-    for c in sebbuild.poe_sim.sustain_cases(spec.build_id) {
-        let replay = c.replay
-        replay.fail_fast = true
-        let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, replay)
-        let tl = if replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
-        if !c.passes(tl) { return .None }
-        if !replay.is_wave() && replay.layout != .ToughRare { wait += tl.frenzy_wait_s }
-        layouts.observe(c, tl)
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    if pool.probe_keys.contains(key) { return .None }
+    for i in 0u64..pool.keys.len() {
+        if pool.keys[i] == key { return .Some((pool.measured[i].clone(), pool.measured[i].clear_timeline.frenzy_wait_s)) }
     }
-    let r = sebbuild.poe_sim.score_measured_layouts(world, spec, stage, st, layouts)
-    if !r.legal { return .None }
-    .Some((r, wait))
+    let short = eval_state(world, spec, stage, st)
+    let r = measure_or_reuse(world, spec, st, short, mut pool)
+    if !pool.keys.contains(key) { return .None }
+    .Some((r.clone(), r.clear_timeline.frenzy_wait_s))
 }
 
 priv fn refine_charge_rotation(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    first: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
+    first: u64, mut out: Vec<sebbuild.poe_types.BuildState>, mut pool: FinalistPool,
 ) -> u64 {
-    let .Some((baseline, initial_wait)) = charge_layout_trial(world, spec, stage, st) else { return 1u64 }
+    let .Some((baseline, initial_wait)) = charge_layout_trial(world, spec, stage, st, mut pool) else { return 1u64 }
     if initial_wait <= 0.0 { return 1u64 }
     let benchmark = sebbuild.poe_types.DamageBenchmark {}
     benchmark.observe(baseline)
@@ -657,7 +652,7 @@ priv fn refine_charge_rotation(
         for idx in first..out.len() {
             let t = out[idx]
             evals += 1u64
-            let .Some((r, idle)) = charge_layout_trial(world, spec, stage, t) else { continue }
+            let .Some((r, idle)) = charge_layout_trial(world, spec, stage, t, mut pool) else { continue }
             if !stage_gates_met(t, r, stage) || !benchmark.accepts(r) { continue }
             if current.fun_criteria_met < stage.min_fun_criteria || r.clear_dps > current.clear_dps {
                 best = t.clone()
@@ -694,7 +689,7 @@ priv fn refine_charge_rotation(
                 else { continue }
                 let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
                 evals += 1u64
-                let .Some((r, idle)) = charge_layout_trial(world, spec, stage, t) else { continue }
+                let .Some((r, idle)) = charge_layout_trial(world, spec, stage, t, mut pool) else { continue }
                 if !stage_gates_met(t, r, stage) || !benchmark.accepts(r) { continue }
                 if idle < wait && r.clear_dps >= current.clear_dps {
                     best = t

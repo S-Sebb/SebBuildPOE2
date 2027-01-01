@@ -97,9 +97,9 @@ fn benchmark_finalists(
     threads: u64,
     mut current: sebbuild.poe_types.BuildState,
     mut score: sebbuild.poe_types.SimResult,
-) -> FinalistPool needs { std.tasks.Tasks } {
+    mut pool: FinalistPool,
+) needs { std.tasks.Tasks } {
     let csr = bundle.csr
-    let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [], prev: prev.clone() }
     let damage_stage = stage.clone()
     damage_stage.min_fun_criteria = 0i32
     damage_stage.damage_benchmark = .None
@@ -128,7 +128,7 @@ fn benchmark_finalists(
         if st.stage_num != stage.stage_num || st.build_id != spec.build_id
             || !stage_primary_skills_allowed_opt(st, stage) { continue }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
-        if seen.contains(key) { continue }
+        if seen.contains(key) || pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
         seen.insert(key)
         if !stage_budget_ok(world.economy, st, stage)
             || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
@@ -167,6 +167,7 @@ fn benchmark_finalists(
         }
         serial
     }
+    let prior = pool.keys.len()
     let eligible = Vec.new<u64>()
     for j in 0u64..shortlist.len() {
         let i = shortlist[j]
@@ -176,12 +177,11 @@ fn benchmark_finalists(
         }
     }
     let (winner, rank) = measured_rank(world, spec, stage, pool)
-    if winner < eligible.len() {
+    if winner < pool.keys.len() {
         current = pool.states[winner].clone()
-        score = trials[eligible[winner]].clone()
+        score = if winner < prior { eval_state(world, spec, stage, current) } else { trials[eligible[winner - prior]].clone() }
         pool.qualified = rank >= 2i32
     }
-    pool
 }
 
 // Comfort preference only after the three damage floors and stage gates.

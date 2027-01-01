@@ -13367,8 +13367,9 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
     total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)
     total_evals += challenge_mobility_gear(world, spec, stage, cur_st, cur_res, 0u64, mut finalists)
+    let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [], prev: prev_opt.clone() }
     let utility_origin = sebbuild.poe_opt_io.serialize_build_state_json(cur_st)
-    total_evals += search_rotation_utilities(world, spec, stage, cur_st, cur_res, mut finalists)
+    total_evals += search_rotation_utilities(world, spec, stage, cur_st, cur_res, mut finalists, mut pool)
     if !stage.is_campaign() {
         // Every entrant, including mobility and utility variants, receives
         // the same drain alternatives. Never discard its original package.
@@ -13376,8 +13377,8 @@ priv fn optimize_stage_from_seed(
         for st in finalists.view_of() { append_sustain_repairs(world, stage, st, mut repairs) }
         for r in repairs { finalists.push(r.clone()) }
     }
-    let pool = benchmark_finalists(world, spec, stage, prev_opt, bundle, finalists.view_of(), frontier,
-        opts.threads, mut cur_st, mut cur_res)
+    benchmark_finalists(world, spec, stage, prev_opt, bundle, finalists.view_of(), frontier,
+        opts.threads, mut cur_st, mut cur_res, mut pool)
     total_evals = total_evals + finalists.len()
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
@@ -14179,7 +14180,7 @@ priv fn optimize_stage_from_seed(
     out_res = measure_or_reuse(world, spec, out_st, short, mut pool)
     let repairs = Vec.new<sebbuild.poe_types.BuildState>()
     if sebbuild.poe_opt_io.serialize_build_state_json(out_st) != utility_origin {
-        total_evals += search_rotation_utilities(world, spec, stage, out_st, short, mut repairs)
+        total_evals += search_rotation_utilities(world, spec, stage, out_st, short, mut repairs, mut pool)
     }
     if !out_res.legal {
         total_evals += append_clear_link_repairs(world, spec, stage, out_st, opts.threads, mut repairs)
