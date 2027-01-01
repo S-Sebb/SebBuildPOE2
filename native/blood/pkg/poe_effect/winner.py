@@ -639,8 +639,16 @@ def main():
         elif share and min(share.values()) < -0.03 and max(share.values()) <= 0.005:
             # The simulated player uses such skills by fixed rules, so using one less
             # often, or renewing it sooner, can pay off.
-            timing = (
-                re.search("cooldown|duration", text) and -min(share.values()) < TIMING
+            # A long replay ends a pack one use sooner or later, which moves its DPS by
+            # several percent either way. The drawback works when hits get bigger without it.
+            hits = [
+                rel(v)
+                for m, v in res[key].get("d", {}).items()
+                if m.endswith("avg_hit")
+            ]
+            timing = -min(share.values()) < TIMING and (
+                re.search("cooldown|duration", text)
+                or (hits and min(hits) >= 0 and max(hits) > 0.001)
             )
             flags.append(
                 (

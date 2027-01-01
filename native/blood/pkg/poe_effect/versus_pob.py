@@ -190,10 +190,12 @@ def without_line(text, line):
     """Item text without one of our lines, which may hold several; None when it is not there."""
     rows = text.split("\n")
     for part in line.split("\n"):
+        # PoB2 marks some lines, for example {desecrated}.
+        bare = [re.sub(r"^(\{[^}]*\})+", "", r) for r in rows]
         part = part.strip()
-        if part not in rows:
+        if part not in bare:
             return None
-        at = rows.index(part)
+        at = bare.index(part)
         head = next((i for i, r in enumerate(rows) if r.startswith("Implicits: ")), -1)
         count = int(rows[head].split()[1]) if head >= 0 else 0
         if head < at <= head + count:

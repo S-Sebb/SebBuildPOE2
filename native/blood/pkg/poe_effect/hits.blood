@@ -140,6 +140,8 @@ fn hit_line(world: sebbuild.poe_sim.WorldContext, c: Case, at: sebbuild.poe_sim_
                     now.enemy_chaos_res_delta = std.f64.min(now.enemy_chaos_res_delta, fight.util.curses[i.to_u64()].chaos_res_delta)
                 }
                 now.rage_effect_mult = p.rage_effect
+                now.charge_reg_speed_inc = p.charge_speed
+                now.not_low_mana = true // as PoB2 assumes
                 write_hit(mut w, p, now)
             }
         }

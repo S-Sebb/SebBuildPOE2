@@ -7304,6 +7304,8 @@ pub struct ProbedStats {
 pub struct BossHitProbe {
     pub hit: sebbuild.poe_sim_hit.SkillHitTemplate,
     pub rage_effect: f64,
+    /// Charge Regulation: Skill Speed with a Frenzy Charge.
+    pub charge_speed: f64,
     /// Its first use, and the fight's settings. Both carry what decides Ailments.
     pub step: sebbuild.poe_sim_timeline.HitEvalOutput,
     pub fight: sebbuild.poe_sim_timeline.TimelineConfig,
@@ -7330,6 +7332,7 @@ priv fn run_timeline_cached(
     if memo.probe && ctx.is_boss {
         memo.probed_hit = .Some(BossHitProbe {
             hit: ctx.tpl.clone(), rage_effect: rage_effect(ctx), fight: cfg.clone(),
+            charge_speed: if ctx.has_charge_reg { ctx.charge_reg_speed_inc } else { 0.0 },
             step: eval_step_with_ctx(ctx, sebbuild.poe_sim_timeline.TimelineState.new(cfg), 0.0, false),
         })
     }
