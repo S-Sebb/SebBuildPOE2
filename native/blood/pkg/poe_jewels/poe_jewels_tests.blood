@@ -918,7 +918,7 @@ test "W18A-03: aggregate_jewel_loadout_detailed exports Timeless suppression and
     assert contains_i32(res.suppressed_node_ids.view_of(), 5410i32)
     assert contains_i32(res.suppressed_node_ids.view_of(), 13980i32)
 
-    // Small/attribute passives in radius are NOT replaced and MUST NOT be suppressed.
+    // Heroic Tragedy small/attribute passives in radius are NOT replaced and MUST NOT be suppressed.
     let small_in_rad = g.nodes_in_circle_mask(26725i32, .VeryLarge, true, false, false, false, false, false, "", eb, false, eb)
     let small_raws = g.mask_to_raw_ids(small_in_rad)
     assert small_raws.len() > 0u64
@@ -961,14 +961,20 @@ test "W18A-03: aggregate_jewel_loadout_detailed exports Timeless suppression and
         socket_nid: 26725i32,
         override_names: ["Ephemeral Contact"],
     })
+    let attr_in_rad = g.nodes_in_circle_mask(26725i32, .VeryLarge, false, true, false, false, false, false, "", eb, false, eb)
+    let attr_raws = g.mask_to_raw_ids(attr_in_rad)
+    assert attr_raws.len() > 0u64
+    alloc_with_small.set(g.raw_to_idx.lookup(attr_raws[0u64]) ?? 0u64)
     let uh_res = aggregate_jewel_loadout_detailed(
         [uh],
-        alloc, g, .Some(td), empty_aff_items(), empty_aff_map(), empty_node_stats(),
+        alloc_with_small, g, .Some(td), empty_aff_items(), empty_aff_map(), empty_node_stats(),
         "", false, "", eb, false, eb,
     )
     assert uh_res.conquered_keystone_ids.len() == 1u64
     assert uh_res.conquered_keystone_ids[0u64] == 18684i32
-    assert uh_res.suppressed_node_ids.len() == 4u64
+    assert uh_res.suppressed_node_ids.len() == 5u64
+    assert contains_i32(uh_res.suppressed_node_ids.view_of(), small_raws[0u64])
+    assert !contains_i32(uh_res.suppressed_node_ids.view_of(), attr_raws[0u64])
     assert contains_i32(uh_res.suppressed_node_ids.view_of(), 18684i32)
     assert contains_i32(uh_res.suppressed_node_ids.view_of(), 4331i32)
     assert contains_i32(uh_res.suppressed_node_ids.view_of(), 5410i32)

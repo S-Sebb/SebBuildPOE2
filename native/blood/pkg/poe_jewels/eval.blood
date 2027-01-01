@@ -1024,6 +1024,12 @@ pub fn aggregate_jewel_loadout_detailed(
                     .Some(td) => {
                         let ev = evaluate_undying_hate(x, allocated_mask, geom, td, asc_id, unlocked_req_mask, has_eligible, eligible_mask)
                         for e in ev.stats.entries() { add_stat(mut totals, e.0, e.1) }
+                        // LegionPassives.lua:1785-1789,10477-10498 and PassiveSpec.lua:2014-2020:
+                        // Abyssal small nodes become +5 Tribute. Attribute nodes keep
+                        // their original effect and add +3. Both feed seed_res above.
+                        for nid in geom.mask_to_raw_ids(ev.small_mask) {
+                            push_unique_i32(mut suppressed_node_ids, nid)
+                        }
                         for e in ev.replaced_notables.entries() {
                             push_unique_i32(mut suppressed_node_ids, e.0)
                         }
