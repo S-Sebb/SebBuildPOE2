@@ -230,19 +230,10 @@ priv fn clone_skill_with_lv_quality(
     new_lv: i32,
     new_quality: i32,
 ) -> sebbuild.poe_types.EquippedSkill {
-    sebbuild.poe_types.EquippedSkill {
-        name: eq.name.clone(),
-        skill_id: eq.skill_id,
-        gem_lv: new_lv,
-        quality: new_quality,
-        supports: eq.supports.clone(),
-        support_ids: eq.support_ids.clone(),
-        enabled: eq.enabled,
-        weapon_sets_mask: eq.weapon_sets_mask,
-        role: eq.role.clone(),
-        granted_by_item: eq.granted_by_item,
-        granted_by_asc: eq.granted_by_asc,
-    }
+    let out = eq.clone()
+    out.gem_lv = new_lv
+    out.quality = new_quality
+    out
 }
 
 priv fn normalize_granted_or_default_skill(

@@ -99,12 +99,7 @@ pub struct BuildOptOutcome {
 // ---------------------------------------------------------------------------
 
 pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
-    let out = sebbuild.poe_opt_gear_assembly.clone_build_state(st)
-    out.lucid_dreaming_color = st.lucid_dreaming_color.clone()
-    out.threads_of_chaos_ele = st.threads_of_chaos_ele.clone()
-    out.assume_surrounded = st.assume_surrounded
-    out.asc_choices = st.asc_choices.clone()
-    out
+    st.clone()
 }
 
 pub fn restore_asc_choices(

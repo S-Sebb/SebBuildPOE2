@@ -72,87 +72,15 @@ pub fn clone_i32s(xs: [i32]) -> Vec<i32> {
 }
 
 pub fn clone_equipped_skill(sk: sebbuild.poe_types.EquippedSkill) -> sebbuild.poe_types.EquippedSkill {
-    let sup_ids = Vec.with_capacity<u16>(sk.support_ids.len())
-    for id in sk.support_ids { sup_ids.push(id) }
-    sebbuild.poe_types.EquippedSkill {
-        name: sk.name.clone(),
-        skill_id: sk.skill_id,
-        gem_lv: sk.gem_lv,
-        quality: sk.quality,
-        supports: clone_strs(sk.supports.view_of()),
-        support_ids: sup_ids,
-        enabled: sk.enabled,
-        weapon_sets_mask: sk.weapon_sets_mask,
-        role: sk.role.clone(),
-        granted_by_item: sk.granted_by_item,
-        granted_by_asc: sk.granted_by_asc,
-        triggered_by: sk.triggered_by.clone(),
-    }
+    sk.clone()
 }
 
 pub fn clone_jewel_record(jw: sebbuild.poe_types.JewelRecord) -> sebbuild.poe_types.JewelRecord {
-    let mvals = Vec.with_capacity<f64>(jw.mod_vals.len())
-    for v in jw.mod_vals { mvals.push(v) }
-    sebbuild.poe_types.JewelRecord {
-        kind: jw.kind,
-        socket_nid: jw.socket_nid,
-        name: jw.name.clone(),
-        base_name: jw.base_name.clone(),
-        is_corrupted: jw.is_corrupted,
-        keystone_name: jw.keystone_name.clone(),
-        leader: jw.leader.clone(),
-        ring_name: jw.ring_name.clone(),
-        skill_name: jw.skill_name.clone(),
-        seed: jw.seed,
-        level_bonus: jw.level_bonus,
-        penalty_type: jw.penalty_type.clone(),
-        penalty_pct: jw.penalty_pct,
-        ele_res_penalty: jw.ele_res_penalty,
-        notables: clone_strs(jw.notables.view_of()),
-        mod_keys: clone_strs(jw.mod_keys.view_of()),
-        mod_vals: mvals,
-        mod_targets: clone_strs(jw.mod_targets.view_of()),
-        corrupt_implicit_key: jw.corrupt_implicit_key.clone(),
-        corrupt_implicit_val: jw.corrupt_implicit_val,
-        stats: clone_stat_deltas(jw.stats.view_of()),
-        cost_div: jw.cost_div,
-    }
+    jw.clone()
 }
 
 pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
-    let tattrs = Vec.with_capacity<(i32, sebbuild.poe_types.TravelAttr)>(st.travel_attrs.len())
-    for ta in st.travel_attrs { tattrs.push((ta.0, ta.1)) }
-    let items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(st.items.len())
-    for it in st.items { items.push(sebbuild.poe_gear_synth.clone_literal_item(it)) }
-    let skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(st.skills.len())
-    for sk in st.skills { skills.push(clone_equipped_skill(sk)) }
-    let jewels = Vec.with_capacity<sebbuild.poe_types.JewelRecord>(st.jewels.len())
-    for jw in st.jewels { jewels.push(clone_jewel_record(jw)) }
-    sebbuild.poe_types.BuildState {
-        build_id: st.build_id.clone(),
-        stage_num: st.stage_num,
-        stage_name: st.stage_name.clone(),
-        char_lv: st.char_lv,
-        class_name: st.class_name.clone(),
-        ascendancy: st.ascendancy.clone(),
-        shared_nodes: clone_i32s(st.shared_nodes.view_of()),
-        ws1_nodes: clone_i32s(st.ws1_nodes.view_of()),
-        ws2_nodes: clone_i32s(st.ws2_nodes.view_of()),
-        ws3_nodes: clone_i32s(st.ws3_nodes.view_of()),
-        asc_nodes: clone_i32s(st.asc_nodes.view_of()),
-        disconnected_nodes: clone_i32s(st.disconnected_nodes.view_of()),
-        travel_attrs: tattrs,
-        items: items,
-        skills: skills,
-        jewels: jewels,
-        campaign_choices: st.campaign_choices,
-        primary_boss_skill: st.primary_boss_skill.clone(),
-        primary_clear_skill: st.primary_clear_skill.clone(),
-        lucid_dreaming_color: st.lucid_dreaming_color.clone(),
-        threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
-        assume_surrounded: st.assume_surrounded,
-        asc_choices: st.asc_choices.clone(),
-    }
+    st.clone()
 }
 
 pub fn clone_timeline_report(t: sebbuild.poe_types.TimelineReport) -> sebbuild.poe_types.TimelineReport {

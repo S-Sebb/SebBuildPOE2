@@ -289,76 +289,7 @@ pub fn rare_explicit_attr_pts(it: sebbuild.poe_types.LiteralItem) -> i32 {
 }
 
 pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
-    let items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(st.items.len())
-    for it in st.items {
-        items.push(sebbuild.poe_gear_synth.clone_literal_item(it))
-    }
-    let skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(st.skills.len())
-    for sk in st.skills {
-        skills.push(sebbuild.poe_types.EquippedSkill {
-            name: sk.name.clone(),
-            skill_id: sk.skill_id,
-            gem_lv: sk.gem_lv,
-            quality: sk.quality,
-            supports: sk.supports.clone(),
-            support_ids: sk.support_ids.clone(),
-            enabled: sk.enabled,
-            weapon_sets_mask: sk.weapon_sets_mask,
-            role: sk.role.clone(),
-            granted_by_item: sk.granted_by_item,
-            granted_by_asc: sk.granted_by_asc,
-        })
-    }
-    let jewels = Vec.with_capacity<sebbuild.poe_types.JewelRecord>(st.jewels.len())
-    for j in st.jewels {
-        jewels.push(sebbuild.poe_types.JewelRecord {
-            kind: j.kind,
-            socket_nid: j.socket_nid,
-            name: j.name.clone(),
-            base_name: j.base_name.clone(),
-            is_corrupted: j.is_corrupted,
-            keystone_name: j.keystone_name.clone(),
-            ring_name: j.ring_name.clone(),
-            skill_name: j.skill_name.clone(),
-            seed: j.seed,
-            level_bonus: j.level_bonus,
-            penalty_type: j.penalty_type.clone(),
-            penalty_pct: j.penalty_pct,
-            ele_res_penalty: j.ele_res_penalty,
-            notables: j.notables.clone(),
-            mod_keys: j.mod_keys.clone(),
-            mod_vals: j.mod_vals.clone(),
-            corrupt_implicit_key: j.corrupt_implicit_key.clone(),
-            corrupt_implicit_val: j.corrupt_implicit_val,
-            stats: j.stats.clone(),
-            cost_div: j.cost_div,
-        })
-    }
-    sebbuild.poe_types.BuildState {
-        build_id: st.build_id.clone(),
-        stage_num: st.stage_num,
-        stage_name: st.stage_name.clone(),
-        char_lv: st.char_lv,
-        class_name: st.class_name.clone(),
-        ascendancy: st.ascendancy.clone(),
-        shared_nodes: st.shared_nodes.clone(),
-        ws1_nodes: st.ws1_nodes.clone(),
-        ws2_nodes: st.ws2_nodes.clone(),
-        ws3_nodes: st.ws3_nodes.clone(),
-        asc_nodes: st.asc_nodes.clone(),
-        disconnected_nodes: st.disconnected_nodes.clone(),
-        travel_attrs: st.travel_attrs.clone(),
-        items: items,
-        skills: skills,
-        jewels: jewels,
-        campaign_choices: st.campaign_choices,
-        primary_boss_skill: st.primary_boss_skill.clone(),
-        primary_clear_skill: st.primary_clear_skill.clone(),
-        lucid_dreaming_color: st.lucid_dreaming_color.clone(),
-        threads_of_chaos_ele: st.threads_of_chaos_ele.clone(),
-        assume_surrounded: st.assume_surrounded,
-        asc_choices: st.asc_choices.clone(),
-    }
+    st.clone()
 }
 
 fn items_equal_fp(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.LiteralItem) -> bool {

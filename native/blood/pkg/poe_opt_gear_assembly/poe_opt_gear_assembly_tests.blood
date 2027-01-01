@@ -1625,3 +1625,22 @@ test "W26A-08 R22 MAA 2 #3 Mageblood emits exact 4 Legacy entries without double
         assert std.f64.abs(gs_ms - 54.0) < 1e-6
     }
 }}
+
+test "gear trials preserve engagement distance, trigger parents and jewel targets" {
+    let original = empty_state([])
+    original.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Shadow Assault", distance_m: 1.0, supports: ["Close Combat II"],
+    })
+    original.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Despair", triggered_by: "Blasphemy",
+    })
+    original.jewels.push(sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare, socket_nid: 1i32, name: "Jewel", base_name: "Ruby", mod_targets: ["Shadow Assault"],
+    })
+    let trial = clone_build_state(original)
+    assert trial.skills[0u64].distance_m == 1.0
+    assert trial.skills[1u64].triggered_by == "Blasphemy"
+    assert trial.jewels[0u64].mod_targets[0u64] == "Shadow Assault"
+    trial.skills[0u64].supports[0u64] = "Rage II"
+    assert original.skills[0u64].supports[0u64] == "Close Combat II"
+}

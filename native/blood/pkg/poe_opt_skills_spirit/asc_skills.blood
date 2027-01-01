@@ -53,27 +53,7 @@ pub struct SkillOptContext {
 }
 
 pub fn clone_equipped_skill(eq: sebbuild.poe_types.EquippedSkill) -> sebbuild.poe_types.EquippedSkill {
-    let sups: Vec<str> = []
-    for s in eq.supports.view_of() {
-        sups.push(s.clone())
-    }
-    let sids: Vec<u16> = []
-    for id in eq.support_ids.view_of() {
-        sids.push(id)
-    }
-    sebbuild.poe_types.EquippedSkill {
-        name: eq.name.clone(),
-        skill_id: eq.skill_id,
-        gem_lv: eq.gem_lv,
-        quality: eq.quality,
-        supports: sups,
-        support_ids: sids,
-        enabled: eq.enabled,
-        weapon_sets_mask: eq.weapon_sets_mask,
-        role: eq.role.clone(),
-        granted_by_item: eq.granted_by_item,
-        granted_by_asc: eq.granted_by_asc,
-    }
+    eq.clone()
 }
 
 pub fn clone_skills_vec(skills: [sebbuild.poe_types.EquippedSkill]) -> Vec<sebbuild.poe_types.EquippedSkill> {
@@ -334,19 +314,10 @@ pub fn eq_without_support(
             sids.push(eq.support_ids[i])
         }
     }
-    sebbuild.poe_types.EquippedSkill {
-        name: eq.name.clone(),
-        skill_id: eq.skill_id,
-        gem_lv: eq.gem_lv,
-        quality: eq.quality,
-        supports: sups,
-        support_ids: sids,
-        enabled: eq.enabled,
-        weapon_sets_mask: eq.weapon_sets_mask,
-        role: eq.role.clone(),
-        granted_by_item: eq.granted_by_item,
-        granted_by_asc: eq.granted_by_asc,
-    }
+    let out = eq.clone()
+    out.supports = sups
+    out.support_ids = sids
+    out
 }
 
 pub fn fun_gate_ok(res: sebbuild.poe_types.SimResult, min_fun: i32) -> bool {

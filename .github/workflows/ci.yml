@@ -68,14 +68,12 @@ jobs:
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
-            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1", "maa_sword:S10"]
+            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1"]
             and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 1) | (.legality_errors | sort)] == [[
               "Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)",
               "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"
             ]])
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 10) | (.legality_errors | sort)] == [[
-              "Boss timeline fails life/self-drain sustain"
-            ]])
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 10) | .legality_errors] == [[]])
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with positive finite Boss/Clear DPS and WS1/WS2 EHP (exact frozen legality set)"
 
