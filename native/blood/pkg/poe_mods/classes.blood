@@ -1,0 +1,206 @@
+// Item class, defence kind and skill class, each read from the game's own class
+// names, base tags and active skill types. Nothing here is typed by hand per item
+// or per gem. Where a loaded flag disagrees with the data it is reported.
+namespace sebbuild.poe_mods
+
+@derive(Copy, Eq, Show)
+pub enum ItemClass {
+    Dagger,
+    Claw,
+    OneHandSword,
+    TwoHandSword,
+    OneHandAxe,
+    TwoHandAxe,
+    OneHandMace,
+    TwoHandMace,
+    Quarterstaff,
+    Spear,
+    Flail,
+    Bow,
+    Crossbow,
+    Wand,
+    Staff,
+    Sceptre,
+    Talisman,
+    Shield,
+    Buckler,
+    Focus,
+    Quiver,
+    BodyArmour,
+    Helmet,
+    Gloves,
+    Boots,
+    Amulet,
+    Ring,
+    Belt,
+    Jewel,
+    Flask,
+    Charm,
+    Other,
+}
+
+// Bits 0 to 16 are the `WC_*` weapon bits already used by gems and the catalogue.
+pub fn ItemClass.bit(c: ItemClass) -> u32 {
+    let n = match c {
+        .Dagger => 0u32, .Claw => 1u32, .OneHandSword => 2u32, .TwoHandSword => 3u32,
+        .OneHandAxe => 4u32, .TwoHandAxe => 5u32, .OneHandMace => 6u32, .TwoHandMace => 7u32,
+        .Quarterstaff => 8u32, .Spear => 9u32, .Flail => 10u32, .Bow => 11u32, .Crossbow => 12u32,
+        .Wand => 13u32, .Staff => 14u32, .Sceptre => 15u32, .Talisman => 16u32, .Shield => 17u32,
+        .Buckler => 18u32, .Focus => 19u32, .Quiver => 20u32, .BodyArmour => 21u32, .Helmet => 22u32,
+        .Gloves => 23u32, .Boots => 24u32, .Amulet => 25u32, .Ring => 26u32, .Belt => 27u32,
+        .Jewel => 28u32, .Flask => 29u32, .Charm => 30u32, .Other => 31u32,
+    }
+    1u32 << n
+}
+
+pub const ONE_HAND_MELEE: u32 = 0x657u32   // dagger claw 1h-sword 1h-axe 1h-mace spear flail
+pub const TWO_HAND_MELEE: u32 = 0x101A8u32 // 2h-sword 2h-axe 2h-mace quarterstaff talisman
+pub const RANGED: u32 = 0x1800u32
+pub const CASTER: u32 = 0xE000u32
+pub const MARTIAL: u32 = 0x11FFFu32        // ONE_HAND_MELEE | TWO_HAND_MELEE | RANGED
+pub const WEAPONS: u32 = 0x1FFFFu32
+pub const ARMOUR_PIECES: u32 = 0x1EE0000u32 // shield buckler focus body helmet gloves boots
+
+// The game's item class names, as spelled in bases_1.0.json.
+pub fn ItemClass.from_name(name: str) -> ItemClass {
+    match name {
+        "Daggers" => .Dagger,
+        "Claws" => .Claw,
+        "One Hand Swords" => .OneHandSword,
+        "Two Hand Swords" => .TwoHandSword,
+        "One Hand Axes" => .OneHandAxe,
+        "Two Hand Axes" => .TwoHandAxe,
+        "One Hand Maces" => .OneHandMace,
+        "Two Hand Maces" => .TwoHandMace,
+        "Quarterstaves" => .Quarterstaff,
+        "Spears" => .Spear,
+        "Flails" => .Flail,
+        "Bows" => .Bow,
+        "Crossbows" => .Crossbow,
+        "Wands" => .Wand,
+        "Staves" => .Staff,
+        "Sceptres" => .Sceptre,
+        "Talismans" => .Talisman,
+        "Shields" | "Tower Shields" | "Targes" | "Crest Shields" => .Shield,
+        "Bucklers" => .Buckler,
+        "Foci" => .Focus,
+        "Quivers" => .Quiver,
+        "Body Armours" => .BodyArmour,
+        "Helmets" => .Helmet,
+        "Gloves" => .Gloves,
+        "Boots" => .Boots,
+        "Amulets" => .Amulet,
+        "Rings" => .Ring,
+        "Belts" => .Belt,
+        "Jewels" => .Jewel,
+        "Life Flasks" | "Mana Flasks" | "Utility Flasks" | "Flasks" | "Flask" => .Flask,
+        "Charms" | "Charm" => .Charm,
+        _ => .Other,
+    }
+}
+
+// The game's `*_armour` base tags.
+@derive(Copy, Eq, Show)
+pub enum DefenceKind {
+    None,
+    Str,
+    Dex,
+    Int,
+    StrDex,
+    StrInt,
+    DexInt,
+    StrDexInt,
+}
+
+pub fn DefenceKind.from_tags(tags: [str]) -> DefenceKind {
+    for t in tags {
+        match t {
+            "str_armour" | "str_shield" => return .Str,
+            "dex_armour" | "dex_shield" => return .Dex,
+            "int_armour" | "int_shield" => return .Int,
+            "str_dex_armour" | "str_dex_shield" => return .StrDex,
+            "str_int_armour" | "str_int_shield" => return .StrInt,
+            "dex_int_armour" | "dex_int_shield" => return .DexInt,
+            "str_dex_int_armour" => return .StrDexInt,
+            _ => {}
+        }
+    }
+    .None
+}
+
+pub fn DefenceKind.grants(k: DefenceKind) -> (bool, bool, bool) {
+    match k {
+        .None => (false, false, false),
+        .Str => (true, false, false),
+        .Dex => (false, true, false),
+        .Int => (false, false, true),
+        .StrDex => (true, true, false),
+        .StrInt => (true, false, true),
+        .DexInt => (false, true, true),
+        .StrDexInt => (true, true, true),
+    }
+}
+
+// Active skill types as the game names them, resolved once to bit positions.
+pub struct SkillTypes {
+    pub reg: sebbuild.poe_gems.SkillTypeRegistry,
+}
+
+// Extends the gem registry, so every set already built from it stays valid.
+pub fn SkillTypes.from_gems(db: sebbuild.poe_gems.GemDB) -> SkillTypes {
+    SkillTypes { reg: db.skill_types.clone() }
+}
+
+// None when any name is not one the game data uses. A misspelt type would
+// otherwise read as "no skill has it" and turn into a confident No.
+pub fn SkillTypes.set_of(t: SkillTypes, names: str) -> Option<sebbuild.poe_types.SkillTypeSet> {
+    let out = sebbuild.poe_types.SkillTypeSet.empty()
+    for n in names.split(" ") {
+        let .Some(id) = t.reg.lookup(n) else { return .None }
+        out.set(id)
+    }
+    .Some(out)
+}
+
+pub struct Conflict {
+    pub owner: str,
+    pub what: str,
+    pub loaded: bool,
+    pub data: bool,
+}
+
+// Every SkillSpec flag that restates a skill type, next to that type.
+pub fn skill_conflicts(s: sebbuild.poe_types.SkillSpec, t: SkillTypes) -> Vec<Conflict> {
+    let pairs: Vec<(str, bool)> = [
+        ("Attack", s.is_attack), ("Spell", s.is_spell), ("Melee", s.is_melee),
+        ("Projectile", s.is_projectile), ("Area", s.is_aoe), ("Persistent", s.is_persistent),
+        ("HasReservation", s.is_spirit), ("Triggered", s.is_triggered), ("Warcry", s.is_warcry),
+        ("AppliesCurse", s.is_curse), ("Mark", s.is_mark), ("Herald", s.is_herald),
+        ("Channel", s.is_channelled), ("Travel", s.is_travel), ("Banner", s.is_banner),
+        ("Meta", s.is_meta), ("DualWieldOnly", s.requires_dual_wield),
+        ("ReserveInAllSets", s.must_be_both_weapon_sets),
+    ]
+    let out: Vec<Conflict> = []
+    for p in pairs {
+        let data = if t.reg.lookup(p.0) is .Some(id) { s.skill_types.has(id) } else { false }
+        if data != p.1 {
+            out.push(Conflict { owner: s.name.clone(), what: p.0.clone(), loaded: p.1, data: data })
+        }
+    }
+    out
+}
+
+// Defence numbers that disagree with the base's defence tag.
+pub fn base_conflicts(b: sebbuild.poe_types.BaseItemDef, tags: [str]) -> Vec<Conflict> {
+    let out: Vec<Conflict> = []
+    let kind = DefenceKind.from_tags(tags)
+    if kind == .None { return out }
+    let (ar, ev, es) = kind.grants()
+    let rows: [(str, bool, bool); 3] = [
+        ("armour", b.base_armour > 0.0, ar), ("evasion", b.base_evasion > 0.0, ev), ("energy shield", b.base_es > 0.0, es),
+    ]
+    for r in rows {
+        if r.1 != r.2 { out.push(Conflict { owner: b.base_name.clone(), what: r.0.clone(), loaded: r.1, data: r.2 }) }
+    }
+    out
+}

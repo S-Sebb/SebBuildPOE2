@@ -1,0 +1,91 @@
+// Thin definitions per kind of source. Each says only what is special about that
+// kind and lowers the rest to the shared `Modifier`. They read the existing
+// structs (SkillSpec, SupportEffect, BaseItemDef, LiteralItem, RawTreeNode).
+namespace sebbuild.poe_mods
+
+// Which of a loadout's weapon sets a slot is active in.
+pub fn slot_sets(s: sebbuild.poe_types.ItemSlot) -> u8 {
+    match s {
+        .Weapon1 | .Offhand1 => 1u8,
+        .Weapon2 | .Offhand2 => 2u8,
+        .Weapon3 | .Offhand3 => 4u8,
+        _ => 7u8,
+    }
+}
+
+pub struct Lowered {
+    pub mods: Vec<Modifier>,
+    pub unread: Vec<str>,   // lines that gave no modifier, for reports
+}
+
+pub fn Lowered.new() -> Lowered { Lowered { mods: [], unread: [] } }
+
+fn Catalog.lower_into(mut c: Catalog, mut out: Lowered, owner: str, line: str, class: ItemClass, table: Table, sets: u8) {
+    let from = out.mods.len()
+    let source = c.add_source(owner, line)
+    let m = c.lower_line(line, class, table, source, mut out.mods)
+    if m != .Exact && m != .Alias { out.unread.push(line.clone()) }
+    for i in from..out.mods.len() { out.mods[i].sets = sets }
+}
+
+// Implicit, explicit, crafted and corrupted lines all lower the same way.
+pub fn Catalog.lower_item(mut c: Catalog, it: sebbuild.poe_types.LiteralItem, item_class: str) -> Lowered {
+    let out = Lowered.new()
+    let class = ItemClass.from_name(item_class)
+    let sets = slot_sets(it.slot)
+    let lines: Vec<str> = []
+    for l in it.implicit_lines_override { lines.push(l.clone()) }
+    for l in it.corrupted_implicit_lines { lines.push(l.clone()) }
+    for l in it.unique_lines { lines.push(l.clone()) }
+    for a in it.affixes { lines.push(a.text.clone()) }
+    for raw in lines {
+        for l in sebbuild.poe_items.split_mod_lines(sebbuild.poe_items.clean_mod_html(raw)) { c.lower_into(mut out, it.name, l, class, .Item, sets) }
+    }
+    out
+}
+
+@derive(Copy, Eq, Show)
+pub enum PassiveKind {
+    Small,
+    Notable,
+    Keystone,
+    Attribute,
+    JewelSocket,
+    Mastery,
+    Start,
+}
+
+pub fn PassiveKind.of(n: sebbuild.poe_tree_data.RawTreeNode) -> PassiveKind {
+    if n.is_class_start || n.is_ascendancy_start { return .Start }
+    if n.is_jewel_socket { return .JewelSocket }
+    if n.is_keystone { return .Keystone }
+    if n.is_mastery { return .Mastery }
+    if n.is_generic_attribute { return .Attribute }
+    if n.is_notable { .Notable } else { .Small }
+}
+
+// `sets` is the weapon sets the point is allocated in; 7 for a shared point.
+pub fn Catalog.lower_passive(mut c: Catalog, n: sebbuild.poe_tree_data.RawTreeNode, sets: u8) -> Lowered {
+    let out = Lowered.new()
+    for raw in n.stats {
+        for l in sebbuild.poe_tree_data.split_stat_clauses(raw) { c.lower_into(mut out, n.name, l, .Other, .Passive, sets) }
+    }
+    out
+}
+
+// A support's stats by id, as the game grants them. Compatibility stays in
+// poe_gems/compat.blood, which already evaluates the game's own expressions.
+// These modifiers reach only the supported skill: resolve them with its group.
+pub fn Catalog.lower_support(c: Catalog, stats: [(str, f64)], source: u16) -> Lowered {
+    let out = Lowered.new()
+    for s in stats {
+        if c.lower_stat(s.0, s.1, source) is .Some(m) { out.mods.push(m) } else { out.unread.push(s.0.clone()) }
+    }
+    out
+}
+
+// The context for one skill used with the given equipped classes. Conditions not
+// listed as on or off stay unknown.
+pub fn Context.of_skill(s: sebbuild.poe_types.SkillSpec, hits_with: u32, wields: u32, on: u64, off: u64) -> Context {
+    Context { skill: s.skill_types, weapons: hits_with, wields: wields, on: on, off: off }
+}

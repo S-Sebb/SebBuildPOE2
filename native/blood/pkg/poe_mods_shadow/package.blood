@@ -1,0 +1,16 @@
+Package {
+    name: "sebbuild.poe_mods_shadow"
+    version: "0.1.0"
+    entry: "sebbuild.poe_mods_shadow.main"
+    caps: [.Fs, .Env, .Stdio, .Clock]
+    test_caps: [.Fs, .Clock]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_tree_data" }
+        Dep { name: "sebbuild.poe_uniques" }
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_sim_hit" }
+    ]
+}

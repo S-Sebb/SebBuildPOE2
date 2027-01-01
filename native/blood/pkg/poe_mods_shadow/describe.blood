@@ -1,0 +1,13 @@
+// Readable scopes for the reports.
+namespace sebbuild.poe_mods_shadow
+
+fn type_names(k: Corpus, s: sebbuild.poe_types.SkillTypeSet) -> str {
+    let out: Vec<str> = []
+    for i in 0u64..k.catalog.types.reg.names.len() { if s.has(i.to_u8()) { out.push(k.catalog.types.reg.names[i].clone()) } }
+    std.text.join(out, "+")
+}
+
+pub fn describe(k: Corpus, id: u16) -> str {
+    let s = k.catalog.scopes[id.to_u64()]
+    "${s.affects} all=${type_names(k, s.all_types)} any=${type_names(k, s.any_types)} not=${type_names(k, s.no_types)} weapons=${s.weapons} wields=${s.wields} from=${s.from_items} needs=${s.needs} forbids=${s.forbids} deals=${s.deals} per=${s.per}/${s.per_amount}"
+}

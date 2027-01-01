@@ -1,0 +1,73 @@
+// Resolves modifiers once per loadout and skill into a dense StatBlock. The combat
+// timeline then reads plain numbers. Nothing here looks at text.
+namespace sebbuild.poe_mods
+
+// Every scope judged for one context. Build once per skill, weapon and state.
+pub struct Judged {
+    pub mult: Vec<f64>,       // 0 when the scope gives nothing, else its count
+    pub verdict: Vec<Verdict>,
+}
+
+pub fn Catalog.judge(c: Catalog, ctx: Context) -> Judged {
+    let j = Judged { mult: Vec.with_capacity<f64>(c.scopes.len()), verdict: Vec.with_capacity<Verdict>(c.scopes.len()) }
+    for s in c.scopes {
+        let v = applies(s, ctx)
+        j.verdict.push(v)
+        j.mult.push(if v == .Yes { times(s, ctx) } else { 0.0 })
+    }
+    j
+}
+
+@derive(Copy, Eq)
+pub struct More {
+    pub key: u16,
+    pub source: u16,
+    pub pct: f64,
+}
+
+pub struct Resolved {
+    pub stats: sebbuild.poe_types.StatBlock,  // sums; a flag is on when above 0
+    pub more: Vec<More>,                      // multiplied, so never summed
+}
+
+pub fn Resolved.new() -> Resolved { Resolved { stats: sebbuild.poe_types.StatBlock.new(), more: [] } }
+
+// Multiples of 2^-20 below 2^33 add and subtract exactly, so taking a source out
+// again restores the block bit for bit and caches keyed on it stay valid.
+fn exact(x: f64) -> f64 { std.f64.floor(x * 1048576.0 + 0.5) / 1048576.0 }
+
+fn Resolved.change(mut r: Resolved, c: Catalog, j: Judged, mods: [Modifier], sets: u8, sign: f64) {
+    for m in mods {
+        if m.local || (m.sets & sets) == 0u8 { continue }
+        let n = j.mult[m.scope.to_u64()]
+        if n == 0.0 { continue }
+        let d = c.defs[m.stat.to_u64()]
+        // "Gear from X" scales one item, so it cannot join a character total.
+        if c.scopes[m.scope.to_u64()].from_items != 0u32 { continue }
+        let v = exact(m.val * d.unit * n)
+        for k in d.keys {
+            if k == NO_KEY { continue }
+            if d.form != .More { r.stats.add(k, v * sign); continue }
+            if sign > 0.0 { r.more.push(More { key: k, source: m.source, pct: v }); continue }
+            for i in 0u64..r.more.len() {
+                if r.more[i] == (More { key: k, source: m.source, pct: v }) {
+                    let last = r.more.len() - 1u64
+                    r.more[i] = r.more[last]
+                    r.more.truncate(last)
+                    break
+                }
+            }
+        }
+    }
+}
+
+// `sets` is the active weapon set's bit.
+pub fn Resolved.add(mut r: Resolved, c: Catalog, j: Judged, mods: [Modifier], sets: u8) { r.change(c, j, mods, sets, 1.0) }
+
+pub fn Resolved.remove(mut r: Resolved, c: Catalog, j: Judged, mods: [Modifier], sets: u8) { r.change(c, j, mods, sets, -1.0) }
+
+pub fn Resolved.more_of(r: Resolved, key: u16) -> f64 {
+    let out: f64 = 1.0
+    for m in r.more { if m.key == key { out = out * (1.0 + m.pct / 100.0) } }
+    out
+}

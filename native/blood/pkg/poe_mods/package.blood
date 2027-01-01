@@ -1,0 +1,12 @@
+Package {
+    name: "sebbuild.poe_mods"
+    version: "0.1.0"
+    caps: [.Fs]
+    test_caps: [.Fs, .Clock]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_tree_data" }
+    ]
+}

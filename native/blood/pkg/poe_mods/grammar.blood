@@ -1,0 +1,578 @@
+// Turns one game description into a form, the dense stats it feeds and a scope.
+// The grammar is closed: who + form + quantity + any number of scope phrases.
+// Every word has to be accounted for. Words left over are returned in `left`, and
+// the scope stays `Unproven`, so an unfamiliar condition can never be credited.
+namespace sebbuild.poe_mods
+
+pub const NO_KEY: u16 = 0xFFFFu16
+
+pub struct Rule {
+    pub form: Form,
+    pub keys: [u16; 4],   // dense stats to add to; for "min to max" one per stat
+    pub paired: bool,     // keys[0] is stat 0 and keys[1] is stat 1
+    pub scope: Scope,
+    pub left: str,        // the part that was not understood
+}
+
+pub struct Phrase {
+    pub text: str,
+    pub scope: Scope,
+}
+
+pub struct Quantity {
+    pub text: str,
+    pub keys: [u16; 4],
+    pub scope: Scope,
+}
+
+pub struct Grammar {
+    pub actors: Vec<Phrase>,      // "minions have "
+    pub adjectives: Vec<Phrase>,  // "melee "
+    pub endings: Vec<Phrase>,     // " while dual wielding"
+    pub percent: Vec<Quantity>,   // after "#% increased "
+    pub plus_percent: Vec<Quantity>, // after "#% to "
+    pub plus: Vec<Quantity>,      // after "# to "
+    pub whole: Vec<Quantity>,     // a complete sentence
+    pub missing: Vec<str>,        // skill types named here but absent from the data
+}
+
+fn with_types(all: sebbuild.poe_types.SkillTypeSet) -> Scope { Scope { all_types: all, ..Scope.new() } }
+
+fn needs(c: Cond) -> Scope { Scope { needs: c.bit(), ..Scope.new() } }
+
+fn forbids(c: Cond) -> Scope { Scope { forbids: c.bit(), ..Scope.new() } }
+
+fn one(k: u16) -> [u16; 4] { [k, NO_KEY, NO_KEY, NO_KEY] }
+
+fn two(a: u16, b: u16) -> [u16; 4] { [a, b, NO_KEY, NO_KEY] }
+
+fn three(a: u16, b: u16, c: u16) -> [u16; 4] { [a, b, c, NO_KEY] }
+
+// Combines two restrictions. False when one scope cannot hold both.
+fn narrow(mut s: Scope, p: Scope) -> bool {
+    let fits = true
+    if p.affects != .Player {
+        if s.affects != .Player && s.affects != p.affects { fits = false }
+        s.affects = p.affects
+    }
+    s.all_types = s.all_types.or_with(p.all_types)
+    s.no_types = s.no_types.or_with(p.no_types)
+    if !is_empty_types(p.any_types) {
+        if !is_empty_types(s.any_types) { fits = false }
+        s.any_types = p.any_types
+    }
+    if p.weapons != 0u32 {
+        s.weapons = if s.weapons == 0u32 { p.weapons } else { s.weapons & p.weapons }
+        if s.weapons == 0u32 { fits = false }
+    }
+    if p.wields != 0u32 {
+        if s.wields != 0u32 { fits = false }
+        s.wields = p.wields
+    }
+    s.from_items = s.from_items | p.from_items
+    s.needs = s.needs | p.needs
+    s.forbids = s.forbids | p.forbids
+    s.deals = s.deals & p.deals
+    if p.per != .One {
+        if s.per != .One { fits = false }
+        s.per = p.per
+    }
+    fits
+}
+
+// The set, or an impossible one plus a note when the data lacks the type.
+fn Grammar.typed(mut g: Grammar, t: SkillTypes, names: str) -> sebbuild.poe_types.SkillTypeSet {
+    if t.set_of(names) is .Some(s) { return s }
+    if !g.missing.contains(names) { g.missing.push(names.clone()) }
+    sebbuild.poe_types.SkillTypeSet.empty()
+}
+
+pub fn Grammar.new(t: SkillTypes) -> Grammar {
+    let g = Grammar { actors: [], adjectives: [], endings: [], percent: [], plus_percent: [], plus: [], whole: [], missing: [] }
+    let attack = g.typed(t, "Attack")
+    let spell = g.typed(t, "Spell")
+    let free = Scope.new()
+
+    // Who the line is about.
+    let others: Vec<(str, Affects)> = [
+        ("minions", .Minion), ("your minions", .Minion), ("companions", .Companion), ("your companions", .Companion),
+        ("totems", .Totem), ("allies in your presence", .Ally), ("enemies in your presence", .Enemy),
+    ]
+    for o in others {
+        let s = Scope { affects: o.1, needs: if o.0 == "enemies in your presence" { Cond.EnemyInPresence.bit() } else { 0u64 }, ..free }
+        for verb in ["have", "deal", "gain"] { g.actors.push(Phrase { text: "${o.0} $verb ", scope: s }) }
+        g.actors.push(Phrase { text: "${o.0} ", scope: s })
+    }
+    for verb in ["have", "deal", "gain"] {
+        g.actors.push(Phrase { text: "you and allies in your presence $verb ", scope: free })
+        g.actors.push(Phrase { text: "hits $verb ", scope: Scope { deals: DEALS_HIT, ..free } })
+        g.actors.push(Phrase { text: "critical hits $verb ", scope: needs(.OnCriticalHit) })
+        g.actors.push(Phrase { text: "skills $verb ", scope: free })
+        // Gem text. The support's modifiers are resolved only with its own group.
+        g.actors.push(Phrase { text: "supported skills $verb ", scope: free })
+        g.actors.push(Phrase { text: "supported attacks $verb ", scope: with_types(attack) })
+        g.actors.push(Phrase { text: "supported spells $verb ", scope: with_types(spell) })
+        g.actors.push(Phrase { text: "projectiles from supported skills $verb ", scope: with_types(g.typed(t, "Projectile")) })
+        g.actors.push(Phrase { text: "minions from supported skills $verb ", scope: Scope { affects: .Minion, ..free } })
+        g.actors.push(Phrase { text: "attacks used by totems $verb ", scope: Scope { affects: .Totem, all_types: attack, ..free } })
+        g.actors.push(Phrase { text: "attack hits $verb ", scope: Scope { deals: DEALS_HIT, all_types: attack, ..free } })
+        g.actors.push(Phrase { text: "empowered attacks $verb ", scope: Scope { needs: Cond.Empowered.bit(), all_types: attack, ..free } })
+    }
+
+    // Skill kinds: the plural noun, the game's skill types.
+    let kinds: Vec<(str, str)> = [
+        ("attacks", "Attack"), ("spells", "Spell"), ("attack skills", "Attack"), ("spell skills", "Spell"),
+        ("melee attacks", "Melee Attack"), ("melee skills", "Melee"), ("projectile attacks", "Projectile Attack"),
+        ("projectiles", "Projectile"), ("projectile skills", "Projectile"), ("area skills", "Area"),
+        ("slams", "Slam"), ("slam skills", "Slam"), ("strikes", "Strike"), ("strike skills", "Strike"),
+        ("fire skills", "Fire"), ("cold skills", "Cold"), ("lightning skills", "Lightning"), ("chaos skills", "Chaos"),
+        ("physical skills", "Physical"), ("fire spells", "Fire Spell"), ("cold spells", "Cold Spell"),
+        ("lightning spells", "Lightning Spell"), ("chaos spells", "Chaos Spell"), ("physical spells", "Physical Spell"),
+        ("fire spell skills", "Fire Spell"), ("cold spell skills", "Cold Spell"), ("lightning spell skills", "Lightning Spell"),
+        ("chaos spell skills", "Chaos Spell"), ("physical spell skills", "Physical Spell"),
+        ("channelling skills", "Channel"), ("herald skills", "Herald"), ("banner skills", "Banner"), ("banners", "Banner"),
+        ("mark skills", "Mark"), ("marks", "Mark"), ("curse skills", "AppliesCurse"), ("curses", "AppliesCurse"),
+        ("warcries", "Warcry"), ("warcry skills", "Warcry"), ("grenade skills", "Grenade"), ("grenades", "Grenade"),
+        ("travel skills", "Travel"), ("aura skills", "Aura"), ("buff skills", "Buff"), ("plant skills", "Plant"),
+        ("wind skills", "Wind"), ("storm skills", "Storm"), ("nova skills", "Nova"), ("meta skills", "Meta"),
+        ("offering skills", "Offering"), ("bow skills", "Bow"), ("remnant skills", "GeneratesRemnants"),
+        ("triggered spells", "Triggered Spell"), ("triggered skills", "Triggered"), ("invocation skills", "Invocation"),
+        ("persistent buff skills", "Persistent Buff"), ("trap skills", "ThrowsTrap"), ("hazards", "Hazard"), ("minion skills", "Minion"),
+        ("companion skills", "Companion"), ("totem skills", "SummonsTotem"),
+        ("skills which create undead minions", "CreatesUndeadMinion"), ("command skills", "CommandsMinions"),
+    ]
+    for k in kinds {
+        let s = with_types(g.typed(t, k.1))
+        if is_empty_types(s.all_types) { continue }
+        for verb in ["have", "deal", "gain"] { g.actors.push(Phrase { text: "${k.0} $verb ", scope: s }) }
+        for w in ["with", "of", "for", "to"] { g.endings.push(Phrase { text: " $w ${k.0}", scope: s }) }
+        // "+1 to Level of all Cold Skills" and "... Skill Gems".
+        g.plus.push(Quantity { text: "level of all ${k.0}", keys: one(sebbuild.poe_types.STAT_ALL_GEM_LV), scope: s })
+        if k.0.ends_with(" skills") { g.plus.push(Quantity { text: "level of all ${k.0[0u64..k.0.len() - 1u64]} gems", keys: one(sebbuild.poe_types.STAT_ALL_GEM_LV), scope: s }) }
+    }
+    let elemental = Scope { any_types: g.typed(t, "Fire Cold Lightning"), ..free }
+    for w in ["with", "of", "for"] {
+        g.endings.push(Phrase { text: " $w elemental skills", scope: elemental })
+        g.endings.push(Phrase { text: " $w skills", scope: free })
+        g.endings.push(Phrase { text: " $w supported skills", scope: free })
+        g.endings.push(Phrase { text: " $w non-minion skills", scope: Scope { no_types: g.typed(t, "Minion"), ..free } })
+        g.endings.push(Phrase { text: " $w empowered attacks", scope: Scope { needs: Cond.Empowered.bit(), all_types: attack, ..free } })
+        g.endings.push(Phrase { text: " $w ambushing skills", scope: needs(.Ambushing) })
+    }
+    g.endings.push(Phrase { text: " for attack damage", scope: with_types(attack) })
+    g.endings.push(Phrase { text: " for spell damage", scope: with_types(spell) })
+    g.endings.push(Phrase { text: " with melee damage", scope: with_types(g.typed(t, "Melee")) })
+
+    // "with Bows" is the weapon that hits; "while wielding a Bow" only what is held.
+    let weapons: Vec<(str, str, u32)> = [
+        ("daggers", "dagger", 1u32), ("claws", "claw", 2u32), ("swords", "sword", 12u32), ("axes", "axe", 48u32),
+        ("maces", "mace", 192u32), ("quarterstaves", "quarterstaff", 256u32), ("spears", "spear", 512u32),
+        ("flails", "flail", 1024u32), ("bows", "bow", 2048u32), ("crossbows", "crossbow", 4096u32),
+        ("wands", "wand", 8192u32), ("staves", "staff", 16384u32), ("sceptres", "sceptre", 32768u32),
+        ("talismans", "talisman", 65536u32), ("one handed melee weapons", "one handed melee weapon", ONE_HAND_MELEE),
+        ("two handed melee weapons", "two handed melee weapon", TWO_HAND_MELEE),
+        ("one handed weapons", "one handed weapon", ONE_HAND_MELEE | 0xA000u32),
+        ("two handed weapons", "two handed weapon", TWO_HAND_MELEE | RANGED | 0x4000u32),
+        ("melee weapons", "melee weapon", ONE_HAND_MELEE | TWO_HAND_MELEE), ("martial weapons", "martial weapon", MARTIAL),
+    ]
+    for w in weapons {
+        let hit = Scope { weapons: w.2, all_types: attack, ..free }
+        g.endings.push(Phrase { text: " with ${w.0}", scope: hit })
+        g.endings.push(Phrase { text: " with ${w.1} attacks", scope: hit })
+        let an = if w.1 == "axe" || w.1 == "one handed weapon" { "an" } else { "a" }
+        g.endings.push(Phrase { text: " while wielding $an ${w.1}", scope: Scope { wields: w.2, ..free } })
+    }
+
+    let when: Vec<(str, Cond)> = [
+        ("while moving", .Moving), ("while stationary", .Stationary), ("while sprinting", .Sprinting),
+        ("while surrounded", .Surrounded), ("while leeching", .Leeching), ("while channelling", .Channelling),
+        ("while dual wielding", .DualWielding), ("while holding a shield", .HoldingShield), ("while holding a focus", .HoldingFocus),
+        ("while shapeshifted", .Shapeshifted), ("when on low life", .LowLife), ("while on low life", .LowLife),
+        ("when on full life", .FullLife), ("while on full life", .FullLife), ("while on low mana", .LowMana),
+        ("while on full mana", .FullMana), ("while on low energy shield", .LowEs), ("while on full energy shield", .FullEs),
+        ("while you have energy shield", .HasEs), ("if you've killed recently", .KilledRecently),
+        ("if you have killed recently", .KilledRecently), ("if you've dealt a critical hit recently", .CritRecently),
+        ("if you have been hit recently", .HitRecently), ("if you've been hit recently", .HitRecently),
+        ("if you've hit an enemy recently", .HitEnemyRecently), ("if you have hit an enemy recently", .HitEnemyRecently),
+        ("if you've blocked recently", .BlockedRecently), ("if you have blocked recently", .BlockedRecently),
+        ("if you've dodge rolled recently", .DodgeRolledRecently), ("if you have dodge rolled recently", .DodgeRolledRecently),
+        ("if you've warcried recently", .WarcriedRecently), ("if you've used a warcry recently", .WarcriedRecently),
+        ("if you've attacked recently", .AttackedRecently), ("if you've cast a spell recently", .CastRecently),
+        ("while your companion is in your presence", .CompanionPresent), ("while you have a totem", .TotemPresent),
+        ("against rare or unique enemies", .EnemyRareOrUnique), ("against rare and unique enemies", .EnemyRareOrUnique),
+        ("against unique enemies", .EnemyUnique), ("against enemies that are on low life", .EnemyLowLife),
+        ("against targets that are on low life", .EnemyLowLife), ("against enemies on low life", .EnemyLowLife),
+        ("against enemies that are on full life", .EnemyFullLife), ("against bleeding enemies", .EnemyBleeding),
+        ("against poisoned enemies", .EnemyPoisoned), ("against ignited enemies", .EnemyIgnited),
+        ("against chilled enemies", .EnemyChilled), ("against frozen enemies", .EnemyFrozen),
+        ("against shocked enemies", .EnemyShocked), ("against maimed enemies", .EnemyMaimed),
+        ("against immobilised enemies", .EnemyImmobilised), ("against enemies with fully broken armour", .EnemyArmourBroken),
+        ("against marked enemies", .EnemyMarked), ("against cursed enemies", .EnemyCursed),
+        ("against blinded enemies", .EnemyBlinded), ("against heavy stunned enemies", .EnemyHeavyStunned),
+        ("with critical hits", .OnCriticalHit), ("during effect", .DuringFlask), ("during any flask effect", .DuringFlask),
+    ]
+    for w in when { g.endings.push(Phrase { text: " ${w.0}", scope: needs(w.1) }) }
+    let unless: Vec<(str, Cond)> = [
+        ("while not on low mana", .LowMana), ("while not on full mana", .FullMana), ("while not on low life", .LowLife),
+        ("if you haven't been hit recently", .HitRecently), ("if you have not been hit recently", .HitRecently),
+        ("if you haven't dealt a critical hit recently", .CritRecently), ("if you haven't dodge rolled recently", .DodgeRolledRecently),
+        ("if you haven't killed recently", .KilledRecently), ("if you haven't attacked recently", .AttackedRecently),
+    ]
+    for w in unless { g.endings.push(Phrase { text: " ${w.0}", scope: forbids(w.1) }) }
+    g.endings.push(Phrase { text: " with hits", scope: Scope { deals: DEALS_HIT, ..free } })
+
+    // Scales what one piece of equipment grants, not the character's total.
+    let pieces: Vec<(str, ItemClass)> = [
+        ("equipped focus", .Focus), ("equipped body armour", .BodyArmour), ("equipped helmet", .Helmet),
+        ("equipped shield", .Shield), ("equipped quiver", .Quiver),
+    ]
+    for p in pieces { g.endings.push(Phrase { text: " from ${p.0}", scope: Scope { from_items: p.1.bit(), ..free } }) }
+
+    let counts: Vec<(str, Per)> = [
+        ("per # strength", .Strength), ("per # dexterity", .Dexterity), ("per # intelligence", .Intelligence),
+        ("per # rage", .Rage), ("per # maximum life", .MaxLife), ("per # maximum mana", .MaxMana), ("per # spirit", .Spirit),
+        ("per # player levels", .Level), ("per level", .Level), ("per strength", .Strength), ("per dexterity", .Dexterity),
+        ("per intelligence", .Intelligence), ("per frenzy charge", .FrenzyCharge), ("per power charge", .PowerCharge),
+        ("per endurance charge", .EnduranceCharge), ("for each corrupted item equipped", .CorruptedItem),
+        ("per corrupted item equipped", .CorruptedItem), ("per socket filled", .SocketFilled),
+    ]
+    for c in counts { g.endings.push(Phrase { text: " ${c.0}", scope: Scope { per: c.1, ..free } }) }
+
+    let words: Vec<(str, Scope)> = [
+        ("attack ", with_types(attack)), ("spell ", with_types(spell)), ("melee ", with_types(g.typed(t, "Melee"))),
+        ("projectile ", with_types(g.typed(t, "Projectile"))), ("area ", with_types(g.typed(t, "Area"))),
+        ("grenade ", with_types(g.typed(t, "Grenade"))), ("hazard ", with_types(g.typed(t, "Hazard"))),
+        ("trap ", with_types(g.typed(t, "ThrowsTrap"))), ("warcry ", with_types(g.typed(t, "Warcry"))),
+        ("minion ", Scope { affects: .Minion, ..free }), ("totem ", Scope { affects: .Totem, ..free }), ("global ", free),
+    ]
+    for w in words {
+        if w.1.affects == .Player && w.0 != "global " && is_empty_types(w.1.all_types) { continue }
+        g.adjectives.push(Phrase { text: w.0.clone(), scope: w.1 })
+    }
+
+    let pct: Vec<(str, [u16; 4])> = [
+        ("damage", one(sebbuild.poe_types.STAT_INC_GENERIC_DMG)), ("physical damage", one(sebbuild.poe_types.STAT_INC_PHYS)),
+        ("elemental damage", one(sebbuild.poe_types.STAT_INC_ELE)), ("fire damage", one(sebbuild.poe_types.STAT_INC_FIRE)),
+        ("cold damage", one(sebbuild.poe_types.STAT_INC_COLD)), ("lightning damage", one(sebbuild.poe_types.STAT_INC_LIGHT)),
+        ("chaos damage", one(sebbuild.poe_types.STAT_INC_CHAOS)), ("skill speed", one(sebbuild.poe_types.STAT_SKILL_SPEED)),
+        ("attack and cast speed", two(sebbuild.poe_types.STAT_ATTACK_SPEED, sebbuild.poe_types.STAT_CAST_SPEED)),
+        ("movement speed", one(sebbuild.poe_types.STAT_MOVE_SPEED)), ("critical hit chance", one(sebbuild.poe_types.STAT_CRIT_CHANCE_INC)),
+        ("critical damage bonus", one(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)), ("area of effect", one(sebbuild.poe_types.STAT_INC_AOE)),
+        ("accuracy rating", one(sebbuild.poe_types.STAT_ACC_PCT)), ("armour", one(sebbuild.poe_types.STAT_ARMOUR_PCT)),
+        ("evasion rating", one(sebbuild.poe_types.STAT_EVASION_PCT)), ("evasion", one(sebbuild.poe_types.STAT_EVASION_PCT)),
+        ("energy shield", one(sebbuild.poe_types.STAT_ES_PCT)), ("maximum energy shield", one(sebbuild.poe_types.STAT_ES_PCT)),
+        ("armour and evasion rating", two(sebbuild.poe_types.STAT_ARMOUR_PCT, sebbuild.poe_types.STAT_EVASION_PCT)),
+        ("armour and evasion", two(sebbuild.poe_types.STAT_ARMOUR_PCT, sebbuild.poe_types.STAT_EVASION_PCT)),
+        ("armour and energy shield", two(sebbuild.poe_types.STAT_ARMOUR_PCT, sebbuild.poe_types.STAT_ES_PCT)),
+        ("evasion and energy shield", two(sebbuild.poe_types.STAT_EVASION_PCT, sebbuild.poe_types.STAT_ES_PCT)),
+        ("evasion rating and energy shield", two(sebbuild.poe_types.STAT_EVASION_PCT, sebbuild.poe_types.STAT_ES_PCT)),
+        ("armour, evasion and energy shield", three(sebbuild.poe_types.STAT_ARMOUR_PCT, sebbuild.poe_types.STAT_EVASION_PCT, sebbuild.poe_types.STAT_ES_PCT)),
+        ("block chance", one(sebbuild.poe_types.STAT_INC_BLOCK)), ("maximum life", one(sebbuild.poe_types.STAT_LIFE_PCT)),
+        ("maximum mana", one(sebbuild.poe_types.STAT_MANA_PCT)), ("spirit", one(sebbuild.poe_types.STAT_SPIRIT_PCT)),
+        ("mana regeneration rate", one(sebbuild.poe_types.STAT_MANA_REGEN_PCT)), ("life regeneration rate", one(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE)),
+        ("stun threshold", one(sebbuild.poe_types.STAT_STUN_THRESHOLD_INC)), ("elemental ailment threshold", one(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC)),
+        ("stun buildup", one(sebbuild.poe_types.STAT_STUN_BUILDUP_INC)), ("freeze buildup", one(sebbuild.poe_types.STAT_FREEZE_BUILDUP_INC)),
+        ("immobilisation buildup", one(sebbuild.poe_types.STAT_IMMOB_BUILDUP_INC)), ("pin buildup", one(sebbuild.poe_types.STAT_PIN_BUILDUP_INC)),
+        ("mana cost efficiency", one(sebbuild.poe_types.STAT_MANA_COST_EFF)), ("life cost efficiency", one(sebbuild.poe_types.STAT_LIFE_COST_EFF)),
+        ("cost efficiency", one(sebbuild.poe_types.STAT_COST_EFFICIENCY)), ("mana cost", one(sebbuild.poe_types.STAT_MANA_COST_INC)),
+        ("life cost", one(sebbuild.poe_types.STAT_LIFE_COST_INC)), ("spirit reservation efficiency", one(sebbuild.poe_types.STAT_SPIRIT_RES_EFF)),
+        ("reservation efficiency", one(sebbuild.poe_types.STAT_SPIRIT_RES_EFF)), ("cooldown recovery rate", one(sebbuild.poe_types.STAT_CDR_INC)),
+        ("rarity of items found", one(sebbuild.poe_types.STAT_ITEM_RARITY)), ("energy shield recharge rate", one(sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC)),
+        ("projectile speed", one(sebbuild.poe_types.STAT_PROJ_SPEED_INC)), ("skill effect duration", one(sebbuild.poe_types.STAT_SKILL_DUR_INC)),
+        ("poison duration", one(sebbuild.poe_types.STAT_POISON_DUR_INC)), ("ignite duration on enemies", one(sebbuild.poe_types.STAT_IGNITE_DUR_INC)),
+        ("bleeding duration", one(sebbuild.poe_types.STAT_BLEED_DURATION_INC)), ("freeze duration on enemies", one(sebbuild.poe_types.STAT_FREEZE_DUR_INC)),
+        ("chill duration on enemies", one(sebbuild.poe_types.STAT_CHILL_DUR_INC)), ("magnitude of poison you inflict", one(sebbuild.poe_types.STAT_POISON_MAG_INC)),
+        ("magnitude of bleeding you inflict", one(sebbuild.poe_types.STAT_INC_BLEED_MAG)), ("ignite magnitude", one(sebbuild.poe_types.STAT_IGNITE_MAG_INC)),
+        ("magnitude of ignite you inflict", one(sebbuild.poe_types.STAT_IGNITE_MAG_INC)), ("magnitude of shock you inflict", one(sebbuild.poe_types.STAT_SHOCK_MAG_INC)),
+        ("magnitude of chill you inflict", one(sebbuild.poe_types.STAT_CHILL_MAG_INC)), ("magnitude of ailments you inflict", one(sebbuild.poe_types.STAT_AILMENT_MAG_INC)),
+        ("magnitude of damaging ailments you inflict", one(sebbuild.poe_types.STAT_DAMAGING_AILMENT_MAG_INC)), ("flammability magnitude", one(sebbuild.poe_types.STAT_FLAMMABILITY_MAG_INC)),
+        ("impale magnitude", one(sebbuild.poe_types.STAT_IMPALE_MAG_INC)), ("chance to inflict ailments", one(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC)),
+        ("warcry speed", one(sebbuild.poe_types.STAT_WARCRY_SPEED)), ("warcry cooldown recovery rate", one(sebbuild.poe_types.STAT_WARCRY_CDR)),
+        ("glory generation", one(sebbuild.poe_types.STAT_GLORY_GEN_INC)), ("presence area of effect", one(sebbuild.poe_types.STAT_PRESENCE_AOE_INC)),
+        ("life recovery rate", one(sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE)), ("mana recovery rate", one(sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC)),
+        ("life recovery from flasks", one(sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC)), ("mana recovery from flasks", one(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC)),
+        ("life and mana recovery from flasks", two(sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, sebbuild.poe_types.STAT_FLASK_MANA_REC_INC)),
+        ("flask charges gained", one(sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC)), ("charm charges gained", one(sebbuild.poe_types.STAT_CHARM_CHARGES_GAINED_INC)),
+        ("charm effect duration", one(sebbuild.poe_types.STAT_CHARM_DURATION_INC)), ("deflection rating", one(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)),
+        ("attributes", one(sebbuild.poe_types.STAT_PCT_ATTR)), ("strength", one(sebbuild.poe_types.STAT_PCT_STR)),
+        ("dexterity", one(sebbuild.poe_types.STAT_PCT_DEX)), ("intelligence", one(sebbuild.poe_types.STAT_PCT_INT)),
+        ("attribute requirements", one(sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT)), ("armour break duration", one(sebbuild.poe_types.STAT_ARMOUR_BREAK_DUR_INC)),
+        ("blind effect", one(sebbuild.poe_types.STAT_BLIND_EFFECT_INC)), ("exposure effect", one(sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC)),
+        ("culling strike threshold", one(sebbuild.poe_types.STAT_CULLING_STRIKE_THRESHOLD_INC)), ("curse magnitudes", one(sebbuild.poe_types.STAT_CURSE_MAG_INC)),
+        ("chance to shock", one(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC)),
+        ("amount of life leeched", one(sebbuild.poe_types.STAT_INC_LIFE_LEECHED)),
+        ("amount of mana leeched", one(sebbuild.poe_types.STAT_INC_MANA_LEECHED)),
+        ("duration of damaging ailments on enemies", one(sebbuild.poe_types.STAT_DAMAGING_AILMENT_DUR_INC)),
+        ("flask effect duration", one(sebbuild.poe_types.STAT_FLASK_DURATION_INC)),
+        ("life flask charges gained", one(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED)),
+        ("mana flask charges gained", one(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED)),
+        ("speed of recoup effects", one(sebbuild.poe_types.STAT_RECOUP_SPEED_INC)),
+        ("effect of fully broken armour", one(sebbuild.poe_types.STAT_FULLY_BROKEN_ARMOUR_EFFECT_INC)),
+        ("decay inflicted", one(sebbuild.poe_types.STAT_DECAY_INC)),
+        ("withered magnitude", one(sebbuild.poe_types.STAT_WITHER_MAG_INC)),
+        ("flask life recovery rate", one(sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC)),
+        ("flask mana recovery rate", one(sebbuild.poe_types.STAT_FLASK_MANA_REC_RATE_INC)),
+        ("pin duration", one(sebbuild.poe_types.STAT_PIN_DUR_INC)),
+        ("aura magnitudes", one(sebbuild.poe_types.STAT_AURA_MAG_INC)),
+        ("effect of your mark skills", one(sebbuild.poe_types.STAT_MARK_EFFECT_INC)),
+        ("shade duration", one(sebbuild.poe_types.STAT_SHADE_DUR_INC)),
+        ("sand disk travel distance", one(sebbuild.poe_types.STAT_SAND_DISK_TRAVEL_DISTANCE_INC)),
+        ("minion duration", one(NO_KEY)),
+        ("bolt speed", one(NO_KEY)),
+        ("arrow speed", one(NO_KEY)),
+        ("frenzy charge duration", one(NO_KEY)),
+        ("power charge duration", one(NO_KEY)),
+        ("endurance charge duration", one(NO_KEY)),
+        ("totem placement speed", one(NO_KEY)),
+        ("archon buff duration", one(NO_KEY)),
+        ("elemental infusion duration", one(NO_KEY)),
+        ("magnitude of daze", one(NO_KEY)),
+        ("parried debuff duration", one(NO_KEY)),
+        ("parried debuff magnitude", one(NO_KEY)),
+        ("movement speed penalty from using skills", one(NO_KEY)),
+        ("slowing potency of debuffs on you", one(NO_KEY)),
+        ("magnitude of non-damaging ailments you inflict", one(NO_KEY)),
+        ("effect of arcane surge on you", one(NO_KEY)),
+        ("effect of archon buffs on you", one(NO_KEY)),
+        ("parry damage", one(NO_KEY)),
+        ("parry hit area of effect", one(NO_KEY)),
+        ("duration of bleeding on you", one(NO_KEY)),
+        ("shock duration on you", one(NO_KEY)),
+        ("poison duration on you", one(NO_KEY)),
+        ("ignite duration on you", one(NO_KEY)),
+        ("freeze duration on you", one(NO_KEY)),
+        ("chill duration on you", one(NO_KEY)),
+        ("effect of curses on you", one(NO_KEY)),
+        ("effect of chill on you", one(NO_KEY)),
+        ("effect of shock on you", one(NO_KEY)),
+        ("magnitude of ignite on you", one(NO_KEY)),
+        ("duration of ignite, shock and chill on enemies", one(NO_KEY)),
+        ("flask charges used", one(NO_KEY)),
+        ("charm charges used", one(NO_KEY)),
+        ("buff effect", one(NO_KEY)),
+        // Understood, but the simulator has no dense stat for these.
+        ("light radius", one(NO_KEY)), ("damage over time", one(NO_KEY)), ("knockback distance", one(NO_KEY)), ("thorns damage", one(NO_KEY)),
+        ("reload speed", one(NO_KEY)), ("crossbow reload speed", one(NO_KEY)), ("stun duration", one(NO_KEY)), ("electrocute buildup", one(NO_KEY)),
+        ("block recovery", one(NO_KEY)), ("stun recovery", one(NO_KEY)), ("weapon swap speed", one(NO_KEY)), ("experience gain", one(NO_KEY)),
+        ("curse duration", one(NO_KEY)), ("rage effect", one(NO_KEY)), ("runic ward regeneration rate", one(NO_KEY)), ("maximum runic ward", one(NO_KEY)),
+        ("ice crystal life", one(NO_KEY)), ("shock duration", one(NO_KEY)), ("quantity of gold dropped by slain enemies", one(NO_KEY)),
+        ("melee strike range", one(NO_KEY)), ("freeze threshold", one(NO_KEY)), ("daze duration", one(NO_KEY)), ("blind duration", one(NO_KEY)),
+    ]
+    for q in pct { g.percent.push(Quantity { text: q.0.clone(), keys: q.1, scope: free }) }
+    g.percent.push(Quantity { text: "attack speed", keys: one(sebbuild.poe_types.STAT_ATTACK_SPEED), scope: with_types(attack) })
+    g.percent.push(Quantity { text: "cast speed", keys: one(sebbuild.poe_types.STAT_CAST_SPEED), scope: with_types(spell) })
+    g.percent.push(Quantity { text: "critical spell damage bonus", keys: one(sebbuild.poe_types.STAT_CRIT_DMG_BONUS), scope: with_types(spell) })
+
+    let pp: Vec<(str, [u16; 4])> = [
+        ("fire resistance", one(sebbuild.poe_types.STAT_FIRE_RES)), ("cold resistance", one(sebbuild.poe_types.STAT_COLD_RES)),
+        ("lightning resistance", one(sebbuild.poe_types.STAT_LIGHT_RES)), ("chaos resistance", one(sebbuild.poe_types.STAT_CHAOS_RES)),
+        ("all elemental resistances", three(sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES)),
+        ("fire and cold resistances", two(sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES)),
+        ("fire and lightning resistances", two(sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_LIGHT_RES)),
+        ("cold and lightning resistances", two(sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES)),
+        ("fire and chaos resistances", two(sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_CHAOS_RES)),
+        ("cold and chaos resistances", two(sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_CHAOS_RES)),
+        ("lightning and chaos resistances", two(sebbuild.poe_types.STAT_LIGHT_RES, sebbuild.poe_types.STAT_CHAOS_RES)),
+        ("maximum fire resistance", one(sebbuild.poe_types.STAT_MAX_FIRE_RES)), ("maximum cold resistance", one(sebbuild.poe_types.STAT_MAX_COLD_RES)),
+        ("maximum lightning resistance", one(sebbuild.poe_types.STAT_MAX_LIGHT_RES)), ("maximum chaos resistance", one(sebbuild.poe_types.STAT_MAX_CHAOS_RES)),
+        ("all maximum elemental resistances", three(sebbuild.poe_types.STAT_MAX_FIRE_RES, sebbuild.poe_types.STAT_MAX_COLD_RES, sebbuild.poe_types.STAT_MAX_LIGHT_RES)),
+        ("all maximum resistances", [sebbuild.poe_types.STAT_MAX_FIRE_RES, sebbuild.poe_types.STAT_MAX_COLD_RES, sebbuild.poe_types.STAT_MAX_LIGHT_RES, sebbuild.poe_types.STAT_MAX_CHAOS_RES]),
+        ("critical hit chance", one(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)), ("critical damage bonus", one(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)),
+        ("maximum block chance", one(sebbuild.poe_types.STAT_MAX_BLOCK_PCT)), ("block chance", one(NO_KEY)), ("quality of all skills", one(sebbuild.poe_types.STAT_SKILL_QUALITY_BONUS)),
+    ]
+    for q in pp { g.plus_percent.push(Quantity { text: q.0.clone(), keys: q.1, scope: free }) }
+
+    let p: Vec<(str, [u16; 4])> = [
+        ("strength", one(sebbuild.poe_types.STAT_STR)), ("dexterity", one(sebbuild.poe_types.STAT_DEX)), ("intelligence", one(sebbuild.poe_types.STAT_INT)),
+        ("all attributes", three(sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX, sebbuild.poe_types.STAT_INT)),
+        ("strength and dexterity", two(sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX)),
+        ("strength and intelligence", two(sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_INT)),
+        ("dexterity and intelligence", two(sebbuild.poe_types.STAT_DEX, sebbuild.poe_types.STAT_INT)),
+        ("accuracy rating", one(sebbuild.poe_types.STAT_ACC_FLAT)), ("armour", one(sebbuild.poe_types.STAT_ARMOUR_FLAT)),
+        ("evasion rating", one(sebbuild.poe_types.STAT_EVASION_FLAT)), ("maximum energy shield", one(sebbuild.poe_types.STAT_ES_FLAT)),
+        ("maximum life", one(sebbuild.poe_types.STAT_LIFE_FLAT)), ("maximum mana", one(sebbuild.poe_types.STAT_MANA_FLAT)),
+        ("spirit", one(sebbuild.poe_types.STAT_SPIRIT)), ("stun threshold", one(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT)),
+        ("ailment threshold", one(sebbuild.poe_types.STAT_AILMENT_THRESHOLD_FLAT)), ("maximum rage", one(sebbuild.poe_types.STAT_MAX_RAGE)),
+        ("maximum frenzy charges", one(sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES)), ("maximum power charges", one(sebbuild.poe_types.STAT_MAX_POWER_CHARGES)),
+        ("maximum endurance charges", one(sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES)), ("maximum runic ward", one(sebbuild.poe_types.STAT_RUNIC_WARD_FLAT)),
+        ("maximum darkness", one(sebbuild.poe_types.STAT_MAX_DARKNESS)), ("level of all skills", one(sebbuild.poe_types.STAT_ALL_GEM_LV)),
+    ]
+    for q in p { g.plus.push(Quantity { text: q.0.clone(), keys: q.1, scope: free }) }
+
+    let types: Vec<(str, [u16; 4], u16, u16, u16, u16)> = [
+        ("physical", two(sebbuild.poe_types.STAT_GLOB_PHYS_MIN, sebbuild.poe_types.STAT_GLOB_PHYS_MAX), sebbuild.poe_types.STAT_EXTRA_PHYS, NO_KEY, sebbuild.poe_types.STAT_EXTRA_ELE_PHYS, NO_KEY),
+        ("fire", two(sebbuild.poe_types.STAT_GLOB_FIRE_MIN, sebbuild.poe_types.STAT_GLOB_FIRE_MAX), sebbuild.poe_types.STAT_EXTRA_FIRE, sebbuild.poe_types.STAT_EXTRA_PHYS_FIRE, sebbuild.poe_types.STAT_EXTRA_ELE_FIRE, sebbuild.poe_types.STAT_PEN_FIRE),
+        ("cold", two(sebbuild.poe_types.STAT_GLOB_COLD_MIN, sebbuild.poe_types.STAT_GLOB_COLD_MAX), sebbuild.poe_types.STAT_EXTRA_COLD, sebbuild.poe_types.STAT_EXTRA_PHYS_COLD, sebbuild.poe_types.STAT_EXTRA_ELE_COLD, sebbuild.poe_types.STAT_PEN_COLD),
+        ("lightning", two(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN, sebbuild.poe_types.STAT_GLOB_LIGHT_MAX), sebbuild.poe_types.STAT_EXTRA_LIGHT, sebbuild.poe_types.STAT_EXTRA_PHYS_LIGHT, sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT, sebbuild.poe_types.STAT_PEN_LIGHT),
+        ("chaos", two(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN, sebbuild.poe_types.STAT_GLOB_CHAOS_MAX), sebbuild.poe_types.STAT_EXTRA_CHAOS, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS, sebbuild.poe_types.STAT_EXTRA_ELE_CHAOS, NO_KEY),
+    ]
+    for d in types {
+        g.whole.push(Quantity { text: "adds # to # ${d.0} damage", keys: d.1, scope: free })
+        g.whole.push(Quantity { text: "gain #% of damage as extra ${d.0} damage", keys: one(d.2), scope: free })
+        g.whole.push(Quantity { text: "#% of damage as extra ${d.0} damage", keys: one(d.2), scope: free })
+        g.whole.push(Quantity { text: "gain #% of physical damage as extra ${d.0} damage", keys: one(d.3), scope: free })
+        g.whole.push(Quantity { text: "gain #% of elemental damage as extra ${d.0} damage", keys: one(d.4), scope: free })
+        g.whole.push(Quantity { text: "damage penetrates #% ${d.0} resistance", keys: one(d.5), scope: free })
+    }
+    let pool: Vec<(str, [u16; 4], Scope)> = [
+        ("damage penetrates #% elemental resistances", one(sebbuild.poe_types.STAT_PEN_ELE), free),
+        ("damage penetrates #% of enemy elemental resistances", one(sebbuild.poe_types.STAT_PEN_ELE), free),
+        ("attack damage penetrates #% of enemy elemental resistances", one(sebbuild.poe_types.STAT_PEN_ELE), with_types(attack)),
+        ("gain #% of damage as extra damage of all elements", three(sebbuild.poe_types.STAT_EXTRA_FIRE, sebbuild.poe_types.STAT_EXTRA_COLD, sebbuild.poe_types.STAT_EXTRA_LIGHT), free),
+        ("# life regeneration per second", one(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT), free),
+        ("regenerate #% of maximum life per second", one(sebbuild.poe_types.STAT_LIFE_REGEN_PCT), free),
+        ("recover #% of maximum life on kill", one(sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT), free),
+        ("recover #% of maximum mana on kill", one(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT), free),
+        ("gain # life per enemy killed", one(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT), free),
+        ("gain # mana per enemy killed", one(sebbuild.poe_types.STAT_MANA_ON_KILL), free),
+        ("gain # life per enemy hit", one(sebbuild.poe_types.STAT_LIFE_ON_HIT), free),
+        ("gain # mana per enemy hit", one(sebbuild.poe_types.STAT_MANA_ON_HIT), free),
+        ("leech #% of physical attack damage as life", one(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH), with_types(attack)),
+        ("leech #% of physical attack damage as mana", one(sebbuild.poe_types.STAT_PHYS_MANA_LEECH), with_types(attack)),
+        ("leeches #% of physical damage as life", one(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH), free),
+        ("leeches #% of physical damage as mana", one(sebbuild.poe_types.STAT_PHYS_MANA_LEECH), free),
+        ("#% of damage is taken from mana before life", one(sebbuild.poe_types.STAT_MOM_PCT), free),
+        ("#% of damage taken recouped as life", one(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT), free),
+        ("#% of damage taken recouped as mana", one(sebbuild.poe_types.STAT_RECOUP_MANA_PCT), free),
+        ("#% chance to poison on hit", one(sebbuild.poe_types.STAT_POISON_CHANCE_PCT), free),
+        ("#% chance to inflict bleeding on hit", one(sebbuild.poe_types.STAT_BLEED_CHANCE_PCT), free),
+        ("#% additional physical damage reduction", one(sebbuild.poe_types.STAT_PHYS_DR_PCT), free),
+        ("#% faster start of energy shield recharge", one(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START), free),
+        ("#% of armour also applies to elemental damage", one(sebbuild.poe_types.STAT_ARMOUR_TO_ELE), free),
+        ("#% of armour also applies to fire damage", one(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE), free),
+        ("#% of armour also applies to cold damage", one(sebbuild.poe_types.STAT_ARMOUR_TO_COLD), free),
+        ("#% of armour also applies to lightning damage", one(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT), free),
+        ("gain deflection rating equal to #% of evasion rating", one(sebbuild.poe_types.STAT_EV_TO_DEFLECT), free),
+        ("bleeding you inflict deals damage #% faster", one(sebbuild.poe_types.STAT_BLEED_FASTER_PCT), free),
+        ("ignites you inflict deal damage #% faster", one(sebbuild.poe_types.STAT_IGNITE_FASTER_PCT), free),
+        ("damaging ailments deal damage #% faster", one(sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT), free),
+        ("debuffs on you expire #% faster", one(sebbuild.poe_types.STAT_FASTER_DEBUFF_EXPIRY_PCT), free),
+        ("gain # rage on melee hit", one(sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), free),
+        ("#% of physical damage taken recouped as life", one(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT), free),
+        ("leech life #% faster", one(sebbuild.poe_types.STAT_LIFE_LEECH_SPEED_PCT), free),
+        ("#% of damage taken from deflected hits recouped as life", one(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE), free),
+        ("# to # added attack physical damage", one(NO_KEY), with_types(attack)),
+        ("# to # added attack fire damage", one(NO_KEY), with_types(attack)),
+        ("# to # added attack cold damage", one(NO_KEY), with_types(attack)),
+        ("# to # added attack lightning damage", one(NO_KEY), with_types(attack)),
+        ("# to # added attack chaos damage", one(NO_KEY), with_types(attack)),
+        ("# to # physical thorns damage", one(NO_KEY), free),
+        ("# to strength, dexterity or intelligence", one(NO_KEY), free),
+        ("no physical damage", one(NO_KEY), free),
+        ("has # charm slots", one(sebbuild.poe_types.STAT_CHARM_SLOTS), free), ("has # charm slot", one(sebbuild.poe_types.STAT_CHARM_SLOTS), free),
+        ("causes #% increased stun buildup", one(NO_KEY), free),
+        ("minions revive #% faster", one(sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC), Scope { affects: .Minion, ..free }),
+    ]
+    for q in pool { g.whole.push(Quantity { text: q.0.clone(), keys: q.1, scope: q.2 }) }
+    // Named rules: a keystone or a flat prohibition. One flag each, no number.
+    let flags: Vec<(str, u16)> = [
+        ("blood magic", sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG), ("vaal pact", sebbuild.poe_types.STAT_EX_VAAL_PACT_FLAG),
+        ("avatar of fire", sebbuild.poe_types.STAT_AVATAR_OF_FIRE), ("chaos inoculation", sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION),
+        ("eldritch battery", sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY), ("resolute technique", sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE),
+        ("iron reflexes", sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES), ("giant's blood", sebbuild.poe_types.STAT_GIANTS_BLOOD_WIELD),
+        ("zealot's oath", sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN), ("unwavering stance", sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE),
+        ("cannot be ignited", sebbuild.poe_types.STAT_CANNOT_BE_IGNITED), ("cannot block", sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG),
+        ("cannot be light stunned", sebbuild.poe_types.STAT_CANNOT_BE_LIGHT_STUNNED),
+        ("strikes deal splash damage", sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH),
+    ]
+    for f in flags {
+        g.whole.push(Quantity { text: f.0.clone(), keys: one(f.1), scope: if f.0.starts_with("strikes ") { with_types(g.typed(t, "Strike")) } else { free } })
+    }
+    g
+}
+
+fn hashes(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0u64..s.len() { if s.byte(i) == 35u8 { n += 1 } }
+    n
+}
+
+fn find_quantity(list: [Quantity], text: str) -> Option<u64> {
+    for i in 0u64..list.len() { if list[i].text == text { return .Some(i) } }
+    .None
+}
+
+fn take(list: [Quantity], text: str, form: Form, mut r: Rule) -> bool {
+    let .Some(i) = find_quantity(list, text) else { return false }
+    r.form = form
+    r.keys = list[i].keys
+    if !narrow(mut r.scope, list[i].scope) { return false }
+    true
+}
+
+// Form and quantity, peeling leading skill words one at a time.
+fn read_core(g: Grammar, text: str, mut r: Rule) -> bool {
+    let whole_form: Form = if hashes(text) == 0u64 { .Flag } else { .Add }
+    if take(g.whole.view_of(), text, whole_form, mut r) {
+        r.paired = text.starts_with("adds ")
+        return true
+    }
+    let heads: [(str, Form); 6] = [
+        ("#% increased ", .Increased), ("#% reduced ", .Increased), ("#% more ", .More), ("#% less ", .More),
+        ("#% to ", .Add), ("# to ", .Add),
+    ]
+    for h in heads {
+        if !text.starts_with(h.0) { continue }
+        let rest = text[h.0.len()..text.len()].clone()
+        loop (left: u64 = 4) {
+            let hit = if h.0 == "#% to " { take(g.plus_percent.view_of(), rest, h.1, mut r) }
+                else if h.0 == "# to " { take(g.plus.view_of(), rest, h.1, mut r) }
+                else { take(g.percent.view_of(), rest, h.1, mut r) }
+            if hit { return true }
+            if left == 0u64 { return false }
+            let cut = false
+            for a in g.adjectives {
+                if rest.starts_with(a.text) {
+                    if !narrow(mut r.scope, a.scope) { return false }
+                    rest = rest[a.text.len()..rest.len()].clone()
+                    cut = true
+                    break
+                }
+            }
+            if !cut { return false }
+            continue(left - 1u64)
+        }
+    }
+    false
+}
+
+// `key` is a folded description line, `slots` its numbers in order.
+pub fn read_rule(g: Grammar, key: str, slots: [Slot]) -> Rule {
+    let r = Rule { form: .Add, keys: one(NO_KEY), paired: false, scope: Scope.new(), left: "" }
+    let text = key.clone()
+    let ok = true
+    // Peel endings until the rest is a complete sentence.
+    while ok {
+        let t = r.clone()
+        if read_core(g, text, mut t) {
+            t.scope.evidence = .GameText
+            return t
+        }
+        let cut = false
+        for e in g.endings {
+            if text.ends_with(e.text) && text.len() > e.text.len() {
+                let rest = text[0u64..text.len() - e.text.len()].clone()
+                if !narrow(mut r.scope, e.scope) { ok = false }
+                if e.text.contains("#") {
+                    let at = hashes(rest)
+                    if at < slots.len() && slots[at].stat < 0i32 && slots[at].mul > 0.0 { r.scope.per_amount = slots[at].mul } else { ok = false }
+                }
+                text = rest
+                cut = true
+                break
+            }
+        }
+        if cut { continue }
+        for a in g.actors {
+            if text.starts_with(a.text) {
+                if !narrow(mut r.scope, a.scope) { ok = false }
+                text = text[a.text.len()..text.len()].clone()
+                cut = true
+                break
+            }
+        }
+        if !cut { break }
+    }
+    r.left = text
+    r
+}

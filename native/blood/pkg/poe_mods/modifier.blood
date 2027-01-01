@@ -1,0 +1,248 @@
+// One modifier shape for every source of stats, and the one rule for whether it
+// applies. Items, passives, gems, supports, augments, jewels and temporary
+// effects all lower to `Modifier`. `applies` never asks where one came from.
+//
+// A modifier holds only small integers. Its scope is an index, because a few
+// hundred distinct scopes cover every line in the game data: each scope is
+// judged once per skill, weapon and state, then summing is a table lookup.
+namespace sebbuild.poe_mods
+
+@derive(Copy, Eq, Show)
+pub enum Form {
+    Add,
+    Increased,
+    More,
+    Set,
+    Flag,
+}
+
+// Whose stats change. A line about minions never reaches the player.
+@derive(Copy, Eq, Show)
+pub enum Affects {
+    Player,
+    Minion,
+    Companion,
+    Totem,
+    Ally,
+    Enemy,
+}
+
+// Where the scope was read from. Only `GameText` is datamined: every word of the
+// game's own description was understood. `Unproven` scopes are never credited.
+@derive(Copy, Eq, Show)
+pub enum Evidence {
+    GameText,
+    PobRule,
+    Unproven,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Verdict {
+    No,
+    Yes,
+    NotKnown,
+}
+
+// Conditions the simulator can answer. Any other condition in a description
+// marks its scope `unknown` instead of being added here as a guess.
+@derive(Copy, Eq, Show)
+pub enum Cond {
+    LowLife,
+    FullLife,
+    LowMana,
+    FullMana,
+    LowEs,
+    FullEs,
+    HasEs,
+    Moving,
+    Stationary,
+    Sprinting,
+    Surrounded,
+    Leeching,
+    Channelling,
+    DualWielding,
+    HoldingShield,
+    HoldingFocus,
+    Shapeshifted,
+    Ambushing,
+    Empowered,
+    KilledRecently,
+    CritRecently,
+    HitRecently,
+    HitEnemyRecently,
+    BlockedRecently,
+    DodgeRolledRecently,
+    WarcriedRecently,
+    AttackedRecently,
+    CastRecently,
+    CompanionPresent,
+    TotemPresent,
+    EnemyRareOrUnique,
+    EnemyUnique,
+    EnemyLowLife,
+    EnemyFullLife,
+    EnemyBleeding,
+    EnemyPoisoned,
+    EnemyIgnited,
+    EnemyChilled,
+    EnemyFrozen,
+    EnemyShocked,
+    EnemyMaimed,
+    EnemyImmobilised,
+    EnemyArmourBroken,
+    EnemyMarked,
+    EnemyCursed,
+    EnemyBlinded,
+    EnemyHeavyStunned,
+    EnemyInPresence,
+    EnemyClose,
+    OnCriticalHit,
+    DuringFlask,
+}
+
+pub fn Cond.bit(c: Cond) -> u64 {
+    let n = match c {
+        .LowLife => 0u64, .FullLife => 1u64, .LowMana => 2u64, .FullMana => 3u64,
+        .LowEs => 4u64, .FullEs => 5u64, .HasEs => 6u64, .Moving => 7u64,
+        .Stationary => 8u64, .Sprinting => 9u64, .Surrounded => 10u64, .Leeching => 11u64,
+        .Channelling => 12u64, .DualWielding => 13u64, .HoldingShield => 14u64, .HoldingFocus => 15u64,
+        .Shapeshifted => 16u64, .Ambushing => 17u64, .Empowered => 18u64, .KilledRecently => 19u64,
+        .CritRecently => 20u64, .HitRecently => 21u64, .HitEnemyRecently => 22u64, .BlockedRecently => 23u64,
+        .DodgeRolledRecently => 24u64, .WarcriedRecently => 25u64, .AttackedRecently => 26u64, .CastRecently => 27u64,
+        .CompanionPresent => 28u64, .TotemPresent => 29u64, .EnemyRareOrUnique => 30u64, .EnemyUnique => 31u64,
+        .EnemyLowLife => 32u64, .EnemyFullLife => 33u64, .EnemyBleeding => 34u64, .EnemyPoisoned => 35u64,
+        .EnemyIgnited => 36u64, .EnemyChilled => 37u64, .EnemyFrozen => 38u64, .EnemyShocked => 39u64,
+        .EnemyMaimed => 40u64, .EnemyImmobilised => 41u64, .EnemyArmourBroken => 42u64, .EnemyMarked => 43u64,
+        .EnemyCursed => 44u64, .EnemyBlinded => 45u64, .EnemyHeavyStunned => 46u64, .EnemyInPresence => 47u64,
+        .EnemyClose => 48u64, .OnCriticalHit => 49u64, .DuringFlask => 50u64,
+    }
+    1u64 << n
+}
+
+// What a "per N" line counts. The count comes from the context.
+@derive(Copy, Eq, Show)
+pub enum Per {
+    One,
+    Strength,
+    Dexterity,
+    Intelligence,
+    Level,
+    Rage,
+    FrenzyCharge,
+    PowerCharge,
+    EnduranceCharge,
+    MaxLife,
+    MaxMana,
+    Spirit,
+    CorruptedItem,
+    SocketFilled,
+}
+
+pub const PER_KINDS: u64 = 14u64
+
+pub fn Per.index(p: Per) -> u64 {
+    match p {
+        .One => 0u64, .Strength => 1u64, .Dexterity => 2u64, .Intelligence => 3u64,
+        .Level => 4u64, .Rage => 5u64, .FrenzyCharge => 6u64, .PowerCharge => 7u64,
+        .EnduranceCharge => 8u64, .MaxLife => 9u64, .MaxMana => 10u64, .Spirit => 11u64,
+        .CorruptedItem => 12u64, .SocketFilled => 13u64,
+    }
+}
+
+// Damage a hit, an ailment from a hit, or other damage over time.
+pub const DEALS_HIT: u8 = 1u8
+pub const DEALS_AILMENT: u8 = 2u8
+pub const DEALS_DOT: u8 = 4u8
+pub const DEALS_ANY: u8 = 7u8
+
+@derive(Copy, Eq)
+pub struct Scope {
+    pub affects: Affects = .Player,
+    pub evidence: Evidence = .Unproven,
+    pub all_types: sebbuild.poe_types.SkillTypeSet,
+    pub any_types: sebbuild.poe_types.SkillTypeSet,
+    pub no_types: sebbuild.poe_types.SkillTypeSet,
+    pub weapons: u32 = 0u32,      // used with any of these classes; 0 when unrestricted
+    pub wields: u32 = 0u32,       // any of these equipped, whichever hand attacks
+    pub from_items: u32 = 0u32,   // scales only what these equipped classes grant
+    pub needs: u64 = 0u64,
+    pub forbids: u64 = 0u64,
+    pub deals: u8 = 7u8,
+    pub per: Per = .One,
+    pub per_amount: f64 = 1.0,
+}
+
+pub fn Scope.new() -> Scope {
+    let none = sebbuild.poe_types.SkillTypeSet.empty()
+    Scope { all_types: none, any_types: none, no_types: none }
+}
+
+// One stat on one source. 16 bytes; text and stat names are in side tables.
+@derive(Copy, Eq)
+pub struct Modifier {
+    pub val: f64,
+    pub stat: u16,
+    pub scope: u16,
+    pub source: u16,
+    pub sets: u8 = 7u8,      // bit0 = weapon set 1, bit1 = 2, bit2 = 3
+    pub local: bool = false, // changes its own item, never the character
+}
+
+// The skill, weapon and state a modifier is judged against. `on` and `off` hold
+// `Cond` bits known true and known false; a bit in neither is not known.
+// `counts` uses a negative number for "not known".
+@derive(Copy, Eq)
+pub struct Context {
+    pub skill: sebbuild.poe_types.SkillTypeSet,
+    pub weapons: u32 = 0u32,      // the weapon behind this hit
+    pub wields: u32 = 0u32,       // everything held in the active set
+    pub affects: Affects = .Player,
+    pub deals: u8 = 1u8,
+    pub on: u64 = 0u64,
+    pub off: u64 = 0u64,
+    pub counts: [f64; 14] = [-1.0; 14],
+}
+
+fn overlaps(a: sebbuild.poe_types.SkillTypeSet, b: sebbuild.poe_types.SkillTypeSet) -> bool {
+    ((a.words[0] & b.words[0]) | (a.words[1] & b.words[1])
+        | (a.words[2] & b.words[2]) | (a.words[3] & b.words[3])) != 0u64
+}
+
+fn lacks(a: sebbuild.poe_types.SkillTypeSet, need: sebbuild.poe_types.SkillTypeSet) -> bool {
+    let m = std.u64.MAX
+    ((need.words[0] & (a.words[0] ^ m)) | (need.words[1] & (a.words[1] ^ m))
+        | (need.words[2] & (a.words[2] ^ m)) | (need.words[3] & (a.words[3] ^ m))) != 0u64
+}
+
+pub fn is_empty_types(a: sebbuild.poe_types.SkillTypeSet) -> bool {
+    (a.words[0] | a.words[1] | a.words[2] | a.words[3]) == 0u64
+}
+
+// Conditions that still decide the answer once everything else has matched.
+pub fn undecided(s: Scope, c: Context) -> u64 {
+    let m = std.u64.MAX
+    (s.needs & (c.on ^ m)) | (s.forbids & (c.off ^ m))
+}
+
+// The only rule for whether a scope applies. A definite mismatch is `No` even
+// when other parts are unknown, and an unknown never becomes `Yes`.
+pub fn applies(s: Scope, c: Context) -> Verdict {
+    if s.affects != c.affects
+        || (s.deals & c.deals) == 0u8
+        || (s.weapons != 0u32 && (s.weapons & c.weapons) == 0u32)
+        || (s.wields != 0u32 && (s.wields & c.wields) == 0u32)
+        || lacks(c.skill, s.all_types)
+        || overlaps(c.skill, s.no_types)
+        || (!is_empty_types(s.any_types) && !overlaps(c.skill, s.any_types))
+        || (s.needs & c.off) != 0u64
+        || (s.forbids & c.on) != 0u64 { return .No }
+    if s.evidence == .Unproven || undecided(s, c) != 0u64 { return .NotKnown }
+    if s.per != .One && c.counts[s.per.index()] < 0.0 { return .NotKnown }
+    .Yes
+}
+
+// How many times a "per N" scope counts. 1 for every other scope.
+pub fn times(s: Scope, c: Context) -> f64 {
+    if s.per == .One { return 1.0 }
+    std.f64.floor(std.f64.max(0.0, c.counts[s.per.index()]) / s.per_amount)
+}
