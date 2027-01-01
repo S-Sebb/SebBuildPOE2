@@ -1507,7 +1507,11 @@ priv fn stage_rare_alternatives(
     ci: bool,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     if sl == .ManaFlask1 || sl == .LifeFlask1 || sl == .Charm1 || sl == .Charm2 || sl == .Charm3 {
-        return sebbuild.poe_opt_gear_assembly.stage_magic_alternatives(world.items, world.catalog, stage, st, sl)
+        let magic = sebbuild.poe_opt_gear_assembly.stage_magic_alternatives(world.items, world.catalog, stage, st, sl)
+        for i in 0u64..magic.len() {
+            magic[i].cost_div = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, magic[i], stage.tier).0
+        }
+        return magic
     }
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
