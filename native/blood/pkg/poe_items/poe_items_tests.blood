@@ -1849,3 +1849,13 @@ test "conditional unique modifiers stay out of unconditional gear stats" {
     let leech = parse_mod_line("Leech 25% of Physical Attack Damage as Life", false, false)
     assert leech.len() == 1u64 && leech[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH && leech[0].val == 25.0
 }
+
+test "Saffell's Frame prohibits blocking even with a shield base block chance" {
+    let ops = parse_mod_line("Cannot Block", false, true)
+    assert ops.len() == 1u64
+    assert ops[0].stat_id == sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
+    assert !ops[0].is_local && ops[0].val == 1.0
+    for op in parse_mod_line("Cannot Block while you have no Energy Shield", false, true) {
+        assert op.stat_id != sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
+    }
+}

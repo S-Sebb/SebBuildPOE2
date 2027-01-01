@@ -782,6 +782,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.local(LOCAL_STAT_NO_PHYS_DMG, 1.0))
         return ops
     }
+    // uniques_1.0.json:20668, https://poe2db.tw/us/Saffells_Frame.
+    // Conditional restrictions must not disable block unconditionally.
+    if s == "cannot block" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG, .FlagOr, 1.0))
+        return ops
+    }
     // Item-granted keystone flags (verified against data/poe2db_1.0/uniques_1.0.json & augments_1.0.json)
     if s == "blood magic" {
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, .FlagOr, 1.0))
