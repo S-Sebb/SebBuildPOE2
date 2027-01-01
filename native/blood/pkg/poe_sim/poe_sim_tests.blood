@@ -7757,3 +7757,14 @@ test "final skill roles reject unknown hosts, stale hints and stage violations w
         assert !rc.legal && has_err_substr(rc.legality_errors.view_of(), "not allowed")
     }
 }
+
+test "item grants require the full skill name and accept implicit grant wording" {
+    let sword = mk_test_item_w14b(.Weapon1, "Shiversting", "Bastard Sword", .Unique, 5i32, 9i32, 8i32, 0i32, [])
+    sword.implicit_lines_override = ["Grants Skill: Level 2 Arctic Cyclone"]
+    assert item_grants_skill_on_item(sword, "arctic cyclone", "")
+    assert !item_grants_skill_on_item(sword, "cyclone", "")
+    sword.unique_lines = ["Grants Skill: Level 2 Arctic Cyclone"]
+    assert !item_grants_skill_on_item(sword, "arctic", "")
+    assert !item_grants_skill_on_item(sword, "", "")
+    assert grant_line_matches("Grants Level 2 Arctic Cyclone Skill.", "arctic cyclone")
+}

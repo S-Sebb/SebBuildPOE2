@@ -10371,6 +10371,26 @@ priv fn item_deals_no_phys_dmg(world: WorldContext, it: sebbuild.poe_types.Liter
     }
 }
 
+// Shiversting grants Arctic Cyclone, not Cyclone (uniques_1.0.json:21547-21560).
+// Match the complete name after an optional level on either kind of grant.
+priv fn grant_line_matches(line: str, skill: str) -> bool {
+    if skill.is_empty() { return false }
+    let low = sebbuild.poe_types.norm_key(line)
+    let prefix = "grants skill:"
+    let rest = if low.starts_with(prefix) {
+        low[prefix.len()..low.len()].trim()
+    } else if low.starts_with("grants level ") {
+        low[7u64..low.len()].trim()
+    } else { return false }
+    if rest.starts_with("level ") {
+        let i = 6u64
+        while i < rest.len() && rest.byte(i) >= 48u8 && rest.byte(i) <= 57u8 { i = i + 1u64 }
+        if i == 6u64 || i >= rest.len() || rest.byte(i) != 32u8 { return false }
+        rest = rest[i..rest.len()].trim()
+    }
+    rest == skill || rest == "${skill}." || rest == "${skill} skill" || rest == "${skill} skill."
+}
+
 priv fn item_grants_skill_on_item(
     it: sebbuild.poe_types.LiteralItem,
     skill_name_low: str,
@@ -10384,10 +10404,10 @@ priv fn item_grants_skill_on_item(
         }
     }
     for ul in it.unique_lines.view_of() {
-        let ul_nk = sebbuild.poe_types.norm_key(ul)
-        if ul_nk.contains("grants skill:") && ul_nk.contains(skill_name_low) {
-            return true
-        }
+        if grant_line_matches(ul, skill_name_low) { return true }
+    }
+    for il in it.implicit_lines_override.view_of() {
+        if grant_line_matches(il, skill_name_low) { return true }
     }
     false
 }
