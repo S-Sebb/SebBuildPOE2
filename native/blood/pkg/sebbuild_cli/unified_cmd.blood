@@ -2194,6 +2194,9 @@ priv fn run_unified_export_only_validated(
         let ehp_ok = check_pob_ehp_ok(uargs.skip_pob_ehp, exp_summary.pob_ehp_passed, uargs.no_upload)
         if !ehp_ok {
             all_ok = false
+            for detail in exp_summary.pob_ehp_errors {
+                stderr_buf.push_str("[${bid}] ${detail}\n")
+            }
             stderr_buf.push_str("Error: [${bid}] PoB EHP check failed (pob_ehp_passed=${exp_summary.pob_ehp_passed}, skip_pob_ehp=${uargs.skip_pob_ehp}); refusing to upload\n")
         }
         if show_prog {
@@ -2787,6 +2790,11 @@ pub fn run_unified_optimize_ex(
         match outcomes[i] {
             .Ok(outcome) => {
                 let ehp_ok = check_pob_ehp_ok(uargs.skip_pob_ehp, outcome.pob_ehp_passed, uargs.no_upload)
+                if !ehp_ok && outcome.export_summary is .Some(summary) {
+                    for detail in summary.pob_ehp_errors {
+                        stderr_buf.push_str("[${outcome.build_id}] ${detail}\n")
+                    }
+                }
                 let final_audit_opt = outcome.audit_report.clone()
                 let re_audited = false
                 match outcome.audit_report {

@@ -24,6 +24,7 @@ pub struct ExportSummary {
     pub stage_nums: Vec<i32> = [],
     pub stage_statuses: Vec<str> = [],
     pub pob_ehp_status: str = "",
+    pub pob_ehp_errors: Vec<str> = [],
 }
 
 pub struct DualSetEhpResult {
@@ -8029,7 +8030,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
             }
             match floor_res {
                 .Ok(true) => {}
-                .Ok(false) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: TotalEHP failed hard floor"),
+                .Ok(false) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: TotalEHP ${m.total_ehp} failed hard floor"),
                 .Err(msg) => errs.push("WS${i32_to_str(ws_num)} ${m.tier}: ${msg}"),
             }
             let .Some(plan_stage) = find_plan_stage_for_metric(plan, m, mi) else {
@@ -8459,9 +8460,11 @@ pub fn export_unified_build(
     let pob_stage_nums = Vec.new<i32>()
     let pob_stage_statuses = Vec.new<str>()
     let pob_ehp_status = "skipped"
+    let pob_ehp_errors = Vec.new<str>()
     if verify_pob_ehp {
         let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
         pob_ehp_passed = ehp_res.passed
+        pob_ehp_errors = ehp_res.errors
         pob_ehp_ws1 = ehp_res.ws1_ehp
         pob_ehp_ws2 = ehp_res.ws2_ehp
         pob_stage_nums = ehp_res.stage_nums
@@ -8550,5 +8553,6 @@ pub fn export_unified_build(
         stage_nums: pob_stage_nums,
         stage_statuses: pob_stage_statuses,
         pob_ehp_status: pob_ehp_status,
+        pob_ehp_errors: pob_ehp_errors,
     }
 }
