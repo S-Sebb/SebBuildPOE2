@@ -11953,6 +11953,9 @@ priv fn benchmark_finalists(
     let damage_stage = stage.clone()
     damage_stage.min_fun_criteria = 0i32
     let eligible = Vec.new<u64>()
+    let seen = std.Set.new<str>()
+    let current_key = sebbuild.poe_opt_io.serialize_build_state_json(current)
+    let incumbent_sustains = false
     for i in 0u64..candidates.len() {
         let st = candidates[i]
         if st.stage_num != stage.stage_num || st.build_id != spec.build_id
@@ -11960,12 +11963,19 @@ priv fn benchmark_finalists(
             || !stage_gates_met(st, trials[i], damage_stage)
             || !stage_budget_ok(world.economy, st, stage)
             || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
+        // Deduplicate complete loadouts. A different tree, belt or link
+        // can change a late resource trough even when primary DPS matches.
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if seen.contains(key) { continue }
+        seen.insert(key.clone())
+        if !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, st) { continue }
+        if key == current_key { incumbent_sustains = true }
         benchmark.observe(trials[i])
         if stage_gates_met(st, trials[i], stage) { eligible.push(i) }
     }
     // Compare joint qualifiers in stable input order, including when the
     // incumbent clears the floor but a retained bar improves its objective.
-    let qualified = benchmark.accepts(score) && stage_gates_met(current, score, stage)
+    let qualified = incumbent_sustains && benchmark.accepts(score) && stage_gates_met(current, score, stage)
         && stage_primary_skills_allowed_opt(current, stage)
         && stage_budget_ok(world.economy, current, stage)
         && !respec_exceeded_with_csr(prev, stage, current, csr)
@@ -13475,6 +13485,7 @@ priv fn optimize_stage_from_seed(
     }
 
     sebbuild.poe_sim.enforce_final_skill_roles(stage, out_st, mut out_res)
+    sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, out_st, mut out_res)
     let final_benchmark = benchmark
     // A failed hard gate cannot establish a reference by comparing the
     // output to itself. Apply the same eligibility as the pre-audit pool.

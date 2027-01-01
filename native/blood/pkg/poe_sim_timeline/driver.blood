@@ -601,6 +601,10 @@ pub fn simulate_timeline_with_ctx<C>(
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
+        if cfg.replay.fail_fast && kill_goal > 0i32 && !cfg.blood_magic && st.t > 0.0 {
+            let pool = session.query(st.t)
+            if pool.mana_cur < 0.5 * cfg.session_cfg.mana_cfg.pool_max { break }
+        }
         if st.pack_travel_s > 0.0 {
             let walk = std.f64.min(st.pack_travel_s, cfg.dur_s - st.t)
             let transit_hit = hit_fn(ctx, st, st.t, false)

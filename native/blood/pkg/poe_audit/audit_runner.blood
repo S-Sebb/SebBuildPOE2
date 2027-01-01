@@ -10706,6 +10706,7 @@ pub fn audit_unified_results_with_options(
             if res.sim_world is .Some(world) && sp_opt is .Some(stage) {
                 let live = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, sr.state)
                 sebbuild.poe_sim.enforce_final_skill_roles(stage, sr.state, mut live)
+                sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, sr.state, mut live)
                 if !live.legal {
                     sebbuild.poe_audit_core.push_finding(
                         mut extra_findings, 1i32, .Critical, sr.stage_name, "CURRENT_SIM_ILLEGAL",

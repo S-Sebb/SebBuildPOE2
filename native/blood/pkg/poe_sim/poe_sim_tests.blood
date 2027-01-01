@@ -7944,3 +7944,24 @@ test "G-MON-01 benchmark keeps Pinnacle separate and scales Expedition targets o
     assert wave.armour == clear.armour * 1.75
     assert wave_life == life * 4.0 && wave_target == target * 4.0
 }
+
+test "Final pack gates reject partial and OOM replays, below-floor mana and ordinary Engage" {
+    let cases = sustain_cases("chayula_dagger")
+    assert cases.len() == 30u64
+    let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    tl.targets_killed = 599i32
+    assert !cases[0u64].passes(tl)
+    tl.targets_killed = 600i32
+    assert cases[0u64].passes(tl)
+    tl.min_mana_pct = 49.99
+    assert !cases[0u64].passes(tl)
+    tl.min_mana_pct = 100.0
+    tl.oom_events = 1i32
+    assert !cases[0u64].passes(tl)
+    tl.oom_events = 0i32
+    tl.engage_uses = 1i32
+    let sword = sustain_cases("maa_sword")
+    assert !sword[0u64].passes(tl) && sword[4u64].passes(tl)
+    tl.targets_killed = 0i32
+    assert !sword[4u64].passes(tl)
+}

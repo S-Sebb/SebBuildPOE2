@@ -41,3 +41,48 @@ pub fn sustain_cases(build_id: str) -> Vec<SustainCase> {
     }
     cases
 }
+
+pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
+    "Pack sustain failed on ${c.name} Lv${c.replay.level} (${c.reset_name}): ${tl.targets_killed} kills, ${tl.hits_per_s} primary hits/s, ${tl.engage_uses} Engage uses, ${tl.oom_events} OOM, ${tl.min_mana_pct}% minimum mana, life=${tl.life_ok && tl.self_drain_ok}, ES/ward=${tl.es_cost_ok && tl.ward_cost_ok}"
+}
+
+priv fn first_sustain_failure(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> Option<str> {
+    if stage.is_campaign() { return .None }
+    let shroud = false
+    for sk in state.skills.view_of() {
+        if sk.enabled && sebbuild.poe_types.norm_key(sk.name) == "shroud" { shroud = true }
+    }
+    let cases = sustain_cases(spec.build_id)
+    for c in cases.view_of() {
+        if !shroud && c.replay.reset != .BreakOnUse { continue }
+        let replay = c.replay
+        replay.fail_fast = true
+        let result = evaluate_pack_replay(world, spec, stage, state, replay)
+        let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+        if !c.passes(tl) { return .Some(c.failure(tl)) }
+    }
+    .None
+}
+
+pub fn final_sustain_ok(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> bool {
+    first_sustain_failure(world, spec, stage, state) is .None
+}
+
+pub fn enforce_final_sustain(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    if !sim.legal { return }
+    if first_sustain_failure(world, spec, stage, state) is .Some(reason) {
+        sim.legality_errors.push(reason)
+        sim.legal = false
+        sim.objective = 0.0
+    }
+}

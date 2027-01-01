@@ -16,6 +16,7 @@ pub enum ResetMode { BreakOnUse, NonAmbushOnly, Never }
 
 @derive(Copy, Eq)
 pub struct PackReplay {
+    pub fail_fast: bool = false,
     pub layout: PackLayout = .Off,
     pub level: i32 = 82i32,
     pub reset: ResetMode = .BreakOnUse,
