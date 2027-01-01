@@ -38,8 +38,10 @@ pub struct SkillOptContext {
     pub has_offhand3: bool = false,
     pub ws1_weapon_mask: u32 = 0u32,
     pub ws1_is_dw: bool = false,
+    pub restrict_skill_pool: bool = false,
     pub eligible_skill_ids: Vec<u16> = [],
     pub utility_skill_ids: Vec<u16> = [],
+    pub utility_ws_masks: Vec<u8> = [],
     pub locked_skills: Vec<str> = [],
     pub asc_granted_by_skill: Vec<(str, str)> = [],
     pub required_skill_by_node: Vec<(i32, str)> = [],
@@ -557,7 +559,7 @@ pub fn skill_base_spirit(sk: sebbuild.poe_types.SkillSpec) -> f64 {
 }
 
 pub fn is_persistent_skill(sk: sebbuild.poe_types.SkillSpec) -> bool {
-    sk.is_spirit || sk.is_herald || skill_base_spirit(sk) > 0.0
+    sk.is_persistent || sk.is_spirit || sk.is_herald || skill_base_spirit(sk) > 0.0
 }
 
 pub fn skill_min_req_lv(sk: sebbuild.poe_types.SkillSpec) -> i32 {
@@ -642,7 +644,9 @@ priv fn is_non_primary_utility_or_buff_def(sk: sebbuild.poe_types.SkillSpec) -> 
         || sk.is_curse
         || sk.is_mark
         || sk.is_warcry
-        || sk.is_meta
+        // Hand_of_Chayula.txt:43-88,383,391-397. The Strike is manual.
+        // Meta applies to its socketed Marks and Curses.
+        || (sk.is_meta && !(sk.is_attack && sk.name == "Hand of Chayula"))
         || sk.is_triggered
 }
 
@@ -660,7 +664,7 @@ priv fn is_non_primary_utility_or_buff_types(
         || has_skill_type_name(db, sk, "warcry")
         || has_skill_type_name(db, sk, "appliescurse")
         || has_skill_type_name(db, sk, "mark")
-        || has_skill_type_name(db, sk, "meta")
+        || (has_skill_type_name(db, sk, "meta") && !(sk.is_attack && sk.name == "Hand of Chayula"))
         || has_skill_type_name(db, sk, "triggered")
 }
 
@@ -964,7 +968,8 @@ priv fn known_item_grant_level(item_name: str, skill_name: str) -> i32 {
     match skill_name {
         "Fangs of Agnar" => if item_name == "Agnar" { 3i32 } else { 0i32 },
         "Infernal Step" => if item_name == "Oro's Sacrifice" { 13i32 } else { 0i32 },
-        "Batwing Brume" => if item_name == "Belmund's Bane" { 14i32 } else { 0i32 },
+        // Belmunds_Bane.txt:6,13-17 grants level 18.
+        "Batwing Brume" => if item_name == "Belmund's Bane" { sebbuild.poe_gems.skill_item_granted_level(skill_name) } else { 0i32 },
         "Curtain Call" => if item_name == "Fidelio" { 13i32 } else { 0i32 },
         "Flamewalker" => if item_name == "Birth of Fury" { 9i32 } else { 0i32 },
         "Idle Hands" => if item_name == "Idle Hands" { 8i32 } else { 0i32 },
@@ -2090,7 +2095,12 @@ priv fn is_primary_candidate(
     }
     let explicit: bool = contains_str(stage.allowed_clear_skills.view_of(), sk.name)
         || contains_str(stage.allowed_boss_skills.view_of(), sk.name)
-    if sk.is_travel && !explicit {
+    // Duplicity.txt:13-19 retaliates against an incoming hit. Glory skills
+    // cannot be repeated as ordinary attacks (Nightmare.txt, Sandblast.txt).
+    if !explicit && (sk.name == "Duplicity" || has_skill_type_name(db, sk, "cangainglory")) {
+        return false
+    }
+    if sk.is_travel && !sk.moves_while_using && !explicit {
         return false
     }
     if sk.requires_dual_wield && !(ctx.dual_wield_allowed && has_any_ws_potential_dual_wield(items, asc_nodes, ctx)) {
@@ -2139,6 +2149,48 @@ priv fn bar_better(
         return dac < dab
     }
     is_strictly_better(c_res, b_res, 1e-7, min_fun)
+}
+
+/// Non-reserving utility hosts from the active optimizer. A SkillType
+/// denotes a candidate, not proof that its effect improves this build.
+pub fn is_utility_candidate(db: sebbuild.poe_gems.GemDB, sk: sebbuild.poe_types.SkillSpec) -> bool {
+    if sk.is_triggered || is_persistent_skill(sk) || is_obsolete_skill_1_0(sk.name) { return false }
+    sk.is_warcry || sk.is_mark || sk.is_curse || sk.is_banner || sk.is_travel
+        || has_skill_type_name(db, sk, "cangainglory")
+        || has_skill_type_name(db, sk, "skillconsumesparried")
+        || sk.name == "Blade Conduit" || sk.name == "Slicing Winds"
+        || sk.name == "Echoing Strikes" || sk.name == "Blood Rage" || sk.name == "Cyclone"
+}
+
+priv fn utility_ws_options(
+    db: sebbuild.poe_gems.GemDB,
+    sk: sebbuild.poe_types.SkillSpec,
+    state: sebbuild.poe_types.BuildState,
+    ctx: SkillOptContext,
+) -> Vec<u8> {
+    let mask = if sk.id.to_u64() < ctx.utility_ws_masks.len() {
+        ctx.utility_ws_masks[sk.id.to_u64()]
+    } else { 7u8 }
+    // The parry setup uses a dedicated third weapon set, including Engage
+    // (Engage.txt:49,373,381). Never invent a set or its offhand.
+    if has_skill_type_name(db, sk, "skillconsumesparried") {
+        if (mask & 4u8) != 0u8 && ctx.has_offhand3 && has_manifold_master_and_ws3(state) { return [4u8] }
+        return []
+    }
+    if sk.name == "Eviscerate" {
+        if (mask & 1u8) != 0u8 && state.primary_clear_skill == "Infernal Step" { return [1u8] }
+        return []
+    }
+    let ws1_ok = (mask & 1u8) != 0u8 && (!sk.requires_dual_wield || ctx.ws1_is_dw)
+        && (sk.weapon_class_mask == 0u32 || ctx.ws1_weapon_mask == 0u32
+            || (sk.weapon_class_mask & ctx.ws1_weapon_mask) != 0u32)
+    if (mask & 2u8) == 0u8 {
+        if ws1_ok { return [1u8] }
+        return []
+    }
+    if !ws1_ok { return [2u8] }
+    if sk.is_travel || sk.is_mark || sk.is_curse { return [3u8] }
+    [3u8, 2u8]
 }
 
 priv fn role_for_utility(sk: sebbuild.poe_types.SkillSpec) -> str {
@@ -2578,7 +2630,7 @@ pub fn optimize_active_skills(
     // Gather eligible SkillSpecs (from ctx.eligible_skill_ids or all db.skills meeting req_lv),
     // excluding obsolete PoE2 0.x gems lacking 1.0 acquisition provenance.
     let elig_ids: Vec<u16> = []
-    if ctx.eligible_skill_ids.len() > 0u64 {
+    if ctx.restrict_skill_pool || ctx.eligible_skill_ids.len() > 0u64 {
         for sid in ctx.eligible_skill_ids.view_of() {
             if sid.to_u64() < db.skills.len() && !is_obsolete_skill_1_0(db.skills[sid.to_u64()].name) {
                 elig_ids.push(sid)
@@ -2962,19 +3014,19 @@ pub fn optimize_active_skills(
                     continue
                 }
                 let role = role_for_utility(sk)
-                let eq_base_opt = try_make_equipped_for_state(best_st, sk, stage, role, 3u8, ctx)
-                if eq_base_opt is .None { continue }
-                let eq_base = eq_base_opt.unwrap_or(empty_equipped_skill())
+                let masks = utility_ws_options(db, sk, best_st, ctx)
+                if masks.is_empty() { continue }
+                let (sids, snames) = seed_utility_supports(
+                    db, sk, stage, ctx.avs, ctx.avd, ctx.avi, max_sups, ctx,
+                )
                 let eq_opts: Vec<sebbuild.poe_types.EquippedSkill> = []
-                eq_opts.push(clone_equipped_skill(eq_base))
-                if max_sups > 0i32 {
-                    let (sids, snames) = seed_utility_supports(
-                        db, sk, stage, ctx.avs, ctx.avd, ctx.avi, max_sups, ctx,
-                    )
-                    if sids.len() > 0u64 {
+                for mask in masks.view_of() {
+                    let .Some(eq_base) = try_make_equipped_for_state(best_st, sk, stage, role, mask, ctx) else { continue }
+                    eq_opts.push(clone_equipped_skill(eq_base))
+                    if !sids.is_empty() {
                         let seeded = clone_equipped_skill(eq_base)
-                        seeded.support_ids = sids
-                        seeded.supports = snames
+                        seeded.support_ids = clone_u16_vec(sids.view_of())
+                        seeded.supports = clone_str_vec(snames.view_of())
                         eq_opts.push(seeded)
                     }
                 }
@@ -3074,13 +3126,8 @@ pub fn post_spirit_util_competition(
             continue
         }
         let role = role_for_utility(sk)
-        let ws1_ok: bool = (!sk.requires_dual_wield || ctx.ws1_is_dw)
-            && (sk.weapon_class_mask == 0u32
-                || ctx.ws1_weapon_mask == 0u32
-                || (sk.weapon_class_mask & ctx.ws1_weapon_mask) != 0u32)
-        let ws_opts: Vec<u8> = []
-        ws_opts.push(2u8)
-        if ws1_ok { ws_opts.push(3u8) }
+        let ws_opts = utility_ws_options(db, sk, state, ctx)
+        if ws_opts.is_empty() { continue }
 
         let (seeded_ids, seeded_names) = seed_utility_supports(
             db, sk, stage, ctx.avs, ctx.avd, ctx.avi, max_sups, ctx,

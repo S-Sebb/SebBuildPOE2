@@ -319,8 +319,7 @@ pub fn skill_has_positive_provenance(db: GemDB, name: str) -> bool {
     }
     if skill_is_ascendancy_exclusive(name)
         || skill_is_item_exclusive(name)
-        || skill_is_default_weapon_attack(name)
-        || sebbuild.poe_types.norm_key(name) == "flamewalker" {
+        || skill_is_default_weapon_attack(name) {
         return true
     }
     false
@@ -372,8 +371,10 @@ pub fn skill_granting_unique_name(skill_name: str) -> str {
         "curtain call" => "Fidelio",
         // Lightning_Bolt.txt:76-77 ("From /1 Voltaic Staff")
         "lightning bolt" => "Voltaic Staff",
-        // Idle_Hands.txt:15,45-46 (BaseType: Sectioned Bracers, Grants Skill: Level 8 Idle Hands)
-        "idle hands" | "sectioned bracers" => "Sectioned Bracers",
+        // Idle_Hands.txt:43-60,360-367. The unique grants the skill, not its base.
+        "idle hands" => "Idle Hands",
+        // Birth_of_Fury.txt:40-55,333-342 (1.0.0 rework).
+        "flamewalker" => "Birth of Fury",
         // Two_Hand_Swords.txt:57-60 ("Shiversting Bastard Sword ... Grants Skill: Level 2 Arctic Cyclone")
         "arctic cyclone" => "Shiversting",
         _ => "",
@@ -390,8 +391,8 @@ pub fn skill_item_granted_level(skill_name: str) -> i32 {
         "batwing brume" => 18i32,
         // Fidelio.txt:36-37 ("Grants Skill: Level 13 Curtain Call")
         "curtain call" => 13i32,
-        // Idle_Hands.txt:45-46 ("Grants Skill: Level 8 Idle Hands")
-        "idle hands" | "sectioned bracers" => 8i32,
+        "idle hands" => 8i32,
+        "flamewalker" => 9i32,
         // Two_Hand_Swords.txt:60 ("Grants Skill: Level 2 Arctic Cyclone")
         "arctic cyclone" => 2i32,
         _ => 0i32,
@@ -1652,6 +1653,8 @@ fn make_supplemental_skill(
         is_projectile: is_proj,
         is_aoe: is_aoe,
         is_spirit: is_spirit,
+        // A persistent grant need not have a base reservation (Void_Illusion.txt:6-18,93-103).
+        is_persistent: has_type_norm(raw_types.view_of(), "persistent"),
         is_triggered: is_triggered,
         is_warcry: is_warcry,
         is_curse: is_curse,
@@ -1872,7 +1875,12 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         return .None
     }
     let name_opt = find_label_line_value(txt, "BaseType")
-    let .Some(name) = name_opt else { return .None }
+    let .Some(base_name) = name_opt else { return .None }
+    // Idle_Hands.txt:381-382 is the unique's base. The gem record follows
+    // at :680-692, confirmed by the 1.0.0 grant at :693-700.
+    let name = if base_name == "Sectioned Bracers" && std.text.contains(txt, "SkillGemIdleHands") {
+        "Idle Hands"
+    } else { base_name }
     if name.is_empty() { return .None }
 
     let meta_id = find_metadata_id(txt)
@@ -2063,6 +2071,8 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         is_projectile: is_proj,
         is_aoe: is_aoe,
         is_spirit: is_spirit,
+        // A persistent grant need not have a base reservation (Void_Illusion.txt:6-18,93-103).
+        is_persistent: has_type_norm(raw_types.view_of(), "persistent"),
         is_triggered: is_triggered,
         is_warcry: is_warcry,
         is_curse: is_curse,

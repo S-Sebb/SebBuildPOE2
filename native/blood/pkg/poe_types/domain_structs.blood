@@ -239,6 +239,7 @@ pub struct SkillSpec {
     pub is_projectile: bool,
     pub is_aoe: bool,
     pub is_spirit: bool,
+    pub is_persistent: bool = false,
     pub is_triggered: bool,
     pub is_warcry: bool,
     pub is_curse: bool,

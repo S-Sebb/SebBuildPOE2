@@ -3844,3 +3844,79 @@ test "R27 Herald support eligibility follows the proposed links and weapon set" 
     st.items[0u64].anoint_node = 7275i32
     assert !herald_group_allowed(db, st, blood, [ele])
 }
+
+test "Active search separates direct attacks, triggered effects and persistent skills on real cards" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let st = mk_state([])
+    for name in ["Blade of Night", "Hand of Chayula"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert is_primary_candidate([], [], db, sk, stage, ctx, false)
+        assert try_make_equipped_for_state(st, sk, stage, "both", 3u8, ctx) is .Some(_)
+    }
+    for name in ["Nightmare", "Rain of Steel", "Sandblast", "Duplicity", "Buried Blade", "Cast on Critical"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert !is_primary_candidate([], [], db, sk, stage, ctx, false)
+    }
+    for name in ["Idle Hands", "Into the Breach", "Blasphemy", "Void Illusion"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert is_persistent_skill(sk)
+        assert !is_utility_candidate(db, sk)
+    }
+    assert sebbuild.poe_gems.get_skill_by_name(db, "Sectioned Bracers") is .None
+    assert !resolve_skill_provenance(st, "Idle Hands", 3u8).0
+    for name in ["Archon of Chayula", "Blood Rage", "Bloodied Blade", "Cyclone", "Echoing Strikes",
+        "Eclipse", "Engage", "Gladiator's Prowess", "Nightmare", "Rain of Steel", "Sandblast"] {
+        let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+        assert is_utility_candidate(db, sk)
+    }
+    let engage = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, "Engage") ?? 65535u16).to_u64()]
+    assert utility_ws_options(db, engage, st, ctx).is_empty()
+    st.items = [
+        sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword" },
+        sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword" },
+    ]
+    ctx.has_offhand3 = true
+    assert utility_ws_options(db, engage, st, ctx).is_empty()
+    st.asc_nodes = [50042i32]
+    let third = utility_ws_options(db, engage, st, ctx)
+    assert third.len() == 1u64 && third[0] == 4u8
+    let evis = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
+    assert utility_ws_options(db, evis, st, ctx).is_empty()
+    st.primary_clear_skill = "Infernal Step"
+    let masks = utility_ws_options(db, evis, st, ctx)
+    assert masks.len() == 1u64 && masks[0] == 1u8
+}
+
+test "Active search tries Blade of Night and free persistent grants even at zero Spirit" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 1i32, false, 8i32)
+    let blade = sebbuild.poe_gems.get_skill_by_name(db, "Blade of Night") ?? 65535u16
+    let other = sebbuild.poe_gems.get_skill_by_name(db, "Viper Strike") ?? 65535u16
+    let eclipse = sebbuild.poe_gems.get_skill_by_name(db, "Eclipse") ?? 65535u16
+    let ctx = SkillOptContext { eligible_skill_ids: [other, blade, eclipse], utility_skill_ids: [eclipse], restrict_skill_pool: true }
+    let (out, _) = optimize_active_skills(mk_state([]), stage, db, ctx, { st =>
+        let score: f64 = if st.primary_boss_skill == "Blade of Night" && st.primary_clear_skill == "Blade of Night" { 2.0 } else { 1.0 }
+        for eq in st.skills.view_of() {
+            if eq.name == "Eclipse" && eq.weapon_sets_mask == 2u8 { score = score + 0.5 }
+        }
+        mk_sim(true, 0i32, score, 0i32)
+    })
+    assert out.primary_boss_skill == "Blade of Night" && out.primary_clear_skill == "Blade of Night"
+    assert has_skill_named(out.skills.view_of(), "Eclipse")
+    let idle = sebbuild.poe_gems.get_skill_by_name(db, "Idle Hands") ?? 65535u16
+    let sp = SpiritOptContext { pool_skill_ids: [idle], spirit_total_ws1: 0i32, spirit_total_ws2: 0i32 }
+    out.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Gloves, rarity: .Unique, name: "Idle Hands", base_name: "Sectioned Bracers",
+    }]
+    let (full, _) = optimize_spirit_and_persistent_supports(out, stage, db, sp, { st =>
+        let score = if has_skill_named(st.skills.view_of(), "Idle Hands") { 2.0 } else { 1.0 }
+        mk_sim(spirit_legal_for_ctx(db, st.skills.view_of(), sp), 0i32, score, 0i32)
+    })
+    assert has_skill_named(full.skills.view_of(), "Idle Hands")
+    assert ws_total_spirit_reserved(db, full.skills.view_of(), 1u8, 0.0, 0.0, 0.0) == 0i32
+    for eq in full.skills.view_of() {
+        if eq.name == "Idle Hands" { assert eq.granted_by_item && eq.gem_lv == 8i32 }
+    }
+}

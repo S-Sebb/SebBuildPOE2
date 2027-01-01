@@ -1251,21 +1251,31 @@ pub fn build_skill_opt_ctx(
     )
     let elig_ids = Vec.with_capacity<u16>(legal_sks.len())
     let util_ids = Vec.new<u16>()
+    let util_masks = Vec.with_capacity<u8>(world.gems.skills.len())
+    for _ in 0u64..world.gems.skills.len() { util_masks.push(0u8) }
+    let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, state.items.view_of(), 1u8)
+    let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, state.items.view_of(), 2u8)
+    let p3 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, state.items.view_of(), 3u8)
     for sk in legal_sks.view_of() {
         if !sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, sk.name) {
             continue
         }
+        let (allowed, _, _, _, grant_mask) = skill_provenance_ok_for_state(state, sk.name)
+        if !allowed || sk.is_triggered { continue }
         elig_ids.push(sk.id)
-        if !sk.is_triggered && (sk.is_curse || sk.is_mark || sk.is_warcry || sk.is_spirit || sk.is_travel || sk.is_banner
-            || sk.name == "Blade Conduit" || sk.name == "Shock and Awe" || sk.name == "Slicing Winds") {
+        // Eviscerate is only tried alongside Infernal Step after the clear
+        // primary has been selected, which may change during this pass.
+        if sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sk) || sk.name == "Eviscerate" {
+            let mask = (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p1) { 1u8 } else { 0u8 })
+                | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p2) { 2u8 } else { 0u8 })
+                | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p3) { 4u8 } else { 0u8 })
+            util_masks[sk.id.to_u64()] = mask & grant_mask
             util_ids.push(sk.id)
         }
     }
-    let (ws1_classes, ws1_is_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
-        world.catalog, state.items.view_of(), 1u8,
-    )
-    let wmask = if !ws1_classes.is_empty() {
-        sebbuild.poe_catalog.weapon_class_mask(ws1_classes.view_of())
+    let ws1_is_dw = p1.is_dual_wield
+    let wmask = if !p1.weapon_classes.is_empty() {
+        sebbuild.poe_catalog.weapon_class_mask(p1.weapon_classes.view_of())
     } else {
         sebbuild.poe_catalog.weapon_class_mask(spec.allowed_weapon_classes.view_of())
     }
@@ -1306,8 +1316,10 @@ pub fn build_skill_opt_ctx(
         has_offhand3: has_oh3,
         ws1_weapon_mask: wmask,
         ws1_is_dw: ws1_is_dw,
+        restrict_skill_pool: true,
         eligible_skill_ids: elig_ids,
         utility_skill_ids: util_ids,
+        utility_ws_masks: util_masks,
         locked_skills: [],
         asc_granted_by_skill: asc_granted,
         required_skill_by_node: req_by_asc,

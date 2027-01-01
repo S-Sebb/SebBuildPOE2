@@ -2141,7 +2141,7 @@ test "W16B-03 Round-12 skill provenance audit (unique-exclusive and ascendancy-e
         audit_pillar_1_round12(make_r12_stage(st_ul), res, ov_kind, ov_target, mut f_ul)
         assert f_ul.is_empty()
 
-        // 6. Idle Hands granted by base_name Sectioned Bracers passes
+        // 6. Idle_Hands.txt:43-60,360-367 grants the skill on the unique only.
         let st_ih = empty_r12_state()
         st_ih.items = [sebbuild.poe_types.LiteralItem {
             slot: .Gloves, rarity: .Rare, name: "Storm Grip", base_name: "Sectioned Bracers",
@@ -2151,7 +2151,12 @@ test "W16B-03 Round-12 skill provenance audit (unique-exclusive and ascendancy-e
         }]
         let f_ih = Vec.new<sebbuild.poe_types.AuditFinding>()
         audit_pillar_1_round12(make_r12_stage(st_ih), res, ov_kind, ov_target, mut f_ih)
-        assert f_ih.is_empty()
+        assert has_finding_code_sev(f_ih.view_of(), "MISSING_GRANTING_UNIQUE", .Critical)
+        st_ih.items[0].rarity = .Unique
+        st_ih.items[0].name = "Idle Hands"
+        let f_unique = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_1_round12(make_r12_stage(st_ih), res, ov_kind, ov_target, mut f_unique)
+        assert f_unique.is_empty()
 
         // 7. Ascendancy-exclusive Herald of Chayula without 34817 -> MISSING_GRANTING_ASCENDANCY
         let st_asc_miss = empty_r12_state()

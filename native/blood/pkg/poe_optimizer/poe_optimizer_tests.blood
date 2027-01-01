@@ -4943,3 +4943,44 @@ test "opening a split preserves the opposite loadout and branch swaps leave shar
     assert st.ws2_nodes.len() == 1u64 && st.ws2_nodes[0u64] == 13i32
     assert st.ws1_nodes.len() == 2u64 && st.ws1_nodes[1u64] == 15i32
 }
+
+test "Active search builds dagger candidates from real gems and requires actual grants" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let st = sebbuild.poe_types.BuildState {
+            build_id: spec.build_id.clone(), stage_num: 10i32, stage_name: "Chase",
+            char_lv: stage.char_lv, class_name: "Monk", ascendancy: "Monk3",
+            shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
+            asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+            items: [sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, rarity: .Rare, name: "Test Dagger", base_name: "Glass Shank",
+            }],
+            skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "", primary_clear_skill: "",
+        }
+        let snap = sebbuild.poe_opt_travel_gems.EvalSnapshot {
+            legal: false, objective: 0.0, fun_met: 0i32, has_attr_violation: false,
+            has_mana_violation: false, violation_count: 0i32, ws_stats: [],
+        }
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, true)
+        let blade = sebbuild.poe_gems.get_skill_by_name(world.gems, "Blade of Night") ?? 65535u16
+        assert sebbuild.poe_opt_skills_spirit.contains_u16(ctx.eligible_skill_ids.view_of(), blade)
+        for name in ["Hand of Chayula", "Archon of Chayula", "Idle Hands", "Flamewalker", "Batwing Brume", "Flammability"] {
+            let sid = sebbuild.poe_gems.get_skill_by_name(world.gems, name) ?? 65535u16
+            assert !sebbuild.poe_opt_skills_spirit.contains_u16(ctx.eligible_skill_ids.view_of(), sid)
+        }
+        st.asc_nodes = [34567i32]
+        let granted = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+        for name in ["Archon of Chayula", "Eclipse", "Nightmare", "Blood Rage"] {
+            let sid = sebbuild.poe_gems.get_skill_by_name(world.gems, name) ?? 65535u16
+            assert sebbuild.poe_opt_skills_spirit.contains_u16(granted.utility_skill_ids.view_of(), sid)
+            assert (granted.utility_ws_masks[sid.to_u64()] & 3u8) == 3u8
+        }
+        let low = stage.clone()
+        low.char_lv = 5i32
+        let early = build_skill_opt_ctx(world, spec, low, st, snap, true)
+        assert !sebbuild.poe_opt_skills_spirit.contains_u16(early.eligible_skill_ids.view_of(), blade)
+    }
+}
