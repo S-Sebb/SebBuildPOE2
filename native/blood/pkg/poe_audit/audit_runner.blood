@@ -7650,7 +7650,7 @@ fn check_xml_item_mods_parity_with_db(
     for i in 0u64..it.unique_lines.len() {
         if derived.contains(i) { continue }
         for ln in it.unique_lines[i].lines() {
-            expected_body_raw.push(ln.clone())
+            expected_body_raw.push(sebbuild.poe_export_core.signed_pob_resistance(ln))
         }
     }
     for raw in expected_body_raw {

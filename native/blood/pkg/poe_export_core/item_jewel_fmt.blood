@@ -204,6 +204,22 @@ fn push_unique_str(mut xs: Vec<str>, s: str) {
     }
 }
 
+// Ventor's Gamble rolls across zero (uniques_1.0.json:16830-16836).
+// PoB ignores unsigned positive resistance values, e.g. "24% to Fire Resistance".
+pub fn signed_pob_resistance(line: str) -> str {
+    let n = 0u64
+    let positive = false
+    while n < line.len() && is_ascii_digit(line.byte(n)) {
+        if line.byte(n) != 48u8 { positive = true }
+        n = n + 1u64
+    }
+    if !positive { return line.clone() }
+    match line[n..line.len()] {
+        "% to Fire Resistance" | "% to Cold Resistance" | "% to Lightning Resistance" => "+$line",
+        _ => line.clone(),
+    }
+}
+
 fn emit_explicit_line(
     raw_ln: str,
     is_desecrated: bool,
@@ -364,7 +380,7 @@ pub fn format_unified_pob_item_with_effs(
     let derived = mageblood_derived_indices(item)
     for i in 0u64..item.unique_lines.len() {
         if derived.contains(i) { continue }
-        emit_explicit_line(item.unique_lines[i], false, mut lines, mut trailing)
+        emit_explicit_line(signed_pob_resistance(item.unique_lines[i]), false, mut lines, mut trailing)
     }
 
     let aug_n = augment_texts.len()
