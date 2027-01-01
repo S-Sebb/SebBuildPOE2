@@ -13704,6 +13704,16 @@ priv fn optimize_stage_from_seed(
             pool.qualified = rank >= 2i32
         }
     }
+    if pool.keys.is_empty() && !stage.is_campaign() {
+        total_evals += recover_chaos_frontier(world, spec, stage, cur_st, cur_res, mut pool)
+        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        if idx < pool.keys.len() {
+            cur_st = pool.states[idx].clone()
+            cur_res = eval_state(world, spec, stage, cur_st)
+            total_evals += 1u64
+            pool.qualified = rank >= 2i32
+        }
+    }
     // A measured winner can differ from the earlier margin-repaired seed.
     // Let affordable spare suffixes and resistance sockets compete before
     // certification without ever discarding the measured incumbent.
@@ -14513,6 +14523,9 @@ priv fn optimize_stage_from_seed(
     let short = out_res.clone()
     stage.damage_benchmark = .None
     out_res = measure_or_reuse(world, spec, out_st, short, mut pool)
+    if pool.keys.is_empty() && !stage.is_campaign() {
+        total_evals += recover_chaos_frontier(world, spec, stage, out_st, out_res, mut pool)
+    }
     let repairs = Vec.new<sebbuild.poe_types.BuildState>()
     if sebbuild.poe_opt_io.serialize_build_state_json(out_st) != utility_origin {
         total_evals += search_rotation_utilities(world, spec, stage, out_st, short, mut repairs, mut pool)

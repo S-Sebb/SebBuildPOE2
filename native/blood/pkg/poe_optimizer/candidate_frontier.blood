@@ -542,3 +542,87 @@ fn next_stage_alternatives(pool: FinalistPool, chosen: sebbuild.poe_types.BuildS
     }
     out
 }
+// An all-unique accessory line can leave too few resistance suffixes.
+// Give a newly crafted rare and an open suffix a joint budget, including
+// the option to defer one purchased gem level. No implicit free upgrades.
+priv fn recover_chaos_frontier(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+) -> u64 {
+    if stage.is_campaign() || state_meets_chaos_res_floor(st, score, stage) { return 0u64 }
+    let evals = 0u64
+    let starts = Vec.new<sebbuild.poe_types.BuildState>()
+    starts.push(st.clone())
+    for it in st.items.view_of() {
+        let high_res = 0.0
+        let funded: Option<sebbuild.poe_types.BuildState> = .None
+        for (fin, gain) in spare_suffix_items(world.items, stage, it, sebbuild.poe_types.STAT_CHAOS_RES, 1.0) {
+            if gain <= high_res { continue }
+            let trial = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, fin)
+            for j in 0u64..(trial.skills.len() + 1u64) {
+                let t = trial.clone()
+                if j < trial.skills.len() {
+                    let gem = trial.skills[j]
+                    if !gem.enabled || gem.granted_by_asc || gem.granted_by_item || gem.name == st.primary_boss_skill
+                        || sebbuild.poe_gems.skill_is_default_weapon_attack(gem.name) { continue }
+                    let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, gem.name) else { continue }
+                    let sk = world.gems.skills[sid.to_u64()]
+                    if gem.gem_lv <= sebbuild.poe_gems.skill_min_obtainable_level(sk)
+                        || !sebbuild.poe_gems.skill_has_level_row(sk, gem.gem_lv - 1i32) { continue }
+                    t.skills[j].gem_lv -= 1i32
+                }
+                if !stage_budget_ok(world.economy, t, stage) { continue }
+                let r = eval_state(world, spec, stage, t)
+                evals += 1u64
+                if !r.legal || min_net_chaos_res_pct(r) <= min_net_chaos_res_pct(score) { continue }
+                if state_meets_chaos_res_floor(t, r, stage) { starts.push(t); break }
+                if gain > high_res {
+                    high_res = gain
+                    funded = .Some(t)
+                }
+            }
+        }
+        if funded is .Some(t) { starts.push(t) }
+    }
+    let fits = Vec.new<sebbuild.poe_types.BuildState>()
+    for start in starts.view_of() {
+        let r = eval_state(world, spec, stage, start)
+        evals += 1u64
+        if state_meets_chaos_res_floor(start, r, stage) { fits.push(start.clone()); continue }
+        for sl in [sebbuild.poe_types.ItemSlot.Ring1, .Ring2, .Amulet] {
+            let rares = stage_rare_alternatives(world, spec, stage, start, sl, false)
+            let best = rares.len()
+            let high = -1e99f64
+            for i in 0u64..rares.len() {
+                let chaos = item_chaos_res_val(rares[i])
+                if chaos > high { best = i; high = chaos }
+            }
+            if best == rares.len() { continue }
+            let t = sebbuild.poe_opt_repairs.with_item_replaced(start, sl, rares[best])
+            if !stage_budget_ok(world.economy, t, stage) { continue }
+            let raw = eval_state(world, spec, stage, t)
+            let (a, b, _, n) = run_chaos_res_repair_pass(world, spec, stage, t, raw)
+            evals += 1u64 + n
+            if b.legal && state_meets_chaos_res_floor(a, b, stage) { fits.push(a) }
+        }
+    }
+    for fit in fits.view_of() {
+        let _ = charge_layout_trial(world, spec, stage, fit, mut pool)
+        evals += 1u64
+    }
+    for _pass in 0u64..2u64 {
+        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        if idx == pool.keys.len() || rank >= 2i32 { break }
+        let a = pool.states[idx].clone()
+        let b = eval_state(world, spec, stage, a)
+        let out = Vec.new<sebbuild.poe_types.BuildState>()
+        evals += 1u64 + search_rotation_utilities(world, spec, stage, a, b, mut out, mut pool)
+        evals += challenge_mobility_gear(world, spec, stage, a, b, 0u64, mut out)
+        for t in out.view_of() {
+            let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+            evals += 1u64
+        }
+    }
+    evals
+}
