@@ -77,7 +77,7 @@ jobs:
               ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div"]],
               ["chayula_dagger", 9, ["slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"]],
-              ["chayula_dagger", 10, ["Pack sustain failed on expedition_wave Lv82 (break_on_use): 30 kills, 3.674677098320296 primary hits/s, 0 Engage uses, 0 OOM, 47.89912005642748% minimum mana, life=true, ES/ward=true"]],
+              ["chayula_dagger", 10, ["Pack sustain failed on expedition_wave Lv82 (break_on_use): 38 kills, 3.8205872314786524 primary hits/s, 0 Engage uses, 0 OOM, 45.658658531475126% minimum mana, life=true, ES/ward=true"]],
               ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
               ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
               ["maa_sword", 8, ["total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
