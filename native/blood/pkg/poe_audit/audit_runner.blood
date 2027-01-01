@@ -2152,7 +2152,9 @@ fn parse_single_build_doc(
                         if !at.is_empty() {
                             tooltip_blobs.push(at.clone())
                             let is_mirrored_ws2 = inv_id == "Weapon2"
-                                && (at.contains("Weapon Set II (Mirrored from Set I):")
+                                && (at.contains("Weapon Set II (same item as Set I):")
+                                    // Packs published before the label changed.
+                                    || at.contains("Weapon Set II (Mirrored from Set I):")
                                     || at.contains("套裝 II（與套裝 I 共用）："))
                             if !is_mirrored_ws2 {
                                 extract_item_name_from_text(at, res, mut item_names)

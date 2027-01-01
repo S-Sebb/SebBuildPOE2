@@ -55,18 +55,10 @@ pub struct BuildStageDoc {
 }
 
 pub fn ele_res_caution_text(
-    stage_num: i32,
     is_campaign: bool,
     min_ele_res_pct: f64,
     locale: sebbuild.poe_types.ExportLocale,
 ) -> Option<str> {
-    if stage_num == 6i32 {
-        return .Some(if locale == .ZhTw {
-            "進終局前補齊三抗"
-        } else {
-            "Cap Elemental Resistances before maps"
-        })
-    }
     if !is_campaign && min_ele_res_pct < 75.0 - 0.000001 {
         return .Some(if locale == .ZhTw {
             "元素抗性未達 75% 上限（優先透過裝備或符文補齊）"
@@ -124,7 +116,7 @@ pub fn append_caution_to_description(
 }
 
 pub fn effective_build_description(doc: BuildStageDoc) -> str {
-    match ele_res_caution_text(doc.stage_num, doc.is_campaign, doc.min_ele_res_pct, doc.locale) {
+    match ele_res_caution_text(doc.is_campaign, doc.min_ele_res_pct, doc.locale) {
         .Some(msg) => append_caution_to_description(doc.description, msg, doc.locale),
         .None => doc.description.clone(),
     }

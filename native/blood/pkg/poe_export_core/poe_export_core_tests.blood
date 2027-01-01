@@ -401,7 +401,7 @@ test "W6-16 fix 3: stage .build Caution line for elemental res below 75% (EN and
     }
     assert !effective_build_description(capped_doc).contains("Caution")
 
-    // Campaign Acts 1-5 do not emit endgame 75% cap caution; Act 6 emits pre-maps caution
+    // Campaign Acts 1-5 do not emit the endgame 75% cap caution. The guide writes its own Act 6 line.
     let act1_doc = BuildStageDoc {
         name: "Act 1",
         description: "<rgb(110, 195, 255)>{Clear:} Blade of Night",
@@ -420,7 +420,7 @@ test "W6-16 fix 3: stage .build Caution line for elemental res below 75% (EN and
         is_campaign: true,
         min_ele_res_pct: 30.0,
     }
-    assert effective_build_description(act6_doc).contains("\n<orange>{Caution:} Cap Elemental Resistances before maps")
+    assert !effective_build_description(act6_doc).contains("Caution")
 
     // zh_TW localization and deduplication + appending to existing caution line
     let zh_doc = BuildStageDoc {
