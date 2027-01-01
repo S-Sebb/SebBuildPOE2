@@ -1012,6 +1012,14 @@ test "calc_global_support_reqs_for_ws sums duplicate support occurrences without
     assert ws2_s == 5i32
     assert ws2_d == 0i32
     assert ws2_i == 5i32
+
+    let mirrored = skills[0].clone()
+    mirrored.name = "Dagger Stab"
+    let (ms, _, mi) = calc_global_support_reqs_for_ws(db, [mirrored.clone()], 0u8)
+    assert ms == 10i32 && mi == 10i32
+    mirrored.weapon_sets_mask = 2u8
+    let (ss, _, si) = calc_global_support_reqs_for_ws(db, [mirrored], 0u8)
+    assert ss == 5i32 && si == 5i32
 }
 
 test "apply_attr_suffix_preserving_prefixes preserves implicit and augment attributes" {

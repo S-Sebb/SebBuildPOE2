@@ -3817,7 +3817,7 @@ fn compute_single_ws_metrics(
             }
             for sn in sk.supports {
                 match sebbuild.poe_gems.get_support_by_name(res.gem_db, sn) {
-                    .Some(sid) => sup_ids.push(sid),
+                    .Some(sid) => { for _ in 0i32..sebbuild.poe_types.support_group_copies(sk) { sup_ids.push(sid) } },
                     .None => {},
                 }
             }

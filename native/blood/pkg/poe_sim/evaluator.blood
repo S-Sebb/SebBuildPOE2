@@ -12027,33 +12027,35 @@ priv fn validate_with_jewel_bundles(
                     },
                     .None => {},
                 }
-                for sn in sk.supports.view_of() {
-                    match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
-                        .Some(sup_id) => {
-                            let sdef = world.gems.supports[sup_id.to_u64()]
-                            if sdef.req_str > 0u8 {
-                                support_reqs.push(sebbuild.poe_validators.SupportGemRequirement {
-                                    name: sn.clone(),
-                                    color: "red",
-                                    weapon_sets_mask: ws_bit,
-                                })
-                            }
-                            if sdef.req_dex > 0u8 {
-                                support_reqs.push(sebbuild.poe_validators.SupportGemRequirement {
-                                    name: sn.clone(),
-                                    color: "green",
-                                    weapon_sets_mask: ws_bit,
-                                })
-                            }
-                            if sdef.req_int > 0u8 {
-                                support_reqs.push(sebbuild.poe_validators.SupportGemRequirement {
-                                    name: sn.clone(),
-                                    color: "blue",
-                                    weapon_sets_mask: ws_bit,
-                                })
-                            }
-                        },
-                        .None => {},
+                for _ in 0i32..sebbuild.poe_types.support_group_copies(sk) {
+                    for sn in sk.supports.view_of() {
+                        match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
+                            .Some(sup_id) => {
+                                let sdef = world.gems.supports[sup_id.to_u64()]
+                                if sdef.req_str > 0u8 {
+                                    support_reqs.push(sebbuild.poe_validators.SupportGemRequirement {
+                                        name: sn.clone(),
+                                        color: "red",
+                                        weapon_sets_mask: ws_bit,
+                                    })
+                                }
+                                if sdef.req_dex > 0u8 {
+                                    support_reqs.push(sebbuild.poe_validators.SupportGemRequirement {
+                                        name: sn.clone(),
+                                        color: "green",
+                                        weapon_sets_mask: ws_bit,
+                                    })
+                                }
+                                if sdef.req_int > 0u8 {
+                                    support_reqs.push(sebbuild.poe_validators.SupportGemRequirement {
+                                        name: sn.clone(),
+                                        color: "blue",
+                                        weapon_sets_mask: ws_bit,
+                                    })
+                                }
+                            },
+                            .None => {},
+                        }
                     }
                 }
             }

@@ -395,13 +395,14 @@ pub fn calc_global_support_reqs_for_ws(
     for eq in skills {
         if !eq.enabled { continue }
         if ws != 0u8 && !skill_active_on_ws(eq, ws) { continue }
+        let copies = if ws == 0u8 { sebbuild.poe_types.support_group_copies(eq) } else { 1i32 }
         let n_sup = if eq.support_ids.len() > eq.supports.len() { eq.support_ids.len() } else { eq.supports.len() }
         for si in 0u64..n_sup {
             if resolve_support_id(gem_db, eq, si) is .Some(sid) {
                 let sup = gem_db.supports[sid.to_u64()]
-                rs = rs + sup.req_str.to_i32()
-                rd = rd + sup.req_dex.to_i32()
-                ri = ri + sup.req_int.to_i32()
+                rs = rs + copies * sup.req_str.to_i32()
+                rd = rd + copies * sup.req_dex.to_i32()
+                ri = ri + copies * sup.req_int.to_i32()
             }
         }
     }

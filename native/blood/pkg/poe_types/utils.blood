@@ -237,6 +237,13 @@ pub fn skill_is_default_weapon_attack(name: str) -> bool {
     }
 }
 
+// Keywords.txt:2311-17 counts socketed copies. PoB 0.26 CalcSetup.lua:
+// 2694-2732 totals both generated default-attack groups, including mirrored
+// weapons. Ordinary shared gems and WS3-only groups have a single link set.
+pub fn support_group_copies(eq: EquippedSkill) -> i32 {
+    if (eq.weapon_sets_mask & 3u8) == 3u8 && skill_is_default_weapon_attack(eq.name) { 2i32 } else { 1i32 }
+}
+
 // Keywords.txt:5548-5559. Innate attacks have no socketed active gem.
 // For candidate bars and summaries only. Legality must verify grant flags.
 pub fn uses_active_gem_slot(eq: EquippedSkill) -> bool {

@@ -7695,7 +7695,7 @@ pub fn compute_equipped_gem_attr_reqs(
         }
         for sn in eq.supports {
             if sebbuild.poe_gems.get_support_by_name(gem_db, sn) is .Some(sup_id) {
-                sup_ids.push(sup_id)
+                for _ in 0i32..sebbuild.poe_types.support_group_copies(eq) { sup_ids.push(sup_id) }
             }
         }
     }
