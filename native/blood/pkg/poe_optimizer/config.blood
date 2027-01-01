@@ -232,6 +232,16 @@ pub fn remaining_stage_s(t0: std.time.Timer, deadline_ms: u64) -> f64 needs { st
     }
 }
 
+// Later repairs fund mana, recovery, resistances, attributes and EHP. None of
+// them adds a missing charge generator, so a build whose main attack cannot
+// repeat is further from legal than one that merely breaks more of the rest.
+priv fn primary_runs(r: sebbuild.poe_types.SimResult) -> bool {
+    for e in r.legality_errors.view_of() {
+        if e.starts_with("Boss primary skill ") || e.starts_with("Clear primary skill ") || e.starts_with("Primary skill ") { return false }
+    }
+    true
+}
+
 // Shared ordering for incomplete and complete candidates. A hard deficit
 // precedes comfort or objective. Missing gates remain searchable and the
 // authoritative ledger is checked separately at each stage boundary.
@@ -240,6 +250,7 @@ priv fn feasibility_order(
     stage: sebbuild.poe_types.StageSpec, c_chaos: f64, b_chaos: f64,
 ) -> Option<bool> {
     if cand.legal != best.legal { return .Some(cand.legal) }
+    if !cand.legal && primary_runs(cand) != primary_runs(best) { return .Some(primary_runs(cand)) }
     if !cand.legal && cand.legality_errors.len() != best.legality_errors.len() {
         return .Some(cand.legality_errors.len() < best.legality_errors.len())
     }

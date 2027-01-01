@@ -6155,6 +6155,20 @@ test "hard feasibility and legality error count precede fun across stage compara
     }
 }
 
+test "a main attack that cannot repeat ranks below one that breaks more repairable rules" {
+    let stage = sebbuild.poe_specs.maa_sword_spec().stages[8u64].clone()
+    let r = make_test_stage_result(9i32, "Late", 100.0)
+    let starved = r.sim.clone()
+    starved.legal = false
+    starved.objective = 50.0
+    starved.legality_errors = ["Boss primary skill Eviscerate requires sustained Frenzy Charge generation between uses"]
+    let unfunded = starved.clone()
+    unfunded.objective = 1.0
+    unfunded.legality_errors = ["Boss timeline has 41 OOM events", "EHP below stage floor"]
+    assert is_strictly_better_opt(unfunded, starved, stage, 1e-7)
+    assert !is_strictly_better_opt(starved, unfunded, stage, 1e-7)
+}
+
 test "frontier protects balanced bars, utility, distinct grants and overlapping axis leaders" {
     let f = CandidateFrontier {}
     for i in 0u64..6u64 {
