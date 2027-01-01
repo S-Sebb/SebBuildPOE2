@@ -137,13 +137,57 @@ def supports(lab, hosts):
             for e in r["new_errors"]
         )
 
+    # Some rules need a partner, such as more damage to Bleeding enemies. Retry each gem
+    # that stayed silent next to every other usable support, on the skills builds use.
+    pairs = {}
+    for g in gems:
+        name = g["name"]
+        if any(
+            changes(res[c["key"]]) for c in tests[name] if legal(name, res[c["key"]])
+        ):
+            continue
+        mine = [n for n in sorted(fits[name]) if n in worn] or sorted(fits[name])
+        mine = [(n, h) for n in mine for h in hosts[n] if h[2] == "main"][
+            :: max(1, len(mine) // 3)
+        ][:4]
+        for n, h in mine:
+            for mate in lab.skills[n]["supports"]:
+                if mate == name or f"support:{mate}" not in lab.modelled:
+                    continue
+                p = lambda sup: (lambda q: {**q, "items": h[3]} if h[3] else q)(
+                    host_patch(lab, lab.states[h[1]], n, h[2], sup)
+                )
+                ref = f"{h[0]}|{mate}"
+                pairs[ref] = {"key": ref, "base": h[1], "patch": p([mate, PLACEBOS[2]])}
+                key = f"{ref}>{name}"
+                pairs[key] = {
+                    "key": key,
+                    "base": h[1],
+                    "ref": ref,
+                    "patch": p([mate, name]),
+                }
+                tests[name].append(pairs[key])
+    res.update(lab.eval(list(pairs.values()), root))
+    # Keep a partner test only where it made the gem act.
+    for name in tests:
+        tests[name] = [
+            c for c in tests[name] if c["key"] not in pairs or changes(res[c["key"]])
+        ]
+    used = {
+        x
+        for name in tests
+        for c in tests[name]
+        if c["key"] in pairs
+        for x in (name, c["key"].split("|")[-1].split(">")[0])
+    }
+
     # Each statistic on its own: delete it from the data, keep the gem linked.
     # A gem that no test state uses only acts in its own cases. One altered folder
     # can therefore drop one statistic from each of these at once.
     index = {s["name"]: i for i, s in enumerate(data["supports"])}
     shared = {
         x for st in lab.states.values() for s in st["skills"] for x in s["supports"]
-    }
+    } | used
     parts, batches, nth = (
         collections.defaultdict(list),
         collections.defaultdict(lambda: ([], [])),
