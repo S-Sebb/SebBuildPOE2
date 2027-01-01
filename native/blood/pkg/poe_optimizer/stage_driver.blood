@@ -14544,7 +14544,7 @@ priv fn optimize_stage_from_seed(
     if !cfg.is_fast && !stage.is_campaign() && spec.build_id == "chayula_dagger" {
         let mapping = Vec.new<sebbuild.poe_types.BuildState>()
         pool.compare_mapping = true
-        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, [], mut mapping)
+        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, [], opts.threads, mut mapping)
         benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
             opts.threads, mut cur_st, mut cur_res, mut pool)
         total_evals += mapping.len()
@@ -14625,6 +14625,16 @@ priv fn optimize_stage_from_seed(
     }
     if !cfg.is_fast {
         total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
+        // The first mapping contest ran on unpolished gear. Better
+        // weapons and passives change which attack pays for itself, so fit
+        // every permitted one again before certifying the winner.
+        if pool.compare_mapping {
+            let mapping = Vec.new<sebbuild.poe_types.BuildState>()
+            total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, [], opts.threads, mut mapping)
+            benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
+                opts.threads, mut cur_st, mut cur_res, mut pool)
+            total_evals += mapping.len()
+        }
     }
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.

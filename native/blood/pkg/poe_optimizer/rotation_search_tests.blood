@@ -85,3 +85,33 @@ test "mapping screen credits partial rare damage but cannot certify sustain or o
         assert !mapping_dominated(pool, [2i32, 2i32], 0u64)
     }
 }
+
+test "mapping contest still fits attacks when the boss gem is bound to both weapon sets" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[7u64].clone()
+        // The committed pack predates the current whole and per-slot caps.
+        stage.tier = .Chase
+        stage.budget_cap_div = .None
+        // One attack covers the binding and the task order.
+        stage.allowed_clear_skills = ["Blade of Night"]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[7u64].state
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == st.primary_boss_skill { st.skills[i].weapon_sets_mask = 3u8 }
+        }
+        let score = eval_state(world, spec, stage, st)
+        let serial = Vec.new<sebbuild.poe_types.BuildState>()
+        let parallel = Vec.new<sebbuild.poe_types.BuildState>()
+        let n = search_mapping_rotations(world, spec, stage, st, score, [], 1u64, mut serial)
+        assert n > 0u64 && !serial.is_empty()
+        assert search_mapping_rotations(world, spec, stage, st, score, [], 4u64, mut parallel) == n
+        assert parallel.len() == serial.len()
+        for i in 0u64..serial.len() {
+            assert sebbuild.poe_opt_io.serialize_build_state_json(serial[i]) == sebbuild.poe_opt_io.serialize_build_state_json(parallel[i])
+            assert serial[i].primary_clear_skill == "Blade of Night"
+        }
+    }
+}
