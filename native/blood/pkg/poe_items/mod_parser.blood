@@ -846,6 +846,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
             return ops
         }
     }
+    // The Coming Calamity (uniques_1.0.json:4411) scales only Herald
+    // skills. Herald hit templates and triggered effects consume this ID.
+    if s.starts_with("herald skills deal ") && s.ends_with("% increased damage") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_HERALD_DMG_INC, v0))
+        return ops
+    }
     // Foxshade and its Legacy rune (uniques_1.0.json:2412-2413,
     // augments_1.0.json:7710-7711) grant conditional global stats.
     if s.ends_with("% increased evasion rating when on full life") {

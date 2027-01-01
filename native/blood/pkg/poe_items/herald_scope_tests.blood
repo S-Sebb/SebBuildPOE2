@@ -1,0 +1,9 @@
+namespace sebbuild.poe_items
+
+test "Coming Calamity damage applies to Herald skills alone" {
+    let ops = parse_mod_line("Herald Skills deal 90% increased Damage", false, true)
+    assert ops.len() == 1u64
+    assert ops[0u64].stat_id == sebbuild.poe_types.STAT_HERALD_DMG_INC
+    assert ops[0u64].val == 90.0
+    assert !ops[0u64].is_local
+}
