@@ -9807,6 +9807,8 @@ priv fn fill_primary_supports_quick(
         let best_obj = base_res.objective
         let found = false
         let (tree_poison_gr, tree_bleed_gr) = state_has_tree_ailment_chances(world, cur_st)
+        // Recompute after each accepted link, never once per candidate.
+        let flags = skill_mech_flags_for_state(world.gems, cur_st, eq, tree_poison_gr, tree_bleed_gr)
         let trials = Vec.new<sebbuild.poe_types.BuildState>()
         for s in world.gems.supports.view_of() {
             if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
@@ -9814,7 +9816,7 @@ priv fn fill_primary_supports_quick(
             if s.is_lineage && !stage.allow_lineage { continue }
             if !s.is_lineage && max_sup_tier > 0u8 && s.tier > max_sup_tier { continue }
             if s.req_level.to_i32() > stage.char_lv { continue }
-            if !is_support_allowed_for_skill_with_global(world.gems, cur_st, eq, s.id, s.name, tree_poison_gr, tree_bleed_gr) { continue }
+            if !is_support_allowed_for_skill_with_flags(world.gems, cur_st, eq, s.id, s.name, flags) { continue }
             let ck = sebbuild.poe_types.norm_key(s.name)
             let dup = for esn in eq.supports.view_of() {
                 if sebbuild.poe_types.norm_key(esn) == ck { break true }
@@ -11975,14 +11977,19 @@ priv fn optimize_stage_from_seed(
         }
 
         // 0b. Discrete polish loop (up to 6 iterations) until 0 improvements.
+        let discrete_verified = false
         for _dp0 in 0i32..6i32 {
             let rem_dp0 = remaining_stage_s(t0, s0_dl_ms)
             if rem_dp0 <= 1.0 { break }
-            let (st_dp0, res_dp0, _dp0_done, dp0_ev, dp0_chk, dp0_imp_cnt) = run_discrete_polish_sweep_ex(
+            let (st_dp0, res_dp0, dp0_done, dp0_ev, dp0_chk, dp0_imp_cnt) = run_discrete_polish_sweep_ex(
                 world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, s0_dl_ms, opts.threads, cfg.is_fast, cur_st, cur_res,
             )
             total_evals = total_evals + dp0_ev
             checked_discrete = checked_discrete + dp0_chk
+            if dp0_done && dp0_imp_cnt == 0i32 {
+                discrete_verified = true
+                break
+            }
             if dp0_imp_cnt > 0i32
                 && !respec_exceeded_with_csr(prev_opt, stage, st_dp0, bundle.csr)
                 && post_canon_strictly_improves(st_dp0, res_dp0, cur_st, cur_res, stage, p7_imp_eps)
@@ -12051,6 +12058,7 @@ priv fn optimize_stage_from_seed(
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                         && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
                     {
+                        discrete_verified = false
                         cur_st = fn_st
                         cur_res = fn_res
                         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
@@ -12065,16 +12073,18 @@ priv fn optimize_stage_from_seed(
                 }
             }
         }
-        // Stage 1: Exact Exhaustive Certification Trio — Cheapest First!
-        // Step A: discrete -> Step B: passive -> Step C: support.
-        discrete_settled = false
+        // Stage 0 uses the same exhaustive sweep. Reuse only a complete
+        // no-change result when no passive edit intervened.
+        discrete_settled = discrete_verified
+        discrete_audit_ok = discrete_verified
+        if discrete_verified { improving_discrete = 0i32 }
         for _conv in 0i32..16i32 {
             let rem_round_s = remaining_stage_s(t0, deadline_ms)
             if rem_round_s <= 0.25 { break }
             let any_changed = false
             let sweep_timed_out = false
 
-            // Step A: Discrete polish FIRST (~0.08s). Never pay passive/support sweeps before discrete settles!
+            // Step A: Discrete polish first. Never pay passive/support sweeps before discrete settles!
             if !discrete_settled && remaining_stage_s(t0, deadline_ms) > 0.25 {
                 let (st_dp, res_dp, dp_done, dp_ev, dp_chk, dp_imp_cnt) = run_discrete_polish_sweep_ex(
                     world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, opts.threads, cfg.is_fast, cur_st, cur_res,
@@ -12162,7 +12172,7 @@ priv fn optimize_stage_from_seed(
                     {
                         cur_st = fn_st
                         cur_res = fn_res
-                        // Quick fast passive descent + quick discrete polish after accepting a passive swap.
+                        // Run bounded passive descent before the next discrete sweep.
                         let rem_q = remaining_stage_s(t0, deadline_ms)
                         if rem_q > 1.5 {
                             let q_cap_s = std.f64.min(rem_q * 0.2, 4.0)
@@ -12197,28 +12207,8 @@ priv fn optimize_stage_from_seed(
                                 }
                             }
                         }
-                        if remaining_stage_s(t0, deadline_ms) > 0.5 {
-                            let (qd_st, qd_res, _qd_done, qd_ev, qd_chk, qd_imp_cnt) = run_discrete_polish_sweep_ex(
-                                world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, opts.threads, cfg.is_fast, cur_st, cur_res,
-                            )
-                            total_evals = total_evals + qd_ev
-                            checked_discrete = checked_discrete + qd_chk
-                            if qd_imp_cnt > 0i32 && !respec_exceeded_with_csr(prev_opt, stage, qd_st, bundle.csr)
-                                && post_canon_strictly_improves(qd_st, qd_res, cur_st, cur_res, stage, p7_imp_eps)
-                            {
-                                let (qdfn_st, qdfn_res, qdfn_ev, qdfn_warns) = canonicalize_phase7_state(
-                                    world, bundle, spec, stage, cfg, prev_opt, qd_st, qd_res,
-                                )
-                                total_evals = total_evals + qdfn_ev
-                                for fw in qdfn_warns.view_of() { warnings.push(fw.clone()) }
-                                if !respec_exceeded_with_csr(prev_opt, stage, qdfn_st, bundle.csr)
-                                    && post_canon_strictly_improves(qdfn_st, qdfn_res, cur_st, cur_res, stage, p7_imp_eps)
-                                {
-                                    cur_st = qdfn_st
-                                    cur_res = qdfn_res
-                                }
-                            }
-                        }
+                        // The next round starts with the same discrete
+                        // sweep on this state. Do it once after invalidation.
                         discrete_settled = false
                         discrete_audit_ok = false
                         passive_audit_ok = false
