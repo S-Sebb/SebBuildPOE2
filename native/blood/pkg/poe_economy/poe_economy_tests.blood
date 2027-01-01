@@ -654,6 +654,19 @@ test "disabled skills do not consume lineage support budget (R20 Code 3 #5)" {
     assert approx_eq(cost_enabled.lineage_div, live_ac.div, 0.0001)
     assert approx_eq(cost_enabled.total_div, live_ac.div + 3.33 + 0.0424, 0.0001)
     assert !cost_enabled.violations.is_empty()
+    let innate = state_enabled.clone()
+    innate.skills[0u64].name = "Dagger Stab"
+    innate.skills[0u64].gem_lv = 20i32
+    innate.skills[0u64].supports.push("Rapid Attacks II")
+    innate.skills[0u64].supports.push("Close Combat II")
+    let priced = estimate_build_total_cost_div(db, innate, .Late)
+    assert priced.lineage_div == live_ac.div
+    assert priced.gem_sockets_div == 0.0 && priced.gem_quality_div == 0.0
+    let ordinary = regular_support_price(db, "Rapid Attacks II") + regular_support_price(db, "Close Combat II")
+    assert ordinary > 0.0 && approx_eq(priced.total_div, live_ac.div + ordinary, 0.0001)
+    innate.skills[0u64].name = "Blade of Night"
+    let paid = estimate_build_total_cost_div(db, innate, .Late)
+    assert paid.gems_div > priced.gems_div && paid.gem_sockets_div > 0.0
     let granted = state_enabled.clone()
     granted.skills[0u64].granted_by_item = true
     assert approx_eq(estimate_build_total_cost_div(db, granted, .Late).total_div, live_ac.div, 0.0001)

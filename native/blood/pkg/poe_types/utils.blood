@@ -214,3 +214,25 @@ pub fn pob_code_decode(code: str) -> str fails { std.Malformed } {
     }
     std.text.from_utf8(plain)?
 }
+
+// Weapon-granted default attacks (including Parry) verified against Priority-1
+// data/poe2db_1.0/ (Dagger_Stab.txt:59-61, Sword_Slash.txt:36-42,
+// Stoicism_II.txt:244-265,293-296, Two_Hand_Swords.txt:199,302).
+// Note: Staff Strike, Wand Shot, and Sceptre Strike do not exist in PoE2 1.0 poe2db_1.0.
+pub fn skill_is_default_weapon_attack(name: str) -> bool {
+    match norm_key(name) {
+        "dagger stab"
+            | "sword slash"
+            | "axe slash"
+            | "mace strike"
+            | "claw stab"
+            | "quarterstaff strike"
+            | "flail strike"
+            | "spear stab"
+            | "spear throw"
+            | "bow shot"
+            | "crossbow shot"
+            | "parry" => true,
+        _ => false,
+    }
+}

@@ -1373,10 +1373,17 @@ pub fn estimate_sanctification_cost_div(db: EconomyDb) -> ItemCost {
 // Full Build Aggregation
 // ---------------------------------------------------------------------------
 
+// Keywords.txt:5548-5559 and Dagger_Stab.txt:59-65. Innate weapon
+// attacks can be serialized without the item grant flag. Their support
+// gems still cost currency, but there is no host gem to buy or upgrade.
+fn purchased_host(sk: sebbuild.poe_types.EquippedSkill) -> bool {
+    sk.enabled && !sk.granted_by_item && !sk.granted_by_asc && !sebbuild.poe_types.skill_is_default_weapon_attack(sk.name)
+}
+
 // Cost of one final equipped gem, not every intermediate level. A
 // corrupted gem is priced at its base plus an explicitly unquoted premium.
 pub fn uncut_host_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
-    if sk.granted_by_item || sk.granted_by_asc || !sk.enabled { return 0.0 }
+    if !purchased_host(sk) { return 0.0 }
     let kind = if sk.role == "spirit" || sk.role == "herald" || sk.role == "banner" || sk.role == "persistent" {
         "spirit"
     } else { "skill" }
@@ -1496,7 +1503,7 @@ pub fn estimate_build_total_cost_div(
     if !is_campaign {
         for sk in state.skills {
             if !sk.enabled { continue }
-            if !sk.granted_by_item && !sk.granted_by_asc {
+            if purchased_host(sk) {
                 let host = uncut_host_price(db, sk)
                 if host <= 0.0 || sk.gem_lv > 20i32 { unknown_count = unknown_count + 1i32 }
                 gems = gems + host

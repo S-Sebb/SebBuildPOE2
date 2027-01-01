@@ -410,26 +410,8 @@ pub fn skill_is_item_exclusive(name: str) -> bool {
     }
 }
 
-// Weapon-granted default attacks (including Parry) verified against Priority-1
-// data/poe2db_1.0/ (Dagger_Stab.txt:59-61, Sword_Slash.txt:36-42,
-// Stoicism_II.txt:244-265,293-296, Two_Hand_Swords.txt:199,302).
-// Note: Staff Strike, Wand Shot, and Sceptre Strike do not exist in PoE2 1.0 poe2db_1.0.
 pub fn skill_is_default_weapon_attack(name: str) -> bool {
-    match sebbuild.poe_types.norm_key(name) {
-        "dagger stab"
-            | "sword slash"
-            | "axe slash"
-            | "mace strike"
-            | "claw stab"
-            | "quarterstaff strike"
-            | "flail strike"
-            | "spear stab"
-            | "spear throw"
-            | "bow shot"
-            | "crossbow shot"
-            | "parry" => true,
-        _ => false,
-    }
+    sebbuild.poe_types.skill_is_default_weapon_attack(name)
 }
 
 // Character-level-derived skill level for tree/ascendancy-granted skills
