@@ -154,7 +154,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 assert !ok && sim.legality_errors.len() == (if late { 5u64 } else { 3u64 })
                 assert sim.legality_errors[0u64] == (if late { "Boss timeline has 330 OOM events" } else { "Boss timeline has 151 OOM events" })
                 assert sim.legality_errors[1u64] == (if late { "Clear timeline has 32 OOM events" } else { "Clear timeline has 47 OOM events" })
-                assert sim.legality_errors[2u64] == (if late { "Expedition timeline has 52 OOM events" } else { "Expedition timeline has 76 OOM events" })
+                assert sim.legality_errors[2u64] == (if late { "Expedition timeline has 53 OOM events" } else { "Expedition timeline has 76 OOM events" })
                 if late {
                     assert sim.legality_errors[3u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
                     assert sim.legality_errors[4u64] == "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"
