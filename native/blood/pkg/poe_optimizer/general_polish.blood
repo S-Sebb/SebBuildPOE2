@@ -27,6 +27,9 @@ priv struct PolishMove {
     whole: bool = false,
     gem: Option<sebbuild.poe_types.EquippedSkill> = .None,
     skill: u64 = 0u64,
+    // Steps of one scan stack. An earlier item swap can remove a granted
+    // skill, so find the gem by name instead of trusting its position.
+    host: str = "",
     level: i32 = 0i32,
     // A weaker tier of an earlier move. Simulated only if that one is
     // blocked: a top roll can cost more mana, attributes or currency.
@@ -258,7 +261,7 @@ priv fn append_gem_moves(
         for lv in low..(cap + 1i32) {
             if lv == eq.gem_lv || !sebbuild.poe_gems.skill_has_level_row(host, lv) { continue }
             if !primary && lv != low && lv != cap && lv != eq.gem_lv - 1i32 && lv != eq.gem_lv + 1i32 { continue }
-            out.push(PolishMove { skill: i, level: lv })
+            out.push(PolishMove { skill: i, host: st.skills[i].name.clone(), level: lv })
         }
     }
     // New gear can free Spirit, attributes or currency for another gem.
@@ -305,8 +308,11 @@ priv fn apply_polish_move(
 ) -> Option<sebbuild.poe_types.BuildState> {
     let .Some(item) = m.item else {
         let t = st.clone()
-        if m.gem is .Some(eq) { t.skills.push(eq.clone()) } else { t.skills[m.skill].gem_lv = m.level }
-        return .Some(t)
+        if m.gem is .Some(eq) { t.skills.push(eq.clone()); return .Some(t) }
+        for i in 0u64..t.skills.len() {
+            if t.skills[i].name == m.host { t.skills[i].gem_lv = m.level; return .Some(t) }
+        }
+        return .None
     }
     let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
         world.catalog, st, [item.clone()], .None, [], .Some(world.uniques),
