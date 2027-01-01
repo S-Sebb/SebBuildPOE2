@@ -10,6 +10,9 @@ struct FinalistPool {
     pub qualified: bool = false,
     prev: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     states: Vec<sebbuild.poe_types.BuildState> = [],
+    // Utility challenges can precede or follow the main serial shortlist.
+    // Reuse only identical full combat inputs throughout this stage.
+    timelines: sebbuild.poe_sim.TimelineMemo = sebbuild.poe_sim.TimelineMemo { capacity: 128u64 },
     // Only failed probes stay outside the observed reference.
     probe_keys: Vec<str> = [],
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
@@ -39,7 +42,9 @@ fn measure_or_reuse(
     }
     // Never score under the relaxed admission gates or a short-probe floor.
     let stage = pool.scoring_stage
-    let r = measure_finalist(world, spec, stage, st, short)
+    let r = short.clone()
+    sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
+    sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, st, mut r, mut pool.timelines)
     remember_measurement(world, spec, st, key, r, mut pool)
     r
 }
@@ -170,11 +175,10 @@ fn benchmark_finalists(
         })
     } else {
         let serial = Vec.new<sebbuild.poe_types.SimResult>()
-        let memo = sebbuild.poe_sim.TimelineMemo { capacity: 128u64 }
         for i in shortlist.view_of() {
             let r = trials[i].clone()
             sebbuild.poe_sim.enforce_final_skill_roles(stage, unique[i], mut r)
-            sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, unique[i], mut r, mut memo)
+            sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, unique[i], mut r, mut pool.timelines)
             serial.push(r)
         }
         serial
