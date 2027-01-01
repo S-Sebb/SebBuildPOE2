@@ -13460,6 +13460,10 @@ struct FinalChecks {
     support_audit_ok: bool = false,
     support_2swap_audit_ok: bool = false,
     discrete_audit_ok: bool = false,
+    // Every single gear, socket and gem change. Only checked on the final
+    // measured leader, so no earlier certificate can stand in for it.
+    general_audit_ok: bool = false,
+    general_stop: PolishStop = .NotRun,
     discrete_settled: bool = false,
     improving_passives: i32 = 0i32,
     improving_supports: i32 = 0i32,
@@ -13606,7 +13610,7 @@ fn challenge_final_loadout(
                 continue
             }
         }
-        if checks.passive_audit_ok && checks.support_audit_ok && checks.discrete_audit_ok
+        if checks.passive_audit_ok && checks.support_audit_ok && checks.discrete_audit_ok && checks.general_audit_ok
             && (!two_swaps || checks.support_2swap_audit_ok) { break }
         if replace {
             out_res = eval_state(world, spec, stage, out_st)
@@ -13620,8 +13624,23 @@ fn challenge_final_loadout(
             + (if !checks.support_audit_ok { 1i32 } else { 0i32 })
             + (if !checks.discrete_audit_ok { 1i32 } else { 0i32 })
             + (if two_swaps && !checks.support_2swap_audit_ok { 1i32 } else { 0i32 })
+        if !checks.general_audit_ok {
+            let polish = run_general_polish(world, spec, stage, prev_opt, t0, deadline_ms, true, out_st, out_res,
+                { from, base, trial, r =>
+                    dead_passive_count(world, spec, bundle, kw_table, trial) <= dead_passive_count(world, spec, bundle, kw_table, from)
+                        && verify_final_move(world, spec, stage, mut pool, from, base, trial, r) })
+            total_evals += polish.evals
+            checks.checked_discrete += polish.checked
+            checks.general_audit_ok = polish.complete && !polish.improved
+            checks.general_stop = polish.stop
+            if polish.improved {
+                out_st = polish.state
+                out_res = polish.score
+                changed = true
+            }
+        }
         // 1. Passive 1-for-1 sweep (bounded share so remaining 3 sweeps are never starved).
-        if !checks.passive_audit_ok {
+        if !changed && !checks.passive_audit_ok {
             let rv_pw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
             let dead_flags_rv = build_dead_arch_flags_for_state(world, spec, out_st)
             let dead_arch_rv = clear_timeless_radius_from_dead_mask(
@@ -14581,6 +14600,11 @@ priv fn optimize_stage_from_seed(
         total_evals += margins.len()
     }
     total_evals += challenge_campaign_levels(world, spec, stage, mut pool, mut cur_st, mut cur_res)
+    // Improve the gear and gems before certification, so the expensive
+    // passive and support sweeps run on the improved build only once.
+    if !cfg.is_fast {
+        total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
+    }
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
@@ -15460,13 +15484,17 @@ priv fn optimize_stage_from_seed(
     }
     let elapsed_ms = timer_elapsed_ms(t0)
     let elapsed_s = elapsed_ms.to_f64() / 1000.0
+    let discrete_ok = checks.discrete_audit_ok && (cfg.is_fast || checks.general_audit_ok)
+    if !cfg.is_fast && !checks.general_audit_ok {
+        warnings.push("The general improvement pass is incomplete: ${polish_stop_text(checks.general_stop)}")
+    }
     let is_provably_local_opt = stage_gates_met(out_st, out_res, stage)
         && stage_budget_ok(world.economy, out_st, stage)
         && !respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
         && compute_is_provably_local_optimum(
             checks.passive_audit_ok && checks.improving_passives == 0i32,
             checks.support_audit_ok && checks.improving_supports == 0i32,
-            checks.discrete_audit_ok && checks.improving_discrete == 0i32,
+            discrete_ok && checks.improving_discrete == 0i32,
             checks.support_2swap_audit_ok,
             cfg.is_fast,
         )
@@ -15487,7 +15515,7 @@ priv fn optimize_stage_from_seed(
         checked_support_1swap: checks.checked_support_1swap,
         checked_support_2swap: checks.checked_support_2swap,
         checked_discrete: checks.checked_discrete,
-        discrete_audit_complete: checks.discrete_audit_ok,
+        discrete_audit_complete: discrete_ok,
         support_2swap_audit_complete: checks.support_2swap_audit_ok,
         is_provably_local_optimum: is_provably_local_opt,
         selected_armour_archetype: final_arch.clone(),
