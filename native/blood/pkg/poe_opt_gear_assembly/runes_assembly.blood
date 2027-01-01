@@ -687,50 +687,47 @@ fn build_slot_desired_runes(
         return desired
     }
 
-    match slot {
-        .Weapon1 | .Offhand1 | .Weapon2 | .Offhand2 | .Weapon3 | .Offhand3 => {
-            for r in preset.weapon { desired.push(r.clone()) }
-            let fbs = rune_fallback_candidates(db, bdef.item_class, tier, stage.char_lv, is_campaign, false, tri_ele, true)
-            for r in fbs { desired.push(r.clone()) }
+    if sebbuild.poe_items.is_weapon_class(bdef.item_class) {
+        for r in preset.weapon { desired.push(r.clone()) }
+        let fbs = rune_fallback_candidates(db, bdef.item_class, tier, stage.char_lv, is_campaign, false, tri_ele, true)
+        for r in fbs { desired.push(r.clone()) }
+    } else {
+        let no_base_ar = bdef.base_armour == 0.0 && (bdef.base_evasion > 0.0 || bdef.base_es > 0.0)
+        let is_eves_body = slot == .Body && !is_campaign && (tier == .Late || tier == .Chase) &&
+                           (cfg.archetype == "ev_es" || cfg.archetype == "es" || no_base_ar)
+        let slot_pref = match slot {
+            .Body => preset.body.clone(),
+            .Helmet => preset.helmet.clone(),
+            .Gloves => preset.gloves.clone(),
+            .Boots => preset.boots.clone(),
+            _ => Vec.new<str>(),
         }
-        _ => {
-            let no_base_ar = bdef.base_armour == 0.0 && (bdef.base_evasion > 0.0 || bdef.base_es > 0.0)
-            let is_eves_body = slot == .Body && !is_campaign && (tier == .Late || tier == .Chase) &&
-                               (cfg.archetype == "ev_es" || cfg.archetype == "es" || no_base_ar)
-            let slot_pref = match slot {
-                .Body => preset.body.clone(),
-                .Helmet => preset.helmet.clone(),
-                .Gloves => preset.gloves.clone(),
-                .Boots => preset.boots.clone(),
-                _ => Vec.new<str>(),
+        if is_eves_body {
+            slot_pref = Vec.new<str>()
+            if cfg.rune_profile == "life_focus" && !(cfg.ci_es_mode || cfg.es_hybrid_mode) {
+                slot_pref.push(RUNE_PB.clone())
+                slot_pref.push(RUNE_PB.clone())
+            } else if cfg.rune_profile == "chaos_focus" && !cfg.ci_es_mode {
+                slot_pref.push(RUNE_PES.clone())
+                slot_pref.push(RUNE_ST.clone())
+            } else {
+                slot_pref.push(RUNE_PES.clone())
+                slot_pref.push(RUNE_PES.clone())
             }
-            if is_eves_body {
-                slot_pref = Vec.new<str>()
-                if cfg.rune_profile == "life_focus" && !(cfg.ci_es_mode || cfg.es_hybrid_mode) {
-                    slot_pref.push(RUNE_PB.clone())
-                    slot_pref.push(RUNE_PB.clone())
-                } else if cfg.rune_profile == "chaos_focus" && !cfg.ci_es_mode {
-                    slot_pref.push(RUNE_PES.clone())
-                    slot_pref.push(RUNE_ST.clone())
-                } else {
-                    slot_pref.push(RUNE_PES.clone())
-                    slot_pref.push(RUNE_PES.clone())
-                }
-            } else if no_base_ar {
-                let repl_r = if !is_campaign && (tier == .Late || tier == .Chase) { RUNE_PES } else { RUNE_RE }
-                for i in 0u64..slot_pref.len() {
-                    if slot_pref[i] == RUNE_RA { slot_pref[i] = repl_r.clone() }
-                }
+        } else if no_base_ar {
+            let repl_r = if !is_campaign && (tier == .Late || tier == .Chase) { RUNE_PES } else { RUNE_RE }
+            for i in 0u64..slot_pref.len() {
+                if slot_pref[i] == RUNE_RA { slot_pref[i] = repl_r.clone() }
             }
-            for r in slot_pref { desired.push(r.clone()) }
-            let fbs = rune_fallback_candidates(
-                db, bdef.item_class, tier, stage.char_lv, is_campaign,
-                cfg.ci_es_mode || cfg.es_hybrid_mode, false, !no_base_ar,
-            )
-            for r in fbs {
-                if no_base_ar && r == RUNE_RA { continue }
-                desired.push(r.clone())
-            }
+        }
+        for r in slot_pref { desired.push(r.clone()) }
+        let fbs = rune_fallback_candidates(
+            db, bdef.item_class, tier, stage.char_lv, is_campaign,
+            cfg.ci_es_mode || cfg.es_hybrid_mode, false, !no_base_ar,
+        )
+        for r in fbs {
+            if no_base_ar && r == RUNE_RA { continue }
+            desired.push(r.clone())
         }
     }
     desired
@@ -1514,14 +1511,7 @@ pub fn rank_weapon_bases(
             pool.push(b.clone())
         }
     }
-    if pool.is_empty() {
-        for b in bases {
-            if !seen_pool.contains_str(b.base_name) {
-                seen_pool.insert(b.base_name.clone())
-                pool.push(b.clone())
-            }
-        }
-    }
+    if pool.is_empty() { return [] }
     sort_bases_desc_by_score(mut pool)
 
     let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
@@ -2052,6 +2042,114 @@ fn build_override_unique(
 
 fn weapon_is_two_hand(cls: str) -> bool {
     sebbuild.poe_uniques.is_two_hand_weapon_class(cls)
+}
+
+// Enumerate ordinary (non-Giant's Blood) pairs before ranking. Match the
+// coupled-slot checks in is_illegal_pair_items even when the offhand is empty.
+pub fn legal_offhand_bases(
+    cat: sebbuild.poe_catalog.Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    main_class: str,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
+    if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(main_class) { return [] }
+    if main_class == "Bows" {
+        return sebbuild.poe_catalog.legal_armour_bases(cat, "Quivers", "any", max_lv)
+    }
+    if !sebbuild.poe_items.is_weapon_class(main_class) || weapon_is_two_hand(main_class) { return [] }
+    // Interleave families so a bounded caller also sees hybrid shields,
+    // foci, bucklers, and one-handed weapons in its first few candidates.
+    let pools = Vec.new<Vec<sebbuild.poe_types.BaseItemDef>>()
+    for cls in ["Bucklers", "Foci", "Shields"] {
+        let bases = sebbuild.poe_catalog.legal_armour_bases(cat, cls, "any", max_lv)
+        if cls == "Shields" {
+            for tag in ["str", "str_dex", "str_int"] {
+                let family = Vec.new<sebbuild.poe_types.BaseItemDef>()
+                for b in bases {
+                    if sebbuild.poe_catalog.base_def_tag(b) == tag { family.push(b.clone()) }
+                }
+                pools.push(family)
+            }
+        } else {
+            pools.push(bases)
+        }
+    }
+    if spec.dual_wield_allowed && sebbuild.poe_items.is_martial_weapon_class(main_class) {
+        let weapons = Vec.new<sebbuild.poe_types.BaseItemDef>()
+        for b in sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage) {
+            if sebbuild.poe_items.is_martial_weapon_class(b.item_class) && !weapon_is_two_hand(b.item_class) {
+                weapons.push(b.clone())
+            }
+        }
+        pools.push(weapons)
+    }
+    let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    let i = 0u64
+    loop {
+        let before = out.len()
+        for pool in pools {
+            if i < pool.len() { out.push(pool[i].clone()) }
+        }
+        if out.len() == before { break }
+        i = i + 1u64
+    }
+    out
+}
+
+priv fn assembly_defence_score(b: sebbuild.poe_types.BaseItemDef, ci: bool) -> f64 {
+    if ci { b.base_es } else { b.base_armour + b.base_evasion + b.base_es * 2.5 }
+}
+
+priv fn fits_assembly_attrs(b: sebbuild.poe_types.BaseItemDef, params: AssembleParams) -> bool {
+    if params.max_attrs is .Some((ms, md, mi)) {
+        return b.req_str <= ms && b.req_dex <= md && b.req_int <= mi
+    }
+    true
+}
+
+// Keep the preferred pairing first, retaining the rest for failed crafts.
+// Duplicity.txt:12-14,291-295 allows a dagger with a parrying shield.
+priv fn assemble_rare_offhand(
+    cat: sebbuild.poe_catalog.Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    main_class: str,
+    main_base: str,
+    params: AssembleParams,
+) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
+    let pool = legal_offhand_bases(cat, spec, stage, main_class)
+    let dual = params.dual_wield && spec.dual_wield_allowed && sebbuild.poe_items.is_martial_weapon_class(main_class)
+        && !weapon_is_two_hand(main_class)
+    let ranked = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    for b in pool {
+        if !fits_assembly_attrs(b, params) { continue }
+        if !params.offhand_weapon_base.is_empty() {
+            if b.base_name != params.offhand_weapon_base { continue }
+        } else if sebbuild.poe_items.is_weapon_class(b.item_class) != dual { continue }
+        ranked.push(b.clone())
+    }
+    ranked.sort_by({ (a: sebbuild.poe_types.BaseItemDef, b: sebbuild.poe_types.BaseItemDef) -> std.Ordering =>
+        if dual {
+            if a.base_name == main_base && b.base_name != main_base { return .Less }
+            if b.base_name == main_base && a.base_name != main_base { return .Greater }
+            return .Equal
+        }
+        if main_class == "Daggers" && !params.ci_es_mode {
+            let pa = sebbuild.poe_catalog.is_parrying_shield_base(a)
+            let pb = sebbuild.poe_catalog.is_parrying_shield_base(b)
+            if pa != pb { return if pa { .Less } else { .Greater } }
+        }
+        let sa = assembly_defence_score(a, params.ci_es_mode)
+        let sb = assembly_defence_score(b, params.ci_es_mode)
+        if sa > sb { .Less } else if sa < sb { .Greater } else { .Equal }
+    })
+    for b in ranked {
+        if make_rare_slot_item(cat, .Offhand1, b.base_name, stage, params.archetype, 0i32, "", []) is .Some(it) {
+            return .Some(it)
+        }
+    }
+    .None
 }
 
 fn weapon_is_ele_dominated(w1: sebbuild.poe_types.LiteralItem) -> bool {
@@ -2845,21 +2943,22 @@ pub fn assemble_stage_items(
     if r1_ov.len() > 0u64 { eff_ov.push((.Ring1, r1_ov)) }
     if r2_ov.len() > 0u64 { eff_ov.push((.Ring2, r2_ov)) }
 
-    // 1. Weapon1 (and optional dual-wield Offhand1)
+    // 1. Main weapon and compatible offhand
     let w1_name = find_override(eff_ov.view_of(), .Weapon1)
     let w1_opt: Option<sebbuild.poe_types.LiteralItem> = if w1_name.len() > 0u64 {
         build_override_unique(cat, db, udb, spec, stage, .Weapon1, w1_name)
     } else {
         .None
     }
-    let eff_wbase = params.weapon_base.clone()
-    if eff_wbase.is_empty() {
+    let equipped_base = ""
+    if w1_opt is .None {
         let wbs = sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage)
-        if !wbs.is_empty() { eff_wbase = wbs[0u64].base_name.clone() }
-    }
-    let empty_suffs: [str; 0] = []
-    if w1_opt is .None && eff_wbase.len() > 0u64 {
-        w1_opt = make_rare_slot_item(cat, .Weapon1, eff_wbase, stage, params.archetype, 0i32, "", empty_suffs)
+        for b in wbs {
+            if !params.weapon_base.is_empty() && b.base_name != params.weapon_base { continue }
+            if !fits_assembly_attrs(b, params) { continue }
+            w1_opt = make_rare_slot_item(cat, .Weapon1, b.base_name, stage, params.archetype, 0i32, "", [])
+            if w1_opt is .Some(_) { break }
+        }
     }
     let w1_cls = ""
     let w1_ele_dom = params.weapon_style == "tri_ele_crit" || params.weapon_style == "ele_as_crit"
@@ -2867,38 +2966,29 @@ pub fn assemble_stage_items(
         if sebbuild.poe_catalog.get_base_def(cat, w1_it.base_name) is .Some(wb) {
             w1_cls = wb.item_class.clone()
         }
+        equipped_base = w1_it.base_name.clone()
         if weapon_is_ele_dominated(w1_it) { w1_ele_dom = true }
         items.push(w1_it)
     }
 
-    if params.dual_wield && spec.dual_wield_allowed && !weapon_is_two_hand(w1_cls) {
+    if !w1_cls.is_empty() && (!weapon_is_two_hand(w1_cls) || w1_cls == "Bows") {
         let oh1_name = find_override(eff_ov.view_of(), .Offhand1)
-        let oh1_opt: Option<sebbuild.poe_types.LiteralItem> = if oh1_name.len() > 0u64 {
-            build_override_unique(cat, db, udb, spec, stage, .Offhand1, oh1_name)
+        let oh1_opt = if oh1_name.is_empty() {
+            assemble_rare_offhand(cat, spec, stage, w1_cls, equipped_base, params)
         } else {
-            .None
+            build_override_unique(cat, db, udb, spec, stage, .Offhand1, oh1_name)
         }
-        if oh1_opt is .None {
-            let oh_base = if params.offhand_weapon_base.len() > 0u64 { params.offhand_weapon_base.clone() } else { eff_wbase.clone() }
-            if sebbuild.poe_catalog.get_base_def(cat, oh_base) is .Some(ob) {
-                if !sebbuild.poe_items.is_weapon_class(ob.item_class) || weapon_is_two_hand(ob.item_class) {
-                    oh_base = eff_wbase.clone()
-                }
-            } else {
-                oh_base = eff_wbase.clone()
-            }
-            if oh_base.len() > 0u64 {
-                oh1_opt = make_rare_slot_item(cat, .Offhand1, oh_base, stage, params.archetype, 0i32, "", empty_suffs)
-            }
+        if oh1_opt is .Some(oh) {
+            let cls = item_weapon_class(cat, oh)
+            if (!sebbuild.poe_items.is_weapon_class(cls) || spec.dual_wield_allowed)
+                && !is_illegal_pair_items(cat, [items[0u64].clone(), oh.clone()], 0u8) { items.push(oh) }
         }
-        if oh1_opt is .Some(oh1_it) { items.push(oh1_it) }
     }
 
     let chaos_leech_ok = params.chaos_mana_leech_active || has_override(eff_ov.view_of(), "Original Sin")
     let eff_mana_leech = params.need_mana_leech && (!w1_ele_dom || chaos_leech_ok)
 
     // 2. Armour slots (Body, Helmet, Gloves, Boots)
-    let all_archs: [str; 6] = ["ar", "ev", "es", "ar_ev", "ar_es", "ev_es"]
     let armour_slots: [sebbuild.poe_types.ItemSlot; 4] = [.Body, .Helmet, .Gloves, .Boots]
     for sl in armour_slots {
         let u_nm = find_override(eff_ov.view_of(), sl)
@@ -2908,48 +2998,28 @@ pub fn assemble_stage_items(
                 continue
             }
         }
-        let bases = sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), params.archetype, max_lv)
-        if bases.is_empty() {
-            bases = sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), "ar", max_lv)
+        // Rank every wearable defence family, preferring the requested
+        // archetype while letting higher-level alternatives replace stale gear.
+        let bases = sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), "any", max_lv)
+        let min_good_lv = std.num.max(1i32, max_lv / 2i32)
+        let ranked = Vec.new<sebbuild.poe_types.BaseItemDef>()
+        for b in bases {
+            if fits_assembly_attrs(b, params) { ranked.push(b.clone()) }
         }
-        if !bases.is_empty() && params.max_attrs is .Some((ms, md, mi)) {
-            let fit = Vec.new<sebbuild.poe_types.BaseItemDef>()
-            for b in bases {
-                if b.req_str <= ms && b.req_dex <= md && b.req_int <= mi { fit.push(b.clone()) }
-            }
-            let min_good_lv = if max_lv / 2i32 > 1i32 { max_lv / 2i32 } else { 1i32 }
-            if fit.is_empty() || fit[0u64].req_lv < min_good_lv {
-                let alt_fit = Vec.new<sebbuild.poe_types.BaseItemDef>()
-                for a in all_archs {
-                    for b in sebbuild.poe_catalog.legal_armour_bases(cat, sl.as_str(), a, max_lv) {
-                        if b.req_str <= ms && b.req_dex <= md && b.req_int <= mi { alt_fit.push(b.clone()) }
-                    }
-                }
-                for i in 1u64..alt_fit.len() {
-                    let cur = alt_fit[i].clone()
-                    let cdef: f64 = cur.base_armour + cur.base_evasion + cur.base_es
-                    let j = i
-                    while j > 0u64 && (alt_fit[j - 1u64].req_lv < cur.req_lv ||
-                        (alt_fit[j - 1u64].req_lv == cur.req_lv &&
-                         (alt_fit[j - 1u64].base_armour + alt_fit[j - 1u64].base_evasion + alt_fit[j - 1u64].base_es) < cdef)) {
-                        alt_fit[j] = alt_fit[j - 1u64].clone()
-                        j = j - 1u64
-                    }
-                    alt_fit[j] = cur
-                }
-                if !alt_fit.is_empty() && (fit.is_empty() || alt_fit[0u64].req_lv > fit[0u64].req_lv) {
-                    fit = alt_fit
-                }
-            }
-            if !fit.is_empty() {
-                bases = fit
-            }
-        }
-        if !bases.is_empty() {
-            let suffs = Vec.new<str>()
-            push_armour_suffixes(mut suffs, tier, sl, params.ci_es_mode)
-            if make_rare_slot_item(cat, sl, bases[0u64].base_name, stage, params.archetype, 0i32, "", suffs.view_of()) is .Some(it) {
+        ranked.sort_by({ (a: sebbuild.poe_types.BaseItemDef, b: sebbuild.poe_types.BaseItemDef) -> std.Ordering =>
+            let pa = a.req_lv >= min_good_lv && sebbuild.poe_catalog.archetype_matches(a, params.archetype)
+            let pb = b.req_lv >= min_good_lv && sebbuild.poe_catalog.archetype_matches(b, params.archetype)
+            if pa != pb { return if pa { .Less } else { .Greater } }
+            let sa = assembly_defence_score(a, params.ci_es_mode)
+            let sb = assembly_defence_score(b, params.ci_es_mode)
+            if sa > sb { .Less } else if sa < sb { .Greater } else { .Equal }
+        })
+        let suffs = Vec.new<str>()
+        push_armour_suffixes(mut suffs, tier, sl, params.ci_es_mode)
+        for b in ranked {
+            if make_rare_slot_item(cat, sl, b.base_name, stage, params.archetype, 0i32, "", suffs.view_of()) is .Some(it) {
                 items.push(it)
+                break
             }
         }
     }

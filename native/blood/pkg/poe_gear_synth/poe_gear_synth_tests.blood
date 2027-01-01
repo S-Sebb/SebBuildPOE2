@@ -645,3 +645,15 @@ test "run_gear_beam_search uses exact position-sensitive fp and finds stratified
     assert res.best_fun is .Some(_)
     assert res.total_evals > 1i32
 }
+
+test "overlevel affixes cannot crowd wearable tiers out of a bounded beam" {
+    let high = mk_cand("High", "+35% to Fire Resistance", "FireResistance", 1u64, false, 2i32,
+        sebbuild.gear_engine.BUCKET_STANDARD, 100.0, sebbuild.poe_types.STAT_FIRE_RES, 35.0)
+    let low = mk_cand("Low", "+12% to Fire Resistance", "FireResistance", 1u64, false, 7i32,
+        sebbuild.gear_engine.BUCKET_STANDARD, 20.0, sebbuild.poe_types.STAT_FIRE_RES, 12.0)
+    low.level = 12i32
+    let cfg = BeamSelectConfig { base_limit: 1u64, max_affix_level: 12i32 }
+    let gear = mk_base_cfg(sebbuild.gear_engine.TIER_EARLY, false, false, 100.0)
+    let chosen = beam_select_affixes(gear, [], [high, low], cfg)
+    assert chosen.len() == 1u64 && chosen[0u64].mod_name == "Low"
+}

@@ -419,6 +419,8 @@ test "mageblood legacy key round-trip and rank_weapon_bases" {
     assert ranked[0u64].base_name == "Low Dagger"
     assert ranked[1u64].base_name == "High Crit Blade"
 
+    assert rank_weapon_bases(bases.view_of(), .Some((0i32, 0i32, 0i32)), .None, 2i32, req).is_empty()
+
     // Joint attribute budget check
     assert attrs_jointly_satisfiable(100i32, 50i32, 50i32, 80i32, 50i32, 40i32, 30i32)
     assert !attrs_jointly_satisfiable(100i32, 50i32, 50i32, 80i32, 50i32, 40i32, 25i32)
@@ -1644,3 +1646,49 @@ test "gear trials preserve engagement distance, trigger parents and jewel target
     trial.skills[0u64].supports[0u64] = "Rage II"
     assert original.skills[0u64].supports[0u64] == "Close Combat II"
 }
+
+test "offhand search includes each defence table, enforces pairing and assembles a parrying shield" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let econ = sebbuild.poe_economy.EconomyDb.empty()
+    let stage = make_stage(10i32, "Chase", .Chase, 100i32, 82i32, .None)
+    let spec = make_spec()
+    spec.allowed_weapon_classes = ["Daggers"]
+    let pool = legal_offhand_bases(cat, spec, stage, "Daggers")
+    assert pool.len() == 265u64
+    let tables = std.Set.new<str>()
+    for i in 0u64..6u64 {
+        let table = sebbuild.poe_catalog.rare_mod_table(pool[i])
+        assert !tables.contains_str(table)
+        tables.insert(table)
+    }
+    for b in pool { assert b.item_class != "Quivers" && !weapon_is_two_hand(b.item_class) }
+    spec.dual_wield_allowed = false
+    assert legal_offhand_bases(cat, spec, stage, "Daggers").len() == 241u64
+    spec.allowed_weapon_classes.push("Two Hand Swords")
+    assert legal_offhand_bases(cat, spec, stage, "Two Hand Swords").is_empty()
+    spec.allowed_weapon_classes = ["Daggers"]
+    assert legal_offhand_bases(cat, spec, stage, "").is_empty()
+    let items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {})
+    assert !is_illegal_pair_items(cat, items.view_of(), 0u8)
+    let profile = sebbuild.poe_catalog.equipped_weapon_profile(cat, items.view_of(), 1u8)
+    assert profile.has_parrying_shield && !profile.dual_daggers
+    for (name, table) in [
+        ("Aged Tower Shield", "Shields_str"), ("Aureate Targe", "Shields_str_dex"),
+        ("Blacksteel Crest Shield", "Shields_str_int"), ("Antler Focus", "Foci_int"), ("Aegis Buckler", "Bucklers_dex"),
+    ] {
+        let params = AssembleParams { offhand_weapon_base: name.clone() }
+        let .Some(oh) = assemble_rare_offhand(cat, spec, stage, "Daggers", "Crone Knife", params) else { assert false; return }
+        assert oh.base_name == name && !oh.affixes.is_empty()
+        for aff in oh.affixes { assert aff.table == table }
+        let fin = sebbuild.poe_items.finalize_item(db, mut oh, 0i32, false)?
+        assert fin.local.armour + fin.local.es + fin.local.evasion > 0.0
+    }
+    spec.allowed_weapon_classes = ["Bows"]
+    assert legal_offhand_bases(cat, spec, stage, "Bows").len() == 11u64
+    let bow_items = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {})
+    let .Some(quiver) = get_item_by_slot(bow_items.view_of(), .Offhand1) else { assert false; return }
+    assert item_weapon_class(cat, quiver) == "Quivers" && !quiver.affixes.is_empty()
+    assert !is_illegal_pair_items(cat, bow_items.view_of(), 0u8)
+}}

@@ -1607,18 +1607,10 @@ priv fn add_canonical_extra_bases(mut map: std.Map<str, sebbuild.poe_types.BaseI
     topaz.implicit_lines.push("Used when you take Lightning damage from a Hit")
     upsert_base(mut map, move topaz)
 
-    let twig = default_base_def("Twig Circlet", "Helmets", 1i32)
-    twig.base_es = 15.0
-    upsert_base(mut map, move twig)
-
     let wicker = default_base_def("Wicker Tiara", "Helmets", 10i32)
     wicker.req_int = 17i32
     wicker.base_es = 29.0
     upsert_base(mut map, move wicker)
-
-    let suede = default_base_def("Suede Bracers", "Gloves", 1i32)
-    suede.base_evasion = 14.0
-    upsert_base(mut map, move suede)
 
     let gauze = default_base_def("Gauze Wraps", "Gloves", 4i32)
     gauze.req_dex = 6i32
@@ -1626,10 +1618,6 @@ priv fn add_canonical_extra_bases(mut map: std.Map<str, sebbuild.poe_types.BaseI
     gauze.base_evasion = 9.0
     gauze.base_es = 6.0
     upsert_base(mut map, move gauze)
-
-    let wrapped = default_base_def("Wrapped Sandals", "Boots", 1i32)
-    wrapped.base_evasion = 18.0
-    upsert_base(mut map, move wrapped)
 
     let laced = default_base_def("Laced Boots", "Boots", 11i32)
     laced.req_dex = 17i32
@@ -1663,66 +1651,8 @@ priv fn add_canonical_extra_bases(mut map: std.Map<str, sebbuild.poe_types.BaseI
 
     upsert_base(mut map, default_base_def("Iron Ring", "Rings", 1i32))
 
-    // Cross-class starter & endgame weapons
-    let cbow = default_base_def("Crude Bow", "Bows", 1i32)
-    cbow.phys_min = 6.0
-    cbow.phys_max = 10.0
-    cbow.base_crit = 5.0
-    cbow.base_aps = 1.20
-    upsert_base(mut map, move cbow)
-
-    let gbow = default_base_def("Gemini Bow", "Bows", 78i32)
-    gbow.req_dex = 180i32
-    gbow.phys_min = 52.0
-    gbow.phys_max = 96.0
-    gbow.base_crit = 5.0
-    gbow.base_aps = 1.20
-    upsert_base(mut map, move gbow)
-
-    let xbow = default_base_def("Makeshift Crossbow", "Crossbows", 1i32)
-    xbow.phys_min = 8.0
-    xbow.phys_max = 14.0
-    xbow.base_crit = 5.0
-    xbow.base_aps = 1.60
-    upsert_base(mut map, move xbow)
-
-    let wqs = default_base_def("Wrapped Quarterstaff", "Quarterstaves", 1i32)
-    wqs.phys_min = 9.0
-    wqs.phys_max = 15.0
-    wqs.base_crit = 10.0
-    wqs.base_aps = 1.40
-    upsert_base(mut map, move wqs)
-
-    let gqs = default_base_def("Gothic Quarterstaff", "Quarterstaves", 77i32)
-    gqs.req_dex = 98i32
-    gqs.req_int = 98i32
-    gqs.phys_min = 54.0
-    gqs.phys_max = 90.0
-    gqs.base_crit = 11.5
-    gqs.base_aps = 1.40
-    upsert_base(mut map, move gqs)
-
-    let spear = default_base_def("Hardwood Spear", "Spears", 1i32)
-    spear.phys_min = 7.0
-    spear.phys_max = 13.0
-    spear.base_crit = 5.0
-    spear.base_aps = 1.50
-    upsert_base(mut map, move spear)
-
-    let club = default_base_def("Wooden Club", "One Hand Maces", 1i32)
-    club.phys_min = 7.0
-    club.phys_max = 12.0
-    club.base_crit = 5.0
-    club.base_aps = 1.45
-    upsert_base(mut map, move club)
-
-    let gclub = default_base_def("Felled Greatclub", "Two Hand Maces", 1i32)
-    gclub.phys_min = 13.0
-    gclub.phys_max = 22.0
-    gclub.base_crit = 5.0
-    gclub.base_aps = 1.10
-    upsert_base(mut map, move gclub)
-
+    // Only legacy placeholders without a GGPK record belong here. Use
+    // bases_1.0.json for the rest (e.g. Gemini Bow:10194, Gothic Quarterstaff:11060).
     let hatch = default_base_def("Rusted Hatchet", "One Hand Axes", 1i32)
     hatch.phys_min = 7.0
     hatch.phys_max = 13.0
@@ -1743,13 +1673,6 @@ priv fn add_canonical_extra_bases(mut map: std.Map<str, sebbuild.poe_types.BaseI
     nfist.base_crit = 7.0
     nfist.base_aps = 1.60
     upsert_base(mut map, move nfist)
-
-    let flail = default_base_def("Splintered Flail", "Flails", 1i32)
-    flail.phys_min = 6.0
-    flail.phys_max = 12.0
-    flail.base_crit = 7.0
-    flail.base_aps = 1.40
-    upsert_base(mut map, move flail)
 }
 
 priv fn add_flask_charm_overrides(mut map: std.Map<str, sebbuild.poe_types.BaseItemDef>) {
@@ -1808,6 +1731,12 @@ priv fn merge_bases_json(
             let rec = fld.value
             let idx_opt = map.index_of_str_opt(bname)
             if idx_opt is .Some(idx) {
+                // Both names occur twice (Body_Armours.txt:4802,7151 and
+                // Helmets.txt:3757,4038). The item DB keys by name and uses
+                // the second variant, so use its requirements and defences.
+                let duplicate_variant = bname == "Runeforged Fur Plate" || bname == "Runeforged Gladiatorial Helm"
+                let r_lv = cursor_i32_or0(rec, "req_lv")
+                let r_ar = cursor_f64_or0(rec, "base_armour")
                 let upd_req = is_reconciled_101_body_armour(bname)
                 let r_str = cursor_i32_or0(rec, "req_str")
                 let r_dex = cursor_i32_or0(rec, "req_dex")
@@ -1824,11 +1753,15 @@ priv fn merge_bases_json(
                 let chmax = cursor_f64_or0(rec, "chaos_max")
                 let is_exq = bname == "Runeforged Exquisite Vest"
                 map.with_value_mut(idx, { (mut cur: sebbuild.poe_types.BaseItemDef) -> () =>
-                    if upd_req {
+                    if upd_req || duplicate_variant {
                         cur.req_str = r_str
                         cur.req_dex = r_dex
                         cur.req_int = r_int
-                        if is_exq {
+                        if duplicate_variant {
+                            cur.req_lv = r_lv
+                            cur.base_armour = r_ar
+                        }
+                        if is_exq || duplicate_variant {
                             cur.base_evasion = r_ev
                             cur.base_es = r_es
                         }
@@ -1967,19 +1900,23 @@ pub fn archetype_matches(b: sebbuild.poe_types.BaseItemDef, archetype: str) -> b
     }
 }
 
-pub fn has_mod_table(mod_tables: std.Set<str>, b: sebbuild.poe_types.BaseItemDef) -> bool {
+// Match the base's own defence tag, never the build's preferred archetype.
+// mods_json/Shields_{str,str_dex,str_int}.json are distinct affix pools.
+pub fn rare_mod_table(b: sebbuild.poe_types.BaseItemDef) -> str {
     let cls = b.item_class
-    if cls == "Daggers" || cls == "Two Hand Swords" || cls == "One Hand Swords"
-        || cls == "Amulets" || cls == "Rings" || cls == "Belts"
-    {
-        return true
-    }
+    let prefix = std.text.replace(cls, " ", "_")
+    if sebbuild.poe_items.is_weapon_class(cls) || cls == "Quivers"
+        || cls == "Amulets" || cls == "Rings" || cls == "Belts" { return prefix }
+    if cls == "Bucklers" { return "Bucklers_dex" }
+    if cls == "Foci" { return "Foci_int" }
     let tag = base_def_tag(b)
-    if tag.len() == 0u64 {
-        return false
-    }
-    let tbl = std.text.concat(std.text.replace(cls, " ", "_"), std.text.concat("_", tag))
-    mod_tables.contains_str(tbl)
+    if tag.is_empty() { return "" }
+    "${prefix}_${tag}"
+}
+
+pub fn has_mod_table(mod_tables: std.Set<str>, b: sebbuild.poe_types.BaseItemDef) -> bool {
+    let tbl = rare_mod_table(b)
+    mod_tables.contains_str(tbl) && sebbuild.poe_items.validate_mod_table_for_base(tbl, b)
 }
 
 priv fn cmp_f64_desc(a: f64, b: f64) -> std.Ordering {
@@ -1994,32 +1931,15 @@ priv fn cmp_i32_desc(a: i32, b: i32) -> std.Ordering {
     else { .Equal }
 }
 
-priv fn is_weapon_class(cls: str) -> bool {
-    cls == "Daggers" || cls == "Claws"
-        || cls == "One Hand Swords" || cls == "Two Hand Swords"
-        || cls == "One Hand Axes" || cls == "Two Hand Axes"
-        || cls == "One Hand Maces" || cls == "Two Hand Maces"
-        || cls == "Quarterstaves" || cls == "Spears" || cls == "Flails"
-        || cls == "Bows" || cls == "Crossbows"
-        || cls == "Wands" || cls == "Staves" || cls == "Sceptres"
-        || cls == "Talismans"
-}
-
 priv fn build_weapon_index(
     bases: [sebbuild.poe_types.BaseItemDef],
     unsupported: std.Set<str>,
+    mod_tables: std.Set<str>,
 ) -> std.Map<str, Vec<u16>> {
     let idx_map = std.Map.new<str, Vec<u16>>()
     for b in bases {
-        if !is_weapon_class(b.item_class) {
-            continue
-        }
-        if unsupported.contains_str(b.base_name)
-            || std.text.starts_with(b.base_name, "Runeforged ")
-            || std.text.starts_with(b.base_name, "Runemastered ")
-        {
-            continue
-        }
+        if !sebbuild.poe_items.is_weapon_class(b.item_class) || unsupported.contains_str(b.base_name)
+            || !has_mod_table(mod_tables, b) { continue }
         let k = b.item_class.clone()
         idx_map.push_entry(k, b.id)
     }
@@ -2050,8 +1970,9 @@ priv fn build_armour_index(
     mod_tables: std.Set<str>,
 ) -> std.Map<str, Vec<u16>> {
     let idx_map = std.Map.new<str, Vec<u16>>()
-    let slots: [str; 7] = [
-        "Body Armours", "Helmets", "Gloves", "Boots", "Amulets", "Rings", "Belts"
+    let slots: [str; 11] = [
+        "Body Armours", "Helmets", "Gloves", "Boots", "Amulets", "Rings", "Belts",
+        "Shields", "Bucklers", "Foci", "Quivers"
     ]
     let archs: [str; 7] = ["ar", "ev", "es", "ev_es", "ar_ev", "ar_es", "any"]
     for cls in slots {
@@ -2060,12 +1981,7 @@ priv fn build_armour_index(
             if b.item_class != cls {
                 continue
             }
-            if unsupported.contains_str(b.base_name)
-                || std.text.starts_with(b.base_name, "Runeforged ")
-                || std.text.starts_with(b.base_name, "Runemastered ")
-            {
-                continue
-            }
+            if unsupported.contains_str(b.base_name) { continue }
             if !has_mod_table(mod_tables, b) {
                 continue
             }
@@ -2216,7 +2132,7 @@ pub fn load_catalog(root: str) -> Catalog needs { std.sys.Fs } {
     let ephemeral = make_ephemeral_bases()
     let banned = make_banned_uniques()
     let mod_tables = load_mod_tables_set(paths.poe2db_dir)
-    let weap_idx = build_weapon_index(bases.view_of(), unsupported)
+    let weap_idx = build_weapon_index(bases.view_of(), unsupported, mod_tables)
     let arm_idx = build_armour_index(bases.view_of(), unsupported, mod_tables)
     let asc_owners = load_ascendancy_skill_owners(paths.tree_json)
     let prices = load_unique_market_prices(paths.poe2db_dir)

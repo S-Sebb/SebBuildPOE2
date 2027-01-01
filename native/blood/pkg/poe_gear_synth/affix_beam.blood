@@ -588,14 +588,24 @@ pub fn augment_pool_with_bucket_champions(
     side_cands: [AffixCand],
     base_limit: u64,
 ) -> Vec<AffixCand> {
+    eligible_bucket_champions(side_cands, base_limit, -1i32)
+}
+
+priv fn eligible_bucket_champions(
+    side_cands: [AffixCand],
+    base_limit: u64,
+    max_level: i32,
+) -> Vec<AffixCand> {
     let n = side_cands.len()
     let order = Vec.with_capacity<u64>(n)
-    for i in 0u64..n { order.push(i) }
+    for i in 0u64..n {
+        if max_level < 0i32 || side_cands[i].level <= max_level { order.push(i) }
+    }
     sort_cand_indices_desc(mut order, side_cands)
 
     let out = Vec.new<AffixCand>()
     let kept = Vec.filled<u8>(n, 0u8)
-    let lim = if base_limit < n { base_limit } else { n }
+    let lim = std.num.min(base_limit, order.len())
     for pos in 0u64..lim {
         let idx = order[pos]
         kept[idx] = 1u8
@@ -608,7 +618,7 @@ pub fn augment_pool_with_bucket_champions(
     let flag_champ_idx = Vec.filled<i32>(6i32.to_u64(), -1i32)
     let flag_champ_sc = Vec.filled<f64>(6i32.to_u64(), -1e300)
 
-    for pos in lim..n {
+    for pos in lim..order.len() {
         let idx = order[pos]
         let a = side_cands[idx]
         for sd in a.stats {
@@ -663,6 +673,7 @@ pub fn augment_pool_with_bucket_champions(
 
 @derive(Copy)
 pub struct BeamSelectConfig {
+    pub max_affix_level: i32 = -1i32,
     pub max_prefixes: i32 = 3i32,
     pub max_suffixes: i32 = 3i32,
     pub max_mods: i32 = 6i32,
@@ -741,8 +752,8 @@ pub fn beam_select_affixes(
     suffixes: [AffixCand],
     cfg: BeamSelectConfig,
 ) -> Vec<AffixCand> {
-    let pool_p = augment_pool_with_bucket_champions(prefixes, cfg.base_limit)
-    let pool_s = augment_pool_with_bucket_champions(suffixes, cfg.base_limit)
+    let pool_p = eligible_bucket_champions(prefixes, cfg.base_limit, cfg.max_affix_level)
+    let pool_s = eligible_bucket_champions(suffixes, cfg.base_limit, cfg.max_affix_level)
 
     let cands = Vec.with_capacity<AffixCand>(pool_p.len() + pool_s.len())
     for a in pool_p { cands.push(clone_affix_cand(a)) }
@@ -939,6 +950,7 @@ pub fn synthesize_optimal_rare(
     boots_ms_bonus: f64,
     beam_width: u64,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
+    if base_def.req_lv > stage.char_lv || base_def.req_lv > stage.ilvl_cap { return .None }
     let tier = stage.tier
     let max_p = if is_jewel { 2i32 } else { 3i32 }
     let max_s = if is_jewel { 2i32 } else { 3i32 }
@@ -947,6 +959,9 @@ pub fn synthesize_optimal_rare(
     let max_t2 = if is_jewel { -1i32 } else { rare_max_t2(tier) }
     let attr_cap = if is_weapon { -1i32 } else { stage_generic_rare_attr_budget(stage.stage_num, tier) }
     let bcfg = BeamSelectConfig {
+        // Invert the item finalizer's floor(level * 4 / 5) requirement
+        // before truncation, so a wearable lower tier can still win.
+        max_affix_level: std.num.min(stage.ilvl_cap, (stage.char_lv * 5i32 + 4i32) / 4i32),
         max_prefixes: max_p,
         max_suffixes: max_s,
         max_mods: max_mods,
@@ -967,7 +982,7 @@ pub fn synthesize_optimal_rare(
         if va.level > max_lv { max_lv = va.level }
         affs.push(va)
     }
-    let eff_ilvl = if max_lv < stage.ilvl_cap { max_lv } else { stage.ilvl_cap }
+    let eff_ilvl = max_lv
     let allow_attrs = !is_weapon && (attr_cap != 0i32)
     let errs = validate_rare_item_policy(tier, stage.stage_num, is_weapon, is_jewel, affs, allow_attrs)
     if errs.len() > 0u64 {
@@ -999,7 +1014,7 @@ pub fn synthesize_optimal_rare(
         augment_ids: Vec.new<u16>(),
         local: sebbuild.poe_types.LocalItemStats {},
         global_stats: glob,
-        req_lv: base_def.req_lv,
+        req_lv: std.num.max(base_def.req_lv, (max_lv * 4i32) / 5i32),
         req_str: base_def.req_str,
         req_dex: base_def.req_dex,
         req_int: base_def.req_int,

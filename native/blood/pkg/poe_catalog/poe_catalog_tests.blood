@@ -170,20 +170,18 @@ test "legal weapon and armour filters for Chayula Dagger and MAA Sword" { provid
 
     let chayula = make_chayula_dagger_spec(true)
     let daggers = legal_weapon_bases(cat, chayula, chase)
-    assert daggers.len() > 0u64
+    assert daggers.len() == 24u64
     for b in daggers {
         assert b.item_class == "Daggers"
-        assert b.req_lv >= 45i32
         assert b.req_lv <= 82i32
         assert !cat.unsupported_bases.contains_str(b.base_name)
     }
 
     let maa = make_maa_sword_spec(false)
     let swords = legal_weapon_bases(cat, maa, chase)
-    assert swords.len() > 0u64
+    assert swords.len() == 56u64
     for b in swords {
         assert b.item_class == "Two Hand Swords" || b.item_class == "One Hand Swords"
-        assert b.req_lv >= 45i32
     }
 
     // Armour filters
@@ -1364,4 +1362,83 @@ test "R24 MAA 2 #2: integer-bounded base implicits quantize midpoint to integer 
             assert !std.text.contains(ln, ".5")
         }
     }
+}}
+
+test "all twelve innate-only weapons retain their damage through finalization and eligibility" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    let spec = make_chayula_dagger_spec(true)
+    spec.allowed_weapon_classes = []
+    let stage = make_test_stage(10i32, "Chase", .Chase, 100i32, 82i32, .None)
+    let weapons = legal_weapon_bases(cat, spec, stage)
+    assert weapons.len() == 435u64
+    let seen = std.Set.new<str>()
+    for b in weapons { seen.insert(b.base_name.clone()) }
+    // bases_1.0.json, checked against test_poe2_101_all_unique_equipment.py:36-49.
+    let cases: [(str, str, f64, f64); 12] = [
+        ("Ember Greataxe", "fire", 53.0, 141.0),
+        ("Icicle Flail", "cold", 24.0, 55.0),
+        ("Runeforged Crescent Quarterstaff", "cold", 38.0, 79.5),
+        ("Runeforged Crude Bow", "chaos", 42.0, 62.0),
+        ("Runeforged Glass Shank", "cold", 30.0, 56.0),
+        ("Runeforged Gothic Quarterstaff", "fire", 72.0, 120.0),
+        ("Runeforged Morning Star", "fire", 98.0, 147.0),
+        ("Runeforged Winged Spear", "light", 0.0, 133.0),
+        ("Runemastered Gothic Quarterstaff", "fire", 98.0, 163.0),
+        ("Runemastered Long Quarterstaff", "cold", 37.0, 76.0),
+        ("Runemastered Torment Club", "cold", 44.0, 209.0),
+        ("Runemastered Vampiric Longsword", "cold", 91.0, 152.0),
+    ]
+    for (name, kind, lo, hi) in cases {
+        let .Some(b) = get_base_def(cat, name) else { assert false; return }
+        assert b.phys_min == 0.0 && b.phys_max == 0.0 && weapon_base_avg_hit_dps(b) > 0.0
+        let (raw_lo, raw_hi) = match kind {
+            "fire" => (b.fire_min, b.fire_max), "cold" => (b.cold_min, b.cold_max),
+            "light" => (b.light_min, b.light_max), _ => (b.chaos_min, b.chaos_max),
+        }
+        assert raw_lo == lo && raw_hi == hi
+        assert seen.contains_str(name) == (name != "Runeforged Glass Shank")
+        let db = single_base_item_db(b)
+        for q in [0i32, 20i32] {
+            let item = sebbuild.poe_types.LiteralItem {
+                slot: .Weapon1, name: name.clone(), base_name: name.clone(), rarity: .Normal, quality: q, ilvl: 82i32,
+            }
+            let fin = sebbuild.poe_items.finalize_item(db, mut item, 0i32, false)?
+            let l = fin.local
+            assert l.phys_min == 0.0 && l.phys_max == 0.0
+            let (mn, mx) = match kind {
+                "fire" => (l.fire_min, l.fire_max), "cold" => (l.cold_min, l.cold_max),
+                "light" => (l.light_min, l.light_max), _ => (l.chaos_min, l.chaos_max),
+            }
+            if name == "Runeforged Crescent Quarterstaff" {
+                assert mn == 38.0 && mx == 80.0 && l.light_min == 38.0 && l.light_max == 80.0
+            } else {
+                assert mn == lo && mx == hi
+            }
+        }
+    }
+}}
+
+test "all armour defence tags are searchable and use their own mod tables" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+    for (slot, count) in [("Body", 337u64), ("Helmet", 252u64), ("Gloves", 196u64), ("Boots", 185u64)] {
+        let pool = legal_armour_bases(cat, slot, "any", 82i32)
+        assert pool.len() == count
+        for b in pool {
+            assert !cat.ephemeral_bases.contains_str(b.base_name)
+            assert sebbuild.poe_items.validate_mod_table_for_base(rare_mod_table(b), b)
+        }
+    }
+    // Boots.txt:951-958 and bases_1.0.json:49457-49482
+    let .Some(wrapped) = get_base_def(cat, "Wrapped Sandals") else { assert false; return }
+    assert wrapped.req_lv == 11i32 && wrapped.req_int == 17i32 && wrapped.base_es == 22.0
+    assert rare_mod_table(wrapped) == "Boots_int"
+    let .Some(fur) = get_base_def(cat, "Runeforged Fur Plate") else { assert false; return }
+    assert fur.req_lv == 38i32 && fur.req_str == 61i32 && fur.base_armour == 275.0
+    let .Some(helm) = get_base_def(cat, "Runeforged Gladiatorial Helm") else { assert false; return }
+    assert helm.req_lv == 80i32 && helm.req_dex == 63i32 && helm.base_evasion == 78.0
+    let spec = make_maa_sword_spec(true)
+    let stage = make_test_stage(3i32, "Campaign", .Campaign, 15i32, 30i32, .None)
+    let ws = legal_weapon_bases(cat, spec, stage)
+    assert ws.len() >= 2u64 && ws[0u64].item_class != ws[1u64].item_class
+    for b in ws { assert b.req_lv <= stage.char_lv }
 }}

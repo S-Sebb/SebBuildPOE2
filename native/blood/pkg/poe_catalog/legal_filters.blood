@@ -547,40 +547,16 @@ pub fn legal_weapon_bases(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
 ) -> Vec<sebbuild.poe_types.BaseItemDef> {
-    let max_ilvl = stage.ilvl_cap
-    let min_req_lv = match stage.tier {
-        .Late | .Chase => 45i32,
-        _ => 0i32,
-    }
-    let seen_cls = std.Set.new<str>()
+    let max_lv = std.num.min(stage.ilvl_cap, stage.char_lv)
     let out = Vec.new<sebbuild.poe_types.BaseItemDef>()
-    for cls in spec.allowed_weapon_classes {
-        if seen_cls.contains_str(cls) {
-            continue
-        }
-        seen_cls.insert(cls.clone())
-        let .Some(ids) = cat.weapon_bases_by_class.get_view_str(cls) else {
-            continue
-        }
-        let all_for_cls = Vec.new<sebbuild.poe_types.BaseItemDef>()
-        let high_for_cls = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    // Match gear_synth.all_legal_bases_for_slot. Low-level bases can still
+    // have valuable implicits, high attack speed or affordable requirements.
+    for cls in cat.weapon_bases_by_class.keys() {
+        if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(cls) { continue }
+        let .Some(ids) = cat.weapon_bases_by_class.get_view_str(cls) else { continue }
         for id in ids {
             let b = cat.bases[id.to_u64()]
-            if b.req_lv <= max_ilvl {
-                if min_req_lv > 0i32 && b.req_lv >= min_req_lv {
-                    high_for_cls.push(b.clone())
-                }
-                all_for_cls.push(b.clone())
-            }
-        }
-        if min_req_lv > 0i32 && high_for_cls.len() > 0u64 {
-            for b in high_for_cls {
-                out.push(b.clone())
-            }
-        } else {
-            for b in all_for_cls {
-                out.push(b.clone())
-            }
+            if b.req_lv <= max_lv { out.push(b.clone()) }
         }
     }
     out.sort_by({ (a: sebbuild.poe_types.BaseItemDef, b: sebbuild.poe_types.BaseItemDef) -> std.Ordering =>
@@ -592,7 +568,34 @@ pub fn legal_weapon_bases(
         else if a.req_lv < b.req_lv { .Greater }
         else { std.text.cmp(b.base_name, a.base_name) }
     })
-    out
+    // Bounded callers take only the front of this list. Keep the DPS leader
+    // first, then represent every allowed class and the speed/crit outliers.
+    if out.len() < 2u64 { return out }
+    let leaders = std.Set.new<str>()
+    let selected = Vec.filled<u8>(out.len(), 0u8)
+    let diverse = Vec.with_capacity<sebbuild.poe_types.BaseItemDef>(out.len())
+    let crit = 0u64
+    let speed = 0u64
+    for i in 0u64..out.len() {
+        let b = out[i]
+        if !leaders.contains_str(b.item_class) {
+            leaders.insert(b.item_class.clone())
+            diverse.push(b.clone())
+            selected[i] = 1u8
+        }
+        if b.base_crit > out[crit].base_crit { crit = i }
+        if b.base_aps > out[speed].base_aps { speed = i }
+    }
+    for i in [crit, speed] {
+        if selected[i] == 0u8 {
+            diverse.push(out[i].clone())
+            selected[i] = 1u8
+        }
+    }
+    for i in 0u64..out.len() {
+        if selected[i] == 0u8 { diverse.push(out[i].clone()) }
+    }
+    diverse
 }
 
 // ---------------------------------------------------------------------------
@@ -638,7 +641,11 @@ pub fn legal_armour_bases(
     max_ilvl: i32,
 ) -> Vec<sebbuild.poe_types.BaseItemDef> {
     let cls = slot_to_item_class(slot)
-    let arch = sebbuild.poe_types.norm_key(archetype)
+    let arch = match sebbuild.poe_types.norm_key(archetype) {
+        "str" => "ar", "dex" => "ev", "int" => "es",
+        "str_int" => "ar_es", "str_dex" => "ar_ev", "dex_int" => "ev_es",
+        other => other.clone(),
+    }
     let matched = collect_armour_bucket(cat, cls, arch, max_ilvl)
     if matched.len() > 0u64 {
         return matched

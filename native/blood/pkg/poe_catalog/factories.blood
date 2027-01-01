@@ -204,44 +204,6 @@ priv fn strip_html_tags(s: str) -> str {
     out.to_str() ?? s.clone()
 }
 
-priv fn mod_table_name(cat: Catalog, bdef: sebbuild.poe_types.BaseItemDef, archetype: str) -> str {
-    let cls = bdef.item_class
-    if cls == "Daggers" || cls == "Bows" || cls == "Quarterstaves" || cls == "Spears"
-        || cls == "Crossbows" || cls == "Claws" || cls == "Flails" || cls == "Wands"
-        || cls == "Staves" || cls == "Sceptres" || cls == "Amulets" || cls == "Rings" || cls == "Belts"
-    {
-        return cls.clone()
-    }
-    if cls == "Two Hand Swords" { return "Two_Hand_Swords" }
-    if cls == "One Hand Swords" { return "One_Hand_Swords" }
-    if cls == "Two Hand Maces" { return "Two_Hand_Maces" }
-    if cls == "One Hand Maces" { return "One_Hand_Maces" }
-    if cls == "Two Hand Axes" { return "Two_Hand_Axes" }
-    if cls == "One Hand Axes" { return "One_Hand_Axes" }
-    if cls == "Shields" { return "Shields_str" }
-    if cls == "Bucklers" { return "Bucklers_dex" }
-    if cls == "Foci" { return "Foci_int" }
-
-    let prefix = std.text.replace(cls, " ", "_")
-    let btag = base_def_tag(bdef)
-    if btag.len() > 0u64 {
-        let cand = std.text.concat(prefix, std.text.concat("_", btag))
-        if cat.mod_tables.contains_str(cand) {
-            return cand
-        }
-    }
-    let arch_s = match sebbuild.poe_types.norm_key(archetype) {
-        "ar" | "str" => "str",
-        "ev" | "dex" => "dex",
-        "es" | "int" => "int",
-        "ev_es" | "dex_int" => "dex_int",
-        "ar_ev" | "str_dex" => "str_dex",
-        "ar_es" | "str_int" => "str_int",
-        _ => "str",
-    }
-    std.text.concat(prefix, std.text.concat("_", arch_s))
-}
-
 priv fn parse_clean_mod_ranges(clean: str) -> Vec<(f64, f64)> {
     let out = Vec.new<(f64, f64)>()
     let n = clean.len()
@@ -515,6 +477,14 @@ priv fn mod_matches_tag(clean: str, tag: str) -> bool {
         "int" => std.text.ends_with(clean, "to Intelligence"),
         "all_attr" => std.text.ends_with(clean, "to all Attributes"),
         "melee_skills" => std.text.ends_with(clean, "to Level of all Melee Skills"),
+        "projectile_skills" => clean.ends_with("to Level of all Projectile Skills"),
+        "bow_damage" => clean.ends_with("% increased Damage with Bow Skills"),
+        "attack_flat" => clean.starts_with("Adds ") && clean.ends_with("to Attacks"),
+        "spell_skills" => clean.ends_with("to Level of all Spell Skills"),
+        "minion_skills" => clean.ends_with("to Level of all Minion Skills"),
+        "spell_damage" => clean.ends_with("% more Spell Damage"),
+        "cast_speed" => clean.ends_with("% increased Cast Speed"),
+        "mana_regen" => clean.ends_with("% increased Mana Regeneration Rate"),
         "attack_speed" => std.text.ends_with(clean, "% increased Attack Speed"),
         "crit_chance" => std.text.ends_with(clean, "Critical Hit Chance"),
         "crit_dmg" => std.text.ends_with(clean, "Critical Damage Bonus"),
@@ -614,11 +584,22 @@ pub fn build_stage_rare_item(
     let .Some(bdef) = get_base_def(cat, base_name) else {
         return .None
     }
-    if bdef.req_lv > stage.ilvl_cap {
+    let cls = bdef.item_class
+    let slot_ok = match slot {
+        .Weapon1 | .Weapon2 | .Weapon3 => sebbuild.poe_items.is_weapon_class(cls),
+        .Offhand1 | .Offhand2 | .Offhand3 => sebbuild.poe_items.is_shield_class(cls)
+            || cls == "Foci" || cls == "Quivers" || sebbuild.poe_items.is_weapon_class(cls),
+        _ => cls == slot_to_item_class(slot.as_str()),
+    }
+    if !slot_ok { return .None }
+    let _ = archetype
+    if bdef.req_lv > stage.ilvl_cap || bdef.req_lv > stage.char_lv
+        || cat.unsupported_bases.contains_str(base_name) || cat.ephemeral_bases.contains_str(base_name)
+        || !has_mod_table(cat.mod_tables, bdef) {
         return .None
     }
-    let is_weap = bdef.base_aps > 0.0
-    let tbl = mod_table_name(cat, bdef, archetype)
+    let is_weap = sebbuild.poe_items.is_weapon_class(bdef.item_class)
+    let tbl = rare_mod_table(bdef)
     let rows = load_mod_rows(cat, tbl)
     let max_mods = rare_max_mods(stage.tier, is_weap)
     let max_t1 = rare_max_t1(stage.tier)
@@ -629,8 +610,20 @@ pub fn build_stage_rare_item(
     }
 
     let wanted = Vec.new<str>()
-    if is_weap {
-        if is_endgame {
+    if bdef.item_class == "Quivers" {
+        for tag in ["projectile_skills", "attack_flat", "attack_speed", "bow_damage"] { wanted.push(tag.clone()) }
+    } else if is_weap && bdef.base_aps <= 0.0 {
+        for tag in ["spell_skills", "minion_skills", "spell_damage", "cast_speed", "mana", "mana_regen"] {
+            wanted.push(tag.clone())
+        }
+    } else if is_weap {
+        if bdef.phys_max <= 0.0 {
+            wanted.push("flat_ele")
+            wanted.push("attack_speed")
+            wanted.push("crit_chance")
+            wanted.push("flat_phys")
+            wanted.push("crit_dmg")
+        } else if is_endgame {
             wanted.push("melee_skills")
             wanted.push("inc_phys")
             wanted.push("crit_chance")
@@ -679,7 +672,7 @@ pub fn build_stage_rare_item(
             rows.view_of(),
             tbl,
             tag,
-            stage.ilvl_cap,
+            std.num.min(stage.ilvl_cap, (stage.char_lv * 5i32 + 4i32) / 4i32),
             roll_cap,
             p_cnt < 3u64,
             s_cnt < 3u64,
@@ -736,6 +729,7 @@ pub fn build_stage_rare_item(
     let .Some(finalized) = fin_opt else {
         return .None
     }
+    if finalized.req_lv > stage.char_lv { return .None }
     finalized.ilvl = orig_ilvl
     finalized.base_id = orig_base_id
     .Some(move finalized)
