@@ -12030,7 +12030,12 @@ priv fn append_sustain_repairs(
             let name = sk.supports[j]
             let life = name == "Medved's Felling" || name == "Sevira's Devotion"
             if sebbuild.poe_gems.get_support_by_name(world.gems, name) is .Some(id) {
+                // Atziris_Impatience.txt:46-48,71-75. On-use losses are
+                // separate from converted costs, including on utility links.
+                let mech = world.gems.support_mech[id.to_u64()]
                 life = life || world.gems.supports[id.to_u64()].costs_life
+                    || mech.lose_max_life_mana_es_pct_on_use > 0.0
+                    || mech.sacrifice_life_pct_on_use > 0.0 || mech.extra_es_cost_pct_of_mana > 0.0
             }
             if !life {
                 kept.push(name.clone())
