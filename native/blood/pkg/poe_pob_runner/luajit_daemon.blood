@@ -61,6 +61,10 @@ pub fn lua_core_script() -> str {
     b.push_str("    __mainObject__.promptMsg = nil\n    newBuild()\n")
     b.push_str("    local baselineConfigInputs = copyTable(build.configTab.input or {}, true)\n")
     b.push_str("    local baselinePlaceholders = copyTable(build.configTab.placeholder or {}, true)\n")
+    // PoB2 0.26.0 draws the initial tab on import. PassiveTreeView.lua:1305
+    // dereferences absent Timeless Jewel textures in headless mode. Change
+    // only the initial tab in memory, keeping the exported XML untouched.
+    b.push_str("    xmlText = xmlText:gsub('(<Build%s[^>]-)viewMode=\"TREE\"', '%1viewMode=\"NOTES\"', 1)\n")
     b.push_str("    loadBuildFromXML(xmlText, \"PobEhpValidation\")\n")
     b.push_str("    if __mainObject__.promptMsg then failValidation(\"PoB2 failed to load XML: \" .. tostring(__mainObject__.promptMsg)) end\n")
     b.push_str("    if not __mainObject__.main or __mainObject__.main.mode ~= \"BUILD\" then failValidation(\"PoB2 did not enter BUILD mode\") end\n")
