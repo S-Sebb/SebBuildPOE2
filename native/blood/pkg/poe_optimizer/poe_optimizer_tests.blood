@@ -4605,3 +4605,275 @@ test "W29C-02: R25 Chayula 1 #1 / 2 #1 repair_item_rarity lifts 0% open-prefix i
         assert r_iir.sim.item_rarity_pct >= late.min_item_rarity - 0.5
     }
 }
+
+test "W30C-02: R26 Code 3 #1 underfilled secondary skill retains Lineage #7 in double-add certification pool" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        // Collect 6 non-Lineage supports + 1 Lineage support (7 compatible candidates total).
+        let non_lin = Vec.new<u16>()
+        let lin_id = 0u16
+        let found_lin = false
+        for s in world.gems.supports.view_of() {
+            if !s.obtainable_in_101 || !s.sim_modeled { continue }
+            if s.is_lineage {
+                if !found_lin {
+                    lin_id = s.id
+                    found_lin = true
+                }
+            } else if non_lin.len() < 6u64 {
+                non_lin.push(s.id)
+            }
+            if found_lin && non_lin.len() >= 6u64 { break }
+        }
+        assert found_lin && non_lin.len() == 6u64
+        // Candidate 1..6 score 99..94; Lineage candidate #7 scores 93 (worst single-add).
+        // Baseline = 100, pair (1, 7) = 110.
+        let top_ids: Vec<u16> = [non_lin[0u64], non_lin[1u64], non_lin[2u64], non_lin[3u64], non_lin[4u64], non_lin[5u64], lin_id]
+        let top_scores: Vec<f64> = [99.0, 98.0, 97.0, 96.0, 95.0, 94.0, 93.0]
+
+        // In full certification mode (!is_fast), cap_m = 6 MUST STILL retain Lineage #7 so pair (1, 7) -> 110 is found!
+        let (sel_cert, omitted_cert) = build_underfilled_double_add_pool(
+            world.gems, top_ids.view_of(), top_scores.view_of(), 6u64, false,
+        )
+        assert !omitted_cert
+        assert sel_cert.len() == 7u64
+        let has_lin_cert = for id in sel_cert.view_of() { if id == lin_id { break true } } else { false }
+        assert has_lin_cert
+        // Simulate double-add over sel_cert: pair (non_lin[0], lin_id) scores 110 > baseline 100.
+        let best_pair_sc: f64 = 100.0
+        for a in 0u64..sel_cert.len() {
+            for b in (a + 1u64)..sel_cert.len() {
+                let sc: f64 = if (sel_cert[a] == non_lin[0u64] && sel_cert[b] == lin_id)
+                    || (sel_cert[b] == non_lin[0u64] && sel_cert[a] == lin_id)
+                {
+                    110.0
+                } else {
+                    99.0
+                }
+                if sc > best_pair_sc { best_pair_sc = sc }
+            }
+        }
+        assert best_pair_sc == 110.0
+
+        // In fast mode (is_fast), cap_m = 6 keeps speed cap and reports omitted_lineage = true (never falsely certifies).
+        let (sel_fast, omitted_fast) = build_underfilled_double_add_pool(
+            world.gems, top_ids.view_of(), top_scores.view_of(), 6u64, true,
+        )
+        assert sel_fast.len() == 6u64
+        assert omitted_fast
+    }
+}
+
+test "W30C-02: R26 Code 3 #2/#3 Resonance + Emergent Protection (helmet) & Wild Storm (7809) anoint" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let base_st = make_test_stage_result(9i32, "Late", 90.0).state
+        base_st.class_name = "Monk"
+        base_st.ascendancy = "Acolyte of Chayula"
+
+        // Helmet Emergent Protection grants Endurance gen; under Resonance (25520), grants Frenzy gen.
+        let st_ep_helm = base_st.clone()
+        st_ep_helm.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Rare, name: "EP Helm", base_name: "Iron Helmet",
+            augments: ["Emergent Protection"],
+        })
+        assert state_has_endurance_charge_gen(st_ep_helm)
+        assert !state_has_frenzy_gen(st_ep_helm)
+
+        let st_ep_helm_res = st_ep_helm.clone()
+        st_ep_helm_res.shared_nodes = [25520i32]
+        assert state_has_frenzy_gen(st_ep_helm_res)
+        assert !state_has_endurance_charge_gen(st_ep_helm_res)
+
+        // Gloves / Boots Emergent Protection must NOT grant Endurance or Frenzy charges.
+        let st_ep_gloves = base_st.clone()
+        st_ep_gloves.shared_nodes = [25520i32]
+        st_ep_gloves.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Rare, name: "EP Gloves", base_name: "Iron Gauntlets",
+            augments: ["Emergent Protection"],
+        })
+        assert !state_has_endurance_charge_gen(st_ep_gloves)
+        assert !state_has_frenzy_gen(st_ep_gloves)
+
+        let st_ep_boots = base_st.clone()
+        st_ep_boots.shared_nodes = [25520i32]
+        st_ep_boots.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Boots, rarity: .Rare, name: "EP Boots", base_name: "Iron Greaves",
+            augments: ["Emergent Protection (Boots)"],
+        })
+        assert !state_has_endurance_charge_gen(st_ep_boots)
+        assert !state_has_frenzy_gen(st_ep_boots)
+
+        // Resonance rotates Frenzy -> Power.
+        let st_fr_res = base_st.clone()
+        st_fr_res.shared_nodes = [25520i32]
+        st_fr_res.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Combat Frenzy", role: "spirit", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_power_charge_gen(st_fr_res)
+        assert !state_has_frenzy_gen(st_fr_res)
+
+        // Wild Storm (7809): "[Gain] 4% of Damage as Extra [Lightning] Damage" as anoint OR allocated passive.
+        assert !state_has_lightning_offense(world, base_st)
+        let st_anoint_ws = base_st.clone()
+        st_anoint_ws.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Amulet, rarity: .Rare, name: "WS Amulet", base_name: "Solar Amulet",
+            anoint_node: 7809i32,
+        })
+        assert state_has_lightning_offense(world, st_anoint_ws)
+        let st_node_ws = base_st.clone()
+        st_node_ws.shared_nodes = [7809i32]
+        assert state_has_lightning_offense(world, st_node_ws)
+    }
+}
+
+test "W30C-02: R26 MAA 1 #1/#6 & Chayula 1 #2 projectile, bleed, and power charge dead-node flags" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let duelist_kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, world.duelist_bundle, "Duelist")
+        let monk_kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, world.monk_bundle, "Monk")
+        let maa_spec = sebbuild.poe_specs.maa_sword_spec()
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+
+        // Charged Slash without Ready Stance -> has_projectile == false -> 8092/59028/41210/43578 dead!
+        let st_cs = make_test_stage_result(1i32, "Act 1", 16.0).state
+        st_cs.class_name = maa_spec.class_name.clone()
+        st_cs.ascendancy = "Master at Arms"
+        st_cs.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Charged Slash", role: "primary_clear", gem_lv: 5i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        }]
+        let f_cs = build_dead_arch_flags_for_state(world, maa_spec, st_cs)
+        assert !f_cs.has_projectile
+        // Priority-1 tree-1.0.0.json: for Duelist, 8092/59028/41210/43578 are overridden to
+        // Melee nodes 404/9/33858/45174 ("Melee Damage" / "Armed to the Teeth"), so they stay alive.
+        let d_cs_duelist = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(duelist_kw, f_cs)
+        let proj_nids: [i32; 4] = [8092i32, 59028i32, 41210i32, 43578i32]
+        for pn in proj_nids {
+            match world.duelist_bundle.raw_id_to_idx.lookup(pn) {
+                .Some(idx) => assert !sebbuild.poe_types.BitSet88.has(d_cs_duelist, idx.to_u64()),
+                .None => assert false,
+            }
+        }
+        // Without Duelist's Melee override (Monk / Mercenary), 8092/59028/41210/43578 are Projectile
+        // nodes and MUST be dead when Charged Slash has no Ready Stance (has_projectile == false).
+        let d_cs_monk = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(monk_kw, f_cs)
+        for pn in proj_nids {
+            match world.monk_bundle.raw_id_to_idx.lookup(pn) {
+                .Some(idx) => assert sebbuild.poe_types.BitSet88.has(d_cs_monk, idx.to_u64()),
+                .None => assert false,
+            }
+        }
+
+        // Cyclone + Worldcutter + Blood of the Arena (no Blood Stance/Ground) -> has_bleed_source == false -> 9085 dead!
+        let st_cyc = make_test_stage_result(9i32, "Late", 90.0).state
+        st_cyc.class_name = maa_spec.class_name.clone()
+        st_cyc.ascendancy = "Master at Arms"
+        st_cyc.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", role: "primary_clear", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8, supports: [] },
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", role: "primary_boss", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8, supports: [] },
+            sebbuild.poe_types.EquippedSkill { name: "Blood of the Arena", role: "spirit", gem_lv: 1i32, enabled: true, weapon_sets_mask: 3u8, supports: [] },
+        ]
+        let f_cyc = build_dead_arch_flags_for_state(world, maa_spec, st_cyc)
+        assert !f_cyc.has_bleed_source
+        let d_cyc = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(duelist_kw, f_cyc)
+        match world.duelist_bundle.raw_id_to_idx.lookup(9085i32) {
+            .Some(idx) => assert sebbuild.poe_types.BitSet88.has(d_cyc, idx.to_u64()),
+            .None => assert false,
+        }
+        // Adding Perforate enables has_bleed_source and keeps Crimson Assault (9085) alive.
+        let st_perf = st_cyc.clone()
+        st_perf.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Perforate", role: "utility", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert build_dead_arch_flags_for_state(world, maa_spec, st_perf).has_bleed_source
+
+        // Chayula Early/Mid without Power Charge generator -> has_power_charge == false -> 24812/56360/64643/27176 dead!
+        let st_ch = make_test_stage_result(7i32, "Early", 70.0).state
+        st_ch.class_name = ch_spec.class_name.clone()
+        st_ch.ascendancy = "Acolyte of Chayula"
+        let f_ch = build_dead_arch_flags_for_state(world, ch_spec, st_ch)
+        assert !f_ch.has_power_charge
+        let d_ch = sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(monk_kw, f_ch)
+        let pc_nids: [i32; 4] = [24812i32, 56360i32, 64643i32, 27176i32]
+        for pn in pc_nids {
+            match world.monk_bundle.raw_id_to_idx.lookup(pn) {
+                .Some(idx) => assert sebbuild.poe_types.BitSet88.has(d_ch, idx.to_u64()),
+                .None => assert false,
+            }
+        }
+    }
+}
+
+test "W30C-02: R26 MAA 1 #2 Manifold Master (50042) post-Phase-7 completion selects a free mastery" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let act3 = spec.stages[2u64]
+        let st = make_test_stage_result(3i32, "Act 3", 45.0).state
+        st.class_name = spec.class_name.clone()
+        st.ascendancy = "Master at Arms"
+        st.asc_nodes = [34463i32, sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER]
+        let res0 = eval_state(world, spec, act3, st)
+        let (_lim, free_wm_ids) = sebbuild.poe_opt_tree_rules.manifold_master_free_mastery_allowance(
+            world.raw_tree, asc_meta, st.asc_nodes.view_of(),
+        )
+        assert free_wm_ids.len() == 7u64
+        let (iw1, iw2, _iw3) = extract_active_wm_ids(st, free_wm_ids.view_of(), false)
+        assert iw1 < 0i32 && iw2 < 0i32
+
+        let (out_st, out_res, chg, evs) = select_manifold_master_weapon_masteries(
+            world, asc_meta, spec, act3, st, res0,
+        )
+        assert chg && evs > 0u64
+        let (fw1, fw2, _fw3) = extract_active_wm_ids(out_st, free_wm_ids.view_of(), false)
+        assert fw1 >= 0i32 && fw2 >= 0i32
+        let direct = eval_state(world, spec, act3, out_st)
+        assert out_res.legal == direct.legal
+    }
+}
+
+test "W30C-02: R26 MAA/Chayula unified support filter rejects Deadly Poison/Derange on Skewer and Deep Cuts II on Herald of Ash" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let st = make_test_stage_result(9i32, "Late", 90.0).state
+        let skewer_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Skewer", role: "utility", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Deadly Poison I", "Derange"],
+        }
+        let hoa_eq = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Ash", role: "herald", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Deep Cuts II"],
+        }
+        st.skills = [skewer_eq.clone(), hoa_eq.clone()]
+
+        let dp1_id = sebbuild.poe_gems.get_support_by_name(world.gems, "Deadly Poison I") ?? 0u16
+        let dp2_id = sebbuild.poe_gems.get_support_by_name(world.gems, "Deadly Poison II") ?? 0u16
+        let der_id = sebbuild.poe_gems.get_support_by_name(world.gems, "Derange") ?? 0u16
+        let dc2_id = sebbuild.poe_gems.get_support_by_name(world.gems, "Deep Cuts II") ?? 0u16
+
+        assert !is_support_allowed_for_skill_in_state(world.gems, st, skewer_eq, dp1_id, "Deadly Poison I")
+        assert !is_support_allowed_for_skill_in_state(world.gems, st, skewer_eq, dp2_id, "Deadly Poison II")
+        assert !is_support_allowed_for_skill_in_state(world.gems, st, skewer_eq, der_id, "Derange")
+        assert !is_support_allowed_for_skill_in_state(world.gems, st, hoa_eq, dc2_id, "Deep Cuts II")
+
+        // Strip pass removes already-equipped invalid supports cleanly.
+        let (stripped, chg) = strip_invalid_supports_for_state(world, st)
+        assert chg
+        assert stripped.skills[0u64].supports.is_empty()
+        assert stripped.skills[1u64].supports.is_empty()
+
+        // With Envenom equipped on Skewer, Deadly Poison I is allowed; Derange stays rejected.
+        let skewer_env = sebbuild.poe_types.EquippedSkill {
+            name: "Skewer", role: "utility", gem_lv: 20i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Envenom"],
+        }
+        assert is_support_allowed_for_skill_in_state(world.gems, st, skewer_env, dp1_id, "Deadly Poison I")
+        assert !is_support_allowed_for_skill_in_state(world.gems, st, skewer_env, der_id, "Derange")
+    }
+}

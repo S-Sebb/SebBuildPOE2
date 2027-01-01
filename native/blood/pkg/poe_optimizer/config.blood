@@ -2437,6 +2437,39 @@ priv fn state_has_parry_source_opt(state: sebbuild.poe_types.BuildState) -> bool
     false
 }
 
+priv fn slice_ascii_str_opt(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let hi = if end < n { end } else { n }
+    if start >= hi {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(hi - start)
+    let i = start
+    while i < hi {
+        out.push_byte(s.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? ""
+}
+
+priv fn parse_augment_name_and_slot_opt(aug_raw: str) -> (str, str) {
+    let norm = sebbuild.poe_types.norm_key(aug_raw)
+    let n = norm.len()
+    if n >= 3u64 && norm.byte(n - 1u64) == 41u8 {
+        let lp = n - 1u64
+        while lp > 0u64 {
+            let idx = lp - 1u64
+            if norm.byte(idx) == 40u8 {
+                let base = slice_ascii_str_opt(norm, 0u64, idx).trim()
+                let suffix = slice_ascii_str_opt(norm, idx + 1u64, n - 1u64).trim()
+                return (base, suffix)
+            }
+            lp = idx
+        }
+    }
+    (norm, "")
+}
+
 priv fn line_grants_endurance_charge(line: str) -> bool {
     let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
     if sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain")
@@ -2456,6 +2489,56 @@ priv fn line_grants_endurance_charge(line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "gain endurance charges")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "gains an endurance charge")
         || line_grants_numeric_charge(low, " endurance charge")
+}
+
+priv fn line_grants_power_charge(line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "when you gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "if you would gain")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "additional power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "consumed a power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "spent a power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum power")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "per power charge")
+        || line_has_zero_charge_prefix(low, "power charge")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "grants a power charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "grant a power charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain a power charge")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain power charges")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "gains a power charge")
+        || line_grants_numeric_charge(low, " power charge")
+}
+
+priv fn augment_grants_charge_kind_opt(
+    aug_raw: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    kind: str,
+) -> bool {
+    if kind == "endurance" {
+        if line_grants_endurance_charge(aug_raw) {
+            return true
+        }
+        let parsed = parse_augment_name_and_slot_opt(aug_raw)
+        let base_name = parsed.0
+        let slot_suffix = parsed.1
+        // Priority-1 data/poe2db_1.0/augments_1.0.json:9450-9464 (Emergent Protection):
+        // Helmet-only variant grants 1 Endurance Charge on reaching Low Life (every 2s).
+        // Gloves (Banners regen) and Boots (Guard after Sprinting) do NOT grant charges.
+        if base_name == "emergent protection" && slot == .Helmet {
+            return slot_suffix == "" || slot_suffix == "helmet" || slot_suffix == "helmets"
+        }
+        return false
+    }
+    if kind == "frenzy" {
+        return line_grants_frenzy_charge(aug_raw)
+    }
+    if kind == "power" {
+        return line_grants_power_charge(aug_raw)
+    }
+    false
 }
 
 priv fn state_has_raw_frenzy_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
@@ -2485,6 +2568,21 @@ priv fn state_has_raw_frenzy_gen_opt(state: sebbuild.poe_types.BuildState) -> bo
     for it in state.items.view_of() {
         for ul in it.unique_lines.view_of() {
             if line_grants_frenzy_charge(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_frenzy_charge(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_frenzy_charge(cimp) {
+                return true
+            }
+        }
+        for aug in it.augments.view_of() {
+            if augment_grants_charge_kind_opt(aug, it.slot, "frenzy") {
                 return true
             }
         }
@@ -2519,6 +2617,47 @@ priv fn state_has_raw_endurance_gen_opt(state: sebbuild.poe_types.BuildState) ->
                 return true
             }
         }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_endurance_charge(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_endurance_charge(cimp) {
+                return true
+            }
+        }
+        for aug in it.augments.view_of() {
+            if augment_grants_charge_kind_opt(aug, it.slot, "endurance") {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_power_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items.view_of() {
+        for ul in it.unique_lines.view_of() {
+            if line_grants_power_charge(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_power_charge(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_power_charge(cimp) {
+                return true
+            }
+        }
+        for aug in it.augments.view_of() {
+            if augment_grants_charge_kind_opt(aug, it.slot, "power") {
+                return true
+            }
+        }
     }
     false
 }
@@ -2528,6 +2667,22 @@ pub fn state_has_frenzy_gen(state: sebbuild.poe_types.BuildState) -> bool {
         state_has_raw_endurance_gen_opt(state)
     } else {
         state_has_raw_frenzy_gen_opt(state)
+    }
+}
+
+pub fn state_has_power_charge_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_resonance_opt(state) {
+        state_has_raw_frenzy_gen_opt(state)
+    } else {
+        state_has_raw_power_gen_opt(state)
+    }
+}
+
+pub fn state_has_endurance_charge_gen(state: sebbuild.poe_types.BuildState) -> bool {
+    if state_has_resonance_opt(state) {
+        state_has_raw_power_gen_opt(state)
+    } else {
+        state_has_raw_endurance_gen_opt(state)
     }
 }
 
@@ -2603,7 +2758,7 @@ priv fn is_lightning_offense_stat_id(sid: u16) -> bool {
 }
 
 priv fn line_grants_lightning_offense(line: str) -> bool {
-    let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(line)
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(line)
     if sebbuild.poe_opt_tree_rules.str_contains(low, "taken as lightning")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "lightning resistance")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "shock on you")
@@ -2621,6 +2776,20 @@ priv fn line_grants_lightning_offense(line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to shock")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "electrocute")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "shocks enemies")
+}
+
+priv fn node_grants_lightning_offense(world: sebbuild.poe_sim.WorldContext, nid: i32) -> bool {
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                if line_grants_lightning_offense(sline) {
+                    return true
+                }
+            }
+        }
+    }
+    false
 }
 
 pub fn state_has_lightning_offense(
@@ -2711,6 +2880,24 @@ pub fn state_has_lightning_offense(
                 return true
             }
         }
+        if it.anoint_node > 0i32 && node_grants_lightning_offense(world, it.anoint_node) {
+            return true
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.asc_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
     }
     // Priority-1 Threads of Chaos (node 3781) Shock/Lightning choice (53592).
     for (p, c) in state.asc_choices.view_of() {
@@ -2968,6 +3155,244 @@ pub fn state_has_mana_leech_source(
     false
 }
 
+priv fn line_grants_bleed_source(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if !sebbuild.poe_opt_tree_rules.str_contains(low, "bleed") {
+        return false
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot inflict bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot cause bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "immune to bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be inflicted with bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "while bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "magnitude of bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "bleeding duration")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "aggravate")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "chance to inflict bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to cause bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflicts bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "inflict bleeding")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "hits bleed")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "attacks bleed")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "bleeding on hit")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "bleed on hit")
+}
+
+priv fn node_grants_bleed_source(world: sebbuild.poe_sim.WorldContext, nid: i32) -> bool {
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                if line_grants_bleed_source(sline) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn is_bleed_chance_support_key_opt(supk: str) -> bool {
+    supk == "lacerate"
+        || supk == "bleed"
+        || supk == "bleed i"
+        || supk == "bleed ii"
+        || supk == "bleed iii"
+        || supk == "bleeding"
+        || supk == "bleeding i"
+        || supk == "bleeding ii"
+        || supk == "bleeding iii"
+}
+
+pub fn state_has_blood_stance_source(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        if sk_k == "gladiator's prowess" || sk_k == "bloodied blade" {
+            return true
+        }
+    }
+    false
+}
+
+pub fn state_has_bleed_source(
+    world: sebbuild.poe_sim.WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    let has_blood_stance = state_has_blood_stance_source(state)
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        // Priority-1 Herald_of_Ash.txt:51-59,213-217: overkill Ignite only, never inflicts Bleeding.
+        if sk_k == "herald of ash" { continue }
+        // Priority-1 Perforate.txt, Bloodied_Blade.txt, Gladiators_Prowess.txt.
+        // Cyclone.txt: Blood-Enhanced wave inflicts Bleeding ONLY from Blood Stance / Blood Ground.
+        // Worldcutter.txt: Blood-Enhanced creates Blood Ground (non-ailment DoT), NOT Bleeding.
+        // Blood_of_the_Arena.txt:45-48,273-276: Physical Hits cause Blood Loss, NOT Bleeding.
+        if sk_k == "perforate" || sk_k == "bloodied blade" || sk_k == "gladiator's prowess" {
+            return true
+        }
+        if sk_k == "cyclone" && has_blood_stance {
+            return true
+        }
+        for sup_name in eq.supports.view_of() {
+            let supk = sebbuild.poe_types.norm_key(sup_name)
+            if is_bleed_chance_support_key_opt(supk) {
+                return true
+            }
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    if su < world.gems.support_mech.len() && world.gems.support_mech[su].bleed_chance_pct > 0.0 {
+                        return true
+                    }
+                    if su < world.gems.supports.len() {
+                        for sd in world.gems.supports[su].stat_deltas.view_of() {
+                            if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                                || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                                && sd.val > 0.0
+                            {
+                                return true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        for gd in it.global_stats.view_of() {
+            if (gd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                || gd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                && gd.val > 0.0
+            {
+                return true
+            }
+        }
+        for aff in it.affixes.view_of() {
+            for sd in aff.stats.view_of() {
+                if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                    || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                    && sd.val > 0.0
+                {
+                    return true
+                }
+            }
+            if line_grants_bleed_source(aff.text) {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_bleed_source(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_bleed_source(imp) {
+                return true
+            }
+        }
+        for cimp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_bleed_source(cimp) {
+                return true
+            }
+        }
+        if it.anoint_node > 0i32 && node_grants_bleed_source(world, it.anoint_node) {
+            return true
+        }
+    }
+    for jw in state.jewels.view_of() {
+        for sd in jw.stats.view_of() {
+            if (sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE
+                || sd.id == sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+                && sd.val > 0.0
+            {
+                return true
+            }
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    for nid in state.asc_nodes.view_of() {
+        if node_grants_bleed_source(world, nid) { return true }
+    }
+    false
+}
+
+priv fn resolve_asc_id_opt(world: sebbuild.poe_sim.WorldContext, asc_name: str) -> str {
+    let target = sebbuild.poe_types.norm_key(asc_name)
+    if target.is_empty() {
+        return ""
+    }
+    for cls in world.raw_tree.classes.view_of() {
+        for ad in cls.ascendancies.view_of() {
+            if sebbuild.poe_types.norm_key(ad.name) == target || sebbuild.poe_types.norm_key(ad.id) == target {
+                return ad.id.clone()
+            }
+        }
+    }
+    ""
+}
+
+pub fn clear_timeless_radius_from_dead_mask(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    state: sebbuild.poe_types.BuildState,
+    dead_mask: sebbuild.poe_types.BitSet88,
+) -> sebbuild.poe_types.BitSet88 {
+    let has_tl = for jw in state.jewels.view_of() {
+        if jw.kind == .UndyingHate || jw.kind == .HeroicTragedy {
+            break true
+        }
+    } else {
+        false
+    }
+    if !has_tl {
+        return dead_mask.clone()
+    }
+    let out = dead_mask.clone()
+    let empty_bs = sebbuild.poe_types.BitSet88.empty()
+    let asc_id = resolve_asc_id_opt(world, state.ascendancy)
+    for jw in state.jewels.view_of() {
+        if jw.kind != .UndyingHate && jw.kind != .HeroicTragedy {
+            continue
+        }
+        let rad = world.jewel_geom.conquered_very_large_mask(
+            jw.socket_nid, asc_id, empty_bs, false, empty_bs,
+        )
+        let rad_idxs = sebbuild.poe_types.BitSet88.to_indices(rad)
+        for gidx in rad_idxs.view_of() {
+            let gu = gidx.to_u64()
+            if gu < world.jewel_geom.idx_to_raw.len() {
+                let raw_id = world.jewel_geom.idx_to_raw[gu]
+                match bundle.raw_id_to_idx.lookup(raw_id) {
+                    .Some(bidx) => {
+                        if bidx >= 0i32 && bidx.to_u64() < sebbuild.poe_types.MAX_NODES {
+                            sebbuild.poe_types.BitSet88.clear(mut out, bidx.to_u64())
+                        }
+                    },
+                    .None => (),
+                }
+            }
+        }
+    }
+    out
+}
+
 pub fn build_dead_arch_flags_for_state(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -2989,6 +3414,9 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
     flags.has_lightning_offense = state_has_lightning_offense(world, state)
     flags.has_mana_leech_source = state_has_mana_leech_source(world, state)
+    flags.has_power_charge = state_has_power_charge_gen(state)
+    flags.has_endurance_charge = state_has_endurance_charge_gen(state)
+    flags.has_bleed_source = state_has_bleed_source(world, state)
     let has_ready_stance_src = for eq_rs in state.skills.view_of() {
         if !eq_rs.enabled { continue }
         let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
@@ -3233,6 +3661,8 @@ pub fn build_dead_arch_flags(
     let classes = spec.allowed_weapon_classes.clone()
     flags.has_frenzy_gen = state_has_frenzy_gen(state)
     flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
+    flags.has_power_charge = state_has_power_charge_gen(state)
+    flags.has_endurance_charge = state_has_endurance_charge_gen(state)
     sebbuild.poe_opt_tree_rules.apply_weapon_classes_to_flags(
         mut flags, classes.view_of(), spec.dual_wield_allowed, false, false,
     )
