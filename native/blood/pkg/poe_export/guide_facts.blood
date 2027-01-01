@@ -63,8 +63,9 @@ priv fn press_loss(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.Si
         if after > before { return 1.0 }
     }
     let ehp = lost_share(was.sim_ehp_min, now.sim_ehp_min)
-    if boss { return std.f64.max(ehp, lost_share(was.boss_dps, now.boss_dps)) }
-    std.f64.max(ehp, std.f64.max(lost_share(was.clear_dps, now.clear_dps), lost_share(was.exp_clear_dps, now.exp_clear_dps)))
+    // Expedition damage can jump by over 10% from a tiny change, so Expedition
+    // only counts above, where a fight runs out of Mana or Life.
+    std.f64.max(ehp, if boss { lost_share(was.boss_dps, now.boss_dps) } else { lost_share(was.clear_dps, now.clear_dps) })
 }
 
 // Only lines that can pay for skills are tried, so an export stays quick.
@@ -162,7 +163,7 @@ fn measure_guide_facts(
         let now = scored(world, spec, stage, less)
         let loss = std.f64.max(press_loss(was, now, true), press_loss(was, now, false))
         // EHP alone does not decide whether the new skills work.
-        let hit = std.f64.max(lost_share(was.boss_dps, now.boss_dps), std.f64.max(lost_share(was.clear_dps, now.clear_dps), lost_share(was.exp_clear_dps, now.exp_clear_dps)))
+        let hit = std.f64.max(lost_share(was.boss_dps, now.boss_dps), lost_share(was.clear_dps, now.clear_dps))
         if hit >= OWN_FIRST || (loss >= 1.0 && hit > 0.0) { found.push((hit, at)) }
     }
     while !found.is_empty() && out.own_first.len() < 6u64 {

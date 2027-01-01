@@ -4316,3 +4316,18 @@ test "Keep names an item line only when a stage cannot pay without it" {
         assert keep_row(GuideFacts {}, .En, dict).is_empty()
     }
 }
+
+test "Expedition decides about a press only by running out of Mana or Life" {
+    let was = make_stub_stage_result(8i32, "Mid", .Mid).sim
+    was.boss_dps = 100.0
+    was.clear_dps = 100.0
+    was.exp_clear_dps = 100.0
+    let now = was.clone()
+    now.exp_clear_dps = 80.0
+    assert press_loss(was, now, false) < WEAK_PRESS && press_loss(was, now, true) < WEAK_PRESS
+    now.exp_timeline.oom_events = 1i32
+    assert press_loss(was, now, false) == 1.0 && press_loss(was, now, true) < WEAK_PRESS
+    now = was.clone()
+    now.clear_dps = 95.0
+    assert press_loss(was, now, false) >= WEAK_PRESS
+}
