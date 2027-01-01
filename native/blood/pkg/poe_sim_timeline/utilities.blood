@@ -1169,6 +1169,163 @@ priv fn record_manual_use(mut st: TimelineState, bit: u64) {
     st.manual_seen = st.manual_seen | bit
 }
 
+priv fn reserve_shroud_for_travel(cfg: TimelineConfig) -> bool {
+    cfg.replay.goal() > 0i32 && cfg.replay.ambush_reach_m > 0.0
+}
+
+priv fn try_shroud(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, travel: bool) -> bool {
+    let t = st.t
+    let is_boss = st.scenario.is_boss()
+    // Shroud (spawns Shade, hits & Blinds, Ambush pending, Darkness gain strictly with Conceal).
+    // Supports Second Wind extra cooldown uses via `shroud_max_charges` (`Second_Wind_I.txt:75`).
+    let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
+    let sh_ready: bool = if !st.util.has_shroud || st.util.eclipse_active {
+        false
+    } else if sh_max_c > 1i32 {
+        if st.shroud_charges < 0i32 {
+            st.shroud_charges = sh_max_c
+            st.shroud_recharge_t = 0.0
+        } else if st.shroud_charges < sh_max_c && t >= st.shroud_recharge_t - 1e-9 {
+            if st.shroud_recharge_t <= 0.0 {
+                st.shroud_charges = sh_max_c
+                st.shroud_recharge_t = 0.0
+            } else {
+                let sh_cd_r: f64 = std.f64.max(1e-6, st.util.shroud_cd_s)
+                while st.shroud_charges < sh_max_c && t >= st.shroud_recharge_t - 1e-9 {
+                    st.shroud_charges = st.shroud_charges + 1i32
+                    st.shroud_recharge_t = st.shroud_recharge_t + sh_cd_r
+                }
+                if st.shroud_charges >= sh_max_c {
+                    st.shroud_recharge_t = 0.0
+                }
+            }
+        }
+        st.shroud_charges > 0i32
+    } else {
+        t >= st.util.next_shroud_t - 1e-9
+    }
+    if sh_ready
+        && session.try_mana_cost(t, st.util.shroud_mana, false)
+    {
+        let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false, .Other, st.util.shroud_atziri_loss_pct)
+        // Shroud is a Travel skill: resets Stoicism & Dauntless stationary timers.
+        st.stoicism_s = 0.0
+        st.stoicism_t = 0.0
+        st.stationary_s = 0.0
+        record_manual_use(mut st, ACT_SHROUD)
+        st.activated_mask = st.activated_mask | ACT_SHROUD
+        // Shroud.txt:47–59,72–82. The Shade and its hit are at the
+        // departure point. No surviving targets or Shade overlap at arrival.
+        if !travel {
+            spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, st.util.shroud_explosion_dmg)
+            // Shroud hits & Blinds targets within 2.5m and Blinds Unique enemies within 8m (`Shroud.txt:72`).
+            let sh_dmg: f64 = std.f64.max(0.0, st.util.shroud_hit_dmg)
+            let sh_pre_phys: f64 = std.f64.max(0.0, st.util.shroud_phys_pre_mit_dmg)
+            let sh_phys_hit: f64 = if st.util.shroud_phys_hit_dmg > 0.0 {
+                std.f64.min(sh_dmg, st.util.shroud_phys_hit_dmg)
+            } else if sh_pre_phys > 0.0 {
+                std.f64.min(sh_dmg, sh_pre_phys)
+            } else {
+                0.0
+            }
+            let sh_ev = sebbuild.combat_sim.AilmentEventC {
+                kind: sebbuild.combat_sim.AIL_EV_SHROUD_CAST,
+                n_hits: 1i32,
+                flags: sebbuild.combat_sim.FLAG_SHROUD_HITS | sebbuild.combat_sim.FLAG_SHROUD_BLIND,
+                source_skill_id: 0i32,
+                t: st.t,
+                total_dmg: sh_dmg,
+                cold_dmg: 0.0,
+                fire_dmg: 0.0,
+                light_dmg: 0.0,
+                phys_pre_mit_dmg: sh_pre_phys,
+                p_hit_crit: 0.0,
+                bleed_chance_override: 0.0,
+                ignite_dur_override: 0.0,
+            }
+            let _ = session.shroud_cast(sh_ev)
+            if sh_pre_phys > 0.0 && cfg.session_cfg.ail_cfg.bleed_chance > 0.0 {
+                let sh_bl_dur: f64 = 8.0 * std.f64.max(0.1, cfg.session_cfg.ail_cfg.bleed_dur_mult)
+                    / std.f64.max(0.1, cfg.session_cfg.ail_cfg.bleed_faster_mult)
+                st.bleed_until = std.f64.max(st.bleed_until, st.t + sh_bl_dur)
+            }
+            let sh_blind_dur: f64 = if st.util.shroud_blind_dur_s > 0.0 {
+                st.util.shroud_blind_dur_s
+            } else if cfg.session_cfg.ail_cfg.blind_dur > 0.0 {
+                cfg.session_cfg.ail_cfg.blind_dur
+            } else {
+                4.0
+            }
+            st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, st.t + sh_blind_dur)
+            if sh_dmg > 0.0 {
+                st.total_direct_dmg = st.total_direct_dmg + sh_dmg
+                deplete_weakness(mut st, sh_dmg)
+                // R26 Code 2 #2 (`Shroud.txt:62-65`, `Keywords.txt:710-733`):
+                // Shroud is a player Melee attack hit; Physical (1.5x) and Melee (1.5x) Heavy Stun bonuses multiply.
+                let sh_non_phys: f64 = std.f64.max(0.0, sh_dmg - sh_phys_hit)
+                let sh_hs_gain: f64 = (sh_phys_hit * 1.5 + sh_non_phys) * 1.5
+                    * std.f64.max(0.0, st.util.shroud_stun_buildup_mult)
+                if sh_hs_gain > 0.0 {
+                    let _ = apply_heavy_stun_buildup(mut st, cfg, st.t, sh_hs_gain)
+                }
+                // R26 Code 2 #1 (`Shroud.txt:449-450`, 1.0.0C): Shroud CAN kill enemies in Clear & Expedition,
+                // and killing with Shroud must NOT reset Shroud's own cooldown.
+                if !is_boss {
+                    step_herald_effects_session(
+                        mut st,
+                        cfg,
+                        mut session,
+                        sh_dmg,
+                        sh_dmg,
+                        0.0,
+                        0.0,
+                        1i32,
+                        0.0,
+                        HeraldStepFlags {
+                            can_gain_frenzy: true,
+                            can_inflict_decay: cfg.heralds.has_hoc,
+                            can_trigger_hoa: true,
+                            no_dot: true,
+                            strike_esc_step: 0.0,
+                            strike_count: 0i32,
+                            hit_chance: 1.0,
+                            phys_hit_dmg: sh_phys_hit,
+                            ledger_t: st.t,
+                            suppress_shroud_cd_reset: true,
+                        },
+                    )
+                }
+            }
+        }
+        st.util.ambush_pending = true
+        if st.util.shroud_has_conceal {
+            let cur_d: f64 = st.darkness_cur
+            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 10.0)
+            gain_darkness(mut st, cfg, new_d - cur_d)
+            if st.util.has_eclipse {
+                if new_d > cur_d { st.last_eclipse_glory_t = st.t }
+                st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
+            }
+        }
+        st.util.shroud_ambush_more_pct = std.f64.max(0.0, st.darkness_cur) * 2.0
+        if sh_max_c > 1i32 {
+            let was_full: bool = st.shroud_charges >= sh_max_c
+            st.shroud_charges = std.num.max(0i32, st.shroud_charges - 1i32)
+            if was_full || st.shroud_recharge_t <= 0.0 {
+                st.shroud_recharge_t = st.t + st.util.shroud_cd_s
+            }
+            st.util.next_shroud_t = if st.shroud_charges > 0i32 { st.t } else { st.shroud_recharge_t }
+        } else {
+            st.util.next_shroud_t = st.t + st.util.shroud_cd_s
+        }
+        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.shroud_life_rec_pct_per_sec_cd, st.util.shroud_cd_s)
+        return true
+    }
+
+    false
+}
+
 /// Execute one ready opener/utility cast directly on an owned `CombatSession`.
 /// Returns `true` if a utility cast consumed this step.
 pub fn step_utility_casts_session(
@@ -1516,148 +1673,9 @@ pub fn step_utility_casts_session(
         return true
     }
 
-    // 5. Shroud (spawns Shade, hits & Blinds, Ambush pending, Darkness gain strictly with Conceal).
-    // Supports Second Wind extra cooldown uses via `shroud_max_charges` (`Second_Wind_I.txt:75`).
-    let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
-    let sh_ready: bool = if !st.util.has_shroud || st.util.eclipse_active {
-        false
-    } else if sh_max_c > 1i32 {
-        if st.shroud_charges < 0i32 {
-            st.shroud_charges = sh_max_c
-            st.shroud_recharge_t = 0.0
-        } else if st.shroud_charges < sh_max_c && t >= st.shroud_recharge_t - 1e-9 {
-            if st.shroud_recharge_t <= 0.0 {
-                st.shroud_charges = sh_max_c
-                st.shroud_recharge_t = 0.0
-            } else {
-                let sh_cd_r: f64 = std.f64.max(1e-6, st.util.shroud_cd_s)
-                while st.shroud_charges < sh_max_c && t >= st.shroud_recharge_t - 1e-9 {
-                    st.shroud_charges = st.shroud_charges + 1i32
-                    st.shroud_recharge_t = st.shroud_recharge_t + sh_cd_r
-                }
-                if st.shroud_charges >= sh_max_c {
-                    st.shroud_recharge_t = 0.0
-                }
-            }
-        }
-        st.shroud_charges > 0i32
-    } else {
-        t >= st.util.next_shroud_t - 1e-9
-    }
-    if sh_ready
-        && session.try_mana_cost(t, st.util.shroud_mana, false)
-    {
-        let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
-        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false, .Other, st.util.shroud_atziri_loss_pct)
-        // Shroud is a Travel skill: resets Stoicism & Dauntless stationary timers.
-        st.stoicism_s = 0.0
-        st.stoicism_t = 0.0
-        st.stationary_s = 0.0
-        record_manual_use(mut st, ACT_SHROUD)
-        st.activated_mask = st.activated_mask | ACT_SHROUD
-        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, st.util.shroud_explosion_dmg)
-        // Shroud hits & Blinds targets within 2.5m and Blinds Unique enemies within 8m (`Shroud.txt:72`).
-        let sh_dmg: f64 = std.f64.max(0.0, st.util.shroud_hit_dmg)
-        let sh_pre_phys: f64 = std.f64.max(0.0, st.util.shroud_phys_pre_mit_dmg)
-        let sh_phys_hit: f64 = if st.util.shroud_phys_hit_dmg > 0.0 {
-            std.f64.min(sh_dmg, st.util.shroud_phys_hit_dmg)
-        } else if sh_pre_phys > 0.0 {
-            std.f64.min(sh_dmg, sh_pre_phys)
-        } else {
-            0.0
-        }
-        let sh_ev = sebbuild.combat_sim.AilmentEventC {
-            kind: sebbuild.combat_sim.AIL_EV_SHROUD_CAST,
-            n_hits: 1i32,
-            flags: sebbuild.combat_sim.FLAG_SHROUD_HITS | sebbuild.combat_sim.FLAG_SHROUD_BLIND,
-            source_skill_id: 0i32,
-            t: st.t,
-            total_dmg: sh_dmg,
-            cold_dmg: 0.0,
-            fire_dmg: 0.0,
-            light_dmg: 0.0,
-            phys_pre_mit_dmg: sh_pre_phys,
-            p_hit_crit: 0.0,
-            bleed_chance_override: 0.0,
-            ignite_dur_override: 0.0,
-        }
-        let _ = session.shroud_cast(sh_ev)
-        if sh_pre_phys > 0.0 && cfg.session_cfg.ail_cfg.bleed_chance > 0.0 {
-            let sh_bl_dur: f64 = 8.0 * std.f64.max(0.1, cfg.session_cfg.ail_cfg.bleed_dur_mult)
-                / std.f64.max(0.1, cfg.session_cfg.ail_cfg.bleed_faster_mult)
-            st.bleed_until = std.f64.max(st.bleed_until, st.t + sh_bl_dur)
-        }
-        let sh_blind_dur: f64 = if st.util.shroud_blind_dur_s > 0.0 {
-            st.util.shroud_blind_dur_s
-        } else if cfg.session_cfg.ail_cfg.blind_dur > 0.0 {
-            cfg.session_cfg.ail_cfg.blind_dur
-        } else {
-            4.0
-        }
-        st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, st.t + sh_blind_dur)
-        if sh_dmg > 0.0 {
-            st.total_direct_dmg = st.total_direct_dmg + sh_dmg
-            deplete_weakness(mut st, sh_dmg)
-            // R26 Code 2 #2 (`Shroud.txt:62-65`, `Keywords.txt:710-733`):
-            // Shroud is a player Melee attack hit; Physical (1.5x) and Melee (1.5x) Heavy Stun bonuses multiply.
-            let sh_non_phys: f64 = std.f64.max(0.0, sh_dmg - sh_phys_hit)
-            let sh_hs_gain: f64 = (sh_phys_hit * 1.5 + sh_non_phys) * 1.5
-                * std.f64.max(0.0, st.util.shroud_stun_buildup_mult)
-            if sh_hs_gain > 0.0 {
-                let _ = apply_heavy_stun_buildup(mut st, cfg, st.t, sh_hs_gain)
-            }
-            // R26 Code 2 #1 (`Shroud.txt:449-450`, 1.0.0C): Shroud CAN kill enemies in Clear & Expedition,
-            // and killing with Shroud must NOT reset Shroud's own cooldown.
-            if !is_boss {
-                step_herald_effects_session(
-                    mut st,
-                    cfg,
-                    mut session,
-                    sh_dmg,
-                    sh_dmg,
-                    0.0,
-                    0.0,
-                    1i32,
-                    0.0,
-                    HeraldStepFlags {
-                        can_gain_frenzy: true,
-                        can_inflict_decay: cfg.heralds.has_hoc,
-                        can_trigger_hoa: true,
-                        no_dot: true,
-                        strike_esc_step: 0.0,
-                        strike_count: 0i32,
-                        hit_chance: 1.0,
-                        phys_hit_dmg: sh_phys_hit,
-                        ledger_t: st.t,
-                        suppress_shroud_cd_reset: true,
-                    },
-                )
-            }
-        }
-        st.util.ambush_pending = true
-        if st.util.shroud_has_conceal {
-            let cur_d: f64 = st.darkness_cur
-            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 10.0)
-            gain_darkness(mut st, cfg, new_d - cur_d)
-            if st.util.has_eclipse {
-                if new_d > cur_d { st.last_eclipse_glory_t = st.t }
-                st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
-            }
-        }
-        st.util.shroud_ambush_more_pct = std.f64.max(0.0, st.darkness_cur) * 2.0
-        if sh_max_c > 1i32 {
-            let was_full: bool = st.shroud_charges >= sh_max_c
-            st.shroud_charges = std.num.max(0i32, st.shroud_charges - 1i32)
-            if was_full || st.shroud_recharge_t <= 0.0 {
-                st.shroud_recharge_t = st.t + st.util.shroud_cd_s
-            }
-            st.util.next_shroud_t = if st.shroud_charges > 0i32 { st.t } else { st.shroud_recharge_t }
-        } else {
-            st.util.next_shroud_t = st.t + st.util.shroud_cd_s
-        }
-        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.shroud_life_rec_pct_per_sec_cd, st.util.shroud_cd_s)
-        return true
-    }
+    // Dagger pack replays reserve Shroud for travel. A reset on a
+    // nearby kill makes it available, not an instruction to recast.
+    if !reserve_shroud_for_travel(cfg) && try_shroud(mut st, cfg, mut session, false) { return true }
 
     // 6. Freezing Mark.
     if st.util.has_fmark && t >= st.util.next_fmark_t - 1e-9

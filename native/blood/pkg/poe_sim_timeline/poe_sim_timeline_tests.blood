@@ -7713,3 +7713,30 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     assert pack_travel(cfg, 2i32, 1i32, false) == 0.0
     assert pack_travel(cfg, 10i32, 9i32, false) > 0.0
 }
+
+test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {
+    let cfg = make_base_cfg(.Clear, 1800.0)
+    cfg.replay.layout = .Standard
+    cfg.replay.reset = .BreakOnUse
+    cfg.replay.set_dagger_reach("blade of night", 0.0)
+    cfg.monster_base_life = 100.0
+    cfg.init_utilities.enabled = true
+    let walk = simulate_timeline(cfg, hit_clear_overkill)
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_mana = 12.0
+    cfg.init_utilities.shroud_atk_time_s = 0.75
+    cfg.init_utilities.shroud_cd_s = 3600.0
+    cfg.init_utilities.shroud_hit_dmg = 99999.0
+    let dash = simulate_timeline(cfg, hit_clear_overkill)
+    assert dash.packs_killed == 600i32 && (dash.activated_mask & ACT_AMBUSH_DASH) != 0u64
+    assert std.f64.abs(dash.mana_report.total_spent - 9000.0 - 59.0 * 12.0) < 1e-6
+    assert std.f64.abs(dash.dur_s - walk.dur_s - 59.0 * (0.75 - 0.45)) < 1e-6
+    cfg.replay.reset = .Never
+    let once = simulate_timeline(cfg, hit_clear_overkill)
+    assert std.f64.abs(once.mana_report.total_spent - 9012.0) < 1e-6
+    assert std.f64.abs(once.dur_s - walk.dur_s - 0.30) < 1e-6
+    cfg.init_utilities.shroud_mana = 99999.0
+    let skip = simulate_timeline(cfg, hit_clear_overkill)
+    assert skip.mana_report.oom_events == 0i32 && skip.dur_s == walk.dur_s
+    assert (skip.activated_mask & (ACT_SHROUD | ACT_AMBUSH_DASH)) == 0u64
+}

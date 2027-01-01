@@ -618,6 +618,26 @@ pub fn simulate_timeline_with_ctx<C>(
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
+        // Shroud.txt:21–28,47–59,83–92. Pay the action before crossing
+        // the gap. The benchmark walk represents 0.45 * 4 = 1.8m, within
+        // the 45-unit dash. Never turn excess range into future movement.
+        let travel_shroud = st.util.enabled && st.util.has_shroud && reserve_shroud_for_travel(cfg)
+        if travel_shroud && st.pack_travel_s > 0.0 && st.packs_killed % cfg.replay.size() == 0i32
+            && !st.util.ambush_pending && !st.util.eclipse_active {
+            let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+            let (life, mana) = session.current_pools()
+            let strike = hit_fn(ctx, st, st.t, true)
+            let due = st.util.shroud_mana + strike.mana_cost
+            let affordable = if cfg.session_cfg.blood_magic != 0i32 { life > due } else { mana >= session.effective_mana_cost(due) }
+            if affordable && st.pack_travel_s * 4.0 * speed <= 4.5 && st.t + std.f64.max(0.15, st.util.shroud_atk_time_s) < cfg.dur_s {
+                update_timed_resources(mut st, cfg, session)
+                if try_shroud(mut st, cfg, mut session, true) {
+                    st.pack_travel_s = 0.0
+                    st.steps_run = st.steps_run + 1i32
+                    continue
+                }
+            }
+        }
         // A Shroud kill can arm Ambush after the target transition.
         // Keep the normal gap outstanding until the paid dash. If a utility
         // consumes Ambush or Eclipse expires, the next step must still walk.
@@ -632,9 +652,12 @@ pub fn simulate_timeline_with_ctx<C>(
                 continue
             }
         }
-        if !st.util.enabled { update_timed_resources(mut st, cfg, session) }
+        // Keywords.txt:7298–7338. Break Stealth immediately with the
+        // paid attack. No intervening utility casts or cooldown recovery.
+        let strike_now = travel_shroud && st.util.ambush_pending
+        if !st.util.enabled || strike_now { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
-        if st.util.enabled && step_utility_casts_session(mut st, cfg, mut session) {
+        if st.util.enabled && !strike_now && step_utility_casts_session(mut st, cfg, mut session) {
             st.steps_run = st.steps_run + 1i32
             continue
         }

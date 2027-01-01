@@ -2439,6 +2439,24 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let out_att_21_cap = eval_step_with_ctx(ctx_att_21, tl_st0, 150.0, false)
     assert std.f64.abs(out_att_21_cap.post_phys / out_no_att.post_phys - 1.60) < 1e-4
 
+    // Blade_of_Night.txt:49–100. Ambush replaces normal dual-wield
+    // speed and applies the penalty to each contact against zero armour.
+    let blade = ctx_att_0.clone()
+    let blade_ws = ws_base.clone()
+    blade_ws.is_dual_wield = true
+    let blade_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Blade of Night") ?? 65535u16
+    blade.tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        blade_ws, world.gems.skills[blade_id.to_u64()],
+        sebbuild.poe_types.EquippedSkill { name: "Blade of Night", quality: 0i32 },
+        [], en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    blade.has_blade_of_night = true
+    let normal_blade = eval_step_with_ctx(blade, tl_st0, 1.0, false)
+    let ambush_blade = eval_step_with_ctx(blade, tl_st0, 1.0, true)
+    assert normal_blade.n_hits == 1i32 && ambush_blade.n_hits == 2i32
+    assert std.f64.abs(ambush_blade.post_phys / normal_blade.post_phys - 0.65) < 1e-6
+    assert std.f64.abs(ambush_blade.attack_time_s / normal_blade.attack_time_s - 1.30 / 1.40) < 1e-6
+
     let impaled = tl_st0.clone()
     sebbuild.poe_sim_timeline.store_impales(mut impaled, 40.0, 2i32, 1.0)
     let normal_extract = eval_step_with_ctx(ctx_att_0, impaled, 1.0, false)

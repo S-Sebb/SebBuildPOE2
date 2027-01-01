@@ -5822,6 +5822,7 @@ pub struct StepCtx {
     pub has_into_the_breach: bool,
     pub has_volatility: bool,
     pub has_shadow_assault: bool,
+    pub has_blade_of_night: bool = false,
     pub sa_shade_rat: f64,
     pub sa_shade_limit: i32,
     pub sa_double_final: bool,
@@ -6074,8 +6075,18 @@ priv fn eval_step_with_ctx(
     let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
         std.num.min(st.impales_len, 1i32 + uses.extra_extract)
     } else { 0i32 }
-    let hb = if enraged || accelerated || combo > 0i32 || uses.rising_tempest {
+    // Blade_of_Night.txt:49–100,486–492. Ambushing replaces the
+    // normal strike speed. Resolve both reduced hits before mitigation.
+    let blade_ambush = ctx.has_blade_of_night && dyn_st.is_ambush
+    let hb = if blade_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest {
         let boosted = ctx.tpl.clone()
+        if blade_ambush {
+            boosted.base_more_as = boosted.base_more_as * 1.40
+            if boosted.is_dual_wield {
+                boosted.dw_as_mult = 1.0
+                boosted.base_global_more = boosted.base_global_more * 0.65
+            }
+        }
         if combo > 0i32 {
             boosted.base_global_more = boosted.base_global_more * (1.0 + uses.culmination_pct.to_f64() * combo.to_f64() / 100.0)
         }
@@ -6099,7 +6110,7 @@ priv fn eval_step_with_ctx(
 
     // Shadow Assault combo/shades & Crescendo `double_final` are now computed natively
     // by `poe_sim_timeline/driver.blood` via `tl_cfg.sa_enabled` / `tl_cfg.sa_double_final`.
-    let n_hits: i32 = 1i32
+    let n_hits: i32 = if blade_ambush && ctx.tpl.is_dual_wield { 2i32 } else { 1i32 }
     let seq_strikes: i32 = if ctx.has_shadow_assault { 2i32 } else { 1i32 }
     // Worldcutter Blood Ground / Sandstorm are modeled as real timeline secondary events
     // via `UtilitySkillState.wc_blood_ground_dps` / `wc_sandstorm_hit_dmg` (no flat 1.25x hack).
@@ -7642,6 +7653,7 @@ priv fn run_template_timeline_impl(
         has_into_the_breach: rflags.has_into_the_breach,
         has_volatility: rflags.has_volatility,
         has_shadow_assault: has_shadow_assault,
+        has_blade_of_night: has_blade_of_night,
         sa_shade_rat: sa_shade_rat,
         sa_shade_limit: sa_shade_limit,
         sa_double_final: sup_meta.double_final,
