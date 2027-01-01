@@ -8054,6 +8054,7 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     let cases = sustain_cases("chayula_dagger")
     let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let scores = LayoutScores {}
+    tl.frenzy_wait_s = 0.25
     tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOB
     tl.manual_seen = 32u64
     tl.manual_repeated = 32u64
@@ -8061,6 +8062,7 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
         if c.replay.is_wave() || c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { scores.observe(c, tl) }
     }
     assert scores.clear_mask == 0u64 && scores.manual_repeated == 0u64
+    assert scores.ordinary_duration_s == 0.0 && scores.frenzy_wait_s == 0.0
     assert scores.wave_mask == sebbuild.poe_sim_timeline.ACT_HOB
     tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOI
     tl.manual_repeated = 0u64
@@ -8073,6 +8075,7 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     tl.manual_repeated = 1u64 << 56u64
     tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOB
     scores.observe(maa[3u64], tl)
+    assert scores.ordinary_duration_s == 2.0 * tl.duration_s && scores.frenzy_wait_s == 0.5
     assert scores.clear_mask == sebbuild.poe_sim_timeline.ACT_HOI && scores.rare_mask == sebbuild.poe_sim_timeline.ACT_HOB
     assert scores.manual_repeated == ((1u64 << 56u64) | 32u64) && scores.peak_manual_utilities == 1i32
 }

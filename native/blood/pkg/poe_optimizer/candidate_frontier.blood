@@ -179,9 +179,24 @@ fn benchmark_finalists(
     if winner < eligible.len() {
         current = pool.states[winner].clone()
         score = trials[eligible[winner]].clone()
-        pool.qualified = rank == 2i32
+        pool.qualified = rank >= 2i32
     }
     pool
+}
+
+// Comfort preference only after the three damage floors and stage gates.
+// Compare the sum of real ordinary wait intervals to their own durations.
+fn frenzy_starved(r: sebbuild.poe_types.SimResult) -> bool {
+    let t = r.clear_timeline
+    t.ordinary_duration_s > 0.0 && 2.0 * t.frenzy_wait_s >= t.ordinary_duration_s
+}
+
+fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.poe_types.DamageBenchmark,
+    st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> i32 {
+    if !reference.accepts(r) { return 0i32 }
+    if !stage_gates_met(st, r, stage) { return 1i32 }
+    if frenzy_starved(r) { 2i32 } else { 3i32 }
 }
 
 fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
@@ -191,8 +206,7 @@ fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.
     let rank = -1i32
     for j in 0u64..pool.keys.len() {
         let r = pool.measured[j]
-        let priority = if !pool.benchmark.accepts(r) { 0i32 }
-            else if !stage_gates_met(pool.states[j], r, stage) { 1i32 } else { 2i32 }
+        let priority = measured_priority(stage, pool.benchmark, pool.states[j], r)
         if priority > rank || (priority == rank && best_legal_should_take_with_margin(world, spec, stage,
             pool.states[j], r, pool.states[winner], pool.measured[winner], 1e-7)) {
             winner = j
@@ -213,8 +227,7 @@ fn reselect_measured(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_ty
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
     if key == pool.keys[winner] { return false }
     if pool.keys.contains(key) {
-        let current = if !pool.benchmark.accepts(score) { 0i32 }
-            else if !stage_gates_met(st, score, stage) { 1i32 } else { 2i32 }
+        let current = measured_priority(stage, pool.benchmark, st, score)
         if current == rank && !best_legal_should_take_with_margin(world, spec, stage,
             pool.states[winner], pool.measured[winner], st, score, 1e-7) { return false }
     }
@@ -438,5 +451,8 @@ fn measured_progress(
     let a = std.num.min(stage.min_fun_criteria, base.fun_criteria_met)
     let b = std.num.min(stage.min_fun_criteria, trial.fun_criteria_met)
     if a != b { return b > a }
+    if a == stage.min_fun_criteria && reference.accepts(base) && frenzy_starved(base) != frenzy_starved(trial) {
+        return !frenzy_starved(trial)
+    }
     trial.objective + 1e-7 >= base.objective
 }

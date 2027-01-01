@@ -54,6 +54,8 @@ pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport
 // are sustain sensitivities only, never extra observations in the score.
 @derive(Copy)
 pub struct LayoutScores {
+    pub ordinary_duration_s: f64 = 0.0,
+    pub frenzy_wait_s: f64 = 0.0,
     pub clear: f64 = 0.0,
     pub wave: f64 = 0.0,
     pub clear_mask: u64 = 0u64,
@@ -74,7 +76,11 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
     // Keep all inputs for guides. Separate encounters do not require
     // pressing their combined set of buttons in one rotation.
     if c.replay.layout == .ToughRare { m.rare_mask = tl.activated_mask }
-    else { m.clear_mask = m.clear_mask | tl.activated_mask }
+    else {
+        m.clear_mask = m.clear_mask | tl.activated_mask
+        m.ordinary_duration_s += tl.duration_s
+        m.frenzy_wait_s += tl.frenzy_wait_s
+    }
     m.peak_manual_utilities = std.num.max(m.peak_manual_utilities, sebbuild.poe_types.popcount_u64(tl.manual_repeated).to_i32())
     m.manual_seen = m.manual_seen | tl.manual_seen
     m.manual_repeated = m.manual_repeated | tl.manual_repeated
