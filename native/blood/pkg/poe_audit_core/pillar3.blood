@@ -11,6 +11,11 @@ pub fn audit_pillar_3_playfeel(
     let sim = sr.sim
     let sname = sr.stage_name
 
+    if ctx.forbidden_travel_flips > 0i32 {
+        push_finding(mut findings, 3i32, .Critical, sname, "TRAVEL_ATTRIBUTE_FLIP",
+            "Changed ${ctx.forbidden_travel_flips} retained travel attributes (limit 0)")
+    }
+
     // 3.1 Boss, Clear and Expedition sustain
     if sim.exp_timeline.oom_events > 0i32 {
         push_finding(mut findings, 3i32, .High, sname, "FAILED_CASTS", "Expedition timeline suffered ${sim.exp_timeline.oom_events} OOM/failed cast event(s)")

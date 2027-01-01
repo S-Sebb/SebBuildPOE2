@@ -9597,6 +9597,7 @@ fn build_stage_contexts_with_opts(
 
         let dead_leaves = 0i32
         let respec_from_prev = sr.respec_from_prev
+        let forbidden_flips = 0i32
         if res.has_tree {
             let all_raw = Vec.new<i32>()
             for nid in st.shared_nodes { all_raw.push(nid) }
@@ -9606,6 +9607,8 @@ fn build_stage_contexts_with_opts(
             let leaves = sebbuild.poe_validators.audit_dead_leaves(class_csr, alloc_bs, true)
             dead_leaves = leaves.len().to_i32()
 
+        }
+        if res.has_tree || sebbuild.poe_validators.locks_retained_travel(spec.build_id, sr.stage_num) {
             // Audit B #6: unified canonical-ID respec calculation via measure_stage_respec_with_map
             // (excluding free Manifold Master Weapon Mastery sub-choices hydrated by W25A-04).
             match prev_sr_opt {
@@ -9615,6 +9618,9 @@ fn build_stage_contexts_with_opts(
                     let rep = sebbuild.poe_validators.measure_stage_respec_with_map(
                         prev_for_respec, cur_for_respec, res.topology.raw_id_to_idx,
                     )
+                    if sebbuild.poe_validators.locks_retained_travel(spec.build_id, sr.stage_num) {
+                        forbidden_flips = rep.travel_flip_count
+                    }
                     if rep.respec_points > respec_from_prev {
                         respec_from_prev = rep.respec_points
                     }
@@ -9926,6 +9932,7 @@ fn build_stage_contexts_with_opts(
             has_must_be_both_ws_violation: must_both_viol,
             must_be_both_ws_skill: must_both_sk,
             support_meta: sup_meta,
+            forbidden_travel_flips: forbidden_flips,
             respec_points_from_prev: respec_from_prev,
             has_campaign_asc_regression: camp_asc_reg,
             clear_uses_concentrated_area: clear_conc,

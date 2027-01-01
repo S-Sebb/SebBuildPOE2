@@ -3832,6 +3832,27 @@ test "W24C-02: reconcile_travel_attrs_for_world_with_prev strictly enforces max_
         )
         assert !changed && fixed.travel_attrs == prev_st.travel_attrs
 
+        // A positive refund budget permits removals but cannot pay for retained
+        // attribute changes through Monk Mid, or at any MAA transition.
+        let budgeted = mid.clone()
+        budgeted.max_respec_from_prev = .Some(10i32)
+        assert respec_exceeded_with_csr(.Some(prev_res.clone()), budgeted, flipped, bundle.csr)
+        assert respec_exceeded(.Some(prev_res.clone()), budgeted, flipped)
+        let (locked, repaired) = reconcile_travel_attrs_for_world_with_prev(
+            world, bundle.csr, spec, budgeted, .Some(prev_res.clone()), flipped,
+        )
+        assert repaired && locked.travel_attrs == prev_st.travel_attrs
+        let removed = flipped.clone()
+        removed.shared_nodes = []
+        assert !respec_exceeded_with_csr(.Some(prev_res.clone()), budgeted, removed, bundle.csr)
+        let late = spec.stages[8u64].clone()
+        assert !respec_exceeded_with_csr(.Some(prev_res.clone()), late, flipped, bundle.csr)
+        let sword = prev_res.clone()
+        sword.state.build_id = "maa_sword"
+        let sword_next = flipped.clone()
+        sword_next.build_id = "maa_sword"
+        assert respec_exceeded_with_csr(.Some(sword), late, sword_next, bundle.csr)
+
         // With missing travel_attrs (missing_any == true), reconcile must STILL preserve respec limit.
         let missing_st = clone_build_state(prev_st)
         missing_st.travel_attrs = []

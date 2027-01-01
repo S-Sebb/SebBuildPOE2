@@ -7,6 +7,12 @@ namespace sebbuild.poe_validators
 // 1. Stage budgets & canonical respec policy
 // ---------------------------------------------------------------------------
 
+// BUILD_PRINCIPLES §2.6. A respec allowance still permits point removals
+// and set transfers. It does not buy changes to retained travel attributes.
+pub fn locks_retained_travel(build_id: str, destination: i32) -> bool {
+    destination > 1i32 && (build_id == "maa_sword" || (build_id == "chayula_dagger" && destination <= 8i32))
+}
+
 /// PoE2 1.0 endgame passive budgets (0 Expedition Boons, 24 campaign quest passives + bonus_asc_passives).
 pub fn stage_passive_budget(tier: sebbuild.poe_types.StageTier, bonus_asc_passives: i32) -> i32 {
     let base = match tier {

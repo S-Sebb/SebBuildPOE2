@@ -879,6 +879,48 @@ pub fn total_stage_respec(
     combined.len().to_i32() + extra
 }
 
+pub fn allocated_travel_attrs(prev: sebbuild.poe_types.BuildState) -> Vec<(i32, sebbuild.poe_types.TravelAttr)> {
+    let attrs = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    for pair in prev.travel_attrs.view_of() {
+        let nid = pair.0
+        if prev.shared_nodes.contains(nid) || prev.ws1_nodes.contains(nid)
+            || prev.ws2_nodes.contains(nid) || prev.ws3_nodes.contains(nid)
+            || prev.disconnected_nodes.contains(nid) { attrs.push(pair) }
+    }
+    attrs
+}
+
+// Apply the predecessor only on travel nodes present in both allocations.
+// Never restore a removed point or constrain a newly allocated attribute.
+pub fn seed_retained_travel(
+    prev: sebbuild.poe_types.BuildState,
+    nodes: [TravelNodeOwner],
+    mut state: sebbuild.poe_types.BuildState,
+) -> bool {
+    let changed = false
+    for tn in nodes {
+        let .Some(attr) = lookup_prev_attr(prev.travel_attrs.view_of(), tn.nid) else { continue }
+        if !prev.shared_nodes.contains(tn.nid) && !prev.ws1_nodes.contains(tn.nid)
+            && !prev.ws2_nodes.contains(tn.nid) && !prev.ws3_nodes.contains(tn.nid)
+            && !prev.disconnected_nodes.contains(tn.nid) { continue }
+        let found = false
+        for i in 0u64..state.travel_attrs.len() {
+            if state.travel_attrs[i].0 != tn.nid { continue }
+            found = true
+            if state.travel_attrs[i].1 != attr {
+                state.travel_attrs[i] = (tn.nid, attr)
+                changed = true
+            }
+            break
+        }
+        if !found {
+            state.travel_attrs.push((tn.nid, attr))
+            changed = true
+        }
+    }
+    changed
+}
+
 pub fn remaining_travel_flips(
     prev_state: Option<sebbuild.poe_types.BuildState>,
     cur_state: sebbuild.poe_types.BuildState,
@@ -1720,6 +1762,11 @@ pub fn repair_stage_attributes(
     let min_fun = stage.min_fun_criteria
     let buf = attr_margin_buffer(stage)
     let cur_st = initial_state.clone()
+    let locked = sebbuild.poe_validators.locks_retained_travel(cur_st.build_id, stage.stage_num)
+    let restored = false
+    if locked && prev_state is .Some(prev) {
+        restored = seed_retained_travel(prev, travel_nodes, mut cur_st)
+    }
     let cur_ev = eval_fn(cur_st.clone())
     let has3 = has_third_set(cur_st, cur_ev.ws_stats.view_of())
     let eq_reqs = calc_eq_reqs_at_level(cur_st.items.view_of(), has3, cur_st.char_lv)
@@ -1732,10 +1779,10 @@ pub fn repair_stage_attributes(
         return RepairAttrResult {
             state: cur_st.clone(),
             eval: cur_ev.clone(),
-            travel_replanned: false,
+            travel_replanned: restored,
             tattoo_updated: false,
             rare_suffix_repaired: false,
-            changed: false,
+            changed: restored,
         }
     }
 
@@ -1744,16 +1791,16 @@ pub fn repair_stage_attributes(
         _ => false,
     }
     let rem_flips = remaining_travel_flips(prev_state, cur_st, stage.max_respec_from_prev)
-    let eff_lock = lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
+    let eff_lock = locked || lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
     let prev_tm = match prev_state {
-        .Some(p) => p.travel_attrs.clone(),
+        .Some(p) => if locked { allocated_travel_attrs(p) } else { p.travel_attrs.clone() },
         .None => Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
     }
 
-    let travel_replanned = false
+    let travel_replanned = restored
     let tattoo_updated = false
     let rare_repaired = false
-    let any_changed = false
+    let any_changed = restored
 
     // Step 0: Free travel replanning respecting respec/flip cap.
     if travel_nodes.len() > 0u64 {

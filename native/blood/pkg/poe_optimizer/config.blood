@@ -534,7 +534,13 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     }
     let seeded = clone_build_state(pruned)
     let seeded_chg = pruned_chg
-    let has_respec_limit = match (prev_opt, stage.max_respec_from_prev) {
+    let locked = sebbuild.poe_validators.locks_retained_travel(spec.build_id, stage.stage_num)
+    if locked && prev_opt is .Some(prev) {
+        if sebbuild.poe_opt_travel_gems.seed_retained_travel(prev.state, tnodes.view_of(), mut seeded) {
+            seeded_chg = true
+        }
+    }
+    let has_respec_limit = !locked && (match (prev_opt, stage.max_respec_from_prev) {
         (.Some(prev), .Some(_)) => {
             for tn in tnodes.view_of() {
                 let in_cur = for pair in seeded.travel_attrs.view_of() {
@@ -555,7 +561,7 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
             true
         },
         _ => false,
-    }
+    })
     let missing_any = for tn in tnodes.view_of() {
         let found = for pair in seeded.travel_attrs.view_of() {
             if pair.0 == tn.nid { break true }
@@ -571,6 +577,10 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     let need_margin_repair = cur_min_margin <= 0i32
     if !missing_any && !need_margin_repair {
         return (seeded, seeded_chg)
+    }
+    if locked && prev_opt is .Some(prev) {
+        let (planned, _) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, sebbuild.poe_opt_travel_gems.allocated_travel_attrs(prev.state).view_of())
+        return (planned, planned.travel_attrs != st.travel_attrs)
     }
     let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, csr, spec, stage, seeded)
     if has_respec_limit && respec_exceeded_with_csr(prev_opt, stage, rec_st, csr) {
@@ -605,6 +615,17 @@ pub fn reconcile_travel_attrs_for_world(
     stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
 ) -> (sebbuild.poe_types.BuildState, bool) {
+    reconcile_travel_with_lock(world, csr, spec, stage, st, [])
+}
+
+priv fn reconcile_travel_with_lock(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    locked_attrs: [(i32, sebbuild.poe_types.TravelAttr)],
+) -> (sebbuild.poe_types.BuildState, bool) {
     let (pruned, pruned_chg) = reconcile_travel_attrs(st)
     let has3 = stage_has_ws3(pruned)
     let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
@@ -637,8 +658,8 @@ pub fn reconcile_travel_attrs_for_world(
         travel_nodes: tnodes.clone(),
         ws_affines: affs,
         skills: pruned.skills.clone(),
-        prev_travel_map: pruned.travel_attrs.clone(),
-        lock_prev_travel: false,
+        prev_travel_map: if locked_attrs.is_empty() { pruned.travel_attrs.clone() } else { locked_attrs.to_vec() },
+        lock_prev_travel: !locked_attrs.is_empty(),
         max_travel_flips: .None,
         attr_safety_margin: if buf > 1i32 { buf } else { 1i32 },
         use_progression_planner: true,
@@ -863,9 +884,13 @@ pub fn respec_exceeded_with_csr(
     match prev_opt {
         .None => false,
         .Some(prev) => {
+            let locked = sebbuild.poe_validators.locks_retained_travel(prev.state.build_id, stage.stage_num)
+            if !locked && stage.max_respec_from_prev is .None { return false }
+            let report = sebbuild.poe_validators.measure_stage_respec_with_csr(prev.state, cand_st, csr)
+            if locked && report.travel_flip_count > 0i32 { return true }
             match stage.max_respec_from_prev {
                 .None => false,
-                .Some(lim) => total_stage_respec_with_csr(prev.state, cand_st, csr) > lim,
+                .Some(lim) => report.respec_points > lim,
             }
         },
     }
@@ -887,9 +912,13 @@ pub fn respec_exceeded(
     match prev_opt {
         .None => false,
         .Some(prev) => {
+            let locked = sebbuild.poe_validators.locks_retained_travel(prev.state.build_id, stage.stage_num)
+            if !locked && stage.max_respec_from_prev is .None { return false }
+            let report = sebbuild.poe_validators.measure_stage_respec_with_map(prev.state, cand_st, std.Map.new<i32, i32>())
+            if locked && report.travel_flip_count > 0i32 { return true }
             match stage.max_respec_from_prev {
                 .None => false,
-                .Some(lim) => total_stage_respec_raw(prev.state, cand_st) > lim,
+                .Some(lim) => report.respec_points > lim,
             }
         },
     }
@@ -4165,9 +4194,9 @@ pub fn replan_travel_for_state(
         (.Some(_), .Some(c)) => c == 0i32,
         _ => false,
     }
-    let eff_lock = lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
+    let eff_lock = sebbuild.poe_validators.locks_retained_travel(spec.build_id, stage.stage_num) || lock_prev || (match rem_flips { .Some(f) => f == 0i32, .None => false })
     let prev_tm = match prev_st_opt {
-        .Some(p) => p.travel_attrs.clone(),
+        .Some(p) => if eff_lock { sebbuild.poe_opt_travel_gems.allocated_travel_attrs(p) } else { p.travel_attrs.clone() },
         .None => Vec.new<(i32, sebbuild.poe_types.TravelAttr)>(),
     }
     let tm_in = sebbuild.poe_opt_travel_gems.TravelPlanInput {

@@ -4705,7 +4705,7 @@ fn repair_zero_attr_margin_step(
                         cand.shared_nodes = nsh
                         let (cand_p, _) = reconcile_travel_attrs(cand)
                         let cand_rec = if travel_attrs_missing_any(csr, cand_p) {
-                            let (rf, _) = reconcile_travel_attrs_for_world(world, csr, spec, stage, cand_p)
+                            let (rf, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_p)
                             rf
                         } else {
                             cand_p
@@ -7594,7 +7594,7 @@ fn run_fast_passive_coordinate_descent(
                 let (cand_pruned, _) = reconcile_travel_attrs(cand)
                 let needs_attr_rec = travel_attrs_missing_any(csr, cand_pruned)
                 let cand_rec = if needs_attr_rec {
-                    let (rec_full, _) = reconcile_travel_attrs_for_world(world, csr, spec, stage, cand_pruned)
+                    let (rec_full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_pruned)
                     rec_full
                 } else {
                     cand_pruned
@@ -7670,7 +7670,7 @@ fn run_fast_passive_coordinate_descent(
                 let (cand_pruned, _) = reconcile_travel_attrs(cand)
                 let needs_attr_rec = travel_attrs_missing_any(csr, cand_pruned)
                 let cand_rec = if needs_attr_rec {
-                    let (rec_full, _) = reconcile_travel_attrs_for_world(world, csr, spec, stage, cand_pruned)
+                    let (rec_full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_pruned)
                     rec_full
                 } else {
                     cand_pruned
@@ -7968,7 +7968,7 @@ priv fn score_passive_trial(
     let (cand_pruned, _) = reconcile_travel_attrs(cand)
     let needs_attr_rec = travel_attrs_missing_any(csr, cand_pruned)
     let cand_rec = if needs_attr_rec {
-        let (rec_full, _) = reconcile_travel_attrs_for_world(world, csr, spec, stage, cand_pruned)
+        let (rec_full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_pruned)
         rec_full
     } else {
         cand_pruned
@@ -14435,6 +14435,11 @@ priv fn polish_primary_travel(
                     if moved >= 4i32 { break }
                     let (nid, attr) = trial.travel_attrs[j]
                     if attr != src || !trial.shared_nodes.contains(nid) { continue }
+                    if sebbuild.poe_validators.locks_retained_travel(spec.build_id, stage.stage_num) && prev_opt is .Some(prev) {
+                        if prev.state.shared_nodes.contains(nid) || prev.state.ws1_nodes.contains(nid)
+                            || prev.state.ws2_nodes.contains(nid) || prev.state.ws3_nodes.contains(nid)
+                            || prev.state.disconnected_nodes.contains(nid) { continue }
+                    }
                     trial.travel_attrs[j] = (nid, dst)
                     moved += 1i32
                     if respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
