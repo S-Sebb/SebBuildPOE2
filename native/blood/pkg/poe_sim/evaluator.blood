@@ -10997,6 +10997,7 @@ priv fn collect_legality_errors_full_with_root(
         if sk.granted_by_item && !has_valid_item_grant {
             errors.push("Skill ${sk.name} has unverified granted_by_item flag")
         }
+        let group_host: Option<u16> = .None
         if sk.enabled {
             match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
                 .Some(sid) => {
@@ -11068,10 +11069,7 @@ priv fn collect_legality_errors_full_with_root(
                             .None => {},
                         }
                     }
-                    if !sk.supports.is_empty() {
-                        let verdict = sebbuild.poe_gems.validate_named_support_group(world.gems, sid, sk.supports.view_of())
-                        if !verdict.ok { errors.push("Invalid supports on ${sk.name}: ${verdict.reason}") }
-                    }
+                    group_host = .Some(sid)
                     // Hit and Run cannot support skills with HasUsageCondition (`Hit_and_Run.txt`).
                     if skill_has_usage_condition(world, sspec) {
                         for sn_hr in sk.supports.view_of() {
@@ -11097,6 +11095,7 @@ priv fn collect_legality_errors_full_with_root(
             is_granted_free: is_granted,
             weapon_sets_mask: sk.weapon_sets_mask,
         })
+        let linked_ids = Vec.with_capacity<u16>(sk.supports.len())
         let sup_specs = Vec.new<sebbuild.poe_validators.SupportGemSpec>()
         for sn in sk.supports.view_of() {
             let is_lin: bool = false
@@ -11105,6 +11104,7 @@ priv fn collect_legality_errors_full_with_root(
             let fams = Vec.new<str>()
             match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
                 .Some(sup_id) => {
+                    linked_ids.push(sup_id)
                     let sdef = world.gems.supports[sup_id.to_u64()]
                     is_lin = sdef.is_lineage
                     sup_tier = sdef.tier
@@ -11133,6 +11133,10 @@ priv fn collect_legality_errors_full_with_root(
                 gem_families: fams,
                 is_lineage: is_lin,
             })
+        }
+        if !linked_ids.is_empty() && group_host is .Some(host) {
+            let verdict = sebbuild.poe_gems.validate_support_group(world.gems, host, linked_ids.view_of())
+            if !verdict.ok { errors.push("Invalid supports on ${sk.name}: ${verdict.reason}") }
         }
         host_specs.push(sebbuild.poe_validators.SkillHostSpec {
             name: sk.name.clone(),

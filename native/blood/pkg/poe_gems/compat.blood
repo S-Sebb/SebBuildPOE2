@@ -145,6 +145,30 @@ pub struct CompatVerdict {
 // Evaluate GGPK postfix requireSkillTypes / excludeSkillTypes expression (CalcTools.lua:81-105).
 // Remaining truthy entries on the stack are OR'd together.
 pub fn eval_skill_type_rpn(expr: [u16], host_types: sebbuild.poe_types.SkillTypeSet) -> bool {
+    // Most GGPK expressions fit in one machine word. Keep the general
+    // evaluator for long expressions and retain malformed-input behavior.
+    if expr.len() <= 64u64 {
+        let bits = 0u64
+        let depth = 0u64
+        for tok in expr {
+            if tok == RPN_NOT {
+                if depth == 0u64 { return false }
+                bits = bits ^ 1u64
+            } else if tok == RPN_AND || tok == RPN_OR {
+                if depth < 2u64 { return false }
+                let b = bits & 1u64
+                bits = bits >> 1u64
+                if tok == RPN_OR { bits = bits | b }
+                else if b == 0u64 { bits = bits & 0xFFFFFFFFFFFFFFFEu64 }
+                depth = depth - 1u64
+            } else {
+                bits = bits << 1u64
+                if tok < 256u16 && host_types.has(tok.to_u8()) { bits = bits | 1u64 }
+                depth = depth + 1u64
+            }
+        }
+        return bits != 0u64
+    }
     let stack = Vec.with_capacity<bool>(16u64)
     for tok in expr {
         if tok == RPN_OR {
@@ -519,13 +543,17 @@ pub fn validate_support_group(db: GemDB, host_id: u16, support_ids: [u16]) -> Co
         let si = sid.to_u64()
         // A support's own SupportedBy marker masks its exclusion. Check the
         // host plus peer grants so another provider cannot hide behind it.
-        let peers = db.skills[hi].skill_types
-        for other in support_ids {
-            if other != sid {
-                peers = sebbuild.poe_types.SkillTypeSet.or_with(peers, db.support_compat[other.to_u64()].add_skill_types)
+        let peers = eff_types
+        let add = db.support_compat[si].add_skill_types
+        if (add.words[0] | add.words[1] | add.words[2] | add.words[3]) != 0u64 {
+            peers = db.skills[hi].skill_types
+            for other in support_ids {
+                if other != sid {
+                    peers = sebbuild.poe_types.SkillTypeSet.or_with(peers, db.support_compat[other.to_u64()].add_skill_types)
+                }
             }
+            for w in 0u64..4u64 { peers.words[w] = peers.words[w] & eff_types.words[w] }
         }
-        for w in 0u64..4u64 { peers.words[w] = peers.words[w] & eff_types.words[w] }
         let v = check_support_compatible_with_types(
             db.skills[hi],
             db.skill_compat[hi],
