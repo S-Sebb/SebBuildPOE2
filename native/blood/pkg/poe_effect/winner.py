@@ -170,6 +170,8 @@ def removals(stage, st, tree):
                 {"jewels": {**rest, sock: less}},
             )
     for i, s in enumerate(st["skills"]):
+        if not s.get("enabled", True):
+            continue
         rest = st["skills"][:i] + st["skills"][i + 1 :]
         if s["role"] not in PRIMARY:
             yield s["name"], "gem", s["role"], {"skills": rest}

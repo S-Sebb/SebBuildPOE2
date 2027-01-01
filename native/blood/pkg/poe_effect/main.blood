@@ -128,6 +128,7 @@ fn evaluate(world: sebbuild.poe_sim.WorldContext, c: Case) -> Outcome {
     num(mut w, "reserved1", r.spirit_reserved_ws1)
     num(mut w, "reserved2", r.spirit_reserved_ws2)
     num(mut w, "fun", r.fun_score)
+    num(mut w, "objective", r.objective)
     num(mut w, "cost", r.total_cost_div)
     write_timeline(mut w, "boss", r.boss_timeline)
     write_timeline(mut w, "clear", r.clear_timeline)

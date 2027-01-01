@@ -13,13 +13,14 @@ fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimRe
         || falls(was.fun_score, now.fun_score))
 }
 
-const REFILL_TRIALS: u64 = 8u64
+const FAST_REFILL_TRIALS: u64 = 8u64
+const REFILL_GROUP: u64 = 8u64
 
 // The support that helps skill `i` most, if any does, by the full measurement.
 priv fn refill_link(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
-    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, mut pool: FinalistPool,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, fast: bool, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> (bool, u64) needs { std.tasks.Tasks } {
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
@@ -37,18 +38,30 @@ priv fn refill_link(
         trial.skills[i] = linked
         if stage_budget_ok(world.economy, trial, stage) { trials.push(trial) }
     }
-    // The short windows name the few that could help. Only those are measured in full.
-    let short = eval_state(world, spec, stage, st)
     let quick = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(
         trials.view_of(), 4u64, |t| eval_state(world, spec, stage, t))
-    let order = [k for k in 0u64..trials.len() if quick[k].legal && !link_is_idle(quick[k], short)]
+    let order = [k for k in 0u64..trials.len() if quick[k].legal]
     order.sort_by({ (x: u64, y: u64) -> std.Ordering =>
         if quick[x].objective > quick[y].objective { .Less } else if quick[x].objective < quick[y].objective { .Greater } else { .Equal }
     })
-    order.truncate(REFILL_TRIALS)
+    // A link can leave the short score alone and still help the full one, so a finished
+    // build tries them all. Trials that replay alike share the result.
+    if fast { order.truncate(FAST_REFILL_TRIALS) }
     let scoring = pool.scoring_stage.clone()
-    let results = std.tasks.par_map_dynamic<u64, sebbuild.poe_types.SimResult>(
-        order.view_of(), 1u64, |k| measure_finalist(world, spec, scoring, trials[k], quick[k]))
+    let groups = [k for k in 0u64..order.len() if k % REFILL_GROUP == 0u64]
+    let measured = std.tasks.par_map_dynamic<u64, Vec<sebbuild.poe_types.SimResult>>(groups.view_of(), 1u64, |first| {
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: 48u64 }
+        let out = Vec.new<sebbuild.poe_types.SimResult>()
+        for k in first..std.num.min(first + REFILL_GROUP, order.len()) {
+            let r = quick[order[k]].clone()
+            sebbuild.poe_sim.enforce_final_skill_roles(scoring, trials[order[k]], mut r)
+            sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, scoring, trials[order[k]], mut r, mut memo)
+            out.push(r)
+        }
+        out
+    })
+    let results = Vec.new<sebbuild.poe_types.SimResult>()
+    for g in measured.view_of() { for r in g.view_of() { results.push(r.clone()) } }
     let best = order.len()
     let dead = dead_passive_count(world, spec, bundle, kw_table, st)
     for k in 0u64..order.len() {
@@ -74,18 +87,15 @@ priv fn without_link(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_type
     out
 }
 
-// The sweeps fill sockets and only leave a support for a better one. What is left can
-// be a gem that does nothing on this host in this rotation (Subjugation on the banner
-// of a physical build, damage supports on a Shroud kept for travel), or one that costs
-// more than it returns. An empty socket says so honestly, and costs less.
-fn drop_idle_links(
+priv fn remove_idle_links(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
-) -> u64 needs { std.tasks.Tasks } {
+) -> (Vec<u64>, u64) needs { std.tasks.Tasks } {
     let evals = 0u64
-    if !score.legal { return evals }
+    let freed = Vec.new<u64>()
+    if !score.legal { return (freed, evals) }
     let short = eval_state(world, spec, stage, st)
     let links = Vec.new<(u64, str)>()
     for i in 0u64..st.skills.len() {
@@ -101,7 +111,6 @@ fn drop_idle_links(
         r.legal && !clearly_worse(short, r) && link_is_idle(was, measure_finalist(world, spec, scoring, trial, r))
     })
     evals += links.len()
-    let freed = Vec.new<u64>()
     for k in 0u64..links.len() {
         if !idle[k] { continue }
         // Losing the links before it may have made this one matter.
@@ -117,13 +126,31 @@ fn drop_idle_links(
             freed.push(links[k].0)
         }
     }
+    (freed, evals)
+}
+
+// The sweeps fill sockets and only leave a support for a better one. What is left can
+// be a gem that does nothing on this host in this rotation (Subjugation on the banner
+// of a physical build, damage supports on a Shroud kept for travel), or one that costs
+// more than it returns. An empty socket says so honestly, and costs less.
+fn drop_idle_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, fast: bool, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let (freed, evals) = remove_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
     // The freed sockets may suit a support the sweeps never reached in time.
     let full = Vec.new<u64>()
+    let refilled = false
     for i in freed {
         if full.contains(i) { continue }
-        let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, mut pool, mut st, mut score)
+        let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, fast, mut pool, mut st, mut score)
         evals += n
-        if !filled { full.push(i) }
+        if filled { refilled = true } else { full.push(i) }
     }
-    evals
+    if !refilled { return evals }
+    // A later refill can do the work of an earlier one.
+    let (_, n) = remove_idle_links(world, spec, stage, bundle, kw_table, mut pool, mut st, mut score)
+    evals + n
 }
