@@ -11194,7 +11194,7 @@ priv fn run_prev_stage_dps_recovery_check(
             world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, arch, wstyle, prev_opt, cfg, c0, r0,
         )
         evals = evals + rep_ev
-        if !rep_res.legal { continue }
+        if !rep_res.legal || !stage_primary_skills_allowed_opt(rep_st, stage) { continue }
         if !stage_budget_ok(world.economy, rep_st, stage) { continue }
         if respec_exceeded_with_csr(prev_opt, stage, rep_st, bundle.csr) { continue }
         let rep_gates = stage_gates_met(rep_st, rep_res, stage)
@@ -11940,6 +11940,58 @@ priv fn challenge_default_attack(
     evals
 }
 
+// Restoring travel choices alone cannot recover a removed shared branch.
+// Exchange new allocations for prior nodes, accepting only connected trees
+// and strictly reducing the measured respec count at every step.
+priv fn repair_shared_respec(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev: sebbuild.poe_types.BuildState,
+    limit: i32,
+    mut current: sebbuild.poe_types.BuildState,
+    mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let count = 0u64
+    let cost = total_stage_respec_with_csr(prev, current, bundle.csr)
+    while cost > limit {
+        let next = current.clone()
+        let best = score.clone()
+        let found = false
+        for add in prev.shared_nodes.view_of() {
+            if is_node_in_state_any_slice(current, add) || current.disconnected_nodes.contains(add) { continue }
+            for i in 0u64..current.shared_nodes.len() {
+                let drop = current.shared_nodes[i]
+                if is_node_in_state_any_slice(prev, drop) { continue }
+                let trial = current.clone()
+                trial.shared_nodes[i] = add
+                if !is_state_hygiene_valid(world, bundle, stage, trial) { continue }
+                for attr in prev.travel_attrs.view_of() {
+                    if attr.0 == add { trial.travel_attrs.push((add, attr.1)) }
+                }
+                let (cand, _) = reconcile_travel_attrs(trial)
+                if total_stage_respec_with_csr(prev, cand, bundle.csr) >= cost { continue }
+                let r = eval_state(world, spec, stage, cand)
+                count = count + 1u64
+                if !r.legal || !stage_budget_ok(world.economy, cand, stage)
+                    || !stage_primary_skills_allowed_opt(cand, stage)
+                    || (stage_gates_met(current, score, stage) && !stage_gates_met(cand, r, stage)) { continue }
+                if !found || best_legal_should_take_with_margin(world, spec, stage, cand, r, next, best, 1e-7) {
+                    next = cand
+                    best = r
+                    found = true
+                }
+            }
+        }
+        if !found { break }
+        current = next
+        score = best
+        cost = total_stage_respec_with_csr(prev, current, bundle.csr)
+    }
+    count
+}
+
 // G-FUN-01: compare complete same-stage alternatives before comfort selection.
 // Re-evaluate retained loadouts under the current budget and predecessor. An
 // imported score or a different stage cannot become a damage reference.
@@ -12199,7 +12251,7 @@ priv fn optimize_stage_from_seed(
             .None => false,
         }
         let jw_cur_gut = is_dual_dps_regression(r4, cur_res.boss_dps, cur_res.clear_dps, 0.85)
-        if !jw_prev_reg && !jw_cur_gut {
+        if !jw_prev_reg && !jw_cur_gut && !respec_exceeded_with_csr(prev_opt, stage, s4, bundle.csr) {
             cur_st = s4
             cur_res = r4
         }
@@ -12551,6 +12603,9 @@ priv fn optimize_stage_from_seed(
         }
     }
 
+    if prev_opt is .Some(pr) && stage.max_respec_from_prev is .Some(limit) {
+        total_evals = total_evals + repair_shared_respec(world, bundle, spec, stage, pr.state, limit, mut cur_st, mut cur_res)
+    }
     if best_legal_st is .Some(saved) { finalists.push(saved.clone()) }
     let retained = finalists.len()
     finalists.push(cur_st.clone())
@@ -13262,7 +13317,8 @@ priv fn optimize_stage_from_seed(
             world, bundle, spec, stage, arch, wstyle, cfg, prev_opt, target_ele_fin, flux_fin.view_of(), out_st, out_res,
         )
         total_evals = total_evals + sd_ev
-        if sd_chg && (sd_res.legal || sd_res.legality_errors.len() < out_res.legality_errors.len()) {
+        if sd_chg && !respec_exceeded_with_csr(prev_opt, stage, sd_st, bundle.csr)
+            && (sd_res.legal || sd_res.legality_errors.len() < out_res.legality_errors.len()) {
             out_st = sd_st
             out_res = sd_res
             post_p7_mutated = true
@@ -13274,7 +13330,8 @@ priv fn optimize_stage_from_seed(
             world, bundle, spec, stage, cfg, prev_opt, out_st, out_res,
         )
         total_evals = total_evals + ehp_fin_ev
-        if ehp_fin_chg && (ehp_fin_res.legal || ehp_fin_res.sim_ehp_min > out_res.sim_ehp_min + 1.0) {
+        if ehp_fin_chg && !respec_exceeded_with_csr(prev_opt, stage, ehp_fin_st, bundle.csr)
+            && (ehp_fin_res.legal || ehp_fin_res.sim_ehp_min > out_res.sim_ehp_min + 1.0) {
             out_st = ehp_fin_st
             out_res = ehp_fin_res
             post_p7_mutated = true
@@ -13492,6 +13549,10 @@ priv fn optimize_stage_from_seed(
 
     sebbuild.poe_sim.enforce_final_skill_roles(stage, out_st, mut out_res)
     sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, out_st, mut out_res)
+    if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
+        out_res.legal = false
+        out_res.legality_errors.push("Stage respec limit exceeded after final repair")
+    }
     let final_benchmark = benchmark
     // A failed hard gate cannot establish a reference by comparing the
     // output to itself. Apply the same eligibility as the pre-audit pool.
