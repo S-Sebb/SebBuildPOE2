@@ -1499,7 +1499,7 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
         let part_xml_path = std.path.join(part_pob2, "chayula_dagger_1.0.xml")
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
         )?
         std.sys.Fs.write(
             part_xml_path,
@@ -1548,7 +1548,7 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
         // 4. manifest.json with stage_count: 0 emits CRITICAL MANIFEST_STAGE_COUNT_MISMATCH
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":0}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":0}"),
         )?
         let zero_rep = audit_unified_results_with_options(
             res,
@@ -1706,7 +1706,7 @@ test "w15b-03 xml_hash verification rejects stale hash, accepts real sha256, all
         let links_path = std.path.join(tmp_pob2, "pob_links.json")
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":1}"),
         )?
         std.sys.Fs.write(xml_path, xml_raw)?
 
@@ -1775,7 +1775,7 @@ test "w15b-03 tampered manifest identity emits critical Pillar 4 MANIFEST_IDENTI
         let manifest_path = std.path.join(tmp_dir, "manifest.json")
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"maa_sword_zh_tw\",\"class\":\"Duelist\",\"language\":\"zh-TW\",\"pob_link_key\":\"maa_sword\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10}"),
+            std.bytes.of_str("{\"id\":\"maa_sword_zh_tw\",\"class\":\"Duelist\",\"ascendancy\":\"Master at Arms\",\"game_version\":\"0.0\",\"language\":\"zh-TW\",\"pob_link_key\":\"maa_sword\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10}"),
         )?
         let rep = audit_unified_results_with_options(
             res,
@@ -1797,7 +1797,7 @@ test "w15b-03 tampered manifest identity emits critical Pillar 4 MANIFEST_IDENTI
                 id_mismatches = id_mismatches + 1i32
             }
         }
-        assert id_mismatches == 4i32
+        assert id_mismatches == 6i32
 
         std.sys.Fs.remove(manifest_path)?
         std.sys.Fs.remove(tmp_pob2)?
@@ -1852,7 +1852,7 @@ test "w15b-03 explicit partial manifest passes standalone audit while non-partia
         // 1. Valid explicit partial manifest passes standalone audit with stage_filters: [9, 10]
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
         )?
         let ok_rep = audit_unified_results_with_options(
             res,
@@ -1916,7 +1916,7 @@ test "w15b-03 explicit partial manifest passes standalone audit while non-partia
         // 3. Non-partial manifest missing stages MUST still fail with .Critical count mismatches
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
         )?
         let non_partial_rep = audit_unified_results_with_options(
             res,
@@ -1970,7 +1970,7 @@ test "w15b-03 explicit partial manifest passes standalone audit while non-partia
         // 5. Partial pack missing one .build file fails with .Critical BUILD_FILE_COUNT_MISMATCH
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
         )?
         std.sys.Fs.remove(s10_dst)?
         let miss_build_rep = audit_unified_results_with_options(
@@ -2620,7 +2620,7 @@ test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earli
         // 1. Undeclared partial pack: BOTH results snapshot AND pack truncated to 2 stages (no partial=true, no stage_filter)
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
         )?
         let trunc_results = ch_loaded.results.clone()
         let trunc_stages = Vec.new<sebbuild.poe_types.UnifiedStageResult>()
@@ -2650,7 +2650,7 @@ test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earli
         // 2. Canonical XML selection with extra decoy .xml sorting BEFORE canonical name
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
         )?
         let decoy_path = std.path.join(tmp_pob2, "aaa_decoy_1.0.xml")
         std.sys.Fs.write(decoy_path, std.bytes.of_str("<NotPathOfBuilding/>"))?
@@ -2743,7 +2743,7 @@ test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earli
         }
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[9,10]}"),
         )?
         let drift_rep = audit_unified_results_with_options(
             res,
@@ -2852,7 +2852,7 @@ test "W18B-03 exact full-pack stage membership, partial stale .build files, and 
         let xml_path = std.path.join(tmp_pob2, "chayula_dagger_1.0.xml")
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[7,8]}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2,\"partial\":true,\"exported_stage_nums\":[7,8]}"),
         )?
         std.sys.Fs.write(
             xml_path,
@@ -2900,7 +2900,7 @@ test "W18B-03 exact full-pack stage membership, partial stale .build files, and 
         // 3c. Explicit --stages partial audit with truncated results (no partial=true in manifest) still flags stale Act_1
         std.sys.Fs.write(
             manifest_path,
-            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":2}"),
         )?
         std.sys.Fs.write(dst_s8, std.bytes.of_str(std.sys.Fs.read_text(std.path.join(ch_stages, f_s8))?))?
         let trunc_78 = ch_loaded.results.clone()
@@ -5339,6 +5339,221 @@ test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
         assert m_stat_pct == m_with
 
         std.sys.Fs.remove(tmp_xml)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
+
+test "W30A-07 R26 Code 5 #1-#6: missing Build, duplicate Config, config whitelist, Party/Calcs inflation, direct Items Slot, manifest ascendancy/game_version" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+
+        // Both committed packs must pass with 0 Pillar 4 findings and fast runtime.
+        let t0 = std.perf.now_ns()
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let t1 = std.perf.now_ns()
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        let t2 = std.perf.now_ns()
+        let ch_ms: f64 = (t1 - t0).to_f64() / 1000000.0
+        let ma_ms: f64 = (t2 - t1).to_f64() / 1000000.0
+        assert ch_ms < 250.0
+        assert ma_ms < 250.0
+
+        let ch_p4 = 0i32
+        for f in ch_rep.findings {
+            if f.pillar == 4i32 { ch_p4 = ch_p4 + 1i32 }
+        }
+        let ma_p4 = 0i32
+        for f in ma_rep.findings {
+            if f.pillar == 4i32 { ma_p4 = ma_p4 + 1i32 }
+        }
+        assert ch_p4 == 0i32
+        assert ma_p4 == 0i32
+
+        let ch_xml_path = std.path.join(std.path.join(ch_dir, "pob2"), "chayula_dagger_1.0.xml")
+        let ch_xml_txt = std.sys.Fs.read_text(ch_xml_path)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild_w30a07_test")
+        let tmp_pob2 = std.path.join(tmp_dir, "pob2")
+        let tmp_stages = std.path.join(tmp_dir, "stages")
+        std.sys.Fs.make_dir_all(tmp_pob2)?
+        std.sys.Fs.make_dir_all(tmp_stages)?
+        let tmp_xml = std.path.join(tmp_dir, "chayula_dagger_1.0.xml")
+
+        // 1. R26 Code 5 #1: Deleting <Build>...</Build> MUST emit .Critical Pillar 4 POB_XML_MISSING_BUILD.
+        let build_block = "  <Build level=\"98\" targetVersion=\"0_1\" className=\"Monk\" ascendClassName=\"Acolyte of Chayula\" mainSocketGroup=\"1\" viewMode=\"TREE\">\n    <PlayerStat stat=\"Life\" value=\"2394\" />\n    <PlayerStat stat=\"EnergyShield\" value=\"2084\" />\n    <PlayerStat stat=\"Mana\" value=\"1000\" />\n    <PlayerStat stat=\"TotalEHP\" value=\"21229\" />\n  </Build>\n"
+        let xml_no_build = replace_first_substr(ch_xml_txt, build_block, "")
+        assert xml_no_build != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_no_build))?
+        let f_no_build = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_no_build)
+        assert has_finding_code_sev(f_no_build.view_of(), "POB_XML_MISSING_BUILD", .Critical)
+
+        let xml_dup_build = replace_first_substr(ch_xml_txt, "</Build>", "</Build>\n  <Build level=\"98\" mainSocketGroup=\"1\" />")
+        assert xml_dup_build != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_dup_build))?
+        let f_dup_build = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_dup_build)
+        assert has_finding_code_sev(f_dup_build.view_of(), "INVALID_POB_XML", .Critical)
+
+        // 2. R26 Code 5 #2: Appending a second <Config> with customMods before </PathOfBuilding2> MUST fail.
+        let xml_dup_cfg = replace_first_substr(
+            ch_xml_txt,
+            "</PathOfBuilding2>",
+            "  <Config><Input name=\"customMods\" string=\"100% increased Damage\"/></Config>\n</PathOfBuilding2>",
+        )
+        assert xml_dup_cfg != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_dup_cfg))?
+        let f_dup_cfg = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_dup_cfg)
+        assert has_finding_code_sev(f_dup_cfg.view_of(), "INVALID_POB_XML", .Critical)
+        assert has_finding_code_sev(f_dup_cfg.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        // 3. R26 Code 5 #3: Config input whitelist (customMods, enemyIsBoss, unknown inputs).
+        let xml_cm_bad = replace_first_substr(
+            ch_xml_txt,
+            "</ConfigSet>",
+            "      <Input name=\"customMods\" string=\"900% increased Damage\" />\n    </ConfigSet>",
+        )
+        assert xml_cm_bad != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_cm_bad))?
+        let f_cm_bad = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_cm_bad)
+        assert has_finding_code_sev(f_cm_bad.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        let xml_cm_mix = replace_first_substr(
+            ch_xml_txt,
+            "</ConfigSet>",
+            "      <Input name=\"customMods\" string=\"+5 to Strength&#10;100% increased Damage\" />\n    </ConfigSet>",
+        )
+        assert xml_cm_mix != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_cm_mix))?
+        let f_cm_mix = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_cm_mix)
+        assert has_finding_code_sev(f_cm_mix.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        let xml_boss_none = replace_first_substr(
+            ch_xml_txt,
+            "</ConfigSet>",
+            "      <Input name=\"enemyIsBoss\" string=\"None\" />\n    </ConfigSet>",
+        )
+        assert xml_boss_none != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_boss_none))?
+        let f_boss_none = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_boss_none)
+        assert has_finding_code_sev(f_boss_none.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        let xml_boss_ok = replace_first_substr(
+            ch_xml_txt,
+            "</ConfigSet>",
+            "      <Input name=\"enemyIsBoss\" string=\"Pinnacle\" />\n    </ConfigSet>",
+        )
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_boss_ok))?
+        let f_boss_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_boss_ok)
+        assert !has_finding_code(f_boss_ok.view_of(), "XML_CONFIG_INFLATION")
+
+        let xml_unknown_inp = replace_first_substr(
+            ch_xml_txt,
+            "</ConfigSet>",
+            "      <Input name=\"usePowerCharges\" boolean=\"true\" />\n    </ConfigSet>",
+        )
+        assert xml_unknown_inp != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_unknown_inp))?
+        let f_unknown_inp = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_unknown_inp)
+        assert has_finding_code_sev(f_unknown_inp.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        // 4. R26 Code 5 #4: <Party> and <Calcs> inflation MUST fail Pillar 4.
+        let xml_party_imp = replace_first_substr(
+            ch_xml_txt,
+            "</PathOfBuilding2>",
+            "  <Party><ImportedBuffs name=\"Aura\">100% more Damage</ImportedBuffs></Party>\n</PathOfBuilding2>",
+        )
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_party_imp))?
+        let f_party_imp = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_party_imp)
+        assert has_finding_code_sev(f_party_imp.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        let xml_party_en = replace_first_substr(
+            ch_xml_txt,
+            "</PathOfBuilding2>",
+            "  <Party><Aura name=\"Zealotry\" enabled=\"true\" /></Party>\n</PathOfBuilding2>",
+        )
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_party_en))?
+        let f_party_en = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_party_en)
+        assert has_finding_code_sev(f_party_en.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        let xml_calcs_cond = replace_first_substr(
+            ch_xml_txt,
+            "</PathOfBuilding2>",
+            "  <Calcs><Input name=\"Cond_Onslaught\" boolean=\"true\" /></Calcs>\n</PathOfBuilding2>",
+        )
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_calcs_cond))?
+        let f_calcs_cond = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_calcs_cond)
+        assert has_finding_code_sev(f_calcs_cond.view_of(), "XML_CONFIG_INFLATION", .Critical)
+
+        // 5. R26 Code 5 #5: Direct <Slot name="Helmet" itemId="99999"/> alongside <ItemSet> MUST fail.
+        let xml_dir_slot = replace_first_substr(
+            ch_xml_txt,
+            "  </Items>",
+            "    <Slot name=\"Helmet\" itemId=\"99999\" />\n  </Items>",
+        )
+        assert xml_dir_slot != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_dir_slot))?
+        let f_dir_slot = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_dir_slot)
+        assert has_finding_code_sev(f_dir_slot.view_of(), "INVALID_POB_XML", .Critical)
+        assert find_finding_msg(f_dir_slot.view_of(), "INVALID_POB_XML").contains("Helmet")
+
+        let root_dir_slot = sebbuild.poe_pob_runner.parse_xml(xml_dir_slot)?
+        let f_dir_slot_p4 = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_dir_slot, ch_loaded.results.tree_root, res, mut f_dir_slot_p4)
+        assert has_finding_code_sev(f_dir_slot_p4.view_of(), "INVALID_POB_XML", .Critical)
+
+        // 6. R26 Code 5 #6: Manifest ascendancy and game_version validation.
+        let manifest_path = std.path.join(tmp_dir, "manifest.json")
+        let m_opts = AuditOptions {
+            results_json_path: std.path.join(ch_dir, ch_spec.pob_stem),
+            stage_filter: 0i32,
+            stage_filters: [10i32],
+            exported_stage_nums: [],
+            allow_empty_pob_link: true,
+            allow_unverified_pob_ehp: true,
+        }
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Master at Arms\",\"game_version\":\"0.0\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10}"),
+        )?
+        let bad_m_rep = audit_unified_results_with_options(res, ch_spec, ch_loaded.results, tmp_dir, m_opts)
+        assert count_finding_code(bad_m_rep.findings.view_of(), "MANIFEST_IDENTITY_MISMATCH") == 2i32
+
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"\",\"game_version\":\"\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10}"),
+        )?
+        let empty_m_rep = audit_unified_results_with_options(res, ch_spec, ch_loaded.results, tmp_dir, m_opts)
+        assert count_finding_code(empty_m_rep.findings.view_of(), "MANIFEST_IDENTITY_MISMATCH") == 2i32
+
+        std.sys.Fs.write(
+            manifest_path,
+            std.bytes.of_str("{\"id\":\"chayula_dagger_en\",\"class\":\"Monk\",\"ascendancy\":\"Acolyte of Chayula\",\"game_version\":\"1.0.2\",\"language\":\"en\",\"pob_link_key\":\"chayula_dagger\",\"stages_dir\":\"stages\",\"pob2_dir\":\"pob2\",\"stage_count\":10}"),
+        )?
+        let ok_m_rep = audit_unified_results_with_options(res, ch_spec, ch_loaded.results, tmp_dir, m_opts)
+        assert count_finding_code(ok_m_rep.findings.view_of(), "MANIFEST_IDENTITY_MISMATCH") == 0i32
+
+        std.sys.Fs.remove(manifest_path)?
+        std.sys.Fs.remove(tmp_xml)?
+        std.sys.Fs.remove(tmp_pob2)?
+        std.sys.Fs.remove(tmp_stages)?
         std.sys.Fs.remove(tmp_dir)?
     }
 }

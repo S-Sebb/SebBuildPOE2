@@ -21,6 +21,8 @@ pub struct ManifestInfo {
     pub pob2_dir: str,
     pub stage_count: i32,
     pub class_name: str = "",
+    pub ascendancy: str = "",
+    pub game_version: str = "",
     pub partial: bool = false,
     pub exported_stage_nums: Vec<i32> = [],
     pub exported_stage_nums_invalid: bool = false,
@@ -927,6 +929,8 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
     let id = ""
     let language = ""
     let class_name = ""
+    let ascendancy = ""
+    let game_version = ""
     let pob_link_key = ""
     let stages_dir = "stages"
     let pob2_dir = "pob2"
@@ -948,6 +952,8 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
                         "id" => { id = fld.value.as_str()? },
                         "language" => { language = fld.value.as_str()? },
                         "class" => { class_name = fld.value.as_str()? },
+                        "ascendancy" => { ascendancy = fld.value.as_str()? },
+                        "game_version" => { game_version = fld.value.as_str()? },
                         "pob_link_key" => { pob_link_key = fld.value.as_str()? },
                         "pob_url" => { pob_url = fld.value.as_str()? },
                         "stages_dir" => { stages_dir = fld.value.as_str()? },
@@ -991,6 +997,8 @@ pub fn load_manifest(export_dir: str) -> Option<ManifestInfo> needs { std.sys.Fs
             pob2_dir: pob2_dir,
             stage_count: stage_count,
             class_name: class_name,
+            ascendancy: ascendancy,
+            game_version: game_version,
             partial: partial,
             exported_stage_nums: exported_stage_nums,
             exported_stage_nums_invalid: exported_stage_nums_invalid,
@@ -2685,6 +2693,8 @@ fn load_pillar4_xml_stages_with_root_and_text(
     }
 
     check_xml_config_inflation(root, mut extra_findings)
+    check_xml_party_and_calcs_inflation(root, mut extra_findings)
+    check_xml_items_direct_slots(root, mut extra_findings)
     check_xml_build_header(root, mut extra_findings)
 
     let specs = match sebbuild.poe_pob_runner.elem_find_child(root, "Tree") {
@@ -6242,10 +6252,21 @@ fn check_xml_build_header(
     root: sebbuild.poe_pob_runner.XmlElem,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    let build_el = match sebbuild.poe_pob_runner.elem_find_child(root, "Build") {
-        .Some(el) => el,
-        .None => return,
+    let build_els = sebbuild.poe_pob_runner.elem_findall(root, "Build")
+    if build_els.is_empty() {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "POB_XML_MISSING_BUILD",
+            "PoB2 XML is missing required <Build> section",
+        )
+        return
     }
+    if build_els.len() > 1u64 {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+            "PoB2 XML contains duplicate <Build> sections (${build_els.len()} found)",
+        )
+    }
+    let build_el = build_els[0u64]
     let tree_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Tree")
     let specs = match tree_el_opt {
         .Some(el) => sebbuild.poe_pob_runner.elem_findall(el, "Spec"),
@@ -6575,13 +6596,101 @@ fn xml_has_only_attrs_pair(el: sebbuild.poe_pob_runner.XmlElem, a: str, b: str) 
     sebbuild.poe_pob_runner.elem_has_attr(el, a) && sebbuild.poe_pob_runner.elem_has_attr(el, b)
 }
 
+fn collapse_xml_ws(s: str) -> str {
+    let n = s.len()
+    let out = std.bytes.Bytes.with_capacity(n)
+    let in_ws = false
+    let started = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if is_xml_ws_byte(b) {
+            if started {
+                in_ws = true
+            }
+        } else {
+            if in_ws {
+                out.push_byte(32u8)
+                in_ws = false
+            }
+            out.push_byte(b)
+            started = true
+        }
+    }
+    out.to_str() ?? ""
+}
+
+fn is_legit_campaign_quest_mod_line(line: str) -> bool {
+    let norm = collapse_xml_ws(line)
+    norm == "30% increased Charm Effect Duration"
+        || norm == "+1 Charm Slot"
+        || norm == "30% increased Charm Charges Gained"
+        || norm == "25% increased Stun Threshold"
+        || norm == "30% increased Elemental Ailment Threshold"
+        || norm == "25% increased Mana Regeneration Rate"
+        || norm == "+15% of Armour also applies to Elemental Damage"
+        || norm == "Gain Deflection Rating equal to 12% of Evasion Rating"
+        || norm == "12% faster start of Energy Shield Recharge"
+        || norm == "30% increased Global Armour, Evasion and Energy Shield"
+        || norm == "+5 to Strength"
+        || norm == "+5% to Fire Resistance"
+        || norm == "+5 to Intelligence"
+        || norm == "+5% to Cold Resistance"
+        || norm == "+5 to Dexterity"
+        || norm == "+5% to Lightning Resistance"
+        || norm == "30% increased Life Recovery from Flasks"
+        || norm == "30% increased Mana Recovery from Flasks"
+}
+
+fn is_xml_quest_input_prefix(name: str) -> bool {
+    name.starts_with("questAct ") || name.starts_with("questInterlude ")
+}
+
+fn is_allowed_xml_quest_input_value(name: str, raw_val: str) -> bool {
+    let norm = collapse_xml_ws(raw_val)
+    match name {
+        "questAct 2Valley of the TitansMedallion" =>
+            norm == "30% increased Charm Effect Duration +1 Charm Slot"
+                || norm == "30% increased Charm Charges Gained +1 Charm Slot",
+        "questAct 3Venom CryptsVenom Draught" =>
+            norm == "25% increased Stun Threshold"
+                || norm == "30% increased Elemental Ailment Threshold"
+                || norm == "25% increased Mana Regeneration Rate",
+        "questAct 4Eye of HinekoraTribal Medicine" =>
+            norm == "+15% of Armour also applies to Elemental Damage Gain Deflection Rating equal to 12% of Evasion Rating 12% faster start of Energy Shield Recharge"
+                || norm == "30% increased Global Armour, Evasion and Energy Shield",
+        "questAct 4Halls Of The DeadNgamahu's Test" =>
+            norm == "+5 to Strength" || norm == "+5% to Fire Resistance",
+        "questAct 4Halls Of The DeadTasalio's Test" =>
+            norm == "+5 to Intelligence" || norm == "+5% to Cold Resistance",
+        "questAct 4Halls Of The DeadTawhoa's Test" =>
+            norm == "+5 to Dexterity" || norm == "+5% to Lightning Resistance",
+        "questAct 4Abandoned PrisonGoddess of Justice" =>
+            norm == "30% increased Life Recovery from Flasks"
+                || norm == "30% increased Mana Recovery from Flasks",
+        _ => false,
+    }
+}
+
+fn is_legacy_calcs_override_name(name: str) -> bool {
+    let low = sebbuild.poe_export_core.ascii_lower_str(name.trim())
+    low.starts_with("cond_")
+        || low.starts_with("condbuff_")
+        || low.starts_with("condeff_")
+        || low.starts_with("buff_")
+        || low.starts_with("effective_")
+}
+
 fn check_xml_config_inflation_container(
     container: sebbuild.poe_pob_runner.XmlElem,
     label: str,
     title: str,
+    is_root_config: bool,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
     for child in container.children {
+        if is_root_config && child.tag == "ConfigSet" {
+            continue
+        }
         if child.tag == "CustomModifierBlock" {
             let enabled_raw = sebbuild.poe_export_core.ascii_lower_str(
                 (sebbuild.poe_pob_runner.elem_get_attr(child, "enabled") ?? "true").trim()
@@ -6593,18 +6702,43 @@ fn check_xml_config_inflation_container(
                 )
             }
         } else if child.tag == "Input" {
-            let nm_low = sebbuild.poe_export_core.ascii_lower_str(
-                (sebbuild.poe_pob_runner.elem_get_attr(child, "name") ?? "").trim()
-            )
+            let nm_raw = (sebbuild.poe_pob_runner.elem_get_attr(child, "name") ?? "").trim()
+            if nm_raw.is_empty() {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$label: <Input> element missing name attribute (no config inflation)",
+                )
+                continue
+            }
+            let nm_low = sebbuild.poe_export_core.ascii_lower_str(nm_raw)
             if nm_low == "custommods" {
-                let s_val = (sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? "").trim()
-                if !s_val.is_empty() || !child.text.trim().is_empty() {
-                    sebbuild.poe_audit_core.push_finding(
-                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
-                        "$label: customMods input is forbidden (no config inflation)",
-                    )
+                let s_attr = sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? ""
+                let combined = if child.text.trim().is_empty() {
+                    s_attr
+                } else if s_attr.trim().is_empty() {
+                    child.text.clone()
+                } else {
+                    "$s_attr\n${child.text}"
                 }
-            } else if nm_low == "resistancepenalty" {
+                let seen_cm_lines = Set.new<str>()
+                for raw_ln in combined.lines() {
+                    let norm_ln = collapse_xml_ws(raw_ln)
+                    if norm_ln.is_empty() {
+                        continue
+                    }
+                    if !is_legit_campaign_quest_mod_line(norm_ln) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: customMods line '$norm_ln' is not a valid PoE2 1.0 campaign quest reward line (no config inflation)",
+                        )
+                    } else if !seen_cm_lines.insert(norm_ln.clone()) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: duplicate customMods line '$norm_ln' is forbidden (no config inflation)",
+                        )
+                    }
+                }
+            } else if nm_raw == "resistancePenalty" || nm_low == "resistancepenalty" {
                 if !xml_has_only_attrs_pair(child, "name", "number") {
                     sebbuild.poe_audit_core.push_finding(
                         mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
@@ -6636,15 +6770,136 @@ fn check_xml_config_inflation_container(
                         },
                     }
                 }
+            } else if nm_raw == "enemyIsBoss" {
+                if !xml_has_only_attrs_pair(child, "name", "string") {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: enemyIsBoss must only specify 'name' and 'string' (no config inflation)",
+                    )
+                } else {
+                    let boss = (sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? "").trim()
+                    if boss != "Pinnacle" {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: enemyIsBoss='$boss' is invalid; expected 'Pinnacle' (no config inflation)",
+                        )
+                    }
+                }
+            } else if nm_raw == "EHPUnluckyWorstOf" {
+                if !xml_has_only_attrs_pair(child, "name", "number") {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: EHPUnluckyWorstOf must only specify 'name' and 'number' (no config inflation)",
+                    )
+                } else {
+                    let raw_num_opt = sebbuild.poe_pob_runner.elem_get_attr(child, "number")
+                    let parsed_res: Result<f64, str> = try {
+                        Result.Ok(sebbuild.poe_pob_runner.parse_strict_f64(raw_num_opt, "$label:EHPUnluckyWorstOf")?)
+                    } catch {
+                        sebbuild.poe_pob_runner.PobError { message, .. } => Result.Err(message),
+                    }
+                    match parsed_res {
+                        .Ok(val) if val == 1.0 => {},
+                        _ => {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                                "$label: EHPUnluckyWorstOf is invalid; expected Average luck (1) (no config inflation)",
+                            )
+                        },
+                    }
+                }
+            } else if nm_raw == "enemyDamageType" {
+                if !xml_has_only_attrs_pair(child, "name", "string") {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: enemyDamageType must only specify 'name' and 'string' (no config inflation)",
+                    )
+                } else {
+                    let dt = (sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? "").trim()
+                    if dt != "Average" {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: enemyDamageType='$dt' is invalid; expected 'Average' (no config inflation)",
+                        )
+                    }
+                }
+            } else if nm_raw == "presetBossSkills" {
+                if !xml_has_only_attrs_pair(child, "name", "string") {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: presetBossSkills must only specify 'name' and 'string' (no config inflation)",
+                    )
+                } else {
+                    let bs = (sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? "").trim()
+                    if bs != "None" {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: presetBossSkills='$bs' is invalid; expected 'None' (no config inflation)",
+                        )
+                    }
+                }
+            } else if is_xml_quest_input_prefix(nm_raw) {
+                let has_str = sebbuild.poe_pob_runner.elem_has_attr(child, "string")
+                let has_bool = sebbuild.poe_pob_runner.elem_has_attr(child, "boolean")
+                if (!has_str && !has_bool) || sebbuild.poe_pob_runner.elem_has_attr(child, "number") {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$label: quest input '$nm_raw' must specify only 'string' or 'boolean' (no config inflation)",
+                    )
+                } else if has_str {
+                    let raw_qv = sebbuild.poe_pob_runner.elem_get_attr(child, "string") ?? ""
+                    if !is_allowed_xml_quest_input_value(nm_raw, raw_qv) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: disallowed quest reward value for '$nm_raw': '$raw_qv' (no config inflation)",
+                        )
+                    }
+                }
+            } else {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$label: disallowed PoB2 config input '$nm_raw' (no config inflation)",
+                )
             }
         } else if child.tag == "Placeholder" {
-            if sebbuild.poe_pob_runner.elem_has_attr(child, "string") {
-                let ph_name = sebbuild.poe_pob_runner.elem_get_attr(child, "name") ?? ""
+            let ph_name = (sebbuild.poe_pob_runner.elem_get_attr(child, "name") ?? "").trim()
+            if ph_name.is_empty() {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$label: <Placeholder> element missing name attribute (no config inflation)",
+                )
+            } else if sebbuild.poe_pob_runner.elem_has_attr(child, "string") {
                 sebbuild.poe_audit_core.push_finding(
                     mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
                     "$label: string <Placeholder name='$ph_name'> is forbidden (no config inflation)",
                 )
+            } else if !xml_has_only_attrs_pair(child, "name", "number") {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$label: <Placeholder name='$ph_name'> must only specify 'name' and 'number' (no config inflation)",
+                )
+            } else {
+                let raw_ph_num = sebbuild.poe_pob_runner.elem_get_attr(child, "number")
+                let parsed_ph: Result<f64, str> = try {
+                    Result.Ok(sebbuild.poe_pob_runner.parse_strict_f64(raw_ph_num, "$label:Placeholder($ph_name)")?)
+                } catch {
+                    sebbuild.poe_pob_runner.PobError { message, .. } => Result.Err(message),
+                }
+                match parsed_ph {
+                    .Ok(_) => {},
+                    .Err(msg) => {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                            "$label: <Placeholder name='$ph_name'> invalid number ($msg) (no config inflation)",
+                        )
+                    },
+                }
             }
+        } else {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                "$label: unexpected child element <${child.tag}> inside config container (no config inflation)",
+            )
         }
     }
 }
@@ -6653,59 +6908,196 @@ fn check_xml_config_inflation(
     root: sebbuild.poe_pob_runner.XmlElem,
     mut findings: Vec<sebbuild.poe_types.AuditFinding>,
 ) {
-    match sebbuild.poe_pob_runner.elem_find_child(root, "Config") {
-        .Some(cfg_el) => {
-            check_xml_config_inflation_container(cfg_el, "Config", "", mut findings)
-            let csets = sebbuild.poe_pob_runner.elem_findall(cfg_el, "ConfigSet")
-            let cfg_ids = Set.new<i32>()
-            for ci in 0u64..csets.len() {
-                let cs = csets[ci]
-                let raw_cid = (sebbuild.poe_pob_runner.elem_get_attr(cs, "id") ?? (if csets.len() == 1u64 { "1" } else { "" })).trim()
-                let cid_label = if raw_cid.is_empty() { "${ci + 1u64}" } else { raw_cid.clone() }
-                match parse_i32_ascii(raw_cid) {
-                    .Some(cid_val) if cid_val >= 1i32 => {
-                        if cfg_ids.contains(cid_val) {
-                            sebbuild.poe_audit_core.push_finding(
-                                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
-                                "PoB2 XML has duplicate <ConfigSet id='$cid_val'>",
-                            )
-                        } else {
-                            cfg_ids.insert(cid_val)
-                        }
-                    },
-                    _ => {
+    let cfg_els = sebbuild.poe_pob_runner.elem_findall(root, "Config")
+    if cfg_els.len() > 1u64 {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+            "PoB2 XML contains duplicate <Config> sections (${cfg_els.len()} found)",
+        )
+    }
+    for cfg_i in 0u64..cfg_els.len() {
+        let cfg_el = cfg_els[cfg_i]
+        let cfg_label = if cfg_i == 0u64 { "Config" } else { "Config[${cfg_i + 1u64}]" }
+        let csets = sebbuild.poe_pob_runner.elem_findall(cfg_el, "ConfigSet")
+        let has_non_cset = for ch in cfg_el.children {
+            if ch.tag != "ConfigSet" {
+                break true
+            }
+        } else {
+            false
+        }
+        if !csets.is_empty() && has_non_cset {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                "PoB2 XML <$cfg_label> mixes direct config entries with <ConfigSet> children",
+            )
+        }
+        check_xml_config_inflation_container(cfg_el, cfg_label, "", true, mut findings)
+        let cfg_ids = Set.new<i32>()
+        for ci in 0u64..csets.len() {
+            let cs = csets[ci]
+            let raw_cid = (sebbuild.poe_pob_runner.elem_get_attr(cs, "id") ?? (if csets.len() == 1u64 { "1" } else { "" })).trim()
+            let cid_label = if raw_cid.is_empty() { "${ci + 1u64}" } else { raw_cid.clone() }
+            match parse_i32_ascii(raw_cid) {
+                .Some(cid_val) if cid_val >= 1i32 => {
+                    if cfg_ids.contains(cid_val) {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
-                            "PoB2 XML <ConfigSet> at position ${ci + 1u64} has missing or invalid id='$raw_cid'",
+                            "PoB2 XML <$cfg_label> has duplicate <ConfigSet id='$cid_val'>",
                         )
-                    },
-                }
-                let ctitle = (sebbuild.poe_pob_runner.elem_get_attr(cs, "title") ?? "").trim()
-                check_xml_config_inflation_container(cs, "ConfigSet(id=$cid_label)", ctitle, mut findings)
+                    } else {
+                        cfg_ids.insert(cid_val)
+                    }
+                },
+                _ => {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                        "PoB2 XML <$cfg_label> <ConfigSet> at position ${ci + 1u64} has missing or invalid id='$raw_cid'",
+                    )
+                },
             }
-            // R24 Code 5 #5: Reject dangling or invalid Config/@activeConfigSet (align with xml_validate.blood:1501).
-            if sebbuild.poe_pob_runner.elem_has_attr(cfg_el, "activeConfigSet") {
-                let raw_acs = (sebbuild.poe_pob_runner.elem_get_attr(cfg_el, "activeConfigSet") ?? "").trim()
-                match parse_i32_ascii(raw_acs) {
-                    .Some(acs_val) if acs_val >= 1i32 => {
-                        let acs_ok = if csets.is_empty() { acs_val == 1i32 } else { cfg_ids.contains(acs_val) }
-                        if !acs_ok {
-                            sebbuild.poe_audit_core.push_finding(
-                                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
-                                "PoB2 XML <Config activeConfigSet='$raw_acs'> does not match any <ConfigSet id>",
-                            )
-                        }
-                    },
-                    _ => {
+            let ctitle = (sebbuild.poe_pob_runner.elem_get_attr(cs, "title") ?? "").trim()
+            check_xml_config_inflation_container(cs, "$cfg_label/ConfigSet(id=$cid_label)", ctitle, false, mut findings)
+        }
+        // R24 Code 5 #5: Reject dangling or invalid Config/@activeConfigSet (align with xml_validate.blood:1501).
+        if sebbuild.poe_pob_runner.elem_has_attr(cfg_el, "activeConfigSet") {
+            let raw_acs = (sebbuild.poe_pob_runner.elem_get_attr(cfg_el, "activeConfigSet") ?? "").trim()
+            match parse_i32_ascii(raw_acs) {
+                .Some(acs_val) if acs_val >= 1i32 => {
+                    let acs_ok = if csets.is_empty() { acs_val == 1i32 } else { cfg_ids.contains(acs_val) }
+                    if !acs_ok {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
-                            "PoB2 XML <Config> has invalid activeConfigSet='$raw_acs' (must be >= 1)",
+                            "PoB2 XML <$cfg_label activeConfigSet='$raw_acs'> does not match any <ConfigSet id>",
                         )
-                    },
+                    }
+                },
+                _ => {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                        "PoB2 XML <$cfg_label> has invalid activeConfigSet='$raw_acs' (must be >= 1)",
+                    )
+                },
+            }
+        }
+    }
+}
+
+fn check_xml_party_and_calcs_inflation(
+    root: sebbuild.poe_pob_runner.XmlElem,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let party_els = sebbuild.poe_pob_runner.elem_findall(root, "Party")
+    if party_els.len() > 1u64 {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+            "PoB2 XML contains duplicate <Party> sections (${party_els.len()} found)",
+        )
+    }
+    for pi in 0u64..party_els.len() {
+        let party_el = party_els[pi]
+        let p_label = if pi == 0u64 { "Party" } else { "Party[${pi + 1u64}]" }
+        let p_en_low = sebbuild.poe_export_core.ascii_lower_str(
+            (sebbuild.poe_pob_runner.elem_get_attr(party_el, "enabled") ?? "").trim()
+        )
+        if p_en_low == "true" {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                "$p_label: enabled='true' on <Party> is forbidden (no config inflation)",
+            )
+        }
+        for ch in party_el.children {
+            let en_low = sebbuild.poe_export_core.ascii_lower_str(
+                (sebbuild.poe_pob_runner.elem_get_attr(ch, "enabled") ?? "").trim()
+            )
+            if ch.tag == "ImportedBuffs" {
+                if !ch.text.trim().is_empty() || en_low == "true" {
+                    let bn = (sebbuild.poe_pob_runner.elem_get_attr(ch, "name") ?? "").trim()
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                        "$p_label/<ImportedBuffs name='$bn'> is forbidden (no config inflation)",
+                    )
+                }
+            } else if en_low == "true" {
+                let bn = (sebbuild.poe_pob_runner.elem_get_attr(ch, "name") ?? "").trim()
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$p_label/<${ch.tag} name='$bn' enabled='true'> is forbidden (no config inflation)",
+                )
+            }
+        }
+    }
+
+    let calcs_els = sebbuild.poe_pob_runner.elem_findall(root, "Calcs")
+    if calcs_els.len() > 1u64 {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+            "PoB2 XML contains duplicate <Calcs> sections (${calcs_els.len()} found)",
+        )
+    }
+    for ci in 0u64..calcs_els.len() {
+        let calcs_el = calcs_els[ci]
+        let c_label = if ci == 0u64 { "Calcs" } else { "Calcs[${ci + 1u64}]" }
+        for inp in sebbuild.poe_pob_runner.elem_findall(calcs_el, "Input") {
+            let cname = (sebbuild.poe_pob_runner.elem_get_attr(inp, "name") ?? "").trim()
+            if is_legacy_calcs_override_name(cname) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "XML_CONFIG_INFLATION",
+                    "$c_label/<Input name='$cname'> legacy config override is forbidden (no config inflation)",
+                )
+            }
+        }
+    }
+}
+
+fn check_xml_items_direct_slots(
+    root: sebbuild.poe_pob_runner.XmlElem,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let items_els = sebbuild.poe_pob_runner.elem_findall(root, "Items")
+    if items_els.len() > 1u64 {
+        sebbuild.poe_audit_core.push_finding(
+            mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+            "PoB2 XML contains duplicate <Items> sections (${items_els.len()} found)",
+        )
+    }
+    for it_el in items_els {
+        let has_item_sets = !sebbuild.poe_pob_runner.elem_findall(it_el, "ItemSet").is_empty()
+        let direct_slots = sebbuild.poe_pob_runner.elem_findall(it_el, "Slot")
+        if has_item_sets && !direct_slots.is_empty() {
+            for sl_el in direct_slots {
+                let sn = (sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? "").trim()
+                let iid = (sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? "").trim()
+                sebbuild.poe_audit_core.push_finding(
+                    mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                    "Mixed <Items> form is forbidden: direct <Slot name='$sn' itemId='$iid'> alongside <ItemSet>",
+                )
+            }
+        } else if !direct_slots.is_empty() {
+            let item_ids = Set.new<str>()
+            for ie in sebbuild.poe_pob_runner.elem_findall(it_el, "Item") {
+                let id_s = (sebbuild.poe_pob_runner.elem_get_attr(ie, "id") ?? "").trim()
+                if !id_s.is_empty() {
+                    item_ids.insert(id_s)
                 }
             }
-        },
-        .None => {},
+            for sl_el in direct_slots {
+                let sn = (sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? "").trim()
+                let iid = (sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? "").trim()
+                if !iid.is_empty() && iid != "0" {
+                    let valid_int = match parse_i32_ascii(iid) {
+                        .Some(v) => v > 0i32,
+                        .None => false,
+                    }
+                    if !valid_int || !item_ids.contains(iid) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, "Pack", "XML_DANGLING_ITEM_REF",
+                            "PoB2 XML direct <Slot name='$sn'> references invalid or missing itemId='$iid'",
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -7395,6 +7787,7 @@ fn audit_pillar_4_xml_parity_with_meta(
         .Some(ne) => ne.text.clone(),
         .None => "",
     }
+    check_xml_items_direct_slots(root, mut findings)
     let items_el_opt = sebbuild.poe_pob_runner.elem_find_child(root, "Items")
     let xml_items_by_id = Map.new<str, str>()
     let item_sets = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
@@ -9568,6 +9961,64 @@ pub fn resolve_effective_stage_filter(
     out
 }
 
+fn is_ascii_digits_nonempty(s: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return false }
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 { return false }
+    }
+    true
+}
+
+fn is_valid_poe2_game_version(gv: str) -> bool {
+    let t = gv.trim()
+    if t.is_empty() { return false }
+    let dot1_opt: Option<u64> = try { .Some(t.find(".")?) } catch { std.NotFound { .. } => .None }
+    let dot1 = match dot1_opt {
+        .Some(p) => p,
+        .None => return false,
+    }
+    let maj_s = str_slice(t, 0u64, dot1)
+    if !is_ascii_digits_nonempty(maj_s) { return false }
+    let maj = match parse_i32_ascii(maj_s) {
+        .Some(v) if v >= 1i32 => v,
+        _ => return false,
+    }
+    let rest = str_slice(t, dot1 + 1u64, t.len())
+    if rest.is_empty() { return false }
+    let dot2_opt: Option<u64> = try { .Some(rest.find(".")?) } catch { std.NotFound { .. } => .None }
+    match dot2_opt {
+        .None => is_ascii_digits_nonempty(rest) && maj >= 1i32,
+        .Some(dot2) => {
+            let min_s = str_slice(rest, 0u64, dot2)
+            let pat_s = str_slice(rest, dot2 + 1u64, rest.len())
+            is_ascii_digits_nonempty(min_s) && is_ascii_digits_nonempty(pat_s) && maj >= 1i32
+        },
+    }
+}
+
+fn resolve_expected_manifest_ascendancy(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+) -> (Vec<str>, str) {
+    let allowed = Vec.new<str>()
+    for a in spec.allowed_ascendancies {
+        let norm = resolve_audit_ascendancy_id(a)
+        if !norm.is_empty() {
+            allowed.push(norm)
+        }
+    }
+    let res_asc = ""
+    for sr in results.stages {
+        let a_raw = sr.state.ascendancy.trim()
+        if !a_raw.is_empty() {
+            res_asc = resolve_audit_ascendancy_id(a_raw)
+        }
+    }
+    (allowed, res_asc)
+}
+
 pub fn audit_unified_results_with_options(
     res: AuditResources,
     spec: sebbuild.poe_types.BuildSpec,
@@ -9640,6 +10091,44 @@ pub fn audit_unified_results_with_options(
                 sebbuild.poe_audit_core.push_finding(
                     mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
                     "manifest.json pob_link_key '${mi.pob_link_key}' does not match expected '${spec.build_id}'",
+                )
+            }
+            // Validate manifest ascendancy and PoE2 1.0+ game_version.
+            let mi_asc_raw = mi.ascendancy.trim()
+            if mi_asc_raw.is_empty() {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                    "manifest.json ascendancy is missing or empty",
+                )
+            } else {
+                let mi_asc_id = resolve_audit_ascendancy_id(mi_asc_raw)
+                let (allowed_ascs, res_asc_id) = resolve_expected_manifest_ascendancy(spec, results)
+                if !allowed_ascs.is_empty() {
+                    let asc_ok = for aa in allowed_ascs {
+                        if aa == mi_asc_id {
+                            break true
+                        }
+                    } else {
+                        false
+                    }
+                    if !asc_ok {
+                        let exp_joined = std.text.join(allowed_ascs, ", ")
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                            "manifest.json ascendancy '$mi_asc_raw' ($mi_asc_id) does not match expected [$exp_joined]",
+                        )
+                    }
+                } else if !res_asc_id.is_empty() && mi_asc_id != res_asc_id {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                        "manifest.json ascendancy '$mi_asc_raw' ($mi_asc_id) does not match results ascendancy '$res_asc_id'",
+                    )
+                }
+            }
+            if !is_valid_poe2_game_version(mi.game_version) {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 4i32, .Critical, "Pack", "MANIFEST_IDENTITY_MISMATCH",
+                    "manifest.json game_version '${mi.game_version}' is missing or invalid (expected PoE2 1.0+ version like '1.0')",
                 )
             }
 
