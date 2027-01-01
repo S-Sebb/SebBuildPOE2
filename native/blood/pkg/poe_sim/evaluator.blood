@@ -7265,13 +7265,21 @@ pub struct ProbedStats {
     pub req: [i32; 3],
 }
 
+/// What the fight against the boss uses for the main skill.
+pub struct BossHitProbe {
+    pub hit: sebbuild.poe_sim_hit.SkillHitTemplate,
+    pub rage_effect: f64,
+    /// Its first use, and the fight's settings. Both carry what decides Ailments.
+    pub step: sebbuild.poe_sim_timeline.HitEvalOutput,
+    pub fight: sebbuild.poe_sim_timeline.TimelineConfig,
+}
+
 pub struct TimelineMemo {
     pub capacity: u64 = 0u64,
     // Diagnostics only (`probe_build_state`): keep the resolved WS1 and WS2 stats.
     probe: bool = false,
     probed: Vec<ProbedStats> = [],
-    probed_hit: Option<sebbuild.poe_sim_hit.SkillHitTemplate> = .None,
-    probed_rage_effect: f64 = 1.0,
+    probed_hit: Option<BossHitProbe> = .None,
     entries: Vec<TimelineEntry> = [],
     cursor: u64 = 0u64,
     steps: u64 = 0u64,   // simulated so far, for the work meter
@@ -7284,7 +7292,12 @@ priv fn rage_effect(ctx: StepCtx) -> f64 {
 priv fn run_timeline_cached(
     cfg: sebbuild.poe_sim_timeline.TimelineConfig, ctx: StepCtx, mut memo: TimelineMemo,
 ) -> sebbuild.poe_sim_timeline.TimelineReport {
-    if memo.probe && ctx.is_boss { memo.probed_rage_effect = rage_effect(ctx) }
+    if memo.probe && ctx.is_boss {
+        memo.probed_hit = .Some(BossHitProbe {
+            hit: ctx.tpl.clone(), rage_effect: rage_effect(ctx), fight: cfg.clone(),
+            step: eval_step_with_ctx(ctx, sebbuild.poe_sim_timeline.TimelineState.new(cfg), 0.0, false),
+        })
+    }
     for e in memo.entries.view_of() {
         if e.cfg.replay == cfg.replay && e.cfg.scenario == cfg.scenario && e.ctx == ctx && e.cfg == cfg {
             return e.report.clone()
@@ -12594,11 +12607,11 @@ pub fn probe_build_state(
 pub fn probe_boss_hit(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     raw_state: sebbuild.poe_types.BuildState,
-) -> (sebbuild.poe_types.SimResult, Option<sebbuild.poe_sim_hit.SkillHitTemplate>, f64) {
+) -> (sebbuild.poe_types.SimResult, Option<BossHitProbe>) {
     let (state, errors) = hydrate_state_for_eval_with_errors(world, raw_state)
     let memo = TimelineMemo { probe: true }
     let sim = evaluate_hydrated_cached(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
-    (sim, memo.probed_hit.clone(), memo.probed_rage_effect)
+    (sim, memo.probed_hit.clone())
 }
 
 // Only the selected Clear or Expedition timeline is a validation result.
@@ -12915,7 +12928,6 @@ priv fn evaluate_hydrated_windows(
             }
             let ws_b_sk = apply_support_meta_to_ws_stats(b_stats, b_spec_tpl.id, b_meta)
             let b_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_b_sk, b_spec_tpl, eq_b, b_sups.view_of(), boss_enemy, b_opts)
-            if memo.probe { memo.probed_hit = .Some(b_tpl.clone()) }
             // Audit A #19: `hit_template.blood:1600-1601` already divides `cooldown_s` by `cdr_rate`
             // (which includes `extra_more_cdr_mult`). Do NOT divide a second time here!
             let b_tl_flags = populate_utility_own_hits(

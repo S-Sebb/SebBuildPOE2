@@ -109,6 +109,15 @@ local function dump(name, flags)
                 r.without[tostring(id)] = { output = flat(o), main = flat(o.MainHand) }
             end
         end
+        -- The linked supports, one at a time, as "support:NAME".
+        for _, gem in ipairs(os.getenv("HITS_ITEMS") and build.skillsTab.socketGroupList[build.mainSocketGroup].gemList or {}) do
+            if gem.enabled and gem.gemData and gem.gemData.grantedEffect.support then
+                gem.enabled = false
+                local o = build.calcsTab:GetMiscCalculator(build)({}, false)
+                gem.enabled = true
+                r.without["support:" .. gem.nameSpec] = { output = flat(o), main = flat(o.MainHand) }
+            end
+        end
         for _, w in ipairs(worn) do
             local slot = w.slot
             if w.twin and env.weaponSet == 2 then slot = slot .. " Swap" end

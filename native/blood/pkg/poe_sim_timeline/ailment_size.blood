@@ -1,0 +1,33 @@
+// The size of one damaging Ailment from one hit. The fight and `poe_effect` both use these.
+namespace sebbuild.poe_sim_timeline
+
+pub struct AilmentSize {
+    pub dps: f64 = 0.0,
+    pub dur_s: f64 = 0.0,
+}
+
+/// Only Ailments from Critical Hits gain this. Weigh it by the share of damage crits deal.
+pub fn crit_ailment_mult(cfg: TimelineConfig, hit: HitEvalOutput) -> f64 {
+    1.0 + cfg.crit_damaging_ailment_mag_pct / 100.0
+        * (1.0 - (1.0 - std.f64.clamp(hit.crit_chance, 0.0, 1.0)) / std.f64.max(1.0, hit.crit_mult))
+}
+
+/// `pre` is the Physical and Chaos damage before mitigation, Critical Hits included.
+/// `taken_m` is what the enemy takes more of, Chaos Resistance aside.
+pub fn poison_size(hit: HitEvalOutput, pre: f64, crit_m: f64, taken_m: f64, rage: f64, dur_m: f64) -> AilmentSize {
+    let fast = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(rage)))
+    AilmentSize {
+        dps: crit_m * 0.20 * pre * hit.poison_res_mult * taken_m * hit.poison_mag_mult * hit.more_ailment_mag * fast,
+        dur_s: (hit.poison_dur_base / fast) * dur_m,
+    }
+}
+
+/// `fire` is the contributing damage after Fire Resistance, Critical Hits included.
+pub fn ignite_size(cfg: TimelineConfig, hit: HitEvalOutput, fire: f64, crit_m: f64, taken_m: f64, dur_m: f64) -> AilmentSize {
+    let fast = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
+    let base = if cfg.session_cfg.ail_cfg.ignite_dur > 0.0 { cfg.session_cfg.ail_cfg.ignite_dur } else { 5.0 }
+    AilmentSize {
+        dps: crit_m * 0.20 * fire * taken_m * hit.more_ignite_mag * hit.more_ailment_mag * fast,
+        dur_s: (base * std.f64.max(0.1, 1.0 + hit.ignite_dur_inc_pct / 100.0) / fast) * dur_m,
+    }
+}

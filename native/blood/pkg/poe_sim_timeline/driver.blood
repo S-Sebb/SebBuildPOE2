@@ -33,7 +33,7 @@ priv fn effective_open_wound_pct(cfg: TimelineConfig, fl: u32) -> f64 {
     }
 }
 
-priv fn effective_damaging_ailment_dur_mult(cfg: TimelineConfig) -> f64 {
+pub fn effective_damaging_ailment_dur_mult(cfg: TimelineConfig) -> f64 {
     if cfg.damaging_ailment_dur_mult > 0.0 {
         cfg.damaging_ailment_dur_mult
     } else {
@@ -1624,25 +1624,17 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             ail_f
         }
-        let ign_fast_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_faster_pct / 100.0)
-        let ign_dur_m: f64 = std.f64.max(0.1, 1.0 + hit.ignite_dur_inc_pct / 100.0)
-        let base_ign_dur_s: f64 = if cfg.session_cfg.ail_cfg.ignite_dur > 0.0 {
-            cfg.session_cfg.ail_cfg.ignite_dur
-        } else {
-            5.0
-        }
-        let eff_hit_ign_dur: f64 = (base_ign_dur_s * ign_dur_m / ign_fast_m) * eff_dam_dur_m
-        // Only Ailments from Critical Hits gain this. Weigh it by the share of damage crits deal.
-        let crit_ail_m: f64 = 1.0 + cfg.crit_damaging_ailment_mag_pct / 100.0
-            * (1.0 - (1.0 - std.f64.clamp(hit.crit_chance, 0.0, 1.0)) / std.f64.max(1.0, hit.crit_mult))
+        let crit_ail_m: f64 = crit_ailment_mult(cfg, hit)
+        let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
+        let ignite = ignite_size(cfg, hit, ign_f, crit_ail_m, ign_ws, eff_dam_dur_m)
+        let eff_hit_ign_dur: f64 = ignite.dur_s
         let do_ign: i32 = 0i32
         let ign_dur: f64 = 0.0
         let ign_coeff: f64 = 0.0
         if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
             ign_dur = eff_hit_ign_dur * cfg.yoke_dur_mult
-            let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
-            ign_coeff = crit_ail_m * 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
+            ign_coeff = ignite.dps
         }
 
         let do_poi: i32 = 0i32
@@ -1655,13 +1647,11 @@ pub fn simulate_timeline_with_ctx<C>(
             let pre_p_ch: f64 = (h_pre_p + eff_pre_chaos) * hit.crit_mult
             if pre_p_ch > 0.0 && p_ch > 0.0 {
                 let p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
-                let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
-                let pd: f64 = crit_ail_m * 0.20 * pre_p_ch * hit.poison_res_mult * p_tm * hit.poison_mag_mult
-                    * hit.more_ailment_mag * p_fast
-                if pd > 0.0 {
+                let one = poison_size(hit, pre_p_ch, crit_ail_m, p_tm, st.rage, eff_dam_dur_m)
+                if one.dps > 0.0 {
                     do_poi = 1i32
-                    poi_dur = (hit.poison_dur_base / p_fast) * eff_dam_dur_m
-                    poi_dps_1 = pd
+                    poi_dur = one.dur_s
+                    poi_dps_1 = one.dps
                     poi_prob = p_ch
                 }
             }

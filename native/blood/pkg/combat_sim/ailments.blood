@@ -846,16 +846,20 @@ pub fn effective_shock_magnitude(
     base_shock_val * (p_crit * crit_mult + (1.0 - p_crit) * non_crit_mult)
 }
 
+/// Damage per second and duration of one Bleeding from `per_phys` Physical damage before mitigation.
+pub fn bleed_size(cfg: AilmentConfigC, per_phys: f64) -> (f64, f64) {
+    let eff_faster = std.f64.max(0.1, cfg.bleed_faster_mult)
+    (per_phys * BLEED_BASE_DPS_FRAC * cfg.bleed_mag_mult * eff_faster, BLEED_DURATION_MONSTER_S * std.f64.max(0.1, cfg.bleed_dur_mult) / eff_faster)
+}
+
 priv fn apply_bleed_from_hit(mut st: AilState, cfg: AilmentConfigC, ev: AilmentEventC, per_phys: f64, n_h: f64) {
     let p_bleed = if (ev.flags & FLAG_HAS_BLEED_OV) != 0i32 { ev.bleed_chance_override } else { cfg.bleed_chance }
     if p_bleed > 0.0 && per_phys > 0.0 {
         let p_b = std.f64.clamp(p_bleed, 0.0, 1.0)
         let q_b = std.f64.pow(1.0 - p_b, n_h)
         let agg_mult = if cfg.bleed_aggravated != 0i32 || (ev.flags & FLAG_ENEMY_MOVING) != 0i32 { BLEED_AGGRAVATED_MULT } else { 1.0 }
-        let eff_faster = std.f64.max(0.1, cfg.bleed_faster_mult)
-        let bleed_dps = per_phys * BLEED_BASE_DPS_FRAC * cfg.bleed_mag_mult * eff_faster * agg_mult
-        let bleed_dur = BLEED_DURATION_MONSTER_S * std.f64.max(0.1, cfg.bleed_dur_mult) / eff_faster
-        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps })
+        let (bleed_dps, bleed_dur) = bleed_size(cfg, per_phys)
+        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps * agg_mult })
     }
 }
 
