@@ -1323,8 +1323,15 @@ priv fn herald_capabilities(
 
 // Keywords.txt:2621-2650: skill conversion precedes global conversion.
 // Original_Sin.txt:43,92-97 and https://poe2db.tw/us/Original_Sin retain
-// full conversion in 1.0. Damage over time is not converted.
+// full conversion in 1.0. Damage over time is not converted. Another conversion of
+// an element (Valako's Vice) takes its share, and that share stays elemental.
 priv fn converts_all_elements(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items.view_of() {
+        for sd in it.global_stats.view_of() {
+            if sd.val > 0.0 && (sd.id == sebbuild.poe_types.STAT_FIRE_TO_LIGHT_PCT || sd.id == sebbuild.poe_types.STAT_FIRE_TO_COLD_PCT
+                || sd.id == sebbuild.poe_types.STAT_LIGHT_TO_COLD_PCT || sd.id == sebbuild.poe_types.STAT_COLD_TO_LIGHT_PCT) { return false }
+        }
+    }
     for it in state.items.view_of() {
         if it.name == "Original Sin" { return true }
         if herald_slot_mask(it.slot) != 7u8 { continue }

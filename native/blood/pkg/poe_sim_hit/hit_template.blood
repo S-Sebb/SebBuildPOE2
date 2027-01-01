@@ -843,25 +843,21 @@ pub fn effective_rage(rage: f64, rage_effect_mult: f64) -> i32 {
     std.f64.floor(v).to_i32()
 }
 
-// Normalize one row of outgoing conversions (self-entry zeroed, >100% scaled proportionally).
+// Scale one row of conversions to at most 100% in total. A conversion of a type to itself
+// (Avatar of Fire on Fire) takes its share of the total and leaves the damage where it is, as in
+// CalcOffence.lua:75-110. Returns the outgoing shares and their sum.
 priv fn normalize_conv_row(row_in: [f64; 5], src_idx: u64) -> ([f64; 5], f64) {
-    let out: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
     let total: f64 = 0.0
+    for v in row_in { total = total + std.f64.max(0.0, v) }
+    let scale: f64 = if total > 1.0 { 1.0 / total } else { 1.0 }
+    let out: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    let away: f64 = 0.0
     for d in 0u64..5u64 {
-        if d != src_idx {
-            let v: f64 = std.f64.max(0.0, row_in[d])
-            out[d] = v
-            total = total + v
-        }
+        if d == src_idx { continue }
+        out[d] = std.f64.max(0.0, row_in[d]) * scale
+        away = away + out[d]
     }
-    if total > 1.0 {
-        let inv: f64 = 1.0 / total
-        for d in 0u64..5u64 {
-            out[d] = out[d] * inv
-        }
-        return (out, 1.0)
-    }
-    (out, total)
+    (out, std.f64.min(1.0, away))
 }
 
 // Compile skill + simultaneous global conversion into flat 5x5 matrix `conv_rows` (src*5 + dst)
@@ -1713,7 +1709,7 @@ pub fn build_skill_hit_template_with_opts(
         (DT_LIGHT * 5u64 + DT_COLD, sebbuild.poe_types.STAT_LIGHT_TO_COLD_PCT), (DT_COLD * 5u64 + DT_LIGHT, sebbuild.poe_types.STAT_COLD_TO_LIGHT_PCT)] {
         global_conv[c.0] += sb.get(c.1) / 100.0
     }
-    if p2c_pct > 0.0 && !has_aof {
+    if p2c_pct > 0.0 {
         global_conv[DT_PHYS * 5u64 + DT_CHAOS] = global_conv[DT_PHYS * 5u64 + DT_CHAOS] + p2c_pct / 100.0
     }
     let b2c_pct: f64 = sb.get(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT)
@@ -1726,26 +1722,15 @@ pub fn build_skill_hit_template_with_opts(
     }
     // Chaos Incarnate (Benevolence): all Attack damage.
     let attack_to_chaos: bool = skill.is_attack && sb.get(sebbuild.poe_types.STAT_ATTACK_DMG_TO_CHAOS) > 0.0
-    if ele_to_chaos || attack_to_chaos {
-        if attack_to_chaos {
-            global_conv[DT_PHYS * 5u64 + DT_CHAOS] = 1.0
-        }
-        // Original Sin: 100% of Elemental Damage Converted to Chaos Damage.
-        global_conv[DT_FIRE * 5u64 + DT_CHAOS] = 1.0
-        global_conv[DT_COLD * 5u64 + DT_CHAOS] = 1.0
-        global_conv[DT_LIGHT * 5u64 + DT_CHAOS] = 1.0
-        global_conv[DT_FIRE * 5u64 + DT_COLD] = 0.0
-        global_conv[DT_FIRE * 5u64 + DT_LIGHT] = 0.0
-        global_conv[DT_COLD * 5u64 + DT_FIRE] = 0.0
-        global_conv[DT_COLD * 5u64 + DT_LIGHT] = 0.0
-        global_conv[DT_LIGHT * 5u64 + DT_FIRE] = 0.0
-        global_conv[DT_LIGHT * 5u64 + DT_COLD] = 0.0
-    } else if has_aof {
-        // Avatar of Fire: 75% of Phys/Cold/Light/Chaos Converted to Fire Damage.
-        global_conv[DT_PHYS * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_PHYS * 5u64 + DT_FIRE], 0.75)
-        global_conv[DT_COLD * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_COLD * 5u64 + DT_FIRE], 0.75)
-        global_conv[DT_LIGHT * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_LIGHT * 5u64 + DT_FIRE], 0.75)
-        global_conv[DT_CHAOS * 5u64 + DT_FIRE] = std.f64.max(global_conv[DT_CHAOS * 5u64 + DT_FIRE], 0.75)
+    // All of these belong to one step, so none feeds another: Fire with 100% to Lightning
+    // (Valako's Vice) and 100% to Chaos ends up half and half (Keywords.txt:2636).
+    if attack_to_chaos { for src in 0u64..4u64 { global_conv[src * 5u64 + DT_CHAOS] += 1.0 } }
+    // Original Sin: 100% of Elemental Damage Converted to Chaos Damage.
+    if ele_to_chaos { for src in [DT_FIRE, DT_COLD, DT_LIGHT] { global_conv[src * 5u64 + DT_CHAOS] += 1.0 } }
+    if has_aof {
+        // Avatar of Fire: 75% of Damage Converted to Fire Damage. Fire counts as well, see
+        // `normalize_conv_row`.
+        for src in 0u64..5u64 { global_conv[src * 5u64 + DT_FIRE] += 0.75 }
     }
 
     let skill_conv_in: [f64; 25] = if opts.has_skill_conv { opts.skill_conv } else { [0.0; 25] }

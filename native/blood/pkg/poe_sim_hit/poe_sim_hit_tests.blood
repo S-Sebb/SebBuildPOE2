@@ -582,6 +582,22 @@ test "conversion matrix two-pass composition and 100pct rounding cap" {
     let sum3: f64 = rows3[DT_PHYS * 5u64 + DT_FIRE] + rows3[DT_PHYS * 5u64 + DT_COLD] + rows3[DT_PHYS * 5u64 + DT_LIGHT]
     assert approx_eq(sum3, 1.0, 1e-9)
     assert approx_eq(ret3[DT_PHYS], 0.0, 1e-9)
+
+    // Valako's Vice with Original Sin: both are in the second step, so neither feeds the other.
+    let gc4: [f64; 25] = [0.0; 25]
+    gc4[DT_FIRE * 5u64 + DT_LIGHT] = 1.0
+    for s in [DT_FIRE, DT_COLD, DT_LIGHT] { gc4[s * 5u64 + DT_CHAOS] = 1.0 }
+    let (rows4, ret4, _) = compile_damage_conversion_matrix([0.0; 25], gc4)
+    assert rows4[DT_FIRE * 5u64 + DT_LIGHT] == 0.5 && rows4[DT_FIRE * 5u64 + DT_CHAOS] == 0.5 && ret4[DT_FIRE] == 0.0
+    assert rows4[DT_LIGHT * 5u64 + DT_CHAOS] == 1.0
+    // Avatar of Fire on Fire keeps its share of the total.
+    let gc5: [f64; 25] = [0.0; 25]
+    gc5[DT_FIRE * 5u64 + DT_FIRE] = 0.75
+    let (_, ret5, _) = compile_damage_conversion_matrix([0.0; 25], gc5)
+    assert ret5[DT_FIRE] == 1.0
+    gc5[DT_FIRE * 5u64 + DT_CHAOS] = 1.0
+    let (rows5, ret6, _) = compile_damage_conversion_matrix([0.0; 25], gc5)
+    assert approx_eq(rows5[DT_FIRE * 5u64 + DT_CHAOS], 0.57, 1e-9) && approx_eq(ret6[DT_FIRE], 0.43, 1e-9)
 }
 
 test "skill level row interpolation" {
