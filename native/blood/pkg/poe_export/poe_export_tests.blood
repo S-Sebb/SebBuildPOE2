@@ -2558,7 +2558,7 @@ test "W19B-02: Round-15 default attack mirroring/IDs, dual-wield Parry, Set I/II
         assert !ev_clr_line.contains("Combat Frenzy")
         assert ev_clr_line.contains("Eviscerate (needs Frenzy)")
         assert !ev_en.contains("{Buffs (persistent):}")
-        assert ev_en.contains("Combat Frenzy") && ev_en.contains("Freeze/Electrocute/Pin")
+        assert ev_en.contains("Combat Frenzy") && !ev_en.contains("Frenzy on Freeze/Electrocute/Pin")
         assert !ev_en.contains("Eviscerate needs a Frenzy Charge first")
         assert count_lines(ev_en) <= 8u64
 
@@ -4775,7 +4775,7 @@ test "W29A-06: R25 Ferocity/Eviscerate, Meginord Skewer, Daresso Banner 50 Glory
         let .Some(meg_sk_zh) = find_substr(mb_zh_line, "${sk_zh_nm}（達 30 榮耀時施放）", 0u64) else { assert false; return () }
         assert meg_wc_zh < meg_sk_zh
 
-        // 3. R25 Code 4 #3: Daresso's Passion reduces Banner Glory requirement to 50 Glory; unlinked stays 100 (EN & zh_TW)
+        // 3. R25 Code 4 #3: Linked and unlinked banners have bare names on split and shared rows
         let ban_dp_sr = make_stub_stage_result(10i32, "Chase", .Chase)
         ban_dp_sr.state.skills = [
             sebbuild.poe_types.EquippedSkill {
@@ -4791,14 +4791,15 @@ test "W29A-06: R25 Ferocity/Eviscerate, Meginord Skewer, Daresso Banner 50 Glory
                 supports: [], enabled: true, weapon_sets_mask: 3u8, role: "banner",
             },
         ]
+        ban_dp_sr.state.skills[0u64].weapon_sets_mask = 1u8
+        ban_dp_sr.state.skills[1u64].weapon_sets_mask = 2u8
         let dp_en = state_derived_description(maa_spec, ban_dp_sr, .En, gem_db, zh_dict)
         let dp_zh = state_derived_description(maa_spec, ban_dp_sr, .ZhTw, gem_db, zh_dict)
         let wb_zh_nm = loc_skill_name("War Banner", .ZhTw, gem_db, zh_dict)
         let db_zh_nm = loc_skill_name("Defiance Banner", .ZhTw, gem_db, zh_dict)
-        assert !dp_en.contains("War Banner (at 50 Glory)")
-        assert !dp_en.contains("Defiance Banner (at 100 Glory)")
-        assert !dp_zh.contains("${wb_zh_nm}（達 50 榮耀）")
-        assert !dp_zh.contains("${db_zh_nm}（滿 100 榮耀）")
+        assert dp_en.contains("{Set II:} War Banner\n") && dp_en.contains("{Set I+II:} Defiance Banner")
+        assert dp_zh.contains("{套裝 II：}${wb_zh_nm}\n") && dp_zh.contains("{套裝 I+II：}${db_zh_nm}")
+        assert !dp_en.contains("Glory") && !dp_zh.contains("榮耀")
 
         // 4. R25 Chayula 1 #2: Herald of Chayula enabled on Boss WS includes Dreamer's Wrath (EN & zh_TW), WS1-only omits it
         let hc_boss_sr = make_stub_stage_result(10i32, "Chase", .Chase)
@@ -5300,7 +5301,8 @@ test "Endgame transitions identify unlock variants and actual defense losses" {
     sr.respec_from_prev = 10i32
     sr.state.jewels = [sebbuild.poe_types.JewelRecord { kind: .FromNothing, name: "From Nothing", base_name: "Diamond", socket_nid: 41263i32, keystone_name: "Trusted Kinship" }]
     let tip = transition_guide(sr, "Early", .En, sebbuild.poe_export_core.ZhTwDict.empty())
-    assert tip.contains("From Nothing (Trusted Kinship)") && tip.contains("10 points")
+    assert tip.contains("From Nothing (Trusted Kinship)") && tip.contains("10 respec changes") && !tip.contains("refunding")
+    assert transition_guide(sr, "初期", .ZhTw, sebbuild.poe_export_core.ZhTwDict.empty()).contains("10 項變更")
     prev.sim.sim_ehp_ws1 = 7341.0
     sr.sim.sim_ehp_ws1 = 6553.0
     prev.sim.def_ws1.net_chaos_res_pct = 34.0

@@ -2364,8 +2364,8 @@ fn transition_guide(sr: sebbuild.poe_types.UnifiedStageResult, stage_name: str, 
         } else if jw.kind == .Voices { req.push(dict.loc_unique("Voices", locale)) }
     }
     let needed = if req.len() == 0u64 { "" } else if zh { "（含${std.text.join(req, "、")}）" } else { ", including ${std.text.join(req, " and ")}" }
-    if zh { "備妥${stage_name}裝備與珠寶${needed}再洗點（${sr.respec_from_prev} 點）。先裝上珠寶再點依賴它的天賦" }
-    else { "Prepare ${stage_name} gear and jewels${needed} before refunding ${sr.respec_from_prev} points. Socket jewels before taking dependent passives" }
+    if zh { "備妥${stage_name}裝備與珠寶${needed}再調整配置（${sr.respec_from_prev} 項變更）。先裝上珠寶再點依賴它的天賦" }
+    else { "Prepare ${stage_name} gear and jewels${needed} before making ${sr.respec_from_prev} respec changes. Socket jewels before taking dependent passives" }
 }
 
 // DropLevel, not required player level. Verified on the individual
@@ -2740,7 +2740,6 @@ fn state_derived_description_with_items_and_tree(
         let in2 = (m & 2u8) != 0u8
         let in3 = (m & 4u8) != 0u8
         let is_pers = is_persistent_buff_skill_eq(eq, gem_db)
-        let is_banner = is_banner_skill_eq(eq, gem_db)
         let is_trig = is_triggered_only_skill_eq(eq, gem_db)
         let nm = loc_skill_name(eq.name, locale, gem_db, zh_dict)
         let nk = sebbuild.poe_types.norm_key(eq.name)
@@ -2750,27 +2749,8 @@ fn state_derived_description_with_items_and_tree(
             if skill_has_support_norm(eq, "zerphi's infamy") { herald_zerphi_mask = herald_zerphi_mask | m12 }
         }
 
-        let assignment = nm.clone()
-        if is_trig {
-            // Listed under the assigned set, never in the manual rotation.
-        } else if is_pers {
-            let extra_pers = if is_banner {
-                // Priority-1: data/poe2db_1.0/Defiance_Banner.txt:22-24,200-201 & supports_1.0.1.json:11449-11459:
-                // Banners require 100 Glory; Daresso's Passion reduces Glory required by 50% (to 50 Glory).
-                if skill_has_support_norm(eq, "daresso's passion") {
-                    if is_zh { "達 50 榮耀" } else { "at 50 Glory" }
-                } else {
-                    if is_zh { "滿 100 榮耀" } else { "at 100 Glory" }
-                }
-            } else if nk == "combat frenzy" {
-                if is_zh { "冰凍／觸電／釘身獲狂怒球" } else { "Frenzy on Freeze/Electrocute/Pin" }
-            } else {
-                ""
-            }
-            if !extra_pers.is_empty() {
-                assignment = if is_zh { "${nm}（${extra_pers}）" } else { "${nm} (${extra_pers})" }
-            }
-        } else {
+        // Set rows list skill names only. Keep rotation labels separate.
+        if !is_trig && !is_pers {
             let clear_lbl = format_clear_skill_label(eq, frenzy_gen_name, locale, gem_db, zh_dict)
             if nr == "primary_clear" && m12 != 0u8 {
                 push_unique_skill_entry(mut clear_primary_role, mut clear_primary_eqs, clear_lbl, eq)
@@ -2819,14 +2799,14 @@ fn state_derived_description_with_items_and_tree(
             }
         }
         if in1 && !in2 {
-            push_unique_str(mut ws1_only, assignment)
+            push_unique_str(mut ws1_only, nm)
         } else if in2 && !in1 {
-            push_unique_str(mut ws2_only, assignment)
+            push_unique_str(mut ws2_only, nm)
         } else if in1 && in2 {
-            push_unique_str(mut shared_12, assignment)
+            push_unique_str(mut shared_12, nm)
         }
         if in3 {
-            push_unique_str(mut ws3_only, assignment)
+            push_unique_str(mut ws3_only, nm)
         }
     }
 
