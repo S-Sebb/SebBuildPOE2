@@ -1319,6 +1319,7 @@ fn run_tree_phase_with_deadline_and_req(
     in_res: sebbuild.poe_types.SimResult,
     deadline_ns: u64,
     extra_req_raw: Option<i32>,
+    fast_refit: bool,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
     let timeline_memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
     let jac_memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
@@ -1438,7 +1439,7 @@ fn run_tree_phase_with_deadline_and_req(
         lns_max_rounds: if cfg.is_fast { 0i32 } else { 2i32 },
         relink_max_guides: if cfg.is_fast { 0i32 } else { 4i32 },
         do_local_polish: true,
-        polish_max_rounds: if cfg.is_fast { 2i32 } else { 12i32 },
+        polish_max_rounds: if !cfg.is_fast { 12i32 } else if fast_refit { 1i32 } else { 2i32 },
         seed: cfg.seed,
         tol: 1e-7,
     }
@@ -1728,7 +1729,7 @@ fn run_tree_phase_with_deadline(
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
     run_tree_phase_with_deadline_and_req(
         world, bundle, masks, kw_table, ci_incompat, ci_idx,
-        spec, stage, prev_opt, cfg, in_st, in_res, deadline_ns, .None,
+        spec, stage, prev_opt, cfg, in_st, in_res, deadline_ns, .None, false,
     )
 }
 
@@ -13337,7 +13338,7 @@ priv fn optimize_stage_from_seed(
                     let (st_t, _res_t, e_t) = run_tree_phase_with_deadline_and_req(
                         world, bundle, tree_masks, kw_table, ci_incompat, ci_idx,
                         spec, stage, prev_opt, iter_cfg, s, sr0, clamped_dl_ns,
-                        seed.extra_required_node,
+                        seed.extra_required_node, false,
                     )
                     basin_adapt_cnt = basin_adapt_cnt + e_t + 1u64
                     st_t

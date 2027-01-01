@@ -2840,7 +2840,7 @@ test "W20B-04: run_tree_phase_with_deadline_and_req clears stale ws3_nodes and p
         let r0 = eval_state(world, spec, late, st)
         let (out_st, _out_res, _ev) = run_tree_phase_with_deadline_and_req(
             world, bundle, masks, kw_table, ci_incompat, ci_idx,
-            spec, late, .None, cfg, st, r0, 0u64, .Some(59779i32),
+            spec, late, .None, cfg, st, r0, 0u64, .Some(59779i32), false,
         )
         // Stale disconnected WS3 node 99999 must be cleaned up / never corrupt shared reconstruction.
         assert !is_node_in_slice(out_st.ws3_nodes.view_of(), 99999i32)

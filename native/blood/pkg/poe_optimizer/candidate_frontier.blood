@@ -429,8 +429,10 @@ fn fit_frontier(
     fit.beam_rounds = 1i32
     fit.polish_max_cycles = 1i32
     for i in refits.view_of() {
-        let (trial, _, n) = run_tree_phase(world, bundle, masks, kw, ci_incompat, ci_idx,
-            spec, stage, prev, fit, f.states[i], f.short[i])
+        // Both fast finalists get a secondary solve and one local polish
+        // round. Initial solves and normal-mode refits retain their depth.
+        let (trial, _, n) = run_tree_phase_with_deadline_and_req(world, bundle, masks, kw, ci_incompat, ci_idx,
+            spec, stage, prev, fit, f.states[i], f.short[i], 0u64, .None, cfg.is_fast)
         evals += n
         let (locked, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, trial)
         if !respec_exceeded_with_csr(prev, stage, locked, bundle.csr) { evals += f.add(world, spec, stage, locked) }
