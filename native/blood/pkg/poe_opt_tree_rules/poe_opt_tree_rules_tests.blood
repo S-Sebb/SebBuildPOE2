@@ -2079,3 +2079,135 @@ test "W29A-03: Lightning grant exclusions (55708), companion dead branch (6 node
         assert !mask_has_raw(monk_bundle, dead_no_ml, nid)
     }
 }
+
+test "W30A-04: Power/Endurance charge gating, Bleed-only gating (Crimson Assault 9085), and Projectile nodes (8092, 59028, 41210, 43578)" {
+    // 1. Keyword bit constants and backward-compatible defaults.
+    assert KW_POWER_CHARGE == (1u64 << 43u64)
+    assert KW_ENDURANCE_CHARGE == (1u64 << 44u64)
+    assert KW_BLEED_OFFENSE == (1u64 << 45u64)
+
+    let f_def = ArchetypeDeadFlags.empty()
+    assert f_def.has_power_charge
+    assert f_def.has_endurance_charge
+    assert f_def.has_bleed_source
+    assert (f_def.to_dead_bits() & (KW_POWER_CHARGE | KW_ENDURANCE_CHARGE | KW_BLEED_OFFENSE)) == 0u64
+
+    let f_no_pc = ArchetypeDeadFlags.empty()
+    f_no_pc.has_power_charge = false
+    assert (f_no_pc.to_dead_bits() & KW_POWER_CHARGE) != 0u64
+    let f_no_ec = ArchetypeDeadFlags.empty()
+    f_no_ec.has_endurance_charge = false
+    assert (f_no_ec.to_dead_bits() & KW_ENDURANCE_CHARGE) != 0u64
+    let f_no_bleed = ArchetypeDeadFlags.empty()
+    f_no_bleed.has_bleed_source = false
+    assert (f_no_bleed.to_dead_bits() & KW_BLEED_OFFENSE) != 0u64
+    let f_dw = ArchetypeDeadFlags.empty()
+    f_dw.has_dual_wield = true
+
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_pc)
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_ec)
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_bleed)
+    assert dead_locked_sig_hash(f_no_pc) != dead_locked_sig_hash(f_no_ec)
+    assert dead_locked_sig_hash(f_no_ec) != dead_locked_sig_hash(f_no_bleed)
+    assert dead_locked_sig_hash(f_no_bleed) != dead_locked_sig_hash(f_dw)
+
+    // 2. Stat-line keyword masks for Power Charge, Endurance Charge, and Bleed offense vs generators/multi-charge/self-defense.
+    assert (compute_stat_line_keyword_mask("20% increased [Charges|Power Charge] Duration") & KW_POWER_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("+1 to Maximum [Charges|Power Charges]") & KW_POWER_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("40% increased [CriticalDamageBonus|Critical Damage Bonus] if you've gained a [Charges|Power Charge] [Recently]") & KW_POWER_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("20% chance when you gain a [Charges|Power Charge] to gain an additional [Charges|Power Charge]") & KW_POWER_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased [Charges|Endurance, Frenzy and Power Charge] Duration") & KW_POWER_CHARGE) == 0u64
+    assert (compute_stat_line_keyword_mask("Gain a [Charges|Power Charge] when you consume an [ElementalInfusion|Elemental Infusion]") & KW_POWER_CHARGE) == 0u64
+    assert (compute_stat_line_keyword_mask("20% chance to gain a [Charges|Power Charge] when your [Shade|Shades] die") & KW_POWER_CHARGE) == 0u64
+    assert (compute_stat_line_keyword_mask("Gain [Charges|Power Charges] instead of [Charges|Frenzy Charges]") & KW_POWER_CHARGE) == 0u64
+
+    assert (compute_stat_line_keyword_mask("20% increased [Charges|Endurance Charge] Duration") & KW_ENDURANCE_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("+1 to Maximum [Charges|Endurance Charges]") & KW_ENDURANCE_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("Recover 1% of maximum Life for each [Charges|Endurance Charge] consumed") & KW_ENDURANCE_CHARGE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased [Charges|Endurance, Frenzy and Power Charge] Duration") & KW_ENDURANCE_CHARGE) == 0u64
+    assert (compute_stat_line_keyword_mask("Gain an [Charges|Endurance Charge] when you [HeavyStun|Heavy Stun] a [Rarity|Rare or Unique] Enemy") & KW_ENDURANCE_CHARGE) == 0u64
+
+    // Bleed offense payoff lines vs bleed-granting and self-defense exclusions.
+    assert (compute_stat_line_keyword_mask("[Bleeding] you inflict is [Aggravate|Aggravated]") & KW_BLEED_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("Base [Bleeding] Duration is 1 second") & KW_BLEED_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("50% more [BuffMagnitude|Magnitude] of [Bleeding] you inflict") & KW_BLEED_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("10% increased [BuffMagnitude|Magnitude] of [Bleeding|Bleeding] you inflict") & KW_BLEED_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% chance to inflict [Bleeding] on [Hit]") & KW_BLEED_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("[Hit|Hits] inflict [Bleeding]") & KW_BLEED_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("30% increased [Armour] while Bleeding") & KW_BLEED_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("Immune to [Bleeding] while affected by an [Archon] [Buff]") & KW_BLEED_OFFENSE) == 0u64
+
+    // 3. Live tree-1.0.0.json verification on Monk & Mercenary bundles.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+
+    // 3a. R26 Chayula 1 #2: Power Charge nodes 24812, 56360, 64643, 27176 dead iff has_power_charge == false.
+    assert_raw_node_name(raw, 24812i32, "Power Charge Duration")
+    assert_raw_node_name(raw, 56360i32, "Power Charge Duration")
+    assert_raw_node_name(raw, 64643i32, "Power Charge Duration")
+    assert_raw_node_name(raw, 27176i32, "The Power Within")
+
+    let dead_no_pc = dead_archetype_node_ids_mask(monk_kw, f_no_pc)
+    let dead_with_pc = dead_archetype_node_ids_mask(monk_kw, f_def)
+    let pc_dead_ids: [i32; 4] = [24812i32, 56360i32, 64643i32, 27176i32]
+    for nid in pc_dead_ids {
+        assert mask_has_raw(monk_bundle, dead_no_pc, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_pc, nid)
+    }
+    // Power Charge generators & multi-charge / Resonance nodes stay alive when has_power_charge == false.
+    let pc_keep_alive: [i32; 5] = [59387i32, 14559i32, 25520i32, 19027i32, 21156i32]
+    for nid in pc_keep_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_pc, nid)
+    }
+
+    // Endurance Charge consumers dead iff has_endurance_charge == false; generator Cranial Impact (63451) stays alive.
+    let dead_no_ec = dead_archetype_node_ids_mask(monk_kw, f_no_ec)
+    let ec_dead_ids: [i32; 4] = [5663i32, 7972i32, 21390i32, 46499i32]
+    for nid in ec_dead_ids {
+        assert mask_has_raw(monk_bundle, dead_no_ec, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_pc, nid)
+    }
+    assert !mask_has_raw(monk_bundle, dead_no_ec, 63451i32)
+    assert !mask_has_raw(monk_bundle, dead_no_ec, 25520i32)
+
+    // 3b. R26 MAA 1 #6: Crimson Assault (9085) dead iff has_bleed_source == false; self-bleed / immunity nodes stay alive.
+    assert_raw_node_name(raw, 9085i32, "Crimson Assault")
+    let dead_no_bleed = dead_archetype_node_ids_mask(monk_kw, f_no_bleed)
+    let dead_with_bleed = dead_archetype_node_ids_mask(monk_kw, f_def)
+    assert mask_has_raw(monk_bundle, dead_no_bleed, 9085i32)
+    assert !mask_has_raw(monk_bundle, dead_with_bleed, 9085i32)
+    // Pure bleed payoff leaves dead when has_bleed_source == false; defensive/immunity stay alive.
+    let bleed_dead_ids: [i32; 4] = [315i32, 28268i32, 54990i32, 18308i32]
+    for nid in bleed_dead_ids {
+        assert mask_has_raw(monk_bundle, dead_no_bleed, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_bleed, nid)
+    }
+    let bleed_keep_alive: [i32; 4] = [3896i32, 8693i32, 34908i32, 59781i32]
+    for nid in bleed_keep_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_bleed, nid)
+    }
+
+    // 3c. R26 MAA 1 #1: Projectile nodes 8092, 59028, 41210, 43578 dead whenever has_projectile == false (and no bow/crossbow).
+    let proj_ids: [i32; 4] = [8092i32, 59028i32, 41210i32, 43578i32]
+    let f_no_proj = ArchetypeDeadFlags.empty()
+    let f_with_proj = ArchetypeDeadFlags.empty()
+    f_with_proj.has_projectile = true
+    let monk_dead_no_proj = dead_archetype_node_ids_mask(monk_kw, f_no_proj)
+    let monk_dead_proj = dead_archetype_node_ids_mask(monk_kw, f_with_proj)
+    for nid in proj_ids {
+        assert mask_has_raw(monk_bundle, monk_dead_no_proj, nid)
+        assert !mask_has_raw(monk_bundle, monk_dead_proj, nid)
+    }
+
+    // Mercenary overrides 8092/59028/41210/43578 to projectile targets 45117/62665/34802/37352; all 4 must be dead without projectile.
+    let merc_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Mercenary", inv)
+    let merc_kw = build_node_keyword_table(raw, merc_bundle, "Mercenary")
+    let merc_dead_no_proj = dead_archetype_node_ids_mask(merc_kw, f_no_proj)
+    let merc_dead_proj = dead_archetype_node_ids_mask(merc_kw, f_with_proj)
+    for nid in proj_ids {
+        assert mask_has_raw(merc_bundle, merc_dead_no_proj, nid)
+        assert !mask_has_raw(merc_bundle, merc_dead_proj, nid)
+    }
+}

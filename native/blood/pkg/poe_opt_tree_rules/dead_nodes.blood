@@ -389,7 +389,7 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 43 distinct keyword bits packed in one `u64` per stat line (bits 0..42; bits 43..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
+// 46 distinct keyword bits packed in one `u64` per stat line (bits 0..45; bits 46..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
 pub const KW_PARRY: u64 = 1u64 << 0u64
 pub const KW_WARCRY: u64 = 1u64 << 1u64
 pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
@@ -433,6 +433,9 @@ pub const KW_SHIELD: u64 = 1u64 << 39u64
 pub const KW_FRENZY_CONSUMER: u64 = 1u64 << 40u64
 pub const KW_LIGHTNING_OFFENSE: u64 = 1u64 << 41u64
 pub const KW_MANA_LEECH_MOD: u64 = 1u64 << 42u64
+pub const KW_POWER_CHARGE: u64 = 1u64 << 43u64
+pub const KW_ENDURANCE_CHARGE: u64 = 1u64 << 44u64
+pub const KW_BLEED_OFFENSE: u64 = 1u64 << 45u64
 
 priv fn is_ascii_word_byte(b: u8) -> bool {
     (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
@@ -625,7 +628,118 @@ priv fn is_mana_leech_mod_line(low: str) -> bool {
         || (str_contains(low, "leech mana") && (str_contains(low, "faster") || str_contains(low, "slower") || str_contains(low, "quickly")))
 }
 
-/// Precompute the exact 43-bit keyword mask for one stat line (packed in `u64`).
+priv fn is_power_charge_consumer_line(low: str) -> bool {
+    if !str_contains(low, "power charge") {
+        return false
+    }
+    if str_contains(low, "endurance, frenzy and power charge")
+        || str_contains(low, "instead of")
+        || str_contains(low, "grants a power charge")
+        || str_contains(low, "grants power charge")
+        || str_contains(low, "chance to gain a power charge")
+        || str_contains(low, "chance to gain power charge")
+        || str_contains(low, "gain a power charge when")
+        || str_contains(low, "gain a power charge on")
+        || str_contains(low, "gain power charges when")
+        || str_contains(low, "gain power charges on")
+    {
+        return false
+    }
+    str_contains(low, "power charge duration")
+        || str_contains(low, "maximum power charge")
+        || str_contains(low, "when you gain a power charge")
+        || str_contains(low, "when you gain power charge")
+        || str_contains(low, "if you would gain power charge")
+        || str_contains(low, "if you would gain a power charge")
+        || str_contains(low, "gained a power charge")
+        || str_contains(low, "spent a power charge")
+        || str_contains(low, "consume a power charge")
+        || str_contains(low, "consume power charge")
+        || str_contains(low, "consume all your power charge")
+        || str_contains(low, "consumed a power charge")
+        || str_contains(low, "consuming power charge")
+        || str_contains(low, "consuming an additional power charge")
+        || str_contains(low, "power charge consumed")
+        || str_contains(low, "while you have a power charge")
+        || str_contains(low, "while you have power charge")
+        || str_contains(low, "per power charge")
+        || str_contains(low, "each power charge")
+}
+
+priv fn is_endurance_charge_consumer_line(low: str) -> bool {
+    if !str_contains(low, "endurance charge") {
+        return false
+    }
+    if str_contains(low, "endurance, frenzy and power charge")
+        || str_contains(low, "instead of")
+        || str_contains(low, "grants an endurance charge")
+        || str_contains(low, "grants endurance charge")
+        || str_contains(low, "chance to gain an endurance charge")
+        || str_contains(low, "chance to gain endurance charge")
+        || str_contains(low, "gain an endurance charge when")
+        || str_contains(low, "gain an endurance charge on")
+        || str_contains(low, "gain endurance charges when")
+        || str_contains(low, "gain endurance charges on")
+    {
+        return false
+    }
+    str_contains(low, "endurance charge duration")
+        || str_contains(low, "maximum endurance charge")
+        || str_contains(low, "when you gain an endurance charge")
+        || str_contains(low, "when you gain endurance charge")
+        || str_contains(low, "if you would gain endurance charge")
+        || str_contains(low, "if you would gain an endurance charge")
+        || str_contains(low, "gained an endurance charge")
+        || str_contains(low, "spent an endurance charge")
+        || str_contains(low, "consume an endurance charge")
+        || str_contains(low, "consume endurance charge")
+        || str_contains(low, "consume all your endurance charge")
+        || str_contains(low, "consumed an endurance charge")
+        || str_contains(low, "consuming endurance charge")
+        || str_contains(low, "endurance charge consumed")
+        || str_contains(low, "while you have an endurance charge")
+        || str_contains(low, "while you have endurance charge")
+        || str_contains(low, "per endurance charge")
+        || str_contains(low, "each endurance charge")
+}
+
+priv fn is_bleed_offense_line(low: str) -> bool {
+    if !str_contains(low, "bleed") {
+        return false
+    }
+    if str_contains(low, "chance to inflict bleed")
+        || str_contains(low, "chance to bleed")
+        || str_contains(low, "inflict bleeding on hit")
+        || str_contains(low, "hits inflict bleeding")
+        || str_contains(low, "attacks inflict bleeding")
+        || str_contains(low, "while bleeding")
+        || str_contains(low, "immune to")
+        || str_contains(low, "unaffected by")
+        || str_contains(low, "cannot inflict")
+        || str_contains(low, "remove bleeding")
+        || str_contains(low, "magnitude of bleeding on you")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+    {
+        return false
+    }
+    str_contains(low, "bleeding duration")
+        || str_contains(low, "bleed duration")
+        || str_contains(low, "duration of bleed")
+        || str_contains(low, "bleeding you inflict")
+        || str_contains(low, "bleed you inflict")
+        || str_contains(low, "magnitude of bleeding")
+        || str_contains(low, "bleeding magnitude")
+        || str_contains(low, "bleed magnitude")
+        || str_contains(low, "damage with bleeding")
+        || str_contains(low, "against bleeding")
+        || str_contains(low, "bleeding enemy")
+        || str_contains(low, "bleeding enemies")
+        || str_contains(low, "consumed bleeding")
+        || str_contains(low, "aggravate")
+}
+
+/// Precompute the exact 46-bit keyword mask for one stat line (packed in `u64`).
 pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u64
@@ -864,6 +978,15 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     if is_mana_leech_mod_line(low) {
         m = m | KW_MANA_LEECH_MOD
     }
+    if is_power_charge_consumer_line(low) {
+        m = m | KW_POWER_CHARGE
+    }
+    if is_endurance_charge_consumer_line(low) {
+        m = m | KW_ENDURANCE_CHARGE
+    }
+    if is_bleed_offense_line(low) {
+        m = m | KW_BLEED_OFFENSE
+    }
     m
 }
 
@@ -1037,6 +1160,9 @@ pub struct ArchetypeDeadFlags {
     pub has_frenzy_payoff: bool = true,
     pub has_lightning_offense: bool = true,
     pub has_mana_leech_source: bool = true,
+    pub has_power_charge: bool = true,
+    pub has_endurance_charge: bool = true,
+    pub has_bleed_source: bool = true,
 }
 
 pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
@@ -1080,6 +1206,9 @@ pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
         has_frenzy_payoff: true,
         has_lightning_offense: true,
         has_mana_leech_source: true,
+        has_power_charge: true,
+        has_endurance_charge: true,
+        has_bleed_source: true,
     }
 }
 
@@ -1153,6 +1282,9 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
     if !(f.has_frenzy_gen && f.has_frenzy_payoff) { d = d | KW_FRENZY_CONSUMER }
     if !f.has_lightning_offense { d = d | KW_LIGHTNING_OFFENSE }
     if !f.has_mana_leech_source { d = d | KW_MANA_LEECH_MOD }
+    if !f.has_power_charge { d = d | KW_POWER_CHARGE }
+    if !f.has_endurance_charge { d = d | KW_ENDURANCE_CHARGE }
+    if !f.has_bleed_source { d = d | KW_BLEED_OFFENSE }
     d
 }
 
@@ -1295,7 +1427,7 @@ pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
 }
 
 /// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 45-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
+/// Cached by the exact 48-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
 pub fn new_dead_locked_passives(
     table: NodeKeywordTable,
     flags: ArchetypeDeadFlags,
