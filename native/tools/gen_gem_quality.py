@@ -98,6 +98,9 @@ def main():
                 gems[m[1]] = row
             if m[1] not in attacks and "[SkillType.Attack] = true" in block:
                 attacks[m[1]] = parts(block)
+                added = re.search(r"additionalAttackTime = ([\d.]+)", block)
+                if added and attacks[m[1]]:
+                    attacks[m[1]][0]["added_attack_time"] = float(added[1])
             # Two Daggers or Swords have their own, faster default attack.
             twin = re.match(r'\nskills\["Melee(\w+?)\1Player"\]', m[0])
             speed = re.search(r"attackSpeedMultiplier = (\d+)", block)

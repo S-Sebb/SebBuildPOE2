@@ -800,6 +800,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert foa.max_stages == 0i32
     let wb = db.skills[(get_skill_by_name(db, "Whirling Blades") ?? 65535u16).to_u64()]
     assert approx_eq(wb.base_pack_mult, 3.0, 0.0001)
+    assert approx_eq(wb.additional_attack_time_s, 0.6, 0.0001)
     let vs = db.skills[(get_skill_by_name(db, "Viper Strike") ?? 65535u16).to_u64()]
     assert approx_eq(vs.base_pack_mult, 1.15, 0.0001)
     assert approx_eq(vs.dw_hits_per_swing, 2.0, 0.0001)

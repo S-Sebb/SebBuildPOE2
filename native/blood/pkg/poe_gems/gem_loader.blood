@@ -2020,27 +2020,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         }
     }
 
-    // Added attack time (Bloodied Blade +0.5s from card; Sand Scour +0.25s from act_str.lua:26844).
-    let additional_attack_time_s: f64 = if name == "Sand Scour" {
-        0.25
-    } else {
-        let aat_opt: Option<u64> = try { .Some(primary_norm.find("added attack time")?) } catch { std.NotFound { .. } => .None }
-        match aat_opt {
-            .Some(idx) => {
-                let p = idx + 17u64
-                let pn = primary_norm.len()
-                while p < pn && (primary_norm.byte(p) == 32u8 || primary_norm.byte(p) == 58u8 || primary_norm.byte(p) == 43u8) {
-                    p = p + 1u64
-                }
-                match scan_number(primary_norm, p) {
-                    .Some((v, _)) => v,
-                    .None => 0.0,
-                }
-            },
-            .None => 0.0,
-        }
-    }
-
     // Staged channel parameters (Worldcutter.txt:53-55, act_str.lua:28240: max 3 stages, 150% more per additional stage).
     let max_stages: i32 = if name == "Worldcutter" { 3i32 } else { 0i32 }
     let more_per_stage: f64 = if name == "Worldcutter" { 1.5 } else { 0.0 }
@@ -2108,7 +2087,6 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
         weapon_class_mask: weapon_class_mask,
         levels: levels,
         attack_time_override_s: attack_time_override_s,
-        additional_attack_time_s: additional_attack_time_s,
         max_stages: max_stages,
         more_per_stage: more_per_stage,
         is_cost_per_second: is_cost_per_second,
@@ -2382,6 +2360,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             spec.dw_combo_hits = p.dw_steps
             spec.dw_ambush_mult = p.dw_ambush
             spec.more_attack_speed = p.more_speed
+            spec.additional_attack_time_s = p.added_time_s
             spec.strike_times = p.strike_times
             spec.dw_strike_times = p.dw_strike_times
         }
