@@ -12302,6 +12302,97 @@ priv fn append_clear_link_repairs(
     }
 }
 
+// G-FUN-05 uses the slower set's simulated movement speed. A fast rare
+// base and a socket can reach the criterion together even though neither
+// change wins alone. Keep the original finalists for the damage comparison.
+// bases_1.0.json:40147-40174 and augments_1.0.json:5386-5403.
+priv fn challenge_mobility_gear(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult,
+    start: u64,
+    mut finalists: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if (stage.tier != .Late && stage.tier != .Chase) || stage.min_fun_criteria <= 0i32
+        || score.move_speed_pct >= 45.0 || start >= finalists.len() { return 0u64 }
+    let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Boots) else { return 0u64 }
+    let rune = sebbuild.poe_opt_gear_assembly.RUNE_FC
+    let variants = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if !old.augments.contains(rune) && sebbuild.poe_gear_synth.item_is_modifiable(old) {
+        for i in 0u64..old.augments.len() {
+            if gear_rune_variant(world.items, stage, st, old, rune, i) is .Some(it) { variants.push(it) }
+        }
+    }
+    let current = sebbuild.poe_opt_repairs.item_global_stat(old, sebbuild.poe_types.STAT_MOVE_SPEED)
+    let ci = is_ci_active(st)
+    for rare in stage_rare_alternatives(world, spec, stage, st, .Boots, ci) {
+        if sebbuild.poe_opt_repairs.item_global_stat(rare, sebbuild.poe_types.STAT_MOVE_SPEED) <= current { continue }
+        let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+        items.push(rare.clone())
+        sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+            mut items, world.items, world.catalog, world.economy, stage,
+            sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+                archetype: derive_armour_archetype(world.items, st, ""), rune_profile: "crit_focus",
+                weapon_style: "phys_crit", ci_es_mode: ci, fill_all_unique_sockets: false,
+            },
+        )
+        variants.push(items[0u64].clone())
+    }
+    let evals = 0u64
+    let best = st.clone()
+    let found = false
+    let best_score = score.clone()
+    for boots in variants {
+        let direct = sebbuild.poe_opt_repairs.with_item_replaced(st, .Boots, boots)
+        let r = eval_state(world, spec, stage, direct)
+        evals += 1u64
+        if r.move_speed_pct < 45.0 { continue }
+        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        trials.push(direct.clone())
+        // If the displaced rune was needed, relocate it to another legal
+        // socket. The original socket no longer counts toward its limit.
+        if !r.legal || !stage.meets_ehp_floor(r.sim_ehp_min) || !state_meets_chaos_res_floor(direct, r, stage) {
+            for displaced in old.augments {
+                if boots.augments.contains(displaced) { continue }
+                for it in direct.items {
+                    if it.slot == .Boots || !sebbuild.poe_gear_synth.item_is_modifiable(it) { continue }
+                    for j in 0u64..it.augments.len() {
+                        let .Some(alt) = gear_rune_variant(world.items, stage, direct, it, displaced, j) else { continue }
+                        trials.push(sebbuild.poe_opt_repairs.with_item_replaced(direct, it.slot, alt))
+                    }
+                }
+            }
+        }
+        for j in 0u64..trials.len() {
+            let t = trials[j]
+            let result = if j == 0u64 { r.clone() } else {
+                evals += 1u64
+                eval_state(world, spec, stage, t)
+            }
+            if result.move_speed_pct < 45.0 || !stage.meets_ehp_floor(result.sim_ehp_min)
+                || !state_meets_chaos_res_floor(t, result, stage) || !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) { continue }
+            if !found || is_strictly_better_for_stage(t, result, best, best_score, stage, 1e-7) {
+                found = true
+                best = t.clone()
+                best_score = result
+            }
+        }
+    }
+    if found {
+        // Cross the single winning gear option with the current skill-bar
+        // challenges. Each complete state still has to pass the benchmark.
+        let end = finalists.len()
+        for i in start..end {
+            let trial = finalists[i].clone()
+            trial.items = best.items.clone()
+            if stage_budget_ok(world.economy, trial, stage) { finalists.push(trial) }
+        }
+    }
+    evals
+}
+
 // G-FUN-01: compare complete same-stage alternatives before comfort selection.
 // Re-evaluate retained loadouts under the current budget and predecessor. An
 // imported score or a different stage cannot become a damage reference.
@@ -12974,6 +13065,7 @@ priv fn optimize_stage_from_seed(
         for r in repairs { finalists.push(r.clone()) }
     }
     append_clear_link_repairs(world, spec, stage, cur_st, mut finalists)
+    total_evals += challenge_mobility_gear(world, spec, stage, cur_st, cur_res, retained, mut finalists)
     let benchmark = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()

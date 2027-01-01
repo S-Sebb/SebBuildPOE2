@@ -1063,6 +1063,41 @@ test "gear search trims over-budget Lineage and preserves affordable links and i
     }
 }
 
+test "gear search competes real movement speed without replacing the original finalist" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[8u64].clone()
+        // Isolate gear generation. The partial fixture has no passive tree
+        // or resistance gear and cannot qualify as a complete build.
+        stage.min_pob_ehp = 0.0
+        stage.min_chaos_res_pct = 0.0
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        st.char_lv = stage.char_lv
+        let choices = stage_rare_alternatives(world, spec, stage, st, .Boots, false)
+        for boots in choices {
+            if sebbuild.poe_opt_repairs.item_global_stat(boots, sebbuild.poe_types.STAT_MOVE_SPEED) != 40.0 { continue }
+            let old = boots.clone()
+            old.socket_count = 1i32
+            old.augments = [sebbuild.poe_opt_gear_assembly.RUNE_GS]
+            st.items = [finalize_item_preserving_ilvl(world.items, old).get()?]
+            break
+        }
+        assert !st.items.is_empty()
+        let initial = eval_state(world, spec, stage, st)
+        assert initial.move_speed_pct < 45.0
+        let pool = Vec.new<sebbuild.poe_types.BuildState>()
+        pool.push(st.clone())
+        let _ = challenge_mobility_gear(world, spec, stage, st, initial, 0u64, mut pool)
+        assert pool.len() == 2u64 && pool[0].items[0].augments[0] == sebbuild.poe_opt_gear_assembly.RUNE_GS
+        let fast = eval_state(world, spec, stage, pool[1])
+        assert fast.move_speed_pct >= 45.0 && stage_budget_ok(world.economy, pool[1], stage)
+        stage.budget_cap_div = .Some(0.01)
+        let _ = challenge_mobility_gear(world, spec, stage, st, initial, 0u64, mut pool)
+        assert pool.len() == 2u64
+    }
+}
+
 test "gear search measures finalized boots and protects a legal floor repair" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
