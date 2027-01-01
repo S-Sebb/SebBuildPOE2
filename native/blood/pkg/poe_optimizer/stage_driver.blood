@@ -1679,8 +1679,8 @@ priv fn stage_rare_alternatives(
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
     match sl {
-        .Weapon1 | .Weapon2 => {
-            if stage.is_campaign() { return [] }
+        .Weapon1 | .Weapon2 | .Weapon3 => {
+            if sl == .Weapon3 && !st.asc_nodes.contains(50042i32) { return [] }
             bases = sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage)
         },
         .Helmet | .Body | .Gloves | .Boots => {
@@ -1698,7 +1698,9 @@ priv fn stage_rare_alternatives(
             let main = if sl == .Offhand1 { sebbuild.poe_types.ItemSlot.Weapon1 } else if sl == .Offhand2 { sebbuild.poe_types.ItemSlot.Weapon2 } else { sebbuild.poe_types.ItemSlot.Weapon3 }
             let .Some(w) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) else { return [] }
             let .Some(def) = sebbuild.poe_catalog.get_base_def(world.catalog, w.base_name) else { return [] }
-            bases = sebbuild.poe_opt_gear_assembly.legal_offhand_bases(world.catalog, spec, stage, def.item_class)
+            let bit = if sl == .Offhand1 { 1u8 } else if sl == .Offhand2 { 2u8 } else { 4u8 }
+            let gb = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws_with_uniques(st, st.items.view_of(), .Some(world.uniques))
+            bases = sebbuild.poe_opt_gear_assembly.legal_offhand_bases_for_set(world.catalog, spec, stage, def.item_class, (gb & bit) != 0u8)
         },
         _ => return [],
     }
@@ -1713,7 +1715,7 @@ priv fn stage_rare_alternatives(
         for mode in modes {
             let offensive = mode == ATTACK_CRIT_PROFILE
             if offensive && (!(stage.tier == .Late || stage.tier == .Chase)
-                || !(sl == .Weapon1 || sl == .Weapon2 || sl == .Amulet || sl == .Gloves || sl == .Ring1 || sl == .Ring2)) { continue }
+                || !(weapon || sl == .Amulet || sl == .Gloves || sl == .Ring1 || sl == .Ring2)) { continue }
             // Local weapon damage, APS and crit affect beam ordering. Reuse
             // only the affixes of non-weapon crafts, never another base's implicits.
             let key = "${table}/${mode}"
@@ -1929,6 +1931,48 @@ priv fn missing_boss_weapon_skill(
     if clear { boss } else { .None }
 }
 
+// Keywords.txt:4483-4494, Master_at_Arms.txt:52-54. A shared primary
+// can still benefit from a dedicated boss set. An unused third set cannot.
+priv fn can_open_weapon_set(st: sebbuild.poe_types.BuildState, ws: u8) -> bool {
+    if ws == 3u8 && !st.asc_nodes.contains(50042i32) { return false }
+    let bit = if ws == 3u8 { 4u8 } else { 2u8 }
+    for sk in st.skills.view_of() {
+        if sk.enabled && (sk.weapon_sets_mask & bit) != 0u8 && !sk.granted_by_item { return true }
+    }
+    false
+}
+
+// Main hands precede their offhands in the batch. If the current set is
+// absent or two-handed, price and evaluate the pair together. This avoids
+// requiring a bare one-handed weapon to beat a finished two-handed setup.
+priv fn offhand_probe_anchor(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, main: sebbuild.poe_types.ItemSlot,
+    slots: [sebbuild.poe_types.ItemSlot], states: [sebbuild.poe_types.BuildState],
+) -> Option<sebbuild.poe_types.BuildState> {
+    let bit = if main == .Weapon1 { 1u8 } else if main == .Weapon2 { 2u8 } else { 4u8 }
+    if sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) is .Some(it) {
+        let cls = sebbuild.poe_opt_gear_assembly.item_weapon_class(world.catalog, it)
+        let gb = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws_with_uniques(st, st.items.view_of(), .Some(world.uniques))
+        if !sebbuild.poe_uniques.is_two_hand_weapon_class(cls) || cls == "Bows"
+            || ((gb & bit) != 0u8 && sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(cls)) { return .Some(st.clone()) }
+    }
+    let best: Option<u64> = .None
+    let score = -1.0
+    for i in 0u64..slots.len() {
+        if slots[i] != main { continue }
+        let .Some(it) = sebbuild.poe_opt_repairs.get_item_clone(states[i].items.view_of(), main) else { continue }
+        let .Some(def) = sebbuild.poe_catalog.get_base_def(world.catalog, it.base_name) else { continue }
+        if sebbuild.poe_uniques.is_two_hand_weapon_class(def.item_class) { continue }
+        let dps = sebbuild.poe_catalog.weapon_base_avg_hit_dps(def)
+        if dps <= score || !stage_budget_ok(world.economy, states[i], stage) { continue }
+        best = .Some(i)
+        score = dps
+    }
+    if best is .Some(idx) { return .Some(states[idx].clone()) }
+    .None
+}
+
 fn run_gear_and_unique_phase(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1982,16 +2026,30 @@ fn run_gear_and_unique_phase(
 
     let ci_on = is_ci_active(cur_st)
     let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
-    let expand_ws2: Option<u16> = if !cfg.is_fast && !stage.is_campaign() && round_idx == 0i32 {
-        missing_boss_weapon_skill(world, cur_st)
-    } else { .None }
+    let expand = !cfg.is_fast && round_idx == 0i32
+    let expand_ws2: Option<u16> = if expand { missing_boss_weapon_skill(world, cur_st) } else { .None }
     for sl in probe_slots {
-        if ((sl == .Weapon2 && expand_ws2 is .None) || sl == .Weapon3 || sl == .Charm2 || sl == .Charm3)
-            && !item_slot_present(cur_st.items.view_of(), sl) { continue }
-        if sl == .Offhand2 && !item_slot_present(cur_st.items.view_of(), .Weapon2) { continue }
-        if sl == .Offhand3 && !item_slot_present(cur_st.items.view_of(), .Weapon3) { continue }
+        let anchor = cur_st.clone()
+        if !item_slot_present(cur_st.items.view_of(), sl) {
+            if sl == .Weapon2 && !(expand && can_open_weapon_set(cur_st, 2u8)) { continue }
+            if sl == .Weapon3 && !(expand && can_open_weapon_set(cur_st, 3u8)) { continue }
+            if sl == .Charm2 || sl == .Charm3 {
+                if !expand { continue }
+                let .Some(belt) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Belt) else { continue }
+                let cap = sebbuild.poe_opt_gear_assembly.effective_charm_slot_capacity(world.catalog, belt, stage, cur_st)
+                if cap < (if sl == .Charm2 { 2i32 } else { 3i32 }) { continue }
+            }
+        }
+        let offhand = sl == .Offhand1 || sl == .Offhand2 || sl == .Offhand3
+        if offhand {
+            let main = if sl == .Offhand1 { sebbuild.poe_types.ItemSlot.Weapon1 } else if sl == .Offhand2 { sebbuild.poe_types.ItemSlot.Weapon2 } else { sebbuild.poe_types.ItemSlot.Weapon3 }
+            if expand {
+                let .Some(pair) = offhand_probe_anchor(world, stage, cur_st, main, batch_slots.view_of(), batch_states.view_of()) else { continue }
+                anchor = pair
+            } else if !item_slot_present(cur_st.items.view_of(), main) { continue }
+        }
         let ele_to_chaos = false
-        for it in cur_st.items.view_of() {
+        for it in anchor.items.view_of() {
             if it.slot == sl { continue }
             for gd in it.global_stats.view_of() {
                 if gd.id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 && gd.val > 0.0 {
@@ -2004,12 +2062,12 @@ fn run_gear_and_unique_phase(
             if cfg.is_fast { 2i32 } else { world.uniques.entries.len().to_i32() },
         )
         if (!cfg.is_fast && round_idx == 0i32) || (sl == .Boots && !sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage)) {
-            let rares = stage_rare_alternatives(world, spec, stage, cur_st, sl, ci_on)
+            let rares = stage_rare_alternatives(world, spec, stage, anchor, sl, ci_on)
             for rare in rares { entries.push(rare.clone()) }
             if !cfg.is_fast && round_idx == 0i32 && !stage.is_campaign() {
                 // Bound the extra simulations to one parent per slot. Prefer
                 // the incumbent to preserve its base, sockets and anoint.
-                let parent = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl)
+                let parent = sebbuild.poe_opt_repairs.get_item_clone(anchor.items.view_of(), sl)
                 if parent is .Some(it) {
                     if it.rarity == .Rare && it.corrupted {
                         for upgrade in stage_special_upgrades(world, stage, it) { entries.push(upgrade.clone()) }
@@ -2049,12 +2107,12 @@ fn run_gear_and_unique_phase(
             // speed fix before excluding boots. Compare Hunt on each weapon
             // before ranking bases, rather than only on the winning preset.
             if sl == .Boots && sebbuild.poe_opt_repairs.item_global_stat(probe[0], sebbuild.poe_types.STAT_MOVE_SPEED) + 1e-6 < stage.min_boots_ms {
-                if gear_rune_variant(world.items, stage, cur_st, probe[0], sebbuild.poe_opt_gear_assembly.RUNE_FC, 0u64) is .Some(fixed) {
+                if gear_rune_variant(world.items, stage, anchor, probe[0], sebbuild.poe_opt_gear_assembly.RUNE_FC, 0u64) is .Some(fixed) {
                     probe[0] = fixed
                 }
             }
             if sl == .Weapon1 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
-                if gear_rune_variant(world.items, stage, cur_st, probe[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
+                if gear_rune_variant(world.items, stage, anchor, probe[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
                     probe.push(alt)
                 }
             }
@@ -2065,7 +2123,7 @@ fn run_gear_and_unique_phase(
                     continue
                 }
                 let .Some(cand_st) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
-                    world.catalog, cur_st, [pit.clone()], .None, [], .Some(world.uniques),
+                    world.catalog, anchor, [pit.clone()], .None, [], .Some(world.uniques),
                 ) else { continue }
                 if sl == .Weapon2 && expand_ws2 is .Some(boss_id) {
                     let profile = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, cand_st.items.view_of(), 2u8)
@@ -2073,7 +2131,7 @@ fn run_gear_and_unique_phase(
                 }
                 batch_states.push(cand_st)
                 batch_slots.push(sl)
-                batch_items.push(sebbuild.poe_opt_gear_assembly.sync_amulet_anoint_for_swap(cur_st.items.view_of(), sl, pit))
+                batch_items.push(sebbuild.poe_opt_gear_assembly.sync_amulet_anoint_for_swap(anchor.items.view_of(), sl, pit))
             }
         }
     }

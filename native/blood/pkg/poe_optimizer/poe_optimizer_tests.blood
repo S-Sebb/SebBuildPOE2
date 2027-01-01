@@ -985,6 +985,53 @@ test "gear search measures finalized boots and protects a legal floor repair" {
     }
 }
 
+test "full gear search opens usable weapon sets with both shield and dual wield alternatives" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Engage", weapon_sets_mask: 4u8 }]
+        assert !can_open_weapon_set(st, 3u8)
+        assert stage_rare_alternatives(world, spec, stage, st, .Weapon3, false).is_empty()
+        st.asc_nodes = [50042i32]
+        assert can_open_weapon_set(st, 3u8)
+        assert !can_open_weapon_set(st, 2u8)
+        let mains = stage_rare_alternatives(world, spec, stage, st, .Weapon3, false)
+        let states = Vec.new<sebbuild.poe_types.BuildState>()
+        let slots = Vec.new<sebbuild.poe_types.ItemSlot>()
+        let two = false
+        for it in mains {
+            assert it.slot == .Weapon3
+            let main = sebbuild.poe_opt_repairs.with_item_replaced(st, .Weapon3, it)
+            let cls = sebbuild.poe_opt_gear_assembly.item_weapon_class(world.catalog, it)
+            if cls == "Two Hand Swords" && !two {
+                assert stage_rare_alternatives(world, spec, stage, main, .Offhand3, false).is_empty()
+                main.ws3_nodes.push(sebbuild.poe_types.KS_GIANTS_BLOOD)
+                let gb_pool = stage_rare_alternatives(world, spec, stage, main, .Offhand3, false)
+                for alt in gb_pool {
+                    if sebbuild.poe_opt_gear_assembly.item_weapon_class(world.catalog, alt) == "Two Hand Swords" { two = true }
+                }
+                continue
+            }
+            states.push(main)
+            slots.push(.Weapon3)
+        }
+        assert two
+        let anchor = offhand_probe_anchor(world, stage, st, .Weapon3, slots.view_of(), states.view_of()).get()?
+        let pool = stage_rare_alternatives(world, spec, stage, anchor, .Offhand3, false)
+        let shield = false
+        let dual = false
+        for it in pool {
+            let cls = sebbuild.poe_opt_gear_assembly.item_weapon_class(world.catalog, it)
+            assert cls != "Two Hand Swords"
+            if cls == "One Hand Swords" { dual = true }
+            if cls == "Shields" { shield = true }
+        }
+        assert shield && dual
+    }
+}
+
 test "gear search refinalizes base implicits and generates distinct offensive rares" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?

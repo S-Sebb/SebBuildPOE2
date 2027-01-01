@@ -1994,12 +1994,25 @@ pub fn legal_offhand_bases(
     stage: sebbuild.poe_types.StageSpec,
     main_class: str,
 ) -> Vec<sebbuild.poe_types.BaseItemDef> {
+    legal_offhand_bases_for_set(cat, spec, stage, main_class, false)
+}
+
+// Keywords.txt:2051-2065. Giant's Blood is resolved independently per set.
+// Pair validation and the simulator still check the actual equipped attributes.
+pub fn legal_offhand_bases_for_set(
+    cat: sebbuild.poe_catalog.Catalog,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    main_class: str,
+    allow_gb: bool,
+) -> Vec<sebbuild.poe_types.BaseItemDef> {
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(main_class) { return [] }
     if main_class == "Bows" {
         return sebbuild.poe_catalog.legal_armour_bases(cat, "Quivers", "any", max_lv)
     }
-    if !sebbuild.poe_items.is_weapon_class(main_class) || weapon_is_two_hand(main_class) { return [] }
+    if !sebbuild.poe_items.is_weapon_class(main_class)
+        || (weapon_is_two_hand(main_class) && !(allow_gb && is_gb_allowed_2h_class(main_class))) { return [] }
     // Interleave families so a bounded caller also sees hybrid shields,
     // foci, bucklers, and one-handed weapons in its first few candidates.
     let pools = Vec.new<Vec<sebbuild.poe_types.BaseItemDef>>()
@@ -2020,7 +2033,8 @@ pub fn legal_offhand_bases(
     if spec.dual_wield_allowed && sebbuild.poe_items.is_martial_weapon_class(main_class) {
         let weapons = Vec.new<sebbuild.poe_types.BaseItemDef>()
         for b in sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage) {
-            if sebbuild.poe_items.is_martial_weapon_class(b.item_class) && !weapon_is_two_hand(b.item_class) {
+            if sebbuild.poe_items.is_martial_weapon_class(b.item_class)
+                && (!weapon_is_two_hand(b.item_class) || (allow_gb && is_gb_allowed_2h_class(b.item_class))) {
                 weapons.push(b.clone())
             }
         }
