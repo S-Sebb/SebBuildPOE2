@@ -681,7 +681,7 @@ pub fn evaluate_template_hit(
     let cold_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
     let light_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
 
-    let res_delta: f64 = (dyn_state.enemy_ele_res_delta - dyn_state.banner_exposure_pct) / 100.0
+    let res_delta: f64 = if tpl.zero_ele_res_in_presence { 0.0 } else { (dyn_state.enemy_ele_res_delta - dyn_state.banner_exposure_pct) / 100.0 }
     let fire_res_eff: f64 = tpl.enemy_res[DT_FIRE] + res_delta
     let cold_res_eff: f64 = tpl.enemy_res[DT_COLD] + res_delta
     let light_res_eff: f64 = tpl.enemy_res[DT_LIGHT] + res_delta
@@ -1115,7 +1115,7 @@ pub fn evaluate_step_hit(
             h_pp = pre_p_hit * (1.0 - pdr) * phys_taken_m * base_hit.hit_chance * em_pp
         }
 
-        let res_d: f64 = (step_mods.enemy_ele_res_delta - step_mods.banner_exposure_pct) / 100.0
+        let res_d: f64 = if tpl.zero_ele_res_in_presence { 0.0 } else { (step_mods.enemy_ele_res_delta - step_mods.banner_exposure_pct) / 100.0 }
         let fire_r_s: f64 = tpl.enemy_res[DT_FIRE] + res_d
         if tpl.enemy_res_lowest {
             let cold_r_s: f64 = tpl.enemy_res[DT_COLD] + res_d
@@ -1320,7 +1320,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     }
 
     if aof {
-        let f_res_d: f64 = st.ele_res_delta_pct / 100.0 - (if st.banner_on { st.banner_exposure_pct / 100.0 } else { 0.0 })
+        let f_res_d: f64 = if tpl.zero_ele_res_in_presence { 0.0 } else { st.ele_res_delta_pct / 100.0 - (if st.banner_on { st.banner_exposure_pct / 100.0 } else { 0.0 }) }
         let raw_f: f64 = tpl.enemy_res[DT_FIRE] + f_res_d
         let invert_fire: bool = tpl.invert_enemy_ele_res && !tpl.rakiata_empowered_only
         let eff_f: f64 = if (tpl.ele_ignore_mask & 1i32) != 0i32 {

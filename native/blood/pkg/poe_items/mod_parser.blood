@@ -815,6 +815,11 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE, .FlagOr, 1.0))
         return ops
     }
+    // The Coming Calamity (uniques_1.0.json:4412).
+    if s == "enemies in your presence have no elemental resistances" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG, .FlagOr, 1.0))
+        return ops
+    }
     // Perfidy (uniques_1.0.json:3191-3196) has no kill trigger.
     if s == "enemies in your presence are intimidated" {
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG, .FlagOr, 1.0))

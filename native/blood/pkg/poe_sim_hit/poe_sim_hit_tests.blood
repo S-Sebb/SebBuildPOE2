@@ -3907,3 +3907,28 @@ test "Perfidy requires a target in Presence and Intimidate does not stack" {
     ds.enemy_intimidated = true
     assert approx_eq(evaluate_template_hit(near, ds).total_post_mit, 110.0, 1e-9)
 }
+
+test "Coming Calamity overrides both signs of elemental resistance only in Presence" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.set(sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG, 1.0)
+    let dmg: [f64; 5] = [0.0, 100.0, 100.0, 100.0, 100.0]
+    let ws = make_test_ws(dmg, dmg, 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.is_melee = false
+    let eq = make_eq("Presence")
+    let enemy = EnemyDefenseProfile.zero()
+    enemy.res = [0.0, 0.50, -0.10, 0.30, 0.25]
+    let ds = HitDynState.default()
+    assert !build_skill_hit_template(ws, sk, eq, [], enemy).zero_ele_res_in_presence
+    eq.distance_m = 4.01
+    let far = build_skill_hit_template(ws, sk, eq, [], enemy)
+    assert approx_eq(evaluate_template_hit(far, ds).total_post_mit, 305.0, 1e-9)
+    eq.distance_m = 4.0
+    let near = build_skill_hit_template(ws, sk, eq, [], enemy)
+    assert near.zero_ele_res_in_presence
+    ds.enemy_ele_res_delta = -30.0
+    ds.banner_exposure_pct = 10.0
+    assert approx_eq(evaluate_template_hit(near, ds).total_post_mit, 375.0, 1e-9)
+    ds.enemy_chaos_res_delta = -10.0
+    assert approx_eq(evaluate_template_hit(near, ds).total_post_mit, 385.0, 1e-9)
+}

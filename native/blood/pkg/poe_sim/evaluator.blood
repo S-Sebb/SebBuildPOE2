@@ -6199,6 +6199,7 @@ priv fn build_herald_config_with_tpl_dmg(
         hc.hoa_quality = rf.hoa_quality
         hc.hoa_more_ignite_mag = if rf.hoa_more_ignite_mag > 0.0 { rf.hoa_more_ignite_mag } else { 1.0 }
     }
+    hc.zero_ele_res_in_presence = tpl.zero_ele_res_in_presence
     hc.hoa_fire_res = enemy.res[1u64]
     // Pure Brutality only affects its own supported skill (`Pure_Brutality.txt:54-69`),
     // NEVER unrelated skills like Herald of Ash or Herald of Blood.
@@ -6786,7 +6787,7 @@ priv fn run_template_timeline_impl(
     pack_hp: f64,
     boss_hp: f64,
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
-    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    target: sebbuild.poe_sim_hit.EnemyDefenseProfile,
     tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
     sk_spec: sebbuild.poe_types.SkillSpec,
     eq_skill: sebbuild.poe_types.EquippedSkill,
@@ -6803,6 +6804,9 @@ priv fn run_template_timeline_impl(
     hot_meta: SupportFoldMeta,
     ic_sups: [sebbuild.poe_types.SupportEffect],
 ) -> (sebbuild.poe_types.TimelineReport, u64, f64, f64, f64, f64) {
+    // Secondary damage uses the same target and engagement as this skill.
+    let enemy = target
+    if tpl.zero_ele_res_in_presence { enemy.res = tpl.enemy_res }
     let has_berserk_eff: bool = rflags.has_berserk && !rflags.no_rage_effect
     let sess_cfg = make_session_config_ex(
         dur_s,

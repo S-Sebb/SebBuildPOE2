@@ -7,3 +7,14 @@ test "Coming Calamity damage applies to Herald skills alone" {
     assert ops[0u64].val == 90.0
     assert !ops[0u64].is_local
 }
+
+test "Coming Calamity resistance override is a distinct round-tripping Presence flag" {
+    let ops = parse_mod_line("Enemies in your Presence have no Elemental Resistances", false, true)
+    assert ops.len() == 1u64
+    let id = ops[0u64].stat_id
+    assert id == sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG && ops[0u64].val == 1.0
+    assert stat_merge_mode(id) == .FlagOr
+    let key = sebbuild.poe_types.stat_name_from_id(id)
+    assert sebbuild.poe_types.stat_id_from_name(key) == .Some(id)
+    assert sebbuild.poe_types.resolve_gear_stat_id(key) == .Some(id)
+}

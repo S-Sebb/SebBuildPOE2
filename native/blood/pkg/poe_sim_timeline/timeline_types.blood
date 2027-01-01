@@ -193,6 +193,7 @@ pub struct HeraldConfig {
     pub hoc_crit_ignores_res: bool,
     pub hoc_fire_res: f64,
     pub hoc_fire_pen: f64,
+    pub zero_ele_res_in_presence: bool = false,
     pub hoc_ignore_fire_res: bool,
     pub hoc_chaos_res: f64,
     pub hoc_ele_to_chaos_100: bool,

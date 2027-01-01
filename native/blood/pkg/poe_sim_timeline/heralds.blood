@@ -131,7 +131,7 @@ priv fn hoc_ele_mit_crit(
     banner_on: bool,
 ) -> f64 {
     let res_d: f64 = step_ele_res_delta / 100.0 - (if banner_on { hc.hoc_wb_exposure_pct / 100.0 } else { 0.0 })
-    let raw_r: f64 = base_res + res_d
+    let raw_r: f64 = if hc.zero_ele_res_in_presence { 0.0 } else { base_res + res_d }
     let eff_r: f64 = if ignore_res {
         0.0
     } else {

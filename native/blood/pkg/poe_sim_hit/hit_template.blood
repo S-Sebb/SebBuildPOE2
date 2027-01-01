@@ -533,6 +533,7 @@ pub struct SkillHitTemplate {
     pub acc_while_surrounded_pct: f64 = 0.0,
     pub surrounded_by_target: bool = false,
     pub presence_intimidate: bool = false,
+    pub zero_ele_res_in_presence: bool = false,
     pub inc_as_surrounded_pct: f64 = 0.0,
     pub resets_channel_each_cast: bool = false,
     pub acc_while_moving_pct: f64 = 0.0,
@@ -2181,9 +2182,17 @@ pub fn build_skill_hit_template_with_opts(
     // 829u16 = TREE_STAT_IGNORE_ELE_RES_FROZEN (Heavy Frost node 4959, routed in W20A-01).
     let ignore_ele_res_if_frozen: bool = opts.ignore_ele_res_if_frozen || (sb.get(829u16) > 0.0)
 
-    let enemy_fire_res: f64 = enemy.res[DT_FIRE]
-    let enemy_cold_res: f64 = enemy.res[DT_COLD]
-    let enemy_light_res: f64 = enemy.res[DT_LIGHT]
+    // Keywords.txt:1728-1731,2730-2733. Only melee has a default distance.
+    let in_presence = (skill.is_melee || eq.distance_m >= 0.0 || opts.melee_engagement_dist_m >= 0.0)
+        && cc_dist_m <= 4.0
+    let presence_intimidate = in_presence && sb.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
+    // Coming Calamity overrides the resistance itself, including negative
+    // values (PoB2 ModParser.lua:4641-4645). It does not change chaos.
+    let zero_ele_res_in_presence = in_presence && sb.get(sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG) > 0.0
+    let enemy_res: [f64; 5] = if zero_ele_res_in_presence { [enemy.res[0u64], 0.0, 0.0, 0.0, enemy.res[4u64]] } else { enemy.res }
+    let enemy_fire_res: f64 = enemy_res[DT_FIRE]
+    let enemy_cold_res: f64 = enemy_res[DT_COLD]
+    let enemy_light_res: f64 = enemy_res[DT_LIGHT]
     if opts.enemy_res_lowest {
         let low_r: f64 = std.f64.min(enemy_fire_res, std.f64.min(enemy_cold_res, enemy_light_res))
         enemy_fire_res = low_r
@@ -2274,10 +2283,6 @@ pub fn build_skill_hit_template_with_opts(
         if mr > 0i32 { mr } else { RAGE_BASE_MAX }
     }
 
-    // Keywords.txt:1728-1731,2730-2733. Only melee has a default distance.
-    let presence_intimidate = sb.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
-        && (skill.is_melee || eq.distance_m >= 0.0 || opts.melee_engagement_dist_m >= 0.0)
-        && cc_dist_m <= 4.0
     let base_taken_mult: f64 = std.f64.max(
         0.0,
         1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if presence_intimidate || (opts.has_her_declaration && opts.is_boss_ctx) { 0.10 } else { 0.0 }),
@@ -2479,7 +2484,7 @@ pub fn build_skill_hit_template_with_opts(
         cooldown_s: eff_cd_s,
         enemy_armour: enemy.armour,
         enemy_evasion: enemy.evasion,
-        enemy_res: [enemy.res[0u64], enemy.res[1u64], enemy.res[2u64], enemy.res[3u64], enemy.res[4u64]],
+        enemy_res,
         ele_pen: [pen_fire, pen_cold, pen_light],
         pen_floor: opts.pen_floor,
         ele_ignore_mask,
@@ -2517,6 +2522,7 @@ pub fn build_skill_hit_template_with_opts(
         inc_shock_mag_pct,
         has_her_declaration: opts.has_her_declaration,
         presence_intimidate,
+        zero_ele_res_in_presence,
         has_invert_emp: opts.has_invert_emp,
         invert_enemy_ele_res: invert_ele_res,
         rakiata_empowered_only: sup_rakiata_empowered_only,
