@@ -6006,3 +6006,23 @@ test "frontier protects balanced bars, utility, distinct grants and overlapping 
         ["a","b","c","d","e","f"], ["","","","","new skill",""], 4u64)
     assert picks == [1u64,2u64,4u64,3u64]
 }
+
+test "measured acceptance keeps all three floors and refuses fake short comfort gains" {
+    let stage = sebbuild.poe_specs.maa_sword_spec().stages[9u64].clone()
+    stage.min_fun_criteria = 5i32
+    let b = sebbuild.poe_types.DamageBenchmark {}
+    let old = make_test_stage_result(10i32, "Chase", 100.0).sim.clone()
+    old.fun_criteria_met = 5i32
+    b.observe(old)
+    let next = old.clone()
+    next.objective = 110.0
+    next.boss_dps = 200.0
+    next.exp_clear_dps = 74.999
+    assert !measured_progress(stage, b, old, next)
+    next.exp_clear_dps = 75.0
+    assert measured_progress(stage, b, old, next)
+    next.fun_criteria_met = 4i32
+    assert !measured_progress(stage, b, old, next)
+    next.legal = false
+    assert !measured_progress(stage, b, old, next)
+}

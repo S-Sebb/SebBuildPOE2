@@ -12883,6 +12883,7 @@ priv fn optimize_stage_from_seed(
 
     // Fit gear before joint primary selection. Keep every complete
     // alternative, even if the current attack cannot yet use its weapon.
+    let gear_origin = sebbuild.poe_opt_io.serialize_build_state_json(cur_st)
     let gear = Vec.new<sebbuild.poe_types.BuildState>()
     total_evals += search_gear_frontier(world, spec, stage, cur_st, cur_res, prev_opt, cfg.is_fast, mut gear)
     for st in gear.view_of() { total_evals += frontier.add(world, spec, stage, st) }
@@ -13207,6 +13208,13 @@ priv fn optimize_stage_from_seed(
     }
     if best_legal_st is .Some(saved) { total_evals += frontier.add(world, spec, stage, saved) }
     total_evals += frontier.add(world, spec, stage, cur_st)
+    // A new tree or a post-basin bar may change the affordable gear and
+    // attributes. Give a distinct incoming package the same bounded fit.
+    if !stage.is_campaign() && sebbuild.poe_opt_io.serialize_build_state_json(cur_st) != gear_origin {
+        let late = Vec.new<sebbuild.poe_types.BuildState>()
+        total_evals += search_gear_frontier(world, spec, stage, cur_st, cur_res, prev_opt, cfg.is_fast, mut late)
+        for st in late.view_of() { total_evals += frontier.add(world, spec, stage, st) }
+    }
     total_evals += fit_frontier(world, spec, stage, prev_opt, cfg, bundle, tree_masks, kw_table,
         ci_incompat, ci_idx, mut frontier)
     let finalists = frontier.states.clone()
@@ -13324,7 +13332,9 @@ priv fn optimize_stage_from_seed(
                 world, bundle, tree_masks, split_dead, spec, stage, prev_opt, cur_st, cur_res, split_deadline,
             )
             total_evals = total_evals + split_evals
-            if split_res.objective > cur_res.objective + p7_imp_eps {
+            if split_res.objective > cur_res.objective + p7_imp_eps
+                && !respec_exceeded_with_csr(prev_opt, stage, split_st, bundle.csr)
+                && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, split_st, split_res) {
                 cur_st = split_st
                 cur_res = split_res
                 let take_split = match (best_legal_st.clone(), best_legal_res.clone()) {
@@ -13364,6 +13374,7 @@ priv fn optimize_stage_from_seed(
                 for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                 if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                     && post_canon_improves_or_tie_breaks_supports(world.gems, fn_st, fn_res, cur_st, cur_res, stage, support_cert_epsilon())
+                    && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                 {
                     cur_st = fn_st
                     cur_res = fn_res
@@ -13407,6 +13418,7 @@ priv fn optimize_stage_from_seed(
                 for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                 if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                     && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                    && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                 {
                     cur_st = fn_st
                     cur_res = fn_res
@@ -13463,6 +13475,7 @@ priv fn optimize_stage_from_seed(
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                         && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                        && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                     {
                         discrete_verified = false
                         cur_st = fn_st
@@ -13510,6 +13523,7 @@ priv fn optimize_stage_from_seed(
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                         && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                        && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                     {
                         cur_st = fn_st
                         cur_res = fn_res
@@ -13577,6 +13591,7 @@ priv fn optimize_stage_from_seed(
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                         && post_canon_strictly_improves(fn_st, fn_res, cur_st, cur_res, stage, p7_imp_eps)
+                        && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                     {
                         cur_st = fn_st
                         cur_res = fn_res
@@ -13609,6 +13624,7 @@ priv fn optimize_stage_from_seed(
                                 for fw in qfn_warns.view_of() { warnings.push(fw.clone()) }
                                 if !respec_exceeded_with_csr(prev_opt, stage, qfn_st, bundle.csr)
                                     && post_canon_strictly_improves(qfn_st, qfn_res, cur_st, cur_res, stage, p7_imp_eps)
+                                    && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, qfn_st, qfn_res)
                                 {
                                     cur_st = qfn_st
                                     cur_res = qfn_res
@@ -13661,6 +13677,7 @@ priv fn optimize_stage_from_seed(
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                         && post_canon_improves_or_tie_breaks_supports(world.gems, fn_st, fn_res, cur_st, cur_res, stage, support_cert_epsilon())
+                        && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                     {
                         cur_st = fn_st
                         cur_res = fn_res
@@ -13716,6 +13733,7 @@ priv fn optimize_stage_from_seed(
                     for fw in fn_warns.view_of() { warnings.push(fw.clone()) }
                     if !respec_exceeded_with_csr(prev_opt, stage, fn_st, bundle.csr)
                         && post_canon_improves_or_tie_breaks_supports(world.gems, fn_st, fn_res, cur_st, cur_res, stage, support_cert_epsilon())
+                        && measured_challenge(world, spec, stage, mut pool, cur_st, cur_res, fn_st, fn_res)
                     {
                         cur_st = fn_st
                         cur_res = fn_res
@@ -14035,8 +14053,11 @@ priv fn optimize_stage_from_seed(
     let short_floor = stage.damage_benchmark
     let short = out_res.clone()
     stage.damage_benchmark = .None
-    out_res = measure_or_reuse(world, spec, stage, out_st, short, pool)
-    if !stage_gates_met(out_st, out_res, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(out_res)) {
+    out_res = measure_or_reuse(world, spec, stage, out_st, short, mut pool)
+    let physical = stage.clone()
+    physical.min_fun_criteria = 0i32
+    if !stage_gates_met(out_st, out_res, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(out_res))
+        || !stage_budget_ok(world.economy, out_st, stage) || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         // A late support or equipment challenge can reintroduce a drain.
         // Never reuse the rejected bar's local search certificate.
         let repairs = Vec.new<sebbuild.poe_types.BuildState>()
@@ -14051,8 +14072,11 @@ priv fn optimize_stage_from_seed(
             total_evals = total_evals + 1u64
             if !r.legal || !stage_budget_ok(world.economy, trial, stage)
                 || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
-            r = measure_or_reuse(world, spec, stage, trial, r, pool)
-            let diagnostic = !pool.qualified && !out_res.legal && benchmark.samples > 0i32
+            r = measure_or_reuse(world, spec, stage, trial, r, mut pool)
+            let diagnostic = !pool.qualified && benchmark.samples > 0i32
+                && (!stage_gates_met(out_st, out_res, physical) || !stage_budget_ok(world.economy, out_st, stage)
+                    || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
+                    || (benchmark.accepts(r) && !benchmark.accepts(out_res)))
                 && sebbuild.poe_opt_io.serialize_build_state_json(trial) == sebbuild.poe_opt_io.serialize_build_state_json(measured_winner)
             if !diagnostic && (!stage_gates_met(trial, r, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(r))
                 || (changed && stage_gates_met(out_st, out_res, stage) && r.objective <= out_res.objective)) { continue }
@@ -14113,6 +14137,7 @@ priv fn optimize_stage_from_seed(
                 checked_passive_1for1 = checked_passive_1for1 + rv_pw_chk
                 let rv_pw_imp = !respec_exceeded_with_csr(prev_opt, stage, rv_pw_st, bundle.csr)
                     && post_canon_strictly_improves(rv_pw_st, rv_pw_res, out_st, out_res, stage, p7_imp_eps)
+                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_pw_st, rv_pw_res)
                 if rv_pw_imp {
                     out_st = rv_pw_st
                     out_res = rv_pw_res
@@ -14142,6 +14167,8 @@ priv fn optimize_stage_from_seed(
                 total_evals = total_evals + rv_sw_ev
                 checked_support_1swap = checked_support_1swap + rv_sw_chk
                 let rv_sw_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_sw_st, rv_sw_res, out_st, out_res, stage, support_cert_epsilon())
+                    && !respec_exceeded_with_csr(prev_opt, stage, rv_sw_st, bundle.csr)
+                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_sw_st, rv_sw_res)
                 if rv_sw_imp {
                     out_st = rv_sw_st
                     out_res = rv_sw_res
@@ -14172,6 +14199,7 @@ priv fn optimize_stage_from_seed(
                 let rv_dp_imp = rv_dp_imp_cnt > 0i32
                     && !respec_exceeded_with_csr(prev_opt, stage, rv_dp_st, bundle.csr)
                     && post_canon_strictly_improves(rv_dp_st, rv_dp_res, out_st, out_res, stage, p7_imp_eps)
+                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_dp_st, rv_dp_res)
                 if rv_dp_imp {
                     out_st = rv_dp_st
                     out_res = rv_dp_res
@@ -14199,6 +14227,8 @@ priv fn optimize_stage_from_seed(
                 total_evals = total_evals + rv_s2_ev
                 checked_support_2swap = checked_support_2swap + rv_s2_chk
                 let rv_s2_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_s2_st, rv_s2_res, out_st, out_res, stage, support_cert_epsilon())
+                    && !respec_exceeded_with_csr(prev_opt, stage, rv_s2_st, bundle.csr)
+                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_s2_st, rv_s2_res)
                 if rv_s2_imp {
                     out_st = rv_s2_st
                     out_res = rv_s2_res
@@ -14225,7 +14255,7 @@ priv fn optimize_stage_from_seed(
     if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == sebbuild.poe_opt_io.serialize_build_state_json(replay_state) {
         out_res = replay_score
     } else {
-        out_res = measure_or_reuse(world, spec, stage, out_st, out_res, pool)
+        out_res = measure_or_reuse(world, spec, stage, out_st, out_res, mut pool)
         if (!out_res.legal && replay_score.legal) || ((!stage_gates_met(out_st, out_res, stage) || !benchmark.accepts(out_res))
             && stage_gates_met(replay_state, replay_score, stage) && benchmark.accepts(replay_score)) {
             out_st = replay_state

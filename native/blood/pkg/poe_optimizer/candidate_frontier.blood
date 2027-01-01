@@ -7,6 +7,9 @@ struct FinalistPool {
     pub keys: Vec<str>,
     pub measured: Vec<sebbuild.poe_types.SimResult>,
     pub qualified: bool = false,
+    // Keep P7 cache entries separate from the pre-audit reference.
+    probe_keys: Vec<str> = [],
+    probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
 }
 
 priv fn measure_finalist(
@@ -23,13 +26,19 @@ priv fn measure_finalist(
 fn measure_or_reuse(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    short: sebbuild.poe_types.SimResult, pool: FinalistPool,
+    short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
 ) -> sebbuild.poe_types.SimResult {
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
     for i in 0u64..pool.keys.len() {
         if key == pool.keys[i] { return pool.measured[i].clone() }
     }
-    measure_finalist(world, spec, stage, st, short)
+    for i in 0u64..pool.probe_keys.len() {
+        if key == pool.probe_keys[i] { return pool.probe_scores[i].clone() }
+    }
+    let r = measure_finalist(world, spec, stage, st, short)
+    pool.probe_keys.push(key)
+    pool.probe_scores.push(r.clone())
+    r
 }
 
 fn independent_reference(
@@ -323,4 +332,44 @@ fn fit_frontier(
         if !respec_exceeded_with_csr(prev, stage, locked, bundle.csr) { evals += f.add(world, spec, stage, locked) }
     }
     evals
+}
+
+// Short sweeps nominate challengers. Re-evaluate only their canonical
+// winners, preserving the exact measured incumbent through every sweep.
+fn measured_challenge(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    current: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
+    trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
+) -> bool {
+    if !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
+    if stage.is_campaign() { return true }
+    let physical = stage.clone()
+    physical.min_fun_criteria = 0i32
+    physical.damage_benchmark = .None
+    let a = measure_or_reuse(world, spec, physical, current, base, mut pool)
+    let b = measure_or_reuse(world, spec, physical, trial, short, mut pool)
+    let a_ok = stage_gates_met(current, a, physical)
+    let b_ok = stage_gates_met(trial, b, physical)
+    if a_ok != b_ok { return b_ok }
+    if !a_ok { return !a.legal || b.legal }
+    measured_progress(stage, pool.benchmark, a, b)
+}
+
+fn measured_progress(
+    stage: sebbuild.poe_types.StageSpec, reference: sebbuild.poe_types.DamageBenchmark,
+    base: sebbuild.poe_types.SimResult, trial: sebbuild.poe_types.SimResult,
+) -> bool {
+    if !trial.legal { return false }
+    if reference.accepts(base) != reference.accepts(trial) { return reference.accepts(trial) }
+    if reference.samples > 0i32 && !reference.accepts(base) {
+        // When axes conflict, repair the worst observed ratio first.
+        let a = std.f64.min(base.boss_dps / reference.boss, std.f64.min(base.clear_dps / reference.clear, base.exp_clear_dps / reference.expedition))
+        let b = std.f64.min(trial.boss_dps / reference.boss, std.f64.min(trial.clear_dps / reference.clear, trial.exp_clear_dps / reference.expedition))
+        if std.f64.abs(a-b) > 1e-9 { return b > a }
+    }
+    let a = std.num.min(stage.min_fun_criteria, base.fun_criteria_met)
+    let b = std.num.min(stage.min_fun_criteria, trial.fun_criteria_met)
+    if a != b { return b > a }
+    trial.objective + 1e-7 >= base.objective
 }
