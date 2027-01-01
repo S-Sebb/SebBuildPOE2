@@ -667,6 +667,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // expending maximum Darkness without spending the remaining pool.
         let is_ambush: bool = st.util.ambush_pending || st.util.eclipse_active
         if st.util.eclipse_active { st.util.shroud_ambush_more_pct = 2.0 * cfg.max_darkness }
+        let opening_rage = st.rage
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         if hit.heavy_stun_proc {
             let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
@@ -917,9 +918,32 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Eviscerate killing-blow charge strikes with quality scaling (`Eviscerate.txt:49-63,253-257`).
+        // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
+        let r3_as_mult: f64 = if is_attack
+            && is_melee
+            && cfg.rage_iii_as_below_max_pct > 0.0
+            && cfg.max_rage > 0.0
+            && st.rage < cfg.max_rage - 1e-9
+        {
+            let base_as_denom: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
+            std.f64.max(0.05, (base_as_denom + cfg.rage_iii_as_below_max_pct / 100.0) / base_as_denom)
+        } else {
+            1.0
+        }
+        let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
+            hit.attack_time_s / r3_as_mult
+        } else {
+            hit.attack_time_s
+        }
+        let hit_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
+            hit.rage_on_hit + (if cfg.primary_medved && q_step_start.life_cur >= hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
+        } else { 0.0 }
+        let strike_rage = start_strike_rage(opening_rage, st.last_rage_t, hit, cfg.primary_prototype)
+        // Use costs have been paid once. The original template still includes opening Rage.
+        strike_rage.normal = st.rage
+        strike_rage.critical = st.rage
         let consumed_fc: i32 = 0i32
         let charge_strikes: i32 = 1i32
-        let charge_strike_dmg_mult: f64 = 1.0
         let seq_strikes: i32 = if hit.seq_strikes > 0i32 { hit.seq_strikes } else { 1i32 }
         if cfg.eviscerate_charge_strikes && st.frenzy >= 1i32 {
             // A retained charge is not evidence of an external refill.
@@ -951,9 +975,9 @@ pub fn simulate_timeline_with_ctx<C>(
             let bonus_per_kill: i32 = if is_boss { 0i32 } else if is_exp { 2i32 } else { 1i32 }
             let max_extra: i32 = std.num.max(bonus_per_kill, 12i32)
             let est_dot_dps: f64 = if no_dot { 0.0 } else { prev_bl_dps + active_ign_dps_pre + active_poi_dps_pre }
-            let per_strike_dt_est: f64 = std.f64.max(0.05, hit.attack_time_s / 5.8)
+            let per_strike_dt_est: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
             let init_dt_est: f64 = std.f64.min(
-                hit.attack_time_s + per_strike_dt_est * std.num.max(0i32, planned - 1i32).to_f64(),
+                eff_atk_time_s + per_strike_dt_est * std.num.max(0i32, planned - 1i32).to_f64(),
                 cfg.dur_s - t,
             )
             let next_enemy_hp: f64 = if cfg.clear_target_life > 0.0 {
@@ -967,7 +991,14 @@ pub fn simulate_timeline_with_ctx<C>(
             let esc_sum: f64 = 0.0
             let k: i32 = 0i32
             while k < planned {
-                let strike_k_mult: f64 = 1.0 + 0.05 * k.to_f64()
+                let strike_k_mult = (1.0 + 0.05 * k.to_f64()) * relative_rage_damage(strike_rage)
+                let strike_t = t + k.to_f64() * per_strike_dt_est
+                if strike_t < cfg.dur_s && !no_damage && h_tot > 0.0 {
+                    // Both weapons share the strike time and the 0.5s Rage gate.
+                    let landed = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+                    let any_hit = if dw_mult == 2.0 { landed * (2.0 - landed) } else { landed }
+                    land_strike(mut strike_rage, strike_t, any_hit, hit_rage_gain, cfg.max_rage)
+                }
                 let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult
                 esc_sum = esc_sum + strike_k_mult
                 if !is_boss && !no_damage && hp_rem > 0.0 && strike_k_dmg > 0.0 {
@@ -988,7 +1019,7 @@ pub fn simulate_timeline_with_ctx<C>(
             // Eviscerate.txt:58-60, Keywords.txt:161-170,412-422,456-466,3950-3960.
             // This step groups strikes. Carry their mean into typed hit damage,
             // leech and ailment bases as well as direct damage.
-            charge_strike_dmg_mult = esc_sum / charge_strikes.to_f64()
+            let charge_strike_dmg_mult = esc_sum / charge_strikes.to_f64()
             dmg_scale = dmg_scale * charge_strike_dmg_mult
             hit_dmg_scale = hit_dmg_scale * charge_strike_dmg_mult
             h_pp = h_pp * charge_strike_dmg_mult
@@ -1002,23 +1033,6 @@ pub fn simulate_timeline_with_ctx<C>(
         let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
         let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
 
-        // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
-        let r3_as_mult: f64 = if is_attack
-            && is_melee
-            && cfg.rage_iii_as_below_max_pct > 0.0
-            && cfg.max_rage > 0.0
-            && st.rage < cfg.max_rage - 1e-9
-        {
-            let base_as_denom: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
-            std.f64.max(0.05, (base_as_denom + cfg.rage_iii_as_below_max_pct / 100.0) / base_as_denom)
-        } else {
-            1.0
-        }
-        let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
-            hit.attack_time_s / r3_as_mult
-        } else {
-            hit.attack_time_s
-        }
         let raw_step_dt: f64 = if consumed_fc > 0i32 {
             let per_strike_dt: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
             eff_atk_time_s + per_strike_dt * std.num.max(0i32, charge_strikes - 1i32).to_f64()
@@ -1316,7 +1330,12 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // W19 FIX: probability-weighted recent crit tracking for Grim Bargain
         if hit.crit_chance > 0.0 && hit.hit_chance > 0.0 && h_tot > 0.0 {
-            record_crit_prob_event(mut st, t, hit.hit_chance, hit.crit_chance, eff_n_hits)
+            if !cfg.primary_sustained && eff_n_hits > 1i32 {
+                let landed = 1.0 - std.f64.pow(1.0 - hit.hit_chance, eff_n_hits.to_f64())
+                record_crit_prob_event(mut st, t, landed, hit.crit_chance, 1i32)
+            } else {
+                record_crit_prob_event(mut st, t, hit.hit_chance, hit.crit_chance, eff_n_hits)
+            }
         }
 
         // Ailment + Ignite + Poison step via CombatSession
@@ -1498,21 +1517,26 @@ pub fn simulate_timeline_with_ctx<C>(
         // Advance rage before sustain step so Berserk drain sees exact end-of-step rage
         // and suppresses drain while Rage is decaying (Berserk.txt:47-49).
         let is_losing_rage: bool = false
-        if cfg.primary_prototype && h_tot > 0.0 {
-            let survive = 1.0 - std.f64.clamp(hit.crit_chance * hit.hit_chance, 0.0, 1.0)
-            for i in 0i32..eff_n_hits { st.rage = st.rage * survive }
-        }
-        if is_melee {
-            // supports_1.0.1.json:26675-26686 (1.0.0 rework). This is
-            // separate from generic Rage on hit and its 0.5s limit.
-            if cfg.primary_medved && h_tot > 0.0 && q_step_start.life_cur >= hit.life_cost {
-                let gain = 0.20 * cfg.max_rage * std.f64.clamp(hit.hit_chance, 0.0, 1.0) * eff_n_hits.to_f64()
-                st.rage = std.f64.min(cfg.max_rage, st.rage + gain)
-                st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
-                if gain > 0.0 { st.last_rage_t = t }
+        if consumed_fc > 0i32 {
+            st.rage = expected_rage(strike_rage)
+            st.max_rage_reached = std.f64.max(st.max_rage_reached, strike_rage.peak)
+            st.last_rage_t = strike_rage.last_gain
+        } else {
+            if cfg.primary_prototype && h_tot > 0.0 {
+                // Keywords.txt:2581-2586. Multiple simultaneous contacts
+                // on a regular skill do not reroll the skill's crit chance.
+                let landed = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+                let crit = std.f64.clamp(hit.crit_chance, 0.0, 1.0)
+                let survive = if cfg.primary_sustained {
+                    std.f64.pow(1.0 - crit * landed, eff_n_hits.to_f64())
+                } else {
+                    1.0 - crit * (1.0 - std.f64.pow(1.0 - landed, eff_n_hits.to_f64()))
+                }
+                st.rage = st.rage * survive
             }
-            if hit.rage_on_hit > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
-                st.rage = std.f64.min(cfg.max_rage, st.rage + hit.rage_on_hit)
+            // Rage.txt:794-799. Simultaneous hits can grant Rage only once.
+            if hit_rage_gain > 0.0 && hit.hit_chance > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
+                st.rage = std.f64.min(cfg.max_rage, st.rage + hit_rage_gain * hit.hit_chance)
                 st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
                 st.last_rage_t = t
             }
@@ -2017,7 +2041,8 @@ pub fn simulate_timeline_with_ctx<C>(
             let grasp_dmg: f64 = if hit.grasp_exp_mult > 0.0 { h_tot * hit.grasp_exp_mult * frac } else { 0.0 }
             let single_hit: f64 = if consumed_fc > 0i32 {
                 // The pack replay applies each strike's own escalation.
-                h_tot * dw_mult * per_use_nh.to_f64() * frac / charge_strike_dmg_mult
+                let escalation = 1.0 + 0.025 * (charge_strikes - 1i32).to_f64()
+                h_tot * dw_mult * per_use_nh.to_f64() * frac / escalation
             } else {
                 h_tot * frac
             }

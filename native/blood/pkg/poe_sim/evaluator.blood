@@ -1989,6 +1989,7 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
 }
 
 pub struct SupportFoldMeta {
+    pub sustained: bool = false,
     pub gem_quality_bonus: i32 = 0i32,
     pub skill_ele_mask: u8 = 0u8,
     pub embitter: bool = false,
@@ -2262,6 +2263,7 @@ priv fn resolve_skill_and_supports_with_proj(
     }
     let sups = Vec.new<sebbuild.poe_types.SupportEffect>()
     let meta = SupportFoldMeta.empty()
+    meta.sustained = has_skill_type_tag(world, spec, "Sustained")
     // Deadly Invocations (29288) applies only to spells invoked by an Invocation.
     meta.is_invocation_triggered = spec.is_spell && sebbuild.poe_types.norm_key(eq.triggered_by).contains("invocation")
     let is_atk: bool = spec.is_attack
@@ -5812,6 +5814,7 @@ priv fn eval_step_with_ctx(
     } else {
         out.eff_ll_pct = 0.0
     }
+    out.rage_effect_mult = dyn_st.rage_effect_mult * std.f64.max(0.0, 1.0 - ctx.tpl.less_rage_effect_pct / 100.0)
     out.rage_on_hit = ctx.rage_on_hit
     out.ele_mask = ctx.ele_mask
     out.ail_flags = ctx.base_ail_flags
@@ -7505,6 +7508,7 @@ priv fn run_template_timeline_impl(
         primary_khatal: rflags.itb_khatal,
         primary_medved: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEDVED),
         primary_meginord: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEGINORD),
+        primary_sustained: sup_meta.sustained,
         primary_prototype: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_PROTOTYPE),
         primary_vruun: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_VRUUN),
         primary_ferocity: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_FEROCITY),

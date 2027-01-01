@@ -55,3 +55,27 @@ test "Ferocity spends one charge after each eligible use" {
     let rep = simulate_timeline(cfg, hit_with_frenzy_count)
     assert std.f64.abs(rep.direct_dps * 2.5 - 600.0) < 1e-6
 }
+
+priv fn shared_crit_strike(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let hit = HitEvalOutput.simple_phys(0.5, 300.0, 0.0)
+    hit.crit_chance = 0.5
+    hit.crit_mult = 1.5
+    hit
+}
+
+test "Eviscerate shares one Prototype crit roll and only two strikes grant Medved Rage in nine" {
+    let dur = 1.0 + 8.0 * 0.5 / 5.8
+    let cfg = make_eviscerate_cfg(.Boss, dur)
+    cfg.primary_medved = true
+    cfg.primary_prototype = true
+    let rep = simulate_timeline(cfg, shared_crit_strike)
+    // 30 max Rage. Strikes 1 and 7 are the first hits >= 0.5s apart.
+    // Normal branch has 0,6,6,6,6,6,6,12,12 Rage pre-hit. Shared critical
+    // branch has 0,6,0,0,0,0,0,6,0 under loss-before-gain ordering.
+    assert std.f64.abs(rep.direct_dps * dur - (2310.6 + 4377.6) * 0.5) < 1e-6
+    assert rep.max_rage_reached == 9.0
+    cfg.primary_prototype = false
+    let plain = simulate_timeline(cfg, hit_eviscerate)
+    assert plain.max_rage_reached == 12.0
+    assert std.f64.abs(plain.direct_dps * dur - 2310.6) < 1e-6
+}
