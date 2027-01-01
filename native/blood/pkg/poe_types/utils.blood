@@ -236,3 +236,9 @@ pub fn skill_is_default_weapon_attack(name: str) -> bool {
         _ => false,
     }
 }
+
+// Keywords.txt:5548-5559. Innate attacks have no socketed active gem.
+// For candidate bars and summaries only. Legality must verify grant flags.
+pub fn uses_active_gem_slot(eq: EquippedSkill) -> bool {
+    eq.enabled && !eq.granted_by_asc && !eq.granted_by_item && !skill_is_default_weapon_attack(eq.name)
+}

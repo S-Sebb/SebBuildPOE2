@@ -163,29 +163,12 @@ priv fn next_lower_skill_level(
     }
 }
 
-priv fn is_default_weapon_attack(name: str) -> bool {
-    match sebbuild.poe_types.norm_key(name) {
-        "dagger stab"
-        | "sword slash"
-        | "mace strike"
-        | "quarterstaff strike"
-        | "spear stab"
-        | "bow shot"
-        | "crossbow shot"
-        | "flail strike"
-        | "staff strike"
-        | "wand shot"
-        | "sceptre strike" => true,
-        _ => false,
-    }
-}
-
 priv fn is_asc_granted_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
     !eq.granted_by_item && (eq.granted_by_asc || sebbuild.poe_gems.skill_is_ascendancy_exclusive(eq.name))
 }
 
 priv fn is_granted_skill(eq: sebbuild.poe_types.EquippedSkill) -> bool {
-    eq.granted_by_item || is_asc_granted_skill(eq) || is_default_weapon_attack(eq.name)
+    eq.granted_by_item || is_asc_granted_skill(eq) || sebbuild.poe_types.skill_is_default_weapon_attack(eq.name)
 }
 
 priv fn auto_granted_skill_lv(
@@ -219,7 +202,7 @@ priv fn resolved_granted_or_default_lv(
     if eq.granted_by_item {
         return .Some(eq.gem_lv)
     }
-    if is_asc_granted_skill(eq) || is_default_weapon_attack(eq.name) {
+    if is_asc_granted_skill(eq) || sebbuild.poe_types.skill_is_default_weapon_attack(eq.name) {
         return .Some(auto_granted_skill_lv(gem_db, eq, char_lv))
     }
     .None
@@ -247,7 +230,7 @@ priv fn normalize_granted_or_default_skill(
         }
         return (eq.clone(), false)
     }
-    if is_asc_granted_skill(eq) || is_default_weapon_attack(eq.name) {
+    if is_asc_granted_skill(eq) || sebbuild.poe_types.skill_is_default_weapon_attack(eq.name) {
         let target_lv = auto_granted_skill_lv(gem_db, eq, char_lv)
         if eq.gem_lv != target_lv || eq.quality != 0i32 {
             return (clone_skill_with_lv_quality(eq, target_lv, 0i32), true)

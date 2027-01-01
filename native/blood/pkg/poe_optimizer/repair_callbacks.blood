@@ -3626,13 +3626,7 @@ priv fn count_enabled_skill_slots(st: sebbuild.poe_types.BuildState) -> (i32, i3
             unset_rings = unset_rings + 1i32
         }
     }
-    let enabled = 0i32
-    for eq in st.skills.view_of() {
-        if eq.enabled {
-            enabled = enabled + 1i32
-        }
-    }
-    (enabled, 9i32 + unset_rings)
+    (sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()), 9i32 + unset_rings)
 }
 
 priv fn accept_fun_trial(
@@ -3759,7 +3753,7 @@ pub fn run_fun_criteria_upgrade_pass(
                     if cur_st.skills[ei].enabled { continue }
                 },
                 .None => {
-                    if enabled_cnt >= slots_max { continue }
+                    if enabled_cnt >= slots_max && !sebbuild.poe_types.skill_is_default_weapon_attack(cname) { continue }
                 },
             }
             let sk_opt: Option<sebbuild.poe_types.SkillSpec> = for sk in legal_sks.view_of() {

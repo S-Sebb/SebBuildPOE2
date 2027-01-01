@@ -359,7 +359,7 @@ pub fn is_strictly_better(
 pub fn skill_slots_used(skills: [sebbuild.poe_types.EquippedSkill]) -> i32 {
     let used: i32 = 0i32
     for eq in skills {
-        if eq.enabled && !eq.granted_by_asc && !eq.granted_by_item {
+        if sebbuild.poe_types.uses_active_gem_slot(eq) {
             used = used + 1i32
         }
     }
@@ -530,20 +530,7 @@ pub fn auto_granted_level_for_char_lv(
 }
 
 pub fn is_default_weapon_attack_name(name: str) -> bool {
-    match sebbuild.poe_types.norm_key(name) {
-        "dagger stab"
-        | "sword slash"
-        | "mace strike"
-        | "quarterstaff strike"
-        | "spear stab"
-        | "bow shot"
-        | "crossbow shot"
-        | "flail strike"
-        | "staff strike"
-        | "wand shot"
-        | "sceptre strike" => true,
-        _ => false,
-    }
+    sebbuild.poe_types.skill_is_default_weapon_attack(name)
 }
 
 pub fn skill_base_spirit(sk: sebbuild.poe_types.SkillSpec) -> f64 {
@@ -2556,12 +2543,14 @@ priv fn build_solo_bar(
 ) -> sebbuild.poe_types.BuildState {
     let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
     bar.push(clone_equipped_skill(eq))
-    let max_u: i32 = skill_slots_max - 1i32 - keep_sp.len().to_i32()
-    for ui in 0u64..keep_util.len() {
-        if ui.to_i32() >= max_u { break }
-        if keep_util[ui].name != eq.name {
-            bar.push(clone_equipped_skill(keep_util[ui]))
+    let free = skill_slots_max - skill_slots_used(bar.view_of()) - skill_slots_used(keep_sp)
+    for util in keep_util {
+        if util.name == eq.name { continue }
+        if sebbuild.poe_types.uses_active_gem_slot(util) {
+            if free <= 0i32 { continue }
+            free = free - 1i32
         }
+        bar.push(clone_equipped_skill(util))
     }
     for sp_eq in keep_sp {
         bar.push(clone_equipped_skill(sp_eq))
@@ -2928,12 +2917,8 @@ pub fn optimize_active_skills(
 
     // Pair top boss + clear skills (WS2 boss + WS1 or WS1+WS2 clear; with Manifold Master + WS3,
     // also include WS3-only 4u8 and compatible combinations across WS1/WS2/WS3).
-    // If no valid solo/incumbent exists yet and Spirit gems fill the bar, trim Spirit gems
-    // down to `skill_slots_max - 2` so a legal boss+clear pair can still be constructed.
-    let can_pair: bool = 2i32 + keep_sp.len().to_i32() <= ctx.skill_slots_max
-        || (!has_valid_best && ctx.skill_slots_max >= 2i32)
-    let sp_cap_for_pair: i32 = if ctx.skill_slots_max >= 2i32 { ctx.skill_slots_max - 2i32 } else { 0i32 }
-    if can_pair {
+    // Count the actual pair before reserving Spirit and utility slots.
+    if nb > 0u64 && nc > 0u64 {
         for bi in 0u64..nb {
             let b_sk = db.skills[boss_ids[bi].to_u64()]
             for ci in 0u64..nc {
@@ -2963,23 +2948,24 @@ pub fn optimize_active_skills(
                         let bar: Vec<sebbuild.poe_types.EquippedSkill> = []
                         bar.push(clone_equipped_skill(b_eq))
                         bar.push(c_eq_opt.unwrap_or(empty_equipped_skill()))
-                        let max_sp_take: i32 = if keep_sp.len().to_i32() <= sp_cap_for_pair {
-                            keep_sp.len().to_i32()
-                        } else {
-                            sp_cap_for_pair
-                        }
-                        let max_u: i32 = ctx.skill_slots_max - 2i32 - max_sp_take
-                        let added_u: i32 = 0i32
+                        let free = ctx.skill_slots_max - skill_slots_used(bar.view_of())
+                        if free < 0i32 || (has_valid_best && skill_slots_used(keep_sp.view_of()) > free) { continue }
+                        let util_free = free - skill_slots_used(keep_sp.view_of())
                         for u_eq in keep_util.view_of() {
-                            if added_u >= max_u { break }
-                            if u_eq.name != b_sk.name && u_eq.name != c_sk.name {
-                                bar.push(clone_equipped_skill(u_eq))
-                                added_u = added_u + 1i32
+                            if u_eq.name == b_sk.name || u_eq.name == c_sk.name { continue }
+                            if sebbuild.poe_types.uses_active_gem_slot(u_eq) {
+                                if util_free <= 0i32 { continue }
+                                util_free = util_free - 1i32
+                                free = free - 1i32
                             }
+                            bar.push(clone_equipped_skill(u_eq))
                         }
-                        for si in 0u64..keep_sp.len() {
-                            if si.to_i32() >= max_sp_take { break }
-                            bar.push(clone_equipped_skill(keep_sp[si]))
+                        for sp_eq in keep_sp.view_of() {
+                            if sebbuild.poe_types.uses_active_gem_slot(sp_eq) {
+                                if free <= 0i32 { continue }
+                                free = free - 1i32
+                            }
+                            bar.push(clone_equipped_skill(sp_eq))
                         }
                         for fa_eq in keep_free_asc.view_of() {
                             if !has_skill_named(bar.view_of(), fa_eq.name) {

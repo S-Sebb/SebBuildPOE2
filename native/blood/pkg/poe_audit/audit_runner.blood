@@ -5426,7 +5426,7 @@ priv fn audit_pillar_1_round12_inner(
             }
         } else if is_default_atk {
             handled_as_granted = true
-            if eq.quality > 0i32 {
+            if eq.quality != 0i32 {
                 sebbuild.poe_audit_core.push_finding(
                     mut findings, 1i32, .Critical, sname, "GRANTED_SKILL_QUALITY",
                     "Default weapon attack '${eq.name}' has quality=${eq.quality}, expected 0",
@@ -5437,6 +5437,17 @@ priv fn audit_pillar_1_round12_inner(
                     mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
                     "Default weapon attack '${eq.name}' has gem_lv=${eq.gem_lv} (>20)",
                 )
+            } else if has_gems && st.char_lv > 0i32 {
+                if sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) is .Some(id) {
+                    let skill = gem_db.skills[id.to_u64()]
+                    let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(skill, st.char_lv)
+                    if !skill.levels.is_empty() && eq.gem_lv != auto_lv {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 1i32, .Critical, sname, "INVALID_GRANTED_SKILL_LEVEL",
+                            "Default weapon attack '${eq.name}' has gem_lv=${eq.gem_lv}, expected ${auto_lv} for char_lv=${st.char_lv}",
+                        )
+                    }
+                }
             }
         }
 
@@ -9158,7 +9169,7 @@ fn build_spirit_candidates(
     // Respect the 9-skill (+ Unset Ring) slot cap before evaluating Spirit fillers.
     let enabled_skills = 0i32
     for sk in st.skills {
-        if sk.enabled && !sk.granted_by_item && !sk.granted_by_asc {
+        if sebbuild.poe_types.uses_active_gem_slot(sk) {
             enabled_skills = enabled_skills + 1i32
         }
     }

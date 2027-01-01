@@ -2537,11 +2537,14 @@ test "W17B-03 unverified granted_by_item, default weapon attacks, ascendancy sta
         let st_def_ok = empty_r12_state()
         st_def_ok.skills = [
             sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 1u8, granted_by_item: true },
-            sebbuild.poe_types.EquippedSkill { name: "Sword Slash", gem_lv: 10i32, quality: 0i32, weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Sword Slash", gem_lv: 20i32, quality: 0i32, weapon_sets_mask: 2u8 },
         ]
         let f_def_ok = Vec.new<sebbuild.poe_types.AuditFinding>()
         audit_pillar_1_round12(make_r12_stage(st_def_ok), res, ov_kind, ov_target, mut f_def_ok)
         assert f_def_ok.is_empty()
+        st_def_ok.skills[0u64].gem_lv = 19i32
+        audit_pillar_1_round12(make_r12_stage(st_def_ok), res, ov_kind, ov_target, mut f_def_ok)
+        assert has_finding_code_sev(f_def_ok.view_of(), "INVALID_GRANTED_SKILL_LEVEL", .Critical)
 
         let st_def_bad = empty_r12_state()
         st_def_bad.skills = [

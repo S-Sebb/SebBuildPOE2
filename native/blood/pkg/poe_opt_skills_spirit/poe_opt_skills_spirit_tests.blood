@@ -1679,12 +1679,14 @@ test "W17A-12: centralized Concentrated Area exclusion blocks clear, primary_cle
 test "W17A-12: Dagger Stab locked to Q=0 and auto-level <= 20; Into the Breach auto-levels with char_lv" {
     let default_names: Vec<str> = [
         "Dagger Stab", "Sword Slash", "Mace Strike", "Quarterstaff Strike", "Spear Stab",
-        "Bow Shot", "Crossbow Shot", "Flail Strike", "Staff Strike", "Wand Shot", "Sceptre Strike",
+        "Bow Shot", "Crossbow Shot", "Flail Strike", "Axe Slash", "Claw Stab", "Spear Throw", "Parry",
     ]
     for nm in default_names.view_of() {
         assert(is_default_weapon_attack_name(nm))
     }
     assert(is_default_weapon_attack_name("  dagger stab "))
+    for nm in ["Staff Strike", "Wand Shot", "Sceptre Strike"] { assert !is_default_weapon_attack_name(nm) }
+    assert skill_slots_used([sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", enabled: true }, sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", enabled: true }]) == 1i32
     assert(!is_default_weapon_attack_name("Cyclone"))
 
     let sk_ds = mk_skill_with_levels(0u16, "Dagger Stab", true, false, false, 0.0, [

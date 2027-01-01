@@ -187,7 +187,7 @@ fn ensure_default_weapon_skill(
     let .Some((picked, g_item, g_asc, gem_lv, g_mask)) = picked_opt else {
         return clone_build_state(state)
     }
-    let qual = if g_item || g_asc || stage.is_campaign() { 0i32 } else { 20i32 }
+    let qual = if g_item || g_asc || sebbuild.poe_types.skill_is_default_weapon_attack(picked.name) || stage.is_campaign() { 0i32 } else { 20i32 }
     let eq = sebbuild.poe_types.EquippedSkill {
         name: picked.name.clone(),
         skill_id: picked.id,
@@ -502,7 +502,7 @@ fn shared_eviscerate_seed(
     ]
     for eq in st.skills.view_of() {
         if eq.name == "Rending Dash" || eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
-        if !eq.granted_by_asc && !eq.granted_by_item && sebbuild.poe_opt_skills_spirit.skill_slots_used(cand.skills.view_of()) >= ctx.skill_slots_max { continue }
+        if sebbuild.poe_types.uses_active_gem_slot(eq) && sebbuild.poe_opt_skills_spirit.skill_slots_used(cand.skills.view_of()) >= ctx.skill_slots_max { continue }
         cand.skills.push(eq.clone())
     }
     .Some(cand)
@@ -4898,13 +4898,7 @@ priv fn count_enabled_skill_slots_sd(st: sebbuild.poe_types.BuildState) -> (i32,
             unset_rings = unset_rings + 1i32
         }
     }
-    let enabled = 0i32
-    for eq in st.skills.view_of() {
-        if eq.enabled {
-            enabled = enabled + 1i32
-        }
-    }
-    (enabled, 9i32 + unset_rings)
+    (sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()), 9i32 + unset_rings)
 }
 
 priv fn skill_in_name_list_sd(name_key: str, names: [str]) -> bool {
@@ -5042,7 +5036,6 @@ fn restore_prev_skills_for_locked_dead_passives(
     for _round in 0u64..max_rounds {
         if cur_locked_dead == 0u64 { break }
         let (enabled_cnt, slots_max) = count_enabled_skill_slots_sd(cur_st)
-        if enabled_cnt >= slots_max { break }
 
         let found_best = false
         let best_st = clone_build_state(cur_st)
@@ -5051,6 +5044,7 @@ fn restore_prev_skills_for_locked_dead_passives(
 
         for psk in prev.state.skills.view_of() {
             if !psk.enabled || psk.name.is_empty() { continue }
+            if enabled_cnt >= slots_max && sebbuild.poe_types.uses_active_gem_slot(psk) { continue }
             let pk = sebbuild.poe_types.norm_key(psk.name)
             if skill_in_name_list_sd(pk, stage.banned_clear_skills.view_of())
                 || skill_in_name_list_sd(pk, stage.banned_boss_skills.view_of())
@@ -5102,7 +5096,7 @@ fn restore_prev_skills_for_locked_dead_passives(
                 resolve_obtainable_skill_level(sdef, stage, capped, -1i32, -1i32, -1i32)
             }
             if sk_gem_lv <= 0i32 { continue }
-            let sk_qual = if g_item || g_asc {
+            let sk_qual = if g_item || g_asc || sebbuild.poe_types.skill_is_default_weapon_attack(sdef.name) {
                 0i32
             } else if psk.quality < 0i32 {
                 0i32
@@ -10270,16 +10264,14 @@ priv fn prepare_primary_skill_probe_candidate(
     }
 
     if !found_eq {
-        let consumes_slot = !g_item && !g_asc
+        let consumes_slot = !g_item && !g_asc && !is_def_atk
         let max_slots = skill_slots_max_for_state(cand)
         if consumes_slot && sebbuild.poe_opt_skills_spirit.skill_slots_used(cand.skills.view_of()) >= max_slots {
             let drop_i = -1i32
             if cached_drop_idx >= 0i32 && cached_drop_idx.to_u64() < cand.skills.len() {
                 let di_u = cached_drop_idx.to_u64()
                 let dk = sebbuild.poe_types.norm_key(cand.skills[di_u].name)
-                if cand.skills[di_u].enabled
-                    && !cand.skills[di_u].granted_by_item
-                    && !cand.skills[di_u].granted_by_asc
+                if sebbuild.poe_types.uses_active_gem_slot(cand.skills[di_u])
                     && dk != new_boss_k
                     && dk != new_clear_k
                 {
@@ -10289,9 +10281,7 @@ priv fn prepare_primary_skill_probe_candidate(
             if drop_i < 0i32 {
                 for si in 0u64..cand.skills.len() {
                     let dk = sebbuild.poe_types.norm_key(cand.skills[si].name)
-                    if cand.skills[si].enabled
-                        && !cand.skills[si].granted_by_item
-                        && !cand.skills[si].granted_by_asc
+                    if sebbuild.poe_types.uses_active_gem_slot(cand.skills[si])
                         && dk != new_boss_k
                         && dk != new_clear_k
                     {
@@ -10346,7 +10336,7 @@ priv fn find_lowest_value_non_primary_slot(
     let evals = 0u64
     for si in 0u64..cur_st.skills.len() {
         let eq = cur_st.skills[si]
-        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc { continue }
+        if !sebbuild.poe_types.uses_active_gem_slot(eq) { continue }
         let ek = sebbuild.poe_types.norm_key(eq.name)
         if ek == boss_k || ek == clear_k { continue }
         if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
@@ -10765,9 +10755,7 @@ fn run_discrete_polish_sweep_ex(
             let out_frees_slot = !out_k_p.is_empty() && out_k_p != sk_k && out_k_p != other_k_p
                 && for si in 0u64..cur_st.skills.len() {
                     let eq_o = cur_st.skills[si]
-                    if eq_o.enabled
-                        && !eq_o.granted_by_item
-                        && !eq_o.granted_by_asc
+                    if sebbuild.poe_types.uses_active_gem_slot(eq_o)
                         && sebbuild.poe_types.norm_key(eq_o.name) == out_k_p
                         && !is_non_primary_utility_skill_def(world, eq_o)
                     {
@@ -10776,7 +10764,7 @@ fn run_discrete_polish_sweep_ex(
                 } else {
                     false
                 }
-            let needs_slot_evict = !already_on_bar && !g_item && !g_asc
+            let needs_slot_evict = !already_on_bar && !g_item && !g_asc && !is_def_atk
                 && sebbuild.poe_opt_skills_spirit.skill_slots_used(cur_st.skills.view_of()) >= skill_slots_max_for_state(cur_st)
                 && !out_frees_slot
             if needs_slot_evict && cached_drop_idx == -2i32 {

@@ -6193,7 +6193,14 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     let skills = Vec.new<sebbuild.poe_export_core.BuildSkillEntry>()
     for eq in st.skills {
         if !eq.enabled { continue }
-        let (fallback_id, sk_req_lv) = lookup_skill_meta(eq.name, eq.gem_lv, gem_db)
+        let shown = eq.clone()
+        if sebbuild.poe_types.skill_is_default_weapon_attack(eq.name) {
+            if sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) is .Some(id) {
+                shown.gem_lv = sebbuild.poe_gems.skill_auto_granted_level(gem_db.skills[id.to_u64()], stage_spec.char_lv)
+                shown.quality = 0i32
+            }
+        }
+        let (fallback_id, sk_req_lv) = lookup_skill_meta(eq.name, shown.gem_lv, gem_db)
         // A shared planner entry uses the first enabled set. XML has one entry per set.
         let sk_id = if !sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) {
             fallback_id
@@ -6216,7 +6223,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
             id: sk_id,
             level_interval_lo: sk_req_lv,
             level_interval_hi: 100i32,
-            additional_text: skill_tooltip(eq, loc, gem_db, zh_dict),
+            additional_text: skill_tooltip(shown, loc, gem_db, zh_dict),
             support_skills: sup_entries,
         })
     }
@@ -7094,8 +7101,8 @@ fn build_pob_stage_spec_full_with_variants(
         let sk_quality = eq.quality
         let sk_source = ""
         let sk_slot = ""
-        if is_asc_granted {
-            if asc_nid > 0i32 {
+        if is_asc_granted || is_default_atk {
+            if is_asc_granted && asc_nid > 0i32 {
                 sk_source = "Tree:${i32_to_str(asc_nid)}"
             }
             if sid_opt is .Some(sid) {

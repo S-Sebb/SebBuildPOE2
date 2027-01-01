@@ -235,7 +235,7 @@ pub fn audit_pillar_2_optimality(
                 )
             let verified_asc = sk.granted_by_asc && !unv_asc
             let verified_item = sk.granted_by_item && !unv_item
-            if !verified_asc && !verified_item { enabled_slots = enabled_slots + 1i32 }
+            if !verified_asc && !verified_item && !sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) { enabled_slots = enabled_slots + 1i32 }
         }
         if enabled_slots < effective_skill_slot_cap(st) {
             for cand in ctx.spirit_candidates {

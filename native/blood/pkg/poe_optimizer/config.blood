@@ -1430,6 +1430,9 @@ pub fn resolve_obtainable_skill_level(
     avd: i32,
     avi: i32,
 ) -> i32 {
+    if sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) && !sk.levels.is_empty() {
+        return sebbuild.poe_gems.skill_auto_granted_level(sk, stage.char_lv)
+    }
     let desired_lv = sebbuild.poe_types.optimizer_gem_level_cap(sk.name, requested_lv)
     if sk.levels.is_empty() {
         return if desired_lv > 0i32 { desired_lv } else { 0i32 }

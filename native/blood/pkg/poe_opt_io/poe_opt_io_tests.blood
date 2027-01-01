@@ -1173,6 +1173,7 @@ test "w12-11 granted_by_item roundtrip and skill_slots_used excludes granted ski
     // - 1 enabled asc-granted skill (excluded)
     // - 1 disabled normal skill (excluded)
     // - 1 enabled normal skill (counted -> total skill_slots_used == 2)
+    // - 1 innate weapon attack without either explicit grant flag
     st.skills.push(sebbuild.poe_types.EquippedSkill {
         name: "Item Skill", gem_lv: 20i32, quality: 0i32, supports: [],
         enabled: true, weapon_sets_mask: 3u8, role: "utility",
@@ -1193,6 +1194,7 @@ test "w12-11 granted_by_item roundtrip and skill_slots_used excludes granted ski
         enabled: true, weapon_sets_mask: 3u8, role: "clear",
         granted_by_item: false, granted_by_asc: false,
     })
+    st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 20i32, quality: 0i32, enabled: true, weapon_sets_mask: 1u8 })
     let sim = sebbuild.poe_types.SimResult {
         legal: true, legality_errors: [],
         boss_dps: 1000.0, clear_dps: 1000.0, exp_clear_dps: 1000.0, objective: 5.0,
@@ -1224,7 +1226,8 @@ test "w12-11 granted_by_item roundtrip and skill_slots_used excludes granted ski
 
     let rt = load_results_raw(js)?
     let sks = rt.results.stages[0u64].state.skills
-    assert sks.len() == 5u64
+    assert sks.len() == 6u64
+    assert sks[5u64].name == "Dagger Stab" && !sks[5u64].granted_by_item
     assert !sks[0u64].granted_by_item
     assert sks[1u64].granted_by_item
     assert !sks[1u64].granted_by_asc

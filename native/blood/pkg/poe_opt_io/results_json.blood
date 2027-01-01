@@ -2040,7 +2040,7 @@ fn compute_skill_slots_max(st: sebbuild.poe_types.BuildState) -> i32 {
 fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.BuildState, s: sebbuild.poe_types.SimResult, ex: StageExtraMeta) {
     let slots_used: i32 = 0i32
     for sk in st.skills {
-        if sk.enabled && !sk.granted_by_item && !sk.granted_by_asc {
+        if sebbuild.poe_types.uses_active_gem_slot(sk) {
             slots_used = slots_used + 1i32
         }
     }

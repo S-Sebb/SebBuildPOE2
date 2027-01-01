@@ -470,7 +470,7 @@ fn audit_pillar_1_legality_inner(
                 )
             }
         }
-        if !verified_asc_grant && !verified_item_grant {
+        if !verified_asc_grant && !verified_item_grant && !sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) {
             enabled_slots = enabled_slots + 1i32
         }
     }

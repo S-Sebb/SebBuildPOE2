@@ -11040,11 +11040,19 @@ priv fn collect_legality_errors_full_with_root(
                     // (a2) Weapon-granted default attacks (Dagger Stab, Sword Slash, etc.):
                     // not corruptible Lv 21+ or Q20 gems.
                     if sebbuild.poe_gems.skill_is_default_weapon_attack(sk.name) {
-                        if sk.quality > 0i32 {
+                        if sk.quality != 0i32 {
                             errors.push("Default weapon attack ${sk.name} must have 0% quality (got ${sk.quality}%)")
                         }
                         if sk.gem_lv > 20i32 {
                             errors.push("Default weapon attack ${sk.name} cannot exceed Lv 20 (got Lv ${sk.gem_lv})")
+                        } else if char_lv > 0i32 && !sspec.levels.is_empty() {
+                            let auto_lv = sebbuild.poe_gems.skill_auto_granted_level(sspec, char_lv)
+                            if sk.gem_lv != auto_lv {
+                                errors.push("Default weapon attack ${sk.name} must be Lv ${auto_lv} at character level ${char_lv} (got Lv ${sk.gem_lv})")
+                            }
+                        }
+                        if sk.weapon_sets_mask == 0u8 || sk.weapon_sets_mask > 7u8 {
+                            errors.push("Default weapon attack ${sk.name} has invalid weapon set mask")
                         }
                     }
                     // (b) Unique-exclusive skills (default weapon attacks have grant_uniq == "").
@@ -11124,7 +11132,8 @@ priv fn collect_legality_errors_full_with_root(
             name: sk.name.clone(),
             enabled: sk.enabled,
             source: if is_verified_asc_grant { "ascendancy" } else if is_verified_item_grant { "item" } else { "" },
-            is_granted_free: is_granted,
+            // Innate attacks still go through per-set weapon validation below.
+            is_granted_free: is_granted || sebbuild.poe_types.skill_is_default_weapon_attack(sk.name),
             weapon_sets_mask: sk.weapon_sets_mask,
         })
         let linked_ids = Vec.with_capacity<u16>(sk.supports.len())

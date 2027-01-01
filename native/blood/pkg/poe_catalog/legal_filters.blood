@@ -367,7 +367,18 @@ priv fn known_skill_weapon_mask(name: str) -> u32 {
         | "Viper Strike" | "Whirling Blades" => WC_DAGGERS,
 
         // One Hand Swords
-        "Sword Slash" | "Gladiator's Prowess" => WC_ONE_HAND_SWORDS,
+        "Gladiator's Prowess" => WC_ONE_HAND_SWORDS,
+        // Sword_Slash.txt:53,2828,4215 and poe2db.tw/us/<skill> (the
+        // Requires lines for each default attack and its weapon variants).
+        "Sword Slash" => WC_ONE_HAND_SWORDS | WC_TWO_HAND_SWORDS,
+        "Axe Slash" => WC_ONE_HAND_AXES | WC_TWO_HAND_AXES,
+        "Mace Strike" => WC_ONE_HAND_MACES | WC_TWO_HAND_MACES,
+        "Claw Stab" => WC_CLAWS,
+        "Quarterstaff Strike" => WC_QUARTERSTAVES,
+        "Flail Strike" => WC_FLAILS,
+        "Spear Stab" | "Spear Throw" => WC_SPEARS,
+        "Bow Shot" => WC_BOWS,
+        "Crossbow Shot" => WC_CROSSBOWS,
 
         // Quarterstaves
         "Hand of Chayula" | "Mantra of Destruction" => WC_QUARTERSTAVES,
