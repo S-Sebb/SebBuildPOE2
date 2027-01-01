@@ -1988,7 +1988,7 @@ test "W26B-02: unique name mechanics require ItemRarity.Unique" {
     let st_u = mk_state("Warrior", 10i32, 80i32, [], [], [u_helm])
     let o_u = resolve_ws_stats(st_u, 1u8, [], [], [], [])
     assert (o_u.stats.get(EX_LEGACY_UNIQUE_FLAGS_LO).to_u64() & UF_ABYSSUS) != 0u64
-    assert approx(o_u.stats.get(EX_ABYSSUS_PHYS_MIN_PER_RAGE), 2.0, 1e-9)
+    assert approx(o_u.stats.get(EX_ABYSSUS_PHYS_MIN_PER_RAGE), 1.0, 1e-9)
     assert approx(o_u.stats.get(EX_ABYSSUS_PHYS_MAX_PER_RAGE), 3.0, 1e-9)
     assert approx(o_u.stats.get(EX_ABYSSUS_PHYS_TAKEN_PER_RAGE), 1.0, 1e-9)
     assert approx(o_u.stats.get(EX_ABYSSUS_LOK_PER_RAGE), 1.0, 1e-9)

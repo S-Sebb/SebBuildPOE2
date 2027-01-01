@@ -2885,8 +2885,9 @@ pub fn resolve_ws_stats_full(
     if (legacy_uflags & UF_YOKE_OF_SUFFERING) != 0u64 && yoke_pct <= 0.0 {
         yoke_pct = 17.5
     }
+    // https://poe2db.tw/us/Abyssus and uniques_1.0.json: 1 to 3 per Rage.
     let has_ab = (legacy_uflags & UF_ABYSSUS) != 0u64
-    let ab_min: f64 = if gs.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE) > 0.0 { gs.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE) } else if has_ab { 2.0 } else { 0.0 }
+    let ab_min: f64 = if gs.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE) > 0.0 { gs.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE) } else if has_ab { 1.0 } else { 0.0 }
     let ab_max: f64 = if gs.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE) > 0.0 { gs.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE) } else if has_ab { 3.0 } else { 0.0 }
     let ab_pt: f64 = if gs.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE) > 0.0 { gs.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE) } else if has_ab { 1.0 } else { 0.0 }
     let ab_lok: f64 = if gs.get(sebbuild.poe_types.STAT_ABYSSUS_LIFE_ON_KILL_PER_RAGE) > 0.0 { gs.get(sebbuild.poe_types.STAT_ABYSSUS_LIFE_ON_KILL_PER_RAGE) } else if has_ab { 1.0 } else { 0.0 }
