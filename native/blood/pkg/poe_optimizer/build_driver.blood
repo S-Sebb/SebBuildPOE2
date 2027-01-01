@@ -575,14 +575,17 @@ fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath>
     let out = Vec.new<ProgressionPath>()
     let families = std.Set.new<str>()
     let states = std.Set.new<str>()
-    // Hold a place for the path that stays with its clear attack.
-    for p in all.view_of() {
-        if !p.keeps_clear { continue }
-        let st = p.outcomes[p.outcomes.len() - 1u64].stage_result.state
-        states.insert(sebbuild.poe_opt_io.serialize_build_state_json(st))
+    // The best path always goes on. Then hold a place for the one that stays
+    // with its clear attack, whatever gear it shares with the best.
+    let keeper = for i in 0u64..all.len() { if all[i].keeps_clear { break i } } else { all.len() }
+    for i in [0u64, keeper] {
+        if i >= all.len() { continue }
+        let st = all[i].outcomes[all[i].outcomes.len() - 1u64].stage_result.state
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if states.contains(key) { continue }
+        states.insert(key)
         families.insert(progression_family(st))
-        out.push(p.clone())
-        break
+        out.push(all[i].clone())
     }
     for distinct in [true, false] {
         for p in all.view_of() {
