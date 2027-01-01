@@ -10600,6 +10600,105 @@ priv fn apply_post_repair_sweep_outcome(
     }
 }
 
+priv fn should_probe_previous_gear(
+    stage: sebbuild.poe_types.StageSpec,
+    current: sebbuild.poe_types.SimResult,
+    prev: sebbuild.poe_types.SimResult,
+) -> bool {
+    stage.tier == .Late || stage.tier == .Chase
+        || current.boss_dps < prev.boss_dps * 0.99 || current.clear_dps < prev.clear_dps * 0.99
+}
+
+// A pair of offensive rings can need a different armour piece and a lower
+// utility gem level. Evaluate the combination before rejecting its parts.
+// Keep the incumbent weapons and passive allocation throughout.
+priv fn try_gear_subsets(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    donor: sebbuild.poe_types.BuildState,
+    t0: std.time.Timer,
+    dl: u64,
+    mut best: sebbuild.poe_types.BuildState,
+    mut best_r: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.sys.Clock } {
+    let slots: [sebbuild.poe_types.ItemSlot; 8] = [.Ring1, .Ring2, .Helmet, .Gloves, .Body, .Amulet, .Boots, .Belt]
+    let swaps = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for sl in slots {
+        let .Some(it) = sebbuild.poe_opt_repairs.get_item_clone(donor.items.view_of(), sl) else { continue }
+        let .Some(cur) = sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), sl) else { continue }
+        if sebbuild.poe_opt_repairs.item_eq_fp(cur, it) || world.catalog.banned_uniques.contains_str(it.name) { continue }
+        if !stage.is_campaign() && it.rarity == .Rare && (sl == .Body || sl == .Boots)
+            && it.ilvl < stale_ilvl_floor(stage) { continue }
+        swaps.push(it)
+    }
+    let anchor = best.clone()
+    let anchor_r = best_r.clone()
+    let try_skills = !stage.is_campaign() && donor.stage_num == stage.stage_num
+        && donor.ascendancy == anchor.ascendancy && donor.primary_boss_skill == anchor.primary_boss_skill
+        && donor.primary_clear_skill == anchor.primary_clear_skill && !donor.skills.is_empty()
+        && !skills_vec_eq(anchor.skills.view_of(), donor.skills.view_of())
+    let ele = ele_res_continuity_target_floor(stage)
+    let keep_ele = state_meets_ele_floor(world, spec, stage, anchor, ele)
+    let keep_ehp = match prev_opt {
+        .Some(prev) => std.f64.min(anchor_r.sim_ehp_min, prev.sim.sim_ehp_min * ehp_continuity_ratio_for_stage(stage)),
+        .None => 0.0,
+    }
+    let ev = 0u64
+    for mask in 1u64..(1u64 << swaps.len()) {
+        if remaining_stage_s(t0, dl) <= 0.05 { break }
+        let updates = Vec.new<sebbuild.poe_types.LiteralItem>()
+        for i in 0u64..swaps.len() {
+            if (mask & (1u64 << i)) != 0u64 { updates.push(swaps[i].clone()) }
+        }
+        let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, anchor, updates.view_of(), sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
+        ) else { continue }
+        for alternate in [false, true] {
+            if alternate && (!try_skills || remaining_stage_s(t0, dl) <= 0.05) { break }
+            let trial = swapped.clone()
+            if alternate { trial.skills = donor.skills.clone() }
+            let score = eval_state(world, spec, stage, trial)
+            ev = ev + 1u64
+            if !score.legal && min_attr_margin_for_state(world, spec, stage, trial) < 0i32 {
+                let snap = build_eval_snapshot(world, spec, stage, trial, score)
+                let (gs, gd, gi) = min_ws_attrs_from_snap(snap)
+                let attrs = Vec.new<(u8, i32, i32, i32)>()
+                for ws in snap.ws_stats {
+                    attrs.push((ws.weapon_set, ws.str_val.to_i32(), ws.dex_val.to_i32(), ws.int_val.to_i32()))
+                }
+                let (fit, changed) = sebbuild.poe_opt_travel_gems.fit_gems_to_ws_attrs(
+                    world.gems, trial, gs, gd, gi, 1i32, attrs.view_of(),
+                )
+                if !changed { continue }
+                trial = restore_asc_choices(trial, fit)
+                score = eval_state(world, spec, stage, trial)
+                ev = ev + 1u64
+            }
+            if !score.legal || score.objective <= best_r.objective + 1e-7 { continue }
+            // Canonicalization can revoke item grants, change charms or replan
+            // attributes. Compare the actual reconciled score and all its gates.
+            let (cand, r, _, n, warns) = finalize_and_reconcile_state_with_prev(
+                world, bundle, spec, stage, prev_opt, trial, score,
+            )
+            ev = ev + n
+            if !warns.is_empty() || r.objective <= best_r.objective + 1e-7 || !stage_gates_met(cand, r, stage)
+                || !stage_budget_ok(world.economy, cand, stage)
+                || respec_exceeded_with_csr(prev_opt, stage, cand, bundle.csr)
+                || r.sim_ehp_min < keep_ehp || (keep_ele && !state_meets_ele_floor(world, spec, stage, cand, ele))
+                || (stage.is_campaign() && (r.boss_dps < anchor_r.boss_dps || r.clear_dps < anchor_r.clear_dps))
+                || !is_strictly_better_for_stage_with_prev(cand, r, best, best_r, stage, prev_opt, 1e-7)
+                || !best_legal_should_take_with_margin(world, spec, stage, cand, r, best, best_r, 1e-7)
+            { continue }
+            best = cand
+            best_r = r
+        }
+    }
+    ev
+}
+
 /// Cross-stage dual Boss+Clear DPS progression recovery check:
 /// when `cur_res` regresses on BOTH Boss DPS AND Clear DPS vs `prev_opt` (< 0.99x),
 /// build legal upgraded candidates starting from `prev_opt`'s offensive core
@@ -11313,6 +11412,7 @@ priv fn optimize_stage_from_seed(
         best_legal_res = .Some(clone_sim_result(cur_res))
     }
 
+    let gear_seed: Option<sebbuild.poe_types.BuildState> = .None
     // Outer coordinate ascent rounds (1 in fast mode, cfg.outer_rounds in full mode).
     let cert_reserve_s = if cfg.is_fast { 0.0 } else { phase7_cert_reserve_s(stage) }
     let rounds = if cfg.is_fast { 1i32 } else { cfg.outer_rounds }
@@ -11327,6 +11427,11 @@ priv fn optimize_stage_from_seed(
         total_evals = total_evals + e1
         cur_st = s1
         cur_res = r1
+        // Retain the initial skill loadout before later gear and tree
+        // choices can displace it, even when the initial seed had no gems.
+        if _r == 0i32 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
+            gear_seed = .Some(cur_st.clone())
+        }
         if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
                 (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
@@ -11441,7 +11546,10 @@ priv fn optimize_stage_from_seed(
     let rem_for_basins = remaining_stage_s(t0, deadline_ms)
     // Leave room for post-repair loadout probes without borrowing Phase 7 time.
     let polish_s = if stage.tier == .Chase || stage.tier == .Late { 6.0 } else { 0.0 }
-    let avail_for_basins = std.f64.max(0.0, rem_for_basins - cert_reserve_s - polish_s)
+    let subset_s = if polish_s > 0.0 { 2.0 }
+        else if prev_opt is .Some(pr) && should_probe_previous_gear(stage, cur_res, pr.sim) { 1.0 }
+        else { 0.0 }
+    let avail_for_basins = std.f64.max(0.0, rem_for_basins - cert_reserve_s - polish_s - subset_s)
     if !cfg.is_fast && avail_for_basins > 2.0 {
         let probes = sebbuild.poe_opt_basins.default_basin_probe_specs()
         let archive = sebbuild.poe_opt_basins.NicheArchive.new()
@@ -11608,6 +11716,25 @@ priv fn optimize_stage_from_seed(
     if dr_rec_chg {
         cur_st = dr_rec_st
         cur_res = dr_rec_res
+    }
+
+    // Search the previous gear even when only one damage measure slipped.
+    // For endgame, also revisit the original seed as a complete alternative
+    // source of skills and gear, keeping the current tree and weapons.
+    let reserved_s = cert_reserve_s + polish_s
+    if !cfg.is_fast && subset_s > 0.0 && remaining_stage_s(t0, deadline_ms) > reserved_s + 0.25 {
+        let subset_dl = std.num.min(deadline_ms - (reserved_s * 1000.0).to_u64(),
+            timer_elapsed_ms(t0) + (subset_s * 1000.0).to_u64())
+        if prev_opt is .Some(pr) && should_probe_previous_gear(stage, cur_res, pr.sim) {
+            total_evals = total_evals + try_gear_subsets(
+                world, bundle, spec, stage, prev_opt, pr.state, t0, subset_dl, mut cur_st, mut cur_res,
+            )
+        }
+        if gear_seed is .Some(seed) && remaining_stage_s(t0, subset_dl) > 0.1 {
+            total_evals = total_evals + try_gear_subsets(
+                world, bundle, spec, stage, prev_opt, seed, t0, subset_dl, mut cur_st, mut cur_res,
+            )
+        }
     }
 
     // Pre-Phase-7 canonicalization: finalize published items, reconcile ALL allocated

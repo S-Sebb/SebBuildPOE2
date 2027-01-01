@@ -4037,6 +4037,16 @@ test "W26C-02: dual Boss+Clear DPS regression guard and ele-res continuity scori
         budget_cap_div: .None, require_ele_res_cap: false, min_pob_ehp: 0.0,
         max_respec_from_prev: .None,
     }
+    // A single clear regression warrants a bounded gear and gem refit,
+    // while the expensive full recovery remains reserved for dual losses.
+    assert should_probe_previous_gear(act2, mixed, prev.sim)
+    mixed.clear_dps = prev.sim.clear_dps
+    assert !should_probe_previous_gear(act2, mixed, prev.sim)
+    mixed.boss_dps = 90000.0
+    assert should_probe_previous_gear(act2, mixed, prev.sim)
+    let chase = sebbuild.poe_specs.maa_sword_spec().stages[9u64]
+    assert should_probe_previous_gear(chase, prev.sim, prev.sim)
+
     let keep = make_test_stage_result(2i32, "Act 2", 5.0)
     keep.sim.def_ws1.net_cold_res_pct = 35.0
     keep.sim.def_ws2.net_cold_res_pct = 35.0
