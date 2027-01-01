@@ -8098,6 +8098,29 @@ fn run_full_passive_swap_sweep_ex(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
+    run_full_passive_swap_sweep_ex_verified(
+        world, bundle, dead_arch, spec, stage, prev_opt, t0, deadline_ms, max_passes, imp_eps, first_improvement, threads, in_st, in_res,
+        { _trial, _score => true },
+    )
+}
+
+priv fn run_full_passive_swap_sweep_ex_verified(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    dead_arch: sebbuild.poe_types.BitSet88,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: std.time.Timer,
+    deadline_ms: u64,
+    max_passes: i32,
+    imp_eps: f64,
+    first_improvement: bool,
+    threads: u64,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) -> bool,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
@@ -8294,6 +8317,7 @@ fn run_full_passive_swap_sweep_ex(
                 if next_sim.legal && (!damage_qualified(stage, cur_res) || damage_qualified(stage, next_sim)) && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
                     && is_strictly_better_for_stage(cand_rec, next_sim, best_st, best_res, stage, imp_eps)
                     && keeps_positive_attr_margin(world, spec, stage, cur_margin_pw, cand_rec)
+                    && accept(cand_rec, next_sim)
                 {
                     best_st = cand_rec.clone()
                     best_res = next_sim.clone()
@@ -9006,6 +9030,25 @@ priv fn run_full_support_swap_sweep_cached(
     in_res: sebbuild.poe_types.SimResult,
     mut memo: SupportTrialMemo,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
+    run_full_support_swap_sweep_cached_verified(
+        world, spec, stage, t0, deadline_ms, max_passes, threads, in_st, in_res, mut memo,
+        { _trial, _score => true },
+    )
+}
+
+priv fn run_full_support_swap_sweep_cached_verified(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    t0: std.time.Timer,
+    deadline_ms: u64,
+    max_passes: i32,
+    threads: u64,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    mut memo: SupportTrialMemo,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) -> bool,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -9176,6 +9219,7 @@ priv fn run_full_support_swap_sweep_cached(
                             let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
                             if next_sim.legal && (!damage_qualified(stage, cur_res) || damage_qualified(stage, next_sim)) && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && support_add_improves(next_sim.objective, cur_res.objective)
                                 && is_strictly_better_for_stage(cand_st_a, next_sim, cur_st, best_res, stage, sup_imp_eps)
+                                && accept(cand_st_a, next_sim)
                             {
                                 best_add_name = cand_st_a.skills[sk_i].supports[eq.supports.len()].clone()
                                 best_res = next_sim.clone()
@@ -9308,7 +9352,7 @@ priv fn run_full_support_swap_sweep_cached(
                                     && is_strictly_better_for_stage(cur_st, next_sim, cur_st, best_res, stage, sup_imp_eps),
                             }
                             if next_sim.legal && (!damage_qualified(stage, cur_res) || damage_qualified(stage, next_sim)) && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && swap_ok {
-                                if stage_budget_ok(world.economy, trial, stage) {
+                                if stage_budget_ok(world.economy, trial, stage) && accept(trial, next_sim) {
                                     best_add_name = cand_sup.name.clone()
                                     best_add_id = cand_sup.id
                                     best_add_sup_opt = .Some(cand_sup.clone())
@@ -9572,6 +9616,27 @@ priv fn run_full_support_2swap_sweep_ex_cached(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
     mut memo: SupportTrialMemo,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
+    let unused = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+    run_full_support_2swap_sweep_ex_cached_verified(
+        world, spec, stage, t0, deadline_ms, is_fast, threads, in_st, in_res, mut memo,
+        false, mut unused,
+    )
+}
+
+priv fn run_full_support_2swap_sweep_ex_cached_verified(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    t0: std.time.Timer,
+    deadline_ms: u64,
+    is_fast: bool,
+    threads: u64,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    mut memo: SupportTrialMemo,
+    verify_links: bool,
+    mut finalists: FinalistPool,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
@@ -9941,7 +10006,8 @@ priv fn run_full_support_2swap_sweep_ex_cached(
                     let r = scores[i]
                     let status = support_trial_status(stage, cur_st, cur_res, cand, r)
                     remember_support_score(mut memo, sk_i, cand.skills[sk_i].support_ids.view_of(), status)
-                    if status.is_ok() && is_strictly_better_for_stage(cand, r, best_u_st, best_u_res, stage, support_cert_epsilon()) {
+                    if status.is_ok() && is_strictly_better_for_stage(cand, r, best_u_st, best_u_res, stage, support_cert_epsilon())
+                        && (!verify_links || measured_challenge(world, spec, stage, mut finalists, in_st, in_res, cand, r)) {
                         best_u_st = cand.clone()
                         best_u_res = r.clone()
                         improved_u = true
@@ -9983,7 +10049,7 @@ priv fn run_full_support_2swap_sweep_ex_cached(
         // completeness is governed by convergence and zero timeouts rather than pool.len() > top_m.
         let empty_lock: [u16; 0] = []
         let batch_evals = 0u64
-        let sr_opt = sebbuild.poe_tree_solver.optimize_skill_supports_2swap_batch(
+        let sr_opt = sebbuild.poe_tree_solver.optimize_skill_supports_2swap_verified(
             catalog.view_of(), init_ids.view_of(), pool.view_of(), empty_lock, used_lin.view_of(), s_cfg,
             { combos =>
                 let scores = Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(combos.len(), .Illegal)
@@ -10028,6 +10094,11 @@ priv fn run_full_support_2swap_sweep_ex_cached(
                     }
                 }
                 scores
+            },
+            { ids =>
+                if !verify_links { return true }
+                let .Some(trial) = support_trial_state(world, stage, cur_st, sk_i, host_id, ids, pricing) else { return false }
+                measured_challenge(world, spec, stage, mut finalists, in_st, in_res, trial, eval_state(world, spec, stage, trial))
             },
         )
         evals = evals + batch_evals
@@ -13214,8 +13285,9 @@ fn challenge_final_loadout(
                     sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
                 ),
             )
-            let (rv_pw_st, rv_pw_res, rv_pw_done, rv_pw_ev, rv_pw_chk) = run_full_passive_swap_sweep_ex(
+            let (rv_pw_st, rv_pw_res, rv_pw_done, rv_pw_ev, rv_pw_chk) = run_full_passive_swap_sweep_ex_verified(
                 world, bundle, dead_arch_rv, spec, stage, prev_opt, t0, rv_pw_dl_ms, 1i32, p7_imp_eps, true, threads, out_st, out_res,
+                { trial, score => measured_challenge(world, spec, stage, mut pool, out_st, out_res, trial, score) },
             )
             total_evals = total_evals + rv_pw_ev
             checks.checked_passive_1for1 = checks.checked_passive_1for1 + rv_pw_chk
@@ -13245,8 +13317,9 @@ fn challenge_final_loadout(
         // 2. Support 1-swap sweep.
         if !changed && !checks.support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
             let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
-            let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached(
+            let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached_verified(
                 world, spec, stage, t0, rv_sw_dl_ms, 1i32, threads, out_st, out_res, mut support_memo,
+                { trial, score => measured_challenge(world, spec, stage, mut pool, out_st, out_res, trial, score) },
             )
             total_evals = total_evals + rv_sw_ev
             replay_support_axes(world, spec, support_memo, threads, mut pool)
@@ -13306,8 +13379,9 @@ fn challenge_final_loadout(
         }
         // 4. Support 2-swap sweep.
         if !changed && !checks.support_2swap_audit_ok && two_swaps && remaining_stage_s(t0, deadline_ms) > 0.5 {
-            let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex_cached(
+            let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex_cached_verified(
                 world, spec, stage, t0, deadline_ms, false, threads, out_st, out_res, mut support_memo,
+                true, mut pool,
             )
             total_evals = total_evals + rv_s2_ev
             checks.checked_support_2swap = checks.checked_support_2swap + rv_s2_chk

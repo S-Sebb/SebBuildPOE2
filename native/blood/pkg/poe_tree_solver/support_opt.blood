@@ -348,6 +348,22 @@ pub fn optimize_skill_supports_2swap_batch(
     cfg: SkillSupportConfig,
     eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
 ) -> Option<SupportSearchResult> {
+    optimize_skill_supports_2swap_verified(catalog, initial_supports, candidate_pool, locked_ids,
+        used_lineage_elsewhere, cfg, eval_batch, { _ids => true })
+}
+
+// Retain the complete one-swap ranking for pair generation even when a
+// higher-fidelity evaluation rejects a provisional winner.
+pub fn optimize_skill_supports_2swap_verified(
+    catalog: [SupportCandidate],
+    initial_supports: [u16],
+    candidate_pool: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    cfg: SkillSupportConfig,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+    accept: ([u16]) -> bool,
+) -> Option<SupportSearchResult> {
     // Deduplicate pool preserving order.
     let pool = Vec.new<u16>()
     for id in candidate_pool {
@@ -453,6 +469,7 @@ pub fn optimize_skill_supports_2swap_batch(
                     if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
+                        && accept(nxt.view_of())
                     {
                         best_1_ok = true
                         best_1_sc = sc
@@ -478,6 +495,7 @@ pub fn optimize_skill_supports_2swap_batch(
                 if st is .Ok(sc) {
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
+                        && accept(nxt.view_of())
                     {
                         best_1_ok = true
                         best_1_sc = sc
@@ -626,6 +644,7 @@ pub fn optimize_skill_supports_2swap_batch(
                 if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
+                        && accept(nxt.view_of())
                     {
                         best_2_ok = true
                         best_2_sc = sc
