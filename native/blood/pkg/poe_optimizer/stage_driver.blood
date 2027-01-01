@@ -1241,6 +1241,7 @@ fn run_tree_phase_with_deadline_and_req(
     deadline_ns: u64,
     extra_req_raw: Option<i32>,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -1383,7 +1384,7 @@ fn run_tree_phase_with_deadline_and_req(
                 || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
                 .Illegal
             } else {
-                let r = eval_state(world, spec, stage, cand_rec)
+                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                 if !stage_budget_ok(world.economy, cand_rec, stage) {
                     .Illegal
                 } else if repairing {
@@ -1412,7 +1413,7 @@ fn run_tree_phase_with_deadline_and_req(
                     let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
                     jac_state = prepare_tree_trial(world, csr, spec, stage, prev_opt, b_cand)
-                    let br = eval_state(world, spec, stage, jac_state)
+                    let br = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, jac_state, gear)
                     evals = evals + 1u64
                     jac_base_res = clone_sim_result(br)
                     jac_base_raw = b_cand.shared_nodes.clone()
@@ -1423,7 +1424,7 @@ fn run_tree_phase_with_deadline_and_req(
                     .None => .Ok(eval_metrics_from_sim(jac_base_res)),
                     .Some(mapped_sid) => {
                         let injected = inject_stat_delta_on_state(jac_state, mapped_sid, dv)
-                        let r = eval_state(world, spec, stage, injected)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, injected, gear)
                         evals = evals + 1u64
                         if (jac_base_res.legal && !r.legal)
                             || (mana_sustainable(jac_base_res) && !mana_sustainable(r)) {
@@ -1445,7 +1446,7 @@ fn run_tree_phase_with_deadline_and_req(
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
             let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
-            let r = eval_state(world, spec, stage, cand_rec)
+            let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
             evals = evals + 1u64
             if is_state_hygiene_valid(world, bundle, stage, cand_rec)
                 && stage_budget_ok(world.economy, cand_rec, stage)
@@ -1494,7 +1495,7 @@ fn run_tree_phase_with_deadline_and_req(
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                     .Illegal
                 } else {
-                    let r = eval_state(world, spec, stage, cand_rec)
+                    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                     if r.legal { .Ok(r.objective) } else { .Illegal }
                 }
             },
@@ -1506,7 +1507,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
                 cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
                 let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
-                let r = eval_state(world, spec, stage, cand_rec)
+                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                 evals = evals + 1u64
                 if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                     && is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -1557,7 +1558,7 @@ fn run_tree_phase_with_deadline_and_req(
                     if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                         .Illegal
                     } else {
-                        let r = eval_state(world, spec, stage, cand_rec)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                         if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
                             .Ok(r.objective)
                         } else {
@@ -1573,7 +1574,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
                     cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
                     let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
-                    let r = eval_state(world, spec, stage, cand_rec)
+                    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                     evals = evals + 1u64
                     if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                         && is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -1604,7 +1605,7 @@ fn run_tree_phase_with_deadline_and_req(
     if rep.repaired || fill.changed {
         let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
         let cand = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand_raw)
-        let r = eval_state(world, spec, stage, cand)
+        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
         evals = evals + 1u64
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
             && stage_budget_ok(world.economy, cand, stage)
@@ -1622,7 +1623,7 @@ fn run_tree_phase_with_deadline_and_req(
     let (pj_st, pj_chg) = prune_orphaned_jewels(rec_st)
     if rec_chg || pj_chg {
         cur_st = pj_st
-        cur_res = eval_state(world, spec, stage, cur_st)
+        cur_res = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cur_st, gear)
         evals = evals + 1u64
     }
 
@@ -5738,6 +5739,7 @@ fn run_final_passive_refill(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -5767,7 +5769,7 @@ fn run_final_passive_refill(
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
             && stage_budget_ok(world.economy, cand, stage)
         {
-            let r = eval_state(world, spec, stage, cand)
+            let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
             evals = evals + 1u64
             let keep_leg = !cur_res.legal || r.legal
             let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -5810,7 +5812,7 @@ fn run_final_passive_refill(
                 if !stage_budget_ok(world.economy, cand, stage) {
                     return .None
                 }
-                let r = eval_state(world, spec, stage, cand)
+                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                 evals = evals + 1u64
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -5848,7 +5850,7 @@ fn run_final_passive_refill(
                 if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { return .None }
                 if !is_state_hygiene_valid(world, bundle, stage, cand) { return .None }
                 if !stage_budget_ok(world.economy, cand, stage) { return .None }
-                let r = eval_state(world, spec, stage, cand)
+                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                 evals = evals + 1u64
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -5940,7 +5942,7 @@ fn run_final_passive_refill(
                 if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { continue }
                 if !is_state_hygiene_valid(world, bundle, stage, cand) { continue }
                 if !stage_budget_ok(world.economy, cand, stage) { continue }
-                let r = eval_state(world, spec, stage, cand)
+                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                 evals = evals + 1u64
                 let keep_leg = !cur_res.legal || r.legal
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -6059,7 +6061,7 @@ fn run_final_passive_refill(
                     if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { continue }
                     if !is_state_hygiene_valid(world, bundle, stage, cand) { continue }
                     if !stage_budget_ok(world.economy, cand, stage) { continue }
-                    let r = eval_state(world, spec, stage, cand)
+                    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                     evals = evals + 1u64
                     let keep_leg = !cur_res.legal || r.legal
                     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -6228,7 +6230,7 @@ fn run_final_passive_refill(
                         if passive_spent_paid_count(world.raw_tree, cand).to_i32() > eff_bud { continue }
                         if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { continue }
                         if !stage_budget_ok(world.economy, cand, stage) { continue }
-                        let r = eval_state(world, spec, stage, cand)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                         evals = evals + 1u64
                         let keep_leg = !cur_res.legal || r.legal
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -6273,6 +6275,7 @@ priv fn replace_stray_attr_leaves(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -6386,7 +6389,7 @@ priv fn replace_stray_attr_leaves(
                     let new_attr_leaves = count_stray_attr_leaves(csr, bundle.raw_id_to_idx, cand)
                     if !stray_attr_leaf_swap_improves_hygiene(new_attr_leaves == 0i32, cur_attr_leaves, new_attr_leaves)
                         || !split_connected(bundle, stage, cand) { continue }
-                    let r = eval_state(world, spec, stage, cand)
+                    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                     evals = evals + 1u64
                     let keep_leg = !cur_res.legal || r.legal
                     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
@@ -7412,6 +7415,7 @@ fn run_fast_passive_coordinate_descent(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock } {
+    let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -7507,7 +7511,7 @@ fn run_fast_passive_coordinate_descent(
                 if nid != rem_raw { new_sh.push(nid) }
             }
             drop_st.shared_nodes = new_sh
-            let dr = eval_state(world, spec, stage, drop_st)
+            let dr = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, drop_st, gear)
             evals = evals + 1u64
             let loss = if dr.legal {
                 cur_res.objective - dr.objective
@@ -7528,7 +7532,7 @@ fn run_fast_passive_coordinate_descent(
             let add_raw = csr_raw_id_safe(csr, add_idx)
             let add_st = clone_build_state(cur_st)
             add_st.shared_nodes.push(add_raw)
-            let ar = eval_state(world, spec, add_stage, add_st)
+            let ar = sebbuild.poe_sim.evaluate_gear_trial(world, spec, add_stage, add_st, gear)
             evals = evals + 1u64
             let gain = if ar.legal {
                 ar.objective - cur_res.objective
@@ -7601,7 +7605,7 @@ fn run_fast_passive_coordinate_descent(
                 }
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { continue }
                 if !is_state_hygiene_valid(world, bundle, stage, cand_rec) { continue }
-                let next_sim = eval_state(world, spec, stage, cand_rec)
+                let next_sim = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                 evals = evals + 1u64
                 checked = checked + 1i32
                 let d_obj = next_sim.objective - cur_res.objective
@@ -7677,7 +7681,7 @@ fn run_fast_passive_coordinate_descent(
                 }
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { continue }
                 if !is_state_hygiene_valid(world, bundle, stage, cand_rec) { continue }
-                let next_sim = eval_state(world, spec, stage, cand_rec)
+                let next_sim = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
                 evals = evals + 1u64
                 checked = checked + 1i32
                 let d_obj = next_sim.objective - cur_res.objective
@@ -7955,6 +7959,7 @@ priv fn score_passive_trial(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     cur_st: sebbuild.poe_types.BuildState,
     pair: (i32, i32),
+    gear: sebbuild.poe_sim.PreparedGear,
 ) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
     let (rem_raw, add_raw) = pair
     let csr = bundle.csr
@@ -7975,7 +7980,7 @@ priv fn score_passive_trial(
     }
     if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) { return .None }
     if !is_state_hygiene_valid(world, bundle, stage, cand_rec) { return .None }
-    let score = eval_state(world, spec, stage, cand_rec)
+    let score = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
     .Some((cand_rec, score))
 }
 
@@ -7995,6 +8000,7 @@ fn run_full_passive_swap_sweep_ex(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
+    let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -8166,12 +8172,12 @@ fn run_full_passive_swap_sweep_ex(
             let batch = pairs.view_of()[offset..stop]
             let scores = if threads > 1u64 && batch.len() > 1u64 {
                 std.tasks.par_map<(i32, i32), Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>>(batch, |pair| {
-                    score_passive_trial(world, bundle, spec, stage, prev_opt, cur_st, pair)
+                    score_passive_trial(world, bundle, spec, stage, prev_opt, cur_st, pair, gear)
                 })
             } else {
                 let serial = Vec.new<Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>>()
                 for pair in batch {
-                    serial.push(score_passive_trial(world, bundle, spec, stage, prev_opt, cur_st, pair))
+                    serial.push(score_passive_trial(world, bundle, spec, stage, prev_opt, cur_st, pair, gear))
                 }
                 serial
             }
