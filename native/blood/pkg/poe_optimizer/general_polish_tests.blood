@@ -81,3 +81,40 @@ test "a repair pair must cover the whole budget excess and the missing stat" {
         assert !polish_relieves(st, fire, PolishScore { valid: true, cost: 24.0 }, 24.0, 25.0, over)
     }
 }
+
+test "the pass crafts for missing resistances, trades gems and moves a gem to another set" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[5u64].clone()
+        let score = make_test_stage_result(6i32, "Act 6", 10.0).sim
+        score.def_ws1.net_fire_res_pct = 75.0
+        score.def_ws1.net_cold_res_pct = 0.0
+        score.def_ws1.net_light_res_pct = 10.0
+        score.def_ws2 = score.def_ws1.clone()
+        let st = make_test_stage_result(6i32, "Act 6", 10.0).state
+        let bases = stage_rare_alternatives(world, spec, stage, st, .Helmet, false)
+        let crafts = resistance_rares(world, stage, .Helmet, score, bases.view_of())
+        assert !crafts.is_empty()
+        for it in crafts.view_of() {
+            assert sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_COLD_RES) > 0.0
+            assert sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_LIGHT_RES) > 0.0
+        }
+        score.def_ws1.net_cold_res_pct = 75.0
+        score.def_ws1.net_light_res_pct = 75.0
+        score.def_ws2 = score.def_ws1.clone()
+        assert resistance_rares(world, stage, .Helmet, score, bases.view_of()).is_empty()
+
+        st.primary_clear_skill = "Cyclone"
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", gem_lv: 10i32, weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Ash", gem_lv: 10i32, weapon_sets_mask: 2u8 },
+        ]
+        let buff = sebbuild.poe_types.EquippedSkill { name: "Berserk", gem_lv: 14i32, weapon_sets_mask: 1u8 }
+        let m = PolishMove { gem: .Some(buff), drop: "Herald of Ash", host: "Cyclone", sets: 1u8 }
+        let .Some(t) = apply_polish_move(world, spec, stage, st, m) else { assert false; return }
+        assert t.skills.len() == 2u64 && t.skills[0u64].weapon_sets_mask == 1u8 && t.skills[1u64].name == "Berserk"
+        // A gem that an earlier step already removed or added is not a move.
+        assert apply_polish_move(world, spec, stage, t, m) is .None
+    }
+}
