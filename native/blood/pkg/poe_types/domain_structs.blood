@@ -529,7 +529,17 @@ pub struct CompanionModifiers {
     pub increased_size_pct: f64,
 }
 
+pub struct ProjectileSpeed {
+    pub skill_index: u64,
+    pub skill: str,
+    pub weapon_set: u8,
+    pub from_cast_speed_pct: f64,
+    pub speed_mult: f64,
+    pub metres_per_second: Option<f64> = .None,
+}
+
 pub struct SimResult {
+    pub projectile_speeds: Vec<ProjectileSpeed> = [],
     pub companion_modifiers: Vec<CompanionModifiers> = [],
     pub legal: bool,
     pub legality_errors: Vec<str>,

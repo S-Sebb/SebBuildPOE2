@@ -95,3 +95,60 @@ test "Tangmazu uses full tens of owner combat ratings only on the linked Compani
         assert rf.has_tangmazu
     }
 }
+
+test "Vilenta transfers signed cast speed to the linked projectile spell including local increases" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let stats = mk_test_ws_stats_w14b()
+        stats.stats = sebbuild.poe_types.StatBlock.new()
+        stats.stats.set(sebbuild.poe_types.STAT_CAST_SPEED, -40.0)
+        stats.stats.set(sebbuild.poe_types.STAT_SKILL_SPEED, 50.0)
+        stats.stats.set(sebbuild.poe_types.STAT_PROJ_SPEED_INC, 10.0)
+        let eye = sebbuild.poe_types.EquippedSkill {
+            name: "Eye of Winter", quality: 20i32, weapon_sets_mask: 1u8,
+            supports: ["Rapid Casting II", "Vilenta's Propulsion"],
+        }
+        let other = eye.clone()
+        other.supports = []
+        let off = eye.clone()
+        off.enabled = false
+        st.skills = [eye, other, off]
+        let out = Vec.new<sebbuild.poe_types.ProjectileSpeed>()
+        let rf = scan_timeline_run_flags_for_ws(world, st, mk_test_stage_w14b(95i32, false), 1u8, stats, std.Map.new<str, i32>())
+        assert rf.has_vilenta
+        append_projectile_speeds(world, st, 2u8, stats, rf, mut out)
+        assert out.is_empty()
+        append_projectile_speeds(world, st, 1u8, stats, rf, mut out)
+        assert out.len() == 1u64 && out[0u64].skill_index == 0u64
+        assert out[0u64].from_cast_speed_pct == -15.0
+        assert out[0u64].speed_mult == 1.25
+        assert (out[0u64].metres_per_second ?? 0.0) == 2.8125
+        stats.stats.set(sebbuild.poe_types.STAT_CAST_SPEED, 20.0)
+        rf.gemling_alt_quality = true
+        append_projectile_speeds(world, st, 1u8, stats, rf, mut out)
+        assert out[1u64].from_cast_speed_pct == 30.0 && out[1u64].speed_mult == 1.4
+    }
+}
+
+test "Vilenta on a trigger applies to its socketed Eye on the same weapon set only" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let stats = mk_test_ws_stats_w14b()
+        stats.stats.set(sebbuild.poe_types.STAT_CAST_SPEED, 40.0)
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Cast on Critical", weapon_sets_mask: 2u8, supports: ["Vilenta's Propulsion"],
+            },
+            sebbuild.poe_types.EquippedSkill { name: "Eye of Winter", triggered_by: "Cast on Critical" },
+            sebbuild.poe_types.EquippedSkill { name: "Eye of Winter" },
+        ]
+        let out = Vec.new<sebbuild.poe_types.ProjectileSpeed>()
+        let rf = scan_timeline_run_flags_for_ws(world, st, mk_test_stage_w14b(95i32, false), 2u8, stats, std.Map.new<str, i32>())
+        append_projectile_speeds(world, st, 1u8, stats, rf, mut out)
+        assert out.is_empty()
+        append_projectile_speeds(world, st, 2u8, stats, rf, mut out)
+        assert out.len() == 1u64 && out[0u64].skill_index == 1u64 && out[0u64].from_cast_speed_pct == 30.0
+    }
+}

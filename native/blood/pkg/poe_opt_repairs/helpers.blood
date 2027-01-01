@@ -128,6 +128,7 @@ pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.S
     sebbuild.poe_types.SimResult {
         legal: r.legal,
         companion_modifiers: r.companion_modifiers.clone(),
+        projectile_speeds: r.projectile_speeds.clone(),
         legality_errors: clone_strs(r.legality_errors.view_of()),
         boss_dps: r.boss_dps,
         clear_dps: r.clear_dps,

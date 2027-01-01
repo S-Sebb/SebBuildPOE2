@@ -192,6 +192,21 @@ pub fn run_sim_command_ex(
                 w.str(le)
             }
             w.end_array()
+            if !sim.projectile_speeds.is_empty() {
+                w.key("projectile_speeds")
+                w.begin_array()
+                for speed in sim.projectile_speeds.view_of() {
+                    w.begin_object()
+                    w.field_str("skill", speed.skill)
+                    w.field_i64("skill_index", speed.skill_index.to_i64())
+                    w.field_i64("weapon_set", speed.weapon_set.to_i64())
+                    push_f64_or_zero(mut w, "from_cast_speed_pct", speed.from_cast_speed_pct)
+                    push_f64_or_zero(mut w, "speed_mult", speed.speed_mult)
+                    if speed.metres_per_second is .Some(ms) { push_f64_or_zero(mut w, "metres_per_second", ms) }
+                    w.end_object()
+                }
+                w.end_array()
+            }
             if !sim.companion_modifiers.is_empty() {
                 w.key("companion_modifiers")
                 w.begin_array()

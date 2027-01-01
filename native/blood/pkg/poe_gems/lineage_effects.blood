@@ -50,6 +50,8 @@ pub const LINEAGE_AILITH: u64 = 1u64 << 36u64
 
 pub const LINEAGE_TANGMAZU: u64 = 1u64 << 37u64
 
+pub const LINEAGE_VILENTA: u64 = 1u64 << 38u64
+
 pub fn LineageMechanics.has(m: LineageMechanics, flag: u64) -> bool {
     (m.flags & flag) != 0u64
 }
@@ -99,6 +101,7 @@ priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut 
         "Uhtred's Exodus" => LINEAGE_EXODUS, // 41440, 4956
         "Uhtred's Omen" => LINEAGE_OMEN, // 41497, 5006
         "Uhtred's Rite" => LINEAGE_RITE, // 41554, 5056
+        "Vilenta's Propulsion" => LINEAGE_VILENTA, // 42829-42890, 5283-5341
         "Vruun's Inevitability" => LINEAGE_VRUUN, // 43537, 5503
         "Xoph's Pyre" => LINEAGE_XOPH, // 44347, 5636
         _ => 0u64,

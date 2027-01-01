@@ -4098,6 +4098,7 @@ priv fn build_infernal_cry_combust_hit(
 @derive(Eq)
 pub struct TimelineRunFlags {
     pub has_tangmazu: bool = false,
+    pub has_vilenta: bool = false,
     pub culmination_rate: [f64; 4] = [0.0; 4],
     pub combo_ailith: [bool; 4] = [false; 4],
     pub combo_vruun: [bool; 4] = [false; 4],
@@ -4760,6 +4761,7 @@ priv fn scan_timeline_run_flags_for_ws(
                         }
                         sup_diallas_lv_bonus = sup_diallas_lv_bonus + mp.lineage.level_bonus(sk.supports.len())
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_TANGMAZU) { rf.has_tangmazu = true }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_VILENTA) { rf.has_vilenta = true }
                         if mp.gem_lv_bonus != 0i32 {
                             sup_diallas_lv_bonus = sup_diallas_lv_bonus + mp.gem_lv_bonus
                             matched_sup_diallas_lv = true
@@ -12168,6 +12170,12 @@ pub fn evaluate_build_state(
     let ehp_min: f64 = std.f64.min(ehp_ws1, ehp_ws2)
     let def_min = if ehp_ws1 <= ehp_ws2 { def_ws1 } else { def_ws2 }
 
+    let projectile_speeds = Vec.new<sebbuild.poe_types.ProjectileSpeed>()
+    if tl_flags_ws1.has_vilenta { append_projectile_speeds(world, state, 1u8, ws1_stats, tl_flags_ws1, mut projectile_speeds) }
+    if tl_flags_ws2.has_vilenta { append_projectile_speeds(world, state, 2u8, ws2_stats, tl_flags_ws2, mut projectile_speeds) }
+    if need_ws3_ev && tl_flags_ws3.has_vilenta {
+        append_projectile_speeds(world, state, 3u8, ws3_stats, tl_flags_ws3, mut projectile_speeds)
+    }
     let companions = Vec.new<sebbuild.poe_types.CompanionModifiers>()
     if tl_flags_ws1.has_tangmazu { append_companions(world, state, 1u8, ws1_stats, ex1_cbt, mut companions) }
     if tl_flags_ws2.has_tangmazu { append_companions(world, state, 2u8, ws2_stats, ex2_cbt, mut companions) }
@@ -12294,6 +12302,7 @@ pub fn evaluate_build_state(
     sebbuild.poe_types.SimResult {
         legal: legal,
         companion_modifiers: companions,
+        projectile_speeds,
         legality_errors: errors,
         boss_dps: boss_tl.dps,
         clear_dps: clear_tl.dps,
