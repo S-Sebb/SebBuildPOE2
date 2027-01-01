@@ -1,0 +1,58 @@
+namespace sebbuild.poe_sim
+
+test "Culmination and Rising Tempest score actual uses in the primary timeline" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let ws = mk_test_ws_stats_w14b()
+    let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    enemy.is_boss = true
+    enemy.poise_threshold = 100000.0
+    enemy.ele_threshold = 1e9
+    let solo = TimelineRunFlags {}
+    for link in ["Culmination I", "Culmination II", "Rising Tempest"] {
+        let tempest = link == "Rising Tempest"
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: if tempest { "Comet" } else { "Cyclone" }, gem_lv: 20i32, quality: 0i32,
+            supports: [link.clone()], role: "boss",
+        }
+        let (spec, sups, meta) = resolve_skill_and_supports(world, eq, true)
+        if tempest {
+            ws.stats.set(sebbuild.poe_types.STAT_GLOB_COLD_MIN, 100.0)
+            ws.stats.set(sebbuild.poe_types.STAT_GLOB_COLD_MAX, 100.0)
+        }
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws, spec, eq, sups.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let plain = meta.clone()
+        plain.use_supports = sebbuild.poe_sim_timeline.UseSupports {}
+        let (base, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, eq, plain, solo)
+        let (linked, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, eq, meta, solo)
+        if tempest {
+            assert base.dps > 0.0
+            assert meta.skill_ele_mask == sebbuild.poe_sim_timeline.ELE_BIT_COLD
+            assert std.f64.abs(linked.dps / base.dps - 1.12) < 1e-6
+        } else {
+            assert meta.use_supports.culmination_pct == (if link == "Culmination I" { 3u8 } else { 4u8 })
+            assert base.dps > 0.0
+            assert std.f64.abs(linked.dps - base.dps) < 1e-6
+            let feeder = TimelineRunFlags { has_engage_ws3: true, engage_own_avg_hit: 50.0, engage_cd_s: 100.0 }
+            let (other, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, eq, plain, feeder)
+            let (paid, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, eq, meta, feeder)
+            assert paid.dps > other.dps
+            feeder.engage_hit_chance = 0.0
+            let (miss, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, eq, meta, feeder)
+            assert std.f64.abs(miss.dps - other.dps) < 1e-6
+        }
+    }
+    // An item granting cold damage cannot turn Cyclone into a Cold skill.
+    let attack = sebbuild.poe_types.EquippedSkill { name: "Cyclone", supports: ["Rising Tempest"] }
+    let (spec, sups, meta) = resolve_skill_and_supports(world, attack, true)
+    assert meta.skill_ele_mask == 0u8
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws, spec, attack, sups.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    let plain = meta.clone()
+    plain.use_supports = sebbuild.poe_sim_timeline.UseSupports {}
+    let (base, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, attack, plain, solo)
+    let (linked, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, attack, meta, solo)
+    assert std.f64.abs(linked.dps - base.dps) < 1e-6
+} }

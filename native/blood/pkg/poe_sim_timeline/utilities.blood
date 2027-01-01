@@ -820,10 +820,14 @@ pub fn record_recent_ele_skill(mut st: TimelineState, ele_mask: u8, t: f64) {
 
 /// Count distinct elemental skill types used within the past 8.0s (Rising Tempest).
 pub fn recent_ele_skill_count(st: TimelineState, t: f64) -> i32 {
+    count_elements_including(st, t, 0u8)
+}
+
+priv fn count_elements_including(st: TimelineState, t: f64, current: u8) -> i32 {
     let c: i32 = 0i32
     let cut: f64 = t - 8.0 - 1e-9
     for i in 0u64..3u64 {
-        if st.recent_ele_t[i] >= cut {
+        if (current & (1u8 << i.to_u8())) != 0u8 || st.recent_ele_t[i] >= cut {
             c = c + 1i32
         }
     }
@@ -1107,6 +1111,9 @@ pub fn step_utility_casts_session(
             } else {
                 st.util.engage_hit_dmg
             }
+            // Engage.txt:49-56,373,378-383: both weapons hit separately.
+            let landed = if eff_eng_dmg > 0.0 { st.util.engage_hit_chance * (if st.util.engage_dual_wield { 2.0 } else { 1.0 }) } else { 0.0 }
+            eff_eng_dmg = eff_eng_dmg * melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, t, landed)
             let eff_eng_atk_s: f64 = if st.util.engage_own_atk_time_s > 0.0 {
                 st.util.engage_own_atk_time_s
             } else {
@@ -1186,6 +1193,9 @@ pub fn step_utility_casts_session(
         && st.frenzy < st.util.primary_req_fc
         && t >= st.util.next_rd_frenzy_t - 1e-9
     {
+        // Rending_Dash.txt:46-55,545,550-554.
+        let landed = st.util.rd_hit_chance
+        eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
             st.cur_target_max_life
@@ -1581,6 +1591,9 @@ pub fn step_utility_casts_session(
             }
             let eff_sk_dmg: f64 = if st.util.skewer_own_hit_dmg > 0.0 { st.util.skewer_own_hit_dmg } else { st.util.skewer_dmg }
             if st.util.skewer_meg_req > 0.0 { eff_sk_dmg = eff_sk_dmg * 1.20 }
+            // Skewer.txt:40-55,276,281-285.
+            let landed = if eff_sk_dmg > 0.0 { st.util.skewer_hit_chance } else { 0.0 }
+            eff_sk_dmg = eff_sk_dmg * melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, t, landed)
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.

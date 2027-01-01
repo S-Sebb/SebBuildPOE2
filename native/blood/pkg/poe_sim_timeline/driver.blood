@@ -737,6 +737,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // hit_fn evaluated the pre-spend state. Commit only after every idle
         // gate. As in #133, the full Rage threshold gates the expected spend.
         let uses = cfg.primary_supports
+        if uses.culmination_pct > 0u8 { st.culmination[cfg.primary_combo_slot] = Culmination {} }
         if uses.can_spend_rage(st.rage) {
             st.rage = st.rage - uses.rage_cost * (1.0 - uses.rage_free_chance)
         }
@@ -1240,6 +1241,9 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
 
+        if is_attack && is_melee && !is_herald && !no_damage && h_tot > 0.0 {
+            credit_other_melee(mut st, cfg, cfg.primary_combo_slot, t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
+        }
         // Record elemental skill usage for Rising Tempest
         if hit.ele_mask != 0u8 {
             record_recent_ele_skill(mut st, hit.ele_mask, t)

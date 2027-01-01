@@ -1,0 +1,65 @@
+namespace sebbuild.poe_sim_timeline
+
+// supports_1.0.1.json:11120-11278 and Keywords.txt:2594-2600.
+// Each linked skill owns a counter. Keep fractional expected landed hits
+// separately so misses do not extend the lifetime of whole Combo stacks.
+@derive(Copy)
+pub struct Culmination {
+    pub stacks: i32 = 0i32,
+    pub fraction: f64 = 0.0,
+    pub last_gain: f64 = -100.0,
+    pub last_hit: f64 = -100.0,
+}
+
+pub fn Culmination.available(c: Culmination, t: f64) -> i32 {
+    if t - c.last_gain > 6.0 + 1e-9 { 0i32 } else { c.stacks }
+}
+
+priv fn add_combo(mut c: Culmination, t: f64, hits: f64) {
+    if hits <= 0.0 { return }
+    if t - c.last_hit > 6.0 + 1e-9 { c.fraction = 0.0 }
+    c.last_hit = t
+    let total = c.fraction + hits
+    let gained = std.f64.floor(total + 1e-9).to_i32()
+    c.fraction = std.f64.max(0.0, total - gained.to_f64())
+    if gained > 0i32 {
+        c.stacks = std.num.min(10i32, c.available(t) + gained)
+        c.last_gain = t
+    }
+}
+
+// Same-name primary and utility uses share a counter and can never feed
+// each other. Slot zero covers the primary when it has no utility action.
+pub const COMBO_MAIN: u64 = 0u64
+pub const COMBO_SKEWER: u64 = 1u64
+pub const COMBO_DASH: u64 = 2u64
+pub const COMBO_ENGAGE: u64 = 3u64
+
+priv fn credit_other_melee(mut st: TimelineState, cfg: TimelineConfig, source: u64, t: f64, hits: f64) {
+    if hits <= 0.0 { return }
+    if cfg.primary_supports.culmination_pct > 0u8 && source != cfg.primary_combo_slot {
+        add_combo(mut st.culmination[cfg.primary_combo_slot], t, hits)
+    }
+    for slot in 1u64..4u64 {
+        if slot != source && slot != cfg.primary_combo_slot && st.util.culmination_rate[slot] > 0.0 {
+            add_combo(mut st.culmination[slot], t, hits)
+        }
+    }
+}
+
+priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, hits: f64) -> f64 {
+    if slot == COMBO_ENGAGE && st.util.engage_swaps_weapon {
+        st.culmination = [Culmination {}; 4]
+        return 1.0
+    }
+    let mult = 1.0 + st.util.culmination_rate[slot] * st.culmination[slot].available(t).to_f64()
+    st.culmination[slot] = Culmination {}
+    credit_other_melee(mut st, cfg, slot, t, hits)
+    mult
+}
+
+// supports_1.0.1.json:34753-34820. Include this cast in its own hit,
+// without recording a use until the timeline has cleared every idle gate.
+pub fn rising_tempest_multiplier(st: TimelineState, t: f64, current: u8) -> f64 {
+    1.0 + 0.12 * count_elements_including(st, t, current).to_f64()
+}

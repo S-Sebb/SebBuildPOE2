@@ -1,0 +1,31 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Culmination counts landed hits from other melee attacks and resets independently" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.primary_supports.culmination_pct = 4u8
+    let st = TimelineState.new(cfg)
+    st.util.culmination_rate[COMBO_SKEWER] = 0.03
+    credit_other_melee(mut st, cfg, COMBO_MAIN, 0.0, 3.0)
+    assert st.culmination[COMBO_MAIN].available(0.0) == 0i32
+    assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 0.5) == 1.09
+    assert st.culmination[COMBO_SKEWER].available(1.0) == 0i32
+    assert st.culmination[COMBO_MAIN].available(1.0) == 0i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 2.0, 0.5)
+    assert st.culmination[COMBO_MAIN].available(2.0) == 1i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 3.0, 0.0)
+    assert st.culmination[COMBO_MAIN].available(8.01) == 0i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 9.0, 15.0)
+    assert st.culmination[COMBO_MAIN].available(9.0) == 10i32
+    st.util.engage_swaps_weapon = true
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 10.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(10.0) == 0i32
+}
+
+test "Rising Tempest counts the current skill once and expires old elements" {
+    let st = TimelineState.new(make_base_cfg(.Boss, 20.0))
+    assert rising_tempest_multiplier(st, 0.0, 0u8) == 1.0
+    record_recent_ele_skill(mut st, ELE_BIT_FIRE | ELE_BIT_COLD, 1.0)
+    assert rising_tempest_multiplier(st, 9.0, ELE_BIT_COLD) == 1.24
+    assert std.f64.abs(rising_tempest_multiplier(st, 9.0, ELE_BIT_LIGHT) - 1.36) < 1e-9
+    assert rising_tempest_multiplier(st, 9.01, ELE_BIT_LIGHT) == 1.12
+}

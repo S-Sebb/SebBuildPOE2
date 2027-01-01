@@ -4855,11 +4855,11 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     ws_eng_sw.weapon_aps = 1.0
     let ws_eng_dw = ws_eng_sw.clone()
     ws_eng_dw.is_dual_wield = true
-    let (sw_dmg, _, sw_stun, _, _) = build_engage_own_metrics(
+    let (sw_dmg, _, sw_stun, _, _, _) = build_engage_own_metrics(
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_sw, empty_tf,
         sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
     )
-    let (dw_dmg, _, dw_stun, _, _) = build_engage_own_metrics(
+    let (dw_dmg, _, dw_stun, _, _, _) = build_engage_own_metrics(
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_dw, empty_tf,
         sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
     )
@@ -6574,10 +6574,10 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     }
     let ws_close_70 = ws0.clone()
     ws_close_70.stats.set(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, 70.0)
-    let (_, _, eng_stun_0, _, _) = build_engage_own_metrics(
+    let (_, _, eng_stun_0, _, _, _) = build_engage_own_metrics(
         world, st_stun, 1u8, en_zero, true, eq_eng, ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
     )
-    let (_, _, eng_stun_70, _, _) = build_engage_own_metrics(
+    let (_, _, eng_stun_70, _, _, _) = build_engage_own_metrics(
         world, st_stun, 1u8, en_zero, true, eq_eng, ws_close_70, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
     )
     assert eng_stun_0 > 0.0

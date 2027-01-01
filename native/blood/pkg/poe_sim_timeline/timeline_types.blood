@@ -390,6 +390,11 @@ pub fn WarcryEntry.empty() -> WarcryEntry {
 // Utility skill configuration & live state
 // ---------------------------------------------------------------------------
 pub struct UtilitySkillState {
+    pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub engage_swaps_weapon: bool = false,
+    pub engage_hit_chance: f64 = 1.0,
+    pub skewer_hit_chance: f64 = 1.0,
+    pub rd_hit_chance: f64 = 1.0,
     pub enabled: bool,
 
     // WS3 Dual Greentusk Engage
@@ -1230,6 +1235,8 @@ pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> H
 // Per-link effects are scoped to the skill that spends the resource.
 @derive(Copy, Eq)
 pub struct UseSupports {
+    pub culmination_pct: u8 = 0u8,
+    pub rising_tempest: bool = false,
     pub rage_cost: f64 = 0.0,
     pub rage_free_chance: f64 = 0.0,
     pub rage_more: f64 = 1.0,
@@ -1244,6 +1251,7 @@ pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
 }
 
 pub struct TimelineConfig {
+    pub primary_combo_slot: u64 = COMBO_MAIN,
     pub primary_supports: UseSupports = UseSupports {},
     pub primary_arakaali: bool = false,
     pub primary_khatal: bool = false,
@@ -1421,6 +1429,7 @@ pub struct TimelineConfig {
 pub struct TimelineState {
     pub self_low_life: bool = false,
     pub primary_hits: f64 = 0.0,
+    pub culmination: [Culmination; 4] = [Culmination {}; 4],
     pub frenzy_duration_s: f64 = 15.0,
     pub frenzy_until: f64 = -1.0,
     pub next_charge_reg_t: f64 = 10.0,

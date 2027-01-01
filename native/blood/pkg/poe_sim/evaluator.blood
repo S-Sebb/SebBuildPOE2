@@ -1947,6 +1947,10 @@ priv fn find_primary_skill(state: sebbuild.poe_types.BuildState, want_role: str,
 // Raging_Cry.txt:80-83. Scope each effect to the linked skill's own uses.
 priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: str) {
     match name {
+        // supports_1.0.1.json:11120-11278,34753-34820 (1.0.0 history).
+        "culmination i" => { uses.culmination_pct = 3u8 },
+        "culmination ii" => { uses.culmination_pct = 4u8 },
+        "rising tempest" => { uses.rising_tempest = true },
         "rageforged i" | "rageforged ii" => {
             uses.rage_cost = 10.0
             uses.rage_free_chance = if name == "rageforged ii" { 0.30 } else { 0.0 }
@@ -1961,6 +1965,7 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
 }
 
 pub struct SupportFoldMeta {
+    pub skill_ele_mask: u8 = 0u8,
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub gem_lv_bonus: i32 = 0i32,
@@ -2561,6 +2566,14 @@ priv fn resolve_skill_and_supports_with_proj(
     }
     if meta.lineage.has(sebbuild.poe_gems.LINEAGE_DOMINUS) {
         meta.extra_chains = meta.extra_chains * 2i32
+    }
+    if meta.use_supports.rising_tempest {
+        // #133 _skill_ele_types uses native tags and conversions, never
+        // the final damage mix (e.g. Comet.txt:41-53,248,253-259).
+        let (fire, cold, light, _) = sebbuild.poe_gems.skill_inherent_phys_conv(world.gems, spec.name)
+        if fire > 0.0 || has_skill_type_tag(world, spec, "Fire") { meta.skill_ele_mask = meta.skill_ele_mask | sebbuild.poe_sim_timeline.ELE_BIT_FIRE }
+        if cold > 0.0 || has_skill_type_tag(world, spec, "Cold") { meta.skill_ele_mask = meta.skill_ele_mask | sebbuild.poe_sim_timeline.ELE_BIT_COLD }
+        if light > 0.0 || has_skill_type_tag(world, spec, "Lightning") { meta.skill_ele_mask = meta.skill_ele_mask | sebbuild.poe_sim_timeline.ELE_BIT_LIGHT }
     }
     (spec, sups, meta)
 }
@@ -4030,6 +4043,11 @@ priv fn build_infernal_cry_combust_hit(
 
 @derive(Eq)
 pub struct TimelineRunFlags {
+    pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub engage_swaps_weapon: bool = false,
+    pub engage_hit_chance: f64 = 1.0,
+    pub skewer_hit_chance: f64 = 1.0,
+    pub rd_hit_chance: f64 = 1.0,
     pub sw_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub echo_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub skewer_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
@@ -4755,6 +4773,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "skewer" {
             rf.has_skewer = true
             rf.skewer_supports = use_supports
+            rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.culmination_pct.to_f64() / 100.0
             rf.skewer_gem_lv = eff_lv
             rf.skewer_weakness_pct = 8.0
             rf.skewer_zerphi_glory_req = sup_zerphi_glory_req
@@ -5038,6 +5057,8 @@ priv fn scan_timeline_run_flags_for_ws(
                 }
             }
             rf.has_engage_ws3 = true
+            rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.culmination_pct.to_f64() / 100.0
+            rf.engage_swaps_weapon = is_ws3_engage_swap && ws != 3u8
             rf.engage_parry_capable = oh_greentusk
             rf.engage_keeps_parried = mh_greentusk
             rf.engage_dual_wield = mh_present && oh_present
@@ -5049,6 +5070,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "rending dash" {
             // Priority-1 `Rending_Dash.txt:230-535`: exact datamined cooldown, mana, and AD% rows.
             rf.has_rending_dash = true
+            rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.culmination_pct.to_f64() / 100.0
             rf.rd_gem_lv = eff_lv
             rf.rd_cd_s = rending_dash_cd_s(eff_lv) / util_cdr_rate
             let rd_mana_base: f64 = rending_dash_mana_cost(eff_lv)
@@ -5254,6 +5276,7 @@ priv fn scan_timeline_run_flags(
 }
 
 pub struct StepCtx {
+    pub combo_slot: u64 = 0u64,
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
@@ -5518,8 +5541,16 @@ priv fn eval_step_with_ctx(
     let uses = ctx.use_supports
     let enraged = uses.can_spend_rage(st.rage)
     let accelerated = uses.frenzy_more_speed > 0.0 && st.frenzy > 0i32
-    let hit_res = if enraged || accelerated {
+    let combo = if uses.culmination_pct > 0u8 { st.culmination[ctx.combo_slot].available(t) } else { 0i32 }
+    let hit_res = if enraged || accelerated || combo > 0i32 || uses.rising_tempest {
         let boosted = ctx.tpl.clone()
+        if combo > 0i32 {
+            boosted.base_global_more = boosted.base_global_more * (1.0 + uses.culmination_pct.to_f64() * combo.to_f64() / 100.0)
+        }
+        if uses.rising_tempest {
+            let more = sebbuild.poe_sim_timeline.rising_tempest_multiplier(st, t, ctx.ele_mask)
+            for i in 1u64..4u64 { boosted.base_more_by_type[i] = boosted.base_more_by_type[i] * more }
+        }
         if enraged { boosted.base_global_more = boosted.base_global_more * uses.rage_more }
         if accelerated {
             let more = 1.0 + uses.frenzy_more_speed * (1.0 + uses.double_chance)
@@ -5735,6 +5766,11 @@ priv fn build_utility_state(
     u.curse_atziri_loss_pct = rf.curse_atziri_loss_pct
     u.extra_blood_loss_kill_leech_pct = rf.extra_blood_loss_kill_leech_pct
     u.has_skewer = rf.has_skewer
+    u.culmination_rate = rf.culmination_rate
+    u.engage_swaps_weapon = rf.engage_swaps_weapon
+    u.engage_hit_chance = rf.engage_hit_chance
+    u.skewer_hit_chance = rf.skewer_hit_chance
+    u.rd_hit_chance = rf.rd_hit_chance
     if rf.has_skewer {
         u.skewer_rf_cost = rf.skewer_supports.rage_cost
         u.skewer_rf_free_ch = rf.skewer_supports.rage_free_chance
@@ -6790,9 +6826,13 @@ priv fn run_template_timeline_impl(
         | (if rflags.has_dagger_equipped { sebbuild.poe_sim_timeline.HIT_FLAG_DAGGER_EQUIPPED } else { 0u32 })
         | (if leech_chaos_tl { sebbuild.poe_sim_timeline.HIT_FLAG_SAP_NIGHTMARES } else { 0u32 })
 
-    let ele_mask: u8 = (if base_hb.post_mit[1u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_FIRE } else { 0u8 })
-        | (if base_hb.post_mit[2u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_COLD } else { 0u8 })
-        | (if base_hb.post_mit[3u64] > 0.0 { sebbuild.poe_sim_timeline.ELE_BIT_LIGHT } else { 0u8 })
+    let ele_mask = sup_meta.skill_ele_mask
+    let combo_slot = match sk_low {
+        "skewer" => sebbuild.poe_sim_timeline.COMBO_SKEWER,
+        "rending dash" => sebbuild.poe_sim_timeline.COMBO_DASH,
+        "engage" => sebbuild.poe_sim_timeline.COMBO_ENGAGE,
+        _ => sebbuild.poe_sim_timeline.COMBO_MAIN,
+    }
 
     // Area coverage scaling: eff_aoe sqrt curve, base_pack_mult, chain_splash_mult, and w_cov.
     let eff_aoe: f64 = std.f64.max(
@@ -6932,6 +6972,7 @@ priv fn run_template_timeline_impl(
     }
 
     let ctx = StepCtx {
+        combo_slot: combo_slot,
         use_supports: sup_meta.use_supports,
         lineage: sup_meta.lineage,
         tpl: tpl_eff.clone(),
@@ -7183,6 +7224,7 @@ priv fn run_template_timeline_impl(
         util.skewer_stun_buildup_mult = std.f64.max(0.0, rflags.skewer_stun_buildup_mult) / boss_stun_per_dmg
     }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        primary_combo_slot: combo_slot,
         primary_supports: sup_meta.use_supports,
         charge_duration_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CHARGE_DURATION_INC),
         armour_break_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_DUR_INC),
@@ -7905,7 +7947,7 @@ priv fn build_engage_own_metrics(
     eng_flags: TreeExtraFlags,
     eng_prim_hit: sebbuild.poe_uniques.HitModAccum,
     prism_bonuses: std.Map<str, i32>,
-) -> (f64, f64, f64, f64, f64) {
+) -> (f64, f64, f64, f64, f64, f64) {
     let eng_eq = eng_eq_in.clone()
     let p_lv: i32 = prism_bonus_for_skill(prism_bonuses, eng_eq.name)
     if p_lv != 0i32 {
@@ -7950,6 +7992,7 @@ priv fn build_engage_own_metrics(
         eng_stun_buildup,
         std.f64.max(0.0, hb.mana_cost),
         std.f64.max(0.0, hb.life_cost),
+        hb.hit_chance,
     )
 }
 
@@ -7971,10 +8014,11 @@ priv fn populate_engage_ws3_override(
     match find_enabled_engage_on_ws(state, ws) {
         .Some((eng_eq, eng_ws)) => {
             if eng_ws == 3u8 {
-                let (d, t_s, stun_b, m, l) = build_engage_own_metrics(
+                let (d, t_s, stun_b, m, l, chance) = build_engage_own_metrics(
                     world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prim_hit, ws3_prism_bonuses,
                 )
                 rf.engage_dual_wield = ws3_stats.is_dual_wield
+                rf.engage_hit_chance = chance
                 rf.engage_own_avg_hit = d
                 rf.engage_own_atk_time_s = t_s
                 rf.engage_own_stun_buildup = stun_b
@@ -8032,10 +8076,11 @@ priv fn populate_utility_own_hits(
         match find_enabled_engage_on_ws(state, ws) {
             .Some((eng_eq, eng_ws)) => {
                 if eng_ws == ws {
-                    let (d, t_s, stun_b, m, l) = build_engage_own_metrics(
+                    let (d, t_s, stun_b, m, l, chance) = build_engage_own_metrics(
                         world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     )
                     rf.engage_dual_wield = ws_stats.is_dual_wield
+                    rf.engage_hit_chance = chance
                     rf.engage_own_avg_hit = d
                     rf.engage_own_atk_time_s = t_s
                     rf.engage_own_stun_buildup = stun_b
@@ -8063,14 +8108,15 @@ priv fn populate_utility_own_hits(
                     },
                     .None => {},
                 }
-                let (d, t_s, m, l) = build_independent_skill_hit_full(
+                let rd_info = build_independent_skill_hit_info(
                     world, state, ws, enemy, is_boss, rd_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     rd_ad_pct, 0.90, rd_mana_fb, false, false, 0.0,
                 )
-                rf.rd_own_hit_dmg = d
-                rf.rd_own_attack_time_s = t_s
-                rf.rd_own_mana_cost = m
-                rf.rd_own_life_cost = l
+                rf.rd_own_hit_dmg = rd_info.total_post_mit
+                rf.rd_hit_chance = rd_info.hit_chance
+                rf.rd_own_attack_time_s = rd_info.attack_time_s
+                rf.rd_own_mana_cost = rd_info.mana_cost
+                rf.rd_own_life_cost = rd_info.life_cost
             },
             .None => {},
         }
@@ -8152,6 +8198,7 @@ priv fn populate_utility_own_hits(
                     sk_ad, 0.70, sk_mana_fb, false, true, 0.0,
                 )
                 rf.skewer_own_hit_dmg = sk_info.total_post_mit
+                rf.skewer_hit_chance = sk_info.hit_chance
                 rf.skewer_own_attack_time_s = sk_info.attack_time_s
                 rf.skewer_own_mana_cost = sk_info.mana_cost
                 rf.skewer_own_life_cost = sk_info.life_cost
