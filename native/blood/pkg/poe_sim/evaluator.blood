@@ -2423,7 +2423,7 @@ priv fn resolve_skill_and_supports_with_proj(
                 if se.invert_enemy_ele_res {
                     meta.invert_enemy_ele_res = true
                 }
-                meta.inc_aoe = meta.inc_aoe + se.inc_aoe
+                meta.inc_aoe = meta.inc_aoe + 100.0 * se.inc_aoe
                 if se.more_aoe > 0.0 {
                     meta.more_aoe = meta.more_aoe * se.more_aoe
                 }
@@ -5061,7 +5061,7 @@ priv fn scan_timeline_run_flags_for_ws(
                 .Some(sup_id) => {
                     let se = world.gems.supports[sup_id.to_u64()]
                     if sup_id.to_u64() >= world.gems.support_mech.len() || world.gems.support_mech[sup_id.to_u64()].zerphi_glory_req <= 0.0 {
-                        herald_area = herald_area + se.inc_aoe
+                        herald_area = herald_area + 100.0 * se.inc_aoe
                         if se.more_aoe > 0.0 { herald_more_area = herald_more_area * se.more_aoe }
                     }
                     if se.more_crit_chance > 0.0 && se.more_crit_chance != 1.0 {
