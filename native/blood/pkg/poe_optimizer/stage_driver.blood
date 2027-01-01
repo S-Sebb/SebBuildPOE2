@@ -12810,27 +12810,105 @@ fn append_sustain_repairs(
     if count > 1i32 { out.push(combined) }
 }
 
+// A recovered opener may have consumed the budget that previously paid
+// for utilities. Refit reservations first, then test utility on that same
+// bar. Score actual activations, including those absent in a short probe.
+priv fn fit_pack_utilities(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+) -> u64 {
+    let evals = 0u64
+    for persistent in [true, false] {
+        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        if idx >= pool.keys.len() || rank >= 2i32 { break }
+        let st = pool.states[idx].clone()
+        let score = pool.measured[idx].clone()
+        let snap = build_eval_snapshot(world, spec, stage, st, score)
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+        let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, score, false)
+        if sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max { break }
+        let ids = if persistent { sp.pool_skill_ids.view_of() } else { ctx.utility_skill_ids.view_of() }
+        for sid in ids {
+            let sk = world.gems.skills[sid.to_u64()]
+            if sk.is_triggered || sk.is_meta || (persistent && !sk.is_herald)
+                || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+            let masks = if persistent {
+                let selected = Vec.new<u8>()
+                selected.push(sebbuild.poe_sim.primary_weapon_mask(st, false))
+                selected
+            }
+                else { sebbuild.poe_opt_skills_spirit.utility_ws_options(world.gems, sk, st, ctx) }
+            for mask in masks.view_of() {
+                if sk.must_be_both_weapon_sets && mask != 3u8 { continue }
+                let opt = if persistent {
+                    sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp)
+                } else {
+                    sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage,
+                        sebbuild.poe_opt_skills_spirit.role_for_utility(sk), mask, ctx)
+                }
+                let .Some(eq) = opt else { continue }
+                for level in [eq.gem_lv, sebbuild.poe_gems.skill_min_obtainable_level(sk)] {
+                    if !sebbuild.poe_gems.skill_has_level_row(sk, level) { continue }
+                    let trial = st.clone()
+                    let gem = eq.clone()
+                    gem.gem_lv = level
+                    gem.quality = 0i32
+                    trial.skills.push(gem)
+                    if !stage_budget_ok(world.economy, trial, stage) { continue }
+                    evals += 1u64
+                    let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+                }
+            }
+        }
+    }
+    evals
+}
+
 // If a fixed-duration clear stalls, compare paid gear and links on the
 // encounter that failed. The final pool still requires every layout.
 // Keep each incumbent until a replacement actually removes more life.
+priv fn pack_gear_ok(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> bool {
+    r.legal && stage.meets_ehp_floor(r.sim_ehp_min) && state_meets_chaos_res_floor(st, r, stage)
+        && r.item_rarity_pct >= stage.min_item_rarity - 0.5 && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage)
+        && pinned_res_gap(world, stage, st) is .None
+}
+
 priv fn rescue_pack_clear(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
 ) -> u64 {
-    if stage.is_campaign() || st.primary_clear_skill != "Cyclone" { return 0u64 }
-    let index = for i in 0u64..st.skills.len() {
-        if st.skills[i].enabled && st.skills[i].name == st.primary_clear_skill { break i }
-    } else { return 0u64 }
-    let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, st.primary_clear_skill) else { return 0u64 }
+    if stage.is_campaign() || (st.primary_clear_skill != "Cyclone" && st.primary_clear_skill != "Eviscerate") { return 0u64 }
     let evals = 0u64
+    let high = 0.0
     let failed = for c in sebbuild.poe_sim.sustain_cases(spec.build_id) {
         if c.replay.is_wave() || c.name == "tough_rare" { continue }
         let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
         evals += 1u64
-        if r.clear_timeline.targets_killed < c.replay.size() { break c.clone() }
+        if r.clear_timeline.targets_killed < c.replay.size() {
+            if st.primary_clear_skill == "Eviscerate" { high = r.clear_timeline.dps }
+            break c.clone()
+        }
     } else { return evals }
     let current = st.clone()
-    let high = 0.0
+    let shared = st.primary_clear_skill == "Eviscerate"
+    if shared {
+        // A shielded incumbent can spend the whole budget on defences.
+        // Free room for both groups without sacrificing the existing gates.
+        let cost = eval_state(world, spec, stage, st).total_cost_div
+        evals += 1u64
+        for it in st.items.view_of() {
+            if it.rarity != .Rare || it.slot == .Weapon1 { continue }
+            let .Some(trim) = gear_cheaper_rare(world, stage, it, false) else { continue }
+            let t = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, trim)
+            let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
+            evals += 1u64
+            if r.total_cost_div >= cost || r.clear_timeline.dps < high || !pack_gear_ok(world, stage, t, r) { continue }
+            cost = r.total_cost_div
+            current = t
+        }
+    }
     for pass in 0u64..2u64 {
         for slot in [sebbuild.poe_types.ItemSlot.Weapon1, .Gloves, .Ring1, .Ring2, .Helmet, .Amulet, .Body, .Belt, .Boots] {
             if pass > 0u64 && slot != .Weapon1 && slot != .Gloves { continue }
@@ -12843,7 +12921,8 @@ priv fn rescue_pack_clear(
                 if !stage_budget_ok(world.economy, t, stage) { continue }
                 let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
                 evals += 1u64
-                if !r.legal || !stage.meets_ehp_floor(r.sim_ehp_min) || r.clear_timeline.dps <= high { continue }
+                if r.clear_timeline.dps <= high || !r.legal || !stage.meets_ehp_floor(r.sim_ehp_min) { continue }
+                if shared && !pack_gear_ok(world, stage, t, r) { continue }
                 high = r.clear_timeline.dps
                 current = t
             }
@@ -12851,27 +12930,36 @@ priv fn rescue_pack_clear(
         let _ = charge_layout_trial(world, spec, stage, current, mut pool)
         evals += 1u64
         if pass > 0u64 { break }
-        let ids = Vec.new<u16>()
-        let price = SupportPricing { costs: [], original: [], within_budget: false }
-        for _slot in 1i32..stage.max_links {
-            let peak = 0.0
-            let winner = current.clone()
-            for sup in world.gems.supports.view_of() {
-                if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
-                    || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
-                    || ids.contains(sup.id) || !is_support_allowed_for_skill_in_state(world.gems, current, current.skills[index], sup.id, sup.name) { continue }
-                let combo = ids.clone()
-                combo.push(sup.id)
-                let .Some(t) = support_trial_state(world, stage, current, index, host, combo.view_of(), price) else { continue }
-                let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
-                evals += 1u64
-                if !r.legal || r.clear_timeline.dps <= peak { continue }
-                peak = r.clear_timeline.dps
-                winner = t
-            }
-            if peak <= 0.0 { break }
-            ids = winner.skills[index].support_ids.clone()
-            if peak > high {
+        // A charge spender has no opening hit until its generator kills.
+        for name in ["Rending Dash", st.primary_clear_skill.clone()] {
+            if name == "Rending Dash" && !shared { continue }
+            let index = for i in 0u64..current.skills.len() {
+                if current.skills[i].enabled && current.skills[i].name == name { break i }
+            } else { continue }
+            let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
+            let ids = Vec.new<u16>()
+            let price = SupportPricing { costs: [], original: [], within_budget: false }
+            for _slot in 1i32..stage.max_links {
+                let peak = 0.0
+                let winner = current.clone()
+                for sup in world.gems.supports.view_of() {
+                    if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+                        || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
+                        || ids.contains(sup.id) || !is_support_allowed_for_skill_in_state(world.gems, current, current.skills[index], sup.id, sup.name) { continue }
+                    let combo = ids.clone()
+                    combo.push(sup.id)
+                    let .Some(t) = support_trial_state(world, stage, current, index, host, combo.view_of(), price) else { continue }
+                    let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
+                    evals += 1u64
+                    if !r.legal || r.clear_timeline.dps <= peak { continue }
+                    peak = r.clear_timeline.dps
+                    winner = t
+                }
+                if peak <= 0.0 { break }
+                ids = winner.skills[index].support_ids.clone()
+                // A partial group can trail the equipped links until the
+                // following socket. Only promote measured improvements.
+                if peak <= high { continue }
                 current = winner
                 high = peak
                 let _ = charge_layout_trial(world, spec, stage, current, mut pool)
@@ -12879,6 +12967,7 @@ priv fn rescue_pack_clear(
             }
         }
     }
+    if shared && !pool.keys.is_empty() { evals += fit_pack_utilities(world, spec, stage, mut pool) }
     evals
 }
 
