@@ -354,7 +354,7 @@ priv struct DotSeg {
 }
 
 priv fn eval_clear_dot_rates(
-    q_s: sebbuild.combat_sim.CombatQueryC,
+    q_s: sebbuild.combat_sim.DotWindow,
     s: f64,
     use_session_bl: bool,
     bl_scale: f64,
@@ -363,14 +363,14 @@ priv fn eval_clear_dot_rates(
     wc_bl_until: f64,
 ) -> DotRates {
     let sess_bl: f64 = if use_session_bl {
-        (if q_s.ail.has_bleed_events != 0i32 { q_s.ail.bleed_dps } else { 0.0 }) * bl_scale
+        q_s.bleed * bl_scale
     } else {
         ail_bl_part
     }
     let wc_r: f64 = if wc_part > 0.0 && s < wc_bl_until - 1e-9 { wc_part } else { 0.0 }
     let bl_r: f64 = sess_bl + wc_r
     DotRates {
-        tot: bl_r + q_s.active_ignite_dps + q_s.active_poison_dps,
+        tot: bl_r + q_s.ignite + q_s.poison,
         bl: bl_r,
     }
 }
@@ -408,12 +408,18 @@ priv fn integrate_clear_dot_interval(
     let use_session_bl: bool = q_bl_0 > 0.0 && ail_bl_part > 0.0
     let bl_scale: f64 = if use_session_bl { ail_bl_part / q_bl_0 } else { 0.0 }
 
-    let r0 = eval_clear_dot_rates(q_start, t_start, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
+    let initial = sebbuild.combat_sim.DotWindow {
+        bleed: q_start.ail.bleed_dps, ignite: q_start.active_ignite_dps, poison: q_start.active_poison_dps,
+    }
+    let r0 = eval_clear_dot_rates(initial, t_start, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
     if r0.tot <= 1e-12 {
         return (0.0, 0.0, false, t_end)
     }
     let end_probe_t: f64 = std.f64.max(t_start, t_end - 1e-7)
-    let q_end = session.query(end_probe_t)
+    // Bisection revisits both sides of an expiry. Reuse those two sets
+    // of rates without changing probe times, segmentation or summation.
+    let recent = [sebbuild.combat_sim.DotWindow {}; 2]
+    let q_end = session.dot_window(end_probe_t, mut recent)
     let r_end = eval_clear_dot_rates(q_end, end_probe_t, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
     let wc_splits: bool = wc_part > 0.0 && wc_bl_until > t_start + 1e-9 && wc_bl_until < t_end - 1e-9
     if !wc_splits && std.f64.abs(r0.tot - r_end.tot) <= 1e-9 && std.f64.abs(r0.bl - r_end.bl) <= 1e-9 {
@@ -479,12 +485,12 @@ priv fn integrate_clear_dot_interval(
         }
         let u_probe: f64 = if seg.u <= t_start + 1e-12 { seg.u } else { std.f64.min(seg.v, seg.u + 1e-8) }
         let v_probe: f64 = std.f64.max(u_probe, seg.v - 1e-7)
-        let qu = if u_probe <= t_start + 1e-12 { q_start.clone() } else { session.query(u_probe) }
+        let qu = if u_probe <= t_start + 1e-12 { initial } else { session.dot_window(u_probe, mut recent) }
         let ru = eval_clear_dot_rates(qu, u_probe, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
         if ru.tot <= 1e-12 {
             continue
         }
-        let qv = session.query(v_probe)
+        let qv = session.dot_window(v_probe, mut recent)
         let rv = eval_clear_dot_rates(qv, v_probe, use_session_bl, bl_scale, ail_bl_part, wc_part, wc_bl_until)
         let is_const: bool = std.f64.abs(ru.tot - rv.tot) <= 1e-9 && std.f64.abs(ru.bl - rv.bl) <= 1e-9
         if is_const || seg_dt <= 1e-6 || sp >= 62i32 {

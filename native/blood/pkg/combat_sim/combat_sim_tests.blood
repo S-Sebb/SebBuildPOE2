@@ -3347,6 +3347,16 @@ test "clear_target_ailments clears active target ailments while preserving histo
     assert cq_pre.active_poison_dps > 49.0
     assert cq_pre.has_active_poison == 1i32
 
+    // Bisection revisits both sides of starts and expiries out of order.
+    let recent = [DotWindow {}; 2]
+    for t in [0.0f64, 4.0, 3.999999998, 3.999999999, 1.5, 4.1, 3.0, 0.0] {
+        let rates = cs.dot_window(t, mut recent)
+        let full = cs.query(t)
+        assert rates.bleed == full.ail.bleed_dps
+        assert rates.ignite == full.active_ignite_dps
+        assert rates.poison == full.active_poison_dps
+    }
+
     cs.clear_target_ailments(1.0)
     let cq_post = cs.query(1.0)
     assert cq_post.ail.shock_prob == 0.0

@@ -846,6 +846,57 @@ pub fn CombatSession.current_pools(s: CombatSession) -> (f64, f64) {
     (s.life.cur, s.mana.cur)
 }
 
+// Local to one immutable integration interval. Keep the exact cutoff
+// conventions of active_bleed_dps_at and active_{ignite,poison}_dps_at
+// separately so the last bit at an expiry cannot change the active set.
+@derive(Copy)
+pub struct DotWindow {
+    bleed_lo: f64 = 0.0,
+    bleed_hi: f64 = 0.0,
+    dot_lo: f64 = 0.0,
+    dot_hi: f64 = 0.0,
+    pub bleed: f64 = 0.0,
+    pub ignite: f64 = 0.0,
+    pub poison: f64 = 0.0,
+}
+
+priv fn bound_dot_window(mut w: DotWindow, dots: [TimedDot], cut: f64) {
+    for d in dots {
+        if cut < d.a { w.dot_hi = std.f64.min(w.dot_hi, d.a) }
+        else if cut < d.b {
+            w.dot_lo = std.f64.max(w.dot_lo, d.a)
+            w.dot_hi = std.f64.min(w.dot_hi, d.b)
+        } else { w.dot_lo = std.f64.max(w.dot_lo, d.b) }
+    }
+}
+
+pub fn CombatSession.dot_window(s: CombatSession, t: f64, mut recent: [DotWindow; 2]) -> DotWindow {
+    let cut = t + 1e-9
+    for w in recent {
+        if t >= w.bleed_lo && t < w.bleed_hi && cut >= w.dot_lo && cut < w.dot_hi { return w }
+    }
+    let w = DotWindow {
+        bleed_lo: -1e100, bleed_hi: 1e100, dot_lo: -1e100, dot_hi: 1e100,
+        bleed: active_bleed_dps_at(s.ail.bleed_events, t),
+        ignite: active_ignite_dps_at(s.ignite_instances, t),
+        poison: active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks),
+    }
+    for e in s.ail.bleed_events {
+        let lo = e.st - 1e-9
+        let hi = e.ex - 1e-9
+        if t < lo { w.bleed_hi = std.f64.min(w.bleed_hi, lo) }
+        else if t < hi {
+            w.bleed_lo = std.f64.max(w.bleed_lo, lo)
+            w.bleed_hi = std.f64.min(w.bleed_hi, hi)
+        } else { w.bleed_lo = std.f64.max(w.bleed_lo, hi) }
+    }
+    bound_dot_window(mut w, s.ignite_instances.view_of(), cut)
+    bound_dot_window(mut w, s.poison_instances.view_of(), cut)
+    recent[1u64] = recent[0u64]
+    recent[0u64] = w
+    w
+}
+
 pub fn CombatSession.query(s: CombatSession, t: f64) -> CombatQueryC {
     let aq = query_ail_state(s.ail, t)
     make_combat_query(s, move aq, t, s.ail.freeze_count)
