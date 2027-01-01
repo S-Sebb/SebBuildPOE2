@@ -3037,6 +3037,19 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_GLOBAL_CHAOS_MIN, out_stats.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN))
     out_stats.set(EX_GLOBAL_CHAOS_MAX, out_stats.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX))
 
+    // Fortifying Blood (tree 35855) applies only while leeching. PoB
+    // ConfigOptions.lua:998-999 and CalcPerform.lua:991-997 assume leech
+    // only for persistent sources in an unconfigured build. Recompute the
+    // delta so local and body-specific multipliers remain exact.
+    let (leech_ar, leech_ev) = if ar_ev_leech > 0.0
+        && out_stats.get(sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE) <= 0.0
+        && out_stats.get(sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG) <= 0.0 {
+        def_in.ar_cond_pct -= ar_ev_leech
+        def_in.ev_cond_pct -= ar_ev_leech
+        let base = compute_defences(def_in, raw_fire, raw_cold, raw_light)
+        (defs.armour - base.armour, defs.ev_eff - base.ev_eff)
+    } else { (0.0f64, 0.0f64) }
+
     sebbuild.poe_types.ResolvedWeaponSetStats {
         weapon_set: eff_ws,
         str_val: tot_str.to_f64(),
@@ -3047,6 +3060,8 @@ pub fn resolve_ws_stats_full(
         max_es: defs.max_es,
         armour: final_armour,
         evasion: defs.ev_eff,
+        combat_leech_armour: leech_ar,
+        combat_leech_evasion: leech_ev,
         block_pct: block_pct,
         deflect_pct: deflect_pct,
         res: res,

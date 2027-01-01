@@ -377,7 +377,7 @@ priv fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseEx
     let life_bonus = life_conditional_evasion_pct(ws, ex)
     // Keywords.txt:2651-2664 and ConfigOptions.lua:962-963. Combat
     // uptime (e.g. Tailwind stacks) is absent from the default PoB config.
-    std.f64.max(0.0, ws.evasion + (hit + life_bonus - shield - ex.conditional_evasion_pct) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
+    std.f64.max(0.0, ws.evasion - ws.combat_leech_evasion + (hit + life_bonus - shield - ex.conditional_evasion_pct) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
 }
 
 priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
@@ -926,8 +926,11 @@ pub fn compute_defense_for_ws_with(
     // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
     // Retain `ex.protect_me_from_harm` solely for combined Armour+Evasion physical mitigation below.
     let eff_ev: f64 = base_ev
-    let eff_armour: f64 = std.f64.max(0.0, ws_stats.armour)
-        * (if bare { 1.0 } else { vengeful_fury_armour_mult(ws_stats, ex) })
+    let eff_armour: f64 = if bare {
+        std.f64.max(0.0, ws_stats.armour - ws_stats.combat_leech_armour)
+    } else {
+        std.f64.max(0.0, ws_stats.armour) * vengeful_fury_armour_mult(ws_stats, ex)
+    }
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let tot_ar_ele_pct: f64 = std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE))
     let ar_to_fire_pct: f64 = std.f64.max(0.0, ex.armour_to_fire_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE))
@@ -1606,7 +1609,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
     let eff_armour_ws: f64 = if include_combat_mods {
         ws_stats.armour * vengeful_fury_armour_mult(ws_stats, ex)
     } else {
-        ws_stats.armour
+        ws_stats.armour - ws_stats.combat_leech_armour
     }
     estimate_pob2_total_ehp_core(
         ws_stats, enemy_lv, boss, ex, include_combat_mods,

@@ -2690,3 +2690,17 @@ test "static hit deficits share defense weight and never reward avoidance or ove
         assert defense_shape(stage, ex, 0.01, 0.16) == 0.01
     }
 }
+
+test "Fortifying Blood boosts combat but ordinary leech cannot satisfy the bare PoB floor" {
+    let base = make_test_ws_stats(1583.0, 524.0, 500.0, 2400.0, 2096.0, 75.0, 75.0, 75.0, 75.0, 0u64)
+    let active = base.clone()
+    active.combat_leech_armour = 739.0
+    active.combat_leech_evasion = 518.0
+    active.armour += active.combat_leech_armour
+    active.evasion += active.combat_leech_evasion
+    let bare = DefenseExtras { bare_pob: true }
+    assert estimate_pob2_total_ehp_for_ws(active, 82i32, false, bare, false)
+        == estimate_pob2_total_ehp_for_ws(base, 82i32, false, bare, false)
+    assert estimate_combat_ehp_for_ws_full(active, 82i32, false, DefenseExtras {})
+        > estimate_combat_ehp_for_ws_full(base, 82i32, false, DefenseExtras {})
+}

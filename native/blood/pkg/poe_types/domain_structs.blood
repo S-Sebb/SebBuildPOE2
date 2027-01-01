@@ -503,6 +503,8 @@ pub struct ResolvedWeaponSetStats {
     pub max_es: f64,
     pub armour: f64,
     pub evasion: f64,
+    pub combat_leech_armour: f64 = 0.0,
+    pub combat_leech_evasion: f64 = 0.0,
     pub block_pct: f64,
     pub deflect_pct: f64,
     pub res: [f64; 5],

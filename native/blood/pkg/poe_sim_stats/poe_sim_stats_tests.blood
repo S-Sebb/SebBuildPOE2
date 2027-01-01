@@ -1523,6 +1523,13 @@ test "W22A-05: Fortifying Blood (35855, STAT_AR_EV_WHILE_LEECHING) gated on acti
     let o_ll = resolve_ws_stats(st_ll, 1u8, td_fb, [], [], [])
     assert approx(o_ll.armour, 1400.0, 1e-6)
     assert approx(o_ll.evasion, 1400.0, 1e-6)
+    assert approx(o_ll.combat_leech_armour, 400.0, 1e-6)
+    assert approx(o_ll.combat_leech_evasion, 400.0, 1e-6)
+    let persistent = resolve_ws_stats(st_ll, 1u8, td_fb, [], [], [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_LIFE_LEECH_PERSIST_FULL_LIFE, val: 1.0 },
+    ])
+    assert persistent.armour == o_ll.armour && persistent.evasion == o_ll.evasion
+    assert persistent.combat_leech_armour == 0.0 && persistent.combat_leech_evasion == 0.0
 
     // 3. Attack-only phys life leech, phys mana leech, attack-only phys mana leech, and spell life leech each activate it.
     let td_atk_ll: [sebbuild.poe_types.StatDelta; 2] = [
