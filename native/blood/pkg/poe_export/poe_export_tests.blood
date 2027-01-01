@@ -4030,7 +4030,7 @@ test "Endgame transitions identify unlock variants and actual defense losses" {
     sr.state.jewels = [sebbuild.poe_types.JewelRecord { kind: .FromNothing, name: "From Nothing", base_name: "Diamond", socket_nid: 41263i32, keystone_name: "Trusted Kinship" }]
     let no_tree = empty_raw_tree()
     let tip = respec_row(sr, .None, no_tree, .En, sebbuild.poe_export_core.ZhTwDict.empty())
-    assert tip == "10 passive changes. Socket From Nothing (Trusted Kinship) first"
+    assert tip == "10 passive changes. Socket this jewel first: From Nothing (Trusted Kinship)"
     sr.state.jewels = []
     assert respec_row(sr, .None, no_tree, .ZhTw, sebbuild.poe_export_core.ZhTwDict.empty()) == "10 項天賦變更"
     prev.sim.sim_ehp_ws1 = 7341.0
@@ -4160,7 +4160,7 @@ test "Clear and Boss name every recorded press and nothing that no replay presse
                 assert guide_line(tw, "{打王：}").contains(local) == (pressed == 1i32)
                 assert guide_line(tw, "{清怪：}").contains(local) == (pressed == 2i32)
                 assert !has_ascii_letter(play_row(sr, true, .ZhTw, db, zh)) && !has_ascii_letter(play_row(sr, false, .ZhTw, db, zh))
-                assert en.contains("{Set I+II:} ${nm}") && count_lines(en) <= 8u64
+                assert en.contains("{Both sets:} ${nm}") && count_lines(en) <= 8u64
             }
         }
     }
@@ -4185,13 +4185,13 @@ test "Presses follow the simulator's order and unused buttons say so" {
         sr.sim.boss_timeline.manual_seen = engage | sebbuild.poe_sim_timeline.ACT_SKEWER | sebbuild.poe_sim_timeline.ACT_WAR_BANNER
         sr.sim.boss_timeline.manual_repeated = engage
         sr.sim.clear_timeline.manual_seen = engage | (1u64 << 56u64)
-        assert play_row(sr, true, .En, db, zh) == "Engage -> Skewer once -> Eviscerate. Engage again when Frenzy runs out. At full Glory, place War Banner"
-        assert play_row(sr, false, .En, db, zh) == "Rending Dash to kill a weak enemy for Frenzy -> Eviscerate. Tough rares: Engage while Rending Dash is on cooldown"
+        assert play_row(sr, true, .En, db, zh) == "Engage -> Skewer once -> Eviscerate. Engage again when you have no Frenzy Charges. At full Glory, place War Banner (stay near it)"
+        assert play_row(sr, false, .En, db, zh) == "Kill a weak enemy with Rending Dash for a Frenzy Charge -> Eviscerate. Tough rares: Engage while Rending Dash is on cooldown"
         assert unpressed_note(sr, sr.state.skills[4u64], false, db) == " (movement only)"
         assert unpressed_note(sr, sr.state.skills[3u64], false, db).is_empty()
         // Glory supports gate any skill. Results without recorded presses claim nothing.
         sr.state.skills[1u64].supports = ["Zerphi's Infamy"]
-        assert play_row(sr, true, .En, db, zh).contains("At full Glory, use Skewer and place War Banner")
+        assert play_row(sr, true, .En, db, zh).contains("At full Glory, use Skewer and place War Banner (stay near it)")
         sr.sim.boss_timeline.manual_seen = 0u64
         sr.sim.clear_timeline.manual_seen = 0u64
         assert unpressed_note(sr, sr.state.skills[4u64], false, db).is_empty()

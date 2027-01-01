@@ -1010,6 +1010,12 @@ fn loc_skill_name(name: str, locale: sebbuild.poe_types.ExportLocale, gem_db: se
     if name == "Enfeeble" { return "衰弱" }
     // https://poe2db.tw/tw/Barkskin (skill card and 1.0.0 version history).
     if name == "Barkskin" { return "木質外膚" }
+    // Titles of https://poe2db.tw/tw/Magma_Barrier, /Temporal_Chains, /Eternal_Rage
+    // and /Herald_of_Plague. The dictionary has none of these gems.
+    if name == "Magma Barrier" { return "熔岩屏障" }
+    if name == "Temporal Chains" { return "時空鎖鏈" }
+    if name == "Eternal Rage" { return "無盡怒火" }
+    if name == "Herald of Plague" { return "瘟疫之捷" }
     zh_dict.loc_skill(name, locale)
 }
 
@@ -1924,13 +1930,13 @@ fn state_derived_description_with_items_and_tree(
     let gold = if is_zh { "<rgb(255, 220, 110)>" } else { "<rgb(255, 210, 100)>" }
     if stage_spec.stage_num >= 2i32 && stage_spec.stage_num <= 4i32 {
         if sebbuild.poe_mechanics.format_campaign_quest_guide_line(stage_spec.stage_num, st.campaign_choices, locale) is .Some(q) {
-            setup.push("${gold}${if is_zh { "{任務：}" } else { "{Quest:} " }}${q}")
+            setup.push("${gold}${if is_zh { "{任務獎勵：}" } else { "{Quest reward:} " }}${q}")
         }
     }
     if !is_campaign {
         for it in st.items {
             if it.slot != .Amulet || it.anoint_name.is_empty() { continue }
-            setup.push("${gold}${if is_zh { "{塗油：}" } else { "{Anoint:} " }}${zh_dict.loc_anoint(it.anoint_name, locale)}")
+            setup.push("${gold}${if is_zh { "{項鍊塗油：}" } else { "{Amulet anoint:} " }}${zh_dict.loc_anoint(it.anoint_name, locale)}")
             break
         }
     }
@@ -1949,11 +1955,15 @@ fn state_derived_description_with_items_and_tree(
     let flames = flames_row(st, is_zh)
     if !flames.is_empty() { lines.push("${gold}${if is_zh { "{火焰：}" } else { "{Flames:} " }}${flames}") }
     if sets_differ {
-        let labels = ["I", "II", "III", "I+II"]
+        let labels = if is_zh { ["套裝 I", "套裝 II", "套裝 III", if on_set[2].is_empty() { "兩套共用" } else { "套裝 I+II" }] }
+            else { ["Set I", "Set II", "Set III", if on_set[2].is_empty() { "Both sets" } else { "Set I+II" }] }
+        let fights = fighting_sets(st)
         let colors = ["<rgb(255, 105, 105)>", "<rgb(105, 220, 135)>", "<rgb(255, 220, 110)>", "<rgb(110, 195, 255)>"]
         for k in 0u64..4u64 {
             if on_set[k].is_empty() { continue }
-            let label = if is_zh { "{套裝 ${labels[k]}：}" } else { "{Set ${labels[k]}:} " }
+            let idle = k < 2u64 && fights != 0u8 && (fights & (1u8 << k.to_u8())) == 0u8
+            let hint = if !idle { "" } else if is_zh { "（戰鬥不用這套）" } else { " (you fight on the other set)" }
+            let label = if is_zh { "{${labels[k]}${hint}：}" } else { "{${labels[k]}${hint}:} " }
             lines.push("${colors[k]}${label}${std.text.join(on_set[k], sep)}")
         }
     }

@@ -119,32 +119,32 @@ fn play_row(
                 // evaluator.blood excludes Engage from ordinary packs, and
                 // utilities.blood uses it on tough rares while Dash is down.
                 if p.skill.name == "Rending Dash" {
-                    steps.push(if zh { "${nm}擊殺殘血怪取得狂怒球" } else { "${nm} to kill a weak enemy for Frenzy" })
+                    steps.push(if zh { "用${nm}擊殺殘血怪取得狂怒球" } else { "Kill a weak enemy with ${nm} for a Frenzy Charge" })
                 } else if boss {
                     steps.push(nm.clone())
-                    tail.push(if zh { "狂怒球用完就再用${nm}" } else { "${nm} again when Frenzy runs out" })
+                    tail.push(if zh { "狂怒球用完就再用${nm}" } else { "${nm} again when you have no Frenzy Charges" })
                 } else if dash.is_empty() {
-                    tail.push(if zh { "難打的稀有怪用${nm}補狂怒球" } else { "Tough rares: ${nm} for Frenzy" })
+                    tail.push(if zh { "難打的稀有怪用${nm}補狂怒球" } else { "Tough rares: ${nm} for Frenzy Charges" })
                 } else {
                     tail.push(if zh { "難打的稀有怪：${dash}冷卻中就用${nm}" } else { "Tough rares: ${nm} while ${dash} is on cooldown" })
                 }
             }
-            .KeepUp => steps.push(if !p.repeated { nm } else if zh { "${nm}（保持生效）" } else { "${nm} (keep it active)" }),
+            .KeepUp => steps.push(if !p.repeated { nm } else if zh { "${nm}（效果結束就補）" } else { "${nm} (again when it ends)" }),
             .WhenReady => steps.push(if !p.repeated { nm } else if zh { "${nm}（冷卻好就用）" } else { "${nm} (whenever ready)" }),
             .Opening => steps.push(if p.repeated { if zh { "${nm}（破綻結束後再用）" } else { "${nm} (again when Weakness ends)" } }
                 else if zh { "${nm}一次" } else { "${nm} once" }),
             .Glory => {
                 let banner = p.skill.name.ends_with("Banner")
-                glory.push(if zh { if banner { "插${nm}" } else { "用${nm}" } } else if banner { "place ${nm}" } else { "use ${nm}" })
+                glory.push(if zh { if banner { "插${nm}（待在旗邊）" } else { "用${nm}" } } else if banner { "place ${nm} (stay near it)" } else { "use ${nm}" })
             }
             .Travel => tail.push(if boss { if zh { "${nm}冷卻好就用" } else { "${nm} whenever ready" } }
                 else if zh { "怪群之間用${nm}趕路" } else { "${nm} between packs" }),
-            .Rage => tail.push(if zh { "滿 20 盛怒用${nm}補狂怒球" } else { "${nm} at 20 Rage for more Frenzy" }),
+            .Rage => tail.push(if zh { "滿 20 盛怒用${nm}補狂怒球" } else { "${nm} at 20 Rage for more Frenzy Charges" }),
         }
     }
     steps.push(main.clone())
     if !glory.is_empty() {
-        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "、")}" } else { "At full Glory, ${std.text.join(glory, " and ")}" })
+        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "，")}" } else { "At full Glory, ${std.text.join(glory, " and ")}" })
     }
     if resolve_primary_skill_for_role(st.skills.view_of(), main_en, if boss { "boss" } else { "clear" }) is .Some(eq) {
         // Momentum.txt: 40% more damage after moving 2 metres during the use.
@@ -163,7 +163,7 @@ fn play_row(
         for eq in st.skills { if eq.enabled && eq.name == main_en { set = guide_mask(st, eq) } }
         for eq in st.skills {
             if !eq.enabled || eq.name != "Herald of Chayula" || (eq.weapon_sets_mask & set & 3u8) == 0u8 { continue }
-            tail.push(if zh { "首領轉換階段前用幻夢者之怒" } else { "Dreamer's Wrath just before the boss changes phase" })
+            tail.push(if zh { "首領轉換階段前用夏烏拉之捷附帶的幻夢者之怒" } else { "Use Dreamer's Wrath (comes with Herald of Chayula) just before the boss changes phase" })
             break
         }
     }
@@ -306,7 +306,7 @@ fn respec_row(
     }
     if !first.is_empty() {
         let names = std.text.join(first, if zh { "、" } else { " and " })
-        parts.push(if zh { "先裝上${names}" } else { "Socket ${names} first" })
+        parts.push(if zh { "先裝上珠寶：${names}" } else { "Socket this jewel first: ${names}" })
     }
     std.text.join(parts, if zh { "。" } else { ". " })
 }
@@ -336,7 +336,7 @@ fn short_res_caution(
     }
     if short.is_empty() { return "" }
     let goal = if goals.len() == 1u64 { goals[0].clone() } else if zh { "各自上限" } else { "their maximum" }
-    let list = std.text.join(short, if zh { "、" } else { " and " })
+    let list = if zh || short.len() < 3u64 { std.text.join(short, if zh { "、" } else { " and " }) } else { "${short[0]}, ${short[1]} and ${short[2]}" }
     let noun = if short.len() == 1u64 { "Resistance" } else { "Resistances" }
     if stage_num == 6i32 {
         return if zh { "進地圖前把${list}抗性補到 ${goal}" } else { "Raise ${list} ${noun} to ${goal} before maps" }
@@ -391,4 +391,15 @@ fn with_planned_choices(
         }
     }
     sr
+}
+
+// Weapon sets that either main skill fights on. A set outside it is never active
+// in the numbers, so its skills need a hint.
+fn fighting_sets(st: sebbuild.poe_types.BuildState) -> u8 {
+    let sets = 0u8
+    for boss in [false, true] {
+        let main = primary_name(st, boss)
+        for eq in st.skills { if eq.enabled && eq.name == main { sets = sets | (guide_mask(st, eq) & 3u8) } }
+    }
+    sets
 }
