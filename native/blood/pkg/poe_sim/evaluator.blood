@@ -11741,6 +11741,9 @@ priv fn collect_legality_errors_full_with_root(
     if stage.require_boss_recovery && clear_tl.oom_events > 0i32 {
         errors.push("Clear timeline has ${clear_tl.oom_events} OOM events")
     }
+    if stage.require_boss_recovery && exp_tl.oom_events > 0i32 {
+        errors.push("Expedition timeline has ${exp_tl.oom_events} OOM events")
+    }
     if !boss_tl.life_ok || !boss_tl.self_drain_ok {
         errors.push("Boss timeline fails life/self-drain sustain")
     }

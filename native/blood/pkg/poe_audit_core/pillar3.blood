@@ -11,7 +11,10 @@ pub fn audit_pillar_3_playfeel(
     let sim = sr.sim
     let sname = sr.stage_name
 
-    // 3.1 Boss & Clear sustain + OOM events
+    // 3.1 Boss, Clear and Expedition sustain
+    if sim.exp_timeline.oom_events > 0i32 {
+        push_finding(mut findings, 3i32, .High, sname, "FAILED_CASTS", "Expedition timeline suffered ${sim.exp_timeline.oom_events} OOM/failed cast event(s)")
+    }
     if !ctx.boss_mana_ok {
         push_finding(mut findings, 3i32, .High, sname, "BOSS_MANA_FAIL", "Boss rotation mana is unsustainable")
     }

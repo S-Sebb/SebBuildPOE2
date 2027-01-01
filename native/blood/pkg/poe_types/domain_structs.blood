@@ -33,7 +33,36 @@ pub struct CampaignChoices {
 // ---------------------------------------------------------------------------
 // Stage & Build Specifications
 // ---------------------------------------------------------------------------
+// Best damage observed among qualifying same-stage alternatives. This is
+// evidence from the search, never a claim of a global optimum.
+@derive(Copy, Eq)
+pub struct DamageBenchmark {
+    pub boss: f64 = 0.0,
+    pub clear: f64 = 0.0,
+    pub expedition: f64 = 0.0,
+    pub samples: i32 = 0i32,
+}
+
+pub const DAMAGE_FLOOR_FRAC: f64 = 0.75
+
+pub fn DamageBenchmark.observe(mut b: DamageBenchmark, r: SimResult) {
+    if !r.legal || !r.boss_dps.is_finite() || !r.clear_dps.is_finite() || !r.exp_clear_dps.is_finite()
+        || r.boss_dps <= 0.0 || r.clear_dps <= 0.0 || r.exp_clear_dps <= 0.0 { return }
+    b.boss = std.f64.max(b.boss, r.boss_dps)
+    b.clear = std.f64.max(b.clear, r.clear_dps)
+    b.expedition = std.f64.max(b.expedition, r.exp_clear_dps)
+    b.samples = b.samples + 1i32
+}
+
+pub fn DamageBenchmark.accepts(b: DamageBenchmark, r: SimResult) -> bool {
+    b.samples > 0i32 && b.boss > 0.0 && b.clear > 0.0 && b.expedition > 0.0
+        && r.boss_dps.is_finite() && r.boss_dps >= DAMAGE_FLOOR_FRAC * b.boss
+        && r.clear_dps.is_finite() && r.clear_dps >= DAMAGE_FLOOR_FRAC * b.clear
+        && r.exp_clear_dps.is_finite() && r.exp_clear_dps >= DAMAGE_FLOOR_FRAC * b.expedition
+}
+
 pub struct StageSpec {
+    pub damage_benchmark: Option<DamageBenchmark> = .None,
     pub stage_num: i32,
     pub name: str,
     pub tier: StageTier,
@@ -664,6 +693,7 @@ pub struct UnifiedAuditReport {
 }
 
 pub struct UnifiedStageResult {
+    pub damage_benchmark: Option<DamageBenchmark> = .None,
     pub stage_num: i32,
     pub stage_name: str,
     pub tier: StageTier,

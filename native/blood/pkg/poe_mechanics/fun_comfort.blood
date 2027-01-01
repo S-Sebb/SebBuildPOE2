@@ -2,7 +2,7 @@
 // Pure-Blood implementation of the Late/Chase fun & comfort selection contract.
 namespace sebbuild.poe_mechanics
 
-pub const MIN_DAMAGE_FLOOR_FRAC: f64 = 0.75
+pub const MIN_DAMAGE_FLOOR_FRAC: f64 = sebbuild.poe_types.DAMAGE_FLOOR_FRAC
 pub const MIN_FUN_CRITERIA_MET: i32 = 5i32
 pub const FUN_CRITERIA_COUNT: i32 = 7i32
 

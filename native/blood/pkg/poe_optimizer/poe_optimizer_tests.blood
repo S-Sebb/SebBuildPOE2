@@ -5569,3 +5569,36 @@ test "secondary replay recovers an unlinked Frenzy generator and keeps beneficia
         assert st.skills[1u64].supports.contains("Rapid Attacks II")
     }
 }
+
+test "retained damage alternatives survive results IO and constrain certification" {
+    let sr = make_test_stage_result(9i32, "Late", 100.0)
+    let bench = sebbuild.poe_types.DamageBenchmark {}
+    bench.observe(sr.sim)
+    let alt = sr.sim.clone()
+    alt.exp_clear_dps = 120.0
+    bench.observe(alt)
+    alt.legal = false
+    alt.clear_dps = 1000.0
+    bench.observe(alt)
+    assert bench.samples == 2i32 && bench.clear == 100.0 && bench.expedition == 120.0
+    let stage = sebbuild.poe_specs.chayula_dagger_spec().stages[8u64].clone()
+    stage.damage_benchmark = .Some(bench)
+    alt = sr.sim.clone()
+    alt.objective = 200.0
+    alt.exp_clear_dps = 89.999999
+    assert !post_canon_strictly_improves(sr.state, alt, sr.state, sr.sim, stage, 1e-7)
+    alt.exp_clear_dps = 90.0
+    assert post_canon_strictly_improves(sr.state, alt, sr.state, sr.sim, stage, 1e-7)
+    sr.damage_benchmark = .Some(bench)
+    sr.sim.exp_timeline.oom_events = 2i32
+    let res = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "CD",
+        class_name: "Monk", tree_root: 0i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+        stages: [sr],
+    }
+    let loaded = sebbuild.poe_opt_io.load_results_raw(sebbuild.poe_opt_io.serialize_unified_results(res))?
+    let roundtrip = loaded.results.stages[0u64]
+    assert roundtrip.damage_benchmark == .Some(bench)
+    assert roundtrip.sim.exp_timeline.oom_events == 2i32
+    assert !mana_sustainable(roundtrip.sim)
+}

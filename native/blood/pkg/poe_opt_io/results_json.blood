@@ -1925,6 +1925,8 @@ fn parse_sim_summary(
     boss_tl.life_ok = boss_life_ok
     boss_tl.self_drain_ok = self_drain_ok
     boss_tl.es_cost_ok = es_cost_ok
+    let exp_tl = empty_timeline(exp_dps)
+    exp_tl.oom_events = opt_i32_or(c, "expedition_oom_events", 0i32)?
     let clear_tl = empty_timeline(clear_dps)
     clear_tl.oom_events = if clear_mana_ok { 0i32 } else { 1i32 }
     clear_tl.min_life_pct = if clear_life_ok { 100.0 } else { 0.0 }
@@ -1977,7 +1979,7 @@ fn parse_sim_summary(
         clear_oom_events: if clear_mana_ok { 0i32 } else { 1i32 },
         boss_timeline: boss_tl,
         clear_timeline: clear_tl,
-        exp_timeline: empty_timeline(exp_dps),
+        exp_timeline: exp_tl,
         def_ws1: def_ws1,
         def_ws2: def_ws2,
     }
@@ -2087,6 +2089,7 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)
     write_json_kv_sep(mut out, "expedition_dps", false); write_json_f64(mut out, s.exp_clear_dps)
+    write_json_kv_sep(mut out, "expedition_oom_events", false); write_json_i32(mut out, s.exp_timeline.oom_events)
     write_json_kv_sep(mut out, "boss_mana_ok", false); write_json_bool(mut out, boss_mana_ok)
     write_json_kv_sep(mut out, "boss_life_ok", false); write_json_bool(mut out, boss_life_ok)
     write_json_kv_sep(mut out, "clear_mana_ok", false); write_json_bool(mut out, clear_mana_ok)
@@ -2426,6 +2429,15 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                     .None => "",
                                 }
                             }
+                            let benchmark: Option<sebbuild.poe_types.DamageBenchmark> = match s_cur.opt_field("observed_damage_benchmark")? {
+                                .Some(b) => .Some(sebbuild.poe_types.DamageBenchmark {
+                                    boss: opt_f64_or(b, "boss", 0.0)?,
+                                    clear: opt_f64_or(b, "clear", 0.0)?,
+                                    expedition: opt_f64_or(b, "expedition", 0.0)?,
+                                    samples: opt_i32_or(b, "samples", 0i32)?,
+                                }),
+                                .None => .None,
+                            }
                             let pas_complete = match oa_opt { .Some(oa) => oa.passive_audit_complete, .None => false }
                             let sup_complete = match oa_opt { .Some(oa) => oa.support_audit_complete, .None => false }
                             let disc_complete = match oa_opt { .Some(oa) => oa.discrete_audit_complete, .None => false }
@@ -2458,6 +2470,7 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 sim: sim,
                                 elapsed_s: smeta.elapsed_s,
                                 respec_from_prev: smeta.respec_from_prev,
+                                damage_benchmark: benchmark,
                                 passive_audit_complete: pas_complete,
                                 support_audit_complete: sup_complete,
                                 pob_ehp_ws1: pob_ws1,
@@ -2670,6 +2683,15 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
             ex.search_metadata.ws_point_cap
         } else {
             sr.ws_point_cap
+        }
+        if sr.damage_benchmark is .Some(b) {
+            write_json_kv_sep(mut out, "observed_damage_benchmark", false)
+            out.push_byte(123u8)
+            write_json_kv_sep(mut out, "boss", true); write_json_f64(mut out, b.boss)
+            write_json_kv_sep(mut out, "clear", false); write_json_f64(mut out, b.clear)
+            write_json_kv_sep(mut out, "expedition", false); write_json_f64(mut out, b.expedition)
+            write_json_kv_sep(mut out, "samples", false); write_json_i32(mut out, b.samples)
+            out.push_byte(125u8)
         }
         write_json_kv_sep(mut out, "search_metadata", false)
         out.push_byte(123u8)

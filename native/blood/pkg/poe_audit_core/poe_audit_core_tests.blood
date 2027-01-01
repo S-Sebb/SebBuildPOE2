@@ -3182,3 +3182,28 @@ test "W26A-11 Pillar 3 DUAL_DPS_REGRESSION detection" {
     audit_pillar_3_playfeel(cur, ctx_off, .None, mut f_off)
     assert !has_code(f_off.view_of(), "DUAL_DPS_REGRESSION")
 }
+
+test "all three observed damage floors are inclusive and Expedition failed casts are audited" {
+    let sr = make_clean_stage(9i32, "Late", .Late)
+    sr.damage_benchmark = .Some(sebbuild.poe_types.DamageBenchmark {
+        boss: 100.0, clear: 200.0, expedition: 300.0, samples: 3i32,
+    })
+    sr.sim.boss_dps = 75.0
+    sr.sim.clear_dps = 150.0
+    sr.sim.exp_clear_dps = 225.0
+    let clean = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(sr, StageAuditContext {}, mut clean)
+    assert !has_code(clean.view_of(), "DAMAGE_AXIS_FLOOR")
+    for axis in 0i32..3i32 {
+        let bad = sr.clone()
+        if axis == 0i32 { bad.sim.boss_dps = 74.999999 }
+        if axis == 1i32 { bad.sim.clear_dps = 149.999999 }
+        if axis == 2i32 { bad.sim.exp_clear_dps = 224.999999 }
+        let issues = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_2_optimality(bad, StageAuditContext {}, mut issues)
+        assert has_code(issues.view_of(), "DAMAGE_AXIS_FLOOR")
+    }
+    sr.sim.exp_timeline.oom_events = 1i32
+    audit_pillar_3_playfeel(sr, StageAuditContext {}, .None, mut clean)
+    assert has_code(clean.view_of(), "FAILED_CASTS")
+}

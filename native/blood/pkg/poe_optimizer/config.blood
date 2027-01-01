@@ -170,7 +170,14 @@ pub fn state_meets_chaos_res_floor(
 // Pillar 3 rejects failed casts even before the stage requires boss recovery.
 priv fn mana_sustainable(r: sebbuild.poe_types.SimResult) -> bool {
     r.boss_oom_events == 0i32 && r.clear_oom_events == 0i32
-        && r.boss_timeline.oom_events == 0i32 && r.clear_timeline.oom_events == 0i32
+        && r.boss_timeline.oom_events == 0i32 && r.clear_timeline.oom_events == 0i32 && r.exp_timeline.oom_events == 0i32
+}
+
+fn damage_qualified(stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> bool {
+    match stage.damage_benchmark {
+        .Some(b) => b.accepts(r),
+        .None => true,
+    }
 }
 
 pub fn stage_gates_met(
@@ -178,7 +185,7 @@ pub fn stage_gates_met(
     r: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
-    if !r.legal || !mana_sustainable(r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
+    if !r.legal || !damage_qualified(stage, r) || !mana_sustainable(r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
     if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
         return false
     }
@@ -239,6 +246,9 @@ pub fn is_strictly_better_opt(
     }
     if cand.legal && best.legal && mana_sustainable(cand) != mana_sustainable(best) {
         return mana_sustainable(cand)
+    }
+    if cand.legal && best.legal && damage_qualified(stage, best) && !damage_qualified(stage, cand) {
+        return false
     }
     let min_fun = stage.min_fun_criteria
     if min_fun > 0i32 {
@@ -309,6 +319,9 @@ pub fn is_strictly_better_for_stage(
             if state_meets_chaos_res_floor(best_st, best, stage) && !state_meets_chaos_res_floor(cand_st, cand, stage) { return false }
             return cand.fun_criteria_met >= std.num.min(best.fun_criteria_met, stage.min_fun_criteria)
         }
+    }
+    if cand.legal && best.legal && damage_qualified(stage, best) && !damage_qualified(stage, cand) {
+        return false
     }
     let min_fun = stage.min_fun_criteria
     if min_fun > 0i32 {
@@ -408,6 +421,9 @@ pub fn is_strictly_better_for_stage_with_prev(
         return true
     }
     if !cand.legal && best.legal {
+        return false
+    }
+    if cand.legal && best.legal && damage_qualified(stage, best) && !damage_qualified(stage, cand) {
         return false
     }
     let min_fun = stage.min_fun_criteria

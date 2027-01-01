@@ -43,6 +43,12 @@ pub fn audit_pillar_2_optimality(
     let st = sr.state
     let sname = sr.stage_name
 
+    if sr.damage_benchmark is .Some(b) {
+        if !b.accepts(sr.sim) {
+            push_finding(mut findings, 2i32, .High, sname, "DAMAGE_AXIS_FLOOR",
+                "Requires 75% per axis against observed legal alternatives (${b.samples} samples). Boss ${sr.sim.boss_dps}/${b.boss}, clear ${sr.sim.clear_dps}/${b.clear}, Expedition ${sr.sim.exp_clear_dps}/${b.expedition}")
+        }
+    }
     // 2.0 Unspent ascendancy points
     match ctx.stage_spec {
         .Some(sp) => {
