@@ -1542,6 +1542,7 @@ fn line_grants_corrupted_blood_immunity(line: str) -> bool {
 }
 
 fn silas_warning(
+    compact: bool,
     st: sebbuild.poe_types.BuildState, is_zh: bool, zh_dict: sebbuild.poe_export_core.ZhTwDict,
     raw_tree: sebbuild.poe_tree_data.RawTreeData, geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
     td_opt: Option<sebbuild.poe_jewels.TimelessData>, item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
@@ -1565,6 +1566,9 @@ fn silas_warning(
         )
         if !(cb_immune_ws1 && cb_immune_ws2) || (silas_mask & 4u8) != 0u8 {
             let snm = if is_zh { zh_dict.loc_support("Silas' Hunger", .ZhTw) } else { "Silas' Hunger" }
+            if compact {
+                return if is_zh { "${snm}會對自身造成腐化之血，靠過量生命回復清除" } else { "${snm} inflicts self Corrupted Blood. Clear it with excess Life recovery" }
+            }
             return if is_zh { "${snm}命中時會對自身造成腐化之血（非流血，需足夠過量生命回復移除）" } else { "${snm} inflicts self Corrupted Blood on hit (not Bleeding; remove with excess Life recovery)" }
         }
     }
@@ -2661,9 +2665,6 @@ fn state_derived_description_with_items_and_tree(
     let skewer_boss_lbl = ""
     let herald_of_chayula_mask: u8 = 0u8
     let herald_zerphi_mask = 0u8
-    let banner_names = Vec.new<str>()
-    let banner_masks = Vec.new<u8>()
-    let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
     let ws2_only = Vec.new<str>()
     let ws3_only = Vec.new<str>()
@@ -2755,7 +2756,7 @@ fn state_derived_description_with_items_and_tree(
 
         let assignment = nm.clone()
         if is_trig {
-            push_unique_str(mut triggered_names, nm)
+            // Listed under the assigned set, never in the manual rotation.
         } else if is_pers {
             let ws_note = if in3 && in1 && !in2 {
                 if is_zh { "套裝 I、III" } else { "Sets I and III" }
@@ -2795,12 +2796,7 @@ fn state_derived_description_with_items_and_tree(
             } else {
                 nm.clone()
             }
-            if is_banner {
-                banner_names.push(lbl)
-                banner_masks.push(m12)
-            } else {
-                assignment = lbl
-            }
+            assignment = lbl
         } else {
             let clear_lbl = format_clear_skill_label(eq, frenzy_gen_name, locale, gem_db, zh_dict)
             if nr == "primary_clear" && m12 != 0u8 {
@@ -3081,43 +3077,50 @@ fn state_derived_description_with_items_and_tree(
 
     // Cautions derived purely from actual state
     let cautions = Vec.new<str>()
-    if !swap_guide.is_empty() && boss_hint_nk != "eviscerate" { cautions.push(swap_guide.clone()) }
+
     let (ws1_res, ws2_res) = compute_stage_ele_res_pair_pct_with_context(
         sr, stage_spec, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
     let (ws1_caps, ws2_caps) = compute_stage_ele_res_caps_pair_pct(
         sr, gem_db, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
-    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, ws1_res, ws2_res, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
-        cautions.push(res_caut)
-    }
     for mc in missing_life_spend_cautions {
         cautions.push(mc.clone())
     }
     let has_berserk = false
-    let has_shroud_lv1 = false
     let has_atziri = false
     let has_dauntless = false
     let has_overabundance3 = false
-    let has_stoicism1 = false
-    let has_stoicism2 = false
     for eq in enabled {
         if eq.name == "Berserk" { has_berserk = true }
-        if eq.name == "Shroud" && eq.gem_lv == 1i32 { has_shroud_lv1 = true }
         for sn in eq.supports {
             if sn == "Atziri's Impatience" { has_atziri = true }
             if sn == "Dauntless" { has_dauntless = true }
             if sn == "Overabundance III" { has_overabundance3 = true }
-            if sn == "Stoicism I" { has_stoicism1 = true }
-            if sn == "Stoicism II" { has_stoicism2 = true }
         }
     }
-    if has_berserk {
-        let bnm = loc_skill_name("Berserk", locale, gem_db, zh_dict)
-        cautions.push(if is_zh { "${bnm}盛怒未流失時會持續扣血" } else { "${bnm} drains Life while Rage is not decaying" })
-    }
-    let silas = silas_warning(st, is_zh, zh_dict, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
+    let silas = silas_warning(true, st, is_zh, zh_dict, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
     if !silas.is_empty() { cautions.push(silas) }
+    if has_atziri {
+        let anm = loc_support_name("Atziri's Impatience", locale, gem_db, zh_dict)
+        cautions.push(if is_zh { "${anm}施放時損失 25% 最大生命、魔力與能量護盾" } else { "${anm}: loses 25% max Life/Mana/ES on use" })
+    }
+    // Same item hazards as stage_play_notes, without the detailed mechanics.
+    let redirected = false
+    for it in st.items {
+        if it.name == "Essentia Sanguis" {
+            redirected = true
+            cautions.push(if is_zh { "精華收割器將生命偷取轉至能量護盾，低血時先回血" } else { "Essentia Sanguis redirects Life Leech to ES. Recover Life before continuing" })
+        } else if it.name == "Scold's Bridle" && !state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities) {
+            cautions.push(if is_zh { "禁語耗魔會自傷，低血時停手" } else { "Scold's Bridle hurts you when spending Mana. Pause at low Life" })
+        } else if it.name == "Abyssus" {
+            cautions.push(if is_zh { "深淵之喚使高盛怒時更危險，避開物理重擊" } else { "With Abyssus, dodge heavy physical hits at high Rage" })
+        } else if it.name == "Blood Price" {
+            cautions.push(if is_zh { "血之代價使技能耗血，留足生命補球和攻擊" } else { "Blood Price makes skills cost Life. Keep enough for refills and attacks" })
+        } else if it.name == "Blood of the Warrior" {
+            cautions.push(if is_zh { "戰士之血需在受傷前使用" } else { "Use Blood of the Warrior before incoming damage" })
+        }
+    }
     if has_eviscerate {
         // Priority-1: Eviscerate.txt:49-52, Rending_Dash.txt:104-110, Combat_Frenzy.txt:61-82,
         // uniques_1.0.json:21784-21804 (Oro's Sacrifice), tree-1.0.0.json:25520 (Resonance),
@@ -3176,31 +3179,13 @@ fn state_derived_description_with_items_and_tree(
                     "${evnm} needs a Frenzy Charge first, but ${fnm} prevents ${rdnm} from generating Frenzy Charges (remove ${fnm} or add another Frenzy source)"
                 })
             }
-        } else if has_rending_dash && has_combat_frenzy {
-            cautions.push(if is_zh {
-                "${evnm}需先有狂怒球（由${rdnm}擊殺或常駐${cfnm}冰凍／觸電／釘身取得）；若首次突刺未擊殺則先攻擊集球"
-            } else {
-                "${evnm} needs a Frenzy Charge first (${rdnm} killing blow or persistent ${cfnm} on Freeze/Electrocute/Pin); if dash doesn't kill, keep attacking to build a charge"
-            })
-        } else if has_rending_dash {
-            cautions.push(if is_zh {
-                "${evnm}需先有狂怒球（由${rdnm}擊殺取得）；未擊殺就走位等冷卻，再突刺殘血怪"
-            } else {
-                "${evnm} needs a Frenzy Charge first (${rdnm} killing blow); if it survives, reposition and Dash again when ready"
-            })
-        } else if has_combat_frenzy {
-            cautions.push(if is_zh {
-                "${evnm}需先有狂怒球（由常駐${cfnm}於冰凍／觸電／釘身時取得）"
-            } else {
-                "${evnm} needs a Frenzy Charge first (via persistent ${cfnm} on Freeze/Electrocute/Pin)"
-            })
-        } else {
-            cautions.push(if is_zh { "${evnm}需先有狂怒球" } else { "${evnm} needs a Frenzy Charge first" })
         }
     }
-    if has_atziri {
-        let anm = loc_support_name("Atziri's Impatience", locale, gem_db, zh_dict)
-        cautions.push(if is_zh { "${anm}施放時損失 25% 最大生命、魔力與能量護盾" } else { "${anm}: loses 25% max Life/Mana/ES on use" })
+    if has_berserk && !redirected {
+        cautions.push(if is_zh { "狂戰會持續扣血，低血時先恢復" } else { "Berserk can drain Life. Pause to recover at low Life" })
+    }
+    if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, ws1_res, ws2_res, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
+        cautions.push(res_caut)
     }
     if has_dauntless {
         let dnm = loc_support_name("Dauntless", locale, gem_db, zh_dict)
@@ -3210,26 +3195,13 @@ fn state_derived_description_with_items_and_tree(
         // Priority-1: data/poe2db_1.0/Overabundance_III.txt:42-66
         let onm = loc_support_name("Overabundance III", locale, gem_db, zh_dict)
         cautions.push(if is_zh {
-            "${onm}使用時會對自身施加隨機詛咒（無視詛咒上限，效果為估算）"
+            "${onm}使用時會對自身施加隨機詛咒"
         } else {
-            "${onm} inflicts a random Curse on you when used (ignores Curse limit, modeled penalty is approximate)"
+            "${onm} inflicts a random Curse on you when used"
         })
     }
-    if has_stoicism1 || has_stoicism2 {
-        // Priority-1: data/poe2db_1.0/Stoicism_II.txt:39-50
-        let s_names = Vec.new<str>()
-        if has_stoicism1 { s_names.push(loc_support_name("Stoicism I", locale, gem_db, zh_dict)) }
-        if has_stoicism2 { s_names.push(loc_support_name("Stoicism II", locale, gem_db, zh_dict)) }
-        let snm = std.text.join(s_names, if is_zh { "／" } else { "/" })
-        cautions.push(if is_zh {
-            "${snm}：閃避翻滾或使用位移技能會重置傷害加成"
-        } else {
-            "${snm}: damage bonus resets on Dodge Roll or Travel Skill"
-        })
-    }
-    if has_shroud_lv1 {
-        let snm = loc_skill_name("Shroud", locale, gem_db, zh_dict)
-        cautions.push(if is_zh { "${snm}維持 1 等" } else { "Keep Shroud at Lv1" })
+    if clear_hint_nk == "infernal step" {
+        cautions.push(if is_zh { "煉獄步伐每層造成 400 點火焰自傷，低血時停手" } else { "Infernal Step deals 400 Fire damage to you per stack. Pause at low Life" })
     }
     let lines = Vec.new<str>()
     let show_transition = !is_campaign && sr.respec_from_prev > 0i32
@@ -3274,7 +3246,7 @@ fn state_derived_description_with_items_and_tree(
     if !is_campaign && !anoint_nm.is_empty() {
         let mm = if mm_summary.is_empty() { "" } else if is_zh { "｜${mm_summary}" } else { " | ${mm_summary}" }
         lines.push(if is_zh { "<rgb(255, 220, 110)>{塗油：}${zh_dict.loc_anoint(anoint_nm, locale)}${mm}" } else { "<rgb(255, 210, 100)>{Anoint:} ${anoint_nm}${mm}" })
-    } else if !mm_summary.is_empty() { cautions.push(mm_summary) }
+    } else if !mm_summary.is_empty() { lines.push(mm_summary) }
     if show_transition {
         let hint = transition_guide(sr, st_disp, locale, zh_dict)
         lines.push(if is_zh { "<rgb(255, 220, 110)>{轉型：}${hint}" } else { "<rgb(255, 210, 100)>{Transition:} ${hint}" })
@@ -3285,10 +3257,10 @@ fn state_derived_description_with_items_and_tree(
     let clear = if resolved_clear_names.is_empty() { fallback } else { std.text.join(resolved_clear_names, sep) }
     let boss = if boss_seq.is_empty() { fallback } else { std.text.join(boss_seq, if is_zh { " → " } else { " -> " }) }
     let rare = if !swap_guide.is_empty() && clear_hint_nk == "eviscerate" && !frenzy_gen_name.is_empty() {
-        if is_zh { "。${pack_guide(true, true, clear_ws_mask)}" } else { ". ${pack_guide(false, true, clear_ws_mask)}" }
+        if is_zh { "。一般怪群不切武，突刺未擊殺就等冷卻再試" } else { ". Stay on set for packs. If Dash fails to kill, retry when ready" }
     } else if clear_hint_nk == "infernal step" {
-        if is_zh { "。${pack_guide(true, false, clear_ws_mask)}。稀有怪和探險也維持煉獄步伐，不切武" }
-        else { ". ${pack_guide(false, false, clear_ws_mask)}. Stay on Infernal Step for tough rares and Expedition" }
+        if is_zh { "。稀有怪和探險也維持煉獄步伐，不切武" }
+        else { ". Stay on Infernal Step for tough rares and Expedition" }
     } else if behead_stab(st) {
         // Behead_II.txt:45-46. The supported Strike must land the killing blow.
         if is_zh { "。難打稀有怪先用${boss_prefix}潛影突襲削血，安全時以${clear_prefix}匕首刺擊擊殺，斬首 II 可偷取兩個詞綴 20 秒" }
@@ -3342,33 +3314,14 @@ fn state_derived_description_with_items_and_tree(
             } else { lines.push(shared) }
         }
     }
-    for eq in enabled {
-            if eq.name == "Into the Breach" {
-                cautions.push(if is_zh { "進入裂痕後走位時拾取紫色夏烏拉之焰" } else { "While repositioning, collect Purple Flames from Into the Breach for stacking extra Chaos damage" })
-            }
+    // Keep the game panel readable. PoB Notes carry the detailed play guide.
+    let warnings = Vec.new<str>()
+    for risk in cautions {
+        if warnings.len() == 2u64 { break }
+        push_unique_str(mut warnings, risk)
     }
-    for eq in enabled {
-        let mask = eq.weapon_sets_mask & (boss_ws_mask | clear_ws_mask)
-        if eq.name == "Sandblast" && mask != 0u8 {
-            cautions.push(sandblast_guide(eq, mask, is_zh))
-        }
-    }
-    let usable_banners = Vec.new<str>()
-    for i in 0u64..banner_names.len() {
-        if (boss_ws_mask | clear_ws_mask) == 0u8 || (banner_masks[i] & (boss_ws_mask | clear_ws_mask)) != 0u8 {
-            push_unique_str(mut usable_banners, banner_names[i])
-        }
-    }
-    if !usable_banners.is_empty() {
-        let banners = std.text.join(usable_banners, sep)
-        cautions.push(if is_zh { "在裝備旗幟的套裝以攻擊擊中累積榮耀後插旗，留在光環內：${banners}。再次集滿且可用時重插" } else { "Build Glory with attack hits on the banner's equipped set, place the banner and stay in its aura: ${banners}. Repeat when ready after rebuilding Glory" })
-    }
-    if !triggered_names.is_empty() {
-        let triggers = std.text.join(triggered_names, sep)
-        cautions.push(if is_zh { "自動觸發，無需手動施放：${triggers}" } else { "Triggers automatically: ${triggers}" })
-    }
-    if !cautions.is_empty() {
-        lines.push(if is_zh { "<orange>{注意：}${std.text.join(cautions, "；")}" } else { "<orange>{Caution:} ${std.text.join(cautions, "; ")}" })
+    if !warnings.is_empty() {
+        lines.push(if is_zh { "<orange>{注意：}${std.text.join(warnings, "；")}" } else { "<orange>{Caution:} ${std.text.join(warnings, "; ")}" })
     }
     std.text.join(lines, "\n")
 
@@ -6449,7 +6402,7 @@ fn build_stage_build_doc_full_with_variants(
         .None,
         .None,
         Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
-        pob_link, "",
+        pob_link,
     )
 }
 
@@ -6467,7 +6420,6 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     td_opt: Option<sebbuild.poe_jewels.TimelessData>,
     pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
     pob_link: str,
-    level_change: str,
 ) -> str {
     let st = stage_res.state
     let loc = spec.export_locale
@@ -6668,21 +6620,11 @@ fn build_stage_build_doc_full_with_variants_and_tree(
         spec, stage_res, loc, gem_db, zh_dict, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
 
-    let play = stage_play_notes(st, loc == .ZhTw, false, has_bm)
-    let tips = Vec.new<str>()
-    for tip in [play, measured_guide(stage_res, spec.build_id == "maa_sword", loc == .ZhTw, gem_db), linked_attack_notes(st, loc, gem_db, zh_dict), offhand_guide(st, item_db_opt, loc == .ZhTw), level_change.clone(), campaign_augment_note(st, stage_spec, loc, zh_dict)] {
-        if !tip.is_empty() { tips.push(tip.clone()) }
-    }
-    let tip = std.text.join(tips, if loc == .ZhTw { "。" } else { ". " })
-    let guidance = if tip.is_empty() { desc }
-        else if !desc.contains("{注意：}") && !desc.contains("{Caution:}") {
-            if loc == .ZhTw { "${desc}\n<orange>{注意：}${tip}" } else { "${desc}\n<orange>{Caution:} ${tip}" }
-        } else if loc == .ZhTw { "${desc}｜${tip}" } else { "${desc} | ${tip}" }
     let doc = sebbuild.poe_export_core.BuildStageDoc {
         name: title,
         author: author,
         link: pob_link.clone(),
-        description: guidance,
+        description: desc,
         ascendancy: asc_id,
         passives: passives,
         skills: skills,
@@ -6738,7 +6680,7 @@ pub fn build_stage_build_doc_with_ids(
         .None,
         .None,
         Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
-        pob_link, "",
+        pob_link,
     )
 }
 
@@ -7941,7 +7883,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
             if !guide.is_empty() { extra.push(guide) }
         }
         let bm = state_has_blood_magic(sr.state, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
-        let silas = silas_warning(sr.state, false, sebbuild.poe_export_core.ZhTwDict.empty(), raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
+        let silas = silas_warning(false, sr.state, false, sebbuild.poe_export_core.ZhTwDict.empty(), raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
         if !silas.is_empty() { extra.push(silas) }
         let play = stage_play_notes(sr.state, false, true, bm)
         if !play.is_empty() { extra.push(play) }
@@ -9095,25 +9037,11 @@ pub fn export_unified_build(
     }
     write_file_atomic(links_path, serialize_links_json(links.view_of()))?
 
-    // Only planner transitions can use live measurements. XML and its share
-    // code must stay identical when re-exported after verification.
-    let measured = Map.new<i32, (f64, f64)>()
-    for i in 0u64..pob_stage_nums.len() {
-        if pob_stage_statuses[i] == "verified" {
-            measured.insert(pob_stage_nums[i], (pob_ehp_ws1[i], pob_ehp_ws2[i]))
-        }
-    }
     // 5. Write stage `.build` JSON files in ascending stage_num order
     let build_files = Vec.new<str>()
     let exported_stage_nums = Vec.new<i32>()
     for si in 0u64..sorted_results.stages.len() {
         let sr = sorted_results.stages[si]
-        let change = if si > 0u64 {
-            let prev = sorted_results.stages[si - 1u64]
-            let old = measured.lookup(prev.stage_num)
-            let now = measured.lookup(sr.stage_num)
-            stage_change_guide_with_ehp(prev, sr, spec.export_locale == .ZhTw, old, now)
-        } else { "" }
         let st_spec = find_stage_spec_for_res(spec, sr)
         let doc_json = build_stage_build_doc_full_with_variants_and_tree(
             spec,
@@ -9128,7 +9056,7 @@ pub fn export_unified_build(
             geom_opt,
             td_opt,
             pale_sovereign_affinities,
-            pob_link, change,
+            pob_link,
         )
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?

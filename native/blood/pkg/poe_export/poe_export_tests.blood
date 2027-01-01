@@ -1862,9 +1862,9 @@ test "W16B-02: triggered-only skills excluded from manual rotation opener text" 
         assert boss_en_line.contains("Worldcutter")
         assert !boss_en_line.contains("Blades of the Blackguard")
         assert !boss_en_line.contains("Blade Conduit")
-        assert desc_en.contains("Triggers automatically:")
-        assert desc_en.contains("Blades of the Blackguard")
-        assert desc_en.contains("Blade Conduit")
+        assert !desc_en.contains("Triggers automatically:")
+        assert !desc_en.contains("Blades of the Blackguard")
+        assert !desc_en.contains("Blade Conduit")
         assert count_lines(desc_en) <= 8u64
 
         let desc_zh = state_derived_description(spec_zh, sr, .ZhTw, gem_db, zh_dict)
@@ -1872,7 +1872,7 @@ test "W16B-02: triggered-only skills excluded from manual rotation opener text" 
         let boss_zh_end = find_substr(desc_zh, "\n", boss_zh_start) ?? desc_zh.len()
         let boss_zh_line = desc_zh[boss_zh_start..boss_zh_end]
         assert !boss_zh_line.contains("烏旗守衛之刃")
-        assert desc_zh.contains("自動觸發，無需手動施放：")
+        assert !desc_zh.contains("自動觸發，無需手動施放：")
         assert count_lines(desc_zh) <= 8u64
     }
 }
@@ -2080,8 +2080,8 @@ test "W17B-02: granted skill source/slot, persistent buffs exclusion, Frenzy rot
         assert !boss_line.contains("Herald of Chayula")
         assert !boss_line.contains("Defiance Banner")
         assert !desc_en.contains("{Buffs (persistent):}")
-        assert desc_en.contains("Into the Breach")
-        assert desc_en.contains("Defiance Banner (at 100 Glory)")
+        assert !desc_en.contains("Into the Breach")
+        assert !desc_en.contains("Defiance Banner (at 100 Glory)")
         assert count_lines(desc_en) <= 8u64
 
         // Frenzy Charge opener: Eviscerate + Rending Dash (EN + zh-TW)
@@ -2329,10 +2329,10 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
         assert split_xml.contains("Time-Lost Emerald\nItem Level: 53\n")
         assert !split_xml.contains("Item Level: 80\n")
 
-        // 6. Localized EN & zh_TW caveats for Atziri's Impatience and Dauntless (with 4 cautions total)
+        // 6. Localized EN & zh_TW caveats for Atziri's Impatience and Dauntless (prioritise the two self-damage hazards)
         let cav_en = state_derived_description(ch_spec, lin_sr, .En, gem_db, zh_dict)
         assert cav_en.contains("Atziri's Impatience: loses 25% max Life/Mana/ES on use")
-        assert cav_en.contains("Dauntless: stand still 1.5s before using")
+        assert cav_en.contains("Corrupted Blood") && !cav_en.contains("Dauntless:")
         assert count_lines(cav_en) <= 8u64
 
         let cav_zh = state_derived_description(maa_spec, lin_sr, .ZhTw, gem_db, zh_dict)
@@ -2340,7 +2340,7 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
         let cz_e = find_substr(cav_zh, "\n", cz_s) ?? cav_zh.len()
         let cz_line = cav_zh[cz_s + "{注意：}".len()..cz_e]
         assert cz_line.contains("阿茲里的不耐施放時損失 25% 最大生命、魔力與能量護盾")
-        assert cz_line.contains("無畏需靜止 1.5 秒後才能使用")
+        assert cz_line.contains("腐化之血") && !cz_line.contains("無畏")
         assert !has_ascii_letter(cz_line)
         assert count_lines(cav_zh) <= 8u64
     }
@@ -2559,7 +2559,7 @@ test "W19B-02: Round-15 default attack mirroring/IDs, dual-wield Parry, Set I/II
         assert ev_clr_line.contains("Eviscerate (needs Frenzy)")
         assert !ev_en.contains("{Buffs (persistent):}")
         assert ev_en.contains("Combat Frenzy") && ev_en.contains("Freeze/Electrocute/Pin")
-        assert ev_en.contains("Eviscerate needs a Frenzy Charge first")
+        assert !ev_en.contains("Eviscerate needs a Frenzy Charge first")
         assert count_lines(ev_en) <= 8u64
 
         // 6. Guide explicitly identifies Boss (Set II) vs Clear (Set I) and mirrored swap weapons
@@ -2873,18 +2873,18 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
         let cav2_zh = state_derived_description(ch_spec, cav2_sr, .ZhTw, gem_db, zh_dict)
         assert cav2_en.contains("Overabundance III")
         assert cav2_en.contains("random Curse")
-        assert cav2_en.contains("Stoicism I")
-        assert cav2_en.contains("Stoicism II")
-        assert cav2_en.contains("Dodge Roll")
-        assert cav2_en.contains("Travel Skill")
+        assert !cav2_en.contains("Stoicism I")
+        assert !cav2_en.contains("Stoicism II")
+        assert !cav2_en.contains("Dodge Roll")
+        assert !cav2_en.contains("Travel Skill")
         assert cav2_zh.contains("過剩 III")
         assert cav2_zh.contains("隨機詛咒")
-        assert cav2_zh.contains("無視詛咒上限")
-        assert cav2_zh.contains("堅忍 I")
-        assert cav2_zh.contains("堅忍 II")
-        assert cav2_zh.contains("閃避翻滾")
-        assert cav2_zh.contains("位移技能")
-        assert cav2_zh.contains("重置傷害加成")
+        assert !cav2_zh.contains("無視詛咒上限")
+        assert !cav2_zh.contains("堅忍 I")
+        assert !cav2_zh.contains("堅忍 II")
+        assert !cav2_zh.contains("閃避翻滾")
+        assert !cav2_zh.contains("位移技能")
+        assert !cav2_zh.contains("重置傷害加成")
         assert count_lines(cav2_en) <= 8u64
         assert count_lines(cav2_zh) <= 8u64
     }
@@ -3151,24 +3151,8 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
         let ban_en = state_derived_description_with_items(maa_spec, ban_sr, .En, gem_db, zh_dict, item_db_opt)
         let ban_zh = state_derived_description_with_items(maa_spec, ban_sr, .ZhTw, gem_db, zh_dict, item_db_opt)
         assert !ban_en.contains("{Buffs (persistent):}")
-        let .Some(en_ban_s) = find_substr(ban_en, "Build Glory with attack hits on the banner's equipped set, place the banner and stay in its aura:", 0u64) else { assert false; return () }
-        let en_ban_e = find_substr(ban_en, "\n", en_ban_s) ?? ban_en.len()
-        let en_ban_line = ban_en[en_ban_s..en_ban_e]
-        assert !en_ban_line.contains("Herald of Chayula")
-        assert en_ban_line.contains("War Banner")
-        assert en_ban_line.contains("Defiance Banner")
-        assert en_ban_line.contains("Dread Banner")
-        assert ban_en.contains("Caution:")
+        assert !ban_en.contains("Build Glory with attack hits") && !ban_zh.contains("累積榮耀後插旗")
         assert count_lines(ban_en) <= 8u64
-
-        assert !ban_zh.contains("{常駐光環：}")
-        let .Some(zh_ban_s) = find_substr(ban_zh, "攻擊擊中累積榮耀後插旗，留在光環內：", 0u64) else { assert false; return () }
-        let zh_ban_e = find_substr(ban_zh, "\n", zh_ban_s) ?? ban_zh.len()
-        let zh_ban_line = ban_zh[zh_ban_s..zh_ban_e]
-        assert zh_ban_line.contains(loc_skill_name("War Banner", .ZhTw, gem_db, zh_dict))
-        assert zh_ban_line.contains(loc_skill_name("Defiance Banner", .ZhTw, gem_db, zh_dict))
-        assert zh_ban_line.contains(loc_skill_name("Dread Banner", .ZhTw, gem_db, zh_dict))
-        assert ban_zh.contains("注意：")
         assert count_lines(ban_zh) <= 8u64
     }
 }
@@ -4319,15 +4303,15 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
         let tb_en_e = find_substr(trig_en, "\n", tb_en_s) ?? trig_en.len()
         let tb_en_line = trig_en[tb_en_s..tb_en_e]
         assert !tb_en_line.contains("Despair")
-        assert trig_en.contains("Triggers automatically:")
-        assert trig_en.contains("Despair")
+        assert !trig_en.contains("Triggers automatically:")
+        assert !trig_en.contains("Despair")
 
         let trig_zh = state_derived_description(maa_spec, meta_sr, .ZhTw, gem_db, zh_dict)
         let .Some(tb_zh_s) = find_substr(trig_zh, "{打王：}", 0u64) else { assert false; return () }
         let tb_zh_e = find_substr(trig_zh, "\n", tb_zh_s) ?? trig_zh.len()
         let tb_zh_line = trig_zh[tb_zh_s..tb_zh_e]
         assert !tb_zh_line.contains("絕望")
-        assert trig_zh.contains("自動觸發，無需手動施放：")
+        assert !trig_zh.contains("自動觸發，無需手動施放：")
 
         let man_sr = make_stub_stage_result(9i32, "Late", .Late)
         man_sr.state.skills = [
@@ -4375,7 +4359,7 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
         assert caut_zh.contains("風切突刺")
         assert caut_zh.contains("剔骨")
         assert caut_zh.contains("賽拉斯的饑渴")
-        assert caut_zh.contains("戰鬥狂怒")
+        assert !caut_zh.contains("戰鬥狂怒")
         assert caut_zh.contains("狂戰")
         assert !caut_zh.contains("撕裂衝刺")
         assert !caut_zh.contains("剜心")
@@ -4811,10 +4795,10 @@ test "W29A-06: R25 Ferocity/Eviscerate, Meginord Skewer, Daresso Banner 50 Glory
         let dp_zh = state_derived_description(maa_spec, ban_dp_sr, .ZhTw, gem_db, zh_dict)
         let wb_zh_nm = loc_skill_name("War Banner", .ZhTw, gem_db, zh_dict)
         let db_zh_nm = loc_skill_name("Defiance Banner", .ZhTw, gem_db, zh_dict)
-        assert dp_en.contains("War Banner (at 50 Glory)")
-        assert dp_en.contains("Defiance Banner (at 100 Glory)")
-        assert dp_zh.contains("${wb_zh_nm}（達 50 榮耀）")
-        assert dp_zh.contains("${db_zh_nm}（滿 100 榮耀）")
+        assert !dp_en.contains("War Banner (at 50 Glory)")
+        assert !dp_en.contains("Defiance Banner (at 100 Glory)")
+        assert !dp_zh.contains("${wb_zh_nm}（達 50 榮耀）")
+        assert !dp_zh.contains("${db_zh_nm}（滿 100 榮耀）")
 
         // 4. R25 Chayula 1 #2: Herald of Chayula enabled on Boss WS includes Dreamer's Wrath (EN & zh_TW), WS1-only omits it
         let hc_boss_sr = make_stub_stage_result(10i32, "Chase", .Chase)
@@ -5197,13 +5181,14 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
             sebbuild.poe_types.EquippedSkill { name: "Slicing Winds", role: "utility", weapon_sets_mask: 4u8, enabled: true },
             sebbuild.poe_types.EquippedSkill { name: "Blood of the Arena", role: "spirit", weapon_sets_mask: 5u8, enabled: true },
         ]
+        sr.state.primary_boss_skill = "Eviscerate"
         let en = state_derived_description(spec, sr, .En, db, zh)
         assert en.contains("WS3 Engage") && en.contains("1,000 Life") && en.contains("10s base cooldown")
-        assert en.contains("100 Glory from attack hits") && en.contains("Slicing Winds consumes all Frenzy Charges")
+        assert !en.contains("100 Glory from attack hits") && en.contains("Slicing Winds consumes all Frenzy Charges")
         assert !en.contains("Blood Rage ->") && !en.contains("Sandblast ->")
         assert en.contains("Sets I and III")
         let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
-        assert tw.contains("套裝 III 無畏突刺") && tw.contains("50 榮耀") && tw.contains("100 榮耀")
+        assert tw.contains("套裝 III 無畏突刺") && tw.contains("50 榮耀") && !tw.contains("100 榮耀")
         assert !tw.contains("鮮血狂怒 →") && !tw.contains("沙暴衝擊 →")
         sr.state.skills[1u64].supports = ["Hit and Run"]
         let moved = eviscerate_swap_guide(sr.state, false)
@@ -5213,10 +5198,10 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
         sr.state.skills[1u64].supports = []
         sr.state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Rending Dash", role: "travel", weapon_sets_mask: 3u8, enabled: true })
         let packs = state_derived_description(spec, sr, .En, db, zh)
-        assert packs.contains("Stay on set") && packs.contains("Dash is unavailable") && packs.contains("Hit with WS3 Engage")
+        assert packs.contains("Stay on set") && packs.contains("retry when ready") && packs.contains("Hit with WS3 Engage")
         assert !packs.contains("{Buffs:}")
-        assert packs.contains("return to (Set I) Eviscerate") && packs.contains("swap back to (Set II) Eviscerate")
-        assert packs.contains("Dash again") && !packs.contains("weaken the target")
+        assert !packs.contains("return to (Set I) Eviscerate") && packs.contains("swap back to (Set II) Eviscerate")
+        assert !packs.contains("Dash again") && !packs.contains("weaken the target")
         sr.state.skills[6u64].supports = ["Atziri's Impatience"]
         assert stage_play_notes(sr.state, false, true, false).contains("25% of maximum Life")
         assert stage_play_notes(sr.state, true, false, false).contains("先恢復再重試")
