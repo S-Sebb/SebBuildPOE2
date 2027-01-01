@@ -8891,6 +8891,11 @@ priv fn build_defense_extras_for_ws(
             continue
         }
         match it.name {
+            // uniques_1.0.json:4714-4729. All fire hit damage shifts to
+            // physical before mitigation in both bare and combat EHP.
+            "The Rat Cage" => {
+                if it.rarity == .Unique && it.slot == .Body { ex.conv[5u64] = 1.0 }
+            },
             "The Brass Dome" => ex.has_brass_dome = true,
             "Doryani's Prototype" => ex.has_doryanis_prototype = true,
             "Xoph's Blood" => {

@@ -487,6 +487,9 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let t_cold = 0.0
     let t_light = 0.0
     let t_chaos = 0.0
+    // PoB2 dev CalcDefence.lua:2379-2400,2516-2561. Armour acts on the
+    // combined hit of each destination type after all damage shifts.
+    let shifted: [f64; 5] = [0.0, 0.0, 0.0, 0.0, 0.0]
     for st in 0u64..5u64 {
         let amt_in = in_by_type[st]
         if amt_in <= 0.0 {
@@ -510,33 +513,36 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             if frac <= 0.0 {
                 continue
             }
-            let amt = amt_in * frac
-            if amt <= 0.0 {
-                continue
-            }
-            if dt == 0u64 {
-                let ar_p = pob_armour_reduction(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap, inc_cm)
-                let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
-                // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
-                t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
-                let taken_p = amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_eff
-                t_phys = t_phys + taken_p
-            } else if dt == 1u64 {
-                let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
-                let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_other_eff
-                t_fire = t_fire + taken_f
-            } else if dt == 2u64 {
-                let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
-                let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_other_eff
-                t_cold = t_cold + taken_c
-            } else if dt == 3u64 {
-                let ar_l = pob_armour_reduction(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
-                let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_eff
-                t_light = t_light + taken_l
-            } else {
-                let ar_ch = pob_armour_reduction(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
-                t_chaos = t_chaos + amt * (1.0 - ar_ch) * ch_m * chaos_ti_m * unlk_other_eff
-            }
+            shifted[dt] = shifted[dt] + amt_in * frac
+        }
+    }
+    for dt in 0u64..5u64 {
+        let amt = shifted[dt]
+        if amt <= 0.0 {
+            continue
+        }
+        if dt == 0u64 {
+            let ar_p = pob_armour_reduction(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap, inc_cm)
+            let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
+            // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
+            t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
+            let taken_p = amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_eff
+            t_phys = t_phys + taken_p
+        } else if dt == 1u64 {
+            let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_other_eff
+            t_fire = t_fire + taken_f
+        } else if dt == 2u64 {
+            let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_other_eff
+            t_cold = t_cold + taken_c
+        } else if dt == 3u64 {
+            let ar_l = pob_armour_reduction(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_eff
+            t_light = t_light + taken_l
+        } else {
+            let ar_ch = pob_armour_reduction(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
+            t_chaos = t_chaos + amt * (1.0 - ar_ch) * ch_m * chaos_ti_m * unlk_other_eff
         }
     }
 

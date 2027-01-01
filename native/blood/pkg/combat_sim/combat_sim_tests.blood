@@ -1989,6 +1989,15 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     let exp_sh = (3000.0 / (nc_sh + ch_sh)) * 4246.0
     assert std.f64.abs(ehp_sh - exp_sh) < 1e-10
 
+    // Splitting equal physical and fire hits equally in both directions
+    // preserves each total. Armour must see one combined physical hit.
+    let split = base_pob2_ehp_input()
+    split.effective_armour_for_phys = 3000.0
+    let combined = run_pob2_ehp_zero_alloc(split)
+    split.conv[1u64] = 0.5
+    split.conv[5u64] = 0.5
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(split) - combined) < 1e-10
+
     // 9. Lead the Crusade (1 / 0.85) + ev_cap_pct clamping + Sacrifice of Flesh
     let e_ltc = base_pob2_ehp_input()
     e_ltc.evade_chance = 0.90

@@ -51,6 +51,9 @@ pub fn ascii_lower_str(s: str) -> str {
 
 pub fn is_hidden_datamine_line(line: str) -> bool {
     let low = ascii_lower_str(line.trim())
+    // Older Assassin Garb overrides include the adjacent base name. PoB
+    // reparses it as the equipped base (Body_Armours.txt:3633-3649).
+    low == "garment" || low == "runeforged garment" || low == "runemastered garment" ||
     low.contains("(hidden)") ||
         low.contains("replace damage hit effect index") ||
         low.contains("local weapon implicit hidden") ||

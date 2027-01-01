@@ -2688,6 +2688,16 @@ test "R27 Set II split default attack leads the boss SkillSet" {
     assert xml.contains("name=\"resistancePenalty\" number=\"-40\"")
 }
 
+test "Assassin Garb keeps its own base when replaying a stale Garment implicit" {
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Rare, name: "Late Assassin Garb", base_name: "Assassin Garb",
+        implicit_lines_override: ["Garment"], corrupted_implicit_lines: ["+10 to Strength"],
+    }
+    let xml = format_unified_pob_item_simple(item)
+    assert xml.contains("Assassin Garb") && xml.contains("Implicits: 1\n+10 to Strength")
+    assert !xml.contains("Garment")
+}
+
 test "Secured Wraps drops hidden adjacent base rows before counting XML and tooltip implicits" {
     let leaked = "Fists of Stone Has +3 to Evasion Rating per 2 player levels local level requirement override [1] Runeforged Fists of Stone"
     let item = sebbuild.poe_types.LiteralItem {

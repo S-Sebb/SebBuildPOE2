@@ -140,6 +140,15 @@ test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.
     // bases_1.0.json:42626-42642. The next scaling base is not a glove implicit.
     let wraps = get_base_def(cat, "Secured Wraps") ?? default_base_def("", "", 0i32)
     assert wraps.base_evasion == 94.0 && wraps.base_es == 29.0 && wraps.implicit_lines.is_empty()
+    for name in ["Assassin Garb", "Runeforged Assassin Garb", "Runemastered Assassin Garb"] {
+        let garb = get_base_def(cat, name) ?? default_base_def("", "", 0i32)
+        assert garb.req_lv == 73i32
+        if name == "Runemastered Assassin Garb" {
+            assert garb.implicit_lines.len() == 1u64 && garb.implicit_lines[0u64] == "5% increased Movement Speed"
+        } else {
+            assert garb.implicit_lines.is_empty()
+        }
+    }
     assert cat.unsupported_bases.contains_str("Enriched Bloodstone Amulet")
     assert cat.banned_uniques.contains_str("Loreweave")
 

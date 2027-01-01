@@ -1,5 +1,30 @@
 namespace sebbuild.poe_sim
 
+test "The Rat Cage shifts fire hits to physical for both weapon sets and EHP modes" {
+    let state = mk_test_state_w14b(95i32)
+    let stats = mk_test_ws_stats_w14b()
+    stats.res = [0.0, 75.0, 75.0, 75.0, 66.0]
+    stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, 135.0)
+    stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_COLD_RES, 135.0)
+    stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 135.0)
+    stats.max_res = [0.0, 75.0, 75.0, 75.0, 75.0]
+    let flags = TreeExtraFlags.empty()
+    let mods = sebbuild.poe_uniques.DefenseModAccum.new()
+    let baseline = build_defense_extras_for_ws(state, 1u8, stats, flags, mods, TimelineRunFlags {}, false, true)
+    let normal = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(stats, 82i32, false, baseline, false)
+    state.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Unique, name: "The Rat Cage", base_name: "Scout's Vest",
+        unique_lines: ["100% of Fire Damage from Hits taken as Physical Damage"],
+    }]
+    for ws in [1u8, 2u8] {
+        for bare in [true, false] {
+            let ex = build_defense_extras_for_ws(state, ws, stats, flags, mods, TimelineRunFlags {}, ws == 2u8, bare)
+            assert ex.conv[5u64] == 1.0 && ex.conv[1u64] == 0.0
+            assert sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(stats, 82i32, false, ex, false) < normal
+        }
+    }
+}
+
 test "shield rolls reach only their own weapon set and override template defaults" { provide { std.sys.Host } {
     let world = load_world_context("../..")?
     let state = mk_test_state_w14b(85i32)

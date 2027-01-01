@@ -1316,6 +1316,9 @@ priv fn parse_armour_bases_from_text(text: str, cls_name: str) -> Vec<sebbuild.p
                 if ln_k == "Show Crafting" || ln_k == "Close" || ln_k == "Ulaman"
                     || ln_k == "Amanamu" || ln_k == "Kurgal" || ln_k == "Featherweight Boots"
                     || ln_k == "Golden Visage" || ln_k == "Golden Bracers" || ln_k == "Golden Greaves"
+                    // Body_Armours.txt:3648,6217,8169. Ward-only and undefended bases
+                    // lack the header that otherwise terminates the preceding implicit.
+                    || ln_k == "Garment" || ln_k == "Runeforged Garment" || ln_k == "Runemastered Garment"
                     // Gloves.txt:2372-2414. These scaling bases lack a fixed defence header.
                     || ln_k == "Fists of Stone" || ln_k == "Runeforged Fists of Stone"
                     || std.text.starts_with(ln_k, "Vaal Orb Corrupted Enchantment")
