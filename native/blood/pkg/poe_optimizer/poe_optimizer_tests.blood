@@ -5910,3 +5910,15 @@ test "defense repair skips hidden glove bases but retains ordinary variants" {
         assert chosen != hidden && !db.hidden_base(chosen)
     }
 }
+
+test "a measured winner cannot supply its own only damage comparison" {
+    let r = make_test_stage_result(9i32, "Late", 100.0)
+    let b = sebbuild.poe_types.DamageBenchmark {}
+    assert !independent_reference(b, [], "winner").accepts(r.sim)
+    b.observe(r.sim)
+    assert !independent_reference(b, ["winner"], "winner").accepts(r.sim)
+    assert independent_reference(b, ["rival"], "winner").accepts(r.sim)
+    b.observe(r.sim)
+    let both = independent_reference(b, ["winner", "rival"], "winner")
+    assert both.samples == 2i32 && both.accepts(r.sim)
+}
