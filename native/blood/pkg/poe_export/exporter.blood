@@ -7495,11 +7495,10 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
         if sr.sim.item_rarity_pct >= 1.0 {
             extra.push("IIR ${fmt_f64_commas(sr.sim.item_rarity_pct)}%")
         }
-        let ehp_est: f64 = if sr.pob_ehp_ws1 > 0.0 && sr.pob_ehp_ws2 > 0.0 {
-            if sr.pob_ehp_ws1 < sr.pob_ehp_ws2 { sr.pob_ehp_ws1 } else { sr.pob_ehp_ws2 }
-        } else {
-            sr.sim.sim_ehp_min
-        }
+        // Notes describe the same simulator snapshot as the three DPS values.
+        // Live PoB measures this XML afterwards and belongs in the verification
+        // report. Reading it back here would change the XML and its share code.
+        let ehp_est = sr.sim.sim_ehp_min
         let suffix = if extra.len() > 0u64 { " | ${std.text.join(extra, " | ")}" } else { "" }
         note_lines.push("- ${stage_spec.name} (Lv${i32_to_str(stage_spec.char_lv)}): Boss ${fmt_f64_commas(sr.sim.boss_dps)} DPS | Clear ${fmt_f64_commas(sr.sim.clear_dps)} DPS | Expedition ${fmt_f64_commas(sr.sim.exp_clear_dps)} DPS | Est EHP ${fmt_f64_commas(ehp_est)} | Skills: ${std.text.join(eq_names, ", ")}${suffix}")
     }

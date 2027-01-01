@@ -2711,6 +2711,9 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
                 supports: [], enabled: true, weapon_sets_mask: 1u8, role: "clear",
             },
         ]
+        ws2_sr.sim.sim_ehp_min = 8234.117
+        ws2_sr.pob_ehp_ws1 = 0.0
+        ws2_sr.pob_ehp_ws2 = 0.0
         let ws2_res = sebbuild.poe_types.UnifiedBuildResults {
             schema_version: "unified_wave2_v2",
             build_id: "chayula_dagger",
@@ -2724,6 +2727,16 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
             ch_spec, ws2_res, raw_tree, gem_db, .None, sup_ids, Map.new<i32, TreeChoiceNodeInfo>(), .Some(geom.clone()), td_opt, .None,
         ) else { assert false; return () }
         assert ws2_xml.contains("useSecondWeaponSet=\"true\"")
+
+        assert ws2_xml.contains("Est EHP 8,234")
+        let verified = ws2_res.clone()
+        verified.stages[0u64].pob_ehp_ws1 = 8419.12
+        verified.stages[0u64].pob_ehp_ws2 = 8500.0
+        verified.stages[0u64].pob_ehp_status = "verified"
+        let .Ok(reexported) = build_unified_pob2_xml_full_checked_with_variants_and_jewels(
+            ch_spec, verified, raw_tree, gem_db, .None, sup_ids, Map.new<i32, TreeChoiceNodeInfo>(), .Some(geom.clone()), td_opt, .None,
+        ) else { assert false; return () }
+        assert reexported == ws2_xml
 
         let both_sr = make_stub_stage_result(10i32, "Chase", .Chase)
         both_sr.state.ws2_nodes = [32805i32]
