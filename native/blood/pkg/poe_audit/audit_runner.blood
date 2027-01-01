@@ -1899,6 +1899,14 @@ fn resolve_skill_name_from_meta_id(
     stage_skills: [sebbuild.poe_types.EquippedSkill],
 ) -> str {
     let stripped = strip_xml_skill_prefix(meta_id)
+    // The gem database indexes one ID per name. Weapon-specific default
+    // attacks share a name (Dagger_Stab.txt:59-61, Sword_Slash.txt:36-42).
+    match stripped {
+        "PlayerDefaultDagger" | "PlayerDefaultDaggerDagger" => return "Dagger Stab",
+        "PlayerDefault1HSword" | "PlayerDefaultSwordShield"
+        | "PlayerDefaultSwordSword" | "PlayerDefault2HSword" => return "Sword Slash",
+        _ => (),
+    }
     let skey = sebbuild.poe_types.norm_key(stripped)
     // Match against stage's equipped skill names first (handles exact punctuation/spaces).
     for eq in stage_skills {
