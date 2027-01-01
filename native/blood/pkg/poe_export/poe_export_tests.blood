@@ -2212,10 +2212,10 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
         let bota_boss_line = bota_en[bota_boss_s..bota_boss_e]
         assert bota_boss_line.contains("Worldcutter")
         assert !bota_boss_line.contains("Blood of the Arena")
-        assert bota_en.contains("Blood of the Arena (Set II only)")
+        assert bota_en.contains("Blood of the Arena") && !bota_en.contains("Set II only")
 
         let bota_zh = state_derived_description(maa_spec, bota_sr, .ZhTw, gem_db, zh_dict)
-        assert bota_zh.contains("競技場之血（僅套裝 II）")
+        assert bota_zh.contains("競技場之血") && !bota_zh.contains("僅套裝 II")
 
         // 2. Act 1/2 boss skill on WS1 (in2 == false) chosen over Dagger Stab fallback
         let act1_sr = make_stub_stage_result(1i32, "Act 1", .Campaign)
@@ -2562,15 +2562,15 @@ test "W19B-02: Round-15 default attack mirroring/IDs, dual-wield Parry, Set I/II
         assert !ev_en.contains("Eviscerate needs a Frenzy Charge first")
         assert count_lines(ev_en) <= 8u64
 
-        // 6. Guide explicitly identifies Boss (Set II) vs Clear (Set I) and mirrored swap weapons
+        // 6. Guide explicitly identifies Boss (Set II) vs Clear (Set I) without duplicating mirrored gear
         let mir_en = state_derived_description(ch_spec, mir_sr, .En, gem_db, zh_dict)
         let mir_zh = state_derived_description(maa_spec, mir_sr, .ZhTw, gem_db, zh_dict)
         assert mir_en.contains("{Clear:} (Set I) ")
         assert mir_en.contains("{Boss:} (Set II) ")
-        assert mir_en.contains("Set II mirrors Set I weapon")
+        assert !mir_en.contains("Set II mirrors Set I weapon")
         assert mir_zh.contains("{清怪：}（套裝 I）")
         assert mir_zh.contains("{打王：}（套裝 II）")
-        assert mir_zh.contains("套裝 II 共用套裝 I 武器")
+        assert !mir_zh.contains("套裝 II 共用套裝 I 武器")
 
         // 7. Manifold Master (50042) preserves free Weapon Mastery nodes in XML & .build guides
         let mm_sr = make_stub_stage_result(10i32, "Chase", .Chase)
@@ -4365,7 +4365,7 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
         assert !caut_zh.contains("剜心")
         assert !caut_zh.contains("西拉斯的飢渴")
 
-        // 4. R23 Code 4 #4: Mirror note handles explicit Offhand2 accurately
+        // 4. R23 Code 4 #4: Keep mirrored equipment out of skill assignments
         let oh2_sr = make_stub_stage_result(9i32, "Late", .Late)
         oh2_sr.state.items = [
             sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Bastard Sword" },
@@ -4377,10 +4377,10 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
             sebbuild.poe_types.EquippedSkill { name: "Worldcutter", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 2u8, role: "boss" },
         ]
         let oh2_en = state_derived_description(ch_spec, oh2_sr, .En, gem_db, zh_dict)
-        assert oh2_en.contains("Set II mirrors Set I main-hand weapon; uses Set II offhand")
+        assert !oh2_en.contains("Set II mirrors Set I main-hand weapon; uses Set II offhand")
         assert !oh2_en.contains("weapon/shield")
         let oh2_zh = state_derived_description(maa_spec, oh2_sr, .ZhTw, gem_db, zh_dict)
-        assert oh2_zh.contains("套裝 II 共用套裝 I 主手武器，使用套裝 II 副手")
+        assert !oh2_zh.contains("套裝 II 共用套裝 I 主手武器，使用套裝 II 副手")
         assert !oh2_zh.contains("武器與副手")
 
         let no_oh2_sr = make_stub_stage_result(9i32, "Late", .Late)
@@ -4390,9 +4390,9 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
         ]
         no_oh2_sr.state.skills = oh2_sr.state.skills.clone()
         let no_oh2_en = state_derived_description(ch_spec, no_oh2_sr, .En, gem_db, zh_dict)
-        assert no_oh2_en.contains("Set II mirrors Set I weapon/shield")
+        assert !no_oh2_en.contains("Set II mirrors Set I weapon/shield")
         let no_oh2_zh = state_derived_description(maa_spec, no_oh2_sr, .ZhTw, gem_db, zh_dict)
-        assert no_oh2_zh.contains("套裝 II 共用套裝 I 武器與副手")
+        assert !no_oh2_zh.contains("套裝 II 共用套裝 I 武器與副手")
 
         let w2_only_sr = make_stub_stage_result(9i32, "Late", .Late)
         w2_only_sr.state.items = [
@@ -5182,12 +5182,31 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
             sebbuild.poe_types.EquippedSkill { name: "Blood of the Arena", role: "spirit", weapon_sets_mask: 5u8, enabled: true },
         ]
         sr.state.primary_boss_skill = "Eviscerate"
+        sr.respec_from_prev = 10i32
+        sr.state.items[0u64].augments = ["Greater Stone Rune"]
+        sr.state.items[1u64].augments = ["Greater Stone Rune"]
+        sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Main Sword", base_name: "Bastard Sword" })
+        for locale in [sebbuild.poe_types.ExportLocale.En, .ZhTw] {
+            let slots = build_stage_inventory_slots_with_items(sr.state.items.view_of(), find_stage_spec_for_res(spec, sr), .None, locale, zh, true)
+            let found = false
+            for sl in slots {
+                if sl.inventory_id == "Weapon1" {
+                    assert std.text.split(sl.additional_text, zh.loc_unique("Greentusk", locale)).len() == 3u64
+                    assert std.text.split(sl.additional_text, zh.loc_rune("Greater Stone Rune", locale)).len() == 3u64
+                    found = true
+                }
+                if sl.inventory_id == "Weapon2" { assert !sl.additional_text.contains("III") }
+            }
+            assert found
+        }
         let en = state_derived_description(spec, sr, .En, db, zh)
+        assert !en.contains("Greentusk") && !en.contains("Greater Stone Rune") && !en.contains("Bastard Sword")
         assert en.contains("WS3 Engage") && en.contains("1,000 Life") && en.contains("10s base cooldown")
         assert !en.contains("100 Glory from attack hits") && en.contains("Slicing Winds consumes all Frenzy Charges")
         assert !en.contains("Blood Rage ->") && !en.contains("Sandblast ->")
-        assert en.contains("Sets I and III")
+        assert en.contains("{Set III:} Engage") && !en.contains("Sets I and III")
         let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
+        assert !tw.contains("綠獠牙") && !tw.contains("高階岩石符文") && !tw.contains("套裝 I、III")
         assert tw.contains("套裝 III 無畏突刺") && tw.contains("50 榮耀") && !tw.contains("100 榮耀")
         assert !tw.contains("鮮血狂怒 →") && !tw.contains("沙暴衝擊 →")
         sr.state.skills[1u64].supports = ["Hit and Run"]
