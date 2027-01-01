@@ -3086,7 +3086,7 @@ test "W30B-02 #6: Mana Flask and Life Flask reduced charges used stay strictly i
     assert approx(o_combo.stats.get(EX_LIFE_FLASK_BOSS_S), ((75.0 / 9.0) * 920.0 * 1.3) / 48.0, 1e-9)
 }
 
-test "W30B-02 #7: Altered Brain Chemistry (48974) applies +10% Mana Recovery Rate with usable Mana Flask" {
+test "W30B-02 #7: Altered Brain Chemistry (48974) requires actual use, not an equipped Mana Flask" {
     let td: [sebbuild.poe_types.StatDelta; 2] = [
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLAT, val: 936.0 },
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S, val: 10.0 },
@@ -3097,12 +3097,12 @@ test "W30B-02 #7: Altered Brain Chemistry (48974) applies +10% Mana Recovery Rat
     assert approx(o_no_mf.stats.get(EX_MANA_REC_MULT), 1.0, 1e-9)
     assert approx(o_no_mf.stats.get(EX_MANA_REGEN_OUT_S), 40.0, 1e-9)
 
-    // Usable Mana Flask & !bare_pob -> +10% Mana Recovery Rate (44/s)
+    // Equipping a usable flask leaves the no-press baseline unchanged.
     let mf = mk_item(.ManaFlask1, .Magic, "Ult Mana", "Ultimate Mana Flask")
     let st_mf = mk_state("Witch", 1i32, 1i32, [], [], [mf])
     let o_mf = resolve_ws_stats(st_mf, 1u8, td, [], [], [])
-    assert approx(o_mf.stats.get(EX_MANA_REC_MULT), 1.1, 1e-9)
-    assert approx(o_mf.stats.get(EX_MANA_REGEN_OUT_S), 44.0, 1e-9)
+    assert approx(o_mf.stats.get(EX_MANA_REC_MULT), 1.0, 1e-9)
+    assert approx(o_mf.stats.get(EX_MANA_REGEN_OUT_S), 40.0, 1e-9)
 
     // bare_pob = true suppresses Altered Brain Chemistry even with Mana Flask equipped
     let o_bare = resolve_ws_stats_full(

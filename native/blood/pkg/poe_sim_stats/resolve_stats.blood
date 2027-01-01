@@ -1813,32 +1813,10 @@ pub fn resolve_ws_stats_full(
     let tot_mreg_pct: f64 = c_mreg
         + ts.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT)
         + mana_regen_cond_pct
-    // Priority-1 (`tree-1.0.0.json` node 48974 Altered Brain Chemistry):
-    // "10% increased Mana Recovery Rate if you've used a Mana Flask in the past 8 seconds".
-    let has_mf_early: bool = mf_idx >= 0i64 && state.items[mf_idx.to_u64()].name != "Lavianga's Spirits"
-    let mf_base_early: FlaskBase = if has_mf_early {
-        mana_flask_base(state.items[mf_idx.to_u64()].base_name)
-            ?? FlaskBase { amount: 0.0, duration_s: 1.0, max_charges: 0.0, charges_per_use: 10.0 }
-    } else {
-        FlaskBase { amount: 0.0, duration_s: 1.0, max_charges: 0.0, charges_per_use: 10.0 }
-    }
-    let mf_usable_for_abc: bool = !opts.bare_pob
-        && has_mf_early
-        && !bm
-        && (extra_uflags & UF_EX_INDIGON) == 0u64
-        && (extra_uflags & UF_EX_CRADLE_OF_BLOOD) == 0u64
-        && mf_base_early.max_charges > 0.0
-        && mf_base_early.amount > 0.0
-    let abc_mana_rec_inc: f64 = if mf_usable_for_abc {
-        ts.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
-            + gs.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
-            + prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
-    } else {
-        0.0
-    }
+    // tree-1.0.0.json 48974 requires a Mana Flask use in the last
+    // eight seconds. Neither equipment nor passive recovery is a use.
     let mana_rec_inc: f64 = ts.get(sebbuild.poe_types.STAT_MANA_RECOVERY_INC) + gs.get(sebbuild.poe_types.STAT_MANA_RECOVERY_INC)
         + ts.get(sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC) + gs.get(sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC)
-        + abc_mana_rec_inc
 
     let prim_cannot_have_es = gs.get(EX_CANNOT_HAVE_ES_FLAG) > 0.0 || prim_b.get(EX_CANNOT_HAVE_ES_FLAG) > 0.0
     let prim_cannot_evade = gs.get(EX_CANNOT_EVADE_FLAG) > 0.0 || prim_b.get(EX_CANNOT_EVADE_FLAG) > 0.0

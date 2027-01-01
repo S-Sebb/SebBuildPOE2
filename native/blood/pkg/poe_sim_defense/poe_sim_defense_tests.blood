@@ -1737,7 +1737,7 @@ test "W21A-10 Early and Mid res cap 55->75 beats +120 flat life runes and +15% D
     assert std.f64.abs((a6_hi_ehp - a6_55) - 0.06 * std.f64.ln(1.5)) < 1e-12
 }
 
-test "W26A-09 Fortified Flask (29875) defaults off without a Mana Flask equipped" {
+test "W26A-09 Fortified Flask (29875) requires recent use of an equipped Mana Flask" {
     let dflt = DefenseExtras.default()
     assert !dflt.has_mana_flask_equipped
 
@@ -1747,7 +1747,8 @@ test "W26A-09 Fortified Flask (29875) defaults off without a Mana Flask equipped
 
     let ex_default = DefenseExtras { bare_pob: false }
     let ex_no_flask = DefenseExtras { bare_pob: false, has_mana_flask_equipped: false }
-    let ex_with_flask = DefenseExtras { bare_pob: false, has_mana_flask_equipped: true }
+    let equipped = DefenseExtras { bare_pob: false, has_mana_flask_equipped: true }
+    let ex_with_flask = DefenseExtras { bare_pob: false, has_mana_flask_equipped: true, used_mana_flask_8s: true }
 
     // Default (has_mana_flask_equipped=false) grants 0 MoM mitigation in compute_defense_for_ws_with.
     let ds_plain = compute_defense_for_ws_with(ws_plain, 82i32, true, ex_default)
@@ -1757,6 +1758,7 @@ test "W26A-09 Fortified Flask (29875) defaults off without a Mana Flask equipped
     assert std.f64.abs(ds_ff_dflt.effective_pool - ds_plain.effective_pool) < 1e-9
     assert std.f64.abs(ds_ff_dflt.total_ehp - ds_plain.total_ehp) < 1e-9
     assert std.f64.abs(ds_ff_no.effective_pool - ds_plain.effective_pool) < 1e-9
+    assert compute_defense_for_ws_with(ws_ff, 82i32, true, equipped).effective_pool == ds_plain.effective_pool
     assert ds_ff_yes.effective_pool > ds_plain.effective_pool + 200.0
     assert ds_ff_yes.total_ehp > ds_plain.total_ehp
 
@@ -1767,6 +1769,7 @@ test "W26A-09 Fortified Flask (29875) defaults off without a Mana Flask equipped
     let ehp_ff_yes: f64 = estimate_pob2_total_ehp_for_ws(ws_ff, 82i32, true, ex_with_flask, true)
     assert std.f64.abs(ehp_ff_dflt - ehp_plain) < 1e-9
     assert std.f64.abs(ehp_ff_no - ehp_plain) < 1e-9
+    assert estimate_pob2_total_ehp_for_ws(ws_ff, 82i32, true, equipped, true) == ehp_plain
     assert ehp_ff_yes > ehp_plain
 
     // Blood Magic still disables Fortified Flask even when has_mana_flask_equipped=true.

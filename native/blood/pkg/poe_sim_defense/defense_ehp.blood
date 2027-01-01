@@ -43,6 +43,8 @@ pub struct DefenseExtras {
     pub mom_pct: f64 = 0.0,
     pub fortified_flask_mom_pct: f64 = 0.0,
     pub has_mana_flask_equipped: bool = false,
+    // tree-1.0.0.json 29875. Fortified Flask requires actual recent use.
+    pub used_mana_flask_8s: bool = false,
     pub armour_to_ele_pct: f64 = 0.0,
     pub armour_to_fire_pct: f64 = 0.0,
     pub ev_to_deflect_pct: f64 = 0.0,
@@ -915,7 +917,7 @@ pub fn compute_defense_for_ws_with(
     let ff_mom: f64 = if bare { 0.0 } else {
         ex.fortified_flask_mom_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT)
     }
-    let can_mflask: bool = ex.has_mana_flask_equipped && !is_bm
+    let can_mflask: bool = ex.has_mana_flask_equipped && ex.used_mana_flask_8s && !is_bm
     let raw_mom_pct: f64 = ex.mom_pct + stat_mom + (if can_mflask { ff_mom } else { 0.0 })
     let mom_eff_pct: f64 = if is_mom { 100.0 } else { std.f64.clamp(raw_mom_pct, 0.0, 100.0) }
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_eff_pct / 100.0)
@@ -1424,7 +1426,7 @@ priv fn estimate_pob2_total_ehp_core(
     let eff_life: f64 = if include_combat_mods { base_eff_life * overleech_life_mult(ws_stats, ex, is_ci) } else { base_eff_life }
     let stat_mom: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_MOM_PCT)
     let uncond_mom_frac: f64 = if is_mom { 1.0 } else { std.f64.clamp((ex.mom_pct + stat_mom) / 100.0, 0.0, 1.0) }
-    let ff_mom: f64 = if include_combat_mods && ex.has_mana_flask_equipped && !is_bm {
+    let ff_mom: f64 = if include_combat_mods && ex.has_mana_flask_equipped && ex.used_mana_flask_8s && !is_bm {
         ex.fortified_flask_mom_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_FORTIFIED_FLASK_MOM_PCT)
     } else {
         0.0

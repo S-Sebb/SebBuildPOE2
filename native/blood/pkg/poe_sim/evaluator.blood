@@ -3594,35 +3594,13 @@ priv fn make_session_config_ex(
         || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG) > 0.0
     let mana_regen_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S)
     let life_regen_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S)
-    // Manual use policy: save charges for deeper deficits in long boss
-    // fights. Mapping needs more headroom for the next pack.
-    let mf = sebbuild.combat_sim.RecoveryFlask {
-        missing_fraction: if enemy.is_boss { 0.60 } else { 1.0 / 3.0 },
-        amount: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_AMOUNT),
-        duration: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_EFF_DUR_S),
-        capacity: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_CAPACITY),
-        cost: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_COST),
-        passive_s: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_PASSIVE_S),
-        gain_mult: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_GAIN_MULT),
-        free_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_FREE_CHANCE),
-        instant_fraction: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_INSTANT_FRACTION),
-        persist: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_PERSIST) > 0.0,
-    }
-    let life_charges = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_CAPACITY)
-    let life_cost = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_COST)
-    let life_uses = std.f64.floor(life_charges / std.f64.max(1.0, life_cost))
-    let lf = sebbuild.combat_sim.RecoveryFlask {
-        check_interval: if life_uses > 0.0 { dur_s / (life_uses + 1.0) } else { 0.0 },
-        amount: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_AMOUNT),
-        duration: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_FLASK_EFF_DUR_S),
-        capacity: life_charges,
-        cost: life_cost,
-        passive_s: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S),
-        gain_mult: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_GAIN_MULT),
-        free_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_FREE_CHANCE),
-        instant_fraction: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_INSTANT_FRACTION),
-        persist: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_PERSIST) > 0.0,
-    }
+    // All production scenarios must sustain without manual flask use.
+    // Leave both charge-based ledgers empty. Laviangas_Spirits.txt:59–63,80–94
+    // applies constantly, with its scaled rate already resolved in stats.
+    let passive_mana = if ws_stats.stats.get(sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS) > 0.0
+        && ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_AMOUNT) == 0.0 {
+        ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_BOSS_S)
+    } else { 0.0 }
     let m_rec_m: f64 = std.f64.max(0.1, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REC_MULT))
     let l_rec_m: f64 = std.f64.max(0.1, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REC_MULT))
     let self_degen_pct: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S)
@@ -3756,9 +3734,7 @@ priv fn make_session_config_ex(
         regen_eff_mult: 1.0,
         non_regen_recovery_s: 0.0,
         drain_s: 0.0,
-        // Lavianga's Spirits applies continuously without using charges.
-        flask_rate_s: if mf.amount == 0.0 { ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_BOSS_S) } else { 0.0 },
-        flask: mf,
+        flask_rate_s: passive_mana,
         leech_pct: mana_leech_frac,
         leech_amount_mult: inc_mana_leech_amt,
         leech_rate_mult: inc_mana_leech_spd,
@@ -3782,7 +3758,6 @@ priv fn make_session_config_ex(
         non_regen_recovery_s: 0.0,
         drain_s: self_degen_s,
         flask_rate_s: 0.0,
-        flask: lf,
         leech_pct: life_leech_frac,
         leech_amount_mult: vp_amt_mult,
         leech_rate_mult: vp_rate_mult,
@@ -9293,7 +9268,7 @@ priv fn build_defense_extras_for_ws(
                     )
                 }
             },
-            // Combat-only unique penalties (`!bare_pob`): Abyssus & Melting Maelstrom.
+            // Combat-only Abyssus penalty.
             "Abyssus" => {
                 if !bare_pob {
                     ex.has_abyssus = true
@@ -9306,15 +9281,12 @@ priv fn build_defense_extras_for_ws(
                     ex.max_rage = std.f64.max(0.0, base_mr + bk_mr)
                 }
             },
-            "Melting Maelstrom" => {
-                if !bare_pob {
-                    ex.chaos_dmg_pct_current_mana_on_flask_end = 25.0
-                }
-            },
+            // Melting_Maelstrom.txt:59–73,78–85. No use means no
+            // active effect and no self-damage when it ends.
             _ => {},
         }
     }
-    // R22 Code 1 #9: Fortified Flask (29875) requires an equipped non-empty Mana Flask and not Blood Magic.
+    // Equipment alone never sets the recent-use flag for Fortified Flask.
     ex.has_mana_flask_equipped = has_mf_eq && !bm_def
     // R23 MAA 1 #4: Defensive Styles (57008) variants Abundance (14514), Bait and Switch (25284).
     // Restraint (60964) rage is wired from the evaluated timeline in `evaluate_build_state`.

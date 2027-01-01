@@ -2696,12 +2696,12 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     let ex_ad_cbt = build_defense_extras_for_ws(st_ad, 1u8, ws_base, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
     assert std.f64.abs(ex_ad_bare.damage_bypasses_es_frac - 0.10) < 1e-6
     assert std.f64.abs(ex_ad_cbt.damage_bypasses_es_frac - 0.10) < 1e-6
-    // Abyssus & Melting Maelstrom penalties are combat-only (NOT bare PoB).
+    // Abyssus applies in combat. Unused Melting Maelstrom never ends.
     assert !ex_ad_bare.has_abyssus
     assert ex_ad_cbt.has_abyssus
     assert ex_ad_cbt.max_rage >= 30.0
     assert ex_ad_bare.chaos_dmg_pct_current_mana_on_flask_end == 0.0
-    assert std.f64.abs(ex_ad_cbt.chaos_dmg_pct_current_mana_on_flask_end - 25.0) < 1e-6
+    assert ex_ad_cbt.chaos_dmg_pct_current_mana_on_flask_end == 0.0
 
     // 5. Ghost Dance & Wind Dancer realistic combat Layer B values.
     let rf_def = TimelineRunFlags { has_wind_dancer: true, has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0 }
@@ -8266,5 +8266,31 @@ test "unplayed weapon set cannot grant banner or persistent buff uptime to comba
             let r = evaluate_build_state(world, spec, stage, trial)
             assert std.f64.abs(r.objective - base.objective) < 1e-9
         }
+    }
+}
+
+test "Production sessions never press flasks and retain passive Lavianga recovery" {
+    let st = mk_test_state_w14b(95i32)
+    st.items = [
+        sebbuild.poe_types.LiteralItem { slot: .LifeFlask1, rarity: .Magic, name: "Life", base_name: "Ultimate Life Flask" },
+        sebbuild.poe_types.LiteralItem { slot: .ManaFlask1, rarity: .Magic, name: "Mana", base_name: "Ultimate Mana Flask" },
+    ]
+    let manual = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert manual.stats.get(sebbuild.poe_types.STAT_EX_LF_AMOUNT) > 0.0
+    assert manual.stats.get(sebbuild.poe_types.STAT_EX_MF_AMOUNT) > 0.0
+    st.items[1u64] = sebbuild.poe_types.LiteralItem {
+        slot: .ManaFlask1, rarity: .Unique, name: "Lavianga's Spirits", base_name: "Gargantuan Mana Flask",
+        global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, val: 27.75 }],
+    }
+    let passive = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+    for boss in [true, false] {
+        let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        enemy.is_boss = boss
+        let cfg = make_session_config(60.0, manual, enemy, SupportFoldMeta.empty())
+        assert cfg.life_cfg.flask.amount == 0.0 && cfg.life_cfg.flask_rate_s == 0.0
+        assert cfg.self_life_cfg.flask.amount == 0.0 && cfg.self_life_cfg.flask_rate_s == 0.0
+        assert cfg.mana_cfg.flask.amount == 0.0 && cfg.mana_cfg.flask_rate_s == 0.0
+        let lav = make_session_config(60.0, passive, enemy, SupportFoldMeta.empty())
+        assert lav.mana_cfg.flask.amount == 0.0 && lav.mana_cfg.flask_rate_s == 27.75
     }
 }
