@@ -323,8 +323,14 @@ priv fn is_surrounded_active(
     (5i32 - surr_fewer) <= 1i32
 }
 
+// "Every Rage also grants" scales with Rage effect: https://www.poe2wiki.net/wiki/Rage.
+priv fn effective_combat_rage(ex: DefenseExtras) -> f64 {
+    let rage: f64 = ex.combat_rage * ex.rage_effect
+    if std.f64.is_finite(rage) { std.f64.max(0.0, rage) } else { 0.0 }
+}
+
 // Vengeful Fury (54937): "Every Rage also grants 1% increased Armour".
-// Scales Armour additively ONLY for the delta `combat_rage - base_assumed_rage`
+// Scales Armour additively ONLY for the delta `effective_combat_rage - base_assumed_rage`
 // so Rage already applied by `resolve_stats.blood` is never double-counted.
 priv fn vengeful_fury_armour_mult(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
@@ -334,7 +340,8 @@ priv fn vengeful_fury_armour_mult(
         return 1.0
     }
     let ar_per_rage: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE)
-    if ar_per_rage <= 0.0 || !std.f64.is_finite(ex.combat_rage) || ex.combat_rage <= 0.0 {
+    let rage: f64 = effective_combat_rage(ex)
+    if ar_per_rage <= 0.0 || rage <= 0.0 {
         return 1.0
     }
     let base_rage: f64 = if std.f64.is_finite(ex.base_assumed_rage) && ex.base_assumed_rage > 0.0 {
@@ -342,7 +349,7 @@ priv fn vengeful_fury_armour_mult(
     } else {
         0.0
     }
-    let extra_rage: f64 = ex.combat_rage - base_rage
+    let extra_rage: f64 = rage - base_rage
     if extra_rage <= 0.0 {
         return 1.0
     }
@@ -384,6 +391,10 @@ pub fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExt
 priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
     let inc = if ex.hit_enemy_recently { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
     inc = inc + life_conditional_evasion_pct(ws, ex)
+    // Grace of the Ancestors (27704).
+    if ws.stats.get(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT) <= 0.0 {
+        inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EVASION_PCT_PER_RAGE) * effective_combat_rage(ex)
+    }
     if ex.es_recharge_started_recently && ws.max_es > 0.0 && ws.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) <= 0.0 {
         inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY)
     }
@@ -423,8 +434,7 @@ priv fn effective_abyssus_inc_taken_pct(
         let eff_pr: f64 = if per_rage > 0.0 { per_rage } else { 1.0 }
         // Abyssus.txt:100–102,135–139 applies per Rage actually held.
         // combat_rage already includes the timeline's half-peak approximation.
-        // It scales with Rage effect, like the damage it gives.
-        eff_pr * std.f64.max(0.0, ex.combat_rage) * std.f64.max(0.0, ex.rage_effect)
+        eff_pr * effective_combat_rage(ex)
     } else {
         0.0
     }

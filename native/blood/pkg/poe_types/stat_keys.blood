@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 89-93 95-97 110 112-113 117-118 124 127-128
+// Free: 0 90-93 95-97 110 112-113 117-118 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -883,7 +883,7 @@ pub const STAT_ES_TO_AILMENT_THRESHOLD: u16 = 1184u16
 pub const STAT_ES_TO_STUN_THRESHOLD: u16 = 1185u16
 pub const STAT_EV_AS_EXTRA_ARMOUR_PCT: u16 = 1187u16
 pub const STAT_EV_TO_CHAOS_DR: u16 = 1192u16
-pub const STAT_EVASION_PCT_PER_RAGE: u16 = 1197u16
+pub const STAT_EVASION_PCT_PER_RAGE: u16 = 89u16
 pub const STAT_EVASION_WHILE_MOVING: u16 = 1198u16
 pub const STAT_EXTRA_COOLDOWN_USES: u16 = 1205u16
 pub const STAT_EXTRA_PHYS_WHILE_READIED: u16 = 1226u16
@@ -1194,7 +1194,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         194u16 => "evasion_flat",
         195u16 => "evasion_pct",
         196u16 => "evasion_pct_per_10_int",
-        1197u16 => "evasion_pct_per_rage",
+        89u16 => "evasion_pct_per_rage",
         1198u16 => "evasion_while_moving",
         199u16 => "evasion_while_surrounded",
         200u16 => "exposure_effect_inc",
@@ -2168,7 +2168,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "evasion_flat" => .Some(194u16),
         "evasion_pct" => .Some(195u16),
         "evasion_pct_per_10_int" => .Some(196u16),
-        "evasion_pct_per_rage" => .Some(1197u16),
+        "evasion_pct_per_rage" => .Some(89u16),
         "evasion_while_moving" => .Some(1198u16),
         "evasion_while_surrounded" => .Some(199u16),
         "exposure_effect_inc" => .Some(200u16),
@@ -2949,7 +2949,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "evasion_flat" => .Some(194u16),
         "evasion_pct" => .Some(195u16),
         "evasion_pct_per_10_int" => .Some(196u16),
-        "evasion_pct_per_rage" => .Some(1197u16),
+        "evasion_pct_per_rage" => .Some(89u16),
         "evasion_while_moving" => .Some(1198u16),
         "evasion_while_surrounded" => .Some(199u16),
         "exposure_effect_inc" => .Some(200u16),

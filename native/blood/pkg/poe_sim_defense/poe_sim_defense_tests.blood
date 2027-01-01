@@ -2570,6 +2570,14 @@ test "W30B-03 R26 Code 1 #3 Vengeful Fury (54937) scales armour additively witho
     assert e_30_from_0 > e_base
     assert std.f64.abs(e_30_from_0 - e_2300) < 1e-6
     assert std.f64.abs(e_30_from_10 - e_2300) < 1e-6
+    // Berserk makes one Rage worth more: 20 Rage at 150% is 30.
+    let ex_berserk = DefenseExtras { bare_pob: false, combat_rage: 20.0, rage_effect: 1.5 }
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws_0, 82i32, true, ex_berserk) - e_2300) < 1e-6
+    // Grace of the Ancestors, Evasion instead of Armour.
+    let ws_ev = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 2000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ev.stats.set(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT, 10.0)
+    ws_ev.stats.set(sebbuild.poe_types.STAT_EVASION_PCT_PER_RAGE, 1.0)
+    assert combat_evasion(ws_ev, ex_berserk) == 2300.0
     assert std.f64.abs(e_10_nodbl - e_10_base) < 1e-9
 
     // Also works in Layer B compute_defense_for_ws_with and stays inactive in Layer A.

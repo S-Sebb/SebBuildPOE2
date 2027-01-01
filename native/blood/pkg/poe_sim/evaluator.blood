@@ -9266,6 +9266,8 @@ priv fn build_defense_extras_for_ws(
     }
     ex.is_surrounded = state.assume_surrounded
     ex.base_assumed_rage = 0.0
+    ex.rage_effect = base_rage_effect(ws_stats, rf) * (if rf.has_berserk { berserk_rage_effect(rf) } else { 1.0 })
+        * std.f64.max(0.0, 1.0 - ws_stats.stats.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT) / 100.0)
     ex.item_armour_from_armour_items = ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
     ex.max_darkness = resolve_max_darkness(ws_stats, rf, false)
     let es_delay_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_RECHARGE_DELAY_S)
@@ -9399,8 +9401,6 @@ priv fn build_defense_extras_for_ws(
                         0.0
                     }
                     ex.max_rage = std.f64.max(0.0, base_mr + bk_mr)
-                    ex.rage_effect = base_rage_effect(ws_stats, rf) * (if rf.has_berserk { berserk_rage_effect(rf) } else { 1.0 })
-                        * std.f64.max(0.0, 1.0 - ws_stats.stats.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT) / 100.0)
                 }
             },
             // Melting_Maelstrom.txt:59–73,78–85. No use means no
