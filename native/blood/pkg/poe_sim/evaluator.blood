@@ -10966,6 +10966,9 @@ priv fn collect_legality_errors_full_with_root(
         false
     }
     for it in state.items.view_of() {
+        if it.rarity != .Unique && world.items.find_base(it.base_name) is .Some(id) && world.items.hidden_base(id) {
+            errors.push("Hidden equipment base ${it.base_name} cannot be used as ordinary gear")
+        }
         if it.rarity == .Normal && (!it.affixes.is_empty() || !it.unique_lines.is_empty()) {
             errors.push("Normal item ${it.name} cannot have explicit affixes or unique modifiers")
         }

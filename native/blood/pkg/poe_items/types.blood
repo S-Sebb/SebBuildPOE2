@@ -485,6 +485,13 @@ pub fn ItemDatabase.intern_limit_id(mut db: ItemDatabase, raw_limit: str) -> u16
     }
 }
 
+// Use the datamined tag, not the name prefix. E.g. bases_1.0.json:36109
+// hides Runemastered Destroyer Mitts, while Runeforged Destroyer Mitts
+// and Runemastered Guarded Helm remain ordinary candidates.
+pub fn ItemDatabase.hidden_base(db: ItemDatabase, id: u16) -> bool {
+    id.to_u64() < db.base_spawn_tags.len() && db.base_spawn_tags[id.to_u64()].contains("hidden")
+}
+
 pub fn ItemDatabase.find_base(db: ItemDatabase, name: str) -> Option<u16> {
     match db.base_by_name.lookup_str(name) {
         .Some(id) => .Some(id),

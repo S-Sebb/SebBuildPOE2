@@ -1348,6 +1348,7 @@ priv fn synth_rare_on_base(
     need_cold: bool,
     need_light: bool,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
+    if item_db.hidden_base(base_def.id) { return .None }
     let tname = mod_table_name_for_base(base_def)
     if tname.is_empty() { return .None }
     let .Some(tid) = item_db.mod_table_by_name.lookup(tname) else { return .None }
@@ -2236,6 +2237,7 @@ pub fn fit_item_bases_to_attrs(
             let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
             for bi in 0u64..world.items.bases.len() {
                 let b = world.items.bases[bi]
+                if world.items.hidden_base(b.id) { continue }
                 if b.item_class != want_cls { continue }
                 if want_dtag.len() > 0u64 && sebbuild.poe_items.armour_defence_tag(b) != want_dtag { continue }
                 if b.req_lv > stage.char_lv { continue }
@@ -2342,6 +2344,7 @@ fn best_ehp_armour_base_id_for_attrs(
         let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
         for i in 0u64..item_db.bases.len() {
             let b = item_db.bases[i]
+            if item_db.hidden_base(b.id) { continue }
             if b.item_class != want_cls { continue }
             if b.req_lv > max_lv { continue }
             if max_str >= 0i32 && !attr_fits_with_margin(max_str, b.req_str, req_margin) { continue }
@@ -2363,7 +2366,8 @@ fn best_ehp_armour_base_id_for_attrs(
     if best_idx >= 0i32 {
         .Some(best_idx.to_u16())
     } else {
-        item_db.find_base(fallback_name)
+        let .Some(id) = item_db.find_base(fallback_name) else { return .None }
+        if item_db.hidden_base(id) { .None } else { .Some(id) }
     }
 }
 
@@ -2576,6 +2580,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
                 for bi in 0u64..world.items.bases.len() {
                     let b = world.items.bases[bi]
+                    if world.items.hidden_base(b.id) { continue }
                     if !sebbuild.poe_items.is_shield_class(b.item_class) { continue }
                     if b.req_lv > max_lv0 { continue }
                     if !attr_fits_with_margin(av_str0, b.req_str, req_margin)
@@ -2666,6 +2671,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 let req_margin = if margin_pass == 0i32 { 1i32 } else { 0i32 }
                 for bi in 0u64..world.items.bases.len() {
                     let b = world.items.bases[bi]
+                    if world.items.hidden_base(b.id) { continue }
                     if b.req_lv > max_lv2 { continue }
                     if !attr_fits_with_margin(av_s2, b.req_str, req_margin)
                         || !attr_fits_with_margin(av_d2, b.req_dex, req_margin)
@@ -3123,6 +3129,7 @@ pub fn run_defensive_ehp_upgrade_pass(
             let best_es_ar_sc: f64 = -1.0
             for bi in 0u64..world.items.bases.len() {
                 let b = world.items.bases[bi]
+                if world.items.hidden_base(b.id) { continue }
                 if b.item_class != want_cls || b.req_lv > max_lv4 { continue }
                 if b.base_name == cur_bi_it.base_name { continue }
                 if !attr_fits_with_margin(av_s4, b.req_str, 1i32)

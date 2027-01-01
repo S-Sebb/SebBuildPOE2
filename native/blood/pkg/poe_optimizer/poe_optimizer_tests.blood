@@ -5714,3 +5714,17 @@ test "Shroud stays at base level one on selection, refit and carry-forward" {
         assert changed && fixed.skills[0u64].gem_lv == 1i32
     }
 }
+
+test "defense repair skips hidden glove bases but retains ordinary variants" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let db = world.items
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let .Some(hidden) = db.find_base("Runemastered Destroyer Mitts") else { assert false; return () }
+        let .Some(ordinary) = db.find_base("Runeforged Destroyer Mitts") else { assert false; return () }
+        let .Some(helm) = db.find_base("Runemastered Guarded Helm") else { assert false; return () }
+        assert db.hidden_base(hidden) && !db.hidden_base(ordinary) && !db.hidden_base(helm)
+        let .Some(chosen) = best_ehp_armour_base_id_for_attrs(db, spec.stages[9], .Gloves, false, "Runemastered Destroyer Mitts", 200i32, 10i32, 10i32) else { assert false; return () }
+        assert chosen != hidden && !db.hidden_base(chosen)
+    }
+}
