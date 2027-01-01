@@ -12003,56 +12003,6 @@ priv fn post_canon_improves_or_tie_breaks_supports(
         && state_support_tie_break_better(gems, fn_st, cur_st)
 }
 
-// Small socket gains can close an EHP gap together when none does alone.
-// Pay by trimming rare affixes that add no EHP. Fast mode skips the deeper
-// refits that would otherwise find these upgrades.
-priv fn stack_ehp_sockets(
-    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
-) -> u64 {
-    let evals = 0u64
-    let cur = st.clone()
-    let res = score.clone()
-    for it in cur.items.clone() {
-        if it.rarity != .Rare || it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 { continue }
-        let .Some(trim) = gear_cheaper_rare(world, stage, it, false) else { continue }
-        let t = sebbuild.poe_opt_repairs.with_item_replaced(cur, it.slot, trim)
-        let r = eval_state(world, spec, stage, t)
-        evals += 1u64
-        if r.sim_ehp_min < res.sim_ehp_min || is_strictly_better_for_stage(cur, res, t, r, stage, 1e-7) { continue }
-        cur = t
-        res = r
-    }
-    for _step in 0i32..8i32 {
-        if stage.meets_ehp_floor(res.sim_ehp_min) { break }
-        let best = cur.clone()
-        let high = res.clone()
-        for it in cur.items.view_of() {
-            if it.slot != .Helmet && it.slot != .Body && it.slot != .Boots && it.slot != .Gloves { continue }
-            let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
-            priced_socket_alternatives(world, stage, cur, it, mut choices)
-            for item in choices {
-                let t = sebbuild.poe_opt_repairs.with_item_replaced(cur, it.slot, item)
-                if !stage_budget_ok(world.economy, t, stage) { continue }
-                let r = eval_state(world, spec, stage, t)
-                evals += 1u64
-                if r.sim_ehp_min <= high.sim_ehp_min || !is_strictly_better_for_stage(t, r, cur, res, stage, 1e-7) { continue }
-                best = t
-                high = r
-            }
-        }
-        if high.sim_ehp_min <= res.sim_ehp_min { break }
-        cur = best
-        res = high
-    }
-    if is_strictly_better_for_stage(cur, res, st, score, stage, 1e-7) {
-        st = cur
-        score = res
-    }
-    evals
-}
-
 /// Dedicated EHP floor recovery pass for stages still failing `stage.min_pob_ehp`.
 /// Combines rare EHP resynthesis (`repair_ehp_floor`), offensive-unique -> defensive-rare
 /// swaps & runes (`run_defensive_ehp_upgrade_pass`), Body base upgrade with travel replanning,
@@ -14375,9 +14325,6 @@ priv fn optimize_stage_from_seed(
             cur_st = ehp_pre_st
             cur_res = ehp_pre_res
         }
-        if cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
-            total_evals += stack_ehp_sockets(world, spec, stage, mut cur_st, mut cur_res)
-        }
     }
     // Dedicated Item Rarity floor recovery BEFORE Phase 7 so certification starts meeting min_item_rarity.
     if !cfg.is_fast && stage.min_item_rarity > 0.0 && cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
@@ -14574,6 +14521,20 @@ priv fn optimize_stage_from_seed(
             cur_res = eval_state(world, spec, stage, cur_st)
             total_evals += 1u64
             pool.qualified = rank >= 2i32
+        }
+    }
+    // Short windows can rank a build first that fails every full pack replay.
+    // Fast mode skips the later improvement passes, so improve it here and
+    // give the rescues below a start they can finish. The time limit is only
+    // a safeguard: the pass normally ends on its own within a few seconds.
+    if cfg.is_fast && pool.keys.is_empty() && !stage.is_campaign() {
+        let o = run_general_polish(world, spec, stage, prev_opt, t0, timer_elapsed_ms(t0) + FAST_POLISH_LIMIT_MS, false, cur_st, cur_res,
+            { _from, _base, _trial, _r => true })
+        total_evals += o.evals
+        if o.improved {
+            cur_st = o.state
+            cur_res = o.score
+            let _ = measure_or_reuse(world, spec, cur_st, cur_res, mut pool)
         }
     }
     if pool.keys.is_empty() && !stage.is_campaign() {
