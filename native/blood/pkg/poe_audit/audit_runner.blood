@@ -3662,6 +3662,13 @@ fn compute_single_ws_metrics(
                 f_str = f_str + sd.val
                 f_dex = f_dex + sd.val
                 f_int = f_int + sd.val
+            } else if sd.id == sebbuild.poe_types.STAT_PCT_STR { i_str = i_str + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PCT_DEX { i_dex = i_dex + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PCT_INT { i_int = i_int + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_PCT_ATTR || sd.id == sebbuild.poe_types.STAT_EX_PCT_ALL_ATTR {
+                i_str = i_str + sd.val
+                i_dex = i_dex + sd.val
+                i_int = i_int + sd.val
             } else if sd.id == sebbuild.poe_types.STAT_ES_FLAT { flat_es = flat_es + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_ES_PCT { inc_es_pct = inc_es_pct + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_TREE_STAT_ELDRITCH_BATTERY && sd.val > 0.0 { has_eb = true }
@@ -3675,6 +3682,7 @@ fn compute_single_ws_metrics(
             } else if sd.id == sebbuild.poe_types.STAT_MAX_FIRE_RES { max_f = max_f + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_COLD_RES { max_c = max_c + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_MAX_LIGHT_RES { max_l = max_l + sd.val }
+            else if sd.id == sebbuild.poe_types.STAT_INC_ELE_RES_PCT { inc_ele_res_pct = inc_ele_res_pct + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && sd.val > 0.0 { has_life_rec = true; has_life_leech_rec = true }
             else if sd.id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT && sd.val > 0.0 { has_life_rec = true }
         }
@@ -3866,8 +3874,8 @@ fn eval_timeless_jewels_for_ws(
     let suppressed = Set.new<i32>()
     let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
     if st.jewels.is_empty() { return (suppressed, deltas) }
-    let has_timeless = for jr in st.jewels {
-        if (jr.kind == .HeroicTragedy || jr.kind == .UndyingHate)
+    let has_radius_jewel = for jr in st.jewels {
+        if (jr.kind == .HeroicTragedy || jr.kind == .UndyingHate || jr.kind == .AgainstTheDarkness)
             && sebbuild.poe_audit_core.i32_vec_contains(ws_nodes, jr.socket_nid)
         {
             break true
@@ -3875,7 +3883,7 @@ fn eval_timeless_jewels_for_ws(
     } else {
         false
     }
-    if !has_timeless { return (suppressed, deltas) }
+    if !has_radius_jewel { return (suppressed, deltas) }
     match res.sim_world {
         .Some(world) => eval_timeless_jewels_for_ws_with_world(st, ws_nodes, world),
         .None => (suppressed, deltas),
@@ -3893,10 +3901,36 @@ priv fn eval_timeless_jewels_for_ws_with_world(
     let empty_mask = sebbuild.poe_types.BitSet88.empty()
     let jev_totals = Map.new<str, f64>()
     for jr in st.jewels {
-        if jr.kind != .HeroicTragedy && jr.kind != .UndyingHate { continue }
+        if jr.kind != .HeroicTragedy && jr.kind != .UndyingHate && jr.kind != .AgainstTheDarkness { continue }
         if !sebbuild.poe_audit_core.i32_vec_contains(ws_nodes, jr.socket_nid) { continue }
         let leader_eff = if !jr.leader.is_empty() { jr.leader.clone() } else { jr.keystone_name.clone() }
         match jr.kind {
+            .AgainstTheDarkness => {
+                // PoE2 1.0: data/poe2db_1.0/Against_the_Darkness.txt:477
+                // "Notable Passive Skills in Radius also grant (2-3)% increased Dexterity/Intelligence/Strength"
+                let mods = Vec.new<sebbuild.poe_jewels.KeyValRoll>()
+                let n = std.num.min(jr.mod_keys.len(), jr.mod_vals.len())
+                for i in 0u64..n {
+                    mods.push(sebbuild.poe_jewels.KeyValRoll { mod_key: jr.mod_keys[i].clone(), value: jr.mod_vals[i] })
+                }
+                let ev = sebbuild.poe_jewels.evaluate_against_the_darkness(
+                    sebbuild.poe_jewels.AgainstTheDarknessJewel {
+                        mods: mods,
+                        socket_nid: jr.socket_nid,
+                        corrupt_implicit: .None,
+                    },
+                    alloc_mask,
+                    world.jewel_geom,
+                    st.ascendancy,
+                    empty_mask,
+                    false,
+                    empty_mask,
+                )
+                for e in ev.stats.entries() {
+                    let prev = jev_totals.lookup(e.0) ?? 0.0
+                    jev_totals.insert(e.0.clone(), prev + e.1)
+                }
+            },
             .HeroicTragedy => {
                 let ev = sebbuild.poe_jewels.evaluate_heroic_tragedy(
                     sebbuild.poe_jewels.HeroicTragedyJewel {
@@ -6018,6 +6052,70 @@ fn xml_gem_is_enabled(g_el: sebbuild.poe_pob_runner.XmlElem) -> bool {
     raw != "false" && raw != "0"
 }
 
+fn parse_xml_bool_attr_strict(raw: str) -> Option<bool> {
+    let low = sebbuild.poe_export_core.ascii_lower_str(raw.trim())
+    if low == "true" { .Some(true) }
+    else if low == "false" { .Some(false) }
+    else { .None }
+}
+
+fn parse_xml_gem_nonneg_int_attr(
+    g_el: sebbuild.poe_pob_runner.XmlElem,
+    attr_name: str,
+    default_val: i32,
+    sname: str,
+    skill_set_num: u64,
+    gem_label: str,
+    mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) -> (i32, bool) {
+    match sebbuild.poe_pob_runner.elem_get_attr(g_el, attr_name) {
+        .None => (default_val, true),
+        .Some(raw) => {
+            let trimmed = raw.trim()
+            match parse_i32_ascii(trimmed) {
+                .Some(v) if v >= 0i32 => (v, true),
+                _ => {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                        "PoB2 XML SkillSet[$skill_set_num] <Gem nameSpec='$gem_label'> has invalid $attr_name='$raw' (must be a non-negative integer)",
+                    )
+                    (default_val, false)
+                },
+            }
+        },
+    }
+}
+
+fn resolve_primary_boss_ws_mask(st: sebbuild.poe_types.BuildState) -> u8 {
+    let hint_nk = sebbuild.poe_types.norm_key(st.primary_boss_skill)
+    if !hint_nk.is_empty() {
+        for sk in st.skills {
+            if !sk.enabled { continue }
+            if sebbuild.poe_types.norm_key(sk.name) == hint_nk {
+                let m = sk.weapon_sets_mask & 3u8
+                if m != 0u8 { return m }
+            }
+        }
+    }
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let nr = sebbuild.poe_types.norm_key(sk.role)
+        if nr == "primary_boss" {
+            let m = sk.weapon_sets_mask & 3u8
+            if m != 0u8 { return m }
+        }
+    }
+    for sk in st.skills {
+        if !sk.enabled { continue }
+        let nr = sebbuild.poe_types.norm_key(sk.role)
+        if nr == "boss" {
+            let m = sk.weapon_sets_mask & 3u8
+            if m != 0u8 { return m }
+        }
+    }
+    0u8
+}
+
 fn normalize_xml_mod_line(raw_ln: str) -> str {
     let cur = raw_ln.trim()
     while true {
@@ -6312,6 +6410,20 @@ fn check_xml_build_header(
                     sebbuild.poe_audit_core.push_finding(
                         mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
                         "PoB2 XML <Build mainSocketGroup='$mg_val'> points to disabled <Skill> in <SkillSet id='$sid_raw'>",
+                    )
+                    break
+                }
+                let main_gems = sebbuild.poe_pob_runner.elem_findall(main_skill_el, "Gem")
+                let enabled_gem_count = 0u64
+                for mg_el in main_gems {
+                    if xml_gem_is_enabled(mg_el) {
+                        enabled_gem_count = enabled_gem_count + 1u64
+                    }
+                }
+                if main_gems.is_empty() || enabled_gem_count == 0u64 {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                        "PoB2 XML <Build mainSocketGroup='$mg_val'> points to <Skill> with 0 enabled <Gem> elements in <SkillSet id='$sid_raw'>",
                     )
                     break
                 }
@@ -6743,6 +6855,90 @@ fn push_mod_multiset_entry(
     }
 }
 
+fn parse_nonneg_decimal_at(s: str, start: u64) -> Option<(f64, u64)> {
+    let n = s.len()
+    let i = start
+    let int_part: f64 = 0.0
+    let digits = 0u64
+    while i < n {
+        let b = s.byte(i)
+        if b >= 48u8 && b <= 57u8 {
+            int_part = int_part * 10.0 + (b - 48u8).to_f64()
+            digits = digits + 1u64
+            i = i + 1u64
+        } else {
+            break
+        }
+    }
+    if digits == 0u64 { return .None }
+    let val: f64 = int_part
+    if i + 1u64 < n && s.byte(i) == 46u8 {
+        let nb = s.byte(i + 1u64)
+        if nb >= 48u8 && nb <= 57u8 {
+            let j = i + 1u64
+            let scale: f64 = 0.1
+            while j < n {
+                let b = s.byte(j)
+                if b >= 48u8 && b <= 57u8 {
+                    val = val + (b - 48u8).to_f64() * scale
+                    scale = scale * 0.1
+                    j = j + 1u64
+                } else {
+                    break
+                }
+            }
+            i = j
+        }
+    }
+    .Some((val, i))
+}
+
+fn match_implicit_template_line(tmpl_low: str, actual_low: str) -> bool {
+    let tn = tmpl_low.len()
+    let an = actual_low.len()
+    let ti = 0u64
+    let ai = 0u64
+    while ti < tn {
+        if tmpl_low.byte(ti) == 40u8 {
+            // Try matching "(lo-hi)" or "(lo—hi)" numeric range against actual decimal.
+            match parse_nonneg_decimal_at(tmpl_low, ti + 1u64) {
+                .Some((lo, after_lo)) => {
+                    let sep_end = if after_lo < tn && tmpl_low.byte(after_lo) == 45u8 {
+                        after_lo + 1u64
+                    } else {
+                        0u64
+                    }
+                    if sep_end > 0u64 {
+                        match parse_nonneg_decimal_at(tmpl_low, sep_end) {
+                            .Some((hi, after_hi)) if after_hi < tn && tmpl_low.byte(after_hi) == 41u8 => {
+                                match parse_nonneg_decimal_at(actual_low, ai) {
+                                    .Some((av, after_av)) => {
+                                        if av + 1e-6 < lo || av - 1e-6 > hi {
+                                            return false
+                                        }
+                                        ti = after_hi + 1u64
+                                        ai = after_av
+                                        continue
+                                    },
+                                    .None => return false,
+                                }
+                            },
+                            _ => {},
+                        }
+                    }
+                },
+                .None => {},
+            }
+        }
+        if ai >= an || tmpl_low.byte(ti) != actual_low.byte(ai) {
+            return false
+        }
+        ti = ti + 1u64
+        ai = ai + 1u64
+    }
+    ai == an
+}
+
 fn check_xml_item_mods_parity_with_db(
     sname: str,
     item_set_num: u64,
@@ -6755,6 +6951,7 @@ fn check_xml_item_mods_parity_with_db(
     let raw_lines = Vec.new<str>()
     let imp_hdr_idx: i32 = -1i32
     let imp_count: u64 = 0u64
+    let imp_count_valid = true
     let crafted_count = 0u64
     for raw_ln in item_txt.lines() {
         let trimmed = raw_ln.trim()
@@ -6767,14 +6964,22 @@ fn check_xml_item_mods_parity_with_db(
             imp_hdr_idx = raw_lines.len().to_i32()
             let cnt_raw = str_slice(trimmed, 10u64, trimmed.len()).trim()
             match parse_i32_ascii(cnt_raw) {
-                .Some(n) => { if n > 0i32 { imp_count = n.to_u64() } },
-                .None => {},
+                .Some(n) if n >= 0i32 => { imp_count = n.to_u64() },
+                _ => {
+                    imp_count_valid = false
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                        "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') has invalid Implicits count '$cnt_raw'",
+                    )
+                },
             }
         }
         raw_lines.push(trimmed)
     }
 
-    let xml_imp_set = Set.new<str>()
+    let xml_imp_counts = Map.new<str, i32>()
+    let xml_imp_disp = Map.new<str, str>()
+    let xml_imp_order = Vec.new<str>()
     let xml_body_counts = Map.new<str, i32>()
     let xml_body_disp = Map.new<str, str>()
     let xml_body_order = Vec.new<str>()
@@ -6785,11 +6990,17 @@ fn check_xml_item_mods_parity_with_db(
     let body_start: u64 = if imp_hdr_idx >= 0i32 {
         let start_i = imp_hdr_idx.to_u64() + 1u64
         let end_i = start_i + imp_count
+        if imp_count_valid && end_i > raw_lines.len() {
+            sebbuild.poe_audit_core.push_finding(
+                mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                "PoB2 XML ItemSet[$item_set_num] slot '$pob_sl' ('${it.name}') declares Implicits: $imp_count but only ${raw_lines.len() - start_i} line(s) follow",
+            )
+        }
         let clamped_end = if end_i > raw_lines.len() { raw_lines.len() } else { end_i }
         for i in start_i..clamped_end {
             let norm_i = normalize_xml_mod_line(raw_lines[i])
             if !norm_i.is_empty() {
-                xml_imp_set.insert(norm_i)
+                push_mod_multiset_entry(mut xml_imp_counts, mut xml_imp_disp, mut xml_imp_order, norm_i, raw_lines[i])
             }
         }
         clamped_end
@@ -6812,32 +7023,155 @@ fn check_xml_item_mods_parity_with_db(
         }
     }
 
-    // 1. Expected implicit / corrupted implicit / anoint lines
-    let missing_imps = Vec.new<str>()
-    let seen_miss_imp = Set.new<str>()
-    let expected_imps = Vec.new<str>()
-    for iln in it.implicit_lines_override {
-        expected_imps.push(iln.clone())
-    }
-    for cln in it.corrupted_implicit_lines {
-        expected_imps.push(cln.clone())
+    // 1. Expected base implicit / corrupted implicit / anoint lines (bidirectional parity).
+    //    Explicit overrides, anoints, and corrupted implicits require exact normalized matches;
+    //    database base implicit templates accept any rolled value inside their [lo, hi] range
+    //    and tolerate wrapped multi-line joining and legacy omitted "Grants Skill: Parry".
+    let strict_imps = Vec.new<str>()
+    let base_tmpl_imps = Vec.new<str>()
+    let base_imps_resolved = false
+    if !it.implicit_lines_override.is_empty() {
+        base_imps_resolved = true
+        for iln in it.implicit_lines_override {
+            strict_imps.push(iln.clone())
+        }
+    } else {
+        match sim_world_opt {
+            .Some(world) => {
+                match world.items.find_base(it.base_name) {
+                    .Some(bid) => {
+                        let bi = bid.to_u64()
+                        if bi < world.items.bases.len() {
+                            base_imps_resolved = true
+                            for bln in world.items.bases[bi].implicit_lines {
+                                let bt = bln.trim()
+                                if !bt.is_empty() {
+                                    base_tmpl_imps.push(normalize_xml_mod_line(bt))
+                                }
+                            }
+                        }
+                    },
+                    .None => {},
+                }
+            },
+            .None => {},
+        }
+        if !base_imps_resolved && sebbuild.poe_export_core.ascii_lower_str(it.base_name.trim()) == "golden hoop" {
+            base_imps_resolved = true
+            base_tmpl_imps.push(normalize_xml_mod_line("+(8-12) to all Attributes"))
+        }
     }
     if !it.anoint_name.trim().is_empty() {
-        expected_imps.push("Allocates ${it.anoint_name.trim()}")
+        let alloc_line = "Allocates ${it.anoint_name.trim()}"
+        let alloc_low = sebbuild.poe_export_core.ascii_lower_str(alloc_line)
+        let found_in_strict = for existing in strict_imps {
+            if sebbuild.poe_export_core.ascii_lower_str(existing.trim()) == alloc_low {
+                break true
+            }
+        } else { false }
+        if !found_in_strict {
+            strict_imps.push(alloc_line)
+        }
     }
-    for raw in expected_imps {
+    for cln in it.corrupted_implicit_lines {
+        let c_clean = cln.trim()
+        if !c_clean.is_empty() && !strict_imps.contains(c_clean) {
+            strict_imps.push(c_clean)
+        }
+    }
+    let exp_imp_counts = Map.new<str, i32>()
+    let exp_imp_disp = Map.new<str, str>()
+    let exp_imp_order = Vec.new<str>()
+    for raw in strict_imps {
         let clean = raw.trim()
         if clean.is_empty() || sebbuild.poe_export_core.is_hidden_datamine_line(clean) { continue }
         if clean == "Corrupted" || clean == "Sanctified" { continue }
         let norm = normalize_xml_mod_line(clean)
         if norm.is_empty() { continue }
-        let present = if imp_hdr_idx >= 0i32 {
-            xml_imp_set.contains(norm)
-        } else {
-            xml_body_counts.contains(norm)
+        push_mod_multiset_entry(mut exp_imp_counts, mut exp_imp_disp, mut exp_imp_order, norm, clean)
+    }
+    let missing_imps = Vec.new<str>()
+    let extra_imps = Vec.new<str>()
+    if imp_hdr_idx >= 0i32 {
+        // Track remaining XML implicit occurrences after consuming strict expected implicits.
+        let rem_xml_imp = Vec.new<str>()
+        let rem_xml_disp = Vec.new<str>()
+        for k in xml_imp_order {
+            let a_cnt = xml_imp_counts.lookup(k) ?? 0i32
+            let e_cnt = exp_imp_counts.lookup(k) ?? 0i32
+            let disp_k = xml_imp_disp.lookup(k) ?? k.clone()
+            let rem = a_cnt - e_cnt
+            for _ri in 0i32..rem {
+                rem_xml_imp.push(k.clone())
+                rem_xml_disp.push(disp_k.clone())
+            }
         }
-        if !present && seen_miss_imp.insert(norm) {
-            missing_imps.push(clean)
+        for k in exp_imp_order {
+            let e_cnt = exp_imp_counts.lookup(k) ?? 0i32
+            let a_cnt = xml_imp_counts.lookup(k) ?? 0i32
+            if a_cnt < e_cnt {
+                missing_imps.push(exp_imp_disp.lookup(k) ?? k.clone())
+            }
+        }
+        // Match remaining XML implicits against base_tmpl_imps (with range bounds & optional Parry).
+        let base_used = Vec.filled<bool>(base_tmpl_imps.len(), false)
+        let xml_used = Vec.filled<bool>(rem_xml_imp.len(), false)
+        for bi in 0u64..base_tmpl_imps.len() {
+            let bt = base_tmpl_imps[bi]
+            if bt.is_empty() {
+                base_used[bi] = true
+                continue
+            }
+            for xi in 0u64..rem_xml_imp.len() {
+                if xml_used[xi] { continue }
+                if match_implicit_template_line(bt, rem_xml_imp[xi]) {
+                    base_used[bi] = true
+                    xml_used[xi] = true
+                    break
+                }
+            }
+        }
+        // Fallback: allow space-joined consecutive unmatched base implicit lines (wrapped datamines).
+        let unm_base = Vec.new<str>()
+        for bi in 0u64..base_tmpl_imps.len() {
+            if !base_used[bi] && base_tmpl_imps[bi] != "grants skill: parry" {
+                unm_base.push(base_tmpl_imps[bi].clone())
+            }
+        }
+        if unm_base.len() >= 2u64 {
+            let joined_bt = std.text.join(unm_base, " ")
+            for xi in 0u64..rem_xml_imp.len() {
+                if xml_used[xi] { continue }
+                if match_implicit_template_line(joined_bt, rem_xml_imp[xi]) {
+                    xml_used[xi] = true
+                    for bi in 0u64..base_tmpl_imps.len() {
+                        if !base_used[bi] && base_tmpl_imps[bi] != "grants skill: parry" {
+                            base_used[bi] = true
+                        }
+                    }
+                    break
+                }
+            }
+        }
+        for bi in 0u64..base_tmpl_imps.len() {
+            if !base_used[bi] && base_tmpl_imps[bi] != "grants skill: parry" {
+                missing_imps.push(base_tmpl_imps[bi].clone())
+            }
+        }
+        if base_imps_resolved && imp_count_valid {
+            for xi in 0u64..rem_xml_imp.len() {
+                if !xml_used[xi] {
+                    extra_imps.push(rem_xml_disp[xi].clone())
+                }
+            }
+        }
+    } else {
+        for k in exp_imp_order {
+            let e_cnt = exp_imp_counts.lookup(k) ?? 0i32
+            let a_cnt = xml_body_counts.lookup(k) ?? 0i32
+            if a_cnt < e_cnt {
+                missing_imps.push(exp_imp_disp.lookup(k) ?? k.clone())
+            }
         }
     }
 
@@ -6965,7 +7299,7 @@ fn check_xml_item_mods_parity_with_db(
             missing.push(cmp_exp_disp.lookup(k) ?? k.clone())
         }
     }
-    let extra = Vec.new<str>()
+    let extra = extra_imps
     for k in cmp_xml_order {
         let a_cnt = cmp_xml_counts.lookup(k) ?? 0i32
         let e_cnt = cmp_exp_counts.lookup(k) ?? 0i32
@@ -7110,6 +7444,53 @@ fn audit_pillar_4_xml_parity_with_meta(
         .Some(el) => sebbuild.poe_pob_runner.elem_get_attr(el, "activeSkillSet") ?? "",
         .None => "",
     }
+    // Validate <Items useSecondWeaponSet="..."> against the active <ItemSet>'s useSecondWeaponSet.
+    match items_el_opt {
+        .Some(it_el) => {
+            match sebbuild.poe_pob_runner.elem_get_attr(it_el, "useSecondWeaponSet") {
+                .Some(raw_items_usws) => {
+                    match parse_xml_bool_attr_strict(raw_items_usws) {
+                        .Some(items_usws) => {
+                            match parse_i32_ascii(raw_active_item) {
+                                .Some(aid) => {
+                                    match item_set_by_id.lookup(aid) {
+                                        .Some(pos_idx) => {
+                                            match sebbuild.poe_pob_runner.elem_get_attr(item_sets[pos_idx], "useSecondWeaponSet") {
+                                                .Some(raw_iset_usws) => {
+                                                    match parse_xml_bool_attr_strict(raw_iset_usws) {
+                                                        .Some(iset_usws) => {
+                                                            if items_usws != iset_usws {
+                                                                sebbuild.poe_audit_core.push_finding(
+                                                                    mut findings, 4i32, .Critical, "Pack", "XML_WEAPON_SET_MISMATCH",
+                                                                    "PoB2 XML <Items useSecondWeaponSet='$items_usws'> disagrees with active <ItemSet id='$aid' useSecondWeaponSet='$iset_usws'>",
+                                                                )
+                                                            }
+                                                        },
+                                                        .None => {},
+                                                    }
+                                                },
+                                                .None => {},
+                                            }
+                                        },
+                                        .None => {},
+                                    }
+                                },
+                                .None => {},
+                            }
+                        },
+                        .None => {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, "Pack", "INVALID_POB_XML",
+                                "PoB2 XML <Items> has invalid useSecondWeaponSet='$raw_items_usws' (expected true/false)",
+                            )
+                        },
+                    }
+                },
+                .None => {},
+            }
+        },
+        .None => {},
+    }
     let any_selector_present = !raw_active_spec.trim().is_empty()
         || !raw_active_item.trim().is_empty()
         || !raw_active_skill.trim().is_empty()
@@ -7225,6 +7606,34 @@ fn audit_pillar_4_xml_parity_with_meta(
         // 1. Per-slot XML item parity (XML_ITEM_MISMATCH) & dangling item refs (XML_DANGLING_ITEM_REF)
         match item_set_idx_opt {
             .Some(it_set_idx) => {
+            // R25 Code 5 #3: Validate ItemSet/@useSecondWeaponSet against primary boss skill's weapon set.
+            match sebbuild.poe_pob_runner.elem_get_attr(item_sets[it_set_idx], "useSecondWeaponSet") {
+                .Some(raw_usws) => {
+                    match parse_xml_bool_attr_strict(raw_usws) {
+                        .Some(is_ws2) => {
+                            let boss_mask = resolve_primary_boss_ws_mask(st)
+                            if boss_mask == 2u8 && !is_ws2 {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_WEAPON_SET_MISMATCH",
+                                    "PoB2 XML ItemSet[${idx + 1u64}] has useSecondWeaponSet=\"false\" but primary boss skill is WS2-only (mask 2)",
+                                )
+                            } else if boss_mask == 1u8 && is_ws2 {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_WEAPON_SET_MISMATCH",
+                                    "PoB2 XML ItemSet[${idx + 1u64}] has useSecondWeaponSet=\"true\" but primary boss skill is WS1-only (mask 1)",
+                                )
+                            }
+                        },
+                        .None => {
+                            sebbuild.poe_audit_core.push_finding(
+                                mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                                "PoB2 XML ItemSet[${idx + 1u64}] has invalid useSecondWeaponSet='$raw_usws' (expected true/false)",
+                            )
+                        },
+                    }
+                },
+                .None => {},
+            }
             let slot_map = Map.new<str, str>()
             for sl_el in sebbuild.poe_pob_runner.elem_findall(item_sets[it_set_idx], "Slot") {
                 let sn = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
@@ -7546,23 +7955,43 @@ fn audit_pillar_4_xml_parity_with_meta(
             let xml_sup_gids = Vec.new<Vec<str>>()
             let xml_sup_enabled = Vec.new<Vec<bool>>()
             let xml_sets = Vec.new<u8>()
+            let xml_usws = Vec.new<Option<bool>>()
             let xml_lvs = Vec.new<i32>()
+            let xml_lv_ok = Vec.new<bool>()
             let xml_quals = Vec.new<i32>()
+            let xml_q_ok = Vec.new<bool>()
             let xml_gids = Vec.new<str>()
             let xml_skill_ids = Vec.new<str>()
             for sk_el in sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_set_idx], "Skill") {
                 let gems = sebbuild.poe_pob_runner.elem_findall(sk_el, "Gem")
+                if gems.is_empty() {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                        "PoB2 XML SkillSet[${idx + 1u64}] contains empty <Skill> group with 0 <Gem> elements",
+                    )
+                    continue
+                }
                 let valid_gems = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
                 for g_el in gems {
-                    let ns = sebbuild.poe_pob_runner.elem_get_attr(g_el, "nameSpec") ?? ""
-                    if !ns.is_empty() { valid_gems.push(g_el.clone()) }
+                    let ns = (sebbuild.poe_pob_runner.elem_get_attr(g_el, "nameSpec") ?? "").trim()
+                    if ns.is_empty() {
+                        let missing_gid = sebbuild.poe_pob_runner.elem_get_attr(g_el, "gemId") ?? ""
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                            "PoB2 XML SkillSet[${idx + 1u64}] contains <Gem> with missing/empty nameSpec (gemId='$missing_gid')",
+                        )
+                        let _ = parse_xml_gem_nonneg_int_attr(g_el, "level", 1i32, sname, idx + 1u64, "", mut findings)
+                        let _ = parse_xml_gem_nonneg_int_attr(g_el, "quality", 0i32, sname, idx + 1u64, "", mut findings)
+                    } else {
+                        valid_gems.push(g_el.clone())
+                    }
                 }
                 if valid_gems.is_empty() { continue }
                 let g0 = valid_gems[0u64]
                 let g0_name = sebbuild.poe_pob_runner.elem_get_attr(g0, "nameSpec") ?? ""
                 let g0_en = xml_gem_is_enabled(g0)
-                let g0_lv = parse_i32_ascii(sebbuild.poe_pob_runner.elem_get_attr(g0, "level") ?? "1") ?? 1i32
-                let g0_q = parse_i32_ascii(sebbuild.poe_pob_runner.elem_get_attr(g0, "quality") ?? "0") ?? 0i32
+                let (g0_lv, g0_lv_ok) = parse_xml_gem_nonneg_int_attr(g0, "level", 1i32, sname, idx + 1u64, g0_name, mut findings)
+                let (g0_q, g0_q_ok) = parse_xml_gem_nonneg_int_attr(g0, "quality", 0i32, sname, idx + 1u64, g0_name, mut findings)
                 let g0_gid = sebbuild.poe_pob_runner.elem_get_attr(g0, "gemId") ?? ""
                 let g0_sid = sebbuild.poe_pob_runner.elem_get_attr(g0, "skillId") ?? ""
                 let s1 = sebbuild.poe_export_core.ascii_lower_str((sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set1") ?? "").trim())
@@ -7570,12 +7999,42 @@ fn audit_pillar_4_xml_parity_with_meta(
                 let smask = 0u8
                 if s1 == "true" { smask = smask | 1u8 }
                 if s2 == "true" { smask = smask | 2u8 }
+                let sk_usws: Option<bool> = match sebbuild.poe_pob_runner.elem_get_attr(sk_el, "useSecondWeaponSet") {
+                    .None => .None,
+                    .Some(raw_sk_usws) => {
+                        match parse_xml_bool_attr_strict(raw_sk_usws) {
+                            .Some(v) => .Some(v),
+                            .None => {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "INVALID_POB_XML",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] <Skill> for '$g0_name' has invalid useSecondWeaponSet='$raw_sk_usws' (expected true/false)",
+                                )
+                                .None
+                            },
+                        }
+                    },
+                }
                 let sups = Vec.new<str>()
                 let sgids = Vec.new<str>()
                 let sens = Vec.new<bool>()
                 for gi in 1u64..valid_gems.len() {
                     let ge = valid_gems[gi]
-                    sups.push(sebbuild.poe_pob_runner.elem_get_attr(ge, "nameSpec") ?? "")
+                    let sname_g = sebbuild.poe_pob_runner.elem_get_attr(ge, "nameSpec") ?? ""
+                    let (slv, slv_ok) = parse_xml_gem_nonneg_int_attr(ge, "level", 1i32, sname, idx + 1u64, sname_g, mut findings)
+                    let (sq, sq_ok) = parse_xml_gem_nonneg_int_attr(ge, "quality", 0i32, sname, idx + 1u64, sname_g, mut findings)
+                    if slv_ok && slv != 1i32 {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
+                            "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '$g0_name' has level=$slv, expected 1",
+                        )
+                    }
+                    if sq_ok && sq != 0i32 {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut findings, 4i32, .Critical, sname, "XML_SKILL_MISMATCH",
+                            "PoB2 XML SkillSet[${idx + 1u64}] support '$sname_g' on skill '$g0_name' has quality=$sq, expected 0",
+                        )
+                    }
+                    sups.push(sname_g)
                     sgids.push(sebbuild.poe_pob_runner.elem_get_attr(ge, "gemId") ?? "")
                     sens.push(xml_gem_is_enabled(ge))
                 }
@@ -7585,8 +8044,11 @@ fn audit_pillar_4_xml_parity_with_meta(
                 xml_sup_gids.push(sgids)
                 xml_sup_enabled.push(sens)
                 xml_sets.push(smask)
+                xml_usws.push(sk_usws)
                 xml_lvs.push(g0_lv)
+                xml_lv_ok.push(g0_lv_ok)
                 xml_quals.push(g0_q)
+                xml_q_ok.push(g0_q_ok)
                 xml_gids.push(g0_gid)
                 xml_skill_ids.push(g0_sid)
             }
@@ -7715,6 +8177,22 @@ fn audit_pillar_4_xml_parity_with_meta(
                     check_indices.push(match_idx2.to_u64())
                 }
                 for ci in check_indices {
+                    match xml_usws[ci] {
+                        .Some(sk_is_ws2) => {
+                            if exp_mask == 2u8 && !sk_is_ws2 {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_WEAPON_SET_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' has useSecondWeaponSet=\"false\" but is WS2-only (mask 2)",
+                                )
+                            } else if exp_mask == 1u8 && sk_is_ws2 {
+                                sebbuild.poe_audit_core.push_finding(
+                                    mut findings, 4i32, .Critical, sname, "XML_WEAPON_SET_MISMATCH",
+                                    "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' has useSecondWeaponSet=\"true\" but is WS1-only (mask 1)",
+                                )
+                            }
+                        },
+                        .None => {},
+                    }
                     if !xml_enabled[ci] {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, sname, "XML_GEM_DISABLED",
@@ -7722,13 +8200,13 @@ fn audit_pillar_4_xml_parity_with_meta(
                         )
                     }
                     // Gem level & quality parity
-                    if xml_lvs[ci] != sk.gem_lv {
+                    if xml_lv_ok[ci] && xml_lvs[ci] != sk.gem_lv {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, sname, "XML_GEM_LEVEL_MISMATCH",
                             "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gem level ${xml_lvs[ci]} != expected ${sk.gem_lv}",
                         )
                     }
-                    if xml_quals[ci] != sk.quality {
+                    if xml_q_ok[ci] && xml_quals[ci] != sk.quality {
                         sebbuild.poe_audit_core.push_finding(
                             mut findings, 4i32, .Critical, sname, "XML_GEM_QUALITY_MISMATCH",
                             "PoB2 XML SkillSet[${idx + 1u64}] skill '${sk.name}' gem quality ${xml_quals[ci]} != expected ${sk.quality}",

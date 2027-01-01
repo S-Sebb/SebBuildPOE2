@@ -5047,3 +5047,298 @@ test "W28A-10 R24 Code 5 #1-#6: malformed optimality arrays, resistancePenalty, 
         std.sys.Fs.remove(tmp_dir)?
     }
 }
+
+test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
+    provide { std.sys.Host } {
+        let repo_root = "../.."
+        let ch_dir = "../../builds/chayula_dagger_en"
+        let ma_dir = "../../builds/maa_sword_zh_tw"
+        let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let ma_spec = sebbuild.poe_specs.maa_sword_spec()
+        let res = load_audit_resources(repo_root)
+        let ch_loaded = load_results_from_dir(ch_dir, ch_spec.pob_stem)?
+        let ma_loaded = load_results_from_dir(ma_dir, ma_spec.pob_stem)?
+
+        // Both committed packs must pass all new checks with zero false positives and stay fast (< 100ms).
+        let t0 = std.perf.now_ns()
+        let ch_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
+        let t1 = std.perf.now_ns()
+        let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
+        let t2 = std.perf.now_ns()
+        let ch_ms: f64 = (t1 - t0).to_f64() / 1000000.0
+        let ma_ms: f64 = (t2 - t1).to_f64() / 1000000.0
+        assert ch_ms < 100.0
+        assert ma_ms < 100.0
+
+        assert count_finding_code(ch_rep.findings.view_of(), "INVALID_POB_XML") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "XML_ITEM_MODS_MISMATCH") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "XML_SKILL_MISMATCH") == 0i32
+        assert count_finding_code(ch_rep.findings.view_of(), "XML_WEAPON_SET_MISMATCH") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "INVALID_POB_XML") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_ITEM_MODS_MISMATCH") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_SKILL_MISMATCH") == 0i32
+        assert count_finding_code(ma_rep.findings.view_of(), "XML_WEAPON_SET_MISMATCH") == 0i32
+
+        let ch_xml_path = std.path.join(std.path.join(ch_dir, "pob2"), "chayula_dagger_1.0.xml")
+        let ch_xml_txt = std.sys.Fs.read_text(ch_xml_path)?
+        let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
+        let tmp_dir = std.path.join(base_tmp, "sebbuild_w29a07_test")
+        std.sys.Fs.make_dir_all(tmp_dir)?
+        let tmp_xml = std.path.join(tmp_dir, "chayula_dagger_1.0.xml")
+
+        // 1. R25 Code 5 #1: Changing Item 3's Implicits: 0 to Implicits: 1 + "+9999 to maximum Life" MUST fail Pillar 4.
+        let item3_hdr = "    <Item id=\"3\">"
+        let item3_pos = match find_substr_from(ch_xml_txt, item3_hdr, 0u64) {
+            .Some(p) => p,
+            .None => { assert false; 0u64 },
+        }
+        let imp0_pos = match find_substr_from(ch_xml_txt, "Implicits: 0", item3_pos) {
+            .Some(p) => p,
+            .None => { assert false; 0u64 },
+        }
+        let xml_fake_imp = "${str_slice(ch_xml_txt, 0u64, imp0_pos)}Implicits: 1\n+9999 to maximum Life${str_slice(ch_xml_txt, imp0_pos + 12u64, ch_xml_txt.len())}"
+        let root_fake_imp = sebbuild.poe_pob_runner.parse_xml(xml_fake_imp)?
+        let f_fake_imp = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_fake_imp, ch_loaded.results.tree_root, res, mut f_fake_imp)
+        assert has_finding_code_sev(f_fake_imp.view_of(), "XML_ITEM_MODS_MISMATCH", .Critical)
+        assert find_finding_msg(f_fake_imp.view_of(), "XML_ITEM_MODS_MISMATCH").contains("+9999 to maximum Life")
+
+        // Also reject unparseable Implicits count and out-of-bounds Implicits count.
+        let xml_bad_imp_cnt = "${str_slice(ch_xml_txt, 0u64, imp0_pos)}Implicits: abc${str_slice(ch_xml_txt, imp0_pos + 12u64, ch_xml_txt.len())}"
+        let root_bad_imp_cnt = sebbuild.poe_pob_runner.parse_xml(xml_bad_imp_cnt)?
+        let f_bad_imp_cnt = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_bad_imp_cnt, ch_loaded.results.tree_root, res, mut f_bad_imp_cnt)
+        assert has_finding_code_sev(f_bad_imp_cnt.view_of(), "INVALID_POB_XML", .Critical)
+
+        let xml_oob_imp = "${str_slice(ch_xml_txt, 0u64, imp0_pos)}Implicits: 99${str_slice(ch_xml_txt, imp0_pos + 12u64, ch_xml_txt.len())}"
+        let root_oob_imp = sebbuild.poe_pob_runner.parse_xml(xml_oob_imp)?
+        let f_oob_imp = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_oob_imp, ch_loaded.results.tree_root, res, mut f_oob_imp)
+        assert has_finding_code_sev(f_oob_imp.view_of(), "INVALID_POB_XML", .Critical)
+
+        // 2. R25 Code 5 #2: Prepending <Skill enabled="true" /> to SkillSet 1 MUST fail Pillar 4 with .Critical INVALID_POB_XML.
+        let xml_empty_sk = replace_first_substr(
+            ch_xml_txt,
+            "<SkillSet id=\"1\" title=\"Stage 01 Act 1 Lv16\">\n",
+            "<SkillSet id=\"1\" title=\"Stage 01 Act 1 Lv16\">\n      <Skill enabled=\"true\" />\n",
+        )
+        assert xml_empty_sk != ch_xml_txt
+        std.sys.Fs.write(tmp_xml, std.bytes.of_str(xml_empty_sk))?
+        let f_empty_hdr = Vec.new<sebbuild.poe_types.AuditFinding>()
+        let _ = load_pillar4_xml_stages_with_root_and_text(tmp_dir, "chayula_dagger_1.0.xml", mut f_empty_hdr)
+        assert has_finding_code_sev(f_empty_hdr.view_of(), "INVALID_POB_XML", .Critical)
+
+        let root_empty_sk = sebbuild.poe_pob_runner.parse_xml(xml_empty_sk)?
+        let f_empty_sk = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_empty_sk, ch_loaded.results.tree_root, res, mut f_empty_sk)
+        assert has_finding_code_sev(f_empty_sk.view_of(), "INVALID_POB_XML", .Critical)
+        assert find_finding_msg(f_empty_sk.view_of(), "INVALID_POB_XML").contains("empty <Skill>")
+
+        // 3. R25 Code 5 #3: Stage 1 useSecondWeaponSet="true" -> "false" MUST fail Pillar 4 with .Critical XML_WEAPON_SET_MISMATCH.
+        let xml_usws_iset = replace_first_substr(
+            ch_xml_txt,
+            "<ItemSet id=\"1\" title=\"Stage 01 Act 1 Lv16\" useSecondWeaponSet=\"true\">",
+            "<ItemSet id=\"1\" title=\"Stage 01 Act 1 Lv16\" useSecondWeaponSet=\"false\">",
+        )
+        assert xml_usws_iset != ch_xml_txt
+        let root_usws_iset = sebbuild.poe_pob_runner.parse_xml(xml_usws_iset)?
+        let f_usws_iset = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_usws_iset, ch_loaded.results.tree_root, res, mut f_usws_iset)
+        assert has_finding_code_sev(f_usws_iset.view_of(), "XML_WEAPON_SET_MISMATCH", .Critical)
+
+        let xml_usws_sk = replace_first_substr(
+            ch_xml_txt,
+            "<Skill enabled=\"true\" mainActiveSkill=\"1\" label=\"Shadow Assault\" set1=\"false\" set2=\"true\">",
+            "<Skill enabled=\"true\" mainActiveSkill=\"1\" label=\"Shadow Assault\" set1=\"false\" set2=\"true\" useSecondWeaponSet=\"false\">",
+        )
+        assert xml_usws_sk != ch_xml_txt
+        let root_usws_sk = sebbuild.poe_pob_runner.parse_xml(xml_usws_sk)?
+        let f_usws_sk = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_usws_sk, ch_loaded.results.tree_root, res, mut f_usws_sk)
+        assert has_finding_code_sev(f_usws_sk.view_of(), "XML_WEAPON_SET_MISMATCH", .Critical)
+
+        let xml_usws_items = replace_first_substr(
+            ch_xml_txt,
+            "<Items activeItemSet=\"10\" useSecondWeaponSet=\"true\">",
+            "<Items activeItemSet=\"10\" useSecondWeaponSet=\"false\">",
+        )
+        assert xml_usws_items != ch_xml_txt
+        let root_usws_items = sebbuild.poe_pob_runner.parse_xml(xml_usws_items)?
+        let f_usws_items = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_usws_items, ch_loaded.results.tree_root, res, mut f_usws_items)
+        assert has_finding_code_sev(f_usws_items.view_of(), "XML_WEAPON_SET_MISMATCH", .Critical)
+
+        // 4. R25 Code 5 #4: <Gem> without nameSpec inserted before Crescendo I MUST fail Pillar 4 with .Critical INVALID_POB_XML.
+        let xml_no_ns = replace_first_substr(
+            ch_xml_txt,
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />",
+            "<Gem gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />\n        <Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />",
+        )
+        assert xml_no_ns != ch_xml_txt
+        let root_no_ns = sebbuild.poe_pob_runner.parse_xml(xml_no_ns)?
+        let f_no_ns = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_no_ns, ch_loaded.results.tree_root, res, mut f_no_ns)
+        assert has_finding_code_sev(f_no_ns.view_of(), "INVALID_POB_XML", .Critical)
+        assert find_finding_msg(f_no_ns.view_of(), "INVALID_POB_XML").contains("nameSpec")
+
+        // 5. R25 Code 5 #5: Support gem level="999" and quality="5" MUST fail Pillar 4 with .Critical XML_SKILL_MISMATCH.
+        let xml_sup_lv = replace_first_substr(
+            ch_xml_txt,
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />",
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"999\" quality=\"0\" enabled=\"true\" />",
+        )
+        assert xml_sup_lv != ch_xml_txt
+        let root_sup_lv = sebbuild.poe_pob_runner.parse_xml(xml_sup_lv)?
+        let f_sup_lv = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_sup_lv, ch_loaded.results.tree_root, res, mut f_sup_lv)
+        assert has_finding_code_sev(f_sup_lv.view_of(), "XML_SKILL_MISMATCH", .Critical)
+        assert find_finding_msg(f_sup_lv.view_of(), "XML_SKILL_MISMATCH").contains("level=999")
+
+        let xml_sup_q = replace_first_substr(
+            ch_xml_txt,
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />",
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"5\" enabled=\"true\" />",
+        )
+        assert xml_sup_q != ch_xml_txt
+        let root_sup_q = sebbuild.poe_pob_runner.parse_xml(xml_sup_q)?
+        let f_sup_q = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_sup_q, ch_loaded.results.tree_root, res, mut f_sup_q)
+        assert has_finding_code_sev(f_sup_q.view_of(), "XML_SKILL_MISMATCH", .Critical)
+        assert find_finding_msg(f_sup_q.view_of(), "XML_SKILL_MISMATCH").contains("quality=5")
+
+        // 6. R25 Code 5 #6: Unparseable quality="garbage" and level="abc" MUST fail Pillar 4 with .Critical INVALID_POB_XML.
+        let xml_bad_q_act = replace_first_substr(
+            ch_xml_txt,
+            "<Gem nameSpec=\"Shadow Assault\" gemId=\"Metadata/Items/Gem/SkillGemShadowAssault\" level=\"5\" quality=\"0\" enabled=\"true\" />",
+            "<Gem nameSpec=\"Shadow Assault\" gemId=\"Metadata/Items/Gem/SkillGemShadowAssault\" level=\"5\" quality=\"garbage\" enabled=\"true\" />",
+        )
+        assert xml_bad_q_act != ch_xml_txt
+        let root_bad_q_act = sebbuild.poe_pob_runner.parse_xml(xml_bad_q_act)?
+        let f_bad_q_act = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_bad_q_act, ch_loaded.results.tree_root, res, mut f_bad_q_act)
+        assert has_finding_code_sev(f_bad_q_act.view_of(), "INVALID_POB_XML", .Critical)
+
+        let xml_bad_lv_sup = replace_first_substr(
+            ch_xml_txt,
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"1\" quality=\"0\" enabled=\"true\" />",
+            "<Gem nameSpec=\"Crescendo I\" gemId=\"Metadata/Items/Gems/SupportGemCrescendo\" level=\"abc\" quality=\"0\" enabled=\"true\" />",
+        )
+        assert xml_bad_lv_sup != ch_xml_txt
+        let root_bad_lv_sup = sebbuild.poe_pob_runner.parse_xml(xml_bad_lv_sup)?
+        let f_bad_lv_sup = Vec.new<sebbuild.poe_types.AuditFinding>()
+        audit_pillar_4_xml_parity(ch_loaded.results.stages.view_of(), root_bad_lv_sup, ch_loaded.results.tree_root, res, mut f_bad_lv_sup)
+        assert has_finding_code_sev(f_bad_lv_sup.view_of(), "INVALID_POB_XML", .Critical)
+
+        // 7. Against the Darkness % attribute bonuses eliminate false ATTR_DEFICIT.
+        let world = match res.sim_world {
+            .Some(w) => w,
+            .None => { assert false; return },
+        }
+        let sock_nid = 26725i32
+        let rad_notables = Vec.new<i32>()
+        let empty_mask = sebbuild.poe_types.BitSet88.empty()
+        for cand_sock in world.jewel_geom.non_sinister_socket_raw_ids {
+            let in_rad = world.jewel_geom.nodes_in_circle_mask(
+                cand_sock, .Small, true, false, true, false, false,
+                false, "", empty_mask, false, empty_mask,
+            )
+            let cands = world.jewel_geom.mask_to_raw_ids(in_rad.and_with(world.jewel_geom.all_notable_mask))
+            if cands.len() > rad_notables.len() {
+                sock_nid = cand_sock
+                rad_notables = cands
+            }
+        }
+        assert rad_notables.len() >= 5u64
+        let nodes_base = Vec.new<i32>()
+        nodes_base.push(sock_nid)
+        for ni in 0u64..5u64 {
+            nodes_base.push(rad_notables[ni])
+        }
+        let st_probe = sebbuild.poe_types.BuildState {
+            build_id: "atd_test",
+            stage_num: 10i32,
+            stage_name: "Chase",
+            char_lv: 98i32,
+            class_name: "Monk",
+            ascendancy: "AcolyteOfChayula",
+            shared_nodes: nodes_base.clone(),
+            ws1_nodes: [],
+            ws2_nodes: [],
+            ws3_nodes: [],
+            asc_nodes: [],
+            disconnected_nodes: [],
+            travel_attrs: [],
+            items: [
+                sebbuild.poe_types.LiteralItem {
+                    slot: .Ring1,
+                    rarity: .Rare,
+                    name: "Flat Attr Ring",
+                    base_name: "Iron Ring",
+                    global_stats: [
+                        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 60.0 },
+                        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INT, val: 60.0 },
+                    ],
+                },
+                sebbuild.poe_types.LiteralItem {
+                    slot: .Body,
+                    rarity: .Rare,
+                    name: "Req Body",
+                    base_name: "Garb",
+                    req_dex: 86i32,
+                    req_int: 86i32,
+                },
+            ],
+            skills: [],
+            jewels: [],
+            campaign_choices: sebbuild.poe_types.CampaignChoices {},
+            primary_boss_skill: "",
+            primary_clear_skill: "",
+        }
+        let ov_k = Map.new<i32, bool>()
+        let ov_t = Map.new<i32, i32>()
+        // Calibrate req_dex/req_int so margin without Against the Darkness is exactly -3 (mirroring Chase ATTR_DEFICIT -3).
+        let (m_probe, _, _, _, _, _, _) = compute_single_ws_metrics(st_probe, .Chase, 10i32, res, ov_k, ov_t, 1u8)
+        let target_req = 86i32 + m_probe + 3i32
+        let st_no_atd = st_probe.clone()
+        st_no_atd.items[1u64].req_dex = target_req
+        st_no_atd.items[1u64].req_int = target_req
+        let (m_without, _, _, _, _, _, _) = compute_single_ws_metrics(st_no_atd, .Chase, 10i32, res, ov_k, ov_t, 1u8)
+        assert m_without == -3i32
+        let st_with_atd = st_no_atd.clone()
+        st_with_atd.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .AgainstTheDarkness,
+                socket_nid: sock_nid,
+                name: "Against the Darkness",
+                base_name: "Time-Lost Diamond",
+                mod_keys: ["notable_pct_dex", "notable_pct_int"],
+                mod_vals: [3.0, 3.0],
+            },
+        ]
+        let (m_with, _, _, _, _, _, _) = compute_single_ws_metrics(st_with_atd, .Chase, 10i32, res, ov_k, ov_t, 1u8)
+        // With 5 notables in radius and 3% increased Dex/Int per notable (+15% each), margin rises cleanly.
+        assert m_with > m_without
+        assert m_without < 0i32
+        assert m_with >= 0i32
+
+        // Also verify direct STAT_PCT_DEX / STAT_PCT_INT on jewel stats is accumulated.
+        let st_with_stat_pct = st_no_atd.clone()
+        st_with_stat_pct.jewels = [
+            sebbuild.poe_types.JewelRecord {
+                kind: .StandardRare,
+                socket_nid: sock_nid,
+                name: "Pct Attr Jewel",
+                base_name: "Emerald",
+                stats: [
+                    sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PCT_DEX, val: 15.0 },
+                    sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PCT_INT, val: 15.0 },
+                ],
+            },
+        ]
+        let (m_stat_pct, _, _, _, _, _, _) = compute_single_ws_metrics(st_with_stat_pct, .Chase, 10i32, res, ov_k, ov_t, 1u8)
+        assert m_stat_pct == m_with
+
+        std.sys.Fs.remove(tmp_xml)?
+        std.sys.Fs.remove(tmp_dir)?
+    }
+}
