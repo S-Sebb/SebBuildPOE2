@@ -2123,6 +2123,11 @@ pub struct SupportFoldMeta {
     pub cannot_pin: bool = false,
     pub cannot_ele_ailments: bool = false,
     pub cannot_crit: bool = false,
+    pub more_accuracy: f64 = 1.0,
+    pub more_vs_bleeding: f64 = 0.0,
+    pub exploit_more: f64 = 0.0,
+    pub clash_higher: f64 = 0.0,
+    pub clash_lower: f64 = 0.0,
     pub cannot_shock: bool = false,
     pub cannot_freeze: bool = false,
     pub cannot_ignite: bool = false,
@@ -2594,6 +2599,22 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.mana_bounty = meta.mana_bounty * mp.mana_bounty
                     meta.wither_per_threshold = meta.wither_per_threshold + mp.wither_per_threshold
                     meta.use_supports.extra_extract += mp.extra_impale_extract
+                    // Melee, Attack and Combo supports, supports_1.0.1.json.
+                    meta.more_accuracy = meta.more_accuracy * (1.0 + mp.more_accuracy)
+                    meta.exploit_more = std.f64.max(meta.exploit_more, mp.exploit_weakness_more_dmg)
+                    if spec.is_melee {
+                        meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
+                        meta.clash_higher = meta.clash_higher + mp.clash_more_vs_higher
+                        meta.clash_lower = meta.clash_lower + mp.clash_more_vs_lower
+                        meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * mp.combo_finisher_more
+                        meta.use_supports.combo_cost = std.num.max(meta.use_supports.combo_cost, mp.combo_cost)
+                    }
+                    if mp.cadence_lockout_s > 0.0 && !effective_is_cost_per_second(spec) {
+                        meta.use_supports.cadence_more = mp.cadence_more_as_per_stack
+                        meta.use_supports.cadence_max = mp.cadence_max_stacks
+                        meta.use_supports.cadence_uses = 6i32
+                        meta.use_supports.cadence_lock_s = mp.cadence_lockout_s
+                    }
                     if mp.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_EXTRACT_IMPALE) {
                         meta.use_supports.cannot_extract = true
                     }
@@ -2801,6 +2822,7 @@ priv fn build_template_opts(
     }
     let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { effective_dw_dmg_mult(sk_spec) } else { 1.0 }
     let more_as_mult: f64 = effective_more_as_mult(sk_spec)
+    opts.more_accuracy_mult = sup_meta.more_accuracy
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
     opts.embitter = sup_meta.embitter
@@ -4505,6 +4527,8 @@ pub struct TimelineRunFlags {
     pub smark_dur_mult: f64 = 1.0,
     pub smark_extra_acts: i32 = 0i32,
     pub wb_glory_req: f64 = 100.0,
+    pub banner_exposure_per_1000: f64 = 0.0,
+    pub banner_exposure_cap: f64 = 0.0,
     pub wb_dur_mult: f64 = 1.0,
     pub db_glory_req: f64 = 100.0,
     pub db_dur_mult: f64 = 1.0,
@@ -4997,6 +5021,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_hoa_ignite_faster_pct: f64 = 0.0
         let sup_hob_more_phys_scale: f64 = 1.0
         let sup_banner_glory_m: f64 = 1.0
+        let sup_banner_exposure = 0.0
+        let sup_banner_exposure_cap = 0.0
         let sup_rem_pickup: f64 = 0.0
         let sup_rem_eff: f64 = 0.0
         let sup_rem_delay_s: f64 = 0.0
@@ -5103,6 +5129,8 @@ priv fn scan_timeline_run_flags_for_ws(
                             sup_random_charge_pct = sup_random_charge_pct + mp.random_extra_charge_chance_pct
                             matched_sup_charge = true
                         }
+                        sup_banner_exposure = std.f64.max(sup_banner_exposure, mp.banner_exposure_per_1000_armour_pct)
+                        sup_banner_exposure_cap = std.f64.max(sup_banner_exposure_cap, mp.banner_exposure_cap_pct)
                         sup_curse_inc = sup_curse_inc + mp.inc_curse_effect
                         sup_curse_delay = sup_curse_delay * mp.curse_delay_mult
                         sup_inc_dur = sup_inc_dur + mp.inc_duration
@@ -5287,6 +5315,8 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "war banner" {
             rf.has_war_banner = true
             rf.wb_glory_req = 100.0 * sup_banner_glory_m
+            rf.banner_exposure_per_1000 = sup_banner_exposure
+            rf.banner_exposure_cap = sup_banner_exposure_cap
             rf.wb_dur_mult = util_dur_m
         } else if sn == "defiance banner" {
             rf.has_defiance_banner = true
@@ -5732,6 +5762,8 @@ priv fn scan_timeline_run_flags(
     rf1.has_hob = rf1.has_hob || rf2.has_hob
     rf1.has_hoc = rf1.has_hoc || rf2.has_hoc
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
+    rf1.banner_exposure_per_1000 = std.f64.max(rf1.banner_exposure_per_1000, rf2.banner_exposure_per_1000)
+    rf1.banner_exposure_cap = std.f64.max(rf1.banner_exposure_cap, rf2.banner_exposure_cap)
     rf1.has_defiance_banner = rf1.has_defiance_banner || rf2.has_defiance_banner
     rf1.has_dread_banner = rf1.has_dread_banner || rf2.has_dread_banner
     rf1.has_fmark = rf1.has_fmark || rf2.has_fmark
@@ -5886,6 +5918,21 @@ pub struct StepCtx {
     pub ab_poison_pct: f64 = 0.0,
     pub boss_max_hp: f64 = 0.0,
     pub silas_cb_per_hit: f64 = 0.0,
+    pub more_vs_bleeding: f64 = 0.0,
+    pub exploit_more: f64 = 0.0,
+    pub clash_higher: f64 = 0.0,
+    pub clash_lower: f64 = 0.0,
+    pub max_life: f64 = 0.0,
+    pub banner_exposure_pct: f64 = 0.0,
+}
+
+// Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
+priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState) -> f64 {
+    if ctx.clash_higher == 0.0 && ctx.clash_lower == 0.0 { return 1.0 }
+    let own = if ctx.ci || ctx.max_life <= 0.0 { 1.0 } else { st.life_before_use / ctx.max_life }
+    let enemy = if ctx.is_boss { 1.0 - st.boss_dmg_acc / ctx.boss_max_hp }
+        else if st.cur_target_max_life > 0.0 { st.mob_hp / st.cur_target_max_life } else { 1.0 }
+    if enemy > own + 1e-9 { 1.0 + ctx.clash_higher } else if enemy < own - 1e-9 { 1.0 + ctx.clash_lower } else { 1.0 }
 }
 
 priv fn eval_step_with_ctx(
@@ -5947,6 +5994,7 @@ priv fn eval_step_with_ctx(
     dyn_st.wither_stacks = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
     dyn_st.archon_active = archon_on
     dyn_st.war_banner_active = banner_on
+    if banner_on { dyn_st.banner_exposure_pct = ctx.banner_exposure_pct }
     dyn_st.freezing_mark_active = fmark_buff_on
     dyn_st.freezing_mark_cold_gain = ctx.fmark_cold_gain
     // Audit A #29: Infernal Cry extra fire damage on empowered melee attacks.
@@ -6078,7 +6126,10 @@ priv fn eval_step_with_ctx(
     // Blade_of_Night.txt:49–100,486–492. Ambushing replaces the
     // normal strike speed. Resolve both reduced hits before mitigation.
     let blade_ambush = ctx.has_blade_of_night && dyn_st.is_ambush
-    let hb = if blade_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest {
+    let exploits = ctx.exploit_more > 0.0 && arm_broken
+    let clash = clash_mult(ctx, st)
+    let paced = if uses.cadence_uses > 0i32 { std.num.min(uses.cadence_max, st.cadence.recent(t)) } else { 0i32 }
+    let hb = if blade_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
         let boosted = ctx.tpl.clone()
         if blade_ambush {
             boosted.base_more_as = boosted.base_more_as * 1.40
@@ -6095,6 +6146,8 @@ priv fn eval_step_with_ctx(
             for i in 1u64..4u64 { boosted.base_more_by_type[i] = boosted.base_more_by_type[i] * more }
         }
         if enraged { boosted.base_global_more = boosted.base_global_more * uses.rage_more }
+        boosted.base_global_more = boosted.base_global_more * clash * (if exploits { 1.0 + ctx.exploit_more } else { 1.0 })
+        boosted.base_more_as = boosted.base_more_as * (1.0 + uses.cadence_more * paced.to_f64())
         if accelerated {
             let more = 1.0 + uses.frenzy_more_speed * (1.0 + uses.double_chance)
             if boosted.base_cast_time_s > 0.0 && !boosted.is_attack {
@@ -6218,6 +6271,8 @@ priv fn eval_step_with_ctx(
     out.rage_effect_mult = dyn_st.rage_effect_mult * std.f64.max(0.0, 1.0 - ctx.tpl.less_rage_effect_pct / 100.0)
     out.rage_on_hit = ctx.rage_on_hit
     out.rage_on_bleeding_hit = ctx.rage_on_bleeding_hit
+    out.phys_more_vs_bleeding = ctx.more_vs_bleeding
+    out.consumes_broken_armour = exploits
     out.ele_mask = ctx.ele_mask
     out.ail_flags = ctx.base_ail_flags
     out.ail_source_skill_id = ctx.tpl.skill_id.to_i32()
@@ -7755,6 +7810,12 @@ priv fn run_template_timeline_impl(
         charge_reg_crit_pct: rflags.charge_reg_crit_pct,
         ab_frozen_phys_pct: sup_meta.freeze_phys_dmg_as_armour_break_pct,
         ab_poison_pct: sup_meta.poison_dmg_as_armour_break_pct,
+        more_vs_bleeding: sup_meta.more_vs_bleeding,
+        exploit_more: sup_meta.exploit_more,
+        clash_higher: sup_meta.clash_higher,
+        clash_lower: sup_meta.clash_lower,
+        max_life: ws_stats.max_life,
+        banner_exposure_pct: std.f64.min(rflags.banner_exposure_cap, rflags.banner_exposure_per_1000 * ws_stats.armour / 1000.0),
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {

@@ -41,7 +41,7 @@ priv fn credit_other_melee(mut st: TimelineState, cfg: TimelineConfig, source: u
     // an expected half extra Combo per landed hit to other consumers.
     let practiced = if source == cfg.primary_combo_slot { cfg.primary_supports.practiced_combo } else { st.util.practiced_combo[source] }
     let earned = if practiced { 1.5 * hits } else { hits }
-    if (cfg.primary_supports.culmination_pct > 0u8 || cfg.primary_vruun) && source != cfg.primary_combo_slot {
+    if (cfg.primary_supports.culmination_pct > 0u8 || cfg.primary_supports.combo_cost > 0i32 || cfg.primary_vruun) && source != cfg.primary_combo_slot {
         add_combo(mut st.culmination[cfg.primary_combo_slot], t, earned)
     }
     for slot in 1u64..4u64 {

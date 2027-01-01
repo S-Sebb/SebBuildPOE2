@@ -215,6 +215,7 @@ pub struct TemplateBuildOptions {
     pub extra_mana_cost_mult: f64,
     pub extra_more_damage_mult: f64,
     pub extra_more_attack_speed_mult: f64,
+    pub more_accuracy_mult: f64 = 1.0,
     pub extra_more_ele_dmg_mult: f64 = 1.0,
     pub max_rage_override: i32,
     pub has_uruk: bool,
@@ -2086,17 +2087,18 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         std.f64.max(0.0, (cdb_inc_pct / 100.0) * sup_more_crit_dmg)
     }
+    let accuracy = ws_stats.accuracy * opts.more_accuracy_mult
     let acc_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_ACC_PCT)
     let acc_inc_mult: f64 = 1.0 + acc_inc_pct / 100.0
     let base_acc_rating: f64 = if acc_inc_mult > 1e-6 {
-        ws_stats.accuracy / acc_inc_mult
+        accuracy / acc_inc_mult
     } else {
         0.0
     }
     let base_hit_chance: f64 = if !skill.is_attack {
         1.0
     } else {
-        player_hit_chance(ws_stats.accuracy, enemy.evasion)
+        player_hit_chance(accuracy, enemy.evasion)
     }
     let allow_reroll: bool = !cannot_reroll
     let base_crit_exp = if has_rt || opts.sup_cannot_crit {
@@ -2488,7 +2490,7 @@ pub fn build_skill_hit_template_with_opts(
         base_crit_raw,
         base_crit_dmg_bonus,
         base_cdb_mult: sup_more_crit_dmg,
-        accuracy: ws_stats.accuracy,
+        accuracy: accuracy,
         // Keywords.txt:2608-2609. Count the current target only when it is
         // in range. Unspecified ranged skills do not imply a nearby enemy.
         surrounded_by_target: (skill.is_melee || eq.distance_m >= 0.0 || opts.melee_engagement_dist_m >= 0.0)

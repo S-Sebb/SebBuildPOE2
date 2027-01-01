@@ -716,6 +716,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let can_act_now: bool = !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32)
                 && !(cfg.primary_zerphi_glory_req > 0.0 && st.zerphi_glory < cfg.primary_zerphi_glory_req - 1e-9)
                 && !(cfg.primary_meginord && st.meginord_glory < 30.0 - 1e-9)
+                && use_limit_wait(st, cfg, t, 0.05) <= 0.0
                 && !(cfg.primary_hit_and_run_move_m > 0.0 && st.hit_and_run_rem_m > 1e-9)
                 && !(cfg.primary_req_stationary_s > 0.0 && st.stationary_s < cfg.primary_req_stationary_s - 1e-9)
             if can_act_now {
@@ -785,6 +786,12 @@ pub fn simulate_timeline_with_ctx<C>(
             let z_step_dt: f64 = std.f64.max(0.05, hit.attack_time_s)
             let z_dt: f64 = std.f64.min(z_step_dt, cfg.dur_s - t)
             advance_idle_step(mut st, cfg, mut session, hit, z_dt, cfg.moves_while_using)
+            continue
+        }
+
+        let limited = use_limit_wait(st, cfg, t, hit.attack_time_s)
+        if limited > 0.0 {
+            advance_idle_step(mut st, cfg, mut session, hit, std.f64.min(limited, cfg.dur_s - t), cfg.moves_while_using)
             continue
         }
 
@@ -889,7 +896,10 @@ pub fn simulate_timeline_with_ctx<C>(
         // gate. As in #133, the full Rage threshold gates the expected spend.
         // Vruuns_Inevitability.txt:58-87,125-130. Only other melee
         // attacks build Combo. A use cannot feed its own next attack.
-        if uses.culmination_pct > 0u8 || cfg.primary_vruun {
+        if uses.cadence_uses > 0i32 { note_use(mut st.cadence, t, uses) }
+        // The next hit no longer meets the armour this use consumed.
+        if hit.consumes_broken_armour { st.armour_broken_until = t }
+        if uses.culmination_pct > 0u8 || uses.combo_cost > 0i32 || cfg.primary_vruun {
             let spent = spend_combo(mut st, cfg, cfg.primary_combo_slot, t, uses.ailith)
             if cfg.primary_vruun {
                 hit.aoe_cov = hit.aoe_cov * std.f64.sqrt(1.0 + 0.06 * spent.to_f64())
@@ -1043,7 +1053,8 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             1.0
         }
-        let h_pp: f64 = hit.post_phys * hit_dmg_scale * ow_phys_scale
+        // Bloodlust, supports_1.0.1.json. The target must bleed before this hit.
+        let h_pp: f64 = hit.post_phys * hit_dmg_scale * ow_phys_scale * (1.0 + hit.phys_more_vs_bleeding * prev_bl_p_cl)
         let h_tot: f64 = h_pp + h_pc + h_pf + h_pl + h_pch
         let per_use_nh: i32 = if cfg.is_infernal_step {
             (if hit.n_hits >= 2i32 { hit.n_hits } else { 2i32 }) + inf_add_strikes

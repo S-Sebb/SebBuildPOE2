@@ -1,0 +1,38 @@
+// Supports that limit when the main skill may be used.
+namespace sebbuild.poe_sim_timeline
+
+// Keywords.txt, Recently: the past 4 seconds.
+const RECENT_S: f64 = 4.0
+pub const CADENCE_SLOTS: u64 = 6u64
+
+// Cadence, supports_1.0.1.json: 8% more Attack Speed per use Recently, and no
+// use for 10 seconds after the sixth within four seconds.
+@derive(Copy)
+pub struct CadenceState {
+    pub uses: [f64; 6] = [-100.0; 6],
+    pub locked_until: f64 = -1.0,
+}
+
+pub fn CadenceState.recent(c: CadenceState, t: f64) -> i32 {
+    let n = 0i32
+    for u in c.uses { if t - u <= RECENT_S + 1e-9 { n = n + 1i32 } }
+    n
+}
+
+priv fn note_use(mut c: CadenceState, t: f64, s: UseSupports) {
+    for i in 1u64..CADENCE_SLOTS { c.uses[i - 1u64] = c.uses[i] }
+    c.uses[CADENCE_SLOTS - 1u64] = t
+    if c.recent(t) >= s.cadence_uses { c.locked_until = t + s.cadence_lock_s }
+}
+
+// Seconds until the main skill may be used again. Combo Finisher and Cadence
+// cannot support a skill with a cooldown, so only main skills are gated.
+// Without enough Combo there is no known end: other strikes must build it.
+priv fn use_limit_wait(st: TimelineState, cfg: TimelineConfig, t: f64, step_s: f64) -> f64 {
+    let s = cfg.primary_supports
+    if s.cadence_uses > 0i32 && t < st.cadence.locked_until - 1e-9 {
+        return std.f64.min(0.25, st.cadence.locked_until - t)
+    }
+    if s.combo_cost > 0i32 && st.culmination[cfg.primary_combo_slot].available(t) < s.combo_cost { return std.f64.max(0.05, step_s) }
+    0.0
+}
