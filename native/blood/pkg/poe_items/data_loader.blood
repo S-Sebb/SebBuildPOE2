@@ -240,12 +240,10 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                         .None => Vec.new<str>(),
                     }
 
-                    let is_w = is_weapon_class(item_class)
-                    let is_a = is_armour_class(item_class)
                     let resolved_imps = resolve_implicit_midpoint_lines(implicit_lines.view_of())
                     let imp_eff = Vec.new<sebbuild.poe_types.StatDelta>()
                     for ln in resolved_imps {
-                        let ops = parse_mod_line(ln, is_w, is_a)
+                        let ops = db.rules.line(ln, sebbuild.poe_mods.ItemClass.from_name(item_class))
                         for op in ops {
                             if !op.is_local {
                                 imp_eff.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
@@ -302,7 +300,7 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
             let gh_imps: Vec<str> = [resolve_implicit_midpoint_line("+(8-12) to all Attributes")]
             let gh_eff = Vec.new<sebbuild.poe_types.StatDelta>()
             for ln in gh_imps {
-                for op in parse_mod_line(ln, false, false) {
+                for op in db.rules.line(ln, .Ring) {
                     if !op.is_local {
                         gh_eff.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
                     }
@@ -409,13 +407,12 @@ pub fn load_augments_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
                                             .Some(arr) => read_mod_str_vec(arr)?,
                                             .None => Vec.new<str>(),
                                         }
-                                        let is_w = is_weapon_subslot(slot_type)
-                                        let is_a = is_armour_subslot(slot_type)
+                                        let class = class_of_subslot(slot_type)
                                         let local_eff = Vec.new<ModOp>()
                                         let global_eff = Vec.new<ModOp>()
                                         let unparsed = 0i32
                                         for ln in lines {
-                                            let ops = parse_mod_line(ln, is_w, is_a)
+                                            let ops = db.rules.line(ln, class)
                                             if ops.len() == 0u64 && ln.trim().len() > 0u64 {
                                                 unparsed = unparsed + 1i32
                                             }
@@ -846,13 +843,51 @@ priv fn load_base_ward(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
 
 // One-shot loader for entire PoE2 1.0+ item database directory (data/poe2db_1.0).
 pub fn load_item_database(poe2db_dir: str) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
+    let gems = try { sebbuild.poe_gems.load_gem_db(poe2db_dir)? } catch { _ => fail io_err("read gems", poe2db_dir) }
+    load_item_database_with(poe2db_dir, gems)?
+}
+
+// `gems` supplies the skill types, so scopes here match the loaded skills.
+pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
     let db = ItemDatabase.empty()
+    db.rules = ItemRules.load(poe2db_dir, gems)?
     load_bases_into(mut db, std.path.join(poe2db_dir, "bases_1.0.json"))?
     load_base_ward(mut db, std.path.join(poe2db_dir, "Runic_Ward.txt"))?
     load_augments_into(mut db, std.path.join(poe2db_dir, "augments_1.0.json"))?
     load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
     load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?
+    block_unsupported_lines(mut db)
     db
+}
+
+fn first_blocking(c: ItemRules, lines: [str]) -> str {
+    let bad = c.blocking_lines(lines, "")
+    if bad.is_empty() { "" } else { bad[0].clone() }
+}
+
+// Remove runes, special mods and bases whose drawback would be ignored.
+fn block_unsupported_lines(mut db: ItemDatabase) {
+    for i in 0u64..db.augments.len() {
+        let bad = first_blocking(db.rules, db.augments[i].lines.view_of())
+        if !bad.is_empty() { db.augments[i].unsupported_line = bad }
+    }
+    for i in 0u64..db.special_mods.desecrated_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.desecrated_mods[i].lines.view_of()).is_empty() { db.special_mods.desecrated_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.corrupted_implicits.len() {
+        if !first_blocking(db.rules, db.special_mods.corrupted_implicits[i].lines.view_of()).is_empty() { db.special_mods.corrupted_implicits[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.upgraded_corrupted_implicits.len() {
+        if !first_blocking(db.rules, db.special_mods.upgraded_corrupted_implicits[i].lines.view_of()).is_empty() { db.special_mods.upgraded_corrupted_implicits[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.flask_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.flask_mods[i].lines.view_of()).is_empty() { db.special_mods.flask_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.bases.len() {
+        if i < db.base_spawn_tags.len() && !first_blocking(db.rules, db.bases[i].implicit_lines.view_of()).is_empty() {
+            db.base_spawn_tags[i].push("hidden")
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -969,15 +1004,11 @@ pub fn resolve_affix(
     }
     let row = tbl.rows[ridx.to_u64()]
     let rendered = render_affix_text(row.raw_html, values)
-    let is_w = match mod_table_compat(table_name) {
-        .Some((cls, _)) => is_weapon_class(cls),
-        .None => false,
+    let class: sebbuild.poe_mods.ItemClass = match mod_table_compat(table_name) {
+        .Some((cls, _)) => sebbuild.poe_mods.ItemClass.from_name(cls),
+        .None => .Other,
     }
-    let is_a = match mod_table_compat(table_name) {
-        .Some((cls, _)) => is_armour_class(cls),
-        .None => false,
-    }
-    let ops = parse_mod_line(rendered, is_w, is_a)
+    let ops = db.rules.line(rendered, class)
     let stats = Vec.new<sebbuild.poe_types.StatDelta>()
     for op in ops {
         if !op.is_local {

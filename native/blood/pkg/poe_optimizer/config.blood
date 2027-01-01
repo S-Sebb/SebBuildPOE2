@@ -477,7 +477,7 @@ fn resolve_hydrated_ws_stats(
     for ws_u in 1u8..(n_ws + 1u8) {
         let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_class_tree_stats(world, cls, hydrated, ws_u)
         let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
-        let prims_ws = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, ws_u, sebbuild.poe_sim.unique_combat_context(ws_u), 0u64)
+        let prims_ws = sebbuild.poe_sim.collect_timed_uniques(hydrated, ws_u)
         out.push(sebbuild.poe_sim_stats.resolve_ws_stats(
             hydrated, ws_u, tree_ws.view_of(), jewel_ws.view_of(), camp_deltas.view_of(), prims_ws.pre_deltas.view_of(),
         ))
@@ -982,8 +982,8 @@ pub fn build_eval_snapshot(
     let jewel_ws1 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 1u8)
     let jewel_ws2 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 2u8)
     let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
-    let prims_ws1 = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, 1u8, sebbuild.poe_sim.unique_combat_context(1u8), 0u64)
-    let prims_ws2 = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, 2u8, sebbuild.poe_sim.unique_combat_context(2u8), 0u64)
+    let prims_ws1 = sebbuild.poe_sim.collect_timed_uniques(hydrated, 1u8)
+    let prims_ws2 = sebbuild.poe_sim.collect_timed_uniques(hydrated, 2u8)
     let ws1 = sebbuild.poe_sim_stats.resolve_ws_stats(
         hydrated, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(),
     )
@@ -997,7 +997,7 @@ pub fn build_eval_snapshot(
     if has3 {
         let (_, tree_ws3, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 3u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 3u8).view_of())
         let jewel_ws3 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 3u8)
-        let prims_ws3 = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, 3u8, sebbuild.poe_sim.unique_combat_context(3u8), 0u64)
+        let prims_ws3 = sebbuild.poe_sim.collect_timed_uniques(hydrated, 3u8)
         let ws3 = sebbuild.poe_sim_stats.resolve_ws_stats(
             hydrated, 3u8, tree_ws3.view_of(), jewel_ws3.view_of(), camp_deltas.view_of(), prims_ws3.pre_deltas.view_of(),
         )
@@ -4153,7 +4153,7 @@ priv fn hydrated_ws_attr_affines(
     for ws_u in 1u8..(n_ws + 1u8) {
         let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_class_tree_stats(world, cls, hydrated, ws_u)
         let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
-        let prims_ws = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, ws_u, sebbuild.poe_sim.unique_combat_context(ws_u), 0u64)
+        let prims_ws = sebbuild.poe_sim.collect_timed_uniques(hydrated, ws_u)
 
         let st0 = clone_build_state(hydrated)
         st0.travel_attrs = []

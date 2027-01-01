@@ -1,11 +1,14 @@
 namespace sebbuild.poe_items
 
 test "Rathpith resource scaling does not grant Life, Mana or unconditional spell crit" {
-    let ops = parse_mod_line("+85 to maximum Life\nNon-Channelling Skills have 1% increased Spell Critical Hit Chance per 100 maximum Life\nNon-Channelling Skills deal 7% increased Spell Damage per 100 maximum Life", false, true)
-    assert ops.len() == 1u64
-    assert ops[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_FLAT && ops[0u64].val == 85.0
-    let cultivated = parse_mod_line("7% increased Damage over Time per 100 maximum Life\n3% increased Decay inflicted per 100 maximum Life\nNon-Channelling Skills deal 6% increased Spell Damage per 100 maximum Mana", false, true)
-    for op in cultivated.view_of() {
-        assert op.stat_id != sebbuild.poe_types.STAT_LIFE_PCT && op.stat_id != sebbuild.poe_types.STAT_MANA_PCT
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("+85 to maximum Life\nNon-Channelling Skills have 1% increased Spell Critical Hit Chance per 100 maximum Life\nNon-Channelling Skills deal 7% increased Spell Damage per 100 maximum Life", .BodyArmour)
+        assert ops.len() == 1u64
+        assert ops[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_FLAT && ops[0u64].val == 85.0
+        let cultivated = rules.line("7% increased Damage over Time per 100 maximum Life\n3% increased Decay inflicted per 100 maximum Life\nNon-Channelling Skills deal 6% increased Spell Damage per 100 maximum Mana", .BodyArmour)
+        for op in cultivated.view_of() {
+            assert op.stat_id != sebbuild.poe_types.STAT_LIFE_PCT && op.stat_id != sebbuild.poe_types.STAT_MANA_PCT
+        }
     }
 }

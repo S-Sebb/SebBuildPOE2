@@ -172,6 +172,10 @@ fn state_rows() -> Vec<StatRow> {
     [
         glob("attack_damage_+%_while_surrounded", sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED), glob("attack_damage_+%_vs_rare_or_unique_enemy", sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE),
         glob("attack_damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE), glob("empowered_attack_damage_+%", sebbuild.poe_types.STAT_INC_EMPOWERED),
+        glob("damage_+%_vs_immobilised_enemies", sebbuild.poe_types.STAT_INC_DMG_VS_IMMOBILISED), glob("damage_+%_while_leeching", sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING), glob("attack_speed_+%_while_leeching", sebbuild.poe_types.STAT_INC_AS_WHILE_LEECHING),
+        glob("evasion_+%_if_hit_recently", sebbuild.poe_types.STAT_EV_HIT_RECENTLY), scaled("life_regeneration_rate_per_minute_%_while_surrounded", sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED, 1.0 / 60.0),
+        // Bosses are in your Presence. Ordinary packs are not assumed to be.
+        glob("hit_damage_+%_against_enemies_in_presence", sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS), glob("critical_strikes_ignore_lightning_resistance", sebbuild.poe_types.STAT_CRIT_IGNORES_LIGHT_RES),
         glob("damage_+%_per_15_strength", sebbuild.poe_types.STAT_INC_DMG_PER_15_STR),
         glob("movement_velocity_+%_when_on_full_life", sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT), glob("evasion_rating_+%_when_on_full_life", sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT),
         glob("evasion_rating_+%_when_on_low_life", sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT),
@@ -221,10 +225,35 @@ fn character_rows() -> Vec<StatRow> {
         // Flags.
         glob("spirit_does_not_exist", sebbuild.poe_types.STAT_NO_SPIRIT), glob("cannot_have_current_energy_shield", sebbuild.poe_types.STAT_EX_CANNOT_HAVE_ES_FLAG),
         glob("base_cannot_evade", sebbuild.poe_types.STAT_EX_CANNOT_EVADE_FLAG), glob("no_life_regeneration", sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG),
+        glob("your_elemental_resistances_do_not_exist", sebbuild.poe_types.STAT_NO_FIRE_RES), glob("your_elemental_resistances_do_not_exist", sebbuild.poe_types.STAT_NO_COLD_RES), glob("your_elemental_resistances_do_not_exist", sebbuild.poe_types.STAT_NO_LIGHT_RES),
+        glob("your_lightning_resistance_does_not_exist", sebbuild.poe_types.STAT_NO_LIGHT_RES), glob("zero_chaos_resistance", sebbuild.poe_types.STAT_NO_CHAOS_RES), glob("physical_damage_is_lucky", sebbuild.poe_types.STAT_PHYS_DMG_LUCKY),
         glob("regenerate_energy_shield_instead_of_life", sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES), glob("critical_strike_chance_cannot_be_rerolled", sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT),
         glob("global_equipment_no_attribute_requirements", sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ), glob("global_skill_gems_no_attribute_requirements", sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ),
         glob("critical_strikes_ignore_elemental_resistances", sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES),
         glob("attack_hits_eventually_crit_with_critical_strike_multiplier_+%_final_per_failed_roll", sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS),
+        // Drawbacks.
+        glob("no_critical_strike_multiplier", sebbuild.poe_types.STAT_NO_CRIT_DMG_BONUS), glob("local_no_critical_strike_multiplier", sebbuild.poe_types.STAT_WEAPON_NO_CRIT_DMG_BONUS),
+        scaled("critical_strike_multiplier_is_250", sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT, 250.0),
+        glob("deal_no_elemental_damage", sebbuild.poe_types.STAT_DEAL_NO_ELE_DMG), glob("cannot_use_warcries", sebbuild.poe_types.STAT_CANNOT_USE_WARCRIES), glob("local_cannot_be_thrown", sebbuild.poe_types.STAT_CANNOT_USE_PROJ_ATTACKS),
+        glob("local_can_only_be_wielded_in_main_hand", sebbuild.poe_types.STAT_MAIN_HAND_ONLY), glob("maximum_chance_to_evade_is_50%", sebbuild.poe_types.STAT_EVADE_CHANCE_CAP_50),
+        scaled("override_weapon_base_critical_strike_chance", sebbuild.poe_types.STAT_WEAPON_BASE_CRIT_SET_PCT, 0.01),
+        glob("enemies_in_presence_physical_damage_%_to_gain_as_fire", sebbuild.poe_types.STAT_ENEMY_PHYS_AS_EXTRA_FIRE_PCT), glob("enemies_in_presence_non_skill_base_all_damage_%_to_gain_as_chaos", sebbuild.poe_types.STAT_ENEMY_EXTRA_CHAOS_PCT),
+        glob("base_skill_gain_life_cost_%_of_mana_cost", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),
+        // Counted as Life spent in full, before any mitigation of that damage.
+        glob("skills_deal_you_x%_of_mana_cost_as_physical_damage", sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT),
+        glob("attacks_base_mana_cost_+_%_of_maximum_mana", sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA), glob("base_life_cost_+_with_non_channelling_spells_%_maximum_life", sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE),
+        glob("spells_cost_life_instead_of_mana_%", sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT),
+        // Keywords.txt:3531-3545. Iron Grip's own bonus, Projectile Attack damage, is not credited.
+        glob("keystone_iron_grip", sebbuild.poe_types.STAT_NO_STR_LIFE), glob("keystone_iron_will", sebbuild.poe_types.STAT_NO_STR_LIFE), glob("keystone_iron_will", sebbuild.poe_types.STAT_SPELL_DMG_PER_2_STR),
+        glob("unique_body_armour_maximum_energy_shield_override_is_%_of_strength", sebbuild.poe_types.STAT_ES_IS_PCT_OF_STR), glob("converts_all_armour_to_evasion_rating", sebbuild.poe_types.STAT_ARMOUR_TO_EVASION_ALL),
+        glob("life_recovery_from_regeneration_is_not_applied", sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG), scaled("global_item_attribute_requirements_+%", sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT, -1.0),
+        glob("base_life_gained_on_enemy_death", sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT), glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_IGNITE_DUR_INC),
+        // A 100% less multiplier. No roll can offset it, so it outweighs every increase.
+        scaled("coil_of_undoing_curse_magnitude_+%_final", sebbuild.poe_types.STAT_CURSE_MAG_INC, 1000.0),
+        // Keywords.txt:1572-1579: Dark Whispers cost Life, Mana and Energy Shield when they
+        // expire. They come only from Cursed enemies, so legality refuses Curse skills.
+        // A constant drain would be wrong: it keeps Leech running and so helps some builds.
+        glob("gain_dark_whispers_every_second_there_is_a_cursed_enemy_in_presence", sebbuild.poe_types.STAT_DARK_WHISPERS_ON_CURSE),
         // "N% less", kept as a positive loss.
         scaled("vivisection_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0), scaled("maximum_life_+%_final_from_caster_weapon_runic_ward_socketable", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0),
         scaled("titan_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0), scaled("unique_jewel_reserved_blood_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0),
@@ -290,6 +319,7 @@ fn raw_slot(w: Wording, i: u64) -> Option<LineOp> {
     let fixed: f64 = 1.0
     if i < w.limits.len() && !w.limits[i].not && w.limits[i].lo == w.limits[i].hi { fixed = w.limits[i].lo }
         else if i < w.limits.len() && !w.limits[i].not && w.limits[i].lo > 0.0 { fixed = w.limits[i].lo }
+        else if w.limits.len() == 1u64 && w.limits[0].hi < 0.0 { fixed = w.limits[0].hi }
         else if w.limits.len() > 1u64 { return .None }
         else { for s in w.slots { if s.stat >= 0i32 { return .None } } }
     // Later lines of one description repeat the stat their first line shows.
@@ -369,7 +399,11 @@ pub fn Catalog.line_effects(c: Catalog, line: str, class: ItemClass, table: Tabl
         let fx = c.effects_of(h, f.vals.view_of())
         let desc = c.desc.words[h.to_u64()].desc
         if out.is_empty() && (h == hits[0] || desc == from) { out = move fx; from = desc; continue }
-        if desc == from && fx.is_empty() { continue }
+        if desc == from {
+            // The same words for an on and an off value mean the on value.
+            if fx.len() > 0u64 && fx[0].val > out[0].val { out = move fx }
+            continue
+        }
         if !same_effects(out.view_of(), fx.view_of()) { return [] }
     }
     out

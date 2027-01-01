@@ -1,0 +1,251 @@
+namespace sebbuild.poe_items
+
+// Every datamined line must be classified, and the classification must match
+// what the code does. Add a line to the datamine and this test fails until
+// data/poe2db_1.0/line_outcomes_1.0.json says what we do with it.
+
+struct CoverageMeta {
+    via: std.Map<str, str>,
+    unread: Vec<str>,
+    problems: Vec<str>,
+}
+
+fn read_coverage_meta(text: str) -> CoverageMeta fails { std.json.Bad } {
+    let m = CoverageMeta {
+        via: std.Map.new<str, str>(), unread: [], problems: [],
+    }
+    let raw = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(raw.view_of())
+    let lines = root.field("lines")?
+    while lines.next_field()? is .Some(f) {
+        let sig = f.key_str()?
+        let state = f.value.str_or("state", "")?
+        let via = f.value.str_or("via", "")?
+        match state {
+            "modelled" => {
+                if via.is_empty() || f.value.str_or("scope", "")?.is_empty() { m.problems.push("modelled without via or scope: ${sig}") }
+            },
+            "harmless" | "unsupported_benefit" | "unsupported_drawback" => {
+                if f.value.str_or("reason", "")?.is_empty() { m.problems.push("no reason: ${sig}") }
+            },
+            _ => { m.problems.push("unknown state '${state}': ${sig}") },
+        }
+        m.via.insert(sebbuild.poe_mods.line_key(sig), via)
+    }
+    let unread = root.field("unread_parsed_stats")?
+    while unread.next_field()? is .Some(f) { m.unread.push(f.key_str()?) }
+    m
+}
+
+// Resolve "(lo-hi)" to one in-range roll.
+fn resolve_mid(raw: str) -> str {
+    let vals = Vec.new<f64>()
+    for p in parse_range_pairs(raw) {
+        let v: f64 = p.0 + (p.1 - p.0) * 0.6
+        vals.push(if v == 0.0 { p.1 } else if sebbuild.poe_types.floor_f64(p.0) == p.0 && sebbuild.poe_types.floor_f64(p.1) == p.1 { std.f64.round(v) } else { v })
+    }
+    render_affix_text(raw, vals.view_of()).replace("+-", "-")
+}
+
+// Every string below a unique's line fields, including roll and cultivation pools.
+fn collect_strings(c: std.json.Cursor, mut out: Vec<str>) fails { std.json.Bad } {
+    let cur = c
+    match cur.kind()? {
+        .Str => { for l in split_mod_lines(cur.as_str()?) { out.push(l.clone()) } },
+        .Array => { while cur.next_elem()? is .Some(e) { collect_strings(e, mut out)? } },
+        .Object => {
+            while cur.next_field()? is .Some(f) {
+                // Replaced lines are the base lines again. Descriptions are prose.
+                if f.key_eq("removed_or_replaced") || f.key_eq("description") { continue }
+                collect_strings(f.value, mut out)?
+            }
+        },
+        _ => {},
+    }
+}
+
+// Stat constants that appear in simulator code other than campaign or tree
+// forwarding. A parsed stat outside this set is silently ignored.
+fn collect_read_stats(text: str, mut out: std.Map<str, u8>) {
+    for ln in text.lines() {
+        let t = ln.trim()
+        if t.starts_with("//") || t.contains("const ") || t.contains("add_nz_delta(") || t.contains("push_ex_delta(") || t.contains("push_delta(") || t.contains("raw_block.get(") { continue }
+        if !t.contains("STAT_") && !t.contains("EX_") { continue }
+        let n = t.len()
+        let i = 0u64
+        while i < n {
+            let b = t.byte(i)
+            if !(is_ascii_alpha(b) || b == 95u8) { i = i + 1u64; continue }
+            let j = i
+            while j < n && (is_ascii_alpha(t.byte(j)) || is_ascii_digit(t.byte(j)) || t.byte(j) == 95u8) { j = j + 1u64 }
+            let tok = t[i..j]
+            if tok.starts_with("STAT_") || tok.starts_with("EX_") { out.insert(tok.clone(), 1u8) }
+            i = j
+        }
+    }
+}
+
+// "pub const NAME: u16 = VALUE" pairs.
+fn u16_consts(text: str) -> Vec<(str, str)> {
+    let out = Vec.new<(str, str)>()
+    for ln in text.lines() {
+        if !ln.starts_with("pub const ") { continue }
+        let at = try { std.text.find(ln, ": u16 = ")? } catch { std.NotFound => continue }
+        out.push((ln[10u64..at].clone(), ln[(at + 8u64)..ln.len()].trim().clone()))
+    }
+    out
+}
+
+fn table_class(name: str) -> sebbuild.poe_mods.ItemClass {
+    match mod_table_compat(name) { .Some(c) => sebbuild.poe_mods.ItemClass.from_name(c.0), .None => .Other }
+}
+
+test "every datamined gear line is classified and its classification matches the code" {
+    provide { std.sys.SystemFs } {
+        let dir = "../../data/poe2db_1.0"
+        let db = load_item_database(dir)?
+        let rules = db.rules
+        let meta = read_coverage_meta(std.sys.Fs.read_text("${dir}/line_outcomes_1.0.json")?)?
+        let bad = meta.problems.clone()
+
+        // Which stat ids does the simulator read?
+        let reads = std.Map.new<str, u8>()
+        for pkg in ["poe_sim", "poe_sim_stats", "poe_sim_hit", "poe_sim_defense", "poe_sim_timeline"] {
+            for ent in std.sys.Fs.list("pkg/${pkg}")? {
+                if ent.name.ends_with(".blood") && !ent.name.ends_with("_tests.blood") {
+                    collect_read_stats(std.sys.Fs.read_text("pkg/${pkg}/${ent.name}")?, mut reads)
+                }
+            }
+        }
+        // finalize_item folds requirement and socket stats into the item.
+        collect_read_stats(std.sys.Fs.read_text("pkg/poe_items/finalize.blood")?, mut reads)
+        let ids = std.Map.new<str, str>()
+        for c in u16_consts(std.sys.Fs.read_text("pkg/poe_types/stat_keys.blood")?) { ids.insert(c.0.clone(), c.1.replace("u16", "")) }
+        for c in u16_consts(std.sys.Fs.read_text("pkg/poe_sim_stats/constants.blood")?) {
+            if c.1.starts_with("sebbuild.poe_types.") && reads.contains_str(c.0) { reads.insert(c.1[19u64..c.1.len()].clone(), 1u8) }
+        }
+        let read_ids = std.Map.new<str, u8>()
+        for name in reads.keys() {
+            if ids.lookup_str(name) is .Some(id) { read_ids.insert(id.clone(), 1u8) }
+        }
+
+        // (source, line, item class)
+        let lines = Vec.new<(str, str, sebbuild.poe_mods.ItemClass)>()
+        let raw = std.bytes.of_str(std.sys.Fs.read_text("${dir}/uniques_1.0.json")?)
+        let root = std.json.Cursor.new(raw.view_of())
+        let uniques = root.field("uniques")?
+        let n_unique = 0u64
+        while uniques.next_field()? is .Some(u) {
+            let cls = u.value.str_or("item_class", "")?
+            if cls == "Jewels" { continue }
+            let texts = Vec.new<str>()
+            for field in ["implicit_lines", "explicit_lines", "random_mod_pool", "cultivated_pool"] {
+                if u.value.opt_field(field)? is .Some(v) { collect_strings(v, mut texts)? }
+            }
+            if u.value.opt_field("variant_cards")? is .Some(v) {
+                let cards = v
+                while cards.next_elem()? is .Some(card) {
+                    for field in ["implicits", "explicits"] {
+                        if card.opt_field(field)? is .Some(x) { collect_strings(x, mut texts)? }
+                    }
+                }
+            }
+            n_unique = n_unique + 1u64
+            for t in texts {
+                // Display cards join several lines (uniques_loader.card_lines).
+                for part in std.text.split(t.replace("equal | to", "equal to"), "|") {
+                    let one = part.trim()
+                    if one.is_empty() || one.starts_with("local level requirement override") { continue }
+                    lines.push((u.key_str()?, one.clone(), sebbuild.poe_mods.ItemClass.from_name(cls)))
+                }
+            }
+        }
+        assert n_unique > 400u64 && lines.len() > 3000u64
+        for b in db.bases {
+            for l in b.implicit_lines { lines.push((b.base_name.clone(), l.clone(), sebbuild.poe_mods.ItemClass.from_name(b.item_class))) }
+        }
+        for a in db.augments {
+            for l in a.lines { lines.push((a.name.clone(), l.clone(), class_of_subslot(a.slot_type))) }
+            for l in a.bonded_lines { lines.push((a.name.clone(), l.clone(), class_of_subslot(a.slot_type))) }
+        }
+        for t in db.mod_tables {
+            // Jewels use their own parser.
+            if t.name.contains("Emerald") || t.name.contains("Ruby") || t.name.contains("Sapphire") || t.name.contains("Diamond") { continue }
+            for r in t.rows { for l in split_mod_lines(r.clean_template) { lines.push((t.name.clone(), l.clone(), table_class(t.name))) } }
+        }
+        for group in [db.special_mods.desecrated_mods.view_of(), db.special_mods.corrupted_implicits.view_of(), db.special_mods.upgraded_corrupted_implicits.view_of(), db.special_mods.flask_mods.view_of(), db.special_mods.charm_mods.view_of()] {
+            for m in group { for l in m.lines { for s in split_mod_lines(l) { lines.push((m.id.clone(), s.clone(), .Other)) } } }
+        }
+
+        let seen = std.Map.new<str, u8>()
+        for row in lines {
+            for ln in split_mod_lines(row.1) {
+                let sig = sebbuild.poe_mods.line_key(ln)
+                let key = "${sig}|${row.2}"
+                if seen.contains_str(key) { continue }
+                seen.insert(key, 1u8)
+                // Scales a Sceptre's own Spirit, which bases_1.0.json does not list.
+                if row.2 == .Sceptre && (sig == "#% increased spirit" || sig == "#% reduced spirit") { continue }
+                let .Some(via) = meta.via.lookup_str(sig) else {
+                    bad.push("unclassified: ${row.0}: ${ln}")
+                    continue
+                }
+                // Credit means at least one emitted stat is read downstream.
+                let credited = false
+                for op in rules.line(resolve_mid(ln), row.2) {
+                    let id = "${op.stat_id.to_i32()}"
+                    if op.is_local { credited = true }
+                    else if read_ids.contains_str(id) && !meta.unread.contains(id) { credited = true }
+                    else {
+                        if !meta.unread.contains(id) { bad.push("parsed into stat ${id}, which nothing reads: ${row.0}: ${ln}") }
+                    }
+                }
+                if via == "parser" && !credited { bad.push("classified as parsed but not credited: ${row.0}: ${ln}") }
+                if via != "parser" && credited { bad.push("credited by the parser but classified otherwise: ${row.0}: ${ln}") }
+            }
+        }
+
+        // Handlers named by `via` must still exist.
+        let sources = std.Map.new<str, str>()
+        for v in meta.via.values() {
+            if v.is_empty() || v == "parser" { continue }
+            let at = try { std.text.find(v, "#")? } catch { std.NotFound => 0u64 }
+            let path = v[0u64..at].clone()
+            if !sources.contains_str(path) { sources.insert(path.clone(), std.sys.Fs.read_text("../../${path}")?) }
+            let src = sources.lookup_str(path) ?? ""
+            if at == 0u64 || !src.contains(v[(at + 1u64)..v.len()]) { bad.push("missing handler: ${v}") }
+        }
+
+        let report = std.bytes.Bytes.with_capacity(1024u64)
+        for b in bad { report.push_str(b); report.push_byte(10u8) }
+        // Printed by the failing comparison.
+        assert (report.to_str() ?? "") == ""
+    }
+}
+
+test "scoped, conditional and third-party lines never become unconditional player stats" {
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        for ln in [
+            "Ancestral Boost has 20% increased effect on your skills per summoned Spirit of Ngamahu",
+            "10% increased Spell Damage per 10 Spirit", "Enemies Frozen by you take 100% increased Damage",
+            "Hits have 22% reduced Critical Hit Chance against you", "+1 to Level of all Grenade Skill Gems",
+            "15% reduced Movement Speed Penalty from using Skills while moving", 
+            "Enemies in your Presence have -25% to Fire Resistance",
+            "-1 to Spirit per 2 Levels", "20% increased Totem Damage", "50% increased Parry Damage",
+        ] { assert rules.line(ln, .BodyArmour).is_empty() }
+        // Conditions the simulator evaluates have their own stat.
+        assert rules.line("25% increased Attack Speed while Leeching", .BodyArmour)[0].stat_id == sebbuild.poe_types.STAT_INC_AS_WHILE_LEECHING
+        let aoe = rules.line("20% increased Area of Effect", .Ring)
+        assert aoe.len() == 1u64 && aoe[0].stat_id == sebbuild.poe_types.STAT_INC_AOE
+        let ming = rules.line("30% reduced Global Armour, Evasion and Energy Shield", .BodyArmour)
+        assert ming.len() == 3u64 && ming[0].stat_id == sebbuild.poe_types.STAT_ARMOUR_PCT && ming[0].val == -30.0 && !ming[0].is_local
+        let kitoko = rules.line("12% reduced Attack and Cast Speed", .BodyArmour)
+        assert kitoko.len() == 2u64 && kitoko[0].stat_id == sebbuild.poe_types.STAT_ATTACK_SPEED && kitoko[0].val == -12.0
+        let ruby = rules.line("Mageblood Legacy (Ruby): +60% to Fire Resistance and +5% to Maximum Fire Resistance", .Ring)
+        assert ruby.len() == 2u64 && ruby[0].val == 60.0 && ruby[1].stat_id == sebbuild.poe_types.STAT_MAX_FIRE_RES && ruby[1].val == 5.0
+        // Loss of all Spirit is global. The Sceptre wording is local.
+        assert rules.line("You have no Spirit", .BodyArmour)[0].stat_id == sebbuild.poe_types.STAT_NO_SPIRIT
+        assert rules.line("Has No Spirit", .Dagger)[0].is_local
+    }
+}

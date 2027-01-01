@@ -782,6 +782,8 @@ test "lundaras gale secondary proc fires for storm skills" {
 
 test "maligaros virtuosity sets cdb 2.50 and disables crit rerolls" {
     let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT, 250.0)
+    sb.add(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT, 1.0)
     let ws = make_test_ws(
         [100.0, 0.0, 0.0, 0.0, 0.0],
         [100.0, 0.0, 0.0, 0.0, 0.0],
@@ -790,7 +792,6 @@ test "maligaros virtuosity sets cdb 2.50 and disables crit rerolls" {
     let sk = make_attack_skill(100.0, 10.0)
     let eq = make_eq("Maligaro Crit")
     let opts = TemplateBuildOptions.default()
-    opts.has_maligaros_virtuosity = true
     opts.inevitable_attack_crits = true
     let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
     let bh = evaluate_template_hit(tpl, HitDynState.default())
@@ -798,6 +799,19 @@ test "maligaros virtuosity sets cdb 2.50 and disables crit rerolls" {
     assert approx_eq(bh.crit_chance, 0.20, 1e-9)
     assert approx_eq(bh.crit_mult, 1.50, 1e-9)
     assert approx_eq(bh.post_mit[DT_PHYS], 150.0, 1e-9)
+}
+
+// Ungil's Harmony (uniques_1.0.json:13003) and Quecholli (24712).
+test "no Critical Damage Bonus leaves critical hits without extra damage" {
+    for row in [(sebbuild.poe_types.STAT_NO_CRIT_DMG_BONUS, true), (sebbuild.poe_types.STAT_WEAPON_NO_CRIT_DMG_BONUS, true), (sebbuild.poe_types.STAT_CRIT_DMG_BONUS, false)] {
+        let sb = sebbuild.poe_types.StatBlock.new()
+        sb.add(sebbuild.poe_types.STAT_CRIT_CHANCE_INC, 200.0)
+        sb.add(row.0, 1.0)
+        let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 20.0, 10000.0, 0u64, sb)
+        let tpl = build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 10.0), make_eq("Crit"), [], EnemyDefenseProfile.zero(), TemplateBuildOptions.default())
+        let bh = evaluate_template_hit(tpl, HitDynState.default())
+        assert bh.crit_chance > 0.5 && approx_eq(bh.crit_mult, 1.0, 1e-9) == row.1
+    }
 }
 
 test "avatar of fire zeroes extracted_impale_phys in template and step eval" {
@@ -983,6 +997,8 @@ test "boss and attribute inc scaling plus spell ignores attack speed support" {
 
 test "step eval guards crit_multi_no_recent_crit with maligaros virtuosity" {
     let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT, 250.0)
+    sb.add(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT, 1.0)
     sb.add(sebbuild.poe_types.STAT_CRIT_MULTI_NO_RECENT_CRIT, 100.0)
     let ws = make_test_ws(
         [0.0, 100.0, 0.0, 0.0, 0.0],
@@ -992,7 +1008,6 @@ test "step eval guards crit_multi_no_recent_crit with maligaros virtuosity" {
     let sk = make_attack_skill(100.0, 10.0)
     let eq = make_eq("Maligaro Step")
     let opts = TemplateBuildOptions.default()
-    opts.has_maligaros_virtuosity = true
     let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts)
     let bh_base = evaluate_template_hit(tpl, HitDynState.default())
     let sm = StepHitMods.default(bh_base)
@@ -3511,8 +3526,10 @@ test "W24A-05 SkillHitTemplate exposes inevitable_crit_dmg_mult matching effecti
     // With Maligaro's Virtuosity (cannot reroll), inevitable_crit_dmg_mult remains 1.0.
     let opts_mal = TemplateBuildOptions.default()
     opts_mal.inevitable_attack_crits = true
-    opts_mal.has_maligaros_virtuosity = true
-    let tpl_mal = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_mal)
+    let ws_mal = ws.clone()
+    ws_mal.stats.add(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT, 250.0)
+    ws_mal.stats.add(sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT, 1.0)
+    let tpl_mal = build_skill_hit_template_with_opts(ws_mal, sk, eq, [], EnemyDefenseProfile.zero(), opts_mal)
     assert approx_eq(tpl_mal.inevitable_crit_dmg_mult, 1.0, 1e-12)
 }
 

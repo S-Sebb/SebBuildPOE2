@@ -45,9 +45,7 @@ fn today(k: Corpus, l: Line, open: [bool]) -> (Vec<sebbuild.poe_types.StatDelta>
     }
     let out: Vec<sebbuild.poe_types.StatDelta> = []
     let local = false
-    let weapon = (l.class.bit() & sebbuild.poe_mods.WEAPONS) != 0u32
-    let armour = (l.class.bit() & sebbuild.poe_mods.ARMOUR_PIECES) != 0u32
-    for o in sebbuild.poe_items.parse_mod_line(l.text, weapon, armour) {
+    for o in k.items.rules.line(l.text, l.class) {
         if o.is_local { local = true } else { out.push(sebbuild.poe_types.StatDelta { id: o.stat_id, val: o.val }) }
     }
     (out, local)
@@ -171,9 +169,47 @@ fn passives(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } 
     std.sys.write_text(std.path.join(out, "passives.tsv"), std.text.join(rows, "\n"))?
 }
 
+// Every item line with the ops it yields, for before/after comparison.
+fn dump_items(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rows: Vec<str> = []
+    for l in k.lines {
+        if l.kind == "passive" { continue }
+        let txt = std.text.join(["${if o.is_local { "L${o.stat_id}" } else { sebbuild.poe_types.stat_name_from_id(o.stat_id) }}=${std.f64.round(o.val * 10000.0) / 10000.0}" for o in k.items.rules.line(l.text, l.class)], " ")
+        rows.push("${l.kind}\t${l.owner}\t${l.class}\t${l.text}\t$txt")
+    }
+    std.sys.write_text(std.path.join(out, "dump.tsv"), std.text.join(rows, "\n"))?
+}
+
+// Every wording and every stat id with its outcome.
+fn outcomes(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let c = k.catalog
+    let rows: Vec<str> = []
+    for w in 0u64..c.rules.len() {
+        let word = c.desc.words[w]
+        let d = c.desc.descs[word.desc.to_u64()]
+        rows.push("${d.table}\t${c.rules[w].outcome}\t${word.key}\t${c.desc.stat_names[d.stats[0].to_u64()]}\t${c.states.by_key.lookup(word.key) is .Some(_)}")
+    }
+    std.sys.write_text(std.path.join(out, "outcomes.tsv"), std.text.join(rows, "\n"))?
+    let seen: Vec<str> = []
+    for l in k.lines { seen.push("${l.kind}\t${l.owner}\t${c.line_outcome(l.text, l.class, if l.kind == "passive" { .Passive } else { .Item })}\t${l.text}") }
+    std.sys.write_text(std.path.join(out, "line_outcomes.tsv"), std.text.join(seen, "\n"))?
+}
+
+// Uniques the loader refuses, with the line responsible.
+fn refused(k: Corpus, root: str, out: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
+    let db = sebbuild.poe_uniques.load_unique_db(std.path.join(root, "data/poe2db_1.0"))?
+    let rows: Vec<str> = []
+    for u in db.entries { for l in u.unsupported_lines { rows.push("${u.name_en}\t${u.item_class}\t$l") } }
+    std.sys.write_text(std.path.join(out, "refused.tsv"), std.text.join(rows, "\n"))?
+    std.sys.write_text(std.path.join(out, "flags.tsv"), std.text.join(["${u.name_en}\t${u.flags}" for u in db.entries], "\n"))?
+}
+
 fn run(root: str, out: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
     let k = Corpus.load(root)?
     std.sys.Stdio.write_out("${bench(k, root)?}\n")?
+    dump_items(k, out)?
+    outcomes(k, out)?
+    refused(k, root, out)?
     coverage(k, out)?
     passives(k, out)?
     compare(k, out)?

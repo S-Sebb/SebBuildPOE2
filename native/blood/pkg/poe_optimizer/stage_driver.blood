@@ -1796,7 +1796,7 @@ priv fn stage_rare_alternatives(
             let .Some(w) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) else { return [] }
             let .Some(def) = sebbuild.poe_catalog.get_base_def(world.catalog, w.base_name) else { return [] }
             let bit = if sl == .Offhand1 { 1u8 } else if sl == .Offhand2 { 2u8 } else { 4u8 }
-            let gb = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws_with_uniques(st, st.items.view_of(), .Some(world.uniques))
+            let gb = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of())
             bases = sebbuild.poe_opt_gear_assembly.legal_offhand_bases_for_set(world.catalog, spec, stage, def.item_class, (gb & bit) != 0u8)
         },
         _ => return [],
@@ -2092,7 +2092,7 @@ priv fn offhand_probe_anchor(
     let bit = if main == .Weapon1 { 1u8 } else if main == .Weapon2 { 2u8 } else { 4u8 }
     if sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) is .Some(it) {
         let cls = sebbuild.poe_opt_gear_assembly.item_weapon_class(world.catalog, it)
-        let gb = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws_with_uniques(st, st.items.view_of(), .Some(world.uniques))
+        let gb = sebbuild.poe_opt_gear_assembly.compute_allow_gb_ws(st, st.items.view_of())
         if !sebbuild.poe_uniques.is_two_hand_weapon_class(cls) || cls == "Bows"
             || ((gb & bit) != 0u8 && sebbuild.poe_opt_gear_assembly.is_gb_allowed_2h_class(cls)) { return .Some(st.clone()) }
     }

@@ -558,10 +558,10 @@ priv fn evaluate_hit_with_medved_stacks(
         if tpl.has_garukhan {
             raw_cr = std.f64.min(0.50, raw_cr)
         }
-        let allow_reroll: bool = !tpl.has_maligaros_virtuosity && !tpl.cannot_reroll_crit
+        let allow_reroll: bool = !tpl.cannot_reroll_crit
         let acc_c: bool = tpl.is_attack && !dyn_state.cannot_be_evaded
-        let eff_cdb: f64 = if tpl.has_maligaros_virtuosity {
-            2.50
+        let eff_cdb: f64 = if tpl.fixed_crit_dmg_bonus >= 0.0 {
+            tpl.fixed_crit_dmg_bonus
         } else {
             let cdb: f64 = tpl.base_crit_dmg_bonus
             if dyn_state.is_ambush && tpl.crit_multi_ambushing != 0.0 {
@@ -1064,7 +1064,7 @@ pub fn evaluate_step_hit(
     // 4) Factored `crit_multi_no_recent_crit`.
     let eff_cm: f64 = base_hit.crit_mult
     let cm_ratio: f64 = 1.0
-    if step_mods.rec_crit_factored && !tpl.has_maligaros_virtuosity && tpl.crit_multi_no_recent_crit != 0.0 && base_hit.crit_chance > 0.0 {
+    if step_mods.rec_crit_factored && tpl.fixed_crit_dmg_bonus < 0.0 && tpl.crit_multi_no_recent_crit != 0.0 && base_hit.crit_chance > 0.0 {
         let hps: f64 = if tpl.is_dual_wield { tpl.dw_hits_per_swing } else { 1.0 }
         let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(step_mods.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, base_hit.attack_time_s)) * hps)
         let no_rec_p: f64 = std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(base_hit.crit_chance, 0.0, 1.0), hits_rec), 0.0, 1.0)
@@ -1330,12 +1330,12 @@ pub fn eval_herald_of_chayula_explosion_detailed(
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
         + (if tpl.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) } else { 0.0 })
-    let eff_cdb: f64 = if tpl.has_maligaros_virtuosity {
-        2.50
+    let eff_cdb: f64 = if tpl.fixed_crit_dmg_bonus >= 0.0 {
+        tpl.fixed_crit_dmg_bonus
     } else {
         std.f64.max(0.0, (1.0 + cdb_inc_pct / 100.0) * tpl.base_less_crit_dmg_mult * tpl.base_more_crit_dmg_mult)
     }
-    let allow_reroll: bool = !tpl.has_maligaros_virtuosity && !tpl.cannot_reroll_crit
+    let allow_reroll: bool = !tpl.cannot_reroll_crit
     let (eff_hcr, crit_avg) = compute_effective_crit_mult(
         hcr,
         eff_cdb * 100.0,

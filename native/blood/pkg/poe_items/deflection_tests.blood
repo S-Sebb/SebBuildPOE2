@@ -1,26 +1,35 @@
 namespace sebbuild.poe_items
 
 test "Atziri's Step grants Deflection Rating and lowers prevention independently" {
-    let ops = parse_mod_line("Gain Deflection Rating equal to 49% of Evasion Rating\n-10% to amount of Damage Prevented by Deflection", false, true)
-    assert ops.len() == 2u64
-    assert ops[0u64].stat_id == sebbuild.poe_types.STAT_EV_TO_DEFLECT && ops[0u64].val == 49.0
-    assert ops[1u64].stat_id == sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT && ops[1u64].val == -10.0
-    let ar = parse_mod_line("Gain Deflection Rating equal to 20% of Armour", false, true)
-    assert ar.len() == 1u64
-    assert ar[0u64].stat_id == sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT && ar[0u64].val == 20.0
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("Gain Deflection Rating equal to 49% of Evasion Rating\n-10% to amount of Damage Prevented by Deflection", .BodyArmour)
+        assert ops.len() == 2u64
+        assert ops[0u64].stat_id == sebbuild.poe_types.STAT_EV_TO_DEFLECT && ops[0u64].val == 49.0
+        assert ops[1u64].stat_id == sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT && ops[1u64].val == -10.0
+        let ar = rules.line("Gain Deflection Rating equal to 20% of Armour", .BodyArmour)
+        assert ar.len() == 1u64
+        assert ar[0u64].stat_id == sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT && ar[0u64].val == 20.0
+    }
 }
 
 test "Legacy of Foxshade has conditional bonuses and an independent bonded local roll" {
-    let ops = parse_mod_line("10% increased Movement Speed when on Full Life\n100% increased Evasion Rating when on Full Life\n20% increased Evasion Rating", false, true)
-    assert ops.len() == 3u64
-    assert !ops[0u64].is_local && ops[0u64].stat_id == sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT
-    assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT
-    assert ops[2u64].is_local && ops[2u64].stat_id == LOCAL_STAT_EV_PCT && ops[2u64].val == 20.0
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("10% increased Movement Speed when on Full Life\n100% increased Evasion Rating when on Full Life\n20% increased Evasion Rating", .BodyArmour)
+        assert ops.len() == 3u64
+        assert !ops[0u64].is_local && ops[0u64].stat_id == sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT
+        assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT
+        assert ops[2u64].is_local && ops[2u64].stat_id == LOCAL_STAT_EV_PCT && ops[2u64].val == 20.0
+    }
 }
 
 test "Starkonja keeps local evasion separate from conditional global evasion" {
-    let ops = parse_mod_line("155% increased Evasion Rating\n150% increased Global Evasion Rating when on Low Life", false, true)
-    assert ops.len() == 2u64
-    assert ops[0u64].is_local && ops[0u64].stat_id == LOCAL_STAT_EV_PCT && ops[0u64].val == 155.0
-    assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT && ops[1u64].val == 150.0
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("155% increased Evasion Rating\n150% increased Global Evasion Rating when on Low Life", .BodyArmour)
+        assert ops.len() == 2u64
+        assert ops[0u64].is_local && ops[0u64].stat_id == LOCAL_STAT_EV_PCT && ops[0u64].val == 155.0
+        assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT && ops[1u64].val == 150.0
+    }
 }

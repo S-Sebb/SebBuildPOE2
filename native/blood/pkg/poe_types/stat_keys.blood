@@ -932,7 +932,38 @@ pub const STAT_EX_LF_INSTANT_FRACTION: u16 = 931u16
 pub const STAT_EX_MF_PERSIST: u16 = 924u16
 pub const STAT_EX_LF_PERSIST: u16 = 932u16
 pub const STAT_FOCUS_ES_PCT: u16 = 933u16
-pub const STAT_SHIELD_DEFENCES_PCT: u16 = 934u16
+// Maligaro's Virtuosity: the bonus is this and nothing changes it.
+pub const STAT_CRIT_DMG_BONUS_FIXED_PCT: u16 = 934u16
+pub const STAT_NO_CRIT_DMG_BONUS: u16 = 935u16
+// attacks only.
+pub const STAT_WEAPON_NO_CRIT_DMG_BONUS: u16 = 936u16
+pub const STAT_DEAL_NO_ELE_DMG: u16 = 937u16
+pub const STAT_CANNOT_USE_WARCRIES: u16 = 938u16
+pub const STAT_CANNOT_USE_PROJ_ATTACKS: u16 = 939u16
+pub const STAT_EVADE_CHANCE_CAP_50: u16 = 940u16
+pub const STAT_WEAPON_BASE_CRIT_SET_PCT: u16 = 941u16
+pub const STAT_ENEMY_PHYS_AS_EXTRA_FIRE_PCT: u16 = 942u16
+pub const STAT_ENEMY_EXTRA_CHAOS_PCT: u16 = 943u16
+// added to the Mana cost, not converted.
+pub const STAT_MANA_COST_AS_LIFE_COST_PCT: u16 = 944u16
+pub const STAT_ATTACK_COST_PCT_MAX_MANA: u16 = 945u16
+// non-channelling Spells.
+pub const STAT_SPELL_COST_PCT_MAX_LIFE: u16 = 946u16
+pub const STAT_MAIN_HAND_ONLY: u16 = 947u16
+// Iron Grip and Iron Will.
+pub const STAT_NO_STR_LIFE: u16 = 948u16
+// Iron Will.
+pub const STAT_SPELL_DMG_PER_2_STR: u16 = 949u16
+pub const STAT_ES_IS_PCT_OF_STR: u16 = 950u16
+pub const STAT_ARMOUR_TO_EVASION_ALL: u16 = 951u16
+pub const STAT_DARK_WHISPERS_ON_CURSE: u16 = 952u16
+pub const STAT_NO_FIRE_RES: u16 = 953u16
+pub const STAT_NO_COLD_RES: u16 = 954u16
+pub const STAT_NO_LIGHT_RES: u16 = 955u16
+pub const STAT_NO_CHAOS_RES: u16 = 956u16
+pub const STAT_CRIT_IGNORES_LIGHT_RES: u16 = 957u16
+pub const STAT_PHYS_DMG_LUCKY: u16 = 958u16
+pub const STAT_SHIELD_DEFENCES_PCT: u16 = 959u16
 pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 
 pub fn stat_name_from_id(id: u16) -> str {
@@ -1864,7 +1895,32 @@ pub fn stat_name_from_id(id: u16) -> str {
         924u16 => "ex_mf_persist",
         932u16 => "ex_lf_persist",
         933u16 => "inc_focus_es",
-        934u16 => "inc_shield_defences",
+        934u16 => "crit_dmg_bonus_fixed_pct",
+        935u16 => "no_crit_dmg_bonus",
+        936u16 => "weapon_no_crit_dmg_bonus",
+        937u16 => "deal_no_ele_dmg",
+        938u16 => "cannot_use_warcries",
+        939u16 => "cannot_use_proj_attacks",
+        940u16 => "evade_chance_cap_50",
+        941u16 => "weapon_base_crit_set_pct",
+        942u16 => "enemy_phys_as_extra_fire_pct",
+        943u16 => "enemy_extra_chaos_pct",
+        944u16 => "mana_cost_as_life_cost_pct",
+        945u16 => "attack_cost_pct_max_mana",
+        946u16 => "spell_cost_pct_max_life",
+        947u16 => "main_hand_only",
+        948u16 => "no_str_life",
+        949u16 => "spell_dmg_per_2_str",
+        950u16 => "es_is_pct_of_str",
+        951u16 => "armour_to_evasion_all",
+        952u16 => "dark_whispers_on_curse",
+        953u16 => "no_fire_res",
+        954u16 => "no_cold_res",
+        955u16 => "no_light_res",
+        956u16 => "no_chaos_res",
+        957u16 => "crit_ignores_light_res",
+        958u16 => "phys_dmg_lucky",
+        959u16 => "inc_shield_defences",
         _ => "",
     }
 }
@@ -2610,7 +2666,32 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "ex_mf_persist" => .Some(924u16),
         "ex_lf_persist" => .Some(932u16),
         "inc_focus_es" => .Some(933u16),
-        "inc_shield_defences" => .Some(934u16),
+        "crit_dmg_bonus_fixed_pct" => .Some(934u16),
+        "no_crit_dmg_bonus" => .Some(935u16),
+        "weapon_no_crit_dmg_bonus" => .Some(936u16),
+        "deal_no_ele_dmg" => .Some(937u16),
+        "cannot_use_warcries" => .Some(938u16),
+        "cannot_use_proj_attacks" => .Some(939u16),
+        "evade_chance_cap_50" => .Some(940u16),
+        "weapon_base_crit_set_pct" => .Some(941u16),
+        "enemy_phys_as_extra_fire_pct" => .Some(942u16),
+        "enemy_extra_chaos_pct" => .Some(943u16),
+        "mana_cost_as_life_cost_pct" => .Some(944u16),
+        "attack_cost_pct_max_mana" => .Some(945u16),
+        "spell_cost_pct_max_life" => .Some(946u16),
+        "main_hand_only" => .Some(947u16),
+        "no_str_life" => .Some(948u16),
+        "spell_dmg_per_2_str" => .Some(949u16),
+        "es_is_pct_of_str" => .Some(950u16),
+        "armour_to_evasion_all" => .Some(951u16),
+        "dark_whispers_on_curse" => .Some(952u16),
+        "no_fire_res" => .Some(953u16),
+        "no_cold_res" => .Some(954u16),
+        "no_light_res" => .Some(955u16),
+        "no_chaos_res" => .Some(956u16),
+        "crit_ignores_light_res" => .Some(957u16),
+        "phys_dmg_lucky" => .Some(958u16),
+        "inc_shield_defences" => .Some(959u16),
         _ => .None,
     }
 }
@@ -3678,7 +3759,32 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "ex_mf_persist" => .Some(924u16),
         "ex_lf_persist" => .Some(932u16),
         "inc_focus_es" => .Some(933u16),
-        "inc_shield_defences" => .Some(934u16),
+        "crit_dmg_bonus_fixed_pct" => .Some(934u16),
+        "no_crit_dmg_bonus" => .Some(935u16),
+        "weapon_no_crit_dmg_bonus" => .Some(936u16),
+        "deal_no_ele_dmg" => .Some(937u16),
+        "cannot_use_warcries" => .Some(938u16),
+        "cannot_use_proj_attacks" => .Some(939u16),
+        "evade_chance_cap_50" => .Some(940u16),
+        "weapon_base_crit_set_pct" => .Some(941u16),
+        "enemy_phys_as_extra_fire_pct" => .Some(942u16),
+        "enemy_extra_chaos_pct" => .Some(943u16),
+        "mana_cost_as_life_cost_pct" => .Some(944u16),
+        "attack_cost_pct_max_mana" => .Some(945u16),
+        "spell_cost_pct_max_life" => .Some(946u16),
+        "main_hand_only" => .Some(947u16),
+        "no_str_life" => .Some(948u16),
+        "spell_dmg_per_2_str" => .Some(949u16),
+        "es_is_pct_of_str" => .Some(950u16),
+        "armour_to_evasion_all" => .Some(951u16),
+        "dark_whispers_on_curse" => .Some(952u16),
+        "no_fire_res" => .Some(953u16),
+        "no_cold_res" => .Some(954u16),
+        "no_light_res" => .Some(955u16),
+        "no_chaos_res" => .Some(956u16),
+        "crit_ignores_light_res" => .Some(957u16),
+        "phys_dmg_lucky" => .Some(958u16),
+        "inc_shield_defences" => .Some(959u16),
         "phys_taken_as_fire_pct" => .Some(538u16),
         "pin_buildup" => .Some(544u16),
         "poison_chance" => .Some(546u16),

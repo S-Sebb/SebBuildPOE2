@@ -316,6 +316,7 @@ test "legal_skills_for_spec blocks cross-class weapon skills when weapon_class_m
 }}
 
 test "named unique factories and rare factory anoint normalization (Bug #2)" { provide { std.sys.SystemFs } {
+    let rules = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules
     let cat = load_catalog("../..")
     let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
 
@@ -383,7 +384,7 @@ test "named unique factories and rare factory anoint normalization (Bug #2)" { p
 
     // Bug #2: normalized slot `.Amulet` preserves anoint_node & anoint_name
     let empty_tags: [str; 0] = []
-    let amu_opt = build_stage_rare_item(cat, .Amulet, "Bloodstone Amulet", chase, "ev_es", "", 12345i32, "Test Anoint", empty_tags)
+    let amu_opt = build_stage_rare_item(cat, rules, .Amulet, "Bloodstone Amulet", chase, "ev_es", "", 12345i32, "Test Anoint", empty_tags)
     assert amu_opt is .Some(_)
     if amu_opt is .Some(amu) {
         assert amu.anoint_node == 12345i32
@@ -391,7 +392,7 @@ test "named unique factories and rare factory anoint normalization (Bug #2)" { p
         assert amu.affixes.len() > 0u64
     }
 
-    let unset_opt = make_unset_ring_rare(cat, chase, .Ring2)
+    let unset_opt = make_unset_ring_rare(cat, rules, chase, .Ring2)
     assert unset_opt is .Some(_)
     if unset_opt is .Some(ur) {
         assert ur.base_name == "Unset Ring"
@@ -843,12 +844,13 @@ test "strip_html_tags preserves br line boundaries and collapses per-line spaces
 }
 
 test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare items" { provide { std.sys.SystemFs } {
+    let rules = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules
     let cat = load_catalog("../..")
     let empty_tags: [str; 0] = []
 
     // Act 1 str body armour: Healthy is canonical T12 (not T2), Abalone's keeps '\n', and local armour is finalized.
     let act1 = make_test_stage(1i32, "Act1", .Campaign, 12i32, 12i32, .None)
-    let body_opt = build_stage_rare_item(cat, .Body, "Iron Cuirass", act1, "ar", "", 0i32, "", empty_tags)
+    let body_opt = build_stage_rare_item(cat, rules, .Body, "Iron Cuirass", act1, "ar", "", 0i32, "", empty_tags)
     assert body_opt is .Some(_)
     if body_opt is .Some(body) {
         assert body.ilvl == 12i32
@@ -885,7 +887,7 @@ test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare
 
     // Chase dagger: weapon phys damage is finalized above base + 20% quality (27.6 - 82.8).
     let chase = make_test_stage(10i32, "Chase", .Chase, 98i32, 82i32, .None)
-    let weap_opt = build_stage_rare_item(cat, .Weapon1, "Winged Dagger", chase, "ev_es", "", 0i32, "", empty_tags)
+    let weap_opt = build_stage_rare_item(cat, rules, .Weapon1, "Winged Dagger", chase, "ev_es", "", 0i32, "", empty_tags)
     assert weap_opt is .Some(_)
     if weap_opt is .Some(weap) {
         assert weap.ilvl == 82i32
@@ -895,7 +897,7 @@ test "Abalone hybrid br newline, Healthy canonical T12, and finalized stage rare
 
     // Oneiric Ring (base req_lv 47) with ilvl-71 res affix -> finalized req_lv >= 56, drop ilvl preserved.
     let mid_end = make_test_stage(8i32, "MidEnd", .Late, 80i32, 72i32, .Some(50.0))
-    let ring_opt = build_stage_rare_item(cat, .Ring1, "Oneiric Ring", mid_end, "ev_es", "", 0i32, "", empty_tags)
+    let ring_opt = build_stage_rare_item(cat, rules, .Ring1, "Oneiric Ring", mid_end, "ev_es", "", 0i32, "", empty_tags)
     assert ring_opt is .Some(_)
     if ring_opt is .Some(ring) {
         assert ring.ilvl == 72i32
@@ -1374,6 +1376,7 @@ test "R24 MAA 2 #2: integer-bounded base implicits quantize midpoint to integer 
 }}
 
 test "all twelve innate-only weapons retain their damage through finalization and eligibility" { provide { std.sys.SystemFs } {
+    let rules = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules
     let cat = load_catalog("../..")
     let spec = make_chayula_dagger_spec(true)
     spec.allowed_weapon_classes = []
@@ -1411,7 +1414,7 @@ test "all twelve innate-only weapons retain their damage through finalization an
             let item = sebbuild.poe_types.LiteralItem {
                 slot: .Weapon1, name: name.clone(), base_name: name.clone(), rarity: .Normal, quality: q, ilvl: 82i32,
             }
-            let fin = sebbuild.poe_items.finalize_item(db, mut item, 0i32, false)?
+            let fin = sebbuild.poe_items.finalize_item_with(db, rules, mut item, 0i32, false)?
             let l = fin.local
             assert l.phys_min == 0.0 && l.phys_max == 0.0
             let (mn, mx) = match kind {

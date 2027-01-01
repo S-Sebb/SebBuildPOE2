@@ -31,12 +31,12 @@ struct LocalAccum {
     es_pct: f64 = 0.0,
     block_pct: f64 = 0.0,
     spirit_flat: f64 = 0.0,
+    no_spirit: bool = false,
     no_phys_dmg: bool = false,
     no_attr_req: bool = false,
     to_str: f64 = 0.0,
     to_dex: f64 = 0.0,
     to_int: f64 = 0.0,
-    quality_bonus: f64 = 0.0,
     max_quality_bonus: f64 = 0.0,
     augment_socket_override: i32 = 0i32,
     all_attrs_per_socket: f64 = 0.0,
@@ -78,12 +78,12 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
     else if stat_id == LOCAL_STAT_ES_PCT { a.es_pct = a.es_pct + v }
     else if stat_id == LOCAL_STAT_BLOCK_PCT { a.block_pct = a.block_pct + v }
     else if stat_id == LOCAL_STAT_SPIRIT_FLAT { a.spirit_flat = a.spirit_flat + v }
+    else if stat_id == LOCAL_STAT_NO_SPIRIT { if v > 0.0 { a.no_spirit = true } }
     else if stat_id == LOCAL_STAT_NO_PHYS_DMG { if v > 0.0 { a.no_phys_dmg = true } }
     else if stat_id == LOCAL_REQ_TO_STR { a.to_str = a.to_str + v }
     else if stat_id == LOCAL_REQ_TO_DEX { a.to_dex = a.to_dex + v }
     else if stat_id == LOCAL_REQ_TO_INT { a.to_int = a.to_int + v }
     else if stat_id == LOCAL_STAT_NO_ATTR_REQ { if v > 0.0 { a.no_attr_req = true } }
-    else if stat_id == LOCAL_STAT_QUALITY_BONUS { a.quality_bonus = a.quality_bonus + v }
     else if stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { a.max_quality_bonus = a.max_quality_bonus + v }
     else if stat_id == LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE {
         let iv = v.to_i32()
@@ -562,7 +562,22 @@ pub fn finalize_item(
     req_lv_override: i32,
     can_use_bonded: bool,
 ) -> sebbuild.poe_types.LiteralItem fails { ItemError } {
+    finalize_item_with(db, db.rules, mut item, req_lv_override, can_use_bonded)?
+}
+
+// `rules` is separate so a caller holding only a base can still read every line.
+pub fn finalize_item_with(
+    db: ItemDatabase,
+    rules: ItemRules,
+    mut item: sebbuild.poe_types.LiteralItem,
+    req_lv_override: i32,
+    can_use_bonded: bool,
+) -> sebbuild.poe_types.LiteralItem fails { ItemError } {
     let _ = req_lv_override
+    // Without rules every line would be dropped in silence.
+    if rules.is_empty() && !(item_all_explicit_lines(item).is_empty() && item.corrupted_implicit_lines.is_empty()) {
+        fail item_err("No line rules loaded for ${item.base_name}")
+    }
     let base_id = if item.base_id.to_u64() < db.bases.len() &&
                      db.bases[item.base_id.to_u64()].base_name == item.base_name {
         item.base_id
@@ -576,6 +591,7 @@ pub fn finalize_item(
     let base = db.bases[base_id.to_u64()]
     let is_weapon = is_weapon_class(base.item_class)
     let is_armour = is_armour_class(base.item_class)
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
     let computed_req_lv = base.req_lv
 
     // 1. Validate rare/magic affix counts, table compatibility, family & signature exclusivity
@@ -664,7 +680,7 @@ pub fn finalize_item(
             // the current level. They are not additional fixed local rolls.
             if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" && ln.contains("per 2 player levels") { continue }
             flags = flags | detect_item_flags_from_line(ln)
-            for op in parse_mod_line(ln, is_weapon, is_armour) {
+            for op in rules.line(ln, class) {
                 if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
             }
         }
@@ -691,31 +707,13 @@ pub fn finalize_item(
                 // FlaskIncreasedRecoverySpeed and charge modifiers. Bare
                 // "Recovery rate" on a flask is local to that flask.
                 if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
-                    let low = sebbuild.poe_types.norm_key(ln)
-                    // special_mods_1.0.json:28176-28265. Instant recovery
-                    // is local, so the other flask cannot inherit it.
-                    if low == "instant recovery" {
-                        glob[sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT.to_u64()] = 100.0
+                    if flask_local_op(ln) is .Some((key, val)) {
+                        glob[key.to_u64()] = if key == sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT && val == 100.0 { 100.0 } else { glob[key.to_u64()] + val }
                         continue
-                    }
-                    let key = if low.ends_with("% of recovery applied instantly") { sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT }
-                        else if low.ends_with("% increased amount recovered") { sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT }
-                        else if low.ends_with("% increased recovery rate") { sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC }
-                        else if low.ends_with("% increased maximum charges") { sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC }
-                        else if low.ends_with("% reduced charges per use") { sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED }
-                        else if low.ends_with("% increased charges gained") { sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC }
-                        else if low.starts_with("gains ") && low.ends_with(" charges per second") { sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND }
-                        else { 0u16 }
-                    if key != 0u16 {
-                        let nums = extract_numbers(ln)
-                        if nums.len() == 1u64 {
-                            glob[key.to_u64()] = glob[key.to_u64()] + nums[0]
-                            continue
-                        }
                     }
                 }
                 flags = flags | detect_item_flags_from_line(ln)
-                for op in parse_mod_line(ln, is_weapon, is_armour) {
+                for op in rules.line(ln, class) {
                     if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
                 }
             }
@@ -730,8 +728,14 @@ pub fn finalize_item(
                 } else {
                     ln.clone()
                 }
+                if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
+                    if flask_local_op(eff_ln) is .Some((key, val)) {
+                        glob[key.to_u64()] = glob[key.to_u64()] + val
+                        continue
+                    }
+                }
                 flags = flags | detect_item_flags_from_line(eff_ln)
-                for op in parse_mod_line(eff_ln, is_weapon, is_armour) {
+                for op in rules.line(eff_ln, class) {
                     if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
                 }
             }
@@ -748,6 +752,11 @@ pub fn finalize_item(
         }
         if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" {
             glob[sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT.to_u64()] = 1.0
+            // "50% less Rage effect" (uniques_1.0.json:9962) has no stat description.
+            for line in item.unique_lines {
+                let nums = extract_numbers(line)
+                if line.contains("less Rage effect") && nums.len() == 1u64 { glob[sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT.to_u64()] = nums[0] }
+            }
             glob[sebbuild.poe_types.STAT_UNMODIFIABLE.to_u64()] = 1.0
         }
         for line in item.unique_lines {
@@ -772,7 +781,7 @@ pub fn finalize_item(
     if item.corrupted {
         for ln in item.corrupted_implicit_lines {
             flags = flags | detect_item_flags_from_line(ln)
-            for op in parse_mod_line(ln, is_weapon, is_armour) {
+            for op in rules.line(ln, class) {
                 if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
             }
         }
@@ -833,8 +842,15 @@ pub fn finalize_item(
         if is_unobtainable_augment(ad.name) {
             fail item_err("${item.name}: augment '${ad.name}' is unobtainable in PoE2 1.0+")
         }
+        if !ad.unsupported_line.is_empty() {
+            fail item_err("${item.name}: augment '${ad.name}' has an unsupported drawback (${ad.unsupported_line})")
+        }
         if only_sc && ad.aug_type != "SoulCore" && !std.text.contains(sebbuild.poe_types.norm_key(ad.name), "soul core") {
             fail item_err("${item.name}: only Soul Cores may be socketed (got '${ad.name}')")
+        }
+        // Runeseeker's Call (uniques_1.0.json).
+        if (flags & FLAG_ONLY_RUNES) != 0u64 && ad.aug_type != "Rune" {
+            fail item_err("${item.name}: only Runes may be socketed (got '${ad.name}')")
         }
         if item.rarity == .Unique && legacy_matches_donor(ad.name, item.name) {
             fail item_err("${item.name}: cannot socket its own Legacy rune")
@@ -876,7 +892,7 @@ pub fn finalize_item(
         if eff_can_bonded && ad.bonded_lines.len() > 0u64 {
             any_bonded_applied = true
             for bl in ad.bonded_lines {
-                for bop in parse_mod_line(bl, is_weapon, is_armour) {
+                for bop in rules.line(bl, class) {
                     let bv: f64 = if bop.mode == .Add { scale_aug_value(bop.val, eff_mult) } else { bop.val }
                     if bop.is_local {
                         loc.apply(bop.stat_id, bv)
@@ -1006,14 +1022,7 @@ pub fn finalize_item(
             fail item_err("${item.name}: quality out of range [0, ${max_q}]")
         }
     }
-    let eff_q: f64 = item.quality.to_f64() + loc.quality_bonus
-    let max_q_cap: f64 = 20.0 + loc.max_quality_bonus
-    if loc.quality_bonus > 0.0 || loc.max_quality_bonus > 0.0 {
-        let floor_cap: f64 = if item.quality.to_f64() > max_q_cap { item.quality.to_f64() } else { max_q_cap }
-        if eff_q > floor_cap {
-            eff_q = floor_cap
-        }
-    }
+    let eff_q: f64 = item.quality.to_f64()
     let q_mult: f64 = clamp_non_neg(1.0 + eff_q / 100.0)
 
     // Compute exact local weapon & armour stats (W07 FIX: clamp negative % multipliers to >= 0.0!)
@@ -1089,7 +1098,7 @@ pub fn finalize_item(
     // Keep global +N to Spirit (affixes, uniques, per-socket Spirit) strictly in
     // global_stats[STAT_SPIRIT] so downstream consumers that sum both global_stats
     // and local.spirit (resolve_stats.blood, poe_opt_repairs) never double-count.
-    local_out.spirit = loc.spirit_flat
+    local_out.spirit = if loc.no_spirit { 0.0 } else { loc.spirit_flat }
 
     if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
         let red_val: f64 = glob[sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT.to_u64()]

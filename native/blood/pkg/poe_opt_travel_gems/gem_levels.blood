@@ -1086,7 +1086,6 @@ pub fn apply_attr_suffix_from_db(
         .None => return .None,
     }
     let tbl = item_db.mod_tables[tbl_idx]
-    let is_armour = sebbuild.poe_items.is_armour_class(base.item_class)
     let max_mods = sebbuild.poe_items.rare_max_mods(req.stage.tier, false)
 
     let kept_affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
@@ -1212,7 +1211,7 @@ pub fn apply_attr_suffix_from_db(
             continue
         }
         let rendered = render_affix_text_preserving_br(row.raw_html, clamped_vals.view_of())
-        let ops = sebbuild.poe_items.parse_mod_line(rendered, false, is_armour)
+        let ops = item_db.rules.line(rendered, sebbuild.poe_mods.ItemClass.from_name(base.item_class))
         let aff_stats = Vec.new<sebbuild.poe_types.StatDelta>()
         for op in ops {
             if !op.is_local {

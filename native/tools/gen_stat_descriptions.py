@@ -112,18 +112,24 @@ def lua(path):
             toks.append(
                 (
                     "v",
-                    re.sub(r"\\(.)", lambda q: "\n" if q[1] == "n" else q[1], m["s"][1:-1]),
+                    re.sub(
+                        r"\\(.)", lambda q: "\n" if q[1] == "n" else q[1], m["s"][1:-1]
+                    ),
                 )
             )
         elif m.lastgroup == "n":
-            toks.append(("v", float(m["n"]) if re.search("[.eE]", m["n"]) else int(m["n"])))
+            toks.append(
+                ("v", float(m["n"]) if re.search("[.eE]", m["n"]) else int(m["n"]))
+            )
         elif m.lastgroup:
             toks.append((m.lastgroup, m[m.lastgroup]))
 
     def value(i):
         kind, v = toks[i]
         if kind != "p":
-            return ({"true": True, "false": False}.get(v, v) if kind == "i" else v), i + 1
+            return (
+                {"true": True, "false": False}.get(v, v) if kind == "i" else v
+            ), i + 1
         out, n, i = {}, 1, i + 1
         while toks[i] != ("p", "}"):
             if toks[i] == ("p", "["):
@@ -193,9 +199,22 @@ def descriptions(path, table):
         rows = []
         for j in sorted(d[1]):
             v = d[1][j]
-            limits = [(v["limit"][q][1], v["limit"][q][2]) for q in range(1, len(v["limit"]) + 1)]
-            fx = [(v[q]["k"], v[q]["v"]) for q in sorted(k for k in v if isinstance(k, int))]
-            lines = [t for t in (fold(clean(x.replace("%%", "%"))) for x in re.split(r"\\n|\n", v["text"])) if t]
+            limits = [
+                (v["limit"][q][1], v["limit"][q][2])
+                for q in range(1, len(v["limit"]) + 1)
+            ]
+            fx = [
+                (v[q]["k"], v[q]["v"])
+                for q in sorted(k for k in v if isinstance(k, int))
+            ]
+            lines = [
+                t
+                for t in (
+                    fold(clean(x.replace("%%", "%")))
+                    for x in re.split(r"\\n|\n", v["text"])
+                )
+                if t
+            ]
             for li, t in enumerate(lines):
                 slots = []
                 t = PLACE.sub(lambda m: "\x01%s\x02" % (m[1] or "0"), t)
@@ -205,12 +224,18 @@ def descriptions(path, table):
                     ab = m[1] is not None and affine(fx, int(m[1]))
                     if ab and m[0].startswith("-"):
                         ab = (-ab[0], ab[1])
-                    slots.append(("s", int(m[1]), ab) if m[1] is not None else ("l", number(m[0])[0]))
+                    slots.append(
+                        ("s", int(m[1]), ab)
+                        if m[1] is not None
+                        else ("l", number(m[0])[0])
+                    )
                     return "#"
 
                 key = re.sub(r"[+-]?\x01(\d)\x02|" + NUM.pattern, slot, t)
                 rows.append((key, slots, limits, li, len(lines)))
-        out.append(dict(stats=list(d["stats"].values()), order=order, table=table, rows=rows))
+        out.append(
+            dict(stats=list(d["stats"].values()), order=order, table=table, rows=rows)
+        )
     return out
 
 
@@ -247,7 +272,9 @@ def pob_lines(data):
         "ModVeiled",
     ):
         for name, m in lua(f"{data}/{f}.lua").items():
-            tags = [t for i, t in m.get("weightKey", {}).items() if m["weightVal"].get(i)]
+            tags = [
+                t for i, t in m.get("weightKey", {}).items() if m["weightVal"].get(i)
+            ]
             for i, order in m.get("statOrder", {}).items():
                 if i in m:
                     yield (
@@ -290,9 +317,13 @@ def our_lines(data):
 
 def main():
     pob = sys.argv[1]
-    data = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../data"))
+    data = os.path.normpath(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../data")
+    )
     stat = descriptions(f"{pob}/StatDescriptions/stat_descriptions.lua", "s")
-    passive = descriptions(f"{pob}/StatDescriptions/passive_skill_stat_descriptions.lua", "p")
+    passive = descriptions(
+        f"{pob}/StatDescriptions/passive_skill_stat_descriptions.lua", "p"
+    )
     gem = descriptions(f"{pob}/StatDescriptions/gem_stat_descriptions.lua", "g")
     index = collections.defaultdict(list)
     for d in stat:
@@ -311,21 +342,33 @@ def main():
         hits = match(index, line)
         orders = {d["order"] for d in hits}
         seen[
-            "exact" if orders == {order} else "among several" if order in orders else "none" if not orders else "wrong"
+            "exact"
+            if orders == {order}
+            else "among several"
+            if order in orders
+            else "none"
+            if not orders
+            else "wrong"
         ] += 1
         keep.update(id(d) for d in hits)
         truth[line_key(line)[0]][order] += 1
         twins = [d for d in hits if d["stats"][0].startswith("local_")]
         if twins and len(twins) < len(hits):
             for t in tags:
-                group = "W" if t in WEAPON else "A" if t in ARMOUR or "armour" in t else "O"
+                group = (
+                    "W" if t in WEAPON else "A" if t in ARMOUR or "armour" in t else "O"
+                )
                 for d in twins:
                     local[d["stats"][0]][group].add(d["order"] == order)
     print("statOrder check:", dict(seen), file=sys.stderr)
     total = sum(seen.values())
-    assert seen["wrong"] <= 1 and seen["none"] <= 0.002 * total, "description matcher regressed"
+    assert seen["wrong"] <= 1 and seen["none"] <= 0.002 * total, (
+        "description matcher regressed"
+    )
 
-    radius = re.compile(r"^(notable|small) passive skills in radius also grant ", re.IGNORECASE)
+    radius = re.compile(
+        r"^(notable|small) passive skills in radius also grant ", re.IGNORECASE
+    )
     for raw in our_lines(data):
         text = clean(raw)
         for line in text.split("\n") + [text.replace("\n", " ")]:
@@ -345,7 +388,9 @@ def main():
                 keep.add(id(d))
                 ids -= set(d["stats"])
 
-    version = re.search(r'number="([\d.]+)"', open(f"{pob}/../../manifest.xml").read())[1]
+    version = re.search(r'number="([\d.]+)"', open(f"{pob}/../../manifest.xml").read())[
+        1
+    ]
     num = lambda x: repr(round(x, 9)).removesuffix(".0")
     out = [
         f"# Generated by native/tools/gen_stat_descriptions.py from PathOfBuilding-PoE2 {version} GGPK exports. Do not edit."
@@ -375,7 +420,10 @@ def main():
     path = f"{data}/poe2db_1.0/stat_descriptions_1.0.tsv"
     text = "\n".join(out) + "\n"
     if "--check" in sys.argv:
-        sys.exit(text != open(path, encoding="utf-8").read() and "stat_descriptions_1.0.tsv is stale")
+        sys.exit(
+            text != open(path, encoding="utf-8").read()
+            and "stat_descriptions_1.0.tsv is stale"
+        )
     open(path, "w", encoding="utf-8").write(text)
     print(
         path,

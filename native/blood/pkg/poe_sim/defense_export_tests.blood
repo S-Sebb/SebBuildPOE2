@@ -9,8 +9,7 @@ test "The Rat Cage shifts fire hits to physical for both weapon sets and EHP mod
     stats.stats.set(sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES, 135.0)
     stats.max_res = [0.0, 75.0, 75.0, 75.0, 75.0]
     let flags = TreeExtraFlags.empty()
-    let mods = sebbuild.poe_uniques.DefenseModAccum.new()
-    let baseline = build_defense_extras_for_ws(state, 1u8, stats, flags, mods, TimelineRunFlags {}, false, true)
+    let baseline = build_defense_extras_for_ws(state, 1u8, stats, flags, TimelineRunFlags {}, false, true)
     let normal = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(stats, 82i32, false, baseline, false)
     state.items = [sebbuild.poe_types.LiteralItem {
         slot: .Body, rarity: .Unique, name: "The Rat Cage", base_name: "Scout's Vest",
@@ -18,7 +17,7 @@ test "The Rat Cage shifts fire hits to physical for both weapon sets and EHP mod
     }]
     for ws in [1u8, 2u8] {
         for bare in [true, false] {
-            let ex = build_defense_extras_for_ws(state, ws, stats, flags, mods, TimelineRunFlags {}, ws == 2u8, bare)
+            let ex = build_defense_extras_for_ws(state, ws, stats, flags, TimelineRunFlags {}, ws == 2u8, bare)
             assert ex.conv[5u64] == 1.0 && ex.conv[1u64] == 0.0
             assert sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(stats, 82i32, false, ex, false) < normal
         }
@@ -46,9 +45,8 @@ test "shield rolls reach only their own weapon set and override template default
         ]
         let hyd = hydrate_state_for_eval(world, state)
         for ws in [1u8, 2u8] {
-            let prim = collect_unique_primitives(world, hyd, ws, 1u8, 0u64)
-            let stats = resolve_ws_stats_with_tree_flags(hyd, ws, empty, empty, empty, prim.pre_deltas.view_of(), flags)
-            let ex = build_defense_extras_for_ws(hyd, ws, stats, flags, prim.def_mods, TimelineRunFlags {}, ws == 2u8, true)
+            let stats = resolve_ws_stats_with_tree_flags(hyd, ws, empty, empty, empty, collect_timed_uniques(hyd, ws).pre_deltas.view_of(), flags)
+            let ex = build_defense_extras_for_ws(hyd, ws, stats, flags, TimelineRunFlags {}, ws == 2u8, true)
             if ws == 1u8 {
                 assert stats.block_pct == 49.0
                 assert ex.block_dmg_taken_pct == 31.0

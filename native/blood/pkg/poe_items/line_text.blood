@@ -1,0 +1,26 @@
+// Lines that stay with one flask.
+namespace sebbuild.poe_items
+
+// Modifiers on a Life or Mana Flask that change only that flask
+// (special_mods_1.0.json flask_mods, unique flasks in uniques_1.0.json).
+pub fn flask_local_op(line: str) -> Option<(u16, f64)> {
+    let low = sebbuild.poe_types.norm_key(clean_mod_html(line))
+    // special_mods_1.0.json:28176-28265. Instant recovery is local, so the
+    // other flask cannot inherit it.
+    if low == "instant recovery" { return .Some((sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT, 100.0)) }
+    let reduced = low.contains("% reduced ")
+    let key = if low.ends_with("% of recovery applied instantly") { sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT }
+        else if low.ends_with("% increased amount recovered") { sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT }
+        // Lavianga's Spirits; finalize_item turns it into the constant recovery.
+        else if low.ends_with("% reduced amount recovered") { sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT }
+        else if low.ends_with("% increased recovery rate") || low.ends_with("% reduced recovery rate") { sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC }
+        else if low.ends_with("% increased maximum charges") || low.ends_with("% reduced maximum charges") { sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC }
+        else if low.ends_with("% reduced charges per use") || low.ends_with("% increased charges per use") { sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED }
+        else if low.ends_with("% increased charges gained") { sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC }
+        else if low.starts_with("gains ") && low.ends_with(" charges per second") { sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND }
+        else { return .None }
+    let nums = extract_numbers(low)
+    if nums.len() != 1u64 { return .None }
+    let positive = if key == sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED || key == sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT { reduced } else { !reduced }
+    .Some((key, if positive { nums[0] } else { -nums[0] }))
+}

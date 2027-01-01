@@ -9,7 +9,7 @@ Package {
         Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
         Dep { name: "sebbuild.poe_items", caps: [.Fs] }
         Dep { name: "sebbuild.poe_jewels" }
-        Dep { name: "sebbuild.poe_uniques" }
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] }
         Dep { name: "sebbuild.poe_specs" }
         Dep { name: "sebbuild.poe_sim_stats" }
         Dep { name: "sebbuild.poe_sim", caps: [.Fs] }

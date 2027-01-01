@@ -118,15 +118,14 @@ priv fn stage_affix_rows(
     let .Some(id) = world.items.find_base(it.base_name) else { return out }
     let base = world.items.bases[id.to_u64()]
     let weapon = is_weapon_item_class(base.item_class)
-    let armour = is_armour_item_class(base.item_class)
     let table = mod_table_name_for_base(base)
     let .Some(tid) = world.items.mod_table_by_name.lookup(table) else { return out }
     for row in world.items.mod_tables[tid.to_u64()].rows.view_of() {
         if row.drop_chance <= 0.0 || row.level > it.ilvl || row.level > stage.ilvl_cap { continue }
         let values = roll_row_values(row, stage_roll_frac(stage))
         let text = render_row_affix_text(row, values.view_of())
-        let ops = sebbuild.poe_items.parse_mod_line(text, weapon, armour)
-        if ops.is_empty() { continue }
+        let ops = world.items.rules.line(text, sebbuild.poe_mods.ItemClass.from_name(base.item_class))
+        if !world.items.rules.any_read(ops.view_of()) { continue }
         // Campaign, Early and Mid assume generic survival rolls outside the
         // weapon (poe_items/roll_policy.blood). Apply that rule to each line.
         if !weapon && !sebbuild.poe_items.validate_rare_item_policy(stage.tier, it.slot, it.name,

@@ -194,39 +194,11 @@ def flasks(lab, hosts):
     uniques(lab, hosts, only=("LifeFlask1", "ManaFlask1", "Charm1"))
 
 
-def words(x):
-    stop = {
-        "the",
-        "you",
-        "your",
-        "with",
-        "and",
-        "for",
-        "per",
-        "when",
-        "from",
-        "have",
-        "has",
-        "are",
-        "active",
-        "true",
-        "kind",
-        "value",
-        "params",
-        "effect",
-        "type",
-        "pct",
-        "stat",
-    }
-    return {w[:5] for w in re.findall(r"[a-z]{3,}", str(x).lower())} - stop
-
-
 def uniques(lab, hosts, only=None):
     data = lab.data("uniques_1.0.json")["uniques"]
-    prims = lab.data("unique_primitives_1.0.json")
     worn = {i["name"] for st in lab.states.values() for i in st["items"].values()}
     cases, plan = {}, []
-    hollow, batches = [], collections.defaultdict(lambda: ([], []))
+    hollow = []
     for name, u in data.items():
         slot = {"Weapon1": "Weapon1", "Offhand1": "Offhand1"}.get(u["slot"], u["slot"])
         if (
@@ -260,8 +232,7 @@ def uniques(lab, hosts, only=None):
             lab, " ".join(lines + u["implicit_lines"]) + " " + b["class"]
         )
         ctxs = ctxs[:9]
-        mine = prims["uniques"].get(name, {}).get("primitives", [])
-        per_line, per_prim = [], []
+        per_line = []
         for c, state, patch in ctxs:
             full = f"{c}|{name}"
             cases[full] = {
@@ -283,15 +254,6 @@ def uniques(lab, hosts, only=None):
                         "patch": merged(patch, {slot: less}),
                     }
                     per_line.append((where, i, line, c, k, full))
-            for i in range(len(mine)):
-                edits, todo = batches[(name, i) if name in worn else i]
-                if not edits or edits[-1] != (name, i):
-                    edits.append((name, i))
-                k = f"{full}|prim{i}"
-                todo.append(
-                    {"key": k, "base": state, "patch": merged(patch, {slot: item})}
-                )
-                per_prim.append((i, c, k))
             # The same item without its rules, under its own name and under no known name.
             bare = {
                 **item,
@@ -313,55 +275,16 @@ def uniques(lab, hosts, only=None):
                     "patch": merged(patch, {slot: bare}),
                 }
             )
-        plan.append((name, u, mine, ctxs, missing, per_line, per_prim))
+        plan.append((name, ctxs, missing, per_line))
     res = lab.eval(list(cases.values()))
-    raw = json.dumps(prims)
-
-    def without(edits):
-        def make():
-            d = json.loads(raw)
-            for name, i in edits:
-                d["uniques"][name]["primitives"].pop(i)
-            return {f"{DB}/unique_primitives_1.0.json": json.dumps(d)}
-
-        return make
-
-    none = json.loads(raw)
-    for v in none["uniques"].values():
-        v["primitives"] = []
-    alt = lab.eval_altered(
-        [(f"u{i}", without(e), t) for i, (e, t) in enumerate(batches.values())]
-    )
-    bare = lab.eval_bare(hollow, {f"{DB}/unique_primitives_1.0.json": json.dumps(none)})
+    bare = lab.eval(hollow)
 
     kind = "flask/charm unique" if only else "unique"
-    for name, u, mine, ctxs, missing, per_line, per_prim in plan:
+    for name, ctxs, missing, per_line in plan:
         more = {"worn": int(name in worn), "usable": f"unique:{name}" in lab.modelled}
         by_name = any(changes(bare[f"{c}|{name}|named"]) for c, _, _ in ctxs)
         refs = [res[f"{c}|{name}"] for c, _, _ in ctxs]
         texts = list(dict.fromkeys((w, i, line) for w, i, line, _, _, _ in per_line))
-        prim_tests = {}
-        for i, p in enumerate(mine):
-            tests = [(c, alt[k]) for n, c, k in per_prim if n == i]
-            about = words(p["type"]) | words(json.dumps(p["params"]))
-            score = {t: len(words(t[2]) & about) for t in texts}
-            line = max(score, key=score.get) if score and max(score.values()) else None
-            prim_tests.setdefault(line, []).append(tests)
-            text = line[2] if line else p["type"]
-            judge(
-                lab,
-                kind + " primitive",
-                name,
-                f"{p['type']} {json.dumps(p['params'])}",
-                tests,
-                text=text,
-                removed=True,
-                want=-1 if p.get("downside") else None,
-                downside=bool(p.get("downside")),
-                missing=unmet(text, refs),
-                says=text,
-                **more,
-            )
         for t in texts:
             where, i, line = t
             if line.startswith("Grants Skill"):
@@ -377,11 +300,6 @@ def uniques(lab, hosts, only=None):
             tests = [
                 (c, res[k]) for w, n, _, c, k, _ in per_line if (w, n) == (where, i)
             ]
-            through = [
-                x for x in prim_tests.get(t, []) if any(changes(r) for _, r in x)
-            ]
-            if not any(changes(r) for _, r in tests) and through:
-                tests = through[0]
             if not any(changes(r) for _, r in tests) and by_name:
                 lab.add(
                     kind + " line",
@@ -648,7 +566,7 @@ def affixes(lab, hosts):
                     "limit_id": None,
                     "local_mod": False,
                     "level_req": 1,
-                    "lines": ["Effect check"],
+                    "lines": ["40% reduced Light Radius"],
                     "bonded_lines": [],
                 }
                 for w in AUGMENT_SLOTS

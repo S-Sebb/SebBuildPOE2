@@ -9,8 +9,9 @@ Package {
         Dep { name: "sebbuild.poe_tree_data" }
         Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
         Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
         Dep { name: "sebbuild.poe_economy" }
-        Dep { name: "sebbuild.poe_uniques" }
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] }
         Dep { name: "sebbuild.poe_catalog", caps: [.Fs] }
         Dep { name: "sebbuild.poe_mechanics" }
         Dep { name: "sebbuild.poe_jewels" }
@@ -35,6 +36,5 @@ Package {
         Dep { name: "sebbuild.poe_pob_runner", caps: [.Fs, .Env, .Process] }
     ]
     test_deps: [
-        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
     ]
 }

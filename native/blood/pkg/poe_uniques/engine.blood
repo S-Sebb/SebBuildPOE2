@@ -297,7 +297,7 @@ fn format_f64_trim(val: f64, decs: i32) -> str {
 
 // Resolves (min—max) / (min–max) / (min-max) ranges in a PoE2 1.0+ mod line at roll_pos in [0, 1].
 pub fn resolve_roll_ranges(line: str, roll_pos: f64) -> (str, Vec<f64>) {
-    let pos: f64 = clamp01(roll_pos)
+    let pos: f64 = std.f64.clamp(roll_pos, 0.0, 1.0)
     let inverted = is_inverted_downside_line(line)
     let vals = Vec.new<f64>()
     let out = std.bytes.Bytes.with_capacity(line.len())
@@ -996,7 +996,7 @@ pub fn prescreen_priced_uniques(
                 }
             }
         }
-        let is_prim_eligible = (e.flags & UFLAG_PRIMITIVE_MODELED) != 0u32
+        let is_prim_eligible = (e.flags & UFLAG_SPECIAL_LINES) != 0u32
             && !(ele_to_chaos_active && (e.flags & UFLAG_ELE_ONLY_IGNORE_RES) != 0u32)
         let prim_sc: f64 = if is_prim_eligible { 0.5 } else { 0.0 }
         let sc: f64 = e.relevance_hint_dmg * w_dmg

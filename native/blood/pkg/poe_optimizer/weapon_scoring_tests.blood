@@ -25,7 +25,7 @@ test "weapon affixes reach nonlinear beam scoring without duplicate global damag
         let saw_gem = false
         for row in world.items.mod_tables[tid.to_u64()].rows.view_of() {
             let .Some(c) = build_affix_cand_raw(
-                table, row, stage_roll_frac(stage), base, stage, 3i32, 0u16,
+                world.items.rules, table, row, stage_roll_frac(stage), base, stage, 3i32, 0u16,
                 false, false, false, false, false, false, false, false,
             ) else { continue }
             if c.entry.flat_phys_avg > 0.0 { saw_flat = true }

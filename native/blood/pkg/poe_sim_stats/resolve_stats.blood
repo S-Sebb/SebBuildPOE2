@@ -90,6 +90,8 @@ pub struct DefenceInputs {
     pub ir: bool,
     pub gb: bool,
     pub has_bst: bool,
+    pub es_is_pct_of_str: f64 = 0.0,
+    pub armour_to_evasion: bool = false,
     pub pmfh: bool,
     pub cannot_have_es: bool,
     pub cannot_evade: bool,
@@ -266,7 +268,9 @@ pub fn compute_defences(
         )
     }
 
-    let max_es: f64 = if inp.cannot_have_es || inp.eb { 0.0 } else { max_es_pre_zero }
+    let max_es: f64 = if inp.cannot_have_es || inp.eb { 0.0 }
+        else if inp.es_is_pct_of_str > 0.0 { inp.tot_str.to_f64() * inp.es_is_pct_of_str / 100.0 }
+        else { max_es_pre_zero }
 
     // Body armour MORE multiplier applies to Body Armour's full contribution separately
     // (PoB2 `CalcDefence.lua:1475-1482`).
@@ -274,7 +278,9 @@ pub fn compute_defences(
     // Iron Reflexes converts base Evasion Rating into base Armour BEFORE global % increased /
     // % more / % less modifiers. % modifiers to Evasion do not apply to converted Armour;
     // % modifiers to Armour do.
+    let all_ar: f64 = inp.gear_local_armour + inp.armour_flat
     let ev_base_raw: f64 = inp.base_evasion + inp.gear_local_evasion + inp.evasion_flat + inp.subterfuge_mask_ev
+        + (if inp.armour_to_evasion { std.f64.max(0.0, all_ar) } else { 0.0 })
     let ev_conv_base: f64 = if inp.ir && !inp.cannot_evade {
         std.f64.max(0.0, ev_base_raw)
     } else {
@@ -290,8 +296,8 @@ pub fn compute_defences(
     }
 
     let armour_inc: f64 = inp.inc_def_frac + (inp.armour_pct + inp.ct_ar_pct + inp.ar_cond_pct) / 100.0
-    let ar_base_raw: f64 = inp.gear_local_armour + inp.armour_flat
-    let body_ar_eff: f64 = std.f64.max(0.0, inp.body_ar)
+    let ar_base_raw: f64 = if inp.armour_to_evasion { 0.0 } else { all_ar }
+    let body_ar_eff: f64 = if inp.armour_to_evasion { 0.0 } else { std.f64.max(0.0, inp.body_ar) }
     let body_ar_more_m: f64 = std.f64.max(0.0, 1.0 + inp.body_ar_more_pct / 100.0)
     let less_ar_m: f64 = std.f64.max(0.0, 1.0 - inp.less_armour_pct / 100.0)
     let non_body_ar: f64 = (ar_base_raw - body_ar_eff + ev_conv_base + ev_extra_ar_base)
@@ -1642,10 +1648,17 @@ pub fn resolve_ws_stats_full(
     if (legacy_uflags & UF_HOWA) != 0u64 && tot_dex >= 20i32 {
         gs.add(sebbuild.poe_types.STAT_ATTACK_SPEED, (tot_dex / 20i32).to_f64())
     }
+    // uniques_1.0.json: "Adds 1 to 10 Lightning Damage to Attacks per 20 Intelligence".
+    if (legacy_uflags & UF_HOWA) != 0u64 && tot_int >= 20i32 {
+        let steps = (tot_int / 20i32).to_f64()
+        gs.add(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN, steps)
+        gs.add(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX, 10.0 * steps)
+    }
     if (legacy_uflags & UF_PILLAR_OF_THE_CAGED_GOD) != 0u64 {
         gs.add(sebbuild.poe_types.STAT_INC_ATTACK, 10.0 * (tot_str / 10i32).to_f64())
         gs.add(sebbuild.poe_types.STAT_ATTACK_SPEED, (tot_dex / 10i32).to_f64())
-        gs.add(sebbuild.poe_types.STAT_INC_AREA, (tot_int / 10i32).to_f64())
+        // "increased Area of Effect for Attacks", not increased Area Damage.
+        gs.add(sebbuild.poe_types.STAT_ATTACK_AOE_INC, (tot_int / 10i32).to_f64())
     }
     if has_widowhail && quiver_idx >= 0i64 && wh_scale > 0.0 {
         let quiv = state.items[quiver_idx.to_u64()]
@@ -1734,7 +1747,7 @@ pub fn resolve_ws_stats_full(
         + prim_b.get(sebbuild.poe_types.STAT_INHERENT_ATTR_BONUS_DOUBLE_FLAG)) > 0.0
     let inherent_mult: f64 = if inherent_attr_double { 2.0 } else { 1.0 }
     let base_life: f64 = BASE_LIFE + LIFE_PER_LEVEL * lv.to_f64()
-        + (if has_bst { 0.0 } else { LIFE_PER_STRENGTH * inherent_mult * tot_str.to_f64() })
+        + (if has_bst || gs.get(sebbuild.poe_types.STAT_NO_STR_LIFE) > 0.0 { 0.0 } else { LIFE_PER_STRENGTH * inherent_mult * tot_str.to_f64() })
     let base_mana: f64 = BASE_MANA + MANA_PER_LEVEL * lv.to_f64()
         + (if has_kt || no_int_mana { 0.0 } else { MANA_PER_INTELLIGENCE * inherent_mult * tot_int.to_f64() })
     let base_acc: f64 = ACCURACY_PER_LEVEL * (lv - 1i32).to_f64()
@@ -1885,7 +1898,7 @@ pub fn resolve_ws_stats_full(
     // Priority-1 (`tree-1.0.0.json` node 35849 Thickened Arteries):
     // include `STAT_LIFE_REGEN_PCT_WHILE_STATIONARY` only when `opts.assume_stationary` is true.
     let life_regen_pct_s: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT)
-        + (if surr_boss_active && !ci { ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED) } else { 0.0 })
+        + (if surr_boss_active && !ci { ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_SURROUNDED) } else { 0.0 })
         + (if opts.assume_stationary && !ci {
             ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
                 + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
@@ -2164,7 +2177,10 @@ pub fn resolve_ws_stats_full(
         mom: mom,
         ir: ir,
         gb: gb,
-        has_bst: has_bst,
+        // Nothing is left to subtract when gear already removes Strength's Life.
+        has_bst: has_bst || gs.get(sebbuild.poe_types.STAT_NO_STR_LIFE) > 0.0,
+        es_is_pct_of_str: gs.get(sebbuild.poe_types.STAT_ES_IS_PCT_OF_STR),
+        armour_to_evasion: gs.get(sebbuild.poe_types.STAT_ARMOUR_TO_EVASION_ALL) > 0.0,
         // Node 65173 ("...and Protect me from Harm") emits `EX_LESS_EVASION_PCT` (25.0)
         // via `poe_tree_data` into `ts`; only apply the 0.75 fallback when `ts` lacks it
         // (legacy synthetic tests passing node ID 65173 without parsed tree deltas).
@@ -2352,6 +2368,9 @@ pub fn resolve_ws_stats_full(
 
     let inc_ele_res_m: f64 = std.f64.max(0.0, 1.0 + (ts.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT) + gs.get(sebbuild.poe_types.STAT_INC_ELE_RES_PCT)) / 100.0)
     let gs_ov_mask: u64 = gs.get(EX_RES_OVERRIDE_MASK).to_u64()
+        // "You have no Lightning Resistance": the override value is 0.
+        | (if gs.get(sebbuild.poe_types.STAT_NO_FIRE_RES) > 0.0 { RES_OVERRIDE_BIT_FIRE } else { 0u64 }) | (if gs.get(sebbuild.poe_types.STAT_NO_COLD_RES) > 0.0 { RES_OVERRIDE_BIT_COLD } else { 0u64 })
+        | (if gs.get(sebbuild.poe_types.STAT_NO_LIGHT_RES) > 0.0 { RES_OVERRIDE_BIT_LIGHT } else { 0u64 }) | (if gs.get(sebbuild.poe_types.STAT_NO_CHAOS_RES) > 0.0 { RES_OVERRIDE_BIT_CHAOS } else { 0u64 })
     let ov_mask: u64 = prim_ov_mask | gs_ov_mask
 
     let fire_uncap: f64 = resolve_res_override(
@@ -2667,6 +2686,7 @@ pub fn resolve_ws_stats_full(
 
     // Spirit resolution (campaign + tree + equipment + Lead me through Grace body conversion).
     let no_spirit = ts.get(sebbuild.poe_types.STAT_NO_SPIRIT) > 0.0 || gs.get(sebbuild.poe_types.STAT_NO_SPIRIT) > 0.0
+        || prim_b.get(sebbuild.poe_types.STAT_NO_SPIRIT) > 0.0
     let no_eq_spirit = ts.get(sebbuild.poe_types.STAT_TREE_STAT_NO_SPIRIT_FROM_EQUIPMENT) > 0.0
         || gs.get(sebbuild.poe_types.STAT_TREE_STAT_NO_SPIRIT_FROM_EQUIPMENT) > 0.0
     let camp_spirit: f64 = campaign_spirit_for_act(act_num)
@@ -2795,17 +2815,11 @@ pub fn resolve_ws_stats_full(
     //   - Tree `STAT_LIFE_ON_KILL` is "% of maximum Life on Kill" -> `life_on_kill_pct`
     //   - Gear `STAT_LIFE_ON_KILL` is flat "+X Life on Kill" -> `life_on_kill_flat`
     //   - Explicit `STAT_LIFE_ON_KILL_FLAT` / `STAT_LIFE_ON_KILL_PCT` / `STAT_RECOVER_LIFE_ON_KILL` stay strictly separated.
-    let lose_lok_pct: f64 = std.f64.max(
-        ts.get(sebbuild.poe_types.STAT_LOSE_LIFE_PCT_ON_KILL) + gs.get(sebbuild.poe_types.STAT_LOSE_LIFE_PCT_ON_KILL),
-        (if (extra_uflags & UF_EX_AURSEIZE) != 0u64 { 2.0 } else { 0.0 })
-            + (if (extra_uflags & UF_EX_ARVILS_WHEEL) != 0u64 { 1.0 } else { 0.0 }),
-    )
-    let life_on_kill_flat: f64 = std.f64.max(
-        0.0,
-        ts.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT)
-            + gs.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT)
-            + gs.get(sebbuild.poe_types.STAT_LIFE_ON_KILL),
-    )
+    let lose_lok_pct: f64 = ts.get(sebbuild.poe_types.STAT_LOSE_LIFE_PCT_ON_KILL) + gs.get(sebbuild.poe_types.STAT_LOSE_LIFE_PCT_ON_KILL)
+    // Negative for "Lose N Life per enemy killed".
+    let life_on_kill_flat: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT)
+        + gs.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT)
+        + gs.get(sebbuild.poe_types.STAT_LIFE_ON_KILL)
     let life_on_kill_pct: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT)
         + gs.get(sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT)
         + ts.get(sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL)
@@ -2890,12 +2904,10 @@ pub fn resolve_ws_stats_full(
             + gs.get(EX_SLOWER_ES_RECHARGE_START)
             + prim_b.get(EX_SLOWER_ES_RECHARGE_START),
     )
-    let faster_es: f64 = std.f64.max(
-        0.0,
-        ts.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
-            + gs.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
-            + prim_b.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START),
-    )
+    // Negative when a line says "slower start".
+    let faster_es: f64 = ts.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
+        + gs.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
+        + prim_b.get(sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START)
     let es_delay_s: f64 = es_base_delay / std.f64.max(0.1, 1.0 + (faster_es - slower_es) / 100.0)
 
     out_stats.set(EX_LEGACY_UNIQUE_FLAGS_LO, legacy_uflags.to_f64())

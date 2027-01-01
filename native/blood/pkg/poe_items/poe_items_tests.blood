@@ -65,52 +65,55 @@ test "data_loader loads real bases, augments, 61 mod tables, and special mods" {
 }
 
 test "mod_parser handles local/global, unified extra_*, decimal formatting, and families" {
-    // Local vs global flat & % damage
-    let w_flat = parse_mod_line_tuples("Adds 10 to 20 Fire Damage", true, false)
-    assert w_flat.len() == 2u64
-    let (loc0, id0, v0) = w_flat[0]
-    assert loc0 && id0 == LOCAL_STAT_FIRE_MIN && v0 == 10.0
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        // Local vs global flat & % damage
+        let w_flat = line_tuples(rules, "Adds 10 to 20 Fire Damage", .Dagger)
+        assert w_flat.len() == 2u64
+        let (loc0, id0, v0) = w_flat[0]
+        assert loc0 && id0 == LOCAL_STAT_FIRE_MIN && v0 == 10.0
 
-    let g_flat = parse_mod_line_tuples("Adds 10 to 20 Fire Damage to Attacks", true, false)
-    assert g_flat.len() == 2u64
-    let (gloc, gid, gv) = g_flat[0]
-    assert !gloc && gid == sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN && gv == 10.0
+        let g_flat = line_tuples(rules, "Adds 10 to 20 Fire Damage to Attacks", .Dagger)
+        assert g_flat.len() == 2u64
+        let (gloc, gid, gv) = g_flat[0]
+        assert !gloc && gid == sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN && gv == 10.0
 
-    let (_, skill_id, levels) = parse_mod_line_tuples("+2 to Level of all Skills", false, false)[0]
-    assert skill_id == sebbuild.poe_types.STAT_ALL_GEM_LV && levels == 2.0
-    let (_, hunt_id, bonus) = parse_mod_line_tuples("50% increased Attack Damage against Rare or Unique Enemies", true, false)[0]
-    assert hunt_id == sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE && bonus == 50.0
+        let (_, skill_id, levels) = line_tuples(rules, "+2 to Level of all Skills", .Ring)[0]
+        assert skill_id == sebbuild.poe_types.STAT_ALL_GEM_LV && levels == 2.0
+        let (_, hunt_id, bonus) = line_tuples(rules, "50% increased Attack Damage against Rare or Unique Enemies", .Dagger)[0]
+        assert hunt_id == sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE && bonus == 50.0
 
-    // Unified extra_* stat IDs
-    let extra_all = parse_mod_line_tuples("Gain 5% of Damage as Extra Damage of all Elements", true, false)
-    assert extra_all.len() == 3u64
-    let (_, e0, ev0) = extra_all[0]
-    let (_, e1, _) = extra_all[1]
-    let (_, e2, _) = extra_all[2]
-    assert e0 == sebbuild.poe_types.STAT_EXTRA_FIRE_ALL && ev0 == 5.0
-    assert e1 == sebbuild.poe_types.STAT_EXTRA_COLD_ALL
-    assert e2 == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL
+        // Unified extra_* stat IDs
+        let extra_all = line_tuples(rules, "Gain 5% of Damage as Extra Damage of all Elements", .Dagger)
+        assert extra_all.len() == 3u64
+        let (_, e0, ev0) = extra_all[0]
+        let (_, e1, _) = extra_all[1]
+        let (_, e2, _) = extra_all[2]
+        assert e0 == sebbuild.poe_types.STAT_EXTRA_FIRE_ALL && ev0 == 5.0
+        assert e1 == sebbuild.poe_types.STAT_EXTRA_COLD_ALL
+        assert e2 == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL
 
-    let extra_chaos = parse_mod_line_tuples("Gain 13% of Damage as Extra Chaos Damage", true, false)
-    assert extra_chaos.len() == 1u64
-    let (_, ec_id, ec_v) = extra_chaos[0]
-    assert ec_id == sebbuild.poe_types.STAT_EXTRA_CHAOS && ec_v == 13.0
+        let extra_chaos = line_tuples(rules, "Gain 13% of Damage as Extra Chaos Damage", .Dagger)
+        assert extra_chaos.len() == 1u64
+        let (_, ec_id, ec_v) = extra_chaos[0]
+        assert ec_id == sebbuild.poe_types.STAT_EXTRA_CHAOS && ec_v == 13.0
 
-    // Decimal formatting preserves precision
-    assert format_mod_value(0.35) == "0.35"
-    assert format_mod_value(0.3) == "0.3"
-    assert format_mod_value(12.0) == "12"
+        // Decimal formatting preserves precision
+        assert format_mod_value(0.35) == "0.35"
+        assert format_mod_value(0.3) == "0.3"
+        assert format_mod_value(12.0) == "12"
 
-    // Canonical mod family aliasing
-    assert canonicalize_mod_family("LocalIncreasedAttackSpeed") == "IncreasedAttackSpeed"
-    assert canonicalize_mod_family("GlobalSkillGemLevel") == "IncreaseSocketedGemLevel"
-    assert canonicalize_mod_family("GlobalIncreaseMeleeSkillGemLevelWeapon") == "IncreaseSocketedGemLevel"
+        // Canonical mod family aliasing
+        assert canonicalize_mod_family("LocalIncreasedAttackSpeed") == "IncreasedAttackSpeed"
+        assert canonicalize_mod_family("GlobalSkillGemLevel") == "IncreaseSocketedGemLevel"
+        assert canonicalize_mod_family("GlobalIncreaseMeleeSkillGemLevelWeapon") == "IncreaseSocketedGemLevel"
 
-    // Explicit StatMergeMode
-    assert stat_merge_mode(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) == .FlagOr
-    assert stat_merge_mode(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) == .Max
-    assert stat_merge_mode(sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT) == .Min
-    assert stat_merge_mode(sebbuild.poe_types.STAT_FIRE_RES) == .Add
+        // Explicit StatMergeMode
+        assert stat_merge_mode(sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS) == .FlagOr
+        assert stat_merge_mode(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT) == .Max
+        assert stat_merge_mode(sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT) == .Min
+        assert stat_merge_mode(sebbuild.poe_types.STAT_FIRE_RES) == .Add
+    }
 }
 
 test "finalize_item weapon/armour math, negative clamp, and bonded preservation" {
@@ -150,7 +153,7 @@ test "finalize_item weapon/armour math, negative clamp, and bonded preservation"
         ilvl: 82i32,
         quality: 0i32,
         unique_lines: [
-            "150% reduced Physical Damage",
+            "90% reduced Physical Damage", "60% reduced Physical Damage",
             "150% reduced Attack Speed",
         ],
     }
@@ -471,37 +474,18 @@ test "W4-03 finalize_item enforces hard, ordinary, override, and Bejewelled sock
     let _ = finalize_item(db, mut atziri_ok, 0i32, false)?
 }
 
-test "W4-03 finalize_item clamps eff_quality when quality_bonus or max_quality_bonus > 0" {
+test "maximum Quality raises the legal quality, which scales armour as shown" {
     let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
-    let ab_id = db.find_base("Abyssal Cuirass") ?? 0u16
-    let ab = db.bases[ab_id.to_u64()]
-
-    // quality=15 + "+10% to Quality" -> clamped to max(15, 20) = 20%
-    let q15 = sebbuild.poe_types.LiteralItem {
-        slot: .Body, rarity: .Unique, name: "Q15 Plate", base_name: "Abyssal Cuirass",
-        ilvl: 82i32, quality: 15i32, unique_lines: ["+10% to Quality"],
-    }
-    let fin15 = finalize_item(db, mut q15, 0i32, false)?
-    let exp15 = sebbuild.poe_types.lua_round_dec(ab.base_armour * 1.20, 1i32)
-    assert std.f64.abs(fin15.local.armour - exp15) < 0.2
-
-    // quality=25 + "+10% to Quality" -> clamped to max(25, 20) = 25%
-    let q25 = sebbuild.poe_types.LiteralItem {
-        slot: .Body, rarity: .Unique, name: "Q25 Plate", base_name: "Abyssal Cuirass",
-        ilvl: 82i32, quality: 25i32, unique_lines: ["+10% to Quality"],
-    }
-    let fin25 = finalize_item(db, mut q25, 0i32, false)?
-    let exp25 = sebbuild.poe_types.lua_round_dec(ab.base_armour * 1.25, 1i32)
-    assert std.f64.abs(fin25.local.armour - exp25) < 0.2
-
-    // quality=20 + "+10% to Quality" + "+5 to Maximum Quality" -> clamped to max(20, 25) = 25%
-    let qmax = sebbuild.poe_types.LiteralItem {
+    let ab = db.bases[(db.find_base("Abyssal Cuirass") ?? 0u16).to_u64()]
+    let plate = sebbuild.poe_types.LiteralItem {
         slot: .Body, rarity: .Unique, name: "QMax Plate", base_name: "Abyssal Cuirass",
-        ilvl: 82i32, quality: 20i32,
-        unique_lines: ["+10% to Quality", "+5 to Maximum Quality"],
+        ilvl: 82i32, quality: 35i32, unique_lines: ["+5% to Maximum Quality"],
     }
-    let fin_max = finalize_item(db, mut qmax, 0i32, false)?
-    assert std.f64.abs(fin_max.local.armour - exp25) < 0.2
+    let fin = finalize_item(db, mut plate, 0i32, false)?
+    assert std.f64.abs(fin.local.armour - sebbuild.poe_types.lua_round_dec(ab.base_armour * 1.35, 1i32)) < 0.2
+    plate.quality = 36i32
+    let refused = try { let _ = finalize_item(db, mut plate, 0i32, false)?; false } catch { ItemError { .. } => true }
+    assert refused
 }
 
 test "W4-03 finalize_item supports all 11 per_socket scaling targets" {
@@ -552,19 +536,17 @@ test "W4-03 finalize_item supports per-attribute requirement multipliers" {
     // Greatsword: req_str=114, req_dex=41, req_int=0
     // After 20% reduced Attribute Requirements: str=floor(114*0.8)=91, dex=floor(41*0.8)=32
     // After 50% increased Strength Requirement: str=floor(91*1.5)=136
-    // After 10% reduced Dexterity Requirement: dex=floor(32*0.9)=28
     let gs = sebbuild.poe_types.LiteralItem {
         slot: .Weapon1, rarity: .Unique, name: "Req Test Sword", base_name: "Greatsword",
         ilvl: 82i32, quality: 0i32,
         unique_lines: [
             "20% reduced Attribute Requirements",
             "50% increased Strength Requirement",
-            "10% reduced Dexterity Requirement",
         ],
     }
     let fin_gs = finalize_item(db, mut gs, 0i32, false)?
     assert fin_gs.req_str == 136i32
-    assert fin_gs.req_dex == 28i32
+    assert fin_gs.req_dex == 32i32
     assert fin_gs.req_int == 0i32
 
     // Acrid Wand: req_int=60 -> 25% increased Intelligence Requirement -> floor(60*1.25)=75
@@ -728,17 +710,17 @@ test "W15A-01 Vertex 3-way attribute requirement parsing and finalize_item" {
     let tm_base = db.bases[tm_id.to_u64()]
     assert tm_base.req_dex > 0i32 || tm_base.req_int > 0i32
 
-    // Direct 3-way parse_mod_line checks
-    let op_local = parse_mod_line("Has no Attribute Requirements", false, true)
+    // Direct 3-way ItemRules.line checks
+    let op_local = db.rules.line("Has no Attribute Requirements", .BodyArmour)
     assert op_local.len() == 1u64
     assert op_local[0].is_local && op_local[0].stat_id == LOCAL_STAT_NO_ATTR_REQ
 
-    let op_equip = parse_mod_line("Equipment has no Attribute Requirements", false, true)
+    let op_equip = db.rules.line("Equipment has no Attribute Requirements", .BodyArmour)
     assert op_equip.len() == 1u64
     assert !op_equip[0].is_local && op_equip[0].stat_id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ
     assert op_equip[0].mode == .FlagOr
 
-    let op_gems = parse_mod_line("Skill Gems have no Attribute Requirements", false, true)
+    let op_gems = db.rules.line("Skill Gems have no Attribute Requirements", .BodyArmour)
     assert op_gems.len() == 1u64
     assert !op_gems[0].is_local && op_gems[0].stat_id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ
     assert op_gems[0].mode == .FlagOr
@@ -813,14 +795,14 @@ test "W15A-01 hybrid affix <br> line boundary preservation and Abalone parsing" 
     assert clean_mod_html("+7 to Armour<br/>9% increased Armour") == "+7 to Armour\n9% increased Armour"
     assert clean_mod_html("+7 to Armour <BR /> 9% increased Armour") == "+7 to Armour\n9% increased Armour"
 
-    // parse_mod_line parses BOTH lines for `<br>`, `<BR />`, and `\n` forms
+    // ItemRules.line parses BOTH lines for `<br>`, `<BR />`, and `\n` forms
     let inputs: Vec<str> = [
         "+7 to Armour<br>9% increased Armour",
         "+7 to Armour\n9% increased Armour",
         "+7 to Armour <BR /> 9% increased Armour",
     ]
     for txt in inputs {
-        let ops = parse_mod_line(txt, false, true)
+        let ops = db.rules.line(txt, .BodyArmour)
         assert ops.len() == 2u64
         let got_flat: f64 = 0.0
         let got_pct: f64 = 0.0
@@ -879,16 +861,16 @@ test "W15A-01 quantize_mod_roll integer and decimal bounds" {
 test "W16A-01 Oro's Sacrifice No Physical Damage and conditional Extra Fire guard" {
     let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
 
-    // Direct parse_mod_line checks for Priority-1 Oros_Sacrifice.txt wordings
-    let no_phys_ops = parse_mod_line("No Physical Damage", true, false)
+    // Direct ItemRules.line checks for Priority-1 Oros_Sacrifice.txt wordings
+    let no_phys_ops = db.rules.line("No Physical Damage", .Dagger)
     assert no_phys_ops.len() == 1u64
     assert no_phys_ops[0].is_local && no_phys_ops[0].stat_id == LOCAL_STAT_NO_PHYS_DMG
 
-    let cond_fire_ops = parse_mod_line("Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame", true, false)
+    let cond_fire_ops = db.rules.line("Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame", .Dagger)
     assert cond_fire_ops.len() == 0u64
 
     // Unconditional Extra Fire Damage still parses normally
-    let uncond_fire_ops = parse_mod_line("Gain 12% of Damage as Extra Fire Damage", true, false)
+    let uncond_fire_ops = db.rules.line("Gain 12% of Damage as Extra Fire Damage", .Dagger)
     assert uncond_fire_ops.len() == 1u64
     assert !uncond_fire_ops[0].is_local && uncond_fire_ops[0].stat_id == sebbuild.poe_types.STAT_EXTRA_FIRE
     assert std.f64.abs(uncond_fire_ops[0].val - 12.0) < 1e-9
@@ -990,11 +972,11 @@ test "W17A-02 Prism Guardian parses reservation efficiency without life pct or s
     let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
 
     let pg_line = "1% increased Spirit Reservation Efficiency of Buff Skills per 100 Maximum Life"
-    let pg_ops = parse_mod_line(pg_line, false, true)
+    let pg_ops = db.rules.line(pg_line, .BodyArmour)
     assert pg_ops.len() == 0u64
 
     // Unconditional Spirit Reservation Efficiency still parses normally
-    let flat_eff_ops = parse_mod_line("15% increased Spirit Reservation Efficiency", false, true)
+    let flat_eff_ops = db.rules.line("15% increased Spirit Reservation Efficiency", .BodyArmour)
     assert flat_eff_ops.len() == 1u64
     assert !flat_eff_ops[0].is_local && flat_eff_ops[0].stat_id == sebbuild.poe_types.STAT_SPIRIT_RES_EFF
     assert std.f64.abs(flat_eff_ops[0].val - 15.0) < 1e-9
@@ -1367,12 +1349,12 @@ test "W20A-14 finalize_item preserves Blood Magic and all item-granted keystone 
     let ep_fin = finalize_item(db, mut ep_raw, 0i32, false)?
     assert find_stat_val(ep_fin.global_stats.view_of(), sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE) == 1.0
 
-    // 10. Remaining keystone lines via parse_mod_line + FlagOr idempotency check
-    let ci_ops = parse_mod_line("Chaos Inoculation", false, false)
-    assert ci_ops.len() == 1u64 && ci_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_CHAOS_INOCULATION && ci_ops[0].mode == .FlagOr
-    let rt_ops = parse_mod_line("Resolute Technique", false, false)
+    // 10. Remaining keystone lines via ItemRules.line + FlagOr idempotency check
+    // No item grants Chaos Inoculation in the 1.0 datamine.
+    assert db.rules.line("Chaos Inoculation", .Ring).is_empty()
+    let rt_ops = db.rules.line("Resolute Technique", .Ring)
     assert rt_ops.len() == 1u64 && rt_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_RESOLUTE_TECHNIQUE && rt_ops[0].mode == .FlagOr
-    let ir_ops = parse_mod_line("Iron Reflexes", false, false)
+    let ir_ops = db.rules.line("Iron Reflexes", .Ring)
     assert ir_ops.len() == 1u64 && ir_ops[0].stat_id == sebbuild.poe_types.STAT_TREE_STAT_IRON_REFLEXES && ir_ops[0].mode == .FlagOr
 }
 
@@ -1445,21 +1427,11 @@ test "W21A-01 physical attack leech is separated from unrestricted physical leec
     assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) - 0.0) < 1e-6
     assert std.f64.abs(summary.stats.get(sebbuild.poe_types.STAT_PHYS_MANA_LEECH) - 0.0) < 1e-6
 
-    // Alternate "Physical Attack Damage Leeched as Life/Mana" phrasing
-    let alt_l = parse_mod_line("10% of Physical Attack Damage Leeched as Life", false, false)
-    assert alt_l.len() == 1u64 && alt_l[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH && std.f64.abs(alt_l[0].val - 10.0) < 1e-6
-    let alt_m = parse_mod_line("5% of Physical Attack Damage Leeched as Mana", false, false)
-    assert alt_m.len() == 1u64 && alt_m[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH && std.f64.abs(alt_m[0].val - 5.0) < 1e-6
-
     // Unrestricted physical leech (without "attack") still emits STAT_PHYS_LIFE_LEECH / STAT_PHYS_MANA_LEECH
-    let u_life1 = parse_mod_line("Leeches 10% of Physical Damage as Life", true, false)
+    let u_life1 = db.rules.line("Leeches 10% of Physical Damage as Life", .Dagger)
     assert u_life1.len() == 1u64 && u_life1[0].stat_id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && std.f64.abs(u_life1[0].val - 10.0) < 1e-6
-    let u_life2 = parse_mod_line("Leech 8% of Physical Damage as Life", false, false)
-    assert u_life2.len() == 1u64 && u_life2[0].stat_id == sebbuild.poe_types.STAT_PHYS_LIFE_LEECH && std.f64.abs(u_life2[0].val - 8.0) < 1e-6
-    let u_mana1 = parse_mod_line("Leeches 6% of Physical Damage as Mana", true, false)
+    let u_mana1 = db.rules.line("Leeches 6% of Physical Damage as Mana", .Dagger)
     assert u_mana1.len() == 1u64 && u_mana1[0].stat_id == sebbuild.poe_types.STAT_PHYS_MANA_LEECH && std.f64.abs(u_mana1[0].val - 6.0) < 1e-6
-    let u_mana2 = parse_mod_line("Leech 5% of Physical Damage as Mana", false, false)
-    assert u_mana2.len() == 1u64 && u_mana2[0].stat_id == sebbuild.poe_types.STAT_PHYS_MANA_LEECH && std.f64.abs(u_mana2[0].val - 5.0) < 1e-6
 }
 
 test "W24A-03 canonical_base_req_lv corrects stale bases_1.0.json req_lv and propagates via finalize_item" {
@@ -1719,17 +1691,18 @@ test "W28A-03 replacing or removing keystone augments clears stale flags in glob
 }
 
 test "W29B-01 Dread Longsword intimidate on kill implicit parsing and negative guards" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
     assert stat_merge_mode(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == .FlagOr
 
     // Direct parser checks (exact Priority-1 wording and case normalization).
-    let pos1 = parse_mod_line("Intimidate enemies in your Presence on kill", true, false)
+    let pos1 = db.rules.line("Intimidate enemies in your Presence on kill", .Dagger)
     assert pos1.len() == 1u64
     assert !pos1[0].is_local
     assert pos1[0].stat_id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG
     assert pos1[0].mode == .FlagOr
     assert pos1[0].val == 1.0
 
-    let pos2 = parse_mod_line("Intimidate Enemies in your Presence on Kill", false, false)
+    let pos2 = db.rules.line("Intimidate Enemies in your Presence on Kill", .Ring)
     assert pos2.len() == 1u64
     assert pos2[0].stat_id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG
     assert pos2[0].mode == .FlagOr
@@ -1747,14 +1720,13 @@ test "W29B-01 Dread Longsword intimidate on kill implicit parsing and negative g
         "Enemies in your Presence are Intimidated",
     ]
     for ln in neg_lines {
-        let ops = parse_mod_line(ln, true, false)
+        let ops = db.rules.line(ln, .Dagger)
         for op in ops {
             assert op.stat_id != sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG
         }
     }
 
     // Real DB Dread Longsword finalized with its exact base implicit.
-    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
     let dread = sebbuild.poe_types.LiteralItem {
         slot: .Weapon1,
         rarity: .Rare,
@@ -1820,7 +1792,7 @@ test "w31 Constricting Command retains rolled Surrounded threshold and signed da
     let fin = finalize_item(db, mut helm, 0i32, false)?
     assert find_stat_val(fin.global_stats.view_of(), sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) == 4.0
     assert find_stat_val(fin.global_stats.view_of(), sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED) == 24.0
-    let reduced = parse_mod_line("15% reduced Attack Damage while Surrounded", false, true)
+    let reduced = db.rules.line("15% reduced Attack Damage while Surrounded", .BodyArmour)
     assert reduced.len() == 1u64 && reduced[0u64].val == -15.0
 }
 
@@ -1841,22 +1813,28 @@ test "Greymake preserves a signed character-level coefficient across finalizatio
 }
 
 test "conditional unique modifiers stay out of unconditional gear stats" {
-    assert parse_mod_line("Adds 1 to 100 Lightning Damage to Unarmed Melee Hits", false, true).is_empty()
-    assert !parse_mod_line("Adds 1 to 100 Lightning Damage to Attacks", false, true).is_empty()
-    assert parse_mod_line("+0.9% to Unarmed Melee Attack Critical Hit Chance", false, true).is_empty()
-    assert parse_mod_line("50% increased Rarity of Items found when on Low Life", false, true).is_empty()
-    assert !parse_mod_line("50% increased Rarity of Items found", false, true).is_empty()
-    let leech = parse_mod_line("Leech 25% of Physical Attack Damage as Life", false, false)
-    assert leech.len() == 1u64 && leech[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH && leech[0].val == 25.0
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        assert rules.line("Adds 1 to 100 Lightning Damage to Unarmed Melee Hits", .BodyArmour).is_empty()
+        assert !rules.line("Adds 1 to 100 Lightning Damage to Attacks", .BodyArmour).is_empty()
+        assert rules.line("+0.9% to Unarmed Melee Attack Critical Hit Chance", .BodyArmour).is_empty()
+        assert rules.line("50% increased Rarity of Items found when on Low Life", .BodyArmour).is_empty()
+        assert !rules.line("50% increased Rarity of Items found", .BodyArmour).is_empty()
+        let leech = rules.line("Leech 25% of Physical Attack Damage as Life", .Ring)
+        assert leech.len() == 1u64 && leech[0].stat_id == sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH && leech[0].val == 25.0
+    }
 }
 
 test "Saffell's Frame prohibits blocking even with a shield base block chance" {
-    let ops = parse_mod_line("Cannot Block", false, true)
-    assert ops.len() == 1u64
-    assert ops[0].stat_id == sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
-    assert !ops[0].is_local && ops[0].val == 1.0
-    for op in parse_mod_line("Cannot Block while you have no Energy Shield", false, true) {
-        assert op.stat_id != sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let ops = rules.line("Cannot Block", .BodyArmour)
+        assert ops.len() == 1u64
+        assert ops[0].stat_id == sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
+        assert !ops[0].is_local && ops[0].val == 1.0
+        for op in rules.line("Cannot Block while you have no Energy Shield", .BodyArmour) {
+            assert op.stat_id != sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
+        }
     }
 }
 

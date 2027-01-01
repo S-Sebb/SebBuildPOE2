@@ -10,7 +10,7 @@ pub const UFLAG_BANNED: u32 = 1u32 << 1u32
 pub const UFLAG_LEGACY_BESPOKE: u32 = 1u32 << 2u32
 pub const UFLAG_JEWEL_ENGINE: u32 = 1u32 << 3u32
 pub const UFLAG_FLAGSHIP_COMBO: u32 = 1u32 << 4u32
-pub const UFLAG_PRIMITIVE_MODELED: u32 = 1u32 << 5u32
+pub const UFLAG_SPECIAL_LINES: u32 = 1u32 << 5u32
 pub const UFLAG_CI_FATAL: u32 = 1u32 << 6u32
 pub const UFLAG_NO_PHYS_DMG: u32 = 1u32 << 7u32
 pub const UFLAG_DISABLE_BODY: u32 = 1u32 << 8u32
@@ -211,19 +211,16 @@ pub fn parse_min_tier(raw: str) -> sebbuild.poe_types.StageTier {
 // ---------------------------------------------------------------------------
 // Dense Structs
 // ---------------------------------------------------------------------------
+pub struct CondEffect {
+    pub key: str,
+    pub value: f64,
+}
+
 pub struct MagebloodLegacyDef {
     pub id: str,
     pub short_name: str,
     pub effect: str,
     pub stat_keys: Vec<CondEffect>,
-}
-
-pub struct UniquePrimRecord {
-    pub name: str,
-    pub generic_lines_ok: bool,
-    pub generic_only: bool,
-    pub primitives: Vec<UniquePrimitive>,
-    pub prim_type_mask: u32,
 }
 
 pub struct UniqueCard {
@@ -249,8 +246,8 @@ pub struct UniqueEntry {
     pub market_price_div: f64,
     pub implicit_lines: Vec<str>,
     pub explicit_lines: Vec<str>,
-    pub prim_id: i32,
-    pub prim_type_mask: u32,
+    // Lines with an ignored drawback. Any entry makes the unique unusable.
+    pub unsupported_lines: Vec<str> = [],
     pub slot_mask: u32,
     pub weapon_class_mask: u32,
     pub flags: u32,
@@ -264,16 +261,12 @@ pub struct UniqueDb {
     pub entries: Vec<UniqueEntry>,
     pub by_name: Map<str, u16>,
     pub by_norm_name: Map<str, u16>,
-    pub prim_records: Vec<UniquePrimRecord>,
-    pub prim_by_name: Map<str, i32>,
     pub corrupted_by_key: Map<str, Vec<str>>,
     pub mageblood_legacies: Vec<MagebloodLegacyDef>,
-    pub prim_type_counts: [u32; 22],
     pub equipment_count: u32,
     pub jewel_count: u32,
-    pub prim_entry_count: u32,
-    pub prim_ok_count: u32,
     pub corrupted_implicit_count: u32,
+    pub coverage: sebbuild.poe_mods.LineStates = sebbuild.poe_mods.LineStates.empty(),
 }
 
 pub fn UniqueDb.get_id(db: UniqueDb, name: str) -> Option<u16> {
@@ -289,16 +282,6 @@ pub fn UniqueDb.get_id(db: UniqueDb, name: str) -> Option<u16> {
 
 pub fn UniqueDb.get_entry_view(db: UniqueDb, id: u16) -> Option<view UniqueEntry> {
     db.entries.get_view(id.to_u64())
-}
-
-pub fn UniqueDb.is_unique_primitive_modeled(db: UniqueDb, name: str) -> bool {
-    let .Some(pid_v) = db.prim_by_name.get_view(name) else { return false }
-    let pid = pid_v
-    if pid < 0i32 { return false }
-    let .Some(rec) = db.prim_records.get_view(pid.to_u64()) else { return false }
-    if !rec.generic_lines_ok { return false }
-    if rec.primitives.is_empty() { return rec.generic_only }
-    true
 }
 
 // ---------------------------------------------------------------------------
@@ -424,748 +407,6 @@ fn read_f64_array(mut c: std.json.Cursor) -> Vec<f64> fails { std.json.Bad } {
         out.push(read_json_f64(mut el)?)
     }
     out
-}
-
-fn empty_generic_kind() -> GenericKindData {
-    GenericKindData {
-        kind: "",
-        action: "",
-        detail: "",
-        ailment: "",
-        elem_mask: 0u8,
-        scope: "",
-        skill_name: "",
-        trigger: "",
-        level: 0i32,
-        value: 0.0,
-        has_value: false,
-        extra_num: 0.0,
-        extra_cap: 0.0,
-        has_cap: false,
-        src_stat: "",
-        per_amount: 0.0,
-        dst_amount: 0.0,
-        flag_a: false,
-        warning: "",
-        qotf_base_ms_pct: 0.0,
-        qotf_ev_per_1pct: 0.0,
-        qotf_cap_pct: 0.0,
-        uptime_boss: 0.0,
-        uptime_clear: 0.0,
-    }
-}
-
-fn parse_sub_params_into(mut sub: std.json.Cursor, mut g: GenericKindData) fails { std.json.Bad } {
-    if sub.kind()? != .Object {
-        sub.skip_value()?
-        return
-    }
-    while sub.next_field()? is .Some(sf) {
-        let cv_sf = sf.value
-        if sf.key_eq("action") {
-            g.action = read_json_str(mut cv_sf)?
-            if g.detail.is_empty() { g.detail = g.action.clone() }
-        } else if sf.key_eq("mode") {
-            let m = read_json_str(mut cv_sf)?
-            if g.action.is_empty() { g.action = m.clone() }
-            if g.detail.is_empty() { g.detail = m }
-        } else if sf.key_eq("debuff") || sf.key_eq("effect") {
-            let d = read_json_str(mut cv_sf)?
-            if g.detail.is_empty() { g.detail = d }
-        } else if sf.key_eq("skill_name") {
-            if g.skill_name.is_empty() { g.skill_name = read_json_str(mut cv_sf)? } else { cv_sf.skip_value()? }
-        } else if sf.key_eq("trigger") {
-            if g.trigger.is_empty() { g.trigger = read_json_str(mut cv_sf)? } else { cv_sf.skip_value()? }
-        } else if sf.key_eq("level") {
-            if g.level == 0i32 { g.level = read_json_i32(mut cv_sf)? } else { cv_sf.skip_value()? }
-        } else if sf.key_eq("warning") {
-            if g.warning.is_empty() { g.warning = read_json_str(mut cv_sf)? } else { cv_sf.skip_value()? }
-        } else if sf.key_eq("element") {
-            if g.elem_mask == 0u8 { g.elem_mask = expand_element_mask(read_json_str(mut cv_sf)?) } else { cv_sf.skip_value()? }
-        } else if sf.key_eq("src_stat") {
-            g.src_stat = read_json_str(mut cv_sf)?
-        } else if sf.key_eq("per_amount") {
-            g.per_amount = read_json_f64(mut cv_sf)?
-        } else if sf.key_eq("dst_amount") {
-            g.dst_amount = read_json_f64(mut cv_sf)?
-        } else if sf.key_eq("cap") {
-            if cv_sf.kind()? == .Number {
-                g.has_cap = true
-                g.extra_cap = cv_sf.as_f64()?
-            } else {
-                cv_sf.skip_value()?
-            }
-        } else if sf.key_eq("value") {
-            g.extra_num = read_json_f64(mut cv_sf)?
-        } else if sf.key_eq("include_chaos") {
-            g.flag_a = read_json_bool(mut cv_sf)?
-        } else if sf.key_eq("stat") {
-            g.src_stat = read_json_str(mut cv_sf)?
-        } else {
-            cv_sf.skip_value()?
-        }
-    }
-}
-
-fn parse_crit_override_primitives(mut p: std.json.Cursor) -> Vec<UniquePrimitive> fails { std.json.Bad } {
-    let g = empty_generic_kind()
-    let out = Vec.new<UniquePrimitive>()
-    if p.kind()? != .Object {
-        p.skip_value()?
-        out.push(.CritOverride(g))
-        return out
-    }
-    let has_set_crit_chance = false
-    let v_set_crit_chance: f64 = 0.0
-    let has_set_base_weapon_crit = false
-    let v_set_base_weapon_crit: f64 = 0.0
-    let has_set_crit_multi = false
-    let v_set_crit_multi: f64 = 0.0
-    let has_crit_chance_more_pct = false
-    let v_crit_chance_more_pct: f64 = 0.0
-    let has_crit_multi_delta = false
-    let v_crit_multi_delta: f64 = 0.0
-    let has_cannot_crit = false
-    let has_always_crit = false
-    let has_lucky_crit = false
-    let v_lucky_crit = false
-
-    while p.next_field()? is .Some(pf) {
-        let cv_pf = pf.value
-        if pf.key_eq("kind") {
-            g.kind = sebbuild.poe_types.norm_key(read_json_str(mut cv_pf)?)
-        } else if pf.key_eq("ailment") {
-            g.ailment = sebbuild.poe_types.norm_key(read_json_str(mut cv_pf)?)
-        } else if pf.key_eq("element") {
-            g.elem_mask = expand_element_mask(read_json_str(mut cv_pf)?)
-        } else if pf.key_eq("scope") {
-            g.scope = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("skill_name") {
-            g.skill_name = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("trigger") {
-            g.trigger = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("level") {
-            g.level = read_json_i32(mut cv_pf)?
-        } else if pf.key_eq("warning") {
-            g.warning = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("uptime_boss") {
-            g.uptime_boss = read_json_f64(mut cv_pf)?
-        } else if pf.key_eq("uptime_clear") {
-            g.uptime_clear = read_json_f64(mut cv_pf)?
-        } else if pf.key_eq("set_crit_chance") {
-            let vk = cv_pf.kind()?
-            if vk == .Number || vk == .Str {
-                has_set_crit_chance = true
-                v_set_crit_chance = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("set_base_weapon_crit") {
-            let vk = cv_pf.kind()?
-            if vk == .Number || vk == .Str {
-                has_set_base_weapon_crit = true
-                v_set_base_weapon_crit = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("set_crit_multi") {
-            let vk = cv_pf.kind()?
-            if vk == .Number || vk == .Str {
-                has_set_crit_multi = true
-                v_set_crit_multi = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("crit_chance_more_pct") {
-            let vk = cv_pf.kind()?
-            if vk == .Number || vk == .Str {
-                has_crit_chance_more_pct = true
-                v_crit_chance_more_pct = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("crit_multi_delta") {
-            let vk = cv_pf.kind()?
-            if vk == .Number || vk == .Str {
-                has_crit_multi_delta = true
-                v_crit_multi_delta = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("cannot_crit") {
-            if cv_pf.kind()? == .Bool {
-                if cv_pf.as_bool()? { has_cannot_crit = true }
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("always_crit") {
-            if cv_pf.kind()? == .Bool {
-                if cv_pf.as_bool()? { has_always_crit = true }
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("lucky_crit") {
-            if cv_pf.kind()? == .Bool {
-                has_lucky_crit = true
-                v_lucky_crit = cv_pf.as_bool()?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("value") {
-            let vk = cv_pf.kind()?
-            if vk == .Number {
-                g.has_value = true
-                g.value = cv_pf.as_f64()?
-            } else if vk == .Bool {
-                let b = cv_pf.as_bool()?
-                g.flag_a = b
-                g.has_value = true
-                g.value = if b { 1.0 } else { 0.0 }
-            } else if vk == .Object {
-                let vo = cv_pf
-                while vo.next_field()? is .Some(vf) {
-                    let cv_vf = vf.value
-                    if vf.key_eq("set_crit_multi") {
-                        let vfk = cv_vf.kind()?
-                        if vfk == .Number || vfk == .Str {
-                            has_set_crit_multi = true
-                            v_set_crit_multi = read_json_f64(mut cv_vf)?
-                        } else { cv_vf.skip_value()? }
-                    } else if vf.key_eq("set_base_weapon_crit") || vf.key_eq("set_weapon_crit_chance") {
-                        let vfk = cv_vf.kind()?
-                        if vfk == .Number || vfk == .Str {
-                            has_set_base_weapon_crit = true
-                            v_set_base_weapon_crit = read_json_f64(mut cv_vf)?
-                        } else { cv_vf.skip_value()? }
-                    } else if vf.key_eq("set_crit_chance") {
-                        let vfk = cv_vf.kind()?
-                        if vfk == .Number || vfk == .Str {
-                            has_set_crit_chance = true
-                            v_set_crit_chance = read_json_f64(mut cv_vf)?
-                        } else { cv_vf.skip_value()? }
-                    } else {
-                        cv_vf.skip_value()?
-                    }
-                }
-            } else {
-                cv_pf.skip_value()?
-            }
-        } else if pf.key_eq("params") {
-            parse_sub_params_into(mut cv_pf, mut g)?
-        } else {
-            cv_pf.skip_value()?
-        }
-    }
-
-    if !g.kind.is_empty() {
-        out.push(.CritOverride(g))
-        return out
-    }
-    if has_set_crit_chance {
-        let d = clone_generic_kind(g)
-        d.kind = "set_crit_chance"
-        d.has_value = true
-        d.value = v_set_crit_chance
-        out.push(.CritOverride(d))
-    }
-    if has_set_base_weapon_crit {
-        let d = clone_generic_kind(g)
-        d.kind = "set_base_weapon_crit"
-        d.has_value = true
-        d.value = v_set_base_weapon_crit
-        out.push(.CritOverride(d))
-    }
-    if has_set_crit_multi {
-        let d = clone_generic_kind(g)
-        d.kind = "set_crit_multi"
-        d.has_value = true
-        d.value = v_set_crit_multi
-        out.push(.CritOverride(d))
-    }
-    if has_crit_chance_more_pct {
-        let d = clone_generic_kind(g)
-        d.kind = "crit_chance_more_pct"
-        d.has_value = true
-        d.value = v_crit_chance_more_pct
-        out.push(.CritOverride(d))
-    }
-    if has_crit_multi_delta {
-        let d = clone_generic_kind(g)
-        d.kind = "crit_multi_delta"
-        d.has_value = true
-        d.value = v_crit_multi_delta
-        out.push(.CritOverride(d))
-    }
-    if has_cannot_crit {
-        let d = clone_generic_kind(g)
-        d.kind = "cannot_crit"
-        d.flag_a = true
-        d.has_value = true
-        d.value = 1.0
-        out.push(.CritOverride(d))
-    }
-    if has_always_crit {
-        let d = clone_generic_kind(g)
-        d.kind = "always_crit"
-        d.flag_a = true
-        d.has_value = true
-        d.value = 1.0
-        out.push(.CritOverride(d))
-    }
-    if has_lucky_crit {
-        let d = clone_generic_kind(g)
-        d.kind = if v_lucky_crit { "lucky_crit" } else { "unlucky_crit" }
-        d.flag_a = v_lucky_crit
-        d.has_value = true
-        d.value = if v_lucky_crit { 1.0 } else { 0.0 }
-        out.push(.CritOverride(d))
-    }
-    if out.is_empty() {
-        out.push(.CritOverride(g))
-    }
-    out
-}
-
-fn parse_generic_kind_obj(mut p: std.json.Cursor) -> GenericKindData fails { std.json.Bad } {
-    let g = empty_generic_kind()
-    if p.kind()? != .Object {
-        p.skip_value()?
-        return g
-    }
-    while p.next_field()? is .Some(pf) {
-        let cv_pf = pf.value
-        if pf.key_eq("kind") {
-            g.kind = sebbuild.poe_types.norm_key(read_json_str(mut cv_pf)?)
-        } else if pf.key_eq("ailment") {
-            g.ailment = sebbuild.poe_types.norm_key(read_json_str(mut cv_pf)?)
-        } else if pf.key_eq("element") {
-            g.elem_mask = expand_element_mask(read_json_str(mut cv_pf)?)
-        } else if pf.key_eq("scope") {
-            g.scope = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("skill_name") {
-            g.skill_name = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("trigger") {
-            g.trigger = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("level") {
-            g.level = read_json_i32(mut cv_pf)?
-        } else if pf.key_eq("warning") {
-            g.warning = read_json_str(mut cv_pf)?
-        } else if pf.key_eq("uptime_boss") {
-            g.uptime_boss = read_json_f64(mut cv_pf)?
-        } else if pf.key_eq("uptime_clear") {
-            g.uptime_clear = read_json_f64(mut cv_pf)?
-        } else if pf.key_eq("set_crit_chance") {
-            if g.kind.is_empty() && (cv_pf.kind()? == .Number || cv_pf.kind()? == .Str) {
-                g.kind = "set_crit_chance"
-                g.has_value = true
-                g.value = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("set_crit_multi") {
-            g.kind = "set_crit_multi"
-            g.has_value = true
-            g.value = read_json_f64(mut cv_pf)?
-        } else if pf.key_eq("set_base_weapon_crit") {
-            g.kind = "set_base_weapon_crit"
-            g.has_value = true
-            g.value = read_json_f64(mut cv_pf)?
-        } else if pf.key_eq("crit_chance_more_pct") {
-            if g.kind.is_empty() && (cv_pf.kind()? == .Number || cv_pf.kind()? == .Str) {
-                g.kind = "crit_chance_more_pct"
-                g.has_value = true
-                g.value = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("crit_multi_delta") {
-            if g.kind.is_empty() && (cv_pf.kind()? == .Number || cv_pf.kind()? == .Str) {
-                g.kind = "crit_multi_delta"
-                g.has_value = true
-                g.value = read_json_f64(mut cv_pf)?
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("cannot_crit") {
-            if g.kind.is_empty() && cv_pf.kind()? == .Bool {
-                if cv_pf.as_bool()? {
-                    g.kind = "cannot_crit"
-                    g.flag_a = true
-                    g.has_value = true
-                    g.value = 1.0
-                }
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("always_crit") {
-            if g.kind.is_empty() && cv_pf.kind()? == .Bool {
-                if cv_pf.as_bool()? {
-                    g.kind = "always_crit"
-                    g.flag_a = true
-                    g.has_value = true
-                    g.value = 1.0
-                }
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("lucky_crit") {
-            if g.kind.is_empty() && cv_pf.kind()? == .Bool {
-                let b = cv_pf.as_bool()?
-                g.kind = if b { "lucky_crit" } else { "unlucky_crit" }
-                g.flag_a = b
-                g.has_value = true
-                g.value = if b { 1.0 } else { 0.0 }
-            } else { cv_pf.skip_value()? }
-        } else if pf.key_eq("value") {
-            let vk = cv_pf.kind()?
-            if vk == .Number {
-                g.has_value = true
-                g.value = cv_pf.as_f64()?
-            } else if vk == .Bool {
-                let b = cv_pf.as_bool()?
-                g.flag_a = b
-                g.has_value = true
-                g.value = if b { 1.0 } else { 0.0 }
-            } else if vk == .Object {
-                let vo = cv_pf
-                while vo.next_field()? is .Some(vf) {
-                    let cv_vf = vf.value
-                    if vf.key_eq("base_ms_pct") {
-                        g.qotf_base_ms_pct = read_json_f64(mut cv_vf)?
-                    } else if vf.key_eq("evasion_per_1pct") {
-                        g.qotf_ev_per_1pct = read_json_f64(mut cv_vf)?
-                    } else if vf.key_eq("cap_pct") {
-                        g.qotf_cap_pct = read_json_f64(mut cv_vf)?
-                    } else if vf.key_eq("set_crit_multi") {
-                        g.kind = "set_crit_multi"
-                        g.has_value = true
-                        g.value = read_json_f64(mut cv_vf)?
-                    } else if vf.key_eq("set_base_weapon_crit") || vf.key_eq("set_weapon_crit_chance") {
-                        g.kind = "set_base_weapon_crit"
-                        g.has_value = true
-                        g.value = read_json_f64(mut cv_vf)?
-                    } else {
-                        cv_vf.skip_value()?
-                    }
-                }
-            } else {
-                cv_pf.skip_value()?
-            }
-        } else if pf.key_eq("params") {
-            parse_sub_params_into(mut cv_pf, mut g)?
-        } else {
-            cv_pf.skip_value()?
-        }
-    }
-    g
-}
-
-fn parse_one_primitive_multi(mut obj: std.json.Cursor) -> Vec<UniquePrimitive> fails { std.json.Bad } {
-    let out = Vec.new<UniquePrimitive>()
-    if obj.kind()? != .Object {
-        obj.skip_value()?
-        return out
-    }
-    let ptype_str = ""
-    let has_params = false
-    let params_vec = Vec.new<u8>()
-    while obj.next_field()? is .Some(f) {
-        let cv_f = f.value
-        if f.key_eq("type") {
-            ptype_str = read_json_str(mut cv_f)?
-        } else if f.key_eq("params") {
-            has_params = true
-            params_vec = cv_f.raw()?.to_vec()
-        } else {
-            cv_f.skip_value()?
-        }
-    }
-    if !has_params { return out }
-    let .Some(pt) = PrimitiveType.from_str(ptype_str) else { return out }
-    let p = std.json.Cursor.new(params_vec.view_of())
-    if p.kind()? != .Object { return out }
-    if pt == .CritOverride {
-        return parse_crit_override_primitives(mut p)?
-    }
-    if parse_one_primitive_from_parts(pt, mut p)? is .Some(pr) {
-        out.push(pr)
-    }
-    out
-}
-
-fn parse_one_primitive_from_parts(pt: PrimitiveType, mut p: std.json.Cursor) -> Option<UniquePrimitive> fails { std.json.Bad } {
-    match pt {
-        .StatPerStat => {
-            let d = StatPerStatData {
-                src_stat: "",
-                dst_stat: "",
-                per_amount: 0.0,
-                dst_amount: 0.0,
-                min_pct: 0.0,
-                max_pct: 0.0,
-                min_per: 0.0,
-                max_per: 0.0,
-                has_cap: false,
-                cap: 0.0,
-                continuous_mode: false,
-                warning: "",
-            }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("src_stat") { d.src_stat = read_json_str(mut cv_f)? }
-                else if f.key_eq("dst_stat") { d.dst_stat = read_json_str(mut cv_f)? }
-                else if f.key_eq("per_amount") { d.per_amount = read_json_f64(mut cv_f)? }
-                else if f.key_eq("dst_amount") { d.dst_amount = read_json_f64(mut cv_f)? }
-                else if f.key_eq("min_pct") { d.min_pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("max_pct") { d.max_pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("min_per") { d.min_per = read_json_f64(mut cv_f)? }
-                else if f.key_eq("max_per") { d.max_per = read_json_f64(mut cv_f)? }
-                else if f.key_eq("warning") { d.warning = read_json_str(mut cv_f)? }
-                else if f.key_eq("cap") {
-                    if cv_f.kind()? == .Number {
-                        d.has_cap = true
-                        d.cap = cv_f.as_f64()?
-                    } else { cv_f.skip_value()? }
-                } else if f.key_eq("meta") && cv_f.kind()? == .Object {
-                    let mo = cv_f
-                    while mo.next_field()? is .Some(mf) {
-                        let cv_mf = mf.value
-                        if mf.key_eq("mode") {
-                            let ms = sebbuild.poe_types.norm_key(read_json_str(mut cv_mf)?)
-                            d.continuous_mode = (ms == "continuous")
-                        } else { cv_mf.skip_value()? }
-                    }
-                } else { cv_f.skip_value()? }
-            }
-            .Some(.StatPerStat(d))
-        }
-        .StatConversionPool => {
-            let d = StatConvPoolData { src_pool: "", dst_pool: "", pct: 0.0, remove_src: false, is_override: false }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("src_pool") { d.src_pool = read_json_str(mut cv_f)? }
-                else if f.key_eq("dst_pool") { d.dst_pool = read_json_str(mut cv_f)? }
-                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("remove_src") { d.remove_src = read_json_bool(mut cv_f)? }
-                else if f.key_eq("override") { d.is_override = read_json_bool(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.StatConversionPool(d))
-        }
-        .StatModifierAppliesTo => {
-            let d = StatModAppliesData { src_mod: "", dst_mod: "", pct: 0.0 }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("src_mod") { d.src_mod = read_json_str(mut cv_f)? }
-                else if f.key_eq("dst_mod") { d.dst_mod = read_json_str(mut cv_f)? }
-                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.StatModifierAppliesTo(d))
-        }
-        .DamageConversionGlobal => {
-            let d = DmgConvData { src_mask: 0u8, dst_mask: 0u8, pct: 0.0, scope: "" }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("src_type") { d.src_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("dst_type") { d.dst_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("scope") { d.scope = read_json_str(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.DamageConversionGlobal(d))
-        }
-        .ExtraDamageAs => {
-            let d = ExtraDmgAsData { src_mask: 0u8, dst_mask: 0u8, pct: 0.0, scope: "" }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("src_type") { d.src_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("dst_type") { d.dst_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("scope") { d.scope = read_json_str(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.ExtraDamageAs(d))
-        }
-        .DamageTakenAs => {
-            let d = DmgTakenAsData { src_mask: 0u8, dst_mask: 0u8, pct: 0.0, hit_only: false }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("src_type") { d.src_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("dst_type") { d.dst_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("pct") { d.pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("hit_only") { d.hit_only = read_json_bool(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.DamageTakenAs(d))
-        }
-        .FlatDamageAdded => {
-            let d = FlatDmgAddedData { dmg_mask: 0u8, min_val: 0.0, max_val: 0.0, scope: "" }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("dmg_type") { d.dmg_mask = expand_damage_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("min_val") { d.min_val = read_json_f64(mut cv_f)? }
-                else if f.key_eq("max_val") { d.max_val = read_json_f64(mut cv_f)? }
-                else if f.key_eq("scope") { d.scope = read_json_str(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.FlatDamageAdded(d))
-        }
-        .ResOverrideOrCap => {
-            let d = ResOverrideData {
-                elem_mask: 0u8,
-                has_set_value: false,
-                set_value: 0.0,
-                has_max_res_delta: false,
-                max_res_delta: 0.0,
-                has_max_res_set: false,
-                max_res_set: 0.0,
-                ignore_enemy_res: false,
-                crit_only: false,
-                enemy_res_equals_yours: false,
-                enemy_res_lowest: false,
-                has_pen_floor: false,
-                pen_floor: 0.0,
-                aux_detail: "",
-            }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("element") { d.elem_mask = expand_element_mask(read_json_str(mut cv_f)?) }
-                else if f.key_eq("set_value") {
-                    if cv_f.kind()? == .Number { d.has_set_value = true; d.set_value = cv_f.as_f64()? }
-                    else { cv_f.skip_value()? }
-                } else if f.key_eq("max_res_delta") {
-                    if cv_f.kind()? == .Number { d.has_max_res_delta = true; d.max_res_delta = cv_f.as_f64()? }
-                    else { cv_f.skip_value()? }
-                } else if f.key_eq("max_res_set") {
-                    if cv_f.kind()? == .Number { d.has_max_res_set = true; d.max_res_set = cv_f.as_f64()? }
-                    else { cv_f.skip_value()? }
-                } else if f.key_eq("ignore_enemy_res") { d.ignore_enemy_res = read_json_bool(mut cv_f)? }
-                else if f.key_eq("crit_only") { d.crit_only = read_json_bool(mut cv_f)? }
-                else if f.key_eq("enemy_res_equals_yours") { d.enemy_res_equals_yours = read_json_bool(mut cv_f)? }
-                else if f.key_eq("enemy_res_lowest") { d.enemy_res_lowest = read_json_bool(mut cv_f)? }
-                else if f.key_eq("pen_floor") {
-                    if cv_f.kind()? == .Number { d.has_pen_floor = true; d.pen_floor = cv_f.as_f64()? }
-                    else { cv_f.skip_value()? }
-                } else if f.key_eq("params") && cv_f.kind()? == .Object {
-                    let sub = cv_f
-                    while sub.next_field()? is .Some(sf) {
-                        let cv_sf = sf.value
-                        let sk = sf.key_str()?
-                        if d.aux_detail.is_empty() { d.aux_detail = sk }
-                        cv_sf.skip_value()?
-                    }
-                } else { cv_f.skip_value()? }
-            }
-            .Some(.ResOverrideOrCap(d))
-        }
-        .KeystoneGrant => {
-            let kn = ""
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("keystone_name") { kn = read_json_str(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.KeystoneGrant(kn))
-        }
-        .ConditionalStateOverride => {
-            let c = CondStateData {
-                condition: COND_OTHER,
-                has_uptime_boss: false,
-                uptime_boss: 0.0,
-                has_uptime_clear: false,
-                uptime_clear: 0.0,
-                azmeri_spirit: "",
-                effects: [],
-                warning: "",
-            }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("condition") { c.condition = parse_condition_code(read_json_str(mut cv_f)?) }
-                else if f.key_eq("uptime_boss") {
-                    if cv_f.kind()? == .Number { c.has_uptime_boss = true; c.uptime_boss = cv_f.as_f64()? }
-                    else { cv_f.skip_value()? }
-                } else if f.key_eq("uptime_clear") {
-                    if cv_f.kind()? == .Number { c.has_uptime_clear = true; c.uptime_clear = cv_f.as_f64()? }
-                    else { cv_f.skip_value()? }
-                } else if f.key_eq("azmeri_spirit") { c.azmeri_spirit = read_json_str(mut cv_f)? }
-                else if f.key_eq("warning") { c.warning = read_json_str(mut cv_f)? }
-                else if f.key_eq("effects") && cv_f.kind()? == .Object {
-                    let eo = cv_f
-                    while eo.next_field()? is .Some(ef) {
-                        let cv_ef = ef.value
-                        let ek = ef.key_str()?
-                        if cv_ef.kind()? == .Number {
-                            c.effects.push(CondEffect { key: ek, value: cv_ef.as_f64()? })
-                        } else {
-                            cv_ef.skip_value()?
-                        }
-                    }
-                } else { cv_f.skip_value()? }
-            }
-            .Some(.ConditionalStateOverride(c))
-        }
-        .DamageLuckRoll => {
-            let l = LuckRollData { scope: "damage", lucky: true, chance_pct: 0.0, during_charm_effect: false, conditional: false }
-            while p.next_field()? is .Some(f) {
-                let cv_f = f.value
-                if f.key_eq("scope") { l.scope = read_json_str(mut cv_f)? }
-                else if f.key_eq("lucky") { l.lucky = read_json_bool(mut cv_f)? }
-                else if f.key_eq("chance_pct") { l.chance_pct = read_json_f64(mut cv_f)? }
-                else if f.key_eq("during_charm_effect") { l.during_charm_effect = read_json_bool(mut cv_f)? }
-                else if f.key_eq("conditional") { l.conditional = read_json_bool(mut cv_f)? }
-                else { cv_f.skip_value()? }
-            }
-            .Some(.DamageLuckRoll(l))
-        }
-        .DefenceMechanicOverride => .Some(.DefenceMechanicOverride(parse_generic_kind_obj(mut p)?)),
-        .AilmentInteraction => .Some(.AilmentInteraction(parse_generic_kind_obj(mut p)?)),
-        .CritOverride => .Some(.CritOverride(parse_generic_kind_obj(mut p)?)),
-        .SkillCostAndSpirit => .Some(.SkillCostAndSpirit(parse_generic_kind_obj(mut p)?)),
-        .LeechAndRecoup => .Some(.LeechAndRecoup(parse_generic_kind_obj(mut p)?)),
-        .PresenceOrEnemyDebuff => .Some(.PresenceOrEnemyDebuff(parse_generic_kind_obj(mut p)?)),
-        .SocketOrEquipmentOverride => .Some(.SocketOrEquipmentOverride(parse_generic_kind_obj(mut p)?)),
-        .WeaponLocalOverride => .Some(.WeaponLocalOverride(parse_generic_kind_obj(mut p)?)),
-        .FlaskOrCharmMechanic => .Some(.FlaskOrCharmMechanic(parse_generic_kind_obj(mut p)?)),
-        .RageOrChargeMechanic => .Some(.RageOrChargeMechanic(parse_generic_kind_obj(mut p)?)),
-        .SelfDamageOrDownside => .Some(.SelfDamageOrDownside(parse_generic_kind_obj(mut p)?)),
-    }
-}
-
-fn load_primitives_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
-    let bytes = std.bytes.of_str(text)
-    let root = std.json.Cursor.new(bytes.view_of())
-    if root.kind()? != .Object { return }
-    while root.next_field()? is .Some(rf) {
-        let cv_rf = rf.value
-        if rf.key_eq("uniques") && cv_rf.kind()? == .Object {
-            let umap = cv_rf
-            while umap.next_field()? is .Some(uf) {
-                let cv_uf = uf.value
-                let uname = uf.key_str()?
-                let rec_obj = cv_uf
-                if rec_obj.kind()? != .Object {
-                    rec_obj.skip_value()?
-                    continue
-                }
-                let generic_lines_ok = false
-                let generic_only = false
-                let prims = Vec.new<UniquePrimitive>()
-                let pmask = 0u32
-                while rec_obj.next_field()? is .Some(ef) {
-                    let cv_ef = ef.value
-                    if ef.key_eq("generic_lines_ok") {
-                        generic_lines_ok = read_json_bool(mut cv_ef)?
-                    } else if ef.key_eq("generic_only") {
-                        generic_only = read_json_bool(mut cv_ef)?
-                    } else if ef.key_eq("primitives") && cv_ef.kind()? == .Array {
-                        let arr = cv_ef
-                        while arr.next_elem()? is .Some(pe) {
-                            let ce_pe = pe
-                            let parsed = parse_one_primitive_multi(mut ce_pe)?
-                            if !parsed.is_empty() {
-                                let idx = parsed[0].prim_type().index()
-                                pmask = pmask | (1u32 << idx.to_u32())
-                                db.prim_type_counts[idx] = db.prim_type_counts[idx] + 1u32
-                                for pr in parsed {
-                                    prims.push(clone_primitive(pr))
-                                }
-                            }
-                        }
-                    } else {
-                        cv_ef.skip_value()?
-                    }
-                }
-                let pid = db.prim_records.len().to_i32()
-                db.prim_entry_count = db.prim_entry_count + 1u32
-                if generic_lines_ok { db.prim_ok_count = db.prim_ok_count + 1u32 }
-                db.prim_by_name.insert(uname.clone(), pid)
-                db.prim_records.push(UniquePrimRecord {
-                    name: uname,
-                    generic_lines_ok: generic_lines_ok,
-                    generic_only: generic_only,
-                    primitives: prims,
-                    prim_type_mask: pmask,
-                })
-            }
-        } else {
-            cv_rf.skip_value()?
-        }
-    }
 }
 
 fn load_corrupted_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
@@ -1391,70 +632,39 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 let (h_dmg_e, h_def_e, h_rar_e, h_spr_e, ci_exp) = compute_line_hints(explicit_lines.view_of())
                 if ci_imp || ci_exp { flags = flags | UFLAG_CI_FATAL }
 
-                // Link primitive record & bake primitive-derived flags.
-                let prim_id = -1i32
-                let pmask = 0u32
-                let prim_ok = false
-                if db.prim_by_name.get_view(name_en) is .Some(pid_v) {
-                    prim_id = pid_v
-                    if prim_id >= 0i32 {
-                        if db.prim_records.get_view(prim_id.to_u64()) is .Some(prec) {
-                            pmask = prec.prim_type_mask
-                            if prec.generic_lines_ok && (!prec.primitives.is_empty() || prec.generic_only) {
-                                prim_ok = true
-                                flags = flags | UFLAG_PRIMITIVE_MODELED
-                            }
-                            for pr in prec.primitives {
-                                match pr {
-                                    .WeaponLocalOverride(w) => {
-                                        if w.kind == "no_phys_dmg" { flags = flags | UFLAG_NO_PHYS_DMG }
-                                    }
-                                    .SocketOrEquipmentOverride(s) => {
-                                        if s.kind == "disable_body_armour" { flags = flags | UFLAG_DISABLE_BODY }
-                                        else if s.kind == "cannot_use_other_ring" { flags = flags | UFLAG_BAN_OTHER_RING }
-                                        else if s.kind == "cannot_dual_wield" { flags = flags | UFLAG_NO_DUAL_WIELD }
-                                        else if s.kind == "wield_2h_in_1h" { flags = flags | UFLAG_WIELD_2H_IN_1H }
-                                    }
-                                    .DefenceMechanicOverride(d) => {
-                                        if d.kind == "dot_bypass_es" || d.kind == "blood_magic_life_cost" {
-                                            flags = flags | UFLAG_CI_FATAL
-                                        }
-                                    }
-                                    .SkillCostAndSpirit(sc) => {
-                                        if sc.kind == "blood_magic_life_cost"
-                                            || (sc.action == "mana_cost_to_life_pct" && sc.has_value && sc.value >= 100.0)
-                                        {
-                                            flags = flags | UFLAG_CI_FATAL
-                                        }
-                                    }
-                                    .SelfDamageOrDownside(d) => {
-                                        if d.kind == "disable_body_armour" { flags = flags | UFLAG_DISABLE_BODY }
-                                        else if d.kind == "cannot_use_other_ring" { flags = flags | UFLAG_BAN_OTHER_RING }
-                                        else if d.kind == "cannot_dual_wield" { flags = flags | UFLAG_NO_DUAL_WIELD }
-                                        else if d.kind == "self_dot_bypass_es"
-                                            || d.kind == "blood_magic_life_cost"
-                                            || ((d.kind == "extra_life_cost_pct_mana" || d.kind == "mana_cost_to_life_pct") && d.has_value && d.value >= 100.0)
-                                        {
-                                            flags = flags | UFLAG_CI_FATAL
-                                        }
-                                    }
-                                    .ResOverrideOrCap(r) => {
-                                        if r.ignore_enemy_res && (r.elem_mask & DMG_MASK_ELE) != 0u8 && (r.elem_mask & DMG_MASK_CHAOS) == 0u8 {
-                                            flags = flags | UFLAG_ELE_ONLY_IGNORE_RES
-                                        }
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
+                // Equipment rules, from the lines that state them.
+                for l in explicit_lines {
+                    let low = sebbuild.poe_types.norm_key(l)
+                    flags = flags | match low {
+                        "no physical damage" => UFLAG_NO_PHYS_DMG,
+                        "can't use body armour" => UFLAG_DISABLE_BODY,
+                        "can't use other rings" => UFLAG_BAN_OTHER_RING,
+                        // Feral (Keywords.txt): no Dual Wielding.
+                        "feral" => UFLAG_NO_DUAL_WIELD,
+                        "you can wield two-handed axes, maces and swords in one hand" => UFLAG_WIELD_2H_IN_1H,
+                        "critical hits ignore enemy monster lightning resistance" | "enemies in your presence have no elemental resistances" => UFLAG_ELE_ONLY_IGNORE_RES,
+                        _ => 0u32,
                     }
                 }
+                if classification == "bespoke_mechanic" && (flags & UFLAG_LEGACY_BESPOKE) == 0u32 { flags = flags | UFLAG_SPECIAL_LINES }
 
                 // Compute fail-closed modeled-and-safe flag.
                 if classification == "generic_ready" || classification == "needs_generic_parser" {
                     flags = flags | UFLAG_GENERIC_ONLY_OK
                 }
-                let is_safe = if prim_ok {
+                let unsupported = Vec.new<str>()
+                if !is_jewel {
+                    for l in sebbuild.poe_items.blocking_lines(db.coverage, implicit_lines.view_of(), name_en) { unsupported.push(l.clone()) }
+                    for l in sebbuild.poe_items.blocking_lines(db.coverage, explicit_lines.view_of(), name_en) { unsupported.push(l.clone()) }
+                    for card in cards {
+                        for l in sebbuild.poe_items.blocking_lines(db.coverage, card.implicits.view_of(), name_en) { unsupported.push(l.clone()) }
+                        for l in sebbuild.poe_items.blocking_lines(db.coverage, card.explicits.view_of(), name_en) { unsupported.push(l.clone()) }
+                    }
+                }
+                let is_safe = if !unsupported.is_empty() {
+                    false
+                } else if !is_jewel {
+                    // Every line has an outcome and none is an unsupported drawback.
                     true
                 } else if classification == "fail_closed_unmodeled" {
                     false
@@ -1489,8 +699,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     market_price_div: market_price_div,
                     implicit_lines: implicit_lines,
                     explicit_lines: explicit_lines,
-                    prim_id: prim_id,
-                    prim_type_mask: pmask,
+                    unsupported_lines: unsupported,
                     slot_mask: smask,
                     weapon_class_mask: wbit,
                     flags: flags,
@@ -1508,28 +717,18 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
 
 pub fn load_unique_db(poe2db_dir: str) -> UniqueDb
     needs { std.sys.Fs }
-    fails { std.sys.IoError, std.Malformed, std.json.Bad }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError }
 {
     let db = UniqueDb {
+        coverage: sebbuild.poe_mods.LineStates.load(poe2db_dir)?,
         entries: [],
         by_name: Map.new<str, u16>(),
         by_norm_name: Map.new<str, u16>(),
-        prim_records: [],
-        prim_by_name: Map.new<str, i32>(),
         corrupted_by_key: Map.new<str, Vec<str>>(),
         mageblood_legacies: [],
-        prim_type_counts: [0u32; 22],
         equipment_count: 0u32,
         jewel_count: 0u32,
-        prim_entry_count: 0u32,
-        prim_ok_count: 0u32,
         corrupted_implicit_count: 0u32,
-    }
-
-    let prim_path = std.path.join(poe2db_dir, "unique_primitives_1.0.json")
-    if std.sys.Fs.exists(prim_path)? {
-        let prim_text = std.sys.Fs.read_text(prim_path)?
-        load_primitives_into(prim_text, mut db)?
     }
 
     let sm_path = std.path.join(poe2db_dir, "special_mods_1.0.json")
@@ -1543,168 +742,4 @@ pub fn load_unique_db(poe2db_dir: str) -> UniqueDb
     load_uniques_into(u_text, mut db)?
 
     db
-}
-
-// Extract equipped primitives directly from dense UniqueDb (respects legacy 34-unique skip set!).
-pub fn extract_equipped_primitives(
-    db: UniqueDb,
-    items: [sebbuild.poe_types.LiteralItem],
-    skip_legacy: bool,
-) -> Vec<EquippedPrimitive> {
-    let out = Vec.new<EquippedPrimitive>()
-    for it in items {
-        if it.rarity != .Unique || it.name.is_empty() {
-            continue
-        }
-        if skip_legacy && is_legacy_sim_handled(it.name) {
-            continue
-        }
-        let .Some(pid_v) = db.prim_by_name.get_view(it.name) else { continue }
-        let pid = pid_v
-        if pid < 0i32 { continue }
-        let .Some(rec) = db.prim_records.get_view(pid.to_u64()) else { continue }
-        if !rec.generic_lines_ok { continue }
-        for pr in rec.primitives {
-            out.push(EquippedPrimitive {
-                unique_name: it.name.clone(),
-                prim: clone_primitive(pr),
-            })
-        }
-    }
-    out
-}
-
-pub fn clone_generic_kind(g: GenericKindData) -> GenericKindData {
-    GenericKindData {
-        kind: g.kind.clone(),
-        action: g.action.clone(),
-        detail: g.detail.clone(),
-        ailment: g.ailment.clone(),
-        elem_mask: g.elem_mask,
-        scope: g.scope.clone(),
-        skill_name: g.skill_name.clone(),
-        trigger: g.trigger.clone(),
-        level: g.level,
-        value: g.value,
-        has_value: g.has_value,
-        extra_num: g.extra_num,
-        extra_cap: g.extra_cap,
-        has_cap: g.has_cap,
-        src_stat: g.src_stat.clone(),
-        per_amount: g.per_amount,
-        dst_amount: g.dst_amount,
-        flag_a: g.flag_a,
-        warning: g.warning.clone(),
-        qotf_base_ms_pct: g.qotf_base_ms_pct,
-        qotf_ev_per_1pct: g.qotf_ev_per_1pct,
-        qotf_cap_pct: g.qotf_cap_pct,
-        uptime_boss: g.uptime_boss,
-        uptime_clear: g.uptime_clear,
-    }
-}
-
-pub fn clone_primitive(p: UniquePrimitive) -> UniquePrimitive {
-    match p {
-        .StatPerStat(d) => .StatPerStat(StatPerStatData {
-            src_stat: d.src_stat.clone(),
-            dst_stat: d.dst_stat.clone(),
-            per_amount: d.per_amount,
-            dst_amount: d.dst_amount,
-            min_pct: d.min_pct,
-            max_pct: d.max_pct,
-            min_per: d.min_per,
-            max_per: d.max_per,
-            has_cap: d.has_cap,
-            cap: d.cap,
-            continuous_mode: d.continuous_mode,
-            warning: d.warning.clone(),
-        }),
-        .StatConversionPool(d) => .StatConversionPool(StatConvPoolData {
-            src_pool: d.src_pool.clone(),
-            dst_pool: d.dst_pool.clone(),
-            pct: d.pct,
-            remove_src: d.remove_src,
-            is_override: d.is_override,
-        }),
-        .StatModifierAppliesTo(d) => .StatModifierAppliesTo(StatModAppliesData {
-            src_mod: d.src_mod.clone(),
-            dst_mod: d.dst_mod.clone(),
-            pct: d.pct,
-        }),
-        .DamageConversionGlobal(d) => .DamageConversionGlobal(DmgConvData {
-            src_mask: d.src_mask,
-            dst_mask: d.dst_mask,
-            pct: d.pct,
-            scope: d.scope.clone(),
-        }),
-        .ExtraDamageAs(d) => .ExtraDamageAs(ExtraDmgAsData {
-            src_mask: d.src_mask,
-            dst_mask: d.dst_mask,
-            pct: d.pct,
-            scope: d.scope.clone(),
-        }),
-        .DamageTakenAs(d) => .DamageTakenAs(DmgTakenAsData {
-            src_mask: d.src_mask,
-            dst_mask: d.dst_mask,
-            pct: d.pct,
-            hit_only: d.hit_only,
-        }),
-        .FlatDamageAdded(d) => .FlatDamageAdded(FlatDmgAddedData {
-            dmg_mask: d.dmg_mask,
-            min_val: d.min_val,
-            max_val: d.max_val,
-            scope: d.scope.clone(),
-        }),
-        .ResOverrideOrCap(d) => .ResOverrideOrCap(ResOverrideData {
-            elem_mask: d.elem_mask,
-            has_set_value: d.has_set_value,
-            set_value: d.set_value,
-            has_max_res_delta: d.has_max_res_delta,
-            max_res_delta: d.max_res_delta,
-            has_max_res_set: d.has_max_res_set,
-            max_res_set: d.max_res_set,
-            ignore_enemy_res: d.ignore_enemy_res,
-            crit_only: d.crit_only,
-            enemy_res_equals_yours: d.enemy_res_equals_yours,
-            enemy_res_lowest: d.enemy_res_lowest,
-            has_pen_floor: d.has_pen_floor,
-            pen_floor: d.pen_floor,
-            aux_detail: d.aux_detail.clone(),
-        }),
-        .DefenceMechanicOverride(g) => .DefenceMechanicOverride(clone_generic_kind(g)),
-        .AilmentInteraction(g) => .AilmentInteraction(clone_generic_kind(g)),
-        .CritOverride(g) => .CritOverride(clone_generic_kind(g)),
-        .SkillCostAndSpirit(g) => .SkillCostAndSpirit(clone_generic_kind(g)),
-        .LeechAndRecoup(g) => .LeechAndRecoup(clone_generic_kind(g)),
-        .KeystoneGrant(s) => .KeystoneGrant(s.clone()),
-        .PresenceOrEnemyDebuff(g) => .PresenceOrEnemyDebuff(clone_generic_kind(g)),
-        .ConditionalStateOverride(c) => {
-            let efs = Vec.new<CondEffect>()
-            for ef in c.effects {
-                efs.push(CondEffect { key: ef.key.clone(), value: ef.value })
-            }
-            .ConditionalStateOverride(CondStateData {
-                condition: c.condition,
-                has_uptime_boss: c.has_uptime_boss,
-                uptime_boss: c.uptime_boss,
-                has_uptime_clear: c.has_uptime_clear,
-                uptime_clear: c.uptime_clear,
-                azmeri_spirit: c.azmeri_spirit.clone(),
-                effects: efs,
-                warning: c.warning.clone(),
-            })
-        }
-        .SocketOrEquipmentOverride(g) => .SocketOrEquipmentOverride(clone_generic_kind(g)),
-        .WeaponLocalOverride(g) => .WeaponLocalOverride(clone_generic_kind(g)),
-        .FlaskOrCharmMechanic(g) => .FlaskOrCharmMechanic(clone_generic_kind(g)),
-        .RageOrChargeMechanic(g) => .RageOrChargeMechanic(clone_generic_kind(g)),
-        .DamageLuckRoll(l) => .DamageLuckRoll(LuckRollData {
-            scope: l.scope.clone(),
-            lucky: l.lucky,
-            chance_pct: l.chance_pct,
-            during_charm_effect: l.during_charm_effect,
-            conditional: l.conditional,
-        }),
-        .SelfDamageOrDownside(g) => .SelfDamageOrDownside(clone_generic_kind(g)),
-    }
 }

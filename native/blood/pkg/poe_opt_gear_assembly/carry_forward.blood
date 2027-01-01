@@ -269,7 +269,7 @@ pub fn build_carry_forward_state_with_templates(
         }
     }
 
-    let ci_cf = has_ci_with_uniques(cand, .Some(udb))
+    let ci_cf = has_ci(cand)
     let wstyle_cf = infer_weapon_style(cand.items.view_of())
     let tri_cf = wstyle_cf == "tri_ele_crit"
     let tier_changed = stage.tier != prev_result.tier
@@ -374,7 +374,7 @@ pub fn build_carry_forward_state(
     archetype: str,
     hooks: CarryForwardHooks,
 ) -> CarryForwardOutcome needs { std.sys.Fs } {
-    let ci_cf = has_ci_with_uniques(prev_result.state, .Some(udb))
+    let ci_cf = has_ci(prev_result.state)
     let es_hyb_cf = infer_es_hybrid_mode(prev_result.state, ci_cf)
     let wstyle_cf = infer_weapon_style(prev_result.state.items.view_of())
     let wbs = sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage)

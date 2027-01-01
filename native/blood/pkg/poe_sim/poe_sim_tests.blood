@@ -122,6 +122,8 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             // Frozen builds predate the no-manual-flask requirement.
             if stg.stage_num == 9i32 || stg.stage_num == 10i32 {
                 let late = stg.stage_num == 9i32
+                // Chase wears Veilpiercer and Curses with Despair, which costs Dark Whispers.
+                if !late { assert sim.legality_errors.len() == 4u64 && sim.legality_errors.remove(0u64)?.starts_with("Veilpiercer builds Dark Whispers from Despair") }
                 assert !ok && sim.legality_errors.len() == (if late { 5u64 } else { 3u64 })
                 assert sim.legality_errors[0u64] == (if late { "Boss timeline has 330 OOM events" } else { "Boss timeline has 151 OOM events" })
                 assert sim.legality_errors[1u64] == (if late { "Clear timeline has 32 OOM events" } else { "Clear timeline has 47 OOM events" })
@@ -331,7 +333,7 @@ test "W9-01: Avatar of Fire deals positive Fire damage and 0 non-Fire damage" {
 
         let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
         let (camp_deltas, _) = collect_campaign_deltas(hyd, ch.stage_specs[9u64])
-        let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 1u8, 0u64)
+        let prims_ws1 = collect_timed_uniques(hyd, 1u8)
         let ws1_stats = sebbuild.poe_sim_stats.resolve_ws_stats(
             hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(),
         )
@@ -342,7 +344,7 @@ test "W9-01: Avatar of Fire deals positive Fire damage and 0 non-Fire damage" {
         match eq_opt {
             .Some(eq_b) => {
                 let (b_spec, b_sups, b_meta) = resolve_skill_and_supports(world, eq_b, true)
-                let b_opts = build_template_opts(world, hyd, b_spec, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws1_stats, b_meta)
+                let b_opts = build_template_opts(world, hyd, b_spec, 1u8, true, false, flags_ws1, ws1_stats, b_meta)
                 assert b_opts.avatar_of_fire
                 assert !b_opts.no_ele_dmg
                 let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws1_stats, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
@@ -369,7 +371,7 @@ test "W9-01: non-doubled EHP DefenseExtras, support multipliers, jewels, Spirit,
         let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8, [])
         let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
         let (camp_deltas, cr) = collect_campaign_deltas(hyd, sspec)
-        let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 2u8, 0u64)
+        let prims_ws1 = collect_timed_uniques(hyd, 1u8)
         let ws1_stats = sebbuild.poe_sim_stats.resolve_ws_stats(
             hyd, 1u8, tree_ws1.view_of(), jewel_ws1.view_of(), camp_deltas.view_of(), prims_ws1.pre_deltas.view_of(),
         )
@@ -382,7 +384,7 @@ test "W9-01: non-doubled EHP DefenseExtras, support multipliers, jewels, Spirit,
         ws_def.stats.set(sebbuild.poe_types.STAT_PHYS_DR_PCT, 10.0)
         let fl_def = flags_ws1.clone()
         fl_def.phys_dr_pct = 10.0
-        let ex = build_defense_extras(hyd, ws_def, fl_def, prims_ws1.def_mods, rf, false, true)
+        let ex = build_defense_extras(hyd, ws_def, fl_def, rf, false, true)
         assert ex.armour_to_ele_pct == 0.0
         assert ex.ev_to_deflect_pct == 0.0
         assert ex.flat_pdr_pct == 0.0
@@ -547,7 +549,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8, [])
         let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
         let (camp_deltas, _) = collect_campaign_deltas(hyd, sspec)
-        let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 1u8, 0u64)
+        let prims_ws1 = collect_timed_uniques(hyd, 1u8)
         let (boss_enemy, _) = build_boss_enemy_profile(sspec)
 
         // 1a. remap_tree_stat_block emits TREE_STAT_INC_HIT_BOSS and TREE_STAT_CM_BOSS.
@@ -581,7 +583,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
             },
         }
         let (b_spec, b_sups, b_meta) = resolve_skill_and_supports(world, eq_b, true)
-        let b_opts = build_template_opts(world, hyd, b_spec, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_base, b_meta)
+        let b_opts = build_template_opts(world, hyd, b_spec, 1u8, true, false, flags_ws1, ws_base, b_meta)
         let tpl_base = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
         let tpl_boss_inc = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_boss_inc, b_spec, eq_b, b_sups.view_of(), boss_enemy, b_opts)
         let hb_base = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_base, sebbuild.poe_sim_hit.HitDynState.default())
@@ -656,8 +658,8 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         ws_ele_bare.weapon_max[1u64] = ws_ele_bare.weapon_max[1u64] + 100.0
         ws_ele_pen.weapon_min[1u64] = ws_ele_pen.weapon_min[1u64] + 100.0
         ws_ele_pen.weapon_max[1u64] = ws_ele_pen.weapon_max[1u64] + 100.0
-        let tpl_ele_bare = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ele_bare, sp_bare, eq_bare, sups_bare.view_of(), boss_enemy, build_template_opts(world, hyd, sp_bare, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ele_bare, meta_bare))
-        let tpl_ele_pen = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ele_pen, sp_pen, eq_pen, sups_pen.view_of(), boss_enemy, build_template_opts(world, hyd, sp_pen, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ele_pen, meta_pen))
+        let tpl_ele_bare = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ele_bare, sp_bare, eq_bare, sups_bare.view_of(), boss_enemy, build_template_opts(world, hyd, sp_bare, 1u8, true, false, flags_ws1, ws_ele_bare, meta_bare))
+        let tpl_ele_pen = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ele_pen, sp_pen, eq_pen, sups_pen.view_of(), boss_enemy, build_template_opts(world, hyd, sp_pen, 1u8, true, false, flags_ws1, ws_ele_pen, meta_pen))
         let pen_delta: f64 = tpl_ele_pen.ele_pen[0u64] - tpl_ele_bare.ele_pen[0u64]
         assert std.f64.abs(pen_delta - meta_pen.pen_ele_res) < 1e-4
         let hb_ele_bare = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_ele_bare, sebbuild.poe_sim_hit.HitDynState.default())
@@ -667,7 +669,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         // 3. Downside flags: mana_cost_doubled, no_dot, no_rage_effect, str_life_halved.
         let fl_dbl = flags_ws1.clone()
         fl_dbl.mana_cost_doubled = true
-        let opts_dbl = build_template_opts(world, hyd, b_spec, 1u8, true, false, fl_dbl, prims_ws1.hit_mods, ws_base, b_meta)
+        let opts_dbl = build_template_opts(world, hyd, b_spec, 1u8, true, false, fl_dbl, ws_base, b_meta)
         let tpl_dbl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_base, b_spec, eq_b, b_sups.view_of(), boss_enemy, opts_dbl)
         let hb_dbl = sebbuild.poe_sim_hit.evaluate_template_hit(tpl_dbl, sebbuild.poe_sim_hit.HitDynState.default())
         assert std.f64.abs(hb_dbl.mana_cost - 2.0 * hb_base.mana_cost) < 1e-4
@@ -795,11 +797,11 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         assert std.f64.abs(meta_ab1.more_armour_break - 1.50) < 1e-6
         let tpl_ab0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_ab, sp_ab0, eq_ab_none, sups_ab0.view_of(), boss_enemy,
-            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ab, meta_ab0),
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, ws_ab, meta_ab0),
         )
         let tpl_ab1 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_ab, sp_ab1, eq_ab_demo, sups_ab1.view_of(), boss_enemy,
-            build_template_opts(world, hyd, sp_ab1, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_ab, meta_ab1),
+            build_template_opts(world, hyd, sp_ab1, 1u8, true, false, flags_ws1, ws_ab, meta_ab1),
         )
         // Multiplicative 1.25 * 1.50 = 1.875 (NOT additive 1.75).
         assert std.f64.abs(tpl_ab0.base_more_armour_break - 1.25) < 1e-6
@@ -856,11 +858,11 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         br_enemy.poise_threshold = 2000.0
         let tpl_br0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_lt, sp_br0, eq_br_only, sups_br0.view_of(), br_enemy,
-            build_template_opts(world, hyd, sp_br0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_lt, meta_br0),
+            build_template_opts(world, hyd, sp_br0, 1u8, true, false, flags_ws1, ws_lt, meta_br0),
         )
         let tpl_br1 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_lt, sp_br1, eq_br_elec, sups_br1.view_of(), br_enemy,
-            build_template_opts(world, hyd, sp_br1, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_lt, meta_br1),
+            build_template_opts(world, hyd, sp_br1, 1u8, true, false, flags_ws1, ws_lt, meta_br1),
         )
         assert tpl_br0.armour_break_applies_to_cold
         assert tpl_br0.armour_break_applies_to_lightning
@@ -909,7 +911,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         assert meta_eo.can_electrocute
         let tpl_eo = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_lt, sp_eo, eq_eonyr, sups_eo.view_of(), br_enemy,
-            build_template_opts(world, hyd, sp_eo, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_lt, meta_eo),
+            build_template_opts(world, hyd, sp_eo, 1u8, true, false, flags_ws1, ws_lt, meta_eo),
         )
         let (rep_eo, _) = run_template_timeline(.Boss, 10.0, 10000.0, 50000.0, 1000000.0, ws_lt, br_enemy, tpl_eo, eq_eonyr, meta_eo, rf_ab)
         assert rep_eo.shock_uptime == 0.0
@@ -924,7 +926,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         ws_cold.weapon_max = [0.0, 0.0, 1200.0, 0.0, 0.0]
         let tpl_cold = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_cold, sp_ab0, eq_ab_none, sups_ab0.view_of(), ail_enemy,
-            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_cold, meta_ab0),
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, ws_cold, meta_ab0),
         )
         let (rep_cold, _) = run_template_timeline(.Boss, 5.0, 10000.0, 50000.0, 1000000.0, ws_cold, ail_enemy, tpl_cold, eq_ab_none, meta_ab0, rf_ab)
         assert rep_cold.freeze_uptime > 0.0
@@ -934,7 +936,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         ws_fire.weapon_max = [0.0, 1200.0, 0.0, 0.0, 0.0]
         let tpl_fire = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_fire, sp_ab0, eq_ab_none, sups_ab0.view_of(), ail_enemy,
-            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_fire, meta_ab0),
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, ws_fire, meta_ab0),
         )
         let (rep_fire, _) = run_template_timeline(.Boss, 5.0, 10000.0, 50000.0, 1000000.0, ws_fire, ail_enemy, tpl_fire, eq_ab_none, meta_ab0, rf_ab)
         assert rep_fire.ignite_uptime > 0.0
@@ -945,7 +947,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         ws_phys_bl.stats.set(sebbuild.poe_types.STAT_BLEED_CHANCE, 100.0)
         let tpl_phys_bl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
             ws_phys_bl, sp_ab0, eq_ab_none, sups_ab0.view_of(), ail_enemy,
-            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, prims_ws1.hit_mods, ws_phys_bl, meta_ab0),
+            build_template_opts(world, hyd, sp_ab0, 1u8, true, false, flags_ws1, ws_phys_bl, meta_ab0),
         )
         let (rep_phys_bl, _) = run_template_timeline(.Boss, 5.0, 10000.0, 50000.0, 1000000.0, ws_phys_bl, ail_enemy, tpl_phys_bl, eq_ab_none, meta_ab0, rf_ab)
         assert rep_phys_bl.bleed_uptime > 0.0
@@ -1009,8 +1011,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
             role: "primary_clear",
         }
         let (sp_eb, sups_eb, meta_eb) = resolve_skill_and_supports(world, eq_eb, true)
-        let prim_empty = sebbuild.poe_uniques.HitModAccum.new()
-        let opts_no_eb = build_template_opts(world, st_no_gb, sp_eb, 1u8, true, false, empty_tf, prim_empty, ws_no_gb, meta_eb)
+        let opts_no_eb = build_template_opts(world, st_no_gb, sp_eb, 1u8, true, false, empty_tf, ws_no_gb, meta_eb)
         let tpl_no_eb = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_no_gb, sp_eb, eq_eb, sups_eb.view_of(), boss_enemy, opts_no_eb)
 
         let st_eb = st_no_gb.clone()
@@ -1018,7 +1019,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
         let (_, t_eb, f_eb) = aggregate_ws_tree_stats(bundle, st_eb, 1u8, [])
         let ws_eb = resolve_ws_stats_with_tree_flags(st_eb, 1u8, t_eb.view_of(), empty_sd, empty_sd, empty_sd, f_eb)
         assert (ws_eb.keystone_flags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
-        let opts_eb = build_template_opts(world, st_eb, sp_eb, 1u8, true, false, f_eb, prim_empty, ws_eb, meta_eb)
+        let opts_eb = build_template_opts(world, st_eb, sp_eb, 1u8, true, false, f_eb, ws_eb, meta_eb)
         let tpl_eb = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_eb, sp_eb, eq_eb, sups_eb.view_of(), boss_enemy, opts_eb)
         assert tpl_no_eb.base_mana_cost > 0.0
         assert std.f64.abs((tpl_eb.base_mana_cost / tpl_no_eb.base_mana_cost) - 2.0) < 0.05
@@ -1151,7 +1152,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
         st_gb_def.shared_nodes.push(19288i32)
         let rf_gb = scan_timeline_run_flags_for_ws(world, st_gb_def, base_stage, 1u8, ws_no_gb, std.Map.new<str, i32>())
         assert rf_gb.has_glancing_blows
-        let ex_gb = build_defense_extras(st_gb_def, ws_no_gb, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_gb, false, true)
+        let ex_gb = build_defense_extras(st_gb_def, ws_no_gb, empty_tf, rf_gb, false, true)
         assert ex_gb.unlucky_evade
         assert ex_gb.lucky_deflect
 
@@ -1179,7 +1180,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
                 corrupted_implicit_lines: Vec.new<str>(),
                 implicit_lines_override: Vec.new<str>(),
                 local: sebbuild.poe_types.LocalItemStats {},
-                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 120.0 }],
+                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 120.0 }, sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_NO_LIGHT_RES, val: 1.0 }],
             },
             sebbuild.poe_types.LiteralItem {
                 slot: .Helmet,
@@ -1202,10 +1203,10 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
                 corrupted_implicit_lines: Vec.new<str>(),
                 implicit_lines_override: Vec.new<str>(),
                 local: sebbuild.poe_types.LocalItemStats {},
-                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 90.0 }],
+                global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CHAOS_RES, val: 90.0 }, sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_NO_CHAOS_RES, val: 1.0 }],
             },
         ]
-        let prim_zero = collect_unique_primitives(world, st_zero, 1u8, 1u8, 0u64)
+        let prim_zero = collect_timed_uniques(st_zero, 1u8)
         let ws_zero = resolve_ws_stats_with_tree_flags(st_zero, 1u8, empty_sd, empty_sd, empty_sd, prim_zero.pre_deltas.view_of(), empty_tf)
         assert std.f64.abs(ws_zero.res[3u64]) < 1e-6
         assert std.f64.abs(ws_zero.res[4u64]) < 1e-6
@@ -1218,7 +1219,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
         ]
         let ws_bp = resolve_ws_stats_with_tree_flags(st_no_gb, 1u8, bp_deltas, empty_sd, empty_sd, empty_sd, empty_tf)
         assert std.f64.abs(ws_bp.max_life - ws_plain.max_life) < 1e-6
-        let opts_bp = build_template_opts(world, st_no_gb, sp_eb, 1u8, true, false, empty_tf, prim_empty, ws_bp, meta_eb)
+        let opts_bp = build_template_opts(world, st_no_gb, sp_eb, 1u8, true, false, empty_tf, ws_bp, meta_eb)
         assert std.f64.abs(opts_bp.karui_pct - 30.0) < 1e-6
         let sc_bp = make_session_config_full(10.0, ws_bp, boss_enemy, meta_eb, 1.0, false, false, true, 0.0)
         assert sc_bp.has_life_drain == 1i32
@@ -1255,7 +1256,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
         let (sp_ea, _, meta_ea) = resolve_skill_and_supports(world, eq_ea, false)
         assert meta_ea.extra_more_ele_dmg_mult > 1.0
         assert std.f64.abs(meta_ea.extra_more_dmg_mult - 1.0) < 1e-6
-        let opts_ea = build_template_opts(world, st_no_gb, sp_ea, 1u8, false, false, empty_tf, prim_empty, ws_no_gb, meta_ea)
+        let opts_ea = build_template_opts(world, st_no_gb, sp_ea, 1u8, false, false, empty_tf, ws_no_gb, meta_ea)
         assert opts_ea.extra_more_ele_dmg_mult > 1.0
 
         // 12. Audit A #18: Choir of the Storm sets Lightning-only crit_ignore_ele_res_mask (4i32).
@@ -1281,10 +1282,10 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
             corrupted_implicit_lines: Vec.new<str>(),
             implicit_lines_override: Vec.new<str>(),
             local: sebbuild.poe_types.LocalItemStats {},
-            global_stats: Vec.new<sebbuild.poe_types.StatDelta>(),
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_CRIT_IGNORES_LIGHT_RES, val: 1.0 }],
         }]
-        let prim_choir = collect_unique_primitives(world, st_choir, 1u8, 1u8, 0u64)
-        let opts_choir = build_template_opts(world, st_choir, sp_eb, 1u8, true, false, empty_tf, prim_choir.hit_mods, ws_no_gb, meta_eb)
+        let ws_choir = resolve_ws_stats_with_tree_flags(st_choir, 1u8, empty_sd, empty_sd, empty_sd, empty_sd, empty_tf)
+        let opts_choir = build_template_opts(world, st_choir, sp_eb, 1u8, true, false, empty_tf, ws_choir, meta_eb)
         assert !opts_choir.crit_ignores_ele_res
         assert (opts_choir.crit_ignore_ele_res_mask & 4i32) != 0i32
         assert (opts_choir.crit_ignore_ele_res_mask & 3i32) == 0i32
@@ -1304,7 +1305,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
         let ws_ef = ws_no_gb.clone()
         ws_ef.weapon_min = [0.0, 500.0, 500.0, 500.0, 0.0]
         ws_ef.weapon_max = [0.0, 800.0, 800.0, 800.0, 0.0]
-        let opts_ef = build_template_opts(world, st_no_gb, sp_ef, 1u8, true, false, empty_tf, prim_empty, ws_ef, meta_ef)
+        let opts_ef = build_template_opts(world, st_no_gb, sp_ef, 1u8, true, false, empty_tf, ws_ef, meta_ef)
         let tpl_ef = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ef, sp_ef, eq_ef, sups_ef.view_of(), boss_enemy, opts_ef)
         let ef_enemy = boss_enemy.clone()
         ef_enemy.ele_threshold = 100.0
@@ -1547,7 +1548,7 @@ test "W14B-01 Round 10 Astra 1/2/3 regression tests" {
         let ws_gg = mk_test_ws_stats_w14b()
         ws_gg.stats.set(sebbuild.poe_sim_stats.EX_MAX_PHYS_DR_CAP, 50.0)
         let st_gg = mk_test_state_w14b(95i32)
-        let ex_gg = build_defense_extras(st_gg, ws_gg, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, true, true)
+        let ex_gg = build_defense_extras(st_gg, ws_gg, empty_tf, TimelineRunFlags {}, true, true)
         assert std.f64.abs(ex_gg.max_phys_dr_cap_pct - 50.0) < 1e-6
 
         // 4. Astra 1 #5: Duplicate Prism of Belief rejected AND deduplicated before stacking.
@@ -1633,7 +1634,7 @@ test "W14B-01 Round 10 Astra 1/2/3 regression tests" {
         }
         let (sp_hg, _, meta_hg) = resolve_skill_and_supports(world, eq_hg, true)
         assert std.f64.abs(meta_hg.added_cooldown_s - 10.0) < 1e-6
-        let opts_hg = build_template_opts(world, st_bl, sp_hg, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_v, meta_hg)
+        let opts_hg = build_template_opts(world, st_bl, sp_hg, 1u8, true, false, empty_tf, ws_v, meta_hg)
         assert std.f64.abs(opts_hg.extra_added_cooldown_s - 10.0) < 1e-6
 
         // 9. Astra 2 #5/#6/#7/#8: Infernal Cry, Sniper's Mark, Assassin's Mark, Combat Frenzy.
@@ -2324,14 +2325,14 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
 
     let st_gemling = mk_test_state_w14b(95i32)
     st_gemling.ascendancy = "Gemling Legionnaire"
-    let opts_gem_no_node = build_template_opts(world, st_gemling, wc_spec, 1u8, true, false, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), ws_base, SupportFoldMeta.empty())
+    let opts_gem_no_node = build_template_opts(world, st_gemling, wc_spec, 1u8, true, false, TreeExtraFlags.empty(), ws_base, SupportFoldMeta.empty())
     assert !opts_gem_no_node.gemling_alt_quality
     st_gemling.asc_nodes = [14429i32]
-    let opts_gem = build_template_opts(world, st_gemling, wc_spec, 1u8, true, false, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), ws_base, SupportFoldMeta.empty())
+    let opts_gem = build_template_opts(world, st_gemling, wc_spec, 1u8, true, false, TreeExtraFlags.empty(), ws_base, SupportFoldMeta.empty())
     assert opts_gem.gemling_alt_quality
     let st_non_gem = mk_test_state_w14b(95i32)
     st_non_gem.ascendancy = "Master at Arms"
-    let opts_ng = build_template_opts(world, st_non_gem, wc_spec, 1u8, true, false, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), ws_base, SupportFoldMeta.empty())
+    let opts_ng = build_template_opts(world, st_non_gem, wc_spec, 1u8, true, false, TreeExtraFlags.empty(), ws_base, SupportFoldMeta.empty())
     assert !opts_ng.gemling_alt_quality
 
     // 7. Attrition exact 1% more Hit damage per 2 seconds, capped at (39 + gem_lv)% (43% Lv4, 59% Lv20, 60% Lv21).
@@ -2540,7 +2541,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let is_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Infernal Step") ?? 65535u16
     assert is_id != 65535u16
     let is_spec = world.gems.skills[is_id.to_u64()]
-    let opts_oro = build_template_opts(world, st_oro, is_spec, 1u8, true, false, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), ws_base, SupportFoldMeta.empty())
+    let opts_oro = build_template_opts(world, st_oro, is_spec, 1u8, true, false, TreeExtraFlags.empty(), ws_base, SupportFoldMeta.empty())
     assert opts_oro.no_phys_dmg
     let rf_oro = scan_timeline_run_flags_for_ws(world, st_oro, stage95, 1u8, ws_base, std.Map.new<str, i32>())
     assert rf_oro.has_oros_sacrifice
@@ -2705,8 +2706,8 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
         },
     ]
     let empty_tf = TreeExtraFlags.empty()
-    let ex_ad_bare = build_defense_extras_for_ws(st_ad, 1u8, ws_base, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, true)
-    let ex_ad_cbt = build_defense_extras_for_ws(st_ad, 1u8, ws_base, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_ad_bare = build_defense_extras_for_ws(st_ad, 1u8, ws_base, empty_tf, TimelineRunFlags {}, false, true)
+    let ex_ad_cbt = build_defense_extras_for_ws(st_ad, 1u8, ws_base, empty_tf, TimelineRunFlags {}, false, false)
     assert std.f64.abs(ex_ad_bare.damage_bypasses_es_frac - 0.10) < 1e-6
     assert std.f64.abs(ex_ad_cbt.damage_bypasses_es_frac - 0.10) < 1e-6
     // Abyssus applies in combat. Unused Melting Maelstrom never ends.
@@ -2718,7 +2719,7 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
 
     // 5. Ghost Dance & Wind Dancer realistic combat Layer B values.
     let rf_def = TimelineRunFlags { has_wind_dancer: true, has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0 }
-    let ex_def = build_defense_extras_for_ws(mk_test_state_w14b(90i32), 1u8, ws_base, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_def, false, false)
+    let ex_def = build_defense_extras_for_ws(mk_test_state_w14b(90i32), 1u8, ws_base, empty_tf, rf_def, false, false)
     assert std.f64.abs(ex_def.wind_dancer_ev_mult - 1.15) < 1e-6
     let expected_gd = 0.02 * ws_base.evasion * (4.0 / 10.1)
     assert std.f64.abs(ex_def.ghost_dance_es_regen_s - expected_gd) < 1e-4
@@ -2822,14 +2823,14 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     st_gem_no.ascendancy = "Gemling Legionnaire"
     let opts_gem_no = build_template_opts(
         world, st_gem_no, fallback_skill_spec("Earthrend", false), 1u8, true, false,
-        empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_base, SupportFoldMeta.empty(),
+        empty_tf, ws_base, SupportFoldMeta.empty(),
     )
     assert !opts_gem_no.gemling_alt_quality
     let st_gem_yes = st_gem_no.clone()
     st_gem_yes.asc_nodes = [14429i32]
     let opts_gem_yes = build_template_opts(
         world, st_gem_yes, fallback_skill_spec("Earthrend", false), 1u8, true, false,
-        empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_base, SupportFoldMeta.empty(),
+        empty_tf, ws_base, SupportFoldMeta.empty(),
     )
     assert opts_gem_yes.gemling_alt_quality
 
@@ -2837,7 +2838,7 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     let en0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
     let rf_rd = populate_utility_own_hits(
         world, st_util, 1u8, en0, true, fallback_skill_spec("Earthrend", false), SupportFoldMeta.empty(),
-        ws_base, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_util,
+        ws_base, empty_tf, std.Map.new<str, i32>(), rf_util,
     )
     assert rf_rd.rd_own_hit_dmg > 0.0
     assert rf_rd.rd_own_attack_time_s > 0.0
@@ -3060,7 +3061,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     assert find_amulet_anoint_idx_for_ws(monk_b, st_nt, 1u8) == -1i32
     let nt_opts = build_template_opts(
         world, st_nt, fallback_skill_spec("Earthrend", false), 1u8, true, false,
-        empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws0, SupportFoldMeta.empty(),
+        empty_tf, ws0, SupportFoldMeta.empty(),
     )
     assert !nt_opts.has_yoke_of_suffering
     let st_nt_def = st_nt.clone()
@@ -3072,8 +3073,8 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
         ilvl: 80i32,
         req_lv: 60i32,
     }]
-    let nt_prims = collect_unique_primitives(world, st_nt_def, 1u8, 1u8, 0u64)
-    assert nt_prims.prims.is_empty()
+    let nt_prims = collect_timed_uniques(st_nt_def, 1u8)
+    assert nt_prims.pre_deltas.is_empty()
 
     // 5. Spell Echo gives 2 hits per cast at 0.70x cast speed (1.40x DPS, NOT double-counted 4x).
     //    Unleash wires seal params cleanly from SupportMechParams.
@@ -3100,8 +3101,8 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     let sp_echo = fallback_skill_spec("Fireball", true)
     assert meta_echo.spell_echo_cascades >= 1i32
     let en0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
-    let opts_b = build_template_opts(world, st_sp, sp_base, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sp, meta_base)
-    let opts_e = build_template_opts(world, st_sp, sp_echo, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sp, meta_echo)
+    let opts_b = build_template_opts(world, st_sp, sp_base, 1u8, true, false, empty_tf, ws_sp, meta_base)
+    let opts_e = build_template_opts(world, st_sp, sp_echo, 1u8, true, false, empty_tf, ws_sp, meta_echo)
     assert std.f64.abs(opts_e.echo_hit_mult - 1.0) < 1e-9
     let tpl_b = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sp, sp_base, eq_fb_base, sups_base.view_of(), en0, opts_b)
     let tpl_e = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sp, sp_echo, eq_fb_echo, sups_echo.view_of(), en0, opts_e)
@@ -3118,7 +3119,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     assert meta_u.unleash_max_seals == 2i32
     assert std.f64.abs(meta_u.unleash_repeat_dmg_mult - 0.50) < 1e-9
     assert std.f64.abs(meta_u.unleash_seal_interval_cast_mult - 2.0) < 1e-9
-    let opts_u = build_template_opts(world, st_sp, sp_u, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sp, meta_u)
+    let opts_u = build_template_opts(world, st_sp, sp_u, 1u8, true, false, empty_tf, ws_sp, meta_u)
     assert opts_u.unleash_max_seals == 2i32
 
     // 6. Pure Brutality isolates no_ele_dmg from Herald of Ash.
@@ -3199,7 +3200,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     let rf_rd_in = scan_timeline_run_flags_for_ws(world, st_rd, stage, 1u8, ws_sp, std.Map.new<str, i32>())
     let rf_rd_m = populate_utility_own_hits(
         world, st_rd, 1u8, en0, true, fallback_skill_spec("Earthrend", false), SupportFoldMeta.empty(),
-        ws_sp, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_rd_in,
+        ws_sp, empty_tf, std.Map.new<str, i32>(), rf_rd_in,
     )
     assert rf_rd_m.rd_own_hit_dmg > 0.0
     assert rf_rd_m.rd_own_mana_cost > 0.0
@@ -3216,7 +3217,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     ws_bm.keystone_flags = ws_bm.keystone_flags | sebbuild.poe_types.KF_BLOOD_MAGIC
     let rf_rd_bm = populate_utility_own_hits(
         world, st_rd, 1u8, en0, true, fallback_skill_spec("Earthrend", false), SupportFoldMeta.empty(),
-        ws_bm, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_rd_in,
+        ws_bm, empty_tf, std.Map.new<str, i32>(), rf_rd_in,
     )
     assert rf_rd_bm.rd_own_mana_cost == 0.0
     assert rf_rd_bm.rd_own_life_cost > 0.0
@@ -3250,7 +3251,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     ws_no_es.evasion = 5000.0
     ws_no_es.max_es = 0.0
     let ex_gd_0 = build_defense_extras_for_ws(
-        st_sp, 1u8, ws_no_es, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(),
+        st_sp, 1u8, ws_no_es, empty_tf,
         TimelineRunFlags { has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0 },
         false, false,
     )
@@ -3258,7 +3259,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     let ws_with_es = ws_no_es.clone()
     ws_with_es.max_es = 1000.0
     let ex_gd_1 = build_defense_extras_for_ws(
-        st_sp, 1u8, ws_with_es, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(),
+        st_sp, 1u8, ws_with_es, empty_tf,
         TimelineRunFlags { has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0 },
         false, false,
     )
@@ -3552,7 +3553,7 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
     }
     let (cs_spec, cs_sups, cs_meta) = resolve_skill_and_supports(world, eq_cs, false)
     let ws_cs = sebbuild.poe_sim_stats.resolve_ws_stats(st_cs, 1u8, empty_sd, empty_sd, empty_sd, empty_sd)
-    let cs_opts = build_template_opts(world, st_cs, cs_spec, 1u8, false, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_cs, cs_meta)
+    let cs_opts = build_template_opts(world, st_cs, cs_spec, 1u8, false, false, empty_tf, ws_cs, cs_meta)
     assert std.f64.abs(cs_opts.skill_conv_phys_light - 0.75) < 1e-6
     let cs_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_cs, cs_spec, eq_cs, cs_sups.view_of(), sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), cs_opts)
     let cs_hb = sebbuild.poe_sim_hit.evaluate_template_hit(cs_tpl, sebbuild.poe_sim_hit.HitDynState.default())
@@ -3679,7 +3680,7 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     let sk_hf = fallback_skill_spec("Test Fire", false)
     let opts_hf = build_template_opts(
         world, st_hf, sk_hf, 1u8, true, false, hf_flags,
-        sebbuild.poe_uniques.HitModAccum.new(), ws0, SupportFoldMeta.empty(),
+        ws0, SupportFoldMeta.empty(),
     )
     assert opts_hf.ignore_ele_res_if_frozen
     assert opts_hf.ele_ignore_mask == 0i32
@@ -3877,7 +3878,7 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     // 7. Forward EX_ES_RECHARGE_DELAY_S into DefenseExtras.es_recharge_delay_s.
     let ws_esd = ws0.clone()
     ws_esd.stats.set(sebbuild.poe_sim_stats.EX_ES_RECHARGE_DELAY_S, 6.25)
-    let ex_esd = build_defense_extras_for_ws(st_hf, 1u8, ws_esd, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_esd = build_defense_extras_for_ws(st_hf, 1u8, ws_esd, empty_tf, TimelineRunFlags {}, false, false)
     assert std.f64.abs(ex_esd.es_recharge_delay_s - 6.25) < 1e-6
 
     // 8. HIT_FLAG_SWORD_EQUIPPED / HIT_FLAG_DAGGER_EQUIPPED + real Slicing Winds values.
@@ -4267,7 +4268,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         let sw_spec_p = fallback_skill_spec("Engage", false)
         let rf_sw = populate_utility_own_hits(
             world, st_sw, 1u8, boss_enemy, true, sw_spec_p, SupportFoldMeta.empty(), ws_sw, empty_tf,
-            sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_sw0,
+            std.Map.new<str, i32>(), rf_sw0,
         )
         assert rf_sw.sw_shockwave_pre_mit_phys > 0.0
         assert rf_sw.sw_life_cost > 0.0
@@ -4277,7 +4278,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         assert std.f64.abs(u_sw.sw_shockwave_pre_mit_phys - rf_sw.sw_shockwave_pre_mit_phys) < 1e-6
         assert std.f64.abs(u_sw.sw_life_cost - rf_sw.sw_life_cost) < 1e-6
         let (eng_spec, eng_sups, eng_meta) = resolve_skill_and_supports(world, eq_ll2, true)
-        let eng_opts = build_template_opts(world, st_sw, eng_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_sw, eng_meta)
+        let eng_opts = build_template_opts(world, st_sw, eng_spec, 1u8, true, false, empty_tf, ws_sw, eng_meta)
         let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sw, eng_spec, eq_ll2, eng_sups.view_of(), boss_enemy, eng_opts)
         let tl_cfg_w21b = sebbuild.poe_sim_timeline.TimelineConfig {
             scenario: .Boss, dur_s: 10.0, is_campaign: false,
@@ -4558,7 +4559,7 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
     }
     let opts_sang = build_template_opts(
         world, st_bm_disc, sk_cost20, 1u8, true, false, f_sang,
-        sebbuild.poe_uniques.HitModAccum.new(), ws_sang, SupportFoldMeta.empty(),
+        ws_sang, SupportFoldMeta.empty(),
     )
     assert opts_sang.has_sanguimancy
     let tpl_sang = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sang, sk_cost20, eq_cost20, [], boss_enemy, opts_sang)
@@ -4763,7 +4764,7 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
     let rf_eng_pre = scan_timeline_run_flags_for_ws(world, st_eng, stage, 1u8, ws_eng, std.Map.new<str, i32>())
     let rf_eng = populate_utility_own_hits(
         world, st_eng, 1u8, en_zero, true, sk_mix_atk, SupportFoldMeta.empty(),
-        ws_eng, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_eng_pre,
+        ws_eng, empty_tf, std.Map.new<str, i32>(), rf_eng_pre,
     )
     assert rf_eng.engage_own_avg_hit > 0.0
     assert rf_eng.engage_own_atk_time_s > 0.0
@@ -4881,12 +4882,12 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     assert std.f64.abs(resolve_max_darkness(ws_dark, rf_no_dark, false) - 35.0) < 1e-9
     let ex_dark_on = build_defense_extras_for_ws(
         mk_test_state_w14b(90i32), 1u8, ws_dark, empty_tf,
-        sebbuild.poe_uniques.DefenseModAccum.new(), rf_shroud, false, false,
+        rf_shroud, false, false,
     )
     assert std.f64.abs(ex_dark_on.max_darkness - 35.0) < 1e-9
     let ex_dark_off = build_defense_extras_for_ws(
         mk_test_state_w14b(90i32), 1u8, ws0, empty_tf,
-        sebbuild.poe_uniques.DefenseModAccum.new(), rf_no_dark, false, false,
+        rf_no_dark, false, false,
     )
     assert std.f64.abs(ex_dark_off.max_darkness - 0.0) < 1e-9
 
@@ -4915,12 +4916,12 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     assert std.f64.abs(ws_fb_raw.armour - 140.0) < 1e-6
     assert !ws_has_eligible_leech_for_fortifying_blood(
         world, st_fb_spell, 1u8, ws_fb_raw, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        std.Map.new<str, i32>(),
         TimelineRunFlags {}, en_zero, false,
     )
     let ws_fb_suppressed = resolve_ws_stats_with_leech_gate(
         world, st_fb_spell, 1u8, fb_tree, empty_sd, empty_sd, fb_pre, empty_tf,
-        ws_fb_raw, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        ws_fb_raw, std.Map.new<str, i32>(),
         TimelineRunFlags {}, en_zero, false, std.Set.new<i32>(), false, false, 0u64,
     )
     assert std.f64.abs(ws_fb_suppressed.armour - 100.0) < 1e-6
@@ -4937,7 +4938,7 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     )
     let ws_fb_vs = resolve_ws_stats_with_leech_gate(
         world, st_fb_spell, 1u8, fb_tree_vs, empty_sd, empty_sd, fb_pre, empty_tf,
-        ws_fb_vs_raw, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        ws_fb_vs_raw, std.Map.new<str, i32>(),
         TimelineRunFlags {}, en_zero, false, std.Set.new<i32>(), false, false, 0u64,
     )
     assert std.f64.abs(ws_fb_vs.armour - 140.0) < 1e-6
@@ -4947,7 +4948,7 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     rf_itb.has_into_the_breach = true
     assert ws_has_eligible_leech_for_fortifying_blood(
         world, st_fb_spell, 1u8, ws_fb_raw, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        std.Map.new<str, i32>(),
         rf_itb, en_zero, false,
     )
 
@@ -4996,11 +4997,11 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     ws_eng_dw.is_dual_wield = true
     let (sw_dmg, _, sw_stun, _, _, _, _, _) = build_engage_own_metrics(
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_sw, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        std.Map.new<str, i32>(),
     )
     let (dw_dmg, _, dw_stun, _, _, _, _, _) = build_engage_own_metrics(
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_dw, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
+        std.Map.new<str, i32>(),
     )
     assert sw_dmg > 0.0
     assert std.f64.abs(dw_dmg / sw_dmg - 1.30) < 1e-6
@@ -5008,7 +5009,7 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     let rf_dw_pre = scan_timeline_run_flags_for_ws(world, st_eng_dw, stage, 1u8, ws_eng_dw, std.Map.new<str, i32>())
     let rf_dw_post = populate_utility_own_hits(
         world, st_eng_dw, 1u8, en_zero, true, eng_spec, SupportFoldMeta.empty(),
-        ws_eng_dw, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_dw_pre,
+        ws_eng_dw, empty_tf, std.Map.new<str, i32>(), rf_dw_pre,
     )
     assert rf_dw_post.engage_dual_wield
     let u_dw_eng = build_utility_state(rf_dw_post, true, 100.0, 0.5, 1.0)
@@ -5022,7 +5023,7 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     assert base.engage_eff_gem_lv == 15i32
     let boosted = populate_utility_own_hits(
         world, st_eng_dw, 1u8, en_zero, true, eng_spec, SupportFoldMeta.empty(),
-        ws_eng_dw, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), base,
+        ws_eng_dw, empty_tf, std.Map.new<str, i32>(), base,
     )
     assert boosted.engage_eff_gem_lv == 16i32
     }
@@ -5259,7 +5260,7 @@ test "W24C-01: Round-20 legality, stats, sustain, and combat wiring" {
     rf_gd.gd_cdr_rate = 1.0
     let ex_gd = build_defense_extras_for_ws(
         mk_test_state_w14b(90i32), 1u8, ws_gd, empty_tf,
-        sebbuild.poe_uniques.DefenseModAccum.new(), rf_gd, false, false,
+        rf_gd, false, false,
     )
     let expected_gd: f64 = 0.02 * 2000.0 * (4.0 / 10.1)
     assert std.f64.abs(ex_gd.ghost_dance_es_regen_s - expected_gd) < 1e-6
@@ -5291,7 +5292,7 @@ test "W24C-01: Round-20 legality, stats, sustain, and combat wiring" {
     let rf_sk_pre = scan_timeline_run_flags_for_ws(world, st_sk, stage, 2u8, ws_sk, std.Map.new<str, i32>())
     let rf_sk_post = populate_utility_own_hits(
         world, st_sk, 2u8, en_zero, true, sk_spec, SupportFoldMeta.empty(),
-        ws_sk, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(), rf_sk_pre,
+        ws_sk, empty_tf, std.Map.new<str, i32>(), rf_sk_pre,
     )
     let u_sk = build_utility_state(rf_sk_post, true, 100.0, 0.5, 1.0)
     assert u_sk.skewer_crit_chance > 0.0
@@ -5467,7 +5468,7 @@ test "W25B-01: R21 class/unlock/Smith/Normal/GhostDance/GemStudded/grant/util/He
     rf_gd0.gd_cdr_rate = 1.0
     let ex_gd0 = build_defense_extras_for_ws(
         mk_test_state_w14b(90i32), 1u8, ws_gd0, empty_tf,
-        sebbuild.poe_uniques.DefenseModAccum.new(), rf_gd0, false, false,
+        rf_gd0, false, false,
     )
     assert std.f64.abs(ex_gd0.ghost_dance_es_regen_s) < 1e-9
 
@@ -5486,13 +5487,13 @@ test "W25B-01: R21 class/unlock/Smith/Normal/GhostDance/GemStudded/grant/util/He
     let (sp_gs, _, meta_gs) = resolve_skill_and_supports(world, eq_sk_gs, false)
     let opts_blue = build_template_opts(
         world, st_gs, sp_gs, 1u8, false, false, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), gs_ws, meta_gs,
+        gs_ws, meta_gs,
     )
     let ws_no_blue = gs_ws.clone()
     ws_no_blue.stats.set(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE, 0.0)
     let opts_noblue = build_template_opts(
         world, st_gs, sp_gs, 1u8, false, false, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), ws_no_blue, meta_gs,
+        ws_no_blue, meta_gs,
     )
     assert std.f64.abs((opts_blue.extra_mana_cost_mult / opts_noblue.extra_mana_cost_mult) - 0.70) < 1e-9
     st_gs.skills = [sebbuild.poe_types.EquippedSkill {
@@ -5548,7 +5549,7 @@ test "W25B-01: R21 class/unlock/Smith/Normal/GhostDance/GemStudded/grant/util/He
     let rf_ut_pre = scan_timeline_run_flags_for_ws(world, st_util, stage, 2u8, ws_ut, empty_pb)
     let rf_ut_post = populate_utility_own_hits(
         world, st_util, 2u8, en_zero, true, sw_sp, SupportFoldMeta.empty(),
-        ws_ut, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_ut_pre,
+        ws_ut, empty_tf, empty_pb, rf_ut_pre,
     )
     let u_ut = build_utility_state(rf_ut_post, true, 100.0, 0.5, 1.0)
     assert u_ut.sw_wave_pre_mit_phys_post_crit > u_ut.sw_shockwave_pre_mit_phys
@@ -5671,7 +5672,7 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     ws_hb.max_es = 5000.0
     ws_hb.stats.set(sebbuild.poe_types.STAT_DAMAGE_BYPASSES_ES_PCT, 5.0)
     let st_empty = mk_test_state_w14b(90i32)
-    let ex_hb = build_defense_extras_for_ws(st_empty, 1u8, ws_hb, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, true)
+    let ex_hb = build_defense_extras_for_ws(st_empty, 1u8, ws_hb, empty_tf, TimelineRunFlags {}, false, true)
     assert std.f64.abs(ex_hb.damage_bypasses_es_frac - 0.05) < 1e-9
     // 3,000 damage hit against 100 Life / 5,000 ES with Heavy Buffer bypasses ES for 150 damage.
     assert std.f64.abs(3000.0 * ex_hb.damage_bypasses_es_frac - 150.0) < 1e-9
@@ -5682,7 +5683,7 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
         slot: .Helmet, base_name: "Twig Circlet", name: "Atziri's Disdain", rarity: .Unique, ilvl: 80i32, req_lv: 1i32,
         unique_lines: ["10% of Damage taken bypasses Energy Shield"],
     }]
-    let ex_both = build_defense_extras_for_ws(st_ad, 1u8, ws_hb_sf, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, true)
+    let ex_both = build_defense_extras_for_ws(st_ad, 1u8, ws_hb_sf, empty_tf, TimelineRunFlags {}, false, true)
     assert std.f64.abs(ex_both.damage_bypasses_es_frac - 0.25) < 1e-9
 
     // 3. R22 Code 1 #3: Herald reservation efficiency (Fate Finding 3921 = +20% -> HoI 30 / 1.2 = 25).
@@ -5700,8 +5701,7 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let ws_ff = ws0.clone()
     ws_ff.stats.set(sebbuild.poe_types.STAT_HERALD_RES_EFF, 20.0)
     let sp_ff = compute_build_spirit(
-        world, st_ff, 1u8, ws_ff, empty_tf, empty_sd, empty_sd, cr0,
-    )
+        world, st_ff, 1u8, ws_ff, empty_tf, empty_sd, empty_sd, cr0)
     let hoi_res: i32 = 0i32
     let gd_res: i32 = 0i32
     for ent in sp_ff.entries.view_of() {
@@ -5726,17 +5726,17 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     assert std.f64.abs(got_856 - 1.0) < 1e-9
 
     // 5. R22 Code 1 #9: Fortified Flask (29875) has_mana_flask_equipped.
-    let ex_no_mf = build_defense_extras_for_ws(st_empty, 1u8, ws0, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_no_mf = build_defense_extras_for_ws(st_empty, 1u8, ws0, empty_tf, TimelineRunFlags {}, false, false)
     assert !ex_no_mf.has_mana_flask_equipped
     let st_mf = mk_test_state_w14b(90i32)
     st_mf.items = [sebbuild.poe_types.LiteralItem {
         slot: .ManaFlask1, base_name: "Ultimate Mana Flask", name: "Mana Flask", rarity: .Normal, ilvl: 60i32, req_lv: 60i32,
     }]
-    let ex_with_mf = build_defense_extras_for_ws(st_mf, 1u8, ws0, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_with_mf = build_defense_extras_for_ws(st_mf, 1u8, ws0, empty_tf, TimelineRunFlags {}, false, false)
     assert ex_with_mf.has_mana_flask_equipped
     let ws_bm_mf = ws0.clone()
     ws_bm_mf.keystone_flags = sebbuild.poe_types.KF_BLOOD_MAGIC
-    let ex_bm_mf = build_defense_extras_for_ws(st_mf, 1u8, ws_bm_mf, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_bm_mf = build_defense_extras_for_ws(st_mf, 1u8, ws_bm_mf, empty_tf, TimelineRunFlags {}, false, false)
     assert !ex_bm_mf.has_mana_flask_equipped
 
     let atk_spec = sebbuild.poe_types.SkillSpec {
@@ -5762,7 +5762,7 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let (_, ow2_sups, ow2_meta) = resolve_skill_and_supports(world, eq_ow2, true)
     assert std.f64.abs(ow2_meta.open_wound_phys_taken_pct - 15.0) < 1e-9
     assert std.f64.abs(ow2_meta.bleed_dur_inc_pct - 15.0) < 1e-9
-    let ow2_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws0, ow2_meta)
+    let ow2_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, ws0, ow2_meta)
     assert std.f64.abs(ow2_opts.open_wound_phys_taken_pct - 15.0) < 1e-9
     let ws_bleed100 = ws0.clone()
     ws_bleed100.stats.set(sebbuild.poe_types.STAT_BLEED_CHANCE, 100.0)
@@ -5792,7 +5792,7 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     assert std.f64.abs(sa2_meta.more_damaging_ailment_dur_mult - 0.90) < 1e-6
     let sa2_sess = make_session_config_ex(10.0, ws_bleed100, en_zero, sa2_meta, 1.0, false, false, false, 0.0, true)
     assert std.f64.abs(sa2_sess.ail_cfg.bleed_mag_mult - 1.30) < 1e-6
-    let sa2_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_bleed100, sa2_meta)
+    let sa2_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, ws_bleed100, sa2_meta)
     sa2_opts.sup_cannot_crit = true
     let sa2_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_bleed100, atk_spec, eq_sa2, sa2_sups.view_of(), en_zero, sa2_opts)
     let sa2_atk_slow = sa2_tpl.clone()
@@ -5945,10 +5945,10 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     // 14. R22 MAA 3 #1: Blood Price STAT_BLOOD_PRICE_PCT read alongside STAT_ADDED_PHYS_PCT_OF_LIFE_COST.
     let ws_bp = ws0.clone()
     ws_bp.stats.set(sebbuild.poe_types.STAT_BLOOD_PRICE_PCT, 18.0)
-    let bp_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_bp, SupportFoldMeta.empty())
+    let bp_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, ws_bp, SupportFoldMeta.empty())
     assert std.f64.abs(bp_opts.karui_pct - 18.0) < 1e-9
     ws_bp.stats.set(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_OF_LIFE_COST, 15.0)
-    let bp_both_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_bp, SupportFoldMeta.empty())
+    let bp_both_opts = build_template_opts(world, st_empty, atk_spec, 1u8, true, false, empty_tf, ws_bp, SupportFoldMeta.empty())
     assert std.f64.abs(bp_both_opts.karui_pct - 33.0) < 1e-9
 
     // 15. R22 MAA 3 #3: Herald of Blood scalable base phys attack scaling (Attack/Phys/Area + support, NOT Melee).
@@ -6247,7 +6247,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     assert std.f64.abs(rf_saa.saa_dur_s - 10.0) < 1e-9
     let rf_saa_pop = populate_utility_own_hits(
         world, st_saa, 1u8, en_zero, true, r3_spec, SupportFoldMeta.empty(), ws0, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_saa,
+        empty_pb, rf_saa,
     )
     assert rf_saa_pop.saa_bolt_dmg > 0.0
     let u_saa = build_utility_state(rf_saa_pop, true, 100.0, 0.5, 1.0)
@@ -6260,7 +6260,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     let bc = scan_timeline_run_flags_for_ws(world, st_saa, stage, 1u8, ws0, empty_pb)
     let bc_hits = populate_utility_own_hits(
         world, st_saa, 1u8, en_zero, true, r3_spec, SupportFoldMeta.empty(), ws0, empty_tf,
-        sebbuild.poe_uniques.HitModAccum.new(), empty_pb, bc,
+        empty_pb, bc,
     )
     let nova = build_utility_state(bc_hits, true, 100.0, 0.5, 1.0)
     assert nova.enabled && nova.has_sg && !bc.has_sand_stance
@@ -6460,7 +6460,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     append_ws_dynamic_tree_deltas(world, st_ds_ol, 1u8, empty_sd, empty_sd, mut td_ol)
     let ws_ol = ws0.clone()
     ws_ol.stats.apply_deltas(td_ol.view_of(), 1.0)
-    let ex_ol = build_defense_extras_for_ws(st_ds_ol, 1u8, ws_ol, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_ol = build_defense_extras_for_ws(st_ds_ol, 1u8, ws_ol, empty_tf, TimelineRunFlags {}, false, false)
     assert ex_ol.def_style_overleech_active
     assert !ex_ol.def_style_deflect_recent
 
@@ -6470,10 +6470,10 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     append_ws_dynamic_tree_deltas(world, st_ds_def, 1u8, empty_sd, empty_sd, mut td_def)
     let ws_def = ws0.clone()
     ws_def.stats.apply_deltas(td_def.view_of(), 1.0)
-    let ex_def = build_defense_extras_for_ws(st_ds_def, 1u8, ws_def, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
+    let ex_def = build_defense_extras_for_ws(st_ds_def, 1u8, ws_def, empty_tf, TimelineRunFlags {}, false, false)
     assert !ex_def.def_style_overleech_active
     assert ex_def.def_style_deflect_recent
-    let ex_bare_def = build_defense_extras_for_ws(st_ds_def, 1u8, ws_def, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, true)
+    let ex_bare_def = build_defense_extras_for_ws(st_ds_def, 1u8, ws_def, empty_tf, TimelineRunFlags {}, false, true)
     assert !ex_bare_def.def_style_deflect_recent
 
     let st_ds_res = st_ds_ol.clone()
@@ -6751,11 +6751,11 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     ws_sk_close.stats.set(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, 30.0)
     let rf_sk_pop0 = populate_utility_own_hits(
         world, st_sk, 1u8, en_zero, true, vs_spec_ef, SupportFoldMeta.empty(),
-        ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sk0,
+        ws0, empty_tf, empty_pb, rf_sk0,
     )
     let rf_sk_pop1 = populate_utility_own_hits(
         world, st_sk, 1u8, en_zero, true, vs_spec_ef, SupportFoldMeta.empty(),
-        ws_sk_close, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sk0,
+        ws_sk_close, empty_tf, empty_pb, rf_sk0,
     )
     assert std.f64.abs(rf_sk_pop0.skewer_stun_buildup_mult - 2.25) < 1e-6
     assert std.f64.abs(rf_sk_pop1.skewer_stun_buildup_mult - 2.25 * 1.80) < 1e-6
@@ -6778,10 +6778,10 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     let ws_close_70 = ws0.clone()
     ws_close_70.stats.set(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, 70.0)
     let (_, _, eng_stun_0, _, _, _, _, _) = build_engage_own_metrics(
-        world, st_stun, 1u8, en_zero, true, eq_eng, ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
+        world, st_stun, 1u8, en_zero, true, eq_eng, ws0, empty_tf, empty_pb,
     )
     let (_, _, eng_stun_70, _, _, _, _, _) = build_engage_own_metrics(
-        world, st_stun, 1u8, en_zero, true, eq_eng, ws_close_70, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
+        world, st_stun, 1u8, en_zero, true, eq_eng, ws_close_70, empty_tf, empty_pb,
     )
     assert eng_stun_0 > 0.0
     assert std.f64.abs((eng_stun_70 / eng_stun_0) - 1.70) < 1e-6
@@ -6791,11 +6791,11 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
         enabled: true, weapon_sets_mask: 3u8, role: "boss",
     }
     let rng_info_0 = build_independent_skill_hit_info(
-        world, st_stun, 1u8, en_zero, true, eq_ranged, ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
+        world, st_stun, 1u8, en_zero, true, eq_ranged, ws0, empty_tf, empty_pb,
         100.0, 1.0, 10.0, true, false, 0.0,
     )
     let rng_info_70 = build_independent_skill_hit_info(
-        world, st_stun, 1u8, en_zero, true, eq_ranged, ws_close_70, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
+        world, st_stun, 1u8, en_zero, true, eq_ranged, ws_close_70, empty_tf, empty_pb,
         100.0, 1.0, 10.0, true, false, 0.0,
     )
     assert std.f64.abs(rng_info_70.stun_buildup_mult - rng_info_0.stun_buildup_mult) < 1e-9
@@ -7169,7 +7169,7 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     let rf_vb0 = scan_timeline_run_flags_for_ws(world, st_vb, stage, 1u8, ws0, empty_pb)
     let rf_vb_pop = populate_utility_own_hits(
         world, st_vb, 1u8, en_zero, true, ib_spec, no_ib_meta,
-        ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_vb0,
+        ws0, empty_tf, empty_pb, rf_vb0,
     )
     assert std.f64.abs(rf_vb_pop.vs_burst_poison_mag_mult - 1.75) < 1e-6
     let u_vb = build_utility_state(rf_vb_pop, true, 100.0, 0.5, 1.0)
@@ -7282,7 +7282,7 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     assert std.f64.abs(rf_sh0.inc_dmg_vs_blinded_pct - 65.0) < 1e-9
     let rf_sh_pop = populate_utility_own_hits(
         world, st_sh, 1u8, en_zero, true, ib_spec, no_ib_meta,
-        ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sh0,
+        ws0, empty_tf, empty_pb, rf_sh0,
     )
     assert rf_sh_pop.shroud_hit_dmg > 0.0
     let u_sh = build_utility_state(rf_sh_pop, true, 100.0, 0.5, 1.0)
@@ -7381,11 +7381,11 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     let ds_meta = SupportFoldMeta.empty()
     let rf_sh_ev0 = populate_utility_own_hits(
         world, st_sh, 1u8, en_ev0, true, ds_spec, ds_meta,
-        ws_sh, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sh0,
+        ws_sh, empty_tf, empty_pb, rf_sh0,
     )
     let rf_sh_ev1500 = populate_utility_own_hits(
         world, st_sh, 1u8, en_ev1500, true, ds_spec, ds_meta,
-        ws_sh, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sh0,
+        ws_sh, empty_tf, empty_pb, rf_sh0,
     )
     assert rf_sh_ev1500.shroud_hit_dmg > 0.0
     assert std.f64.abs(rf_sh_ev1500.shroud_hit_dmg - rf_sh_ev0.shroud_hit_dmg) < 1e-4
@@ -7464,17 +7464,17 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     ws_bk0.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 0.0)
     let rf_no_bk = TimelineRunFlags {}
     let rf_bk = TimelineRunFlags { has_barkskin: true }
-    let ex_bk0 = build_defense_extras_for_ws(st_sh, 1u8, ws_bk0, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_bk, false, false)
+    let ex_bk0 = build_defense_extras_for_ws(st_sh, 1u8, ws_bk0, empty_tf, rf_bk, false, false)
     assert std.f64.abs(ex_bk0.barkskin_es_lost_frac) < 1e-9
     let ehp_bk0_off: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(
         ws_bk0, 82i32, false,
-        build_defense_extras_for_ws(st_sh, 1u8, ws_bk0, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_no_bk, false, false),
+        build_defense_extras_for_ws(st_sh, 1u8, ws_bk0, empty_tf, rf_no_bk, false, false),
     )
     let ehp_bk0_on: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_bk0, 82i32, false, ex_bk0)
     assert std.f64.abs(ehp_bk0_on - ehp_bk0_off) < 1e-6
     let ws_bk_pos = ws_bk0.clone()
     ws_bk_pos.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 1000.0)
-    let ex_bk_pos = build_defense_extras_for_ws(st_sh, 1u8, ws_bk_pos, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_bk, false, false)
+    let ex_bk_pos = build_defense_extras_for_ws(st_sh, 1u8, ws_bk_pos, empty_tf, rf_bk, false, false)
     assert ex_bk_pos.barkskin_es_lost_frac > 0.0
     let ehp_bk_pos: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_bk_pos, 82i32, false, ex_bk_pos)
     assert ehp_bk_pos > ehp_bk0_off
@@ -7493,9 +7493,9 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     let la_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Lightning Arrow")
     let sa_spec = match sa_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Shadow Assault", false) }
     let la_spec = match la_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Lightning Arrow", false) }
-    let ds_opts = build_template_opts(world, st_sh, ds_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_ge, ds_meta)
-    let sa_opts = build_template_opts(world, st_sh, sa_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_ge, ds_meta)
-    let la_opts = build_template_opts(world, st_sh, la_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_ge, ds_meta)
+    let ds_opts = build_template_opts(world, st_sh, ds_spec, 1u8, true, false, empty_tf, ws_ge, ds_meta)
+    let sa_opts = build_template_opts(world, st_sh, sa_spec, 1u8, true, false, empty_tf, ws_ge, ds_meta)
+    let la_opts = build_template_opts(world, st_sh, la_spec, 1u8, true, false, empty_tf, ws_ge, ds_meta)
     assert !ds_opts.is_lightning_skill
     assert !sa_opts.is_lightning_skill
     assert la_opts.is_lightning_skill
@@ -7539,8 +7539,8 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     let cs_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Charged Slash")
     let cs_spec = match cs_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Charged Slash", false) }
     let cs_eq = sebbuild.poe_types.EquippedSkill { name: "Charged Slash", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
-    let cs_opts_0 = build_template_opts(world, st_shk, cs_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_shk_base, ds_meta)
-    let cs_opts_hg = build_template_opts(world, st_shk, cs_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_shk_hg, ds_meta)
+    let cs_opts_0 = build_template_opts(world, st_shk, cs_spec, 1u8, true, false, empty_tf, ws_shk_base, ds_meta)
+    let cs_opts_hg = build_template_opts(world, st_shk, cs_spec, 1u8, true, false, empty_tf, ws_shk_hg, ds_meta)
     let cs_tpl_0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_shk_base, cs_spec, cs_eq, [], en_ev0, cs_opts_0)
     let cs_tpl_hg = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_shk_hg, cs_spec, cs_eq, [], en_ev0, cs_opts_hg)
     let en_shk = en_ev0.clone()
@@ -7561,7 +7561,7 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     let pf_eq = sebbuild.poe_types.EquippedSkill { name: "Perforate", gem_lv: 5i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
     let ws_pf = ws_shk_base.clone()
     ws_pf.weapon_crit_pct = 0.0
-    let pf_opts = build_template_opts(world, st_sh, pf_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_pf, ds_meta)
+    let pf_opts = build_template_opts(world, st_sh, pf_spec, 1u8, true, false, empty_tf, ws_pf, ds_meta)
     let pf_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_pf, pf_spec, pf_eq, [], en_ev0, pf_opts)
     let (rep_pf, _) = run_template_timeline(
         .Boss, 20.0, 500.0, 1000.0, 100000.0, ws_pf, en_ev0, pf_tpl, pf_eq, ds_meta, TimelineRunFlags {},
@@ -7602,7 +7602,7 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     let rf_sk0 = scan_timeline_run_flags_for_ws(world, st_sk, stage, 1u8, ws_pf, empty_pb)
     let rf_sk_pop = populate_utility_own_hits(
         world, st_sk, 1u8, en_ar, true, pf_spec, ds_meta,
-        ws_pf, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sk0,
+        ws_pf, empty_tf, empty_pb, rf_sk0,
     )
     assert rf_sk_pop.skewer_chaos_dmg > 0.0
     assert std.f64.abs(rf_sk_pop.skewer_ab_chaos_pct - 5.0) < 1e-6
@@ -7738,7 +7738,7 @@ test "Active utilities resolve their own costs and secondary attack rows on the 
             let pop = populate_utility_own_hits(
                 world, state, n, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
                 fallback_skill_spec("Strike", false), SupportFoldMeta.empty(), ws,
-                TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), pb, rf,
+                TreeExtraFlags.empty(), pb, rf,
             )
             let u = build_utility_state(pop, true, 0.0, 1.0, 1.0)
             assert u.enabled && u.has_eclipse && u.has_shade_sys
@@ -7774,7 +7774,7 @@ priv fn proc_support_hit(world: WorldContext, host: str, support: str, boss: boo
     let ws = mk_test_ws_stats_w14b()
     ws.stats.set(sebbuild.poe_types.STAT_EXTRA_FIRE, 25.0)
     let opts = build_template_opts(world, mk_test_state_w14b(95i32), sp, 1u8, boss, false,
-        TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), ws, meta)
+        TreeExtraFlags.empty(), ws, meta)
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, sp, eq, sups.view_of(),
         sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), opts)
     sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
@@ -7973,19 +7973,18 @@ test "Herald of Plague 1.0.1 spread limits and normal versus alternate quality" 
 
 test "The Black Insignia only projects Tailwind evasion in its active combat context" {
     provide { std.sys.SystemFs } {
-        let world = load_world_context("../..")?
         let st = mk_test_state_w14b(98i32)
-        // uniques_1.0.json:7354-7369 and unique_primitives_1.0.json:8588-8603.
+        // uniques_1.0.json:7354-7369.
         st.items = [sebbuild.poe_types.LiteralItem {
             slot: .Helmet, rarity: .Unique, name: "The Black Insignia", base_name: "Corsair Cap",
         }]
         for ws in [1u8, 2u8, 3u8] {
-            let bundle = collect_unique_primitives(world, st, ws, unique_combat_context(ws), 0u64)
+            let bundle = collect_timed_uniques(st, ws)
             let inc = 0.0
             for d in bundle.pre_deltas.view_of() {
                 if d.id == sebbuild.poe_types.STAT_EVASION_PCT { inc += d.val }
             }
-            assert inc == bundle.pre_state.conditional_evasion_pct
+            assert inc == bundle.evasion_pct
             if ws == 1u8 { assert inc > 0.0 } else { assert inc == 0.0 }
         }
     }
@@ -8005,32 +8004,9 @@ test "equipped unique charms have no trigger or duration without a charged use" 
             }]
             let hydrated = hydrate_state_for_eval(world, st)
             assert hydrated.items[0].global_stats.is_empty()
-            for context in [sebbuild.poe_uniques.COMBAT_CTX_CLEAR, sebbuild.poe_uniques.COMBAT_CTX_BOSS] {
-                let bundle = collect_unique_primitives(world, st, 1u8, context, 0u64)
-                assert bundle.pre_deltas.is_empty()
-                assert !bundle.def_mods.onslaught_charm && bundle.def_mods.armour_mult == 1.0
-                assert bundle.hit_mods.azmeri_spirit_uptime == 0.0
-            }
+            assert collect_timed_uniques(st, 1u8).pre_deltas.is_empty()
         }
         assert count == 12i32
-    }
-}
-
-test "untriggered charm leaves other equipped conditional overrides intact" {
-    provide { std.sys.SystemFs } {
-        let world = load_world_context("../..")?
-        let st = mk_test_state_w14b(90i32)
-        // uniques_1.0.json:16460-16480, rarity on critical kills.
-        st.items = [
-            sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Gifts from Above", base_name: "Prismatic Ring" },
-            sebbuild.poe_types.LiteralItem { slot: .Charm1, rarity: .Unique, name: "The Fall of the Axe", base_name: "Silver Charm" },
-        ]
-        let bundle = collect_unique_primitives(world, st, 1u8, sebbuild.poe_uniques.COMBAT_CTX_CLEAR, 0u64)
-        assert !bundle.def_mods.onslaught_charm
-        let applied = for ef in bundle.hit_mods.cond_effects.view_of() {
-            if ef.key == "item_rarity_pct" && ef.value > 0.0 { break true }
-        } else { false }
-        assert applied
     }
 }
 

@@ -592,6 +592,7 @@ priv fn bench_4a_unique_db_load_iters(iters: u64) -> (u64, u64) needs { std.sys.
             std.json.Bad { .. } => return (0u64, 0u64),
             std.sys.IoError { .. } => return (0u64, 0u64),
             std.Malformed { .. } => return (0u64, 0u64),
+            sebbuild.poe_items.ItemError { .. } => return (0u64, 0u64),
         }
         acc = acc.wrapping_add(db.entries.len())
     }
@@ -604,6 +605,7 @@ priv fn bench_4b_unique_prescreen_iters(iters: u64) -> (u64, u64) needs { std.sy
         std.json.Bad { .. } => return (0u64, 0u64),
         std.sys.IoError { .. } => return (0u64, 0u64),
         std.Malformed { .. } => return (0u64, 0u64),
+        sebbuild.poe_items.ItemError { .. } => return (0u64, 0u64),
     }
     let stage = make_stage_chase()
     let weights = [

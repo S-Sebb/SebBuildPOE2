@@ -62,10 +62,9 @@ fn offhand_ws_num(slot: sebbuild.poe_types.ItemSlot) -> i32 {
 // ---------------------------------------------------------------------------
 // Unified Keystone Queries (Tree + FleshCrucible Jewel + Unique Keystones)
 // ---------------------------------------------------------------------------
-fn item_grants_keystone_by_line_or_db(
+fn item_grants_keystone(
     it: sebbuild.poe_types.LiteralItem,
     ks_norm: str,
-    udb_opt: Option<view sebbuild.poe_uniques.UniqueDb>,
 ) -> bool {
     if it.rarity != .Unique { return false }
     for ln in it.unique_lines {
@@ -77,31 +76,12 @@ fn item_grants_keystone_by_line_or_db(
             return true
         }
     }
-    if udb_opt is .Some(udb) {
-        if udb.get_id(it.name) is .Some(uid) {
-            if udb.get_entry_view(uid) is .Some(ue) {
-                if ue.prim_id >= 0i32 && ue.prim_id.to_u64() < udb.prim_records.len() {
-                    let rec = udb.prim_records[ue.prim_id.to_u64()]
-                    for p in rec.primitives {
-                        if p is .KeystoneGrant(kn) {
-                            if sebbuild.poe_types.norm_key(kn) == ks_norm {
-                                return true
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
     false
 }
 
 // Unified Chaos Inoculation check across passive tree, FleshCrucible jewel,
-// and equipped unique item keystones (using UniqueDb primitives when available).
-pub fn has_ci_with_uniques(
-    state: sebbuild.poe_types.BuildState,
-    udb_opt: Option<view sebbuild.poe_uniques.UniqueDb>,
-) -> bool {
+// and equipped unique item keystones.
+pub fn has_ci(state: sebbuild.poe_types.BuildState) -> bool {
     if state.shared_nodes.contains(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
         return true
     }
@@ -114,29 +94,23 @@ pub fn has_ci_with_uniques(
         }
     }
     for it in state.items {
-        if item_grants_keystone_by_line_or_db(it, "chaos inoculation", udb_opt) {
+        if item_grants_keystone(it, "chaos inoculation") {
             return true
         }
     }
     false
 }
 
-// Unified Chaos Inoculation check (tree + FleshCrucible + unique item lines).
-pub fn has_ci(state: sebbuild.poe_types.BuildState) -> bool {
-    has_ci_with_uniques(state, .None)
-}
-
 // Return bitmask of weapon sets (bit0=WS1, bit1=WS2, bit2=WS3) where Giant's Blood 2H wielding is legal.
-pub fn compute_allow_gb_ws_with_uniques(
+pub fn compute_allow_gb_ws(
     state: sebbuild.poe_types.BuildState,
     items: [sebbuild.poe_types.LiteralItem],
-    udb_opt: Option<view sebbuild.poe_uniques.UniqueDb>,
 ) -> u8 {
     for it in items {
         if it.name == "The Bringer of Rain" {
             return 7u8
         }
-        if item_grants_keystone_by_line_or_db(it, "giant's blood", udb_opt) {
+        if item_grants_keystone(it, "giant's blood") {
             return 7u8
         }
     }
@@ -155,13 +129,6 @@ pub fn compute_allow_gb_ws_with_uniques(
     if state.ws2_nodes.contains(sebbuild.poe_types.KS_GIANTS_BLOOD) { mask = mask | 2u8 }
     if state.ws3_nodes.contains(sebbuild.poe_types.KS_GIANTS_BLOOD) { mask = mask | 4u8 }
     mask
-}
-
-pub fn compute_allow_gb_ws(
-    state: sebbuild.poe_types.BuildState,
-    items: [sebbuild.poe_types.LiteralItem],
-) -> u8 {
-    compute_allow_gb_ws_with_uniques(state, items, .None)
 }
 
 // ---------------------------------------------------------------------------
@@ -356,7 +323,7 @@ pub fn apply_multi_slot_swap_with_uniques(
         upsert_item(mut new_items, synced)
     }
 
-    let allow_gb_ws = compute_allow_gb_ws_with_uniques(base_state, new_items.view_of(), udb_opt)
+    let allow_gb_ws = compute_allow_gb_ws(base_state, new_items.view_of())
 
     // Reject explicit 2H offhand updates unless Giant's Blood applies to that WS.
     for upd in slot_updates {

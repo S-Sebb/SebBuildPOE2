@@ -81,7 +81,7 @@ test "Intimidate schedules a paid warcry and linked melee shockwave only on its 
     assert row.mana_cost == 76.0
     assert row.attack_dmg_pct == 127.0
     let rf = populate_utility_own_hits(world, state, 2u8, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
-        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), pb, active)
+        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, active)
     let u = build_utility_state(rf, true, 100.0, 0.5, 1.0)
     assert u.warcry_count == 1i32
     let wc = u.warcries[0u64]
@@ -109,7 +109,7 @@ test "Intimidate schedules a paid warcry and linked melee shockwave only on its 
     state.skills[0u64].supports = ["Raging Cry", "Cooldown Recovery II", "Concentrated Area", "Swift Affliction I", "Zerphi's Infamy"]
     let gated = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
     let blocked = populate_utility_own_hits(world, state, 2u8, enemy, true,
-        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), pb, gated)
+        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), pb, gated)
     assert build_utility_state(blocked, true, 100.0, 0.5, 1.0).warcries[0u64].requires_glory == 50.0
     let (idle, gated_mask) = run_template_timeline(.Boss, 5.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, primary, meta, blocked)
     assert (gated_mask & (sebbuild.poe_sim_timeline.ACT_INTIMIDATE | sebbuild.poe_sim_timeline.ACT_ZERPHI)) == 0u64

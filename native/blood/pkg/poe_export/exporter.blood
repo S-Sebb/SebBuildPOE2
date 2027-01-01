@@ -8883,7 +8883,7 @@ pub fn export_unified_build(
     let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
     let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
     let item_db_opt: Option<sebbuild.poe_items.ItemDatabase> = try {
-        .Some(sebbuild.poe_items.load_item_database(rpaths.poe2db_dir)?)
+        .Some(sebbuild.poe_items.load_item_database_with(rpaths.poe2db_dir, gem_db)?)
     } catch {
         sebbuild.poe_items.ItemError { .. } => .None,
     }

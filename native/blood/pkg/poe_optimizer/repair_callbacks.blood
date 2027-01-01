@@ -225,6 +225,7 @@ fn zero_gear_entry() -> sebbuild.gear_engine.GearAffixEntryC {
 priv const ATTACK_CRIT_PROFILE: i32 = 5i32
 
 priv fn build_affix_cand_raw(
+    rules: sebbuild.poe_items.ItemRules,
     table_name: str,
     row: sebbuild.poe_items.AffixRow,
     roll_frac: f64,
@@ -243,10 +244,9 @@ priv fn build_affix_cand_raw(
 ) -> Option<sebbuild.poe_gear_synth.AffixCand> {
     if row.level > stage.ilvl_cap { return .None }
     let is_weap = is_weapon_item_class(base_def.item_class)
-    let is_arm = is_armour_item_class(base_def.item_class)
     let values = roll_row_values(row, roll_frac)
     let text = render_row_affix_text(row, values.view_of())
-    let ops = sebbuild.poe_items.parse_mod_line(text, is_weap, is_arm)
+    let ops = rules.line(text, sebbuild.poe_mods.ItemClass.from_name(base_def.item_class))
 
     let stats = Vec.new<sebbuild.poe_types.StatDelta>()
     let entry = zero_gear_entry()
@@ -666,7 +666,7 @@ pub fn build_flux_res_suffix_pool_for_base(
         let ok_ele = is_single_ele_res_text(text)
         let ok_ch = include_chaos && is_single_chaos_res_text(text)
         if !ok_ele && !ok_ch { continue }
-        let ops = sebbuild.poe_items.parse_mod_line(text, false, is_armour_item_class(base_def.item_class))
+        let ops = item_db.rules.line(text, sebbuild.poe_mods.ItemClass.from_name(base_def.item_class))
         let stats = Vec.new<sebbuild.poe_types.StatDelta>()
         let cval = 0.0
         for op in ops {
@@ -1116,7 +1116,7 @@ pub fn build_flat_cd_body_candidates(
             if row.level > stage.ilvl_cap { continue }
             let vals = roll_row_values(row, stage_roll_frac(stage))
             let txt = render_row_affix_text(row, vals.view_of())
-            let ops = sebbuild.poe_items.parse_mod_line(txt, false, true)
+            let ops = world.items.rules.line(txt, sebbuild.poe_mods.ItemClass.from_name(bdef.item_class))
             for op in ops {
                 if !op.is_local && op.stat_id == sebbuild.poe_types.STAT_FLAT_CD_S && op.val <= -1.0 {
                     has_cd_mod = true
@@ -1361,7 +1361,7 @@ priv fn synth_rare_on_base(
     let kept_cands = Vec.new<sebbuild.poe_gear_synth.AffixCand>()
     for row in tbl.rows.view_of() {
         let .Some(c) = build_affix_cand_raw(
-            tname, row, roll_frac, base_def, stage, mode_code, focus_stat,
+            item_db.rules, tname, row, roll_frac, base_def, stage, mode_code, focus_stat,
             keep_iir, keep_spirit, ci_active, is_boots,
             need_chaos, need_fire, need_cold, need_light,
         ) else { continue }
@@ -1642,7 +1642,6 @@ pub fn try_add_rarity_affix_to_item(
     if tid.to_u64() >= item_db.mod_tables.len() { return out }
     let tbl = item_db.mod_tables[tid.to_u64()]
     let roll_frac = stage_roll_frac(stage)
-    let is_arm = is_armour_item_class(base_def.item_class)
     let eff_ilvl = if cur_it.ilvl > 0i32 && cur_it.ilvl < stage.ilvl_cap {
         cur_it.ilvl
     } else {
@@ -1668,7 +1667,7 @@ pub fn try_add_rarity_affix_to_item(
         if !maybe_rar { continue }
         let vals = roll_row_values(row, roll_frac)
         let text = render_row_affix_text(row, vals.view_of())
-        let ops = sebbuild.poe_items.parse_mod_line(text, false, is_arm)
+        let ops = item_db.rules.line(text, sebbuild.poe_mods.ItemClass.from_name(base_def.item_class))
         let iir_v = 0.0
         let stats = Vec.new<sebbuild.poe_types.StatDelta>()
         for op in ops {

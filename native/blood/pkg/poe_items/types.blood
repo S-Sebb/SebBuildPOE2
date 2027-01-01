@@ -47,7 +47,12 @@ pub fn stat_merge_mode(id: u16) -> StatMergeMode {
        id == sebbuild.poe_types.STAT_AUGMENT_ALSO_BODY ||
        id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG ||
        id == sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG ||
-       id == sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG {
+       id == sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG ||
+       id == sebbuild.poe_types.STAT_NO_SPIRIT ||
+       id == sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES ||
+       id == sebbuild.poe_types.STAT_EX_CANNOT_HAVE_ES_FLAG ||
+       id == sebbuild.poe_types.STAT_EX_CANNOT_EVADE_FLAG ||
+       id == sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG {
         .FlagOr
     } else if id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
               id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||
@@ -89,52 +94,52 @@ pub fn apply_stat_merge(mut vals: Vec<f64>, id: u16, v: f64, mode: StatMergeMode
 
 // ---------------------------------------------------------------------------
 // Local & item-internal stat IDs (distinct from canonical poe_types.STAT_*)
-// Returned with is_local=true from parse_mod_line_tuples / ModOp.
+// Returned with is_local=true from ItemRules.line.
 // ---------------------------------------------------------------------------
-pub const LOCAL_STAT_PHYS_MIN: u16 = 1u16
-pub const LOCAL_STAT_PHYS_MAX: u16 = 2u16
-pub const LOCAL_STAT_PHYS_PCT: u16 = 3u16
-pub const LOCAL_STAT_FIRE_MIN: u16 = 4u16
-pub const LOCAL_STAT_FIRE_MAX: u16 = 5u16
-pub const LOCAL_STAT_FIRE_PCT: u16 = 6u16
-pub const LOCAL_STAT_COLD_MIN: u16 = 7u16
-pub const LOCAL_STAT_COLD_MAX: u16 = 8u16
-pub const LOCAL_STAT_COLD_PCT: u16 = 9u16
-pub const LOCAL_STAT_LIGHT_MIN: u16 = 10u16
-pub const LOCAL_STAT_LIGHT_MAX: u16 = 11u16
-pub const LOCAL_STAT_LIGHT_PCT: u16 = 12u16
-pub const LOCAL_STAT_CHAOS_MIN: u16 = 13u16
-pub const LOCAL_STAT_CHAOS_MAX: u16 = 14u16
-pub const LOCAL_STAT_ELE_PCT: u16 = 15u16
-pub const LOCAL_STAT_APS_PCT: u16 = 16u16
-pub const LOCAL_STAT_CRIT_FLAT: u16 = 17u16
-pub const LOCAL_STAT_CRIT_PCT: u16 = 18u16
-pub const LOCAL_STAT_AR_FLAT: u16 = 19u16
-pub const LOCAL_STAT_AR_PCT: u16 = 20u16
-pub const LOCAL_STAT_EV_FLAT: u16 = 21u16
-pub const LOCAL_STAT_EV_PCT: u16 = 22u16
-pub const LOCAL_STAT_ES_FLAT: u16 = 23u16
-pub const LOCAL_STAT_ES_PCT: u16 = 24u16
-pub const LOCAL_STAT_BLOCK_PCT: u16 = 25u16
-pub const LOCAL_STAT_SPIRIT_FLAT: u16 = 26u16
-pub const LOCAL_STAT_NO_PHYS_DMG: u16 = 27u16
-pub const LOCAL_STAT_QUALITY_BONUS: u16 = 28u16
-pub const LOCAL_STAT_MAX_QUALITY_BONUS: u16 = 29u16
-pub const LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE: u16 = 30u16
-pub const LOCAL_STAT_ALL_ATTRS_PER_SOCKET: u16 = 31u16
-pub const LOCAL_STAT_ALL_ELE_RES_PER_SOCKET: u16 = 32u16
-pub const LOCAL_STAT_LIFE_PER_SOCKET: u16 = 33u16
-pub const LOCAL_STAT_MANA_PER_SOCKET: u16 = 34u16
-pub const LOCAL_STAT_CHAOS_RES_PER_SOCKET: u16 = 35u16
-pub const LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET: u16 = 36u16
-pub const LOCAL_STAT_LIFE_REGEN_PER_SOCKET: u16 = 37u16
-pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = 38u16
-pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = 39u16
-pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = 40u16
-pub const LOCAL_STAT_NO_ATTR_REQ: u16 = 41u16
-pub const LOCAL_REQ_TO_STR: u16 = 42u16
-pub const LOCAL_REQ_TO_DEX: u16 = 43u16
-pub const LOCAL_REQ_TO_INT: u16 = 44u16
+pub const LOCAL_STAT_PHYS_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_PHYS_MIN
+pub const LOCAL_STAT_PHYS_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_PHYS_MAX
+pub const LOCAL_STAT_PHYS_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_PHYS_PCT
+pub const LOCAL_STAT_FIRE_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_FIRE_MIN
+pub const LOCAL_STAT_FIRE_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_FIRE_MAX
+pub const LOCAL_STAT_FIRE_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_FIRE_PCT
+pub const LOCAL_STAT_COLD_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_COLD_MIN
+pub const LOCAL_STAT_COLD_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_COLD_MAX
+pub const LOCAL_STAT_COLD_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_COLD_PCT
+pub const LOCAL_STAT_LIGHT_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_LIGHT_MIN
+pub const LOCAL_STAT_LIGHT_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_LIGHT_MAX
+pub const LOCAL_STAT_LIGHT_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_LIGHT_PCT
+pub const LOCAL_STAT_CHAOS_MIN: u16 = sebbuild.poe_mods.LOCAL_STAT_CHAOS_MIN
+pub const LOCAL_STAT_CHAOS_MAX: u16 = sebbuild.poe_mods.LOCAL_STAT_CHAOS_MAX
+pub const LOCAL_STAT_ELE_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_ELE_PCT
+pub const LOCAL_STAT_APS_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_APS_PCT
+pub const LOCAL_STAT_CRIT_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_CRIT_FLAT
+pub const LOCAL_STAT_CRIT_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_CRIT_PCT
+pub const LOCAL_STAT_AR_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_AR_FLAT
+pub const LOCAL_STAT_AR_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_AR_PCT
+pub const LOCAL_STAT_EV_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_EV_FLAT
+pub const LOCAL_STAT_EV_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_EV_PCT
+pub const LOCAL_STAT_ES_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_ES_FLAT
+pub const LOCAL_STAT_ES_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_ES_PCT
+pub const LOCAL_STAT_BLOCK_PCT: u16 = sebbuild.poe_mods.LOCAL_STAT_BLOCK_PCT
+pub const LOCAL_STAT_SPIRIT_FLAT: u16 = sebbuild.poe_mods.LOCAL_STAT_SPIRIT_FLAT
+pub const LOCAL_STAT_NO_PHYS_DMG: u16 = sebbuild.poe_mods.LOCAL_STAT_NO_PHYS_DMG
+pub const LOCAL_STAT_MAX_QUALITY_BONUS: u16 = sebbuild.poe_mods.LOCAL_STAT_MAX_QUALITY_BONUS
+pub const LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE: u16 = sebbuild.poe_mods.LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE
+pub const LOCAL_STAT_ALL_ATTRS_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_ALL_ATTRS_PER_SOCKET
+pub const LOCAL_STAT_ALL_ELE_RES_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_ALL_ELE_RES_PER_SOCKET
+pub const LOCAL_STAT_LIFE_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_LIFE_PER_SOCKET
+pub const LOCAL_STAT_MANA_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_MANA_PER_SOCKET
+pub const LOCAL_STAT_CHAOS_RES_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_CHAOS_RES_PER_SOCKET
+pub const LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET
+pub const LOCAL_STAT_LIFE_REGEN_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_LIFE_REGEN_PER_SOCKET
+pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET
+pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_SPIRIT_PER_SOCKET
+pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = sebbuild.poe_mods.LOCAL_STAT_STUN_THRESH_PER_SOCKET
+pub const LOCAL_STAT_NO_ATTR_REQ: u16 = sebbuild.poe_mods.LOCAL_STAT_NO_ATTR_REQ
+pub const LOCAL_REQ_TO_STR: u16 = sebbuild.poe_mods.LOCAL_REQ_TO_STR
+pub const LOCAL_REQ_TO_DEX: u16 = sebbuild.poe_mods.LOCAL_REQ_TO_DEX
+pub const LOCAL_REQ_TO_INT: u16 = sebbuild.poe_mods.LOCAL_REQ_TO_INT
+pub const LOCAL_STAT_NO_SPIRIT: u16 = sebbuild.poe_mods.LOCAL_STAT_NO_SPIRIT
 
 // Item-internal flag / non-StatBlock meta IDs (stored in ItemMetaFlags during finalize)
 pub const FLAG_BLOOD_MAGIC: u64 = 1u64 << 0u64
@@ -153,6 +158,7 @@ pub const FLAG_NO_ATTR_REQS: u64 = 1u64 << 12u64
 pub const FLAG_BEJEWELLED: u64 = 1u64 << 13u64
 pub const FLAG_KALANDRA_MIRRORED: u64 = 1u64 << 14u64
 pub const FLAG_NO_PHYS_DMG: u64 = 1u64 << 15u64
+pub const FLAG_ONLY_RUNES: u64 = 1u64 << 16u64
 
 // Additional-augment-slot bitmask (e.g. Atziri's Splendour)
 pub const ADD_SLOT_HELMET: u16 = 1u16 << 0u16
@@ -329,6 +335,8 @@ pub struct AugmentSlotData {
     pub local_effects: Vec<ModOp>,
     pub global_effects: Vec<ModOp>,
     pub unparsed_count: i32,
+    // First line whose drawback is not simulated. Such an augment is unusable.
+    pub unsupported_line: str = "",
 }
 
 pub struct AffixRow {
@@ -432,6 +440,7 @@ pub struct ItemDatabase {
     pub family_names: Vec<str>,
     pub family_id_by_name: std.Map<str, u16>,
     pub special_mods: SpecialModsDb,
+    pub rules: ItemRules = ItemRules.empty(),
 }
 
 pub fn ItemDatabase.empty() -> ItemDatabase {

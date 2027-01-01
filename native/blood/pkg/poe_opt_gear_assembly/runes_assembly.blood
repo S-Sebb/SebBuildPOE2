@@ -2068,6 +2068,7 @@ priv fn fits_assembly_attrs(b: sebbuild.poe_types.BaseItemDef, params: AssembleP
 // Duplicity.txt:12-14,291-295 allows a dagger with a parrying shield.
 priv fn assemble_rare_offhand(
     cat: sebbuild.poe_catalog.Catalog,
+    rules: sebbuild.poe_items.ItemRules,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     main_class: str,
@@ -2101,7 +2102,7 @@ priv fn assemble_rare_offhand(
         if sa > sb { .Less } else if sa < sb { .Greater } else { .Equal }
     })
     for b in ranked {
-        if make_rare_slot_item(cat, .Offhand1, b.base_name, stage, params.archetype, 0i32, "", []) is .Some(it) {
+        if make_rare_slot_item(cat, rules, .Offhand1, b.base_name, stage, params.archetype, 0i32, "", []) is .Some(it) {
             return .Some(it)
         }
     }
@@ -2120,6 +2121,7 @@ fn weapon_is_ele_dominated(w1: sebbuild.poe_types.LiteralItem) -> bool {
 
 fn make_rare_slot_item(
     cat: sebbuild.poe_catalog.Catalog,
+    rules: sebbuild.poe_items.ItemRules,
     slot: sebbuild.poe_types.ItemSlot,
     base_name: str,
     stage: sebbuild.poe_types.StageSpec,
@@ -2129,7 +2131,7 @@ fn make_rare_slot_item(
     suffs: [str],
 ) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
     sebbuild.poe_catalog.build_stage_rare_item(
-        cat, slot, base_name, stage, archetype, "", anoint_node, anoint_name, suffs,
+        cat, rules, slot, base_name, stage, archetype, "", anoint_node, anoint_name, suffs,
     )
 }
 
@@ -2303,6 +2305,8 @@ fn pick_best_flask_special_mod(
 }
 
 fn build_flask_validated_affix(
+    rules: sebbuild.poe_items.ItemRules,
+    class: sebbuild.poe_mods.ItemClass,
     m: sebbuild.poe_items.SpecialModEntry,
     is_prefix: bool,
     roll_frac: f64,
@@ -2315,7 +2319,7 @@ fn build_flask_validated_affix(
         let (resolved, line_vals) = resolve_flask_mod_line(m.lines[li], roll_frac)
         joined.push_str(resolved)
         for v in line_vals { vals.push(v) }
-        for op in sebbuild.poe_items.parse_mod_line(resolved, false, false) {
+        for op in rules.line(resolved, class) {
             if !op.is_local {
                 stats.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
             }
@@ -2367,12 +2371,12 @@ fn make_stage_magic_flask(
     if pick_best_flask_special_mod(db, slot, true, max_ilvl, stage.char_lv, p_groups) is .Some(pi) {
         let pm = db.special_mods.flask_mods[pi]
         p_name = pm.affix.clone()
-        affixes.push(build_flask_validated_affix(pm, true, roll_frac))
+        affixes.push(build_flask_validated_affix(db.rules, .Flask, pm, true, roll_frac))
     }
     if pick_best_flask_special_mod(db, slot, false, max_ilvl, stage.char_lv, s_groups) is .Some(si) {
         let sm = db.special_mods.flask_mods[si]
         s_name = sm.affix.clone()
-        affixes.push(build_flask_validated_affix(sm, false, roll_frac))
+        affixes.push(build_flask_validated_affix(db.rules, .Flask, sm, false, roll_frac))
     }
     let nm_buf = std.bytes.Bytes.with_capacity(base_name.len() + 40u64)
     if p_name.len() > 0u64 {
@@ -2912,7 +2916,7 @@ pub fn assemble_stage_items(
         for b in wbs {
             if !params.weapon_base.is_empty() && b.base_name != params.weapon_base { continue }
             if !fits_assembly_attrs(b, params) { continue }
-            w1_opt = make_rare_slot_item(cat, .Weapon1, b.base_name, stage, params.archetype, 0i32, "", [])
+            w1_opt = make_rare_slot_item(cat, db.rules, .Weapon1, b.base_name, stage, params.archetype, 0i32, "", [])
             if w1_opt is .Some(_) { break }
         }
     }
@@ -2930,7 +2934,7 @@ pub fn assemble_stage_items(
     if !w1_cls.is_empty() && (!weapon_is_two_hand(w1_cls) || w1_cls == "Bows") {
         let oh1_name = find_override(eff_ov.view_of(), .Offhand1)
         let oh1_opt = if oh1_name.is_empty() {
-            assemble_rare_offhand(cat, spec, stage, w1_cls, equipped_base, params)
+            assemble_rare_offhand(cat, db.rules, spec, stage, w1_cls, equipped_base, params)
         } else {
             build_override_unique(cat, db, udb, spec, stage, .Offhand1, oh1_name)
         }
@@ -2973,7 +2977,7 @@ pub fn assemble_stage_items(
         let suffs = Vec.new<str>()
         push_armour_suffixes(mut suffs, tier, sl, params.ci_es_mode)
         for b in ranked {
-            if make_rare_slot_item(cat, sl, b.base_name, stage, params.archetype, 0i32, "", suffs.view_of()) is .Some(it) {
+            if make_rare_slot_item(cat, db.rules, sl, b.base_name, stage, params.archetype, 0i32, "", suffs.view_of()) is .Some(it) {
                 items.push(it)
                 break
             }
@@ -3067,7 +3071,7 @@ pub fn assemble_stage_items(
                 _ => {}
             }
         }
-        if make_rare_slot_item(cat, sl, jb, stage, params.archetype, an_n, an_nm, suffs.view_of()) is .Some(it) {
+        if make_rare_slot_item(cat, db.rules, sl, jb, stage, params.archetype, an_n, an_nm, suffs.view_of()) is .Some(it) {
             if sl == .Belt { belt_idx = items.len().to_i32() }
             items.push(it)
         }
@@ -3167,13 +3171,15 @@ pub fn special_mod_matches(m: sebbuild.poe_items.SpecialModEntry, tags: [str]) -
 }
 
 pub fn rolled_special_entry(
+    rules: sebbuild.poe_items.ItemRules,
+    class: sebbuild.poe_mods.ItemClass,
     m: sebbuild.poe_items.SpecialModEntry,
     stage: sebbuild.poe_types.StageSpec,
     prefix: bool,
     score: f64,
 ) -> sebbuild.poe_gear_synth.SpecialModEntry {
     let frac = sebbuild.poe_items.rare_roll_frac(stage.tier) ?? sebbuild.poe_items.unique_roll_position_cap(stage.tier)
-    let a = build_flask_validated_affix(m, prefix, frac)
+    let a = build_flask_validated_affix(rules, class, m, prefix, frac)
     sebbuild.poe_gear_synth.SpecialModEntry {
         id: m.id.clone(), group: sebbuild.poe_items.canonicalize_mod_family(m.group_name), is_prefix: prefix, level: m.level,
         affix_tier: 1i32, spawnable: m.spawnable, is_upgraded: false, is_desecrated: false,
@@ -3234,7 +3240,7 @@ pub fn stage_magic_alternatives(
                 "FlaskIncreasedMaxCharges" | "FlaskIncreasedChargesAdded" => 1.0,
                 _ => continue,
             }
-            pool.push(rolled_special_entry(m, stage, m.mod_type == "Prefix", rank + m.level.to_f64() / 100.0))
+            pool.push(rolled_special_entry(db.rules, .Flask, m, stage, m.mod_type == "Prefix", rank + m.level.to_f64() / 100.0))
         }
         if pool.is_empty() { continue }
         let options = sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(

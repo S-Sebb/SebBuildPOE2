@@ -572,6 +572,7 @@ priv fn single_base_item_db(bdef: sebbuild.poe_types.BaseItemDef) -> sebbuild.po
 // FIX W15 Bug #2: normalizes `slot == .Amulet` so anoints are always preserved.
 pub fn build_stage_rare_item(
     cat: Catalog,
+    rules: sebbuild.poe_items.ItemRules,
     slot: sebbuild.poe_types.ItemSlot,
     base_name: str,
     stage: sebbuild.poe_types.StageSpec,
@@ -721,7 +722,7 @@ pub fn build_stage_rare_item(
     let orig_base_id = item.base_id
     let db = single_base_item_db(bdef)
     let fin_opt: Option<sebbuild.poe_types.LiteralItem> = try {
-        let fin = sebbuild.poe_items.finalize_item(db, mut item, 0i32, false)?
+        let fin = sebbuild.poe_items.finalize_item_with(db, rules, mut item, 0i32, false)?
         .Some(move fin)
     } catch {
         sebbuild.poe_items.ItemError => .None
@@ -737,12 +738,13 @@ pub fn build_stage_rare_item(
 
 pub fn make_unset_ring_rare(
     cat: Catalog,
+    rules: sebbuild.poe_items.ItemRules,
     stage: sebbuild.poe_types.StageSpec,
     slot: sebbuild.poe_types.ItemSlot,
 ) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
     let nm = std.text.concat(stage.name, " Unset Ring")
     let empty_tags: [str; 0] = []
-    build_stage_rare_item(cat, slot, "Unset Ring", stage, "ev_es", nm, 0i32, "", empty_tags)
+    build_stage_rare_item(cat, rules, slot, "Unset Ring", stage, "ev_es", nm, 0i32, "", empty_tags)
 }
 
 // ---------------------------------------------------------------------------

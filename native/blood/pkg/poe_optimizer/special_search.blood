@@ -59,6 +59,7 @@ priv fn stage_special_upgrades(
     if id.to_u64() >= world.items.base_spawn_tags.len() { return [] }
     let base = world.items.bases[id.to_u64()]
     let table = mod_table_name_for_base(base)
+    let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
     if table.is_empty() { return [] }
     let tags = world.items.base_spawn_tags[id.to_u64()].view_of()
     let des = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
@@ -69,8 +70,8 @@ priv fn stage_special_upgrades(
         let score = special_priority(m.group_name)
         if score <= 0.0 || m.level > cap || m.lines.len() != 1u64 { continue }
         if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
-        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, false, score)
-        if !entry.stats.is_empty() { corr.push(entry) }
+        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, false, score)
+        if does_something(world, class, m) { corr.push(entry) }
     }
     if item.corrupted {
         // Only a known ordinary roll may be sacrificed. Never run an
@@ -82,8 +83,8 @@ priv fn stage_special_upgrades(
         let score = special_priority(m.group_name)
         if score <= 0.0 || m.level > cap || m.lines.len() != 1u64 || (m.affix != "Prefix" && m.affix != "Suffix") { continue }
         if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
-        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, m.affix == "Prefix", score)
-        if entry.stats.is_empty() { continue }
+        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, m.affix == "Prefix", score)
+        if !does_something(world, class, m) { continue }
         entry.is_desecrated = true
         des.push(entry)
     }
@@ -103,8 +104,8 @@ priv fn stage_special_upgrades(
                     group_name: sm.group_name.clone(), family_id: sm.family_id, tag: "", category: "", mod_type: "",
                     lines: sm.lines.clone(), tag_mask: 0u64, spawnable: true,
                 }
-                let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, sm.affix == "Prefix", score + lv.to_f64() / 100.0)
-                if entry.stats.is_empty() { continue }
+                let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, sm.affix == "Prefix", score + lv.to_f64() / 100.0)
+                if !does_something(world, class, m) { continue }
                 entry.is_essence = true
                 entry.tier_class = if e.tier_class == "Regular" { "normal" } else { e.tier_class.clone() }
                 ess.push(entry)
@@ -141,6 +142,12 @@ priv fn stage_special_upgrades(
     out
 }
 
+// A mod whose lines credit nothing is not worth a trial.
+priv fn does_something(world: sebbuild.poe_sim.WorldContext, class: sebbuild.poe_mods.ItemClass, m: sebbuild.poe_items.SpecialModEntry) -> bool {
+    for l in m.lines { if world.items.rules.any_read(world.items.rules.line(l, class).view_of()) { return true } }
+    false
+}
+
 // Kamasas_Orb_of_Sacrifice.txt, Kopecs_Orb_of_Sacrifice.txt and
 // Yaomacs_Orb_of_Sacrifice.txt:38-51. Upgrade one existing enchantment
 // and remove a random modifier. Enumerate outcomes, never a free upgrade.
@@ -155,6 +162,7 @@ priv fn sacrifice_outcomes(
     if !parent.corrupted || parent.rarity != .Rare || parent.is_sanctified || parent.affixes.is_empty()
         || parent.corrupted_implicit_lines.len() != 1u64 || parent.sacrifice_cost_floor_div > 0.0 { return [] }
     let cls = base.item_class
+    let class = sebbuild.poe_mods.ItemClass.from_name(cls)
     let orb = if cls == "Amulets" || cls == "Rings" || cls == "Belts" { "kamasa's orb of sacrifice" }
         else if sebbuild.poe_items.is_armour_class(cls) { "kopec's orb of sacrifice" }
         else if sebbuild.poe_items.is_weapon_class(cls) || cls == "Quivers" { "yaomac's orb of sacrifice" }
@@ -170,8 +178,8 @@ priv fn sacrifice_outcomes(
             if m.id != target || m.level > parent.ilvl || m.lines.len() != 1u64 { continue }
             if sebbuild.poe_items.canonicalize_mod_family(m.group_name) != src.group { continue }
             if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
-            let up = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, false, src.score)
-            if up.stats.is_empty() { continue }
+            let up = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, false, src.score)
+            if !does_something(world, class, m) { continue }
             for victim in 0u64..parent.affixes.len() {
                 let lost = parent.affixes[victim]
                 if lost.is_essence || lost.is_desecrated || lost.tags.contains("fractured") { continue }

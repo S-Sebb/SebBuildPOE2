@@ -36,9 +36,8 @@ pub fn load_world_context(
     let timeless_path = std.path.join(poe2db_dir, "timeless_passives_1.0.json")
 
     let gems = sebbuild.poe_gems.load_gem_db(poe2db_dir)?
-    let items = sebbuild.poe_items.load_item_database(poe2db_dir)?
-    let typed = sebbuild.poe_mods.Catalog.load(poe2db_dir, gems)?
-    let (raw_tree, passive_gates) = sebbuild.poe_mods.load_passive_tree(typed, tree_path)?
+    let items = sebbuild.poe_items.load_item_database_with(poe2db_dir, gems)?
+    let (raw_tree, passive_gates) = sebbuild.poe_mods.load_passive_tree(items.rules.catalog, tree_path)?
     let economy = sebbuild.poe_economy.load_economy_db(poe2db_dir)?
     let uniques = sebbuild.poe_uniques.load_unique_db(poe2db_dir)?
     let catalog = sebbuild.poe_catalog.load_catalog(repo_root)

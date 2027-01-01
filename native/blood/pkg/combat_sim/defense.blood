@@ -270,7 +270,8 @@ pub struct Pob2EhpInputC {
     pub ele_dmg_taken_inc_pct: f64
     pub chaos_dmg_taken_inc_pct: f64
     pub self_bleed_on_hit_chance: f64
-    pub enemies_extra_fire_pct: f64            // Molten Tenet
+    pub enemies_extra_fire_pct: f64            // enemies gain this much Physical as extra Fire
+    pub enemies_extra_chaos_pct: f64 = 0.0     // enemies gain this much of all damage as extra Chaos
     pub block_chance: f64                      // pre-lucky block fraction (0..1)
     pub block_dmg_taken_frac: f64              // fraction of blocked hit damage taken (0..1)
     pub deflect_chance: f64
@@ -451,7 +452,6 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let chaos_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.chaos_dmg_taken_inc_pct) / 100.0)
     let eff_vuln_m = if inc_cm && inp.self_vuln_cursed != 0i32 { 1.10 } else { 1.0 }
     let self_bleed_m = if inc_cm { 1.0 + (inp.self_bleed_on_hit_chance / 100.0) * 0.15 } else { 1.0 }
-    let molten_tenet_fire_m = 1.0 + inp.enemies_extra_fire_pct / 100.0
     let unlk_std_f = (2.0 * 0.8 + 1.2) / 3.0
     let unlk_light_f = (2.0 * 0.2 + 1.8) / 3.0
     let p_unlk = if inc_cm && inp.enemy_hit_dmg_unlucky_chance_pct > 0.0 {
@@ -476,10 +476,10 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let hit_mult = crit_eff * (if intimidated { 0.9 } else { 1.0 })
     let in_by_type: [f64; 5] = [
         base_d * hit_mult,
+        base_d * hit_mult * (1.0 + inp.enemies_extra_fire_pct / 100.0),
         base_d * hit_mult,
         base_d * hit_mult,
-        base_d * hit_mult,
-        d_chaos * hit_mult,
+        (d_chaos + (4.0 * base_d + d_chaos) * inp.enemies_extra_chaos_pct / 100.0) * hit_mult,
     ]
     let t_phys = 0.0
     let t_phys_prevented = 0.0
@@ -530,7 +530,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             t_phys = t_phys + taken_p
         } else if dt == 1u64 {
             let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
-            let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_other_eff
+            let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * unlk_other_eff
             t_fire = t_fire + taken_f
         } else if dt == 2u64 {
             let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)

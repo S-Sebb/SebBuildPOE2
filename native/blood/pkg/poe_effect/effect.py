@@ -46,8 +46,6 @@ def priority(r):
         if r["source"] == "support stat"
         else r.get("says") or r["rule"]
     )
-    if "primitive" in r["source"] and r.get("downside"):
-        return "1"
     if (
         r["result"] in ("out_of_scope", "wrong_direction")
         or intent(

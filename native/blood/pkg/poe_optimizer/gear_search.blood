@@ -645,7 +645,7 @@ priv fn spare_suffix_items(
     let .Some(tid) = db.mod_table_by_name.lookup(table) else { return out }
     for row in db.mod_tables[tid.to_u64()].rows.view_of() {
         if row.is_prefix || row.level > it.ilvl { continue }
-        let .Some(c) = build_affix_cand_raw(table, row, stage_roll_frac(stage), base, stage,
+        let .Some(c) = build_affix_cand_raw(db.rules, table, row, stage_roll_frac(stage), base, stage,
             0i32, stat, false, false, false, it.slot == .Boots, false, false, false, false) else { continue }
         if c.stats.len() != 1u64 || c.stats[0].id != stat || c.stats[0].val < need { continue }
         let item = it.clone()

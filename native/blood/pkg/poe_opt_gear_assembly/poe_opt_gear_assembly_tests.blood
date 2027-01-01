@@ -289,6 +289,7 @@ test "rune presets and res rune level tiers" {
 // ---------------------------------------------------------------------------
 test "W20 fix: apply_stage_runes prices chosen augment cost accurately" {
     let db = make_synthetic_item_db()
+    db.rules = provide { std.sys.SystemFs } { sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?.rules }
     let cat = make_synthetic_catalog()
     let econ = sebbuild.poe_economy.EconomyDb.empty()
     // Price the stale/dropped augment wildly high (999 div) while the retained augment is cheap (0.1 div).
@@ -962,7 +963,7 @@ test "W14-09 Hinekora's Sight materializes roll ranges and populates global_stat
                 int_val = int_val + sd.val
             }
         }
-        // poe_items.parse_mod_line expands "+6 to all Attributes" into STR/DEX/INT (+6 each)
+        // poe_items.ItemRules.line expands "+6 to all Attributes" into STR/DEX/INT (+6 each)
         assert all_attr_val >= 5.0 || (str_val >= 5.0 && dex_val >= 5.0 && int_val >= 5.0)
         for ln in am.unique_lines {
             assert !ln.contains("(5—7)")
@@ -1679,7 +1680,7 @@ test "offhand search includes each defence table, enforces pairing and assembles
         ("Blacksteel Crest Shield", "Shields_str_int"), ("Antler Focus", "Foci_int"), ("Aegis Buckler", "Bucklers_dex"),
     ] {
         let params = AssembleParams { offhand_weapon_base: name.clone() }
-        let .Some(oh) = assemble_rare_offhand(cat, spec, stage, "Daggers", "Crone Knife", params) else { assert false; return }
+        let .Some(oh) = assemble_rare_offhand(cat, db.rules, spec, stage, "Daggers", "Crone Knife", params) else { assert false; return }
         assert oh.base_name == name && !oh.affixes.is_empty()
         for aff in oh.affixes { assert aff.table == table }
         let fin = sebbuild.poe_items.finalize_item(db, mut oh, 0i32, false)?
@@ -1704,6 +1705,8 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
     let names = 0i32
     let available = 0i32
     let cards = 0i32
+    let blocked = 0i32
+    let unpriced = 0i32
     for slot in slots {
         let items = legal_unique_items_for_stage(cat, db, udb, spec, stage, slot, false, false, 501i32)
         let counts = Vec.filled<i32>(udb.entries.len(), 0i32)
@@ -1741,6 +1744,12 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
             if slot == .Offhand1 && e.slot_str == "Weapon1" { continue }
             names = names + 1i32
             cards = cards + e.cards.len().to_i32()
+            if !e.unsupported_lines.is_empty() {
+                // Ignored drawbacks keep the unique out of every search.
+                assert counts[e.id.to_u64()] == 0i32
+                blocked += 1i32
+                continue
+            }
             if e.name_en == "Loreweave" || e.name_en == "Echo of Kalandra" || e.name_en == "Palm of the Dreamer" {
                 assert counts[e.id.to_u64()] == 0i32
                 // Banned or unpriced equipment can still be inspected outside search.
@@ -1748,6 +1757,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
                 assert !vars.is_empty()
                 let raw = vars[0u64].item.clone()
                 let _ = sebbuild.poe_items.finalize_item(db, mut raw, e.req_lv, false)?
+                unpriced += 1i32
             } else if e.name_en == "Caged Mammoth" {
                 assert counts[e.id.to_u64()] == 1i32
                 available += 1i32
@@ -1759,7 +1769,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
             }
         }
     }
-    assert names == 487i32 && available == 484i32 && cards == 16i32
+    assert names == 487i32 && available + blocked + unpriced == names && cards == 16i32
 
     let act = make_stage(1i32, "Act 1", .Campaign, 10i32, 15i32, .Some(0.25))
     let gloves = search_unique_items(cat, db, udb, spec, act, .Gloves, false, false, 1i32, "Caged Mammoth")

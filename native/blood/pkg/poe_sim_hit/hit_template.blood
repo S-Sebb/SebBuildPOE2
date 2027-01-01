@@ -137,7 +137,6 @@ pub struct TemplateBuildOptions {
     pub resolute_technique: bool,
     pub crit_ignores_ele_res: bool,
     pub inevitable_attack_crits: bool,
-    pub has_maligaros_virtuosity: bool,
     pub has_yoke_of_suffering: bool,
     pub yoke_inc_dmg_per_ailment_pct: f64,
     pub has_ryslathas_coil: bool,
@@ -308,7 +307,6 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         resolute_technique: false,
         crit_ignores_ele_res: false,
         inevitable_attack_crits: false,
-        has_maligaros_virtuosity: false,
         has_yoke_of_suffering: false,
         yoke_inc_dmg_per_ailment_pct: 17.5,
         has_ryslathas_coil: false,
@@ -589,7 +587,8 @@ pub struct SkillHitTemplate {
     pub ele_to_chaos_100: bool,
     pub resolute_technique: bool,
     pub phys_hits_lucky: bool,
-    pub has_maligaros_virtuosity: bool,
+    // At or above 0 the Critical Damage Bonus is fixed to this.
+    pub fixed_crit_dmg_bonus: f64,
     pub has_yoke_of_suffering: bool,
     pub yoke_inc_dmg_per_ailment_pct: f64,
     pub has_ryslathas_coil: bool,
@@ -1484,7 +1483,7 @@ pub fn build_skill_hit_template_with_opts(
     let sup_invert_ele_res: bool = false
     let sup_rakiata_empowered_only: bool = false
     let sup_crescendo_non_final_inc_as: f64 = 0.0
-    let sup_no_ele_dmg: bool = opts.no_ele_dmg
+    let sup_no_ele_dmg: bool = opts.no_ele_dmg || sb.get(sebbuild.poe_types.STAT_DEAL_NO_ELE_DMG) > 0.0
     let sup_no_chaos_dmg: bool = opts.no_chaos_dmg
     let sup_no_phys_dmg: bool = opts.no_phys_dmg
     let sup_has_hit_and_run: bool = false
@@ -1887,6 +1886,7 @@ pub fn build_skill_hit_template_with_opts(
     }
     if skill.is_spell {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL)
+            + sb.get(sebbuild.poe_types.STAT_SPELL_DMG_PER_2_STR) * std.f64.floor(std.f64.max(0.0, ws_stats.str_val) / 2.0)
         if skill.is_aoe {
             g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL_AREA_DMG)
         }
@@ -2039,6 +2039,8 @@ pub fn build_skill_hit_template_with_opts(
         opts.base_crit_pct_override
     } else if skill.is_spell && !skill.is_attack && row.crit_chance_pct > 0.0 {
         row.crit_chance_pct
+    } else if sb.get(sebbuild.poe_types.STAT_WEAPON_BASE_CRIT_SET_PCT) > 0.0 {
+        sb.get(sebbuild.poe_types.STAT_WEAPON_BASE_CRIT_SET_PCT)
     } else {
         std.f64.max(5.0, ws_stats.weapon_crit_pct)
     }
@@ -2063,8 +2065,11 @@ pub fn build_skill_hit_template_with_opts(
         + typed_cdb
         + (if skill.is_spell && opts.is_invocation_triggered { sb.get(sebbuild.poe_types.STAT_INVOCATION_CRIT_MULTI) } else { 0.0 })
         + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) } else { 0.0 })
-    let base_crit_dmg_bonus: f64 = if opts.has_maligaros_virtuosity {
-        2.50
+    let fixed_cdb: f64 = if sb.get(sebbuild.poe_types.STAT_NO_CRIT_DMG_BONUS) > 0.0 || (skill.is_attack && sb.get(sebbuild.poe_types.STAT_WEAPON_NO_CRIT_DMG_BONUS) > 0.0) { 0.0 }
+        else if sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT) > 0.0 { sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_FIXED_PCT) / 100.0 }
+        else { -1.0 }
+    let base_crit_dmg_bonus: f64 = if fixed_cdb >= 0.0 {
+        fixed_cdb
     } else {
         std.f64.max(0.0, (cdb_inc_pct / 100.0) * sup_more_crit_dmg)
     }
@@ -2080,7 +2085,7 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         player_hit_chance(ws_stats.accuracy, enemy.evasion)
     }
-    let allow_reroll: bool = !opts.has_maligaros_virtuosity && !cannot_reroll
+    let allow_reroll: bool = !cannot_reroll
     let base_crit_exp = if has_rt || opts.sup_cannot_crit {
         CritExpectation {
             effective_crit_chance: 0.0,
@@ -2115,12 +2120,13 @@ pub fn build_skill_hit_template_with_opts(
     let life_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + life_ce_pct / 100.0)
     let mana_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MANA_COST_INC) / 100.0)
     let life_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_LIFE_COST_INC) / 100.0)
-    let partial_m2l_pct: f64 = sb.get(sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT) + sb.get(sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE)
+    let partial_m2l_pct: f64 = (if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT) } else { 0.0 }) + sb.get(sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT) + sb.get(sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE)
     let hybrid_life_cost_frac: f64 = if converts_to_life { 0.0 } else { std.f64.clamp(partial_m2l_pct / 100.0, 0.0, 1.0) }
     let eb_mult: f64 = if has_eb { 2.0 } else { 1.0 }
     let no_es_m: f64 = if ws_stats.max_es <= 0.0 { 1.0 + opts.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
     let is_cps: bool = opts.is_cost_per_second || skill.is_cost_per_second
-    let common_cost: f64 = row.mana_cost * cost_mult * (if is_cps { eff_spd } else { 1.0 })
+    let pool_cost: f64 = if skill.is_attack { std.f64.max(0.0, ws_stats.max_mana) * sb.get(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA) / 100.0 } else { 0.0 }
+    let common_cost: f64 = (row.mana_cost + pool_cost) * cost_mult * (if is_cps { eff_spd } else { 1.0 })
     let gross_mana: f64 = if converts_to_life {
         0.0
     } else if hybrid_life_cost_frac > 0.0 {
@@ -2133,13 +2139,18 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         0.0
     }
+    // "Skills gain N% of Mana Cost as extra Life Cost", and Spells that cost a
+    // share of maximum Life on top.
+    let extra_life_cost: f64 = (common_cost * sb.get(sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT) / 100.0
+        + (if skill.is_spell && !skill.is_channelled { std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 }))
+        * life_cost_inc_mult / life_cost_eff_denom
     let base_life_cost: f64 = (if converts_to_life {
         common_cost * life_cost_inc_mult / life_cost_eff_denom
     } else if hybrid_life_cost_frac > 0.0 {
         common_cost * hybrid_life_cost_frac * life_cost_inc_mult / life_cost_eff_denom
     } else {
         0.0
-    }) + sanguimancy_life_cost
+    }) + sanguimancy_life_cost + extra_life_cost
     let base_es_cost: f64 = if opts.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 {
         gross_mana * opts.extra_es_cost_pct_of_mana
     } else {
@@ -2513,7 +2524,7 @@ pub fn build_skill_hit_template_with_opts(
         ele_to_chaos_100: ele_to_chaos,
         resolute_technique: has_rt,
         phys_hits_lucky: opts.phys_hits_lucky,
-        has_maligaros_virtuosity: opts.has_maligaros_virtuosity,
+        fixed_crit_dmg_bonus: fixed_cdb,
         has_yoke_of_suffering: opts.has_yoke_of_suffering,
         yoke_inc_dmg_per_ailment_pct: opts.yoke_inc_dmg_per_ailment_pct,
         has_ryslathas_coil: opts.has_ryslathas_coil,
