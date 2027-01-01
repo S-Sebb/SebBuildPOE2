@@ -1519,7 +1519,8 @@ priv fn estimate_pob2_total_ehp_core(
         hit_life_loss_prevented_frac: ehp_sf_frac,
         runic_ward_max: runic_ward_ov,
         guard_amount: guard_ov,
-        max_nightguard: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MAX_NIGHTGUARD),
+        // PoB2 0.28 shows Nightguard (CalcDefence.lua:143-152) but leaves it out of EHP.
+        max_nightguard: if ex.bare_pob { 0.0 } else { ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MAX_NIGHTGUARD) },
         recoup_speed_inc: ex.recoup_speed_inc
             + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC)
             + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT),

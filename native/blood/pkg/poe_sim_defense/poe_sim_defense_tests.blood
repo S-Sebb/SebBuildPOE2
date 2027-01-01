@@ -2606,9 +2606,11 @@ test "W31 Abundance and temporary Evasion stay out of bare EHP, Nightguard inter
     ws.evasion = ws.evasion + 650.0
     assert std.f64.abs(active - estimate_combat_ehp_for_ws(ws, 60i32, false)) < 1e-9
     ws.evasion = ws.evasion - 650.0
+    let unguarded = estimate_combat_ehp_for_ws(ws, 60i32, false)
     ws.stats.set(sebbuild.poe_types.STAT_EX_MAX_NIGHTGUARD, 900.0)
-    let guarded = compute_defense_for_ws_with(ws, 60i32, false, DefenseExtras {})
-    assert guarded.total_ehp > bare.total_ehp
+    // Combat counts Nightguard; the figure compared with PoB2 does not.
+    assert estimate_combat_ehp_for_ws(ws, 60i32, false) > unguarded
+    assert compute_defense_for_ws_with(ws, 60i32, false, DefenseExtras { bare_pob: true }).total_ehp == bare.total_ehp
 }
 
 test "PoB defaults distinguish a direct hit from the optional HaveEnergyShield condition" {
