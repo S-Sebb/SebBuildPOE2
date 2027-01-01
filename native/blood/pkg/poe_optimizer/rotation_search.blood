@@ -506,7 +506,14 @@ fn search_rotation_utilities(
         for _ in 0u64..9u64 { winners.push(RotationPick { state: st.clone(), result: score.clone(), deficit: 99999i32 }) }
         for id in pool {
             let sk = world.gems.skills[id.to_u64()]
-            if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+            // Only these hosts have a runtime curse binding in the evaluator.
+            // Blasphemy.txt:68-84, Cast_on_Critical.txt:46-61,165-170,
+            // Cast_on_Elemental_Ailment.txt:46-63,169-174 and Despair.txt:13-25,287.
+            let bind = sk.name == "Blasphemy" || sk.name == "Cast on Critical" || sk.name == "Cast on Elemental Ailment"
+            if sk.is_triggered || (sk.is_meta && !bind) { continue }
+            let existing: Option<u64> = for i in 0u64..st.skills.len() {
+                if st.skills[i].enabled && st.skills[i].name == sk.name { break .Some(i) }
+            } else { .None }
             let masks = if persistent {
                 let m = (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p1) { 1u8 } else { 0u8 })
                     | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p2) { 2u8 } else { 0u8 })
@@ -520,6 +527,15 @@ fn search_rotation_utilities(
             }
             for mask in masks.view_of() {
                 if sk.must_be_both_weapon_sets && mask != 3u8 { continue }
+                if existing is .Some(idx) {
+                    let old = st.skills[idx]
+                    if old.weapon_sets_mask == mask || !old.triggered_by.is_empty() || bind || old.granted_by_item
+                        || old.name == st.primary_clear_skill || old.name == st.primary_boss_skill { continue }
+                    let trial = st.clone()
+                    trial.skills[idx].weapon_sets_mask = mask
+                    evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
+                    continue
+                }
                 let opt = if persistent {
                     sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp)
                 } else {
@@ -528,17 +544,42 @@ fn search_rotation_utilities(
                 }
                 let .Some(eq) = opt else { continue }
                 eq.quality = 0i32
-                let need_slot = full && sebbuild.poe_types.uses_active_gem_slot(eq)
+                let base = st.clone()
+                if bind {
+                    let .Some(cid) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Despair") else { continue }
+                    if !ctx.eligible_skill_ids.contains(cid) { continue }
+                    let existing_curse: Option<u64> = for j in 0u64..st.skills.len() {
+                        if st.skills[j].enabled && st.skills[j].name == "Despair" { break .Some(j) }
+                    } else { .None }
+                    // A bound spell shares its host's mask. Do not transplant
+                    // links whose triggered-skill restrictions may differ.
+                    let .Some(curse) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(
+                        st, world.gems.skills[cid.to_u64()], stage, "curse", mask, ctx) else { continue }
+                    curse.triggered_by = eq.name.clone()
+                    curse.quality = 0i32
+                    if existing_curse is .Some(j) {
+                        let old = st.skills[j]
+                        if !old.triggered_by.is_empty() || old.granted_by_item || old.granted_by_asc { continue }
+                        curse.gem_lv = std.num.min(curse.gem_lv, old.gem_lv)
+                        base.skills[j] = curse
+                    } else { base.skills.push(curse) }
+                }
+                let need_slot = (full || (bind && sebbuild.poe_opt_skills_spirit.skill_slots_used(base.skills.view_of()) >= ctx.skill_slots_max))
+                    && sebbuild.poe_types.uses_active_gem_slot(eq)
                 for i in 0u64..(st.skills.len() + 1u64) {
-                    let trial = st.clone()
+                    let trial = base.clone()
+                    let at = if i == st.skills.len() { base.skills.len() } else { i }
                     if i == st.skills.len() {
                         if need_slot { continue }
                         trial.skills.push(eq.clone())
                     } else {
                         let old = st.skills[i]
-                        if !old.enabled || old.granted_by_item || old.granted_by_asc || !old.triggered_by.is_empty()
+                        if !old.enabled || old.granted_by_item || old.granted_by_asc || !base.skills[i].triggered_by.is_empty()
                             || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
                             || (old.weapon_sets_mask & mask) == 0u8 { continue }
+                        if for child in st.skills.view_of() {
+                            if child.enabled && child.triggered_by == old.name { break true }
+                        } else { false } { continue }
                         let reserved = old.role == "spirit" || old.role == "herald" || old.role == "banner"
                         if persistent != reserved || (!persistent && (!need_slot || old.role == "travel")) { continue }
                         trial.skills[i] = eq.clone()
@@ -550,7 +591,7 @@ fn search_rotation_utilities(
                         while lv > floor {
                             lv -= 1i32
                             if !sebbuild.poe_gems.skill_has_level_row(sk, lv) { continue }
-                            trial.skills[i].gem_lv = lv
+                            trial.skills[at].gem_lv = lv
                             if stage_budget_ok(world.economy, trial, stage) { break }
                         }
                         if !stage_budget_ok(world.economy, trial, stage) { continue }
