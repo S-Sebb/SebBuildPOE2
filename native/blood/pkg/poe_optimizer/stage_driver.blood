@@ -11996,6 +11996,88 @@ fn shared_clear_challenger(
     .Some(trial)
 }
 
+// An opener can kill once but spend most of a chain waiting to refill.
+// Refit the shared attack and generator on the original boss set. Short
+// windows do not value charge supply reliably, so rank by real pack kills.
+fn refine_shared_clear(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, shared: sebbuild.poe_types.BuildState,
+    mut finalists: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    let current = shared.clone()
+    current.skills = []
+    for sk in shared.skills.view_of() {
+        if sk.role == "utility" && sk.name != "Engage" && !sk.granted_by_item && !sk.granted_by_asc { continue }
+        let eq = sk.clone()
+        if eq.name == "Eviscerate" || eq.name == "Rending Dash" { eq.weapon_sets_mask = 1u8 }
+        current.skills.push(eq)
+    }
+    let pricing = SupportPricing { costs: [], original: [], within_budget: false }
+    let evals = 0u64
+    for i in 0u64..current.skills.len() {
+        let skill = current.skills[i]
+        let dash = skill.name == "Rending Dash"
+        if !dash && skill.name != "Eviscerate" { continue }
+        let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, skill) else { continue }
+        let pool = Vec.new<u16>()
+        for sup in world.gems.supports.view_of() {
+            if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+                || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
+            let mech = world.gems.support_mech[sup.id.to_u64()]
+            if mech.zerphi_glory_req > 0.0 || sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(sup.name, true) { continue }
+            if sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
+                && sup.more_phys_dmg <= 1.0 && sup.more_max_phys <= 1.0 && sup.more_attack_speed <= 1.0
+                && mech.inc_cdr <= 0.0 && mech.more_cdr <= 1.0 && mech.extra_charge_chance_pct <= 0.0 { continue }
+            if is_support_allowed_for_skill_in_state(world.gems, current, skill, sup.id, sup.name) { pool.push(sup.id) }
+        }
+        let high = -1.0
+        for _slot in skill.supports.len()..(stage.max_links - 1i32).to_u64() {
+            let best = high
+            let next = current.clone()
+            for sid in pool.view_of() {
+                let ids = current.skills[i].support_ids.clone()
+                if ids.contains(sid) { continue }
+                ids.push(sid)
+                let .Some(t) = support_trial_state(world, stage, current, i, host, ids.view_of(), pricing) else { continue }
+                let r = eval_state(world, spec, stage, t)
+                evals = evals + 1u64
+                if !r.legal { continue }
+                if dash { sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, t, mut r) }
+                if !r.legal { continue }
+                let value = if dash { r.clear_dps } else { r.boss_dps }
+                if value > best { best = value; next = t }
+            }
+            if best <= high { break }
+            high = best
+            current = next
+            if dash { finalists.push(current.clone()) }
+        }
+    }
+    let res = eval_state(world, spec, stage, current)
+    evals = evals + 1u64
+    if !res.legal || res.fun_criteria_met >= stage.min_fun_criteria { return evals }
+    let snap = build_eval_snapshot(world, spec, stage, current, res)
+    let sp = build_spirit_opt_ctx(world, spec, stage, current, snap, res, false)
+    for id in sp.pool_skill_ids.view_of() {
+        let sk = world.gems.skills[id.to_u64()]
+        if !sk.is_herald || sebbuild.poe_opt_skills_spirit.has_skill_named(current.skills.view_of(), sk.name) { continue }
+        let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(current, sk, stage, 1u8, sp) else { continue }
+        for j in 0u64..(current.skills.len() + 1u64) {
+            let trial = current.clone()
+            if j == current.skills.len() { trial.skills.push(eq.clone()) }
+            else {
+                let old = current.skills[j]
+                if old.granted_by_item || old.granted_by_asc || (old.role != "spirit" && old.role != "banner") { continue }
+                trial.skills[j] = eq.clone()
+            }
+            let r = eval_state(world, spec, stage, trial)
+            evals = evals + 1u64
+            if r.legal && r.fun_criteria_met > res.fun_criteria_met { finalists.push(trial) }
+        }
+    }
+    evals
+}
+
 // Rending_Dash.txt:96-112,550-556. An ordinary pack needs an actual
 // killing blow before Eviscerate can spend its first charge. Grow the
 // generator independently of the attack, even while that attack has no hits.
@@ -13243,6 +13325,7 @@ priv fn optimize_stage_from_seed(
     }
     if shared_clear_challenger(world, spec, stage, cur_st, cur_res) is .Some(shared) {
         total_evals = total_evals + challenge_dash_links(world, spec, stage, shared, mut finalists)
+        total_evals = total_evals + refine_shared_clear(world, spec, stage, shared, mut finalists)
     }
     total_evals = total_evals + challenge_dash_links(world, spec, stage, cur_st, mut finalists)
     total_evals = total_evals + challenge_clear_groups(world, spec, stage, cur_st, cur_res, prev_opt, mut finalists)
