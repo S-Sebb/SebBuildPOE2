@@ -567,6 +567,16 @@ pub fn simulate_timeline_with_ctx<C>(
     if cfg.mana_loss_per_sec > 0.0 && !cfg.blood_magic {
         eff_session_cfg.mana_cfg.drain_s = eff_session_cfg.mana_cfg.drain_s + cfg.mana_loss_per_sec
     }
+    if cfg.shock_chance_more_mult != 1.0 {
+        eff_session_cfg.ail_cfg.shock_chance_more_mult = eff_session_cfg.ail_cfg.shock_chance_more_mult
+            * std.f64.max(0.0, cfg.shock_chance_more_mult)
+    }
+    if cfg.shock_mag_inc != 0.0 {
+        eff_session_cfg.ail_cfg.shock_mag_inc = eff_session_cfg.ail_cfg.shock_mag_inc + cfg.shock_mag_inc
+    }
+    if cfg.shock_mag_crit_inc != 0.0 {
+        eff_session_cfg.ail_cfg.shock_mag_crit_inc = eff_session_cfg.ail_cfg.shock_mag_crit_inc + cfg.shock_mag_crit_inc
+    }
     let session = sebbuild.combat_sim.CombatSession.new(eff_session_cfg)
 
     let is_boss: bool = cfg.scenario.is_boss()
@@ -1604,10 +1614,21 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             st.util.saa_prev_shock_cnt = cur_sh_len
         }
-        // Weight ordinary Shock magnitude by active Shock probability,
-        // while preserving deterministic Storm Lord Electrocution Shock.
+        // Weight ordinary Shock magnitude by active Shock probability, using `shock_val_eff`
+        // (Harmonic Generator crit Shock magnitude + global shock_mag_inc) when active.
+        let eff_sh_mag: f64 = if eff_session_cfg.ail_cfg.shock_mag_crit_inc != 0.0 || eff_session_cfg.ail_cfg.shock_mag_inc != 0.0 {
+            if q_post.ail.shock_val_eff > 0.0 {
+                q_post.ail.shock_val_eff
+            } else {
+                hit.eff_shock_val
+            }
+        } else if hit.eff_shock_val > 0.0 {
+            hit.eff_shock_val
+        } else {
+            q_post.ail.shock_val_eff
+        }
         let ordinary_shock_val: f64 = if can_shock && cur_sh_prob > 0.0 {
-            cur_sh_prob * hit.eff_shock_val
+            cur_sh_prob * eff_sh_mag
         } else {
             0.0
         }

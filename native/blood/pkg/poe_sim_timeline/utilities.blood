@@ -630,6 +630,33 @@ pub fn current_target_max_hp(st: TimelineState, cfg: TimelineConfig) -> f64 {
     }
 }
 
+/// Second Wind III (`supports_1.0.1.json:36206-36227`):
+/// When a supported skill is used and goes on cooldown, recover
+/// `(pct_per_sec_cd / 100.0) * cd_s * max_life` Life (clamped to `max_life`).
+priv fn apply_second_wind_life_rec(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    pct_per_sec_cd: f64,
+    cd_s: f64,
+) {
+    if cfg.chaos_inoculation || pct_per_sec_cd <= 0.0 || cd_s <= 0.0 {
+        return
+    }
+    let max_l: f64 = if cfg.session_cfg.life_cfg.pool_max > 0.0 {
+        cfg.session_cfg.life_cfg.pool_max
+    } else {
+        cfg.max_life
+    }
+    if max_l <= 0.0 {
+        return
+    }
+    let rec_amt: f64 = (pct_per_sec_cd / 100.0) * cd_s * max_l
+    if rec_amt > 0.0 {
+        session.ledger_hit(2i32, st.t, 0.0, 0.0, rec_amt, false, 0.0)
+    }
+}
+
 /// Deplete Skewer's open Weakness segment by enemy Life loss.
 /// Never re-sets `weakness_immune` when depleted (only Skewer applies immunity;
 /// only Heavy Stun or pack death clears it).
@@ -1340,22 +1367,36 @@ pub fn step_utility_casts_session(
         st.activated_mask = st.activated_mask | ACT_SHROUD
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
         // Shroud hits & Blinds targets within 2.5m and Blinds Unique enemies within 8m (`Shroud.txt:72`).
+        let sh_dmg: f64 = std.f64.max(0.0, st.util.shroud_hit_dmg)
+        let sh_pre_phys: f64 = std.f64.max(0.0, st.util.shroud_phys_pre_mit_dmg)
+        let sh_phys_hit: f64 = if st.util.shroud_phys_hit_dmg > 0.0 {
+            std.f64.min(sh_dmg, st.util.shroud_phys_hit_dmg)
+        } else if sh_pre_phys > 0.0 {
+            std.f64.min(sh_dmg, sh_pre_phys)
+        } else {
+            0.0
+        }
         let sh_ev = sebbuild.combat_sim.AilmentEventC {
             kind: sebbuild.combat_sim.AIL_EV_SHROUD_CAST,
             n_hits: 1i32,
             flags: sebbuild.combat_sim.FLAG_SHROUD_HITS | sebbuild.combat_sim.FLAG_SHROUD_BLIND,
             source_skill_id: 0i32,
             t: st.t,
-            total_dmg: std.f64.max(0.0, st.util.shroud_hit_dmg),
+            total_dmg: sh_dmg,
             cold_dmg: 0.0,
             fire_dmg: 0.0,
             light_dmg: 0.0,
-            phys_pre_mit_dmg: 0.0,
+            phys_pre_mit_dmg: sh_pre_phys,
             p_hit_crit: 0.0,
             bleed_chance_override: 0.0,
             ignite_dur_override: 0.0,
         }
         let _ = session.shroud_cast(sh_ev)
+        if sh_pre_phys > 0.0 && cfg.session_cfg.ail_cfg.bleed_chance > 0.0 {
+            let sh_bl_dur: f64 = 8.0 * std.f64.max(0.1, cfg.session_cfg.ail_cfg.bleed_dur_mult)
+                / std.f64.max(0.1, cfg.session_cfg.ail_cfg.bleed_faster_mult)
+            st.bleed_until = std.f64.max(st.bleed_until, st.t + sh_bl_dur)
+        }
         let sh_blind_dur: f64 = if st.util.shroud_blind_dur_s > 0.0 {
             st.util.shroud_blind_dur_s
         } else if cfg.session_cfg.ail_cfg.blind_dur > 0.0 {
@@ -1364,8 +1405,44 @@ pub fn step_utility_casts_session(
             4.0
         }
         st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, st.t + sh_blind_dur)
-        if st.util.shroud_hit_dmg > 0.0 {
-            st.total_direct_dmg = st.total_direct_dmg + st.util.shroud_hit_dmg
+        if sh_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + sh_dmg
+            deplete_weakness(mut st, sh_dmg)
+            // R26 Code 2 #2 (`Shroud.txt:62-65`, `Keywords.txt:710-733`):
+            // Shroud is a player Melee attack hit; Physical (1.5x) and Melee (1.5x) Heavy Stun bonuses multiply.
+            let sh_non_phys: f64 = std.f64.max(0.0, sh_dmg - sh_phys_hit)
+            let sh_hs_gain: f64 = (sh_phys_hit * 1.5 + sh_non_phys) * 1.5
+                * std.f64.max(0.0, st.util.shroud_stun_buildup_mult)
+            if sh_hs_gain > 0.0 {
+                let _ = apply_heavy_stun_buildup(mut st, cfg, st.t, sh_hs_gain)
+            }
+            // R26 Code 2 #1 (`Shroud.txt:449-450`, 1.0.0C): Shroud CAN kill enemies in Clear & Expedition,
+            // and killing with Shroud must NOT reset Shroud's own cooldown.
+            if !is_boss {
+                step_herald_effects_session(
+                    mut st,
+                    cfg,
+                    mut session,
+                    sh_dmg,
+                    sh_dmg,
+                    0.0,
+                    0.0,
+                    1i32,
+                    0.0,
+                    HeraldStepFlags {
+                        can_gain_frenzy: true,
+                        can_inflict_decay: cfg.heralds.has_hoc,
+                        can_trigger_hoa: true,
+                        no_dot: true,
+                        strike_esc_step: 0.0,
+                        strike_count: 0i32,
+                        hit_chance: 1.0,
+                        phys_hit_dmg: sh_phys_hit,
+                        ledger_t: st.t,
+                        suppress_shroud_cd_reset: true,
+                    },
+                )
+            }
         }
         st.util.ambush_pending = true
         if st.util.shroud_has_conceal {
@@ -1387,6 +1464,7 @@ pub fn step_utility_casts_session(
         } else {
             st.util.next_shroud_t = st.t + st.util.shroud_cd_s
         }
+        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.shroud_life_rec_pct_per_sec_cd, st.util.shroud_cd_s)
         return true
     }
 
@@ -1590,7 +1668,9 @@ pub fn step_utility_casts_session(
             let dw_seg: f64 = if st.util.skewer_dual_wield { 2.0 } else { 1.0 }
             st.util.weakness_rem = (wk_pct / 100.0) * dw_seg * current_target_max_hp(st, cfg)
             st.util.weakness_immune = true
-            st.util.next_skewer_t = st.t + std.f64.max(1.0, st.util.skewer_cd_s)
+            let sk_cd_used: f64 = std.f64.max(1.0, st.util.skewer_cd_s)
+            st.util.next_skewer_t = st.t + sk_cd_used
+            apply_second_wind_life_rec(mut st, cfg, mut session, st.util.skewer_life_rec_pct_per_sec_cd, sk_cd_used)
             // R24 MAA 3 #1: Submit Skewer's newly dealt direct damage to incremental Heavy Stun buildup.
             let sk_hs_gain: f64 = if cfg.stun_buildup_per_direct_dmg > 0.0 && sk_hit_tot > 0.0 {
                 sk_hit_tot * cfg.stun_buildup_per_direct_dmg * std.f64.max(0.0, st.util.skewer_stun_buildup_mult)
@@ -1599,6 +1679,20 @@ pub fn step_utility_casts_session(
             }
             if sk_hs_gain > 0.0 {
                 let _ = apply_heavy_stun_buildup(mut st, cfg, t, sk_hs_gain)
+            }
+            // R26 MAA 3 #3: Uul-Netol's Embrace Chaos Armour Break (`supports_1.0.1.json:42440-42500`, `Keywords.txt:1755-1773`).
+            if st.util.skewer_chaos_dmg > 0.0 && st.util.skewer_ab_chaos_pct > 0.0 && cfg.monster_armour > 0.0 {
+                let sk_ab_gain: f64 = st.util.skewer_chaos_dmg
+                    * sk_scale
+                    * (st.util.skewer_ab_chaos_pct / 100.0)
+                    * std.f64.max(0.0, st.util.skewer_ab_mult)
+                if sk_ab_gain > 0.0 {
+                    st.armour_break_acc = st.armour_break_acc + sk_ab_gain
+                    if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
+                        st.armour_break_acc = 0.0
+                        st.armour_broken_until = std.f64.max(st.armour_broken_until, st.t + 15.0)
+                    }
+                }
             }
             return true
         }
@@ -1616,6 +1710,7 @@ pub fn step_utility_casts_session(
         let base_emp: i32 = std.f64.floor(mp_clamped / 10.0).to_i32()
         st.util.empowered_left = base_emp + st.util.ic_extra_empowered
         st.util.next_warcry_t = st.t + st.util.ic_cd_s
+        apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, st.util.ic_cd_s)
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_raging_cry_rage > 0.0 {
             st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.monster_power * st.util.ic_raging_cry_rage)
@@ -1658,6 +1753,13 @@ pub fn step_utility_casts_session(
         let emp_base: i32 = mp_clamped / 10i32
         let wc_emp: i32 = (if emp_base > 1i32 { emp_base } else { 1i32 }) + st.util.warcries[wu].extra_empowered
         st.util.warcries[wu].next_t = st.t + st.util.warcries[wu].cd_s
+        apply_second_wind_life_rec(
+            mut st,
+            cfg,
+            mut session,
+            st.util.warcries[wu].life_rec_pct_per_sec_cd,
+            st.util.warcries[wu].cd_s,
+        )
         if st.util.warcries[wu].intimidate_dur_s > 0.0 {
             st.activated_mask = st.activated_mask | ACT_INTIMIDATE
             st.util.intimidate_until = st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m
@@ -1815,6 +1917,7 @@ pub fn step_utility_casts_session(
                 st.util.bw_next_tick_t = st.t + 0.33
             }
             st.util.next_bw_t = st.t + st.util.bw_cd_s
+            apply_second_wind_life_rec(mut st, cfg, mut session, st.util.bw_life_rec_pct_per_sec_cd, st.util.bw_cd_s)
             st.activated_mask = st.activated_mask | ACT_BATWING_BRUME
             return true
         }

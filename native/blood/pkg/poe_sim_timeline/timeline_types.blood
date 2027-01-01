@@ -352,6 +352,8 @@ pub struct WarcryEntry {
     pub empower_slam_aftershock: bool,
     pub has_slam_skill: bool,
     pub next_t: f64,
+    // R26 Code 2 #5: Second Wind III life recovery (% of max Life per second of cooldown).
+    pub life_rec_pct_per_sec_cd: f64 = 0.0,
 }
 
 pub fn WarcryEntry.empty() -> WarcryEntry {
@@ -376,6 +378,7 @@ pub fn WarcryEntry.empty() -> WarcryEntry {
         empower_slam_aftershock: false,
         has_slam_skill: false,
         next_t: 0.0,
+        life_rec_pct_per_sec_cd: 0.0,
     }
 }
 
@@ -473,6 +476,11 @@ pub struct UtilitySkillState {
     pub shroud_hit_dmg: f64 = 0.0,
     pub shroud_blind_dur_s: f64 = 4.0,
     pub shroud_max_charges: i32 = 1i32,
+    // R26 Code 2 #2, #3, #5: Shroud Heavy Stun (phys/stun mult), Bleeding (pre-mit phys), Second Wind III life recovery.
+    pub shroud_phys_hit_dmg: f64 = 0.0,
+    pub shroud_phys_pre_mit_dmg: f64 = 0.0,
+    pub shroud_stun_buildup_mult: f64 = 1.0,
+    pub shroud_life_rec_pct_per_sec_cd: f64 = 0.0,
 
     pub has_eclipse: bool,
     pub ecl_cast_s: f64,
@@ -491,6 +499,7 @@ pub struct UtilitySkillState {
     pub ic_use_s: f64,
     pub ic_mana: f64,
     pub ic_cd_s: f64,
+    pub ic_life_rec_pct_per_sec_cd: f64 = 0.0,
     pub ic_extra_empowered: i32,
     pub ic_raging_cry_rage: f64,
     pub ic_combust_on_death_pct: f64 = 0.0,
@@ -594,6 +603,7 @@ pub struct UtilitySkillState {
     pub bw_life_cost: f64,
     pub bw_dur_s: f64,
     pub bw_cd_s: f64,
+    pub bw_life_rec_pct_per_sec_cd: f64 = 0.0,
     pub bw_more_ev: f64,
     pub bw_storm_len: i32,
     pub bw_storms: [f64; 4],
@@ -633,6 +643,11 @@ pub struct UtilitySkillState {
     pub skewer_life_leech_elig_override: f64 = -1.0,
     // R24 MAA 3 #1: Optional Heavy Stun buildup multiplier for Skewer utility hits.
     pub skewer_stun_buildup_mult: f64 = 1.0,
+    // R26 Code 2 #5 & MAA 3 #3: Skewer Second Wind III life recovery & Uul-Netol's Embrace Chaos Armour Break.
+    pub skewer_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub skewer_chaos_dmg: f64 = 0.0,
+    pub skewer_ab_chaos_pct: f64 = 0.0,
+    pub skewer_ab_mult: f64 = 1.0,
 
     // Archon of Chayula
     pub has_archon: bool,
@@ -836,6 +851,10 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         shroud_hit_dmg: 0.0,
         shroud_blind_dur_s: 4.0,
         shroud_max_charges: 1i32,
+        shroud_phys_hit_dmg: 0.0,
+        shroud_phys_pre_mit_dmg: 0.0,
+        shroud_stun_buildup_mult: 1.0,
+        shroud_life_rec_pct_per_sec_cd: 0.0,
         has_eclipse: false,
         ecl_cast_s: 0.6,
         ecl_mana: 0.0,
@@ -851,6 +870,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         ic_use_s: 0.8,
         ic_mana: 0.0,
         ic_cd_s: 8.0,
+        ic_life_rec_pct_per_sec_cd: 0.0,
         ic_extra_empowered: 0i32,
         ic_raging_cry_rage: 0.0,
         empowered_left: 0i32,
@@ -930,6 +950,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         bw_life_cost: 0.0,
         bw_dur_s: 12.0,
         bw_cd_s: 4.0,
+        bw_life_rec_pct_per_sec_cd: 0.0,
         bw_more_ev: 0.20,
         bw_storm_len: 0i32,
         bw_storms: [0.0; 4],
@@ -950,6 +971,10 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         weakness_rem: 0.0,
         next_skewer_t: 0.0,
         skewer_stun_buildup_mult: 1.0,
+        skewer_life_rec_pct_per_sec_cd: 0.0,
+        skewer_chaos_dmg: 0.0,
+        skewer_ab_chaos_pct: 0.0,
+        skewer_ab_mult: 1.0,
         has_archon: false,
         archon_dur_mult: 1.0,
         archon_rec_slower: 0.0,
@@ -1336,6 +1361,11 @@ pub struct TimelineConfig {
     // Wave-29B Round-25 parity fields (defaulted for backward compatibility)
     // R25 MAA 3 #2: Dread Longsword "Intimidate enemies in your Presence on kill" (4.0s duration).
     pub intimidate_on_kill: bool = false,
+    // Wave-30B Round-26 parity fields (defaulted for backward compatibility)
+    // R26 Chayula 3 #2 & MAA 3 #2: Harmonic Generator crit Shock mag & Charged Slash more Shock chance.
+    pub shock_chance_more_mult: f64 = 1.0,
+    pub shock_mag_inc: f64 = 0.0,
+    pub shock_mag_crit_inc: f64 = 0.0,
 }
 
 pub struct TimelineState {
@@ -1654,6 +1684,8 @@ pub struct HeraldStepFlags {
     pub hit_chance: f64 = 1.0,
     pub phys_hit_dmg: f64 = 0.0,
     pub ledger_t: f64 = -1.0,
+    // R26 Code 2 #1: Shroud killing an enemy must NOT reset Shroud's own cooldown (`Shroud.txt:449-450`).
+    pub suppress_shroud_cd_reset: bool = false,
 }
 
 @derive(Copy)

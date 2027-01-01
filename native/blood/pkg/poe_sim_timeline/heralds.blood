@@ -793,7 +793,8 @@ pub fn step_herald_effects_session(
     }
 
     // Shroud resets CD on kill when on cooldown and not in Stealth (`Shroud.txt:39`).
-    if st.util.has_shroud && !st.util.ambush_pending {
+    // R26 Code 2 #1 (`Shroud.txt:449-450`, 1.0.0C): Killing an enemy with Shroud itself must NOT reset its cooldown.
+    if !step_flags.suppress_shroud_cd_reset && st.util.has_shroud && !st.util.ambush_pending {
         let sh_max_c: i32 = std.num.max(1i32, st.util.shroud_max_charges)
         if sh_max_c > 1i32 {
             if st.shroud_charges == 0i32 {

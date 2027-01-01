@@ -6634,3 +6634,316 @@ test "w29b r25 #7 dread longsword intimidates nearby enemies for 4s on pack kill
     assert st_ex.packs_killed == 1i32
     assert std.f64.abs(st_ex.util.intimidate_until - 7.5) < 1e-9
 }
+
+test "w30b r26 code2 #1 shroud kills in clear and expedition without resetting own cd" {
+    // Clear: target has 100 HP, Shroud deals 150 dmg -> kills target, stays on cooldown (`Shroud.txt:449-450`).
+    let cfg = make_base_cfg(.Clear, 30.0)
+    cfg.pack_hp = 100.0
+    cfg.clear_target_life = 100.0
+    cfg.intimidate_on_kill = true
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_hit_dmg = 150.0
+    cfg.init_utilities.shroud_atk_time_s = 0.75
+    cfg.init_utilities.shroud_cd_s = 15.0
+    cfg.init_utilities.shroud_max_charges = 1i32
+    let st = TimelineState.new(cfg.clone())
+    st.mob_hp = 100.0
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert st.packs_killed == 1i32
+    assert std.f64.abs(st.mob_hp - 100.0) < 1e-9
+    assert std.f64.abs(st.total_direct_dmg - 150.0) < 1e-9
+    assert std.f64.abs(st.t - 0.75) < 1e-9
+    assert std.f64.abs(st.util.next_shroud_t - 15.75) < 1e-9
+    assert std.f64.abs(st.util.intimidate_until - 4.75) < 1e-9
+    // Still on cooldown at t=5.0 -> cannot recast.
+    st.t = 5.0
+    assert !step_utility_casts_session(mut st, cfg.clone(), mut s)
+
+    // ExpeditionClear: Shroud also kills enemy without resetting own CD.
+    let cfg_ex = make_base_cfg(.ExpeditionClear, 30.0)
+    cfg_ex.pack_hp = 100.0
+    cfg_ex.clear_target_life = 100.0
+    cfg_ex.init_utilities.enabled = true
+    cfg_ex.init_utilities.has_shroud = true
+    cfg_ex.init_utilities.shroud_hit_dmg = 150.0
+    cfg_ex.init_utilities.shroud_atk_time_s = 0.75
+    cfg_ex.init_utilities.shroud_cd_s = 12.0
+    cfg_ex.init_utilities.shroud_max_charges = 1i32
+    let st_ex = TimelineState.new(cfg_ex.clone())
+    st_ex.mob_hp = 100.0
+    let s_ex = sebbuild.combat_sim.CombatSession.new(cfg_ex.session_cfg)
+    assert step_utility_casts_session(mut st_ex, cfg_ex.clone(), mut s_ex)
+    assert st_ex.packs_killed == 1i32
+    assert std.f64.abs(st_ex.util.next_shroud_t - 12.75) < 1e-9
+
+    // Direct guard: suppress_shroud_cd_reset=true prevents CD reset even when ambush_pending=false.
+    let cfg_sup = make_base_cfg(.Clear, 30.0)
+    cfg_sup.pack_hp = 100.0
+    cfg_sup.init_utilities.has_shroud = true
+    cfg_sup.init_utilities.shroud_cd_s = 15.0
+    cfg_sup.init_utilities.shroud_max_charges = 2i32
+    let st_sup = TimelineState.new(cfg_sup.clone())
+    st_sup.t = 2.0
+    st_sup.mob_hp = 100.0
+    st_sup.shroud_charges = 0i32
+    st_sup.shroud_recharge_t = 17.0
+    st_sup.util.next_shroud_t = 17.0
+    st_sup.util.ambush_pending = false
+    let s_sup = sebbuild.combat_sim.CombatSession.new(cfg_sup.session_cfg)
+    let fl_sup = HeraldStepFlags {
+        can_gain_frenzy: false,
+        can_inflict_decay: false,
+        can_trigger_hoa: false,
+        no_dot: true,
+        suppress_shroud_cd_reset: true,
+    }
+    step_herald_effects_session(mut st_sup, cfg_sup.clone(), mut s_sup, 150.0, 150.0, 0.0, 0.0, 1i32, 0.0, fl_sup)
+    assert st_sup.packs_killed == 1i32
+    assert st_sup.shroud_charges == 0i32
+    assert std.f64.abs(st_sup.util.next_shroud_t - 17.0) < 1e-9
+}
+
+test "w30b r26 code2 #2 shroud melee and physical heavy stun buildup" {
+    // 100 pure physical melee -> 100 * 1.5 * 1.5 = 225.0 Heavy Stun buildup (`Keywords.txt:710-733`).
+    let cfg_phys = make_base_cfg(.Boss, 30.0)
+    cfg_phys.heavy_stun_threshold = 2000.0
+    cfg_phys.init_utilities.enabled = true
+    cfg_phys.init_utilities.has_shroud = true
+    cfg_phys.init_utilities.shroud_hit_dmg = 100.0
+    cfg_phys.init_utilities.shroud_phys_hit_dmg = 100.0
+    cfg_phys.init_utilities.shroud_stun_buildup_mult = 1.0
+    let st_phys = TimelineState.new(cfg_phys.clone())
+    let s_phys = sebbuild.combat_sim.CombatSession.new(cfg_phys.session_cfg)
+    assert step_utility_casts_session(mut st_phys, cfg_phys.clone(), mut s_phys)
+    assert std.f64.abs(st_phys.enemy_stun_buildup - 225.0) < 1e-9
+
+    // 100 non-physical melee -> 100 * 1.5 = 150.0 Heavy Stun buildup.
+    let cfg_ele = cfg_phys.clone()
+    cfg_ele.init_utilities.shroud_phys_hit_dmg = 0.0
+    let st_ele = TimelineState.new(cfg_ele.clone())
+    let s_ele = sebbuild.combat_sim.CombatSession.new(cfg_ele.session_cfg)
+    assert step_utility_casts_session(mut st_ele, cfg_ele.clone(), mut s_ele)
+    assert std.f64.abs(st_ele.enemy_stun_buildup - 150.0) < 1e-9
+
+    // 40 phys / 60 non-phys melee -> (40 * 1.5 + 60) * 1.5 = 180.0.
+    let cfg_mix = cfg_phys.clone()
+    cfg_mix.init_utilities.shroud_phys_hit_dmg = 40.0
+    let st_mix = TimelineState.new(cfg_mix.clone())
+    let s_mix = sebbuild.combat_sim.CombatSession.new(cfg_mix.session_cfg)
+    assert step_utility_casts_session(mut st_mix, cfg_mix.clone(), mut s_mix)
+    assert std.f64.abs(st_mix.enemy_stun_buildup - 180.0) < 1e-9
+
+    // Shroud 300% more Stun buildup (4.0x) on 100 phys melee -> 225.0 * 4.0 = 900.0.
+    let cfg_4x = cfg_phys.clone()
+    cfg_4x.init_utilities.shroud_stun_buildup_mult = 4.0
+    let st_4x = TimelineState.new(cfg_4x.clone())
+    let s_4x = sebbuild.combat_sim.CombatSession.new(cfg_4x.session_cfg)
+    assert step_utility_casts_session(mut st_4x, cfg_4x.clone(), mut s_4x)
+    assert std.f64.abs(st_4x.enemy_stun_buildup - 900.0) < 1e-9
+}
+
+test "w30b r26 code2 #3 shroud inflicts bleeding from phys pre-mit dmg" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    cfg.session_cfg.ail_cfg.bleed_chance = 1.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_atk_time_s = 0.75
+    cfg.init_utilities.shroud_hit_dmg = 80.0
+    cfg.init_utilities.shroud_phys_pre_mit_dmg = 100.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.t - 0.75) < 1e-9
+    assert std.f64.abs(st.bleed_until - 8.75) < 1e-9
+    let q0 = s.query(0.75)
+    assert std.f64.abs(q0.ail.bleed_prob - 1.0) < 1e-9
+    assert std.f64.abs(q0.ail.bleed_dps - 30.0) < 1e-9
+    let q_late = s.query(8.74)
+    assert std.f64.abs(q_late.ail.bleed_dps - 30.0) < 1e-9
+    let q_exp = s.query(8.76)
+    assert std.f64.abs(q_exp.ail.bleed_dps) < 1e-9
+
+    // Zero phys_pre_mit_dmg inflicts no Bleed even with shroud_hit_dmg > 0.
+    let cfg0 = cfg.clone()
+    cfg0.init_utilities.shroud_phys_pre_mit_dmg = 0.0
+    let st0 = TimelineState.new(cfg0.clone())
+    let s0 = sebbuild.combat_sim.CombatSession.new(cfg0.session_cfg)
+    assert step_utility_casts_session(mut st0, cfg0.clone(), mut s0)
+    assert st0.bleed_until < 0.0
+    assert std.f64.abs(s0.query(0.75).ail.bleed_dps) < 1e-9
+}
+
+test "w30b r26 code2 #5 second wind iii life recovery on cooldown utility use" {
+    // Shroud: 15s CD * 1%/s * 1000 max Life = 150 Life recovered (500 -> 650).
+    let cfg = make_base_cfg(.Boss, 30.0)
+    cfg.max_life = 1000.0
+    cfg.session_cfg.max_life = 1000.0
+    cfg.session_cfg.life_cfg.pool_max = 1000.0
+    cfg.session_cfg.life_cfg.start_pool = 1000.0
+    cfg.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg.session_cfg.self_life_cfg.start_pool = 1000.0
+    cfg.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_shroud = true
+    cfg.init_utilities.shroud_cd_s = 15.0
+    cfg.init_utilities.shroud_life_rec_pct_per_sec_cd = 1.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    s.spend(0.0, 0.0, 500.0, false)
+    assert std.f64.abs(s.query(0.0).life_cur - 500.0) < 1e-9
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(s.query(st.t).life_cur - 650.0) < 1e-9
+
+    // Clamps cleanly to max_life (900 + 150 -> 1000).
+    let st_cap = TimelineState.new(cfg.clone())
+    let s_cap = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    s_cap.spend(0.0, 0.0, 100.0, false)
+    assert step_utility_casts_session(mut st_cap, cfg.clone(), mut s_cap)
+    assert std.f64.abs(s_cap.query(st_cap.t).life_cur - 1000.0) < 1e-9
+
+    // Skewer: 15s CD * 1%/s * 1000 max Life = 150 Life recovered (500 -> 650).
+    let cfg_sk = make_base_cfg(.Boss, 30.0)
+    cfg_sk.max_life = 1000.0
+    cfg_sk.session_cfg.max_life = 1000.0
+    cfg_sk.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_sk.session_cfg.life_cfg.start_pool = 1000.0
+    cfg_sk.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_sk.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg_sk.session_cfg.self_life_cfg.start_pool = 1000.0
+    cfg_sk.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg_sk.init_utilities.enabled = true
+    cfg_sk.init_utilities.has_skewer = true
+    cfg_sk.init_utilities.skewer_cd_s = 15.0
+    cfg_sk.init_utilities.skewer_life_rec_pct_per_sec_cd = 1.0
+    let st_sk = TimelineState.new(cfg_sk.clone())
+    let s_sk = sebbuild.combat_sim.CombatSession.new(cfg_sk.session_cfg)
+    s_sk.spend(0.0, 0.0, 500.0, false)
+    assert step_utility_casts_session(mut st_sk, cfg_sk.clone(), mut s_sk)
+    assert std.f64.abs(s_sk.query(st_sk.t).life_cur - 650.0) < 1e-9
+
+    // Infernal Cry: 10s CD * 1%/s * 1000 max Life = 100 Life recovered (500 -> 600).
+    let cfg_ic = make_base_cfg(.Boss, 30.0)
+    cfg_ic.max_life = 1000.0
+    cfg_ic.session_cfg.max_life = 1000.0
+    cfg_ic.session_cfg.life_cfg.pool_max = 1000.0
+    cfg_ic.session_cfg.life_cfg.start_pool = 1000.0
+    cfg_ic.session_cfg.life_cfg.flat_regen_s = 0.0
+    cfg_ic.session_cfg.self_life_cfg.pool_max = 1000.0
+    cfg_ic.session_cfg.self_life_cfg.start_pool = 1000.0
+    cfg_ic.session_cfg.self_life_cfg.flat_regen_s = 0.0
+    cfg_ic.init_utilities.enabled = true
+    cfg_ic.init_utilities.has_infernal_cry = true
+    cfg_ic.init_utilities.ic_cd_s = 10.0
+    cfg_ic.init_utilities.ic_life_rec_pct_per_sec_cd = 1.0
+    let st_ic = TimelineState.new(cfg_ic.clone())
+    let s_ic = sebbuild.combat_sim.CombatSession.new(cfg_ic.session_cfg)
+    s_ic.spend(0.0, 0.0, 500.0, false)
+    assert step_utility_casts_session(mut st_ic, cfg_ic.clone(), mut s_ic)
+    assert std.f64.abs(s_ic.query(st_ic.t).life_cur - 600.0) < 1e-9
+}
+
+test "w30b r26 maa3 #3 skewer uul-netols embrace chaos armour break" {
+    // Partial break: 4000 chaos * 5% = 200 armour break out of 1000.
+    let cfg = make_base_cfg(.Boss, 30.0)
+    cfg.monster_armour = 1000.0
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_skewer = true
+    cfg.init_utilities.skewer_dmg = 4000.0
+    cfg.init_utilities.skewer_chaos_dmg = 4000.0
+    cfg.init_utilities.skewer_ab_chaos_pct = 5.0
+    let st = TimelineState.new(cfg.clone())
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert std.f64.abs(st.armour_break_acc - 200.0) < 1e-9
+    assert st.armour_broken_until < 0.0
+
+    // With 1.7x Armour Break mult: 4000 * 5% * 1.7 = 340.0.
+    let cfg_m = cfg.clone()
+    cfg_m.init_utilities.skewer_ab_mult = 1.7
+    let st_m = TimelineState.new(cfg_m.clone())
+    let s_m = sebbuild.combat_sim.CombatSession.new(cfg_m.session_cfg)
+    assert step_utility_casts_session(mut st_m, cfg_m.clone(), mut s_m)
+    assert std.f64.abs(st_m.armour_break_acc - 340.0) < 1e-9
+
+    // Full break: 20000 chaos * 5% = 1000 >= 1000 -> Fully Broken for 15.0s (`Keywords.txt:1764`).
+    let cfg_f = cfg.clone()
+    cfg_f.init_utilities.skewer_dmg = 20000.0
+    cfg_f.init_utilities.skewer_chaos_dmg = 20000.0
+    let st_f = TimelineState.new(cfg_f.clone())
+    let s_f = sebbuild.combat_sim.CombatSession.new(cfg_f.session_cfg)
+    assert step_utility_casts_session(mut st_f, cfg_f.clone(), mut s_f)
+    assert std.f64.abs(st_f.armour_break_acc) < 1e-9
+    assert std.f64.abs(st_f.armour_broken_until - (st_f.t + 15.0)) < 1e-9
+}
+
+@derive(Copy)
+struct R26ShockCtx {
+    light_dmg: f64,
+    crit_chance: f64,
+}
+
+priv fn r26_shock_hit(ctx: R26ShockCtx, st: TimelineState, t: f64, is_ambush: bool) -> HitEvalOutput {
+    let _ = t
+    let _ = is_ambush
+    let h = HitEvalOutput.simple_phys(0.5, 0.0, 0.0)
+    let scaled: f64 = ctx.light_dmg * (1.0 + st.active_shock_val)
+    h.post_phys = 0.0
+    h.post_light = scaled
+    h.crit_chance = ctx.crit_chance
+    h.hit_chance = 1.0
+    h.attack_time_s = 0.5
+    h.eff_shock_val = 0.20
+    h.flags = h.flags | HIT_FLAG_CAN_ELE_AIL | HIT_FLAG_CAN_SHOCK
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_SHOCK
+    h
+}
+
+test "w30b r26 chayula3 #2 harmonic generator crit shock mag and charged slash shock chance more mult" {
+    // 1. Harmonic Generator (node 40480): +40% Shock magnitude on crits (0.20 -> 0.28 at 100% crit).
+    // Hit 1 at t=0.0 sees 0.0 shock (deals 1000.0); hit 2 at t=0.5 sees active_shock_val (deals 1000*(1+sv)).
+    // Over 1.0s (2 hits): direct_dps = 1000 + 1000*(1+sv) = 2000 + 1000*sv.
+    let cfg_base = make_base_cfg(.Boss, 1.0)
+    cfg_base.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_base.session_cfg.ail_cfg.shock_val = 0.20
+    let ctx_base = R26ShockCtx { light_dmg: 1000.0, crit_chance: 1.0 }
+    let rep_base = simulate_timeline_with_ctx(cfg_base, ctx_base, r26_shock_hit)
+    assert rep_base.shock_uptime > 0.5
+    assert std.f64.abs(rep_base.direct_dps - 2200.0) < 1e-6
+
+    let cfg_hg = make_base_cfg(.Boss, 1.0)
+    cfg_hg.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_hg.session_cfg.ail_cfg.shock_val = 0.20
+    cfg_hg.shock_mag_crit_inc = 40.0
+    let ctx_hg = R26ShockCtx { light_dmg: 1000.0, crit_chance: 1.0 }
+    let rep_hg = simulate_timeline_with_ctx(cfg_hg, ctx_hg, r26_shock_hit)
+    assert std.f64.abs(rep_hg.direct_dps - 2280.0) < 1e-6
+
+    // 50% crit with +50% global shock_mag_inc and +40% crit shock_mag_crit_inc -> 0.5*0.30 + 0.5*0.38 = 0.34.
+    let cfg_mix = make_base_cfg(.Boss, 1.0)
+    cfg_mix.session_cfg.ail_cfg.ailment_threshold = 100.0
+    cfg_mix.session_cfg.ail_cfg.shock_val = 0.20
+    cfg_mix.shock_mag_inc = 50.0
+    cfg_mix.shock_mag_crit_inc = 40.0
+    let ctx_mix = R26ShockCtx { light_dmg: 1000.0, crit_chance: 0.5 }
+    let rep_mix = simulate_timeline_with_ctx(cfg_mix, ctx_mix, r26_shock_hit)
+    assert std.f64.abs(rep_mix.direct_dps - 2340.0) < 1e-6
+
+    // 2. Charged Slash shock_chance_more_mult (4.25x) increases shock uptime on sub-threshold hits.
+    let cfg_s1 = make_base_cfg(.Boss, 2.0)
+    cfg_s1.session_cfg.ail_cfg.ailment_threshold = 10000.0
+    cfg_s1.session_cfg.ail_cfg.shock_val = 0.20
+    cfg_s1.shock_chance_more_mult = 1.0
+    let ctx_s1 = R26ShockCtx { light_dmg: 500.0, crit_chance: 0.0 }
+    let rep_s1 = simulate_timeline_with_ctx(cfg_s1, ctx_s1, r26_shock_hit)
+
+    let cfg_s4 = make_base_cfg(.Boss, 2.0)
+    cfg_s4.session_cfg.ail_cfg.ailment_threshold = 10000.0
+    cfg_s4.session_cfg.ail_cfg.shock_val = 0.20
+    cfg_s4.shock_chance_more_mult = 4.25
+    let ctx_s4 = R26ShockCtx { light_dmg: 500.0, crit_chance: 0.0 }
+    let rep_s4 = simulate_timeline_with_ctx(cfg_s4, ctx_s4, r26_shock_hit)
+    assert rep_s4.shock_uptime > rep_s1.shock_uptime * 2.0
+}
