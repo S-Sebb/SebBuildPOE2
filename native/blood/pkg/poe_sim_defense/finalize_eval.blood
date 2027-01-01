@@ -439,7 +439,11 @@ pub fn compute_stage_objective_full(
             + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
             - deficit_wt * deficit_fc.to_f64()
     } else {
+        // Early and Mid have no hard comfort gate. They still aim for the
+        // same count, at a price damage and defences can outbid.
+        let missing: i32 = std.num.max(0i32, MIN_FUN_CRITERIA_MET - ex.fun_criteria_met)
         0.015 * ex.fun_criteria_met.to_f64() + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
+            - 0.04 * missing.to_f64()
     }
     compute_unified_endgame_objective(boss_dps, clear_dps, exp_dps, hr, pen)
         + defense_shape(stage, ex, ehp_term, 0.16)
