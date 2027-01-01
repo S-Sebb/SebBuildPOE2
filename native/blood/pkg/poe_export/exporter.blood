@@ -2122,21 +2122,6 @@ fn linked_attack_notes(st: sebbuild.poe_types.BuildState, locale: sebbuild.poe_t
     std.text.join(notes, if zh { "。" } else { ". " })
 }
 
-// Only recommend ordinary recovery flasks with a known base. Unique flasks
-// can replace recovery (resolve_stats.blood:2426-2429). A placeholder in
-// the inventory guide is not evidence that a flask is equipped.
-fn low_life_action(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
-    for it in st.items {
-        if it.slot != .LifeFlask1 || it.rarity == .Unique { continue }
-        if sebbuild.poe_sim_stats.life_flask_base(it.base_name) is .Some(base) {
-            if base.amount > 0.0 && base.max_charges >= base.charges_per_use {
-                return if zh { "低血時脫離戰鬥，有充能就喝生命藥劑" } else { "At low Life, disengage and use your Life Flask if charged" }
-            }
-        }
-    }
-    if zh { "低血時停止攻擊並撤離" } else { "At low Life, stop attacking and move out of danger" }
-}
-
 fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, blood_magic: bool) -> str {
     let notes = Vec.new<str>()
     let active = Vec.new<sebbuild.poe_types.EquippedSkill>()
@@ -2178,12 +2163,10 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
     } else if boss_set > 0u8 && st.primary_boss_skill == "Worldcutter" {
         notes.push(if zh { "打王傷害假設每次持續引導至第 3 階段再放開，中斷會降低傷害" } else { "Boss DPS assumes uninterrupted channels. Release at stage 3 each time" })
     }
-    let life_boss = blood_magic
     let berserk = false
     let explained_rage = false
     for eq in active {
         if (eq.weapon_sets_mask & boss_set) == 0u8 { continue }
-        if eq.name == st.primary_boss_skill && (skill_has_support_norm(eq, "lifetap") || skill_has_support_norm(eq, "atalui's bloodletting")) { life_boss = true }
         if eq.name == "Berserk" { berserk = true }
     }
     for it in st.items {
@@ -2202,30 +2185,12 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
                     notes.push(if zh { "轉為生命消耗的部分直接扣血，禁語再依實付魔力的 ${pct}% 造成物理自傷。連攻時留意兩種資源" } else { "Pay any converted portion of skill costs in Life. Scold's Bridle deals physical damage equal to ${pct}% of the Mana actually paid. Watch both pools during sustained attacks" })
                 }
             }
-        } else if it.name == "Blood of the Warrior" {
-            // https://poe2db.tw/us/Blood_of_the_Warrior
-            notes.push(if zh { "戰士之血使生命藥劑回復量減少 90%，預期受傷前使用以獲得生命補償" } else { "Blood of the Warrior recovers 90% less Life. Use it before incoming damage for recoup during the effect" })
+        } else if !blood_magic && it.slot == .ManaFlask1 && it.name == "Lavianga's Spirits" {
+            // Laviangas_Spirits.txt:59-63. Passive recovery needs no input.
+            notes.push(if zh { "魔力藥劑持續生效，無須手動使用" } else { "Your mana flask applies continuously without manual use" })
         } else if it.name == "Blood Price" && blood_magic {
             // Blood_Price.txt:77,290-295 and Keywords.txt:2046-49.
             notes.push(if zh { "血之代價的祭血術將技能魔力消耗轉為生命消耗，補球與攻擊前都要留足生命" } else { "Blood Price grants Blood Magic. Leave enough Life to pay for both the refill and the attack" })
-        }
-    }
-    // Keywords.txt:1480-1496. The equipped flask contributes to modeled recovery.
-    if !blood_magic {
-        for it in st.items {
-            if it.slot == .ManaFlask1 {
-                if it.name == "Lavianga's Spirits" {
-                    notes.push(if zh { "魔力藥劑持續生效，無須手動使用" } else { "Your mana flask applies continuously without manual use" })
-                } else if st.primary_clear_skill == "Dagger Stab" {
-                    // Dagger_Stab.txt:59-89. Do not prescribe a flask for a free attack.
-                    notes.push(if zh { "匕首刺擊不耗魔，其他技能耗魔時才按需喝魔力藥劑" } else { "Dagger Stab costs no Mana. Save the mana flask for skills that consume Mana" })
-                } else if life_boss {
-                    notes.push(if zh { "僅在其他技能耗魔時按需喝魔力藥劑" } else { "Save the mana flask for skills that consume Mana" })
-                } else {
-                    notes.push(if zh { "留意藥劑充能，打王約剩四成魔力、清怪約剩三分之二時喝魔力藥劑" } else { "Watch charges. Use your mana flask near 40% mana on bosses and two thirds while clearing" })
-                }
-                break
-            }
         }
     }
     for eq in active {
@@ -3085,8 +3050,6 @@ fn state_derived_description_with_items_and_tree(
             cautions.push(if is_zh { "深淵之喚使高盛怒時更危險，避開物理重擊" } else { "With Abyssus, dodge heavy physical hits at high Rage" })
         } else if it.name == "Blood Price" {
             cautions.push(if is_zh { "血之代價使技能耗血，留足生命補球和攻擊" } else { "Blood Price makes skills cost Life. Keep enough for refills and attacks" })
-        } else if it.name == "Blood of the Warrior" {
-            cautions.push(if is_zh { "戰士之血需在受傷前使用" } else { "Use Blood of the Warrior before incoming damage" })
         }
     }
     if scold || redirected {
@@ -3095,7 +3058,9 @@ fn state_derived_description_with_items_and_tree(
         } else if scold {
             if is_zh { "耗魔會自傷" } else { "Spending Mana hurts you" }
         } else if is_zh { "生命偷取改回復能量護盾" } else { "Life Leech restores ES instead of Life" }
-        let action = low_life_action(st, is_zh)
+        let action = if scold {
+            if is_zh { "低血時撤離，避免使用耗魔技能" } else { "At low Life, disengage and avoid Mana costs" }
+        } else if is_zh { "低血時停止攻擊並撤離" } else { "At low Life, stop attacking and disengage" }
         cautions.push(if is_zh { "${risk}。${action}" } else { "${risk}. ${action}" })
     }
     if has_eviscerate {
@@ -7794,7 +7759,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
 
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
-    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact, paid skill costs and full flask charges at the start. Est EHP is the optimizer estimate. Check PoB Calcs for the selected weapon set's actual EHP. Missed hits, movement and interrupted channels reduce damage.")
+    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact and paid skill costs. Est EHP is the optimizer estimate. Check PoB Calcs for the selected weapon set's actual EHP. Missed hits, movement and interrupted channels reduce damage.")
 
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]
