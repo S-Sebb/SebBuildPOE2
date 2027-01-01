@@ -2047,6 +2047,128 @@ priv fn try_body_base_ehp_upgrade_with_travel(
     }
 }
 
+priv fn repair_primary_mana(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, i32, u64) {
+    let cur_st = clone_build_state(in_st)
+    let cur_res = clone_sim_result(in_res)
+    let passes_changed = 0i32
+    let evals = 0u64
+    // Mana OOM repair: when boss or clear timeline still has OOM events, try swapping a
+    // support on the offending primary skill to a legal cost-reduction support (Efficiency II /
+    // Efficiency I / Lifetap from Priority-1 supports_1.0.1.json).
+    if cur_res.boss_oom_events > 0i32 || cur_res.clear_oom_events > 0i32 {
+        let cost_sups: [str; 3] = ["Efficiency II", "Efficiency I", "Lifetap"]
+        let max_sups_u64 = if stage.max_links > 1i32 { (stage.max_links - 1i32).to_u64() } else { 0u64 }
+        for _round in 0i32..2i32 {
+            let cur_oom = cur_res.boss_oom_events + cur_res.clear_oom_events
+            if cur_oom <= 0i32 { break }
+            let want_boss = cur_res.boss_oom_events > 0i32
+            let want_clear = cur_res.clear_oom_events > 0i32
+            let best_st = clone_build_state(cur_st)
+            let best_res = clone_sim_result(cur_res)
+            let improved = false
+            for ski in 0u64..cur_st.skills.len() {
+                let sk = cur_st.skills[ski]
+                if !sk.enabled { continue }
+                let sk_k = sebbuild.poe_types.norm_key(sk.name)
+                let match_boss = want_boss && sk_k == sebbuild.poe_types.norm_key(cur_st.primary_boss_skill)
+                let match_clear = want_clear && sk_k == sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
+                if !match_boss && !match_clear { continue }
+                let host_id = match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, sk) {
+                    .Some(hid) => hid,
+                    .None => continue,
+                }
+                for csn in cost_sups {
+                    let (cand_sup_id, tier_ok) = match sebbuild.poe_gems.get_support_by_name(world.gems, csn) {
+                        .Some(sup_id) => {
+                            let sdef = world.gems.supports[sup_id.to_u64()]
+                            let ok = sdef.obtainable_in_101
+                                && sdef.req_level.to_i32() <= stage.char_lv
+                                && (stage.max_support_tier <= 0i32 || sdef.tier.to_i32() <= stage.max_support_tier)
+                                && (!sdef.is_lineage || stage.allow_lineage)
+                            (sup_id, ok)
+                        },
+                        .None => (0u16, false),
+                    }
+                    if !tier_ok { continue }
+                    let already = for exs in sk.supports.view_of() {
+                        if sebbuild.poe_types.norm_key(exs) == sebbuild.poe_types.norm_key(csn) { break true }
+                    } else {
+                        false
+                    }
+                    if already { continue }
+                    let n_try = if sk.supports.len() < max_sups_u64 { sk.supports.len() + 1u64 } else { sk.supports.len() }
+                    for slot_i in 0u64..n_try {
+                        let cand_sup_ids = Vec.with_capacity<u16>(n_try)
+                        let all_resolved = true
+                        for p in 0u64..sk.supports.len() {
+                            if p == slot_i {
+                                cand_sup_ids.push(cand_sup_id)
+                            } else {
+                                match sebbuild.poe_gems.get_support_by_name(world.gems, sk.supports[p]) {
+                                    .Some(oid) => cand_sup_ids.push(oid),
+                                    .None => { all_resolved = false },
+                                }
+                            }
+                        }
+                        if slot_i >= sk.supports.len() {
+                            cand_sup_ids.push(cand_sup_id)
+                        }
+                        if !all_resolved || !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
+                            continue
+                        }
+                        let cand = clone_build_state(cur_st)
+                        if slot_i < cand.skills[ski].supports.len() {
+                            cand.skills[ski].supports[slot_i] = csn.clone()
+                        } else {
+                            cand.skills[ski].supports.push(csn.clone())
+                        }
+                        cand.skills[ski].support_ids = cand_sup_ids
+                        let r = eval_state(world, spec, stage, cand)
+                        evals = evals + 1u64
+                        let r_oom = r.boss_oom_events + r.clear_oom_events
+                        let b_oom = best_res.boss_oom_events + best_res.clear_oom_events
+                        let better = if r.legal && !best_res.legal {
+                            true
+                        } else if !r.legal && best_res.legal {
+                            false
+                        } else if r.legal && best_res.legal {
+                            r.objective > best_res.objective + 1e-7
+                        } else if r_oom < b_oom && r.legality_errors.len() <= best_res.legality_errors.len() {
+                            true
+                        } else if r_oom == b_oom && r.legality_errors.len() < best_res.legality_errors.len() {
+                            true
+                        } else if r_oom == b_oom && r.legality_errors.len() == best_res.legality_errors.len() && r_oom < cur_oom {
+                            r.objective > best_res.objective + 1e-7
+                        } else {
+                            false
+                        }
+                        if better {
+                            best_st = cand
+                            best_res = r
+                            improved = true
+                        }
+                    }
+                }
+            }
+            if improved {
+                cur_st = best_st
+                cur_res = best_res
+                passes_changed = passes_changed + 1i32
+            } else {
+                break
+            }
+        }
+    }
+
+    (cur_st, cur_res, passes_changed, evals)
+}
+
 fn run_final_repairs_phase(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -2722,113 +2844,11 @@ fn run_final_repairs_phase(
         }
     }
 
-    // 5f. Mana OOM repair: when boss or clear timeline still has OOM events, try swapping a
-    // support on the offending primary skill to a legal cost-reduction support (Efficiency II /
-    // Efficiency I / Lifetap from Priority-1 supports_1.0.1.json).
-    if cur_res.boss_oom_events > 0i32 || cur_res.clear_oom_events > 0i32 {
-        let cost_sups: [str; 3] = ["Efficiency II", "Efficiency I", "Lifetap"]
-        let max_sups_u64 = if stage.max_links > 1i32 { (stage.max_links - 1i32).to_u64() } else { 0u64 }
-        for _round in 0i32..2i32 {
-            let cur_oom = cur_res.boss_oom_events + cur_res.clear_oom_events
-            if cur_oom <= 0i32 { break }
-            let want_boss = cur_res.boss_oom_events > 0i32
-            let want_clear = cur_res.clear_oom_events > 0i32
-            let best_st = clone_build_state(cur_st)
-            let best_res = clone_sim_result(cur_res)
-            let improved = false
-            for ski in 0u64..cur_st.skills.len() {
-                let sk = cur_st.skills[ski]
-                if !sk.enabled { continue }
-                let sk_k = sebbuild.poe_types.norm_key(sk.name)
-                let match_boss = want_boss && sk_k == sebbuild.poe_types.norm_key(cur_st.primary_boss_skill)
-                let match_clear = want_clear && sk_k == sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
-                if !match_boss && !match_clear { continue }
-                let host_id = match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, sk) {
-                    .Some(hid) => hid,
-                    .None => continue,
-                }
-                for csn in cost_sups {
-                    let (cand_sup_id, tier_ok) = match sebbuild.poe_gems.get_support_by_name(world.gems, csn) {
-                        .Some(sup_id) => {
-                            let sdef = world.gems.supports[sup_id.to_u64()]
-                            let ok = sdef.obtainable_in_101
-                                && sdef.req_level.to_i32() <= stage.char_lv
-                                && (stage.max_support_tier <= 0i32 || sdef.tier.to_i32() <= stage.max_support_tier)
-                                && (!sdef.is_lineage || stage.allow_lineage)
-                            (sup_id, ok)
-                        },
-                        .None => (0u16, false),
-                    }
-                    if !tier_ok { continue }
-                    let already = for exs in sk.supports.view_of() {
-                        if sebbuild.poe_types.norm_key(exs) == sebbuild.poe_types.norm_key(csn) { break true }
-                    } else {
-                        false
-                    }
-                    if already { continue }
-                    let n_try = if sk.supports.len() < max_sups_u64 { sk.supports.len() + 1u64 } else { sk.supports.len() }
-                    for slot_i in 0u64..n_try {
-                        let cand_sup_ids = Vec.with_capacity<u16>(n_try)
-                        let all_resolved = true
-                        for p in 0u64..sk.supports.len() {
-                            if p == slot_i {
-                                cand_sup_ids.push(cand_sup_id)
-                            } else {
-                                match sebbuild.poe_gems.get_support_by_name(world.gems, sk.supports[p]) {
-                                    .Some(oid) => cand_sup_ids.push(oid),
-                                    .None => { all_resolved = false },
-                                }
-                            }
-                        }
-                        if slot_i >= sk.supports.len() {
-                            cand_sup_ids.push(cand_sup_id)
-                        }
-                        if !all_resolved || !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
-                            continue
-                        }
-                        let cand = clone_build_state(cur_st)
-                        if slot_i < cand.skills[ski].supports.len() {
-                            cand.skills[ski].supports[slot_i] = csn.clone()
-                        } else {
-                            cand.skills[ski].supports.push(csn.clone())
-                        }
-                        cand.skills[ski].support_ids = cand_sup_ids
-                        let r = eval_state(world, spec, stage, cand)
-                        evals = evals + 1u64
-                        let r_oom = r.boss_oom_events + r.clear_oom_events
-                        let b_oom = best_res.boss_oom_events + best_res.clear_oom_events
-                        let better = if r.legal && !best_res.legal {
-                            true
-                        } else if !r.legal && best_res.legal {
-                            false
-                        } else if r.legal && best_res.legal {
-                            r.objective > best_res.objective + 1e-7
-                        } else if r_oom < b_oom && r.legality_errors.len() <= best_res.legality_errors.len() {
-                            true
-                        } else if r_oom == b_oom && r.legality_errors.len() < best_res.legality_errors.len() {
-                            true
-                        } else if r_oom == b_oom && r.legality_errors.len() == best_res.legality_errors.len() && r_oom < cur_oom {
-                            r.objective > best_res.objective + 1e-7
-                        } else {
-                            false
-                        }
-                        if better {
-                            best_st = cand
-                            best_res = r
-                            improved = true
-                        }
-                    }
-                }
-            }
-            if improved {
-                cur_st = best_st
-                cur_res = best_res
-                passes_changed = passes_changed + 1i32
-            } else {
-                break
-            }
-        }
-    }
+    let (mana_st, mana_res, mana_changes, mana_evals) = repair_primary_mana(world, spec, stage, cur_st, cur_res)
+    cur_st = mana_st
+    cur_res = mana_res
+    passes_changed = passes_changed + mana_changes
+    evals = evals + mana_evals
 
     // 5g. Self-drain / ES-drain sustain repair: when Boss/Clear/Expedition fails self_drain_ok
     // (e.g., Soul Tether 5% max ES/s drain outgrowing excess life leech, or a self-draining unique),
@@ -10678,6 +10698,15 @@ pub fn optimize_stage_with_meta(
             cur_res = iir_pre_res
         }
     }
+    if !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
+        let (up_st, up_res, up_evals) = polish_endgame_loadout(
+            world, bundle, spec, stage, cfg, prev_opt, arch, cur_st, cur_res, t0, deadline_ms,
+        )
+        cur_st = up_st
+        cur_res = up_res
+        total_evals = total_evals + up_evals
+        opt_discrete_evals = opt_discrete_evals + up_evals
+    }
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take_pre_p7 = match (best_legal_st.clone(), best_legal_res.clone()) {
             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
@@ -11638,4 +11667,130 @@ pub fn optimize_stage_par(
     opts: OptimizeOptions,
 ) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     optimize_stage(world, spec, stage, prev_state, opts)
+}
+
+// Probe complete loadouts before certification. A stronger weapon can lose a
+// defensive implicit, require different travel attributes or increase mana use.
+// Never publish an intermediate state which has not passed all stage gates.
+priv fn polish_endgame_loadout(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    arch: str,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    t0: std.time.Timer,
+    deadline_ms: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Clock } {
+    let best = clone_build_state(in_st)
+    let best_r = clone_sim_result(in_res)
+    let ev = 0u64
+    let limit = timer_elapsed_ms(t0) + 6000u64
+    let dl = if limit < deadline_ms { limit } else { deadline_ms }
+    let prev: Option<sebbuild.poe_types.BuildState> = match prev_opt {
+        .Some(pr) => .Some(pr.state.clone()),
+        .None => .None,
+    }
+    let ci = is_ci_active(in_st)
+    let bases = Vec.new<str>()
+    if sebbuild.poe_opt_repairs.get_item_clone(in_st.items.view_of(), .Weapon1) is .Some(w) {
+        bases.push(w.base_name.clone())
+        for b in sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage) {
+            if bases.len() >= 9u64 { break }
+            if b.base_name != w.base_name { bases.push(b.base_name.clone()) }
+        }
+    }
+    let ehp_trials = 0i32
+    for base in bases {
+        if remaining_stage_s(t0, dl) < 0.5 { break }
+        for phys in [true, false] {
+            let .Some(w) = synth_weapon_profile(world.items, stage, .Weapon1, base, [], ci, phys) else { continue }
+            let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+            items.push(w)
+            sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+                mut items, world.items, world.catalog, world.economy, stage,
+                sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+                    archetype: arch.clone(), rune_profile: if phys { "crit_focus" } else { "balanced" },
+                    weapon_style: "phys_crit", ci_es_mode: ci, es_hybrid_mode: arch == "ev_es",
+                    fill_all_unique_sockets: false,
+                },
+            )
+            let trial = sebbuild.poe_opt_repairs.with_item_replaced(in_st, .Weapon1, items[0u64])
+            let (rv, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, trial)
+            let st = restore_asc_choices(trial, rv)
+            let r = eval_state(world, spec, stage, st)
+            ev = ev + 1u64
+            if min_attr_margin_for_state(world, spec, stage, st) < 1i32 {
+                if replan_travel_for_state(world, bundle.csr, spec, stage, cfg, prev, st) is .Some((replanned, snap)) {
+                    let (gs, gd, gi) = min_ws_attrs_from_snap(snap)
+                    let attrs = Vec.new<(u8, i32, i32, i32)>()
+                    for ws in snap.ws_stats {
+                        attrs.push((ws.weapon_set, ws.str_val.to_i32(), ws.dex_val.to_i32(), ws.int_val.to_i32()))
+                    }
+                    let (fit, _) = sebbuild.poe_opt_travel_gems.fit_gems_to_ws_attrs(
+                        world.gems, replanned, gs, gd, gi, 1i32, attrs.view_of(),
+                    )
+                    st = restore_asc_choices(replanned, fit)
+                    r = eval_state(world, spec, stage, st)
+                    ev = ev + 2u64
+                }
+            }
+            if r.boss_oom_events > 0i32 || r.clear_oom_events > 0i32 {
+                let (ms, mr, _, me) = repair_primary_mana(world, spec, stage, st, r)
+                st = ms
+                r = mr
+                ev = ev + me
+            }
+            if !stage.meets_ehp_floor(r.sim_ehp_min) && ehp_trials < 2i32
+                && r.boss_dps > best_r.boss_dps && remaining_stage_s(t0, dl) > 1.5
+            {
+                ehp_trials = ehp_trials + 1i32
+                let (hs, hr, _, he) = run_ehp_floor_recovery_pass(world, bundle, spec, stage, cfg, prev_opt, st, r)
+                st = hs
+                r = hr
+                ev = ev + he
+            }
+            if r.legal && stage_gates_met(st, r, stage) && stage_budget_ok(world.economy, st, stage)
+                && !respec_exceeded_with_csr(prev_opt, stage, st, bundle.csr)
+                && best_legal_should_take_with_margin(world, spec, stage, st, r, best, best_r, 1e-7)
+            {
+                best = st
+                best_r = r
+            }
+        }
+    }
+
+    // Revisit the two primaries at the new stage cap, including affordable
+    // intermediate levels when the highest level cannot sustain its cost.
+    for i in 0u64..best.skills.len() {
+        let eq = best.skills[i].clone()
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
+            || (eq.name != best.primary_boss_skill && eq.name != best.primary_clear_skill)
+        { continue }
+        let .Some(cap) = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage_by_name(
+            world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
+        ) else { continue }
+        let lv = cap
+        while lv >= eq.gem_lv && remaining_stage_s(t0, dl) > 0.1 {
+            let st = clone_build_state(best)
+            st.skills[i].gem_lv = lv
+            if eq.quality < 20i32 { st.skills[i].quality = 20i32 }
+            let r = eval_state(world, spec, stage, st)
+            ev = ev + 1u64
+            let (ms, mr, _, me) = repair_primary_mana(world, spec, stage, st, r)
+            ev = ev + me
+            if mr.legal && stage_gates_met(ms, mr, stage) && stage_budget_ok(world.economy, ms, stage)
+                && best_legal_should_take_with_margin(world, spec, stage, ms, mr, best, best_r, 1e-7)
+            {
+                best = ms
+                best_r = mr
+            }
+            lv = lv - 1i32
+        }
+    }
+    (best, best_r, ev)
 }

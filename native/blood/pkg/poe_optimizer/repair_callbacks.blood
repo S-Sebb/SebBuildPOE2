@@ -245,6 +245,8 @@ priv fn build_affix_cand_raw(
     let ops = sebbuild.poe_items.parse_mod_line(text, is_weap, is_arm)
 
     let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+    let entry = zero_gear_entry()
+    let local_rank = 0.0
     let flat_ar = 0.0
     let flat_ev = 0.0
     let flat_es = 0.0
@@ -281,19 +283,24 @@ priv fn build_affix_cand_raw(
                 score = score + (if mode_code == 1i32 { op.val * mult } else { op.val * 0.6 })
             } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_BLOCK_PCT && op.val > 0.0 {
                 score = score + (if mode_code == 1i32 { op.val * 100.0 } else { op.val * 5.0 })
-            } else if mode_code == 3i32 && op.val > 0.0 {
+            } else if (mode_code == 3i32 || mode_code == 4i32) && op.val > 0.0 {
                 if op.stat_id == sebbuild.poe_items.LOCAL_STAT_PHYS_PCT {
-                    score = score + op.val * 8.0
+                    local_rank = local_rank + op.val * 8.0
+                    entry.inc_phys = entry.inc_phys + op.val
                 } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_PHYS_MIN
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_PHYS_MAX
                 {
-                    score = score + op.val * 12.0
+                    local_rank = local_rank + op.val * 12.0
+                    entry.flat_phys_avg = entry.flat_phys_avg + op.val * 0.5
                 } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_APS_PCT {
-                    score = score + op.val * 35.0
+                    local_rank = local_rank + op.val * 35.0
+                    entry.inc_as = entry.inc_as + op.val
                 } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_CRIT_FLAT {
-                    score = score + op.val * 80.0
+                    local_rank = local_rank + op.val * 80.0
+                    entry.flat_crit = entry.flat_crit + op.val
                 } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_CRIT_PCT {
-                    score = score + op.val * 10.0
+                    local_rank = local_rank + op.val * 10.0
+                    entry.crit_pct = entry.crit_pct + op.val
                 } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_FIRE_MIN
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_FIRE_MAX
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_COLD_MIN
@@ -303,7 +310,9 @@ priv fn build_affix_cand_raw(
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_CHAOS_MIN
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_CHAOS_MAX
                 {
-                    score = score + op.val * 5.0
+                    if mode_code == 4i32 { continue }
+                    local_rank = local_rank + op.val * 5.0
+                    entry.flat_ele_avg = entry.flat_ele_avg + op.val * 0.5
                 }
             }
         } else {
@@ -396,8 +405,10 @@ priv fn build_affix_cand_raw(
                 } else if sid == sebbuild.poe_types.STAT_SPIRIT && v > 0.0 {
                     score = score + v * 4.0
                 }
-            } else if mode_code == 3i32 {
-                if (sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS || sid == sebbuild.poe_types.STAT_CRIT_MULTI) && v > 0.0 {
+            } else if mode_code == 3i32 || mode_code == 4i32 {
+                if sid == sebbuild.poe_types.STAT_MELEE_GEM_LV && v > 0.0 {
+                    score = score + v * 70.0
+                } else if (sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS || sid == sebbuild.poe_types.STAT_CRIT_MULTI) && v > 0.0 {
                     score = score + v * 14.0
                 } else if sid == sebbuild.poe_types.STAT_ACC_FLAT && v > 0.0 {
                     score = score + v * 0.4
@@ -454,7 +465,7 @@ priv fn build_affix_cand_raw(
     if is_gen_tier && attr_cost > 0i32 {
         score = score - attr_cost.to_f64() * 1.5
     }
-    if score <= 0.0 && !is_boots_ms && !has_pos_focus {
+    if score + local_rank <= 0.0 && !is_boots_ms && !has_pos_focus {
         return .None
     }
 
@@ -473,11 +484,13 @@ priv fn build_affix_cand_raw(
             }
         }
     }
-    let entry = zero_gear_entry()
     entry.gen = if row.is_prefix { sebbuild.gear_engine.GEN_PREFIX } else { sebbuild.gear_engine.GEN_SUFFIX }
     entry.affix_tier = row.affix_tier
     entry.flags = flags
     entry.attr_pts = attr_cost
+    // Rank individual rows for shortlisting. The beam itself prices local weapon
+    // stats together (flat damage, percent, speed and crit), exactly once.
+    entry.is_local_dps = if local_rank > 0.0 { 1i32 } else { 0i32 }
     entry.global_score = score
     entry.flat_ar = flat_ar
     entry.flat_ev = flat_ev
@@ -504,10 +517,10 @@ priv fn build_affix_cand_raw(
         is_essence: false,
         is_high_ess: false,
         bucket_code: sebbuild.gear_engine.BUCKET_STANDARD,
-        is_local_dps: false,
+        is_local_dps: local_rank > 0.0,
         flags: flags,
         is_boots_ms: is_boots_ms,
-        score: score,
+        score: score + local_rank,
         des_cost: 0.0,
         ess_cost: 0.0,
         entry: entry,
@@ -576,7 +589,7 @@ fn build_gear_base_cfg(
         base_crit: if is_weap { base_def.base_crit } else { 0.0 },
         crit_mult_eff: if is_weap { 1.5 } else { 1.0 },
         w_pdps_eff: if is_weap { 1.0 } else { 0.0 },
-        w_edps_eff: if is_weap { 0.8 } else { 0.0 },
+        w_edps_eff: if is_weap && mode_code != 4i32 { 0.8 } else { 0.0 },
         w_inc_crit_x5: if is_weap { 0.5 } else { 0.0 },
         base_ar: base_def.base_armour,
         base_ev: base_def.base_evasion,
@@ -1428,13 +1441,25 @@ pub fn synth_weapon_rare_for_stage(
     kept_augs: [str],
     ci_active: bool,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
+    synth_weapon_profile(item_db, stage, slot, base_name, kept_augs, ci_active, false)
+}
+
+priv fn synth_weapon_profile(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    base_name: str,
+    kept_augs: [str],
+    ci_active: bool,
+    physical_only: bool,
+) -> Option<sebbuild.poe_types.LiteralItem> {
     let .Some(bid) = item_db.find_base(base_name) else { return .None }
     let base_def = item_db.bases[bid.to_u64()]
     if !is_weapon_item_class(base_def.item_class) { return .None }
     let quality = if stage.is_campaign() { 0i32 } else { 20i32 }
     synth_rare_on_base(
         item_db, stage, slot, base_def, quality, kept_augs,
-        0i32, "", 3i32, 0u16, false, false, ci_active,
+        0i32, "", if physical_only { 4i32 } else { 3i32 }, 0u16, false, false, ci_active,
         false, false, false, false,
     )
 }
