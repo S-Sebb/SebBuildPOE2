@@ -169,6 +169,8 @@ priv struct DotProb {
 }
 
 pub struct CombatSession {
+    dead_target_ignite: f64 = 0.0
+    dead_target_poison: f64 = 0.0
     low_mana_cost_mult: f64 = 1.0
     ail_cfg: AilmentConfigC
     ail: AilState
@@ -1087,6 +1089,16 @@ pub fn CombatSession.clear_target_ailments(mut s: CombatSession, t: f64) {
     clip_dots_at(mut s.poison_instances, t)
 }
 
+// In chronological replays no later hit or query can address a dead
+// target. Integrate clipped instances once, retaining exactly their damage
+// without scanning every previous monster's poisons on every step.
+pub fn CombatSession.archive_dead_target(mut s: CombatSession, t: f64) {
+    s.dead_target_ignite = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, t)
+    s.dead_target_poison = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, t, s.poison_max_stacks)
+    s.ignite_instances.clear()
+    s.poison_instances.clear()
+}
+
 pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
     if s.blood_magic {
         ledger_advance_to(mut s.mana, dur_s)
@@ -1101,8 +1113,8 @@ pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
     let l_rep = ledger_finish(s.life)
     let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
     let a_rep = finish_ail_report(s.ail, 0.0, dur_s)
-    let tot_ign = integrate_ignite_max_overlap(s.ignite_instances, dur_s)
-    let tot_poi = integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
+    let tot_ign = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, dur_s)
+    let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
     CombatFinishC {
         ail: a_rep,
         mana: m_rep,
@@ -1402,8 +1414,8 @@ pub fn combat_session_finish(handle: u64, dur_s: f64) -> Option<CombatFinishC> {
         let l_rep = ledger_finish(s.life)
         let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
         let a_rep = finish_ail_report(s.ail, 0.0, dur_s)
-        let tot_ign = integrate_ignite_max_overlap(s.ignite_instances, dur_s)
-        let tot_poi = integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
+        let tot_ign = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, dur_s)
+        let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
         CombatFinishC {
             ail: a_rep,
             mana: m_rep,

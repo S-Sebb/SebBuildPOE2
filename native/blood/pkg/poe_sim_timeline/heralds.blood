@@ -992,6 +992,7 @@ pub fn step_herald_effects_session(
         st.plague_eligible_poisons = st.plague_eligible_poisons + session.active_poison_stacks(t_death, 2147483647i32)
     }
     session.clear_target_ailments(t_death)
+    if cfg.replay.goal() > 0i32 { session.archive_dead_target(t_death) }
 
     // Herald of Ice shatter explosion ailments on surviving surrounding enemies (R24 Code 2 #4).
     if hoi_shatter {

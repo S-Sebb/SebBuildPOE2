@@ -3350,12 +3350,17 @@ test "clear_target_ailments clears active target ailments while preserving histo
     assert std.f64.abs(cq_post.mana_cur - 800.0) < 1e-9
     assert std.f64.abs(cq_post.life_cur - 800.0) < 1e-9
 
+    // The archived first enemy must contribute exactly once while the
+    // second enemy still has active instances at the end of the session.
+    cs.archive_dead_target(1.0)
+    cs.push_ignite(2.0, 12.0, 5.0)
+    cs.push_poison_with_prob(2.0, 12.0, 10.0, 1.0, 2i32)
     let c_rep = cs.finish(10.0)
     assert std.f64.abs(c_rep.ail.shock_uptime - 0.1) < 1e-9
-    assert std.f64.abs(c_rep.ail.ignite_uptime - 0.1) < 1e-9
+    assert std.f64.abs(c_rep.ail.ignite_uptime - 0.9) < 1e-9
     assert std.f64.abs(c_rep.ail.freeze_uptime - 0.1) < 1e-9
-    assert std.f64.abs(c_rep.total_ignite_dmg - 100.0) < 1e-9
-    assert std.f64.abs(c_rep.total_poison_dmg - 50.0) < 1e-9
+    assert std.f64.abs(c_rep.total_ignite_dmg - 140.0) < 1e-9
+    assert std.f64.abs(c_rep.total_poison_dmg - 130.0) < 1e-9
     assert c_rep.ail.unb_fury_end > 0.0
     assert std.f64.abs(c_rep.ail.crashing_wave - 8.0) < 1e-9
 }
