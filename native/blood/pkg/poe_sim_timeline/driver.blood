@@ -1127,7 +1127,7 @@ pub fn simulate_timeline_with_ctx<C>(
             let est_dot_dps: f64 = if no_dot { 0.0 } else { prev_bl_dps + active_ign_dps_pre + active_poi_dps_pre }
             let per_strike_dt_est: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
             let init_dt_est: f64 = std.f64.min(
-                eff_atk_time_s + per_strike_dt_est * std.num.max(0i32, planned - 1i32).to_f64(),
+                eff_atk_time_s + per_strike_dt_est * planned.to_f64(),
                 cfg.dur_s - t,
             )
             let next_enemy_hp: f64 = if cfg.replay.size() > 0i32 { pack_life(cfg, st.packs_killed + 1i32) } else if cfg.clear_target_life > 0.0 {
@@ -1215,8 +1215,10 @@ pub fn simulate_timeline_with_ctx<C>(
         let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
 
         let raw_step_dt: f64 = if consumed_fc > 0i32 {
+            // PoB2 act_str.lua, Eviscerate preDamageFunc: an opening swing at normal speed
+            // that does not hit, then every Strike at 480% more Attack Speed.
             let per_strike_dt: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
-            eff_atk_time_s + per_strike_dt * std.num.max(0i32, charge_strikes - 1i32).to_f64()
+            eff_atk_time_s + per_strike_dt * charge_strikes.to_f64()
         } else if cfg.is_infernal_step {
             eff_atk_time_s * (1.0 + inf_add_strikes.to_f64() / (2.0 * 2.13))
         } else {

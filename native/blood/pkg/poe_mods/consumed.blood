@@ -107,7 +107,7 @@ fn local_rows() -> Vec<StatRow> {
         glob("local_socketed_items_effect_+%", sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT), glob("local_soul_core_effect_+%", sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT),
         glob("local_rune_effect_+%", sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT),
         // Weapon properties the simulator applies to every hit with the character's weapons.
-        glob("local_accuracy_rating", sebbuild.poe_types.STAT_ACC_FLAT), glob("local_critical_strike_multiplier_+", sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS),
+        glob("local_accuracy_rating", sebbuild.poe_types.STAT_ACC_FLAT), glob("local_critical_strike_multiplier_+", sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED),
         scaled("local_life_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.01),
         scaled("local_mana_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_MANA_LEECH, 0.01),
         glob("local_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_additional_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS),

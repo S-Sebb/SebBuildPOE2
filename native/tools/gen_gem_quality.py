@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Write data/poe2db_1.0/gem_quality_1.0.json: what 1% quality gives each skill gem,
+data/poe2db_1.0/skill_parts_1.0.json: the parts of each attack that deal damage,
 and data/reference/pob2_gems.json: every gem PoB2 knows, by the end of its game id.
 
   gen_gem_quality.py POB2_SRC
@@ -24,9 +25,38 @@ def stats(block, key):
     return [[s, float(v)] for s, v in found if not s.startswith("dummy_")]
 
 
+def parts(block):
+    """Each damaging part: does it deal Area Damage, and what changes while Dual Wielding."""
+    out = []
+    for text in re.split(r"\n\t\t\[\d+\] = \{\n\t\t\tlabel = ", block)[1:]:
+        has = lambda stat, text=text: f'"{stat}"' in text
+        amount = lambda stat, text=text: float(
+            (re.search(rf'"{re.escape(stat)}", (-?[\d.]+)', text) or [0, 0])[1]
+        )
+        if has("base_deal_no_damage"):
+            continue
+        part = {
+            "part": re.match(r'"([^"]*)"', text)[1],
+            "area_damage": has("is_area_damage"),
+        }
+        if has("display_skill_hits_with_both_weapons_when_dual_wielding"):
+            part["both_weapons_hit"] = True
+        for key, stat in (
+            ("dual_wield_damage", "active_skill_damage_+%_final_while_dual_wielding"),
+            (
+                "dual_wield_speed",
+                "active_skill_attack_speed_+%_final_while_dual_wielding",
+            ),
+        ):
+            if amount(stat):
+                part[key] = amount(stat)
+        out.append(part)
+    return out
+
+
 def main():
     src = sys.argv[1]
-    gems = {}
+    gems, attacks = {}, {}
     for name in FILES:
         with open(os.path.join(src, "Data", "Skills", name)) as f:
             text = f.read()
@@ -38,6 +68,8 @@ def main():
             # A gem's own entry comes before the skills it triggers.
             if row and m[1] not in gems:
                 gems[m[1]] = row
+            if m[1] not in attacks and "[SkillType.Attack] = true" in block:
+                attacks[m[1]] = parts(block)
     with open(os.path.join(src, "..", "manifest.xml")) as f:
         version = re.search(r'Version number="([\d.]+)"', f.read())[1]
     lines = ",\n".join(
@@ -48,6 +80,17 @@ def main():
     with open(out, "w") as f:
         f.write(
             f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"gems": {{\n{lines}\n}}\n}}\n'
+        )
+    lines = ",\n".join(
+        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}"
+        for k, v in sorted(attacks.items())
+        if v
+    )
+    with open(
+        os.path.join(ROOT, "data", "poe2db_1.0", "skill_parts_1.0.json"), "w"
+    ) as f:
+        f.write(
+            f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"skills": {{\n{lines}\n}}\n}}\n'
         )
     with open(os.path.join(src, "Data", "Gems.lua")) as f:
         text = f.read()

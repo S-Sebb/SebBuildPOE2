@@ -1219,6 +1219,11 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         more_ele_dmg: round6(more_ele_dmg),
         more_phys_dmg: round6(more_phys_dmg),
         more_chaos_dmg: round6(more_chaos_dmg),
+        more_by_element: [
+            mech.more_non_cold_mult * mech.more_non_light_mult,
+            mech.more_non_fire_mult * mech.more_non_light_mult,
+            mech.more_non_fire_mult * mech.more_non_cold_mult,
+        ],
         close_combat_max_more: round6(mech.close_combat_max_more),
         hit_and_run_more_speed: round6(mech.hit_and_run_more_speed),
         crescendo_non_final_inc_as: round6(mech.crescendo_non_final_inc_as),

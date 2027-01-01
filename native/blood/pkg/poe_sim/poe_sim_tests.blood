@@ -184,8 +184,8 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 assert !sim.legal && sim.legality_errors.len() == 2u64
                 assert sim.legality_errors[0u64].contains("no Frenzy Charge generator on WS1")
                 // Ending each Expedition chain at the pack boundary forces more paid casts.
-                assert sim.legality_errors[1u64] == "Expedition timeline has 69 OOM events"
-                assert sim.exp_timeline.oom_events == 69i32
+                assert sim.legality_errors[1u64] == "Expedition timeline has 68 OOM events"
+                assert sim.exp_timeline.oom_events == 68i32
                 assert sim.exp_timeline.engage_uses == 5i32 && sim.exp_timeline.eviscerate_uses == 4i32
                 assert sim.clear_timeline.engage_uses == 0i32 && sim.clear_dps == 0.0
                 assert sim.boss_dps > 0.0 && sim.exp_clear_dps > 0.0
@@ -5955,7 +5955,7 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let (st_rep_25, _) = run_template_timeline(.Boss, 25.0, 100000.0, 100000.0, 100000.0, ws0, en_zero, ow2_tpl, eq_ow2, SupportFoldMeta.empty(), rf_st)
     assert !st_rep_25.self_drain_ok
 
-    // 13. R22 Chayula 3 #2 & #3: HoT elemental-only more mult (Elemental Focus 1.25 * Elemental Armament II 1.25 = 1.5625) & is_aoe: true.
+    // 13. R22 Chayula 3 #2 & #3: HoT elemental-only more mult (Elemental Focus 1.25 * Elemental Armament II 1.25 = 1.5625) & area scaling.
     let (hot_sups, hot_meta) = resolve_herald_supports(world, false, 20i32, 0.0, ["Elemental Focus", "Elemental Armament II"])
     let hot_ele_m: f64 = hot_meta.extra_more_ele_dmg_mult
     for se_h in hot_sups.view_of() {
@@ -5969,7 +5969,11 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let empty_sups_arr: [sebbuild.poe_types.SupportEffect; 0] = []
     let (_, hot_base_tot) = build_independent_herald_hit(ws0, en_zero, ow2_tpl, false, 20i32, 0.0, empty_sups_arr, SupportFoldMeta.empty())
     let (_, hot_aoe_tot) = build_independent_herald_hit(ws_aoe, en_zero, ow2_tpl, false, 20i32, 0.0, empty_sups_arr, SupportFoldMeta.empty())
-    assert hot_aoe_tot > hot_base_tot * 1.99
+    // skill_parts_1.0.json: Herald of Thunder's Bolts are not Area Damage. Herald of Ice's Explosion is.
+    assert hot_aoe_tot == hot_base_tot
+    let (_, hoi_base_tot) = build_independent_herald_hit(ws0, en_zero, ow2_tpl, true, 20i32, 0.0, empty_sups_arr, SupportFoldMeta.empty())
+    let (_, hoi_aoe_tot) = build_independent_herald_hit(ws_aoe, en_zero, ow2_tpl, true, 20i32, 0.0, empty_sups_arr, SupportFoldMeta.empty())
+    assert hoi_aoe_tot > hoi_base_tot * 1.99
 
     // 14. R22 MAA 3 #1: Blood Price STAT_BLOOD_PRICE_PCT read alongside STAT_ADDED_PHYS_PCT_OF_LIFE_COST.
     let ws_bp = ws0.clone()

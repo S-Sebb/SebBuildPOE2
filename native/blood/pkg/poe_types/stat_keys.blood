@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 13-16 20-22 29 41-42 55 60 63-64 75-76 78 89-93 95-97 110 112-113 117-118 124 127-128
+// Free: 0 14-16 20-22 29 41-42 55 60 63-64 75-76 78 89-93 95-97 110 112-113 117-118 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -106,6 +106,8 @@ pub const STAT_CORRUPTED_GEM_LV: u16 = 129u16
 pub const STAT_COST_EFFICIENCY: u16 = 130u16
 pub const STAT_CRIT_CHANCE_INC: u16 = 131u16
 pub const STAT_CRIT_DMG_BONUS: u16 = 133u16
+// "+X% to Critical Damage Bonus" joins the base 100%. Increases then multiply the sum.
+pub const STAT_CRIT_DMG_BONUS_ADDED: u16 = 13u16
 pub const STAT_CRIT_DMG_TAKEN_RED_PCT: u16 = 134u16
 pub const STAT_CRIT_IGNORES_ELE_RES: u16 = 136u16
 pub const STAT_CRIT_MULTI: u16 = 137u16
@@ -1111,6 +1113,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         130u16 => "cost_efficiency",
         131u16 => "crit_chance_inc",
         133u16 => "crit_dmg_bonus",
+        13u16 => "crit_dmg_bonus_added",
         134u16 => "crit_dmg_taken_red_pct",
         1135u16 => "crit_dmg_vs_broken_armour",
         136u16 => "crit_ignores_ele_res",
@@ -2068,6 +2071,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "cost_efficiency" => .Some(130u16),
         "crit_chance_inc" => .Some(131u16),
         "crit_dmg_bonus" => .Some(133u16),
+        "crit_dmg_bonus_added" => .Some(13u16),
         "crit_dmg_taken_red_pct" => .Some(134u16),
         "crit_dmg_vs_broken_armour" => .Some(1135u16),
         "crit_ignores_ele_res" => .Some(136u16),
@@ -2836,6 +2840,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "cost_efficiency" => .Some(130u16),
         "crit_chance_inc" => .Some(131u16),
         "crit_dmg_bonus" => .Some(133u16),
+        "crit_dmg_bonus_added" => .Some(13u16),
         "crit_dmg_taken_red_pct" => .Some(134u16),
         "crit_dmg_vs_broken_armour" => .Some(1135u16),
         "crit_ignores_ele_res" => .Some(136u16),

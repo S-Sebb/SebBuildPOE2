@@ -381,7 +381,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("maximum lightning resistance", one(sebbuild.poe_types.STAT_MAX_LIGHT_RES)), ("maximum chaos resistance", one(sebbuild.poe_types.STAT_MAX_CHAOS_RES)),
         ("all maximum elemental resistances", three(sebbuild.poe_types.STAT_MAX_FIRE_RES, sebbuild.poe_types.STAT_MAX_COLD_RES, sebbuild.poe_types.STAT_MAX_LIGHT_RES)),
         ("all maximum resistances", [sebbuild.poe_types.STAT_MAX_FIRE_RES, sebbuild.poe_types.STAT_MAX_COLD_RES, sebbuild.poe_types.STAT_MAX_LIGHT_RES, sebbuild.poe_types.STAT_MAX_CHAOS_RES]),
-        ("critical hit chance", one(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)), ("critical damage bonus", one(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)),
+        ("critical hit chance", one(sebbuild.poe_types.STAT_GLOBAL_BASE_CRIT_FLAT)), ("critical damage bonus", one(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED)),
         ("maximum block chance", one(sebbuild.poe_types.STAT_MAX_BLOCK_PCT)), ("block chance", one(NO_KEY)), ("quality of all skills", one(sebbuild.poe_types.STAT_SKILL_QUALITY_BONUS)),
     ]
     for q in pp { g.plus_percent.push(Quantity { text: q.0.clone(), keys: q.1, scope: free }) }

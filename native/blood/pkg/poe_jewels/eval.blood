@@ -264,11 +264,19 @@ pub fn evaluate_the_adorned_cultivated_penalty(j: TheAdornedJewel) -> std.Map<st
 }
 
 // W08 FIX: Helper that NEVER multiplies boolean corrupt implicits by The Adorned.
+// A line scaled by The Adorned stays whole if it was: 99% more of 11% is 21%
+// (ModStore.lua:82-119 and the game's integer stats).
+priv fn scaled_line(value: f64, mult: f64) -> f64 {
+    let v = value * mult
+    if mult == 1.0 || std.f64.floor(value) != value { return v }
+    if v < 0.0 { -std.f64.floor(-v + 1e-6) } else { std.f64.floor(v + 1e-6) }
+}
+
 priv fn apply_corrupt_implicit(mut totals: std.Map<str, f64>, imp_opt: Option<CorruptImplicit>, mult: f64) {
     match imp_opt {
         .Some(ci) => {
             let eff_mult: f64 = if is_boolean_corrupt_implicit(ci.key) { 1.0 } else { mult }
-            add_stat(mut totals, ci.key, ci.value * eff_mult)
+            add_stat(mut totals, ci.key, scaled_line(ci.value, eff_mult))
         }
         .None => {}
     }
@@ -1093,7 +1101,7 @@ pub fn aggregate_jewel_loadout_detailed(
                 }
                 for m in x.mods {
                     let ck = canonical_rare_jewel_stat_key(m.stat_key)
-                    add_stat(mut totals, ck, m.value * mult)
+                    add_stat(mut totals, ck, scaled_line(m.value, mult))
                 }
                 apply_corrupt_implicit(mut totals, x.corrupt_implicit, mult)
             }

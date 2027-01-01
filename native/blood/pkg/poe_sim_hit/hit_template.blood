@@ -272,9 +272,6 @@ pub struct TemplateBuildOptions {
     // `more_non_*_mult` are ignored if the corresponding Attunement support is already in `supports`
     // (avoiding double-counting).
     pub open_wound_phys_taken_pct: f64 = 0.0,
-    pub more_non_fire_mult: f64 = 1.0,
-    pub more_non_cold_mult: f64 = 1.0,
-    pub more_non_light_mult: f64 = 1.0,
 }
 
 pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
@@ -426,9 +423,6 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
         projectile_component_active: true,
         has_sanguimancy: false,
         open_wound_phys_taken_pct: 0.0,
-        more_non_fire_mult: 1.0,
-        more_non_cold_mult: 1.0,
-        more_non_light_mult: 1.0,
     }
 }
 
@@ -1330,33 +1324,6 @@ priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_a
     }
 }
 
-// Fire / Cold / Lightning Attunement (supports_1.0.1.json:8680-8681, 17271-17272, 24667-24668):
-// gain 25% of all damage as extra matching element (folded from `SupportEffect.stat_deltas`
-// `STAT_EXTRA_FIRE/COLD/LIGHT`) and deal 50% less of the other two elemental types.
-priv fn is_fire_attunement_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "fire attunement"
-        || metadata_id == "Metadata/Items/Gems/SkillGemAddedFireDamageSupport"
-        || metadata_id == "Metadata/Items/Gems/SupportGemFireInfusion"
-        || metadata_id == "SkillGemAddedFireDamageSupport"
-        || metadata_id == "SupportGemFireInfusion"
-}
-
-priv fn is_cold_attunement_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "cold attunement"
-        || metadata_id == "Metadata/Items/Gems/SkillGemAddedColdDamageSupport"
-        || metadata_id == "Metadata/Items/Gems/SupportGemColdInfusion"
-        || metadata_id == "SkillGemAddedColdDamageSupport"
-        || metadata_id == "SupportGemColdInfusion"
-}
-
-priv fn is_lightning_attunement_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "lightning attunement"
-        || metadata_id == "Metadata/Items/Gems/SkillGemAddedLightningDamageSupport"
-        || metadata_id == "Metadata/Items/Gems/SupportGemLightningInfusion"
-        || metadata_id == "SkillGemAddedLightningDamageSupport"
-        || metadata_id == "SupportGemLightningInfusion"
-}
-
 // Open Wound / Open Wound II (supports_1.0.1.json:28428-28442, 28492-28511):
 // targets take 15% increased Physical damage while Bleeding from supported Attacks.
 priv fn is_open_wound_support(sup_nk: str, metadata_id: str) -> bool {
@@ -1440,9 +1407,6 @@ pub fn build_skill_hit_template_with_opts(
     let sup_more_fire: f64 = 1.0
     let sup_more_cold: f64 = 1.0
     let sup_more_light: f64 = 1.0
-    let saw_fire_att: bool = false
-    let saw_cold_att: bool = false
-    let saw_light_att: bool = false
     let sup_more_phys: f64 = 1.0
     let sup_more_chaos: f64 = 1.0
     let sup_more_as: f64 = opts.extra_more_attack_speed_mult * extra_as_m
@@ -1538,7 +1502,7 @@ pub fn build_skill_hit_template_with_opts(
         let mhd: f64 = if skip_proj_only_dmg { 1.0 } else if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
         sup_more_base_dmg = sup_more_base_dmg * md * mhd
         sup_more_dmg = sup_more_dmg * md * mhd
-        if skill.is_aoe {
+        if skill.is_aoe && skill.area_damage {
             let m_area: f64 = if se.more_area_dmg != 0.0 { se.more_area_dmg } else { 1.0 }
             sup_more_base_dmg = sup_more_base_dmg * m_area
             sup_more_dmg = sup_more_dmg * m_area
@@ -1606,21 +1570,9 @@ pub fn build_skill_hit_template_with_opts(
             sup_no_ele_dmg = true
             sup_no_chaos_dmg = true
         }
-        if is_fire_attunement_support(sup_nk, se.metadata_id) {
-            saw_fire_att = true
-            sup_more_cold = sup_more_cold * 0.50
-            sup_more_light = sup_more_light * 0.50
-        }
-        if is_cold_attunement_support(sup_nk, se.metadata_id) {
-            saw_cold_att = true
-            sup_more_fire = sup_more_fire * 0.50
-            sup_more_light = sup_more_light * 0.50
-        }
-        if is_lightning_attunement_support(sup_nk, se.metadata_id) {
-            saw_light_att = true
-            sup_more_fire = sup_more_fire * 0.50
-            sup_more_cold = sup_more_cold * 0.50
-        }
+        sup_more_fire = sup_more_fire * se.more_by_element[0u64]
+        sup_more_cold = sup_more_cold * se.more_by_element[1u64]
+        sup_more_light = sup_more_light * se.more_by_element[2u64]
         if skill.is_attack && is_open_wound_support(sup_nk, se.metadata_id) {
             sup_open_wound_phys_taken_pct = std.f64.max(sup_open_wound_phys_taken_pct, 15.0)
         }
@@ -1902,7 +1854,7 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_spell {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL)
             + sb.get(sebbuild.poe_types.STAT_SPELL_DMG_PER_2_STR) * std.f64.floor(std.f64.max(0.0, ws_stats.str_val) / 2.0)
-        if skill.is_aoe {
+        if skill.is_aoe && skill.area_damage {
             g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_SPELL_AREA_DMG)
         }
     }
@@ -1912,7 +1864,7 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_projectile && opts.projectile_component_active {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_PROJ) + sb.get(sebbuild.poe_types.STAT_INC_PROJECTILE)
     }
-    if skill.is_aoe {
+    if skill.is_aoe && skill.area_damage {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_AREA)
     }
     if skill.is_herald {
@@ -1969,12 +1921,9 @@ pub fn build_skill_hit_template_with_opts(
         }
     }
 
-    let opt_non_fire_m: f64 = if !saw_fire_att && opts.more_non_fire_mult >= 0.0 { opts.more_non_fire_mult } else { 1.0 }
-    let opt_non_cold_m: f64 = if !saw_cold_att && opts.more_non_cold_mult >= 0.0 { opts.more_non_cold_mult } else { 1.0 }
-    let opt_non_light_m: f64 = if !saw_light_att && opts.more_non_light_mult >= 0.0 { opts.more_non_light_mult } else { 1.0 }
-    let eff_more_fire: f64 = sup_more_fire * opt_non_cold_m * opt_non_light_m
-    let eff_more_cold: f64 = sup_more_cold * opt_non_fire_m * opt_non_light_m
-    let eff_more_light: f64 = sup_more_light * opt_non_fire_m * opt_non_cold_m
+    let eff_more_fire: f64 = sup_more_fire
+    let eff_more_cold: f64 = sup_more_cold
+    let eff_more_light: f64 = sup_more_light
 
     let base_more_by_type: [f64; 5] = [
         sup_more_phys * (if skill.is_spell { std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT) / 100.0) } else { 1.0 }),
@@ -2077,7 +2026,10 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
     }
-    let cdb_inc_pct: f64 = BASE_CRIT_DAMAGE_BONUS_PCT + support_crit_bonus_pct
+    // poe2wiki Critical_hit and CalcOffence.lua:4256-4263: "+X% to" joins the base 100%,
+    // then increases multiply the sum. Every such line is on a weapon or needs one.
+    let cdb_base: f64 = 1.0 + (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS_ADDED) / 100.0 } else { 0.0 })
+    let cdb_inc_pct: f64 = 100.0 + support_crit_bonus_pct
         + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + typed_cdb
@@ -2089,7 +2041,7 @@ pub fn build_skill_hit_template_with_opts(
     let base_crit_dmg_bonus: f64 = if fixed_cdb >= 0.0 {
         fixed_cdb
     } else {
-        std.f64.max(0.0, (cdb_inc_pct / 100.0) * sup_more_crit_dmg)
+        std.f64.max(0.0, cdb_base * (cdb_inc_pct / 100.0) * sup_more_crit_dmg)
     }
     let accuracy = ws_stats.accuracy * opts.more_accuracy_mult
     let acc_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_ACC_PCT)
@@ -2134,7 +2086,8 @@ pub fn build_skill_hit_template_with_opts(
     let atk_ce: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) } else { 0.0 }
     let spl_ce: f64 = if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) } else { 0.0 }
     let mana_ce_pct: f64 = opts.rite_mana_eff + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
-    let life_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_LIFE_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+    // "Cost Efficiency of Attacks" covers every cost, like plain Cost Efficiency.
+    let life_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_LIFE_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
     let mana_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + mana_ce_pct / 100.0)
     let life_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + life_ce_pct / 100.0)
     let mana_cost_inc_mult: f64 = std.f64.max(0.0, 1.0 + sb.get(sebbuild.poe_types.STAT_MANA_COST_INC) / 100.0)
@@ -2295,7 +2248,7 @@ pub fn build_skill_hit_template_with_opts(
 
     let base_taken_mult: f64 = std.f64.max(
         0.0,
-        1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if presence_intimidate || (opts.has_her_declaration && opts.is_boss_ctx) { 0.10 } else { 0.0 }),
+        1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if presence_intimidate { 0.10 } else { 0.0 }),
     )
     let pdr_delta: f64 = (if opts.has_styrns_ferocity && skill.is_attack && opts.has_shield { -0.15 } else { 0.0 })
         + opts.enemy_pdr_delta_pct / 100.0
@@ -2468,7 +2421,7 @@ pub fn build_skill_hit_template_with_opts(
         ambush_crit_inc: sb.get(sebbuild.poe_types.STAT_CC_AMBUSH),
         base_crit_raw,
         base_crit_dmg_bonus,
-        base_cdb_mult: sup_more_crit_dmg,
+        base_cdb_mult: cdb_base * sup_more_crit_dmg,
         accuracy: accuracy,
         // Keywords.txt:2608-2609. Count the current target only when it is
         // in range. Unspecified ranged skills do not imply a nearby enemy.

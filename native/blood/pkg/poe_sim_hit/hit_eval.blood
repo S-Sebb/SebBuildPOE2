@@ -401,7 +401,7 @@ priv fn evaluate_hit_with_medved_stacks(
         0.0
     }
     let atalui_gain: f64 = if tpl.atalui_rate > 0.0 && life_cost > 0.0 {
-        std.f64.min(tpl.atalui_cap, tpl.atalui_rate * (life_cost / 20.0))
+        std.f64.min(tpl.atalui_cap, tpl.atalui_rate * std.f64.floor(life_cost / 20.0 + 1e-9))
     } else {
         0.0
     }
@@ -665,7 +665,7 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         0.0
     }
-    let intimidate_inc: f64 = if dyn_state.enemy_intimidated || tpl.presence_intimidate || (tpl.has_her_declaration && tpl.is_boss_ctx) { 0.10 } else { 0.0 }
+    let intimidate_inc: f64 = if dyn_state.enemy_intimidated || tpl.presence_intimidate { 0.10 } else { 0.0 }
     let shock_inc: f64 = scale_shock_inc(tpl, std.f64.max(0.0, dyn_state.enemy_shocked_mult - 1.0))
     let cursed_inc: f64 = if dyn_state.enemy_cursed && tpl.cursed_enemies_inc_dmg_taken > 0.0 {
         tpl.cursed_enemies_inc_dmg_taken / 100.0
@@ -1036,7 +1036,7 @@ pub fn evaluate_step_hit(
         1.0
         + tpl.enemy_dmg_taken_inc_pct / 100.0
         + (if yoke_p > 0.0 { yoke_p * yoke_base_cnt } else { 0.0 })
-        + (if step_mods.enemy_intimidated || tpl.presence_intimidate || (tpl.has_her_declaration && tpl.is_boss_ctx) { 0.10 } else { 0.0 })
+        + (if step_mods.enemy_intimidated || tpl.presence_intimidate { 0.10 } else { 0.0 })
         + (if step_mods.enemy_cursed && tpl.cursed_enemies_inc_dmg_taken > 0.0 { tpl.cursed_enemies_inc_dmg_taken / 100.0 } else { 0.0 }),
     )
     let yoke_shk_w: f64 = if step_mods.has_shock_prob {

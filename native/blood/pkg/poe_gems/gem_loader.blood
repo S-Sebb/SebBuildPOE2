@@ -2377,6 +2377,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let skill_compat = Vec.with_capacity<SkillCompatMeta>(parsed_skills.len())
     let skill_by_norm = Map.new<str, u16>()
     let quality_by_name = load_gem_quality(poe2db_dir)?
+    let part_by_name = load_area_damage(poe2db_dir)?
     let skill_quality = Vec.with_capacity<Vec<GemQuality>>(parsed_skills.len())
 
     for ps in parsed_skills {
@@ -2419,6 +2420,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             phys_to_chaos: ps.phys_to_chaos,
         }
         skill_by_norm.insert(sebbuild.poe_types.norm_key(spec.name), id)
+        if part_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) is .Some(area) { spec.area_damage = area }
         skill_quality.push(quality_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) ?? Vec.new<GemQuality>())
         skills.push(spec)
         skill_compat.push(sc_meta)

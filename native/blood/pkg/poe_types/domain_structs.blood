@@ -301,6 +301,9 @@ pub struct SkillSpec {
     pub is_melee: bool,
     pub is_projectile: bool,
     pub is_aoe: bool,
+    // The main part of the skill deals Area Damage. Eviscerate has an area, but its
+    // Strikes do not (skill_parts_1.0.json).
+    pub area_damage: bool = true,
     pub is_spirit: bool,
     pub is_persistent: bool = false,
     pub is_triggered: bool,
@@ -382,6 +385,8 @@ pub struct SupportEffect {
     pub more_ele_dmg: f64 = 1.0,
     pub more_phys_dmg: f64 = 1.0,
     pub more_chaos_dmg: f64 = 1.0,
+    // Fire, Cold, Lightning. The Attunements halve the other two.
+    pub more_by_element: [f64; 3] = [1.0; 3],
     pub close_combat_max_more: f64 = 0.0,
     pub hit_and_run_more_speed: f64 = 0.0,
     pub crescendo_non_final_inc_as: f64 = 0.0,

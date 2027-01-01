@@ -1124,8 +1124,8 @@ test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1)
     let per_strike_dt: f64 = 0.5 / 5.8
 
     // Boss: 3 FC -> 3*3 + 0 = 9 strikes, dmg_mult = 1.0 + 0.025*8 = 1.20.
-    // step_dt = 0.5 + 8 * per_strike_dt; total dmg = 200 * 9 * 1.20 = 2160.0.
-    let dur_boss: f64 = 0.5 + (0.5 + 8.0 * per_strike_dt)
+    // step_dt = 0.5 (opening swing) + 9 * per_strike_dt; total dmg = 200 * 9 * 1.20 = 2160.0.
+    let dur_boss: f64 = 0.5 + (0.5 + 9.0 * per_strike_dt)
     let cfg_boss = make_eviscerate_cfg(.Boss, dur_boss)
     let rep_boss = simulate_timeline(cfg_boss, hit_eviscerate)
     assert rep_boss.steps_run == 2i32
@@ -1136,7 +1136,7 @@ test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1)
     // Enemy 2 (1000 HP): strikes 5..8 (250+260+270+280 = 1060) kills -> +1 strike (11 total), next enemy 1000 HP.
     // Strikes 9..10 (290+300 = 590) do not kill enemy 3. Final = 11 strikes, dmg_mult = 1.0 + 0.025*10 = 1.25.
     // cov_m = 1.25; total dmg = 200 * 11 * 1.25 * 1.25 = 3437.5.
-    let dur_clear: f64 = 0.5 + (0.5 + 10.0 * per_strike_dt)
+    let dur_clear: f64 = 0.5 + (0.5 + 11.0 * per_strike_dt)
     let cfg_clear = make_eviscerate_cfg(.Clear, dur_clear)
     let rep_clear = simulate_timeline(cfg_clear, hit_eviscerate)
     assert rep_clear.steps_run == 2i32
@@ -1146,7 +1146,7 @@ test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1)
     // Kill 1 @ k=4 (200..240=1100) -> planned=11; Kill 2 @ k=8 (250..280=1060) -> planned=13;
     // Kill 3 @ k=12 (290..320=1220) -> planned=15; Strikes 13..14 (330+340=670) do not kill.
     // Final = 15 strikes, dmg_mult = 1.0 + 0.025*14 = 1.35; total dmg = 200 * 15 * 1.35 * 1.25 = 5062.5.
-    let dur_exp: f64 = 0.5 + (0.5 + 14.0 * per_strike_dt)
+    let dur_exp: f64 = 0.5 + (0.5 + 15.0 * per_strike_dt)
     let cfg_exp = make_eviscerate_cfg(.ExpeditionClear, dur_exp)
     let rep_exp = simulate_timeline(cfg_exp, hit_eviscerate)
     assert rep_exp.steps_run == 2i32
@@ -1990,7 +1990,7 @@ test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills,
     assert std.f64.abs(rep_zero.life_report.total_spent - 0.0) < 1e-9
 
     // 2. Clear pack that SURVIVES all 9 strikes (pack_hp = 5000 vs 2160 dmg): NO bonus strike!
-    let dur_surv: f64 = 0.5 + (0.5 + 8.0 * per_strike_dt)
+    let dur_surv: f64 = 0.5 + (0.5 + 9.0 * per_strike_dt)
     let cfg_surv = make_eviscerate_cfg(.Clear, dur_surv)
     cfg_surv.pack_hp = 5000.0
     let rep_surv = simulate_timeline(cfg_surv, hit_eviscerate)
@@ -1999,7 +1999,7 @@ test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills,
     assert std.f64.abs(rep_surv.direct_dps * dur_surv - 2700.0) < 1e-6
 
     // 3. Quality 20%: +1 strike per FC (3 FC -> 12 strikes, dmg_mult = 1.275 -> 3060.0 in Boss).
-    let dur_q20: f64 = 0.5 + (0.5 + 11.0 * per_strike_dt)
+    let dur_q20: f64 = 0.5 + (0.5 + 12.0 * per_strike_dt)
     let cfg_q20 = make_eviscerate_cfg(.Boss, dur_q20)
     cfg_q20.eviscerate_quality = 20.0
     let rep_q20 = simulate_timeline(cfg_q20, hit_eviscerate)
@@ -2010,8 +2010,8 @@ test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills,
     //    Each Engage takes 0.5s (GGPK Data/Misc.lua:338).
     //    At the end of the 4th Eviscerate, 1 FC is retained so Engage is skipped and a 3-strike
     //    Eviscerate fires immediately for 200 * 3 * 1.05 = 630.0 (total = 4*2160 + 630 = 9270.0).
-    let evis_9_dt: f64 = 0.5 + 8.0 * per_strike_dt
-    let dur_ret: f64 = (0.5 + evis_9_dt) + 3.0 * (0.5 + evis_9_dt) + (0.5 + 2.0 * per_strike_dt)
+    let evis_9_dt: f64 = 0.5 + 9.0 * per_strike_dt
+    let dur_ret: f64 = (0.5 + evis_9_dt) + 3.0 * (0.5 + evis_9_dt) + (0.5 + 3.0 * per_strike_dt)
     let cfg_ret = make_base_cfg(.Boss, dur_ret)
     cfg_ret.eviscerate_charge_strikes = true
     cfg_ret.eviscerate_quality = 20.0
@@ -3031,7 +3031,7 @@ test "W18A-08 Eviscerate standard quality adds strike while Gemling alt quality 
     let per_strike_dt: f64 = 0.5 / 5.8
     // Standard quality (gemling_alt_quality = false, q = 20):
     // 3 FC -> 3 * (3 + 1) = 12 strikes, 0 FC kept!
-    let dur_std: f64 = 0.5 + (0.5 + 11.0 * per_strike_dt)
+    let dur_std: f64 = 0.5 + (0.5 + 12.0 * per_strike_dt)
     let cfg_std = make_eviscerate_cfg(.Boss, dur_std)
     cfg_std.eviscerate_quality = 20.0
     cfg_std.gemling_alt_quality = false
@@ -3051,7 +3051,7 @@ test "W18A-08 Eviscerate standard quality adds strike while Gemling alt quality 
     assert st_alt.frenzy == 0i32
     // Verify via a 2-step timeline where step 1 consumes 3 FC with q=20 (0.3 keep acc) and wait:
     // use dur_alt = 1st cast only (3 FC * 3 strikes = 9 strikes -> 2160.0, NOT 3060.0!).
-    let dur_alt: f64 = 0.5 + (0.5 + 8.0 * per_strike_dt)
+    let dur_alt: f64 = 0.5 + (0.5 + 9.0 * per_strike_dt)
     let cfg_alt_sim = make_eviscerate_cfg(.Boss, dur_alt)
     cfg_alt_sim.eviscerate_quality = 20.0
     cfg_alt_sim.gemling_alt_quality = true
@@ -4523,7 +4523,7 @@ test "W23A-02-1 hit.life_leech_elig_override scales by final hit dmg_scale" {
 
     // Nine Eviscerate strikes have mean damage 120. The grouped leech
     // instance must use the same ramp as direct damage.
-    let ev = make_eviscerate_cfg(.Boss, 1.5 + 8.0 / 5.8)
+    let ev = make_eviscerate_cfg(.Boss, 1.5 + 9.0 / 5.8)
     ev.has_life_drain = true
     ev.session_cfg = cfg_base.session_cfg
     let ramp = simulate_timeline(ev, hit_w23a_ll_override)

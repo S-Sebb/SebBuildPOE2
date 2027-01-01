@@ -248,7 +248,7 @@ pub fn sup_static_rank(
         is_spl = sp.is_spell
         is_mel = sp.is_melee
         is_prj = sp.is_projectile
-        is_are = sp.is_aoe
+        is_are = sp.is_aoe && sp.area_damage
         is_chan = sp.is_channelled
         is_pers = is_persistent_skill(sp)
     }

@@ -12,7 +12,7 @@ test "Rageforged II requires ten Rage even with reduced expected spend" {
 }
 
 test "Heightened Charges scales Eviscerate charge strikes before rounding" {
-    let dur = 1.0 + 10.0 * 0.5 / 5.8
+    let dur = 1.0 + 11.0 * 0.5 / 5.8
     let cfg = make_eviscerate_cfg(.Boss, dur)
     cfg.primary_supports.double_chance = 0.25
     let rep = simulate_timeline(cfg, hit_eviscerate)
@@ -64,7 +64,7 @@ priv fn shared_crit_strike(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOu
 }
 
 test "Eviscerate shares one Prototype crit roll and only two strikes grant Medved Rage in nine" {
-    let dur = 1.0 + 8.0 * 0.5 / 5.8
+    let dur = 1.0 + 9.0 * 0.5 / 5.8
     let cfg = make_eviscerate_cfg(.Boss, dur)
     cfg.primary_medved = true
     cfg.primary_prototype = true

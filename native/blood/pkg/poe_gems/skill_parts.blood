@@ -1,0 +1,17 @@
+// What the game's skill tables say about the first damaging part of each attack.
+namespace sebbuild.poe_gems
+
+/// Whether that part deals Area Damage, by normalised skill name. An "AoE" tag alone does
+/// not say so: Eviscerate's Strikes and Herald of Thunder's Bolts are not Area Damage.
+fn load_area_damage(poe2db_dir: str) -> Map<str, bool> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let out = Map.new<str, bool>()
+    let raw = std.sys.Fs.read(std.path.join(poe2db_dir, "skill_parts_1.0.json"))?
+    let skills = std.json.Cursor.new(raw.view_of()).field("skills")?
+    while skills.next_field()? is .Some(s) {
+        let parts = s.value
+        if parts.next_elem()? is .Some(first) {
+            out.insert(sebbuild.poe_types.norm_key(s.key_str()?), first.bool_or("area_damage", false)?)
+        }
+    }
+    out
+}

@@ -86,7 +86,7 @@ priv fn extracting_strike(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput
 }
 
 test "Dual-wield Engage supplies two distinct Eviscerate contacts without scaling the second extraction" {
-    let dur = 1.0 + 8.0 * 0.5 / 5.8
+    let dur = 1.0 + 9.0 * 0.5 / 5.8
     let cfg = make_eviscerate_cfg(.Boss, dur)
     cfg.init_utilities.engage_hit_dmg = 100.0
     cfg.init_utilities.engage_hit_chance = 1.0
