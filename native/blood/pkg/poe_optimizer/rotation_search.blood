@@ -736,11 +736,15 @@ priv fn refine_charge_rotation(
                     else { continue }
                     let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
                     evals += 1u64
-                    let before = pool.probe_scores.len()
-                    let _ = charge_layout_trial(world, spec, stage, t, mut pool)
-                    if !generator && (sup.name == "Heightened Charges" || sup.name == "Perpetual Charge")
-                        && pool.probe_scores.len() > before && pool.probe_scores[before].boss_oom_events > 0i32 {
-                        evals += fit_engage_cost(world, spec, stage, t, mut pool)
+                    let result = charge_layout_trial(world, spec, stage, t, mut pool)
+                    if result is .None && !generator && (sup.name == "Heightened Charges" || sup.name == "Perpetual Charge") {
+                        // A prior refinement can already have measured this
+                        // exact failure. Never borrow another bar's mana error.
+                        let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+                        let failed_payment = for k in 0u64..pool.probe_keys.len() {
+                            if pool.probe_keys[k] == key { break pool.probe_scores[k].boss_oom_events > 0i32 }
+                        } else { false }
+                        if failed_payment { evals += fit_engage_cost(world, spec, stage, t, mut pool) }
                     }
                 }
             }
