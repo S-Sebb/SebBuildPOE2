@@ -740,3 +740,20 @@ test "quest rewards on the tree need the right act and exactly one matching choi
     assert quest_stage_error("nodes=\"48343\">", "").contains("not available at this stage")
     assert quest_stage_error("nodes=\"44745\">", "").contains("not available at this stage")
 }
+
+test "An unknown gem names its own stage and still fails verification" {
+    let plan = parse_export_plan(quest_stage_xml("nodes=\"100\">", ""), true)?
+    let bad = "{\"act4\":{\"totalEHPExact\":\"900\",\"weaponSet\":1,\"level\":52,\"specIndex\":1,\"warningText\":\"\",\"problems\":\"PoB2 does not know the gem 'X' on Y (gemId Z)\"}}"
+    let metrics = decode_detailed_stages_json(plan, bad, .Some(1i32))?
+    assert metrics.len() == 1u64 && metrics[0].warning_text.contains("does not know the gem 'X' on Y")
+    // Callers that do not read warnings must fail outright.
+    let plain = plan.clone()
+    plain.verify_warnings = false
+    let msg = try {
+        let _ = decode_detailed_stages_json(plain, bad, .Some(1i32))?
+        ""
+    } catch { e => e.message }
+    assert msg.contains("Act 4 Lv52") && msg.contains("'X' on Y")
+    let script = lua_runner_script()
+    assert script.contains("exportProblems(skillSetId, resolvedWs)")
+}

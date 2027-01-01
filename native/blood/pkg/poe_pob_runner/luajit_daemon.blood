@@ -70,12 +70,28 @@ pub fn lua_core_script() -> str {
     b.push_str("        if build.data.gemsByGameId[gem.gemId or \"\"] then return true end\n")
     b.push_str("        local _, found = build.skillsTab:FindSkillGem(gem.nameSpec or \"\")\n")
     b.push_str("        return found and found.name == gem.nameSpec\n    end\n")
+    b.push_str("    local exportedSkills = {}\n")
     b.push_str("    for _, sec in ipairs(parsedXml[1]) do\n")
     b.push_str("        for _, set in ipairs(sec.elem == \"Skills\" and sec or {}) do\n")
-    b.push_str("            for _, skill in ipairs(type(set) == \"table\" and set or {}) do\n")
-    b.push_str("                for _, gem in ipairs(type(skill) == \"table\" and skill or {}) do\n")
-    b.push_str("                    if type(gem) == \"table\" and gem.elem == \"Gem\" and not isKnownGem(gem.attrib) then failValidation(\"PoB2 does not recognise gem \" .. tostring(gem.attrib.nameSpec) .. \" (gemId \" .. tostring(gem.attrib.gemId) .. \")\") end\n")
-    b.push_str("                end\n            end\n        end\n    end\n")
+    b.push_str("            if type(set) == \"table\" and set.elem == \"SkillSet\" then exportedSkills[tonumber(set.attrib.id)] = set end\n")
+    b.push_str("        end\n    end\n")
+    // Export mistakes of one stage. They fail verification but name the stage.
+    b.push_str("    local function exportProblems(skillSetId, weaponSet)\n")
+    b.push_str("        local found, at = {}, 0\n")
+    b.push_str("        for _, skill in ipairs(exportedSkills[skillSetId] or {}) do\n")
+    b.push_str("            if type(skill) == \"table\" and skill.elem == \"Skill\" then\n")
+    b.push_str("                at = at + 1\n")
+    b.push_str("                local label = tostring(skill.attrib.label or skill.attrib.source or at)\n")
+    b.push_str("                for _, gem in ipairs(skill) do\n")
+    b.push_str("                    if type(gem) == \"table\" and gem.elem == \"Gem\" and not isKnownGem(gem.attrib) then\n")
+    b.push_str("                        local name = tostring(gem.attrib.nameSpec)\n")
+    b.push_str("                        found[#found + 1] = \"PoB2 does not know the gem '\" .. name .. \"'\" .. (name ~= label and \" on \" .. label or \"\") .. \" (gemId \" .. tostring(gem.attrib.gemId) .. \")\"\n")
+    b.push_str("                    end\n                end\n")
+    b.push_str("                local group = build.skillsTab.socketGroupList[at]\n")
+    b.push_str("                if skill.attrib.enabled == \"true\" and skill.attrib.source ~= \"Default Attack\" and skill.attrib[\"set\" .. weaponSet] == \"false\" and group and group.enabled and group[\"set\" .. weaponSet] ~= false then\n")
+    b.push_str("                    found[#found + 1] = \"PoB2 turned on \" .. label .. \" for weapon set \" .. weaponSet .. \", which it is not assigned to\"\n")
+    b.push_str("                end\n            end\n        end\n")
+    b.push_str("        return table.concat(found, \"\\n\")\n    end\n")
     b.push_str("    local expectedStageCount = tonumber(plan.expectedStageCount) or 10\n")
     b.push_str("    if #build.treeTab.specList ~= expectedStageCount then failValidation(\"Spec count mismatch in PoB2\") end\n")
     b.push_str("    local expectedMainGroup = tonumber(plan.expectedMainSocketGroup)\n")
@@ -143,6 +159,7 @@ pub fn lua_core_script() -> str {
     b.push_str("        if expectedWs and resolvedWs ~= expectedWs then failValidation(tier .. \": weaponSet mismatch\") end\n")
     b.push_str("        results[tier] = {\n")
     b.push_str("            warningText = table.concat(warnings, \"\\n\"),\n")
+    b.push_str("            problems = exportProblems(skillSetId, resolvedWs),\n")
     b.push_str("            specIndex = specIdx,\n")
     b.push_str("            totalEHPExact = string.format(\"%.17g\", totalEHP), level = build.characterLevel,\n")
     b.push_str("            mainSocketGroup = env.mainSocketGroup, weaponSet = resolvedWs,\n")
@@ -878,6 +895,11 @@ priv fn decode_stages_object(
             .Some(v) => v.as_str() ?? fail pob_dependency_error("Invalid warning list for '${st.tier}'"),
             .None if plan.verify_warnings => fail pob_dependency_error("Missing warning list for '${st.tier}'"),
             .None => "",
+        }
+        let problems = match entry.get_view("problems") { .Some(v) => v.as_str() ?? "", .None => "" }
+        if !problems.is_empty() {
+            if !plan.verify_warnings { fail pob_validation_error("${st.title}: ${problems}") }
+            warnings = if warnings.is_empty() { problems } else { "${warnings}\n${problems}" }
         }
         out.push(StageMetrics {
             warning_text: warnings,
