@@ -374,7 +374,7 @@ fn search_gear_frontier(
                 // Moving the boots socket to the offhand can restore the
                 // resistance displaced by a speed rune without losing speed.
                 if sl == .Boots && next.gaps[2u64] > 0.0 && next.mobility > branch.mobility {
-                    let .Some(old) = current.clone() else { continue }
+                    let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(branch.state.items.view_of(), sl) else { continue }
                     for key in old.augments {
                         if item.augments.contains(key) { continue }
                         for shield in trial.items.view_of() {
