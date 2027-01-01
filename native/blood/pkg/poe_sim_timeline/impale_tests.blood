@@ -1,0 +1,15 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Festering Wounds amplify existing poison for eight seconds with identical direct and cached rates" {
+    let s = sebbuild.combat_sim.CombatSession.new(make_base_session_cfg(15.0, 500.0, 0.0, 1000.0, 0.0))
+    s.push_poison_with_prob(0.0, 15.0, 100.0, 1.0, 1i32)
+    s.add_festering_wound(1.0, 1.0)
+    for _ in 0i32..21i32 { s.add_festering_wound(2.0, 1.0) }
+    let recent = [sebbuild.combat_sim.DotWindow {}; 2]
+    for t in [0.5f64, 1.0, 1.99, 2.0, 8.5, 9.5, 10.0, 10.1, 1.5] {
+        let expected = if t < 1.0 || t >= 10.0 { 100.0 } else if t < 2.0 { 102.0 } else { 140.0 }
+        assert std.f64.abs(s.query(t).active_poison_dps - expected) < 1e-8
+        assert std.f64.abs(s.dot_window(t, mut recent).poison - expected) < 1e-8
+    }
+    assert std.f64.abs(s.finish(15.0).total_poison_dmg - 1822.0) < 1e-8
+}

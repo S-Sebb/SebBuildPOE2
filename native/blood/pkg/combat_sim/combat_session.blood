@@ -194,6 +194,7 @@ pub struct CombatSession {
     sac_blood_hist: Vec<TimedAmount>
     sac_blood_sum: f64
     ignite_instances: Vec<TimedDot>
+    wounds: Vec<TimedDot>
     poison_instances: Vec<TimedDot>
     poison_max_stacks: i32
     max_self_life_last_q_pct: f64
@@ -411,7 +412,23 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
     total
 }
 
-priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stacks: i32) -> f64 {
+// https://poe2db.tw/us/Festering_Wounds (1.0.0 and 1.0.0B).
+// This modifies existing poisons as well as later ones, only while active.
+pub fn CombatSession.add_festering_wound(mut s: CombatSession, t: f64, chance: f64) {
+    if chance > 0.0 {
+        s.wounds.push(TimedDot { a: t, b: t + 8.0, dps: 0.02, prob: std.f64.min(1.0, chance) })
+    }
+}
+
+priv fn wound_mult(wounds: [TimedDot], t: f64) -> f64 {
+    let count = 0.0
+    for w in wounds {
+        if w.a <= t && t < w.b { count += w.prob }
+    }
+    1.0 + 0.02 * std.f64.min(20.0, count)
+}
+
+priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, wounds: [TimedDot], dur_s: f64, max_stacks: i32) -> f64 {
     let n_p = insts.len()
     if n_p == 0u64 || dur_s <= 0.0 {
         return 0.0
@@ -426,6 +443,10 @@ priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stac
         p_s.push(it)
         pts.push(std.f64.clamp(it.a, 0.0, dur_s))
         pts.push(std.f64.clamp(it.b, 0.0, dur_s))
+    }
+    for w in wounds {
+        pts.push(std.f64.clamp(w.a, 0.0, dur_s))
+        pts.push(std.f64.clamp(w.b, 0.0, dur_s))
     }
     sort_dots_by_a(mut p_s)
     pts.sort()
@@ -454,7 +475,7 @@ priv fn integrate_poison_topk_overlap(insts: Vec<TimedDot>, dur_s: f64, max_stac
             }
         }
         if active.len() > 0u64 {
-            total = total + expected_topk_dot_dps(mut active, k_cap) * (v - u)
+            total = total + expected_topk_dot_dps(mut active, k_cap) * wound_mult(wounds, mid) * (v - u)
         }
     }
     total
@@ -522,7 +543,7 @@ priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz
         life_cur: s.life.cur,
         self_life_cur: if s.same_life { s.life.cur } else { s.self_life.cur },
         active_ignite_dps: active_ignite_dps_at(s.ignite_instances, t),
-        active_poison_dps: active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks),
+        active_poison_dps: active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks) * wound_mult(s.wounds.view_of(), t + 1e-9),
         prev_freeze_count: prev_frz,
         has_active_poison: if has_p { 1i32 } else { 0i32 },
         max_poison_expiry: max_p_ex,
@@ -759,6 +780,7 @@ pub fn CombatSession.new(cfg: CombatSessionConfigC) -> CombatSession {
         sac_blood_hist: Vec.with_capacity<TimedAmount>(16u64),
         sac_blood_sum: 0.0,
         ignite_instances: Vec.with_capacity<TimedDot>(32u64),
+        wounds: Vec.new<TimedDot>(),
         poison_instances: Vec.with_capacity<TimedDot>(32u64),
         poison_max_stacks: 1i32,
         max_self_life_last_q_pct: 0.0,
@@ -784,7 +806,11 @@ pub fn CombatSession.poison_break(s: CombatSession, start: f64, end: f64) -> (f6
                 active.push(DotProb { dps: it.dps, prob: it.prob, weight: it.break_ratio })
             }
         }
-        let rate = expected_topk_dot_dps(mut active, std.num.max(1i32, s.poison_max_stacks).to_u64())
+        for w in s.wounds.view_of() {
+            if w.a > u + 1e-9 { v = std.f64.min(v, w.a) }
+            else if w.b > u + 1e-9 { v = std.f64.min(v, w.b) }
+        }
+        let rate = expected_topk_dot_dps(mut active, std.num.max(1i32, s.poison_max_stacks).to_u64()) * wound_mult(s.wounds.view_of(), u + 1e-9)
         if rate > 0.0 {
             total = total + rate * (v - u)
             last = v
@@ -879,7 +905,7 @@ pub fn CombatSession.dot_window(s: CombatSession, t: f64, mut recent: [DotWindow
         bleed_lo: -1e100, bleed_hi: 1e100, dot_lo: -1e100, dot_hi: 1e100,
         bleed: active_bleed_dps_at(s.ail.bleed_events, t),
         ignite: active_ignite_dps_at(s.ignite_instances, t),
-        poison: active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks),
+        poison: active_poison_dps_at(s.poison_instances, t, s.poison_max_stacks) * wound_mult(s.wounds.view_of(), t + 1e-9),
     }
     for e in s.ail.bleed_events {
         let lo = e.st - 1e-9
@@ -892,6 +918,7 @@ pub fn CombatSession.dot_window(s: CombatSession, t: f64, mut recent: [DotWindow
     }
     bound_dot_window(mut w, s.ignite_instances.view_of(), cut)
     bound_dot_window(mut w, s.poison_instances.view_of(), cut)
+    bound_dot_window(mut w, s.wounds.view_of(), cut)
     recent[1u64] = recent[0u64]
     recent[0u64] = w
     w
@@ -1149,10 +1176,15 @@ priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
     insts.truncate(w)
 }
 
+pub fn CombatSession.end_festering_wounds(mut s: CombatSession, t: f64) {
+    clip_dots_at(mut s.wounds, t)
+}
+
 pub fn CombatSession.clear_target_ailments(mut s: CombatSession, t: f64) {
     clear_target_ailments_state(mut s.ail, t)
     clip_dots_at(mut s.ignite_instances, t)
     clip_dots_at(mut s.poison_instances, t)
+    s.end_festering_wounds(t)
 }
 
 // In chronological replays no later hit or query can address a dead
@@ -1160,9 +1192,10 @@ pub fn CombatSession.clear_target_ailments(mut s: CombatSession, t: f64) {
 // without scanning every previous monster's poisons on every step.
 pub fn CombatSession.archive_dead_target(mut s: CombatSession, t: f64) {
     s.dead_target_ignite = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, t)
-    s.dead_target_poison = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, t, s.poison_max_stacks)
+    s.dead_target_poison = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, s.wounds.view_of(), t, s.poison_max_stacks)
     s.ignite_instances.clear()
     s.poison_instances.clear()
+    s.wounds.clear()
 }
 
 // Long validation reads resource minima, never the historical ailment
@@ -1197,7 +1230,7 @@ priv fn CombatSession.finish_impl(mut s: CombatSession, dur_s: f64, full: bool) 
     let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
     let a_rep = finish_ail_report(s.ail, 0.0, if full { dur_s } else { 0.0 })
     let tot_ign = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, dur_s)
-    let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
+    let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, s.wounds.view_of(), dur_s, s.poison_max_stacks)
     CombatFinishC {
         ail: a_rep,
         mana: m_rep,
@@ -1498,7 +1531,7 @@ pub fn combat_session_finish(handle: u64, dur_s: f64) -> Option<CombatFinishC> {
         let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
         let a_rep = finish_ail_report(s.ail, 0.0, dur_s)
         let tot_ign = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, dur_s)
-        let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
+        let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, s.wounds.view_of(), dur_s, s.poison_max_stacks)
         CombatFinishC {
             ail: a_rep,
             mana: m_rep,
