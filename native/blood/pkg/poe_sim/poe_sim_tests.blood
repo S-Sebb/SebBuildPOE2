@@ -7093,3 +7093,327 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     assert n_r25_sb.get(sebbuild.poe_types.STAT_INT) >= 10.0
     }
 }
+
+test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = mk_test_stage_w14b(90i32, true)
+    let empty_pb = std.Map.new<str, i32>()
+    let empty_tf = TreeExtraFlags.empty()
+
+    // 1. remap_tree_stat_block forwards 822 (Altered Brain Chemistry) & 880..885.
+    let rb = sebbuild.poe_types.StatBlock.new()
+    rb.set(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S, 10.0)
+    rb.set(sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, 10.0)
+    rb.set(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC, 40.0)
+    rb.set(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, 5.0)
+    rb.set(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, 15.0)
+    rb.set(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, 12.0)
+    rb.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 850.0)
+    let (remapped, _) = remap_tree_stat_block(rb)
+    let rsb = sebbuild.poe_types.StatBlock.new()
+    rsb.apply_deltas(remapped.view_of(), 1.0)
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S) - 10.0) < 1e-9
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) - 10.0) < 1e-9
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC) - 40.0) < 1e-9
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC) - 5.0) < 1e-9
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED) - 15.0) < 1e-9
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED) - 12.0) < 1e-9
+    assert std.f64.abs(rsb.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) - 850.0) < 1e-9
+
+    // 2. R26 Code 2 #1-#5: Shroud cannot be evaded (300 acc vs 1500 EV -> full dmg),
+    //    Bleed pre-mit phys > 0, Heavy Stun 4.0x mult, kills mobs without resetting CD,
+    //    and Second Wind III recovers Life (1%/s of CD).
+    let ws_sh = mk_test_ws_stats_w14b()
+    ws_sh.max_life = 2000.0
+    ws_sh.max_mana = 500.0
+    ws_sh.weapon_aps = 1.5
+    ws_sh.weapon_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_sh.weapon_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_sh.accuracy = 300.0
+    let en_ev0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    en_ev0.is_boss = true
+    en_ev0.ele_threshold = 1000.0
+    en_ev0.poise_threshold = 1000.0
+    let en_ev1500 = en_ev0.clone()
+    en_ev1500.evasion = 1500.0
+    let st_sh = mk_test_state_w14b(90i32)
+    st_sh.class_name = "Shadow"
+    st_sh.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, base_name: "Glass Shank", name: "Test Dagger", rarity: .Normal, ilvl: 60i32, req_lv: 1i32,
+    }]
+    st_sh.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Shroud", gem_lv: 20i32, quality: 0i32, supports: ["Second Wind III"],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }]
+    let rf_sh0 = scan_timeline_run_flags_for_ws(world, st_sh, stage, 1u8, ws_sh, empty_pb)
+    assert rf_sh0.has_shroud
+    assert rf_sh0.shroud_max_charges == 2i32
+    assert std.f64.abs(rf_sh0.shroud_life_rec_pct_per_sec_cd - 1.0) < 1e-6
+    let ds_spec = fallback_skill_spec("Dagger Stab", false)
+    let ds_meta = SupportFoldMeta.empty()
+    let rf_sh_ev0 = populate_utility_own_hits(
+        world, st_sh, 1u8, en_ev0, true, ds_spec, ds_meta,
+        ws_sh, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sh0,
+    )
+    let rf_sh_ev1500 = populate_utility_own_hits(
+        world, st_sh, 1u8, en_ev1500, true, ds_spec, ds_meta,
+        ws_sh, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sh0,
+    )
+    assert rf_sh_ev1500.shroud_hit_dmg > 0.0
+    assert std.f64.abs(rf_sh_ev1500.shroud_hit_dmg - rf_sh_ev0.shroud_hit_dmg) < 1e-4
+    assert rf_sh_ev1500.shroud_phys_hit_dmg > 0.0
+    assert rf_sh_ev1500.shroud_phys_pre_mit_dmg > 0.0
+    assert rf_sh_ev1500.shroud_stun_buildup_mult >= 3.99
+    let u_sh = build_utility_state(rf_sh_ev1500, false, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_sh.shroud_life_rec_pct_per_sec_cd - 1.0) < 1e-6
+    assert std.f64.abs(u_sh.shroud_phys_pre_mit_dmg - rf_sh_ev1500.shroud_phys_pre_mit_dmg) < 1e-6
+    assert u_sh.shroud_stun_buildup_mult >= 3.99
+
+    // Verify Shroud in Clear timeline: kills mob without resetting CD, builds Heavy Stun, recovers Life with Second Wind III.
+    let sh_sess_cfg = make_session_config(10.0, ws_sh, en_ev0, ds_meta)
+    sh_sess_cfg.life_cfg.pool_max = 2000.0
+    sh_sess_cfg.life_cfg.start_pool = 1000.0
+    sh_sess_cfg.ail_cfg.bleed_chance = 1.0
+    sh_sess_cfg.ail_cfg.bleed_dur_mult = 1.0
+    sh_sess_cfg.ail_cfg.bleed_faster_mult = 1.0
+    sh_sess_cfg.ail_cfg.t_end = 10.0
+    let sh_tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        scenario: .Clear, dur_s: 10.0, is_campaign: false,
+        monster_base_life: 20.0, pack_hp: 20.0, boss_max_hp: 5000.0,
+        monster_armour: 0.0, monster_poise: 500.0, monster_light_res: 0.0, monster_power: 1.0,
+        max_life: 2000.0, max_mana: 500.0, max_es: 0.0, max_ward: 0.0, max_rage: 30.0, max_fc: 3i32,
+        max_darkness: 0.0, chaos_inoculation: false, blood_magic: false, non_regen_mana_lock: false,
+        has_life_drain: false, primary_mana_waived: false, es_drain_ok: true, es_regen_s: 0.0,
+        base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        life_on_kill_net: 0.0, mana_on_kill: 0.0,
+        mrem_per_globe: 0.0, has_mrem: false, blood_price_pct: 0.0, boss_life_reserved_pct: 0.0,
+        skill_dur_mult: 1.0, wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0,
+        wc_blood_dps: 0.0, blood_ground_until: -1.0, primary_shade_limit: 0i32, shade_exp_hit_dmg: 0.0,
+        max_steps: 200i32, session_cfg: sh_sess_cfg,
+        heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(), init_utilities: u_sh,
+        move_speed_pct: 0.0, w_cov: 1.0, has_defiance_banner: false, use_ms_cov: false,
+        dw_hits_per_swing: 1.0, dw_combo_hits: [1.0, 1.0, 1.0, 1.0], dw_combo_len: 0i32,
+        sa_enabled: false, sa_rat: 1.0, sa_shade_limit: 0i32, sa_shade_dur_s: 6.0,
+        sa_double_final: false, sa_dw_w: 1.0, has_into_the_breach: false, itb_spawn_rate_s: 0.0,
+        itb_pickup_frac: 0.0, itb_purple_frac: 0.0, itb_purple_buff_dur_s: 8.0,
+        itb_purple_per_stack: 0.0, ele_to_chaos_100: false, threads_of_chaos_ele: 0u8,
+        clear_target_life: 20.0,
+        heavy_stun_threshold: 500.0,
+    }
+    let st_sh_tl = sebbuild.poe_sim_timeline.TimelineState.new(sh_tl_cfg.clone())
+    st_sh_tl.mob_hp = 20.0
+    st_sh_tl.util.shroud_max_charges = 1i32
+    st_sh_tl.shroud_charges = 1i32
+    st_sh_tl.util.next_shroud_t = 0.0
+    let sh_sess = sebbuild.combat_sim.CombatSession.new(sh_tl_cfg.session_cfg)
+    let sh_cast = sebbuild.poe_sim_timeline.step_utility_casts_session(
+        mut st_sh_tl, sh_tl_cfg, mut sh_sess,
+    )
+    assert sh_cast
+    assert st_sh_tl.util.next_shroud_t > 1.0
+    let q_sh = sh_sess.query(0.1)
+    assert q_sh.life_cur > 1000.0
+    // Verify Shroud inflicts Bleed and builds Heavy Stun against a surviving Boss target.
+    let sh_boss_cfg = sh_tl_cfg.clone()
+    sh_boss_cfg.scenario = .Boss
+    let st_sh_boss = sebbuild.poe_sim_timeline.TimelineState.new(sh_boss_cfg.clone())
+    st_sh_boss.util.shroud_max_charges = 1i32
+    st_sh_boss.shroud_charges = 1i32
+    st_sh_boss.util.next_shroud_t = 0.0
+    let sh_boss_sess = sebbuild.combat_sim.CombatSession.new(sh_boss_cfg.session_cfg)
+    let sh_boss_cast = sebbuild.poe_sim_timeline.step_utility_casts_session(
+        mut st_sh_boss, sh_boss_cfg, mut sh_boss_sess,
+    )
+    assert sh_boss_cast
+    assert st_sh_boss.bleed_until > 0.0
+    assert st_sh_boss.enemy_stun_buildup > 0.0 || st_sh_boss.enemy_heavy_stun_until > 0.0
+
+    // 3. R26 Chayula 1 #1: Barkskin gives 0 Armour & 0 EHP gain when equipped armour items have 0 local Armour.
+    let ws_bk0 = mk_test_ws_stats_w14b()
+    ws_bk0.max_life = 2000.0
+    ws_bk0.max_es = 2000.0
+    ws_bk0.armour = 500.0
+    ws_bk0.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 0.0)
+    let rf_no_bk = TimelineRunFlags {}
+    let rf_bk = TimelineRunFlags { has_barkskin: true }
+    let ex_bk0 = build_defense_extras_for_ws(st_sh, 1u8, ws_bk0, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_bk, false, false)
+    assert std.f64.abs(ex_bk0.barkskin_es_lost_frac) < 1e-9
+    let ehp_bk0_off: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(
+        ws_bk0, 82i32, false,
+        build_defense_extras_for_ws(st_sh, 1u8, ws_bk0, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_no_bk, false, false),
+    )
+    let ehp_bk0_on: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_bk0, 82i32, false, ex_bk0)
+    assert std.f64.abs(ehp_bk0_on - ehp_bk0_off) < 1e-6
+    let ws_bk_pos = ws_bk0.clone()
+    ws_bk_pos.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 1000.0)
+    let ex_bk_pos = build_defense_extras_for_ws(st_sh, 1u8, ws_bk_pos, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), rf_bk, false, false)
+    assert ex_bk_pos.barkskin_es_lost_frac > 0.0
+    let ehp_bk_pos: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws_bk_pos, 82i32, false, ex_bk_pos)
+    assert ehp_bk_pos > ehp_bk0_off
+
+    // 4. R26 Chayula 3 #3: General Electric (27875) gives +0% speed to Dagger Stab / Shadow Assault
+    //    and +5% to a Lightning-tagged skill (Spark / Lightning Arrow / Charged Slash).
+    let ws_ge = mk_test_ws_stats_w14b()
+    ws_ge.max_life = 2000.0
+    ws_ge.max_mana = 500.0
+    ws_ge.weapon_aps = 1.5
+    ws_ge.weapon_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_ge.weapon_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws_ge.accuracy = 2000.0
+    ws_ge.stats.set(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, 5.0)
+    let sa_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Shadow Assault")
+    let la_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Lightning Arrow")
+    let sa_spec = match sa_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Shadow Assault", false) }
+    let la_spec = match la_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Lightning Arrow", false) }
+    let ds_opts = build_template_opts(world, st_sh, ds_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_ge, ds_meta)
+    let sa_opts = build_template_opts(world, st_sh, sa_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_ge, ds_meta)
+    let la_opts = build_template_opts(world, st_sh, la_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_ge, ds_meta)
+    assert !ds_opts.is_lightning_skill
+    assert !sa_opts.is_lightning_skill
+    assert la_opts.is_lightning_skill
+    let ws_no_ge = ws_ge.clone()
+    ws_no_ge.stats.set(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, 0.0)
+    let sa_eq = sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let la_eq = sebbuild.poe_types.EquippedSkill { name: "Lightning Arrow", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let sa_t_ge = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ge, sa_spec, sa_eq, [], en_ev0, sa_opts)
+    let sa_t_0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_no_ge, sa_spec, sa_eq, [], en_ev0, sa_opts)
+    let la_t_ge = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_ge, la_spec, la_eq, [], en_ev0, la_opts)
+    let la_t_0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_no_ge, la_spec, la_eq, [], en_ev0, la_opts)
+    let sa_hb_ge = sebbuild.poe_sim_hit.evaluate_template_hit(sa_t_ge, sebbuild.poe_sim_hit.HitDynState.default())
+    let sa_hb_0 = sebbuild.poe_sim_hit.evaluate_template_hit(sa_t_0, sebbuild.poe_sim_hit.HitDynState.default())
+    let la_hb_ge = sebbuild.poe_sim_hit.evaluate_template_hit(la_t_ge, sebbuild.poe_sim_hit.HitDynState.default())
+    let la_hb_0 = sebbuild.poe_sim_hit.evaluate_template_hit(la_t_0, sebbuild.poe_sim_hit.HitDynState.default())
+    assert std.f64.abs(sa_hb_ge.attack_time_s - sa_hb_0.attack_time_s) < 1e-9
+    assert std.f64.abs((la_hb_0.attack_time_s / la_hb_ge.attack_time_s) - 1.05) < 1e-4
+
+    // 5. R26 Chayula 3 #2: Harmonic Generator (40480) + Shock chance passives (36479, 27875)
+    //    increase Shock uptime & crit Shock magnitude.
+    let st_shk = mk_test_state_w14b(90i32)
+    st_shk.class_name = "Shadow"
+    st_shk.disconnected_nodes = [40480i32, 36479i32, 27875i32]
+    let sh_bundle = WorldContext.tree_bundle_for_class(world, "Shadow")
+    let (_, t_shk, _) = aggregate_ws_tree_stats(sh_bundle, st_shk, 1u8)
+    let sb_shk = sebbuild.poe_types.StatBlock.new()
+    sb_shk.apply_deltas(t_shk.view_of(), 1.0)
+    assert std.f64.abs(sb_shk.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC) - 40.0) < 1e-9
+    assert sb_shk.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) >= 70.0
+    let ws_shk_base = mk_test_ws_stats_w14b()
+    ws_shk_base.max_life = 2000.0
+    ws_shk_base.max_mana = 5000.0
+    ws_shk_base.weapon_aps = 1.5
+    ws_shk_base.weapon_min = [200.0, 0.0, 0.0, 0.0, 0.0]
+    ws_shk_base.weapon_max = [200.0, 0.0, 0.0, 0.0, 0.0]
+    ws_shk_base.weapon_crit_pct = 50.0
+    ws_shk_base.accuracy = 2000.0
+    let ws_shk_hg = ws_shk_base.clone()
+    ws_shk_hg.stats.set(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC, 40.0)
+    ws_shk_hg.stats.set(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC, 70.0)
+    let cs_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Charged Slash")
+    let cs_spec = match cs_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Charged Slash", false) }
+    let cs_eq = sebbuild.poe_types.EquippedSkill { name: "Charged Slash", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let cs_opts_0 = build_template_opts(world, st_shk, cs_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_shk_base, ds_meta)
+    let cs_opts_hg = build_template_opts(world, st_shk, cs_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_shk_hg, ds_meta)
+    let cs_tpl_0 = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_shk_base, cs_spec, cs_eq, [], en_ev0, cs_opts_0)
+    let cs_tpl_hg = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_shk_hg, cs_spec, cs_eq, [], en_ev0, cs_opts_hg)
+    let en_shk = en_ev0.clone()
+    en_shk.ele_threshold = 8000.0
+    en_shk.poise_threshold = 10000.0
+    let (rep_shk_0, _) = run_template_timeline(
+        .Boss, 20.0, 500.0, 1000.0, 100000.0, ws_shk_base, en_shk, cs_tpl_0, cs_eq, ds_meta, TimelineRunFlags {},
+    )
+    let (rep_shk_hg, _) = run_template_timeline(
+        .Boss, 20.0, 500.0, 1000.0, 100000.0, ws_shk_hg, en_shk, cs_tpl_hg, cs_eq, ds_meta, TimelineRunFlags {},
+    )
+    assert rep_shk_hg.shock_uptime >= rep_shk_0.shock_uptime
+    assert rep_shk_hg.dps > rep_shk_0.dps
+
+    // 6. R26 MAA 3 #1: Perforate Lv 5 models drill hits & guaranteed 400% more magnitude Bleeding.
+    let pf_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Perforate")
+    let pf_spec = match pf_id { .Some(id) => world.gems.skills[id.to_u64()].clone(), .None => fallback_skill_spec("Perforate", false) }
+    let pf_eq = sebbuild.poe_types.EquippedSkill { name: "Perforate", gem_lv: 5i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let ws_pf = ws_shk_base.clone()
+    ws_pf.weapon_crit_pct = 0.0
+    let pf_opts = build_template_opts(world, st_sh, pf_spec, 1u8, true, false, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), ws_pf, ds_meta)
+    let pf_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_pf, pf_spec, pf_eq, [], en_ev0, pf_opts)
+    let (rep_pf, _) = run_template_timeline(
+        .Boss, 20.0, 500.0, 1000.0, 100000.0, ws_pf, en_ev0, pf_tpl, pf_eq, ds_meta, TimelineRunFlags {},
+    )
+    // Single-hit-only baseline (same template, non-Perforate name so drill & guaranteed bleed are off).
+    let raw_eq = sebbuild.poe_types.EquippedSkill { name: "Strike Baseline", gem_lv: 5i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let (rep_raw, _) = run_template_timeline(
+        .Boss, 20.0, 500.0, 1000.0, 100000.0, ws_pf, en_ev0, pf_tpl, raw_eq, ds_meta, TimelineRunFlags {},
+    )
+    assert rep_pf.bleed_uptime > 0.0
+    assert rep_pf.dps > rep_raw.dps * 1.30
+
+    // 7. R26 MAA 3 #2: Charged Slash applies 4.25x Shock chance multiplier.
+    let cs_no_crit = ws_shk_base.clone()
+    cs_no_crit.weapon_crit_pct = 0.0
+    let cs_tpl_nc = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(cs_no_crit, cs_spec, cs_eq, [], en_shk, cs_opts_0)
+    let (rep_cs_425, _) = run_template_timeline(
+        .Boss, 20.0, 500.0, 1000.0, 100000.0, cs_no_crit, en_shk, cs_tpl_nc, cs_eq, ds_meta, TimelineRunFlags {},
+    )
+    let cs_base_eq = sebbuild.poe_types.EquippedSkill { name: "Lightning Slash Baseline", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(), enabled: true, weapon_sets_mask: 3u8, role: "boss" }
+    let (rep_cs_1x, _) = run_template_timeline(
+        .Boss, 20.0, 500.0, 1000.0, 100000.0, cs_no_crit, en_shk, cs_tpl_nc, cs_base_eq, ds_meta, TimelineRunFlags {},
+    )
+    assert rep_cs_425.shock_uptime > rep_cs_1x.shock_uptime
+
+    // 8. R26 MAA 3 #3: Uul-Netol's Embrace sets ab_chaos_pct = 5.0 on primary & Skewer,
+    //    and Skewer + Uul-Netol breaks boss Armour from Chaos damage.
+    let st_sk = mk_test_state_w14b(90i32)
+    st_sk.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: ["Uul-Netol's Embrace"],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }]
+    let (_, _, sk_meta) = resolve_skill_and_supports(world, st_sk.skills[0u64], true)
+    assert std.f64.abs(sk_meta.armour_break_pct_of_chaos_dmg - 5.0) < 1e-6
+    let en_ar = en_ev0.clone()
+    en_ar.armour = 100.0
+    en_ar.poise_threshold = 10000.0
+    let rf_sk0 = scan_timeline_run_flags_for_ws(world, st_sk, stage, 1u8, ws_pf, empty_pb)
+    let rf_sk_pop = populate_utility_own_hits(
+        world, st_sk, 1u8, en_ar, true, pf_spec, ds_meta,
+        ws_pf, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sk0,
+    )
+    assert rf_sk_pop.skewer_chaos_dmg > 0.0
+    assert std.f64.abs(rf_sk_pop.skewer_ab_chaos_pct - 5.0) < 1e-6
+    let u_sk = build_utility_state(rf_sk_pop, true, 100.0, 0.5, 1.0)
+    assert u_sk.skewer_chaos_dmg > 0.0
+    assert std.f64.abs(u_sk.skewer_ab_chaos_pct - 5.0) < 1e-6
+    // Verify Skewer's Chaos Armour Break fires inside the timeline and breaks the boss's 10 Armour.
+    let sk_sess_cfg = make_session_config(10.0, ws_pf, en_ar, ds_meta)
+    sk_sess_cfg.life_cfg.pool_max = 2000.0
+    sk_sess_cfg.mana_cfg.pool_max = 5000.0
+    let sk_tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        scenario: .Boss, dur_s: 10.0, is_campaign: false,
+        monster_base_life: 500.0, pack_hp: 1000.0, boss_max_hp: 100000.0,
+        monster_armour: 10.0, monster_poise: 10000.0, monster_light_res: 0.0, monster_power: 20.0,
+        max_life: 2000.0, max_mana: 5000.0, max_es: 0.0, max_ward: 0.0, max_rage: 30.0, max_fc: 3i32,
+        max_darkness: 0.0, chaos_inoculation: false, blood_magic: false, non_regen_mana_lock: false,
+        has_life_drain: false, primary_mana_waived: false, es_drain_ok: true, es_regen_s: 0.0,
+        base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+        life_on_kill_net: 0.0, mana_on_kill: 0.0,
+        mrem_per_globe: 0.0, has_mrem: false, blood_price_pct: 0.0, boss_life_reserved_pct: 0.0,
+        skill_dur_mult: 1.0, wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0,
+        wc_blood_dps: 0.0, blood_ground_until: -1.0, primary_shade_limit: 0i32, shade_exp_hit_dmg: 0.0,
+        max_steps: 200i32, session_cfg: sk_sess_cfg,
+        heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(), init_utilities: u_sk,
+        move_speed_pct: 0.0, w_cov: 1.0, has_defiance_banner: false, use_ms_cov: false,
+        dw_hits_per_swing: 1.0, dw_combo_hits: [1.0, 1.0, 1.0, 1.0], dw_combo_len: 0i32,
+        sa_enabled: false, sa_rat: 1.0, sa_shade_limit: 0i32, sa_shade_dur_s: 6.0,
+        sa_double_final: false, sa_dw_w: 1.0, has_into_the_breach: false, itb_spawn_rate_s: 0.0,
+        itb_pickup_frac: 0.0, itb_purple_frac: 0.0, itb_purple_buff_dur_s: 8.0,
+        itb_purple_per_stack: 0.0, ele_to_chaos_100: false, threads_of_chaos_ele: 0u8,
+        clear_target_life: 1000.0,
+    }
+    let st_sk_tl = sebbuild.poe_sim_timeline.TimelineState.new(sk_tl_cfg.clone())
+    st_sk_tl.util.next_skewer_t = 0.0
+    let sk_sess = sebbuild.combat_sim.CombatSession.new(sk_tl_cfg.session_cfg)
+    let sk_fired = sebbuild.poe_sim_timeline.step_utility_casts_session(
+        mut st_sk_tl, sk_tl_cfg, mut sk_sess,
+    )
+    assert sk_fired
+    assert st_sk_tl.armour_broken_until > 0.0
+    }
+}

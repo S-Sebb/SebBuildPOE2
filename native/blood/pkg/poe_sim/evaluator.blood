@@ -182,6 +182,14 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
+    // Wave 30C: Forward R26 tree stat keys (822 Altered Brain Chemistry, 880..885).
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S, sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC, sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
@@ -2009,6 +2017,9 @@ pub struct SupportFoldMeta {
     pub rage_on_melee_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
     pub has_ice_bite2: bool = false,
+    // Wave 30C: Second Wind III & Uul-Netol's Embrace support mechanics.
+    pub life_recovery_pct_per_sec_cd: f64 = 0.0,
+    pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
 }
 
 pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
@@ -2368,6 +2379,12 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.inc_cdr = meta.inc_cdr + mp.inc_cdr
                     if mp.more_cdr > 0.0 { meta.more_cdr = meta.more_cdr * mp.more_cdr }
                     if mp.more_armour_break > 0.0 { meta.more_armour_break = meta.more_armour_break * mp.more_armour_break }
+                    if mp.life_recovery_pct_per_sec_cd > 0.0 {
+                        meta.life_recovery_pct_per_sec_cd = meta.life_recovery_pct_per_sec_cd + mp.life_recovery_pct_per_sec_cd
+                    }
+                    if mp.armour_break_pct_of_chaos_dmg > 0.0 {
+                        meta.armour_break_pct_of_chaos_dmg = meta.armour_break_pct_of_chaos_dmg + mp.armour_break_pct_of_chaos_dmg
+                    }
                     if mp.break_armour_pct_on_freeze_or_electrocute > meta.break_armour_pct_on_freeze_or_electrocute {
                         meta.break_armour_pct_on_freeze_or_electrocute = mp.break_armour_pct_on_freeze_or_electrocute
                     }
@@ -2509,6 +2526,10 @@ priv fn build_template_opts(
     let more_as_mult: f64 = effective_more_as_mult(sk_spec)
     opts.is_boss_ctx = is_boss
     opts.is_expedition_ctx = is_exp
+    // R26 Chayula 3 #3: General Electric (27875) gates Attack/Cast Speed strictly on Lightning tag.
+    opts.is_lightning_skill = opts.is_lightning_skill
+        || has_skill_type_tag(world, sk_spec, "Lightning")
+        || has_skill_type_tag(world, sk_spec, "lightning")
     opts.dw_hits_per_swing = if ws_stats.is_dual_wield { effective_dw_hits_per_swing(sk_spec) } else { 1.0 }
     opts.dw_as_mult = if atk_ov_s > 0.0 { 1.0 } else { effective_dw_as_mult(sk_spec) }
     opts.additional_attack_time_s = if atk_ov_s > 0.0 { 0.0 } else { sk_spec.additional_attack_time_s }
@@ -2977,6 +2998,9 @@ priv fn resolve_ws_stats_with_tree_flags_and_opts_and_supports(
         blue_support_count: blue_support_count,
         green_support_count: green_support_count,
         has_gem_studded: has_allocated_node_for_ws(state, ws, 30996i32),
+        missing_unreserved_life_pct: 0.0,
+        assumed_rage: 0.0,
+        bare_pob: false,
     }
     let ws_stats = sebbuild.poe_sim_stats.resolve_ws_stats_full(
         state, ws, tree_deltas, jewel_deltas, camp_deltas, pre_deltas, generic_attr_nids, opts,
@@ -3207,7 +3231,10 @@ priv fn make_session_config_ex(
         chill_mag_mult: 1.0,
         shock_chance_mult: (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) / 100.0)
             * std.f64.max(0.0, sup_meta.more_shock_chance_mult),
-        shock_val: 0.20 * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) / 100.0) * sup_meta.more_shock_mag,
+        // Pass base shock value (0.20 * support more mult); `TimelineConfig.shock_mag_inc`
+        // and `shock_mag_crit_inc` apply STAT_SHOCK_MAG_INC once (and additively on crits)
+        // inside `combat_sim/ailments.blood:effective_shock_magnitude`.
+        shock_val: 0.20 * sup_meta.more_shock_mag,
         ignite_chance_mult: std.f64.max(0.0, sup_meta.more_flammability_mag_mult),
         bleed_chance: bleed_ch,
         bleed_mag_mult: eff_bleed_mag,
@@ -3726,6 +3753,30 @@ priv fn skewer_mana_cost(lv: i32) -> f64 {
     tbl[idx.to_u64()]
 }
 
+priv fn perforate_strike_ad_pct(lv: i32) -> f64 {
+    // Exact Priority-1 datamine table from `data/poe2db_1.0/Perforate.txt:169-468` (Lv 5..40).
+    let tbl: [f64; 36] = [
+        64.0, 69.0, 74.0, 78.0, 82.0, 86.0, 90.0, 95.0, 100.0, 105.0,
+        110.0, 115.0, 121.0, 127.0, 134.0, 140.0, 147.0, 155.0, 162.0, 171.0,
+        179.0, 188.0, 197.0, 207.0, 218.0, 229.0, 240.0, 252.0, 265.0, 278.0,
+        292.0, 306.0, 322.0, 338.0, 355.0, 372.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 5i32, 0i32, 35i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn perforate_drill_ad_pct(lv: i32) -> f64 {
+    // Exact Priority-1 datamine table from `data/poe2db_1.0/Perforate.txt:169-468` (Lv 5..40).
+    let tbl: [f64; 36] = [
+        23.0, 24.0, 26.0, 28.0, 29.0, 31.0, 32.0, 34.0, 35.0, 37.0,
+        39.0, 41.0, 43.0, 45.0, 48.0, 50.0, 52.0, 55.0, 58.0, 61.0,
+        64.0, 67.0, 70.0, 74.0, 77.0, 81.0, 85.0, 90.0, 94.0, 99.0,
+        104.0, 109.0, 114.0, 120.0, 126.0, 132.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 5i32, 0i32, 35i32)
+    tbl[idx.to_u64()]
+}
+
 priv fn resolve_threads_of_chaos_ele(threads_of_chaos_ele: str, asc_choices: [(i32, i32)]) -> u8 {
     // Priority-1 numeric choice IDs for Threads of Chaos (node 3781):
     // 63530 -> Fire/Ignite, 48096 -> Cold/Freeze, 53592 -> Lightning/Shock, 42427 -> Unravelling.
@@ -3997,6 +4048,13 @@ pub struct TimelineRunFlags {
     pub shroud_hit_dmg: f64 = 0.0,
     pub shroud_blind_dur_s: f64 = 4.0,
     pub shroud_max_charges: i32 = 1i32,
+    // Wave 30C: Shroud Heavy Stun / Bleed / Second Wind III.
+    pub shroud_phys_hit_dmg: f64 = 0.0,
+    pub shroud_phys_pre_mit_dmg: f64 = 0.0,
+    pub shroud_stun_buildup_mult: f64 = 1.0,
+    pub shroud_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub ic_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub bw_life_rec_pct_per_sec_cd: f64 = 0.0,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
     pub rd_atziri_loss_pct: f64 = 0.0,
     pub rd_own_hit_dmg: f64 = 0.0,
@@ -4053,6 +4111,11 @@ pub struct TimelineRunFlags {
     pub skewer_mana_leech_pct: f64 = 0.0,
     pub skewer_life_leech_elig_override: f64 = -1.0,
     pub skewer_stun_buildup_mult: f64 = 0.0,
+    // Wave 30C: Second Wind III & Uul-Netol's Embrace Chaos Armour Break on Skewer.
+    pub skewer_life_rec_pct_per_sec_cd: f64 = 0.0,
+    pub skewer_chaos_dmg: f64 = 0.0,
+    pub skewer_ab_chaos_pct: f64 = 0.0,
+    pub skewer_ab_mult: f64 = 1.0,
     pub has_sword_equipped: bool = false,
     pub has_dagger_equipped: bool = false,
     pub sw_gem_lv: i32 = 20i32,
@@ -4254,6 +4317,7 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_zerphi_glory_req: f64 = 0.0
         let sup_extra_cd_uses: i32 = 0i32
         let sup_double_cd_uses: bool = false
+        let sup_life_rec_pct_per_sec_cd: f64 = 0.0
         let gs_cost_mult: f64 = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE) > 0.0 {
             0.70
         } else {
@@ -4383,6 +4447,9 @@ priv fn scan_timeline_run_flags_for_ws(
                         if mp.extra_cooldown_uses > 0i32 {
                             sup_extra_cd_uses = sup_extra_cd_uses + mp.extra_cooldown_uses
                         }
+                        if mp.life_recovery_pct_per_sec_cd > 0.0 {
+                            sup_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd + mp.life_recovery_pct_per_sec_cd
+                        }
                         if mp.zerphi_glory_req > sup_zerphi_glory_req {
                             sup_zerphi_glory_req = mp.zerphi_glory_req
                         }
@@ -4486,6 +4553,7 @@ priv fn scan_timeline_run_flags_for_ws(
                 }
             }
             rf.skewer_requires_move_m = sk_hr_m
+            rf.skewer_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
         } else if sn == "worldcutter" {
             rf.wc_gem_lv = eff_lv
         }
@@ -4663,6 +4731,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.shroud_atziri_loss_pct = std.f64.max(rf.shroud_atziri_loss_pct, sup_atziri_loss_pct)
             rf.shroud_blind_dur_s = 4.0
             rf.shroud_max_charges = std.num.max(1i32, (if sup_double_cd_uses { 2i32 } else { 1i32 }) + sup_extra_cd_uses)
+            rf.shroud_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
         } else if sn == "engage" {
             // Priority-1 `Greentusk.txt:54-62` & `Engage.txt:44-60`:
             // Off-hand Greentusk applies Parried on Engage hit; Main-hand Greentusk keeps Parried
@@ -4776,6 +4845,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
             rf.ic_cd_s = 8.0 / util_cdr_rate
             rf.ic_extra_fire_frac = (interp_skill_val(eff_lv, 3i32, 20i32, 32.0, 49.0) + 0.5 * std.f64.min(20.0, eff_q)) / 100.0
+            rf.ic_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             rf.ic_extra_empowered = 0i32
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
@@ -4944,6 +5014,7 @@ pub struct StepCtx {
     pub leech_chaos_allowed: bool = false,
     pub has_ice_bite2: bool = false,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
+    pub perforate_drill_mult: f64 = 1.0,
 }
 
 priv fn eval_step_with_ctx(
@@ -5099,7 +5170,8 @@ priv fn eval_step_with_ctx(
     let seq_strikes: i32 = if ctx.has_shadow_assault { 2i32 } else { 1i32 }
     // Worldcutter Blood Ground / Sandstorm are modeled as real timeline secondary events
     // via `UtilitySkillState.wc_blood_ground_dps` / `wc_sandstorm_hit_dmg` (no flat 1.25x hack).
-    let skill_mult: f64 = 1.0
+    // R26 MAA 3 #1: Perforate final-strike drill adds 3 ticks (0.15s interval) across the 3-strike combo.
+    let skill_mult: f64 = ctx.perforate_drill_mult
     let post_p: f64 = hb.post_mit[0u64] * skill_mult
     let post_f: f64 = hb.post_mit[1u64] * skill_mult
     let post_c: f64 = hb.post_mit[2u64] * skill_mult
@@ -5272,6 +5344,10 @@ priv fn build_utility_state(
         if rf.skewer_stun_buildup_mult > 0.0 {
             u.skewer_stun_buildup_mult = rf.skewer_stun_buildup_mult
         }
+        u.skewer_life_rec_pct_per_sec_cd = rf.skewer_life_rec_pct_per_sec_cd
+        u.skewer_chaos_dmg = rf.skewer_chaos_dmg
+        u.skewer_ab_chaos_pct = rf.skewer_ab_chaos_pct
+        u.skewer_ab_mult = if rf.skewer_ab_mult > 0.0 { rf.skewer_ab_mult } else { 1.0 }
         if rf.skewer_own_attack_time_s > 0.0 {
             u.skewer_atk_time_s = rf.skewer_own_attack_time_s
         }
@@ -5378,6 +5454,10 @@ priv fn build_utility_state(
         u.shroud_hit_dmg = rf.shroud_hit_dmg
         u.shroud_blind_dur_s = if rf.shroud_blind_dur_s > 0.0 { rf.shroud_blind_dur_s } else { 4.0 }
         u.shroud_max_charges = std.num.max(1i32, rf.shroud_max_charges)
+        u.shroud_phys_hit_dmg = rf.shroud_phys_hit_dmg
+        u.shroud_phys_pre_mit_dmg = rf.shroud_phys_pre_mit_dmg
+        u.shroud_stun_buildup_mult = if rf.shroud_stun_buildup_mult > 0.0 { rf.shroud_stun_buildup_mult } else { 1.0 }
+        u.shroud_life_rec_pct_per_sec_cd = rf.shroud_life_rec_pct_per_sec_cd
     }
     if rf.has_engage_ws3 && (is_boss || (rf.engage_parry_capable && rf.engage_dual_wield)) {
         u.has_engage_ws3 = true
@@ -5463,6 +5543,7 @@ priv fn build_utility_state(
         u.has_infernal_cry = true
         u.ic_use_s = 0.8
         u.ic_cd_s = rf.ic_cd_s
+        u.ic_life_rec_pct_per_sec_cd = rf.ic_life_rec_pct_per_sec_cd
         u.ic_mana = rf.ic_mana
         u.ic_extra_empowered = rf.ic_extra_empowered
         u.ic_combust_on_death_pct = 0.0
@@ -6167,6 +6248,27 @@ priv fn run_template_timeline_impl(
     let is_boss: bool = scenario.is_boss()
     let sk_low = sebbuild.poe_types.norm_key(eq_skill.name)
     let is_viper_strike: bool = sk_low == "viper strike"
+    let is_perforate: bool = sk_low == "perforate"
+    let perf_eff_lv: i32 = if tpl.effective_gem_lv > 0i32 { tpl.effective_gem_lv } else { std.num.max(5i32, eq_skill.gem_lv) }
+    let perf_drill_ratio: f64 = if is_perforate {
+        perforate_drill_ad_pct(perf_eff_lv) / std.f64.max(1.0, perforate_strike_ad_pct(perf_eff_lv))
+    } else {
+        0.0
+    }
+    // Priority-1 `Perforate.txt:50-96`: 3-strike combo; final strike drills forward (0.15s interval, 3 ticks).
+    // Drill lacks "Both weapons Hit separately", so DW averages 3/5 relative to the [1, 2, 2] strikes.
+    let perf_drill_mult: f64 = if is_perforate {
+        1.0 + perf_drill_ratio * (if tpl.is_dual_wield { 0.60 } else { 1.0 })
+    } else {
+        1.0
+    }
+    if is_perforate && !rflags.no_dot && !sup_meta.cannot_bleed {
+        sess_cfg.ail_cfg.bleed_chance = 1.0
+        // Drill inflicts guaranteed Bleeding at 400% more magnitude (5.0x) off drill AD%.
+        // Divide by `perf_drill_mult` because `eval_step_with_ctx` scales `pre_p` by `skill_mult`.
+        let drill_bleed_mag: f64 = (5.0 * perf_drill_ratio) / std.f64.max(1.0, perf_drill_mult)
+        sess_cfg.ail_cfg.bleed_mag_mult = sess_cfg.ail_cfg.bleed_mag_mult * drill_bleed_mag
+    }
     let moves_while_using: bool = effective_moves_while_using(sk_spec)
     let ci_base: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm_base: bool = sess_cfg.blood_magic != 0i32
@@ -6488,7 +6590,7 @@ priv fn run_template_timeline_impl(
         ab_flat_per_ail_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_FLAT),
         ab_frz_pct: sup_meta.break_armour_pct_on_freeze_or_electrocute,
         ab_elec_pct: sup_meta.break_armour_pct_on_freeze_or_electrocute,
-        ab_chaos_pct: 0.0,
+        ab_chaos_pct: sup_meta.armour_break_pct_of_chaos_dmg,
         cannot_break_armour: sup_meta.cannot_break_armour,
         can_electrocute: !no_ele_ail && (sup_meta.can_electrocute || rflags.has_storm_lord),
         shock_on_electrocute: !no_ele_ail && rflags.has_storm_lord,
@@ -6528,6 +6630,7 @@ priv fn run_template_timeline_impl(
         leech_chaos_allowed: leech_chaos_tl,
         has_ice_bite2: sup_meta.has_ice_bite2,
         inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
+        perforate_drill_mult: perf_drill_mult,
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {
@@ -6804,6 +6907,11 @@ priv fn run_template_timeline_impl(
         vile_wounds_inc_pct: if rflags.has_vile_wounds { 33.0 } else { 0.0 },
         hit_base_inc_dmg_pct: hit_base_inc_dmg_pct,
         intimidate_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0,
+        // R26 MAA 3 #2 (`Charged_Slash.txt:50-56,435-439`): Base slash has 325% more chance to Shock (4.25x).
+        shock_chance_more_mult: if sk_low == "charged slash" { 4.25 } else { 1.0 },
+        // R26 Chayula 3 #2 (`tree-1.0.0.json` node 40480 Harmonic Generator): additive with shock_mag_inc on crits.
+        shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC),
+        shock_mag_crit_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC),
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -6985,6 +7093,7 @@ priv struct IndependentSkillHitInfo {
     pub pre_mit_chaos: f64 = 0.0,
     pub pre_mit_phys_post_crit: f64 = 0.0,
     pub post_mit_phys: f64 = 0.0,
+    pub post_mit_chaos: f64 = 0.0,
     pub crit_chance: f64 = 0.0,
     pub crit_mult: f64 = 1.0,
     pub inevitable_crit_mult: f64 = 1.0,
@@ -6993,6 +7102,9 @@ priv struct IndependentSkillHitInfo {
     pub life_leech_persist_at_full_life: bool = false,
     pub life_leech_elig_override: f64 = -1.0,
     pub stun_buildup_mult: f64 = 1.0,
+    pub stun_inc_more_mult: f64 = 1.0,
+    pub ab_chaos_pct: f64 = 0.0,
+    pub ab_mult: f64 = 1.0,
 }
 
 priv fn build_independent_skill_hit_info(
@@ -7012,6 +7124,32 @@ priv fn build_independent_skill_hit_info(
     is_proj_override: bool,
     is_aoe_override: bool,
     phys_to_chaos_frac: f64,
+) -> IndependentSkillHitInfo {
+    build_independent_skill_hit_info_ex(
+        world, state, ws, enemy, is_boss, eq_in, ws_stats, tree_flags, prim_hit, prism_bonuses,
+        override_ad_pct, override_as_mult, override_mana_cost, is_proj_override, is_aoe_override,
+        phys_to_chaos_frac, false,
+    )
+}
+
+priv fn build_independent_skill_hit_info_ex(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+    eq_in: sebbuild.poe_types.EquippedSkill,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_flags: TreeExtraFlags,
+    prim_hit: sebbuild.poe_uniques.HitModAccum,
+    prism_bonuses: std.Map<str, i32>,
+    override_ad_pct: f64,
+    override_as_mult: f64,
+    override_mana_cost: f64,
+    is_proj_override: bool,
+    is_aoe_override: bool,
+    phys_to_chaos_frac: f64,
+    cannot_be_evaded: bool,
 ) -> IndependentSkillHitInfo {
     let eq = eq_in.clone()
     let p_lv = prism_bonus_for_skill(prism_bonuses, eq.name)
@@ -7061,7 +7199,11 @@ priv fn build_independent_skill_hit_info(
     }
     let ws_sk = apply_support_meta_to_ws_stats(ws_stats, sup_meta)
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eq, sups.view_of(), enemy, opts)
-    let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    let dyn_ind = sebbuild.poe_sim_hit.HitDynState.default()
+    if cannot_be_evaded {
+        dyn_ind.cannot_be_evaded = true
+    }
+    let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(tpl, dyn_ind)
     let hb = hit_res.breakdown
     let ci: bool = (ws_sk.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm: bool = (ws_sk.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
@@ -7134,6 +7276,7 @@ priv fn build_independent_skill_hit_info(
         pre_mit_chaos: std.f64.max(0.0, hb.pre_mit[4u64]),
         pre_mit_phys_post_crit: std.f64.max(0.0, hit_res.pre_mit_phys_post_crit),
         post_mit_phys: post_phys,
+        post_mit_chaos: std.f64.max(0.0, hb.post_mit[4u64]),
         crit_chance: std.f64.clamp(hb.crit_chance, 0.0, 1.0),
         crit_mult: std.f64.max(1.0, hb.crit_mult),
         inevitable_crit_mult: tpl.inevitable_crit_dmg_mult,
@@ -7142,6 +7285,9 @@ priv fn build_independent_skill_hit_info(
         life_leech_persist_at_full_life: ll_persist,
         life_leech_elig_override: ll_elig_ov,
         stun_buildup_mult: sk_stun_buildup_mult,
+        stun_inc_more_mult: sk_stun_inc_m * std.f64.max(0.0, tpl.stun_buildup_more_mult),
+        ab_chaos_pct: sup_meta.armour_break_pct_of_chaos_dmg,
+        ab_mult: std.f64.max(0.0, tpl.base_more_armour_break),
     }
 }
 
@@ -7527,6 +7673,9 @@ priv fn populate_utility_own_hits(
                 rf.skewer_mana_leech_pct = sk_info.mana_leech_pct
                 rf.skewer_life_leech_elig_override = sk_info.life_leech_elig_override
                 rf.skewer_stun_buildup_mult = sk_info.stun_buildup_mult
+                rf.skewer_chaos_dmg = sk_info.post_mit_chaos
+                rf.skewer_ab_chaos_pct = sk_info.ab_chaos_pct
+                rf.skewer_ab_mult = sk_info.ab_mult
             },
             .None => {},
         }
@@ -7573,15 +7722,20 @@ priv fn populate_utility_own_hits(
     if rf.has_shroud {
         match find_enabled_skill_on_ws(state, ws, "shroud") {
             .Some(sh_eq) => {
-                // Priority-1 `Shroud.txt:20-35,72`: Shade hits & Blinds targets within 2.5m
-                // (Unique monsters Blinded within 8m) using 30..248% AD (Lv 1..40), 80% base AS.
+                // Priority-1 `Shroud.txt:20-35,60-65,72`: Shade hits & Blinds targets within 2.5m
+                // (Unique monsters Blinded within 8m) using 30..248% AD (Lv 1..40), 80% base AS,
+                // Can't be Evaded, 300% more Stun buildup (4.0x).
                 let sh_lv: i32 = sh_eq.gem_lv + prism_bonus_for_skill(prism_bonuses, sh_eq.name)
                 let sh_ad: f64 = shroud_ad_pct(sh_lv)
-                let (sh_d, _, _, _, _, _, _) = build_independent_skill_hit_detailed(
+                let sh_info = build_independent_skill_hit_info_ex(
                     world, state, ws, enemy, is_boss, sh_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
-                    sh_ad, 0.80, 0.0, false, true, 0.0,
+                    sh_ad, 0.80, 0.0, false, true, 0.0, true,
                 )
-                rf.shroud_hit_dmg = std.f64.max(0.0, sh_d)
+                rf.shroud_hit_dmg = std.f64.max(0.0, sh_info.total_post_mit)
+                rf.shroud_phys_hit_dmg = std.f64.max(0.0, sh_info.post_mit_phys)
+                rf.shroud_phys_pre_mit_dmg = std.f64.max(0.0, sh_info.pre_mit_phys)
+                // `utilities.blood:1414` already applies Phys 1.5x and Melee 1.5x; pass only inc/more * 4.0.
+                rf.shroud_stun_buildup_mult = std.f64.max(0.0, sh_info.stun_inc_more_mult) * 4.0
             },
             .None => {},
         }
@@ -7734,6 +7888,9 @@ priv fn build_defense_extras_for_ws(
     let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
     ex.bare_pob = bare_pob
     ex.is_boss_ws = is_boss_ws
+    ex.is_surrounded = state.assume_surrounded
+    ex.base_assumed_rage = 0.0
+    ex.item_armour_from_armour_items = ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
     ex.max_darkness = resolve_max_darkness(ws_stats, rf, false)
     let es_delay_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_RECHARGE_DELAY_S)
     if es_delay_s > 0.0 && std.f64.is_finite(es_delay_s) {
@@ -7784,7 +7941,7 @@ priv fn build_defense_extras_for_ws(
             // use conservative 1.5 average stages instead of permanent max stacks.
             ex.wind_dancer_ev_mult = 1.0 + 0.10 * 1.5
         }
-        if rf.has_barkskin && ws_stats.max_es > 0.0 {
+        if rf.has_barkskin && ws_stats.max_es > 0.0 && ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) > 0.0 {
             ex.barkskin_es_lost_frac = 0.50
         }
         let gd_ev: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_EV_ON_HIT)
@@ -11294,6 +11451,8 @@ pub fn evaluate_build_state(
     } else {
         0.0
     }
+    ex1_cbt.combat_rage = if max_rage_ws1 > 0.0 { max_rage_ws1 * 0.5 } else { 0.0 }
+    ex2_cbt.combat_rage = if max_rage_ws2 > 0.0 { max_rage_ws2 * 0.5 } else { 0.0 }
     let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
     let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws1_stats, def_lv, false, ex1_bare)
     let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws2_stats, def_lv, true, ex2_bare)
