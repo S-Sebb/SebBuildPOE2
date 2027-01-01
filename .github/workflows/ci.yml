@@ -131,7 +131,7 @@ jobs:
               ((if $maa then 8 elif $first == 9 then 3 else 5 end) + $removed) as $offline_critical |
               (.stages_audited == ($stages | length))
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
-              and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high + (if $maa then 1 else 0 end)))
+              and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
               and (.pillar_counts["3"] == (1 + $p3_high + ($tired | length) + (if $maa then 2 else 0 end)))
               and ([.findings[] | select(.code == "CAMPAIGN_SUSTAIN") | [.severity,.stage,.message]] | sort) == $tired
@@ -152,7 +152,7 @@ jobs:
               and ([.findings[] | select(.severity == "HIGH" and .pillar == 3 and .code == "FAILED_CASTS") |
                     [.stage,.message]] | sort) == ([$casts[] | [.[0], "Clear timeline suffered \(.[1]) OOM/failed cast event(s)"]] | sort)
               and ([.findings[] | select(.severity == "HIGH" and .code != "STALE_SIM_DPS" and .code != "FAILED_CASTS") | [.stage,.code]] ==
-                   (if $maa then [["Chase","SUPPORT_DRAWBACK_NOT_SIMULATED"],["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
+                   (if $maa then [["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
             ' > /dev/null
           }
 

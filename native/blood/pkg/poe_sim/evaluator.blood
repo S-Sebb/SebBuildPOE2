@@ -2131,6 +2131,9 @@ pub struct SupportFoldMeta {
     pub more_vs_bleeding: f64 = 0.0,
     pub exploit_more: f64 = 0.0,
     pub gains: sebbuild.poe_sim_timeline.StateGains = sebbuild.poe_sim_timeline.StateGains {},
+    pub triggers_implosion: bool = false,
+    pub bifurcates_crits: bool = false,
+    pub impaling_blade: i32 = 0i32, // the support's tier
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
     pub finisher_more: f64 = 1.0,
@@ -2542,6 +2545,12 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.more_accuracy = meta.more_accuracy * (1.0 + mp.more_accuracy)
                     meta.exploit_more = std.f64.max(meta.exploit_more, mp.exploit_weakness_more_dmg)
                     meta.chained_more = meta.chained_more * mp.post_chain_more_dmg
+                    meta.gains.light_after_shock += mp.gain_light_after_shock
+                    meta.gains.more_consuming_freeze += mp.more_consuming_freeze
+                    meta.gains.consumed_freeze_chills = meta.gains.consumed_freeze_chills || mp.consumed_freeze_chills
+                    meta.triggers_implosion = meta.triggers_implosion || mp.triggers_implosion
+                    meta.bifurcates_crits = meta.bifurcates_crits || (mp.bifurcates_crits && spec.is_attack)
+                    if mp.triggers_impaling_blade { meta.impaling_blade = world.gems.supports[sup_id.to_u64()].tier.to_i32() }
                     if spec.is_melee {
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
                         meta.gains.fire_vs_ignited += mp.gain_fire_vs_ignited
@@ -2753,6 +2762,21 @@ pub fn primary_weapon_mask(state: sebbuild.poe_types.BuildState, boss: bool) -> 
     0u8
 }
 
+// Direstrike: attack damage while on Low Life and a supported Persistent Buff is active.
+// One buff of its name applies, the strongest.
+priv fn low_life_buff_damage(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8) -> f64 {
+    let best = 0.0
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        for id in sk.support_ids.view_of() {
+            if id.to_u64() < world.gems.support_mech.len() {
+                best = std.f64.max(best, 100.0 * world.gems.support_mech[id.to_u64()].inc_attack_dmg_on_low_life)
+            }
+        }
+    }
+    best
+}
+
 priv fn build_template_opts(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -2778,6 +2802,8 @@ priv fn build_template_opts(
     opts.more_accuracy_mult = sup_meta.more_accuracy
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
+    opts.has_garukhan = sup_meta.bifurcates_crits
+    if sk_spec.is_attack { opts.inc_atk_low_life += low_life_buff_damage(world, state, ws) }
     opts.embitter = sup_meta.embitter
     opts.attack_procs = sup_meta.attack_procs
     opts.is_invocation_triggered = sup_meta.is_invocation_triggered
@@ -5912,6 +5938,7 @@ pub struct StepCtx {
     pub ab_poison_pct: f64 = 0.0,
     pub boss_max_hp: f64 = 0.0,
     pub silas_cb_per_hit: f64 = 0.0,
+    pub spends_charges_per_strike: bool = false,
     pub corrupted_blood_immune: bool = false,
     pub more_vs_bleeding: f64 = 0.0,
     pub exploit_more: f64 = 0.0,
@@ -5974,6 +6001,14 @@ priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t:
         return sebbuild.poe_sim_timeline.clash_over_use(enemy, own, st.neutral_use_dmg / life, 1.0 + ctx.clash_higher, 1.0 + ctx.clash_lower)
     }
     if enemy > own + 1e-9 { 1.0 + ctx.clash_higher } else if enemy < own - 1e-9 { 1.0 + ctx.clash_lower } else { 1.0 }
+}
+
+// How many times one use hits its target.
+priv fn strikes_of_use(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState) -> f64 {
+    let n = ctx.tpl.dw_hits_per_swing
+    if ctx.has_shadow_assault { n = n * 2.0 }
+    if ctx.spends_charges_per_strike { n = n * 3.0 * std.num.max(1i32, st.frenzy).to_f64() }
+    std.f64.max(1.0, n)
 }
 
 priv fn eval_step_with_ctx(
@@ -6164,6 +6199,7 @@ priv fn eval_step_with_ctx(
     if g.fire_after_crit > 0.0 && ctx.tpl.is_attack {
         dyn_st.extra_fire_gain += g.fire_after_crit * sebbuild.poe_sim_timeline.recent_crit_prob_window(st, t, 5.0)
     }
+    if g.light_after_shock > 0.0 { dyn_st.extra_light_gain += g.light_after_shock * st.shocks.within(t, 5.0) }
     if g.phys_after_stun > 0.0 && t < st.stun_gain_until { dyn_st.empowered_extra_phys += g.phys_after_stun }
     let charged = g.more_with_charge > 0.0 && (st.frenzy > 0i32 || (st.power_charges > 0i32 && t < st.power_until))
     let enraged = uses.can_spend_rage(st.rage)
@@ -6179,9 +6215,13 @@ priv fn eval_step_with_ctx(
     let blade_ambush = ctx.has_blade_of_night && dyn_st.is_ambush
     let both_ambush = dyn_st.is_ambush && ctx.tpl.is_dual_wield && ctx.dw_ambush_mult > 0.0
     let exploits = ctx.exploit_more > 0.0 && arm_broken
+    let thaws = g.more_consuming_freeze > 0.0 && dyn_st.enemy_frozen
+    // One hit Consumes, so only that share of a use's hits gets the bonus.
+    let strikes = if exploits || thaws { strikes_of_use(ctx, st) } else { 1.0 }
+    let freezes = if thaws { std.f64.min(strikes, std.f64.max(1.0, st.freezes_left)) } else { 0.0 }
     let clash = clash_mult(ctx, st, t)
     let paced = if uses.cadence_uses > 0i32 { std.num.min(uses.cadence_max, st.cadence.recent(t)) } else { 0i32 }
-    let hb = if blade_ambush || both_ambush || charged || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
+    let hb = if blade_ambush || both_ambush || charged || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || thaws || clash != 1.0 || paced > 0i32 {
         let boosted = ctx.tpl.clone()
         if blade_ambush { boosted.base_more_as = boosted.base_more_as * 1.40 }
         if both_ambush {
@@ -6198,7 +6238,8 @@ priv fn eval_step_with_ctx(
         }
         if charged { boosted.base_global_more = boosted.base_global_more * (1.0 + g.more_with_charge) }
         if enraged { boosted.base_global_more = boosted.base_global_more * uses.rage_more }
-        boosted.base_global_more = boosted.base_global_more * clash * (if exploits { 1.0 + ctx.exploit_more } else { 1.0 })
+        boosted.base_global_more = boosted.base_global_more * clash * (if exploits { 1.0 + ctx.exploit_more / strikes } else { 1.0 })
+            * (1.0 + g.more_consuming_freeze * freezes / strikes)
         boosted.base_more_as = boosted.base_more_as * (1.0 + uses.cadence_more * paced.to_f64())
         if accelerated {
             let more = 1.0 + uses.frenzy_more_speed * (1.0 + uses.double_chance)
@@ -6330,7 +6371,8 @@ priv fn eval_step_with_ctx(
     out.rage_on_hit = ctx.rage_on_hit
     out.rage_on_bleeding_hit = ctx.rage_on_bleeding_hit
     out.phys_more_vs_bleeding = ctx.more_vs_bleeding
-    out.consumes_broken_armour = exploits
+    out.consumes_broken_armour = exploits || (g.implosion.damage > 0.0 && arm_broken)
+    out.consumed_freezes = freezes
     out.chained_more = ctx.chained_more
     out.ele_mask = ctx.ele_mask
     out.ail_flags = ctx.base_ail_flags
@@ -7769,6 +7811,11 @@ priv fn run_template_timeline_impl(
     }
     let main_links = sup_meta.use_supports
     main_links.practiced_combo = main_links.practiced_combo && is_strike_skill
+    let gains = sup_meta.gains
+    if sup_meta.impaling_blade > 0i32 || sup_meta.triggers_implosion {
+        set_triggered_hits(mut gains, ws_stats, enemy, tpl, eff_gem_lv, sup_meta.impaling_blade, sup_meta.triggers_implosion, is_boss,
+            std.f64.sqrt(eff_aoe), std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0))
+    }
     let ctx = StepCtx {
         combo_slot: combo_slot,
         use_supports: main_links,
@@ -7905,6 +7952,7 @@ priv fn run_template_timeline_impl(
         single_enemy_life: if is_boss || rflags.replay.size() > 0i32 { 0.0 } else { mob_hp },
         boss_max_hp: std.f64.max(1000.0, boss_hp),
         corrupted_blood_immune: rflags.corrupted_blood_immune,
+        spends_charges_per_strike: sk_low == "eviscerate",
         silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },
         charge_reg_speed_inc: rflags.charge_reg_speed_inc,
         charge_reg_crit_pct: rflags.charge_reg_crit_pct,
@@ -7912,7 +7960,7 @@ priv fn run_template_timeline_impl(
         ab_poison_pct: sup_meta.poison_dmg_as_armour_break_pct,
         more_vs_bleeding: sup_meta.more_vs_bleeding,
         exploit_more: sup_meta.exploit_more,
-        gains: sup_meta.gains,
+        gains: gains,
         clash_higher: sup_meta.clash_higher,
         clash_lower: sup_meta.clash_lower,
         max_life: ws_stats.max_life,
@@ -8153,7 +8201,7 @@ priv fn run_template_timeline_impl(
             std.f64.max(0.1, 1.0 + sk_spec.move_speed_while_using / 100.0 * mobility_penalty * green * std.f64.max(0.0, 1.0 + sup_meta.quality_move_penalty / 100.0))
                 * std.f64.max(0.1, 1.0 - sup_meta.ms_penalty_while_using_pct * mobility_penalty * green / 100.0)
         } else { 0.0 },
-        gains: sup_meta.gains,
+        gains: gains,
         sa_enabled: has_shadow_assault,
         sa_rat: sa_shade_rat,
         sa_shade_limit: sa_shade_limit,

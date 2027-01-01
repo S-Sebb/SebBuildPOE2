@@ -219,6 +219,21 @@ fn blast_others(
     }
 }
 
+// A narrow line from the character through the target.
+fn pierce_line(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64, length: f64,
+) {
+    let n = cfg.replay.size()
+    if n == 0i32 || damage <= 0.0 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    for j in (aim + 1i32)..n {
+        if path_hits(cfg.replay, st.stand_x, st.stand_y, aim.to_u64(), j.to_u64(), length, DASH_PATH_HALF_M) {
+            let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
+        }
+    }
+}
+
 // `target` and `first` below are numbers in the replay, as in `hurt_nearby`.
 fn poison_nearby(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, target: i32, hit: SwingHit,

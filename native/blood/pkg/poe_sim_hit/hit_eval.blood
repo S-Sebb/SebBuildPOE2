@@ -21,6 +21,7 @@ pub struct HitDynState {
     pub empowered_extra_fire: f64,
     pub empowered_extra_chaos: f64,
     pub extra_fire_gain: f64,
+    pub extra_light_gain: f64 = 0.0,
     pub vampiric_boost: bool,
     pub freezing_mark_active: bool,
     pub freezing_mark_cold_gain: f64,
@@ -432,7 +433,7 @@ priv fn evaluate_hit_with_medved_stacks(
     let ga_c: f64 = tpl.gain_all[DT_COLD] + dyn_state.ice_bite_extra_cold
         + (if dyn_state.freezing_mark_active { dyn_state.freezing_mark_cold_gain } else { 0.0 })
         + bhatair_cold
-    let ga_l: f64 = tpl.gain_all[DT_LIGHT]
+    let ga_l: f64 = tpl.gain_all[DT_LIGHT] + dyn_state.extra_light_gain
     let ga_ch: f64 = tpl.gain_all[DT_CHAOS]
         + dyn_state.purple_flames * pf_per_stack
         + dyn_state.empowered_extra_chaos

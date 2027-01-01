@@ -1184,6 +1184,7 @@ pub struct HitEvalOutput {
     pub rage_on_bleeding_hit: f64 = 0.0,
     pub phys_more_vs_bleeding: f64 = 0.0,
     pub consumes_broken_armour: bool = false,
+    pub consumed_freezes: f64 = 0.0,
     pub chained_more: f64 = 1.0,
     pub grasp_exp_mult: f64,
     pub ele_mask: u8,
@@ -1325,17 +1326,59 @@ pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
     s.rage_cost > 0.0 && rage >= s.rage_cost
 }
 
+// An attack that a support triggers. It has the weapon and the character's damage, but
+// neither the main skill's multiplier nor its supports.
+@derive(Copy, Eq)
+pub struct TriggeredHit {
+    pub damage: f64 = 0.0,
+    pub reach_m: f64 = 0.0,
+    pub impale: f64 = 0.0,   // stored by each Impale it inflicts
+    pub hit_chance: f64 = 0.0,
+}
+
 // What the main skill's supports add while the fight is in some state.
 @derive(Copy, Eq)
 pub struct StateGains {
     pub fire_vs_ignited: f64 = 0.0,
     // Attacks for 5 s after a Critical Hit (Blazing Critical).
     pub fire_after_crit: f64 = 0.0,
+    // For 5 s after a Shock or Electrocution (Innervate).
+    pub light_after_shock: f64 = 0.0,
+    pub more_consuming_freeze: f64 = 0.0,
+    pub consumed_freeze_chills: bool = false,
+    pub implosion: TriggeredHit = TriggeredHit {},
+    pub blade: TriggeredHit = TriggeredHit {},
+    pub blade_cd_s: f64 = 0.0,
+    pub blade_impales: i32 = 0i32,
     pub phys_after_stun: f64 = 0.0,
     pub phys_after_stun_s: f64 = 0.0,
     pub more_with_charge: f64 = 0.0,
     pub culls: bool = false,
     pub cull_threshold_inc: f64 = 0.0,
+}
+
+// The chance that none of the recent hits Shocked.
+@derive(Copy)
+pub struct ShockLog {
+    at: [f64; 64] = [-100.0; 64],
+    none: [f64; 64] = [1.0; 64],
+    next: u64 = 0u64,
+}
+
+fn ShockLog.add(mut s: ShockLog, t: f64, chance: f64) {
+    if chance <= 0.0 { return }
+    // One slot each 0.1 s, so 64 slots always hold more than the last 5 s.
+    let last = (s.next + 63u64) % 64u64
+    if t - s.at[last] < 0.1 { s.none[last] = s.none[last] * (1.0 - chance); return }
+    s.at[s.next] = t
+    s.none[s.next] = 1.0 - chance
+    s.next = (s.next + 1u64) % 64u64
+}
+
+pub fn ShockLog.within(s: ShockLog, t: f64, window: f64) -> f64 {
+    let none = 1.0
+    for i in 0u64..64u64 { if s.at[i] >= t - window - 1e-9 { none = none * s.none[i] } }
+    std.f64.clamp(1.0 - none, 0.0, 1.0)
 }
 
 @derive(Eq)
@@ -1580,6 +1623,9 @@ pub struct TimelineState {
     pub eviscerate_sustained: bool = false,
     pub self_low_life: bool = false,
     pub not_low_mana: bool = false,
+    pub shocks: ShockLog = ShockLog {},
+    pub next_blade_t: f64 = 0.0,
+    pub freezes_left: f64 = 1.0,
     pub stun_gain_until: f64 = -1.0,
     // What the last use of several Strikes did to its target, without Clash. 0 for one hit.
     pub neutral_use_dmg: f64 = 0.0,

@@ -148,6 +148,12 @@ pub struct SupportMechParams {
     pub exploit_weakness_more_dmg: f64 = 0.0,
     pub gain_fire_vs_ignited: f64 = 0.0,
     pub gain_fire_after_crit: f64 = 0.0,
+    pub gain_light_after_shock: f64 = 0.0,
+    pub more_consuming_freeze: f64 = 0.0,
+    pub consumed_freeze_chills: bool = false,
+    pub triggers_impaling_blade: bool = false,
+    pub triggers_implosion: bool = false,
+    pub bifurcates_crits: bool = false,
     pub more_with_charge: f64 = 0.0,
     pub culls_rare_unique: bool = false,
     pub cull_threshold_inc: f64 = 0.0,
@@ -936,6 +942,14 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.gain_fire_vs_ignited = val / 100.0
         } else if key == "support_blazing_crits_gain_%_fire_damage_with_attacks_on_critical_hit" {
             mech.gain_fire_after_crit = val / 100.0
+        } else if key == "support_innervate_buff_grant_%_added_lightning_attack_damage" {
+            mech.gain_light_after_shock = val / 100.0
+        } else if key == "support_innervate_chance_to_shock_+%_final" {
+            mech.more_shock_chance_mult = mul_pct(mech.more_shock_chance_mult, val)
+        } else if key == "support_active_skill_consume_enemy_freeze_to_gain_damage_+%_final" {
+            mech.more_consuming_freeze = val / 100.0
+        } else if key == "support_%_chance_to_trigger_forward_sword_on_attack_hit" {
+            mech.triggers_impaling_blade = val >= 100.0
         } else if key == "support_charge_inhibitor_damage_+%_final_if_you_have_charge" {
             mech.more_with_charge = val / 100.0
         } else if key == "support_culling_strike_threshold_+%_on_cull_for_seconds_from_code" {
@@ -1099,6 +1113,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
             // "Supported Skills can only Damage Low Life Enemies".
             mech.can_only_damage_low_life = true
+        } else if g == "support_active_skill_consume_enemy_freeze_to_apply_chill" {
+            mech.consumed_freeze_chills = true
+        } else if g == "consume_enemy_fully_broken_armour_to_trigger_armour_implosion" {
+            mech.triggers_implosion = true
+        } else if g == "attacks_roll_crits_twice" {
+            mech.bifurcates_crits = true
         } else if g == "culling_strike_vs_rare_or_unique_enemy" {
             mech.culls_rare_unique = true
         } else if g == "cannot_pin" {

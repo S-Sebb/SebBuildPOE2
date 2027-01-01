@@ -379,6 +379,21 @@ priv fn AilState.prune(mut st: AilState, now_t: f64) {
     prune_qev(mut st.blind_events, cutoff)
 }
 
+// Every Consumption of this Freeze is used up.
+fn end_freeze(mut st: AilState, t: f64, chills: bool, chill_dur_mult: f64) {
+    if t >= st.freeze_until_t { return }
+    if chills {
+        let c_end = t + 8.0 * std.f64.max(0.1, chill_dur_mult)
+        st.chill_until_t = std.f64.max(st.chill_until_t, c_end)
+        push_win(mut st.chill_windows, t, c_end)
+    }
+    st.freeze_until_t = t
+    let n = st.freeze_windows.len()
+    if n > 0u64 && st.freeze_windows[n - 1u64].ex > t { st.freeze_windows[n - 1u64].ex = t }
+    let k = st.player_freeze_windows.len()
+    if k > 0u64 && st.player_freeze_windows[k - 1u64].ex > t { st.player_freeze_windows[k - 1u64].ex = t }
+}
+
 priv fn push_win(mut ws: Vec<Win>, st: f64, ex: f64) {
     let n = ws.len()
     if n > 0u64 && ws[n - 1u64].st <= st && st <= ws[n - 1u64].ex {

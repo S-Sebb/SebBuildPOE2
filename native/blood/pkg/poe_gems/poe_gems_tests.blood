@@ -1929,3 +1929,24 @@ test "no Curse is free to cast" {
         }
     }
 }
+
+test "supports that trigger attacks or spend the target's state are offered" {
+    provide { std.sys.SystemFs } {
+    let db = load_gem_db(find_poe2db_dir())?
+    for name in ["Innervate", "Biting Frost I", "Biting Frost II", "Garukhan's Resolve", "Impaling Blade I", "Impaling Blade III", "Armour Implosion", "Direstrike I", "Direstrike II"] {
+        let id = (get_support_by_name(db, name) ?? 65535u16).to_u64()
+        assert db.supports[id].sim_modeled
+        let m = db.support_mech[id]
+        match name {
+            "Innervate" => { assert m.gain_light_after_shock == 0.25 && m.more_shock_chance_mult == 0.5 },
+            "Biting Frost I" => { assert m.more_consuming_freeze == 0.40 && !m.consumed_freeze_chills },
+            "Biting Frost II" => { assert m.more_consuming_freeze == 0.40 && m.consumed_freeze_chills },
+            "Garukhan's Resolve" => { assert m.bifurcates_crits && m.combo_cost == 12i32 },
+            "Armour Implosion" => { assert m.triggers_implosion && m.has_flag(SMFLAG_CANNOT_BREAK_ARMOUR) },
+            "Direstrike I" => { assert m.inc_attack_dmg_on_low_life == 0.5 },
+            "Direstrike II" => { assert m.inc_attack_dmg_on_low_life == 0.7 },
+            _ => { assert m.triggers_impaling_blade },
+        }
+    }
+    }
+}

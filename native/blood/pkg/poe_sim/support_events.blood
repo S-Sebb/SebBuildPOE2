@@ -33,16 +33,63 @@ priv fn support_explosion_hit(
     level: i32,
     fiery: bool,
 ) -> f64 {
-    let name = if fiery { "Fiery Explosion" } else { "Shade Explosion" }
+    support_attack_hit(ws, enemy, primary, if fiery { "Fiery Explosion" } else { "Shade Explosion" }, level,
+        support_explosion_ad(level, fiery), fiery, false).total_post_mit
+}
+
+// PoB2 0.28 Data/Skills/sup_dex.lua TriggeredImpalingBladePlayer (also poe2db.tw/us/Impaling_Blade_I)
+// and sup_str.lua TriggeredArmourImplosionPlayer, at the level of the supported gem.
+priv const IMPALING_BLADE_AD: [f64; 40] = [
+    110.0,121.0,133.0,145.0,157.0,168.0,180.0,191.0,201.0,211.0,221.0,232.0,244.0,256.0,269.0,282.0,296.0,311.0,327.0,343.0,
+    360.0,378.0,397.0,417.0,438.0,460.0,483.0,507.0,532.0,559.0,587.0,616.0,647.0,679.0,713.0,749.0,786.0,826.0,867.0,910.0,
+]
+priv const ARMOUR_IMPLOSION_AD: [f64; 40] = [
+    140.0,154.0,170.0,185.0,200.0,216.0,232.0,248.0,262.0,277.0,293.0,310.0,329.0,349.0,371.0,394.0,419.0,446.0,475.0,507.0,
+    541.0,577.0,615.0,656.0,700.0,747.0,796.0,849.0,906.0,966.0,1031.0,1099.0,1173.0,1251.0,1334.0,1423.0,1518.0,1619.0,1727.0,1842.0,
+]
+
+// The attacks a support triggers on the main skill's hits. A tier 1 Impaling Blade does
+// not Impale, tier 3 does once and tier 5 three times and is 4.5 m long instead of 4.
+priv fn set_triggered_hits(
+    mut g: sebbuild.poe_sim_timeline.StateGains, ws: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile, tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+    level: i32, blade_tier: i32, implosion: bool, boss: bool, radius_mult: f64, impale_mag: f64,
+) {
+    if !tpl.is_attack || tpl.deals_no_damage { return }
+    let i = (std.num.clamp(level, 1i32, 40i32) - 1i32).to_u64()
+    if blade_tier > 0i32 {
+        let hb = support_attack_hit(ws, enemy, tpl, "Impaling Blade", level, IMPALING_BLADE_AD[i], false, true)
+        g.blade = sebbuild.poe_sim_timeline.TriggeredHit { damage: hb.total_post_mit,
+            reach_m: (if blade_tier >= 5i32 { 4.5 } else { 4.0 }) * radius_mult,
+            impale: 0.30 * hb.pre_mit[0u64] * hb.crit_mult * impale_mag, hit_chance: hb.hit_chance }
+        g.blade_cd_s = 5.0 / std.f64.max(0.25, 1.0 + tpl.cdr_inc_pct / 100.0)
+        g.blade_impales = if blade_tier >= 5i32 { 3i32 } else if blade_tier >= 3i32 { 1i32 } else { 0i32 }
+    }
+    if implosion {
+        let hb = support_attack_hit(ws, enemy, tpl, "Implosion", level, ARMOUR_IMPLOSION_AD[i], false, false)
+        g.implosion = sebbuild.poe_sim_timeline.TriggeredHit { damage: hb.total_post_mit * (if boss { 1.5 } else { 1.0 }), reach_m: 1.2 * radius_mult }
+    }
+}
+
+priv fn support_attack_hit(
+    ws: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    primary: sebbuild.poe_sim_hit.SkillHitTemplate,
+    name: str,
+    level: i32,
+    ad_pct: f64,
+    fiery: bool,
+    melee: bool,
+) -> sebbuild.poe_types.HitBreakdown {
     let eq = sebbuild.poe_types.EquippedSkill { name: name.clone(), gem_lv: level, quality: 0i32 }
     let row = sebbuild.poe_types.SkillLevelRow {
         gem_lv: level, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
-        attack_dmg_pct: support_explosion_ad(level, fiery), flat_min: 0.0, flat_max: 0.0,
+        attack_dmg_pct: ad_pct, flat_min: 0.0, flat_max: 0.0,
         mana_cost: 0.0, spirit_cost: 0.0, crit_chance_pct: 0.0, extra_val: 0.0,
     }
     let spec = sebbuild.poe_types.SkillSpec {
-        id: 0u16, name: name, name_zh_tw: "", metadata_id: "", gem_class: "Attack",
-        is_attack: true, is_spell: false, is_melee: false, is_projectile: false, is_aoe: true,
+        id: 0u16, name: name.clone(), name_zh_tw: "", metadata_id: "", gem_class: "Attack",
+        is_attack: true, is_spell: false, is_melee: melee, is_projectile: false, is_aoe: true,
         is_spirit: false, is_triggered: true, is_warcry: false, is_curse: false,
         is_mark: false, is_herald: false, is_channelled: false, is_travel: false,
         requires_dual_wield: false, must_be_both_weapon_sets: false, attack_speed_mult: 1.0,
@@ -59,5 +106,5 @@ priv fn support_explosion_hit(
         opts.is_fire_skill = true
     }
     let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, spec, eq, [], enemy, opts)
-    sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default()).total_post_mit
+    sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
 }

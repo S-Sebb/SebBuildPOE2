@@ -447,7 +447,7 @@ priv fn advance_idle_step(
         st.self_curse_active_s = st.self_curse_active_s + (sc_end - t)
     }
     let idle_q_pre = session.query(t)
-    st.enemy_frozen_until = idle_q_pre.ail.freeze_until_t
+    note_freeze(mut st, cfg, t, idle_q_pre.ail.freeze_until_t)
     let idle_prev_bl_dps: f64 = if idle_q_pre.ail.has_bleed_events != 0i32 {
         idle_q_pre.ail.bleed_dps
     } else {
@@ -943,6 +943,13 @@ pub fn simulate_timeline_with_ctx<C>(
         if uses.cadence_uses > 0i32 { note_use(mut st.cadence, t, uses) }
         // The next hit no longer meets the armour this use consumed.
         if hit.consumes_broken_armour { st.armour_broken_until = t }
+        if hit.consumed_freezes > 0.0 {
+            st.freezes_left -= hit.consumed_freezes
+            if st.freezes_left < 0.5 {
+                session.end_freeze(t, cfg.gains.consumed_freeze_chills)
+                st.enemy_frozen_until = t
+            }
+        }
         if uses.culmination_pct > 0u8 || uses.combo_cost > 0i32 || cfg.primary_vruun {
             let spent = spend_combo(mut st, cfg, cfg.primary_combo_slot, t, uses.ailith)
             if cfg.primary_vruun {
@@ -1440,6 +1447,21 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.next_nova_t = t + hit.nova_cd_s
                 nova_life = hit.nova_life
                 nova_damage = hit.nova_damage
+            }
+        }
+        // Attacks the supports trigger. The Impaling Blade is a line in front of the
+        // character, the Implosion a circle around the target.
+        if !no_damage && is_attack && hit.hit_chance > 0.0 {
+            let g = cfg.gains
+            if g.implosion.damage > 0.0 && hit.consumes_broken_armour {
+                nova_damage += g.implosion.damage * frac
+                if !is_boss { blast_others(mut st, cfg, mut session, t, g.implosion.damage * frac, g.implosion.reach_m) }
+            }
+            if g.blade.damage > 0.0 && t >= st.next_blade_t - 1e-9 {
+                st.next_blade_t = t + g.blade_cd_s
+                nova_damage += g.blade.damage * frac
+                store_impales(mut st, g.blade.impale, g.blade_impales, g.blade.hit_chance)
+                if !is_boss { pierce_line(mut st, cfg, mut session, t, g.blade.damage * frac, g.blade.reach_m) }
             }
         }
         let cycle_dmg: f64 = if !is_boss {
@@ -1940,7 +1962,8 @@ pub fn simulate_timeline_with_ctx<C>(
             q_post = session.step_ail(sd_ail_in)
             shock_probability = 1.0 - (1.0 - shock_probability) * (1.0 - q_post.ail.last_hit_shock_prob)
         }
-        st.enemy_frozen_until = q_post.ail.freeze_until_t
+        note_freeze(mut st, cfg, t, q_post.ail.freeze_until_t)
+        if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, shock_probability) }
 
         // Credit primary skill's actual Life spent (including Blood Magic converted costs) to other skills' Zerphi pools.
         let primary_actual_life = std.f64.max(0.0, session.last_paid_skill_life - nova_life)
@@ -2105,6 +2128,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.electrocute_acc = 0.0
                 st.electrocute_until = t + 5.0
                 elec_proc = true
+                if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, 1.0) }
             }
         }
         // Pin (direct pin_proc flag or buildup accumulator vs monster_poise)

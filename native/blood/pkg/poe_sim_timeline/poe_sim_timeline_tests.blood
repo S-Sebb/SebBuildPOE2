@@ -7890,6 +7890,67 @@ test "Teleporting strikes take every enemy of the pack in their zone" {
     assert all.eviscerate_uses > 0i32 && all.dur_s / all.packs_killed.to_f64() < near.dur_s / near.packs_killed.to_f64()
 }
 
+priv fn hit_plain(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput { HitEvalOutput.simple_phys(0.5, 100.0, 0.0) }
+
+priv fn hit_broken(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.consumes_broken_armour = true
+    h
+}
+
+priv fn hit_implodes(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.consumes_broken_armour = t < st.armour_broken_until
+    h
+}
+
+test "Triggered attacks follow their cooldown and their condition" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    let base = simulate_timeline(cfg, hit_plain).total_dps * 20.0
+    // At 0, 5, 10 and 15 seconds, each storing three Impales.
+    cfg.gains.blade = TriggeredHit { damage: 1000.0, reach_m: 4.5, impale: 50.0, hit_chance: 1.0 }
+    cfg.gains.blade_cd_s = 5.0
+    cfg.gains.blade_impales = 3i32
+    let blade = simulate_timeline(cfg, hit_plain)
+    assert std.f64.abs(blade.total_dps * 20.0 - base - 4000.0) < 1e-6 && blade.impales_inflicted == 12i32
+    // An Implosion needs Broken Armour, and nothing here breaks any.
+    cfg.gains = StateGains { implosion: TriggeredHit { damage: 1000.0, reach_m: 1.2 } }
+    assert std.f64.abs(simulate_timeline(cfg, hit_implodes).total_dps * 20.0 - base) < 1e-6
+    // With Broken Armour at each of the 40 hits there is one each time.
+    assert std.f64.abs(simulate_timeline(cfg, hit_broken).total_dps * 20.0 - base - 40000.0) < 1e-6
+}
+
+test "A line hits those behind the target, and Shocks are remembered for their time" {
+    let cfg = make_base_cfg(.Clear, 12.0)
+    cfg.monster_base_life = 100.0
+    cfg.replay.layout = .Standard
+    let st = TimelineState.new(cfg)
+    st.stand_x = 0.0
+    st.stand_y = 2.0
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    // From (0, 2) through the first enemy at (0, 0) to the one at (0, -1.05).
+    pierce_line(mut st, cfg, mut session, 0.0, 10.0, 4.0)
+    assert st.nearby_damage[3u64] == 10.0 && st.nearby_damage[1u64] == 0.0 && st.nearby_damage[8u64] == 0.0
+    let log = ShockLog {}
+    log.add(1.0, 0.5)
+    log.add(2.0, 0.5)
+    assert std.f64.abs(log.within(5.9, 5.0) - 0.75) < 1e-9
+    assert std.f64.abs(log.within(6.5, 5.0) - 0.5) < 1e-9 && log.within(8.0, 5.0) == 0.0
+}
+
+test "A Unique enemy's Freeze is Consumed three times, others' once" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg)
+    note_freeze(mut st, cfg, 0.0, 4.0)
+    assert st.freezes_left == 3.0
+    note_freeze(mut st, cfg, 1.0, 4.0)
+    assert st.freezes_left == 3.0
+    let clear = make_base_cfg(.Clear, 10.0)
+    let pack = TimelineState.new(clear)
+    note_freeze(mut pack, clear, 0.0, 4.0)
+    assert pack.freezes_left == 1.0
+}
+
 priv fn hit_blood(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
     let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
     h.self_cb_scale = 100.0

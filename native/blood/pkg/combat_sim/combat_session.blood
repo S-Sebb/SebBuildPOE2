@@ -891,6 +891,11 @@ pub fn CombatSession.current_pools(s: CombatSession) -> (f64, f64) {
     (s.life.cur, s.mana.cur)
 }
 
+/// Hits Consumed the target's Freeze until nothing was left of it.
+pub fn CombatSession.end_freeze(mut s: CombatSession, t: f64, chills: bool) {
+    end_freeze(mut s.ail, t, chills, s.ail_cfg.chill_dur_mult)
+}
+
 /// Life recovered so far beyond a full pool. It removes Corrupted Blood (Keywords.txt:2420).
 pub fn CombatSession.excess_life(s: CombatSession) -> f64 { s.life.excess }
 

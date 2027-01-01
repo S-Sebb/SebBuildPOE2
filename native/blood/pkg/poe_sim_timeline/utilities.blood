@@ -241,6 +241,15 @@ pub fn record_crit_prob_event(
     st.last_crit_t = weighted_last_crit_t(st, t)
 }
 
+// Keywords.txt:274-280: a Freeze can be Consumed once, twice on a Rare enemy and three
+// times on a Unique one.
+fn note_freeze(mut st: TimelineState, cfg: TimelineConfig, t: f64, until: f64) {
+    if until > std.f64.max(t, st.enemy_frozen_until) + 1e-9 {
+        st.freezes_left = if st.scenario.is_boss() { 3.0 } else if pack_power(cfg, st.packs_killed) == 5.0 { 2.0 } else { 1.0 }
+    }
+    st.enemy_frozen_until = until
+}
+
 /// Exact probability that at least one crit occurred in `[t - window_s, t]`.
 pub fn recent_crit_prob_window(st: TimelineState, t: f64, window_s: f64) -> f64 {
     if st.crit_len == 0u64 {
