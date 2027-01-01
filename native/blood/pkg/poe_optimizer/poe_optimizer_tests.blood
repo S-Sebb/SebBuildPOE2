@@ -3549,6 +3549,15 @@ test "W24C-02: reconcile_travel_attrs_for_world_with_prev strictly enforces max_
         assert rest_chg
         assert !respec_exceeded_with_csr(.Some(prev_res.clone()), mid, rest, bundle.csr)
 
+        // A proposed flip would improve the attribute margin, but the
+        // zero-respec limit restores the input. This is a fixed point.
+        let (proposal, proposed) = reconcile_travel_attrs_for_world(world, bundle.csr, spec, mid, prev_st)
+        assert proposed && proposal.travel_attrs != prev_st.travel_attrs
+        let (fixed, changed) = reconcile_travel_attrs_for_world_with_prev(
+            world, bundle.csr, spec, mid, .Some(prev_res.clone()), prev_st,
+        )
+        assert !changed && fixed.travel_attrs == prev_st.travel_attrs
+
         // With missing travel_attrs (missing_any == true), reconcile must STILL preserve respec limit.
         let missing_st = clone_build_state(prev_st)
         missing_st.travel_attrs = []

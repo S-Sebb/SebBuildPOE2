@@ -659,7 +659,10 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
             .Some(prev) => {
                 let (restored, rest_chg) = restore_prev_travel_attrs_for_state(prev.state, rec_st)
                 if rest_chg && !respec_exceeded_with_csr(prev_opt, stage, restored, csr) {
-                    return (restored, true)
+                    // The respec limit may undo every proposed flip. Only a
+                    // net change to the original map invalidates its audits.
+                    let changed = restored.travel_attrs != st.travel_attrs
+                    return (restored, changed)
                 }
             },
             .None => (),
