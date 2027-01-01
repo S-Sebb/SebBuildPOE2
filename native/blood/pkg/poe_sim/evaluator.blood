@@ -12355,6 +12355,9 @@ priv fn validate_with_jewel_bundles(
             // cannot establish repeatability on a single boss without kills.
             if sebbuild.poe_types.norm_key(eq_b_chk.name) == "eviscerate" && (!boss_tl.eviscerate_sustained || boss_tl.hits_per_s <= 0.0) {
                 errors.push("Boss primary skill Eviscerate requires sustained Frenzy Charge generation between uses")
+            } else if boss_tl.hits_per_s <= 0.0 {
+                // A skill that never fires costs nothing, so no sustain check catches it.
+                errors.push("Boss primary skill ${eq_b_chk.name} is never used (0 primary hits)")
             }
             if is_ineligible_primary_skill(world, eq_b_chk) {
                 errors.push("Primary skill ${eq_b_chk.name} cannot be used as a repeatable direct attack")
@@ -12373,6 +12376,10 @@ priv fn validate_with_jewel_bundles(
                 if clear_tl.hits_per_s <= 0.0 {
                     errors.push("Clear primary skill Eviscerate has no Frenzy Charge generator on WS${c_ws} (0 primary hits)")
                 }
+            } else if clear_tl.hits_per_s <= 0.0 {
+                // For example Meginord's Pride on the only attack of a weapon set: it
+                // needs 30 Glory, and only its own hits would build any.
+                errors.push("Clear primary skill ${eq_c.name} is never used (0 primary hits)")
             }
         },
         .None => {},
@@ -12492,8 +12499,8 @@ priv fn collect_legality_errors(
     let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
     let empty_tf = TreeExtraFlags.empty()
     let empty_pb = std.Map.new<str, i32>()
-    let b_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, 1.0, boss_oom_events, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
-    let c_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, 1.0, clear_oom_events, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let b_tl = to_types_timeline_report(0.0, 0.0, 1.0, 0.0, 1.0, boss_oom_events, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let c_tl = to_types_timeline_report(0.0, 0.0, 1.0, 0.0, 1.0, clear_oom_events, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let e_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, 1.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let bd = sebbuild.poe_economy.BuildCostBreakdown {
         rares_div: total_cost_div,
