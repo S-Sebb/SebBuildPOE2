@@ -1471,7 +1471,7 @@ pub fn synth_weapon_rare_for_stage(
     kept_augs: [str],
     ci_active: bool,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
-    synth_weapon_profile(item_db, stage, slot, base_name, kept_augs, ci_active, false)
+    synth_weapon_profile(item_db, stage, slot, base_name, kept_augs, ci_active, 3i32)
 }
 
 priv fn synth_weapon_profile(
@@ -1481,7 +1481,7 @@ priv fn synth_weapon_profile(
     base_name: str,
     kept_augs: [str],
     ci_active: bool,
-    physical_only: bool,
+    mode_code: i32,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     let .Some(bid) = item_db.find_base(base_name) else { return .None }
     let base_def = item_db.bases[bid.to_u64()]
@@ -1489,7 +1489,7 @@ priv fn synth_weapon_profile(
     let quality = if stage.is_campaign() { 0i32 } else { 20i32 }
     synth_rare_on_base(
         item_db, stage, slot, base_def, quality, kept_augs,
-        0i32, "", if physical_only { 4i32 } else { 3i32 }, 0u16, false, false, ci_active,
+        0i32, "", mode_code, 0u16, false, false, ci_active,
         false, false, false, false,
     )
 }

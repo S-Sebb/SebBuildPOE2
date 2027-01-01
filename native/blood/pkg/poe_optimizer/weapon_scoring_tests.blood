@@ -44,3 +44,16 @@ test "weapon affixes reach nonlinear beam scoring without duplicate global damag
         assert saw_flat && saw_pct && saw_speed && saw_gem
     }
 }
+
+test "Late weapon polish can trade a gem suffix for local critical chance" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[8u64]
+        let physical = synth_weapon_profile(world.items, stage, .Weapon1, "Hexed Blade", [], false, 4i32).get()?
+        let crit = synth_weapon_profile(world.items, stage, .Weapon1, "Hexed Blade", [], false, ATTACK_CRIT_PROFILE).get()?
+        assert crit.local.crit_pct > physical.local.crit_pct
+        assert sebbuild.poe_opt_repairs.item_global_stat(physical, sebbuild.poe_types.STAT_MELEE_GEM_LV)
+            > sebbuild.poe_opt_repairs.item_global_stat(crit, sebbuild.poe_types.STAT_MELEE_GEM_LV)
+    }
+}

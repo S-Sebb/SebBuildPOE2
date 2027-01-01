@@ -12971,14 +12971,16 @@ priv fn polish_endgame_loadout(
     let ehp_trials = 0i32
     for base in bases {
         if remaining_stage_s(t0, dl) < 0.5 { break }
-        for phys in [true, false] {
-            let .Some(w) = synth_weapon_profile(world.items, stage, .Weapon1, base, [], ci, phys) else { continue }
+        // Revisit the same crit crafts as the gear phase after attribute and mana repairs.
+        for mode in [4i32, ATTACK_CRIT_PROFILE, 3i32] {
+            if remaining_stage_s(t0, dl) < 0.5 { break }
+            let .Some(w) = synth_weapon_profile(world.items, stage, .Weapon1, base, [], ci, mode) else { continue }
             let items = Vec.new<sebbuild.poe_types.LiteralItem>()
             items.push(w)
             sebbuild.poe_opt_gear_assembly.apply_stage_runes(
                 mut items, world.items, world.catalog, world.economy, stage,
                 sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
-                    archetype: arch.clone(), rune_profile: if phys { "crit_focus" } else { "balanced" },
+                    archetype: arch.clone(), rune_profile: if mode != 3i32 { "crit_focus" } else { "balanced" },
                     weapon_style: "phys_crit", ci_es_mode: ci, es_hybrid_mode: arch == "ev_es",
                     fill_all_unique_sockets: false,
                 },
