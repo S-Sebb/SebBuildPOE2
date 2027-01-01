@@ -2119,6 +2119,7 @@ priv fn repair_primary_mana(
                         if slot_i >= sk.supports.len() {
                             cand_sup_ids.push(cand_sup_id)
                         }
+                        if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, sk, cand_sup_ids.view_of()) { continue }
                         if !all_resolved || !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
                             continue
                         }
@@ -3084,6 +3085,7 @@ priv fn run_self_drain_unique_repair_pass(
                 }
                 if !all_res { continue }
                 cand.skills[ski].support_ids = cand_ids
+                if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cand, cand.skills[ski], cand.skills[ski].support_ids.view_of()) { continue }
                 if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand.skills[ski].support_ids.view_of()).ok {
                     continue
                 }
@@ -4196,6 +4198,7 @@ fn restore_prev_skills_for_locked_dead_passives(
             for att in 0i32..attempts {
                 let use_names = if att == 0i32 { clamped_sups.clone() } else { Vec.new<str>() }
                 let use_ids = if att == 0i32 { clamped_sup_ids.clone() } else { Vec.new<u16>() }
+                if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, psk, use_ids.view_of()) { continue }
                 let cand = clone_build_state(cur_st)
                 match existing_idx {
                     .Some(ei) => {
@@ -6882,6 +6885,7 @@ fn run_fast_support_coordinate_descent(
                         if dup { continue }
                         let cand_sup_ids = base_sup_ids.clone()
                         cand_sup_ids.push(cand_sup.id)
+                        if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, cand_sup_ids.view_of()) { continue }
                         if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
                             continue
                         }
@@ -6958,6 +6962,7 @@ fn run_fast_support_coordinate_descent(
                                 }
                             }
                         }
+                        if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, cand_sup_ids.view_of()) { continue }
                         if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
                             continue
                         }
@@ -7708,7 +7713,8 @@ pub fn is_support_allowed_for_skill_in_state(
     sup_id: u16,
     sup_name: str,
 ) -> bool {
-    is_support_allowed_for_skill_with_global(db, st, eq, sup_id, sup_name, false, false)
+    sebbuild.poe_opt_skills_spirit.herald_support_allowed(db, st, eq, sup_name)
+        && is_support_allowed_for_skill_with_global(db, st, eq, sup_id, sup_name, false, false)
 }
 
 /// Remove any already-equipped mechanically invalid supports (e.g. `Deadly Poison I/II/III`
@@ -7742,7 +7748,7 @@ priv fn strip_invalid_supports_for_state(
                     _ => true,
                 }
             }
-            if host_ok {
+            if host_ok && sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, out, eq, sname) {
                 kept.push(sname.clone())
             } else {
                 skill_chg = true
@@ -7941,6 +7947,7 @@ fn run_full_support_swap_sweep(
                         if dup { continue }
                         let cand_sup_ids = base_valid_ids.clone()
                         cand_sup_ids.push(cand_sup.id)
+                        if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, cand_sup_ids.view_of()) { continue }
                         if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
                             continue
                         }
@@ -8021,6 +8028,7 @@ fn run_full_support_swap_sweep(
                                 cand_sup_ids.push(cur_sup_ids[p])
                             }
                         }
+                        if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, cand_sup_ids.view_of()) { continue }
                         if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cand_sup_ids.view_of()).ok {
                             continue
                         }
@@ -8322,7 +8330,8 @@ fn run_full_support_2swap_sweep_ex(
                 if open_sockets >= 1i32 {
                     let trial_ids = init_ids.clone()
                     trial_ids.push(lid)
-                    if sebbuild.poe_gems.validate_support_group(world.gems, host_id, trial_ids.view_of()).ok {
+                    if sebbuild.poe_gems.validate_support_group(world.gems, host_id, trial_ids.view_of()).ok
+                        && sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, trial_ids.view_of()) {
                         let cand = clone_build_state(cur_st)
                         cand.skills[sk_i].supports.push(world.gems.supports[lid.to_u64()].name.clone())
                         cand.skills[sk_i].support_ids = trial_ids
@@ -8334,7 +8343,8 @@ fn run_full_support_2swap_sweep_ex(
                     let trial_ids = init_ids.clone()
                     let rep_slot = init_ids.len() - 1u64
                     trial_ids[rep_slot] = lid
-                    if sebbuild.poe_gems.validate_support_group(world.gems, host_id, trial_ids.view_of()).ok {
+                    if sebbuild.poe_gems.validate_support_group(world.gems, host_id, trial_ids.view_of()).ok
+                        && sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, trial_ids.view_of()) {
                         let cand = clone_build_state(cur_st)
                         cand.skills[sk_i].supports[rep_slot] = world.gems.supports[lid.to_u64()].name.clone()
                         cand.skills[sk_i].support_ids = trial_ids
@@ -8380,6 +8390,7 @@ fn run_full_support_2swap_sweep_ex(
                 if in_init { continue }
                 let trial_ids = init_ids.clone()
                 trial_ids.push(cid)
+                if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, trial_ids.view_of()) { continue }
                 if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, trial_ids.view_of()).ok {
                     continue
                 }
@@ -8419,6 +8430,7 @@ fn run_full_support_2swap_sweep_ex(
                         let combo = init_ids.clone()
                         combo.push(sel_ids[a])
                         combo.push(sel_ids[b])
+                        if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, combo.view_of()) { continue }
                         if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, combo.view_of()).ok {
                             continue
                         }
@@ -8489,6 +8501,7 @@ fn run_full_support_2swap_sweep_ex(
                             let combo = base_d.clone()
                             combo.push(drop_sel[a])
                             combo.push(drop_sel[b])
+                            if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, combo.view_of()) { continue }
                             if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, combo.view_of()).ok {
                                 continue
                             }
@@ -8556,6 +8569,7 @@ fn run_full_support_2swap_sweep_ex(
                 if remaining_stage_s(t0, deadline_ms) <= 0.25 {
                     return .Timeout
                 }
+                if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, cur_st.skills[sk_i], combo) { return .Illegal }
                 if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, combo).ok {
                     return .Illegal
                 }
@@ -8858,6 +8872,7 @@ priv fn fill_primary_supports_quick(
             if dup { continue }
             let cids = cur_ids.clone()
             cids.push(s.id)
+            if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, eq, cids.view_of()) { continue }
             if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cids.view_of()).ok {
                 continue
             }

@@ -4877,3 +4877,54 @@ test "W30C-02: R26 MAA/Chayula unified support filter rejects Deadly Poison/Dera
         assert !is_support_allowed_for_skill_in_state(world.gems, st, skewer_env, der_id, "Derange")
     }
 }
+
+test "R27 actual tree sources, Resonance routing and Herald cleanup" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(9i32, "Late", 90.0).state
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", supports: ["Electrocute", "Armour Demolisher I", "Overamplification"] },
+            sebbuild.poe_types.EquippedSkill { name: "Sand Scour", enabled: false },
+            sebbuild.poe_types.EquippedSkill { name: "Reaper's Invocation", enabled: false },
+        ]
+        st.shared_nodes = [7275i32, 50687i32, 55817i32, 38532i32]
+        let f = build_dead_arch_flags_for_state(world, spec, st)
+        assert !f.has_lightning_offense && !f.has_exposure_source && !f.has_power_charge
+        assert !f.has_ready_stance_gen && !f.has_invocation_skill
+        let (clean, changed) = strip_invalid_supports_for_state(world, st)
+        assert changed && clean.skills[0u64].supports.is_empty() && clean.skills[0u64].support_ids.is_empty()
+        st.skills[1u64].enabled = true
+        st.skills[2u64].enabled = true
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Amulet, rarity: .Rare, name: "Test", base_name: "Amber Amulet", anoint_node: 59387i32,
+            unique_lines: ["Increases and Reductions to Spell damage also apply to Attacks",
+                "Increases and Reductions to Minion Damage also affect you"],
+        }]
+        st.asc_nodes = [62523i32]
+        let live = build_dead_arch_flags_for_state(world, spec, st)
+        assert live.has_ready_stance_gen && live.has_invocation_skill && live.has_exposure_source
+        assert live.spell_to_atk && live.minion_dmg_to_player && live.has_power_charge
+        st.shared_nodes.push(25520i32)
+        assert !state_has_power_charge_gen(st) && state_has_endurance_charge_gen(st)
+        st.items = []
+        st.asc_nodes = []
+        st.shared_nodes = []
+        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Tempest Bell", supports: ["Ailith's Chimes", "Fire Exposure"] }]
+        assert state_has_power_charge_gen(st)
+        assert build_dead_arch_flags_for_state(world, spec, st).has_exposure_source
+        st.skills[0u64].enabled = false
+        assert !state_has_power_charge_gen(st)
+        assert !build_dead_arch_flags_for_state(world, spec, st).has_exposure_source
+        st.skills[0u64].enabled = true
+        st.skills[0u64].supports = ["Fire Exposure", "Elemental Focus"]
+        assert !build_dead_arch_flags_for_state(world, spec, st).has_exposure_source
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Rare, name: "Test", base_name: "Crone Knife",
+            augments: ["Greater Rune of Nobility (Weapon)"],
+        }]
+        assert build_dead_arch_flags_for_state(world, spec, st).has_exposure_source
+        st.ws3_nodes = [14559i32]
+        assert state_has_power_charge_gen(st)
+    }
+}

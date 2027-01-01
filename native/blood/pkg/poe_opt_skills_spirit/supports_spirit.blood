@@ -974,6 +974,11 @@ pub fn is_support_mechanically_valid_for_skill(
     skill_has_non_ailment_dot: bool,
     skill_is_spell: bool,
 ) -> bool {
+    let host = sebbuild.poe_types.norm_key(skill_name)
+    if (host == "herald of ash" && herald_requirement(supp_name) != 0u8)
+        || (host == "herald of thunder" && herald_requirement(supp_name) == 2u8) {
+        return false
+    }
     if is_support_excluded_for_banner(skill_name, supp_name) {
         return false
     }
@@ -1152,6 +1157,180 @@ pub fn state_has_life_spend_for_skill(
         }
     }
     false
+}
+
+// Support_Gems.txt:1001-1008,1965-1968,1984-1987. These are consumers:
+// Electrocute needs Lightning damage, Overamplification needs an actual Shock,
+// and Armour Demolisher only multiplies Armour Break from this hit.
+priv fn herald_requirement(name: str) -> u8 {
+    match sebbuild.poe_types.norm_key(name) {
+        "electrocute" => 1u8,
+        "overamplification" => 2u8,
+        "armour demolisher" | "armour demolisher i" | "armour demolisher ii" => 4u8,
+        _ => 0u8,
+    }
+}
+
+// tree-1.0.0.json. Count direct grants, never conditional 7275/13515
+// or the Shock payoff 50687. Restrict weapon-set passives to the host.
+priv fn herald_node_sources(nodes: [i32], phys: bool, ice: bool) -> u8 {
+    let sources = 0u8
+    for nid in nodes {
+        if nid == 36479i32 || nid == 7621i32 || nid == 7809i32
+            || (phys && nid == 58197i32) || (ice && (nid == 23907i32 || nid == 55708i32)) {
+            sources = sources | 1u8
+        }
+        if nid == 39640i32 { sources = sources | 2u8 } // Shaper of Storms
+        if nid == 58704i32 { sources = sources | 4u8 } // Anvil's Weight
+    }
+    sources
+}
+
+priv fn herald_slot_mask(slot: sebbuild.poe_types.ItemSlot) -> u8 {
+    match slot {
+        .Weapon1 | .Offhand1 => 1u8,
+        .Weapon2 | .Offhand2 => 2u8,
+        .Weapon3 | .Offhand3 => 4u8,
+        _ => 7u8,
+    }
+}
+
+// Evaluate the proposed links together. A swap can remove the only enabler.
+priv fn herald_capabilities(
+    db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    ids: [u16],
+) -> u8 {
+    let host = sebbuild.poe_types.norm_key(eq.name)
+    if host == "herald of ash" { return 0u8 } // Herald_of_Ash.txt:51-59,213-217
+    // Herald_of_Thunder.txt:31-37, Herald_of_Ice.txt:119-139. Both convert
+    // all physical damage. Blood and Chayula have non-weapon explosions
+    // (Herald_of_Blood.txt:83-135 and Herald_of_Chayula.txt:66-77).
+    let weapon = host == "herald of thunder" || host == "herald of ice"
+    let phys = host == "herald of blood"
+    let ice = host == "herald of ice"
+    let sources = herald_node_sources(state.shared_nodes.view_of(), phys, ice)
+        | herald_node_sources(state.asc_nodes.view_of(), phys, ice)
+        | herald_node_sources(state.disconnected_nodes.view_of(), phys, ice)
+    if (eq.weapon_sets_mask & 1u8) != 0u8 { sources = sources | herald_node_sources(state.ws1_nodes.view_of(), phys, ice) }
+    if (eq.weapon_sets_mask & 2u8) != 0u8 { sources = sources | herald_node_sources(state.ws2_nodes.view_of(), phys, ice) }
+    if (eq.weapon_sets_mask & 4u8) != 0u8 { sources = sources | herald_node_sources(state.ws3_nodes.view_of(), phys, ice) }
+    // Match poe_sim_stats.weapon_ws_selector: empty alternate sets inherit WS1.
+    let present = 0u8
+    for it in state.items.view_of() {
+        let bit = herald_slot_mask(it.slot)
+        if bit != 7u8 { present = present | bit }
+        if it.anoint_node > 0i32 { sources = sources | herald_node_sources([it.anoint_node], phys, ice) }
+    }
+    let active = eq.weapon_sets_mask
+    if (active & present) != active { active = active | 1u8 }
+    let lightning = host == "herald of thunder" || (sources & 1u8) != 0u8
+    let armour = (sources & 4u8) != 0u8
+    let alternate_shock = (sources & 2u8) != 0u8
+    let flags = 0u64
+    let break_phys = false
+    let break_chaos = false
+    let break_ailment = false
+    let corrosion = false
+    let poison = false
+    let chaos_shocks = false
+    let chaos = host == "herald of chayula"
+    for it in state.items.view_of() {
+        let mask = herald_slot_mask(it.slot)
+        if (mask & active) == 0u8 { continue }
+        // uniques_1.0.json:24175,24226,25151: non-Lightning Shock sources.
+        for line in it.unique_lines.view_of() {
+            let low = sebbuild.poe_types.norm_key(line)
+            if low.contains("chaos damage from hits also contributes to shock chance") { chaos_shocks = true }
+            if phys && low.contains("physical damage from hits also contributes to shock chance") { alternate_shock = true }
+            if ice && low.contains("elemental damage from hits contributes") && low.contains("shock chance") { alternate_shock = true }
+        }
+        if weapon && mask != 7u8 && it.local.light_max > 0.0 { lightning = true }
+        if weapon && mask != 7u8 && it.local.chaos_max > 0.0 { chaos = true }
+        for sd in it.global_stats.view_of() {
+            if sd.val <= 0.0 { continue }
+            if sd.id == sebbuild.poe_types.STAT_ARMOUR_BREAK_FLAT { armour = true }
+            if sd.id == sebbuild.poe_types.STAT_EXTRA_LIGHT || sd.id == sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL
+                || sd.id == sebbuild.poe_types.STAT_ATTACK_EXTRA_LIGHT
+                || sd.id == sebbuild.poe_types.STAT_GLOB_LIGHT_MAX || sd.id == sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX
+                || sd.id == sebbuild.poe_types.STAT_EX_GLOBAL_LIGHT_MAX
+                || (phys && sd.id == sebbuild.poe_types.STAT_EXTRA_PHYS_LIGHT)
+                || (host == "herald of ice" && (sd.id == sebbuild.poe_types.STAT_GAIN_COLD_AS_LIGHTNING
+                    || sd.id == sebbuild.poe_types.STAT_EXTRA_ELE_LIGHT || sd.id == sebbuild.poe_types.STAT_GAIN_ELE_AS_LIGHTNING)) {
+                lightning = true
+            }
+        }
+    }
+    for id in ids {
+        let i = id.to_u64()
+        if i >= db.supports.len() { continue }
+        let key = sebbuild.poe_types.norm_key(db.supports[i].name)
+        if key == "armour break" || key == "armour break i" || key == "armour break ii" || key == "armour break iii" {
+            break_phys = true
+        }
+        if key == "esh's radiance" { chaos_shocks = true }
+        if key == "uul-netol's embrace" && phys { chaos = true }
+        if i >= db.support_mech.len() { continue }
+        let mp = db.support_mech[i]
+        flags = flags | mp.flags
+        if mp.gain_all_as_light_pct > 0.0 { lightning = true }
+        if mp.poison_dmg_as_armour_break_pct > 0.0 { corrosion = true }
+        if mp.poison_chance_pct > 0.0 { poison = true }
+        if mp.armour_break_pct_of_chaos_dmg > 0.0 { break_chaos = true }
+        if mp.break_armour_pct_on_freeze_or_electrocute > 0.0 { break_ailment = true }
+    }
+    let ele = (flags & (sebbuild.poe_gems.SMFLAG_NO_ELE_DMG | sebbuild.poe_gems.SMFLAG_CANNOT_ELE_AILMENTS)) == 0u64
+    let electrocute = ele && lightning
+    let can_chaos = chaos && (flags & sebbuild.poe_gems.SMFLAG_NO_CHAOS_DMG) == 0u64
+    let shock = host != "herald of thunder" && (flags & sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK) == 0u64
+        && (flags & sebbuild.poe_gems.SMFLAG_CANNOT_ELE_AILMENTS) == 0u64
+        && (electrocute || (can_chaos && chaos_shocks) || (alternate_shock && (phys || can_chaos || ele)))
+    let poison_break = corrosion && (phys || can_chaos) && (flags & sebbuild.poe_gems.SMFLAG_CANNOT_POISON) == 0u64
+        && (poison || state_has_global_poison_chance(state))
+    let can_break = (flags & sebbuild.poe_gems.SMFLAG_CANNOT_BREAK_ARMOUR) == 0u64
+        && (armour || poison_break || (phys && break_phys) || (can_chaos && break_chaos)
+            || (break_ailment && electrocute && (flags & sebbuild.poe_gems.SMFLAG_CAN_ELECTROCUTE) != 0u64))
+    let mask = 0u8
+    if electrocute { mask = mask | 1u8 }
+    if shock { mask = mask | 2u8 }
+    if can_break { mask = mask | 4u8 }
+    mask
+}
+
+pub fn herald_support_allowed(
+    db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    name: str,
+) -> bool {
+    if !std.text.starts_with(sebbuild.poe_types.norm_key(eq.name), "herald of ") { return true }
+    let need = herald_requirement(name)
+    need == 0u8 || (herald_capabilities(db, state, eq, resolve_support_ids(db, eq).view_of()) & need) != 0u8
+}
+
+pub fn herald_group_allowed(
+    db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    ids: [u16],
+) -> bool {
+    if !std.text.starts_with(sebbuild.poe_types.norm_key(eq.name), "herald of ") { return true }
+    let needed = 0u8
+    for id in ids {
+        if id.to_u64() < db.supports.len() { needed = needed | herald_requirement(db.supports[id.to_u64()].name) }
+    }
+    needed == 0u8 || (herald_capabilities(db, state, eq, ids) & needed) == needed
+}
+
+priv fn herald_links_allowed(
+    db: sebbuild.poe_gems.GemDB,
+    state: sebbuild.poe_types.BuildState,
+    idx: u64,
+) -> bool {
+    let eq = state.skills[idx]
+    if !std.text.starts_with(sebbuild.poe_types.norm_key(eq.name), "herald of ") { return true }
+    herald_group_allowed(db, state, eq, resolve_support_ids(db, eq).view_of())
 }
 
 priv fn is_support_excluded_for_skill_state(
@@ -1417,6 +1596,7 @@ pub fn fill_primary_supports(
                 let next_skills = clone_skills_vec(cur_st.skills.view_of())
                 next_skills[i] = next_eq
                 let cand = clone_build_state_skills(cur_st, next_skills.view_of())
+                if !herald_links_allowed(db, cand, i) { continue }
                 let r_c = eval_fn(clone_build_state(cand))
                 beam_ids.push(sid)
                 beam_res.push(r_c.clone())
@@ -1456,6 +1636,7 @@ pub fn fill_primary_supports(
                             let next_skills = clone_skills_vec(cur_st.skills.view_of())
                             next_skills[i] = next_eq
                             let cand = clone_build_state_skills(cur_st, next_skills.view_of())
+                            if !herald_links_allowed(db, cand, i) { continue }
                             let r_c = eval_fn(clone_build_state(cand))
                             pair_a.push(sid_a)
                             pair_b.push(sid_b)
@@ -1494,6 +1675,7 @@ pub fn fill_primary_supports(
                                 let next_skills = clone_skills_vec(cur_st.skills.view_of())
                                 next_skills[i] = next_eq
                                 let cand = clone_build_state_skills(cur_st, next_skills.view_of())
+                                if !herald_links_allowed(db, cand, i) { continue }
                                 let r_c = eval_fn(clone_build_state(cand))
                                 let cmp_res = if has_best { best_res } else { cur_res }
                                 if accept_secondary_cand(r_c, cmp_res, incoming_legal, min_fun) {
@@ -1613,6 +1795,8 @@ pub fn rebalance_lineage_supports(
                         next_sks[src_i] = eq_without_support(src_eq, src_j)
                         next_sks[dst_i] = eq_with_added_support(dst_eq, lin_id, lin_sup.name)
                         let cand = clone_build_state_skills(cur_st, next_sks.view_of())
+                        if !herald_links_allowed(db, cand, src_i) { continue }
+                        if !herald_links_allowed(db, cand, dst_i) { continue }
                         let r_c = eval_fn(clone_build_state(cand))
                         if !r_c.legal && cur_res.legal { continue }
                         let cmp_r = if has_swap { best_res } else { cur_res }
@@ -1652,6 +1836,8 @@ pub fn rebalance_lineage_supports(
                     next_sks[src_i] = new_src
                     next_sks[dst_i] = new_dst
                     let cand = clone_build_state_skills(cur_st, next_sks.view_of())
+                    if !herald_links_allowed(db, cand, src_i) { continue }
+                    if !herald_links_allowed(db, cand, dst_i) { continue }
                     let r_c = eval_fn(clone_build_state(cand))
                     if !r_c.legal && cur_res.legal { continue }
                     let cmp_r = if has_swap { best_res } else { cur_res }
@@ -1920,6 +2106,7 @@ pub fn fill_persistent_spirit_supports(
                 next_sks[idx] = eq_with_added_support(heq, ps_id, sup.name)
                 if !spirit_legal_for_ctx(db, next_sks.view_of(), ctx) { continue }
                 let cand = clone_build_state_skills(best_st, next_sks.view_of())
+                if !herald_links_allowed(db, cand, idx) { continue }
                 let r_c = eval_fn(clone_build_state(cand))
                 if !r_c.legal { continue }
                 let accepts_base: bool = is_strictly_better(r_c, best_res, 1e-6, min_fun)
@@ -2083,7 +2270,7 @@ pub fn optimize_spirit_and_persistent_supports(
                         true,
                     ),
                 }
-                if ci_drop || host_drop {
+                if ci_drop || host_drop || !herald_support_allowed(db, rec_state, cleaned, sname) {
                     stripped_sp_sup = true
                 } else {
                     new_sups.push(sname.clone())
@@ -2681,7 +2868,7 @@ pub fn optimize_secondary_skill_supports(
                     .None => 0xFFFFu16,
                 }
             }
-            let excluded: bool = if ks_id != 0xFFFFu16 {
+            let excluded: bool = if !herald_support_allowed(db, cur_st, eq0, sname) { true } else if ks_id != 0xFFFFu16 {
                 is_support_excluded_for_host_skill(db, host_id, ks_id)
                     || is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), ks_id)
             } else {
@@ -2813,6 +3000,7 @@ pub fn optimize_secondary_skill_supports(
                 let next_sks = clone_skills_vec(cur_st.skills.view_of())
                 next_sks[idx] = eq_with_added_support(eq, sid, sup.name)
                 let cand = clone_build_state_skills(cur_st, next_sks.view_of())
+                if !herald_links_allowed(db, cand, idx) { continue }
                 let r_c = eval_fn(clone_build_state(cand))
                 let ref_r = if has_a { best_res } else { cur_res }
                 if accept_secondary_cand(r_c, ref_r, incoming_legal, min_fun) {
@@ -2860,6 +3048,7 @@ pub fn optimize_secondary_skill_supports(
                     let next_sks = clone_skills_vec(cur_st.skills.view_of())
                     next_sks[idx] = eq_with_replaced_support(eq, slot_j, sid, sup.name)
                     let cand = clone_build_state_skills(cur_st, next_sks.view_of())
+                    if !herald_links_allowed(db, cand, idx) { continue }
                     let r_c = eval_fn(clone_build_state(cand))
                     let ref_r = if has_sw { best_res } else { cur_res }
                     if accept_secondary_cand(r_c, ref_r, incoming_legal, min_fun) {

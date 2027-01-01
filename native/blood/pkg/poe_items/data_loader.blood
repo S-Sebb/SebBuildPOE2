@@ -138,6 +138,55 @@ pub fn canonical_base_req_lv(base_name: str, parsed_req_lv: i32) -> i32 {
     }
 }
 
+// bases_1.0.json truncates mixed weapon physical ranges and drops the elemental
+// component. Priority 1: https://poe2db.tw/us/<base_name_with_underscores>,
+// including the hidden added Lightning on the three Quarterstaves. See also
+// Daggers.txt:22-28,146-152. Use the displayed split once, before local scaling.
+priv fn overlay_innate_weapon_damage(mut base: sebbuild.poe_types.BaseItemDef) {
+    if base.cold_max > 0.0 || base.fire_max > 0.0 || base.light_max > 0.0 { return }
+    let (pmin, pmax, emin, emax, element) = match base.base_name {
+        "Arcing Quarterstaff" => (13.0f64, 53.0f64, 1.0f64, 75.0f64, "Lightning"),
+        "Ashbark Talisman" => (51.8f64, 107.1f64, 22.2f64, 45.9f64, "Fire"),
+        "Blackfire Crossbow" => (11.7f64, 66.95f64, 6.3f64, 36.05f64, "Fire"),
+        "Bolting Quarterstaff" => (23.0f64, 93.0f64, 1.0f64, 100.0f64, "Lightning"),
+        "Calescent Hammer" => (23.0f64, 38.5f64, 23.0f64, 38.5f64, "Fire"),
+        "Charged Dirk" => (9.1f64, 49.7f64, 3.9f64, 21.3f64, "Lightning"),
+        "Charred Shortsword" => (15.4f64, 28.7f64, 6.6f64, 12.3f64, "Fire"),
+        "Cinderbark Talisman" => (12.6f64, 25.9f64, 5.4f64, 11.1f64, "Fire"),
+        "Crackling Quarterstaff" => (6.0f64, 23.0f64, 1.0f64, 35.0f64, "Lightning"),
+        "Crone Knife" => (4.5f64, 9.75f64, 1.5f64, 3.25f64, "Cold"),
+        "Hexed Blade" => (20.25f64, 42.0f64, 6.75f64, 14.0f64, "Cold"),
+        "Infernal Crossbow" => (18.85f64, 106.6f64, 10.15f64, 57.4f64, "Fire"),
+        "Molten Hammer" => (37.0f64, 61.5f64, 37.0f64, 61.5f64, "Fire"),
+        "Molten Shortsword" => (43.4f64, 79.8f64, 18.6f64, 34.2f64, "Fire"),
+        "Runeforged Barbed Spear" => (26.52f64, 49.3f64, 51.48f64, 95.7f64, "Fire"),
+        "Runeforged Makeshift Crossbow" => (37.95f64, 70.4f64, 31.05f64, 57.6f64, "Cold"),
+        "Runeforged Slim Mace" => (51.5f64, 77.5f64, 51.5f64, 77.5f64, "Cold"),
+        "Runeforged Studded Greatclub" => (20.25f64, 53.5f64, 60.75f64, 160.5f64, "Lightning"),
+        "Runeforged Sturdy Crossbow" => (4.5f64, 40.65f64, 25.5f64, 230.35f64, "Lightning"),
+        "Runemastered Studded Greatclub" => (13.5f64, 120.75f64, 40.5f64, 362.25f64, "Lightning"),
+        "Smithing Hammer" => (5.5f64, 9.0f64, 5.5f64, 9.0f64, "Fire"),
+        "Storm Dagger" => (10.5f64, 60.2f64, 4.5f64, 25.8f64, "Lightning"),
+        "Striking Spear" => (13.5f64, 53.0f64, 13.5f64, 53.0f64, "Lightning"),
+        "Temple Spear" => (17.0f64, 67.5f64, 17.0f64, 67.5f64, "Lightning"),
+        "Thunder Talisman" => (27.3f64, 155.4f64, 11.7f64, 66.6f64, "Lightning"),
+        "Voltfang Talisman" => (17.5f64, 99.4f64, 7.5f64, 42.6f64, "Lightning"),
+        _ => return,
+    }
+    base.phys_min = pmin
+    base.phys_max = pmax
+    if element == "Cold" {
+        base.cold_min = emin
+        base.cold_max = emax
+    } else if element == "Fire" {
+        base.fire_min = emin
+        base.fire_max = emax
+    } else {
+        base.light_min = emin
+        base.light_max = emax
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 1. bases_1.0.json (1,823 bases + Golden Hoop fallback when absent)
 // ---------------------------------------------------------------------------
@@ -211,7 +260,7 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                         socket_limit: socket_limit,
                         tags_mask: compute_base_tags_mask(tags.view_of()),
                     })
-                    db.bases.push(sebbuild.poe_types.BaseItemDef {
+                    let base = sebbuild.poe_types.BaseItemDef {
                         id: id,
                         base_name: name,
                         item_class: item_class,
@@ -238,7 +287,9 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                         base_aps: base_aps,
                         implicit_lines: implicit_lines,
                         implicit_effects: imp_eff,
-                    })
+                    }
+                    overlay_innate_weapon_damage(mut base)
+                    db.bases.push(base)
                 }
                 .None => { break }
             }

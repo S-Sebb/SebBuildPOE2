@@ -3809,3 +3809,38 @@ test "W30A-08: is_support_mechanically_valid_for_skill unifies Deep Cuts, Deadly
     assert(!contains_str(out_unres.skills[0].supports.view_of(), "Deadly Poison II"))
     assert(contains_str(out_unres.skills[0].supports.view_of(), "Rapid Attacks I"))
 }
+
+test "R27 Herald support eligibility follows the proposed links and weapon set" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let st = mk_state([])
+    let ice = sebbuild.poe_types.EquippedSkill { name: "Herald of Ice", weapon_sets_mask: 1u8 }
+    let thunder = sebbuild.poe_types.EquippedSkill { name: "Herald of Thunder" }
+    let blood = sebbuild.poe_types.EquippedSkill { name: "Herald of Blood" }
+    let ele = sebbuild.poe_gems.get_support_by_name(db, "Electrocute") ?? 65535u16
+    let amp = sebbuild.poe_gems.get_support_by_name(db, "Overamplification") ?? 65535u16
+    let att = sebbuild.poe_gems.get_support_by_name(db, "Lightning Attunement") ?? 65535u16
+    let focus = sebbuild.poe_gems.get_support_by_name(db, "Elemental Focus") ?? 65535u16
+    let demo = sebbuild.poe_gems.get_support_by_name(db, "Armour Demolisher II") ?? 65535u16
+    let ab = sebbuild.poe_gems.get_support_by_name(db, "Armour Break II") ?? 65535u16
+    assert !herald_group_allowed(db, st, ice, [ele])
+    assert herald_group_allowed(db, st, thunder, [ele])
+    assert !herald_group_allowed(db, st, thunder, [amp])
+    assert !herald_group_allowed(db, st, thunder, [ele, focus])
+    assert herald_group_allowed(db, st, ice, [att, ele, amp])
+    assert !herald_group_allowed(db, st, blood, [demo])
+    assert herald_group_allowed(db, st, blood, [demo, ab])
+    assert !herald_group_allowed(db, st, ice, [demo, ab])
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon2, name: "Storm Dagger", base_name: "Storm Dagger", rarity: .Normal,
+        local: sebbuild.poe_types.LocalItemStats { light_max: 25.8 },
+    })
+    assert !herald_group_allowed(db, st, ice, [ele])
+    ice.weapon_sets_mask = 2u8
+    assert herald_group_allowed(db, st, ice, [ele])
+    st.asc_nodes = [39640i32, 58704i32]
+    assert herald_group_allowed(db, st, blood, [amp, demo])
+    st.items[0u64].anoint_node = 7809i32
+    assert herald_group_allowed(db, st, blood, [ele])
+    st.items[0u64].anoint_node = 7275i32
+    assert !herald_group_allowed(db, st, blood, [ele])
+}

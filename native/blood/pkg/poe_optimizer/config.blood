@@ -2637,7 +2637,28 @@ priv fn state_has_raw_endurance_gen_opt(state: sebbuild.poe_types.BuildState) ->
 }
 
 priv fn state_has_raw_power_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
+    // tree-1.0.0.json: Infusion of Power and Prospero's Due generate charges.
+    // 38532/39102 and similar nodes only amplify an existing generator.
+    if state_has_node_anywhere_opt(state, 59387i32) || state_has_node_anywhere_opt(state, 14559i32) {
+        return true
+    }
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        // GGPK Data/Skills/act_int.lua and act_str.lua, Support_Gems.txt:1960,2900,4301.
+        let generates = match sebbuild.poe_types.norm_key(eq.name) {
+            "devour" | "wing blast" | "killing palm" | "lingering illusion"
+            | "power siphon" | "profane ritual" | "siphoning strike" => true,
+            _ => false,
+        }
+        for support in eq.supports.view_of() {
+            let key = sebbuild.poe_types.norm_key(support)
+            if key == "potential" { generates = false; break }
+            if key == "ailith's chimes" || key == "guatelitzi's ablation" { generates = true }
+        }
+        if generates { return true }
+    }
     for it in state.items.view_of() {
+        if it.anoint_node == 59387i32 || it.anoint_node == 14559i32 { return true }
         for ul in it.unique_lines.view_of() {
             if line_grants_power_charge(ul) {
                 return true
@@ -2753,12 +2774,15 @@ priv fn is_lightning_offense_stat_id(sid: u16) -> bool {
         || sid == sebbuild.poe_types.STAT_GAIN_COLD_AS_LIGHTNING
         || sid == sebbuild.poe_types.STAT_GAIN_ELE_AS_LIGHTNING
         || sid == sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY
-        || sid == sebbuild.poe_types.STAT_SHOCK_CHANCE_INC
-        || sid == sebbuild.poe_types.STAT_SHOCK_MAG_INC
 }
 
 priv fn line_grants_lightning_offense(line: str) -> bool {
     let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(line)
+    // tree-1.0.0.json 7275/50687 require a pre-existing ailment.
+    for condition in ["against electrocuted", "against shocked", "on shocked ground",
+        "if you've shocked", "if you have shocked", "if you've electrocuted", "if you have electrocuted"] {
+        if sebbuild.poe_opt_tree_rules.str_contains(low, condition) { return false }
+    }
     if sebbuild.poe_opt_tree_rules.str_contains(low, "taken as lightning")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "lightning resistance")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "shock on you")
@@ -2774,7 +2798,7 @@ priv fn line_grants_lightning_offense(line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "converted to lightning")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "damage as lightning")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "chance to shock")
-        || sebbuild.poe_opt_tree_rules.str_contains(low, "electrocute")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "electrocutes enemies")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "shocks enemies")
 }
 
@@ -2837,21 +2861,9 @@ pub fn state_has_lightning_offense(
             match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
                 .Some(sup_id) => {
                     let su = sup_id.to_u64()
-                    let cannot_shock = false
-                    if su < world.gems.support_mech.len() {
-                        let sm = world.gems.support_mech[su]
-                        cannot_shock = sm.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK)
-                        if sm.gain_all_as_light_pct > 0.0
-                            || sm.has_flag(sebbuild.poe_gems.SMFLAG_CAN_ELECTROCUTE)
-                            || sm.has_flag(sebbuild.poe_gems.SMFLAG_ARMOUR_BREAK_LIGHTNING)
-                            || (!cannot_shock && (sm.more_shock_chance > 0.0
-                                || sm.more_shock_chance_mult > 1.0
-                                || sm.more_shock_mag > 1.0
-                                || sm.inc_shock_mag > 0.0
-                                || sm.inc_shock_mag_pct > 0.0))
-                        {
-                            return true
-                        }
+                    // Electrocute and Shock magnitude consume Lightning damage.
+                    if su < world.gems.support_mech.len() && world.gems.support_mech[su].gain_all_as_light_pct > 0.0 {
+                        return true
                     }
                     if su < world.gems.supports.len() {
                         let se = world.gems.supports[su]
@@ -2894,6 +2906,9 @@ pub fn state_has_lightning_offense(
         if node_grants_lightning_offense(world, nid) { return true }
     }
     for nid in state.ws3_nodes.view_of() {
+        if node_grants_lightning_offense(world, nid) { return true }
+    }
+    for nid in state.disconnected_nodes.view_of() {
         if node_grants_lightning_offense(world, nid) { return true }
     }
     for nid in state.asc_nodes.view_of() {
@@ -2954,6 +2969,19 @@ priv fn is_fragment_skill_key(sk_k: str) -> bool {
         || sk_k == "ice fragments"
 }
 
+// Crown_of_Eyes.txt:47, uniques_1.0.json:24651 (Chober Chaber), 26790.
+priv fn apply_capability_line(raw: str, mut flags: sebbuild.poe_opt_tree_rules.ArchetypeDeadFlags) {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw)
+    if std.text.contains(low, "spell damage also apply to attacks") { flags.spell_to_atk = true }
+    if std.text.contains(low, "minion damage also affect you")
+        || std.text.contains(low, "minion damage also apply to you") { flags.minion_dmg_to_player = true }
+    if std.text.contains(low, "inflict exposure on hit")
+        || std.text.contains(low, "inflict elemental exposure")
+        || std.text.contains(low, "enemies in your presence have exposure") {
+        flags.has_exposure_source = true
+    }
+}
+
 priv fn update_passive_granter_flags(
     world: sebbuild.poe_sim.WorldContext,
     nid: i32,
@@ -2975,6 +3003,7 @@ priv fn update_passive_granter_flags(
         if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
             let rn = world.raw_tree.nodes[ridx.to_u64()]
             for sline in rn.stats.view_of() {
+                apply_capability_line(sline, mut flags)
                 if line_grants_pin(sline) { flags.has_pin = true }
                 if line_grants_poison(sline) { flags.has_poison = true }
             }
@@ -3417,15 +3446,9 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_power_charge = state_has_power_charge_gen(state)
     flags.has_endurance_charge = state_has_endurance_charge_gen(state)
     flags.has_bleed_source = state_has_bleed_source(world, state)
-    let has_ready_stance_src = for eq_rs in state.skills.view_of() {
-        if !eq_rs.enabled { continue }
-        let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)
-        if rs_k == "gladiator's prowess" || rs_k == "bloodied blade" || rs_k == "sand scour" {
-            break true
-        }
-    } else {
-        false
-    }
+    flags.has_ready_stance_gen = state_has_ready_stance_source(state)
+    flags.has_exposure_source = false
+    flags.has_invocation_skill = false
     let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
         world.catalog, state.items.view_of(), 1u8,
     )
@@ -3472,6 +3495,16 @@ pub fn build_dead_arch_flags_for_state(
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
         let eq_k = sebbuild.poe_types.norm_key(eq.name)
+        // GGPK Data/Skills/act_int.lua, act_dex.lua and act_str.lua (1.0).
+        if eq_k == "barrier invocation" || eq_k == "elemental invocation"
+            || eq_k == "feral invocation" || eq_k == "reaper's invocation" {
+            flags.has_invocation_skill = true
+            flags.has_spell = true
+        }
+        if eq_k == "frost bomb" || eq_k == "primal strikes" || eq_k == "candlemaker's incinerate"
+            || (eq_k == "molten blast" && eq.quality > 0i32) {
+            flags.has_exposure_source = true
+        }
         if eq_k == "shroud" {
             flags.has_blind = true
             flags.has_ambush = true
@@ -3509,8 +3542,18 @@ pub fn build_dead_arch_flags_for_state(
         if sebbuild.poe_opt_tree_rules.str_contains(eq_k, "grenade") {
             flags.has_grenade = true
         }
+        let exposure_blockers = 0u64
+        let exposure_types = 0u64
         for sup_name in eq.supports.view_of() {
             let supk = sebbuild.poe_types.norm_key(sup_name)
+            // Support_Gems.txt:969,1898,2582. Effect-only supports do not qualify.
+            let exposure_needs = match supk {
+                "fire exposure" => sebbuild.poe_gems.SMFLAG_CANNOT_IGNITE,
+                "lightning exposure" if eq_k != "herald of thunder" => sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK,
+                "cold exposure" if eq_k != "herald of ice" => sebbuild.poe_gems.SMFLAG_CANNOT_FREEZE,
+                _ => 0u64,
+            }
+            exposure_types = exposure_types | exposure_needs
             if is_ancestral_boost_support_key(supk) {
                 flags.has_ancestral_boost = true
             }
@@ -3550,6 +3593,7 @@ pub fn build_dead_arch_flags_for_state(
                     }
                     if su < world.gems.support_mech.len() {
                         let sm = world.gems.support_mech[su]
+                        exposure_blockers = exposure_blockers | sm.flags
                         if sm.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN) {
                             flags.has_pin = true
                         }
@@ -3561,6 +3605,10 @@ pub fn build_dead_arch_flags_for_state(
                 .None => (),
             }
         }
+        if (exposure_types & exposure_blockers) != exposure_types
+            && (exposure_blockers & sebbuild.poe_gems.SMFLAG_CANNOT_ELE_AILMENTS) == 0u64 {
+            flags.has_exposure_source = true
+        }
         match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
             .Some(sid) => {
                 if sid.to_u64() < world.gems.skills.len() {
@@ -3568,7 +3616,7 @@ pub fn build_dead_arch_flags_for_state(
                     if sdef.is_warcry { flags.has_warcry = true }
                     if sdef.is_spell { flags.has_spell = true }
                     // Priority-1 Charged_Slash.txt: Chaining Projectiles only fire from Ready Stance.
-                    if sdef.is_projectile && (eq_k != "charged slash" || has_ready_stance_src) {
+                    if sdef.is_projectile && (eq_k != "charged slash" || flags.has_ready_stance_gen) {
                         flags.has_projectile = true
                     }
                     let nlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(sdef.name)
@@ -3583,6 +3631,20 @@ pub fn build_dead_arch_flags_for_state(
     // Derive Quiver/Shield/Blind/Ambush/Impale/Pin/Poison/Ancestral Boost sources from equipped items.
     // Self-protection like Hinekora's Sight ("Cannot be Blinded") does NOT set has_blind.
     for it in state.items.view_of() {
+        // augments_1.0.json:5205-5219. The armour variant is not a source.
+        if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3
+            || ((it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3)
+                && !is_shield_item(world.catalog, it) && !is_quiver_item(world.catalog, it)) {
+            for aug in it.augments.view_of() {
+                let (name, suffix) = parse_augment_name_and_slot_opt(aug)
+                if name == "greater rune of nobility" && (suffix == "" || suffix == "weapon") {
+                    flags.has_exposure_source = true
+                }
+            }
+        }
+        if it.anoint_node > 0i32 { update_passive_granter_flags(world, it.anoint_node, mut flags) }
+        for line in it.implicit_lines_override.view_of() { apply_capability_line(line, mut flags) }
+        for line in it.corrupted_implicit_lines.view_of() { apply_capability_line(line, mut flags) }
         if it.slot == .Offhand1 || it.slot == .Offhand2 || it.slot == .Offhand3 {
             if is_quiver_item(world.catalog, it) {
                 flags.has_quiver = true
@@ -3606,6 +3668,7 @@ pub fn build_dead_arch_flags_for_state(
             }
         }
         for ul in it.unique_lines.view_of() {
+            apply_capability_line(ul, mut flags)
             let ulow = sebbuild.poe_opt_tree_rules.to_ascii_lower(ul)
             if line_inflicts_blind(ulow) { flags.has_blind = true }
             if line_grants_stealth_or_ambush(ulow) { flags.has_ambush = true }
@@ -3627,6 +3690,9 @@ pub fn build_dead_arch_flags_for_state(
         update_passive_granter_flags(world, nid, mut flags)
     }
     for nid in state.ws3_nodes.view_of() {
+        update_passive_granter_flags(world, nid, mut flags)
+    }
+    for nid in state.disconnected_nodes.view_of() {
         update_passive_granter_flags(world, nid, mut flags)
     }
     // Derive Blind/Ambush/Impale/Pin/Poison/attack Ancestral Boost sources from allocated ascendancy nodes.

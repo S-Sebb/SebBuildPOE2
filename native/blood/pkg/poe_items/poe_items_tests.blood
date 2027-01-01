@@ -1789,3 +1789,19 @@ test "W29B-01 Dread Longsword intimidate on kill implicit parsing and negative g
     assert count_stat_id(fin_uniq.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1u64
     assert find_stat_val(fin_uniq.global_stats.view_of(), sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
 }
+
+test "R27 mixed weapon bases retain fractional damage through local scaling" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    let knife = db.bases[(db.find_base("Crone Knife") ?? 65535u16).to_u64()]
+    assert knife.phys_min == 4.5 && knife.phys_max == 9.75
+    assert knife.cold_min == 1.5 && knife.cold_max == 3.25
+    let raw = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Test", base_name: "Crone Knife", quality: 0i32,
+    }
+    let fin = finalize_item(db, mut raw, 0i32, false)?
+    assert fin.local.cold_min == 2.0 && fin.local.cold_max == 3.0
+    assert fin.local.phys_min == 4.5 && fin.local.phys_max == 9.8
+    assert db.bases[(db.find_base("Storm Dagger") ?? 65535u16).to_u64()].light_max == 25.8
+    assert db.bases[(db.find_base("Charred Shortsword") ?? 65535u16).to_u64()].fire_min == 6.6
+    assert db.bases[(db.find_base("Crackling Quarterstaff") ?? 65535u16).to_u64()].light_max == 35.0
+}
