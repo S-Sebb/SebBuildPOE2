@@ -2,16 +2,43 @@ namespace sebbuild.poe_items
 
 test "Siegebreaker minion life and regeneration do not inflate player stats" {
     let mixed = parse_mod_line("+82 to maximum Life\nMinions have 25% increased maximum Life\nMinions Regenerate 1% of maximum Life per second", false, false)
-    assert mixed.len() == 1u64
+    assert mixed.len() == 3u64
     assert mixed[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_FLAT
     assert mixed[0u64].val == 82.0
-    assert parse_mod_line("Minions have 50% reduced maximum Life", false, false).is_empty()
+    assert mixed[1u64].stat_id == sebbuild.poe_types.STAT_MINION_INC_LIFE && mixed[1u64].val == 25.0
+    assert mixed[2u64].stat_id == sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT && mixed[2u64].val == 1.0
+    let reduction = parse_mod_line("Minions have 50% reduced maximum Life", false, false)
+    assert reduction[0u64].stat_id == sebbuild.poe_types.STAT_MINION_INC_LIFE && reduction[0u64].val == -50.0
     let warden = parse_mod_line("+28 to Dexterity\nCompanions have 46% increased maximum Life", false, true)
-    assert warden.len() == 1u64
+    assert warden.len() == 2u64
     assert warden[0u64].stat_id == sebbuild.poe_types.STAT_DEX
     assert warden[0u64].val == 28.0
+    assert warden[1u64].stat_id == sebbuild.poe_types.STAT_COMPANION_INC_LIFE && warden[1u64].val == 46.0
     let player = parse_mod_line("You and your Minions have 25% increased maximum Life\nRegenerate 1% of maximum Life per second", false, false)
     assert player.len() == 2u64
     assert player[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_PCT
     assert player[1u64].stat_id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT
+}
+
+test "Ally modifiers retain their scope while wearer stats and minion gem levels apply" {
+    let necro = parse_mod_line("+60 to maximum Life\nMinions have +23% to Chaos Resistance\nMinions Revive 50% faster", false, true)
+    assert necro.len() == 3u64
+    assert necro[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_FLAT
+    assert necro[1u64].stat_id == sebbuild.poe_types.STAT_MINION_CHAOS_RES && necro[1u64].val == 23.0
+    assert necro[2u64].stat_id == sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC
+    let mods = parse_mod_line("Companions have +22% to all Elemental Resistances\nMinions deal 20% increased Damage\n+2 to Level of all Minion Skills", false, false)
+    assert mods.len() == 3u64
+    assert mods[0u64].stat_id == sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES
+    assert mods[1u64].stat_id == sebbuild.poe_types.STAT_MINION_INC_DMG
+    assert mods[2u64].stat_id == sebbuild.poe_types.STAT_MINION_GEM_LV
+    for ln in [
+        "Allies in your Presence have 50% increased Critical Hit Chance",
+        "Allies in your Presence have 20% increased Attack Speed",
+        "Allies in your Presence have +12% to all Elemental Resistances",
+        "Minions have 2% increased Critical Hit Chance per 100 of your maximum Life",
+        "Minions deal 7% increased Damage per 100 of your maximum Life",
+        "+50 to Armour per Undead Minion",
+    ] {
+        assert parse_mod_line(ln, false, false).is_empty()
+    }
 }

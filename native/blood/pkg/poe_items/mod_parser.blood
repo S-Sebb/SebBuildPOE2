@@ -708,12 +708,36 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
-    // Forgotten Warden, Siegebreaker and minion-only reductions
-    // (uniques_1.0.json:2377,17765-17766,25789). Shared player lines like
-    // "You and your Minions have ..." keep their player contribution.
-    let ally_life = s.starts_with("minions have ") || s.starts_with("companions have ")
-    if (ally_life && (s.ends_with("% increased maximum life") || s.ends_with("% reduced maximum life"))) ||
-       (s.starts_with("minions regenerate ") && s.ends_with("% of maximum life per second")) {
+    // uniques_1.0.json:2377,3103,13993-14011,17765-17766,19941-19942.
+    // Parse an ally-only clause before generic player patterns. In particular,
+    // "per 100 of your maximum Life" describes scaling, not a player Life roll.
+    // Shared lines ("You and your Minions ...") fall through as before.
+    if s.starts_with("minions ") || s.starts_with("companions ") {
+        if nums.len() == 1u64 {
+            let id = match normalize_mod_stat_signature(s) {
+                "minions have #% increased maximum life" | "minions have #% reduced maximum life" => sebbuild.poe_types.STAT_MINION_INC_LIFE,
+                "minions regenerate #% of maximum life per second" => sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT,
+                "minions have #% to chaos resistance" => sebbuild.poe_types.STAT_MINION_CHAOS_RES,
+                "minions have #% to all elemental resistances" => sebbuild.poe_types.STAT_MINION_ALL_ELE_RES,
+                "minions have #% additional physical damage reduction" => sebbuild.poe_types.STAT_MINION_PDR_PCT,
+                "minions deal #% increased damage" | "minions deal #% reduced damage" => sebbuild.poe_types.STAT_MINION_INC_DMG,
+                "minions have #% increased movement speed" => sebbuild.poe_types.STAT_MINION_INC_MS,
+                "minions revive #% faster" | "minions revive #% slower" => sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC,
+                "companions have #% increased maximum life" => sebbuild.poe_types.STAT_COMPANION_INC_LIFE,
+                "companions have #% increased movement speed" => sebbuild.poe_types.STAT_COMPANION_INC_MS,
+                "companions have #% to all elemental resistances" => sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES,
+                _ => 0u16,
+            }
+            if id != 0u16 {
+                let val = if s.ends_with(" slower") { -nums[0u64] } else { signed_pct_val(s, nums[0u64]) }
+                ops.push(ModOp.global(id, val))
+            }
+        }
+        return ops
+    }
+    // Fixation of Yix buffs other allies. Bonemeld's Armour needs a live
+    // Undead count (uniques_1.0.json:14634), never an unconditional +50.
+    if s.starts_with("allies in your presence ") || s.ends_with(" to armour per undead minion") {
         return ops
     }
 
