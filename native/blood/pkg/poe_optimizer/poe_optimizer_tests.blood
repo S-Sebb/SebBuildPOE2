@@ -264,6 +264,10 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                     }
                 }
                 assert sim.legal
+                if build_id == "maa_sword" && sr.stage_num >= 9i32 {
+                    assert sr.state.primary_boss_skill == "Eviscerate"
+                    assert sim.boss_timeline.eviscerate_sustained && sim.boss_timeline.hits_per_s > 0.0
+                }
                 let _ = std.sys.Stdio.write_out(
                     "  s${sr.stage_num} (${sr.stage_name}): ${so.elapsed_ms}ms evals=${so.evals} cf=${so.carried_forward} pts=${n_pts} respec=${sr.respec_from_prev} boss=${sim.boss_dps} clear=${sim.clear_dps} ehp=${sim.sim_ehp_min} cost=${sim.total_cost_div} legal=${sim.legal} errs=${sim.legality_errors.len()}\n"
                 )?

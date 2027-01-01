@@ -457,8 +457,6 @@ fn shared_eviscerate_seed(
     let ev = sebbuild.poe_gems.get_skill_by_name(world.gems, "Eviscerate") ?? 65535u16
     let en = sebbuild.poe_gems.get_skill_by_name(world.gems, "Engage") ?? 65535u16
     if !ctx.eligible_skill_ids.contains(ev) || !ctx.eligible_skill_ids.contains(en) { return .None }
-    let lv = resolve_obtainable_skill_level(world.gems.skills[ev.to_u64()], stage, 20i32, ctx.avs, ctx.avd, ctx.avi)
-    if lv <= 0i32 || resolve_obtainable_skill_level(world.gems.skills[en.to_u64()], stage, 16i32, ctx.avs, ctx.avd, ctx.avi) < 16i32 { return .None }
     let cand = st.clone()
     cand.items = []
     for it in st.items.view_of() {
@@ -466,11 +464,35 @@ fn shared_eviscerate_seed(
     }
     cand.items.push(sebbuild.poe_catalog.make_greentusk(world.catalog, .Weapon3))
     cand.items.push(sebbuild.poe_catalog.make_greentusk(world.catalog, .Offhand3))
+    // Global gem and cumulative support checks apply on every equipped set.
+    // Resolve all three after the swap, then score the full bar as usual.
+    let sets = resolve_active_ws_stats_for_state(world, spec, stage, cand)
+    if sets.len() < 3u64 { return .None }
+    let (av_s, av_d, av_i) = sebbuild.poe_opt_travel_gems.min_ws_attrs(sets.view_of())
+    let lv = resolve_obtainable_skill_level(world.gems.skills[ev.to_u64()], stage, 20i32, av_s, av_d, av_i)
+    if lv <= 0i32 { return .None }
+    // GGPK act_str.lua:24352-24378, Engage.txt:160-167,200-231.
+    // Seed the cheapest obtainable level for the best reachable refill.
+    let engage = world.gems.skills[en.to_u64()]
+    let max_lv = resolve_obtainable_skill_level(engage, stage, 20i32, av_s, av_d, av_i)
+    if max_lv <= 0i32 { return .None }
+    let engage_lv = max_lv
+    let best_gain = 0i32
+    let strike = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+    strike.is_strike_skill = true
+    for base in sebbuild.poe_gems.skill_min_obtainable_level(engage)..(max_lv + 1i32) {
+        if !sebbuild.poe_gems.skill_has_level_row(engage, base) { continue }
+        let gem = sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: base, role: "utility", weapon_sets_mask: 4u8 }
+        let effective = sebbuild.poe_sim_hit.effective_gem_lv_with_supports(sets[2u64], engage, gem, [], strike)
+        let gain = if effective >= 16i32 { 3i32 } else if effective >= 8i32 { 2i32 } else { 1i32 }
+        if gain > best_gain { engage_lv = base; best_gain = gain }
+        if gain == 3i32 { break }
+    }
     cand.primary_boss_skill = "Eviscerate"
     cand.primary_clear_skill = "Eviscerate"
     cand.skills = [
         sebbuild.poe_types.EquippedSkill { name: "Eviscerate", skill_id: ev, gem_lv: lv, role: "both", weapon_sets_mask: 3u8 },
-        sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: 16i32, role: "utility", weapon_sets_mask: 4u8 },
+        sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: engage_lv, role: "utility", weapon_sets_mask: 4u8 },
     ]
     for eq in st.skills.view_of() {
         if eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }

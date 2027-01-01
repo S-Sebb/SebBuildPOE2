@@ -84,24 +84,7 @@ pub fn clone_build_state(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_type
 }
 
 pub fn clone_timeline_report(t: sebbuild.poe_types.TimelineReport) -> sebbuild.poe_types.TimelineReport {
-    sebbuild.poe_types.TimelineReport {
-        dps: t.dps,
-        avg_hit: t.avg_hit,
-        hits_per_s: t.hits_per_s,
-        total_damage: t.total_damage,
-        duration_s: t.duration_s,
-        oom_events: t.oom_events,
-        min_mana_pct: t.min_mana_pct,
-        min_life_pct: t.min_life_pct,
-        freeze_uptime: t.freeze_uptime,
-        shock_uptime: t.shock_uptime,
-        ignite_uptime: t.ignite_uptime,
-        bleed_uptime: t.bleed_uptime,
-        blind_uptime: t.blind_uptime,
-        life_ok: t.life_ok,
-        self_drain_ok: t.self_drain_ok,
-        es_cost_ok: t.es_cost_ok,
-    }
+    t.clone()
 }
 
 pub fn clone_defense_summary(d: sebbuild.poe_types.DefenseSummary) -> sebbuild.poe_types.DefenseSummary {
