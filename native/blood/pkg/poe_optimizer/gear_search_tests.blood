@@ -195,3 +195,35 @@ test "gear frontier keeps small legal suffix tiers and respects the Mid mod limi
         assert small
     }
 }
+
+test "pinned Bismuth floors one duplicate before caps on both weapon sets" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        st.char_lv = stage.char_lv
+        st.class_name = spec.class_name.clone()
+        st.campaign_choices.tattoo_ngamahu = .Res
+        let .Some(belt) = sebbuild.poe_opt_gear_assembly.build_unified_mageblood(world.uniques, .Chase, .Belt,
+            ["Bismuth", "Bismuth", "Diamond", "Gold"]) else { assert false; return () }
+        st.items = [belt, sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Resistance fixture", rarity: .Rare, base_name: "Gold Ring",
+            global_stats: [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 76.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 57.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 76.0 },
+            ],
+        }]
+        assert pinned_res_gap(world, stage, st) == .Some(1u64)
+        for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
+            assert ws.res[2u64] >= 75.0 - 1e-6
+        }
+        st.items[1u64].global_stats[1u64].val = 58.0
+        assert pinned_res_gap(world, stage, st) is .None
+        let .Some(no_dupes) = sebbuild.poe_opt_gear_assembly.build_unified_mageblood(world.uniques, .Chase, .Belt,
+            ["Bismuth", "Silver", "Diamond", "Gold"]) else { assert false; return () }
+        st.items[0u64] = no_dupes
+        assert sebbuild.poe_sim.pinned_bismuth_loss(st) == 0.0
+    }
+}

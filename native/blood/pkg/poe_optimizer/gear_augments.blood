@@ -44,6 +44,7 @@ priv fn priced_socket_alternatives(
 
 // Native seed bonuses can satisfy a resistance cap the pinned reader
 // cannot see (e.g. Firedancer, timeless_passives_1.0.json:138-143).
+// The reader can also floor a scaled Mageblood legacy below the game value.
 priv fn pinned_res_gap(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
@@ -52,7 +53,7 @@ priv fn pinned_res_gap(
     let timeless = for j in st.jewels.view_of() {
         if j.kind == .HeroicTragedy || j.kind == .UndyingHate { break true }
     } else { false }
-    if !timeless { return .None }
+    if !timeless && sebbuild.poe_sim.pinned_bismuth_loss(st) <= 0.0 { return .None }
     let res = sebbuild.poe_sim.pinned_pob_elemental_res(world, st, stage)
     for i in 0u64..3u64 { if res[i] < 75.0 - 1e-6 { return .Some(i) } }
     .None

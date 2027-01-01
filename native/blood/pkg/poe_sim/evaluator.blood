@@ -1469,6 +1469,28 @@ priv fn collect_jewel_eval_mode(
     }
 }
 
+// Mageblood.txt:78-94,552-557. The pinned PoB2 v0.26.0 reader
+// (CalcPerform.lua:145-148,1753-1776) floors each distinct legacy after
+// binary floating-point scaling. E.g. 45 * 1.4 is just below 63 in Lua.
+// Only project the four actual rolls, never old effect-only saves.
+pub fn pinned_bismuth_loss(state: sebbuild.poe_types.BuildState) -> f64 {
+    for it in state.items.view_of() {
+        if it.slot != .Belt || it.name != "Mageblood" || it.unique_lines.len() < 5u64 { continue }
+        let distinct = Vec.new<str>()
+        for i in 0u64..4u64 {
+            let roll = it.unique_lines[i]
+            if !roll.starts_with("Legacy of ") { return 0.0 }
+            if !distinct.contains(roll) { distinct.push(roll.clone()) }
+        }
+        if !distinct.contains("Legacy of Bismuth")
+            || !it.unique_lines.contains("All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have") { return 0.0 }
+        let dup = (4u64 - distinct.len()).to_f64()
+        let scaled = 45.0 * (1.0 + dup * (sebbuild.poe_uniques.MAGEBLOOD_DUPLICATE_EFFECT_CAP / 100.0))
+        return scaled - std.f64.floor(scaled)
+    }
+    0.0
+}
+
 // PoB2 v0.26.0 Classes/PassiveSpec.lua:1805-1892 leaves the
 // notable lookup disabled. Keep the actual game seed for combat, but
 // independently check the exported tree with the original notables.
@@ -1478,6 +1500,13 @@ pub fn pinned_pob_elemental_res(
 ) -> [f64; 3] {
     let st = hydrate_state_for_eval(world, state)
     let (camp, _) = collect_campaign_deltas(st, stage)
+    // Apply before resistance caps, leaving overcapped sets intact.
+    let loss = pinned_bismuth_loss(st)
+    if loss > 0.0 {
+        for id in [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES] {
+            camp.push(sebbuild.poe_types.StatDelta { id: id, val: -loss })
+        }
+    }
     let minimum: [f64; 3] = [75.0, 75.0, 75.0]
     for ws in [1u8, 2u8] {
         let jewels = collect_jewel_eval_mode(world, st, ws, false)
