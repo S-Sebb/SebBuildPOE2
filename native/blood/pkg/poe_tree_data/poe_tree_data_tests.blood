@@ -2063,3 +2063,17 @@ test "W31 scoped tree modifiers stay separate from unconditional bonuses" {
     assert lookup_delta(p4716.deltas.view_of(), sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) == 60.0
     assert lookup_delta(p4716.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
 }
+
+test "Aftershocks and scoped area passives cannot widen unrelated attacks" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    for id in [50253i32, 38014i32, 40121i32, 16940i32, 11410i32, 2814i32, 326i32, 64489i32] {
+        let node = raw.nodes[find_raw_node_idx(raw, id)]
+        let p = parse_node_stats(.Notable, node.name, node.stats.view_of(), ArchetypeMask.all())
+        assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_INC_AOE) == 0.0
+        if id == 38014i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SLAM_AOE_INC) == 8.0 }
+        if id == 64489i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_AOE_INC) == 6.0 }
+        if id == 11410i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC) == 6.0 }
+        if id == 326i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC) == 8.0 }
+        if id == 50253i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SLAM_AOE_INC) == 0.0 }
+    }
+}

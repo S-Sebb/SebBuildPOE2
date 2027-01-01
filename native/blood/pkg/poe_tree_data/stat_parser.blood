@@ -1289,6 +1289,11 @@ fn is_warcry_clause(sl: str) -> bool {
 }
 
 fn is_restricted_aoe_clause(sl: str) -> bool {
+    // tree-1.0.0.json 50253, 38014, 40121, 16940, 11410, 2814, 326.
+    // Aftershock radius is not the area of the triggering Slam.
+    contains_word(sl, "aftershock") || contains_word(sl, "slam") ||
+    contains_word(sl, "boosted") || contains_sub(sl, "arcane surge") ||
+    contains_sub(sl, "while wielding") || contains_sub(sl, "per enemy") ||
     contains_word(sl, "curse") || contains_word(sl, "curses") ||
     contains_word(sl, "spell") || contains_word(sl, "spells") ||
     contains_word(sl, "trap") || contains_word(sl, "traps") ||
@@ -1404,6 +1409,14 @@ fn parse_clause(
         sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER
     } else if ends_with_sub(sl, "% increased evasion rating if energy shield recharge has started in the past 2 seconds") {
         sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY
+    } else if starts_with_sub(sl, "slam skills have ") && ends_with_sub(sl, "% increased area of effect") {
+        sebbuild.poe_types.STAT_SLAM_AOE_INC
+    } else if ends_with_sub(sl, "% increased area of effect for attacks") {
+        sebbuild.poe_types.STAT_ATTACK_AOE_INC
+    } else if ends_with_sub(sl, "% increased area of effect while wielding a two handed melee weapon") {
+        sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC
+    } else if ends_with_sub(sl, "% increased attack area of effect while wielding a quarterstaff") {
+        sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC
     // High Alert (tree-1.0.0.json 30456) requires Full Life.
     } else if ends_with_sub(sl, "% increased evasion rating when on full life") {
         sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT

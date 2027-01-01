@@ -193,6 +193,9 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED, sebbuild.poe_tree_data.TREE_STAT_ACC_WHILE_SURROUNDED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT, sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT, sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SLAM_AOE_INC, sebbuild.poe_types.STAT_SLAM_AOE_INC)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC, sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC, sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC)
     // Conditional passives share their canonical IDs with the raw tree.
     for i in 886u64..897u64 {
         push_ex_delta(mut deltas, raw_block, i.to_u16(), i.to_u16())
@@ -2808,6 +2811,10 @@ priv fn build_template_opts(
                 let cls = world.items.bases[bid.to_u64()].item_class
                 if cls == "One Hand Swords" || cls == "Two Hand Swords" { opts.has_sword = true }
                 if cls == "Daggers" { opts.has_dagger = true }
+                if cls == "Quarterstaves" { opts.has_quarterstaff = true }
+                if cls == "Two Hand Swords" || cls == "Two Hand Axes" || cls == "Two Hand Maces" || cls == "Quarterstaves" {
+                    opts.has_two_hand_melee = true
+                }
                 if cls == "Bows" { opts.has_bow = true }
                 if sebbuild.poe_items.is_shield_class(cls) { opts.has_shield = true }
                 if sebbuild.poe_items.is_two_hand_weapon_class(cls) { opts.has_2h = true }
@@ -7033,7 +7040,7 @@ priv fn run_template_timeline_impl(
     // Area coverage scaling: eff_aoe sqrt curve, base_pack_mult, chain_splash_mult, and w_cov.
     let eff_aoe: f64 = std.f64.max(
         0.25,
-        (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + sup_meta.inc_aoe) / 100.0) * sup_meta.more_aoe,
+        (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + tpl.scoped_aoe_inc + sup_meta.inc_aoe) / 100.0) * sup_meta.more_aoe,
     )
     let aoe_cov: f64 = if eff_aoe < 1.0 { eff_aoe } else { std.f64.sqrt(eff_aoe) }
     let base_pack_mult: f64 = effective_base_pack_mult(sk_spec, is_boss, tpl.is_aoe)

@@ -121,6 +121,8 @@ pub struct TemplateBuildOptions {
     pub extra_gft: [f64; 25], // row-major dst*5 + src fractions
     pub has_sword: bool,
     pub has_2h: bool,
+    pub has_two_hand_melee: bool = false,
+    pub has_quarterstaff: bool = false,
     pub has_dagger: bool,
     pub has_bow: bool,
     pub has_shield: bool,
@@ -444,6 +446,7 @@ pub struct SkillHitTemplate {
     pub is_melee: bool,
     pub is_projectile: bool,
     pub is_aoe: bool,
+    pub scoped_aoe_inc: f64 = 0.0,
     pub is_channelled: bool,
     pub is_herald: bool,
     pub is_warcry: bool,
@@ -2380,6 +2383,10 @@ pub fn build_skill_hit_template_with_opts(
         is_melee: skill.is_melee,
         is_projectile: eff_is_projectile,
         is_aoe: skill.is_aoe,
+        scoped_aoe_inc: (if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_AOE_INC) } else { 0.0 })
+            + (if opts.is_slam_skill { sb.get(sebbuild.poe_types.STAT_SLAM_AOE_INC) } else { 0.0 })
+            + (if opts.has_two_hand_melee { sb.get(sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC) } else { 0.0 })
+            + (if skill.is_attack && opts.has_quarterstaff { sb.get(sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC) } else { 0.0 }),
         is_channelled: skill.is_channelled,
         is_herald: skill.is_herald,
         is_warcry: skill.is_warcry,
