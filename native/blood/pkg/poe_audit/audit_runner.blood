@@ -3563,6 +3563,9 @@ fn compute_single_ws_metrics(
             has_vaal_pact = true
         }
     }
+    // "Equipment and Skill Gems have 4% reduced Attribute Requirements",
+    // for example node 35688 in tree-1.0.0.json. The simulator applies it.
+    let req_reduction: f64 = 0.0
     if res.has_tree {
         for nid in ws_nodes {
             if timeless_suppressed.contains(nid) { continue }
@@ -3597,6 +3600,8 @@ fn compute_single_ws_metrics(
                                 es_per_body_ev_div = 12.0
                             } else if low.contains("to maximum energy shield per 8 item armour on equipped helmet") {
                                 es_per_helm_ar_div = 8.0
+                            } else if low.contains("equipment and skill gems have") && low.contains("reduced attribute requirements") {
+                                req_reduction += extract_leading_signed_num(low) ?? 0.0
                             }
                             accum_passive_line_stats(
                                 low,
@@ -3834,6 +3839,9 @@ fn compute_single_ws_metrics(
     if gem_req_s > req_s { req_s = gem_req_s }
     if gem_req_d > req_d { req_d = gem_req_d }
     if gem_req_i > req_i { req_i = gem_req_i }
+    req_s = sebbuild.poe_validators.apply_attr_req_reduction(req_s, req_reduction)
+    req_d = sebbuild.poe_validators.apply_attr_req_reduction(req_d, req_reduction)
+    req_i = sebbuild.poe_validators.apply_attr_req_reduction(req_i, req_reduction)
 
     let eff = sebbuild.poe_validators.scale_attrs(
         sebbuild.poe_validators.AttributeTriple {
