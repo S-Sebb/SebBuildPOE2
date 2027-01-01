@@ -104,6 +104,10 @@ pub struct StageObjectiveExtras {
     // Fun criterion count for `min_fun_criteria` gate shaping inside `playfeel`:
     pub fun_criteria_met: i32 = 0i32,
 
+    // Boss and clear attacks on different weapon sets: the player swaps for
+    // every rare and has more bindings to set up.
+    pub swaps_for_boss: bool = false,
+
     // Overabundance III random self-Hex uptime `[0, 1]` for comfort penalty:
     pub self_curse_uptime: f64 = 0.0,
 
@@ -342,6 +346,8 @@ pub fn compute_stage_objective_full(
         0.06 * sc_uptime
     }
     let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
+    // Enough to settle equal builds, and little against any real gain.
+    let swap_pen: f64 = if ex.swaps_for_boss { 0.02 } else { 0.0 }
     let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
     let ele_res_cont_pen: f64 = if ex.has_bare_res && ex.has_prev_ele_res {
         let min_f: f64 = std.f64.min(ex.bare_fire_res_ws1, ex.bare_fire_res_ws2)
@@ -375,7 +381,7 @@ pub fn compute_stage_objective_full(
             anchor + defense_shape(stage, ex, nudge - anchor, 0.06)
         } else { nudge }
         let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
-        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + shaped_nudge + cbt_nudge - pen - worst_ele_res_pen - ele_res_cont_pen - self_curse_comfort_pen - charm_loss_pen
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + shaped_nudge + cbt_nudge - pen - worst_ele_res_pen - ele_res_cont_pen - self_curse_comfort_pen - charm_loss_pen - swap_pen
     }
 
     let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
@@ -453,7 +459,7 @@ pub fn compute_stage_objective_full(
         - ele_res_cont_pen
         - chaos_res_pen
         - self_curse_comfort_pen
-        - charm_loss_pen
+        - charm_loss_pen - swap_pen
 }
 
 /// Compute stage objective score.

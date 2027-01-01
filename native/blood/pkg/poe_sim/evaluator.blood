@@ -13408,6 +13408,9 @@ priv fn evaluate_hydrated_windows(
         sebbuild.poe_sim_defense.weakest_static_hit(def_ws2),
     ))
     obj_ex.has_combat_def = true
+    let boss_set = primary_weapon_mask(state, true)
+    let clear_set = primary_weapon_mask(state, false)
+    obj_ex.swaps_for_boss = boss_set != 0u8 && clear_set != 0u8 && boss_set != clear_set
     obj_ex.pob_ehp_ws1 = ehp_ws1
     obj_ex.pob_ehp_ws2 = ehp_ws2
     obj_ex.cbt_ehp_ws1 = cbt_ehp_ws1

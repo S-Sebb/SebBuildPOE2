@@ -2723,3 +2723,14 @@ test "Xoph's Blood moves its rolled share to Fire once" {
     let xoph = DefenseExtras { has_xophs_blood: true, non_fire_taken_as_fire_pct: 18.0 }
     assert estimate_pob2_total_ehp_for_ws(ws, 82i32, true, xoph, false) == estimate_pob2_total_ehp_for_ws(ws, 82i32, true, plain, false)
 }
+
+priv fn objective_with_swap(boss: f64, swaps: bool) -> f64 {
+    let ex = StageObjectiveExtras.default()
+    ex.swaps_for_boss = swaps
+    compute_stage_objective_full(make_test_stage(false, 0.0), boss, 1000.0, 1000.0, 9000.0, 1000.0, 30.0, 0.0, 50.0, true, ex)
+}
+
+test "swapping weapon sets for the boss only settles near ties" {
+    assert objective_with_swap(1000.0, false) > objective_with_swap(1000.0, true)
+    assert objective_with_swap(1100.0, true) > objective_with_swap(1000.0, false)
+}
