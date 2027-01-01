@@ -7386,6 +7386,7 @@ test "Eviscerate waits for real Engage walks and cannot bootstrap Zerphi from it
     cfg.move_speed_pct = 0.0
     let walk = simulate_timeline(cfg, hit_eviscerate)
     assert walk.engage_uses == 2i32 && walk.eviscerate_uses == 2i32
+    assert walk.manual_seen == ACT_ENGAGE && walk.manual_repeated == ACT_ENGAGE
     assert std.f64.abs(walk.frenzy_wait_s - 20.0 / 3.8) < 1e-6
     cfg.init_utilities.engage_zerphi_req = 50.0
     let blocked = simulate_timeline(cfg, hit_eviscerate_costed)
@@ -7424,6 +7425,7 @@ test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before En
     cfg.init_utilities.rd_own_hit_dmg = 100.0
     let fallback = simulate_timeline(cfg, hit_eviscerate)
     assert fallback.engage_uses == 1i32 && fallback.eviscerate_uses == 1i32
+    assert fallback.manual_seen == (ACT_ENGAGE | (1u64 << 56u64)) && fallback.manual_repeated == 0u64
 }
 
 test "Pack replay carries spending and walks between 60 complete ten-enemy packs" {

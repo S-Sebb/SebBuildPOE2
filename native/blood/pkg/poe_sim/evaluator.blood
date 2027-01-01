@@ -7732,6 +7732,8 @@ priv fn run_template_timeline_impl(
     rep.targets_killed = trep.packs_killed
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
+    rep.manual_seen = trep.manual_seen
+    rep.manual_repeated = trep.manual_repeated
     rep.eviscerate_uses = trep.eviscerate_uses
     rep.frenzy_wait_s = trep.frenzy_wait_s
     rep.eviscerate_sustained = trep.eviscerate_sustained

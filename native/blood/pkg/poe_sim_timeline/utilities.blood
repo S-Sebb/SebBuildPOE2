@@ -1139,6 +1139,14 @@ priv fn credit_attack_banner_glory_and_hoc_decay(
     }
 }
 
+// Use ACT bits for individual manual skills, 40..47 for warcries,
+// 48..55 for curses and 56 for Rending Dash. One cast can apply
+// multiple effects. Count its input once, excluding automatic procs.
+priv fn record_manual_use(mut st: TimelineState, bit: u64) {
+    st.manual_repeated = st.manual_repeated | (st.manual_seen & bit)
+    st.manual_seen = st.manual_seen | bit
+}
+
 /// Execute one ready opener/utility cast directly on an owned `CombatSession`.
 /// Returns `true` if a utility cast consumed this step.
 pub fn step_utility_casts_session(
@@ -1224,6 +1232,7 @@ pub fn step_utility_casts_session(
             if st.util.engage_own_stun_buildup > 0.0 {
                 let _ = apply_heavy_stun_buildup(mut st, cfg, t, st.util.engage_own_stun_buildup)
             }
+            record_manual_use(mut st, ACT_ENGAGE)
             st.activated_mask = st.activated_mask | ACT_ENGAGE
             st.util.ws3_engage_done = true
             // Greentusk.txt:54-56 and Engage.txt:49-60 require a hit.
@@ -1311,6 +1320,7 @@ pub fn step_utility_casts_session(
             let charges = if cfg.replay.size() > 0i32 && power == 5.0 { 2i32 } else { 1i32 }
             let _ = gain_frenzy(mut st, charges, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
+        record_manual_use(mut st, 1u64 << 56u64)
         st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)
         let _ = finish_utility_cast_session_ex(
             mut st,
@@ -1384,6 +1394,7 @@ pub fn step_utility_casts_session(
             let dur: f64 = st.util.curses[cu].dur_s
             let em: u8 = st.util.curses[cu].ele_mask
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, cast_s, mana, 0.0, false, false, .Other, st.util.curse_atziri_loss_pct)
+            record_manual_use(mut st, 1u64 << (48u64 + cu))
             st.activated_mask = st.activated_mask | ACT_CURSE
             record_recent_ele_skill(mut st, em, st.t)
             let new_from: f64 = st.t + dly
@@ -1436,6 +1447,7 @@ pub fn step_utility_casts_session(
             }
         } else if session.try_mana_cost(t, st.util.am_mana, false) {
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
+            record_manual_use(mut st, ACT_AMARK)
             st.activated_mask = st.activated_mask | ACT_AMARK
             st.util.active_mark = .AssassinsMark
             st.util.am_marked_until = st.t + st.util.am_dur_s
@@ -1455,6 +1467,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.ecl_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.ecl_cast_s, st.util.ecl_mana, 0.0, true, false)
+        record_manual_use(mut st, ACT_ECLIPSE)
         st.activated_mask = st.activated_mask | ACT_ECLIPSE
         st.util.eclipse_active = true
         st.util.eclipse_t = 0.0
@@ -1502,6 +1515,7 @@ pub fn step_utility_casts_session(
         st.stoicism_s = 0.0
         st.stoicism_t = 0.0
         st.stationary_s = 0.0
+        record_manual_use(mut st, ACT_SHROUD)
         st.activated_mask = st.activated_mask | ACT_SHROUD
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, st.util.shroud_explosion_dmg)
         // Shroud hits & Blinds targets within 2.5m and Blinds Unique enemies within 8m (`Shroud.txt:72`).
@@ -1613,6 +1627,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.fm_mana, false)
     {
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
+        record_manual_use(mut st, ACT_FMARK)
         st.activated_mask = st.activated_mask | ACT_FMARK
         record_recent_ele_skill(mut st, ELE_BIT_COLD, st.t)
         st.util.active_mark = .FreezingMark
@@ -1632,6 +1647,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.sm_mana, false)
     {
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false, .Other, st.util.mark_atziri_loss_pct)
+        record_manual_use(mut st, ACT_SMARK)
         st.activated_mask = st.activated_mask | ACT_SMARK
         st.util.active_mark = .SnipersMark
         st.util.smark_target_until = st.t + st.util.sm_dur_s
@@ -1810,6 +1826,7 @@ pub fn step_utility_casts_session(
             st.stoicism_s = 0.0
             st.stoicism_t = 0.0
             st.stationary_s = 0.0
+            record_manual_use(mut st, ACT_SKEWER)
             st.activated_mask = st.activated_mask | ACT_SKEWER
             let base_wk_pct: f64 = if st.util.skewer_weakness_pct > 0.0 { st.util.skewer_weakness_pct } else { 8.0 }
             let is_hs: bool = st.t < st.enemy_heavy_stun_until - 1e-9
@@ -1848,6 +1865,7 @@ pub fn step_utility_casts_session(
     {
         let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false, .Other, st.util.wc_atziri_loss_pct)
+        record_manual_use(mut st, ACT_INFERNAL_CRY)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
         let mp_clamped: f64 = std.f64.clamp(pack_power(cfg, st.packs_killed), 0.0, 50.0)
@@ -1892,6 +1910,7 @@ pub fn step_utility_casts_session(
         let mana: f64 = st.util.warcries[wu].mana_cost
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
         let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false, .Other, st.util.wc_atziri_loss_pct)
+        record_manual_use(mut st, 1u64 << (40u64 + wu))
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
         let mp_clamped: i32 = std.num.clamp(pack_power(cfg, st.packs_killed).to_i32(), 1i32, 50i32)
@@ -1942,6 +1961,7 @@ pub fn step_utility_casts_session(
         deplete_weakness(mut st, sg_dmg)
         let sg_dt: f64 = std.f64.max(0.20, st.util.sg_atk_time_s)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, sg_dt, st.util.sg_mana, st.util.sg_life_cost, true, st.util.sg_waive_mana)
+        record_manual_use(mut st, ACT_SHOCKED_GROUND)
         st.activated_mask = st.activated_mask | ACT_SHOCKED_GROUND
         record_recent_ele_skill(mut st, st.util.sg_ele_mask, st.t)
         st.util.shocked_ground_until = st.t + st.util.sg_dur_s
@@ -1973,6 +1993,7 @@ pub fn step_utility_casts_session(
         if st.util.sw_cd_s > 0.0 {
             st.util.next_sw_t = st.t + st.util.sw_cd_s
         }
+        record_manual_use(mut st, ACT_SLICING_WINDS)
         st.activated_mask = st.activated_mask | ACT_SLICING_WINDS
         return true
     }
@@ -1990,6 +2011,7 @@ pub fn step_utility_casts_session(
         if fc_u > st.frenzy { st.util.br_recent_until = st.t + 4.0 }
         let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality)
         st.util.next_echo_t = st.t + eff_cd
+        record_manual_use(mut st, ACT_ECHOING_STRIKES)
         st.activated_mask = st.activated_mask | ACT_ECHOING_STRIKES
         return true
     }
@@ -2005,6 +2027,7 @@ pub fn step_utility_casts_session(
         if st.util.saa_cd_s > 0.0 {
             st.util.next_saa_t = st.t + st.util.saa_cd_s
         }
+        record_manual_use(mut st, ACT_SHOCK_AND_AWE)
         st.activated_mask = st.activated_mask | ACT_SHOCK_AND_AWE
         return true
     }
@@ -2021,6 +2044,7 @@ pub fn step_utility_casts_session(
             let _ = gain_frenzy(mut st, fc_gain, cfg.max_fc, st.util.base_extra_fc_pct + st.util.br_extra_fc_q)
         }
         st.util.br_cd_until = st.t + st.util.br_cd_s
+        record_manual_use(mut st, ACT_BLOOD_RAGE)
         st.activated_mask = st.activated_mask | ACT_BLOOD_RAGE
         return true
     }
@@ -2037,6 +2061,7 @@ pub fn step_utility_casts_session(
         st.util.demon_shades = n_dem
         st.util.nm_until = st.t + st.util.nm_dur_s
         st.util.next_demon_t = st.t + st.util.nm_whip_interval_s
+        record_manual_use(mut st, ACT_NIGHTMARE)
         st.activated_mask = st.activated_mask | ACT_NIGHTMARE
         return true
     }
@@ -2075,6 +2100,7 @@ pub fn step_utility_casts_session(
             }
             st.util.next_bw_t = st.t + st.util.bw_cd_s
             apply_second_wind_life_rec(mut st, cfg, mut session, st.util.bw_life_rec_pct_per_sec_cd, st.util.bw_cd_s)
+            record_manual_use(mut st, ACT_BATWING_BRUME)
             st.activated_mask = st.activated_mask | ACT_BATWING_BRUME
             return true
         }
@@ -2086,6 +2112,7 @@ pub fn step_utility_casts_session(
     {
         let dt_a: f64 = std.f64.min(1.0, std.f64.max(0.0, cfg.dur_s - t))
         let _ = finish_utility_cast_session(mut st, cfg, mut session, dt_a, 0.0, 0.0, true, false)
+        record_manual_use(mut st, ACT_ARCHON)
         st.activated_mask = st.activated_mask | ACT_ARCHON
         let archon_dur: f64 = 10.0 * st.util.archon_dur_mult
         st.util.glory_archon = 0.0
@@ -2098,6 +2125,7 @@ pub fn step_utility_casts_session(
     // 19. Banners (War / Defiance / Dread; Keywords.txt:3692-3704 limit of 1 active Banner normally).
     if st.util.has_wb && st.util.glory_wb >= st.util.wb_glory_req - 1e-9 && t >= st.util.wb_until {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
+        record_manual_use(mut st, ACT_WAR_BANNER)
         st.activated_mask = st.activated_mask | ACT_WAR_BANNER
         st.util.glory_wb = 0.0
         st.util.wb_until = st.t + st.util.wb_dur_s
@@ -2109,6 +2137,7 @@ pub fn step_utility_casts_session(
     }
     if (st.util.has_db || cfg.has_defiance_banner) && st.util.glory_db >= st.util.db_glory_req - 1e-9 && t >= st.util.db_until {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
+        record_manual_use(mut st, ACT_DEFIANCE_BANNER)
         st.activated_mask = st.activated_mask | ACT_DEFIANCE_BANNER
         st.util.glory_db = 0.0
         st.util.db_until = st.t + st.util.db_dur_s
@@ -2120,6 +2149,7 @@ pub fn step_utility_casts_session(
     }
     if st.util.has_drb && st.util.glory_drb >= st.util.drb_glory_req - 1e-9 && t >= st.util.drb_until {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
+        record_manual_use(mut st, ACT_DREAD_BANNER)
         st.activated_mask = st.activated_mask | ACT_DREAD_BANNER
         st.util.glory_drb = 0.0
         st.util.drb_until = st.t + st.util.drb_dur_s
@@ -2136,6 +2166,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.sb_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, st.util.sb_life, true, false)
+        record_manual_use(mut st, ACT_SANDBLAST)
         st.activated_mask = st.activated_mask | ACT_SANDBLAST
         st.util.glory_sb = 0.0
         st.util.sb_until = st.t + 10.0 * st.util.sb_more_dur

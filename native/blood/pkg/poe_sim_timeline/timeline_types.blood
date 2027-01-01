@@ -1474,6 +1474,9 @@ pub struct TimelineState {
     pub life_before_use: f64 = -1.0,
     pub pack_travel_s: f64 = 0.0,
     pub engage_uses: i32 = 0i32,
+    // Paid utility inputs per encounter, independent of weapon-set assignment.
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
     pub eviscerate_uses: i32 = 0i32,
     pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_spent: bool = false,
@@ -1844,6 +1847,9 @@ pub struct TriggerStepFlags {
 
 pub struct TimelineReport {
     pub engage_uses: i32 = 0i32,
+    // Paid utility inputs per encounter, independent of weapon-set assignment.
+    pub manual_seen: u64 = 0u64,
+    pub manual_repeated: u64 = 0u64,
     pub eviscerate_uses: i32 = 0i32,
     pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_sustained: bool = false,

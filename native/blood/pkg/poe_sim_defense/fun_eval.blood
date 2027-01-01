@@ -165,28 +165,12 @@ pub fn FunEvalExtras.default() -> FunEvalExtras {
     FunEvalExtras {}
 }
 
-priv fn is_excluded_active_role(role: str) -> bool {
-    role == "spirit"
-        || role == "herald"
-        || role == "travel"
-        || role == "persistent"
-        || role == "triggered"
-        || role == "trigger"
-        || role == "meta"
-}
-
-priv fn is_excluded_active_name(name: str) -> bool {
-    name.starts_with("Herald of ")
-        || name.starts_with("Cast on ")
-        || name.starts_with("Cast when ")
-}
-
 fn single_hit_reference(is_camp: bool, level: i32) -> f64 {
     if is_camp { std.f64.max(300.0, 45.0 * level.to_f64()) } else { 4000.0 }
 }
 
 /// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`,
-/// real per-skill persistent/herald/triggered exclusion, and real travel/radius/CD values.
+/// per-encounter manual inputs, and real travel/radius/CD values.
 pub fn evaluate_fun_detailed_with(
     state: sebbuild.poe_types.BuildState,
     boss_tl: sebbuild.poe_types.TimelineReport,
@@ -198,9 +182,10 @@ pub fn evaluate_fun_detailed_with(
     ex: FunEvalExtras,
 ) -> FunBreakdown {
     let _ = exp_tl.dps
-    // Count active buttons per WS excluding persistent, herald, triggered, and travel skills.
-    let ws1_btns: i32 = 0i32
-    let ws2_btns: i32 = 0i32
+    // Each role has one primary. Only repeated manual casts add recurring
+    // inputs. A one-off opener remains visible in manual_seen.
+    let clear_btns = 1i32 + popcount_u64(clear_tl.manual_repeated)
+    let boss_btns = 1i32 + popcount_u64(boss_tl.manual_repeated)
     let has_blink: bool = (activated_mask & FUN_FLAG_HAS_BLINK) != 0u64
     let has_tp_atk: bool = (activated_mask & FUN_FLAG_HAS_TELEPORT_ATK) != 0u64
     let has_fast_travel: bool = (activated_mask & FUN_FLAG_HAS_FAST_TRAVEL) != 0u64
@@ -213,9 +198,6 @@ pub fn evaluate_fun_detailed_with(
             continue
         }
         let sk_bit: u64 = if i < 64u64 { 1u64 << i } else { 0u64 }
-        let is_pers: bool = (ex.persistent_mask & sk_bit) != 0u64
-        let is_her: bool = (ex.herald_mask & sk_bit) != 0u64
-        let is_trig: bool = (ex.triggered_mask & sk_bit) != 0u64
         let is_trav: bool = (ex.travel_mask & sk_bit) != 0u64 || eq.role == "travel"
 
         if eq.name == "Blink" {
@@ -226,25 +208,10 @@ pub fn evaluate_fun_detailed_with(
             && state.primary_clear_skill == eq.name && clear_tl.hits_per_s > 0.0 {
             has_tp_atk = true
         }
-        let excluded: bool = is_pers
-            || is_her
-            || is_trig
-            || is_excluded_active_role(eq.role)
-            || is_excluded_active_name(eq.name)
-        if !excluded {
-            if (eq.weapon_sets_mask & 1u8) != 0u8 {
-                ws1_btns = ws1_btns + 1i32
-            }
-            if (eq.weapon_sets_mask & 2u8) != 0u8 {
-                ws2_btns = ws2_btns + 1i32
-            }
-        }
         if is_trav && eq.name != "Blink" {
             has_fast_travel = true
         }
     }
-    if ws1_btns < 1i32 { ws1_btns = 1i32 }
-    if ws2_btns < 1i32 { ws2_btns = 1i32 }
 
     // Eviscerate.txt:49-52,253-257. Require actual paid uses for mobility
     // and a sustained repeat for the distinct Eviscerate flicker source.
@@ -307,7 +274,7 @@ pub fn evaluate_fun_detailed_with(
     }
     let auto_utility_comfort: bool = auto_cnt >= 1i32
 
-    let crit_a: bool = ws1_btns <= 2i32 && clear_cov >= 0.85 && has_reach
+    let crit_a: bool = clear_btns <= 2i32 && clear_cov >= 0.85 && has_reach
     let crit_b: bool = vis_cnt >= 2i32
     let crit_c: bool = auto_cnt >= 1i32
     let crit_d: bool = has_tp_atk || (move_speed_pct >= 25.0 && atk_travel_m >= 5.0)
@@ -315,8 +282,8 @@ pub fn evaluate_fun_detailed_with(
     let crit_f: bool = ehp_ratio >= 1.05
         && phys_ratio >= 1.0
         && sustain_norm >= 0.40
-        && ws1_btns <= 2i32
-        && (ws2_btns <= 4i32 || (ws2_btns <= 5i32 && auto_utility_comfort))
+        && clear_btns <= 2i32
+        && (boss_btns <= 4i32 || (boss_btns <= 5i32 && auto_utility_comfort))
         && move_speed_pct >= 15.0
     let crit_g: bool = (blink_ready && blink_cd <= 3.00)
         || (blink_ready && blink_cd <= 3.60 && move_speed_pct >= 25.0)
@@ -354,11 +321,11 @@ pub fn evaluate_fun_detailed_with(
     let mobility_blink: f64 = travel_combo + tp_pts + ms_pts
 
     // Clear feel
-    let clear_btn_pts: f64 = if ws1_btns <= 1i32 {
+    let clear_btn_pts: f64 = if clear_btns <= 1i32 {
         14.0
-    } else if ws1_btns == 2i32 {
+    } else if clear_btns == 2i32 {
         10.0
-    } else if ws1_btns == 3i32 {
+    } else if clear_btns == 3i32 {
         4.0
     } else {
         0.0
@@ -372,7 +339,7 @@ pub fn evaluate_fun_detailed_with(
     let flashy_triggers: f64 = herald_pts + diminishing_sum_vis(vis_cnt) + diminishing_sum_auto(auto_cnt)
 
     // Comfort buttons, capped defense tiebreaker (<= 1.0 pt), sustain margin
-    let boss_btn_pts: f64 = 10.0 * std.f64.max(0.0, 1.0 - std.f64.max(0.0, (ws2_btns - 2i32).to_f64()) * 0.20)
+    let boss_btn_pts: f64 = 10.0 * std.f64.max(0.0, 1.0 - std.f64.max(0.0, (boss_btns - 2i32).to_f64()) * 0.20)
     let comfort_buttons: f64 = boss_btn_pts + (if auto_utility_comfort { 5.0 } else { 0.0 })
     let comfort_defense: f64 = std.f64.min(
         1.0,

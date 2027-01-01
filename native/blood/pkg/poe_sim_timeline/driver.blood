@@ -269,6 +269,8 @@ priv fn build_report(
         steps_run: st.steps_run,
         plague_eligible_poisons: st.plague_eligible_poisons,
         engage_uses: st.engage_uses,
+        manual_seen: st.manual_seen,
+        manual_repeated: st.manual_repeated,
         eviscerate_uses: st.eviscerate_uses,
         frenzy_wait_s: st.frenzy_wait_s,
         primary_hits: st.primary_hits,

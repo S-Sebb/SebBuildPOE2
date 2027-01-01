@@ -638,7 +638,7 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
         blink_cd_s_override: 1.5,
     }
     let bd_good = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_good)
-    // Only MainAttack counts => ws1_btns=1 => crit_a (clear_rad 5.5 >= 4.0) & crit_d (atk_travel_m 6.5 >= 5.0) & crit_g (blink_cd 1.5 <= 3.0)
+    // Only MainAttack counts => clear_btns=1 => crit_a (clear_rad 5.5 >= 4.0) & crit_d (atk_travel_m 6.5 >= 5.0) & crit_g (blink_cd 1.5 <= 3.0)
     assert bd_good.criteria.a_clear_feel
     assert bd_good.criteria.d_attack_mobility
     assert bd_good.criteria.g_travel_speed
@@ -676,7 +676,7 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
         assert std.f64.abs(both.mobility_blink - blink.mobility_blink - bonus) < 1e-6
     }
 
-    // Without persistent_mask, CustomAura counts as 2nd active button => lower clear_btn_pts (10 vs 14).
+    // An unused skill adds no manual input, regardless of reservation metadata.
     let fex_unmasked = FunEvalExtras {
         clear_radius_m_override: 5.5,
         atk_travel_m_override: 6.5,
@@ -684,7 +684,21 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
     }
     let (score_masked, _) = evaluate_fun_and_flashy_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_good)
     let (score_unmasked, _) = evaluate_fun_and_flashy_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_unmasked)
-    assert score_masked > score_unmasked
+    assert score_masked == score_unmasked
+    // Both primaries on WS2. Boss recasts and a single clear opener
+    // should never be counted as recurring clear inputs.
+    st.skills[0u64].weapon_sets_mask = 2u8
+    st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Boss", role: "primary_boss", weapon_sets_mask: 2u8 })
+    boss_tl.manual_seen = 3u64
+    boss_tl.manual_repeated = 3u64
+    clear_tl.manual_seen = 1u64
+    let opener = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_good)
+    assert opener.criteria.a_clear_feel && opener.clear_feel == bd_good.clear_feel
+    assert opener.comfort_buttons < bd_good.comfort_buttons
+    clear_tl.manual_seen = 3u64
+    clear_tl.manual_repeated = 3u64
+    let busy = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64, fex_good)
+    assert !busy.criteria.a_clear_feel && busy.clear_feel < opener.clear_feel
 }
 
 test "layer A ehp uses exact PoB2 monster accuracy table (2114 at lv82)" {
