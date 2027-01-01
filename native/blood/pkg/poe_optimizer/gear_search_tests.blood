@@ -1,0 +1,36 @@
+namespace sebbuild.poe_optimizer
+
+test "gear frontier preserves the only balanced build despite a lower damage product" {
+    let base = make_test_stage_result(9i32, "Late", 1.0)
+    let specialist = GearBranch {
+        state: base.state.clone(), cost: 23.0, errors: 0u64, changed: false,
+        gaps: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], grants: [], complete: true,
+        axes: [100.0, 100.0, 74.0], damage: 101.0 * 101.0 * 75.0,
+    }
+    let balanced = specialist.clone()
+    balanced.changed = true
+    balanced.axes = [80.0, 80.0, 100.0]
+    balanced.damage = 81.0 * 81.0 * 101.0
+    assert balanced.damage < specialist.damage
+    let pool = Vec.new<GearBranch>()
+    gear_keep(mut pool, specialist)
+    gear_keep(mut pool, balanced)
+    assert pool.len() == 2u64
+    let picks = gear_shortlist(pool.view_of(), 2u64)
+    assert picks.len() == 2u64 && picks[0u64].changed
+
+    // The next slot can pay for a temporary shortfall. Another branch
+    // unlocks a skill the current bar has not yet been fitted to use.
+    let grant = specialist.clone()
+    grant.grants = ["Weapon2/Grants Skill: Level 13 Infernal Step"]
+    grant.complete = false
+    gear_keep(mut pool, grant)
+    let costly = balanced.clone()
+    costly.cost = 26.0
+    costly.gaps[0u64] = 0.04
+    costly.complete = false
+    costly.axes[1u64] = 105.0
+    costly.damage = 81.0 * 106.0 * 101.0
+    gear_keep(mut pool, costly)
+    assert gear_shortlist(pool.view_of(), 4u64).len() == 4u64
+}
