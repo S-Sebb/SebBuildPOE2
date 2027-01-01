@@ -796,6 +796,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
     // Eviscerate & Infernal Step: sequential_chain delivery & splash multipliers
     let ev = db.skills[(get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
     assert ev.clear_delivery == "sequential_chain"
+    assert ev.dw_hits_per_swing == 2.0 && ev.dw_as_mult == 1.0
     assert approx_eq(ev.chain_splash_mult, 1.25, 0.0001)
     let inf_s = db.skills[(get_skill_by_name(db, "Infernal Step") ?? 65535u16).to_u64()]
     assert inf_s.clear_delivery == "sequential_chain"
@@ -838,7 +839,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
         if sk.is_meta { meta_cnt = meta_cnt + 1u64 }
         if sk.is_cost_per_second { cps_cnt = cps_cnt + 1u64 }
     }
-    assert dw2_cnt == 14u64
+    assert dw2_cnt == 15u64
     assert banner_cnt == 4u64
     assert meta_cnt == 7u64
     assert cps_cnt == 4u64

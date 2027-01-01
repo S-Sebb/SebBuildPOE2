@@ -2030,6 +2030,8 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     let dw_search = if base_deals_no_damage { full_norm.clone() } else { primary_norm.clone() }
 
     let dw_hits_per_swing: f64 = if std.text.contains(dw_search, "both weapons hit separately")
+        // https://poe2db.tw/us/Eviscerate 1.0.0C adds the missing descriptive line.
+        || name == "Eviscerate"
         || std.text.contains(dw_search, "performs an additional main hand hit while dual wielding")
     {
         2.0
