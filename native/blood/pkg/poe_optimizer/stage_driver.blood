@@ -12007,6 +12007,61 @@ priv fn repair_shared_respec(
     count
 }
 
+// Compare optional life spenders with the same loadout without them.
+// Full replay decides whether the tradeoff works. No mandatory exclusions.
+// Berserk.txt:47-52,158-163, Medveds_Felling.txt:45-48,69-73,
+// Seviras_Devotion.txt:70-107,272-278 and compiled support cost conversion.
+priv fn append_sustain_repairs(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    if stage.is_campaign() { return }
+    let combined = st.clone()
+    let count = 0i32
+    for i in 0u64..st.skills.len() {
+        let sk = st.skills[i]
+        if !sk.enabled { continue }
+        if sebbuild.poe_types.norm_key(sk.name) == "berserk" && !sk.granted_by_item && !sk.granted_by_asc {
+            let trial = st.clone()
+            if (sk.weapon_sets_mask & 2u8) != 0u8 && sk.weapon_sets_mask != 2u8 {
+                let boss_only = st.clone()
+                boss_only.skills[i].weapon_sets_mask = 2u8
+                out.push(boss_only)
+            }
+            trial.skills[i].enabled = false
+            combined.skills[i].enabled = false
+            out.push(trial)
+            count = count + 1i32
+            continue
+        }
+        let kept = Vec.new<str>()
+        for j in 0u64..sk.supports.len() {
+            let name = sk.supports[j]
+            let life = name == "Medved's Felling" || name == "Sevira's Devotion"
+            if sebbuild.poe_gems.get_support_by_name(world.gems, name) is .Some(id) {
+                life = life || world.gems.supports[id.to_u64()].costs_life
+            }
+            if !life {
+                kept.push(name.clone())
+                continue
+            }
+            let trial = st.clone()
+            trial.skills[i].supports = []
+            for k in 0u64..sk.supports.len() {
+                if k != j { trial.skills[i].supports.push(sk.supports[k].clone()) }
+            }
+            trial.skills[i].support_ids = sync_skill_support_ids(world.gems, trial.skills[i].supports.view_of())
+            out.push(trial)
+            count = count + 1i32
+        }
+        if kept.len() != sk.supports.len() {
+            combined.skills[i].support_ids = sync_skill_support_ids(world.gems, kept.view_of())
+            combined.skills[i].supports = kept
+        }
+    }
+    if count > 1i32 { out.push(combined) }
+}
+
 // G-FUN-01: compare complete same-stage alternatives before comfort selection.
 // Re-evaluate retained loadouts under the current budget and predecessor. An
 // imported score or a different stage cannot become a damage reference.
@@ -12651,6 +12706,13 @@ priv fn optimize_stage_from_seed(
         finalists.push(trial)
     }
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
+    if !stage.is_campaign() {
+        let repairs = Vec.new<sebbuild.poe_types.BuildState>()
+        for i in retained..finalists.len() {
+            append_sustain_repairs(world, stage, finalists[i], mut repairs)
+        }
+        for r in repairs { finalists.push(r) }
+    }
     let benchmark = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()
@@ -13571,7 +13633,37 @@ priv fn optimize_stage_from_seed(
     }
 
     sebbuild.poe_sim.enforce_final_skill_roles(stage, out_st, mut out_res)
+    let pre_sustain_legal = out_res.legal
     sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, out_st, mut out_res)
+    if pre_sustain_legal && !out_res.legal {
+        // A late support or equipment challenge can reintroduce a drain.
+        // Never reuse the rejected bar's local search certificate.
+        let repairs = Vec.new<sebbuild.poe_types.BuildState>()
+        append_sustain_repairs(world, stage, out_st, mut repairs)
+        for trial in repairs {
+            let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, trial)
+            total_evals = total_evals + 1u64
+            if !stage_gates_met(trial, r, stage) || !stage_budget_ok(world.economy, trial, stage)
+                || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr)
+                || (out_res.legal && r.objective <= out_res.objective) { continue }
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, trial, mut r)
+            sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, trial, mut r)
+            if !r.legal { continue }
+            out_st = trial.clone()
+            out_res = r
+        }
+        if out_res.legal {
+            passive_audit_ok = false
+            support_audit_ok = false
+            discrete_audit_ok = false
+            support_2swap_audit_ok = false
+            checked_passive_1for1 = 0i32
+            checked_support_1swap = 0i32
+            checked_support_2swap = 0i32
+            checked_discrete = 0i32
+            warnings.push("Long replay required a different skill bar. Local certification must be repeated.")
+        }
+    }
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         out_res.legal = false
         out_res.legality_errors.push("Stage respec limit exceeded after final repair")

@@ -2406,7 +2406,7 @@ pub fn simulate_timeline_steady_state_with_ctx<C>(
     ss_cfg.dur_s = PACK_TIME_LIMIT
     ss_cfg.session_cfg.dur_s = ss_cfg.dur_s
     ss_cfg.session_cfg.ail_cfg.t_end = ss_cfg.dur_s
-    ss_cfg.max_steps = 40000i32
+    ss_cfg.max_steps = 150000i32
     let ss_rep = simulate_timeline_with_ctx(ss_cfg, ctx, hit_fn)
 
     // Fast-pack burst sustain verification

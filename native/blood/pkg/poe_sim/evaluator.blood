@@ -7551,7 +7551,7 @@ priv fn run_template_timeline_impl(
         shade_exp_hit_dmg: if has_shadow_assault && sup_meta.volatile_shades {
             support_explosion_hit(ws_stats, enemy, tpl, eff_gem_lv, false)
         } else { 0.0 },
-        max_steps: if replay.size() > 0i32 { 40000i32 } else if is_boss { 1200i32 } else { 800i32 },
+        max_steps: if replay.size() > 0i32 { 150000i32 } else if is_boss { 1200i32 } else { 800i32 },
         session_cfg: sess_cfg.clone(),
         heralds: hc,
         init_utilities: util,

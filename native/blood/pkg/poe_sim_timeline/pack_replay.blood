@@ -2,7 +2,7 @@ namespace sebbuild.poe_sim_timeline
 
 // Safety bound only. End at the last paid action that clears pack 60.
 // Never award completion to a short replay, even with no recorded OOM.
-pub const PACK_TIME_LIMIT: f64 = 14400.0
+pub const PACK_TIME_LIMIT: f64 = 36000.0
 
 // Validation scenarios only. G-CLR-01 and G-CLR-04 are project benchmarks,
 // not monster data. Preserve one character/session across all target deaths.
