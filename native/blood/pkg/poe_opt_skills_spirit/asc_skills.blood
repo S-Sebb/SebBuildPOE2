@@ -2940,7 +2940,7 @@ pub fn optimize_active_skills(
     // The clear host starts unlinked on every pair. Check the same
     // support group and stage limits once for every boss/set combination.
     // supports_1.0.1.json:13998-14050,24553-24608,26042-26104.
-    let payment_options = Vec.new<u16>()
+    let payment_options = Vec.new<Vec<u16>>()
     if peak_id is .Some(host) {
         let payment = Vec.new<u16>()
         for name in ["Efficiency I", "Efficiency II", "Lifetap", "Mana Leech"] {
@@ -2952,7 +2952,19 @@ pub fn optimize_active_skills(
             let sup = db.supports[id.to_u64()]
             if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi { continue }
             if is_support_excluded_for_clear_role(sup.name, true) { continue }
-            if sebbuild.poe_gems.validate_support_group(db, host, [id]).ok { payment_options.push(id) }
+            if sebbuild.poe_gems.validate_support_group(db, host, [id]).ok { payment_options.push([id]) }
+        }
+        // Only combine individually eligible links. Both Efficiency tiers
+        // compete separately for the second socket alongside Mana Leech.
+        if max_sups >= 2i32 && sebbuild.poe_gems.get_support_by_name(db, "Mana Leech") is .Some(leech) {
+            if payment_options.contains([leech]) {
+                for name in ["Efficiency II", "Efficiency I"] {
+                    let .Some(id) = sebbuild.poe_gems.get_support_by_name(db, name) else { continue }
+                    if payment_options.contains([id]) && sebbuild.poe_gems.validate_support_group(db, host, [leech, id]).ok {
+                        payment_options.push([leech, id])
+                    }
+                }
+            }
         }
     }
 
@@ -3025,11 +3037,17 @@ pub fn optimize_active_skills(
                         // ledgers, including Expedition, for each payment option.
                         if max_sups > 0i32 && (r.clear_oom_events > 0i32 || r.exp_timeline.oom_events > 0i32)
                             && peak_id == .Some(c_sk.id) {
-                            for id in payment_options.view_of() {
-                                let sup = db.supports[id.to_u64()]
+                            let leech_blocked = false
+                            for group in payment_options.view_of() {
+                                if group.len() > 1u64 && !leech_blocked { continue }
                                 let trial = cand.clone()
-                                trial.skills[1u64] = eq_with_added_support(cand.skills[1u64], id, sup.name)
+                                for id in group.view_of() {
+                                    trial.skills[1u64] = eq_with_added_support(trial.skills[1u64], id, db.supports[id.to_u64()].name)
+                                }
                                 let paid = eval_fn(clone_build_state(trial))
+                                if group.len() == 1u64 && db.supports[group[0u64].to_u64()].name == "Mana Leech" {
+                                    leech_blocked = paid.clear_oom_events > 0i32 || paid.exp_timeline.oom_events > 0i32
+                                }
                                 if paid.legal && (!has_valid_best || bar_better(trial, paid, best_st, best_res, ctx, min_fun)) {
                                     best_st = trial
                                     best_res = paid
