@@ -350,7 +350,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("effect of chill on you", one(NO_KEY)),
         ("effect of shock on you", one(NO_KEY)),
         ("magnitude of ignite on you", one(NO_KEY)),
-        ("duration of ignite, shock and chill on enemies", one(NO_KEY)),
+        ("duration of ignite, shock and chill on enemies", two(sebbuild.poe_types.STAT_IGNITE_DUR_INC, sebbuild.poe_types.STAT_SHOCK_DURATION_INC)),
         ("flask charges used", one(NO_KEY)),
         ("charm charges used", one(NO_KEY)),
         ("buff effect", one(NO_KEY)),
@@ -359,7 +359,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("reload speed", one(NO_KEY)), ("crossbow reload speed", one(NO_KEY)), ("stun duration", one(NO_KEY)), ("electrocute buildup", one(NO_KEY)),
         ("block recovery", one(NO_KEY)), ("stun recovery", one(NO_KEY)), ("weapon swap speed", one(NO_KEY)), ("experience gain", one(NO_KEY)),
         ("curse duration", one(sebbuild.poe_types.STAT_CURSE_DURATION_INC)), ("rage effect", one(NO_KEY)), ("runic ward regeneration rate", one(NO_KEY)), ("maximum runic ward", one(NO_KEY)),
-        ("ice crystal life", one(NO_KEY)), ("shock duration", one(NO_KEY)), ("quantity of gold dropped by slain enemies", one(NO_KEY)),
+        ("ice crystal life", one(NO_KEY)), ("shock duration", one(sebbuild.poe_types.STAT_SHOCK_DURATION_INC)), ("quantity of gold dropped by slain enemies", one(NO_KEY)),
         ("melee strike range", one(NO_KEY)), ("freeze threshold", one(NO_KEY)), ("daze duration", one(NO_KEY)), ("blind duration", one(NO_KEY)),
     ]
     for q in pct { g.percent.push(Quantity { text: q.0.clone(), keys: q.1, scope: free }) }
@@ -450,6 +450,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("gain deflection rating equal to #% of evasion rating", one(sebbuild.poe_types.STAT_EV_TO_DEFLECT), free),
         ("bleeding you inflict deals damage #% faster", one(sebbuild.poe_types.STAT_BLEED_FASTER_PCT), free),
         ("ignites you inflict deal damage #% faster", one(sebbuild.poe_types.STAT_IGNITE_FASTER_PCT), free),
+        ("poisons you inflict deal damage #% faster", one(sebbuild.poe_types.STAT_POISON_FASTER_PCT), free),
         ("damaging ailments deal damage #% faster", one(sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT), free),
         ("debuffs on you expire #% faster", one(sebbuild.poe_types.STAT_FASTER_DEBUFF_EXPIRY_PCT), free),
         ("gain # rage on melee hit", one(sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT), free),

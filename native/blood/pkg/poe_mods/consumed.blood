@@ -261,6 +261,7 @@ fn character_rows() -> Vec<StatRow> {
         glob("unique_body_armour_maximum_energy_shield_override_is_%_of_strength", sebbuild.poe_types.STAT_ES_IS_PCT_OF_STR), glob("converts_all_armour_to_evasion_rating", sebbuild.poe_types.STAT_ARMOUR_TO_EVASION_ALL),
         glob("life_recovery_from_regeneration_is_not_applied", sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG), scaled("global_item_attribute_requirements_+%", sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT, -1.0),
         glob("base_life_gained_on_enemy_death", sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT), glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_IGNITE_DUR_INC),
+        glob("ignite_shock_chill_duration_+%", sebbuild.poe_types.STAT_SHOCK_DURATION_INC), glob("shock_duration_+%", sebbuild.poe_types.STAT_SHOCK_DURATION_INC),
         // A 100% less multiplier. No roll can offset it, so it outweighs every increase.
         scaled("coil_of_undoing_curse_magnitude_+%_final", sebbuild.poe_types.STAT_CURSE_MAG_INC, 1000.0),
         // Keywords.txt:1572-1579: Dark Whispers cost Life, Mana and Energy Shield when they
@@ -296,6 +297,9 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("global_minimum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN),
         glob("global_maximum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
         glob("base_curse_duration_+%", sebbuild.poe_types.STAT_CURSE_DURATION_INC),
+        glob("ignite_chance_+%", sebbuild.poe_types.STAT_FLAMMABILITY_MAG_INC), glob("base_ignite_effect_+%", sebbuild.poe_types.STAT_IGNITE_MAG_INC), glob("ailment_effect_+%", sebbuild.poe_types.STAT_AILMENT_MAG_INC),
+        glob("base_damaging_ailment_effect_+%", sebbuild.poe_types.STAT_DAMAGING_AILMENT_MAG_INC), glob("damaging_ailment_duration_+%", sebbuild.poe_types.STAT_DAMAGING_AILMENT_DUR_INC),
+        glob("ailment_chance_+%", sebbuild.poe_types.STAT_AILMENT_CHANCE_INC), glob("damaging_ailments_deal_damage_+%_faster", sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT), glob("faster_burn_%", sebbuild.poe_types.STAT_IGNITE_FASTER_PCT),
         glob("damage_+%_per_enemy_elemental_ailment", sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
         glob("damage_+%_against_enemies_with_fully_broken_armour", sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
         glob("damage_+%_to_rare_and_unique_enemies", sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE), glob("damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE),

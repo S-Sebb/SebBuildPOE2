@@ -3584,7 +3584,8 @@ priv fn make_session_config_ex(
     let self_degen_s: f64 = life_max * std.f64.max(0.0, self_degen_pct) / 100.0
     let bleed_ch: f64 = std.f64.clamp(
         (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE) + ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
-            + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE) + sup_meta.bleed_chance_pct) / 100.0,
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE) + sup_meta.bleed_chance_pct) / 100.0
+            * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC) / 100.0),
         0.0,
         1.0,
     )
@@ -3597,17 +3598,17 @@ priv fn make_session_config_ex(
     }
     let eff_bleed_mag: f64 = std.f64.max(0.0, tpl_bleed_mag_mult)
         * std.f64.max(0.0, eff_dam_ail_mag)
-        * std.f64.max(0.0, 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_BLEED_MAG) + hob_bleed_mag_inc) / 100.0)
+        * std.f64.max(0.0, 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_BLEED_MAG) + hob_bleed_mag_inc + damaging_ailment_inc(ws_stats.stats).0) / 100.0)
     let eff_bleed_dur: f64 = std.f64.max(
         0.1,
         1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_DURATION_INC)
             + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_BLEED_DUR)
-            + sup_meta.bleed_dur_inc_pct
+            + sup_meta.bleed_dur_inc_pct + damaging_ailment_inc(ws_stats.stats).1
             - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)) / 100.0,
     )
     let eff_bleed_faster: f64 = std.f64.max(
         0.1,
-        1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_FASTER_PCT) / 100.0,
+        1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_FASTER_PCT) + damaging_ailment_inc(ws_stats.stats).2) / 100.0,
     )
     // Audit A #11 & R17 Code 1 #4: Combine unrestricted + attack-only (gated on `is_attack`)
     // leech % and normalize by / 100.0 ONCE (`8%` -> `0.08`).
@@ -3669,12 +3670,14 @@ priv fn make_session_config_ex(
         freeze_dur_mult: 1.0,
         chill_dur_mult: 1.0,
         chill_mag_mult: 1.0,
-        shock_chance_mult: 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) / 100.0,
+        shock_chance_mult: 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC)) / 100.0,
         // Pass base shock value (0.20 * support more mult); `TimelineConfig.shock_mag_inc`
         // and `shock_mag_crit_inc` apply STAT_SHOCK_MAG_INC once (and additively on crits)
         // inside `combat_sim/ailments.blood:effective_shock_magnitude`.
         shock_val: 0.20 * sup_meta.more_shock_mag,
-        ignite_chance_mult: std.f64.max(0.0, sup_meta.more_flammability_mag_mult),
+        // Keywords.txt, Flammability: more chance to inflict Ailments raises its Magnitude too.
+        ignite_chance_mult: std.f64.max(0.0, sup_meta.more_flammability_mag_mult)
+            * (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_FLAMMABILITY_MAG_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC)) / 100.0),
         bleed_chance: bleed_ch,
         bleed_mag_mult: eff_bleed_mag,
         bleed_dur_mult: eff_bleed_dur,
@@ -3683,7 +3686,8 @@ priv fn make_session_config_ex(
         blind_chance_on_hit: 0.0,
         blind_effect_mult: 1.0,
         blind_dur: 4.0,
-        ignite_dur: 5.0,
+        // Weapon Mastery: Pinpoint, 20% more.
+        ignite_dur: if (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_MASTERY_PINPOINT) != 0u64 { 6.0 } else { 5.0 },
         shock_dur: 8.0,
         t_start: 0.0,
         t_end: dur_s,
@@ -5795,6 +5799,7 @@ pub struct StepCtx {
     pub more_ignite_mag: f64,
     pub more_ailment_mag: f64,
     pub ignite_faster_pct: f64,
+    pub poison_faster_pct: f64 = 0.0,
     pub ignite_dur_inc_pct: f64 = 0.0,
     pub poison_chance: f64,
     pub poison_mag_mult: f64,
@@ -6202,6 +6207,7 @@ priv fn eval_step_with_ctx(
     out.more_ignite_mag = ctx.more_ignite_mag
     out.more_ailment_mag = ctx.more_ailment_mag
     out.ignite_faster_pct = ctx.ignite_faster_pct
+    out.poison_faster_pct = ctx.poison_faster_pct
     out.ignite_dur_inc_pct = ctx.ignite_dur_inc_pct
     out.poison_chance = if dyn_st.is_ambush && ctx.ambush_poisons { 1.0 } else { ctx.poison_chance }
     // Original Sin sets the enemy's Chaos Resistance to 0. Curses lower it otherwise.
@@ -7217,6 +7223,15 @@ priv fn resolve_herald_supports(
     (sups, meta)
 }
 
+/// Increases that count for every damaging Ailment: (magnitude, duration, faster), in percent.
+priv fn damaging_ailment_inc(s: sebbuild.poe_types.StatBlock) -> (f64, f64, f64) {
+    (s.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC) + s.get(sebbuild.poe_types.STAT_DAMAGING_AILMENT_MAG_INC), s.get(sebbuild.poe_types.STAT_DAMAGING_AILMENT_DUR_INC), s.get(sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT))
+}
+
+priv fn poison_mag_inc_mult(s: sebbuild.poe_types.StatBlock) -> f64 {
+    std.f64.max(0.0, 1.0 + (s.get(sebbuild.poe_types.STAT_POISON_MAG_INC) + damaging_ailment_inc(s).0) / 100.0)
+}
+
 priv fn poison_base_duration_s(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     sup_inc_duration: f64,
@@ -7226,6 +7241,7 @@ priv fn poison_base_duration_s(
         0.1,
         1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_DUR_INC)
             - ws_stats.stats.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)
+            + damaging_ailment_inc(ws_stats.stats).1
             + sup_inc_duration) / 100.0,
     )
 }
@@ -7551,7 +7567,8 @@ priv fn run_template_timeline_impl(
         1.0
     } else {
         std.f64.clamp(
-            (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE) } else { 0.0 }) + sup_meta.poison_chance_pct) / 100.0,
+            (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE) } else { 0.0 }) + sup_meta.poison_chance_pct) / 100.0
+                * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC) / 100.0),
             0.0,
             1.0,
         )
@@ -7562,8 +7579,7 @@ priv fn run_template_timeline_impl(
     } else {
         1.0
     }
-    let eff_poison_mag: f64 = tpl_eff.extra_more_poison_mag * vs_poison_mag
-        * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_MAG_INC) / 100.0)
+    let eff_poison_mag: f64 = tpl_eff.extra_more_poison_mag * vs_poison_mag * poison_mag_inc_mult(ws_stats.stats)
     let poison_res_mult: f64 = std.f64.max(0.0, 1.0 - enemy.res[4u64])
     let poison_dur_base: f64 = poison_base_duration_s(ws_stats, sup_meta.inc_duration) * sup_meta.poison_duration_mult
     // R23 Code 2 #1: Add passive/gear +max Poisons (Building Toxins 15986, Stacking Toxins 63759, Bombardment 18378).
@@ -7686,14 +7702,16 @@ priv fn run_template_timeline_impl(
         // in this session only inherit the character's global modifiers.
         shock_chance_mult: sup_meta.more_shock_chance_mult,
         more_freeze_buildup: sup_meta.more_freeze_buildup,
-        more_ignite_mag: tpl_eff.extra_more_ignite_mag,
+        more_ignite_mag: tpl_eff.extra_more_ignite_mag
+            * std.f64.max(0.0, 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) + damaging_ailment_inc(ws_stats.stats).0) / 100.0),
         more_ailment_mag: if sup_meta.more_damaging_ailment_mag_mult != 1.0 && sup_meta.more_ailment_mag == 1.0 {
             sup_meta.more_damaging_ailment_mag_mult
         } else {
             sup_meta.more_ailment_mag
         },
-        ignite_faster_pct: sup_meta.ignite_faster_pct,
-        ignite_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_DUR_INC) + sup_meta.inc_ignite_duration_pct,
+        ignite_faster_pct: sup_meta.ignite_faster_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_FASTER_PCT) + damaging_ailment_inc(ws_stats.stats).2,
+        poison_faster_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_FASTER_PCT) + damaging_ailment_inc(ws_stats.stats).2,
+        ignite_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_DUR_INC) + sup_meta.inc_ignite_duration_pct + damaging_ailment_inc(ws_stats.stats).1,
         poison_chance: poison_ch,
         poison_mag_mult: eff_poison_mag,
         moh_flat: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_HIT),
@@ -8166,12 +8184,12 @@ priv fn run_template_timeline_impl(
         hit_base_inc_dmg_pct: hit_base_inc_dmg_pct,
         intimidate_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0,
         // R26 MAA 3 #2 (`Charged_Slash.txt:50-56,435-439`): Base slash has 325% more chance to Shock (4.25x).
-        shock_duration_mult: 1.0 + sup_meta.shock_duration_inc,
+        shock_duration_mult: std.f64.max(0.1, 1.0 + sup_meta.shock_duration_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_DURATION_INC) / 100.0),
         freeze_duration_mult: std.f64.max(0.1, 1.0 + sup_meta.freeze_duration_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_DUR_INC) / 100.0)
             * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_FREEZE_DURATION_MORE_PCT) / 100.0),
         shock_chance_more_mult: if sk_low == "charged slash" { 4.25 } else { 1.0 },
         // R26 Chayula 3 #2 (`tree-1.0.0.json` node 40480 Harmonic Generator): additive with shock_mag_inc on crits.
-        shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC),
+        shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC),
         shock_mag_crit_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC),
     }
 
@@ -9053,7 +9071,7 @@ priv fn populate_utility_own_hits(
                 rf.vs_burst_poison_dmg = if vs_no_poison { 0.0 } else { (vb_pre_p + vb_pre_ch) * vb_crit_mult }
                 rf.vs_burst_poison_dur = poison_base_duration_s(ws_stats, vs_sup_meta.inc_duration) * vs_sup_meta.poison_duration_mult
                 rf.vs_burst_poison_mag_mult = std.f64.max(0.0, vs_sup_meta.more_poison_mag)
-                    * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_MAG_INC) / 100.0)
+                    * poison_mag_inc_mult(ws_stats.stats)
             },
             .None => {},
         }

@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 41-42 55 60 63-64 75-76 78 89-93 95-97 110 112-113 117-118 124 127-128
+// Free: 0 78 89-93 95-97 110 112-113 117-118 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -121,6 +121,8 @@ pub const STAT_CRIT_MULTI_NO_RECENT_CRIT: u16 = 139u16
 pub const STAT_CULLING_STRIKE_THRESHOLD_INC: u16 = 141u16
 pub const STAT_CURSE_CAST_SPEED_INC: u16 = 143u16
 pub const STAT_CURSE_DURATION_INC: u16 = 29u16
+pub const STAT_POISON_FASTER_PCT: u16 = 63u16
+pub const STAT_SHOCK_DURATION_INC: u16 = 75u16
 pub const STAT_CURSE_GEM_LV: u16 = 144u16
 pub const STAT_CURSE_MAG_INC: u16 = 145u16
 pub const STAT_CURSE_MANA_COST_EFF_INC: u16 = 146u16
@@ -829,8 +831,8 @@ pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 pub const STAT_MAX_IMPALES: u16 = 1477u16
 pub const STAT_UNIQUE_PRICE_DIV: u16 = 1000u16
 pub const STAT_AGGRAVATE_OLD_BLEED: u16 = 1012u16
-pub const STAT_AILMENT_CHANCE_INC: u16 = 1013u16
-pub const STAT_AILMENT_MAG_INC: u16 = 1014u16
+pub const STAT_AILMENT_CHANCE_INC: u16 = 64u16
+pub const STAT_AILMENT_MAG_INC: u16 = 41u16
 pub const STAT_AILMENT_MAG_VS_MARKED: u16 = 1015u16
 pub const STAT_AILMENT_THRESHOLD_FLAT: u16 = 1016u16
 pub const STAT_ALLY_ALL_ELE_RES: u16 = 1020u16
@@ -864,8 +866,8 @@ pub const STAT_COMPANION_RESERVATION_EFF_INC: u16 = 1128u16
 pub const STAT_CRIT_DMG_VS_BROKEN_ARMOUR: u16 = 1135u16
 pub const STAT_CRIT_MULTI_WHILE_READIED: u16 = 1140u16
 pub const STAT_CURSE_AOE_INC: u16 = 1142u16
-pub const STAT_DAMAGING_AILMENT_DUR_INC: u16 = 1149u16
-pub const STAT_DAMAGING_AILMENT_MAG_INC: u16 = 1151u16
+pub const STAT_DAMAGING_AILMENT_DUR_INC: u16 = 60u16
+pub const STAT_DAMAGING_AILMENT_MAG_INC: u16 = 42u16
 pub const STAT_DECAY_INC: u16 = 1152u16
 pub const STAT_DEFLECT_CRIT_PREVENT_PCT: u16 = 1153u16
 pub const STAT_DEFLECT_RATING_WHILE_MOVING: u16 = 1156u16
@@ -885,7 +887,7 @@ pub const STAT_EVASION_WHILE_MOVING: u16 = 1198u16
 pub const STAT_EXTRA_COOLDOWN_USES: u16 = 1205u16
 pub const STAT_EXTRA_PHYS_WHILE_READIED: u16 = 1226u16
 pub const STAT_FIRE_EXTRA_PER_BLOCK_PCT: u16 = 1236u16
-pub const STAT_FLAMMABILITY_MAG_INC: u16 = 1242u16
+pub const STAT_FLAMMABILITY_MAG_INC: u16 = 76u16
 pub const STAT_FULLY_BROKEN_ARMOUR_EFFECT_INC: u16 = 1276u16
 pub const STAT_GAIN_COLD_AS_FIRE: u16 = 1277u16
 pub const STAT_GAIN_ELE_AS_COLD: u16 = 1279u16
@@ -896,7 +898,7 @@ pub const STAT_GAIN_LIGHTNING_AS_FIRE: u16 = 1285u16
 pub const STAT_GLORY_GEN_INC: u16 = 1298u16
 pub const STAT_HERALD_AOE_INC: u16 = 1303u16
 pub const STAT_HERALD_CRIT_CHANCE: u16 = 1304u16
-pub const STAT_IGNITE_MAG_INC: u16 = 1310u16
+pub const STAT_IGNITE_MAG_INC: u16 = 55u16
 pub const STAT_IMMOB_BUILDUP_INC: u16 = 1317u16
 pub const STAT_IMPALE_MAG_PER_EXTRACTED_8S: u16 = 1320u16
 pub const STAT_INC_BONE_DMG: u16 = 1337u16
@@ -1011,8 +1013,8 @@ pub fn stat_name_from_id(id: u16) -> str {
         10u16 => "added_phys_pct_max_life",
         11u16 => "added_phys_pct_of_life_cost",
         1012u16 => "aggravate_old_bleed",
-        1013u16 => "ailment_chance_inc",
-        1014u16 => "ailment_mag_inc",
+        64u16 => "ailment_chance_inc",
+        41u16 => "ailment_mag_inc",
         1015u16 => "ailment_mag_vs_marked",
         1016u16 => "ailment_threshold_flat",
         17u16 => "all_attr",
@@ -1138,14 +1140,16 @@ pub fn stat_name_from_id(id: u16) -> str {
         1142u16 => "curse_aoe_inc",
         143u16 => "curse_cast_speed_inc",
         29u16 => "curse_duration_inc",
+        63u16 => "poison_faster_pct",
+        75u16 => "shock_duration_inc",
         144u16 => "curse_gem_lv",
         145u16 => "curse_mag_inc",
         146u16 => "curse_mana_cost_eff_inc",
         147u16 => "cursed_enemies_inc_dmg_taken",
         148u16 => "damage_bypasses_es_pct",
-        1149u16 => "damaging_ailment_dur_inc",
+        60u16 => "damaging_ailment_dur_inc",
         150u16 => "damaging_ailment_faster_pct",
-        1151u16 => "damaging_ailment_mag_inc",
+        42u16 => "damaging_ailment_mag_inc",
         1152u16 => "decay_inc",
         1153u16 => "deflect_crit_prevent_pct",
         154u16 => "deflect_prevent_pct",
@@ -1230,7 +1234,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         238u16 => "fire_pen",
         239u16 => "fire_res",
         240u16 => "fire_spell_gem_lv",
-        1242u16 => "flammability_mag_inc",
+        76u16 => "flammability_mag_inc",
         244u16 => "flask_charges_gained_inc",
         245u16 => "flask_charges_per_second",
         246u16 => "flask_charges_used_red",
@@ -1295,7 +1299,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         307u16 => "herald_res_eff",
         308u16 => "ignite_dur_inc",
         309u16 => "ignite_faster_pct",
-        1310u16 => "ignite_mag_inc",
+        55u16 => "ignite_mag_inc",
         311u16 => "ignore_armour_ms_pen",
         312u16 => "ignore_armour_ms_penalty",
         313u16 => "ignore_enemy_cold_res",
@@ -1981,8 +1985,8 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "added_phys_pct_max_life" => .Some(10u16),
         "added_phys_pct_of_life_cost" => .Some(11u16),
         "aggravate_old_bleed" => .Some(1012u16),
-        "ailment_chance_inc" => .Some(1013u16),
-        "ailment_mag_inc" => .Some(1014u16),
+        "ailment_chance_inc" => .Some(64u16),
+        "ailment_mag_inc" => .Some(41u16),
         "ailment_mag_vs_marked" => .Some(1015u16),
         "ailment_threshold_flat" => .Some(1016u16),
         "all_attr" => .Some(17u16),
@@ -2109,14 +2113,16 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "curse_aoe_inc" => .Some(1142u16),
         "curse_cast_speed_inc" => .Some(143u16),
         "curse_duration_inc" => .Some(29u16),
+        "poison_faster_pct" => .Some(63u16),
+        "shock_duration_inc" => .Some(75u16),
         "curse_gem_lv" => .Some(144u16),
         "curse_mag_inc" => .Some(145u16),
         "curse_mana_cost_eff_inc" => .Some(146u16),
         "cursed_enemies_inc_dmg_taken" => .Some(147u16),
         "damage_bypasses_es_pct" => .Some(148u16),
-        "damaging_ailment_dur_inc" => .Some(1149u16),
+        "damaging_ailment_dur_inc" => .Some(60u16),
         "damaging_ailment_faster_pct" => .Some(150u16),
-        "damaging_ailment_mag_inc" => .Some(1151u16),
+        "damaging_ailment_mag_inc" => .Some(42u16),
         "decay_inc" => .Some(1152u16),
         "deflect_crit_prevent_pct" => .Some(1153u16),
         "deflect_prevent_pct" => .Some(154u16),
@@ -2201,7 +2207,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "fire_pen" => .Some(238u16),
         "fire_res" => .Some(239u16),
         "fire_spell_gem_lv" => .Some(240u16),
-        "flammability_mag_inc" => .Some(1242u16),
+        "flammability_mag_inc" => .Some(76u16),
         "flask_charges_gained_inc" => .Some(244u16),
         "flask_charges_per_second" => .Some(245u16),
         "flask_charges_used_red" => .Some(246u16),
@@ -2266,7 +2272,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "herald_res_eff" => .Some(307u16),
         "ignite_dur_inc" => .Some(308u16),
         "ignite_faster_pct" => .Some(309u16),
-        "ignite_mag_inc" => .Some(1310u16),
+        "ignite_mag_inc" => .Some(55u16),
         "ignore_armour_ms_pen" => .Some(311u16),
         "ignore_armour_ms_penalty" => .Some(312u16),
         "ignore_enemy_cold_res" => .Some(313u16),
@@ -2759,8 +2765,8 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "added_phys_pct_max_life" => .Some(10u16),
         "added_phys_pct_of_life_cost" => .Some(11u16),
         "aggravate_old_bleed" => .Some(1012u16),
-        "ailment_chance_inc" => .Some(1013u16),
-        "ailment_mag_inc" => .Some(1014u16),
+        "ailment_chance_inc" => .Some(64u16),
+        "ailment_mag_inc" => .Some(41u16),
         "ailment_mag_vs_marked" => .Some(1015u16),
         "ailment_threshold_flat" => .Some(1016u16),
         "all_attr" => .Some(17u16),
@@ -2887,14 +2893,16 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "curse_aoe_inc" => .Some(1142u16),
         "curse_cast_speed_inc" => .Some(143u16),
         "curse_duration_inc" => .Some(29u16),
+        "poison_faster_pct" => .Some(63u16),
+        "shock_duration_inc" => .Some(75u16),
         "curse_gem_lv" => .Some(144u16),
         "curse_mag_inc" => .Some(145u16),
         "curse_mana_cost_eff_inc" => .Some(146u16),
         "cursed_enemies_inc_dmg_taken" => .Some(147u16),
         "damage_bypasses_es_pct" => .Some(148u16),
-        "damaging_ailment_dur_inc" => .Some(1149u16),
+        "damaging_ailment_dur_inc" => .Some(60u16),
         "damaging_ailment_faster_pct" => .Some(150u16),
-        "damaging_ailment_mag_inc" => .Some(1151u16),
+        "damaging_ailment_mag_inc" => .Some(42u16),
         "decay_inc" => .Some(1152u16),
         "deflect_crit_prevent_pct" => .Some(1153u16),
         "deflect_prevent_pct" => .Some(154u16),
@@ -2979,7 +2987,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "fire_pen" => .Some(238u16),
         "fire_res" => .Some(239u16),
         "fire_spell_gem_lv" => .Some(240u16),
-        "flammability_mag_inc" => .Some(1242u16),
+        "flammability_mag_inc" => .Some(76u16),
         "flask_charges_gained_inc" => .Some(244u16),
         "flask_charges_per_second" => .Some(245u16),
         "flask_charges_used_red" => .Some(246u16),
@@ -3044,7 +3052,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "herald_res_eff" => .Some(307u16),
         "ignite_dur_inc" => .Some(308u16),
         "ignite_faster_pct" => .Some(309u16),
-        "ignite_mag_inc" => .Some(1310u16),
+        "ignite_mag_inc" => .Some(55u16),
         "ignore_armour_ms_pen" => .Some(311u16),
         "ignore_armour_ms_penalty" => .Some(312u16),
         "ignore_enemy_cold_res" => .Some(313u16),
@@ -3360,7 +3368,15 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "zealots_oath_es_regen" => .Some(658u16),
         "acc_inc" => .Some(8u16),
         "accuracy" => .Some(7u16),
-        "ailment_chance" => .Some(1013u16),
+        "ailment_chance" => .Some(64u16),
+        "ailment_mag" => .Some(41u16),
+        "crit_ailment_mag" => .Some(12u16),
+        "damaging_ailment_duration" => .Some(60u16),
+        "faster_ailment_dmg" => .Some(150u16),
+        "inc_flammability_mag" => .Some(76u16),
+        "poison_duration" => .Some(547u16),
+        "shock_duration" => .Some(75u16),
+        "curse_duration" => .Some(29u16),
         "all_skill_lv" => .Some(19u16),
         "amount_mana_leeched" => .Some(369u16),
         "armour_body_armour" => .Some(84u16),
@@ -3434,7 +3450,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "global_flat_armour" => .Some(28u16),
         "global_flat_es" => .Some(178u16),
         "global_flat_ev" => .Some(194u16),
-        "ignite_mag" => .Some(1310u16),
+        "ignite_mag" => .Some(55u16),
         "impale_mag" => .Some(319u16),
         "inc_acc" => .Some(8u16),
         "inc_armour" => .Some(31u16),

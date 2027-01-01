@@ -1334,7 +1334,9 @@ fn parse_clause(
         return 0i32
     }
     // Bonuses under a condition the simulator decides itself.
-    let held: [(str, u16); 14] = [
+    let held: [(str, u16); 15] = [
+        // Cruel Fate. Shock is the only one of these whose size is simulated.
+        ("% increased magnitude of non-damaging ailments you inflict with critical hits", sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC),
         ("% increased cold damage while affected by herald of ice", sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE),
         ("% increased fire damage while affected by herald of ash", sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH),
         ("% increased lightning damage while affected by herald of thunder", sebbuild.poe_types.STAT_INC_LIGHT_HERALD_OF_THUNDER),

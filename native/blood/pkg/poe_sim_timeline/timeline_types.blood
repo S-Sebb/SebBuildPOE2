@@ -1157,6 +1157,7 @@ pub struct HitEvalOutput {
     pub poison_mag_mult: f64,
     pub poison_dur_base: f64,
     pub poison_faster_per_rage: f64,
+    pub poison_faster_pct: f64 = 0.0,
     pub poison_max_stacks: i32,
     pub more_freeze_buildup: f64,
     pub shock_chance_mult: f64,

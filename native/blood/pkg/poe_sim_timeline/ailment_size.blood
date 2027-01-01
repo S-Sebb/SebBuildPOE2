@@ -12,10 +12,14 @@ pub fn crit_ailment_mult(cfg: TimelineConfig, hit: HitEvalOutput) -> f64 {
         * (1.0 - (1.0 - std.f64.clamp(hit.crit_chance, 0.0, 1.0)) / std.f64.max(1.0, hit.crit_mult))
 }
 
+pub fn poison_faster(hit: HitEvalOutput, rage: f64) -> f64 {
+    std.f64.max(0.1, 1.0 + hit.poison_faster_pct / 100.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(rage)))
+}
+
 /// `pre` is the Physical and Chaos damage before mitigation, Critical Hits included.
 /// `taken_m` is what the enemy takes more of, Chaos Resistance aside.
 pub fn poison_size(hit: HitEvalOutput, pre: f64, crit_m: f64, taken_m: f64, rage: f64, dur_m: f64) -> AilmentSize {
-    let fast = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(rage)))
+    let fast = poison_faster(hit, rage)
     AilmentSize {
         dps: crit_m * 0.20 * pre * hit.poison_res_mult * taken_m * hit.poison_mag_mult * hit.more_ailment_mag * fast,
         dur_s: (hit.poison_dur_base / fast) * dur_m,
