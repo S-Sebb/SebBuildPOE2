@@ -4007,3 +4007,39 @@ test "Ailment support effects reach the eligible attack pool without creating a 
     assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", false, false, false, false)
     assert is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", true, false, false, false)
 }
+
+test "Active search refits the strongest bare clear outside the sustainable shortlist" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Late, 2i32, false, 8i32)
+    stage.max_support_tier = 4i32
+    stage.allowed_boss_skills = ["Shadow Assault"]
+    stage.banned_clear_skills = ["Shadow Assault", "Dagger Stab"]
+    let ctx = SkillOptContext { restrict_skill_pool: true }
+    // Fill the full five-place shortlist with other eligible, payable attacks.
+    let base = mk_state([])
+    for sk in db.skills.view_of() {
+        if sk.name == "Shadow Assault" || sk.name == "Blade of Night" || is_obsolete_skill_1_0(sk.name) { continue }
+        if !is_primary_candidate([], [], db, sk, stage, ctx, false) { continue }
+        if try_make_equipped_for_state(base, sk, stage, "both", 3u8, ctx) is .None { continue }
+        ctx.eligible_skill_ids.push(sk.id)
+        if ctx.eligible_skill_ids.len() == 5u64 { break }
+    }
+    assert ctx.eligible_skill_ids.len() == 5u64
+    for name in ["Shadow Assault", "Blade of Night"] {
+        ctx.eligible_skill_ids.push(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16)
+    }
+    for fast in [true, false] {
+        ctx.is_fast = fast
+        let (out, result) = optimize_active_skills(mk_state([]), stage, db, ctx, { st =>
+            if st.primary_clear_skill != "Blade of Night" { return mk_sim(true, 0i32, 1.0, 0i32) }
+            let paid = st.primary_boss_skill == "Shadow Assault" && st.skills[1u64].supports.contains("Efficiency II")
+            let r = mk_sim(paid, if paid { 0i32 } else { 1i32 }, if paid { 10.0 } else { 0.0 }, 0i32)
+            r.clear_dps = 5000.0
+            if !paid { r.clear_oom_events = 1i32 }
+            r
+        })
+        assert result.legal && result.clear_oom_events == 0i32
+        assert out.primary_clear_skill == "Blade of Night" && out.primary_boss_skill == "Shadow Assault"
+        assert out.skills[1u64].supports.contains("Efficiency II")
+    }
+}

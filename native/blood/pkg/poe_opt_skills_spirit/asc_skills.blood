@@ -2700,6 +2700,10 @@ pub fn optimize_active_skills(
     let clear_legals: Vec<bool> = []
     let clear_compat: Vec<u8> = []
     let clear_best_ws: Vec<u8> = []
+    // A bare solo probe can fail its boss window even for a clear-only
+    // candidate. Keep one damage challenger independent of that result.
+    let peak_clear = 0.0
+    let peak_id: Option<u16> = .None
     for sid in atk_cands.view_of() {
         let sk = db.skills[sid.to_u64()]
         let b_ok: bool = is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
@@ -2738,7 +2742,12 @@ pub fn optimize_active_skills(
                 )
                 let r = eval_fn(clone_build_state(cand))
                 let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
-                let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
+                let raw_clear = r.clear_dps + 0.5 * r.exp_clear_dps
+                if c_ok && raw_clear > peak_clear {
+                    peak_clear = raw_clear
+                    peak_id = .Some(sid)
+                }
+                let c_sc = raw_clear + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
                 let r_legal: bool = r.legal
                 if r_legal {
                     compat_mask = compat_mask | m
@@ -2825,7 +2834,12 @@ pub fn optimize_active_skills(
                     )
                     let r = eval_fn(clone_build_state(cand))
                     let b_sc: f64 = r.boss_dps + (if r.boss_oom_events == 0i32 { 1e9 } else { 0.0 })
-                    let c_sc: f64 = r.clear_dps + 0.5 * r.exp_clear_dps + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
+                    let raw_clear = r.clear_dps + 0.5 * r.exp_clear_dps
+                    if c_ok && raw_clear > peak_clear {
+                        peak_clear = raw_clear
+                        peak_id = .Some(sid)
+                    }
+                    let c_sc = raw_clear + (if r.clear_oom_events == 0i32 { 1e9 } else { 0.0 })
                     if r.legal {
                         compat_mask = compat_mask | m
                     }
@@ -2915,13 +2929,39 @@ pub fn optimize_active_skills(
     let nb: u64 = if boss_ids.len() < top_k { boss_ids.len() } else { top_k }
     let nc: u64 = if clear_ids.len() < top_k { clear_ids.len() } else { top_k }
 
+    let clear_trials = Vec.new<u64>()
+    for i in 0u64..nc { clear_trials.push(i) }
+    if peak_id is .Some(id) {
+        for i in nc..clear_ids.len() {
+            if clear_ids[i] == id { clear_trials.push(i); break }
+        }
+    }
+
+    // The clear host starts unlinked on every pair. Check the same
+    // support group and stage limits once for every boss/set combination.
+    // supports_1.0.1.json:13998-14050,24553-24608.
+    let payment_options = Vec.new<u16>()
+    if peak_id is .Some(host) {
+        let payment = Vec.new<u16>()
+        for name in ["Efficiency I", "Efficiency II", "Lifetap"] {
+            if name == "Lifetap" && ctx.has_chaos_inoculation { continue }
+            if sebbuild.poe_gems.get_support_by_name(db, name) is .Some(id) { payment.push(id) }
+        }
+        let options = shortlist_supports(db, host, payment.view_of(), [], stage, false, false, true, 3i32, 0i32, false, ctx)
+        for id in options.view_of() {
+            let sup = db.supports[id.to_u64()]
+            if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi { continue }
+            if sebbuild.poe_gems.validate_support_group(db, host, [id]).ok { payment_options.push(id) }
+        }
+    }
+
     // Pair top boss + clear skills (WS2 boss + WS1 or WS1+WS2 clear; with Manifold Master + WS3,
     // also include WS3-only 4u8 and compatible combinations across WS1/WS2/WS3).
     // Count the actual pair before reserving Spirit and utility slots.
     if nb > 0u64 && nc > 0u64 {
         for bi in 0u64..nb {
             let b_sk = db.skills[boss_ids[bi].to_u64()]
-            for ci in 0u64..nc {
+            for ci in clear_trials.view_of() {
                 let c_sk = db.skills[clear_ids[ci].to_u64()]
                 if b_sk.name == c_sk.name { continue }
                 let b_ws_opts: Vec<u8> = if ws3_active {
@@ -2978,6 +3018,24 @@ pub fn optimize_active_skills(
                         )
                         let r = eval_fn(clone_build_state(cand))
                         if skill_slots_used(cand.skills.view_of()) > ctx.skill_slots_max { continue }
+                        // Pair construction put the bare clear host second. Refit
+                        // only this challenger before the winning bar is handed
+                        // to support search. Re-evaluate the full cost and life
+                        // ledgers, including Expedition, for each payment option.
+                        if max_sups > 0i32 && (r.clear_oom_events > 0i32 || r.exp_timeline.oom_events > 0i32)
+                            && peak_id == .Some(c_sk.id) {
+                            for id in payment_options.view_of() {
+                                let sup = db.supports[id.to_u64()]
+                                let trial = cand.clone()
+                                trial.skills[1u64] = eq_with_added_support(cand.skills[1u64], id, sup.name)
+                                let paid = eval_fn(clone_build_state(trial))
+                                if paid.legal && (!has_valid_best || bar_better(trial, paid, best_st, best_res, ctx, min_fun)) {
+                                    best_st = trial
+                                    best_res = paid
+                                    has_valid_best = true
+                                }
+                            }
+                        }
                         if !has_valid_best || bar_better(cand, r, best_st, best_res, ctx, min_fun) {
                             best_st = cand
                             best_res = r
