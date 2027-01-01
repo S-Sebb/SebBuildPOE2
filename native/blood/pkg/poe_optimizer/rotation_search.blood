@@ -686,9 +686,8 @@ priv fn failed_layout(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_t
 
 // Only loadouts with no legal alternative get here, so this cost is rare. It decides
 // whether the stage has a playable build at all, so it may run past the stage's
-// deadline, but never for longer than this: a failing replay can be long.
+// deadline, but never beyond the work its caller allows: a failing replay can be long.
 const RESCUE_EVALS: u64 = 4000u64
-const RESCUE_MS: u64 = 6000u64
 const RESCUE_PASSING: u64 = 24u64
 const RESCUE_BATCH: u64 = 48u64
 
@@ -715,7 +714,7 @@ priv fn rescue_pack_links(
     if pool.rescued.contains(key) { return 0u64 }
     pool.rescued.push(key)
     let evals = 0u64
-    let until = std.num.max(deadline_ms, timer_elapsed_ms(world, t0) + RESCUE_MS)
+    let until = deadline_ms
     let current = st.clone()
     let price = SupportPricing { costs: [], original: [], within_budget: false }
     for _round in 0u64..4u64 {
@@ -778,10 +777,10 @@ priv fn rescue_pack_links(
         passing.sort_by({ (a: (f64, sebbuild.poe_types.BuildState), b: (f64, sebbuild.poe_types.BuildState)) -> std.Ordering =>
             if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
         })
-        for k in 0u64..std.num.min(passing.len(), RESCUE_PASSING) {
-            let _ = charge_layout_trial(world, spec, stage, passing[k].1, mut pool)
-            evals += 1u64
-        }
+        let finalists = Vec.new<sebbuild.poe_types.BuildState>()
+        for k in 0u64..std.num.min(passing.len(), RESCUE_PASSING) { finalists.push(passing[k].1.clone()) }
+        measure_batch(world, spec, finalists.view_of(), 2u64, mut pool)
+        evals += finalists.len()
         if !pool.keys.is_empty() { break }
         // Another layout still fails. Go on from the strongest loadout that passes this one.
         if !passing.is_empty() { current = passing[0u64].1.clone() }
@@ -1392,7 +1391,7 @@ priv fn challenge_shared_primary(
 // granted skills and deliberate cross-set openers intact.
 priv fn refit_active_reservations(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, idx: u64, mut pool: FinalistPool,
+    stage: sebbuild.poe_types.StageSpec, idx: u64, work: WorkLimit, mut pool: FinalistPool,
 ) -> u64 {
     if idx >= pool.states.len() { return 0u64 }
     let st = pool.states[idx].clone()
@@ -1434,6 +1433,8 @@ priv fn refit_active_reservations(
             let moved = eq.clone()
             moved.weapon_sets_mask = active
             for k in 0u64..(bare.skills.len() + 1u64) {
+                // Full replays, one at a time. A long one adds up quickly.
+                if work.spent(world) { return evals }
                 let trial = bare.clone()
                 if k == bare.skills.len() { trial.skills.push(moved.clone()) }
                 else {

@@ -13228,7 +13228,7 @@ priv fn pack_gear_ok(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_t
 
 priv fn rescue_pack_clear(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, work: WorkLimit, mut pool: FinalistPool,
 ) -> u64 {
     if stage.is_campaign() || (st.primary_clear_skill != "Cyclone" && st.primary_clear_skill != "Eviscerate") { return 0u64 }
     let evals = 0u64
@@ -13262,6 +13262,7 @@ priv fn rescue_pack_clear(
     }
     for pass in 0u64..2u64 {
         for slot in [sebbuild.poe_types.ItemSlot.Weapon1, .Gloves, .Ring1, .Ring2, .Helmet, .Amulet, .Body, .Belt, .Boots] {
+            if work.spent(world) { break }
             if pass > 0u64 && slot != .Weapon1 && slot != .Gloves { continue }
             let options = if slot == .Weapon1 { stage_rare_alternatives(world, spec, stage, current, slot, is_ci_active(current)) }
                 else { Vec.new<sebbuild.poe_types.LiteralItem>() }
@@ -13291,6 +13292,7 @@ priv fn rescue_pack_clear(
             let ids = Vec.new<u16>()
             let price = SupportPricing { costs: [], original: [], within_budget: false }
             for _slot in 1i32..stage.max_links {
+                if work.spent(world) { break }
                 let peak = 0.0
                 let winner = current.clone()
                 for sup in world.gems.supports.view_of() {
@@ -14641,33 +14643,37 @@ priv fn optimize_stage_from_seed(
             pool.qualified = rank >= 2i32
         }
     }
-    // Short windows can rank a build first that fails every full pack replay.
-    // Fast mode skips the later improvement passes, so improve it here and
-    // give the rescues below a start they can finish. The time limit is only
-    // a safeguard: the pass normally ends on its own within a few seconds.
-    if cfg.is_fast && pool.keys.is_empty() && !stage.is_campaign() {
-        let o = run_general_polish(world, spec, stage, prev_opt, t0, timer_elapsed_ms(world, t0) + FAST_POLISH_LIMIT_MS, false, cur_st, cur_res,
-            { _from, _base, _trial, _r => true })
-        total_evals += o.evals
-        if o.improved {
-            cur_st = o.state
-            cur_res = o.score
-            let _ = measure_or_reuse(world, spec, cur_st, cur_res, mut pool)
-        }
-    }
     if pool.keys.is_empty() && !stage.is_campaign() {
-        total_evals += rescue_pack_clear(world, spec, stage, cur_st, mut pool)
-        total_evals += recover_chaos_frontier(world, spec, stage, cur_st, cur_res, mut pool)
+        let work = WorkLimit.start(world, stage, if cfg.is_fast { FAST_RESCUE_WORK_MS } else { deadline_ms })
+        total_evals += rescue_pack_clear(world, spec, stage, cur_st, work, mut pool)
+        total_evals += recover_chaos_frontier(world, spec, stage, cur_st, cur_res, work, mut pool)
         if pool.keys.is_empty() {
-            total_evals += recover_defensive_frontier(world, spec, stage, cur_st, cur_res, mut pool)
+            total_evals += recover_defensive_frontier(world, spec, stage, cur_st, cur_res, work, mut pool)
         }
-        if pool.keys.is_empty() { total_evals += rescue_pack_links(world, spec, stage, cur_st, t0, deadline_ms, mut pool) }
+        if pool.keys.is_empty() {
+            // The last resort gets an allowance of its own.
+            let last = WorkLimit.start(world, stage, work.limit_ms)
+            total_evals += rescue_pack_links(world, spec, stage, cur_st, last.timer, last.limit_ms, mut pool)
+        }
         let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx < pool.keys.len() {
             cur_st = pool.states[idx].clone()
             cur_res = eval_state(world, spec, stage, cur_st)
             total_evals += 1u64
             pool.qualified = rank >= 2i32
+        }
+    }
+    // Still nothing survives a full pack replay. Fast mode skips the later
+    // improvement passes, so improve the build here. Even one scan costs more
+    // than all the targeted rescues above, so it comes last.
+    if cfg.is_fast && pool.keys.is_empty() && !stage.is_campaign() {
+        let o = run_general_polish(world, spec, stage, prev_opt, StageTimer.counted(world, stage), FAST_POLISH_WORK_MS, false, cur_st, cur_res,
+            { _from, _base, _trial, _r => true })
+        total_evals += o.evals
+        if o.improved {
+            cur_st = o.state
+            cur_res = o.score
+            let _ = measure_or_reuse(world, spec, cur_st, cur_res, mut pool)
         }
     }
     // A measured winner can differ from the earlier margin-repaired seed.
@@ -15512,12 +15518,18 @@ priv fn optimize_stage_from_seed(
     stage.damage_benchmark = .None
     out_res = measure_or_reuse(world, spec, out_st, short, mut pool)
     if pool.keys.is_empty() && !stage.is_campaign() {
-        total_evals += rescue_pack_clear(world, spec, stage, out_st, mut pool)
-        total_evals += recover_chaos_frontier(world, spec, stage, out_st, out_res, mut pool)
+        let work = WorkLimit.start(world, stage, if cfg.is_fast { FAST_RESCUE_WORK_MS } else { deadline_ms })
+        total_evals += rescue_pack_clear(world, spec, stage, out_st, work, mut pool)
+        total_evals += recover_chaos_frontier(world, spec, stage, out_st, out_res, work, mut pool)
         if pool.keys.is_empty() {
-            total_evals += recover_defensive_frontier(world, spec, stage, out_st, out_res, mut pool)
+            total_evals += recover_defensive_frontier(world, spec, stage, out_st, out_res, work, mut pool)
         }
-        if pool.keys.is_empty() { total_evals += rescue_pack_links(world, spec, stage, out_st, t0, deadline_ms, mut pool) }
+        // A second try costs as much as the first and, in a fast stage, starts
+        // from nearly the same build.
+        if pool.keys.is_empty() && (!cfg.is_fast || pool.rescued.is_empty()) {
+            let last = WorkLimit.start(world, stage, work.limit_ms)
+            total_evals += rescue_pack_links(world, spec, stage, out_st, last.timer, last.limit_ms, mut pool)
+        }
     }
     let repairs = Vec.new<sebbuild.poe_types.BuildState>()
     if sebbuild.poe_opt_io.serialize_build_state_json(out_st) != utility_origin {
@@ -15571,7 +15583,8 @@ priv fn optimize_stage_from_seed(
     total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
         spec, stage, prev_opt, t0, deadline_ms, opts, p7_imp_eps, short, mut pool, mut out_st, mut out_res, mut checks)
     stage.damage_benchmark = .None
-    total_evals += drop_idle_links(world, spec, stage, bundle, kw_table, opts.fast, mut pool, mut out_st, mut out_res)
+    // A finishing touch of several seconds. Fast mode skips all of those.
+    if !opts.fast { total_evals += drop_idle_links(world, spec, stage, bundle, kw_table, false, mut pool, mut out_st, mut out_res) }
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         out_res.legal = false
         out_res.legality_errors.push("Stage respec limit exceeded after final repair")

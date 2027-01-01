@@ -814,7 +814,7 @@ priv fn fund_defensive_refit(
 priv fn recover_defensive_frontier(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    score: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+    score: sebbuild.poe_types.SimResult, work: WorkLimit, mut pool: FinalistPool,
 ) -> u64 {
     if stage.is_campaign() || (stage.meets_ehp_floor(score.sim_ehp_min)
         && score.move_speed_pct + 1e-6 >= stage.min_boots_ms && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage)) { return 0u64 }
@@ -856,7 +856,7 @@ priv fn recover_defensive_frontier(
         let admitted = for i in before..pool.keys.len() {
             if stage_gates_met(pool.states[i], pool.measured[i], stage) { break true }
         } else { false }
-        if admitted { break }
+        if admitted || work.spent(world) { break }
         let trials = Vec.new<sebbuild.poe_types.BuildState>()
         trials.push(root.clone())
         for sl in [sebbuild.poe_types.ItemSlot.Helmet, .Body, .Gloves] {
@@ -866,6 +866,7 @@ priv fn recover_defensive_frontier(
         }
         let repaired = 0i32
         for t in trials {
+            if work.spent(world) { break }
             if !stage_budget_ok(world.economy, t, stage) { continue }
             let r = eval_state(world, spec, stage, t)
             evals += 1u64

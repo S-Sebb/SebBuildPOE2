@@ -225,7 +225,7 @@ fn benchmark_finalists(
     for i in 0u64..unique.len() {
         if stage_gates_met(unique[i], trials[i], damage_stage) { shortlist.push(i) }
     }
-    let scores = if threads > 1u64 && shortlist.len() > 1u64 {
+    let scores = if shortlist.len() > 1u64 {
         meter_map<u64, sebbuild.poe_types.SimResult>(world, stage, shortlist.view_of(), |i| {
             measure_finalist(world, spec, stage, unique[i], trials[i])
         })
@@ -544,13 +544,20 @@ fn fit_frontier(
     cfg: sebbuild.poe_types.OptimizerConfig, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     masks: sebbuild.poe_tree_solver.TreeFlagMasks, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
     ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32, mut f: CandidateFrontier,
-) -> u64 {
+) -> u64 needs { std.tasks.Tasks } {
     if stage.is_campaign() { return 0u64 }
     let evals = 0u64
     let seeds = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 4u64 } else { 7u64 }, true)
     let bars = Vec.new<sebbuild.poe_types.BuildState>()
-    for i in seeds.view_of() {
-        evals += search_rotations(world, spec, stage, f.states[i], f.short[i], prev, cfg.is_fast, mut bars)
+    // Seeds and refits do not depend on each other. Take them in their order.
+    let found = meter_map<u64, (Vec<sebbuild.poe_types.BuildState>, u64)>(world, stage, seeds.view_of(), |i| {
+        let own = Vec.new<sebbuild.poe_types.BuildState>()
+        let n = search_rotations(world, spec, stage, f.states[i], f.short[i], prev, cfg.is_fast, mut own)
+        (own, n)
+    })
+    for (own, n) in found.view_of() {
+        evals += n
+        for st in own.view_of() { bars.push(st.clone()) }
     }
     for st in bars.view_of() { evals += f.add(world, spec, stage, st) }
     let refits = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 2u64 } else { 4u64 }, false)
@@ -560,13 +567,16 @@ fn fit_frontier(
     fit.dp_max_real_evals = if cfg.is_fast { 2i32 } else { 6i32 }
     fit.beam_rounds = 1i32
     fit.polish_max_cycles = 1i32
-    for i in refits.view_of() {
-        // Both fast finalists get a secondary solve and one local polish
-        // round. Initial solves and normal-mode refits retain their depth.
+    // Both fast finalists get a secondary solve and one local polish
+    // round. Initial solves and normal-mode refits retain their depth.
+    let trees = meter_map<u64, (sebbuild.poe_types.BuildState, u64)>(world, stage, refits.view_of(), |i| {
         let (trial, _, n) = run_tree_phase_with_deadline_and_req(world, bundle, masks, kw, ci_incompat, ci_idx,
             spec, stage, prev, fit, f.states[i], f.short[i], 0u64, .None, cfg.is_fast)
-        evals += n
         let (locked, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, trial)
+        (locked, n)
+    })
+    for (locked, n) in trees.view_of() {
+        evals += n
         if !respec_exceeded_with_csr(prev, stage, locked, bundle.csr) { evals += f.add(world, spec, stage, locked) }
     }
     evals
@@ -710,13 +720,14 @@ fn next_stage_alternatives(pool: FinalistPool, chosen: sebbuild.poe_types.BuildS
 priv fn recover_chaos_frontier(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    score: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+    score: sebbuild.poe_types.SimResult, work: WorkLimit, mut pool: FinalistPool,
 ) -> u64 {
     if stage.is_campaign() || state_meets_chaos_res_floor(st, score, stage) { return 0u64 }
     let evals = 0u64
     let starts = Vec.new<sebbuild.poe_types.BuildState>()
     starts.push(st.clone())
     for it in st.items.view_of() {
+        if work.spent(world) { break }
         let high_res = 0.0
         let funded: Option<sebbuild.poe_types.BuildState> = .None
         for (fin, gain) in spare_suffix_items(world.items, stage, it, sebbuild.poe_types.STAT_CHAOS_RES, 1.0) {
@@ -749,6 +760,7 @@ priv fn recover_chaos_frontier(
     }
     let fits = Vec.new<sebbuild.poe_types.BuildState>()
     for start in starts.view_of() {
+        if work.spent(world) { break }
         let r = eval_state(world, spec, stage, start)
         evals += 1u64
         if state_meets_chaos_res_floor(start, r, stage) { fits.push(start.clone()); continue }
@@ -775,7 +787,7 @@ priv fn recover_chaos_frontier(
     }
     for _pass in 0u64..2u64 {
         let (idx, rank) = measured_rank(world, spec, stage, mut pool)
-        if idx == pool.keys.len() || rank >= 2i32 { break }
+        if idx == pool.keys.len() || rank >= 2i32 || work.spent(world) { break }
         let a = pool.states[idx].clone()
         let b = eval_state(world, spec, stage, a)
         let out = Vec.new<sebbuild.poe_types.BuildState>()
@@ -788,6 +800,9 @@ priv fn recover_chaos_frontier(
     }
     evals
 }
+
+priv const REFIT_ROUNDS: u64 = 16u64
+priv const REFIT_WORK_MS: u64 = 30000u64
 
 // The first mapping contest precedes passive, support and equipment polish.
 // Preserve every measured reference. Challenge the polished bar before the
@@ -829,12 +844,15 @@ priv fn refit_measured_mapping(
         trials.view_of(), CandidateFrontier {}, threads, mut anchor, mut score, mut pool)
     // A cheaper equivalent can expose another incumbent with the same
     // unused reservations. Refit each distinct winning bar at most once.
+    // Each refit adds finalists, so a new winner can always follow: bound the
+    // rounds and the work.
     let tried = Vec.new<u64>()
-    loop {
+    let work = WorkLimit.start(world, stage, REFIT_WORK_MS)
+    while tried.len() < REFIT_ROUNDS && !work.spent(world) {
         let (winner, _) = measured_rank(world, spec, stage, mut pool)
         if winner >= pool.keys.len() || tried.contains(winner) { break }
         tried.push(winner)
-        let n = refit_active_reservations(world, spec, stage, winner, mut pool)
+        let n = refit_active_reservations(world, spec, stage, winner, work, mut pool)
             + measure_open_mapping_links(world, spec, stage, winner, threads, mut pool)
         if n == 0u64 { break }
         evals += n

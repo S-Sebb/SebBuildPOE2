@@ -487,7 +487,9 @@ priv fn run_path_stage(
     warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
 ) -> PathRun needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     let (staged, from, own) = staged_start(stage, path, start, warm, opts)
-    staged.meter = if opts.fast { 0u64 } else { meter }
+    // Fast stages count work too. On the clock, a busy machine cut their
+    // search short, found another build and then paid to rescue it.
+    staged.meter = meter
     let clock = std.time.Timer.start()
     let alternatives = path.alternatives.clone()
     let outcome = optimize_stage_from_seed(world, asc_meta, spec, staged, from, own,
@@ -495,7 +497,7 @@ priv fn run_path_stage(
     let counted = outcome.elapsed_ms
     outcome.elapsed_ms = std.time.Timer.elapsed_ms(clock)
     outcome.stage_result.elapsed_s = outcome.elapsed_ms.to_f64() / 1000.0
-    if !opts.fast { outcome.counted_ms = counted }
+    outcome.counted_ms = counted
     PathRun { path: index, start, outcome, alternatives }
 }
 

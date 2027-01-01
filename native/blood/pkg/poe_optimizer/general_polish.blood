@@ -17,8 +17,9 @@ priv const POLISH_NEAR: f64 = 0.05
 priv const POLISH_MIN_GAIN: f64 = 1e-3
 priv const POLISH_BLOCKED: u64 = 12u64
 priv const POLISH_PARTNERS: u64 = 48u64
-// Fast stages are already past their nominal deadline when they polish.
-const FAST_POLISH_LIMIT_MS: u64 = 10000u64
+// Work, not time: fast stages polish on every core, and time alone let this
+// one pass use more CPU than the other nine stages together.
+const FAST_POLISH_WORK_MS: u64 = 1000u64
 
 // A change relative to the incumbent: one item, one more gem or a new level.
 priv struct PolishMove {

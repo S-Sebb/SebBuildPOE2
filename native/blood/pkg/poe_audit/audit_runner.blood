@@ -4373,12 +4373,18 @@ fn compute_dead_archetype_passives(
             }
         }
     }
-    // Judge the allocated passives, and every other one only if some do nothing.
+    // Judge the allocated passives first. If some do nothing, a passive on the
+    // only short way to a useful one is still normal pathing: count those whose
+    // points a better route or the end of a branch frees. A route found may run
+    // through passives not judged yet, so judge those and look again.
     let does_nothing = Set.new<i32>()
+    let idle_ids = Vec.new<i32>()
+    let known = Set.new<i32>()
     let judged = alloc.clone()
-    let bundle: Option<sebbuild.poe_tree_data.TreeGraphBundle> = .None
-    for round in 0i32..2i32 {
+    let dead_count = 0i32
+    while !judged.is_empty() {
         for nid in judged.view_of() {
+            known.insert(nid)
             if useful.contains(nid) { continue }
             let nothing = match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
                 .Some((stats, is_gen_attr, is_sock, is_asc, csi)) => {
@@ -4401,30 +4407,31 @@ fn compute_dead_archetype_passives(
                 },
                 .None => false,
             }
-            if nothing { does_nothing.insert(nid) }
+            if nothing { does_nothing.insert(nid); idle_ids.push(nid) }
         }
-        if round == 1i32 || does_nothing.len() == 0u64 { break }
+        judged = []
+        dead_count = 0i32
+        for nid in alloc.view_of() { if does_nothing.contains(nid) { dead_count += 1i32 } }
+        if dead_count == 0i32 { break }
         let .Some(world) = res.sim_world else { break }
         let tree = world.tree_bundle_for_class(spec.class_name)
-        judged = tree.csr.raw_ids.clone()
-        bundle = .Some(tree.clone())
-    }
-    let dead = Vec.new<i32>()
-    for nid in alloc.view_of() { if does_nothing.contains(nid) { dead.push(nid) } }
-    // A passive on the only short way to a useful one is normal pathing.
-    // Count those whose points a better route or the end of a branch frees.
-    let .Some(tree) = bundle else { return dead.len().to_i32() }
-    let n = tree.csr.n.to_u64()
-    let taken = Vec.filled<bool>(n, false)
-    let idle = Vec.with_capacity<bool>(n)
-    for i in 0u64..n { idle.push(does_nothing.contains(tree.csr.raw_ids[i])) }
-    if tree.csr.root_idx >= 0i32 { taken[tree.csr.root_idx.to_u64()] = true }
-    for nid in alloc.view_of() { if tree.raw_id_to_idx.lookup(nid) is .Some(i) { taken[i.to_u64()] = true } }
-    let closed = sebbuild.poe_tree_data.closed_to_detours(tree.csr, res.raw_tree)
-    let dead_count = 0i32
-    for nid in dead {
-        let .Some(i) = tree.raw_id_to_idx.lookup(nid) else { dead_count += 1i32; continue }
-        if sebbuild.poe_tree_data.dead_detour(tree.csr, taken.view_of(), idle.view_of(), closed.view_of(), i.to_u64()) is .Some(_) { dead_count += 1i32 }
+        let n = tree.csr.n.to_u64()
+        let taken = Vec.filled<bool>(n, false)
+        if tree.csr.root_idx >= 0i32 { taken[tree.csr.root_idx.to_u64()] = true }
+        for nid in alloc.view_of() { if tree.raw_id_to_idx.lookup(nid) is .Some(i) { taken[i.to_u64()] = true } }
+        let idle = Vec.filled<bool>(n, false)
+        for nid in idle_ids.view_of() { if tree.raw_id_to_idx.lookup(nid) is .Some(i) { idle[i.to_u64()] = true } }
+        let closed = sebbuild.poe_tree_data.closed_to_detours(tree.csr, res.raw_tree)
+        for nid in alloc.view_of() {
+            if !does_nothing.contains(nid) { continue }
+            let .Some(i) = tree.raw_id_to_idx.lookup(nid) else { continue }
+            if sebbuild.poe_tree_data.dead_detour(tree.csr, taken.view_of(), idle.view_of(), closed.view_of(), i.to_u64()) is .Some(way) {
+                for k in way.add.view_of() {
+                    let id = tree.csr.raw_ids[k.to_u64()]
+                    if !known.contains(id) { judged.push(id) }
+                }
+            } else { dead_count -= 1i32 }
+        }
     }
     dead_count
 }
@@ -4527,14 +4534,18 @@ priv fn count_unused_gem_links_with_world(
     let unused = 0i32
     for (sk_idx, cands) in skill_cands {
         // Each probe starts from the original loadout. Bound temporary state
-        // and stop at the first batch containing a legal improvement.
+        // and stop at the first batch containing a legal improvement. One is
+        // usually among the first, so start small: a full replay of a whole
+        // batch costs seconds.
         let start = 0u64
+        let batch = 16u64
         while start < cands.len() {
-            let end = std.num.min(start + 96u64, cands.len())
+            let end = std.num.min(start + batch, cands.len())
+            batch = std.num.min(2u64 * batch, 96u64)
             let indices = Vec.with_capacity<u64>(end - start)
             // Reuse identical timelines within a worker, never across distinct
             // replay inputs. Bound memory and stop a chunk on its first witness.
-            let stride = if measured { 8u64 } else { 1u64 }
+            let stride = if measured { 4u64 } else { 1u64 }
             let next = start
             while next < end {
                 indices.push(next)
