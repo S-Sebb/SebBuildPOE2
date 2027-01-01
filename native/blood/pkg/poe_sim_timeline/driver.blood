@@ -879,9 +879,6 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.primary_arakaali && has_act_poi {
             hit_dmg_scale = hit_dmg_scale * (1.0 + 0.08 * session.active_poison_stacks(t, 5i32))
         }
-        let h_pre_p: f64 = hit.pre_phys * dmg_scale
-        let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
-        let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
         let h_pc: f64 = hit.post_cold * hit_dmg_scale
         let h_pf: f64 = hit.post_fire * hit_dmg_scale
         let h_pl: f64 = hit.post_light * hit_dmg_scale
@@ -971,8 +968,22 @@ pub fn simulate_timeline_with_ctx<C>(
             if charge_strikes > 1i32 {
                 seq_strikes = charge_strikes
             }
+            // Eviscerate.txt:58-60, Keywords.txt:161-170,412-422,456-466,3950-3960.
+            // This step groups strikes. Carry their mean into typed hit damage,
+            // leech and ailment bases as well as direct damage.
             charge_strike_dmg_mult = esc_sum / charge_strikes.to_f64()
+            dmg_scale = dmg_scale * charge_strike_dmg_mult
+            hit_dmg_scale = hit_dmg_scale * charge_strike_dmg_mult
+            h_pp = h_pp * charge_strike_dmg_mult
+            h_pc = h_pc * charge_strike_dmg_mult
+            h_pf = h_pf * charge_strike_dmg_mult
+            h_pl = h_pl * charge_strike_dmg_mult
+            h_pch = h_pch * charge_strike_dmg_mult
+            h_tot = h_tot * charge_strike_dmg_mult
         }
+        let h_pre_p: f64 = hit.pre_phys * dmg_scale
+        let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
+        let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
 
         // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
         let r3_as_mult: f64 = if is_attack
@@ -1040,7 +1051,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let st_dmg: f64 = if no_damage {
             0.0
         } else {
-            h_tot * n_hits.to_f64() * dw_mult * charge_strike_dmg_mult * frac
+            h_tot * n_hits.to_f64() * dw_mult * frac
         }
 
         // Perforate.txt:50-96. Keep the three-tick contact estimate, but
@@ -1118,7 +1129,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
                 if st.util.smark_crit_dmg_bonus_pct > 0.0 && h_tot > 0.0 && !no_damage {
                     let crit_div: f64 = std.f64.max(1.0, hit.crit_mult)
-                    let one_hit_dmg: f64 = h_tot * charge_strike_dmg_mult * frac
+                    let one_hit_dmg: f64 = h_tot * frac
                     let inev_m: f64 = if cfg.inevitable_crit_dmg_mult > 0.0 {
                         cfg.inevitable_crit_dmg_mult
                     } else {
@@ -1994,7 +2005,8 @@ pub fn simulate_timeline_with_ctx<C>(
         if !is_boss {
             let grasp_dmg: f64 = if hit.grasp_exp_mult > 0.0 { h_tot * hit.grasp_exp_mult * frac } else { 0.0 }
             let single_hit: f64 = if consumed_fc > 0i32 {
-                h_tot * dw_mult * per_use_nh.to_f64() * frac
+                // The pack replay applies each strike's own escalation.
+                h_tot * dw_mult * per_use_nh.to_f64() * frac / charge_strike_dmg_mult
             } else {
                 h_tot * frac
             }

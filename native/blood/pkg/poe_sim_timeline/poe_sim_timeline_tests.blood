@@ -4408,6 +4408,15 @@ test "W23A-02-1 hit.life_leech_elig_override scales by final hit dmg_scale" {
     cfg_base.is_infernal_step = false
     let rep_base = simulate_timeline(cfg_base, hit_w23a_ll_override)
     assert std.f64.abs(rep_base.life_report.total_leech_effective - (10.0 * mr)) < 1e-3
+
+    // Nine Eviscerate strikes have mean damage 120. The grouped leech
+    // instance must use the same ramp as direct damage.
+    let ev = make_eviscerate_cfg(.Boss, 1.5 + 8.0 / 5.8)
+    ev.has_life_drain = true
+    ev.session_cfg = cfg_base.session_cfg
+    let ramp = simulate_timeline(ev, hit_w23a_ll_override)
+    assert std.f64.abs(ramp.life_report.total_leech_effective - (12.0 * mr)) < 1e-3
+    assert std.f64.abs(ramp.direct_dps * ev.dur_s - 1080.0) < 1e-6
 }
 
 test "W23A-02-2 Remnant Resonance delays Red/Blue Flames 5s and adds +40pct effect" {
