@@ -32,37 +32,58 @@ priv fn main_support_trials(
     out
 }
 
+// The short windows do not see Mana run out over a whole map. Replay the best trials of
+// each main skill on their own, or those of the skill that cannot pay crowd out the other.
 fn refit_main_supports(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     mut pool: FinalistPool, mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
-) -> u64 {
+) -> u64 needs { std.tasks.Tasks } {
     let evals = 0u64
     let price = SupportPricing { costs: [], original: [], within_budget: false }
-    for _scan in 0i32..SUPPORT_SCANS {
+    let empty = 0i32
+    for eq in st.skills.view_of() {
+        if eq.enabled && (eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill) {
+            empty += std.num.max(0i32, stage.max_links - 1i32 - eq.supports.len().to_i32())
+        }
+    }
+    let settled = Vec.new<u64>()
+    for _scan in 0i32..(SUPPORT_SCANS + empty) {
         let gear = sebbuild.poe_sim.prepare_gear(world, st)
-        let gains = Vec.new<(f64, u64)>()
+        let hosts = Vec.new<u64>()
         let trials = Vec.new<sebbuild.poe_types.BuildState>()
-        let scores = Vec.new<sebbuild.poe_types.SimResult>()
         for (i, combo) in main_support_trials(world, stage, st) {
+            if settled.contains(i) { continue }
             let .Some(t) = support_trial_state(world, stage, st, i, st.skills[i].skill_id, combo.view_of(), price) else { continue }
-            let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, t, gear)
-            evals += 1u64
-            if !is_strictly_better_for_stage(t, r, st, score, stage, 1e-3) { continue }
-            gains.push((r.objective, trials.len()))
+            hosts.push(i)
             trials.push(t)
-            scores.push(r)
+        }
+        let scores = meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(world, stage, trials.view_of(),
+            |t| sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, t, gear))
+        evals += scores.len()
+        let gains = Vec.new<(f64, u64)>()
+        for k in 0u64..scores.len() {
+            if is_strictly_better_for_stage(trials[k], scores[k], st, score, stage, 1e-3) { gains.push((scores[k].objective, k)) }
         }
         gains.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
             if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
         })
         let moved = false
-        for n in 0u64..std.num.min(gains.len(), SUPPORT_REPLAYS) {
-            let k = gains[n].1
-            if !measured_challenge(world, spec, stage, mut pool, st, score, trials[k], scores[k]) { continue }
-            st = trials[k].clone()
-            score = scores[k].clone()
-            moved = true
-            break
+        for host in 0u64..st.skills.len() {
+            if moved || settled.contains(host) || !hosts.contains(host) { continue }
+            let replays = 0u64
+            for g in gains.view_of() {
+                let k = g.1
+                if hosts[k] != host { continue }
+                if replays == SUPPORT_REPLAYS { break }
+                replays += 1u64
+                if !measured_challenge(world, spec, stage, mut pool, st, score, trials[k], scores[k]) { continue }
+                st = trials[k].clone()
+                score = scores[k].clone()
+                moved = true
+                break
+            }
+            // What failed eight replays fails again. Only the other skill can go on.
+            if !moved { settled.push(host) }
         }
         if !moved { break }
     }

@@ -700,8 +700,8 @@ priv fn sustain_progress(tl: sebbuild.poe_types.TimelineReport) -> f64 {
 }
 
 // The damage search may leave only loadouts that run out of Mana or drain their own
-// Life over a whole pack. Change one link at a time, the main skills first, until the
-// layout it fails is sustained. The usual full replay then decides.
+// Life over a whole pack. Change one link at a time, or use a cheaper level of a main
+// skill's gem, until the layout it fails is sustained. The usual full replay then decides.
 priv fn rescue_pack_links(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -738,6 +738,15 @@ priv fn rescue_pack_links(
             let old = sync_skill_support_ids(world.gems, eq.supports.view_of())
             let links = std.num.min(old.len() + 1u64, std.num.max(0i32, stage.max_links - 1i32).to_u64())
             let trials = Vec.new<sebbuild.poe_types.BuildState>()
+            if !eq.granted_by_item && (eq.name == current.primary_clear_skill || eq.name == current.primary_boss_skill) {
+                let def = world.gems.skills[host.to_u64()]
+                for lv in sebbuild.poe_gems.skill_min_obtainable_level(def)..eq.gem_lv {
+                    if !sebbuild.poe_gems.skill_has_level_row(def, lv) { continue }
+                    let t = current.clone()
+                    t.skills[i].gem_lv = lv
+                    trials.push(t)
+                }
+            }
             for sup in world.gems.supports.view_of() {
                 if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
                     || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
