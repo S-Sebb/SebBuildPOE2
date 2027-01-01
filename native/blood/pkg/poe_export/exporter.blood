@@ -5393,9 +5393,10 @@ fn append_node_tree_deltas(
                 flags,
                 nd.stats.view_of(),
             )
-            let parsed = sebbuild.poe_tree_data.parse_node_stats(kind, nd.name, nd.stats.view_of(), arch)
-            for d in parsed.deltas {
-                tree_deltas.push(d)
+            let parsed = sebbuild.poe_tree_data.parse_node_lines(kind, nd.name, nd.stats.view_of(), arch, raw_tree.lines)
+            // These estimates do not know what is held, so a line that depends on it gives nothing.
+            for i in 0u64..parsed.deltas.len() {
+                if parsed.gates[i] == 0u8 { tree_deltas.push(parsed.deltas[i]) }
             }
         }
     }
@@ -5794,10 +5795,11 @@ fn build_node_stats_map_from_raw_tree(
             flags,
             nd.stats.view_of(),
         )
-        let parsed = sebbuild.poe_tree_data.parse_node_stats(kind, nd.name, nd.stats.view_of(), arch)
+        let parsed = sebbuild.poe_tree_data.parse_node_lines(kind, nd.name, nd.stats.view_of(), arch, raw_tree.lines)
         let pairs = Vec.new<(str, f64)>()
-        for d in parsed.deltas {
-            if d.id >= 659u16 { continue }
+        for i in 0u64..parsed.deltas.len() {
+            let d = parsed.deltas[i]
+            if d.id >= 659u16 || parsed.gates[i] != 0u8 { continue }
             if d.val != 0.0 && std.f64.is_finite(d.val) {
                 let sname = sebbuild.poe_types.stat_name_from_id(d.id)
                 if !sname.is_empty() {
@@ -8864,10 +8866,10 @@ pub fn export_unified_build(
     check_partial_export_overwrite_guard(output_dir, sorted_results.stages.len(), spec.stages.len())?
 
     let rpaths = sebbuild.poe_types.repo_paths(repo_root)
-    let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
     let node_str_ids = load_node_str_ids(rpaths.tree_json)
     let tree_variants = load_tree_variants(rpaths.tree_json)
     let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+    let (raw_tree, _) = sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(rpaths.poe2db_dir, gem_db)?, rpaths.tree_json)?
     let sup_gem_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
     let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
     let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)

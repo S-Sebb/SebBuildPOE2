@@ -4,6 +4,11 @@
 // Zero `std.Unsafe`, zero `let mut`, zero `as` casts, zero block comments.
 namespace sebbuild.poe_optimizer
 
+// The tree with its typed lines, as the simulator loads it.
+fn typed_tree(poe2db_dir: str, tree_path: str) -> sebbuild.poe_tree_data.RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(poe2db_dir, sebbuild.poe_gems.load_gem_db(poe2db_dir)?)?, tree_path)?.0
+}
+
 fn find_repo_root() -> str needs { std.sys.Fs } {
     let candidates = [
         "../..",
@@ -306,8 +311,9 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
             let spec_opt = sebbuild.poe_specs.get_build_spec(build_id)
             let rpaths_t = sebbuild.poe_types.repo_paths(root)
             let raw_tree_opt: Option<sebbuild.poe_tree_data.RawTreeData> = try {
-                .Some(sebbuild.poe_tree_data.load_raw_tree(rpaths_t.tree_json)?)
+                .Some(typed_tree(rpaths_t.poe2db_dir, rpaths_t.tree_json)?)
             } catch {
+                std.Malformed { .. } => .None,
                 std.sys.IoError { .. } => .None,
                 std.json.Bad { .. } => .None,
             }

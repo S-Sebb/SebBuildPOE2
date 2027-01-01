@@ -9,6 +9,7 @@ pub struct Case {
     pub skill: sebbuild.poe_types.SkillSpec,
     pub weapon: sebbuild.poe_mods.ItemClass,
     pub dual: bool,
+    pub open: Vec<bool>,
     pub judged: sebbuild.poe_mods.Judged,
     pub opts: sebbuild.poe_sim_hit.TemplateBuildOptions,
     pub base: f64,
@@ -100,7 +101,8 @@ pub fn make_cases(k: Corpus) -> Vec<Case> {
         o.is_cold_skill = has_type(k, s, "Cold")
         o.is_lightning_skill = has_type(k, s, "Lightning")
         o.is_chaos_skill = has_type(k, s, "Chaos")
-        let c = Case { name: "${s.name}/${w.1}", skill: s, weapon: w.1, dual: w.2, judged: k.catalog.judge(ctx), opts: o, base: 1.0 }
+        let held = sebbuild.poe_mods.Held { weapons: if w.2 { [w.1, w.1] } else { [w.1] }, offhand: 0u32, skills: s.skill_types, any: s.skill_types }
+        let c = Case { name: "${s.name}/${w.1}", skill: s, weapon: w.1, dual: w.2, open: k.gates.open(held), judged: k.catalog.judge(ctx), opts: o, base: 1.0 }
         c.base = damage_per_second(c, base_stats())
         out.push(c)
     }

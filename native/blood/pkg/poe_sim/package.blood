@@ -8,6 +8,7 @@ Package {
         Dep { name: "sebbuild.combat_sim" }
         Dep { name: "sebbuild.poe_mechanics" }
         Dep { name: "sebbuild.poe_tree_data" }
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
         Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
         Dep { name: "sebbuild.poe_items", caps: [.Fs] }
         Dep { name: "sebbuild.poe_economy" }

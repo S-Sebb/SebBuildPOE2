@@ -461,6 +461,8 @@ pub struct TreeGraphCSR {
     pub stat_off: Vec<i32>,
     pub stat_ids: Vec<u16>,
     pub stat_vals: Vec<f64>,
+    // Per entry: which loadout condition it needs. 0, or an empty list, needs none.
+    pub stat_gate: Vec<u8> = [],
     pub names: Vec<str>,
 }
 

@@ -1,6 +1,11 @@
 // Comprehensive tests for sebbuild.poe_opt_tree_rules against real `../../data/reference/tree-1.0.0.json`.
 namespace sebbuild.poe_opt_tree_rules
 
+// The tree with its typed lines, as the simulator loads it.
+fn typed_tree(poe2db_dir: str, tree_path: str) -> sebbuild.poe_tree_data.RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(poe2db_dir, sebbuild.poe_gems.load_gem_db(poe2db_dir)?)?, tree_path)?.0
+}
+
 priv fn make_stage(stage_num: i32, tier: sebbuild.poe_types.StageTier, passive_budget: i32) -> sebbuild.poe_types.StageSpec {
     sebbuild.poe_types.StageSpec {
         stage_num,
@@ -20,9 +25,9 @@ priv fn make_stage(stage_num: i32, tier: sebbuild.poe_types.StageTier, passive_b
     }
 }
 
-priv fn load_tree_and_meta() -> (sebbuild.poe_tree_data.RawTreeData, AscTreeMeta) needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+priv fn load_tree_and_meta() -> (sebbuild.poe_tree_data.RawTreeData, AscTreeMeta) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let path = "../../data/reference/tree-1.0.0.json"
-    let raw = sebbuild.poe_tree_data.load_raw_tree(path)?
+    let raw = typed_tree("../../data/poe2db_1.0", path)?
     let meta = load_asc_tree_meta(path, raw)?
     (raw, meta)
 }
@@ -536,7 +541,7 @@ priv fn assert_raw_node_name(raw: sebbuild.poe_tree_data.RawTreeData, nid: i32, 
 
 test "ascendancy node ID constants match tree-1.0.0.json names" {
     let path = "../../data/reference/tree-1.0.0.json"
-    let raw = provide { std.sys.SystemFs } { sebbuild.poe_tree_data.load_raw_tree(path)? }
+    let raw = provide { std.sys.SystemFs } { typed_tree("../../data/poe2db_1.0", path)? }
 
     assert NODE_MANIFOLD_MASTER == 50042i32
     assert NODE_THREADS_OF_CHAOS == 3781i32

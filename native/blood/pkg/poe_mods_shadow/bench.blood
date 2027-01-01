@@ -24,7 +24,7 @@ pub fn bench(k: Corpus, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fa
     // Text to numbers, every line in the datamine.
     let t3 = now()
     let old_ops: u64 = 0
-    for l in k.lines { let (ops, _) = today(l); old_ops += ops.len() }
+    for l in k.lines { let (ops, _) = today(k, l, []); old_ops += ops.len() }
     let t4 = now()
     let new_ops: u64 = 0
     for l in k.lines {
@@ -39,7 +39,7 @@ pub fn bench(k: Corpus, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fa
     let deltas: Vec<sebbuild.poe_types.StatDelta> = []
     for l in picked {
         let _ = c.lower_line(l.text, l.class, if l.kind == "passive" { .Passive } else { .Item }, 0u16, mut mods)
-        let (ops, _) = today(l)
+        let (ops, _) = today(k, l, [])
         for o in ops { deltas.push(o) }
     }
     let s = k.gems.skills[0u64]

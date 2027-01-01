@@ -8,6 +8,11 @@
 //   - W23 Bug #1: The Vertex Variant 1 waives equipment only and still checks gem attr reqs
 namespace sebbuild.poe_export
 
+// The tree with its typed lines, as the simulator loads it.
+fn typed_tree(poe2db_dir: str, tree_path: str) -> sebbuild.poe_tree_data.RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(poe2db_dir, sebbuild.poe_gems.load_gem_db(poe2db_dir)?)?, tree_path)?.0
+}
+
 fn count_lines(text: str) -> u64 {
     if text.is_empty() { return 0u64 }
     let n = 1u64
@@ -121,7 +126,7 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         // Seed existing manifest semver + pob_links.json with matching XML hash to verify preservation when upload=false
         std.sys.Fs.make_dir_all(std.path.join(ch_out, "pob2"))?
         let rpaths_ch = sebbuild.poe_types.repo_paths(root)
-        let ch_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths_ch.tree_json)?
+        let ch_tree = typed_tree(rpaths_ch.poe2db_dir, rpaths_ch.tree_json)?
         let ch_gem_db = sebbuild.poe_gems.load_gem_db(rpaths_ch.poe2db_dir)?
         let ch_sup_ids = load_support_pob_gem_ids(rpaths_ch.poe2db_dir)
         let ch_item_db: Option<sebbuild.poe_items.ItemDatabase> = try {
@@ -513,7 +518,7 @@ test "W9-04: XML error propagation never overwrites existing .xml with empty str
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let spec = sebbuild.poe_specs.maa_sword_spec()
         let empty_results = sebbuild.poe_types.UnifiedBuildResults {
@@ -572,7 +577,7 @@ test "W9-04: full XML verification path includes implicits and support gemIds" {
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let sup_gem_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
         let item_db_opt: Option<sebbuild.poe_items.ItemDatabase> = try {
@@ -969,7 +974,7 @@ test "W13-02 Audit C #14: per-stage ConfigSet emitted when Late and Chase campai
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
 
@@ -1016,7 +1021,7 @@ test "W13-02 Audit C #6: numeric stage sorting orders XML specs regardless of in
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
 
@@ -1350,7 +1355,7 @@ test "W15B-02 Astra 4 #1: empty asc_id yields ascendClassId=0 and empty ascendan
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let sup_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
         let ma_spec = sebbuild.poe_specs.maa_sword_spec()
@@ -1688,7 +1693,7 @@ test "W16B-02: campaign Act 1-6 ConfigSet emits resistancePenalty 0..-50 and End
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
 
@@ -1760,7 +1765,7 @@ test "W16B-02: persisted implicit_lines_override, Golden Hoop fallback, and sock
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let item_db = sebbuild.poe_items.load_item_database(rpaths.poe2db_dir)?
@@ -1881,7 +1886,7 @@ test "W17B-02: asc_choices exported to PoB2 XML and .build guides, invalid choic
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let tree_vars = load_tree_variants(rpaths.tree_json)
         let node_str_ids = load_node_str_ids(rpaths.tree_json)
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
@@ -1994,7 +1999,7 @@ test "W17B-02: granted skill source/slot, persistent buffs exclusion, Frenzy rot
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -2178,7 +2183,7 @@ test "W18B-02: Round-14 Blood of the Arena persistent, Act 1/2 boss WS1 fallback
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -2350,7 +2355,7 @@ test "W19B-02: Round-15 default attack mirroring/IDs, dual-wield Parry, Set I/II
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -2629,7 +2634,7 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let sup_ids = load_support_pob_gem_ids(rpaths.poe2db_dir)
@@ -2894,7 +2899,7 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let node_str_ids = load_node_str_ids(rpaths.tree_json)
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
@@ -3161,7 +3166,7 @@ test "per-ws elemental res caps and allocated tree max res bonuses (W22B-02)" {
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let node_str_ids = load_node_str_ids(rpaths.tree_json)
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
@@ -3338,7 +3343,7 @@ test "W23B-02: conditional support max-res caps, per-WS res fallback, and Prism 
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_path = std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json")
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(zh_path)
@@ -3455,7 +3460,7 @@ test "W24B-02: Time-Lost mod_targets, Kalandra reflection, zh_TW desecrated/life
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(rpaths.tree_json)?
@@ -3791,7 +3796,7 @@ test "W25B-02: suffixed augments, Heart of the Well all_max_ele_res, res fallbac
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
         let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(rpaths.tree_json)?
@@ -4242,7 +4247,7 @@ test "W27B-05: R23 Blasphemy XML folding, manual curses, zh_TW cautions, Offhand
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let tree_vars = load_tree_variants(rpaths.tree_json)
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
@@ -4467,7 +4472,7 @@ test "W28A-09: R24 unforced XML boss WS, Voices-granted sockets in .build, HotW 
     provide { std.sys.Host } {
         let root = find_repo_root()?
         let rpaths = sebbuild.poe_types.repo_paths(root)
-        let raw_tree = sebbuild.poe_tree_data.load_raw_tree(rpaths.tree_json)?
+        let raw_tree = typed_tree(rpaths.poe2db_dir, rpaths.tree_json)?
         let tree_vars = load_tree_variants(rpaths.tree_json)
         let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
         let zh_dict = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(rpaths.poe2db_dir, "zh_tw_dictionary_1.0.json"))

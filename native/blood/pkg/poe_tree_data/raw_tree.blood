@@ -69,7 +69,24 @@ pub struct SkillOverrideNode {
     pub is_blighted: bool,
 }
 
+// One stat a passive line gives, and the loadout condition it needs (0 for none).
+@derive(Copy, Eq)
+pub struct PassiveStat {
+    pub id: u16,
+    pub val: f64,
+    pub gate: u8 = 0u8,
+}
+
+// A line read by `poe_mods.read_passives`. When not `complete`, the dedicated rules
+// in stat_parser.blood supply the stats and `gate` still applies to them.
+pub struct PassiveLine {
+    pub stats: Vec<PassiveStat>,
+    pub complete: bool,
+    pub gate: u8,
+}
+
 pub struct RawTreeData {
+    pub lines: Option<std.Map<str, PassiveLine>> = .None,
     pub tree_name: str,
     pub classes: Vec<ClassDef>,
     pub nodes: Vec<RawTreeNode>,

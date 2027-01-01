@@ -94,21 +94,18 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     let flags = TreeExtraFlags.empty()
 
     let raw_has_vp: bool = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_VAAL_PACT) > 0.0
-    // Canonical IDs 0..658 pass through identically (subtracting Vaal Pact 33369's leaked
-    // `50% more amount` from STAT_INC_LIFE_LEECHED so `make_session_config_ex`'s 1.5x never double-counts).
+    // Canonical IDs 0..658 pass through identically.
     for i in 0u64..659u64 {
-        let v: f64 = raw_block.vals[i]
-        let eff_v: f64 = if raw_has_vp && i.to_u16() == sebbuild.poe_types.STAT_INC_LIFE_LEECHED && v >= 50.0 {
-            v - 50.0
-        } else {
-            v
-        }
+        let eff_v: f64 = raw_block.vals[i]
         if eff_v != 0.0 && std.f64.is_finite(eff_v) {
             deltas.push(sebbuild.poe_types.StatDelta { id: i.to_u16(), val: eff_v })
         }
     }
 
     // Reconcile extension IDs 659..734 against `poe_sim_stats.EX_*`.
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BODY_ARMOUR_MORE_PCT, sebbuild.poe_types.STAT_EX_BODY_ARMOUR_MORE_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FOCUS_ES_PCT, sebbuild.poe_types.STAT_FOCUS_ES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_ES_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_ES_PCT)
@@ -513,6 +510,7 @@ pub fn aggregate_ws_tree_stats(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     state: sebbuild.poe_types.BuildState,
     ws: u8,
+    open: [bool],
 ) -> (sebbuild.poe_types.StatBlock, Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
     let ws_extra_ids = if ws == 1u8 { state.ws1_nodes.view_of() } else if ws == 2u8 { state.ws2_nodes.view_of() } else { state.ws3_nodes.view_of() }
     let seen_raw = std.Set.new<i32>()
@@ -568,12 +566,12 @@ pub fn aggregate_ws_tree_stats(
         }
     }
     let raw_block = sebbuild.poe_types.StatBlock.new()
-    sebbuild.poe_tree_data.aggregate_tree_stats(bundle.csr, idxs.view_of(), 1.0, anoint_idx, mut raw_block)
-    sebbuild.poe_tree_data.aggregate_asc_node_stats(bundle, asc_agg.view_of(), mut raw_block)
+    sebbuild.poe_tree_data.aggregate_open_tree_stats(bundle.csr, idxs.view_of(), 1.0, anoint_idx, open, mut raw_block)
+    sebbuild.poe_tree_data.aggregate_open_asc_stats(bundle, asc_agg.view_of(), open, mut raw_block)
     if anoint_idx >= 0i32 && raw_block.get(sebbuild.poe_tree_data.TREE_STAT_AMULET_DISABLED_FOR_PLAYER) > 0.0 {
         raw_block = sebbuild.poe_types.StatBlock.new()
-        sebbuild.poe_tree_data.aggregate_tree_stats(bundle.csr, idxs.view_of(), 1.0, -1i32, mut raw_block)
-        sebbuild.poe_tree_data.aggregate_asc_node_stats(bundle, asc_agg.view_of(), mut raw_block)
+        sebbuild.poe_tree_data.aggregate_open_tree_stats(bundle.csr, idxs.view_of(), 1.0, -1i32, open, mut raw_block)
+        sebbuild.poe_tree_data.aggregate_open_asc_stats(bundle, asc_agg.view_of(), open, mut raw_block)
     }
     let (deltas, flags) = remap_tree_stat_block(raw_block)
     (raw_block, deltas, flags)
@@ -939,6 +937,7 @@ priv fn jewel_record_to_poe_jewel(jr: sebbuild.poe_types.JewelRecord) -> Option<
 
 priv fn insert_node_stats_entry_for_jewels(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    open: [bool],
     nid: i32,
     mut ns: std.Map<i32, Vec<(str, f64)>>,
 ) {
@@ -956,7 +955,7 @@ priv fn insert_node_stats_entry_for_jewels(
     for p in start..stop {
         let sid = bundle.csr.stat_ids[p]
         let v = bundle.csr.stat_vals[p]
-        if v != 0.0 && std.f64.is_finite(v) {
+        if v != 0.0 && std.f64.is_finite(v) && sebbuild.poe_tree_data.gate_open(open, bundle.csr.stat_gate[p]) {
             node_block.add(sid, v)
             has_any = true
         }
@@ -982,6 +981,7 @@ priv fn insert_node_stats_entry_for_jewels(
 
 priv fn build_node_stats_map_for_jewels(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    open: [bool],
     geom: sebbuild.poe_jewels.PassiveTreeGeometry,
     alloc_ids: [i32],
     poe_jewels: [sebbuild.poe_jewels.Jewel],
@@ -994,9 +994,9 @@ priv fn build_node_stats_map_for_jewels(
             .Megalomaniac(mj) => {
                 for nm in mj.notables.view_of() {
                     if geom.resolve_anointable_notable_nid(nm, false) is .Some(mnid) {
-                        insert_node_stats_entry_for_jewels(bundle, mnid, mut ns)
+                        insert_node_stats_entry_for_jewels(bundle, open, mnid, mut ns)
                     } else if geom.resolve_anointable_notable_nid(nm, true) is .Some(mnid2) {
-                        insert_node_stats_entry_for_jewels(bundle, mnid2, mut ns)
+                        insert_node_stats_entry_for_jewels(bundle, open, mnid2, mut ns)
                     }
                 }
             },
@@ -1005,7 +1005,7 @@ priv fn build_node_stats_map_for_jewels(
     }
     if need_alloc {
         for nid in alloc_ids {
-            insert_node_stats_entry_for_jewels(bundle, nid, mut ns)
+            insert_node_stats_entry_for_jewels(bundle, open, nid, mut ns)
         }
     }
     ns
@@ -1387,7 +1387,7 @@ priv fn collect_jewel_eval_mode(
         }
         let node_stats = if need_node_stats {
             let bundle = world.tree_bundle_for_class(state.class_name)
-            build_node_stats_map_for_jewels(bundle, world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
+            build_node_stats_map_for_jewels(bundle, open_passive_gates(world, state, ws).view_of(), world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
         } else {
             std.Map.new<i32, Vec<(str, f64)>>()
         }
@@ -3140,12 +3140,49 @@ priv fn class_node_has_stat(world: WorldContext, class_name: str, pid: i32, sid:
     bundle_node_has_stat(world.tree_bundle_for_class(class_name), pid, sid)
 }
 
+priv fn is_primary(state: sebbuild.poe_types.BuildState, sk: sebbuild.poe_types.EquippedSkill) -> bool {
+    sk.name == state.primary_boss_skill || sk.name == state.primary_clear_skill
+}
+
+// What `ws` holds and uses, for passives limited to some weapons or skills.
+// Judged for the primary skills used there, or for every damaging skill when a set
+// has none. A utility skill of another kind shares the block, as it always has.
+pub fn open_passive_gates(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8) -> Vec<bool> {
+    let held = sebbuild.poe_mods.Held {
+        weapons: [], offhand: 0u32, skills: sebbuild.poe_types.SkillTypeSet.empty(), any: sebbuild.poe_types.SkillTypeSet.empty(),
+    }
+    let worn = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    for i in worn {
+        let it = state.items[i]
+        if !is_weapon_slot(it.slot) { continue }
+        let .Some(bid) = world.items.find_base(it.base_name) else { continue }
+        let class = sebbuild.poe_mods.ItemClass.from_name(world.items.bases[bid.to_u64()].item_class)
+        if (class.bit() & sebbuild.poe_mods.WEAPONS) != 0u32 { held.weapons.push(class) } else { held.offhand = held.offhand | class.bit() }
+    }
+    let first = true
+    let bit = 1u8 << (ws - 1u8)
+    let primary = for sk in state.skills.view_of() {
+        if sk.enabled && (sk.weapon_sets_mask & bit) != 0u8 && is_primary(state, sk) { break true }
+    } else { false }
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & bit) == 0u8 || (primary && !is_primary(state, sk)) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
+        let spec = world.gems.skills[id.to_u64()]
+        if spec.is_spirit || spec.is_persistent || !(spec.is_attack || spec.is_spell) { continue }
+        held.any = held.any.or_with(spec.skill_types)
+        if first { held.skills = spec.skill_types; first = false; continue }
+        for w in 0u64..4u64 { held.skills.words[w] = held.skills.words[w] & spec.skill_types.words[w] }
+    }
+    world.passive_gates.open(held)
+}
+
 pub fn aggregate_class_tree_stats(
     world: WorldContext, class_name: str, state: sebbuild.poe_types.BuildState, ws: u8,
 ) -> (sebbuild.poe_types.StatBlock, Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
-    if WorldContext.is_monk_class(class_name) { return aggregate_ws_tree_stats(world.monk_bundle, state, ws) }
-    if WorldContext.is_duelist_class(class_name) { return aggregate_ws_tree_stats(world.duelist_bundle, state, ws) }
-    aggregate_ws_tree_stats(world.tree_bundle_for_class(class_name), state, ws)
+    let open = open_passive_gates(world, state, ws)
+    if WorldContext.is_monk_class(class_name) { return aggregate_ws_tree_stats(world.monk_bundle, state, ws, open.view_of()) }
+    if WorldContext.is_duelist_class(class_name) { return aggregate_ws_tree_stats(world.duelist_bundle, state, ws, open.view_of()) }
+    aggregate_ws_tree_stats(world.tree_bundle_for_class(class_name), state, ws, open.view_of())
 }
 
 priv fn bundle_node_has_stat(

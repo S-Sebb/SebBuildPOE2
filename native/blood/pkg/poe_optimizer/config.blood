@@ -977,8 +977,8 @@ pub fn build_eval_snapshot(
     let bundle = world.tree_bundle_for_class(
         if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name },
     )
-    let (_, tree_ws1, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 1u8)
-    let (_, tree_ws2, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 2u8)
+    let (_, tree_ws1, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 1u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 1u8).view_of())
+    let (_, tree_ws2, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 2u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 2u8).view_of())
     let jewel_ws1 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 1u8)
     let jewel_ws2 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 2u8)
     let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
@@ -995,7 +995,7 @@ pub fn build_eval_snapshot(
     ws_stats.push(ws1)
     ws_stats.push(ws2)
     if has3 {
-        let (_, tree_ws3, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 3u8)
+        let (_, tree_ws3, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, 3u8, sebbuild.poe_sim.open_passive_gates(world, hydrated, 3u8).view_of())
         let jewel_ws3 = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, 3u8)
         let prims_ws3 = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, 3u8, sebbuild.poe_sim.unique_combat_context(3u8), 0u64)
         let ws3 = sebbuild.poe_sim_stats.resolve_ws_stats(

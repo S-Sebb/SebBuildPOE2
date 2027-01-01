@@ -326,7 +326,7 @@ test "W9-01: Avatar of Fire deals positive Fire damage and 0 non-Fire damage" {
         st.shared_nodes.push(sebbuild.poe_types.KS_AVATAR_OF_FIRE)
         let hyd = hydrate_state_for_eval(world, st)
         let bundle = world.tree_bundle_for_class(hyd.class_name)
-        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8)
+        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8, [])
         assert flags_ws1.no_non_fire_dmg
 
         let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
@@ -366,7 +366,7 @@ test "W9-01: non-doubled EHP DefenseExtras, support multipliers, jewels, Spirit,
         let sspec = ch.stage_specs[9u64]
         let hyd = hydrate_state_for_eval(world, st)
         let bundle = world.tree_bundle_for_class(hyd.class_name)
-        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8)
+        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8, [])
         let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
         let (camp_deltas, cr) = collect_campaign_deltas(hyd, sspec)
         let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 2u8, 0u64)
@@ -544,7 +544,7 @@ test "W11-03: boss tree stats, support meta stats, downside flags, and independe
         let ch_spec = make_build_spec(ch)
         let hyd = hydrate_state_for_eval(world, st)
         let bundle = world.tree_bundle_for_class(hyd.class_name)
-        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8)
+        let (_, tree_ws1, flags_ws1) = aggregate_ws_tree_stats(bundle, hyd, 1u8, [])
         let jewel_ws1 = collect_jewel_deltas(world, hyd, 1u8)
         let (camp_deltas, _) = collect_campaign_deltas(hyd, sspec)
         let prims_ws1 = collect_unique_primitives(world, hyd, 1u8, 1u8, 0u64)
@@ -988,7 +988,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
 
         let st_gb = st_no_gb.clone()
         st_gb.shared_nodes.push(32349i32)
-        let (_, t_gb, f_gb) = aggregate_ws_tree_stats(bundle, st_gb, 1u8)
+        let (_, t_gb, f_gb) = aggregate_ws_tree_stats(bundle, st_gb, 1u8, [])
         t_gb.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 100.0 })
         let ws_gb = resolve_ws_stats_with_tree_flags(st_gb, 1u8, t_gb.view_of(), empty_sd, empty_sd, empty_sd, f_gb)
         assert (ws_gb.keystone_flags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64
@@ -1015,7 +1015,7 @@ test "W13-01: Audit A, Audit B (#1/#4/#12), and Round 8 #1 regression suite" {
 
         let st_eb = st_no_gb.clone()
         st_eb.shared_nodes.push(57513i32)
-        let (_, t_eb, f_eb) = aggregate_ws_tree_stats(bundle, st_eb, 1u8)
+        let (_, t_eb, f_eb) = aggregate_ws_tree_stats(bundle, st_eb, 1u8, [])
         let ws_eb = resolve_ws_stats_with_tree_flags(st_eb, 1u8, t_eb.view_of(), empty_sd, empty_sd, empty_sd, f_eb)
         assert (ws_eb.keystone_flags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
         let opts_eb = build_template_opts(world, st_eb, sp_eb, 1u8, true, false, f_eb, prim_empty, ws_eb, meta_eb)
@@ -1861,7 +1861,7 @@ test "W15B-01: round-11 Astra 1/2 root-cause fixes" {
     assert (world.keystone_node_id_by_name("Iron Reflexes") ?? 0i32) == 28492i32
     assert (world.keystone_node_id_by_name("Avatar of Fire") ?? 0i32) == 18684i32
     let eff_ci = inject_granted_keystones_for_ws(world, st_fc_life, 1u8, je_fc_life.granted_keystones.view_of())
-    let (_, t_ci, f_ci) = aggregate_ws_tree_stats(bundle, eff_ci, 1u8)
+    let (_, t_ci, f_ci) = aggregate_ws_tree_stats(bundle, eff_ci, 1u8, [])
     let ws_ci = resolve_ws_stats_with_tree_flags(eff_ci, 1u8, t_ci.view_of(), je_fc_life.deltas.view_of(), cd_fc.view_of(), empty_sd, f_ci)
     assert (ws_ci.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     assert std.f64.abs(ws_ci.max_life - 1.0) < 1e-6
@@ -1872,7 +1872,7 @@ test "W15B-01: round-11 Astra 1/2 root-cause fixes" {
     assert eff_dup_ks.disconnected_nodes.len() == 0u64
 
     let eff_ir = inject_granted_keystones_for_ws(world, st_fc_def, 1u8, je_fc_def.granted_keystones.view_of())
-    let (_, t_ir, f_ir) = aggregate_ws_tree_stats(bundle, eff_ir, 1u8)
+    let (_, t_ir, f_ir) = aggregate_ws_tree_stats(bundle, eff_ir, 1u8, [])
     let ws_ir = resolve_ws_stats_with_tree_flags(eff_ir, 1u8, t_ir.view_of(), je_fc_def.deltas.view_of(), cd_fc.view_of(), empty_sd, f_ir)
     assert (ws_ir.keystone_flags & sebbuild.poe_types.KF_IRON_REFLEXES) != 0u64
 
@@ -1885,7 +1885,7 @@ test "W15B-01: round-11 Astra 1/2 root-cause fixes" {
     }]
     let je_fc_sp = collect_jewel_eval(world, st_fc_sp, 1u8)
     let eff_sp = inject_granted_keystones_for_ws(world, st_fc_sp, 1u8, je_fc_sp.granted_keystones.view_of())
-    let (_, t_sp, f_sp) = aggregate_ws_tree_stats(bundle, eff_sp, 1u8)
+    let (_, t_sp, f_sp) = aggregate_ws_tree_stats(bundle, eff_sp, 1u8, [])
     let ws_sp_fc = resolve_ws_stats_with_tree_flags(eff_sp, 1u8, t_sp.view_of(), je_fc_sp.deltas.view_of(), cd_fc.view_of(), empty_sd, f_sp)
     let sp_fc = compute_build_spirit(world, eff_sp, 1u8, ws_sp_fc, f_sp, t_sp.view_of(), je_fc_sp.deltas.view_of(), cr0)
     assert sp_fc.total_capacity == 80i32
@@ -1899,7 +1899,7 @@ test "W15B-01: round-11 Astra 1/2 root-cause fixes" {
     }]
     let je_fc_etn = collect_jewel_eval(world, st_fc_etn, 1u8)
     let eff_etn = inject_granted_keystones_for_ws(world, st_fc_etn, 1u8, je_fc_etn.granted_keystones.view_of())
-    let (_, t_etn, f_etn) = aggregate_ws_tree_stats(bundle, eff_etn, 1u8)
+    let (_, t_etn, f_etn) = aggregate_ws_tree_stats(bundle, eff_etn, 1u8, [])
     let ws_etn = resolve_ws_stats_with_tree_flags(eff_etn, 1u8, t_etn.view_of(), je_fc_etn.deltas.view_of(), cd_fc.view_of(), empty_sd, f_etn)
     let sp_etn = compute_build_spirit(world, eff_etn, 1u8, ws_etn, f_etn, t_etn.view_of(), je_fc_etn.deltas.view_of(), cr0)
     assert sp_etn.total_capacity == 0i32
@@ -3752,7 +3752,7 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     st_asc_leak.ascendancy = "Master at Arms"
     st_asc_leak.shared_nodes = [50042i32]
     st_asc_leak.ws1_nodes = [9029i32, 13437i32, 8478i32]
-    let (sb_leak, _, _) = aggregate_ws_tree_stats(bundle_d, st_asc_leak, 1u8)
+    let (sb_leak, _, _) = aggregate_ws_tree_stats(bundle_d, st_asc_leak, 1u8, [])
     assert sb_leak.get(sebbuild.poe_types.STAT_TREE_STAT_TOTEM_SPIRIT_RESERVATION_COST) == 0.0
     let errs_leak = collect_legality_errors_full(
         world, st_asc_leak, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
@@ -3773,8 +3773,8 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     let st_one_node = mk_test_state_w14b(90i32)
     st_one_node.class_name = "Duelist"
     st_one_node.shared_nodes = [56453i32]
-    let (sb_dup, _, _) = aggregate_ws_tree_stats(bundle_d, st_dup_node, 1u8)
-    let (sb_one, _, _) = aggregate_ws_tree_stats(bundle_d, st_one_node, 1u8)
+    let (sb_dup, _, _) = aggregate_ws_tree_stats(bundle_d, st_dup_node, 1u8, [])
+    let (sb_one, _, _) = aggregate_ws_tree_stats(bundle_d, st_one_node, 1u8, [])
     assert std.f64.abs(
         sb_dup.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE) - sb_one.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE)
     ) < 1e-6
@@ -3972,8 +3972,8 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     let st_hoc_base = mk_test_state_w14b(90i32)
     let st_hoc_ex = mk_test_state_w14b(90i32)
     st_hoc_ex.shared_nodes = [32683i32, 36479i32, 7809i32, 52245i32]
-    let (_, _, _) = aggregate_ws_tree_stats(bundle_d, st_hoc_base, 1u8)
-    let (sb_hoc_ex, _, _) = aggregate_ws_tree_stats(bundle_d, st_hoc_ex, 1u8)
+    let (_, _, _) = aggregate_ws_tree_stats(bundle_d, st_hoc_base, 1u8, [])
+    let (sb_hoc_ex, _, _) = aggregate_ws_tree_stats(bundle_d, st_hoc_ex, 1u8, [])
     assert std.f64.abs(sb_hoc_ex.get(sebbuild.poe_types.STAT_EXTRA_COLD) - 9.0) < 1e-6
     assert std.f64.abs(sb_hoc_ex.get(sebbuild.poe_types.STAT_EXTRA_LIGHT) - 9.0) < 1e-6
     assert std.f64.abs(sb_hoc_ex.get(sebbuild.poe_types.STAT_EXTRA_CHAOS) - 5.0) < 1e-6
@@ -4151,7 +4151,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         let st_lmod = mk_test_state_w14b(90i32)
         st_lmod.class_name = "Warrior"
         st_lmod.shared_nodes = [14383i32, 18397i32]
-        let (_, td_lmod, tf_lmod) = aggregate_ws_tree_stats(bundle_w, st_lmod, 1u8)
+        let (_, td_lmod, tf_lmod) = aggregate_ws_tree_stats(bundle_w, st_lmod, 1u8, [])
         let ws_lmod = resolve_ws_stats_with_tree_flags_and_opts(
             st_lmod, 1u8, td_lmod.view_of(), empty_sd_5, empty_sd_5, empty_sd_5, tf_lmod,
             world.generic_attr_nids, false, true, 0u64,
@@ -4164,7 +4164,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         // With Vaal Pact (33369): neither 50% more amount nor 67% less speed may double-count.
         let st_lmod_vp = st_lmod.clone()
         st_lmod_vp.shared_nodes = [14383i32, 18397i32, 33369i32]
-        let (_, td_lmod_vp, tf_lmod_vp) = aggregate_ws_tree_stats(bundle_w, st_lmod_vp, 1u8)
+        let (_, td_lmod_vp, tf_lmod_vp) = aggregate_ws_tree_stats(bundle_w, st_lmod_vp, 1u8, [])
         let ws_lmod_vp = resolve_ws_stats_with_tree_flags_and_opts(
             st_lmod_vp, 1u8, td_lmod_vp.view_of(), empty_sd_5, empty_sd_5, empty_sd_5, tf_lmod_vp,
             world.generic_attr_nids, false, true, 0u64,
@@ -4399,7 +4399,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
         // 10. Siphon (15829) STAT_MANA_ON_KILL_PCT = 2.0 -> TimelineConfig.mana_on_kill_pct = 0.02.
         let st_siph = mk_test_state_w14b(90i32)
         st_siph.shared_nodes = [15829i32]
-        let (sb_siph, _, _) = aggregate_ws_tree_stats(bundle_w, st_siph, 1u8)
+        let (sb_siph, _, _) = aggregate_ws_tree_stats(bundle_w, st_siph, 1u8, [])
         assert std.f64.abs(sb_siph.get(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT) - 2.0) < 1e-6
 
         // 11. Engage stun_buildup_more_mult = 2.0 accelerates boss Heavy Stun buildup.
@@ -4491,7 +4491,7 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
     assert has_err_substr(errs_leg_disc.view_of(), "Ascendancy node 50192")
     let st_bm_stripped = strip_unreachable_asc_nodes(world, st_bm_disc)
     assert st_bm_stripped.asc_nodes.is_empty()
-    let (sb_bm_stripped, _, _) = aggregate_ws_tree_stats(witch_bundle, st_bm_stripped, 1u8)
+    let (sb_bm_stripped, _, _) = aggregate_ws_tree_stats(witch_bundle, st_bm_stripped, 1u8, [])
     assert sb_bm_stripped.get(sebbuild.poe_types.STAT_LIFE_PCT) == 0.0
     // Full connected path 59822 -> 8415 -> 3165 -> 56162 -> 50192 passes connectivity.
     let (_, _, _, errs_bm_ok) = validate_and_dedup_asc_nodes(world, "Blood Mage", [59822i32, 8415i32, 3165i32, 56162i32, 50192i32])
@@ -5061,10 +5061,10 @@ test "W24C-01: Round-20 legality, stats, sustain, and combat wiring" {
     st_wm2.ascendancy = "Master at Arms"
     st_wm2.asc_nodes = [62386i32, 34463i32, 50042i32, 13437i32, 8478i32]
     let bundle_d = world.tree_bundle_for_class("Duelist")
-    let (rb_wm2, _, _) = aggregate_ws_tree_stats(bundle_d, st_wm2, 1u8)
+    let (rb_wm2, _, _) = aggregate_ws_tree_stats(bundle_d, st_wm2, 1u8, [])
     let st_wm1 = st_wm2.clone()
     st_wm1.asc_nodes = [62386i32, 34463i32, 50042i32, 13437i32]
-    let (rb_wm1, _, _) = aggregate_ws_tree_stats(bundle_d, st_wm1, 1u8)
+    let (rb_wm1, _, _) = aggregate_ws_tree_stats(bundle_d, st_wm1, 1u8, [])
     assert std.f64.abs(rb_wm2.get(sebbuild.poe_types.STAT_MAX_DARKNESS) - rb_wm1.get(sebbuild.poe_types.STAT_MAX_DARKNESS)) < 1e-9
 
     // 2. R20 Code 1 #2: unlock_constraint_nodes enforced & stripped before aggregation.
@@ -5406,7 +5406,7 @@ test "W25B-01: R21 class/unlock/Smith/Normal/GhostDance/GemStudded/grant/util/He
     st_sm_empty.ascendancy = "Smith of Kitava"
     st_sm_empty.asc_nodes = [5852i32, 9988i32, 60913i32]
     st_sm_empty.items = []
-    let (rb_sm_empty, _, _) = aggregate_ws_tree_stats(bundle_w, st_sm_empty, 1u8)
+    let (rb_sm_empty, _, _) = aggregate_ws_tree_stats(bundle_w, st_sm_empty, 1u8, [])
     assert std.f64.abs(rb_sm_empty.get(sebbuild.poe_types.STAT_LIFE_PCT)) < 1e-9
     let td_sm = Vec.new<sebbuild.poe_types.StatDelta>()
     append_ws_dynamic_tree_deltas(world, st_sm_empty, 1u8, empty_sd, empty_sd, mut td_sm)
@@ -5430,7 +5430,7 @@ test "W25B-01: R21 class/unlock/Smith/Normal/GhostDance/GemStudded/grant/util/He
         local: sebbuild.poe_types.LocalItemStats {}, global_stats: Vec.new<sebbuild.poe_types.StatDelta>(),
     }
     st_sm_norm.items = [norm_body]
-    let (rb_sm_norm, _, _) = aggregate_ws_tree_stats(bundle_w, st_sm_norm, 1u8)
+    let (rb_sm_norm, _, _) = aggregate_ws_tree_stats(bundle_w, st_sm_norm, 1u8, [])
     assert rb_sm_norm.get(sebbuild.poe_types.STAT_LIFE_PCT) >= 15.0
 
     // 4. R21 Code 1 #4: Normal item with explicit affixes or unique lines is illegal.
@@ -6105,7 +6105,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     let st_nc = mk_test_state_w14b(90i32)
     st_nc.class_name = "Monk"
     st_nc.asc_nodes = [26085i32]
-    let (_, t_nc, _) = aggregate_ws_tree_stats(world.monk_bundle, st_nc, 1u8)
+    let (_, t_nc, _) = aggregate_ws_tree_stats(world.monk_bundle, st_nc, 1u8, [])
     let nc_sb = sebbuild.poe_types.StatBlock.new()
     nc_sb.apply_deltas(t_nc.view_of(), 1.0)
     assert std.f64.abs(nc_sb.get(sebbuild.poe_types.STAT_MANA_LOSS_PCT_PER_SEC) - 5.0) < 1e-9
@@ -6178,7 +6178,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
         slot: .Amulet, base_name: "Jade Amulet", name: "Bad Anoint", rarity: .Normal, ilvl: 60i32, req_lv: 1i32,
         anoint_node: 30457i32,
     }]
-    let (_, t_an_bad, _) = aggregate_ws_tree_stats(world.monk_bundle, st_an_bad, 1u8)
+    let (_, t_an_bad, _) = aggregate_ws_tree_stats(world.monk_bundle, st_an_bad, 1u8, [])
     let an_bad_sb = sebbuild.poe_types.StatBlock.new()
     an_bad_sb.apply_deltas(t_an_bad.view_of(), 1.0)
     assert std.f64.abs(an_bad_sb.get(sebbuild.poe_types.STAT_ARMOUR_PCT)) < 1e-9
@@ -6197,7 +6197,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     let st_bt = mk_test_state_w14b(90i32)
     st_bt.class_name = "Monk"
     st_bt.disconnected_nodes = [15986i32]
-    let (_, t_bt, _) = aggregate_ws_tree_stats(world.monk_bundle, st_bt, 1u8)
+    let (_, t_bt, _) = aggregate_ws_tree_stats(world.monk_bundle, st_bt, 1u8, [])
     append_ws_dynamic_tree_deltas(world, st_bt, 1u8, empty_sd, empty_sd, mut t_bt)
     let bt_sb = sebbuild.poe_types.StatBlock.new()
     bt_sb.apply_deltas(t_bt.view_of(), 1.0)
@@ -6491,7 +6491,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     st_e2e.class_name = "Monk"
     st_e2e.disconnected_nodes = [46384i32, 4547i32, 32976i32]
     st_e2e.asc_nodes = [23005i32, 63254i32, 33570i32, 57959i32, 48537i32, 46091i32]
-    let (_, t_e2e, _) = aggregate_ws_tree_stats(world.monk_bundle, st_e2e, 1u8)
+    let (_, t_e2e, _) = aggregate_ws_tree_stats(world.monk_bundle, st_e2e, 1u8, [])
     let e2e_sb = sebbuild.poe_types.StatBlock.new()
     e2e_sb.apply_deltas(t_e2e.view_of(), 1.0)
     assert e2e_sb.get(sebbuild.poe_types.STAT_INC_BLOCK) > 0.0
@@ -6766,7 +6766,7 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     let st_stun = mk_test_state_w14b(90i32)
     st_stun.class_name = "Monk"
     st_stun.disconnected_nodes = [44605i32, 11886i32]
-    let (_, t_stun, _) = aggregate_ws_tree_stats(world.monk_bundle, st_stun, 1u8)
+    let (_, t_stun, _) = aggregate_ws_tree_stats(world.monk_bundle, st_stun, 1u8, [])
     let stun_sb = sebbuild.poe_types.StatBlock.new()
     stun_sb.apply_deltas(t_stun.view_of(), 1.0)
     assert std.f64.abs(stun_sb.get(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M) - 70.0) < 1e-9
@@ -6839,7 +6839,7 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     let st_he = mk_test_state_w14b(90i32)
     st_he.class_name = "Monk"
     st_he.disconnected_nodes = [12611i32]
-    let (_, t_he, _) = aggregate_ws_tree_stats(world.monk_bundle, st_he, 1u8)
+    let (_, t_he, _) = aggregate_ws_tree_stats(world.monk_bundle, st_he, 1u8, [])
     let he_sb = sebbuild.poe_types.StatBlock.new()
     he_sb.apply_deltas(t_he.view_of(), 1.0)
     assert std.f64.abs(he_sb.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT) - 20.0) < 1e-9
@@ -6896,7 +6896,7 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     st_def_r24.class_name = "Monk"
     st_def_r24.disconnected_nodes = [19546i32, 51868i32, 33939i32, 4442i32, 51850i32, 38111i32, 48774i32, 13542i32]
     st_def_r24.asc_nodes = [44371i32]
-    let (_, t_def_r24, _) = aggregate_ws_tree_stats(world.monk_bundle, st_def_r24, 1u8)
+    let (_, t_def_r24, _) = aggregate_ws_tree_stats(world.monk_bundle, st_def_r24, 1u8, [])
     let def_r24_sb = sebbuild.poe_types.StatBlock.new()
     def_r24_sb.apply_deltas(t_def_r24.view_of(), 1.0)
     assert std.f64.abs(def_r24_sb.get(sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED) - 30.0) < 1e-9
@@ -6978,7 +6978,7 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
         },
     ]
     let hunt_bundle = WorldContext.tree_bundle_for_class(world, "Huntress")
-    let (_, t_idol, f_idol) = aggregate_ws_tree_stats(hunt_bundle, st_idol, 1u8)
+    let (_, t_idol, f_idol) = aggregate_ws_tree_stats(hunt_bundle, st_idol, 1u8, [])
     let idol_sb = sebbuild.poe_types.StatBlock.new()
     idol_sb.apply_deltas(t_idol.view_of(), 1.0)
     assert std.f64.abs(idol_sb.get(sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT) - 4.0) < 1e-9
@@ -7306,7 +7306,7 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     st_r25_nodes.asc_nodes = [36564i32, 24039i32, 46644i32, 15622i32, 16204i32]
     st_r25_nodes.disconnected_nodes = [18959i32, 48649i32, 35849i32, 4544i32, 11774i32, 56910i32]
     let witch_bundle = WorldContext.tree_bundle_for_class(world, "Witch")
-    let (_, t_r25_n, _) = aggregate_ws_tree_stats(witch_bundle, st_r25_nodes, 1u8)
+    let (_, t_r25_n, _) = aggregate_ws_tree_stats(witch_bundle, st_r25_nodes, 1u8, [])
     let n_r25_sb = sebbuild.poe_types.StatBlock.new()
     n_r25_sb.apply_deltas(t_r25_n.view_of(), 1.0)
     assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) - 99.0) < 1e-9
@@ -7520,7 +7520,7 @@ test "W30C-01: all 9 R26 poe_sim fixes and passives end-to-end" { provide { std.
     st_shk.class_name = "Shadow"
     st_shk.disconnected_nodes = [40480i32, 36479i32, 27875i32]
     let sh_bundle = WorldContext.tree_bundle_for_class(world, "Shadow")
-    let (_, t_shk, _) = aggregate_ws_tree_stats(sh_bundle, st_shk, 1u8)
+    let (_, t_shk, _) = aggregate_ws_tree_stats(sh_bundle, st_shk, 1u8, [])
     let sb_shk = sebbuild.poe_types.StatBlock.new()
     sb_shk.apply_deltas(t_shk.view_of(), 1.0)
     assert std.f64.abs(sb_shk.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC) - 40.0) < 1e-9

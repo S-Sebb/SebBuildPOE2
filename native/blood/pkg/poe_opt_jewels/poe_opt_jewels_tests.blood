@@ -1,6 +1,11 @@
 // Comprehensive tests for sebbuild.poe_opt_jewels against real PoE2 1.0 tree & timeless data.
 namespace sebbuild.poe_opt_jewels
 
+// The tree with its typed lines, as the simulator loads it.
+fn typed_tree(poe2db_dir: str, tree_path: str) -> sebbuild.poe_tree_data.RawTreeData needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(poe2db_dir, sebbuild.poe_gems.load_gem_db(poe2db_dir)?)?, tree_path)?.0
+}
+
 priv fn empty_timeline() -> sebbuild.poe_types.TimelineReport {
     sebbuild.poe_types.TimelineReport {
         dps: 1000.0,
@@ -306,7 +311,7 @@ test "TimelessSeedCache hits on repeated (socket_nid, alloc_hash) scans" { provi
 } }
 
 test "build_unique_jewel_candidates enforces Limit-1, Historic exclusion, and Solar Orb exclusion" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let td = sebbuild.poe_jewels.TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
@@ -371,7 +376,7 @@ test "build_unique_jewel_candidates enforces Limit-1, Historic exclusion, and So
 } }
 
 test "trim_weakest_connected_leaves and apply_from_nothing_allocation on real tree" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -489,7 +494,7 @@ test "trim_weakest_connected_leaves and apply_from_nothing_allocation on real tr
 } }
 
 test "compute_live_jewel_node_weights uses live callback Jacobian sensitivity" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let target_stat_id = match sebbuild.poe_types.stat_id_from_name("inc_attack") {
         .Some(id) => id,
@@ -534,7 +539,7 @@ test "compute_live_jewel_node_weights uses live callback Jacobian sensitivity" {
 } }
 
 test "optimize_jewels joint multi-socket enforces Limit-1, Historic exclusion, and reuses TimelessSeedCache" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let td = sebbuild.poe_jewels.TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
@@ -693,7 +698,7 @@ test "optimize_jewels joint multi-socket enforces Limit-1, Historic exclusion, a
 } }
 
 test "optimize_anoint sweeps anointables, deduplicates tree, and respects cannot-be-anointed & budget" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -848,7 +853,7 @@ test "W8-07: register_bit uses 128-bit mask and fails closed at >= 128" {
 }
 
 test "W8-07: joint MMKP resistance cap uses min(ws1, ws2) overcap margin" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -908,7 +913,7 @@ test "W8-07: joint MMKP resistance cap uses min(ws1, ws2) overcap margin" { prov
 } }
 
 test "W8-07: Cradle of Blood anoint filter uses mana-flask stats instead of notable name" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -1042,7 +1047,7 @@ test "W8-07: build_hotw_jewel rejects prefix, suffix, and cross-affix mod family
 }
 
 test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribute >= 100" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let td = sebbuild.poe_jewels.TimelessData.from_file("../../data/poe2db_1.0/timeless_passives_1.0.json")?
@@ -1205,7 +1210,7 @@ test "W9-08: TimeLost and GrandSpectrum JewelRecord keep mod_keys and mod_vals a
 } }
 
 test "W9-08: optimize_jewels sequential fallback enforces budget cap including placeholders" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -1585,7 +1590,7 @@ test "W20A-07: Time-Lost Emerald Evasive and of Alacrity round-trip mod_targets 
 } }
 
 test "R20 Chayula: exclude dead Ancestral Boost and Quiver anoints on dagger build" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -1675,7 +1680,7 @@ test "R20 Chayula: exclude dead Ancestral Boost and Quiver anoints on dagger bui
 } }
 
 test "R21 W25A-08: Ancestral Cry enables 5410, Kaom's Blessing alone does not" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -1726,7 +1731,7 @@ test "R21 W25A-08: Ancestral Cry enables 5410, Kaom's Blessing alone does not" {
 } }
 
 test "R21 W25A-08: Quiver anoints require an equipped Quiver, not just a Bow" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -1772,7 +1777,7 @@ test "R21 W25A-08: Quiver anoints require an equipped Quiver, not just a Bow" { 
 } }
 
 test "R21 W25A-08: Reject empty-stat and Fragment-only anoints while keeping modeled notables" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -1838,7 +1843,7 @@ test "R21 W25A-08: Reject empty-stat and Fragment-only anoints while keeping mod
 } }
 
 test "apply_from_nothing_allocation does not charge free Manifold Master Weapon Mastery" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.empty())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -2000,7 +2005,7 @@ priv fn make_weapon_state(
 }
 
 test "R23 W27A-11: Reject arrow-only Sniper (11526) on non-Bow and Martial Artistry (2113) on non-Quarterstaff" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Duelist", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Duelist")
@@ -2108,7 +2113,7 @@ test "R23 W27A-11: Reject arrow-only Sniper (11526) on non-Bow and Martial Artis
 } }
 
 test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy Charge generator" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -2216,7 +2221,7 @@ test "R23 W27A-11: Reject Frenzy-Charge-only consumer notables without a Frenzy 
 } }
 
 test "R24 Code 3 #1/#2 & MAA 1 #1: Frenzied Riposte, Resonance charge conversion, and Frenzy payoff gating" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -2391,7 +2396,7 @@ test "R24 Code 3 #1/#2 & MAA 1 #1: Frenzied Riposte, Resonance charge conversion
 } }
 
 test "R25 Code 3 #3/#4: Ferocity blocks Frenzy gen and numeric gain N charge detection" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -2584,7 +2589,7 @@ test "R25 Code 3 #3/#4: Ferocity blocks Frenzy gen and numeric gain N charge det
 } }
 
 test "R26 Code 3 #2: Resonance recognizes socketed Emergent Protection and charge augments" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -2808,7 +2813,7 @@ test "R26 Code 3 #2: Resonance recognizes socketed Emergent Protection and charg
 } }
 
 test "R27 W31A-07: exclude Invocation-only anoints (29288 Deadly Invocations) without Invocation skill" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
@@ -2900,8 +2905,7 @@ test "R27 W31A-07: exclude Invocation-only anoints (29288 Deadly Invocations) wi
         false, false, WPN_DAGGER, false, false, false, false,
     )
 
-    // 5. Verify Exposure (55817 Alchemical Oil) and Coursing Energy (50687) currently emit 0 parsed
-    // CSR stats and are already excluded by the empty-stat check.
+    // 5. Coursing Energy (50687) carries no stats and Alchemical Oil (55817) only an unread one.
     // Note: 7275 (Electrocuting Exposure) currently falls through stat_parser.blood:3058 into
     // generic STAT_INC_PHYS (372u16) at stat_parser.blood:3298 (outside poe_opt_jewels scope).
     let zero_stat_nids: [i32; 2] = [55817i32, 50687i32]
@@ -2910,7 +2914,7 @@ test "R27 W31A-07: exclude Invocation-only anoints (29288 Deadly Invocations) wi
             .Some(idx) => {
                 let sb = bundle.csr.stat_off[idx.to_u64()].to_u64()
                 let se = bundle.csr.stat_off[idx.to_u64() + 1u64].to_u64()
-                assert se <= sb
+                assert se <= sb || bundle.csr.stat_ids[sb] == sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC
             }
             .None => {}
         }
@@ -2922,7 +2926,7 @@ test "R27 W31A-07: exclude Invocation-only anoints (29288 Deadly Invocations) wi
 } }
 
 test "mana stressed anoint probes distinguish lone boss, kills, leech and passive flask" { provide { std.sys.SystemFs } {
-    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let raw = typed_tree("../../data/poe2db_1.0", "../../data/reference/tree-1.0.0.json")?
     let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger())
     let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let ctx = make_test_ctx(make_stage(.Late, .None), sebbuild.poe_types.OptimizerConfig.fast(),

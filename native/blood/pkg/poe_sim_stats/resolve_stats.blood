@@ -46,6 +46,8 @@ pub struct DefenceInputs {
     pub body_es: f64,
     pub body_es_pct: f64,
     pub focus_es_bonus: f64 = 0.0,
+    // "increased Armour, Evasion and Energy Shield from Equipped Shield" (22057, 36808).
+    pub shield_bonus: [f64; 3] = [0.0; 3],
     pub helm_es: f64,
     pub helm_es_pct: f64,
     pub spectral_ward_es: f64,
@@ -255,6 +257,7 @@ pub fn compute_defences(
             (es_base_raw * std.f64.max(0.0, 1.0 + es_inc_base + skin_es_inc) * inp.fc_def_m
                 + inp.helm_es * (inp.helm_es_pct / 100.0) * inp.fc_def_m
                 + inp.focus_es_bonus * inp.fc_def_m
+                + inp.shield_bonus[2] * inp.fc_def_m
                 + inp.body_es * (inp.body_es_pct / 100.0) * inp.fc_def_m
                 + life_extra_es
                 + mana_extra_es)
@@ -298,7 +301,7 @@ pub fn compute_defences(
         * std.f64.max(0.0, 1.0 + armour_inc + skin_ar_inc + inp.body_ar_pct / 100.0)
         * inp.fc_def_m
         * body_ar_more_m
-    let armour: f64 = std.f64.max(0.0, (non_body_ar + body_ar_scaled) * less_ar_m)
+    let armour: f64 = std.f64.max(0.0, (non_body_ar + body_ar_scaled + inp.shield_bonus[0] * inp.fc_def_m) * less_ar_m)
 
     // Immaterial (19156): assume a filled, nonzero pool for the initial snapshot.
     let ev_has_es = if max_es > 0.0 { inp.ev_while_has_es } else { 0.0 }
@@ -312,7 +315,8 @@ pub fn compute_defences(
         std.f64.max(
             0.0,
             (ev_base_raw * std.f64.max(0.0, 1.0 + inp.inc_def_frac + ev_inc + skin_ev_inc) * inp.fc_def_m
-                + inp.body_ev * (inp.body_ev_pct / 100.0) * inp.fc_def_m)
+                + inp.body_ev * (inp.body_ev_pct / 100.0) * inp.fc_def_m
+                + inp.shield_bonus[1] * inp.fc_def_m)
                 * more_ev_m
                 * less_ev_m,
         )
@@ -323,7 +327,8 @@ pub fn compute_defences(
         std.f64.max(
             0.0,
             (ev_base_raw * std.f64.max(0.0, 1.0 + inp.inc_def_frac + ev_inc_on_hit + skin_ev_inc) * inp.fc_def_m
-                + inp.body_ev * (inp.body_ev_pct / 100.0) * inp.fc_def_m)
+                + inp.body_ev * (inp.body_ev_pct / 100.0) * inp.fc_def_m
+                + inp.shield_bonus[1] * inp.fc_def_m)
                 * more_ev_m
                 * less_ev_m,
         )
@@ -1231,6 +1236,7 @@ pub fn resolve_ws_stats_full(
     let boots_local_es: f64 = 0.0
     let helm_boots_gloves_str_req: f64 = 0.0
     let shield_blk: f64 = 0.0
+    let shield_def: [f64; 3] = [0.0; 3]
     let has_shield = false
     let corrupted_count = 0i32
     let rune_count = 0i32
@@ -1368,6 +1374,7 @@ pub fn resolve_ws_stats_full(
                 focus_es = it.local.es
             } else if is_offhand_slot(it.slot) && item_is_shield(it) {
                 shield_blk = it.local.block_pct
+                shield_def = [it.local.armour, it.local.evasion, it.local.es]
                 has_shield = true
                 armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
             }
@@ -2074,6 +2081,7 @@ pub fn resolve_ws_stats_full(
     // Caged_Mammoth.txt:209-223. Re-evaluate for the current character
     // level even if the gloves were carried over from an earlier stage.
     let stone_pairs = if gs.get(sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT) > 0.0 { (lv / 2i32).to_f64() } else { 0.0 }
+    let shield_pct: f64 = ts.get(sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT) / 100.0
     let def_in = DefenceInputs {
         level: lv,
         tot_str: tot_str,
@@ -2106,6 +2114,7 @@ pub fn resolve_ws_stats_full(
         body_es: body_es,
         focus_es_bonus: focus_es * (ts.get(sebbuild.poe_types.STAT_FOCUS_ES_PCT)
             + gs.get(sebbuild.poe_types.STAT_FOCUS_ES_PCT)) / 100.0,
+        shield_bonus: [shield_def[0] * shield_pct, shield_def[1] * shield_pct, shield_def[2] * shield_pct],
         body_es_pct: ts.get(sebbuild.poe_types.STAT_BODY_ES_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_ES_PCT),
         helm_es: helm_es,
         helm_es_pct: ts.get(sebbuild.poe_types.STAT_HELM_ES_PCT) + gs.get(sebbuild.poe_types.STAT_HELM_ES_PCT),

@@ -8,7 +8,7 @@ pub struct TreeGraphBundle {
     pub csr: sebbuild.poe_types.TreeGraphCSR,
     pub root_dist: Vec<i32>,
     pub raw_id_to_idx: std.Map<i32, i32>,
-    pub asc_deltas_by_raw_id: std.Map<i32, Vec<sebbuild.poe_types.StatDelta>>,
+    pub asc_deltas_by_raw_id: std.Map<i32, Vec<PassiveStat>>,
     pub extra_root_idxs: Vec<i32>,
     pub unlock_rev_off: Vec<i32>,
     pub unlock_rev_dst: Vec<i32>,
@@ -126,7 +126,7 @@ pub fn build_tree_bundle(
     let nu = sorted_ids.len()
 
     // 3b. Pre-compile ascendancy node StatDeltas keyed by raw_id (kept separate from regular CSR)
-    let asc_deltas_by_raw_id = std.Map.with_capacity<i32, Vec<sebbuild.poe_types.StatDelta>>(700u64)
+    let asc_deltas_by_raw_id = std.Map.with_capacity<i32, Vec<PassiveStat>>(700u64)
     for ri in 0u64..raw_count {
         let nid = raw.nodes[ri].raw_id
         if nid <= 0i32 { continue }
@@ -150,9 +150,13 @@ pub fn build_tree_bundle(
             },
             raw.nodes[ri].stats.view_of(),
         )
-        let parsed = parse_node_stats(kind, eff_name, raw.nodes[ri].stats.view_of(), arch)
+        let parsed = parse_node_lines(kind, eff_name, raw.nodes[ri].stats.view_of(), arch, raw.lines)
         if parsed.deltas.len() > 0u64 {
-            asc_deltas_by_raw_id.insert(nid, parsed.deltas)
+            let stats = Vec.with_capacity<PassiveStat>(parsed.deltas.len())
+            for i in 0u64..parsed.deltas.len() {
+                stats.push(PassiveStat { id: parsed.deltas[i].id, val: parsed.deltas[i].val, gate: parsed.gates[i] })
+            }
+            asc_deltas_by_raw_id.insert(nid, stats)
         }
     }
 
@@ -169,6 +173,7 @@ pub fn build_tree_bundle(
     let stat_off = Vec.with_capacity<i32>(nu + 1u64)
     let stat_ids = Vec.with_capacity<u16>(nu * 2u64)
     let stat_vals = Vec.with_capacity<f64>(nu * 2u64)
+    let stat_gate = Vec.with_capacity<u8>(nu * 2u64)
 
     let unlock_node = Vec.new<i32>()
     let unlock_off = Vec.new<i32>()
@@ -262,7 +267,7 @@ pub fn build_tree_bundle(
                         },
                         raw.skill_overrides[ti].stats.view_of(),
                     )
-                    let parsed = parse_node_stats(kind, eff_name, raw.skill_overrides[ti].stats.view_of(), arch)
+                    let parsed = parse_node_lines(kind, eff_name, raw.skill_overrides[ti].stats.view_of(), arch, raw.lines)
                     let fl: u8 = 0u8
                     if eff_name == "Attribute" || is_ga { fl = fl | sebbuild.poe_types.NODE_FLAG_ATTR }
                     if is_not { fl = fl | sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
@@ -276,6 +281,7 @@ pub fn build_tree_bundle(
                         stat_ids.push(d.id)
                         stat_vals.push(d.val)
                     }
+                    for g in parsed.gates { stat_gate.push(g) }
                 } else {
                     let eff_name = raw.nodes[ti].name.clone()
                     let is_not = raw.nodes[ti].is_notable
@@ -297,7 +303,7 @@ pub fn build_tree_bundle(
                         },
                         raw.nodes[ti].stats.view_of(),
                     )
-                    let parsed = parse_node_stats(kind, eff_name, raw.nodes[ti].stats.view_of(), arch)
+                    let parsed = parse_node_lines(kind, eff_name, raw.nodes[ti].stats.view_of(), arch, raw.lines)
                     let fl: u8 = 0u8
                     if eff_name == "Attribute" || is_ga { fl = fl | sebbuild.poe_types.NODE_FLAG_ATTR }
                     if is_not { fl = fl | sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
@@ -311,6 +317,7 @@ pub fn build_tree_bundle(
                         stat_ids.push(d.id)
                         stat_vals.push(d.val)
                     }
+                    for g in parsed.gates { stat_gate.push(g) }
                 }
             }
             .None => {
@@ -334,7 +341,7 @@ pub fn build_tree_bundle(
                     },
                     raw.nodes[ri].stats.view_of(),
                 )
-                let parsed = parse_node_stats(kind, eff_name, raw.nodes[ri].stats.view_of(), arch)
+                let parsed = parse_node_lines(kind, eff_name, raw.nodes[ri].stats.view_of(), arch, raw.lines)
                 let fl: u8 = 0u8
                 if eff_name == "Attribute" || is_ga { fl = fl | sebbuild.poe_types.NODE_FLAG_ATTR }
                 if is_not { fl = fl | sebbuild.poe_types.NODE_FLAG_NOTABLE | sebbuild.poe_types.NODE_FLAG_IMPORTANT }
@@ -348,6 +355,7 @@ pub fn build_tree_bundle(
                     stat_ids.push(d.id)
                     stat_vals.push(d.val)
                 }
+                for g in parsed.gates { stat_gate.push(g) }
             }
         }
     }
@@ -453,6 +461,7 @@ pub fn build_tree_bundle(
         stat_off,
         stat_ids,
         stat_vals,
+        stat_gate,
         names,
     }
 

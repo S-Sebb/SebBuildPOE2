@@ -11,4 +11,8 @@ Package {
         Dep { name: "sebbuild.poe_validators" },
         Dep { name: "sebbuild.poe_jewels" },
     ]
+    test_deps: [
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] },
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] },
+    ]
 }

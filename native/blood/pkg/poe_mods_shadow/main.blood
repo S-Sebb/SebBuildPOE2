@@ -22,7 +22,7 @@ fn coverage(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } 
         let proven = mods.len() > 0u64
         let left = ""
         for x in mods { if !k.catalog.proven(x.stat) { proven = false; left = k.catalog.left[x.stat.to_u64()].clone() } }
-        rows.push("${l.kind}\t${l.owner}\t${l.class}\t$m\t$proven\t${names_of(k.catalog, mods.view_of())}\t$left\t${l.text}\t${if mods.len() > 0u64 { describe(k, mods[0].scope) } else { "" }}\t${key_names(today(l).0)}\t${typed_keys(k.catalog, mods.view_of())}")
+        rows.push("${l.kind}\t${l.owner}\t${l.class}\t$m\t$proven\t${names_of(k.catalog, mods.view_of())}\t$left\t${l.text}\t${if mods.len() > 0u64 { describe(k, mods[0].scope) } else { "" }}\t${key_names(today(k, l, []).0)}\t${typed_keys(k.catalog, mods.view_of())}")
     }
     std.sys.write_text(std.path.join(out, "coverage.tsv"), std.text.join(rows, "\n"))?
     let con: Vec<str> = ["owner\twhat\tloaded\tdata"]
@@ -36,11 +36,12 @@ fn coverage(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } 
 
 // What the live parsers turn a line into: character-wide deltas, and whether any
 // part was local to the item.
-fn today(l: Line) -> (Vec<sebbuild.poe_types.StatDelta>, bool) {
+fn today(k: Corpus, l: Line, open: [bool]) -> (Vec<sebbuild.poe_types.StatDelta>, bool) {
     if l.kind == "passive" {
         let one: Vec<str> = [l.text.clone()]
-        let p = sebbuild.poe_tree_data.parse_node_stats(.Notable, l.owner[l.owner.find(" ") ?? 0u64..l.owner.len()].trim(), one.view_of(), sebbuild.poe_tree_data.ArchetypeMask.all())
-        return (p.deltas.clone(), false)
+        let p = sebbuild.poe_tree_data.parse_node_lines(.Notable, l.owner[l.owner.find(" ") ?? 0u64..l.owner.len()].trim(), one.view_of(), sebbuild.poe_tree_data.ArchetypeMask.all(), k.tree.lines)
+        let kept = [p.deltas[i] for i in 0u64..p.deltas.len() if sebbuild.poe_tree_data.gate_open(open, p.gates[i])]
+        return (kept, false)
     }
     let out: Vec<sebbuild.poe_types.StatDelta> = []
     let local = false
@@ -74,7 +75,7 @@ fn compare(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
             if !k.catalog.proven(x.stat) { proven = false; left = k.catalog.left[x.stat.to_u64()].clone() }
             if x.local { typed_local = true }
         }
-        let (ops, was_local) = today(l)
+        let (ops, was_local) = today(k, l, [])
         let keys = std.text.join(["${sebbuild.poe_types.stat_name_from_id(d.id)}=${d.val}" for d in ops], " ")
         let tail = "$keys\t${names_of(k.catalog, mods.view_of())}"
         let n = seen.lookup(key) ?? 1u64
@@ -82,7 +83,7 @@ fn compare(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
         if proven && was_local != typed_local { rows.push("$head\t-\tlocal\t$was_local\t$typed_local\t$tail\t\t$left\t$n\t${l.text}") }
         for ci in 0u64..cases.len() {
             let c = cases[ci]
-            let a = credit_today(c, ops.view_of())
+            let a = credit_today(c, today(k, l, c.open.view_of()).0.view_of())
             let b = credit_typed(c, k.catalog, mods.view_of())
             let vs = std.text.join(["${c.judged.verdict[x.scope.to_u64()]}" for x in mods], " ")
             if differs(a.dps, b.dps) { rows.push("$head\t${c.name}\tdps\t${a.dps}\t${b.dps}\t$tail\t$vs\t$left\t$n\t${l.text}") }

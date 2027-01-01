@@ -240,6 +240,24 @@ fn character_rows() -> Vec<StatRow> {
     ]
 }
 
+// Seen on passives. The simulator limits each key to the weapon, skill or item named.
+fn passive_rows() -> Vec<StatRow> {
+    [
+        glob("dagger_damage_+%", sebbuild.poe_types.STAT_INC_DAGGER), glob("sword_damage_+%", sebbuild.poe_types.STAT_INC_SWORD),
+        glob("damage_+%_with_two_handed_weapons", sebbuild.poe_types.STAT_INC_2H), glob("damage_+%_with_two_handed_melee_weapons", sebbuild.poe_types.STAT_INC_2H_MELEE),
+        glob("attack_area_of_effect_+%_while_wielding_quarterstaff", sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC),
+        glob("two_handed_melee_area_of_effect_+%", sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC),
+        glob("slam_skill_area_of_effect_+%", sebbuild.poe_types.STAT_SLAM_AOE_INC), glob("warcry_skill_area_of_effect_+%", sebbuild.poe_types.STAT_WARCRY_AOE_INC),
+        glob("area_of_effect_+%_with_herald_skills", sebbuild.poe_types.STAT_HERALD_AOE_INC),
+        scaled("additional_critical_strike_chance_permyriad_with_herald_skills", sebbuild.poe_types.STAT_HERALD_CRIT_CHANCE, 0.01),
+        glob("attack_and_cast_speed_+%_with_lightning_skills", sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC),
+        glob("skill_speed_+%_with_channelling_skills", sebbuild.poe_types.STAT_CHANNELLING_SKILL_SPEED),
+        glob("base_mana_cost_efficiency_+%_of_mark_skills", sebbuild.poe_types.STAT_MARK_MANA_COST_EFF),
+        glob("energy_shield_from_helmet_+%", sebbuild.poe_types.STAT_HELM_ES_PCT),
+        glob("shield_armour_evasion_energy_shield_+%", sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT),
+    ]
+}
+
 @derive(Copy, Eq)
 pub struct LineOp {
     pub slot: i8,      // which shown number, or -1 for a fixed value in `add`
@@ -299,7 +317,7 @@ fn always_ops(c: Catalog, w: u64) -> Vec<LineOp> {
 fn rows_by_stat(d: Descriptions, mut unknown: Vec<str>) -> Vec<Vec<StatRow>> {
     let out: Vec<Vec<StatRow>> = []
     for _ in 0u64..d.stat_names.len() { out.push([]) }
-    for rows in [local_rows(), skill_rows(), state_rows(), character_rows()] {
+    for rows in [local_rows(), skill_rows(), state_rows(), character_rows(), passive_rows()] {
         for r in rows {
             if d.stat_ids.lookup(r.name) is .Some(id) { out[id.to_u64()].push(r.clone()) } else { unknown.push(r.name.clone()) }
         }

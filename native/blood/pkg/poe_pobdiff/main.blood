@@ -197,6 +197,19 @@ fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.
         write_side(mut w, "ws1", probed[0u64], sim.spirit_total_ws1, sim.spirit_reserved_ws1, sim.sim_ehp_ws1)
         write_side(mut w, "ws2", probed[1u64], sim.spirit_total_ws2, sim.spirit_reserved_ws2, sim.sim_ehp_ws2)
 
+        if v.kind == "base" {
+            // Every stat behind the numbers, to trace a change to its cause.
+            for i in 0u64..2u64 {
+                w.key("stats_ws${i + 1u64}")
+                w.begin_object()
+                for k in 0u64..probed[i].stats.stats.vals.len() {
+                    let x = probed[i].stats.stats.vals[k]
+                    if x != 0.0 { num(mut w, "$k ${sebbuild.poe_types.stat_name_from_id(k.to_u16())}", x) }
+                }
+                w.end_object()
+            }
+        }
+
         let res = sebbuild.poe_types.UnifiedBuildResults {
             schema_version: loaded.results.schema_version.clone(), build_id: loaded.results.build_id.clone(),
             display_name: loaded.results.display_name.clone(), class_name: loaded.results.class_name.clone(),

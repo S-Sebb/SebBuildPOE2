@@ -1,6 +1,13 @@
 // Zero-alloc sparse CSR passive stat aggregation & O(nnz) incremental swap updates.
 namespace sebbuild.poe_tree_data
 
+// Whether a stat counts for a loadout whose open gates are `open`. An empty list
+// asks what a passive could give, which is what the tree search ranks by.
+pub fn gate_open(open: [bool], gate: u8) -> bool {
+    let g = gate.to_u64()
+    g == 0u64 || open.is_empty() || (g < open.len() && open[g])
+}
+
 // Add or subtract a single node's pre-compiled sparse StatDelta CSR slice into `out`.
 pub fn apply_node_delta(
     csr: sebbuild.poe_types.TreeGraphCSR,
@@ -8,6 +15,7 @@ pub fn apply_node_delta(
     sign: f64,
     small_mult: f64,
     anoint_idx: i32,
+    open: [bool],
     mut out: sebbuild.poe_types.StatBlock,
 ) {
     if idx < 0i32 || idx >= csr.n { return }
@@ -21,6 +29,7 @@ pub fn apply_node_delta(
     let cap = out.vals.len()
     for p in s0..s1 {
         let sid = csr.stat_ids[p].to_u64()
+        if p < csr.stat_gate.len() && !gate_open(open, csr.stat_gate[p]) { continue }
         if sid < cap {
             out.vals[sid] = out.vals[sid] + csr.stat_vals[p] * scale
         }
@@ -37,6 +46,17 @@ pub fn aggregate_tree_stats(
     anoint_idx: i32,
     mut out: sebbuild.poe_types.StatBlock,
 ) {
+    aggregate_open_tree_stats(csr, alloc_idxs, small_mult, anoint_idx, [], mut out)
+}
+
+pub fn aggregate_open_tree_stats(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    alloc_idxs: [i32],
+    small_mult: f64,
+    anoint_idx: i32,
+    open: [bool],
+    mut out: sebbuild.poe_types.StatBlock,
+) {
     let seen = sebbuild.poe_types.BitSet88.empty()
     let n_alloc = alloc_idxs.len()
     for i in 0u64..n_alloc {
@@ -45,14 +65,14 @@ pub fn aggregate_tree_stats(
             let ui = idx.to_u64()
             if !seen.has(ui) {
                 seen.set(ui)
-                apply_node_delta(csr, idx, 1.0, small_mult, anoint_idx, mut out)
+                apply_node_delta(csr, idx, 1.0, small_mult, anoint_idx, open, mut out)
             }
         }
     }
     if anoint_idx >= 0i32 && anoint_idx < csr.n {
         let ua = anoint_idx.to_u64()
         if !seen.has(ua) {
-            apply_node_delta(csr, anoint_idx, 1.0, small_mult, anoint_idx, mut out)
+            apply_node_delta(csr, anoint_idx, 1.0, small_mult, anoint_idx, open, mut out)
         }
     }
 }
@@ -64,6 +84,15 @@ pub fn aggregate_asc_node_stats(
     raw_ids: [i32],
     mut out: sebbuild.poe_types.StatBlock,
 ) {
+    aggregate_open_asc_stats(bundle, raw_ids, [], mut out)
+}
+
+pub fn aggregate_open_asc_stats(
+    bundle: TreeGraphBundle,
+    raw_ids: [i32],
+    open: [bool],
+    mut out: sebbuild.poe_types.StatBlock,
+) {
     let seen = std.Map.with_capacity<i32, bool>(raw_ids.len() + 8u64)
     let cap = out.vals.len()
     for rid in raw_ids {
@@ -73,7 +102,7 @@ pub fn aggregate_asc_node_stats(
             .Some(deltas) => {
                 for d in deltas {
                     let sid = d.id.to_u64()
-                    if sid < cap {
+                    if sid < cap && gate_open(open, d.gate) {
                         out.vals[sid] = out.vals[sid] + d.val
                     }
                 }
@@ -95,11 +124,11 @@ pub fn apply_swap_delta(
 ) {
     let nr = remove_idxs.len()
     for i in 0u64..nr {
-        apply_node_delta(csr, remove_idxs[i], -1.0, small_mult, anoint_idx, mut out)
+        apply_node_delta(csr, remove_idxs[i], -1.0, small_mult, anoint_idx, [], mut out)
     }
     let na = add_idxs.len()
     for i in 0u64..na {
-        apply_node_delta(csr, add_idxs[i], 1.0, small_mult, anoint_idx, mut out)
+        apply_node_delta(csr, add_idxs[i], 1.0, small_mult, anoint_idx, [], mut out)
     }
 }
 

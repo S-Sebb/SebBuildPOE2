@@ -2324,6 +2324,17 @@ priv fn is_invocation_only_notable(raw_id: i32) -> bool {
     raw_id == 29288i32 || raw_id == 24491i32 || raw_id == 338i32
 }
 
+// Passives carry these, and nothing in the simulator reads them
+// (line_outcomes_1.0.json, unread_passive_stats). Alone they are a wasted anoint.
+const UNREAD_STATS: [u16; 17] = [
+    sebbuild.poe_types.STAT_COMPANION_INC_LIFE, sebbuild.poe_types.STAT_MINION_INC_LIFE, sebbuild.poe_types.STAT_SPELL_AOE_INC,
+    sebbuild.poe_types.STAT_MINION_ALL_ELE_RES, sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC, sebbuild.poe_types.STAT_MINION_INC_DMG,
+    sebbuild.poe_types.STAT_FASTER_DEBUFF_EXPIRY_PCT, sebbuild.poe_types.STAT_MINION_CHAOS_RES, sebbuild.poe_types.STAT_AURA_MAG_INC,
+    sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC, sebbuild.poe_types.STAT_IGNITE_FASTER_PCT,
+    sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT, sebbuild.poe_types.STAT_PIN_BUILDUP_INC, sebbuild.poe_types.STAT_POISON_MAG_INC,
+    sebbuild.poe_types.STAT_CULLING_STRIKE_THRESHOLD_INC, sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES,
+]
+
 priv fn is_dead_anoint_stat_for_loadout_with_payoff(
     sid: u16,
     has_attack_anc_boost: bool,
@@ -2332,6 +2343,7 @@ priv fn is_dead_anoint_stat_for_loadout_with_payoff(
     has_frenzy_gen: bool,
     has_frenzy_payoff: bool,
 ) -> bool {
+    for u in UNREAD_STATS { if u == sid { return true } }
     if !has_attack_anc_boost && sid == sebbuild.poe_types.STAT_ANCESTRAL_BOOST_AOE_PCT {
         return true
     }
