@@ -13197,10 +13197,17 @@ priv fn evaluate_hydrated_windows(
     let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
     let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws1_stats, def_lv, false, ex1_bare)
     let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws2_stats, def_lv, true, ex2_bare)
-    let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws1_stats, def_lv, false, ex1_bare, false)
-    let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(ws2_stats, def_lv, true, ex2_bare, false)
-    let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws1_stats, def_lv, false, ex1_cbt)
-    let cbt_ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(ws2_stats, def_lv, true, ex2_cbt)
+    // A constant Life drain holds the pool below its maximum even when leech keeps up.
+    // Survive hits with the Life the replays were actually left with.
+    let least_life = std.f64.clamp(std.f64.min(boss_tl.min_life_pct, std.f64.min(clear_tl.min_life_pct, exp_tl.min_life_pct)) / 100.0, 0.0, 1.0)
+    let hurt_ws1 = ws1_stats
+    let hurt_ws2 = ws2_stats
+    if ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws1.max_life = ws1_stats.max_life * least_life }
+    if ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws2.max_life = ws2_stats.max_life * least_life }
+    let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false)
+    let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false)
+    let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt)
+    let cbt_ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws2, def_lv, true, ex2_cbt)
     let ehp_min: f64 = std.f64.min(ehp_ws1, ehp_ws2)
     let def_min = if ehp_ws1 <= ehp_ws2 { def_ws1 } else { def_ws2 }
 
