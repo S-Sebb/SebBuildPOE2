@@ -4256,6 +4256,7 @@ pub struct TimelineRunFlags {
     pub engage_cd_s: f64 = 0.0,
     pub engage_extra_fc_pct: f64 = 0.0,
     pub parried_extra_s: f64 = 0.0,
+    pub blink_cd_s: f64 = 0.0,
     pub has_rending_dash: bool = false,
     pub rd_gem_lv: i32 = 20i32,
     pub rd_cd_s: f64 = 4.1,
@@ -5265,6 +5266,12 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_stationary_req = sup_stationary_req
             rf.engage_extra_fc_pct = sup_extra_fc_pct
             rf.parried_extra_s = gt_extra_s
+        } else if sn == "blink" {
+            // Blink.txt:20-31,162-166; GGPK act_int.lua:1304-1357.
+            // Each pair of levels shares a cooldown, starting at Lv2.
+            let base = (45i32 - std.num.clamp(eff_lv, 1i32, 40i32) / 2i32).to_f64() / 10.0
+            let q = if rf.gemling_alt_quality { 0.0 } else { eff_q * 0.005 }
+            rf.blink_cd_s = (base + sup_added_cooldown_s) / std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr)
         } else if sn == "rending dash" {
             // Priority-1 `Rending_Dash.txt:230-535`: exact datamined cooldown, mana, and AD% rows.
             rf.has_rending_dash = true
@@ -5272,7 +5279,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.ailith
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.vruun
             rf.rd_gem_lv = eff_lv
-            rf.rd_cd_s = rending_dash_cd_s(eff_lv) / util_cdr_rate
+            // Rending_Dash.txt:156,164-172,550-556 and GGPK act_str.lua:26719-26724.
+            let q = if rf.gemling_alt_quality { eff_q * 0.015 } else { 0.0 }
+            rf.rd_cd_s = (rending_dash_cd_s(eff_lv) + sup_added_cooldown_s) / std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr)
             // supports_1.0.1.json:17065–66, Ferocity forbids charge generation.
             rf.rd_blocks_frenzy = use_supports.frenzy_more_speed > 0.0
             rf.rd_extra_fc_pct = sup_extra_fc_pct
@@ -12512,6 +12521,16 @@ pub fn evaluate_pack_replay(
     let move_speed: f64 = std.f64.min(ws1_stats.move_speed_pct, ws2_stats.move_speed_pct)
     let iir: f64 = std.f64.max(ws1_stats.item_rarity_pct, ws2_stats.item_rarity_pct)
     let fun_ex = sebbuild.poe_sim_defense.FunEvalExtras.default()
+    // G-FUN-03..05: do not assign an invented cooldown or 9m reach to
+    // every utility tagged Travel. Only Rending Dash proves both here.
+    let travel_ws = match find_primary_skill(state, "clear", state.primary_clear_skill) {
+        .Some(sk) => active_ws_for_skill(sk, 1u8),
+        .None => 1u8,
+    }
+    let travel = if travel_ws == 2u8 { tl_flags_ws2 } else if travel_ws == 3u8 { tl_flags_ws3 } else { tl_flags_ws1 }
+    fun_ex.blink_cd_s_override = travel.blink_cd_s
+    fun_ex.fast_travel_cd_s_override = if travel.has_rending_dash { travel.rd_cd_s } else { 0.0 }
+    fun_ex.fast_travel_dist_m_override = if travel.has_rending_dash { 9.0 } else { 0.0 }
     let pers_m: u64 = 0u64
     let her_m: u64 = 0u64
     let trav_m: u64 = 0u64

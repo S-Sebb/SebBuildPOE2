@@ -201,7 +201,6 @@ pub fn evaluate_fun_detailed_with(
     let has_blink: bool = (activated_mask & FUN_FLAG_HAS_BLINK) != 0u64
     let has_tp_atk: bool = (activated_mask & FUN_FLAG_HAS_TELEPORT_ATK) != 0u64
     let has_fast_travel: bool = (activated_mask & FUN_FLAG_HAS_FAST_TRAVEL) != 0u64
-    let fast_travel_is_quick: bool = false
     let has_screen_chain: bool = (activated_mask & FUN_FLAG_SCREEN_CLEAR_CHAIN) != 0u64
     let herald_verified: bool = (activated_mask & (FUN_VIS_HERALD | FUN_AUTO_HERALD)) != 0u64
 
@@ -240,9 +239,6 @@ pub fn evaluate_fun_detailed_with(
         }
         if is_trav && eq.name != "Blink" {
             has_fast_travel = true
-            if eq.name == "Shroud" || eq.name == "Whirling Blades" || eq.name == "Engage" {
-                fast_travel_is_quick = true
-            }
         }
     }
     if ws1_btns < 1i32 { ws1_btns = 1i32 }
@@ -279,27 +275,11 @@ pub fn evaluate_fun_detailed_with(
         2.5
     }
 
-    let blink_cd: f64 = if ex.blink_cd_s_override >= 0.0 {
-        ex.blink_cd_s_override
-    } else if has_blink {
-        2.8
-    } else {
-        99.0
-    }
-    let fast_travel_cd: f64 = if ex.fast_travel_cd_s_override >= 0.0 {
-        ex.fast_travel_cd_s_override
-    } else if has_fast_travel {
-        if fast_travel_is_quick { 2.0 } else { 3.8 }
-    } else {
-        99.0
-    }
-    let fast_travel_dist: f64 = if ex.fast_travel_dist_m_override >= 0.0 {
-        ex.fast_travel_dist_m_override
-    } else if has_fast_travel {
-        9.0
-    } else {
-        0.0
-    }
+    let blink_cd = ex.blink_cd_s_override
+    let fast_travel_cd = ex.fast_travel_cd_s_override
+    let fast_travel_dist = ex.fast_travel_dist_m_override
+    let blink_ready = has_blink && blink_cd.is_finite() && blink_cd > 0.0
+    let fast_ready = has_fast_travel && fast_travel_cd > 0.0 && fast_travel_cd <= 4.2 && fast_travel_dist >= 8.0
 
     let is_camp: bool = state.char_lv < 65i32
     let ehp_ref: f64 = if ex.ehp_ref_override > 0.0 {
@@ -333,9 +313,9 @@ pub fn evaluate_fun_detailed_with(
         && ws1_btns <= 2i32
         && (ws2_btns <= 4i32 || (ws2_btns <= 5i32 && auto_utility_comfort))
         && move_speed_pct >= 15.0
-    let crit_g: bool = (has_blink && blink_cd <= 3.00)
-        || (has_blink && blink_cd <= 3.60 && move_speed_pct >= 25.0)
-        || (has_fast_travel && fast_travel_cd <= 4.2 && fast_travel_dist >= 8.0 && move_speed_pct >= 20.0)
+    let crit_g: bool = (blink_ready && blink_cd <= 3.00)
+        || (blink_ready && blink_cd <= 3.60 && move_speed_pct >= 25.0)
+        || (fast_ready && move_speed_pct >= 20.0)
         || (has_tp_atk && move_speed_pct >= 25.0)
         || (move_speed_pct >= 45.0)
 
@@ -348,12 +328,12 @@ pub fn evaluate_fun_detailed_with(
         + (if crit_g { 1i32 } else { 0i32 })
 
     // Mobility & Blink
-    let blink_pts: f64 = if has_blink {
+    let blink_pts: f64 = if blink_ready {
         12.0 * std.f64.min(1.0, std.f64.exp(0.70 * std.f64.ln(1.6 / std.f64.max(1.0, blink_cd))))
     } else {
         0.0
     }
-    let fast_travel_pts: f64 = if has_fast_travel && fast_travel_dist >= 8.0 && fast_travel_cd <= 4.2 {
+    let fast_travel_pts: f64 = if fast_ready {
         std.f64.min(12.0, 6.0 * std.f64.min(1.5, fast_travel_dist / 8.0) * std.f64.min(1.5, 4.2 / std.f64.max(1.5, fast_travel_cd)))
     } else {
         0.0
@@ -364,7 +344,8 @@ pub fn evaluate_fun_detailed_with(
     } else {
         -20.0 * std.f64.abs(move_speed_pct) / 30.0
     }
-    let travel_combo: f64 = std.f64.max(blink_pts, fast_travel_pts)
+    let travel_combo = std.f64.max(blink_pts, fast_travel_pts)
+        + (if blink_ready && blink_cd <= 1.80 { 0.25 * std.f64.min(blink_pts, fast_travel_pts) } else { 0.0 })
     let mobility_blink: f64 = travel_combo + tp_pts + ms_pts
 
     // Clear feel

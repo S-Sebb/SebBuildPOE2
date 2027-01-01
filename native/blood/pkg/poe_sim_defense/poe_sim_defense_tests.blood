@@ -341,11 +341,12 @@ test "fun and flashy evaluation respects bitmask gating and 7-criterion gate" {
         effective_pool: 4000.0,
     }
     let (score_bare, met_bare) = evaluate_fun_and_flashy(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, 0u64)
-    let rich_mask: u64 = FUN_VIS_HERALD | FUN_VIS_VOLATILE_SHADES | FUN_AUTO_HERALD | FUN_AUTO_VOLATILE_SHADES | FUN_OTHER_HEADHUNTER
+    let rich_mask: u64 = FUN_FLAG_HAS_TELEPORT_ATK | FUN_VIS_HERALD | FUN_VIS_VOLATILE_SHADES | FUN_AUTO_HERALD | FUN_AUTO_VOLATILE_SHADES | FUN_OTHER_HEADHUNTER
     let (score_rich, met_rich) = evaluate_fun_and_flashy(st, boss_tl, clear_tl, exp_tl, def_min, 30.0, rich_mask)
     assert score_rich > score_bare
     assert met_rich > met_bare
     assert met_rich >= 6i32
+    assert met_bare < 5i32
 }
 
 test "stage objective matches exact 35/30/35 unified weights and penalties" {
@@ -649,6 +650,24 @@ test "fun_eval excludes persistent herald triggered skills and accepts real trav
     assert !bd_slow.criteria.d_attack_mobility
     assert !bd_slow.criteria.g_travel_speed
     assert bd_good.total > bd_slow.total
+    let pair = fex_good.clone()
+    pair.fast_travel_dist_m_override = 8.0
+    let travel = FUN_FLAG_HAS_FAST_TRAVEL
+    pair.blink_cd_s_override = 0.0
+    pair.fast_travel_cd_s_override = 0.0
+    let zero = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 20.0, travel, pair)
+    assert !zero.criteria.g_travel_speed
+    pair.fast_travel_cd_s_override = 4.2
+    let dash = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 20.0, travel, pair)
+    assert dash.criteria.g_travel_speed
+    assert std.f64.abs(dash.mobility_blink - zero.mobility_blink - 6.0) < 1e-6
+    for cd in [1.80f64, 1.8001] {
+        pair.blink_cd_s_override = cd
+        let both = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 20.0, travel, pair)
+        let blink = evaluate_fun_detailed_with(st, boss_tl, clear_tl, exp_tl, def_min, 20.0, 0u64, pair)
+        let bonus = if cd <= 1.80 { 1.5 } else { 0.0 }
+        assert std.f64.abs(both.mobility_blink - blink.mobility_blink - bonus) < 1e-6
+    }
 
     // Without persistent_mask, CustomAura counts as 2nd active button => lower clear_btn_pts (10 vs 14).
     let fex_unmasked = FunEvalExtras {

@@ -3501,11 +3501,16 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
         name: "Sniper's Mark", gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
         enabled: true, weapon_sets_mask: 1u8, role: "mark",
     })
+    st_cdr.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Blink", gem_lv: 20i32, quality: 20i32, enabled: true, weapon_sets_mask: 3u8, role: "travel",
+    })
     let ws_cdr0 = ws0.clone()
     let ws_cdr1 = ws0.clone()
     ws_cdr1.stats.set(sebbuild.poe_types.STAT_CDR_INC, 100.0)
     let rf_cdr0 = scan_timeline_run_flags_for_ws(world, st_cdr, stage, 1u8, ws_cdr0, std.Map.new<str, i32>())
     let rf_cdr1 = scan_timeline_run_flags_for_ws(world, st_cdr, stage, 1u8, ws_cdr1, std.Map.new<str, i32>())
+    assert std.f64.abs(rf_cdr0.blink_cd_s - 3.5 / 1.1) < 1e-6
+    assert std.f64.abs(rf_cdr1.blink_cd_s - 3.5 / 2.1) < 1e-6
     assert std.f64.abs(rf_cdr0.rd_cd_s - 4.3) < 1e-6
     assert std.f64.abs(rf_cdr1.rd_cd_s - 2.15) < 1e-6
     assert std.f64.abs(rf_cdr0.smark_cd_s - 6.0) < 1e-6
