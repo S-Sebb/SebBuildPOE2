@@ -76,17 +76,20 @@ jobs:
                   [$bid, .stage_num, .legality_errors]] | sort) == ([
               ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div"]],
-              ["chayula_dagger", 9, ["slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"]],
-              ["chayula_dagger", 10, ["Pack sustain failed on expedition_wave Lv82 (break_on_use): 38 kills, 3.8205872314786524 primary hits/s, 0 Engage uses, 0 OOM, 45.658658531475126% minimum mana, life=true, ES/ward=true"]],
+              ["chayula_dagger", 9, ["Boss timeline has 330 OOM events", "Clear timeline has 32 OOM events", "Expedition timeline has 53 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"]],
+              ["chayula_dagger", 10, ["Boss timeline has 151 OOM events", "Clear timeline has 47 OOM events", "Expedition timeline has 77 OOM events"]],
               ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
               ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
-              ["maa_sword", 8, ["total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
-              ["maa_sword", 9, ["slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
-              ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 14 OOM events", "Primary boss skill Worldcutter is not allowed in stage 10"]]
+              ["maa_sword", 5, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain"]],
+              ["maa_sword", 6, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain"]],
+              ["maa_sword", 7, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain"]],
+              ["maa_sword", 8, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain", "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
+              ["maa_sword", 9, ["Boss timeline has 16 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
+              ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 69 OOM events", "Primary boss skill Worldcutter is not allowed in stage 10"]]
             ] | sort)
-            and ([.builds[] | .build_id as $bid | .stages[] |
+            and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  .objective] == [0,0,0])
+                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,7.296944314634263],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
@@ -103,13 +106,17 @@ jobs:
                elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
                      ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
+              (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",37]]
+               elif $first == 9 then [["Late",32],["Chase",47]]
+               else [["Act 4",5],["Act 5",8],["Act 6",32],["Early",3],["Mid",2],["Late",32],["Chase",47]] end) as $casts |
+              (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
               (if $maa then 94 else 76 end) as $respec |
               (if $maa then 6 elif $first == 9 then 3 else 5 end) as $offline_critical |
               (.stages_audited == ($stages | length))
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
-              and (.severity_counts.HIGH == (3 * ($stages | length) + (if $maa then 2 else 0 end)))
+              and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
-              and (.pillar_counts["3"] == (if $maa then 3 else 1 end))
+              and (.pillar_counts["3"] == (1 + $p3_high))
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3) |
                     [.stage,.code,.message]] == [["Late","RESPEC_CAP_EXCEEDED","Transition Mid -> Late uses \($respec) respec points (limit 10)"]])
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
@@ -119,7 +126,9 @@ jobs:
               and ([.findings[] | select(.severity == "HIGH" and .code == "STALE_SIM_DPS" and .pillar == 1) |
                     [.stage, (.message | split(" ")[0])]] | sort) ==
                   ([$stages[] | .stage_name as $stage | ("Boss","Clear","Expedition") | [$stage, .]] | sort)
-              and ([.findings[] | select(.severity == "HIGH" and .code != "STALE_SIM_DPS") | [.stage,.code]] ==
+              and ([.findings[] | select(.severity == "HIGH" and .pillar == 3 and .code == "FAILED_CASTS") |
+                    [.stage,.message]] | sort) == ([$casts[] | [.[0], "Clear timeline suffered \(.[1]) OOM/failed cast event(s)"]] | sort)
+              and ([.findings[] | select(.severity == "HIGH" and .code != "STALE_SIM_DPS" and .code != "FAILED_CASTS") | [.stage,.code]] ==
                    (if $maa then [["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
             ' > /dev/null
           }
