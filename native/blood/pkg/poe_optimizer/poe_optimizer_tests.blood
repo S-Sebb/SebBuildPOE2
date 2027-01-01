@@ -1949,7 +1949,7 @@ test "W19B-04: support certification tests additions on enabled 0-support skill 
         let base_res = eval_state(world, spec, act6, st)
         let t0 = std.time.Timer.start()
         let (_out_st, _out_res, _done, _evals, checked) = run_full_support_swap_sweep(
-            world, spec, act6, t0, 10000u64, 1i32, st, base_res,
+            world, spec, act6, t0, 10000u64, 1i32, 1u64, st, base_res,
         )
         assert checked > 0i32
     }
@@ -2266,14 +2266,14 @@ test "W20B-04: Phase 7 reserves and Two-Tier sweep complete cleanly on passive a
         )
         assert fs_ev > 0u64
         let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
-            world, spec, late, t0, 45000u64, 1i32, fs_st, fs_res,
+            world, spec, late, t0, 45000u64, 1i32, 1u64, fs_st, fs_res,
         )
         // If support sweep found a move (e.g. beyond Tier 1 cap), verify one more pass certifies cleanly.
         let sw_cert = if sw_done {
             true
         } else {
             let (_s2_st, _s2_res, s2_done, _s2_ev, _s2_chk) = run_full_support_swap_sweep(
-                world, spec, late, t0, 60000u64, 1i32, sw_st, sw_res,
+                world, spec, late, t0, 60000u64, 1i32, 1u64, sw_st, sw_res,
             )
             s2_done
         }
@@ -2605,13 +2605,13 @@ test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly
         )
         assert pw_done
         let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
-            world, spec, late, t0, 45000u64, 1i32, pw_st, pw_res,
+            world, spec, late, t0, 45000u64, 1i32, 1u64, pw_st, pw_res,
         )
         let (sw_final_st, sw_final_res, sw_cert) = if sw_done {
             (sw_st, sw_res, true)
         } else {
             let (s2_st, s2_res, s2_done, _s2_ev, _s2_chk) = run_full_support_swap_sweep(
-                world, spec, late, t0, 60000u64, 1i32, sw_st, sw_res,
+                world, spec, late, t0, 60000u64, 1i32, 1u64, sw_st, sw_res,
             )
             (s2_st, s2_res, s2_done)
         }
@@ -2866,13 +2866,13 @@ test "W22B-04: canonicalize oscillation guard and discrete-before-sweeps Phase 7
         )
         assert pw_done
         let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
-            world, tiny_spec, tiny_stage, t0, 60000u64, 1i32, pw_st, pw_res,
+            world, tiny_spec, tiny_stage, t0, 60000u64, 1i32, 4u64, pw_st, pw_res,
         )
         let sw_cert = if sw_done {
             true
         } else {
             let (_s2, _r2, s2_done, _e2, _k2) = run_full_support_swap_sweep(
-                world, tiny_spec, tiny_stage, t0, 75000u64, 1i32, sw_st, sw_res,
+                world, tiny_spec, tiny_stage, t0, 75000u64, 1i32, 4u64, sw_st, sw_res,
             )
             s2_done
         }
