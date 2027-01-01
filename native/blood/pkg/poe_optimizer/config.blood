@@ -167,12 +167,18 @@ pub fn state_meets_chaos_res_floor(
     min_net_chaos_res_pct(r) >= stage.min_chaos_res_pct - 1e-4
 }
 
+// Pillar 3 rejects failed casts even before the stage requires boss recovery.
+priv fn mana_sustainable(r: sebbuild.poe_types.SimResult) -> bool {
+    r.boss_oom_events == 0i32 && r.clear_oom_events == 0i32
+        && r.boss_timeline.oom_events == 0i32 && r.clear_timeline.oom_events == 0i32
+}
+
 pub fn stage_gates_met(
     st: sebbuild.poe_types.BuildState,
     r: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
-    if !r.legal { return false }
+    if !r.legal || !mana_sustainable(r) { return false }
     if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
         return false
     }
@@ -231,6 +237,9 @@ pub fn is_strictly_better_opt(
     if !cand.legal && best.legal {
         return false
     }
+    if cand.legal && best.legal && mana_sustainable(cand) != mana_sustainable(best) {
+        return mana_sustainable(cand)
+    }
     let min_fun = stage.min_fun_criteria
     if min_fun > 0i32 {
         let cm = if cand.fun_criteria_met >= min_fun { min_fun } else { cand.fun_criteria_met }
@@ -285,6 +294,9 @@ pub fn is_strictly_better_for_stage(
     }
     if !cand.legal && best.legal {
         return false
+    }
+    if cand.legal && best.legal && mana_sustainable(cand) != mana_sustainable(best) {
+        return mana_sustainable(cand)
     }
     let min_fun = stage.min_fun_criteria
     if min_fun > 0i32 {

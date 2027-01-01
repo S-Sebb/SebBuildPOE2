@@ -2139,7 +2139,7 @@ priv fn repair_primary_mana(
                         } else if !r.legal && best_res.legal {
                             false
                         } else if r.legal && best_res.legal {
-                            r.objective > best_res.objective + 1e-7
+                            r_oom < b_oom || (r_oom == b_oom && r.objective > best_res.objective + 1e-7)
                         } else if r_oom < b_oom && r.legality_errors.len() <= best_res.legality_errors.len() {
                             true
                         } else if r_oom == b_oom && r.legality_errors.len() < best_res.legality_errors.len() {
@@ -6692,7 +6692,7 @@ fn run_fast_passive_coordinate_descent(
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
+                if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
                     && is_strictly_better_for_stage(cand_rec, next_sim, cur_st, cur_res, stage, imp_eps)
                     && keeps_positive_attr_margin(world, spec, stage, cur_margin_fp, cand_rec)
                 {
@@ -6768,7 +6768,7 @@ fn run_fast_passive_coordinate_descent(
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
+                if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
                     && is_strictly_better_for_stage(cand_rec, next_sim, cur_st, cur_res, stage, imp_eps)
                     && keeps_positive_attr_margin(world, spec, stage, cur_margin_fp, cand_rec)
                 {
@@ -6901,7 +6901,7 @@ fn run_fast_support_coordinate_descent(
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st_a, next_sim, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
+                        if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
                             && is_strictly_better_for_stage(cand_st_a, next_sim, cur_st, best_res, stage, imp_eps)
                         {
                             best_add_name = cand_sup.name.clone()
@@ -6983,7 +6983,7 @@ fn run_fast_support_coordinate_descent(
                             .None => (next_sim.objective - cur_res.objective > imp_eps)
                                 && is_strictly_better_for_stage(cur_st, next_sim, cur_st, best_res, stage, imp_eps),
                         }
-                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && swap_ok {
+                        if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && swap_ok {
                             let cand_st_b = clone_build_state(cur_st)
                             cand_st_b.skills[sk_i] = eq_with_synced_replaced_support(world.gems, eq, sup_pos, cand_sup.id, cand_sup.name)
                             if stage_budget_ok(world.economy, cand_st_b, stage) {
@@ -7192,7 +7192,7 @@ fn run_full_passive_swap_sweep_ex(
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
+                if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
                     && is_strictly_better_for_stage(cand_rec, next_sim, best_st, best_res, stage, imp_eps)
                     && keeps_positive_attr_margin(world, spec, stage, cur_margin_pw, cand_rec)
                 {
@@ -7276,7 +7276,7 @@ fn run_full_passive_swap_sweep_ex(
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_rec, next_sim, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
+                if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > imp_eps
                     && is_strictly_better_for_stage(cand_rec, next_sim, best_st, best_res, stage, imp_eps)
                     && keeps_positive_attr_margin(world, spec, stage, cur_margin_pw, cand_rec)
                 {
@@ -7966,7 +7966,7 @@ fn run_full_support_swap_sweep(
                         let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || next_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
                         let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st_a, next_sim, stage)
                         let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || next_sim.fun_criteria_met >= stage.min_fun_criteria
-                        if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > sup_imp_eps
+                        if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && d_obj > sup_imp_eps
                             && is_strictly_better_for_stage(cand_st_a, next_sim, cur_st, best_res, stage, sup_imp_eps)
                         {
                             best_add_name = cand_sup.name.clone()
@@ -8070,7 +8070,7 @@ fn run_full_support_swap_sweep(
                                 .None => (next_sim.objective - cur_res.objective > sup_imp_eps)
                                     && is_strictly_better_for_stage(cur_st, next_sim, cur_st, best_res, stage, sup_imp_eps),
                             }
-                            if next_sim.legal && keep_ehp && keep_iir && keep_ch && keep_fun && swap_ok {
+                            if next_sim.legal && (!mana_sustainable(cur_res) || mana_sustainable(next_sim)) && keep_ehp && keep_iir && keep_ch && keep_fun && swap_ok {
                                 let cand_st_b = clone_build_state(cur_st)
                                 cand_st_b.skills[sk_i] = eq_with_synced_replaced_support(world.gems, eq, sup_pos, cand_sup.id, cand_sup.name)
                                 if stage_budget_ok(world.economy, cand_st_b, stage) {
@@ -8616,7 +8616,7 @@ fn run_full_support_2swap_sweep_ex(
                 let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
                 let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
                 let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                if r.legal && keep_ehp && keep_iir && keep_ch && keep_fun {
+                if r.legal && (!mana_sustainable(cur_res) || mana_sustainable(r)) && keep_ehp && keep_iir && keep_ch && keep_fun {
                     .Ok(r.objective)
                 } else {
                     .Illegal
@@ -8838,7 +8838,7 @@ priv fn discrete_keep_gates(
     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || cand_res.item_rarity_pct >= stage.min_item_rarity - 0.5
     let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand_st, cand_res, stage)
     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || cand_res.fun_criteria_met >= stage.min_fun_criteria
-    cand_res.legal && keep_ehp && keep_iir && keep_ch && keep_fun
+    cand_res.legal && (!mana_sustainable(cur_res) || mana_sustainable(cand_res)) && keep_ehp && keep_iir && keep_ch && keep_fun
 }
 
 priv fn fill_primary_supports_quick(
