@@ -633,3 +633,110 @@ priv fn fit_ehp_sockets(
     if strongest is .Some(t) { out.push(t) }
     evals
 }
+
+// A speed upgrade can free a defensive slot, but lose chaos resistance.
+// Price open suffixes before testing legality so two simultaneous deficits
+// do not veto each other's repair.
+priv fn fit_defensive_suffix(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, stat: u16, need: f64,
+) -> sebbuild.poe_types.BuildState {
+    let best = st.clone()
+    if need <= 0.0 { return best }
+    let cost = 1e30
+    let gain = 0.0
+    for it in st.items.view_of() {
+        for (item, value) in spare_suffix_items(world.items, stage, it, stat, need) {
+            let t = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, item)
+            let (paid, price, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, t, stage)
+            if !paid || price > cost || (price == cost && value <= gain) { continue }
+            cost = price
+            gain = value
+            best = t
+        }
+    }
+    best
+}
+
+priv fn recover_defensive_frontier(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+) -> u64 {
+    if stage.is_campaign() || (stage.meets_ehp_floor(score.sim_ehp_min)
+        && score.move_speed_pct + 1e-6 >= stage.min_boots_ms) { return 0u64 }
+    let evals = 0u64
+    let roots = Vec.new<sebbuild.poe_types.BuildState>()
+    let high = 0.0
+    let boots = stage_rare_alternatives(world, spec, stage, st, .Boots, false)
+    gear_add_uniques_and_runes(world, spec, stage, st, .Boots, world.uniques.entries.len().to_i32(), mut boots)
+    for item in boots {
+        let t = sebbuild.poe_opt_repairs.with_item_replaced(st, .Boots, item)
+        if !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) || !stage_budget_ok(world.economy, t, stage) { continue }
+        let r = eval_state(world, spec, stage, t)
+        evals += 1u64
+        if r.move_speed_pct + 1e-6 < stage.min_boots_ms || r.sim_ehp_min <= high { continue }
+        high = r.sim_ehp_min
+        roots = [t]
+    }
+    if score.move_speed_pct + 1e-6 >= stage.min_boots_ms { roots.push(st.clone()) }
+    for root in roots {
+        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        trials.push(root.clone())
+        for sl in [sebbuild.poe_types.ItemSlot.Helmet, .Body, .Gloves] {
+            let menu = stage_rare_alternatives(world, spec, stage, root, sl, false)
+            gear_add_uniques_and_runes(world, spec, stage, root, sl, world.uniques.entries.len().to_i32(), mut menu)
+            for item in menu { trials.push(sebbuild.poe_opt_repairs.with_item_replaced(root, sl, item)) }
+        }
+        let repaired = 0i32
+        for t in trials {
+            if !stage_budget_ok(world.economy, t, stage) { continue }
+            let r = eval_state(world, spec, stage, t)
+            evals += 1u64
+            if !stage.meets_ehp_floor(r.sim_ehp_min) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
+                || r.fun_criteria_met < stage.min_fun_criteria { continue }
+            if !r.legal && compute_min_attr_margin_from_ws(world.gems, t,
+                resolve_active_ws_stats_for_state(world, spec, stage, t).view_of()) < 0i32 { continue }
+            let c = if state_meets_chaos_res_floor(t, r, stage) { t.clone() } else {
+                fit_defensive_suffix(world, stage, t, sebbuild.poe_types.STAT_CHAOS_RES,
+                    stage.min_chaos_res_pct - min_net_chaos_res_pct(r))
+            }
+            let base = fit_defensive_suffix(world, stage, c, sebbuild.poe_types.STAT_ITEM_RARITY,
+                stage.min_item_rarity - r.item_rarity_pct)
+            let variants = Vec.new<sebbuild.poe_types.BuildState>()
+            variants.push(base.clone())
+            if !r.legal && stage.require_ele_res_cap {
+                for it in base.items.view_of() {
+                    if it.slot != .Helmet && it.slot != .Body && it.slot != .Gloves && it.slot != .Boots { continue }
+                    let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
+                    priced_socket_alternatives(world, stage, base, it, mut choices)
+                    for z in choices {
+                        let all = sebbuild.poe_types.STAT_ALL_ELE_RES
+                        let covers = for d in [r.def_ws1.clone(), r.def_ws2.clone()] {
+                            let res = [d.net_fire_res_pct, d.net_cold_res_pct, d.net_light_res_pct]
+                            let keys = [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES]
+                            let missing = for k in 0u64..3u64 {
+                                if res[k] >= 75.0 { continue }
+                                let delta = sebbuild.poe_opt_repairs.item_global_stat(z, all) - sebbuild.poe_opt_repairs.item_global_stat(it, all)
+                                    + sebbuild.poe_opt_repairs.item_global_stat(z, keys[k]) - sebbuild.poe_opt_repairs.item_global_stat(it, keys[k])
+                                if res[k] + delta < 75.0 { break true }
+                            } else { false }
+                            if missing { break false }
+                        } else { true }
+                        if covers { variants.push(sebbuild.poe_opt_repairs.with_item_replaced(base, it.slot, z)) }
+                    }
+                }
+            }
+            for v in variants {
+                if !stage_budget_ok(world.economy, v, stage) { continue }
+                let final = eval_state(world, spec, stage, v)
+                evals += 1u64
+                if final.move_speed_pct + 1e-6 < stage.min_boots_ms || !stage_gates_met(v, final, stage) { continue }
+                let _ = measure_or_reuse(world, spec, v, final, mut pool)
+            }
+            repaired += 1i32
+            if repaired >= 6i32 { break }
+        }
+    }
+    evals
+}
