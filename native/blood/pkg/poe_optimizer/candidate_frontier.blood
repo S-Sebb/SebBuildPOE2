@@ -732,10 +732,42 @@ priv fn refit_measured_mapping(
         if winner >= pool.keys.len() || tried.contains(winner) { break }
         tried.push(winner)
         let n = refit_active_reservations(world, spec, stage, winner, mut pool)
+            + measure_open_mapping_links(world, spec, stage, winner, mut pool)
         if n == 0u64 { break }
         evals += n
     }
     evals + trials.len()
+}
+
+// A Herald or clear link can leave the short objective exactly unchanged
+// and still remove an attack from a wave. Reuse the full replay cache and
+// compare the resulting bar under the same gates as every other finalist.
+priv fn measure_open_mapping_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, winner: u64, mut pool: FinalistPool,
+) -> u64 {
+    let st = pool.states[winner].clone()
+    let evals = 0u64
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i].clone()
+        if !eq.enabled || (eq.role != "herald" && eq.name != st.primary_clear_skill && eq.name != st.primary_boss_skill)
+            || eq.supports.len().to_i32() >= stage.max_links - 1i32 { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        eq.skill_id = id
+        eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+        if eq.support_ids.len() != eq.supports.len() { continue }
+        for sup in world.gems.supports.view_of() {
+            let linked = eq.clone()
+            rotation_fit_links(world, stage, st, mut linked, [sup.name.clone()])
+            if linked.supports.len() == eq.supports.len() { continue }
+            let trial = st.clone()
+            trial.skills[i] = linked
+            if !stage_budget_ok(world.economy, trial, stage) { continue }
+            let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+            evals += 1u64
+        }
+    }
+    evals
 }
 
 // A link package that sustained a default attack need not sustain a new
