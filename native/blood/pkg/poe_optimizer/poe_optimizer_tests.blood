@@ -35,6 +35,31 @@ fn assert_sane_outcome(out: StageOptOutcome, stage: sebbuild.poe_types.StageSpec
     assert !out.stage_result.state.items.is_empty()
 }
 
+test "discrete audit refuses to certify a primary gem below an affordable level" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[6u64]
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[6u64].state)
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let asc = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
+        let kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+        let ci = sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx)
+        let ci_idx = bundle.raw_id_to_idx.lookup(sebbuild.poe_types.KS_CHAOS_INOCULATION) ?? -1i32
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == st.primary_boss_skill { st.skills[i].gem_lv = 14i32 }
+        }
+        let r = eval_state(world, spec, stage, st)
+        let (next, score, done, _, _, imp) = run_discrete_polish_sweep(
+            world, asc, bundle, kw, ci, ci_idx, spec, stage, .None, std.time.Timer.start(), 15000u64, st, r,
+        )
+        assert !done && imp > 0i32 && score.legal && score.objective > r.objective
+        assert stage_budget_ok(world.economy, next, stage)
+    }
+}
+
 test "Mid primary polish recovers affordable gem levels without requiring a travel swap" {
     provide { std.sys.Host } {
         let root = find_repo_root()
@@ -1073,6 +1098,9 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         // Cobra_Lash.txt:43-49,336-342 and Whirling_Blades.txt:12-17,250-254.
         let split = st.clone()
         split.items.push(first.clone())
+        let refits = equipped_weapon_refits(world, stage, split)
+        assert refits.len() >= 2u64
+        for it in refits { assert it.base_name == first.base_name && it.slot == .Weapon1 }
         split.primary_clear_skill = "Cobra Lash"
         split.primary_boss_skill = "Whirling Blades"
         split.skills = [

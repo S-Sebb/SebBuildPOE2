@@ -10355,6 +10355,37 @@ fn run_discrete_polish_sweep(
     )
 }
 
+// Support, mana and travel repairs can unlock a higher skill-level roll
+// after the full gear phase. Revisit only the equipped base and compare
+// both socket choices without changing skills or moving passive points.
+priv fn equipped_weapon_refits(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Weapon1) else { return [] }
+    if old.rarity != .Rare { return [] }
+    let ci = is_ci_active(st)
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for mode in [4i32, ATTACK_CRIT_PROFILE] {
+        let .Some(w) = synth_weapon_profile(world.items, stage, .Weapon1, old.base_name, [], ci, mode) else { continue }
+        let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+        items.push(w)
+        sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+            mut items, world.items, world.catalog, world.economy, stage,
+            sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+                archetype: derive_armour_archetype(world.items, st, ""), rune_profile: "crit_focus",
+                weapon_style: "phys_crit", ci_es_mode: ci, fill_all_unique_sockets: false,
+            },
+        )
+        out.push(items[0].clone())
+        if gear_rune_variant(world.items, stage, st, items[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
+            out.push(alt)
+        }
+    }
+    out
+}
+
 fn run_discrete_polish_sweep_ex(
     world: sebbuild.poe_sim.WorldContext,
     asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
@@ -10690,6 +10721,53 @@ fn run_discrete_polish_sweep_ex(
             }
         }
         if timed_out { break }
+    }
+
+    // A later support or passive change can unlock a gem level that was
+    // unaffordable during fitting. Include the actual primary levels in
+    // every discrete certificate, with the same gates as the other moves.
+    for i in 0u64..cur_st.skills.len() {
+        if timed_out { break }
+        let eq = cur_st.skills[i]
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
+            || (eq.name != cur_st.primary_boss_skill && eq.name != cur_st.primary_clear_skill)
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(host, stage.char_lv, stage.allow_corrupt_gem_21)
+        for lv in sebbuild.poe_gems.skill_min_obtainable_level(host)..(cap + 1i32) {
+            if lv == eq.gem_lv { continue }
+            if remaining_stage_s(t0, deadline_ms) <= 0.25 { timed_out = true; break }
+            let trial = cur_st.clone()
+            trial.skills[i].gem_lv = lv
+            if !stage_budget_ok(world.economy, trial, stage) { continue }
+            let r = eval_state(world, spec, stage, trial)
+            evals += 1u64
+            checked += 1i32
+            if discrete_keep_gates(stage, cur_st, cur_res, trial, r)
+                && is_strictly_better_for_stage(trial, r, best_st, best_res, stage, dp_imp_eps) {
+                best_st = trial
+                best_res = r
+                improved = true
+            }
+        }
+    }
+
+    if !is_fast && !timed_out && (stage.tier == .Late || stage.tier == .Chase) {
+        for weapon in equipped_weapon_refits(world, stage, cur_st) {
+            if remaining_stage_s(t0, deadline_ms) <= 0.25 { timed_out = true; break }
+            let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, .Weapon1, weapon)
+            if !stage_budget_ok(world.economy, trial, stage) { continue }
+            let r = eval_state(world, spec, stage, trial)
+            evals += 1u64
+            checked += 1i32
+            if discrete_keep_gates(stage, cur_st, cur_res, trial, r)
+                && is_strictly_better_for_stage(trial, r, best_st, best_res, stage, dp_imp_eps) {
+                best_st = trial
+                best_res = r
+                improved = true
+            }
+        }
     }
 
     let any_truncated = asc_truncated || skill_truncated
