@@ -191,7 +191,11 @@ pub fn show_measured_damage(
     mut sim: sebbuild.poe_types.SimResult,
 ) {
     if sim.legal { return }
+    let (clear, wave) = (sim.clear_timeline.clone(), sim.exp_timeline.clone())
     measure_mapping(world, spec, stage, state, mut sim)
+    // The reasons for the verdict are counted in the short windows.
+    sim.clear_timeline = clear
+    sim.exp_timeline = wave
 }
 
 // Replaces the Clear and Expedition results of the short search windows with those

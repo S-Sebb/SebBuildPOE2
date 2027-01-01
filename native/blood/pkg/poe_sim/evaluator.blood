@@ -5907,10 +5907,10 @@ pub struct StepCtx {
 }
 
 // Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
-priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState) -> f64 {
+priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
     if ctx.clash_higher == 0.0 && ctx.clash_lower == 0.0 { return 1.0 }
     let own = if ctx.ci || ctx.max_life <= 0.0 { 1.0 } else { st.life_before_use / ctx.max_life }
-    let enemy = if ctx.is_boss { 1.0 - st.boss_dmg_acc / ctx.boss_max_hp }
+    let enemy = if ctx.is_boss { sebbuild.poe_sim_timeline.boss_life_share(st, t, ctx.boss_max_hp, ctx.dur_s) }
         else if st.cur_target_max_life > 0.0 { st.mob_hp / st.cur_target_max_life } else { 1.0 }
     if enemy > own + 1e-9 { 1.0 + ctx.clash_higher } else if enemy < own - 1e-9 { 1.0 + ctx.clash_lower } else { 1.0 }
 }
@@ -5989,7 +5989,7 @@ priv fn eval_step_with_ctx(
     dyn_st.enemy_cursed = ctx.has_curse_skill || st.step_chaos_res_delta < 0.0
     // Keywords.txt:425-426. Use the current target, including after a respawn.
     dyn_st.enemy_low_life = if ctx.is_boss {
-        ctx.boss_max_hp > 0.0 && st.boss_dmg_acc >= 0.65 * ctx.boss_max_hp
+        sebbuild.poe_sim_timeline.boss_life_share(st, t, ctx.boss_max_hp, ctx.dur_s) <= 0.35
     } else {
         st.cur_target_max_life > 0.0 && st.mob_hp <= 0.35 * st.cur_target_max_life
     }
@@ -6114,7 +6114,7 @@ priv fn eval_step_with_ctx(
     let blade_ambush = ctx.has_blade_of_night && dyn_st.is_ambush
     let both_ambush = dyn_st.is_ambush && ctx.tpl.is_dual_wield && ctx.dw_ambush_mult > 0.0
     let exploits = ctx.exploit_more > 0.0 && arm_broken
-    let clash = clash_mult(ctx, st)
+    let clash = clash_mult(ctx, st, t)
     let paced = if uses.cadence_uses > 0i32 { std.num.min(uses.cadence_max, st.cadence.recent(t)) } else { 0i32 }
     let hb = if blade_ambush || both_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
         let boosted = ctx.tpl.clone()
@@ -7481,6 +7481,7 @@ priv fn run_template_timeline_impl(
         })
         | (if tpl.is_attack { sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK } else { sebbuild.poe_sim_timeline.HIT_FLAG_SPELL })
         | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE } else { 0u32 })
+        | (if sk_spec.is_travel { sebbuild.poe_sim_timeline.HIT_FLAG_RESET_STOIC } else { 0u32 })
         | (if is_strike_skill { sebbuild.poe_sim_timeline.HIT_FLAG_STRIKE } else { 0u32 })
         | (if sup_meta.can_pin && !sup_meta.cannot_pin { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_PIN } else { 0u32 })
         | (if tpl.is_projectile { sebbuild.poe_sim_timeline.HIT_FLAG_PROJECTILE } else { 0u32 })

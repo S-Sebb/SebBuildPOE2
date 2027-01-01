@@ -3038,6 +3038,15 @@ priv fn retained_charges(consumed: i32, chance: f64, mut carry: f64) -> i32 {
     std.num.min(consumed, kept)
 }
 
+// The share of Life a boss has left. A boss that outlives the measured time is still
+// fought to its end: its Life falls at least as fast as that time runs out. Otherwise
+// slow builds would be measured on the opening alone, where Clash only gains.
+pub fn boss_life_share(st: TimelineState, t: f64, boss_life: f64, fight_s: f64) -> f64 {
+    let dealt = if boss_life > 0.0 { st.boss_dmg_acc / boss_life } else { 0.0 }
+    let passed = if fight_s > 0.0 { (t - st.boss_spawn_t) / fight_s } else { 0.0 }
+    std.f64.clamp(1.0 - std.f64.max(dealt, passed), 0.0, 1.0)
+}
+
 // Keywords.txt:214-217: Culling Strike kills at 35% Life, or 20% Magic, 10% Rare. The
 // threshold is checked before the damage. Boss damage is not measured by kills.
 fn in_culling_range(st: TimelineState, cfg: TimelineConfig) -> bool {

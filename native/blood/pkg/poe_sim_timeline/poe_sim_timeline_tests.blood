@@ -3581,6 +3581,18 @@ test "Low Mana is read from the pool before each attack" {
     assert few.direct_dps > 0.0 && few.direct_dps < plenty.direct_dps
 }
 
+test "a boss that outlives the measured time still falls to its last Life" {
+    let st = TimelineState.new(make_base_cfg(.Boss, 20.0))
+    assert boss_life_share(st, 0.0, 1000.0, 20.0) == 1.0
+    assert std.f64.abs(boss_life_share(st, 15.0, 1000.0, 20.0) - 0.25) < 1e-9
+    st.boss_dmg_acc = 900.0
+    assert std.f64.abs(boss_life_share(st, 15.0, 1000.0, 20.0) - 0.10) < 1e-9
+    // The next boss starts at full Life.
+    st.boss_dmg_acc = 0.0
+    st.boss_spawn_t = 15.0
+    assert boss_life_share(st, 15.0, 1000.0, 20.0) == 1.0
+}
+
 test "Stoicism survives a walk but not a Dodge Roll, in clear as against a boss" {
     let cfg = make_base_cfg(.Clear, 20.0)
     cfg.dodge_interval_s = 6.0
