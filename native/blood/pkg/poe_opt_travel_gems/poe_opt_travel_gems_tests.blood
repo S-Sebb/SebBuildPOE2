@@ -872,6 +872,38 @@ test "restore_gem_levels preserves pure-ES prefixes on Boots in Late tier (W20 B
 // 6. repair_stage_attributes decision ordering
 // ---------------------------------------------------------------------------
 
+test "attribute repair includes third set gear without any set-specific passives" {
+    let st = make_base_state(9i32, 95i32)
+    st.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Weapon3, rarity: .Rare, name: "Sword", base_name: "Sword", req_dex: 55i32,
+    }]
+    st.travel_attrs = [(1i32, .Str)]
+    let result = repair_stage_attributes(
+        make_test_gem_db(), st, make_stage(9i32, "Late", .Late, 95i32, .None),
+        sebbuild.poe_types.OptimizerConfig.fast(), .None,
+        [TravelNodeOwner { nid: 1i32, ws_mask: 7u8 }], [], true,
+        { s =>
+            let ok = count_attr(s.travel_attrs.view_of(), .Dex) == 1i32
+            EvalSnapshot {
+                legal: ok, objective: 100.0, fun_met: 1i32, has_attr_violation: !ok,
+                has_mana_violation: false, violation_count: if ok { 0i32 } else { 1i32 },
+                ws_stats: [
+                    make_ws_stats(1u8, 60.0, 60.0, 60.0, false, false),
+                    make_ws_stats(2u8, 60.0, 60.0, 60.0, false, false),
+                    make_ws_stats(3u8, 60.0, if ok { 55.0 } else { 50.0 }, 60.0, false, false),
+                ],
+            }
+        },
+        { _s => [
+            WsAttrAffine { ws: 1u8, raw_fixed_str: 60.0, raw_fixed_dex: 60.0, raw_fixed_int: 60.0, eq_req_str: 60i32 },
+            WsAttrAffine { ws: 2u8, raw_fixed_str: 60.0, raw_fixed_dex: 60.0, raw_fixed_int: 60.0, eq_req_str: 60i32 },
+            WsAttrAffine { ws: 3u8, raw_fixed_str: 60.0, raw_fixed_dex: 50.0, raw_fixed_int: 60.0, eq_req_dex: 55i32 },
+        ] },
+        { _s, _t, _c => .None },
+    )
+    assert result.travel_replanned && result.eval.legal
+}
+
 test "repair_stage_attributes skips tattoo swap when only soft margin is thin and swaps Act 4 tattoo on hard need" {
     let db = make_test_gem_db()
     let act4 = make_stage(4i32, "Act 4", .Campaign, 40i32, .None)

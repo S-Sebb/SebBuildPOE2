@@ -1956,7 +1956,7 @@ pub fn restore_gem_levels(
     }
 
     let allow_c21 = stage.tier == .Chase || stage.allow_corrupt_gem_21
-    let has3 = state.ws3_nodes.len() > 0u64
+    let has3 = has_third_set(state, initial_eval.ws_stats.view_of())
     let cur_st = state.clone()
     let cur_ev = initial_eval.clone()
     let buf = attr_margin_buffer(stage)

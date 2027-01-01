@@ -708,16 +708,23 @@ pub fn calc_eq_reqs_at_level(
     out
 }
 
+// Manifold Master can equip a third weapon set without allocating any
+// WS3-only passives. Use the same resolved sets as the legality check.
+fn has_third_set(state: sebbuild.poe_types.BuildState, ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats]) -> bool {
+    if !state.ws3_nodes.is_empty() { return true }
+    for ws in ws_stats {
+        if ws.weapon_set == 3u8 { return true }
+    }
+    false
+}
+
 /// Convenience wrapper for `calc_required_attrs` that reads equipment reqs from `state.items`.
 pub fn calc_required_attrs_from_items(
     gem_db: sebbuild.poe_gems.GemDB,
     state: sebbuild.poe_types.BuildState,
     ws_stats: [sebbuild.poe_types.ResolvedWeaponSetStats],
 ) -> (i32, i32, i32) {
-    let has3 = state.ws3_nodes.len() > 0u64
-    for wst in ws_stats {
-        if wst.weapon_set == 3u8 { has3 = true }
-    }
+    let has3 = has_third_set(state, ws_stats)
     let eq_reqs = calc_eq_reqs_at_level(state.items.view_of(), has3, state.char_lv)
     calc_required_attrs(gem_db, state, ws_stats, eq_reqs.view_of())
 }
@@ -1714,7 +1721,7 @@ pub fn repair_stage_attributes(
     let buf = attr_margin_buffer(stage)
     let cur_st = initial_state.clone()
     let cur_ev = eval_fn(cur_st.clone())
-    let has3 = cur_st.ws3_nodes.len() > 0u64
+    let has3 = has_third_set(cur_st, cur_ev.ws_stats.view_of())
     let eq_reqs = calc_eq_reqs_at_level(cur_st.items.view_of(), has3, cur_st.char_lv)
     let cur_m = attr_margin_for_state(
         gem_db, cur_st, stage, cur_ev.ws_stats.view_of(), eq_reqs.view_of(), cur_ev.has_attr_violation,
