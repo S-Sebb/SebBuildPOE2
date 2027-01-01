@@ -509,9 +509,12 @@ pub fn evaluate_template_hit(
         }
     } else {
         let raw_cr: f64 = tpl.base_crit_raw
-        if dyn_state.grim_crit_inc > 0.0 {
+        // Seske's Spoon (uniques_1.0.json:21041-21076) shares the
+        // increased-chance bucket on Ambushing hits only.
+        let conditional_inc = dyn_state.grim_crit_inc + (if dyn_state.is_ambush { tpl.ambush_crit_inc } else { 0.0 })
+        if conditional_inc != 0.0 {
             let bcr: f64 = std.f64.max(0.0, (tpl.base_crit_pct + tpl.global_base_crit_flat) / 100.0)
-            raw_cr = std.f64.min(1.0, bcr * std.f64.max(0.0, 1.0 + (tpl.crit_chance_inc_sum + dyn_state.grim_crit_inc) / 100.0) * tpl.base_more_crit)
+            raw_cr = std.f64.min(1.0, bcr * std.f64.max(0.0, 1.0 + (tpl.crit_chance_inc_sum + conditional_inc) / 100.0) * tpl.base_more_crit)
         }
         if dyn_state.crit_weakness_stacks > 0.0 {
             raw_cr = std.f64.min(1.0, raw_cr + std.f64.min(10.0, dyn_state.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, dyn_state.crit_weakness_mag_mult))

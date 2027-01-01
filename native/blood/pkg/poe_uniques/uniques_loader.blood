@@ -226,7 +226,15 @@ pub struct UniquePrimRecord {
     pub prim_type_mask: u32,
 }
 
+pub struct UniqueCard {
+    pub index: i32,
+    pub req_lv: i32,
+    pub implicits: Vec<str>,
+    pub explicits: Vec<str>,
+}
+
 pub struct UniqueEntry {
+    pub cards: Vec<UniqueCard>,
     pub id: u16,
     pub name_en: str,
     pub name_zh_tw: str,
@@ -359,6 +367,50 @@ fn read_str_array(mut c: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
         }
     }
     out
+}
+
+// Equipment cards in uniques_1.0.json use the display text from the datamine.
+fn card_lines(lines: [str]) -> Vec<str> {
+    let out = Vec.new<str>()
+    for line in lines {
+        let joined = line.replace("equal | to", "equal to")
+        for part in std.text.split(joined, "|") {
+            let clean = part.trim().replace(" — ", "—").replace(" %", "%").replace("+ ", "+")
+            if !clean.is_empty() && !clean.starts_with("local level requirement override") {
+                out.push(clean)
+            }
+        }
+    }
+    out
+}
+
+fn read_cards(mut c: std.json.Cursor) -> Vec<UniqueCard> fails { std.json.Bad } {
+    let cards = Vec.new<UniqueCard>()
+    while c.next_elem()? is .Some(elem) {
+        let obj = elem
+        let idx = cards.len().to_i32()
+        let lv = 0i32
+        let imps = Vec.new<str>()
+        let exps = Vec.new<str>()
+        while obj.next_field()? is .Some(field) {
+            let v = field.value
+            if field.key_eq("variant_index") { idx = read_json_i32(mut v)? }
+            else if field.key_eq("requirements") {
+                let req = read_json_str(mut v)?
+                if req.starts_with("Requires: Level ") {
+                    let pos = "Requires: Level ".len()
+                    while pos < req.len() && is_ascii_digit(req.byte(pos)) {
+                        lv = lv * 10i32 + (req.byte(pos) - 48u8).to_i32()
+                        pos = pos + 1u64
+                    }
+                }
+            } else if field.key_eq("implicits") { imps = read_str_array(mut v)? }
+            else if field.key_eq("explicits") { exps = read_str_array(mut v)? }
+            else { v.skip_value()? }
+        }
+        cards.push(UniqueCard { index: idx, req_lv: lv, implicits: card_lines(imps.view_of()), explicits: card_lines(exps.view_of()) })
+    }
+    cards
 }
 
 fn read_f64_array(mut c: std.json.Cursor) -> Vec<f64> fails { std.json.Bad } {
@@ -1282,6 +1334,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 let innate_sockets = 0i32
                 let market_price_div: f64 = 0.0
                 let implicit_lines = Vec.new<str>()
+                let cards = Vec.new<UniqueCard>()
                 let explicit_lines = Vec.new<str>()
                 while obj.next_field()? is .Some(ef) {
                     let cv_ef = ef.value
@@ -1297,6 +1350,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     else if ef.key_eq("innate_sockets") { innate_sockets = read_json_i32(mut cv_ef)? }
                     else if ef.key_eq("market_price_div") { market_price_div = read_json_f64(mut cv_ef)? }
                     else if ef.key_eq("implicit_lines") { implicit_lines = read_str_array(mut cv_ef)? }
+                    else if ef.key_eq("variant_cards") { cards = read_cards(mut cv_ef)? }
                     else if ef.key_eq("explicit_lines") { explicit_lines = read_str_array(mut cv_ef)? }
                     else if ef.key_eq("bespoke_spec") && cv_ef.kind()? == .Object && key_name == "Mageblood" {
                         let bs = cv_ef
@@ -1420,6 +1474,7 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 db.by_name.insert(name_en.clone(), uid)
                 db.by_norm_name.insert(norm_name, uid)
                 db.entries.push(UniqueEntry {
+                    cards: cards,
                     id: uid,
                     name_en: name_en,
                     name_zh_tw: name_zh_tw,

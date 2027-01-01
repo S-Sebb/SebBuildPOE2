@@ -62,13 +62,7 @@ pub fn rare_roll_frac(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
 }
 
 pub fn unique_roll_position_cap(tier: sebbuild.poe_types.StageTier) -> f64 {
-    match tier {
-        .Campaign => 0.50,
-        .Early => 0.55,
-        .Mid => 0.60,
-        .Late => 0.70,
-        .Chase => 0.80,
-    }
+    sebbuild.poe_types.unique_roll_position_cap(tier)
 }
 
 pub fn stage_min_item_rarity(tier: sebbuild.poe_types.StageTier) -> f64 {
@@ -80,13 +74,7 @@ pub fn stage_min_item_rarity(tier: sebbuild.poe_types.StageTier) -> f64 {
 }
 
 pub fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.25),
-        .Early => .Some(1.5),
-        .Mid => .Some(4.5),
-        .Late => .Some(20.0),
-        .Chase => .None,
-    }
+    sebbuild.poe_types.tier_per_slot_div_cap(tier)
 }
 
 pub fn tier_total_build_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
@@ -726,24 +714,7 @@ pub fn validate_prism_of_belief(level_bonus: i32, tier: sebbuild.poe_types.Stage
 }
 
 pub fn unique_roll_cap_for_tier(tier: sebbuild.poe_types.StageTier, sensitivity: str) -> f64 {
-    let sens = sebbuild.poe_types.norm_key(sensitivity)
-    if sens == "high_roll_dependent" {
-        match tier {
-            .Campaign | .Early => 0.45,
-            .Mid => 0.50,
-            .Late => 0.60,
-            .Chase => 0.80,
-        }
-    } else if sens == "high_combo_and_socket_dependent" {
-        match tier {
-            .Campaign | .Early => 0.40,
-            .Mid => 0.50,
-            .Late => 0.60,
-            .Chase => 0.80,
-        }
-    } else {
-        unique_roll_position_cap(tier)
-    }
+    sebbuild.poe_types.unique_roll_cap_for_tier(tier, sensitivity)
 }
 
 pub fn validate_unique_variant_policy(

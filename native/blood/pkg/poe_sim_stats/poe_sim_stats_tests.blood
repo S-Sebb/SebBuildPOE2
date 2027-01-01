@@ -3233,3 +3233,22 @@ test "W31 conditional regeneration and evasion, Scarred Faith and Nightguard" {
     assert full.stats.get(EX_EV_PER_INC_PCT) > 0.0
     assert approx(full.evasion - empty.evasion, 30.0 * full.stats.get(EX_EV_PER_INC_PCT), 1e-9)
 }
+
+test "W31 Stonefist scales once per two current player levels" {
+    let gloves = mk_item(.Gloves, .Unique, "Caged Mammoth", "Fists of Stone")
+    gloves.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT, val: 1.0 }]
+    let state = mk_state("Monk", 10i32, 91i32, [], [], [gloves])
+    let plain = mk_state("Monk", 10i32, 91i32, [], [], [])
+    for lv in [91i32, 92i32] {
+        state.char_lv = lv
+        plain.char_lv = lv
+        let with_gloves = resolve_ws_stats(state, 1u8, [], [], [], [])
+        let pairs = (lv / 2i32).to_f64()
+        let expected = resolve_ws_stats(plain, 1u8, [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_FLAT, val: 3.0 * pairs },
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_FLAT, val: pairs },
+        ], [], [], [])
+        assert approx(with_gloves.evasion, expected.evasion, 1e-6)
+        assert approx(with_gloves.max_es, expected.max_es, 1e-6)
+    }
+}

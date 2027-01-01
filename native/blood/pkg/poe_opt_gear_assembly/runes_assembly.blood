@@ -1907,15 +1907,6 @@ fn pick_jewellery_base(
     fallback.clone()
 }
 
-fn resolve_lines_midpoint(lines: [str]) -> Vec<str> {
-    let out = Vec.new<str>()
-    for ln in lines {
-        let (resolved, _vals) = sebbuild.poe_uniques.resolve_roll_ranges(ln, 0.5)
-        out.push(resolved)
-    }
-    out
-}
-
 fn build_override_unique(
     cat: sebbuild.poe_catalog.Catalog,
     db: sebbuild.poe_items.ItemDatabase,
@@ -1938,17 +1929,17 @@ fn build_override_unique(
             }
             parsed
         }
-        return build_unified_mageblood(udb, stage.tier, slot, legs.view_of())
-    }
-    let legal = sebbuild.poe_catalog.legal_uniques_for_stage(cat, slot, spec, stage)
-    let found = for u in legal {
-        if u.name == name {
-            break true
+        if stage.tier != .Chase || cat.banned_uniques.contains_str("Mageblood") { return .None }
+        let .Some(mb) = build_unified_mageblood(udb, stage.tier, slot, legs.view_of()) else { return .None }
+        if mb.req_lv > stage.char_lv { return .None }
+        mb.cost_div = std.f64.max(mb.cost_div, sebbuild.poe_catalog.unique_price_div(cat, mb.name, mb.cost_div))
+        if stage.budget_cap_div is .Some(cap) {
+            if mb.cost_div > cap + 0.000001 { return .None }
         }
-    } else {
-        false
+        return .Some(mb)
     }
-    if !found { return .None }
+    let candidates = search_unique_items(cat, db, udb, spec, stage, slot, false, false, 1i32, name)
+    if candidates.is_empty() { return .None }
     let special_opt: Option<sebbuild.poe_types.LiteralItem> = if name == "Original Sin" {
         .Some(sebbuild.poe_catalog.make_original_sin(cat, slot, 20i32))
     } else if name == "Cradle of Blood" {
@@ -1988,56 +1979,7 @@ fn build_override_unique(
         }
         return .Some(it)
     }
-    let .Some(uid) = udb.get_id(name) else { return .None }
-    let .Some(ue) = udb.get_entry_view(uid) else { return .None }
-    let resolved_unique_lines = resolve_lines_midpoint(ue.explicit_lines.view_of())
-    let resolved_implicit_lines = resolve_lines_midpoint(ue.implicit_lines.view_of())
-    let saved_implicit = resolved_implicit_lines.clone()
-    let ue_is_bj = match sebbuild.poe_catalog.get_base_def(cat, ue.base_name) {
-        .Some(b) => sebbuild.poe_validators.is_bejewelled_base(b.base_name, b.implicit_lines.view_of()) ||
-            sebbuild.poe_validators.is_bejewelled_base(ue.base_name, resolved_implicit_lines.view_of()),
-        .None => sebbuild.poe_validators.is_bejewelled_base(ue.base_name, resolved_implicit_lines.view_of()),
-    }
-    let raw = sebbuild.poe_types.LiteralItem {
-        slot: slot,
-        rarity: .Unique,
-        name: ue.name_en.clone(),
-        base_name: ue.base_name.clone(),
-        unique_id: uid.to_i32(),
-        ilvl: stage.ilvl_cap,
-        quality: 0i32,
-        socket_count: if ue_is_bj { 0i32 } else { ue.innate_sockets },
-        unique_lines: resolved_unique_lines,
-        req_lv: ue.req_lv,
-        implicit_lines_override: resolved_implicit_lines,
-        cost_div: ue.market_price_div,
-        price_source: .Table,
-    }
-    raw.socket_count = std.num.max(raw.socket_count, raw.augments.len().to_i32())
-    let raw_fallback = sebbuild.poe_gear_synth.clone_literal_item(raw)
-    let orig_req_lv = raw.req_lv
-    let finalized_opt: Option<sebbuild.poe_types.LiteralItem> = try {
-        let f = sebbuild.poe_items.finalize_item(db, mut raw, orig_req_lv, false)?
-        .Some(f)
-    } catch {
-        sebbuild.poe_items.ItemError { .. } => .None,
-    }
-    match finalized_opt {
-        .Some(fin) => {
-            fin.socket_count = std.num.max(fin.socket_count, fin.augments.len().to_i32())
-            if fin.implicit_lines_override.is_empty() && !saved_implicit.is_empty() {
-                fin.implicit_lines_override = saved_implicit
-            }
-            .Some(fin)
-        }
-        .None => {
-            raw_fallback.socket_count = std.num.max(raw_fallback.socket_count, raw_fallback.augments.len().to_i32())
-            if raw_fallback.implicit_lines_override.is_empty() && !saved_implicit.is_empty() {
-                raw_fallback.implicit_lines_override = saved_implicit
-            }
-            .Some(raw_fallback)
-        }
-    }
+    .Some(candidates[0u64].clone())
 }
 
 fn weapon_is_two_hand(cls: str) -> bool {

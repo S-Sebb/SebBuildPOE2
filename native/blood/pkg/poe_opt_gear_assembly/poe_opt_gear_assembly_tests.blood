@@ -1692,3 +1692,85 @@ test "offhand search includes each defence table, enforces pairing and assembles
     assert item_weapon_class(cat, quiver) == "Quivers" && !quiver.affixes.is_empty()
     assert !is_illegal_pair_items(cat, bow_items.view_of(), 0u8)
 }}
+
+test "W31 all equipment synthesizes and finalizes, legal cards enter full search" { provide { std.sys.SystemFs } {
+    let cat = sebbuild.poe_catalog.load_catalog("../..")
+    let db = sebbuild.poe_items.load_item_database("../../data/poe2db_1.0")?
+    let udb = sebbuild.poe_uniques.load_unique_db("../../data/poe2db_1.0")?
+    let stage = make_stage(10i32, "Chase", .Chase, 100i32, 82i32, .None)
+    let spec = make_spec()
+    spec.allowed_weapon_classes = []
+    let slots: Vec<sebbuild.poe_types.ItemSlot> = [.Weapon1, .Offhand1, .Body, .Helmet, .Gloves, .Boots, .Amulet, .Ring1, .Belt, .LifeFlask1, .ManaFlask1, .Charm1]
+    let names = 0i32
+    let available = 0i32
+    let cards = 0i32
+    for slot in slots {
+        let items = legal_unique_items_for_stage(cat, db, udb, spec, stage, slot, false, false, 501i32)
+        let counts = Vec.filled<i32>(udb.entries.len(), 0i32)
+        for it in items {
+            assert it.cost_div > 0.0 && it.slot == slot && it.name != "Loreweave"
+            assert it.unique_id >= 0i32
+            let id = it.unique_id.to_u64()
+            let idx = counts[id]
+            counts[id] = idx + 1i32
+            let stats = sebbuild.poe_types.StatBlock.new()
+            stats.apply_deltas(it.global_stats.view_of(), 1.0)
+            if it.name == "Caged Mammoth" && idx == 1i32 {
+                assert it.base_name == "Fists of Stone" && it.req_lv == 1i32
+                assert it.local.armour == 0.0 && it.local.es == 0.0 && it.local.evasion == 0.0
+                assert it.implicit_lines_override.len() == 2u64
+                assert stats.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT) == 50.0
+                assert stats.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS) > 0.0
+                assert stats.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) > 0.0
+                assert stats.get(sebbuild.poe_types.STAT_UNMODIFIABLE) == 1.0
+            } else if it.name == "The Vertex" {
+                assert (stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0) == (idx == 1i32)
+                assert (stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0) == (idx == 0i32)
+            } else if it.name == "Byrnabas" {
+                assert (stats.get(sebbuild.poe_types.STAT_COLD_RES) > 0.0) == (idx == 1i32)
+                assert (stats.get(sebbuild.poe_types.STAT_LIGHT_RES) > 0.0) == (idx == 0i32)
+                assert stats.get(sebbuild.poe_types.STAT_LIFE_FLAT) == 0.0
+            } else if it.name == "The Auspex" {
+                assert stats.get(sebbuild.poe_types.STAT_RAVEN_TOUCHED) == idx.to_f64()
+            } else if it.name == "Grip of Kulemak" {
+                assert stats.get(sebbuild.poe_types.STAT_DESECRATED_CUSTOM_MOD_SLOTS) == idx.to_f64()
+            } else if it.name == "The Fallen Formation" {
+                assert stats.get(sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE) == idx.to_f64()
+            } else if it.name == "Seske's Spoon" {
+                assert it.local.cold_max > 0.0 && it.local.crit_pct == 25.0
+                assert stats.get(sebbuild.poe_types.STAT_CC_AMBUSH) == 100.0
+            }
+        }
+        for e in udb.entries {
+            if (e.slot_mask & (1u32 << slot.index().to_u32())) == 0u32 { continue }
+            if slot == .Offhand1 && e.slot_str == "Weapon1" { continue }
+            names = names + 1i32
+            cards = cards + e.cards.len().to_i32()
+            if e.name_en == "Loreweave" || e.name_en == "Echo of Kalandra" || e.name_en == "Palm of the Dreamer" {
+                assert counts[e.id.to_u64()] == 0i32
+                // Banned or unpriced equipment can still be inspected outside search.
+                let vars = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage, [], .None, 1i32, false)
+                assert !vars.is_empty()
+                let raw = vars[0u64].item.clone()
+                let _ = sebbuild.poe_items.finalize_item(db, mut raw, e.req_lv, false)?
+            } else {
+                assert counts[e.id.to_u64()] >= std.num.max(1i32, e.cards.len().to_i32())
+                available = available + 1i32
+            }
+        }
+    }
+    assert names == 487i32 && available == 484i32 && cards == 16i32
+
+    let act = make_stage(1i32, "Act 1", .Campaign, 10i32, 15i32, .Some(0.25))
+    let gloves = search_unique_items(cat, db, udb, spec, act, .Gloves, false, false, 1i32, "Caged Mammoth")
+    assert gloves.len() == 1u64 && gloves[0u64].base_name == "Fists of Stone"
+    assert build_override_unique(cat, db, udb, spec, act, .Weapon1, "Seske's Spoon") is .None
+    assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .Some(_)
+    spec.allowed_weapon_classes = ["Bows"]
+    assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .None
+    spec.allowed_weapon_classes = ["Daggers"]
+    spec.dual_wield_allowed = false
+    assert build_override_unique(cat, db, udb, spec, stage, .Offhand1, "Seske's Spoon") is .None
+    stage.budget_cap_div = .Some(0.0)
+    assert legal_unique_items_for_stage(cat, db, udb, spec, stage, .Ring2, false, false, 20i32).is_empty()
+}}

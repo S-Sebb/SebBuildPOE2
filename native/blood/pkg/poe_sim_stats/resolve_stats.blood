@@ -2060,6 +2060,9 @@ pub fn resolve_ws_stats_full(
         + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE)
     let ar_rage_pct: f64 = std.f64.max(0.0, opts.assumed_rage) * ar_per_rage * rage_eff_mult
 
+    // Caged_Mammoth.txt:209-223. Re-evaluate for the current character
+    // level even if the gloves were carried over from an earlier stage.
+    let stone_pairs = if gs.get(sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT) > 0.0 { (lv / 2i32).to_f64() } else { 0.0 }
     let def_in = DefenceInputs {
         level: lv,
         tot_str: tot_str,
@@ -2085,7 +2088,7 @@ pub fn resolve_ws_stats_full(
         life_as_extra_es_pct: ts.get(sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT),
         mana_as_extra_es_pct: ts.get(sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT),
         gear_local_es: gear_local_es,
-        es_flat: ts.get(sebbuild.poe_types.STAT_ES_FLAT) + gs.get(sebbuild.poe_types.STAT_ES_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ES_FLAT),
+        es_flat: ts.get(sebbuild.poe_types.STAT_ES_FLAT) + gs.get(sebbuild.poe_types.STAT_ES_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ES_FLAT) + stone_pairs,
         es_pct: ts.get(sebbuild.poe_types.STAT_ES_PCT) + gs.get(sebbuild.poe_types.STAT_ES_PCT) + prim_b.get(sebbuild.poe_types.STAT_ES_PCT),
         less_es_pct: ts.get(EX_LESS_ES_PCT) + gs.get(EX_LESS_ES_PCT) + prim_b.get(EX_LESS_ES_PCT),
         more_global_es_pct: ts.get(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT) + gs.get(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT) + prim_b.get(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT),
@@ -2105,7 +2108,7 @@ pub fn resolve_ws_stats_full(
         ct_ar_pct: ct_ar_pct,
         ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr + ar_ev_leech + ar_rage_pct,
         gear_local_evasion: eff_gear_local_ev,
-        evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT) + glove_ar_ev,
+        evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT) + glove_ar_ev + 3.0 * stone_pairs,
         evasion_pct: ts.get(sebbuild.poe_types.STAT_EVASION_PCT) + gs.get(sebbuild.poe_types.STAT_EVASION_PCT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_PCT),
         body_ev: eff_body_ev,
         body_ev_pct: ts.get(sebbuild.poe_types.STAT_BODY_EV_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_EV_PCT),

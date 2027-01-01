@@ -501,22 +501,7 @@ fn weight_for(weights: [StatWeight], key: str) -> f64 {
 }
 
 fn unique_roll_cap_for_stage(stage: sebbuild.poe_types.StageSpec, sensitivity: str) -> f64 {
-    let tier_cap: f64 = match stage.tier {
-        .Campaign => 0.45,
-        .Early => 0.50,
-        .Mid => 0.60,
-        .Late => 0.72,
-        .Chase => 0.85,
-    }
-    let sens_cap: f64 = match sensitivity {
-        "low" => 0.90,
-        "normal" => 0.75,
-        "high_roll_dependent" => 0.60,
-        "high_combo_and_socket_dependent" => 0.55,
-        _ => 0.75,
-    }
-    let cap: f64 = if tier_cap < sens_cap { tier_cap } else { sens_cap }
-    if stage.is_campaign() && cap > 0.50 { 0.50 } else { cap }
+    sebbuild.poe_types.unique_roll_cap_for_tier(stage.tier, sensitivity)
 }
 
 fn budget_ok(price_div: f64, remaining_budget_div: Option<f64>) -> bool {
@@ -656,7 +641,7 @@ pub fn UniqueVariantCache.get_or_synthesize(
     max_variants: i32,
     ci_active: bool,
 ) -> Vec<UniqueVariant> {
-    let key = cache_key_for(name, slot, stage.tier, max_variants, ci_active)
+    let key = "${cache_key_for(name, slot, stage.tier, max_variants, ci_active)}|${stage.char_lv}|${stage.ilvl_cap}"
     if c.entries.get_view(key) is .Some(cached) {
         c.hits = c.hits + 1u64
         let out = Vec.new<UniqueVariant>()
@@ -882,20 +867,6 @@ pub struct PrescreenFlags {
     pub ele_to_chaos_active: bool = false,
 }
 
-fn tier_per_slot_div_cap(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.25),
-        .Early => .Some(1.5),
-        .Mid => .Some(4.5),
-        .Late => .Some(20.0),
-        .Chase => .None,
-    }
-}
-
-fn policy_tier(stage: sebbuild.poe_types.StageSpec) -> sebbuild.poe_types.StageTier {
-    if stage.is_campaign() { .Early } else { stage.tier }
-}
-
 @derive(Copy)
 struct PrescreenCand {
     total: f64,
@@ -917,13 +888,43 @@ pub fn prescreen_uniques_for_slot(
     flags: PrescreenFlags,
     remaining_budget_div: Option<f64>,
 ) -> Vec<u16> {
+    prescreen_priced_uniques(db, slot, stage, allowed_weapon_class_mask, stat_weights, top_k, flags,
+        remaining_budget_div, std.Map.new<str, f64>())
+}
+
+fn level_ok(req: i32, stage: sebbuild.poe_types.StageSpec) -> bool {
+    req <= stage.char_lv && (!stage.is_campaign() || req <= stage.ilvl_cap)
+}
+
+fn has_legal_card(e: UniqueEntry, stage: sebbuild.poe_types.StageSpec) -> bool {
+    let tier_ok = tier_rank(e.min_tier) <= tier_rank(stage.tier)
+    if e.cards.is_empty() { return tier_ok && level_ok(e.req_lv, stage) }
+    for card in e.cards {
+        // PR #134 uniques_engine.py:2743-2754, Caged_Mammoth.txt:209-223.
+        // Only the level-one replacement base bypasses the parent tier.
+        if !tier_ok && !(e.name_en == "Caged Mammoth" && card.index == 1i32) { continue }
+        if level_ok(if card.req_lv > 0i32 { card.req_lv } else { e.req_lv }, stage) { return true }
+    }
+    false
+}
+
+pub fn prescreen_priced_uniques(
+    db: UniqueDb,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    allowed_weapon_class_mask: u32,
+    stat_weights: [StatWeight],
+    top_k: i32,
+    flags: PrescreenFlags,
+    remaining_budget_div: Option<f64>,
+    prices: std.Map<str, f64>,
+) -> Vec<u16> {
     let ci_active = flags.ci_active
     let ele_to_chaos_active = flags.ele_to_chaos_active || weight_for(stat_weights, "ele_to_chaos_100") > 0.0
     if top_k <= 0i32 { return [] }
     let slot_bit: u32 = 1u32 << slot.index().to_u32()
-    let stage_rank = tier_rank(stage.tier)
     let is_weapon_slot = (slot == .Weapon1 || slot == .Weapon2 || slot == .Weapon3)
-    let slot_cap = tier_per_slot_div_cap(policy_tier(stage))
+    let slot_cap = sebbuild.poe_types.tier_per_slot_div_cap(stage.tier)
     let base_budget: Option<f64> = match remaining_budget_div {
         .Some(rem) => .Some(rem),
         .None => stage.budget_cap_div,
@@ -955,18 +956,17 @@ pub fn prescreen_uniques_for_slot(
         if (e.flags & UFLAG_BANNED) != 0u32 { continue }
         if (e.flags & UFLAG_IS_JEWEL) != 0u32 { continue }
         if ci_active && (e.flags & UFLAG_CI_FATAL) != 0u32 { continue }
-        if tier_rank(e.min_tier) > stage_rank { continue }
-        if e.req_lv > stage.char_lv { continue }
-        if stage.is_campaign() && e.req_lv > stage.ilvl_cap { continue }
+        if !has_legal_card(e, stage) { continue }
         if is_weapon_slot && allowed_weapon_class_mask != 0u32 && (e.weapon_class_mask & allowed_weapon_class_mask) == 0u32 {
             continue
         }
         let is_flagship = (e.flags & UFLAG_FLAGSHIP_COMBO) != 0u32
         // Fail closed on unpriced non-flagship uniques even without an explicit budget cap.
-        if !is_flagship && e.market_price_div <= 0.0 { continue }
+        let price = prices.lookup_str(e.name_en) ?? e.market_price_div
+        if !is_flagship && price <= 0.0 { continue }
         if !is_flagship {
             if eff_budget is .Some(rem) {
-                if e.market_price_div > rem + 0.000001 {
+                if price > rem + 0.000001 {
                     continue
                 }
             }
@@ -1090,8 +1090,8 @@ pub fn synthesize_unique_variants(
     let .Some(e) = db.get_entry_view(uid) else { return out }
     if (e.flags & UFLAG_MODELED_SAFE) == 0u32 { return out }
     if ci_active && (e.flags & UFLAG_CI_FATAL) != 0u32 { return out }
-    if tier_rank(e.min_tier) > tier_rank(stage.tier) { return out }
-    if e.req_lv > stage.char_lv { return out }
+    if !has_legal_card(e, stage) { return out }
+    if (e.slot_mask & (1u32 << slot.index().to_u32())) == 0u32 { return out }
 
     if name == "Mageblood" {
         let prefer_ms = weight_for(stat_weights, "move_speed") > 0.0 || weight_for(stat_weights, "inc_ms") > 0.0
@@ -1103,42 +1103,56 @@ pub fn synthesize_unique_variants(
         return out
     }
     let roll_cap: f64 = unique_roll_cap_for_stage(stage, e.price_sensitivity)
-    let resolved_lines = Vec.new<str>()
-    for li in 0u64..e.explicit_lines.len() {
-        let (r, _vs) = resolve_roll_ranges(e.explicit_lines[li], roll_cap)
-        resolved_lines.push(r)
+    let count = std.num.max(1i32, e.cards.len().to_i32())
+    for i in 0i32..count {
+        if out.len().to_i32() >= max_variants { break }
+        let multi = !e.cards.is_empty()
+        let idx = if multi { e.cards[i.to_u64()].index } else { 0i32 }
+        let suffix = if multi { "v${idx}" } else { "std" }
+        let req = if multi && e.cards[i.to_u64()].req_lv > 0i32 { e.cards[i.to_u64()].req_lv } else { e.req_lv }
+        if !level_ok(req, stage) { continue }
+        // Caged_Mammoth.txt:135-140,209-223 (1.0.1), bases_1.0.json:9183-9210.
+        let stone = name == "Caged Mammoth" && idx == 1i32
+        if !stone && tier_rank(e.min_tier) > tier_rank(stage.tier) { continue }
+        let exps = if multi { e.cards[i.to_u64()].explicits.view_of() } else { e.explicit_lines.view_of() }
+        let imps = if multi { e.cards[i.to_u64()].implicits.view_of() } else { e.implicit_lines.view_of() }
+        let resolved_lines = Vec.new<str>()
+        for li in 0u64..exps.len() {
+            let (r, _vs) = resolve_roll_ranges(exps[li], roll_cap)
+            resolved_lines.push(r)
+        }
+        let resolved_imps = Vec.new<str>()
+        for li in 0u64..imps.len() {
+            let (r, _vs) = resolve_roll_ranges(imps[li], roll_cap)
+            resolved_imps.push(r)
+        }
+        let vid = "${sebbuild.poe_types.norm_key(name).replace(" ", "_")}_${stage.tier.as_str()}_${suffix}"
+        out.push(UniqueVariant {
+            item: sebbuild.poe_types.LiteralItem {
+                slot: slot,
+                rarity: .Unique,
+                name: e.name_en.clone(),
+                base_name: if stone { "Fists of Stone" } else { e.base_name.clone() },
+                unique_id: uid.to_i32(),
+                ilvl: if stage.ilvl_cap > 0i32 { stage.ilvl_cap } else { 82i32 },
+                quality: if !stone && (is_armour_class(e.item_class) || e.weapon_class_mask != 0u32) { 20i32 } else { 0i32 },
+                socket_count: if stone { 0i32 } else { e.innate_sockets },
+                unique_lines: resolved_lines,
+                req_lv: req,
+                implicit_lines_override: resolved_imps,
+                cost_div: price_div,
+                price_source: if price_div > 0.0 { .Table } else { .Unknown },
+            },
+            price_div: price_div,
+            variant_id: vid,
+            roll_pos: roll_cap,
+            sensitivity: e.price_sensitivity.clone(),
+            legacies: [],
+            n_duplicates: 0i32,
+            duplicate_effect_pct: 0.0,
+            charm_slots: 0i32,
+            is_corrupted: false,
+        })
     }
-    let resolved_imps = Vec.new<str>()
-    for li in 0u64..e.implicit_lines.len() {
-        let (r, _vs) = resolve_roll_ranges(e.implicit_lines[li], roll_cap)
-        resolved_imps.push(r)
-    }
-    let vid = "${sebbuild.poe_types.norm_key(name).replace(" ", "_")}_${stage.tier.as_str()}_std"
-    out.push(UniqueVariant {
-        item: sebbuild.poe_types.LiteralItem {
-            slot: slot,
-            rarity: .Unique,
-            name: e.name_en.clone(),
-            base_name: e.base_name.clone(),
-            unique_id: uid.to_i32(),
-            ilvl: if stage.ilvl_cap > 0i32 { stage.ilvl_cap } else { 82i32 },
-            quality: 20i32,
-            socket_count: e.innate_sockets,
-            unique_lines: resolved_lines,
-            req_lv: e.req_lv,
-            implicit_lines_override: resolved_imps,
-            cost_div: price_div,
-            price_source: if price_div > 0.0 { .Table } else { .Unknown },
-        },
-        price_div: price_div,
-        variant_id: vid,
-        roll_pos: roll_cap,
-        sensitivity: e.price_sensitivity.clone(),
-        legacies: [],
-        n_duplicates: 0i32,
-        duplicate_effect_pct: 0.0,
-        charm_slots: 0i32,
-        is_corrupted: false,
-    })
     out
 }

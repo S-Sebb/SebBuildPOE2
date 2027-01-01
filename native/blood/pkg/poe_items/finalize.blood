@@ -647,6 +647,9 @@ pub fn finalize_item(
     }
     if item.implicit_lines_override.len() > 0u64 {
         for ln in item.implicit_lines_override {
+            // Caged_Mammoth.txt:209-223. resolve_stats computes these at
+            // the current level. They are not additional fixed local rolls.
+            if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" && ln.contains("per 2 player levels") { continue }
             flags = flags | detect_item_flags_from_line(ln)
             for op in parse_mod_line(ln, is_weapon, is_armour) {
                 if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
@@ -691,6 +694,36 @@ pub fn finalize_item(
                 for op in parse_mod_line(eff_ln, is_weapon, is_armour) {
                     if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
                 }
+            }
+        }
+    }
+
+    // Rebuild variant-only flags from the actual card, including after a
+    // swap/re-finalization. uniques_1.0.json:4105,4510,9895,16870,17302.
+    if item.rarity == .Unique {
+        // uniques_1.0.json:21041-21076. Hidden conversion applies only
+        // to the base damage of the Crone Knife, before local added damage.
+        if item.name == "Seske's Spoon" && item.base_name == "Crone Knife" {
+            glob[sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT.to_u64()] = 25.0
+        }
+        if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" {
+            glob[sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT.to_u64()] = 1.0
+            glob[sebbuild.poe_types.STAT_UNMODIFIABLE.to_u64()] = 1.0
+        }
+        for line in item.unique_lines {
+            if item.name == "Byrnabas" && line == "Cannot be Chilled" {
+                glob[sebbuild.poe_types.STAT_BYRNABAS_COLD_VARIANT.to_u64()] = 1.0
+            } else if item.name == "The Auspex" && line == "Raven-Touched" {
+                glob[sebbuild.poe_types.STAT_RAVEN_TOUCHED.to_u64()] = 1.0
+            } else if item.name == "The Fallen Formation" {
+                if line.contains("of the total Armour on your equipped") {
+                    glob[sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE.to_u64()] = 1.0
+                } else if line.contains("gain added Attack Damage equal") {
+                    glob[sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE.to_u64()] = 2.0
+                }
+            } else if item.name == "Grip of Kulemak" && line.contains("custom Desecrated Modifiers") {
+                let nums = extract_numbers(line)
+                if !nums.is_empty() { glob[sebbuild.poe_types.STAT_DESECRATED_CUSTOM_MOD_SLOTS.to_u64()] = nums[0] }
             }
         }
     }

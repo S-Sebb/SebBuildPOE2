@@ -1,0 +1,86 @@
+namespace sebbuild.poe_opt_gear_assembly
+
+// top_k counts distinct names. Keep all cards for each accepted name. Pair
+// restrictions involving the other hand are checked at swap time.
+pub fn legal_unique_items_for_stage(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool,
+    ele_to_chaos_active: bool,
+    top_k: i32,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    search_unique_items(cat, db, udb, spec, stage, slot, ci_active, ele_to_chaos_active, top_k, "")
+}
+
+fn search_unique_items(
+    cat: sebbuild.poe_catalog.Catalog,
+    db: sebbuild.poe_items.ItemDatabase,
+    udb: sebbuild.poe_uniques.UniqueDb,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    ci_active: bool,
+    ele_to_chaos_active: bool,
+    top_k: i32,
+    requested: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if top_k <= 0i32 { return out }
+    let mask = 0u32
+    for cls in spec.allowed_weapon_classes {
+        mask = mask | sebbuild.poe_uniques.weapon_class_bit(cls)
+    }
+    let flags = sebbuild.poe_uniques.PrescreenFlags { ci_active: ci_active, ele_to_chaos_active: ele_to_chaos_active }
+    let weights = Vec.new<sebbuild.poe_uniques.StatWeight>()
+    let ids = sebbuild.poe_uniques.prescreen_priced_uniques(udb, slot, stage, mask, weights.view_of(),
+        udb.entries.len().to_i32(), flags, stage.budget_cap_div, cat.unique_market_prices)
+    let names = 0i32
+    for id in ids {
+        if names >= top_k { break }
+        let .Some(e) = udb.get_entry_view(id) else { continue }
+        if !requested.is_empty() && e.name_en != requested { continue }
+        if cat.banned_uniques.contains_str(e.name_en) { continue }
+        if e.slot_str == "Weapon1" {
+            if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(e.item_class) { continue }
+            if slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3 {
+                if !spec.dual_wield_allowed || (e.flags & sebbuild.poe_uniques.UFLAG_NO_DUAL_WIELD) != 0u32 { continue }
+            }
+        }
+        if e.item_class == "Quivers" && !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains("Bows") { continue }
+        let price = sebbuild.poe_catalog.unique_price_div(cat, e.name_en, e.market_price_div)
+        if price <= 0.0 || !std.f64.is_finite(price) { continue }
+        let before = out.len()
+        let variants = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage,
+            weights.view_of(), .None, std.num.max(3i32, e.cards.len().to_i32()), ci_active)
+        for v in variants {
+            let raw = if !v.legacies.is_empty() {
+                let .Some(mb) = build_unified_mageblood(udb, stage.tier, slot, v.legacies.view_of()) else { continue }
+                mb
+            } else { v.item.clone() }
+            let cost = if v.legacies.is_empty() { price } else { std.f64.max(price, v.price_div) }
+            if stage.budget_cap_div is .Some(cap) {
+                if cost > cap + 0.000001 { continue }
+            }
+            if !sebbuild.poe_items.validate_unique_variant_policy(stage.tier, e.name_en, .Some(cost),
+                e.price_sensitivity, false, false, 0i32, [v.roll_pos]).is_empty() { continue }
+            raw.cost_div = cost
+            raw.price_source = .Table
+            let req = raw.req_lv
+            let finalized: Option<sebbuild.poe_types.LiteralItem> = try {
+                .Some(sebbuild.poe_items.finalize_item(db, mut raw, req, false)?)
+            } catch {
+                sebbuild.poe_items.ItemError { .. } => .None,
+            }
+            if finalized is .Some(it) {
+                if it.req_lv > stage.char_lv || (stage.is_campaign() && it.req_lv > stage.ilvl_cap) { continue }
+                out.push(it)
+            }
+        }
+        if out.len() > before { names = names + 1i32 }
+    }
+    out
+}

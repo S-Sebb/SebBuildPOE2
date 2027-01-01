@@ -786,6 +786,20 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
     let v0: f64 = nums[0]
+    // Caged_Mammoth.txt:135-140,209-223.
+    if s.ends_with("% more global evasion rating and energy shield") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT, v0))
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT, v0))
+        return ops
+    }
+    if s.starts_with("attacks gain ") && s.ends_with("% of damage as extra physical damage") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS, v0))
+        return ops
+    }
+    if s.ends_with("% less rage effect") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT, v0))
+        return ops
+    }
     let is_inc_or_red = std.text.contains(s, "increased ") || std.text.contains(s, "reduced ")
 
     // 1b. Per-socket scaling lines (checked before generic flat/res/life/mana/spirit/rarity rules)
@@ -1067,6 +1081,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         } else {
             ops.push(ModOp.global(sebbuild.poe_types.STAT_ATTACK_BASE_CRIT_FLAT, v0))
         }
+        return ops
+    }
+    // uniques_1.0.json:21041-21076. Ambush is a hit condition, so this
+    // cannot contribute to unconditional local weapon critical chance.
+    if is_inc_or_red && s.ends_with("critical hit chance with ambushing skills") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_CC_AMBUSH, signed_pct_val(s, v0)))
         return ops
     }
     if is_inc_or_red && std.text.contains(s, "critical hit chance") {

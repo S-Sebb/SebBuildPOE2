@@ -362,6 +362,14 @@ test "crit expectation, accuracy roll, and lucky phys damage" {
     let tpl = build_skill_hit_template_with_opts(ws, sk, eq, [], enemy, opts)
     let bh = evaluate_template_hit(tpl, HitDynState.default())
 
+    // Seske's Spoon applies only while ambushing and adds to other increases.
+    tpl.ambush_crit_inc = 100.0
+    let ambush = HitDynState.default()
+    ambush.grim_crit_inc = 50.0
+    assert approx_eq(evaluate_template_hit(tpl, ambush).crit_chance, 0.288, 1e-9)
+    ambush.is_ambush = true
+    assert approx_eq(evaluate_template_hit(tpl, ambush).crit_chance, 0.480, 1e-9)
+
     // Lucky uniform [100, 400] => 100/3 + 800/3 = 300.0
     assert bh.lucky_phys_applied
     assert approx_eq(bh.pre_mit[DT_PHYS], 300.0, 1e-9)
