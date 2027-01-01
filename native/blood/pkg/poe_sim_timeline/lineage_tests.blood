@@ -10,3 +10,17 @@ test "Lineage Meginord cannot self-start and needs attack hits for Glory" {
     credit_meginord(mut st, cfg, 1.0, 2.0)
     assert st.meginord_glory == 30.0
 }
+
+test "Lineage Medved generates Rage on melee hits and Paquate counts prior uses" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.primary_medved = true
+    assert simulate_timeline(cfg, hit_herald_attack_ok).max_rage_reached == 30.0
+    assert simulate_timeline(cfg, hit_spell_ok).max_rage_reached == 0.0
+    let uses: [f64; 3] = [-100.0; 3]
+    assert paquate_cost(mut uses, 0.0, 1000.0) == 0.0
+    assert paquate_cost(mut uses, 1.0, 1000.0) == 100.0
+    assert paquate_cost(mut uses, 2.0, 1000.0) == 200.0
+    assert paquate_cost(mut uses, 3.0, 1000.0) == 300.0
+    assert paquate_cost(mut uses, 4.0, 1000.0) == 300.0
+    assert paquate_cost(mut uses, 8.0, 1000.0) == 0.0
+}

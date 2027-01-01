@@ -1001,6 +1001,19 @@ priv fn max_mark_until(u: UtilitySkillState) -> f64 {
     )
 }
 
+// supports_1.0.1.json:29103, 10% of maximum Life per previous
+// recent use. Keep the three most recent timestamps per linked warcry.
+priv fn paquate_cost(mut uses: [f64; 3], t: f64, max_life: f64) -> f64 {
+    let cost = 0.0
+    for i in 0u64..3u64 {
+        if t < uses[i] + 4.0 { cost = cost + 0.10 * max_life }
+    }
+    uses[2u64] = uses[1u64]
+    uses[1u64] = uses[0u64]
+    uses[0u64] = t
+    cost
+}
+
 priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, hits: f64) {
     let gain = 0.50 * cfg.monster_power * hits
     if gain <= 0.0 { return }
@@ -1260,7 +1273,7 @@ pub fn step_utility_casts_session(
                 st.util.curses[cu].active_until = af + st.util.curses[cu].dur_s
                 st.util.curses[cu].pending_from = 1e9
                 st.util.curses[cu].pending_until = -1.0
-                st.util.curses[cu].next_cast_t = t + std.f64.max(2.0, st.util.curses[cu].dur_s * 0.85)
+                st.util.curses[cu].next_cast_t = t + std.f64.max(st.util.curses[cu].cooldown_s, std.f64.max(2.0, st.util.curses[cu].dur_s * 0.85))
             }
             continue
         }
@@ -1285,7 +1298,7 @@ pub fn step_utility_casts_session(
                 st.util.curses[cu].pending_from = 1e9
                 st.util.curses[cu].pending_until = -1.0
             }
-            st.util.curses[cu].next_cast_t = st.t + std.f64.max(1.0, dur - dly)
+            st.util.curses[cu].next_cast_t = st.t + std.f64.max(st.util.curses[cu].cooldown_s, std.f64.max(1.0, dur - dly))
             return true
         }
     }
@@ -1721,7 +1734,8 @@ pub fn step_utility_casts_session(
         && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
     {
         apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, 0.0, true, false)
+        let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
         let mp_clamped: f64 = std.f64.clamp(cfg.monster_power, 0.0, 50.0)

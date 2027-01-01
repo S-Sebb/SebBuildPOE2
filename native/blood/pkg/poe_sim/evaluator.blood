@@ -4059,6 +4059,7 @@ pub struct TimelineRunFlags {
     pub has_seething_metal: bool = false,
     pub has_buried_blade_source: bool = false,
     pub has_into_the_breach: bool = false,
+    pub itb_khatal: bool = false,
     pub has_archon: bool = false,
     pub has_jagged_edge: bool = false,
     pub jagged_edge_gem_lv: i32 = 20i32,
@@ -4892,6 +4893,9 @@ priv fn scan_timeline_run_flags_for_ws(
             // Audit A #31: `Into_the_Breach.txt:43-91,240` — 1.0.1 additional remnant chance 20-30%,
             // interval 1.4-1.21s, effect 0-50% (Lv 1-20).
             rf.has_into_the_breach = true
+            for link in sk.supports.view_of() {
+                if link == "Khatal's Rejuvenation" { rf.itb_khatal = true }
+            }
             rf.itb_gem_lv = eff_lv
             rf.itb_quality = eff_q
             rf.itb_extra_rem = sup_rem_extra
@@ -5066,6 +5070,7 @@ priv fn scan_timeline_run_flags_for_ws(
             let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
             c.active = true
             c.max_target_level = if idx < 9u64 { DESPAIR_MAX_TARGET[idx] } else { 0i32 }
+            c.cooldown_s = sup_added_cooldown_s / util_cdr_rate
             let inc = sb.get(sebbuild.poe_types.STAT_CURSE_MAG_INC) / 100.0 + sup_curse_inc + 0.005 * eff_q
             let mult = 1.0
             let parent = sebbuild.poe_types.norm_key(sk.triggered_by)
@@ -5160,6 +5165,7 @@ priv fn scan_timeline_run_flags(
     rf1.has_ghost_dance = rf1.has_ghost_dance || rf2.has_ghost_dance
     rf1.has_berserk = rf1.has_berserk || rf2.has_berserk
     rf1.has_into_the_breach = rf1.has_into_the_breach || rf2.has_into_the_breach
+    rf1.itb_khatal = rf1.itb_khatal || rf2.itb_khatal
     rf1.has_archon = rf1.has_archon || rf2.has_archon
     rf1.has_echoing_strikes = rf1.has_echoing_strikes || rf2.has_echoing_strikes
     rf1.has_infernal_cry = rf1.has_infernal_cry || rf2.has_infernal_cry
@@ -5868,6 +5874,9 @@ priv fn build_utility_state(
         u.ic_raging_cry_rage = if rf.no_rage_effect { 0.0 } else { rf.ic_rage_per_power }
         u.ic_use_s = 0.8
         u.ic_cd_s = rf.ic_cd_s
+        for link in rf.ic_supports.view_of() {
+            if link == "Paquate's Pact" { u.ic_paquate = true }
+        }
         u.ic_life_rec_pct_per_sec_cd = rf.ic_life_rec_pct_per_sec_cd
         u.ic_mana = rf.ic_mana
         u.ic_extra_empowered = rf.ic_extra_empowered
@@ -7181,7 +7190,9 @@ priv fn run_template_timeline_impl(
         moves_while_using: moves_while_using,
         primary_cooldown_s: tpl.cooldown_s,
         primary_arakaali: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_ARAKAALI),
-        primary_khatal: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_KHATAL),
+        // The remnant ledger currently records Into the Breach pickups only.
+        primary_khatal: rflags.itb_khatal,
+        primary_medved: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEDVED),
         primary_meginord: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEGINORD),
         primary_prototype: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_PROTOTYPE),
         primary_vruun: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_VRUUN),
@@ -7275,7 +7286,7 @@ priv fn run_template_timeline_impl(
     let eff_dur: f64 = std.f64.max(1e-6, trep.dur_s)
     let tot_dmg: f64 = trep.total_dps * eff_dur
     // Reporting polish: actual hit frequency (hits/s) from effective attack/cast time & DW hits.
-    let eff_step_s: f64 = std.f64.max(0.05, std.f64.max(base_hb.attack_time_s, tpl.cooldown_s))
+    let eff_step_s: f64 = std.f64.max(0.05, std.f64.max(base_hb.attack_time_s, tpl.cooldown_s / tl_cfg.primary_max_uses.to_f64()))
     let actual_hits_per_s: f64 = dw_hits_eff / eff_step_s
     let rep = to_types_timeline_report(
         trep.total_dps,

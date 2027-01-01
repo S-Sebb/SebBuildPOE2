@@ -26,6 +26,7 @@ priv fn apply_lineage_options(
     let endurance = stats.stats.get(sebbuild.poe_types.STAT_EXTRA_ENDURANCE_CHARGE_CHANCE_PCT) > 0.0
     let ignite = stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE) > 0.0 || stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE_ALL) > 0.0
     let attack = false
+    let mountain = false
     let pin = false
     let cooldowns = Vec.new<str>()
     let need_sources = lm.has(sebbuild.poe_gems.LINEAGE_ARBITER | sebbuild.poe_gems.LINEAGE_DARKTONGUE | sebbuild.poe_gems.LINEAGE_CONSTELLATION)
@@ -37,6 +38,9 @@ priv fn apply_lineage_options(
         let cannot_ignite = false
         for sn in sk.supports.view_of() {
             if sn == "Her Declaration" { opts.has_her_declaration = true }
+            // Styrn's Mountain is linked to the blocking skill. Its buff is
+            // for other melee skills on this set (supports_1.0.1.json:39629).
+            if sn == "Styrn's Mountain" { mountain = true }
             if need_sources {
                 if sebbuild.poe_gems.get_support_by_name(world.gems, sn) is .Some(id) {
                     let mp = world.gems.support_mech[id.to_u64()]
@@ -73,7 +77,7 @@ priv fn apply_lineage_options(
     if lm.has(sebbuild.poe_gems.LINEAGE_NGAMAHU) && skill.is_spell && has_skill_type_tag(world, skill, "Fire") && endurance {
         opts.extra_more_damage_mult = opts.extra_more_damage_mult * 1.30
     }
-    if lm.has(sebbuild.poe_gems.LINEAGE_MOUNTAIN) && skill.is_melee && opts.has_shield {
+    if mountain && skill.is_melee && opts.has_shield && !has_skill_type_tag(world, skill, "ActiveBlock") {
         opts.extra_more_damage_mult = opts.extra_more_damage_mult * (1.0 + 0.20 * std.f64.clamp(stats.block_pct / 100.0, 0.0, 1.0))
     }
     if skill.cooldown_s > 0.0 && lm.has(sebbuild.poe_gems.LINEAGE_CONSTELLATION) {
