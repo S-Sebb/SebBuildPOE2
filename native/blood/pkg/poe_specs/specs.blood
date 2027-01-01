@@ -228,6 +228,7 @@ pub fn chayula_dagger_spec() -> sebbuild.poe_types.BuildSpec {
     let stages = Vec.with_capacity<sebbuild.poe_types.StageSpec>(base.len())
     for i in 0u64..base.len() {
         let st = base[i].clone()
+        if st.is_campaign() { st.allowed_clear_skills.push("Blade of Night") }
         st.banned_clear_skills.push("Shadow Assault")
         stages.push(st)
     }

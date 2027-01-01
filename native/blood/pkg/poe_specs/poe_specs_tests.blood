@@ -76,6 +76,16 @@ test "chayula_dagger and maa_sword specs have 10 stages and proper restrictions"
     assert ch.stages[0u64].banned_clear_skills.len() == 1u64
     assert ch.stages[0u64].banned_clear_skills[0u64] == "Shadow Assault"
     assert ch.stages[9u64].banned_clear_skills[0u64] == "Shadow Assault"
+    for i in 0u64..ch.stages.len() {
+        let stage = ch.stages[i]
+        assert stage.allowed_boss_skills.is_empty()
+        if i < 6u64 {
+            assert stage.allowed_clear_skills.len() == 1u64
+            assert stage.allowed_clear_skills[0u64] == "Blade of Night"
+        } else {
+            assert stage.allowed_clear_skills.is_empty()
+        }
+    }
 
     let maa = maa_sword_spec()
     assert maa.build_id == "maa_sword"
