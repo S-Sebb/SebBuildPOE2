@@ -11835,6 +11835,30 @@ priv fn polish_endgame_loadout(
         }
     }
 
+    // Compare the preset against a single Hunt rune on the equipped weapon.
+    // augments_1.0.json:5462-5478. Re-finalize so cost and local damage change too.
+    if sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .Weapon1) is .Some(weapon) {
+        let hunt = "Farrul's Rune of the Hunt (Weapon)"
+        if !weapon.augments.contains(hunt) {
+            for i in 0u64..weapon.augments.len() {
+                let replacement = weapon.clone()
+                replacement.augments[i] = hunt.clone()
+                replacement.augment_ids = []
+                let .Some(fin) = finalize_item_preserving_ilvl(world.items, replacement) else { continue }
+                let trial = sebbuild.poe_opt_repairs.with_item_replaced(best, .Weapon1, fin)
+                let score = eval_state(world, spec, stage, trial)
+                ev = ev + 1u64
+                if discrete_keep_gates(stage, best, best_r, trial, score) && stage_budget_ok(world.economy, trial, stage)
+                    && best_legal_should_take_with_margin(world, spec, stage, trial, score, best, best_r, 1e-7)
+                {
+                    best = trial
+                    best_r = score
+                    break
+                }
+            }
+        }
+    }
+
     // Gear and travel changes can unlock utility gems that did not fit during Phase 1.
     // Re-evaluate them on the final attributes before the exact support sweeps.
     if remaining_stage_s(t0, dl) > 0.5 && best_r.legal {

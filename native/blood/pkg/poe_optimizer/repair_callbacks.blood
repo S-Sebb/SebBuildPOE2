@@ -409,14 +409,16 @@ priv fn build_affix_cand_raw(
                 if sid == sebbuild.poe_types.STAT_MELEE_GEM_LV && v > 0.0 {
                     score = score + v * 70.0
                 } else if (sid == sebbuild.poe_types.STAT_CRIT_DMG_BONUS || sid == sebbuild.poe_types.STAT_CRIT_MULTI) && v > 0.0 {
-                    score = score + v * 14.0
+                    // In the physical profile, let local hit damage and critical
+                    // chance compete without the generic critical bonus premium.
+                    if mode_code != 4i32 { score = score + v * 14.0 }
                 } else if sid == sebbuild.poe_types.STAT_ACC_FLAT && v > 0.0 {
                     score = score + v * 0.4
                 } else if (sid == sebbuild.poe_types.STAT_STR
                     || sid == sebbuild.poe_types.STAT_DEX
                     || sid == sebbuild.poe_types.STAT_ALL_ATTR) && v > 0.0
                 {
-                    score = score + v * 8.0
+                    if mode_code != 4i32 { score = score + v * 8.0 }
                 } else if sid == sebbuild.poe_types.STAT_LIFE_FLAT && v > 0.0 && !ci_active {
                     score = score + v * 6.0
                 }
