@@ -2005,3 +2005,57 @@ test "W30B-01 R26 Wildwood Persistence, Shock chance/mag, General Electric, Flas
     assert lookup_delta(p40270.deltas.view_of(), sebbuild.poe_types.STAT_INC_GENERIC_DMG) == 0.0
     assert lookup_delta(p40270.deltas.view_of(), sebbuild.poe_types.STAT_FRENZY_DMG_8S) == 0.0
 }
+
+test "W31 scoped tree modifiers stay separate from unconditional bonuses" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let n42245 = raw.nodes[find_raw_node_idx(raw, 42245i32)]
+    let p42245 = parse_node_stats(.Notable, n42245.name, n42245.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p42245.deltas.view_of(), sebbuild.poe_types.STAT_META_SKILL_RES_EFF) == 20.0
+    assert lookup_delta(p42245.deltas.view_of(), sebbuild.poe_types.STAT_SPIRIT_RES_EFF) == 0.0
+    let n56489 = raw.nodes[find_raw_node_idx(raw, 56489i32)]
+    let p56489 = parse_node_stats(.Notable, n56489.name, n56489.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p56489.deltas.view_of(), sebbuild.poe_types.STAT_RES_EFF_PER_IDOL) == 2.0
+    assert lookup_delta(p56489.deltas.view_of(), sebbuild.poe_types.STAT_SPIRIT_RES_EFF) == 0.0
+    let n49547 = raw.nodes[find_raw_node_idx(raw, 49547i32)]
+    let p49547 = parse_node_stats(.Notable, n49547.name, n49547.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p49547.deltas.view_of(), sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG) == 1.0
+    assert lookup_delta(p49547.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) == 1.0
+    assert lookup_delta(p49547.deltas.view_of(), sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED) == 1.0
+    assert lookup_delta(p49547.deltas.view_of(), sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER) == 5.0
+    assert lookup_delta(p49547.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECOUP_PCT) == 0.0
+    let n14793 = raw.nodes[find_raw_node_idx(raw, 14793i32)]
+    let p14793 = parse_node_stats(.Notable, n14793.name, n14793.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p14793.deltas.view_of(), sebbuild.poe_types.STAT_EMBRACE_THE_NIGHT_FLAG) == 1.0
+    assert lookup_delta(p14793.deltas.view_of(), sebbuild.poe_types.STAT_NO_SPIRIT) == 1.0
+    let n19156 = raw.nodes[find_raw_node_idx(raw, 19156i32)]
+    let p19156 = parse_node_stats(.Notable, n19156.name, n19156.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p19156.deltas.view_of(), sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY) == 50.0
+    assert lookup_delta(p19156.deltas.view_of(), sebbuild.poe_types.STAT_EV_WHILE_HAS_ES) == 30.0
+    assert lookup_delta(p19156.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
+    assert lookup_delta(p19156.deltas.view_of(), sebbuild.poe_types.STAT_ES_RECHARGE_RATE) == 0.0
+    let n25971 = raw.nodes[find_raw_node_idx(raw, 25971i32)]
+    let p25971 = parse_node_stats(.Notable, n25971.name, n25971.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p25971.deltas.view_of(), sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY) == 6.0
+    assert lookup_delta(p25971.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_SPEED) == 4.0
+    let n52803 = raw.nodes[find_raw_node_idx(raw, 52803i32)]
+    let p52803 = parse_node_stats(.Notable, n52803.name, n52803.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p52803.deltas.view_of(), sebbuild.poe_types.STAT_EV_USED_LIFE_FLASK_8S) == 20.0
+    assert lookup_delta(p52803.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
+    let n24120 = raw.nodes[find_raw_node_idx(raw, 24120i32)]
+    let p24120 = parse_node_stats(.Notable, n24120.name, n24120.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p24120.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_EFF_LOW_MANA) == 25.0
+    assert lookup_delta(p24120.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_EFF) == 0.0
+    assert lookup_delta(p24120.deltas.view_of(), sebbuild.poe_types.STAT_MANA_REGEN_PCT) == 18.0
+    let n14048 = raw.nodes[find_raw_node_idx(raw, 14048i32)]
+    let p14048 = parse_node_stats(.Notable, n14048.name, n14048.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p14048.deltas.view_of(), sebbuild.poe_types.STAT_MANA_REGEN_PCT_NOT_LOW_MANA) == 16.0
+    assert lookup_delta(p14048.deltas.view_of(), sebbuild.poe_types.STAT_MANA_REGEN_PCT) == 0.0
+    let n29288 = raw.nodes[find_raw_node_idx(raw, 29288i32)]
+    let p29288 = parse_node_stats(.Notable, n29288.name, n29288.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p29288.deltas.view_of(), sebbuild.poe_types.STAT_INVOCATION_CRIT_MULTI) == 50.0
+    assert lookup_delta(p29288.deltas.view_of(), sebbuild.poe_types.STAT_CRIT_MULTI) == 0.0
+    let n4716 = raw.nodes[find_raw_node_idx(raw, 4716i32)]
+    let p4716 = parse_node_stats(.Notable, n4716.name, n4716.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(p4716.deltas.view_of(), sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) == 60.0
+    assert lookup_delta(p4716.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
+}

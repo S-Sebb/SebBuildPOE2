@@ -67,6 +67,8 @@ pub struct DefenceInputs {
     pub less_evasion_pct: f64,
     pub kt_ev_pct: f64,
     pub ev_cond_pct: f64,
+    pub ev_while_has_es: f64 = 0.0,
+    pub mana_regen_pct_not_low: f64 = 0.0,
     pub subterfuge_mask_ev: f64,
     pub uncap_fire_to_ar: f64,
     pub uncap_cold_to_es: f64,
@@ -119,6 +121,8 @@ pub struct DefenceOutputs {
     pub ev_pre: f64,
     pub ev_eff: f64,
     pub evasion_on_hit: f64 = 0.0,
+    pub ev_per_inc_pct: f64 = 0.0,
+    pub mana_regen_not_low_bonus_s: f64 = 0.0,
     pub mana_regen_s: f64,
     pub life_regen_s: f64,
     pub es_regen_s: f64,
@@ -293,8 +297,10 @@ pub fn compute_defences(
         * body_ar_more_m
     let armour: f64 = std.f64.max(0.0, (non_body_ar + body_ar_scaled) * less_ar_m)
 
-    let ev_inc: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + inp.ev_not_hit_recently_pct) / 100.0
-    let ev_inc_on_hit: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + inp.ev_hit_recently_pct) / 100.0
+    // Immaterial (19156): assume a filled, nonzero pool for the initial snapshot.
+    let ev_has_es = if max_es > 0.0 { inp.ev_while_has_es } else { 0.0 }
+    let ev_inc: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + ev_has_es + inp.ev_not_hit_recently_pct) / 100.0
+    let ev_inc_on_hit: f64 = (inp.evasion_pct + inp.kt_ev_pct + inp.ev_cond_pct + ev_has_es + inp.ev_hit_recently_pct) / 100.0
     let less_ev_m: f64 = std.f64.max(0.0, 1.0 - inp.less_evasion_pct / 100.0)
     let more_ev_m: f64 = std.f64.max(0.0, 1.0 + inp.more_global_ev_pct / 100.0)
     let ev_base: f64 = if inp.cannot_evade || inp.ir {
@@ -369,6 +375,17 @@ pub fn compute_defences(
         ev_pre: ev_pre,
         ev_eff: ev_eff,
         evasion_on_hit: evasion_on_hit,
+        // Apply conditional increases to raw Evasion, before more/less multipliers.
+        ev_per_inc_pct: if inp.cannot_evade || inp.ir { 0.0 } else {
+            std.f64.max(0.0, ev_base_raw) * inp.fc_def_m * more_ev_m * less_ev_m * pmfh_m / 100.0
+        },
+        mana_regen_not_low_bonus_s: if inp.bm || inp.no_mana_regen || inp.mana_regen_pct_not_low <= 0.0 {
+            0.0
+        } else {
+            std.f64.max(0.0, base_mana_regen_s
+                * (1.0 + (inp.tot_mreg_pct + inp.mana_rec_inc + inp.mana_regen_pct_not_low) / 100.0)
+                * mana_regen_rate_mult - mana_regen_s)
+        },
         mana_regen_s: mana_regen_s,
         life_regen_s: life_regen_s,
         es_regen_s: es_regen_s,
@@ -2099,6 +2116,10 @@ pub fn resolve_ws_stats_full(
         // "60% increased Evasion Rating if you have Hit an Enemy Recently" is conditional
         // on hitting an enemy in the past 4s and must NOT inflate bare `evasion` / bare EHP.
         // Callers tracking active combat can read `out_stats.get(STAT_EV_HIT_ENEMY_RECENTLY)`.
+        ev_while_has_es: ts.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES)
+            + gs.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES) + prim_b.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES),
+        mana_regen_pct_not_low: ts.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_NOT_LOW_MANA)
+            + gs.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_NOT_LOW_MANA) + prim_b.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_NOT_LOW_MANA),
         ev_cond_pct: ev_surr + ar_ev_leech
             + ts.get(sebbuild.poe_types.STAT_EVASION_PCT_PER_10_INT) * (tot_int / 10i32).to_f64(),
         subterfuge_mask_ev: sm_ev,
@@ -2854,7 +2875,15 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_DORYANI_LIGHT_RES, doryani_light_res)
     out_stats.set(EX_LIFE_REGEN_OUT_S, defs.life_regen_s)
     out_stats.set(EX_MANA_REGEN_OUT_S, defs.mana_regen_s)
-    out_stats.set(EX_ES_REGEN_OUT_S, defs.es_regen_s)
+    // Scarred Faith (49547) also suppresses redirected regeneration.
+    out_stats.set(EX_ES_REGEN_OUT_S, if out_stats.get(sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG) > 0.0 { 0.0 } else { defs.es_regen_s })
+    out_stats.set(EX_MANA_REGEN_NOT_LOW_BONUS_S, defs.mana_regen_not_low_bonus_s)
+    out_stats.set(EX_EV_PER_INC_PCT, defs.ev_per_inc_pct)
+    out_stats.set(EX_DERIVED_PASSIVE_SPIRIT, beidat_spirit_eff + sacred_flow_spirit)
+    // Embrace the Night (14793), independent of Darkness.
+    out_stats.set(EX_MAX_NIGHTGUARD, if out_stats.get(sebbuild.poe_types.STAT_EMBRACE_THE_NIGHT_FLAG) > 0.0 {
+        100.0 + 10.0 * lv.to_f64()
+    } else { 0.0 })
     out_stats.set(EX_MANA_FLASK_BOSS_S, fr.mana_boss_s)
     out_stats.set(EX_MANA_FLASK_CLEAR_S, fr.mana_clear_s)
     out_stats.set(EX_MANA_FLASK_EFF_DUR_S, fr.mana_eff_dur_s)

@@ -34,6 +34,9 @@ priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
 // that extend `poe_types.ResolvedWeaponSetStats`.
 pub struct DefenseExtras {
     pub bare_pob: bool = true,
+    pub hit_enemy_recently: bool = false,
+    pub es_recharge_started_recently: bool = false,
+    pub used_life_flask_8s: bool = false,
     pub life_reserved_pct: f64 = 0.0,
     pub mom_pct: f64 = 0.0,
     pub fortified_flask_mom_pct: f64 = 0.0,
@@ -347,6 +350,19 @@ priv fn vengeful_fury_armour_mult(
     let base_scale: f64 = std.f64.max(1e-6, 1.0 + ar_inc_base / 100.0)
     let new_scale: f64 = std.f64.max(0.0, 1.0 + (ar_inc_base + extra_rage * ar_per_rage) / 100.0)
     new_scale / base_scale
+}
+
+// tree-1.0.0.json 4716, 47895, 56493, 19156 and 52803.
+// Hitting an enemy and being hit are distinct events.
+priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
+    let inc = if ex.hit_enemy_recently { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
+    if ex.es_recharge_started_recently && ws.max_es > 0.0 && ws.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) <= 0.0 {
+        inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY)
+    }
+    if ex.used_life_flask_8s {
+        inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EV_USED_LIFE_FLASK_8S)
+    }
+    ws.evasion + inc * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT)
 }
 
 priv fn has_active_life_leech(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats) -> bool {
@@ -840,7 +856,7 @@ pub fn compute_defense_for_ws_with(
         ws_stats.max_life
     }
     let base_eff_life: f64 = if is_ci { 1.0 } else { std.f64.max(1.0, unres_life) }
-    let eff_life: f64 = base_eff_life * overleech_life_mult(ws_stats, ex, is_ci)
+    let eff_life: f64 = if bare { base_eff_life } else { base_eff_life * overleech_life_mult(ws_stats, ex, is_ci) }
 
     let stat_mom: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_MOM_PCT)
     let ff_mom: f64 = if bare { 0.0 } else {
@@ -851,7 +867,7 @@ pub fn compute_defense_for_ws_with(
     let mom_eff_pct: f64 = if is_mom { 100.0 } else { std.f64.clamp(raw_mom_pct, 0.0, 100.0) }
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_eff_pct / 100.0)
 
-    let base_ev: f64 = std.f64.max(0.0, ws_stats.evasion) * (if bare { 1.0 } else { ex.self_blinded_ev_mult })
+    let base_ev: f64 = std.f64.max(0.0, if bare { ws_stats.evasion } else { combat_evasion(ws_stats, ex) * ex.self_blinded_ev_mult })
     // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
     // Retain `ex.protect_me_from_harm` solely for combined Armour+Evasion physical mitigation below.
     let eff_ev: f64 = base_ev
@@ -1363,7 +1379,7 @@ priv fn estimate_pob2_total_ehp_core(
         ws_stats.max_life
     }
     let base_eff_life: f64 = if is_ci { 1.0 } else { std.f64.max(1.0, unres_life) }
-    let eff_life: f64 = base_eff_life * overleech_life_mult(ws_stats, ex, is_ci)
+    let eff_life: f64 = if include_combat_mods { base_eff_life * overleech_life_mult(ws_stats, ex, is_ci) } else { base_eff_life }
     let stat_mom: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_MOM_PCT)
     let uncond_mom_frac: f64 = if is_mom { 1.0 } else { std.f64.clamp((ex.mom_pct + stat_mom) / 100.0, 0.0, 1.0) }
     let ff_mom: f64 = if include_combat_mods && ex.has_mana_flask_equipped && !is_bm {
@@ -1466,6 +1482,7 @@ priv fn estimate_pob2_total_ehp_core(
         hit_life_loss_prevented_frac: ehp_sf_frac,
         runic_ward_max: runic_ward_ov,
         guard_amount: guard_ov,
+        max_nightguard: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MAX_NIGHTGUARD),
         recoup_speed_inc: ex.recoup_speed_inc
             + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC)
             + ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_SPEED_PCT),
@@ -1548,7 +1565,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
     }
     estimate_pob2_total_ehp_core(
         ws_stats, enemy_lv, boss, ex, include_combat_mods,
-        eff_armour_ws, ws_stats.evasion, ws_stats.max_es,
+        eff_armour_ws, if include_combat_mods { combat_evasion(ws_stats, ex) } else { ws_stats.evasion }, ws_stats.max_es,
         ws_stats.block_pct, 0.75,
         ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
         ex.runic_ward_max, ex.guard_amount, eff_abyssus,
@@ -1633,7 +1650,7 @@ pub fn estimate_combat_ehp_for_ws_full(
 
     ar_mult = ar_mult * vengeful_fury_armour_mult(ws_stats, ex)
     let cbt_armour: f64 = ws_stats.armour * ar_mult + add_ar
-    let cbt_evasion: f64 = ws_stats.evasion * ev_mult
+    let cbt_evasion: f64 = combat_evasion(ws_stats, ex) * ev_mult
     let cbt_es: f64 = ws_stats.max_es * es_mult
     let cbt_max_f: f64 = std.f64.min(90.0, ws_stats.max_res[1u64] + add_max_res)
     let cbt_max_c: f64 = std.f64.min(90.0, ws_stats.max_res[2u64] + add_max_res)

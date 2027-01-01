@@ -549,3 +549,8 @@ pub fn campaign_spirit_for_act(act_num: i32) -> f64 {
         CAMPAIGN_SPIRIT
     }
 }
+
+pub const EX_DERIVED_PASSIVE_SPIRIT: u16 = sebbuild.poe_types.STAT_EX_DERIVED_PASSIVE_SPIRIT
+pub const EX_MAX_NIGHTGUARD: u16 = sebbuild.poe_types.STAT_EX_MAX_NIGHTGUARD
+pub const EX_MANA_REGEN_NOT_LOW_BONUS_S: u16 = sebbuild.poe_types.STAT_EX_MANA_REGEN_NOT_LOW_BONUS_S
+pub const EX_EV_PER_INC_PCT: u16 = sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT

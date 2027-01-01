@@ -2749,6 +2749,7 @@ test "W29B-03: Beidat's Gaze/Hand/Will (36564/24039/46644) reserve 33% Life and 
     let o_will = resolve_ws_stats(st, 1u8, td_will, [], [], [])
     assert approx(o_will.stats.get(EX_LIFE_RESERVED_PCT), 33.0, 1e-9)
     assert approx(o_will.stats.get(EX_UNRESERVED_MAX_LIFE), 804.0, 1e-6)
+    assert o_will.stats.get(EX_DERIVED_PASSIVE_SPIRIT) == 48.0
     assert approx(o_will.spirit_total - o_base.spirit_total, 48.0, 1e-9)
 
     // Stacking two Beidat nodes reserves 66% Life (408 unreserved) and grants both bonuses
@@ -2780,6 +2781,7 @@ test "W29B-03: Sacred Flow (16204) grants +40 Spirit per empty Charm slot" {
     let st_empty = mk_state("Druid", 10i32, 80i32, [], [], [belt3.clone()])
     let o_base = resolve_ws_stats(st_empty, 1u8, [], [], [], [])
     let o_empty = resolve_ws_stats(st_empty, 1u8, td_sf, [], [], [])
+    assert o_empty.stats.get(EX_DERIVED_PASSIVE_SPIRIT) == 120.0
     assert approx(o_empty.spirit_total - o_base.spirit_total, 120.0, 1e-9)
 
     // 3 occupied charm slots -> +0 Spirit
@@ -3197,4 +3199,37 @@ test "W30B-02 #9: Barkskin STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS sums only equipped
         [], [], [],
     )
     assert approx(o_mix.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS), 940.0, 1e-9)
+}
+
+test "W31 conditional regeneration and evasion, Scarred Faith and Nightguard" {
+    let st = mk_state("Monk", 10i32, 80i32, [], [], [])
+    let td: [sebbuild.poe_types.StatDelta; 8] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_WHILE_HAS_ES, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_REGEN_PCT_NOT_LOW_MANA, val: 16.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_NO_SPIRIT, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EMBRACE_THE_NIGHT_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_FLAT, val: 500.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_PCT, val: 100.0 },
+    ]
+    let es: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ES_FLAT, val: 200.0 },
+    ]
+    let no_regen: [sebbuild.poe_types.StatDelta; 1] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG, val: 1.0 },
+    ]
+    let base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    let empty = resolve_ws_stats(st, 1u8, td, [], [], [])
+    let full = resolve_ws_stats(st, 1u8, td, es, [], [])
+    let blocked = resolve_ws_stats(st, 1u8, td, es, [], no_regen)
+    assert full.spirit_total == 0.0
+    assert full.stats.get(EX_MAX_NIGHTGUARD) == 900.0
+    assert base.stats.get(EX_MAX_NIGHTGUARD) == 0.0
+    assert full.stats.get(EX_ES_REGEN_OUT_S) == 30.0
+    assert blocked.stats.get(EX_ES_REGEN_OUT_S) == 0.0
+    assert full.stats.get(EX_MANA_REGEN_OUT_S) == base.stats.get(EX_MANA_REGEN_OUT_S)
+    assert approx(full.stats.get(EX_MANA_REGEN_NOT_LOW_BONUS_S), full.max_mana * 0.04 * 0.16, 1e-9)
+    assert full.stats.get(EX_EV_PER_INC_PCT) > 0.0
+    assert approx(full.evasion - empty.evasion, 30.0 * full.stats.get(EX_EV_PER_INC_PCT), 1e-9)
 }

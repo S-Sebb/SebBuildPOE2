@@ -2532,3 +2532,31 @@ test "W30B-03 R26 Code 1 #3 Vengeful Fury (54937) scales armour additively witho
     ws_norage.stats.set(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT, 1.0)
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws_norage, 82i32, true, ex_30_from_0) - e_base) < 1e-9
 }
+
+test "W31 Abundance and temporary Evasion stay out of bare EHP, Nightguard intercepts eligible hits" {
+    let ws = make_test_ws_stats(2000.0, 500.0, 500.0, 0.0, 1000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 5.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT, 5.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY, 60.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY, 50.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EV_USED_LIFE_FLASK_8S, 20.0)
+    let ex = DefenseExtras {
+        bare_pob: true, def_style_overleech_active: true, hit_enemy_recently: true,
+        es_recharge_started_recently: true, used_life_flask_8s: true,
+    }
+    let bare = compute_defense_for_ws_with(ws, 60i32, false, DefenseExtras {})
+    let over = compute_defense_for_ws_with(ws, 60i32, false, ex)
+    assert bare.effective_pool == over.effective_pool
+    assert bare.phys_max_hit == over.phys_max_hit
+    assert bare.total_ehp == over.total_ehp
+    ex.bare_pob = false
+    ex.def_style_overleech_active = false
+    let active = estimate_combat_ehp_for_ws_full(ws, 60i32, false, ex)
+    assert active > estimate_combat_ehp_for_ws(ws, 60i32, false)
+    ws.evasion = ws.evasion + 650.0
+    assert std.f64.abs(active - estimate_combat_ehp_for_ws(ws, 60i32, false)) < 1e-9
+    ws.evasion = ws.evasion - 650.0
+    ws.stats.set(sebbuild.poe_types.STAT_EX_MAX_NIGHTGUARD, 900.0)
+    let guarded = compute_defense_for_ws_with(ws, 60i32, false, DefenseExtras {})
+    assert guarded.total_ehp > bare.total_ehp
+}

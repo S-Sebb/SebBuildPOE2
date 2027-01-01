@@ -1383,6 +1383,47 @@ fn parse_clause(
         return 1i32
     }
 
+    // tree-1.0.0.json 49547: regeneration, recharge and the Armour recovery cap
+    // are separate restrictions. Prevented damage is not damage taken.
+    if sl == "you cannot recover energy shield from regeneration" {
+        set_flag(mut out, sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG, 1.0)
+        return 0i32
+    }
+    // 14793: preserve the no-Spirit clause separately from the Nightguard pool.
+    if nl == "embrace the night" && contains_word(sl, "nightguard") {
+        set_flag(mut out, sebbuild.poe_types.STAT_EMBRACE_THE_NIGHT_FLAG, 1.0)
+        return 0i32
+    }
+
+    // Match scoped modifiers before the generic reservation, recharge, crit and regen rules.
+    let scoped_id: u16 = if starts_with_sub(sl, "meta skills have ") && ends_with_sub(sl, "% increased reservation efficiency") {
+        sebbuild.poe_types.STAT_META_SKILL_RES_EFF
+    } else if ends_with_sub(sl, "% increased reservation efficiency of skills per idol in your equipment") {
+        sebbuild.poe_types.STAT_RES_EFF_PER_IDOL
+    } else if ends_with_sub(sl, "% of physical damage prevented recouped as energy shield per monster power") {
+        sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER
+    } else if ends_with_sub(sl, "% increased evasion rating if energy shield recharge has started in the past 2 seconds") {
+        sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY
+    } else if ends_with_sub(sl, "% increased evasion rating while you have energy shield") {
+        sebbuild.poe_types.STAT_EV_WHILE_HAS_ES
+    } else if ends_with_sub(sl, "% increased attack speed if you've been hit recently") {
+        sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY
+    } else if ends_with_sub(sl, "% increased evasion rating if you've used a life flask in the past 8 seconds") {
+        sebbuild.poe_types.STAT_EV_USED_LIFE_FLASK_8S
+    } else if ends_with_sub(sl, "% increased mana cost efficiency while on low mana") {
+        sebbuild.poe_types.STAT_MANA_COST_EFF_LOW_MANA
+    } else if ends_with_sub(sl, "% increased mana regeneration rate while not on low mana") {
+        sebbuild.poe_types.STAT_MANA_REGEN_PCT_NOT_LOW_MANA
+    } else if starts_with_sub(sl, "invocation spells have ") && ends_with_sub(sl, "% increased critical damage bonus") {
+        sebbuild.poe_types.STAT_INVOCATION_CRIT_MULTI
+    } else { 0u16 }
+    if scoped_id != 0u16 {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, scoped_id, v); return 0i32 }
+            .None => {}
+        }
+    }
+
     // 2. Player-affecting downsides on minion/companion keystones (COMMON_DOWNSIDE_RULES baked in)
     if contains_sub(sl, "less reservation efficiency of non-companion skills") ||
        contains_sub(sl, "less reservation efficiency of non-minion skills") ||
