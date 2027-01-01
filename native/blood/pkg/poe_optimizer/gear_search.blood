@@ -515,3 +515,121 @@ fn search_gear_frontier(
     }
     evals
 }
+
+// Enumerate ordinary open suffixes only. The smallest affordable tier may
+// fit under the generic attribute allowance where a maximum roll cannot.
+priv fn spare_suffix_fit(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if stage.is_campaign() || !stage_budget_ok(world.economy, st, stage) { return 0u64 }
+    let (s, d, i, _, _, _) = compute_ws_min_attr_margins(world, spec, stage, st)
+    let need = [1.0 - s.to_f64(), 1.0 - d.to_f64(), 1.0 - i.to_f64(), 0.0, 0.0, 0.0]
+    for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
+        for k in 1u64..4u64 { need[k + 2u64] = std.f64.max(need[k + 2u64], ws.max_res[k] - ws.res[k]) }
+    }
+    let stats = [sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX, sebbuild.poe_types.STAT_INT,
+        sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES, sebbuild.poe_types.STAT_LIGHT_RES]
+    let current = st.clone()
+    let evals = 0u64
+    for k in 0u64..need.len() {
+        if need[k] <= 0.0 { continue }
+        let best = 1e30
+        let value = 0.0
+        let pick: Option<sebbuild.poe_types.BuildState> = .None
+        for it in current.items.view_of() {
+            for (fin, gain) in spare_suffix_items(world.items, stage, it, stats[k], need[k]) {
+                let trial = sebbuild.poe_opt_repairs.with_item_replaced(current, it.slot, fin)
+                if sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) is .Some(cap) {
+                    if sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(trial.items.view_of()) > cap { continue }
+                }
+                let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
+                if !paid || cost > best || (cost == best && gain <= value) { continue }
+                let r = eval_state(world, spec, stage, trial)
+                evals += 1u64
+                if !r.legal { continue }
+                best = cost
+                value = gain
+                pick = .Some(trial)
+            }
+        }
+        if pick is .Some(t) {
+            current = t
+            out.push(current.clone())
+        } else if k >= 3u64 {
+            // Stage mod limits can leave just one suffix for two needs.
+            // Use an existing socket for the resistance in that case.
+            append_pinned_res_repairs(world, stage, current, k - 3u64, mut out)
+        }
+    }
+    evals
+}
+
+priv fn spare_suffix_items(
+    db: sebbuild.poe_items.ItemDatabase, stage: sebbuild.poe_types.StageSpec,
+    it: sebbuild.poe_types.LiteralItem, stat: u16, need: f64,
+) -> Vec<(sebbuild.poe_types.LiteralItem, f64)> {
+    let out = Vec.new<(sebbuild.poe_types.LiteralItem, f64)>()
+    if it.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(it)
+        || it.affixes.len().to_i32() >= sebbuild.poe_items.rare_max_mods(stage.tier, false) { return out }
+    let suffixes = 0i32
+    for aff in it.affixes.view_of() { if !aff.is_prefix { suffixes += 1i32 } }
+    if suffixes >= 3i32 { return out }
+    let .Some(id) = db.find_base(it.base_name) else { return out }
+    let base = db.bases[id.to_u64()]
+    if is_weapon_item_class(base.item_class) { return out }
+    let table = mod_table_name_for_base(base)
+    let .Some(tid) = db.mod_table_by_name.lookup(table) else { return out }
+    for row in db.mod_tables[tid.to_u64()].rows.view_of() {
+        if row.is_prefix || row.level > it.ilvl { continue }
+        let .Some(c) = build_affix_cand_raw(table, row, stage_roll_frac(stage), base, stage,
+            0i32, stat, false, false, false, it.slot == .Boots, false, false, false, false) else { continue }
+        if c.stats.len() != 1u64 || c.stats[0].id != stat || c.stats[0].val < need { continue }
+        let item = it.clone()
+        item.affixes.push(sebbuild.poe_gear_synth.affix_cand_to_validated(c))
+        if !sebbuild.poe_gear_synth.validate_rare_item_policy(stage.tier, stage.stage_num, false,
+            false, item.affixes.view_of(), true).is_empty() { continue }
+        if finalize_item_preserving_ilvl(db, item) is .Some(fin) { out.push((fin, c.stats[0].val)) }
+    }
+    out
+}
+
+// Near the floor, spend a bounded pass on priced defensive sockets. The
+// one-percent window triggers exploration only. It changes no legal floor.
+priv fn fit_ehp_sockets(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
+    mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if stage.is_campaign() || stage.min_pob_ehp <= 0.0 || score.sim_ehp_min >= stage.min_pob_ehp * 1.01 { return 0u64 }
+    let evals = 0u64
+    let high = score.sim_ehp_min
+    let cheapest = 1e30
+    let strongest: Option<sebbuild.poe_types.BuildState> = .None
+    let saving: Option<sebbuild.poe_types.BuildState> = .None
+    for it in st.items.view_of() {
+        if it.slot != .Helmet && it.slot != .Body && it.slot != .Boots && it.slot != .Gloves { continue }
+        let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
+        priced_socket_alternatives(world, stage, st, it, mut choices)
+        for item in choices {
+            let alt = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, item)
+            let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, alt, stage)
+            if !paid { continue }
+            let r = eval_state(world, spec, stage, alt)
+            evals += 1u64
+            if !stage_gates_met(alt, r, stage) || r.sim_ehp_min <= score.sim_ehp_min { continue }
+            if r.sim_ehp_min > high {
+                high = r.sim_ehp_min
+                strongest = .Some(alt.clone())
+            }
+            if cost < cheapest && r.sim_ehp_min >= stage.min_pob_ehp * 1.01 {
+                cheapest = cost
+                saving = .Some(alt)
+            }
+        }
+    }
+    if saving is .Some(t) { out.push(t) }
+    if strongest is .Some(t) { out.push(t) }
+    evals
+}

@@ -170,3 +170,28 @@ test "gear frontier checks the pinned reader without removing Firedancer from ga
         }
     }
 }
+
+test "gear frontier keeps small legal suffix tiers and respects the Mid mod limit" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let stage = sebbuild.poe_specs.chayula_dagger_spec().stages[7u64]
+        let ring = sebbuild.poe_types.LiteralItem {
+            name: "Synthesized Sapphire Ring", base_name: "Sapphire Ring",
+            rarity: .Rare, slot: .Ring2, ilvl: stage.ilvl_cap,
+        }
+        let strength = spare_suffix_items(world.items, stage, ring, sebbuild.poe_types.STAT_STR, 26.0)
+        assert !strength.is_empty()
+        let first = strength[0].0
+        assert spare_suffix_items(world.items, stage, first, sebbuild.poe_types.STAT_STR, 1.0).is_empty()
+        let chaos = spare_suffix_items(world.items, stage, first, sebbuild.poe_types.STAT_CHAOS_RES, 21.0)
+        assert !chaos.is_empty()
+        let two = chaos[0].0
+        let small = for (three, gain) in spare_suffix_items(world.items, stage, two, sebbuild.poe_types.STAT_DEX, 1.0) {
+            if gain > 13.0 { continue }
+            assert three.affixes.len() == 3u64 && three.ilvl == two.ilvl
+            assert spare_suffix_items(world.items, stage, three, sebbuild.poe_types.STAT_COLD_RES, 7.0).is_empty()
+            break true
+        } else { false }
+        assert small
+    }
+}

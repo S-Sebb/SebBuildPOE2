@@ -13689,6 +13689,17 @@ priv fn optimize_stage_from_seed(
             pool.qualified = rank >= 2i32
         }
     }
+    // A measured winner can differ from the earlier margin-repaired seed.
+    // Let affordable spare suffixes and resistance sockets compete before
+    // certification without ever discarding the measured incumbent.
+    let margins = Vec.new<sebbuild.poe_types.BuildState>()
+    total_evals += spare_suffix_fit(world, spec, stage, cur_st, mut margins)
+    total_evals += fit_ehp_sockets(world, spec, stage, cur_st, cur_res, mut margins)
+    if !margins.is_empty() {
+        benchmark_finalists(world, spec, stage, prev_opt, bundle, margins.view_of(), frontier,
+            opts.threads, mut cur_st, mut cur_res, mut pool)
+        total_evals += margins.len()
+    }
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
