@@ -12692,10 +12692,13 @@ priv fn evaluate_hydrated_windows(
     let hit_ws2 = false
     let sc_up_ws1: f64 = 0.0
     let sc_up_ws2: f64 = 0.0
-    let db_up_ws1: f64 = -1.0
-    let db_up_ws2: f64 = -1.0
-    let drb_up_ws1: f64 = -1.0
-    let drb_up_ws2: f64 = -1.0
+    // https://poe2db.tw/us/Defiance_Banner and /us/Dread_Banner require placement.
+    // A set with no timeline has no placements. Negative uptime would
+    // request the standalone defence estimator’s assumed uptime.
+    let db_up_ws1: f64 = 0.0
+    let db_up_ws2: f64 = 0.0
+    let drb_up_ws1: f64 = 0.0
+    let drb_up_ws2: f64 = 0.0
     let max_rage_ws1: f64 = 0.0
     let max_rage_ws2: f64 = 0.0
 

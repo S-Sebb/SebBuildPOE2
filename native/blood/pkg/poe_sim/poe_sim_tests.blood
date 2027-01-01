@@ -8200,3 +8200,33 @@ test "Enfeeble caps use effective levels on the active set without free curse up
         assert errors.len() == 1u64
     }
 }
+
+test "unplayed weapon set cannot grant banner uptime to combat defence" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let spec = make_build_spec(ch)
+        let stage = ch.stage_specs[9u64]
+        let st = ch.results.stages[9u64].state.clone()
+        st.primary_clear_skill = st.primary_boss_skill.clone()
+        st.skills = []
+        for eq in ch.results.stages[9u64].state.skills.view_of() {
+            if eq.name != st.primary_boss_skill { continue }
+            let attack = eq.clone()
+            attack.role = "both"
+            attack.weapon_sets_mask = 2u8
+            st.skills.push(attack)
+        }
+        let base = evaluate_build_state(world, spec, stage, st)
+        assert base.boss_dps > 0.0 && base.clear_dps > 0.0
+        for name in ["Defiance Banner", "Dread Banner"] {
+            let trial = st.clone()
+            trial.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: name.clone(), gem_lv: 20i32, quality: 0i32, supports: [],
+                enabled: true, weapon_sets_mask: 1u8, role: "banner",
+            })
+            let r = evaluate_build_state(world, spec, stage, trial)
+            assert std.f64.abs(r.objective - base.objective) < 1e-9
+        }
+    }
+}
