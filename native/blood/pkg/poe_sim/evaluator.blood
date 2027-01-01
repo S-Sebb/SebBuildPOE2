@@ -4215,6 +4215,7 @@ pub struct TimelineRunFlags {
     pub engage_own_stun_buildup: f64 = 0.0,
     pub engage_own_mana_cost: f64 = 0.0,
     pub engage_own_life_cost: f64 = 0.0,
+    pub engage_meginord: bool = false,
     pub engage_zerphi_req: f64 = 0.0,
     pub engage_move_req: f64 = 0.0,
     pub engage_stationary_req: f64 = 0.0,
@@ -5218,6 +5219,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_cdr_inc = sup_inc_cdr
             rf.engage_cdr_more = sup_more_cdr
             rf.engage_cd_s = sup_added_cooldown_s / util_cdr_rate
+            rf.engage_meginord = for link in sk.supports.view_of() {
+                if sebbuild.poe_types.norm_key(link) == "meginord's pride" { break true }
+            } else { false }
             rf.engage_zerphi_req = sup_zerphi_glory_req
             rf.engage_move_req = sup_move_req
             rf.engage_stationary_req = sup_stationary_req
@@ -6126,6 +6130,7 @@ priv fn build_utility_state(
         }
         u.engage_life_cost = rf.engage_own_life_cost
         u.engage_cd_s = rf.engage_cd_s
+        u.engage_meginord = rf.engage_meginord
         u.engage_zerphi_req = rf.engage_zerphi_req
         u.engage_move_req = rf.engage_move_req
         u.engage_stationary_req = rf.engage_stationary_req

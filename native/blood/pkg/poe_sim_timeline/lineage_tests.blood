@@ -5,9 +5,12 @@ test "Lineage Meginord cannot self-start and needs attack hits for Glory" {
     cfg.primary_meginord = true
     assert simulate_timeline(cfg, hit_1000_05).direct_dps == 0.0
     let st = TimelineState.new(cfg)
-    credit_meginord(mut st, cfg, 0.0, 2.0)
+    credit_meginord(mut st, cfg, 0.0, 1.0, .Engage)
+    credit_meginord(mut st, cfg, 0.2, 1.0, .Skewer)
+    assert st.meginord_glory == 10.0
+    credit_meginord(mut st, cfg, 0.5, 1.0, .Engage)
     assert st.meginord_glory == 20.0
-    credit_meginord(mut st, cfg, 1.0, 2.0)
+    credit_meginord(mut st, cfg, 1.0, 1.0, .Skewer)
     assert st.meginord_glory == 30.0
 }
 
@@ -23,4 +26,17 @@ test "Lineage Medved generates Rage on melee hits and Paquate counts prior uses"
     assert paquate_cost(mut uses, 3.0, 1000.0) == 300.0
     assert paquate_cost(mut uses, 4.0, 1000.0) == 300.0
     assert paquate_cost(mut uses, 8.0, 1000.0) == 0.0
+}
+
+test "Meginord Engage cannot open Eviscerate or restore its own Glory" {
+    let cfg = make_eviscerate_cfg(.Boss, 5.0)
+    cfg.init_utilities.engage_meginord = true
+    cfg.init_utilities.engage_hit_dmg = 100.0
+    let blocked = simulate_timeline(cfg, hit_eviscerate)
+    assert blocked.engage_uses == 0i32 && blocked.eviscerate_uses == 0i32
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.meginord_glory = 30.0
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert st.meginord_glory == 0.0 && st.total_direct_dmg == 120.0
 }

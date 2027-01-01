@@ -1047,17 +1047,24 @@ priv fn paquate_cost(mut uses: [f64; 3], t: f64, max_life: f64) -> f64 {
     cost
 }
 
-priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, hits: f64) {
-    let gain = 0.50 * cfg.monster_power * hits
+// supports_1.0.1.json:26730-26774 and Glory.txt:7-8. Meginord is
+// limited to one link per build. Its own active skill cannot refill it.
+priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, landed: f64, source: GlorySpender) {
+    if !cfg.primary_meginord && !st.util.engage_meginord && st.util.skewer_meg_req <= 0.0 { return }
+    if t - st.last_meginord_t < 0.5 - 1e-9 && st.last_pack_kill_t <= st.last_meginord_t { return }
+    let gain = 0.50 * cfg.monster_power * std.f64.clamp(landed, 0.0, 1.0)
     if gain <= 0.0 { return }
-    if cfg.primary_meginord {
+    if st.util.engage_meginord {
+        if source == .Engage || (source == .Primary && cfg.primary_combo_slot == COMBO_ENGAGE) { return }
         st.meginord_glory = std.f64.min(30.0, st.meginord_glory + gain)
-        st.last_meginord_t = t
-    }
-    if st.util.skewer_meg_req > 0.0 {
+    } else if st.util.skewer_meg_req > 0.0 {
+        if source == .Skewer || (source == .Primary && cfg.primary_combo_slot == COMBO_SKEWER) { return }
         st.util.skewer_meg_glory = std.f64.min(st.util.skewer_meg_req, st.util.skewer_meg_glory + gain)
-        st.last_meginord_t = t
+    } else {
+        if source == .Primary { return }
+        st.meginord_glory = std.f64.min(30.0, st.meginord_glory + gain)
     }
+    st.last_meginord_t = t
 }
 
 // Sandblast.txt:88-111 and Keywords.txt:4440-4446. Like banners, the
@@ -1080,7 +1087,6 @@ priv fn credit_attack_banner_glory_and_hoc_decay(
     if hit_dmg <= 0.0 {
         return
     }
-    credit_meginord(mut st, cfg, t, 1.0)
     let glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
     if glory > 0.0 {
         credit_sandblast_glory(mut st, t, glory)
@@ -1129,6 +1135,7 @@ pub fn step_utility_casts_session(
         let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
         let eng_ready: bool = t >= st.util.next_engage_t - 1e-9
+            && (!st.util.engage_meginord || st.meginord_glory >= 30.0 - 1e-9)
             && st.util.engage_zerphi >= st.util.engage_zerphi_req - 1e-9
             && st.util.engage_moved_m >= st.util.engage_move_req - 1e-9
             && st.stationary_s >= st.util.engage_stationary_req - 1e-9
@@ -1141,6 +1148,7 @@ pub fn step_utility_casts_session(
             st.engage_uses = st.engage_uses + 1i32
             st.util.engage_moved_m = 0.0
             st.util.engage_zerphi = 0.0
+            if st.util.engage_meginord { st.meginord_glory = 0.0 }
             let eff_eng_dmg: f64 = if st.util.engage_own_avg_hit > 0.0 {
                 st.util.engage_own_avg_hit
             } else {
@@ -1148,6 +1156,8 @@ pub fn step_utility_casts_session(
             }
             // Engage.txt:49-56,373,378-383: both weapons hit separately.
             let landed = if eff_eng_dmg > 0.0 { st.util.engage_hit_chance * (if st.util.engage_dual_wield { 2.0 } else { 1.0 }) } else { 0.0 }
+            if st.util.engage_meginord { eff_eng_dmg = eff_eng_dmg * 1.20 }
+            credit_meginord(mut st, cfg, t, landed, .Engage)
             eff_eng_dmg = eff_eng_dmg * melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, t, landed)
             let eff_eng_atk_s: f64 = if st.util.engage_own_atk_time_s > 0.0 {
                 st.util.engage_own_atk_time_s
@@ -1232,6 +1242,7 @@ pub fn step_utility_casts_session(
     {
         // Rending_Dash.txt:46-55,545,550-554.
         let landed = st.util.rd_hit_chance
+        credit_meginord(mut st, cfg, t, landed, .Other)
         eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
@@ -1630,6 +1641,7 @@ pub fn step_utility_casts_session(
             if st.util.skewer_meg_req > 0.0 { eff_sk_dmg = eff_sk_dmg * 1.20 }
             // Skewer.txt:40-55,276,281-285.
             let landed = if eff_sk_dmg > 0.0 { st.util.skewer_hit_chance } else { 0.0 }
+            credit_meginord(mut st, cfg, t, landed, .Skewer)
             eff_sk_dmg = eff_sk_dmg * melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, t, landed)
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }

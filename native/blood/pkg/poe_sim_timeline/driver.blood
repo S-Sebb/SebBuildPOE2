@@ -1987,7 +1987,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // 100% of Monster Power on Attack Hit, 50% less from Unique (Boss) monsters,
         // at most once every 0.5 seconds per monster per Banner skill.
         if non_herald_attack && !no_damage && h_tot > 0.0 {
-            credit_meginord(mut st, cfg, t, hit.hit_chance * eff_n_hits.to_f64())
+            credit_meginord(mut st, cfg, t, hit.hit_chance, .Primary)
             let b_glory: f64 = cfg.monster_power
                 * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                 * (if is_boss { 0.5 } else { 1.0 })
