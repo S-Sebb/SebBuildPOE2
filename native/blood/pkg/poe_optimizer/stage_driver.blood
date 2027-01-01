@@ -11840,23 +11840,19 @@ priv fn benchmark_finalists(
         benchmark.observe(trials[i])
         if stage_gates_met(st, trials[i], stage) { eligible.push(i) }
     }
-    // Keep the incumbent when it already qualifies. Phase 7 still challenges
-    // it under the frozen floor. Otherwise choose the best joint finalist.
-    if !benchmark.accepts(score) || !stage_gates_met(current, score, stage)
-        || !stage_primary_skills_allowed_opt(current, stage)
-        || !stage_budget_ok(world.economy, current, stage)
-        || respec_exceeded_with_csr(prev, stage, current, csr) {
-        let winner: Option<u64> = .None
-        for i in eligible {
-            if !benchmark.accepts(trials[i]) { continue }
-            if winner is .Some(j) {
-                if trials[i].objective <= trials[j].objective { continue }
-            }
-            winner = .Some(i)
-        }
-        if winner is .Some(i) {
+    // Compare joint qualifiers in stable input order, including when the
+    // incumbent clears the floor but a retained bar improves its objective.
+    let qualified = benchmark.accepts(score) && stage_gates_met(current, score, stage)
+        && stage_primary_skills_allowed_opt(current, stage)
+        && stage_budget_ok(world.economy, current, stage)
+        && !respec_exceeded_with_csr(prev, stage, current, csr)
+    for i in eligible {
+        if !benchmark.accepts(trials[i]) { continue }
+        if !qualified || best_legal_should_take_with_margin(world, spec, stage,
+            candidates[i], trials[i], current, score, 1e-7) {
             current = candidates[i].clone()
             score = trials[i].clone()
+            qualified = true
         }
     }
     benchmark
@@ -12417,6 +12413,7 @@ priv fn optimize_stage_from_seed(
     }
 
     if best_legal_st is .Some(saved) { finalists.push(saved.clone()) }
+    let retained = finalists.len()
     finalists.push(cur_st.clone())
     // Challenge retained skill bars again on the final gear and tree. A
     // previously unaffordable link or under-levelled weapon may now qualify.
@@ -12429,8 +12426,7 @@ priv fn optimize_stage_from_seed(
         trial.primary_clear_skill = previous.state.primary_clear_skill.clone()
         finalists.push(trial)
     }
-    let retained = finalists.len()
-    for i in 0u64..(retained - 1u64) {
+    for i in 0u64..retained {
         let trial = cur_st.clone()
         trial.skills = finalists[i].skills.clone()
         trial.primary_boss_skill = finalists[i].primary_boss_skill.clone()
@@ -13356,8 +13352,15 @@ priv fn optimize_stage_from_seed(
 
     sebbuild.poe_sim.enforce_final_skill_roles(stage, out_st, mut out_res)
     let final_benchmark = benchmark
-    if stage_budget_ok(world.economy, out_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
-        && mana_sustainable(out_res) { final_benchmark.observe(out_res) }
+    // A failed hard gate cannot establish a reference by comparing the
+    // output to itself. Apply the same eligibility as the pre-audit pool.
+    let damage_stage = stage.clone()
+    damage_stage.damage_benchmark = .None
+    damage_stage.min_fun_criteria = 0i32
+    if stage_primary_skills_allowed_opt(out_st, stage) && stage_gates_met(out_st, out_res, damage_stage)
+        && stage_budget_ok(world.economy, out_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
+        final_benchmark.observe(out_res)
+    }
     stage.damage_benchmark = .Some(final_benchmark)
     if !final_benchmark.accepts(out_res) {
         warnings.push("No certified finalist reached all three 75% observed damage floors")
