@@ -953,6 +953,28 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
             if sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) > 0.0 { attack = true }
         }
         assert implicit && attack
+        let special = stage_special_upgrades(world, stage, rings[0])
+        let des = false
+        let ess = false
+        let corr = false
+        for it in special {
+            assert it.cost_div > 0.0 && it.ilvl == rings[0].ilvl
+            assert it.affixes.len() <= 6u64
+            let nd = 0i32
+            for a in it.affixes.view_of() {
+                if a.is_desecrated { nd = nd + 1i32 }
+                if a.is_essence { ess = true }
+            }
+            assert nd <= 1i32
+            if nd == 1i32 { des = true }
+            if it.corrupted {
+                assert it.corrupted_implicit_lines.len() == 1u64
+                assert stage_special_upgrades(world, stage, it).is_empty()
+                corr = true
+            }
+        }
+        assert des && ess && corr
+        assert stage_special_upgrades(world, spec.stages[0], rings[0]).is_empty()
         let weapons = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
         let names = std.Set.new<str>()
         let distinct = false

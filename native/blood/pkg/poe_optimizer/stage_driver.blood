@@ -1784,6 +1784,26 @@ fn run_gear_and_unique_phase(
         if (!cfg.is_fast && round_idx == 0i32) || (sl == .Boots && !sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage)) {
             let rares = stage_rare_alternatives(world, spec, stage, cur_st, sl, ci_on)
             for rare in rares { entries.push(rare.clone()) }
+            if !cfg.is_fast && round_idx == 0i32 && !stage.is_campaign() {
+                // Bound the extra simulations to one parent per slot. Prefer
+                // the incumbent to preserve its base, sockets and anoint.
+                let parent = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl)
+                if parent is .Some(it) {
+                    if it.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(it) { parent = .None }
+                }
+                if parent is .None {
+                    let best_lv = -1i32
+                    for rare in rares {
+                        if rare.rarity == .Rare && rare.req_lv > best_lv {
+                            parent = .Some(rare.clone())
+                            best_lv = rare.req_lv
+                        }
+                    }
+                }
+                if parent is .Some(src) {
+                    for upgrade in stage_special_upgrades(world, stage, src) { entries.push(upgrade.clone()) }
+                }
+            }
         }
         for raw in entries.view_of() {
             let probe = Vec.new<sebbuild.poe_types.LiteralItem>()
