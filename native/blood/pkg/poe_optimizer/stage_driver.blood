@@ -3799,27 +3799,24 @@ fn best_legal_should_take_with_margin(
     best_res: sebbuild.poe_types.SimResult,
     tol: f64,
 ) -> bool {
-    let c_gates = stage_gates_met(cand_st, cand_res, stage)
-    let b_gates = stage_gates_met(best_st, best_res, stage)
-    if c_gates && !b_gates {
-        return true
-    }
-    if !c_gates && b_gates {
-        return false
+    // Attribute headroom is optional. It cannot veto a necessary repair
+    // or make an illegal candidate preferable while other gates are open.
+    if !stage_gates_met(cand_st, cand_res, stage) || !stage_gates_met(best_st, best_res, stage) {
+        return best_legal_should_take(cand_st, cand_res, best_st, best_res, stage, tol)
     }
     let c_margin = min_attr_margin_for_state(world, spec, stage, cand_st)
     let b_margin = min_attr_margin_for_state(world, spec, stage, best_st)
     let c_pos = c_margin >= 1i32
     let b_pos = b_margin >= 1i32
     if is_strictly_better_for_stage(cand_st, cand_res, best_st, best_res, stage, tol) {
-        // Avoid replacing a safe margin>=1 state with a zero-margin state for a tiny micro-gain.
-        if b_pos && !c_pos && cand_res.objective <= best_res.objective * 1.005 + tol {
+        // The objective is logarithmic. Match the additive headroom tolerance below.
+        if b_pos && !c_pos && cand_res.objective <= best_res.objective + 0.005 + tol {
             return false
         }
         return true
     }
     if is_strictly_better_for_stage(best_st, best_res, cand_st, cand_res, stage, tol) {
-        if c_pos && !b_pos && best_res.objective <= cand_res.objective * 1.005 + tol {
+        if c_pos && !b_pos && best_res.objective <= cand_res.objective + 0.005 + tol {
             return true
         }
         return false
@@ -11359,7 +11356,9 @@ priv fn optimize_stage_from_seed(
     let probes_run = 0i32
     let probes_improved = 0i32
     let rem_for_basins = remaining_stage_s(t0, deadline_ms)
-    let avail_for_basins = std.f64.max(0.0, rem_for_basins - cert_reserve_s)
+    // Leave room for post-repair loadout probes without borrowing Phase 7 time.
+    let polish_s = if stage.tier == .Chase || stage.tier == .Late { 6.0 } else { 0.0 }
+    let avail_for_basins = std.f64.max(0.0, rem_for_basins - cert_reserve_s - polish_s)
     if !cfg.is_fast && avail_for_basins > 2.0 {
         let probes = sebbuild.poe_opt_basins.default_basin_probe_specs()
         let archive = sebbuild.poe_opt_basins.NicheArchive.new()
@@ -11600,9 +11599,10 @@ priv fn optimize_stage_from_seed(
             cur_res = iir_pre_res
         }
     }
-    if !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
+    if !cfg.is_fast && polish_s > 0.0 && remaining_stage_s(t0, deadline_ms) > cert_reserve_s + 0.5 {
+        let polish_dl = deadline_ms - (cert_reserve_s * 1000.0).to_u64()
         let (up_st, up_res, up_evals) = polish_endgame_loadout(
-            world, bundle, spec, stage, cfg, prev_opt, arch, cur_st, cur_res, t0, deadline_ms,
+            world, bundle, spec, stage, cfg, prev_opt, arch, cur_st, cur_res, t0, polish_dl, opts.threads,
         )
         cur_st = up_st
         cur_res = up_res
@@ -12607,6 +12607,80 @@ pub fn optimize_stage_par(
     optimize_stage(world, spec, stage, prev_state, opts)
 }
 
+// A defensive belt can win the initial gear sweep solely because the seed
+// misses a floor. Re-evaluate its variants against the repaired equipment and
+// try a defensive replacement alongside the best EHP-blocked rolls.
+priv fn polish_belt_variants(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    threads: u64,
+    t0: std.time.Timer,
+    dl: u64,
+    mut best: sebbuild.poe_types.BuildState,
+    mut best_r: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    let .Some(belt) = sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .Belt) else { return 0u64 }
+    if belt.rarity != .Unique || !stage_gates_met(best, best_r, stage) { return 0u64 }
+    let ele_to_chaos = false
+    for it in best.items.view_of() {
+        if it.slot != .Belt && sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_ELE_TO_CHAOS_100) > 0.0 {
+            ele_to_chaos = true
+        }
+    }
+    let variants = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+        world.catalog, world.items, world.uniques, spec, stage, .Belt, is_ci_active(best), ele_to_chaos,
+        world.uniques.entries.len().to_i32(),
+    )
+    let states = Vec.new<sebbuild.poe_types.BuildState>()
+    for it in variants {
+        if it.name != belt.name || it.unique_lines == belt.unique_lines { continue }
+        if sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, best, [it.clone()], sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
+        ) is .Some(st) { states.push(st) }
+    }
+    let ev = 0u64
+    let blocked = Vec.new<(u64, f64)>()
+    let start = 0u64
+    while start < states.len() && remaining_stage_s(t0, dl) > 0.5 {
+        let stop = std.num.min(start + 128u64, states.len())
+        let scores = eval_states_maybe_par(world, spec, stage, states.view_of()[start..stop], threads)
+        ev = ev + scores.len()
+        for i in 0u64..scores.len() {
+            let st = states[start + i]
+            let r = scores[i]
+            if !stage.meets_ehp_floor(r.sim_ehp_min) && r.boss_dps > best_r.boss_dps
+                && r.item_rarity_pct >= stage.min_item_rarity - 0.5 && mana_sustainable(r)
+                && r.legality_errors.len() <= 1u64 {
+                blocked.push((start + i, r.objective))
+            }
+            if r.objective > best_r.objective && stage_gates_met(st, r, stage)
+                && stage_budget_ok(world.economy, st, stage)
+                && best_legal_should_take_with_margin(world, spec, stage, st, r, best, best_r, 1e-7) {
+                best = st.clone()
+                best_r = r.clone()
+            }
+        }
+        start = stop
+    }
+    blocked.sort_by({ (a: (u64, f64), b: (u64, f64)) -> std.Ordering =>
+        if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { .Equal }
+    })
+    for i in 0u64..std.num.min(3u64, blocked.len()) {
+        if remaining_stage_s(t0, dl) < 0.5 { break }
+        let st = states[blocked[i].0]
+        let r = eval_state(world, spec, stage, st)
+        let (trial, score, _, n) = run_defensive_ehp_upgrade_pass(world, spec, stage, st, r)
+        ev = ev + 1u64 + n
+        if stage_gates_met(trial, score, stage) && stage_budget_ok(world.economy, trial, stage)
+            && best_legal_should_take_with_margin(world, spec, stage, trial, score, best, best_r, 1e-7) {
+            best = trial
+            best_r = score
+        }
+    }
+    ev
+}
+
 // Probe complete loadouts before certification. A stronger weapon can lose a
 // defensive implicit, require different travel attributes or increase mana use.
 // Preserve achieved floors. A pre-existing rarity deficit must not prevent a
@@ -12623,7 +12697,8 @@ priv fn polish_endgame_loadout(
     in_res: sebbuild.poe_types.SimResult,
     t0: std.time.Timer,
     deadline_ms: u64,
-) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Clock } {
+    threads: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Clock, std.tasks.Tasks } {
     let best = clone_build_state(in_st)
     let best_r = clone_sim_result(in_res)
     let ev = 0u64
@@ -12778,6 +12853,9 @@ priv fn polish_endgame_loadout(
             }
             lv = lv - 1i32
         }
+    }
+    if stage.tier == .Chase && remaining_stage_s(t0, dl) > 0.5 {
+        ev = ev + polish_belt_variants(world, spec, stage, threads, t0, dl, mut best, mut best_r)
     }
     (best, best_r, ev)
 }

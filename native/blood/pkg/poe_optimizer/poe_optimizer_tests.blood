@@ -1728,6 +1728,24 @@ test "W18B-04: reconcile_travel_attrs_for_world restores margin when min_attr_ma
         let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, bundle.csr, spec, early, base_st)
         assert rec_chg
         assert min_attr_margin_for_state(world, spec, early, rec_st) >= 1i32
+
+        // The Chase replay lost 0.062 log objective for optional attribute
+        // headroom. Only a near tie should give that headroom priority.
+        early.min_boots_ms = 0.0
+        early.min_chaos_res_pct = 0.0
+        let incumbent = make_test_stage_result(early.stage_num, early.name, 14.410)
+        incumbent.sim.sim_ehp_min = early.min_pob_ehp + 100.0
+        incumbent.sim.fun_criteria_met = early.min_fun_criteria
+        incumbent.sim.item_rarity_pct = early.min_item_rarity
+        assert stage_gates_met(base_st, incumbent.sim, early)
+        let candidate = incumbent.sim.clone()
+        candidate.objective = 14.347
+        assert !best_legal_should_take_with_margin(world, spec, early, rec_st, candidate, base_st, incumbent.sim, 1e-7)
+        assert best_legal_should_take_with_margin(world, spec, early, base_st, incumbent.sim, rec_st, candidate, 1e-7)
+        candidate.objective = 14.408
+        assert best_legal_should_take_with_margin(world, spec, early, rec_st, candidate, base_st, incumbent.sim, 1e-7)
+        candidate.legal = false
+        assert !best_legal_should_take_with_margin(world, spec, early, rec_st, candidate, base_st, incumbent.sim, 1e-7)
     }
 }
 
