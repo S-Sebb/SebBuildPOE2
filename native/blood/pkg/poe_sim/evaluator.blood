@@ -3231,6 +3231,14 @@ priv fn append_ws_dynamic_tree_deltas(
     mut tree_deltas: Vec<sebbuild.poe_types.StatDelta>,
 ) {
     append_persistent_support_deltas(world, state, ws, mut tree_deltas)
+    // poe2db.tw/us/Magma_Barrier: the buff grants 25% increased Block chance, plus up
+    // to 5% from 20% quality. Only a shield's own block is scaled, as the gem requires.
+    for sk in state.skills.view_of() {
+        if sk.enabled && sk.name == "Magma Barrier" && (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) != 0u8 {
+            add_nz_delta(mut tree_deltas, sebbuild.poe_types.STAT_INC_BLOCK, 25.0 + 0.25 * sk.quality.to_f64())
+            break
+        }
+    }
     // 0. R23 Code 2 #1: Building Toxins (15986), Stacking Toxins (63759), and Weapon Mastery:
     //    Bombardment (18378) grant +1 to max Poisons (`tree-1.0.0.json`). Only emit if the
     //    compiled bundle node does not already carry STAT_MAX_POISONS (zero double-counting).
