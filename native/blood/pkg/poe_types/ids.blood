@@ -73,6 +73,17 @@ pub enum StageTier {
     Chase,
 }
 
+// Whole equipped loadout, BUILD_PRINCIPLES §5 and ASSUMPTIONS G-BUD-01.
+pub fn StageTier.total_build_cap_div(t: StageTier) -> Option<f64> {
+    match t {
+        .Campaign => .Some(0.5),
+        .Early => .Some(5.0),
+        .Mid => .Some(6.0),
+        .Late => .Some(25.0),
+        .Chase => .None,
+    }
+}
+
 pub fn StageTier.as_str(t: StageTier) -> str {
     match t {
         .Campaign => "campaign",

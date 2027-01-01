@@ -51,13 +51,7 @@ pub fn tier_per_slot_cap_div(tier: sebbuild.poe_types.StageTier) -> Option<f64> 
 }
 
 pub fn tier_total_build_cap_div(tier: sebbuild.poe_types.StageTier) -> Option<f64> {
-    match tier {
-        .Campaign => .Some(0.5),
-        .Early => .Some(5.0),
-        .Mid => .Some(10.0),
-        .Late => .Some(40.0),
-        .Chase => .None,
-    }
+    tier.total_build_cap_div()
 }
 
 // ---------------------------------------------------------------------------

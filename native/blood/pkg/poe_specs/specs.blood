@@ -128,7 +128,6 @@ priv fn make_endgame_stage(
     ilvl_cap: i32,
     allow_lineage: bool,
     max_links: i32,
-    budget_cap_div: Option<f64>,
     require_ele_res_cap: bool,
     min_pob_ehp: f64,
     target_pob_ehp: f64,
@@ -169,7 +168,7 @@ priv fn make_endgame_stage(
         max_support_tier: 5i32,
         allow_lineage: allow_lineage,
         max_links: max_links,
-        budget_cap_div: budget_cap_div,
+        budget_cap_div: tier.total_build_cap_div(),
         require_ele_res_cap: require_ele_res_cap,
         min_pob_ehp: min_pob_ehp,
         max_respec_from_prev: stage_respec_limit(stage_num),
@@ -201,19 +200,19 @@ pub fn make_default_stages(early_asc_pts: i32) -> Vec<sebbuild.poe_types.StageSp
     stages.push(make_campaign_stage(5i32, "Act 5", 60i32, 79i32, 4i32, 5i32, 4i32))
     stages.push(make_campaign_stage(6i32, "Act 6", 65i32, 88i32, 6i32, 5i32, 5i32))
     stages.push(make_endgame_stage(
-        7i32, "Early", .Early, early_asc_pts, 75i32, false, 5i32, .Some(5.0), false,
+        7i32, "Early", .Early, early_asc_pts, 75i32, false, 5i32, false,
         EARLY_EHP_FLOOR, EARLY_EHP_TARGET, false,
     ))
     stages.push(make_endgame_stage(
-        8i32, "Mid", .Mid, 8i32, 82i32, true, 5i32, .Some(10.0), false,
+        8i32, "Mid", .Mid, 8i32, 82i32, false, 5i32, false,
         MID_EHP_FLOOR, MID_EHP_TARGET, false,
     ))
     stages.push(make_endgame_stage(
-        9i32, "Late", .Late, 8i32, 82i32, true, 6i32, .Some(40.0), true,
+        9i32, "Late", .Late, 8i32, 82i32, true, 6i32, true,
         LATE_EHP_FLOOR, LATE_EHP_TARGET, false,
     ))
     stages.push(make_endgame_stage(
-        10i32, "Chase", .Chase, 8i32, 82i32, true, 6i32, .None, true,
+        10i32, "Chase", .Chase, 8i32, 82i32, true, 6i32, true,
         CHASE_EHP_FLOOR, CHASE_EHP_TARGET, true,
     ))
     stages
