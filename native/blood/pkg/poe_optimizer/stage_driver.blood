@@ -10246,6 +10246,7 @@ priv fn fill_primary_supports_quick(
     stage: sebbuild.poe_types.StageSpec,
     t0: std.time.Timer,
     deadline_ms: u64,
+    fixed_pass: bool,
     threads: u64,
     in_st: sebbuild.poe_types.BuildState,
     sk_i: u64,
@@ -10281,7 +10282,7 @@ priv fn fill_primary_supports_quick(
     }
     let limit = std.num.min(stage.max_links - 1i32, in_st.skills[sk_i].supports.len().to_i32() + max_add)
     for _slot in 0i32..max_add {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 || cur_st.skills[sk_i].supports.len().to_i32() >= limit { break }
+        if (!fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25) || cur_st.skills[sk_i].supports.len().to_i32() >= limit { break }
         let eq = cur_st.skills[sk_i]
         let cur_ids = Vec.with_capacity<u16>(eq.supports.len())
         for esn in eq.supports.view_of() {
@@ -10298,7 +10299,7 @@ priv fn fill_primary_supports_quick(
         let flags = skill_mech_flags_for_state(world.gems, cur_st, eq, tree_poison_gr, tree_bleed_gr)
         let trials = Vec.new<u16>()
         for s in world.gems.supports.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+            if !fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
             if !s.obtainable_in_101 || !s.sim_modeled { continue }
             if s.is_lineage && !stage.allow_lineage { continue }
             if !s.is_lineage && max_sup_tier > 0u8 && s.tier > max_sup_tier { continue }
@@ -10319,9 +10320,17 @@ priv fn fill_primary_supports_quick(
             }
             trials.push(s.id)
         }
-        // All candidates at one slot share a parent. Reduce in catalog order.
+        if fixed_pass {
+            // Match the fast joint rotation menu, retaining conditional,
+            // mastery, mana and attribute alternatives from the legal pool.
+            let snap = build_eval_snapshot(world, spec, stage, cur_st, base_res)
+            let ctx = build_skill_opt_ctx(world, spec, stage, cur_st, snap, true)
+            trials = sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, host_id, trials.view_of(), [], stage,
+                true, false, base_res.boss_oom_events > 0i32, 12i32, 2i32, true, ctx)
+        }
+        // All candidates at one slot share a parent. Reduce in trial order.
         let start = 0u64
-        while start < trials.len() && remaining_stage_s(t0, deadline_ms) > 0.25 {
+        while start < trials.len() && (fixed_pass || remaining_stage_s(t0, deadline_ms) > 0.25) {
             let stop = std.num.min(start + 96u64, trials.len())
             let batch = trials.view_of()[start..stop]
             let scores = if threads > 1u64 && batch.len() > 1u64 {
@@ -10539,6 +10548,7 @@ priv fn find_lowest_value_non_primary_slot(
     cur_st: sebbuild.poe_types.BuildState,
     t0: std.time.Timer,
     deadline_ms: u64,
+    fixed_pass: bool,
 ) -> (i32, u64) needs { std.sys.Clock } {
     let boss_k = sebbuild.poe_types.norm_key(cur_st.primary_boss_skill)
     let clear_k = sebbuild.poe_types.norm_key(cur_st.primary_clear_skill)
@@ -10551,7 +10561,7 @@ priv fn find_lowest_value_non_primary_slot(
         if !sebbuild.poe_types.uses_active_gem_slot(eq) { continue }
         let ek = sebbuild.poe_types.norm_key(eq.name)
         if ek == boss_k || ek == clear_k { continue }
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        if !fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
         let tmp = clone_build_state(cur_st)
         tmp.skills[si].enabled = false
         let r_tmp = eval_state(world, spec, stage, tmp)
@@ -10980,7 +10990,7 @@ fn run_discrete_polish_sweep_ex(
                 && sebbuild.poe_opt_skills_spirit.skill_slots_used(cur_st.skills.view_of()) >= skill_slots_max_for_state(cur_st)
                 && !out_frees_slot
             if needs_slot_evict && cached_drop_idx == -2i32 {
-                let (di, di_ev) = find_lowest_value_non_primary_slot(world, spec, stage, cur_st, t0, deadline_ms)
+                let (di, di_ev) = find_lowest_value_non_primary_slot(world, spec, stage, cur_st, t0, deadline_ms, false)
                 cached_drop_idx = di
                 evals = evals + di_ev
             }
@@ -10992,7 +11002,7 @@ fn run_discrete_polish_sweep_ex(
             if cand.skills[target_sk_idx].supports.is_empty() && max_sups_dp > 0i32 {
                 let quick_cap = if max_sups_dp > 3i32 { 3i32 } else { max_sups_dp }
                 let (filled_c, fill_ev) = fill_primary_supports_quick(
-                    world, spec, stage, t0, deadline_ms, threads, cand, target_sk_idx, quick_cap,
+                    world, spec, stage, t0, deadline_ms, false, threads, cand, target_sk_idx, quick_cap,
                 )
                 cand = filled_c
                 evals = evals + fill_ev
@@ -12539,6 +12549,7 @@ priv fn challenge_default_attack(
     score: sebbuild.poe_types.SimResult,
     t0: std.time.Timer,
     deadline_ms: u64,
+    fixed_pass: bool,
     threads: u64,
     mut finalists: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
@@ -12548,9 +12559,17 @@ priv fn challenge_default_attack(
     let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
     let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 2u8)
     let evals = 0u64
+    // Fast mode gives every prepared attack the same initial evaluation.
+    // Deepen distinct winners only after the complete pass, independent of
+    // catalog position or time consumed by earlier equipment/tree trials.
+    let picks = Vec.new<RotationPick>()
+    let paid = rotation_trials(world, st)
+    if fixed_pass {
+        for _ in 0u64..9u64 { picks.push(RotationPick { state: st.clone(), result: score.clone(), deficit: 99999i32 }) }
+    }
     let drop = -2i32
     for id in ctx.eligible_skill_ids.view_of() {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        if !fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
         let sk = world.gems.skills[id.to_u64()]
         if sk.name == st.primary_boss_skill
             || !sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false)
@@ -12562,7 +12581,7 @@ priv fn challenge_default_attack(
         if mask == 0u8 { continue }
         let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, "boss", mask, ctx) else { continue }
         if drop == -2i32 && sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max {
-            let (di, n) = find_lowest_value_non_primary_slot(world, spec, stage, st, t0, deadline_ms)
+            let (di, n) = find_lowest_value_non_primary_slot(world, spec, stage, st, t0, deadline_ms, fixed_pass)
             drop = di
             evals = evals + n
         }
@@ -12570,9 +12589,43 @@ priv fn challenge_default_attack(
             world, stage, st, sk, true, mask, eq.gem_lv, item, asc, false, drop,
         )
         if !prepared || !stage_budget_ok(world.economy, trial, stage) { continue }
-        let (filled, n) = fill_primary_supports_quick(world, spec, stage, t0, deadline_ms, threads, trial, idx, stage.max_links - 1i32)
+        if fixed_pass {
+            evals += rotation_keep(world, spec, stage, trial, mut picks, mut paid)
+            // A paid attack with no links can be mana-starved. Test the
+            // outgoing group's compatible links before ranking that host.
+            for old in st.skills.view_of() {
+                if !old.enabled || old.name != st.primary_boss_skill || old.supports.is_empty() { continue }
+                let host = trial.skills[idx].clone()
+                rotation_fit_links(world, stage, trial, mut host, old.supports.view_of())
+                if host.supports.len() == trial.skills[idx].supports.len() { continue }
+                let linked = trial.clone()
+                linked.skills[idx] = host
+                evals += rotation_keep(world, spec, stage, linked, mut picks, mut paid)
+            }
+            continue
+        }
+        let (filled, n) = fill_primary_supports_quick(world, spec, stage, t0, deadline_ms, false, threads, trial, idx, stage.max_links - 1i32)
         evals = evals + n
         finalists.push(filled)
+    }
+    if fixed_pass {
+        // Boss, clear, Expedition, fun and objective use the same gate-first
+        // comparison as the joint rotation search. A shared winner is fit once.
+        let seen = std.Set.new<str>()
+        for axis in 0u64..5u64 {
+            let pick = picks[axis]
+            if pick.deficit == 99999i32 { continue }
+            let trial = pick.state
+            let key = sebbuild.poe_opt_io.serialize_build_state_json(trial)
+            if seen.contains(key) { continue }
+            seen.insert(key)
+            let idx = for i in 0u64..trial.skills.len() {
+                if trial.skills[i].enabled && trial.skills[i].name == trial.primary_boss_skill { break i }
+            } else { continue }
+            let (filled, n) = fill_primary_supports_quick(world, spec, stage, t0, deadline_ms, true, threads, trial, idx, stage.max_links - 1i32)
+            evals += n
+            finalists.push(filled)
+        }
     }
     evals
 }
@@ -13606,7 +13659,7 @@ priv fn optimize_stage_from_seed(
     }
     total_evals = total_evals + challenge_dash_links(world, spec, stage, cur_st, mut finalists)
     total_evals = total_evals + challenge_clear_groups(world, spec, stage, cur_st, cur_res, prev_opt, mut finalists)
-    total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
+    total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, cfg.is_fast, opts.threads, mut finalists)
     total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)
     total_evals += challenge_mobility_gear(world, spec, stage, cur_st, cur_res, 0u64, mut finalists)
     let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [], prev: prev_opt.clone() }
