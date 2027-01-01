@@ -7940,6 +7940,26 @@ test "Herald of Plague 1.0.1 spread limits and normal versus alternate quality" 
     assert alt.hinder_chance_pct == 29.0 && alt.more_area_pct == 30.0
 }
 
+test "The Black Insignia only projects Tailwind evasion in its active combat context" {
+    provide { std.sys.SystemFs } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(98i32)
+        // uniques_1.0.json:7354-7369 and unique_primitives_1.0.json:8588-8603.
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, rarity: .Unique, name: "The Black Insignia", base_name: "Corsair Cap",
+        }]
+        for ws in [1u8, 2u8, 3u8] {
+            let bundle = collect_unique_primitives(world, st, ws, unique_combat_context(ws), 0u64)
+            let inc = 0.0
+            for d in bundle.pre_deltas.view_of() {
+                if d.id == sebbuild.poe_types.STAT_EVASION_PCT { inc += d.val }
+            }
+            assert inc == bundle.pre_state.conditional_evasion_pct
+            if ws == 1u8 { assert inc > 0.0 } else { assert inc == 0.0 }
+        }
+    }
+}
+
 test "equipped unique charms have no trigger or duration without a charged use" {
     provide { std.sys.SystemFs } {
         let world = load_world_context("../..")?

@@ -689,6 +689,7 @@ pub struct PreStatState {
     pub lose_life_pct_on_kill: f64 = 0.0,
     pub lose_mana_pct_on_kill: f64 = 0.0,
     pub self_bleed_on_hit_chance: f64 = 0.0,
+    pub conditional_evasion_pct: f64 = 0.0,
     pub extra_stats: Vec<CondEffect> = [],
 }
 
@@ -988,6 +989,9 @@ pub fn apply_pre_stat_primitives(prims: [EquippedPrimitive], mut s: PreStatState
                 let up: f64 = resolve_conditional_uptime(c, context)
                 if up > 0.0 {
                     for ef in c.effects {
+                        if ef.key == "evasion_pct" || ef.key == "inc_evasion" {
+                            s.conditional_evasion_pct += ef.value * up
+                        }
                         s.add_pool(ef.key, ef.value * up)
                     }
                 }

@@ -2616,7 +2616,9 @@ test "PoB defaults distinguish a direct hit from the optional HaveEnergyShield c
     ws.stats.set(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY, 30.0)
     assert pob_evasion(ws, DefenseExtras {}) == 2700.0
     assert pob_evasion(ws, DefenseExtras { pob_primary_hit: true }) == 3000.0
-    assert combat_evasion(ws, DefenseExtras { hit_enemy_recently: true }) == 3300.0
+    let conditional = DefenseExtras { pob_primary_hit: true, hit_enemy_recently: true, conditional_evasion_pct: 12.0 }
+    assert pob_evasion(ws, conditional) == 2880.0
+    assert combat_evasion(ws, conditional) == 3300.0
 }
 
 test "Perfidy distinguishes typed avoidance, max hit and combat Presence" {

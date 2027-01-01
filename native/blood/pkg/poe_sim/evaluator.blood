@@ -1527,7 +1527,7 @@ pub fn pinned_pob_elemental_res(
         let projected = suppress_and_inject_keystones_for_ws(world, st, ws,
             jewels.suppressed_node_ids.view_of(), jewels.conquered_keystone_ids.view_of(), jewels.granted_keystones.view_of())
         let (_, tree, _) = aggregate_class_tree_stats(world, st.class_name, projected, ws)
-        let prims = collect_unique_primitives(world, st, ws, if ws == 1u8 { 2u8 } else { 1u8 }, 0u64)
+        let prims = collect_unique_primitives(world, st, ws, unique_combat_context(ws), 0u64)
         let stats = sebbuild.poe_sim_stats.resolve_ws_stats_with_timeless(
             projected, ws, tree.view_of(), jewels.deltas.view_of(), camp.view_of(), prims.pre_deltas.view_of(),
             true, jewels.timeless_keystone_mask)
@@ -1576,6 +1576,10 @@ pub struct UniquePrimBundle {
     pub hit_mods: sebbuild.poe_uniques.HitModAccum,
     pub def_mods: sebbuild.poe_uniques.DefenseModAccum,
     pub spirit_mods: sebbuild.poe_uniques.SpiritModAccum,
+}
+
+pub fn unique_combat_context(ws: u8) -> u8 {
+    if ws == 1u8 { sebbuild.poe_uniques.COMBAT_CTX_CLEAR } else { sebbuild.poe_uniques.COMBAT_CTX_BOSS }
 }
 
 pub fn collect_unique_primitives(
@@ -10612,7 +10616,7 @@ priv fn boss_skill_leech_info_full(
                 eq_b.gem_lv = eq_b.gem_lv + b_prism_lv
             }
             let (b_spec, b_sups, b_meta) = resolve_skill_and_supports_with_proj(world, eq_b, true, false)
-            let b_prim = collect_unique_primitives(world, state, boss_ws, 1u8, 0u64).hit_mods
+            let b_prim = collect_unique_primitives(world, state, boss_ws, sebbuild.poe_uniques.COMBAT_CTX_BOSS, 0u64).hit_mods
             let b_opts = build_template_opts(world, state, b_spec, boss_ws, true, false, boss_ws_flags, b_prim, boss_ws_stats, b_meta)
             let (boss_enemy, _) = build_boss_enemy_profile(stage)
             let ws_b_sk = apply_support_meta_to_ws_stats(boss_ws_stats, b_meta)
@@ -11979,7 +11983,7 @@ priv fn validate_with_jewel_bundles(
             )
             let (_, t3, f3) = aggregate_class_tree_stats(world, state.class_name, eff_st3, 3u8)
             let j3 = je3.deltas.clone()
-            let p3 = collect_unique_primitives(world, eff_st3, 3u8, 1u8, 0u64).pre_deltas
+            let p3 = collect_unique_primitives(world, eff_st3, 3u8, unique_combat_context(3u8), 0u64).pre_deltas
             append_ws_dynamic_tree_deltas(world, eff_st3, 3u8, j3.view_of(), p3.view_of(), mut t3)
             let (cd3, cr3) = collect_campaign_deltas(eff_st3, stage)
             let (red3, blue3, green3) = count_ws_support_colors(world, eff_st3, 3u8)
@@ -12546,10 +12550,8 @@ priv fn evaluate_hydrated_windows(
     let (_, tree_ws2, flags_ws2) = aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws2, 2u8)
 
     // 3b. Unique primitive pre-stat/hit/defense/spirit modifiers.
-    let ctx_boss: u8 = 1u8
-    let ctx_clear: u8 = 2u8
-    let prims_ws1 = collect_unique_primitives(world, eff_state_ws1, 1u8, ctx_clear, 0u64)
-    let prims_ws2 = collect_unique_primitives(world, eff_state_ws2, 2u8, ctx_boss, 0u64)
+    let prims_ws1 = collect_unique_primitives(world, eff_state_ws1, 1u8, unique_combat_context(1u8), 0u64)
+    let prims_ws2 = collect_unique_primitives(world, eff_state_ws2, 2u8, unique_combat_context(2u8), 0u64)
     append_ws_dynamic_tree_deltas(world, eff_state_ws1, 1u8, jewel_ws1.view_of(), prims_ws1.pre_deltas.view_of(), mut tree_ws1)
     append_ws_dynamic_tree_deltas(world, eff_state_ws2, 2u8, jewel_ws2.view_of(), prims_ws2.pre_deltas.view_of(), mut tree_ws2)
 
@@ -12625,7 +12627,7 @@ priv fn evaluate_hydrated_windows(
         eff_state_ws1.clone()
     }
     let (_, tree_ws3, flags_ws3) = if need_ws3_ev { aggregate_class_tree_stats(world, eff_class_name_ev, eff_state_ws3, 3u8) } else { (sebbuild.poe_types.StatBlock.new(), Vec.new<sebbuild.poe_types.StatDelta>(), TreeExtraFlags.empty()) }
-    let prims_ws3 = if need_ws3_ev { collect_unique_primitives(world, eff_state_ws3, 3u8, ctx_boss, 0u64) } else { prims_ws1.clone() }
+    let prims_ws3 = if need_ws3_ev { collect_unique_primitives(world, eff_state_ws3, 3u8, unique_combat_context(3u8), 0u64) } else { prims_ws1.clone() }
     if need_ws3_ev {
         append_ws_dynamic_tree_deltas(world, eff_state_ws3, 3u8, jewel_eval_ws3.deltas.view_of(), prims_ws3.pre_deltas.view_of(), mut tree_ws3)
     }
@@ -12971,7 +12973,9 @@ priv fn evaluate_hydrated_windows(
     let ex1_cbt = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags_ws1, false, false)
     let ex2_cbt = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, false)
     ex1_bare.pob_primary_hit = pob_hit_ws1
+    ex1_bare.conditional_evasion_pct = prims_ws1.pre_state.conditional_evasion_pct
     ex2_bare.pob_primary_hit = pob_hit_ws2
+    ex2_bare.conditional_evasion_pct = prims_ws2.pre_state.conditional_evasion_pct
     // Sustained combat approximation: at least one damaging hit per four seconds.
     ex1_cbt.hit_enemy_recently = hit_ws1
     ex1_cbt.presence_intimidate = clear_presence_ws1

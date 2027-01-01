@@ -35,6 +35,7 @@ priv const MONSTER_ACCURACY_TABLE: [i32; 100] = [
 pub struct DefenseExtras {
     pub bare_pob: bool = true,
     pub pob_primary_hit: bool = false,
+    pub conditional_evasion_pct: f64 = 0.0,
     pub hit_enemy_recently: bool = false,
     pub es_recharge_started_recently: bool = false,
     pub used_life_flask_8s: bool = false,
@@ -372,7 +373,9 @@ priv fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseEx
     let shield = if ws.max_es > 0.0 { ws.stats.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES) } else { 0.0 }
     let hit = if ex.pob_primary_hit { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
     let life_bonus = life_conditional_evasion_pct(ws, ex)
-    std.f64.max(0.0, ws.evasion + (hit + life_bonus - shield) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
+    // Keywords.txt:2651-2664 and ConfigOptions.lua:962-963. Combat
+    // uptime (e.g. Tailwind stacks) is absent from the default PoB config.
+    std.f64.max(0.0, ws.evasion + (hit + life_bonus - shield - ex.conditional_evasion_pct) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
 }
 
 priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
