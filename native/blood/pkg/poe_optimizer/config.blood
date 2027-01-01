@@ -3473,7 +3473,9 @@ pub fn clear_timeless_radius_from_dead_mask(
         let rad = world.jewel_geom.conquered_very_large_mask(
             jw.socket_nid, asc_id, empty_bs, false, empty_bs,
         )
-        let rad_idxs = sebbuild.poe_types.BitSet88.to_indices(rad)
+        // Heroic Tragedy replaces Notables only. Small passives keep their lines.
+        let changed = if jw.kind == .HeroicTragedy { rad.and_with(world.jewel_geom.all_notable_mask) } else { rad }
+        let rad_idxs = sebbuild.poe_types.BitSet88.to_indices(changed)
         for gidx in rad_idxs.view_of() {
             let gu = gidx.to_u64()
             if gu < world.jewel_geom.idx_to_raw.len() {
@@ -3580,7 +3582,8 @@ pub fn build_dead_arch_flags_for_state(
             flags.has_ambush = true
         } else if eq_k == "sand scour" {
             flags.has_blind = true
-        } else if eq_k == "duplicity" {
+        } else if eq_k == "duplicity" || eq_k == "eclipse" {
+            // Eclipse.txt:48-53. Attacks count as being used from Stealth.
             flags.has_ambush = true
         }
         if eq_k == "blade plunge" || eq_k == "earthrend" || eq_k == "rain of steel" || eq_k == "buried blade"
