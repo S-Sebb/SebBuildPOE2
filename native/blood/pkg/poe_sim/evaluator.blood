@@ -8138,14 +8138,13 @@ pub fn run_template_timeline(
 // 7. Defense Extras, Spirit Ledger & Legality Helpers
 // ---------------------------------------------------------------------------
 priv fn skill_quality_res_eff_per_q(name_low: str) -> f64 {
-    // Verified from Priority 1 PoE2 1.0+ datamine (`data/poe2db_1.0/` via catalog):
-    // Banners grant +0.5% reservation efficiency per quality; Ghost Dance grants +1.0%.
-    if name_low == "war banner" || name_low == "defiance banner" || name_low == "dread banner" {
-        0.005
-    } else if name_low == "ghost dance" {
-        0.01
-    } else {
-        0.0
+    // poe2db.tw gem pages, "Additional Effects From Quality". Only the first line
+    // is normal quality. Cast on Elemental Ailment has this as its alternate one.
+    match name_low {
+        "war banner" | "defiance banner" | "dread banner" | "cast on critical" | "cast on dodge"
+            | "archmage" | "blasphemy" => 0.005,
+        "ghost dance" => 0.01,
+        _ => 0.0,
     }
 }
 
@@ -9420,6 +9419,9 @@ priv fn compute_build_spirit(
             }
             match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
                 .Some(sup_id) => {
+                    if is_meta_trig && sdef_opt is .Some(host) {
+                        if !sebbuild.poe_gems.support_reaches_meta_skill(world.gems, host.id, sup_id) { continue }
+                    }
                     let sup = world.gems.supports[sup_id.to_u64()]
                     extra_sp = extra_sp + sup.add_spirit.to_f64()
                     if sup.reservation_mult_pct > 0u16 && sup_low != "dialla's desire" {

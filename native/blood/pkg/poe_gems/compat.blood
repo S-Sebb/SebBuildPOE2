@@ -466,6 +466,16 @@ pub fn check_support_compatible(db: GemDB, host_id: u16, sup_id: u16) -> CompatV
     )
 }
 
+// Keywords.txt:2385-2390: a Meta Gem's sockets hold skills and supports alike, so
+// a support there may reach only the socketed skills. True when it supports the
+// meta skill itself and therefore changes what that skill reserves.
+pub fn support_reaches_meta_skill(db: GemDB, host_id: u16, sup_id: u16) -> bool {
+    let hc = SkillCompatMeta { is_trigger_spell_meta_host: false, ..db.skill_compat[host_id.to_u64()].clone() }
+    let host = db.skills[host_id.to_u64()]
+    let sup = sup_id.to_u64()
+    check_support_compatible_with_types(host, hc, db.supports[sup], db.support_compat[sup], host.skill_types).ok
+}
+
 pub fn is_support_compatible(db: GemDB, host_id: u16, sup_id: u16) -> bool {
     check_support_compatible(db, host_id, sup_id).ok
 }
