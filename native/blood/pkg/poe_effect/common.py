@@ -146,6 +146,9 @@ GROUPS = {
     "sustain": r"mana|leech|recover|recoup|regenerat|on kill|cost|flask",
 }
 # Results the evaluator has no number for. A rule about one cannot show an effect.
+# Stands in for a deleted line. It has to be a real one: an unknown line counts as an
+# unsupported drawback, and the simulator then refuses the whole item.
+NOTHING = "10% increased Light Radius"
 UNMEASURED = re.compile(
     r"light radius|knock|stun|thorns|presence|experience|pin(ned|s)? |daze|hinder|maim|"
     r"blind|slow|flammab|immobilis|taunt|curse duration|gold |invisible|size",

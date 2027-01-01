@@ -4,7 +4,7 @@ import collections
 import json
 import re
 
-from common import DB, blank, changes
+from common import DB, NOTHING, blank, changes
 from lab import contexts, judge, merged, unmet
 
 SLOT_OF = {
@@ -203,6 +203,7 @@ def uniques(lab, hosts, only=None):
         slot = {"Weapon1": "Weapon1", "Offhand1": "Offhand1"}.get(u["slot"], u["slot"])
         if (
             slot == "Jewel"
+            or not lab.wanted(name)
             or (only and slot not in only)
             or (not only and slot in ("LifeFlask1", "ManaFlask1", "Charm1"))
         ):
@@ -245,7 +246,7 @@ def uniques(lab, hosts, only=None):
                 ("implicit_lines_override", item["implicit_lines_override"]),
             ):
                 for i, line in enumerate(src):
-                    less = {**item, where: src[:i] + src[i + 1 :] or ["Effect check"]}
+                    less = {**item, where: src[:i] + src[i + 1 :] or [NOTHING]}
                     k = f"{full}|{where}{i}"
                     cases[k] = {
                         "key": k,
@@ -257,8 +258,8 @@ def uniques(lab, hosts, only=None):
             # The same item without its rules, under its own name and under no known name.
             bare = {
                 **item,
-                "unique_lines": ["Effect check"],
-                "implicit_lines_override": ["Effect check"],
+                "unique_lines": [NOTHING],
+                "implicit_lines_override": [NOTHING],
             }
             hollow.append(
                 {
@@ -384,7 +385,11 @@ def affixes(lab, hosts):
                 tops[k] = b
     best = {}
     for a in lab.affixes:
-        if "text" in a and a["rolled_family"] == "+".join(a["families"]):
+        if (
+            "text" in a
+            and a["rolled_family"] == "+".join(a["families"])
+            and lab.names is None
+        ):
             k = (a["table"], a["rolled_family"], a["prefix"])
             if k not in best or a["level"] > best[k]["level"]:
                 best[k] = a
@@ -429,7 +434,11 @@ def affixes(lab, hosts):
         for m in (
             special[kind] if isinstance(special[kind], list) else special[kind].values()
         ):
-            if not m.get("spawnable", True) or "weight_key" not in m:
+            if (
+                lab.names is not None
+                or not m.get("spawnable", True)
+                or "weight_key" not in m
+            ):
                 continue
             for cls, b in by_class.items():
                 text = " / ".join(rolled(x) for x in m["lines"])
@@ -477,7 +486,8 @@ def affixes(lab, hosts):
         cls = b["item_class"]
         for line in b["implicit_lines"]:
             if (
-                cls in ("Jewels", "Life Flasks", "Mana Flasks", "Charms")
+                lab.names is not None
+                or cls in ("Jewels", "Life Flasks", "Mana Flasks", "Charms")
                 or n not in lab.bases
                 or line.startswith("{variant")
             ):
@@ -494,7 +504,7 @@ def affixes(lab, hosts):
             slot = slot_for(cls)
             keep = [rolled(x) for x in b["implicit_lines"]]
             with_ = blank(slot, n, implicit_lines_override=keep)
-            less = [x for x in keep if x != text] or ["Effect check"]
+            less = [x for x in keep if x != text] or [NOTHING]
             bench.rule(
                 "implicit",
                 n,
@@ -511,7 +521,7 @@ def affixes(lab, hosts):
             cls = AUGMENT_SLOTS.get(where)
             b = by_class.get(cls)
             text = " / ".join(rolled(x) for x in s["lines"])
-            if (where, shape(text)) in seen or not text:
+            if (where, shape(text)) in seen or not text or not lab.wanted(name):
                 continue
             seen.add((where, shape(text)))
             if where in ("targe", "crest shield", "tower shield"):

@@ -18,9 +18,11 @@ import shutil
 import sys
 import time
 
+import effect
 from common import (
     CORE,
     DB,
+    NOTHING,
     PRIMARY,
     REPO,
     UNMEASURED,
@@ -37,7 +39,12 @@ from gems import stat_words
 # One line worth more than this share of a result is unusual. A line that lifts a
 # result by more than half gives a third of it.
 BIG_LINE = 0.25
-NOTHING = ["Effect check"]
+# A slower or shorter skill that helps by less than this is a matter of rotation.
+TIMING = 0.10
+PACKS = (
+    ("chayula_dagger_en", "chayula_dagger"),
+    ("maa_sword_zh_tw", "maa_sword"),
+)
 
 
 def plain(line):
@@ -105,7 +112,7 @@ def removals(stage, st, tree):
                                 **it,
                                 field: left
                                 or (
-                                    NOTHING
+                                    [NOTHING]
                                     if field != "corrupted_implicit_lines"
                                     else []
                                 ),
@@ -327,9 +334,7 @@ def data_drawbacks(states, raw_sup, raw_aug):
 
                 def edit(m=m, k=k):
                     d = json.loads(json.dumps(raw_aug))
-                    d["augments"][m.group(1)]["slots"][m.group(2)]["lines"][k] = (
-                        NOTHING[0]
-                    )
+                    d["augments"][m.group(1)]["slots"][m.group(2)]["lines"][k] = NOTHING
                     return json.dumps(d)
 
                 yield full, f"{DB}/augments_1.0.json", edit, sorted(where), line, ""
@@ -340,13 +345,18 @@ def stem(text):
 
 
 def known_rules(files):
-    """What effect.py found: {(owner or "", wording): [rows]}."""
+    """What the lab found: {(owner or "", wording): [rows]}."""
     out = collections.defaultdict(list)
-    for f in files:
-        for r in read_json(f):
+    for rows in files:
+        for r in rows:
             word = stat_words(r["rule"]) if r["source"] == "support stat" else r["rule"]
             for owner in {r["owner"], r["owner"].split(" (")[0], ""}:
                 out[owner, stem(word)].append(r)
+            # An augment is tested whole. Its drawback works if it ever cost anything.
+            if r["source"] == "augment" and "-" in r.get("change", ""):
+                for line in r["rule"].split(" / "):
+                    if intent(line) < 0:
+                        out[r["owner"].split(" (")[0], stem(line)].append(r)
     return out
 
 
@@ -359,7 +369,10 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--threads", type=int, default=12)
     ap.add_argument(
-        "--rules", action="append", default=[], help="effects.json written by effect.py"
+        "--rules",
+        action="append",
+        default=[],
+        help="effects.json written by effect.py, for its findings on every worn part",
     )
     a = ap.parse_args()
     t = time.time()
@@ -376,13 +389,15 @@ def main():
         read_json(REPO, DB, "augments_1.0.json"),
     )
     aug = raw_aug["augments"]
-    known = known_rules(a.rules)
-    # What the simulator declares about every support stat.
+    known = known_rules([read_json(f) for f in a.rules])
+    # What the simulator declares about every support stat and item line.
     declared = {
         stat: g["state"]
         for g in read_json(REPO, DB, "support_outcomes_1.0.json")["stats"]
         for stat in g["stats"]
     }
+    for line, rule in read_json(REPO, DB, "line_outcomes_1.0.json")["lines"].items():
+        declared[line] = rule["state"]
 
     def silent(owner, text, stat=""):
         """(level, note) for a drawback that changes nothing in this build."""
@@ -390,8 +405,11 @@ def main():
             r["result"]
             for r in known.get((owner, stem(text))) or known.get(("", stem(text)), [])
         }
+        state = declared.get(stat) or declared.get(stem(text), "")
+        if state == "harmless":
+            return 2, "declared harmless"
         if "effect" in seen:
-            return 2, "drawback costs nothing here, but works in other contexts"
+            return 2, "irrelevant on this host. It works in other contexts"
         if "by_name" in seen:
             return (
                 2,
@@ -399,11 +417,10 @@ def main():
             )
         if UNMEASURED.search(text):
             return 2, "drawback on something the evaluator does not measure"
-        state = declared.get(stat, "")
+        if "cannot be rerolled" in text.lower():
+            return 1, "matters only with Lucky or rerolled Critical Hits"
         if "no_effect" not in seen and state in ("modelled", "modelled_cost"):
-            return 2, "drawback costs nothing here, and is declared as simulated"
-        if state == "harmless":
-            return 2, "declared harmless in support_outcomes_1.0.json"
+            return 1, "declared as simulated, but the lab has no context that shows it"
         return 0, "DRAWBACK WITHOUT EFFECT" + (
             " in any context" if "no_effect" in seen else ""
         )
@@ -435,6 +452,29 @@ def main():
             strays.append((n, key, line, sets))
     res = run.run(cases)
     shutil.rmtree(top, ignore_errors=True)
+
+    # Drawbacks that cost nothing here. Test whether they work where they matter.
+    quiet = {
+        (re.sub(r"^\S+ ", "", part), text)
+        for _, key, part, kind, text in parts
+        if kind == "line" and intent(text) < 0 and not changes(res[key])
+    } | {
+        (re.sub(r" \(.*", "", name), text)
+        for _, key, name, text, _ in hidden
+        if not changes(res[key])
+    }
+    ask = {name for name, text in quiet if (name, stem(text)) not in known}
+    if ask:
+        sources = ("supports", "uniques", "flasks", "affixes")
+        few = {n for n in states if n in (4, 7, 10)} or set(states)
+        # The published packs add damage types and weapons this build may lack.
+        packs = [
+            (os.path.join(REPO, "builds", d, f"{b}_unified_results.json"), {4, 10})
+            for d, b in PACKS
+        ]
+        rows = effect.measure(run, [(a.results, few), *packs], sources, ask)
+        for k, v in known_rules([rows]).items():
+            known[k] += v
 
     rows, flags = [], []
     for n, key, part, kind, text in parts:
@@ -540,14 +580,20 @@ def main():
             level = max(level, 1) if text.startswith("cannot") else level
             flags.append((level, 0, n, name, text, what))
         elif share and min(share.values()) < -0.03 and max(share.values()) <= 0.005:
+            # The simulated player uses such skills by fixed rules, so using one less
+            # often, or renewing it sooner, can pay off.
+            timing = (
+                re.search("cooldown|duration", text) and -min(share.values()) < TIMING
+            )
             flags.append(
                 (
-                    0,
+                    1 if timing else 0,
                     -min(share.values()),
                     n,
                     name,
                     text,
-                    f"DRAWBACK THAT HELPS, by up to {-min(share.values()):.0%}",
+                    f"DRAWBACK THAT HELPS, by up to {-min(share.values()):.0%}"
+                    + (" through a changed rotation" if timing else ""),
                 )
             )
 

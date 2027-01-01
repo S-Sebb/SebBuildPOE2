@@ -66,7 +66,9 @@ def supports(lab, hosts):
     gems = [
         s
         for s in data["supports"]
-        if s["obtainable_in_101"] and s["name"] not in PLACEBOS
+        if s["obtainable_in_101"]
+        and s["name"] not in PLACEBOS
+        and lab.wanted(s["name"])
     ]
     fits = collections.defaultdict(list)
     for k in lab.skills.values():
@@ -122,7 +124,7 @@ def supports(lab, hosts):
                 return {"skills": sks}
 
             for name in lab.skills[sk["name"]]["supports"]:
-                if name not in sk["supports"][:-1]:
+                if name not in sk["supports"][:-1] and lab.wanted(name):
                     add(name, base, f"{base}|{sk['name']}", patch, sk["supports"][:-1])
     top = os.path.join(lab.work, "placebo")
     shutil.rmtree(top, ignore_errors=True)

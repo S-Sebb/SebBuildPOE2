@@ -59,11 +59,15 @@ class Lab:
                     {"key": key, "build_id": build, "stage": n, "state": st}
                 )
         self.rows = []
+        self.names = None  # only these supports, uniques and augments
         self.origin = {}  # key: (case, data folder it was compared with)
         self.keep = False  # keep altered data folders, for second_opinion.py
         self.words = {}
         self.altered = 0
         self.armed = collections.defaultdict(list)
+
+    def wanted(self, name):
+        return self.names is None or name in self.names
 
     def card(self, name):
         """(path, text) of a skill's poe2db card, or ("", "")."""

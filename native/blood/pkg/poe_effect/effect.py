@@ -122,6 +122,16 @@ def write(lab, out):
     print(text)
 
 
+def measure(run, builds, only, names=None):
+    """Result rows for some sources, or only for the supports, uniques and augments named."""
+    lab = Lab(run, builds)
+    lab.names = names
+    lab.hosts = find_hosts(lab)
+    for name in only:
+        SOURCES[name](lab, lab.hosts)
+    return lab.rows
+
+
 def main():
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
