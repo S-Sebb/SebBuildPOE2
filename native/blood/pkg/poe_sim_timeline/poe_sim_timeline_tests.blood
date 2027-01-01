@@ -3598,6 +3598,19 @@ test "Clash turns against a use that takes its target below the player" {
     assert std.f64.abs(clash_over_use(1.0, 0.7, 3.0 * whole, 1.4, 0.8) - 1.0 / whole) < 1e-9
 }
 
+test "Culling Strike ends a boss at 5% Life and the tough rare at 10%" {
+    let cfg = make_base_cfg(.Boss, 4.0)
+    let plain = simulate_timeline(cfg, hit_dw_plain).direct_dps
+    cfg.gains.culls = true
+    assert std.f64.abs(simulate_timeline(cfg, hit_dw_plain).direct_dps / plain - 1.0 / 0.95) < 1e-9
+    cfg.gains.cull_threshold_inc = 0.2
+    // No earlier Cull can have raised the threshold for the boss itself.
+    assert std.f64.abs(culled_end(TimelineState.new(cfg), cfg) - 1.0 / 0.95) < 1e-9
+    cfg.scenario = .Clear
+    cfg.replay.layout = .ToughRare
+    assert std.f64.abs(culled_end(TimelineState.new(cfg), cfg) - 1.0 / 0.88) < 1e-9
+}
+
 test "a boss that outlives the measured time still falls to its last Life" {
     let st = TimelineState.new(make_base_cfg(.Boss, 20.0))
     assert boss_life_share(st, 0.0, 1000.0, 20.0) == 1.0

@@ -1321,8 +1321,22 @@ pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
     s.rage_cost > 0.0 && rage >= s.rage_cost
 }
 
+// What the main skill's supports add while the fight is in some state.
+@derive(Copy, Eq)
+pub struct StateGains {
+    pub fire_vs_ignited: f64 = 0.0,
+    // Attacks for 5 s after a Critical Hit (Blazing Critical).
+    pub fire_after_crit: f64 = 0.0,
+    pub phys_after_stun: f64 = 0.0,
+    pub phys_after_stun_s: f64 = 0.0,
+    pub more_with_charge: f64 = 0.0,
+    pub culls: bool = false,
+    pub cull_threshold_inc: f64 = 0.0,
+}
+
 @derive(Eq)
 pub struct TimelineConfig {
+    pub gains: StateGains = StateGains {},
     pub replay: PackReplay = PackReplay {},
     pub primary_combo_slot: u64 = COMBO_MAIN,
     pub primary_supports: UseSupports = UseSupports {},
@@ -1558,6 +1572,7 @@ pub struct TimelineState {
     pub eviscerate_sustained: bool = false,
     pub self_low_life: bool = false,
     pub not_low_mana: bool = false,
+    pub stun_gain_until: f64 = -1.0,
     // What the last use of several Strikes did to its target, without Clash. 0 for one hit.
     pub neutral_use_dmg: f64 = 0.0,
     // Ignited, Chilled, Shocked, Bleeding, Poisoned: the chance before the next hit.

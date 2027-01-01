@@ -146,6 +146,11 @@ pub struct SupportMechParams {
     pub charged_shots_every_n: i32 = 0i32,
     pub retaliate_more_atk_dmg: f64 = 0.0,
     pub exploit_weakness_more_dmg: f64 = 0.0,
+    pub gain_fire_vs_ignited: f64 = 0.0,
+    pub gain_fire_after_crit: f64 = 0.0,
+    pub more_with_charge: f64 = 0.0,
+    pub culls_rare_unique: bool = false,
+    pub cull_threshold_inc: f64 = 0.0,
     pub overpowering_fury_extra_phys: f64 = 0.0,
     pub overpowering_fury_dur_s: f64 = 0.0,
     pub bleed_duration_inc: f64 = 0.0,
@@ -927,6 +932,14 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.retaliate_more_atk_dmg = val / 100.0
         } else if key == "support_gem_consume_enemy_fully_broken_armour_to_gain_damage_+%_final" {
             mech.exploit_weakness_more_dmg = val / 100.0
+        } else if key == "non_skill_base_all_damage_%_to_gain_as_fire_with_attacks_vs_burning_enemies" {
+            mech.gain_fire_vs_ignited = val / 100.0
+        } else if key == "support_blazing_crits_gain_%_fire_damage_with_attacks_on_critical_hit" {
+            mech.gain_fire_after_crit = val / 100.0
+        } else if key == "support_charge_inhibitor_damage_+%_final_if_you_have_charge" {
+            mech.more_with_charge = val / 100.0
+        } else if key == "support_culling_strike_threshold_+%_on_cull_for_seconds_from_code" {
+            mech.cull_threshold_inc = val / 100.0
         } else if key == "support_fury_buff_grant_%_added_physical_damage" {
             mech.overpowering_fury_extra_phys = val / 100.0
         } else if key == "support_fury_base_buff_duration" {
@@ -1086,6 +1099,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
             // "Supported Skills can only Damage Low Life Enemies".
             mech.can_only_damage_low_life = true
+        } else if g == "culling_strike_vs_rare_or_unique_enemy" {
+            mech.culls_rare_unique = true
         } else if g == "cannot_pin" {
             flags = flags | SMFLAG_CANNOT_PIN
         } else if g == "cannot_inflict_blind" {

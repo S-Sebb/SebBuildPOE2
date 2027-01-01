@@ -2130,6 +2130,7 @@ pub struct SupportFoldMeta {
     pub quality_more_bleed: f64 = 1.0,
     pub more_vs_bleeding: f64 = 0.0,
     pub exploit_more: f64 = 0.0,
+    pub gains: sebbuild.poe_sim_timeline.StateGains = sebbuild.poe_sim_timeline.StateGains {},
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
     pub finisher_more: f64 = 1.0,
@@ -2542,6 +2543,13 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.chained_more = meta.chained_more * mp.post_chain_more_dmg
                     if spec.is_melee {
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
+                        meta.gains.fire_vs_ignited += mp.gain_fire_vs_ignited
+                        meta.gains.fire_after_crit += mp.gain_fire_after_crit
+                        meta.gains.more_with_charge += mp.more_with_charge
+                        meta.gains.culls = meta.gains.culls || mp.culls_rare_unique
+                        meta.gains.cull_threshold_inc += mp.cull_threshold_inc
+                        meta.gains.phys_after_stun += mp.overpowering_fury_extra_phys
+                        meta.gains.phys_after_stun_s = std.f64.max(meta.gains.phys_after_stun_s, mp.overpowering_fury_dur_s)
                         meta.clash_higher = meta.clash_higher + mp.clash_more_vs_higher
                         meta.clash_lower = meta.clash_lower + mp.clash_more_vs_lower
                         meta.finisher_more = meta.finisher_more * mp.combo_finisher_more
@@ -2712,6 +2720,8 @@ priv fn resolve_skill_and_supports_with_proj(
         if cold > 0.0 || has_skill_type_tag(world, spec, "Cold") { meta.skill_ele_mask = meta.skill_ele_mask | sebbuild.poe_sim_timeline.ELE_BIT_COLD }
         if light > 0.0 || has_skill_type_tag(world, spec, "Lightning") { meta.skill_ele_mask = meta.skill_ele_mask | sebbuild.poe_sim_timeline.ELE_BIT_LIGHT }
     }
+    // Charge Inhibitor: "cannot consume" Charges, so Charges speed up nothing either.
+    if meta.gains.more_with_charge > 0.0 { meta.use_supports.frenzy_more_speed = 0.0 }
     (spec, sups, meta)
 }
 
@@ -5900,6 +5910,7 @@ pub struct StepCtx {
     pub silas_cb_per_hit: f64 = 0.0,
     pub more_vs_bleeding: f64 = 0.0,
     pub exploit_more: f64 = 0.0,
+    pub gains: sebbuild.poe_sim_timeline.StateGains = sebbuild.poe_sim_timeline.StateGains {},
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
     pub max_life: f64 = 0.0,
@@ -6108,6 +6119,13 @@ priv fn eval_step_with_ctx(
     // Damage must enter before armour mitigation. Ferocity changes the skill
     // speed multiplier (including per-second costs), never the cooldown.
     let uses = ctx.use_supports
+    let g = ctx.gains
+    if g.fire_vs_ignited > 0.0 { dyn_st.extra_fire_gain += g.fire_vs_ignited * st.target_ailments[0u64] }
+    if g.fire_after_crit > 0.0 && ctx.tpl.is_attack {
+        dyn_st.extra_fire_gain += g.fire_after_crit * sebbuild.poe_sim_timeline.recent_crit_prob_window(st, t, 5.0)
+    }
+    if g.phys_after_stun > 0.0 && t < st.stun_gain_until { dyn_st.empowered_extra_phys += g.phys_after_stun }
+    let charged = g.more_with_charge > 0.0 && (st.frenzy > 0i32 || (st.power_charges > 0i32 && t < st.power_until))
     let enraged = uses.can_spend_rage(st.rage)
     let accelerated = uses.frenzy_more_speed > 0.0 && st.frenzy > 0i32
     let combo = if uses.culmination_pct > 0u8 { st.culmination[ctx.combo_slot].available(t) } else { 0i32 }
@@ -6123,7 +6141,7 @@ priv fn eval_step_with_ctx(
     let exploits = ctx.exploit_more > 0.0 && arm_broken
     let clash = clash_mult(ctx, st, t)
     let paced = if uses.cadence_uses > 0i32 { std.num.min(uses.cadence_max, st.cadence.recent(t)) } else { 0i32 }
-    let hb = if blade_ambush || both_ambush || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
+    let hb = if blade_ambush || both_ambush || charged || enraged || accelerated || combo > 0i32 || uses.rising_tempest || exploits || clash != 1.0 || paced > 0i32 {
         let boosted = ctx.tpl.clone()
         if blade_ambush { boosted.base_more_as = boosted.base_more_as * 1.40 }
         if both_ambush {
@@ -6138,6 +6156,7 @@ priv fn eval_step_with_ctx(
             let more = sebbuild.poe_sim_timeline.rising_tempest_multiplier(st, t, ctx.ele_mask)
             for i in 1u64..4u64 { boosted.base_more_by_type[i] = boosted.base_more_by_type[i] * more }
         }
+        if charged { boosted.base_global_more = boosted.base_global_more * (1.0 + g.more_with_charge) }
         if enraged { boosted.base_global_more = boosted.base_global_more * uses.rage_more }
         boosted.base_global_more = boosted.base_global_more * clash * (if exploits { 1.0 + ctx.exploit_more } else { 1.0 })
         boosted.base_more_as = boosted.base_more_as * (1.0 + uses.cadence_more * paced.to_f64())
@@ -7833,6 +7852,7 @@ priv fn run_template_timeline_impl(
         ab_poison_pct: sup_meta.poison_dmg_as_armour_break_pct,
         more_vs_bleeding: sup_meta.more_vs_bleeding,
         exploit_more: sup_meta.exploit_more,
+        gains: sup_meta.gains,
         clash_higher: sup_meta.clash_higher,
         clash_lower: sup_meta.clash_lower,
         max_life: ws_stats.max_life,
@@ -8068,6 +8088,7 @@ priv fn run_template_timeline_impl(
         dw_combo_hits: dw_combo_arr,
         dw_combo_len: dw_combo_len,
         strike_times: strike_times,
+        gains: sup_meta.gains,
         sa_enabled: has_shadow_assault,
         sa_rat: sa_shade_rat,
         sa_shade_limit: sa_shade_limit,
@@ -8175,7 +8196,7 @@ priv fn run_template_timeline_impl(
         stun_buildup_per_direct_dmg: boss_stun_per_dmg,
         heavy_stun_dur_s: 3.0,
         heavy_stun_immunity_s: 0.0,
-        reads_target_ailments: tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] || tpl.inc_vs_ailment != [0.0, 0.0, 0.0, 0.0],
+        reads_target_ailments: sup_meta.gains.fire_vs_ignited > 0.0 || tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] || tpl.inc_vs_ailment != [0.0, 0.0, 0.0, 0.0],
         inc_if_killed_recently: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_KILLED_RECENTLY_DMG),
         counts_as_low_life: ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0,
         strike_splash: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH) > 0.0 && is_strike_skill,

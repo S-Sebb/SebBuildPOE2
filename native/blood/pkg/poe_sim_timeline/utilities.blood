@@ -242,7 +242,7 @@ pub fn record_crit_prob_event(
 }
 
 /// Exact probability that at least one crit occurred in `[t - window_s, t]`.
-priv fn recent_crit_prob_window(st: TimelineState, t: f64, window_s: f64) -> f64 {
+pub fn recent_crit_prob_window(st: TimelineState, t: f64, window_s: f64) -> f64 {
     if st.crit_len == 0u64 {
         return 0.0
     }
@@ -3069,10 +3069,21 @@ pub fn boss_life_share(st: TimelineState, t: f64, boss_life: f64, fight_s: f64) 
 
 // Keywords.txt:214-217: Culling Strike kills at 35% Life, or 20% Magic, 10% Rare. The
 // threshold is checked before the damage. Boss damage is not measured by kills.
+fn cull_share(cfg: TimelineConfig, base: f64) -> f64 { base * (1.0 + cfg.gains.cull_threshold_inc) }
+
+// The end of a fight that Culling Strike saves. Uniques die at 5% Life, where no earlier
+// Cull can have raised the threshold, and the tough rare at 10%.
+fn culled_end(st: TimelineState, cfg: TimelineConfig) -> f64 {
+    if !cfg.culling_strike && !cfg.gains.culls { 1.0 }
+    else if st.scenario.is_boss() { 1.0 / 0.95 }
+    else if st.continuous_rare { 1.0 / (1.0 - cull_share(cfg, 0.10)) }
+    else { 1.0 }
+}
+
 fn in_culling_range(st: TimelineState, cfg: TimelineConfig) -> bool {
     let power = pack_power(cfg, st.packs_killed)
     let share: f64 = if cfg.replay.size() > 0i32 {
-        if power == 5.0 { 0.10 } else if power == 2.0 { 0.20 } else { 0.35 }
+        if power == 5.0 { cull_share(cfg, 0.10) } else if power == 2.0 { 0.20 } else { 0.35 }
     } else if st.scenario.is_expedition() { 0.20 } else { 0.35 }
     st.mob_hp <= share * current_target_max_hp(st, cfg) + 1e-9
 }

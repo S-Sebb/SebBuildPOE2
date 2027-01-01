@@ -1903,3 +1903,16 @@ test "a trigger meta gem itself is supported by exactly the supports the game li
         assert std.text.join(wrong, ", ") == ""
     }
 }
+
+test "supports that read the state of the fight are offered with their card's numbers" {
+    provide { std.sys.SystemFs } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let cards: [(str, f64); 5] = [("Immolate", 0.30), ("Blazing Critical", 0.15), ("Charge Inhibitor", 0.15), ("Overpowering Fury", 0.25), ("Culling Strike II", 0.20)]
+    for (name, want) in cards {
+        let id = (get_support_by_name(db, name) ?? 65535u16).to_u64()
+        assert db.supports[id].sim_modeled
+        let m = db.support_mech[id]
+        assert approx_eq(m.gain_fire_vs_ignited + m.gain_fire_after_crit + m.more_with_charge + m.overpowering_fury_extra_phys + m.cull_threshold_inc, want, 1e-9)
+    }
+    }
+}

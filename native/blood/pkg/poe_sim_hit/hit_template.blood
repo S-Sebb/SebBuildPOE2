@@ -1275,7 +1275,9 @@ priv fn is_wind_blades_support(sup_nk: str, metadata_id: str) -> bool {
 // - Brink I (`SkillGemBrinkSupport`): 30% more Stun buildup (Melee Attacks only)
 // - Brink II (`SkillGemBrinkSupportTwo`): 50% more Stun buildup (Melee Attacks only)
 priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_attack: bool) -> f64 {
-    if sup_nk == "relentless stun"
+    if sup_nk == "overpowering fury" {
+        0.5
+    } else if sup_nk == "relentless stun"
         || metadata_id == "SkillGemStunSupportThree"
         || metadata_id == "Metadata/Items/Gems/SkillGemStunSupportThree"
         || metadata_id == "SupportGemOverpowerThree"
