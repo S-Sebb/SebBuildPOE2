@@ -193,7 +193,7 @@ pub fn run_sim_command_ex(
                 w.field_i64("clear_engage_uses", sim.clear_timeline.engage_uses.to_i64())
                 w.field_i64("clear_eviscerate_uses", sim.clear_timeline.eviscerate_uses.to_i64())
                 if !st_spec.is_campaign() {
-                    w.field_str("sustain_model", "sequential targets with travel, no assumed collateral kills")
+                    w.field_str("sustain_model", "live targets with travel and radius-limited explosions. MAA uses Standard positions, Spread for Sparse")
                     w.key("sustain")
                     w.begin_array()
                     let measured = sebbuild.poe_sim.LayoutScores {}

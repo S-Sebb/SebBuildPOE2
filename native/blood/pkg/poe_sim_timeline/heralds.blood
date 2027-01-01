@@ -773,16 +773,10 @@ pub fn step_herald_effects_session(
         session.ledger_hit(2i32, t_led, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
     }
 
-    // On-kill recovery / drain
-    if !st.scenario.is_boss() { session.credit_flask_kill(t_led, pack_power(cfg, st.packs_killed - 1i32)) }
-    if cfg.life_on_kill_net > 0.0 {
-        session.ledger_hit(2i32, t_led, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
-    } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {
-        session.spend_self_dmg(t_led, -cfg.life_on_kill_net)
-    }
-    let mok_total: f64 = cfg.mana_on_kill + std.f64.max(0.0, cfg.mana_on_kill_pct) * std.f64.max(0.0, cfg.max_mana)
-    if mok_total > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
-        session.ledger_hit(1i32, t_led, 0.0, 0.0, mok_total, false, 0.0)
+    recover_kill(cfg, mut session, t_led, st.packs_killed - 1i32)
+    // Blade_of_Night.txt:48-55,128-159,486-492.
+    if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
+        let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * cfg.replay.radius_scale)
     }
     if cfg.mrem_per_globe > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         let no_ch: f64 = if chill_now { 0.0 } else { 1.0 }
@@ -856,6 +850,9 @@ pub fn step_herald_effects_session(
                 + bleed_frac * st.mob_bl
             mut_phys_pre = hob_base_phys
         }
+        // Herald_of_Blood.txt:121-129,395-407.
+        mut_hd = pack_explosion(mut st, cfg, mut session, t_led, mut_hd, cfg.replay.hob_radius)
+        if mut_hd <= 0.0 { mut_phys_pre = 0.0 }
         st.total_herald_dmg = st.total_herald_dmg + mut_hd
         if mut_hd > 0.0 { st.activated_mask = st.activated_mask | ACT_HOB }
         let hb_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
@@ -912,7 +909,7 @@ pub fn step_herald_effects_session(
                 }
             }
         }
-        let hc_overlap: f64 = if st.scenario.is_expedition() { 2.0 } else { 1.5 }
+        let hc_overlap: f64 = if cfg.replay.size() > 0i32 { 1.0 } else if st.scenario.is_expedition() { 2.0 } else { 1.5 }
         let hc_wither_m: f64 = if cfg.has_withering_disintegration { st.step_wither_mult } else { 1.0 }
         let hc_parts = herald_of_chayula_explosion_parts(
             eff_hc,
@@ -928,7 +925,8 @@ pub fn step_herald_effects_session(
             st.step_ele_res_delta,
             st.step_chaos_res_delta,
         )
-        let hc_dmg: f64 = hc_parts.0
+        // Herald_of_Chayula.txt:78-99,306-316.
+        let hc_dmg = pack_explosion(mut st, cfg, mut session, t_led, hc_parts.0, cfg.replay.hoc_radius)
         st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
         if hc_dmg * hc_overlap > 0.0 { st.activated_mask = st.activated_mask | ACT_HOC }
         // R21 Chayula 3 #2: Ordinary Lightning damage in HoC explosions contributes to Shock
@@ -946,8 +944,9 @@ pub fn step_herald_effects_session(
     // AFTER `clear_target_ailments(t_death)` so dead-target cleanup does not erase Chill on surviving enemies.
     let hoi_shatter: bool = attack_hit_kill && hc.has_hoi && frozen_now && hc.hoi_total_dmg > 0.0
     if hoi_shatter {
-        st.total_herald_dmg = st.total_herald_dmg + hc.hoi_total_dmg
-        st.activated_mask = st.activated_mask | ACT_HOI
+        let actual = pack_explosion(mut st, cfg, mut session, t_led, hc.hoi_total_dmg, cfg.replay.hoi_radius)
+        st.total_herald_dmg = st.total_herald_dmg + actual
+        if actual > 0.0 { st.activated_mask = st.activated_mask | ACT_HOI }
     }
 
     // Herald of Thunder bolt reload strictly requires killing a Shocked enemy with a
@@ -998,7 +997,13 @@ pub fn step_herald_effects_session(
     if cfg.replay.goal() > 0i32 { session.archive_dead_target(t_death) }
 
     // Herald of Ice shatter explosion ailments on surviving surrounding enemies (R24 Code 2 #4).
-    if hoi_shatter {
+    let original = st.packs_killed - 1i32
+    let next = next_survivor(st, cfg)
+    let n = cfg.replay.size()
+    let same_pack = n > 0i32 && original / n == next / n
+    let origin_idx = if same_pack { (original % n).to_u64() } else { 0u64 }
+    let next_idx = if same_pack { (next % n).to_u64() } else { 0u64 }
+    if hoi_shatter && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, cfg.replay.hoi_radius)) {
         let hi_flags: i32 = sebbuild.combat_sim.FLAG_CAN_CHILL
             | sebbuild.combat_sim.FLAG_CAN_SHOCK
             | sebbuild.combat_sim.FLAG_CAN_IGNITE
@@ -1021,7 +1026,8 @@ pub fn step_herald_effects_session(
     // Herald of Chayula Shock contribution (ordinary Lightning always; Chaos under Threads of Chaos).
     let hoc_shock_prob: f64 = 0.0
     let hoc_shock_len: i32 = 0i32
-    if hoc_shock_total > 0.0 && hoc_shock_light > 0.0 {
+    if hoc_shock_total > 0.0 && hoc_shock_light > 0.0
+        && (n == 0i32 || in_pack_radius(cfg.replay, origin_idx, next_idx, cfg.replay.hoc_radius)) {
         let hoc_sh_flags: i32 = sebbuild.combat_sim.FLAG_CAN_SHOCK | sebbuild.combat_sim.FLAG_IS_PLAYER
         let q_hoc = apply_herald_ail_step_session(
             mut session,
@@ -1160,9 +1166,11 @@ pub fn step_herald_effects_session(
     st.util.ic_destabilised_until = -1.0
     st.util.wind_blades_len = 0i32
     st.util.wind_blades_flush_t = 1e9
+    for k in st.packs_killed..next { st.nearby_damage[(k % n).to_u64()] = 0.0 }
+    st.packs_killed = next
     let next_pack_hp = pack_life(cfg, st.packs_killed)
     if cfg.replay.size() > 0i32 {
-        st.pack_travel_s = pack_travel(cfg, st.packs_killed)
+        st.pack_travel_s = pack_travel(cfg, st.packs_killed, original)
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,
         // actual cooldowns, energy and costs, discard target debuffs.
@@ -1178,7 +1186,10 @@ pub fn step_herald_effects_session(
             }
         }
     }
-    st.mob_hp = next_pack_hp
+    let idx = if n > 0i32 { (next % n).to_u64() } else { 0u64 }
+    st.mob_hp = next_pack_hp - st.nearby_damage[idx]
+    st.nearby_damage[idx] = 0.0
+    if idx == 0u64 { st.nearby_damage = [0.0; 10] }
     st.target_max_life = next_pack_hp
     st.cur_target_max_life = next_pack_hp
     st.mob_bl = 0.0
@@ -1231,5 +1242,19 @@ pub fn step_herald_effects(
             step_flags,
         )
         true
+    }
+}
+
+fn recover_kill(cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t_led: f64, killed: i32) {
+    // On-kill recovery / drain
+    if !cfg.scenario.is_boss() { session.credit_flask_kill(t_led, pack_power(cfg, killed)) }
+    if cfg.life_on_kill_net > 0.0 {
+        session.ledger_hit(2i32, t_led, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
+    } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {
+        session.spend_self_dmg(t_led, -cfg.life_on_kill_net)
+    }
+    let mok_total: f64 = cfg.mana_on_kill + std.f64.max(0.0, cfg.mana_on_kill_pct) * std.f64.max(0.0, cfg.max_mana)
+    if mok_total > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
+        session.ledger_hit(1i32, t_led, 0.0, 0.0, mok_total, false, 0.0)
     }
 }

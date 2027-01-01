@@ -7523,3 +7523,42 @@ test "Continuous tough rare takes precise damage without granting kills or flask
     assert rep.packs_killed == 0i32 && rep.steps_run == 24i32
     assert std.f64.abs(rep.total_dps - 3200.0) < 1e-6
 }
+
+test "Measured explosions respect sparse spacing, live target HP and pack boundaries" {
+    let cfg = make_base_cfg(.Clear, 12.0)
+    cfg.monster_base_life = 100.0
+    cfg.replay.layout = .Sparse
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    st.packs_killed = 1i32
+    // At 1.45x spacing both neighbours are 1.591m away.
+    assert pack_explosion(mut st, cfg, mut session, 0.0, 150.0, 1.5) == 0.0
+    assert pack_explosion(mut st, cfg, mut session, 0.0, 60.0, 1.6) == 120.0
+    assert pack_explosion(mut st, cfg, mut session, 0.0, 999.0, 1.6) == 80.0
+    assert pack_explosion(mut st, cfg, mut session, 0.0, 999.0, 1.6) == 0.0
+    assert next_survivor(st, cfg) == 3i32
+    st.packs_killed = 3i32
+    assert pack_explosion(mut st, cfg, mut session, 0.0, 999.0, 999.0) == 0.0
+    cfg.replay.layout = .Chain
+    let dense = TimelineState.new(cfg)
+    dense.packs_killed = 1i32
+    assert pack_explosion(mut dense, cfg, mut session, 0.0, 999.0, 1.5) == 500.0
+    cfg.replay.layout = .ToughRare
+    assert pack_explosion(mut dense, cfg, mut session, 0.0, 999.0, 999.0) == 0.0
+}
+
+test "Grasp clears actual neighbours once without duplicating overkill or taking another paid action" {
+    let cfg = make_base_cfg(.Clear, 0.5)
+    cfg.replay.layout = .Chain
+    cfg.monster_base_life = 100.0
+    let rep = simulate_timeline(cfg, hit_grasp_clear)
+    assert rep.packs_killed == 6i32 && rep.steps_run == 1i32
+    assert std.f64.abs(rep.total_dps - 1200.0) < 1e-6
+    assert std.f64.abs(rep.mana_report.total_spent - 15.0) < 1e-6
+}
+
+priv fn hit_grasp_clear(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_clear_overkill(st, t, amb)
+    h.grasp_exp_mult = 1.0
+    h
+}

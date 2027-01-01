@@ -259,10 +259,15 @@ priv fn build_report(
     // Layout scores count only life actually removed, including the partial
     // final enemy. Never multiply a one-target replay by a coverage proxy.
     let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald)
+    let resolved = st.packs_killed
     if st.continuous_rare { damage = st.rare_damage }
     else if cfg.replay.size() > 0i32 {
         damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
         for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
+        for k in 0u64..cfg.replay.size().to_u64() {
+            damage = damage + st.nearby_damage[k]
+            if st.nearby_damage[k] > 0.0 && st.nearby_damage[k] >= pack_life(cfg, k.to_i32()) { resolved = resolved + 1i32 }
+        }
     }
     TimelineReport {
         scenario: st.scenario,
@@ -276,7 +281,7 @@ priv fn build_report(
         frenzy_wait_s: st.frenzy_wait_s,
         primary_hits: st.primary_hits,
         eviscerate_sustained: st.eviscerate_sustained,
-        packs_killed: st.packs_killed,
+        packs_killed: resolved,
         shroud_reset_mask: st.shroud_reset_mask,
         total_dps: damage / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,

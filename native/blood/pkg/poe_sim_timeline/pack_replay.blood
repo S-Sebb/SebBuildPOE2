@@ -21,6 +21,9 @@ pub struct PackReplay {
     pub level: i32 = 82i32,
     pub reset: ResetMode = .BreakOnUse,
     pub whirling: bool = false,
+    pub hob_radius: f64 = 1.5,
+    pub hoi_radius: f64 = 1.6,
+    pub hoc_radius: f64 = 2.0,
     pub radius_scale: f64 = 1.0,
 }
 
@@ -61,7 +64,7 @@ priv fn pack_position(layout: PackLayout, k: u64) -> (f64, f64) {
     }
     let x: [f64; 10] = [0.0,-0.95,0.95,0.0,-1.15,1.15,-1.8,1.8,-1.55,1.55]
     let y: [f64; 10] = [0.0,0.55,0.55,-1.05,-0.35,-0.35,0.9,0.9,-1.5,-1.5]
-    let scale = if layout == .Spread { 1.45 } else { 1.0 }
+    let scale = if layout == .Spread || layout == .Sparse { 1.45 } else { 1.0 }
     (x[k] * scale, y[k] * scale)
 }
 
@@ -96,14 +99,14 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
 
 // cb585a6f^:invoker/sim.py:14360 and maa_sword/engine.py:17634-17676.
 // One paid movement interval after a complete pack, never concurrent with an attack.
-priv fn pack_travel(cfg: TimelineConfig, kills: i32) -> f64 {
+priv fn pack_travel(cfg: TimelineConfig, kills: i32, previous: i32) -> f64 {
     let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
     let p = cfg.replay
     let k = (kills % p.size()).to_u64()
     if p.goal() > 0i32 {
         if k == 0u64 { return (if p.whirling { 0.28 } else { 0.45 }) / speed }
         let (x, y) = pack_position(p.layout, k)
-        let (u, v) = pack_position(p.layout, k - 1u64)
+        let (u, v) = pack_position(p.layout, (previous % p.size()).to_u64())
         let dist = std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v))
         return std.f64.max(0.0, dist - 1.25) / (4.0 * speed)
     }
@@ -135,4 +138,51 @@ fn eviscerate_bonus(cfg: TimelineConfig, killed_index: i32) -> i32 {
 fn apply_target_damage(mut st: TimelineState, amount: f64) {
     if st.continuous_rare { st.rare_damage = st.rare_damage + amount }
     else { st.mob_hp = st.mob_hp - amount }
+}
+
+// G-CLR-04 specifies pack spacing, not individual positions. Within a pack
+// reuse the G-CLR-01 Standard template (Spread at 1.45x for Sparse), truncated
+// to the encounter's actual size. No explosion reaches across packs.
+fn in_pack_radius(p: PackReplay, from: u64, to: u64, radius: f64) -> bool {
+    if radius <= 0.0 || from == to || to >= p.size().to_u64() { return false }
+    let (x, y) = pack_position(p.layout, from)
+    let (u, v) = pack_position(p.layout, to)
+    (x-u)*(x-u) + (y-v)*(y-v) <= radius * radius
+}
+
+// Prefix targets are already dead. A later position keeps its remaining
+// life until selected, even if an intervening target survives. Secondary
+// kills grant ordinary recovery once but do not roll a new primary hit.
+fn pack_explosion(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
+    t: f64, damage: f64, radius: f64,
+) -> f64 {
+    if damage <= 0.0 { return 0.0 }
+    let n = cfg.replay.size()
+    if n == 0i32 { return damage }
+    let from = (st.packs_killed - 1i32) % n
+    let dealt = 0.0
+    for j in (from + 1i32)..n {
+        let idx = j.to_u64()
+        if !in_pack_radius(cfg.replay, from.to_u64(), idx, radius) { continue }
+        let life = pack_life(cfg, j)
+        let left = life - st.nearby_damage[idx]
+        if left <= 0.0 { continue }
+        dealt = dealt + std.f64.min(left, damage)
+        st.nearby_damage[idx] = std.f64.min(life, st.nearby_damage[idx] + damage)
+        if st.nearby_damage[idx] >= life {
+            recover_kill(cfg, mut session, t, j)
+        }
+    }
+    dealt
+}
+
+fn next_survivor(st: TimelineState, cfg: TimelineConfig) -> i32 {
+    let k = st.packs_killed
+    let n = cfg.replay.size()
+    if n == 0i32 { return k }
+    while k % n != 0i32 && st.nearby_damage[(k % n).to_u64()] >= pack_life(cfg, k) {
+        k = k + 1i32
+    }
+    k
 }

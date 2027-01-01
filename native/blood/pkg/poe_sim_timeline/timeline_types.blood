@@ -1513,6 +1513,7 @@ pub struct TimelineState {
     pub mob_hp: f64,
     pub continuous_rare: bool = false,
     pub rare_damage: f64 = 0.0,
+    pub nearby_damage: [f64; 10] = [0.0; 10],
     pub mob_bl: f64,
     pub mob_decay: f64,
     pub boss_dmg_acc: f64,

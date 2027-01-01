@@ -4370,6 +4370,7 @@ pub struct TimelineRunFlags {
     pub hob_bleed_mag_inc: f64 = 0.0,
     pub hoc_gem_lv: i32 = 20i32,
     pub hoc_quality: f64 = 0.0,
+    pub hoc_radius: f64 = 2.0,
     // Round-13 wiring fields
     pub has_skewer: bool = false,
     pub has_ready_stance_source: bool = false,
@@ -4736,6 +4737,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_move_req = 0.0
         let sup_stationary_req = 0.0
         let sup_zerphi_glory_req: f64 = 0.0
+        let hoc_area = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE)
+        let hoc_more_area = 1.0
         let sup_extra_cd_uses: i32 = 0i32
         let sup_double_cd_uses: bool = false
         let sup_life_rec_pct_per_sec_cd: f64 = 0.0
@@ -4796,6 +4799,10 @@ priv fn scan_timeline_run_flags_for_ws(
             match sebbuild.poe_gems.get_support_by_name(world.gems, sup) {
                 .Some(sup_id) => {
                     let se = world.gems.supports[sup_id.to_u64()]
+                    if sup_id.to_u64() >= world.gems.support_mech.len() || world.gems.support_mech[sup_id.to_u64()].zerphi_glory_req <= 0.0 {
+                        hoc_area = hoc_area + se.inc_aoe
+                        if se.more_aoe > 0.0 { hoc_more_area = hoc_more_area * se.more_aoe }
+                    }
                     if se.more_crit_chance > 0.0 && se.more_crit_chance != 1.0 {
                         sup_hoc_crit_more_mult = sup_hoc_crit_more_mult * se.more_crit_chance
                     }
@@ -5026,6 +5033,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_hoc = true
             rf.hoc_gem_lv = eff_lv
             rf.hoc_quality = eff_q
+            rf.hoc_radius = (2.0 + 0.02 * eff_q) * std.f64.sqrt(std.f64.max(0.0, (1.0 + hoc_area / 100.0) * hoc_more_area))
             rf.hoc_supports = sk.supports.clone()
             rf.dw_zerphi_req = sup_zerphi_glory_req
             rf.hoc_crit_inc_pct = sup_hoc_crit_inc_pct
@@ -7224,7 +7232,7 @@ priv fn run_template_timeline_impl(
             let bon_t_lv: f64 = std.f64.clamp((bon_eff_lv - 3i32).to_f64() / 17.0, 0.0, 1.0)
             30.0 + (102.0 - 30.0) * bon_t_lv
         }
-        (ke_ad / std.f64.max(1.0, tpl.ad_scale * 100.0)) * aoe_cov
+        (ke_ad / std.f64.max(1.0, tpl.ad_scale * 100.0)) * (if rflags.replay.size() > 0i32 { 1.0 } else { aoe_cov })
     } else {
         0.0
     }
@@ -7504,6 +7512,10 @@ priv fn run_template_timeline_impl(
     let replay = rflags.replay
     replay.whirling = sk_low == "whirling blades"
     replay.radius_scale = std.f64.sqrt(eff_aoe)
+    // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
+    let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe
+    replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
+    replay.hoc_radius = rflags.hoc_radius
     // §2.2 excludes Engage from ordinary packs, even with a WS3 primary.
     // The swap flag alone cannot distinguish that case from a same-set action.
     if scenario == .Clear && replay.layout != .ToughRare {
