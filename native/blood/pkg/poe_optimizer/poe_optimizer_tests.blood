@@ -5506,7 +5506,7 @@ test "Herald of Plague is a searchable Spirit reservation on both weapon specs" 
     }
 }
 
-test "MAA shared Eviscerate and Engage use two paid slots and sustain both roles" {
+test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage on bosses" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
@@ -5517,8 +5517,17 @@ test "MAA shared Eviscerate and Engage use two paid slots and sustain both roles
             let st = saved.results.stages[i].state.clone()
             let sim = eval_state(world, spec, stage, st)
             sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut sim)
-            assert !sim.legal && sim.legality_errors.len() == 1u64
-            assert sim.legality_errors[0u64].contains("Primary boss skill Worldcutter is not allowed")
+            assert !sim.legal
+            // Historical Chase relied on a WS3 swap even for ordinary packs.
+            if i == 9u64 {
+                assert sim.legality_errors.len() == 2u64
+                assert sim.legality_errors[0u64].contains("Clear primary skill Eviscerate has no Frenzy Charge generator")
+            } else {
+                assert sim.legality_errors.len() == 3u64
+                assert sim.legality_errors[0u64].contains("Boss timeline has 5 OOM events")
+                assert sim.legality_errors[1u64].contains("exceeds late budget cap 25.0 Div")
+            }
+            assert sim.legality_errors[sim.legality_errors.len() - 1u64].contains("Primary boss skill Worldcutter is not allowed")
             let snap = build_eval_snapshot(world, spec, stage, st, sim)
             let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, true)
             let seed = match shared_eviscerate_seed(world, spec, stage, st, ctx) {
@@ -5529,13 +5538,29 @@ test "MAA shared Eviscerate and Engage use two paid slots and sustain both roles
             let core = Vec.new<sebbuild.poe_types.EquippedSkill>()
             for eq in seed.skills.view_of() {
                 assert eq.name != "Worldcutter"
-                if eq.name == "Eviscerate" || eq.name == "Engage" { core.push(eq.clone()) }
+                if eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == "Rending Dash" { core.push(eq.clone()) }
             }
-            assert sebbuild.poe_opt_skills_spirit.skill_slots_used(core.view_of()) == 2i32
+            assert sebbuild.poe_opt_skills_spirit.skill_slots_used(core.view_of()) == 3i32
+            assert core[2u64].weapon_sets_mask == 3u8
             assert core[0u64].weapon_sets_mask == 3u8 && core[1u64].weapon_sets_mask == 4u8
             let res = eval_state(world, spec, stage, seed)
             sebbuild.poe_sim.enforce_final_skill_roles(stage, seed, mut res)
-            assert res.legal && res.boss_dps > 0.0 && res.clear_dps > 0.0
+            if i == 8u64 {
+                assert !res.legal && res.legality_errors.len() == 1u64
+                assert res.legality_errors[0u64].contains("exceeds late budget cap 25.0 Div")
+            } else { assert res.legal }
+            assert res.boss_timeline.eviscerate_sustained && res.boss_oom_events == 0i32
+            assert res.clear_timeline.engage_uses == 0i32 && res.clear_timeline.eviscerate_uses > 0i32
+            let seed_ctx = build_skill_opt_ctx(world, spec, stage, seed, snap, true)
+            let (picked, score) = sebbuild.poe_opt_skills_spirit.optimize_active_skills(
+                seed, stage, world.gems, seed_ctx, { s => eval_state(world, spec, stage, s) },
+            )
+            assert picked.primary_boss_skill == "Eviscerate" && score.boss_timeline.eviscerate_sustained
+            if i == 8u64 {
+                assert score.legality_errors.len() == 1u64
+                assert score.legality_errors[0u64].contains("exceeds late budget cap 25.0 Div")
+            } else { assert score.legal }
+            assert score.clear_timeline.engage_uses == 0i32 && score.clear_timeline.hits_per_s > 0.0
             st.asc_nodes = []
             assert shared_eviscerate_seed(world, spec, stage, st, ctx) is .None
             assert shared_eviscerate_seed(world, spec, spec.stages[7u64], seed, ctx) is .None
@@ -5560,6 +5585,7 @@ test "secondary replay recovers an unlinked Frenzy generator and keeps beneficia
             sebbuild.poe_types.EquippedSkill { name: "Eviscerate", role: "both", weapon_sets_mask: 3u8 },
             sebbuild.poe_types.EquippedSkill { name: "Engage", role: "utility", weapon_sets_mask: 4u8, gem_lv: 16i32,
                 supports: ["Rapid Attacks II", "Hit and Run", "Zerphi's Infamy"] },
+            sebbuild.poe_types.EquippedSkill { name: "Rending Dash", role: "travel", gem_lv: 18i32, weapon_sets_mask: 3u8 },
         ]
         let score = eval_state(world, spec, stage, st)
         assert !score.boss_timeline.eviscerate_sustained

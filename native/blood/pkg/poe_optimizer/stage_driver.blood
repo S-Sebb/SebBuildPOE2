@@ -456,7 +456,9 @@ fn shared_eviscerate_seed(
     if !available { return .None }
     let ev = sebbuild.poe_gems.get_skill_by_name(world.gems, "Eviscerate") ?? 65535u16
     let en = sebbuild.poe_gems.get_skill_by_name(world.gems, "Engage") ?? 65535u16
-    if !ctx.eligible_skill_ids.contains(ev) || !ctx.eligible_skill_ids.contains(en) { return .None }
+    let rd = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") ?? 65535u16
+    if !ctx.eligible_skill_ids.contains(ev) || !ctx.eligible_skill_ids.contains(en)
+        || !ctx.eligible_skill_ids.contains(rd) || ctx.skill_slots_max < 3i32 { return .None }
     let cand = st.clone()
     cand.items = []
     for it in st.items.view_of() {
@@ -470,7 +472,10 @@ fn shared_eviscerate_seed(
     if sets.len() < 3u64 { return .None }
     let (av_s, av_d, av_i) = sebbuild.poe_opt_travel_gems.min_ws_attrs(sets.view_of())
     let lv = resolve_obtainable_skill_level(world.gems.skills[ev.to_u64()], stage, 20i32, av_s, av_d, av_i)
-    if lv <= 0i32 { return .None }
+    // Rending_Dash.txt:90-136,550-556. Ordinary packs cannot rely on
+    // a WS3 swap. Seed an on-set kill source before filling optional slots.
+    let dash_lv = resolve_obtainable_skill_level(world.gems.skills[rd.to_u64()], stage, 20i32, av_s, av_d, av_i)
+    if lv <= 0i32 || dash_lv <= 0i32 { return .None }
     // GGPK act_str.lua:24352-24378, Engage.txt:160-167,200-231.
     // Seed the cheapest obtainable level for the best reachable refill.
     let engage = world.gems.skills[en.to_u64()]
@@ -493,13 +498,60 @@ fn shared_eviscerate_seed(
     cand.skills = [
         sebbuild.poe_types.EquippedSkill { name: "Eviscerate", skill_id: ev, gem_lv: lv, role: "both", weapon_sets_mask: 3u8 },
         sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: engage_lv, role: "utility", weapon_sets_mask: 4u8 },
+        sebbuild.poe_types.EquippedSkill { name: "Rending Dash", skill_id: rd, gem_lv: dash_lv, role: "travel", weapon_sets_mask: 3u8 },
     ]
     for eq in st.skills.view_of() {
-        if eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
+        if eq.name == "Rending Dash" || eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
         if !eq.granted_by_asc && !eq.granted_by_item && sebbuild.poe_opt_skills_spirit.skill_slots_used(cand.skills.view_of()) >= ctx.skill_slots_max { continue }
         cand.skills.push(eq.clone())
     }
     .Some(cand)
+}
+
+// A weak Dash cannot necessarily kill a fresh pack, and inherited utilities
+// may exhaust the mana needed to refill charges. Test the core alone and
+// with the previous clear attack before the support and Spirit sweeps.
+fn compete_eviscerate_core(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    original: sebbuild.poe_types.BuildState,
+    seed: sebbuild.poe_types.BuildState,
+    mut best: sebbuild.poe_types.BuildState,
+    mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let evals = 0u64
+    for separate in [false, true] {
+        let core = seed.clone()
+        core.skills = []
+        for eq in seed.skills.view_of() {
+            if eq.name == "Eviscerate" || eq.name == "Engage" || (!separate && eq.name == "Rending Dash")
+                || eq.granted_by_asc || eq.granted_by_item { core.skills.push(eq.clone()) }
+        }
+        if separate {
+            let added = for eq in original.skills.view_of() {
+                if !eq.enabled || eq.name == "Eviscerate" || eq.name != original.primary_clear_skill
+                    || !skill_allowed_and_not_banned_opt(eq.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { continue }
+                core.primary_clear_skill = eq.name.clone()
+                core.skills[0u64].role = "boss"
+                let clear = eq.clone()
+                clear.role = "clear"
+                core.skills.push(clear)
+                break true
+            } else { false }
+            if !added { continue }
+        }
+        let raw = eval_state(world, spec, stage, core)
+        let (trial, r, _, n) = repair_primary_mana(world, spec, stage, core, raw)
+        evals = evals + 1u64 + n
+        if !stage_primary_skills_allowed_opt(trial, stage) { continue }
+        if (r.legal && !stage_primary_skills_allowed_opt(best, stage))
+            || is_strictly_better_for_stage(trial, r, best, score, stage, 1e-7) {
+            best = trial
+            score = r
+        }
+    }
+    evals
 }
 
 fn run_skills_and_spirit_phase(
@@ -568,7 +620,7 @@ fn run_skills_and_spirit_phase(
         state_changed_bc = true
     }
 
-    // Compete the shared two-gem bar and its alternate clear pairings
+    // Compete the shared three-gem bar and its alternate clear pairings
     // with the ordinary search, including any existing Frenzy sources.
     if shared_eviscerate_seed(world, spec, stage, cur_st, sk_ctx) is .Some(seed) {
         let seed_ctx = build_skill_opt_ctx(world, spec, stage, seed, snap, is_fast)
@@ -579,6 +631,9 @@ fn run_skills_and_spirit_phase(
                 eval_state(world, spec, stage, s)
             },
         )
+        if !paired_res.legal || !stage_primary_skills_allowed_opt(paired, stage) {
+            evals = evals + compete_eviscerate_core(world, spec, stage, cur_st, seed, mut paired, mut paired_res)
+        }
         if stage_primary_skills_allowed_opt(paired, stage)
             && (!stage_primary_skills_allowed_opt(cur_st, stage) || is_strictly_better_for_stage(paired, paired_res, cur_st, cur_res, stage, 1e-7)) {
             cur_st = restore_asc_choices(cur_st, paired)
@@ -11560,7 +11615,8 @@ fn probe_unlinked_secondaries(
                 if !sebbuild.poe_gems.validate_support_group(world.gems, host, linked.skills[i].support_ids.view_of()).ok { continue }
                 let score = eval_state(world, spec, stage, linked)
                 n = n + 1u64
-                if discrete_keep_gates(stage, st, res, linked, score)
+                if score.boss_timeline.frenzy_wait_s <= res.boss_timeline.frenzy_wait_s + 1e-7
+                    && discrete_keep_gates(stage, st, res, linked, score)
                     && is_strictly_better_for_stage(linked, score, st, res, stage, 1e-7) {
                     st = linked
                     res = score
@@ -11931,7 +11987,7 @@ priv fn optimize_stage_from_seed(
         if _r == 0i32 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
             gear_seed = .Some(cur_st.clone())
         }
-        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
                 (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
@@ -11963,7 +12019,7 @@ priv fn optimize_stage_from_seed(
         total_evals = total_evals + e2
         cur_st = s2
         cur_res = r2
-        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
                 (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
@@ -11983,7 +12039,7 @@ priv fn optimize_stage_from_seed(
         opt_discrete_evals = opt_discrete_evals + e3
         cur_st = s3
         cur_res = r3
-        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
                 (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
@@ -12012,7 +12068,7 @@ priv fn optimize_stage_from_seed(
             cur_st = s4
             cur_res = r4
         }
-        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
             let take = match (best_legal_st.clone(), best_legal_res.clone()) {
                 (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                 _ => true,
@@ -12032,7 +12088,7 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + e5
     cur_st = s5
     cur_res = r5
-    if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+    if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take = match (best_legal_st.clone(), best_legal_res.clone()) {
             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
             _ => true,
@@ -12040,6 +12096,23 @@ priv fn optimize_stage_from_seed(
         if take {
             best_legal_st = .Some(clone_build_state(cur_st))
             best_legal_res = .Some(clone_sim_result(cur_res))
+        }
+    }
+
+    // Gear fitting can unlock a required attack that the previous stage's
+    // attributes could not support. Retry before ranking or certifying a
+    // carried attack that is no longer permitted.
+    if !stage_primary_skills_allowed_opt(cur_st, stage) {
+        let snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+        let ctx = build_skill_opt_ctx(world, spec, stage, cur_st, snap, cfg.is_fast)
+        if shared_eviscerate_seed(world, spec, stage, cur_st, ctx) is .Some(seed) {
+            let original = cur_st.clone()
+            total_evals = total_evals + compete_eviscerate_core(world, spec, stage, original, seed, mut cur_st, mut cur_res)
+            if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage)
+                && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                best_legal_st = .Some(cur_st.clone())
+                best_legal_res = .Some(cur_res.clone())
+            }
         }
     }
 
@@ -12332,7 +12405,7 @@ priv fn optimize_stage_from_seed(
         opt_discrete_evals = opt_discrete_evals + travel_evals
     }
     total_evals = total_evals + trim_redundant_secondary_skills(world, bundle, kw_table, spec, stage, mut cur_st, mut cur_res)
-    if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+    if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take_pre_p7 = match (best_legal_st.clone(), best_legal_res.clone()) {
             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
             _ => true,
@@ -12477,7 +12550,7 @@ priv fn optimize_stage_from_seed(
                 {
                     cur_st = fn_st
                     cur_res = fn_res
-                    if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                    if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                         let take_sw0 = match (best_legal_st.clone(), best_legal_res.clone()) {
                             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                             _ => true,
@@ -12520,7 +12593,7 @@ priv fn optimize_stage_from_seed(
                 {
                     cur_st = fn_st
                     cur_res = fn_res
-                    if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                    if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                         let take_dp0 = match (best_legal_st.clone(), best_legal_res.clone()) {
                             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
                             _ => true,
@@ -12577,7 +12650,7 @@ priv fn optimize_stage_from_seed(
                         discrete_verified = false
                         cur_st = fn_st
                         cur_res = fn_res
-                        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                             best_legal_st = .Some(clone_build_state(cur_st))
                             best_legal_res = .Some(clone_sim_result(cur_res))
                         }
@@ -12631,7 +12704,7 @@ priv fn optimize_stage_from_seed(
                         support_2swap_attempted = false
                         improving_discrete = 1i32
                         any_changed = true
-                        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                             best_legal_st = .Some(clone_build_state(cur_st))
                             best_legal_res = .Some(clone_sim_result(cur_res))
                         }
@@ -12735,7 +12808,7 @@ priv fn optimize_stage_from_seed(
                         support_2swap_attempted = false
                         improving_passives = 1i32
                         any_changed = true
-                        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                             best_legal_st = .Some(clone_build_state(cur_st))
                             best_legal_res = .Some(clone_sim_result(cur_res))
                         }
@@ -12782,7 +12855,7 @@ priv fn optimize_stage_from_seed(
                         support_2swap_attempted = false
                         improving_supports = 1i32
                         any_changed = true
-                        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                             best_legal_st = .Some(clone_build_state(cur_st))
                             best_legal_res = .Some(clone_sim_result(cur_res))
                         }
@@ -12836,7 +12909,7 @@ priv fn optimize_stage_from_seed(
                         support_2swap_audit_ok = false
                         support_2swap_attempted = false
                         any_changed = true
-                        if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+                        if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                             best_legal_st = .Some(clone_build_state(cur_st))
                             best_legal_res = .Some(clone_sim_result(cur_res))
                         }
