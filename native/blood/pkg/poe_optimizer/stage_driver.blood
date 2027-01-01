@@ -13403,6 +13403,80 @@ struct FinalChecks {
     checked_discrete: i32 = 0i32,
 }
 
+// Supports and equipment can make higher levels sustainable after the
+// initial fit. Check intermediate levels too: the cap can still fail mana.
+// Use the same admission and ranking as the final selection, before the
+// timed discrete sweep and again when a different loadout wins.
+priv fn challenge_campaign_levels(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    if !stage.is_campaign() { return 0u64 }
+    let evals = 0u64
+    for boss in [true, false] {
+        // Reselection may switch to another bar. Resolve the role afresh.
+        if !boss && st.primary_boss_skill == st.primary_clear_skill { continue }
+        let name = if boss { st.primary_boss_skill.clone() } else { st.primary_clear_skill.clone() }
+        let i = for k in 0u64..st.skills.len() {
+            if st.skills[k].enabled && st.skills[k].name == name { break k }
+        } else { continue }
+        let before = pool.keys.len()
+        let eq = st.skills[i]
+        if eq.granted_by_item || eq.granted_by_asc
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(host, stage.char_lv, stage.allow_corrupt_gem_21)
+        let tried_recovery = false
+        let lv = cap
+        while lv > eq.gem_lv {
+            let trial = st.clone()
+            trial.skills[i].gem_lv = lv
+            lv -= 1i32
+            if !sebbuild.poe_gems.skill_has_level_row(host, trial.skills[i].gem_lv)
+                || !stage_budget_ok(world.economy, trial, stage) { continue }
+            let r = eval_state(world, spec, stage, trial)
+            evals += 1u64
+            if mana_sustainable(r) {
+                let _ = measure_or_reuse(world, spec, trial, r, mut pool)
+                continue
+            }
+            // A campaign cast can be legal despite missed Expedition
+            // payments. Try ordinary recovery gear at one level per group.
+            if tried_recovery || !r.legal { continue }
+            tried_recovery = true
+            for it in st.items.view_of() {
+                if it.rarity != .Rare || (it.slot != .Gloves && it.slot != .Amulet
+                    && it.slot != .Ring1 && it.slot != .Ring2) { continue }
+                let full = it.affixes.len().to_i32() >= sebbuild.poe_items.rare_max_mods(stage.tier, false)
+                let choices = if full { it.affixes.len() } else { 1u64 }
+                for j in 0u64..choices {
+                    if full && !it.affixes[j].is_prefix { continue }
+                    let base = it.clone()
+                    base.affixes = []
+                    for k in 0u64..it.affixes.len() { if !full || k != j { base.affixes.push(it.affixes[k].clone()) } }
+                    for stat in [sebbuild.poe_types.STAT_PHYS_MANA_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, sebbuild.poe_types.STAT_MANA_REGEN_PCT] {
+                        let options = spare_suffix_items(world.items, stage, base, stat, 0.01)
+                        let best = 0u64
+                        for m in 0u64..options.len() {
+                            if options[m].1 > options[best].1 { best = m }
+                        }
+                        if options.is_empty() { continue }
+                        let pair = sebbuild.poe_opt_repairs.with_item_replaced(trial, it.slot, options[best].0)
+                        let _ = charge_layout_trial(world, spec, stage, pair, mut pool)
+                        evals += 1u64
+                    }
+                }
+            }
+        }
+        if pool.keys.len() > before {
+            let _ = reselect_measured(world, spec, stage, pool, mut st, mut score)
+        }
+    }
+    evals
+}
+
 // A full replay can prefer a different finalist after any local challenge.
 // Keep the short score separate and only carry checks across identical states.
 fn challenge_final_loadout(
@@ -13426,6 +13500,14 @@ fn challenge_final_loadout(
     if replace { checks = FinalChecks {} }
     let visited = std.Set.new<str>()
     for _round in 0i32..16i32 {
+        if stage.is_campaign() {
+            let before = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
+            total_evals += challenge_campaign_levels(world, spec, stage, mut pool, mut out_st, mut measured)
+            if before != sebbuild.poe_opt_io.serialize_build_state_json(out_st) {
+                checks = FinalChecks {}
+                replace = true
+            }
+        }
         if opts.fast || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) { break }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
         if visited.contains(key) { break }
@@ -14414,6 +14496,7 @@ priv fn optimize_stage_from_seed(
             opts.threads, mut cur_st, mut cur_res, mut pool)
         total_evals += margins.len()
     }
+    total_evals += challenge_campaign_levels(world, spec, stage, mut pool, mut cur_st, mut cur_res)
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
