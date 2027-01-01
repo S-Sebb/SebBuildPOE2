@@ -638,6 +638,9 @@ pub struct TimelineReport {
     pub oom_events: i32,
     pub min_mana_pct: f64,
     pub min_life_pct: f64,
+    pub life_pct: f64 = 100.0,          // average, of unreserved Life
+    pub corrupted_blood_pct: f64 = 0.0, // average, of maximum Life
+    pub excess_life_pct_s: f64 = 0.0,   // recovered beyond full, of maximum Life
     pub freeze_uptime: f64,
     pub shock_uptime: f64,
     pub ignite_uptime: f64,

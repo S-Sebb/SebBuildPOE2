@@ -106,6 +106,21 @@ priv fn step_soul_tether_es(
     }
 }
 
+// Life recovered beyond the maximum removes Corrupted Blood (Keywords.txt:2420).
+// Keep the average of it and of Life, which is what a hit taken at any moment meets.
+priv fn settle_life(mut st: TimelineState, session: sebbuild.combat_sim.CombatSession) {
+    let excess = session.excess_life()
+    let before = st.corrupted_blood
+    st.corrupted_blood = std.f64.max(0.0, before - (excess - st.corrupted_blood_excess))
+    st.corrupted_blood_excess = excess
+    let dt = st.t - st.settled_t
+    let (life, _) = session.current_pools()
+    st.corrupted_blood_s += 0.5 * (before + st.corrupted_blood) * dt
+    st.life_s += 0.5 * ((if st.life_before < 0.0 { life } else { st.life_before }) + life) * dt
+    st.life_before = life
+    st.settled_t = st.t
+}
+
 priv fn build_report(
     mut st: TimelineState,
     cfg: TimelineConfig,
@@ -318,6 +333,9 @@ priv fn build_report(
         es_pool_end: st.es_pool_rem,
         soul_tether_es_leech_total: st.soul_tether_es_leech_total,
         self_life_min_pct: sl_min_pct,
+        corrupted_blood: st.corrupted_blood_s / dur_s,
+        life: if st.settled_t > 0.0 { st.life_s / st.settled_t } else { cfg.session_cfg.life_cfg.start_pool },
+        excess_life_s: st.corrupted_blood_excess / dur_s,
         mana_report: m_rep,
         life_report: l_rep,
         self_life_report: sl_rep,
@@ -616,6 +634,7 @@ pub fn simulate_timeline_with_ctx<C>(
 
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
+        settle_life(mut st, session)
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
@@ -2546,7 +2565,7 @@ pub fn simulate_timeline_with_ctx<C>(
             st.frenzy_uptime_s = st.frenzy_uptime_s + std.f64.max(0.0, active_end - t)
         }
         st.breach_area = st.breach_area + st.step_eff_purple * dt
-        if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 || st.corrupted_blood > 0.0 {
+        if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
             let st_lcfg = cfg.session_cfg.life_cfg
             let st_l_max: f64 = std.f64.max(1.0, st_lcfg.pool_max)
             let st_dur: f64 = 1.0 / std.f64.max(0.01, st_lcfg.leech_rate_mult)
@@ -2573,11 +2592,6 @@ pub fn simulate_timeline_with_ctx<C>(
             let st_excess_inst_es: f64 = std.f64.max(0.0, st_inst_raw - st_life_def_pre)
             let st_timed_life_def: f64 = std.f64.max(0.0, st_life_def_pre - st_inst_raw)
             let full = q_post.life_cur >= st_l_max - 1e-9
-            if full && st.corrupted_blood > 0.0 {
-                let leech_dt = std.f64.min(dt, std.f64.max(0.0, st.soul_tether_leech_until - t))
-                let extra = st_excess_inst_es + std.f64.max(0.0, st.soul_tether_leech_rate * leech_dt - st_timed_life_def)
-                st.corrupted_blood = std.f64.max(0.0, st.corrupted_blood - extra)
-            }
             step_soul_tether_es(mut st, cfg, t, dt, st_excess_inst_es, st_timed_life_def, full)
         } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
             st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * dt)
@@ -2611,6 +2625,7 @@ pub fn simulate_timeline_with_ctx<C>(
         st.steps_run = st.steps_run + 1i32
     }
 
+    settle_life(mut st, session)
     let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
     // Fail-fast callers consume only paid HP depletion, primary actions and

@@ -7890,6 +7890,36 @@ test "Teleporting strikes take every enemy of the pack in their zone" {
     assert all.eviscerate_uses > 0i32 && all.dur_s / all.packs_killed.to_f64() < near.dur_s / near.packs_killed.to_f64()
 }
 
+priv fn hit_blood(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.self_cb_scale = 100.0
+    h
+}
+
+priv fn hit_blood_paid(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_blood(st, t, amb)
+    h.life_cost = 130.0
+    h
+}
+
+test "Excess Life recovery removes Corrupted Blood, recovery of lost Life does not" {
+    // 1,000 Life and 100 Corrupted Blood twice a second, so 200 a second up to 500.
+    let cfg = make_base_cfg(.Boss, 100.0)
+    cfg.max_life = 1000.0
+    cfg.session_cfg = make_base_session_cfg(100.0, 1000.0, 0.0, 1000.0, 0.0)
+    let none = simulate_timeline(cfg, hit_blood)
+    assert none.life == 1000.0 && none.corrupted_blood > 480.0 && none.corrupted_blood <= 500.0
+    // 150 a second is too little to hold it down, 250 enough.
+    cfg.session_cfg = make_base_session_cfg(100.0, 1000.0, 0.0, 1000.0, 150.0)
+    assert simulate_timeline(cfg, hit_blood).corrupted_blood > 400.0
+    cfg.session_cfg = make_base_session_cfg(100.0, 1000.0, 0.0, 1000.0, 250.0)
+    let more = simulate_timeline(cfg, hit_blood)
+    assert more.corrupted_blood < 60.0 && std.f64.abs(more.excess_life_s - 250.0) < 5.0
+    // The same 250 a second against costs of 260 is never in excess.
+    let paid = simulate_timeline(cfg, hit_blood_paid)
+    assert paid.excess_life_s < 1.0 && paid.corrupted_blood > 480.0 && paid.life < 900.0
+}
+
 priv fn hit_spin(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
     let h = HitEvalOutput.simple_phys(0.1, 30.0, 10.0)
     h.is_cost_per_second = true

@@ -891,6 +891,9 @@ pub fn CombatSession.current_pools(s: CombatSession) -> (f64, f64) {
     (s.life.cur, s.mana.cur)
 }
 
+/// Life recovered so far beyond a full pool. It removes Corrupted Blood (Keywords.txt:2420).
+pub fn CombatSession.excess_life(s: CombatSession) -> f64 { s.life.excess }
+
 // Local to one immutable integration interval. Keep the exact cutoff
 // conventions of active_bleed_dps_at and active_{ignite,poison}_dps_at
 // separately so the last bit at an expiry cannot change the active set.

@@ -4365,6 +4365,7 @@ priv fn build_infernal_cry_combust_hit(
 
 @derive(Eq)
 pub struct TimelineRunFlags {
+    pub corrupted_blood_immune: bool = false,
     pub replay: sebbuild.poe_sim_timeline.PackReplay = sebbuild.poe_sim_timeline.PackReplay {},
     pub has_tangmazu: bool = false,
     pub has_vilenta: bool = false,
@@ -4910,6 +4911,7 @@ priv fn scan_timeline_run_flags_for_ws(
     }
     let rf = TimelineRunFlags {
         is_campaign: stage.is_campaign(),
+        corrupted_blood_immune: !bears_corrupted_blood(state),
         rage_on_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_HIT) + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT),
         gear_extra_fc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT),
         rage_on_ignite: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE),
@@ -5910,6 +5912,7 @@ pub struct StepCtx {
     pub ab_poison_pct: f64 = 0.0,
     pub boss_max_hp: f64 = 0.0,
     pub silas_cb_per_hit: f64 = 0.0,
+    pub corrupted_blood_immune: bool = false,
     pub more_vs_bleeding: f64 = 0.0,
     pub exploit_more: f64 = 0.0,
     pub gains: sebbuild.poe_sim_timeline.StateGains = sebbuild.poe_sim_timeline.StateGains {},
@@ -5943,14 +5946,19 @@ priv fn bears_corrupted_blood(state: sebbuild.poe_types.BuildState) -> bool {
     true
 }
 
-// Keywords.txt:2409-2420: damage that costs Life costs as much again while there is
-// Corrupted Blood, up to half of maximum Life. Silas' Hunger adds 10% per hit, so a
-// fight holds it at that cap, and every pool of Life up to the maximum lasts half as long.
-priv fn life_under_corrupted_blood(state: sebbuild.poe_types.BuildState) -> f64 {
-    for eq in state.skills.view_of() {
-        if eq.enabled && eq.supports.contains("Silas' Hunger") { return if bears_corrupted_blood(state) { 0.5 } else { 1.0 } }
+// Keywords.txt:2409-2420: Life lost to damage is lost twice, as long as there is Corrupted
+// Blood to remove. So damage D takes D + min(D, blood) of the Life there is.
+fn damage_to_empty(life: f64, blood: f64) -> f64 { std.f64.max(0.5 * life, life - blood) }
+
+// Share of the unreserved Life that damage has to get through, in the worst of the replays.
+fn life_to_hit(reserved_pct: f64, replays: [sebbuild.poe_types.TimelineReport; 3]) -> f64 {
+    let least = 1.0
+    for tl in replays {
+        // Corrupted Blood is a share of maximum Life, reserved Life included.
+        let blood = tl.corrupted_blood_pct / std.f64.max(0.1, 100.0 - reserved_pct)
+        least = std.f64.min(least, damage_to_empty(tl.life_pct / 100.0, blood))
     }
-    1.0
+    std.f64.clamp(least, 0.0, 1.0)
 }
 
 // Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
@@ -6332,7 +6340,7 @@ priv fn eval_step_with_ctx(
     out.ab_frz_pct = ctx.ab_frz_pct
     out.ab_elec_pct = ctx.ab_elec_pct
     out.ab_chaos_pct = ctx.ab_chaos_pct
-    out.self_cb_scale = ctx.silas_cb_per_hit
+    out.self_cb_scale = if ctx.corrupted_blood_immune { 0.0 } else { ctx.silas_cb_per_hit }
     out.ab_frozen_phys_pct = ctx.ab_frozen_phys_pct
     out.ab_poison_pct = ctx.ab_poison_pct
     out.cannot_break_armour = ctx.cannot_break_armour
@@ -7896,6 +7904,7 @@ priv fn run_template_timeline_impl(
         // the enemies in it.
         single_enemy_life: if is_boss || rflags.replay.size() > 0i32 { 0.0 } else { mob_hp },
         boss_max_hp: std.f64.max(1000.0, boss_hp),
+        corrupted_blood_immune: rflags.corrupted_blood_immune,
         silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },
         charge_reg_speed_inc: rflags.charge_reg_speed_inc,
         charge_reg_crit_pct: rflags.charge_reg_crit_pct,
@@ -8314,6 +8323,9 @@ priv fn run_template_timeline_impl(
     rep.shade_pack_procs = trep.shade_pack_procs
     rep.shade_pack_damage = trep.shade_pack_damage
     rep.targets_killed = trep.packs_killed
+    rep.life_pct = 100.0 * trep.life / l_max
+    rep.excess_life_pct_s = 100.0 * trep.excess_life_s / std.f64.max(1.0, ws_stats.max_life)
+    rep.corrupted_blood_pct = 100.0 * trep.corrupted_blood / std.f64.max(1.0, ws_stats.max_life)
     rep.activated_mask = trep.activated_mask
     rep.shroud_reset_mask = trep.shroud_reset_mask
     rep.ward_cost_ok = trep.ward_cost_ok
@@ -13362,9 +13374,6 @@ priv fn evaluate_hydrated_windows(
     let def_lv: i32 = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { 82i32 }
     let def_ws1 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws1_stats, def_lv, false, ex1_bare)
     let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(ws2_stats, def_lv, true, ex2_bare)
-    // A constant Life drain holds the pool below its maximum even when leech keeps up.
-    // Survive hits with the Life the replays were actually left with.
-    let least_life = std.f64.clamp(std.f64.min(boss_tl.min_life_pct, std.f64.min(clear_tl.min_life_pct, exp_tl.min_life_pct)) / 100.0, 0.0, 1.0)
     let hurt_ws1 = ws1_stats
     let hurt_ws2 = ws2_stats
     // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
@@ -13378,11 +13387,10 @@ priv fn evaluate_hydrated_windows(
         hurt_ws2.block_pct = std.f64.min(ws2_stats.block_pct, ws2_stats.block_uncapped - ws2_stats.mana_block + mana_left_block)
         hurt_ws2.combat_block = hurt_ws2.block_pct - (ws2_stats.block_pct - ws2_stats.combat_block)
     }
-    let blood = life_under_corrupted_blood(state)
-    hurt_ws1.max_life = hurt_ws1.max_life * blood
-    hurt_ws2.max_life = hurt_ws2.max_life * blood
-    if ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws1.max_life = hurt_ws1.max_life * least_life }
-    if ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws2.max_life = hurt_ws2.max_life * least_life }
+    // Life costs, drains and damage to oneself keep the pool below its maximum even when
+    // leech keeps up. A hit meets the Life and the Corrupted Blood the replays had on average.
+    hurt_ws1.max_life = ws1_stats.max_life * life_to_hit(ex1_cbt.life_reserved_pct, [boss_tl.clone(), clear_tl.clone(), exp_tl.clone()])
+    hurt_ws2.max_life = ws2_stats.max_life * life_to_hit(ex2_cbt.life_reserved_pct, [boss_tl.clone(), clear_tl.clone(), exp_tl.clone()])
     let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false)
     let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false)
     let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt)
