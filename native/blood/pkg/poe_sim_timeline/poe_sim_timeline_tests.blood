@@ -3082,10 +3082,13 @@ test "W18A-08 Rending Dash culls against real target life and spends rd_own_life
     // 175 HP is exact 35% of real 500 HP target -> MUST cull and reset mob_hp to 500!
     let st_yes = TimelineState.new(cfg.clone())
     st_yes.mob_hp = 175.0
+    st_yes.util.smark_target_until = 9.0
+    st_yes.enemy_blinded_until = 8.0
     let s_yes = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
     let did_yes: bool = step_utility_casts_session(mut st_yes, cfg, mut s_yes)
     assert did_yes
     assert st_yes.packs_killed == 1i32
+    assert st_yes.util.smark_target_until < 0.0 && st_yes.enemy_blinded_until < 0.0
     assert st_yes.frenzy == 1i32
     assert std.f64.abs(st_yes.mob_hp - 500.0) < 1e-9
 
@@ -4719,8 +4722,8 @@ test "W23A-02-4 Wind Blades damage target HP, process lethal kills, and clear on
     let cfg_rd = cfg.clone()
     cfg_rd.init_utilities.enabled = true
     cfg_rd.init_utilities.has_rd_sword = true
-    cfg_rd.init_utilities.rd_hit_dmg = 600.0
-    cfg_rd.init_utilities.rd_atk_time_s = 0.3
+    cfg_rd.init_utilities.rd_own_hit_dmg = 600.0
+    cfg_rd.init_utilities.rd_own_attack_time_s = 0.3
     cfg_rd.init_utilities.primary_req_fc = 1i32
     let st3 = TimelineState.new(cfg_rd.clone())
     let s3 = sebbuild.combat_sim.CombatSession.new(cfg_rd.session_cfg)
@@ -7402,6 +7405,10 @@ test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before En
     let miss = simulate_timeline(cfg, hit_eviscerate)
     assert miss.engage_uses == 0i32 && miss.primary_hits == 0.0
     cfg.init_utilities.rd_own_hit_dmg = 2000.0
+    cfg.init_utilities.rd_blocks_frenzy = true
+    let blocked = simulate_timeline(cfg, hit_eviscerate)
+    assert blocked.packs_killed > 0i32 && blocked.primary_hits == 0.0
+    cfg.init_utilities.rd_blocks_frenzy = false
     let clear = simulate_timeline(cfg, hit_eviscerate)
     assert clear.engage_uses == 0i32 && clear.eviscerate_uses >= 2i32 && clear.packs_killed >= 2i32
     cfg.scenario = .ExpeditionClear

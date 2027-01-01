@@ -1141,7 +1141,7 @@ pub fn step_utility_casts_session(
     // Expedition uses cross-set Engage only as a fallback when a
     // required Frenzy charge is missing and Dash is unavailable.
     let wave_swap = st.util.engage_swaps_weapon && st.scenario.is_expedition()
-    let dash_ready = st.util.has_rd_sword && t >= st.util.next_rd_frenzy_t - 1e-9
+    let dash_ready = st.util.has_rd_sword && st.util.rd_own_hit_dmg > 0.0 && st.util.rd_hit_chance > 0.0 && t >= st.util.next_rd_frenzy_t - 1e-9
     if st.util.has_engage_ws3 && (!wave_swap || (!dash_ready && st.frenzy < st.util.primary_req_fc)) {
         let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
@@ -1243,13 +1243,13 @@ pub fn step_utility_casts_session(
     // and player has 0 Frenzy Charges (`Rending_Dash.txt`: Sword Melee AoE Travel attack with
     // Culling Strike — Normal <=35%, Magic <=20% checked before hit per `Keywords.txt:214-217`,
     // granting 1 Frenzy Charge per Normal/Magic enemy killed).
-    let eff_rd_dmg: f64 = if st.util.rd_own_hit_dmg > 0.0 { st.util.rd_own_hit_dmg } else { st.util.rd_hit_dmg }
-    let eff_rd_atk_s: f64 = if st.util.rd_own_attack_time_s > 0.0 { st.util.rd_own_attack_time_s } else { st.util.rd_atk_time_s }
-    let eff_rd_mana: f64 = if st.util.rd_own_hit_dmg > 0.0 { st.util.rd_own_mana_cost } else { st.util.rd_mana_cost }
+    let eff_rd_dmg = st.util.rd_own_hit_dmg
+    let eff_rd_atk_s = st.util.rd_own_attack_time_s
+    let eff_rd_mana = st.util.rd_own_mana_cost
     let eff_rd_life: f64 = st.util.rd_own_life_cost
     if !is_boss
         && st.util.has_rd_sword
-        && eff_rd_dmg > 0.0
+        && eff_rd_dmg > 0.0 && st.util.rd_hit_chance > 0.0
         && st.util.primary_req_fc > 0i32
         && st.frenzy < st.util.primary_req_fc
         && t >= st.util.next_rd_frenzy_t - 1e-9
@@ -1275,29 +1275,17 @@ pub fn step_utility_casts_session(
             eff_rd_dmg
         }
         st.total_direct_dmg = st.total_direct_dmg + dealt
-        st.mob_hp = st.mob_hp - dealt
         deplete_weakness(mut st, dealt)
-        let killed: bool = culled || st.mob_hp <= 0.0
-        if killed {
-            st.packs_killed = st.packs_killed + 1i32
-            let respawn_hp: f64 = if cfg.clear_target_life > 0.0 {
-                cfg.clear_target_life
-            } else {
-                std.f64.max(1.0, cfg.pack_hp)
-            }
-            st.mob_hp = respawn_hp
-            st.target_max_life = respawn_hp
-            st.cur_target_max_life = respawn_hp
-            st.mob_bl = 0.0
-            st.mob_decay = 0.0
-            st.util.wind_blades_len = 0i32
-            st.util.wind_blades_flush_t = 1e9
-            st.last_war_banner_glory_t = -10.0
-            st.last_def_banner_glory_t = -10.0
-            st.last_dread_banner_glory_t = -10.0
-            let t_death: f64 = std.f64.min(cfg.dur_s, t + rd_dt)
-            session.clear_target_ailments(t_death)
-            st.last_pack_kill_t = t_death
+        let killed = dealt >= st.mob_hp
+        step_herald_effects_session(
+            mut st, cfg, mut session, dealt, eff_rd_dmg, 0.0, 0.0, 1i32, 0.0,
+            HeraldStepFlags {
+                can_gain_frenzy: !st.util.rd_blocks_frenzy,
+                can_inflict_decay: true, can_trigger_hoa: true, no_dot: false,
+                strike_esc_step: 0.0, strike_count: 0i32, hit_chance: landed, phys_hit_dmg: 0.0,
+            },
+        )
+        if killed && !st.util.rd_blocks_frenzy {
             let _ = gain_frenzy(mut st, 1i32, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)

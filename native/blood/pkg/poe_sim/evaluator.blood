@@ -4243,9 +4243,8 @@ pub struct TimelineRunFlags {
     pub has_rending_dash: bool = false,
     pub rd_gem_lv: i32 = 20i32,
     pub rd_cd_s: f64 = 4.1,
-    pub rd_mana_cost: f64 = 0.0,
+    pub rd_blocks_frenzy: bool = false,
     pub rd_extra_fc_pct: f64 = 0.0,
-    pub rd_dmg_mult_vs_primary: f64 = 0.80,
     pub has_slicing_winds: bool = false,
     pub has_botb: bool = false,
     pub has_blade_conduit: bool = false,
@@ -5258,24 +5257,10 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.vruun
             rf.rd_gem_lv = eff_lv
             rf.rd_cd_s = rending_dash_cd_s(eff_lv) / util_cdr_rate
-            let rd_mana_base: f64 = rending_dash_mana_cost(eff_lv)
-            let rd_ad_pct: f64 = rending_dash_ad_pct(eff_lv)
-            match sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) {
-                .Some(rd_sid) => {
-                    match sebbuild.poe_gems.get_skill_level_row(world.gems.skills[rd_sid.to_u64()], eff_lv) {
-                        .Some(rd_row) => {
-                            if rd_row.mana_cost > 0.0 { rd_mana_base = rd_row.mana_cost }
-                            if rd_row.attack_dmg_pct > 0.0 { rd_ad_pct = rd_row.attack_dmg_pct }
-                        },
-                        .None => {},
-                    }
-                },
-                .None => {},
-            }
-            rf.rd_mana_cost = rd_mana_base * sup_cost_mult
+            // supports_1.0.1.json:17065–66, Ferocity forbids charge generation.
+            rf.rd_blocks_frenzy = use_supports.frenzy_more_speed > 0.0
             rf.rd_extra_fc_pct = sup_extra_fc_pct
             rf.rd_atziri_loss_pct = std.f64.max(rf.rd_atziri_loss_pct, sup_atziri_loss_pct)
-            rf.rd_dmg_mult_vs_primary = std.f64.max(0.25, rd_ad_pct / 265.0)
         } else if sn == "slicing winds" {
             // Priority-1 `data/poe2db_1.0/Slicing_Winds.txt` (Lv 7..40, Q: +1% dur/Q, +0.5% keep charge/Q).
             rf.has_slicing_winds = true
@@ -5921,7 +5906,7 @@ priv fn build_utility_state(
     rf: TimelineRunFlags,
     is_boss: bool,
     primary_avg_hit: f64,
-    primary_atk_time: f64,
+    _primary_atk_time: f64,
     skill_dur_mult: f64,
 ) -> sebbuild.poe_sim_timeline.UtilitySkillState {
     let u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
@@ -6164,9 +6149,9 @@ priv fn build_utility_state(
         u.has_rd_sword = true
         u.rd_cd_s = rf.rd_cd_s
         u.rd_extra_fc_pct = rf.rd_extra_fc_pct
-        u.rd_mana_cost = rf.rd_mana_cost
-        u.rd_atk_time_s = std.f64.max(0.30, primary_atk_time / 0.90)
-        u.rd_hit_dmg = std.f64.max(0.0, primary_avg_hit * rf.rd_dmg_mult_vs_primary)
+        // Rending_Dash.txt:72-77,94-129,550-556. Only its own
+        // attack can kill or cull for Frenzy, never a primary hit proxy.
+        u.rd_blocks_frenzy = rf.rd_blocks_frenzy
         u.rd_own_hit_dmg = rf.rd_own_hit_dmg
         u.rd_own_attack_time_s = rf.rd_own_attack_time_s
         u.rd_own_mana_cost = rf.rd_own_mana_cost
