@@ -1,0 +1,91 @@
+namespace sebbuild.poe_sim
+
+// Match the #133 simulator's same-set source checks and expected uptimes.
+// Datamine rows and rework history are indexed in poe_gems/lineage_effects.
+priv fn apply_lineage_options(
+    mut opts: sebbuild.poe_sim_hit.TemplateBuildOptions,
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    skill: sebbuild.poe_types.SkillSpec,
+    ws: u8,
+    stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    lm: sebbuild.poe_gems.LineageMechanics,
+    boss: bool,
+) {
+    opts.has_bhatair = lm.has(sebbuild.poe_gems.LINEAGE_BHATAIR)
+    opts.has_medved = lm.has(sebbuild.poe_gems.LINEAGE_MEDVED)
+    opts.has_styrns_ferocity = lm.has(sebbuild.poe_gems.LINEAGE_FEROCITY)
+    opts.has_seviras_devotion = lm.has(sebbuild.poe_gems.LINEAGE_SEVIRA)
+    opts.rigwald = lm.has(sebbuild.poe_gems.LINEAGE_RIGWALD)
+    if lm.has(sebbuild.poe_gems.LINEAGE_ESH) { opts.extra_gft[23u64] = opts.extra_gft[23u64] + 0.40 }
+    if lm.has(sebbuild.poe_gems.LINEAGE_TUL) { opts.extra_gft[22u64] = opts.extra_gft[22u64] + 0.40 }
+    if lm.has(sebbuild.poe_gems.LINEAGE_XOPH) { opts.extra_gft[21u64] = opts.extra_gft[21u64] + 0.40 }
+    if lm.has(sebbuild.poe_gems.LINEAGE_ESH | sebbuild.poe_gems.LINEAGE_TUL | sebbuild.poe_gems.LINEAGE_XOPH) {
+        opts.has_extra_gft = true
+    }
+    let endurance = stats.stats.get(sebbuild.poe_types.STAT_EXTRA_ENDURANCE_CHARGE_CHANCE_PCT) > 0.0
+    let ignite = stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE) > 0.0 || stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE_ALL) > 0.0
+    let attack = false
+    let pin = false
+    let cooldowns = Vec.new<str>()
+    let need_sources = lm.has(sebbuild.poe_gems.LINEAGE_ARBITER | sebbuild.poe_gems.LINEAGE_DARKTONGUE | sebbuild.poe_gems.LINEAGE_CONSTELLATION)
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        if sk.name == "Enduring Cry" || sk.name == "Magma Barrier" || sk.name == "Resonating Shield" { endurance = true }
+        let can_pin = false
+        let cannot_pin = false
+        let cannot_ignite = false
+        for sn in sk.supports.view_of() {
+            if sn == "Her Declaration" { opts.has_her_declaration = true }
+            if need_sources {
+                if sebbuild.poe_gems.get_support_by_name(world.gems, sn) is .Some(id) {
+                    let mp = world.gems.support_mech[id.to_u64()]
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN) { can_pin = true }
+                    if mp.lineage.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) { cannot_pin = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_IGNITE) { cannot_ignite = true }
+                }
+            }
+        }
+        if !need_sources { continue }
+        if can_pin && !cannot_pin { pin = true }
+        if sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) is .Some(id) {
+            let spec = world.gems.skills[id.to_u64()]
+            if spec.is_attack && !spec.is_spirit && !spec.is_triggered && !spec.is_herald { attack = true }
+            if !cannot_ignite && has_skill_type_tag(world, spec, "Fire") { ignite = true }
+            if spec.cooldown_s > 0.0 && cooldowns.len() < 4u64 {
+                let seen = false
+                for name in cooldowns.view_of() { if name == sk.name { seen = true } }
+                if !seen { cooldowns.push(sk.name.clone()) }
+            }
+        }
+    }
+    if lm.has(sebbuild.poe_gems.LINEAGE_ARBITER) && skill.is_spell && ignite && !attack {
+        opts.extra_more_ele_dmg_mult = opts.extra_more_ele_dmg_mult * 1.25
+        opts.no_phys_dmg = true
+        opts.no_chaos_dmg = true
+    }
+    if lm.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) && pin {
+        opts.has_bone_spire = true
+        opts.bone_spire_crit_chance = 0.15
+        opts.bone_spire_crit_dmg_bonus = 1.0
+    }
+    opts.greatwolf = lm.has(sebbuild.poe_gems.LINEAGE_GREATWOLF) && endurance
+    if lm.has(sebbuild.poe_gems.LINEAGE_NGAMAHU) && skill.is_spell && has_skill_type_tag(world, skill, "Fire") && endurance {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * 1.30
+    }
+    if lm.has(sebbuild.poe_gems.LINEAGE_MOUNTAIN) && skill.is_melee && opts.has_shield {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * (1.0 + 0.20 * std.f64.clamp(stats.block_pct / 100.0, 0.0, 1.0))
+    }
+    if skill.cooldown_s > 0.0 && lm.has(sebbuild.poe_gems.LINEAGE_CONSTELLATION) {
+        opts.extra_more_damage_mult = opts.extra_more_damage_mult * (1.0 + 0.08 * cooldowns.len().to_f64())
+    }
+    if skill.cooldown_s > 0.0 && lm.has(sebbuild.poe_gems.LINEAGE_RITE) {
+        for it in state.items.view_of() {
+            if it.base_name.is_empty() { continue }
+            if it.slot == .LifeFlask1 {
+                opts.extra_more_damage_mult = opts.extra_more_damage_mult * (if boss { 1.13 } else { 1.20 })
+            }
+            if it.slot == .ManaFlask1 { opts.rite_mana_eff = 20.0 }
+        }
+    }
+}

@@ -48,6 +48,7 @@ pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
 pub const SMFLAG_ZERPHI_GLORY: u64 = 1u64 << 37u64
 
 pub struct SupportMechParams {
+    pub lineage: LineageMechanics = LineageMechanics {},
     pub flags: u64 = 0u64,
     pub more_spell_dmg: f64 = 1.0,
     pub more_proj_dmg: f64 = 1.0,
@@ -1315,6 +1316,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         invert_enemy_ele_res: invert_enemy_ele_res,
     }
 
+    if is_lineage { apply_lineage_effects(mut eff, mut mech) }
     RawCompiledSupport {
         effect: eff,
         mech: mech,

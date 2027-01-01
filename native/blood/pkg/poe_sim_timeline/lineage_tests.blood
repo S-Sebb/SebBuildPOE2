@@ -1,0 +1,12 @@
+namespace sebbuild.poe_sim_timeline
+
+test "Lineage Meginord cannot self-start and needs attack hits for Glory" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.primary_meginord = true
+    assert simulate_timeline(cfg, hit_1000_05).direct_dps == 0.0
+    let st = TimelineState.new(cfg)
+    credit_meginord(mut st, cfg, 0.0, 2.0)
+    assert st.meginord_glory == 20.0
+    credit_meginord(mut st, cfg, 1.0, 2.0)
+    assert st.meginord_glory == 30.0
+}

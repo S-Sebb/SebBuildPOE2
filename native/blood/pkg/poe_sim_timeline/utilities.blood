@@ -1001,6 +1001,19 @@ priv fn max_mark_until(u: UtilitySkillState) -> f64 {
     )
 }
 
+priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, hits: f64) {
+    let gain = 0.50 * cfg.monster_power * hits
+    if gain <= 0.0 { return }
+    if cfg.primary_meginord {
+        st.meginord_glory = std.f64.min(30.0, st.meginord_glory + gain)
+        st.last_meginord_t = t
+    }
+    if st.util.skewer_meg_req > 0.0 {
+        st.util.skewer_meg_glory = std.f64.min(st.util.skewer_meg_req, st.util.skewer_meg_glory + gain)
+        st.last_meginord_t = t
+    }
+}
+
 priv fn credit_attack_banner_glory_and_hoc_decay(
     mut st: TimelineState,
     cfg: TimelineConfig,
@@ -1012,6 +1025,7 @@ priv fn credit_attack_banner_glory_and_hoc_decay(
     if hit_dmg <= 0.0 {
         return
     }
+    credit_meginord(mut st, cfg, t, 1.0)
     let glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
     if glory > 0.0 {
         if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
@@ -1543,6 +1557,7 @@ pub fn step_utility_casts_session(
                 st.rage = st.rage - st.util.skewer_rf_cost * (1.0 - st.util.skewer_rf_free_ch)
             }
             let eff_sk_dmg: f64 = if st.util.skewer_own_hit_dmg > 0.0 { st.util.skewer_own_hit_dmg } else { st.util.skewer_dmg }
+            if st.util.skewer_meg_req > 0.0 { eff_sk_dmg = eff_sk_dmg * 1.20 }
             let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.
@@ -2611,7 +2626,8 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.next_charge_reg_t = st.next_charge_reg_t + ticks * period
     }
     if t > 15.0 {
-        st.util.skewer_meg_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_meg_glory, 0.0, st.glory_decay_t, t)
+        st.meginord_glory = sebbuild.combat_sim.decay_glory(st.meginord_glory, st.last_meginord_t, st.glory_decay_t, t)
+        st.util.skewer_meg_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_meg_glory, st.last_meginord_t, st.glory_decay_t, t)
         for i in 0u64..std.num.min(st.util.warcries.len(), st.util.warcry_count.to_u64()) {
             st.util.warcries[i].glory_cur = sebbuild.combat_sim.decay_glory(st.util.warcries[i].glory_cur, 0.0, st.glory_decay_t, t)
         }

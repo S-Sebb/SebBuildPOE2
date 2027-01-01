@@ -1,0 +1,16 @@
+namespace sebbuild.poe_gems
+
+test "Lineage coverage only includes obtainable effects with consumers" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let count = 0u64
+    for se in db.supports.view_of() {
+        if se.is_lineage && se.obtainable_in_101 && se.sim_modeled { count = count + 1u64 }
+    }
+    assert count >= 67u64
+    let id = get_support_by_name(db, "Uhtred's Exodus") ?? 65535u16
+    let lm = db.support_mech[id.to_u64()].lineage
+    assert lm.level_bonus(1u64) == 3i32
+    assert lm.level_bonus(2u64) == 0i32
+    let am = get_support_by_name(db, "Breachlord's Amalgam") ?? 65535u16
+    assert db.support_mech[am.to_u64()].cooldown_s == 6.0
+} }

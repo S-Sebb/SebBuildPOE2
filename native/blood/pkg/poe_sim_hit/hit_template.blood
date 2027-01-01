@@ -105,6 +105,9 @@ pub struct TemplateBuildOptions {
     pub has_extra_global_conv: bool,
     pub extra_global_conv: [f64; 25],
     pub has_extra_gft: bool,
+    pub rigwald: bool = false,
+    pub greatwolf: bool = false,
+    pub rite_mana_eff: f64 = 0.0,
     pub extra_gft: [f64; 25], // row-major dst*5 + src fractions
     pub has_sword: bool,
     pub has_2h: bool,
@@ -1430,6 +1433,24 @@ pub fn build_skill_hit_template_with_opts(
     let sup_more_crit_dmg: f64 = 1.0
     let sup_inc_dmg: f64 = 0.0
     let sup_inc_as: f64 = 0.0
+    if opts.rigwald && skill.is_attack {
+        if ws_stats.weapon_set == 1u8 {
+            sup_inc_as = sup_inc_as + 0.30
+            sup_more_base_dmg = sup_more_base_dmg * 0.85
+            sup_more_dmg = sup_more_dmg * 0.85
+        } else if ws_stats.weapon_set == 2u8 {
+            sup_inc_as = sup_inc_as - 0.10
+            sup_more_base_dmg = sup_more_base_dmg * 1.30
+            sup_more_dmg = sup_more_dmg * 1.30
+        }
+    }
+    if opts.greatwolf && skill.is_attack {
+        // #133 Bloodmoon Beams expected contribution with a charge generator.
+        let beam = 60.0 + 157.0 * std.f64.clamp((eff_lv.to_f64() - 1.0) / 19.0, 0.0, 1.0)
+        let mult = 1.0 + std.f64.min(0.35, 0.20 * beam / std.f64.max(100.0, row.attack_dmg_pct))
+        sup_more_base_dmg = sup_more_base_dmg * mult
+        sup_more_dmg = sup_more_dmg * mult
+    }
     let sup_flat_crit: f64 = 0.0
     let sup_pen_ele_pct: f64 = 0.0
     let sup_inc_cdr_pct: f64 = 0.0
@@ -2067,7 +2088,7 @@ pub fn build_skill_hit_template_with_opts(
     let has_sanguimancy: bool = opts.has_sanguimancy || (sb.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0)
     let atk_ce: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) } else { 0.0 }
     let spl_ce: f64 = if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) } else { 0.0 }
-    let mana_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
+    let mana_ce_pct: f64 = opts.rite_mana_eff + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY) + atk_ce + spl_ce
     let life_ce_pct: f64 = sb.get(sebbuild.poe_types.STAT_LIFE_COST_EFF) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
     let mana_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + mana_ce_pct / 100.0)
     let life_cost_eff_denom: f64 = std.f64.max(0.10, 1.0 + life_ce_pct / 100.0)
@@ -2197,11 +2218,17 @@ pub fn build_skill_hit_template_with_opts(
         lundara_cdb = base_crit_dmg_bonus
     }
 
+    // Bone Spire is a separate spell, never based on the parent weapon.
+    let bone_avg: [f64; 20] = [17.5, 23.5, 32.0, 41.5, 52.5, 65.5, 80.0, 96.0, 114.5, 135.0, 159.0, 186.0, 216.5, 251.5, 291.5, 336.5, 388.0, 447.0, 514.0, 591.0]
+    let bone_base = if opts.bone_spire_phys_avg > 0.0 { opts.bone_spire_phys_avg } else { bone_avg[std.num.clamp(eff_lv, 1i32, 20i32).to_u64() - 1u64] }
     let sevira_avg: f64 = 0.0
     let sevira_cc: f64 = 0.0
     let sevira_cdb: f64 = 0.0
-    if opts.has_seviras_devotion && skill.is_attack && opts.sevira_nova_ad_pct > 0.0 {
-        let sd_base: f64 = 0.25 * std.f64.max(0.0, ws_stats.max_life) * (opts.sevira_nova_ad_pct / 100.0)
+    if opts.has_seviras_devotion && skill.is_attack {
+        // lineage_supports_1.0.json, Sevira's Devotion level_table_1_20.
+        let nova: [f64; 20] = [100.0, 110.0, 121.0, 131.0, 141.0, 151.0, 160.0, 169.0, 176.0, 183.0, 191.0, 198.0, 206.0, 214.0, 222.0, 230.0, 238.0, 247.0, 255.0, 264.0]
+        let nova_ad = if opts.sevira_nova_ad_pct > 0.0 { opts.sevira_nova_ad_pct } else { nova[std.num.clamp(eff_lv, 1i32, 20i32).to_u64() - 1u64] }
+        let sd_base: f64 = 0.25 * std.f64.max(0.0, ws_stats.max_life) * (nova_ad / 100.0)
         let sd_typed_inc: f64 = if has_aof {
             base_inc_by_type[DT_FIRE]
         } else {
@@ -2525,7 +2552,7 @@ pub fn build_skill_hit_template_with_opts(
         lundara_crit_chance: lundara_cc,
         lundara_crit_dmg_bonus: lundara_cdb,
         lundara_interval_s: if opts.lundara_interval_s > 0.0 { opts.lundara_interval_s } else { 2.5 },
-        bone_spire_phys_avg: if opts.has_bone_spire { opts.bone_spire_phys_avg } else { 0.0 },
+        bone_spire_phys_avg: if opts.has_bone_spire { bone_base } else { 0.0 },
         bone_spire_crit_chance: opts.bone_spire_crit_chance,
         bone_spire_crit_dmg_bonus: opts.bone_spire_crit_dmg_bonus,
         has_seviras_devotion: opts.has_seviras_devotion,

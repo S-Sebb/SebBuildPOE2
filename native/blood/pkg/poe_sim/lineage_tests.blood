@@ -1,0 +1,27 @@
+namespace sebbuild.poe_sim
+
+test "Lineage linked level, elemental gain and same-set persistent effects" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let ws = mk_test_ws_stats_w14b()
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: "Fireball", gem_lv: 10i32, supports: ["Uhtred's Omen", "Xoph's Pyre"],
+        }
+        let (spec, effects, meta) = resolve_skill_and_supports(world, eq, true)
+        let opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        let lv = sebbuild.poe_sim_hit.effective_gem_lv_with_supports(ws, spec, eq, effects.view_of(), opts)
+        eq.supports = ["Xoph's Pyre"]
+        let (_, base, _) = resolve_skill_and_supports(world, eq, true)
+        assert lv == 2i32 + sebbuild.poe_sim_hit.effective_gem_lv_with_supports(ws, spec, eq, base.view_of(), opts)
+        st.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Ghost Dance", weapon_sets_mask: 2u8, supports: ["Her Declaration"],
+        }]
+        apply_lineage_options(mut opts, world, st, spec, 1u8, ws, meta.lineage, true)
+        assert !opts.has_her_declaration
+        assert opts.has_extra_gft && opts.extra_gft[21u64] == 0.40 && opts.extra_gft[22u64] == 0.0
+        let second = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+        apply_lineage_options(mut second, world, st, spec, 2u8, ws, meta.lineage, true)
+        assert second.has_her_declaration
+    }
+}

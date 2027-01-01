@@ -1962,6 +1962,7 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
 
 pub struct SupportFoldMeta {
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
+    pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub gem_lv_bonus: i32 = 0i32,
     pub extra_more_dmg_mult: f64 = 1.0,
     pub extra_more_ele_dmg_mult: f64 = 1.0,
@@ -2294,6 +2295,26 @@ priv fn resolve_skill_and_supports_with_proj(
                 }
                 if sup_id.to_u64() < world.gems.support_mech.len() {
                     let mp = world.gems.support_mech[sup_id.to_u64()]
+                    if mp.lineage.flags != 0u64 {
+                        meta.lineage.flags = meta.lineage.flags | mp.lineage.flags
+                        let bonus = mp.lineage.level_bonus(eq.supports.len())
+                        if bonus > 0i32 {
+                            se.stat_deltas.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_GEM_LV, val: bonus.to_f64() })
+                        }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_RATHA)
+                            && (has_skill_type_tag(world, spec, "CrossbowSkill") || has_skill_type_tag(world, spec, "CrossbowAmmoSkill")) {
+                            // #133 expected throughput for a dodge reload (4 bolts, +3 capacity).
+                            se.more_attack_speed = se.more_attack_speed * 1.12
+                        }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_DARKTONGUE) { meta.cannot_pin = true }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_TASALIO) && has_skill_type_tag(world, spec, "PerfectTiming") {
+                            // #133 expected 1.5 stacks (the timing window shrinks on success).
+                            se.more_damage = se.more_damage * (1.0 + 1.5 * 0.15)
+                        }
+                        if mp.lineage.has(sebbuild.poe_gems.LINEAGE_SIONE) && is_sp && is_proj && !is_boss {
+                            se.more_damage = se.more_damage * 1.25
+                        }
+                    }
                     // `gem_lv_bonus`, `more_crit_dmg_bonus`, and `gain_extra_chaos` are already emitted
                     // by `poe_gems/support_effects.blood` into `SupportEffect.stat_deltas`,
                     // `more_crit_damage`, and `extra_phys_as[4]` and applied once by `hit_template.blood`.
@@ -2538,6 +2559,9 @@ priv fn resolve_skill_and_supports_with_proj(
         }
         sups.push(synth)
     }
+    if meta.lineage.has(sebbuild.poe_gems.LINEAGE_DOMINUS) {
+        meta.extra_chains = meta.extra_chains * 2i32
+    }
     (spec, sups, meta)
 }
 
@@ -2712,6 +2736,7 @@ priv fn build_template_opts(
     opts.skill_conv_phys_cold = sc_c
     opts.skill_conv_phys_light = sc_l
     opts.skill_conv_phys_chaos = sc_ch
+    apply_lineage_options(mut opts, world, state, sk_spec, ws, ws_stats, sup_meta.lineage, is_boss)
     opts
 }
 
@@ -4219,6 +4244,7 @@ pub struct TimelineRunFlags {
     pub skewer_weakness_pct: f64 = 8.0,
     pub skewer_dual_wield: bool = false,
     pub skewer_zerphi_glory_req: f64 = 0.0,
+    pub skewer_meginord: bool = false,
     pub skewer_cd_s: f64 = 0.0,
     pub skewer_requires_move_m: f64 = 0.0,
     pub skewer_crit_chance: f64 = 0.0,
@@ -4627,6 +4653,7 @@ priv fn scan_timeline_run_flags_for_ws(
                         if mp.zerphi_glory_req > sup_zerphi_glory_req {
                             sup_zerphi_glory_req = mp.zerphi_glory_req
                         }
+                        sup_diallas_lv_bonus = sup_diallas_lv_bonus + mp.lineage.level_bonus(sk.supports.len())
                         if mp.gem_lv_bonus != 0i32 {
                             sup_diallas_lv_bonus = sup_diallas_lv_bonus + mp.gem_lv_bonus
                             matched_sup_diallas_lv = true
@@ -4709,6 +4736,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.skewer_gem_lv = eff_lv
             rf.skewer_weakness_pct = 8.0
             rf.skewer_zerphi_glory_req = sup_zerphi_glory_req
+            for link in sk.supports.view_of() {
+                if link == "Meginord's Pride" { rf.skewer_meginord = true }
+            }
             // Hourglass adds 10.0s base CD scaled by CDR (never a hardcoded 15.0s).
             rf.skewer_cd_s = if sup_added_cooldown_s > 0.0 {
                 sup_added_cooldown_s / util_cdr_rate
@@ -5163,6 +5193,7 @@ priv fn scan_timeline_run_flags(
 
 pub struct StepCtx {
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
+    pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
     pub hit_flags: u32,
     pub is_boss: bool,
@@ -5276,6 +5307,9 @@ priv fn eval_step_with_ctx(
     dyn_st.surrounded = ctx.assume_surrounded
     dyn_st.channel_s = if ctx.is_channelled { st.continuous_channel_s } else { 0.0 }
     dyn_st.rage = st.rage
+    if ctx.lineage.has(sebbuild.poe_gems.LINEAGE_PROTOTYPE) {
+        dyn_st.grim_crit_inc = 20.0 * std.f64.floor(st.rage / 5.0)
+    }
     // Oro's Sacrifice (`Oros_Sacrifice.txt`): 12% extra Fire per Sacrificial Flame,
     // applied inside `hit_eval` BEFORE Pure Brutality prohibition and Fire res mitigation.
     dyn_st.extra_fire_pct = if ctx.has_oros_sacrifice {
@@ -5494,6 +5528,7 @@ priv fn eval_step_with_ctx(
     out.poison_res_mult = ctx.poison_res_mult
     out.poison_mag_mult = ctx.poison_mag_mult
     out.poison_dur_base = ctx.poison_dur_base
+    if ctx.lineage.has(sebbuild.poe_gems.LINEAGE_TACATI) { out.poison_faster_per_rage = 0.02 }
     out.poison_max_stacks = ctx.poison_max_stacks
     out.bleed_faster_mult = ctx.bleed_faster_mult
     out.wither_on_hit_chance = ctx.wither_on_hit_chance
@@ -5617,6 +5652,7 @@ priv fn build_utility_state(
         u.skewer_weakness_pct = if rf.skewer_weakness_pct > 0.0 { rf.skewer_weakness_pct } else { 8.0 }
         u.skewer_dual_wield = rf.skewer_dual_wield
         u.skewer_zerphi_glory_req = rf.skewer_zerphi_glory_req
+        if rf.skewer_meginord { u.skewer_meg_req = 30.0 }
         u.skewer_cd_s = rf.skewer_cd_s
         u.skewer_requires_move_m = rf.skewer_requires_move_m
         u.skewer_crit_chance = rf.skewer_crit_chance
@@ -6631,6 +6667,7 @@ priv fn run_template_timeline_impl(
     // Round 8 #1: `SMFLAG_CANNOT_ELE_AILMENTS` clears Chill/Freeze/Shock/Ignite AND disables Electrocute.
     let no_ele_ail: bool = sup_meta.cannot_ele_ailments
     let hit_flags: u32 = sebbuild.poe_sim_timeline.HIT_FLAG_IS_PRIMARY
+        | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_OISIN) { sebbuild.poe_sim_timeline.HIT_FLAG_OISINS_OATH } else { 0u32 })
         | (if is_channelled && !tpl.resets_channel_each_cast { sebbuild.poe_sim_timeline.HIT_FLAG_CHANNEL_KEEP } else { 0u32 })
         | (if is_herald_primary { sebbuild.poe_sim_timeline.HIT_FLAG_HERALD } else { 0u32 })
         | (if is_viper_strike { sebbuild.poe_sim_timeline.HIT_FLAG_IS_VIPER_STRIKE } else { 0u32 })
@@ -6800,6 +6837,7 @@ priv fn run_template_timeline_impl(
 
     let ctx = StepCtx {
         use_supports: sup_meta.use_supports,
+        lineage: sup_meta.lineage,
         tpl: tpl_eff.clone(),
         hit_flags: hit_flags,
         is_boss: is_boss,
@@ -7133,13 +7171,23 @@ priv fn run_template_timeline_impl(
         itb_purple_per_stack: itb_purple_per_stack,
         wind_blade_stacks_on_hit: tpl_eff.wind_blade_stacks_on_hit,
         ele_to_chaos_100: tpl.ele_to_chaos_100,
-        threads_of_chaos_ele: toc_ele,
+        threads_of_chaos_ele: toc_ele
+            | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_ESH) { sebbuild.poe_sim_timeline.ELE_BIT_LIGHT } else { 0u8 })
+            | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_TUL) { sebbuild.poe_sim_timeline.ELE_BIT_COLD } else { 0u8 })
+            | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_XOPH) { sebbuild.poe_sim_timeline.ELE_BIT_FIRE } else { 0u8 }),
         eviscerate_charge_strikes: sk_low == "eviscerate",
         eviscerate_quality: if sk_low == "eviscerate" { std.f64.max(0.0, eq_skill.quality.to_f64()) } else { 0.0 },
         is_sequential_chain: is_seq_chain,
         moves_while_using: moves_while_using,
         primary_cooldown_s: tpl.cooldown_s,
-        primary_max_uses: 1i32,
+        primary_arakaali: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_ARAKAALI),
+        primary_khatal: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_KHATAL),
+        primary_meginord: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEGINORD),
+        primary_prototype: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_PROTOTYPE),
+        primary_vruun: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_VRUUN),
+        primary_ferocity: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_FEROCITY),
+        primary_paquate: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_PAQUATE) && sk_spec.is_warcry,
+        primary_max_uses: if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_AMALGAM | sebbuild.poe_gems.LINEAGE_CONSTELLATION) { 3i32 } else { 1i32 },
         enemy_fire_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE],
         has_withering_disintegration: rflags.has_withering_disintegration,
         primary_hit_and_run_move_m: sup_meta.hit_and_run_move_m,
@@ -8211,6 +8259,13 @@ priv fn build_defense_extras_for_ws(
     let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
     ex.bare_pob = bare_pob
     ex.is_boss_ws = is_boss_ws
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
+        for sn in sk.supports.view_of() {
+            if sn == "Atziri's Allure" { ex.has_atziri_allure = true }
+            if sn == "Seraph's Heart" { ex.has_seraphs_heart = true }
+        }
+    }
     ex.is_surrounded = state.assume_surrounded
     ex.base_assumed_rage = 0.0
     ex.item_armour_from_armour_items = ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
