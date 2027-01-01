@@ -939,6 +939,60 @@ test "W14B-04: is_provably_local_optimum requires all four full audits and non-f
     assert !compute_is_provably_local_optimum(true, false, true, true, false)
 }
 
+test "gear search keeps balanced unique and rare ring options for joint rarity repair" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        let belts = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+            world.catalog, world.items, world.uniques, spec, stage, .Belt, false, false, world.uniques.entries.len().to_i32(),
+        )
+        let rings = stage_rare_alternatives(world, spec, stage, st, .Ring1, false)
+        let joint = false
+        for belt in rarity_anchors(belts.view_of()) {
+            if sebbuild.poe_opt_repairs.item_global_stat(belt, sebbuild.poe_types.STAT_CRIT_CHANCE_INC) <= 0.0 { continue }
+            st.items = [belt.clone()]
+            if eval_state(world, spec, stage, st).item_rarity_pct >= stage.min_item_rarity { continue }
+            for ring in rarity_anchors(rings.view_of()) {
+                st.items = [ring.clone()]
+                if eval_state(world, spec, stage, st).item_rarity_pct >= stage.min_item_rarity { continue }
+                st.items = [belt.clone(), ring.clone()]
+                if eval_state(world, spec, stage, st).item_rarity_pct >= stage.min_item_rarity { joint = true }
+            }
+        }
+        assert joint
+    }
+}
+
+test "gear search trims over-budget Lineage and preserves affordable links and ids" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        st.class_name = spec.class_name.clone()
+        st.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Infernal Cry", role: "utility", gem_lv: 13i32, quality: 0i32,
+            enabled: true, weapon_sets_mask: 3u8, supports: ["Uhtred's Rite", "Cooldown Recovery II"],
+        }]
+        st.skills[0u64].support_ids = sync_skill_support_ids(world.gems, st.skills[0u64].supports.view_of())
+        let (_, before, bd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
+        assert bd.lineage_div > 0.0
+        stage.budget_cap_div = .Some(before + 1.0)
+        let r = eval_state(world, spec, stage, st)
+        assert !trim_lineage_to_budget(world, spec, stage, mut st, mut r).1
+        assert st.skills[0u64].supports.len() == 2u64
+        stage.budget_cap_div = .Some(before - bd.lineage_div / 2.0)
+        r = eval_state(world, spec, stage, st)
+        assert trim_lineage_to_budget(world, spec, stage, mut st, mut r).1
+        assert stage_budget_ok(world.economy, st, stage)
+        assert st.skills[0u64].supports.len() == 1u64 && st.skills[0u64].supports[0u64] == "Cooldown Recovery II"
+        assert st.skills[0u64].support_ids.len() == 1u64
+        assert sebbuild.poe_gems.get_support_by_name(world.gems, "Cooldown Recovery II") == .Some(st.skills[0u64].support_ids[0u64])
+    }
+}
+
 test "gear search measures finalized boots and protects a legal floor repair" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?

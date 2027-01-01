@@ -3131,6 +3131,9 @@ fn run_final_repairs_phase(
 
     // 5a-pre. Budget repair before res/EHP so over-budget states (e.g. Mid > 10 div)
     // don't cause repair_late_resistances / repair_ehp_floor to reject every candidate.
+    let (link_ev_pre, link_chg_pre) = trim_lineage_to_budget(world, spec, stage, mut cur_st, mut cur_res)
+    evals = evals + link_ev_pre
+    if link_chg_pre { passes_changed = passes_changed + 1i32 }
     let bud_alts_pre = build_budget_unique_alt_cands(world, stage, cur_st)
     let r_bud_pre = sebbuild.poe_opt_repairs.repair_whole_build_budget(
         world.items, world.economy, cur_st, cur_res, stage, bud_alts_pre.view_of(), 0u32, 0u32,
@@ -3397,6 +3400,9 @@ fn run_final_repairs_phase(
     }
 
     // 5f. Whole-build budget repair.
+    let (link_ev_post, link_chg_post) = trim_lineage_to_budget(world, spec, stage, mut cur_st, mut cur_res)
+    evals = evals + link_ev_post
+    if link_chg_post { passes_changed = passes_changed + 1i32 }
     let bud_alts_post = build_budget_unique_alt_cands(world, stage, cur_st)
     let r_bud = sebbuild.poe_opt_repairs.repair_whole_build_budget(
         world.items, world.economy, cur_st, cur_res, stage, bud_alts_post.view_of(), 0u32, 0u32,
@@ -13295,7 +13301,7 @@ priv fn optimize_stage_from_seed(
         }
     }
     // Post-Phase-7 Item Rarity floor recovery after any gear-mutating repair / fallback pass.
-    if (!cfg.is_fast || post_p7_mutated) && stage.min_item_rarity > 0.0 && out_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
+    if stage.min_item_rarity > 0.0 && out_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
         let (iir_fin_st, iir_fin_res, iir_fin_chg, iir_fin_ev) = run_iir_fallback_upgrade_pass(
             world, spec, stage, out_st, out_res,
         )

@@ -1865,6 +1865,41 @@ pub fn build_iir_rare_cands(
     out
 }
 
+// A high-rarity unique may need a second slot to reach the floor. Keep two
+// anchors per slot (raw rarity and resistance/crit coverage) before simulating
+// each with a rarity-bearing rare ring. The proxy only orders candidates.
+fn rarity_anchors(items: [sebbuild.poe_types.LiteralItem]) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let picks = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let first = items.len()
+    for balanced in [false, true] {
+        let best = items.len()
+        let score = 0.0
+        for i in 0u64..items.len() {
+            let it = items[i]
+            let v = sebbuild.poe_opt_repairs.item_iir_pct(it)
+            if v <= 0.0 { continue }
+            if balanced {
+                for id in [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES,
+                    sebbuild.poe_types.STAT_LIGHT_RES] {
+                    v = v + sebbuild.poe_opt_repairs.item_global_stat(it, id) / 3.0
+                }
+                v = v + sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_ALL_ELE_RES)
+                v = v + (sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_CRIT_CHANCE_INC)
+                    + sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC)) / 2.0
+            }
+            if v > score {
+                score = v
+                best = i
+            }
+        }
+        if best != items.len() && best != first {
+            picks.push(items[best].clone())
+            first = best
+        }
+    }
+    picks
+}
+
 // Direct fallback IIR upgrade pass when `repair_item_rarity` still leaves
 // `item_rarity_pct` below `stage.min_item_rarity` (e.g. Late/Chase >= 100%).
 pub fn run_iir_fallback_upgrade_pass(
@@ -1967,6 +2002,7 @@ pub fn run_iir_fallback_upgrade_pass(
                             r_c = res_e
                         }
                     }
+                    if sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage) && !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) { continue }
                     if cur_res.legal && !r_c.legal {
                         continue
                     }
@@ -2068,6 +2104,7 @@ pub fn run_iir_fallback_upgrade_pass(
                 if stage.min_fun_criteria > 0i32 && cur_res.fun_criteria_met >= stage.min_fun_criteria && r_c.fun_criteria_met < stage.min_fun_criteria {
                     continue
                 }
+                if sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage) && !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) { continue }
                 if cur_res.legal && !r_c.legal { continue }
                 if !cur_res.legal && r_c.legality_errors.len() > cur_res.legality_errors.len() { continue }
                 cur_st = trial
@@ -2081,6 +2118,44 @@ pub fn run_iir_fallback_upgrade_pass(
         }
     }
 
+    // Start again from the input so a greedy repair cannot consume the
+    // budget or remove stats needed for a stronger two-slot alternative.
+    if in_res.legal && stage_primary_skills_allowed_opt(in_st, stage) {
+        let ci = is_ci_active(in_st)
+        let partners = Vec.new<sebbuild.poe_types.LiteralItem>()
+        for ring in [sebbuild.poe_types.ItemSlot.Ring1, sebbuild.poe_types.ItemSlot.Ring2] {
+            let rares = stage_rare_alternatives(world, spec, stage, in_st, ring, ci)
+            for p in rarity_anchors(rares.view_of()) { partners.push(p.clone()) }
+        }
+        for sl in [sebbuild.poe_types.ItemSlot.Belt, .Ring1, .Ring2, .Amulet, .Helmet, .Gloves, .Boots] {
+            let items = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+                world.catalog, world.items, world.uniques, spec, stage, sl, ci, false, world.uniques.entries.len().to_i32(),
+            )
+            for anchor in rarity_anchors(items.view_of()) {
+                for j in 0u64..partners.len() + 1u64 {
+                    let updates = Vec.new<sebbuild.poe_types.LiteralItem>()
+                    updates.push(anchor.clone())
+                    if j < partners.len() {
+                        if partners[j].slot == sl { continue }
+                        updates.push(partners[j].clone())
+                    }
+                    let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                        world.catalog, in_st, updates.view_of(), sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
+                    ) else { continue }
+                    if !stage_budget_ok(world.economy, trial, stage) { continue }
+                    let r = eval_state(world, spec, stage, trial)
+                    evals = evals + 1u64
+                    sebbuild.poe_sim.enforce_final_skill_roles(stage, trial, mut r)
+                    if !stage_gates_met(trial, r, stage) || is_dual_dps_regression(r, in_res.boss_dps, in_res.clear_dps, 0.85) { continue }
+                    if !stage_gates_met(cur_st, cur_res, stage) || is_strictly_better_for_stage(trial, r, cur_st, cur_res, stage, 1e-7) {
+                        cur_st = trial
+                        cur_res = r
+                        changed = true
+                    }
+                }
+            }
+        }
+    }
     (cur_st, cur_res, changed, evals)
 }
 
@@ -3345,16 +3420,76 @@ pub fn build_budget_unique_alt_cands(
     out
 }
 
+// Gear-only repair cannot pay for a support group that exceeds the entire
+// stage cap. Reprice after each drop, including changes to socket costs.
+// Prefer a legal single removal, then the fewest remaining violations and
+// the largest reduction in uncovered spend. Later support sweeps can refill.
+fn trim_lineage_to_budget(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    mut st: sebbuild.poe_types.BuildState,
+    mut res: sebbuild.poe_types.SimResult,
+) -> (u64, bool) {
+    let .Some(cap) = stage.budget_cap_div else { return (0u64, false) }
+    let ev = 0u64
+    let changed = false
+    while true {
+        let (_, total, bd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
+        if total <= cap + 1e-6 || bd.lineage_div <= 0.0 { break }
+        let best = st.clone()
+        let score = res.clone()
+        let gap = total - cap
+        let found = false
+        for i in 0u64..st.skills.len() {
+            let eq = st.skills[i]
+            if !eq.enabled { continue }
+            for k in 0u64..eq.supports.len() {
+                if sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, eq.supports[k], stage.tier).div <= 0.0 { continue }
+                let trial = st.clone()
+                let kept = Vec.new<str>()
+                for j in 0u64..eq.supports.len() {
+                    if j != k { kept.push(eq.supports[j].clone()) }
+                }
+                trial.skills[i].support_ids = sync_skill_support_ids(world.gems, kept.view_of())
+                trial.skills[i].supports = kept
+                let (_, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
+                if cost >= total - 1e-6 { continue }
+                let r = eval_state(world, spec, stage, trial)
+                ev = ev + 1u64
+                if r.legality_errors.len() > res.legality_errors.len() || (res.legal && !r.legal) { continue }
+                let remaining = std.f64.max(0.0, cost - cap)
+                if !found || r.legality_errors.len() < score.legality_errors.len()
+                    || (r.legality_errors.len() == score.legality_errors.len()
+                        && (remaining < gap || (remaining == gap && r.objective > score.objective))) {
+                    found = true
+                    best = trial
+                    score = r
+                    gap = remaining
+                }
+            }
+        }
+        if !found { break }
+        changed = true
+        st = best
+        res = score
+    }
+    (ev, changed)
+}
+
 fn find_most_expensive_jewel_idx(
     econ_db: sebbuild.poe_economy.EconomyDb,
     jewels: [sebbuild.poe_types.JewelRecord],
     tier: sebbuild.poe_types.StageTier,
     min_cost: f64,
+    preserve_unlocks: bool,
 ) -> Option<u64> {
     let best_i = 0u64
     let best_c = min_cost
     let found = false
     for i in 0u64..jewels.len() {
+        if preserve_unlocks && (jewels[i].kind == .FromNothing || jewels[i].kind == .ControlledMetamorphosis
+            || jewels[i].kind == .Voices || jewels[i].kind == .SplitPersonality) { continue }
         let jc = sebbuild.poe_economy.estimate_jewel_cost_div(econ_db, jewels[i], tier).div
         if jc > best_c + 1e-6 {
             best_c = jc
@@ -3403,7 +3538,7 @@ fn trim_jewels_to_budget(
     }
     let changed = false
     while bd.total_div > cap + 1e-6 && !cur_st.jewels.is_empty() {
-        let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.0) else {
+        let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.0, !cur_st.disconnected_nodes.is_empty()) else {
             break
         }
         cur_st = remove_jewel_at(cur_st, di)
@@ -3446,7 +3581,7 @@ fn trim_jewels_for_ehp_headroom(
         if stage.meets_ehp_floor(cur_res.sim_ehp_min) || cur_st.jewels.is_empty() {
             break
         }
-        let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.05) else {
+        let .Some(di) = find_most_expensive_jewel_idx(world.economy, cur_st.jewels.view_of(), stage.tier, 0.05, !cur_st.disconnected_nodes.is_empty()) else {
             break
         }
         let trial = remove_jewel_at(cur_st, di)
