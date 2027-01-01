@@ -4054,3 +4054,18 @@ test "damage per Life Cost counts the skill's own cost of one use" {
     let held = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, make_eq("Cost"), [], EnemyDefenseProfile.zero(), opts), rage)
     assert approx_eq(held.pre_mit[DT_PHYS], 100.0, 1e-9)
 }
+
+test "Abyssus counts Rage with its effect" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.set(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE, 1.0)
+    sb.set(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE, 3.0)
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let opts = TemplateBuildOptions.default()
+    opts.has_abyssus = true
+    let at = HitDynState.default()
+    at.rage = 30.0
+    at.rage_effect_mult = 1.5
+    // 45 effective Rage: 45 to 135 added, and 45% more damage.
+    let hit = evaluate_template_hit(build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 0.0), make_eq("Rage"), [], EnemyDefenseProfile.zero(), opts), at)
+    assert approx_eq(hit.pre_mit[DT_PHYS], 190.0 * 1.45, 1e-9)
+}

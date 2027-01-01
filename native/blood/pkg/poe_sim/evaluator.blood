@@ -3950,6 +3950,17 @@ priv fn assassins_mark_immob_buildup_inc(lv: i32) -> f64 {
     tbl[idx.to_u64()]
 }
 
+/// What one Rage is worth without Berserk.
+priv fn base_rage_effect(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, rflags: TimelineRunFlags) -> f64 {
+    if rflags.no_rage_effect { return 0.0 }
+    let style: f64 = if ws_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG) > 0.0 { 0.70 } else { 1.0 }
+    style * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_EFFECT_INC) / 100.0)
+}
+
+priv fn berserk_rage_effect(rflags: TimelineRunFlags) -> f64 {
+    1.0 + (berserk_rage_effect_inc_pct(rflags.berserk_gem_lv) + 0.5 * std.f64.max(0.0, rflags.berserk_quality)) / 100.0
+}
+
 priv fn berserk_rage_effect_inc_pct(lv: i32) -> f64 {
     // Exact Priority-1 datamine table from `data/poe2db_1.0/Berserk.txt:158-166` (Lv 14..40).
     let tbl: [f64; 27] = [
@@ -7393,9 +7404,7 @@ priv fn run_template_timeline_impl(
         tpl_eff.less_rage_effect_pct = 100.0
     }
     // Audit A #13: Berserk Rage effect from exact datamined Lv 14..40 table (`Berserk.txt:158-166`) + quality.
-    let berserk_inc_pct: f64 = berserk_rage_effect_inc_pct(rflags.berserk_gem_lv)
-        + 0.5 * std.f64.max(0.0, rflags.berserk_quality)
-    let berserk_rage_eff_mult: f64 = 1.0 + berserk_inc_pct / 100.0
+    let berserk_rage_eff_mult: f64 = berserk_rage_effect(rflags)
     let is_boss: bool = scenario.is_boss()
     let sk_low = sebbuild.poe_types.norm_key(eq_skill.name)
     let is_viper_strike: bool = sk_low == "viper strike"
@@ -7743,13 +7752,7 @@ priv fn run_template_timeline_impl(
         has_impale_source: rflags.has_impale_source,
         has_charge_reg: rflags.has_charge_reg,
         // R23 MAA 1 #4: Defensive Styles 60964 ("Restraint") applies "30% less effects of Rage".
-        base_rage_eff_mult: if rflags.no_rage_effect {
-            0.0
-        } else if ws_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_RESTRAINT_FLAG) > 0.0 {
-            0.70
-        } else {
-            1.0
-        } * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_EFFECT_INC) / 100.0),
+        base_rage_eff_mult: base_rage_effect(ws_stats, rflags),
         ele_mask: ele_mask,
         has_curse_skill: rflags.has_curse,
         fmark_cold_gain: rflags.fmark_cold_gain,
@@ -9389,6 +9392,8 @@ priv fn build_defense_extras_for_ws(
                         0.0
                     }
                     ex.max_rage = std.f64.max(0.0, base_mr + bk_mr)
+                    ex.rage_effect = base_rage_effect(ws_stats, rf) * (if rf.has_berserk { berserk_rage_effect(rf) } else { 1.0 })
+                        * std.f64.max(0.0, 1.0 - ws_stats.stats.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT) / 100.0)
                 }
             },
             // Melting_Maelstrom.txt:59–73,78–85. No use means no

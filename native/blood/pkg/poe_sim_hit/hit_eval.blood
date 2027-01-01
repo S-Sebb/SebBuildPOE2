@@ -369,8 +369,12 @@ priv fn evaluate_hit_with_medved_stacks(
     }
     let j_lo: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * eff_j_min * tpl.ad_scale } else { 0.0 }
     let j_hi: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * eff_j_max * tpl.ad_scale } else { 0.0 }
-    let ab_lo: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_min_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
-    let ab_hi: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_max_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
+    // "Every Rage also grants" scales with Rage effect: https://www.poe2wiki.net/wiki/Rage.
+    let ab_rage: f64 = if tpl.has_abyssus && tpl.is_melee {
+        effective_rage(dyn_state.rage, dyn_state.rage_effect_mult * std.f64.max(0.0, 1.0 - tpl.less_rage_effect_pct / 100.0)).to_f64()
+    } else { 0.0 }
+    let ab_lo: f64 = tpl.abyssus_phys_min_per_rage * ab_rage * tpl.ad_scale
+    let ab_hi: f64 = tpl.abyssus_phys_max_per_rage * ab_rage * tpl.ad_scale
     let ka_flat: f64 = if tpl.karui_pct > 0.0 && counted_cost > 0.0 { (tpl.karui_pct / 100.0) * counted_cost * tpl.ad_scale } else { 0.0 }
     let bf_p_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_min > 0.0 { dyn_state.bonus_flat_phys_min * tpl.ad_scale } else { 0.0 }
     let bf_p_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_max > 0.0 { dyn_state.bonus_flat_phys_max * tpl.ad_scale } else { 0.0 }
