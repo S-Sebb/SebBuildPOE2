@@ -12160,6 +12160,62 @@ priv fn append_sustain_repairs(
     if count > 1i32 { out.push(combined) }
 }
 
+// Coverage DPS alone cannot establish a kill on a single Runic target.
+// Search complete Cyclone groups alongside weapon refits and affordable
+// gem levels. A single socket swap can leave every variant below one kill.
+priv fn append_clear_link_repairs(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    mut finalists: Vec<sebbuild.poe_types.BuildState>,
+) {
+    if stage.is_campaign() || !stage_primary_skills_allowed_opt(st, stage) { return }
+    if spec.build_id != "maa_sword" || st.primary_clear_skill != "Cyclone" { return }
+    let pos: Option<u64> = for j in 0u64..st.skills.len() {
+        if st.skills[j].enabled && st.skills[j].name == st.primary_clear_skill { break .Some(j) }
+    } else { .None }
+    let .Some(i) = pos else { return }
+    let eq = st.skills[i]
+    let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { return }
+    let cases = sebbuild.poe_sim.sustain_cases(spec.build_id)
+    for c in cases.view_of() {
+        if c.name != "expedition_wave" { continue }
+        let replay = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
+        if replay.exp_timeline.targets_killed > 0i32 { return }
+    }
+    let pricing = SupportPricing { costs: [], original: [], within_budget: true }
+    let bars = Vec.new<sebbuild.poe_types.BuildState>()
+    bars.push(st.clone())
+    for names in [["Momentum", "Rage III", "Pure Brutality", "Burgeon II"], ["Momentum", "Brutality II", "Rage III", "Heavy Swing"]] {
+        let combo = sync_skill_support_ids(world.gems, names)
+        if combo.len() != names.len() || combo.len().to_i32() >= stage.max_links { continue }
+        let allowed = for id in combo.view_of() {
+            let sup = world.gems.supports[id.to_u64()]
+            if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+                || sup.tier.to_i32() > stage.max_support_tier || sup.is_lineage
+                || !is_support_allowed_for_skill_in_state(world.gems, st, eq, id, sup.name) { break false }
+        } else { true }
+        if !allowed { continue }
+        if support_trial_state(world, stage, st, i, host, combo.view_of(), pricing) is .Some(cand) { bars.push(cand) }
+    }
+    let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage_by_name(
+        world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
+    ) ?? eq.gem_lv
+    let fits = equipped_weapon_refits(world, stage, st)
+    for bar in bars {
+        for lv in eq.gem_lv..(cap + 1i32) {
+            let upgraded = bar.clone()
+            upgraded.skills[i].gem_lv = lv
+            upgraded.skills[i].quality = 20i32
+            finalists.push(upgraded.clone())
+            for weapon in fits.view_of() {
+                finalists.push(sebbuild.poe_opt_repairs.with_item_replaced(upgraded, .Weapon1, weapon))
+            }
+        }
+    }
+}
+
 // G-FUN-01: compare complete same-stage alternatives before comfort selection.
 // Re-evaluate retained loadouts under the current budget and predecessor. An
 // imported score or a different stage cannot become a damage reference.
@@ -12812,6 +12868,7 @@ priv fn optimize_stage_from_seed(
         }
         for r in repairs { finalists.push(r.clone()) }
     }
+    append_clear_link_repairs(world, spec, stage, cur_st, mut finalists)
     let benchmark = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()
@@ -13739,6 +13796,7 @@ priv fn optimize_stage_from_seed(
         // Never reuse the rejected bar's local search certificate.
         let repairs = Vec.new<sebbuild.poe_types.BuildState>()
         append_sustain_repairs(world, stage, out_st, mut repairs)
+        append_clear_link_repairs(world, spec, stage, out_st, mut repairs)
         for trial in repairs {
             let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, trial)
             total_evals = total_evals + 1u64
