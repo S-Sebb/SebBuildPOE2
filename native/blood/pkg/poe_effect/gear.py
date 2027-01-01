@@ -522,6 +522,8 @@ def affixes(lab, hosts):
                     continue
                 done.add((group(cls), kind, shape(text)))
                 slot, plain = slot_for(cls), blank(slot_for(cls), b["name"])
+                if kind != "desecrated_mods":
+                    plain.update(corrupted=True, is_corrupted=True)
                 if kind == "desecrated_mods":
                     with_ = {
                         **plain,
@@ -538,8 +540,6 @@ def affixes(lab, hosts):
                 else:
                     with_ = {
                         **plain,
-                        "corrupted": True,
-                        "is_corrupted": True,
                         "corrupted_implicit_lines": [rolled(x) for x in m["lines"]],
                     }
                 bench.rule(
@@ -551,7 +551,7 @@ def affixes(lab, hosts):
                     with_,
                     text=text,
                     cls=cls if group(cls) == "weapon" else "",
-                    base=b["name"],
+                    base=b["name"] + kind,
                     says=m["id"],
                 )
     # Base implicits, one base per wording.
