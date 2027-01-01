@@ -12712,7 +12712,7 @@ priv fn optimize_stage_from_seed(
         for i in retained..finalists.len() {
             append_sustain_repairs(world, stage, finalists[i], mut repairs)
         }
-        for r in repairs { finalists.push(r) }
+        for r in repairs { finalists.push(r.clone()) }
     }
     let benchmark = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
         opts.threads, mut cur_st, mut cur_res)
