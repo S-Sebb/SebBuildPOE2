@@ -3,7 +3,7 @@ namespace sebbuild.poe_optimizer
 test "gear frontier preserves the only balanced build despite a lower damage product" {
     let base = make_test_stage_result(9i32, "Late", 1.0)
     let specialist = GearBranch {
-        state: base.state.clone(), cost: 23.0, errors: 0u64, changed: false,
+        state: base.state.clone(), cost: 23.0, mobility: 0.0, errors: 0u64, changed: false,
         gaps: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], grants: [], complete: true,
         axes: [100.0, 100.0, 74.0], damage: 101.0 * 101.0 * 75.0,
     }
@@ -18,6 +18,14 @@ test "gear frontier preserves the only balanced build despite a lower damage pro
     assert pool.len() == 2u64
     let picks = gear_shortlist(pool.view_of(), 2u64)
     assert picks.len() == 2u64 && picks[0u64].changed
+
+    let faster = balanced.clone()
+    faster.mobility = 44.205
+    faster.cost = 24.0
+    let moving = pool.clone()
+    gear_keep(mut moving, faster)
+    assert moving.len() == 3u64
+    assert gear_shortlist(moving.view_of(), 3u64)[2u64].mobility == 44.205
 
     // The next slot can pay for a temporary shortfall. Another branch
     // unlocks a skill the current bar has not yet been fitted to use.
