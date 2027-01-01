@@ -5158,3 +5158,46 @@ test "R27 Eviscerate rejects converted, consumed and Glory-gated Frenzy sources"
         assert state_derived_description(spec, sr, .ZhTw, gems, dict).contains("需 50 榮耀")
     }
 }
+
+test "WS3 Engage links and charge conditions survive the two-set PoB export" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let paths = sebbuild.poe_types.repo_paths(root)
+        let db = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(paths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr.state.asc_nodes = [50042i32]
+        sr.state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword", ilvl: 82i32, req_lv: 10i32 },
+            sebbuild.poe_types.LiteralItem { slot: .Offhand3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword", ilvl: 82i32, req_lv: 10i32 },
+        ]
+        let engage = make_test_sup_skill(4u8, ["Rapid Attacks II", "Zerphi's Infamy", "Sevira's Devotion", "Hourglass", "Ancestral Call II"])
+        engage.name = "Engage"
+        engage.role = "utility"
+        engage.gem_lv = 21i32
+        engage.quality = 20i32
+        assert ws3_link_note(engage) == "Engage (Lv21, 20% quality) + Rapid Attacks II + Zerphi's Infamy + Sevira's Devotion + Hourglass + Ancestral Call II"
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", role: "both", weapon_sets_mask: 3u8, enabled: true },
+            engage,
+            sebbuild.poe_types.EquippedSkill { name: "Blood Rage", role: "utility", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Sandblast", role: "utility", weapon_sets_mask: 2u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Slicing Winds", role: "utility", weapon_sets_mask: 4u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Blood of the Arena", role: "spirit", weapon_sets_mask: 5u8, enabled: true },
+        ]
+        let en = state_derived_description(spec, sr, .En, db, zh)
+        assert en.contains("WS3 Engage") && en.contains("1,000 Life") && en.contains("10s base cooldown")
+        assert en.contains("100 Glory from attack hits") && en.contains("Slicing Winds spends all Frenzy Charges")
+        assert !en.contains("Blood Rage ->") && !en.contains("Sandblast ->")
+        assert en.contains("Sets I and III")
+        let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
+        assert tw.contains("套裝 III 無畏突刺") && tw.contains("50 榮耀") && tw.contains("100 榮耀")
+        assert !tw.contains("鮮血狂怒 →") && !tw.contains("沙暴衝擊 →")
+        sr.state.skills[1u64].supports = ["Hit and Run"]
+        let moved = eviscerate_swap_guide(sr.state, false)
+        assert moved.contains("move 10 m") && !moved.contains("50 Glory") && !moved.contains("cooldown")
+        sr.state.skills[1u64].enabled = false
+        assert eviscerate_swap_guide(sr.state, false).is_empty()
+    }
+}

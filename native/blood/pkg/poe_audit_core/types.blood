@@ -141,6 +141,7 @@ pub struct Pillar4BuildDoc {
     pub link: str,
     pub passive_ids: Vec<i32>,
     pub skill_names: Vec<str>,
+    pub skill_metadata_ids: Vec<str> = [],
     pub item_names: Vec<str>,
     pub tooltip_blobs: Vec<str>,
     pub known_unequipped_skills: Vec<str>,

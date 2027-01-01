@@ -2001,6 +2001,30 @@ fn match_stage_for_build_file(
     .None
 }
 
+// Dagger_Stab.txt:59-61,294,3073-84,3288. Both metadata paths resolve
+// to the same display name. Check the actual equipment independently.
+fn check_dagger_id(
+    st: sebbuild.poe_types.BuildState, mask: u8, id: str, res: AuditResources,
+    source: str, mut findings: Vec<sebbuild.poe_types.AuditFinding>,
+) {
+    let swap = (mask & 3u8) == 2u8
+    let w2 = find_item_in_slot(st.items.view_of(), .Weapon2)
+    let o2 = find_item_in_slot(st.items.view_of(), .Offhand2)
+    let main = if swap && w2 is .Some(_) { w2 } else { find_item_in_slot(st.items.view_of(), .Weapon1) }
+    let off = if swap && (w2 is .Some(_) || o2 is .Some(_)) { o2 } else { find_item_in_slot(st.items.view_of(), .Offhand1) }
+    let .Some(mh) = main else { return }
+    if lookup_base_class_for_item(res, mh) != "Daggers" { return }
+    let dual = match off {
+        .Some(oh) => lookup_base_class_for_item(res, oh) == "Daggers",
+        .None => false,
+    }
+    let expected = if dual { "Metadata/Items/Gem/SkillGemPlayerDefaultDaggerDagger" } else { "Metadata/Items/Gem/SkillGemPlayerDefaultDagger" }
+    if id != expected {
+        sebbuild.poe_audit_core.push_finding(mut findings, 4i32, .Critical, st.stage_name,
+            "DAGGER_STAB_ID_MISMATCH", "${source} Dagger Stab ID '${id}' does not match equipped weapons. Expected '${expected}'.")
+    }
+}
+
 fn parse_single_build_doc(
     snum: i32,
     sname: str,
@@ -2069,6 +2093,7 @@ fn parse_single_build_doc(
     }
 
     let skill_names = Vec.new<str>()
+    let skill_metadata_ids = Vec.new<str>()
     let skill_supports = Vec.new<(str, Vec<str>)>()
     match c.opt_field("skills")? {
         .Some(sa) => {
@@ -2082,7 +2107,7 @@ fn parse_single_build_doc(
                         } else {
                             ""
                         }
-                        if !resolved.is_empty() { skill_names.push(resolved.clone()) }
+                        if !resolved.is_empty() { skill_names.push(resolved.clone()); skill_metadata_ids.push(mid) }
                         let sups = Vec.new<str>()
                         match se.opt_field("support_skills")? {
                             .Some(ssa) => {
@@ -2149,6 +2174,7 @@ fn parse_single_build_doc(
             link: link,
             passive_ids: passive_ids,
             skill_names: skill_names,
+            skill_metadata_ids,
             item_names: item_names,
             tooltip_blobs: tooltip_blobs,
             known_unequipped_skills: build_known_unequipped_skills_for_desc(stage_skills, res, false, desc, true),
@@ -2431,6 +2457,19 @@ fn load_pillar4_build_docs_with_slots_opts(
         }
         match doc_opt {
             .Some((d, doc_sk_sups)) => {
+                if sr_opt is .Some(sr) {
+                    let used = Set.new<u64>()
+                    for sk in stage_skills {
+                        if !sk.enabled || sk.name != "Dagger Stab" { continue }
+                        for j in 0u64..doc_sk_sups.len() {
+                            let (nm, links) = doc_sk_sups[j]
+                            if nm == sk.name && str_vecs_equal_exact(links.view_of(), sk.supports.view_of()) && used.insert(j) {
+                                check_dagger_id(sr.state, sk.weapon_sets_mask, d.skill_metadata_ids[j], res, ".build", mut extra_findings)
+                                break
+                            }
+                        }
+                    }
+                }
                 docs.push(d)
                 check_build_doc_supports_parity(sname, stage_skills.view_of(), doc_sk_sups.view_of(), mut extra_findings)
                 let sl_opt: Option<Vec<(str, str)>> = try {
@@ -8674,6 +8713,7 @@ fn audit_pillar_4_xml_parity_with_meta(
                     }
                     // Active gemId / skillId parity
                     let g0_gid = xml_gids[ci]
+                    if sk.name == "Dagger Stab" { check_dagger_id(st, xml_sets[ci], g0_gid, res, "PoB XML", mut findings) }
                     if !g0_gid.is_empty() {
                         let res_name = resolve_skill_name_from_meta_id(g0_gid, res, st.skills.view_of())
                         if !res_name.is_empty() && sebbuild.poe_types.norm_key(res_name) != sebbuild.poe_types.norm_key(sk.name) {
