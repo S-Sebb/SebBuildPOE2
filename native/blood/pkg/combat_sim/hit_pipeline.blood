@@ -4,6 +4,7 @@
 namespace sebbuild.combat_sim
 
 @repr(C)
+@derive(Eq)
 pub struct HitCoreInputC {
     pub b_min: [f64; 5]
     pub b_max: [f64; 5]

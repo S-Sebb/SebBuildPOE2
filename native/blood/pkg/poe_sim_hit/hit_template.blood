@@ -91,7 +91,7 @@ pub fn EnemyDefenseProfile.default_clear(level: i32) -> EnemyDefenseProfile {
     }
 }
 
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct AttackProcs {
     pub aftershock_chance: f64 = 0.0,
     pub strike_interval_s: f64 = 0.0,
@@ -437,6 +437,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
 
 // Flat POD template precomputing everything invariant across timeline ticks.
 // Deliberately NOT `@derive(Copy)` (>64 bytes).
+@derive(Eq)
 pub struct SkillHitTemplate {
     pub attack_procs: AttackProcs = AttackProcs {},
     // Skill metadata flags

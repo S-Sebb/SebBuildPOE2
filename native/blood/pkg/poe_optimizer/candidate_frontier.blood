@@ -158,7 +158,13 @@ fn benchmark_finalists(
         })
     } else {
         let serial = Vec.new<sebbuild.poe_types.SimResult>()
-        for i in shortlist.view_of() { serial.push(measure_finalist(world, spec, stage, unique[i], trials[i])) }
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: 128u64 }
+        for i in shortlist.view_of() {
+            let r = trials[i].clone()
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, unique[i], mut r)
+            sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, unique[i], mut r, mut memo)
+            serial.push(r)
+        }
         serial
     }
     let eligible = Vec.new<u64>()

@@ -4,7 +4,7 @@ namespace sebbuild.poe_gems
 // data/poe2db_1.0/supports_1.0.1.json (including version_history_100_plus)
 // and lineage_supports_1.0.json respectively. Conditional effects stay off
 // SupportEffect's unconditional multipliers.
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct LineageMechanics {
     pub flags: u64 = 0u64,
 }

@@ -1241,6 +1241,8 @@ fn run_tree_phase_with_deadline_and_req(
     deadline_ns: u64,
     extra_req_raw: Option<i32>,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let timeline_memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+    let jac_memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
     let gear = sebbuild.poe_sim.prepare_gear(world, in_st)
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
@@ -1384,7 +1386,7 @@ fn run_tree_phase_with_deadline_and_req(
                 || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
                 .Illegal
             } else {
-                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
+                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                 if !stage_budget_ok(world.economy, cand_rec, stage) {
                     .Illegal
                 } else if repairing {
@@ -1413,7 +1415,7 @@ fn run_tree_phase_with_deadline_and_req(
                     let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
                     jac_state = prepare_tree_trial(world, csr, spec, stage, prev_opt, b_cand)
-                    let br = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, jac_state, gear)
+                    let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, jac_state, gear, mut jac_memo)
                     evals = evals + 1u64
                     jac_base_res = clone_sim_result(br)
                     jac_base_raw = b_cand.shared_nodes.clone()
@@ -1424,7 +1426,7 @@ fn run_tree_phase_with_deadline_and_req(
                     .None => .Ok(eval_metrics_from_sim(jac_base_res)),
                     .Some(mapped_sid) => {
                         let injected = inject_stat_delta_on_state(jac_state, mapped_sid, dv)
-                        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, injected, gear)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, injected, gear, mut jac_memo)
                         evals = evals + 1u64
                         if (jac_base_res.legal && !r.legal)
                             || (mana_sustainable(jac_base_res) && !mana_sustainable(r)) {
@@ -1446,7 +1448,7 @@ fn run_tree_phase_with_deadline_and_req(
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
             let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
-            let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
+            let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
             evals = evals + 1u64
             if is_state_hygiene_valid(world, bundle, stage, cand_rec)
                 && stage_budget_ok(world.economy, cand_rec, stage)
@@ -1495,7 +1497,7 @@ fn run_tree_phase_with_deadline_and_req(
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                     .Illegal
                 } else {
-                    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
+                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                     if r.legal { .Ok(r.objective) } else { .Illegal }
                 }
             },
@@ -1507,7 +1509,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
                 cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
                 let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
-                let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
+                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                 evals = evals + 1u64
                 if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                     && is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -1558,7 +1560,7 @@ fn run_tree_phase_with_deadline_and_req(
                     if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                         .Illegal
                     } else {
-                        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
+                        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                         if r.legal && state_meets_chaos_res_floor(cand_rec, r, stage) {
                             .Ok(r.objective)
                         } else {
@@ -1574,7 +1576,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
                     cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
                     let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
-                    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand_rec, gear)
+                    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                     evals = evals + 1u64
                     if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                         && is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -1605,7 +1607,7 @@ fn run_tree_phase_with_deadline_and_req(
     if rep.repaired || fill.changed {
         let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
         let cand = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand_raw)
-        let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
+        let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand, gear, mut timeline_memo)
         evals = evals + 1u64
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
             && stage_budget_ok(world.economy, cand, stage)
@@ -1623,7 +1625,7 @@ fn run_tree_phase_with_deadline_and_req(
     let (pj_st, pj_chg) = prune_orphaned_jewels(rec_st)
     if rec_chg || pj_chg {
         cur_st = pj_st
-        cur_res = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cur_st, gear)
+        cur_res = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cur_st, gear, mut timeline_memo)
         evals = evals + 1u64
     }
 

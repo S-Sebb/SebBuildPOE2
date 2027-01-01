@@ -24,6 +24,7 @@ pub const FLAG_SHROUD_BLIND: i32 = 1i32
 pub const FLAG_SHROUD_HITS: i32 = 2i32
 
 @repr(C)
+@derive(Eq)
 pub struct AilmentConfigC {
     pub ailment_threshold: f64
     pub poise_threshold: f64

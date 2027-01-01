@@ -154,6 +154,7 @@ pub struct CritProbEvent {
 // ---------------------------------------------------------------------------
 // Herald configuration (all 5 PoE2 1.0 Heralds)
 // ---------------------------------------------------------------------------
+@derive(Eq)
 pub struct HeraldConfig {
     pub plague: sebbuild.poe_types.PlagueSpread = sebbuild.poe_types.PlagueSpread {},
     pub has_hoi: bool,
@@ -401,6 +402,7 @@ pub fn WarcryEntry.empty() -> WarcryEntry {
 // ---------------------------------------------------------------------------
 // Utility skill configuration & live state
 // ---------------------------------------------------------------------------
+@derive(Eq)
 pub struct UtilitySkillState {
     pub culmination_rate: [f64; 4] = [0.0; 4],
     pub combo_ailith: [bool; 4] = [false; 4],
@@ -1297,6 +1299,7 @@ pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
     s.rage_cost > 0.0 && rage >= s.rage_cost
 }
 
+@derive(Eq)
 pub struct TimelineConfig {
     pub replay: PackReplay = PackReplay {},
     pub primary_combo_slot: u64 = COMBO_MAIN,

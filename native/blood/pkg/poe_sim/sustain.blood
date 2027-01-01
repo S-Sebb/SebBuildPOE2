@@ -102,9 +102,10 @@ pub fn score_measured_layouts(
 priv fn first_sustain_failure(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
-    mut measured: LayoutScores,
+    mut measured: LayoutScores, mut memo: TimelineMemo,
 ) -> Option<str> {
     if stage.is_campaign() { return .None }
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let cases = sustain_cases(spec.build_id)
     // Each triplet varies only whether a kill may reset Shroud. An absent
     // transition cannot cause a first divergence. Track effective cooldown
@@ -115,7 +116,7 @@ priv fn first_sustain_failure(
         if c.replay.reset == .Never && (reset_mask & 2u8) == 0u8 { continue }
         let replay = c.replay
         replay.fail_fast = true
-        let result = evaluate_pack_replay(world, spec, stage, state, replay)
+        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
         reset_mask = tl.shroud_reset_mask
         measured.observe(c, tl)
@@ -129,7 +130,8 @@ pub fn final_sustain_ok(
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
 ) -> bool {
     let measured = LayoutScores {}
-    first_sustain_failure(world, spec, stage, state, mut measured) is .None
+    let memo = TimelineMemo {}
+    first_sustain_failure(world, spec, stage, state, mut measured, mut memo) is .None
 }
 
 pub fn enforce_final_sustain(
@@ -137,9 +139,19 @@ pub fn enforce_final_sustain(
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     mut sim: sebbuild.poe_types.SimResult,
 ) {
+    let memo = TimelineMemo {}
+    enforce_final_sustain_cached(world, spec, stage, state, mut sim, mut memo)
+}
+
+pub fn enforce_final_sustain_cached(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+    mut memo: TimelineMemo,
+) {
     if !sim.legal || stage.is_campaign() { return }
     let measured = LayoutScores {}
-    if first_sustain_failure(world, spec, stage, state, mut measured) is .Some(reason) {
+    if first_sustain_failure(world, spec, stage, state, mut measured, mut memo) is .Some(reason) {
         sim.legality_errors.push(reason)
         sim.legal = false
         sim.objective = 0.0

@@ -11,7 +11,7 @@ pub const LEDGER_EV_ADD_ON_HIT_INSTANT: i32 = 5i32
 pub const LEDGER_EV_NON_HIT_LEECH: i32 = 6i32
 
 @repr(C)
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct RecoveryFlask {
     pub missing_fraction: f64 = 0.3333333333333333
     pub check_interval: f64 = 0.0
@@ -27,6 +27,7 @@ pub struct RecoveryFlask {
 }
 
 @repr(C)
+@derive(Eq)
 pub struct LedgerConfigC {
     pub flask: RecoveryFlask = RecoveryFlask {}
     pub pool_max: f64

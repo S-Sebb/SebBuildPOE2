@@ -4,6 +4,7 @@
 namespace sebbuild.combat_sim
 
 @repr(C)
+@derive(Eq)
 pub struct CombatSessionConfigC {
     pub ail_cfg: AilmentConfigC
     pub mana_cfg: LedgerConfigC

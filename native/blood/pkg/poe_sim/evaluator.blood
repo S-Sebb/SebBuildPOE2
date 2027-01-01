@@ -1687,7 +1687,7 @@ pub fn hydrate_state_for_eval(world: WorldContext, state: sebbuild.poe_types.Bui
     hydrated
 }
 
-priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, Vec<str>) {
+fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.poe_types.BuildState) -> (sebbuild.poe_types.BuildState, Vec<str>) {
     let (items, errors) = hydrate_items(world, state.items.view_of())
     (with_hydrated_items(state, move items), errors)
 }
@@ -1843,8 +1843,17 @@ pub fn evaluate_gear_trial(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     trial: sebbuild.poe_types.BuildState, gear: PreparedGear,
 ) -> sebbuild.poe_types.SimResult {
+    let memo = TimelineMemo {}
+    evaluate_gear_trial_cached(world, spec, stage, trial, gear, mut memo)
+}
+
+pub fn evaluate_gear_trial_cached(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    trial: sebbuild.poe_types.BuildState, gear: PreparedGear,
+    mut memo: TimelineMemo,
+) -> sebbuild.poe_types.SimResult {
     let (state, errors) = hydrate_gear_trial(world, trial, gear)
-    evaluate_hydrated(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None)
+    evaluate_hydrated_cached(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
 }
 
 // Attribute planning and full simulation share the same item identity check,
@@ -5608,6 +5617,7 @@ priv fn scan_timeline_run_flags(
     rf1
 }
 
+@derive(Eq)
 pub struct StepCtx {
     pub combo_slot: u64 = 0u64,
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
@@ -7046,7 +7056,43 @@ priv fn resolve_infernal_cry_supports(
     sups
 }
 
+// Only the simulator call is memoized. Compare every field consumed by
+// the driver and callback. Costs, legality and report conversion still run
+// for every candidate. Storage is local to a single serial search.
+struct TimelineEntry {
+    cfg: sebbuild.poe_sim_timeline.TimelineConfig,
+    ctx: StepCtx,
+    report: sebbuild.poe_sim_timeline.TimelineReport,
+}
+
+pub struct TimelineMemo {
+    pub capacity: u64 = 0u64,
+    entries: Vec<TimelineEntry> = [],
+    cursor: u64 = 0u64,
+}
+
+priv fn run_timeline_cached(
+    cfg: sebbuild.poe_sim_timeline.TimelineConfig, ctx: StepCtx, mut memo: TimelineMemo,
+) -> sebbuild.poe_sim_timeline.TimelineReport {
+    for e in memo.entries.view_of() {
+        if e.cfg.replay == cfg.replay && e.cfg.scenario == cfg.scenario && e.ctx == ctx && e.cfg == cfg {
+            return e.report.clone()
+        }
+    }
+    let rep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(cfg, ctx, eval_step_with_ctx)
+    if memo.capacity > 0u64 {
+        let entry = TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: rep.clone() }
+        if memo.entries.len() < memo.capacity { memo.entries.push(entry) }
+        else {
+            memo.entries[memo.cursor] = entry
+            memo.cursor = (memo.cursor + 1u64) % memo.capacity
+        }
+    }
+    rep
+}
+
 priv fn run_template_timeline_impl(
+    mut memo: TimelineMemo,
     scenario: sebbuild.poe_sim_timeline.ScenarioKind,
     dur_s: f64,
     mob_hp: f64,
@@ -7843,11 +7889,7 @@ priv fn run_template_timeline_impl(
         shock_mag_crit_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC),
     }
 
-    let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
-        tl_cfg,
-        ctx,
-        eval_step_with_ctx,
-    )
+    let trep = run_timeline_cached(tl_cfg, ctx, mut memo)
     let m_max: f64 = std.f64.max(1.0, sess_cfg.mana_cfg.pool_max)
     let l_max: f64 = std.f64.max(1.0, sess_cfg.life_cfg.pool_max)
     let eff_dur: f64 = std.f64.max(1e-6, trep.dur_s)
@@ -7905,7 +7947,8 @@ pub fn run_template_timeline(
 ) -> (sebbuild.poe_types.TimelineReport, u64) {
     let fb_spec = fallback_skill_spec(eq_skill.name, tpl.is_spell && !tpl.is_attack)
     let empty_sups: [sebbuild.poe_types.SupportEffect; 0] = []
-    let (rep, mask, _, _, _, _) = run_template_timeline_impl(
+    let memo = TimelineMemo {}
+    let (rep, mask, _, _, _, _) = run_template_timeline_impl(mut memo,
         scenario, dur_s, mob_hp, pack_hp, boss_hp, ws_stats, enemy, tpl,
         fb_spec, eq_skill, sup_meta, rflags, "", "", false,
         false, false, empty_sups, SupportFoldMeta.empty(), empty_sups, SupportFoldMeta.empty(), empty_sups,
@@ -12212,6 +12255,16 @@ priv fn evaluate_hydrated(
     state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
 ) -> sebbuild.poe_types.SimResult {
+    let memo = TimelineMemo {}
+    evaluate_hydrated_cached(world, spec, stage, state, hydrate_errors, replay, measured, mut memo)
+}
+
+fn evaluate_hydrated_cached(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
+    replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
+    mut memo: TimelineMemo,
+) -> sebbuild.poe_types.SimResult {
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
     let jewel_eval_ws1 = collect_jewel_eval(world, state, 1u8)
     let jewel_eval_ws2 = collect_jewel_eval(world, state, 2u8)
@@ -12471,7 +12524,7 @@ priv fn evaluate_hydrated(
             }
             let b_is_strike: bool = is_skill_strike(world, b_spec)
             let b_is_slam: bool = is_skill_slam(world, b_spec)
-            let (rep, m, sc_b, db_b, drb_b, mr_b) = run_template_timeline_impl(
+            let (rep, m, sc_b, db_b, drb_b, mr_b) = run_template_timeline_impl(mut memo,
                 .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_b_sk, boss_enemy, b_tpl, b_spec, eq_b, b_meta, b_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta, b_ic_sups.view_of(),
@@ -12564,7 +12617,7 @@ priv fn evaluate_hydrated(
             }
             let c_is_strike: bool = is_skill_strike(world, c_spec)
             let c_is_slam: bool = is_skill_slam(world, c_spec)
-            let (rep_c, m_c, sc_c, db_c, drb_c, mr_c) = run_template_timeline_impl(
+            let (rep_c, m_c, sc_c, db_c, drb_c, mr_c) = run_template_timeline_impl(mut memo,
                 .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
@@ -12578,7 +12631,7 @@ priv fn evaluate_hydrated(
                 for layout in [sebbuild.poe_sim_timeline.PackLayout.Standard, .Spread] {
                     let probe = c_tl_flags.clone()
                     probe.replay.layout = layout
-                    let (sample, sample_mask, _, _, _, _) = run_template_timeline_impl(
+                    let (sample, sample_mask, _, _, _, _) = run_template_timeline_impl(mut memo,
                         .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, probe,
                         state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                         c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
@@ -12636,7 +12689,7 @@ priv fn evaluate_hydrated(
             } else {
                 Vec.new<sebbuild.poe_types.SupportEffect>()
             }
-            let (rep_e, m_e, sc_e, db_e, drb_e, mr_e) = run_template_timeline_impl(
+            let (rep_e, m_e, sc_e, db_e, drb_e, mr_e) = run_template_timeline_impl(mut memo,
                 .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, ws_c_sk, exp_enemy, e_tpl, c_spec, eq_c, c_meta, e_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, e_ic_sups.view_of(),

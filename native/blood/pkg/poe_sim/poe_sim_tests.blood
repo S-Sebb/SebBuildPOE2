@@ -2512,7 +2512,8 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     ws_fragile.res[1u64] = 0.0
     let eq_is = st_oro.skills[0u64]
     let tpl_is = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_fragile, is_spec, eq_is, [], en0, opts_oro)
-    let (rep_is, _, _, _, _, _) = run_template_timeline_impl(
+    let memo = TimelineMemo {}
+    let (rep_is, _, _, _, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 6.0, 500.0, 1500.0, 50000.0, ws_fragile, en0, tpl_is, is_spec, eq_is,
         SupportFoldMeta.empty(), rf_oro, "", "", false, true, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -2528,7 +2529,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let oa_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
         ws_base, oa_spec, eq_oa, oa_sups.view_of(), en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
-    let (_, _, sc_up_oa, _, _, _) = run_template_timeline_impl(
+    let (_, _, sc_up_oa, _, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 8.0, 500.0, 1500.0, 50000.0, ws_base, en0, oa_tpl, oa_spec, eq_oa,
         oa_meta, TimelineRunFlags {}, "", "", false, false, true,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -3571,7 +3572,8 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
         enabled: true, weapon_sets_mask: 1u8, role: "banner",
     }
     let rf_db = TimelineRunFlags { has_dread_banner: true, drb_glory_req: 100.0 }
-    let (_, _, _, _, drb_up_zero, _) = run_template_timeline_impl(
+    let memo = TimelineMemo {}
+    let (_, _, _, _, drb_up_zero, _) = run_template_timeline_impl(mut memo,
         .Boss, 4.0, 500.0, 1500.0, 500000.0, ws_cs, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(),
         cs_tpl, cs_spec, eq_db, SupportFoldMeta.empty(), rf_db, "", "", false, false, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -6166,7 +6168,8 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     let r3_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
         ws0, r3_spec, eq_r3, r3_sups.view_of(), en_zero, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
-    let (_, _, _, _, _, r3_max_rage) = run_template_timeline_impl(
+    let memo = TimelineMemo {}
+    let (_, _, _, _, _, r3_max_rage) = run_template_timeline_impl(mut memo,
         .Boss, 4.0, 1000.0, 1000.0, 1e8, ws0, en_zero, r3_tpl, r3_spec, eq_r3, r3_meta, TimelineRunFlags {},
         "", "", false, true, false, [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
     )
@@ -8090,13 +8093,17 @@ test "Link batches preserve equipment errors and match isolated evaluations in b
         bare.support_ids = []
         let variants = [state.skills[host].clone(), bare]
         let gear = prepare_gear(world, state)
+        let memo = TimelineMemo { capacity: 6u64 }
+        let original = evaluate_gear_trial_cached(world, spec, stage, state, gear, mut memo)
+        let again = evaluate_gear_trial_cached(world, spec, stage, state, gear, mut memo)
+        assert original.objective == again.objective && original.boss_dps == again.boss_dps
         let changed = state.clone()
         changed.skills[host] = variants[1u64].clone()
         for n in 0u64..4u64 {
             if n == 1u64 { changed.items.push(state.items[0u64].clone()) }
             if n == 2u64 { changed.items[0u64].ilvl = -1i32 }
             if n == 3u64 { changed.items.clear() }
-            let probe = evaluate_gear_trial(world, spec, stage, changed, gear)
+            let probe = evaluate_gear_trial_cached(world, spec, stage, changed, gear, mut memo)
             let isolated = evaluate_build_state(world, spec, stage, changed)
             assert probe.legality_errors == isolated.legality_errors && probe.legal == isolated.legal
             assert probe.objective == isolated.objective && probe.boss_dps == isolated.boss_dps
