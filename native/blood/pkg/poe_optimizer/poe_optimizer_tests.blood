@@ -5761,7 +5761,8 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             if i == 9u64 {
                 assert sim.legality_errors.len() == 3u64
                 assert sim.legality_errors[0u64].contains("Clear primary skill Eviscerate has no Frenzy Charge generator")
-                assert sim.legality_errors[1u64].contains("Expedition timeline has 5 OOM events")
+                assert sim.legality_errors[1u64] == "Expedition timeline has 14 OOM events"
+                assert sim.exp_timeline.oom_events == 14i32
             } else {
                 assert sim.legality_errors.len() == 2u64
                 assert sim.legality_errors[0u64].contains("exceeds late budget cap 25.0 Div")
