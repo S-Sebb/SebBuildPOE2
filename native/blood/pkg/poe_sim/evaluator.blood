@@ -4452,6 +4452,15 @@ priv fn has_allocated_node_for_ws(state: sebbuild.poe_types.BuildState, ws: u8, 
     false
 }
 
+// Keywords.txt:2568-2580. Resolve conversions on the generating weapon set.
+priv fn has_resonance_on_ws(state: sebbuild.poe_types.BuildState, ws: u8) -> bool {
+    if has_allocated_node_for_ws(state, ws, 25520i32) { return true }
+    for jewel in state.jewels.view_of() {
+        if jewel.kind == .FleshCrucible && jewel.keystone_name == "Resonance" { return true }
+    }
+    false
+}
+
 priv fn has_notable_for_ws(
     state: sebbuild.poe_types.BuildState,
     ws: u8,
@@ -4621,9 +4630,7 @@ priv fn scan_timeline_run_flags_for_ws(
         has_lucky_phys_hits: has_allocated_node_for_ws(state, ws, 13437i32),
         // Keywords.txt:2568-2580. Resonance routes Power to Endurance,
         // so this source cannot activate the Power crit modifier there.
-        power_to_endurance: has_allocated_node_for_ws(state, ws, 25520i32) || (for jewel in state.jewels.view_of() {
-            if jewel.kind == .FleshCrucible && jewel.keystone_name == "Resonance" { break true }
-        } else { false }),
+        power_to_endurance: has_resonance_on_ws(state, ws),
         max_frenzy_charges: std.num.max(0i32, max_fc_raw),
         gemling_alt_quality: has_allocated_node_for_ws(state, ws, 14429i32),
         has_crashing_wave: has_notable_for_ws(state, ws, 34168i32, "crashing wave"),
@@ -5181,10 +5188,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_keeps_parried = mh_greentusk
             // Engage.txt:688 (Ferocity), Keywords.txt:2568-2580 (Resonance).
             let eng_ws = if is_ws3_engage_swap { 3u8 } else { ws }
-            rf.engage_blocks_frenzy = use_supports.frenzy_more_speed > 0.0 || has_allocated_node_for_ws(state, eng_ws, 25520i32)
-                || (for jewel in state.jewels.view_of() {
-                    if jewel.kind == .FleshCrucible && jewel.keystone_name == "Resonance" { break true }
-                } else { false })
+            rf.engage_blocks_frenzy = use_supports.frenzy_more_speed > 0.0 || has_resonance_on_ws(state, eng_ws)
             rf.engage_dual_wield = mh_present && oh_present
             rf.engage_eff_gem_lv = eff_lv
             rf.engage_mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 10.0, 69.0)
@@ -8109,7 +8113,7 @@ priv fn build_engage_own_metrics(
     eng_flags: TreeExtraFlags,
     eng_prim_hit: sebbuild.poe_uniques.HitModAccum,
     prism_bonuses: std.Map<str, i32>,
-) -> (f64, f64, f64, f64, f64, f64) {
+) -> (f64, f64, f64, f64, f64, f64, i32) {
     let eng_eq = eng_eq_in.clone()
     let p_lv: i32 = prism_bonus_for_skill(prism_bonuses, eng_eq.name)
     if p_lv != 0i32 {
@@ -8155,6 +8159,7 @@ priv fn build_engage_own_metrics(
         std.f64.max(0.0, hb.mana_cost),
         std.f64.max(0.0, hb.life_cost),
         hb.hit_chance,
+        eng_tpl.effective_gem_lv,
     )
 }
 
@@ -8176,11 +8181,12 @@ priv fn populate_engage_ws3_override(
     match find_enabled_engage_on_ws(state, ws) {
         .Some((eng_eq, eng_ws)) => {
             if eng_ws == 3u8 {
-                let (d, t_s, stun_b, m, l, chance) = build_engage_own_metrics(
+                let (d, t_s, stun_b, m, l, chance, level) = build_engage_own_metrics(
                     world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prim_hit, ws3_prism_bonuses,
                 )
                 rf.engage_dual_wield = ws3_stats.is_dual_wield
                 rf.engage_hit_chance = chance
+                rf.engage_eff_gem_lv = level
                 rf.engage_own_avg_hit = d
                 rf.engage_own_atk_time_s = t_s
                 rf.engage_own_stun_buildup = stun_b
@@ -8238,11 +8244,12 @@ priv fn populate_utility_own_hits(
         match find_enabled_engage_on_ws(state, ws) {
             .Some((eng_eq, eng_ws)) => {
                 if eng_ws == ws {
-                    let (d, t_s, stun_b, m, l, chance) = build_engage_own_metrics(
+                    let (d, t_s, stun_b, m, l, chance, level) = build_engage_own_metrics(
                         world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     )
                     rf.engage_dual_wield = ws_stats.is_dual_wield
                     rf.engage_hit_chance = chance
+                    rf.engage_eff_gem_lv = level
                     rf.engage_own_avg_hit = d
                     rf.engage_own_atk_time_s = t_s
                     rf.engage_own_stun_buildup = stun_b
