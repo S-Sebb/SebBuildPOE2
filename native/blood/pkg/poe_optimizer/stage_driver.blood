@@ -5815,6 +5815,15 @@ pub fn fill_unspent_frontier_passives_with_eval(
     (cur_st, cur_res, any_changed)
 }
 
+priv fn campaign_refill_path_ok(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    if !finalist_tree_ok(bundle, stage, st) { return false }
+    let report = sebbuild.poe_validators.audit_attribute_node_hygiene(bundle.csr, build_tree_split_state(bundle, st).shared)
+    report.dead_end_attrs.is_empty() && report.redundant_attrs.is_empty()
+}
+
 fn run_final_passive_refill(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -5877,6 +5886,12 @@ fn run_final_passive_refill(
         }
     }
 
+    // A locked campaign tree may have room to reach a useful small
+    // passive through travel, but not its notable. Preserve connectivity,
+    // reject redundant travel and dead ends, and score that path too.
+    let locked_shared = stage.is_campaign() && stage.max_respec_from_prev == .Some(0i32)
+        && cur_st.ws1_nodes.is_empty() && cur_st.ws2_nodes.is_empty() && cur_st.ws3_nodes.is_empty()
+        && cur_st.disconnected_nodes.is_empty() && is_state_hygiene_valid(world, bundle, stage, cur_st)
     // Per-node iterative fallback: if bulk fill fell short (e.g. one candidate node violated
     // respec/legality/EHP/res), try EVERY legal connected frontier node individually so we
     // never stop early with unspent passive points.
@@ -5895,7 +5910,8 @@ fn run_final_passive_refill(
                 if respec_exceeded_with_csr(prev_opt, stage, cand, csr) {
                     return .None
                 }
-                if !is_state_hygiene_valid(world, bundle, stage, cand) {
+                if !is_state_hygiene_valid(world, bundle, stage, cand)
+                    && !(locked_shared && campaign_refill_path_ok(bundle, stage, cand)) {
                     return .None
                 }
                 if !stage_budget_ok(world.economy, cand, stage) {
@@ -5937,7 +5953,8 @@ fn run_final_passive_refill(
                     reconcile_travel_attrs(cand_raw)
                 }
                 if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { return .None }
-                if !is_state_hygiene_valid(world, bundle, stage, cand) { return .None }
+                if !is_state_hygiene_valid(world, bundle, stage, cand)
+                    && !(locked_shared && campaign_refill_path_ok(bundle, stage, cand)) { return .None }
                 if !stage_budget_ok(world.economy, cand, stage) { return .None }
                 let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)
                 evals = evals + 1u64
