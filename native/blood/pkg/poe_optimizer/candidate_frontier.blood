@@ -592,6 +592,40 @@ fn measured_progress(
     trial.objective + 1e-7 >= base.objective
 }
 
+// The quick score replays one target at a time, so it never sees Splash Damage. Offer
+// the notables that grant it straight to the pack replays, which do.
+fn append_splash_anoints(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    st: sebbuild.poe_types.BuildState, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    if st.stage_num <= 6i32 { return }
+    let strike = world.gems.skill_types.lookup("strike") ?? 255u8
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, st.primary_clear_skill) else { return }
+    if !world.gems.skills[id.to_u64()].skill_types.has(strike) { return }
+    let .Some(am) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Amulet) else { return }
+    for ln in am.unique_lines.view_of() {
+        if sebbuild.poe_types.norm_key(ln).contains("cannot be anointed") { return }
+    }
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    for nid in world.jewel_geom.mask_to_raw_ids(world.jewel_geom.anointable_notable_mask) {
+        if nid == am.anoint_node || st.shared_nodes.contains(nid) || st.ws1_nodes.contains(nid) || st.ws2_nodes.contains(nid) { continue }
+        let .Some(idx) = bundle.raw_id_to_idx.lookup(nid) else { continue }
+        let i = idx.to_u64()
+        let splash = for k in bundle.csr.stat_off[i].to_u64()..bundle.csr.stat_off[i + 1u64].to_u64() {
+            if bundle.csr.stat_ids[k] == sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH { break true }
+        } else { false }
+        if !splash { continue }
+        let t = st.clone()
+        for it in 0u64..t.items.len() {
+            if t.items[it].slot == .Amulet {
+                t.items[it].anoint_node = nid
+                t.items[it].anoint_name = bundle.csr.names[i].clone()
+            }
+        }
+        out.push(t)
+    }
+}
+
 // Keep whole, sustainable alternatives for the next stage in this generation.
 // Each distinct equipment family gets one representative before any family
 // gets another. Scores and certificates never cross the stage boundary.

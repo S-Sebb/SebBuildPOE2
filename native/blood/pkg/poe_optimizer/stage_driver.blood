@@ -15450,6 +15450,7 @@ priv fn optimize_stage_from_seed(
     if leader < pool.states.len() {
         let choices = Vec.new<sebbuild.poe_types.BuildState>()
         total_evals += fit_ehp_sockets(world, spec, stage, pool.states[leader], pool.measured[leader], mut choices)
+        append_splash_anoints(world, spec, pool.states[leader], mut choices)
         for trial in choices {
             let key = sebbuild.poe_opt_io.serialize_build_state_json(trial)
             if pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
