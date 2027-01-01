@@ -7893,12 +7893,16 @@ test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
         st.primary_boss_skill = "Eviscerate"
         st.skills = []
         for skill in ma.results.stages[9u64].state.skills.view_of() {
-            if skill.name == "Worldcutter" || skill.name == "Cyclone" { continue }
+            if skill.name != "Eviscerate" && skill.name != "Engage" { continue }
             let eq = skill.clone()
+            if eq.name == "Engage" {
+                eq.gem_lv = 16i32
+                eq.supports = []
+            }
             if eq.name == "Eviscerate" {
                 eq.weapon_sets_mask = 3u8
                 eq.role = "both"
-                eq.supports = ["Heightened Charges", "Brutality II", "Mana Leech", "Close Combat II", "Heft"]
+                eq.supports = ["Heightened Charges", "Mana Leech", "Efficiency II"]
             }
             st.skills.push(eq)
         }
