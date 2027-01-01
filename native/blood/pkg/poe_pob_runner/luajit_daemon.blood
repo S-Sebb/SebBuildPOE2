@@ -35,10 +35,10 @@ pub fn lua_core_script() -> str {
     b.push_str("    if not cok then error(\"Failed to close \" .. tostring(path) .. \": \" .. tostring(cerr)) end\nend\n\n")
     b.push_str("local function isFinitePositive(v)\n")
     b.push_str("    return type(v) == \"number\" and v == v and v ~= math.huge and v ~= -math.huge and v > 0\nend\n\n")
-    b.push_str("local function isPermittedDefaultOverride(k, v)\n")
+    b.push_str("local function isPermittedDefaultOverride(k, v, penalty)\n")
     b.push_str("    if k == \"EHPUnluckyWorstOf\" and v == 1 then return true end\n")
     b.push_str("    if k == \"enemyIsBoss\" and v == \"Pinnacle\" then return true end\n")
-    b.push_str("    if k == \"resistancePenalty\" and v == -60 then return true end\n")
+    b.push_str("    if k == \"resistancePenalty\" and v == penalty then return true end\n")
     b.push_str("    if k == \"enemyDamageType\" and v == \"Average\" then return true end\n")
     b.push_str("    if k == \"presetBossSkills\" and v == \"None\" then return true end\n")
     b.push_str("    return false\nend\n\n")
@@ -101,15 +101,24 @@ pub fn lua_core_script() -> str {
     b.push_str("        build.characterLevel = stageLv\n        build.characterLevelAutoMode = false\n")
     b.push_str("        if build.controls and build.controls.characterLevel then build.controls.characterLevel:SetText(tostring(stageLv)) end\n")
     b.push_str("        build.mainSocketGroup = expectedMainGroup\n")
+    b.push_str("        local penalty = tonumber(st.resistancePenalty) or -60\n")
     b.push_str("        local cfgInput = build.configTab.input or {}\n")
     b.push_str("        local allowedQuestSet = {}\n")
     b.push_str("        if type(st.questInputs) == \"table\" then for _, qname in ipairs(st.questInputs) do allowedQuestSet[qname] = true end end\n")
     b.push_str("        for k, v in pairs(cfgInput) do\n")
-    b.push_str("            if v ~= baselineConfigInputs[k] and not allowedQuestSet[k] and not isPermittedDefaultOverride(k, v) then\n")
+    b.push_str("            if v ~= baselineConfigInputs[k] and not allowedQuestSet[k] and not isPermittedDefaultOverride(k, v, penalty) then\n")
     b.push_str("                failValidation(tier .. \": non-default PoB2 config input \" .. tostring(k))\n")
     b.push_str("            end\n        end\n")
-    b.push_str("        if cfgInput.enemyIsBoss ~= \"Pinnacle\" or cfgInput.resistancePenalty ~= -60 then failValidation(tier .. \": invalid boss/resistance config\") end\n")
+    b.push_str("        if cfgInput.enemyIsBoss ~= \"Pinnacle\" or cfgInput.resistancePenalty ~= penalty then failValidation(tier .. \": invalid boss/resistance config\") end\n")
     b.push_str("        build.configTab:BuildModList()\n        build.buildFlag = true\n        runCallback(\"OnFrame\")\n")
+    // CalcSetup.lua:2032-33 resolves free grants during the first calculation.
+    // Refresh the same assignments as SkillsTab.lua:1265 before reading the
+    // sidebar rebuilt by Build.lua:1402-08. Never suppress individual warnings.
+    b.push_str("        build.skillsTab:UpdateGlobalGemCountAssignments()\n")
+    b.push_str("        local revision = build.outputRevision\n")
+    b.push_str("        build.buildFlag = true\n        runCallback(\"OnFrame\")\n")
+    b.push_str("        local warnings = build.controls.warnings and build.controls.warnings.lines\n")
+    b.push_str("        if build.outputRevision <= revision or type(warnings) ~= \"table\" then failValidation(tier .. \": missing PoB warning list\") end\n")
     b.push_str("        local env = build.calcsTab and build.calcsTab.mainEnv\n")
     b.push_str("        local out = build.calcsTab and build.calcsTab.mainOutput\n")
     b.push_str("        if not env or not out then failValidation(tier .. \": missing mainEnv/mainOutput\") end\n")
@@ -119,6 +128,7 @@ pub fn lua_core_script() -> str {
     b.push_str("        local expectedWs = tonumber(plan.expectedWeaponSet)\n")
     b.push_str("        if expectedWs and resolvedWs ~= expectedWs then failValidation(tier .. \": weaponSet mismatch\") end\n")
     b.push_str("        results[tier] = {\n")
+    b.push_str("            warningText = table.concat(warnings, \"\\n\"),\n")
     b.push_str("            specIndex = specIdx,\n")
     b.push_str("            totalEHPExact = string.format(\"%.17g\", totalEHP), level = build.characterLevel,\n")
     b.push_str("            mainSocketGroup = env.mainSocketGroup, weaponSet = resolvedWs,\n")
@@ -221,6 +231,7 @@ pub struct StageMetrics {
     pub es: f64,
     pub stage_num: i32 = 0i32,
     pub spec_index: i32 = 0i32,
+    pub warning_text: str = "",
 }
 
 pub struct DaemonManifestItem {
@@ -725,6 +736,8 @@ pub fn encode_plan_json(plan: PackPlan, expected_weapon_set: Option<i32>) -> str
         w.field_i64("skillSetId", st.skill_set_id.to_i64())
         w.field_i64("configSetId", st.config_set_id.to_i64())
         w.field_i64("level", st.level.to_i64())
+        let penalty = if st.tier.starts_with("act") { expected_resistance_penalty(extract_act_from_title(st.title)) } else { -60.0 }
+        w.field_i64("resistancePenalty", penalty.to_i64())
         w.key("questInputs")
         w.begin_array()
         for q in 0u64..st.quest_inputs.len() {
@@ -838,7 +851,13 @@ priv fn decode_stages_object(
             .None => st.spec_index,
         }
         let resolved_stage_num = if st.stage_num > 0i32 { st.stage_num } else { resolved_spec_index }
+        let warnings = match entry.get_view("warningText") {
+            .Some(v) => v.as_str() ?? fail pob_dependency_error("Invalid warning list for '${st.tier}'"),
+            .None if plan.verify_warnings => fail pob_dependency_error("Missing warning list for '${st.tier}'"),
+            .None => "",
+        }
         out.push(StageMetrics {
+            warning_text: warnings,
             tier: st.tier.clone(),
             total_ehp: ehp_val,
             weapon_set: resolved_ws,

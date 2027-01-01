@@ -7753,6 +7753,11 @@ fn validate_pob_stage_metrics(
     mut errs: Vec<str>,
 ) {
     let before = errs.len()
+    if !m.warning_text.is_empty() {
+        for warning in m.warning_text.split("\n") {
+            errs.push("WS${ws_num} Stage ${stage_num} ${m.tier}: PoB warning: ${warning}")
+        }
+    }
     if check_pob_attr_requirements(
         ws_num, m.tier,
         m.str_val, m.dex_val, m.int_val,
@@ -8041,12 +8046,12 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     }
 
     let plan1_res: Result<sebbuild.poe_pob_runner.PackPlan, str> = try {
-        .Ok(sebbuild.poe_pob_runner.parse_and_validate_xml(xml_ws1, allow_partial, true)?)
+        .Ok(sebbuild.poe_pob_runner.parse_export_plan(xml_ws1, allow_partial)?)
     } catch {
         e => .Err(e.message),
     }
     let plan2_res: Result<sebbuild.poe_pob_runner.PackPlan, str> = try {
-        .Ok(sebbuild.poe_pob_runner.parse_and_validate_xml(xml_ws2, allow_partial, true)?)
+        .Ok(sebbuild.poe_pob_runner.parse_export_plan(xml_ws2, allow_partial)?)
     } catch {
         e => .Err(e.message),
     }

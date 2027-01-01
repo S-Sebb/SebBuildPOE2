@@ -54,6 +54,7 @@ pub struct PackPlan {
     pub config_set_count: i32,
     pub expected_stage_count: i32,
     pub stages: Vec<StagePlan>,
+    pub verify_warnings: bool = false,
 }
 
 priv struct QuestWhitelistEntry {
@@ -220,6 +221,7 @@ priv fn sort_strs(xs: Vec<str>) -> Vec<str> {
 pub fn meets_ehp_floor(tier: str, total_ehp: f64) -> bool fails { PobError } {
     let t = ascii_lower(tier.trim())
     let floor_val: f64 = match t {
+        "act1" | "act2" | "act3" | "act4" | "act5" | "act6" => 0.0,
         "early" => EARLY_EHP_FLOOR,
         "mid" => MID_EHP_FLOOR,
         "late" => LATE_EHP_FLOOR,
@@ -1205,6 +1207,17 @@ pub fn parse_and_validate_xml(
     allow_partial_pack: bool,
     include_early_mid: bool,
 ) -> PackPlan fails { PobError } {
+    parse_stage_plan(xml_text, allow_partial_pack, include_early_mid, false)?
+}
+
+// Export verification covers every loadout, including campaign-only partial packs.
+pub fn parse_export_plan(xml_text: str, allow_partial_pack: bool) -> PackPlan fails { PobError } {
+    parse_stage_plan(xml_text, allow_partial_pack, true, true)?
+}
+
+priv fn parse_stage_plan(
+    xml_text: str, allow_partial_pack: bool, include_early_mid: bool, verify_all: bool,
+) -> PackPlan fails { PobError } {
     if xml_text.trim().len() == 0u64 {
         fail pob_validation_error("PoB2 XML text must be a non-empty string")
     }
@@ -1425,6 +1438,12 @@ pub fn parse_and_validate_xml(
             if hits.len() > 1u64 {
                 fail pob_validation_error("Partial pack stage title '${t_raw}' ambiguously matches multiple tiers")
             }
+            if verify_all && hits.len() == 0u64 {
+                let .Some(act) = extract_act_from_title(t_raw) else {
+                    fail pob_validation_error("Unknown export stage '${t_raw}'")
+                }
+                target_stages.push(TargetStage { tier: "act${act}", stage_idx: (i + 1u64).to_i32() })
+            }
             if hits.len() == 1u64 {
                 let tn = hits[0].clone()
                 if tn == "early" {
@@ -1444,6 +1463,11 @@ pub fn parse_and_validate_xml(
             }
         }
     } else {
+        if verify_all {
+            for act in 1i32..7i32 {
+                target_stages.push(TargetStage { tier: "act${act}", stage_idx: act })
+            }
+        }
         if include_early_mid {
             target_stages.push(TargetStage { tier: "early", stage_idx: 7i32 })
             target_stages.push(TargetStage { tier: "mid", stage_idx: 8i32 })
@@ -1576,6 +1600,13 @@ pub fn parse_and_validate_xml(
         let sset_el = skill_sets[sidx - 1u64]
 
         let spec_title = (elem_get_attr(spec_el, "title") ?? "").trim()
+        if verify_all && ts.tier.starts_with("act") {
+            let act = extract_act_from_title(spec_title) ?? 0i32
+            if ts.tier != "act${act}" { fail pob_validation_error("Invalid campaign title '${spec_title}'") }
+            for prev in stages {
+                if prev.tier == ts.tier { fail pob_validation_error("Duplicate campaign tier '${ts.tier}'") }
+            }
+        }
         let iset_title = (elem_get_attr(iset_el, "title") ?? "").trim()
         let sset_title = (elem_get_attr(sset_el, "title") ?? "").trim()
         if spec_title.len() == 0u64 {
@@ -1620,5 +1651,6 @@ pub fn parse_and_validate_xml(
         config_set_count: config_set_count,
         expected_stage_count: stage_count,
         stages: stages,
+        verify_warnings: verify_all,
     }
 }
