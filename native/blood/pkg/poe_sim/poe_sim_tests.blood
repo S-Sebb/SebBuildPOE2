@@ -146,6 +146,10 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 for e in sim.legality_errors.view_of() {
                     assert e.contains("cumulative support gem attribute requirement") && e.contains("Int 19 < 20")
                 }
+            } else if stg.stage_num == 2i32 {
+                // Frozen amulet predates the DropLevel 25 correction at poe2db.tw/us/Stellar_Amulet.
+                assert !ok && sim.legality_errors.len() == 1u64
+                assert sim.legality_errors[0u64].contains("Stellar Amulet ilvl 24 below base/affix minimum 25")
             } else if (stg.stage_num == 3i32 || stg.stage_num == 4i32 || stg.stage_num == 6i32) && !ok {
                 // Frozen legacy MA_S3/MA_S4/MA_S6 snapshots equip 2 charms on an unresolved Forking Belt
                 // (`Has (1-3) Charm Slots` defaults conservatively to 1) and have no other errors.
@@ -206,6 +210,35 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             assert std.f64.abs(r.clear_dps - seq_ref.clear_dps) < 1e-6
             assert std.f64.abs(r.sim_ehp_min - seq_ref.sim_ehp_min) < 1e-6
             assert std.f64.abs(r.objective - seq_ref.objective) < 1e-6
+        }
+    }
+}
+
+test "hydration retains source boots ilvl and rejects levels outside affix and stage bounds" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let spec = make_build_spec(ch)
+        let stage = ch.stage_specs[8u64]
+        let st = ch.results.stages[8u64].state.clone()
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Boots, rarity: .Rare, name: "Test Boots", base_name: "Bladed Shoes", ilvl: 82i32,
+            affixes: [sebbuild.poe_types.ValidatedAffix {
+                table: "Boots_dex_int", mod_name: "of the Lightning", is_prefix: false,
+                level: 71i32, families: ["LightningResistance"], values: [38.0], text: "+38% to Lightning Resistance",
+            }],
+        }]
+        let (hyd, errs) = hydrate_state_for_eval_with_errors(world, st)
+        assert errs.is_empty()
+        assert hyd.items[0u64].ilvl == 82i32
+        for level in [70i32, stage.ilvl_cap + 1i32] {
+            st.items[0u64].ilvl = level
+            let again = hydrate_state_for_eval(world, st)
+            assert again.items[0u64].ilvl == level
+            let sim = evaluate_build_state(world, spec, stage, again)
+            assert !sim.legal
+            let expected = if level == 70i32 { "below base/affix minimum 71" } else { "exceeds stage ilvl cap" }
+            assert has_err_substr(sim.legality_errors.view_of(), expected)
         }
     }
 }
@@ -7748,7 +7781,11 @@ test "final skill roles reject unknown hosts, stale hints and stage violations w
         let ma = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
         let ms = ma.stage_specs[1u64].clone()
         ms.allowed_clear_skills = ["Cyclone"]
-        let bar = ma.results.stages[1u64].state
+        let bar = ma.results.stages[1u64].state.clone()
+        // Isolate role validation from the obsolete Stellar Amulet level in this snapshot.
+        for i in 0u64..bar.items.len() {
+            if bar.items[i].base_name == "Stellar Amulet" { bar.items[i].ilvl = 25i32 }
+        }
         let rc = evaluate_build_state(world, make_build_spec(ma), ms, bar)
         enforce_final_skill_roles(ms, bar, mut rc)
         assert rc.legal

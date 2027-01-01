@@ -1705,6 +1705,7 @@ priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.
         let needs_finalize: bool = has_item_mods
             || (mut_it.global_stats.is_empty() && !is_weapon_slot(mut_it.slot) && !has_local_armour_def(mut_it.local))
             || (is_weapon_slot(mut_it.slot) && mut_it.local.crit_pct <= 0.0)
+        let min_ilvl = 0i32
         if needs_finalize {
             let fin_ok = false
             let fin_err = ""
@@ -1750,6 +1751,12 @@ priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.
                 }
             }
             if fin_ok {
+                // Finalization derives the minimum for synthesis. Imported gear retains
+                // its actual level for stage caps, audits and subsequent evaluations.
+                if mut_it.rarity == .Rare || mut_it.rarity == .Magic {
+                    min_ilvl = fin_it.ilvl
+                    fin_it.ilvl = mut_it.ilvl
+                }
                 // Preserve already-computed local stats when finalization succeeded with zero weapon APS / armour def.
                 if is_weapon_slot(fin_it.slot) && fin_it.local.aps <= 0.0 && saved_local.aps > 0.0 {
                     fin_it.local = saved_local
@@ -1764,6 +1771,14 @@ priv fn hydrate_state_for_eval_with_errors(world: WorldContext, state: sebbuild.
                 mut_it.global_stats = Vec.new<sebbuild.poe_types.StatDelta>()
                 mut_it.local = sebbuild.poe_types.LocalItemStats {}
             }
+        } else if mut_it.rarity == .Rare || mut_it.rarity == .Magic {
+            // Precomputed, affix-free items skip finalization.
+            if world.items.find_base(mut_it.base_name) is .Some(id) {
+                min_ilvl = world.items.bases[id.to_u64()].req_lv
+            }
+        }
+        if mut_it.ilvl < min_ilvl {
+            hydrate_errors.push("Item ${mut_it.name} ilvl ${mut_it.ilvl} below base/affix minimum ${min_ilvl}")
         }
         if !fin_failed {
             repair_weapon_crit_fallback(world, mut mut_it)
