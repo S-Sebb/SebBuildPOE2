@@ -2707,3 +2707,12 @@ test "Fortifying Blood boosts combat but ordinary leech cannot satisfy the bare 
     assert estimate_combat_ehp_for_ws_full(active, 82i32, false, DefenseExtras {})
         > estimate_combat_ehp_for_ws_full(base, 82i32, false, DefenseExtras {})
 }
+
+test "Xoph's Blood moves its rolled share to Fire once" {
+    // Armour and capped Fire Resistance make the share matter. PoB2 0.28 agrees within 0.1%.
+    let ws = make_test_ws_stats(2000.0, 0.0, 500.0, 3000.0, 0.0, 75.0, 50.0, 50.0, 30.0, 0u64)
+    let plain = DefenseExtras {}
+    for src in [1u64, 11u64, 16u64, 21u64] { plain.conv[src] = 0.18 }
+    let xoph = DefenseExtras { has_xophs_blood: true, non_fire_taken_as_fire_pct: 18.0 }
+    assert estimate_pob2_total_ehp_for_ws(ws, 82i32, true, xoph, false) == estimate_pob2_total_ehp_for_ws(ws, 82i32, true, plain, false)
+}

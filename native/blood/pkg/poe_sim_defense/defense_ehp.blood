@@ -1487,7 +1487,8 @@ priv fn estimate_pob2_total_ehp_core(
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)
     let ehp_inp = sebbuild.combat_sim.Pob2EhpInputC {
         conv: mat,
-        non_fire_taken_as_fire_pct: if ex.has_xophs_blood { ex.non_fire_taken_as_fire_pct } else { 0.0 },
+        // Already part of `conv` (build_conv_matrix).
+        non_fire_taken_as_fire_pct: 0.0,
         evade_chance: evade_c,
         ev_cap_pct: ex.max_evade_chance_cap_pct,
         armour: eff_armour,
