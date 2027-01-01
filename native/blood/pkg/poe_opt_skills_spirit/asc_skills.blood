@@ -474,13 +474,13 @@ pub fn max_attr_fitting_gem_lv(
     is_asc_granted: bool,
     allow_corrupt_21: bool,
 ) -> i32 {
-    let lv_cap: i32 = if is_asc_granted {
+    let lv_cap: i32 = sebbuild.poe_types.optimizer_gem_level_cap(sk.name, if is_asc_granted {
         sebbuild.poe_validators.ASCENDANCY_SKILL_MAX_LEVEL
     } else if allow_corrupt_21 && stage.allow_corrupt_gem_21 {
         21i32
     } else {
         20i32
-    }
+    })
     if sk.levels.len() == 0u64 {
         let fb: i32 = 0i32
         for lv in 1i32..(lv_cap + 1i32) {

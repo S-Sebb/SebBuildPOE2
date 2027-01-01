@@ -94,6 +94,13 @@ pub struct StageSpec {
     pub stage_budget_floor_s: f64 = 0.0,
 }
 
+// BUILD_PRINCIPLES §2.4 keeps Shroud at base level one for travel
+// (Shroud.txt:15-26,142-162,446-454). This is a search constraint.
+// Imported builds and effective levels from equipment retain their values.
+pub fn optimizer_gem_level_cap(name: str, cap: i32) -> i32 {
+    if name == "Shroud" && cap > 1i32 { 1i32 } else { cap }
+}
+
 pub fn StageSpec.is_campaign(s: StageSpec) -> bool {
     s.tier == .Campaign
 }
