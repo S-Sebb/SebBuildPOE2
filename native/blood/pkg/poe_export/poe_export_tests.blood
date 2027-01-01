@@ -5276,6 +5276,9 @@ test "Boss instructions distinguish repeatable warcries from Glory gates and pai
         let en = stage_play_notes(sr.state, false, true, false)
         assert en.contains("Repeat in range") && en.contains("Raging Cry")
         assert en.contains("Berserk") && en.contains("Lifetap") && !en.contains("two thirds")
+        sr.state.skills[1u64].supports = ["Atalui's Bloodletting"]
+        let paid = stage_play_notes(sr.state, false, true, false)
+        assert paid.contains("Atalui's Bloodletting makes Shadow Assault cost Life") && !paid.contains("Blood Magic")
         sr.state.skills[2u64].supports.push("Zerphi's Infamy")
         sr.state.skills[1u64].supports = []
         let gated = stage_play_notes(sr.state, false, true, false)
@@ -5350,4 +5353,32 @@ test "Stage advice waits for Spirit unlocks and compares both measured sets toge
     let mid = make_stub_stage_result(8i32, "Mid", .Mid)
     let warning = stage_change_guide_with_ehp(early, mid, false, .Some((8000.0,9000.0)), .Some((8200.0,7000.0)))
     assert warning.contains("(Set II) EHP 9,000 → 7,000")
+}
+
+test "Medved payment and War Banner instructions follow the active attack and set" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let db = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(paths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let st = make_stub_stage_result(10i32, "Chase", .Chase).state
+        st.primary_clear_skill = "Dagger Stab"
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", role: "clear", weapon_sets_mask: 2u8, supports: ["Medved's Felling"] },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", role: "banner", weapon_sets_mask: 2u8 },
+        ]
+        let en = linked_attack_notes(st, .En, db, zh)
+        assert en.contains("Dagger Stab, Medved's Felling") && en.contains("1% of maximum Life per 5 Rage")
+        assert en.contains("(Set II) On packs, build Glory with Dagger Stab hits")
+        st.skills[0u64].name = "Cyclone"
+        st.primary_clear_skill = "Cyclone"
+        assert linked_attack_notes(st, .ZhTw, db, zh).contains("旋風斬擊中累積榮耀")
+        st.skills[1u64].weapon_sets_mask = 1u8
+        assert !linked_attack_notes(st, .En, db, zh).contains("War Banner")
+        st.skills[1u64].weapon_sets_mask = 2u8
+        st.skills[0u64].triggered_by = "Cast on Critical"
+        assert linked_attack_notes(st, .En, db, zh).is_empty()
+        st.skills[0u64].triggered_by = ""
+        st.skills[0u64].enabled = false
+        assert linked_attack_notes(st, .En, db, zh).is_empty()
+    }
 }
