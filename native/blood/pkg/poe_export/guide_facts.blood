@@ -87,7 +87,7 @@ priv fn paying_lines(
     st: sebbuild.poe_types.BuildState,
 ) -> Vec<KeepLine> {
     let out = Vec.new<KeepLine>()
-    let was = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+    let was = scored(world, spec, stage, st)
     let (dry_mana, dry_life) = (resource_failures(was, true), resource_failures(was, false))
     for at in 0u64..st.items.len() {
         let it = st.items[at]
@@ -111,7 +111,7 @@ priv fn paying_lines(
             trials.push((less, it.augments[k].clone(), true))
         }
         for (less, text, is_augment) in trials {
-            let now = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, swap_item(st, at, less))
+            let now = scored(world, spec, stage, swap_item(st, at, less))
             let mana = resource_failures(now, true) > dry_mana
             if !mana && resource_failures(now, false) <= dry_life { continue }
             out.push(KeepLine { slot: it.slot, text: text.clone(), is_augment, mana })
