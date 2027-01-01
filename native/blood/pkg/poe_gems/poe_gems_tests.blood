@@ -286,7 +286,14 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
     let fam_grp = validate_support_group(db, sa, [brut1, brut2])
     assert !fam_grp.ok
 
-    // Group validation: Lineage Limit-1
+    // Keywords.txt:5010-5014. Worldcutter can link two different Lineage supports.
+    let worldcutter = get_skill_by_name(db, "Worldcutter") ?? 65535u16
+    let silas = get_support_by_name(db, "Silas' Hunger") ?? 65535u16
+    let atalui = get_support_by_name(db, "Atalui's Bloodletting") ?? 65535u16
+    assert validate_support_group(db, worldcutter, [silas, atalui]).ok
+    assert !validate_support_group(db, worldcutter, [silas, silas]).ok
+
+    // Host compatibility still applies to distinct Lineage supports.
     let ahn = get_support_by_name(db, "Ailith's Chimes") ?? 65535u16
     let arb = get_support_by_name(db, "Arakaali's Lust") ?? 65535u16
     let lin_grp = validate_support_group(db, sa, [ahn, arb])

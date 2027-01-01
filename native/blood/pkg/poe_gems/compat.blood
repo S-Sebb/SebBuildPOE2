@@ -5,7 +5,7 @@
 //   - 704-bit Supported By bitset ([u64; 11], covers all 662 supports)
 //   - Fixed-point add_skill_types propagation
 //   - 448-bit family conflict bitset ([u64; 7], covers all 400 unique gemFamily IDs)
-//   - Global Lineage Limit-1 check
+//   - Duplicate support check within a group
 namespace sebbuild.poe_gems
 
 
@@ -483,7 +483,8 @@ pub fn compute_effective_host_types(
 // Validate a full linked support group against a host skill:
 //   - No duplicate support IDs
 //   - No conflicting gemFamily IDs (O(1) 448-bit FamilyBitSet448)
-//   - Global Lineage Limit-1 across the group
+//   - Keywords.txt:5010-5014 limits copies of each named Lineage support.
+//     The build validator checks copies across hosts. Distinct names can coexist.
 //   - Compatibility with fixed-point add_skill_types propagation
 pub fn validate_support_group(db: GemDB, host_id: u16, support_ids: [u16]) -> CompatVerdict {
     let hi = host_id.to_u64()
@@ -492,7 +493,6 @@ pub fn validate_support_group(db: GemDB, host_id: u16, support_ids: [u16]) -> Co
     }
     let seen_sups = SupportBitSet704.empty()
     let seen_fams = FamilyBitSet448.empty()
-    let lineage_count = 0u64
 
     for sid in support_ids {
         let si = sid.to_u64()
@@ -511,12 +511,6 @@ pub fn validate_support_group(db: GemDB, host_id: u16, support_ids: [u16]) -> Co
             return CompatVerdict { ok: false, reason: "support gem family conflict in skill link" }
         }
         record_families(mut seen_fams, sup)
-        if sup.is_lineage {
-            lineage_count = lineage_count + 1u64
-            if lineage_count > 1u64 {
-                return CompatVerdict { ok: false, reason: "global Lineage Limit-1 exceeded" }
-            }
-        }
     }
 
     let eff_types = compute_effective_host_types(db, host_id, support_ids)
