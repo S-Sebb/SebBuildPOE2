@@ -295,6 +295,7 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("maximum_added_cold_damage_vs_chilled_enemies", sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MAX),
         glob("global_minimum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN),
         glob("global_maximum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
+        glob("base_curse_duration_+%", sebbuild.poe_types.STAT_CURSE_DURATION_INC),
         glob("damage_+%_per_enemy_elemental_ailment", sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
         glob("damage_+%_against_enemies_with_fully_broken_armour", sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
         glob("damage_+%_to_rare_and_unique_enemies", sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE), glob("damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE),

@@ -5731,7 +5731,8 @@ priv fn scan_timeline_run_flags_for_ws(
                 if !bound { continue }
             }
             c.chaos_res_delta = DESPAIR_CHAOS_RES[idx] * std.f64.max(0.0, 1.0 + inc) * mult
-            c.dur_s = DESPAIR_DURATION[idx] * std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            let curse_dur_inc = sb.get(sebbuild.poe_types.STAT_CURSE_DURATION_INC)
+            c.dur_s = DESPAIR_DURATION[idx] * std.f64.max(0.1, 1.0 + (global_dur_inc + curse_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED)
                 + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
             c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
@@ -11365,7 +11366,9 @@ priv fn attr_requirements_for_ws(
         if sup_green > req_d { req_d = sup_green }
         if sup_blue > req_i { req_i = sup_blue }
     }
-    [req_s, req_d, req_i]
+    let red: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT)
+    [sebbuild.poe_validators.apply_attr_req_reduction(req_s, red), sebbuild.poe_validators.apply_attr_req_reduction(req_d, red),
+        sebbuild.poe_validators.apply_attr_req_reduction(req_i, red)]
 }
 
 priv fn count_zero_margin_attrs_for_ws(

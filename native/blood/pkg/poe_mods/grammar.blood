@@ -358,7 +358,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("light radius", one(NO_KEY)), ("damage over time", one(NO_KEY)), ("knockback distance", one(NO_KEY)), ("thorns damage", one(NO_KEY)),
         ("reload speed", one(NO_KEY)), ("crossbow reload speed", one(NO_KEY)), ("stun duration", one(NO_KEY)), ("electrocute buildup", one(NO_KEY)),
         ("block recovery", one(NO_KEY)), ("stun recovery", one(NO_KEY)), ("weapon swap speed", one(NO_KEY)), ("experience gain", one(NO_KEY)),
-        ("curse duration", one(NO_KEY)), ("rage effect", one(NO_KEY)), ("runic ward regeneration rate", one(NO_KEY)), ("maximum runic ward", one(NO_KEY)),
+        ("curse duration", one(sebbuild.poe_types.STAT_CURSE_DURATION_INC)), ("rage effect", one(NO_KEY)), ("runic ward regeneration rate", one(NO_KEY)), ("maximum runic ward", one(NO_KEY)),
         ("ice crystal life", one(NO_KEY)), ("shock duration", one(NO_KEY)), ("quantity of gold dropped by slain enemies", one(NO_KEY)),
         ("melee strike range", one(NO_KEY)), ("freeze threshold", one(NO_KEY)), ("daze duration", one(NO_KEY)), ("blind duration", one(NO_KEY)),
     ]

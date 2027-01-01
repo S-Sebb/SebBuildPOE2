@@ -596,8 +596,8 @@ priv fn calc_required_attrs_for_ws(
         (0i32, 0i32, 0i32)
     } else {
         let p_ws = calc_active_gem_reqs(gem_db, state.skills.view_of(), state.char_lv, wn)
-        // Equipment keeps its full figure below. That one includes the
-        // item's own attributes, which the passive does not reduce.
+        // Equipment keeps its full figure below when this is a reduction. That one
+        // includes the item's own attributes, which the passive does not reduce.
         let red = wst.stats.get(sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT)
         (
             sebbuild.poe_validators.apply_attr_req_reduction(max_i32(g_all.0, p_ws.0), red),
@@ -609,7 +609,10 @@ priv fn calc_required_attrs_for_ws(
     let (eq_s, eq_d, eq_i) = if eq_waived {
         (0i32, 0i32, 0i32)
     } else {
-        eq_reqs_for_ws(state, wst, eq_reqs_by_ws, wn)
+        // Solus Ipse: "Equipment and Skill Gems have 25% increased Attribute Requirements".
+        let more = std.f64.min(0.0, wst.stats.get(sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT))
+        let (s, d, i) = eq_reqs_for_ws(state, wst, eq_reqs_by_ws, wn)
+        (sebbuild.poe_validators.apply_attr_req_reduction(s, more), sebbuild.poe_validators.apply_attr_req_reduction(d, more), sebbuild.poe_validators.apply_attr_req_reduction(i, more))
     }
     (max_i32(gs_s, eq_s), max_i32(gs_d, eq_d), max_i32(gs_i, eq_i))
 }

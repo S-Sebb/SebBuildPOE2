@@ -3721,6 +3721,7 @@ fn compute_single_ws_metrics(
             else if sd.id == sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG && sd.val > 0.0 { no_life_regen = true }
             else if sd.id == sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ && sd.val > 0.0 { vertex_equip_waived = true }
             else if sd.id == sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ && sd.val > 0.0 { vertex_gems_waived = true }
+            else if sd.id == sebbuild.poe_types.STAT_REQ_REDUCTION_EQUIP_AND_GEMS_PCT { req_reduction += sd.val }
         }
         let (il_rec, ies_rec) = compute_item_has_recovery_text(it)
         if il_rec { has_life_rec = true }

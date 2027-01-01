@@ -1706,7 +1706,7 @@ test "every passive line has an outcome, and a cost is never waved through" {
             }
         }
         assert std.text.join(bad, " / ") == ""
-        assert c.passive_outcome("Gain Frenzy Charges instead of Endurance Charges", []) == .Some(.UnsupportedDrawback)
+        assert c.passive_outcome("If you would gain a Charge, Allies in your Presence gain that Charge instead", []) == .Some(.UnsupportedDrawback)
         assert c.passive_outcome("Minions deal 20% increased Damage", []) == .Some(.UnsupportedBenefit)
         // Unknown text, and a pattern's words next to a cost.
         assert c.passive_outcome("Gain Quantum Tunnelling", []) == .Some(.UnsupportedBenefit)
@@ -1753,9 +1753,9 @@ test "every trigger of a passive drawback names something in the game data" {
         for (line, when) in c.states.passive.when.entries() { if read_triggers(c, when.view_of()).len() != when.len() { bad.push("$line: ${std.text.join(when, " ")}") } }
         assert std.text.join(bad, " / ") == ""
         let costly = c.costly_passives(raw)
-        assert costly.by_id.contains(25520i32) && costly.by_id.contains(52191i32)
+        assert costly.by_id.contains(33979i32) && costly.by_id.contains(52191i32)
         // Modelled, harmless or plain benefits.
-        for id in [25619i32, 45422i32, 9085i32, 56605i32, 53938i32] { assert !costly.by_id.contains(id) }
+        for id in [25619i32, 45422i32, 9085i32, 56605i32, 53938i32, 25520i32, 58215i32, 40345i32] { assert !costly.by_id.contains(id) }
     }
 }
 
