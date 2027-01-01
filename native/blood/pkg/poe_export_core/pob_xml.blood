@@ -1019,8 +1019,15 @@ pub fn build_pob2_xml_with_weapon_sets(
         }
         out.push_str("  </Config>\n")
     } else {
+        let cfg_title = if scount == 1u64 && !stages[0].title.trim().is_empty() {
+            stages[0].title.clone()
+        } else {
+            "Default"
+        }
         out.push_str("  <Config activeConfigSet=\"1\">\n")
-        out.push_str("    <ConfigSet id=\"1\" title=\"Default\">\n")
+        out.push_str("    <ConfigSet id=\"1\"")
+        push_attr(mut out, "title", cfg_title)
+        out.push_str(">\n")
         out.push_str("      <Input name=\"resistancePenalty\" number=\"")
         out.push_i64(first_rp.to_i64())
         out.push_str("\" />\n")

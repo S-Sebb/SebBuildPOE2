@@ -2580,3 +2580,76 @@ test "W30A-06: complete 100% Priority-1 support gemId normalization" {
     assert normalize_support_gem_id("Metadata/Items/Gems/SupportGemScatteredFragments") == "Metadata/Items/Gems/SupportGemScatteredFragments"
     assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemToxicResidue") == "Metadata/Items/Gem/SupportGemToxicResidue"
 }
+
+test "W31A-08 R27 Code 5 #2: single-stage ConfigSet emits stage title (fallback Default)" {
+    let opts = PobXmlOptions {
+        class_name: "Monk",
+        ascend_class_name: "Acolyte of Chayula",
+    }
+
+    // Act 1 single-stage emits title="Act 1" (not "Default") and resistancePenalty=0
+    let st_act1 = PobStageSpec {
+        title: "Act 1",
+        char_level: 16i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        stage_num: 1i32,
+        is_campaign: true,
+        resistance_penalty: 0i32,
+    }
+    let .Ok(xml_a1) = build_pob2_xml_with_weapon_sets([st_act1], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a1.contains("<Config activeConfigSet=\"1\">\n    <ConfigSet id=\"1\" title=\"Act 1\">")
+    assert !xml_a1.contains("<ConfigSet id=\"1\" title=\"Default\">")
+    assert xml_a1.contains("<Input name=\"resistancePenalty\" number=\"0\" />")
+
+    // Act 2 & Act 6 single-stage exports preserve full stage titles and penalties
+    let st_act2 = PobStageSpec {
+        title: "Stage 02 Act 2 Lv30",
+        char_level: 30i32,
+        class_id: 10i32,
+        ascend_class_id: 0i32,
+        nodes: [100i32],
+        stage_num: 2i32,
+        is_campaign: true,
+    }
+    let .Ok(xml_a2) = build_pob2_xml_with_weapon_sets([st_act2], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a2.contains("<ConfigSet id=\"1\" title=\"Stage 02 Act 2 Lv30\">")
+    assert xml_a2.contains("<Input name=\"resistancePenalty\" number=\"-10\" />")
+
+    let st_act6 = PobStageSpec {
+        title: "Stage 06 Act 6 Lv65",
+        char_level: 65i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+        stage_num: 6i32,
+        is_campaign: true,
+    }
+    let .Ok(xml_a6) = build_pob2_xml_with_weapon_sets([st_act6], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_a6.contains("<ConfigSet id=\"1\" title=\"Stage 06 Act 6 Lv65\">")
+    assert xml_a6.contains("<Input name=\"resistancePenalty\" number=\"-50\" />")
+
+    // Empty or whitespace-only single-stage title falls back to "Default"
+    let st_empty = PobStageSpec {
+        title: "   ",
+        char_level: 98i32,
+        class_id: 10i32,
+        ascend_class_id: 3i32,
+        nodes: [100i32],
+    }
+    let .Ok(xml_empty) = build_pob2_xml_with_weapon_sets([st_empty], opts) else {
+        assert false
+        return ()
+    }
+    assert xml_empty.contains("<ConfigSet id=\"1\" title=\"Default\">")
+}
