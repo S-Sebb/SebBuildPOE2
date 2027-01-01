@@ -103,6 +103,8 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         for verb in ["have", "deal", "gain"] { g.actors.push(Phrase { text: "${o.0} $verb ", scope: s }) }
         g.actors.push(Phrase { text: "${o.0} ", scope: s })
     }
+    // Smith of Kitava's notables. The simulator already requires their Normal body armour.
+    g.actors.push(Phrase { text: "body armour grants ", scope: free })
     for verb in ["have", "deal", "gain"] {
         g.actors.push(Phrase { text: "you and allies in your presence $verb ", scope: free })
         g.actors.push(Phrase { text: "hits $verb ", scope: Scope { deals: DEALS_HIT, ..free } })
@@ -268,6 +270,8 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("evasion rating and energy shield", two(sebbuild.poe_types.STAT_EVASION_PCT, sebbuild.poe_types.STAT_ES_PCT)),
         ("armour, evasion and energy shield", three(sebbuild.poe_types.STAT_ARMOUR_PCT, sebbuild.poe_types.STAT_EVASION_PCT, sebbuild.poe_types.STAT_ES_PCT)),
         ("block chance", one(sebbuild.poe_types.STAT_INC_BLOCK)), ("maximum life", one(sebbuild.poe_types.STAT_LIFE_PCT)),
+        ("maximum life, mana and energy shield", three(sebbuild.poe_types.STAT_LIFE_PCT, sebbuild.poe_types.STAT_MANA_PCT, sebbuild.poe_types.STAT_ES_PCT)),
+        ("flask and charm charges gained", two(sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC, sebbuild.poe_types.STAT_CHARM_CHARGES_GAINED_INC)),
         ("maximum mana", one(sebbuild.poe_types.STAT_MANA_PCT)), ("spirit", one(sebbuild.poe_types.STAT_SPIRIT_PCT)),
         ("mana regeneration rate", one(sebbuild.poe_types.STAT_MANA_REGEN_PCT)), ("life regeneration rate", one(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE)),
         ("stun threshold", one(sebbuild.poe_types.STAT_STUN_THRESHOLD_INC)), ("elemental ailment threshold", one(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC)),
@@ -433,6 +437,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("leeches #% of physical damage as mana", one(sebbuild.poe_types.STAT_PHYS_MANA_LEECH), free),
         ("#% of damage is taken from mana before life", one(sebbuild.poe_types.STAT_MOM_PCT), free),
         ("#% of damage taken recouped as life", one(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT), free),
+        ("#% of damage taken recouped as life, mana and energy shield", three(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, sebbuild.poe_types.STAT_RECOUP_MANA_PCT, sebbuild.poe_types.STAT_ES_RECOUP_PCT), free),
         ("#% of damage taken recouped as mana", one(sebbuild.poe_types.STAT_RECOUP_MANA_PCT), free),
         ("#% chance to poison on hit", one(sebbuild.poe_types.STAT_POISON_CHANCE_PCT), free),
         ("#% chance to inflict bleeding on hit", one(sebbuild.poe_types.STAT_BLEED_CHANCE_PCT), free),
