@@ -1868,6 +1868,23 @@ test "W25A-05 R21 Code 4 #1: Heart of the Well formats all 73 mods and aliases w
     assert !xml.contains("extra_light")
 }
 
+test "forced EHP probe leads with a compatible group when both attacks use the other set" {
+    for ws in [1i32, 2i32] {
+        let other = (3i32 - ws).to_u8()
+        let skills = [
+            PobSkillSpec { name: "Shadow Assault", gem_id: "Shadow", weapon_sets_mask: other, is_primary_eligible: true },
+            PobSkillSpec { name: "Dagger Stab", gem_id: "Stab", weapon_sets_mask: other, is_primary_eligible: true },
+            PobSkillSpec { name: "Herald of Chayula", gem_id: "Herald", weapon_sets_mask: 3u8, is_primary_eligible: false },
+        ]
+        let probe = select_ordered_pob_skills(skills, ws)
+        assert probe.len() == 3u64
+        assert probe[0].name == "Herald of Chayula" && probe[0].weapon_sets_mask == 3u8
+        assert probe[1].weapon_sets_mask == other && probe[2].weapon_sets_mask == other
+        let normal = select_ordered_pob_skills(skills, 0i32)
+        assert normal[0].is_primary_eligible && normal[0].weapon_sets_mask == other
+    }
+}
+
 test "W25A-05 R21 Code 4 #4: forced WS XML preserves original skill masks when no compatible primary exists" {
     let opts = PobXmlOptions {
         class_name: "Duelist",

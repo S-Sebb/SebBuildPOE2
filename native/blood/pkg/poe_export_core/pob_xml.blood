@@ -403,6 +403,18 @@ fn order_pob_skills(skills: [PobSkillSpec], force_ws: i32, use_second: bool) -> 
         }
     }
 
+    // PoB derives env.weaponSet from group 1 (CalcSetup.lua:1110-1111,
+    // SkillsTab.lua:1445-1455). When all attacks are on the other set,
+    // lead the EHP probe with an existing compatible group. A triggered
+    // child gets absorbed into its host and cannot anchor the probe.
+    if best_idx is .None && (force_ws == 1i32 || force_ws == 2i32) {
+        for i in 0u64..fn_len {
+            if (filtered[i].weapon_sets_mask & force_ws.to_u8()) == 0u8 { continue }
+            if find_meta_host_index(filtered.view_of(), i) is .Some(_) { continue }
+            best_idx = .Some(i)
+            break
+        }
+    }
     match best_idx {
         .None => filtered,
         .Some(bi) => {
