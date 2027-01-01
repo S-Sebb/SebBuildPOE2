@@ -850,6 +850,9 @@ test "W6-03 is_cost_per_second charges mana and life per second including partia
     assert rep_p.mana_ok
 }
 
+priv fn speed(factor: f64) -> f64 { replay_credit(factor, 1.1, 0.15) }
+priv fn area(factor: f64) -> f64 { replay_credit(factor, 1.0, 0.25) }
+
 priv fn hit_clear_ms_cov(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
     let h = HitEvalOutput.simple_phys(0.5, 500.0, 0.0)
     h.base_pack_mult = 2.0
@@ -870,8 +873,7 @@ test "W6-03 smooth_ms_cov and Clear coverage curve with Defiance Banner boost" {
     assert std.f64.abs(rep_off.direct_dps - 2000.0) < 1e-6
 
     // use_ms_cov == true with ms=0, ms_pen_saved=0.5, w_cov=1.2, db active ->
-    // ms_cov = 0.85 + 0.05 + 0.15 = 1.05 -> cov_m = 2.0 * 1.0 * 1.05 * 1.2 = 2.52
-    // DPS = (500 * 2.52) / 0.5 = 2520.0
+    // ms_cov = speed(0.85 + 0.05 + 0.15) -> cov_m = 2.0 * 1.0 * ms_cov * 1.2
     let cfg_on = make_base_cfg(.Clear, 2.0)
     cfg_on.use_ms_cov = true
     cfg_on.move_speed_pct = 0.0
@@ -880,7 +882,7 @@ test "W6-03 smooth_ms_cov and Clear coverage curve with Defiance Banner boost" {
     cfg_on.has_defiance_banner = true
     cfg_on.init_utilities.db_until = 10.0
     let rep_on = simulate_timeline(cfg_on, hit_clear_ms_cov)
-    assert std.f64.abs(rep_on.direct_dps - 2520.0) < 1e-6
+    assert std.f64.abs(rep_on.direct_dps - 2400.0 * speed(1.05)) < 1e-6
 }
 
 priv fn hit_dw_plain(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
@@ -1059,42 +1061,42 @@ priv fn hit_very_slow_50(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutp
 
 test "W8-04 w_cov handles moves_while_using, sequential_chain, slow-attack penalty, and floor" {
     // 1. moves_while_using (Cyclone/Worldcutter): w_cov = 1.15 + 0.10 * ms_pen_saved, overrides slow penalty.
-    // ms_cov = 0.85 + 0.10*0.5 = 0.90; w_cov = 1.15 + 0.10*0.5 = 1.20;
-    // cov_m = 2.0 * 2.0 * 0.90 * 1.20 = 4.32; DPS = 500 * 4.32 / 1.5 = 1440.0
+    // ms_cov = speed(0.85 + 0.10*0.5); w_cov = 1.15 + 0.10*0.5 = 1.20;
+    // cov_m = 2.0 * area(2.0) * ms_cov * 1.20; DPS = 500 * cov_m / 1.5
     let cfg_mv = make_base_cfg(.Clear, 3.0)
     cfg_mv.use_ms_cov = true
     cfg_mv.move_speed_pct = 0.0
     cfg_mv.ms_pen_saved = 0.5
     cfg_mv.moves_while_using = true
     let rep_mv = simulate_timeline(cfg_mv, hit_slow_15)
-    assert std.f64.abs(rep_mv.direct_dps - 1440.0) < 1e-6
+    assert std.f64.abs(rep_mv.direct_dps - 800.0 * area(2.0) * speed(0.90)) < 1e-6
 
-    // 2. is_sequential_chain: w_cov = 1.0, caps aoe_cov at 1.35, uses chain_splash_mult, ignores proj_cov_m.
-    // ms_cov = 0.85; cov_m = 1.25 * 1.35 * 0.85 * 1.0 = 1.434375; DPS = 500 * 1.434375 / 1.5 = 478.125
+    // 2. is_sequential_chain: w_cov = 1.0, uses chain_splash_mult, ignores proj_cov_m.
+    // cov_m = 1.25 * area(2.0) * speed(0.85); DPS = 500 * cov_m / 1.5
     let cfg_seq = make_base_cfg(.Clear, 3.0)
     cfg_seq.use_ms_cov = true
     cfg_seq.move_speed_pct = 0.0
     cfg_seq.is_sequential_chain = true
     let rep_seq = simulate_timeline(cfg_seq.clone(), hit_slow_15)
-    assert std.f64.abs(rep_seq.direct_dps - 478.125) < 1e-6
+    assert std.f64.abs(rep_seq.direct_dps - 500.0 * 1.25 / 1.5 * area(2.0) * speed(0.85)) < 1e-6
     let rep_seq_proj = simulate_timeline(cfg_seq, hit_slow_15_proj)
     assert std.f64.abs(rep_seq_proj.direct_dps - rep_seq.direct_dps) < 1e-9
 
     // 3. Slow non-moving non-sequential skill (atk_time = 1.5 > 0.85): w_cov = 0.75 / 1.5 = 0.50.
-    // ms_cov = 0.85; cov_m = 2.0 * 2.0 * 0.85 * 0.50 = 1.70; DPS = 500 * 1.70 / 1.5
+    // cov_m = 2.0 * area(2.0) * speed(0.85) * 0.50; DPS = 500 * cov_m / 1.5
     let cfg_slow = make_base_cfg(.Clear, 3.0)
     cfg_slow.use_ms_cov = true
     cfg_slow.move_speed_pct = 0.0
     let rep_slow = simulate_timeline(cfg_slow, hit_slow_15)
-    assert std.f64.abs(rep_slow.direct_dps - (500.0 * 1.70 / 1.5)) < 1e-6
+    assert std.f64.abs(rep_slow.direct_dps - 500.0 * 1.0 / 1.5 * area(2.0) * speed(0.85)) < 1e-6
 
     // 4. Very slow skill (atk_time = 5.0): w_cov = max(0.20, 0.75 / 5.0) = 0.20.
-    // ms_cov = 0.85; cov_m = 2.0 * 1.0 * 0.85 * 0.20 = 0.34; DPS = 500 * 0.34 / 5.0 = 34.0
+    // cov_m = 2.0 * 1.0 * speed(0.85) * 0.20; DPS = 500 * cov_m / 5.0
     let cfg_vslow = make_base_cfg(.Clear, 5.0)
     cfg_vslow.use_ms_cov = true
     cfg_vslow.move_speed_pct = 0.0
     let rep_vslow = simulate_timeline(cfg_vslow, hit_very_slow_50)
-    assert std.f64.abs(rep_vslow.direct_dps - 34.0) < 1e-6
+    assert std.f64.abs(rep_vslow.direct_dps - 40.0 * speed(0.85)) < 1e-6
 }
 
 priv fn hit_eviscerate(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
@@ -2836,8 +2838,8 @@ test "R13-12 Deliberation movement-speed penalty reduces clear coverage" {
     cfg_pen.primary_ms_penalty_while_using = 30.0
     let rep_pen = simulate_timeline(cfg_pen, hit_clear_ms_cov)
 
-    // With ms=0, 30% penalty -> eff_ms = -30 -> smooth_ms_cov(-30) = 0.55 vs 0.85 (no double penalty on w_cov).
-    assert std.f64.abs((rep_pen.direct_dps / rep_no.direct_dps) - (0.55 / 0.85)) < 1e-6
+    // With ms=0, 30% penalty -> eff_ms = -30 -> speed(0.55) vs speed(0.85) (no double penalty on w_cov).
+    assert std.f64.abs((rep_pen.direct_dps / rep_no.direct_dps) - speed(0.55) / speed(0.85)) < 1e-6
 }
 
 test "R13-13 Infernal Cry power<10, Jagged Edge shards, BotB slam area, and Worldcutter Blood/Sand" {
@@ -7878,4 +7880,11 @@ test "a Warcry with Dreadroar spends all Rage, one more empowered Attack per 15"
     assert spend_rage_on_warcry(mut st, cfg) == 0i32 && st.rage == 47.0
     cfg.warcry_rage_per_empower = 15.0
     assert spend_rage_on_warcry(mut st, cfg) == 3i32 && st.rage == 0.0
+}
+
+test "the quick score credits area and speed about as much as pack replays do" {
+    let area = replay_credit(std.f64.sqrt(1.2), 1.0, 0.25)
+    assert area > 1.015 && area < 1.035
+    let speed = replay_credit(smooth_ms_cov(45.0), 1.1, 0.15) / replay_credit(smooth_ms_cov(25.0), 1.1, 0.15)
+    assert speed > 1.01 && speed < 1.05
 }

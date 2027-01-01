@@ -1425,7 +1425,8 @@ pub fn simulate_timeline_with_ctx<C>(
                 } else {
                     cfg.move_speed_pct
                 }
-                smooth_ms_cov(eff_ms_pct) + 0.10 * cfg.ms_pen_saved + (if db_on { 0.15 } else { 0.0 })
+                // Packs are won by damage. Walking faster shortens only the gaps.
+                replay_credit(smooth_ms_cov(eff_ms_pct) + 0.10 * cfg.ms_pen_saved + (if db_on { 0.15 } else { 0.0 }), 1.1, 0.15)
             } else {
                 1.0
             }
@@ -1445,10 +1446,11 @@ pub fn simulate_timeline_with_ctx<C>(
             let per_strike_dmg: f64 = st_dmg / seq_strikes.to_f64()
             let eff_st: f64 = clear_strike_eff(per_strike_dmg, cfg.monster_base_life, cfg.scenario, cfg.is_campaign)
                 * seq_strikes.to_f64()
+            let area_cov = replay_credit(hit.aoe_cov, 1.0, 0.25)
             let cov_m: f64 = if is_seq_chain {
-                std.f64.max(0.15, hit.chain_splash_mult * std.f64.min(1.35, hit.aoe_cov) * ms_cov * w_cov)
+                std.f64.max(0.15, hit.chain_splash_mult * area_cov * ms_cov * w_cov)
             } else {
-                std.f64.max(0.15, hit.base_pack_mult * hit.aoe_cov * proj_cov_m * ms_cov * w_cov)
+                std.f64.max(0.15, hit.base_pack_mult * area_cov * proj_cov_m * ms_cov * w_cov)
             }
             let cd: f64 = eff_st * cov_m
             if has_u32(fl, HIT_FLAG_HAS_EONYRS) && h_pl > 0.0 {

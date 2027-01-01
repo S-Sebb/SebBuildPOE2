@@ -43,6 +43,14 @@ pub fn smooth_ms_cov(move_speed_pct: f64) -> f64 {
     std.f64.max(0.45, raw)
 }
 
+/// What the pack replays leave of a coverage factor. On ten saved builds 20%
+/// more area added 2-3% clear and 20% more movement speed 1-5%, where the
+/// plain factors gave 9% and 15%. Keeps the value at `usual`.
+@budget(max_heap_allocs: 0)
+pub fn replay_credit(factor: f64, usual: f64, power: f64) -> f64 {
+    usual * std.f64.pow(std.f64.max(0.01, factor) / usual, power)
+}
+
 /// Clear/Expedition/Campaign single-strike overkill & coverage curve.
 @budget(max_heap_allocs: 0)
 pub fn clear_strike_eff(
