@@ -3845,6 +3845,20 @@ test "R27 Herald support eligibility follows the proposed links and weapon set" 
     assert !herald_group_allowed(db, st, blood, [ele])
 }
 
+test "Explicit primary spells remain reachable alongside attacks and respect role bans" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    // Comet.txt:41-53, 248-259 (1.0 history).
+    let spell = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, "Comet") ?? 65535u16).to_u64()]
+    assert !is_primary_candidate([], [], db, spell, stage, ctx, false)
+    stage.allowed_boss_skills = ["Comet"]
+    stage.allowed_clear_skills = ["Blade of Night"]
+    assert is_primary_candidate([], [], db, spell, stage, ctx, false)
+    stage.banned_boss_skills = ["Comet"]
+    assert !is_primary_candidate([], [], db, spell, stage, ctx, true)
+}
+
 test "Active search separates direct attacks, triggered effects and persistent skills on real cards" {
     let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
     let stage = mk_stage(.Chase, 6i32, true, 8i32)

@@ -1975,7 +1975,7 @@ pub fn seed_utility_supports(
     for si in 0u64..db.supports.len() {
         let sup = db.supports[si]
         if !sup.obtainable_in_101 || !sup.sim_modeled || sup.is_lineage { continue }
-        if sup.tier.to_i32() > stage.max_support_tier { continue }
+        if stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier { continue }
         if sup.req_level.to_i32() > stage.char_lv { continue }
         if is_persistent_spirit_sup_id(sup.id, ctx) { continue }
         if sup.add_spirit > 0u16 { continue }
@@ -2095,6 +2095,10 @@ priv fn is_primary_candidate(
     }
     let explicit: bool = contains_str(stage.allowed_clear_skills.view_of(), sk.name)
         || contains_str(stage.allowed_boss_skills.view_of(), sk.name)
+    // A skill excluded from both roles must not suppress the spell fallback.
+    if !is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+        && !is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+    { return false }
     // Duplicity.txt:13-19 retaliates against an incoming hit. Glory skills
     // cannot be repeated as ordinary attacks (Nightmare.txt, Sandblast.txt).
     if !explicit && (sk.name == "Duplicity" || has_skill_type_name(db, sk, "cangainglory")) {
@@ -2106,7 +2110,7 @@ priv fn is_primary_candidate(
     if sk.requires_dual_wield && !(ctx.dual_wield_allowed && has_any_ws_potential_dual_wield(items, asc_nodes, ctx)) {
         return false
     }
-    if allow_spell_fallback {
+    if allow_spell_fallback || (explicit && !sk.is_attack) {
         sk.is_spell
     } else {
         if !is_skill_eligible_as_primary_attack_def(sk) {

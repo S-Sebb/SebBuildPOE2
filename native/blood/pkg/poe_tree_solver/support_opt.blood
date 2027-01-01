@@ -433,7 +433,6 @@ pub fn optimize_skill_supports_2swap_batch(
                 let nxt = cur.clone()
                 if mi == cur.len() { nxt.push(add_id) } else { nxt[mi] = add_id }
                 if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) { continue }
-                pool_had_legal_1swap[pi] = 1u8
                 pool_indices.push(pi)
                 singles.push(nxt)
             }
@@ -448,6 +447,9 @@ pub fn optimize_skill_supports_2swap_batch(
                 let key = nxt.clone()
                 sort_u16_asc(mut key)
                 if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
+                    // Family compatibility alone is insufficient. The simulator
+                    // can still reject every single replacement on this host.
+                    pool_had_legal_1swap[pi] = 1u8
                     if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
@@ -485,6 +487,7 @@ pub fn optimize_skill_supports_2swap_batch(
             }
         }
 
+        if !best_1_ok && cache.timeouts > 0i32 { break }
         if best_1_ok {
             cur = best_1_vec
             cur_score = best_1_sc
@@ -654,7 +657,7 @@ pub fn optimize_skill_supports_2swap_batch(
         swaps_1,
         swaps_2,
         timeouts: cache.timeouts,
-        converged,
+        converged: converged && cache.timeouts == 0i32,
     })
 }
 

@@ -747,3 +747,33 @@ test "weapon set exchanges reach through travel nodes without crossing the oppos
     assert full.drops.len() == 1u64 && full.drops[0u64] == 4i32
     assert full.paths.is_empty()
 }
+
+test "Support pairs retain multi-family candidates whose compatible singles fail simulation" {
+    let catalog = [
+        SupportCandidate { id: 1u16, family_mask: 1u64 },
+        SupportCandidate { id: 2u16, family_mask: 2u64 },
+        SupportCandidate { id: 3u16, family_mask: 4u64 },
+        SupportCandidate { id: 4u16, family_mask: 8u64 },
+        SupportCandidate { id: 5u16, family_mask: 48u64 },
+    ]
+    let cfg = SkillSupportConfig {
+        max_sockets: 2i32, min_sockets: 2i32, enable_2swap: true, two_swap_top_m: 2i32,
+        max_rounds: 4i32, ..SkillSupportConfig {}
+    }
+    let result = optimize_skill_supports_2swap(catalog, [1u16, 2u16], [3u16, 4u16, 5u16], [], [], cfg, { ids =>
+        if contains_u16(ids, 5u16) {
+            if contains_u16(ids, 3u16) { EvalStatus.Ok(20.0) } else { EvalStatus.Illegal }
+        } else { EvalStatus.Ok(10.0) }
+    })
+    assert result is .Some(_)
+    if result is .Some(r) {
+        assert r.converged && r.score == 20.0
+    }
+    let partial = optimize_skill_supports_2swap(catalog, [1u16, 2u16], [3u16, 4u16, 5u16], [], [], cfg, { ids =>
+        if contains_u16(ids, 5u16) { EvalStatus.Timeout } else { EvalStatus.Ok(10.0) }
+    })
+    assert partial is .Some(_)
+    if partial is .Some(r) {
+        assert !r.converged && r.timeouts > 0i32
+    }
+}

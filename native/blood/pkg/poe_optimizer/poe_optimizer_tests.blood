@@ -4988,3 +4988,55 @@ test "Active search builds dagger candidates from real gems and requires actual 
         assert !sebbuild.poe_opt_skills_spirit.contains_u16(early.eligible_skill_ids.view_of(), blade)
     }
 }
+
+test "Support trial reuse distinguishes host, socket order, ID zero and changed prices" {
+    let memo = SupportTrialMemo { enabled: true }
+    remember_support_score(mut memo, 2u64, [0u16, 1u16], .Ok(1.0))
+    remember_support_score(mut memo, 2u64, [1u16, 0u16], .Illegal)
+    remember_support_score(mut memo, 2u64, [1u16], .Ok(2.0))
+    remember_support_score(mut memo, 3u64, [1u16], .Ok(3.0))
+    remember_support_score(mut memo, 3u64, [2u16], .Timeout)
+    remember_support_score(mut memo, 3u64, [1023u16], .Ok(4.0))
+    assert memo.scores.len() == 4u64
+    let pricing = SupportPricing { costs: [0.0, 1.0, 2.0, 1.0], original: [1.0, 2.0], within_budget: true }
+    assert unchanged_support_cost(pricing, [0u16, 3u16, 2u16])
+    assert !unchanged_support_cost(pricing, [2u16, 1u16])
+    assert !unchanged_support_cost(pricing, [1u16])
+}
+
+test "Pair certification reuses only unchanged single trials and preserves the result" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let chase = spec.stages[9u64]
+        chase.max_links = 4i32
+        let st = make_test_stage_result(10i32, "Chase", 100.0).state
+        st.class_name = spec.class_name.clone()
+        st.ascendancy = "Master at Arms"
+        st.char_lv = chase.char_lv
+        st.primary_boss_skill = "Worldcutter"
+        st.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter",
+            role: "primary_boss",
+            gem_lv: 20i32,
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            supports: ["Close Combat I", "Rapid Attacks I"],
+        })
+        let res0 = eval_state(world, spec, chase, st)
+        let memo = SupportTrialMemo { enabled: true }
+        let (base, result, settled, _, _) = run_full_support_swap_sweep_cached(
+            world, spec, chase, std.time.Timer.start(), 30000u64, 1i32, 4u64, st, res0, mut memo,
+        )
+        assert settled && memo.enabled && memo.scores.len() > 0u64
+        let (cached, cr, cd, ce, _) = run_full_support_2swap_sweep_ex_cached(
+            world, spec, chase, std.time.Timer.start(), 30000u64, false, 4u64, base, result, mut memo,
+        )
+        let (plain, pr, pd, pe, _) = run_full_support_2swap_sweep_ex(
+            world, spec, chase, std.time.Timer.start(), 30000u64, false, 1u64, base, result,
+        )
+        assert cd == pd && cr.objective == pr.objective && ce < pe
+        assert cached.skills[0u64].supports == plain.skills[0u64].supports
+    }
+}

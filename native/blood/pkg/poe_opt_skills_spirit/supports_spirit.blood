@@ -439,7 +439,7 @@ pub fn shortlist_supports(
         let sup = db.supports[si]
         if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
         if is_support_excluded_for_host_skill(db, host_id, sid) { continue }
-        if sup.tier.to_i32() > stage.max_support_tier { continue }
+        if !sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier { continue }
         if sup.req_level.to_i32() > stage.char_lv { continue }
         if sup.is_lineage && (!stage.allow_lineage || !lineage_price_within_budget(sup, ctx)) { continue }
         if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
@@ -1766,7 +1766,7 @@ pub fn rebalance_lineage_supports(
                 if is_support_excluded_for_banner(dst_eq.name, lin_sup.name) { continue }
                 if is_support_excluded_for_skill_state(cur_st, db, dst_i.to_i64(), lin_id) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, dst_host_id, lin_id) { continue }
-                if lin_sup.tier.to_i32() > stage.max_support_tier || lin_sup.req_level.to_i32() > stage.char_lv {
+                if lin_sup.req_level.to_i32() > stage.char_lv {
                     continue
                 }
                 if lin_sup.req_str.to_i32() > ctx.avs || lin_sup.req_dex.to_i32() > ctx.avd || lin_sup.req_int.to_i32() > ctx.avi {
@@ -2087,7 +2087,7 @@ pub fn fill_persistent_spirit_supports(
                 if !sup.obtainable_in_101 { continue }
                 if is_support_excluded_for_banner(heq.name, sup.name) { continue }
                 if is_support_excluded_for_skill_state(best_st, db, idx.to_i64(), ps_id) { continue }
-                if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
+                if (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) || sup.req_level.to_i32() > stage.char_lv { continue }
                 if is_ci_dead_sup(ps_id, sup.name, ctx) { continue }
                 if sup.is_lineage && (!stage.allow_lineage || used_lin.has(ps_id) || !lineage_price_within_budget(sup, sk_ctx)) {
                     continue
@@ -2938,7 +2938,7 @@ pub fn optimize_secondary_skill_supports(
                 let sup = db.supports[si]
                 if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
                 if is_support_excluded_for_host_skill(db, host_id, sid) { continue }
-                if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
+                if (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) || sup.req_level.to_i32() > stage.char_lv { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
                 let _ = push_unique_u16(mut ls, sid)
             }
@@ -2970,7 +2970,7 @@ pub fn optimize_secondary_skill_supports(
                 let sup = db.supports[si]
                 if !sup.obtainable_in_101 || !sup.sim_modeled { continue }
                 if is_support_excluded_for_host_skill(db, host_id, sid) { continue }
-                if sup.tier.to_i32() > stage.max_support_tier || sup.req_level.to_i32() > stage.char_lv { continue }
+                if (!sup.is_lineage && stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier) || sup.req_level.to_i32() > stage.char_lv { continue }
                 if !is_ailment_cc_enabler(sup, db.support_mech[si]) { continue }
                 if !sebbuild.poe_gems.is_support_compatible(db, host_id, sid) { continue }
                 let _ = push_unique_u16(mut ls, sid)
