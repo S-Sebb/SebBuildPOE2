@@ -1538,9 +1538,11 @@ pub fn resolve_ws_stats_full(
         )
     }
 
+    gs.add(sebbuild.poe_types.STAT_LIFE_FLAT, gs.get(sebbuild.poe_types.STAT_LIFE_PER_LEVEL) * state.char_lv.to_f64())
     // Wave 21: corrupted item / socketed rune bonuses
     if corrupted_count > 0i32 {
         let cc_f: f64 = corrupted_count.to_f64()
+        gs.add(sebbuild.poe_types.STAT_LIFE_PCT, gs.get(sebbuild.poe_types.STAT_LIFE_PCT_PER_CORRUPTED) * cc_f)
         let ss_pc: f64 = ts.get(sebbuild.poe_types.STAT_INC_SKILL_SPEED_PER_CORRUPTED)
             + gs.get(sebbuild.poe_types.STAT_INC_SKILL_SPEED_PER_CORRUPTED)
         if ss_pc != 0.0 {
@@ -2135,7 +2137,8 @@ pub fn resolve_ws_stats_full(
         spectral_ward_es: sw_es,
         bst_es_pct: bst_es_pct,
         gear_local_armour: gear_local_ar,
-        armour_flat: ts.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + heavy_armour_flat + smith_mw_armour + boots_es_ar,
+        armour_flat: ts.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_FLAT) + heavy_armour_flat + smith_mw_armour + boots_es_ar
+            + gs.get(sebbuild.poe_types.STAT_ARMOUR_PER_STR) * std.f64.max(0.0, tot_str.to_f64()),
         armour_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_PCT),
         body_ar: body_ar,
         body_ar_pct: ts.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT),
@@ -2282,6 +2285,12 @@ pub fn resolve_ws_stats_full(
     let final_armour: f64 = defs.armour
     if (extra_uflags & UF_EX_REINS_OF_THE_LORD) != 0u64 && !ci {
         final_armour = final_armour + 0.50 * unreserved_max_life
+    }
+    // Keywords.txt:1755-1772: a Fully Broken player only loses the Armour.
+    let missing_armour: f64 = 0.0
+    if gs.get(sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN) > 0.0 {
+        missing_armour = final_armour
+        final_armour = 0.0
     }
 
     // 12. Resistances & `max_res` (W18 Bugfix #4: strict `<= 90.0` clamp for non-CI).
@@ -2623,6 +2632,7 @@ pub fn resolve_ws_stats_full(
     }
 
     let flat_defl_rating: f64 = prim_b.get(EX_FLAT_DEFLECTION_RATING) + gs.get(EX_FLAT_DEFLECTION_RATING)
+        + missing_armour * gs.get(sebbuild.poe_types.STAT_DEFLECT_PCT_OF_MISSING_ARMOUR) / 100.0
     let ev_to_defl_pct: f64 = ts.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT) + gs.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
     // Priority-1 (`tree-1.0.0.json` node 44371 Polish That Gear):
     // "Gain Deflection Rating equal to 20% of Armour".
@@ -2651,9 +2661,9 @@ pub fn resolve_ws_stats_full(
     let deflect_pct: f64 = deflect_chance(defl_rating, mon_acc) * 100.0
 
     let acc_ex: f64 = (if ts.get(sebbuild.poe_types.STAT_ACC_EQUAL_TO_STR) > 0.0 { tot_str.to_f64() } else { 0.0 })
-        + (if ts.get(sebbuild.poe_types.STAT_ACC_EQUAL_TO_INT) > 0.0 { tot_int.to_f64() } else { 0.0 })
+        + (if ts.get(sebbuild.poe_types.STAT_ACC_EQUAL_TO_INT) + gs.get(sebbuild.poe_types.STAT_ACC_EQUAL_TO_INT) > 0.0 { tot_int.to_f64() } else { 0.0 })
     let acc_inc_pct: f64 = ts.get(sebbuild.poe_types.STAT_ACC_PCT) + gs.get(sebbuild.poe_types.STAT_ACC_PCT)
-    let acc_m: f64 = (1.0 + acc_inc_pct / 100.0) * (if rt { 2.0 } else { 1.0 })
+    let acc_m: f64 = (1.0 + acc_inc_pct / 100.0) * (if rt { 2.0 } else { 1.0 }) * (if gs.get(sebbuild.poe_types.STAT_ACC_DOUBLED) > 0.0 { 2.0 } else { 1.0 })
     let accuracy: f64 = std.f64.max(
         1.0,
         (base_acc + ts.get(sebbuild.poe_types.STAT_ACC_FLAT) + gs.get(sebbuild.poe_types.STAT_ACC_FLAT) + acc_ex) * acc_m,
@@ -2808,6 +2818,14 @@ pub fn resolve_ws_stats_full(
     ]
 
     // 16. Build final merged `StatBlock` (`ts + gs + prim_b`) with strict W18 Bugfix #1.
+    // "with this Weapon": each weapon strikes half of the time when dual wielding.
+    if is_dw {
+        for k in [sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_ELE_PEN,
+            sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE, sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK] {
+            let v = gs.get(k)
+            if v != 0.0 { gs.set(k, v / n_w) }
+        }
+    }
     let out_stats = sebbuild.poe_types.StatBlock.new()
     for i in 0u64..sebbuild.poe_types.STAT_BLOCK_CAP {
         out_stats.vals[i] = ts.vals[i] + gs.vals[i] + prim_b.vals[i]

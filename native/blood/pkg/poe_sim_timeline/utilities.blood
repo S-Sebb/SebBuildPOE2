@@ -1482,18 +1482,7 @@ pub fn step_utility_casts_session(
             eff_rd_dmg += utility_impale(mut st, cfg, mut session, imp, contacts, chance, eff_rd_dmg / rd_base)
         }
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
-        let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
-            st.cur_target_max_life
-        } else if st.target_max_life > 0.0 {
-            st.target_max_life
-        } else {
-            std.f64.max(1.0, cfg.pack_hp)
-        }
-        let power = pack_power(cfg, st.packs_killed)
-        let cull_frac: f64 = if cfg.replay.size() > 0i32 {
-            if power == 5.0 { 0.10 } else if power == 2.0 { 0.20 } else { 0.35 }
-        } else if st.scenario.is_expedition() { 0.20 } else { 0.35 }
-        let culled: bool = target_max_hp > 0.0 && st.mob_hp <= cull_frac * target_max_hp + 1e-9
+        let culled: bool = in_culling_range(st, cfg)
         let dealt: f64 = if culled {
             std.f64.max(eff_rd_dmg, st.mob_hp)
         } else {
@@ -1512,7 +1501,7 @@ pub fn step_utility_casts_session(
         )
         if killed && !st.util.rd_blocks_frenzy {
             // Rending_Dash.txt:125-136.
-            let charges = if cfg.replay.size() > 0i32 && power == 5.0 { 2i32 } else { 1i32 }
+            let charges = if cfg.replay.size() > 0i32 && pack_power(cfg, st.packs_killed) == 5.0 { 2i32 } else { 1i32 }
             let _ = gain_frenzy(mut st, charges, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         record_manual_use(mut st, 1u64 << 56u64)
@@ -2973,4 +2962,14 @@ priv fn retained_charges(consumed: i32, chance: f64, mut carry: f64) -> i32 {
     let kept = std.f64.floor(carry + 1e-9).to_i32()
     carry = std.f64.max(0.0, carry - kept.to_f64())
     std.num.min(consumed, kept)
+}
+
+// Keywords.txt:214-217: Culling Strike kills at 35% Life, or 20% Magic, 10% Rare. The
+// threshold is checked before the damage. Boss damage is not measured by kills.
+fn in_culling_range(st: TimelineState, cfg: TimelineConfig) -> bool {
+    let power = pack_power(cfg, st.packs_killed)
+    let share: f64 = if cfg.replay.size() > 0i32 {
+        if power == 5.0 { 0.10 } else if power == 2.0 { 0.20 } else { 0.35 }
+    } else if st.scenario.is_expedition() { 0.20 } else { 0.35 }
+    st.mob_hp <= share * current_target_max_hp(st, cfg) + 1e-9
 }

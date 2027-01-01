@@ -578,6 +578,8 @@ priv fn call_stateless_hit_fn(
     hit_fn(st, t, is_ambush)
 }
 
+priv fn chance_of(tracked: i32, p: f64) -> f64 { if tracked != 0i32 { std.f64.clamp(p, 0.0, 1.0) } else { 0.0 } }
+
 /// Core pure-Blood timeline simulation loop fusing `sebbuild.combat_sim.CombatSession`
 /// with native utility casts, all 5 Heralds, W19 bugfixes, and declarative attack triggers.
 /// Accepts an arbitrary read-borrowed context `ctx: C` so callers such as `poe_sim`
@@ -697,7 +699,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let (start_life, start_mana) = session.current_pools()
         // Keywords.txt:425-426. Check life before paying for this attack.
         st.life_before_use = start_life
-        st.self_low_life = cfg.max_life > 0.0 && start_life <= cfg.max_life * 0.35
+        st.self_low_life = cfg.counts_as_low_life || (cfg.max_life > 0.0 && start_life <= cfg.max_life * 0.35)
         refresh_is_leeching_active(mut st, cfg, start_life, start_mana, t)
         // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
@@ -728,6 +730,11 @@ pub fn simulate_timeline_with_ctx<C>(
         let is_ambush: bool = st.util.ambush_pending || st.util.eclipse_active
         if is_ambush { st.util.shroud_ambush_more_pct = 2.0 * (if st.util.eclipse_active { cfg.max_darkness } else { st.darkness_cur }) }
         let opening_rage = st.rage
+        if cfg.reads_target_ailments {
+            let q = session.query(t)
+            st.target_ailments = [chance_of(q.ail.has_ignite_events, q.ail.ignite_prob), if t < q.ail.chill_until_t { 1.0 } else { 0.0 }, chance_of(q.ail.has_shock_events, q.ail.shock_prob),
+                chance_of(q.ail.has_bleed_events, q.ail.bleed_prob), if q.has_active_poison != 0i32 { 1.0 } else { 0.0 }]
+        }
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
@@ -1129,7 +1136,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     let landed = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                     let any_hit = if dw_mult == 2.0 { landed * (2.0 - landed) } else { landed }
                     let gain = base_rage_gain + conditional_gain * strike_bleed
-                    land_strike(mut strike_rage, strike_t, any_hit, gain, cfg.max_rage)
+                    land_strike(mut strike_rage, strike_t, any_hit, gain, cfg.max_rage, cfg.lose_rage_at_max)
                     if inflict > 0.0 {
                         let miss = 1.0 - landed * inflict
                         strike_bleed = 1.0 - (1.0 - strike_bleed) * (if dw_mult == 2.0 { miss * miss } else { miss })
@@ -1222,6 +1229,9 @@ pub fn simulate_timeline_with_ctx<C>(
             0.0
         } else {
             h_tot * n_hits.to_f64() * dw_mult * frac
+        }
+        if cfg.culling_strike && !is_boss && !no_damage && st.mob_hp > 0.0 && in_culling_range(st, cfg) {
+            st_dmg = std.f64.max(st_dmg, st.mob_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
         }
 
         // Perforate.txt:50-96. Keep the three-tick contact estimate, but

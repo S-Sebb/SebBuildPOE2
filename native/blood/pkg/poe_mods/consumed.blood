@@ -110,7 +110,6 @@ fn local_rows() -> Vec<StatRow> {
         glob("local_accuracy_rating", sebbuild.poe_types.STAT_ACC_FLAT), glob("local_critical_strike_multiplier_+", sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS),
         scaled("local_life_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.01),
         scaled("local_mana_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_MANA_LEECH, 0.01),
-        glob("local_chance_to_bleed_on_hit_%", sebbuild.poe_types.STAT_BLEED_CHANCE_PCT),
         glob("local_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_additional_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS),
         glob("num_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_ward", sebbuild.poe_types.STAT_RUNIC_WARD_FLAT),
         scaled("local_all_attributes_-_per_level", sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, -1.0),
@@ -278,6 +277,53 @@ fn character_rows() -> Vec<StatRow> {
     ]
 }
 
+// Benefits seen on gear only, read from real state or plain totals.
+fn gear_benefit_rows() -> Vec<StatRow> {
+    [
+        glob("local_life_gain_per_target", sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT), glob("local_gain_X_rage_on_hit", sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT),
+        glob("local_elemental_penetration_%", sebbuild.poe_types.STAT_WEAPON_ELE_PEN), glob("local_poison_on_hit_%", sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE),
+        glob("chance_to_poison_on_hit_with_attacks_%", sebbuild.poe_types.STAT_POISON_CHANCE_PCT), glob("local_chance_to_bleed_on_hit_%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE),
+        glob("local_apply_X_armour_break_on_hit", sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK), glob("base_chance_to_inflict_bleeding_%", sebbuild.poe_types.STAT_BLEED_CHANCE_PCT),
+        glob("minimum_added_fire_damage_vs_ignited_enemies", sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MIN),
+        glob("maximum_added_fire_damage_vs_ignited_enemies", sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MAX),
+        glob("minimum_added_cold_damage_vs_chilled_enemies", sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MIN),
+        glob("maximum_added_cold_damage_vs_chilled_enemies", sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MAX),
+        glob("global_minimum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN),
+        glob("global_maximum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
+        glob("damage_+%_per_enemy_elemental_ailment", sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
+        glob("damage_+%_against_enemies_with_fully_broken_armour", sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
+        glob("damage_+%_to_rare_and_unique_enemies", sebbuild.poe_types.STAT_DMG_VS_RARE_UNIQUE), glob("damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE),
+        glob("attack_damage_+%_vs_maimed_enemies", sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED), glob("number_of_additional_poison_stacks", sebbuild.poe_types.STAT_MAX_POISONS),
+        glob("chance_to_gain_1_more_frenzy_charge_%", sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT),
+        glob("base_armour_%_applies_to_chaos_damage", sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS), glob("ignore_armour_movement_penalties", sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PENALTY),
+        glob("armour_break_amount_+%", sebbuild.poe_types.STAT_ARMOUR_BREAK_INC),
+        glob("physical_damage_prevented_recouped_as_life_%", sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT), glob("armour_+%_per_rage", sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE),
+        glob("gain_armour_equal_to_strength", sebbuild.poe_types.STAT_ARMOUR_PER_STR), glob("evasion_rating_%_to_gain_as_armour", sebbuild.poe_types.STAT_EV_AS_EXTRA_ARMOUR),
+        glob("gain_accuracy_rating_equal_to_intelligence", sebbuild.poe_types.STAT_ACC_EQUAL_TO_INT), glob("accuracy_rating_is_doubled", sebbuild.poe_types.STAT_ACC_DOUBLED),
+        glob("physical_hit_and_dot_damage_%_taken_as_fire", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE),
+        glob("override_maximum_damage_resistance_%", sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES),
+        glob("armour_increased_by_uncapped_fire_resistance", sebbuild.poe_types.STAT_UNCAPPED_FIRE_RES_TO_ARMOUR),
+        glob("attack_added_physical_damage_%_of_maximum_life", sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE), glob("no_inherent_rage_loss", sebbuild.poe_types.STAT_NO_RAGE_LOSS),
+        glob("rage_effect_+%", sebbuild.poe_types.STAT_RAGE_EFFECT_INC), glob("lose_all_rage_on_reaching_maximum_rage", sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX),
+        glob("non_skill_base_fire_damage_%_to_convert_to_lightning", sebbuild.poe_types.STAT_FIRE_TO_LIGHT_PCT),
+        glob("non_skill_base_fire_damage_%_to_convert_to_cold", sebbuild.poe_types.STAT_FIRE_TO_COLD_PCT),
+        glob("non_skill_base_lightning_damage_%_to_convert_to_cold", sebbuild.poe_types.STAT_LIGHT_TO_COLD_PCT),
+        glob("non_skill_base_cold_damage_%_to_convert_to_lightning", sebbuild.poe_types.STAT_COLD_TO_LIGHT_PCT),
+        glob("dagger_critical_strike_chance_+%", sebbuild.poe_types.STAT_CRIT_CHANCE_DAGGER), glob("life_per_level", sebbuild.poe_types.STAT_LIFE_PER_LEVEL),
+        glob("maximum_life_+%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_LIFE_PCT_PER_CORRUPTED), glob("you_count_as_low_life", sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE),
+        glob("armour_break_physical_damage_%_dealt_as_armour_break_to_self", sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN),
+        glob("hits_against_self_have_armour_break_physical_damage_%_dealt_as_armour_break", sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN),
+        glob("base_deflection_rating_%_of_missing_armour", sebbuild.poe_types.STAT_DEFLECT_PCT_OF_MISSING_ARMOUR),
+        glob("energy_shield_increased_by_uncapped_cold_resistance", sebbuild.poe_types.STAT_UNCAPPED_COLD_RES_TO_ES), glob("evasion_rating_increased_by_uncapped_lightning_resistance", sebbuild.poe_types.STAT_UNCAPPED_LIGHT_RES_TO_EVASION),
+        glob("local_culling_strike", sebbuild.poe_types.STAT_CULLING_STRIKE), glob("kill_enemy_on_hit_if_under_10%_life", sebbuild.poe_types.STAT_CULLING_STRIKE),
+        glob("base_gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT), glob("gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT),
+        scaled("local_chance_to_bleed_on_hit_25%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, 25.0), scaled("local_chance_to_bleed_on_hit_50%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, 50.0),
+        scaled("base_rage_regeneration_per_minute", sebbuild.poe_types.STAT_RAGE_REGEN_PER_S, 1.0 / 60.0),
+        // Coward's Legacy does not print a level. Despair.txt: -49% at gem level 20.
+        scaled("you_are_cursed_with_despair", sebbuild.poe_types.STAT_CHAOS_RES, -49.0),
+    ]
+}
+
 // Seen on passives. The simulator limits each key to the weapon, skill or item named.
 fn passive_rows() -> Vec<StatRow> {
     [
@@ -356,7 +402,7 @@ fn always_ops(c: Catalog, w: u64) -> Vec<LineOp> {
 fn rows_by_stat(d: Descriptions, mut unknown: Vec<str>) -> Vec<Vec<StatRow>> {
     let out: Vec<Vec<StatRow>> = []
     for _ in 0u64..d.stat_names.len() { out.push([]) }
-    for rows in [local_rows(), skill_rows(), state_rows(), character_rows(), passive_rows()] {
+    for rows in [local_rows(), skill_rows(), state_rows(), character_rows(), gear_benefit_rows(), passive_rows()] {
         for r in rows {
             if d.stat_ids.lookup(r.name) is .Some(id) { out[id.to_u64()].push(r.clone()) } else { unknown.push(r.name.clone()) }
         }

@@ -36,6 +36,8 @@ pub struct HitDynState {
     pub enemy_frozen: bool,
     pub enemy_chilled: bool,
     pub enemy_ignited: bool,
+    // Chance that the target is Ignited, Chilled, Shocked, Bleeding, Poisoned.
+    pub target_ailments: [f64; 5] = [0.0; 5],
     pub enemy_electrocuted: bool,
     pub enemy_maimed: bool,
     pub enemy_armour_broken: bool,
@@ -405,6 +407,13 @@ priv fn evaluate_hit_with_medved_stacks(
     let b0_hi: f64 = std.f64.max(b0_lo, tpl.b_max[DT_PHYS] + j_hi + ab_hi + ka_flat + bf_p_hi + ef_p_hi)
     let b_min: [f64; 5] = [b0_lo, tpl.b_min[DT_FIRE], tpl.b_min[DT_COLD], tpl.b_min[DT_LIGHT] + bf_l_lo, tpl.b_min[DT_CHAOS]]
     let b_max: [f64; 5] = [b0_hi, tpl.b_max[DT_FIRE], tpl.b_max[DT_COLD], tpl.b_max[DT_LIGHT] + bf_l_hi, tpl.b_max[DT_CHAOS]]
+    if tpl.is_attack {
+        for i in 0u64..3u64 {
+            let p = dyn_state.target_ailments[i] * tpl.ad_scale
+            b_min[DT_FIRE + i] += tpl.flat_vs_ailment[2u64 * i] * p
+            b_max[DT_FIRE + i] += tpl.flat_vs_ailment[2u64 * i + 1u64] * p
+        }
+    }
 
     // Dynamic gain-as-extra vector [Phys, Fire, Cold, Light, Chaos].
     let bhatair_cold: f64 = if tpl.has_bhatair && dyn_state.enemy_frozen && dyn_state.rage >= 2.0 {
@@ -642,6 +651,7 @@ priv fn evaluate_hit_with_medved_stacks(
         + (if is_empowered { tpl.inc_empowered_sum } else { 0.0 })
         + (if eff_moving { tpl.inc_atk_moving } else { 0.0 })
         + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
+        + (if dyn_state.enemy_armour_broken { tpl.inc_dmg_vs_broken_armour } else { 0.0 })
         + (if surrounded && tpl.is_attack { tpl.inc_atk_surrounded_sum } else { 0.0 })
         + killer_instinct_inc
         + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
@@ -667,8 +677,8 @@ priv fn evaluate_hit_with_medved_stacks(
         0.0
     }
     let yoke_ailments: f64 = (if dyn_state.enemy_frozen { 1.0 } else { 0.0 })
-        + (if dyn_state.enemy_chilled { 1.0 } else { 0.0 })
-        + (if dyn_state.enemy_ignited { 1.0 } else { 0.0 })
+        + (if dyn_state.enemy_chilled { 1.0 } else { dyn_state.target_ailments[1] })
+        + (if dyn_state.enemy_ignited { 1.0 } else { dyn_state.target_ailments[0] })
         + (if dyn_state.enemy_electrocuted { 1.0 } else { 0.0 })
         + yoke_shk
     let yoke_inc: f64 = if tpl.has_yoke_of_suffering && yoke_ailments > 0.0 {

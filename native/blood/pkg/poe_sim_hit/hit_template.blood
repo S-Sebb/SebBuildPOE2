@@ -649,6 +649,9 @@ pub struct SkillHitTemplate {
     pub inc_phys_per_10_rage: f64,
     pub fire_dmg_pct_per_rage: f64,
     pub inc_empowered_sum: f64,
+    pub inc_dmg_vs_broken_armour: f64 = 0.0,
+    // Fire against Ignited, Cold against Chilled, Lightning against Shocked: min, max of each.
+    pub flat_vs_ailment: [f64; 6] = [0.0; 6],
     pub inc_dmg_maimed: f64,
     pub inc_atk_surrounded_sum: f64,
     pub inc_atk_moving: f64,
@@ -1702,8 +1705,9 @@ pub fn build_skill_hit_template_with_opts(
     let b_min: [f64; 5] = [0.0; 5]
     let b_max: [f64; 5] = [0.0; 5]
     if skill.is_attack {
-        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + row.flat_min) * ad_scale
-        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + row.flat_max) * ad_scale
+        let life_phys: f64 = std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE) / 100.0
+        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + row.flat_min) * ad_scale
+        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + row.flat_max) * ad_scale
         b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN)) * ad_scale
         b_max[DT_FIRE] = (ws_stats.weapon_max[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX)) * ad_scale
         b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN)) * ad_scale
@@ -1755,6 +1759,10 @@ pub fn build_skill_hit_template_with_opts(
         }
     }
     let p2c_pct: f64 = sb.get(sebbuild.poe_types.STAT_PHYS_TO_CHAOS_PCT)
+    for c in [(DT_FIRE * 5u64 + DT_LIGHT, sebbuild.poe_types.STAT_FIRE_TO_LIGHT_PCT), (DT_FIRE * 5u64 + DT_COLD, sebbuild.poe_types.STAT_FIRE_TO_COLD_PCT),
+        (DT_LIGHT * 5u64 + DT_COLD, sebbuild.poe_types.STAT_LIGHT_TO_COLD_PCT), (DT_COLD * 5u64 + DT_LIGHT, sebbuild.poe_types.STAT_COLD_TO_LIGHT_PCT)] {
+        global_conv[c.0] += sb.get(c.1) / 100.0
+    }
     if p2c_pct > 0.0 && !has_aof {
         global_conv[DT_PHYS * 5u64 + DT_CHAOS] = global_conv[DT_PHYS * 5u64 + DT_CHAOS] + p2c_pct / 100.0
     }
@@ -2033,6 +2041,7 @@ pub fn build_skill_hit_template_with_opts(
     }
     let crit_inc_sum: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_INC)
         + typed_crit_inc
+        + (if opts.has_dagger && skill.is_attack { sb.get(sebbuild.poe_types.STAT_CRIT_CHANCE_DAGGER) } else { 0.0 })
         + opts.quality_crit_pct
         + opts.extra_inc_crit_pct
     let base_crit_pct: f64 = if opts.has_base_crit_override {
@@ -2189,6 +2198,7 @@ pub fn build_skill_hit_template_with_opts(
         + sb.get(sebbuild.poe_types.STAT_ELE_PEN_ALL)
         + sup_pen_ele_pct
         + opts.extra_pen_ele_pct) / 100.0
+    if skill.is_attack { pen_all += sb.get(sebbuild.poe_types.STAT_WEAPON_ELE_PEN) / 100.0 }
     let pen_fire: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_FIRE) + sb.get(sebbuild.poe_types.STAT_FIRE_PEN)) / 100.0 + pen_all
     let pen_cold: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_COLD) + sb.get(sebbuild.poe_types.STAT_COLD_PEN)) / 100.0 + pen_all
     let pen_light: f64 = (sb.get(sebbuild.poe_types.STAT_PEN_LIGHT) + sb.get(sebbuild.poe_types.STAT_LIGHT_PEN)) / 100.0 + pen_all
@@ -2587,6 +2597,12 @@ pub fn build_skill_hit_template_with_opts(
         fire_dmg_pct_per_rage: opts.fire_dmg_pct_per_rage,
         inc_empowered_sum: opts.inc_empowered_sum + sb.get(sebbuild.poe_types.STAT_INC_EMPOWERED),
         inc_dmg_maimed: opts.inc_dmg_maimed + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED),
+        inc_dmg_vs_broken_armour: sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
+        flat_vs_ailment: [
+            sb.get(sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MIN), sb.get(sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MAX),
+            sb.get(sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MIN), sb.get(sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MAX),
+            sb.get(sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN), sb.get(sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
+        ],
         inc_atk_surrounded_sum: opts.inc_atk_surrounded_sum + sb.get(sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED),
         inc_atk_moving: opts.inc_atk_moving + sb.get(sebbuild.poe_types.STAT_INC_ATK_WHILE_MOVING),
         inc_atk_full_life: opts.inc_atk_full_life + sb.get(sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE),

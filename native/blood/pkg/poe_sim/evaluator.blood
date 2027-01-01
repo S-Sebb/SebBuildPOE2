@@ -3531,7 +3531,8 @@ priv fn make_session_config_ex(
     let self_degen_pct: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S)
     let self_degen_s: f64 = life_max * std.f64.max(0.0, self_degen_pct) / 100.0
     let bleed_ch: f64 = std.f64.clamp(
-        (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE) + sup_meta.bleed_chance_pct) / 100.0,
+        (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE) + ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE) + sup_meta.bleed_chance_pct) / 100.0,
         0.0,
         1.0,
     )
@@ -4384,6 +4385,7 @@ pub struct TimelineRunFlags {
     pub engage_cdr_inc: f64 = 0.0,
     pub engage_cdr_more: f64 = 1.0,
     pub engage_cd_s: f64 = 0.0,
+    pub gear_extra_fc_pct: f64 = 0.0,
     pub engage_extra_fc_pct: f64 = 0.0,
     pub parried_extra_s: f64 = 0.0,
     pub blink_cd_s: f64 = 0.0,
@@ -4815,7 +4817,8 @@ priv fn scan_timeline_run_flags_for_ws(
     }
     let rf = TimelineRunFlags {
         is_campaign: stage.is_campaign(),
-        rage_on_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_HIT),
+        rage_on_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_HIT) + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT),
+        gear_extra_fc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT),
         rage_on_ignite: ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE),
         has_soul_tether: has_soul_tether,
         has_glancing_blows: has_allocated_node_for_ws(state, ws, 19288i32),
@@ -5889,6 +5892,7 @@ priv fn eval_step_with_ctx(
         }
     }
     dyn_st.self_low_life = st.self_low_life
+    dyn_st.target_ailments = st.target_ailments
     dyn_st.is_ambush = is_ambush && ctx.tpl.is_attack
     if t < st.util.br_recent_until {
         dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + st.util.br_recent_inc_pct
@@ -6195,6 +6199,7 @@ priv fn build_utility_state(
     u.has_br = rf.br_cd_s > 0.0
     u.br_life_cost = rf.br_life_cost
     u.br_cd_s = rf.br_cd_s
+    u.base_extra_fc_pct += rf.gear_extra_fc_pct
     u.br_extra_fc_q = if rf.gemling_alt_quality { 0.5 * rf.br_quality } else { 0.0 }
     u.br_recent_inc_pct = rf.br_quality
     // Eclipse.txt:16-33,49-100, Level Effect /28. Darkness drains after the grace period.
@@ -7401,7 +7406,7 @@ priv fn run_template_timeline_impl(
         1.0
     } else {
         std.f64.clamp(
-            (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + sup_meta.poison_chance_pct) / 100.0,
+            (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE) } else { 0.0 }) + sup_meta.poison_chance_pct) / 100.0,
             0.0,
             1.0,
         )
@@ -7548,7 +7553,7 @@ priv fn run_template_timeline_impl(
         poison_chance: poison_ch,
         poison_mag_mult: eff_poison_mag,
         moh_flat: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_HIT),
-        loh_flat: ws_stats.stats.get(sebbuild.poe_types.STAT_ATTACK_LIFE_ON_HIT),
+        loh_flat: ws_stats.stats.get(sebbuild.poe_types.STAT_ATTACK_LIFE_ON_HIT) + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT),
         eff_ml_pct: sess_cfg.mana_cfg.leech_pct,
         eff_ll_pct: sess_cfg.life_cfg.leech_pct,
         rage_on_bleeding_hit: if rflags.no_rage_effect { 0.0 } else { sup_meta.rage_on_bleeding_hit },
@@ -7581,7 +7586,7 @@ priv fn run_template_timeline_impl(
             0.70
         } else {
             1.0
-        },
+        } * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_EFFECT_INC) / 100.0),
         ele_mask: ele_mask,
         has_curse_skill: rflags.has_curse,
         fmark_cold_gain: rflags.fmark_cold_gain,
@@ -7593,7 +7598,8 @@ priv fn run_template_timeline_impl(
         is_channelled: is_channelled,
         moves_while_using: moves_while_using,
         assume_surrounded: assume_surrounded,
-        ab_flat_per_ail_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_FLAT),
+        ab_flat_per_ail_hit: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_FLAT)
+            + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_ARMOUR_BREAK) } else { 0.0 }),
         ab_frz_pct: sup_meta.break_armour_pct_on_freeze_or_electrocute,
         ab_elec_pct: sup_meta.break_armour_pct_on_freeze_or_electrocute,
         ab_chaos_pct: sup_meta.armour_break_pct_of_chaos_dmg,
@@ -7845,7 +7851,8 @@ priv fn run_template_timeline_impl(
         es_drain_ok: true,
         es_regen_s: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S),
         base_kill_degen_s: 0.0,
-        eternal_rage_per_s: 0.0,
+        // Regeneration without decay. With decay it would only slow the loss, which is not credited.
+        eternal_rage_per_s: if ws_stats.stats.get(sebbuild.poe_types.STAT_NO_RAGE_LOSS) > 0.0 { ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_REGEN_PER_S) } else { 0.0 },
         rage_delay_s: 4.0,
         life_on_kill_net: life_on_kill_amount(ws_stats),
         mana_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL),
@@ -7979,6 +7986,10 @@ priv fn run_template_timeline_impl(
         stun_buildup_per_direct_dmg: boss_stun_per_dmg,
         heavy_stun_dur_s: 3.0,
         heavy_stun_immunity_s: 0.0,
+        reads_target_ailments: tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        counts_as_low_life: ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0,
+        culling_strike: tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_CULLING_STRIKE) > 0.0,
+        lose_rage_at_max: ws_stats.stats.get(sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX) > 0.0,
         harness_elements_pct_per_ail: ws_stats.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
         vile_wounds_inc_pct: if rflags.has_vile_wounds { 33.0 } else { 0.0 },
         hit_base_inc_dmg_pct: hit_base_inc_dmg_pct,

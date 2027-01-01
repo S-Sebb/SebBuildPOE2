@@ -40,13 +40,13 @@ priv fn relative_rage_damage(s: StrikeRage) -> f64 {
         + s.crit_damage_share * rage_more(s.critical, s.effect)) / s.initial_more
 }
 
-priv fn land_strike(mut s: StrikeRage, t: f64, landed: f64, gain: f64, cap: f64) {
+priv fn land_strike(mut s: StrikeRage, t: f64, landed: f64, gain: f64, cap: f64, lose_at_max: bool) {
     // supports_1.0.1.json:31515-31533,26659-26686. Same-hit order is
     // unspecified. Resolve the crit removal before the hit's Rage grant.
     let grant = if t - s.last_gain >= 0.5 - 1e-9 { gain } else { 0.0 }
     if grant > 0.0 && landed > 0.0 { s.last_gain = t }
     let miss = 1.0 - landed
-    s.normal = miss * s.normal + landed * std.f64.min(cap, s.normal + grant)
-    s.critical = miss * s.critical + landed * std.f64.min(cap, grant)
+    s.normal = miss * s.normal + landed * rage_after_gain(s.normal + grant, cap, lose_at_max)
+    s.critical = miss * s.critical + landed * rage_after_gain(grant, cap, lose_at_max)
     s.peak = std.f64.max(s.peak, expected_rage(s))
 }

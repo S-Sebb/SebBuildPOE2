@@ -7740,3 +7740,9 @@ test "Shroud replaces only interpack walks with paid casts and immediate Ambush"
     assert skip.mana_report.oom_events == 0i32 && skip.dur_s == walk.dur_s
     assert (skip.activated_mask & (ACT_SHROUD | ACT_AMBUSH_DASH)) == 0u64
 }
+
+test "Rage empties at the maximum only with Hateforge's line" {
+    assert rage_after_gain(29.0, 30.0, true) == 29.0
+    assert rage_after_gain(33.0, 30.0, true) == 0.0
+    assert rage_after_gain(33.0, 30.0, false) == 30.0
+}

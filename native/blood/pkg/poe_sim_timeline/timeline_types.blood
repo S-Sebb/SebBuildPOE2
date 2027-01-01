@@ -1481,6 +1481,10 @@ pub struct TimelineConfig {
     // Wave-28B Round-24 parity fields (defaulted for backward compatibility)
     // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611) & Vile Wounds (30695) hit scaling.
     pub harness_elements_pct_per_ail: f64 = 0.0,
+    pub reads_target_ailments: bool = false,   // fills TimelineState.target_ailments
+    pub counts_as_low_life: bool = false,
+    pub lose_rage_at_max: bool = false,
+    pub culling_strike: bool = false,
     pub vile_wounds_inc_pct: f64 = 0.0,
     pub hit_base_inc_dmg_pct: f64 = 0.0,
     // Wave-29B Round-25 parity fields (defaulted for backward compatibility)
@@ -1526,6 +1530,8 @@ pub struct TimelineState {
     pub eviscerate_refilled: bool = false,
     pub eviscerate_sustained: bool = false,
     pub self_low_life: bool = false,
+    // Ignited, Chilled, Shocked, Bleeding, Poisoned: the chance before the next hit.
+    pub target_ailments: [f64; 5] = [0.0; 5],
     pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
     pub culmination: [Culmination; 4] = [Culmination {}; 4],
@@ -1745,9 +1751,15 @@ pub struct TimelineState {
 // precedence over the other resource only on overflow. Use the larger
 // existing limit as the shared envelope, never add the two maxima or
 // increase either resource's own cap.
+// "Lose all Rage on reaching Maximum Rage" (Hateforge, Caged Mammoth).
+fn rage_after_gain(rage: f64, cap: f64, lose_at_max: bool) -> f64 {
+    if rage < cap - 1e-9 { rage } else if lose_at_max { 0.0 } else { cap }
+}
+
 fn gain_rage(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
     if amount <= 0.0 { return }
-    st.rage = std.f64.min(cfg.max_rage, st.rage + amount)
+    st.max_rage_reached = std.f64.max(st.max_rage_reached, std.f64.min(cfg.max_rage, st.rage + amount))
+    st.rage = rage_after_gain(st.rage + amount, cfg.max_rage, cfg.lose_rage_at_max)
     let room = std.f64.max(cfg.max_darkness, cfg.max_rage) - st.rage
     st.darkness_cur = std.f64.min(st.darkness_cur, room)
 }
