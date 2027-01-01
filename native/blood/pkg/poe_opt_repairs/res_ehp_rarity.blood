@@ -523,6 +523,7 @@ pub fn repair_late_resistances(
                     let fin_it = finalize_item_safe(item_db, it_sw, stage.char_lv)
                     if !stage.is_campaign() { fin_it.ilvl = orig_ilvl }
                     let trial = with_item_replaced(cur_st, sl, fin_it)
+                    if loses_boots_floor(cur_st, trial, stage) { continue }
                     let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
                     if !ok_b { continue }
                     let (nfg, ncg, nlg) = res_gap_sum(trial, cfg, act_opt)
@@ -557,6 +558,7 @@ pub fn repair_late_resistances(
                 ) else { continue }
                 let fin_sw = finalize_item_safe(item_db, sw_it, stage.char_lv)
                 let trial = with_item_replaced(cur_st, sl, fin_sw)
+                if loses_boots_floor(cur_st, trial, stage) { continue }
                 let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
                 if !ok_b { continue }
                 let (nfg, ncg, nlg) = res_gap_sum(trial, cfg, act_opt)
@@ -615,6 +617,7 @@ pub fn repair_late_resistances(
                 let .Some(rebuilt) = rebuild_rare_fn(sl, it, need_stat, kept_augs.view_of()) else { continue }
                 let fin_rb = finalize_item_safe(item_db, rebuilt, stage.char_lv)
                 let trial = with_item_replaced(cur_st, sl, fin_rb)
+                if loses_boots_floor(cur_st, trial, stage) { continue }
                 let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
                 if !ok_b { continue }
                 let (nfg, ncg, nlg) = res_gap_sum(trial, cfg, act_opt)
@@ -742,6 +745,7 @@ pub fn repair_ehp_floor(
             let fin_it = finalize_item_safe(item_db, cand_it, stage.char_lv)
             let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, fin_it)]
             let .Some(trial) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
+            if loses_boots_floor(cur_st, trial, stage) { continue }
             let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
             if !ok_b { continue }
             let r_c = eval_fn(trial)
@@ -797,6 +801,7 @@ pub fn repair_ehp_floor(
             it_c.augment_ids = []
             let fin_it = finalize_item_safe(item_db, it_c, stage.char_lv)
             let trial = with_item_replaced(cur_st, sl, fin_it)
+            if loses_boots_floor(cur_st, trial, stage) { continue }
             let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
             if !ok_b { continue }
             let r_c = eval_fn(trial)
@@ -859,6 +864,7 @@ pub fn ensure_stage_item_rarity(
             let fin_it = finalize_item_safe(item_db, cand_it, stage.char_lv)
             let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, fin_it)]
             let .Some(trial) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
+            if loses_boots_floor(cur_st, trial, stage) { continue }
             let (ok_b, cand_tot, _bd) = whole_build_cost_within_budget(econ_db, trial, stage)
             let allowed_bud = ok_b || (!cur_ok && cand_tot <= cur_tot + RES_EPS)
             if !allowed_bud { continue }
@@ -959,6 +965,7 @@ pub fn repair_item_rarity(
                 c_it.augment_ids = []
                 let fin_it = finalize_item_safe(item_db, c_it, stage.char_lv)
                 let trial = with_item_replaced(cur_st, sl, fin_it)
+                if loses_boots_floor(cur_st, trial, stage) { continue }
                 let (ok_b, _tot, _bd) = whole_build_cost_within_budget(econ_db, trial, stage)
                 if !ok_b { continue }
                 let r_c = eval_fn(trial)
@@ -1047,6 +1054,7 @@ pub fn repair_item_rarity(
                 let fin_it = finalize_item_safe(item_db, cand_it, stage.char_lv)
                 let upd: [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.LiteralItem); 1] = [(sl, fin_it)]
                 let .Some(trial) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
+                if loses_boots_floor(cur_st, trial, stage) { continue }
                 let (ok_b, _tot, _bd) = whole_build_cost_within_budget(econ_db, trial, stage)
                 if !ok_b { continue }
                 let r_c = eval_fn(trial)
@@ -1157,6 +1165,7 @@ pub fn repair_item_rarity(
                 }
                 .None => {}
             }
+            if loses_boots_floor(cur_st, plan_st, stage) { continue }
             let (ok_p, _tp, _bdp) = whole_build_cost_within_budget(econ_db, plan_st, stage)
             if !ok_p { continue }
             let p_st = clone_build_state(plan_st)
@@ -1412,6 +1421,7 @@ pub fn fill_empty_item_sockets(
             c_it.augment_ids = []
             let fin_it = finalize_item_safe(item_db, c_it, stage.char_lv)
             let trial = with_item_replaced(cur_st, it.slot, fin_it)
+            if loses_boots_floor(cur_st, trial, stage) { continue }
             let (ok_b, _tot_b, _bd_b) = whole_build_cost_within_budget(econ_db, trial, stage)
             if !ok_b { continue }
             if !respec_ok_fn(trial) { continue }

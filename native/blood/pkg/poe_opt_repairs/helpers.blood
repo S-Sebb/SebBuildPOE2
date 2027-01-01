@@ -250,6 +250,26 @@ pub fn item_eq_fp(a: sebbuild.poe_types.LiteralItem, b: sebbuild.poe_types.Liter
 // Item Stat & Flagship Helpers
 // ---------------------------------------------------------------------------
 
+// The audit measures the finalized boots, independently of movement from
+// passives and other slots. A missing pair contributes no movement speed.
+pub fn boots_meet_floor(st: sebbuild.poe_types.BuildState, stage: sebbuild.poe_types.StageSpec) -> bool {
+    if stage.min_boots_ms <= 0.0 { return true }
+    for it in st.items {
+        if it.slot == .Boots {
+            return sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_MOVE_SPEED) + 1e-6 >= stage.min_boots_ms
+        }
+    }
+    false
+}
+
+priv fn loses_boots_floor(
+    current: sebbuild.poe_types.BuildState,
+    trial: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    stage.min_boots_ms > 0.0 && !boots_meet_floor(trial, stage) && boots_meet_floor(current, stage)
+}
+
 pub fn item_global_stat(it: sebbuild.poe_types.LiteralItem, stat_id: u16) -> f64 {
     let sum: f64 = 0.0
     for d in it.global_stats {

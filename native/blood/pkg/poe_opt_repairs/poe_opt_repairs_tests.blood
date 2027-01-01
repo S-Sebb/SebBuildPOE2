@@ -600,6 +600,28 @@ test "repair_whole_build_budget repairs over-budget build via MMKP and greedy fa
     assert(ok_after || tot_after <= 10.0 + RES_EPS)
 }
 
+test "coupled shortlist preserves damage and recovery despite weak standalone score" {
+    let entries = Vec.new<SlotCandEntry>()
+    for idx in 0i32..5i32 {
+        let item = make_rare_item(.Weapon1, "weapon ${idx}", "Dagger", 1i32, [])
+        entries.push(SlotCandEntry { slot: .Weapon1, item, score: 10.0 - idx.to_f64(), boss_dps: 1.0 + idx.to_f64(), has_score: true, cost_div: 1.0 })
+        let ring = make_rare_item(.Ring1, "ring ${idx}", "Gold Ring", 0i32, [])
+        if idx == 4i32 {
+            ring.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, val: 7.0 })
+        }
+        entries.push(SlotCandEntry { slot: .Ring1, item: ring, score: 10.0 - idx.to_f64(), has_score: true, cost_div: 1.0 })
+    }
+    let unique = make_unique_item(.Weapon1, "unique", "Dagger", 0i32, [], [], 1.0)
+    entries.push(SlotCandEntry { slot: .Weapon1, item: unique, score: 0.0, has_score: true, cost_div: 1.0 })
+    let weapons = ranked_pair_pool(entries.view_of(), .Weapon1, 3u64)
+    assert weapons.len() == 3u64
+    assert weapons[0u64].name == "weapon 0"
+    assert weapons[1u64].name == "weapon 4"
+    assert weapons[2u64].name == "unique"
+    let rings = ranked_pair_pool(entries.view_of(), .Ring1, 3u64)
+    assert rings.len() == 3u64 && rings[2u64].name == "ring 4"
+}
+
 test "run_coupled_2slot_and_knapsack_sweep enforces W21 dedup, real delta scores, and min_hamming=1 RingPair" {
     let item_db = make_test_item_db()
     let econ_db = make_test_econ_db()

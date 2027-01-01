@@ -38,6 +38,7 @@ pub struct MmkpCapResult {
 }
 
 pub struct SlotCandEntry {
+    pub boss_dps: f64 = 0.0,
     pub slot: sebbuild.poe_types.ItemSlot,
     pub item: sebbuild.poe_types.LiteralItem,
     pub score: f64,
@@ -691,6 +692,7 @@ pub fn run_mmkp_budget_repair_pass(
             }
         }
         let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, updates.view_of(), attr_bud, pinned_mask) else { continue }
+        if loses_boots_floor(cur_st, cand, stage) { continue }
         let (ok_c, _tc, _bdc) = whole_build_cost_within_budget(econ_db, cand, stage)
         if !ok_c { continue }
         let r_c = eval_fn(cand)
@@ -815,6 +817,7 @@ pub fn repair_whole_build_budget(
                             it_c.augment_ids = []
                             let fin_c = finalize_item_safe(item_db, it_c, stage.char_lv)
                             let trial = with_item_replaced(cur_st, sl, fin_c)
+                            if loses_boots_floor(cur_st, trial, stage) { continue }
                             let (_ok_t, tot_t, bd_t) = whole_build_cost_within_budget(econ_db, trial, stage)
                             let r_t = eval_fn(trial)
                             evals = evals + 1i32
@@ -879,6 +882,7 @@ pub fn repair_whole_build_budget(
                 for cit in cand_list {
                     let fin_c = finalize_item_safe(item_db, cit, stage.char_lv)
                     let trial = with_item_replaced(cur_st, sl, fin_c)
+                    if loses_boots_floor(cur_st, trial, stage) { continue }
                     let (_ok_t, tot_t, bd_t) = whole_build_cost_within_budget(econ_db, trial, stage)
                     if !(tot_t < tot_now - RES_EPS || bd_t.violations.len() < cur_viols) { continue }
                     let r_t = eval_fn(trial)
@@ -908,12 +912,16 @@ pub fn repair_whole_build_budget(
 //    - `min_hamming=1` always included/merged for RingPair / multi-group MMKP
 // ---------------------------------------------------------------------------
 
-pub fn coupled_2slot_pairs() -> [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 12] {
+pub fn coupled_2slot_pairs() -> [(sebbuild.poe_types.ItemSlot, sebbuild.poe_types.ItemSlot); 16] {
     [
         (.Weapon1, .Offhand1),
         (.Weapon1, .Gloves),
         (.Weapon1, .Amulet),
         (.Weapon1, .Ring1),
+        (.Weapon1, .Ring2),
+        (.Amulet, .Gloves),
+        (.Amulet, .Ring1),
+        (.Amulet, .Body),
         (.Ring1, .Ring2),
         (.Ring1, .Belt),
         (.Body, .Helmet),
@@ -923,6 +931,53 @@ pub fn coupled_2slot_pairs() -> [(sebbuild.poe_types.ItemSlot, sebbuild.poe_type
         (.Amulet, .Belt),
         (.Boots, .Belt),
     ]
+}
+
+// Input is sorted by measured single-slot score. Keep the leading
+// candidates and reserve one place for the best other rarity so that
+// variations of a single craft cannot crowd every unique out (or vice versa).
+priv fn ranked_pair_pool(
+    entries: [SlotCandEntry],
+    slot: sebbuild.poe_types.ItemSlot,
+    cap: u64,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let mixed = false
+    let complement: Option<u64> = .None
+    let highest = 0.0
+    for idx in 0u64..entries.len() {
+        let e = entries[idx]
+        if e.slot != slot { continue }
+        // A weapon that loses recovery on its own can win with leech on
+        // another slot. Keep one complementary candidate for exact pair
+        // evaluation, without relaxing any single-slot or final legality gate.
+        if slot == .Weapon1 && e.boss_dps > highest {
+            highest = e.boss_dps
+            complement = .Some(idx)
+        } else if (slot == .Gloves || slot == .Ring1 || slot == .Ring2 || slot == .Amulet)
+            && complement is .None && (item_global_stat(e.item, sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) > 0.0
+                || item_global_stat(e.item, sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) > 0.0) {
+            complement = .Some(idx)
+        }
+        let other = !out.is_empty() && e.item.rarity != out[0u64].rarity
+        if out.len() < cap {
+            out.push(e.item.clone())
+            if other { mixed = true }
+        } else if other && !mixed && cap > 1u64 {
+            out[cap - 1u64] = e.item.clone()
+            mixed = true
+        }
+    }
+    if cap >= 3u64 && complement is .Some(idx) {
+        let chosen = entries[idx].item
+        for it in out.view_of() { if item_eq_fp(it, chosen) { return out } }
+        if out.len() == cap {
+            // Keep the first-ranked item and the best alternative rarity.
+            let replace = if out[cap - 1u64].rarity == out[0u64].rarity { cap - 1u64 } else { cap - 2u64 }
+            out[replace] = chosen.clone()
+        }
+    }
+    out
 }
 
 fn contains_slot(xs: [sebbuild.poe_types.ItemSlot], s: sebbuild.poe_types.ItemSlot) -> bool {
@@ -975,18 +1030,14 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
         .None => sebbuild.poe_economy.tier_total_build_cap_div(stage.tier),
     }
 
-    // Phase C1: Coupled 12-pair 2-slot sweep.
+    // Phase C1: Coupled 2-slot sweep.
     let pairs = coupled_2slot_pairs()
     let pair_cap = if cfg.pair_cap > 0u64 { cfg.pair_cap } else { 5u64 }
     for pr in pairs {
         let sl_a = pr.0
         let sl_b = pr.1
-        let pool_a = Vec.new<sebbuild.poe_types.LiteralItem>()
-        let pool_b = Vec.new<sebbuild.poe_types.LiteralItem>()
-        for e in pools.pareto {
-            if e.slot == sl_a && pool_a.len() < pair_cap { pool_a.push(sebbuild.poe_gear_synth.clone_literal_item(e.item)) }
-            if e.slot == sl_b && pool_b.len() < pair_cap { pool_b.push(sebbuild.poe_gear_synth.clone_literal_item(e.item)) }
-        }
+        let pool_a = ranked_pair_pool(pools.pareto.view_of(), sl_a, pair_cap)
+        let pool_b = ranked_pair_pool(pools.pareto.view_of(), sl_b, pair_cap)
         if pool_a.len() == 0u64 || pool_b.len() == 0u64 { continue }
 
         let seen_p = Vec.new<u64>()
@@ -1008,6 +1059,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                     (sl_b, sebbuild.poe_gear_synth.clone_literal_item(it_b)),
                 ]
                 let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, upd, attr_bud, pinned_mask) else { continue }
+                if loses_boots_floor(cur_st, cand, stage) { continue }
                 let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
                 if !ok_b { continue }
                 let r_c = eval_fn(cand)
@@ -1076,6 +1128,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                 let best_st_k = clone_build_state(cur_st)
                 let best_sim_k = clone_sim_result(cur_sim)
                 for cand in knap_jobs {
+                    if loses_boots_floor(cur_st, cand, stage) { continue }
                     let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
                     if !ok_b { continue }
                     let r_c = eval_fn(cand)
@@ -1367,6 +1420,7 @@ pub fn run_coupled_2slot_and_knapsack_sweep(
                 if dup { continue }
                 seen_c3.push(fp_c3)
                 let .Some(cand) = apply_multi_slot_swap(item_db, cur_st, updates.view_of(), attr_bud, pinned_mask) else { continue }
+                if loses_boots_floor(cur_st, cand, stage) { continue }
                 let (ok_b, _tb, _bdb) = whole_build_cost_within_budget(econ_db, cand, stage)
                 if !ok_b { continue }
                 let r_c = eval_fn(cand)

@@ -867,6 +867,93 @@ test "W14B-04: is_provably_local_optimum requires all four full audits and non-f
     assert !compute_is_provably_local_optimum(true, false, true, true, false)
 }
 
+test "gear search measures finalized boots and protects a legal floor repair" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        for idx in [8u64, 9u64] {
+            let stage = spec.stages[idx]
+            let entries = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+                world.catalog, world.items, world.uniques, spec, stage, .Boots, false, false, world.uniques.entries.len().to_i32(),
+            )
+            let found = false
+            for it in entries {
+                if it.name != "Wondertrap" { continue }
+                // uniques_1.0.json:11491-11530, augments_1.0.json:5386-5402.
+                let raw = make_test_stage_result(stage.stage_num, stage.name, 100.0)
+                raw.sim.move_speed_pct = 40.0
+                raw.sim.fun_criteria_met = stage.min_fun_criteria
+                raw.sim.item_rarity_pct = stage.min_item_rarity
+                raw.sim.sim_ehp_min = stage.min_pob_ehp + 1000.0
+                let item = it.clone()
+                item.augments = ["Greater Stone Rune"]
+                item.augment_ids = []
+                item.socket_count = 1i32
+                let slow = finalize_item_preserving_ilvl(world.items, item).get()?
+                raw.state.items.push(slow.clone())
+                assert !sebbuild.poe_opt_repairs.boots_meet_floor(raw.state, stage)
+                assert !stage_gates_met(raw.state, raw.sim, stage)
+                let fixed = gear_rune_variant(world.items, stage, raw.state, slow, sebbuild.poe_opt_gear_assembly.RUNE_FC, 0u64).get()?
+                let repaired = sebbuild.poe_opt_repairs.with_item_replaced(raw.state, .Boots, fixed)
+                let lower = raw.sim.clone()
+                lower.objective = 99.0
+                assert stage_gates_met(repaired, lower, stage)
+                assert is_strictly_better_for_stage(repaired, lower, raw.state, raw.sim, stage, 1e-7)
+                assert !is_strictly_better_for_stage(raw.state, raw.sim, repaired, lower, stage, 1e-7)
+                lower.item_rarity_pct = stage.min_item_rarity - 5.0
+                assert !stage_gates_met(repaired, lower, stage)
+                assert !is_strictly_better_for_stage(repaired, lower, raw.state, raw.sim, stage, 1e-7)
+                lower.item_rarity_pct = stage.min_item_rarity
+                lower.legal = false
+                assert !is_strictly_better_for_stage(repaired, lower, raw.state, raw.sim, stage, 1e-7)
+                found = true
+            }
+            assert found
+        }
+    }
+}
+
+test "gear search refinalizes base implicits and generates distinct offensive rares" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        let rings = stage_rare_alternatives(world, spec, stage, st, .Ring1, false)
+        let attack = false
+        let implicit = false
+        for it in rings {
+            let clean = it.clone()
+            clean.implicit_lines_override = []
+            let fin = finalize_item_preserving_ilvl(world.items, clean).get()?
+            assert it.implicit_lines_override == fin.implicit_lines_override
+            if !it.implicit_lines_override.is_empty() { implicit = true }
+            if sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) > 0.0 { attack = true }
+        }
+        assert implicit && attack
+        let weapons = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
+        let names = std.Set.new<str>()
+        let distinct = false
+        let first = weapons[0u64].clone()
+        for it in weapons {
+            names.insert(it.base_name.clone())
+            if it.base_name == first.base_name && it.local.phys_max != first.local.phys_max { distinct = true }
+        }
+        assert distinct
+        let weapon = first.clone()
+        weapon.augments = ["Perfect Iron Rune (Weapon)"]
+        weapon.socket_count = 1i32
+        let hunt = "Farrul's Rune of the Hunt (Weapon)"
+        let other = gear_rune_variant(world.items, stage, st, weapon, hunt, 0u64).get()?
+        other.slot = .Offhand1
+        st.items.push(other.clone())
+        assert gear_rune_variant(world.items, stage, st, weapon, hunt, 0u64) is .None
+        st.items[0u64].slot = .Weapon2
+        assert gear_rune_variant(world.items, stage, st, weapon, hunt, 0u64) is .Some(_)
+        assert names.len() == sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage).len()
+    }
+}
+
 test "W14B-04: is_strictly_better_for_stage protects mandatory IIR floor alongside Chaos Res" {
     let spec = sebbuild.poe_specs.chayula_dagger_spec()
     let chase_spec = spec.stages[9u64]

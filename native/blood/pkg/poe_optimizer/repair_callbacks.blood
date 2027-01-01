@@ -220,6 +220,10 @@ fn zero_gear_entry() -> sebbuild.gear_engine.GearAffixEntryC {
     }
 }
 
+// Alternative offensive craft. These are beam ranking weights only.
+// Final selection uses the same full simulation and budget as other profiles.
+priv const ATTACK_CRIT_PROFILE: i32 = 5i32
+
 priv fn build_affix_cand_raw(
     table_name: str,
     row: sebbuild.poe_items.AffixRow,
@@ -283,7 +287,7 @@ priv fn build_affix_cand_raw(
                 score = score + (if mode_code == 1i32 { op.val * mult } else { op.val * 0.6 })
             } else if op.stat_id == sebbuild.poe_items.LOCAL_STAT_BLOCK_PCT && op.val > 0.0 {
                 score = score + (if mode_code == 1i32 { op.val * 100.0 } else { op.val * 5.0 })
-            } else if (mode_code == 3i32 || mode_code == 4i32) && op.val > 0.0 {
+            } else if (mode_code == 3i32 || mode_code == 4i32 || mode_code == ATTACK_CRIT_PROFILE) && op.val > 0.0 {
                 if op.stat_id == sebbuild.poe_items.LOCAL_STAT_PHYS_PCT {
                     local_rank = local_rank + op.val * 8.0
                     entry.inc_phys = entry.inc_phys + op.val
@@ -310,7 +314,7 @@ priv fn build_affix_cand_raw(
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_CHAOS_MIN
                     || op.stat_id == sebbuild.poe_items.LOCAL_STAT_CHAOS_MAX
                 {
-                    if mode_code == 4i32 { continue }
+                    if mode_code == 4i32 || mode_code == ATTACK_CRIT_PROFILE { continue }
                     local_rank = local_rank + op.val * 5.0
                     entry.flat_ele_avg = entry.flat_ele_avg + op.val * 0.5
                 }
@@ -404,6 +408,30 @@ priv fn build_affix_cand_raw(
                     score = score + v * 10.0
                 } else if sid == sebbuild.poe_types.STAT_SPIRIT && v > 0.0 {
                     score = score + v * 4.0
+                }
+            } else if mode_code == ATTACK_CRIT_PROFILE && v > 0.0 {
+                if is_weap {
+                    // Let T1 local damage compete against the last gem level.
+                    if sid == sebbuild.poe_types.STAT_MELEE_GEM_LV { score = score + v * 12.0 }
+                } else {
+                    let weight = match sid {
+                        sebbuild.poe_types.STAT_MELEE_GEM_LV | sebbuild.poe_types.STAT_ALL_GEM_LV => 500.0,
+                        sebbuild.poe_types.STAT_ATTACK_SPEED => 100.0,
+                        sebbuild.poe_types.STAT_CRIT_CHANCE_INC | sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC
+                        | sebbuild.poe_types.STAT_CRIT_DMG_BONUS | sebbuild.poe_types.STAT_CRIT_MULTI => 30.0,
+                        sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN | sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX => 60.0,
+                        // mods_json/Rings.json:4484-4519. Let a non-weapon
+                        // source compete when replacing the only leech weapon.
+                        sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH | sebbuild.poe_types.STAT_PHYS_LIFE_LEECH => if ci_active { 0.0 } else { 100.0 },
+                        sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH | sebbuild.poe_types.STAT_PHYS_MANA_LEECH => 90.0,
+                        sebbuild.poe_types.STAT_ALL_ELE_RES => 40.0,
+                        sebbuild.poe_types.STAT_CHAOS_RES => if ci_active { 0.0 } else { 15.0 },
+                        sebbuild.poe_types.STAT_LIFE_FLAT => if ci_active { 0.0 } else { 4.0 },
+                        sebbuild.poe_types.STAT_ES_FLAT | sebbuild.poe_types.STAT_ES_PCT => 5.0,
+                        sebbuild.poe_types.STAT_ACC_FLAT => 1.0,
+                        _ => 0.0,
+                    }
+                    score = score + weight * v
                 }
             } else if mode_code == 3i32 || mode_code == 4i32 {
                 if sid == sebbuild.poe_types.STAT_MELEE_GEM_LV && v > 0.0 {
@@ -589,9 +617,9 @@ fn build_gear_base_cfg(
         base_ele_avg: base_ele_avg,
         base_aps: if is_weap { base_def.base_aps } else { 0.0 },
         base_crit: if is_weap { base_def.base_crit } else { 0.0 },
-        crit_mult_eff: if is_weap { 1.5 } else { 1.0 },
+        crit_mult_eff: if mode_code == ATTACK_CRIT_PROFILE && is_weap { 3.0 } else if is_weap { 1.5 } else { 1.0 },
         w_pdps_eff: if is_weap { 1.0 } else { 0.0 },
-        w_edps_eff: if is_weap && mode_code != 4i32 { 0.8 } else { 0.0 },
+        w_edps_eff: if is_weap && mode_code != 4i32 && mode_code != ATTACK_CRIT_PROFILE { 0.8 } else { 0.0 },
         w_inc_crit_x5: if is_weap { 0.5 } else { 0.0 },
         base_ar: base_def.base_armour,
         base_ev: base_def.base_evasion,

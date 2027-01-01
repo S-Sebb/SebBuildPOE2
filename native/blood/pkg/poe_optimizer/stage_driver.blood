@@ -1538,21 +1538,168 @@ priv fn stage_rare_alternatives(
         if ci && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
         let table = mod_table_name_for_base(b)
         if table.is_empty() { continue }
-        if templates.lookup(table) is .Some(idx) {
-            let it = out[idx].clone()
-            it.base_name = b.base_name.clone()
-            it.name = "Synthesized ${b.base_name}"
-            if finalize_item_preserving_ilvl(world.items, it) is .Some(fin) { out.push(fin) }
-        } else {
-            let mode = if sebbuild.poe_items.is_weapon_class(b.item_class) { 4i32 } else { 1i32 }
-            if synth_rare_on_base(world.items, stage, sl, b, 20i32, [], 0i32, "", mode, 0u16,
-                stage.min_item_rarity > 0.0, sl == .Body, ci, false, false, false, false) is .Some(fin) {
-                templates.insert(table, out.len())
-                out.push(fin)
+        let weapon = sebbuild.poe_items.is_weapon_class(b.item_class)
+        let modes = if weapon { [4i32, ATTACK_CRIT_PROFILE] } else { [1i32, ATTACK_CRIT_PROFILE] }
+        for mode in modes {
+            let offensive = mode == ATTACK_CRIT_PROFILE
+            if offensive && (!(stage.tier == .Late || stage.tier == .Chase)
+                || !(sl == .Weapon1 || sl == .Amulet || sl == .Gloves || sl == .Ring1 || sl == .Ring2)) { continue }
+            // Local weapon damage, APS and crit affect beam ordering. Reuse
+            // only the affixes of non-weapon crafts, never another base's implicits.
+            let key = "${table}/${mode}"
+            if !weapon && templates.lookup(key) is .Some(idx) {
+                let it = out[idx].clone()
+                it.base_name = b.base_name.clone()
+                it.implicit_lines_override = []
+                it.name = "Synthesized ${b.base_name}"
+                if finalize_item_preserving_ilvl(world.items, it) is .Some(fin) { out.push(fin) }
+            } else {
+                if synth_rare_on_base(world.items, stage, sl, b, if stage.is_campaign() { 0i32 } else { 20i32 },
+                    [], 0i32, "", mode, 0u16, !offensive && stage.min_item_rarity > 0.0,
+                    sl == .Body || (offensive && sl == .Amulet), ci, false, false, false, false) is .Some(fin) {
+                    if !weapon { templates.insert(key, out.len()) }
+                    out.push(fin)
+                }
             }
         }
     }
     out
+}
+
+// Probe a limited rune in the actual loadout. The replaced item no longer
+// consumes its limit, while another slot sharing the weapon set still does.
+priv fn gear_rune_variant(
+    db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    it: sebbuild.poe_types.LiteralItem,
+    rune: str,
+    index: u64,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if index >= it.augments.len() { return .None }
+    let .Some(aid) = db.find_augment_for_key(rune) else { return .None }
+    if !sebbuild.poe_opt_repairs.augment_legal_for_item(db, aid, it, stage.char_lv) { return .None }
+    let probe = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, it)
+    if sebbuild.poe_opt_repairs.aug_conflicts_limit(db, probe.items.view_of(), aid, it.slot, index.to_i32()) { return .None }
+    let replacement = it.clone()
+    replacement.augments[index] = rune.clone()
+    replacement.augment_ids = []
+    finalize_item_preserving_ilvl(db, replacement)
+}
+
+// A replacement weapon can remove the only recovery source. Probe
+// compatible leech supports jointly before discarding a high-damage base.
+// The evaluator checks both the recovered life and any new self-drain.
+priv fn try_weapon_with_leech(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    trial: sebbuild.poe_types.BuildState,
+    mut best: sebbuild.poe_types.BuildState,
+    mut best_r: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let ev = 0u64
+    let (st, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, trial)
+    for i in 0u64..st.skills.len() {
+        let sk = st.skills[i]
+        if !sk.enabled || sk.name != st.primary_boss_skill { continue }
+        let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, sk) else { continue }
+        let ids = sync_skill_support_ids(world.gems, sk.supports.view_of())
+        if ids.len() != sk.supports.len() { continue }
+        let used = sebbuild.poe_opt_skills_spirit.used_lineage_bitset(world.gems, st.skills.view_of(), i.to_i64())
+        for si in 0u64..world.gems.supports.len() {
+            let sup = world.gems.supports[si]
+            // Keywords.txt:7172-7188, supports_1.0.1.json:37244-37273.
+            // Vampiric Boost grants leech dynamically on eligible strikes.
+            if world.gems.support_mech[si].phys_life_leech_pct <= 0.0 && sup.name != "Silas' Hunger" { continue }
+            if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv || ids.contains(sup.id) { continue }
+            if sup.is_lineage && (!stage.allow_lineage || used.has(sup.id)) { continue }
+            if !sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier { continue }
+            if !is_support_allowed_for_skill_in_state(world.gems, st, sk, sup.id, sup.name) { continue }
+            for j in 0u64..(ids.len() + 1u64) {
+                let combo = ids.clone()
+                if j < ids.len() { combo[j] = sup.id }
+                else if ids.len().to_i32() < stage.max_links - 1i32 { combo.push(sup.id) }
+                else { continue }
+                // Gear has also changed, so always price the entire trial.
+                let pricing = SupportPricing { costs: [], original: [], within_budget: false }
+                let .Some(cand) = support_trial_state(world, stage, st, i, host, combo.view_of(), pricing) else { continue }
+                let score = eval_state(world, spec, stage, cand)
+                ev = ev + 1u64
+                if discrete_keep_gates(stage, best, best_r, cand, score)
+                    && is_strictly_better_for_stage(cand, score, best, best_r, stage, 1e-7) {
+                    best = cand
+                    best_r = score
+                }
+            }
+        }
+    }
+    ev
+}
+
+// Revisit high-damage jewellery that lost attributes in the isolated
+// comparison. Rank before limiting so catalogue order never picks the probes.
+// Keep rare and unique alternatives, and replan both rings together as well.
+priv fn try_jewellery_with_travel(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    cfg: sebbuild.poe_types.OptimizerConfig,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    entries: [sebbuild.poe_opt_repairs.SlotCandEntry],
+    mut st: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let ids = Vec.new<u64>()
+    for idx in 0u64..entries.len() {
+        let sl = entries[idx].slot
+        if sl != .Amulet && sl != .Ring1 && sl != .Ring2 && sl != .Belt { continue }
+        if entries[idx].boss_dps > sim.boss_dps { ids.push(idx) }
+    }
+    if ids.is_empty() { return 0u64 }
+    ids.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+        if entries[a].boss_dps > entries[b].boss_dps { .Less }
+        else if entries[a].boss_dps < entries[b].boss_dps { .Greater }
+        else { .Equal }
+    })
+    let trials = Vec.new<Vec<sebbuild.poe_types.LiteralItem>>()
+    let picked = Vec.new<u64>()
+    for idx in ids {
+        let e = entries[idx]
+        let count = 0i32
+        for prev in picked.view_of() {
+            if entries[prev].slot == e.slot && entries[prev].item.rarity == e.item.rarity { count = count + 1i32 }
+        }
+        if count >= 2i32 { continue }
+        trials.push([e.item.clone()])
+        for prev in picked.view_of() {
+            let other = entries[prev]
+            if (e.slot == .Ring1 && other.slot == .Ring2) || (e.slot == .Ring2 && other.slot == .Ring1) {
+                trials.push([other.item.clone(), e.item.clone()])
+            }
+        }
+        picked.push(idx)
+    }
+    let prev: Option<sebbuild.poe_types.BuildState> = match prev_opt { .Some(pr) => .Some(pr.state.clone()), .None => .None }
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    let evals = 0u64
+    for updates in trials {
+        let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, st, updates.view_of(), sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
+        ) else { continue }
+        if !stage_budget_ok(world.economy, trial, stage) { continue }
+        let .Some((candidate, snap)) = replan_travel_for_state(world, bundle.csr, spec, stage, cfg, prev, trial) else { continue }
+        evals = evals + 1u64
+        if !snap.legal || respec_exceeded_with_csr(prev_opt, stage, candidate, bundle.csr) { continue }
+        let score = eval_state(world, spec, stage, candidate)
+        evals = evals + 1u64
+        if discrete_keep_gates(stage, st, sim, candidate, score)
+            && is_strictly_better_for_stage(candidate, score, st, sim, stage, 1e-7) {
+            st = candidate
+            sim = score
+        }
+    }
+    evals
 }
 
 fn run_gear_and_unique_phase(
@@ -1564,6 +1711,7 @@ fn run_gear_and_unique_phase(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
     threads: u64,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     round_idx: i32,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Fs, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
@@ -1572,6 +1720,25 @@ fn run_gear_and_unique_phase(
 
     if stage.is_campaign() && cfg.is_fast {
         return (cur_st, cur_res, evals)
+    }
+
+    // Fix the incumbent first. Otherwise every other single-slot trial
+    // inherits the same shortfall and loses against a repaired boot swap.
+    if !sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage) {
+        if sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Boots) is .Some(boots) {
+            for ai in 0u64..boots.augments.len() {
+                let .Some(fixed) = gear_rune_variant(world.items, stage, cur_st, boots, sebbuild.poe_opt_gear_assembly.RUNE_FC, ai) else { continue }
+                let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, .Boots, fixed)
+                if !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) || !stage_budget_ok(world.economy, trial, stage) { continue }
+                let r = eval_state(world, spec, stage, trial)
+                evals = evals + 1u64
+                if r.legal && is_strictly_better_for_stage(trial, r, cur_st, cur_res, stage, 1e-7) {
+                    cur_st = trial
+                    cur_res = r
+                    break
+                }
+            }
+        }
     }
 
     // Prescreen legal uniques per slot using parallel batch evaluation.
@@ -1607,36 +1774,51 @@ fn run_gear_and_unique_phase(
             world.catalog, world.items, world.uniques, spec, stage, sl, ci_on, ele_to_chaos,
             if cfg.is_fast { 2i32 } else { world.uniques.entries.len().to_i32() },
         )
-        if !cfg.is_fast && round_idx == 0i32 {
+        if (!cfg.is_fast && round_idx == 0i32) || (sl == .Boots && !sebbuild.poe_opt_repairs.boots_meet_floor(cur_st, stage)) {
             let rares = stage_rare_alternatives(world, spec, stage, cur_st, sl, ci_on)
             for rare in rares { entries.push(rare.clone()) }
         }
         for raw in entries.view_of() {
             let probe = Vec.new<sebbuild.poe_types.LiteralItem>()
             probe.push(raw.clone())
-            if stage.stage_num >= 2i32 && (raw.rarity == .Rare || raw.socket_count > 0i32) {
+            if stage.stage_num >= 2i32 && (raw.rarity == .Rare || raw.socket_count > 0i32 || sl == .Boots) {
                 let rune_cfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
                     archetype: archetype.clone(),
                     rune_profile: if sl == .Weapon1 && raw.rarity == .Rare { "crit_focus" } else { "balanced" },
                     weapon_style: "phys_crit",
                     ci_es_mode: ci_on, es_hybrid_mode: archetype == "ev_es" && !ci_on,
-                    fill_all_unique_sockets: false,
+                    fill_all_unique_sockets: sl == .Boots,
                 }
                 sebbuild.poe_opt_gear_assembly.apply_stage_runes(
                     mut probe, world.items, world.catalog, world.economy, stage, rune_cfg,
                 )
             }
-            let pit = probe[0]
-            if per_slot_cap_opt is .Some(psc)
-                && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier) > psc + 1e-6 {
-                continue
+            // augments_1.0.json:5386-5403,5462-5478. Try a socketed
+            // speed fix before excluding boots. Compare Hunt on each weapon
+            // before ranking bases, rather than only on the winning preset.
+            if sl == .Boots && sebbuild.poe_opt_repairs.item_global_stat(probe[0], sebbuild.poe_types.STAT_MOVE_SPEED) + 1e-6 < stage.min_boots_ms {
+                if gear_rune_variant(world.items, stage, cur_st, probe[0], sebbuild.poe_opt_gear_assembly.RUNE_FC, 0u64) is .Some(fixed) {
+                    probe[0] = fixed
+                }
             }
-            let .Some(cand_st) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
-                world.catalog, cur_st, [pit.clone()], .None, [], .Some(world.uniques),
-            ) else { continue }
-            batch_states.push(cand_st)
-            batch_slots.push(sl)
-            batch_items.push(pit.clone())
+            if sl == .Weapon1 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
+                if gear_rune_variant(world.items, stage, cur_st, probe[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
+                    probe.push(alt)
+                }
+            }
+            for pit in probe.view_of() {
+                if sl == .Boots && sebbuild.poe_opt_repairs.item_global_stat(pit, sebbuild.poe_types.STAT_MOVE_SPEED) + 1e-6 < stage.min_boots_ms { continue }
+                if per_slot_cap_opt is .Some(psc)
+                    && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier) > psc + 1e-6 {
+                    continue
+                }
+                let .Some(cand_st) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                    world.catalog, cur_st, [pit.clone()], .None, [], .Some(world.uniques),
+                ) else { continue }
+                batch_states.push(cand_st)
+                batch_slots.push(sl)
+                batch_items.push(sebbuild.poe_opt_gear_assembly.sync_amulet_anoint_for_swap(cur_st.items.view_of(), sl, pit))
+            }
         }
     }
 
@@ -1644,11 +1826,33 @@ fn run_gear_and_unique_phase(
         let (cur_ok_b, _ct, _cbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, cur_st, stage)
         let b_res = eval_states_maybe_par(world, spec, stage, batch_states.view_of(), threads)
         evals = evals + b_res.len()
+        if !cfg.is_fast && stage.require_boss_recovery {
+            let blocked = Vec.new<u64>()
+            for bi in 0u64..b_res.len() {
+                if batch_slots[bi] != .Weapon1 || b_res[bi].legal || b_res[bi].boss_dps <= cur_res.boss_dps { continue }
+                for err in b_res[bi].legality_errors.view_of() {
+                    if err.contains("continuous boss recovery") || err.contains("life/self-drain") {
+                        blocked.push(bi)
+                        break
+                    }
+                }
+            }
+            blocked.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+                if b_res[a].boss_dps > b_res[b].boss_dps { .Less }
+                else if b_res[a].boss_dps < b_res[b].boss_dps { .Greater }
+                else { .Equal }
+            })
+            for i in 0u64..std.num.min(blocked.len(), 4u64) {
+                evals = evals + try_weapon_with_leech(world, spec, stage, batch_states[blocked[i]], mut cur_st, mut cur_res)
+            }
+            if !blocked.is_empty() { cur_ok_b = stage_budget_ok(world.economy, cur_st, stage) }
+        }
         for bi in 0u64..b_res.len() {
             let r = b_res[bi]
             let cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, batch_items[bi], stage.tier)
             let entry = sebbuild.poe_opt_repairs.SlotCandEntry {
                 slot: batch_slots[bi],
+                boss_dps: r.boss_dps,
                 item: batch_items[bi].clone(),
                 // An illegal trial still has a measured score. Include the
                 // same legality penalty as the coupled gear search.
@@ -1691,6 +1895,9 @@ fn run_gear_and_unique_phase(
             if a.score < b.score { return .Greater }
             if a.cost_div < b.cost_div { .Less } else if a.cost_div > b.cost_div { .Greater } else { .Equal }
         })
+        if stage.tier == .Late || stage.tier == .Chase {
+            evals = evals + try_jewellery_with_travel(world, spec, stage, cfg, prev_opt, pareto.view_of(), mut cur_st, mut cur_res)
+        }
         let pools = sebbuild.poe_opt_repairs.KnapSweepPools {
             pareto: pareto,
             over_budget_hi: [],
@@ -1751,16 +1958,15 @@ fn run_gear_and_unique_phase(
                         added_alt = added_alt + 1i32
                     }
                     let ci_w = is_ci_active(cur_st)
-                    let kept_augs_w = if cur_w1.rarity == .Rare { cur_w1.augments.clone() } else { Vec.new<str>() }
                     for bname in cand_bases.view_of() {
                         let upg_opt = synth_weapon_rare_for_stage(
-                            world.items, stage, .Weapon1, bname, kept_augs_w.view_of(), ci_w,
+                            world.items, stage, .Weapon1, bname, [], ci_w,
                         )
                         match upg_opt {
                             .Some(upg_it) => {
-                                let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
-                                    world.catalog, cur_st, [upg_it], .None, [], .Some(world.uniques),
-                                ) else { continue }
+                                // A weapon probe must not replace runes in unrelated slots.
+                                let gear = Vec.new<sebbuild.poe_types.LiteralItem>()
+                                gear.push(upg_it)
                                 if stage.stage_num >= 2i32 {
                                     let w_rcfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
                                         archetype: archetype.clone(),
@@ -1771,9 +1977,12 @@ fn run_gear_and_unique_phase(
                                         fill_all_unique_sockets: false,
                                     }
                                     sebbuild.poe_opt_gear_assembly.apply_stage_runes(
-                                        mut trial.items, world.items, world.catalog, world.economy, stage, w_rcfg,
+                                        mut gear, world.items, world.catalog, world.economy, stage, w_rcfg,
                                     )
                                 }
+                                let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                                    world.catalog, cur_st, gear.view_of(), .None, [], .Some(world.uniques),
+                                ) else { continue }
                                 if !stage_budget_ok(world.economy, trial, stage) { continue }
                                 let (tr_rv, _rv_c) = revalidate_skills_for_equipped_weapons(world, spec, stage, trial)
                                 let tr_st = restore_asc_choices(cur_st, tr_rv)
@@ -11046,7 +11255,7 @@ priv fn optimize_stage_from_seed(
 
         // Phase 3: Rare synth / unique prescreen / coupled 2-slot & MMKP sweep.
         let (s3, r3, e3) = run_gear_and_unique_phase(
-            world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads, _r,
+            world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads, prev_opt, _r,
         )
         total_evals = total_evals + e3
         opt_discrete_evals = opt_discrete_evals + e3
@@ -12465,10 +12674,7 @@ priv fn polish_endgame_loadout(
         let hunt = "Farrul's Rune of the Hunt (Weapon)"
         if !weapon.augments.contains(hunt) {
             for i in 0u64..weapon.augments.len() {
-                let replacement = weapon.clone()
-                replacement.augments[i] = hunt.clone()
-                replacement.augment_ids = []
-                let .Some(fin) = finalize_item_preserving_ilvl(world.items, replacement) else { continue }
+                let .Some(fin) = gear_rune_variant(world.items, stage, best, weapon, hunt, i) else { continue }
                 let trial = sebbuild.poe_opt_repairs.with_item_replaced(best, .Weapon1, fin)
                 let score = eval_state(world, spec, stage, trial)
                 ev = ev + 1u64

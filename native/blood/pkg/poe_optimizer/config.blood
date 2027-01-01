@@ -178,7 +178,7 @@ pub fn stage_gates_met(
     r: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
-    if !r.legal || !mana_sustainable(r) { return false }
+    if !r.legal || !mana_sustainable(r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
     if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
         return false
     }
@@ -297,6 +297,18 @@ pub fn is_strictly_better_for_stage(
     }
     if cand.legal && best.legal && mana_sustainable(cand) != mana_sustainable(best) {
         return mana_sustainable(cand)
+    }
+    if cand.legal && best.legal && stage.min_boots_ms > 0.0 {
+        let meets = sebbuild.poe_opt_repairs.boots_meet_floor(cand_st, stage)
+        if meets != sebbuild.poe_opt_repairs.boots_meet_floor(best_st, stage) {
+            // Fixing one floor must not trade away a different satisfied floor.
+            if !meets { return false }
+            if stage.min_item_rarity > 0.0 && best.item_rarity_pct >= stage.min_item_rarity - 0.5
+                && cand.item_rarity_pct < stage.min_item_rarity - 0.5 { return false }
+            if stage.meets_ehp_floor(best.sim_ehp_min) && !stage.meets_ehp_floor(cand.sim_ehp_min) { return false }
+            if state_meets_chaos_res_floor(best_st, best, stage) && !state_meets_chaos_res_floor(cand_st, cand, stage) { return false }
+            return cand.fun_criteria_met >= std.num.min(best.fun_criteria_met, stage.min_fun_criteria)
+        }
     }
     let min_fun = stage.min_fun_criteria
     if min_fun > 0i32 {
