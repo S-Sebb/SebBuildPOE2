@@ -276,13 +276,48 @@ priv fn measure_layouts(
     mut sim: sebbuild.poe_types.SimResult,
 ) -> LayoutScores {
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo { capacity: 48u64 }
+    measure_hydrated_layouts(world, spec, stage, hydrated, errors.view_of(), mut sim, mut memo, false)
+}
+
+// One change to a finished stage. `start_trial` fights the boss and the short windows,
+// `finish_trial` adds the replays. Together they give what `evaluate_build_state` and
+// `measure_mapping` give, and trials that share a memo do not repeat its recent fights.
+pub struct StageTrial {
+    state: sebbuild.poe_types.BuildState,
+    errors: Vec<str>,
+    pub sim: sebbuild.poe_types.SimResult,
+}
+
+pub fn start_trial(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, trial: sebbuild.poe_types.BuildState,
+    gear: PreparedGear, mut memo: TimelineMemo,
+) -> StageTrial {
+    let (state, errors) = hydrate_gear_trial(world, trial, gear)
+    let sim = evaluate_hydrated_cached(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
+    StageTrial { state, errors, sim }
+}
+
+// `timelines_only` skips the layouts that count only towards Clear damage, which is then partial.
+pub fn finish_trial(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut trial: StageTrial, mut memo: TimelineMemo, timelines_only: bool,
+) {
+    let _ = measure_hydrated_layouts(world, spec, stage, trial.state, trial.errors.view_of(), mut trial.sim, mut memo, timelines_only)
+}
+
+priv fn measure_hydrated_layouts(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, hydrated: sebbuild.poe_types.BuildState, errors: [str],
+    mut sim: sebbuild.poe_types.SimResult, mut memo: TimelineMemo, timelines_only: bool,
+) -> LayoutScores {
     let measured = LayoutScores {}
-    let memo = TimelineMemo {}
     let first = true
     let cases = if stage.is_campaign() { campaign_cases(spec.build_id, stage.char_lv) } else { sustain_cases(spec.build_id) }
     for c in cases {
-        if !c.scored { continue }
-        let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo)
+        if !c.scored || (timelines_only && !first && !c.replay.is_wave()) { continue }
+        let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, c.replay, .None, mut memo)
         let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
         measured.observe(c, tl)
         if c.replay.is_wave() { sim.exp_timeline = tl.clone() }

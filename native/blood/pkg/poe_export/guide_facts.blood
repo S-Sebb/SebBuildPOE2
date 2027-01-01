@@ -37,13 +37,47 @@ priv fn resource_failures(r: sebbuild.poe_types.SimResult, mana: bool) -> u64 {
 
 priv fn lost_share(was: f64, now: f64) -> f64 { if was <= 0.0 { 0.0 } else { (was - now) / was } }
 
+// What the trials of one stage share.
+priv struct Trials {
+    gear: sebbuild.poe_sim.PreparedGear,
+    memo: sebbuild.poe_sim.TimelineMemo,
+}
+
+priv fn stage_trials(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> Trials {
+    Trials { gear: sebbuild.poe_sim.prepare_gear(world, st), memo: sebbuild.poe_sim.TimelineMemo { capacity: 48u64 } }
+}
+
 priv fn scored(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    st: sebbuild.poe_types.BuildState,
+    st: sebbuild.poe_types.BuildState, mut t: Trials,
 ) -> sebbuild.poe_types.SimResult {
-    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
-    sebbuild.poe_sim.measure_mapping(world, spec, stage, st, mut r)
-    r
+    let trial = sebbuild.poe_sim.start_trial(world, spec, stage, st, t.gear, mut t.memo)
+    sebbuild.poe_sim.finish_trial(world, spec, stage, mut trial, mut t.memo, false)
+    trial.sim
+}
+
+// Whether the fight misses these presses. Only the fights that decide it are replayed.
+priv fn misses_skills(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, mask: u64, was: sebbuild.poe_types.SimResult, boss: bool, mut t: Trials,
+) -> bool {
+    let trial = sebbuild.poe_sim.start_trial(world, spec, stage, without_skills(st, mask), t.gear, mut t.memo)
+    if boss { return press_loss(was, trial.sim, true) >= WEAK_PRESS }
+    if lost_share(was.sim_ehp_min, trial.sim.sim_ehp_min) >= WEAK_PRESS { return true }
+    sebbuild.poe_sim.finish_trial(world, spec, stage, mut trial, mut t.memo, false)
+    press_loss(was, trial.sim, false) >= WEAK_PRESS
+}
+
+// What the stage runs out of with this change: Mana before Life, if either.
+priv fn now_short_of(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, dry_mana: u64, dry_life: u64, mut t: Trials,
+) -> Option<bool> {
+    let trial = sebbuild.poe_sim.start_trial(world, spec, stage, st, t.gear, mut t.memo)
+    if runs_dry(trial.sim.boss_timeline, true) > dry_mana { return .Some(true) }
+    sebbuild.poe_sim.finish_trial(world, spec, stage, mut trial, mut t.memo, true)
+    if resource_failures(trial.sim, true) > dry_mana { return .Some(true) }
+    if resource_failures(trial.sim, false) > dry_life { .Some(false) } else { .None }
 }
 
 priv fn without_skills(st: sebbuild.poe_types.BuildState, mask: u64) -> sebbuild.poe_types.BuildState {
@@ -84,10 +118,9 @@ priv fn swap_item(st: sebbuild.poe_types.BuildState, at: u64, it: sebbuild.poe_t
 
 priv fn paying_lines(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    st: sebbuild.poe_types.BuildState,
+    st: sebbuild.poe_types.BuildState, was: sebbuild.poe_types.SimResult, mut t: Trials,
 ) -> Vec<KeepLine> {
     let out = Vec.new<KeepLine>()
-    let was = scored(world, spec, stage, st)
     let (dry_mana, dry_life) = (resource_failures(was, true), resource_failures(was, false))
     for at in 0u64..st.items.len() {
         let it = st.items[at]
@@ -105,15 +138,15 @@ priv fn paying_lines(
             trials.push((less, it.unique_lines[k].clone(), false))
         }
         for k in 0u64..it.augments.len() {
+            // Any augment may pay: added Physical damage is leeched too. Equal ones share a trial.
+            if for j in 0u64..k { if it.augments[j] == it.augments[k] { break true } } else { false } { continue }
             let less = it.clone()
             less.augments = [it.augments[j].clone() for j in 0u64..it.augments.len() if j != k]
             less.augment_ids = []
             trials.push((less, it.augments[k].clone(), true))
         }
         for (less, text, is_augment) in trials {
-            let now = scored(world, spec, stage, swap_item(st, at, less))
-            let mana = resource_failures(now, true) > dry_mana
-            if !mana && resource_failures(now, false) <= dry_life { continue }
+            let .Some(mana) = now_short_of(world, spec, stage, swap_item(st, at, less), dry_mana, dry_life, mut t) else { continue }
             out.push(KeepLine { slot: it.slot, text: text.clone(), is_augment, mana })
         }
     }
@@ -127,7 +160,8 @@ fn measure_guide_facts(
     let out = GuideFacts {}
     let stage = find_stage_spec_for_res(spec, sr)
     let st = sr.state
-    let was = scored(world, spec, stage, st)
+    let trials = stage_trials(world, st)
+    let was = scored(world, spec, stage, st, mut trials)
     if was.boss_dps <= 0.0 || was.clear_dps <= 0.0 { return out }
     for boss in [true, false] {
         let seen = if boss { sr.sim.boss_timeline.manual_seen } else { sr.sim.clear_timeline.manual_seen }
@@ -135,18 +169,18 @@ fn measure_guide_facts(
         for eq in st.skills {
             let .Some(rule) = press_rule(eq.name) else { continue }
             if !eq.enabled || (seen & rule.mask) == 0u64 || eq.name == primary_name(st, true) || eq.name == primary_name(st, false) { continue }
-            if press_loss(was, scored(world, spec, stage, without_skills(st, rule.mask)), boss) < WEAK_PRESS { weak = weak | rule.mask }
+            if !misses_skills(world, spec, stage, st, rule.mask, was, boss, mut trials) { weak = weak | rule.mask }
         }
         // Two buttons can each cover for the other. Drop them only if the fight
         // does not miss them together either.
-        if weak != 0u64 && press_loss(was, scored(world, spec, stage, without_skills(st, weak)), boss) >= WEAK_PRESS { weak = 0u64 }
+        if weak != 0u64 && misses_skills(world, spec, stage, st, weak, was, boss, mut trials) { weak = 0u64 }
         if boss { out.weak_boss = weak } else { out.weak_clear = weak }
     }
-    out.keep = paying_lines(world, spec, stage, st)
+    out.keep = paying_lines(world, spec, stage, st, was, mut trials)
     let plain = st.clone()
     plain.skills = [eq.clone() for eq in st.skills if eq.name != "Into the Breach"]
     if plain.skills.len() < st.skills.len() {
-        let now = scored(world, spec, stage, plain)
+        let now = scored(world, spec, stage, plain, mut trials)
         let dry = [if mana { "Mana" } else { "Life" } for mana in [true, false] if resource_failures(now, mana) > resource_failures(was, mana)]
         out.flames_pay = std.text.join(dry, " and ")
     }
@@ -160,7 +194,7 @@ fn measure_guide_facts(
         if owned { continue }
         let less = st.clone()
         less.items = [st.items[j].clone() for j in 0u64..st.items.len() if j != at]
-        let now = scored(world, spec, stage, less)
+        let now = scored(world, spec, stage, less, mut trials)
         let loss = std.f64.max(press_loss(was, now, true), press_loss(was, now, false))
         // EHP alone does not decide whether the new skills work.
         let hit = std.f64.max(lost_share(was.boss_dps, now.boss_dps), lost_share(was.clear_dps, now.clear_dps))
