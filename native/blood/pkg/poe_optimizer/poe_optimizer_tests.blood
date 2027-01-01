@@ -144,6 +144,7 @@ test "chayula_dagger optimize_stage Act 1 and Early in fast mode" {
         optimize_stage(world, spec, act1, .None, opts)
     }
     assert_sane_outcome(out1, act1)
+    assert out1.stage_result.state.primary_clear_skill == "Blade of Night"
     assert out1.elapsed_ms < 60000u64
 
     let out7 = provide { std.tasks.PoolTasks } {
@@ -3278,6 +3279,11 @@ test "W22B-04: finalize_and_reconcile_state_with_prev normalizes banned Shadow A
                     gem_lv: 1i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
                     supports: [], support_ids: [],
                 },
+                sebbuild.poe_types.EquippedSkill {
+                    name: "Blade of Night", skill_id: sebbuild.poe_gems.get_skill_by_name(world.gems, "Blade of Night") ?? 65535u16,
+                    role: "clear", gem_lv: 3i32, quality: 0i32, enabled: true, weapon_sets_mask: 3u8,
+                    supports: [], support_ids: [],
+                },
             ],
             jewels: [],
             campaign_choices: sebbuild.poe_types.CampaignChoices {},
@@ -3289,7 +3295,7 @@ test "W22B-04: finalize_and_reconcile_state_with_prev normalizes banned Shadow A
         )
         assert chg
         assert out_st.primary_boss_skill == "Shadow Assault"
-        assert out_st.primary_clear_skill == "Dagger Stab"
+        assert out_st.primary_clear_skill == "Blade of Night"
         assert stage_primary_skills_allowed_opt(out_st, act1)
     }
 }
