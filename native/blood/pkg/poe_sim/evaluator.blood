@@ -4233,6 +4233,7 @@ pub struct TimelineRunFlags {
     pub conduit_time_s: f64 = 0.0,
     pub conduit_mana: f64 = 0.0,
     pub conduit_life: f64 = 0.0,
+    pub intimidate: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
     pub has_infernal_cry: bool = false,
     pub has_curse: bool = false,
     pub despair: Option<sebbuild.poe_sim_timeline.CurseEntry> = .None,
@@ -5275,6 +5276,26 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.saa_dur_s = (10.0 + 0.15 * q_saa) * util_dur_m
             rf.saa_cd_s = if sup_added_cooldown_s > 0.0 { sup_added_cooldown_s / util_cdr_rate } else { 0.0 }
             rf.saa_glory_per_shock = 5.0 + 0.005 * q_saa
+        } else if sn == "intimidate" {
+            // Intimidate.txt:41–75,94–268,285–286. The warcry pays once.
+            // The linked Shockwave is a triggered melee area attack.
+            let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
+            wc.active = true
+            let speed = ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_SPEED)
+                + ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_SPEED)
+                + (if rf.gemling_alt_quality { 0.0 } else { 2.0 * eff_q })
+            wc.use_s = 0.8 / std.f64.max(0.1, 1.0 + speed / 100.0)
+            let cdr = ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_CDR) / 100.0
+            wc.cd_s = 8.0 / std.f64.max(0.1, (1.0 + global_cdr_inc + sup_inc_cdr + cdr) * sup_more_cdr)
+            wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
+            wc.intimidate_dur_s = 8.0
+            wc.intimidate_sw_max_t = 5i32
+            wc.rage_per_power = use_supports.rage_per_power
+            wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
+            wc.extra_empowered = ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER).to_i32()
+            rf.intimidate = .Some(wc)
+            rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "infernal cry" {
             // Audit A #29: `Infernal_Cry.txt:46-75` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20), +0-10% extra Fire from quality.
             rf.has_infernal_cry = true
@@ -5397,6 +5418,7 @@ priv fn scan_timeline_run_flags(
     rf1.itb_khatal = rf1.itb_khatal || rf2.itb_khatal
     rf1.has_archon = rf1.has_archon || rf2.has_archon
     rf1.has_echoing_strikes = rf1.has_echoing_strikes || rf2.has_echoing_strikes
+    if rf1.intimidate is .None { rf1.intimidate = rf2.intimidate }
     rf1.has_infernal_cry = rf1.has_infernal_cry || rf2.has_infernal_cry
     rf1.has_curse = rf1.has_curse || rf2.has_curse
     rf1.has_buried_blade_source = rf1.has_buried_blade_source || rf2.has_buried_blade_source
@@ -5875,7 +5897,7 @@ priv fn build_utility_state(
         || rf.has_defiance_banner || rf.has_dread_banner || rf.has_cfrenzy
         || rf.has_charge_reg || rf.has_archon || rf.has_shroud || rf.has_engage_ws3
         || rf.has_seething_metal || rf.has_slicing_winds || rf.has_echoing_strikes
-        || rf.has_botb || rf.has_rending_dash || rf.has_infernal_cry || rf.has_saa
+        || rf.has_botb || rf.has_rending_dash || rf.has_infernal_cry || (rf.intimidate is .Some(_)) || rf.has_saa
         || rf.has_skewer || rf.has_blood_of_arena || rf.extra_blood_loss_kill_leech_pct > 0.0
         || rf.vs_burst_count > 0i32
         || (rf.has_jagged_edge && rf.has_impale_source)
@@ -6154,6 +6176,11 @@ priv fn build_utility_state(
         u.sm_own_hit_dmg = rf.sm_own_hit_dmg
         u.sm_max_floating_swords = rf.sm_max_floating_swords
         u.sm_ready_stance_active = rf.has_ready_stance_source
+    }
+    if rf.intimidate is .Some(wc) {
+        u.warcries[0u64] = wc
+        if rf.no_rage_effect { u.warcries[0u64].rage_per_power = 0.0 }
+        u.warcry_count = 1i32
     }
     if rf.has_infernal_cry {
         // Audit A #29: Real mana cost, 0.8s use time, CDR-scaled 8.0s CD, Combust weapon attack (`Infernal_Cry.txt:47-75`).
@@ -7842,6 +7869,11 @@ priv fn build_independent_skill_hit_info_ex(
     }
     let (sk_spec_raw, sups, sup_meta) = resolve_skill_and_supports(world, eq, is_boss)
     let sk_spec = sk_spec_raw.clone()
+    if sk_spec.name == "Intimidate" {
+        sk_spec.is_attack = true
+        sk_spec.is_melee = true
+        sk_spec.is_triggered = true
+    }
     if override_ad_pct > 0.0 {
         let base_mana: f64 = match sebbuild.poe_gems.get_skill_level_row(sk_spec_raw, eq.gem_lv) {
             .Some(existing_row) => if existing_row.mana_cost > 0.0 { existing_row.mana_cost } else { override_mana_cost },
@@ -8367,6 +8399,19 @@ priv fn populate_utility_own_hits(
                 rf.sb_mana = mana
                 rf.sb_life = life
             }
+        }
+    }
+    if rf.intimidate is .Some(wc) {
+        if find_enabled_skill_on_ws(state, ws, "intimidate") is .Some(eq) {
+            let shockwave = build_independent_skill_hit_info(
+                world, state, ws, enemy, is_boss, eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
+                0.0, 1.0, 0.0, false, true, 0.0,
+            )
+            let entry = wc
+            entry.intimidate_sw_dmg = shockwave.total_post_mit
+            entry.mana_cost = shockwave.mana_cost
+            entry.life_cost = shockwave.life_cost
+            rf.intimidate = .Some(entry)
         }
     }
     if rf.has_blade_conduit && sebbuild.poe_types.norm_key(primary_spec.name) != "blade conduit" {

@@ -61,3 +61,47 @@ test "Rage and charge supports only affect linked uses with the required resourc
         if name == "Ferocity" { assert with_link.hits_per_s > without.hits_per_s }
     }
 } }
+
+test "Intimidate schedules a paid warcry and linked melee shockwave only on its weapon set" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let ws = mk_test_ws_stats_w14b()
+    let stage = mk_test_stage_w14b(90i32, true)
+    let state = mk_test_state_w14b(90i32)
+    state.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Intimidate", gem_lv: 18i32, quality: 20i32, supports: [],
+        enabled: true, weapon_sets_mask: 2u8, role: "warcry",
+    }]
+    let pb = std.Map.new<str, i32>()
+    let inactive = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+    assert build_utility_state(inactive, true, 100.0, 0.5, 1.0).warcry_count == 0i32
+    let active = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+    let sid = sebbuild.poe_gems.get_skill_by_name(world.gems, "Intimidate") ?? 65535u16
+    let spec = world.gems.skills[sid.to_u64()]
+    let .Some(row) = sebbuild.poe_gems.get_skill_level_row(spec, 18i32) else { assert false; return }
+    assert row.mana_cost == 76.0
+    assert row.attack_dmg_pct == 127.0
+    let rf = populate_utility_own_hits(world, state, 2u8, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
+        spec, SupportFoldMeta.empty(), ws, TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), pb, active)
+    let u = build_utility_state(rf, true, 100.0, 0.5, 1.0)
+    assert u.warcry_count == 1i32
+    let wc = u.warcries[0u64]
+    assert wc.active && wc.mana_cost == 76.0
+    assert std.f64.abs(wc.use_s - 0.8 / 1.4) < 1e-6
+    assert wc.cd_s == 8.0 && wc.intimidate_dur_s == 8.0
+    assert wc.intimidate_sw_max_t == 5i32 && wc.intimidate_sw_dmg > 0.0
+    let primary = sebbuild.poe_types.EquippedSkill {
+        name: "Sword Slash", gem_lv: 18i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 2u8, role: "boss",
+    }
+    let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    enemy.is_boss = true
+    let (host, links, meta) = resolve_skill_and_supports(world, primary, true)
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws, host, primary, links.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+    )
+    let (base, _) = run_template_timeline(.Boss, 5.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, primary, meta, inactive)
+    let (cast, mask) = run_template_timeline(.Boss, 5.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, primary, meta, rf)
+    assert (mask & sebbuild.poe_sim_timeline.ACT_INTIMIDATE) != 0u64
+    assert cast.min_mana_pct < base.min_mana_pct
+    assert cast.dps != base.dps
+} }

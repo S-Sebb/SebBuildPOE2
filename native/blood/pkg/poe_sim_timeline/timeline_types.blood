@@ -341,12 +341,14 @@ pub fn CurseEntry.empty() -> CurseEntry {
     }
 }
 
+@derive(Eq)
 pub struct WarcryEntry {
     pub active: bool,
     pub ele_mask: u8,
     pub does_not_break_stealth: bool,
     pub use_s: f64,
     pub mana_cost: f64,
+    pub life_cost: f64 = 0.0,
     pub cd_s: f64,
     pub dur_m: f64,
     pub extra_empowered: i32,
