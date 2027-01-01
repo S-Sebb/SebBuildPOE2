@@ -12692,6 +12692,7 @@ priv fn evaluate_hydrated_windows(
     let pob_hit_ws2 = false
     let hit_ws1 = false
     let hit_ws2 = false
+    let played = 0u8
     let sc_up_ws1: f64 = 0.0
     let sc_up_ws2: f64 = 0.0
     // https://poe2db.tw/us/Defiance_Banner and /us/Dread_Banner require placement.
@@ -12776,6 +12777,7 @@ priv fn evaluate_hydrated_windows(
                 b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta, b_ic_sups.view_of(),
             )
             boss_tl = rep
+            played = played | (1u8 << (b_ws - 1u8))
             act_mask = act_mask | m
             boss_sc_up = sc_b
             if b_ws == 1u8 {
@@ -12894,6 +12896,7 @@ priv fn evaluate_hydrated_windows(
                 shade_credit = shade_fun_mask(procs, damage, total)
             }
             clear_tl = rep_c
+            played = played | (1u8 << (c_ws - 1u8))
             clear_mask = m_c
             act_mask = act_mask | m_c
             clear_sc_up = sc_c
@@ -12972,6 +12975,19 @@ priv fn evaluate_hydrated_windows(
     let ex2_bare = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, true)
     let ex1_cbt = build_defense_extras_for_ws(eff_state_ws1, 1u8, ws1_stats, flags_ws1, prims_ws1.def_mods, tl_flags_ws1, false, false)
     let ex2_cbt = build_defense_extras_for_ws(eff_state_ws2, 2u8, ws2_stats, flags_ws2, prims_ws2.def_mods, tl_flags_ws2, true, false)
+    // Ghost_Dance.txt:13-24,187-191 and Wind_Dancer.txt:20-25.
+    // No time spent in this set means no shroud losses or staged buffs.
+    // Keep the static defences and equipment requirements of both sets.
+    if (played & 1u8) == 0u8 {
+        ex1_cbt.ghost_dance_es_regen_s = 0.0
+        ex1_cbt.wind_dancer_ev_mult = 1.0
+        ex1_cbt.has_charge_regulation_endurance = false
+    }
+    if (played & 2u8) == 0u8 {
+        ex2_cbt.ghost_dance_es_regen_s = 0.0
+        ex2_cbt.wind_dancer_ev_mult = 1.0
+        ex2_cbt.has_charge_regulation_endurance = false
+    }
     ex1_bare.pob_primary_hit = pob_hit_ws1
     ex1_bare.conditional_evasion_pct = prims_ws1.pre_state.conditional_evasion_pct
     ex2_bare.pob_primary_hit = pob_hit_ws2

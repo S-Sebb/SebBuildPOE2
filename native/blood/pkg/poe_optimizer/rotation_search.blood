@@ -1031,7 +1031,7 @@ priv fn refit_active_reservations(
             } else { false }
             if !bound && sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) is .Some(id) {
                 let sk = world.gems.skills[id.to_u64()]
-                if !sk.is_meta && (sk.is_persistent || sk.is_banner || sk.is_herald) {
+                if !sk.is_meta && (sk.is_persistent || sk.is_banner || sk.is_herald || eq.name == "Intimidate") {
                     unused.push(eq.clone())
                     continue
                 }
@@ -1060,6 +1060,7 @@ priv fn refit_active_reservations(
                 let trial = bare.clone()
                 if k == bare.skills.len() { trial.skills.push(moved.clone()) }
                 else {
+                    if eq.name == "Intimidate" { continue }
                     let old = bare.skills[k]
                     if !old.enabled || old.granted_by_item || old.granted_by_asc || !old.triggered_by.is_empty()
                         || (old.weapon_sets_mask & active) == 0u8 || (old.role != "spirit" && old.role != "banner" && old.role != "herald") { continue }
