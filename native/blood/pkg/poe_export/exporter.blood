@@ -2474,7 +2474,6 @@ fn boss_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool, seen: u64, repea
     if !main || !off { return "" }
     let ev_mask = 0u8
     let engage = ""
-    let gated_engage = false
     let extras = Vec.new<str>()
     for eq in st.skills {
         if !eq.enabled { continue }
@@ -2496,11 +2495,15 @@ fn boss_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool, seen: u64, repea
             if skill_has_support_norm(eq, "hit and run") {
                 gates.push(if zh { "每次先移動 10 公尺" } else { "move 10 m before each use" })
             }
+            // supports_1.0.1.json:24592-24609, Hourglass.txt:49-60.
+            // A cooldown limits reuse, not the first hit.
+            if skill_has_support_norm(eq, "lifetap") {
+                gates.push(if zh { "消耗生命" } else { "costs Life" })
+            }
             if skill_has_support_norm(eq, "hourglass") {
                 gates.push(if zh { "基礎冷卻 10 秒" } else { "10s base cooldown" })
             }
             let gate = std.text.join(gates, if zh { "、" } else { ", " })
-            gated_engage = !gate.is_empty()
             engage = if zh {
                 if gate.is_empty() { "套裝 III 無畏突刺" } else { "套裝 III 無畏突刺（${gate}）" }
             } else {
@@ -2530,11 +2533,9 @@ fn boss_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool, seen: u64, repea
         }
     }
     if zh {
-        let setup = if gated_engage { "符合以下條件才用" } else { "起手以" }
-        "${setup}${engage}擊中取得狂怒球後，切回${ws}剔骨。每次耗盡狂怒球，等無畏突刺可用再切套裝 III 擊中補球，立即切回${ws}剔骨${tail}"
+        "用${engage}擊中取得狂怒球，切回${ws}剔骨。耗盡時，無畏突刺可用就重複補球${tail}"
     } else {
-        let setup = if gated_engage { "Only after meeting the listed conditions, hit with" } else { "Boss opener: Hit with" }
-        "${setup} ${engage} for Frenzy, then swap back to ${ws}Eviscerate. Each time you spend the last charge, use WS3 Engage again when ready and return to ${ws}Eviscerate${tail}."
+        "Hit with ${engage} for Frenzy, then swap back to ${ws}Eviscerate. When empty, repeat once Engage is ready${tail}."
     }
 }
 

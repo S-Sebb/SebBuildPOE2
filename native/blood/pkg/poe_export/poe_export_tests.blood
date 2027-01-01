@@ -5210,6 +5210,13 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
         assert !tw.contains("綠獠牙") && !tw.contains("高階岩石符文") && !tw.contains("套裝 I、III")
         assert tw.contains("套裝 III 無畏突刺") && tw.contains("50 榮耀") && !tw.contains("100 榮耀")
         assert !tw.contains("鮮血狂怒 →") && !tw.contains("沙暴衝擊 →")
+        // Run 210 Late: the opener must stand alone even when Caution is full.
+        sr.state.skills[1u64].supports = ["Hourglass", "Impale", "Ancestral Call II", "Lifetap"]
+        let late = state_derived_description(spec, sr, .En, db, zh)
+        let late_tw = state_derived_description(spec, sr, .ZhTw, db, zh)
+        assert late.contains("{Boss:} Hit with WS3 Engage (costs Life, 10s base cooldown) for Frenzy")
+        assert late_tw.contains("{打王：}用套裝 III 無畏突刺（消耗生命、基礎冷卻 10 秒）擊中取得狂怒球")
+        assert !late.contains("listed conditions") && !late_tw.contains("符合以下條件")
         sr.state.skills[1u64].supports = ["Hit and Run"]
         let moved = eviscerate_swap_guide(sr.state, false)
         assert moved.contains("move 10 m") && !moved.contains("50 Glory") && !moved.contains("cooldown")
