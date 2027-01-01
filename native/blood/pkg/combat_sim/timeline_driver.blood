@@ -760,15 +760,14 @@ pub fn combat_session_run_burst(
                     cfg.base_post_phys * shock_eff_scale
                 }
             } else {
-                let pre_p_hit = (if is_mg { 0.50 } else { 1.0 }) * h_pre_p * eff_cm
-                let pdr = enemy_armour_reduction(std.f64.max(0.0, cfg.eff_mon_armour - st.armour_break_acc), pre_p_hit, ab_on)
+                let pdr = cfg.pdr_delta
                 if has_styrn {
                     pdr = pdr - 0.15
                 }
-                if cfg.pdr_delta != 0.0 {
-                    pdr = pdr + cfg.pdr_delta
-                }
-                pre_p_hit * (1.0 - pdr) * std.f64.max(0.0, enemy_taken_mult + cfg.phys_t_inc + ow_hit) * cfg.hit_chance * cfg.em_pp
+                phys_after_armour(
+                    (if is_mg { 0.50 } else { 1.0 }) * h_pre_p, 0.0, cfg.crit_chance, eff_cm,
+                    std.f64.max(0.0, cfg.eff_mon_armour - st.armour_break_acc), ab_on, pdr,
+                ) * std.f64.max(0.0, enemy_taken_mult + cfg.phys_t_inc + ow_hit) * cfg.hit_chance * cfg.em_pp
             }
             let h_tot = h_pp + h_pc + h_pf + h_pl + h_pch
             let dt = std.f64.min(step_dt, cfg.dur_s - t)

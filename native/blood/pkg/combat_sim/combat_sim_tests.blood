@@ -5808,3 +5808,11 @@ test "paced Life top-ups cover small drains only while charges last" {
     assert st.cur == 950.0
     assert std.f64.abs(ledger_finish(st).energy_residual) < 1e-9
 }
+
+test "enemy Armour reduces a Critical Hit on its own" {
+    // 100 loses half to 1000 Armour, a Critical Hit for 400 a fifth.
+    let hit = phys_after_armour(100.0, 0.0, 0.25, 1.75, 1000.0, false, 0.0)
+    assert std.f64.abs(hit - (0.75 * 50.0 + 0.25 * 320.0)) < 1e-9
+    assert std.f64.abs(phys_after_armour(100.0, 0.0, 1.0, 4.0, 1000.0, false, 0.0) - 320.0) < 1e-9
+    assert std.f64.abs(phys_after_armour(100.0, 0.0, 0.25, 1.75, 1000.0, true, 0.0) - 175.0) < 1e-9
+}

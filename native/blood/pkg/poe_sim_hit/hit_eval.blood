@@ -787,9 +787,8 @@ priv fn evaluate_hit_with_medved_stacks(
                 post[DT_FIRE] = post[DT_FIRE] + 0.75 * gale_pre * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, gale_cc, gale_cm, dyn_state.enemy_frozen) * enemy_taken_mult * gale_hits
             }
         } else {
-            let gale_pre_crit: f64 = gale_pre * gale_cm
-            let gale_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, gale_pre_crit, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
-            post[DT_PHYS] = post[DT_PHYS] + gale_pre_crit * (1.0 - gale_dr) * phys_taken_mult * gale_hits
+            let gale: f64 = sebbuild.combat_sim.phys_after_armour(gale_pre, 0.0, gale_cc, gale_cm, eff_mon_armour, dyn_state.enemy_armour_broken, tpl.enemy_pdr_delta_pct / 100.0)
+            post[DT_PHYS] = post[DT_PHYS] + gale * phys_taken_mult * gale_hits
         }
     }
 
@@ -804,9 +803,8 @@ priv fn evaluate_hit_with_medved_stacks(
                 post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, bs_cc, bs_cm, dyn_state.enemy_frozen) * enemy_taken_mult * eff_echo_mult * 0.25
             }
         } else {
-            let bs_single: f64 = tpl.bone_spire_phys_avg * bs_cm
-            let bs_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, bs_single, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
-            post[DT_PHYS] = post[DT_PHYS] + bs_single * (1.0 - bs_dr) * phys_taken_mult * eff_echo_mult * 0.25
+            let spire: f64 = sebbuild.combat_sim.phys_after_armour(tpl.bone_spire_phys_avg, 0.0, bs_cc, bs_cm, eff_mon_armour, dyn_state.enemy_armour_broken, tpl.enemy_pdr_delta_pct / 100.0)
+            post[DT_PHYS] = post[DT_PHYS] + spire * phys_taken_mult * eff_echo_mult * 0.25
         }
     }
 
@@ -825,9 +823,9 @@ priv fn evaluate_hit_with_medved_stacks(
                 post[DT_FIRE] = post[DT_FIRE] + nova_damage * sevira_cd_scale
             }
         } else {
-            let sd_crit: f64 = nova_base * sd_cm
-            let sd_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, sd_crit, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
-            if !tpl.no_phys_dmg { nova_damage = sd_crit * (1.0 - sd_dr) * phys_taken_mult }
+            if !tpl.no_phys_dmg {
+                nova_damage = sebbuild.combat_sim.phys_after_armour(nova_base, 0.0, sd_cc, sd_cm, eff_mon_armour, dyn_state.enemy_armour_broken, tpl.enemy_pdr_delta_pct / 100.0) * phys_taken_mult
+            }
             post[DT_PHYS] = post[DT_PHYS] + nova_damage * sevira_cd_scale
         }
     }
@@ -1132,9 +1130,7 @@ pub fn evaluate_step_hit(
             + tpl.enemy_pdr_delta_pct / 100.0
         if h_pre_p != 0.0 || ext_imp != 0.0 {
             let mg_f: f64 = if tpl.has_molten_gold { 0.50 } else { 1.0 }
-            let pre_p_hit: f64 = mg_f * h_pre_p * eff_cm + ext_imp
-            let pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, pre_p_hit, step_mods.enemy_armour_broken) + pdr_base_delta
-            h_pp = pre_p_hit * (1.0 - pdr) * phys_taken_m * base_hit.hit_chance * em_pp
+            h_pp = sebbuild.combat_sim.phys_after_armour(mg_f * h_pre_p, ext_imp, base_hit.crit_chance, eff_cm, eff_mon_armour, step_mods.enemy_armour_broken, pdr_base_delta) * phys_taken_m * base_hit.hit_chance * em_pp
         }
 
         let res_d: f64 = if tpl.zero_ele_res_in_presence { 0.0 } else { (step_mods.enemy_ele_res_delta - step_mods.banner_exposure_pct) / 100.0 }
@@ -1161,9 +1157,8 @@ pub fn evaluate_step_hit(
                     h_pf = h_pf + 0.75 * (step_mods.lundara_pre_base * step_mods.att_m) * aof_proc_fire_mult(tpl, fire_r_s, inv_s, gale_cc_s, gale_cm_s, step_mods.enemy_frozen) * enemy_taken_mult * gale_hits
                 }
             } else {
-                let gale_pre: f64 = step_mods.lundara_pre_base * step_mods.att_m * gale_cm_s
-                let gale_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, gale_pre, step_mods.enemy_armour_broken) + tpl.enemy_pdr_delta_pct / 100.0
-                h_pp = h_pp + gale_pre * (1.0 - gale_dr) * phys_taken_m * gale_hits
+                let gale: f64 = sebbuild.combat_sim.phys_after_armour(step_mods.lundara_pre_base * step_mods.att_m, 0.0, gale_cc_s, gale_cm_s, eff_mon_armour, step_mods.enemy_armour_broken, tpl.enemy_pdr_delta_pct / 100.0)
+                h_pp = h_pp + gale * phys_taken_m * gale_hits
             }
         }
 
@@ -1178,9 +1173,8 @@ pub fn evaluate_step_hit(
                     h_pf = h_pf + 0.75 * tpl.bone_spire_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, bs_cc_s, bs_cm_s, step_mods.enemy_frozen) * enemy_taken_mult * em_pp * 0.25
                 }
             } else {
-                let bs_single: f64 = tpl.bone_spire_phys_avg * bs_cm_s
-                let bs_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, bs_single, step_mods.enemy_armour_broken) + tpl.enemy_pdr_delta_pct / 100.0
-                h_pp = h_pp + bs_single * (1.0 - bs_dr) * phys_taken_m * em_pp * 0.25
+                let spire: f64 = sebbuild.combat_sim.phys_after_armour(tpl.bone_spire_phys_avg, 0.0, bs_cc_s, bs_cm_s, eff_mon_armour, step_mods.enemy_armour_broken, tpl.enemy_pdr_delta_pct / 100.0)
+                h_pp = h_pp + spire * phys_taken_m * em_pp * 0.25
             }
         }
 
@@ -1196,9 +1190,8 @@ pub fn evaluate_step_hit(
                     h_pf = h_pf + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_r_s, inv_s, sd_cc_s, sd_cm_s, step_mods.enemy_frozen) * enemy_taken_mult * sevira_cd_scale_s
                 }
             } else {
-                let sd_crit_s: f64 = tpl.sevira_blood_nova_phys_avg * sd_cm_s
-                let sd_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, sd_crit_s, step_mods.enemy_armour_broken) + tpl.enemy_pdr_delta_pct / 100.0
-                h_pp = h_pp + sd_crit_s * (1.0 - sd_dr) * phys_taken_m * sevira_cd_scale_s
+                let nova: f64 = sebbuild.combat_sim.phys_after_armour(tpl.sevira_blood_nova_phys_avg, 0.0, sd_cc_s, sd_cm_s, eff_mon_armour, step_mods.enemy_armour_broken, tpl.enemy_pdr_delta_pct / 100.0)
+                h_pp = h_pp + nova * phys_taken_m * sevira_cd_scale_s
             }
         }
     }

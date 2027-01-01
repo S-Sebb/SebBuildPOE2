@@ -284,8 +284,6 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
     let inv_ele = inp.invert_ele_res != 0i32
     let crit_ign = inp.crit_ignores_ele_res != 0i32
     let ext_imp = if inp.avatar_of_fire != 0i32 { 0.0 } else { clamp_min0(inp.extracted_impale_phys) }
-    let pre_p_imp = pre[0u64] * inp.crit_dmg_mult + ext_imp
-    let phys_dr = enemy_armour_reduction(inp.eff_mon_armour, pre_p_imp, br_armour) + inp.pdr_delta
     let phys_taken_mult = clamp_min0(inp.enemy_taken_mult + inp.phys_t_inc)
 
     let fm = ele_crit_mult(
@@ -308,15 +306,15 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
     let cold_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[1u64])
     let light_tm = clamp_min0(inp.enemy_taken_mult + inp.ele_taken_add[2u64])
 
-    let pp = pre_p_imp * (1.0 - phys_dr) * inp.hit_chance * phys_taken_mult
+    // Molten Gold deals half of the hit as Fire.
+    let phys_hit = if inp.molten_gold != 0i32 { 0.50 * pre[0u64] } else { pre[0u64] }
+    let pp = phys_after_armour(phys_hit, ext_imp, inp.eff_crit_chance, inp.crit_dmg_mult, inp.eff_mon_armour, br_armour, inp.pdr_delta)
+        * inp.hit_chance * phys_taken_mult
     let pf = pre[1u64] * fm * inp.hit_chance * fire_tm
     let pc = pre[2u64] * cm * inp.hit_chance * cold_tm
     let pl = pre[3u64] * lm * inp.hit_chance * light_tm
 
     if inp.molten_gold != 0i32 {
-        let mg_rem_p_imp = 0.50 * pre[0u64] * inp.crit_dmg_mult + ext_imp
-        let mg_pdr = enemy_armour_reduction(inp.eff_mon_armour, mg_rem_p_imp, br_armour) + inp.pdr_delta
-        pp = mg_rem_p_imp * (1.0 - mg_pdr) * inp.hit_chance * phys_taken_mult
         pc = 0.50 * pc
         pl = 0.50 * pl
         pf = pf + 0.50 * (pre[0u64] + pre[2u64] + pre[3u64]) * fm * inp.hit_chance * fire_tm

@@ -101,6 +101,22 @@ pub fn enemy_armour_reduction(enemy_armour: f64, phys_hit: f64, fully_broken: bo
     armour_reduction_signed(enemy_armour, std.f64.max(0.0, phys_hit), MONSTER_MAX_PHYS_DR)
 }
 
+/// Mean Physical damage of a hit after enemy Armour. Armour stops less of a bigger hit, so a
+/// Critical Hit is reduced on its own. `crit_avg` is the mean damage multiplier of normal and
+/// Critical Hits, `flat` is damage that does not crit, `delta` is added to the reduction.
+pub fn phys_after_armour(
+    hit: f64, flat: f64, crit_chance: f64, crit_avg: f64, enemy_armour: f64, fully_broken: bool, delta: f64,
+) -> f64 {
+    if !(crit_chance > 0.0 && crit_chance < 1.0) {
+        let all = hit * crit_avg + flat
+        return all * (1.0 - enemy_armour_reduction(enemy_armour, all, fully_broken) - delta)
+    }
+    let normal = hit + flat
+    let crit = hit * (crit_avg - (1.0 - crit_chance)) / crit_chance + flat
+    (1.0 - crit_chance) * normal * (1.0 - enemy_armour_reduction(enemy_armour, normal, fully_broken) - delta)
+        + crit_chance * crit * (1.0 - enemy_armour_reduction(enemy_armour, crit, fully_broken) - delta)
+}
+
 pub fn effective_penetration_res(enemy_res: f64, pen: f64) -> f64 {
     if std.f64.is_nan(enemy_res) || std.f64.is_nan(pen) {
         return enemy_res + pen
