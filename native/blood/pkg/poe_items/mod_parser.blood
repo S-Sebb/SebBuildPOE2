@@ -1251,7 +1251,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
-    // 9. Attributes
+    // 9. Attributes. Greymake scales with character level, not item level
+    // (uniques_1.0.json:5564-5583). Keep the signed coefficient until equip.
+    if s == "-1 to all attributes per level" {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, v0))
+        return ops
+    }
     if std.text.contains(s, "to all attributes") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_STR, v0))
         ops.push(ModOp.global(sebbuild.poe_types.STAT_DEX, v0))

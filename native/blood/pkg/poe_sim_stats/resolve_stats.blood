@@ -1563,6 +1563,7 @@ pub fn resolve_ws_stats_full(
     let pct_a: f64 = (ts.get(sebbuild.poe_types.STAT_PCT_ATTR) + gs.get(sebbuild.poe_types.STAT_PCT_ATTR)
         + ts.get(EX_PCT_ALL_ATTR) + gs.get(EX_PCT_ALL_ATTR)) / 100.0
     let all_a: f64 = ts.get(sebbuild.poe_types.STAT_ALL_ATTR) + gs.get(sebbuild.poe_types.STAT_ALL_ATTR)
+        + gs.get(sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL) * state.char_lv.to_f64()
     let less_attr_m: f64 = std.f64.max(0.0, 1.0 - (ts.get(EX_LESS_ATTR_PCT) + gs.get(EX_LESS_ATTR_PCT)) / 100.0)
 
     let tot_str: i32 = sebbuild.poe_types.floor_f64(

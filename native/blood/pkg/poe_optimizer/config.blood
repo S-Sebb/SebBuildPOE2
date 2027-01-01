@@ -503,7 +503,7 @@ pub fn compute_min_attr_margin_from_ws(
         return 999999i32
     }
     let has3 = stage_has_ws3(state)
-    let eq_reqs = sebbuild.poe_opt_travel_gems.calc_eq_reqs_by_ws(state.items.view_of(), has3)
+    let eq_reqs = sebbuild.poe_opt_travel_gems.calc_eq_reqs_at_level(state.items.view_of(), has3, state.char_lv)
     let min_margin = 999999i32
     for w in ws_stats {
         let wc = w.clone()
@@ -4064,6 +4064,16 @@ pub fn compute_ws_eq_reqs_with_mult(
     has_ws2_weap: bool,
     weap_mult: f64,
 ) -> (i32, i32, i32) {
+    compute_ws_eq_reqs_at_level(items, wn, has_ws2_weap, weap_mult, 1i32)
+}
+
+pub fn compute_ws_eq_reqs_at_level(
+    items: [sebbuild.poe_types.LiteralItem],
+    wn: u8,
+    has_ws2_weap: bool,
+    weap_mult: f64,
+    char_lv: i32,
+) -> (i32, i32, i32) {
     let es = 0i32
     let ed = 0i32
     let ei = 0i32
@@ -4078,22 +4088,7 @@ pub fn compute_ws_eq_reqs_with_mult(
         if !active { continue }
         let is_mw = is_martial_weapon_item_opt(it)
         let (req_s, req_d, req_i) = effective_item_attr_reqs(it.req_str, it.req_dex, it.req_int, is_mw, weap_mult)
-        let gs: f64 = 0.0
-        let gd: f64 = 0.0
-        let gi: f64 = 0.0
-        for d in it.global_stats.view_of() {
-            if d.id == sebbuild.poe_types.STAT_STR { gs = gs + d.val }
-            else if d.id == sebbuild.poe_types.STAT_DEX { gd = gd + d.val }
-            else if d.id == sebbuild.poe_types.STAT_INT { gi = gi + d.val }
-            else if d.id == sebbuild.poe_types.STAT_ALL_ATTR {
-                gs = gs + d.val
-                gd = gd + d.val
-                gi = gi + d.val
-            }
-        }
-        let own_s = if gs > 0.0 { std.f64.ceil(gs).to_i32() } else { 0i32 }
-        let own_d = if gd > 0.0 { std.f64.ceil(gd).to_i32() } else { 0i32 }
-        let own_i = if gi > 0.0 { std.f64.ceil(gi).to_i32() } else { 0i32 }
+        let (own_s, own_d, own_i) = sebbuild.poe_opt_travel_gems.item_self_attr_grants(it, char_lv)
         if req_s > 0i32 && req_s + own_s > es { es = req_s + own_s }
         if req_d > 0i32 && req_d + own_d > ed { ed = req_d + own_d }
         if req_i > 0i32 && req_i + own_i > ei { ei = req_i + own_i }
@@ -4171,8 +4166,8 @@ pub fn compute_ws_attr_affines_from_state(
         let mult_i = if mi_raw > 0.01 { mi_raw } else { 1.0 }
 
         let weap_mult = effective_martial_weap_req_mult_for_ws(hydrated, w0, ws_u)
-        let (es, ed, ei) = compute_ws_eq_reqs_with_mult(
-            hydrated.items.view_of(), ws_u, has_ws2_weap, weap_mult,
+        let (es, ed, ei) = compute_ws_eq_reqs_at_level(
+            hydrated.items.view_of(), ws_u, has_ws2_weap, weap_mult, hydrated.char_lv,
         )
         out.push(sebbuild.poe_opt_travel_gems.WsAttrAffine {
             ws: ws_u,

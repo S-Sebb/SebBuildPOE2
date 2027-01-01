@@ -11336,7 +11336,12 @@ priv fn collect_legality_errors_full_with_root(
                     if sd.id == sebbuild.poe_types.STAT_STR { g_s = g_s + sd.val }
                     else if sd.id == sebbuild.poe_types.STAT_DEX { g_d = g_d + sd.val }
                     else if sd.id == sebbuild.poe_types.STAT_INT { g_i = g_i + sd.val }
-                    else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+                    else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL {
+                        let scaled = sd.val * state.char_lv.to_f64()
+                        g_s = g_s + scaled
+                        g_d = g_d + scaled
+                        g_i = g_i + scaled
+                    } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
                         g_s = g_s + sd.val
                         g_d = g_d + sd.val
                         g_i = g_i + sd.val

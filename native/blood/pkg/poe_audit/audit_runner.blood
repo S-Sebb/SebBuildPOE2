@@ -3614,7 +3614,12 @@ fn compute_single_ws_metrics(
             if sd.id == sebbuild.poe_types.STAT_STR { f_str = f_str + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_DEX { f_dex = f_dex + sd.val }
             else if sd.id == sebbuild.poe_types.STAT_INT { f_int = f_int + sd.val }
-            else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
+            else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL {
+                let scaled = sd.val * st.char_lv.to_f64()
+                f_str = f_str + scaled
+                f_dex = f_dex + scaled
+                f_int = f_int + scaled
+            } else if sd.id == sebbuild.poe_types.STAT_ALL_ATTR {
                 f_str = f_str + sd.val
                 f_dex = f_dex + sd.val
                 f_int = f_int + sd.val

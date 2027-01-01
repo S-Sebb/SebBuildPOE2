@@ -2268,8 +2268,8 @@ pub fn fit_item_bases_to_attrs(
             adj_it.req_str, adj_it.req_dex, adj_it.req_int, adj_is_mw, weap_mult,
         )
         let eq_reqs_ok = if slot_wn > 0u8 {
-            let (eq_s, eq_d, eq_i) = compute_ws_eq_reqs_with_mult(
-                trial.items.view_of(), slot_wn, has_ws2_weap, weap_mult,
+            let (eq_s, eq_d, eq_i) = compute_ws_eq_reqs_at_level(
+                trial.items.view_of(), slot_wn, has_ws2_weap, weap_mult, trial.char_lv,
             )
             attr_fits_with_margin(raw_av_s, eq_s, 0i32)
                 && attr_fits_with_margin(raw_av_d, eq_d, 0i32)

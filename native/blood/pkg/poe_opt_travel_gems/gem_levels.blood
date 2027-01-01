@@ -1797,7 +1797,7 @@ priv fn try_co_adjust_gem_lv(
     sks[sk_idx] = clone_skill_with_lv(eq, lv_t)
     let cand = clone_state_with_skills(cur_st, sks)
     let r_c = eval_fn(cand.clone())
-    let c_eq_reqs = calc_eq_reqs_by_ws(cand.items.view_of(), has3)
+    let c_eq_reqs = calc_eq_reqs_at_level(cand.items.view_of(), has3, cand.char_lv)
     let c_m = attr_margin_for_state(
         gem_db, cand.clone(), stage, r_c.ws_stats.view_of(), c_eq_reqs.view_of(), r_c.has_attr_violation,
     )
@@ -1876,7 +1876,7 @@ priv fn try_co_adjust_gem_lv(
                             .Some((tms, tme)) => { c_at = tms; tme }
                             .None => eval_fn(c_at.clone())
                         }
-                        let at_eq = calc_eq_reqs_by_ws(c_at.items.view_of(), has3)
+                        let at_eq = calc_eq_reqs_at_level(c_at.items.view_of(), has3, c_at.char_lv)
                         let m_at = attr_margin_for_state(
                             gem_db, c_at.clone(), stage, r_at.ws_stats.view_of(), at_eq.view_of(), r_at.has_attr_violation,
                         )
@@ -1896,7 +1896,7 @@ priv fn try_co_adjust_gem_lv(
                     r_c = best_at_ev
                     c_m = attr_margin_for_state(
                         gem_db, cand.clone(), stage, r_c.ws_stats.view_of(),
-                        calc_eq_reqs_by_ws(cand.items.view_of(), has3).view_of(), r_c.has_attr_violation,
+                        calc_eq_reqs_at_level(cand.items.view_of(), has3, cand.char_lv).view_of(), r_c.has_attr_violation,
                     )
                     c_new_zm = introduces_new_zero_margin(cur_m, cur_ev.ws_stats.view_of(), c_m, r_c.ws_stats.view_of())
                     let _ = best_at_zm
@@ -1932,7 +1932,7 @@ priv fn try_co_adjust_gem_lv(
                             .Some((tms, tme)) => { gen_st = tms; tme }
                             .None => eval_fn(gen_st.clone())
                         }
-                        let g_eq = calc_eq_reqs_by_ws(gen_st.items.view_of(), has3)
+                        let g_eq = calc_eq_reqs_at_level(gen_st.items.view_of(), has3, gen_st.char_lv)
                         let g_m = attr_margin_for_state(
                             gem_db, gen_st.clone(), stage, g_ev.ws_stats.view_of(), g_eq.view_of(), g_ev.has_attr_violation,
                         )
@@ -2005,7 +2005,7 @@ pub fn restore_gem_levels(
         if !eq.enabled { continue }
         if is_granted_skill(eq) { continue }
 
-        let cur_eq_reqs = calc_eq_reqs_by_ws(cur_st.items.view_of(), has3)
+        let cur_eq_reqs = calc_eq_reqs_at_level(cur_st.items.view_of(), has3, cur_st.char_lv)
         let cur_margin = attr_margin_for_state(
             gem_db, cur_st, stage, cur_ev.ws_stats.view_of(), cur_eq_reqs.view_of(), cur_ev.has_attr_violation,
         )

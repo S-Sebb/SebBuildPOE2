@@ -3522,7 +3522,7 @@ fn polish_attr_margin_headroom_step(
         return (cur_st, cur_res, false, 0u64)
     }
     let has3_now = stage_has_ws3(cur_st)
-    let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_by_ws(cur_st.items.view_of(), has3_now)
+    let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_at_level(cur_st.items.view_of(), has3_now, cur_st.char_lv)
     let init_ws = resolve_active_ws_stats_for_state(world, spec, stage, cur_st)
     let cur_tuple = compute_attr_margin_tuple_from_ws(world.gems, cur_st, init_ws.view_of(), eq_now.view_of())
     let cur_margin = cur_tuple.0
@@ -3643,7 +3643,7 @@ priv fn compute_ws_min_attr_margins(
 ) -> (i32, i32, i32, i32, i32, i32) {
     let ws_now = resolve_active_ws_stats_for_state(world, spec, stage, st)
     let has3_now = stage_has_ws3(st)
-    let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_by_ws(st.items.view_of(), has3_now)
+    let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_at_level(st.items.view_of(), has3_now, st.char_lv)
     let min_ms = 999999i32
     let min_md = 999999i32
     let min_mi = 999999i32
@@ -3784,7 +3784,7 @@ fn repair_zero_attr_margin_step(
         if target_attrs.is_empty() { break }
 
         let has3_now = stage_has_ws3(cur_st)
-        let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_by_ws(cur_st.items.view_of(), has3_now)
+        let eq_now = sebbuild.poe_opt_travel_gems.calc_eq_reqs_at_level(cur_st.items.view_of(), has3_now, cur_st.char_lv)
         let cur_tuple_z = sorted_attr_margin_tuple(min_ms, min_md, min_mi)
         let best_f_found = false
         let best_f_st = clone_build_state(cur_st)

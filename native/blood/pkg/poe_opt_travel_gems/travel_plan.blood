@@ -567,6 +567,7 @@ priv fn vertex_waivers_for_ws(
 }
 
 priv fn eq_reqs_from_items_for_ws(
+    char_lv: i32,
     items: [sebbuild.poe_types.LiteralItem],
     wn: u8,
     has_ws2_weap: bool,
@@ -593,7 +594,7 @@ priv fn eq_reqs_from_items_for_ws(
         } else {
             it.req_int
         }
-        let (own_s, own_d, own_i) = item_self_attr_grants(it)
+        let (own_s, own_d, own_i) = item_self_attr_grants(it, char_lv)
         if req_s > 0i32 { es = max_i32(es, req_s + own_s) }
         if req_d > 0i32 { ed = max_i32(ed, req_d + own_d) }
         if req_i > 0i32 { ei = max_i32(ei, req_i + own_i) }
@@ -610,7 +611,7 @@ priv fn eq_reqs_for_ws(
     if state.items.len() > 0u64 {
         let has_ws2_weap = has_ws2_weapon_item(state.items.view_of())
         let weap_mult = effective_martial_weap_req_mult(state, wst, wn)
-        return eq_reqs_from_items_for_ws(state.items.view_of(), wn, has_ws2_weap, weap_mult)
+        return eq_reqs_from_items_for_ws(state.char_lv, state.items.view_of(), wn, has_ws2_weap, weap_mult)
     }
     let found = false
     let eq_s = 0i32
@@ -691,7 +692,7 @@ pub fn calc_required_attrs(
     (req_s, req_d, req_i)
 }
 
-priv fn item_self_attr_grants(it: sebbuild.poe_types.LiteralItem) -> (i32, i32, i32) {
+pub fn item_self_attr_grants(it: sebbuild.poe_types.LiteralItem, char_lv: i32) -> (i32, i32, i32) {
     let gs: f64 = 0.0
     let gd: f64 = 0.0
     let gi: f64 = 0.0
@@ -702,6 +703,11 @@ priv fn item_self_attr_grants(it: sebbuild.poe_types.LiteralItem) -> (i32, i32, 
             gd = gd + d.val
         } else if d.id == sebbuild.poe_types.STAT_INT {
             gi = gi + d.val
+        } else if d.id == sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL {
+            let scaled = d.val * char_lv.to_f64()
+            gs = gs + scaled
+            gd = gd + scaled
+            gi = gi + scaled
         } else if d.id == sebbuild.poe_types.STAT_ALL_ATTR {
             gs = gs + d.val
             gd = gd + d.val
@@ -721,12 +727,20 @@ pub fn calc_eq_reqs_by_ws(
     items: [sebbuild.poe_types.LiteralItem],
     has_ws3: bool,
 ) -> Vec<(u8, i32, i32, i32)> {
+    calc_eq_reqs_at_level(items, has_ws3, 1i32)
+}
+
+pub fn calc_eq_reqs_at_level(
+    items: [sebbuild.poe_types.LiteralItem],
+    has_ws3: bool,
+    char_lv: i32,
+) -> Vec<(u8, i32, i32, i32)> {
     let has_ws2_weap = has_ws2_weapon_item(items)
     let ws_count: u8 = if has_ws3 { 3u8 } else { 2u8 }
     let out = Vec.new<(u8, i32, i32, i32)>()
     let wn: u8 = 1u8
     while wn <= ws_count {
-        let (es, ed, ei) = eq_reqs_from_items_for_ws(items, wn, has_ws2_weap, 1.0)
+        let (es, ed, ei) = eq_reqs_from_items_for_ws(char_lv, items, wn, has_ws2_weap, 1.0)
         out.push((wn, es, ed, ei))
         wn = wn + 1u8
     }
@@ -743,7 +757,7 @@ pub fn calc_required_attrs_from_items(
     for wst in ws_stats {
         if wst.weapon_set == 3u8 { has3 = true }
     }
-    let eq_reqs = calc_eq_reqs_by_ws(state.items.view_of(), has3)
+    let eq_reqs = calc_eq_reqs_at_level(state.items.view_of(), has3, state.char_lv)
     calc_required_attrs(gem_db, state, ws_stats, eq_reqs.view_of())
 }
 
@@ -1741,7 +1755,7 @@ pub fn repair_stage_attributes(
     let cur_st = initial_state.clone()
     let cur_ev = eval_fn(cur_st.clone())
     let has3 = cur_st.ws3_nodes.len() > 0u64
-    let eq_reqs = calc_eq_reqs_by_ws(cur_st.items.view_of(), has3)
+    let eq_reqs = calc_eq_reqs_at_level(cur_st.items.view_of(), has3, cur_st.char_lv)
     let cur_m = attr_margin_for_state(
         gem_db, cur_st, stage, cur_ev.ws_stats.view_of(), eq_reqs.view_of(), cur_ev.has_attr_violation,
     )
@@ -1867,7 +1881,7 @@ pub fn repair_stage_attributes(
         for ti in 0u64..2u64 {
             let tgt = targets[ti]
             if rare_suffix_fn(cur_st.clone(), tgt, (cur_m.min_str, cur_m.min_dex, cur_m.min_int)) is .Some(tr_st) {
-                let tr_eq = calc_eq_reqs_by_ws(tr_st.items.view_of(), has3)
+                let tr_eq = calc_eq_reqs_at_level(tr_st.items.view_of(), has3, tr_st.char_lv)
                 let tr_ev = eval_fn(tr_st.clone())
                 let tr_m = attr_margin_for_state(
                     gem_db, tr_st.clone(), stage, tr_ev.ws_stats.view_of(), tr_eq.view_of(), tr_ev.has_attr_violation,
