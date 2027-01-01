@@ -14149,7 +14149,7 @@ priv fn optimize_stage_from_seed(
     if !cfg.is_fast && !stage.is_campaign() && spec.build_id == "chayula_dagger" {
         let mapping = Vec.new<sebbuild.poe_types.BuildState>()
         pool.compare_mapping = true
-        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, mut mapping)
+        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, [], mut mapping)
         benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
             opts.threads, mut cur_st, mut cur_res, mut pool)
         total_evals += mapping.len()
@@ -15034,6 +15034,9 @@ priv fn optimize_stage_from_seed(
             total_evals += 1u64
             let _ = measure_or_reuse(world, spec, trial, r, mut pool)
         }
+    }
+    if pool.compare_mapping {
+        total_evals += refit_measured_mapping(world, spec, stage, out_st, short, opts.threads, mut pool)
     }
     let checks = if post_p7_mutated || zm_post_chg || post_changed { FinalChecks {} } else { FinalChecks {
         passive_audit_ok, support_audit_ok, support_2swap_audit_ok, discrete_audit_ok, discrete_settled,

@@ -805,7 +805,7 @@ priv fn screen_bar(
 fn search_mapping_rotations(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
+    score: sebbuild.poe_types.SimResult, refit: [sebbuild.poe_types.BuildState], mut out: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 {
     let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
     let boss = for b in st.skills.view_of() {
@@ -837,6 +837,23 @@ fn search_mapping_rotations(
                 && !sebbuild.poe_gems.skill_is_default_weapon_attack(sk.name) {
                 base.skills[idx].quality = 0i32
                 base.skills[idx].gem_lv = std.num.min(eq.gem_lv, std.num.max(19i32, sebbuild.poe_gems.skill_min_obtainable_level(sk)))
+            }
+            // A polished host already has measured links. Refit them on
+            // compatible active skills and bring the measured specialists
+            // across on their own skill, without repeating the link sweep.
+            if !refit.is_empty() {
+                if !base.skills[idx].supports.is_empty() { out.push(base.clone()) }
+                if sk.name != st.primary_clear_skill && mask == sebbuild.poe_sim.primary_weapon_mask(st, false) {
+                    mapping_recovery_links(world, stage, base, mut out)
+                }
+                for donor in refit {
+                    if donor.primary_clear_skill != sk.name { continue }
+                    if rotation_bar(world, stage, st, ctx, boss, eq, donor, false) is .Some(t) {
+                        t.skills[idx].skill_id = id
+                        out.push(t)
+                    }
+                }
+                continue
             }
             let ranked = sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
                 false, false, true, 12i32, 2i32, true, ctx)
