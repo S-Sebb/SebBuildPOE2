@@ -117,12 +117,14 @@ fn benchmark_finalists(
     let clean_current = finalist_tree_ok(bundle, stage, anchor)
     for candidate in candidates {
         let st = candidate.clone()
+        complete_split_mastery(mut st)
         // Earlier phases may have retained a partial tree. Keep the gear
         // and skills in contention on the cleaned incumbent allocation.
         if !finalist_tree_ok(bundle, stage, st) {
             if !clean_current { continue }
             let fitted = apply_tree_split_state(bundle, st, build_tree_split_state(bundle, anchor))
             fitted.travel_attrs = anchor.travel_attrs.clone()
+            fitted.jewels = anchor.jewels.clone()
             st = prepare_tree_trial(world, csr, spec, stage, prev, fitted)
         }
         if st.stage_num != stage.stage_num || st.build_id != spec.build_id

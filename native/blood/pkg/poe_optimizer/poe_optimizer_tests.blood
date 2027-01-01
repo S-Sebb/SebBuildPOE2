@@ -6076,3 +6076,35 @@ test "measured winner retains stage comfort penalty and competing probe axes exa
     assert !pool.record(a.state, "failed", b)
     assert pool.benchmark.boss == 100.0
 }
+
+test "From Nothing rehosts the full unlocked branch and split Manifold Master fills set three" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let prev = make_test_stage_result(7i32, "Early", 1.0).state
+        prev.class_name = "Duelist"
+        prev.ascendancy = "Duelist1"
+        prev.asc_nodes = [50042i32, 49122i32]
+        prev.shared_nodes = [60735i32, 41263i32]
+        prev.disconnected_nodes = [28044i32, 34478i32]
+        prev.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .FromNothing, socket_nid: 60735i32, name: "From Nothing",
+            base_name: "Diamond", keystone_name: "Trusted Kinship", is_corrupted: true,
+        }]
+        let mid = prev.clone()
+        mid.shared_nodes = [41263i32]
+        mid.jewels = []
+        mid.asc_nodes = [50042i32]
+        mid.ws1_nodes = [13437i32]
+        mid.ws2_nodes = [49122i32]
+        complete_split_mastery(mut mid)
+        complete_split_mastery(mut mid)
+        assert mid.ws3_nodes.len() == 1u64 && sebbuild.poe_types.is_manifold_master_weapon_mastery_id(mid.ws3_nodes[0u64])
+        remove_stranded_passives(world, mut mid)
+        assert mid.disconnected_nodes.is_empty()
+        let out = Vec.new<sebbuild.poe_types.BuildState>()
+        rehost_unlock_jewels(world, prev, mid, mut out)
+        assert out.len() == 1u64 && out[0u64].jewels[0u64].socket_nid == 41263i32
+        assert out[0u64].disconnected_nodes == prev.disconnected_nodes
+        assert total_stage_respec_raw(prev, out[0u64]) == 1i32
+    }
+}

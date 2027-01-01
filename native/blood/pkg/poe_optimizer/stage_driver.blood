@@ -1165,6 +1165,71 @@ priv fn tree_socket_bonuses(
     out
 }
 
+// From_Nothing.txt:47-52,272-278; https://poe2db.tw/us/From_Nothing.
+// Keep only allocations still unlocked by the actual equipped jewels on
+// every set. The resulting removals are charged by the normal respec gate.
+fn remove_stranded_passives(world: sebbuild.poe_sim.WorldContext, mut st: sebbuild.poe_types.BuildState) {
+    if st.disconnected_nodes.is_empty() { return }
+    let jewels = Vec.new<sebbuild.poe_jewels.Jewel>()
+    for jw in st.jewels.view_of() {
+        if sebbuild.poe_opt_jewels.jewel_record_to_jewel(jw) is .Some(j) { jewels.push(j.clone()) }
+    }
+    let geom = world.jewel_geom
+    let disc = geom.raw_ids_to_mask(st.disconnected_nodes.view_of())
+    let allowed = disc.clone()
+    let empty = sebbuild.poe_types.BitSet88.empty()
+    let shared = geom.raw_ids_to_mask(st.shared_nodes.view_of())
+    for ws in 1i32..4i32 {
+        if ws == 3i32 && !stage_has_ws3(st) { break }
+        let nodes = if ws == 1i32 { st.ws1_nodes.view_of() } else if ws == 2i32 { st.ws2_nodes.view_of() } else { st.ws3_nodes.view_of() }
+        let base = shared.or_with(geom.raw_ids_to_mask(nodes))
+        let report = geom.validate_disconnected_allocations(base, disc, 0u64, jewels.view_of(), st.ascendancy, empty, false, empty)
+        allowed = allowed.and_with(report.unlocked_mask).and_not(base)
+    }
+    if allowed.count() < st.disconnected_nodes.len() {
+        st.disconnected_nodes = geom.mask_to_raw_ids(allowed)
+        let (clean, _) = reconcile_travel_attrs(st)
+        st.travel_attrs = clean.travel_attrs.clone()
+    }
+}
+
+// A new route can lose the old socket even when the jewel is affordable.
+// Try every allocated shared host. Recheck the actual radius for each one,
+// including geometry-dependent jewels and any other displaced unlocks.
+fn rehost_unlock_jewels(world: sebbuild.poe_sim.WorldContext, prev: sebbuild.poe_types.BuildState,
+    st: sebbuild.poe_types.BuildState, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    if prev.disconnected_nodes.is_empty() { return }
+    for jw in prev.jewels.view_of() {
+        if jw.kind != .FromNothing && jw.kind != .ControlledMetamorphosis
+            && jw.kind != .Voices && jw.kind != .SplitPersonality { continue }
+        for socket in st.shared_nodes.view_of() {
+            if !world.jewel_geom.is_non_sinister_regular_socket(socket) { continue }
+            let trial = st.clone()
+            trial.jewels = []
+            for other in st.jewels.view_of() {
+                if other.socket_nid != socket && !(other.kind == jw.kind && other.socket_nid == jw.socket_nid) {
+                    trial.jewels.push(other.clone())
+                }
+            }
+            let moved = jw.clone()
+            moved.socket_nid = socket
+            trial.jewels.push(moved)
+            for nid in prev.disconnected_nodes.view_of() {
+                if !is_node_in_state_any_slice(trial, nid) && !trial.disconnected_nodes.contains(nid) {
+                    trial.disconnected_nodes.push(nid)
+                    for attr in prev.travel_attrs.view_of() {
+                        if attr.0 == nid { trial.travel_attrs.push((nid, attr.1)) }
+                    }
+                }
+            }
+            let requested = trial.disconnected_nodes.len()
+            remove_stranded_passives(world, mut trial)
+            if trial.disconnected_nodes.len() == requested { out.push(trial) }
+        }
+    }
+}
+
 // Evaluate and commit the same loadout. Carry existing jewels on retained
 // sockets only, and account for the price of every new rare before scoring.
 priv fn sync_tree_jewels(
@@ -1173,6 +1238,7 @@ priv fn sync_tree_jewels(
     st: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_types.BuildState {
     let (out, _) = prune_orphaned_jewels(st)
+    remove_stranded_passives(world, mut out)
     if stage.is_campaign() && stage.stage_num == 1i32 {
         out.jewels = []
         return out
@@ -6472,6 +6538,10 @@ fn finalist_tree_ok(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
 ) -> bool {
+    if st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) {
+        let (a, b, c) = extract_active_wm_ids(st, sebbuild.poe_types.MANIFOLD_MASTER_WEAPON_MASTERY_IDS, true)
+        if (a >= 0i32 || b >= 0i32 || c >= 0i32) && !wm_slots_complete(a, b, c, true) { return false }
+    }
     count_stray_attr_leaves(bundle.csr, bundle.raw_id_to_idx, st) == 0i32 && split_connected(bundle, stage, st)
 }
 
@@ -11405,6 +11475,19 @@ priv fn extract_active_wm_ids(
     (w1, w2, w3)
 }
 
+// Earlier phases can retain a split pair before final mastery selection.
+// Fill only the missing free slot. Keep the first two roles unchanged and
+// never allocate the same raw node into two different split sets.
+fn complete_split_mastery(mut st: sebbuild.poe_types.BuildState) {
+    if !st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) { return }
+    let ids = sebbuild.poe_types.MANIFOLD_MASTER_WEAPON_MASTERY_IDS
+    let (a, b, c) = extract_active_wm_ids(st, ids, true)
+    if a < 0i32 || b < 0i32 || c >= 0i32 { return }
+    for id in ids {
+        if id != a && id != b { st.ws3_nodes.push(id); return }
+    }
+}
+
 priv fn build_state_with_wm_ids(
     strip_st: sebbuild.poe_types.BuildState,
     has_ws3: bool,
@@ -11484,7 +11567,9 @@ priv fn select_manifold_master_weapon_masteries(
     if free_wm_ids.is_empty() {
         return (clone_build_state(in_st), clone_sim_result(in_res), false, 0u64)
     }
-    let has_ws3 = stage_has_ws3(in_st)
+    // Manifold Master grants the third set even without a third weapon.
+    // PoB 0.26.0 Build.lua:1080-1090 counts split allocations on every set.
+    let has_ws3 = true
     // Protected incumbent: always evaluate freshly so stale sentinel SimResults are replaced atomically.
     let best_st = clone_build_state(in_st)
     let best_res = eval_state(world, spec, stage, best_st)
@@ -11541,6 +11626,28 @@ priv fn select_manifold_master_weapon_masteries(
         }
     }
 
+    // A single edit to a joint choice would duplicate a node on two sets.
+    // Start split search with each ordered active pair and an unused third.
+    if best_w1 == best_w2 && best_w2 == best_w3 {
+        for a in free_wm_ids.view_of() {
+            for b in free_wm_ids.view_of() {
+                if a == b { continue }
+                let trial = build_state_with_wm_ids(strip_st, true, a, b, -1i32)
+                complete_split_mastery(mut trial)
+                let r = eval_state(world, spec, stage, trial)
+                evals += 1u64
+                if should_accept_wm_cand(r, true, best_res, best_complete) {
+                    best_w1 = a
+                    best_w2 = b
+                    best_w3 = trial.ws3_nodes[trial.ws3_nodes.len()-1u64]
+                    best_st = trial
+                    best_res = r
+                    best_complete = true
+                }
+            }
+        }
+    }
+
     // Stage B: Up to 2 rounds of per-WS coordinate polish (never stripping other WS masteries!).
     let n_ws: i32 = if has_ws3 { 3i32 } else { 2i32 }
     for _round in 0i32..2i32 {
@@ -11551,6 +11658,9 @@ priv fn select_manifold_master_weapon_masteries(
                 let cw2 = if ws_slot == 2i32 { wmid } else { best_w2 }
                 let cw3 = if ws_slot == 3i32 { wmid } else { best_w3 }
                 if cw1 == best_w1 && cw2 == best_w2 && cw3 == best_w3 { continue }
+                if cw1 != cw2 || cw2 != cw3 {
+                    if (cw1 >= 0i32 && (cw1 == cw2 || cw1 == cw3)) || (cw2 >= 0i32 && cw2 == cw3) { continue }
+                }
                 let trial = build_state_with_wm_ids(strip_st, has_ws3, cw1, cw2, cw3)
                 let trial_complete = wm_slots_complete(cw1, cw2, cw3, has_ws3)
                 let r = eval_state(world, spec, stage, trial)
@@ -12455,25 +12565,51 @@ priv fn repair_shared_respec(
 ) -> u64 {
     let count = 0u64
     let cost = total_stage_respec_with_csr(prev, current, bundle.csr)
+    if cost <= limit { return count }
+    let kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
+    let dead = clear_timeless_radius_from_dead_mask(world, bundle, current,
+        sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, build_dead_arch_flags_for_state(world, spec, current)))
     while cost > limit {
         let next = current.clone()
         let best = score.clone()
         let found = false
+        let room = sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, current.asc_nodes.view_of()) - passive_spent_paid_count(world.raw_tree, current).to_i32()
+        let spare = room > 0i32
         for add in prev.shared_nodes.view_of() {
             if is_node_in_state_any_slice(current, add) || current.disconnected_nodes.contains(add) { continue }
-            for i in 0u64..current.shared_nodes.len() {
-                let drop = current.shared_nodes[i]
-                if is_node_in_state_any_slice(prev, drop) { continue }
+            let .Some(idx) = bundle.raw_id_to_idx.lookup(add) else { continue }
+            if is_dead_idx(dead, idx) { continue }
+            // Restore a travel node with its destination in one operation.
+            // Evaluating the bare tip would reject this valid branch.
+            let ends = Vec.new<i32>()
+            if room >= 2i32 && (bundle.csr.flags[idx.to_u64()] & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8 {
+                for ei in bundle.csr.adj_off[idx.to_u64()].to_u64()..bundle.csr.adj_off[idx.to_u64()+1u64].to_u64() {
+                    let nb = bundle.csr.adj_dst[ei]
+                    let raw = csr_raw_id_safe(bundle.csr, nb)
+                    if prev.shared_nodes.contains(raw) && !is_node_in_state_any_slice(current, raw)
+                        && !current.disconnected_nodes.contains(raw) && !is_dead_idx(dead, nb) { ends.push(raw) }
+                }
+            }
+            ends.push(-1i32)
+            let choices = if spare { ends.len() } else { current.shared_nodes.len() }
+            for i in 0u64..choices {
                 let trial = current.clone()
-                trial.shared_nodes[i] = add
-                if !is_state_hygiene_valid(world, bundle, stage, trial) { continue }
+                let end = if spare { ends[i] } else { -1i32 }
+                if spare {
+                    trial.shared_nodes.push(add)
+                    if end >= 0i32 { trial.shared_nodes.push(end) }
+                } else {
+                    if is_node_in_state_any_slice(prev, current.shared_nodes[i]) { continue }
+                    trial.shared_nodes[i] = add
+                }
+                if !finalist_tree_ok(bundle, stage, trial) { continue }
                 for attr in prev.travel_attrs.view_of() {
-                    if attr.0 == add { trial.travel_attrs.push((add, attr.1)) }
+                    if attr.0 == add || attr.0 == end { trial.travel_attrs.push((attr.0, attr.1)) }
                 }
                 let (cand, _) = reconcile_travel_attrs(trial)
                 if total_stage_respec_with_csr(prev, cand, bundle.csr) >= cost { continue }
                 let r = eval_state(world, spec, stage, cand)
-                count = count + 1u64
+                count += 1u64
                 if !r.legal || !stage_budget_ok(world.economy, cand, stage)
                     || !stage_primary_skills_allowed_opt(cand, stage)
                     || (stage_gates_met(current, score, stage) && !stage_gates_met(cand, r, stage)) { continue }
@@ -13318,8 +13454,55 @@ priv fn optimize_stage_from_seed(
         }
     }
 
+    if prev_opt is .Some(previous) && !previous.state.disconnected_nodes.is_empty() {
+        let rehosted = Vec.new<sebbuild.poe_types.BuildState>()
+        rehost_unlock_jewels(world, previous.state, cur_st, mut rehosted)
+        for trial in rehosted {
+            complete_split_mastery(mut trial)
+            if respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) || !stage_budget_ok(world.economy, trial, stage) { continue }
+            let r = eval_state(world, spec, stage, trial)
+            total_evals += 1u64
+            if !r.legal { continue }
+            frontier.retain(trial, r)
+            if !cur_res.legal || respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr)
+                || best_legal_should_take_with_margin(world, spec, stage, trial, r, cur_st, cur_res, 1e-7) {
+                cur_st = trial.clone()
+                cur_res = r
+            }
+        }
+    }
+    if !cur_st.disconnected_nodes.is_empty() {
+        let before = cur_st.disconnected_nodes.len()
+        remove_stranded_passives(world, mut cur_st)
+        if cur_st.disconnected_nodes.len() < before {
+            cur_res = eval_state(world, spec, stage, cur_st)
+            total_evals += 1u64
+        }
+    }
     if prev_opt is .Some(pr) && stage.max_respec_from_prev is .Some(limit) {
-        total_evals = total_evals + repair_shared_respec(world, bundle, spec, stage, pr.state, limit, mut cur_st, mut cur_res)
+        total_evals += repair_shared_respec(world, bundle, spec, stage, pr.state, limit, mut cur_st, mut cur_res)
+        // A predecessor is an indivisible alternative. Keep socket locations,
+        // enabling jewels and travel choices together while fitting new gear.
+        if !pr.state.disconnected_nodes.is_empty() || !cur_res.legal || respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+            let carry = pr.state.clone()
+            carry.stage_num = stage.stage_num
+            carry.stage_name = stage.name.clone()
+            carry.char_lv = stage.char_lv
+            for replace_gear in [false, true] {
+                let trial = carry.clone()
+                if replace_gear {
+                    trial.items = cur_st.items.clone()
+                    trial.skills = cur_st.skills.clone()
+                    trial.primary_clear_skill = cur_st.primary_clear_skill.clone()
+                    trial.primary_boss_skill = cur_st.primary_boss_skill.clone()
+                }
+                let r = eval_state(world, spec, stage, trial)
+                total_evals += 1u64
+                let (fit, fit_r, _, n) = run_final_passive_refill(world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cfg.is_fast, trial, r)
+                total_evals += n
+                frontier.retain(fit, fit_r)
+            }
+        }
     }
     if best_legal_st is .Some(saved) { total_evals += frontier.add(world, spec, stage, saved) }
     total_evals += frontier.add(world, spec, stage, cur_st)
@@ -14151,7 +14334,7 @@ priv fn optimize_stage_from_seed(
             world.raw_tree, asc_meta, out_st.asc_nodes.view_of(),
         )
         if !mm_fin_ids.is_empty() {
-            let has_ws3_fin = stage_has_ws3(out_st)
+            let has_ws3_fin = true
             let (fw1, fw2, fw3) = extract_active_wm_ids(out_st, mm_fin_ids.view_of(), has_ws3_fin)
             if !wm_slots_complete(fw1, fw2, fw3, has_ws3_fin) {
                 let (mm_fin_st, mm_fin_res, mm_fin_chg, mm_fin_ev) = select_manifold_master_weapon_masteries(
