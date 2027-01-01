@@ -9,7 +9,10 @@ pub struct SustainCase {
 pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> bool {
     let p = c.replay
     let ordinary = !p.is_wave() && p.layout != .ToughRare
-    tl.targets_killed >= std.num.max(1i32, p.goal() * p.size())
+    let complete = if p.layout == .ToughRare {
+        tl.targets_killed == 0i32 && tl.duration_s >= 12.0 - 1e-9 && tl.dps > 0.0
+    } else { tl.targets_killed >= std.num.max(1i32, p.goal() * p.size()) }
+    complete
         && tl.hits_per_s > 0.0 && tl.oom_events == 0i32
         && (!ordinary || tl.engage_uses == 0i32)
         && (p.goal() == 0i32 || tl.min_mana_pct >= 50.0)
@@ -49,6 +52,7 @@ pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport
 // G-CLR-01 / G-CLR-04. See cb585a6f^ invoker/sim.py:18948 and
 // maa_sword/engine.py:17677-17685. Lower levels and alternate reset modes
 // are sustain sensitivities only, never extra observations in the score.
+@derive(Copy)
 pub struct LayoutScores {
     pub clear: f64 = 0.0,
     pub wave: f64 = 0.0,
@@ -73,7 +77,7 @@ pub fn score_measured_layouts(
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     measured: LayoutScores,
 ) -> sebbuild.poe_types.SimResult {
-    let r = evaluate_with_layout_scores(world, spec, stage, state, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured.clone()))
+    let r = evaluate_with_layout_scores(world, spec, stage, state, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured))
     enforce_final_skill_roles(stage, state, mut r)
     r
 }

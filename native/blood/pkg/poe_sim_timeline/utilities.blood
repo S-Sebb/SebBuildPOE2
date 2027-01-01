@@ -822,7 +822,7 @@ priv fn explode_shade(mut st: TimelineState, damage: f64) {
         st.shade_pack_damage = st.shade_pack_damage + damage
     }
     st.activated_mask = st.activated_mask | ACT_VOLATILE_SHADES
-    if !st.scenario.is_boss() { st.mob_hp = st.mob_hp - damage }
+    if !st.scenario.is_boss() { apply_target_damage(mut st, damage) }
     deplete_weakness(mut st, damage)
 }
 
@@ -1306,7 +1306,7 @@ pub fn step_utility_casts_session(
         }
         st.total_direct_dmg = st.total_direct_dmg + dealt
         deplete_weakness(mut st, dealt)
-        let killed = dealt >= st.mob_hp
+        let killed = !st.continuous_rare && dealt >= st.mob_hp
         step_herald_effects_session(
             mut st, cfg, mut session, dealt, eff_rd_dmg, 0.0, 0.0, 1i32, 0.0,
             HeraldStepFlags {
@@ -2243,7 +2243,7 @@ priv fn flush_wind_blades_no_weakness(mut st: TimelineState, monster_armour: f64
     if st.util.wind_blades_len > 0i32 && now_t >= st.util.wind_blades_flush_t - 1e-9 {
         let dealt: f64 = flush_wind_blades(mut st, monster_armour)
         if !st.scenario.is_boss() && dealt > 0.0 {
-            st.mob_hp = st.mob_hp - dealt
+            apply_target_damage(mut st, dealt)
         }
     }
 }
@@ -2254,7 +2254,7 @@ pub fn process_expired_wind_blades(mut st: TimelineState, monster_armour: f64, n
         let dealt: f64 = flush_wind_blades(mut st, monster_armour)
         deplete_weakness(mut st, dealt)
         if !st.scenario.is_boss() && dealt > 0.0 {
-            st.mob_hp = st.mob_hp - dealt
+            apply_target_damage(mut st, dealt)
         }
     }
 }
@@ -2656,7 +2656,7 @@ pub fn step_attack_triggered_effects(
             } else {
                 let cap_m: f64 = if st.scenario.is_expedition() { 2.25 } else { 1.25 }
                 st.total_direct_dmg = st.total_direct_dmg + std.f64.min(cw_dmg, cfg.pack_hp * cap_m)
-                st.mob_hp = st.mob_hp - cw_dmg
+                apply_target_damage(mut st, cw_dmg)
             }
             if archon_on {
                 let cw_hit_ch: f64 = std.f64.clamp(st.util.archon_cw_hit_chance, 0.0, 1.0)
@@ -2756,7 +2756,7 @@ pub fn flush_remaining_wind_blades(mut st: TimelineState, monster_armour: f64) {
     let dealt: f64 = flush_wind_blades(mut st, monster_armour)
     deplete_weakness(mut st, dealt)
     if !st.scenario.is_boss() && dealt > 0.0 {
-        st.mob_hp = st.mob_hp - dealt
+        apply_target_damage(mut st, dealt)
     }
 }
 

@@ -7513,3 +7513,13 @@ test "Eviscerate extends only into the reachable adjacent pack using actual targ
     let isolated = simulate_timeline(cfg, hit_eviscerate)
     assert isolated.packs_killed == 6i32
 }
+
+test "Continuous tough rare takes precise damage without granting kills or flask charges" {
+    let cfg = make_base_cfg(.Clear, 12.0)
+    cfg.replay.layout = .ToughRare
+    cfg.monster_base_life = 100.0
+    cfg.mana_on_kill = 100.0
+    let rep = simulate_timeline(cfg, hit_clear_overkill)
+    assert rep.packs_killed == 0i32 && rep.steps_run == 24i32
+    assert std.f64.abs(rep.total_dps - 3200.0) < 1e-6
+}

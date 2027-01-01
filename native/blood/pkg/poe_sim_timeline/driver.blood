@@ -259,7 +259,8 @@ priv fn build_report(
     // Layout scores count only life actually removed, including the partial
     // final enemy. Never multiply a one-target replay by a coverage proxy.
     let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald)
-    if cfg.replay.size() > 0i32 {
+    if st.continuous_rare { damage = st.rare_damage }
+    else if cfg.replay.size() > 0i32 {
         damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
         for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
     }

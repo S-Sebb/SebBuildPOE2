@@ -8025,4 +8025,9 @@ test "Final pack gates reject partial and OOM replays, below-floor mana and ordi
     assert !sword[0u64].passes(tl) && sword[4u64].passes(tl)
     tl.targets_killed = 0i32
     assert !sword[4u64].passes(tl)
+    assert !sword[3u64].passes(tl)
+    tl.duration_s = 12.0
+    assert sword[3u64].passes(tl)
+    tl.targets_killed = 1i32
+    assert !sword[3u64].passes(tl)
 }

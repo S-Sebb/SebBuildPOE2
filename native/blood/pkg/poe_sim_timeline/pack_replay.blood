@@ -82,6 +82,10 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
     if cfg.replay.layout == .Off {
         return if cfg.clear_target_life > 0.0 { cfg.clear_target_life } else { cfg.pack_hp }
     }
+    // cb585a6f^ maa_sword/engine.py:16876,17000,17185-17197,17659-65.
+    // The 18x finite rare is a different scenario. This one remains alive
+    // for all 12s, with normal clear armour, no travel or kill benefits.
+    if cfg.replay.layout == .ToughRare { return 1e18 }
     let power = pack_power(cfg, kills)
     let mult = if cfg.replay.goal() == 0i32 { 1.0 }
         else if power == 5.0 { 12.0 }
@@ -124,4 +128,11 @@ fn eviscerate_bonus(cfg: TimelineConfig, killed_index: i32) -> i32 {
     if cfg.replay.layout == .Off { return if cfg.scenario.is_expedition() { 2i32 } else { 1i32 } }
     let power = pack_power(cfg, killed_index)
     if power >= 5.0 { 3i32 } else if power == 2.0 { 2i32 } else { 1i32 }
+}
+
+// Avoid subtracting individual hits from a 1e18 sentinel (128 HP ULP).
+// Record actual sustained damage, keeping the continuous target alive.
+fn apply_target_damage(mut st: TimelineState, amount: f64) {
+    if st.continuous_rare { st.rare_damage = st.rare_damage + amount }
+    else { st.mob_hp = st.mob_hp - amount }
 }

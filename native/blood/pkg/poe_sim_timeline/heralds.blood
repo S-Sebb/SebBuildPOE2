@@ -551,7 +551,7 @@ pub fn step_herald_effects_session(
     // R21 Code 2 #8 (Keywords.txt:501-504, 3927-3930):
     // Subtract instantaneous direct hit damage FIRST so Killing Blow and Overkill
     // reflect remaining HP at the instant of the hit (before any future interval DoT).
-    st.mob_hp = st.mob_hp - single_target_dmg
+    apply_target_damage(mut st, single_target_dmg)
     let direct_hit_killed: bool = single_target_dmg > 0.0 && hp_before > 0.0 && st.mob_hp <= 0.0
     let bl_max_hp: f64 = if st.cur_target_max_life > 0.0 {
         st.cur_target_max_life
@@ -654,7 +654,7 @@ pub fn step_herald_effects_session(
             let hot_light: f64 = bolts_f * hc.hot_light_dmg
             st.total_herald_dmg = st.total_herald_dmg + hot_dmg
             let hp_before_hot: f64 = st.mob_hp
-            st.mob_hp = st.mob_hp - hot_dmg
+            apply_target_damage(mut st, hot_dmg)
             if hot_dmg > 0.0 && hp_before_hot > 0.0 && st.mob_hp <= 0.0 {
                 hot_bolt_killed = true
             }
@@ -713,7 +713,7 @@ pub fn step_herald_effects_session(
         bleed_dmg_dealt = d_bl
         dot_killed = d_kill
         dot_t_death = d_td
-        st.mob_hp = st.mob_hp - d_tot
+        apply_target_damage(mut st, d_tot)
     }
     st.last_bleed_dmg_dealt = bleed_dmg_dealt
     let missing_life: f64 = std.f64.clamp(bl_max_hp - std.f64.max(0.0, st.mob_hp), 0.0, bl_max_hp)

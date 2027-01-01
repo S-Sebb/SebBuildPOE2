@@ -1511,6 +1511,8 @@ pub struct TimelineState {
     pub steps_run: i32,
 
     pub mob_hp: f64,
+    pub continuous_rare: bool = false,
+    pub rare_damage: f64 = 0.0,
     pub mob_bl: f64,
     pub mob_decay: f64,
     pub boss_dmg_acc: f64,
@@ -1717,6 +1719,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         scenario: cfg.scenario,
         steps_run: 0i32,
         mob_hp: init_target_life,
+        continuous_rare: cfg.replay.layout == .ToughRare,
         target_max_life: init_target_life,
         cur_target_max_life: init_target_life,
         mob_bl: 0.0,
