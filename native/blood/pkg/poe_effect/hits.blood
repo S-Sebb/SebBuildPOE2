@@ -1,0 +1,93 @@
+// One hit of the main boss skill, step by step, to compare with PoB2 (`hits.py`).
+namespace sebbuild.poe_effect
+
+fn put(mut w: std.json.Writer, key: str, v: f64) { w.key(key); w.f64(if std.f64.is_finite(v) { v } else { -1.0 }) }
+
+fn put_all(mut w: std.json.Writer, key: str, xs: [f64]) {
+    w.key(key)
+    w.begin_array()
+    for x in xs { w.f64(x) }
+    w.end_array()
+}
+
+/// The moment of the hit. Names follow `HitDynState`.
+fn hit_state(c: std.json.Cursor) -> sebbuild.poe_sim_hit.HitDynState fails { std.json.Bad } {
+    let d = sebbuild.poe_sim_hit.HitDynState.default()
+    d.apply_no_recent_crit = false
+    d.use_explicit_life_state = true
+    d.use_explicit_crit_history = true
+    d.rage = c.f64_or("rage", 0.0)?
+    d.rage_effect_mult = c.f64_or("rage_effect", 1.0)?
+    d.frenzy_charges = c.f64_or("frenzy", 0.0)?.to_i32()
+    d.surrounded = c.bool_or("surrounded", false)?
+    d.enemy_armour_broken = c.bool_or("armour_broken", false)?
+    d.enemy_intimidated = c.bool_or("intimidated", false)?
+    d.enemy_bleeding = c.bool_or("bleeding", false)?
+    d.enemy_maimed = c.bool_or("maimed", false)?
+    d.enemy_low_life = c.bool_or("enemy_low_life", false)?
+    d.war_banner_active = c.bool_or("war_banner", false)?
+    d.self_full_life = c.bool_or("full_life", false)?
+    d.self_low_life = c.bool_or("low_life", false)?
+    d.vampiric_boost = c.bool_or("vampiric", false)?
+    d.is_leeching = c.bool_or("leeching", false)?
+    d.stationary_s = c.f64_or("stationary_s", 0.0)?
+    d
+}
+
+fn write_hit(mut w: std.json.Writer, t: sebbuild.poe_sim_hit.SkillHitTemplate, at: sebbuild.poe_sim_hit.HitDynState) {
+    let h = sebbuild.poe_sim_hit.evaluate_template_hit(t, at)
+    put(mut w, "level", t.effective_gem_lv.to_f64())
+    put(mut w, "quality", t.quality.to_f64())
+    put(mut w, "attack_damage", t.ad_scale)
+    put_all(mut w, "base_min", t.b_min)
+    put_all(mut w, "base_max", t.b_max)
+    put(mut w, "inc_all", t.base_g_inc)
+    put_all(mut w, "inc_type", t.base_inc_by_type)
+    put(mut w, "more_all", t.base_global_more)
+    put_all(mut w, "more_type", t.base_more_by_type)
+    put_all(mut w, "gain_all", t.gain_all)
+    put_all(mut w, "gain_from", t.gain_from_type)
+    put_all(mut w, "conversion", t.conv_rows)
+    put(mut w, "max_rage", t.max_rage.to_f64())
+    put(mut w, "atalui_rate", t.atalui_rate)
+    put(mut w, "crit_base", t.base_crit_pct)
+    put(mut w, "crit_flat", t.global_base_crit_flat)
+    put(mut w, "crit_inc", t.crit_chance_inc_sum)
+    put(mut w, "crit_more", t.base_more_crit)
+    put(mut w, "crit_bonus", t.base_crit_dmg_bonus)
+    put(mut w, "weapon_aps", t.weapon_aps)
+    put(mut w, "skill_speed", t.skill_as_mult)
+    put(mut w, "inc_speed", t.base_inc_spd)
+    put(mut w, "more_speed", t.base_more_as)
+    put(mut w, "accuracy", t.accuracy)
+    put(mut w, "enemy_armour", t.enemy_armour)
+    put_all(mut w, "enemy_res", t.enemy_res)
+    put(mut w, "enemy_taken_inc", t.enemy_dmg_taken_inc_pct)
+    put(mut w, "max_life", t.max_life)
+    put_all(mut w, "pre", h.pre_mit)
+    put_all(mut w, "post", h.post_mit)
+    put(mut w, "average_hit", h.total_post_mit)
+    put(mut w, "hit_chance", h.hit_chance)
+    put(mut w, "crit_chance", h.crit_chance)
+    put(mut w, "crit_mult", h.crit_mult)
+    put(mut w, "attack_time", h.attack_time_s)
+    put(mut w, "mana_cost", h.mana_cost)
+    put(mut w, "life_cost", h.life_cost)
+}
+
+fn hit_line(world: sebbuild.poe_sim.WorldContext, c: Case, at: sebbuild.poe_sim_hit.HitDynState) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("key", c.key)
+    if sebbuild.poe_specs.get_build_spec(c.build_id) is .Some(spec) {
+        if sebbuild.poe_specs.find_stage_by_num(spec, c.stage) is .Some(stage) {
+            let (sim, tpl) = sebbuild.poe_sim.probe_boss_hit(world, spec, stage, c.state)
+            put(mut w, "dps", sim.boss_timeline.dps)
+            put(mut w, "avg_hit_in_fight", sim.boss_timeline.avg_hit)
+            put(mut w, "hits_per_s", sim.boss_timeline.hits_per_s)
+            if tpl is .Some(t) { write_hit(mut w, t, at) }
+        }
+    }
+    w.end_object()
+    w.finish()
+}

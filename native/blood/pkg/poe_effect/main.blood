@@ -10,6 +10,8 @@
 //   patch                         state fields to replace. `items` replaces single
 //                                 slots, and a null item empties its slot
 //   ref                           report only the differences from this key's result
+//   hit                           report one hit of the main boss skill step by step,
+//                                 in this state of the fight (see hits.blood)
 //   root                          evaluate with this data folder and report only the
 //                                 differences from the same state with DATA_ROOT
 namespace sebbuild.poe_effect
@@ -29,6 +31,7 @@ struct Case {
     key: str,
     reference: str = "",
     root: str = "",
+    hit: Option<sebbuild.poe_sim_hit.HitDynState> = .None,
     build_id: str,
     stage: i32,
     state: sebbuild.poe_types.BuildState,
@@ -267,7 +270,8 @@ fn read_cases(text: str) -> Vec<Case> fails { std.json.Bad } {
         }
         if c.opt_field("patch")? is .Some(p) { apply_patch(mut st, p, spec)? }
         by_key.insert(key.clone(), out.len())
-        out.push(Case { key: key, reference: c.str_or("ref", "")?, root: c.str_or("root", "")?, build_id: build_id, stage: num, state: st })
+        let at: Option<sebbuild.poe_sim_hit.HitDynState> = if c.opt_field("hit")? is .Some(h) { .Some(hit_state(h)?) } else { .None }
+        out.push(Case { hit: at, key: key, reference: c.str_or("ref", "")?, root: c.str_or("root", "")?, build_id: build_id, stage: num, state: st })
     }
     out
 }
@@ -387,12 +391,13 @@ fn run(root: str, cases: str, out: str) needs { std.sys.Fs, std.tasks.Tasks } fa
     }
     let all = read_cases(std.sys.Fs.read_text(cases)?)?
     let plain = Vec.new<u64>()
+    let hits = Vec.new<u64>()
     let compared = Vec.new<u64>()
     let roots = Map.new<str, u64>()
     let groups = Vec.new<(str, Vec<u64>)>()
     for i in 0u64..all.len() {
         let c = all[i]
-        if !c.root.is_empty() {
+        if c.hit is .Some(_) { hits.push(i) } else if !c.root.is_empty() {
             match roots.lookup(c.root) {
                 .Some(g) => groups[g].1.push(i),
                 .None => { roots.insert(c.root.clone(), groups.len()); groups.push((c.root.clone(), [i])) },
@@ -403,6 +408,8 @@ fn run(root: str, cases: str, out: str) needs { std.sys.Fs, std.tasks.Tasks } fa
     let at = Map.new<str, u64>()
     for i in 0u64..plain.len() { at.insert(all[plain[i]].key.clone(), i) }
     let lines = [full_line(all[plain[i]].key, base[i]) for i in 0u64..plain.len()]
+    let shown = std.tasks.par_map_dynamic<u64, str>(hits.view_of(), 1u64, |i| match all[i].hit { .Some(at) => hit_line(world, all[i], at), .None => "" })
+    for s in shown { lines.push(s.clone()) }
     let diffs = std.tasks.par_map_dynamic<u64, str>(compared.view_of(), 4u64, |i| {
         match at.lookup(all[i].reference) {
             .Some(r) => diff_line(all[i].key, base[r], evaluate(world, all[i])),

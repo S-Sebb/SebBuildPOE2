@@ -1,0 +1,112 @@
+-- luajit hits.lua BUILD_XML STAGE OUT_JSON CONFIG_JSON SKILL...
+-- PoB2's damage of one skill, step by step. Run from PoB2's src folder.
+-- CONFIG_JSON holds PoB2 configuration inputs, for example {"conditionEnemyBlinded":true}.
+local xmlPath, stage, outPath, config = arg[1], tonumber(arg[2]), arg[3], arg[4]
+local names = {}
+for i = 5, #arg do names[#names + 1] = arg[i] end
+arg = {}
+dofile("HeadlessWrapper.lua")
+local json = require("dkjson")
+local f = assert(io.open(xmlPath, "rb"))
+local text = f:read("*a")
+f:close()
+newBuild()
+loadBuildFromXML(text, "hits")
+build.treeTab:SetActiveSpec(stage, true)
+build.itemsTab:SetActiveItemSet(stage, true)
+build.skillsTab:SetActiveSkillSet(stage, true)
+build.configTab:SetActiveConfigSet(stage, false, true)
+local title = build.treeTab.specList[stage].title or ""
+build.characterLevel = tonumber(title:match("Lv(%d+)")) or build.characterLevel
+build.characterLevelAutoMode = false
+for k, v in pairs(json.decode(config)) do build.configTab.input[k] = v end
+build.configTab:BuildModList()
+
+local function flat(t)
+    local r = {}
+    for k, v in pairs(t or {}) do
+        if type(k) == "string" and (type(v) == "number" and v == v and math.abs(v) < 1e300 or type(v) == "boolean") then r[k] = v end
+    end
+    return r
+end
+local TYPES = { "Physical", "Lightning", "Cold", "Fire", "Chaos" }
+local function rows(list, kind, cfg, ...)
+    local r = {}
+    for _, name in ipairs({ ... }) do
+        for _, e in ipairs(list:Tabulate(kind, cfg, name)) do
+            if type(e.value) == "number" then r[#r + 1] = { name = name, value = e.value, source = e.mod.source } end
+        end
+    end
+    return r
+end
+local result = {}
+local function dump(name, flags)
+    build.buildFlag = true
+    runCallback("OnFrame")
+    build.buildFlag = true
+    runCallback("OnFrame")
+    local env = build.calcsTab.mainEnv
+    local s, out = env.player.mainSkill, env.player.output
+    local cfg = s.skillCfg
+    local hand = s.weapon1Cfg or cfg
+    local list = s.skillModList
+    local r = {
+        skill = s.activeEffect.grantedEffect.name, level = s.activeEffect.level, quality = s.activeEffect.quality,
+        weaponSet = env.weaponSet, output = flat(out), main = flat(out.MainHand), off = flat(out.OffHand),
+        enemy = {}, mods = {}, supports = {},
+    }
+    for _, e in ipairs(s.effectList) do r.supports[#r.supports + 1] = e.grantedEffect.name end
+    local damage = { "Damage" }
+    for _, t in ipairs(TYPES) do damage[#damage + 1] = t .. "Damage" end
+    damage[#damage + 1] = "ElementalDamage"
+    r.mods.incDamage = rows(list, "INC", hand, unpack(damage))
+    r.mods.moreDamage = rows(list, "MORE", hand, unpack(damage))
+    r.mods.baseMulti = rows(list, "BASE", hand, "DamageGainAsPhysical", "DamageGainAsFire", "DamageGainAsCold", "DamageGainAsLightning", "DamageGainAsChaos",
+        "ElementalDamageGainAsFire", "PhysicalDamageGainAsFire", "PhysicalDamageGainAsCold", "PhysicalDamageGainAsLightning", "PhysicalDamageGainAsChaos",
+        "PhysicalDamageConvertToFire", "PhysicalDamageConvertToCold", "PhysicalDamageConvertToLightning", "SkillPhysicalDamageConvertToLightning")
+    r.mods.speedInc = rows(list, "INC", hand, "Speed")
+    r.mods.speedMore = rows(list, "MORE", hand, "Speed")
+    r.mods.critInc = rows(list, "INC", hand, "CritChance")
+    r.mods.critMore = rows(list, "MORE", hand, "CritChance")
+    r.mods.critBase = rows(list, "BASE", hand, "CritChance")
+    r.mods.critBonus = rows(list, "BASE", hand, "CritMultiplier")
+    r.mods.critBonusInc = rows(list, "INC", hand, "CritMultiplier")
+    r.mods.critBonusMore = rows(list, "MORE", hand, "CritMultiplier")
+    r.mods.added = rows(list, "BASE", hand, "PhysicalMin", "PhysicalMax", "LightningMin", "LightningMax", "ColdMin", "ColdMax", "FireMin", "FireMax", "ChaosMin", "ChaosMax")
+    r.mods.levels = rows(list, "BASE", cfg, "SupportedGemProperty", "GemProperty")
+    local enemy = env.enemyDB
+    for _, t in ipairs({ "Damage", "PhysicalDamage", "ElementalDamage" }) do
+        r.mods["taken" .. t] = rows(enemy, "INC", hand, t .. "Taken")
+    end
+    r.enemy = flat(env.enemy.output)
+    r.enemyArmour = enemy:Sum("BASE", nil, "Armour")
+    r.conditions = flat(env.modDB.conditions)
+    r.multipliers = flat(env.modDB.multipliers)
+    result[#result + 1] = r
+end
+for _, name in ipairs(names) do
+    local found
+    for i, g in ipairs(build.skillsTab.socketGroupList) do
+        for k, gem in ipairs(g.gemList) do
+            if not found and gem.nameSpec == name and gem.gemData and not gem.gemData.grantedEffect.support then found = i end
+        end
+    end
+    if found then
+        build.mainSocketGroup = found
+        local effect = build.skillsTab.socketGroupList[found]
+        local sets = effect.gemList[1].gemData.grantedEffect.statSets or {}
+        for set = 1, math.max(1, #sets) do
+            effect.mainActiveSkill = 1
+            effect.gemList[1].statSet = effect.gemList[1].statSet or {}
+            effect.gemList[1].statSet[effect.gemList[1].gemData.grantedEffect.id] = set
+            dump(name)
+            result[#result].statSet = set
+            result[#result].statSetLabel = sets[set] and sets[set].label
+        end
+    else
+        result[#result + 1] = { skill = name, missing = true }
+    end
+end
+local o = assert(io.open(outPath, "wb"))
+o:write(json.encode(result))
+o:close()

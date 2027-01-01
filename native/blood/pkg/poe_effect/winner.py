@@ -28,12 +28,14 @@ from common import (
     UNMEASURED,
     Runner,
     altered_root,
+    blank,
     changes,
     core,
     intent,
     load_results,
     read_json,
 )
+from gear import affix
 from gems import stat_words
 
 # One line worth more than this share of a result is unusual. A line that lifts a
@@ -472,7 +474,34 @@ def main():
             (os.path.join(REPO, "builds", d, f"{b}_unified_results.json"), {4, 10})
             for d, b in PACKS
         ]
-        rows = effect.measure(run, [(a.results, few), *packs], sources, ask)
+        # This build again, dealing every type of damage and converting none with gloves.
+        every = json.loads(json.dumps(read_json(a.results)))
+        for stage in every["stages"].values():
+            stage["state"]["items"].update(
+                Gloves1=None,
+                **{
+                    slot: blank(
+                        slot,
+                        "Gold Ring",
+                        affixes=[
+                            affix(f"Adds 40 to 60 {x} damage to Attacks") for x in types
+                        ],
+                    )
+                    for slot, types in (
+                        ("Ring1", ("Fire", "Cold")),
+                        ("Ring2", ("Lightning", "Chaos")),
+                    )
+                },
+            )
+            stage["state"]["items"] = {
+                k: v for k, v in stage["state"]["items"].items() if v
+            }
+        mixed = os.path.join(a.work, "every_type.json")
+        with open(mixed, "w") as f:
+            json.dump(every, f)
+        rows = effect.measure(
+            run, [(mixed, {max(few)}), (a.results, few), *packs], sources, ask
+        )
         for k, v in known_rules([rows]).items():
             known[k] += v
 
@@ -528,7 +557,25 @@ def main():
             and max(share.values()) > BIG_LINE
         ):
             m = max(share, key=share.get)
-            flag(1, f"gives {share[m]:.0%} of {m}")
+            # Without it the skill may simply run dry. That is a cost paid, not damage.
+            fight = m.split("_")[0]
+            was, now = r["d"].get(f"{fight}.oom") or [0, 0]
+            drains = f"{fight}.life_ok" in d or f"{fight}.drain_ok" in d
+            hit = d.get(f"{fight}.avg_hit")
+            own_share = 1 - hit[1] / hit[0] if hit and hit[0] else 0
+            if (now > was or drains) and share[m] - own_share > 0.1:
+                flag(
+                    1,
+                    f"makes the skill payable. Without it {m} falls {share[m]:.0%}"
+                    + (
+                        f", with {now - was:.0f} uses unpaid"
+                        if now > was
+                        else ", draining Life"
+                    )
+                    + f". Its own damage is {own_share:.0%} of a hit",
+                )
+            else:
+                flag(1, f"gives {share[m]:.0%} of {m}")
         for x in (
             lines
             if kind in ("line", "augment")

@@ -232,7 +232,11 @@ def supports(lab, hosts):
             if host not in seen:
                 seen.add(host)
                 pick.append(c)
-        pick = pick[:14]
+        # A drawback shows where the whole gem helps least.
+        net = lambda c: sum(core(res[c["key"]]["d"]).values())
+        # Asked about a few gems only, try every skill they fit.
+        if lab.names is None:
+            pick = pick[:9] + sorted(pick[9:], key=net)[:5]
 
         def part(label, tag, change, name=name, pick=pick):
             nth[name] += 1

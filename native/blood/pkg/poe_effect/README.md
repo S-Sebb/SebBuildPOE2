@@ -12,7 +12,9 @@ blood build pkg/poe_effect --release --emit exe -o "$OUT/poe_effect"
 python3 pkg/poe_effect/effect.py --exe "$OUT/poe_effect" --work "$OUT/rules" --only supports results.json:7,10
 # 2. A finished build. About 3 s for 10 stages. Exit status 2 means do not trust its DPS yet.
 python3 pkg/poe_effect/winner.py --exe "$OUT/poe_effect" --work "$OUT/win" --rules "$OUT/rules/effects.json" results.json
-# 3. Data that is produced but never read.
+# 3. One hit against PoB2, step by step, at the same moment of a fight.
+python3 pkg/poe_effect/hits.py --exe "$OUT/poe_effect" --work "$OUT/hits" --xml pack.xml --moment rage=30 results.json 10 Eviscerate
+# 4. Data that is produced but never read.
 python3 pkg/poe_effect/unread.py "$OUT/unread"
 ```
 
