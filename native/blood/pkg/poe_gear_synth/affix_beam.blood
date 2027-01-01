@@ -1126,6 +1126,7 @@ pub fn clone_literal_item(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_ty
         anoint_name: it.anoint_name.clone(),
         implicit_lines_override: ilines,
         notes: it.notes.clone(),
+        sacrifice_cost_floor_div: it.sacrifice_cost_floor_div,
         corrupted: it.corrupted,
         corrupted_implicit_lines: clines,
         is_sanctified: it.is_sanctified,

@@ -457,7 +457,7 @@ test "special layering applies desecrated then essence then corrupted and filter
 
     let combined = synthesize_combined_special_upgrades(
         item, no_imp, stage, "Gloves_dex",
-        [des_mod], [ess_mod], [ok_imp], [unspawn_imp],
+        [des_mod], [ess_mod], [ok_imp, unspawn_imp],
         false, true, .None, 10u64,
     )
     assert combined.len() >= 4u64

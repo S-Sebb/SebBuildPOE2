@@ -767,7 +767,8 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
             item_class,
             item.corrupted_implicit_lines.view_of(),
         )
-        return (round4(corr_total), round4(special_surcharge + corr_added))
+        let excess = std.f64.max(0.0, item.sacrifice_cost_floor_div - corr_total)
+        return (round4(corr_total + excess), round4(special_surcharge + corr_added + excess))
     }
 
     (round4(subtotal), round4(special_surcharge))

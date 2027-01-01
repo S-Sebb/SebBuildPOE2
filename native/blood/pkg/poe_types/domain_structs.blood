@@ -201,6 +201,9 @@ pub struct LiteralItem {
     pub notes: str = "",
     pub corrupted: bool = false,
     pub corrupted_implicit_lines: Vec<str> = [],
+    // A sacrifice removes an affix. Keep the price of the original
+    // corrupted parent plus the orb when repricing the resulting item.
+    pub sacrifice_cost_floor_div: f64 = 0.0,
     pub is_sanctified: bool = false,
     pub bonded_applied: bool = false,
     pub fingerprint: u64 = 0u64,

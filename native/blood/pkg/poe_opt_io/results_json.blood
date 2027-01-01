@@ -821,6 +821,9 @@ pub fn write_item_into(mut out: std.bytes.Bytes, it: sebbuild.poe_types.LiteralI
     }
     write_json_kv_sep(mut out, "implicit_effects_override", false); out.push_str("null")
     write_json_kv_sep(mut out, "notes", false); write_json_str(mut out, it.notes)
+    if it.sacrifice_cost_floor_div > 0.0 {
+        write_json_kv_sep(mut out, "sacrifice_cost_floor_div", false); write_json_f64(mut out, it.sacrifice_cost_floor_div)
+    }
     write_json_kv_sep(mut out, "corrupted", false); write_json_bool(mut out, it.corrupted)
     write_json_kv_sep(mut out, "corrupted_implicit_lines", false); write_json_str_array(mut out, it.corrupted_implicit_lines.view_of())
     write_json_kv_sep(mut out, "is_corrupted", false); write_json_bool(mut out, it.corrupted)
@@ -953,6 +956,7 @@ pub fn parse_item_json(slot_key: str, c: std.json.Cursor) -> sebbuild.poe_types.
         anoint_name: opt_str_or(c, "anoint_name", "")?,
         implicit_lines_override: parse_opt_str_vec(c, "implicit_lines_override")?,
         notes: opt_str_or(c, "notes", "")?,
+        sacrifice_cost_floor_div: opt_f64_or(c, "sacrifice_cost_floor_div", 0.0)?,
         corrupted: corrupted,
         corrupted_implicit_lines: parse_opt_str_vec(c, "corrupted_implicit_lines")?,
         is_sanctified: opt_bool_or(c, "is_sanctified", false)?,

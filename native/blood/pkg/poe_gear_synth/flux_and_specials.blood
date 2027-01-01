@@ -563,7 +563,6 @@ pub fn synthesize_corrupted_implicit_upgrade(
     base_implicits: [sebbuild.poe_types.StatDelta],
     stage: sebbuild.poe_types.StageSpec,
     corrupted_implicits: [SpecialModEntry],
-    upgraded_implicits: [SpecialModEntry],
     is_flask_or_charm: bool,
     remaining_budget_div: Option<f64>,
     top_k: u64,
@@ -578,18 +577,11 @@ pub fn synthesize_corrupted_implicit_upgrade(
     let eff_cap = effective_slot_budget_cap(stage.tier, remaining_budget_div)
     let cands = Vec.new<SpecialModEntry>()
     for e in corrupted_implicits {
-        // Strictly filter `spawnable == false`.
+        // Sacrifice requires an already-corrupted rare and removal of
+        // one modifier. Never mix upgraded effects into ordinary rolls.
+        if e.is_upgraded { continue }
         if !e.spawnable || e.level > stage.ilvl_cap || e.score <= 0.0 { continue }
         cands.push(clone_special_mod(e))
-    }
-    if stage.allow_corrupt_gem_21 || stage.tier == .Chase {
-        for e in upgraded_implicits {
-            // Strictly filter `spawnable == false` upgraded implicits!
-            if !e.spawnable || e.level > stage.ilvl_cap || e.score <= 0.0 { continue }
-            let ce = clone_special_mod(e)
-            ce.is_upgraded = true
-            cands.push(ce)
-        }
     }
     sort_special_desc(mut cands)
 
@@ -608,10 +600,6 @@ pub fn synthesize_corrupted_implicit_upgrade(
         trial.corrupted_implicit_lines = clines
         trial.global_stats = aggregate_item_global_stats(base_implicits, trial.affixes, e.stats)
         trial.cost_div = tot_cost
-        if e.is_upgraded && !str_contains(trial.notes, "upgraded_corrupted_implicit") {
-            let tag = "[upgraded_corrupted_implicit]"
-            trial.notes = if trial.notes.len() == 0u64 { tag } else { "${trial.notes} ${tag}" }
-        }
         out.push(trial)
         if out.len() >= top_k { break }
     }
@@ -653,7 +641,6 @@ pub fn synthesize_combined_special_upgrades(
     desecrated_mods: [SpecialModEntry],
     essence_mods: [SpecialModEntry],
     corrupted_implicits: [SpecialModEntry],
-    upgraded_implicits: [SpecialModEntry],
     is_weapon: bool,
     allow_generic_attrs: bool,
     remaining_budget_div: Option<f64>,
@@ -702,7 +689,6 @@ pub fn synthesize_combined_special_upgrades(
             base_implicits,
             stage,
             corrupted_implicits,
-            upgraded_implicits,
             false,
             remaining_budget_div,
             2u64,

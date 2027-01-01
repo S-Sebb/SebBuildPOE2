@@ -47,7 +47,14 @@ priv fn stage_special_upgrades(
     stage: sebbuild.poe_types.StageSpec,
     item: sebbuild.poe_types.LiteralItem,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
-    if stage.is_campaign() || item.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
+    if stage.is_campaign() || item.rarity != .Rare || item.is_sanctified || item.sacrifice_cost_floor_div > 0.0 { return [] }
+    if !item.corrupted && !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
+    if item.corrupted {
+        if item.corrupted_implicit_lines.len() != 1u64 || item.ilvl > stage.ilvl_cap { return [] }
+        for sd in item.global_stats.view_of() {
+            if sd.id == sebbuild.poe_types.STAT_UNMODIFIABLE && sd.val > 0.0 { return [] }
+        }
+    }
     let .Some(id) = world.items.base_by_name.lookup_str(item.base_name) else { return [] }
     if id.to_u64() >= world.items.base_spawn_tags.len() { return [] }
     let base = world.items.bases[id.to_u64()]
@@ -58,6 +65,18 @@ priv fn stage_special_upgrades(
     let ess = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
     let corr = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
     let cap = std.num.min(item.ilvl, stage.ilvl_cap)
+    for m in world.items.special_mods.corrupted_implicits.view_of() {
+        let score = special_priority(m.group_name)
+        if score <= 0.0 || m.level > cap || m.lines.len() != 1u64 { continue }
+        if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
+        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, false, score)
+        if !entry.stats.is_empty() { corr.push(entry) }
+    }
+    if item.corrupted {
+        // Only a known ordinary roll may be sacrificed. Never run an
+        // already-corrupted parent through explicit or Vaal crafting.
+        return sacrifice_outcomes(world, stage, item, base, tags, corr.view_of())
+    }
     let existing_ess = for a in item.affixes.view_of() { if a.is_essence { break true } } else { false }
     for m in world.items.special_mods.desecrated_mods.view_of() {
         let score = special_priority(m.group_name)
@@ -92,16 +111,9 @@ priv fn stage_special_upgrades(
             }
         }
     }
-    for m in world.items.special_mods.corrupted_implicits.view_of() {
-        let score = special_priority(m.group_name)
-        if score <= 0.0 || m.level > cap || m.lines.len() != 1u64 { continue }
-        if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
-        let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, false, score)
-        if !entry.stats.is_empty() { corr.push(entry) }
-    }
     let weapon = sebbuild.poe_items.is_weapon_class(base.item_class)
     let trials = sebbuild.poe_gear_synth.synthesize_combined_special_upgrades(
-        item, base.implicit_effects.view_of(), stage, table, des.view_of(), ess.view_of(), corr.view_of(), [],
+        item, base.implicit_effects.view_of(), stage, table, des.view_of(), ess.view_of(), corr.view_of(),
         weapon, false, stage.budget_cap_div, 16u64,
     )
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
@@ -113,6 +125,73 @@ priv fn stage_special_upgrades(
         fin.cost_div = cost.div
         fin.price_source = cost.source
         out.push(fin)
+    }
+    // Keep every original candidate. Probe each ordinary corruption on
+    // the base rare only, bounding the additional full-build simulations.
+    let parents = out.len()
+    for i in 0u64..parents {
+        if !out[i].corrupted || out[i].affixes.len() != item.affixes.len() { continue }
+        let same = for j in 0u64..item.affixes.len() {
+            if item.affixes[j].text != out[i].affixes[j].text { break false }
+        } else { true }
+        if !same { continue }
+        let extra = sacrifice_outcomes(world, stage, out[i], base, tags, corr.view_of())
+        for upgrade in extra { out.push(upgrade.clone()) }
+    }
+    out
+}
+
+// Kamasas_Orb_of_Sacrifice.txt, Kopecs_Orb_of_Sacrifice.txt and
+// Yaomacs_Orb_of_Sacrifice.txt:38-51. Upgrade one existing enchantment
+// and remove a random modifier. Enumerate outcomes, never a free upgrade.
+priv fn sacrifice_outcomes(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    parent: sebbuild.poe_types.LiteralItem,
+    base: sebbuild.poe_types.BaseItemDef,
+    tags: [str],
+    ordinary: [sebbuild.poe_gear_synth.SpecialModEntry],
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    if !parent.corrupted || parent.rarity != .Rare || parent.is_sanctified || parent.affixes.is_empty()
+        || parent.corrupted_implicit_lines.len() != 1u64 || parent.sacrifice_cost_floor_div > 0.0 { return [] }
+    let cls = base.item_class
+    let orb = if cls == "Amulets" || cls == "Rings" || cls == "Belts" { "kamasa's orb of sacrifice" }
+        else if sebbuild.poe_items.is_armour_class(cls) { "kopec's orb of sacrifice" }
+        else if sebbuild.poe_items.is_weapon_class(cls) || cls == "Quivers" { "yaomac's orb of sacrifice" }
+        else { return [] }
+    let .Some(price) = world.economy.currency_prices.lookup_str(orb) else { return [] }
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let original = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, parent, stage.tier).0
+    for src in ordinary {
+        if src.text != parent.corrupted_implicit_lines[0] || !src.id.starts_with("Corruption") { continue }
+        let suffix = src.id["Corruption".len()..src.id.len()]
+        let target = "CorruptionUpgrade${suffix}"
+        for m in world.items.special_mods.upgraded_corrupted_implicits.view_of() {
+            if m.id != target || m.level > parent.ilvl || m.lines.len() != 1u64 { continue }
+            if sebbuild.poe_items.canonicalize_mod_family(m.group_name) != src.group { continue }
+            if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
+            let up = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, false, src.score)
+            if up.stats.is_empty() { continue }
+            for victim in 0u64..parent.affixes.len() {
+                let lost = parent.affixes[victim]
+                if lost.is_essence || lost.is_desecrated || lost.tags.contains("fractured") { continue }
+                let trial = parent.clone()
+                trial.affixes = []
+                for i in 0u64..parent.affixes.len() {
+                    if i != victim { trial.affixes.push(parent.affixes[i].clone()) }
+                }
+                trial.corrupted_implicit_lines = [up.text.clone()]
+                trial.sacrifice_cost_floor_div = original + price
+                let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+                if fin.req_lv > stage.char_lv || fin.ilvl > stage.ilvl_cap { continue }
+                let cost = sebbuild.poe_economy.estimate_rare_item_cost(world.economy, fin, stage.tier)
+                if sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier) is .Some(limit) && cost.div > limit + 1e-6 { continue }
+                fin.cost_div = cost.div
+                fin.price_source = cost.source
+                out.push(fin)
+            }
+            return out
+        }
     }
     out
 }

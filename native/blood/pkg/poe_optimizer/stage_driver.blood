@@ -1867,6 +1867,9 @@ fn run_gear_and_unique_phase(
                 // the incumbent to preserve its base, sockets and anoint.
                 let parent = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl)
                 if parent is .Some(it) {
+                    if it.rarity == .Rare && it.corrupted {
+                        for upgrade in stage_special_upgrades(world, stage, it) { entries.push(upgrade.clone()) }
+                    }
                     if it.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(it) { parent = .None }
                 }
                 if parent is .None {

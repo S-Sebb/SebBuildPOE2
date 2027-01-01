@@ -978,7 +978,26 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         let des = false
         let ess = false
         let corr = false
+        let upgraded = false
+        let incumbent = false
         for it in special {
+            if it.sacrifice_cost_floor_div > 0.0 {
+                assert it.corrupted && it.affixes.len() + 1u64 == rings[0].affixes.len()
+                let orb = world.economy.currency_prices.lookup_str("kamasa's orb of sacrifice").get()?
+                assert it.cost_div + 0.00005 >= it.sacrifice_cost_floor_div
+                let matched = for parent in special {
+                    if parent.corrupted && parent.sacrifice_cost_floor_div == 0.0
+                        && parent.corrupted_implicit_lines != it.corrupted_implicit_lines
+                        && std.f64.abs(parent.cost_div + orb - it.sacrifice_cost_floor_div) < 1e-6 { break true }
+                } else { false }
+                assert matched
+                let text = sebbuild.poe_opt_io.serialize_item_json(it)
+                let bytes = std.bytes.of_str(text)
+                let parsed = sebbuild.poe_opt_io.parse_item_json("Ring1", std.json.Cursor.new(bytes.view_of()))?
+                assert std.f64.abs(parsed.sacrifice_cost_floor_div - it.sacrifice_cost_floor_div) < 1e-6
+                assert sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, parsed, stage.tier).0 == it.cost_div
+                upgraded = true
+            }
             assert it.cost_div > 0.0 && it.ilvl == rings[0].ilvl
             let cost = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, it, stage.tier)
             assert cost.0 == it.cost_div && cost.1 > 0.0
@@ -996,11 +1015,17 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
             if nd == 1i32 { des = true }
             if it.corrupted {
                 assert it.corrupted_implicit_lines.len() == 1u64
-                assert stage_special_upgrades(world, stage, it).is_empty()
+                let next = stage_special_upgrades(world, stage, it)
+                if it.sacrifice_cost_floor_div > 0.0 { assert next.is_empty() }
+                for upgrade in next {
+                    assert upgrade.sacrifice_cost_floor_div > 0.0 && upgrade.corrupted
+                    assert upgrade.affixes.len() + 1u64 == it.affixes.len()
+                    incumbent = true
+                }
                 corr = true
             }
         }
-        assert des && ess && corr
+        assert des && ess && corr && upgraded && incumbent
         let prior = special[0].clone()
         let again = stage_special_upgrades(world, stage, prior)
         assert !again.is_empty()
