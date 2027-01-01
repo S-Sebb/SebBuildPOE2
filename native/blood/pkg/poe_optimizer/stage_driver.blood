@@ -693,6 +693,139 @@ fn run_skills_and_spirit_phase(
 // Phase 2: Global passive tree solve + local polish + hygiene & fill unspent
 // ---------------------------------------------------------------------------
 
+// Retain the removed shared node on the unchanged set. The caller
+// exchanges exactly as many points as it removes on the active set.
+priv fn drop_ws_node(mut cand: sebbuild.poe_types.BuildState, clear: bool, drop: i32) {
+    if is_node_in_slice(cand.shared_nodes.view_of(), drop) {
+        cand.shared_nodes = remove_i32_once(cand.shared_nodes.view_of(), drop)
+        if clear { cand.ws2_nodes.push(drop) } else { cand.ws1_nodes.push(drop) }
+    } else if clear {
+        cand.ws1_nodes = remove_i32_once(cand.ws1_nodes.view_of(), drop)
+    } else {
+        cand.ws2_nodes = remove_i32_once(cand.ws2_nodes.view_of(), drop)
+    }
+}
+
+priv fn rank_ws_probes(ids: [i32], scores: [f64]) -> Vec<i32> {
+    let ranked = Vec.new<i32>()
+    for id in ids {
+        let pos = ranked.len()
+        ranked.push(id)
+        while pos > 0u64 && scores[id.to_u64()] > scores[ranked[pos - 1u64].to_u64()] {
+            ranked[pos] = ranked[pos - 1u64]
+            pos = pos - 1u64
+        }
+        ranked[pos] = id
+    }
+    ranked
+}
+
+// After gear and repairs, real per-set marginal values are available even
+// when the initial shared DP had no legal base for its Jacobian. Rank only
+// with one-point probes, then validate complete exchanges at the true budget.
+fn improve_weapon_set_trees(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    masks: sebbuild.poe_tree_solver.TreeFlagMasks,
+    dead: sebbuild.poe_types.BitSet88,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    initial: sebbuild.poe_types.BuildState,
+    initial_res: sebbuild.poe_types.SimResult,
+    deadline_ns: u64,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) {
+    let st = clone_build_state(initial)
+    let res = clone_sim_result(initial_res)
+    let evals = 0u64
+    let cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, st.asc_nodes.view_of())
+    if cap <= 0i32 || stage.is_campaign() || !res.legal || stage_has_ws3(st) {
+        return (st, res, evals)
+    }
+    let csr = bundle.csr
+    let n = csr.n.to_u64()
+    let blocked = Vec.filled<u8>(n, 0u8)
+    for idx in sebbuild.poe_types.BitSet88.to_indices(dead) { blocked[idx.to_u64()] = 1u8 }
+    for idx in raw_ids_to_idxs(bundle.raw_id_to_idx, st.disconnected_nodes.view_of()) { blocked[idx.to_u64()] = 1u8 }
+    let margin = min_attr_margin_for_state(world, spec, stage, st)
+    for _round in 0i32..cap {
+        let changed = false
+        for clear in [false, true] {
+            if std.perf.now_ns() >= deadline_ns { return (st, res, evals) }
+            let sh = raw_ids_to_idxs(bundle.raw_id_to_idx, st.shared_nodes.view_of())
+            let own = raw_ids_to_idxs(bundle.raw_id_to_idx, if clear { st.ws1_nodes.view_of() } else { st.ws2_nodes.view_of() })
+            let other = raw_ids_to_idxs(bundle.raw_id_to_idx, if clear { st.ws2_nodes.view_of() } else { st.ws1_nodes.view_of() })
+            let opts = sebbuild.poe_tree_solver.ws_exchange_options(
+                csr, masks, sh.view_of(), own.view_of(), other.view_of(), blocked.view_of(), cap,
+            )
+            if opts.drops.is_empty() || opts.paths.is_empty() { continue }
+            let drop_delta = Vec.filled<f64>(n, -1e30)
+            for idx in opts.drops.view_of() {
+                if std.perf.now_ns() >= deadline_ns { return (st, res, evals) }
+                let probe = clone_build_state(st)
+                drop_ws_node(mut probe, clear, csr.raw_ids[idx.to_u64()])
+                let r = eval_state(world, spec, stage, probe)
+                evals = evals + 1u64
+                drop_delta[idx.to_u64()] = r.objective - res.objective
+            }
+            let rd = rank_ws_probes(opts.drops.view_of(), drop_delta.view_of())
+            let best = clone_build_state(st)
+            let best_r = clone_sim_result(res)
+            // Build a nested sequence of removable nodes. Recheck connectivity
+            // after each drop: two non-articulations can together be a cut.
+            let (ms, md, mi, _rs, _rd, _ri) = compute_ws_min_attr_margins(world, spec, stage, st)
+            let travel: sebbuild.poe_types.TravelAttr = if md < ms && md <= mi { .Dex } else if mi < ms { .Int } else { .Str }
+            let base = clone_build_state(st)
+            let removed = 0u64
+            let cursor = 0u64
+            for path in opts.paths.view_of() {
+                if std.perf.now_ns() >= deadline_ns { break }
+                while removed < path.len() && cursor < rd.len() {
+                    if std.perf.now_ns() >= deadline_ns { break }
+                    let probe = clone_build_state(base)
+                    drop_ws_node(mut probe, clear, csr.raw_ids[rd[cursor].to_u64()])
+                    cursor = cursor + 1u64
+                    if !is_state_hygiene_valid(world, bundle, stage, probe) { continue }
+                    base = probe
+                    removed = removed + 1u64
+                }
+                if removed != path.len() { break }
+                let cand = clone_build_state(base)
+                for idx in path.view_of() {
+                    let raw = csr.raw_ids[idx.to_u64()]
+                    if clear { cand.ws1_nodes.push(raw) } else { cand.ws2_nodes.push(raw) }
+                    if masks.is_attr[idx.to_u64()] != 0u8 {
+                        if world.raw_tree.id_to_raw_idx.lookup(raw) is .Some(ri) {
+                            if world.raw_tree.nodes[ri.to_u64()].is_generic_attribute {
+                                cand.travel_attrs.push((raw, travel))
+                            }
+                        }
+                    }
+                }
+                if respec_exceeded_with_csr(prev_opt, stage, cand, csr) || !is_state_hygiene_valid(world, bundle, stage, cand) { continue }
+                let r = eval_state(world, spec, stage, cand)
+                evals = evals + 1u64
+                if !r.legal || r.objective <= best_r.objective + 1e-5
+                    || (stage.meets_ehp_floor(res.sim_ehp_min) && !stage.meets_ehp_floor(r.sim_ehp_min))
+                    || (state_meets_chaos_res_floor(st, res, stage) && !state_meets_chaos_res_floor(cand, r, stage))
+                    || (res.fun_criteria_met >= stage.min_fun_criteria && r.fun_criteria_met < stage.min_fun_criteria)
+                    || (res.item_rarity_pct >= stage.min_item_rarity - 0.5 && r.item_rarity_pct < stage.min_item_rarity - 0.5)
+                    || !post_canon_strictly_improves(cand, r, st, res, stage, 1e-5)
+                    || !keeps_positive_attr_margin(world, spec, stage, margin, cand) { continue }
+                best = cand
+                best_r = r
+            }
+            if best_r.objective > res.objective + 1e-5 {
+                st = best
+                res = best_r
+                changed = true
+            }
+        }
+        if !changed { break }
+    }
+    (st, res, evals)
+}
+
 // Separate marginal node weights for Weapon Set 1 (clear/AoE/speed weighted)
 // and Weapon Set 2 (boss/single-target weighted) while keeping shared tree balanced.
 pub fn compute_ws_split_node_weights(
@@ -10834,6 +10967,34 @@ priv fn optimize_stage_from_seed(
             if cap_ms < deadline_ms { cap_ms } else { deadline_ms }
         } else {
             timer_elapsed_ms(t0)
+        }
+        // Open or refine splits on the repaired loadout, before certification.
+        // Spend only Stage 0 time and leave the exact audit reserve untouched.
+        if _p7_outer == 0i32 && cfg.enable_ws_split && stage.tier == .Chase && cur_res.legal && s0_budget_s > 2.0 {
+            let split_s = std.f64.min(4.0, remaining_stage_s(t0, s0_dl_ms) * 0.40)
+            let split_deadline = std.perf.now_ns() + (split_s * 1000000000.0).to_u64()
+            let split_flags = build_dead_arch_flags_for_state(world, spec, cur_st)
+            let split_dead = clear_timeless_radius_from_dead_mask(world, bundle, cur_st,
+                sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, split_flags),
+            )
+            split_dead = sebbuild.poe_types.BitSet88.or_with(split_dead, sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr))
+            if is_ci_active(cur_st) { split_dead = sebbuild.poe_types.BitSet88.or_with(split_dead, ci_incompat) }
+            let (split_st, split_res, split_evals) = improve_weapon_set_trees(
+                world, bundle, tree_masks, split_dead, spec, stage, prev_opt, cur_st, cur_res, split_deadline,
+            )
+            total_evals = total_evals + split_evals
+            if split_res.objective > cur_res.objective + p7_imp_eps {
+                cur_st = split_st
+                cur_res = split_res
+                let take_split = match (best_legal_st.clone(), best_legal_res.clone()) {
+                    (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
+                    _ => true,
+                }
+                if take_split {
+                    best_legal_st = .Some(clone_build_state(cur_st))
+                    best_legal_res = .Some(clone_sim_result(cur_res))
+                }
+            }
         }
         // 0a. Discrete polish loop (up to 6 iterations, ~0.5s total) until 0 improvements.
         for _dp0 in 0i32..6i32 {

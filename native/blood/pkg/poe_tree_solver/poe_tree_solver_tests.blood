@@ -718,3 +718,32 @@ test "support 2-swap R23 Code 3 #2: Hourglass + Magnified Area I -> Expanse (fam
     assert picked_partner
     assert res.evals == raw_calls
 }
+
+test "weapon set exchanges reach through travel nodes without crossing the opposite branch" {
+    let adj = make_empty_adj(10u64)
+    push_edge_sym(mut adj, 0i32, 1i32)
+    for v in [2i32, 3i32, 4i32, 5i32, 9i32] { push_edge_sym(mut adj, 1i32, v) }
+    push_edge_sym(mut adj, 4i32, 6i32)
+    push_edge_sym(mut adj, 6i32, 7i32)
+    push_edge_sym(mut adj, 5i32, 8i32)
+    let f = sebbuild.poe_types.NODE_FLAG_NOTABLE
+    let flags = [f, f, f, f, f, f, sebbuild.poe_types.NODE_FLAG_ATTR, f, f, f]
+    let csr = make_csr(10i32, 0i32, adj.view_of(), flags, [], [], [])
+    let masks = build_flag_masks(csr)
+    let blocked = Vec.filled<u8>(10u64, 0u8)
+    blocked[9u64] = 1u8
+    let shared = [1i32, 2i32, 3i32]
+    let cold = ws_exchange_options(csr, masks, shared, [], [], blocked.view_of(), 3i32)
+    assert cold.drops.len() == 2u64 && cold.paths.len() == 3u64
+    assert cold.paths[0u64].len() == 1u64 && cold.paths[1u64].len() == 1u64
+    assert cold.paths[2u64].len() == 2u64 && cold.paths[2u64][1u64] == 8i32
+    let opts = ws_exchange_options(csr, masks, shared, [4i32], [5i32], blocked.view_of(), 3i32)
+    assert opts.paths.len() == 1u64
+    assert opts.paths[0u64].len() == 2u64
+    assert opts.paths[0u64][0u64] == 6i32 && opts.paths[0u64][1u64] == 7i32
+    assert slice_has(opts.drops.view_of(), 2i32) && slice_has(opts.drops.view_of(), 3i32)
+    assert !slice_has(opts.drops.view_of(), 1i32)
+    let full = ws_exchange_options(csr, masks, shared, [4i32], [5i32], blocked.view_of(), 1i32)
+    assert full.drops.len() == 1u64 && full.drops[0u64] == 4i32
+    assert full.paths.is_empty()
+}

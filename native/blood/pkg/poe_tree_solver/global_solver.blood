@@ -2018,3 +2018,70 @@ pub fn solve_nested_progression_dp(
         timeouts,
     })
 }
+
+// One set can replace a shared node without disturbing the other set: retain
+// the old node on the opposite branch and allocate the new node on this one.
+// Existing branch-only nodes can still be traded when both caps are full.
+pub struct WSExchangeOptions {
+    pub drops: Vec<i32>,
+    pub paths: Vec<Vec<i32>>,
+}
+
+pub fn ws_exchange_options(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    shared: [i32],
+    own: [i32],
+    other: [i32],
+    blocked: [u8],
+    cap: i32,
+) -> WSExchangeOptions {
+    let active = Vec.new<i32>()
+    let shared_mask = bitset_from_indices(shared)
+    let seen = bitset_from_indices(other)
+    for x in shared { active.push(x); seen.set(x.to_u64()) }
+    for x in own { active.push(x); seen.set(x.to_u64()) }
+    let drops = Vec.new<i32>()
+    let paths = Vec.new<Vec<i32>>()
+    if cap <= 0i32 || csr.root_idx < 0i32 || csr.root_idx >= csr.n {
+        return WSExchangeOptions { drops, paths }
+    }
+    let can_split = own.len().to_i32() < cap && other.len().to_i32() < cap
+    let removable = csr_non_articulation_nodes(csr, active.view_of(), masks.nid_key.view_of())
+    for x in removable {
+        if !can_split && shared_mask.has(x.to_u64()) { continue }
+        if !is_ws_splittable_idx(x, masks, blocked) || masks.is_attr[x.to_u64()] != 0u8 { continue }
+        drops.push(x)
+    }
+    active.push(csr.root_idx)
+    seen.set(csr.root_idx.to_u64())
+    // Multi-source BFS through unallocated nodes. A travel node is useful
+    // inside a route, never as its endpoint. Do not cross the other branch.
+    let parent = Vec.filled<i32>(csr.n.to_u64(), -1i32)
+    let depth = Vec.filled<i32>(csr.n.to_u64(), 0i32)
+    let head = 0u64
+    while head < active.len() {
+        let u = active[head].to_u64()
+        head = head + 1u64
+        if depth[u] >= 8i32 || depth[u] >= cap || depth[u].to_u64() >= drops.len() { continue }
+        for e in csr.adj_off[u].to_u64()..csr.adj_off[u + 1u64].to_u64() {
+            let v = csr.adj_dst[e]
+            let vi = v.to_u64()
+            if seen.has(vi) { continue }
+            seen.set(vi)
+            if !is_ws_splittable_idx(v, masks, blocked) { continue }
+            depth[vi] = depth[u] + 1i32
+            parent[vi] = u.to_i32()
+            active.push(v)
+            if masks.is_attr[vi] != 0u8 { continue }
+            let path = Vec.filled<i32>(depth[vi].to_u64(), -1i32)
+            let at = vi
+            while depth[at] > 0i32 {
+                path[depth[at].to_u64() - 1u64] = at.to_i32()
+                at = parent[at].to_u64()
+            }
+            paths.push(path)
+        }
+    }
+    WSExchangeOptions { drops, paths }
+}

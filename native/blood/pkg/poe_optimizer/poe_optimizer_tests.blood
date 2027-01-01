@@ -4928,3 +4928,18 @@ test "R27 actual tree sources, Resonance routing and Herald cleanup" {
         assert state_has_power_charge_gen(st)
     }
 }
+
+test "opening a split preserves the opposite loadout and branch swaps leave shared points alone" {
+    let st = make_test_stage_result(10i32, "Chase", 1.0).state
+    st.shared_nodes = [11i32, 12i32, 13i32]
+    drop_ws_node(mut st, false, 12i32)
+    st.ws2_nodes.push(14i32)
+    assert st.shared_nodes.len() == 2u64 && st.ws1_nodes[0u64] == 12i32
+    drop_ws_node(mut st, true, 13i32)
+    st.ws1_nodes.push(15i32)
+    assert st.shared_nodes.len() == 1u64 && st.shared_nodes[0u64] == 11i32
+    assert st.ws2_nodes.len() == 2u64 && st.ws2_nodes[1u64] == 13i32
+    drop_ws_node(mut st, false, 14i32)
+    assert st.ws2_nodes.len() == 1u64 && st.ws2_nodes[0u64] == 13i32
+    assert st.ws1_nodes.len() == 2u64 && st.ws1_nodes[1u64] == 15i32
+}
