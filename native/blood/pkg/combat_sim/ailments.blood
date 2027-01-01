@@ -776,6 +776,35 @@ priv fn active_bleed_dps_at(evs: [BleedEv], now_t: f64) -> f64 {
         }
         return sum
     }
+    // Short target lifetimes usually leave only a handful of distinct
+    // magnitudes. Sort those on the stack. Preserve the general sort for
+    // equal magnitudes with different probabilities (rounding depends on
+    // tie order), non-finite damage and longer event histories.
+    if evs.len() <= 16u64 {
+        let pairs = [BleedPair { q: 0.0, dps: 0.0 }; 16]
+        let n = 0u64
+        let ordered = for e in evs {
+            if !(e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9) { continue }
+            if !std.f64.is_finite(e.dps) { break false }
+            let j = n
+            while j > 0u64 && pairs[j - 1u64].dps < e.dps {
+                pairs[j] = pairs[j - 1u64]
+                j -= 1u64
+            }
+            if j > 0u64 && pairs[j - 1u64].dps == e.dps && pairs[j - 1u64].q != e.q { break false }
+            pairs[j] = BleedPair { q: e.q, dps: e.dps }
+            n += 1u64
+        } else { true }
+        if ordered {
+            let sum = 0.0
+            let q = 1.0
+            for i in 0u64..n {
+                sum = sum + q * (1.0 - pairs[i].q) * pairs[i].dps
+                q = q * pairs[i].q
+            }
+            return sum
+        }
+    }
     let active = Vec.new<BleedPair>()
     for e in evs {
         if e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9 {

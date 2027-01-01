@@ -241,22 +241,20 @@ priv fn sort_dots_by_a(mut v: Vec<TimedDot>) {
 }
 
 priv fn sift_down_dot_prob_min(mut v: Vec<DotProb>, root: u64, end_excl: u64) {
+    // Hold the root outside the heap and promote the same children the
+    // swap-based sift would choose. This preserves even unequal-probability
+    // ties and writes each promoted element once.
+    let item = v[root]
     let i = root
-    loop {
+    while i < end_excl / 2u64 {
         let left = i * 2u64 + 1u64
-        if left >= end_excl {
-            break
-        }
         let right = left + 1u64
         let smallest = if right < end_excl && v[right].dps < v[left].dps { right } else { left }
-        if v[i].dps <= v[smallest].dps {
-            break
-        }
-        let tmp = v[i]
+        if item.dps <= v[smallest].dps { break }
         v[i] = v[smallest]
-        v[smallest] = tmp
         i = smallest
     }
+    if i != root { v[i] = item }
 }
 
 priv fn sort_dot_prob_desc(mut v: Vec<DotProb>) {
@@ -296,6 +294,16 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
             total = total + active[i].dps * active[i].prob * active[i].weight
         }
         return total
+    }
+    // Guaranteed, unweighted ignites need only the maximum. In
+    // particular, do not collapse mixed-probability equal-DPS groups.
+    if k_cap == 1u64 && active[0u64].prob == 1.0 && active[0u64].weight == 1.0 {
+        let peak = active[0u64].dps
+        let certain = for i in 1u64..n {
+            if active[i].prob != 1.0 || active[i].weight != 1.0 { break false }
+            if active[i].dps > peak { peak = active[i].dps }
+        } else { true }
+        if certain { return peak }
     }
     sort_dot_prob_desc(mut active)
     if k_cap == 1u64 {
