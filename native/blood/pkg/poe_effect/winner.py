@@ -282,7 +282,7 @@ def scope_checks(states, raw_tree, classes):
 
 
 def data_drawbacks(states, raw_sup, raw_aug):
-    """(part, file, new text, stages, wording) for each drawback of a worn support or augment."""
+    """(part, file, new text, stages, wording, statistic) for each drawback of a worn support or augment."""
     worn, socketed = collections.defaultdict(set), collections.defaultdict(set)
     for n, st in states.items():
         for s in st["skills"]:
@@ -294,9 +294,8 @@ def data_drawbacks(states, raw_sup, raw_aug):
     for i, g in enumerate(raw_sup["supports"]):
         for field in ("constant_stats", "ggpk_stats") if g["name"] in worn else ():
             for k, stat in enumerate(g[field]):
-                words = stat_words(
-                    stat if isinstance(stat, str) else f"{stat[0]} = {stat[1]:g}"
-                )
+                text = stat if isinstance(stat, str) else f"{stat[0]} = {stat[1]:g}"
+                words = stat_words(text)
                 if intent(words) < 0:
 
                     def edit(i=i, field=field, k=k):
@@ -310,6 +309,7 @@ def data_drawbacks(states, raw_sup, raw_aug):
                         edit,
                         sorted(worn[g["name"]]),
                         words,
+                        text.split(" = ")[0],
                     )
     for full, where in socketed.items():
         m = re.match(r"(.*) \((.*)\)$", full)
@@ -332,7 +332,7 @@ def data_drawbacks(states, raw_sup, raw_aug):
                     )
                     return json.dumps(d)
 
-                yield full, f"{DB}/augments_1.0.json", edit, sorted(where), line
+                yield full, f"{DB}/augments_1.0.json", edit, sorted(where), line, ""
 
 
 def stem(text):
@@ -377,8 +377,14 @@ def main():
     )
     aug = raw_aug["augments"]
     known = known_rules(a.rules)
+    # What the simulator declares about every support stat.
+    declared = {
+        stat: g["state"]
+        for g in read_json(REPO, DB, "support_outcomes_1.0.json")["stats"]
+        for stat in g["stats"]
+    }
 
-    def silent(owner, text):
+    def silent(owner, text, stat=""):
         """(level, note) for a drawback that changes nothing in this build."""
         seen = {
             r["result"]
@@ -393,6 +399,11 @@ def main():
             )
         if UNMEASURED.search(text):
             return 2, "drawback on something the evaluator does not measure"
+        state = declared.get(stat, "")
+        if "no_effect" not in seen and state in ("modelled", "modelled_cost"):
+            return 2, "drawback costs nothing here, and is declared as simulated"
+        if state == "harmless":
+            return 2, "declared harmless in support_outcomes_1.0.json"
         return 0, "DRAWBACK WITHOUT EFFECT" + (
             " in any context" if "no_effect" in seen else ""
         )
@@ -407,12 +418,12 @@ def main():
     # Drawbacks inside augments and supports: delete only that line from the data.
     hidden, top = [], os.path.join(a.work, "roots")
     shutil.rmtree(top, ignore_errors=True)
-    for name, rel, edit, where, text in data_drawbacks(states, raw_sup, raw_aug):
+    for name, rel, edit, where, text, stat in data_drawbacks(states, raw_sup, raw_aug):
         root = altered_root(top, f"r{len(hidden)}", {rel: edit()})
         for n in where:
             key = f"hidden{len(hidden)}@{n}"
             cases.append({"key": key, "base": f"{n}", "root": root})
-            hidden.append((n, key, name, text))
+            hidden.append((n, key, name, text, stat))
     strays = []
     for line, edit, where in scope_checks(states, raw_tree, classes):
         root = altered_root(
@@ -521,10 +532,10 @@ def main():
                     ),
                 )
             )
-    for n, key, name, text in hidden:
+    for n, key, name, text, stat in hidden:
         share = {m: x for m, x in core(changes(res[key])).items()}
         if not changes(res[key]):
-            level, what = silent(re.sub(r" \(.*", "", name), text)
+            level, what = silent(re.sub(r" \(.*", "", name), text, stat)
             # "Cannot break Armour" matters only to a build that would break it.
             level = max(level, 1) if text.startswith("cannot") else level
             flags.append((level, 0, n, name, text, what))
