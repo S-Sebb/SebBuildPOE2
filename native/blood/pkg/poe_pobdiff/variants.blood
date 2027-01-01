@@ -344,6 +344,12 @@ fn add_nodes(world: sebbuild.poe_sim.WorldContext, base: sebbuild.poe_types.Buil
         let .Some(nx) = tree.id_to_raw_idx.lookup(n) else { continue }
         let nd = tree.nodes[nx.to_u64()]
         let st = base.clone()
+        // A build has one free Weapon Mastery. Swap it instead of adding a second.
+        if sebbuild.poe_types.is_manifold_master_weapon_mastery_id(n) {
+            let kept = Vec.new<i32>()
+            for id in st.asc_nodes.view_of() { if !sebbuild.poe_types.is_manifold_master_weapon_mastery_id(id) { kept.push(id) } }
+            st.asc_nodes = kept
+        }
         let w = n
         while (depth.lookup(w) ?? 0i32) > 0i32 {
             if asc { st.asc_nodes.push(w) } else { st.shared_nodes.push(w) }
