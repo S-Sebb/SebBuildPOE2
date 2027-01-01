@@ -3694,3 +3694,118 @@ test "W29A-04: Deadly Poison and Deep Cuts are not ailment enablers and are excl
     assert(!is_support_excluded_for_skill_state(st_global_poison, db, 0i64, 0u16))
     assert(is_support_excluded_for_skill_state(st_global_poison, db, 1i64, 0u16))
 }
+
+test "W30A-08: is_support_mechanically_valid_for_skill unifies Deep Cuts, Deadly Poison, Derange, and host exclusions" {
+    // 1. Deep Cuts I/II are always rejected on Herald of Ash (overkill Ignite only), even if bleed flag is true.
+    assert(!is_support_mechanically_valid_for_skill("Herald of Ash", "Deep Cuts I", true, true, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Herald of Ash", "Deep Cuts II", true, true, false, false))
+    assert(!is_support_mechanically_valid_for_skill("herald of ash", "  deep cuts ii ", false, true, false, false))
+    // On a non-Herald-of-Ash hit skill, Deep Cuts I/II depend on bleed source.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deep Cuts II", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deep Cuts II", false, true, false, false))
+
+    // 2. Deadly Poison I/II/III are rejected on Skewer without poison source, allowed with poison source.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison I", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison II", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison III", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison I", true, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison II", true, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Deadly Poison III", true, false, false, false))
+    // Herald of Ash still unconditionally rejects Deadly Poison even if poison flag is true.
+    assert(!is_support_mechanically_valid_for_skill("Herald of Ash", "Deadly Poison II", true, true, false, false))
+
+    // 3. Derange (supports_1.0.1.json: +100% Mana Cost as Extra ES Cost, 30% more non-Ailment DoT,
+    //    no spell or hit damage bonus) is rejected whenever skill_has_non_ailment_dot == false,
+    //    including on Skewer and hit-only spells, and allowed when skill_has_non_ailment_dot == true.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Derange", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Derange", true, true, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Arc", "Derange", false, false, false, true))
+    assert(is_support_mechanically_valid_for_skill("Essence Drain", "Derange", false, false, true, true))
+    assert(is_support_mechanically_valid_for_skill("Contagion", "Derange", false, false, true, true))
+    assert(is_support_mechanically_valid_for_skill("Blood Boil", "Derange", false, false, true, false))
+
+    // 4. Other non-ailment DoT supports and spell-restricted DoT supports.
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Acute Affliction", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("Skewer", "Acrimony", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Blood Boil", "Acute Affliction", false, false, true, false))
+    assert(!is_support_mechanically_valid_for_skill("Blood Boil", "Drain Ailments", false, false, true, false))
+    assert(is_support_mechanically_valid_for_skill("Essence Drain", "Drain Ailments", false, false, true, true))
+    assert(!is_support_mechanically_valid_for_skill("Essence Drain", "Intense Agony", false, false, false, true))
+    assert(is_support_mechanically_valid_for_skill("Essence Drain", "Intense Agony", false, false, true, true))
+
+    // 5. Ghost Dance excludes Uruk's Smelting; War Banner excludes Concentrated Area.
+    assert(!is_support_mechanically_valid_for_skill("Ghost Dance", "Uruk's Smelting", false, false, false, false))
+    assert(is_support_mechanically_valid_for_skill("Skewer", "Uruk's Smelting", false, false, false, false))
+    assert(!is_support_mechanically_valid_for_skill("War Banner", "Concentrated Area", false, false, false, false))
+
+    // 6. optimize_secondary_skill_supports strips Derange from Skewer even with default SupportMechParams
+    //    (both resolved id and unresolved support_id fallback).
+    let reg = sebbuild.poe_gems.SkillTypeRegistry.new()
+    let t_hit = reg.intern("Hit")
+    let t_phys = reg.intern("Physical")
+    let t_dot = reg.intern("DamageOverTime")
+    let t_spell = reg.intern("Spell")
+
+    let sk_skewer = mk_skill(0u16, "Skewer", true, false, false, false, false, false, 0.0, 0.0)
+    sk_skewer.skill_types.set(t_hit.to_u8())
+    sk_skewer.skill_types.set(t_phys.to_u8())
+    let sk_dot_spell = mk_skill(1u16, "Essence Drain", false, true, false, false, false, false, 0.0, 0.0)
+    sk_dot_spell.skill_types.set(t_dot.to_u8())
+    sk_dot_spell.skill_types.set(t_spell.to_u8())
+
+    let s_derange = mk_sup(0u16, "Derange", 4u8, false, true, 1u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 5u8)
+    let s_rap = mk_sup(1u16, "Rapid Attacks I", 1u8, false, true, 2u16, 1.0, 1.25, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)
+    let mp0 = sebbuild.poe_gems.SupportMechParams {}
+    let sc = mk_skill_compat(mk_all_bits(2u64))
+    let cp = mk_sup_compat()
+    let db = mk_db(
+        [sk_skewer, sk_dot_spell],
+        [sc.clone(), sc],
+        [s_derange, s_rap],
+        [mp0.clone(), mp0],
+        [cp.clone(), cp],
+    )
+    db.skill_types = reg.clone()
+
+    assert(is_support_excluded_for_host_skill(db, 0u16, 0u16))
+    assert(!is_support_excluded_for_host_skill(db, 1u16, 0u16))
+
+    let stg = mk_stage(.Late, 5i32, true, 0i32)
+    let ctx = SkillOptContext { avs: 200i32, avd: 200i32, avi: 200i32, is_fast: false }
+    let st_sec = mk_state([
+        mk_eq(0u16, "Skewer", "utility", 3u8, ["Derange"], [0u16]),
+    ])
+    let (out_sec, _) = optimize_secondary_skill_supports(st_sec, stg, db, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Derange" { obj = obj + 500.0 }
+            else if nm == "Rapid Attacks I" { obj = obj + 20.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_sec.skills[0].supports.view_of(), "Derange"))
+    assert(contains_str(out_sec.skills[0].supports.view_of(), "Rapid Attacks I"))
+
+    let db_unres = mk_db(
+        [mk_skill(0u16, "Skewer", true, false, false, false, false, false, 0.0, 0.0)],
+        [mk_skill_compat(mk_all_bits(1u64))],
+        [mk_sup(0u16, "Rapid Attacks I", 1u8, false, true, 2u16, 1.0, 1.25, 1.0, 0u16, 100u16, 0u8, 5u8, 0u8)],
+        [sebbuild.poe_gems.SupportMechParams {}],
+        [mk_sup_compat()],
+    )
+    db_unres.skill_types = reg
+    let st_unres = mk_state([
+        mk_eq(0u16, "Skewer", "utility", 3u8, ["Derange", "Deadly Poison II"], []),
+    ])
+    let (out_unres, _) = optimize_secondary_skill_supports(st_unres, stg, db_unres, ctx, { s =>
+        let obj: f64 = 100.0
+        for nm in s.skills[0].supports.view_of() {
+            if nm == "Derange" || nm == "Deadly Poison II" { obj = obj + 500.0 }
+            else if nm == "Rapid Attacks I" { obj = obj + 20.0 }
+        }
+        mk_sim(true, 0i32, obj, 0i32)
+    })
+    assert(!contains_str(out_unres.skills[0].supports.view_of(), "Derange"))
+    assert(!contains_str(out_unres.skills[0].supports.view_of(), "Deadly Poison II"))
+    assert(contains_str(out_unres.skills[0].supports.view_of(), "Rapid Attacks I"))
+}

@@ -668,37 +668,65 @@ priv fn is_support_excluded_for_non_hitting_spirit_buff(skill_name: str, support
     }
 }
 
+priv fn is_pure_poison_mag_support_name(support_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(support_name) {
+        "deadly poison" | "deadly poison i" | "deadly poison ii" | "deadly poison iii" => true,
+        _ => false,
+    }
+}
+
 priv fn is_pure_poison_mag_support_entry(
     sup: sebbuild.poe_types.SupportEffect,
     mp: sebbuild.poe_gems.SupportMechParams,
 ) -> bool {
-    let nk = sebbuild.poe_types.norm_key(sup.name)
-    if nk == "deadly poison i" || nk == "deadly poison ii" || nk == "deadly poison" {
+    if is_pure_poison_mag_support_name(sup.name) {
         return true
     }
     (sup.more_poison_mag > 1.0 || mp.more_poison_mag > 1.0) && mp.poison_chance_pct <= 0.0
+}
+
+priv fn is_pure_bleed_mag_support_name(support_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(support_name) {
+        "deep cuts" | "deep cuts i" | "deep cuts ii" => true,
+        _ => false,
+    }
 }
 
 priv fn is_pure_bleed_mag_support_entry(
     sup: sebbuild.poe_types.SupportEffect,
     mp: sebbuild.poe_gems.SupportMechParams,
 ) -> bool {
-    let nk = sebbuild.poe_types.norm_key(sup.name)
-    if nk == "deep cuts i" || nk == "deep cuts ii" || nk == "deep cuts" {
+    if is_pure_bleed_mag_support_name(sup.name) {
         return true
     }
     sup.more_bleed_mag > 1.0 && mp.bleed_chance_pct <= 0.0
 }
 
-priv fn is_bleed_or_poison_only_support_name(support_name: str) -> bool {
+/// Non-ailment-DoT-only supports verified against Priority-1 `data/poe2db_1.0/supports_1.0.1.json`:
+/// - `Derange`: "Supported Skills Gain 100% of Mana Cost as Extra Energy Shield Cost" and
+///   "Supported Skills deal 30% more non- Ailment Damage over time" (no spell/hit damage bonus).
+/// - `Acrimony`, `Acute Affliction`: non-ailment DoT only.
+/// - `Drain Ailments`, `Intense Agony`: `require_skill_types: ['Spell', 'DamageOverTime', 'AND']`.
+priv fn is_non_ailment_dot_only_support_name(support_name: str) -> bool {
     match sebbuild.poe_types.norm_key(support_name) {
-        "deadly poison"
-        | "deadly poison i"
-        | "deadly poison ii"
-        | "deep cuts"
-        | "deep cuts i"
-        | "deep cuts ii"
-        | "poison"
+        "acute affliction" | "acrimony" | "derange" | "drain ailments" | "intense agony" => true,
+        _ => false,
+    }
+}
+
+priv fn is_spell_non_ailment_dot_only_support_name(support_name: str) -> bool {
+    match sebbuild.poe_types.norm_key(support_name) {
+        "drain ailments" | "intense agony" => true,
+        _ => false,
+    }
+}
+
+priv fn is_bleed_or_poison_only_support_name(support_name: str) -> bool {
+    if is_pure_poison_mag_support_name(support_name) || is_pure_bleed_mag_support_name(support_name) {
+        return true
+    }
+    match sebbuild.poe_types.norm_key(support_name) {
+        "poison"
         | "poison i"
         | "poison ii"
         | "poison iii"
@@ -915,15 +943,82 @@ priv fn skill_has_bleed_chance_source(
     false
 }
 
+/// Unified mechanical support-eligibility predicate reusable across `poe_opt_skills_spirit`
+/// and `poe_optimizer` sweeps. Returns `false` when `supp_name` is mechanically dead or
+/// pure downside on `skill_name` under the supplied source/capability flags.
+///
+/// Priority-1 rules enforced:
+/// - Non-damaging banners (`War`/`Defiance`/`Dread Banner`): excludes `Concentrated Area`,
+///   `Compressed Duration` (`I`/`II`), `Deliberation`, and `Uruk's Smelting`.
+/// - Non-hitting persistent Spirit buffs (e.g. `Ghost Dance`, `Combat Frenzy`): excludes
+///   `Uruk's Smelting`, `Armour Demolisher I/II`, `Break Endurance`, `Breachlord's Rift`,
+///   `Scattered Fragments`, `Toxic Residue`, `Profanity`, `Pervasive Profanity`.
+/// - `Herald of Ash` (`Herald_of_Ash.txt:51-59,213-217`, overkill Ignite only, cannot bleed
+///   or poison): unconditionally excludes `Deep Cuts I/II`, `Deadly Poison I/II/III`, and all
+///   bleed-only or poison-only supports regardless of global chance flags.
+/// - `Deadly Poison` / `I` / `II` / `III` (`supports_1.0.1.json`: 25-30% less Hit damage for
+///   75-100% more Poison magnitude): excluded when `!skill_has_poison_source`.
+/// - `Deep Cuts` / `I` / `II` (`supports_1.0.1.json`: 25-30% less Hit damage for 75-100%
+///   more Bleeding magnitude): excluded when `!skill_has_bleed_source`.
+/// - Non-ailment-DoT-only supports (`supports_1.0.1.json`: `Derange` adds 100% of Mana Cost
+///   as Extra Energy Shield Cost for 30% more non-Ailment Damage over time with no spell/hit
+///   bonus; `Acrimony`, `Acute Affliction`): excluded when `!skill_has_non_ailment_dot`.
+/// - Spell non-ailment-DoT supports (`Drain Ailments`, `Intense Agony`,
+///   `require_skill_types: ['Spell', 'DamageOverTime', 'AND']`): excluded when
+///   `!skill_has_non_ailment_dot || !skill_is_spell`.
+pub fn is_support_mechanically_valid_for_skill(
+    skill_name: str,
+    supp_name: str,
+    skill_has_poison_source: bool,
+    skill_has_bleed_source: bool,
+    skill_has_non_ailment_dot: bool,
+    skill_is_spell: bool,
+) -> bool {
+    if is_support_excluded_for_banner(skill_name, supp_name) {
+        return false
+    }
+    if is_support_excluded_for_non_hitting_spirit_buff(skill_name, supp_name) {
+        return false
+    }
+    if is_support_excluded_for_herald_of_ash(skill_name, supp_name) {
+        return false
+    }
+    if !skill_has_poison_source && is_pure_poison_mag_support_name(supp_name) {
+        return false
+    }
+    if !skill_has_bleed_source && is_pure_bleed_mag_support_name(supp_name) {
+        return false
+    }
+    if !skill_has_non_ailment_dot && is_non_ailment_dot_only_support_name(supp_name) {
+        return false
+    }
+    if is_spell_non_ailment_dot_only_support_name(supp_name)
+        && (!skill_has_non_ailment_dot || !skill_is_spell)
+    {
+        return false
+    }
+    true
+}
+
+priv fn skill_is_spell_for_db(
+    db: sebbuild.poe_gems.GemDB,
+    sk: sebbuild.poe_types.SkillSpec,
+) -> bool {
+    match db.skill_types.by_norm.lookup("spell") {
+        .Some(tid) => sk.skill_types.has(tid) || sk.is_spell,
+        .None => true,
+    }
+}
+
 /// Shared host-skill support exclusion predicate covering:
 /// 1. Non-damaging banner exclusions (`is_support_excluded_for_banner`).
 /// 2. Non-hitting persistent Spirit buff exclusions (`is_support_excluded_for_non_hitting_spirit_buff`
 ///    and `SupportMechParams.more_armour_break > 1.0`).
-/// 3. `Herald of Ash` exclusions (`Deep Cuts I/II`, `Deadly Poison I/II`, and Bleed/Poison-only
+/// 3. `Herald of Ash` exclusions (`Deep Cuts I/II`, `Deadly Poison I/II/III`, and Bleed/Poison-only
 ///    supports — `Herald_of_Ash.txt:51-59,213-217`).
 /// 4. Non-ailment-DoT-only supports (`SupportMechParams.requires_non_ailment_dot`,
 ///    including `Acute Affliction`, `Acrimony`, `Derange`, `Intense Agony`,
-///    `Drain Ailments` — `supports_1.0.1.json:345-408`) on hit-only hosts such as
+///    `Drain Ailments` — `supports_1.0.1.json`) on hit-only hosts such as
 ///    Heralds and attack hit skills that lack a qualifying non-ailment DoT component.
 pub fn is_support_excluded_for_host_skill(
     db: sebbuild.poe_gems.GemDB,
@@ -937,13 +1032,16 @@ pub fn is_support_excluded_for_host_skill(
     }
     let sk = db.skills[hi]
     let sup = db.supports[si]
-    if is_support_excluded_for_banner(sk.name, sup.name) {
-        return true
-    }
-    if is_support_excluded_for_non_hitting_spirit_buff(sk.name, sup.name) {
-        return true
-    }
-    if is_support_excluded_for_herald_of_ash(sk.name, sup.name) {
+    let has_non_ailment_dot: bool = skill_has_non_ailment_dot(db, sk)
+    let is_spell_ok: bool = skill_is_spell_for_db(db, sk)
+    if !is_support_mechanically_valid_for_skill(
+        sk.name,
+        sup.name,
+        true,
+        true,
+        has_non_ailment_dot,
+        is_spell_ok,
+    ) {
         return true
     }
     if si < db.support_mech.len() {
@@ -959,7 +1057,7 @@ pub fn is_support_excluded_for_host_skill(
         if mp.more_armour_break > 1.0 && is_non_hitting_spirit_buff_name(sk.name) {
             return true
         }
-        if mp.requires_non_ailment_dot && !skill_has_non_ailment_dot(db, sk) {
+        if mp.requires_non_ailment_dot && !has_non_ailment_dot {
             return true
         }
     }
@@ -1078,14 +1176,34 @@ priv fn is_support_excluded_for_skill_state(
                 } else {
                     sebbuild.poe_gems.SupportMechParams {}
                 }
-                if is_pure_poison_mag_support_entry(sup, mp)
-                    && !skill_has_poison_chance_source(state, db, eq, sk)
-                {
+                let need_poison: bool = is_pure_poison_mag_support_entry(sup, mp)
+                let need_bleed: bool = is_pure_bleed_mag_support_entry(sup, mp)
+                let has_poison_src: bool = if need_poison {
+                    skill_has_poison_chance_source(state, db, eq, sk)
+                } else {
+                    true
+                }
+                let has_bleed_src: bool = if need_bleed {
+                    skill_has_bleed_chance_source(state, db, eq, sk)
+                } else {
+                    true
+                }
+                let has_non_ailment_dot: bool = skill_has_non_ailment_dot(db, sk)
+                let is_spell_ok: bool = skill_is_spell_for_db(db, sk)
+                if !is_support_mechanically_valid_for_skill(
+                    sk.name,
+                    sup.name,
+                    has_poison_src,
+                    has_bleed_src,
+                    has_non_ailment_dot,
+                    is_spell_ok,
+                ) {
                     return true
                 }
-                if is_pure_bleed_mag_support_entry(sup, mp)
-                    && !skill_has_bleed_chance_source(state, db, eq, sk)
-                {
+                if need_poison && !has_poison_src {
+                    return true
+                }
+                if need_bleed && !has_bleed_src {
                     return true
                 }
             }
@@ -1103,8 +1221,11 @@ priv fn filter_candidate_ids_for_skill_state(
     let has_life_spend: bool = state_has_life_spend_for_skill(state, db, target_skill_idx)
     let has_host: bool = false
     let host_id: u16 = 0u16
+    let host_name: str = ""
     let has_poison_src: bool = false
     let has_bleed_src: bool = false
+    let has_non_ailment_dot: bool = false
+    let is_spell_ok: bool = true
     if target_skill_idx >= 0i64 && target_skill_idx.to_u64() < state.skills.len() {
         let eq = state.skills[target_skill_idx.to_u64()]
         if resolve_skill_id(db, eq) is .Some(hid) {
@@ -1113,8 +1234,11 @@ priv fn filter_candidate_ids_for_skill_state(
             let hi = hid.to_u64()
             if hi < db.skills.len() {
                 let sk = db.skills[hi]
+                host_name = sk.name
                 has_poison_src = skill_has_poison_chance_source(state, db, eq, sk)
                 has_bleed_src = skill_has_bleed_chance_source(state, db, eq, sk)
+                has_non_ailment_dot = skill_has_non_ailment_dot(db, sk)
+                is_spell_ok = skill_is_spell_for_db(db, sk)
             }
         }
     }
@@ -1134,6 +1258,16 @@ priv fn filter_candidate_ids_for_skill_state(
                     db.support_mech[si]
                 } else {
                     sebbuild.poe_gems.SupportMechParams {}
+                }
+                if !is_support_mechanically_valid_for_skill(
+                    host_name,
+                    sup.name,
+                    has_poison_src,
+                    has_bleed_src,
+                    has_non_ailment_dot,
+                    is_spell_ok,
+                ) {
+                    continue
                 }
                 if !has_poison_src && is_pure_poison_mag_support_entry(sup, mp) {
                     continue
@@ -1910,13 +2044,44 @@ pub fn optimize_spirit_and_persistent_supports(
                     .Some(hid) => if ks_id != 0xFFFFu16 {
                         is_support_excluded_for_host_skill(db, hid, ks_id)
                     } else {
-                        is_support_excluded_for_banner(cleaned.name, sname)
-                            || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname)
-                            || is_support_excluded_for_herald_of_ash(cleaned.name, sname)
+                        let hi = hid.to_u64()
+                        let has_p: bool = if hi < db.skills.len() {
+                            skill_has_poison_chance_source(rec_state, db, cleaned, db.skills[hi])
+                        } else {
+                            true
+                        }
+                        let has_b: bool = if hi < db.skills.len() {
+                            skill_has_bleed_chance_source(rec_state, db, cleaned, db.skills[hi])
+                        } else {
+                            true
+                        }
+                        let has_dot: bool = if hi < db.skills.len() {
+                            skill_has_non_ailment_dot(db, db.skills[hi])
+                        } else {
+                            true
+                        }
+                        let is_sp_ok: bool = if hi < db.skills.len() {
+                            skill_is_spell_for_db(db, db.skills[hi])
+                        } else {
+                            true
+                        }
+                        !is_support_mechanically_valid_for_skill(
+                            cleaned.name,
+                            sname,
+                            has_p,
+                            has_b,
+                            has_dot,
+                            is_sp_ok,
+                        )
                     },
-                    .None => is_support_excluded_for_banner(cleaned.name, sname)
-                        || is_support_excluded_for_non_hitting_spirit_buff(cleaned.name, sname)
-                        || is_support_excluded_for_herald_of_ash(cleaned.name, sname),
+                    .None => !is_support_mechanically_valid_for_skill(
+                        cleaned.name,
+                        sname,
+                        true,
+                        true,
+                        true,
+                        true,
+                    ),
                 }
                 if ci_drop || host_drop {
                     stripped_sp_sup = true
@@ -2520,9 +2685,35 @@ pub fn optimize_secondary_skill_supports(
                 is_support_excluded_for_host_skill(db, host_id, ks_id)
                     || is_support_excluded_for_skill_state(cur_st, db, idx.to_i64(), ks_id)
             } else {
-                is_support_excluded_for_banner(eq0.name, sname)
-                    || is_support_excluded_for_non_hitting_spirit_buff(eq0.name, sname)
-                    || is_support_excluded_for_herald_of_ash(eq0.name, sname)
+                let hi = host_id.to_u64()
+                let has_p: bool = if hi < db.skills.len() {
+                    skill_has_poison_chance_source(cur_st, db, eq0, db.skills[hi])
+                } else {
+                    true
+                }
+                let has_b: bool = if hi < db.skills.len() {
+                    skill_has_bleed_chance_source(cur_st, db, eq0, db.skills[hi])
+                } else {
+                    true
+                }
+                let has_dot: bool = if hi < db.skills.len() {
+                    skill_has_non_ailment_dot(db, db.skills[hi])
+                } else {
+                    true
+                }
+                let is_sp_ok: bool = if hi < db.skills.len() {
+                    skill_is_spell_for_db(db, db.skills[hi])
+                } else {
+                    true
+                }
+                !is_support_mechanically_valid_for_skill(
+                    eq0.name,
+                    sname,
+                    has_p,
+                    has_b,
+                    has_dot,
+                    is_sp_ok,
+                )
             }
             if excluded {
                 stripped_any = true
