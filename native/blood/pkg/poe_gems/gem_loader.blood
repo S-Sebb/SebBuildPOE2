@@ -167,6 +167,7 @@ pub fn FamilyRegistry.len(r: FamilyRegistry) -> u64 {
 pub struct GemDB {
     pub skills: Vec<sebbuild.poe_types.SkillSpec>,
     pub skill_compat: Vec<SkillCompatMeta>,
+    pub skill_quality: Vec<Vec<GemQuality>> = [],
     pub skill_by_norm: Map<str, u16>,
     pub supports: Vec<sebbuild.poe_types.SupportEffect>,
     pub support_mech: Vec<SupportMechParams>,
@@ -2368,6 +2369,8 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let skills = Vec.with_capacity<sebbuild.poe_types.SkillSpec>(parsed_skills.len())
     let skill_compat = Vec.with_capacity<SkillCompatMeta>(parsed_skills.len())
     let skill_by_norm = Map.new<str, u16>()
+    let quality_by_name = load_gem_quality(poe2db_dir)?
+    let skill_quality = Vec.with_capacity<Vec<GemQuality>>(parsed_skills.len())
 
     for ps in parsed_skills {
         let id = skills.len().to_u16()
@@ -2409,6 +2412,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             phys_to_chaos: ps.phys_to_chaos,
         }
         skill_by_norm.insert(sebbuild.poe_types.norm_key(spec.name), id)
+        skill_quality.push(quality_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) ?? Vec.new<GemQuality>())
         skills.push(spec)
         skill_compat.push(sc_meta)
     }
@@ -2504,6 +2508,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     GemDB {
         skills: skills,
         skill_compat: skill_compat,
+        skill_quality: skill_quality,
         skill_by_norm: skill_by_norm,
         supports: supports,
         support_mech: support_mech,

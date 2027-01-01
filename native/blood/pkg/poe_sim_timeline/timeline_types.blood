@@ -790,6 +790,7 @@ pub struct UtilitySkillState {
     // bota_leech_pct is in percentage points (e.g. 25.0..35.0 = 25%..35%).
     pub has_blood_of_arena: bool = false,
     pub bota_leech_pct: f64 = 0.0,
+    pub bota_extra_loss: f64 = 0.0,
     // Weapon Mastery: Conviction (13437) extra Blood Loss leech % on killing hits.
     pub extra_blood_loss_kill_leech_pct: f64 = 0.0,
 
@@ -1700,7 +1701,7 @@ pub struct TimelineState {
     pub remnant_next: u64 = 0u64,
     pub remnant_effect_mult: f64 = 1.0,
     pub je_shards_len: i32 = 0i32,
-    pub je_shards_exp: [f64; 21] = [-1.0; 21],
+    pub je_shards_exp: [f64; 23] = [-1.0; 23],
     // Wave-18A runtime state (defaulted for backward compatibility)
     pub last_war_banner_glory_t: f64 = -10.0,
     pub last_def_banner_glory_t: f64 = -10.0,

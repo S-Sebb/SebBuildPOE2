@@ -74,11 +74,11 @@ pub fn count_active_jagged_shards(st: TimelineState, now_t: f64) -> i32 {
             c = c + 1i32
         }
     }
-    if c > 21i32 { 21i32 } else { c }
+    c
 }
 
 pub fn push_jagged_shard(mut st: TimelineState, expiry_t: f64, max_shards: i32) {
-    let cap: i32 = std.num.clamp(max_shards, 1i32, 21i32)
+    let cap: i32 = std.num.clamp(max_shards, 1i32, 23i32)
     if st.je_shards_len >= cap {
         let w: i32 = 0i32
         for i in 1i32..st.je_shards_len {
@@ -2872,7 +2872,7 @@ pub fn extract_impale_phys(mut st: TimelineState, limit: i32) -> f64 {
         } else {
             st.util.je_gem_lv + 1i32
         }
-        let je_cap: i32 = std.num.clamp(je_cap_raw, 1i32, 21i32)
+        let je_cap: i32 = std.num.clamp(je_cap_raw, 1i32, 23i32)
         let je_dur: f64 = if st.util.je_shard_dur_s > 0.0 { st.util.je_shard_dur_s } else { 8.0 }
         for _ in 0i32..extracted_n {
             push_jagged_shard(mut st, st.t + je_dur, je_cap)

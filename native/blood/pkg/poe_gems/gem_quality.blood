@@ -1,0 +1,74 @@
+// What 1% quality gives a skill gem, by the game's stat id.
+// gem_quality_1.0.json is written by native/tools/gen_gem_quality.py.
+namespace sebbuild.poe_gems
+
+// Quality the simulator reads here. Gems whose quality acts inside their own
+// mechanic, such as Eviscerate's extra strikes, read it there. `Other` has no reader.
+@derive(Copy, Eq)
+pub enum QualityEffect {
+    ExtraChaos,
+    AttackSpeed,
+    ShockMagnitude,
+    Chains,
+    Projectiles,
+    MoreArea,
+    IncreasedArea,
+    MoreShockChance,
+    MoreBleed,
+    JaggedShards,
+    BloodLoss,
+    CurseEffect,
+    Other,
+}
+
+@derive(Copy)
+pub struct GemQuality {
+    pub effect: QualityEffect,
+    pub per_percent: f64,
+}
+
+fn quality_effect(stat: str) -> QualityEffect {
+    match stat {
+        "active_skill_base_all_damage_%_to_gain_as_chaos" => .ExtraChaos,
+        "attack_speed_+%" => .AttackSpeed,
+        "shock_effect_+%" => .ShockMagnitude,
+        "number_of_chains" => .Chains,
+        "base_number_of_projectiles" => .Projectiles,
+        "active_skill_area_of_effect_+%_final" => .MoreArea,
+        "base_skill_area_of_effect_+%" => .IncreasedArea,
+        "active_skill_shock_chance_+%_final" => .MoreShockChance,
+        "active_skill_bleeding_effect_+%_final" => .MoreBleed,
+        "skill_buff_grants_maximum_jagged_edges_+" => .JaggedShards,
+        "skill_grants_%_of_physical_hit_damage_you_deal_causes_additional_blood_loss" => .BloodLoss,
+        "curse_effect_+%" => .CurseEffect,
+        _ => .Other,
+    }
+}
+
+fn load_gem_quality(poe2db_dir: str) -> Map<str, Vec<GemQuality>> needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let out = Map.new<str, Vec<GemQuality>>()
+    let raw = std.sys.Fs.read(std.path.join(poe2db_dir, "gem_quality_1.0.json"))?
+    let gems = std.json.Cursor.new(raw.view_of()).field("gems")?
+    while gems.next_field()? is .Some(g) {
+        let rows = Vec.new<GemQuality>()
+        let list = g.value
+        while list.next_elem()? is .Some(entry) {
+            let pair = entry
+            let stat = pair.next_elem()?
+            let per = pair.next_elem()?
+            if stat is .Some(s) && per is .Some(p) {
+                rows.push(GemQuality { effect: quality_effect(s.as_str()?), per_percent: p.as_f64()? })
+            }
+        }
+        out.insert(sebbuild.poe_types.norm_key(g.key_str()?), rows)
+    }
+    out
+}
+
+/// The amount `quality` percent gives for this effect, or zero.
+pub fn GemDB.quality_of(db: GemDB, skill: u16, effect: QualityEffect, quality: f64) -> f64 {
+    if skill.to_u64() >= db.skill_quality.len() || quality <= 0.0 { return 0.0 }
+    let total = 0.0
+    for q in db.skill_quality[skill.to_u64()] { if q.effect == effect { total = total + q.per_percent * quality } }
+    total
+}

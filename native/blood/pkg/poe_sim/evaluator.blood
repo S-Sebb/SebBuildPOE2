@@ -2124,6 +2124,7 @@ pub struct SupportFoldMeta {
     pub cannot_ele_ailments: bool = false,
     pub cannot_crit: bool = false,
     pub more_accuracy: f64 = 1.0,
+    pub quality_more_bleed: f64 = 1.0,
     pub more_vs_bleeding: f64 = 0.0,
     pub exploit_more: f64 = 0.0,
     pub clash_higher: f64 = 0.0,
@@ -2722,7 +2723,9 @@ priv fn resolve_skill_and_supports_with_proj(
             .None => {},
         }
     }
-    if meta.extra_inc_as != 0.0 || meta.extra_more_crit_dmg != 1.0 || meta.extra_inc_dmg != 0.0 {
+    let quality_deltas = fold_gem_quality(world, spec, (eq.quality + meta.gem_quality_bonus).to_f64(), is_proj, mut meta)
+    if meta.extra_inc_as != 0.0 || meta.extra_more_crit_dmg != 1.0 || meta.extra_inc_dmg != 0.0
+        || meta.quality_more_bleed != 1.0 || !quality_deltas.is_empty() {
         let synth = sebbuild.poe_types.SupportEffect {
             id: 0u16,
             name: "_mech_fold",
@@ -2755,7 +2758,8 @@ priv fn resolve_skill_and_supports_with_proj(
             inc_aoe: 0.0,
             flat_crit_chance: 0.0,
             extra_phys_as: [0.0; 5],
-            stat_deltas: Vec.new<sebbuild.poe_types.StatDelta>(),
+            stat_deltas: quality_deltas,
+            more_bleed_mag: meta.quality_more_bleed,
         }
         sups.push(synth)
     }
@@ -4706,6 +4710,8 @@ pub struct TimelineRunFlags {
     pub extra_blood_loss_kill_leech_pct: f64 = 0.0,
     pub has_blood_of_arena: bool = false,
     pub bota_leech_pct: f64 = 0.0,
+    pub bota_extra_loss: f64 = 0.0,
+    pub jagged_edge_extra: i32 = 0i32,
     pub vs_burst_count: i32 = 0i32,
     pub vs_burst_dmg: f64 = 0.0,
     pub vs_burst_poison_dmg: f64 = 0.0,
@@ -5434,9 +5440,11 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "blood of the arena" {
             rf.has_blood_of_arena = true
             rf.bota_leech_pct = blood_of_the_arena_leech_pct(eff_lv)
+            rf.bota_extra_loss = world.gems.quality_of(sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) ?? 65535u16, .BloodLoss, eff_q) / 100.0
         } else if sn == "jagged edge" {
             rf.has_jagged_edge = true
             rf.jagged_edge_gem_lv = eff_lv
+            rf.jagged_edge_extra = std.f64.floor(world.gems.quality_of(sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) ?? 65535u16, .JaggedShards, eff_q) + 0.000001).to_i32()
         } else if sn == "barkskin" {
             rf.has_barkskin = true
         } else if sn == "echoing strikes" {
@@ -5805,6 +5813,7 @@ priv fn scan_timeline_run_flags(
     }
     if rf2.jagged_edge_gem_lv > rf1.jagged_edge_gem_lv || !rf1.has_jagged_edge {
         rf1.jagged_edge_gem_lv = rf2.jagged_edge_gem_lv
+        rf1.jagged_edge_extra = rf2.jagged_edge_extra
     }
     if rf2.hot_gem_lv != 20i32 || rf2.hot_quality > rf1.hot_quality {
         rf1.hot_gem_lv = rf2.hot_gem_lv
@@ -6432,6 +6441,7 @@ priv fn build_utility_state(
     if rf.has_blood_of_arena {
         u.has_blood_of_arena = true
         u.bota_leech_pct = rf.bota_leech_pct
+        u.bota_extra_loss = rf.bota_extra_loss
     }
     if rf.vs_burst_count > 0i32 && rf.vs_burst_dmg > 0.0 {
         u.vs_burst_count = rf.vs_burst_count
@@ -6448,7 +6458,7 @@ priv fn build_utility_state(
         let je_lv: i32 = std.num.max(4i32, rf.jagged_edge_gem_lv)
         u.has_jagged_edge = true
         u.je_gem_lv = je_lv
-        u.je_max_shards = std.num.min(21i32, je_lv + 1i32)
+        u.je_max_shards = std.num.min(23i32, std.num.min(21i32, je_lv + 1i32) + rf.jagged_edge_extra)
         u.je_shard_dur_s = 8.0
     }
     if rf.wc_blood_ground_dps > 0.0 {

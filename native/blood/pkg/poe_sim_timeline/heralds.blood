@@ -585,7 +585,7 @@ fn apply_heralds_from_query(
         std.f64.max(1.0, cfg.monster_base_life)
     }
     let bota_bl_add: f64 = if st.util.has_blood_of_arena && step_flags.phys_hit_dmg > 0.0 {
-        0.20 * step_flags.phys_hit_dmg
+        (0.20 + st.util.bota_extra_loss) * step_flags.phys_hit_dmg
     } else {
         0.0
     }
