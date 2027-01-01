@@ -756,18 +756,31 @@ priv fn integrate_joint_union(
 }
 
 priv fn active_bleed_dps_at(evs: [BleedEv], now_t: f64) -> f64 {
+    // Repeated shocks commonly have identical magnitude and probability.
+    // With indistinguishable pairs sorting cannot change the DP order.
+    let first = BleedPair { q: 0.0, dps: 0.0 }
+    let count = 0u64
+    let uniform = for e in evs {
+        if e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9 {
+            if count == 0u64 { first = BleedPair { q: e.q, dps: e.dps } }
+            else if first.dps != e.dps || first.q != e.q { break false }
+            count = count + 1u64
+        }
+    } else { true }
+    if uniform {
+        let sum = 0.0
+        let q = 1.0
+        for _ in 0u64..count {
+            sum = sum + q * (1.0 - first.q) * first.dps
+            q = q * first.q
+        }
+        return sum
+    }
     let active = Vec.new<BleedPair>()
     for e in evs {
         if e.st - 1e-9 <= now_t && now_t < e.ex - 1e-9 {
             active.push(BleedPair { q: e.q, dps: e.dps })
         }
-    }
-    let n = active.len()
-    if n == 0u64 {
-        return 0.0
-    }
-    if n == 1u64 {
-        return (1.0 - active[0u64].q) * active[0u64].dps
     }
     active.sort_by { (a: BleedPair, b: BleedPair) -> std.Ordering =>
         if a.dps > b.dps {

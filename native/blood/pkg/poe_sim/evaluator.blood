@@ -5879,8 +5879,12 @@ priv fn eval_step_with_ctx(
     }
     // Timestamped recent-crit history (4s & 8s windows) from timeline events.
     dyn_st.use_explicit_crit_history = true
-    dyn_st.crit_in_4s_prob = sebbuild.poe_sim_timeline.crit_in_4s_prob(st, t)
-    dyn_st.crit_in_8s_prob = sebbuild.poe_sim_timeline.crit_in_8s_prob(st, t)
+    if ctx.tpl.crit_multi_no_recent_crit != 0.0 {
+        dyn_st.crit_in_4s_prob = sebbuild.poe_sim_timeline.crit_in_4s_prob(st, t)
+    }
+    if ctx.tpl.inc_dmg_recent_crit_8s_sum != 0.0 {
+        dyn_st.crit_in_8s_prob = sebbuild.poe_sim_timeline.crit_in_8s_prob(st, t)
+    }
     let cw_stacks: i32 = sebbuild.poe_sim_timeline.active_crit_weakness_stacks(st, t)
     if cw_stacks > 0i32 {
         dyn_st.crit_weakness_stacks = cw_stacks.to_f64()

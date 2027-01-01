@@ -534,6 +534,25 @@ pub fn step_herald_effects_session(
     step_flags: HeraldStepFlags,
 ) {
     if st.pack_travel_s > 0.0 { return }
+    let q = session.query(st.t)
+    apply_heralds_from_query(mut st, cfg, mut session, q, single_target_dmg, single_hit_dmg,
+        b_dps, dt, n_hits, grasp_exp_dmg, step_flags)
+}
+
+fn apply_heralds_from_query(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    q: sebbuild.combat_sim.CombatQueryC,
+    single_target_dmg: f64,
+    single_hit_dmg: f64,
+    b_dps: f64,
+    dt: f64,
+    n_hits: i32,
+    grasp_exp_dmg: f64,
+    step_flags: HeraldStepFlags,
+) {
+    if st.pack_travel_s > 0.0 { return }
     let t: f64 = st.t
     let hc = cfg.heralds
     st.last_bleed_dmg_dealt = 0.0
@@ -541,7 +560,6 @@ pub fn step_herald_effects_session(
     let can_inflict_decay: bool = step_flags.can_inflict_decay
     let can_trigger_hoa: bool = step_flags.can_trigger_hoa
     let no_dot: bool = step_flags.no_dot
-    let q = session.query(t)
     let frozen_now: bool = t < q.ail.freeze_until_t
     let shock_prob_now: f64 = if q.ail.has_shock_events != 0i32 { q.ail.shock_prob } else { 0.0 }
     let ignite_prob_now: f64 = if q.ail.has_ignite_events != 0i32 { q.ail.ignite_prob } else { 0.0 }

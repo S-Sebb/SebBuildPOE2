@@ -200,6 +200,12 @@ pub fn record_crit_prob_event(
         return
     }
     let q_no_crit: f64 = std.f64.clamp(std.f64.pow(1.0 - p_one, nh.to_f64()), 0.0, 1.0)
+    // Events arrive in timeline order. The longest consumer checks 8s.
+    // Keep the same inclusive boundary and multiply in the same order.
+    while st.crit_len > 0u64 && st.crit_events[st.crit_head].t < t - 8.0 - 1e-9 {
+        st.crit_head = (st.crit_head + 1u64) % MAX_CRIT_EVENTS
+        st.crit_len = st.crit_len - 1u64
+    }
     let idx: u64 = (st.crit_head + st.crit_len) % MAX_CRIT_EVENTS
     if st.crit_len == MAX_CRIT_EVENTS {
         st.crit_head = (st.crit_head + 1u64) % MAX_CRIT_EVENTS

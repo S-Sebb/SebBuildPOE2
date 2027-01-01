@@ -1866,7 +1866,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     poison_dur: vb_dur,
                     poison_dps_1: vb_dps,
                 }
-                let _ = session.step_ail(vb_ail_in)
+                q_post = session.step_ail(vb_ail_in)
             }
         }
 
@@ -2251,10 +2251,13 @@ pub fn simulate_timeline_with_ctx<C>(
                     )
                 }
             } else {
-                step_herald_effects_session(
+                // No session mutation since the last primary ailment update.
+                // Secondary hits and multi-target strikes still query per hit.
+                apply_heralds_from_query(
                     mut st,
                     cfg,
                     mut session,
+                    q_post,
                     st_dmg,
                     single_hit,
                     b_dps,
