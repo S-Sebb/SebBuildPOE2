@@ -375,7 +375,7 @@ fn filter_stages(
     out
 }
 
-// Independent progressions kept side by side through the endgame.
+// Independent progressions kept side by side.
 priv const PATH_WIDTH: u64 = 3u64
 
 // One complete run of consecutive stages. Respec limits and carried gear
@@ -455,7 +455,8 @@ priv fn run_path_stage(
 fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: u64, fast: bool) -> Vec<(u64, StageStart)> {
     let jobs = Vec.new<(u64, StageStart)>()
     for i in 0u64..paths { jobs.push((i, StageStart.Best)) }
-    if fast || stage.is_campaign() { return jobs }
+    // The first stage carries nothing, so all its starts are the same.
+    if fast || stage.stage_num <= 1i32 { return jobs }
     for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.FreshGear)) }
     if stage.max_respec_from_prev is .None {
         for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.Rebuild)) }
