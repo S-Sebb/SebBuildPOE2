@@ -5780,7 +5780,39 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let (_, _, shk_meta) = resolve_skill_and_supports(world, eq_shk, true)
     assert std.f64.abs(shk_meta.more_shock_chance_mult - 2.0) < 1e-6
     let shk_sess = make_session_config_ex(5.0, ws0, en_zero, shk_meta, 1.0, false, false, false, 0.0, true)
-    assert std.f64.abs(shk_sess.ail_cfg.shock_chance_mult - 2.0) < 1e-6
+    assert shk_sess.ail_cfg.shock_chance_mult == 1.0
+    let linked = eq_shk.clone()
+    linked.supports = ["Lasting Shock", "Deep Freeze", "Escalating Poison"]
+    let (_, _, linked_meta) = resolve_skill_and_supports(world, linked, true)
+    assert linked_meta.extra_poison_stacks == 1i32
+    assert std.f64.abs(linked_meta.poison_duration_mult - 0.80) < 1e-6
+    let scoped = make_session_config_ex(35.0, ws0, en_zero, linked_meta, 1.0, false, false, false, 0.0, true)
+    let linked_session = sebbuild.combat_sim.CombatSession.new(scoped)
+    let linked_hit = sa2_step.clone()
+    linked_hit.ail_flags = sebbuild.combat_sim.FLAG_CAN_FREEZE | sebbuild.combat_sim.FLAG_CAN_SHOCK
+    linked_hit.ail_light_dmg = scoped.ail_cfg.ailment_threshold
+    linked_hit.ail_cold_dmg = 1000.0 * scoped.ail_cfg.poise_threshold
+    linked_hit.ail_total_dmg = linked_hit.ail_light_dmg + linked_hit.ail_cold_dmg
+    linked_hit.ail_shm_scale = linked_meta.more_shock_chance_mult
+    linked_hit.shock_duration_mult = 1.0 + linked_meta.shock_duration_inc
+    linked_hit.freeze_duration_mult = 1.0 + linked_meta.freeze_duration_inc
+    let _ = linked_session.step_ail(linked_hit)
+    assert linked_session.query(0.0).ail.freeze_until_t == 6.0
+    assert std.f64.abs(linked_session.query(15.9).ail.shock_prob - 0.175) < 1e-6
+    assert linked_session.query(16.1).ail.shock_prob == 0.0
+    // A second, unlinked source in the same session retains base durations.
+    linked_hit.t = 17.0
+    linked_hit.shock_duration_mult = 1.0
+    linked_hit.freeze_duration_mult = 1.0
+    linked_hit.ail_shm_scale = 1.0
+    let _ = linked_session.step_ail(linked_hit)
+    assert linked_session.query(17.0).ail.freeze_until_t == 21.0
+    assert std.f64.abs(linked_session.query(24.9).ail.shock_prob - 0.25) < 1e-6
+    assert linked_session.query(25.1).ail.shock_prob == 0.0
+    linked_hit.t = 26.0
+    linked_hit.ail_shm_scale = shk_meta.more_shock_chance_mult
+    let _ = linked_session.step_ail(linked_hit)
+    assert std.f64.abs(linked_session.query(26.0).ail.shock_prob - 0.50) < 1e-6
 
     // 9. R22 Code 2 #7: Amplification (+30% Shock Magnitude -> exact 26% in direct hit & timeline, zero double-count).
     let eq_amp = sebbuild.poe_types.EquippedSkill {

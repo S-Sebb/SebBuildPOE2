@@ -3965,3 +3965,17 @@ test "Vilenta is a modeled Eye of Winter candidate and cannot be linked on World
     assert contains_u16(pool.view_of(), id)
     assert shortlist_supports(db, attack, [id], [], stage, true, false, false, 4i32, 4i32, false, ctx).is_empty()
 }
+
+test "Ailment support effects reach the eligible attack pool without creating a poison source" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let host = sebbuild.poe_gems.get_skill_by_name(db, "Dagger Stab") ?? 65535u16
+    let ids = Vec.new<u16>()
+    for name in ["Shock", "Lasting Shock", "Deep Freeze", "Escalating Poison"] {
+        ids.push(sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16)
+    }
+    let pool = shortlist_supports(db, host, ids.view_of(), [], stage, true, false, false, 4i32, 0i32, false, SkillOptContext {})
+    for id in ids { assert contains_u16(pool.view_of(), id) }
+    assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", false, false, false, false)
+    assert is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", true, false, false, false)
+}

@@ -670,7 +670,7 @@ priv fn is_support_excluded_for_non_hitting_spirit_buff(skill_name: str, support
 
 priv fn is_pure_poison_mag_support_name(support_name: str) -> bool {
     match sebbuild.poe_types.norm_key(support_name) {
-        "deadly poison" | "deadly poison i" | "deadly poison ii" | "deadly poison iii" => true,
+        "deadly poison" | "deadly poison i" | "deadly poison ii" | "deadly poison iii" | "escalating poison" => true,
         _ => false,
     }
 }

@@ -1463,6 +1463,8 @@ pub struct TimelineConfig {
     pub intimidate_on_kill: bool = false,
     // Wave-30B Round-26 parity fields (defaulted for backward compatibility)
     // R26 Chayula 3 #2 & MAA 3 #2: Harmonic Generator crit Shock mag & Charged Slash more Shock chance.
+    pub shock_duration_mult: f64 = 1.0,
+    pub freeze_duration_mult: f64 = 1.0,
     pub shock_chance_more_mult: f64 = 1.0,
     pub shock_mag_inc: f64 = 0.0,
     pub shock_mag_crit_inc: f64 = 0.0,

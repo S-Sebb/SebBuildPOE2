@@ -88,6 +88,10 @@ pub struct SupportMechParams {
     pub bleed_dur_inc_pct: f64 = 0.0,
     pub more_damaging_ailment_mag_mult: f64 = 1.0,
     pub more_damaging_ailment_dur_mult: f64 = 1.0,
+    pub freeze_duration_inc: f64 = 0.0,
+    pub shock_duration_inc: f64 = 0.0,
+    pub poison_duration_mult: f64 = 1.0,
+    pub extra_poison_stacks: i32 = 0i32,
     pub more_shock_chance_mult: f64 = 1.0,
     pub inc_shock_mag_pct: f64 = 0.0,
     pub more_flammability_mag_mult: f64 = 1.0,
@@ -1100,9 +1104,22 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_ignition_chance_to_ignite_+%_final" {
             mech.more_ignite_chance = val / 100.0
             mech.more_flammability_mag_mult = mul_pct(mech.more_flammability_mag_mult, val)
+        // supports_1.0.1.json:12418-12475,15353-15412,24198-24259,36776-36834.
+        } else if key == "freeze_duration_+%" {
+            mech.freeze_duration_inc = val / 100.0
+            has_sim_typed = true
+        } else if key == "shock_duration_+%" {
+            mech.shock_duration_inc = val / 100.0
+            has_sim_typed = true
+        } else if key == "number_of_additional_poison_stacks" {
+            mech.extra_poison_stacks = val.to_i32()
+            has_sim_typed = true
+        } else if key == "support_multi_poison_poison_duration_+%_final" {
+            mech.poison_duration_mult = mul_pct(mech.poison_duration_mult, val)
         } else if key == "support_conduction_chance_to_shock_+%_final"
             || key == "support_lasting_shock_chance_to_shock_+%_final"
         {
+            has_sim_typed = true
             mech.more_shock_chance = val / 100.0
             mech.more_shock_chance_mult = mul_pct(mech.more_shock_chance_mult, val)
         } else if key == "support_%_of_total_cast_time_as_base_skill_seal_gain_interval" && has_seal_repeats {

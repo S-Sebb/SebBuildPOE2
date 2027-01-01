@@ -49,6 +49,8 @@ pub struct CombatAilStepInC {
     pub poison_dps_1: f64
     pub poison_prob: f64 = 1.0
     pub poison_break_ratio: f64 = 0.0
+    pub shock_duration_mult: f64 = 1.0
+    pub freeze_duration_mult: f64 = 1.0
 }
 
 @repr(C)
@@ -623,7 +625,14 @@ priv fn do_step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> (AilQueryC, 
             bleed_chance_override: 0.0,
             ignite_dur_override: inp.ail_ign_dur_ov,
         }
-        apply_hit_group_state(mut s.ail, s.ail_cfg, ev, inp.ail_fbm_scale, inp.ail_shm_scale)
+        if inp.shock_duration_mult == 1.0 && inp.freeze_duration_mult == 1.0 {
+            apply_hit_group_state(mut s.ail, s.ail_cfg, ev, inp.ail_fbm_scale, inp.ail_shm_scale)
+        } else {
+            let cfg = s.ail_cfg.clone()
+            cfg.shock_dur = cfg.shock_dur * inp.shock_duration_mult
+            cfg.freeze_dur_mult = cfg.freeze_dur_mult * inp.freeze_duration_mult
+            apply_hit_group_state(mut s.ail, cfg, ev, inp.ail_fbm_scale, inp.ail_shm_scale)
+        }
     }
     let aq = query_ail_state(s.ail, inp.t)
     if inp.do_ignite != 0i32 && s.ail.ignite_events.len() > 0u64 && inp.ign_coeff > 0.0 {
