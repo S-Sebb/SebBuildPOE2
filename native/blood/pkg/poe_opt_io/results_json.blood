@@ -1871,6 +1871,18 @@ fn compute_state_item_rarity_pct(st: sebbuild.poe_types.BuildState) -> f64 {
     if have_min { min_total } else { 0.0 }
 }
 
+// Masks include inputs above bit 53. Store decimal strings to survive
+// JSON readers that otherwise round integers through a double.
+priv fn manual_input_mask(c: std.json.Cursor, key: str) -> u64 fails { std.json.Bad } {
+    let raw = opt_str_or(c, key, "0")?
+    try {
+        std.text.parse_u64(raw)?
+    } catch {
+        std.Malformed { .. } => fail std.json.Bad { at: c.offset(), expected: "unsigned input mask", found: .Missing },
+        std.Overflow {} => fail std.json.Bad { at: c.offset(), expected: "64-bit input mask", found: .Missing },
+    }
+}
+
 fn parse_sim_summary(
     c: std.json.Cursor,
     fallback_ms: f64,
@@ -1920,6 +1932,8 @@ fn parse_sim_summary(
     let self_drain_ok = opt_bool_or(c, "self_drain_ok", true)?
     let es_cost_ok = opt_bool_or(c, "es_cost_ok", true)?
     let boss_tl = empty_timeline(boss_dps)
+    boss_tl.manual_seen = manual_input_mask(c, "boss_manual_seen")?
+    boss_tl.manual_repeated = manual_input_mask(c, "boss_manual_repeated")?
     boss_tl.oom_events = if boss_mana_ok { 0i32 } else { 1i32 }
     boss_tl.min_life_pct = if boss_life_ok { 100.0 } else { 0.0 }
     boss_tl.life_ok = boss_life_ok
@@ -1928,6 +1942,8 @@ fn parse_sim_summary(
     let exp_tl = empty_timeline(exp_dps)
     exp_tl.oom_events = opt_i32_or(c, "expedition_oom_events", 0i32)?
     let clear_tl = empty_timeline(clear_dps)
+    clear_tl.manual_seen = manual_input_mask(c, "clear_manual_seen")?
+    clear_tl.manual_repeated = manual_input_mask(c, "clear_manual_repeated")?
     clear_tl.oom_events = if clear_mana_ok { 0i32 } else { 1i32 }
     clear_tl.min_life_pct = if clear_life_ok { 100.0 } else { 0.0 }
     clear_tl.life_ok = clear_life_ok
@@ -2089,6 +2105,10 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)
     write_json_kv_sep(mut out, "expedition_dps", false); write_json_f64(mut out, s.exp_clear_dps)
+    write_json_kv_sep(mut out, "boss_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_seen))
+    write_json_kv_sep(mut out, "boss_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_repeated))
+    write_json_kv_sep(mut out, "clear_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.clear_timeline.manual_seen))
+    write_json_kv_sep(mut out, "clear_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.clear_timeline.manual_repeated))
     write_json_kv_sep(mut out, "expedition_oom_events", false); write_json_i32(mut out, s.exp_timeline.oom_events)
     write_json_kv_sep(mut out, "boss_mana_ok", false); write_json_bool(mut out, boss_mana_ok)
     write_json_kv_sep(mut out, "boss_life_ok", false); write_json_bool(mut out, boss_life_ok)

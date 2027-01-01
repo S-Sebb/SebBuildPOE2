@@ -9743,29 +9743,12 @@ fn build_stage_contexts_with_opts(
         let has_ci_2 = sebbuild.poe_audit_core.i32_vec_contains(st.shared_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION)
             || sebbuild.poe_audit_core.i32_vec_contains(st.ws2_nodes.view_of(), sebbuild.poe_types.KS_CHAOS_INOCULATION)
 
-        // Check clear skill Concentrated Area & active button count (excluding persistent/spirit/herald/banner).
+        // Use the same actual clear rotation as fun scoring. Unused gem
+        // links and spare Spirit are checked independently below.
+        let clear_btns = 1i32 + sebbuild.poe_types.popcount_u64(sr.sim.clear_timeline.manual_repeated).to_i32()
         let clear_conc = false
-        let clear_btns = 0i32
         for sk in st.skills {
             if !sk.enabled { continue }
-            let is_persistent_or_spirit = sk.role == "spirit" || sk.role == "herald" || sk.role == "banner"
-            if !is_persistent_or_spirit && res.has_gems {
-                match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
-                    .Some(sid) => {
-                        let si = sid.to_u64()
-                        if si < res.gem_db.skills.len() {
-                            let sp = res.gem_db.skills[si]
-                            if sp.is_spirit || sp.is_herald || sp.base_spirit > 0.0 {
-                                is_persistent_or_spirit = true
-                            }
-                        }
-                    },
-                    .None => {},
-                }
-            }
-            if (sk.weapon_sets_mask & 1u8) != 0u8 && !sk.granted_by_asc && !sk.granted_by_item && !is_persistent_or_spirit {
-                clear_btns = clear_btns + 1i32
-            }
             if sk.name == st.primary_clear_skill {
                 for sn in sk.supports {
                     if sn == "Concentrated Area" {
@@ -10710,7 +10693,7 @@ pub fn audit_unified_results_with_options(
     }
     let ws_metrics_list = Vec.with_capacity<StageWsAuditMetrics>(effective_results.stages.len())
     for i in 0u64..effective_results.stages.len() {
-        let sr = effective_results.stages[i]
+        let sr = effective_results.stages[i].clone()
         let wm = compute_stage_ws_metrics(sr.state, sr.tier, sr.stage_num, res, ov_kind, ov_target)
         let sp_opt = sebbuild.poe_specs.find_stage_by_num(spec, sr.stage_num)
         if opts.replay_current_sim {
@@ -10718,6 +10701,8 @@ pub fn audit_unified_results_with_options(
                 let live = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, sr.state)
                 sebbuild.poe_sim.enforce_final_skill_roles(stage, sr.state, mut live)
                 sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, sr.state, mut live)
+                // Legacy result files may predate the manual input masks.
+                effective_results.stages[i].sim.clear_timeline.manual_repeated = live.clear_timeline.manual_repeated
                 if !live.legal {
                     sebbuild.poe_audit_core.push_finding(
                         mut extra_findings, 1i32, .Critical, sr.stage_name, "CURRENT_SIM_ILLEGAL",
