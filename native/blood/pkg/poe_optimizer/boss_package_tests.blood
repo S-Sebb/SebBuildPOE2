@@ -29,3 +29,27 @@ test "charge package supplies the boss on a finished mapping bar and keeps its c
         assert challenge_charge_boss(world, spec, stage, out[0u64], charged, mut again) == 0u64
     }
 }
+
+test "a Lineage support on a default attack of both weapon sets needs a second copy" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[9u64].state
+        for i in 0u64..st.skills.len() {
+            let kept = Vec.new<str>()
+            for name in st.skills[i].supports.view_of() { if name != "Rigwald's Ferocity" { kept.push(name.clone()) } }
+            st.skills[i].supports = kept
+            st.skills[i].support_ids = []
+        }
+        for (mask, limited) in [(3u8, true), (2u8, false)] {
+            let t = st.clone()
+            t.skills.push(sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", gem_lv: 20i32, role: "utility", weapon_sets_mask: mask, supports: ["Rigwald's Ferocity"] })
+            let hit = for e in sebbuild.poe_sim.evaluate_build_state(world, spec, spec.stages[9u64], t).legality_errors.view_of() {
+                if e.contains("Rigwald's Ferocity exceeds max 1") { break true }
+            } else { false }
+            assert hit == limited
+        }
+    }
+}

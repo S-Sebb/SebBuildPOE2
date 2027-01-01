@@ -11910,6 +11910,13 @@ priv fn validate_with_jewel_bundles(
     }
     let is_gemling: bool = sebbuild.poe_types.norm_key(state.ascendancy).contains("gemling")
     let empty_str: [str; 0] = []
+    // Each weapon set has its own default attack with its own sockets. Links
+    // on an attack used from both sets need a second copy of every gem, and
+    // PoB2 (CalcPerform.lua:4007) counts a Lineage support over both.
+    for sk in state.skills.view_of() {
+        if !sk.enabled || sebbuild.poe_types.support_group_copies(sk) < 2i32 { continue }
+        for h in host_specs.clone().view_of() { if h.name == sk.name { host_specs.push(h.clone()); break } }
+    }
     for e in sebbuild.poe_validators.validate_gem_and_support_legality(host_specs.view_of(), is_gemling, empty_str, max_supports, 1i32) {
         errors.push(e.clone())
     }
