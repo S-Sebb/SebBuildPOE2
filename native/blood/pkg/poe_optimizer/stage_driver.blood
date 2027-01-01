@@ -15050,6 +15050,7 @@ priv fn optimize_stage_from_seed(
     if pool.compare_mapping {
         total_evals += refit_measured_mapping(world, spec, stage, out_st, short, opts.threads, mut pool)
     }
+    total_evals += challenge_early_chaos(world, spec, stage, mut pool)
     let checks = if post_p7_mutated || zm_post_chg || post_changed { FinalChecks {} } else { FinalChecks {
         passive_audit_ok, support_audit_ok, support_2swap_audit_ok, discrete_audit_ok, discrete_settled,
         improving_passives, improving_supports, improving_discrete,

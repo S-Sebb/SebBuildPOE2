@@ -801,3 +801,66 @@ priv fn recover_defensive_frontier(
     }
     evals
 }
+
+// Early rare policy excludes chaos rolls. Challenge the measured transition
+// with priced ring and socket alternatives, retaining the original bar,
+// equipment and all observed damage references for normal arbitration.
+priv fn challenge_early_chaos(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+) -> u64 {
+    if stage.tier != .Early || pool.keys.is_empty() { return 0u64 }
+    let .Some(prev) = pool.prev else { return 0u64 }
+    let (leader, rank) = measured_rank(world, spec, stage, pool)
+    if rank < 2i32 || leader >= pool.keys.len() { return 0u64 }
+    let st = pool.states[leader].clone()
+    let chaos = min_net_chaos_res_pct(pool.measured[leader])
+    if is_ci_active(st) || chaos >= min_net_chaos_res_pct(prev.sim) { return 0u64 }
+    let evals = 0u64
+    let roots: Vec<sebbuild.poe_types.BuildState> = [st.clone()]
+    let best = -1e30
+    for item in st.items.view_of() {
+        if item.slot != .Ring1 && item.slot != .Ring2 { continue }
+        let menu = Vec.new<sebbuild.poe_types.LiteralItem>()
+        gear_add_uniques_and_runes(world, spec, stage, st, item.slot, world.uniques.entries.len().to_i32(), mut menu)
+        for ring in menu {
+            if item_chaos_res_val(ring) <= item_chaos_res_val(item) { continue }
+            let t = sebbuild.poe_opt_repairs.with_item_replaced(st, item.slot, ring)
+            if !stage_budget_ok(world.economy, t, stage) { continue }
+            evals += 1u64
+            let .Some((r, _)) = charge_layout_trial(world, spec, stage, t, mut pool) else { continue }
+            if r.objective <= best || min_net_chaos_res_pct(r) <= chaos
+                || !stage_gates_met(t, r, stage) || r.fun_criteria_met < pool.measured[leader].fun_criteria_met { continue }
+            best = r.objective
+            roots = [st.clone(), t]
+        }
+    }
+    // A ring implicit can trade an elemental cap for chaos resistance.
+    // Repair the strongest such bar once before competing for a socket.
+    if roots.len() > 1u64 {
+        let r = eval_state(world, spec, stage, roots[1])
+        let (fit, _, changed, n) = run_ele_res_deficit_repair_pass(world, spec, stage, 75.0, [], roots[1], r)
+        evals += n + 1u64
+        if changed && stage_budget_ok(world.economy, fit, stage) {
+            let _ = charge_layout_trial(world, spec, stage, fit, mut pool)
+            roots[1] = fit
+            evals += 1u64
+        }
+    }
+    for root in roots.view_of() {
+        for item in root.items.view_of() {
+            if item.slot != .Helmet && item.slot != .Body && item.slot != .Gloves && item.slot != .Boots
+                && item.slot != .Offhand1 && item.slot != .Offhand2 { continue }
+            let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
+            priced_socket_alternatives(world, stage, root, item, mut choices)
+            for it in choices {
+                if item_chaos_res_val(it) <= item_chaos_res_val(item) { continue }
+                let t = sebbuild.poe_opt_repairs.with_item_replaced(root, item.slot, it)
+                if !stage_budget_ok(world.economy, t, stage) { continue }
+                let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+                evals += 1u64
+            }
+        }
+    }
+    evals
+}
