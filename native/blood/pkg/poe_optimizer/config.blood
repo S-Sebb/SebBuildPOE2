@@ -4293,14 +4293,18 @@ pub fn build_rare_attr_suffix_state_with_db(
     req_attrs: (i32, i32, i32),
 ) -> Option<sebbuild.poe_types.BuildState> {
     let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
-    sebbuild.poe_opt_travel_gems.allocate_generic_rare_attr_suffixes(
+    sebbuild.poe_opt_travel_gems.allocate_rare_attr_suffixes(
         st,
         stage,
         req_attrs,
         cur_attrs,
         true,
         empty_pin,
-        { req => sebbuild.poe_opt_travel_gems.apply_attr_suffix_from_db(req, item_db) },
+        { req =>
+            if sebbuild.poe_gear_synth.item_is_modifiable(req.base_item) {
+                sebbuild.poe_opt_travel_gems.apply_attr_suffix_from_db(req, item_db)
+            } else { .None }
+        },
     )
 }
 

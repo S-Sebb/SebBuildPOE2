@@ -1828,11 +1828,11 @@ pub fn repair_stage_attributes(
         }
     }
 
-    // Step 2: Generic rare attribute suffix repair on Act 3..Mid (within 15..65 pt cap).
+    // Step 2: Enforce generic stage caps. Uncapped tiers only need suffixes for real deficits.
     let bud_opt = sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
-    let has_gen_bud = match bud_opt { .Some(b) => b > 0i32, .None => false }
+    let can_repair = match bud_opt { .Some(b) => b > 0i32, .None => cur_m.hard_deficit > 0i32 }
     let still_hard = cur_ev.has_attr_violation || !cur_ev.legal || cur_m.has_zero_margin
-    if still_hard && has_gen_bud {
+    if still_hard && can_repair {
         let targets: [(i32, i32, i32); 2] = [
             (
                 if cur_m.req_str > 0i32 { cur_m.req_str + buf } else { 0i32 },

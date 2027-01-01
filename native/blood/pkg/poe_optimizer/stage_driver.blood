@@ -3488,7 +3488,8 @@ fn run_final_repairs_phase(
         let attr_st = restore_asc_choices(cur_st, r_attr.state)
         let cand_res = eval_state(world, spec, stage, attr_st)
         evals = evals + 1u64
-        if !respec_exceeded_with_csr(prev_opt, stage, attr_st, bundle.csr) {
+        if !respec_exceeded_with_csr(prev_opt, stage, attr_st, bundle.csr)
+            && (!r_attr.rare_suffix_repaired || stage.is_campaign() || stage_budget_ok(world.economy, attr_st, stage)) {
             cur_st = attr_st
             cur_res = cand_res
             passes_changed = passes_changed + 1i32

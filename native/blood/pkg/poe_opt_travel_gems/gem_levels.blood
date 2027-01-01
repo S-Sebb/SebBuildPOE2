@@ -1492,13 +1492,25 @@ pub fn allocate_generic_rare_attr_suffixes(
     pinned_slots: [sebbuild.poe_types.ItemSlot],
     build_suffix_fn: RareAttrSuffixRequest -> Option<sebbuild.poe_types.LiteralItem>,
 ) -> Option<sebbuild.poe_types.BuildState> {
-    let budget = match sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) {
-        .Some(b) => b,
-        .None => return .None,
-    }
-    if budget <= 0i32 {
+    if sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) is .None {
         return .None
     }
+    allocate_rare_attr_suffixes(state, stage, target_attrs, cur_attrs, allow_multi_slot, pinned_slots, build_suffix_fn)
+}
+
+/// Late and Chase have no aggregate point ceiling. Still enforce the
+/// requested deficit, actual mod tiers, item level and suffix space.
+pub fn allocate_rare_attr_suffixes(
+    state: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec,
+    target_attrs: (i32, i32, i32),
+    cur_attrs: (i32, i32, i32),
+    allow_multi_slot: bool,
+    pinned_slots: [sebbuild.poe_types.ItemSlot],
+    build_suffix_fn: RareAttrSuffixRequest -> Option<sebbuild.poe_types.LiteralItem>,
+) -> Option<sebbuild.poe_types.BuildState> {
+    let budget = sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier)
+    if budget == .Some(0i32) { return .None }
 
     let tgt_s = target_attrs.0
     let tgt_d = target_attrs.1
@@ -1556,7 +1568,10 @@ pub fn allocate_generic_rare_attr_suffixes(
 
             let cur_lines = collect_explicit_lines(cur_it)
             let (old_s, old_d, old_i, old_tot) = sebbuild.poe_items.count_rare_explicit_attr_points(cur_lines.view_of())
-            let slot_cap = gl_max_i32(0i32, budget - (used_total - old_tot))
+            let slot_cap = match budget {
+                .Some(limit) => gl_max_i32(0i32, limit - (used_total - old_tot)),
+                .None => old_tot + 3i32 * gl_max_i32(ds, gl_max_i32(dd, di)) + 10i32,
+            }
             if slot_cap <= 0i32 { continue }
 
             let existing_tags = Vec.new<str>()
@@ -1628,7 +1643,7 @@ pub fn allocate_generic_rare_attr_suffixes(
                     }
                     let cand_lines = collect_explicit_lines(cand_it)
                     let (ns, nd, ni, ntot) = sebbuild.poe_items.count_rare_explicit_attr_points(cand_lines.view_of())
-                    if (used_total - old_tot + ntot) > budget {
+                    if budget is .Some(limit) && used_total - old_tot + ntot > limit {
                         continue
                     }
                     let gs = ns - old_s
@@ -1674,7 +1689,7 @@ pub fn allocate_generic_rare_attr_suffixes(
     if !changed {
         return .None
     }
-    if stage_used_rare_attr_points(items.view_of()) > budget {
+    if budget is .Some(limit) && stage_used_rare_attr_points(items.view_of()) > limit {
         return .None
     }
     .Some(clone_state_with_items(state, items))

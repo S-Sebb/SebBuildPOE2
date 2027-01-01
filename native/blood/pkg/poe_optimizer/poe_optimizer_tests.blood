@@ -942,6 +942,40 @@ test "W14B-04: is_provably_local_optimum requires all four full audits and non-f
     assert !compute_is_provably_local_optimum(true, false, true, true, false)
 }
 
+test "Late and Chase repair real multi-slot attribute deficits beyond the Mid cap" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        for (slot, name) in [(sebbuild.poe_types.ItemSlot.Amulet, "Pearlescent Amulet"),
+            (.Gloves, "Secured Wraps"), (.Ring2, "Prismatic Ring")] {
+            let raw = sebbuild.poe_types.LiteralItem {
+                slot: slot, rarity: .Rare, name: name.clone(), base_name: name.clone(), ilvl: 82i32,
+            }
+            let it = sebbuild.poe_items.finalize_item(world.items, mut raw, 0i32, false)?
+            it.ilvl = 82i32
+            st.items.push(it)
+        }
+        for idx in [7u64, 8u64, 9u64] {
+            let stage = spec.stages[idx]
+            let repaired = build_rare_attr_suffix_state_with_db(
+                world.items, stage, st, (77i32, 64i32, 51i32), (116i32, 103i32, 86i32),
+            ).get()?
+            let pts = sebbuild.poe_opt_travel_gems.stage_used_rare_attr_points(repaired.items.view_of())
+            if idx == 7u64 { assert pts <= 65i32 }
+            else { assert pts > 65i32 }
+            for item in repaired.items {
+                for aff in item.affixes {
+                    assert aff.level <= item.ilvl && aff.level <= stage.ilvl_cap
+                }
+            }
+        }
+        for i in 0u64..st.items.len() { st.items[i].corrupted = true }
+        assert build_rare_attr_suffix_state_with_db(world.items, spec.stages[8u64], st,
+            (77i32, 64i32, 51i32), (116i32, 103i32, 86i32)) is .None
+    }
+}
+
 test "gear search keeps balanced unique and rare ring options for joint rarity repair" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
