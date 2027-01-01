@@ -708,6 +708,14 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
+    // poe2db.tw/us/Rathpith_Globe, 1.0.0 history. These scale with
+    // resources, including legacy Mana variants. They cannot grant flat
+    // spell crit or increase the resource used to scale them.
+    if (s.ends_with(" per 100 maximum life") || s.ends_with(" per 100 maximum mana"))
+        && (s.starts_with("non-channelling ") || s.contains("increased damage over time") || s.contains("increased decay inflicted")) {
+        return ops
+    }
+
     // uniques_1.0.json:2377,3103,13993-14011,17765-17766,19941-19942.
     // Parse an ally-only clause before generic player patterns. In particular,
     // "per 100 of your maximum Life" describes scaling, not a player Life roll.
