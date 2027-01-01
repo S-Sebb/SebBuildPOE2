@@ -553,10 +553,10 @@ priv fn advance_idle_step(
     add_banner_uptime(mut st, t, t_next)
     if t < st.util.fmark_buff_until { st.fmark_active_s = st.fmark_active_s + idle_dt }
     if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
-        let idle_q_post = session.query(t_next)
+        let (idle_post_life, _) = session.current_pools()
         let l_max_idle: f64 = std.f64.max(1.0, cfg.session_cfg.life_cfg.pool_max)
         let idle_life_def: f64 = std.f64.max(0.0, l_max_idle - idle_q_pre.life_cur)
-        step_soul_tether_es(mut st, cfg, t, idle_dt, 0.0, idle_life_def, idle_q_post.life_cur >= l_max_idle - 1e-9)
+        step_soul_tether_es(mut st, cfg, t, idle_dt, 0.0, idle_life_def, idle_post_life >= l_max_idle - 1e-9)
     } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
         st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
     }
@@ -663,11 +663,11 @@ pub fn simulate_timeline_with_ctx<C>(
             prune_sa_crit_weakness(mut st, t)
         }
         // Refresh active-leech query before Into the Breach & hit_fn so `hit_fn` sees live state.
-        let q_step_start = session.query(t)
+        let (start_life, start_mana) = session.current_pools()
         // Keywords.txt:425-426. Check life before paying for this attack.
-        st.life_before_use = q_step_start.life_cur
-        st.self_low_life = cfg.max_life > 0.0 && q_step_start.life_cur <= cfg.max_life * 0.35
-        refresh_is_leeching_active(mut st, cfg, q_step_start.life_cur, q_step_start.mana_cur, t)
+        st.life_before_use = start_life
+        st.self_low_life = cfg.max_life > 0.0 && start_life <= cfg.max_life * 0.35
+        refresh_is_leeching_active(mut st, cfg, start_life, start_mana, t)
         // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
         accrue_itb_flames_at(cfg, mut st, t)
@@ -1012,7 +1012,7 @@ pub fn simulate_timeline_with_ctx<C>(
             hit.attack_time_s
         }
         let base_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
-            hit.rage_on_hit + (if cfg.primary_medved && !hit.medved_blocked && q_step_start.life_cur > hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
+            hit.rage_on_hit + (if cfg.primary_medved && !hit.medved_blocked && start_life > hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
         } else { 0.0 }
         // A bleed inflicted by this hit cannot qualify the hit itself.
         let conditional_gain = if is_melee && is_attack && !no_damage && h_tot > 0.0 { hit.rage_on_bleeding_hit } else { 0.0 }

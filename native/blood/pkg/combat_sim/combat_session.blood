@@ -840,6 +840,12 @@ pub fn CombatSession.active_poison_stacks(s: CombatSession, t: f64, limit: i32) 
     expected_topk_dot_dps(mut active, std.num.clamp(s.poison_max_stacks, 1i32, limit).to_u64())
 }
 
+// These are the same ledger values returned by query(). Reading them does
+// not advance either ledger and does not need ailment sorting or DoT scans.
+pub fn CombatSession.current_pools(s: CombatSession) -> (f64, f64) {
+    (s.life.cur, s.mana.cur)
+}
+
 pub fn CombatSession.query(s: CombatSession, t: f64) -> CombatQueryC {
     let aq = query_ail_state(s.ail, t)
     make_combat_query(s, move aq, t, s.ail.freeze_count)

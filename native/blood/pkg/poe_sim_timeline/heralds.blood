@@ -768,8 +768,8 @@ pub fn step_herald_effects_session(
     let tot_bl_leech_pct: f64 = bota_pct + conv_pct
     if !cfg.chaos_inoculation && is_hit_kill && tot_bl_leech_pct > 0.0 && st.mob_bl > 0.0 {
         let bl_lp: f64 = std.f64.clamp(tot_bl_leech_pct / 100.0, 0.0, 1.0)
-        let bl_q = session.query(t_led)
-        record_life_leech_instance(mut st, cfg, bl_q.life_cur, t_led, false)
+        let (leech_life, _) = session.current_pools()
+        record_life_leech_instance(mut st, cfg, leech_life, t_led, false)
         session.ledger_hit(2i32, t_led, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
     }
 

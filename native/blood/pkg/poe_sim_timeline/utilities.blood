@@ -982,8 +982,8 @@ priv fn finish_utility_cast_session_ex(
 ) -> bool {
     let t0: f64 = st.t
     let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - t0))
-    let q_pre = session.query(t0)
     if st.util.weakness_rem > 0.0 {
+        let q_pre = session.query(t0)
         let prev_bl_dps: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_dps } else { 0.0 }
         let is_bleeding: bool = st.mob_bl > 0.0 || prev_bl_dps > 0.0
         grow_weakness_if_bleeding(mut st, cfg, is_bleeding, step)
@@ -997,7 +997,7 @@ priv fn finish_utility_cast_session_ex(
     session.spend(t0, mc, lc, waive_mana)
     // Atziris_Impatience.txt:46-48. The loss follows successful use.
     apply_atziri_loss(mut st, cfg, mut session, atziri_loss_pct)
-    let after_cost = session.query(t0)
+    let (after_cost_life, after_cost_mana) = session.current_pools()
     if u_red_n > 0i32 && u_red_amt > 0.0 {
         for _ in 0i32..u_red_n {
             session.admit_non_hit_life_leech(t0, u_red_amt, false)
@@ -1008,7 +1008,7 @@ priv fn finish_utility_cast_session_ex(
             session.admit_non_hit_mana_leech(t0, u_blue_amt, false)
         }
     }
-    record_flame_leech_tracker(mut st, cfg, after_cost.life_cur, after_cost.mana_cur, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
+    record_flame_leech_tracker(mut st, cfg, after_cost_life, after_cost_mana, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
     // Zerphi's Infamy gains 5% of actual Life spent on OTHER skills (including Blood Magic converted costs).
     let actual_life_spent: f64 = if cfg.blood_magic { lc + mc } else { lc }
     credit_zerphi_spend(mut st, cfg, actual_life_spent, spender)
@@ -1768,7 +1768,7 @@ pub fn step_utility_casts_session(
             if sk_do_ll || sk_do_ml {
                 let t0_sk: f64 = st.t
                 let step_sk: f64 = std.f64.min(sk_dt, std.f64.max(0.0, cfg.dur_s - t0_sk))
-                let q_sk_pre = session.query(t0_sk)
+                let (sk_pre_life, sk_pre_mana) = session.current_pools()
                 accrue_itb_flames_at(cfg, mut st, t0_sk)
                 let (sk_rn, sk_ramt, sk_bn, sk_bamt) = drain_matured_rb_flames(cfg, mut st)
                 let sk_sus = sebbuild.combat_sim.CombatSustainStepInC {
@@ -1799,8 +1799,8 @@ pub fn step_utility_casts_session(
                     non_hit_mana_leech_count: sk_bn,
                 }
                 let _ = session.step_sustain(sk_sus)
-                let sk_l_cur: f64 = std.f64.max(0.0, q_sk_pre.life_cur - eff_sk_life)
-                let sk_m_cur: f64 = std.f64.max(0.0, q_sk_pre.mana_cur - eff_sk_mana)
+                let sk_l_cur: f64 = std.f64.max(0.0, sk_pre_life - eff_sk_life)
+                let sk_m_cur: f64 = std.f64.max(0.0, sk_pre_mana - eff_sk_mana)
                 if sk_do_ll {
                     record_life_leech_instance(mut st, cfg, sk_l_cur, t0_sk, st.util.skewer_life_leech_persist_at_full_life)
                 }
