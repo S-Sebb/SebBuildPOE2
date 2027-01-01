@@ -261,6 +261,7 @@ priv fn build_report(
         steps_run: st.steps_run,
         plague_eligible_poisons: st.plague_eligible_poisons,
         primary_hits: st.primary_hits,
+        eviscerate_sustained: st.eviscerate_sustained,
         packs_killed: st.packs_killed,
         total_dps: bp_mult * (st.total_direct_dmg + tot_dot + tot_herald) / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
@@ -908,6 +909,9 @@ pub fn simulate_timeline_with_ctx<C>(
         let charge_strike_dmg_mult: f64 = 1.0
         let seq_strikes: i32 = if hit.seq_strikes > 0i32 { hit.seq_strikes } else { 1i32 }
         if cfg.eviscerate_charge_strikes && st.frenzy >= 1i32 {
+            // A retained charge is not evidence of an external refill.
+            if st.eviscerate_refilled { st.eviscerate_sustained = true }
+            st.eviscerate_spent = true
             consumed_fc = st.frenzy
             let q_pos: f64 = std.f64.max(0.0, cfg.eviscerate_quality)
             let strikes_per_fc: i32 = if cfg.gemling_alt_quality {

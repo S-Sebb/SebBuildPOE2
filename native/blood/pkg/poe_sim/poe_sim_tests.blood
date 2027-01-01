@@ -7860,3 +7860,43 @@ test "untriggered charm leaves other equipped conditional overrides intact" {
         assert applied
     }
 }
+
+test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ma = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let spec = make_build_spec(ma)
+        let stage = ma.stage_specs[9u64].clone()
+        stage.allowed_clear_skills = ["Eviscerate"]
+        stage.allowed_boss_skills = ["Eviscerate"]
+        let st = ma.results.stages[9u64].state.clone()
+        st.primary_clear_skill = "Eviscerate"
+        st.primary_boss_skill = "Eviscerate"
+        st.skills = []
+        for skill in ma.results.stages[9u64].state.skills.view_of() {
+            if skill.name == "Worldcutter" { continue }
+            let eq = skill.clone()
+            if eq.name == "Eviscerate" {
+                eq.weapon_sets_mask = 3u8
+                eq.role = "both"
+                eq.supports = ["Heightened Charges", "Brutality II", "Mana Leech", "Close Combat II", "Heft"]
+            }
+            st.skills.push(eq)
+        }
+        let js = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        let replay = sebbuild.poe_opt_io.parse_build_state_json(std.json.Cursor.new(std.bytes.of_str(js).view_of()), st.build_id, st.class_name, st.char_lv)?
+        assert replay.primary_clear_skill == "Eviscerate" && replay.primary_boss_skill == "Eviscerate"
+        let sim = evaluate_build_state(world, spec, stage, replay)
+        enforce_final_skill_roles(stage, replay, mut sim)
+        for e in sim.legality_errors.view_of() { std.sys.Stdio.eprintln("Eviscerate: ${e}") }
+        assert sim.legal && sim.boss_timeline.eviscerate_sustained
+        assert sim.boss_timeline.hits_per_s > 0.0 && sim.clear_timeline.hits_per_s > 0.0
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == "Engage" { st.skills[i].supports = ["Ferocity"] }
+        }
+        let blocked = evaluate_build_state(world, spec, stage, st)
+        assert !blocked.legal && blocked.boss_dps > 0.0 && blocked.boss_timeline.hits_per_s == 0.0
+        assert has_err_substr(blocked.legality_errors.view_of(), "sustained Frenzy")
+        assert has_err_substr(blocked.legality_errors.view_of(), "0 primary hits")
+    }
+}

@@ -756,6 +756,12 @@ pub fn weighted_last_crit_t(st: TimelineState, t: f64) -> f64 {
 // Frenzy charges, Shades, Rising Tempest recent elemental skill timestamps
 // ---------------------------------------------------------------------------
 pub fn gain_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct: f64) -> i32 {
+    if st.util.frenzy_to_power { return st.frenzy }
+    gain_direct_frenzy(mut st, base_amt, max_fc, extra_pct)
+}
+
+// Engage can generate on a different weapon set with different keystones.
+priv fn gain_direct_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct: f64) -> i32 {
     if base_amt <= 0i32 || max_fc <= 0i32 {
         return st.frenzy
     }
@@ -772,6 +778,7 @@ pub fn gain_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct:
     // Keywords.txt:1714: gaining a charge refreshes the whole stack.
     st.frenzy_until = st.t + st.frenzy_duration_s
     let next_fc: i32 = st.frenzy + total_amt
+    if st.eviscerate_spent && st.frenzy < max_fc { st.eviscerate_refilled = true }
     st.frenzy = if next_fc > max_fc { max_fc } else { next_fc }
     st.frenzy
 }
@@ -1103,7 +1110,7 @@ pub fn step_utility_casts_session(
 
     // 1. WS3 Dual Greentusk Engage (opener + FC refill chronological replay).
     if st.util.has_engage_ws3 {
-        let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield
+        let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
         let eng_ready: bool = t >= st.util.next_engage_t - 1e-9
         let need_opener: bool = (!st.util.ws3_engage_done) && eng_ready
@@ -1156,13 +1163,17 @@ pub fn step_utility_casts_session(
             }
             st.activated_mask = st.activated_mask | ACT_ENGAGE
             st.util.ws3_engage_done = true
-            if can_apply_parry {
+            // Greentusk.txt:54-56 and Engage.txt:49-60 require a hit.
+            // Accumulate expected successful off-hand hits across attempts.
+            st.util.engage_hit_acc = st.util.engage_hit_acc + std.f64.clamp(st.util.engage_hit_chance, 0.0, 1.0)
+            if can_apply_parry && st.util.engage_hit_acc >= 1.0 - 1e-9 {
+                st.util.engage_hit_acc = st.util.engage_hit_acc - 1.0
                 st.util.ws3_engage_parried = true
                 st.util.parried_until = t + 2.0 + st.util.parried_extra_s
-                if st.util.engage_keeps_parried {
+                if can_gen_fc {
                     let eng_lv: i32 = st.util.engage_eff_gem_lv
                     let eng_fc: i32 = if eng_lv >= 16i32 { 3i32 } else if eng_lv >= 8i32 { 2i32 } else { 1i32 }
-                    let _ = gain_frenzy(mut st, eng_fc, cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
+                    let _ = gain_direct_frenzy(mut st, eng_fc, cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
                 }
             }
             let eng_dt: f64 = if need_opener {

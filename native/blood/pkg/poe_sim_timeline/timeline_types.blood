@@ -409,6 +409,9 @@ pub struct UtilitySkillState {
     pub has_engage_ws3: bool,
     pub engage_parry_capable: bool,
     pub engage_keeps_parried: bool,
+    pub engage_blocks_frenzy: bool = false,
+    pub engage_hit_acc: f64 = 0.0,
+    pub frenzy_to_power: bool = false,
     pub engage_dual_wield: bool,
     pub engage_eff_gem_lv: i32,
     pub engage_hit_dmg: f64,
@@ -1442,6 +1445,9 @@ pub struct TimelineConfig {
 }
 
 pub struct TimelineState {
+    pub eviscerate_spent: bool = false,
+    pub eviscerate_refilled: bool = false,
+    pub eviscerate_sustained: bool = false,
     pub self_low_life: bool = false,
     pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
@@ -1796,6 +1802,7 @@ pub struct TriggerStepFlags {
 }
 
 pub struct TimelineReport {
+    pub eviscerate_sustained: bool = false,
     pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
     pub scenario: ScenarioKind,

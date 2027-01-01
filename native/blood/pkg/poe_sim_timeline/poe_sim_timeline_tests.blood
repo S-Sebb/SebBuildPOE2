@@ -7198,3 +7198,31 @@ test "Herald of Plague counts only active poison at death and never damages an u
     step_herald_effects_session(mut st, cfg, mut s, 600.0, 600.0, 0.0, 0.25, 1i32, 0.0, flags)
     assert st.plague_eligible_poisons == 1.5
 }
+
+priv fn critical_eviscerate(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let hit = hit_eviscerate(st, t, amb)
+    hit.crit_chance = 1.0
+    hit
+}
+
+test "Eviscerate boss sustain needs a landed external refill after spending the opener" {
+    let cfg = make_eviscerate_cfg(.Boss, 8.0)
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.engage_hit_dmg = 100.0
+    cfg.init_utilities.has_smark = true
+    cfg.init_utilities.smark_target_until = 10.0
+    cfg.init_utilities.next_smark_t = 10.0
+    // A mark consumed during the nine strikes cannot refill Eviscerate.
+    let once = simulate_timeline(cfg, critical_eviscerate)
+    assert once.primary_hits == 9.0 && !once.eviscerate_sustained
+    cfg.init_utilities.engage_cd_s = 0.0
+    let repeated = simulate_timeline(cfg, critical_eviscerate)
+    assert repeated.primary_hits > 9.0 && repeated.eviscerate_sustained
+    cfg.init_utilities.engage_hit_chance = 0.0
+    let miss = simulate_timeline(cfg, critical_eviscerate)
+    assert miss.primary_hits == 0.0 && !miss.eviscerate_sustained
+    cfg.init_utilities.engage_hit_chance = 1.0
+    cfg.init_utilities.engage_blocks_frenzy = true
+    let blocked = simulate_timeline(cfg, critical_eviscerate)
+    assert blocked.total_dps > 0.0 && blocked.primary_hits == 0.0 && !blocked.eviscerate_sustained
+}

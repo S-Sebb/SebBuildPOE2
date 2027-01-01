@@ -1989,6 +1989,7 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
 }
 
 pub struct SupportFoldMeta {
+    pub gem_quality_bonus: i32 = 0i32,
     pub skill_ele_mask: u8 = 0u8,
     pub embitter: bool = false,
     pub attack_procs: sebbuild.poe_sim_hit.AttackProcs = sebbuild.poe_sim_hit.AttackProcs {},
@@ -2338,6 +2339,7 @@ priv fn resolve_skill_and_supports_with_proj(
                 }
                 if sup_id.to_u64() < world.gems.support_mech.len() {
                     let mp = world.gems.support_mech[sup_id.to_u64()]
+                    meta.gem_quality_bonus = meta.gem_quality_bonus + mp.gem_quality_bonus
                     if mp.embitter && has_skill_type_tag(world, spec, "Hit") && !has_skill_type_tag(world, spec, "DegenOnlySpellDamage") {
                         meta.embitter = true
                     }
@@ -4195,6 +4197,7 @@ pub struct TimelineRunFlags {
     pub has_engage_ws3: bool = false,
     pub engage_parry_capable: bool = false,
     pub engage_keeps_parried: bool = false,
+    pub engage_blocks_frenzy: bool = false,
     pub engage_dual_wield: bool = false,
     pub engage_eff_gem_lv: i32 = 1i32,
     pub engage_mana_cost: f64 = 0.0,
@@ -5176,6 +5179,12 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_swaps_weapon = is_ws3_engage_swap && ws != 3u8
             rf.engage_parry_capable = oh_greentusk
             rf.engage_keeps_parried = mh_greentusk
+            // Engage.txt:688 (Ferocity), Keywords.txt:2568-2580 (Resonance).
+            let eng_ws = if is_ws3_engage_swap { 3u8 } else { ws }
+            rf.engage_blocks_frenzy = use_supports.frenzy_more_speed > 0.0 || has_allocated_node_for_ws(state, eng_ws, 25520i32)
+                || (for jewel in state.jewels.view_of() {
+                    if jewel.kind == .FleshCrucible && jewel.keystone_name == "Resonance" { break true }
+                } else { false })
             rf.engage_dual_wield = mh_present && oh_present
             rf.engage_eff_gem_lv = eff_lv
             rf.engage_mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 10.0, 69.0)
@@ -5835,6 +5844,8 @@ priv fn build_utility_state(
     skill_dur_mult: f64,
 ) -> sebbuild.poe_sim_timeline.UtilitySkillState {
     let u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
+    u.frenzy_to_power = rf.power_to_endurance
+    u.engage_blocks_frenzy = rf.engage_blocks_frenzy
     let has_any: bool = rf.has_fmark || rf.has_amark || rf.has_smark || rf.has_war_banner
         || rf.has_defiance_banner || rf.has_dread_banner || rf.has_cfrenzy
         || rf.has_charge_reg || rf.has_archon || rf.has_shroud || rf.has_engage_ws3
@@ -7460,7 +7471,7 @@ priv fn run_template_timeline_impl(
             | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_TUL) { sebbuild.poe_sim_timeline.ELE_BIT_COLD } else { 0u8 })
             | (if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_XOPH) { sebbuild.poe_sim_timeline.ELE_BIT_FIRE } else { 0u8 }),
         eviscerate_charge_strikes: sk_low == "eviscerate",
-        eviscerate_quality: if sk_low == "eviscerate" { std.f64.max(0.0, eq_skill.quality.to_f64()) } else { 0.0 },
+        eviscerate_quality: if sk_low == "eviscerate" { std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64()) } else { 0.0 },
         is_sequential_chain: is_seq_chain,
         moves_while_using: moves_while_using,
         primary_cooldown_s: tpl.cooldown_s,
@@ -7578,6 +7589,7 @@ priv fn run_template_timeline_impl(
         0.0,
     )
     // Audit A #10: Preserve sustain legality flags from the timeline driver!
+    rep.eviscerate_sustained = trep.eviscerate_sustained
     rep.plague = rflags.plague.clone()
     rep.plague.expected_eligible_poisons = trep.plague_eligible_poisons
     rep.life_ok = trep.life_ok
@@ -10698,26 +10710,6 @@ priv fn count_free_weapon_masteries_in_ids(world: WorldContext, ids: [i32], has_
     if found > 1i32 { 1i32 } else { found }
 }
 
-priv fn ws_has_frenzy_generator(state: sebbuild.poe_types.BuildState, ws: u8) -> bool {
-    let ws_bit: u8 = 1u8 << (ws - 1u8)
-    let has_mm: bool = for an in state.asc_nodes.view_of() {
-        if an == 50042i32 { break true }
-    } else {
-        false
-    }
-    for sk in state.skills.view_of() {
-        let sn = sebbuild.poe_types.norm_key(sk.name)
-        let ws3_eng: bool = sk.enabled && sn == "engage" && has_mm && (sk.weapon_sets_mask & 4u8) != 0u8
-        if !sk.enabled || ((sk.weapon_sets_mask & ws_bit) == 0u8 && !ws3_eng) {
-            continue
-        }
-        if sn == "rending dash" || sn == "combat frenzy" || sn == "sniper's mark" || sn == "engage" {
-            return true
-        }
-    }
-    false
-}
-
 priv fn verify_asc_grants_skill(
     world: WorldContext,
     asc_nodes: [i32],
@@ -11602,13 +11594,18 @@ priv fn collect_legality_errors_full_with_root(
     // triggered-only skills (e.g. Seething Metal) as primary boss/clear direct attack.
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
         .Some(eq_b_chk) => {
+            // Eviscerate.txt:49-63,253-257. Utility DPS and retained charges
+            // cannot establish repeatability on a single boss without kills.
+            if sebbuild.poe_types.norm_key(eq_b_chk.name) == "eviscerate" && (!boss_tl.eviscerate_sustained || boss_tl.hits_per_s <= 0.0) {
+                errors.push("Boss primary skill Eviscerate requires sustained Frenzy Charge generation between uses")
+            }
             if is_ineligible_primary_skill(world, eq_b_chk) {
                 errors.push("Primary skill ${eq_b_chk.name} cannot be used as a repeatable direct attack")
             }
         },
         .None => {},
     }
-    // Charge-dependent clear primary check: flag Eviscerate clear with 0 DPS and no Frenzy generator.
+    // Count actual primary hits even when another skill contributes DPS.
     match find_primary_skill(state, "clear", state.primary_clear_skill) {
         .Some(eq_c) => {
             if is_ineligible_primary_skill(world, eq_c) {
@@ -11616,8 +11613,8 @@ priv fn collect_legality_errors_full_with_root(
             }
             if sebbuild.poe_types.norm_key(eq_c.name) == "eviscerate" {
                 let c_ws = active_ws_for_skill(eq_c, 1u8)
-                if clear_tl.dps <= 0.0 && !ws_has_frenzy_generator(state, c_ws) {
-                    errors.push("Clear primary skill Eviscerate has no Frenzy Charge generator on WS${c_ws} (0 clear DPS)")
+                if clear_tl.hits_per_s <= 0.0 {
+                    errors.push("Clear primary skill Eviscerate has no Frenzy Charge generator on WS${c_ws} (0 primary hits)")
                 }
             }
         },

@@ -492,6 +492,7 @@ pub struct PlagueSpread {
 
 @derive(Eq)
 pub struct TimelineReport {
+    pub eviscerate_sustained: bool = false,
     pub plague: PlagueSpread = PlagueSpread {},
     pub dps: f64,
     pub avg_hit: f64,
