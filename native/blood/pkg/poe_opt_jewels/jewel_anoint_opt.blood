@@ -1845,6 +1845,125 @@ priv fn unique_line_grants_numeric_charge(ulow: str, suffix: str) -> bool {
     false
 }
 
+priv fn slice_ascii_str(s: str, start: u64, end: u64) -> str {
+    let n = s.len()
+    let hi = if end < n { end } else { n }
+    if start >= hi {
+        return ""
+    }
+    let out = std.bytes.Bytes.with_capacity(hi - start)
+    let i = start
+    while i < hi {
+        out.push_byte(s.byte(i))
+        i = i + 1u64
+    }
+    out.to_str() ?? ""
+}
+
+priv fn parse_augment_name_and_slot(aug_raw: str) -> (str, str) {
+    let norm = sebbuild.poe_types.norm_key(aug_raw)
+    let n = norm.len()
+    if n >= 3u64 && norm.byte(n - 1u64) == 41u8 {
+        let lp = n - 1u64
+        while lp > 0u64 {
+            let idx = lp - 1u64
+            if norm.byte(idx) == 40u8 {
+                let base = slice_ascii_str(norm, 0u64, idx).trim()
+                let suffix = slice_ascii_str(norm, idx + 1u64, n - 1u64).trim()
+                return (base, suffix)
+            }
+            lp = idx
+        }
+    }
+    (norm, "")
+}
+
+priv fn line_grants_charge_kind(raw_line: str, kind: str) -> bool {
+    let ulow = sebbuild.poe_tree_data.to_lower_ascii(raw_line)
+    let article = if kind == "endurance" { "an" } else { "a" }
+    if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "if you would gain")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "additional ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "consumed ${article} ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "spent ${article} ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "maximum ${kind}")
+        || sebbuild.poe_tree_data.contains_sub(ulow, "per ${kind} charge")
+    {
+        return false
+    }
+    let singular_phrase = "${article} ${kind} charge"
+    let plural_phrase = "${kind} charges"
+    let verbs: [str; 4] = ["grant ", "grants ", "gain ", "gains "]
+    for v in verbs {
+        let cand_s = "${v}${singular_phrase}"
+        let cand_p = "${v}${plural_phrase}"
+        let pos: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(ulow, cand_s, pos) is .Some(idx) {
+            if idx == 0u64 || ulow.byte(idx - 1u64) < 97u8 || ulow.byte(idx - 1u64) > 122u8 {
+                return true
+            }
+            pos = idx + 1u64
+        }
+        let pos_p: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(ulow, cand_p, pos_p) is .Some(idx) {
+            if idx == 0u64 || ulow.byte(idx - 1u64) < 97u8 || ulow.byte(idx - 1u64) > 122u8 {
+                return true
+            }
+            pos_p = idx + 1u64
+        }
+    }
+    unique_line_grants_numeric_charge(ulow, " ${kind} charge")
+}
+
+priv fn augment_grants_charge_kind(
+    aug_raw: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    kind: str,
+) -> bool {
+    if line_grants_charge_kind(aug_raw, kind) {
+        return true
+    }
+    let parsed = parse_augment_name_and_slot(aug_raw)
+    let base_name = parsed.0
+    let slot_suffix = parsed.1
+    // Exhaustive Priority-1 scan of all 318 augments in data/poe2db_1.0/augments_1.0.json:
+    // the only augment that directly grants Endurance, Frenzy, or Power Charges is
+    // "Emergent Protection" (lines 9450-9464) socketed in a helmet:
+    //   "Gain 1 Endurance Charge on reaching Low Life, only once every 2 seconds"
+    // Its gloves (Banners regen) and boots (Guard after Sprinting) variants do not grant charges.
+    // All other charge-related augments (Soul Cores of Assault/Endurance/Power, Idols of
+    // Oak/Alira/Kraityn/Eramir, Ancient Rune of Prowess, Saqawal's Rune of the Sky, Legacies of
+    // Kingsguard/Adonia's Ego) are conditional on-gain, ally-share, duration, max, or consumed mods.
+    if kind == "endurance" && base_name == "emergent protection" && slot == .Helmet {
+        return slot_suffix == "" || slot_suffix == "helmet" || slot_suffix == "helmets"
+    }
+    false
+}
+
+priv fn item_grants_charge_kind(it: sebbuild.poe_types.LiteralItem, kind: str) -> bool {
+    for ul in it.unique_lines {
+        if line_grants_charge_kind(ul, kind) {
+            return true
+        }
+    }
+    for imp in it.implicit_lines_override {
+        if line_grants_charge_kind(imp, kind) {
+            return true
+        }
+    }
+    for cimp in it.corrupted_implicit_lines {
+        if line_grants_charge_kind(cimp, kind) {
+            return true
+        }
+    }
+    for aug in it.augments {
+        if augment_grants_charge_kind(aug, it.slot, kind) {
+            return true
+        }
+    }
+    false
+}
+
 priv fn state_has_raw_frenzy_charge_generator(
     state: sebbuild.poe_types.BuildState,
     alloc: std.Set<i32>,
@@ -1890,27 +2009,8 @@ priv fn state_has_raw_frenzy_charge_generator(
         }
     }
     for it in state.items {
-        for ul in it.unique_lines {
-            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
-            if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "if you would gain")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "additional frenzy")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "consumed a frenzy")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "spent a frenzy")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "maximum frenzy")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "per frenzy charge")
-            {
-                continue
-            }
-            if sebbuild.poe_tree_data.contains_sub(ulow, "grants a frenzy charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "grant a frenzy charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gain a frenzy charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gain frenzy charges")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gains a frenzy charge")
-                || unique_line_grants_numeric_charge(ulow, " frenzy charge")
-            {
-                return true
-            }
+        if item_grants_charge_kind(it, "frenzy") {
+            return true
         }
     }
     false
@@ -1942,27 +2042,19 @@ priv fn state_has_raw_endurance_charge_generator(
         }
     }
     for it in state.items {
-        for ul in it.unique_lines {
-            let ulow = sebbuild.poe_tree_data.to_lower_ascii(ul)
-            if sebbuild.poe_tree_data.contains_sub(ulow, "when you gain")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "if you would gain")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "additional endurance")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "consumed an endurance")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "spent an endurance")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "maximum endurance")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "per endurance charge")
-            {
-                continue
-            }
-            if sebbuild.poe_tree_data.contains_sub(ulow, "grants an endurance charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "grant an endurance charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gain an endurance charge")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gain endurance charges")
-                || sebbuild.poe_tree_data.contains_sub(ulow, "gains an endurance charge")
-                || unique_line_grants_numeric_charge(ulow, " endurance charge")
-            {
-                return true
-            }
+        if item_grants_charge_kind(it, "endurance") {
+            return true
+        }
+    }
+    false
+}
+
+priv fn state_has_raw_power_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    for it in state.items {
+        if item_grants_charge_kind(it, "power") {
+            return true
         }
     }
     false
@@ -1972,12 +2064,36 @@ priv fn state_has_frenzy_charge_generator(
     state: sebbuild.poe_types.BuildState,
     alloc: std.Set<i32>,
 ) -> bool {
-    // Under Resonance (25520), Frenzy gains become Power Charges and Endurance gains become
-    // Frenzy Charges.
+    // Under Resonance (25520, data/reference/tree-1.0.0.json):
+    //   Gain Power Charges instead of Frenzy Charges
+    //   Gain Frenzy Charges instead of Endurance Charges
+    //   Gain Endurance Charges instead of Power Charges
     if state_has_resonance(state, alloc) {
         state_has_raw_endurance_charge_generator(state, alloc)
     } else {
         state_has_raw_frenzy_charge_generator(state, alloc)
+    }
+}
+
+priv fn state_has_power_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    if state_has_resonance(state, alloc) {
+        state_has_raw_frenzy_charge_generator(state, alloc)
+    } else {
+        state_has_raw_power_charge_generator(state)
+    }
+}
+
+priv fn state_has_endurance_charge_generator(
+    state: sebbuild.poe_types.BuildState,
+    alloc: std.Set<i32>,
+) -> bool {
+    if state_has_resonance(state, alloc) {
+        state_has_raw_power_charge_generator(state)
+    } else {
+        state_has_raw_endurance_charge_generator(state, alloc)
     }
 }
 
@@ -2147,6 +2263,12 @@ priv fn is_dead_anoint_notable_for_loadout_with_payoff(
     // Frenzy Charge Duration 13341/18451/56841) unless the build also has a Frenzy payoff.
     if !(has_frenzy_gen && has_frenzy_payoff) && is_frenzy_charge_count_or_duration_notable(raw_id) {
         return true
+    }
+    // 40270 (Frenetic): "35% increased Damage if you've consumed a Frenzy Charge in the past
+    // 8 seconds" (tree-1.0.0.json:40270). Handled explicitly before the empty-stat check because
+    // poe_tree_data/stat_parser.blood does not yet emit STAT_FRENZY_DMG_8S for this clause.
+    if raw_id == 40270i32 {
+        return !(has_frenzy_gen && has_frenzy_payoff)
     }
     match raw_to_idx.lookup(raw_id) {
         .Some(idx) => {

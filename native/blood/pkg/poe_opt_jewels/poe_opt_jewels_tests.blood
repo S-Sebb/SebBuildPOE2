@@ -2545,3 +2545,227 @@ test "R25 Code 3 #3/#4: Ferocity blocks Frenzy gen and numeric gain N charge det
     let alloc_res_end0 = collect_all_alloc_with_disc_set(st_res_end0)
     assert !state_has_frenzy_charge_generator(st_res_end0, alloc_res_end0)
 } }
+
+test "R26 Code 3 #2: Resonance recognizes socketed Emergent Protection and charge augments" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // Priority-1 data/poe2db_1.0/augments_1.0.json:9450-9464 (Emergent Protection helmet slot):
+    //   "Gain 1 Endurance Charge on reaching Low Life, only once every 2 seconds"
+    // Priority-1 data/reference/tree-1.0.0.json:25520 (Resonance):
+    //   Endurance -> Frenzy, Frenzy -> Power, Power -> Endurance.
+    // 1. Resonance (25520) + helmet with Emergent Protection + Frenzy consumer -> Frenetic (40270) eligible.
+    let st_ep = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_ep.shared_nodes = [25520i32]
+    st_ep.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: ["Emergent Protection"],
+    })
+    st_ep.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Lightning Spear",
+        enabled: true,
+    })
+    let alloc_ep = collect_all_alloc_with_disc_set(st_ep)
+    assert state_has_frenzy_charge_generator(st_ep, alloc_ep)
+    assert !state_has_endurance_charge_generator(st_ep, alloc_ep)
+    assert !state_has_power_charge_generator(st_ep, alloc_ep)
+    let saw_frenetic_ep = false
+    for c in collect_anoint_candidates(st_ep, ctx) {
+        if c.raw_id == 40270i32 { saw_frenetic_ep = true }
+    }
+    assert saw_frenetic_ep
+
+    // 2. Slot-suffixed form "Emergent Protection (Helmet)" is equally recognized.
+    let st_ep_suf = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_ep_suf.shared_nodes = [25520i32]
+    st_ep_suf.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: ["Emergent Protection (Helmet)"],
+    })
+    st_ep_suf.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Lightning Spear",
+        enabled: true,
+    })
+    let alloc_ep_suf = collect_all_alloc_with_disc_set(st_ep_suf)
+    assert state_has_frenzy_charge_generator(st_ep_suf, alloc_ep_suf)
+    let saw_frenetic_ep_suf = false
+    for c in collect_anoint_candidates(st_ep_suf, ctx) {
+        if c.raw_id == 40270i32 { saw_frenetic_ep_suf = true }
+    }
+    assert saw_frenetic_ep_suf
+
+    // 3. Without Emergent Protection (and no other Endurance/Frenzy gen), Frenetic (40270) is excluded.
+    let st_no_ep = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_no_ep.shared_nodes = [25520i32]
+    st_no_ep.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: [],
+    })
+    st_no_ep.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Lightning Spear",
+        enabled: true,
+    })
+    let alloc_no_ep = collect_all_alloc_with_disc_set(st_no_ep)
+    assert !state_has_frenzy_charge_generator(st_no_ep, alloc_no_ep)
+    for c in collect_anoint_candidates(st_no_ep, ctx) {
+        assert c.raw_id != 40270i32
+    }
+
+    // 4. Emergent Protection in gloves/boots or mismatched suffix does NOT grant charges.
+    let st_ep_gloves = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_ep_gloves.shared_nodes = [25520i32]
+    st_ep_gloves.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Gloves,
+        rarity: .Rare,
+        name: "Test Gloves",
+        base_name: "Velvet Gloves",
+        augments: ["Emergent Protection"],
+    })
+    st_ep_gloves.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Lightning Spear",
+        enabled: true,
+    })
+    let alloc_ep_gloves = collect_all_alloc_with_disc_set(st_ep_gloves)
+    assert !state_has_frenzy_charge_generator(st_ep_gloves, alloc_ep_gloves)
+    for c in collect_anoint_candidates(st_ep_gloves, ctx) {
+        assert c.raw_id != 40270i32
+    }
+
+    let st_ep_bad_suf = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_ep_bad_suf.shared_nodes = [25520i32]
+    st_ep_bad_suf.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: ["Emergent Protection (Gloves)"],
+    })
+    let alloc_ep_bad_suf = collect_all_alloc_with_disc_set(st_ep_bad_suf)
+    assert !state_has_frenzy_charge_generator(st_ep_bad_suf, alloc_ep_bad_suf)
+
+    // 4b. Resonance + helmet Emergent Protection WITHOUT any Frenzy consumer -> Frenetic (40270) excluded.
+    let st_ep_no_consumer = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_ep_no_consumer.shared_nodes = [25520i32]
+    st_ep_no_consumer.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: ["Emergent Protection"],
+    })
+    let alloc_ep_no_consumer = collect_all_alloc_with_disc_set(st_ep_no_consumer)
+    assert state_has_frenzy_charge_generator(st_ep_no_consumer, alloc_ep_no_consumer)
+    for c in collect_anoint_candidates(st_ep_no_consumer, ctx) {
+        assert c.raw_id != 40270i32
+    }
+
+    // 5. Without Resonance, helmet Emergent Protection grants Endurance (NOT Frenzy) -> Frenetic excluded.
+    let st_ep_no_res = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_ep_no_res.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: ["Emergent Protection"],
+    })
+    st_ep_no_res.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Lightning Spear",
+        enabled: true,
+    })
+    let alloc_ep_no_res = collect_all_alloc_with_disc_set(st_ep_no_res)
+    assert state_has_endurance_charge_generator(st_ep_no_res, alloc_ep_no_res)
+    assert !state_has_frenzy_charge_generator(st_ep_no_res, alloc_ep_no_res)
+    for c in collect_anoint_candidates(st_ep_no_res, ctx) {
+        assert c.raw_id != 40270i32
+    }
+
+    // 6. Non-generator charge augments in augments_1.0.json do NOT count as generators.
+    let st_non_gen_augs = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_non_gen_augs.shared_nodes = [25520i32]
+    st_non_gen_augs.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: [
+            "Guatelitzi's Soul Core of Endurance",
+            "Opiloti's Soul Core of Assault",
+            "Xopec's Soul Core of Power",
+            "Idol of Oak",
+            "Idol of Alira",
+            "Idol of Kraityn",
+            "Legacy of Kingsguard",
+            "Legacy of Adonia's Ego",
+            "50% chance when you gain an Endurance Charge to gain an additional Endurance Charge",
+            "If you would gain a Power Charge, Allies in your Presence gain that Charge instead",
+            "Regain a Frenzy Charge",
+        ],
+    })
+    let alloc_non_gen = collect_all_alloc_with_disc_set(st_non_gen_augs)
+    assert !state_has_frenzy_charge_generator(st_non_gen_augs, alloc_non_gen)
+    assert !state_has_power_charge_generator(st_non_gen_augs, alloc_non_gen)
+    assert !state_has_endurance_charge_generator(st_non_gen_augs, alloc_non_gen)
+
+    // 7. Symmetric Resonance rotation for rendered Power/Frenzy/Endurance implicit & augment lines.
+    let st_pow_raw = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_pow_raw.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        implicit_lines_override: ["Gain 1 Power Charge on Kill"],
+    })
+    let empty_alloc = std.Set.new<i32>()
+    assert state_has_power_charge_generator(st_pow_raw, empty_alloc)
+    assert !state_has_endurance_charge_generator(st_pow_raw, empty_alloc)
+    assert !state_has_frenzy_charge_generator(st_pow_raw, empty_alloc)
+
+    let st_pow_res = clone_build_state(st_pow_raw)
+    st_pow_res.shared_nodes = [25520i32]
+    let alloc_pow_res = collect_all_alloc_with_disc_set(st_pow_res)
+    assert state_has_endurance_charge_generator(st_pow_res, alloc_pow_res)
+    assert !state_has_power_charge_generator(st_pow_res, alloc_pow_res)
+    assert !state_has_frenzy_charge_generator(st_pow_res, alloc_pow_res)
+
+    let st_frenzy_line_res = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_frenzy_line_res.shared_nodes = [25520i32]
+    st_frenzy_line_res.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        augments: ["Gain a Frenzy Charge on Crit"],
+    })
+    let alloc_fr_line = collect_all_alloc_with_disc_set(st_frenzy_line_res)
+    assert state_has_power_charge_generator(st_frenzy_line_res, alloc_fr_line)
+    assert !state_has_frenzy_charge_generator(st_frenzy_line_res, alloc_fr_line)
+    assert !state_has_endurance_charge_generator(st_frenzy_line_res, alloc_fr_line)
+
+    let st_end_line_res = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+    st_end_line_res.shared_nodes = [25520i32]
+    st_end_line_res.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Helmet,
+        rarity: .Rare,
+        name: "Test Helm",
+        base_name: "Hunter Hood",
+        corrupted_implicit_lines: ["Gain 1 Endurance Charge on reaching Low Life, only once every 2 seconds"],
+    })
+    let alloc_end_line = collect_all_alloc_with_disc_set(st_end_line_res)
+    assert state_has_frenzy_charge_generator(st_end_line_res, alloc_end_line)
+    assert !state_has_endurance_charge_generator(st_end_line_res, alloc_end_line)
+    assert !state_has_power_charge_generator(st_end_line_res, alloc_end_line)
+} }
