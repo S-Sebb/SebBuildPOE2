@@ -43,6 +43,10 @@ test "discrete audit refuses to certify a primary gem below an affordable level"
         let stage = spec.stages[6u64]
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         let st = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[6u64].state)
+        // The published fixture predates pricing quality and gem sockets.
+        assert !stage_budget_ok(world.economy, st, stage)
+        st.jewels = []
+        assert stage_budget_ok(world.economy, st, stage)
         let bundle = world.tree_bundle_for_class(spec.class_name)
         let asc = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
         let kw = sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name)
@@ -67,8 +71,25 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let stage = spec.stages[7u64]
         let loaded = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json"))?
-        let st = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[7u64].state)
+        let saved = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[7u64].state)
+        assert !stage_budget_ok(world.economy, saved, stage)
+        // Start with the same travel choices, but remove optional damage
+        // jewels and the anoint, then let the real gear repair meet 6 Div.
+        saved.jewels = []
+        for i in 0u64..saved.items.len() {
+            if saved.items[i].slot == .Amulet {
+                saved.items[i].anoint_name = ""
+                saved.items[i].anoint_node = 0i32
+            }
+        }
+        let alts = build_budget_unique_alt_cands(world, stage, saved)
+        let repaired = sebbuild.poe_opt_repairs.repair_whole_build_budget(
+            world.items, world.economy, saved, eval_state(world, spec, stage, saved), stage,
+            alts.view_of(), 0u32, 0u32, { s => eval_state(world, spec, stage, s) },
+        )
+        let st = repaired.state
         let original = eval_state(world, spec, stage, st)
+        assert original.legal && original.total_cost_div <= 6.0
         for i in 0u64..st.skills.len() {
             if st.skills[i].name == st.primary_boss_skill { st.skills[i].gem_lv = 17i32 }
         }
