@@ -5793,6 +5793,12 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             assert sebbuild.poe_opt_skills_spirit.skill_slots_used(pair.skills.view_of()) == 2i32
             let separate = eval_state(world, spec, stage, pair)
             assert separate.clear_dps > 0.0 && separate.boss_timeline.eviscerate_sustained
+            let .Some(back) = shared_clear_challenger(world, spec, stage, pair, separate) else { assert false; return }
+            assert back.primary_clear_skill == "Eviscerate" && back.primary_boss_skill == "Eviscerate"
+            assert !item_slot_present(back.items.view_of(), .Weapon2)
+            assert sebbuild.poe_opt_skills_spirit.skill_slots_used(back.skills.view_of()) == 3i32
+            assert back.skills[0u64].role == "both" && back.skills[2u64].name == "Rending Dash"
+            assert (back.skills[2u64].weapon_sets_mask & sebbuild.poe_sim.primary_weapon_mask(back, false)) != 0u8
             let res = eval_state(world, spec, stage, seed)
             sebbuild.poe_sim.enforce_final_skill_roles(stage, seed, mut res)
             if i == 8u64 {
