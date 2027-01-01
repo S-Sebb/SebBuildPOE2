@@ -37,12 +37,16 @@ pub const COMBO_ENGAGE: u64 = 3u64
 
 priv fn credit_other_melee(mut st: TimelineState, cfg: TimelineConfig, source: u64, t: f64, hits: f64) {
     if hits <= 0.0 { return }
+    // supports_1.0.1.json:30958-31022. Only the linked strike contributes
+    // an expected half extra Combo per landed hit to other consumers.
+    let practiced = if source == cfg.primary_combo_slot { cfg.primary_supports.practiced_combo } else { st.util.practiced_combo[source] }
+    let earned = if practiced { 1.5 * hits } else { hits }
     if (cfg.primary_supports.culmination_pct > 0u8 || cfg.primary_vruun) && source != cfg.primary_combo_slot {
-        add_combo(mut st.culmination[cfg.primary_combo_slot], t, hits)
+        add_combo(mut st.culmination[cfg.primary_combo_slot], t, earned)
     }
     for slot in 1u64..4u64 {
         if slot != source && slot != cfg.primary_combo_slot && (st.util.culmination_rate[slot] > 0.0 || st.util.combo_vruun[slot]) {
-            add_combo(mut st.culmination[slot], t, hits)
+            add_combo(mut st.culmination[slot], t, earned)
         }
     }
 }

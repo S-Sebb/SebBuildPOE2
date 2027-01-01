@@ -56,3 +56,18 @@ test "Culmination and Rising Tempest score actual uses in the primary timeline" 
     let (linked, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, attack, meta, solo)
     assert std.f64.abs(linked.dps - base.dps) < 1e-6
 } }
+
+test "Loaded strike links distinguish Practiced Combo, Excision, and Impale" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let strike = sebbuild.poe_types.EquippedSkill {
+        name: "Dagger Stab", gem_lv: 20i32, supports: ["Practiced Combo", "Excision"], role: "boss",
+    }
+    let (spec, _, meta) = resolve_skill_and_supports(world, strike, true)
+    assert is_skill_strike(world, spec)
+    assert meta.use_supports.practiced_combo
+    assert meta.use_supports.extra_extract == 1i32
+    assert !meta.use_supports.impales_on_hit
+    strike.supports = ["Impale"]
+    let (_, _, source) = resolve_skill_and_supports(world, strike, true)
+    assert source.use_supports.impales_on_hit && source.use_supports.extra_extract == 0i32
+} }

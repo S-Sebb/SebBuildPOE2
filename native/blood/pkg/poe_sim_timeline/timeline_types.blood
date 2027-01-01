@@ -405,6 +405,7 @@ pub fn WarcryEntry.empty() -> WarcryEntry {
 @derive(Eq)
 pub struct UtilitySkillState {
     pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub practiced_combo: [bool; 4] = [false; 4],
     pub combo_ailith: [bool; 4] = [false; 4],
     pub combo_vruun: [bool; 4] = [false; 4],
     pub engage_swaps_weapon: bool = false,
@@ -1280,6 +1281,7 @@ pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> H
 @derive(Copy, Eq)
 pub struct UseSupports {
     pub impales_on_hit: bool = false,
+    pub practiced_combo: bool = false,
     pub cannot_extract: bool = false,
     pub extra_extract: i32 = 0i32,
     pub ailith: bool = false,

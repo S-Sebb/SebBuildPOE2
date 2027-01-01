@@ -57,3 +57,21 @@ test "Ailith grants one Power per linked Combo expenditure, refreshes and drains
     update_timed_resources(mut st, cfg, session)
     assert st.power_charges == 0i32
 }
+
+test "Practiced Combo credits only landed strikes from a different linked source" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.primary_supports.culmination_pct = 4u8
+    cfg.primary_supports.practiced_combo = true
+    let st = TimelineState.new(cfg)
+    st.util.culmination_rate[COMBO_SKEWER] = 0.03
+    st.util.practiced_combo[COMBO_ENGAGE] = true
+    credit_other_melee(mut st, cfg, COMBO_MAIN, 0.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(0.0) == 0i32
+    assert st.culmination[COMBO_SKEWER].available(0.0) == 3i32
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 1.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(1.0) == 2i32
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 2.0, 0.0)
+    assert st.culmination[COMBO_MAIN].available(2.0) == 2i32
+    let _ = melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 3.0, 2.0)
+    assert st.culmination[COMBO_MAIN].available(3.0) == 5i32
+}

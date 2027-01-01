@@ -2041,6 +2041,7 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
     match name {
         // supports_1.0.1.json:11120-11278,34753-34820 (1.0.0 history).
         "impale" => { uses.impales_on_hit = true },
+        "practiced combo" => { uses.practiced_combo = true },
         "culmination i" => { uses.culmination_pct = 3u8 },
         "culmination ii" => { uses.culmination_pct = 4u8 },
         "ailith's chimes" => { uses.ailith = true },
@@ -4268,6 +4269,7 @@ pub struct TimelineRunFlags {
     pub has_tangmazu: bool = false,
     pub has_vilenta: bool = false,
     pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub practiced_combo: [bool; 4] = [false; 4],
     pub combo_ailith: [bool; 4] = [false; 4],
     pub combo_vruun: [bool; 4] = [false; 4],
     pub power_to_endurance: bool = false,
@@ -5066,6 +5068,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.skewer_supports = use_supports
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.culmination_pct.to_f64() / 100.0
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.ailith
+            rf.practiced_combo[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.practiced_combo
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.vruun
             rf.skewer_gem_lv = eff_lv
             rf.skewer_weakness_pct = 8.0
@@ -5364,6 +5367,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_engage_ws3 = true
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.culmination_pct.to_f64() / 100.0
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.ailith
+            rf.practiced_combo[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.practiced_combo
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.vruun
             rf.engage_swaps_weapon = is_ws3_engage_swap && ws != 3u8
             rf.engage_parry_capable = oh_greentusk
@@ -5692,6 +5696,8 @@ pub struct StepCtx {
     pub bleed_faster_mult: f64,
     pub wither_on_hit_chance: f64,
     pub impale_magnitude: f64 = 1.0,
+    pub innate_impale: bool = false,
+    pub spectral_when_hidden: bool = false,
     pub wither_per_threshold: f64 = 0.0,
     pub life_bounty: f64 = 1.0,
     pub mana_bounty: f64 = 1.0,
@@ -5898,7 +5904,7 @@ priv fn eval_step_with_ctx(
     let combo = if uses.culmination_pct > 0u8 { st.culmination[ctx.combo_slot].available(t) } else { 0i32 }
     // Keywords.txt:3841-3880. Resolve one extracting contact against the
     // current target. A preview may be discarded by the action's cost gates.
-    let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !uses.impales_on_hit && !uses.cannot_extract {
+    let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
         std.num.min(st.impales_len, 1i32 + uses.extra_extract)
     } else { 0i32 }
     let hit_res = if enraged || accelerated || combo > 0i32 || uses.rising_tempest {
@@ -5947,8 +5953,9 @@ priv fn eval_step_with_ctx(
     )
     out.extract_count = extract_count
     out.physical = hb.physical_contact
-    if uses.impales_on_hit && ctx.tpl.is_attack {
-        out.new_impales = 1i32
+    // Ethereal_Knives.txt:42-48. Never substitute physical stacks for Spectral.
+    if (uses.impales_on_hit || ctx.innate_impale) && ctx.tpl.is_attack && !(ctx.spectral_when_hidden && is_ambush) {
+        out.new_impales = (if uses.impales_on_hit { 1i32 } else { 0i32 }) + (if ctx.innate_impale { 1i32 } else { 0i32 })
         out.impale_mag = ctx.impale_magnitude
     }
     out.flags = ctx.hit_flags
@@ -6148,6 +6155,7 @@ priv fn build_utility_state(
     u.skewer_impale = rf.skewer_impale
     u.culmination_rate = rf.culmination_rate
     u.combo_ailith = rf.combo_ailith
+    u.practiced_combo = rf.practiced_combo
     u.combo_vruun = rf.combo_vruun
     u.engage_swaps_weapon = rf.engage_swaps_weapon
     u.engage_hit_chance = rf.engage_hit_chance
@@ -7406,9 +7414,22 @@ priv fn run_template_timeline_impl(
         0.0
     }
 
+    // Whirling_Blades.txt:17-32,250-254 and Ethereal_Knives.txt:17-47,406-410.
+    // Live /us/Whirling_Blades and /us/Ethereal_Knives mark the second
+    // quality line as secondaryQualityMod (Advanced Thaumaturgy).
+    let alt_q = if rflags.gemling_alt_quality { eq_skill.quality.to_f64() } else { 0.0 }
+    let innate_more = match sk_low {
+        "whirling blades" => 3.0 + 0.05 * alt_q,
+        "ethereal knives" => 2.0 + 0.025 * alt_q,
+        _ => 1.0,
+    }
+    let main_links = sup_meta.use_supports
+    main_links.practiced_combo = main_links.practiced_combo && is_strike_skill
     let ctx = StepCtx {
         combo_slot: combo_slot,
-        use_supports: sup_meta.use_supports,
+        use_supports: main_links,
+        innate_impale: innate_more > 1.0,
+        spectral_when_hidden: sk_low == "ethereal knives",
         lineage: sup_meta.lineage,
         tpl: tpl_eff.clone(),
         hit_flags: hit_flags,
@@ -7502,7 +7523,7 @@ priv fn run_template_timeline_impl(
         poison_max_stacks: poison_max_stacks,
         bleed_faster_mult: sess_cfg.ail_cfg.bleed_faster_mult,
         wither_on_hit_chance: wither_on_hit_ch,
-        impale_magnitude: std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0),
+        impale_magnitude: innate_more * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0),
         wither_per_threshold: sup_meta.wither_per_threshold,
         life_bounty: sup_meta.life_bounty,
         mana_bounty: sup_meta.mana_bounty,
@@ -7690,7 +7711,7 @@ priv fn run_template_timeline_impl(
             support_explosion_hit(ws_stats, enemy, tpl, eff_gem_lv, true)
         } else { 0.0 },
         ms_pen_saved: 1.0 - mobility_penalty,
-        primary_supports: sup_meta.use_supports,
+        primary_supports: main_links,
         max_pc: if rflags.power_to_endurance { 0i32 } else {
             std.num.max(0i32, 3i32 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_POWER_CHARGES).to_i32())
         },

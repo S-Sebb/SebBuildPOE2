@@ -1297,7 +1297,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         // supports_1.0.1.json:9466-9477,39404-39416,39463-39475.
         // Shroud awards Darkness on Stealth, and hit_template scales Stun.
         | "Conceal" | "Stun I" | "Stun II"
-        | "Culmination I" | "Culmination II" | "Rising Tempest"
+        | "Culmination I" | "Culmination II" | "Rising Tempest" | "Practiced Combo"
         | "Rageforged I" | "Rageforged II" | "Raging Cry" | "Perpetual Charge" | "Heightened Charges" | "Ferocity"
         | "Impale" | "Impaling Blade I" | "Impaling Blade II" | "Impaling Blade III"
         | "Abundant Remnants I" | "Abundant Remnants II" | "Charge Profusion I" | "Charge Profusion II" => true,
