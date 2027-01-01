@@ -13240,6 +13240,17 @@ priv fn evaluate_hydrated_windows(
     let least_life = std.f64.clamp(std.f64.min(boss_tl.min_life_pct, std.f64.min(clear_tl.min_life_pct, exp_tl.min_life_pct)) / 100.0, 0.0, 1.0)
     let hurt_ws1 = ws1_stats
     let hurt_ws2 = ws2_stats
+    // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
+    let least_mana = std.f64.clamp(std.f64.min(boss_tl.min_mana_pct, std.f64.min(clear_tl.min_mana_pct, exp_tl.min_mana_pct)), 0.0, 100.0)
+    let mana_left_block = 5.0 * sebbuild.poe_types.floor_f64(least_mana / 10.0)
+    if ws1_stats.mana_block > mana_left_block {
+        hurt_ws1.block_pct = std.f64.min(ws1_stats.block_pct, ws1_stats.block_uncapped - ws1_stats.mana_block + mana_left_block)
+        hurt_ws1.combat_block = hurt_ws1.block_pct - (ws1_stats.block_pct - ws1_stats.combat_block)
+    }
+    if ws2_stats.mana_block > mana_left_block {
+        hurt_ws2.block_pct = std.f64.min(ws2_stats.block_pct, ws2_stats.block_uncapped - ws2_stats.mana_block + mana_left_block)
+        hurt_ws2.combat_block = hurt_ws2.block_pct - (ws2_stats.block_pct - ws2_stats.combat_block)
+    }
     if ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws1.max_life = ws1_stats.max_life * least_life }
     if ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws2.max_life = ws2_stats.max_life * least_life }
     let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false)
