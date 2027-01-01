@@ -1,0 +1,110 @@
+namespace sebbuild.poe_tree_data
+
+// A passive that does nothing for the build can still be the way to one that
+// does. It is waste only if the points it takes could be spent better: it
+// ends a branch, or a route no longer than its own runs through passives that
+// are useful or neutral.
+
+/// Nodes, as tree indices, to give up and to take instead.
+pub struct Detour {
+    pub remove: Vec<i32> = [],
+    pub add: Vec<i32> = [],
+}
+
+priv fn neighbours(csr: sebbuild.poe_types.TreeGraphCSR, i: u64) -> Vec<u64> {
+    let out = Vec.new<u64>()
+    for k in csr.adj_off[i].to_u64()..csr.adj_off[i + 1u64].to_u64() { out.push(csr.adj_dst[k].to_u64()) }
+    out
+}
+
+/// The better spending of the points that run through `dead`, or nothing if
+/// the build needs that route. `taken` holds every allocated node and the
+/// class start, `idle` every node that does nothing for the build. A new route
+/// never enters an idle or `closed` node.
+pub fn dead_detour(csr: sebbuild.poe_types.TreeGraphCSR, taken: [bool], idle: [bool], closed: [bool], dead: u64) -> Option<Detour> {
+    let n = csr.n.to_u64()
+    if dead >= n || taken.len() < n || idle.len() < n || closed.len() < n || !taken[dead] { return .None }
+    // The stretch of path: this node, and the plain travel nodes that only
+    // lead through it.
+    let stretch: Vec<u64> = [dead]
+    let out = Vec.filled<bool>(n, false)
+    out[dead] = true
+    let at = 0u64
+    while at < stretch.len() {
+        for v in neighbours(csr, stretch[at]) {
+            if !taken[v] || out[v] || v.to_i32() == csr.root_idx { continue }
+            let plain = (csr.flags[v] & (sebbuild.poe_types.NODE_FLAG_ATTR | sebbuild.poe_types.NODE_FLAG_TRAVEL)) != 0u8 || idle[v]
+            if !plain || (csr.flags[v] & sebbuild.poe_types.NODE_FLAG_SOCKET) != 0u8 { continue }
+            let links = 0u64
+            for w in neighbours(csr, v) { if taken[w] { links += 1u64 } }
+            if links <= 2u64 { out[v] = true; stretch.push(v) }
+        }
+        at += 1u64
+    }
+    // The parts of the tree that the stretch holds together.
+    let part = Vec.filled<u64>(n, 0u64)
+    let parts = 0u64
+    for s in stretch.view_of() {
+        for v in neighbours(csr, s) {
+            if !taken[v] || out[v] || part[v] != 0u64 { continue }
+            parts += 1u64
+            part[v] = parts
+            let queue: Vec<u64> = [v]
+            let q = 0u64
+            while q < queue.len() {
+                for w in neighbours(csr, queue[q]) {
+                    if taken[w] && !out[w] && part[w] == 0u64 { part[w] = parts; queue.push(w) }
+                }
+                q += 1u64
+            }
+        }
+    }
+    let d = Detour {}
+    for s in stretch.view_of() { d.remove.push(s.to_i32()) }
+    // Join the parts one by one, each time by the shortest free route.
+    let joined = 1u64
+    while joined < parts {
+        let from = Vec.filled<i32>(n, -1i32)
+        let seen = Vec.filled<bool>(n, false)
+        let queue = Vec.new<u64>()
+        for i in 0u64..n { if part[i] == 1u64 { queue.push(i); seen[i] = true } }
+        let q = 0u64
+        let end = n
+        while q < queue.len() && end == n {
+            let u = queue[q]
+            q += 1u64
+            for v in neighbours(csr, u) {
+                if seen[v] { continue }
+                if part[v] > 1u64 { end = v; from[v] = u.to_i32(); break }
+                if idle[v] || closed[v] || taken[v] && !out[v] { continue }
+                seen[v] = true
+                from[v] = u.to_i32()
+                queue.push(v)
+            }
+        }
+        if end == n { return .None }
+        let reached = part[end]
+        for i in 0u64..n { if part[i] == reached { part[i] = 1u64 } }
+        let v = from[end]
+        while v >= 0i32 && part[v.to_u64()] != 1u64 {
+            d.add.push(v)
+            part[v.to_u64()] = 1u64
+            v = from[v.to_u64()]
+        }
+        if d.add.len() > d.remove.len() { return .None }
+        joined += 1u64
+    }
+    .Some(d)
+}
+
+/// Nodes no replacement route may enter: other classes' starts, Ascendancy
+/// nodes, keystones, which change the build, and nodes locked behind others.
+pub fn closed_to_detours(csr: sebbuild.poe_types.TreeGraphCSR, raw: RawTreeData) -> Vec<bool> {
+    let out = Vec.filled<bool>(csr.n.to_u64(), false)
+    for i in 0u64..csr.n.to_u64() {
+        out[i] = (csr.flags[i] & (sebbuild.poe_types.NODE_FLAG_KEYSTONE | sebbuild.poe_types.NODE_FLAG_ASCENDANCY)) != 0u8
+        if raw.id_to_raw_idx.lookup(csr.raw_ids[i]) is .Some(r) { if raw.nodes[r.to_u64()].class_start_index >= 0i32 { out[i] = true } }
+    }
+    for id in csr.unlock_node.view_of() { if id >= 0i32 && id.to_u64() < out.len() { out[id.to_u64()] = true } }
+    out
+}

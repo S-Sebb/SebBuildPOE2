@@ -5812,3 +5812,20 @@ test "Only a set-limited Magma Barrier may be switched off in the PoB export" {
         assert is_parked_shield_skill(el) == ok
     }
 }
+
+test "the dead passive check judges the Notable that Heroic Tragedy puts in its place" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let (k, t) = build_class_override_maps(res.raw_tree, spec.class_name)
+        let sr = make_synth_stage(10i32, "Chase", .Chase, "Monk3", [], [], [], 0.0)
+        // Sharpened Storm doubles Projectiles, and this build fires none.
+        sr.state.shared_nodes = [62001i32, 42747i32]
+        assert compute_dead_archetype_passives(sr.state, spec, res, k, t) == 1i32
+        sr.state.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy, socket_nid: 42747i32, seed: 190i32,
+            name: "Heroic Tragedy", base_name: "Timeless Jewel", keystone_name: "Vorana",
+        }]
+        assert compute_dead_archetype_passives(sr.state, spec, res, k, t) == 0i32
+    }
+}

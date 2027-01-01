@@ -4349,8 +4349,18 @@ fn compute_dead_archetype_passives(
     // Undying Hate counts conquered small passives for tribute. Only credit
     // nodes allocated on a set where the socket is also active.
     let useful = Set.new<i32>()
+    // Heroic Tragedy replaces every Notable in its radius (timeless_passives_1.0.json).
+    // Judge what the passive has become, not what the tree says.
+    let replaced = Map.new<i32, Vec<str>>()
     if res.sim_world is .Some(world) {
         for jr in st.jewels {
+            if jr.kind == .HeroicTragedy {
+                let none = sebbuild.poe_types.BitSet88.empty()
+                let radius = world.jewel_geom.conquered_very_large_mask(jr.socket_nid, st.ascendancy, none, false, none)
+                let ids = world.jewel_geom.mask_to_raw_ids(radius.and_with(world.jewel_geom.all_notable_mask))
+                let seeded = world.timeless.evaluate_timeless_seed("heroic_tragedy", jr.socket_nid, jr.seed, ids.view_of(), 0i32, 0i32, 0i32, [])
+                for e in seeded.replaced_notables.entries() { replaced.insert(e.0, e.1.sd.clone()) }
+            }
             if jr.kind != .UndyingHate { continue }
             let empty = sebbuild.poe_types.BitSet88.empty()
             let radius = world.jewel_geom.conquered_very_large_mask(jr.socket_nid, st.ascendancy, empty, false, empty)
@@ -4363,35 +4373,58 @@ fn compute_dead_archetype_passives(
             }
         }
     }
-    let dead_count = 0i32
-    for nid in alloc {
-        if useful.contains(nid) { continue }
-        match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
-            .Some((stats, is_gen_attr, is_sock, is_asc, csi)) => {
-                if is_asc || csi >= 0i32 || is_gen_attr || is_sock || stats.is_empty() { continue }
-                let all_dead = for sline in stats {
-                    let cleaned = sebbuild.poe_tree_data.clean_stat_text(sline)
-                    let low = sebbuild.poe_export_core.ascii_lower_str(cleaned)
-                    if low.trim().is_empty() { continue }
-                    if !is_dead_arch_line(
-                        low,
-                        has_parry, has_warcry, has_dw, has_1h, has_2h,
-                        has_minion, has_totem, has_trap_mine, has_grenade,
-                        has_proj, has_spell, has_shapeshift,
-                        has_bow, has_quiver, has_xbow, has_mace, has_axe, has_spear,
-                        has_qstaff, has_claw, has_flail, has_wand, has_dagger, has_sword,
-                    ) {
-                        break false
+    // Judge the allocated passives, and every other one only if some do nothing.
+    let does_nothing = Set.new<i32>()
+    let judged = alloc.clone()
+    let bundle: Option<sebbuild.poe_tree_data.TreeGraphBundle> = .None
+    for round in 0i32..2i32 {
+        for nid in judged.view_of() {
+            if useful.contains(nid) { continue }
+            let nothing = match effective_node_audit_info(res.raw_tree, ov_kind, ov_target, nid) {
+                .Some((stats, is_gen_attr, is_sock, is_asc, csi)) => {
+                    let lines = replaced.lookup(nid) ?? stats
+                    if is_asc || csi >= 0i32 || is_gen_attr || is_sock || lines.is_empty() { false }
+                    else {
+                        for sline in lines.view_of() {
+                            let low = sebbuild.poe_export_core.ascii_lower_str(sebbuild.poe_tree_data.clean_stat_text(sline))
+                            if low.trim().is_empty() { continue }
+                            if !is_dead_arch_line(
+                                low,
+                                has_parry, has_warcry, has_dw, has_1h, has_2h,
+                                has_minion, has_totem, has_trap_mine, has_grenade,
+                                has_proj, has_spell, has_shapeshift,
+                                has_bow, has_quiver, has_xbow, has_mace, has_axe, has_spear,
+                                has_qstaff, has_claw, has_flail, has_wand, has_dagger, has_sword,
+                            ) { break false }
+                        } else { true }
                     }
-                } else {
-                    true
-                }
-                if all_dead {
-                    dead_count = dead_count + 1i32
-                }
-            },
-            .None => {},
+                },
+                .None => false,
+            }
+            if nothing { does_nothing.insert(nid) }
         }
+        if round == 1i32 || does_nothing.len() == 0u64 { break }
+        let .Some(world) = res.sim_world else { break }
+        let tree = world.tree_bundle_for_class(spec.class_name)
+        judged = tree.csr.raw_ids.clone()
+        bundle = .Some(tree.clone())
+    }
+    let dead = Vec.new<i32>()
+    for nid in alloc.view_of() { if does_nothing.contains(nid) { dead.push(nid) } }
+    // A passive on the only short way to a useful one is normal pathing.
+    // Count those whose points a better route or the end of a branch frees.
+    let .Some(tree) = bundle else { return dead.len().to_i32() }
+    let n = tree.csr.n.to_u64()
+    let taken = Vec.filled<bool>(n, false)
+    let idle = Vec.with_capacity<bool>(n)
+    for i in 0u64..n { idle.push(does_nothing.contains(tree.csr.raw_ids[i])) }
+    if tree.csr.root_idx >= 0i32 { taken[tree.csr.root_idx.to_u64()] = true }
+    for nid in alloc.view_of() { if tree.raw_id_to_idx.lookup(nid) is .Some(i) { taken[i.to_u64()] = true } }
+    let closed = sebbuild.poe_tree_data.closed_to_detours(tree.csr, res.raw_tree)
+    let dead_count = 0i32
+    for nid in dead {
+        let .Some(i) = tree.raw_id_to_idx.lookup(nid) else { dead_count += 1i32; continue }
+        if sebbuild.poe_tree_data.dead_detour(tree.csr, taken.view_of(), idle.view_of(), closed.view_of(), i.to_u64()) is .Some(_) { dead_count += 1i32 }
     }
     dead_count
 }

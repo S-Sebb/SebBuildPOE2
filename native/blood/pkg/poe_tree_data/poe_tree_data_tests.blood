@@ -427,3 +427,51 @@ test "Aftershocks and scoped area passives cannot widen unrelated attacks" {
         if id == 50253i32 { assert lookup_delta(p.deltas.view_of(), sebbuild.poe_types.STAT_SLAM_AOE_INC) == 0.0 }
     }
 }
+
+// Start 0 - 1 - 2(dead) - 3 - 4(useful), and a way round 1 - 5 - 6 - 3.
+priv fn detour_graph(tree: sebbuild.poe_types.TreeGraphCSR, edges: [(i32, i32)], n: i32) -> sebbuild.poe_types.TreeGraphCSR {
+    let off: Vec<i32> = [0i32]
+    let dst = Vec.new<i32>()
+    for i in 0i32..n {
+        for (a, b) in edges {
+            if a == i { dst.push(b) }
+            if b == i { dst.push(a) }
+        }
+        off.push(dst.len().to_i32())
+    }
+    let g = tree.clone()
+    g.n = n
+    g.root_idx = 0i32
+    g.adj_off = off
+    g.adj_dst = dst
+    g.flags = Vec.filled<u8>(n.to_u64(), sebbuild.poe_types.NODE_FLAG_SMALL)
+    g
+}
+
+test "a dead passive is waste only at the end of a branch or beside an equally short route" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let tree = build_tree_bundle_default(raw, "Monk", ArchetypeMask.all()).csr
+    let taken: Vec<bool> = [true, true, true, true, true, false, false]
+    let idle: Vec<bool> = [false, false, true, false, false, false, false]
+    let closed = Vec.filled<bool>(7u64, false)
+    let long = detour_graph(tree, [(0i32, 1i32), (1i32, 2i32), (2i32, 3i32), (3i32, 4i32), (1i32, 5i32), (5i32, 6i32), (6i32, 3i32)], 7i32)
+    // Two points round against one through: the route is needed.
+    assert dead_detour(long, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) is .None
+    let short = detour_graph(tree, [(0i32, 1i32), (1i32, 2i32), (2i32, 3i32), (3i32, 4i32), (1i32, 5i32), (5i32, 3i32)], 7i32)
+    let .Some(d) = dead_detour(short, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
+    assert d.remove == [2i32] && d.add == [5i32]
+    closed[5u64] = true
+    assert dead_detour(short, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) is .None
+    // Plain travel nodes that only lead through it count with it.
+    long.flags[3u64] = sebbuild.poe_types.NODE_FLAG_ATTR
+    let round = detour_graph(tree, [(0i32, 1i32), (1i32, 2i32), (2i32, 3i32), (3i32, 4i32), (1i32, 5i32), (5i32, 6i32), (6i32, 4i32)], 7i32)
+    round.flags[3u64] = sebbuild.poe_types.NODE_FLAG_ATTR
+    closed[5u64] = false
+    let .Some(e) = dead_detour(round, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
+    assert e.remove.len() == 2u64 && e.add.len() == 2u64
+    // The end of a branch leads nowhere.
+    taken[3u64] = false
+    taken[4u64] = false
+    let .Some(f) = dead_detour(long, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
+    assert f.remove == [2i32] && f.add.is_empty()
+}

@@ -5488,6 +5488,39 @@ fn prune_dead_archetype_leaves(
             break
         }
     }
+    // A dead passive in the middle of a path can go as well if another route
+    // is no longer. Otherwise it is the way, and stays.
+    let n_dead = Vec.with_capacity<bool>(n)
+    for i in 0u64..n { n_dead.push(is_dead_idx(dead_arch, i.to_i32())) }
+    let closed = sebbuild.poe_tree_data.closed_to_detours(csr, world.raw_tree)
+    for id in cur_st.shared_nodes.clone() {
+        if !cur_st.shared_nodes.contains(id) { continue }
+        let .Some(idx) = bundle.raw_id_to_idx.lookup(id) else { continue }
+        if !n_dead[idx.to_u64()] { continue }
+        let taken = Vec.filled<bool>(n, false)
+        if csr.root_idx >= 0i32 { taken[csr.root_idx.to_u64()] = true }
+        for nodes in [cur_st.shared_nodes.clone(), cur_st.ws1_nodes.clone(), cur_st.ws2_nodes.clone(), cur_st.ws3_nodes.clone()] {
+            for x in nodes.view_of() { if bundle.raw_id_to_idx.lookup(x) is .Some(k) { taken[k.to_u64()] = true } }
+        }
+        let .Some(way) = sebbuild.poe_tree_data.dead_detour(csr, taken.view_of(), n_dead.view_of(), closed.view_of(), idx.to_u64()) else { continue }
+        let cand = clone_build_state(cur_st)
+        let common = for k in way.remove.view_of() {
+            let raw = csr.raw_ids[k.to_u64()]
+            if !cand.shared_nodes.contains(raw) { break false }
+            cand.shared_nodes = remove_i32_once(cand.shared_nodes.view_of(), raw)
+        } else { true }
+        if !common { continue }
+        for k in way.add.view_of() { cand.shared_nodes.push(csr.raw_ids[k.to_u64()]) }
+        let (cand_rec, _) = reconcile_travel_attrs(cand)
+        if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) || !split_connected(bundle, stage, cand_rec) { continue }
+        let r = eval_state(world, spec, stage, cand_rec)
+        evals += 1u64
+        if r.legal && discrete_keep_gates(stage, cur_st, cur_res, cand_rec, r) && r.objective >= cur_res.objective - 1e-3 {
+            cur_st = cand_rec
+            cur_res = r
+            changed = true
+        }
+    }
     (cur_st, cur_res, changed, evals)
 }
 
