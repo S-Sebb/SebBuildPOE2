@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "notes": ["One entry per datamined gear line, keyed by its roll-independent signature (poe_mods.line_key).", "modelled: consumed by the simulator through `via` (parser, or file#marker). scope and condition record what the text limits it to.", "harmless: no effect on our metrics, for the stated reason. unsupported_benefit: never credited.", "unsupported_drawback: the drawback or legality rule is ignored, so the item is excluded and the audit rejects it.", "items: the state holds only on these uniques; `otherwise` applies elsewhere. stat_ids come from PoB2 0.26.0 StatDescriptions/stat_descriptions.lua."],
+  "notes": ["One entry per datamined gear line, keyed by its roll-independent signature (poe_mods.line_key).", "modelled: consumed by the simulator through `via` (parser, or file#marker). scope and condition record what the text limits it to.", "harmless: no effect on our metrics, for the stated reason. unsupported_benefit: never credited.", "unsupported_drawback: the drawback or legality rule is ignored, so the item is excluded and the audit rejects it.", "items: the state holds only on these uniques; `otherwise` applies elsewhere. stat_ids come from PoB2 0.28.0 StatDescriptions/stat_descriptions.lua."],
   "unread_parsed_stats": {
     "642": "Warcry area is not simulated.",
     "183": "Energy Shield recoup is not simulated.",

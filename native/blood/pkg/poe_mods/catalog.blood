@@ -196,7 +196,7 @@ fn choose_local(c: Catalog, move hits: Vec<u32>, class: ItemClass) -> Vec<u32> {
     let want: Option<bool> = .None
     for h in hits {
         let s = first_stat(c, h)
-        // PoB2 0.26 Data/ModItem.lua and ModCorrupted.lua (game exports): only
+        // PoB2 0.28 Data/ModItem.lua and ModCorrupted.lua (game exports): only
         // Sceptres roll LocalIncreasedSpiritPercent, only shields the local block.
         let name = c.desc.stat_names[s.to_u64()]
         if name == "local_spirit_+%" { want = .Some(class == .Sceptre); continue }
