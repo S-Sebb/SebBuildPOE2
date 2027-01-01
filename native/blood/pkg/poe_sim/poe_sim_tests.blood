@@ -5646,8 +5646,10 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     sa2_atk_slow.cooldown_s = 20.0
     let (sa2_rep, _) = run_template_timeline(.Boss, 10.0, 100000.0, 100000.0, 100000.0, ws_bleed100, en_zero, sa2_atk_slow, eq_sa2, sa2_meta, TimelineRunFlags {})
     let (sa2_rep_0, _) = run_template_timeline(.Boss, 10.0, 100000.0, 100000.0, 100000.0, ws_bleed100, en_zero, sa2_atk_slow, eq_plain, SupportFoldMeta.empty(), TimelineRunFlags {})
-    // In `run_template_timeline`, Swift Affliction II raises bleed DPS from 30.0 to 39.0 (1.30x, NOT 1.69x).
-    assert std.f64.abs((sa2_rep.total_damage - sa2_rep_0.total_damage) - 90.0) < 1e-6
+    // In `run_template_timeline`, Swift Affliction II raises bleed DPS from 30.0 to 39.0 (1.30x, NOT 1.69x),
+    // and with R25 boss bleed expiration clipping (`382e2d62`), total bleed delta over 10s is
+    // 39.0 * 7.2 - 30.0 * 8.0 = 280.8 - 240.0 = 40.8 (previously unclipped 390 - 300 = 90.0).
+    assert std.f64.abs((sa2_rep.total_damage - sa2_rep_0.total_damage) - 40.8) < 1e-6
     // Verify exact Swift Affliction II damaging ailment durations (Bleed = 7.2s, Ignite = 4.5s, Poison = 3.6s).
     let sa2_eff_sess = sa2_sess.clone()
     sa2_eff_sess.ail_cfg.bleed_dur_mult = sa2_eff_sess.ail_cfg.bleed_dur_mult * sa2_meta.more_damaging_ailment_dur_mult
@@ -6687,5 +6689,407 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     assert std.f64.abs(def_r24_sb.get(sebbuild.poe_types.STAT_RECOUP_SPEED_INC) - 25.0) < 1e-9
     assert std.f64.abs(def_r24_sb.get(sebbuild.poe_types.STAT_PHYS_LIFE_RECOUP_PCT) - 20.0) < 1e-9
     assert std.f64.abs(def_r24_sb.get(sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT) - 20.0) < 1e-9
+    }
+}
+
+test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let stage = mk_test_stage_w14b(90i32, true)
+    let en_zero = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    en_zero.poise_threshold = 100000.0
+    en_zero.ele_threshold = 1000.0
+    en_zero.is_boss = true
+    let en_norm = en_zero.clone()
+    en_norm.is_boss = false
+    let empty_pb = std.Map.new<str, i32>()
+    let empty_tf = TreeExtraFlags.empty()
+    let ws0 = mk_test_ws_stats_w14b()
+    ws0.max_life = 2000.0
+    ws0.max_mana = 1000.0
+    ws0.max_es = 1000.0
+    ws0.weapon_min = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws0.weapon_max = [100.0, 0.0, 0.0, 0.0, 0.0]
+    ws0.weapon_aps = 1.5
+    ws0.weapon_crit_pct = 0.0
+    ws0.accuracy = 1e6
+
+    // 1. remap_tree_stat_block forwards 790 (Idolatry) and all 870..879 R25 stat keys.
+    let raw_r25 = sebbuild.poe_types.StatBlock.new()
+    raw_r25.set(sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT, 4.0)
+    raw_r25.set(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM, 6.0)
+    raw_r25.set(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM, 8.0)
+    raw_r25.set(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, 25.0)
+    raw_r25.set(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, 33.0)
+    raw_r25.set(sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, 40.0)
+    raw_r25.set(sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG, 1.0)
+    raw_r25.set(sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM, 8.0)
+    raw_r25.set(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, 1.0)
+    raw_r25.set(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, 1.0)
+    raw_r25.set(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, 40.0)
+    let (rem_r25, _) = remap_tree_stat_block(raw_r25)
+    let r25_sb = sebbuild.poe_types.StatBlock.new()
+    r25_sb.apply_deltas(rem_r25.view_of(), 1.0)
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT) - 4.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM) - 6.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM) - 8.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) - 25.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) - 33.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) - 40.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG) - 1.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM) - 8.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) - 1.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) - 1.0) < 1e-9
+    assert std.f64.abs(r25_sb.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY) - 40.0) < 1e-9
+
+    // 1b. R25 Code 1 #3: Idolatry (56489) with 5 non-Idol augments + 1 Idol + 75% uncapped ele res -> 55/55/55%.
+    let st_idol = mk_test_state_w14b(90i32)
+    st_idol.stage_num = 6i32
+    st_idol.class_name = "Huntress"
+    st_idol.asc_nodes = [56489i32]
+    st_idol.items = [
+        sebbuild.poe_types.LiteralItem {
+            slot: .Body, base_name: "Plate Vest", name: "Idol Body", rarity: .Normal, ilvl: 60i32, req_lv: 1i32,
+            augments: ["Desert Rune", "Desert Rune", "Bear Idol"],
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ALL_ELE_RES, val: 110.0 }],
+        },
+        sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, base_name: "Iron Crown", name: "Idol Helm", rarity: .Normal, ilvl: 60i32, req_lv: 1i32,
+            augments: ["Glacial Rune", "Storm Rune", "Soul Core of Tacati"],
+        },
+    ]
+    let hunt_bundle = WorldContext.tree_bundle_for_class(world, "Huntress")
+    let (_, t_idol, f_idol) = aggregate_ws_tree_stats(hunt_bundle, st_idol, 1u8)
+    let idol_sb = sebbuild.poe_types.StatBlock.new()
+    idol_sb.apply_deltas(t_idol.view_of(), 1.0)
+    assert std.f64.abs(idol_sb.get(sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT) - 4.0) < 1e-9
+    let empty_d: [sebbuild.poe_types.StatDelta; 0] = []
+    append_ws_dynamic_tree_deltas(world, st_idol, 1u8, empty_d, empty_d, mut t_idol)
+    // Act 6: -50% penalty + 10% campaign res + 5% tattoo = -35%;
+    // 110% item all-ele-res = 75% uncapped baseline; Idolatry + 5 non-Idol augments (1 Idol excluded) = 55/55/55%.
+    let idol_res = resolve_ws_stats_with_tree_flags(
+        st_idol, 1u8, t_idol.view_of(), empty_d, empty_d, empty_d, f_idol,
+    )
+    assert std.f64.abs(idol_res.res[1u64] - 55.0) < 1e-6
+    assert std.f64.abs(idol_res.res[2u64] - 55.0) < 1e-6
+    assert std.f64.abs(idol_res.res[3u64] - 55.0) < 1e-6
+
+    // 2. R25 Code 2 #1: Ice Bite II wired into AilmentConfigC & eval_step_with_ctx (+30% extra Cold for 6s normal / 9s Unique).
+    let eq_ib2 = sebbuild.poe_types.EquippedSkill {
+        name: "Viper Strike", gem_lv: 20i32, quality: 0i32, supports: ["Ice Bite II"],
+        enabled: true, weapon_sets_mask: 3u8, role: "boss",
+    }
+    let (ib_spec, _, ib2_meta) = resolve_skill_and_supports(world, eq_ib2, true)
+    assert ib2_meta.has_ice_bite2
+    let sc_norm = make_session_config_ex(10.0, ws0, en_norm, ib2_meta, 1.0, false, false, false, 0.0, true)
+    let sc_boss = make_session_config_ex(10.0, ws0, en_zero, ib2_meta, 1.0, false, false, false, 0.0, true)
+    assert sc_norm.ail_cfg.has_ice_bite2 == 1i32
+    assert sc_norm.ail_cfg.ice_bite2_is_unique == 0i32
+    assert sc_boss.ail_cfg.has_ice_bite2 == 1i32
+    assert sc_boss.ail_cfg.ice_bite2_is_unique == 1i32
+    let eq_no_ib = sebbuild.poe_types.EquippedSkill {
+        name: "Viper Strike", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "boss",
+    }
+    let (_, _, no_ib_meta) = resolve_skill_and_supports(world, eq_no_ib, true)
+    assert !no_ib_meta.has_ice_bite2
+    let sc_no_ib = make_session_config_ex(10.0, ws0, en_zero, no_ib_meta, 1.0, false, false, false, 0.0, true)
+    assert sc_no_ib.ail_cfg.has_ice_bite2 == 0i32
+
+    let ib_spec_100 = ib_spec.clone()
+    ib_spec_100.levels = [sebbuild.poe_types.SkillLevelRow {
+        gem_lv: 20i32, req_lv: 1i32, req_str: 0i32, req_dex: 0i32, req_int: 0i32,
+        attack_dmg_pct: 100.0, flat_min: 0.0, flat_max: 0.0, mana_cost: 0.0,
+        spirit_cost: 0.0, crit_chance_pct: 0.0, extra_val: 0.0,
+    }]
+    let ib_opts = sebbuild.poe_sim_hit.TemplateBuildOptions.default()
+    ib_opts.sup_cannot_crit = true
+    let ib_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+        ws0, ib_spec_100, eq_no_ib, [], en_zero, ib_opts,
+    )
+    let base_ctx = StepCtx {
+        tpl: ib_tpl.clone(),
+        hit_flags: 0u32,
+        is_boss: false,
+        is_exp: false,
+        dur_s: 20.0,
+        base_pack_mult: 1.0,
+        aoe_cov: 1.0,
+        chain_splash_mult: 1.0,
+        grasp_exp_mult: 0.0,
+        eff_gem_lv: 20i32,
+        gem_min_lv: 1i32,
+        extra_projectiles: 0i32,
+        extra_chains: 0i32,
+        eff_shock_val: 0.0,
+        shock_chance_mult: 1.0,
+        more_freeze_buildup: 1.0,
+        more_ignite_mag: 1.0,
+        more_ailment_mag: 1.0,
+        ignite_faster_pct: 0.0,
+        ignite_dur_inc_pct: 0.0,
+        poison_chance: 0.0,
+        poison_mag_mult: 1.0,
+        moh_flat: 0.0,
+        loh_flat: 0.0,
+        eff_ml_pct: 0.0,
+        eff_ll_pct: 0.0,
+        rage_on_hit: 0.0,
+        has_attrition: false,
+        attrition_gem_lv: 20i32,
+        has_into_the_breach: false,
+        has_volatility: false,
+        has_shadow_assault: false,
+        sa_shade_rat: 1.0,
+        sa_shade_limit: 3i32,
+        sa_double_final: false,
+        has_worldcutter: false,
+        has_sand_enhanced: false,
+        has_berserk: false,
+        berserk_rage_eff_mult: 1.0,
+        has_jagged_edge: false,
+        jagged_edge_gem_lv: 20i32,
+        has_impale_source: false,
+        has_charge_reg: false,
+        base_rage_eff_mult: 1.0,
+        ele_mask: 0u8,
+        has_curse_skill: false,
+        fmark_cold_gain: 0.0,
+        fmark_freeze_buildup_more: 0.0,
+        amark_cw_mag_mult: 1.0,
+        ic_extra_fire_frac: 0.0,
+        is_herald_primary: false,
+        itb_purple_per_stack: 0.0,
+        is_channelled: false,
+        moves_while_using: false,
+        assume_surrounded: false,
+        ab_flat_per_ail_hit: 0.0,
+        ab_frz_pct: 0.0,
+        ab_elec_pct: 0.0,
+        ab_chaos_pct: 0.0,
+        cannot_break_armour: false,
+        can_electrocute: false,
+        shock_on_electrocute: false,
+        base_ail_flags: 0i32,
+        poison_res_mult: 1.0,
+        poison_dur_base: 4.0,
+        poison_max_stacks: 1i32,
+        bleed_faster_mult: 1.0,
+        wither_on_hit_chance: 0.0,
+        blighted_wither_chance: 0.0,
+        has_oros_sacrifice: false,
+        stoicism_more_per_s: 0.0,
+        stoicism_cap_pct: 0.0,
+        ci: false,
+        bm: false,
+        has_life_recovery: false,
+        monster_poise: 100.0,
+        stun_buildup_mult: 1.0,
+        spell_life_leech_pct: 0.0,
+        leech_ele_allowed: false,
+        leech_fire_allowed: false,
+        leech_chaos_allowed: false,
+        has_ice_bite2: true,
+        inc_dmg_vs_blinded_pct: 0.0,
+    }
+    let tl_cfg_r25 = sebbuild.poe_sim_timeline.TimelineConfig {
+        scenario: .Boss, dur_s: 30.0, is_campaign: false,
+        monster_base_life: 1000.0, pack_hp: 3000.0, boss_max_hp: 1e8,
+        monster_armour: 0.0, monster_poise: 100.0, monster_light_res: 0.0, monster_power: 20.0,
+        max_life: 2000.0, max_mana: 1000.0, max_es: 500.0, max_ward: 0.0, max_rage: 30.0,
+        max_fc: 3i32, max_darkness: 0.0, chaos_inoculation: false, blood_magic: false,
+        non_regen_mana_lock: false, has_life_drain: false, primary_mana_waived: false,
+        es_drain_ok: true, es_regen_s: 0.0, base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0,
+        rage_delay_s: 4.0, life_on_kill_net: 0.0, mana_on_kill: 0.0, mrem_per_globe: 0.0,
+        has_mrem: false, blood_price_pct: 0.0, boss_life_reserved_pct: 0.0, skill_dur_mult: 1.0,
+        wither_mag_inc: 0.0, has_wither: false, yoke_dur_mult: 1.0, wc_blood_dps: 0.0,
+        blood_ground_until: -1.0, primary_shade_limit: 0i32, shade_exp_hit_dmg: 0.0,
+        max_steps: 100i32,
+        session_cfg: sc_boss.clone(),
+        heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(),
+        init_utilities: sebbuild.poe_sim_timeline.UtilitySkillState.empty(),
+        move_speed_pct: 0.0, w_cov: 1.0, has_defiance_banner: false, use_ms_cov: false,
+        dw_hits_per_swing: 1.0, dw_combo_hits: [1.0, 1.0, 1.0, 1.0], dw_combo_len: 0i32,
+        sa_enabled: false, sa_rat: 1.0, sa_shade_limit: 0i32, sa_shade_dur_s: 6.0,
+        sa_double_final: false, sa_dw_w: 1.0, has_into_the_breach: false, itb_spawn_rate_s: 0.0,
+        itb_pickup_frac: 0.0, itb_purple_frac: 0.0, itb_purple_buff_dur_s: 8.0,
+        itb_purple_per_stack: 0.0, ele_to_chaos_100: false, threads_of_chaos_ele: 0u8,
+    }
+    // Freeze at t=1.0 -> enemy_frozen_until = 5.0; normal Ice Bite II ends at 7.0, Unique ends at 10.0.
+    let st_ib = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_r25.clone())
+    st_ib.enemy_frozen_until = 5.0
+    let ib_norm_on = eval_step_with_ctx(base_ctx, st_ib, 2.0, false)
+    let ib_norm_off = eval_step_with_ctx(base_ctx, st_ib, 7.1, false)
+    assert std.f64.abs(ib_norm_on.post_cold - 30.0) < 1e-6
+    assert std.f64.abs(ib_norm_off.post_cold - 0.0) < 1e-6
+    let boss_ib_ctx = base_ctx.clone()
+    boss_ib_ctx.is_boss = true
+    let ib_boss_on = eval_step_with_ctx(boss_ib_ctx, st_ib, 9.5, false)
+    let ib_boss_off = eval_step_with_ctx(boss_ib_ctx, st_ib, 10.1, false)
+    assert std.f64.abs(ib_boss_on.post_cold - 30.0) < 1e-6
+    assert std.f64.abs(ib_boss_off.post_cold - 0.0) < 1e-6
+
+    // 3. R25 Code 2 #3: Virulent Burst + Deadly Poison I -> vb_poison_mag_mult == 1.75 & 105.0 DPS for 100 pre-mit.
+    let st_vb = mk_test_state_w14b(90i32)
+    st_vb.class_name = "Shadow"
+    st_vb.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, base_name: "Glass Shank", name: "Test Dagger", rarity: .Normal, ilvl: 60i32, req_lv: 1i32,
+    }]
+    st_vb.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Viper Strike", gem_lv: 20i32, quality: 0i32, supports: ["Deadly Poison I"],
+        enabled: true, weapon_sets_mask: 3u8, role: "boss",
+    }]
+    let rf_vb0 = scan_timeline_run_flags_for_ws(world, st_vb, stage, 1u8, ws0, empty_pb)
+    let rf_vb_pop = populate_utility_own_hits(
+        world, st_vb, 1u8, en_zero, true, ib_spec, no_ib_meta,
+        ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_vb0,
+    )
+    assert std.f64.abs(rf_vb_pop.vs_burst_poison_mag_mult - 1.75) < 1e-6
+    let u_vb = build_utility_state(rf_vb_pop, true, 100.0, 0.5, 1.0)
+    assert std.f64.abs(u_vb.vb_poison_mag_mult - 1.75) < 1e-6
+    // Verify timeline VB Poison DPS: 0.20 * 100 * 3.0 * 1.75 = 105.0 DPS.
+    let vb_cfg = tl_cfg_r25.clone()
+    vb_cfg.dur_s = 4.0
+    vb_cfg.init_utilities = u_vb
+    vb_cfg.init_utilities.enabled = false
+    vb_cfg.init_utilities.vs_burst_left = 1i32
+    vb_cfg.init_utilities.vs_burst_dmg = 50.0
+    vb_cfg.init_utilities.vs_burst_poison_dmg = 100.0
+    vb_cfg.init_utilities.vs_burst_poison_dur = 4.0
+    let vb_ctx = base_ctx.clone()
+    vb_ctx.has_ice_bite2 = false
+    vb_ctx.hit_flags = sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK | sebbuild.poe_sim_timeline.HIT_FLAG_MELEE
+    vb_ctx.poison_res_mult = 1.0
+    vb_ctx.more_ailment_mag = 1.0
+    vb_ctx.poison_chance = 0.0
+    let vb_rep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(vb_cfg, vb_ctx, eval_step_with_ctx)
+    assert (vb_rep.activated_mask & sebbuild.poe_sim_timeline.ACT_VIPER_STRIKE) != 0u64
+    assert std.f64.abs(vb_rep.poison_dps - 105.0) < 1.0
+
+    // 4. R25 Code 2 #5: Herald of Ash lv20 + Ignite I (1.2x faster) + 1000 overkill -> 117.6 DPS for 4.167s = 490.0.
+    let st_hoa = mk_test_state_w14b(90i32)
+    st_hoa.class_name = "Monk"
+    st_hoa.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Herald of Ash", gem_lv: 20i32, quality: 0i32, supports: ["Ignite I"],
+        enabled: true, weapon_sets_mask: 3u8, role: "herald",
+    }]
+    let rf_hoa = scan_timeline_run_flags_for_ws(world, st_hoa, stage, 1u8, ws0, empty_pb)
+    assert std.f64.abs(rf_hoa.hoa_ignite_faster_pct - 20.0) < 1e-6
+    let hoa_fast_m: f64 = 1.0 + rf_hoa.hoa_ignite_faster_pct / 100.0
+    let hoa_cfg = tl_cfg_r25.clone()
+    hoa_cfg.scenario = .Clear
+    hoa_cfg.clear_target_life = 500.0
+    hoa_cfg.heralds.has_hoa = true
+    hoa_cfg.heralds.hoa_overkill_pct = 49.0
+    hoa_cfg.heralds.hoa_ignite_faster_mult = hoa_fast_m
+    hoa_cfg.heralds.hoa_ignite_dur_s = 5.0 / hoa_fast_m
+    let st_hoa_tl = sebbuild.poe_sim_timeline.TimelineState.new(hoa_cfg.clone())
+    st_hoa_tl.mob_hp = 500.0
+    let hoa_sess = sebbuild.combat_sim.CombatSession.new(hoa_cfg.session_cfg)
+    let hoa_flags = sebbuild.poe_sim_timeline.HeraldStepFlags {
+        can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false,
+    }
+    sebbuild.poe_sim_timeline.step_herald_effects_session(
+        mut st_hoa_tl, hoa_cfg, mut hoa_sess, 1500.0, 1500.0, 0.0, 0.5, 1i32, 0.0, hoa_flags,
+    )
+    let q_hoa = hoa_sess.query(1.0)
+    assert std.f64.abs(q_hoa.active_ignite_dps - 117.6) < 1e-6
+    assert std.f64.abs(q_hoa.active_ignite_dps * hoa_cfg.heralds.hoa_ignite_dur_s - 490.0) < 1e-6
+
+    // 5. R25 MAA 3 #1: Attrition uses (t - st.boss_spawn_t), resetting to 0% on boss respawn.
+    let att_ctx = base_ctx.clone()
+    att_ctx.is_boss = true
+    att_ctx.has_ice_bite2 = false
+    att_ctx.has_attrition = true
+    att_ctx.attrition_gem_lv = 20i32
+    let st_att = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_r25.clone())
+    st_att.boss_spawn_t = 0.0
+    let att_t20 = eval_step_with_ctx(att_ctx, st_att, 20.0, false)
+    st_att.boss_spawn_t = 20.0
+    let att_respawn = eval_step_with_ctx(att_ctx, st_att, 20.5, false)
+    let att_4s = eval_step_with_ctx(att_ctx, st_att, 24.0, false)
+    assert std.f64.abs(att_t20.post_phys - 110.0) < 1e-6
+    assert std.f64.abs(att_respawn.post_phys - 100.0) < 1e-6
+    assert std.f64.abs(att_4s.post_phys - 102.0) < 1e-6
+
+    // 6. R25 MAA 3 #2: Dread Longsword Intimidate-on-Kill (10% inc damage taken for 4.0s).
+    let int_ctx = base_ctx.clone()
+    int_ctx.has_ice_bite2 = false
+    let st_int = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_r25.clone())
+    st_int.util.intimidate_until = 5.0
+    let int_on = eval_step_with_ctx(int_ctx, st_int, 2.0, false)
+    let int_off = eval_step_with_ctx(int_ctx, st_int, 5.1, false)
+    assert std.f64.abs(int_on.post_phys - 110.0) < 1e-6
+    assert std.f64.abs(int_off.post_phys - 100.0) < 1e-6
+    // Verify TimelineConfig.intimidate_on_kill sets intimidate_until on kill.
+    let ws_dread = ws0.clone()
+    ws_dread.stats.set(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, 1.0)
+    let int_cfg = tl_cfg_r25.clone()
+    int_cfg.scenario = .ExpeditionClear
+    int_cfg.clear_target_life = 500.0
+    int_cfg.intimidate_on_kill = ws_dread.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0
+    assert int_cfg.intimidate_on_kill
+    let st_dread_tl = sebbuild.poe_sim_timeline.TimelineState.new(int_cfg.clone())
+    st_dread_tl.mob_hp = 500.0
+    let dread_sess = sebbuild.combat_sim.CombatSession.new(int_cfg.session_cfg)
+    sebbuild.poe_sim_timeline.step_herald_effects_session(
+        mut st_dread_tl, int_cfg, mut dread_sess, 600.0, 600.0, 0.0, 0.5, 1i32, 0.0, hoa_flags,
+    )
+    assert st_dread_tl.util.intimidate_until > 0.5
+
+    // 7. R25 Chayula 3 #1 & #2: Shroud hit dmg, Blind (4s), Second Wind I (2 charges), & +65% vs Blinded.
+    let st_sh = mk_test_state_w14b(90i32)
+    st_sh.class_name = "Shadow"
+    st_sh.shared_nodes = [11836i32, 11871i32, 53471i32, 32721i32]
+    st_sh.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, base_name: "Glass Shank", name: "Test Dagger", rarity: .Normal, ilvl: 60i32, req_lv: 1i32,
+    }]
+    st_sh.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Shroud", gem_lv: 20i32, quality: 0i32, supports: ["Second Wind I"],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }]
+    let rf_sh0 = scan_timeline_run_flags_for_ws(world, st_sh, stage, 1u8, ws0, empty_pb)
+    assert rf_sh0.has_shroud
+    assert rf_sh0.shroud_max_charges == 2i32
+    assert std.f64.abs(rf_sh0.shroud_blind_dur_s - 4.0) < 1e-9
+    assert std.f64.abs(rf_sh0.inc_dmg_vs_blinded_pct - 65.0) < 1e-9
+    let rf_sh_pop = populate_utility_own_hits(
+        world, st_sh, 1u8, en_zero, true, ib_spec, no_ib_meta,
+        ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb, rf_sh0,
+    )
+    assert rf_sh_pop.shroud_hit_dmg > 0.0
+    let u_sh = build_utility_state(rf_sh_pop, true, 100.0, 0.5, 1.0)
+    assert u_sh.shroud_max_charges == 2i32
+    assert std.f64.abs(u_sh.shroud_blind_dur_s - 4.0) < 1e-9
+    assert std.f64.abs(u_sh.shroud_hit_dmg - rf_sh_pop.shroud_hit_dmg) < 1e-9
+    let bl_ctx = base_ctx.clone()
+    bl_ctx.has_ice_bite2 = false
+    bl_ctx.inc_dmg_vs_blinded_pct = rf_sh0.inc_dmg_vs_blinded_pct
+    let st_bl = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_r25.clone())
+    st_bl.enemy_blinded_until = 5.0
+    let bl_on = eval_step_with_ctx(bl_ctx, st_bl, 2.0, false)
+    let bl_off = eval_step_with_ctx(bl_ctx, st_bl, 5.1, false)
+    assert std.f64.abs(bl_on.post_phys - 165.0) < 1e-6
+    assert std.f64.abs(bl_off.post_phys - 100.0) < 1e-6
+
+    // 8. End-to-end tree forwarding checks for Beidat's, Sacred Flow, Cadigan's Forge,
+    //    Ruinic Helm, Insulating Hide, Thickened Arteries, Distilled Power, The Spring Hare, Battle-hardened.
+    let st_r25_nodes = mk_test_state_w14b(90i32)
+    st_r25_nodes.class_name = "Witch"
+    st_r25_nodes.asc_nodes = [36564i32, 24039i32, 46644i32, 15622i32, 16204i32]
+    st_r25_nodes.disconnected_nodes = [18959i32, 48649i32, 35849i32, 4544i32, 11774i32, 56910i32]
+    let witch_bundle = WorldContext.tree_bundle_for_class(world, "Witch")
+    let (_, t_r25_n, _) = aggregate_ws_tree_stats(witch_bundle, st_r25_nodes, 1u8)
+    let n_r25_sb = sebbuild.poe_types.StatBlock.new()
+    n_r25_sb.apply_deltas(t_r25_n.view_of(), 1.0)
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT) - 99.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM) - 6.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM) - 8.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM) - 25.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT) - 40.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG) - 1.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM) - 8.0) < 1e-9
+    assert std.f64.abs(n_r25_sb.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY) - 40.0) < 1e-9
+    assert n_r25_sb.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT) > 0.0
+    assert n_r25_sb.get(sebbuild.poe_types.STAT_INT) >= 10.0
     }
 }

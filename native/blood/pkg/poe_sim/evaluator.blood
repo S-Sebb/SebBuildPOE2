@@ -169,6 +169,19 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED, sebbuild.poe_types.STAT_BLOCK_WHILE_SURROUNDED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED, sebbuild.poe_types.STAT_MAX_FIRE_RES_IF_IGNITED)
+    // Wave 29C: Forward R25 tree stat keys (790 for Idolatry 56489, and 870..879 for
+    // Beidat's, Sacred Flow, Cadigan's Forge, Ruinic Helm, Thickened Arteries, and Dread Longsword).
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT, sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM, sebbuild.poe_types.STAT_BEIDAT_MANA_PER_LIFE_DENOM)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM, sebbuild.poe_types.STAT_BEIDAT_ES_PER_LIFE_DENOM)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM, sebbuild.poe_types.STAT_BEIDAT_SPIRIT_PER_LIFE_DENOM)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT, sebbuild.poe_types.STAT_BEIDAT_LIFE_RESERVED_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT, sebbuild.poe_types.STAT_SPIRIT_PER_EMPTY_CHARM_SLOT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG, sebbuild.poe_types.STAT_CADIGANS_FORGE_FLAG)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM, sebbuild.poe_types.STAT_RUINIC_HELM_AR_TO_ES_DENOM)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY, sebbuild.poe_types.STAT_LIFE_REGEN_PCT_WHILE_STATIONARY)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
@@ -1960,6 +1973,7 @@ pub struct SupportFoldMeta {
     pub more_flammability_mag_mult: f64 = 1.0,
     pub rage_on_melee_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
+    pub has_ice_bite2: bool = false,
 }
 
 pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
@@ -2159,6 +2173,9 @@ priv fn resolve_skill_and_supports_with_proj(
         } else if is_atk && sn_low == "life leech iii" {
             // Priority-1 `supports_1.0.1.json`: `Life Leech III` adds `life_leech_from_source_not_removed_at_full_life`.
             meta.life_leech_persist_at_full_life = true
+        } else if sn_low == "ice bite ii" {
+            // Priority-1 `supports_1.0.1.json:21804-21815`: Ice Bite II grants +30% extra Cold for 6s (9s vs Unique) on Freeze.
+            meta.has_ice_bite2 = true
         }
         match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
             .Some(sup_id) => {
@@ -2842,6 +2859,63 @@ priv fn append_ws_dynamic_tree_deltas(
     if gloves_local_ar > 0.0 {
         add_nz_delta(mut tree_deltas, sebbuild.poe_types.STAT_EX_GLOVES_LOCAL_ARMOUR, gloves_local_ar)
     }
+
+    // 3. R25 Code 1 #3: Idolatry (56489) `-4% to all Elemental Resistances per non-Idol Augment`.
+    let minus_ele_per_non_idol: f64 = 0.0
+    for d in tree_deltas.view_of() {
+        if d.id == sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT {
+            minus_ele_per_non_idol = minus_ele_per_non_idol + d.val
+        }
+    }
+    for d in jewel_deltas {
+        if d.id == sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT {
+            minus_ele_per_non_idol = minus_ele_per_non_idol + d.val
+        }
+    }
+    for d in pre_deltas {
+        if d.id == sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT {
+            minus_ele_per_non_idol = minus_ele_per_non_idol + d.val
+        }
+    }
+    for it in state.items.view_of() {
+        if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) { continue }
+        if amulet_disabled && it.slot == .Amulet { continue }
+        for sd in it.global_stats.view_of() {
+            if sd.id == sebbuild.poe_types.STAT_TREE_STAT_MINUS_ALL_ELEMENTAL_RES_PER_NON_IDOL_AUGMENT {
+                minus_ele_per_non_idol = minus_ele_per_non_idol + sd.val
+            }
+        }
+    }
+    if minus_ele_per_non_idol > 0.0 {
+        let non_idol_cnt: i32 = 0i32
+        for it in state.items.view_of() {
+            if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) { continue }
+            if amulet_disabled && it.slot == .Amulet { continue }
+            for ag in it.augments.view_of() {
+                let ag_clean = strip_paren_suffix(ag)
+                let aid_opt: Option<u16> = match world.items.find_augment_for_key(ag_clean) {
+                    .Some(id) => .Some(id),
+                    .None => world.items.find_augment_for_key(ag),
+                }
+                let is_idol: bool = match aid_opt {
+                    .Some(aid) => {
+                        if aid.to_u64() < world.items.augments.len() {
+                            sebbuild.poe_types.norm_key(world.items.augments[aid.to_u64()].aug_type) == "idol"
+                        } else {
+                            sebbuild.poe_types.norm_key(ag).contains("idol")
+                        }
+                    },
+                    .None => sebbuild.poe_types.norm_key(ag).contains("idol"),
+                }
+                if !is_idol {
+                    non_idol_cnt = non_idol_cnt + 1i32
+                }
+            }
+        }
+        if non_idol_cnt > 0i32 {
+            add_nz_delta(mut tree_deltas, sebbuild.poe_types.STAT_ALL_ELE_RES, -minus_ele_per_non_idol * non_idol_cnt.to_f64())
+        }
+    }
 }
 
 priv fn resolve_ws_stats_with_tree_flags_and_opts_and_supports(
@@ -3114,10 +3188,11 @@ priv fn make_session_config_ex(
         t_end: dur_s,
         bleed_aggravated: 0i32,
         use_unbound: 0i32,
-        has_ice_bite2: 0i32,
+        has_ice_bite2: if sup_meta.has_ice_bite2 { 1i32 } else { 0i32 },
         ice_bite_source_skill_id: -1i32,
         track_echoing: 0i32,
         track_crit_8s: 0i32,
+        ice_bite2_is_unique: if enemy.is_boss { 1i32 } else { 0i32 },
     }
     let m_cfg = sebbuild.combat_sim.LedgerConfigC {
         pool_max: mana_max,
@@ -3457,6 +3532,18 @@ priv fn viper_strike_vb_ad_pct(lv: i32) -> f64 {
         39.0, 42.0, 45.0, 48.0, 51.0, 55.0, 59.0, 63.0, 68.0, 73.0,
         79.0, 85.0, 92.0, 99.0, 107.0, 115.0, 124.0, 133.0, 144.0, 155.0,
         167.0, 180.0, 193.0, 208.0, 225.0, 242.0, 261.0, 281.0, 302.0, 326.0,
+    ]
+    let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
+priv fn shroud_ad_pct(lv: i32) -> f64 {
+    // Exact Priority-1 datamine table from `data/poe2db_1.0/Shroud.txt` (Lv 1..40).
+    let tbl: [f64; 40] = [
+        30.0, 33.0, 36.0, 40.0, 43.0, 46.0, 49.0, 52.0, 55.0, 57.0,
+        60.0, 63.0, 66.0, 70.0, 73.0, 77.0, 81.0, 85.0, 89.0, 94.0,
+        98.0, 103.0, 108.0, 114.0, 119.0, 125.0, 132.0, 138.0, 145.0, 152.0,
+        160.0, 168.0, 176.0, 185.0, 195.0, 204.0, 214.0, 225.0, 236.0, 248.0,
     ]
     let idx: i32 = std.num.clamp(lv - 1i32, 0i32, 39i32)
     tbl[idx.to_u64()]
@@ -3871,6 +3958,11 @@ pub struct TimelineRunFlags {
     pub shroud_mana: f64 = 0.0,
     pub shroud_atk_time_s: f64 = 0.75,
     pub shroud_atziri_loss_pct: f64 = 0.0,
+    pub shroud_gem_lv: i32 = 20i32,
+    pub shroud_hit_dmg: f64 = 0.0,
+    pub shroud_blind_dur_s: f64 = 4.0,
+    pub shroud_max_charges: i32 = 1i32,
+    pub inc_dmg_vs_blinded_pct: f64 = 0.0,
     pub rd_atziri_loss_pct: f64 = 0.0,
     pub rd_own_hit_dmg: f64 = 0.0,
     pub rd_own_attack_time_s: f64 = 0.0,
@@ -3948,6 +4040,7 @@ pub struct TimelineRunFlags {
     pub vs_burst_dmg: f64 = 0.0,
     pub vs_burst_poison_dmg: f64 = 0.0,
     pub vs_burst_poison_dur: f64 = 0.0,
+    pub vs_burst_poison_mag_mult: f64 = 1.0,
     pub rd_own_life_cost: f64 = 0.0,
     pub cf_extra_charge_pct: f64 = 0.0,
     pub cf_random_charge_pct: f64 = 0.0,
@@ -4096,6 +4189,11 @@ priv fn scan_timeline_run_flags_for_ws(
         has_crashing_wave: has_notable_for_ws(state, ws, 34168i32, "crashing wave"),
         has_killer_instinct: has_notable_for_ws(state, ws, 56453i32, "killer instinct"),
         has_vile_wounds: has_notable_for_ws(state, ws, 30695i32, "vile wounds"),
+        // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`tree-1.0.0.json`: 11836/11871/53471 = +15% each, 32721 = +20%).
+        inc_dmg_vs_blinded_pct: (if has_allocated_node_for_ws(state, ws, 11836i32) { 15.0 } else { 0.0 })
+            + (if has_allocated_node_for_ws(state, ws, 11871i32) { 15.0 } else { 0.0 })
+            + (if has_allocated_node_for_ws(state, ws, 53471i32) { 15.0 } else { 0.0 })
+            + (if has_allocated_node_for_ws(state, ws, 32721i32) { 20.0 } else { 0.0 }),
         asc_choices: state.asc_choices.clone(),
     }
     // Master at Arms ascendancy notable 9029 ("The Storm Lord").
@@ -4119,6 +4217,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_more_cdr: f64 = 1.0
         let sup_added_cooldown_s: f64 = 0.0
         let sup_zerphi_glory_req: f64 = 0.0
+        let sup_extra_cd_uses: i32 = 0i32
+        let sup_double_cd_uses: bool = false
         let gs_cost_mult: f64 = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_BLUE) > 0.0 {
             0.70
         } else {
@@ -4160,6 +4260,9 @@ priv fn scan_timeline_run_flags_for_ws(
             if supk == "dialla's desire" { sup_has_diallas = true }
             if supk == "conceal" { sup_has_conceal = true }
             if supk == "eternal mark" { sup_has_eternal_mark = true }
+            if supk == "second wind i" || supk == "second wind ii" || supk == "second wind iii" {
+                sup_double_cd_uses = true
+            }
             if supk == "pure brutality" || supk == "brutality i" || supk == "brutality ii" {
                 sup_has_brutality_no_ele = true
             }
@@ -4241,6 +4344,9 @@ priv fn scan_timeline_run_flags_for_ws(
                         }
                         if mp.cooldown_s > 0.0 {
                             sup_added_cooldown_s = sup_added_cooldown_s + mp.cooldown_s
+                        }
+                        if mp.extra_cooldown_uses > 0i32 {
+                            sup_extra_cd_uses = sup_extra_cd_uses + mp.extra_cooldown_uses
                         }
                         if mp.zerphi_glory_req > sup_zerphi_glory_req {
                             sup_zerphi_glory_req = mp.zerphi_glory_req
@@ -4511,14 +4617,17 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.echo_base_cd_s = interp_skill_val(eff_lv, 9i32, 20i32, 11.20, 9.00)
             rf.echo_cdr_inc = (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr - 1.0
         } else if sn == "shroud" {
-            // Priority-1 `Shroud.txt:20-35`: 9.0s CD, Cost 12-81 Mana (Lv 1-20), 80% base Attack Speed,
-            // Conceal support grants Darkness on entering Stealth.
+            // Priority-1 `Shroud.txt:20-35,72`: 9.0s CD, Cost 12-81 Mana (Lv 1-20), 80% base Attack Speed,
+            // Conceal support grants Darkness on entering Stealth; Second Wind doubles cooldown uses (`Second_Wind_I.txt:75`).
             rf.has_shroud = true
+            rf.shroud_gem_lv = eff_lv
             rf.shroud_cd_s = 9.0 / util_cdr_rate
             rf.shroud_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 12.0, 81.0)
             rf.shroud_atk_time_s = 1.0 / (std.f64.max(0.5, ws_stats.weapon_aps) * 0.80)
             rf.shroud_has_conceal = sup_has_conceal
             rf.shroud_atziri_loss_pct = std.f64.max(rf.shroud_atziri_loss_pct, sup_atziri_loss_pct)
+            rf.shroud_blind_dur_s = 4.0
+            rf.shroud_max_charges = std.num.max(1i32, (if sup_double_cd_uses { 2i32 } else { 1i32 }) + sup_extra_cd_uses)
         } else if sn == "engage" {
             // Priority-1 `Greentusk.txt:54-62` & `Engage.txt:44-60`:
             // Off-hand Greentusk applies Parried on Engage hit; Main-hand Greentusk keeps Parried
@@ -4670,6 +4779,7 @@ priv fn scan_timeline_run_flags(
     rf1.has_crashing_wave = rf1.has_crashing_wave || rf2.has_crashing_wave
     rf1.has_killer_instinct = rf1.has_killer_instinct || rf2.has_killer_instinct
     rf1.has_vile_wounds = rf1.has_vile_wounds || rf2.has_vile_wounds
+    rf1.inc_dmg_vs_blinded_pct = std.f64.max(rf1.inc_dmg_vs_blinded_pct, rf2.inc_dmg_vs_blinded_pct)
     rf1.has_hob = rf1.has_hob || rf2.has_hob
     rf1.has_hoc = rf1.has_hoc || rf2.has_hoc
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
@@ -4797,6 +4907,8 @@ pub struct StepCtx {
     pub leech_ele_allowed: bool = false,
     pub leech_fire_allowed: bool = false,
     pub leech_chaos_allowed: bool = false,
+    pub has_ice_bite2: bool = false,
+    pub inc_dmg_vs_blinded_pct: f64 = 0.0,
 }
 
 priv fn eval_step_with_ctx(
@@ -4885,12 +4997,28 @@ priv fn eval_step_with_ctx(
     dyn_st.self_low_life = false
     dyn_st.is_ambush = is_ambush
     dyn_st.enemy_shocked_mult = if st.active_shock_val > 0.0 { 1.0 + st.active_shock_val } else { 1.0 }
+    // R25 MAA 3 #2: Dread Longsword Intimidate-on-kill & Warcry Intimidate (`10%` increased damage taken).
+    dyn_st.enemy_intimidated = t < st.util.intimidate_until - 1e-9
+    // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`11836/11871/53471/32721`) when Shroud blinds the target.
+    if ctx.inc_dmg_vs_blinded_pct > 0.0 && t < st.enemy_blinded_until - 1e-9 {
+        dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + ctx.inc_dmg_vs_blinded_pct
+    }
+    // R25 Code 2 #1: Ice Bite II grants +30% of Damage as Extra Cold for 6s (9s vs Unique) after Freeze.
+    if ctx.has_ice_bite2 && st.enemy_frozen_until > 0.0 {
+        let ib_extra_s: f64 = if ctx.is_boss { 5.0 } else { 2.0 }
+        let frz_start_s: f64 = st.enemy_frozen_until - 4.0
+        if t >= frz_start_s - 1e-9 && t < st.enemy_frozen_until + ib_extra_s - 1e-9 {
+            dyn_st.ice_bite_extra_cold = 0.30
+        }
+    }
     if ctx.has_attrition && ctx.is_boss {
-        // Priority-1 PoE2 1.0+ `Attrition`: 1% more Hit damage per 2 seconds, capped at 39 + gem_lv %
-        // (43%..59% for Lv 4..20, 60% at Lv 21, 61% at Lv 22).
+        // Priority-1 PoE2 1.0+ `Attrition`: 1% more Hit damage per 2 seconds of enemy presence,
+        // capped at 39 + gem_lv % (43%..59% for Lv 4..20, 60% at Lv 21, 61% at Lv 22).
+        // Resets to 0% after boss death/respawn via `st.boss_spawn_t`.
         let att_lv: i32 = std.num.max(4i32, ctx.attrition_gem_lv)
         let att_cap: f64 = (39.0 + att_lv.to_f64()) / 100.0
-        dyn_st.attrition_more = 1.0 + std.f64.min(att_cap, 0.01 * std.f64.floor(t / 2.0))
+        let pres_s: f64 = std.f64.max(0.0, t - st.boss_spawn_t)
+        dyn_st.attrition_more = 1.0 + std.f64.min(att_cap, 0.01 * std.f64.floor(pres_s / 2.0))
     }
     if is_ambush {
         // Driven by expended Darkness from Shroud (2% more per Darkness), never a hardcoded 25%.
@@ -5125,6 +5253,11 @@ priv fn build_utility_state(
         u.vs_burst_dmg = rf.vs_burst_dmg
         u.vs_burst_poison_dmg = rf.vs_burst_poison_dmg
         u.vs_burst_poison_dur = rf.vs_burst_poison_dur
+        u.vb_poison_mag_mult = if rf.vs_burst_poison_mag_mult > 0.0 {
+            rf.vs_burst_poison_mag_mult
+        } else {
+            1.0
+        }
     }
     if rf.has_jagged_edge && rf.has_impale_source {
         let je_lv: i32 = std.num.max(4i32, rf.jagged_edge_gem_lv)
@@ -5207,6 +5340,9 @@ priv fn build_utility_state(
         u.shroud_mana = rf.shroud_mana
         u.shroud_atk_time_s = rf.shroud_atk_time_s
         u.shroud_atziri_loss_pct = rf.shroud_atziri_loss_pct
+        u.shroud_hit_dmg = rf.shroud_hit_dmg
+        u.shroud_blind_dur_s = if rf.shroud_blind_dur_s > 0.0 { rf.shroud_blind_dur_s } else { 4.0 }
+        u.shroud_max_charges = std.num.max(1i32, rf.shroud_max_charges)
     }
     if rf.has_engage_ws3 && (is_boss || (rf.engage_parry_capable && rf.engage_dual_wield)) {
         u.has_engage_ws3 = true
@@ -6355,6 +6491,8 @@ priv fn run_template_timeline_impl(
         leech_ele_allowed: leech_ele_tl,
         leech_fire_allowed: leech_fire_tl,
         leech_chaos_allowed: leech_chaos_tl,
+        has_ice_bite2: sup_meta.has_ice_bite2,
+        inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {
@@ -6385,6 +6523,7 @@ priv fn run_template_timeline_impl(
         let hoa_ign_dur_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_DUR_INC)
             + rflags.hoa_inc_ignite_dur_pct
         let hoa_ign_fast_m: f64 = std.f64.max(0.1, 1.0 + rflags.hoa_ignite_faster_pct / 100.0)
+        hc.hoa_ignite_faster_mult = hoa_ign_fast_m
         hc.hoa_ignite_dur_s = std.f64.max(
             0.1,
             5.0 * std.f64.max(0.1, 1.0 + hoa_ign_dur_inc / 100.0) / hoa_ign_fast_m,
@@ -6629,6 +6768,7 @@ priv fn run_template_timeline_impl(
         harness_elements_pct_per_ail: ws_stats.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
         vile_wounds_inc_pct: if rflags.has_vile_wounds { 33.0 } else { 0.0 },
         hit_base_inc_dmg_pct: hit_base_inc_dmg_pct,
+        intimidate_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0,
     }
 
     let trep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(
@@ -7385,10 +7525,28 @@ priv fn populate_utility_own_hits(
                     world, state, ws, enemy, is_boss, vs_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     vb_ad, 1.0, 0.0, false, true, 0.0,
                 )
+                let (_, _, vs_sup_meta) = resolve_skill_and_supports(world, vs_eq, is_boss)
                 rf.vs_burst_count = viper_strike_vb_count(vb_lv) + vb_q_cnt
                 rf.vs_burst_dmg = vb_d
                 rf.vs_burst_poison_dmg = vb_pre_p + vb_pre_ch
                 rf.vs_burst_poison_dur = poison_base_duration_s(ws_stats, primary_sup_meta.inc_duration)
+                rf.vs_burst_poison_mag_mult = std.f64.max(0.0, vs_sup_meta.more_poison_mag)
+            },
+            .None => {},
+        }
+    }
+    if rf.has_shroud {
+        match find_enabled_skill_on_ws(state, ws, "shroud") {
+            .Some(sh_eq) => {
+                // Priority-1 `Shroud.txt:20-35,72`: Shade hits & Blinds targets within 2.5m
+                // (Unique monsters Blinded within 8m) using 30..248% AD (Lv 1..40), 80% base AS.
+                let sh_lv: i32 = sh_eq.gem_lv + prism_bonus_for_skill(prism_bonuses, sh_eq.name)
+                let sh_ad: f64 = shroud_ad_pct(sh_lv)
+                let (sh_d, _, _, _, _, _, _) = build_independent_skill_hit_detailed(
+                    world, state, ws, enemy, is_boss, sh_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
+                    sh_ad, 0.80, 0.0, false, true, 0.0,
+                )
+                rf.shroud_hit_dmg = std.f64.max(0.0, sh_d)
             },
             .None => {},
         }
