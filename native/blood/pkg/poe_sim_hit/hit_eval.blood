@@ -375,7 +375,7 @@ priv fn evaluate_hit_with_medved_stacks(
     let bf_p_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_min > 0.0 { dyn_state.bonus_flat_phys_min * tpl.ad_scale } else { 0.0 }
     let bf_p_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_max > 0.0 { dyn_state.bonus_flat_phys_max * tpl.ad_scale } else { 0.0 }
     // Dynamic flat physical attack damage (e.g. Slicing Winds buff per Frenzy Charge).
-    // Scaled by `ad_scale` and Ryslatha multipliers so it matches weapon/ring flat added phys
+    // Scaled by `ad_scale` so it matches weapon/ring flat added phys
     // prior to conversion, extra-damage-as, global inc/more, crit, and enemy mitigation.
     let has_ef_p: bool = tpl.is_attack && (dyn_state.extra_flat_phys_min > 0.0 || dyn_state.extra_flat_phys_max > 0.0)
     let ef_p_lo_raw: f64 = if has_ef_p { std.f64.max(0.0, dyn_state.extra_flat_phys_min) * tpl.ad_scale } else { 0.0 }
@@ -384,8 +384,8 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         0.0
     }
-    let ef_p_lo: f64 = ef_p_lo_raw * tpl.rys_min_mult
-    let ef_p_hi: f64 = std.f64.max(ef_p_lo, ef_p_hi_raw * tpl.rys_max_mult)
+    let ef_p_lo: f64 = ef_p_lo_raw
+    let ef_p_hi: f64 = std.f64.max(ef_p_lo, ef_p_hi_raw)
     let bf_l_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_light_min > 0.0 { dyn_state.bonus_flat_light_min * tpl.ad_scale } else { 0.0 }
     let bf_l_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_light_max > 0.0 { dyn_state.bonus_flat_light_max * tpl.ad_scale } else { 0.0 }
 

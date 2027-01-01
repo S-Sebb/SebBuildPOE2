@@ -493,7 +493,7 @@ pub struct SkillHitTemplate {
     pub echo_hit_mult: f64,
     pub sup_cannot_crit: bool,
 
-    // Base/added 5-element damage [Phys, Fire, Cold, Light, Chaos] (post-Ryslatha)
+    // Base/added 5-element damage [Phys, Fire, Cold, Light, Chaos] 
     pub b_min: [f64; 5],
     pub b_max: [f64; 5],
 
@@ -589,8 +589,6 @@ pub struct SkillHitTemplate {
     pub has_yoke_of_suffering: bool,
     pub yoke_inc_dmg_per_ailment_pct: f64,
     pub has_ryslathas_coil: bool,
-    pub rys_min_mult: f64 = 1.0,
-    pub rys_max_mult: f64 = 1.0,
     pub has_abyssus: bool,
     pub abyssus_phys_min_per_rage: f64,
     pub abyssus_phys_max_per_rage: f64,
@@ -1682,18 +1680,14 @@ pub fn build_skill_hit_template_with_opts(
         b_max[dt] = b_max[dt] + row.flat_max
     }
 
-    // Ryslatha's Coil: apply AFTER all flat added Physical Attack damage and BEFORE conversion.
-    let rys_less_min: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT)
-    let rys_more_max: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT)
-    let rys_eff_less: f64 = if rys_less_min > 0.0 { rys_less_min } else { 30.0 }
-    let rys_eff_more: f64 = if rys_more_max > 0.0 { rys_more_max } else { 35.0 }
-    let rys_min_mult: f64 = 1.0
-    let rys_max_mult: f64 = 1.0
+    // Ryslatha's Coil works like Heft (Ryslathas_Coil.txt:93): on the final Physical damage, so
+    // damage gained or converted to another type does not carry it (Keywords.txt, Damage Conversion).
+    let min_m_phys: f64 = 1.0
     if opts.has_ryslathas_coil && skill.is_attack {
-        rys_min_mult = std.f64.max(0.0, 1.0 - rys_eff_less / 100.0)
-        rys_max_mult = 1.0 + rys_eff_more / 100.0
-        b_min[DT_PHYS] = b_min[DT_PHYS] * rys_min_mult
-        b_max[DT_PHYS] = std.f64.max(b_min[DT_PHYS], b_max[DT_PHYS] * rys_max_mult)
+        let less_min: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT)
+        let more_max: f64 = sb.get(sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT)
+        min_m_phys = std.f64.max(0.0, 1.0 - (if less_min > 0.0 { less_min } else { 30.0 }) / 100.0)
+        max_m_phys = max_m_phys * (1.0 + (if more_max > 0.0 { more_max } else { 35.0 }) / 100.0)
     }
     for i in 0u64..5u64 {
         b_min[i] = std.f64.max(0.0, b_min[i])
@@ -2267,6 +2261,7 @@ pub fn build_skill_hit_template_with_opts(
         g_inc_tot: base_g_inc,
         global_more,
         max_m_phys,
+        min_m_phys,
         atk_time: base_atk_time,
         inc_spd: base_inc_spd,
         trinity_more_per_30: opts.trinity_more_per_30,
@@ -2465,8 +2460,6 @@ pub fn build_skill_hit_template_with_opts(
         has_yoke_of_suffering: opts.has_yoke_of_suffering,
         yoke_inc_dmg_per_ailment_pct: opts.yoke_inc_dmg_per_ailment_pct,
         has_ryslathas_coil: opts.has_ryslathas_coil,
-        rys_min_mult,
-        rys_max_mult,
         has_abyssus: opts.has_abyssus,
         abyssus_phys_min_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MIN_PER_RAGE),
         abyssus_phys_max_per_rage: sb.get(sebbuild.poe_types.STAT_ABYSSUS_PHYS_MAX_PER_RAGE),

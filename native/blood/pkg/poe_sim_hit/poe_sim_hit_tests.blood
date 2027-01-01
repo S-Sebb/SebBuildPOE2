@@ -717,7 +717,7 @@ test "styrns ferocity and unleash echo seals" {
     assert approx_eq(bh_u.post_mit[DT_PHYS], 1000.0, 1e-9)
 }
 
-test "ryslatha coil scales min down and max up before conversion" {
+test "ryslatha coil scales min down and max up of the final Physical damage" {
     let sb = sebbuild.poe_types.StatBlock.new()
     let ws = make_test_ws(
         [100.0, 0.0, 0.0, 0.0, 0.0],
@@ -732,6 +732,13 @@ test "ryslatha coil scales min down and max up before conversion" {
     let bh = evaluate_template_hit(tpl, HitDynState.default())
     // Default Ryslatha: -30% min (70), +35% max (270) => avg 170.0
     assert approx_eq(bh.pre_mit[DT_PHYS], 170.0, 1e-9)
+
+    // The belt's own roll counts, and damage gained as another type does not carry it, as with Heft.
+    ws.stats.set(sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT, 40.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EXTRA_PHYS_FIRE, 50.0)
+    let rolled = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts), HitDynState.default())
+    assert approx_eq(rolled.pre_mit[DT_PHYS], 175.0, 1e-9)
+    assert approx_eq(rolled.pre_mit[DT_FIRE], 75.0, 1e-9)
 }
 
 test "herald of chayula detailed with archon banner wither and AoF" {

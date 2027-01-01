@@ -17,6 +17,7 @@ pub struct HitCoreInputC {
     pub g_inc_tot: f64
     pub global_more: f64
     pub max_m_phys: f64
+    pub min_m_phys: f64 = 1.0
     pub atk_time: f64
     pub inc_spd: f64
     pub trinity_more_per_30: f64
@@ -170,7 +171,7 @@ pub fn eval_hit_core(inp: HitCoreInputC) -> HitCoreOutputC {
         let inc = if std.f64.is_nan(inc_raw) { inc_raw } else { std.f64.max(0.0, inc_raw) }
         let more_raw = inp.global_more * inp.more_t[dt_i]
         let more = if std.f64.is_nan(more_raw) { more_raw } else { std.f64.max(0.0, more_raw) }
-        let f_lo = s_lo * inc * more
+        let f_lo = s_lo * inc * more * (if dt_i == 0u64 { std.f64.max(0.0, inp.min_m_phys) } else { 1.0 })
         let f_hi = s_hi * inc * more * (if dt_i == 0u64 { max_m_p } else { 1.0 })
         out_min[dt_i] = f_lo
         out_max[dt_i] = f_hi

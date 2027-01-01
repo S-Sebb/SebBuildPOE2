@@ -297,6 +297,9 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("global_minimum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN),
         glob("global_maximum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
         glob("base_curse_duration_+%", sebbuild.poe_types.STAT_CURSE_DURATION_INC),
+        // Ryslatha's Coil. The belt's own rolls.
+        glob("unique_ryslathas_coil_maximum_physical_attack_damage_+%_final", sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT),
+        scaled("unique_ryslathas_coil_minimum_physical_attack_damage_+%_final", sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT, -1.0),
         glob("ignite_chance_+%", sebbuild.poe_types.STAT_FLAMMABILITY_MAG_INC), glob("base_ignite_effect_+%", sebbuild.poe_types.STAT_IGNITE_MAG_INC), glob("ailment_effect_+%", sebbuild.poe_types.STAT_AILMENT_MAG_INC),
         glob("base_damaging_ailment_effect_+%", sebbuild.poe_types.STAT_DAMAGING_AILMENT_MAG_INC), glob("damaging_ailment_duration_+%", sebbuild.poe_types.STAT_DAMAGING_AILMENT_DUR_INC),
         glob("ailment_chance_+%", sebbuild.poe_types.STAT_AILMENT_CHANCE_INC), glob("damaging_ailments_deal_damage_+%_faster", sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT), glob("faster_burn_%", sebbuild.poe_types.STAT_IGNITE_FASTER_PCT),
