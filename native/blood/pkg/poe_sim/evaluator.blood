@@ -2122,6 +2122,7 @@ pub struct SupportFoldMeta {
     pub can_pin: bool = false,
     pub cannot_pin: bool = false,
     pub cannot_ele_ailments: bool = false,
+    pub cannot_crit: bool = false,
     pub cannot_shock: bool = false,
     pub cannot_freeze: bool = false,
     pub cannot_ignite: bool = false,
@@ -2662,6 +2663,8 @@ priv fn resolve_skill_and_supports_with_proj(
                         meta.cannot_freeze = true
                         meta.cannot_ignite = true
                     }
+                    // supports_1.0.1.json:9896-9921, Controlled Destruction.
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_CRIT) { meta.cannot_crit = true }
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_SHOCK) != 0u64 {
                         meta.cannot_shock = true
                     }
@@ -2823,7 +2826,7 @@ priv fn build_template_opts(
     opts.resolute_technique = tree_flags.resolute_technique
         || (ws_stats.keystone_flags & sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE) != 0u64
     opts.avatar_of_fire = (ws_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64
-    opts.sup_cannot_crit = tree_flags.never_crit
+    opts.sup_cannot_crit = tree_flags.never_crit || sup_meta.cannot_crit
     // Avatar of Fire (`tree-1.0.0.json` node 18684: "Deal no Non-Fire Damage") is fully handled
     // by `opts.avatar_of_fire = true`. Do NOT set `opts.no_ele_dmg` (which strips Fire too!).
     opts.more_mana_cost_no_es_pct = tree_flags.more_mana_cost_no_es
