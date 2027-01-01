@@ -1,0 +1,12 @@
+namespace sebbuild.poe_items
+
+test "Siegebreaker minion life and regeneration do not inflate player stats" {
+    let mixed = parse_mod_line("+82 to maximum Life\nMinions have 25% increased maximum Life\nMinions Regenerate 1% of maximum Life per second", false, false)
+    assert mixed.len() == 1u64
+    assert mixed[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_FLAT
+    assert mixed[0u64].val == 82.0
+    let player = parse_mod_line("You and your Minions have 25% increased maximum Life\nRegenerate 1% of maximum Life per second", false, false)
+    assert player.len() == 2u64
+    assert player[0u64].stat_id == sebbuild.poe_types.STAT_LIFE_PCT
+    assert player[1u64].stat_id == sebbuild.poe_types.STAT_LIFE_REGEN_PCT
+}

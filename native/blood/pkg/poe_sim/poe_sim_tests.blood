@@ -6287,6 +6287,8 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     let ex_def = build_defense_extras_for_ws(st_ds_def, 1u8, ws_def, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, false)
     assert !ex_def.def_style_overleech_active
     assert ex_def.def_style_deflect_recent
+    let ex_bare_def = build_defense_extras_for_ws(st_ds_def, 1u8, ws_def, empty_tf, sebbuild.poe_uniques.DefenseModAccum.new(), TimelineRunFlags {}, false, true)
+    assert !ex_bare_def.def_style_deflect_recent
 
     let st_ds_res = st_ds_ol.clone()
     st_ds_res.asc_choices = [(57008i32, 60964i32)]

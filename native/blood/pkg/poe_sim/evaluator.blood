@@ -8680,7 +8680,10 @@ priv fn build_defense_extras_for_ws(
     // R23 MAA 1 #4: Defensive Styles (57008) variants Abundance (14514), Bait and Switch (25284).
     // Restraint (60964) rage is wired from the evaluated timeline in `evaluate_build_state`.
     ex.def_style_overleech_active = ws_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_OVERLEECH_FLAG) > 0.0
-    ex.def_style_deflect_recent = ws_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG) > 0.0
+    // tree-1.0.0.json 57008/25284 only guarantees a hit after no recent
+    // Deflect. PoB CalcDefence.lua:1617 derives chance from rating alone.
+    // Keep the first-hit and uptime estimates in combat only.
+    ex.def_style_deflect_recent = !bare_pob && ws_stats.stats.get(sebbuild.poe_types.STAT_DEF_STYLE_DEFLECT_RECENT_FLAG) > 0.0
     ex
 }
 

@@ -708,6 +708,13 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
+    // Siegebreaker (uniques_1.0.json:17763-17767). Only these minion
+    // clauses are scoped away. Player and shared Life lines still apply.
+    if (s.starts_with("minions have ") && s.ends_with("% increased maximum life")) ||
+       (s.starts_with("minions regenerate ") && s.ends_with("% of maximum life per second")) {
+        return ops
+    }
+
     // 1. Flag / boolean lines (zero or fixed numeric argument)
     if std.text.contains(s, "cannot be ignited") {
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_CANNOT_BE_IGNITED, .FlagOr, 1.0))
