@@ -3758,3 +3758,41 @@ test "W30B-04 STAT_LIGHTNING_SKILL_SPEED_INC (General Electric 27875) applies on
     assert approx_eq(tpl_stk.base_attack_time_s, 1.0 / 1.25, 1e-9)
     assert approx_eq(evaluate_template_hit(tpl_stk, ds).attack_time_s, 1.0 / 1.25, 1e-9)
 }
+
+test "w31 combat Unexpected Finesse stacks with Banner; Tenfold requires incoming hit" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_ACC_WHILE_MOVING, 30.0)
+    sb.add(sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY, 6.0)
+    let ws = make_test_ws([100.0; 5], [100.0; 5], 1.0, 0.0, 500.0, 0u64, sb)
+    let enemy = EnemyDefenseProfile.zero()
+    enemy.evasion = 2000.0
+    let opts = TemplateBuildOptions.default()
+    opts.can_only_damage_low_life = true
+    let tpl = build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 10.0), make_eq("Strike"), [], enemy, opts)
+    let dyn = HitDynState.default()
+    assert evaluate_template_hit(tpl, dyn).total_post_mit == 0.0
+    dyn.enemy_low_life = true
+    let base = evaluate_template_hit(tpl, dyn)
+    assert base.total_post_mit > 0.0
+    assert base.hit_chance == player_hit_chance(500.0, 2000.0)
+    dyn.is_moving = true
+    dyn.war_banner_active = true
+    dyn.was_hit_recently = true
+    let boosted = evaluate_template_hit(tpl, dyn)
+    assert boosted.hit_chance == player_hit_chance(900.0, 2000.0)
+    assert approx_eq(boosted.attack_time_s, 1.0 / 1.31, 1e-9)
+}
+
+test "w31 combat Invocation spell crit bonus and Shock and Awe buff level" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INVOCATION_CRIT_MULTI, 50.0)
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 0.0, 500.0, 0u64, sb)
+    let sk = make_spell_skill(100.0, 100.0, 100.0, 1.0, 10.0)
+    let opts = TemplateBuildOptions.default()
+    let ordinary = build_skill_hit_template_with_opts(ws, sk, make_eq("Spell"), [], EnemyDefenseProfile.zero(), opts)
+    opts.is_invocation_triggered = true
+    let invoked = build_skill_hit_template_with_opts(ws, sk, make_eq("Spell"), [], EnemyDefenseProfile.zero(), opts)
+    assert approx_eq(invoked.base_crit_dmg_bonus - ordinary.base_crit_dmg_bonus, 0.5, 1e-9)
+    let (lo, hi) = shock_and_awe_flat_light(20i32)
+    assert lo == 2.0 && hi == 47.0
+}

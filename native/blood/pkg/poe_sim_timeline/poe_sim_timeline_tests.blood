@@ -6947,3 +6947,120 @@ test "w30b r26 chayula3 #2 harmonic generator crit shock mag and charged slash s
     let rep_s4 = simulate_timeline_with_ctx(cfg_s4, ctx_s4, r26_shock_hit)
     assert rep_s4.shock_uptime > rep_s1.shock_uptime * 2.0
 }
+
+priv fn hit_w31_break(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    if t < 0.5 {
+        h.post_chaos = 400.0
+        h.ab_chaos_pct = 5.0
+        h.ab_mult = 1.25
+    } else {
+        assert std.f64.abs(st.armour_break_acc - 25.0) < 1e-9
+        assert st.armour_broken_until < t
+    }
+    h
+}
+
+test "w31 combat partial armour break percent, expiry and full break" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    let report = simulate_timeline(cfg, hit_w31_break)
+    assert report.steps_run == 2i32
+    cfg.armour_break_dur_inc_pct = 20.0
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    apply_armour_break(mut st, cfg, 500.0, 0.0)
+    st.t = 18.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.armour_break_acc == 0.0
+    apply_armour_break(mut st, cfg, 1000.0, st.t)
+    assert st.armour_broken_until == 36.0
+}
+
+test "w31 combat frenzy refresh, regulation drain and expiry" {
+    let cfg = make_base_cfg(.Boss, 50.0)
+    cfg.init_utilities.has_charge_regulation = true
+    cfg.charge_duration_inc_pct = 20.0
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg)
+    let _ = gain_frenzy(mut st, 3i32, 3i32, 0.0)
+    st.t = 10.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.frenzy == 2i32
+    let _ = gain_frenzy(mut st, 1i32, 3i32, 0.0)
+    st.t = 27.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.frenzy == 2i32
+    st.t = 28.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.frenzy == 0i32
+}
+
+test "w31 combat shock glory probability, cooldown, active suppression and independent decay" {
+    let cfg = make_base_cfg(.Boss, 40.0)
+    cfg.init_utilities.has_saa = true
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg)
+    credit_shock_glory(mut st, 0.0, 0.5)
+    credit_shock_glory(mut st, 0.2, 1.0)
+    credit_shock_glory(mut st, 0.5, 1.0)
+    st.util.saa_until = 8.0
+    credit_shock_glory(mut st, 1.0, 1.0)
+    assert st.util.glory_saa == 7.5
+    st.util.glory_wb = 30.0
+    st.last_war_banner_glory_t = 5.0
+    st.t = 17.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.util.glory_saa == 4.5
+    assert st.util.glory_wb == 30.0
+}
+
+test "w31 combat Perforate drill starts only on the final strike" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.perforate_drill_hit_ratio = 0.2
+    cfg.perforate_drill_ratio = 0.2
+    let first = simulate_timeline(cfg, hit_infernal_step_base)
+    assert first.bleed_dps == 0.0
+    assert std.f64.abs(first.direct_dps - 100.0) < 1e-6
+    cfg.dur_s = 3.0
+    cfg.session_cfg.ail_cfg.t_end = 3.0
+    let full = simulate_timeline(cfg, hit_infernal_step_base)
+    assert std.f64.abs(full.bleed_dps - 10.0) < 1e-6
+    assert std.f64.abs(full.direct_dps - 120.0) < 1e-6
+}
+
+test "w31 combat low mana efficiency and crossing threshold within regeneration interval" {
+    let cfg = make_base_session_cfg(4.0, 100.0, 10.0, 500.0, 0.0)
+    cfg.mana_cfg.start_pool = 35.0
+    let session = sebbuild.combat_sim.CombatSession.new(cfg)
+    session.configure_low_mana(5.0, 1.25, 25.0)
+    session.spend(0.0, 12.0, 0.0, false)
+    assert std.f64.abs(session.query(0.0).mana_cur - 25.0) < 1e-9
+    session.advance(2.0, 0.0, 0.0)
+    assert std.f64.abs(session.query(2.0).mana_cur - 50.0) < 1e-9
+    assert session.effective_mana_cost(12.0) == 12.0
+}
+
+priv fn w31_brittle_probe(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_freeze_once(st, t, amb)
+    h.ab_frozen_phys_pct = 100.0
+    if t == 0.5 { assert st.armour_break_acc == 0.0 }
+    if t == 1.0 { assert st.armour_break_acc == 100.0 }
+    h
+}
+
+priv fn w31_corrosion_probe(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_w27b_poison_overlap(st, t, amb)
+    h.poison_chance = 1.0
+    h.ab_poison_pct = 30.0
+    if t == 1.0 { assert std.f64.abs(st.armour_break_acc - 6.0) < 1e-9 }
+    if t == 2.0 { assert std.f64.abs(st.armour_break_acc - 12.0) < 1e-9 }
+    h
+}
+
+test "w31 combat Brittle counts post-freeze physical hits and Corrosion counts only damaging poisons" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    let brittle = simulate_timeline(cfg, w31_brittle_probe)
+    assert brittle.freeze_uptime > 0.0
+    let corrosion = simulate_timeline(cfg, w31_corrosion_probe)
+    assert std.f64.abs(corrosion.poison_dps - 20.0) < 1e-9
+}

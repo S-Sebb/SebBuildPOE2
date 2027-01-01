@@ -709,9 +709,11 @@ priv fn credit_zerphi_glory_from_util(
     }
     let gain: f64 = 0.05 * actual_life_spent
     if cfg.primary_zerphi_glory_req > 0.0 {
+        st.last_zerphi_glory_t = st.t
         st.zerphi_glory = std.f64.min(cfg.primary_zerphi_glory_req, st.zerphi_glory + gain)
     }
     if !is_skewer && st.util.skewer_zerphi_glory_req > 0.0 {
+        st.last_sk_zerphi_glory_t = st.t
         st.util.skewer_zerphi_glory = std.f64.min(
             st.util.skewer_zerphi_glory_req,
             st.util.skewer_zerphi_glory + gain,
@@ -768,6 +770,8 @@ pub fn gain_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct:
             total_amt = total_amt + bonus
         }
     }
+    // Keywords.txt:1714: gaining a charge refreshes the whole stack.
+    st.frenzy_until = st.t + st.frenzy_duration_s
     let next_fc: i32 = st.frenzy + total_amt
     st.frenzy = if next_fc > max_fc { max_fc } else { next_fc }
     st.frenzy
@@ -797,7 +801,8 @@ pub fn spawn_shade(
         is_demon: false,
     }
     st.shades_len = st.shades_len + 1i32
-    if st.util.has_nm {
+    if st.util.has_nm && st.t >= st.util.nm_until {
+        st.last_nm_glory_t = st.t
         st.util.glory_nm = std.f64.min(100.0, st.util.glory_nm + 10.0)
     }
 }
@@ -903,6 +908,7 @@ pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, d
         let gained: f64 = std.f64.max(0.0, new_d - cur_d)
         st.darkness_cur = new_d
         if st.util.has_eclipse && gained > 0.0 {
+            st.last_eclipse_glory_t = st.t + dt_s
             st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + gained)
         }
     }
@@ -936,6 +942,7 @@ priv fn finish_utility_cast_session_ex(
     }
     accrue_itb_flames_at(cfg, mut st, t0)
     let (u_red_n, u_red_amt, u_blue_n, u_blue_amt) = drain_matured_rb_flames(cfg, mut st)
+    let actual_mc = session.effective_mana_cost(mc)
     session.spend(t0, mc, lc, waive_mana)
     if u_red_n > 0i32 && u_red_amt > 0.0 {
         for _ in 0i32..u_red_n {
@@ -947,7 +954,7 @@ priv fn finish_utility_cast_session_ex(
             session.admit_non_hit_mana_leech(t0, u_blue_amt, false)
         }
     }
-    let m_cur_u: f64 = std.f64.max(0.0, q_pre.mana_cur - mc)
+    let m_cur_u: f64 = std.f64.max(0.0, q_pre.mana_cur - actual_mc)
     let l_cur_u: f64 = std.f64.max(0.0, q_pre.life_cur - lc)
     record_flame_leech_tracker(mut st, cfg, l_cur_u, m_cur_u, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
     // Zerphi's Infamy gains 5% of actual Life spent on OTHER skills (including Blood Magic converted costs).
@@ -1044,6 +1051,7 @@ pub fn step_utility_casts_session(
     if !st.util.enabled {
         return false
     }
+    update_timed_resources(mut st, cfg, session)
     let t: f64 = st.t
     let is_boss: bool = st.scenario.is_boss()
 
@@ -1450,6 +1458,7 @@ pub fn step_utility_casts_session(
             let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 10.0)
             st.darkness_cur = new_d
             if st.util.has_eclipse {
+                if new_d > cur_d { st.last_eclipse_glory_t = st.t }
                 st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
             }
         }
@@ -1686,13 +1695,7 @@ pub fn step_utility_casts_session(
                     * sk_scale
                     * (st.util.skewer_ab_chaos_pct / 100.0)
                     * std.f64.max(0.0, st.util.skewer_ab_mult)
-                if sk_ab_gain > 0.0 {
-                    st.armour_break_acc = st.armour_break_acc + sk_ab_gain
-                    if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
-                        st.armour_break_acc = 0.0
-                        st.armour_broken_until = std.f64.max(st.armour_broken_until, st.t + 15.0)
-                    }
-                }
+                apply_armour_break(mut st, cfg, sk_ab_gain, st.t)
             }
             return true
         }
@@ -1798,9 +1801,7 @@ pub fn step_utility_casts_session(
         record_recent_ele_skill(mut st, st.util.sg_ele_mask, st.t)
         st.util.shocked_ground_until = st.t + st.util.sg_dur_s
         st.util.next_sg_t = st.t + st.util.sg_cd_s
-        if st.util.has_saa {
-            st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock)
-        }
+        credit_shock_glory(mut st, st.t, 1.0)
         return true
     }
 
@@ -2041,7 +2042,8 @@ priv fn flush_wind_blades(mut st: TimelineState, monster_armour: f64) -> f64 {
         wb_tot = wb_tot + st.util.wind_blades[i.to_u64()]
     }
     let avg_hit: f64 = wb_tot / n.to_f64()
-    let wb_pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(monster_armour, avg_hit, false)
+    let armour = std.f64.max(0.0, monster_armour - st.armour_break_acc)
+    let wb_pdr: f64 = sebbuild.combat_sim.enemy_armour_reduction(armour, avg_hit, st.t < st.armour_broken_until)
     let dealt: f64 = wb_tot * (1.0 - wb_pdr)
     st.total_direct_dmg = st.total_direct_dmg + dealt
     st.util.wind_blades_len = 0i32
@@ -2566,4 +2568,61 @@ pub fn flush_remaining_wind_blades(mut st: TimelineState, monster_armour: f64) {
     if !st.scenario.is_boss() && dealt > 0.0 {
         st.mob_hp = st.mob_hp - dealt
     }
+}
+
+// supports_1.0.1.json:2441 (1.0.0): both partial and full breaks last 15s.
+priv fn apply_armour_break(mut st: TimelineState, cfg: TimelineConfig, amount: f64, t: f64) {
+    if amount <= 0.0 || cfg.monster_armour <= 0.0 || t < st.armour_broken_until - 1e-9 { return }
+    let duration = 15.0 * std.f64.max(0.0, 1.0 + cfg.armour_break_dur_inc_pct / 100.0)
+    if t >= st.partial_break_until - 1e-9 { st.armour_break_acc = 0.0 }
+    st.armour_break_acc = st.armour_break_acc + amount
+    st.partial_break_until = t + duration
+    if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
+        st.armour_break_acc = 0.0
+        st.armour_broken_until = t + duration
+    }
+}
+
+// Glory.txt:7-8 and Shock_and_Awe.txt:49-52. Simultaneous hits can award
+// Glory once per monster, weighted by P(at least one Shock).
+priv fn credit_shock_glory(mut st: TimelineState, t: f64, probability: f64) {
+    if st.util.has_saa && t >= st.util.saa_until && probability > 0.0 && t - st.last_saa_glory_t >= 0.5 - 1e-9 {
+        st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock * probability)
+        st.last_saa_glory_t = t
+    }
+}
+
+priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) {
+    let t = st.t
+    if st.corrosion_from_t < st.corrosion_until {
+        let (amount, last) = session.poison_break(st.corrosion_from_t, std.f64.min(st.corrosion_until, t))
+        apply_armour_break(mut st, cfg, amount, last)
+    }
+    st.corrosion_from_t = t
+    if t >= st.partial_break_until - 1e-9 { st.armour_break_acc = 0.0 }
+    if st.frenzy_until >= 0.0 && t >= st.frenzy_until - 1e-9 { st.frenzy = 0i32 }
+    // Charge_Regulation.txt:98-103 consumes a single charge each interval.
+    if st.util.has_charge_regulation && t >= st.next_charge_reg_t - 1e-9 {
+        let period = std.f64.max(0.1, cfg.charge_reg_interval_s)
+        let ticks = 1.0 + std.f64.floor((t - st.next_charge_reg_t + 1e-9) / period)
+        st.frenzy = std.num.max(0i32, st.frenzy - ticks.to_i32())
+        st.next_charge_reg_t = st.next_charge_reg_t + ticks * period
+    }
+    if t > 15.0 {
+        st.util.skewer_meg_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_meg_glory, 0.0, st.glory_decay_t, t)
+        for i in 0u64..std.num.min(st.util.warcries.len(), st.util.warcry_count.to_u64()) {
+            st.util.warcries[i].glory_cur = sebbuild.combat_sim.decay_glory(st.util.warcries[i].glory_cur, 0.0, st.glory_decay_t, t)
+        }
+        st.util.glory_saa = sebbuild.combat_sim.decay_glory(st.util.glory_saa, std.f64.max(st.last_saa_glory_t, st.previous_target_glory_t[0u64]), st.glory_decay_t, t)
+        st.util.glory_wb = sebbuild.combat_sim.decay_glory(st.util.glory_wb, std.f64.max(st.last_war_banner_glory_t, st.previous_target_glory_t[1u64]), st.glory_decay_t, t)
+        st.util.glory_db = sebbuild.combat_sim.decay_glory(st.util.glory_db, std.f64.max(st.last_def_banner_glory_t, st.previous_target_glory_t[2u64]), st.glory_decay_t, t)
+        st.util.glory_drb = sebbuild.combat_sim.decay_glory(st.util.glory_drb, std.f64.max(st.last_dread_banner_glory_t, st.previous_target_glory_t[3u64]), st.glory_decay_t, t)
+        st.util.glory_archon = sebbuild.combat_sim.decay_glory(st.util.glory_archon, std.f64.max(st.last_archon_glory_t, st.previous_target_glory_t[4u64]), st.glory_decay_t, t)
+        st.util.glory_nm = sebbuild.combat_sim.decay_glory(st.util.glory_nm, st.last_nm_glory_t, st.glory_decay_t, t)
+        st.util.glory_eclipse = sebbuild.combat_sim.decay_glory(st.util.glory_eclipse, st.last_eclipse_glory_t, st.glory_decay_t, t)
+        st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, st.last_sb_glory_t, st.glory_decay_t, t)
+        st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
+        st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)
+    }
+    st.glory_decay_t = t
 }

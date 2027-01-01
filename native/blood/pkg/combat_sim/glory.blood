@@ -2,6 +2,12 @@
 // Implements the PoE2 1.0 Glory, War Banner, and Eclipse stepped-drain mechanics in pure Blood.
 namespace sebbuild.combat_sim
 
+// Glory.txt:7-8. Each skill loses two per second after 15 seconds without a gain.
+pub fn decay_glory(pool: f64, last_gain: f64, start: f64, end: f64) -> f64 {
+    let elapsed = std.f64.max(0.0, end - std.f64.max(start, std.f64.max(0.0, last_gain) + 15.0))
+    std.f64.max(0.0, pool - 2.0 * elapsed)
+}
+
 pub const GLORY_MODE_WAR_BANNER: i32 = 0i32
 pub const GLORY_MODE_ECLIPSE: i32 = 1i32
 
@@ -341,6 +347,10 @@ pub fn _war_banner_discrete_charge_time(
                 return t_now + (max_glory - glory) / passive_glory_s
             }
             glory = g_before_hit
+        } else {
+            let after_decay = decay_glory(glory, t_now, t_now, t_next_hit)
+            if after_decay + glory_per_hit_eff <= glory + 1e-12 { return 999.0 }
+            glory = after_decay
         }
         t_now = t_next_hit
         glory = glory + glory_per_hit_eff

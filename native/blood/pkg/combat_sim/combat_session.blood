@@ -48,6 +48,7 @@ pub struct CombatAilStepInC {
     pub poison_dur: f64
     pub poison_dps_1: f64
     pub poison_prob: f64 = 1.0
+    pub poison_break_ratio: f64 = 0.0
 }
 
 @repr(C)
@@ -157,15 +158,18 @@ priv struct TimedDot {
     b: f64
     dps: f64
     prob: f64
+    break_ratio: f64 = 0.0
 }
 
 @derive(Copy)
 priv struct DotProb {
+    weight: f64 = 1.0
     dps: f64
     prob: f64
 }
 
 pub struct CombatSession {
+    low_mana_cost_mult: f64 = 1.0
     ail_cfg: AilmentConfigC
     ail: AilState
     mana: LedgerState
@@ -278,12 +282,12 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
         return 0.0
     }
     if n == 1u64 {
-        return active[0u64].dps * active[0u64].prob
+        return active[0u64].dps * active[0u64].prob * active[0u64].weight
     }
     if n <= k_cap {
         let total = 0.0
         for i in 0u64..n {
-            total = total + active[i].dps * active[i].prob
+            total = total + active[i].dps * active[i].prob * active[i].weight
         }
         return total
     }
@@ -293,7 +297,7 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
         let survival = 1.0
         for i in 0u64..n {
             let it = active[i]
-            total = total + it.dps * it.prob * survival
+            total = total + it.dps * it.prob * survival * it.weight
             survival = survival * (1.0 - it.prob)
             if survival <= 0.0 {
                 break
@@ -318,7 +322,7 @@ priv fn expected_topk_dot_dps(mut active: Vec<DotProb>, k_cap: u64) -> f64 {
         if prob_open <= 0.0 {
             break
         }
-        total = total + it.dps * p * prob_open
+        total = total + it.dps * p * prob_open * it.weight
         let c = k_cap - 1u64
         while c > 0u64 {
             dp[c] = dp[c] * q + dp[c - 1u64] * p
@@ -529,6 +533,10 @@ priv fn do_spend(mut s: CombatSession, t: f64, mc_in: f64, lc_in: f64, waive_man
         mc = 0.0
     }
     if mc > 0.0 {
+        if s.low_mana_cost_mult != 1.0 {
+            ledger_advance_to(mut s.mana, t)
+            mc = s.effective_mana_cost(mc)
+        }
         if waive_mana {
             ledger_advance_to(mut s.mana, t)
             mc = std.f64.min(std.f64.max(0.0, s.mana.cur), mc)
@@ -634,7 +642,7 @@ priv fn do_step_ail(mut s: CombatSession, inp: CombatAilStepInC) -> (AilQueryC, 
         if p_prob > 0.0 {
             let n_p = std.num.max(1i32, inp.poison_n_hits)
             for _ in 0i32..n_p {
-                s.poison_instances.push(TimedDot { a: inp.t, b: inp.t + inp.poison_dur, dps: inp.poison_dps_1, prob: p_prob })
+                s.poison_instances.push(TimedDot { a: inp.t, b: inp.t + inp.poison_dur, dps: inp.poison_dps_1, prob: p_prob, break_ratio: inp.poison_break_ratio })
             }
         }
     }
@@ -744,6 +752,57 @@ pub fn CombatSession.new(cfg: CombatSessionConfigC) -> CombatSession {
         poison_max_stacks: 1i32,
         max_self_life_last_q_pct: 0.0,
     }
+}
+
+// Corrosion.txt:126-131. Rank by actual DPS, then count only damage from
+// supported poisons occupying one of the target's active poison slots.
+pub fn CombatSession.poison_break(s: CombatSession, start: f64, end: f64) -> (f64, f64) {
+    let total = 0.0
+    let last = start
+    let u = start
+    let active = Vec.with_capacity<DotProb>(8u64)
+    while u < end - 1e-9 {
+        let v = end
+        active.clear()
+        for i in 0u64..s.poison_instances.len() {
+            let it = s.poison_instances[i]
+            if it.a > u + 1e-9 {
+                v = std.f64.min(v, it.a)
+            } else if it.b > u + 1e-9 {
+                v = std.f64.min(v, it.b)
+                active.push(DotProb { dps: it.dps, prob: it.prob, weight: it.break_ratio })
+            }
+        }
+        let rate = expected_topk_dot_dps(mut active, std.num.max(1i32, s.poison_max_stacks).to_u64())
+        if rate > 0.0 {
+            total = total + rate * (v - u)
+            last = v
+        }
+        u = v
+    }
+    (total, last)
+}
+
+// Perforate.txt:89-96. A drill hit forces Bleeding without changing the
+// strike's ordinary bleed chance or inflating the strike's physical damage.
+pub fn CombatSession.drill_bleed(mut s: CombatSession, t: f64, phys: f64, flags: i32) {
+    let ev = AilmentEventC {
+        t, flags: flags | FLAG_HAS_BLEED_OV, kind: AIL_EV_HIT_GROUP, n_hits: 1i32,
+        source_skill_id: 0i32, total_dmg: phys, cold_dmg: 0.0, fire_dmg: 0.0,
+        light_dmg: 0.0, phys_pre_mit_dmg: phys, p_hit_crit: 0.0,
+        bleed_chance_override: 1.0, ignite_dur_override: 0.0,
+    }
+    apply_bleed_from_hit(mut s.ail, s.ail_cfg, ev, 5.0 * phys, 1.0)
+}
+
+pub fn CombatSession.configure_low_mana(mut s: CombatSession, regen_bonus_s: f64, base_denom: f64, efficiency_pct: f64) {
+    s.mana.regen_not_low_bonus_s = regen_bonus_s
+    let base = std.f64.max(0.10, base_denom)
+    s.low_mana_cost_mult = base / std.f64.max(0.10, base + efficiency_pct / 100.0)
+}
+
+pub fn CombatSession.effective_mana_cost(s: CombatSession, cost: f64) -> f64 {
+    if !s.blood_magic && s.mana.cur <= 0.35 * s.mana.pool_max { cost * s.low_mana_cost_mult } else { cost }
 }
 
 pub fn CombatSession.query(s: CombatSession, t: f64) -> CombatQueryC {

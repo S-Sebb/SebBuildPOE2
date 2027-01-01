@@ -78,6 +78,7 @@ priv struct LedgerState {
     pool_max: f64
     regen_pool_max: f64
     start_pool: f64
+    regen_not_low_bonus_s: f64 = 0.0
     cur: f64
     min_pool: f64
     now_t: f64
@@ -193,7 +194,7 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
     let flk_s = if vaal_pact { 0.0 } else { st.flask_rate_s }
 
     // Fast path: no active leeches and no active recoups -> single segment.
-    if st.leeches.len() == 0u64 && st.recoups.len() == 0u64 && (!overflow_enabled || cur <= pool_max + 1e-9) {
+    if st.regen_not_low_bonus_s == 0.0 && st.leeches.len() == 0u64 && st.recoups.len() == 0u64 && (!overflow_enabled || cur <= pool_max + 1e-9) {
         let seg = target_t - t_p
         let inflow_s = reg_s + flk_s
         let net_s = inflow_s - drain_s
@@ -292,6 +293,22 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
         if !vaal_pact {
             for i in 0u64..st.recoups.len() {
                 recoup_s = recoup_s + st.recoups[i].rate
+            }
+        }
+
+        // Keywords.txt:427-428. Split an interval when recovery or drain crosses
+        // 35%, even when no hit or leech expiry occurs at that instant.
+        if st.regen_not_low_bonus_s != 0.0 && !vaal_pact {
+            reg_s = st.regen_per_s()
+            let boundary = 0.35 * pool_max
+            let low_net = reg_s + flk_s + recoup_s + leech_s - drain_s
+            if cur > boundary + 1e-9 || (cur >= boundary - 1e-9 && low_net > 0.0) {
+                reg_s = reg_s + st.regen_not_low_bonus_s
+            }
+            let net = reg_s + flk_s + recoup_s + leech_s - drain_s
+            if (cur < boundary - 1e-9 && net > 0.0) || (cur > boundary + 1e-9 && net < 0.0) {
+                seg = std.f64.min(seg, (boundary - cur) / net)
+                t_nxt = t_p + seg
             }
         }
 

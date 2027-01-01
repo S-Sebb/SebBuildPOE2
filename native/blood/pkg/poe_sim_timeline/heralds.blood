@@ -727,6 +727,7 @@ pub fn step_herald_effects_session(
             let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 3.0)
             st.darkness_cur = new_d
             if st.util.has_eclipse {
+                if new_d > cur_d { st.last_eclipse_glory_t = t }
                 st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
             }
         }
@@ -841,7 +842,7 @@ pub fn step_herald_effects_session(
             let e_ab: bool = t < st.armour_broken_until
             let ab_add: f64 = if e_ab { sebbuild.combat_sim.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
             let hb_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + ab_add)
-            mut_hd = hob_base_phys * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(hc.hob_armour, hob_base_phys, e_ab)) * hc.hob_crit_avg * hb_taken_m
+            mut_hd = hob_base_phys * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(std.f64.max(0.0, hc.hob_armour - st.armour_break_acc), hob_base_phys, e_ab)) * hc.hob_crit_avg * hb_taken_m
                 + bleed_frac * st.mob_bl
             mut_phys_pre = hob_base_phys
         }
@@ -1102,6 +1103,9 @@ pub fn step_herald_effects_session(
         st.util.intimidate_until = std.f64.max(st.util.intimidate_until, t_death + 4.0)
     }
     // Reset ALL target-owned state on pack death for BOTH .Clear and .ExpeditionClear.
+    st.partial_break_until = -1.0
+    st.corrosion_until = -1.0
+    st.corrosion_from_t = t_death
     st.armour_break_acc = 0.0
     st.armour_broken_until = -1.0
     st.withers_len = 0i32
@@ -1151,9 +1155,15 @@ pub fn step_herald_effects_session(
     st.open_wound_bleed_until = -1.0
     st.bleed_until = -1.0
     st.enemy_blinded_until = -1.0
+    st.previous_target_glory_t[0u64] = std.f64.max(st.previous_target_glory_t[0u64], st.last_saa_glory_t)
+    st.last_saa_glory_t = -100.0
+    st.previous_target_glory_t[1u64] = std.f64.max(st.previous_target_glory_t[1u64], st.last_war_banner_glory_t)
     st.last_war_banner_glory_t = -10.0
+    st.previous_target_glory_t[2u64] = std.f64.max(st.previous_target_glory_t[2u64], st.last_def_banner_glory_t)
     st.last_def_banner_glory_t = -10.0
+    st.previous_target_glory_t[3u64] = std.f64.max(st.previous_target_glory_t[3u64], st.last_dread_banner_glory_t)
     st.last_dread_banner_glory_t = -10.0
+    st.previous_target_glory_t[4u64] = std.f64.max(st.previous_target_glory_t[4u64], st.last_archon_glory_t)
     st.last_archon_glory_t = -10.0
     st.last_pack_kill_t = t_death
     // Walking to the next pack breaks stationary state (e.g. Dauntless).

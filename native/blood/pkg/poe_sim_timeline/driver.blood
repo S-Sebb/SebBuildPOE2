@@ -578,12 +578,14 @@ pub fn simulate_timeline_with_ctx<C>(
         eff_session_cfg.ail_cfg.shock_mag_crit_inc = eff_session_cfg.ail_cfg.shock_mag_crit_inc + cfg.shock_mag_crit_inc
     }
     let session = sebbuild.combat_sim.CombatSession.new(eff_session_cfg)
+    session.configure_low_mana(cfg.mana_regen_not_low_bonus_s, cfg.mana_cost_eff_base_denom, cfg.mana_cost_eff_low_mana_pct)
 
     let is_boss: bool = cfg.scenario.is_boss()
     let is_exp: bool = cfg.scenario.is_expedition()
     let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
 
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
+        if !st.util.enabled { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
         if st.util.enabled && step_utility_casts_session(mut st, cfg, mut session) {
             st.steps_run = st.steps_run + 1i32
@@ -986,6 +988,19 @@ pub fn simulate_timeline_with_ctx<C>(
             h_tot * n_hits.to_f64() * dw_mult * charge_strike_dmg_mult * frac
         }
 
+        // Perforate.txt:50-96. Keep the three-tick contact estimate, but
+        // only the third strike drills. Clip contacts at the fight boundary.
+        let drill_ticks = 0i32
+        if cfg.perforate_drill_hit_ratio > 0.0 || cfg.perforate_drill_ratio > 0.0 {
+            st.perforate_idx = (st.perforate_idx + 1i32) % 3i32
+            if st.perforate_idx == 0i32 && !no_damage {
+                for j in 0i32..3i32 {
+                    if t + j.to_f64() * 0.15 < cfg.dur_s - 1e-9 { drill_ticks = drill_ticks + 1i32 }
+                }
+                st_dmg = st_dmg + h_tot * dw_mult * cfg.perforate_drill_hit_ratio * drill_ticks.to_f64()
+            }
+        }
+
         // Shadow Assault 3-strike / 4-strike combo + Shade Dash pool.
         // Non-SA Crescendo II speed is already folded in `hit_template.blood` (no 4/3 double-count!).
         let sa_strike_hits_f: f64 = 0.0
@@ -1336,11 +1351,12 @@ pub fn simulate_timeline_with_ctx<C>(
             poison_dur: poi_dur,
             poison_dps_1: poi_dps_1,
             poison_prob: poi_prob,
+            poison_break_ratio: if hit.cannot_break_armour { 0.0 } else { hit.ab_poison_pct * hit.ab_mult / 100.0 },
         }
 
         // Advance sustain & resource costs
         let m_mult: f64 = if cost_per_s { dt } else { frac }
-        let mana_spent: f64 = hit.mana_cost * m_mult
+        let mana_spent: f64 = session.effective_mana_cost(hit.mana_cost * m_mult)
         let life_spent: f64 = hit.life_cost * m_mult
         let extra_sl: f64 = 0.0
         if hit.es_cost > 0.0 {
@@ -1442,7 +1458,7 @@ pub fn simulate_timeline_with_ctx<C>(
             t_next,
             rage: berserk_rage_for_sustain,
             base_kill_degen_s: cfg.base_kill_degen_s,
-            mana_spend: mana_spent,
+            mana_spend: hit.mana_cost * m_mult,
             life_spend: life_spent,
             waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
             n_hits: eff_n_hits,
@@ -1465,6 +1481,7 @@ pub fn simulate_timeline_with_ctx<C>(
             non_hit_mana_leech_count: blue_flame_n,
         }
         let q_post = session.step_full(ail_in, sus_in)
+        let shock_probability = q_post.ail.last_hit_shock_prob
         if do_ml != 0i32 {
             let m_max_h: f64 = std.f64.max(1.0, cfg.session_cfg.mana_cfg.pool_max)
             let m_cur_hit: f64 = std.f64.min(m_max_h, std.f64.max(0.0, q_pre.mana_cur - mana_spent) + moh_f)
@@ -1512,14 +1529,17 @@ pub fn simulate_timeline_with_ctx<C>(
                 poison_dur: poi_dur,
                 poison_dps_1: poi_dps_1 * sr,
                 poison_prob: poi_prob,
+                poison_break_ratio: ail_in.poison_break_ratio,
             }
             q_post = session.step_ail(sd_ail_in)
+            shock_probability = 1.0 - (1.0 - shock_probability) * (1.0 - q_post.ail.last_hit_shock_prob)
         }
         st.enemy_frozen_until = q_post.ail.freeze_until_t
 
         // Credit primary skill's actual Life spent (including Blood Magic converted costs) to Skewer's Zerphi pool.
         let primary_actual_life: f64 = if cfg.blood_magic { life_spent + mana_spent } else { life_spent }
         if primary_actual_life > 0.0 && st.util.skewer_zerphi_glory_req > 0.0 {
+            st.last_sk_zerphi_glory_t = t
             st.util.skewer_zerphi_glory = std.f64.min(
                 st.util.skewer_zerphi_glory_req,
                 st.util.skewer_zerphi_glory + 0.05 * primary_actual_life,
@@ -1568,6 +1588,18 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
 
+        if drill_ticks > 0i32 && cfg.perforate_drill_ratio > 0.0 && !no_dot && h_pre_p > 0.0 && hit.hit_chance > 0.0 {
+            let drill_phys = h_pre_p * hit.crit_mult * hit.hit_chance * cfg.perforate_drill_ratio
+            let duration = 8.0 * std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_dur_mult)
+                / std.f64.max(0.1, eff_session_cfg.ail_cfg.bleed_faster_mult)
+            for j in 0i32..drill_ticks {
+                let contact = t + j.to_f64() * 0.15
+                session.drill_bleed(contact, drill_phys, hit.ail_flags)
+                st.bleed_until = std.f64.max(st.bleed_until, contact + duration)
+            }
+            if has_u32(fl, HIT_FLAG_OPEN_WOUND) { st.open_wound_bleed_until = st.bleed_until }
+            q_post = session.query(t)
+        }
         let cur_sh_len: i32 = q_post.ail.shock_event_count
         let cur_frz_cnt: i32 = q_post.ail.freeze_count
         let cur_frz_until: f64 = q_post.ail.freeze_until_t
@@ -1606,13 +1638,8 @@ pub fn simulate_timeline_with_ctx<C>(
             st.last_rage_t = t
         }
 
-        // Shock and Awe glory ONLY from genuine new Shock events (Charged Bolts explicitly Cannot Shock!).
-        if st.util.has_saa {
-            if cur_sh_len > st.util.saa_prev_shock_cnt {
-                let d_sh: i32 = cur_sh_len - st.util.saa_prev_shock_cnt
-                st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock * d_sh.to_f64())
-            }
-            st.util.saa_prev_shock_cnt = cur_sh_len
+        if can_shock && do_ail_hit != 0i32 {
+            credit_shock_glory(mut st, t, shock_probability)
         }
         // Weight ordinary Shock magnitude by active Shock probability, using `shock_val_eff`
         // (Harmonic Generator crit Shock magnitude + global shock_mag_inc) when active.
@@ -1676,6 +1703,7 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
         // The Storm Lord (node 9029): "Targets you Electrocute are Shocked"
+        if hit.shock_on_electrocute && elec_proc { credit_shock_glory(mut st, t, 1.0) }
         if hit.shock_on_electrocute && t < st.electrocute_until - 1e-9 {
             st.electrocute_shock_val = std.f64.max(st.electrocute_shock_val, hit.eff_shock_val)
             st.active_shock_val = std.f64.max(st.active_shock_val, st.electrocute_shock_val)
@@ -1724,17 +1752,17 @@ pub fn simulate_timeline_with_ctx<C>(
                 ab_gain = ab_gain + cfg.monster_armour * (hit.ab_elec_pct / 100.0)
             }
             if hit.ab_chaos_pct > 0.0 && h_pch > 0.0 {
-                ab_gain = ab_gain + h_pch * hit.ab_chaos_pct * eff_n_hits.to_f64()
+                ab_gain = ab_gain + h_pch * (hit.ab_chaos_pct / 100.0) * eff_n_hits.to_f64()
             }
             if hit.ab_flat_per_ail_hit > 0.0 {
                 ab_gain = ab_gain + hit.ab_flat_per_ail_hit * n_ail_hits.to_f64()
             }
-            if ab_gain > 0.0 {
-                st.armour_break_acc = st.armour_break_acc + ab_gain * hit.ab_mult
-                if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
-                    st.armour_break_acc = 0.0
-                    st.armour_broken_until = std.f64.max(st.armour_broken_until, t + 12.0)
-                }
+            if hit.ab_frozen_phys_pct > 0.0 && t < q_pre.ail.freeze_until_t {
+                ab_gain = ab_gain + h_pp * eff_n_hits.to_f64() * hit.ab_frozen_phys_pct / 100.0
+            }
+            apply_armour_break(mut st, cfg, ab_gain * hit.ab_mult, t)
+            if hit.ab_poison_pct > 0.0 && do_poi != 0i32 {
+                st.corrosion_until = std.f64.max(st.corrosion_until, t + poi_dur)
             }
         }
 
@@ -1985,7 +2013,10 @@ pub fn simulate_timeline_with_ctx<C>(
         // Periodic Glory ticks (0.5s) — Banners excluded (Attack Hits only per War_Banner.txt / Defiance_Banner.txt).
         if t - st.last_glory_t >= 0.5 - 1e-9 {
             let gg: f64 = if is_boss { 10.0 } else { 15.0 }
-            if st.util.has_sb && t >= st.util.sb_until { st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg) }
+            if st.util.has_sb && t >= st.util.sb_until {
+                st.last_sb_glory_t = t
+                st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg)
+            }
             st.last_glory_t = t
         }
 
@@ -2026,7 +2057,13 @@ pub fn simulate_timeline_with_ctx<C>(
         if archon_on { st.archon_active_s = st.archon_active_s + dt }
         add_banner_uptime(mut st, t, t_next)
         if fmark_on { st.fmark_active_s = st.fmark_active_s + dt }
-        if st.frenzy >= 1i32 { st.frenzy_uptime_s = st.frenzy_uptime_s + dt }
+        if st.frenzy >= 1i32 {
+            let end_charges = if st.util.has_charge_regulation {
+                st.next_charge_reg_t + (st.frenzy - 1i32).to_f64() * std.f64.max(0.1, cfg.charge_reg_interval_s)
+            } else { t_next }
+            let active_end = std.f64.min(t_next, std.f64.min(st.frenzy_until, end_charges))
+            st.frenzy_uptime_s = st.frenzy_uptime_s + std.f64.max(0.0, active_end - t)
+        }
         st.breach_area = st.breach_area + st.step_eff_purple * dt
         if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
             let st_lcfg = cfg.session_cfg.life_cfg

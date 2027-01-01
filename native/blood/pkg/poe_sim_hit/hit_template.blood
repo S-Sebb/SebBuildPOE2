@@ -144,6 +144,7 @@ pub struct TemplateBuildOptions {
     pub sup_cannot_crit: bool,
     pub converts_to_life: bool,
     pub deals_no_damage: bool,
+    pub is_invocation_triggered: bool = false,
     pub can_only_damage_low_life: bool,
     pub is_storm: bool,
     pub is_cost_per_second: bool,
@@ -511,6 +512,8 @@ pub struct SkillHitTemplate {
     pub base_crit_dmg_bonus: f64,
     pub base_cdb_mult: f64,
     pub accuracy: f64,
+    pub acc_while_moving_pct: f64 = 0.0,
+    pub atk_speed_if_hit_recently_pct: f64 = 0.0,
     pub base_acc_rating: f64 = 0.0,
     pub acc_inc_pct: f64 = 0.0,
     pub base_hit_chance: f64,
@@ -1997,6 +2000,7 @@ pub fn build_skill_hit_template_with_opts(
         + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + typed_cdb
+        + (if skill.is_spell && opts.is_invocation_triggered { sb.get(sebbuild.poe_types.STAT_INVOCATION_CRIT_MULTI) } else { 0.0 })
         + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) } else { 0.0 })
     let base_crit_dmg_bonus: f64 = if opts.has_maligaros_virtuosity {
         2.50
@@ -2362,6 +2366,8 @@ pub fn build_skill_hit_template_with_opts(
         base_crit_dmg_bonus,
         base_cdb_mult: sup_more_crit_dmg,
         accuracy: ws_stats.accuracy,
+        acc_while_moving_pct: sb.get(sebbuild.poe_types.STAT_ACC_WHILE_MOVING),
+        atk_speed_if_hit_recently_pct: sb.get(sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY),
         base_acc_rating,
         acc_inc_pct,
         base_hit_chance,

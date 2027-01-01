@@ -10,6 +10,7 @@ namespace sebbuild.poe_sim_hit
 pub struct HitDynState {
     pub rage: f64,
     pub rage_effect_mult: f64,
+    pub was_hit_recently: bool = false,
     pub frenzy_charges: i32,
     pub charge_reg_speed_inc: f64,
     pub wither_stacks: i32,
@@ -263,6 +264,8 @@ pub fn evaluate_template_hit(
     }
     let inc_spd: f64 = tpl.base_inc_spd
         + 0.05 * med_stacks
+        // Tenfold Attacks (25971) checks incoming hits only.
+        + (if tpl.is_attack && dyn_state.was_hit_recently { tpl.atk_speed_if_hit_recently_pct / 100.0 } else { 0.0 })
         + (if dyn_state.war_banner_active && tpl.is_attack { 0.25 } else { 0.0 })
         + (if dyn_state.frenzy_charges >= 1i32 { dyn_state.charge_reg_speed_inc } else { 0.0 })
         + (if dyn_state.is_leeching && tpl.is_attack { tpl.inc_as_while_leeching / 100.0 } else { 0.0 })
@@ -464,13 +467,16 @@ pub fn evaluate_template_hit(
 
     // Accuracy & hit chance.
     // Priority-1 `data/poe2db_1.0/War_Banner.txt:137-150`: 50% increased Accuracy Rating (additive bucket).
-    let acc_eff: f64 = if dyn_state.war_banner_active && tpl.is_attack {
+    // Unexpected Finesse (31189) shares the increased Accuracy bucket with War Banner.
+    let extra_acc_pct = (if dyn_state.war_banner_active { 50.0 } else { 0.0 })
+        + (if eff_moving { tpl.acc_while_moving_pct } else { 0.0 })
+    let acc_eff: f64 = if extra_acc_pct != 0.0 && tpl.is_attack {
         if tpl.base_acc_rating > 0.0 {
-            tpl.base_acc_rating * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + 50.0) / 100.0)
+            tpl.base_acc_rating * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + extra_acc_pct) / 100.0)
         } else {
             let cur_m: f64 = 1.0 + tpl.acc_inc_pct / 100.0
             if cur_m > 1e-6 {
-                (tpl.accuracy / cur_m) * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + 50.0) / 100.0)
+                (tpl.accuracy / cur_m) * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + extra_acc_pct) / 100.0)
             } else {
                 tpl.accuracy
             }
@@ -1355,4 +1361,21 @@ pub fn eval_herald_of_chayula_explosion(
         ws_stats,
         HeraldExplosionState.default(pack_hp),
     )
+}
+
+// Shock_and_Awe.txt:53,108-243. The weapon buff uses a separate level
+// table from Charged Bolts' attack damage percentage.
+pub fn shock_and_awe_flat_light(lv: i32) -> (f64, f64) {
+    let lo: [f64; 28] = [
+        1.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0,
+        3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 4.0, 4.0, 4.0, 4.0,
+        4.0, 5.0, 5.0, 5.0, 5.0, 6.0, 6.0, 6.0, 6.0, 7.0,
+    ]
+    let hi: [f64; 28] = [
+        28.0, 31.0, 33.0, 36.0, 38.0, 41.0, 44.0, 47.0,
+        50.0, 53.0, 56.0, 59.0, 63.0, 66.0, 70.0, 73.0, 77.0, 81.0,
+        85.0, 89.0, 93.0, 97.0, 101.0, 106.0, 110.0, 115.0, 119.0, 124.0,
+    ]
+    let i = std.num.clamp(lv - 13i32, 0i32, 27i32).to_u64()
+    (lo[i], hi[i])
 }

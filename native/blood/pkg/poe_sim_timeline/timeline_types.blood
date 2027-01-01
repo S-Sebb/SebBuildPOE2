@@ -568,6 +568,7 @@ pub struct UtilitySkillState {
     pub saa_mana: f64,
     pub saa_dur_s: f64,
     pub saa_cd_s: f64,
+    pub saa_gem_lv: i32 = 20i32,
     pub saa_glory_per_shock: f64,
     pub saa_bolt_dmg: f64,
     pub saa_until: f64,
@@ -1112,6 +1113,8 @@ pub struct HitEvalOutput {
     pub self_phys_mana_scale: f64,
     pub self_cb_scale: f64,
     pub ab_flat_per_ail_hit: f64,
+    pub ab_frozen_phys_pct: f64 = 0.0,
+    pub ab_poison_pct: f64 = 0.0,
     pub ab_chaos_pct: f64,
     pub ab_frz_pct: f64,
     pub ab_elec_pct: f64,
@@ -1212,6 +1215,14 @@ pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> H
 // Top-level TimelineConfig, TimelineState, and Reports
 // ---------------------------------------------------------------------------
 pub struct TimelineConfig {
+    pub charge_duration_inc_pct: f64 = 0.0,
+    pub charge_reg_interval_s: f64 = 10.0,
+    pub armour_break_dur_inc_pct: f64 = 0.0,
+    pub perforate_drill_ratio: f64 = 0.0,
+    pub perforate_drill_hit_ratio: f64 = 0.0,
+    pub mana_regen_not_low_bonus_s: f64 = 0.0,
+    pub mana_cost_eff_low_mana_pct: f64 = 0.0,
+    pub mana_cost_eff_base_denom: f64 = 1.0,
     pub scenario: ScenarioKind,
     pub dur_s: f64,
     pub is_campaign: bool,
@@ -1369,6 +1380,22 @@ pub struct TimelineConfig {
 }
 
 pub struct TimelineState {
+    pub frenzy_duration_s: f64 = 15.0,
+    pub frenzy_until: f64 = -1.0,
+    pub next_charge_reg_t: f64 = 10.0,
+    pub partial_break_until: f64 = -1.0,
+    pub corrosion_from_t: f64 = 0.0,
+    pub corrosion_until: f64 = -1.0,
+    pub perforate_idx: i32 = 0i32,
+    // Preserve per-skill decay clocks when the per-monster cooldown resets.
+    pub previous_target_glory_t: [f64; 5] = [0.0; 5],
+    pub last_saa_glory_t: f64 = -100.0,
+    pub last_nm_glory_t: f64 = 0.0,
+    pub last_eclipse_glory_t: f64 = 0.0,
+    pub last_zerphi_glory_t: f64 = 0.0,
+    pub last_sk_zerphi_glory_t: f64 = 0.0,
+    pub last_sb_glory_t: f64 = 0.0,
+    pub glory_decay_t: f64 = 0.0,
     pub t: f64,
     pub scenario: ScenarioKind,
     pub steps_run: i32,
@@ -1559,6 +1586,8 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     }
     TimelineState {
         t: 0.0,
+        frenzy_duration_s: std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0)),
+        next_charge_reg_t: std.f64.max(0.1, cfg.charge_reg_interval_s),
         scenario: cfg.scenario,
         steps_run: 0i32,
         mob_hp: init_target_life,
