@@ -2939,18 +2939,19 @@ pub fn optimize_active_skills(
 
     // The clear host starts unlinked on every pair. Check the same
     // support group and stage limits once for every boss/set combination.
-    // supports_1.0.1.json:13998-14050,24553-24608.
+    // supports_1.0.1.json:13998-14050,24553-24608,26042-26104.
     let payment_options = Vec.new<u16>()
     if peak_id is .Some(host) {
         let payment = Vec.new<u16>()
-        for name in ["Efficiency I", "Efficiency II", "Lifetap"] {
+        for name in ["Efficiency I", "Efficiency II", "Lifetap", "Mana Leech"] {
             if name == "Lifetap" && ctx.has_chaos_inoculation { continue }
             if sebbuild.poe_gems.get_support_by_name(db, name) is .Some(id) { payment.push(id) }
         }
-        let options = shortlist_supports(db, host, payment.view_of(), [], stage, false, false, true, 3i32, 0i32, false, ctx)
+        let options = shortlist_supports(db, host, payment.view_of(), [], stage, false, false, true, payment.len().to_i32(), 0i32, false, ctx)
         for id in options.view_of() {
             let sup = db.supports[id.to_u64()]
             if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi { continue }
+            if is_support_excluded_for_clear_role(sup.name, true) { continue }
             if sebbuild.poe_gems.validate_support_group(db, host, [id]).ok { payment_options.push(id) }
         }
     }
