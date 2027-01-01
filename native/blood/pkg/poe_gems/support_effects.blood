@@ -178,6 +178,13 @@ pub struct SupportMechParams {
     pub minion_more_dmg_taken: f64 = 1.0,
     pub echoed_spell_inc_aoe: f64 = 0.0,
     pub detonation_more_dmg: f64 = 1.0,
+    pub embitter: bool = false,
+    pub slam_aftershock_chance: f64 = 0.0,
+    pub ancestral_call_s: f64 = 0.0,
+    pub ancestral_slam_s: f64 = 0.0,
+    pub double_ancestral_boost: bool = false,
+    pub perfect_timing_more: f64 = 0.0,
+    pub chunks_on_slice_chance: f64 = 0.0,
     pub aftershock_more_dmg: f64 = 1.0,
     pub aftershock_more_aoe: f64 = 1.0,
     pub branching_fissure_more_dmg: f64 = 1.0,
@@ -474,7 +481,22 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     for idx in 0u64..n_cs {
         let key = cs_keys[idx].clone()
         let val: f64 = cs_vals[idx]
-        if is_global_more_dmg_key(key) {
+        if key == "slam_aftershock_chance_%" {
+            mech.slam_aftershock_chance = val / 100.0
+            has_sim_typed = has_sim_typed || val > 0.0
+        } else if key == "ancestral_call_spirit_strike_interval_ms" {
+            mech.ancestral_call_s = val / 1000.0
+            has_sim_typed = has_sim_typed || val > 0.0
+        } else if key == "ancestral_slam_interval_duration" {
+            mech.ancestral_slam_s = val / 1000.0
+            has_sim_typed = has_sim_typed || val > 0.0
+        } else if key == "support_window_of_opportunity_perfect_timing_damage_+%_final" {
+            mech.perfect_timing_more = val / 100.0
+            has_sim_typed = has_sim_typed || val > 0.0
+        } else if key == "support_%_chance_trigger_flesh_chunks_on_slice" {
+            mech.chunks_on_slice_chance = val / 100.0
+            has_sim_typed = has_sim_typed || val > 0.0
+        } else if is_global_more_dmg_key(key) {
             if val != 0.0 {
                 more_damage = mul_pct(more_damage, val)
                 has_sim_typed = true
@@ -1097,7 +1119,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     // Process ggpk_stats boolean flags.
     mech.ggpk_flag_count = if ggpk_flags.len() <= 65535u64 { ggpk_flags.len().to_u16() } else { 65535u16 }
     for g in ggpk_flags {
-        if g == "global_cannot_crit" {
+        if g == "all_damage_gained_as_cold_instead" {
+            mech.embitter = true
+            has_sim_typed = true
+        } else if g == "double_ancestral_boost_effect" {
+            mech.double_ancestral_boost = true
+        } else if g == "global_cannot_crit" {
             flags = flags | SMFLAG_CANNOT_CRIT
             has_sim_typed = true
         } else if g == "never_freeze" {

@@ -7555,3 +7555,89 @@ test "Active utilities resolve their own costs and secondary attack rows on the 
         }
     }
 }
+
+priv fn proc_support_hit(world: WorldContext, host: str, support: str, boss: bool, triggered: bool) -> sebbuild.poe_types.HitBreakdown {
+    let eq = sebbuild.poe_types.EquippedSkill {
+        name: host.clone(), gem_lv: 20i32, quality: 0i32, supports: Vec.new<str>(),
+        enabled: true, weapon_sets_mask: 1u8, role: "primary_clear",
+        triggered_by: if triggered { "Invocation" } else { "" },
+    }
+    if !support.is_empty() { eq.supports.push(support.clone()) }
+    let (sp, sups, meta) = resolve_skill_and_supports(world, eq, boss)
+    if !support.is_empty() {
+        assert sups.len() == 1u64
+        assert sups[0u64].sim_modeled
+    }
+    let ws = mk_test_ws_stats_w14b()
+    ws.stats.set(sebbuild.poe_types.STAT_EXTRA_FIRE, 25.0)
+    let opts = build_template_opts(world, mk_test_state_w14b(95i32), sp, 1u8, boss, false,
+        TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), ws, meta)
+    let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, sp, eq, sups.view_of(),
+        sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), opts)
+    sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+}
+
+test "regular support host gates and expected hit throughput" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let slam = "Fangs of Agnar"
+        let strike = "Eviscerate"
+        let base = proc_support_hit(world, slam, "", true, false)
+        assert base.total_post_mit > 0.0
+        for tier in ["Aftershock I", "Aftershock II"] {
+            let hit = proc_support_hit(world, slam, tier, true, false)
+            let mult = if tier == "Aftershock I" { 1.25 } else { 1.35 }
+            assert std.f64.abs(hit.total_post_mit / base.total_post_mit - mult) < 1e-6
+            assert proc_support_hit(world, slam, tier, true, true).total_post_mit == base.total_post_mit
+        }
+        for tier in ["Fist of War I", "Fist of War II", "Fist of War III"] {
+            let hit = proc_support_hit(world, slam, tier, true, false)
+            let interval = if tier == "Fist of War III" { 10.0 } else if tier == "Fist of War II" { 4.0 } else { 6.0 }
+            let bonus = if tier == "Fist of War III" { 0.60 } else { 0.30 }
+            let uses = std.f64.ceil(interval / std.f64.max(base.attack_time_s, base.cooldown_s) - 1e-9)
+            assert std.f64.abs(hit.total_post_mit / base.total_post_mit - 1.0 - bonus / uses) < 1e-6
+            // Fangs_of_Agnar.txt:43 has zero base mana cost.
+            assert hit.mana_cost == 0.0
+            let sid = sebbuild.poe_gems.get_support_by_name(world.gems, tier).get()?
+            assert world.gems.supports[sid.to_u64()].cost_mult_pct == (if tier == "Fist of War III" { 200u16 } else { 150u16 })
+        }
+        let bare = proc_support_hit(world, strike, "", false, false)
+        let boss = proc_support_hit(world, strike, "", true, false)
+        assert bare.total_post_mit > 0.0
+        let cold = proc_support_hit(world, strike, "Embitter", false, false)
+        assert cold.post_mit[1u64] < bare.post_mit[1u64]
+        assert cold.post_mit[2u64] > bare.post_mit[2u64]
+        assert cold.post_mit[0u64] == bare.post_mit[0u64]
+        assert proc_support_hit(world, strike, "Aftershock II", false, false).total_post_mit == bare.total_post_mit
+        let free = proc_support_hit(world, "Shadow Assault", "", false, false)
+        for tier in ["Ancestral Call I", "Ancestral Call II"] {
+            let hit = proc_support_hit(world, "Shadow Assault", tier, false, false)
+            let interval = if tier == "Ancestral Call II" { 3.0 } else { 5.0 }
+            let uses = std.f64.ceil(interval / std.f64.max(free.attack_time_s, free.cooldown_s) - 1e-9)
+            assert std.f64.abs(hit.total_post_mit / free.total_post_mit - 1.0 - 2.0 / uses) < 1e-6
+            // Eviscerate has HasUsageCondition (Eviscerate.txt:248).
+            assert proc_support_hit(world, strike, tier, false, false).total_post_mit == bare.total_post_mit
+            assert proc_support_hit(world, "Shadow Assault", tier, true, false).total_post_mit == proc_support_hit(world, "Shadow Assault", "", true, false).total_post_mit
+            assert proc_support_hit(world, strike, tier, true, false).total_post_mit == boss.total_post_mit
+        }
+        for tier in ["Dismember I", "Dismember II"] {
+            assert proc_support_hit(world, strike, tier, false, false).total_post_mit > bare.total_post_mit
+            assert proc_support_hit(world, "Rending Dash", tier, false, false).total_post_mit > proc_support_hit(world, "Rending Dash", "", false, false).total_post_mit
+            assert proc_support_hit(world, strike, tier, true, false).total_post_mit == boss.total_post_mit
+            assert proc_support_hit(world, slam, tier, false, false).total_post_mit == proc_support_hit(world, slam, "", false, false).total_post_mit
+        }
+        // The loaded subset has no PerfectTiming host. Exercise the actual
+        // type gate by adding just that bit to the otherwise identical host.
+        for tier in ["Window of Opportunity I", "Window of Opportunity II"] {
+            assert proc_support_hit(world, strike, tier, false, false).total_post_mit == bare.total_post_mit
+        }
+        let tid = world.gems.skill_types.intern("PerfectTiming")
+        let sid = sebbuild.poe_gems.get_skill_by_name(world.gems, strike).get()?
+        world.gems.skills[sid.to_u64()].skill_types.set(tid.to_u8())
+        for tier in ["Window of Opportunity I", "Window of Opportunity II"] {
+            let hit = proc_support_hit(world, strike, tier, false, false)
+            let bonus = if tier == "Window of Opportunity I" { 0.35 } else { 0.45 }
+            assert std.f64.abs(hit.total_post_mit / bare.total_post_mit - 1.0 - 0.65 * bonus) < 1e-6
+        }
+    }
+}

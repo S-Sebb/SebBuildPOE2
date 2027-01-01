@@ -1966,6 +1966,8 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
 
 pub struct SupportFoldMeta {
     pub skill_ele_mask: u8 = 0u8,
+    pub embitter: bool = false,
+    pub attack_procs: sebbuild.poe_sim_hit.AttackProcs = sebbuild.poe_sim_hit.AttackProcs {},
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub gem_lv_bonus: i32 = 0i32,
@@ -2300,6 +2302,35 @@ priv fn resolve_skill_and_supports_with_proj(
                 }
                 if sup_id.to_u64() < world.gems.support_mech.len() {
                     let mp = world.gems.support_mech[sup_id.to_u64()]
+                    if mp.embitter && has_skill_type_tag(world, spec, "Hit") && !has_skill_type_tag(world, spec, "DegenOnlySpellDamage") {
+                        meta.embitter = true
+                    }
+                    if mp.perfect_timing_more > 0.0 && has_skill_type_tag(world, spec, "PerfectTiming") {
+                        // Python #133 assumes 65% successful releases with the narrower window.
+                        se.more_damage = se.more_damage * (1.0 + 0.65 * mp.perfect_timing_more)
+                    }
+                    // supports_1.0.1.json:722,1825,13162,17659. Check the actual
+                    // link as well as GGPK exclusions (including CannotSpiritStrike).
+                    if (mp.slam_aftershock_chance > 0.0 || mp.ancestral_slam_s > 0.0
+                        || mp.ancestral_call_s > 0.0 || mp.chunks_on_slice_chance > 0.0)
+                        && is_atk && eq.triggered_by.is_empty() && !spec.is_triggered && !spec.is_persistent
+                        && sebbuild.poe_gems.is_support_compatible(world.gems, spec.id, sup_id) {
+                        if mp.slam_aftershock_chance > 0.0 && has_skill_type_tag(world, spec, "Slam") {
+                            meta.attack_procs.aftershock_chance = mp.slam_aftershock_chance
+                        }
+                        if mp.ancestral_slam_s > 0.0 && has_skill_type_tag(world, spec, "Slam") {
+                            meta.attack_procs.slam_interval_s = mp.ancestral_slam_s
+                            meta.attack_procs.slam_more = if mp.double_ancestral_boost { 0.60 } else { 0.30 }
+                        }
+                        if mp.ancestral_call_s > 0.0 && !is_boss && has_skill_type_tag(world, spec, "Strike") {
+                            meta.attack_procs.strike_interval_s = mp.ancestral_call_s
+                        }
+                        // Eviscerate.txt:248 and Rending_Dash.txt:545 slice on kill.
+                        // An ordinary hit is neither a slice nor a Wind Blade activation.
+                        if mp.chunks_on_slice_chance > 0.0 && !is_boss && has_skill_type_tag(world, spec, "KillingBlowsSliceEnemies") {
+                            meta.attack_procs.chunks_on_slice = mp.chunks_on_slice_chance
+                        }
+                    }
                     if mp.lineage.flags != 0u64 {
                         meta.lineage.flags = meta.lineage.flags | mp.lineage.flags
                         let bonus = mp.lineage.level_bonus(eq.supports.len())
@@ -2613,6 +2644,8 @@ priv fn build_template_opts(
     let more_as_mult: f64 = effective_more_as_mult(sk_spec)
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
+    opts.embitter = sup_meta.embitter
+    opts.attack_procs = sup_meta.attack_procs
     opts.is_invocation_triggered = sup_meta.is_invocation_triggered
     opts.is_boss_ctx = is_boss
     opts.is_expedition_ctx = is_exp

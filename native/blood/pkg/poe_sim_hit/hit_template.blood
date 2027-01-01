@@ -91,9 +91,19 @@ pub fn EnemyDefenseProfile.default_clear(level: i32) -> EnemyDefenseProfile {
     }
 }
 
+@derive(Copy)
+pub struct AttackProcs {
+    pub aftershock_chance: f64 = 0.0,
+    pub strike_interval_s: f64 = 0.0,
+    pub slam_interval_s: f64 = 0.0,
+    pub slam_more: f64 = 0.0,
+    pub chunks_on_slice: f64 = 0.0,
+}
+
 // Optional skill/unique/context flags not directly stored on `poe_types.ResolvedWeaponSetStats`
 // or `poe_types.SkillSpec`. Use `TemplateBuildOptions.default()` for standard calls.
 pub struct TemplateBuildOptions {
+    pub attack_procs: AttackProcs = AttackProcs {},
     pub is_boss_ctx: bool,
     pub is_expedition_ctx: bool,
     pub has_skill_conv: bool,
@@ -426,6 +436,7 @@ pub fn TemplateBuildOptions.default() -> TemplateBuildOptions {
 // Flat POD template precomputing everything invariant across timeline ticks.
 // Deliberately NOT `@derive(Copy)` (>64 bytes).
 pub struct SkillHitTemplate {
+    pub attack_procs: AttackProcs = AttackProcs {},
     // Skill metadata flags
     pub skill_id: u16,
     pub is_attack: bool,
@@ -2267,6 +2278,17 @@ pub fn build_skill_hit_template_with_opts(
         + opts.enemy_pdr_delta_pct / 100.0
 
     let eff_echo_hit_mult: f64 = opts.echo_hit_mult * (1.0 + sup_spell_echo_repeats.to_f64())
+    // Aftershocks and Flesh Chunks are separate hits. Apply expected
+    // throughput after mitigation, without enlarging the primary hit.
+    let procs = opts.attack_procs
+    eff_echo_hit_mult = eff_echo_hit_mult + procs.aftershock_chance
+    if procs.chunks_on_slice > 0.0 && !opts.is_boss_ctx {
+        // GGPK sup_dex.lua:6639-6658 TriggeredSupportDismemberPlayer.
+        // Approximate using host level and #133's 35% clear overlap.
+        let chunks: [f64; 20] = [54.0, 59.0, 65.0, 71.0, 77.0, 83.0, 88.0, 94.0, 98.0, 103.0, 109.0, 114.0, 120.0, 126.0, 132.0, 139.0, 145.0, 153.0, 160.0, 168.0]
+        let chunk_ad = chunks[std.num.clamp(eff_lv, 1i32, 20i32).to_u64() - 1u64]
+        eff_echo_hit_mult = eff_echo_hit_mult + procs.chunks_on_slice * 0.35 * chunk_ad / std.f64.max(100.0, ad_pct)
+    }
     let eff_is_projectile: bool = skill.is_projectile && opts.projectile_component_active
     let eff_extra_chains: i32 = if opts.projectile_component_active { sup_extra_chains } else { 0i32 }
     let eff_extra_projectiles: i32 = if opts.projectile_component_active { sup_extra_projectiles } else { 0i32 }
@@ -2388,6 +2410,7 @@ pub fn build_skill_hit_template_with_opts(
         base_more_armour_break,
         stun_buildup_more_mult,
         no_dot: opts.no_dot,
+        attack_procs: procs,
         echo_hit_mult: eff_echo_hit_mult,
         sup_cannot_crit: opts.sup_cannot_crit,
         b_min,

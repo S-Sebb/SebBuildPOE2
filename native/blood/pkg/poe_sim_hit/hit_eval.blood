@@ -236,9 +236,20 @@ priv fn aof_proc_fire_mult(
     base_m * cm_eff
 }
 
+// Steady cadence estimate: only the first use after the interval can
+// be boosted. Ancestral_Boost.txt:43-51 distinguishes echoes from damage.
+priv fn boosted_share(interval: f64, attack_s: f64, cooldown_s: f64) -> f64 {
+    let gap = std.f64.max(attack_s, cooldown_s)
+    if gap <= 0.0 { return 0.0 }
+    1.0 / std.f64.max(1.0, std.f64.ceil(interval / gap - 1e-9))
+}
+
 // Unleash amortized repeat multiplier applied post-mitigation so single-hit armour DR is never inflated.
 priv fn unleash_echo_mult(tpl: SkillHitTemplate, atk_time: f64) -> f64 {
     let em: f64 = tpl.echo_hit_mult
+    if tpl.attack_procs.strike_interval_s > 0.0 && !tpl.is_boss_ctx {
+        em = em + 2.0 * boosted_share(tpl.attack_procs.strike_interval_s, atk_time, tpl.cooldown_s)
+    }
     if tpl.unleash_max_seals > 0i32 && tpl.is_spell {
         let seal_int_s: f64 = std.f64.max(0.05, atk_time * std.f64.max(0.10, tpl.unleash_seal_interval_cast_mult))
         let cast_gap_s: f64 = std.f64.max(atk_time, tpl.cooldown_s)
@@ -428,6 +439,10 @@ pub fn evaluate_template_hit(
     let eff_moving: bool = dyn_state.moving || dyn_state.is_moving
     let eff_travel: bool = tpl.is_travel || dyn_state.is_travel
     let global_more: f64 = tpl.base_global_more * dyn_state.attrition_more * dyn_state.ambush_more
+    if tpl.attack_procs.slam_interval_s > 0.0 {
+        let share = if dyn_state.ancestral_boost { 1.0 } else { boosted_share(tpl.attack_procs.slam_interval_s, atk_time, tpl.cooldown_s) }
+        global_more = global_more * (1.0 + share * tpl.attack_procs.slam_more)
+    }
     if dyn_state.enemy_low_life { global_more = global_more * tpl.more_vs_low_life }
     if dyn_state.self_low_life { global_more = global_more * tpl.more_on_low_life }
     if tpl.dauntless_cap > 0.0 {
