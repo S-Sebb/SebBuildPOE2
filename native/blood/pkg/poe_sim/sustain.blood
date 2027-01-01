@@ -1,0 +1,43 @@
+namespace sebbuild.poe_sim
+
+pub struct SustainCase {
+    pub name: str,
+    pub reset_name: str,
+    pub replay: sebbuild.poe_sim_timeline.PackReplay,
+}
+
+pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> bool {
+    let p = c.replay
+    let ordinary = !p.is_wave() && p.layout != .ToughRare
+    tl.targets_killed >= std.num.max(1i32, p.goal() * p.size())
+        && tl.hits_per_s > 0.0 && tl.oom_events == 0i32
+        && (!ordinary || tl.engage_uses == 0i32)
+        && (p.goal() == 0i32 || tl.min_mana_pct >= 50.0)
+        && tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok
+}
+
+// G-CLR-01 & G-CLR-04. Run on finalists only, never in candidate scoring.
+pub fn sustain_cases(build_id: str) -> Vec<SustainCase> {
+    let cases = Vec.new<SustainCase>()
+    if build_id == "maa_sword" {
+        for (name, layout) in [("dense_packs", sebbuild.poe_sim_timeline.PackLayout.Dense),
+            ("multi_pack_chain", .Chain), ("sparse_packs", .Sparse),
+            ("tough_rare", .ToughRare), ("expedition_wave", .Wave)] {
+            cases.push(SustainCase { name: name.clone(), reset_name: "break_on_use",
+                replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout } })
+        }
+    } else {
+        for (name, layout) in [("standard", sebbuild.poe_sim_timeline.PackLayout.Standard),
+            ("spread", .Spread), ("wide_scattered", .Wide), ("expedition_wave", .Runic)] {
+            for level in [82i32, 68i32, 75i32] {
+                if layout == .Runic && level != 82i32 { continue }
+                for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
+                    ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
+                    cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(),
+                        replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: level, reset: reset } })
+                }
+            }
+        }
+    }
+    cases
+}

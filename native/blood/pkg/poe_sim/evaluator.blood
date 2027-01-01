@@ -1852,6 +1852,10 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
 
 pub fn build_clear_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
     let lv = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { std.num.max(79i32, std.num.min(82i32, stage.char_lv)) }
+    clear_enemy_at_level(lv)
+}
+
+priv fn clear_enemy_at_level(lv: i32) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
     let mp = sebbuild.poe_mechanics.monster_stats(lv, .Clear)
     let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
         armour: mp.armour.to_f64(),
@@ -1870,6 +1874,10 @@ pub fn build_clear_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbui
 pub fn build_expedition_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
     // Expedition Clear: 4x HP, 1.75x Armour, 75% Ele / 50% Chaos
     let (clr, mob_hp, target_hp) = build_clear_enemy_profile(stage)
+    expedition_from_clear(clr, mob_hp, target_hp)
+}
+
+priv fn expedition_from_clear(clr: sebbuild.poe_sim_hit.EnemyDefenseProfile, mob_hp: f64, target_hp: f64) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
     let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
         armour: clr.armour * 1.75,
         evasion: clr.evasion,
@@ -4152,6 +4160,7 @@ priv fn build_infernal_cry_combust_hit(
 
 @derive(Eq)
 pub struct TimelineRunFlags {
+    pub replay: sebbuild.poe_sim_timeline.PackReplay = sebbuild.poe_sim_timeline.PackReplay {},
     pub has_tangmazu: bool = false,
     pub has_vilenta: bool = false,
     pub culmination_rate: [f64; 4] = [0.0; 4],
@@ -7452,7 +7461,10 @@ priv fn run_template_timeline_impl(
     if rflags.has_shroud && rflags.shroud_volatile {
         util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
     }
+    let replay = rflags.replay
+    replay.whirling = sk_low == "whirling blades"
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        replay: replay,
         primary_combo_slot: combo_slot,
         primary_behead: is_strike_skill && sup_meta.behead,
         primary_maim: tpl.is_attack && sup_meta.always_maim,
@@ -7524,7 +7536,7 @@ priv fn run_template_timeline_impl(
         shade_exp_hit_dmg: if has_shadow_assault && sup_meta.volatile_shades {
             support_explosion_hit(ws_stats, enemy, tpl, eff_gem_lv, false)
         } else { 0.0 },
-        max_steps: if is_boss { 1200i32 } else { 800i32 },
+        max_steps: if replay.size() > 0i32 { 40000i32 } else if is_boss { 1200i32 } else { 800i32 },
         session_cfg: sess_cfg.clone(),
         heralds: hc,
         init_utilities: util,
@@ -7677,6 +7689,8 @@ priv fn run_template_timeline_impl(
         0.0,
     )
     // Audit A #10: Preserve sustain legality flags from the timeline driver!
+    rep.targets_killed = trep.packs_killed
+    rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
     rep.eviscerate_uses = trep.eviscerate_uses
     rep.frenzy_wait_s = trep.frenzy_wait_s
@@ -11952,6 +11966,18 @@ pub fn evaluate_build_state(
     stage: sebbuild.poe_types.StageSpec,
     raw_state: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_types.SimResult {
+    evaluate_pack_replay(world, spec, stage, raw_state, sebbuild.poe_sim_timeline.PackReplay {})
+}
+
+// Only the selected Clear or Expedition timeline is a validation result.
+// Search keeps its existing bounded windows.
+pub fn evaluate_pack_replay(
+    world: WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    raw_state: sebbuild.poe_types.BuildState,
+    replay: sebbuild.poe_sim_timeline.PackReplay,
+) -> sebbuild.poe_types.SimResult {
     let (state, hydrate_errors) = hydrate_state_for_eval_with_errors(world, raw_state)
     let bundle = world.tree_bundle_for_class(if !state.class_name.is_empty() { state.class_name } else { spec.class_name })
 
@@ -12009,8 +12035,8 @@ pub fn evaluate_build_state(
     //    with validated generic travel attrs, geometry-verified Timeless keystone masks,
     //    and per-WS Fortifying Blood eligible-leech gating (`EX_ELIGIBLE_LEECH_ACTIVE_FLAG`).
     let (boss_enemy, boss_max_hp) = build_boss_enemy_profile(stage)
-    let (clear_enemy, clear_mob_hp, clear_pack_hp) = build_clear_enemy_profile(stage)
-    let (exp_enemy, exp_mob_hp, exp_pack_hp) = build_expedition_enemy_profile(stage)
+    let (clear_enemy, clear_mob_hp, clear_pack_hp) = if replay.size() > 0i32 { clear_enemy_at_level(replay.level) } else { build_clear_enemy_profile(stage) }
+    let (exp_enemy, exp_mob_hp, exp_pack_hp) = expedition_from_clear(clear_enemy, clear_mob_hp, clear_pack_hp)
 
     let has_ga_filter: bool = !world.generic_attr_nids.is_empty()
     let (red_ws1, blue_ws1, green_ws1) = count_ws_support_colors(world, eff_state_ws1, 1u8)
@@ -12120,8 +12146,9 @@ pub fn evaluate_build_state(
         .Mid => 35.0,
         .Late | .Chase => 48.0,
     }
-    let clear_dur_s: f64 = 16.0
-    let exp_dur_s: f64 = 24.0
+    let long_window: f64 = if replay.goal() > 0i32 { sebbuild.poe_sim_timeline.PACK_TIME_LIMIT } else if replay.layout == .ToughRare { 12.0 } else { 24.0 }
+    let clear_dur_s: f64 = if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
+    let exp_dur_s: f64 = if replay.is_wave() { long_window } else { 24.0 }
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let clear_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, clear_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let exp_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, exp_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -12284,6 +12311,7 @@ pub fn evaluate_build_state(
                     jewel_eval_ws3.prism_skill_bonuses, mut c_tl_flags,
                 )
             }
+            if !replay.is_wave() { c_tl_flags.replay = replay }
             c_tl_flags.no_dot = c_flags.no_dot || c_tl_flags.has_withering_disintegration
             c_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let (c_hoi_sups, c_hoi_meta) = if c_tl_flags.has_hoi {
@@ -12344,6 +12372,7 @@ pub fn evaluate_build_state(
                     jewel_eval_ws3.prism_skill_bonuses, mut e_tl_flags,
                 )
             }
+            if replay.is_wave() { e_tl_flags.replay = replay }
             e_tl_flags.no_dot = c_flags.no_dot || e_tl_flags.has_withering_disintegration
             e_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let e_ic_sups = if e_tl_flags.has_infernal_cry {

@@ -1,0 +1,109 @@
+namespace sebbuild.poe_sim_timeline
+
+// Safety bound only. End at the last paid action that clears pack 60.
+// Never award completion to a short replay, even with no recorded OOM.
+pub const PACK_TIME_LIMIT: f64 = 14400.0
+
+// Validation scenarios only. G-CLR-01 and G-CLR-04 are project benchmarks,
+// not monster data. Preserve one character/session across all target deaths.
+@derive(Copy, Eq, Show)
+pub enum PackLayout {
+    Off, Standard, Spread, Wide, Runic, Dense, Chain, Sparse, ToughRare, Wave,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ResetMode { BreakOnUse, NonAmbushOnly, Never }
+
+@derive(Copy, Eq)
+pub struct PackReplay {
+    pub layout: PackLayout = .Off,
+    pub level: i32 = 82i32,
+    pub reset: ResetMode = .BreakOnUse,
+    pub whirling: bool = false,
+}
+
+pub fn PackReplay.size(p: PackReplay) -> i32 {
+    match p.layout {
+        .Off => 0i32,
+        .Chain => 6i32,
+        .Sparse => 3i32,
+        .ToughRare => 1i32,
+        _ => 10i32,
+    }
+}
+
+pub fn PackReplay.goal(p: PackReplay) -> i32 {
+    match p.layout {
+        .Standard | .Spread | .Wide | .Runic => 60i32,
+        _ => 0i32,
+    }
+}
+
+pub fn PackReplay.is_wave(p: PackReplay) -> bool {
+    p.layout == .Runic || p.layout == .Wave
+}
+
+// Order and positions from cb585a6f^:src/sebbuild_poe2/invoker/sim.py:13670-13714.
+// No assumed secondary projectile collisions or AoE kills. Follow the template
+// in order, closing any gap beyond the benchmark's 1.25m reach before attacking.
+priv fn pack_position(layout: PackLayout, k: u64) -> (f64, f64) {
+    if layout == .Wide {
+        let x: [f64; 10] = [0.85,-2.05,2.25,-1.20,1.35,-2.95,3.15,-0.55,-2.45,2.55]
+        let y: [f64; 10] = [0.65,1.35,-0.95,-1.45,2.35,-0.40,1.15,3.05,-2.55,-2.65]
+        return (x[k], y[k])
+    }
+    if layout == .Runic {
+        let x: [f64; 10] = [-0.70,0.85,-1.45,1.45,-1.25,1.25,0.0,0.0,-2.05,2.05]
+        let y: [f64; 10] = [0.35,-0.35,0.85,0.85,-1.05,-1.05,1.25,-1.25,0.0,0.0]
+        return (x[k], y[k])
+    }
+    let x: [f64; 10] = [0.0,-0.95,0.95,0.0,-1.15,1.15,-1.8,1.8,-1.55,1.55]
+    let y: [f64; 10] = [0.0,0.55,0.55,-1.05,-0.35,-0.35,0.9,0.9,-1.5,-1.5]
+    let scale = if layout == .Spread { 1.45 } else { 1.0 }
+    (x[k] * scale, y[k] * scale)
+}
+
+// Keywords.txt:945-952, normal / magic / rare power. Kills are zero based.
+priv fn pack_power(cfg: TimelineConfig, kills: i32) -> f64 {
+    let i = kills % 10i32
+    match cfg.replay.layout {
+        .Off => cfg.monster_power,
+        .ToughRare => 5.0,
+        .Wave => 2.0,
+        .Runic => if i < 2i32 { 5.0 } else if i < 6i32 { 2.0 } else { 1.0 },
+        .Standard | .Spread | .Wide => if i == 0i32 { 5.0 } else if i < 3i32 { 2.0 } else { 1.0 },
+        _ => 1.0,
+    }
+}
+
+priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
+    if cfg.replay.layout == .Off {
+        return if cfg.clear_target_life > 0.0 { cfg.clear_target_life } else { cfg.pack_hp }
+    }
+    let power = pack_power(cfg, kills)
+    let mult = if cfg.replay.goal() == 0i32 { 1.0 }
+        else if power == 5.0 { 12.0 }
+        else if power == 2.0 { 2.5 }
+        else if cfg.replay.layout == .Runic { 2.0 } else { 1.0 }
+    cfg.monster_base_life * mult
+}
+
+// cb585a6f^:invoker/sim.py:14360 and maa_sword/engine.py:17634-17676.
+// One paid movement interval after a complete pack, never concurrent with an attack.
+priv fn pack_travel(cfg: TimelineConfig, kills: i32) -> f64 {
+    let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+    let p = cfg.replay
+    let k = (kills % p.size()).to_u64()
+    if p.goal() > 0i32 {
+        if k == 0u64 { return (if p.whirling { 0.28 } else { 0.45 }) / speed }
+        let (x, y) = pack_position(p.layout, k)
+        let (u, v) = pack_position(p.layout, k - 1u64)
+        let dist = std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v))
+        return std.f64.max(0.0, dist - 1.25) / (4.0 * speed)
+    }
+    if k != 0u64 { return 0.0 }
+    let gap = match p.layout {
+        .Dense => 4.5, .Chain => 6.0, .Sparse => 11.0, .Wave => 3.5, _ => 0.0,
+    }
+    gap / (3.8 * speed)
+}

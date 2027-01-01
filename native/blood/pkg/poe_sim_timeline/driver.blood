@@ -111,9 +111,10 @@ priv fn build_report(
     cfg: TimelineConfig,
     fin: sebbuild.combat_sim.CombatFinishC,
 ) -> TimelineReport {
+    let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     // Only detonate Wind Blades whose 2.0s delay elapsed within the timeline; exclude unexpired blades.
-    process_expired_wind_blades(mut st, cfg.monster_armour, cfg.dur_s)
-    let dur_s: f64 = std.f64.max(1e-9, cfg.dur_s)
+    process_expired_wind_blades(mut st, cfg.monster_armour, end_t)
+    let dur_s: f64 = std.f64.max(1e-9, end_t)
     let total_ign: f64 = fin.total_ignite_dmg
     let total_poison: f64 = fin.total_poison_dmg
     st.total_poison_dmg = total_poison
@@ -595,7 +596,16 @@ pub fn simulate_timeline_with_ctx<C>(
     let is_exp: bool = cfg.scenario.is_expedition()
     let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
 
+    let kill_goal = cfg.replay.goal() * cfg.replay.size()
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
+        if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
+        if st.pack_travel_s > 0.0 {
+            let walk = std.f64.min(st.pack_travel_s, cfg.dur_s - st.t)
+            let transit_hit = hit_fn(ctx, st, st.t, false)
+            advance_idle_step(mut st, cfg, mut session, transit_hit, walk, true)
+            st.pack_travel_s = 0.0
+            continue
+        }
         if !st.util.enabled { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
         if st.util.enabled && step_utility_casts_session(mut st, cfg, mut session) {
@@ -1027,16 +1037,17 @@ pub fn simulate_timeline_with_ctx<C>(
                 eff_atk_time_s + per_strike_dt_est * std.num.max(0i32, planned - 1i32).to_f64(),
                 cfg.dur_s - t,
             )
-            let next_enemy_hp: f64 = if cfg.clear_target_life > 0.0 {
+            let next_enemy_hp: f64 = if cfg.replay.size() > 0i32 { pack_life(cfg, st.packs_killed + 1i32) } else if cfg.clear_target_life > 0.0 {
                 cfg.clear_target_life
             } else if st.target_max_life > 0.0 {
                 st.target_max_life
             } else {
                 std.f64.max(1.0, cfg.pack_hp)
             }
-            let hp_rem: f64 = std.f64.max(0.0, st.mob_hp - est_dot_dps * init_dt_est)
+            let hp_rem: f64 = if cfg.replay.size() > 0i32 { st.mob_hp } else { std.f64.max(0.0, st.mob_hp - est_dot_dps * init_dt_est) }
             let esc_sum: f64 = 0.0
             let k: i32 = 0i32
+            let pack_left = if cfg.replay.size() > 0i32 { cfg.replay.size() - st.packs_killed % cfg.replay.size() } else { 0i32 }
             while k < planned {
                 let strike_k_mult = (1.0 + 0.05 * k.to_f64()) * relative_rage_damage(strike_rage)
                 let strike_t = t + k.to_f64() * per_strike_dt_est
@@ -1048,16 +1059,24 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
                 let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult
                 esc_sum = esc_sum + strike_k_mult
+                let strike_killed = false
                 if !is_boss && !no_damage && hp_rem > 0.0 && strike_k_dmg > 0.0 {
                     hp_rem = hp_rem - strike_k_dmg
                     if hp_rem <= 0.0 && bonus_per_kill > 0i32 && extra_added < max_extra {
                         let add_s: i32 = std.num.min(bonus_per_kill, max_extra - extra_added)
+                        strike_killed = true
                         planned = planned + add_s
                         extra_added = extra_added + add_s
                         hp_rem = next_enemy_hp
                     }
                 }
                 k = k + 1i32
+                // Eviscerate.txt:49-59. Never extend a chain across a
+                // movement interval or hit a new pack without paying for travel.
+                if pack_left > 0i32 && strike_killed {
+                    pack_left = pack_left - 1i32
+                    if pack_left == 0i32 { break }
+                }
             }
             charge_strikes = if k > 1i32 { k } else { 1i32 }
             if charge_strikes > 1i32 {
@@ -2034,7 +2053,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // at most once every 0.5 seconds per monster per Banner skill.
         if non_herald_attack && !no_damage && h_tot > 0.0 {
             credit_meginord(mut st, cfg, t, hit.hit_chance, .Primary)
-            let b_glory: f64 = cfg.monster_power
+            let b_glory: f64 = pack_power(cfg, st.packs_killed)
                 * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                 * (if is_boss { 0.5 } else { 1.0 })
             if b_glory > 0.0 {
@@ -2092,30 +2111,49 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 h_tot * frac
             }
-            step_herald_effects_session(
-                mut st,
-                cfg,
-                mut session,
-                st_dmg,
-                single_hit,
-                b_dps,
-                dt,
-                eff_n_hits,
-                grasp_dmg,
-                HeraldStepFlags {
-                    can_gain_frenzy: can_gen_fc,
-                    can_inflict_decay: non_herald_attack && st_dmg > 0.0,
-                    can_trigger_hoa: non_herald_attack,
-                    no_dot,
-                    strike_esc_step: if consumed_fc > 0i32 { 0.05 } else { 0.0 },
-                    strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
-                    hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
-                    phys_hit_dmg: if !no_damage && h_tot > 0.0 && h_pp > 0.0 { st_dmg * (h_pp / h_tot) } else { 0.0 },
-                    ledger_t: t_next,
-                },
-            )
-            if !no_dot {
-                st.total_bleed_dmg = st.total_bleed_dmg + st.last_bleed_dmg_dealt
+            if consumed_fc > 0i32 && cfg.replay.size() > 0i32 {
+                // Resolve paid strikes individually against live targets. No
+                // carry-over of overkill, dots or charge generation in the chain.
+                for j in 0i32..charge_strikes {
+                    if st.pack_travel_s > 0.0 || st.packs_killed - packs_before_step >= cfg.replay.size() { break }
+                    let dmg = single_hit * (1.0 + 0.05 * j.to_f64())
+                    step_herald_effects_session(
+                        mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
+                        HeraldStepFlags {
+                            can_gain_frenzy: false, can_inflict_decay: non_herald_attack && dmg > 0.0,
+                            can_trigger_hoa: non_herald_attack, no_dot,
+                            hit_chance: hit.hit_chance, ledger_t: t_next,
+                            phys_hit_dmg: if h_tot > 0.0 { dmg * h_pp / h_tot } else { 0.0 },
+                        },
+                    )
+                }
+            } else {
+                step_herald_effects_session(
+                    mut st,
+                    cfg,
+                    mut session,
+                    st_dmg,
+                    single_hit,
+                    b_dps,
+                    dt,
+                    eff_n_hits,
+                    grasp_dmg,
+                    HeraldStepFlags {
+                        suppress_shroud_cd_reset: cfg.replay.reset == .NonAmbushOnly && is_ambush,
+                        can_gain_frenzy: can_gen_fc,
+                        can_inflict_decay: non_herald_attack && st_dmg > 0.0,
+                        can_trigger_hoa: non_herald_attack,
+                        no_dot,
+                        strike_esc_step: if consumed_fc > 0i32 { 0.05 } else { 0.0 },
+                        strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
+                        hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
+                        phys_hit_dmg: if !no_damage && h_tot > 0.0 && h_pp > 0.0 { st_dmg * (h_pp / h_tot) } else { 0.0 },
+                        ledger_t: t_next,
+                    },
+                )
+                if !no_dot {
+                    st.total_bleed_dmg = st.total_bleed_dmg + st.last_bleed_dmg_dealt
+                }
             }
             // Route Slicing Winds wave direct damage through Clear/Expedition target-damage & death resolution.
             // R21 Code 2 #4: Shockwave inflicts HoC Decay as a separate non-Herald Attack Hit.
@@ -2187,7 +2225,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 } else {
                     p_one_a
                 }
-                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power * p_ev_a)
+                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + pack_power(cfg, st.packs_killed) * p_ev_a)
                 st.last_archon_glory_t = t
             }
         }
@@ -2300,8 +2338,9 @@ pub fn simulate_timeline_with_ctx<C>(
         st.steps_run = st.steps_run + 1i32
     }
 
-    process_expired_wind_blades_session(mut st, cfg, mut session, cfg.dur_s)
-    let fin = session.finish(cfg.dur_s)
+    let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
+    process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
+    let fin = session.finish(end_t)
     build_report(mut st, cfg, fin)
 }
 
@@ -2331,12 +2370,10 @@ pub fn simulate_timeline_steady_state_with_ctx<C>(
     if ss_cfg.scenario.is_boss() {
         ss_cfg.scenario = .Clear
     }
-    let avg_pack_time: f64 = if primary_rep.packs_killed > 0i32 {
-        std.f64.clamp(primary_rep.dur_s / primary_rep.packs_killed.to_f64(), 0.25, 4.0)
-    } else {
-        1.0
+    if ss_cfg.replay.goal() == 0i32 {
+        ss_cfg.replay.layout = if ss_cfg.scenario.is_expedition() { .Runic } else { .Standard }
     }
-    ss_cfg.dur_s = std.f64.max(60.0 * avg_pack_time, 15.0)
+    ss_cfg.dur_s = PACK_TIME_LIMIT
     ss_cfg.session_cfg.dur_s = ss_cfg.dur_s
     ss_cfg.session_cfg.ail_cfg.t_end = ss_cfg.dur_s
     ss_cfg.max_steps = 40000i32
@@ -2344,13 +2381,16 @@ pub fn simulate_timeline_steady_state_with_ctx<C>(
 
     // Fast-pack burst sustain verification
     let fp_cfg = cfg.clone()
+    if fp_cfg.scenario.is_boss() { fp_cfg.scenario = .Clear }
     fp_cfg.dur_s = std.f64.max(1.0, fast_pack_dur_s)
     fp_cfg.session_cfg.dur_s = fp_cfg.dur_s
     fp_cfg.session_cfg.ail_cfg.t_end = fp_cfg.dur_s
     let fp_rep = simulate_timeline_with_ctx(fp_cfg, ctx, hit_fn)
 
-    let ss_ok: bool = ss_rep.mana_ok && ss_rep.life_ok && ss_rep.self_drain_ok
-    let fp_ok: bool = fp_rep.mana_ok && fp_rep.life_ok && fp_rep.self_drain_ok
+    let packs = ss_rep.packs_killed / ss_cfg.replay.size()
+    let ss_ok = packs == 60i32 && ss_rep.primary_hits > 0.0 && ss_rep.mana_ok
+        && ss_rep.life_ok && ss_rep.self_drain_ok && ss_rep.es_cost_ok && ss_rep.ward_cost_ok
+    let fp_ok = fp_rep.packs_killed > 0i32 && fp_rep.mana_ok && fp_rep.life_ok && fp_rep.self_drain_ok && fp_rep.es_cost_ok && fp_rep.ward_cost_ok
     let sus = SustainCheckReport {
         mana_ok: primary_rep.mana_ok,
         life_ok: primary_rep.life_ok,
@@ -2364,7 +2404,7 @@ pub fn simulate_timeline_steady_state_with_ctx<C>(
         self_life_min_pct: primary_rep.self_life_min_pct,
         mana_oom_events: primary_rep.mana_report.oom_events,
         life_oom_events: primary_rep.life_report.oom_events,
-        packs_simulated: ss_rep.packs_killed,
+        packs_simulated: packs,
     }
     (primary_rep, sus)
 }

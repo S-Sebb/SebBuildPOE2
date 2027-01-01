@@ -339,7 +339,7 @@ test "60-pack steady-state and fast-pack sustain check passes for sustainable bu
     assert rep.mana_ok
     assert sus.steady_60pack_ok
     assert sus.fast_pack_ok
-    assert sus.packs_simulated >= 50i32
+    assert sus.packs_simulated == 60i32
     assert std.f64.abs(sus.mana_energy_residual) < 1e-6
     assert std.f64.abs(sus.life_energy_residual) < 1e-6
 }
@@ -7418,4 +7418,52 @@ test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before En
     cfg.init_utilities.rd_own_hit_dmg = 100.0
     let fallback = simulate_timeline(cfg, hit_eviscerate)
     assert fallback.engage_uses == 1i32 && fallback.eviscerate_uses == 1i32
+}
+
+test "Pack replay carries spending and walks between 60 complete ten-enemy packs" {
+    let cfg = make_base_cfg(.Clear, 1800.0)
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 100.0
+    let std_rep = simulate_timeline(cfg, hit_clear_overkill)
+    assert std_rep.packs_killed == 600i32
+    assert std.f64.abs(std_rep.mana_report.total_spent - 9000.0) < 1e-6
+    assert std_rep.dur_s > 300.0 && std_rep.dur_s < cfg.dur_s
+    cfg.replay.layout = .Spread
+    let spread = simulate_timeline(cfg, hit_clear_overkill)
+    assert spread.packs_killed == 600i32 && spread.dur_s > std_rep.dur_s
+    cfg.replay.layout = .Wide
+    let wide = simulate_timeline(cfg, hit_clear_overkill)
+    assert wide.packs_killed == 600i32 && wide.dur_s > spread.dur_s
+    cfg.session_cfg = make_base_session_cfg(1800.0, 1000.0, 0.0, 2000.0, 0.0)
+    let dry = simulate_timeline(cfg, hit_clear_overkill)
+    assert dry.packs_killed == 66i32 && dry.mana_report.oom_events > 0i32
+}
+
+test "Pack replay requires actual kills and preserves template HP and rarity" {
+    let cfg = make_base_cfg(.Clear, 24.0)
+    cfg.replay.layout = .Standard
+    let hp: f64 = 0.0
+    for i in 0i32..10i32 { hp = hp + pack_life(cfg, i) }
+    assert hp == 24000.0
+    cfg.replay.layout = .Runic
+    cfg.monster_base_life = 4000.0
+    hp = 0.0
+    for i in 0i32..10i32 { hp = hp + pack_life(cfg, i) }
+    assert hp == 168000.0
+    assert pack_power(cfg, 0i32) == 5.0 && pack_power(cfg, 3i32) == 2.0 && pack_power(cfg, 8i32) == 1.0
+    let ev = make_eviscerate_cfg(.Clear, 24.0)
+    ev.replay.layout = .Sparse
+    ev.init_utilities.engage_swaps_weapon = true
+    ev.init_utilities.primary_req_fc = 1i32
+    ev.init_utilities.has_rd_sword = true
+    ev.init_utilities.rd_own_hit_dmg = 1200.0
+    ev.init_utilities.rd_own_attack_time_s = 0.3
+    ev.init_utilities.rd_cd_s = 4.0
+    ev.monster_base_life = 100.0
+    let sparse = simulate_timeline(ev, hit_eviscerate)
+    assert sparse.engage_uses == 0i32 && sparse.eviscerate_uses > 0i32
+    assert sparse.packs_killed >= 3i32 && sparse.packs_killed <= 18i32
+    ev.init_utilities.has_rd_sword = false
+    let empty = simulate_timeline(ev, hit_eviscerate)
+    assert empty.packs_killed == 0i32 && empty.eviscerate_uses == 0i32
 }

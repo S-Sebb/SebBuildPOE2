@@ -186,6 +186,47 @@ pub fn run_sim_command_ex(
             w.field_i64("stage_num", sr.stage_num.to_i64())
             w.field_str("stage_name", sr.stage_name)
             w.field_str("tier", sebbuild.poe_types.StageTier.as_str(sr.tier))
+            if sargs.sustain {
+                w.field_i64("boss_engage_uses", sim.boss_timeline.engage_uses.to_i64())
+                w.field_i64("boss_eviscerate_uses", sim.boss_timeline.eviscerate_uses.to_i64())
+                push_f64_or_zero(mut w, "boss_frenzy_wait_s", sim.boss_timeline.frenzy_wait_s)
+                w.field_i64("clear_engage_uses", sim.clear_timeline.engage_uses.to_i64())
+                w.field_i64("clear_eviscerate_uses", sim.clear_timeline.eviscerate_uses.to_i64())
+                if !st_spec.is_campaign() {
+                    w.field_str("sustain_model", "sequential targets with travel, no assumed collateral kills")
+                    w.key("sustain")
+                    w.begin_array()
+                    let cases = sebbuild.poe_sim.sustain_cases(bid)
+                    let passed = true
+                    for c in cases.view_of() {
+                        let result = sebbuild.poe_sim.evaluate_pack_replay(world, spec, st_spec, sr.state, c.replay)
+                        let tl = if c.replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+                        let ok = c.passes(tl)
+                        if !ok { passed = false }
+                        w.begin_object()
+                        w.field_str("layout", c.name)
+                        w.field_str("shroud_reset", c.reset_name)
+                        w.field_i64("level", c.replay.level.to_i64())
+                        w.field_i64("targets_per_pack", c.replay.size().to_i64())
+                        w.field_i64("kills", tl.targets_killed.to_i64())
+                        w.field_i64("complete_packs", (tl.targets_killed / c.replay.size()).to_i64())
+                        w.field_i64("engage_uses", tl.engage_uses.to_i64())
+                        w.field_i64("eviscerate_uses", tl.eviscerate_uses.to_i64())
+                        w.field_i64("oom_events", tl.oom_events.to_i64())
+                        push_f64_or_zero(mut w, "primary_hits_per_s", tl.hits_per_s)
+                        push_f64_or_zero(mut w, "frenzy_wait_s", tl.frenzy_wait_s)
+                        push_f64_or_zero(mut w, "min_mana_pct", tl.min_mana_pct)
+                        push_f64_or_zero(mut w, "min_life_pct", tl.min_life_pct)
+                        push_f64_or_zero(mut w, "duration_s", tl.duration_s)
+                        w.field_bool("life_ok", tl.life_ok && tl.self_drain_ok)
+                        w.field_bool("es_and_ward_ok", tl.es_cost_ok && tl.ward_cost_ok)
+                        w.field_bool("passed", ok)
+                        w.end_object()
+                    }
+                    w.end_array()
+                    w.field_bool("sustain_passed", passed)
+                }
+            }
             w.field_bool("legal", sim.legal)
             w.key("legality_errors")
             w.begin_array()

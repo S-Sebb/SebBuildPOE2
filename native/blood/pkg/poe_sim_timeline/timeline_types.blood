@@ -304,6 +304,7 @@ pub fn HeraldConfig.empty() -> HeraldConfig {
 // ---------------------------------------------------------------------------
 @derive(Eq)
 pub struct CurseEntry {
+    pub cooldown_until: f64 = 0.0,
     pub cooldown_s: f64 = 0.0,
     pub chaos_res_delta: f64 = 0.0,
     pub max_target_level: i32 = 0i32,
@@ -1274,6 +1275,7 @@ pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
 }
 
 pub struct TimelineConfig {
+    pub replay: PackReplay = PackReplay {},
     pub primary_combo_slot: u64 = COMBO_MAIN,
     pub primary_supports: UseSupports = UseSupports {},
     pub primary_arakaali: bool = false,
@@ -1456,6 +1458,7 @@ pub struct TimelineConfig {
 }
 
 pub struct TimelineState {
+    pub pack_travel_s: f64 = 0.0,
     pub engage_uses: i32 = 0i32,
     pub eviscerate_uses: i32 = 0i32,
     pub frenzy_wait_s: f64 = 0.0,
@@ -1674,7 +1677,7 @@ pub struct TimelineState {
 
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     let pack_hp = std.f64.max(1.0, cfg.pack_hp)
-    let init_target_life = if cfg.clear_target_life > 0.0 {
+    let init_target_life = if cfg.replay.size() > 0i32 { pack_life(cfg, 0i32) } else if cfg.clear_target_life > 0.0 {
         cfg.clear_target_life
     } else {
         pack_hp
@@ -1682,7 +1685,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     // BUILD_PRINCIPLES §2.2: ordinary mapping never swaps to WS3, even
     // if Dash is cooling down or fails to kill. Disable movement setup too.
     let util = cfg.init_utilities.clone()
-    if util.engage_swaps_weapon && !cfg.scenario.is_boss() && !cfg.scenario.is_expedition() {
+    if util.engage_swaps_weapon && cfg.replay.layout != .ToughRare && !cfg.scenario.is_boss() && !cfg.scenario.is_expedition() {
         util.has_engage_ws3 = false
     }
     TimelineState {
