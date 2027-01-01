@@ -232,16 +232,16 @@ fn frenzy_starved(r: sebbuild.poe_types.SimResult) -> bool {
 }
 
 // Compare broad idle bands so tiny timing changes cannot win at the
-// expense of real throughput. Within each band, prefer finishing more
-// whole packs on the weakest layout. Fixed-goal replays tie on count.
+// expense of real throughput. Never rank the number of whole packs: in a
+// 24s window one pack of rounding outranked three times the boss damage.
+// Measured clear DPS and its floor already count the life removed.
 fn mapping_priority(r: sebbuild.poe_types.SimResult) -> i32 {
     let t = r.clear_timeline
     if t.ordinary_duration_s <= 0.0 || t.min_ordinary_packs <= 0i32 {
         return if frenzy_starved(r) { 0i32 } else { 5i32 }
     }
     let idle = std.f64.clamp(t.frenzy_wait_s / t.ordinary_duration_s, 0.0, 1.0)
-    let band = 10i32 - (idle * 10.0).to_i32()
-    band * 1000i32 + std.num.min(t.min_ordinary_packs, 999i32)
+    10i32 - (idle * 10.0).to_i32()
 }
 
 fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.poe_types.DamageBenchmark,
