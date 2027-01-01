@@ -1671,3 +1671,71 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     assert approx_eq(ah_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ah, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
 } }
+
+test "W30A-02 R26 Second Wind III life recovery and Uul-Netol's Embrace chaos armour break" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Second Wind III (supports_1.0.1.json:36160-36228, Second_Wind_III.txt):
+    // 40% less Cooldown Recovery Rate + 1% max Life recovery per second of cooldown on use.
+    let sw3_id = get_support_by_name(db, "Second Wind III") ?? 65535u16
+    assert sw3_id != 65535u16
+    let sw3 = db.supports[sw3_id.to_u64()]
+    let sw3_mp = db.support_mech[sw3_id.to_u64()]
+    assert sw3.obtainable_in_101
+    assert sw3.sim_modeled
+    assert approx_eq(sw3_mp.life_recovery_pct_per_sec_cd, 1.0, 0.0001)
+    assert approx_eq(sw3_mp.more_cdr, 0.60, 0.0001)
+    assert approx_eq(sw3_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Second Wind I and II do NOT grant life recovery on cooldown use.
+    let sw1_id = get_support_by_name(db, "Second Wind I") ?? 65535u16
+    let sw2_id = get_support_by_name(db, "Second Wind II") ?? 65535u16
+    assert sw1_id != 65535u16
+    assert sw2_id != 65535u16
+    assert approx_eq(db.support_mech[sw1_id.to_u64()].life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[sw2_id.to_u64()].life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+
+    // Uul-Netol's Embrace (supports_1.0.1.json:42440-42500):
+    // 40% of Physical Damage as Extra Chaos Damage + Break Armour equal to 5% of Chaos Damage dealt.
+    let un_id = get_support_by_name(db, "Uul-Netol's Embrace") ?? 65535u16
+    assert un_id != 65535u16
+    let un = db.supports[un_id.to_u64()]
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert un.obtainable_in_101
+    assert un.sim_modeled
+    assert approx_eq(un_mp.armour_break_pct_of_chaos_dmg, 5.0, 0.0001)
+    assert approx_eq(un_mp.gain_extra_chaos, 0.40, 0.0001)
+    assert approx_eq(un.extra_phys_as[4], 0.40, 0.0001)
+    assert approx_eq(find_stat_delta(un, sebbuild.poe_types.STAT_EXTRA_PHYS_CHAOS), 40.0, 0.0001)
+    assert approx_eq(un_mp.life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+
+    // Physical-damage conditional armour break supports must NOT leak into chaos armour break.
+    let ba_id = get_support_by_name(db, "Brittle Armour") ?? 65535u16
+    let sf_id = get_support_by_name(db, "Styrn's Ferocity") ?? 65535u16
+    assert ba_id != 65535u16
+    assert sf_id != 65535u16
+    assert approx_eq(db.support_mech[ba_id.to_u64()].armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+    assert approx_eq(db.support_mech[sf_id.to_u64()].armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.life_recovery_pct_per_sec_cd, 0.0, 0.0001)
+    assert approx_eq(ah_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Confirm across all 662 supports that only Second Wind III and Uul-Netol's Embrace populate these fields.
+    let life_cd_count = 0u64
+    let chaos_ab_count = 0u64
+    for mp in db.support_mech {
+        if mp.life_recovery_pct_per_sec_cd > 0.0 {
+            life_cd_count = life_cd_count + 1u64
+        }
+        if mp.armour_break_pct_of_chaos_dmg > 0.0 {
+            chaos_ab_count = chaos_ab_count + 1u64
+        }
+    }
+    assert life_cd_count == 1u64
+    assert chaos_ab_count == 1u64
+} }
