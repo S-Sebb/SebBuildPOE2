@@ -806,6 +806,7 @@ pub fn repair_whole_build_budget(
                             if !augment_legal_for_item(item_db, ad.id, it, stage.char_lv) { continue }
                             if aug_conflicts_limit(item_db, cur_st.items.view_of(), ad.id, sl, best_aug_idx) { continue }
                             let uc = sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, ad.name).div
+                            if uc <= 0.0 { continue }
                             if uc < cheapest_cost - RES_EPS {
                                 cheapest_cost = uc
                                 cheapest_name = ad.name.clone()

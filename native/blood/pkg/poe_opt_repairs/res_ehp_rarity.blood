@@ -1298,6 +1298,7 @@ pub fn fill_empty_item_sockets(
             if only_sc && !aug_kind_is_soul_core(ad) { continue }
             if only_ru && !aug_kind_is_rune(ad) { continue }
             let unit_div = sebbuild.poe_economy.estimate_socketable_cost_div(econ_db, ad.name).div
+            if unit_div <= 0.0 { continue }
             match slot_cap_opt {
                 .Some(scap) => {
                     if existing_item_cost + unit_div > scap + RES_EPS {

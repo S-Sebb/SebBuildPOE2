@@ -313,6 +313,12 @@ fn scale_aug_value(raw_v: f64, eff_mult: f64) -> f64 {
     }
 }
 
+// Version_1.0.0.txt:1351. The resulting rune cannot go back into
+// another copy of its own donor unique.
+pub fn legacy_matches_donor(rune: str, item_name: str) -> bool {
+    rune.starts_with("Legacy of ") && sebbuild.poe_types.norm_key(rune[10u64..rune.len()]) == sebbuild.poe_types.norm_key(item_name)
+}
+
 fn is_unobtainable_augment(name: str) -> bool {
     let low = sebbuild.poe_types.norm_key(name)
     let stripped = if std.text.starts_with(low, "rune:") {
@@ -829,6 +835,9 @@ pub fn finalize_item(
         }
         if only_sc && ad.aug_type != "SoulCore" && !std.text.contains(sebbuild.poe_types.norm_key(ad.name), "soul core") {
             fail item_err("${item.name}: only Soul Cores may be socketed (got '${ad.name}')")
+        }
+        if item.rarity == .Unique && legacy_matches_donor(ad.name, item.name) {
+            fail item_err("${item.name}: cannot socket its own Legacy rune")
         }
         if item.rarity == .Unique && !ad.can_socket_in_unique {
             fail item_err("${item.name}: augment '${ad.name}' cannot be socketed in Unique items")

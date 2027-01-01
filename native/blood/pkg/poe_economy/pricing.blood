@@ -862,6 +862,16 @@ pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
     if db.socketable_prices.lookup(norm) is .Some(live_p) {
         return ItemCost { div: round4(live_p), source: .Live }
     }
+    // Rune.txt:6372-6379 and Greentusk.txt:244-250. Crafting consumes
+    // one Aldur's Legacy and one donor unique. Prefer a finished quote
+    // above, and distinguish the recipe estimate from a listed rune.
+    if norm.starts_with("legacy of ") {
+        let donor = norm[10u64..norm.len()]
+        let catalyst = db.socketable_prices.lookup("aldur's legacy") ?? 0.0
+        let unique = db.unique_prices_live.lookup(donor) ?? db.unique_prices_table.lookup(donor) ?? 0.0
+        let source: sebbuild.poe_types.PriceSource = if catalyst > 0.0 && unique > 0.0 { .Fallback } else { .Unknown }
+        return ItemCost { div: round4(catalyst + unique), source }
+    }
     if norm.contains("idol") || norm.contains("erian") || norm.contains("rabbit") {
         let p: f64 = if norm.contains("rarity") || norm.contains("rabbit") || norm.contains("erian") { 1.5 } else { 0.6 }
         return ItemCost { div: p, source: .Fallback }
@@ -1439,6 +1449,7 @@ pub fn estimate_build_total_cost_div(
     let rare_ceiling = 0.0
     let per_slot_div = Vec.new<SlotCost>()
     let notes = Vec.new<str>()
+    let violations = Vec.new<str>()
     let unknown_count = 0i32
     let anoint_name = ""
 
@@ -1452,7 +1463,12 @@ pub fn estimate_build_total_cost_div(
             for aug in item.augments {
                 let ac = estimate_socketable_cost_div(db, aug)
                 if ac.source == .Live { snapshot = snapshot + ac.div }
-                if ac.source == .Unknown { unknown_count = unknown_count + 1i32 }
+                if ac.source == .Unknown {
+                    unknown_count += 1i32
+                    if normalize_augment_name(aug).starts_with("legacy of ") {
+                        violations.push("Missing Aldur's Legacy recipe price for ${aug}")
+                    }
+                }
                 slot_sock_div = slot_sock_div + ac.div
             }
             socketables_raw = socketables_raw + slot_sock_div
@@ -1563,8 +1579,6 @@ pub fn estimate_build_total_cost_div(
 
     let budget_cap_div = tier_total_build_cap_div(tier)
     let per_slot_cap_div = tier_per_slot_cap_div(tier)
-    let violations = Vec.new<str>()
-
     if per_slot_cap_div is .Some(sc) {
         for entry in per_slot_div {
             if entry.div > sc + 0.000001 {

@@ -1893,3 +1893,16 @@ test "Retreat sources energy shield from the opposite equipment slot" {
         assert find_stat_val(stats, sebbuild.poe_types.STAT_BODY_ES_PCT) == (if focus { 30.0 } else { 0.0 })
     }
 }
+
+test "Legacy rune cannot return to another copy of its donor unique" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    let sword = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon3, rarity: .Unique, name: "Greentusk", base_name: "Sanctuary Sword",
+        ilvl: 82i32, augments: ["Legacy of Greentusk"],
+    }
+    let rejected = false
+    try { let _ = finalize_item(db, mut sword, 0i32, false)? } catch { ItemError => { rejected = true } }
+    assert rejected
+    sword.name = "Other Sword"
+    let _ = finalize_item(db, mut sword, 0i32, false)?
+}

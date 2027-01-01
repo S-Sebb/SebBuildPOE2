@@ -671,3 +671,15 @@ test "disabled skills do not consume lineage support budget (R20 Code 3 #5)" {
     granted.skills[0u64].granted_by_item = true
     assert approx_eq(estimate_build_total_cost_div(db, granted, .Late).total_div, live_ac.div, 0.0001)
 }
+
+test "Legacy rune acquisition charges catalyst and donor once unless a finished quote exists" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    let shield = estimate_socketable_cost_div(db, "Legacy of Dionadair (shield)")
+    assert shield.source == .Fallback && approx_eq(shield.div, 194.2007, 1e-6)
+    assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Facebreaker").div, 194.2249, 1e-6)
+    assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Ezomyte Peak").div, 194.2007, 1e-6)
+    assert approx_eq(estimate_socketable_cost_div(db, "Legacy of Greentusk").div, 194.2426, 1e-6)
+    db.socketable_prices.insert("legacy of greentusk", 3.0)
+    let finished = estimate_socketable_cost_div(db, "Legacy of Greentusk")
+    assert finished.div == 3.0 && finished.source == .Live
+}
