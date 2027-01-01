@@ -153,6 +153,7 @@ pub struct CritProbEvent {
 // Herald configuration (all 5 PoE2 1.0 Heralds)
 // ---------------------------------------------------------------------------
 pub struct HeraldConfig {
+    pub plague: sebbuild.poe_types.PlagueSpread = sebbuild.poe_types.PlagueSpread {},
     pub has_hoi: bool,
     pub hoi_total_dmg: f64,
     pub hoi_cold_dmg: f64,
@@ -1441,6 +1442,7 @@ pub struct TimelineConfig {
 
 pub struct TimelineState {
     pub self_low_life: bool = false,
+    pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
     pub culmination: [Culmination; 4] = [Culmination {}; 4],
     pub frenzy_duration_s: f64 = 15.0,
@@ -1793,6 +1795,7 @@ pub struct TriggerStepFlags {
 }
 
 pub struct TimelineReport {
+    pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
     pub scenario: ScenarioKind,
     pub dur_s: f64,

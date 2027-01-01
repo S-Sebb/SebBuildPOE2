@@ -5407,3 +5407,23 @@ test "mana flask rescue replays real gear under both timeline and budget gates" 
         assert rescued
     }
 }
+
+test "Herald of Plague is a searchable Spirit reservation on both weapon specs" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Herald of Plague") ?? 65535u16
+        assert id.to_u64() < world.gems.skills.len()
+        let gem = world.gems.skills[id.to_u64()]
+        assert gem.is_herald && gem.base_spirit == 30.0 && gem.levels[0u64].req_dex == 48i32
+        for spec in [sebbuild.poe_specs.chayula_dagger_spec(), sebbuild.poe_specs.maa_sword_spec()] {
+            let stage = spec.stages[9u64]
+            let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+            let st = saved.results.stages[9u64].state
+            let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+            let snap = build_eval_snapshot(world, spec, stage, st, sim)
+            let ctx = build_spirit_opt_ctx(world, spec, stage, st, snap, sim, false)
+            assert ctx.pool_skill_ids.contains(id)
+        }
+    }
+}

@@ -3,7 +3,7 @@
 //   - supports_1.0.1.json (all 662 supports -> Vec<sebbuild.poe_types.SupportEffect> + SupportMechParams)
 //   - lineage_supports_1.0.json (90 Lineage records, 11 dnt_unused excluded, 88 obtainable)
 //   - zh_tw_dictionary_1.0.json (supports, lineage_supports, granted_skills)
-//   - data/poe2db_1.0/*.txt (119 active/spirit/meta gems + 10 GGPK supplemental = 129 SkillSpecs)
+//   - data/poe2db_1.0/*.txt (119 active/spirit/meta gems + 11 GGPK supplemental = 130 SkillSpecs)
 //   - Canonical sorted FamilyRegistry (400 unique gemFamily IDs -> sorted [u16; 2])
 //   - SkillTypeRegistry (<= 256 unique skill types -> sebbuild.poe_types.SkillTypeSet)
 //   - 704-bit Supported By bitsets ([u64; 11])
@@ -1782,6 +1782,24 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         "Withering Presence", "Metadata/Items/Gem/SkillGemWitheringPresence", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Chaos", "Duration", "AttackInPlace"],
     ))
+    // https://poe2db.tw/us/Herald_of_Plague (1.0.1, From, Level Effect, Supported By /34).
+    let plague = make_supplemental_skill(
+        "Herald of Plague", "Metadata/Items/Gem/SkillGemHeraldOfPlague", "Skill Gems", 8i32, 30.0, 0i32, 1i32, 0i32,
+        ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Herald", "Chaos", "AttackInPlace"],
+    )
+    plague.spec.weapon_class_mask = WC_MARTIAL_MASK
+    plague.raw_supported_by = [
+        "vitality i", "vitality ii", "herbalism i", "herbalism ii",
+        "cannibalism i", "cannibalism ii", "thornskin i", "thornskin ii",
+        "direstrike i", "direstrike ii", "cool headed", "uhtred's exodus",
+        "uhtred's omen", "uhtred's augury", "deadly herald", "precision i",
+        "precision ii", "warm blooded", "chaos mastery", "clarity i",
+        "clarity ii", "mysticism i", "mysticism ii", "upwelling i",
+        "upwelling ii", "strong hearted", "atziri's communion", "atmospheric mana",
+        "puppet master i", "puppet master ii", "her declaration", "seraph's heart",
+        "arbiter's reach", "healing runes",
+    ]
+    out.push(plague)
     out
 }
 
@@ -2327,7 +2345,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let families = FamilyRegistry.build_sorted(all_fam_names)
     let skill_types = SkillTypeRegistry.new()
 
-    // 5. Parse active/spirit/meta gem .txt files + 10 GGPK supplemental gems -> 129 SkillSpecs
+    // 5. Parse active/spirit/meta gem .txt files + 11 GGPK supplemental gems -> 130 SkillSpecs
     let entries = std.sys.Fs.list(poe2db_dir)?
     let filenames = Vec.new<str>()
     for e in entries {

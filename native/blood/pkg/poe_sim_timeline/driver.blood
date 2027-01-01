@@ -259,6 +259,7 @@ priv fn build_report(
         scenario: st.scenario,
         dur_s,
         steps_run: st.steps_run,
+        plague_eligible_poisons: st.plague_eligible_poisons,
         primary_hits: st.primary_hits,
         packs_killed: st.packs_killed,
         total_dps: bp_mult * (st.total_direct_dmg + tot_dot + tot_herald) / dur_s,

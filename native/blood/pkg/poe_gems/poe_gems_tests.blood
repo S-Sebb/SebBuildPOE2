@@ -47,8 +47,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (119 .txt + 10 GGPK supplemental = 129)
-    assert db.skills.len() == 129u64
+    // Active / spirit / meta skills (119 .txt + 11 GGPK supplemental = 130)
+    assert db.skills.len() == 130u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -311,9 +311,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 129 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 130 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 129u64
+    assert n_skills == 130u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -826,7 +826,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
         assert sk.is_meta
     }
 
-    // Aggregate SkillSpec counts across all 129 skills
+    // Aggregate SkillSpec counts across all 130 skills
     let dw2_cnt = 0u64
     let banner_cnt = 0u64
     let meta_cnt = 0u64

@@ -7768,3 +7768,15 @@ test "item grants require the full skill name and accept implicit grant wording"
     assert !item_grants_skill_on_item(sword, "", "")
     assert grant_line_matches("Grants Level 2 Arctic Cyclone Skill.", "arctic cyclone")
 }
+
+test "Herald of Plague 1.0.1 spread limits and normal versus alternate quality" {
+    assert plague_spread(8i32, 0.0, false).targets_per_poison == 3i32
+    assert plague_spread(9i32, 0.0, false).targets_per_poison == 4i32
+    assert plague_spread(16i32, 0.0, false).targets_per_poison == 4i32
+    assert plague_spread(17i32, 0.0, false).targets_per_poison == 5i32
+    let normal = plague_spread(20i32, 20.0, false)
+    let alt = plague_spread(20i32, 20.0, true)
+    assert normal.base_radius_m == 1.8 && normal.hinder_chance_pct == 49.0
+    assert normal.more_area_pct == 0.0
+    assert alt.hinder_chance_pct == 29.0 && alt.more_area_pct == 30.0
+}

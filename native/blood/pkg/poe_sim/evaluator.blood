@@ -4117,6 +4117,7 @@ pub struct TimelineRunFlags {
     pub has_hot: bool = false,
     pub has_hoa: bool = false,
     pub has_hob: bool = false,
+    pub plague: sebbuild.poe_types.PlagueSpread = sebbuild.poe_types.PlagueSpread {},
     pub has_hoc: bool = false,
     pub has_war_banner: bool = false,
     pub has_defiance_banner: bool = false,
@@ -4515,6 +4516,20 @@ priv fn configure_despair(
     }
 }
 
+// https://poe2db.tw/us/Herald_of_Plague Level Effect /33 and 1.0.1 history.
+// GGPK act_dex.lua:3392-3397 separates normal Hinder and alternate area quality.
+priv fn plague_spread(level: i32, quality: f64, alt: bool) -> sebbuild.poe_types.PlagueSpread {
+    let lv = std.num.clamp(level, 8i32, 40i32)
+    let radius_dm = if lv < 11i32 { 16i32 } else if lv < 16i32 { 17i32 } else if lv < 21i32 { 18i32 }
+        else if lv < 26i32 { 19i32 } else if lv < 31i32 { 20i32 } else if lv < 36i32 { 21i32 } else { 22i32 }
+    sebbuild.poe_types.PlagueSpread {
+        targets_per_poison: if lv == 8i32 { 3i32 } else if lv < 17i32 { 4i32 } else if lv < 25i32 { 5i32 } else if lv < 33i32 { 6i32 } else { 7i32 },
+        base_radius_m: radius_dm.to_f64() / 10.0,
+        hinder_chance_pct: std.f64.min(100.0, lv.to_f64() + 9.0 + (if alt { 0.0 } else { quality })),
+        more_area_pct: if alt { quality * 1.5 } else { 0.0 },
+    }
+}
+
 priv fn scan_timeline_run_flags_for_ws(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -4896,6 +4911,8 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hob_sup_more_phys_scale = sup_hob_more_phys_scale
             // Priority-1 `Herald_of_Blood.txt`: exact table for Buff increased Magnitude of Bleeding.
             rf.hob_bleed_mag_inc = herald_of_blood_bleed_mag_inc(eff_lv)
+        } else if sn == "herald of plague" {
+            rf.plague = plague_spread(eff_lv, eff_q, rf.gemling_alt_quality)
         } else if sn == "herald of chayula" {
             rf.has_hoc = true
             rf.hoc_gem_lv = eff_lv
@@ -6197,6 +6214,7 @@ priv fn build_herald_config_with_tpl_dmg(
         }
     }
     hc.hob_armour = enemy.armour
+    hc.plague = rf.plague.clone()
     hc.has_hoc = rf.has_hoc
     if rf.has_hoc {
         // Exact table from `Herald_of_Chayula.txt` (Lv 1..30).
@@ -7535,6 +7553,8 @@ priv fn run_template_timeline_impl(
         0.0,
     )
     // Audit A #10: Preserve sustain legality flags from the timeline driver!
+    rep.plague = rflags.plague.clone()
+    rep.plague.expected_eligible_poisons = trep.plague_eligible_poisons
     rep.life_ok = trep.life_ok
     rep.self_drain_ok = trep.self_drain_ok
     rep.es_cost_ok = trep.es_cost_ok

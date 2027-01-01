@@ -979,6 +979,12 @@ pub fn step_herald_effects_session(
     // Clear dead target's ailments/DoTs in CombatSession at t_death BEFORE HoI shatter Chill,
     // HoA's overkill Ignite, and HoC Shock so dead-pack ailments do not leak into the next pack
     // while newly proliferated explosion ailments persist on the surviving next pack.
+    // Herald_of_Plague 1.0.1 spreads each regular poison on kill. Count
+    // expected active stacks before clearing the dead enemy. A new pack is
+    // not proof of surviving neighbours within the spread radius.
+    if hc.plague.targets_per_poison > 0i32 {
+        st.plague_eligible_poisons = st.plague_eligible_poisons + session.active_poison_stacks(t_death, 2147483647i32)
+    }
     session.clear_target_ailments(t_death)
 
     // Herald of Ice shatter explosion ailments on surviving surrounding enemies (R24 Code 2 #4).

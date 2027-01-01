@@ -193,6 +193,17 @@ pub fn run_sim_command_ex(
                 w.str(le)
             }
             w.end_array()
+            for (key, spread) in [("clear_herald_of_plague", sim.clear_timeline.plague), ("exp_herald_of_plague", sim.exp_timeline.plague)] {
+                if spread.targets_per_poison <= 0i32 { continue }
+                w.key(key)
+                w.begin_object()
+                w.field_i64("targets_per_poison", spread.targets_per_poison.to_i64())
+                push_f64_or_zero(mut w, "base_radius_m", spread.base_radius_m)
+                push_f64_or_zero(mut w, "hinder_chance_pct", spread.hinder_chance_pct)
+                push_f64_or_zero(mut w, "more_area_pct", spread.more_area_pct)
+                push_f64_or_zero(mut w, "expected_eligible_poisons", spread.expected_eligible_poisons)
+                w.end_object()
+            }
             if !sim.projectile_speeds.is_empty() {
                 w.key("projectile_speeds")
                 w.begin_array()

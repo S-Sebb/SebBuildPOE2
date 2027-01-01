@@ -482,7 +482,17 @@ pub struct HitBreakdown {
 }
 
 @derive(Eq)
+pub struct PlagueSpread {
+    pub targets_per_poison: i32 = 0i32,
+    pub base_radius_m: f64 = 0.0,
+    pub hinder_chance_pct: f64 = 0.0,
+    pub more_area_pct: f64 = 0.0,
+    pub expected_eligible_poisons: f64 = 0.0,
+}
+
+@derive(Eq)
 pub struct TimelineReport {
+    pub plague: PlagueSpread = PlagueSpread {},
     pub dps: f64,
     pub avg_hit: f64,
     pub hits_per_s: f64,
