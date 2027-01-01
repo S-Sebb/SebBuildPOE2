@@ -850,6 +850,10 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
     assert db.supports[rf_id.to_u64()].sim_modeled
 
     let dp_id = get_support_by_name(db, "Daresso's Passion") ?? 65535u16
+    // War_Banner.txt:556-561 splits “Supports” from the rest of the card.
+    let war_banner = get_skill_by_name(db, "War Banner") ?? 65535u16
+    assert db.skill_compat[war_banner.to_u64()].supported_by.has(dp_id)
+    assert validate_support_group(db, war_banner, [dp_id]).ok
     assert approx_eq(db.supports[dp_id.to_u64()].banner_glory_mult, 0.5, 0.0001)
     assert db.supports[dp_id.to_u64()].sim_modeled
 

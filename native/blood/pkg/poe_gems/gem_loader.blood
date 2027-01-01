@@ -1410,7 +1410,7 @@ fn parse_supported_by_names(txt: str) -> Vec<str> {
             break
         }
         // Pattern 1a: "Tier: <d>" or "Supports ..." on line immediately after "<Name>"
-        if ln.starts_with("Tier:") || ln.starts_with("Supports ") {
+        if ln.starts_with("Tier:") || ln == "Supports" || ln.starts_with("Supports ") {
             if !prev_line.is_empty() && prev_line.len() < 60u64 {
                 let nk = sebbuild.poe_types.norm_key(prev_line)
                 if !seen.contains(nk) {
