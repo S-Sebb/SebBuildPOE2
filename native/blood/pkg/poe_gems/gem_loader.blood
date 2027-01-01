@@ -2374,6 +2374,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             spec.dw_combo_hits = p.dw_steps
             spec.dw_ambush_mult = p.dw_ambush
             spec.more_attack_speed = p.more_speed
+            spec.move_speed_while_using = p.move_speed
             spec.additional_attack_time_s = p.added_time_s
             spec.strike_times = p.strike_times
             spec.dw_strike_times = p.dw_strike_times

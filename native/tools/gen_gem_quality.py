@@ -38,9 +38,7 @@ def parts(block):
     out = []
     for text in re.split(r"\n\t\t\[\d+\] = \{\n\t\t\tlabel = ", block)[1:]:
         has = lambda stat, text=text: f'"{stat}"' in text
-        amount = lambda stat, text=text: float(
-            (re.search(rf'"{re.escape(stat)}", (-?[\d.]+)', text) or [0, 0])[1]
-        )
+        amount = lambda stat, text=text: float((re.search(rf'"{re.escape(stat)}", (-?[\d.]+)', text) or [0, 0])[1])
         if has("base_deal_no_damage"):
             continue
         part = {
@@ -51,6 +49,7 @@ def parts(block):
             part["both_weapons_hit"] = True
         for key, stat in (
             ("dual_wield_damage", "active_skill_damage_+%_final_while_dual_wielding"),
+            ("move_speed", "movement_speed_+%_final_while_performing_action"),
             ("more_speed", "supplementary_stat_container_attack_speed_+%_final"),
             (
                 "dual_wield_speed",
@@ -109,35 +108,22 @@ def main():
     attacks["Perforate"][0].update(PERFORATE)
     with open(os.path.join(src, "..", "manifest.xml")) as f:
         version = re.search(r'Version number="([\d.]+)"', f.read())[1]
-    lines = ",\n".join(
-        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}"
-        for k, v in sorted(gems.items())
-    )
+    lines = ",\n".join(f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}" for k, v in sorted(gems.items()))
     out = os.path.join(ROOT, "data", "poe2db_1.0", "gem_quality_1.0.json")
     with open(out, "w") as f:
-        f.write(
-            f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"gems": {{\n{lines}\n}}\n}}\n'
-        )
+        f.write(f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"gems": {{\n{lines}\n}}\n}}\n')
     lines = ",\n".join(
-        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}"
-        for k, v in sorted(attacks.items())
-        if v
+        f"  {json.dumps(k, ensure_ascii=False)}: {json.dumps(v)}" for k, v in sorted(attacks.items()) if v
     )
-    with open(
-        os.path.join(ROOT, "data", "poe2db_1.0", "skill_parts_1.0.json"), "w"
-    ) as f:
-        f.write(
-            f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"skills": {{\n{lines}\n}}\n}}\n'
-        )
+    with open(os.path.join(ROOT, "data", "poe2db_1.0", "skill_parts_1.0.json"), "w") as f:
+        f.write(f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"skills": {{\n{lines}\n}}\n}}\n')
     with open(os.path.join(src, "Data", "Gems.lua")) as f:
         text = f.read()
     # Keys and gameId lines. Both name the same gem, in an old and a new form.
     ids = set(re.findall(r'(?:\["|gameId = ")Metadata/Items/Gems?/(\w+)"', text))
     with open(os.path.join(ROOT, "data", "reference", "pob2_gems.json"), "w") as f:
         names = ",\n".join(f"  {json.dumps(i)}" for i in sorted(ids))
-        f.write(
-            f'{{\n"source": "PathOfBuilding-PoE2 {version} Data/Gems.lua",\n"gems": [\n{names}\n]\n}}\n'
-        )
+        f.write(f'{{\n"source": "PathOfBuilding-PoE2 {version} Data/Gems.lua",\n"gems": [\n{names}\n]\n}}\n')
     print(len(gems), "gems with quality,", len(ids), "gem ids")
 
 

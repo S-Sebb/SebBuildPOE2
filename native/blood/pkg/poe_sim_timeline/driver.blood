@@ -647,6 +647,19 @@ pub fn simulate_timeline_with_ctx<C>(
             if needed > 1e-9 {
                 let walk = std.f64.min(needed, cfg.dur_s - st.t)
                 let transit_hit = hit_fn(ctx, st, st.t, false)
+                // Inside a pack a player keeps spinning towards the next enemy: slower than
+                // walking and paid for, but the channel and its stacks go on.
+                if cfg.channel_walk > 0.0 && cfg.replay.size() > 0i32 && st.packs_killed % cfg.replay.size() != 0i32 {
+                    let spin = std.f64.min(needed / cfg.channel_walk, cfg.dur_s - st.t)
+                    let uses = spin / std.f64.max(0.05, transit_hit.attack_time_s)
+                    if session.try_mana_cost(st.t, transit_hit.mana_cost * uses, false) {
+                        let _ = finish_utility_cast_session(mut st, cfg, mut session, spin, transit_hit.mana_cost * uses, transit_hit.life_cost * uses, false, false)
+                        st.continuous_channel_s += spin
+                        st.pack_travel_s = 0.0
+                        st.steps_run = st.steps_run + 1i32
+                        continue
+                    }
+                }
                 advance_idle_step(mut st, cfg, mut session, transit_hit, walk, true)
                 st.pack_travel_s = std.f64.max(0.0, st.pack_travel_s - walk)
                 continue

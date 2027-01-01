@@ -15,6 +15,7 @@ struct SkillParts {
     dw_ambush: f64 = 0.0,
     more_speed: f64 = 1.0,
     added_time_s: f64 = 0.0,
+    move_speed: f64 = 0.0,
     strike_times: [f64; 3] = [1.0; 3],
     dw_strike_times: [f64; 3] = [1.0; 3],
 }
@@ -39,6 +40,7 @@ fn read_skill_parts(mut parts: std.json.Cursor) -> Option<SkillParts> fails { st
         dw_damage: more_of(main, "dual_wield_damage")?,
         more_speed: more_of(main, "more_speed")?,
         added_time_s: main.opt_f64("added_attack_time")? ?? 0.0,
+        move_speed: main.opt_f64("move_speed")? ?? 0.0,
         strike_times: three_times(main, "strike_times", [1.0; 3])?,
     }
     out.dw_strike_times = three_times(main, "dual_wield_strike_times", out.strike_times)?

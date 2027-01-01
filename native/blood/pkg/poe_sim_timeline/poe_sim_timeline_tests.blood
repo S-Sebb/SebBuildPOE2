@@ -7640,6 +7640,7 @@ test "Eviscerate extends only into the reachable adjacent pack using actual targ
     assert eviscerate_reaches_next(.Sparse, 3i32, 1.5)
     assert !eviscerate_reaches_next(.Wave, 10i32, 2.0)
     cfg.replay.layout = .Chain
+    cfg.replay.swing = swing_of("eviscerate")
     cfg.monster_base_life = 100.0
     let chain = simulate_timeline(cfg, hit_eviscerate)
     assert chain.packs_killed > 6i32 && chain.packs_killed <= 12i32

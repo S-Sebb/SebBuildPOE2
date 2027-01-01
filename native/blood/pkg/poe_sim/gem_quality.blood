@@ -17,6 +17,7 @@ priv fn fold_gem_quality(world: WorldContext, spec: sebbuild.poe_types.SkillSpec
             .IncreasedArea => { meta.inc_aoe = meta.inc_aoe + v },
             .MoreShockChance => { meta.more_shock_chance_mult = meta.more_shock_chance_mult * (1.0 + v / 100.0) },
             .MoreBleed => { meta.quality_more_bleed = meta.quality_more_bleed * (1.0 + v / 100.0) },
+            .MovePenalty => { meta.quality_move_penalty = meta.quality_move_penalty + v },
             _ => {},
         }
     }

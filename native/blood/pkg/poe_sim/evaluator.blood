@@ -2145,6 +2145,7 @@ pub struct SupportFoldMeta {
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
     pub double_final: bool = false,
+    pub quality_move_penalty: f64 = 0.0,
     pub has_diallas: bool = false,
     pub invert_enemy_ele_res: bool = false,
     pub added_cooldown_s: f64 = 0.0,
@@ -8124,6 +8125,11 @@ priv fn run_template_timeline_impl(
         dw_combo_hits: dw_combo_arr,
         dw_combo_len: dw_combo_len,
         strike_times: strike_times,
+        channel_walk: if sk_spec.moves_while_using && sk_spec.move_speed_while_using < 0.0 {
+            let green = if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 { 0.60 } else { 1.0 }
+            std.f64.max(0.1, 1.0 + sk_spec.move_speed_while_using / 100.0 * mobility_penalty * green * std.f64.max(0.0, 1.0 + sup_meta.quality_move_penalty / 100.0))
+                * std.f64.max(0.1, 1.0 - sup_meta.ms_penalty_while_using_pct * mobility_penalty * green / 100.0)
+        } else { 0.0 },
         gains: sup_meta.gains,
         sa_enabled: has_shadow_assault,
         sa_rat: sa_shade_rat,

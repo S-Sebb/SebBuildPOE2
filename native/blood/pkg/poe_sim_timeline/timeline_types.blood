@@ -1426,6 +1426,8 @@ pub struct TimelineConfig {
     pub dw_combo_hits: [f64; 4] = [1.0, 1.0, 1.0, 1.0],
     pub dw_combo_len: i32 = 0i32,
     pub strike_times: [f64; 4] = [1.0; 4],
+    // Share of walking speed while channelling a skill that moves. 0: it cannot.
+    pub channel_walk: f64 = 0.0,
     pub sa_enabled: bool = false,
     pub sa_rat: f64 = 0.0,
     pub sa_shade_limit: i32 = 3i32,

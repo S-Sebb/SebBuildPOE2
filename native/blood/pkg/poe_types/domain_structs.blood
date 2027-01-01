@@ -337,6 +337,8 @@ pub struct SkillSpec {
     pub strike_times: [f64; 3] = [1.0; 3],
     pub dw_strike_times: [f64; 3] = [1.0; 3],
     pub more_attack_speed: f64 = 1.0,
+    // Movement Speed while using it, in percent. 0 when nothing slows it.
+    pub move_speed_while_using: f64 = 0.0,
     // Ambushing with both weapons at once: the damage of each hit. 0 means one weapon.
     pub dw_ambush_mult: f64 = 0.0,
     pub attack_time_override_s: f64 = 0.0,

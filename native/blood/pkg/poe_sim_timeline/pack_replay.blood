@@ -127,7 +127,11 @@ priv fn pack_travel(cfg: TimelineConfig, kills: i32, x: f64, y: f64, ambush: boo
         let reach = if ambush { std.f64.max(p.strike_reach_m, p.ambush_reach_m) } else { p.strike_reach_m }
         return std.f64.max(0.0, distance(x, y, u, v) - reach) / (4.0 * speed)
     }
-    if k != 0u64 { return 0.0 }
+    if k != 0u64 {
+        if p.layout == .Wave || p.layout == .ToughRare { return 0.0 }
+        let (u, v) = pack_position(p.layout, k)
+        return std.f64.max(0.0, distance(x, y, u, v) - p.strike_reach_m) / (4.0 * speed)
+    }
     let gap = match p.layout {
         .Dense => 4.5, .Chain => 6.0, .Sparse => 11.0, .Wave => 3.5, _ => 0.0,
     }
