@@ -12959,6 +12959,7 @@ fn evaluate_hydrated_cached(
         clear_mask = m.clear_mask
         act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask | m.rare_mask
         clear_tl.frenzy_wait_s = m.frenzy_wait_s
+        clear_tl.min_ordinary_packs = m.min_ordinary_packs
         clear_tl.ordinary_duration_s = m.ordinary_duration_s
         clear_tl.activated_mask = clear_mask
         exp_tl.activated_mask = m.wave_mask
