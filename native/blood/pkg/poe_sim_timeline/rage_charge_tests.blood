@@ -118,3 +118,17 @@ test "Zerphi warcries need external Life, consume their own Glory once and decay
     assert st.util.ic_zerphi == 0.0 && st.util.warcries[0u64].glory_cur == 50.0
     assert (st.activated_mask & ACT_INFERNAL_CRY) != 0u64
 }
+
+test "Zerphi counts successful skill costs only, including Blood Magic but excluding damage and failed payment" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.blood_magic = true
+    cfg.session_cfg.blood_magic = 1i32
+    cfg.init_utilities.ic_zerphi_req = 50.0
+    let st = TimelineState.new(cfg)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    s.spend_self_dmg(0.0, 100.0)
+    let _ = finish_utility_cast_session(mut st, cfg, mut s, 0.5, 100.0, 100.0, false, false)
+    assert st.util.ic_zerphi == 10.0
+    let _ = finish_utility_cast_session(mut st, cfg, mut s, 0.5, 10000.0, 0.0, false, false)
+    assert st.util.ic_zerphi == 10.0 && s.last_paid_skill_life == 0.0
+}

@@ -172,6 +172,9 @@ priv struct DotProb {
 }
 
 pub struct CombatSession {
+    // Last successful skill cost after Blood Magic, excluding damage and
+    // Life loss. An unaffordable attempted cost cannot produce Glory.
+    pub last_paid_skill_life: f64 = 0.0,
     dead_target_ignite: f64 = 0.0
     dead_target_poison: f64 = 0.0
     low_mana_cost_mult: f64 = 1.0
@@ -564,6 +567,7 @@ priv fn make_combat_query(s: CombatSession, move aq: AilQueryC, t: f64, prev_frz
 }
 
 priv fn do_spend(mut s: CombatSession, t: f64, mc_in: f64, lc_in: f64, waive_mana: bool) {
+    s.last_paid_skill_life = 0.0
     let mc = mc_in
     let lc = lc_in
     if s.blood_magic {
@@ -584,7 +588,9 @@ priv fn do_spend(mut s: CombatSession, t: f64, mc_in: f64, lc_in: f64, waive_man
         }
     }
     if lc > 0.0 {
+        let failures = s.life.oom_events
         ledger_spend(mut s.life, t, lc)
+        if s.life.oom_events == failures { s.last_paid_skill_life = lc }
         if !s.same_life {
             ledger_spend(mut s.self_life, t, lc)
         }

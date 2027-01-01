@@ -1827,7 +1827,7 @@ pub fn simulate_timeline_with_ctx<C>(
         st.enemy_frozen_until = q_post.ail.freeze_until_t
 
         // Credit primary skill's actual Life spent (including Blood Magic converted costs) to other skills' Zerphi pools.
-        let primary_actual_life: f64 = if cfg.blood_magic { life_spent + mana_spent } else { life_spent }
+        let primary_actual_life = std.f64.max(0.0, session.last_paid_skill_life - nova_life)
         credit_zerphi_spend(mut st, cfg, primary_actual_life, .Primary)
 
         // Flush guaranteed Viper Strike Virulent Burst Poison (200% more magnitude) through CombatSession.
