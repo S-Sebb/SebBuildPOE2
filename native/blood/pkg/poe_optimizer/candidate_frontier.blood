@@ -203,12 +203,25 @@ fn frenzy_starved(r: sebbuild.poe_types.SimResult) -> bool {
     t.ordinary_duration_s > 0.0 && 2.0 * t.frenzy_wait_s >= t.ordinary_duration_s
 }
 
+// Compare broad idle bands so tiny timing changes cannot win at the
+// expense of real throughput. Within each band, prefer finishing more
+// whole packs on the weakest layout. Fixed-goal replays tie on count.
+fn mapping_priority(r: sebbuild.poe_types.SimResult) -> i32 {
+    let t = r.clear_timeline
+    if t.ordinary_duration_s <= 0.0 || t.min_ordinary_packs <= 0i32 {
+        return if frenzy_starved(r) { 0i32 } else { 5i32 }
+    }
+    let idle = std.f64.clamp(t.frenzy_wait_s / t.ordinary_duration_s, 0.0, 1.0)
+    let band = 10i32 - (idle * 10.0).to_i32()
+    band * 1000i32 + std.num.min(t.min_ordinary_packs, 999i32)
+}
+
 fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.poe_types.DamageBenchmark,
     st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
 ) -> i32 {
     if !reference.accepts(r) { return 0i32 }
     if !stage_gates_met(st, r, stage) { return 1i32 }
-    if frenzy_starved(r) { 2i32 } else { 3i32 }
+    2i32 + mapping_priority(r)
 }
 
 fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
@@ -464,8 +477,8 @@ fn measured_progress(
     let a = std.num.min(stage.min_fun_criteria, base.fun_criteria_met)
     let b = std.num.min(stage.min_fun_criteria, trial.fun_criteria_met)
     if a != b { return b > a }
-    if a == stage.min_fun_criteria && reference.accepts(base) && frenzy_starved(base) != frenzy_starved(trial) {
-        return !frenzy_starved(trial)
+    if a == stage.min_fun_criteria && reference.accepts(base) && mapping_priority(base) != mapping_priority(trial) {
+        return mapping_priority(trial) > mapping_priority(base)
     }
     trial.objective + 1e-7 >= base.objective
 }

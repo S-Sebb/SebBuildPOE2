@@ -12339,6 +12339,9 @@ fn challenge_dash_links(
 ) -> u64 {
     if st.primary_clear_skill != "Eviscerate" || st.primary_boss_skill != "Eviscerate" { return 0u64 }
     let cand = st.clone()
+    let dense_case = for c in sebbuild.poe_sim.sustain_cases(spec.build_id) {
+        if c.name == "dense_packs" { break c.clone() }
+    } else { return 0u64 }
     let dash = for i in 0u64..cand.skills.len() {
         if cand.skills[i].enabled && cand.skills[i].name == "Rending Dash" { break i }
     } else { return 0u64 }
@@ -12353,8 +12356,11 @@ fn challenge_dash_links(
     let score = eval_state(world, spec, stage, cand)
     let evals = 1u64
     if score.legal && sebbuild.poe_sim.final_sustain_ok(world, spec, stage, cand) {
-        finalists.push(cand)
-        return evals
+        finalists.push(cand.clone())
+        let dense = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, cand,
+            dense_case.replay)
+        evals += 1u64
+        if dense.clear_timeline.frenzy_wait_s <= 0.0 { return evals }
     }
     cand.skills[dash].supports = []
     cand.skills[dash].support_ids = []
@@ -12365,7 +12371,9 @@ fn challenge_dash_links(
             || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
         if world.gems.support_mech[sup.id.to_u64()].zerphi_glory_req > 0.0 { continue }
         if sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(sup.name, true) { continue }
-        if sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
+        let m = world.gems.support_mech[sup.id.to_u64()]
+        if m.inc_cdr <= 0.0 && m.more_cdr <= 1.0 && m.extra_charge_chance_pct <= 0.0
+            && sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
             && sup.more_phys_dmg <= 1.0 && sup.more_ele_dmg <= 1.0 && sup.more_max_phys <= 1.0
             && sup.more_area_dmg <= 1.0 && sup.close_combat_max_more <= 0.0 { continue }
         if is_support_allowed_for_skill_in_state(world.gems, cand, cand.skills[dash], sup.id, sup.name) {
@@ -12380,12 +12388,15 @@ fn challenge_dash_links(
             if ids.contains(sid) { continue }
             ids.push(sid)
             let .Some(trial) = support_trial_state(world, stage, cand, dash, host, ids.view_of(), pricing) else { continue }
-            let r = eval_state(world, spec, stage, trial)
+            let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, trial,
+                dense_case.replay)
             evals = evals + 1u64
             if !r.legal && (r.legality_errors.len() != 1u64 || !r.legality_errors[0u64].contains("no Frenzy Charge generator")) { continue }
-            if r.clear_dps > high {
+            // Dense damage is life removed, including partial targets.
+            // This keeps a weak opener searchable until its first kill.
+            if r.clear_timeline.dps > high {
                 next = trial
-                high = r.clear_dps
+                high = r.clear_timeline.dps
             }
         }
         if high < 0.0 { break }
@@ -12394,7 +12405,7 @@ fn challenge_dash_links(
             finalists.push(cand.clone())
             let res = eval_state(world, spec, stage, cand)
             evals = evals + 1u64
-            if res.fun_criteria_met >= stage.min_fun_criteria { break }
+            if res.fun_criteria_met >= stage.min_fun_criteria { continue }
             // A working opener may still lack a clear trigger. Compete
             // actual available Heralds on the mapping set, within Spirit.
             let snap = build_eval_snapshot(world, spec, stage, cand, res)
@@ -12409,7 +12420,6 @@ fn challenge_dash_links(
                 evals = evals + 1u64
                 if r.legal && r.fun_criteria_met > res.fun_criteria_met { finalists.push(trial) }
             }
-            break
         }
     }
     evals
@@ -13612,6 +13622,20 @@ priv fn optimize_stage_from_seed(
     benchmark_finalists(world, spec, stage, prev_opt, bundle, finalists.view_of(), frontier,
         opts.threads, mut cur_st, mut cur_res, mut pool)
     total_evals = total_evals + finalists.len()
+    // The best measured gear may differ from the original utility host.
+    // Cross its opener with the spender before starting short-window polish.
+    if cur_st.primary_clear_skill == "Eviscerate" && !stage.is_campaign()
+        && sebbuild.poe_opt_io.serialize_build_state_json(cur_st) != utility_origin {
+        let extra = Vec.new<sebbuild.poe_types.BuildState>()
+        total_evals += refine_charge_rotation(world, spec, stage, cur_st, 0u64, mut extra, mut pool)
+        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        if idx < pool.keys.len() {
+            cur_st = pool.states[idx].clone()
+            cur_res = eval_state(world, spec, stage, cur_st)
+            total_evals += 1u64
+            pool.qualified = rank >= 2i32
+        }
+    }
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
     let search_floor = sebbuild.poe_types.DamageBenchmark {}

@@ -655,67 +655,62 @@ priv fn refine_charge_rotation(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     first: u64, mut out: Vec<sebbuild.poe_types.BuildState>, mut pool: FinalistPool,
 ) -> u64 {
-    let .Some((baseline, initial_wait)) = charge_layout_trial(world, spec, stage, st, mut pool) else { return 1u64 }
-    if initial_wait <= 0.0 { return 1u64 }
-    let benchmark = sebbuild.poe_types.DamageBenchmark {}
-    benchmark.observe(baseline)
-    let best = st.clone()
-    let current = baseline.clone()
-    let wait = initial_wait
+    // A failed opening pack is a repair input, never a damage reference.
+    let initial = charge_layout_trial(world, spec, stage, st, mut pool)
     let evals = 1u64
-    // Start with a qualifying utility swap if the incumbent misses fun.
-    if current.fun_criteria_met < stage.min_fun_criteria {
+    if initial is .Some((_, idle)) && idle <= 0.0 { return evals }
+    let best = st.clone()
+    if initial is .None || (initial is .Some((base, _)) && base.fun_criteria_met < stage.min_fun_criteria) {
         for idx in first..out.len() {
-            let t = out[idx]
             evals += 1u64
-            let .Some((r, idle)) = charge_layout_trial(world, spec, stage, t, mut pool) else { continue }
-            if !stage_gates_met(t, r, stage) || !benchmark.accepts(r) { continue }
-            if current.fun_criteria_met < stage.min_fun_criteria || r.clear_dps > current.clear_dps {
-                best = t.clone()
-                current = r
-                wait = idle
-            }
+            let _ = charge_layout_trial(world, spec, stage, out[idx], mut pool)
         }
     }
     let price = SupportPricing { costs: [], original: [], within_budget: false }
-    let start = best.clone()
-    for i in 0u64..start.skills.len() {
-        let eq = start.skills[i]
-        let generator = eq.name == "Rending Dash"
-        if !eq.enabled || (!generator && eq.name != start.primary_clear_skill) { continue }
-        let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
-        let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
-        if original.len() != eq.supports.len() { continue }
-        for sup in world.gems.supports.view_of() {
-            if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
-                || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
-                || original.contains(sup.id) { continue }
-            let m = world.gems.support_mech[sup.id.to_u64()]
-            // Perpetual_Charge.txt:46,75-81 and Heightened_Charges.txt:46,77-81.
-            let relevant = if generator {
-                m.inc_cdr > 0.0 || m.more_cdr > 1.0 || m.extra_charge_chance_pct > 0.0
-            } else {
-                sup.name == "Perpetual Charge" || sup.name == "Heightened Charges" || sup.close_combat_max_more > 0.0
-            }
-            if !relevant || !is_support_allowed_for_skill_in_state(world.gems, start, eq, sup.id, sup.name) { continue }
-            for j in 0u64..(original.len() + 1u64) {
-                let ids = original.clone()
-                if j < ids.len() { ids[j] = sup.id }
-                else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(sup.id) }
-                else { continue }
-                let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
-                evals += 1u64
-                let .Some((r, idle)) = charge_layout_trial(world, spec, stage, t, mut pool) else { continue }
-                if !stage_gates_met(t, r, stage) || !benchmark.accepts(r) { continue }
-                if idle < wait && r.clear_dps >= current.clear_dps {
-                    best = t
-                    current = r
-                    wait = idle
+    // Fit the actual measured winner again so that the opener and charge
+    // spender can improve together. A new winner must meet all three floors.
+    for _pass in 0u64..2u64 {
+        let start = best.clone()
+        for i in 0u64..start.skills.len() {
+            let eq = start.skills[i]
+            let generator = eq.name == "Rending Dash"
+            if !eq.enabled || (!generator && eq.name != start.primary_clear_skill) { continue }
+            let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+            let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
+            if original.len() != eq.supports.len() { continue }
+            for sup in world.gems.supports.view_of() {
+                if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+                    || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
+                    || original.contains(sup.id) { continue }
+                let m = world.gems.support_mech[sup.id.to_u64()]
+                // Perpetual_Charge.txt:46,75-81 and Heightened_Charges.txt:46,77-81.
+                let relevant = if generator {
+                    m.inc_cdr > 0.0 || m.more_cdr > 1.0 || m.extra_charge_chance_pct > 0.0
+                        || sup.more_damage > 1.0 || sup.more_hit_damage > 1.0 || sup.more_melee_dmg > 1.0
+                        || sup.more_phys_dmg > 1.0 || sup.more_ele_dmg > 1.0 || sup.more_max_phys > 1.0
+                        || sup.more_area_dmg > 1.0 || sup.close_combat_max_more > 0.0
+                } else {
+                    sup.name == "Perpetual Charge" || sup.name == "Heightened Charges" || sup.close_combat_max_more > 0.0
+                }
+                if !relevant || !is_support_allowed_for_skill_in_state(world.gems, start, eq, sup.id, sup.name) { continue }
+                for j in 0u64..(original.len() + 1u64) {
+                    let ids = original.clone()
+                    if j < ids.len() { ids[j] = sup.id }
+                    else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(sup.id) }
+                    else { continue }
+                    let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
+                    evals += 1u64
+                    let _ = charge_layout_trial(world, spec, stage, t, mut pool)
                 }
             }
         }
+        let (idx, _) = measured_rank(world, spec, stage, pool)
+        if idx == pool.keys.len() || pool.states[idx].primary_clear_skill != "Eviscerate" { break }
+        if pool.keys[idx] == sebbuild.poe_opt_io.serialize_build_state_json(start) { break }
+        best = pool.states[idx].clone()
+        if pool.measured[idx].clear_timeline.frenzy_wait_s <= 0.0 { break }
     }
-    if wait < initial_wait {
+    if sebbuild.poe_opt_io.serialize_build_state_json(best) != sebbuild.poe_opt_io.serialize_build_state_json(st) {
         let key = sebbuild.poe_opt_io.serialize_build_state_json(best)
         for idx in first..out.len() { if sebbuild.poe_opt_io.serialize_build_state_json(out[idx]) == key { return evals } }
         out.push(best)

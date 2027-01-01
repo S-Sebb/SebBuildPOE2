@@ -5916,6 +5916,7 @@ test "retained damage alternatives survive results IO and constrain certificatio
     assert post_canon_strictly_improves(sr.state, alt, sr.state, sr.sim, stage, 1e-7)
     sr.damage_benchmark = .Some(bench)
     sr.sim.clear_timeline.ordinary_duration_s = 30.0
+    sr.sim.clear_timeline.min_ordinary_packs = 3i32
     sr.sim.clear_timeline.frenzy_wait_s = 15.0
     sr.sim.clear_timeline.manual_seen = (1u64 << 56u64) | 33u64
     sr.sim.clear_timeline.manual_repeated = (1u64 << 56u64) | 1u64
@@ -5928,6 +5929,7 @@ test "retained damage alternatives survive results IO and constrain certificatio
     }
     let loaded = sebbuild.poe_opt_io.load_results_raw(sebbuild.poe_opt_io.serialize_unified_results(res))?
     let roundtrip = loaded.results.stages[0u64]
+    assert roundtrip.sim.clear_timeline.min_ordinary_packs == 3i32
     assert frenzy_starved(roundtrip.sim) && roundtrip.sim.clear_timeline.frenzy_wait_s == 15.0
     assert roundtrip.damage_benchmark == .Some(bench)
     assert roundtrip.sim.clear_timeline.manual_seen == ((1u64 << 56u64) | 33u64)
@@ -6049,6 +6051,16 @@ test "measured acceptance keeps all three floors and refuses fake short comfort 
     next.clear_timeline.frenzy_wait_s = 15.0
     assert !measured_progress(stage, b, old, next)
     next.clear_timeline.frenzy_wait_s = 14.9999
+    assert measured_progress(stage, b, old, next)
+    old.clear_timeline.ordinary_duration_s = 30.0
+    old.clear_timeline.min_ordinary_packs = 3i32
+    next.clear_timeline.min_ordinary_packs = 3i32
+    old.clear_timeline.frenzy_wait_s = 9.0
+    assert !measured_progress(stage, b, old, next)
+    next.clear_timeline.frenzy_wait_s = 9.0
+    next.clear_timeline.min_ordinary_packs = 2i32
+    assert !measured_progress(stage, b, old, next)
+    next.clear_timeline.frenzy_wait_s = 3.0
     assert measured_progress(stage, b, old, next)
     next.fun_criteria_met = 4i32
     assert !measured_progress(stage, b, old, next)
