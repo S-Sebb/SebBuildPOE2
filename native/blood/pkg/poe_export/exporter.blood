@@ -1325,6 +1325,7 @@ fn resolve_role_ws_mask(
     let ws1_clear = false
     let ws2_clear = false
     for eq in enabled_skills {
+        if !eq.enabled { continue }
         let in1 = (eq.weapon_sets_mask & 1u8) != 0u8
         let in2 = (eq.weapon_sets_mask & 2u8) != 0u8
         if in1 == in2 { continue }
@@ -1943,6 +1944,16 @@ fn format_clear_skill_label(
 
 // Only describe active links. Charge and hit counts below distinguish
 // simulation assumptions from the gem's own rules.
+// Rending_Dash.txt:104-136,550-556 and Infernal_Step.txt:48-52.
+fn pack_guide(zh: bool, dash: bool) -> str {
+    if dash {
+        if zh { return "一般怪群起手無球，不切武。用風切突刺擊殺普通或魔法怪取得一顆狂怒球再剔骨。難打稀有怪或探險缺球且突刺無法使用時，才切套裝 III 無畏突刺擊中補球再切回" }
+        return "Start normal packs without Frenzy. Stay on set and kill a normal or magic enemy with Rending Dash for one charge, then Eviscerate. On tough rares or Expedition, use WS3 Engage and swap back only if out of charges and Dash is unavailable"
+    }
+    if zh { return "每次使用先增加一層獻祭之焰，再承受每層 400 點火焰傷害（減傷前）。層數愈高，傷害與自傷愈高" }
+    "Each use adds a Sacrificial Flame, then deals you 400 Fire damage per stack before mitigation. Stacks raise both damage and self-damage"
+}
+
 fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, blood_magic: bool) -> str {
     let notes = Vec.new<str>()
     let active = Vec.new<sebbuild.poe_types.EquippedSkill>()
@@ -1957,6 +1968,18 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
     if pob && clear_set > 0u8 && boss_set > 0u8 {
         notes.push("Clear with ${format_ws_badge(clear_set, false)}${st.primary_clear_skill}. Boss with ${format_ws_badge(boss_set, false)}${st.primary_boss_skill}")
     }
+    if pob && clear_set > 0u8 {
+        if st.primary_clear_skill == "Infernal Step" {
+            notes.push("Stay on Infernal Step for tough rares and Expedition. ${pack_guide(false, false)}")
+        } else if st.primary_clear_skill == "Eviscerate" && !eviscerate_swap_guide(st, false).is_empty() {
+            for eq in active {
+                if eq.name == "Rending Dash" && (eq.weapon_sets_mask & clear_set) != 0u8 && !skill_has_support_norm(eq, "ferocity") && !skill_has_support_norm(eq, "zerphi's infamy") && !skill_has_support_norm(eq, "meginord's pride") {
+                    notes.push(pack_guide(false, true))
+                    break
+                }
+            }
+        }
+    }
     // Perforate.txt:50,89-96, driver.blood drill_ticks. Worldcutter.txt:50-55.
     if boss_set > 0u8 && st.primary_boss_skill == "Perforate" {
         notes.push(if zh { "第三擊對準目標，鑽刺每 0.15 秒擊中一次，傷害估算假設命中 3 次，目標移開會減少" } else { "Aim the third strike through the target. DPS assumes three drill hits at 0.15s intervals. Moving targets can take fewer" })
@@ -1967,7 +1990,11 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
     if !blood_magic {
         for it in st.items {
             if it.slot == .ManaFlask1 {
-                notes.push(if zh { "續航計入魔力藥劑，缺魔時使用並留意充能" } else { "Sustain includes the mana flask. Use it as mana drops and watch its charges" })
+                if it.name == "Lavianga's Spirits" {
+                    notes.push(if zh { "魔力藥劑持續生效，無須手動使用" } else { "Your mana flask applies continuously without manual use" })
+                } else {
+                    notes.push(if zh { "留意藥劑充能，打王約剩四成魔力、清怪約剩三分之二時喝魔力藥劑" } else { "Watch charges. Use your mana flask near 40% mana on bosses and two thirds while clearing" })
+                }
                 break
             }
         }
@@ -1975,7 +2002,7 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
     for eq in active {
         let m = eq.weapon_sets_mask
         // Into_the_Breach.txt:45-55, Keywords.txt:3222-28.
-        if eq.name == "Into the Breach" {
+        if pob && eq.name == "Into the Breach" {
             notes.push(if zh { "拾取紫色夏烏拉之焰以疊加額外混沌傷害" } else { "Collect Purple Flames for stacking extra Chaos damage. Missed pickups lower DPS" })
         }
         if eq.name == "Shadow Assault" && (m & boss_set) != 0u8 {
@@ -1992,6 +2019,7 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
             notes.push("${format_ws_badge(m, false)}Build ${glory} Glory with attack hits, then place War Banner. Stay inside its aura while active")
         }
         if eq.name == "Herald of Chayula" && (m & boss_set) != 0u8 {
+            if skill_has_support_norm(eq, "zerphi's infamy") { notes.push("Spend 1,000 Life on other skills to gain 50 Glory for Dreamer's Wrath") }
             notes.push("Build Decay, then use Dreamer's Wrath on the living boss near the end of the damage phase")
         }
         if skill_has_support_norm(eq, "overabundance iii") {
@@ -2068,7 +2096,7 @@ fn eviscerate_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
             }
         } else if nk == "slicing winds" && (mask & 4u8) != 0u8 {
             // Slicing_Winds.txt:49-54. Do not spend the opener's only charges twice.
-            extras.push(if zh { "套裝 III 風切居合會耗盡狂怒球，未計入循環" } else { "WS3 Slicing Winds consumes all Frenzy Charges and is outside the modeled rotation" })
+            extras.push(if zh { "套裝 III 風切居合會耗盡狂怒球，剔骨前不要使用" } else { "WS3 Slicing Winds consumes all Frenzy Charges. Avoid it before Eviscerate" })
         } else if nk == "blood rage" && (mask & 3u8) != 0u8 {
             // https://poe2db.tw/us/Blood_Rage (5% Surpassing Chance per Rage).
             extras.push(if zh { "有 20 盛怒時可用鮮血狂怒消耗全部盛怒補球" } else { "At 20+ Rage, Blood Rage can spend all Rage to refill Frenzy" })
@@ -2079,7 +2107,7 @@ fn eviscerate_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
         }
     }
     if ev_mask == 0u8 || engage.is_empty() { return "" }
-    let ws = format_ws_badge(ev_mask, zh)
+    let ws = format_ws_badge(resolve_role_ws_mask(ev_mask, true, st.skills.view_of()), zh)
     let tail = if extras.len() == 0u64 { "" } else if zh { "。${std.text.join(extras, "。")}" } else { ". ${std.text.join(extras, ". ")}" }
     if zh {
         "${engage}擊中取得狂怒球後，切回${ws}剔骨。缺球時重複${tail}"
@@ -2194,7 +2222,7 @@ fn state_derived_description_with_items_and_tree(
     let skewer_disp = ""
     let skewer_boss_lbl = ""
     let herald_of_chayula_mask: u8 = 0u8
-    let persistent_names = Vec.new<str>()
+    let herald_zerphi_mask = 0u8
     let banner_names = Vec.new<str>()
     let triggered_names = Vec.new<str>()
     let ws1_only = Vec.new<str>()
@@ -2283,8 +2311,10 @@ fn state_derived_description_with_items_and_tree(
         let nr = sebbuild.poe_types.norm_key(eq.role)
         if nk == "herald of chayula" && m12 != 0u8 {
             herald_of_chayula_mask = herald_of_chayula_mask | m12
+            if skill_has_support_norm(eq, "zerphi's infamy") { herald_zerphi_mask = herald_zerphi_mask | m12 }
         }
 
+        let assignment = nm.clone()
         if is_trig {
             push_unique_str(mut triggered_names, nm)
         } else if is_pers {
@@ -2329,7 +2359,7 @@ fn state_derived_description_with_items_and_tree(
             if is_banner {
                 push_unique_str(mut banner_names, lbl)
             } else {
-                push_unique_str(mut persistent_names, lbl)
+                assignment = lbl
             }
         } else {
             let clear_lbl = format_clear_skill_label(eq, frenzy_gen_name, locale, gem_db, zh_dict)
@@ -2379,14 +2409,14 @@ fn state_derived_description_with_items_and_tree(
             }
         }
         if in1 && !in2 {
-            push_unique_str(mut ws1_only, nm)
+            push_unique_str(mut ws1_only, assignment)
         } else if in2 && !in1 {
-            push_unique_str(mut ws2_only, nm)
+            push_unique_str(mut ws2_only, assignment)
         } else if in1 && in2 {
-            push_unique_str(mut shared_12, nm)
+            push_unique_str(mut shared_12, assignment)
         }
         if in3 {
-            push_unique_str(mut ws3_only, nm)
+            push_unique_str(mut ws3_only, assignment)
         }
     }
 
@@ -2598,7 +2628,7 @@ fn state_derived_description_with_items_and_tree(
         }
     }
 
-    let sets_differ = ws1_only.len() > 0u64 || ws2_only.len() > 0u64 || ws3_only.len() > 0u64
+    let sets_differ = !ws2_only.is_empty() || !ws3_only.is_empty() || !st.ws2_nodes.is_empty() || has_w2_item || has_o2_item || (!ws1_only.is_empty() && !shared_12.is_empty())
 
     let anoint_nm = ""
     for it in st.items {
@@ -2610,7 +2640,7 @@ fn state_derived_description_with_items_and_tree(
 
     // Cautions derived purely from actual state
     let cautions = Vec.new<str>()
-    if !swap_guide.is_empty() { cautions.push(swap_guide) }
+    if !swap_guide.is_empty() && boss_hint_nk != "eviscerate" { cautions.push(swap_guide.clone()) }
     let (ws1_res, ws2_res) = compute_stage_ele_res_pair_pct_with_context(
         sr, stage_spec, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
@@ -2736,9 +2766,9 @@ fn state_derived_description_with_items_and_tree(
             })
         } else if has_rending_dash {
             cautions.push(if is_zh {
-                "${evnm}需先有狂怒球（由${rdnm}擊殺取得）；若首次突刺未擊殺則先攻擊至擊殺"
+                "${evnm}需先有狂怒球（由${rdnm}擊殺取得）；未擊殺時先削血再以突刺尾刀"
             } else {
-                "${evnm} needs a Frenzy Charge first (${rdnm} killing blow); if dash doesn't kill, keep attacking until a target dies"
+                "${evnm} needs a Frenzy Charge first (${rdnm} killing blow); weaken the target first if needed, then finish with Dash"
             })
         } else if has_combat_frenzy {
             cautions.push(if is_zh {
@@ -2793,8 +2823,6 @@ fn state_derived_description_with_items_and_tree(
 
     let ws2_mirrors_ws1 = has_w1_item && !has_w2_item
     let mm_summary = format_manifold_master_summary(st, is_zh)
-    let ws_only_line_idx: Option<u64> = .None
-    let ws_shared_line_idx: Option<u64> = .None
 
     // Build boss rotation from already Glory-resolved skills (both EN & zh_TW).
     let skewer_is_glory_gated = skewer_has_zerphi || skewer_has_meginord
@@ -2811,6 +2839,9 @@ fn state_derived_description_with_items_and_tree(
     }
     if has_herald_of_chayula_on_boss_ws {
         // Priority-1: data/poe2db_1.0/Herald_of_Chayula.txt:100-113,306-316 & live poe2db.tw/tw/Herald_of_Chayula
+        if (herald_zerphi_mask & boss_eff_ws_bit) != 0u8 {
+            boss_seq.push(if is_zh { "用其他技能消耗 1,000 生命累積 50 榮耀" } else { "spend 1,000 Life on other skills for 50 Glory" })
+        }
         let dw_lbl = if is_zh {
             "累積衰敗後於階段結束前用幻夢者之怒（引爆衰敗）"
         } else {
@@ -2819,226 +2850,97 @@ fn state_derived_description_with_items_and_tree(
         push_unique_str(mut boss_seq, dw_lbl)
     }
 
-    if is_zh {
-        if stage_spec.stage_num == 2i32 || stage_spec.stage_num == 3i32 || stage_spec.stage_num == 4i32 {
-            if sebbuild.poe_mechanics.format_campaign_quest_guide_line(stage_spec.stage_num, st.campaign_choices, locale) is .Some(q_line) {
-                lines.push("<rgb(255, 220, 110)>{任務：}${q_line}")
-            }
-        }
-        if !is_campaign && !anoint_nm.is_empty() {
-            lines.push("<rgb(255, 220, 110)>{塗油：}${zh_dict.loc_anoint(anoint_nm, locale)}")
-        }
-        if show_transition {
-            lines.push("<rgb(255, 220, 110)>{轉型：}備妥${st_disp}裝備與珠寶再洗點（約 ${i32_to_str(sr.respec_from_prev)} 點）")
-        }
-        let clr_str = if resolved_clear_names.len() > 0u64 { std.text.join(resolved_clear_names, sep) } else { "主攻" }
-        let clr_ws_pfx = if sets_differ { format_ws_badge(clear_ws_mask, true) } else { "" }
-        lines.push("<rgb(255, 105, 105)>{清怪：}${clr_ws_pfx}${clr_str}")
-
-        let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " → ") } else { "主攻" }
-        let boss_ws_pfx = if sets_differ { format_ws_badge(boss_ws_mask, true) } else { "" }
-        lines.push("<rgb(105, 220, 135)>{打王：}${boss_ws_pfx}${boss_str}")
-        if persistent_names.len() > 0u64 {
-            lines.push("<rgb(170, 205, 235)>{常駐光環：}${std.text.join(persistent_names, sep)}")
-        }
-        if banner_names.len() > 0u64 {
-            // Priority-1: data/poe2db_1.0/War_Banner.txt (100 Glory placed banner, 10s temporary aura)
-            lines.push("<rgb(255, 205, 130)>{旗幟技能（攻擊擊中累積榮耀後插旗，留在光環內）：}${std.text.join(banner_names, sep)}")
-        }
-        if triggered_names.len() > 0u64 {
-            lines.push("<rgb(170, 205, 235)>{觸發（非手動）：}${std.text.join(triggered_names, sep)}")
-        }
-
-        if sets_differ {
-            let ws_bits = Vec.new<str>()
-            if ws1_only.len() > 0u64 { ws_bits.push("<rgb(255, 105, 105)>{套裝 I：}${std.text.join(ws1_only, sep)}") }
-            if ws2_only.len() > 0u64 { ws_bits.push("<rgb(105, 220, 135)>{套裝 II：}${std.text.join(ws2_only, sep)}") }
-            if ws3_only.len() > 0u64 { ws_bits.push("<rgb(255, 220, 110)>{套裝 III：}${std.text.join(ws3_only, sep)}") }
-            if ws_bits.len() > 0u64 {
-                ws_only_line_idx = .Some(lines.len())
-                lines.push(std.text.join(ws_bits, "｜"))
-            }
-            let mirror_note = if ws2_mirrors_ws1 {
-                if has_o2_item {
-                    "（套裝 II 共用套裝 I 主手武器，使用套裝 II 副手）"
-                } else if has_o1_item {
-                    "（套裝 II 共用套裝 I 武器與副手）"
-                } else {
-                    "（套裝 II 共用套裝 I 武器）"
-                }
-            } else {
-                ""
-            }
-            if shared_12.len() > 0u64 {
-                ws_shared_line_idx = .Some(lines.len())
-                lines.push("<rgb(170, 205, 235)>{套裝 I+II：}${std.text.join(shared_12, sep)}${mirror_note}")
-            } else if !mirror_note.is_empty() {
-                ws_shared_line_idx = .Some(lines.len())
-                lines.push("<rgb(170, 205, 235)>{套裝 I+II：}${mirror_note}")
-            }
-        }
-        if !mm_summary.is_empty() {
-            if lines.len() < 7u64 || (lines.len() < 8u64 && cautions.len() == 0u64) {
-                lines.push("<rgb(255, 220, 110)>{專精：}${mm_summary}")
-            } else {
-                cautions.push(mm_summary)
-            }
-        }
-        if cautions.len() > 0u64 {
-            let cap = if cautions.len() < 5u64 { cautions.len() } else { 5u64 }
-            let trimmed = Vec.new<str>()
-            for i in 0u64..cap { trimmed.push(cautions[i].clone()) }
-            lines.push("<orange>{注意：}${std.text.join(trimmed, "；")}")
-        }
-    } else {
-        if stage_spec.stage_num == 2i32 || stage_spec.stage_num == 3i32 || stage_spec.stage_num == 4i32 {
-            if sebbuild.poe_mechanics.format_campaign_quest_guide_line(stage_spec.stage_num, st.campaign_choices, locale) is .Some(q_line) {
-                lines.push("<rgb(255, 210, 100)>{Quest:} ${q_line}")
-            }
-        }
-        if !is_campaign && !anoint_nm.is_empty() {
-            lines.push("<rgb(255, 210, 100)>{Anoint:} ${anoint_nm}")
-        }
-        if show_transition {
-            lines.push("<rgb(255, 210, 100)>{Transition:} Prepare ${st_disp} gear & jewels before respeccing (~${i32_to_str(sr.respec_from_prev)} pts)")
-        }
-        let clr_str = if resolved_clear_names.len() > 0u64 { std.text.join(resolved_clear_names, sep) } else { "Primary" }
-        let clr_ws_pfx = if sets_differ { format_ws_badge(clear_ws_mask, false) } else { "" }
-        lines.push("<rgb(110, 195, 255)>{Clear:} ${clr_ws_pfx}${clr_str}")
-
-        let boss_str = if boss_seq.len() > 0u64 { std.text.join(boss_seq, " -> ") } else { "Primary" }
-        let boss_ws_pfx = if sets_differ { format_ws_badge(boss_ws_mask, false) } else { "" }
-        lines.push("<orange>{Boss:} ${boss_ws_pfx}${boss_str}")
-        if persistent_names.len() > 0u64 {
-            lines.push("<rgb(170, 205, 235)>{Buffs (persistent):} ${std.text.join(persistent_names, sep)}")
-        }
-        if banner_names.len() > 0u64 {
-            // Priority-1: data/poe2db_1.0/War_Banner.txt (100 Glory placed banner, 10s temporary aura)
-            lines.push("<rgb(255, 205, 130)>{Banners (gain Glory on attack hits, place and stay in the aura):} ${std.text.join(banner_names, sep)}")
-        }
-        if triggered_names.len() > 0u64 {
-            lines.push("<rgb(170, 205, 235)>{Triggered (passive):} ${std.text.join(triggered_names, sep)}")
-        }
-
-        if sets_differ {
-            let ws_bits = Vec.new<str>()
-            if ws1_only.len() > 0u64 { ws_bits.push("<rgb(110, 195, 255)>{Set I:} ${std.text.join(ws1_only, sep)}") }
-            if ws2_only.len() > 0u64 { ws_bits.push("<orange>{Set II:} ${std.text.join(ws2_only, sep)}") }
-            if ws3_only.len() > 0u64 { ws_bits.push("<rgb(255, 210, 100)>{Set III:} ${std.text.join(ws3_only, sep)}") }
-            if ws_bits.len() > 0u64 {
-                ws_only_line_idx = .Some(lines.len())
-                lines.push(std.text.join(ws_bits, " | "))
-            }
-            let mirror_note = if ws2_mirrors_ws1 {
-                if has_o2_item {
-                    " (Set II mirrors Set I main-hand weapon; uses Set II offhand)"
-                } else if has_o1_item {
-                    " (Set II mirrors Set I weapon/shield)"
-                } else {
-                    " (Set II mirrors Set I weapon)"
-                }
-            } else {
-                ""
-            }
-            if shared_12.len() > 0u64 {
-                ws_shared_line_idx = .Some(lines.len())
-                lines.push("<rgb(170, 205, 235)>{Set I+II:} ${std.text.join(shared_12, sep)}${mirror_note}")
-            } else if !mirror_note.is_empty() {
-                ws_shared_line_idx = .Some(lines.len())
-                lines.push("<rgb(170, 205, 235)>{Set I+II:}${mirror_note}")
-            }
-        }
-        if !mm_summary.is_empty() {
-            if lines.len() < 7u64 || (lines.len() < 8u64 && cautions.len() == 0u64) {
-                lines.push("<rgb(255, 210, 100)>{Mastery:} ${mm_summary}")
-            } else {
-                cautions.push(mm_summary)
-            }
-        }
-        if cautions.len() > 0u64 {
-            let cap = if cautions.len() < 5u64 { cautions.len() } else { 5u64 }
-            let trimmed = Vec.new<str>()
-            for i in 0u64..cap { trimmed.push(cautions[i].clone()) }
-            lines.push("<orange>{Caution:} ${std.text.join(trimmed, "; ")}")
+    // One line per decision. Skill assignments already identify persistent
+    // buffs, so avoid a second reservation list in the planner.
+    if stage_spec.stage_num >= 2i32 && stage_spec.stage_num <= 4i32 {
+        if sebbuild.poe_mechanics.format_campaign_quest_guide_line(stage_spec.stage_num, st.campaign_choices, locale) is .Some(q) {
+            lines.push(if is_zh { "<rgb(255, 220, 110)>{任務：}${q}" } else { "<rgb(255, 210, 100)>{Quest:} ${q}" })
         }
     }
-
-    // Hard 8-line cap: fold shared weapon-set instructions into Set I/II line before capping so
-    // shared skills (e.g. Rending Dash) and the trailing Caution line are never silently dropped.
-    let work_lines = Vec.new<str>()
-    let keep_ws_idx: Option<u64> = .None
-    if lines.len() > 8u64 {
-        let merge_sh: Option<u64> = match (ws_only_line_idx, ws_shared_line_idx) {
-            (.Some(wo), .Some(sh)) => if wo != sh { .Some(sh) } else { .None },
-            _ => .None,
-        }
-        let ws_sep = if is_zh { "｜" } else { " | " }
-        for i in 0u64..lines.len() {
-            if merge_sh is .Some(sh) && i == sh {
-                continue
-            }
-            let out_idx = work_lines.len()
-            if ws_only_line_idx is .Some(wo) && i == wo {
-                keep_ws_idx = .Some(out_idx)
-                if merge_sh is .Some(sh) {
-                    work_lines.push("${lines[i]}${ws_sep}${lines[sh]}")
-                } else {
-                    work_lines.push(lines[i].clone())
-                }
-            } else {
-                if ws_shared_line_idx is .Some(sh) && i == sh {
-                    keep_ws_idx = .Some(out_idx)
-                }
-                work_lines.push(lines[i].clone())
-            }
-        }
-    } else {
-        for ln in lines {
-            work_lines.push(ln.clone())
-        }
-    }
-
-    if work_lines.len() > 8u64 {
-        let capped = Vec.new<str>()
-        if cautions.len() > 0u64 {
-            let last_idx = work_lines.len() - 1u64
-            let force_ws = match keep_ws_idx {
-                .Some(wi) => wi >= 7u64 && wi < last_idx,
-                .None => false,
-            }
-            if force_ws {
-                let wi = keep_ws_idx ?? 6u64
-                for i in 0u64..6u64 {
-                    capped.push(work_lines[i].clone())
-                }
-                capped.push(work_lines[wi].clone())
-            } else {
-                for i in 0u64..7u64 {
-                    capped.push(work_lines[i].clone())
-                }
-            }
-            capped.push(work_lines[last_idx].clone())
+    if !is_campaign && !anoint_nm.is_empty() {
+        let mm = if mm_summary.is_empty() { "" } else if is_zh { "｜${mm_summary}" } else { " | ${mm_summary}" }
+        lines.push(if is_zh { "<rgb(255, 220, 110)>{塗油：}${zh_dict.loc_anoint(anoint_nm, locale)}${mm}" } else { "<rgb(255, 210, 100)>{Anoint:} ${anoint_nm}${mm}" })
+    } else if !mm_summary.is_empty() { cautions.push(mm_summary) }
+    if show_transition {
+        let req = if swap_guide.is_empty() { "" } else if is_zh { "兩把${zh_dict.loc_unique("Greentusk", locale)}、" } else { "two Greentusks, " }
+        lines.push(if is_zh {
+            "<rgb(255, 220, 110)>{轉型：}備妥${req}${st_disp}裝備與珠寶再洗點（約 ${i32_to_str(sr.respec_from_prev)} 點）"
         } else {
-            let force_ws = match keep_ws_idx {
-                .Some(wi) => wi >= 8u64,
-                .None => false,
-            }
-            if force_ws {
-                let wi = keep_ws_idx ?? 7u64
-                for i in 0u64..7u64 {
-                    capped.push(work_lines[i].clone())
-                }
-                capped.push(work_lines[wi].clone())
-            } else {
-                for i in 0u64..8u64 {
-                    capped.push(work_lines[i].clone())
-                }
-            }
-        }
-        std.text.join(capped, "\n")
-    } else {
-        std.text.join(work_lines, "\n")
+            "<rgb(255, 210, 100)>{Transition:} Prepare ${req}${st_disp} gear & jewels before respeccing (~${i32_to_str(sr.respec_from_prev)} pts)"
+        })
     }
+    let clear_prefix = if sets_differ { format_ws_badge(clear_ws_mask, is_zh) } else { "" }
+    let boss_prefix = if sets_differ { format_ws_badge(boss_ws_mask, is_zh) } else { "" }
+    let fallback = if is_zh { "主攻" } else { "Primary" }
+    let clear = if resolved_clear_names.is_empty() { fallback } else { std.text.join(resolved_clear_names, sep) }
+    let boss = if boss_seq.is_empty() { fallback } else { std.text.join(boss_seq, if is_zh { " → " } else { " -> " }) }
+    let rare = if !swap_guide.is_empty() && clear_hint_nk == "eviscerate" && !frenzy_gen_name.is_empty() {
+        if is_zh { "。${pack_guide(true, true)}" } else { ". ${pack_guide(false, true)}" }
+    } else if clear_hint_nk == "infernal step" {
+        if is_zh { "。${pack_guide(true, false)}。稀有怪和探險也維持煉獄步伐，不切武" }
+        else { ". ${pack_guide(false, false)}. Stay on Infernal Step for tough rares and Expedition" }
+    } else if clear != boss && !resolved_boss_names.is_empty() {
+        let finisher = resolved_boss_names[0u64]
+        if is_zh { "。難打稀有怪改用${boss_prefix}${finisher}" } else { ". Finish tough rares with ${boss_prefix}${finisher}" }
+    } else { "" }
+    lines.push(if is_zh { "<rgb(255, 105, 105)>{清怪：}${clear_prefix}${clear}${rare}" } else { "<rgb(110, 195, 255)>{Clear:} ${clear_prefix}${clear}${rare}" })
+    let boss_loop = if !swap_guide.is_empty() && boss_hint_nk == "eviscerate" {
+        if boss_seq.len() <= 1u64 { swap_guide }
+        else if is_zh { "${swap_guide}。切回後：${boss}" } else { "${swap_guide} After swapping back, ${boss}" }
+    } else { "${boss_prefix}${boss}" }
+    lines.push(if is_zh { "<rgb(105, 220, 135)>{打王：}${boss_loop}" } else { "<orange>{Boss:} ${boss_loop}" })
+    if sets_differ {
+        for bit in [1u8, 2u8, 4u8] {
+            let gear = Vec.new<str>()
+            for it in st.items {
+                let fits = if bit == 1u8 { it.slot == .Weapon1 || it.slot == .Offhand1 }
+                    else if bit == 2u8 { it.slot == .Weapon2 || it.slot == .Offhand2 }
+                    else { it.slot == .Weapon3 || it.slot == .Offhand3 }
+                if !fits { continue }
+                let name = if it.rarity == .Unique { zh_dict.loc_unique(it.name, locale) }
+                    else if is_zh { localize_zh_tw_base_fallback(it.base_name, zh_dict) } else { it.base_name.clone() }
+                if !name.is_empty() { gear.push(name) }
+            }
+            let roles = if bit == 1u8 { std.text.join(ws1_only, sep) } else if bit == 2u8 { std.text.join(ws2_only, sep) } else { std.text.join(ws3_only, sep) }
+            if roles.is_empty() && gear.is_empty() { continue }
+            let color = if bit == 1u8 { "<rgb(255, 105, 105)>" } else if bit == 2u8 { "<rgb(105, 220, 135)>" } else { "<rgb(255, 220, 110)>" }
+            let roman = if bit == 1u8 { "I" } else if bit == 2u8 { "II" } else { "III" }
+            let weapons = if gear.is_empty() { "" } else if roles.is_empty() { std.text.join(gear, " + ") } else { "${std.text.join(gear, " + ")} → " }
+            let label = if is_zh { "{套裝 ${roman}：}" } else { "{Set ${roman}:} " }
+            lines.push("${color}${label}${weapons}${roles}")
+        }
+        let mirror = if !ws2_mirrors_ws1 { "" } else if has_o2_item {
+            if is_zh { "（套裝 II 共用套裝 I 主手武器，使用套裝 II 副手）" } else { " (Set II mirrors Set I main-hand weapon; uses Set II offhand)" }
+        } else if has_o1_item {
+            if is_zh { "（套裝 II 共用套裝 I 武器與副手）" } else { " (Set II mirrors Set I weapon/shield)" }
+        } else if is_zh { "（套裝 II 共用套裝 I 武器）" } else { " (Set II mirrors Set I weapon)" }
+        if !shared_12.is_empty() || !mirror.is_empty() {
+            let label = if is_zh { "{套裝 I+II：}" } else { "{Set I+II:} " }
+            let shared = "<rgb(110, 195, 255)>${label}${std.text.join(shared_12, sep)}${mirror}"
+            if lines.len() >= 7u64 {
+                let last = lines.len() - 1u64
+                lines[last] = "${lines[last]} | ${shared}"
+            } else { lines.push(shared) }
+        }
+    }
+    for eq in enabled {
+            if eq.name == "Into the Breach" {
+                cautions.push(if is_zh { "進入裂痕後拾取紫色夏烏拉之焰" } else { "Collect Purple Flames from Into the Breach for stacking extra Chaos damage" })
+            }
+    }
+    if !banner_names.is_empty() {
+        let banners = std.text.join(banner_names, sep)
+        cautions.push(if is_zh { "攻擊擊中累積榮耀後插旗，留在光環內：${banners}" } else { "Build Glory with attack hits, place the banner and stay in its aura: ${banners}" })
+    }
+    if !triggered_names.is_empty() {
+        let triggers = std.text.join(triggered_names, sep)
+        cautions.push(if is_zh { "自動觸發，無需手動施放：${triggers}" } else { "Triggers automatically: ${triggers}" })
+    }
+    if !cautions.is_empty() {
+        lines.push(if is_zh { "<orange>{注意：}${std.text.join(cautions, "；")}" } else { "<orange>{Caution:} ${std.text.join(cautions, "; ")}" })
+    }
+    std.text.join(lines, "\n")
+
 }
 
 // ---------------------------------------------------------------------------
@@ -6329,7 +6231,10 @@ fn build_stage_build_doc_full_with_variants_and_tree(
 
     let play = stage_play_notes(st, loc == .ZhTw, false, has_bm)
     let tip = if play.is_empty() { level_change } else if level_change.is_empty() { play } else { "${play}. ${level_change}" }
-    let guidance = if tip.is_empty() { desc } else if loc == .ZhTw { "${desc}｜${tip}" } else { "${desc} | ${tip}" }
+    let guidance = if tip.is_empty() { desc }
+        else if !desc.contains("{注意：}") && !desc.contains("{Caution:}") {
+            if loc == .ZhTw { "${desc}\n<orange>{注意：}${tip}" } else { "${desc}\n<orange>{Caution:} ${tip}" }
+        } else if loc == .ZhTw { "${desc}｜${tip}" } else { "${desc} | ${tip}" }
     let doc = sebbuild.poe_export_core.BuildStageDoc {
         name: title,
         author: author,
@@ -7046,6 +6951,15 @@ fn resolve_default_attack_slot_for_ws(
     if is_ws2 { "Weapon 1 Swap" } else { "Weapon 1" }
 }
 
+// PoB 0.26.0 Classes/Item.lua:1457,2943 keys granted groups by the
+// full display name. A title-only source loses links and group order on import.
+fn pob_grant_source_name(it: sebbuild.poe_types.LiteralItem) -> str {
+    if it.name.is_empty() { return it.base_name.clone() }
+    if it.base_name.is_empty() || it.name == it.base_name { return it.name.clone() }
+    let base = std.text.split(it.base_name, " (")
+    "${it.name}, ${base[0u64]}"
+}
+
 fn find_granting_item_slot(
     items: [sebbuild.poe_types.LiteralItem],
     skill_name: str,
@@ -7059,7 +6973,7 @@ fn find_granting_item_slot(
         for it in items {
             if slot_to_pob_name(it.slot) is .Some(sn) {
                 if sebbuild.poe_types.norm_key(it.name) == ug_l || sebbuild.poe_types.norm_key(it.base_name) == ug_l {
-                    let matched = if !it.name.is_empty() { it.name.clone() } else { it.base_name.clone() }
+                    let matched = pob_grant_source_name(it)
                     return (sn, matched)
                 }
             }
@@ -7109,7 +7023,7 @@ fn find_granting_item_slot(
         if slot_to_pob_name(it.slot) is .Some(sn) {
             for ul in it.unique_lines {
                 if sebbuild.poe_types.norm_key(ul).contains(sk_l) {
-                    let matched = if !it.name.is_empty() { it.name.clone() } else { it.base_name.clone() }
+                    let matched = pob_grant_source_name(it)
                     return (sn, matched)
                 }
             }
@@ -7521,7 +7435,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
 
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
-    note_lines.push("${spec.display_name} — Unified PoE2 1.0+ Engine Export")
+    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact, paid skill costs and full flask charges at the start. Space life flask uses across the fight. Missed hits, movement and interrupted channels reduce damage.")
 
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]
@@ -7532,7 +7446,11 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
         let ws3_skills = Vec.new<str>()
         for eq in sr.state.skills {
             if eq.enabled {
-                eq_names.push(eq.name.clone())
+                let set_names = Vec.new<str>()
+                if (eq.weapon_sets_mask & 1u8) != 0u8 { set_names.push("I") }
+                if (eq.weapon_sets_mask & 2u8) != 0u8 { set_names.push("II") }
+                if (eq.weapon_sets_mask & 4u8) != 0u8 { set_names.push("III") }
+                eq_names.push("${eq.name} [${std.text.join(set_names, "+")}]")
                 if (eq.weapon_sets_mask & 4u8) != 0u8 {
                     ws3_skills.push(ws3_link_note(eq))
                 }
@@ -7576,7 +7494,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
             sr.sim.sim_ehp_min
         }
         let suffix = if extra.len() > 0u64 { " | ${std.text.join(extra, " | ")}" } else { "" }
-        note_lines.push("- ${stage_spec.name} (Lv${i32_to_str(stage_spec.char_lv)}): Boss ${fmt_f64_commas(sr.sim.boss_dps)} DPS | Clear ${fmt_f64_commas(sr.sim.clear_dps)} DPS | Est EHP ${fmt_f64_commas(ehp_est)} | Skills: ${std.text.join(eq_names, ", ")}${suffix}")
+        note_lines.push("- ${stage_spec.name} (Lv${i32_to_str(stage_spec.char_lv)}): Boss ${fmt_f64_commas(sr.sim.boss_dps)} DPS | Clear ${fmt_f64_commas(sr.sim.clear_dps)} DPS | Expedition ${fmt_f64_commas(sr.sim.exp_clear_dps)} DPS | Est EHP ${fmt_f64_commas(ehp_est)} | Skills: ${std.text.join(eq_names, ", ")}${suffix}")
     }
 
     let last_sr = sorted_results.stages[nstages - 1u64]
