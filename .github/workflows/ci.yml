@@ -72,7 +72,8 @@ jobs:
             and ([.builds[].stages[]] | length) == 20
             and ([.builds[] | .build_id as $bid | .stages[] | select(
               ((.boss_dps | pos_finite) | not)
-              or ((.clear_dps | pos_finite) | not)
+              # The Sword Chase pack never kills in an ordinary pack: no Frenzy generator.
+              or (if $bid == "maa_sword" and .stage_num == 10 then .clear_dps != 0 else ((.clear_dps | pos_finite) | not) end)
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
