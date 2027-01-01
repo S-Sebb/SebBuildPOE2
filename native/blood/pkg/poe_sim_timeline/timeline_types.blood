@@ -1504,6 +1504,7 @@ pub struct TimelineConfig {
     pub strike_splash: bool = false,               // the primary skill is a Strike that splashes
     pub extra_extract_chance: f64 = 0.0,           // Impales per extracting hit, may exceed 1
     pub crit_damaging_ailment_mag_pct: f64 = 0.0,
+    pub warcry_rage_per_empower: f64 = 0.0, // a Warcry spends all Rage, one more Attack per this much
     pub vile_wounds_inc_pct: f64 = 0.0,
     pub hit_base_inc_dmg_pct: f64 = 0.0,
     // Wave-29B Round-25 parity fields (defaulted for backward compatibility)

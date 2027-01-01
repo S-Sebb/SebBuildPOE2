@@ -1310,4 +1310,5 @@ fn recover_kill_scaled(cfg: TimelineConfig, mut session: sebbuild.combat_sim.Com
     if mok_total > 0.0 && !cfg.blood_magic && !cfg.non_regen_mana_lock {
         session.ledger_hit(1i32, t_led, 0.0, 0.0, mok_total, false, 0.0)
     }
+    if cfg.mana_on_kill_pct < 0.0 { let _ = session.lose_mana(t_led, -cfg.mana_on_kill_pct * cfg.max_mana) }
 }

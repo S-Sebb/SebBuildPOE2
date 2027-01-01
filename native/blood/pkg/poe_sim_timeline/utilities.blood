@@ -482,6 +482,14 @@ fn flame_share(cfg: TimelineConfig, st: TimelineState, t: f64) -> f64 {
     std.f64.max(cfg.itb_pickup_frac, std.f64.min(cfg.itb_pickup_max, cfg.itb_pickup_frac + cfg.itb_pickup_per_m * ahead))
 }
 
+// Dreadroar: a Warcry loses all Rage and empowers one more Attack per 15 lost.
+fn spend_rage_on_warcry(mut st: TimelineState, cfg: TimelineConfig) -> i32 {
+    if cfg.warcry_rage_per_empower <= 0.0 { return 0i32 }
+    let extra = sebbuild.poe_types.floor_f64(st.rage / cfg.warcry_rage_per_empower).to_i32()
+    st.rage = 0.0
+    extra
+}
+
 /// Accrue Into the Breach / Lucid Dreaming Purple, Red, and Blue Flames up to timestamp `t`,
 /// advancing the Remnant Resonance delay queue and updating `remnant_bonus_inc_eff_pct`
 /// and `step_purple_slope`. Safe to call multiple times at the same `t` (`step_dt_itb == 0.0`).
@@ -1970,7 +1978,7 @@ pub fn step_utility_casts_session(
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
         let mp_clamped: f64 = std.f64.clamp(pack_power(cfg, st.packs_killed), 0.0, 50.0)
         let base_emp: i32 = std.f64.floor(mp_clamped / 10.0).to_i32()
-        st.util.empowered_left = base_emp + st.util.ic_extra_empowered
+        st.util.empowered_left = base_emp + st.util.ic_extra_empowered + spend_rage_on_warcry(mut st, cfg)
         st.util.next_warcry_t = st.t + st.util.ic_cd_s
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, st.util.ic_cd_s)
         st.util.ic_destabilised_until = st.t + 8.0
@@ -2016,7 +2024,7 @@ pub fn step_utility_casts_session(
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
         let mp_clamped: i32 = std.num.clamp(pack_power(cfg, st.packs_killed).to_i32(), 1i32, 50i32)
         let emp_base: i32 = mp_clamped / 10i32
-        let wc_emp: i32 = (if emp_base > 1i32 { emp_base } else { 1i32 }) + st.util.warcries[wu].extra_empowered
+        let wc_emp: i32 = (if emp_base > 1i32 { emp_base } else { 1i32 }) + st.util.warcries[wu].extra_empowered + spend_rage_on_warcry(mut st, cfg)
         st.util.warcries[wu].next_t = st.t + st.util.warcries[wu].cd_s
         apply_second_wind_life_rec(
             mut st,

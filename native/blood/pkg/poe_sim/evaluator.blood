@@ -5929,6 +5929,9 @@ pub struct StepCtx {
     pub has_ice_bite2: bool = false,
     pub ice_bite_gain: f64 = 0.30,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
+    pub ambush_inc_dmg_pct: f64 = 0.0,
+    pub ambush_dmg_lucky: bool = false,
+    pub ambush_poisons: bool = false,
     pub life_lost_per_use: f64 = 0.0,
     pub es_lost_per_use: f64 = 0.0,
     pub charge_reg_speed_inc: f64 = 0.0,
@@ -6093,6 +6096,8 @@ priv fn eval_step_with_ctx(
     if dyn_st.is_ambush {
         // Driven by expended Darkness from Shroud (2% more per Darkness), never a hardcoded 25%.
         dyn_st.ambush_more = 1.0 + std.f64.max(0.0, st.util.shroud_ambush_more_pct) / 100.0
+        dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + ctx.ambush_inc_dmg_pct
+        dyn_st.all_damage_lucky = ctx.ambush_dmg_lucky
     }
     if ctx.has_jagged_edge && ctx.has_impale_source {
         let je_lv: i32 = std.num.max(4i32, ctx.jagged_edge_gem_lv)
@@ -6250,7 +6255,7 @@ priv fn eval_step_with_ctx(
     out.more_ailment_mag = ctx.more_ailment_mag
     out.ignite_faster_pct = ctx.ignite_faster_pct
     out.ignite_dur_inc_pct = ctx.ignite_dur_inc_pct
-    out.poison_chance = ctx.poison_chance
+    out.poison_chance = if dyn_st.is_ambush && ctx.ambush_poisons { 1.0 } else { ctx.poison_chance }
     out.poison_res_mult = ctx.poison_res_mult
     out.poison_mag_mult = ctx.poison_mag_mult
     out.poison_dur_base = ctx.poison_dur_base
@@ -7829,6 +7834,9 @@ priv fn run_template_timeline_impl(
         has_ice_bite2: sup_meta.has_ice_bite2,
         ice_bite_gain: sup_meta.ice_bite_gain,
         inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
+        ambush_inc_dmg_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_INC_DMG_AMBUSH),
+        ambush_dmg_lucky: ws_stats.stats.get(sebbuild.poe_types.STAT_AMBUSH_DMG_LUCKY) > 0.0,
+        ambush_poisons: !rflags.no_dot && !sup_meta.cannot_poison && ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_ON_AMBUSH) > 0.0,
         life_lost_per_use: use_loss * ws_stats.max_life,
         es_lost_per_use: use_loss * ws_stats.max_es,
         boss_max_hp: std.f64.max(1000.0, boss_hp),
@@ -8183,6 +8191,7 @@ priv fn run_template_timeline_impl(
         counts_as_low_life: ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0,
         strike_splash: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH) > 0.0 && is_strike_skill,
         extra_extract_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE) / 100.0,
+        warcry_rage_per_empower: ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_RAGE_PER_EMPOWER),
         crit_damaging_ailment_mag_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
         culling_strike: tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_CULLING_STRIKE) > 0.0,
         lose_rage_at_max: ws_stats.stats.get(sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX) > 0.0,

@@ -7756,3 +7756,12 @@ test "Flame pickup counts area, not radius, and a straight walk never beats the 
     let (all, extra, cap) = flame_pickup(2.0)
     assert all == 1.0 && extra == 0.0 && cap == 1.0
 }
+
+test "a Warcry with Dreadroar spends all Rage, one more empowered Attack per 15" {
+    let cfg = make_base_cfg(.Boss, 20.0)
+    let st = TimelineState.new(cfg)
+    st.rage = 47.0
+    assert spend_rage_on_warcry(mut st, cfg) == 0i32 && st.rage == 47.0
+    cfg.warcry_rage_per_empower = 15.0
+    assert spend_rage_on_warcry(mut st, cfg) == 3i32 && st.rage == 0.0
+}

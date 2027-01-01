@@ -38,6 +38,8 @@ pub struct DefenceInputs {
     pub less_max_mana_pct: f64,
     pub life_as_extra_es_pct: f64,
     pub mana_as_extra_es_pct: f64,
+    pub mana_as_armour_pct: f64 = 0.0,
+    pub life_regen_per_es: f64 = 0.0,
     pub gear_local_es: f64,
     pub es_flat: f64,
     pub es_pct: f64,
@@ -206,12 +208,13 @@ pub fn compute_defences(
     // Resolve Blood Magic (`max_mana = 0.0`) BEFORE `mana_as_extra_es_pct` so Blood Magic
     // never grants phantom Energy Shield from nonexistent Mana (Priority-1 `tree-1.0.0.json`
     // node 51749 Blood Magic & `uniques_1.0.json` The Everlasting Gaze).
+    let mana_base: f64 = inp.base_mana + inp.mana_flat + beidat_mana_flat + es_conv_base
     let max_mana: f64 = if inp.bm {
         0.0
     } else {
         std.f64.max(
             1.0,
-            (inp.base_mana + inp.mana_flat + beidat_mana_flat + es_conv_base)
+            mana_base
                 * std.f64.max(0.0, 1.0 + (inp.c_imana_pct + inp.mana_pct) / 100.0)
                 * inp.fc_mana_m
                 * std.f64.max(0.0, 1.0 - inp.less_max_mana_pct / 100.0),
@@ -278,7 +281,10 @@ pub fn compute_defences(
     // Iron Reflexes converts base Evasion Rating into base Armour BEFORE global % increased /
     // % more / % less modifiers. % modifiers to Evasion do not apply to converted Armour;
     // % modifiers to Armour do.
-    let all_ar: f64 = inp.gear_local_armour + inp.armour_flat
+    // PoB2 CalcDefence.lua:1453-1460: what Mana gives as Armour comes from base Mana, and
+    // then scales with increased Armour.
+    let mana_ar: f64 = if inp.bm { 0.0 } else { std.f64.max(0.0, mana_base) * inp.mana_as_armour_pct / 100.0 }
+    let all_ar: f64 = inp.gear_local_armour + inp.armour_flat + mana_ar
     let ev_base_raw: f64 = inp.base_evasion + inp.gear_local_evasion + inp.evasion_flat + inp.subterfuge_mask_ev
         + (if inp.armour_to_evasion { std.f64.max(0.0, all_ar) } else { 0.0 })
     let ev_conv_base: f64 = if inp.ir && !inp.cannot_evade {
@@ -376,7 +382,7 @@ pub fn compute_defences(
     let raw_life_regen: f64 = if inp.no_life_regen {
         0.0
     } else {
-        std.f64.max(0.0, (inp.life_regen_flat + max_life * (inp.life_regen_pct_s / 100.0)) * inp.life_regen_eff_mult)
+        std.f64.max(0.0, (inp.life_regen_flat + max_es * inp.life_regen_per_es + max_life * (inp.life_regen_pct_s / 100.0)) * inp.life_regen_eff_mult)
     }
     let life_regen_s: f64 = if inp.life_regen_to_es { 0.0 } else { raw_life_regen }
     let es_regen_s: f64 = if inp.life_regen_to_es && max_es > 0.0 { raw_life_regen } else { 0.0 }
@@ -2123,6 +2129,8 @@ pub fn resolve_ws_stats_full(
         less_max_mana_pct: ts.get(EX_LESS_MAX_MANA_PCT) + gs.get(EX_LESS_MAX_MANA_PCT) + prim_b.get(EX_LESS_MAX_MANA_PCT),
         life_as_extra_es_pct: ts.get(sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT) + gs.get(sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT),
         mana_as_extra_es_pct: ts.get(sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT),
+        mana_as_armour_pct: ts.get(sebbuild.poe_types.STAT_MANA_AS_ARMOUR_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_AS_ARMOUR_PCT),
+        life_regen_per_es: ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PER_ES) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PER_ES),
         gear_local_es: gear_local_es,
         es_flat: ts.get(sebbuild.poe_types.STAT_ES_FLAT) + gs.get(sebbuild.poe_types.STAT_ES_FLAT) + prim_b.get(sebbuild.poe_types.STAT_ES_FLAT) + stone_pairs,
         es_pct: ts.get(sebbuild.poe_types.STAT_ES_PCT) + gs.get(sebbuild.poe_types.STAT_ES_PCT) + prim_b.get(sebbuild.poe_types.STAT_ES_PCT),
@@ -2196,7 +2204,8 @@ pub fn resolve_ws_stats_full(
         extra_less_mana_rec_pct: extra_less_mana_rec,
         tot_mreg_pct: tot_mreg_pct,
         mana_rec_inc: mana_rec_inc,
-        life_regen_flat: ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT),
+        life_regen_flat: ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT) + gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT) + prim_b.get(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT)
+            + (gs.get(sebbuild.poe_types.STAT_LIFE_REGEN_PER_10_INT) + ts.get(sebbuild.poe_types.STAT_LIFE_REGEN_PER_10_INT)) * (tot_int / 10i32).to_f64(),
         life_regen_pct_s: life_regen_pct_s,
         life_regen_eff_mult: life_regen_eff_mult,
         life_regen_to_es: life_regen_to_es,

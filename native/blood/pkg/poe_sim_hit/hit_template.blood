@@ -1663,6 +1663,7 @@ pub fn build_skill_hit_template_with_opts(
     let b_max: [f64; 5] = [0.0; 5]
     if skill.is_attack {
         let life_phys: f64 = std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE) / 100.0
+        let mana_light: f64 = std.f64.max(0.0, ws_stats.max_mana) * sb.get(sebbuild.poe_types.STAT_ATK_LIGHT_MAX_PCT_MANA) / 100.0
         b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + row.flat_min) * ad_scale
         b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + row.flat_max) * ad_scale
         b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN)) * ad_scale
@@ -1670,7 +1671,7 @@ pub fn build_skill_hit_template_with_opts(
         b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN)) * ad_scale
         b_max[DT_COLD] = (ws_stats.weapon_max[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX)) * ad_scale
         b_min[DT_LIGHT] = (ws_stats.weapon_min[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN)) * ad_scale
-        b_max[DT_LIGHT] = (ws_stats.weapon_max[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX)) * ad_scale
+        b_max[DT_LIGHT] = (ws_stats.weapon_max[DT_LIGHT] + sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX) + mana_light) * ad_scale
         b_min[DT_CHAOS] = (ws_stats.weapon_min[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MIN)) * ad_scale
         b_max[DT_CHAOS] = (ws_stats.weapon_max[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MAX)) * ad_scale
     } else {
