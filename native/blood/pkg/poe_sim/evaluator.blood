@@ -7408,6 +7408,20 @@ priv fn run_timeline_cached(
     rep
 }
 
+priv fn sustained(r: sebbuild.poe_sim_timeline.TimelineReport) -> bool {
+    r.life_ok && r.self_drain_ok && r.es_cost_ok && r.ward_cost_ok && r.mana_report.oom_events == 0i32
+}
+
+// Whether the fight goes better with Shroud left unpressed. Packs cleared to a goal are
+// judged by speed, as `LayoutScores` scores them, other fights by damage.
+priv fn holds_shroud(
+    used: sebbuild.poe_sim_timeline.TimelineReport, held: sebbuild.poe_sim_timeline.TimelineReport, by_kills: bool,
+) -> bool {
+    if sustained(used) != sustained(held) { return sustained(held) }
+    if by_kills { return held.packs_killed.to_f64() * used.dur_s > used.packs_killed.to_f64() * held.dur_s }
+    held.total_dps > used.total_dps
+}
+
 priv fn run_template_timeline_impl(
     mut memo: TimelineMemo,
     scenario: sebbuild.poe_sim_timeline.ScenarioKind,
@@ -8267,6 +8281,14 @@ priv fn run_template_timeline_impl(
     }
 
     let trep = run_timeline_cached(tl_cfg, ctx, mut memo)
+    if tl_cfg.init_utilities.has_shroud {
+        // Nobody has to press Shroud. Against a boss, or where the attack's own dash
+        // already reaches the next pack, its use time can cost more than it gives.
+        let held = tl_cfg.clone()
+        held.init_utilities.has_shroud = false
+        let without = run_timeline_cached(held, ctx, mut memo)
+        if holds_shroud(trep, without, tl_cfg.replay.goal() > 0i32 && !tl_cfg.replay.is_wave()) { trep = without }
+    }
     let m_max: f64 = std.f64.max(1.0, sess_cfg.mana_cfg.pool_max)
     let l_max: f64 = std.f64.max(1.0, sess_cfg.life_cfg.pool_max)
     let eff_dur: f64 = std.f64.max(1e-6, trep.dur_s)
