@@ -13145,6 +13145,202 @@ priv fn challenge_mobility_gear(
     evals
 }
 
+@derive(Copy)
+struct FinalChecks {
+    passive_audit_ok: bool = false,
+    support_audit_ok: bool = false,
+    support_2swap_audit_ok: bool = false,
+    discrete_audit_ok: bool = false,
+    discrete_settled: bool = false,
+    improving_passives: i32 = 0i32,
+    improving_supports: i32 = 0i32,
+    improving_discrete: i32 = 0i32,
+    checked_passive_1for1: i32 = 0i32,
+    checked_support_1swap: i32 = 0i32,
+    checked_support_2swap: i32 = 0i32,
+    checked_discrete: i32 = 0i32,
+}
+
+// A full replay can prefer a different finalist after any local challenge.
+// Keep the short score separate and only carry checks across identical states.
+fn challenge_final_loadout(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32, spec: sebbuild.poe_types.BuildSpec,
+    scoring: sebbuild.poe_types.StageSpec, prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: std.time.Timer, deadline_ms: u64, opts: OptimizeOptions, p7_imp_eps: f64,
+    initial_short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+    mut out_st: sebbuild.poe_types.BuildState, mut measured: sebbuild.poe_types.SimResult,
+    mut checks: FinalChecks,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    let stage = scoring.clone()
+    let short_floor = stage.damage_benchmark
+    stage.damage_benchmark = .None
+    let threads = opts.threads
+    let two_swaps = opts.to_optimizer_config().enable_2swap_supports
+    let total_evals = 0u64
+    let out_res = initial_short.clone()
+    let replace = reselect_measured(world, spec, stage, pool, mut out_st, mut measured)
+    if replace { checks = FinalChecks {} }
+    let visited = std.Set.new<str>()
+    for _round in 0i32..16i32 {
+        if opts.fast || remaining_stage_s(t0, deadline_ms) <= 0.5
+            || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
+            || (checks.passive_audit_ok && checks.support_audit_ok && checks.discrete_audit_ok
+                && (!two_swaps || checks.support_2swap_audit_ok)) { break }
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
+        if visited.contains(key) { break }
+        visited.insert(key.clone())
+        if replace {
+            out_res = eval_state(world, spec, stage, out_st)
+            total_evals += 1u64
+        }
+        stage.damage_benchmark = short_floor
+        // A changed state ends the pass. Arbitrate all newly observed
+        // alternatives before spending another sweep on the wrong leader.
+        let changed = false
+        let rv_rem_sweeps = (if !checks.passive_audit_ok { 1i32 } else { 0i32 })
+            + (if !checks.support_audit_ok { 1i32 } else { 0i32 })
+            + (if !checks.discrete_audit_ok { 1i32 } else { 0i32 })
+            + (if two_swaps && !checks.support_2swap_audit_ok { 1i32 } else { 0i32 })
+        // 1. Passive 1-for-1 sweep (bounded share so remaining 3 sweeps are never starved).
+        if !checks.passive_audit_ok {
+            let rv_pw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
+            let dead_flags_rv = build_dead_arch_flags_for_state(world, spec, out_st)
+            let dead_arch_rv = clear_timeless_radius_from_dead_mask(
+                world, bundle, out_st,
+                sebbuild.poe_types.BitSet88.or_with(
+                    sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_rv),
+                    sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
+                ),
+            )
+            let (rv_pw_st, rv_pw_res, rv_pw_done, rv_pw_ev, rv_pw_chk) = run_full_passive_swap_sweep_ex(
+                world, bundle, dead_arch_rv, spec, stage, prev_opt, t0, rv_pw_dl_ms, 1i32, p7_imp_eps, true, threads, out_st, out_res,
+            )
+            total_evals = total_evals + rv_pw_ev
+            checks.checked_passive_1for1 = checks.checked_passive_1for1 + rv_pw_chk
+            let rv_pw_imp = !respec_exceeded_with_csr(prev_opt, stage, rv_pw_st, bundle.csr)
+                && post_canon_strictly_improves(rv_pw_st, rv_pw_res, out_st, out_res, stage, p7_imp_eps)
+                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_pw_st, rv_pw_res)
+            if rv_pw_imp {
+                out_st = rv_pw_st
+                out_res = rv_pw_res
+                checks.improving_passives = 1i32
+            } else if rv_pw_done {
+                checks.improving_passives = 0i32
+            }
+            let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
+                0i32, rv_pw_imp, rv_pw_done,
+                checks.passive_audit_ok, checks.support_audit_ok, checks.discrete_audit_ok, checks.support_2swap_audit_ok, checks.discrete_settled,
+            )
+            checks.passive_audit_ok = np
+            checks.support_audit_ok = ns
+            checks.discrete_audit_ok = nd
+            checks.support_2swap_audit_ok = ns2
+            checks.discrete_settled = nset
+            changed = restart
+            rv_rem_sweeps = rv_rem_sweeps - 1i32
+        }
+        let support_memo = SupportTrialMemo { enabled: two_swaps, compare_axes: !stage.is_campaign() }
+        // 2. Support 1-swap sweep.
+        if !changed && !checks.support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
+            let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
+            let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached(
+                world, spec, stage, t0, rv_sw_dl_ms, 1i32, threads, out_st, out_res, mut support_memo,
+            )
+            total_evals = total_evals + rv_sw_ev
+            replay_support_axes(world, spec, support_memo, threads, mut pool)
+            checks.checked_support_1swap = checks.checked_support_1swap + rv_sw_chk
+            let rv_sw_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_sw_st, rv_sw_res, out_st, out_res, stage, support_cert_epsilon())
+                && !respec_exceeded_with_csr(prev_opt, stage, rv_sw_st, bundle.csr)
+                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_sw_st, rv_sw_res)
+            if rv_sw_imp {
+                out_st = rv_sw_st
+                out_res = rv_sw_res
+                checks.improving_supports = 1i32
+            } else if rv_sw_done {
+                checks.improving_supports = 0i32
+            }
+            let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
+                1i32, rv_sw_imp, rv_sw_done,
+                checks.passive_audit_ok, checks.support_audit_ok, checks.discrete_audit_ok, checks.support_2swap_audit_ok, checks.discrete_settled,
+            )
+            checks.passive_audit_ok = np
+            checks.support_audit_ok = ns
+            checks.discrete_audit_ok = nd
+            checks.support_2swap_audit_ok = ns2
+            checks.discrete_settled = nset
+            changed = restart
+            rv_rem_sweeps = rv_rem_sweeps - 1i32
+        }
+        // 3. Discrete sweep (ascendancy subtrees + primary skills + WS bindings).
+        if !changed && !checks.discrete_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
+            let rv_dp_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
+            let (rv_dp_st, rv_dp_res, rv_dp_done, rv_dp_ev, rv_dp_chk, rv_dp_imp_cnt) = run_discrete_polish_sweep_ex(
+                world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, rv_dp_dl_ms, threads, false, out_st, out_res,
+            )
+            total_evals = total_evals + rv_dp_ev
+            checks.checked_discrete = checks.checked_discrete + rv_dp_chk
+            let rv_dp_imp = rv_dp_imp_cnt > 0i32
+                && !respec_exceeded_with_csr(prev_opt, stage, rv_dp_st, bundle.csr)
+                && post_canon_strictly_improves(rv_dp_st, rv_dp_res, out_st, out_res, stage, p7_imp_eps)
+                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_dp_st, rv_dp_res)
+            if rv_dp_imp {
+                out_st = rv_dp_st
+                out_res = rv_dp_res
+                checks.improving_discrete = 1i32
+            } else if rv_dp_done {
+                checks.improving_discrete = 0i32
+            }
+            let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
+                2i32, rv_dp_imp, rv_dp_done,
+                checks.passive_audit_ok, checks.support_audit_ok, checks.discrete_audit_ok, checks.support_2swap_audit_ok, checks.discrete_settled,
+            )
+            checks.passive_audit_ok = np
+            checks.support_audit_ok = ns
+            checks.discrete_audit_ok = nd
+            checks.support_2swap_audit_ok = ns2
+            checks.discrete_settled = nset
+            changed = restart
+            rv_rem_sweeps = rv_rem_sweeps - 1i32
+        }
+        // 4. Support 2-swap sweep.
+        if !changed && !checks.support_2swap_audit_ok && two_swaps && remaining_stage_s(t0, deadline_ms) > 0.5 {
+            let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex_cached(
+                world, spec, stage, t0, deadline_ms, false, threads, out_st, out_res, mut support_memo,
+            )
+            total_evals = total_evals + rv_s2_ev
+            checks.checked_support_2swap = checks.checked_support_2swap + rv_s2_chk
+            let rv_s2_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_s2_st, rv_s2_res, out_st, out_res, stage, support_cert_epsilon())
+                && !respec_exceeded_with_csr(prev_opt, stage, rv_s2_st, bundle.csr)
+                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_s2_st, rv_s2_res)
+            if rv_s2_imp {
+                out_st = rv_s2_st
+                out_res = rv_s2_res
+            }
+            let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
+                3i32, rv_s2_imp, rv_s2_done,
+                checks.passive_audit_ok, checks.support_audit_ok, checks.discrete_audit_ok, checks.support_2swap_audit_ok, checks.discrete_settled,
+            )
+            checks.passive_audit_ok = np
+            checks.support_audit_ok = ns
+            checks.discrete_audit_ok = nd
+            checks.support_2swap_audit_ok = ns2
+            checks.discrete_settled = nset
+            changed = restart
+        }
+        stage.damage_benchmark = .None
+        if changed {
+            measured = measure_or_reuse(world, spec, out_st, out_res, mut pool)
+        }
+        replace = reselect_measured(world, spec, stage, pool, mut out_st, mut measured)
+        if !changed && !replace { break }
+        if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == key { break }
+        checks = FinalChecks {}
+    }
+    total_evals
+}
+
 priv fn optimize_stage_from_seed(
     world: sebbuild.poe_sim.WorldContext,
     asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
@@ -14765,188 +14961,15 @@ priv fn optimize_stage_from_seed(
             let _ = measure_or_reuse(world, spec, trial, r, mut pool)
         }
     }
-    if reselect_measured(world, spec, stage, pool, mut out_st, mut out_res) {
-        passive_audit_ok = false
-        support_audit_ok = false
-        discrete_audit_ok = false
-        support_2swap_audit_ok = false
-        checked_passive_1for1 = 0i32
-        checked_support_1swap = 0i32
-        checked_support_2swap = 0i32
-        checked_discrete = 0i32
-        discrete_settled = false
-        short = eval_state(world, spec, stage, out_st)
-        total_evals += 1u64
-    }
-    // Re-certify the exact repaired bar within the original time budget.
-    // All sweeps compare short probes. Only measured scores reach results.
-    let replay_state = out_st.clone()
-    let replay_score = out_res.clone()
+    let checks = if post_p7_mutated || zm_post_chg || post_changed { FinalChecks {} } else { FinalChecks {
+        passive_audit_ok, support_audit_ok, support_2swap_audit_ok, discrete_audit_ok, discrete_settled,
+        improving_passives, improving_supports, improving_discrete,
+        checked_passive_1for1, checked_support_1swap, checked_support_2swap, checked_discrete,
+    } }
     stage.damage_benchmark = short_floor
-    out_res = short
-    // A prior bounded sweep may have expired even when post-processing
-    // left the loadout unchanged. Use remaining time for missing checks.
-    if !passive_audit_ok || !support_audit_ok || !discrete_audit_ok
-        || (cfg.enable_2swap_supports && !support_2swap_audit_ok) {
-        for _rv_round in 0i32..16i32 {
-            if cfg.is_fast || remaining_stage_s(t0, deadline_ms) <= 0.5 {
-                break
-            }
-            if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
-                break
-            }
-            let rv_rem_sweeps = (if !passive_audit_ok { 1i32 } else { 0i32 })
-                + (if !support_audit_ok { 1i32 } else { 0i32 })
-                + (if !discrete_audit_ok { 1i32 } else { 0i32 })
-                + (if cfg.enable_2swap_supports && !support_2swap_audit_ok { 1i32 } else { 0i32 })
-            // 1. Passive 1-for-1 sweep (bounded share so remaining 3 sweeps are never starved).
-            if !passive_audit_ok {
-                let rv_pw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
-                let dead_flags_rv = build_dead_arch_flags_for_state(world, spec, out_st)
-                let dead_arch_rv = clear_timeless_radius_from_dead_mask(
-                    world, bundle, out_st,
-                    sebbuild.poe_types.BitSet88.or_with(
-                        sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, dead_flags_rv),
-                        sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
-                    ),
-                )
-                let (rv_pw_st, rv_pw_res, rv_pw_done, rv_pw_ev, rv_pw_chk) = run_full_passive_swap_sweep_ex(
-                    world, bundle, dead_arch_rv, spec, stage, prev_opt, t0, rv_pw_dl_ms, 1i32, p7_imp_eps, true, opts.threads, out_st, out_res,
-                )
-                total_evals = total_evals + rv_pw_ev
-                checked_passive_1for1 = checked_passive_1for1 + rv_pw_chk
-                let rv_pw_imp = !respec_exceeded_with_csr(prev_opt, stage, rv_pw_st, bundle.csr)
-                    && post_canon_strictly_improves(rv_pw_st, rv_pw_res, out_st, out_res, stage, p7_imp_eps)
-                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_pw_st, rv_pw_res)
-                if rv_pw_imp {
-                    out_st = rv_pw_st
-                    out_res = rv_pw_res
-                    improving_passives = 1i32
-                } else if rv_pw_done {
-                    improving_passives = 0i32
-                }
-                let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
-                    0i32, rv_pw_imp, rv_pw_done,
-                    passive_audit_ok, support_audit_ok, discrete_audit_ok, support_2swap_audit_ok, discrete_settled,
-                )
-                passive_audit_ok = np
-                support_audit_ok = ns
-                discrete_audit_ok = nd
-                support_2swap_audit_ok = ns2
-                discrete_settled = nset
-                if restart { continue }
-                rv_rem_sweeps = rv_rem_sweeps - 1i32
-            }
-            let support_memo = SupportTrialMemo { enabled: cfg.enable_2swap_supports, compare_axes: !stage.is_campaign() }
-            // 2. Support 1-swap sweep.
-            if !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
-                let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
-                let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached(
-                    world, spec, stage, t0, rv_sw_dl_ms, 1i32, opts.threads, out_st, out_res, mut support_memo,
-                )
-                total_evals = total_evals + rv_sw_ev
-                replay_support_axes(world, spec, support_memo, opts.threads, mut pool)
-                checked_support_1swap = checked_support_1swap + rv_sw_chk
-                let rv_sw_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_sw_st, rv_sw_res, out_st, out_res, stage, support_cert_epsilon())
-                    && !respec_exceeded_with_csr(prev_opt, stage, rv_sw_st, bundle.csr)
-                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_sw_st, rv_sw_res)
-                if rv_sw_imp {
-                    out_st = rv_sw_st
-                    out_res = rv_sw_res
-                    improving_supports = 1i32
-                } else if rv_sw_done {
-                    improving_supports = 0i32
-                }
-                let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
-                    1i32, rv_sw_imp, rv_sw_done,
-                    passive_audit_ok, support_audit_ok, discrete_audit_ok, support_2swap_audit_ok, discrete_settled,
-                )
-                passive_audit_ok = np
-                support_audit_ok = ns
-                discrete_audit_ok = nd
-                support_2swap_audit_ok = ns2
-                discrete_settled = nset
-                if restart { continue }
-                rv_rem_sweeps = rv_rem_sweeps - 1i32
-            }
-            // 3. Discrete sweep (ascendancy subtrees + primary skills + WS bindings).
-            if !discrete_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
-                let rv_dp_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
-                let (rv_dp_st, rv_dp_res, rv_dp_done, rv_dp_ev, rv_dp_chk, rv_dp_imp_cnt) = run_discrete_polish_sweep_ex(
-                    world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, rv_dp_dl_ms, opts.threads, cfg.is_fast, out_st, out_res,
-                )
-                total_evals = total_evals + rv_dp_ev
-                checked_discrete = checked_discrete + rv_dp_chk
-                let rv_dp_imp = rv_dp_imp_cnt > 0i32
-                    && !respec_exceeded_with_csr(prev_opt, stage, rv_dp_st, bundle.csr)
-                    && post_canon_strictly_improves(rv_dp_st, rv_dp_res, out_st, out_res, stage, p7_imp_eps)
-                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_dp_st, rv_dp_res)
-                if rv_dp_imp {
-                    out_st = rv_dp_st
-                    out_res = rv_dp_res
-                    improving_discrete = 1i32
-                } else if rv_dp_done {
-                    improving_discrete = 0i32
-                }
-                let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
-                    2i32, rv_dp_imp, rv_dp_done,
-                    passive_audit_ok, support_audit_ok, discrete_audit_ok, support_2swap_audit_ok, discrete_settled,
-                )
-                passive_audit_ok = np
-                support_audit_ok = ns
-                discrete_audit_ok = nd
-                support_2swap_audit_ok = ns2
-                discrete_settled = nset
-                if restart { continue }
-                rv_rem_sweeps = rv_rem_sweeps - 1i32
-            }
-            // 4. Support 2-swap sweep.
-            if !support_2swap_audit_ok && cfg.enable_2swap_supports && remaining_stage_s(t0, deadline_ms) > 0.5 {
-                let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex_cached(
-                    world, spec, stage, t0, deadline_ms, cfg.is_fast, opts.threads, out_st, out_res, mut support_memo,
-                )
-                total_evals = total_evals + rv_s2_ev
-                checked_support_2swap = checked_support_2swap + rv_s2_chk
-                let rv_s2_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_s2_st, rv_s2_res, out_st, out_res, stage, support_cert_epsilon())
-                    && !respec_exceeded_with_csr(prev_opt, stage, rv_s2_st, bundle.csr)
-                    && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_s2_st, rv_s2_res)
-                if rv_s2_imp {
-                    out_st = rv_s2_st
-                    out_res = rv_s2_res
-                }
-                let (np, ns, nd, ns2, nset, restart) = apply_post_repair_sweep_outcome(
-                    3i32, rv_s2_imp, rv_s2_done,
-                    passive_audit_ok, support_audit_ok, discrete_audit_ok, support_2swap_audit_ok, discrete_settled,
-                )
-                passive_audit_ok = np
-                support_audit_ok = ns
-                discrete_audit_ok = nd
-                support_2swap_audit_ok = ns2
-                discrete_settled = nset
-                if restart { continue }
-                if !rv_s2_done { break }
-            }
-            if passive_audit_ok && support_audit_ok && discrete_audit_ok && (!cfg.enable_2swap_supports || support_2swap_audit_ok) {
-                break
-            }
-        }
-    }
-
+    total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
+        spec, stage, prev_opt, t0, deadline_ms, opts, p7_imp_eps, short, mut pool, mut out_st, mut out_res, mut checks)
     stage.damage_benchmark = .None
-    if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == sebbuild.poe_opt_io.serialize_build_state_json(replay_state) {
-        out_res = replay_score
-    } else {
-        out_res = measure_or_reuse(world, spec, out_st, out_res, mut pool)
-    }
-    if reselect_measured(world, spec, stage, pool, mut out_st, mut out_res) {
-        invalidate_all_p7_cert_flags(mut passive_audit_ok, mut support_audit_ok, mut support_2swap_audit_ok,
-            mut discrete_audit_ok, mut discrete_settled)
-        checked_passive_1for1 = 0i32
-        checked_support_1swap = 0i32
-        checked_support_2swap = 0i32
-        checked_discrete = 0i32
-        warnings.push("Measured comparison changed the final loadout after certification")
-    }
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         out_res.legal = false
         out_res.legality_errors.push("Stage respec limit exceeded after final repair")
@@ -14974,10 +14997,10 @@ priv fn optimize_stage_from_seed(
         && stage_budget_ok(world.economy, out_st, stage)
         && !respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
         && compute_is_provably_local_optimum(
-            passive_audit_ok && improving_passives == 0i32,
-            support_audit_ok && improving_supports == 0i32,
-            discrete_audit_ok && improving_discrete == 0i32,
-            support_2swap_audit_ok,
+            checks.passive_audit_ok && checks.improving_passives == 0i32,
+            checks.support_audit_ok && checks.improving_supports == 0i32,
+            checks.discrete_audit_ok && checks.improving_discrete == 0i32,
+            checks.support_2swap_audit_ok,
             cfg.is_fast,
         )
     let sr = sebbuild.poe_types.UnifiedStageResult {
@@ -14989,16 +15012,16 @@ priv fn optimize_stage_from_seed(
         sim: out_res,
         elapsed_s: elapsed_s,
         respec_from_prev: respec_from_prev,
-        passive_audit_complete: passive_audit_ok,
-        support_audit_complete: support_audit_ok,
+        passive_audit_complete: checks.passive_audit_ok,
+        support_audit_complete: checks.support_audit_ok,
         pob_ehp_ws1: 0.0,
         pob_ehp_ws2: 0.0,
-        checked_passive_1for1: checked_passive_1for1,
-        checked_support_1swap: checked_support_1swap,
-        checked_support_2swap: checked_support_2swap,
-        checked_discrete: checked_discrete,
-        discrete_audit_complete: discrete_audit_ok,
-        support_2swap_audit_complete: support_2swap_audit_ok,
+        checked_passive_1for1: checks.checked_passive_1for1,
+        checked_support_1swap: checks.checked_support_1swap,
+        checked_support_2swap: checks.checked_support_2swap,
+        checked_discrete: checks.checked_discrete,
+        discrete_audit_complete: checks.discrete_audit_ok,
+        support_2swap_audit_complete: checks.support_2swap_audit_ok,
         is_provably_local_optimum: is_provably_local_opt,
         selected_armour_archetype: final_arch.clone(),
         ws_point_cap: final_ws_cap,
