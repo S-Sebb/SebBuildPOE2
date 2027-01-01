@@ -690,6 +690,16 @@ pub fn augment_legal_for_item(
     if it.rarity == .Unique && str_contains(sebbuild.poe_types.norm_key(it.name), "darkness enthroned") {
         return aug_slot_matches_item(ad.slot_type, "Body Armours", .Body)
     }
+    // bases_1.0.json:463,2531,43968 use the common Shields class.
+    // augments_1.0.json:1191,10040 split its effects by spawn tag.
+    if ad.slot_type == "targe" || ad.slot_type == "crest shield" || ad.slot_type == "tower shield" {
+        let .Some(bid) = item_db.find_base(it.base_name) else { return false }
+        if item_db.bases[bid.to_u64()].item_class == "Shields" {
+            if bid.to_u64() >= item_db.base_spawn_tags.len() { return false }
+            let tag = if ad.slot_type == "targe" { "targe" } else if ad.slot_type == "crest shield" { "crest" } else { "str_shield" }
+            return item_db.base_spawn_tags[bid.to_u64()].contains(tag)
+        }
+    }
     let ic = match item_db.find_base(it.base_name) {
         .Some(bid) => item_db.bases[bid.to_u64()].item_class,
         .None => sebbuild.poe_economy.item_class_from_slot(it.slot),

@@ -74,3 +74,46 @@ test "gear frontier preserves priced rare weapons for both sword classes before 
         }
     }
 }
+
+test "gear frontier prices exact armour and shield effects and respects socket restrictions" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        let weapons = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
+        st.items = [weapons[0u64].clone()]
+        let shields = stage_rare_alternatives(world, spec, stage, st, .Offhand1, false)
+        let found = false
+        for shield in shields.view_of() {
+            if shield.base_name != "Soaring Targe" { continue }
+            let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
+            priced_socket_alternatives(world, stage, st, shield, mut choices)
+            let armour = false
+            let specific = false
+            for it in choices.view_of() {
+                assert it.augment_ids.len() == 1u64
+                let ad = world.items.augments[it.augment_ids[0u64].to_u64()]
+                let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, it.augments[0u64])
+                assert price.source == .Live && price.div > 0.0
+                assert ad.slot_type == "armour" || ad.slot_type == "targe"
+                if ad.name == "Greater Storm Rune" {
+                    let sid = sebbuild.poe_types.STAT_LIGHT_RES
+                    assert sebbuild.poe_opt_repairs.item_global_stat(it, sid) == sebbuild.poe_opt_repairs.item_global_stat(shield, sid) + 18.0
+                    armour = true
+                }
+                if ad.name == "Ox Idol" && ad.slot_type == "targe" { specific = true }
+            }
+            assert armour && specific
+            let blocked = Vec.new<sebbuild.poe_types.LiteralItem>()
+            priced_socket_alternatives(world, spec.stages[0u64], st, shield, mut blocked)
+            let locked = shield.clone()
+            locked.corrupted = true
+            priced_socket_alternatives(world, stage, st, locked, mut blocked)
+            assert blocked.is_empty()
+            found = true
+            break
+        }
+        assert found
+    }
+}

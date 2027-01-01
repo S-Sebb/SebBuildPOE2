@@ -2106,10 +2106,17 @@ fn run_gear_and_unique_phase(
                 }
             }
         }
-        for raw in entries.view_of() {
+        // Presets overwrite rare sockets. Keep the explicit alternatives
+        // separate and send them through the same budget and legality checks.
+        let preset_count = entries.len()
+        if expand && sebbuild.poe_opt_repairs.get_item_clone(anchor.items.view_of(), sl) is .Some(base) {
+            priced_socket_alternatives(world, stage, anchor, base, mut entries)
+        }
+        for idx in 0u64..entries.len() {
+            let raw = entries[idx]
             let probe = Vec.new<sebbuild.poe_types.LiteralItem>()
             probe.push(raw.clone())
-            if stage.stage_num >= 2i32 && (raw.rarity == .Rare || raw.socket_count > 0i32 || sl == .Boots) {
+            if idx < preset_count && stage.stage_num >= 2i32 && (raw.rarity == .Rare || raw.socket_count > 0i32 || sl == .Boots) {
                 let rune_cfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
                     archetype: archetype.clone(),
                     rune_profile: if sl == .Weapon1 && raw.rarity == .Rare { "crit_focus" } else { "balanced" },
@@ -2129,7 +2136,7 @@ fn run_gear_and_unique_phase(
                     probe[0] = fixed
                 }
             }
-            if sl == .Weapon1 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
+            if idx < preset_count && sl == .Weapon1 && !cfg.is_fast && (stage.tier == .Late || stage.tier == .Chase) {
                 if gear_rune_variant(world.items, stage, anchor, probe[0], "Farrul's Rune of the Hunt (Weapon)", 0u64) is .Some(alt) {
                     probe.push(alt)
                 }

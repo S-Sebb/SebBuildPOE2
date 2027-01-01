@@ -1,0 +1,43 @@
+namespace sebbuild.poe_optimizer
+
+// Probe each priced, modeled slot row once per distinct socket it can
+// displace. Identical sockets (e.g. six copies of one core) are equivalent.
+// The full slot pass handles pricing, simulations and incumbent retention.
+priv fn priced_socket_alternatives(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, it: sebbuild.poe_types.LiteralItem,
+    mut out: Vec<sebbuild.poe_types.LiteralItem>,
+) {
+    if stage.stage_num < 2i32 || !sebbuild.poe_gear_synth.item_is_modifiable(it) { return }
+    let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, false)
+    if cap <= 0i32 || it.augments.len().to_i32() > cap { return }
+    let sockets = Vec.new<u64>()
+    let seen = Vec.new<str>()
+    for i in 0u64..it.augments.len() {
+        if seen.contains(it.augments[i]) { continue }
+        seen.push(it.augments[i].clone())
+        sockets.push(i)
+    }
+    if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
+    for ad in world.items.augments.view_of() {
+        if ad.unparsed_count != 0i32 || (ad.global_effects.is_empty() && ad.local_effects.is_empty()) { continue }
+        if !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, ad.id, it, stage.char_lv) { continue }
+        let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, ad.name)
+        if price.source != .Live || price.div <= 0.0 { continue }
+        // Bare names may resolve to the weapon effect of an armour rune.
+        let key = "${ad.name} (${ad.slot_type})"
+        for i in sockets.view_of() {
+            if i < it.augments.len() {
+                let (base, _) = parse_augment_name_and_slot_opt(it.augments[i])
+                if base == sebbuild.poe_types.norm_key(ad.name) { continue }
+            }
+            if sebbuild.poe_opt_repairs.aug_conflicts_limit(world.items, st.items.view_of(), ad.id, it.slot, i.to_i32()) { continue }
+            let trial = it.clone()
+            if i == trial.augments.len() { trial.augments.push(key.clone()) }
+            else { trial.augments[i] = key.clone() }
+            trial.augment_ids = []
+            let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+            if i < fin.augment_ids.len() && fin.augment_ids[i] == ad.id { out.push(fin) }
+        }
+    }
+}
