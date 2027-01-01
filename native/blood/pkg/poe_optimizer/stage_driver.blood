@@ -10007,7 +10007,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
                     let status = support_trial_status(stage, cur_st, cur_res, cand, r)
                     remember_support_score(mut memo, sk_i, cand.skills[sk_i].support_ids.view_of(), status)
                     if status.is_ok() && is_strictly_better_for_stage(cand, r, best_u_st, best_u_res, stage, support_cert_epsilon())
-                        && (!verify_links || measured_challenge(world, spec, stage, mut finalists, in_st, in_res, cand, r)) {
+                        && (!verify_links || verify_final_move(world, spec, stage, mut finalists, in_st, in_res, cand, r)) {
                         best_u_st = cand.clone()
                         best_u_res = r.clone()
                         improved_u = true
@@ -10098,7 +10098,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             { ids =>
                 if !verify_links { return true }
                 let .Some(trial) = support_trial_state(world, stage, cur_st, sk_i, host_id, ids, pricing) else { return false }
-                measured_challenge(world, spec, stage, mut finalists, in_st, in_res, trial, eval_state(world, spec, stage, trial))
+                verify_final_move(world, spec, stage, mut finalists, in_st, in_res, trial, eval_state(world, spec, stage, trial))
             },
         )
         evals = evals + batch_evals
@@ -10874,6 +10874,30 @@ fn run_discrete_polish_sweep_ex(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32, i32) needs { std.sys.Clock, std.tasks.Tasks } {
+    run_discrete_polish_sweep_verified(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
+        spec, stage, prev_opt, t0, deadline_ms, threads, is_fast, in_st, in_res, { _trial, _score => true })
+}
+
+// Final certification must continue through the discrete neighborhood
+// after the first short-window leader fails sustained combat.
+priv fn run_discrete_polish_sweep_verified(
+    world: sebbuild.poe_sim.WorldContext,
+    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88,
+    ci_idx: i32,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: std.time.Timer,
+    deadline_ms: u64,
+    threads: u64,
+    is_fast: bool,
+    in_st: sebbuild.poe_types.BuildState,
+    in_res: sebbuild.poe_types.SimResult,
+    accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) -> bool,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -10978,7 +11002,8 @@ fn run_discrete_polish_sweep_ex(
                 }
             }
             checked = checked + 1i32
-            if discrete_keep_gates(stage, cur_st, cur_res, cand_p, r) && is_strictly_better_for_stage(cand_p, r, best_st, best_res, stage, dp_imp_eps) {
+            if discrete_keep_gates(stage, cur_st, cur_res, cand_p, r) && is_strictly_better_for_stage(cand_p, r, best_st, best_res, stage, dp_imp_eps)
+                && accept(cand_p, r) {
                 best_st = cand_p
                 best_res = r
                 improved = true
@@ -11122,7 +11147,8 @@ fn run_discrete_polish_sweep_ex(
             evals = evals + 1u64
             checked = checked + 1i32
             sk_probes = sk_probes + 1i32
-            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, dp_imp_eps) {
+            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, dp_imp_eps)
+                && accept(cand, r) {
                 best_st = cand
                 best_res = r
                 improved = true
@@ -11184,7 +11210,8 @@ fn run_discrete_polish_sweep_ex(
             let r = eval_state(world, spec, stage, cand)
             evals = evals + 1u64
             checked = checked + 1i32
-            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, dp_imp_eps) {
+            if discrete_keep_gates(stage, cur_st, cur_res, cand, r) && is_strictly_better_for_stage(cand, r, best_st, best_res, stage, dp_imp_eps)
+                && accept(cand, r) {
                 best_st = cand
                 best_res = r
                 improved = true
@@ -11215,7 +11242,8 @@ fn run_discrete_polish_sweep_ex(
             evals += 1u64
             checked += 1i32
             if discrete_keep_gates(stage, cur_st, cur_res, trial, r)
-                && is_strictly_better_for_stage(trial, r, best_st, best_res, stage, dp_imp_eps) {
+                && is_strictly_better_for_stage(trial, r, best_st, best_res, stage, dp_imp_eps)
+                && accept(trial, r) {
                 best_st = trial
                 best_res = r
                 improved = true
@@ -11232,7 +11260,8 @@ fn run_discrete_polish_sweep_ex(
             evals += 1u64
             checked += 1i32
             if discrete_keep_gates(stage, cur_st, cur_res, trial, r)
-                && is_strictly_better_for_stage(trial, r, best_st, best_res, stage, dp_imp_eps) {
+                && is_strictly_better_for_stage(trial, r, best_st, best_res, stage, dp_imp_eps)
+                && accept(trial, r) {
                 best_st = trial
                 best_res = r
                 improved = true
@@ -13216,6 +13245,22 @@ priv fn challenge_mobility_gear(
     evals
 }
 
+// Pairwise progress is necessary but a mapping challenger may still lose
+// on measured pack duration and comfort. Reject that move within the sweep
+// so reselecting its original host cannot strand the remaining checks.
+priv fn verify_final_move(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    current: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
+    trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
+) -> bool {
+    if !measured_challenge(world, spec, stage, mut pool, current, base, trial, short) { return false }
+    if !pool.compare_mapping { return true }
+    let candidate = trial.clone()
+    let score = measure_or_reuse(world, spec, trial, short, mut pool)
+    !reselect_measured(world, spec, pool.scoring_stage, pool, mut candidate, mut score)
+}
+
 @derive(Copy)
 struct FinalChecks {
     passive_audit_ok: bool = false,
@@ -13299,13 +13344,13 @@ fn challenge_final_loadout(
             )
             let (rv_pw_st, rv_pw_res, rv_pw_done, rv_pw_ev, rv_pw_chk) = run_full_passive_swap_sweep_ex_verified(
                 world, bundle, dead_arch_rv, spec, stage, prev_opt, t0, rv_pw_dl_ms, 1i32, p7_imp_eps, true, threads, out_st, out_res,
-                { trial, score => measured_challenge(world, spec, stage, mut pool, out_st, out_res, trial, score) },
+                { trial, score => verify_final_move(world, spec, stage, mut pool, out_st, out_res, trial, score) },
             )
             total_evals = total_evals + rv_pw_ev
             checks.checked_passive_1for1 = checks.checked_passive_1for1 + rv_pw_chk
             let rv_pw_imp = !respec_exceeded_with_csr(prev_opt, stage, rv_pw_st, bundle.csr)
                 && post_canon_strictly_improves(rv_pw_st, rv_pw_res, out_st, out_res, stage, p7_imp_eps)
-                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_pw_st, rv_pw_res)
+                && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_pw_st, rv_pw_res)
             if rv_pw_imp {
                 out_st = rv_pw_st
                 out_res = rv_pw_res
@@ -13331,14 +13376,14 @@ fn challenge_final_loadout(
             let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
             let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached_verified(
                 world, spec, stage, t0, rv_sw_dl_ms, 1i32, threads, out_st, out_res, mut support_memo,
-                { trial, score => measured_challenge(world, spec, stage, mut pool, out_st, out_res, trial, score) },
+                { trial, score => verify_final_move(world, spec, stage, mut pool, out_st, out_res, trial, score) },
             )
             total_evals = total_evals + rv_sw_ev
             replay_support_axes(world, spec, support_memo, threads, mut pool)
             checks.checked_support_1swap = checks.checked_support_1swap + rv_sw_chk
             let rv_sw_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_sw_st, rv_sw_res, out_st, out_res, stage, support_cert_epsilon())
                 && !respec_exceeded_with_csr(prev_opt, stage, rv_sw_st, bundle.csr)
-                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_sw_st, rv_sw_res)
+                && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_sw_st, rv_sw_res)
             if rv_sw_imp {
                 out_st = rv_sw_st
                 out_res = rv_sw_res
@@ -13361,15 +13406,17 @@ fn challenge_final_loadout(
         // 3. Discrete sweep (ascendancy subtrees + primary skills + WS bindings).
         if !changed && !checks.discrete_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
             let rv_dp_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
-            let (rv_dp_st, rv_dp_res, rv_dp_done, rv_dp_ev, rv_dp_chk, rv_dp_imp_cnt) = run_discrete_polish_sweep_ex(
+            let (rv_dp_st, rv_dp_res, rv_dp_done, rv_dp_ev, rv_dp_chk, rv_dp_imp_cnt) = run_discrete_polish_sweep_verified(
                 world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, rv_dp_dl_ms, threads, false, out_st, out_res,
+                { trial, score => !respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr)
+                    && verify_final_move(world, spec, stage, mut pool, out_st, out_res, trial, score) },
             )
             total_evals = total_evals + rv_dp_ev
             checks.checked_discrete = checks.checked_discrete + rv_dp_chk
             let rv_dp_imp = rv_dp_imp_cnt > 0i32
                 && !respec_exceeded_with_csr(prev_opt, stage, rv_dp_st, bundle.csr)
                 && post_canon_strictly_improves(rv_dp_st, rv_dp_res, out_st, out_res, stage, p7_imp_eps)
-                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_dp_st, rv_dp_res)
+                && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_dp_st, rv_dp_res)
             if rv_dp_imp {
                 out_st = rv_dp_st
                 out_res = rv_dp_res
@@ -13399,7 +13446,7 @@ fn challenge_final_loadout(
             checks.checked_support_2swap = checks.checked_support_2swap + rv_s2_chk
             let rv_s2_imp = post_canon_improves_or_tie_breaks_supports(world.gems, rv_s2_st, rv_s2_res, out_st, out_res, stage, support_cert_epsilon())
                 && !respec_exceeded_with_csr(prev_opt, stage, rv_s2_st, bundle.csr)
-                && measured_challenge(world, spec, stage, mut pool, out_st, out_res, rv_s2_st, rv_s2_res)
+                && verify_final_move(world, spec, stage, mut pool, out_st, out_res, rv_s2_st, rv_s2_res)
             if rv_s2_imp {
                 out_st = rv_s2_st
                 out_res = rv_s2_res

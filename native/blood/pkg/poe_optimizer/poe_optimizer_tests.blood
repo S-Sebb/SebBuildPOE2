@@ -61,6 +61,16 @@ test "discrete audit refuses to certify a primary gem below an affordable level"
         )
         assert !done && imp > 0i32 && score.legal && score.objective > r.objective
         assert stage_budget_ok(world.economy, next, stage)
+
+        // With all provisional improvements rejected by the final comparator,
+        // the same neighborhood must be exhausted on the original loadout.
+        let rejected = 0i32
+        let (kept, _, exhausted, _, checked, wins) = run_discrete_polish_sweep_verified(
+            world, asc, bundle, kw, ci, ci_idx, spec, stage, .None, std.time.Timer.start(), 15000u64,
+            4u64, false, st, r, { _trial, _score => rejected += 1i32; false },
+        )
+        assert exhausted && checked > 0i32 && rejected > 0i32 && wins == 0i32
+        assert sebbuild.poe_opt_io.serialize_build_state_json(kept) == sebbuild.poe_opt_io.serialize_build_state_json(st)
     }
 }
 
