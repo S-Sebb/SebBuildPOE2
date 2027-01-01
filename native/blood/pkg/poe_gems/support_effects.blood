@@ -91,6 +91,7 @@ pub struct SupportMechParams {
     pub freeze_duration_inc: f64 = 0.0,
     pub shock_duration_inc: f64 = 0.0,
     pub poison_duration_mult: f64 = 1.0,
+    pub extra_impale_extract: i32 = 0i32,
     pub extra_poison_stacks: i32 = 0i32,
     pub wither_per_threshold: f64 = 0.0,
     pub life_bounty: f64 = 1.0,
@@ -1129,6 +1130,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if key == "support_mana_flask_charges_gained_+%_final_from_killing_blow" && name == "Mana Bounty" {
             mech.mana_bounty = mul_pct(1.0, val)
+            has_sim_typed = true
+        } else if key == "extract_up_to_X_additional_impale_stacks_on_hit" {
+            // Excision, supports_1.0.1.json:15966-15992. This does not inflict Impale.
+            mech.extra_impale_extract = val.to_i32()
             has_sim_typed = true
         } else if key == "number_of_additional_poison_stacks" {
             mech.extra_poison_stacks = val.to_i32()

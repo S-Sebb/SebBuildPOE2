@@ -2024,6 +2024,7 @@ priv fn find_primary_skill(state: sebbuild.poe_types.BuildState, want_role: str,
 priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: str) {
     match name {
         // supports_1.0.1.json:11120-11278,34753-34820 (1.0.0 history).
+        "impale" => { uses.impales_on_hit = true },
         "culmination i" => { uses.culmination_pct = 3u8 },
         "culmination ii" => { uses.culmination_pct = 4u8 },
         "ailith's chimes" => { uses.ailith = true },
@@ -2566,6 +2567,10 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.life_bounty = meta.life_bounty * mp.life_bounty
                     meta.mana_bounty = meta.mana_bounty * mp.mana_bounty
                     meta.wither_per_threshold = meta.wither_per_threshold + mp.wither_per_threshold
+                    meta.use_supports.extra_extract += mp.extra_impale_extract
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_CANNOT_EXTRACT_IMPALE) {
+                        meta.use_supports.cannot_extract = true
+                    }
                     meta.extra_poison_stacks = meta.extra_poison_stacks + mp.extra_poison_stacks
                     if mp.more_shock_chance_mult > 0.0 {
                         meta.more_shock_chance_mult = meta.more_shock_chance_mult * mp.more_shock_chance_mult
@@ -4324,6 +4329,9 @@ pub struct TimelineRunFlags {
     pub engage_dual_wield: bool = false,
     pub engage_eff_gem_lv: i32 = 1i32,
     pub engage_mana_cost: f64 = 0.0,
+    pub engage_impale: f64 = 0.0,
+    pub rd_impale: f64 = 0.0,
+    pub skewer_impale: f64 = 0.0,
     pub engage_own_avg_hit: f64 = 0.0,
     pub engage_own_atk_time_s: f64 = 0.0,
     pub engage_own_stun_buildup: f64 = 0.0,
@@ -4846,7 +4854,7 @@ priv fn scan_timeline_run_flags_for_ws(
             fold_use_support(mut use_supports, supk)
             if supk.contains("volatility") { rf.has_volatility = true }
             if supk == "blade eruption" { rf.has_buried_blade_source = true }
-            if supk == "impale" || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii" || supk == "excision" {
+            if supk == "impale" || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii" {
                 rf.has_impale_source = true
             }
             if supk == "dialla's desire" { sup_has_diallas = true }
@@ -5666,6 +5674,7 @@ pub struct StepCtx {
     pub poison_max_stacks: i32,
     pub bleed_faster_mult: f64,
     pub wither_on_hit_chance: f64,
+    pub impale_magnitude: f64 = 1.0,
     pub wither_per_threshold: f64 = 0.0,
     pub life_bounty: f64 = 1.0,
     pub mana_bounty: f64 = 1.0,
@@ -5870,7 +5879,13 @@ priv fn eval_step_with_ctx(
     let enraged = uses.can_spend_rage(st.rage)
     let accelerated = uses.frenzy_more_speed > 0.0 && st.frenzy > 0i32
     let combo = if uses.culmination_pct > 0u8 { st.culmination[ctx.combo_slot].available(t) } else { 0i32 }
-    let hit_res = if enraged || accelerated || combo > 0i32 || uses.rising_tempest {
+    // Keywords.txt:3841-3880. Resolve one extracting contact against the
+    // current target. A preview may be discarded by the action's cost gates.
+    let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !uses.impales_on_hit && !uses.cannot_extract {
+        std.num.min(st.impales_len, 1i32 + uses.extra_extract)
+    } else { 0i32 }
+    let extra_post = 0.0
+    let hit_res = if enraged || accelerated || combo > 0i32 || uses.rising_tempest || extract_count > 0i32 {
         let boosted = ctx.tpl.clone()
         if combo > 0i32 {
             boosted.base_global_more = boosted.base_global_more * (1.0 + uses.culmination_pct.to_f64() * combo.to_f64() / 100.0)
@@ -5888,7 +5903,13 @@ priv fn eval_step_with_ctx(
             }
             boosted.base_more_as = boosted.base_more_as * more
         }
-        sebbuild.poe_sim_hit.evaluate_template_hit_detailed(boosted, dyn_st)
+        let base = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(boosted, dyn_st)
+        if extract_count > 0i32 {
+            dyn_st.extracted_impale_phys = sebbuild.poe_sim_timeline.preview_impale_phys(st, extract_count)
+            let with_impale = sebbuild.poe_sim_hit.evaluate_template_hit(boosted, dyn_st)
+            extra_post = std.f64.max(0.0, with_impale.post_mit[0u64] - base.breakdown.post_mit[0u64])
+        }
+        base
     } else {
         sebbuild.poe_sim_hit.evaluate_template_hit_detailed(ctx.tpl, dyn_st)
     }
@@ -5914,6 +5935,12 @@ priv fn eval_step_with_ctx(
         post_p,
         hb.mana_cost,
     )
+    out.extract_count = extract_count
+    out.extract_bonus = extra_post
+    if uses.impales_on_hit && ctx.tpl.is_attack {
+        out.new_impales = 1i32
+        out.impale_mag = ctx.impale_magnitude
+    }
     out.flags = ctx.hit_flags
     out.n_hits = n_hits
     out.seq_strikes = seq_strikes
@@ -6106,6 +6133,9 @@ priv fn build_utility_state(
     u.curse_atziri_loss_pct = rf.curse_atziri_loss_pct
     u.extra_blood_loss_kill_leech_pct = rf.extra_blood_loss_kill_leech_pct
     u.has_skewer = rf.has_skewer
+    u.engage_impale = rf.engage_impale
+    u.rd_impale = rf.rd_impale
+    u.skewer_impale = rf.skewer_impale
     u.culmination_rate = rf.culmination_rate
     u.combo_ailith = rf.combo_ailith
     u.combo_vruun = rf.combo_vruun
@@ -7426,6 +7456,7 @@ priv fn run_template_timeline_impl(
         poison_max_stacks: poison_max_stacks,
         bleed_faster_mult: sess_cfg.ail_cfg.bleed_faster_mult,
         wither_on_hit_chance: wither_on_hit_ch,
+        impale_magnitude: std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0),
         wither_per_threshold: sup_meta.wither_per_threshold,
         life_bounty: sup_meta.life_bounty,
         mana_bounty: sup_meta.mana_bounty,
@@ -8357,6 +8388,13 @@ priv fn resolve_max_darkness(
     }
 }
 
+// Keywords.txt:3841-3857. Store the linked hit's own pre-mitigation
+// physical damage, including its critical multiplier, never primary DPS.
+priv fn linked_impale(eq: sebbuild.poe_types.EquippedSkill, ws: sebbuild.poe_types.ResolvedWeaponSetStats, phys: f64) -> f64 {
+    if !eq.supports.contains("Impale") { return 0.0 }
+    0.30 * phys * std.f64.max(0.0, 1.0 + ws.stats.get(sebbuild.poe_types.STAT_IMPALE_MAG_INC) / 100.0)
+}
+
 priv fn build_engage_own_metrics(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -8368,7 +8406,7 @@ priv fn build_engage_own_metrics(
     eng_flags: TreeExtraFlags,
     eng_prim_hit: sebbuild.poe_uniques.HitModAccum,
     prism_bonuses: std.Map<str, i32>,
-) -> (f64, f64, f64, f64, f64, f64, i32) {
+) -> (f64, f64, f64, f64, f64, f64, i32, f64) {
     let eng_eq = eng_eq_in.clone()
     let p_lv: i32 = prism_bonus_for_skill(prism_bonuses, eng_eq.name)
     if p_lv != 0i32 {
@@ -8415,6 +8453,7 @@ priv fn build_engage_own_metrics(
         std.f64.max(0.0, hb.life_cost),
         hb.hit_chance,
         eng_tpl.effective_gem_lv,
+        linked_impale(eng_eq, eng_ws_stats, hb.pre_mit[0u64] * hb.crit_mult),
     )
 }
 
@@ -8436,7 +8475,7 @@ priv fn populate_engage_ws3_override(
     match find_enabled_engage_on_ws(state, ws) {
         .Some((eng_eq, eng_ws)) => {
             if eng_ws == 3u8 {
-                let (d, t_s, stun_b, m, l, chance, level) = build_engage_own_metrics(
+                let (d, t_s, stun_b, m, l, chance, level, stored) = build_engage_own_metrics(
                     world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prim_hit, ws3_prism_bonuses,
                 )
                 let ws3_cdr = ws3_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0
@@ -8444,6 +8483,7 @@ priv fn populate_engage_ws3_override(
                 rf.engage_dual_wield = ws3_stats.is_dual_wield
                 rf.engage_hit_chance = chance
                 rf.engage_eff_gem_lv = level
+                rf.engage_impale = stored
                 rf.engage_own_avg_hit = d
                 rf.engage_own_atk_time_s = t_s
                 rf.engage_own_stun_buildup = stun_b
@@ -8501,12 +8541,13 @@ priv fn populate_utility_own_hits(
         match find_enabled_engage_on_ws(state, ws) {
             .Some((eng_eq, eng_ws)) => {
                 if eng_ws == ws {
-                    let (d, t_s, stun_b, m, l, chance, level) = build_engage_own_metrics(
+                    let (d, t_s, stun_b, m, l, chance, level, stored) = build_engage_own_metrics(
                         world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     )
                     rf.engage_dual_wield = ws_stats.is_dual_wield
                     rf.engage_hit_chance = chance
                     rf.engage_eff_gem_lv = level
+                    rf.engage_impale = stored
                     rf.engage_own_avg_hit = d
                     rf.engage_own_atk_time_s = t_s
                     rf.engage_own_stun_buildup = stun_b
@@ -8538,6 +8579,7 @@ priv fn populate_utility_own_hits(
                     world, state, ws, enemy, is_boss, rd_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     rd_ad_pct, 0.90, rd_mana_fb, false, false, 0.0,
                 )
+                rf.rd_impale = linked_impale(rd_eq, ws_stats, rd_info.pre_mit_phys_post_crit)
                 rf.rd_own_hit_dmg = rd_info.total_post_mit
                 rf.rd_hit_chance = rd_info.hit_chance
                 rf.rd_own_attack_time_s = rd_info.attack_time_s
@@ -8636,6 +8678,7 @@ priv fn populate_utility_own_hits(
                     world, state, ws, enemy, is_boss, sk_eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
                     sk_ad, 0.70, sk_mana_fb, false, true, 0.0,
                 )
+                rf.skewer_impale = linked_impale(sk_eq, ws_stats, sk_info.pre_mit_phys_post_crit)
                 rf.skewer_own_hit_dmg = sk_info.total_post_mit
                 rf.skewer_hit_chance = sk_info.hit_chance
                 rf.skewer_own_attack_time_s = sk_info.attack_time_s

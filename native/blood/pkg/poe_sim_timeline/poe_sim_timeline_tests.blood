@@ -598,7 +598,7 @@ test "Wither stack cap (10), Impale extraction, and Rising Tempest element windo
     st.impales[0u64] = ImpaleStack { stored_phys: 40.0 }
     st.impales[1u64] = ImpaleStack { stored_phys: 60.0 }
     st.impales_len = 2i32
-    let ext: f64 = extract_impale_phys(mut st)
+    let ext: f64 = extract_impale_phys(mut st, 2i32)
     assert std.f64.abs(ext - 100.0) < 1e-12
     assert st.impales_extracted == 2i32
     assert st.impales_len == 0i32
@@ -2863,7 +2863,7 @@ test "R13-13 Infernal Cry power<10, Jagged Edge shards, BotB slam area, and Worl
     for i in 0i32..6i32 {
         st_je.impales[i.to_u64()] = ImpaleStack { stored_phys: 10.0 }
     }
-    let _ = extract_impale_phys(mut st_je)
+    for _ in 0i32..6i32 { let _ = extract_impale_phys(mut st_je, 1i32) }
     assert count_active_jagged_shards(st_je, 1.0) == 5i32
     assert count_active_jagged_shards(st_je, 8.9) == 5i32
     assert count_active_jagged_shards(st_je, 9.0) == 0i32
@@ -7642,4 +7642,21 @@ test "Bounty doubles only the linked flask on a direct killing hit" {
         assert after_life == (if mode == 0i32 { 2000.0 } else { 1900.0 })
         assert after_mana == (if mode == 1i32 { 1000.0 } else { 900.0 })
     }
+}
+
+test "Impale extracts the strongest stack first, Excision takes one extra and death clears the rest" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    let st = TimelineState.new(cfg.clone())
+    store_impales(mut st, 10.0, 2i32, 1.0)
+    store_impales(mut st, 35.0, 1i32, 1.0)
+    store_impales(mut st, 20.0, 1i32, 1.0)
+    store_impales(mut st, 100.0, 2i32, 0.0)
+    assert preview_impale_phys(st, 2i32) == 55.0 && st.impales_len == 4i32
+    assert extract_impale_phys(mut st, 1i32) == 35.0
+    assert extract_impale_phys(mut st, 2i32) == 30.0
+    assert st.impales_len == 1i32
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    step_herald_effects_session(mut st, cfg, mut session, 1e8, 1e8, 0.0, 0.0, 1i32, 0.0,
+        HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false })
+    assert st.packs_killed == 1i32 && st.impales_len == 0i32
 }

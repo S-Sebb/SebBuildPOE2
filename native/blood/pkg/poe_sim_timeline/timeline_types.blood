@@ -423,6 +423,9 @@ pub struct UtilitySkillState {
     pub engage_hit_dmg: f64,
     pub engage_atk_time_s: f64,
     /// Independent Engage average hit damage (`> 0.0` replaces proxy `engage_hit_dmg`).
+    pub engage_impale: f64 = 0.0,
+    pub rd_impale: f64 = 0.0,
+    pub skewer_impale: f64 = 0.0,
     pub engage_own_avg_hit: f64 = 0.0,
     /// Independent Engage attack time in seconds (`> 0.0` replaces `engage_atk_time_s`).
     pub engage_own_atk_time_s: f64 = 0.0,
@@ -1145,6 +1148,8 @@ pub struct HitEvalOutput {
     pub more_freeze_buildup: f64,
     pub shock_chance_mult: f64,
     pub bleed_faster_mult: f64,
+    pub extract_count: i32 = 0i32,
+    pub extract_bonus: f64 = 0.0,
     pub new_impales: i32,
     pub impale_mag: f64,
     pub wither_on_hit_chance: f64,
@@ -1272,6 +1277,9 @@ pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> H
 // Per-link effects are scoped to the skill that spends the resource.
 @derive(Copy, Eq)
 pub struct UseSupports {
+    pub impales_on_hit: bool = false,
+    pub cannot_extract: bool = false,
+    pub extra_extract: i32 = 0i32,
     pub ailith: bool = false,
     pub vruun: bool = false,
     pub culmination_pct: u8 = 0u8,

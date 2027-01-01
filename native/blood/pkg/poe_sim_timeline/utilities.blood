@@ -1198,6 +1198,9 @@ pub fn step_utility_casts_session(
             if st.util.engage_meginord { eff_eng_dmg = eff_eng_dmg * 1.20 }
             credit_meginord(mut st, cfg, t, landed, .Engage)
             eff_eng_dmg = eff_eng_dmg * melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, t, landed)
+            if st.util.engage_impale > 0.0 && eff_eng_dmg > 0.0 {
+                store_impales(mut st, st.util.engage_impale, if st.util.engage_dual_wield { 2i32 } else { 1i32 }, st.util.engage_hit_chance)
+            }
             let eff_eng_atk_s: f64 = if st.util.engage_own_atk_time_s > 0.0 {
                 st.util.engage_own_atk_time_s
             } else {
@@ -1286,6 +1289,9 @@ pub fn step_utility_casts_session(
         if st.util.rd_meginord { st.meginord_glory = 0.0 }
         credit_meginord(mut st, cfg, t, landed, .Dash)
         eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
+        if st.util.rd_impale > 0.0 && eff_rd_dmg > 0.0 {
+            store_impales(mut st, st.util.rd_impale, 1i32, landed)
+        }
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
             st.cur_target_max_life
@@ -1699,6 +1705,9 @@ pub fn step_utility_casts_session(
             let landed = if eff_sk_dmg > 0.0 { st.util.skewer_hit_chance } else { 0.0 }
             credit_meginord(mut st, cfg, t, landed, .Skewer)
             eff_sk_dmg = eff_sk_dmg * melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, t, landed)
+            if st.util.skewer_impale > 0.0 && eff_sk_dmg > 0.0 {
+                store_impales(mut st, st.util.skewer_impale, 1i32, landed)
+            }
 
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.
@@ -2361,14 +2370,9 @@ pub fn step_attack_triggered_effects(
     let has_dagger: bool = has_hit_flag(fl, HIT_FLAG_DAGGER_EQUIPPED)
 
     // Impale infliction (max 20 stacks, 30% pre-mit phys * impale_mag)
-    if hit.new_impales > 0i32 && h_pre_p > 0.0 {
-        let cap_rem: i32 = MAX_IMPALES.to_i32() - st.impales_len
-        let add_n: i32 = if hit.new_impales < cap_rem { hit.new_impales } else { cap_rem }
-        for _ in 0i32..add_n {
-            st.impales[st.impales_len.to_u64()] = ImpaleStack { stored_phys: 0.30 * h_pre_p * hit.impale_mag }
-            st.impales_len = st.impales_len + 1i32
-            st.impales_inflicted = st.impales_inflicted + 1i32
-        }
+    if hit.new_impales > 0i32 && h_pre_p > 0.0 && !has_hit_flag(fl, HIT_FLAG_NO_DAMAGE) {
+        let stored = 0.30 * h_pre_p * hit.crit_mult * hit.impale_mag
+        store_impales(mut st, stored, hit.new_impales * n_hits, hit.hit_chance)
     }
 
     // Sandblast periodic ticks (0.15s)
@@ -2722,19 +2726,37 @@ pub fn step_attack_triggered_effects(
     }
 }
 
-/// Extract stored impale stacks (used on non-impaling physical hits or burst finishers).
-/// When Jagged Edge is active, each extracted Impale grants 1 shard (8s duration, cap min(21, lv+1)).
-pub fn extract_impale_phys(mut st: TimelineState) -> f64 {
-    if st.impales_len <= 0i32 {
-        return 0.0
+// Keywords.txt:3841-3880. Keep live stacks strongest first. As elsewhere
+// in the expected-hit timeline, discount a potential source by hit chance.
+pub fn store_impales(mut st: TimelineState, stored: f64, count: i32, chance: f64) {
+    if stored <= 0.0 || chance <= 0.0 || count <= 0i32 { return }
+    let amount = stored * std.f64.min(1.0, chance)
+    let added = std.num.min(count, MAX_IMPALES.to_i32() - st.impales_len)
+    for _ in 0i32..added {
+        let i = st.impales_len.to_u64()
+        while i > 0u64 && st.impales[i - 1u64].stored_phys < amount {
+            st.impales[i] = st.impales[i - 1u64]
+            i -= 1u64
+        }
+        st.impales[i] = ImpaleStack { stored_phys: amount }
+        st.impales_len += 1i32
+        st.impales_inflicted += 1i32
     }
-    let total: f64 = 0.0
-    let extracted_n: i32 = st.impales_len
-    for i in 0i32..extracted_n {
-        total = total + st.impales[i.to_u64()].stored_phys
-    }
-    st.impales_extracted = st.impales_extracted + extracted_n
-    st.impales_len = 0i32
+}
+
+pub fn preview_impale_phys(st: TimelineState, limit: i32) -> f64 {
+    let total = 0.0
+    for i in 0i32..std.num.min(st.impales_len, limit) { total += st.impales[i.to_u64()].stored_phys }
+    total
+}
+
+pub fn extract_impale_phys(mut st: TimelineState, limit: i32) -> f64 {
+    if st.impales_len <= 0i32 || limit <= 0i32 { return 0.0 }
+    let extracted_n = std.num.min(limit, st.impales_len)
+    let total = preview_impale_phys(st, extracted_n)
+    st.impales_extracted += extracted_n
+    st.impales_len -= extracted_n
+    for i in 0i32..st.impales_len { st.impales[i.to_u64()] = st.impales[(i + extracted_n).to_u64()] }
     if st.util.has_jagged_edge && extracted_n > 0i32 {
         prune_jagged_shards(mut st, st.t)
         let je_cap_raw: i32 = if st.util.je_max_shards > 0i32 {

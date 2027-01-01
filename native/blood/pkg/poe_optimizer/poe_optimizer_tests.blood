@@ -3202,6 +3202,10 @@ test "W22B-04: build_dead_arch_flags_for_state detects Surprise Attack (Blind) a
         assert !flags_base.has_blind
         assert !flags_base.has_impale
 
+        let extracting = st_base.clone()
+        extracting.skills[0u64].supports = ["Excision"]
+        assert !build_dead_arch_flags_for_state(world, spec, extracting).has_impale
+
         // Surprise Attack -> has_blind = true; Crystalline Shards -> has_impale = true.
         let st_sa = st_base.clone()
         st_sa.skills[0u64].supports = ["Surprise Attack"]

@@ -2432,6 +2432,19 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let out_att_21_cap = eval_step_with_ctx(ctx_att_21, tl_st0, 150.0, false)
     assert std.f64.abs(out_att_21_cap.post_phys / out_no_att.post_phys - 1.60) < 1e-4
 
+    let impaled = tl_st0.clone()
+    sebbuild.poe_sim_timeline.store_impales(mut impaled, 40.0, 2i32, 1.0)
+    let normal_extract = eval_step_with_ctx(ctx_att_0, impaled, 1.0, false)
+    assert normal_extract.extract_count == 1i32 && normal_extract.extract_bonus > 0.0
+    let excision = ctx_att_0.clone()
+    excision.use_supports.extra_extract = 1i32
+    let double_extract = eval_step_with_ctx(excision, impaled, 1.0, false)
+    assert double_extract.extract_count == 2i32 && double_extract.extract_bonus > normal_extract.extract_bonus
+    assert impaled.impales_len == 2i32
+    excision.use_supports.impales_on_hit = true
+    let blocked = eval_step_with_ctx(excision, impaled, 1.0, false)
+    assert blocked.new_impales == 1i32 && blocked.extract_count == 0i32 && blocked.extract_bonus == 0.0
+
     // 8. Jagged Edge requires real Impale source & scales with gem level.
     let ctx_je_no_imp = ctx_att_0.clone()
     ctx_je_no_imp.has_jagged_edge = true
@@ -4941,11 +4954,11 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     ws_eng_sw.weapon_aps = 1.0
     let ws_eng_dw = ws_eng_sw.clone()
     ws_eng_dw.is_dual_wield = true
-    let (sw_dmg, _, sw_stun, _, _, _, _) = build_engage_own_metrics(
+    let (sw_dmg, _, sw_stun, _, _, _, _, _) = build_engage_own_metrics(
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_sw, empty_tf,
         sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
     )
-    let (dw_dmg, _, dw_stun, _, _, _, _) = build_engage_own_metrics(
+    let (dw_dmg, _, dw_stun, _, _, _, _, _) = build_engage_own_metrics(
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_dw, empty_tf,
         sebbuild.poe_uniques.HitModAccum.new(), std.Map.new<str, i32>(),
     )
@@ -6706,10 +6719,10 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     }
     let ws_close_70 = ws0.clone()
     ws_close_70.stats.set(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, 70.0)
-    let (_, _, eng_stun_0, _, _, _, _) = build_engage_own_metrics(
+    let (_, _, eng_stun_0, _, _, _, _, _) = build_engage_own_metrics(
         world, st_stun, 1u8, en_zero, true, eq_eng, ws0, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
     )
-    let (_, _, eng_stun_70, _, _, _, _) = build_engage_own_metrics(
+    let (_, _, eng_stun_70, _, _, _, _, _) = build_engage_own_metrics(
         world, st_stun, 1u8, en_zero, true, eq_eng, ws_close_70, empty_tf, sebbuild.poe_uniques.HitModAccum.new(), empty_pb,
     )
     assert eng_stun_0 > 0.0

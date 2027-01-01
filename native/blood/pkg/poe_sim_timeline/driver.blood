@@ -825,6 +825,13 @@ pub fn simulate_timeline_with_ctx<C>(
             advance_idle_step(mut st, cfg, mut session, hit, retry_dt, false)
             continue
         }
+        // Commit only the paid contact. Keep its unscalable post-mitigation
+        // difference separate from repeats, coverage and escalating strikes.
+        let extracted = 0.0
+        if hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32 {
+            let _ = extract_impale_phys(mut st, hit.extract_count)
+            extracted = hit.extract_bonus
+        }
         if hit.heavy_stun_proc {
             let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
             notify_heavy_stun_at(mut st, t, hs_dur)
@@ -1091,7 +1098,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         strike_bleed = 1.0 - (1.0 - strike_bleed) * (if dw_mult == 2.0 { miss * miss } else { miss })
                     }
                 }
-                let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult
+                let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult + (if k == 0i32 { extracted } else { 0.0 })
                 esc_sum = esc_sum + strike_k_mult
                 if cfg.replay.size() > 0i32 { replay_strikes.push(strike_k_dmg) }
                 k = k + 1i32
@@ -1367,6 +1374,8 @@ pub fn simulate_timeline_with_ctx<C>(
             st_dmg
         }
 
+        cycle_dmg += extracted * frac
+        st_dmg += extracted * frac
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
             cycle_dmg = cycle_dmg * weakness_mult
         }
@@ -2195,7 +2204,9 @@ pub fn simulate_timeline_with_ctx<C>(
                         let strike_dt = std.f64.max(0.05, eff_atk_time_s / 5.8)
                         if t + eff_atk_time_s + j.to_f64() * strike_dt > cfg.dur_s + 1e-9 { break }
                         if no_damage { 0.0 } else { replay_strikes[j.to_u64()] }
-                    } else { st_dmg / strikes.to_f64() }
+                    } else {
+                        (st_dmg - extracted * frac) / strikes.to_f64() + (if j == 0i32 { extracted * frac } else { 0.0 })
+                    }
                     step_herald_effects_session(
                         mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
                         HeraldStepFlags {
@@ -2409,6 +2420,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 + active_poi_dps_pre * dt
             if st.boss_dmg_acc >= cfg.boss_max_hp {
                 st.boss_dmg_acc = 0.0
+                st.impales_len = 0i32
                 st.boss_spawn_t = t_next
             }
         }
