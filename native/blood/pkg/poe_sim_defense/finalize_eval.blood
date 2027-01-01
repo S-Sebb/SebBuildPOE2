@@ -47,6 +47,7 @@ pub fn compute_unified_endgame_objective(
 
 /// Extra inputs for full stage objective computation.
 pub struct StageObjectiveExtras {
+    pub weakest_hit: Option<f64> = .None,
     // Layer B combat defense & recovery (for `combat_def_term`):
     pub has_combat_def: bool = false,
     pub pob_ehp_ws1: f64 = 0.0,
@@ -118,6 +119,21 @@ pub struct StageObjectiveExtras {
     pub prev_fire_res: f64 = 0.0,
     pub prev_cold_res: f64 = 0.0,
     pub prev_light_res: f64 = 0.0,
+}
+
+pub fn weakest_static_hit(d: sebbuild.poe_types.DefenseSummary) -> f64 {
+    std.f64.min(d.phys_max_hit, std.f64.min(d.ele_max_hit, d.chaos_max_hit))
+}
+
+// Split the existing soft defense weight when avoidance hides a larger
+// single-hit deficit. Never stack two full penalties or reward overcap.
+fn defense_shape(stage: sebbuild.poe_types.StageSpec, ex: StageObjectiveExtras, ehp_term: f64, weight: f64) -> f64 {
+    let .Some(hit) = ex.weakest_hit else { return ehp_term }
+    let reference = single_hit_reference(stage.is_campaign(), stage.char_lv)
+    if hit >= reference { return ehp_term }
+    let hit_term = weight * std.f64.tanh(std.f64.ln(std.f64.max(1.0, hit) / reference))
+    let deficit = std.f64.min(0.0, ehp_term)
+    ehp_term + 0.5 * std.f64.min(0.0, hit_term - deficit)
 }
 
 pub fn StageObjectiveExtras.default() -> StageObjectiveExtras {
@@ -354,8 +370,12 @@ pub fn compute_stage_objective_full(
         } else {
             0.0
         }
+        let shaped_nudge = if stage.stage_num >= 2i32 {
+            let anchor = 0.06 * std.f64.ln(5000.0)
+            anchor + defense_shape(stage, ex, nudge - anchor, 0.06)
+        } else { nudge }
         let cbt_nudge: f64 = if stage.stage_num >= 2i32 { 0.5 * combat_def_term } else { 0.0 }
-        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + nudge + cbt_nudge - pen - worst_ele_res_pen - ele_res_cont_pen - self_curse_comfort_pen - charm_loss_pen
+        return 0.50 * std.f64.ln(b) + 0.50 * std.f64.ln(c) + shaped_nudge + cbt_nudge - pen - worst_ele_res_pen - ele_res_cont_pen - self_curse_comfort_pen - charm_loss_pen
     }
 
     let ref_ehp: f64 = if stage.min_pob_ehp > 0.0 {
@@ -422,7 +442,7 @@ pub fn compute_stage_objective_full(
         0.015 * ex.fun_criteria_met.to_f64() + 0.0005 * std.f64.min(100.0, std.f64.max(0.0, fun_score))
     }
     compute_unified_endgame_objective(boss_dps, clear_dps, exp_dps, hr, pen)
-        + ehp_term
+        + defense_shape(stage, ex, ehp_term, 0.16)
         + combat_def_term
         + playfeel
         - neg_res_pen

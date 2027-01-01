@@ -12478,6 +12478,10 @@ pub fn evaluate_build_state(
         ),
     )
     let obj_ex = sebbuild.poe_sim_defense.StageObjectiveExtras.default()
+    obj_ex.weakest_hit = .Some(std.f64.min(
+        sebbuild.poe_sim_defense.weakest_static_hit(def_ws1),
+        sebbuild.poe_sim_defense.weakest_static_hit(def_ws2),
+    ))
     obj_ex.has_combat_def = true
     obj_ex.pob_ehp_ws1 = ehp_ws1
     obj_ex.pob_ehp_ws2 = ehp_ws2

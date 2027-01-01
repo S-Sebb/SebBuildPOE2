@@ -178,6 +178,10 @@ priv fn is_excluded_active_name(name: str) -> bool {
         || name.starts_with("Cast when ")
 }
 
+fn single_hit_reference(is_camp: bool, level: i32) -> f64 {
+    if is_camp { std.f64.max(300.0, 45.0 * level.to_f64()) } else { 4000.0 }
+}
+
 /// Evaluate detailed 7-criterion fun & comfort breakdown with bitmask gating on `activated_mask`,
 /// real per-skill persistent/herald/triggered exclusion, and real travel/radius/CD values.
 pub fn evaluate_fun_detailed_with(
@@ -303,7 +307,7 @@ pub fn evaluate_fun_detailed_with(
         4500.0
     }
     let ehp_ratio: f64 = def_min.total_ehp / std.f64.max(1.0, ehp_ref)
-    let phys_ref: f64 = if is_camp { std.f64.max(300.0, 45.0 * state.char_lv.to_f64()) } else { 4000.0 }
+    let phys_ref = single_hit_reference(is_camp, state.char_lv)
     let phys_ratio: f64 = def_min.phys_max_hit / phys_ref
 
     let m_min: f64 = if ex.blood_magic_ws2 { 1.0 } else { std.f64.clamp(boss_tl.min_mana_pct / 100.0, 0.0, 1.0) }
