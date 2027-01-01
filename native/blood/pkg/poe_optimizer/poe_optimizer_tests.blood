@@ -2411,8 +2411,17 @@ test "W20B-04: Phase 7 reserves and Two-Tier sweep complete cleanly on passive a
         )
         assert fp_ev > 0u64
         let (_pw_st, _pw_res, pw_done, _pw_ev, _pw_chk) = run_full_passive_swap_sweep_ex(
-            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, fp_st, fp_res,
+            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, 4u64, fp_st, fp_res,
         )
+        let (serial_st, serial_res, serial_done, serial_ev, serial_chk) = run_full_passive_swap_sweep_ex(
+            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, 1u64, fp_st, fp_res,
+        )
+        assert serial_done == pw_done && _pw_ev == serial_ev && _pw_chk == serial_chk
+        assert serial_st.shared_nodes == _pw_st.shared_nodes && serial_res.objective == _pw_res.objective
+        let (_, _, expired, _, _) = run_full_passive_swap_sweep_ex(
+            world, bundle, dead_arch, spec, late, .None, t0, 0u64, 1i32, 1e-6, true, 4u64, fp_st, fp_res,
+        )
+        assert !expired
         assert pw_done
         let (fs_st, fs_res, _fs_chg, fs_ev, _fs_chk) = run_fast_support_coordinate_descent(
             world, spec, late, t0, 35000u64, 1e-6, fp_st, fp_res,
@@ -2754,7 +2763,7 @@ test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly
             world, bundle, dead_arch, spec, late, .None, t0, 15000u64, 1e-6, st, r0,
         )
         let (pw_st, pw_res, pw_done, _pw_ev, _pw_chk) = run_full_passive_swap_sweep_ex(
-            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, fp_st, fp_res,
+            world, bundle, dead_arch, spec, late, .None, t0, 30000u64, 1i32, 1e-6, true, 4u64, fp_st, fp_res,
         )
         assert pw_done
         let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
@@ -3015,7 +3024,7 @@ test "W22B-04: canonicalize oscillation guard and discrete-before-sweeps Phase 7
         }
         assert c_dp_done
         let (pw_st, pw_res, pw_done, _pw_ev, _pw_chk) = run_full_passive_swap_sweep_ex(
-            world, bundle, dead_arch, tiny_spec, tiny_stage, .None, t0, 45000u64, 1i32, eps, true, c_st, c_res,
+            world, bundle, dead_arch, tiny_spec, tiny_stage, .None, t0, 45000u64, 1i32, eps, true, 4u64, c_st, c_res,
         )
         assert pw_done
         let (sw_st, sw_res, sw_done, _sw_ev, _sw_chk) = run_full_support_swap_sweep(
@@ -5243,4 +5252,29 @@ test "Pair certification reaches Ailith plus its enabler without a legal single 
         assert combo_ids.len() == 2u64
         assert sebbuild.poe_gems.validate_support_group(db, host, combo_ids.view_of()).ok
     }
+}
+
+test "Support certification accepts legal link gains strictly above the unused-link boundary" {
+    let .Some(spec) = sebbuild.poe_specs.get_build_spec("maa_sword") else { assert false; return }
+    let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, 7i32) else { assert false; return }
+    let base = make_test_stage_result(7i32, "Early", 11.255434827750063)
+    let next = base.sim.clone()
+    for delta in [0.999999e-6f64, 1e-6, 1.000001e-6, 2.898041041e-6] {
+        next.objective = base.sim.objective + delta
+        assert support_add_improves(next.objective, base.sim.objective) == (delta > 1e-6)
+        assert post_canon_strictly_improves(base.state, next, base.state, base.sim, stage, support_cert_epsilon())
+    }
+    next.legal = false
+    assert !post_canon_strictly_improves(base.state, next, base.state, base.sim, stage, support_cert_epsilon())
+}
+
+test "Below-floor tree repair scores retain intermediates and rank viable trees first" {
+    let broken = repair_tree_rank(1000.0, false, false, 1u64)
+    let legal = repair_tree_rank(-1000.0, true, false, 0u64)
+    let viable = repair_tree_rank(-1000.0, true, true, 0u64)
+    assert std.f64.is_finite(broken) && broken < legal
+    assert repair_tree_rank(1000.0, true, false, 0u64) < viable
+    assert repair_tree_rank(10.0, false, false, 2u64) < repair_tree_rank(10.0, false, false, 1u64)
+    assert repair_tree_rank(11.0, false, false, 1u64) > repair_tree_rank(10.0, false, false, 1u64)
+    assert repair_tree_rank(11.0, true, true, 0u64) > repair_tree_rank(10.0, true, true, 0u64)
 }
