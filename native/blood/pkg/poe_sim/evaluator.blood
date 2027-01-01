@@ -4270,6 +4270,8 @@ pub struct TimelineRunFlags {
     pub has_rending_dash: bool = false,
     pub rd_gem_lv: i32 = 20i32,
     pub rd_cd_s: f64 = 4.1,
+    pub rd_meginord: bool = false,
+    pub rd_zerphi_req: f64 = 0.0,
     pub rd_blocks_frenzy: bool = false,
     pub rd_extra_fc_pct: f64 = 0.0,
     pub has_slicing_winds: bool = false,
@@ -5294,6 +5296,10 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.rd_cd_s = (rending_dash_cd_s(eff_lv) + sup_added_cooldown_s) / std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr)
             // supports_1.0.1.json:17065–66, Ferocity forbids charge generation.
             rf.rd_blocks_frenzy = use_supports.frenzy_more_speed > 0.0
+            rf.rd_zerphi_req = sup_zerphi_glory_req
+            rf.rd_meginord = for link in sk.supports.view_of() {
+                if sebbuild.poe_types.norm_key(link) == "meginord's pride" { break true }
+            } else { false }
             rf.rd_extra_fc_pct = sup_extra_fc_pct
             rf.rd_atziri_loss_pct = std.f64.max(rf.rd_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "slicing winds" {
@@ -6193,6 +6199,8 @@ priv fn build_utility_state(
         // Rending_Dash.txt:72-77,94-129,550-556. Only its own
         // attack can kill or cull for Frenzy, never a primary hit proxy.
         u.rd_blocks_frenzy = rf.rd_blocks_frenzy
+        u.rd_zerphi_req = rf.rd_zerphi_req
+        u.rd_meginord = rf.rd_meginord
         u.rd_own_hit_dmg = rf.rd_own_hit_dmg
         u.rd_own_attack_time_s = rf.rd_own_attack_time_s
         u.rd_own_mana_cost = rf.rd_own_mana_cost

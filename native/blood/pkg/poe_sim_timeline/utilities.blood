@@ -697,6 +697,7 @@ pub fn add_banner_uptime(mut st: TimelineState, t0: f64, t1: f64) {
 
 @derive(Copy, Eq)
 enum GlorySpender {
+    Dash,
     Primary,
     Engage,
     Skewer,
@@ -716,6 +717,7 @@ priv fn credit_zerphi_spend(
     }
     let gain: f64 = 0.05 * actual_life_spent
     if spender != .Primary && cfg.primary_zerphi_glory_req > 0.0
+        && !(spender == .Dash && cfg.primary_combo_slot == COMBO_DASH)
         && !(spender == .Engage && cfg.primary_combo_slot == COMBO_ENGAGE)
         && !(spender == .Skewer && cfg.primary_combo_slot == COMBO_SKEWER) {
         st.last_zerphi_glory_t = st.t
@@ -726,6 +728,12 @@ priv fn credit_zerphi_spend(
     if cfg.heralds.dw_zerphi_req > 0.0 {
         st.last_dw_zerphi_t = st.t
         st.dw_zerphi = std.f64.min(cfg.heralds.dw_zerphi_req, st.dw_zerphi + gain)
+    }
+    // supports_1.0.1.json:44774-44783. Dash cannot fund its own next use.
+    if spender != .Dash && st.util.rd_zerphi_req > 0.0
+        && !(spender == .Primary && cfg.primary_combo_slot == COMBO_DASH) {
+        st.util.last_rd_zerphi_t = st.t
+        st.util.rd_zerphi = std.f64.min(st.util.rd_zerphi_req, st.util.rd_zerphi + gain)
     }
     if spender != .Engage && st.util.engage_zerphi_req > 0.0
         && !(spender == .Primary && cfg.primary_combo_slot == COMBO_ENGAGE) {
@@ -1062,11 +1070,14 @@ priv fn paquate_cost(mut uses: [f64; 3], t: f64, max_life: f64) -> f64 {
 // supports_1.0.1.json:26730-26774 and Glory.txt:7-8. Meginord is
 // limited to one link per build. Its own active skill cannot refill it.
 priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, landed: f64, source: GlorySpender) {
-    if !cfg.primary_meginord && !st.util.engage_meginord && st.util.skewer_meg_req <= 0.0 { return }
+    if !cfg.primary_meginord && !st.util.rd_meginord && !st.util.engage_meginord && st.util.skewer_meg_req <= 0.0 { return }
     if t - st.last_meginord_t < 0.5 - 1e-9 && st.last_pack_kill_t <= st.last_meginord_t { return }
     let gain = 0.50 * pack_power(cfg, st.packs_killed) * std.f64.clamp(landed, 0.0, 1.0)
     if gain <= 0.0 { return }
-    if st.util.engage_meginord {
+    if st.util.rd_meginord {
+        if source == .Dash || (source == .Primary && cfg.primary_combo_slot == COMBO_DASH) { return }
+        st.meginord_glory = std.f64.min(30.0, st.meginord_glory + gain)
+    } else if st.util.engage_meginord {
         if source == .Engage || (source == .Primary && cfg.primary_combo_slot == COMBO_ENGAGE) { return }
         st.meginord_glory = std.f64.min(30.0, st.meginord_glory + gain)
     } else if st.util.skewer_meg_req > 0.0 {
@@ -1147,6 +1158,8 @@ pub fn step_utility_casts_session(
     // required Frenzy charge is missing and Dash is unavailable.
     let wave_swap = st.util.engage_swaps_weapon && (st.scenario.is_expedition() || cfg.replay.layout == .ToughRare)
     let dash_ready = st.util.has_rd_sword && st.util.rd_own_hit_dmg > 0.0 && st.util.rd_hit_chance > 0.0 && t >= st.util.next_rd_frenzy_t - 1e-9
+        && st.util.rd_zerphi >= st.util.rd_zerphi_req - 1e-9
+        && (!st.util.rd_meginord || st.meginord_glory >= 30.0 - 1e-9)
     if st.util.has_engage_ws3 && (!wave_swap || (!dash_ready && st.frenzy < st.util.primary_req_fc)) {
         let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
@@ -1253,16 +1266,16 @@ pub fn step_utility_casts_session(
     let eff_rd_mana = st.util.rd_own_mana_cost
     let eff_rd_life: f64 = st.util.rd_own_life_cost
     if !is_boss
-        && st.util.has_rd_sword
-        && eff_rd_dmg > 0.0 && st.util.rd_hit_chance > 0.0
+        && dash_ready
         && st.util.primary_req_fc > 0i32
         && st.frenzy < st.util.primary_req_fc
-        && t >= st.util.next_rd_frenzy_t - 1e-9
         && session.try_mana_cost(t, eff_rd_mana, false)
     {
         // Rending_Dash.txt:46-55,545,550-554.
         let landed = st.util.rd_hit_chance
-        credit_meginord(mut st, cfg, t, landed, .Other)
+        st.util.rd_zerphi = 0.0
+        if st.util.rd_meginord { st.meginord_glory = 0.0 }
+        credit_meginord(mut st, cfg, t, landed, .Dash)
         eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
@@ -1308,7 +1321,7 @@ pub fn step_utility_casts_session(
             eff_rd_life,
             false,
             false,
-            .Other,
+            .Dash,
             st.util.rd_atziri_loss_pct,
         )
         // Rending Dash is a Travel skill: resets Stoicism & Dauntless stationary timers.
@@ -2772,6 +2785,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(st.last_sb_glory_t, st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
         st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
         st.dw_zerphi = sebbuild.combat_sim.decay_glory(st.dw_zerphi, st.last_dw_zerphi_t, st.glory_decay_t, t)
+        st.util.rd_zerphi = sebbuild.combat_sim.decay_glory(st.util.rd_zerphi, st.util.last_rd_zerphi_t, st.glory_decay_t, t)
         st.util.engage_zerphi = sebbuild.combat_sim.decay_glory(st.util.engage_zerphi, st.util.last_engage_zerphi_t, st.glory_decay_t, t)
         st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)
     }
