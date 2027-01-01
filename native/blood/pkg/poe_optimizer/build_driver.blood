@@ -449,14 +449,17 @@ priv fn run_path_stage(
     PathRun { path: index, start, outcome, alternatives }
 }
 
-// Paths are sorted by value. New gear is tried on the best two. A rebuild
-// ignores the path, so one is enough, and only without a respec limit.
+// Paths are sorted by value. The best two also start from new gear and,
+// where no respec limit applies, from nothing carried at all. A rebuild
+// still differs by path: later repairs look at the stage before.
 fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: u64, fast: bool) -> Vec<(u64, StageStart)> {
     let jobs = Vec.new<(u64, StageStart)>()
     for i in 0u64..paths { jobs.push((i, StageStart.Best)) }
     if fast || stage.is_campaign() { return jobs }
     for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.FreshGear)) }
-    if stage.max_respec_from_prev is .None { jobs.push((0u64, StageStart.Rebuild)) }
+    if stage.max_respec_from_prev is .None {
+        for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.Rebuild)) }
+    }
     jobs
 }
 

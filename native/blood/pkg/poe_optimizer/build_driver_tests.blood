@@ -30,6 +30,6 @@ test "paths are judged on all their stages, stay different and never prefer an i
     for (at, free) in [(7u64, false), (9u64, true)] {
         let rebuilds = 0i32
         for job in path_jobs(stages[at], 3u64, false).view_of() { if job.1 == .Rebuild { rebuilds += 1i32 } }
-        assert rebuilds == (if free { 1i32 } else { 0i32 })
+        assert rebuilds == (if free { 2i32 } else { 0i32 })
     }
 }
