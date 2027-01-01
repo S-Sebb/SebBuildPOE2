@@ -3299,3 +3299,25 @@ test "instant recovery stays local and constant mana recovery never consumes cha
     assert lw.stats.get(EX_MANA_FLASK_BOSS_S) == 27.75
     assert lw.stats.get(EX_MANA_FLASK_CLEAR_S) == 27.75
 }
+
+test "Retreat scales only energy shield on the active Focus or body armour" {
+    let body = mk_item(.Body, .Rare, "Body", "Ornate Ringmail")
+    body.local.es = 200.0
+    let focus = mk_item(.Offhand1, .Rare, "Focus", "Antler Focus")
+    focus.local.is_focus = true
+    focus.local.es = 100.0
+    let shield = mk_item(.Offhand2, .Unique, "Aegis Aurora", "Champion Round Shield")
+    shield.local.es = 100.0
+    let state = mk_state("Monk", 9i32, 90i32, [], [], [body, focus, shield])
+    for ws in [1u8, 2u8] {
+        let plain = resolve_ws_stats(state, ws, [], [], [], [])
+        let from_focus = resolve_ws_stats(state, ws, [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FOCUS_ES_PCT, val: 40.0 },
+        ], [], [], [])
+        let from_body = resolve_ws_stats(state, ws, [
+            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BODY_ES_PCT, val: 30.0 },
+        ], [], [], [])
+        assert approx(from_focus.max_es - plain.max_es, if ws == 1u8 { 40.0 } else { 0.0 }, 1e-6)
+        assert approx(from_body.max_es - plain.max_es, 60.0, 1e-6)
+    }
+}

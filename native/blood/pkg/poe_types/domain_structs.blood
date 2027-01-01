@@ -226,6 +226,7 @@ pub struct LocalItemStats {
     pub armour: f64 = 0.0,
     pub evasion: f64 = 0.0,
     pub es: f64 = 0.0,
+    pub is_focus: bool = false,
     pub block_pct: f64 = 0.0,
     pub ms_pen: f64 = 0.0,
     pub spirit: f64 = 0.0,

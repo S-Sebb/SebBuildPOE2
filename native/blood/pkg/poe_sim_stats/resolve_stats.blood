@@ -45,6 +45,7 @@ pub struct DefenceInputs {
     pub more_global_es_pct: f64,
     pub body_es: f64,
     pub body_es_pct: f64,
+    pub focus_es_bonus: f64 = 0.0,
     pub helm_es: f64,
     pub helm_es_pct: f64,
     pub spectral_ward_es: f64,
@@ -253,6 +254,7 @@ pub fn compute_defences(
             0.0,
             (es_base_raw * std.f64.max(0.0, 1.0 + es_inc_base + skin_es_inc) * inp.fc_def_m
                 + inp.helm_es * (inp.helm_es_pct / 100.0) * inp.fc_def_m
+                + inp.focus_es_bonus * inp.fc_def_m
                 + inp.body_es * (inp.body_es_pct / 100.0) * inp.fc_def_m
                 + life_extra_es
                 + mana_extra_es)
@@ -1218,6 +1220,7 @@ pub fn resolve_ws_stats_full(
     let body_ar: f64 = 0.0
     let body_ev: f64 = 0.0
     let body_es: f64 = 0.0
+    let focus_es: f64 = 0.0
     let equipped_charm_count: i32 = (if charm1_eq { 1i32 } else { 0i32 })
         + (if charm2_eq { 1i32 } else { 0i32 })
         + (if charm3_eq { 1i32 } else { 0i32 })
@@ -1361,6 +1364,8 @@ pub fn resolve_ws_stats_full(
                 hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
                 armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
+            } else if is_offhand_slot(it.slot) && it.local.is_focus {
+                focus_es = it.local.es
             } else if is_offhand_slot(it.slot) && item_is_shield(it) {
                 shield_blk = it.local.block_pct
                 has_shield = true
@@ -2121,6 +2126,8 @@ pub fn resolve_ws_stats_full(
         less_es_pct: ts.get(EX_LESS_ES_PCT) + gs.get(EX_LESS_ES_PCT) + prim_b.get(EX_LESS_ES_PCT),
         more_global_es_pct: ts.get(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT) + gs.get(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT) + prim_b.get(sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT),
         body_es: body_es,
+        focus_es_bonus: focus_es * (ts.get(sebbuild.poe_types.STAT_FOCUS_ES_PCT)
+            + gs.get(sebbuild.poe_types.STAT_FOCUS_ES_PCT)) / 100.0,
         body_es_pct: ts.get(sebbuild.poe_types.STAT_BODY_ES_PCT) + gs.get(sebbuild.poe_types.STAT_BODY_ES_PCT),
         helm_es: helm_es,
         helm_es_pct: ts.get(sebbuild.poe_types.STAT_HELM_ES_PCT) + gs.get(sebbuild.poe_types.STAT_HELM_ES_PCT),

@@ -1103,6 +1103,7 @@ pub fn finalize_item(
         }
     }
 
+    local_out.is_focus = base.item_class == "Foci"
     item.local = local_out
     item.global_stats = collect_stat_deltas_from_dense(glob.view_of())
     item.clone()

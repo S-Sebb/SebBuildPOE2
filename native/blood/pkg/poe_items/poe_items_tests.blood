@@ -1876,3 +1876,20 @@ test "Soul cores convert only local equipment requirements" {
         }
     }
 }
+
+test "Retreat sources energy shield from the opposite equipment slot" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    for focus in [false, true] {
+        let raw = sebbuild.poe_types.LiteralItem {
+            slot: if focus { .Offhand1 } else { .Body }, rarity: .Rare, name: "Retreat",
+            base_name: if focus { "Antler Focus" } else { "Abyssal Cuirass" },
+            augments: ["Atmohua's Soul Core of Retreat"],
+        }
+        let item = finalize_item(db, mut raw, 0i32, false)?
+        assert item.local.is_focus == focus
+        let stats = item.global_stats.view_of()
+        assert find_stat_val(stats, sebbuild.poe_types.STAT_ES_PCT) == 0.0
+        assert find_stat_val(stats, sebbuild.poe_types.STAT_FOCUS_ES_PCT) == (if focus { 0.0 } else { 40.0 })
+        assert find_stat_val(stats, sebbuild.poe_types.STAT_BODY_ES_PCT) == (if focus { 30.0 } else { 0.0 })
+    }
+}
