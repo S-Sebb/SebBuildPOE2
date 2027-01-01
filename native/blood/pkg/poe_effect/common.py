@@ -140,8 +140,10 @@ GROUPS = {
     "offence": r"damage(?! taken)|critical|attack speed|cast speed|skill speed|penetrat|pierc|chain|fork|"
     r"projectile|accuracy|impale|ailment|bleed|poison|ignite|shock|freez|chill|wither|area of effect|"
     r"cooldown|level of|exposure|rage|frenzy|power charge|strike|aftershock|echo|hits? ",
-    "defence": r"maximum life|life regen|regenerat|armour|evasion|energy shield|resist|block|deflect|"
-    r"damage taken|less damage|stun|leech|recover|recoup|guard|endurance|runic ward|avoid|mana",
+    "defence": r"maximum life|armour|evasion|energy shield|resist|block|deflect|"
+    r"damage taken|less damage|stun|guard|endurance|runic ward|avoid",
+    # Sustain can show up anywhere: a build that stops running dry also hits more.
+    "sustain": r"mana|leech|recover|recoup|regenerat|on kill|cost|flask",
 }
 # Results the evaluator has no number for. A rule about one cannot show an effect.
 UNMEASURED = re.compile(

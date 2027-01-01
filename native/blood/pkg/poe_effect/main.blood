@@ -275,6 +275,8 @@ fn read_cases(text: str) -> Vec<Case> fails { std.json.Bad } {
 // What a build can contain, from the loaders, so cases follow the data.
 fn catalog(world: sebbuild.poe_sim.WorldContext) -> Vec<str> {
     let out = Vec.new<str>()
+    // Gems and uniques the optimizer may choose.
+    let allowed = Vec.new<str>()
     for s in world.gems.skills {
         let w = std.json.Writer.new()
         w.begin_object()
@@ -292,6 +294,26 @@ fn catalog(world: sebbuild.poe_sim.WorldContext) -> Vec<str> {
         w.key("supports")
         w.begin_array()
         for x in world.gems.supports { if x.obtainable_in_101 && sebbuild.poe_gems.is_support_compatible(world.gems, s.id, x.id) { w.str(x.name) } }
+        w.end_array()
+        w.end_object()
+        out.push(w.finish())
+    }
+    for x in world.gems.supports { if x.sim_modeled { allowed.push("support:${x.name}") } }
+    for u in world.uniques.entries { if (u.flags & sebbuild.poe_uniques.UFLAG_MODELED_SAFE) != 0u32 { allowed.push("unique:${u.name_en}") } }
+    let usable = std.json.Writer.new()
+    usable.begin_object()
+    usable.field_str("kind", "modelled")
+    write_strs(mut usable, "names", allowed.view_of())
+    usable.end_object()
+    out.push(usable.finish())
+    for class_name in ["Monk", "Duelist"] {
+        let w = std.json.Writer.new()
+        w.begin_object()
+        w.field_str("kind", "tree")
+        w.field_str("class", class_name)
+        w.key("nodes")
+        w.begin_array()
+        for id in world.tree_bundle_for_class(class_name).csr.raw_ids { w.i64(id.to_i64()) }
         w.end_array()
         w.end_object()
         out.push(w.finish())
