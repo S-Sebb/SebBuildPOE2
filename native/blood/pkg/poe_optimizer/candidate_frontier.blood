@@ -40,6 +40,14 @@ fn measure_or_reuse(
     // Never score under the relaxed admission gates or a short-probe floor.
     let stage = pool.scoring_stage
     let r = measure_finalist(world, spec, stage, st, short)
+    remember_measurement(world, spec, st, key, r, mut pool)
+    r
+}
+
+fn remember_measurement(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    st: sebbuild.poe_types.BuildState, key: str, r: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+) {
+    let stage = pool.scoring_stage
     let physical = stage.clone()
     physical.min_fun_criteria = 0i32
     physical.damage_benchmark = .None
@@ -48,10 +56,9 @@ fn measure_or_reuse(
         && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
         && stage_budget_ok(world.economy, st, stage) && finalist_tree_ok(bundle, stage, st)
         && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
-        && pool.record(st, key, r) { return r }
-    pool.probe_keys.push(key)
+        && pool.record(st, key, r) { return }
+    pool.probe_keys.push(key.clone())
     pool.probe_scores.push(r.clone())
-    r
 }
 
 fn FinalistPool.record(mut pool: FinalistPool, st: sebbuild.poe_types.BuildState, key: str,
