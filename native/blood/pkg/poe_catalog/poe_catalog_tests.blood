@@ -137,6 +137,9 @@ test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.
     assert get_base_def(cat, "Absent Amulet") is .None
     assert get_base_def(cat, "Fists of Stone") is .Some(_)
     assert cat.ephemeral_bases.contains_str("Fists of Stone")
+    // bases_1.0.json:42626-42642. The next scaling base is not a glove implicit.
+    let wraps = get_base_def(cat, "Secured Wraps") ?? default_base_def("", "", 0i32)
+    assert wraps.base_evasion == 94.0 && wraps.base_es == 29.0 && wraps.implicit_lines.is_empty()
     assert cat.unsupported_bases.contains_str("Enriched Bloodstone Amulet")
     assert cat.banned_uniques.contains_str("Loreweave")
 
