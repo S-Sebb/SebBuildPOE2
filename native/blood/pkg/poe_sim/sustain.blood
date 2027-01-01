@@ -208,7 +208,22 @@ pub fn enforce_final_sustain_cached(
     mut sim: sebbuild.poe_types.SimResult,
     mut memo: TimelineMemo,
 ) {
-    if !sim.legal || stage.is_campaign() { return }
+    if !sim.legal { return }
+    if stage.is_campaign() {
+        if !stage.must_last { return }
+        let (gap, clear) = campaign_shortfall(world, spec, stage, state)
+        if gap > 0.0 {
+            sim.legality_errors.push("Mana or Life does not last through the campaign pack replays")
+            sim.legal = false
+            sim.objective = 0.0
+            return
+        }
+        // Only the Clear term of the objective changes.
+        sim.objective += sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT
+            * (std.f64.ln(std.f64.max(1.0, clear)) - std.f64.ln(std.f64.max(1.0, sim.clear_dps)))
+        sim.clear_dps = clear
+        return
+    }
     let measured = LayoutScores {}
     if first_sustain_failure(world, spec, stage, state, mut measured, mut memo) is .Some(reason) {
         sim.legality_errors.push(reason)
@@ -256,6 +271,29 @@ pub fn measure_mapping(
     mut sim: sebbuild.poe_types.SimResult,
 ) {
     let _ = measure_layouts(world, spec, stage, state, mut sim)
+}
+
+// How far a campaign build is from lasting (0 when every layout passes), and its
+// shown Clear. The distance only guides a search: a dry cast is worse than low Mana.
+pub fn campaign_shortfall(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> (f64, f64) {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo {}
+    let measured = LayoutScores {}
+    let gap = 0.0
+    for short in campaign_cases(stage.char_lv) {
+        measured.observe(short, evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), short.replay, .None, mut memo).clear_timeline)
+        let c = short.longer()
+        let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
+        if c.passes(tl) { continue }
+        let dry = tl.oom_events.to_f64()
+        let paid = std.f64.max(1.0, tl.hits_per_s * tl.duration_s)
+        gap += 0.05 + std.f64.max(0.0, 50.0 - tl.min_mana_pct) / 50.0 + (if dry > 0.0 { 1.0 + 2.0 * dry / (dry + paid) } else { 0.0 })
+        if !tl.life_ok || !tl.self_drain_ok { gap += 0.1 + (100.0 - tl.min_life_pct) / 100.0 }
+    }
+    (gap, measured.clear)
 }
 
 priv fn campaign_failures(

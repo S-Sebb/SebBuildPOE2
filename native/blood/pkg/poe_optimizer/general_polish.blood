@@ -9,6 +9,8 @@ namespace sebbuild.poe_optimizer
 priv const POLISH_MAX_ROUNDS: i32 = 16i32
 // Full replays per scan that may be rejected before the scan gives up.
 priv const POLISH_MAX_REPLAYS: u64 = 64u64
+// Campaign replays are short, and most upgrades of a build that must last run dry.
+priv const POLISH_MAX_LASTING_REPLAYS: u64 = 1024u64
 // Share of the remaining stage time for each further starting package.
 priv const POLISH_START_SHARE: f64 = 0.08
 // After a step, moves that lost by more than this wait for the next full scan.
@@ -635,7 +637,7 @@ fn run_general_polish(
         let moved = false
         let stop = PolishStop.NothingSurvived
         for (_, a, b) in steps.view_of() {
-            if rejected == POLISH_MAX_REPLAYS { stop = .ReplayLimit; break }
+            if rejected == (if stage.must_last { POLISH_MAX_LASTING_REPLAYS } else { POLISH_MAX_REPLAYS }) { stop = .ReplayLimit; break }
             if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
             let .Some(trial) = apply_polish_move(world, spec, stage, out.state, moves[a]) else { continue }
             if b is .Some(second) {

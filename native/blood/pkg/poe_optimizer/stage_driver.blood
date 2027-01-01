@@ -15577,6 +15577,22 @@ priv fn optimize_stage_from_seed(
     total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
         spec, stage, prev_opt, t0, deadline_ms, opts, p7_imp_eps, short, mut pool, mut out_st, mut out_res, mut checks)
     stage.damage_benchmark = .None
+    if !opts.fast {
+        let repair = StageTimer.start(world, stage)
+        let (repaired, n) = make_campaign_last(world, spec, stage, bundle, kw_table, prev_opt, opts.threads, mut pool, mut out_st)
+        total_evals += n
+        if repaired is .Some(fixed) {
+            // Certify the repaired build among builds that last. It gets the time the
+            // repair took, and at least half a stage for a second certification.
+            out_res = measure_or_reuse(world, spec, out_st, fixed, mut pool)
+            checks = FinalChecks {}
+            let limit = std.num.max(deadline_ms + timer_elapsed_ms(world, repair), timer_elapsed_ms(world, t0) + deadline_ms / 2u64)
+            let strict = stage.clone()
+            strict.must_last = true
+            total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
+                spec, strict, prev_opt, t0, limit, opts, p7_imp_eps, fixed, mut pool, mut out_st, mut out_res, mut checks)
+        }
+    }
     // A finishing touch of several seconds. Fast mode skips all of those.
     if !opts.fast { total_evals += drop_idle_links(world, spec, stage, bundle, kw_table, false, mut pool, mut out_st, mut out_res) }
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
@@ -15617,6 +15633,7 @@ priv fn optimize_stage_from_seed(
             cfg.is_fast,
         )
     sebbuild.poe_sim.show_measured_damage(world, spec, stage, out_st, mut out_res)
+    if !opts.fast { score_lasting_result(stage, pool.scoring_stage.must_last, mut out_res) }
     let sr = sebbuild.poe_types.UnifiedStageResult {
         stage_num: stage.stage_num,
         stage_name: stage.name.clone(),

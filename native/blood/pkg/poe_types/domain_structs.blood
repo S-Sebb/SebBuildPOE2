@@ -87,6 +87,9 @@ pub fn DamageBenchmark.accepts(b: DamageBenchmark, r: SimResult) -> bool {
 }
 
 pub struct StageSpec {
+    // Campaign: reject a finalist whose Mana or Life does not last, and score the
+    // replayed Clear. Endgame stages always do both.
+    pub must_last: bool = false,
     pub damage_benchmark: Option<DamageBenchmark> = .None,
     pub stage_num: i32,
     pub name: str,

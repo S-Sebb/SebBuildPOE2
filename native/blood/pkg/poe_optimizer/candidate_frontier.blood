@@ -593,7 +593,7 @@ fn measured_challenge(
     if has_stale_supports(trial) || !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
     if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
     if pinned_res_gap(world, stage, trial) is .Some(_) { return false }
-    if stage.is_campaign() { return true }
+    if stage.is_campaign() && !pool.scoring_stage.must_last { return true }
     let physical = stage.clone()
     physical.min_fun_criteria = 0i32
     physical.damage_benchmark = .None
