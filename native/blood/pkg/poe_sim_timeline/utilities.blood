@@ -721,6 +721,12 @@ priv fn credit_zerphi_spend(
         st.last_zerphi_glory_t = st.t
         st.zerphi_glory = std.f64.min(cfg.primary_zerphi_glory_req, st.zerphi_glory + gain)
     }
+    // supports_1.0.1.json:44775-44783. The only Dreamer's Wrath
+    // activation is the final boss detonation, so all prior spends qualify.
+    if cfg.heralds.dw_zerphi_req > 0.0 {
+        st.last_dw_zerphi_t = st.t
+        st.dw_zerphi = std.f64.min(cfg.heralds.dw_zerphi_req, st.dw_zerphi + gain)
+    }
     if spender != .Engage && st.util.engage_zerphi_req > 0.0
         && !(spender == .Primary && cfg.primary_combo_slot == COMBO_ENGAGE) {
         st.util.last_engage_zerphi_t = st.t
@@ -2763,6 +2769,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.glory_eclipse = sebbuild.combat_sim.decay_glory(st.util.glory_eclipse, st.last_eclipse_glory_t, st.glory_decay_t, t)
         st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(st.last_sb_glory_t, st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
         st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
+        st.dw_zerphi = sebbuild.combat_sim.decay_glory(st.dw_zerphi, st.last_dw_zerphi_t, st.glory_decay_t, t)
         st.util.engage_zerphi = sebbuild.combat_sim.decay_glory(st.util.engage_zerphi, st.util.last_engage_zerphi_t, st.glory_decay_t, t)
         st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)
     }

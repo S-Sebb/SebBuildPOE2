@@ -3830,6 +3830,12 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
         name: "Skewer", gem_lv: 20i32, quality: 0i32, supports: ["Zerphi's Infamy", "Hourglass"],
         enabled: true, weapon_sets_mask: 2u8, role: "utility",
     }]
+    let st_dw = st_sk.clone()
+    st_dw.skills[0u64].name = "Herald of Chayula"
+    st_dw.skills[0u64].role = "herald"
+    st_dw.skills[0u64].supports = ["Zerphi's Infamy"]
+    let rf_dw = scan_timeline_run_flags_for_ws(world, st_dw, stage, 2u8, ws0, std.Map.new<str, i32>())
+    assert rf_dw.dw_zerphi_req == 50.0 && rf_dw.hoc_more_dmg_mult == 1.0
     let rf_sk0 = scan_timeline_run_flags_for_ws(world, st_sk, stage, 2u8, ws0, std.Map.new<str, i32>())
     assert std.f64.abs(rf_sk0.skewer_zerphi_glory_req - 50.0) < 1e-6
     assert std.f64.abs(rf_sk0.skewer_cd_s - 10.0) < 1e-6

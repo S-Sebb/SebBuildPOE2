@@ -200,6 +200,7 @@ pub struct HeraldConfig {
     pub hoc_wb_exposure_pct: f64,
     pub hoc_boss_cast_as: f64,
     pub hoc_dw_as_mult: f64 = 0.0,
+    pub dw_zerphi_req: f64 = 0.0,
     // Separate elemental gained-as-extra scaling & mitigation for Herald of Chayula
     // (Keywords.txt:2637-2650: gained extra elemental scales with its own type's
     // modifiers and enemy elemental res, NEVER with Chaos increases or Withered).
@@ -1481,6 +1482,8 @@ pub struct TimelineState {
     pub last_eclipse_glory_t: f64 = 0.0,
     pub last_zerphi_glory_t: f64 = 0.0,
     pub last_sk_zerphi_glory_t: f64 = 0.0,
+    pub dw_zerphi: f64 = 0.0,
+    pub last_dw_zerphi_t: f64 = 0.0,
     pub last_sb_glory_t: f64 = -10.0,
     pub glory_decay_t: f64 = 0.0,
     pub t: f64,

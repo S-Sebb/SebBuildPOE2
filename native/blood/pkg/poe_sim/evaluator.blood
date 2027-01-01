@@ -4385,6 +4385,7 @@ pub struct TimelineRunFlags {
     pub hob_supports: Vec<str> = [],
     pub hob_no_ele_dmg: bool = false,
     pub hoc_supports: Vec<str> = [],
+    pub dw_zerphi_req: f64 = 0.0,
     pub hoc_crit_inc_pct: f64 = 0.0,
     pub hoc_crit_more_mult: f64 = 1.0,
     pub hoc_crit_flat_pct: f64 = 0.0,
@@ -4767,7 +4768,13 @@ priv fn scan_timeline_run_flags_for_ws(
                         sup_hoc_crit_dmg_more_mult = sup_hoc_crit_dmg_more_mult * se.more_crit_damage
                     }
                     if se.more_damage > 0.0 && se.more_damage != 1.0 {
-                        sup_hoc_more_dmg_mult = sup_hoc_more_dmg_mult * se.more_damage
+                        // Herald_of_Chayula.txt:99-125,301,306-316,1028-1039.
+                        // Zerphi supports only Dreamer's Wrath, which deals no
+                        // damage itself. The Herald owns both kinds of explosion.
+                        if sup_id.to_u64() >= world.gems.support_mech.len()
+                            || world.gems.support_mech[sup_id.to_u64()].zerphi_glory_req <= 0.0 {
+                            sup_hoc_more_dmg_mult = sup_hoc_more_dmg_mult * se.more_damage
+                        }
                         sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_damage
                     }
                     if se.more_hit_damage > 0.0 && se.more_hit_damage != 1.0 {
@@ -4985,6 +4992,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hoc_gem_lv = eff_lv
             rf.hoc_quality = eff_q
             rf.hoc_supports = sk.supports.clone()
+            rf.dw_zerphi_req = sup_zerphi_glory_req
             rf.hoc_crit_inc_pct = sup_hoc_crit_inc_pct
             rf.hoc_crit_more_mult = sup_hoc_crit_more_mult
             rf.hoc_crit_flat_pct = sup_hoc_crit_flat_pct
@@ -6331,6 +6339,7 @@ priv fn build_herald_config_with_tpl_dmg(
     hc.hob_armour = enemy.armour
     hc.plague = rf.plague.clone()
     hc.has_hoc = rf.has_hoc
+    hc.dw_zerphi_req = rf.dw_zerphi_req
     if rf.has_hoc {
         // Exact table from `Herald_of_Chayula.txt` (Lv 1..30).
         let hoc_decay_lv: f64 = herald_of_chayula_decay(rf.hoc_gem_lv)

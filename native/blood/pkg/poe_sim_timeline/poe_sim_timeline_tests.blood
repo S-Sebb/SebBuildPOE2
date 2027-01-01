@@ -956,6 +956,21 @@ test "W6-03 Into the Breach Purple Flames ramp to cap and boost Herald of Chayul
     assert rep_itb.herald_dps > rep_no.herald_dps
 }
 
+test "Dreamer's Wrath requires Glory from other skills with Zerphi's Infamy" {
+    let cfg = make_base_cfg(.Boss, 12.0)
+    cfg.heralds.has_hoc = true
+    cfg.heralds.hoc_decay_per_hit = 108.0
+    cfg.heralds.dw_zerphi_req = 50.0
+    assert simulate_timeline(cfg, hit_boss_basic).herald_dps == 0.0
+    cfg.max_life = 10000.0
+    let paid = simulate_timeline(cfg, |st, t, amb| {
+        let h = hit_boss_basic(st, t, amb)
+        h.life_cost = 100.0
+        h
+    })
+    assert paid.herald_dps > 0.0
+}
+
 test "W6-03 Herald of Chayula boss decay scales with DW multi-hit eff_n_hits" {
     let cfg1 = make_base_cfg(.Boss, 6.0)
     cfg1.heralds.has_hoc = true

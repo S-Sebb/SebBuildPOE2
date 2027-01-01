@@ -121,7 +121,7 @@ priv fn build_report(
     let tot_dot: f64 = st.total_bleed_dmg + total_ign + total_poison + st.total_non_ailment_dot_dmg
 
     // Boss Herald of Chayula decay detonation bonus (when boss_decay >= 10 * decay_per_hit)
-    let dw_net_dmg: f64 = if st.scenario.is_boss() {
+    let dw_net_dmg: f64 = if st.scenario.is_boss() && st.dw_zerphi + 1e-9 >= cfg.heralds.dw_zerphi_req {
         let avg_boss_dps: f64 = (st.total_direct_dmg + tot_dot + st.total_herald_dmg) / dur_s
         let eff_hc = cfg.heralds.clone()
         if cfg.has_into_the_breach
