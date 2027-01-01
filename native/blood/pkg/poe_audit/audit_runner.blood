@@ -4368,17 +4368,16 @@ priv fn count_unused_gem_links_with_world(
         // and stop at the first batch containing a legal improvement.
         let start = 0u64
         while start < cands.len() {
-            let end = std.num.min(start + 32u64, cands.len())
-            let trials = Vec.with_capacity<sebbuild.poe_types.BuildState>(end - start)
-            for i in start..end {
+            let end = std.num.min(start + 96u64, cands.len())
+            let indices = Vec.with_capacity<u64>(end - start)
+            for i in start..end { indices.push(i) }
+            let results = std.tasks.par_map<u64, bool>(indices.view_of(), |i| {
                 let trial = st.clone()
                 trial.skills[sk_idx].supports.push(cands[i].clone())
-                trials.push(trial)
-            }
-            let results = sebbuild.poe_sim.evaluate_build_batch_par(world, spec, sp, trials.view_of())
-            let improved = for r in results.view_of() {
-                if r.legal && r.objective > base_res.objective + 1e-6 { break true }
-            } else { false }
+                let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
+                r.legal && r.objective > base_res.objective + 1e-6
+            })
+            let improved = results.contains(true)
             if improved {
                 unused = unused + 1i32
                 break

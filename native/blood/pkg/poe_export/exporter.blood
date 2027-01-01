@@ -3611,6 +3611,12 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
             }
         }
     }
+    if s == "This item gains bonuses from Socketed Soul Cores as though it was also a [Random socketable equipment type]" {
+        return "此物品也會視為[隨機可鑲嵌的裝備類型]，獲得已鑲嵌靈魂核心的加成"
+    }
+    if s == "- 1.5 seconds to Minion Revival timer when you cast Bunkerbuster" {
+        return "施放突圍時，召喚物的復活倒數時間縮短 1.5 秒"
+    }
     if localize_zh_tw_mageblood_effect_line(s) is .Some(mb_eff_zh) {
         return mb_eff_zh
     }

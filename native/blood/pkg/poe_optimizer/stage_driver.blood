@@ -1327,6 +1327,61 @@ fn run_tree_phase(
 // Phase 3: Rare synthesis, unique prescreen & coupled 2-slot / MMKP sweep
 // ---------------------------------------------------------------------------
 
+// Reuse the affix search within a slot and modifier table. Finalization
+// validates each base and recomputes its implicit stats and requirements.
+priv fn stage_rare_alternatives(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    sl: sebbuild.poe_types.ItemSlot,
+    ci: bool,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
+    let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
+    match sl {
+        .Helmet | .Body | .Gloves | .Boots => {
+            bases = sebbuild.poe_catalog.legal_armour_bases(world.catalog, sl.as_str(), "any", max_lv)
+        },
+        .Amulet | .Ring1 | .Ring2 | .Belt => {
+            let cls = sebbuild.poe_catalog.slot_to_item_class(sl.as_str())
+            for b in world.catalog.bases.view_of() {
+                if b.item_class != cls || b.req_lv > max_lv { continue }
+                if world.catalog.unsupported_bases.contains_str(b.base_name) || world.catalog.ephemeral_bases.contains_str(b.base_name) { continue }
+                bases.push(b.clone())
+            }
+        },
+        .Offhand1 | .Offhand2 | .Offhand3 => {
+            let main = if sl == .Offhand1 { sebbuild.poe_types.ItemSlot.Weapon1 } else if sl == .Offhand2 { sebbuild.poe_types.ItemSlot.Weapon2 } else { sebbuild.poe_types.ItemSlot.Weapon3 }
+            let .Some(w) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), main) else { return [] }
+            let .Some(def) = sebbuild.poe_catalog.get_base_def(world.catalog, w.base_name) else { return [] }
+            bases = sebbuild.poe_opt_gear_assembly.legal_offhand_bases(world.catalog, spec, stage, def.item_class)
+        },
+        _ => return [],
+    }
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let templates = std.Map.new<str, u64>()
+    for b in bases.view_of() {
+        if ci && sebbuild.poe_uniques.is_ci_fatal_base(b.base_name) { continue }
+        let table = mod_table_name_for_base(b)
+        if table.is_empty() { continue }
+        if templates.lookup(table) is .Some(idx) {
+            let it = out[idx].clone()
+            it.base_name = b.base_name.clone()
+            it.name = "Synthesized ${b.base_name}"
+            if finalize_item_preserving_ilvl(world.items, it) is .Some(fin) { out.push(fin) }
+        } else {
+            let mode = if sebbuild.poe_items.is_weapon_class(b.item_class) { 3i32 } else { 1i32 }
+            if synth_rare_on_base(world.items, stage, sl, b, 20i32, [], 0i32, "", mode, 0u16,
+                stage.min_item_rarity > 0.0, sl == .Body, ci, false, false, false, false) is .Some(fin) {
+                templates.insert(table, out.len())
+                out.push(fin)
+            }
+        }
+    }
+    out
+}
+
 fn run_gear_and_unique_phase(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1336,6 +1391,7 @@ fn run_gear_and_unique_phase(
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
     threads: u64,
+    round_idx: i32,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Fs, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
@@ -1378,7 +1434,24 @@ fn run_gear_and_unique_phase(
             world.catalog, world.items, world.uniques, spec, stage, sl, ci_on, ele_to_chaos,
             if cfg.is_fast { 2i32 } else { world.uniques.entries.len().to_i32() },
         )
-        for pit in entries.view_of() {
+        if !cfg.is_fast && round_idx == 0i32 {
+            let rares = stage_rare_alternatives(world, spec, stage, cur_st, sl, ci_on)
+            for rare in rares { entries.push(rare.clone()) }
+        }
+        for raw in entries.view_of() {
+            let probe = Vec.new<sebbuild.poe_types.LiteralItem>()
+            probe.push(raw.clone())
+            if stage.stage_num >= 2i32 && (raw.rarity == .Rare || raw.socket_count > 0i32) {
+                let rune_cfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
+                    archetype: archetype.clone(), rune_profile: "balanced", weapon_style: "phys_crit",
+                    ci_es_mode: ci_on, es_hybrid_mode: archetype == "ev_es" && !ci_on,
+                    fill_all_unique_sockets: false,
+                }
+                sebbuild.poe_opt_gear_assembly.apply_stage_runes(
+                    mut probe, world.items, world.catalog, world.economy, stage, rune_cfg,
+                )
+            }
+            let pit = probe[0]
             if per_slot_cap_opt is .Some(psc)
                 && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier) > psc + 1e-6 {
                 continue
@@ -1475,7 +1548,7 @@ fn run_gear_and_unique_phase(
         let cur_w1_opt = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Weapon1)
         match cur_w1_opt {
             .Some(cur_w1) => {
-                if cur_w1.rarity == .Rare {
+                if cur_w1.rarity == .Rare || cur_w1.rarity == .Unique {
                     let cand_bases = Vec.new<str>()
                     cand_bases.push(cur_w1.base_name.clone())
                     let legal_wb = sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage)
@@ -1492,10 +1565,10 @@ fn run_gear_and_unique_phase(
                         added_alt = added_alt + 1i32
                     }
                     let ci_w = is_ci_active(cur_st)
-                    let kept_augs_w = cur_w1.augments.view_of()
+                    let kept_augs_w = if cur_w1.rarity == .Rare { cur_w1.augments.clone() } else { Vec.new<str>() }
                     for bname in cand_bases.view_of() {
                         let upg_opt = synth_weapon_rare_for_stage(
-                            world.items, stage, .Weapon1, bname, kept_augs_w, ci_w,
+                            world.items, stage, .Weapon1, bname, kept_augs_w.view_of(), ci_w,
                         )
                         match upg_opt {
                             .Some(upg_it) => {
@@ -10610,7 +10683,7 @@ priv fn optimize_stage_from_seed(
 
         // Phase 3: Rare synth / unique prescreen / coupled 2-slot & MMKP sweep.
         let (s3, r3, e3) = run_gear_and_unique_phase(
-            world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads,
+            world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads, _r,
         )
         total_evals = total_evals + e3
         opt_discrete_evals = opt_discrete_evals + e3
