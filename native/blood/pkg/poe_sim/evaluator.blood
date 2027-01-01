@@ -11202,7 +11202,7 @@ priv fn effective_belt_charm_slots_in_sim(world: WorldContext, belt: sebbuild.po
     let gs_delta: i32 = 0i32
     for sd in belt.global_stats.view_of() {
         if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS || sd.id == sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS {
-            let v = sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+            let v = sebbuild.poe_types.whole_charm_slots(sd.val)
             if v > gs_slots { gs_slots = v }
         } else if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA {
             gs_delta = gs_delta + sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()

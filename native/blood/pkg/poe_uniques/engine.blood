@@ -4,7 +4,7 @@
 namespace sebbuild.poe_uniques
 
 pub const MAGEBLOOD_DUPLICATE_EFFECT_CAP: f64 = 40.0
-pub const MAGEBLOOD_CHARM_SLOTS_CAP: i32 = 3i32
+pub const MAGEBLOOD_CHARM_SLOTS_CAP: i32 = 2i32
 
 // ---------------------------------------------------------------------------
 // Roll-Range Resolution (forward buffs lo->hi, downsides hi->lo)
@@ -339,7 +339,9 @@ pub fn resolve_roll_ranges(line: str, roll_pos: f64) -> (str, Vec<f64>) {
                     let d1 = decimal_places(s_lo)
                     let d2 = decimal_places(s_hi)
                     let decs = if d1 >= d2 { d1 } else { d2 }
-                    let val_out: f64 = if decs == 0i32 {
+                    let val_out: f64 = if std.text.contains(line, "Charm Slot") {
+                        sebbuild.poe_types.whole_charm_slots(val).to_f64()
+                    } else if decs == 0i32 {
                         if inverted { ceil_f64(val - 0.000000001) } else { sebbuild.poe_types.floor_f64(val + 0.000000001) }
                     } else {
                         let scale: f64 = sebbuild.poe_types.pow10_f64(decs)
@@ -716,7 +718,7 @@ fn make_mageblood_variant(
     lines.push("All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have")
 
     let imp_ov = Vec.new<str>()
-    imp_ov.push("Has 3 Charm Slots")
+    imp_ov.push("Has 2 Charm Slots")
     imp_ov.push("20% of Flask Recovery applied Instantly")
 
     let vid = if !alt_tag.is_empty() {
@@ -739,7 +741,7 @@ fn make_mageblood_variant(
             global_stats: gstats,
             req_lv: req_lv,
             implicit_lines_override: imp_ov,
-            notes: "Mageblood (${n_dups} dup, +${dup_eff}%/dup, 3 charm slots)",
+            notes: "Mageblood (${n_dups} dup, +${dup_eff}%/dup, 2 charm slots)",
             cost_div: price_div,
             price_source: .Table,
         },

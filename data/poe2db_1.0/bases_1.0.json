@@ -6928,7 +6928,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Charm Charges gained"
       ],
       "tags": [
@@ -9092,7 +9092,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "Flasks gain (0.25-0.33) charges per Second"
       ],
       "tags": [
@@ -12203,7 +12203,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Stun Threshold"
       ],
       "tags": [
@@ -14863,7 +14863,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(30-40)% increased Mana Recovery from Flasks"
       ],
       "tags": [
@@ -15019,7 +15019,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "Grenade Skills have +1 Cooldown Use",
         "Ammunition Skills load (100-150)% increased number of Bolts"
       ],
@@ -15049,7 +15049,7 @@
       "socket_limit": 0,
       "implicit_lines": [
         "(15-20)% increased Charm Effect Duration",
-        "Has (1-3) Charm Slot"
+        "Has (1-2) Charm Slot"
       ],
       "tags": [
         "belt",
@@ -15345,7 +15345,7 @@
       "socket_limit": 0,
       "implicit_lines": [
         "(10-15)% reduced Flask Charges used",
-        "Has (1-3) Charm Slot"
+        "Has (1-2) Charm Slot"
       ],
       "tags": [
         "belt",
@@ -17020,7 +17020,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(10-15)% reduced Charm Charges used"
       ],
       "tags": [
@@ -18161,7 +18161,7 @@
       "socket_limit": 0,
       "implicit_lines": [
         "+(140-180) to Armour",
-        "Has (1-3) Charm Slot"
+        "Has (1-2) Charm Slot"
       ],
       "tags": [
         "belt",
@@ -19151,7 +19151,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(30-40)% increased Life Recovery from Flasks"
       ],
       "tags": [
@@ -37315,7 +37315,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Stun Threshold",
         "(15-25)% Life Recovery from Flasks also applies to Runic Ward"
       ],
@@ -47507,7 +47507,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "20% of Flask Recovery applied Instantly"
       ],
       "tags": [
@@ -49036,7 +49036,7 @@
       "base_aps": 0.0,
       "socket_limit": 0,
       "implicit_lines": [
-        "Has (1-3) Charm Slot",
+        "Has (1-2) Charm Slot",
         "(20-30)% increased Flask Charges gained"
       ],
       "tags": [

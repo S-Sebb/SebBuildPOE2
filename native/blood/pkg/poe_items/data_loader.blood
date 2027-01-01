@@ -91,7 +91,7 @@ pub fn resolve_implicit_midpoint_line(raw_ln: str) -> str {
         let vals = Vec.new<f64>()
         for pr in pairs {
             let (lo, hi) = pr
-            vals.push(quantize_mod_roll(lo, hi, 0.5))
+            vals.push(implicit_midpoint(ln, lo, hi))
         }
         render_affix_text(ln, vals.view_of())
     }

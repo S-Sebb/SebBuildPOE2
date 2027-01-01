@@ -180,6 +180,15 @@ pub fn quantize_mod_roll(lo: f64, hi: f64, roll_cap: f64) -> f64 {
     }
 }
 
+// The middle roll an implicit line is shown and counted with.
+pub fn implicit_midpoint(line: str, lo: f64, hi: f64) -> f64 {
+    if std.text.contains(line, "Charm Slot") {
+        sebbuild.poe_types.whole_charm_slots((lo + hi) * 0.5).to_f64()
+    } else {
+        quantize_mod_roll(lo, hi, 0.5)
+    }
+}
+
 pub fn clamp_rare_affix_values(raw_html: str, values: [f64], tier: sebbuild.poe_types.StageTier) -> Vec<f64> {
     let out = Vec.new<f64>()
     let cap_opt = rare_roll_frac(tier)
@@ -617,7 +626,7 @@ pub fn lookup_unique_roll_ranges(item_name: str) -> Vec<UniqueRollSpec> {
             out.push(UniqueRollSpec { roll_name: "evasion", min_val: 500.0, max_val: 1000.0, higher_is_better: true })
         }
         "Mageblood" => {
-            out.push(UniqueRollSpec { roll_name: "charm_slots", min_val: 1.0, max_val: 3.0, higher_is_better: true })
+            out.push(UniqueRollSpec { roll_name: "charm_slots", min_val: 1.0, max_val: 2.0, higher_is_better: true })
             out.push(UniqueRollSpec { roll_name: "duplicate_effect", min_val: 25.0, max_val: 50.0, higher_is_better: true })
         }
         "Lavianga's Spirits" => {

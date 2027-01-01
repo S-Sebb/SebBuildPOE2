@@ -365,7 +365,7 @@ priv fn replace_paren_ranges(raw: str) -> str {
                     let hi_o = parse_f64_simple(slice_str(raw, hi_start, hi_end))
                     match (lo_o, hi_o) {
                         (.Some(lo), .Some(hi)) => {
-                            let val = sebbuild.poe_items.quantize_mod_roll(lo, hi, 0.5)
+                            let val = sebbuild.poe_items.implicit_midpoint(raw, lo, hi)
                             out.push_str(fmt_num_compact(val))
                             i = j + 1u64
                             continue

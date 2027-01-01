@@ -1404,7 +1404,7 @@ pub fn build_unified_mageblood(
     lines.push("All Mage's Legacies have 40% increased effect per duplicate Mage's Legacy you have")
 
     let imp_ov = Vec.new<str>()
-    imp_ov.push("Has 3 Charm Slots")
+    imp_ov.push("Has 2 Charm Slots")
     imp_ov.push("20% of Flask Recovery applied Instantly")
 
     let price_div: f64 = if n_dups >= 2i32 {
@@ -1426,7 +1426,7 @@ pub fn build_unified_mageblood(
         global_stats: gstats,
         req_lv: mb_e.req_lv,
         implicit_lines_override: imp_ov,
-        notes: "Mageblood (${n_dups} dup, +${dup_eff}%/dup, 3 charm slots)",
+        notes: "Mageblood (${n_dups} dup, +${dup_eff}%/dup, 2 charm slots)",
         cost_div: price_div,
         price_source: .Table,
     })
@@ -2415,7 +2415,7 @@ fn make_stage_magic_flask(
 }
 
 // Parse a single belt/item line for `"Has N Charm Slot(s)"` or `"Has +N Charm Slot(s)"`.
-// Returns `(base_slots, delta_slots)`. Unresolved ranges such as `(1-3)` yield `(0, 0)`.
+// Returns `(base_slots, delta_slots)`. Unresolved ranges such as `(1-2)` yield `(0, 0)`.
 fn parse_charm_slot_line(ln: str) -> (i32, i32) {
     let low = sebbuild.poe_types.norm_key(ln)
     if !std.text.contains(low, "charm slot") {
@@ -2459,13 +2459,13 @@ fn parse_charm_slot_line(ln: str) -> (i32, i32) {
 }
 
 // Compute legal belt charm slots in [1, 3] from `global_stats`, `implicit_lines_override`,
-// base implicits, `unique_lines`, and `affixes`. Unresolved `(1-3)` defaults conservatively to 1.
+// base implicits, `unique_lines`, and `affixes`. Unresolved `(1-2)` defaults conservatively to 1.
 pub fn effective_belt_charm_slots(cat: sebbuild.poe_catalog.Catalog, belt: sebbuild.poe_types.LiteralItem) -> i32 {
     let gs_slots = 0i32
     let gs_delta = 0i32
     for sd in belt.global_stats {
         if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS || sd.id == sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS {
-            let v = sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()
+            let v = sebbuild.poe_types.whole_charm_slots(sd.val)
             if v > gs_slots { gs_slots = v }
         } else if sd.id == sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA {
             gs_delta = gs_delta + sebbuild.poe_types.floor_f64(sd.val + 1e-9).to_i32()

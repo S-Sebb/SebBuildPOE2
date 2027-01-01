@@ -143,7 +143,7 @@ test "CI-fatal gating, slot conflicts, zero-phys bases, and Mageblood variants" 
         let mb_vars2 = cache.get_or_synthesize(db, "Mageblood", .Belt, chase, weights, .None, 3i32, false)
         assert mb_vars2.len() == mb_vars.len()
         assert cache.hits == 1u64
-        assert mb_vars[0].charm_slots == 3i32
+        assert mb_vars[0].charm_slots == 2i32
         assert mb_vars[0].legacies.len() == 4u64
         let has_bismuth = false
         for v in mb_vars {

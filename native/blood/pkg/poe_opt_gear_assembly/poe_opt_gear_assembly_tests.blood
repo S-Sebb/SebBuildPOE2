@@ -1085,7 +1085,7 @@ test "W16A-07 belt charm slots gate charm count and charms are distinct" { provi
     assert get_item_by_slot(items_1.view_of(), .Charm2) is .None
     assert get_item_by_slot(items_1.view_of(), .Charm3) is .None
 
-    // 2-charm-slot unique belt (Meginord's Girdle midpoint resolves Has (1—3) Charm Slots -> 2).
+    // 2-charm-slot unique belt (Meginord's Girdle middle roll of Has (1—2) Charm Slots counts as 2).
     let items_2 = assemble_stage_items(cat, db, udb, econ, spec, stage, AssembleParams {
         archetype: "ev_es",
         unique_overrides: [(.Belt, "Meginord's Girdle")],
@@ -1101,7 +1101,7 @@ test "W16A-07 belt charm slots gate charm count and charms are distinct" { provi
         assert c2.quality == 0i32
     }
 
-    // 3-charm-slot belt (Mageblood in Chase) gets 3 distinct charms, skipping Amethyst under CI.
+    // Mageblood in Chase has 2 slots: 2 distinct charms, skipping Amethyst under CI.
     let chase = make_stage(10i32, "Chase", .Chase, 95i32, 82i32, .None)
     let items_3 = assemble_stage_items(cat, db, udb, econ, spec, chase, AssembleParams {
         archetype: "es",
@@ -1113,14 +1113,11 @@ test "W16A-07 belt charm slots gate charm count and charms are distinct" { provi
     let m3 = get_item_by_slot(items_3.view_of(), .Charm3)
     assert m1 is .Some(_)
     assert m2 is .Some(_)
-    assert m3 is .Some(_)
-    if m1 is .Some(a) && m2 is .Some(b) && m3 is .Some(c) {
+    assert m3 is .None
+    if m1 is .Some(a) && m2 is .Some(b) {
         assert a.base_name != b.base_name
-        assert a.base_name != c.base_name
-        assert b.base_name != c.base_name
         assert a.base_name != "Amethyst Charm"
         assert b.base_name != "Amethyst Charm"
-        assert c.base_name != "Amethyst Charm"
     }
 }}
 

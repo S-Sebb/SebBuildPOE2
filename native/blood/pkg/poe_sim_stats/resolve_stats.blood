@@ -2745,22 +2745,22 @@ pub fn resolve_ws_stats_full(
     } else if oasis {
         0i32
     } else {
-        let base_slots: i32 = sebbuild.poe_types.floor_f64(
+        let base_slots: i32 = sebbuild.poe_types.whole_charm_slots(
             std.f64.max(
                 0.0,
                 ts.get(sebbuild.poe_types.STAT_CHARM_SLOTS)
                     + gs.get(sebbuild.poe_types.STAT_CHARM_SLOTS)
                     + prim_b.get(sebbuild.poe_types.STAT_CHARM_SLOTS),
-            ) + 1e-9,
-        ).to_i32()
-        let mb_slots: i32 = sebbuild.poe_types.floor_f64(
+            ),
+        )
+        let mb_slots: i32 = sebbuild.poe_types.whole_charm_slots(
             std.f64.max(
                 0.0,
                 ts.get(sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS)
                     + gs.get(sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS)
                     + prim_b.get(sebbuild.poe_types.STAT_MAGEBLOOD_CHARM_SLOTS),
-            ) + 1e-9,
-        ).to_i32()
+            ),
+        )
         let slot_delta: i32 = sebbuild.poe_types.floor_f64(
             ts.get(sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA)
                 + gs.get(sebbuild.poe_types.STAT_CHARM_SLOTS_DELTA)
