@@ -1270,12 +1270,13 @@ pub fn estimate_typed_jewel_cost_div(
         },
         _ => {},
     }
-    let geom = match db.geom {
-        .Some(g) => g,
-        .None => empty_geom(),
-    }
+    // Consume the borrowed geometry in the match arm. Returning it from
+    // the match would copy the entire passive tree for every priced jewel.
     let kind = jewel.kind()
-    let est: f64 = sebbuild.poe_jewels.estimate_jewel_price_div(jewel, geom)
+    let est: f64 = match db.geom {
+        .Some(g) => sebbuild.poe_jewels.estimate_jewel_price_div(jewel, g),
+        .None => sebbuild.poe_jewels.estimate_jewel_price_div(jewel, empty_geom()),
+    }
     let src: sebbuild.poe_types.PriceSource = .Fallback
     let mname = jewel_market_name(kind)
     if mname.len() > 0u64 {
