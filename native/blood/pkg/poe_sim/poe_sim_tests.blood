@@ -8168,6 +8168,18 @@ test "measured clear counts time, so a strong rare cannot hide slow packs" {
     assert clear_over_time([70.0, 60.0, 0.0, 90.0]) == 0.0
 }
 
+test "campaign replays borrow the ordinary layouts at the stage's level" {
+    for (build, layouts) in [("chayula_dagger", 3u64), ("maa_sword", 4u64)] {
+        let cases = campaign_cases(build, 16i32)
+        assert cases.len() == layouts
+        for c in cases.view_of() {
+            assert c.scored && !c.replay.is_wave() && c.replay.level == 16i32
+            assert c.replay.goal() == 0i32 || c.replay.goal() == CAMPAIGN_PACKS
+        }
+        assert campaign_cases(build, 90i32)[0u64].replay.level == 68i32
+    }
+}
+
 test "measured mapping inputs exclude alternate resets, lower levels and wave-only Heralds" {
     let cases = sustain_cases("chayula_dagger")
     let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)

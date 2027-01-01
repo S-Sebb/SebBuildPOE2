@@ -10823,6 +10823,7 @@ pub fn audit_unified_results_with_options(
                 sebbuild.poe_sim.show_measured_damage(world, spec, stage, sr.state, mut live)
                 // Legacy result files may predate the manual input masks.
                 effective_results.stages[i].sim.clear_timeline = live.clear_timeline.clone()
+                effective_results.stages[i].sim.sustain_warnings = live.sustain_warnings.clone()
                 if !live.legal {
                     sebbuild.poe_audit_core.push_finding(
                         mut extra_findings, 1i32, .Critical, sr.stage_name, "CURRENT_SIM_ILLEGAL",

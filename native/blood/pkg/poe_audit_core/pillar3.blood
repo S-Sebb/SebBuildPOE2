@@ -41,6 +41,11 @@ pub fn audit_pillar_3_playfeel(
         push_finding(mut findings, 3i32, .High, sname, "FAILED_CASTS", "Clear timeline suffered $ev OOM/failed cast event(s)")
     }
 
+    if !sim.sustain_warnings.is_empty() {
+        push_finding(mut findings, 3i32, .Medium, sname, "CAMPAIGN_SUSTAIN",
+            "Mana or Life does not last without a flask. ${std.text.join(sim.sustain_warnings, "; ")}")
+    }
+
     // 3.2 Piano clear bar (>= 6 active buttons)
     if ctx.clear_active_buttons >= 6i32 {
         push_finding(

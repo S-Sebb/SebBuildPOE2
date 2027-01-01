@@ -1993,6 +1993,8 @@ fn parse_sim_summary(
         legality_errors: violations.clone(),
         boss_dps: boss_dps,
         clear_dps: clear_dps,
+        clear_window_dps: opt_f64_or(c, "clear_window_dps", 0.0)?,
+        sustain_warnings: parse_opt_str_vec(c, "sustain_warnings")?,
         exp_clear_dps: exp_dps,
         objective: opt_f64_or(c, "objective", 0.0)?,
         effective_pool: ehp_est,
@@ -2124,6 +2126,12 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     }
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)
+    if s.clear_window_dps > 0.0 {
+        write_json_kv_sep(mut out, "clear_window_dps", false); write_json_f64(mut out, s.clear_window_dps)
+    }
+    if !s.sustain_warnings.is_empty() {
+        write_json_kv_sep(mut out, "sustain_warnings", false); write_json_str_array(mut out, s.sustain_warnings.view_of())
+    }
     write_json_kv_sep(mut out, "expedition_dps", false); write_json_f64(mut out, s.exp_clear_dps)
     write_json_kv_sep(mut out, "boss_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_seen))
     write_json_kv_sep(mut out, "boss_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_repeated))

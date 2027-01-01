@@ -4,6 +4,8 @@ pub struct SustainCase {
     pub name: str,
     pub reset_name: str,
     pub replay: sebbuild.poe_sim_timeline.PackReplay,
+    // Counts in the shown and scored damage. The others only test sustain.
+    pub scored: bool = true,
 }
 
 pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> bool {
@@ -41,6 +43,7 @@ pub fn sustain_cases(build_id: str) -> Vec<SustainCase> {
                 for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
                     ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
                     cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(),
+                        scored: level == 82i32 && reset == .BreakOnUse,
                         replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: level, reset: reset } })
                 }
             }
@@ -49,8 +52,39 @@ pub fn sustain_cases(build_id: str) -> Vec<SustainCase> {
     cases
 }
 
+// G-CLR-06. Campaign stages have no measured pack layouts of their own. Borrow the
+// ordinary endgame ones at the stage's level, with fewer packs for a shorter area.
+pub const CAMPAIGN_PACKS: i32 = 15i32
+
+pub fn campaign_cases(build_id: str, char_lv: i32) -> Vec<SustainCase> {
+    let cases = Vec.new<SustainCase>()
+    for c in sustain_cases(build_id) {
+        if !c.scored || c.replay.is_wave() { continue }
+        let at_level = c.clone()
+        at_level.replay.level = std.num.clamp(char_lv, 1i32, 68i32)
+        at_level.replay.packs = CAMPAIGN_PACKS
+        cases.push(at_level)
+    }
+    cases
+}
+
+// A short replay cannot tell a dip that settles from a steady loss, and ends before a
+// slow loss shows. Judge Mana and Life of a campaign stage on four times the length.
+priv fn SustainCase.longer(c: SustainCase) -> SustainCase {
+    let out = c.clone()
+    out.replay.packs = 4i32 * c.replay.packs
+    out.replay.window_s = 4.0 * c.replay.window_s
+    out
+}
+
 pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
     "Pack sustain failed on ${c.name} Lv${c.replay.level} (${c.reset_name}): ${tl.targets_killed} kills, ${tl.hits_per_s} primary hits/s, ${tl.engage_uses} Engage uses, ${tl.oom_events} OOM, ${tl.min_mana_pct}% minimum mana, life=${tl.life_ok && tl.self_drain_ok}, ES/ward=${tl.es_cost_ok && tl.ward_cost_ok}"
+}
+
+// What a player would notice: casts without Mana, and how low Mana and Life get.
+priv fn SustainCase.campaign_failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport) -> str {
+    let life = if tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok { "" } else { ", Life does not recover" }
+    "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
 }
 
 // G-CLR-01 / G-CLR-04. See cb585a6f^ invoker/sim.py:18948 and
@@ -77,7 +111,7 @@ pub struct LayoutScores {
 }
 
 pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.poe_types.TimelineReport) {
-    if c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { return }
+    if !c.scored { return }
     if c.replay.is_wave() {
         m.wave = tl.dps
         m.wave_mask = tl.activated_mask
@@ -182,47 +216,82 @@ pub fn enforce_final_sustain_cached(
     }
 }
 
-// Clear and Expedition damage of a stage that is not legal, from the same replays
-// that score a legal one. The short search windows stop before mana, charges and
-// travel settle, so their damage must never be shown as a result.
+// The damage to show for a finished stage, from the replays that score a legal endgame
+// stage. The short search windows stop before mana, charges and travel settle, so their
+// damage must never be shown as a result. Campaign stages keep their objective and
+// legality from those windows, and list the replays they do not sustain.
 pub fn show_measured_damage(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     mut sim: sebbuild.poe_types.SimResult,
 ) {
-    if sim.legal { return }
-    let (clear, wave) = (sim.clear_timeline.clone(), sim.exp_timeline.clone())
-    measure_mapping(world, spec, stage, state, mut sim)
+    if sim.legal && !stage.is_campaign() { return }
+    let (searched, clear, wave) = (sim.clear_dps, sim.clear_timeline.clone(), sim.exp_timeline.clone())
+    let measured = measure_layouts(world, spec, stage, state, mut sim)
     // The reasons for the verdict are counted in the short windows.
     sim.clear_timeline = clear
     sim.exp_timeline = wave
+    if !stage.is_campaign() { return }
+    sim.clear_window_dps = searched
+    sim.sustain_warnings = campaign_failures(world, spec, stage, state)
+    // As for a scored endgame stage, see `evaluate_hydrated_windows`.
+    sim.clear_timeline.frenzy_wait_s = measured.frenzy_wait_s
+    sim.clear_timeline.min_ordinary_packs = measured.min_ordinary_packs
+    sim.clear_timeline.ordinary_duration_s = measured.ordinary_duration_s
+    sim.clear_timeline.activated_mask = measured.clear_mask
+    sim.clear_timeline.manual_seen = measured.manual_seen
+    sim.clear_timeline.manual_repeated = measured.manual_repeated
+    sim.clear_timeline.peak_manual_utilities = measured.peak_manual_utilities
 }
 
 // Replaces the Clear and Expedition results of the short search windows with those
 // of the replays that score a finished stage. The timelines are the first layout's
-// and the wave's. Campaign stages are scored by the short windows and stay as they are.
+// and the wave's. Campaign stages have no wave and keep their short one.
 pub fn measure_mapping(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     mut sim: sebbuild.poe_types.SimResult,
 ) {
-    if stage.is_campaign() { return }
+    let _ = measure_layouts(world, spec, stage, state, mut sim)
+}
+
+priv fn campaign_failures(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+) -> Vec<str> {
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let memo = TimelineMemo {}
+    let out = Vec.new<str>()
+    for short in campaign_cases(spec.build_id, stage.char_lv) {
+        let c = short.longer()
+        let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
+        if !c.passes(tl) { out.push(c.campaign_failure(tl)) }
+    }
+    out
+}
+
+priv fn measure_layouts(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) -> LayoutScores {
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let measured = LayoutScores {}
     let memo = TimelineMemo {}
     let first = true
-    for c in sustain_cases(spec.build_id) {
-        if c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { continue }
+    let cases = if stage.is_campaign() { campaign_cases(spec.build_id, stage.char_lv) } else { sustain_cases(spec.build_id) }
+    for c in cases {
+        if !c.scored { continue }
         let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo)
-        if c.replay.is_wave() {
-            measured.observe(c, r.exp_timeline)
-            sim.exp_timeline = r.exp_timeline.clone()
-        } else {
-            measured.observe(c, r.clear_timeline)
-            if first { sim.clear_timeline = r.clear_timeline.clone() }
+        let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
+        measured.observe(c, tl)
+        if c.replay.is_wave() { sim.exp_timeline = tl.clone() }
+        else {
+            if first { sim.clear_timeline = tl.clone() }
             first = false
         }
     }
     sim.clear_dps = measured.clear
-    sim.exp_clear_dps = measured.wave
+    if !stage.is_campaign() { sim.exp_clear_dps = measured.wave }
+    measured
 }

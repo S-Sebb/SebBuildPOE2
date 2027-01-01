@@ -73,10 +73,16 @@ pub fn DamageBenchmark.observe(mut b: DamageBenchmark, r: SimResult) {
     b.samples = b.samples + 1i32
 }
 
+// The Clear that the search compared, which is what a benchmark holds.
+pub fn SimResult.searched_clear(r: SimResult) -> f64 {
+    if r.clear_window_dps > 0.0 { r.clear_window_dps } else { r.clear_dps }
+}
+
 pub fn DamageBenchmark.accepts(b: DamageBenchmark, r: SimResult) -> bool {
+    let clear = r.searched_clear()
     b.samples > 0i32 && b.boss > 0.0 && b.clear > 0.0 && b.expedition > 0.0
         && r.boss_dps.is_finite() && r.boss_dps >= DAMAGE_FLOOR_FRAC * b.boss
-        && r.clear_dps.is_finite() && r.clear_dps >= DAMAGE_FLOOR_FRAC * b.clear
+        && clear.is_finite() && clear >= DAMAGE_FLOOR_FRAC * b.clear
         && r.exp_clear_dps.is_finite() && r.exp_clear_dps >= DAMAGE_FLOOR_FRAC * b.expedition
 }
 
@@ -689,6 +695,11 @@ pub struct SimResult {
     pub legality_errors: Vec<str>,
     pub boss_dps: f64,
     pub clear_dps: f64,
+    // Clear of the short search windows, when `clear_dps` comes from replays the
+    // search did not score. 0 when both are the same.
+    pub clear_window_dps: f64 = 0.0,
+    // Replays this stage does not sustain although that does not make it illegal.
+    pub sustain_warnings: Vec<str> = [],
     pub exp_clear_dps: f64,
     pub objective: f64,
     pub effective_pool: f64,

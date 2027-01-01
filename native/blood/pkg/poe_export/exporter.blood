@@ -1549,16 +1549,17 @@ fn measured_guide(sr: sebbuild.poe_types.UnifiedStageResult, sword: bool, zh: bo
     let st = sr.state
     let tips = Vec.new<str>()
     // LayoutScores.observe records the minimum, not the identity of the slowest
-    // layout. Sword uses three 24s windows. Dagger runs to a 60-pack goal.
+    // layout. Sword uses three 24s windows. Dagger runs to a pack goal.
     let tl = sr.sim.clear_timeline
     if tl.ordinary_duration_s > 0.0 {
         let count = i32_to_str(tl.min_ordinary_packs)
+        let goal = if sr.tier == .Campaign { i32_to_str(sebbuild.poe_sim.CAMPAIGN_PACKS) } else { "60" }
         if sword && std.f64.abs(tl.ordinary_duration_s - 72.0) < 0.01 {
             tips.push(if zh { "密集、連續和稀疏怪群各測 24 秒，最少清完 ${count} 群。清怪傷害無法直接反映稀疏怪群的清理速度" }
                 else { "Across dense, chained and sparse layouts, the lowest count was ${count} full packs in 24s. Clear DPS alone can overstate progress on sparse packs" })
         } else if !sword {
-            tips.push(if zh { "一般怪群各地形測試最少清完 ${count} 群（目標 60 群）" }
-                else { "Fewest full packs cleared across ordinary layouts: ${count} of 60" })
+            tips.push(if zh { "一般怪群各地形測試最少清完 ${count} 群（目標 ${goal} 群）" }
+                else { "Fewest full packs cleared across ordinary layouts: ${count} of ${goal}" })
         }
     }
     // Atziris_Splendour.txt:90-94 and https://poe2db.tw/us/Atziris_Splendour.

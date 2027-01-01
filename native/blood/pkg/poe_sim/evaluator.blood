@@ -12993,7 +12993,7 @@ priv fn evaluate_hydrated_windows(
         .Mid => 35.0,
         .Late | .Chase => 48.0,
     }
-    let long_window: f64 = if replay.goal() > 0i32 { sebbuild.poe_sim_timeline.PACK_TIME_LIMIT } else if replay.layout == .ToughRare { 12.0 } else { 24.0 }
+    let long_window: f64 = if replay.goal() > 0i32 { sebbuild.poe_sim_timeline.PACK_TIME_LIMIT } else if replay.layout == .ToughRare { 12.0 } else { replay.window_s }
     let clear_dur_s: f64 = if screen_mapping { 60.0 } else if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
     let exp_dur_s: f64 = if screen_mapping { 180.0 } else if replay.is_wave() { long_window } else { 24.0 }
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)

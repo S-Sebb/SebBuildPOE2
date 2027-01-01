@@ -302,6 +302,12 @@ pub fn run_sim_command_ex(
             push_f64_or_zero(mut w, "boss_dps", sim.boss_dps)
             push_f64_or_zero(mut w, "clear_dps", sim.clear_dps)
             push_f64_or_zero(mut w, "exp_clear_dps", sim.exp_clear_dps)
+            if !sim.sustain_warnings.is_empty() {
+                w.key("sustain_warnings")
+                w.begin_array()
+                for warning in sim.sustain_warnings.view_of() { w.str(warning) }
+                w.end_array()
+            }
             push_f64_or_zero(mut w, "objective", sim.objective)
             push_f64_or_zero(mut w, "effective_pool", sim.effective_pool)
             push_f64_or_zero(mut w, "sim_ehp_ws1", sim.sim_ehp_ws1)

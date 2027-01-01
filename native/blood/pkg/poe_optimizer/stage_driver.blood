@@ -13862,12 +13862,12 @@ priv fn optimize_stage_from_seed(
 ) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     let stage = stage.clone()
     // Regression guards inside the search compare short-window scores.
-    // Stored endgame metrics use measured layouts and are not comparable.
+    // Stored metrics use measured layouts and are not comparable.
     let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = match prev_opt {
         .Some(pr) => {
             let prior = pr.clone()
             for prior_stage in spec.stages.view_of() {
-                if prior_stage.stage_num == prior.stage_num && !prior_stage.is_campaign() {
+                if prior_stage.stage_num == prior.stage_num {
                     prior.sim = eval_state(world, spec, prior_stage, prior.state)
                     break
                 }

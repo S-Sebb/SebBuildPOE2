@@ -115,6 +115,8 @@ jobs:
               [$sim.builds[] | select(.build_id == $build) | .stages[] | select(.stage_num >= $first)] as $stages |
               ([$stages[] | select(.legal != true) |
                 [.stage_name, "Current replay rejects this loadout: " + (.legality_errors | join("; "))]] | sort) as $illegal |
+              ([$stages[] | select(.sustain_warnings) |
+                ["MEDIUM", .stage_name, "Mana or Life does not last without a flask. " + (.sustain_warnings | join("; "))]] | sort) as $tired |
               (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
                              ["Late","DISALLOWED_BOSS_SKILL"], ["Chase","DISALLOWED_BOSS_SKILL"]]
                elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
@@ -131,7 +133,8 @@ jobs:
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
               and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high + (if $maa then 1 else 0 end)))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
-              and (.pillar_counts["3"] == (1 + $p3_high + (if $maa then 2 else 0 end)))
+              and (.pillar_counts["3"] == (1 + $p3_high + ($tired | length) + (if $maa then 2 else 0 end)))
+              and ([.findings[] | select(.code == "CAMPAIGN_SUSTAIN") | [.severity,.stage,.message]] | sort) == $tired
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3) |
                     [.stage,.code,.message]] == (
                     # The Sword pack changes a free weapon mastery in Acts 4 and 5.
