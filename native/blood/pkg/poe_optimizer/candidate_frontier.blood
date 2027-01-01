@@ -10,8 +10,13 @@ struct FinalistPool {
     pub qualified: bool = false,
     compare_mapping: bool = false,
     active_refits: Vec<(u64, u64)> = [],
+    // (entry, base) when adding a link to base gained nothing.
+    inert_links: Vec<(u64, u64)> = [],
     prev: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     states: Vec<sebbuild.poe_types.BuildState> = [],
+    // Attribute headroom per measured state, filled on first comparison.
+    // Resolving it hydrates the whole build and ranking repeats every pair.
+    margins: Vec<Option<i32>> = [],
     // Utility challenges can precede or follow the main serial shortlist.
     // Reuse only identical full combat inputs throughout this stage.
     timelines: sebbuild.poe_sim.TimelineMemo = sebbuild.poe_sim.TimelineMemo { capacity: 128u64 },
@@ -211,7 +216,7 @@ fn benchmark_finalists(
             eligible.push(i)
         }
     }
-    let (winner, rank) = measured_rank(world, spec, stage, pool)
+    let (winner, rank) = measured_rank(world, spec, stage, mut pool)
     if winner < pool.keys.len() {
         current = pool.states[winner].clone()
         score = if winner < prior { eval_state(world, spec, stage, current) } else { trials[eligible[winner - prior]].clone() }
@@ -247,6 +252,20 @@ fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.po
     2i32 + mapping_priority(r)
 }
 
+// Nothing is lost on damage, comfort, defences or cost. Transitive.
+fn result_covers(a: sebbuild.poe_types.SimResult, b: sebbuild.poe_types.SimResult) -> bool {
+    a.boss_dps >= b.boss_dps && a.clear_dps >= b.clear_dps && a.exp_clear_dps >= b.exp_clear_dps
+        && a.fun_criteria_met >= b.fun_criteria_met && a.sim_ehp_min >= b.sim_ehp_min
+        && a.total_cost_div <= b.total_cost_div
+}
+
+fn inert_base(pool: FinalistPool, i: u64) -> u64 {
+    for (entry, base) in pool.inert_links.view_of() {
+        if entry == i { return base }
+    }
+    i
+}
+
 // Compare only completed ordinary layouts in the same qualification,
 // completion and idle band. A slower, less varied rotation still counts
 // towards every damage reference. It cannot win on Expedition alone.
@@ -254,8 +273,11 @@ fn mapping_dominated(pool: FinalistPool, priorities: [i32], i: u64) -> bool {
     if !pool.compare_mapping { return false }
     // A stripped bar competes only after a separate full replay proved
     // equal or better damage on all three axes, defences and comfort.
+    // That proof also covers the original with a link that gained nothing.
+    // Otherwise every such link wins a tie in turn and repeats the refit.
+    let base = inert_base(pool, i)
     for (original, active) in pool.active_refits.view_of() {
-        if original == i && priorities[active] == priorities[i] { return true }
+        if (original == i || original == base) && priorities[active] == priorities[i] { return true }
     }
     if priorities[i] < 2i32 { return false }
     let r = pool.measured[i]
@@ -279,18 +301,40 @@ priv fn measured_priorities(stage: sebbuild.poe_types.StageSpec, pool: FinalistP
     priorities
 }
 
+priv fn measured_margin(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool, i: u64,
+) -> i32 {
+    while pool.margins.len() < pool.keys.len() { pool.margins.push(.None) }
+    if pool.margins[i] is .Some(margin) { return margin }
+    let margin = min_attr_margin_for_state(world, spec, stage, pool.states[i])
+    pool.margins[i] = .Some(margin)
+    margin
+}
+
+// best_legal_should_take_with_margin for two pool entries.
+priv fn measured_should_take(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool, j: u64, best: u64, tol: f64,
+) -> bool {
+    if !stage_gates_met(pool.states[j], pool.measured[j], stage)
+        || !stage_gates_met(pool.states[best], pool.measured[best], stage) {
+        return best_legal_should_take(pool.states[j], pool.measured[j], pool.states[best], pool.measured[best], stage, tol)
+    }
+    let c = measured_margin(world, spec, stage, mut pool, j)
+    let b = measured_margin(world, spec, stage, mut pool, best)
+    take_with_margins(pool.states[j], pool.measured[j], c, pool.states[best], pool.measured[best], b, stage, tol)
+}
+
 fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, pool: FinalistPool,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
 ) -> (u64, i32) {
     let winner = pool.keys.len()
     let rank = -1i32
     let priorities = measured_priorities(stage, pool)
     for j in 0u64..pool.keys.len() {
-        let r = pool.measured[j]
         let priority = priorities[j]
         if priority < rank || mapping_dominated(pool, priorities.view_of(), j) { continue }
-        if priority > rank || (priority == rank && best_legal_should_take_with_margin(world, spec, stage,
-            pool.states[j], r, pool.states[winner], pool.measured[winner], 1e-7)) {
+        if priority > rank || (priority == rank
+            && measured_should_take(world, spec, stage, mut pool, j, winner, 1e-7)) {
             winner = j
             rank = priority
         }
@@ -301,10 +345,10 @@ fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.
 // New maxima may disqualify a previous winner. Compare the entire measured
 // set again, preserving a tied incumbent and its exact-state certificates.
 fn reselect_measured(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, pool: FinalistPool,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> bool {
-    let (winner, rank) = measured_rank(world, spec, stage, pool)
+    let (winner, rank) = measured_rank(world, spec, stage, mut pool)
     if winner == pool.keys.len() { return false }
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
     if key == pool.keys[winner] { return false }
@@ -671,7 +715,7 @@ priv fn recover_chaos_frontier(
         evals += 1u64
     }
     for _pass in 0u64..2u64 {
-        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx == pool.keys.len() || rank >= 2i32 { break }
         let a = pool.states[idx].clone()
         let b = eval_state(world, spec, stage, a)
@@ -713,7 +757,7 @@ priv fn refit_measured_mapping(
     let evals = search_mapping_rotations(world, spec, stage, st, short, donors.view_of(), mut trials)
     evals += refit_attack_gear(world, spec, stage, st, mut pool)
     evals += refit_mapping_speed(world, spec, stage, st, short, mut pool)
-    let (leader, rank) = measured_rank(world, spec, stage, pool)
+    let (leader, rank) = measured_rank(world, spec, stage, mut pool)
     if rank < 2i32 && leader < pool.keys.len()
         && pool.keys[leader] != sebbuild.poe_opt_io.serialize_build_state_json(st) {
         let r = eval_state(world, spec, stage, pool.states[leader])
@@ -728,7 +772,7 @@ priv fn refit_measured_mapping(
     // unused reservations. Refit each distinct winning bar at most once.
     let tried = Vec.new<u64>()
     loop {
-        let (winner, _) = measured_rank(world, spec, stage, pool)
+        let (winner, _) = measured_rank(world, spec, stage, mut pool)
         if winner >= pool.keys.len() || tried.contains(winner) { break }
         tried.push(winner)
         let n = refit_active_reservations(world, spec, stage, winner, mut pool)
@@ -764,7 +808,12 @@ priv fn measure_open_mapping_links(
             trial.skills[i] = linked
             if !stage_budget_ok(world.economy, trial, stage) { continue }
             if !stage.is_campaign() {
+                let next = pool.keys.len()
                 let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+                if pool.keys.len() > next && result_covers(pool.measured[winner], pool.measured[next])
+                    && pool.measured[next].objective <= pool.measured[winner].objective {
+                    pool.inert_links.push((next, inert_base(pool, winner)))
+                }
                 evals += 1u64
                 continue
             }

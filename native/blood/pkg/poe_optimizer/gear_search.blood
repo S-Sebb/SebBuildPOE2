@@ -925,7 +925,7 @@ priv fn challenge_early_chaos(
 ) -> u64 {
     if stage.tier != .Early || pool.keys.is_empty() { return 0u64 }
     let .Some(prev) = pool.prev else { return 0u64 }
-    let (leader, rank) = measured_rank(world, spec, stage, pool)
+    let (leader, rank) = measured_rank(world, spec, stage, mut pool)
     if rank < 2i32 || leader >= pool.keys.len() { return 0u64 }
     let st = pool.states[leader].clone()
     let chaos = min_net_chaos_res_pct(pool.measured[leader])

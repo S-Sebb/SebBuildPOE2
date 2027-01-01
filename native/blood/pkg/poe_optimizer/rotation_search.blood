@@ -767,7 +767,7 @@ priv fn refine_charge_rotation(
                 }
             }
         }
-        let (idx, _) = measured_rank(world, spec, stage, pool)
+        let (idx, _) = measured_rank(world, spec, stage, mut pool)
         if idx == pool.keys.len() || pool.states[idx].primary_clear_skill != "Eviscerate" { break }
         if pool.keys[idx] == sebbuild.poe_opt_io.serialize_build_state_json(start) { break }
         best = pool.states[idx].clone()
@@ -1069,7 +1069,7 @@ priv fn challenge_shared_primary(
     stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
 ) -> u64 {
     if stage.tier != .Chase { return 0u64 }
-    let (idx, _) = measured_rank(world, spec, stage, pool)
+    let (idx, _) = measured_rank(world, spec, stage, mut pool)
     if idx >= pool.states.len() { return 0u64 }
     let st = pool.states[idx].clone()
     if st.primary_boss_skill != st.primary_clear_skill { return 0u64 }
@@ -1131,7 +1131,7 @@ priv fn challenge_shared_primary(
             }
         }
     }
-    let (leader, _) = measured_rank(world, spec, stage, pool)
+    let (leader, _) = measured_rank(world, spec, stage, mut pool)
     let best = pool.states[leader].clone()
     let finished = best.clone()
     let (limit, _) = sebbuild.poe_opt_jewels.jewel_budget_for_stage(stage, false)
@@ -1148,7 +1148,7 @@ priv fn challenge_shared_primary(
         let _ = charge_layout_trial(world, spec, stage, finished, mut pool)
         evals += 1u64
     }
-    let (pick, _) = measured_rank(world, spec, stage, pool)
+    let (pick, _) = measured_rank(world, spec, stage, mut pool)
     let selected = pool.states[pick].clone()
     evals += challenge_lineage_transfers(world, spec, stage, selected, mut pool)
     evals
@@ -1192,9 +1192,7 @@ priv fn refit_active_reservations(
         let before = pool.measured[idx].clone()
         evals += 1u64
         if charge_layout_trial(world, spec, stage, bare, mut pool) is .Some((after, _)) {
-            if after.boss_dps >= before.boss_dps && after.clear_dps >= before.clear_dps
-                && after.exp_clear_dps >= before.exp_clear_dps && after.fun_criteria_met >= before.fun_criteria_met
-                && after.sim_ehp_min >= before.sim_ehp_min && after.total_cost_div <= before.total_cost_div {
+            if result_covers(after, before) {
                 let key = sebbuild.poe_opt_io.serialize_build_state_json(bare)
                 for j in 0u64..pool.keys.len() {
                     if pool.keys[j] == key { pool.active_refits.push((idx, j)); break }

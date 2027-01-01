@@ -4288,6 +4288,20 @@ fn best_legal_should_take_with_margin(
     }
     let c_margin = min_attr_margin_for_state(world, spec, stage, cand_st)
     let b_margin = min_attr_margin_for_state(world, spec, stage, best_st)
+    take_with_margins(cand_st, cand_res, c_margin, best_st, best_res, b_margin, stage, tol)
+}
+
+/// The comparison above for two states that already meet every gate.
+fn take_with_margins(
+    cand_st: sebbuild.poe_types.BuildState,
+    cand_res: sebbuild.poe_types.SimResult,
+    c_margin: i32,
+    best_st: sebbuild.poe_types.BuildState,
+    best_res: sebbuild.poe_types.SimResult,
+    b_margin: i32,
+    stage: sebbuild.poe_types.StageSpec,
+    tol: f64,
+) -> bool {
     let c_pos = c_margin >= 1i32
     let b_pos = b_margin >= 1i32
     if is_strictly_better_for_stage(cand_st, cand_res, best_st, best_res, stage, tol) {
@@ -13098,7 +13112,7 @@ priv fn fit_pack_utilities(
 ) -> u64 {
     let evals = 0u64
     for persistent in [true, false] {
-        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx >= pool.keys.len() || rank >= 2i32 { break }
         let st = pool.states[idx].clone()
         let score = pool.measured[idx].clone()
@@ -13437,7 +13451,7 @@ priv fn verify_final_move(
     if !pool.compare_mapping { return true }
     let candidate = trial.clone()
     let score = measure_or_reuse(world, spec, trial, short, mut pool)
-    !reselect_measured(world, spec, pool.scoring_stage, pool, mut candidate, mut score)
+    !reselect_measured(world, spec, pool.scoring_stage, mut pool, mut candidate, mut score)
 }
 
 @derive(Copy)
@@ -13524,7 +13538,7 @@ priv fn challenge_campaign_levels(
             }
         }
         if pool.keys.len() > before {
-            let _ = reselect_measured(world, spec, stage, pool, mut st, mut score)
+            let _ = reselect_measured(world, spec, stage, mut pool, mut st, mut score)
         }
     }
     evals
@@ -13549,7 +13563,7 @@ fn challenge_final_loadout(
     let two_swaps = opts.to_optimizer_config().enable_2swap_supports
     let total_evals = 0u64
     let out_res = initial_short.clone()
-    let replace = reselect_measured(world, spec, stage, pool, mut out_st, mut measured)
+    let replace = reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured)
     if replace { checks = FinalChecks {} }
     let visited = std.Set.new<str>()
     for _round in 0i32..16i32 {
@@ -13574,7 +13588,7 @@ fn challenge_final_loadout(
                 break
             }
         }
-        if reselect_measured(world, spec, stage, pool, mut out_st, mut measured) {
+        if reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured) {
             checks = FinalChecks {}
             replace = true
             continue
@@ -13586,7 +13600,7 @@ fn challenge_final_loadout(
             && pool.keys.contains(key) && measured.clear_timeline.frenzy_wait_s > 0.0 {
             let extra = Vec.new<sebbuild.poe_types.BuildState>()
             total_evals += refine_charge_rotation(world, spec, stage, out_st, 0u64, mut extra, mut pool)
-            if reselect_measured(world, spec, stage, pool, mut out_st, mut measured) {
+            if reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured) {
                 checks = FinalChecks {}
                 replace = true
                 continue
@@ -13741,7 +13755,7 @@ fn challenge_final_loadout(
         if changed {
             measured = measure_or_reuse(world, spec, out_st, out_res, mut pool)
         }
-        replace = reselect_measured(world, spec, stage, pool, mut out_st, mut measured)
+        replace = reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured)
         if !changed && !replace { break }
         if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == key { break }
         checks = FinalChecks {}
@@ -14518,7 +14532,7 @@ priv fn optimize_stage_from_seed(
         total_evals += challenge_retained_passives(world, bundle, kw_table, spec, stage, cur_st, mut pool)
         if pool.keys.len() > before {
             total_evals += fit_pack_utilities(world, spec, stage, mut pool)
-            let (idx, rank) = measured_rank(world, spec, stage, pool)
+            let (idx, rank) = measured_rank(world, spec, stage, mut pool)
             if idx < pool.keys.len() {
                 cur_st = pool.states[idx].clone()
                 cur_res = eval_state(world, spec, stage, cur_st)
@@ -14533,7 +14547,7 @@ priv fn optimize_stage_from_seed(
         && sebbuild.poe_opt_io.serialize_build_state_json(cur_st) != utility_origin {
         let extra = Vec.new<sebbuild.poe_types.BuildState>()
         total_evals += refine_charge_rotation(world, spec, stage, cur_st, 0u64, mut extra, mut pool)
-        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx < pool.keys.len() {
             cur_st = pool.states[idx].clone()
             cur_res = eval_state(world, spec, stage, cur_st)
@@ -14547,7 +14561,7 @@ priv fn optimize_stage_from_seed(
         if pool.keys.is_empty() {
             total_evals += recover_defensive_frontier(world, spec, stage, cur_st, cur_res, mut pool)
         }
-        let (idx, rank) = measured_rank(world, spec, stage, pool)
+        let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx < pool.keys.len() {
             cur_st = pool.states[idx].clone()
             cur_res = eval_state(world, spec, stage, cur_st)
@@ -15397,7 +15411,7 @@ priv fn optimize_stage_from_seed(
     // Passive and utility polish can move a different package close to
     // the EHP floor. Fit the actual measured leader before re-selection
     // so an improving socket change gets the full recertification path.
-    let (leader, _) = measured_rank(world, spec, stage, pool)
+    let (leader, _) = measured_rank(world, spec, stage, mut pool)
     if leader < pool.states.len() {
         let choices = Vec.new<sebbuild.poe_types.BuildState>()
         total_evals += fit_ehp_sockets(world, spec, stage, pool.states[leader], pool.measured[leader], mut choices)
