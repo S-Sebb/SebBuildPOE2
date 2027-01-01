@@ -801,6 +801,16 @@ pub fn CombatSession.configure_low_mana(mut s: CombatSession, regen_bonus_s: f64
     s.low_mana_cost_mult = base / std.f64.max(0.10, base + efficiency_pct / 100.0)
 }
 
+// Check before committing any action effects. Only do_spend books payment.
+// An unaffordable use fails sustain without creating a fictitious drain.
+pub fn CombatSession.try_mana_cost(mut s: CombatSession, t: f64, cost: f64, waive: bool) -> bool {
+    if s.blood_magic || waive || cost <= 0.0 { return true }
+    ledger_advance_to(mut s.mana, t)
+    if s.mana.cur >= s.effective_mana_cost(cost) - 1e-9 { return true }
+    s.mana.oom_events = s.mana.oom_events + 1i32
+    false
+}
+
 pub fn CombatSession.effective_mana_cost(s: CombatSession, cost: f64) -> f64 {
     if !s.blood_magic && s.mana.cur <= 0.35 * s.mana.pool_max { cost * s.low_mana_cost_mult } else { cost }
 }

@@ -669,16 +669,6 @@ pub fn simulate_timeline_with_ctx<C>(
         if st.util.eclipse_active { st.util.shroud_ambush_more_pct = 2.0 * cfg.max_darkness }
         let opening_rage = st.rage
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
-        if hit.heavy_stun_proc {
-            let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
-            notify_heavy_stun_at(mut st, t, hs_dur)
-            if cfg.heavy_stun_immunity_s > 0.0 {
-                st.enemy_heavy_stun_immune_until = std.f64.max(
-                    st.enemy_heavy_stun_immune_until,
-                    t + hs_dur + cfg.heavy_stun_immunity_s,
-                )
-            }
-        }
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
         let is_herald: bool = has_u32(fl, HIT_FLAG_HERALD)
@@ -753,9 +743,71 @@ pub fn simulate_timeline_with_ctx<C>(
             continue
         }
 
+        let uses = cfg.primary_supports
+        let rage_after_cost = if uses.can_spend_rage(st.rage) {
+            st.rage - uses.rage_cost * (1.0 - uses.rage_free_chance)
+        } else { st.rage }
+        // Overabundance III self-curse state active on this step (`Overabundance_III.txt:51-66`).
+        let self_cursed: bool = cfg.primary_overabundance_self_curse && t < st.self_curse_until - 1e-9
+
+        // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
+        let r3_as_mult: f64 = if is_attack
+            && is_melee
+            && cfg.rage_iii_as_below_max_pct > 0.0
+            && cfg.max_rage > 0.0
+            && rage_after_cost < cfg.max_rage - 1e-9
+        {
+            let base_as_denom: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
+            std.f64.max(0.05, (base_as_denom + cfg.rage_iii_as_below_max_pct / 100.0) / base_as_denom)
+        } else {
+            1.0
+        }
+        let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
+            hit.attack_time_s / r3_as_mult
+        } else {
+            hit.attack_time_s
+        }
+        let cooldown_floor: f64 = if cfg.primary_cooldown_s > 0.0 {
+            let cd_period: f64 = cfg.primary_cooldown_s / std.num.max(1i32, cfg.primary_max_uses).to_f64()
+            if cfg.primary_khatal {
+                let stacks = 0i32
+                for i in 0i32..st.remnant_collected_len {
+                    let start = st.remnant_collected_t[i.to_u64()] + cfg.remnant_delay_s
+                    if start <= t && t < start + 10.0 { stacks = stacks + 1i32 }
+                }
+                cd_period = cd_period / (1.0 + 0.05 * std.num.min(8i32, stacks).to_f64())
+            }
+            cd_period
+        } else {
+            0.0
+        }
+
+        // Keywords.txt:4253-4255 and Cyclone.txt:47-56. A shortened final
+        // interval prorates channel costs only. Multi-strike uses pay once.
+        let tick = std.f64.max(eff_atk_time_s, cooldown_floor)
+        let channel_dt = std.f64.min(cfg.dur_s - t, std.f64.max(0.05, if self_cursed { tick / 0.90 } else { tick }))
+        let mana_due = if cost_per_s { hit.mana_cost * channel_dt } else { hit.mana_cost }
+        if !session.try_mana_cost(t, mana_due, waive_mana) {
+            if inf_pre_acquired {
+                st.sacrificial_flames = prev_inf_flames
+                st.sacrificial_flame_until = prev_inf_until
+            }
+            let retry_dt = std.f64.min(std.f64.max(0.05, eff_atk_time_s), cfg.dur_s - t)
+            advance_idle_step(mut st, cfg, mut session, hit, retry_dt, false)
+            continue
+        }
+        if hit.heavy_stun_proc {
+            let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
+            notify_heavy_stun_at(mut st, t, hs_dur)
+            if cfg.heavy_stun_immunity_s > 0.0 {
+                st.enemy_heavy_stun_immune_until = std.f64.max(
+                    st.enemy_heavy_stun_immune_until,
+                    t + hs_dur + cfg.heavy_stun_immunity_s,
+                )
+            }
+        }
         // hit_fn evaluated the pre-spend state. Commit only after every idle
         // gate. As in #133, the full Rage threshold gates the expected spend.
-        let uses = cfg.primary_supports
         // Vruuns_Inevitability.txt:58-87,125-130. Only other melee
         // attacks build Combo. A use cannot feed its own next attack.
         if uses.culmination_pct > 0u8 || cfg.primary_vruun {
@@ -764,9 +816,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 hit.aoe_cov = hit.aoe_cov * std.f64.sqrt(1.0 + 0.06 * spent.to_f64())
             }
         }
-        if uses.can_spend_rage(st.rage) {
-            st.rage = st.rage - uses.rage_cost * (1.0 - uses.rage_free_chance)
-        }
+        st.rage = rage_after_cost
         if uses.frenzy_more_speed > 0.0 && !cfg.eviscerate_charge_strikes && st.frenzy > 0i32 {
             st.frenzy = st.frenzy - 1i32 + retained_charges(1i32, uses.keep_chance, mut st.eviscerate_fc_keep_acc)
         }
@@ -782,9 +832,6 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.primary_hit_and_run_move_m > 0.0 {
             st.hit_and_run_rem_m = cfg.primary_hit_and_run_move_m
         }
-
-        // Overabundance III self-curse state active on this step (`Overabundance_III.txt:51-66`).
-        let self_cursed: bool = cfg.primary_overabundance_self_curse && t < st.self_curse_until - 1e-9
 
         // Infernal Step & Sacrificial Flame (`Infernal_Step.txt:49-58`, `Sacrificial_Flame.txt:52`, `Keywords.txt:7113`).
         // Flame acquisition happened BEFORE hit_fn so Oro's Sacrifice extra fire enters hit_eval
@@ -1041,20 +1088,7 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             eff_atk_time_s
         }
-        let cd_gated_dt: f64 = if cfg.primary_cooldown_s > 0.0 {
-            let cd_period: f64 = cfg.primary_cooldown_s / std.num.max(1i32, cfg.primary_max_uses).to_f64()
-            if cfg.primary_khatal {
-                let stacks = 0i32
-                for i in 0i32..st.remnant_collected_len {
-                    let start = st.remnant_collected_t[i.to_u64()] + cfg.remnant_delay_s
-                    if start <= t && t < start + 10.0 { stacks = stacks + 1i32 }
-                }
-                cd_period = cd_period / (1.0 + 0.05 * std.num.min(8i32, stacks).to_f64())
-            }
-            std.f64.max(raw_step_dt, cd_period)
-        } else {
-            raw_step_dt
-        }
+        let cd_gated_dt = std.f64.max(raw_step_dt, cooldown_floor)
         let sc_gated_dt: f64 = if self_cursed { cd_gated_dt / 0.90 } else { cd_gated_dt }
         let step_dt: f64 = std.f64.max(0.05, sc_gated_dt)
         let dt: f64 = std.f64.min(step_dt, cfg.dur_s - t)
@@ -1468,7 +1502,8 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Advance sustain & resource costs
         let m_mult: f64 = if cost_per_s { dt } else { frac }
-        let mana_spent: f64 = session.effective_mana_cost(hit.mana_cost * m_mult)
+        let mana_spent: f64 = session.effective_mana_cost(mana_due)
+        if waive_mana { mana_spent = std.f64.min(mana_spent, q_pre.mana_cur) }
         let life_spent: f64 = hit.life_cost * m_mult
         let extra_sl: f64 = 0.0
         if hit.es_cost > 0.0 {
@@ -1587,7 +1622,7 @@ pub fn simulate_timeline_with_ctx<C>(
             t_next,
             rage: berserk_rage_for_sustain,
             base_kill_degen_s: cfg.base_kill_degen_s,
-            mana_spend: hit.mana_cost * m_mult,
+            mana_spend: mana_due,
             life_spend: life_spent,
             waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
             n_hits: eff_n_hits,

@@ -230,6 +230,8 @@ test "sustain detects OOM and Blood Magic routes mana cost to life" {
     cfg_oom.session_cfg = make_base_session_cfg(5.0, 100.0, 10.0, 2000.0, 100.0)
     let rep_oom = simulate_timeline(cfg_oom, hit_oom_mana)
     assert !rep_oom.mana_ok
+    assert rep_oom.direct_dps == 0.0
+    assert rep_oom.mana_report.total_spent == 0.0
     assert rep_oom.mana_report.oom_events > 0i32
     assert std.f64.abs(rep_oom.mana_report.energy_residual) < 1e-6
 
@@ -241,6 +243,68 @@ test "sustain detects OOM and Blood Magic routes mana cost to life" {
     assert rep_bm.mana_ok
     assert rep_bm.life_report.total_spent > 1000.0
     assert rep_bm.life_ok
+}
+
+priv fn hit_channel_cost(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 200.0)
+    h.is_cost_per_second = true
+    h
+}
+
+test "unpaid actions wait for regeneration and a partial channel pays for elapsed time" {
+    let cfg = make_base_cfg(.Boss, 1.5)
+    cfg.session_cfg = make_base_session_cfg(1.5, 200.0, 200.0, 2000.0, 0.0)
+    let r = simulate_timeline(cfg, hit_oom_mana)
+    assert r.mana_report.oom_events == 1i32
+    assert r.mana_report.total_spent == 400.0
+    assert std.f64.abs(r.direct_dps * 1.5 - 200.0) < 1e-6
+
+    let partial = make_base_cfg(.Boss, 0.25)
+    partial.session_cfg = make_base_session_cfg(0.25, 50.0, 0.0, 2000.0, 0.0)
+    let ch = simulate_timeline(partial, hit_channel_cost)
+    assert ch.direct_dps > 0.0 && ch.mana_report.total_spent == 50.0
+    let up = simulate_timeline(partial, hit_oom_mana)
+    assert up.direct_dps == 0.0 && up.mana_report.oom_events == 1i32
+}
+
+test "unaffordable Engage grants no parry or charges and waived shortfall can still open" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.session_cfg = make_base_session_cfg(1.0, 10.0, 0.0, 2000.0, 0.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.engage_parry_capable = true
+    cfg.init_utilities.engage_dual_wield = true
+    cfg.init_utilities.engage_eff_gem_lv = 18i32
+    cfg.init_utilities.engage_hit_dmg = 150.0
+    cfg.init_utilities.engage_atk_time_s = 0.5
+    cfg.init_utilities.engage_cd_s = 10.0
+    cfg.init_utilities.engage_mana_cost = 15.0
+    let blocked = simulate_timeline(cfg, hit_100_05)
+    assert (blocked.activated_mask & ACT_ENGAGE) == 0u64
+    assert !blocked.ws3_engage_parried && blocked.frenzy_uptime == 0.0
+    assert blocked.mana_report.oom_events > 0i32 && blocked.mana_report.total_spent == 0.0
+    cfg.init_utilities.engage_waive_mana = true
+    let allowed = simulate_timeline(cfg, hit_100_05)
+    assert (allowed.activated_mask & ACT_ENGAGE) != 0u64
+    assert allowed.mana_report.oom_events == 0i32 && allowed.mana_report.total_spent == 10.0
+}
+
+test "warcry pays its converted life cost only after passing mana gate" {
+    let cfg = make_base_cfg(.Boss, 1.0)
+    cfg.session_cfg = make_base_session_cfg(1.0, 10.0, 0.0, 2000.0, 0.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.intimidate_dur_s = 4.0
+    wc.mana_cost = 15.0
+    wc.life_cost = 20.0
+    cfg.init_utilities.warcries[0u64] = wc
+    let blocked = simulate_timeline(cfg, hit_100_05)
+    assert (blocked.activated_mask & ACT_WARCRY) == 0u64 && blocked.life_report.total_spent == 0.0
+    cfg.init_utilities.warcries[0u64].mana_cost = 0.0
+    let paid = simulate_timeline(cfg, hit_100_05)
+    assert (paid.activated_mask & ACT_WARCRY) != 0u64 && paid.life_report.total_spent == 20.0
 }
 
 test "60-pack steady-state and fast-pack sustain check passes for sustainable build" {

@@ -1144,7 +1144,9 @@ pub fn step_utility_casts_session(
             (st.util.primary_req_fc > 0i32 && st.frenzy < st.util.primary_req_fc)
             || (st.util.has_charge_regulation && st.frenzy == 0i32)
         )
-        if need_opener || need_refill {
+        if (need_opener || need_refill)
+            && session.try_mana_cost(t, st.util.engage_mana_cost, st.util.engage_waive_mana)
+        {
             st.engage_uses = st.engage_uses + 1i32
             st.util.engage_moved_m = 0.0
             st.util.engage_zerphi = 0.0
@@ -1239,6 +1241,7 @@ pub fn step_utility_casts_session(
         && st.util.primary_req_fc > 0i32
         && st.frenzy < st.util.primary_req_fc
         && t >= st.util.next_rd_frenzy_t - 1e-9
+        && session.try_mana_cost(t, eff_rd_mana, false)
     {
         // Rending_Dash.txt:46-55,545,550-554.
         let landed = st.util.rd_hit_chance
@@ -1322,7 +1325,9 @@ pub fn step_utility_casts_session(
         }
         if st.util.curses[cu].is_triggered {
             let energy: f64 = if st.util.curses[cu].trig_coea { st.coea_energy } else { st.coc_energy }
-            if t > 1e-6 && energy >= 10.0 && t >= st.util.curses[cu].active_until - 1e-6 {
+            if t > 1e-6 && energy >= 10.0 && t >= st.util.curses[cu].active_until - 1e-6
+                && session.try_mana_cost(t, st.util.curses[cu].mana_cost, false)
+            {
                 if st.util.curses[cu].trig_coea {
                     st.coea_energy = std.f64.max(0.0, st.coea_energy - 10.0)
                 } else {
@@ -1345,7 +1350,9 @@ pub fn step_utility_casts_session(
             }
             continue
         }
-        if st.util.curses[cu].pending_from >= 1e8 && t >= st.util.curses[cu].active_until - st.util.curses[cu].delay_s {
+        if st.util.curses[cu].pending_from >= 1e8 && t >= st.util.curses[cu].active_until - st.util.curses[cu].delay_s
+            && session.try_mana_cost(t, st.util.curses[cu].mana_cost, false)
+        {
             let cast_s: f64 = st.util.curses[cu].cast_s
             let mana: f64 = st.util.curses[cu].mana_cost
             let dly: f64 = st.util.curses[cu].delay_s
@@ -1377,7 +1384,9 @@ pub fn step_utility_casts_session(
     {
         if st.util.am_is_triggered {
             let energy: f64 = if st.util.am_trig_coea { st.coea_energy } else { st.coc_energy }
-            if t > 1e-6 && energy >= 10.0 {
+            if t > 1e-6 && energy >= 10.0
+                && session.try_mana_cost(t, st.util.am_mana, false)
+            {
                 if st.util.am_trig_coea {
                     st.coea_energy = std.f64.max(0.0, st.coea_energy - 10.0)
                 } else {
@@ -1400,7 +1409,7 @@ pub fn step_utility_casts_session(
                 st.util.smark_uses_left = 0i32
                 st.util.next_amark_t = t + st.util.am_cd_s
             }
-        } else {
+        } else if session.try_mana_cost(t, st.util.am_mana, false) {
             apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
             let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.am_cast_s, st.util.am_mana, 0.0, false, false)
             st.activated_mask = st.activated_mask | ACT_AMARK
@@ -1418,7 +1427,9 @@ pub fn step_utility_casts_session(
     }
 
     // 4. Eclipse (100 Glory + Darkness > 0).
-    if st.util.has_eclipse && !st.util.eclipse_active && st.util.glory_eclipse >= 100.0 - 1e-9 && st.darkness_cur > 1e-6 {
+    if st.util.has_eclipse && !st.util.eclipse_active && st.util.glory_eclipse >= 100.0 - 1e-9 && st.darkness_cur > 1e-6
+        && session.try_mana_cost(t, st.util.ecl_mana, false)
+    {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.ecl_cast_s, st.util.ecl_mana, 0.0, true, false)
         st.activated_mask = st.activated_mask | ACT_ECLIPSE
         st.util.eclipse_active = true
@@ -1458,7 +1469,9 @@ pub fn step_utility_casts_session(
     } else {
         t >= st.util.next_shroud_t - 1e-9
     }
-    if sh_ready {
+    if sh_ready
+        && session.try_mana_cost(t, st.util.shroud_mana, false)
+    {
         let sh_dt: f64 = std.f64.max(0.15, st.util.shroud_atk_time_s)
         apply_atziri_loss(mut st, cfg, mut session, st.util.shroud_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, sh_dt, st.util.shroud_mana, 0.0, false, false)
@@ -1574,6 +1587,7 @@ pub fn step_utility_casts_session(
     // 6. Freezing Mark.
     if st.util.has_fmark && t >= st.util.next_fmark_t - 1e-9
         && t >= std.f64.max(max_mark_until(st.util), st.util.fmark_buff_until)
+        && session.try_mana_cost(t, st.util.fm_mana, false)
     {
         apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.fm_cast_s, st.util.fm_mana, 0.0, false, false)
@@ -1592,7 +1606,9 @@ pub fn step_utility_casts_session(
     }
 
     // 7. Sniper's Mark.
-    if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util) {
+    if st.util.has_smark && t >= st.util.next_smark_t - 1e-9 && t >= max_mark_until(st.util)
+        && session.try_mana_cost(t, st.util.sm_mana, false)
+    {
         apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sm_cast_s, st.util.sm_mana, 0.0, false, false)
         st.activated_mask = st.activated_mask | ACT_SMARK
@@ -1621,7 +1637,10 @@ pub fn step_utility_casts_session(
             || st.util.skewer_zerphi_glory >= st.util.skewer_zerphi_glory_req - 1e-9
         let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
         let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
-        if move_ok && zerphi_ok && meg_ok {
+        let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
+        if move_ok && zerphi_ok && meg_ok
+            && session.try_mana_cost(t, eff_sk_mana, false)
+        {
             if st.util.skewer_requires_move_m > 0.0 {
                 st.skewer_moved_m = 0.0
             }
@@ -1643,7 +1662,7 @@ pub fn step_utility_casts_session(
             let landed = if eff_sk_dmg > 0.0 { st.util.skewer_hit_chance } else { 0.0 }
             credit_meginord(mut st, cfg, t, landed, .Skewer)
             eff_sk_dmg = eff_sk_dmg * melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, t, landed)
-            let eff_sk_mana: f64 = if st.util.skewer_own_mana_cost > 0.0 { st.util.skewer_own_mana_cost } else { st.util.skewer_mana }
+
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.
             let sk_ic_bonus: f64 = 0.0
@@ -1804,6 +1823,7 @@ pub fn step_utility_casts_session(
     // 9. Infernal Cry (Infernal_Cry.txt:50-54: floor(enemy_power / 10.0), NO forced min 1).
     if st.util.has_infernal_cry && !st.util.has_no_warcries
         && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
+        && session.try_mana_cost(t, st.util.ic_mana, false)
     {
         apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
         let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
@@ -1844,6 +1864,7 @@ pub fn step_utility_casts_session(
         if !(need_intim || need_chaos || need_slam) {
             continue
         }
+        if !session.try_mana_cost(t, st.util.warcries[wu].mana_cost, false) { continue }
         if st.util.warcries[wu].requires_glory > 0.0 {
             st.util.warcries[wu].glory_cur = st.util.warcries[wu].glory_cur - st.util.warcries[wu].requires_glory
         }
@@ -1851,7 +1872,7 @@ pub fn step_utility_casts_session(
         let mana: f64 = st.util.warcries[wu].mana_cost
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
         apply_atziri_loss(mut st, cfg, mut session, st.util.wc_atziri_loss_pct)
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, use_s, mana, 0.0, reset_ch, false)
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false)
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
         let mp_clamped: i32 = std.num.clamp(cfg.monster_power.to_i32(), 1i32, 50i32)
@@ -1894,7 +1915,9 @@ pub fn step_utility_casts_session(
     }
 
     // 10. Shocked Ground opener/refresh.
-    if st.util.has_sg && t >= st.util.next_sg_t - 1e-9 && t >= st.util.shocked_ground_until - 0.15 {
+    if st.util.has_sg && t >= st.util.next_sg_t - 1e-9 && t >= st.util.shocked_ground_until - 0.15
+        && session.try_mana_cost(t, st.util.sg_mana, st.util.sg_waive_mana)
+    {
         let sg_dmg: f64 = st.util.sg_hit_dmg * st.util.sg_hits_per_swing
         st.total_direct_dmg = st.total_direct_dmg + sg_dmg
         deplete_weakness(mut st, sg_dmg)
@@ -1911,7 +1934,9 @@ pub fn step_utility_casts_session(
     // 11. Slicing Winds (R21 Code 2 #2; Slicing_Winds.txt:46-54: reusing while active adds duration and damage/stacks).
     // Permit recasting early enough for the 0.75s cast to finish before `sw_until`.
     let sw_cast_t: f64 = 0.75
-    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - sw_cast_t - 0.35 && t >= st.util.next_sw_t - 1e-9 {
+    if st.util.has_sw && st.frenzy >= 1i32 && t >= st.util.sw_until - sw_cast_t - 0.35 && t >= st.util.next_sw_t - 1e-9
+        && session.try_mana_cost(t, st.util.sw_mana, false)
+    {
         let fc_u: i32 = st.frenzy
         let started_while_active: bool = t < st.util.sw_until - 1e-9
         let _ = finish_utility_cast_session(mut st, cfg, mut session, sw_cast_t, st.util.sw_mana, st.util.sw_life_cost, true, false)
@@ -1936,6 +1961,7 @@ pub fn step_utility_casts_session(
     // 12. Echoing Strikes (W19 FIX: quality-scaled CDR via `echoing_strikes_effective_cd`).
     if st.util.has_echo_strikes && st.frenzy >= 1i32
         && st.util.echo_afterimages == 0i32 && t >= st.util.next_echo_t - 1e-9
+        && session.try_mana_cost(t, st.util.echo_mana, false)
     {
         let fc_u: i32 = st.frenzy
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.80, st.util.echo_mana, 0.0, true, false)
@@ -1952,6 +1978,7 @@ pub fn step_utility_casts_session(
     // 13. Shock and Awe (requires 50 real Glory from Shocks).
     if st.util.has_saa && st.util.glory_saa >= 50.0 - 1e-9
         && t >= st.util.saa_until && t >= st.util.next_saa_t - 1e-9
+        && session.try_mana_cost(t, st.util.saa_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.75, st.util.saa_mana, 0.0, true, false)
         st.util.glory_saa = 0.0
@@ -1980,7 +2007,9 @@ pub fn step_utility_casts_session(
     }
 
     // 15. Nightmare (100 Glory from Shade creation -> Demon Shades).
-    if st.util.has_nm && st.util.glory_nm >= 100.0 - 1e-9 && t >= st.util.nm_until {
+    if st.util.has_nm && st.util.glory_nm >= 100.0 - 1e-9 && t >= st.util.nm_until
+        && session.try_mana_cost(t, st.util.nm_mana, false)
+    {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.60, st.util.nm_mana, st.util.nm_life, true, false)
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, 0.0)
         st.util.glory_nm = 0.0
@@ -2006,7 +2035,9 @@ pub fn step_utility_casts_session(
             }
         }
         st.util.bw_storm_len = w_bw
-        if active_cnt < 2i32 {
+        if active_cnt < 2i32
+            && session.try_mana_cost(t, st.util.bw_mana, false)
+        {
             let used_ambush: bool = (!st.util.eclipse_active) && st.util.ambush_pending
             let bw_dur: f64 = st.util.bw_dur_s * (if st.util.eclipse_active || st.util.ambush_pending { 1.5 } else { 1.0 })
             let bw_dt: f64 = std.f64.max(0.20, st.util.bw_atk_time_s)
@@ -2083,6 +2114,7 @@ pub fn step_utility_casts_session(
     // 20. Sandblast.
     if st.util.has_sb && st.util.glory_sb >= 100.0 - 1e-9
         && t >= st.util.sb_until && t >= st.util.next_sb_t - 1e-9
+        && session.try_mana_cost(t, st.util.sb_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, st.util.sb_life, true, false)
         st.activated_mask = st.activated_mask | ACT_SANDBLAST
