@@ -165,6 +165,66 @@ priv fn rotation_bar(
     .Some(trial)
 }
 
+// Test a complete mapping package. A single reservation swap cannot
+// demonstrate two different Herald activations. Never grant credit here,
+// the evaluator requires observed triggers on the measured layouts.
+priv fn rotation_mapping_packages(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, root: sebbuild.poe_types.BuildState,
+    sp: sebbuild.poe_opt_skills_spirit.SpiritOptContext,
+    mut lane: Vec<RotationPick>, mut paid: std.Map<str, sebbuild.poe_types.SimResult>,
+) -> u64 {
+    let clear = sebbuild.poe_sim.primary_weapon_mask(root, false)
+    let boss = sebbuild.poe_sim.primary_weapon_mask(root, true)
+    let core = root.clone()
+    core.skills = []
+    let index = root.skills.len()
+    for eq in root.skills.view_of() {
+        if !eq.enabled { continue }
+        if eq.name == root.primary_clear_skill { index = core.skills.len() }
+        if eq.name == root.primary_clear_skill || eq.name == root.primary_boss_skill || eq.granted_by_asc
+            || eq.granted_by_item
+            || eq.name == "Ghost Dance" || eq.name == "Time of Need" || eq.supports.contains("Vitality I") || eq.supports.contains("Vitality II")
+            || eq.name == "Engage" || eq.role == "travel" || !eq.triggered_by.is_empty() {
+            core.skills.push(eq.clone())
+        } else if (eq.weapon_sets_mask & boss) != 0u8 && clear != boss && eq.role == "banner" {
+            let aux = eq.clone()
+            aux.weapon_sets_mask = boss
+            core.skills.push(aux)
+        }
+    }
+    if index >= core.skills.len() || sebbuild.poe_opt_skills_spirit.skill_slots_used(core.skills.view_of()) + 2i32 > sp.skill_slots_max { return 0u64 }
+    let heralds = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for sid in sp.pool_skill_ids.view_of() {
+        let sk = world.gems.skills[sid.to_u64()]
+        if !sk.is_herald || sebbuild.poe_opt_skills_spirit.has_skill_named(core.skills.view_of(), sk.name) { continue }
+        if sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(core, sk, stage, clear, sp) is .Some(eq) {
+            heralds.push(eq.clone())
+        }
+    }
+    let evals = 0u64
+    for i in 0u64..heralds.len() {
+        for j in 0u64..i {
+            let t = core.clone()
+            t.skills.push(heralds[i].clone())
+            t.skills.push(heralds[j].clone())
+            evals += rotation_keep(world, spec, stage, t, mut lane, mut paid)
+            let host = t.skills[index].clone()
+            if host.supports.contains("Behead II") { continue }
+            if host.supports.len().to_i32() >= stage.max_links - 1i32 && !host.supports.is_empty() {
+                host = sebbuild.poe_opt_skills_spirit.eq_without_support(host, host.supports.len() - 1u64)
+            }
+            host.skill_id = sebbuild.poe_gems.get_skill_by_name(world.gems, host.name) ?? host.skill_id
+            host.support_ids = sync_skill_support_ids(world.gems, host.supports.view_of())
+            rotation_fit_links(world, stage, t, mut host, ["Behead II"])
+            if !host.supports.contains("Behead II") { continue }
+            t.skills[index] = host
+            evals += rotation_keep(world, spec, stage, t, mut lane, mut paid)
+        }
+    }
+    evals
+}
+
 fn search_rotations(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -380,6 +440,25 @@ fn search_rotations(
         if index % 2u64 == 0u64 { picks = lane } else { safe = lane }
     }
     for p in safe { picks.push(p.clone()) }
+    let options = Vec.new<RotationPick>()
+    let tested = std.Set.new<str>()
+    for p in picks.view_of() {
+        if p.deficit > 0i32 || p.result.fun_criteria_met >= stage.min_fun_criteria { continue }
+        let shared = p.state.primary_boss_skill == p.state.primary_clear_skill
+        let key = "${p.state.primary_clear_skill}/${shared}"
+        if tested.contains(key) { continue }
+        tested.insert(key.clone())
+        let sp = build_spirit_opt_ctx(world, spec, stage, p.state, snap, p.result, fast)
+        let packages = Vec.new<RotationPick>()
+        for _ in 0u64..9u64 { packages.push(RotationPick { state: st.clone(), result: score.clone(), deficit: 99999i32 }) }
+        evals += rotation_mapping_packages(world, spec, stage, p.state, sp, mut packages, mut paid)
+        for axis in [3u64, 4u64] {
+            let pick = packages[axis]
+            if pick.deficit != 0i32 { continue }
+            options.push(pick.clone())
+        }
+    }
+    for p in options { picks.push(p.clone()) }
     let seen = std.Set.new<str>()
     for p in picks.view_of() {
         if p.deficit == 99999i32 { continue }
