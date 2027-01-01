@@ -570,6 +570,44 @@ fn compete_eviscerate_core(
     evals
 }
 
+// A stage can require a skill whose attributes the starting equipment lacks. No later
+// step adds attributes for a skill that is not on the bar, so find an amulet for it here.
+priv fn unlock_primary_with_amulet(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    is_fast: bool,
+    mut cur_st: sebbuild.poe_types.BuildState,
+    mut cur_res: sebbuild.poe_types.SimResult,
+) -> (u64, bool) {
+    let evals = 0u64
+    let found = false
+    let base = clone_build_state(cur_st)
+    for am in stage_rare_alternatives(world, spec, stage, base, .Amulet, is_ci_active(base)) {
+        let .Some(trial) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, base, [am.clone()], sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
+        ) else { continue }
+        if !stage_budget_ok(world.economy, trial, stage) { continue }
+        let res = eval_state(world, spec, stage, trial)
+        let ctx = build_skill_opt_ctx(world, spec, stage, trial, build_eval_snapshot(world, spec, stage, trial, res), is_fast)
+        let (st, r) = sebbuild.poe_opt_skills_spirit.optimize_active_skills(
+            trial, stage, world.gems, ctx,
+            { s =>
+                evals = evals + 1u64
+                eval_state(world, spec, stage, s)
+            },
+        )
+        evals = evals + 1u64
+        if !stage_primary_skills_allowed_opt(st, stage) { continue }
+        if !found || is_strictly_better_for_stage(st, r, cur_st, cur_res, stage, 1e-7) {
+            cur_st = restore_asc_choices(trial, st)
+            cur_res = r
+            found = true
+        }
+    }
+    (evals, found)
+}
+
 fn run_skills_and_spirit_phase(
     world: sebbuild.poe_sim.WorldContext,
     asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
@@ -634,6 +672,12 @@ fn run_skills_and_spirit_phase(
         cur_st = restore_asc_choices(cur_st, st_sk)
         cur_res = res_sk
         state_changed_bc = true
+    }
+
+    if !stage_primary_skills_allowed_opt(cur_st, stage) {
+        let (ev, unlocked) = unlock_primary_with_amulet(world, spec, stage, is_fast, mut cur_st, mut cur_res)
+        evals = evals + ev
+        if unlocked { state_changed_bc = true }
     }
 
     // Compete the shared three-gem bar and its alternate clear pairings

@@ -310,6 +310,10 @@ priv fn state_feasibility_order(
     best_st: sebbuild.poe_types.BuildState, best: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
 ) -> Option<bool> {
+    // The simulator scores any main skill. A stage that names the ones it allows is only
+    // met by those, so an item or passive that makes them unusable is never an improvement.
+    let allowed = stage_primary_skills_allowed_opt(cand_st, stage)
+    if allowed != stage_primary_skills_allowed_opt(best_st, stage) { return .Some(allowed) }
     if cand.legal && best.legal && stage.min_boots_ms > 0.0 {
         let meets = sebbuild.poe_opt_repairs.boots_meet_floor(cand_st, stage)
         if meets != sebbuild.poe_opt_repairs.boots_meet_floor(best_st, stage) {
