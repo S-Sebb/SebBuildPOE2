@@ -537,6 +537,14 @@ test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std
 
     let empty_spells: [u16; 0] = []
     let with_comet: [u16; 1] = [comet]
+    let banner = get_skill_by_name(db, "War Banner") ?? 65535u16
+    let duration = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
+    assert validate_support_group(db, banner, [duration]).ok
+    for eff in [eff1, get_support_by_name(db, "Efficiency II") ?? 65535u16] {
+        assert !is_support_compatible(db, banner, eff)
+        assert !validate_support_group(db, banner, [duration, eff]).ok
+        assert is_support_compatible(db, comet, eff)
+    }
 
     // Without socketed spell: rejected by CoC's Supported By bitset (except unrestricted/leveled)
     assert !is_support_compatible_with_meta_spells(db, coc, conc, empty_spells)

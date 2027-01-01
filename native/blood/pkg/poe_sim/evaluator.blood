@@ -2508,6 +2508,7 @@ priv fn resolve_skill_and_supports_with_proj(
         match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
             .Some(sup_id) => {
                 let se = world.gems.supports[sup_id.to_u64()].clone()
+                if spec.base_spirit > 0.0 && sebbuild.poe_gems.excludes_spirit_reservation(se.name) { continue }
                 // Priority-1 fallback (`data/poe2db_1.0/Efficiency_I.txt:55-57` = 30% less Cost;
                 // `Efficiency_II.txt:54-56` = 40% less Cost). `supports_1.0.1.json` leaves both at 100%.
                 if se.cost_mult_pct == 100u16 {
@@ -4503,6 +4504,7 @@ pub struct TimelineRunFlags {
     pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
     pub has_curse: bool = false,
+    pub enfeeble_level: i32 = 0i32,
     pub despair: Option<sebbuild.poe_sim_timeline.CurseEntry> = .None,
     pub rage_on_hit: f64 = 0.0,
     pub fmark_cold_gain: f64 = 0.30,
@@ -4777,6 +4779,22 @@ priv fn has_notable_for_ws(
     false
 }
 
+// https://poe2db.tw/us/Enfeeble Level Effect (1.0.0 history changes
+// area and duration). Levels 3..17 have caps, 18+ are unrestricted.
+priv fn enfeeble_target_cap(level: i32) -> i32 {
+    let caps: [i32; 15] = [25i32, 29i32, 32i32, 36i32, 39i32, 43i32, 47i32,
+        52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
+    if level < 3i32 || level >= 18i32 { return 0i32 }
+    caps[(level - 3i32).to_u64()]
+}
+
+priv fn check_enfeeble_target(level: i32, enemy: i32, ws: u8, mut errors: Vec<str>) {
+    let cap = enfeeble_target_cap(level)
+    if cap > 0i32 && enemy > cap {
+        errors.push("WS${ws} Enfeeble effective level ${level} only affects enemies up to level ${cap}, below target level ${enemy}")
+    }
+}
+
 // Despair.txt:17-33,51-275,293-306 and GGPK act_int.lua DespairPlayer.
 // Rows 9..40. Zero in the target-level column means unrestricted, starting at 18.
 priv const DESPAIR_MAX_TARGET: [i32; 9] = [47i32, 52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
@@ -5049,6 +5067,10 @@ priv fn scan_timeline_run_flags_for_ws(
                     }
                     if se.flat_crit_chance != 0.0 {
                         sup_hoc_crit_flat_pct = sup_hoc_crit_flat_pct + se.flat_crit_chance
+                    }
+                    if sebbuild.poe_gems.excludes_spirit_reservation(se.name)
+                        && sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) is .Some(host) {
+                        if world.gems.skills[host.to_u64()].base_spirit > 0.0 { continue }
                     }
                     let cm_pct: u16 = if se.cost_mult_pct == 100u16 && supk == "efficiency i" {
                         70u16
@@ -5608,6 +5630,13 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_extra_empowered = 0i32
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "enfeeble" {
+            // Prism and linked gem levels are already in eff_lv. Equipping
+            // Enfeeble alone does not prove a paid cast or curse uptime.
+            let sb = ws_stats.stats
+            let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV)
+            rf.enfeeble_level = std.num.clamp(eff_lv + levels.to_i32(), 3i32, 40i32)
         } else if sn == "despair" {
             // Imported builds can mark self-cast curses as utility skills.
             let sb = ws_stats.stats
@@ -12649,6 +12678,7 @@ priv fn evaluate_hydrated_windows(
     let clear_mask: u64 = 0u64
     let shade_credit: u64 = 0u64
     let act_mask: u64 = 0u64
+    let target_errors = Vec.new<str>()
     let boss_sc_up: f64 = 0.0
     let clear_sc_up: f64 = 0.0
     let exp_sc_up: f64 = 0.0
@@ -12678,6 +12708,7 @@ priv fn evaluate_hydrated_windows(
             let b_prim = if b_ws == 1u8 { prims_ws1.hit_mods } else if b_ws == 3u8 { prims_ws3.hit_mods } else { prims_ws2.hit_mods }
             let b_jwl = if b_ws == 1u8 { jewel_eval_ws1 } else if b_ws == 3u8 { jewel_eval_ws3 } else { jewel_eval_ws2 }
             let b_tl_flags_pre = if b_ws == 1u8 { tl_flags_ws1.clone() } else if b_ws == 3u8 { tl_flags_ws3.clone() } else { tl_flags_ws2.clone() }
+            check_enfeeble_target(b_tl_flags_pre.enfeeble_level, boss_enemy.level, b_ws, mut target_errors)
             let eq_b = eq_b_raw.clone()
             let b_prism_lv: i32 = prism_bonus_for_skill(b_jwl.prism_skill_bonuses, eq_b.name)
             if b_prism_lv != 0i32 {
@@ -12772,6 +12803,9 @@ priv fn evaluate_hydrated_windows(
             let c_prim = if c_ws == 1u8 { prims_ws1.hit_mods } else if c_ws == 3u8 { prims_ws3.hit_mods } else { prims_ws2.hit_mods }
             let c_jwl = if c_ws == 1u8 { jewel_eval_ws1 } else if c_ws == 3u8 { jewel_eval_ws3 } else { jewel_eval_ws2 }
             let c_tl_flags_pre = if c_ws == 1u8 { tl_flags_ws1.clone() } else if c_ws == 3u8 { tl_flags_ws3.clone() } else { tl_flags_ws2.clone() }
+            if target_errors.is_empty() {
+                check_enfeeble_target(c_tl_flags_pre.enfeeble_level, clear_enemy.level, c_ws, mut target_errors)
+            }
             let eq_c = eq_c_raw.clone()
             let c_prism_lv: i32 = prism_bonus_for_skill(c_jwl.prism_skill_bonuses, eq_c.name)
             if c_prism_lv != 0i32 {
@@ -12997,6 +13031,7 @@ priv fn evaluate_hydrated_windows(
         boss_tl, clear_tl, exp_tl,
         stage, ehp_min, cost_bd, jewel_eval_ws1, jewel_eval_ws2, jewel_eval_ws3, spec.tree_root,
     )
+    for err in target_errors { errors.push(err.clone()) }
     for he in hydrate_errors {
         errors.push(he.clone())
     }

@@ -8161,3 +8161,35 @@ test "Link batches preserve equipment errors and match isolated evaluations in b
         }
     }
 }
+
+test "Enfeeble caps use effective levels on the active set without free curse uptime" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Enfeeble", gem_lv: 10i32, role: "curse", weapon_sets_mask: 2u8,
+        }]
+        let pb = std.Map.new<str, i32>()
+        ws.stats.set(sebbuild.poe_types.STAT_MELEE_GEM_LV, 5.0)
+        let low = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+        assert low.enfeeble_level == 10i32 && !low.has_curse
+        assert scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).enfeeble_level == 0i32
+        let errors = Vec.new<str>()
+        check_enfeeble_target(low.enfeeble_level, 52i32, 2u8, mut errors)
+        assert errors.is_empty()
+        check_enfeeble_target(low.enfeeble_level, 82i32, 2u8, mut errors)
+        assert errors.len() == 1u64
+        ws.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 2.0)
+        ws.stats.set(sebbuild.poe_types.STAT_CURSE_GEM_LV, 3.0)
+        ws.stats.set(sebbuild.poe_types.STAT_SPELL_GEM_LV, 2.0)
+        let near = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+        assert enfeeble_target_cap(near.enfeeble_level) == 78i32
+        state.skills[0u64].gem_lv = 11i32
+        let high = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+        assert high.enfeeble_level == 18i32
+        check_enfeeble_target(high.enfeeble_level, 82i32, 2u8, mut errors)
+        assert errors.len() == 1u64
+    }
+}
