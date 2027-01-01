@@ -1566,6 +1566,7 @@ pub struct TimelineState {
     pub nova_hit_acc: f64 = 0.0,
     pub life_before_use: f64 = -1.0,
     pub pack_travel_s: f64 = 0.0,
+    pub last_spin: SwingHit = SwingHit {},
     pub pack_dash_saving_s: f64 = 0.0,
     pub shrouded_pack: i32 = 0i32, // the pack whose approach already had its chance to use Shroud
     pub engage_uses: i32 = 0i32,

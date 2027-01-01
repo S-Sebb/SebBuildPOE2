@@ -26,6 +26,7 @@ pub struct Swing {
     pub ambush_dash_m: f64 = 0.0,
     pub landing_m: f64 = 0.0,      // melee_dash_placement_added_range
     pub zone_m: f64 = 0.0,         // each strike teleports to an enemy this near
+    pub zone_grows: bool = false,  // with area of effect and with each kill, and into the next pack
     pub dash_burst: bool = false,  // dashing triggers Virulent Burst
 }
 
@@ -52,7 +53,7 @@ pub fn swing_of(skill: str) -> Swing {
             arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5, landing_m: -0.4,
         },
         // No is_area_damage: each strike hits one enemy in the 6 m zone.
-        "eviscerate" => Swing { zone_m: 6.0 },
+        "eviscerate" => Swing { zone_m: 6.0, zone_grows: true },
         // Its zone is not in the data. Assume that of the other skill that
         // teleports from enemy to enemy, and never leave the pack.
         "infernal step" => Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, zone_m: 6.0 },
@@ -263,12 +264,71 @@ fn carry_poison(mut session: sebbuild.combat_sim.CombatSession, e: NearEnemy, t:
 }
 
 // Eviscerate's zone grows 10% per kill and with area of effect.
-fn in_strike_zone(st: TimelineState, cfg: TimelineConfig, kills: i32, grows: bool) -> bool {
+fn PackReplay.strike_zone_m(p: PackReplay, kills: i32) -> f64 {
+    if !p.swing.zone_grows { return p.swing.zone_m }
+    p.swing.zone_m * (1.0 + 0.10 * std.num.min(kills, 10i32).to_f64()) * p.radius_scale
+}
+
+fn in_strike_zone(st: TimelineState, cfg: TimelineConfig, kills: i32) -> bool {
     let p = cfg.replay
     if p.swing.zone_m <= 0.0 { return false }
     let (u, v) = pack_position(p.layout, (st.packs_killed % p.size()).to_u64())
-    let zone = if grows { p.swing.zone_m * (1.0 + 0.10 * std.num.min(kills, 10i32).to_f64()) * p.radius_scale } else { p.swing.zone_m }
-    distance(st.stand_x, st.stand_y, u, v) <= zone
+    distance(st.stand_x, st.stand_y, u, v) <= p.strike_zone_m(kills)
+}
+
+// Cyclone moves while it hits (Cyclone.txt: "Channel to spin rapidly, damaging targets
+// around you and moving forward"). Use the time of a hit to move towards the next enemy
+// out of reach, as far as everyone now in reach stays there.
+fn drift(mut st: TimelineState, cfg: TimelineConfig, metres: f64) {
+    let p = cfg.replay
+    let n = p.size()
+    if n == 0i32 || st.entered != st.packs_killed / n { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    let next = -1i32
+    for j in (aim + 1i32)..n {
+        let (a, b) = pack_position(p.layout, j.to_u64())
+        if next < 0i32 && st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j)
+            && distance(st.stand_x, st.stand_y, a, b) > p.weapon_m + 1e-9 { next = j }
+    }
+    if next < 0i32 { return }
+    let (u, v) = pack_position(p.layout, next.to_u64())
+    let d = distance(st.stand_x, st.stand_y, u, v)
+    let (dx, dy) = ((u - st.stand_x) / d, (v - st.stand_y) / d)
+    let go = std.f64.min(metres, d - p.weapon_m)
+    for j in aim..n {
+        if j != aim && st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
+        let (a, b) = pack_position(p.layout, j.to_u64())
+        let (x, y) = (st.stand_x - a, st.stand_y - b)
+        let inside = p.weapon_m * p.weapon_m - x * x - y * y
+        if inside < -1e-6 {
+            if j == aim { return }
+            continue
+        }
+        let along = x * dx + y * dy
+        go = std.f64.min(go, std.f64.sqrt(std.f64.max(0.0, along * along + inside)) - along)
+    }
+    if go <= 0.0 { return }
+    st.stand_x += dx * go
+    st.stand_y += dy * go
+}
+
+// Spin `metres` closer to a target still out of reach. Everyone else passed takes the hit.
+fn spin_towards(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, metres: f64, share: f64,
+) {
+    let p = cfg.replay
+    let (u, v) = pack_position(p.layout, (st.packs_killed % p.size()).to_u64())
+    let d = distance(st.stand_x, st.stand_y, u, v)
+    if d > 1e-9 {
+        let go = std.f64.min(metres, d)
+        st.stand_x += (u - st.stand_x) * go / d
+        st.stand_y += (v - st.stand_y) * go / d
+    }
+    let hit = st.last_spin
+    hit.damage *= share
+    hit.poison_stacks *= share
+    swing_through(mut st, cfg, mut session, st.t, hit)
 }
 
 // Viper_Strike.txt:83-87. Virulent Burst explodes 1.5 m around the target

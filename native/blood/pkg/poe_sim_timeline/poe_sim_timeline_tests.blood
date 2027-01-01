@@ -7890,6 +7890,59 @@ test "Teleporting strikes take every enemy of the pack in their zone" {
     assert all.eviscerate_uses > 0i32 && all.dur_s / all.packs_killed.to_f64() < near.dur_s / near.packs_killed.to_f64()
 }
 
+priv fn hit_spin(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.1, 30.0, 10.0)
+    h.is_cost_per_second = true
+    h
+}
+
+test "No skill pays for its own movement twice" {
+    let cfg = make_base_cfg(.Clear, 600.0)
+    cfg.replay.layout = .Sparse
+    cfg.monster_base_life = 100.0
+    cfg.session_cfg = make_base_session_cfg(600.0, 1e6, 0.0, 1e6, 0.0)
+    cfg.replay.set_swing("cyclone", 1.0, 0.0)
+    cfg.channel_walk = 0.6
+    // It costs 10 Mana a second, so what it did not pay for is the walk between packs.
+    // Inside them it never stops spinning.
+    let spin = simulate_timeline(cfg, hit_spin)
+    let n = cfg.replay.size()
+    let gaps = (spin.packs_killed / n).to_f64() * 11.0 / 3.8
+    assert spin.packs_killed > 5i32 * n
+    assert std.f64.abs(spin.dur_s - spin.mana_report.total_spent / 10.0 - gaps) < 11.0 / 3.8 + 1e-6
+    // Moving while it hits leaves less to cover afterwards.
+    cfg.channel_walk = 0.01
+    let slow = simulate_timeline(cfg, hit_spin)
+    assert slow.dur_s / slow.packs_killed.to_f64() > spin.dur_s / spin.packs_killed.to_f64()
+
+    let st = TimelineState.new(cfg)
+    approach(mut st, cfg, 0i32, false)
+    let before = pack_travel(cfg, 1i32, st.stand_x, st.stand_y, false)
+    drift(mut st, cfg, 0.5)
+    assert pack_travel(cfg, 1i32, st.stand_x, st.stand_y, false) < before
+    assert distance(st.stand_x, st.stand_y, 0.0, 0.0) <= cfg.replay.weapon_m + 1e-6
+    // It hits those it passes on its way to a target out of reach.
+    st.last_spin = SwingHit { damage: 10.0 }
+    st.stand_x = -3.0
+    st.stand_y = 0.0
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    spin_towards(mut st, cfg, mut session, 1.2, 0.5)
+    assert st.nearby_damage[1u64] == 5.0 && st.nearby_damage[2u64] == 0.0
+
+    // Perforate walks the whole gap and up to each enemy. Eviscerate teleports anywhere
+    // in its zone, and starts on the next pack from the zone's edge.
+    cfg.replay.set_swing("perforate", 1.0, 0.0)
+    assert pack_travel(cfg, 1i32, 3.0, 0.0, false) > 0.0
+    assert std.f64.abs(pack_travel(cfg, n, 0.0, 0.0, false) - 11.0 / 3.8) < 1e-9
+    cfg.replay.set_swing("eviscerate", 1.0, 0.0)
+    assert pack_travel(cfg, 1i32, 3.0, 0.0, false) == 0.0
+    assert std.f64.abs(pack_travel(cfg, n, 0.0, 0.0, false) - 6.0 / 3.8) < 1e-9
+    // Infernal Step stays within its pack.
+    cfg.replay.set_swing("infernal step", 1.0, 0.0)
+    assert pack_travel(cfg, 1i32, 3.0, 0.0, false) == 0.0
+    assert std.f64.abs(pack_travel(cfg, n, 0.0, 0.0, false) - 11.0 / 3.8) < 1e-9
+}
+
 test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {
     let cfg = make_base_cfg(.Clear, 1800.0)
     cfg.replay.layout = .Standard

@@ -130,9 +130,10 @@ pub fn PackReplay.gap_m(p: PackReplay) -> f64 {
     }
 }
 
-// The part of that gap an attack's own dash covers.
+// The part of that gap an attack's own dash covers, or Eviscerate's zone.
 fn dash_over_gap_m(p: PackReplay, ambush: bool) -> f64 {
     let dash = if ambush { std.f64.max(p.swing.dash_m, p.swing.ambush_dash_m) } else { p.swing.dash_m }
+    if p.swing.zone_grows { dash = std.f64.max(dash, p.strike_zone_m(0i32)) }
     std.f64.max(0.0, dash - p.weapon_m)
 }
 
@@ -158,9 +159,9 @@ priv fn pack_travel(cfg: TimelineConfig, kills: i32, x: f64, y: f64, ambush: boo
     if k != 0u64 {
         if p.layout == .Wave || p.layout == .ToughRare { return 0.0 }
         let (u, v) = pack_position(p.layout, k)
-        return std.f64.max(0.0, distance(x, y, u, v) - p.strike_reach_m) / (4.0 * speed)
+        return std.f64.max(0.0, distance(x, y, u, v) - std.f64.max(p.strike_reach_m, p.strike_zone_m(0i32))) / (4.0 * speed)
     }
-    p.gap_m() / (3.8 * speed)
+    gap_walk_s(cfg, dash_over_gap_m(p, ambush))
 }
 
 // Eviscerate.txt:49-60,253-257. The benchmark permits one adjacent

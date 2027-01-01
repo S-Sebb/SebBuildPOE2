@@ -641,6 +641,8 @@ pub fn simulate_timeline_with_ctx<C>(
         // A Shroud kill can arm Ambush after the target transition.
         // Keep the normal gap outstanding until the paid dash. If a utility
         // consumes Ambush or Eclipse expires, the next step must still walk.
+        // Less than a rounding error is in reach. Hits wait for any walk left over.
+        if st.pack_travel_s < 1e-9 { st.pack_travel_s = 0.0 }
         if st.pack_travel_s > 0.0 {
             let can_dash = cfg.replay.ambush_reach_m > 0.0 && (st.util.ambush_pending || st.util.eclipse_active)
             let needed = if can_dash { std.f64.max(0.0, st.pack_travel_s - st.pack_dash_saving_s) } else { st.pack_travel_s }
@@ -648,14 +650,19 @@ pub fn simulate_timeline_with_ctx<C>(
                 let walk = std.f64.min(needed, cfg.dur_s - st.t)
                 let transit_hit = hit_fn(ctx, st, st.t, false)
                 // Inside a pack a player keeps spinning towards the next enemy: slower than
-                // walking and paid for, but the channel and its stacks go on.
+                // walking and paid for, but it hits whom it passes and keeps its stacks.
+                // Between packs there is nobody to hit, and walking is faster.
                 if cfg.channel_walk > 0.0 && cfg.replay.size() > 0i32 && st.packs_killed % cfg.replay.size() != 0i32 {
-                    let spin = std.f64.min(needed / cfg.channel_walk, cfg.dur_s - st.t)
-                    let uses = spin / std.f64.max(0.05, transit_hit.attack_time_s)
-                    if session.try_mana_cost(st.t, transit_hit.mana_cost * uses, false) {
-                        let _ = finish_utility_cast_session(mut st, cfg, mut session, spin, transit_hit.mana_cost * uses, transit_hit.life_cost * uses, false, false)
+                    let one = std.f64.max(0.05, transit_hit.attack_time_s)
+                    let spin = std.f64.min(std.f64.min(needed / cfg.channel_walk, one), cfg.dur_s - st.t)
+                    let per_s = has_u32(transit_hit.flags, HIT_FLAG_COST_PER_S) || transit_hit.is_cost_per_second
+                    let due = if per_s { spin } else { spin / one }
+                    if session.try_mana_cost(st.t, transit_hit.mana_cost * due, false) {
+                        let _ = finish_utility_cast_session(mut st, cfg, mut session, spin, transit_hit.mana_cost * due, transit_hit.life_cost * due, false, false)
                         st.continuous_channel_s += spin
-                        st.pack_travel_s = 0.0
+                        let speed = 4.0 * std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+                        spin_towards(mut st, cfg, mut session, speed * cfg.channel_walk * spin, spin / one)
+                        st.pack_travel_s = std.f64.max(0.0, needed - spin * cfg.channel_walk)
                         st.steps_run = st.steps_run + 1i32
                         continue
                     }
@@ -2324,6 +2331,11 @@ pub fn simulate_timeline_with_ctx<C>(
                 poison_s: poi_dur,
                 ambush: is_ambush,
             }
+            if cfg.channel_walk > 0.0 {
+                let speed = 4.0 * std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+                drift(mut st, cfg, speed * cfg.channel_walk * dt)
+                st.last_spin = sweep
+            }
             if (consumed_fc > 0i32 || cfg.is_infernal_step) && cfg.replay.size() > 0i32 {
                 // Resolve each paid strike on a live target. Only Eviscerate
                 // may reach a neighbouring pack, and a teleport never counts
@@ -2333,7 +2345,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 for j in 0i32..strikes {
                     // Each strike teleports to any enemy of this pack in its zone.
                     if st.packs_killed % cfg.replay.size() != 0i32
-                        && in_strike_zone(st, cfg, st.packs_killed - packs_before_step, consumed_fc > 0i32) { st.pack_travel_s = 0.0 }
+                        && in_strike_zone(st, cfg, st.packs_killed - packs_before_step) { st.pack_travel_s = 0.0 }
                     if st.pack_travel_s > 0.0 || (cfg.replay.layout == .ToughRare && st.packs_killed > packs_before_step
                         && st.packs_killed % cfg.replay.size() == 0i32) {
                         if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(cfg.replay.layout,
