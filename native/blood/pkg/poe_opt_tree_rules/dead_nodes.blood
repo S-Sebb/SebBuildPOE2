@@ -389,7 +389,7 @@ pub fn extract_granted_skill_from_stat_line(line: str) -> Option<str> {
 // 3. Precomputed Per-Node Keyword Bitmasks (`dead_archetype_node_ids`)
 // ---------------------------------------------------------------------------
 
-// 46 distinct keyword bits packed in one `u64` per stat line (bits 0..45; bits 46..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
+// 49 distinct keyword bits packed in one `u64` per stat line (bits 0..48; bits 49..61 free; bit 62 = frenzy payoff sig; bit 63 = DW sig).
 pub const KW_PARRY: u64 = 1u64 << 0u64
 pub const KW_WARCRY: u64 = 1u64 << 1u64
 pub const KW_DUAL_WIELD: u64 = 1u64 << 2u64
@@ -436,6 +436,9 @@ pub const KW_MANA_LEECH_MOD: u64 = 1u64 << 42u64
 pub const KW_POWER_CHARGE: u64 = 1u64 << 43u64
 pub const KW_ENDURANCE_CHARGE: u64 = 1u64 << 44u64
 pub const KW_BLEED_OFFENSE: u64 = 1u64 << 45u64
+pub const KW_EXPOSURE: u64 = 1u64 << 46u64
+pub const KW_READY_STANCE: u64 = 1u64 << 47u64
+pub const KW_INVOCATION: u64 = 1u64 << 48u64
 
 priv fn is_ascii_word_byte(b: u8) -> bool {
     (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
@@ -558,6 +561,16 @@ priv fn is_frenzy_consumer_line(low: str) -> bool {
         || str_contains(low, "per frenzy charge")
 }
 
+priv fn is_conditional_lightning_ailment_line(low: str) -> bool {
+    str_contains(low, "against electrocuted")
+        || str_contains(low, "against shocked")
+        || str_contains(low, "on shocked ground")
+        || str_contains(low, "if you've shocked")
+        || str_contains(low, "if you have shocked")
+        || str_contains(low, "if you've electrocuted")
+        || str_contains(low, "if you have electrocuted")
+}
+
 priv fn is_lightning_offense_line(low: str) -> bool {
     if str_contains(low, "armour also applies to")
         || str_contains(low, "damage taken as")
@@ -592,9 +605,10 @@ priv fn is_lightning_offense_line(low: str) -> bool {
     {
         return false
     }
-    if str_contains(low, "as extra lightning")
+    if (str_contains(low, "as extra lightning")
         || str_contains(low, "converted to lightning")
-        || (str_contains(low, "adds ") && str_contains(low, "lightning damage"))
+        || (str_contains(low, "adds ") && str_contains(low, "lightning damage")))
+        && !is_conditional_lightning_ailment_line(low)
     {
         return false
     }
@@ -739,7 +753,58 @@ priv fn is_bleed_offense_line(low: str) -> bool {
         || str_contains(low, "aggravate")
 }
 
-/// Precompute the exact 46-bit keyword mask for one stat line (packed in `u64`).
+priv fn is_exposure_consumer_line(low: str) -> bool {
+    if !str_contains(low, "exposure") {
+        return false
+    }
+    if str_contains(low, "immune to")
+        || str_contains(low, "gain immunity to")
+        || str_contains(low, "unaffected by")
+        || str_contains(low, "inflict fire exposure")
+        || str_contains(low, "inflict cold exposure")
+        || str_contains(low, "inflict lightning exposure")
+        || str_contains(low, "inflict exposure")
+        || str_contains(low, "have exposure")
+        || str_contains_phrase(low, "on you")
+        || str_contains_phrase(low, "against you")
+    {
+        return false
+    }
+    str_contains(low, "exposure effect")
+        || str_contains(low, "effect of exposure")
+        || str_contains(low, "exposure duration")
+        || str_contains(low, "duration of exposure")
+        || str_contains(low, "exposure you inflict")
+        || str_contains(low, "magnitude of exposure")
+        || str_contains(low, "exposure magnitude")
+        || str_contains(low, "enemies with exposure")
+        || str_contains(low, "enemy with exposure")
+}
+
+priv fn is_ready_stance_line(low: str) -> bool {
+    if !(str_contains(low, "ready stance") || str_contains_phrase(low, "readied")) {
+        return false
+    }
+    if str_contains(low, "enter ready stance")
+        || str_contains(low, "enter a ready stance")
+        || str_contains(low, "gain ready stance")
+    {
+        return false
+    }
+    true
+}
+
+priv fn is_invocation_line(low: str) -> bool {
+    str_contains(low, "invocation spell")
+        || str_contains(low, "invocation skill")
+        || str_contains(low, "invocated spell")
+        || str_contains(low, "invocated skill")
+        || str_contains(low, "invoked spell")
+        || str_contains(low, "invoked skill")
+        || str_contains(low, "invocation")
+}
+
+/// Precompute the exact 49-bit keyword mask for one stat line (packed in `u64`).
 pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     let low = normalize_stat_line_for_keywords(line)
     let m = 0u64
@@ -909,8 +974,11 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     }
     if str_contains(low, "fire spells")
         || str_contains(low, "storm and plant spells")
-        || str_contains(low, "invocation skills")
-        || str_contains(low, "invoked spells")
+        || str_contains(low, "invocation skill")
+        || str_contains(low, "invocation spell")
+        || str_contains(low, "invoked spell")
+        || str_contains(low, "invocated spell")
+        || str_contains(low, "invocated skill")
     {
         m = m | KW_SPELL_ONLY
     }
@@ -986,6 +1054,15 @@ pub fn compute_stat_line_keyword_mask(line: str) -> u64 {
     }
     if is_bleed_offense_line(low) {
         m = m | KW_BLEED_OFFENSE
+    }
+    if is_exposure_consumer_line(low) {
+        m = m | KW_EXPOSURE
+    }
+    if is_ready_stance_line(low) {
+        m = m | KW_READY_STANCE
+    }
+    if is_invocation_line(low) {
+        m = m | KW_INVOCATION
     }
     m
 }
@@ -1163,6 +1240,9 @@ pub struct ArchetypeDeadFlags {
     pub has_power_charge: bool = true,
     pub has_endurance_charge: bool = true,
     pub has_bleed_source: bool = true,
+    pub has_exposure_source: bool = true,
+    pub has_ready_stance_gen: bool = true,
+    pub has_invocation_skill: bool = true,
 }
 
 pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
@@ -1209,6 +1289,9 @@ pub fn ArchetypeDeadFlags.empty() -> ArchetypeDeadFlags {
         has_power_charge: true,
         has_endurance_charge: true,
         has_bleed_source: true,
+        has_exposure_source: true,
+        has_ready_stance_gen: true,
+        has_invocation_skill: true,
     }
 }
 
@@ -1285,6 +1368,9 @@ pub fn ArchetypeDeadFlags.to_dead_bits(f: ArchetypeDeadFlags) -> u64 {
     if !f.has_power_charge { d = d | KW_POWER_CHARGE }
     if !f.has_endurance_charge { d = d | KW_ENDURANCE_CHARGE }
     if !f.has_bleed_source { d = d | KW_BLEED_OFFENSE }
+    if !f.has_exposure_source { d = d | KW_EXPOSURE }
+    if !f.has_ready_stance_gen { d = d | KW_READY_STANCE }
+    if !f.has_invocation_skill { d = d | KW_INVOCATION }
     d
 }
 
@@ -1427,7 +1513,7 @@ pub fn dead_locked_sig_hash(flags: ArchetypeDeadFlags) -> u64 {
 }
 
 /// Return locked passives that become dead under `flags` relative to `base_dead_locked`.
-/// Cached by the exact 48-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
+/// Cached by the exact 51-bit dead-keyword/frenzy-payoff/DW signature (packed in `u64`).
 pub fn new_dead_locked_passives(
     table: NodeKeywordTable,
     flags: ArchetypeDeadFlags,

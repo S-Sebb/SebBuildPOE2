@@ -188,25 +188,25 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     assert bm_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, bm_idx.to_u64())
     assert eb_idx >= 0i32 && sebbuild.poe_types.BitSet88.has(ci_mask, eb_idx.to_u64())
 
-    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS; +9 W28A-06 weapon-phrasing nodes: 326, 9444, 37514, 11306, 52300, 53440, 62439, 27290, 46565; +41 W29A-03 companion-only nodes in Monk CSR under KW_MINION_PLAIN: 50 raw minus 5 asc, 3 Druid1 unlockConstraint, and 55450 already dead under KW_SHAPESHIFT: 713 -> 754)
+    // Dagger attack build (no spells, no minion, no bow, no crossbow, no projectile; +6 quiver nodes under KW_QUIVER; +7 pierce nodes under KW_PROJECTILE; +24 hazard nodes under KW_TRAP_MINE; +1 arrow-only Sniper 11526 under KW_WITH_BOWS; +9 W28A-06 weapon-phrasing nodes: 326, 9444, 37514, 11306, 52300, 53440, 62439, 27290, 46565; +41 W29A-03 companion-only nodes in Monk CSR under KW_MINION_PLAIN: 50 raw minus 5 asc, 3 Druid1 unlockConstraint, and 55450 already dead under KW_SHAPESHIFT: 713 -> 754; +8 W31A-05 Invocation nodes under KW_SPELL_ONLY: 338, 3438, 16024, 18856, 20861, 24491, 29288, 45350: 754 -> 762)
     let f_dagger = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 754u64
+    assert dead_dagger_cnt == 762u64
 
-    // Bow + projectile + quiver build (599 -> 611 -> 652 dead nodes: +9 non-bow W28A-06 + 3 dagger W28A-06 + 41 W29A-03 companion-only nodes)
+    // Bow + projectile + quiver build (599 -> 611 -> 652 -> 660 dead nodes: +9 non-bow W28A-06 + 3 dagger W28A-06 + 41 W29A-03 companion-only nodes + 8 W31A-05 Invocation nodes under KW_SPELL_ONLY)
     let f_bow = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow, ["Bow"], false, false, false)
     f_bow.has_projectile = true
     f_bow.has_quiver = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
-    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 652u64
-    // Without equipped quiver, all 6 quiver nodes are dead (652 + 6 = 658).
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 660u64
+    // Without equipped quiver, all 6 quiver nodes are dead (660 + 6 = 666).
     let f_bow_no_quiver = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
     f_bow_no_quiver.has_projectile = true
-    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 658u64
+    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 666u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)
@@ -2209,5 +2209,156 @@ test "W30A-04: Power/Endurance charge gating, Bleed-only gating (Crimson Assault
     for nid in proj_ids {
         assert mask_has_raw(merc_bundle, merc_dead_no_proj, nid)
         assert !mask_has_raw(merc_bundle, merc_dead_proj, nid)
+    }
+}
+
+test "W31A-05: R27 Exposure (55817), Ready Stance (29675/38737/35225/52308), conditional extra-Lightning (7275/50687), and Invocation (29288)" {
+    // 1. Keyword bit constants and backward-compatible defaults.
+    assert KW_EXPOSURE == (1u64 << 46u64)
+    assert KW_READY_STANCE == (1u64 << 47u64)
+    assert KW_INVOCATION == (1u64 << 48u64)
+
+    let f_def = ArchetypeDeadFlags.empty()
+    assert f_def.has_exposure_source
+    assert f_def.has_ready_stance_gen
+    assert f_def.has_invocation_skill
+    assert (f_def.to_dead_bits() & (KW_EXPOSURE | KW_READY_STANCE | KW_INVOCATION)) == 0u64
+
+    let f_no_exp = ArchetypeDeadFlags.empty()
+    f_no_exp.has_exposure_source = false
+    assert (f_no_exp.to_dead_bits() & KW_EXPOSURE) != 0u64
+
+    let f_no_rs = ArchetypeDeadFlags.empty()
+    f_no_rs.has_ready_stance_gen = false
+    assert (f_no_rs.to_dead_bits() & KW_READY_STANCE) != 0u64
+
+    let f_no_inv = ArchetypeDeadFlags.empty()
+    f_no_inv.has_invocation_skill = false
+    assert (f_no_inv.to_dead_bits() & KW_INVOCATION) != 0u64
+
+    let f_dw = ArchetypeDeadFlags.empty()
+    f_dw.has_dual_wield = true
+
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_exp)
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_rs)
+    assert dead_locked_sig_hash(f_def) != dead_locked_sig_hash(f_no_inv)
+    assert dead_locked_sig_hash(f_no_exp) != dead_locked_sig_hash(f_no_rs)
+    assert dead_locked_sig_hash(f_no_rs) != dead_locked_sig_hash(f_no_inv)
+    assert dead_locked_sig_hash(f_no_inv) != dead_locked_sig_hash(f_dw)
+
+    // 2. Exposure stat-line masks: scalers tagged KW_EXPOSURE; inflicters and self-defense excluded.
+    assert (compute_stat_line_keyword_mask("40% increased [Exposure] Effect") & KW_EXPOSURE) != 0u64
+    assert (compute_stat_line_keyword_mask("[Exposure] you inflict lowers [Resistances] by an additional 5%") & KW_EXPOSURE) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased Exposure Duration") & KW_EXPOSURE) != 0u64
+    assert (compute_stat_line_keyword_mask("20% increased Magnitude of Exposure") & KW_EXPOSURE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% chance to inflict Fire Exposure on Hit") & KW_EXPOSURE) == 0u64
+    assert (compute_stat_line_keyword_mask("Inflict Exposure on Hit") & KW_EXPOSURE) == 0u64
+    assert (compute_stat_line_keyword_mask("Enemies in your [Presence|Presence] have [Exposure]") & KW_EXPOSURE) == 0u64
+    assert (compute_stat_line_keyword_mask("Immune to [Exposure]") & KW_EXPOSURE) == 0u64
+    assert (compute_stat_line_keyword_mask("20% reduced effect of Exposure on you") & KW_EXPOSURE) == 0u64
+
+    // 3. Ready Stance stat-line masks: consumers tagged KW_READY_STANCE; granters and 'already' excluded.
+    assert (compute_stat_line_keyword_mask("10% reduced Movement Speed Penalty while [ReadyStance|Readied]") & KW_READY_STANCE) != 0u64
+    assert (compute_stat_line_keyword_mask("25% reduced Movement Speed Penalty while [ReadyStance|Readied]") & KW_READY_STANCE) != 0u64
+    assert (compute_stat_line_keyword_mask("15% increased Damage if you have used a skill from [ReadyStance|Ready Stance] [Recently]") & KW_READY_STANCE) != 0u64
+    assert (compute_stat_line_keyword_mask("Enter Ready Stance when you Parry") & KW_READY_STANCE) == 0u64
+    assert (compute_stat_line_keyword_mask("Gain Ready Stance on Hit") & KW_READY_STANCE) == 0u64
+    assert (compute_stat_line_keyword_mask("[Spell|Spells] which do not already consume [Charges|Power Charges]") & KW_READY_STANCE) == 0u64
+
+    // 4. Conditional vs unconditional extra-Lightning lines under KW_LIGHTNING_OFFENSE.
+    assert (compute_stat_line_keyword_mask("[Gain] 25% of [Physical] Damage as Extra [Lightning] Damage against [Electrocute|Electrocuted] Enemies") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("[Lightning] Damage from [Hit|Hits] against enemies on [ShockedGround|Shocked Ground] [Contributes|Contributes] to [Electrocute|Electrocution] Buildup") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("Gain 15% of Damage as Extra Lightning Damage while on Shocked Ground") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("Gain 10% of Physical Damage as Extra Lightning Damage against Shocked Enemies") & KW_LIGHTNING_OFFENSE) != 0u64
+    assert (compute_stat_line_keyword_mask("Gain 10% of Damage as Extra Lightning Damage if you've Shocked an Enemy Recently") & KW_LIGHTNING_OFFENSE) != 0u64
+    // Unconditional extra-Lightning enablers remain exempted.
+    assert (compute_stat_line_keyword_mask("[Gain] 4% of Damage as Extra [Lightning] Damage") & KW_LIGHTNING_OFFENSE) == 0u64
+    assert (compute_stat_line_keyword_mask("[Gain] 6% of [ElementalDamage|Elemental Damage] as Extra [Lightning] Damage") & KW_LIGHTNING_OFFENSE) == 0u64
+
+    // 5. Invocation stat-line masks: tagged BOTH KW_INVOCATION and KW_SPELL_ONLY.
+    let m_inv_spell = compute_stat_line_keyword_mask("[Invoke|Invocation] [Spell|Spells] have 50% increased [CriticalDamageBonus|Critical Damage Bonus]")
+    assert (m_inv_spell & KW_INVOCATION) != 0u64
+    assert (m_inv_spell & KW_SPELL_ONLY) != 0u64
+    let m_inv_ed = compute_stat_line_keyword_mask("[Invoke|Invocated] [Spell|Spells] deal 15% increased Damage")
+    assert (m_inv_ed & KW_INVOCATION) != 0u64
+    assert (m_inv_ed & KW_SPELL_ONLY) != 0u64
+    let m_inv_lim = compute_stat_line_keyword_mask("[Invoke|Invocated] skills have 30% increased Maximum [Energy]")
+    assert (m_inv_lim & KW_INVOCATION) != 0u64
+    assert (m_inv_lim & KW_SPELL_ONLY) != 0u64
+
+    // 6. Live tree-1.0.0.json verification on Monk bundle.
+    let (raw, _meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let inv = sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger()
+    let monk_bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", inv)
+    let monk_kw = build_node_keyword_table(raw, monk_bundle, "Monk")
+
+    // 6a. Exposure gating: Alchemical Oil (55817) + pure Exposure nodes dead iff !has_exposure_source.
+    assert_raw_node_name(raw, 55817i32, "Alchemical Oil")
+    assert_raw_node_name(raw, 52199i32, "Overexposure")
+    assert_raw_node_name(raw, 33922i32, "Stripped Defences")
+    let dead_no_exp = dead_archetype_node_ids_mask(monk_kw, f_no_exp)
+    let dead_with_exp = dead_archetype_node_ids_mask(monk_kw, f_def)
+    let exp_dead_ids: [i32; 8] = [55817i32, 52199i32, 33922i32, 6950i32, 25101i32, 44498i32, 49751i32, 49804i32]
+    for nid in exp_dead_ids {
+        assert mask_has_raw(monk_bundle, dead_no_exp, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_exp, nid)
+    }
+    let exp_keep_alive: [i32; 7] = [58894i32, 62523i32, 16395i32, 48549i32, 10423i32, 40990i32, 55835i32]
+    for nid in exp_keep_alive {
+        assert !mask_has_raw(monk_bundle, dead_no_exp, nid)
+    }
+
+    // 6b. Ready Stance gating: 29675, 38737, 35225, 52308 (+ sibling pure Ready Stance nodes) dead iff !has_ready_stance_gen.
+    assert_raw_node_name(raw, 29675i32, "Reduced Readied Movement Penalty")
+    assert_raw_node_name(raw, 38737i32, "Reduced Readied Movement Penalty")
+    assert_raw_node_name(raw, 35225i32, "Reduced Readied Movement Penalty")
+    assert_raw_node_name(raw, 52308i32, "Ready to Strike")
+    let dead_no_rs = dead_archetype_node_ids_mask(monk_kw, f_no_rs)
+    let dead_with_rs = dead_archetype_node_ids_mask(monk_kw, f_def)
+    let rs_dead_ids: [i32; 8] = [29675i32, 38737i32, 35225i32, 52308i32, 23227i32, 33216i32, 49618i32, 3516i32]
+    for nid in rs_dead_ids {
+        assert mask_has_raw(monk_bundle, dead_no_rs, nid)
+        assert !mask_has_raw(monk_bundle, dead_with_rs, nid)
+    }
+    // Hybrid Readied Recovery (8827) stays alive.
+    assert !mask_has_raw(monk_bundle, dead_no_rs, 8827i32)
+
+    // 6c. Conditional extra-Lightning (7275, 50687) dead when !has_lightning_offense; Wild Storm (7809) & Electric Amplification (55708) stay alive.
+    assert_raw_node_name(raw, 7275i32, "Electrocuting Exposure")
+    assert_raw_node_name(raw, 50687i32, "Coursing Energy")
+    assert_raw_node_name(raw, 7809i32, "Wild Storm")
+    assert_raw_node_name(raw, 55708i32, "Electric Amplification")
+    let f_no_ltng = ArchetypeDeadFlags.empty()
+    f_no_ltng.has_lightning_offense = false
+    let dead_no_ltng = dead_archetype_node_ids_mask(monk_kw, f_no_ltng)
+    let dead_with_ltng = dead_archetype_node_ids_mask(monk_kw, f_def)
+    assert mask_has_raw(monk_bundle, dead_no_ltng, 7275i32)
+    assert !mask_has_raw(monk_bundle, dead_with_ltng, 7275i32)
+    assert mask_has_raw(monk_bundle, dead_no_ltng, 50687i32)
+    assert !mask_has_raw(monk_bundle, dead_with_ltng, 50687i32)
+    assert !mask_has_raw(monk_bundle, dead_no_ltng, 7809i32)
+    assert !mask_has_raw(monk_bundle, dead_no_ltng, 55708i32)
+    assert !mask_has_raw(monk_bundle, dead_no_ltng, 58197i32)
+    assert !mask_has_raw(monk_bundle, dead_no_ltng, 13515i32)
+
+    // 6d. Deadly Invocations (29288) & sibling Invocation nodes dead iff !has_invocation_skill OR !has_spell.
+    assert_raw_node_name(raw, 29288i32, "Deadly Invocations")
+    let f_spell_no_inv = ArchetypeDeadFlags.empty()
+    f_spell_no_inv.has_spell = true
+    f_spell_no_inv.has_invocation_skill = false
+    let f_inv_no_spell = ArchetypeDeadFlags.empty()
+    f_inv_no_spell.has_spell = false
+    f_inv_no_spell.has_invocation_skill = true
+    let f_spell_and_inv = ArchetypeDeadFlags.empty()
+    f_spell_and_inv.has_spell = true
+    f_spell_and_inv.has_invocation_skill = true
+    let dead_spell_no_inv = dead_archetype_node_ids_mask(monk_kw, f_spell_no_inv)
+    let dead_inv_no_spell = dead_archetype_node_ids_mask(monk_kw, f_inv_no_spell)
+    let dead_spell_and_inv = dead_archetype_node_ids_mask(monk_kw, f_spell_and_inv)
+    let inv_dead_ids: [i32; 9] = [29288i32, 16024i32, 3438i32, 338i32, 11230i32, 18856i32, 20861i32, 24491i32, 45350i32]
+    for nid in inv_dead_ids {
+        assert mask_has_raw(monk_bundle, dead_spell_no_inv, nid)
+        assert mask_has_raw(monk_bundle, dead_inv_no_spell, nid)
+        assert !mask_has_raw(monk_bundle, dead_spell_and_inv, nid)
     }
 }
