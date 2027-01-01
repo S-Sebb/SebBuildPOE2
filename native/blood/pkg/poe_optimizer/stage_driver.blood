@@ -6290,12 +6290,9 @@ priv fn replace_stray_attr_leaves(
     let tried_leaves = Vec.new<i32>()
     let max_passes = if is_fast { 4i32 } else { 24i32 }
     for _pass in 0i32..max_passes {
-        let cur_attr_leaves = count_stray_attr_leaves(csr, bundle.raw_id_to_idx, cur_st)
-        if cur_attr_leaves <= 0i32 { break }
-        let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
-        let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
-        let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
-        let rem_leaves = find_removable_non_articulation_shared_nodes(csr, sh_i.view_of(), w1_i.view_of(), w2_i.view_of())
+        let rem_leaves = stray_attr_indices(csr, bundle.raw_id_to_idx, cur_st)
+        let cur_attr_leaves = rem_leaves.len().to_i32()
+        if cur_attr_leaves == 0i32 { break }
         let pass_improved = for l_idx in rem_leaves.view_of() {
             if l_idx < 0i32 || l_idx.to_u64() >= n_u || l_idx == csr.root_idx { continue }
             let fl = if l_idx.to_u64() < csr.flags.len() { csr.flags[l_idx.to_u64()] } else { 0u8 }
@@ -6319,8 +6316,12 @@ priv fn replace_stray_attr_leaves(
             }
             if holds_jw { continue }
             let cand_drop = clone_build_state(cur_st)
-            cand_drop.shared_nodes = remove_i32_once(cand_drop.shared_nodes.view_of(), l_raw)
-            let (cand_drop_rec, _) = reconcile_travel_attrs(cand_drop)
+            let ws1 = is_node_in_slice(cur_st.ws1_nodes.view_of(), l_raw)
+            let ws2 = is_node_in_slice(cur_st.ws2_nodes.view_of(), l_raw)
+            if ws1 { cand_drop.ws1_nodes = remove_i32_once(cand_drop.ws1_nodes.view_of(), l_raw) }
+            else if ws2 { cand_drop.ws2_nodes = remove_i32_once(cand_drop.ws2_nodes.view_of(), l_raw) }
+            else { cand_drop.shared_nodes = remove_i32_once(cand_drop.shared_nodes.view_of(), l_raw) }
+            let (cand_drop_rec, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_drop)
             if respec_exceeded_with_csr(prev_opt, stage, cand_drop_rec, csr) { continue }
             // Do NOT protect a pure attribute leaf solely for the 10-point margin target:
             // as long as attribute requirements remain legally satisfied (margin >= 0), allow swapping it.
@@ -6331,7 +6332,10 @@ priv fn replace_stray_attr_leaves(
             if csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n_u {
                 alloc_m[csr.root_idx.to_u64()] = 1u8
             }
-            for nid in base_rec.shared_nodes.view_of() {
+            let active = base_rec.shared_nodes.clone()
+            if ws1 { for nid in base_rec.ws1_nodes.view_of() { active.push(nid) } }
+            if ws2 { for nid in base_rec.ws2_nodes.view_of() { active.push(nid) } }
+            for nid in active.view_of() {
                 match bundle.raw_id_to_idx.lookup(nid) {
                     .Some(i) => { if i >= 0i32 && i.to_u64() < n_u { alloc_m[i.to_u64()] = 1u8 } },
                     .None => (),
@@ -6366,8 +6370,11 @@ priv fn replace_stray_attr_leaves(
                     if !ci_on && ci_idx >= 0i32 && nb == ci_idx { continue }
                     let nb_raw = csr_raw_id_safe(csr, nb)
                     if nb_raw < 0i32 { continue }
+                    if is_node_in_state_any_slice(base_rec, nb_raw) { continue }
                     let cand_raw = clone_build_state(base_rec)
-                    cand_raw.shared_nodes.push(nb_raw)
+                    if ws1 { cand_raw.ws1_nodes.push(nb_raw) }
+                    else if ws2 { cand_raw.ws2_nodes.push(nb_raw) }
+                    else { cand_raw.shared_nodes.push(nb_raw) }
                     let (cand, _) = if travel_attrs_missing_any(csr, cand_raw) {
                         reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
                     } else {
@@ -6376,15 +6383,9 @@ priv fn replace_stray_attr_leaves(
                     if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { continue }
                     if !stage_budget_ok(world.economy, cand, stage) { continue }
                     if min_attr_margin_for_state(world, spec, stage, cand) < 0i32 { continue }
-                    let whole_clean = is_state_hygiene_valid(world, bundle, stage, cand)
-                    let new_attr_leaves = if whole_clean {
-                        0i32
-                    } else {
-                        count_stray_attr_leaves(csr, bundle.raw_id_to_idx, cand)
-                    }
-                    if !stray_attr_leaf_swap_improves_hygiene(whole_clean, cur_attr_leaves, new_attr_leaves) {
-                        continue
-                    }
+                    let new_attr_leaves = count_stray_attr_leaves(csr, bundle.raw_id_to_idx, cand)
+                    if !stray_attr_leaf_swap_improves_hygiene(new_attr_leaves == 0i32, cur_attr_leaves, new_attr_leaves)
+                        || !split_connected(bundle, stage, cand) { continue }
                     let r = eval_state(world, spec, stage, cand)
                     evals = evals + 1u64
                     let keep_leg = !cur_res.legal || r.legal
@@ -6422,41 +6423,40 @@ priv fn replace_stray_attr_leaves(
     (cur_st, cur_res, changed, evals)
 }
 
-/// Count removable non-articulation pure-attribute leaves (`+5 Str/Dex/Int`,
-/// excluding notables, keystones, sockets, root, and occupied jewel sockets).
+// Match the exported audit. A travel node on a cycle or leading to a
+// weapon-specific branch is not a dead end, even if removable.
+fn stray_attr_indices(
+    csr: sebbuild.poe_types.TreeGraphCSR, raw_id_to_idx: std.Map<i32, i32>,
+    state: sebbuild.poe_types.BuildState,
+) -> Vec<i32> {
+    let shared = raw_ids_to_bitset(raw_id_to_idx, state.shared_nodes.view_of())
+    let w1 = raw_ids_to_bitset(raw_id_to_idx, state.ws1_nodes.view_of())
+    let w2 = raw_ids_to_bitset(raw_id_to_idx, state.ws2_nodes.view_of())
+    let all = sebbuild.poe_types.BitSet88.or_with(shared, sebbuild.poe_types.BitSet88.or_with(w1, w2))
+    sebbuild.poe_validators.audit_dead_leaves(csr, all, true)
+}
+
 pub fn count_stray_attr_leaves(
-    csr: sebbuild.poe_types.TreeGraphCSR,
-    raw_id_to_idx: std.Map<i32, i32>,
+    csr: sebbuild.poe_types.TreeGraphCSR, raw_id_to_idx: std.Map<i32, i32>,
     state: sebbuild.poe_types.BuildState,
 ) -> i32 {
-    let n_u = csr.n.to_u64()
-    if n_u == 0u64 {
-        return 0i32
-    }
-    let sh_i = raw_ids_to_idxs(raw_id_to_idx, state.shared_nodes.view_of())
-    let w1_i = raw_ids_to_idxs(raw_id_to_idx, state.ws1_nodes.view_of())
-    let w2_i = raw_ids_to_idxs(raw_id_to_idx, state.ws2_nodes.view_of())
-    let rem_leaves = find_removable_non_articulation_shared_nodes(csr, sh_i.view_of(), w1_i.view_of(), w2_i.view_of())
-    let cnt = 0i32
-    for l_idx in rem_leaves.view_of() {
-        if l_idx < 0i32 || l_idx.to_u64() >= n_u || l_idx == csr.root_idx { continue }
-        let fl = if l_idx.to_u64() < csr.flags.len() { csr.flags[l_idx.to_u64()] } else { 0u8 }
-        let is_pure_attr = (fl & sebbuild.poe_types.NODE_FLAG_ATTR) != 0u8
-            && (fl & sebbuild.poe_types.NODE_FLAG_NOTABLE) == 0u8
-            && (fl & sebbuild.poe_types.NODE_FLAG_KEYSTONE) == 0u8
-            && (fl & sebbuild.poe_types.NODE_FLAG_SOCKET) == 0u8
-        if !is_pure_attr { continue }
-        let l_raw = csr_raw_id_safe(csr, l_idx)
-        if l_raw < 0i32 { continue }
-        let holds_jw = for jw in state.jewels.view_of() {
-            if jw.socket_nid == l_raw { break true }
-        } else {
-            false
-        }
-        if holds_jw { continue }
-        cnt = cnt + 1i32
-    }
-    cnt
+    stray_attr_indices(csr, raw_id_to_idx, state).len().to_i32()
+}
+
+fn split_connected(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    let ts = build_tree_split_state(bundle, st)
+    let cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, st.asc_nodes.view_of())
+    sebbuild.poe_validators.validate_weapon_set_split(bundle.csr, ts.shared, ts.ws1, ts.ws2, ts.ws3, cap).is_empty()
+}
+
+fn finalist_tree_ok(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> bool {
+    count_stray_attr_leaves(bundle.csr, bundle.raw_id_to_idx, st) == 0i32 && split_connected(bundle, stage, st)
 }
 
 /// Pure leaf-swap helper for incremental stray attribute leaf elimination:
@@ -13217,6 +13217,13 @@ priv fn optimize_stage_from_seed(
     }
     total_evals += fit_frontier(world, spec, stage, prev_opt, cfg, bundle, tree_masks, kw_table,
         ci_incompat, ci_idx, mut frontier)
+    if !finalist_tree_ok(bundle, stage, cur_st) {
+        let (clean, score, changed, n) = replace_stray_attr_leaves(
+            world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cfg.is_fast, cur_st, cur_res,
+        )
+        total_evals += n
+        if changed { cur_st = clean; cur_res = score }
+    }
     let finalists = frontier.states.clone()
     let retained = finalists.len()
     finalists.push(cur_st.clone())
@@ -13254,7 +13261,7 @@ priv fn optimize_stage_from_seed(
         for st in finalists.view_of() { append_sustain_repairs(world, stage, st, mut repairs) }
         for r in repairs { finalists.push(r.clone()) }
     }
-    let pool = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(), frontier,
+    let pool = benchmark_finalists(world, spec, stage, prev_opt, bundle, finalists.view_of(), frontier,
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()
     // P7 probes have short windows. Only compare their measured finalist
@@ -14056,7 +14063,7 @@ priv fn optimize_stage_from_seed(
     out_res = measure_or_reuse(world, spec, stage, out_st, short, mut pool)
     let physical = stage.clone()
     physical.min_fun_criteria = 0i32
-    if !stage_gates_met(out_st, out_res, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(out_res))
+    if !finalist_tree_ok(bundle, stage, out_st) || !stage_gates_met(out_st, out_res, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(out_res))
         || !stage_budget_ok(world.economy, out_st, stage) || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         // A late support or equipment challenge can reintroduce a drain.
         // Never reuse the rejected bar's local search certificate.
@@ -14070,11 +14077,11 @@ priv fn optimize_stage_from_seed(
         for trial in repairs {
             let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, trial)
             total_evals = total_evals + 1u64
-            if !r.legal || !stage_budget_ok(world.economy, trial, stage)
+            if !r.legal || !finalist_tree_ok(bundle, stage, trial) || !stage_budget_ok(world.economy, trial, stage)
                 || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
             r = measure_or_reuse(world, spec, stage, trial, r, mut pool)
             let diagnostic = !pool.qualified && benchmark.samples > 0i32
-                && (!stage_gates_met(out_st, out_res, physical) || !stage_budget_ok(world.economy, out_st, stage)
+                && (!finalist_tree_ok(bundle, stage, out_st) || !stage_gates_met(out_st, out_res, physical) || !stage_budget_ok(world.economy, out_st, stage)
                     || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
                     || (benchmark.accepts(r) && !benchmark.accepts(out_res)))
                 && sebbuild.poe_opt_io.serialize_build_state_json(trial) == sebbuild.poe_opt_io.serialize_build_state_json(measured_winner)
@@ -14272,6 +14279,10 @@ priv fn optimize_stage_from_seed(
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         out_res.legal = false
         out_res.legality_errors.push("Stage respec limit exceeded after final repair")
+    }
+    if !finalist_tree_ok(bundle, stage, out_st) {
+        out_res.legal = false
+        out_res.legality_errors.push("Final passive tree has stray travel leaves or an invalid weapon set split")
     }
     let final_benchmark = complete_reference(world, stage, pool, out_st, out_res)
     stage.damage_benchmark = .Some(final_benchmark)

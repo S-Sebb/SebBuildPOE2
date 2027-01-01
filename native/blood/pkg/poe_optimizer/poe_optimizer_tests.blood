@@ -4720,6 +4720,23 @@ test "W27C-02: multi-leaf stray attribute leaf elimination progresses incrementa
     // Remove remaining 2 -> drops to 0!
     st.shared_nodes = [104i32]
     assert count_stray_attr_leaves(csr, m, st) == 0i32
+    // Root -> 1 -> 2 -> root is a cycle. Node 3 leads to the WS1 notable.
+    csr.adj_off = [0i32, 3i32, 5i32, 7i32, 9i32, 10i32]
+    csr.adj_dst = [1i32, 2i32, 3i32, 0i32, 2i32, 0i32, 1i32, 0i32, 4i32, 3i32]
+    st.shared_nodes = [101i32, 102i32, 103i32]
+    st.ws1_nodes = [104i32]
+    assert count_stray_attr_leaves(csr, m, st) == 0i32
+    st.shared_nodes = [101i32, 102i32]
+    st.ws1_nodes = []
+    st.ws2_nodes = [103i32]
+    assert count_stray_attr_leaves(csr, m, st) == 1i32
+    // A connected union cannot conceal a disconnected individual set.
+    st.ws1_nodes = [104i32]
+    assert count_stray_attr_leaves(csr, m, st) == 0i32
+    assert !sebbuild.poe_validators.validate_weapon_set_split(csr, raw_ids_to_bitset(m, st.shared_nodes.view_of()),
+        raw_ids_to_bitset(m, st.ws1_nodes.view_of()), raw_ids_to_bitset(m, st.ws2_nodes.view_of()),
+        sebbuild.poe_types.BitSet88.empty(), 2i32).is_empty()
+
 }
 
 test "W27C-02: has_frenzy_gen detection and ele_res continuity floors" {

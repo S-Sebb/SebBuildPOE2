@@ -59,18 +59,38 @@ fn benchmark_finalists(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>,
-    csr: sebbuild.poe_types.TreeGraphCSR,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     candidates: [sebbuild.poe_types.BuildState], cache: CandidateFrontier,
     threads: u64,
     mut current: sebbuild.poe_types.BuildState,
     mut score: sebbuild.poe_types.SimResult,
 ) -> FinalistPool needs { std.tasks.Tasks } {
+    let csr = bundle.csr
     let pool = FinalistPool { benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
     let damage_stage = stage.clone()
     damage_stage.min_fun_criteria = 0i32
     let seen = std.Set.new<str>()
     let unique = Vec.new<sebbuild.poe_types.BuildState>()
-    for st in candidates {
+    let anchor = current.clone()
+    if !finalist_tree_ok(bundle, stage, anchor) {
+        for candidate in candidates {
+            if finalist_tree_ok(bundle, stage, candidate) && !respec_exceeded_with_csr(prev, stage, candidate, csr) {
+                anchor = candidate.clone()
+                break
+            }
+        }
+    }
+    let clean_current = finalist_tree_ok(bundle, stage, anchor)
+    for candidate in candidates {
+        let st = candidate.clone()
+        // Earlier phases may have retained a partial tree. Keep the gear
+        // and skills in contention on the cleaned incumbent allocation.
+        if !finalist_tree_ok(bundle, stage, st) {
+            if !clean_current { continue }
+            let fitted = apply_tree_split_state(bundle, st, build_tree_split_state(bundle, anchor))
+            fitted.travel_attrs = anchor.travel_attrs.clone()
+            st = prepare_tree_trial(world, csr, spec, stage, prev, fitted)
+        }
         if st.stage_num != stage.stage_num || st.build_id != spec.build_id
             || !stage_primary_skills_allowed_opt(st, stage) { continue }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
@@ -343,6 +363,7 @@ fn measured_challenge(
     trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
 ) -> bool {
     if !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
+    if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
     if stage.is_campaign() { return true }
     let physical = stage.clone()
     physical.min_fun_criteria = 0i32
