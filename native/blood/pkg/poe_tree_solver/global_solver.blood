@@ -2036,6 +2036,30 @@ pub fn ws_exchange_options(
     blocked: [u8],
     cap: i32,
 ) -> WSExchangeOptions {
+    exchange_options(csr, masks, shared, own, other, blocked, cap, false)
+}
+
+// A socket is a shared endpoint. Never route through another weapon set,
+// through a blocked node, or beyond a socket to reach another endpoint.
+pub fn shared_socket_exchanges(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    shared: [i32],
+    blocked: [u8],
+) -> WSExchangeOptions {
+    exchange_options(csr, masks, shared, [], [], blocked, 8i32, true)
+}
+
+priv fn exchange_options(
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    masks: TreeFlagMasks,
+    shared: [i32],
+    own: [i32],
+    other: [i32],
+    blocked: [u8],
+    cap: i32,
+    sockets_only: bool,
+) -> WSExchangeOptions {
     let active = Vec.new<i32>()
     let shared_mask = bitset_from_indices(shared)
     let seen = bitset_from_indices(other)
@@ -2069,10 +2093,14 @@ pub fn ws_exchange_options(
             let vi = v.to_u64()
             if seen.has(vi) { continue }
             seen.set(vi)
-            if !is_ws_splittable_idx(v, masks, blocked) { continue }
+            let socket = sockets_only && masks.is_socket[vi] != 0u8
+            if socket {
+                if (vi < blocked.len() && blocked[vi] != 0u8) || masks.is_asc[vi] != 0u8 { continue }
+            } else if !is_ws_splittable_idx(v, masks, blocked) { continue }
             depth[vi] = depth[u] + 1i32
             parent[vi] = u.to_i32()
-            active.push(v)
+            if !socket { active.push(v) }
+            if sockets_only && !socket { continue }
             if masks.is_attr[vi] != 0u8 { continue }
             let path = Vec.filled<i32>(depth[vi].to_u64(), -1i32)
             let at = vi

@@ -5040,3 +5040,41 @@ test "Pair certification reuses only unchanged single trials and preserves the r
         assert cached.skills[0u64].supports == plain.skills[0u64].supports
     }
 }
+
+test "Tree trials price filled sockets, drop stale jewels and index radius bonuses by CSR" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, 10i32) else { assert false; return }
+        let .Some(act1) = sebbuild.poe_specs.find_stage_by_num(spec, 1i32) else { assert false; return }
+        let bundle = world.tree_bundle_for_class("Monk")
+        let st = make_test_stage_result(10i32, "Chase", 0.0).state
+        let forbidden = sebbuild.poe_types.BitSet88.empty()
+        let bonuses = tree_socket_bonuses(world, bundle, stage, st, forbidden)
+        let sockets = Vec.new<i32>()
+        for i in 0u64..bonuses.len() {
+            if bonuses[i] <= 0.0 { continue }
+            let raw = bundle.csr.raw_ids[i]
+            assert world.jewel_geom.is_regular_jewel_socket(raw)
+            if !world.jewel_geom.is_non_sinister_regular_socket(raw) { continue }
+            sockets.push(raw)
+            if sockets.len() == 2u64 { break }
+        }
+        assert sockets.len() == 2u64
+        st.shared_nodes = [sockets[0u64]]
+        let first = sync_tree_jewels(world, stage, st)
+        assert first.jewels.len() == 1u64 && first.jewels[0u64].socket_nid == sockets[0u64]
+        assert first.jewels[0u64].kind == .StandardRare && first.jewels[0u64].cost_div > 0.0
+        assert sync_tree_jewels(world, stage, first).jewels.len() == 1u64
+        first.shared_nodes = [sockets[1u64]]
+        let second = sync_tree_jewels(world, stage, first)
+        assert second.jewels.len() == 1u64 && second.jewels[0u64].socket_nid == sockets[1u64]
+        assert sync_tree_jewels(world, act1, second).jewels.is_empty()
+        let tight = stage.clone()
+        tight.budget_cap_div = .Some(0.0)
+        assert sync_tree_jewels(world, tight, st).jewels.is_empty()
+        let idx = bundle.raw_id_to_idx.lookup(sockets[0u64]) ?? -1i32
+        forbidden.set(idx.to_u64())
+        assert tree_socket_bonuses(world, bundle, stage, st, forbidden)[idx.to_u64()] == 0.0
+    }
+}

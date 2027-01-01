@@ -3877,7 +3877,10 @@ pub fn eval_metrics_from_sim(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_tr
         exp_clear: if r.exp_clear_dps > 1.0 { r.exp_clear_dps } else { 1.0 },
         pool: if r.effective_pool > 1.0 { r.effective_pool } else { 1.0 },
         ehp: if r.sim_ehp_min > 1.0 { r.sim_ehp_min } else { 1.0 },
-        mana: 0.0,
+        // The Python tree Jacobian weights each scenario's remaining
+        // mana fraction by 0.5. A constant here erased all mana sensitivity.
+        mana: 0.005 * (r.boss_timeline.min_mana_pct + r.clear_timeline.min_mana_pct
+            + r.exp_timeline.min_mana_pct),
     }
 }
 

@@ -693,8 +693,16 @@ fn run_skills_and_spirit_phase(
 // Phase 2: Global passive tree solve + local polish + hygiene & fill unspent
 // ---------------------------------------------------------------------------
 
-// Retain the removed shared node on the unchanged set. The caller
-// exchanges exactly as many points as it removes on the active set.
+// Shared socket routes are paid by both sets. Single-set exchanges keep
+// the removed shared node on the other set.
+priv fn drop_exchange_node(mut cand: sebbuild.poe_types.BuildState, shared: bool, clear: bool, drop: i32) {
+    if shared {
+        cand.shared_nodes = remove_i32_once(cand.shared_nodes.view_of(), drop)
+        return
+    }
+    drop_ws_node(mut cand, clear, drop)
+}
+
 priv fn drop_ws_node(mut cand: sebbuild.poe_types.BuildState, clear: bool, drop: i32) {
     if is_node_in_slice(cand.shared_nodes.view_of(), drop) {
         cand.shared_nodes = remove_i32_once(cand.shared_nodes.view_of(), drop)
@@ -739,7 +747,7 @@ fn improve_weapon_set_trees(
     let res = clone_sim_result(initial_res)
     let evals = 0u64
     let cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, st.asc_nodes.view_of())
-    if cap <= 0i32 || stage.is_campaign() || !res.legal || stage_has_ws3(st) {
+    if stage.is_campaign() || !res.legal {
         return (st, res, evals)
     }
     let csr = bundle.csr
@@ -748,22 +756,39 @@ fn improve_weapon_set_trees(
     for idx in sebbuild.poe_types.BitSet88.to_indices(dead) { blocked[idx.to_u64()] = 1u8 }
     for idx in raw_ids_to_idxs(bundle.raw_id_to_idx, st.disconnected_nodes.view_of()) { blocked[idx.to_u64()] = 1u8 }
     let margin = min_attr_margin_for_state(world, spec, stage, st)
-    for _round in 0i32..cap {
+    // Price common socket routes before splitting off their travel nodes.
+    // The specialised WS solver cannot add sockets, even when both sets
+    // would benefit. Spend at most a third of this refinement window here.
+    let now = std.perf.now_ns()
+    let socket_deadline = if deadline_ns > now { now + (deadline_ns - now) / 3u64 } else { now }
+    let shared_blocked = blocked.clone()
+    let ts = build_tree_split_state(bundle, st)
+    let occupied = ts.ws1.or_with(ts.ws2).or_with(ts.ws3)
+    for idx in occupied.to_indices() { shared_blocked[idx.to_u64()] = 1u8 }
+    let sockets = true
+    let ws_round = 0i32
+    while sockets || ws_round < cap {
         let changed = false
         for clear in [false, true] {
-            if std.perf.now_ns() >= deadline_ns { return (st, res, evals) }
+            if sockets && clear { continue }
+            let until = if sockets { socket_deadline } else { deadline_ns }
+            if std.perf.now_ns() >= until { break }
             let sh = raw_ids_to_idxs(bundle.raw_id_to_idx, st.shared_nodes.view_of())
             let own = raw_ids_to_idxs(bundle.raw_id_to_idx, if clear { st.ws1_nodes.view_of() } else { st.ws2_nodes.view_of() })
             let other = raw_ids_to_idxs(bundle.raw_id_to_idx, if clear { st.ws2_nodes.view_of() } else { st.ws1_nodes.view_of() })
-            let opts = sebbuild.poe_tree_solver.ws_exchange_options(
-                csr, masks, sh.view_of(), own.view_of(), other.view_of(), blocked.view_of(), cap,
-            )
+            let opts = if sockets {
+                sebbuild.poe_tree_solver.shared_socket_exchanges(csr, masks, sh.view_of(), shared_blocked.view_of())
+            } else {
+                sebbuild.poe_tree_solver.ws_exchange_options(
+                    csr, masks, sh.view_of(), own.view_of(), other.view_of(), blocked.view_of(), cap,
+                )
+            }
             if opts.drops.is_empty() || opts.paths.is_empty() { continue }
             let drop_delta = Vec.filled<f64>(n, -1e30)
             for idx in opts.drops.view_of() {
-                if std.perf.now_ns() >= deadline_ns { return (st, res, evals) }
+                if std.perf.now_ns() >= until { break }
                 let probe = clone_build_state(st)
-                drop_ws_node(mut probe, clear, csr.raw_ids[idx.to_u64()])
+                drop_exchange_node(mut probe, sockets, clear, csr.raw_ids[idx.to_u64()])
                 let r = eval_state(world, spec, stage, probe)
                 evals = evals + 1u64
                 drop_delta[idx.to_u64()] = r.objective - res.objective
@@ -779,11 +804,11 @@ fn improve_weapon_set_trees(
             let removed = 0u64
             let cursor = 0u64
             for path in opts.paths.view_of() {
-                if std.perf.now_ns() >= deadline_ns { break }
+                if std.perf.now_ns() >= until { break }
                 while removed < path.len() && cursor < rd.len() {
-                    if std.perf.now_ns() >= deadline_ns { break }
+                    if std.perf.now_ns() >= until { break }
                     let probe = clone_build_state(base)
-                    drop_ws_node(mut probe, clear, csr.raw_ids[rd[cursor].to_u64()])
+                    drop_exchange_node(mut probe, sockets, clear, csr.raw_ids[rd[cursor].to_u64()])
                     cursor = cursor + 1u64
                     if !is_state_hygiene_valid(world, bundle, stage, probe) { continue }
                     base = probe
@@ -793,7 +818,7 @@ fn improve_weapon_set_trees(
                 let cand = clone_build_state(base)
                 for idx in path.view_of() {
                     let raw = csr.raw_ids[idx.to_u64()]
-                    if clear { cand.ws1_nodes.push(raw) } else { cand.ws2_nodes.push(raw) }
+                    if sockets { cand.shared_nodes.push(raw) } else if clear { cand.ws1_nodes.push(raw) } else { cand.ws2_nodes.push(raw) }
                     if masks.is_attr[idx.to_u64()] != 0u8 {
                         if world.raw_tree.id_to_raw_idx.lookup(raw) is .Some(ri) {
                             if world.raw_tree.nodes[ri.to_u64()].is_generic_attribute {
@@ -803,6 +828,10 @@ fn improve_weapon_set_trees(
                     }
                 }
                 if respec_exceeded_with_csr(prev_opt, stage, cand, csr) || !is_state_hygiene_valid(world, bundle, stage, cand) { continue }
+                if sockets {
+                    cand = sync_tree_jewels(world, stage, cand)
+                    if cand.jewels.len() <= st.jewels.len() { continue }
+                }
                 let r = eval_state(world, spec, stage, cand)
                 evals = evals + 1u64
                 if !r.legal || r.objective <= best_r.objective + 1e-5
@@ -821,7 +850,14 @@ fn improve_weapon_set_trees(
                 changed = true
             }
         }
-        if !changed { break }
+        if sockets {
+            if changed && std.perf.now_ns() < socket_deadline { continue }
+            if stage_has_ws3(st) { break }
+            sockets = false
+        } else {
+            if !changed { break }
+            ws_round = ws_round + 1i32
+        }
     }
     (st, res, evals)
 }
@@ -932,6 +968,94 @@ pub fn shortest_tree_distance_hops(
     .None
 }
 
+// Radius scores are keyed by raw socket ID, while the solver indexes by CSR.
+priv fn tree_socket_bonuses(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    forbidden: sebbuild.poe_types.BitSet88,
+) -> Vec<f64> {
+    let csr = bundle.csr
+    let out = Vec.filled<f64>(csr.n.to_u64(), 0.0)
+    let equipped = Vec.new<i32>()
+    for jw in st.jewels.view_of() {
+        if jw.kind == .AgainstTheDarkness || jw.kind == .TimeLost || jw.kind == .ControlledMetamorphosis {
+            equipped.push(jw.socket_nid)
+        }
+    }
+    let late = stage.tier == .Late || stage.tier == .Chase
+    let act1 = stage.is_campaign() && stage.stage_num == 1i32
+    if act1 || (!late && equipped.is_empty()) { return out }
+    // Match Python _node_weights_fallback: positive, non-downside stats only.
+    let weights = Vec.filled<f64>(csr.n.to_u64(), 0.0)
+    for i in 0u64..weights.len() {
+        for k in csr.stat_off[i].to_u64()..csr.stat_off[i + 1u64].to_u64() {
+            if csr.stat_vals[k] > 0.0 && !sebbuild.poe_types.stat_name_from_id(csr.stat_ids[k]).starts_with("downside_") {
+                weights[i] = weights[i] + csr.stat_vals[k]
+            }
+        }
+    }
+    let bonuses = sebbuild.poe_opt_tree_rules.compute_socket_radius_bonuses(
+        csr, world.jewel_geom, weights.view_of(), forbidden, resolve_asc_id_opt(world, st.ascendancy),
+        act1, late, equipped.view_of(),
+    )
+    for (raw, value) in bonuses {
+        if bundle.raw_id_to_idx.lookup(raw) is .Some(idx) { out[idx.to_u64()] = value }
+    }
+    out
+}
+
+// Evaluate and commit the same loadout. Carry existing jewels on retained
+// sockets only, and account for the price of every new rare before scoring.
+priv fn sync_tree_jewels(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    let (out, _) = prune_orphaned_jewels(st)
+    if stage.is_campaign() && stage.stage_num == 1i32 {
+        out.jewels = []
+        return out
+    }
+    let spell = match sebbuild.poe_gems.get_skill_by_name(world.gems, st.primary_boss_skill) {
+        .Some(id) => world.gems.skills[id.to_u64()].is_spell && !world.gems.skills[id.to_u64()].is_attack,
+        .None => false,
+    }
+    for raw in st.shared_nodes.view_of() {
+        if !world.jewel_geom.is_non_sinister_regular_socket(raw) { continue }
+        let filled = for jw in out.jewels.view_of() {
+            if jw.socket_nid == raw { break true }
+        } else { false }
+        if filled { continue }
+        let .Some(jw) = sebbuild.poe_opt_jewels.tree_socket_jewel(stage, raw, spell) else { continue }
+        let before = out.jewels.len()
+        out.jewels.push(sebbuild.poe_opt_jewels.jewel_to_record(jw, world.jewel_geom))
+        if !stage_budget_ok(world.economy, out, stage) {
+            out.jewels.truncate(before)
+            break
+        }
+    }
+    out
+}
+
+priv fn prepare_tree_trial(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
+    let synced = sync_tree_jewels(world, stage, st)
+    if travel_attrs_missing_any(csr, synced) {
+        let (planned, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev, synced)
+        return planned
+    }
+    let (pruned, _) = reconcile_travel_attrs(synced)
+    pruned
+}
+
 fn run_tree_phase_with_deadline_and_req(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -998,14 +1122,53 @@ fn run_tree_phase_with_deadline_and_req(
         },
         .None => (),
     }
+    // Disconnected allocations consume points and cannot also enter a connected route.
+    let disc = raw_ids_to_bitset(bundle.raw_id_to_idx, cur_st.disconnected_nodes.view_of())
+    // Do not strand disconnected allocations by selling their enabling jewel.
+    if !cur_st.disconnected_nodes.is_empty() {
+        for jw in cur_st.jewels.view_of() {
+            if jw.kind == .FromNothing || jw.kind == .ControlledMetamorphosis {
+                if bundle.raw_id_to_idx.lookup(jw.socket_nid) is .Some(idx) {
+                    if !is_node_in_slice(req_idx.view_of(), idx) { req_idx.push(idx) }
+                    extra_req_bs.set(idx.to_u64())
+                }
+            }
+        }
+    }
+    dead_arch = sebbuild.poe_types.BitSet88.or_with(dead_arch, disc)
+    if is_ci_active(cur_st) || extra_req_raw == .Some(sebbuild.poe_types.KS_CHAOS_INOCULATION) {
+        dead_arch = sebbuild.poe_types.BitSet88.or_with(dead_arch, ci_incompat)
+    }
+    for idx in req_idx.view_of() { dead_arch.clear(idx.to_u64()) }
     let forb_idx = sebbuild.poe_types.BitSet88.to_indices(dead_arch)
+    let connected_budget = std.num.max(0i32, eff_bud - disc.count().to_i32())
+    let max_sockets = if is_act1 { 0i32 } else { -1i32 }
 
+    // Reserve paid points and paths of an existing valid split in the
+    // shared solver. The later split solver can still change either side.
+    let base_tree = clone_build_state(cur_st)
+    let split_banned = dead_arch.clone()
+    let has_split = !cur_st.ws1_nodes.is_empty() || !cur_st.ws2_nodes.is_empty() || !cur_st.ws3_nodes.is_empty()
+    let shared_budget = connected_budget
+    if has_split && cur_res.legal && is_state_hygiene_valid(world, bundle, stage, cur_st) {
+        let split = build_tree_split_state(bundle, cur_st)
+        let branches = sebbuild.poe_types.BitSet88.or_with(split.ws1,
+            sebbuild.poe_types.BitSet88.or_with(split.ws2, split.ws3))
+        split_banned = sebbuild.poe_types.BitSet88.or_with(split_banned, branches)
+        let paid = passive_spent_paid_count(world.raw_tree, cur_st).to_i32()
+        shared_budget = eff_bud - paid + cur_st.shared_nodes.len().to_i32()
+    } else {
+        base_tree.ws1_nodes = []
+        base_tree.ws2_nodes = []
+        base_tree.ws3_nodes = []
+    }
+    let shared_forb = split_banned.to_indices()
     let init_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
-    let socket_bonuses = Vec.filled<f64>(csr.n.to_u64(), 0.0)
+    let socket_bonuses = tree_socket_bonuses(world, bundle, stage, cur_st, split_banned)
 
     let solve_cfg = sebbuild.poe_tree_solver.GlobalSolveConfig {
-        budget: eff_bud,
-        max_sockets: -1i32,
+        budget: shared_budget,
+        max_sockets,
         min_sockets: -1i32,
         w_boss: sebbuild.poe_tree_solver.UNIFIED_BOSS_WEIGHT,
         w_clear: sebbuild.poe_tree_solver.UNIFIED_CLEAR_WEIGHT,
@@ -1032,25 +1195,34 @@ fn run_tree_phase_with_deadline_and_req(
     let node_weights = Vec.filled<f64>(csr.n.to_u64(), 1.0)
     let last_jac_opt: Option<sebbuild.poe_tree_solver.StatJacobian> = .None
     let jac_base_res = clone_sim_result(cur_res)
-    let jac_base_raw: Vec<i32> = cur_st.shared_nodes.clone()
+    // Cache the normalized baseline itself: probes must use exactly its
+    // jewels, travel choices and weapon sets, even on the first iteration.
+    let jac_state = clone_build_state(cur_st)
+    let jac_base_raw = Vec.new<i32>()
     match sebbuild.poe_tree_solver.solve_global_passive_tree(
-        csr, masks, init_idxs.view_of(), req_idx.view_of(), forb_idx.view_of(),
+        csr, masks, init_idxs.view_of(), req_idx.view_of(), shared_forb.view_of(),
         socket_bonuses.view_of(), solve_cfg,
         { idxs =>
             if deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns {
                 return .Timeout
             }
-            let cand = clone_build_state(cur_st)
+            let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
-            cand.ws1_nodes = []
-            cand.ws2_nodes = []
-            cand.ws3_nodes = []
-            let (cand_rec, _) = reconcile_travel_attrs(cand)
-            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
+            let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+            if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+                || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
                 .Illegal
             } else {
                 let r = eval_state(world, spec, stage, cand_rec)
-                if r.legal { .Ok(r.objective) } else { .Illegal }
+                if r.legal {
+                    .Ok(r.objective)
+                } else if !cur_res.legal && !cfg.is_fast && !stage.is_campaign()
+                    && stage_budget_ok(world.economy, cand_rec, stage) {
+                    // The incoming gear may still miss this stage's floors.
+                    // Keep connected candidates available for local repair,
+                    // as in Python _eval_nodes. Never displace a legal tree.
+                    .Ok(r.objective - 3.0 * r.legality_errors.len().to_f64())
+                } else { .Illegal }
             }
         },
         { base, sid, dv, is_baseline =>
@@ -1058,7 +1230,7 @@ fn run_tree_phase_with_deadline_and_req(
                 return .Timeout
             }
             let base_raw = idxs_to_raw_ids(csr, base)
-            let same_base = base_raw.len() == jac_base_raw.len()
+            let same_base = !jac_base_raw.is_empty() && base_raw.len() == jac_base_raw.len()
             if same_base {
                 for bi in 0u64..base_raw.len() {
                     if base_raw[bi] != jac_base_raw[bi] {
@@ -1069,12 +1241,10 @@ fn run_tree_phase_with_deadline_and_req(
             }
             if is_baseline {
                 if !same_base {
-                    let b_cand = clone_build_state(cur_st)
+                    let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
-                    b_cand.ws1_nodes = []
-                    b_cand.ws2_nodes = []
-                    b_cand.ws3_nodes = []
-                    let br = eval_state(world, spec, stage, b_cand)
+                    jac_state = prepare_tree_trial(world, csr, spec, stage, prev_opt, b_cand)
+                    let br = eval_state(world, spec, stage, jac_state)
                     evals = evals + 1u64
                     jac_base_res = clone_sim_result(br)
                     jac_base_raw = b_cand.shared_nodes.clone()
@@ -1084,15 +1254,11 @@ fn run_tree_phase_with_deadline_and_req(
                 match remap_jacobian_stat_id(sid) {
                     .None => .Ok(eval_metrics_from_sim(jac_base_res)),
                     .Some(mapped_sid) => {
-                        let p_cand = clone_build_state(cur_st)
-                        p_cand.shared_nodes = base_raw
-                        p_cand.ws1_nodes = []
-                        p_cand.ws2_nodes = []
-                        p_cand.ws3_nodes = []
-                        let injected = inject_stat_delta_on_state(p_cand, mapped_sid, dv)
+                        let injected = inject_stat_delta_on_state(jac_state, mapped_sid, dv)
                         let r = eval_state(world, spec, stage, injected)
                         evals = evals + 1u64
-                        if jac_base_res.legal && !r.legal {
+                        if (jac_base_res.legal && !r.legal)
+                            || (mana_sustainable(jac_base_res) && !mana_sustainable(r)) {
                             .Illegal
                         } else {
                             .Ok(eval_metrics_from_sim(r))
@@ -1108,15 +1274,15 @@ fn run_tree_phase_with_deadline_and_req(
                 node_weights = gres.node_weights
             }
             last_jac_opt = .Some(gres.jacobian)
-            let cand = clone_build_state(cur_st)
+            let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
-            cand.ws1_nodes = []
-            cand.ws2_nodes = []
-            cand.ws3_nodes = []
-            let (cand_rec, _) = reconcile_travel_attrs(cand)
+            let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
             let r = eval_state(world, spec, stage, cand_rec)
             evals = evals + 1u64
-            if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
+            if is_state_hygiene_valid(world, bundle, stage, cand_rec)
+                && stage_budget_ok(world.economy, cand_rec, stage)
+                && (!mana_sustainable(cur_res) || mana_sustainable(r))
+                && !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                 && is_strictly_better_for_stage(cand_rec, r, cur_st, cur_res, stage, 1e-7)
             {
                 cur_st = cand_rec
@@ -1131,7 +1297,7 @@ fn run_tree_phase_with_deadline_and_req(
     if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
         let p_cfg = sebbuild.poe_tree_solver.StagePolishConfig {
             max_cycles: if cfg.is_fast { 1i32 } else { cfg.polish_max_cycles },
-            max_sockets: -1i32,
+            max_sockets,
             min_sockets: -1i32,
             enable_ws_split: cfg.enable_ws_split && !stage.is_campaign(),
             tol: 1e-7,
@@ -1155,7 +1321,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.shared_nodes = idxs_to_raw_ids(csr, sh)
                 cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
                 cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                let (cand_rec, _) = reconcile_travel_attrs(cand)
+                let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                     .Illegal
                 } else {
@@ -1170,7 +1336,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.shared_nodes = idxs_to_raw_ids(csr, pres.shared_nodes.view_of())
                 cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
                 cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
-                let (cand_rec, _) = reconcile_travel_attrs(cand)
+                let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
                 let r = eval_state(world, spec, stage, cand_rec)
                 evals = evals + 1u64
                 if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1187,7 +1353,7 @@ fn run_tree_phase_with_deadline_and_req(
         let timed_out_ws = deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns
         if !timed_out_ws && cfg.enable_ws_split && !cfg.is_fast && !stage.is_campaign() && ws_cap > 0i32 {
             let ws_cfg = sebbuild.poe_tree_solver.WSSplitConfig {
-                total_budget: eff_bud,
+                total_budget: connected_budget,
                 max_ws_points: ws_cap,
                 allow_asymmetric: true,
                 max_rounds: 6i32,
@@ -1215,7 +1381,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.shared_nodes = idxs_to_raw_ids(csr, sh)
                     cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
                     cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                    let (cand_rec, _) = reconcile_travel_attrs(cand)
+                    let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
                     if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                         .Illegal
                     } else {
@@ -1234,7 +1400,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
                     cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
                     cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
-                    let (cand_rec, _) = reconcile_travel_attrs(cand)
+                    let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
                     let r = eval_state(world, spec, stage, cand_rec)
                     evals = evals + 1u64
                     if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1262,7 +1428,7 @@ fn run_tree_phase_with_deadline_and_req(
     )
     if rep.repaired || fill.changed {
         let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
-        let (cand, _) = reconcile_travel_attrs(cand_raw)
+        let cand = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand_raw)
         let r = eval_state(world, spec, stage, cand)
         evals = evals + 1u64
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
