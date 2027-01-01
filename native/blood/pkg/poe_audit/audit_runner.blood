@@ -4375,7 +4375,7 @@ fn compute_unused_gem_links(
     for sk_idx in 0u64..st.skills.len() {
         let sk = st.skills[sk_idx]
         if !sk.enabled { continue }
-        let is_core_role = sk.role == "boss" || sk.role == "clear"
+        let is_core_role = sk.role == "boss" || sk.role == "clear" || sk.role == "both"
             || sk.role == "primary_boss" || sk.role == "primary_clear" || sk.role == "herald"
         if !is_core_role { continue }
         if sk.supports.len().to_i32() >= max_sups { continue }
@@ -4441,6 +4441,14 @@ priv fn count_unused_gem_links_with_world(
     skill_cands: [(u64, Vec<str>)],
 ) -> i32 needs { std.tasks.Tasks } {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, st)
+    // Compare legal endgame finalists on the same layouts as selection. A link
+    // can change pack timing enough to reverse the short score in either direction.
+    // Preserve the short diagnostic for campaign and historical non-finalists.
+    let baseline = base_res.clone()
+    sebbuild.poe_sim.enforce_final_skill_roles(sp, st, mut baseline)
+    sebbuild.poe_sim.enforce_final_sustain(world, spec, sp, st, mut baseline)
+    let measured = !sp.is_campaign() && baseline.legal
+    let objective = if measured { baseline.objective } else { base_res.objective }
     let unused = 0i32
     for (sk_idx, cands) in skill_cands {
         // Each probe starts from the original loadout. Bound temporary state
@@ -4449,12 +4457,27 @@ priv fn count_unused_gem_links_with_world(
         while start < cands.len() {
             let end = std.num.min(start + 96u64, cands.len())
             let indices = Vec.with_capacity<u64>(end - start)
-            for i in start..end { indices.push(i) }
-            let results = std.tasks.par_map<u64, bool>(indices.view_of(), |i| {
-                let trial = st.clone()
-                trial.skills[sk_idx].supports.push(cands[i].clone())
-                let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
-                r.legal && r.objective > base_res.objective + 1e-6
+            // Reuse identical timelines within a worker, never across distinct
+            // replay inputs. Bound memory and stop a chunk on its first witness.
+            let stride = if measured { 8u64 } else { 1u64 }
+            let next = start
+            while next < end {
+                indices.push(next)
+                next = next + stride
+            }
+            let results = std.tasks.par_map<u64, bool>(indices.view_of(), |first| {
+                let memo = sebbuild.poe_sim.TimelineMemo { capacity: 48u64 }
+                for i in first..std.num.min(first + stride, end) {
+                    let trial = st.clone()
+                    trial.skills[sk_idx].supports.push(cands[i].clone())
+                    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
+                    if measured {
+                        sebbuild.poe_sim.enforce_final_skill_roles(sp, trial, mut r)
+                        sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, sp, trial, mut r, mut memo)
+                    }
+                    if r.legal && r.objective > objective + 1e-6 { return true }
+                }
+                false
             })
             let improved = results.contains(true)
             if improved {
