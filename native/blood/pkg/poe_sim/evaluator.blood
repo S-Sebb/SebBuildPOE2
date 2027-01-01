@@ -2096,6 +2096,7 @@ pub struct SupportFoldMeta {
     pub more_shock_chance_mult: f64 = 1.0,
     pub more_flammability_mag_mult: f64 = 1.0,
     pub rage_on_melee_hit: f64 = 0.0,
+    pub rage_on_bleeding_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
     pub has_ice_bite2: bool = false,
     pub ice_bite_gain: f64 = 0.30,
@@ -2524,6 +2525,7 @@ priv fn resolve_skill_and_supports_with_proj(
                         meta.more_flammability_mag_mult = meta.more_flammability_mag_mult * mp.more_flammability_mag_mult
                     }
                     if spec.is_melee {
+                        meta.rage_on_bleeding_hit = meta.rage_on_bleeding_hit + mp.rage_on_bleeding_hit
                         if mp.rage_on_melee_hit > 0.0 {
                             meta.rage_on_melee_hit = meta.rage_on_melee_hit + mp.rage_on_melee_hit
                         }
@@ -5554,6 +5556,7 @@ pub struct StepCtx {
     pub eff_ml_pct: f64,
     pub eff_ll_pct: f64,
     pub rage_on_hit: f64,
+    pub rage_on_bleeding_hit: f64 = 0.0,
     pub has_attrition: bool,
     pub attrition_gem_lv: i32,
     pub has_into_the_breach: bool,
@@ -5919,6 +5922,7 @@ priv fn eval_step_with_ctx(
     }
     out.rage_effect_mult = dyn_st.rage_effect_mult * std.f64.max(0.0, 1.0 - ctx.tpl.less_rage_effect_pct / 100.0)
     out.rage_on_hit = ctx.rage_on_hit
+    out.rage_on_bleeding_hit = ctx.rage_on_bleeding_hit
     out.ele_mask = ctx.ele_mask
     out.ail_flags = ctx.base_ail_flags
     out.ail_source_skill_id = ctx.tpl.skill_id.to_i32()
@@ -7288,6 +7292,7 @@ priv fn run_template_timeline_impl(
         loh_flat: ws_stats.stats.get(sebbuild.poe_types.STAT_ATTACK_LIFE_ON_HIT),
         eff_ml_pct: sess_cfg.mana_cfg.leech_pct,
         eff_ll_pct: sess_cfg.life_cfg.leech_pct,
+        rage_on_bleeding_hit: if rflags.no_rage_effect { 0.0 } else { sup_meta.rage_on_bleeding_hit },
         rage_on_hit: if rflags.no_rage_effect {
             0.0
         } else {

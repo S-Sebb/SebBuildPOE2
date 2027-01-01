@@ -3971,10 +3971,13 @@ test "Ailment support effects reach the eligible attack pool without creating a 
     let stage = mk_stage(.Chase, 6i32, true, 8i32)
     let host = sebbuild.poe_gems.get_skill_by_name(db, "Dagger Stab") ?? 65535u16
     let ids = Vec.new<u16>()
-    for name in ["Shock", "Lasting Shock", "Deep Freeze", "Escalating Poison"] {
+    for name in ["Shock", "Lasting Shock", "Deep Freeze", "Escalating Poison", "Bloodthirst"] {
         ids.push(sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16)
     }
-    let pool = shortlist_supports(db, host, ids.view_of(), [], stage, true, false, false, 4i32, 0i32, false, SkillOptContext {})
+    let pool = shortlist_supports(db, host, ids.view_of(), [], stage, true, false, false, 5i32, 0i32, false, SkillOptContext {})
+    assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Bloodthirst", false, false, false, false)
+    assert is_support_mechanically_valid_for_skill("Dagger Stab", "Bloodthirst", false, true, false, false)
+    assert db.support_mech[ids[4u64].to_u64()].rage_on_bleeding_hit == 6.0
     for id in ids { assert contains_u16(pool.view_of(), id) }
     assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", false, false, false, false)
     assert is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", true, false, false, false)

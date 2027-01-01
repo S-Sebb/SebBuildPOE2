@@ -7562,3 +7562,19 @@ priv fn hit_grasp_clear(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
     h.grasp_exp_mult = 1.0
     h
 }
+
+priv fn hit_bloodthirst(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(0.5, 100.0, 0.0)
+    h.ail_flags = sebbuild.combat_sim.FLAG_CAN_BLEED | sebbuild.combat_sim.FLAG_IS_PLAYER
+    h.rage_on_bleeding_hit = 6.0
+    h
+}
+
+test "Bloodthirst grants Rage only for melee hits after the target starts bleeding" {
+    let cfg = make_base_cfg(.Boss, 1.5)
+    assert simulate_timeline(cfg, hit_bloodthirst).max_rage_reached == 0.0
+    cfg.session_cfg.ail_cfg.bleed_chance = 1.0
+    let rep = simulate_timeline(cfg, hit_bloodthirst)
+    assert rep.steps_run == 3i32
+    assert rep.max_rage_reached == 12.0
+}

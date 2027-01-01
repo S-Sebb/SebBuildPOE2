@@ -1011,9 +1011,13 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             hit.attack_time_s
         }
-        let hit_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
+        let base_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
             hit.rage_on_hit + (if cfg.primary_medved && !hit.medved_blocked && q_step_start.life_cur > hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
         } else { 0.0 }
+        // A bleed inflicted by this hit cannot qualify the hit itself.
+        let hit_rage_gain = base_rage_gain + (if is_melee && is_attack && !no_damage && h_tot > 0.0 {
+            hit.rage_on_bleeding_hit * prev_bl_p_cl
+        } else { 0.0 })
         let strike_rage = start_strike_rage(opening_rage, st.last_rage_t, hit, cfg.primary_prototype)
         // Use costs have been paid once. The original template still includes opening Rage.
         strike_rage.normal = st.rage
@@ -1074,7 +1078,9 @@ pub fn simulate_timeline_with_ctx<C>(
                     // Both weapons share the strike time and the 0.5s Rage gate.
                     let landed = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                     let any_hit = if dw_mult == 2.0 { landed * (2.0 - landed) } else { landed }
-                    land_strike(mut strike_rage, strike_t, any_hit, hit_rage_gain, cfg.max_rage)
+                    // A new target cannot inherit the previous target's bleed.
+                    let gain = if cast_kills == 0i32 { hit_rage_gain } else { base_rage_gain }
+                    land_strike(mut strike_rage, strike_t, any_hit, gain, cfg.max_rage)
                 }
                 let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult
                 esc_sum = esc_sum + strike_k_mult

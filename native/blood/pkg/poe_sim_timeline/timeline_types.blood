@@ -1155,6 +1155,7 @@ pub struct HitEvalOutput {
     pub eff_ll_pct: f64,
     pub rage_effect_mult: f64 = 1.0,
     pub rage_on_hit: f64,
+    pub rage_on_bleeding_hit: f64 = 0.0,
     pub grasp_exp_mult: f64,
     pub ele_mask: u8,
     pub ail_flags: i32,

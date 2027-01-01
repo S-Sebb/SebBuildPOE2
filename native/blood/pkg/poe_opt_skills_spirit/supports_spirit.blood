@@ -685,18 +685,18 @@ priv fn is_pure_poison_mag_support_entry(
     (sup.more_poison_mag > 1.0 || mp.more_poison_mag > 1.0) && mp.poison_chance_pct <= 0.0
 }
 
-priv fn is_pure_bleed_mag_support_name(support_name: str) -> bool {
+priv fn requires_bleeding_name(support_name: str) -> bool {
     match sebbuild.poe_types.norm_key(support_name) {
-        "deep cuts" | "deep cuts i" | "deep cuts ii" => true,
+        "deep cuts" | "deep cuts i" | "deep cuts ii" | "bloodthirst" => true,
         _ => false,
     }
 }
 
-priv fn is_pure_bleed_mag_support_entry(
+priv fn requires_bleeding_entry(
     sup: sebbuild.poe_types.SupportEffect,
     mp: sebbuild.poe_gems.SupportMechParams,
 ) -> bool {
-    if is_pure_bleed_mag_support_name(sup.name) {
+    if requires_bleeding_name(sup.name) {
         return true
     }
     sup.more_bleed_mag > 1.0 && mp.bleed_chance_pct <= 0.0
@@ -722,7 +722,7 @@ priv fn is_spell_non_ailment_dot_only_support_name(support_name: str) -> bool {
 }
 
 priv fn is_bleed_or_poison_only_support_name(support_name: str) -> bool {
-    if is_pure_poison_mag_support_name(support_name) || is_pure_bleed_mag_support_name(support_name) {
+    if is_pure_poison_mag_support_name(support_name) || requires_bleeding_name(support_name) {
         return true
     }
     match sebbuild.poe_types.norm_key(support_name) {
@@ -991,7 +991,7 @@ pub fn is_support_mechanically_valid_for_skill(
     if !skill_has_poison_source && is_pure_poison_mag_support_name(supp_name) {
         return false
     }
-    if !skill_has_bleed_source && is_pure_bleed_mag_support_name(supp_name) {
+    if !skill_has_bleed_source && requires_bleeding_name(supp_name) {
         return false
     }
     if !skill_has_non_ailment_dot && is_non_ailment_dot_only_support_name(supp_name) {
@@ -1059,7 +1059,7 @@ pub fn is_support_excluded_for_host_skill(
         let mp = db.support_mech[si]
         if sebbuild.poe_types.norm_key(sk.name) == "herald of ash"
             && (is_pure_poison_mag_support_entry(sup, mp)
-                || is_pure_bleed_mag_support_entry(sup, mp)
+                || requires_bleeding_entry(sup, mp)
                 || mp.bleed_chance_pct > 0.0
                 || mp.poison_chance_pct > 0.0)
         {
@@ -1366,7 +1366,7 @@ priv fn is_support_excluded_for_skill_state(
                     sebbuild.poe_gems.SupportMechParams {}
                 }
                 let need_poison: bool = is_pure_poison_mag_support_entry(sup, mp)
-                let need_bleed: bool = is_pure_bleed_mag_support_entry(sup, mp)
+                let need_bleed: bool = requires_bleeding_entry(sup, mp)
                 let has_poison_src: bool = if need_poison {
                     skill_has_poison_chance_source(state, db, eq, sk)
                 } else {
@@ -1461,7 +1461,7 @@ priv fn filter_candidate_ids_for_skill_state(
                 if !has_poison_src && is_pure_poison_mag_support_entry(sup, mp) {
                     continue
                 }
-                if !has_bleed_src && is_pure_bleed_mag_support_entry(sup, mp) {
+                if !has_bleed_src && requires_bleeding_entry(sup, mp) {
                     continue
                 }
             }
@@ -2755,7 +2755,7 @@ priv fn is_ailment_cc_enabler(
     // Pure Poison/Bleeding magnitude supports (`Deadly Poison I/II`, `Deep Cuts I/II`) impose a
     // hit-damage penalty and grant ZERO chance to inflict that ailment (`supports_1.0.1.json`),
     // so they are NOT ailment enablers.
-    if is_pure_poison_mag_support_entry(sup, mp) || is_pure_bleed_mag_support_entry(sup, mp) {
+    if is_pure_poison_mag_support_entry(sup, mp) || requires_bleeding_entry(sup, mp) {
         return false
     }
     if mp.bleed_chance_pct > 0.0

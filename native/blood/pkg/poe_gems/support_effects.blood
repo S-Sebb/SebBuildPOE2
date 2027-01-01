@@ -214,6 +214,7 @@ pub struct SupportMechParams {
     pub random_extra_charge_chance_pct: f64 = 0.0,
     pub wind_blade_stacks_on_hit: i32 = 0i32,
     pub rage_on_melee_hit: f64 = 0.0,
+    pub rage_on_bleeding_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
     pub inc_ignite_duration_pct: f64 = 0.0,
     pub refresh_ignite_on_crit_pct: f64 = 0.0,
@@ -653,6 +654,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             || key == "support_melee_physical_damage_attack_speed_+%_final"
         {
             more_attack_speed = mul_pct(more_attack_speed, val)
+            has_sim_typed = true
+        } else if key == "gain_x_rage_on_hit_bleeding_enemy" {
+            // Bloodthirst, supports_1.0.1.json:4959-5020. The target must already bleed.
+            mech.rage_on_bleeding_hit = val
             has_sim_typed = true
         } else if key == "gain_x_rage_on_melee_hit" {
             // Rage I/II/III (Rage_I.txt:45-61, Rage_II.txt:45-61, Rage_III.txt:45-47, supports_1.0.1.json):
