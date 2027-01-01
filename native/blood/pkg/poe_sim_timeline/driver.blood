@@ -1045,6 +1045,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 + cfg.ele_inc_if_recent[2] * prev_sh_prob * std.f64.min(1.0, 4.0 / std.f64.max(0.1, ail.shock_dur))
             (base_inc_denom + inc / 100.0) / base_inc_denom
         } else { 1.0 }
+        // Killing is known from the replay itself. A boss fight has no kills.
+        if cfg.inc_if_killed_recently > 0.0 && !is_boss && st.packs_killed > 0i32 && t - st.last_pack_kill_t < 4.0 {
+            hit_dmg_scale = hit_dmg_scale * (base_inc_denom + cfg.inc_if_killed_recently / 100.0) / base_inc_denom
+        }
         let h_pc: f64 = hit.post_cold * hit_dmg_scale * ele_recent_mult
         let h_pf: f64 = hit.post_fire * hit_dmg_scale * ele_recent_mult
         let h_pl: f64 = hit.post_light * hit_dmg_scale * ele_recent_mult

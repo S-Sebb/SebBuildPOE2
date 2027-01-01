@@ -1334,7 +1334,7 @@ fn parse_clause(
         return 0i32
     }
     // Bonuses under a condition the simulator decides itself.
-    let held: [(str, u16); 9] = [
+    let held: [(str, u16); 14] = [
         ("% increased cold damage while affected by herald of ice", sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE),
         ("% increased fire damage while affected by herald of ash", sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH),
         ("% increased lightning damage while affected by herald of thunder", sebbuild.poe_types.STAT_INC_LIGHT_HERALD_OF_THUNDER),
@@ -1344,6 +1344,12 @@ fn parse_clause(
         ("% increased elemental damage if you've ignited an enemy recently", sebbuild.poe_types.STAT_INC_ELE_IF_IGNITED_RECENTLY),
         ("% increased elemental damage if you've chilled an enemy recently", sebbuild.poe_types.STAT_INC_ELE_IF_CHILLED_RECENTLY),
         ("% increased elemental damage if you've shocked an enemy recently", sebbuild.poe_types.STAT_INC_ELE_IF_SHOCKED_RECENTLY),
+        ("% increased damage with hits against ignited enemies", sebbuild.poe_types.STAT_INC_DMG_VS_IGNITED),
+        // Keywords.txt: an Ignited enemy is Burning. Burning ground is not simulated.
+        ("% increased damage with hits against burning enemies", sebbuild.poe_types.STAT_INC_DMG_VS_IGNITED),
+        ("% increased damage with hits against chilled enemies", sebbuild.poe_types.STAT_INC_DMG_VS_CHILLED),
+        ("% increased damage with hits against shocked enemies", sebbuild.poe_types.STAT_INC_DMG_VS_SHOCKED),
+        ("% increased attack damage against bleeding enemies", sebbuild.poe_types.STAT_INC_ATK_DMG_VS_BLEEDING),
     ]
     for h in held {
         if ends_with_sub(sl, h.0) { match extract_first_num(sl) { .Some(v) => { add_delta(mut out, h.1, v); return 0i32 }, .None => {} } }

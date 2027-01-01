@@ -649,6 +649,8 @@ pub struct SkillHitTemplate {
     pub fire_dmg_pct_per_rage: f64,
     pub inc_empowered_sum: f64,
     pub inc_dmg_vs_broken_armour: f64 = 0.0,
+    // Percent against Ignited, Chilled, Shocked and, for Attacks, Bleeding enemies.
+    pub inc_vs_ailment: [f64; 4] = [0.0; 4],
     // Fire against Ignited, Cold against Chilled, Lightning against Shocked: min, max of each.
     pub flat_vs_ailment: [f64; 6] = [0.0; 6],
     pub inc_dmg_maimed: f64,
@@ -2537,6 +2539,10 @@ pub fn build_skill_hit_template_with_opts(
         inc_empowered_sum: opts.inc_empowered_sum + sb.get(sebbuild.poe_types.STAT_INC_EMPOWERED),
         inc_dmg_maimed: opts.inc_dmg_maimed + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED),
         inc_dmg_vs_broken_armour: sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),
+        inc_vs_ailment: [
+            sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_IGNITED), sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_CHILLED),
+            sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_SHOCKED), if skill.is_attack { sb.get(sebbuild.poe_types.STAT_INC_ATK_DMG_VS_BLEEDING) } else { 0.0 },
+        ],
         flat_vs_ailment: [
             sb.get(sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MIN), sb.get(sebbuild.poe_types.STAT_FLAT_FIRE_VS_IGNITED_MAX),
             sb.get(sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MIN), sb.get(sebbuild.poe_types.STAT_FLAT_COLD_VS_CHILLED_MAX),

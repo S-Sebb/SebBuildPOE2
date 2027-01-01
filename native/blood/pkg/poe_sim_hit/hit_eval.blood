@@ -632,6 +632,8 @@ priv fn evaluate_hit_with_medved_stacks(
         + (if eff_moving { tpl.inc_atk_moving } else { 0.0 })
         + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
         + (if dyn_state.enemy_armour_broken { tpl.inc_dmg_vs_broken_armour } else { 0.0 })
+        + tpl.inc_vs_ailment[0] * dyn_state.target_ailments[0] + tpl.inc_vs_ailment[1] * dyn_state.target_ailments[1]
+        + tpl.inc_vs_ailment[2] * dyn_state.target_ailments[2] + tpl.inc_vs_ailment[3] * dyn_state.target_ailments[3]
         + (if surrounded && tpl.is_attack { tpl.inc_atk_surrounded_sum } else { 0.0 })
         + killer_instinct_inc
         + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
