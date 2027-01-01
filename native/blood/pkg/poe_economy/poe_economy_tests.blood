@@ -258,7 +258,8 @@ test "full build total cost aggregation and cap violations" {
     assert approx_eq(b.anoint_div, 1.2866, 0.0001)
     assert approx_eq(
         b.total_div,
-        round4(b.rares_div + b.uniques_div + b.special_mods_div + b.socketables_div + b.lineage_div + b.jewels_div + b.anoint_div),
+        round4(b.rares_div + b.uniques_div + b.special_mods_div + b.socketables_div + b.lineage_div + b.jewels_div + b.anoint_div
+            + b.gems_div + b.gem_quality_div + b.gem_sockets_div + b.equipment_upgrades_div),
         0.0001,
     )
 }
@@ -651,5 +652,9 @@ test "disabled skills do not consume lineage support budget (R20 Code 3 #5)" {
     }
     let cost_enabled = estimate_build_total_cost_div(db, state_enabled, .Late)
     assert approx_eq(cost_enabled.lineage_div, live_ac.div, 0.0001)
-    assert approx_eq(cost_enabled.total_div, live_ac.div, 0.0001)
+    assert approx_eq(cost_enabled.total_div, live_ac.div + 3.33 + 0.0424, 0.0001)
+    assert !cost_enabled.violations.is_empty()
+    let granted = state_enabled.clone()
+    granted.skills[0u64].granted_by_item = true
+    assert approx_eq(estimate_build_total_cost_div(db, granted, .Late).total_div, live_ac.div, 0.0001)
 }

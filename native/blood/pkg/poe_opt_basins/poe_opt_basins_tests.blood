@@ -326,7 +326,7 @@ test "InfeasibleBridge gates hard violations, scores phi, and rescues elites int
         20.0,
         100.0,
         105.0,
-        42.0,
+        27.0,
     )
     let pair_def = repairable_bridge_deficit_from_sim(soft_sim, late, 50.0, 75.0, 75.0, 20i32, true)
     assert !pair_def.repairable_only
@@ -334,8 +334,8 @@ test "InfeasibleBridge gates hard violations, scores phi, and rescues elites int
     // Soft-only deficit computes exact positive phi.
     let soft_def = repairable_bridge_deficit_from_sim(soft_sim, late, 50.0, 75.0, 75.0, 20i32, false)
     assert soft_def.repairable_only
-    // res: 25/25 = 1.0, attr: 20/20 = 1.0, spirit: 5/15 = 0.3333, iir: 10/15 = 0.6667, budget: max(0.5, 2/6) = 0.5 => 3.5
-    assert soft_def.phi > 3.49 && soft_def.phi < 3.51
+    // res: 25/25 = 1.0, attr: 20/20 = 1.0, spirit: 5/15 = 0.3333, iir: 10/15 = 0.6667, budget: 2 / (0.15 * 25) => 3.5333
+    assert std.f64.abs(soft_def.phi - (3.0 + 2.0 / 3.75)) < 1e-6
 
     let bridge = InfeasibleBridge.new(late)
     let st_good = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")

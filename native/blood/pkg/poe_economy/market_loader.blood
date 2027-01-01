@@ -17,6 +17,7 @@ pub struct EconomyDb {
     pub lineage_prices: Map<str, f64>,
     pub lineage_tier_flags: Map<str, i32>,
     pub socketable_prices: Map<str, f64>,
+    pub support_tiers: Map<str, u64>,
     pub currency_prices: Map<str, f64>,
     pub essence_prices: Map<str, f64>,
     pub essence_medians: Map<str, f64>,
@@ -43,6 +44,7 @@ pub fn EconomyDb.empty() -> EconomyDb {
         lineage_prices: Map.new<str, f64>(),
         lineage_tier_flags: Map.new<str, i32>(),
         socketable_prices: Map.new<str, f64>(),
+        support_tiers: Map.new<str, u64>(),
         currency_prices: Map.new<str, f64>(),
         essence_prices: Map.new<str, f64>(),
         essence_medians: Map.new<str, f64>(),
@@ -365,6 +367,9 @@ fn load_market_snapshot_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } 
 
     if root.opt_field("currency")? is .Some(currency) {
         read_price_map_into(currency, mut db.currency_prices, false)?
+    }
+    if root.opt_field("uncut_gems")? is .Some(uncut) {
+        read_price_map_into(uncut, mut db.currency_prices, false)?
     }
     if root.opt_field("lineage_supports")? is .Some(ls) {
         read_price_map_into(ls, mut db.lineage_prices, true)?
@@ -727,6 +732,20 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     let db = EconomyDb.empty()
     let snap_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
     load_market_snapshot_into(snap_path, mut db)?
+    let supports_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
+    if std.sys.Fs.exists(supports_path)? {
+        let bytes = std.bytes.of_str(std.sys.Fs.read_text(supports_path)?)
+        let root = std.json.Cursor.new(bytes.view_of())
+        if root.opt_field("supports")? is .Some(entries) {
+            let cur = entries
+            while cur.next_elem()? is .Some(row) {
+                if row.bool_or("is_lineage", false)? { continue }
+                if row.opt_u64("tier")? is .Some(tier) {
+                    db.support_tiers.insert(sebbuild.poe_types.norm_key(row.str_or("name", "")?), tier)
+                }
+            }
+        }
+    }
     // Load special_variant_market_2026-12-16.json BEFORE uniques_1.0.json so variant prices take precedence.
     let sv_path = std.path.join(poe2db_dir, "special_variant_market_2026-12-16.json")
     load_special_variant_market_into(sv_path, mut db)?

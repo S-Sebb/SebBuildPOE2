@@ -17,6 +17,13 @@ pub struct SlotCost {
 }
 
 pub struct BuildCostBreakdown {
+    pub gems_div: f64 = 0.0,
+    pub gem_quality_div: f64 = 0.0,
+    pub gem_sockets_div: f64 = 0.0,
+    pub equipment_upgrades_div: f64 = 0.0,
+    pub snapshot_div: f64 = 0.0,
+    pub modeled_div: f64 = 0.0,
+    pub rare_ceiling_div: f64 = 0.0,
     pub rares_div: f64,
     pub uniques_div: f64,
     pub special_mods_div: f64,
@@ -772,8 +779,6 @@ pub fn estimate_rare_item_cost(db: EconomyDb, item: sebbuild.poe_types.LiteralIt
     let (total, _) = estimate_rare_item_cost_div(db, item, tier)
     let src: sebbuild.poe_types.PriceSource = if tier == .Campaign || item.rarity == .Normal {
         .Table
-    } else if db.has_live_essences {
-        .Live
     } else {
         .Fallback
     }
@@ -1368,6 +1373,50 @@ pub fn estimate_sanctification_cost_div(db: EconomyDb) -> ItemCost {
 // Full Build Aggregation
 // ---------------------------------------------------------------------------
 
+// Cost of one final equipped gem, not every intermediate level. A
+// corrupted gem is priced at its base plus an explicitly unquoted premium.
+pub fn uncut_host_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
+    if sk.granted_by_item || sk.granted_by_asc || !sk.enabled { return 0.0 }
+    let kind = if sk.role == "spirit" || sk.role == "herald" || sk.role == "banner" || sk.role == "persistent" {
+        "spirit"
+    } else { "skill" }
+    let lv = std.num.min(20i32, sk.gem_lv)
+    db.currency_prices.lookup("uncut ${kind} gem (level ${lv})") ?? 0.0
+}
+
+// poe2db.tw/us/{Lesser,Greater,Perfect}_Jewellers_Orb: each sets the
+// final socket count directly. Never charge all three for one five-link.
+fn host_socket_price(db: EconomyDb, n: u64) -> f64 {
+    if n < 3u64 { return 0.0 }
+    let key = if n == 3u64 { "lesser" } else if n == 4u64 { "greater" } else { "perfect" }
+    db.currency_prices.lookup("${key} jeweller's orb") ?? 0.0
+}
+
+pub fn regular_support_price(db: EconomyDb, name: str) -> f64 {
+    let key = strip_support_suffix(sebbuild.poe_types.norm_key(name))
+    let tier = db.support_tiers.lookup(key) ?? 5u64
+    db.currency_prices.lookup("uncut support gem (level ${tier})") ?? 0.0
+}
+
+// Conservative shopping reserve for finishing an unqualified base. Currency
+// yield varies with ilvl, so one per point is a ceiling, not a game formula.
+// poe2db.tw/us/Artificers_Orb, Armourers_Scrap, Blacksmiths_Whetstone,
+// Glassblowers_Bauble. Count the socket once, separately from its augment.
+fn equipment_upgrades(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> f64 {
+    let n = std.num.max(it.socket_count, it.augments.len().to_i32())
+    let sockets = n.to_f64() * (db.currency_prices.lookup_str("artificer's orb") ?? 0.0)
+    let cls = item_class_for_item(db, it)
+    let key = if it.slot == .LifeFlask1 || it.slot == .ManaFlask1 {
+        "glassblower's bauble"
+    } else if is_weapon_class(cls) {
+        "blacksmith's whetstone"
+    } else if it.slot == .Body || it.slot == .Helmet || it.slot == .Boots || it.slot == .Gloves
+        || cls.contains("Shield") || cls == "Bucklers" || cls == "Foci" {
+        "armourer's scrap"
+    } else { return sockets }
+    sockets + std.num.clamp(it.quality, 0i32, 20i32).to_f64() * (db.currency_prices.lookup_str(key) ?? 0.0)
+}
+
 pub fn estimate_build_total_cost_div(
     db: EconomyDb,
     state: sebbuild.poe_types.BuildState,
@@ -1377,6 +1426,9 @@ pub fn estimate_build_total_cost_div(
     let uniques_div: f64 = 0.0
     let special_mods_div: f64 = 0.0
     let socketables_raw: f64 = 0.0
+    let snapshot = 0.0
+    let equipment_raw = 0.0
+    let rare_ceiling = 0.0
     let per_slot_div = Vec.new<SlotCost>()
     let notes = Vec.new<str>()
     let unknown_count = 0i32
@@ -1388,8 +1440,11 @@ pub fn estimate_build_total_cost_div(
         let slot_name = sebbuild.poe_types.ItemSlot.as_str(item.slot)
         let slot_sock_div: f64 = 0.0
         if !is_campaign {
+            equipment_raw = equipment_raw + equipment_upgrades(db, item)
             for aug in item.augments {
                 let ac = estimate_socketable_cost_div(db, aug)
+                if ac.source == .Live { snapshot = snapshot + ac.div }
+                if ac.source == .Unknown { unknown_count = unknown_count + 1i32 }
                 slot_sock_div = slot_sock_div + ac.div
             }
             socketables_raw = socketables_raw + slot_sock_div
@@ -1405,6 +1460,7 @@ pub fn estimate_build_total_cost_div(
                 unknown_count = unknown_count + 1i32
             }
             let u_base: f64 = if ucost.div > u_corr { ucost.div - u_corr } else { 0.0 }
+            if ucost.source == .Live { snapshot = snapshot + u_base }
             uniques_div = uniques_div + u_base
             special_mods_div = special_mods_div + u_corr
             let slot_tot: f64 = if slot_sock_div > 0.0 { round4(ucost.div + slot_sock_div) } else { ucost.div }
@@ -1415,13 +1471,12 @@ pub fn estimate_build_total_cost_div(
         } else {
             let (r_total, r_spec) = estimate_rare_item_cost_div(db, item, tier)
             let r_base: f64 = if r_total > r_spec { r_total - r_spec } else { 0.0 }
+            rare_ceiling = rare_ceiling + r_total
             rares_div = rares_div + r_base
             special_mods_div = special_mods_div + r_spec
             let slot_tot: f64 = if slot_sock_div > 0.0 { round4(r_total + slot_sock_div) } else { r_total }
             let r_src: sebbuild.poe_types.PriceSource = if is_campaign || item.rarity == .Normal {
                 .Table
-            } else if db.has_live_essences {
-                .Live
             } else {
                 .Fallback
             }
@@ -1435,12 +1490,34 @@ pub fn estimate_build_total_cost_div(
     let socketables_div: f64 = if socketables_raw > 0.0 { round4(socketables_raw) } else { 0.0 }
 
     let lineage_raw: f64 = 0.0
+    let gems = 0.0
+    let quality = 0.0
+    let sockets = 0.0
     if !is_campaign {
         for sk in state.skills {
             if !sk.enabled { continue }
+            if !sk.granted_by_item && !sk.granted_by_asc {
+                let host = uncut_host_price(db, sk)
+                if host <= 0.0 || sk.gem_lv > 20i32 { unknown_count = unknown_count + 1i32 }
+                gems = gems + host
+                // poe2wiki.net/wiki/Quality (Amount): 5 quality per Prism.
+                let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
+                quality = quality + prisms.to_f64() * (db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0)
+                sockets = sockets + host_socket_price(db, sk.supports.len())
+            }
             for sup in sk.supports {
                 let lc = estimate_lineage_support_cost_div(db, sup, tier)
-                lineage_raw = lineage_raw + lc.div
+                if lc.source == .Unknown {
+                    let regular = regular_support_price(db, sup)
+                    gems = gems + regular
+                    if !db.support_tiers.contains_str(strip_support_suffix(sebbuild.poe_types.norm_key(sup))) {
+                        unknown_count = unknown_count + 1i32
+                        snapshot = snapshot - regular
+                    }
+                } else {
+                    if lc.source == .Live { snapshot = snapshot + lc.div }
+                    lineage_raw = lineage_raw + lc.div
+                }
             }
         }
     }
@@ -1456,16 +1533,24 @@ pub fn estimate_build_total_cost_div(
     let jewels_div: f64 = if jewels_raw > 0.0 { round4(jewels_raw) } else { 0.0 }
 
     let anoint_div: f64 = if !is_campaign && anoint_name.len() > 0u64 {
-        estimate_anoint_cost_div(db, anoint_name, tier).div
+        let an = estimate_anoint_cost_div(db, anoint_name, tier)
+        if an.source == .Live { snapshot = snapshot + an.div }
+        an.div
     } else {
         0.0
     }
 
+    let gems_r = round4(gems)
+    let quality_r = round4(quality)
+    let sockets_r = round4(sockets)
+    let equipment_r = round4(equipment_raw)
+    let snapshot_r = round4(snapshot + gems + quality + sockets)
     let rares_r: f64 = round4(rares_div)
     let uniques_r: f64 = round4(uniques_div)
     let special_r: f64 = round4(special_mods_div)
     let total_div: f64 = round4(
         rares_r + uniques_r + special_r + socketables_div + lineage_div + jewels_div + anoint_div
+        + gems_r + quality_r + sockets_r + equipment_r
     )
 
     let budget_cap_div = tier_total_build_cap_div(tier)
@@ -1486,6 +1571,13 @@ pub fn estimate_build_total_cost_div(
     }
 
     BuildCostBreakdown {
+        gems_div: gems_r,
+        gem_quality_div: quality_r,
+        gem_sockets_div: sockets_r,
+        equipment_upgrades_div: equipment_r,
+        snapshot_div: snapshot_r,
+        modeled_div: round4(total_div - snapshot_r - rare_ceiling),
+        rare_ceiling_div: round4(rare_ceiling),
         rares_div: rares_r,
         uniques_div: uniques_r,
         special_mods_div: special_r,

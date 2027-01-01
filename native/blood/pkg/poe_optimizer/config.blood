@@ -1311,6 +1311,15 @@ pub fn build_skill_opt_ctx(
             .None => 1e9,
         },
     }
+    let lineage_prices = Vec.new<(u16, f64)>()
+    if stage.allow_lineage && bud < 1e8 {
+        for sup in world.gems.supports.view_of() {
+            if sup.is_lineage {
+                let price = sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, sup.name, stage.tier)
+                lineage_prices.push((sup.id, if price.div > 0.0 { price.div } else { 1e9 }))
+            }
+        }
+    }
     let req_by_asc = collect_skill_only_asc_required_skills(world.raw_tree)
     let asc_granted = Vec.with_capacity<(str, str)>(req_by_asc.len())
     for pair in req_by_asc.view_of() {
@@ -1344,7 +1353,7 @@ pub fn build_skill_opt_ctx(
         persistent_spirit_sup_ids: [],
         ci_dead_sup_ids: [],
         max_budget_div: bud,
-        lineage_price_by_id: [],
+        lineage_price_by_id: lineage_prices,
     }
 }
 
@@ -1392,7 +1401,7 @@ pub fn build_spirit_opt_ctx(
         ci_dead_sup_ids: [],
         required_skill_by_node: sk_ctx.required_skill_by_node.clone(),
         max_budget_div: sk_ctx.max_budget_div,
-        lineage_price_by_id: [],
+        lineage_price_by_id: sk_ctx.lineage_price_by_id.clone(),
         boss_ws2_priority_names: [],
     }
 }

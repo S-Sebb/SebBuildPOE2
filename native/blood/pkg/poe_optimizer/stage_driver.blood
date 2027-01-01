@@ -3403,7 +3403,7 @@ fn run_final_repairs_phase(
     evals = evals + 1u64
     let keep_fun_rest = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || rest_res.fun_criteria_met >= stage.min_fun_criteria
     let keep_ch_rest = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(rest_st_c, rest_res, stage)
-    if keep_fun_rest && keep_ch_rest && (
+    if keep_fun_rest && keep_ch_rest && stage_budget_ok(world.economy, rest_st_c, stage) && (
         is_strictly_better_for_stage(rest_st_c, rest_res, cur_st, cur_res, stage, 1e-7)
         || (rest_res.legal && !cur_res.legal)
         || (rest_res.legal == cur_res.legal && rest_res.objective >= cur_res.objective - 1e-6)
@@ -9048,10 +9048,8 @@ pub fn collect_underfilled_family_upgrade_ids(
     out
 }
 
-// pricing.blood:1442-1452. A host replacement affects only the ordered
-// sequence of enabled support prices. Retain the full budget decision iff
-// that sequence is identical, ignoring zeroes. This preserves rounding,
-// live prices, per-slot violations and custom caps without duplicating them.
+// Reuse a budget verdict only for equal socket counts and equal prices
+// in the same category. Gem and Lineage subtotals round separately.
 priv struct SupportPricing {
     costs: Vec<f64>,
     original: Vec<f64>,
@@ -9059,11 +9057,11 @@ priv struct SupportPricing {
 }
 
 priv fn unchanged_support_cost(pricing: SupportPricing, combo: [u16]) -> bool {
+    if combo.len() != pricing.original.len() { return false }
     let i = 0u64
     for id in combo {
         if id.to_u64() >= pricing.costs.len() { return false }
         let cost = pricing.costs[id.to_u64()]
-        if cost == 0.0 { continue }
         if i >= pricing.original.len() || pricing.original[i] != cost { return false }
         i = i + 1u64
     }
@@ -9264,7 +9262,8 @@ priv fn run_full_support_2swap_sweep_ex_cached(
 
     let costs = Vec.with_capacity<f64>(world.gems.supports.len())
     for sup in world.gems.supports.view_of() {
-        costs.push(sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, sup.name, stage.tier).div)
+        let price = sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, sup.name, stage.tier).div
+        costs.push(if price > 0.0 { price } else { -sebbuild.poe_economy.regular_support_price(world.economy, sup.name) })
     }
     let all_converged = true
     let timed_out = for sk_i in skill_order_s2.view_of() {
@@ -9421,7 +9420,7 @@ priv fn run_full_support_2swap_sweep_ex_cached(
         let original = Vec.new<f64>()
         for name in eq.supports.view_of() {
             let price = sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, name, stage.tier).div
-            if price != 0.0 { original.push(price) }
+            original.push(if price > 0.0 { price } else { -sebbuild.poe_economy.regular_support_price(world.economy, name) })
         }
         let pricing = SupportPricing { costs: costs.clone(), original, within_budget: stage_budget_ok(world.economy, cur_st, stage) }
 
@@ -9889,7 +9888,6 @@ priv fn primary_link_score(
     sk_i: u64,
     ids: [u16],
     add_id: u16,
-    base_in_budget: bool,
 ) -> Option<(bool, f64)> {
     let name = world.gems.supports[add_id.to_u64()].name
     let trial = clone_build_state(base)
@@ -9898,10 +9896,8 @@ priv fn primary_link_score(
     for id in ids { next_ids.push(id) }
     next_ids.push(add_id)
     trial.skills[sk_i].support_ids = next_ids
-    // Only the added support can change the lineage total for this slot.
-    if sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, name, stage.tier).div == 0.0 {
-        if !base_in_budget { return .None }
-    } else if !stage_budget_ok(world.economy, trial, stage) { return .None }
+    // Even a regular support may require a new Jeweller's Orb.
+    if !stage_budget_ok(world.economy, trial, stage) { return .None }
     let r = eval_state(world, spec, stage, trial)
     .Some((r.legal, r.objective))
 }
@@ -9946,7 +9942,6 @@ priv fn fill_primary_supports_quick(
         let (tree_poison_gr, tree_bleed_gr) = state_has_tree_ailment_chances(world, cur_st)
         // Recompute after each accepted link, never once per candidate.
         let flags = skill_mech_flags_for_state(world.gems, cur_st, eq, tree_poison_gr, tree_bleed_gr)
-        let base_in_budget = stage_budget_ok(world.economy, cur_st, stage)
         let trials = Vec.new<u16>()
         for s in world.gems.supports.view_of() {
             if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
@@ -9977,12 +9972,12 @@ priv fn fill_primary_supports_quick(
             let batch = trials.view_of()[start..stop]
             let scores = if threads > 1u64 && batch.len() > 1u64 {
                 std.tasks.par_map<u16, Option<(bool, f64)>>(batch, |id| {
-                    primary_link_score(world, spec, stage, cur_st, sk_i, cur_ids.view_of(), id, base_in_budget)
+                    primary_link_score(world, spec, stage, cur_st, sk_i, cur_ids.view_of(), id)
                 })
             } else {
                 let serial = Vec.new<Option<(bool, f64)>>()
                 for id in batch {
-                    serial.push(primary_link_score(world, spec, stage, cur_st, sk_i, cur_ids.view_of(), id, base_in_budget))
+                    serial.push(primary_link_score(world, spec, stage, cur_st, sk_i, cur_ids.view_of(), id))
                 }
                 serial
             }
