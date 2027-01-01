@@ -375,7 +375,9 @@ priv fn build_rare_with_special_affix(
         for i in 0u64..trial.affixes.len() {
             if trial.affixes[i].is_prefix == entry.is_prefix {
                 side_cnt = side_cnt + 1i32
-                last_same = i.to_i32()
+                if !trial.affixes[i].is_essence && !trial.affixes[i].is_desecrated {
+                    last_same = i.to_i32()
+                }
             }
         }
         if side_cnt < 3i32 {

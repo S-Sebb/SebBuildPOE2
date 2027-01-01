@@ -446,6 +446,15 @@ test "special layering applies desecrated then essence then corrupted and filter
         values: Vec.new<f64>(), stats: ok_sts, score: 30.0, des_cost: 0.0, ess_cost: 0.0,
     }
 
+    // Production special entries use named families, independent of the
+    // ordinary beam's per-table bit assignments.
+    let conflict = clone_special_mod(des_mod)
+    conflict.fam_mask_lo = 0u64
+    conflict.group = "Life"
+    assert synthesize_desecrated_upgrade(
+        item, no_imp, stage, "Gloves_dex", [conflict], false, true, .None, 1u64,
+    ).is_empty()
+
     let combined = synthesize_combined_special_upgrades(
         item, no_imp, stage, "Gloves_dex",
         [des_mod], [ess_mod], [ok_imp], [unspawn_imp],

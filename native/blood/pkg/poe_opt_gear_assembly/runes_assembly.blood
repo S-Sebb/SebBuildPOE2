@@ -3161,7 +3161,7 @@ pub fn rolled_special_entry(
     let frac = sebbuild.poe_items.rare_roll_frac(stage.tier) ?? sebbuild.poe_items.unique_roll_position_cap(stage.tier)
     let a = build_flask_validated_affix(m, prefix, frac)
     sebbuild.poe_gear_synth.SpecialModEntry {
-        id: m.id.clone(), group: m.group_name.clone(), is_prefix: prefix, level: m.level,
+        id: m.id.clone(), group: sebbuild.poe_items.canonicalize_mod_family(m.group_name), is_prefix: prefix, level: m.level,
         affix_tier: 1i32, spawnable: m.spawnable, is_upgraded: false, is_desecrated: false,
         is_essence: false, is_high_ess: false, tier_class: "", text: a.text,
         fam_mask_lo: 0u64, fam_mask_hi: 0u64, values: a.values, stats: a.stats,
@@ -3181,27 +3181,33 @@ pub fn stage_magic_alternatives(
     if slot == .ManaFlask1 && state_has_blood_magic(st) { return [] }
     let cap = std.num.min(stage.ilvl_cap, stage.char_lv)
     let names = Vec.new<str>()
+    let used = Vec.new<str>()
     if charm {
-        let used = Vec.new<str>()
         let capacity = if state_has_oasis(st) { 0i32 } else { 1i32 + act2_charm_slot_quest_bonus(stage, st) }
         for it in st.items.view_of() {
             if it.slot == .Belt { capacity = effective_charm_slot_capacity(cat, it, stage, st) }
-            if it.slot == slot { names.push(it.base_name.clone()) }
-            else if is_charm_slot(it.slot) { used.push(it.base_name.clone()) }
+            if it.slot != slot && is_charm_slot(it.slot) { used.push(it.base_name.clone()) }
         }
         if capacity < (if slot == .Charm1 { 1i32 } else if slot == .Charm2 { 2i32 } else { 3i32 }) { return [] }
-        for name in preferred_charm_names(state_has_ci(st)) {
-            if !slice_contains_str(used.view_of(), name) && !slice_contains_str(names.view_of(), name) { names.push(name.clone()) }
-        }
     } else {
         names.push(select_stage_flask_base(db, slot, cap).0.clone())
+    }
+    // The initial seed preference is not an eligibility list. Include all
+    // ordinary bases (bases_1.0.json:1081,4583,6998,10804,46268,47391).
+    let cls = if charm { "Charms" } else if slot == .ManaFlask1 { "Mana Flasks" } else { "Life Flasks" }
+    let ci = state_has_ci(st)
+    for b in db.bases.view_of() {
+        if b.item_class != cls || b.req_lv > cap || used.contains(b.base_name) || names.contains(b.base_name) { continue }
+        if charm && ci && b.base_name == "Amethyst Charm" { continue }
+        if !charm && !b.base_name.ends_with(if slot == .ManaFlask1 { "Mana Flask" } else { "Life Flask" }) { continue }
+        names.push(b.base_name.clone())
     }
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
     for name in names {
         let .Some(id) = db.base_by_name.lookup_str(name) else { continue }
         if id.to_u64() >= db.base_spawn_tags.len() { continue }
         let base = db.bases[id.to_u64()]
-        if base.req_lv > cap || (charm && base.item_class != "Charms") { continue }
+        if base.req_lv > cap || base.item_class != cls { continue }
         let pool = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
         let mods = if charm { db.special_mods.charm_mods.view_of() } else { db.special_mods.flask_mods.view_of() }
         for m in mods {
@@ -3218,7 +3224,7 @@ pub fn stage_magic_alternatives(
         }
         if pool.is_empty() { continue }
         let options = sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(
-            slot, stage, [base.clone()], pool.view_of(), if charm { 2u64 } else { 6u64 },
+            slot, stage, [base.clone()], pool.view_of(), if !charm && name == names[0] { 6u64 } else { 1u64 },
         )
         for raw in options {
             let it = raw.clone()
@@ -3231,7 +3237,6 @@ pub fn stage_magic_alternatives(
                 if f.req_lv <= stage.char_lv && f.ilvl <= stage.ilvl_cap { out.push(f) }
             }
         }
-        if out.len() >= 6u64 { break }
     }
     out
 }

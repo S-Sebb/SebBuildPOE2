@@ -922,9 +922,11 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         for slot in [sebbuild.poe_types.ItemSlot.ManaFlask1, sebbuild.poe_types.ItemSlot.LifeFlask1, sebbuild.poe_types.ItemSlot.Charm1] {
             let magic = stage_rare_alternatives(world, spec, stage, st, slot, false)
             assert magic.len() >= 2u64
+            let bases = std.Set.new<str>()
             let amount = false
             let rate = false
             for it in magic {
+                bases.insert(it.base_name.clone())
                 assert it.slot == slot && it.rarity == .Magic && it.affixes.len() == 2u64
                 assert sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, it, stage.tier) > 0.0
                 assert it.affixes[0].is_prefix && !it.affixes[1].is_prefix
@@ -937,6 +939,8 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
                 }
             }
             assert slot == .Charm1 || (amount && rate)
+            assert bases.len() == (if slot == .Charm1 { 13u64 } else { 9u64 })
+            assert !bases.contains_str("Anemic Flask")
         }
         let bm = st.clone()
         bm.shared_nodes.push(sebbuild.poe_types.KS_BLOOD_MAGIC)
@@ -959,6 +963,12 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         let corr = false
         for it in special {
             assert it.cost_div > 0.0 && it.ilvl == rings[0].ilvl
+            let cost = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, it, stage.tier)
+            assert cost.0 == it.cost_div && cost.1 > 0.0
+            let fams = std.Set.new<str>()
+            for a in it.affixes.view_of() {
+                for f in a.families.view_of() { assert fams.insert(sebbuild.poe_items.canonicalize_mod_family(f)) }
+            }
             assert it.affixes.len() <= 6u64
             let nd = 0i32
             for a in it.affixes.view_of() {
@@ -974,6 +984,14 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
             }
         }
         assert des && ess && corr
+        let prior = special[0].clone()
+        let again = stage_special_upgrades(world, stage, prior)
+        assert !again.is_empty()
+        for it in again {
+            let nd = 0i32
+            for a in it.affixes.view_of() { if a.is_desecrated { nd = nd + 1i32 } }
+            assert nd == 1i32
+        }
         assert stage_special_upgrades(world, spec.stages[0], rings[0]).is_empty()
         let weapons = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
         let names = std.Set.new<str>()

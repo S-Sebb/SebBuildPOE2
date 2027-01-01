@@ -1887,7 +1887,9 @@ fn run_gear_and_unique_phase(
             })
             for i in 0u64..std.num.min(blocked.len(), 4u64) {
                 let trial = batch_states[blocked[i]]
-                for flask in stage_rare_alternatives(world, spec, stage, trial, .ManaFlask1, ci_on) {
+                let flasks = stage_rare_alternatives(world, spec, stage, trial, .ManaFlask1, ci_on)
+                for fi in 0u64..std.num.min(6u64, flasks.len()) {
+                    let flask = flasks[fi]
                     if per_slot_cap_opt is .Some(cap)
                         && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, flask, stage.tier) > cap + 1e-6 { continue }
                     let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
