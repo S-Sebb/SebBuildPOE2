@@ -465,9 +465,9 @@ test "W6-16 fix 4: support gemId normalization and level=1 quality=0 parity" {
     assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemAncestralCallSupport") == "Metadata/Items/Gem/SupportGemAncestralCall"
     assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFleetingRemnantsSupportTwo") == "Metadata/Items/Gem/SupportGemDissipateTwo"
 
-    // Supports without a .txt dump keep their supports_1.0.1.json SkillGem*Support ID
-    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDauntlessSupport") == "Metadata/Items/Gems/SkillGemDauntlessSupport"
-    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeliberationSupport") == "Metadata/Items/Gems/SkillGemDeliberationSupport"
+    // Supports without a .txt dump map via supports_1.0.1.json all_metadata_ids[1] BaseItemTypes ID
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDauntlessSupport") == "Metadata/Items/Gem/SupportGemDauntless"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeliberationSupport") == "Metadata/Items/Gem/SupportGemDeliberation"
 
     // PobGemSpec defaults to level=1, quality=0
     let default_sup = PobGemSpec { name: "Crescendo I", gem_id: "Metadata/Items/Gems/SkillGemCrescendoSupport" }
@@ -512,7 +512,7 @@ test "W6-16 fix 4: support gemId normalization and level=1 quality=0 parity" {
     assert xml.contains("<Gem nameSpec=\"Concentrated Area\" gemId=\"Metadata/Items/Gems/SupportGemConcentratedEffect\" level=\"1\" quality=\"0\" enabled=\"true\" />")
     assert xml.contains("<Gem nameSpec=\"Lightning Attunement\" gemId=\"Metadata/Items/Gems/SupportGemLightningInfusion\" level=\"1\" quality=\"0\" enabled=\"true\" />")
     assert xml.contains("<Gem nameSpec=\"Brutality II\" gemId=\"Metadata/Items/Gems/SupportGemBrutalityTwo\" level=\"1\" quality=\"0\" enabled=\"true\" />")
-    assert xml.contains("<Gem nameSpec=\"Dauntless\" gemId=\"Metadata/Items/Gems/SkillGemDauntlessSupport\" level=\"1\" quality=\"0\" enabled=\"true\" />")
+    assert xml.contains("<Gem nameSpec=\"Dauntless\" gemId=\"Metadata/Items/Gem/SupportGemDauntless\" level=\"1\" quality=\"0\" enabled=\"true\" />")
 }
 
 test "W9-03: poe.ninja upload URL validation rejects empty, HTML, and malformed responses" {
@@ -2558,4 +2558,25 @@ test "W27A-07: Meta-gem socket grouping folds triggered curse inside Blasphemy S
     assert count_substr(xml_ws_split, "<Skill ") == 2i32
     assert xml_ws_split.contains("label=\"Blasphemy\"")
     assert xml_ws_split.contains("label=\"Despair\"")
+}
+
+test "W30A-06: complete 100% Priority-1 support gemId normalization" {
+    // R26 MAA 2 #1 & R26 Chayula 2 #1 named supports
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFleetingRemnantsSupportTwo") == "Metadata/Items/Gem/SupportGemDissipateTwo"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemCadenceSupport") == "Metadata/Items/Gem/SupportGemCadence"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemUulNetolsEmbraceSupport") == "Metadata/Items/Gem/SupportGemUulNetolsEmbrace"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeadlyHeraldsSupport") == "Metadata/Items/Gems/SupportGemDeadlyHeralds"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeliberationSupport") == "Metadata/Items/Gem/SupportGemDeliberation"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDeadlyIgnitesSupportThree") == "Metadata/Items/Gems/SupportGemSearingFlameThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemIgniteSupportThree") == "Metadata/Items/Gems/SupportGemIgnitionThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemFireMasterySupport") == "Metadata/Items/Gems/SupportGemFireMastery"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemElementalPenetrationSupport") == "Metadata/Items/Gems/SupportGemFirePenetration"
+    // Additional edge cases: Dauntless, Olroth's Conviction (no "Gem" infix), and 5 identity SupportGem* IDs
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemDauntlessSupport") == "Metadata/Items/Gem/SupportGemDauntless"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SkillGemOlrothsConvictionSupport") == "Metadata/Items/Gems/SupportOlrothsConviction"
+    assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemBreakEndurance") == "Metadata/Items/Gem/SupportGemBreakEndurance"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SupportGemOverabundanceThree") == "Metadata/Items/Gems/SupportGemOverabundanceThree"
+    assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemRicochetThree") == "Metadata/Items/Gem/SupportGemRicochetThree"
+    assert normalize_support_gem_id("Metadata/Items/Gems/SupportGemScatteredFragments") == "Metadata/Items/Gems/SupportGemScatteredFragments"
+    assert normalize_support_gem_id("Metadata/Items/Gem/SupportGemToxicResidue") == "Metadata/Items/Gem/SupportGemToxicResidue"
 }
