@@ -907,6 +907,9 @@ pub struct ResolveStatsOpts {
     pub has_gem_studded: bool = false,
     pub empty_charm_slots: i32 = -1i32,
     pub assume_stationary: bool = false,
+    pub missing_unreserved_life_pct: f64 = 0.0,
+    pub assumed_rage: f64 = 0.0,
+    pub bare_pob: bool = false,
 }
 
 // ---------------------------------------------------------------------------
@@ -1164,6 +1167,7 @@ pub fn resolve_ws_stats_full(
     let gs = sebbuild.poe_types.StatBlock.new()
     let stripped_spirit: f64 = 0.0
     let gear_local_ar: f64 = 0.0
+    let armour_items_local_ar: f64 = 0.0
     let gear_local_ev: f64 = 0.0
     let gear_local_es: f64 = 0.0
     let gear_local_spirit: f64 = 0.0
@@ -1297,22 +1301,27 @@ pub fn resolve_ws_stats_full(
                 body_ar = it.local.armour
                 body_ev = it.local.evasion
                 body_es = it.local.es
+                armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
             } else if it.slot == .Helmet {
                 helm_ar = it.local.armour
                 helm_es = it.local.es
                 hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
+                armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
             } else if it.slot == .Gloves {
                 gloves_local_ar = gloves_local_ar + it.local.armour
                 hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
+                armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
             } else if it.slot == .Boots {
                 boots_local_es = boots_local_es + it.local.es
                 hgb_ev = hgb_ev + it.local.evasion
                 helm_boots_gloves_str_req = helm_boots_gloves_str_req + it.req_str.to_f64()
+                armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
             } else if is_offhand_slot(it.slot) && item_is_shield(it) {
                 shield_blk = it.local.block_pct
                 has_shield = true
+                armour_items_local_ar = armour_items_local_ar + std.f64.max(0.0, it.local.armour)
             }
         }
 
@@ -1687,19 +1696,38 @@ pub fn resolve_ws_stats_full(
     let fc_def_m: f64 = if ts.get(EX_FLESH_CRUCIBLE_LESS_DEF) > 0.0 { ts.get(EX_FLESH_CRUCIBLE_LESS_DEF) } else { 1.0 }
     let fc_ms_m: f64 = if ts.get(EX_FLESH_CRUCIBLE_LESS_MS) > 0.0 { ts.get(EX_FLESH_CRUCIBLE_LESS_MS) } else { 1.0 }
 
+    // Priority-1 (`tree-1.0.0.json` node 62804 Wildwood Persistence):
+    // "10% increased Life Recovery rate per 5% missing Unreserved Life" (0% at full Life).
+    let wildwood_per_5: f64 = ts.get(sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE)
+        + gs.get(sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE)
+        + prim_b.get(sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE)
+    let wildwood_life_rec_inc: f64 = if !ci && wildwood_per_5 != 0.0 && opts.missing_unreserved_life_pct > 0.0 {
+        let clamped_missing_pct: f64 = std.f64.clamp(opts.missing_unreserved_life_pct, 0.0, 100.0)
+        sebbuild.poe_types.floor_f64(clamped_missing_pct / 5.0) * wildwood_per_5
+    } else {
+        0.0
+    }
     let life_rec_inc_sum: f64 = ts.get(sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE)
         + gs.get(sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE)
         + ts.get(sebbuild.poe_types.STAT_LIFE_RECOVERY_INC)
         + gs.get(sebbuild.poe_types.STAT_LIFE_RECOVERY_INC)
         + ts.get(sebbuild.poe_types.STAT_LIFE_RECOVERY_RATE_INC)
         + gs.get(sebbuild.poe_types.STAT_LIFE_RECOVERY_RATE_INC)
+        + wildwood_life_rec_inc
     let life_rec_mult: f64 = std.f64.max(0.1, 1.0 + life_rec_inc_sum / 100.0)
-    let stat_lreg_rate_stat: f64 = if opts.assume_stationary && !ci {
+    // Priority-1 (`tree-1.0.0.json` nodes 35849 Thickened Arteries & 62732 Titan's Determination):
+    // apply stationary regen rate only when `opts.assume_stationary`, and moving regen rate
+    // only when moving (`!opts.assume_stationary`).
+    let stat_lreg_rate_stat: f64 = if ci {
+        0.0
+    } else if opts.assume_stationary {
         ts.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
             + gs.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
             + prim_b.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY)
     } else {
-        0.0
+        ts.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING)
+            + gs.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING)
+            + prim_b.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING)
     }
     let life_regen_eff_mult: f64 = std.f64.max(
         0.0,
@@ -1721,11 +1749,46 @@ pub fn resolve_ws_stats_full(
         ts.get(EX_LESS_MANA_RECOVERY_RATE_PCT) + gs.get(EX_LESS_MANA_RECOVERY_RATE_PCT)
             - (if (kflags & sebbuild.poe_types.KF_MOM) != 0u64 { 50.0 } else { 0.0 }),
     )
+    // Priority-1 (`tree-1.0.0.json` node 16256 Ether Flow):
+    // full stationary modifier while stationary, full moving modifier while moving.
+    let mana_regen_cond_pct: f64 = if opts.assume_stationary {
+        ts.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY)
+            + gs.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY)
+            + prim_b.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY)
+    } else {
+        ts.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_MOVING)
+            + gs.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_MOVING)
+            + prim_b.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_MOVING)
+    }
     let tot_mreg_pct: f64 = c_mreg
         + ts.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT) + gs.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT)
-        + 0.5 * (ts.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY) + gs.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY))
+        + mana_regen_cond_pct
+    // Priority-1 (`tree-1.0.0.json` node 48974 Altered Brain Chemistry):
+    // "10% increased Mana Recovery Rate if you've used a Mana Flask in the past 8 seconds".
+    let has_mf_early: bool = mf_idx >= 0i64 && state.items[mf_idx.to_u64()].name != "Lavianga's Spirits"
+    let mf_base_early: FlaskBase = if has_mf_early {
+        mana_flask_base(state.items[mf_idx.to_u64()].base_name)
+            ?? FlaskBase { amount: 0.0, duration_s: 1.0, max_charges: 0.0, charges_per_use: 10.0 }
+    } else {
+        FlaskBase { amount: 0.0, duration_s: 1.0, max_charges: 0.0, charges_per_use: 10.0 }
+    }
+    let mf_usable_for_abc: bool = !opts.bare_pob
+        && has_mf_early
+        && !bm
+        && (extra_uflags & UF_EX_INDIGON) == 0u64
+        && (extra_uflags & UF_EX_CRADLE_OF_BLOOD) == 0u64
+        && mf_base_early.max_charges > 0.0
+        && mf_base_early.amount > 0.0
+    let abc_mana_rec_inc: f64 = if mf_usable_for_abc {
+        ts.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
+            + gs.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
+            + prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S)
+    } else {
+        0.0
+    }
     let mana_rec_inc: f64 = ts.get(sebbuild.poe_types.STAT_MANA_RECOVERY_INC) + gs.get(sebbuild.poe_types.STAT_MANA_RECOVERY_INC)
         + ts.get(sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC) + gs.get(sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC)
+        + abc_mana_rec_inc
 
     let prim_cannot_have_es = gs.get(EX_CANNOT_HAVE_ES_FLAG) > 0.0 || prim_b.get(EX_CANNOT_HAVE_ES_FLAG) > 0.0
     let prim_cannot_evade = gs.get(EX_CANNOT_EVADE_FLAG) > 0.0 || prim_b.get(EX_CANNOT_EVADE_FLAG) > 0.0
@@ -1961,6 +2024,25 @@ pub fn resolve_ws_stats_full(
         0.0
     }
 
+    // Priority-1 (`tree-1.0.0.json` node 54937 Vengeful Fury):
+    // "Every Rage also grants 1% increased Armour".
+    // Respect `STAT_TREE_STAT_NO_RAGE_EFFECT` / `STAT_LESS_RAGE_EFFECT_PCT`.
+    let no_rage_eff: bool = (ts.get(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT)
+        + gs.get(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT)
+        + prim_b.get(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT)) > 0.0
+    let less_rage_eff_pct: f64 = if no_rage_eff {
+        100.0
+    } else {
+        ts.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT)
+            + gs.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT)
+            + prim_b.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT)
+    }
+    let rage_eff_mult: f64 = std.f64.max(0.0, 1.0 - less_rage_eff_pct / 100.0)
+    let ar_per_rage: f64 = ts.get(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE)
+        + gs.get(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE)
+        + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE)
+    let ar_rage_pct: f64 = std.f64.max(0.0, opts.assumed_rage) * ar_per_rage * rage_eff_mult
+
     let def_in = DefenceInputs {
         level: lv,
         tot_str: tot_str,
@@ -2004,7 +2086,7 @@ pub fn resolve_ws_stats_full(
         body_ar_more_pct: ts.get(EX_BODY_ARMOUR_MORE_PCT) + gs.get(EX_BODY_ARMOUR_MORE_PCT) + prim_b.get(EX_BODY_ARMOUR_MORE_PCT),
         less_armour_pct: ts.get(EX_LESS_ARMOUR_PCT) + gs.get(EX_LESS_ARMOUR_PCT) + prim_b.get(EX_LESS_ARMOUR_PCT),
         ct_ar_pct: ct_ar_pct,
-        ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr + ar_ev_leech,
+        ar_cond_pct: ts.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + ar_surr + ar_ev_leech + ar_rage_pct,
         gear_local_evasion: eff_gear_local_ev,
         evasion_flat: ts.get(sebbuild.poe_types.STAT_EVASION_FLAT) + gs.get(sebbuild.poe_types.STAT_EVASION_FLAT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_FLAT) + glove_ar_ev,
         evasion_pct: ts.get(sebbuild.poe_types.STAT_EVASION_PCT) + gs.get(sebbuild.poe_types.STAT_EVASION_PCT) + prim_b.get(sebbuild.poe_types.STAT_EVASION_PCT),
@@ -2303,10 +2385,26 @@ pub fn resolve_ws_stats_full(
     let lf_red_loc: f64 = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT) } else { 0.0 }
     let mf_cu_loc: f64 = if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) } else { 0.0 }
     let lf_cu_loc: f64 = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) } else { 0.0 }
+    let mf_cu_typed: f64 = ts.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
+        + gs.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
+        + prim_b.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
+    let lf_cu_typed: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
+        + gs.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
+        + prim_b.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
+    let mf_cu_eff: f64 = mf_cu_loc + mf_cu_typed
+    let lf_cu_eff: f64 = lf_cu_loc + lf_cu_typed
     let mf_mc_loc: f64 = if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC) } else { 0.0 }
     let lf_mc_loc: f64 = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC) } else { 0.0 }
     let mf_cg_loc: f64 = if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) } else { 0.0 }
     let lf_cg_loc: f64 = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) } else { 0.0 }
+    let mf_cg_typed: f64 = ts.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED)
+        + gs.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED)
+        + prim_b.get(sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED)
+    let lf_cg_typed: f64 = ts.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED)
+        + gs.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED)
+        + prim_b.get(sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED)
+    let mf_cg_eff: f64 = mf_cg_loc + mf_cg_typed
+    let lf_cg_eff: f64 = lf_cg_loc + lf_cg_typed
     let mf_generic_cps_loc: f64 = if mf_idx >= 0i64 {
         item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND)
     } else {
@@ -2379,8 +2477,8 @@ pub fn resolve_ws_stats_full(
         mf_zero
     }
     let fr = compute_flask_recovery_rates(
-        mf_eff_base, mf_q, mf_dur_loc, mf_amt_loc, mf_red_loc, mf_trec_loc, mf_rr_loc, mf_trr_loc, mf_cu_loc, mf_mc_loc, mf_cg_loc, mf_cps_loc,
-        lf_base, lf_q, lf_dur_loc, lf_amt_loc, lf_red_loc, lf_trec_loc, lf_rr_loc, lf_trr_loc, lf_cu_loc, lf_mc_loc, lf_cg_loc, lf_cps_loc,
+        mf_eff_base, mf_q, mf_dur_loc, mf_amt_loc, mf_red_loc, mf_trec_loc, mf_rr_loc, mf_trr_loc, mf_cu_eff, mf_mc_loc, mf_cg_eff, mf_cps_loc,
+        lf_base, lf_q, lf_dur_loc, lf_amt_loc, lf_red_loc, lf_trec_loc, lf_rr_loc, lf_trr_loc, lf_cu_eff, lf_mc_loc, lf_cg_eff, lf_cps_loc,
         glob_f_dur, glob_f_rr, glob_m_rec, glob_m_rr, glob_l_rec, glob_l_rr, glob_cu, glob_nc, glob_mc, glob_cg, glob_cps,
         crw_mf_rec_pct, crw_lf_rec_pct,
         mf_rec_mult_eff, lf_rec_mult_eff, boss_dur_ref,
@@ -2454,7 +2552,19 @@ pub fn resolve_ws_stats_full(
     let ar_to_defl_pct: f64 = ts.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
         + gs.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
         + prim_b.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
-    let defl_inc_pct: f64 = ts.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC) + gs.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+    // Priority-1 (`tree-1.0.0.json` node 19546 Favourable Odds):
+    // "10% increased Deflection Rating while Surrounded".
+    let surr_defl: f64 = if surr_boss_active {
+        ts.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
+            + gs.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
+            + prim_b.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
+    } else {
+        0.0
+    }
+    let defl_inc_pct: f64 = ts.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+        + gs.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+        + prim_b.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+        + surr_defl
     let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc_pct / 100.0)
     let defl_rating: f64 = flat_defl_rating
         + (defs.ev_eff * std.f64.max(0.0, ev_to_defl_pct)
@@ -2787,6 +2897,7 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_TREE_SPIRIT_EFF, tree_spirit_eff)
     out_stats.set(EX_LESS_SPIRIT_PCT, less_spirit_pct)
     out_stats.set(EX_DEFLECT_RATING, defl_rating)
+    out_stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, armour_items_local_ar)
     out_stats.set(EX_EV_PRE, defs.ev_pre)
     out_stats.set(EX_EV_BASE, defs.ev_base)
     out_stats.set(EX_EV_ON_HIT, defs.evasion_on_hit)

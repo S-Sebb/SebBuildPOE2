@@ -2873,3 +2873,328 @@ test "W29B-03: Thickened Arteries (35849) stationary life regen gating" {
     assert approx(o_stat.max_life, 2000.0, 1e-9)
     assert approx(o_stat.stats.get(EX_LIFE_REGEN_OUT_S), 14.0, 1e-9)
 }
+
+test "W30B-02 #1: Wildwood Persistence (62804) grants 0% at full Life and +10% per 5% missing" {
+    let st = mk_state("Marauder", 1i32, 1i32, [], [], [])
+    let td: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, val: 10.0 },
+    ]
+    // Full Life (default missing_unreserved_life_pct = 0.0): +0%
+    let o_full = resolve_ws_stats(st, 1u8, td, [], [], [])
+    assert approx(o_full.stats.get(EX_LIFE_REC_MULT), 1.0, 1e-9)
+    assert approx(o_full.stats.get(EX_LIFE_REGEN_OUT_S), 100.0, 1e-9)
+
+    // 4.9% missing: floor(4.9 / 5.0) = 0 -> +0%
+    let o_sub5 = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { missing_unreserved_life_pct: 4.9 },
+    )
+    assert approx(o_sub5.stats.get(EX_LIFE_REC_MULT), 1.0, 1e-9)
+    assert approx(o_sub5.stats.get(EX_LIFE_REGEN_OUT_S), 100.0, 1e-9)
+
+    // 50% missing: floor(50 / 5) * 10 = +100%
+    let o_50 = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { missing_unreserved_life_pct: 50.0 },
+    )
+    assert approx(o_50.stats.get(EX_LIFE_REC_MULT), 2.0, 1e-9)
+    assert approx(o_50.stats.get(EX_LIFE_REGEN_OUT_S), 200.0, 1e-9)
+
+    // 150% missing clamped to 100%: floor(100 / 5) * 10 = +200%
+    let o_clamp = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { missing_unreserved_life_pct: 150.0 },
+    )
+    assert approx(o_clamp.stats.get(EX_LIFE_REC_MULT), 3.0, 1e-9)
+    assert approx(o_clamp.stats.get(EX_LIFE_REGEN_OUT_S), 300.0, 1e-9)
+}
+
+test "W30B-02 #2: Ether Flow (16256) full moving (+50%) vs full stationary (-25%) mana regen" {
+    // Witch lv=1 stage=1: base_mana=30 + 4 + 30(15*2) = 64.0; +936.0 -> exact 1000.0 max Mana (40/s base regen)
+    let st = mk_state("Witch", 1i32, 1i32, [], [], [])
+    let td: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLAT, val: 936.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY, val: -25.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_MOVING, val: 50.0 },
+    ]
+    // Moving (default assume_stationary = false): 40 * 1.50 = 60.0/s
+    let o_mov = resolve_ws_stats(st, 1u8, td, [], [], [])
+    assert approx(o_mov.max_mana, 1000.0, 1e-9)
+    assert approx(o_mov.stats.get(EX_MANA_REGEN_OUT_S), 60.0, 1e-9)
+
+    // Stationary (assume_stationary = true): 40 * 0.75 = 30.0/s
+    let o_stat = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assume_stationary: true },
+    )
+    assert approx(o_stat.max_mana, 1000.0, 1e-9)
+    assert approx(o_stat.stats.get(EX_MANA_REGEN_OUT_S), 30.0, 1e-9)
+}
+
+test "W30B-02 #3: Vengeful Fury (54937) grants %inc Armour per Rage respecting Rage effect mods" {
+    let st = mk_state("Marauder", 1i32, 1i32, [], [], [])
+    let td: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 1000.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE, val: 1.0 },
+    ]
+    // Default 0 Rage -> 1000 Armour
+    let o_r0 = resolve_ws_stats(st, 1u8, td, [], [], [])
+    assert approx(o_r0.armour, 1000.0, 1e-9)
+
+    // 30 Rage -> +30% increased Armour -> 1300 Armour
+    let o_r30 = resolve_ws_stats_full(
+        st, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assumed_rage: 30.0 },
+    )
+    assert approx(o_r30.armour, 1300.0, 1e-9)
+
+    // 50% less Rage effect at 30 Rage -> +15% increased Armour -> 1150 Armour
+    let td_less: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 1000.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT, val: 50.0 },
+    ]
+    let o_less = resolve_ws_stats_full(
+        st, 1u8, td_less, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assumed_rage: 30.0 },
+    )
+    assert approx(o_less.armour, 1150.0, 1e-9)
+
+    // No Rage effect (Primal Hunger 37484) at 30 Rage -> 1000 Armour
+    let td_none: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 1000.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT, val: 1.0 },
+    ]
+    let o_none = resolve_ws_stats_full(
+        st, 1u8, td_none, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assumed_rage: 30.0 },
+    )
+    assert approx(o_none.armour, 1000.0, 1e-9)
+}
+
+test "W30B-02 #4: Favourable Odds (19546) grants +10% Deflection Rating while Surrounded" {
+    // BASE_EVASION = 7.0; +993.0 -> exact 1000.0 EV; 10% EV to Deflect -> 100.0 base Deflection Rating
+    let td: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_FLAT, val: 993.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_TO_DEFLECT, val: 10.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED, val: 10.0 },
+    ]
+    let st_off = mk_state("Ranger", 1i32, 82i32, [], [], [])
+    let o_off = resolve_ws_stats(st_off, 1u8, td, [], [], [])
+    assert approx(o_off.evasion, 1000.0, 1e-9)
+    assert approx(o_off.stats.get(EX_DEFLECT_RATING), 100.0, 1e-9)
+
+    let st_on = mk_state("Ranger", 1i32, 82i32, [], [], [])
+    st_on.assume_surrounded = true
+    let o_on = resolve_ws_stats(st_on, 1u8, td, [], [], [])
+    assert approx(o_on.evasion, 1000.0, 1e-9)
+    assert approx(o_on.stats.get(EX_DEFLECT_RATING), 110.0, 1e-9)
+
+    // surr_min_enemies <= 1 also activates Surrounded
+    let td_fewer: [sebbuild.poe_types.StatDelta; 4] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EVASION_FLAT, val: 993.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EV_TO_DEFLECT, val: 10.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED, val: 10.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, val: 4.0 },
+    ]
+    let o_fewer = resolve_ws_stats(st_off, 1u8, td_fewer, [], [], [])
+    assert approx(o_fewer.stats.get(EX_DEFLECT_RATING), 110.0, 1e-9)
+}
+
+test "W30B-02 #5: Titan's Determination (62732) applies moving regen rate only while moving" {
+    let st = mk_state("Marauder", 1i32, 1i32, [], [], [])
+    let td_only_mov: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING, val: 20.0 },
+    ]
+    let o_mov = resolve_ws_stats(st, 1u8, td_only_mov, [], [], [])
+    assert approx(o_mov.stats.get(EX_LIFE_REGEN_OUT_S), 120.0, 1e-9)
+
+    let o_stat = resolve_ws_stats_full(
+        st, 1u8, td_only_mov, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assume_stationary: true },
+    )
+    assert approx(o_stat.stats.get(EX_LIFE_REGEN_OUT_S), 100.0, 1e-9)
+
+    // Both moving (+20%) and stationary (+40%) are strictly mutually exclusive
+    let td_both: [sebbuild.poe_types.StatDelta; 3] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, val: 100.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING, val: 20.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_STATIONARY, val: 40.0 },
+    ]
+    let o_both_mov = resolve_ws_stats(st, 1u8, td_both, [], [], [])
+    assert approx(o_both_mov.stats.get(EX_LIFE_REGEN_OUT_S), 120.0, 1e-9)
+    let o_both_stat = resolve_ws_stats_full(
+        st, 1u8, td_both, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { assume_stationary: true },
+    )
+    assert approx(o_both_stat.stats.get(EX_LIFE_REGEN_OUT_S), 140.0, 1e-9)
+}
+
+test "W30B-02 #6: Mana Flask and Life Flask reduced charges used stay strictly isolated" {
+    let mf = mk_item(.ManaFlask1, .Magic, "Ult Mana", "Ultimate Mana Flask")
+    mf.quality = 0i32
+    let lf = mk_item(.LifeFlask1, .Magic, "Ult Life", "Ultimate Life Flask")
+    lf.quality = 0i32
+    let st = mk_state("Shadow", 10i32, 80i32, [], [], [mf, lf])
+
+    // Baseline: 75 max charges / 10 per use = 7.5 uses over 48s boss dur; default goddess_of_justice = .FlaskLife (+30%)
+    let exp_m_base: f64 = (7.5 * 310.0) / 48.0
+    let exp_l_base: f64 = (7.5 * 920.0 * 1.3) / 48.0
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(o_base.stats.get(EX_MANA_FLASK_BOSS_S), exp_m_base, 1e-9)
+    assert approx(o_base.stats.get(EX_LIFE_FLASK_BOSS_S), exp_l_base, 1e-9)
+
+    // 20% reduced Mana Flask charges used MUST NOT reduce Life Flask charges used
+    let o_mred = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, val: 20.0 }],
+        [], [], [],
+    )
+    assert approx(o_mred.stats.get(EX_MANA_FLASK_BOSS_S), ((75.0 / 8.0) * 310.0) / 48.0, 1e-9)
+    assert approx(o_mred.stats.get(EX_LIFE_FLASK_BOSS_S), exp_l_base, 1e-9)
+
+    // 25% reduced Life Flask charges used MUST NOT reduce Mana Flask charges used
+    let o_lred = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, val: 25.0 }],
+        [], [], [],
+    )
+    assert approx(o_lred.stats.get(EX_MANA_FLASK_BOSS_S), exp_m_base, 1e-9)
+    assert approx(o_lred.stats.get(EX_LIFE_FLASK_BOSS_S), ((75.0 / 7.5) * 920.0 * 1.3) / 48.0, 1e-9)
+
+    // Generic 10% + Mana-only 20% -> Mana uses 7.0, Life uses 9.0
+    let td_combo: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, val: 10.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, val: 20.0 },
+    ]
+    let o_combo = resolve_ws_stats(st, 1u8, td_combo, [], [], [])
+    assert approx(o_combo.stats.get(EX_MANA_FLASK_BOSS_S), ((75.0 / 7.0) * 310.0) / 48.0, 1e-9)
+    assert approx(o_combo.stats.get(EX_LIFE_FLASK_BOSS_S), ((75.0 / 9.0) * 920.0 * 1.3) / 48.0, 1e-9)
+}
+
+test "W30B-02 #7: Altered Brain Chemistry (48974) applies +10% Mana Recovery Rate with usable Mana Flask" {
+    let td: [sebbuild.poe_types.StatDelta; 2] = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLAT, val: 936.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_TREE_STAT_MREG_USED_MFLASK_8S, val: 10.0 },
+    ]
+    // No Mana Flask -> 0% bonus (40/s)
+    let st_no_mf = mk_state("Witch", 1i32, 1i32, [], [], [])
+    let o_no_mf = resolve_ws_stats(st_no_mf, 1u8, td, [], [], [])
+    assert approx(o_no_mf.stats.get(EX_MANA_REC_MULT), 1.0, 1e-9)
+    assert approx(o_no_mf.stats.get(EX_MANA_REGEN_OUT_S), 40.0, 1e-9)
+
+    // Usable Mana Flask & !bare_pob -> +10% Mana Recovery Rate (44/s)
+    let mf = mk_item(.ManaFlask1, .Magic, "Ult Mana", "Ultimate Mana Flask")
+    let st_mf = mk_state("Witch", 1i32, 1i32, [], [], [mf])
+    let o_mf = resolve_ws_stats(st_mf, 1u8, td, [], [], [])
+    assert approx(o_mf.stats.get(EX_MANA_REC_MULT), 1.1, 1e-9)
+    assert approx(o_mf.stats.get(EX_MANA_REGEN_OUT_S), 44.0, 1e-9)
+
+    // bare_pob = true suppresses Altered Brain Chemistry even with Mana Flask equipped
+    let o_bare = resolve_ws_stats_full(
+        st_mf, 1u8, td, [], [], [], std.Set.new<i32>(),
+        ResolveStatsOpts { bare_pob: true },
+    )
+    assert approx(o_bare.stats.get(EX_MANA_REC_MULT), 1.0, 1e-9)
+    assert approx(o_bare.stats.get(EX_MANA_REGEN_OUT_S), 40.0, 1e-9)
+
+    // Lavianga's Spirits is disabled as a normal mana flask -> 0% bonus
+    let lav = mk_item(.ManaFlask1, .Unique, "Lavianga's Spirits", "Ultimate Mana Flask")
+    let st_lav = mk_state("Witch", 1i32, 1i32, [], [], [lav])
+    let o_lav = resolve_ws_stats(st_lav, 1u8, td, [], [], [])
+    assert approx(o_lav.stats.get(EX_MANA_REC_MULT), 1.0, 1e-9)
+}
+
+test "W30B-02 #8: Life Flask Charges gained (45709) and Mana Flask Charges gained apply separately" {
+    let lf = mk_item(.LifeFlask1, .Magic, "Ult Life", "Ultimate Life Flask")
+    lf.quality = 0i32
+    lf.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S, val: 0.25 })
+    let mf = mk_item(.ManaFlask1, .Magic, "Ult Mana", "Ultimate Mana Flask")
+    mf.quality = 0i32
+    mf.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S, val: 0.25 })
+    let st = mk_state("Shadow", 10i32, 80i32, [], [], [lf, mf])
+
+    // Baseline: 75 + 0.25 * 48 = 87 charges -> 8.7 uses; default goddess_of_justice = .FlaskLife (+30%)
+    let exp_l_base: f64 = (8.7 * 920.0 * 1.3) / 48.0
+    let exp_m_base: f64 = (8.7 * 310.0) / 48.0
+    let o_base = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(o_base.stats.get(EX_LIFE_FLASK_BOSS_S), exp_l_base, 1e-9)
+    assert approx(o_base.stats.get(EX_MANA_FLASK_BOSS_S), exp_m_base, 1e-9)
+
+    // +10% Life Flask Charges gained (45709): 75 + 0.275 * 48 = 88.2 -> 8.82 uses; Mana unchanged
+    let o_lg = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED, val: 10.0 }],
+        [], [], [],
+    )
+    assert approx(o_lg.stats.get(EX_LIFE_FLASK_BOSS_S), (8.82 * 920.0 * 1.3) / 48.0, 1e-9)
+    assert approx(o_lg.stats.get(EX_MANA_FLASK_BOSS_S), exp_m_base, 1e-9)
+
+    // +20% Mana Flask Charges gained: 75 + 0.30 * 48 = 89.4 -> 8.94 uses; Life unchanged
+    let o_mg = resolve_ws_stats(
+        st, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED, val: 20.0 }],
+        [], [], [],
+    )
+    assert approx(o_mg.stats.get(EX_LIFE_FLASK_BOSS_S), exp_l_base, 1e-9)
+    assert approx(o_mg.stats.get(EX_MANA_FLASK_BOSS_S), (8.94 * 310.0) / 48.0, 1e-9)
+}
+
+test "W30B-02 #9: Barkskin STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS sums only equipped armour slots" {
+    // Pure EV/ES armour slots + flat Armour on ring & passives -> STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS == 0.0
+    let ev_helm = mk_item(.Helmet, .Rare, "EV Helm", "Leather Cap")
+    ev_helm.local.evasion = 200.0
+    let es_body = mk_item(.Body, .Rare, "ES Robe", "Silk Robe")
+    es_body.local.es = 400.0
+    let ev_gloves = mk_item(.Gloves, .Rare, "EV Gloves", "Rawhide Gloves")
+    ev_gloves.local.evasion = 120.0
+    let es_boots = mk_item(.Boots, .Rare, "ES Boots", "Silk Slippers")
+    es_boots.local.es = 100.0
+    let ring_flat = mk_item(.Ring1, .Rare, "Armour Ring", "Iron Ring")
+    ring_flat.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 500.0 })
+    let focus_non_shield = mk_item(.Offhand1, .Rare, "Armour Focus", "Crystal Focus")
+    focus_non_shield.local.armour = 150.0
+    let st_zero = mk_state("Shadow", 10i32, 80i32, [], [], [ev_helm, es_body, ev_gloves, es_boots, ring_flat, focus_non_shield])
+    let o_zero = resolve_ws_stats(
+        st_zero, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 300.0 }],
+        [], [], [],
+    )
+    assert approx(o_zero.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS), 0.0, 1e-9)
+    assert o_zero.armour >= 800.0
+
+    // Mixed armour slots (Helmet 100, Body 500, Gloves 80, Boots 60, Shield 200 = 940)
+    // Non-armour slots with local.armour set (Weapon 999, Ring 400, Amulet 300, Belt 200, Quiver 150) MUST be excluded
+    let ar_helm = mk_item(.Helmet, .Rare, "AR Helm", "Greathelm")
+    ar_helm.local.armour = 100.0
+    let ar_body = mk_item(.Body, .Rare, "AR Body", "Full Plate")
+    ar_body.local.armour = 500.0
+    let ar_gloves = mk_item(.Gloves, .Rare, "AR Gloves", "Steel Gauntlets")
+    ar_gloves.local.armour = 80.0
+    let ar_boots = mk_item(.Boots, .Rare, "AR Boots", "Plate Greaves")
+    ar_boots.local.armour = 60.0
+    let ar_shield = mk_item(.Offhand1, .Rare, "AR Shield", "Tower Shield")
+    ar_shield.local.armour = 200.0
+    ar_shield.local.block_pct = 25.0
+    let weap = mk_item(.Weapon1, .Rare, "Iron Sword", "Longsword")
+    weap.local.phys_max = 50.0
+    weap.local.armour = 999.0
+    let ring = mk_item(.Ring1, .Rare, "R1", "Iron Ring")
+    ring.local.armour = 400.0
+    let amu = mk_item(.Amulet, .Rare, "Amu", "Amber Amulet")
+    amu.local.armour = 300.0
+    let belt = mk_item(.Belt, .Rare, "Belt", "Plate Belt")
+    belt.local.armour = 200.0
+    let quiv = mk_item(.Offhand2, .Rare, "Quiv", "Broadhead Quiver")
+    quiv.local.armour = 150.0
+    let st_mix = mk_state("Marauder", 10i32, 80i32, [], [], [ar_helm, ar_body, ar_gloves, ar_boots, ar_shield, weap, ring, amu, belt, quiv])
+    let o_mix = resolve_ws_stats(
+        st_mix, 1u8,
+        [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ARMOUR_FLAT, val: 300.0 }],
+        [], [], [],
+    )
+    assert approx(o_mix.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS), 940.0, 1e-9)
+}
