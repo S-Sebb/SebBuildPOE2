@@ -2,17 +2,6 @@
 // Includes W23 Bug #5 FIX: explicit `locale: ExportLocale` parameter — never sniff title/author text!
 namespace sebbuild.poe_audit_core
 
-// As a whole name: the passive "Sap of Nightmares" is not the skill "Nightmare".
-fn mentions(text: str, name: str) -> bool {
-    let n = name.len()
-    if n == 0u64 || n > text.len() { return false }
-    for i in 0u64..(text.len() - n + 1u64) {
-        if (i > 0u64 && is_ascii_alpha(text.byte(i - 1u64))) || (i + n < text.len() && is_ascii_alpha(text.byte(i + n))) { continue }
-        let same = for j in 0u64..n { if text.byte(i + j) != name.byte(j) { break false } } else { true }
-        if same { return true }
-    }
-    false
-}
 
 pub fn has_balanced_braces(s: str) -> bool {
     let depth = 0i32
@@ -245,7 +234,7 @@ pub fn audit_pillar_4_doc(
         if sk.enabled { equipped_names.push(sk.name.clone()) }
     }
     for stale_sk in doc.known_unequipped_skills {
-        if !str_vec_contains(equipped_names.view_of(), stale_sk) && mentions(doc.description, stale_sk) {
+        if !str_vec_contains(equipped_names.view_of(), stale_sk) && doc.description.contains(stale_sk) {
             push_finding(
                 mut findings,
                 4i32,

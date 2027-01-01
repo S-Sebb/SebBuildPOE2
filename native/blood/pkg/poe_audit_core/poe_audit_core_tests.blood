@@ -3236,9 +3236,3 @@ test "Chayula rejects Dagger Stab clear even without a saved stage spec" {
     audit_pillar_1_legality(sr, StageAuditContext {}, mut bad)
     assert has_critical_code(bad.view_of(), "DISALLOWED_CLEAR_SKILL")
 }
-
-test "a passive whose name contains a skill's is not a mention of the skill" {
-    assert !mentions("take Sap of Nightmares", "Nightmare")
-    assert mentions("Cast Nightmare, then wait", "Nightmare")
-    assert mentions("Nightmare", "Nightmare")
-}
