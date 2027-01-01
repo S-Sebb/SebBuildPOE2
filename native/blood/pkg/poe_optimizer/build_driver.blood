@@ -418,6 +418,7 @@ pub fn optimize_build(
     let stage_outcomes = Vec.with_capacity<StageOptOutcome>(selected.len())
     let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = .None
 
+    let alternatives = Vec.new<sebbuild.poe_types.BuildState>()
     for idx in 0u64..selected.len() {
         let st = selected[idx]
         let seed_prev = resolve_predecessor_stage(
@@ -425,7 +426,7 @@ pub fn optimize_build(
         )
 
         let outcome = optimize_stage_from_seed(
-            world, asc_meta, spec, st, seed_prev, opts, find_warm_stage(warm_stages.view_of(), st.stage_num),
+            world, asc_meta, spec, st, seed_prev, opts, find_warm_stage(warm_stages.view_of(), st.stage_num), mut alternatives,
         )
 
         if show_prog {

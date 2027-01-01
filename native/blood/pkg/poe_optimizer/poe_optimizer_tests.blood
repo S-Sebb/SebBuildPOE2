@@ -6108,3 +6108,24 @@ test "From Nothing rehosts the full unlocked branch and split Manifold Master fi
         assert total_stage_respec_raw(prev, out[0u64]) == 1i32
     }
 }
+
+test "progression alternatives keep complete packages across distinct equipment families" {
+    let stage = sebbuild.poe_specs.maa_sword_spec().stages[8u64].clone()
+    let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+    let incumbent = make_test_stage_result(9i32, "Late", 200.0)
+    let trial = incumbent.state.clone()
+    trial.items.push(sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Rare, name: "Body", base_name: "A" })
+    trial.shared_nodes = [18882i32, 29941i32]
+    trial.travel_attrs = [(18882i32, .Dex)]
+    trial.primary_clear_skill = "Cyclone"
+    assert pool.record(trial, "a", incumbent.sim)
+    trial.travel_attrs = [(18882i32, .Str)]
+    let other = make_test_stage_result(9i32, "Late", 100.0)
+    assert pool.record(trial, "a-other", other.sim)
+    trial.items[0u64].base_name = "B"
+    assert pool.record(trial, "b", other.sim)
+    let picks = next_stage_alternatives(pool, incumbent.state, 6u64)
+    assert picks.len() == 2u64 && picks[0u64].travel_attrs[0u64].1 == .Dex
+    assert picks[1u64].items[0u64].base_name == "B" && picks[1u64].travel_attrs[0u64].1 == .Str
+    assert picks[1u64].shared_nodes == trial.shared_nodes && picks[1u64].primary_clear_skill == "Cyclone"
+}

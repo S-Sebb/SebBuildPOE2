@@ -469,3 +469,57 @@ fn measured_progress(
     }
     trial.objective + 1e-7 >= base.objective
 }
+
+// Keep whole, sustainable alternatives for the next stage in this generation.
+// Each distinct equipment family gets one representative before any family
+// gets another. Scores and certificates never cross the stage boundary.
+fn progression_family(st: sebbuild.poe_types.BuildState) -> str {
+    let family = ""
+    for slot in [sebbuild.poe_types.ItemSlot.Body, .Weapon1, .Weapon2, .Offhand1, .Offhand2] {
+        for it in st.items.view_of() {
+            if it.slot != slot { continue }
+            let label = if it.rarity == .Unique { it.name } else { it.base_name }
+            family = "${family}/${slot.as_str()}=${label}"
+            break
+        }
+    }
+    family
+}
+
+fn next_stage_alternatives(pool: FinalistPool, chosen: sebbuild.poe_types.BuildState,
+    limit: u64,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    if pool.keys.is_empty() || limit == 0u64 { return out }
+    let families = Vec.new<str>()
+    for st in pool.states.view_of() { families.push(progression_family(st)) }
+    let used = std.Set.new<str>()
+    used.insert(progression_family(chosen))
+    // Keep a strong all-round package, a comfortable one and axis leaders.
+    for axis in 0u64..6u64 {
+        if out.len() >= limit { break }
+        let best = pool.keys.len()
+        let high = -1e99f64
+        for j in 0u64..pool.keys.len() {
+            if used.contains(families[j]) { continue }
+            let r = pool.measured[j]
+            let value = match axis {
+                0u64 => std.f64.min(r.boss_dps / pool.benchmark.boss,
+                    std.f64.min(r.clear_dps / pool.benchmark.clear, r.exp_clear_dps / pool.benchmark.expedition)),
+                1u64 => r.fun_criteria_met.to_f64() - (if frenzy_starved(r) { 1.0 } else { 0.0 }),
+                2u64 => r.boss_dps,
+                3u64 => r.clear_dps,
+                4u64 => r.exp_clear_dps,
+                _ => r.sim_ehp_min,
+            }
+            if best == pool.keys.len() || value > high || (value == high && r.objective > pool.measured[best].objective) {
+                best = j
+                high = value
+            }
+        }
+        if best == pool.keys.len() { break }
+        used.insert(families[best].clone())
+        out.push(pool.states[best].clone())
+    }
+    out
+}

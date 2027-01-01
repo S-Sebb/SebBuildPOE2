@@ -12199,7 +12199,8 @@ pub fn optimize_stage_with_meta(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     opts: OptimizeOptions,
 ) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
-    optimize_stage_from_seed(world, asc_meta, spec, stage, prev_opt, opts, .None)
+    let alternatives = Vec.new<sebbuild.poe_types.BuildState>()
+    optimize_stage_from_seed(world, asc_meta, spec, stage, prev_opt, opts, .None, mut alternatives)
 }
 
 // The clear weapon and skill must be challenged together. Keep the fitted
@@ -12885,6 +12886,7 @@ priv fn optimize_stage_from_seed(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     opts: OptimizeOptions,
     warm: Option<sebbuild.poe_types.UnifiedStageResult>,
+    mut alternatives: Vec<sebbuild.poe_types.BuildState>,
 ) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     let stage = stage.clone()
     // Regression guards inside the search compare short-window scores.
@@ -12930,6 +12932,35 @@ priv fn optimize_stage_from_seed(
     frontier.retain(seed_st, seed_res)
     let cur_st = seed_st
     let cur_res = seed_res
+
+    // Only the selected predecessor defines paid respecs and travel locks.
+    // Fit other packages as complete alternatives, with current prices,
+    // attributes and role restrictions. Never reuse their old measurements.
+    if !stage.is_campaign() && prev_opt is .Some(previous) {
+        for prior in alternatives.view_of() {
+            if prior.stage_num != previous.stage_num || prior.build_id != spec.build_id { continue }
+            let trial = prior.clone()
+            trial.stage_num = stage.stage_num
+            trial.stage_name = stage.name.clone()
+            trial.char_lv = stage.char_lv
+            if !stage_budget_ok(world.economy, trial, stage) { continue }
+            let (locked, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev_opt, trial)
+            if respec_exceeded_with_csr(prev_opt, stage, locked, bundle.csr) { continue }
+            let score = eval_state(world, spec, stage, locked)
+            total_evals += 1u64
+            let (fit, r, _, n) = run_final_passive_refill(world, bundle, kw_table, ci_incompat, ci_idx,
+                spec, stage, prev_opt, true, locked, score)
+            total_evals += n
+            frontier.retain(fit, r)
+            if r.legal && stage_primary_skills_allowed_opt(fit, stage) && finalist_tree_ok(bundle, stage, fit)
+                && stage_budget_ok(world.economy, fit, stage) && !respec_exceeded_with_csr(prev_opt, stage, fit, bundle.csr)
+                && best_legal_should_take_with_margin(world, spec, stage, fit, r, cur_st, cur_res, 1e-7) {
+                cur_st = fit
+                cur_res = r
+                arch = derive_armour_archetype(world.items, cur_st, arch)
+            }
+        }
+    }
 
     // --seed-from-results may supply a same-stage loadout as well as a predecessor.
     // Recompute all metrics and certificates. The preceding stage still controls respec limits.
@@ -14593,6 +14624,8 @@ priv fn optimize_stage_from_seed(
     if !final_benchmark.accepts(out_res) {
         warnings.push("No certified finalist reached all three 75% observed damage floors")
     }
+    alternatives = if stage.is_campaign() || stage.tier == .Chase { [] }
+        else { next_stage_alternatives(pool, out_st, if cfg.is_fast { 2u64 } else { 6u64 }) }
     let final_arch = derive_armour_archetype(world.items, out_st, arch)
     let final_ws_cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, out_st.asc_nodes.view_of())
     let respec_from_prev = match prev_opt {
