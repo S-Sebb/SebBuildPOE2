@@ -18,10 +18,26 @@ priv fn rotation_value(r: sebbuild.poe_types.SimResult, axis: u64) -> f64 {
     }
 }
 
+// Keep exact build scores and replay inputs local to one rotation search.
+// The prepared gear API also checks item equality before reusing hydration.
+struct RotationTrials {
+    scores: std.Map<str, sebbuild.poe_types.SimResult>,
+    gear: sebbuild.poe_sim.PreparedGear,
+    memo: sebbuild.poe_sim.TimelineMemo,
+}
+
+priv fn rotation_trials(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState) -> RotationTrials {
+    RotationTrials {
+        scores: std.Map.new<str, sebbuild.poe_types.SimResult>(),
+        gear: sebbuild.poe_sim.prepare_gear(world, st),
+        memo: sebbuild.poe_sim.TimelineMemo { capacity: 12u64 },
+    }
+}
+
 priv fn rotation_keep(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    mut picks: Vec<RotationPick>, mut seen: std.Map<str, sebbuild.poe_types.SimResult>,
+    mut picks: Vec<RotationPick>, mut paid: RotationTrials,
 ) -> u64 {
     if !stage_primary_skills_allowed_opt(st, stage) { return 0u64 }
     let st = st.clone()
@@ -41,11 +57,11 @@ priv fn rotation_keep(
     }
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
     let cost = 0u64
-    let r = match seen.lookup(key) {
+    let r = match paid.scores.lookup(key) {
         .Some(previous) => previous.clone(),
         .None => {
-            let result = eval_state(world, spec, stage, st)
-            seen.insert(key, result.clone())
+            let result = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, paid.gear, mut paid.memo)
+            paid.scores.insert(key, result.clone())
             cost = 1u64
             result
         },
@@ -172,7 +188,7 @@ priv fn rotation_mapping_packages(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, root: sebbuild.poe_types.BuildState,
     sp: sebbuild.poe_opt_skills_spirit.SpiritOptContext,
-    mut lane: Vec<RotationPick>, mut paid: std.Map<str, sebbuild.poe_types.SimResult>,
+    mut lane: Vec<RotationPick>, mut paid: RotationTrials,
 ) -> u64 {
     let clear = sebbuild.poe_sim.primary_weapon_mask(root, false)
     let boss = sebbuild.poe_sim.primary_weapon_mask(root, true)
@@ -272,15 +288,15 @@ fn search_rotations(
     for _ in 0u64..9u64 { picks.push(RotationPick { state: st.clone(), result: score.clone(), deficit: 99999i32 }) }
     let evals = 0u64
     let prior = match prev { .Some(p) => p.state.clone(), .None => st.clone() }
-    let paid = std.Map.new<str, sebbuild.poe_types.SimResult>()
-    paid.insert(sebbuild.poe_opt_io.serialize_build_state_json(st), score.clone())
+    let paid = rotation_trials(world, st)
+    paid.scores.insert(sebbuild.poe_opt_io.serialize_build_state_json(st), score.clone())
     evals = evals + rotation_keep(world, spec, stage, st, mut picks, mut paid)
     // A faster weapon or a higher effective level can change payment.
     // Try the ordinary mana repair before cheaper bars displace this pair.
     if score.boss_oom_events > 0i32 || score.clear_oom_events > 0i32 {
         let (fixed, replay, _, n) = repair_primary_mana(world, spec, stage, st, score)
         evals += n
-        paid.insert(sebbuild.poe_opt_io.serialize_build_state_json(fixed), replay.clone())
+        paid.scores.insert(sebbuild.poe_opt_io.serialize_build_state_json(fixed), replay.clone())
         evals += rotation_keep(world, spec, stage, fixed, mut picks, mut paid)
     }
     // First cover every eligible role/set. The cap limits crossover work
@@ -498,7 +514,7 @@ fn search_rotation_utilities(
     let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
     let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 2u8)
     let evals = 0u64
-    let paid = std.Map.new<str, sebbuild.poe_types.SimResult>()
+    let paid = rotation_trials(world, st)
     let seen = std.Set.new<str>()
     for persistent in [false, true] {
         let pool = if persistent { sp.pool_skill_ids.view_of() } else { ctx.utility_skill_ids.view_of() }
