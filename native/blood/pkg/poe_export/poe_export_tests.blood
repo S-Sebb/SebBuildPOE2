@@ -5221,6 +5221,12 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
         assert stage_play_notes(sr.state, false, true, false).contains("25% of maximum Life")
         assert stage_play_notes(sr.state, true, false, false).contains("先恢復再重試")
         assert stage_play_notes(sr.state, false, true, false).contains("normal or magic enemy")
+        sr.state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Skewer", role: "travel", weapon_sets_mask: 2u8, supports: ["Hit and Run", "Zerphi's Infamy"] })
+        let gated_skewer = stage_play_notes(sr.state, false, true, false)
+        assert gated_skewer.contains("50 Glory each time") && gated_skewer.contains("Move 10 m") && gated_skewer.contains("next Heavy Stun")
+        let gated_tw = stage_play_notes(sr.state, true, false, false)
+        assert gated_tw.contains("50 榮耀") && gated_tw.contains("10 公尺") && gated_tw.contains("重度暈眩")
+        sr.state.skills[7u64].enabled = false
         sr.state.skills[0u64].weapon_sets_mask = 1u8
         sr.state.skills[0u64].role = "boss"
         sr.state.skills[6u64] = sebbuild.poe_types.EquippedSkill { name: "Infernal Step", role: "clear", weapon_sets_mask: 2u8, enabled: true }

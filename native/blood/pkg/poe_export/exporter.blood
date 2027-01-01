@@ -2045,10 +2045,16 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
             } else if eq.name == "Blade Conduit" && !zerphi && !meg {
                 // Blade_Conduit.txt:47-56,268-272.
                 notes.push(if zh { "${ws}靠近王時可用雷刃聚導，冷卻好再用，使王留在感電地面上" } else { "${ws}Optionally use Blade Conduit at close range and recast when ready to keep the boss on Shocked Ground" })
-            } else if eq.name == "Skewer" && !zerphi && !meg {
-                // Skewer.txt:49-52,281-285. Hit and Run requires fresh movement.
+            } else if eq.name == "Skewer" {
+                // Skewer.txt:49-52,281-285 and supports_1.0.1.json:21343-49,26765-79,44774-83.
+                // Movement and Glory are independent and reset on each use.
+                let glory = if zerphi {
+                    if zh { "無情刺穿每次需用其他技能消耗 1,000 生命累積 50 榮耀，未達門檻就跳過。" } else { "Skip Skewer until you spend 1,000 Life on other skills for 50 Glory each time. " }
+                } else if meg {
+                    if zh { "無情刺穿每次需先以攻擊擊中累積 30 榮耀。" } else { "Earn 30 Glory from attack hits before each Skewer. " }
+                } else { "" }
                 let movement = if !skill_has_support_norm(eq, "hit and run") { "" } else if zh { "每次先移動 10 公尺。" } else { "Move 10 m before each use. " }
-                notes.push(if zh { "${ws}${movement}首次用無情刺穿開啟破綻。等王再次重度暈眩，趁暈眩時重施以開啟更大的破綻" } else { "${ws}${movement}Use Skewer once for Weakness. Wait for the next Heavy Stun and Skewer during it for a larger Weakness" })
+                notes.push(if zh { "${ws}${glory}${movement}首次用無情刺穿開啟破綻。等王再次重度暈眩，趁暈眩時重施以開啟更大的破綻" } else { "${ws}${glory}${movement}Use Skewer once for Weakness. Wait for the next Heavy Stun and Skewer during it for a larger Weakness" })
             } else if eq.name == "Shadow Assault" && life_boss {
                 // supports_1.0.1.json:24585-610, Berserk.txt:47-52,158-162.
                 let source = if skill_has_support_norm(eq, "lifetap") { if zh { "活栓" } else { "Lifetap" } } else if zh { "祭血術" } else { "Blood Magic" }
