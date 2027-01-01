@@ -1224,6 +1224,15 @@ priv fn is_jewel_socket_active_on_ws(
     }
 }
 
+// Only the Heroic Tragedy and Undying Hate arms read this table in
+// poe_jewels/eval.blood. Ordinary jewel probes need no copy of its seeds.
+priv fn timeless_inputs(world: WorldContext, jewels: [sebbuild.poe_jewels.Jewel]) -> Option<sebbuild.poe_jewels.TimelessData> {
+    for j in jewels {
+        if j is .HeroicTragedy(_) || j is .UndyingHate(_) { return .Some(world.timeless.clone()) }
+    }
+    .None
+}
+
 priv fn collect_jewel_eval(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -1378,7 +1387,7 @@ priv fn collect_jewel_eval(
             poe_jewels.view_of(),
             alloc_mask,
             world.jewel_geom,
-            .Some(world.timeless.clone()),
+            timeless_inputs(world, poe_jewels.view_of()),
             aff_items.view_of(),
             aff_map,
             node_stats,
@@ -11137,6 +11146,31 @@ priv fn verify_asc_grants_skill(
     (false, grant_nid)
 }
 
+// These checks intentionally use the raw allocation with jewel overrides.
+// The combat tree may already have stripped unreachable nodes.
+@derive(Copy)
+priv struct LegalityNodes {
+    oasis: bool, flesh: bool, talisman: bool, stonefist: bool,
+}
+
+priv fn legality_nodes(state: sebbuild.poe_types.BuildState, ws: u8) -> LegalityNodes {
+    LegalityNodes {
+        oasis: has_allocated_node_for_ws(state, ws, 25100i32),
+        flesh: has_allocated_node_for_ws(state, ws, 17696i32),
+        talisman: is_necromantic_talisman_active(state, ws),
+        stonefist: has_allocated_node_for_ws(state, ws, 39595i32),
+    }
+}
+
+priv fn jewel_legality_nodes(world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8, j: JewelEvalBundle) -> LegalityNodes {
+    if j.suppressed_node_ids.is_empty() && j.conquered_keystone_ids.is_empty() && j.granted_keystones.is_empty() {
+        return legality_nodes(state, ws)
+    }
+    let eff = suppress_and_inject_keystones_for_ws(world, state, ws, j.suppressed_node_ids.view_of(),
+        j.conquered_keystone_ids.view_of(), j.granted_keystones.view_of())
+    legality_nodes(eff, ws)
+}
+
 priv fn collect_legality_errors_full_with_root(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -11159,6 +11193,42 @@ priv fn collect_legality_errors_full_with_root(
     stage: sebbuild.poe_types.StageSpec,
     ehp_min: f64,
     cost_bd: sebbuild.poe_economy.BuildCostBreakdown,
+    spec_tree_root: i32,
+) -> Vec<str> {
+    validate_with_jewel_bundles(
+        world, state, ws1_stats, ws2_stats,
+        tree_ws1, tree_ws2, flags_ws1, flags_ws2,
+        jewel_ws1, jewel_ws2, pre_ws1, pre_ws2,
+        prism_bonuses, spirit_ws1, spirit_ws2,
+        boss_tl, clear_tl, exp_tl, stage, ehp_min, cost_bd,
+        collect_jewel_eval(world, state, 1u8), collect_jewel_eval(world, state, 2u8),
+        collect_jewel_eval(world, state, 3u8), spec_tree_root,
+    )
+}
+
+priv fn validate_with_jewel_bundles(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws1_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ws2_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    tree_ws1: [sebbuild.poe_types.StatDelta],
+    tree_ws2: [sebbuild.poe_types.StatDelta],
+    flags_ws1: TreeExtraFlags,
+    flags_ws2: TreeExtraFlags,
+    jewel_ws1: [sebbuild.poe_types.StatDelta],
+    jewel_ws2: [sebbuild.poe_types.StatDelta],
+    pre_ws1: [sebbuild.poe_types.StatDelta],
+    pre_ws2: [sebbuild.poe_types.StatDelta],
+    prism_bonuses: std.Map<str, i32>,
+    spirit_ws1: sebbuild.poe_sim_defense.SpiritLedger,
+    spirit_ws2: sebbuild.poe_sim_defense.SpiritLedger,
+    boss_tl: sebbuild.poe_types.TimelineReport,
+    clear_tl: sebbuild.poe_types.TimelineReport,
+    exp_tl: sebbuild.poe_types.TimelineReport,
+    stage: sebbuild.poe_types.StageSpec,
+    ehp_min: f64,
+    cost_bd: sebbuild.poe_economy.BuildCostBreakdown,
+    je_o1: JewelEvalBundle, je_o2: JewelEvalBundle, je3: JewelEvalBundle,
     spec_tree_root: i32,
 ) -> Vec<str> {
     let errors = Vec.new<str>()
@@ -11437,36 +11507,11 @@ priv fn collect_legality_errors_full_with_root(
         })
     }
     // Oasis (25100 or jewel-granted / STAT_TREE_STAT_CANNOT_USE_CHARMS) + Belt charm-slot cap legality.
-    let je_o1 = collect_jewel_eval(world, state, 1u8)
-    let je_o2 = collect_jewel_eval(world, state, 2u8)
-    let eff_o1 = suppress_and_inject_keystones_for_ws(
-        world, state, 1u8,
-        je_o1.suppressed_node_ids.view_of(),
-        je_o1.conquered_keystone_ids.view_of(),
-        je_o1.granted_keystones.view_of(),
-    )
-    let eff_o2 = suppress_and_inject_keystones_for_ws(
-        world, state, 2u8,
-        je_o2.suppressed_node_ids.view_of(),
-        je_o2.conquered_keystone_ids.view_of(),
-        je_o2.granted_keystones.view_of(),
-    )
-    let has_oasis: bool = flags_ws1.cannot_use_charms
-        || flags_ws2.cannot_use_charms
-        || has_allocated_node_for_ws(eff_o1, 1u8, 25100i32)
-        || has_allocated_node_for_ws(eff_o2, 2u8, 25100i32)
-        || (if ws3_active {
-            let je_o3 = collect_jewel_eval(world, state, 3u8)
-            let eff_o3 = suppress_and_inject_keystones_for_ws(
-                world, state, 3u8,
-                je_o3.suppressed_node_ids.view_of(),
-                je_o3.conquered_keystone_ids.view_of(),
-                je_o3.granted_keystones.view_of(),
-            )
-            has_allocated_node_for_ws(eff_o3, 3u8, 25100i32)
-        } else {
-            false
-        })
+    let nodes1 = jewel_legality_nodes(world, state, 1u8, je_o1)
+    let nodes2 = jewel_legality_nodes(world, state, 2u8, je_o2)
+    let nodes3 = if ws3_active { jewel_legality_nodes(world, state, 3u8, je3) } else { nodes1 }
+    let has_oasis = flags_ws1.cannot_use_charms || flags_ws2.cannot_use_charms
+        || nodes1.oasis || nodes2.oasis || nodes3.oasis
     let has_belt: bool = false
     let max_charms: i32 = 1i32
     let equipped_charms: i32 = 0i32
@@ -11505,8 +11550,8 @@ priv fn collect_legality_errors_full_with_root(
     }
 
     let has_aug_flesh_anoint: bool = false
-    let nt_af_ws1: bool = is_necromantic_talisman_active(eff_o1, 1u8) || flags_ws1.amulet_disabled
-    let nt_af_ws2: bool = is_necromantic_talisman_active(eff_o2, 2u8) || flags_ws2.amulet_disabled
+    let nt_af_ws1: bool = nodes1.talisman || flags_ws1.amulet_disabled
+    let nt_af_ws2: bool = nodes2.talisman || flags_ws2.amulet_disabled
     for it in state.items.view_of() {
         if it.slot == .Amulet && it.anoint_node > 0i32 {
             if !is_valid_amulet_anoint_node_in_raw(world.raw_tree, it.anoint_node) {
@@ -11516,21 +11561,7 @@ priv fn collect_legality_errors_full_with_root(
             }
         }
     }
-    let has_aug_flesh_ws3: bool = if ws3_active {
-        let je_af3 = collect_jewel_eval(world, state, 3u8)
-        let eff_af3 = suppress_and_inject_keystones_for_ws(
-            world, state, 3u8,
-            je_af3.suppressed_node_ids.view_of(),
-            je_af3.conquered_keystone_ids.view_of(),
-            je_af3.granted_keystones.view_of(),
-        )
-        has_allocated_node_for_ws(eff_af3, 3u8, 17696i32)
-    } else {
-        false
-    }
-    let aug_flesh_bonus: i32 = if has_allocated_node_for_ws(eff_o1, 1u8, 17696i32)
-        || has_allocated_node_for_ws(eff_o2, 2u8, 17696i32)
-        || has_aug_flesh_ws3
+    let aug_flesh_bonus: i32 = if nodes1.flesh || nodes2.flesh || nodes3.flesh
         || has_aug_flesh_anoint
     {
         2i32
@@ -11590,8 +11621,10 @@ priv fn collect_legality_errors_full_with_root(
                 empty_disc,
                 0u64,
                 world.jewel_geom,
-                .Some(world.timeless.clone()),
-                .Some(world.pale_sovereign_affinities.clone()),
+                timeless_inputs(world, poe_jwls.view_of()),
+                if for j in poe_jwls.view_of() { if j is .PaleSovereignsDemand(_) { break true } } else { false } {
+                    .Some(world.pale_sovereign_affinities.clone())
+                } else { .None },
                 eff_asc_id,
                 empty_disc,
                 false,
@@ -11775,12 +11808,11 @@ priv fn collect_legality_errors_full_with_root(
     let has_spirit_ws3_leg: bool = false
     for ws in active_ws_list.view_of() {
         let ws_bit: u8 = 1u8 << (ws - 1u8)
-        let (st_ws, td, jd, pd, tfl, eff_st_eq) = if ws == 1u8 {
-            (ws1_stats.clone(), tree_ws1.to_vec(), jewel_ws1.to_vec(), pre_ws1.to_vec(), flags_ws1.clone(), eff_o1.clone())
+        let (st_ws, td, jd, pd, tfl, nodes) = if ws == 1u8 {
+            (ws1_stats.clone(), tree_ws1.to_vec(), jewel_ws1.to_vec(), pre_ws1.to_vec(), flags_ws1.clone(), nodes1)
         } else if ws == 2u8 {
-            (ws2_stats.clone(), tree_ws2.to_vec(), jewel_ws2.to_vec(), pre_ws2.to_vec(), flags_ws2.clone(), eff_o2.clone())
+            (ws2_stats.clone(), tree_ws2.to_vec(), jewel_ws2.to_vec(), pre_ws2.to_vec(), flags_ws2.clone(), nodes2)
         } else {
-            let je3 = collect_jewel_eval(world, state, 3u8)
             let eff_st3 = suppress_and_inject_keystones_for_ws(
                 world, state, 3u8,
                 je3.suppressed_node_ids.view_of(),
@@ -11802,12 +11834,12 @@ priv fn collect_legality_errors_full_with_root(
             has_spirit_ws3_leg = true
             ws3_stats_leg = s3.clone()
             has_ws3_stats_leg = true
-            (s3, t3, j3, p3, f3, eff_st3)
+            (s3, t3, j3, p3, f3, nodes3)
         }
         let (base_attrs, inc_s, inc_d, inc_i, less_a) = compute_unequipped_attr_base_for_ws(
             state, ws, stage, td.view_of(), jd.view_of(), pd.view_of(), world.generic_attr_nids,
         )
-        let nt_active_eq: bool = is_necromantic_talisman_active(eff_st_eq, ws) || tfl.amulet_disabled
+        let nt_active_eq: bool = nodes.talisman || tfl.amulet_disabled
         let gb: bool = (st_ws.keystone_flags & sebbuild.poe_types.KF_GIANTS_BLOOD) != 0u64 || tfl.triple_weapon_attr_req
         let has_mm: bool = (st_ws.keystone_flags & sebbuild.poe_sim_stats.KF_MANIFOLD_MASTER) != 0u64
         let weap_mult: f64 = (if gb { 3.0 } else { 1.0 }) * (if has_mm { 0.80 } else { 1.0 })
@@ -11832,7 +11864,7 @@ priv fn collect_legality_errors_full_with_root(
         let eq_inc_i: f64 = inc_i
         let eq_less_a: f64 = less_a
         // R23 Code 1 #6: Way of the Stonefist (39595) ignores Glove Attribute Requirements.
-        let has_stonefist: bool = has_allocated_node_for_ws(eff_st_eq, ws, 39595i32)
+        let has_stonefist: bool = nodes.stonefist
         for it in state.items.view_of() {
             if !is_item_active_for_ws_in(state.items.view_of(), it.slot, ws) { continue }
             let cls = match world.items.find_base(it.base_name) {
@@ -12398,7 +12430,7 @@ fn evaluate_hydrated_cached(
     let need_ws3_ev: bool = (has_ws3_unlock_ev && (!state.ws3_nodes.is_empty() || has_ws3_items(state) || has_ws3_skills(state)))
         || (match find_primary_skill(state, "boss", state.primary_boss_skill) { .Some(eb) => active_ws_for_skill(eb, 2u8) == 3u8, .None => false })
         || (match find_primary_skill(state, "clear", state.primary_clear_skill) { .Some(ec) => active_ws_for_skill(ec, 1u8) == 3u8, .None => false })
-    let jewel_eval_ws3 = if need_ws3_ev { collect_jewel_eval(world, state, 3u8) } else { jewel_eval_ws1.clone() }
+    let jewel_eval_ws3 = if need_ws3_ev || state.asc_nodes.contains(50042i32) { collect_jewel_eval(world, state, 3u8) } else { jewel_eval_ws1.clone() }
     let eff_state_ws3 = if need_ws3_ev {
         let eff_conn3 = strip_unreachable_ordinary_nodes_for_ws(world, eff_state_asc_conn, 3u8, spec.tree_root)
         suppress_and_inject_keystones_for_ws(
@@ -12798,7 +12830,7 @@ fn evaluate_hydrated_cached(
     let cost_bd = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, state, stage.tier)
 
     // 10. Legality validation (Audit A #3, #10; Audit B #1, #4, #12).
-    let errors = collect_legality_errors_full_with_root(
+    let errors = validate_with_jewel_bundles(
         world, state, ws1_stats, ws2_stats,
         tree_ws1.view_of(), tree_ws2.view_of(),
         flags_ws1, flags_ws2,
@@ -12807,7 +12839,7 @@ fn evaluate_hydrated_cached(
         jewel_eval_ws1.prism_skill_bonuses,
         spirit_ws1, spirit_ws2,
         boss_tl, clear_tl, exp_tl,
-        stage, ehp_min, cost_bd, spec.tree_root,
+        stage, ehp_min, cost_bd, jewel_eval_ws1, jewel_eval_ws2, jewel_eval_ws3, spec.tree_root,
     )
     for he in hydrate_errors {
         errors.push(he.clone())
