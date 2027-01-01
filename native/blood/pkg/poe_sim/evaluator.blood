@@ -3359,15 +3359,27 @@ priv fn make_session_config_ex(
         || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG) > 0.0
     let mana_regen_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S)
     let life_regen_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S)
-    let mf_rate: f64 = if enemy.is_boss {
-        ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_BOSS_S)
-    } else {
-        ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_CLEAR_S)
+    let mf = sebbuild.combat_sim.RecoveryFlask {
+        amount: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_AMOUNT),
+        duration: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_EFF_DUR_S),
+        capacity: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_CAPACITY),
+        cost: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_COST),
+        passive_s: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_PASSIVE_S),
+        gain_mult: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_GAIN_MULT),
+        free_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_FREE_CHANCE),
+        instant_fraction: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_INSTANT_FRACTION),
+        persist: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_PERSIST) > 0.0,
     }
-    let lf_rate: f64 = if enemy.is_boss {
-        ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_FLASK_BOSS_S)
-    } else {
-        ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_FLASK_CLEAR_S)
+    let lf = sebbuild.combat_sim.RecoveryFlask {
+        amount: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_AMOUNT),
+        duration: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_FLASK_EFF_DUR_S),
+        capacity: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_CAPACITY),
+        cost: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_COST),
+        passive_s: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S),
+        gain_mult: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_GAIN_MULT),
+        free_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_FREE_CHANCE),
+        instant_fraction: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_INSTANT_FRACTION),
+        persist: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_PERSIST) > 0.0,
     }
     let m_rec_m: f64 = std.f64.max(0.1, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REC_MULT))
     let l_rec_m: f64 = std.f64.max(0.1, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REC_MULT))
@@ -3503,7 +3515,9 @@ priv fn make_session_config_ex(
         regen_eff_mult: 1.0,
         non_regen_recovery_s: 0.0,
         drain_s: 0.0,
-        flask_rate_s: mf_rate,
+        // Lavianga's Spirits applies continuously without using charges.
+        flask_rate_s: if mf.amount == 0.0 { ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_BOSS_S) } else { 0.0 },
+        flask: mf,
         leech_pct: mana_leech_frac,
         leech_amount_mult: inc_mana_leech_amt,
         leech_rate_mult: inc_mana_leech_spd,
@@ -3526,7 +3540,8 @@ priv fn make_session_config_ex(
         regen_eff_mult: 1.0,
         non_regen_recovery_s: 0.0,
         drain_s: self_degen_s,
-        flask_rate_s: lf_rate,
+        flask_rate_s: 0.0,
+        flask: lf,
         leech_pct: life_leech_frac,
         leech_amount_mult: vp_amt_mult,
         leech_rate_mult: vp_rate_mult,
@@ -3544,7 +3559,7 @@ priv fn make_session_config_ex(
         dur_s: dur_s,
         base_life_flat_regen_s: life_regen_s,
         caustic_mana_life_pct: 0.0,
-        reg_mf_rate: mf_rate,
+        reg_mf_rate: 0.0,
         self_life_degen_s: self_degen_s,
         max_life: life_max,
         same_life: 1i32,

@@ -970,6 +970,11 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.local(LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE, v0))
         return ops
     }
+    // Utility Belt implicit, bases_1.0.json:47511.
+    if s.ends_with("% of flask recovery applied instantly") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT, v0))
+        return ops
+    }
     if std.text.contains(s, "reduced amount recovered") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT, v0))
         return ops

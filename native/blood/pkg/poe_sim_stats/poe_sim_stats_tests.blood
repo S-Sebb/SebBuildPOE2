@@ -3270,3 +3270,22 @@ test "Greymake scales once before attribute multipliers on both weapon sets" {
     assert early.dex_val - late.dex_val == 60.0
     assert early.int_val - late.int_val == 60.0
 }
+
+test "instant recovery stays local and constant mana recovery never consumes charges" {
+    let lf = mk_item(.LifeFlask1, .Magic, "Seething Ultimate Life Flask", "Ultimate Life Flask")
+    lf.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT, val: 100.0 }]
+    let mf = mk_item(.ManaFlask1, .Magic, "Mana Flask", "Ultimate Mana Flask")
+    let st = mk_state("Ranger", 10i32, 80i32, [], [], [lf, mf])
+    let ws = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert ws.stats.get(sebbuild.poe_types.STAT_EX_LF_INSTANT_FRACTION) == 1.0
+    assert ws.stats.get(sebbuild.poe_types.STAT_EX_MF_INSTANT_FRACTION) == 0.0
+    assert ws.stats.get(sebbuild.poe_types.STAT_EX_MF_COST) == 10.0
+    assert ws.stats.get(sebbuild.poe_types.STAT_EX_MF_CAPACITY) == 75.0
+    let lav = mk_item(.ManaFlask1, .Unique, "Lavianga's Spirits", "Gargantuan Mana Flask")
+    lav.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, val: 27.75 }]
+    let ls = mk_state("Ranger", 10i32, 80i32, [], [], [lav])
+    let lw = resolve_ws_stats(ls, 1u8, [], [], [], [])
+    assert lw.stats.get(sebbuild.poe_types.STAT_EX_MF_AMOUNT) == 0.0
+    assert lw.stats.get(EX_MANA_FLASK_BOSS_S) == 27.75
+    assert lw.stats.get(EX_MANA_FLASK_CLEAR_S) == 27.75
+}

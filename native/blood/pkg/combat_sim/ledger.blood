@@ -11,7 +11,22 @@ pub const LEDGER_EV_ADD_ON_HIT_INSTANT: i32 = 5i32
 pub const LEDGER_EV_NON_HIT_LEECH: i32 = 6i32
 
 @repr(C)
+@derive(Copy)
+pub struct RecoveryFlask {
+    pub amount: f64 = 0.0
+    pub duration: f64 = 0.0
+    pub capacity: f64 = 0.0
+    pub cost: f64 = 0.0
+    pub passive_s: f64 = 0.0
+    pub gain_mult: f64 = 1.0
+    pub free_chance: f64 = 0.0
+    pub instant_fraction: f64 = 0.0
+    pub persist: bool = false
+}
+
+@repr(C)
 pub struct LedgerConfigC {
+    pub flask: RecoveryFlask = RecoveryFlask {}
     pub pool_max: f64
     pub regen_pool_max: f64
     pub start_pool: f64
@@ -75,6 +90,10 @@ priv struct TimedRate {
 }
 
 priv struct LedgerState {
+    flask: RecoveryFlask
+    charges: f64
+    flask_until: f64 = 0.0
+    free_use_progress: f64 = 0.0
     pool_max: f64
     regen_pool_max: f64
     start_pool: f64
@@ -176,7 +195,86 @@ priv fn clear_non_persistent_leeches(mut list: Vec<TimedRate>) {
     list.truncate(w)
 }
 
+// Keywords.txt:1480-1496. Start with a full flask. Model manual use
+// after spending a third of the pool (or one flask's worth if smaller).
+// PoB2 Classes/Item.lua:2867-89 separates instant and gradual recovery.
+priv fn wants_flask(st: LedgerState) -> bool {
+    let f = st.flask
+    !st.vaal_pact && f.amount > 0.0 && f.cost > 0.0 && f.duration > 0.0
+        && st.pool_max - st.cur >= std.f64.min(st.pool_max / 3.0, f.amount) - 1e-9
+}
+
+priv fn use_ready_flask(mut st: LedgerState) {
+    let f = st.flask
+    if st.flask_until > st.now_t + 1e-9 || !wants_flask(st) || st.charges + 1e-9 < f.cost { return }
+    // Even a free use requires the normal charge threshold. Accumulate
+    // chance deterministically, without discounting each use's cost.
+    st.free_use_progress = st.free_use_progress + f.free_chance
+    if st.free_use_progress >= 1.0 - 1e-9 {
+        st.free_use_progress = st.free_use_progress - 1.0
+    } else {
+        st.charges = std.f64.max(0.0, st.charges - f.cost)
+    }
+    let instant = std.f64.min(f.amount * f.instant_fraction, st.pool_max - st.cur)
+    st.cur = st.cur + instant
+    st.total_flask_effective = st.total_flask_effective + instant
+    if f.instant_fraction < 1.0 && (f.persist || st.cur < st.pool_max - 1e-9) {
+        st.flask_until = st.now_t + f.duration
+    }
+}
+
 priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
+    let f = st.flask
+    if f.amount <= 0.0 {
+        st.advance_segment(target_t)
+        return
+    }
+    if st.cur >= st.pool_max - 1e-9 && !f.persist { st.flask_until = 0.0 }
+    while target_t > st.now_t + 1e-12 {
+        let previous_until = st.flask_until
+        let previous_charges = st.charges
+        let was_low = wants_flask(st)
+        let stop = target_t
+        if st.flask_until > st.now_t + 1e-9 {
+            stop = std.f64.min(stop, st.flask_until)
+            st.flask_rate_s = f.amount * (1.0 - f.instant_fraction) / f.duration
+        } else {
+            st.flask_rate_s = 0.0
+            if f.passive_s > 0.0 && st.charges + 1e-9 < f.cost && f.capacity >= f.cost && wants_flask(st) {
+                let ready = st.now_t + (f.cost - st.charges) / f.passive_s
+                if ready > st.now_t + 1e-12 { stop = std.f64.min(stop, ready) }
+            }
+        }
+        st.charges = std.f64.min(f.capacity, st.charges + f.passive_s * (stop - st.now_t))
+        st.advance_segment(stop)
+        if st.cur >= st.pool_max - 1e-9 && !f.persist { st.flask_until = 0.0 }
+        let expired = previous_until > 0.0 && previous_until <= st.now_t + 1e-9
+        if expired { st.flask_until = 0.0 }
+        let recharged = previous_charges + 1e-9 < f.cost && st.charges + 1e-9 >= f.cost
+        if expired || recharged || (!was_low && st.drain_s > 0.0 && st.cur > 0.0) {
+            use_ready_flask(mut st)
+        }
+    }
+}
+
+// One confirmed normal kill per resolved clear target, never an assumed
+// full pack and never a boss hit. Keywords.txt:1482-84 grants half Power.
+priv fn ledger_credit_flask_kill(mut st: LedgerState, t: f64, power: f64) {
+    let f = st.flask
+    if f.amount <= 0.0 { return }
+    st.advance_to(t)
+    let previous = st.charges
+    st.charges = std.f64.min(f.capacity, previous + 0.5 * std.f64.max(0.0, power) * f.gain_mult)
+    if previous + 1e-9 < f.cost { use_ready_flask(mut st) }
+}
+
+pub fn CombatSession.credit_flask_kill(mut s: CombatSession, t: f64, power: f64) {
+    if !s.blood_magic { ledger_credit_flask_kill(mut s.mana, t, power) }
+    ledger_credit_flask_kill(mut s.life, t, power)
+    if !s.same_life { ledger_credit_flask_kill(mut s.self_life, t, power) }
+}
+
+priv fn LedgerState.advance_segment(mut st: LedgerState, target_t: f64) {
     let t_p = st.now_t
     if target_t <= t_p + 1e-12 {
         return
@@ -479,6 +577,8 @@ priv fn new_ledger_state(cfg: LedgerConfigC) -> LedgerState {
     let regen_pool_max = if cfg.regen_pool_max < 0.0 { pool_max } else { cfg.regen_pool_max }
     let start_pool = std.f64.clamp(cfg.start_pool, 0.0, pool_max)
     LedgerState {
+        flask: cfg.flask,
+        charges: cfg.flask.capacity,
         pool_max,
         regen_pool_max,
         start_pool,
@@ -536,13 +636,15 @@ priv fn ledger_advance_to(mut st: LedgerState, t: f64) {
 priv fn ledger_spend(mut st: LedgerState, t: f64, cost: f64) {
     st.advance_to(t)
     let c = std.f64.max(0.0, cost)
+    let paid = st.cur >= c - 1e-9
     st.total_spent = st.total_spent + c
-    if st.cur < c - 1e-9 {
+    if !paid {
         st.oom_events = st.oom_events + 1i32
         st.total_drain_deficit = st.total_drain_deficit + std.f64.max(0.0, c - st.cur)
     }
     st.cur = std.f64.max(0.0, st.cur - c)
     st.min_pool = std.f64.min(st.min_pool, st.cur)
+    if paid && c > 0.0 && st.flask.amount > 0.0 { use_ready_flask(mut st) }
 }
 
 priv fn ledger_admit_leech_instance(

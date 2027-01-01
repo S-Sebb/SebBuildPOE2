@@ -5733,3 +5733,39 @@ test "mixed hits consume the last shield with Chaos first and preserve pure-life
     hit.net_chaos_res_pct = 100.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(hit) - 4246.0 * 3900.0 / non_chaos) < 1e-9
 }
+
+test "recovery flask grants seven whole uses then waits for real kills" {
+    let cfg = base_ledger_config()
+    cfg.flask = RecoveryFlask { amount: 100.0, duration: 3.0, capacity: 75.0, cost: 10.0, instant_fraction: 1.0 }
+    let st = new_ledger_state(cfg)
+    for i in 0i32..8i32 { ledger_spend(mut st, i.to_f64(), 100.0) }
+    ledger_advance_to(mut st, 50.0)
+    assert st.cur == 900.0 && st.charges == 5.0
+    ledger_credit_flask_kill(mut st, 50.0, 9.0)
+    assert st.cur == 900.0 && st.charges == 9.5
+    ledger_credit_flask_kill(mut st, 51.0, 1.0)
+    assert st.cur == 1000.0 && st.charges == 0.0
+    assert std.f64.abs(ledger_finish(st).energy_residual) < 1e-9
+}
+
+test "partial instant flask respects duration refill timing and unrelated events" {
+    let cfg = base_ledger_config()
+    cfg.flask = RecoveryFlask { amount: 100.0, duration: 2.0, capacity: 10.0, cost: 10.0, instant_fraction: 0.2, passive_s: 2.0 }
+    let st = new_ledger_state(cfg)
+    ledger_spend(mut st, 0.0, 300.0)
+    assert st.cur == 720.0 && st.min_pool == 700.0
+    ledger_advance_to(mut st, 1.0)
+    assert st.cur == 760.0
+    ledger_advance_to(mut st, 4.9)
+    assert st.cur == 800.0
+    ledger_advance_to(mut st, 5.0)
+    assert st.cur == 820.0
+    ledger_advance_to(mut st, 7.0)
+    assert st.cur == 900.0
+    assert std.f64.abs(ledger_finish(st).energy_residual) < 1e-9
+    cfg.flask.instant_fraction = 1.0
+    let bad = new_ledger_state(cfg)
+    ledger_spend(mut bad, 0.0, 1001.0)
+    ledger_advance_to(mut bad, 1.0)
+    assert bad.oom_events == 1i32 && bad.charges == 10.0 && bad.cur == 0.0
+}

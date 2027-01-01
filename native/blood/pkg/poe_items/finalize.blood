@@ -122,6 +122,7 @@ fn is_flask_intrinsic_stat(id: u16) -> bool {
     id == sebbuild.poe_types.STAT_FLASK_MANA_REC_INC ||
     id == sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC ||
     id == sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT ||
+    id == sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT ||
     id == sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT ||
     id == sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED ||
     id == sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC ||
@@ -679,7 +680,14 @@ pub fn finalize_item(
                 // "Recovery rate" on a flask is local to that flask.
                 if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
                     let low = sebbuild.poe_types.norm_key(ln)
-                    let key = if low.ends_with("% increased amount recovered") { sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT }
+                    // special_mods_1.0.json:28176-28265. Instant recovery
+                    // is local, so the other flask cannot inherit it.
+                    if low == "instant recovery" {
+                        glob[sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT.to_u64()] = 100.0
+                        continue
+                    }
+                    let key = if low.ends_with("% of recovery applied instantly") { sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT }
+                        else if low.ends_with("% increased amount recovered") { sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT }
                         else if low.ends_with("% increased recovery rate") { sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC }
                         else if low.ends_with("% increased maximum charges") { sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC }
                         else if low.ends_with("% reduced charges per use") { sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED }

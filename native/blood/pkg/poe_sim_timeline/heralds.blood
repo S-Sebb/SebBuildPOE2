@@ -769,6 +769,7 @@ pub fn step_herald_effects_session(
     }
 
     // On-kill recovery / drain
+    if !st.scenario.is_boss() { session.credit_flask_kill(t_led, cfg.monster_power) }
     if cfg.life_on_kill_net > 0.0 {
         session.ledger_hit(2i32, t_led, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
     } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {

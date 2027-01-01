@@ -407,9 +407,19 @@ pub struct FlaskRates {
     pub mana_boss_s: f64,
     pub mana_clear_s: f64,
     pub mana_eff_dur_s: f64,
+    pub mana_amount: f64,
+    pub mana_capacity: f64,
+    pub mana_cost: f64,
+    pub mana_passive_s: f64,
+    pub mana_gain_mult: f64,
     pub life_boss_s: f64,
     pub life_clear_s: f64,
     pub life_eff_dur_s: f64,
+    pub life_amount: f64,
+    pub life_capacity: f64,
+    pub life_cost: f64,
+    pub life_passive_s: f64,
+    pub life_gain_mult: f64,
 }
 
 pub fn compute_flask_recovery_rates(
@@ -458,6 +468,11 @@ pub fn compute_flask_recovery_rates(
     let m_boss: f64 = 0.0
     let m_clear: f64 = 0.0
     let m_eff_dur: f64 = 0.0
+    let mana_amount = 0.0f64
+    let mana_capacity = 0.0f64
+    let mana_cost = 0.0f64
+    let mana_passive_s = 0.0f64
+    let mana_gain_mult = 0.0f64
     if mf_base.amount > 0.0 {
         let qual_m: f64 = 1.0 + std.f64.max(0.0, mf_quality.to_f64()) / 100.0
         let dur_m: f64 = std.f64.max(0.25, 1.0 + (global_flask_dur_inc + mf_dur_inc) / 100.0)
@@ -474,6 +489,14 @@ pub fn compute_flask_recovery_rates(
         let max_chg: f64 = std.f64.max(1.0, mf_base.max_charges * std.f64.max(0.1, 1.0 + (global_max_chg_inc + mf_max_chg_inc) / 100.0))
         let gain_m: f64 = std.f64.max(0.1, 1.0 + (global_chg_gain_inc + mf_chg_gain_inc) / 100.0)
         let passive_cps: f64 = (global_cps + mf_cps) * gain_m
+        // Preserve the old summary rates for estimates. Combat requires
+        // whole paid uses, not fractions of a flask spread over the fight.
+        // Classes/Item.lua:2887-88 floors charge cost before using the flask.
+        mana_amount = amt_per_use / dur_m * std.f64.max(0.25, 1.0 + global_flask_dur_inc / 100.0)
+        mana_capacity = max_chg
+        mana_cost = std.f64.max(1.0, std.f64.floor(mf_base.charges_per_use * std.f64.max(0.1, 1.0 - (global_chg_used_red + mf_charges_used_red) / 100.0) + 1e-9))
+        mana_passive_s = std.f64.max(0.0, passive_cps)
+        mana_gain_mult = gain_m
         let boss_uses: f64 = std.f64.min(dur_ref / m_eff_dur, (max_chg + passive_cps * dur_ref) / eff_use)
         m_clear = amt_per_use / m_eff_dur
         m_boss = std.f64.min(m_clear, (boss_uses * amt_per_use) / std.f64.max(1.0, dur_ref))
@@ -482,6 +505,11 @@ pub fn compute_flask_recovery_rates(
     let l_boss: f64 = 0.0
     let l_clear: f64 = 0.0
     let l_eff_dur: f64 = 0.0
+    let life_amount = 0.0f64
+    let life_capacity = 0.0f64
+    let life_cost = 0.0f64
+    let life_passive_s = 0.0f64
+    let life_gain_mult = 0.0f64
     if lf_base.amount > 0.0 {
         let qual_m: f64 = 1.0 + std.f64.max(0.0, lf_quality.to_f64()) / 100.0
         let dur_m: f64 = std.f64.max(0.25, 1.0 + (global_flask_dur_inc + lf_dur_inc) / 100.0)
@@ -498,6 +526,11 @@ pub fn compute_flask_recovery_rates(
         let max_chg: f64 = std.f64.max(1.0, lf_base.max_charges * std.f64.max(0.1, 1.0 + (global_max_chg_inc + lf_max_chg_inc) / 100.0))
         let gain_m: f64 = std.f64.max(0.1, 1.0 + (global_chg_gain_inc + lf_chg_gain_inc) / 100.0)
         let passive_cps: f64 = (global_cps + lf_cps) * gain_m
+        life_amount = amt_per_use / dur_m * std.f64.max(0.25, 1.0 + global_flask_dur_inc / 100.0)
+        life_capacity = max_chg
+        life_cost = std.f64.max(1.0, std.f64.floor(lf_base.charges_per_use * std.f64.max(0.1, 1.0 - (global_chg_used_red + lf_charges_used_red) / 100.0) + 1e-9))
+        life_passive_s = std.f64.max(0.0, passive_cps)
+        life_gain_mult = gain_m
         let boss_uses: f64 = std.f64.min(dur_ref / l_eff_dur, (max_chg + passive_cps * dur_ref) / eff_use)
         l_clear = amt_per_use / l_eff_dur
         l_boss = std.f64.min(l_clear, (boss_uses * amt_per_use) / std.f64.max(1.0, dur_ref))
@@ -507,9 +540,11 @@ pub fn compute_flask_recovery_rates(
         mana_boss_s: m_boss,
         mana_clear_s: m_clear,
         mana_eff_dur_s: m_eff_dur,
+        mana_amount, mana_capacity, mana_cost, mana_passive_s, mana_gain_mult,
         life_boss_s: l_boss,
         life_clear_s: l_clear,
         life_eff_dur_s: l_eff_dur,
+        life_amount, life_capacity, life_cost, life_passive_s, life_gain_mult,
     }
 }
 
@@ -2460,7 +2495,9 @@ pub fn resolve_ws_stats_full(
 
     let glob_f_dur: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_DURATION_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_DURATION_INC) - mf_dur_loc - lf_dur_loc
     let glob_f_rr: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) - mf_rr_loc - lf_rr_loc
-    let glob_m_rec: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) - mf_trec_loc - (if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) } else { 0.0 })
+    // tree-1.0.0.json node 54425, Celestial Concoction.
+    let cc_mana_inc = if ts.get(sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION) > 0.0 { tot_mreg_pct } else { 0.0 }
+    let glob_m_rec: f64 = cc_mana_inc + ts.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) - mf_trec_loc - (if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_MANA_REC_INC) } else { 0.0 })
     let glob_l_rec: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) - lf_trec_loc - (if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) } else { 0.0 })
     let glob_m_rr: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_RATE_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_MANA_REC_RATE_INC) - mf_trr_loc
     let glob_l_rr: f64 = ts.get(sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC) + gs.get(sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC) - lf_trr_loc
@@ -2493,6 +2530,13 @@ pub fn resolve_ws_stats_full(
         crw_mf_rec_pct, crw_lf_rec_pct,
         mf_rec_mult_eff, lf_rec_mult_eff, boss_dur_ref,
     )
+
+    // Laviangas_Spirits.txt:59-63 applies continuously with no use.
+    let lav_rate = if !bm && mf_idx >= 0i64 && !has_mf && (extra_uflags & (UF_EX_INDIGON | UF_EX_CRADLE_OF_BLOOD)) == 0u64 {
+        item_delta_val(state.items[mf_idx.to_u64()], sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS)
+            * std.f64.max(0.0, 1.0 + (crw_mf_rec_pct + glob_m_rec) / 100.0)
+            * mf_rec_mult_eff
+    } else { 0.0 }
 
     // 14. Block, Deflect, Accuracy, Movement Speed, Item Rarity, Spirit.
     // PoE2 1.0 base maximum Block chance is 50%; Turtle Charm (52068) raises base cap to 75%;
@@ -2867,12 +2911,43 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_MAX_NIGHTGUARD, if out_stats.get(sebbuild.poe_types.STAT_EMBRACE_THE_NIGHT_FLAG) > 0.0 {
         100.0 + 10.0 * lv.to_f64()
     } else { 0.0 })
-    out_stats.set(EX_MANA_FLASK_BOSS_S, fr.mana_boss_s)
-    out_stats.set(EX_MANA_FLASK_CLEAR_S, fr.mana_clear_s)
+    out_stats.set(EX_MANA_FLASK_BOSS_S, fr.mana_boss_s + lav_rate)
+    out_stats.set(EX_MANA_FLASK_CLEAR_S, fr.mana_clear_s + lav_rate)
     out_stats.set(EX_MANA_FLASK_EFF_DUR_S, fr.mana_eff_dur_s)
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_AMOUNT, fr.mana_amount)
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_CAPACITY, fr.mana_capacity)
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_COST, fr.mana_cost)
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_PASSIVE_S, fr.mana_passive_s)
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_GAIN_MULT, fr.mana_gain_mult)
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_FREE_CHANCE, std.f64.clamp(glob_nc / 100.0, 0.0, 1.0))
+    let instant_id = sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT
+    let lf_instant = if lf_idx >= 0i64 { item_delta_val(state.items[lf_idx.to_u64()], instant_id) } else { 0.0 }
+    out_stats.set(sebbuild.poe_types.STAT_EX_MF_INSTANT_FRACTION, std.f64.clamp((gs.get(instant_id) - lf_instant) / 100.0, 0.0, 1.0))
+    if has_mf {
+        for ln in state.items[mf_idx.to_u64()].unique_lines {
+            if sebbuild.poe_types.norm_key(ln) == "effect is not removed when unreserved mana is filled" {
+                out_stats.set(sebbuild.poe_types.STAT_EX_MF_PERSIST, 1.0)
+            }
+        }
+    }
+    let mf_instant = if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], instant_id) } else { 0.0 }
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_INSTANT_FRACTION, std.f64.clamp((gs.get(instant_id) - mf_instant) / 100.0, 0.0, 1.0))
+    if has_lf {
+        for ln in state.items[lf_idx.to_u64()].unique_lines {
+            if sebbuild.poe_types.norm_key(ln) == "effect is not removed when unreserved life is filled" {
+                out_stats.set(sebbuild.poe_types.STAT_EX_LF_PERSIST, 1.0)
+            }
+        }
+    }
     out_stats.set(EX_LIFE_FLASK_BOSS_S, fr.life_boss_s)
     out_stats.set(EX_LIFE_FLASK_CLEAR_S, fr.life_clear_s)
     out_stats.set(EX_LIFE_FLASK_EFF_DUR_S, fr.life_eff_dur_s)
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_AMOUNT, fr.life_amount)
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_CAPACITY, fr.life_capacity)
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_COST, fr.life_cost)
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S, fr.life_passive_s)
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_GAIN_MULT, fr.life_gain_mult)
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_FREE_CHANCE, std.f64.clamp(glob_nc / 100.0, 0.0, 1.0))
     out_stats.set(EX_TEMPORALIS_CDR_S, temp_cdr_s)
     out_stats.set(EX_CORRUPTED_MANA_TO_LIFE_PCT, corr_m2l)
     out_stats.set(EX_YOKE_DMG_PER_AILMENT_PCT, yoke_pct)
