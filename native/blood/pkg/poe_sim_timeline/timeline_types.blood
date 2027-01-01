@@ -1112,6 +1112,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
 // Per-step hit evaluation output (returned by `hit_fn` callback)
 // ---------------------------------------------------------------------------
 pub struct HitEvalOutput {
+    pub clash: f64 = 1.0,
     pub nova_damage: f64 = 0.0,
     pub nova_life: f64 = 0.0,
     pub nova_cd_s: f64 = 0.0,
@@ -1554,6 +1555,8 @@ pub struct TimelineState {
     pub eviscerate_sustained: bool = false,
     pub self_low_life: bool = false,
     pub not_low_mana: bool = false,
+    // What the last use of several Strikes did to its target, without Clash. 0 for one hit.
+    pub neutral_use_dmg: f64 = 0.0,
     // Ignited, Chilled, Shocked, Bleeding, Poisoned: the chance before the next hit.
     pub target_ailments: [f64; 5] = [0.0; 5],
     pub extract_acc: f64 = 0.0,

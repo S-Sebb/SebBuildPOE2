@@ -5906,12 +5906,22 @@ pub struct StepCtx {
     pub banner_exposure_pct: f64 = 0.0,
 }
 
+priv fn target_life_share(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
+    if ctx.is_boss { return sebbuild.poe_sim_timeline.boss_life_share(st, t, ctx.boss_max_hp, ctx.dur_s) }
+    // The tough rare never dies in its replay. Like a boss, it is fought to its end.
+    if st.continuous_rare { return std.f64.clamp(1.0 - t / std.f64.max(1.0, ctx.dur_s), 0.0, 1.0) }
+    if st.cur_target_max_life > 0.0 { st.mob_hp / st.cur_target_max_life } else { 1.0 }
+}
+
 // Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
 priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
     if ctx.clash_higher == 0.0 && ctx.clash_lower == 0.0 { return 1.0 }
     let own = if ctx.ci || ctx.max_life <= 0.0 { 1.0 } else { st.life_before_use / ctx.max_life }
-    let enemy = if ctx.is_boss { sebbuild.poe_sim_timeline.boss_life_share(st, t, ctx.boss_max_hp, ctx.dur_s) }
-        else if st.cur_target_max_life > 0.0 { st.mob_hp / st.cur_target_max_life } else { 1.0 }
+    let enemy = target_life_share(ctx, st, t)
+    let life = if ctx.is_boss { ctx.boss_max_hp } else { st.cur_target_max_life }
+    if st.neutral_use_dmg > 0.0 && life > 0.0 {
+        return sebbuild.poe_sim_timeline.clash_over_use(enemy, own, st.neutral_use_dmg / life, 1.0 + ctx.clash_higher, 1.0 + ctx.clash_lower)
+    }
     if enemy > own + 1e-9 { 1.0 + ctx.clash_higher } else if enemy < own - 1e-9 { 1.0 + ctx.clash_lower } else { 1.0 }
 }
 
@@ -5988,11 +5998,7 @@ priv fn eval_step_with_ctx(
     dyn_st.enemy_chaos_res_delta = st.step_chaos_res_delta
     dyn_st.enemy_cursed = ctx.has_curse_skill || st.step_chaos_res_delta < 0.0
     // Keywords.txt:425-426. Use the current target, including after a respawn.
-    dyn_st.enemy_low_life = if ctx.is_boss {
-        sebbuild.poe_sim_timeline.boss_life_share(st, t, ctx.boss_max_hp, ctx.dur_s) <= 0.35
-    } else {
-        st.cur_target_max_life > 0.0 && st.mob_hp <= 0.35 * st.cur_target_max_life
-    }
+    dyn_st.enemy_low_life = target_life_share(ctx, st, t) <= 0.35
     // Killer Instinct (56453) explicit life state:
     // - CI: Life is always 1/1 -> self_full_life = true (100% Full Life uptime).
     // - Blood Magic: actively spending Life on every skill -> self_full_life = false (0% Full Life uptime).
@@ -6192,6 +6198,7 @@ priv fn eval_step_with_ctx(
     out.hit_chance = hb.hit_chance
     out.life_cost = hb.life_cost + ctx.life_lost_per_use
     out.nova_life = hb.nova_life
+    out.clash = clash
     out.nova_damage = hb.nova_damage
     out.nova_cd_s = hb.nova_cd_s
     out.medved_cost = hb.medved_cost

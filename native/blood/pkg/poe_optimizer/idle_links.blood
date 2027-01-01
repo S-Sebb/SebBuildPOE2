@@ -13,10 +13,13 @@ fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimRe
         || falls(was.fun_score, now.fun_score))
 }
 
+const REFILL_TRIALS: u64 = 8u64
+
 // The support that helps skill `i` most, if any does, by the full measurement.
 priv fn refill_link(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, i: u64, mut pool: FinalistPool,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, i: u64, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> (bool, u64) needs { std.tasks.Tasks } {
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
@@ -34,20 +37,41 @@ priv fn refill_link(
         trial.skills[i] = linked
         if stage_budget_ok(world.economy, trial, stage) { trials.push(trial) }
     }
-    let scoring = pool.scoring_stage.clone()
-    let results = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(trials.view_of(), 4u64, |t| {
-        let r = eval_state(world, spec, stage, t)
-        if r.legal { measure_finalist(world, spec, scoring, t, r) } else { r }
+    // The short windows name the few that could help. Only those are measured in full.
+    let short = eval_state(world, spec, stage, st)
+    let quick = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(
+        trials.view_of(), 4u64, |t| eval_state(world, spec, stage, t))
+    let order = [k for k in 0u64..trials.len() if quick[k].legal && !link_is_idle(quick[k], short)]
+    order.sort_by({ (x: u64, y: u64) -> std.Ordering =>
+        if quick[x].objective > quick[y].objective { .Less } else if quick[x].objective < quick[y].objective { .Greater } else { .Equal }
     })
-    let best = trials.len()
-    for k in 0u64..results.len() {
-        let bar = if best < trials.len() { results[best].objective } else { score.objective + 0.000001 }
-        if results[k].legal && results[k].objective > bar && !has_stale_supports(trials[k]) { best = k }
+    order.truncate(REFILL_TRIALS)
+    let scoring = pool.scoring_stage.clone()
+    let results = std.tasks.par_map_dynamic<u64, sebbuild.poe_types.SimResult>(
+        order.view_of(), 1u64, |k| measure_finalist(world, spec, scoring, trials[k], quick[k]))
+    let best = order.len()
+    let dead = dead_passive_count(world, spec, bundle, kw_table, st)
+    for k in 0u64..order.len() {
+        if dead_passive_count(world, spec, bundle, kw_table, trials[order[k]]) > dead { continue }
+        let bar = if best < order.len() { results[best].objective } else { score.objective + 0.000001 }
+        if results[k].legal && results[k].objective > bar && !has_stale_supports(trials[order[k]]) { best = k }
     }
-    if best == trials.len() { return (false, trials.len()) }
-    st = trials[best].clone()
-    score = measure_or_reuse(world, spec, st, eval_state(world, spec, stage, st), mut pool)
+    if best == order.len() { return (false, trials.len()) }
+    st = trials[order[best]].clone()
+    score = measure_or_reuse(world, spec, st, quick[order[best]], mut pool)
     (true, trials.len() + 1u64)
+}
+
+priv fn clearly_worse(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult) -> bool {
+    now.boss_dps < 0.98 * was.boss_dps
+        || (now.clear_dps < 0.95 * was.clear_dps && now.exp_clear_dps < 0.95 * was.exp_clear_dps)
+}
+
+priv fn without_link(world: sebbuild.poe_sim.WorldContext, st: sebbuild.poe_types.BuildState, i: u64, name: str) -> sebbuild.poe_types.BuildState {
+    let out = clone_build_state(st)
+    out.skills[i].supports = [s.clone() for s in st.skills[i].supports if s != name]
+    out.skills[i].support_ids = sync_skill_support_ids(world.gems, out.skills[i].supports.view_of())
+    out
 }
 
 // The sweeps fill sockets and only leave a support for a better one. What is left can
@@ -56,42 +80,50 @@ priv fn refill_link(
 // more than it returns. An empty socket says so honestly, and costs less.
 fn drop_idle_links(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.tasks.Tasks } {
     let evals = 0u64
     if !score.legal { return evals }
     let short = eval_state(world, spec, stage, st)
+    let links = Vec.new<(u64, str)>()
     for i in 0u64..st.skills.len() {
         if !st.skills[i].enabled { continue }
-        let k = st.skills[i].supports.len()
-        let dropped = 0u64
-        while k > 0u64 {
-            k -= 1u64
-            let trial = clone_build_state(st)
-            let gone = trial.skills[i].supports[k].clone()
-            trial.skills[i].supports = [s.clone() for s in st.skills[i].supports if s != gone]
-            trial.skills[i].support_ids = sync_skill_support_ids(world.gems, trial.skills[i].supports.view_of())
-            let r = eval_state(world, spec, stage, trial)
-            evals += 1u64
-            // Most links earn their place in the short windows already.
-            if !r.legal || r.boss_dps < 0.98 * short.boss_dps { continue }
-            let full = measure_or_reuse(world, spec, trial, r, mut pool)
-            if link_is_idle(score, full) {
-                st = trial
-                score = full
-                short = r
-                dropped += 1u64
-            }
+        for s in st.skills[i].supports.view_of() { links.push((i, s.clone())) }
+    }
+    // One link at a time, all at once. Most earn their place in the short windows already.
+    let scoring = pool.scoring_stage.clone()
+    let (now, was) = (st.clone(), score.clone())
+    let idle = std.tasks.par_map_dynamic<(u64, str), bool>(links.view_of(), 1u64, |l| {
+        let trial = without_link(world, now, l.0, l.1)
+        let r = eval_state(world, spec, stage, trial)
+        r.legal && !clearly_worse(short, r) && link_is_idle(was, measure_finalist(world, spec, scoring, trial, r))
+    })
+    evals += links.len()
+    let freed = Vec.new<u64>()
+    for k in 0u64..links.len() {
+        if !idle[k] { continue }
+        // Losing the links before it may have made this one matter.
+        let trial = without_link(world, st, links[k].0, links[k].1)
+        let r = eval_state(world, spec, stage, trial)
+        evals += 1u64
+        // Nor may a passive lose the only skill it serves.
+        if !r.legal || dead_passive_count(world, spec, bundle, kw_table, trial) > dead_passive_count(world, spec, bundle, kw_table, st) { continue }
+        let full = measure_or_reuse(world, spec, trial, r, mut pool)
+        if link_is_idle(score, full) {
+            st = trial
+            score = full
+            freed.push(links[k].0)
         }
-        // The freed sockets may suit a support the sweeps never reached in time.
-        while dropped > 0u64 {
-            dropped -= 1u64
-            let (filled, n) = refill_link(world, spec, stage, i, mut pool, mut st, mut score)
-            evals += n
-            if !filled { break }
-            short = eval_state(world, spec, stage, st)
-        }
+    }
+    // The freed sockets may suit a support the sweeps never reached in time.
+    let full = Vec.new<u64>()
+    for i in freed {
+        if full.contains(i) { continue }
+        let (filled, n) = refill_link(world, spec, stage, bundle, kw_table, i, mut pool, mut st, mut score)
+        evals += n
+        if !filled { full.push(i) }
     }
     evals
 }

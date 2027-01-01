@@ -3038,6 +3038,26 @@ priv fn retained_charges(consumed: i32, chance: f64, mut carry: f64) -> i32 {
     std.num.min(consumed, kept)
 }
 
+// Clash over one use: `more` while the target has a higher share of Life than the
+// player, `less` once it has a lower one, and so on for the targets that follow.
+// `use_share` is the use's damage without Clash, as a share of a target's Life.
+pub fn clash_over_use(target: f64, own: f64, use_share: f64, more: f64, less: f64) -> f64 {
+    let left = use_share
+    let done = 0.0
+    let s = target
+    for _ in 0i32..50i32 {
+        let above = std.f64.max(0.0, s - own)
+        if left * more <= above { return (done + left * more) / use_share }
+        left -= above / more
+        let below = std.f64.min(s, own)
+        if left * less <= below { return (done + above + left * less) / use_share }
+        left -= below / less
+        done += s
+        s = 1.0
+    }
+    done / (use_share - left)
+}
+
 // The share of Life a boss has left. A boss that outlives the measured time is still
 // fought to its end: its Life falls at least as fast as that time runs out. Otherwise
 // slow builds would be measured on the opening alone, where Clash only gains.

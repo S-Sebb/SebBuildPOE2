@@ -3581,6 +3581,15 @@ test "Low Mana is read from the pool before each attack" {
     assert few.direct_dps > 0.0 && few.direct_dps < plenty.direct_dps
 }
 
+test "Clash turns against a use that takes its target below the player" {
+    assert std.f64.abs(clash_over_use(1.0, 0.7, 0.1, 1.4, 0.8) - 1.4) < 1e-9
+    assert std.f64.abs(clash_over_use(0.5, 0.7, 0.1, 1.4, 0.8) - 0.8) < 1e-9
+    // 30% of a target at 1.4, the other 70% at 0.8.
+    let whole = 0.3 / 1.4 + 0.7 / 0.8
+    assert std.f64.abs(clash_over_use(1.0, 0.7, whole, 1.4, 0.8) - 1.0 / whole) < 1e-9
+    assert std.f64.abs(clash_over_use(1.0, 0.7, 3.0 * whole, 1.4, 0.8) - 1.0 / whole) < 1e-9
+}
+
 test "a boss that outlives the measured time still falls to its last Life" {
     let st = TimelineState.new(make_base_cfg(.Boss, 20.0))
     assert boss_life_share(st, 0.0, 1000.0, 20.0) == 1.0
