@@ -3897,6 +3897,8 @@ pub fn remap_jacobian_stat_id(sid: u16) -> Option<u16> {
         .Some(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS)
     } else if sid == sebbuild.poe_tree_data.TREE_STAT_CM_BOSS {
         .Some(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS)
+    } else if sid == sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH {
+        .Some(sid)
     } else {
         .None
     }

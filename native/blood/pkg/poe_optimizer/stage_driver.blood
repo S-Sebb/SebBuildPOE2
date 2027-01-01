@@ -1494,7 +1494,9 @@ fn run_tree_phase_with_deadline_and_req(
                     let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
                     jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand)
-                    let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, jac_state, gear, mut jac_memo)
+                    // With the probe belt on: its own Armour must not look like a gain of every stat.
+                    let bare = inject_stat_delta_on_state(jac_state, sebbuild.poe_types.STAT_LIFE_FLAT, 0.0)
+                    let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, bare, gear, mut jac_memo)
                     evals = evals + 1u64
                     jac_base_res = clone_sim_result(br)
                     jac_base_raw = b_cand.shared_nodes.clone()
