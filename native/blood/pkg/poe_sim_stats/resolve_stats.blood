@@ -1277,12 +1277,11 @@ pub fn resolve_ws_stats_full(
         if it.corrupted {
             corrupted_count = corrupted_count + 1i32
         }
-        for aug_nm in it.augments.view_of() {
-            let low = sebbuild.poe_types.norm_key(aug_nm)
-            if low.contains("rune") {
-                rune_count = rune_count + 1i32
-            } else if low.contains("idol") {
-                idol_count = idol_count + 1i32
+        // Counted by augment type when the item was finalized.
+        if !it.augments.is_empty() {
+            for d in it.global_stats {
+                if d.id == sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT { rune_count += d.val.to_i32() }
+                else if d.id == sebbuild.poe_types.STAT_EX_SOCKETED_IDOL_COUNT { idol_count += d.val.to_i32() }
             }
         }
 

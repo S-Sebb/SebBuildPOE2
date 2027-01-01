@@ -46,3 +46,15 @@ test "item class and defence kind come from the game's names and tags" {
         assert sebbuild.poe_mods.DefenceKind.from_tags(["default", "dex_int_armour"]) == .DexInt
     }
 }
+
+test "Runes and Idols are counted by type, not by name" { provide { std.sys.SystemFs } {
+    let db = load_item_database("../../data/poe2db_1.0")?
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Body, rarity: .Normal, name: "Vile Robe", base_name: "Vile Robe", ilvl: 82i32, quality: 0i32,
+        augments: ["Legacy of Bramblejack", "Desert Rune"],
+    }
+    let out = finalize_item(db, mut it, 0i32, false)?
+    let runes = 0.0
+    for d in out.global_stats { if d.id == sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT { runes = d.val } }
+    assert runes == 2.0
+} }
