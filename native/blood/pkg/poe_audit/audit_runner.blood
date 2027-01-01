@@ -10065,6 +10065,9 @@ fn pob2_dir_has_xml(pob2_dir: str) -> bool needs { std.sys.Fs } {
 // ---------------------------------------------------------------------------
 
 pub struct AuditOptions {
+    // Snapshot integrity tests can inspect historical packs independently.
+    // CLI audits and publication gates must also replay the selected stages.
+    pub replay_current_sim: bool = false,
     pub results_json_path: str = "",
     pub stage_filter: i32 = 0i32,
     pub stage_filters: Vec<i32> = [],
@@ -10699,6 +10702,36 @@ pub fn audit_unified_results_with_options(
         let sr = effective_results.stages[i]
         let wm = compute_stage_ws_metrics(sr.state, sr.tier, sr.stage_num, res, ov_kind, ov_target)
         let sp_opt = sebbuild.poe_specs.find_stage_by_num(spec, sr.stage_num)
+        if opts.replay_current_sim {
+            if res.sim_world is .Some(world) && sp_opt is .Some(stage) {
+                let live = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, sr.state)
+                sebbuild.poe_sim.enforce_final_skill_roles(stage, sr.state, mut live)
+                if !live.legal {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut extra_findings, 1i32, .Critical, sr.stage_name, "CURRENT_SIM_ILLEGAL",
+                        "Current replay rejects this loadout: ${std.text.join(live.legality_errors, "; ")}",
+                    )
+                }
+                for (label, saved, actual) in [
+                    ("Boss", sr.sim.boss_dps, live.boss_dps),
+                    ("Clear", sr.sim.clear_dps, live.clear_dps),
+                    ("Expedition", sr.sim.exp_clear_dps, live.exp_clear_dps),
+                ] {
+                    if !std.f64.is_finite(actual) || !std.f64.is_finite(saved)
+                        || std.f64.abs(saved - actual) > std.f64.max(0.01, std.f64.abs(actual) * 1e-6) {
+                        sebbuild.poe_audit_core.push_finding(
+                            mut extra_findings, 1i32, .High, sr.stage_name, "STALE_SIM_DPS",
+                            "$label DPS differs from current replay (saved $saved, current $actual)",
+                        )
+                    }
+                }
+            } else {
+                sebbuild.poe_audit_core.push_finding(
+                    mut extra_findings, 1i32, .Critical, sr.stage_name, "SIM_REPLAY_UNAVAILABLE",
+                    "Current simulator or stage specification is unavailable",
+                )
+            }
+        }
         let (assume_surr, boots_ms_pct): (bool, f64) = match find_json_meta(json_metas.view_of(), sr.stage_num) {
             .Some(jm) => (jm.asc_assume_surrounded, jm.boots_ms_pct),
             .None => (false, 0.0),

@@ -1265,6 +1265,7 @@ priv fn build_audit_options_for_selection(
         Vec.new<i32>()
     }
     sebbuild.poe_audit.AuditOptions {
+        replay_current_sim: true,
         results_json_path: results_json_path.clone(),
         stage_filter: stage_filter,
         stage_filters: stage_filters,
