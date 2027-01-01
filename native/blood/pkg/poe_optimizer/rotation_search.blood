@@ -957,6 +957,47 @@ struct MappingFit {
     evals: u64,
 }
 
+// Shroud.txt:45-59,83-85,446-454. Shroud crosses the gap to the next pack and turns the
+// first attack there into an Ambush. It is worth nothing away from the attack it opens
+// for, so it is always tried together with that attack and on the same weapon set. A
+// full bar gives up one other skill for it.
+priv fn with_travel_opener(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext, root: sebbuild.poe_types.BuildState, mask: u8,
+) -> Vec<sebbuild.poe_types.BuildState> {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Shroud") else { return out }
+    let sh = world.gems.skills[sid.to_u64()]
+    for i in 0u64..root.skills.len() {
+        if !root.skills[i].enabled || root.skills[i].name != sh.name { continue }
+        if (root.skills[i].weapon_sets_mask & mask) == 0u8 {
+            let moved = root.clone()
+            moved.skills[i].weapon_sets_mask = mask
+            out.push(moved)
+        }
+        return out
+    }
+    if !ctx.eligible_skill_ids.contains(sid) { return out }
+    let .Some(aux) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(root, sh, stage,
+        sebbuild.poe_opt_skills_spirit.role_for_utility(sh), mask, ctx) else { return out }
+    aux.quality = 0i32
+    if sebbuild.poe_opt_skills_spirit.skill_slots_used(root.skills.view_of()) < ctx.skill_slots_max {
+        let trial = root.clone()
+        trial.skills.push(aux)
+        out.push(trial)
+        return out
+    }
+    for i in 0u64..root.skills.len() {
+        let old = root.skills[i]
+        if !old.enabled || old.granted_by_item || old.granted_by_asc || old.name == root.primary_boss_skill
+            || old.name == root.primary_clear_skill { continue }
+        let trial = root.clone()
+        trial.skills[i] = aux.clone()
+        out.push(trial)
+    }
+    out
+}
+
 // Fit one attack on one weapon set. Nothing is shared between fits, so
 // they can run side by side and still return in catalogue order.
 priv fn fit_mapping_skill(
@@ -1110,20 +1151,38 @@ priv fn fit_mapping_skill(
         }
         screen_bar(world, spec, stage, shared, mut paid, mut lane)
     }
-    let root = lane[2u64].state.clone()
-    // Shroud.txt:45-59,83-85,446-454. Use the normal timeline for
-    // cast cost and stealth resets, never assume opener availability.
-    if sebbuild.poe_gems.get_skill_by_name(world.gems, "Shroud") is .Some(sid) {
-        let sh = world.gems.skills[sid.to_u64()]
-        if ctx.eligible_skill_ids.contains(sid) && !sebbuild.poe_opt_skills_spirit.has_skill_named(root.skills.view_of(), sh.name)
-            && sebbuild.poe_opt_skills_spirit.skill_slots_used(root.skills.view_of()) < ctx.skill_slots_max {
-            if sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(root, sh, stage, sebbuild.poe_opt_skills_spirit.role_for_utility(sh), mask, ctx) is .Some(aux) {
-                let trial = root.clone()
-                aux.quality = 0i32
-                trial.skills.push(aux)
-                screen_bar(world, spec, stage, trial, mut paid, mut lane)
+    // The screen's layout has the shortest gaps, so the opener goes to the full
+    // replays with every leader, whether or not it already pays here.
+    let opened = Vec.new<sebbuild.poe_types.BuildState>()
+    let plain = mapping_value(lane[2u64].result, 2u64)
+    for pick in lane.clone().view_of() {
+        for t in with_travel_opener(world, stage, ctx, pick.state, mask).view_of() {
+            opened.push(t.clone())
+            screen_bar(world, spec, stage, t, mut paid, mut lane)
+        }
+    }
+    // Where it pays here too, the links fitted without it can be the wrong ones.
+    if mapping_value(lane[2u64].result, 2u64) > plain {
+        let root = lane[2u64].state.clone()
+        let host = root.skills[idx]
+        for slot in 0u64..host.supports.len() {
+            let partial = sebbuild.poe_opt_skills_spirit.eq_without_support(host, slot)
+            for name in names.view_of() {
+                if host.supports.contains(name) { continue }
+                let linked = partial.clone()
+                rotation_fit_links(world, stage, root, mut linked, [name.clone()])
+                if linked.supports.len() == partial.supports.len() { continue }
+                let t = root.clone()
+                t.skills[idx] = linked
+                screen_bar(world, spec, stage, t, mut paid, mut lane)
             }
         }
+    }
+    for t in opened.view_of() {
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+        if seen.contains(key) { continue }
+        seen.insert(key)
+        out.push(t.clone())
     }
     for pick in lane.view_of() {
         let key = sebbuild.poe_opt_io.serialize_build_state_json(pick.state)

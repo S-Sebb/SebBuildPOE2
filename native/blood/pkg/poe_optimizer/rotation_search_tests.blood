@@ -121,5 +121,14 @@ test "mapping contest still fits attacks when the boss gem is bound to both weap
             assert sebbuild.poe_opt_io.serialize_build_state_json(serial[i]) == sebbuild.poe_opt_io.serialize_build_state_json(parallel[i])
             assert serial[i].primary_clear_skill == "Blade of Night"
         }
+        // Shroud reaches the full replays with the attack it opens for, on the same set.
+        let opened = false
+        for s in serial.view_of() {
+            let set = sebbuild.poe_sim.primary_weapon_mask(s, false)
+            for sk in s.skills.view_of() {
+                if sk.name == "Shroud" && sk.enabled && (sk.weapon_sets_mask & set) != 0u8 { opened = true }
+            }
+        }
+        assert opened
     }
 }
