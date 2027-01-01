@@ -424,7 +424,9 @@ pub fn optimize_build(
             prev_opt, warm_stages.view_of(), st.stage_num, opts.seed_from_results,
         )
 
-        let outcome = optimize_stage_with_meta(world, asc_meta, spec, st, seed_prev, opts)
+        let outcome = optimize_stage_from_seed(
+            world, asc_meta, spec, st, seed_prev, opts, find_warm_stage(warm_stages.view_of(), st.stage_num),
+        )
 
         if show_prog {
             let msg = format_stage_progress(

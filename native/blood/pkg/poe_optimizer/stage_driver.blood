@@ -10277,6 +10277,18 @@ pub fn optimize_stage_with_meta(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     opts: OptimizeOptions,
 ) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    optimize_stage_from_seed(world, asc_meta, spec, stage, prev_opt, opts, .None)
+}
+
+priv fn optimize_stage_from_seed(
+    world: sebbuild.poe_sim.WorldContext,
+    asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    opts: OptimizeOptions,
+    warm: Option<sebbuild.poe_types.UnifiedStageResult>,
+) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     let t0 = std.time.Timer.start()
     let cfg = opts.to_optimizer_config()
     let deadline_ms = stage_deadline_ms(stage, cfg)
@@ -10303,6 +10315,28 @@ pub fn optimize_stage_with_meta(
 
     let cur_st = seed_st
     let cur_res = seed_res
+
+    // --seed-from-results may supply a same-stage loadout as well as a predecessor.
+    // Recompute all metrics and certificates. The preceding stage still controls respec limits.
+    if opts.seed_from_results && warm is .Some(saved) {
+        if saved.stage_num == stage.stage_num && saved.state.stage_num == stage.stage_num
+            && saved.state.build_id == spec.build_id && saved.state.class_name == spec.class_name
+        {
+            let candidate = sebbuild.poe_sim.hydrate_state_for_eval(world, saved.state)
+            candidate.char_lv = stage.char_lv
+            candidate.stage_name = stage.name.clone()
+            let score = eval_state(world, spec, stage, candidate)
+            total_evals = total_evals + 1u64
+            if score.legal && stage_budget_ok(world.economy, candidate, stage)
+                && !respec_exceeded_with_csr(prev_opt, stage, candidate, bundle.csr)
+                && (!cur_res.legal || best_legal_should_take_with_margin(world, spec, stage, candidate, score, cur_st, cur_res, 1e-7))
+            {
+                cur_st = candidate
+                cur_res = score
+                if !saved.selected_armour_archetype.is_empty() { arch = saved.selected_armour_archetype.clone() }
+            }
+        }
+    }
 
     // Pre-solve attribute fit: if carried-forward stage-tier gear starts with unmet item
     // attribute requirements, replan allowed travel nodes and fit item bases BEFORE Phase 2
@@ -11779,14 +11813,17 @@ priv fn polish_endgame_loadout(
         }
     }
 
-    // Revisit the two primaries at the new stage cap, including affordable
+    // Revisit primary and curse levels (target-level cutoffs), including affordable
     // intermediate levels when the highest level cannot sustain its cost.
     for i in 0u64..best.skills.len() {
         let eq = best.skills[i].clone()
         if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
             || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
-            || (eq.name != best.primary_boss_skill && eq.name != best.primary_clear_skill)
         { continue }
+        if eq.name != best.primary_boss_skill && eq.name != best.primary_clear_skill {
+            let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+            if !world.gems.skills[id.to_u64()].is_curse { continue }
+        }
         let .Some(cap) = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage_by_name(
             world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
         ) else { continue }
