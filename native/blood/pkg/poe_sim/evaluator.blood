@@ -2026,10 +2026,14 @@ pub struct SupportFoldMeta {
     pub rage_on_melee_hit: f64 = 0.0,
     pub inc_atk_spd_below_max_rage_pct: f64 = 0.0,
     pub has_ice_bite2: bool = false,
+    pub ice_bite_gain: f64 = 0.30,
     // Wave 30C: Second Wind III & Uul-Netol's Embrace support mechanics.
     pub life_recovery_pct_per_sec_cd: f64 = 0.0,
     pub freeze_phys_dmg_as_armour_break_pct: f64 = 0.0,
     pub poison_dmg_as_armour_break_pct: f64 = 0.0,
+    pub lucky_when_surrounded: bool = false,
+    pub waive_shortfall_when_surrounded: bool = false,
+    pub more_freeze_buildup: f64 = 1.0,
     pub can_only_damage_low_life: bool = false,
     pub is_invocation_triggered: bool = false,
     pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
@@ -2239,9 +2243,6 @@ priv fn resolve_skill_and_supports_with_proj(
         } else if is_atk && sn_low == "life leech iii" {
             // Priority-1 `supports_1.0.1.json`: `Life Leech III` adds `life_leech_from_source_not_removed_at_full_life`.
             meta.life_leech_persist_at_full_life = true
-        } else if sn_low == "ice bite ii" {
-            // Priority-1 `supports_1.0.1.json:21804-21815`: Ice Bite II grants +30% extra Cold for 6s (9s vs Unique) on Freeze.
-            meta.has_ice_bite2 = true
         }
         match sebbuild.poe_gems.get_support_by_name(world.gems, sn) {
             .Some(sup_id) => {
@@ -2404,6 +2405,13 @@ priv fn resolve_skill_and_supports_with_proj(
                     }
                     meta.freeze_phys_dmg_as_armour_break_pct = meta.freeze_phys_dmg_as_armour_break_pct + mp.freeze_phys_dmg_as_armour_break_pct
                     meta.poison_dmg_as_armour_break_pct = meta.poison_dmg_as_armour_break_pct + mp.poison_dmg_as_armour_break_pct
+                    if mp.ice_bite_extra_cold > 0.0 {
+                        meta.has_ice_bite2 = true
+                        meta.ice_bite_gain = mp.ice_bite_extra_cold
+                    }
+                    meta.lucky_when_surrounded = meta.lucky_when_surrounded || mp.lucky_when_surrounded
+                    meta.waive_shortfall_when_surrounded = meta.waive_shortfall_when_surrounded || mp.waive_shortfall_when_surrounded
+                    meta.more_freeze_buildup = meta.more_freeze_buildup * mp.more_freeze_buildup
                     meta.can_only_damage_low_life = meta.can_only_damage_low_life || mp.can_only_damage_low_life
                     if mp.armour_break_pct_of_chaos_dmg > 0.0 {
                         meta.armour_break_pct_of_chaos_dmg = meta.armour_break_pct_of_chaos_dmg + mp.armour_break_pct_of_chaos_dmg
@@ -2547,6 +2555,7 @@ priv fn build_template_opts(
     }
     let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { effective_dw_dmg_mult(sk_spec) } else { 1.0 }
     let more_as_mult: f64 = effective_more_as_mult(sk_spec)
+    opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
     opts.is_invocation_triggered = sup_meta.is_invocation_triggered
     opts.is_boss_ctx = is_boss
@@ -5206,6 +5215,7 @@ pub struct StepCtx {
     pub leech_fire_allowed: bool = false,
     pub leech_chaos_allowed: bool = false,
     pub has_ice_bite2: bool = false,
+    pub ice_bite_gain: f64 = 0.30,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
     pub charge_reg_speed_inc: f64 = 0.0,
     pub ab_frozen_phys_pct: f64 = 0.0,
@@ -5316,12 +5326,12 @@ priv fn eval_step_with_ctx(
     if ctx.inc_dmg_vs_blinded_pct > 0.0 && t < st.enemy_blinded_until - 1e-9 {
         dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + ctx.inc_dmg_vs_blinded_pct
     }
-    // R25 Code 2 #1: Ice Bite II grants +30% of Damage as Extra Cold for 6s (9s vs Unique) after Freeze.
+    // supports_1.0.1.json:21707-21815 Ice Bite I/II grant 25%/30% of Damage as Extra Cold for 6s (9s vs Unique) after Freeze.
     if ctx.has_ice_bite2 && st.enemy_frozen_until > 0.0 {
         let ib_extra_s: f64 = if ctx.is_boss { 5.0 } else { 2.0 }
         let frz_start_s: f64 = st.enemy_frozen_until - 4.0
         if t >= frz_start_s - 1e-9 && t < st.enemy_frozen_until + ib_extra_s - 1e-9 {
-            dyn_st.ice_bite_extra_cold = 0.30
+            dyn_st.ice_bite_extra_cold = ctx.ice_bite_gain
         }
     }
     if ctx.has_attrition && ctx.is_boss {
@@ -6585,7 +6595,7 @@ priv fn run_template_timeline_impl(
         | (if tpl.is_aoe { sebbuild.poe_sim_timeline.HIT_FLAG_AREA } else { 0u32 })
         | (if is_seq_chain { sebbuild.poe_sim_timeline.HIT_FLAG_SEQ_CHAIN } else { 0u32 })
         | (if tpl.is_cost_per_second { sebbuild.poe_sim_timeline.HIT_FLAG_COST_PER_S } else { 0u32 })
-        | (if sess_cfg.blood_magic != 0i32 { sebbuild.poe_sim_timeline.HIT_FLAG_WAIVE_MANA } else { 0u32 })
+        | (if sess_cfg.blood_magic != 0i32 || (sup_meta.waive_shortfall_when_surrounded && (assume_surrounded || tpl.surrounded_by_target)) { sebbuild.poe_sim_timeline.HIT_FLAG_WAIVE_MANA } else { 0u32 })
         | (if is_slam_skill { sebbuild.poe_sim_timeline.HIT_FLAG_SLAM } else { 0u32 })
         | (if tpl.has_open_wound { sebbuild.poe_sim_timeline.HIT_FLAG_OPEN_WOUND } else { 0u32 })
         | (if rflags.has_sword_equipped { sebbuild.poe_sim_timeline.HIT_FLAG_SWORD_EQUIPPED } else { 0u32 })
@@ -6751,7 +6761,7 @@ priv fn run_template_timeline_impl(
         // Neutral 1.0 per-hit scales: `sess_cfg.ail_cfg.{shock_chance_mult, freeze_buildup_mult}`
         // are already multiplied inside `combat_sim/ailments.blood:780-781`.
         shock_chance_mult: 1.0,
-        more_freeze_buildup: 1.0,
+        more_freeze_buildup: sup_meta.more_freeze_buildup,
         more_ignite_mag: tpl_eff.extra_more_ignite_mag,
         more_ailment_mag: if sup_meta.more_damaging_ailment_mag_mult != 1.0 && sup_meta.more_ailment_mag == 1.0 {
             sup_meta.more_damaging_ailment_mag_mult
@@ -6848,6 +6858,7 @@ priv fn run_template_timeline_impl(
         leech_fire_allowed: leech_fire_tl,
         leech_chaos_allowed: leech_chaos_tl,
         has_ice_bite2: sup_meta.has_ice_bite2,
+        ice_bite_gain: sup_meta.ice_bite_gain,
         inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
         boss_max_hp: std.f64.max(1000.0, boss_hp),
         silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },

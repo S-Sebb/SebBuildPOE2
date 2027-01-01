@@ -6797,6 +6797,14 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     }
     let (ib_spec, _, ib2_meta) = resolve_skill_and_supports(world, eq_ib2, true)
     assert ib2_meta.has_ice_bite2
+    assert std.f64.abs(ib2_meta.ice_bite_gain - 0.30) < 1e-6
+    let eq_ib1 = eq_ib2.clone()
+    eq_ib1.supports = ["Ice Bite I", "Defy II", "Freeze"]
+    let (_, _, ib1_meta) = resolve_skill_and_supports(world, eq_ib1, true)
+    assert ib1_meta.has_ice_bite2
+    assert std.f64.abs(ib1_meta.ice_bite_gain - 0.25) < 1e-6
+    assert ib1_meta.lucky_when_surrounded && ib1_meta.waive_shortfall_when_surrounded
+    assert std.f64.abs(ib1_meta.more_freeze_buildup - 1.50) < 1e-6
     let sc_norm = make_session_config_ex(10.0, ws0, en_norm, ib2_meta, 1.0, false, false, false, 0.0, true)
     let sc_boss = make_session_config_ex(10.0, ws0, en_zero, ib2_meta, 1.0, false, false, false, 0.0, true)
     assert sc_norm.ail_cfg.has_ice_bite2 == 1i32

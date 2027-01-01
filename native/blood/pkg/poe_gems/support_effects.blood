@@ -209,6 +209,10 @@ pub struct SupportMechParams {
     pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
     pub freeze_phys_dmg_as_armour_break_pct: f64 = 0.0,
     pub poison_dmg_as_armour_break_pct: f64 = 0.0,
+    pub lucky_when_surrounded: bool = false,
+    pub waive_shortfall_when_surrounded: bool = false,
+    pub more_freeze_buildup: f64 = 1.0,
+    pub ice_bite_extra_cold: f64 = 0.0,
     pub can_only_damage_low_life: bool = false,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
@@ -683,6 +687,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "base_skill_cost_life_instead_of_mana_%" && val == 100.0 {
             costs_life = true
             has_sim_typed = true
+        } else if key == "support_hypothermia_hit_damage_freeze_multiplier_+%_final" {
+            mech.more_freeze_buildup = mul_pct(mech.more_freeze_buildup, val)
+            has_sim_typed = true
+        } else if key == "support_ice_bite_buff_grant_%_added_cold_attack_damage" {
+            mech.ice_bite_extra_cold = val / 100.0
+            has_sim_typed = true
         } else if key == "support_heft_maximum_physical_damage_+%_final" {
             more_max_phys = mul_pct(more_max_phys, val)
             has_sim_typed = true
@@ -1107,6 +1117,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if g == "cannot_cause_bleeding" {
             flags = flags | SMFLAG_CANNOT_BLEED
             has_sim_typed = true
+        } else if g == "attack_damage_is_lucky_if_surrounded" {
+            mech.lucky_when_surrounded = true
+            has_sim_typed = true
+        } else if g == "skills_are_usable_without_mana_cost_while_surrounded" {
+            mech.waive_shortfall_when_surrounded = true
+            has_sim_typed = true
         } else if g == "cannot_extract_impale" {
             flags = flags | SMFLAG_CANNOT_EXTRACT_IMPALE
             has_sim_typed = true
@@ -1206,7 +1222,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         "Silas' Hunger" | "Atalui's Bloodletting" | "Burgeon I" | "Burgeon II"
         | "Momentum" | "Rakiata's Flow" | "Dialla's Desire" | "Efficiency I" | "Efficiency II"
         | "Clarity I" | "Clarity II" | "Vitality I" | "Vitality II" | "Precision I" | "Precision II"
-        | "Herbalism I" | "Herbalism II" | "Cannibalism I" | "Cannibalism II" | "Ice Bite II"
+        | "Herbalism I" | "Herbalism II" | "Cannibalism I" | "Cannibalism II"
         | "Impale" | "Impaling Blade I" | "Impaling Blade II" | "Impaling Blade III"
         | "Abundant Remnants I" | "Abundant Remnants II" | "Charge Profusion I" | "Charge Profusion II" => true,
         _ => false,
