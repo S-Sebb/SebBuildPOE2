@@ -1956,11 +1956,33 @@ fn guide_set(mask: u8, boss: bool) -> u8 {
 fn pack_guide(zh: bool, dash: bool, clear_set: u8) -> str {
     if dash {
         let ws = format_ws_badge(clear_set, zh)
-        if zh { return "一般怪群起手無球，不切武。用風切突刺擊殺普通或魔法怪取得一顆狂怒球再剔骨。未擊殺就走位等冷卻，再突刺同一隻殘血怪或有斬殺標記的怪。難打稀有怪或探險缺球且突刺無法使用時，才在符合條件後用套裝 III 無畏突刺擊中補球，立即切回${ws}剔骨" }
-        return "Start normal packs without Frenzy. Stay on set and kill a normal or magic enemy with Rending Dash for one charge, then Eviscerate. If Dash fails, keep moving until it recharges and Dash again through the wounded enemy or a highlighted target. On tough rares or Expedition, only when empty and Dash is unavailable, meet the WS3 Engage requirements, hit with it and immediately return to ${ws}Eviscerate"
+        if zh { return "一般怪群起手無球，不切武。用風切突刺擊殺普通或魔法怪取得一顆狂怒球再剔骨。未擊殺就走位等冷卻，再突刺同一隻殘血怪或有斬殺標記的怪。難打稀有怪或探險缺球且突刺無法使用時，才在符合條件後用套裝 III 無畏突刺擊中補球，立即切回${ws}剔骨。每次耗盡狂怒球都先檢查風切突刺，仍無法使用才重複上述切武補球" }
+        return "Start normal packs without Frenzy. Stay on set and kill a normal or magic enemy with Rending Dash for one charge, then Eviscerate. If Dash fails, keep moving until it recharges and Dash again through the wounded enemy or a highlighted target. On tough rares or Expedition, only when empty and Dash is unavailable, meet the WS3 Engage requirements, hit with it and immediately return to ${ws}Eviscerate. Each time you spend the last charge, check Dash first and repeat that swap only if it is still unavailable"
     }
     if zh { return "每次使用先增加一層獻祭之焰，再承受每層 400 點火焰傷害（減傷前）。層數愈高，傷害與自傷愈高" }
     "Each use adds a Sacrificial Flame, then deals you 400 Fire damage per stack before mitigation. Stacks raise both damage and self-damage"
+}
+
+// Sandblast.txt:87-115,331-337. Daresso's Passion only affects its
+// linked banner (supports_1.0.1.json:11449-60), never this disk.
+fn sandblast_guide(eq: sebbuild.poe_types.EquippedSkill, mask: u8, zh: bool) -> str {
+    let ws = format_ws_badge(mask, zh)
+    let cd = if !skill_has_support_norm(eq, "hourglass") { "" } else if zh { "（基礎冷卻 10 秒）" } else { " (10s base cooldown)" }
+    if zh { "每次先以攻擊擊中累積 100 榮耀，待技能可用再靠近敵人施放${ws}沙暴衝擊${cd}" }
+    else { "After gaining 100 Glory from attack hits, use ${ws}Sandblast${cd} near enemies. Rebuild Glory and wait for it to be ready before each repeat" }
+}
+
+// https://poe2db.tw/us/Enfeeble, Level Effect table and 1.0.0 history.
+fn enfeeble_guide(eq: sebbuild.poe_types.EquippedSkill, mask: u8, zh: bool) -> str {
+    let ws = format_ws_badge(mask, zh)
+    let caps = [25i32,29i32,32i32,36i32,39i32,43i32,47i32,52i32,56i32,61i32,66i32,72i32,74i32,76i32,78i32]
+    let limit = if eq.gem_lv < 3i32 || eq.gem_lv >= 18i32 { "" } else {
+        let cap = caps[(eq.gem_lv - 3i32).to_u64()]
+        if zh { "寶石等級 ${eq.gem_lv} 時僅對等級 ${cap} 以下敵人生效，依實際技能等級確認上限，超過就跳過。" }
+        else { "At gem level ${eq.gem_lv} the enemy level cap is ${cap}. Check the effective skill level and skip targets above its cap. " }
+    }
+    if zh { "${ws}衰弱：${limit}在敵人攻擊前預先施放（基礎延遲 1.5 秒），即將失效再補" }
+    else { "${ws}Enfeeble: ${limit}Cast ahead of incoming damage (1.5s base delay) and refresh just before expiry" }
 }
 
 fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, blood_magic: bool) -> str {
@@ -1975,7 +1997,13 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
         if eq.name == st.primary_clear_skill { clear_set = guide_set(eq.weapon_sets_mask, false) }
     }
     if pob && clear_set > 0u8 && boss_set > 0u8 {
-        notes.push("Clear with ${format_ws_badge(clear_set, false)}${st.primary_clear_skill}. Boss with ${format_ws_badge(boss_set, false)}${st.primary_boss_skill}")
+        let opener = ""
+        for eq in active {
+            if eq.name == "Intimidate" && (eq.weapon_sets_mask & boss_set) != 0u8 && eq.triggered_by.trim().is_empty()
+                && !skill_has_support_norm(eq, "zerphi's infamy") && !skill_has_support_norm(eq, "meginord's pride")
+                && st.primary_boss_skill != "Eviscerate" { opener = "Intimidate -> " }
+        }
+        notes.push("Clear with ${format_ws_badge(clear_set, false)}${st.primary_clear_skill}. Boss with ${format_ws_badge(boss_set, false)}${opener}${st.primary_boss_skill}")
     }
     if pob && clear_set > 0u8 {
         if st.primary_clear_skill == "Infernal Step" {
@@ -2085,11 +2113,18 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
         if eq.name == "Dagger Stab" && (m & clear_set) != 0u8 {
             notes.push(if zh { "清怪傷害隨伏擊機會及怪群密度而變" } else { "Clear DPS varies with Ambush opportunities and pack density" })
         }
+        if eq.name == "Enfeeble" && eq.triggered_by.trim().is_empty() && (m & boss_set) != 0u8
+            && !skill_has_support_norm(eq, "zerphi's infamy") && !skill_has_support_norm(eq, "meginord's pride") {
+            notes.push(enfeeble_guide(eq, boss_set, zh))
+        }
         if !pob { continue }
+        if eq.name == "Sandblast" && (m & (boss_set | clear_set)) != 0u8 {
+            notes.push(sandblast_guide(eq, m & (boss_set | clear_set), zh))
+        }
         if eq.name == "War Banner" && (m & (boss_set | clear_set)) != 0u8 {
             // War_Banner.txt:78-91,113-153. Duration and radius vary with links.
             let glory = if skill_has_support_norm(eq, "daresso's passion") { "50" } else { "100" }
-            notes.push("${format_ws_badge(m, false)}Build ${glory} Glory with attack hits, then place War Banner. Stay inside its aura while active")
+            notes.push("${format_ws_badge(m & (boss_set | clear_set), false)}Build ${glory} Glory with attack hits, then place War Banner where you can stay in its aura. Place it again when ready after rebuilding Glory")
         }
         if eq.name == "Herald of Chayula" && (m & boss_set) != 0u8 {
             if skill_has_support_norm(eq, "zerphi's infamy") { notes.push("Spend 1,000 Life on other skills to gain 50 Glory for Dreamer's Wrath") }
@@ -2243,11 +2278,6 @@ fn eviscerate_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
         } else if nk == "blood rage" && (mask & 3u8) != 0u8 {
             // https://poe2db.tw/us/Blood_Rage (5% Surpassing Chance per Rage).
             extras.push(if zh { "有 20 盛怒時可用${format_ws_badge(mask, zh)}鮮血狂怒消耗全部盛怒補球" } else { "At 20+ Rage, ${format_ws_badge(mask, zh)}Blood Rage can spend all Rage to refill Frenzy" })
-        } else if nk == "sandblast" && (mask & 3u8) != 0u8 {
-            // Sandblast.txt:87-115. The disk cannot start the fight.
-            let ws = format_ws_badge(mask, zh)
-            let cd = if !skill_has_support_norm(eq, "hourglass") { "" } else if zh { "（基礎冷卻 10 秒）" } else { " (10s base cooldown)" }
-            extras.push(if zh { "攻擊擊中累積 100 榮耀後再用${ws}沙暴衝擊${cd}" } else { "After gaining 100 Glory from attack hits, use ${ws}Sandblast${cd}" })
         }
     }
     if ev_mask == 0u8 || engage.is_empty() { return "" }
@@ -2255,10 +2285,10 @@ fn eviscerate_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
     let tail = if extras.len() == 0u64 { "" } else if zh { "。${std.text.join(extras, "。")}" } else { ". ${std.text.join(extras, ". ")}" }
     if zh {
         let setup = if gated_engage { "符合以下條件才用" } else { "起手以" }
-        "${setup}${engage}擊中取得狂怒球後，切回${ws}剔骨。用完球後等無畏突刺可用，再擊中補球並切回${ws}剔骨${tail}"
+        "${setup}${engage}擊中取得狂怒球後，切回${ws}剔骨。每次耗盡狂怒球，等無畏突刺可用再切套裝 III 擊中補球，立即切回${ws}剔骨${tail}"
     } else {
         let setup = if gated_engage { "Only after meeting the listed conditions, hit with" } else { "Boss opener: Hit with" }
-        "${setup} ${engage} for Frenzy, then swap back to ${ws}Eviscerate. When empty, wait for Engage to be ready, hit again on III and return to ${ws}Eviscerate${tail}."
+        "${setup} ${engage} for Frenzy, then swap back to ${ws}Eviscerate. Each time you spend the last charge, use WS3 Engage again when ready and return to ${ws}Eviscerate${tail}."
     }
 }
 
@@ -2549,7 +2579,7 @@ fn state_derived_description_with_items_and_tree(
             } else if nr == "warcry" || nr == "mark" || nr == "utility" || (nr == "curse" && eq.triggered_by.trim().is_empty()) {
                 // Charge, Rage and Glory conditions are explained separately.
                 let gated = skill_has_support_norm(eq, "zerphi's infamy") || skill_has_support_norm(eq, "meginord's pride")
-                if !gated && (swap_guide.is_empty() || (nk != "blood rage" && nk != "sandblast" && nk != "slicing winds")) {
+                if !gated && nk != "sandblast" && nk != "enfeeble" && (swap_guide.is_empty() || (nk != "blood rage" && nk != "slicing winds")) {
                     if in2 { push_unique_str(mut non_glory_utils_ws2, nm) }
                     if in1 { push_unique_str(mut non_glory_utils_ws1, nm) }
                 }
@@ -3071,9 +3101,15 @@ fn state_derived_description_with_items_and_tree(
                 cautions.push(if is_zh { "進入裂痕後拾取紫色夏烏拉之焰" } else { "Collect Purple Flames from Into the Breach for stacking extra Chaos damage" })
             }
     }
+    for eq in enabled {
+        let mask = eq.weapon_sets_mask & (boss_ws_mask | clear_ws_mask)
+        if eq.name == "Sandblast" && mask != 0u8 {
+            cautions.push(sandblast_guide(eq, mask, is_zh))
+        }
+    }
     if !banner_names.is_empty() {
         let banners = std.text.join(banner_names, sep)
-        cautions.push(if is_zh { "攻擊擊中累積榮耀後插旗，留在光環內：${banners}" } else { "Build Glory with attack hits, place the banner and stay in its aura: ${banners}" })
+        cautions.push(if is_zh { "攻擊擊中累積榮耀後插旗，留在光環內：${banners}。再次集滿且可用時重插" } else { "Build Glory with attack hits, place the banner and stay in its aura: ${banners}. Repeat when ready after rebuilding Glory" })
     }
     if !triggered_names.is_empty() {
         let triggers = std.text.join(triggered_names, sep)

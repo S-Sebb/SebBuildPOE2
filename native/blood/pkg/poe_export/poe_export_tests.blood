@@ -5304,3 +5304,31 @@ test "Endgame transitions identify unlock variants and actual defense losses" {
     sr.sim.def_ws1.net_chaos_res_pct = 40.0
     assert !stage_change_guide(prev, sr, false).contains("Defense drops")
 }
+
+test "Sandblast waits for its own Glory even when the banner costs less" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let db = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(paths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let sr = make_stub_stage_result(8i32, "Mid", .Mid)
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        sr.state.primary_clear_skill = "Cyclone"
+        sr.state.primary_boss_skill = "Worldcutter"
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", role: "clear", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Worldcutter", role: "boss", weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Sandblast", role: "utility", weapon_sets_mask: 3u8, supports: ["Hourglass"] },
+            sebbuild.poe_types.EquippedSkill { name: "Intimidate", role: "warcry", weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", role: "banner", weapon_sets_mask: 2u8, supports: ["Daresso's Passion"] },
+            sebbuild.poe_types.EquippedSkill { name: "Enfeeble", role: "curse", weapon_sets_mask: 2u8, gem_lv: 10i32 },
+        ]
+        let en = state_derived_description(spec, sr, .En, db, zh)
+        let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
+        assert en.contains("Intimidate -> Worldcutter") && !en.contains("Sandblast ->") && !en.contains("Enfeeble ->")
+        assert tw.contains("威嚇 → 滅世天切") && !tw.contains("沙暴衝擊 →")
+        let notes = stage_play_notes(sr.state, false, true, false)
+        assert notes.contains("Intimidate -> Worldcutter") && notes.contains("Build 50 Glory")
+        assert notes.contains("100 Glory from attack hits") && notes.contains("10s base cooldown")
+        assert notes.contains("enemy level cap is 52")
+    }
+}
