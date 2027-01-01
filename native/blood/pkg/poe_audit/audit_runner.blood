@@ -7483,7 +7483,7 @@ fn check_xml_item_mods_parity_with_db(
                             base_imps_resolved = true
                             for bln in world.items.bases[bi].implicit_lines {
                                 let bt = bln.trim()
-                                if !bt.is_empty() {
+                                if !bt.is_empty() && !sebbuild.poe_export_core.is_hidden_datamine_line(bt) {
                                     base_tmpl_imps.push(normalize_xml_mod_line(bt))
                                 }
                             }
@@ -9422,6 +9422,40 @@ fn expected_xml_class_identity(
     (c_id, a_id, asc_int)
 }
 
+// Silas_Hunger.txt:60-78,105-111 and Keywords.txt:7172-7188 grant
+// 30% physical Life leech to self-used Strikes. Use the simulator's boss
+// hit check for conversion and leech eligibility, including Vaal Pact.
+fn silas_boss_recovery(
+    st: sebbuild.poe_types.BuildState,
+    spec: sebbuild.poe_types.BuildSpec,
+    sp_opt: Option<sebbuild.poe_types.StageSpec>,
+    res: AuditResources,
+) -> bool {
+    let .Some(stage) = sp_opt else { return false }
+    if !stage.require_boss_recovery { return false }
+    let .Some(world) = res.sim_world else { return false }
+    let .Some(strike) = world.gems.skill_types.lookup("strike") else { return false }
+    let primary = sebbuild.poe_types.norm_key(st.primary_boss_skill)
+    for sk in st.skills {
+        if !sk.enabled || !sk.triggered_by.is_empty() { continue }
+        if primary.is_empty() {
+            if sk.role != "boss" && sk.role != "primary_boss" { continue }
+        } else if sebbuild.poe_types.norm_key(sk.name) != primary { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
+        let gem = world.gems.skills[id.to_u64()]
+        if !gem.is_attack || !gem.skill_types.has(strike) || gem.is_triggered { continue }
+        for sn in sk.supports {
+            if sebbuild.poe_types.norm_key(sn) != "silas' hunger" { continue }
+            let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+            for err in sim.legality_errors {
+                if err.starts_with("Missing continuous boss recovery") { return false }
+            }
+            return sim.boss_dps > 0.0
+        }
+    }
+    false
+}
+
 fn build_stage_contexts_with_opts(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
@@ -9782,7 +9816,7 @@ fn build_stage_contexts_with_opts(
             max_es_ws1: wm.max_es_ws1,
             max_es_ws2: wm.max_es_ws2,
             has_boss_es_recovery: wm.has_boss_es_recovery,
-            has_boss_life_recovery: wm.has_boss_life_recovery,
+            has_boss_life_recovery: wm.has_boss_life_recovery || silas_boss_recovery(st, spec, sp_opt, res),
             self_drain_ok: self_drain_ok,
             ws1_fire_res: ws1_f,
             ws1_cold_res: ws1_c,

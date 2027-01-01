@@ -5614,3 +5614,25 @@ test "R27 Undying Hate counts conquered small passives for the equipped socket" 
         assert compute_dead_archetype_passives(sr.state, spec, res, k, t) == 0i32
     }
 }
+
+test "Silas boss recovery requires a self-used boss Strike" {
+    provide { std.sys.Host } {
+        let res = load_audit_resources("../..")
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let loaded = load_results_from_dir("../../builds/maa_sword_zh_tw", spec.pob_stem)?
+        let st = loaded.results.stages[9].state.clone()
+        let stage = sebbuild.poe_specs.find_stage_by_num(spec, 10i32)
+        // Worldcutter.txt:42-52,339-350 and Silas_Hunger.txt:60-78,105-111.
+        st.primary_boss_skill = "Worldcutter"
+        assert st.skills[0].name == "Worldcutter"
+        assert silas_boss_recovery(st, spec, stage, res)
+        st.skills[0].triggered_by = "Invocation"
+        assert !silas_boss_recovery(st, spec, stage, res)
+        st.skills[0].triggered_by = ""
+        st.skills[0].enabled = false
+        assert !silas_boss_recovery(st, spec, stage, res)
+        st.skills[0].enabled = true
+        st.skills[0].supports = []
+        assert !silas_boss_recovery(st, spec, stage, res)
+    }
+}

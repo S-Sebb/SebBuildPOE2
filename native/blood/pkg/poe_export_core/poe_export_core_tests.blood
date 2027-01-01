@@ -2670,3 +2670,19 @@ test "R27 Set II split default attack leads the boss SkillSet" {
     assert xml.contains("<ConfigSet id=\"1\" title=\"Stage 05 Act 5\">")
     assert xml.contains("name=\"resistancePenalty\" number=\"-40\"")
 }
+
+test "Secured Wraps drops hidden adjacent base rows before counting XML and tooltip implicits" {
+    let leaked = "Fists of Stone Has +3 to Evasion Rating per 2 player levels local level requirement override [1] Runeforged Fists of Stone"
+    let item = sebbuild.poe_types.LiteralItem {
+        slot: .Gloves, rarity: .Rare, name: "Chase Secured Wraps", base_name: "Secured Wraps",
+        implicit_lines_override: [leaked.clone()],
+    }
+    let xml = format_unified_pob_item_simple(item)
+    assert xml.contains("Implicits: 0")
+    assert !xml.contains("Fists of Stone")
+    assert !item_slot_tooltip(item, [], .En, ZhTwDict.empty()).contains("Fists of Stone")
+    item.corrupted_implicit_lines = ["+10 to Strength"]
+    assert format_unified_pob_item_simple(item).contains("Implicits: 1\n+10 to Strength")
+    item.implicit_lines_override = []
+    assert !item_slot_tooltip(item, [leaked], .ZhTw, ZhTwDict.empty()).contains("Fists of Stone")
+}

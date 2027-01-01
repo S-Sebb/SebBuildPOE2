@@ -226,6 +226,19 @@ fn is_bejewelled_item(item: sebbuild.poe_types.LiteralItem, base_implicits: [str
     false
 }
 
+// Gloves.txt:2372-2413 lists Fists of Stone after Secured Wraps.
+// bases_1.0.json:42626-42643 confirms the latter has no implicits.
+// Old overrides can contain the joined hidden rows. Apply the same filter
+// as XML parity before counting lines or localizing the build tooltip.
+fn visible_item_implicits(item: sebbuild.poe_types.LiteralItem, base: [str]) -> Vec<str> {
+    let source = if item.implicit_lines_override.is_empty() { base } else { item.implicit_lines_override.view_of() }
+    let out = Vec.new<str>()
+    for line in source {
+        if !line.trim().is_empty() && !is_hidden_datamine_line(line) { out.push(line.clone()) }
+    }
+    out
+}
+
 pub fn format_unified_pob_item_with_effs(
     item: sebbuild.poe_types.LiteralItem,
     base_implicits: [str],
@@ -264,16 +277,7 @@ pub fn format_unified_pob_item_with_effs(
     ibuf.push_i64(item.ilvl.to_i64())
     lines.push(ibuf.to_str() ?? "Item Level: 1")
 
-    let imps = Vec.new<str>()
-    if item.implicit_lines_override.len() > 0u64 {
-        for ln in item.implicit_lines_override {
-            imps.push(ln.clone())
-        }
-    } else {
-        for ln in base_implicits {
-            imps.push(ln.clone())
-        }
-    }
+    let imps = visible_item_implicits(item, base_implicits)
     if !item.anoint_name.is_empty() {
         let alloc_line = "Allocates ${item.anoint_name}"
         let alloc_low = ascii_lower_str(alloc_line)
@@ -288,7 +292,7 @@ pub fn format_unified_pob_item_with_effs(
     }
     for c_imp in item.corrupted_implicit_lines {
         let c_clean = c_imp.trim()
-        if !c_clean.is_empty() && !imps.contains(c_clean) {
+        if !c_clean.is_empty() && !is_hidden_datamine_line(c_clean) && !imps.contains(c_clean) {
             imps.push(c_clean)
         }
     }
@@ -1789,15 +1793,10 @@ pub fn item_slot_tooltip(
     locale: sebbuild.poe_types.ExportLocale,
     dict: ZhTwDict,
 ) -> str {
-    let raw_imps = Vec.new<str>()
-    if it.implicit_lines_override.len() > 0u64 {
-        for ln in it.implicit_lines_override { raw_imps.push(ln.clone()) }
-    } else {
-        for ln in base_implicits { raw_imps.push(ln.clone()) }
-    }
+    let raw_imps = visible_item_implicits(it, base_implicits)
     for c_imp in it.corrupted_implicit_lines {
         let c_clean = c_imp.trim()
-        if !c_clean.is_empty() && !raw_imps.contains(c_clean) {
+        if !c_clean.is_empty() && !is_hidden_datamine_line(c_clean) && !raw_imps.contains(c_clean) {
             raw_imps.push(c_clean)
         }
     }
