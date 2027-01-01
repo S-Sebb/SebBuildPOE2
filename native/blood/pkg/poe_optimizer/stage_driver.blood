@@ -14545,6 +14545,7 @@ priv fn optimize_stage_from_seed(
         if pool.keys.is_empty() {
             total_evals += recover_defensive_frontier(world, spec, stage, cur_st, cur_res, mut pool)
         }
+        if pool.keys.is_empty() { total_evals += rescue_pack_links(world, spec, stage, cur_st, mut pool) }
         let (idx, rank) = measured_rank(world, spec, stage, mut pool)
         if idx < pool.keys.len() {
             cur_st = pool.states[idx].clone()
@@ -15374,6 +15375,7 @@ priv fn optimize_stage_from_seed(
         if pool.keys.is_empty() {
             total_evals += recover_defensive_frontier(world, spec, stage, out_st, out_res, mut pool)
         }
+        if pool.keys.is_empty() { total_evals += rescue_pack_links(world, spec, stage, out_st, mut pool) }
     }
     let repairs = Vec.new<sebbuild.poe_types.BuildState>()
     if sebbuild.poe_opt_io.serialize_build_state_json(out_st) != utility_origin {
