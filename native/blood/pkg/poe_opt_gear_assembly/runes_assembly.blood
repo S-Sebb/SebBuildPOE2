@@ -3141,3 +3141,97 @@ pub fn assemble_stage_items(
 
     items
 }
+
+// special_mods_1.0.json weight_key/weight_val, bases_1.0.json tags.
+// A "spawnable" mod can still have zero weight for this specific base.
+pub fn special_mod_matches(m: sebbuild.poe_items.SpecialModEntry, tags: [str]) -> bool {
+    if !m.spawnable || m.lines.is_empty() { return false }
+    for row in m.spawn_weights.view_of() {
+        if row.0 == "default" || slice_contains_str(tags, row.0) { return row.1 > 0i32 }
+    }
+    false
+}
+
+pub fn rolled_special_entry(
+    m: sebbuild.poe_items.SpecialModEntry,
+    stage: sebbuild.poe_types.StageSpec,
+    prefix: bool,
+    score: f64,
+) -> sebbuild.poe_gear_synth.SpecialModEntry {
+    let frac = sebbuild.poe_items.rare_roll_frac(stage.tier) ?? sebbuild.poe_items.unique_roll_position_cap(stage.tier)
+    let a = build_flask_validated_affix(m, prefix, frac)
+    sebbuild.poe_gear_synth.SpecialModEntry {
+        id: m.id.clone(), group: m.group_name.clone(), is_prefix: prefix, level: m.level,
+        affix_tier: 1i32, spawnable: m.spawnable, is_upgraded: false, is_desecrated: false,
+        is_essence: false, is_high_ess: false, tier_class: "", text: a.text,
+        fam_mask_lo: 0u64, fam_mask_hi: 0u64, values: a.values, stats: a.stats,
+        score: score, des_cost: 0.0, ess_cost: 0.0,
+    }
+}
+
+pub fn stage_magic_alternatives(
+    db: sebbuild.poe_items.ItemDatabase,
+    cat: sebbuild.poe_catalog.Catalog,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    slot: sebbuild.poe_types.ItemSlot,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let charm = is_charm_slot(slot)
+    if !charm && slot != .ManaFlask1 && slot != .LifeFlask1 { return [] }
+    if slot == .ManaFlask1 && state_has_blood_magic(st) { return [] }
+    let cap = std.num.min(stage.ilvl_cap, stage.char_lv)
+    let names = Vec.new<str>()
+    if charm {
+        let used = Vec.new<str>()
+        let capacity = if state_has_oasis(st) { 0i32 } else { 1i32 + act2_charm_slot_quest_bonus(stage, st) }
+        for it in st.items.view_of() {
+            if it.slot == .Belt { capacity = effective_charm_slot_capacity(cat, it, stage, st) }
+            if it.slot == slot { names.push(it.base_name.clone()) }
+            else if is_charm_slot(it.slot) { used.push(it.base_name.clone()) }
+        }
+        if capacity < (if slot == .Charm1 { 1i32 } else if slot == .Charm2 { 2i32 } else { 3i32 }) { return [] }
+        for name in preferred_charm_names(state_has_ci(st)) {
+            if !slice_contains_str(used.view_of(), name) && !slice_contains_str(names.view_of(), name) { names.push(name.clone()) }
+        }
+    } else {
+        names.push(select_stage_flask_base(db, slot, cap).0.clone())
+    }
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for name in names {
+        let .Some(id) = db.base_by_name.lookup_str(name) else { continue }
+        if id.to_u64() >= db.base_spawn_tags.len() { continue }
+        let base = db.bases[id.to_u64()]
+        if base.req_lv > cap || (charm && base.item_class != "Charms") { continue }
+        let pool = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
+        let mods = if charm { db.special_mods.charm_mods.view_of() } else { db.special_mods.flask_mods.view_of() }
+        for m in mods {
+            if m.level > stage.ilvl_cap || m.level * 4i32 / 5i32 > stage.char_lv { continue }
+            if !special_mod_matches(m, db.base_spawn_tags[id.to_u64()].view_of()) { continue }
+            // Only unconditional recovery and charge modifiers are simulated.
+            let rank = match m.group_name {
+                "FlaskIncreasedRecoveryAmount" | "CharmIncreasedDuration" | "FlaskChargesUsed" => 3.0,
+                "FlaskIncreasedRecoverySpeed" | "FlaskGainChargePerMinute" => 2.0,
+                "FlaskIncreasedMaxCharges" | "FlaskIncreasedChargesAdded" => 1.0,
+                _ => continue,
+            }
+            pool.push(rolled_special_entry(m, stage, m.mod_type == "Prefix", rank + m.level.to_f64() / 100.0))
+        }
+        if pool.is_empty() { continue }
+        let options = sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(
+            slot, stage, [base.clone()], pool.view_of(), if charm { 2u64 } else { 6u64 },
+        )
+        for raw in options {
+            let it = raw.clone()
+            // Special pools have no ordinary mods_json table.
+            for i in 0u64..it.affixes.len() { it.affixes[i].table = "" }
+            let fin: Option<sebbuild.poe_types.LiteralItem> = try {
+                .Some(sebbuild.poe_items.finalize_item(db, mut it, base.req_lv, false)?)
+            } catch { sebbuild.poe_items.ItemError { .. } => .None }
+            if fin is .Some(f) {
+                if f.req_lv <= stage.char_lv && f.ilvl <= stage.ilvl_cap { out.push(f) }
+            }
+        }
+        if out.len() >= 6u64 { break }
+    }
+    out
+}

@@ -919,6 +919,24 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let stage = spec.stages[9u64]
         let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        for slot in [sebbuild.poe_types.ItemSlot.ManaFlask1, sebbuild.poe_types.ItemSlot.LifeFlask1, sebbuild.poe_types.ItemSlot.Charm1] {
+            let magic = stage_rare_alternatives(world, spec, stage, st, slot, false)
+            assert magic.len() >= 2u64
+            let amount = false
+            let rate = false
+            for it in magic {
+                assert it.slot == slot && it.rarity == .Magic && it.affixes.len() == 2u64
+                assert it.affixes[0].is_prefix && !it.affixes[1].is_prefix
+                assert it.ilvl <= stage.ilvl_cap && it.req_lv <= stage.char_lv
+                if slot == .Charm1 {
+                    assert it.quality == 0i32 && it.affixes[0].families[0] == "CharmIncreasedDuration"
+                } else {
+                    if sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT) > 0.0 { amount = true }
+                    if sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) > 0.0 { rate = true }
+                }
+            }
+            assert slot == .Charm1 || (amount && rate)
+        }
         let rings = stage_rare_alternatives(world, spec, stage, st, .Ring1, false)
         let attack = false
         let implicit = false

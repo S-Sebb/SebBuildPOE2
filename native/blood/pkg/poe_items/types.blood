@@ -350,6 +350,7 @@ pub struct ModTable {
 }
 
 pub struct SpecialModEntry {
+    pub spawn_weights: Vec<(str, i32)> = [],
     pub id: str,
     pub name: str,
     pub affix: str,
@@ -408,6 +409,7 @@ pub fn SpecialModsDb.empty() -> SpecialModsDb {
 }
 
 pub struct ItemDatabase {
+    pub base_spawn_tags: Vec<Vec<str>> = [],
     pub bases: Vec<sebbuild.poe_types.BaseItemDef>,
     pub base_meta: Vec<BaseMeta>,
     pub base_by_name: std.Map<str, u16>,

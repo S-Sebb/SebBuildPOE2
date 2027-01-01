@@ -1506,6 +1506,9 @@ priv fn stage_rare_alternatives(
     sl: sebbuild.poe_types.ItemSlot,
     ci: bool,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
+    if sl == .ManaFlask1 || sl == .LifeFlask1 || sl == .Charm1 || sl == .Charm2 || sl == .Charm3 {
+        return sebbuild.poe_opt_gear_assembly.stage_magic_alternatives(world.items, world.catalog, stage, st, sl)
+    }
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
     match sl {
@@ -1826,6 +1829,40 @@ fn run_gear_and_unique_phase(
         let (cur_ok_b, _ct, _cbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, cur_st, stage)
         let b_res = eval_states_maybe_par(world, spec, stage, batch_states.view_of(), threads)
         evals = evals + b_res.len()
+        // Probe the highest-DPS mana-blocked swaps with a real, priced
+        // flask. Revalidate weapon skills before replaying both timelines.
+        if !cfg.is_fast && round_idx == 0i32 {
+            let blocked = Vec.new<u64>()
+            for bi in 0u64..b_res.len() {
+                if batch_slots[bi] == .ManaFlask1 || mana_sustainable(b_res[bi]) { continue }
+                if b_res[bi].boss_dps > cur_res.boss_dps || !mana_sustainable(cur_res) { blocked.push(bi) }
+            }
+            blocked.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+                if b_res[a].boss_dps > b_res[b].boss_dps { .Less }
+                else if b_res[a].boss_dps < b_res[b].boss_dps { .Greater }
+                else { .Equal }
+            })
+            for i in 0u64..std.num.min(blocked.len(), 4u64) {
+                let trial = batch_states[blocked[i]]
+                for flask in stage_rare_alternatives(world, spec, stage, trial, .ManaFlask1, ci_on) {
+                    if per_slot_cap_opt is .Some(cap)
+                        && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, flask, stage.tier) > cap + 1e-6 { continue }
+                    let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                        world.catalog, trial, [flask.clone()], .None, [], .Some(world.uniques),
+                    ) else { continue }
+                    let (cand, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, pair)
+                    if !stage_budget_ok(world.economy, cand, stage) { continue }
+                    let score = eval_state(world, spec, stage, cand)
+                    evals = evals + 1u64
+                    if mana_sustainable(score) && discrete_keep_gates(stage, cur_st, cur_res, cand, score)
+                        && is_strictly_better_for_stage(cand, score, cur_st, cur_res, stage, 1e-7) {
+                        cur_st = restore_asc_choices(cur_st, cand)
+                        cur_res = score
+                        cur_ok_b = true
+                    }
+                }
+            }
+        }
         if !cfg.is_fast && stage.require_boss_recovery {
             let blocked = Vec.new<u64>()
             for bi in 0u64..b_res.len() {

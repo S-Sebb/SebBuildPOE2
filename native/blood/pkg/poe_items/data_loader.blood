@@ -260,6 +260,7 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                         socket_limit: socket_limit,
                         tags_mask: compute_base_tags_mask(tags.view_of()),
                     })
+                    db.base_spawn_tags.push(tags)
                     let base = sebbuild.poe_types.BaseItemDef {
                         id: id,
                         base_name: name,
@@ -314,6 +315,7 @@ pub fn load_bases_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fai
                 socket_limit: 0i32,
                 tags_mask: TAG_ATTR | TAG_RES,
             })
+            db.base_spawn_tags.push([])
             db.bases.push(sebbuild.poe_types.BaseItemDef {
                 id: gh_id,
                 base_name: gh_name,
@@ -670,7 +672,20 @@ fn read_special_mod_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<Spec
                 for ln in lines {
                     tmask = tmask | classify_tag_mask(ln)
                 }
+                // Preserve ordered GGPK weight pairs. A matching zero
+                // excludes the base even when a later default is positive.
+                let weights = Vec.new<(str, i32)>()
+                if obj.opt_field("weight_key")? is .Some(keys) {
+                    if obj.opt_field("weight_val")? is .Some(vals) {
+                        let vc = vals
+                        for key in read_str_vec(keys)? {
+                            let .Some(v) = vc.next_elem()? else { break }
+                            weights.push((key.clone(), v.as_i64()?.to_i32()))
+                        }
+                    }
+                }
                 out.push(SpecialModEntry {
+                    spawn_weights: weights,
                     id: id,
                     name: name,
                     affix: affix,

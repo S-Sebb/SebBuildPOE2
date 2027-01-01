@@ -674,6 +674,26 @@ pub fn finalize_item(
         let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
         for a in item.affixes {
             for ln in split_mod_lines(a.text) {
+                // special_mods_1.0.json FlaskIncreasedRecoveryAmount,
+                // FlaskIncreasedRecoverySpeed and charge modifiers. Bare
+                // "Recovery rate" on a flask is local to that flask.
+                if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
+                    let low = sebbuild.poe_types.norm_key(ln)
+                    let key = if low.ends_with("% increased amount recovered") { sebbuild.poe_types.STAT_FLASK_INC_AMOUNT_PCT }
+                        else if low.ends_with("% increased recovery rate") { sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC }
+                        else if low.ends_with("% increased maximum charges") { sebbuild.poe_types.STAT_FLASK_MAX_CHARGES_INC }
+                        else if low.ends_with("% reduced charges per use") { sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED }
+                        else if low.ends_with("% increased charges gained") { sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC }
+                        else if low.starts_with("gains ") && low.ends_with(" charges per second") { sebbuild.poe_types.STAT_FLASK_CHARGES_PER_SECOND }
+                        else { 0u16 }
+                    if key != 0u16 {
+                        let nums = extract_numbers(ln)
+                        if nums.len() == 1u64 {
+                            glob[key.to_u64()] = glob[key.to_u64()] + nums[0]
+                            continue
+                        }
+                    }
+                }
                 flags = flags | detect_item_flags_from_line(ln)
                 for op in parse_mod_line(ln, is_weapon, is_armour) {
                     if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
