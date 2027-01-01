@@ -1036,6 +1036,8 @@ fn loc_skill_name(name: str, locale: sebbuild.poe_types.ExportLocale, gem_db: se
     if !from_db.is_empty() { return from_db }
     // zh_tw_dictionary_1.0.json:4384 names the curse in its on-block modifier.
     if name == "Enfeeble" { return "衰弱" }
+    // https://poe2db.tw/tw/Barkskin (skill card and 1.0.0 version history).
+    if name == "Barkskin" { return "木質外膚" }
     zh_dict.loc_skill(name, locale)
 }
 
