@@ -1941,6 +1941,82 @@ fn format_clear_skill_label(
     }
 }
 
+// Only describe active links. Charge and hit counts below distinguish
+// simulation assumptions from the gem's own rules.
+fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, blood_magic: bool) -> str {
+    let notes = Vec.new<str>()
+    let active = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for eq in st.skills { if eq.enabled { active.push(eq.clone()) } }
+    let boss_set = 0u8
+    let clear_set = 0u8
+    let stoic = false
+    for eq in active {
+        if eq.name == st.primary_boss_skill { boss_set = resolve_role_ws_mask(eq.weapon_sets_mask, true, active.view_of()) }
+        if eq.name == st.primary_clear_skill { clear_set = resolve_role_ws_mask(eq.weapon_sets_mask, false, active.view_of()) }
+    }
+    if pob && clear_set > 0u8 && boss_set > 0u8 {
+        notes.push("Clear with ${format_ws_badge(clear_set, false)}${st.primary_clear_skill}. Boss with ${format_ws_badge(boss_set, false)}${st.primary_boss_skill}")
+    }
+    // Perforate.txt:50,89-96, driver.blood drill_ticks. Worldcutter.txt:50-55.
+    if boss_set > 0u8 && st.primary_boss_skill == "Perforate" {
+        notes.push(if zh { "第三擊對準目標，鑽刺每 0.15 秒擊中一次，傷害估算假設命中 3 次，目標移開會減少" } else { "Aim the third strike through the target. DPS assumes three drill hits at 0.15s intervals. Moving targets can take fewer" })
+    } else if boss_set > 0u8 && st.primary_boss_skill == "Worldcutter" {
+        notes.push(if zh { "打王傷害假設每次持續引導至第 3 階段再放開，中斷會降低傷害" } else { "Boss DPS assumes uninterrupted channels. Release at stage 3 each time" })
+    }
+    // Keywords.txt:1480-1496. The equipped flask contributes to modeled recovery.
+    if !blood_magic {
+        for it in st.items {
+            if it.slot == .ManaFlask1 {
+                notes.push(if zh { "續航計入魔力藥劑，缺魔時使用並留意充能" } else { "Sustain includes the mana flask. Use it as mana drops and watch its charges" })
+                break
+            }
+        }
+    }
+    for eq in active {
+        let m = eq.weapon_sets_mask
+        // Into_the_Breach.txt:45-55, Keywords.txt:3222-28.
+        if eq.name == "Into the Breach" {
+            notes.push(if zh { "拾取紫色夏烏拉之焰以疊加額外混沌傷害" } else { "Collect Purple Flames for stacking extra Chaos damage. Missed pickups lower DPS" })
+        }
+        if eq.name == "Shadow Assault" && (m & boss_set) != 0u8 {
+            // Shadow_Assault.txt:16-20. Timeline removes expired or replaced Shades.
+            notes.push(if zh { "傷害估算假設暗影不會被敵人提前擊殺" } else { "Boss DPS assumes enemies do not kill Shades before expiry or replacement" })
+        }
+        if eq.name == "Dagger Stab" && (m & clear_set) != 0u8 {
+            notes.push(if zh { "清怪傷害隨伏擊機會及怪群密度而變" } else { "Clear DPS varies with Ambush opportunities and pack density" })
+        }
+        if !pob { continue }
+        if eq.name == "War Banner" && (m & (boss_set | clear_set)) != 0u8 {
+            // War_Banner.txt:78-91,113-153. Duration and radius vary with links.
+            let glory = if skill_has_support_norm(eq, "daresso's passion") { "50" } else { "100" }
+            notes.push("${format_ws_badge(m, false)}Build ${glory} Glory with attack hits, then place War Banner. Stay inside its aura while active")
+        }
+        if eq.name == "Herald of Chayula" && (m & boss_set) != 0u8 {
+            notes.push("Build Decay, then use Dreamer's Wrath on the living boss near the end of the damage phase")
+        }
+        if skill_has_support_norm(eq, "overabundance iii") {
+            notes.push("Overabundance III randomly curses you on use. The model approximates the penalty")
+        }
+        if skill_has_support_norm(eq, "stoicism i") || skill_has_support_norm(eq, "stoicism ii") { stoic = true }
+    }
+    if stoic { notes.push("A Dodge Roll or Travel skill resets Stoicism's damage bonus") }
+    std.text.join(notes, if zh { "。" } else { ". " })
+}
+
+fn shadow_level_change(prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildState, zh: bool) -> str {
+    if prev.stage_num + 1i32 != st.stage_num { return "" }
+    for eq in st.skills {
+        if !eq.enabled || eq.name != "Shadow Assault" { continue }
+        for old in prev.skills {
+            if old.enabled && old.name == eq.name && old.gem_lv > eq.gem_lv {
+                if zh { return "此階段改用等級 ${eq.gem_lv} 的潛影突襲，前一階段為等級 ${old.gem_lv}" }
+                return "Use a level ${eq.gem_lv} Shadow Assault gem for this setup instead of the previous level ${old.gem_lv} gem"
+            }
+        }
+    }
+    ""
+}
+
 fn ws3_link_note(eq: sebbuild.poe_types.EquippedSkill) -> str {
     let links = if eq.supports.len() == 0u64 { "" } else { " + ${std.text.join(eq.supports, " + ")}" }
     "${eq.name} (Lv${i32_to_str(eq.gem_lv)}, ${i32_to_str(eq.quality)}% quality)${links}"
@@ -1973,7 +2049,7 @@ fn eviscerate_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
             // supports_1.0.1.json:21343-49,21498-502,26765-69,44774-80.
             let gates = Vec.new<str>()
             if skill_has_support_norm(eq, "zerphi's infamy") {
-                gates.push(if zh { "先用其他技能消耗 1,000 生命累積 50 榮耀" } else { "first spend 1,000 Life on other skills for 50 Glory" })
+                gates.push(if zh { "無法直接起手，先用其他技能消耗 1,000 生命累積 50 榮耀" } else { "cannot open from zero Glory, first spend 1,000 Life on other skills for 50 Glory" })
             }
             if skill_has_support_norm(eq, "meginord's pride") {
                 gates.push(if zh { "先以攻擊擊中累積 30 榮耀" } else { "first gain 30 Glory from attack hits" })
@@ -1992,7 +2068,7 @@ fn eviscerate_swap_guide(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
             }
         } else if nk == "slicing winds" && (mask & 4u8) != 0u8 {
             // Slicing_Winds.txt:49-54. Do not spend the opener's only charges twice.
-            extras.push(if zh { "套裝 III 風切居合會耗盡狂怒球，施放後先補球" } else { "Optional WS3 Slicing Winds spends all Frenzy Charges. Refill before Eviscerate" })
+            extras.push(if zh { "套裝 III 風切居合會耗盡狂怒球，未計入循環" } else { "WS3 Slicing Winds consumes all Frenzy Charges and is outside the modeled rotation" })
         } else if nk == "blood rage" && (mask & 3u8) != 0u8 {
             // https://poe2db.tw/us/Blood_Rage (5% Surpassing Chance per Rage).
             extras.push(if zh { "有 20 盛怒時可用鮮血狂怒消耗全部盛怒補球" } else { "At 20+ Rage, Blood Rage can spend all Rage to refill Frenzy" })
@@ -2309,7 +2385,7 @@ fn state_derived_description_with_items_and_tree(
         } else if in1 && in2 {
             push_unique_str(mut shared_12, nm)
         }
-        if in3 && !is_pers {
+        if in3 {
             push_unique_str(mut ws3_only, nm)
         }
     }
@@ -2686,9 +2762,9 @@ fn state_derived_description_with_items_and_tree(
         // Priority-1: data/poe2db_1.0/Overabundance_III.txt:42-66
         let onm = loc_support_name("Overabundance III", locale, gem_db, zh_dict)
         cautions.push(if is_zh {
-            "${onm}使用時會對自身施加隨機詛咒（無視詛咒上限）"
+            "${onm}使用時會對自身施加隨機詛咒（無視詛咒上限，效果為估算）"
         } else {
-            "${onm} inflicts a random Curse on you when used (ignores Curse limit)"
+            "${onm} inflicts a random Curse on you when used (ignores Curse limit, modeled penalty is approximate)"
         })
     }
     if has_stoicism1 || has_stoicism2 {
@@ -2736,9 +2812,9 @@ fn state_derived_description_with_items_and_tree(
     if has_herald_of_chayula_on_boss_ws {
         // Priority-1: data/poe2db_1.0/Herald_of_Chayula.txt:100-113,306-316 & live poe2db.tw/tw/Herald_of_Chayula
         let dw_lbl = if is_zh {
-            "幻夢者之怒（引爆衰敗）"
+            "累積衰敗後於階段結束前用幻夢者之怒（引爆衰敗）"
         } else {
-            "Dreamer's Wrath (detonate Decay)"
+            "build Decay, then near phase end use Dreamer's Wrath (detonate Decay)"
         }
         push_unique_str(mut boss_seq, dw_lbl)
     }
@@ -2767,7 +2843,7 @@ fn state_derived_description_with_items_and_tree(
         }
         if banner_names.len() > 0u64 {
             // Priority-1: data/poe2db_1.0/War_Banner.txt (100 Glory placed banner, 10s temporary aura)
-            lines.push("<rgb(255, 205, 130)>{旗幟技能（戰鬥累積榮耀後插旗施放暫時光環）：}${std.text.join(banner_names, sep)}")
+            lines.push("<rgb(255, 205, 130)>{旗幟技能（攻擊擊中累積榮耀後插旗，留在光環內）：}${std.text.join(banner_names, sep)}")
         }
         if triggered_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{觸發（非手動）：}${std.text.join(triggered_names, sep)}")
@@ -2838,7 +2914,7 @@ fn state_derived_description_with_items_and_tree(
         }
         if banner_names.len() > 0u64 {
             // Priority-1: data/poe2db_1.0/War_Banner.txt (100 Glory placed banner, 10s temporary aura)
-            lines.push("<rgb(255, 205, 130)>{Banners (build Glory and place for temporary aura):} ${std.text.join(banner_names, sep)}")
+            lines.push("<rgb(255, 205, 130)>{Banners (gain Glory on attack hits, place and stay in the aura):} ${std.text.join(banner_names, sep)}")
         }
         if triggered_names.len() > 0u64 {
             lines.push("<rgb(170, 205, 235)>{Triggered (passive):} ${std.text.join(triggered_names, sep)}")
@@ -6039,7 +6115,7 @@ fn build_stage_build_doc_full_with_variants(
         .None,
         .None,
         Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
-        pob_link,
+        pob_link, "",
     )
 }
 
@@ -6057,6 +6133,7 @@ fn build_stage_build_doc_full_with_variants_and_tree(
     td_opt: Option<sebbuild.poe_jewels.TimelessData>,
     pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
     pob_link: str,
+    level_change: str,
 ) -> str {
     let st = stage_res.state
     let loc = spec.export_locale
@@ -6250,11 +6327,14 @@ fn build_stage_build_doc_full_with_variants_and_tree(
         spec, stage_res, loc, gem_db, zh_dict, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
 
+    let play = stage_play_notes(st, loc == .ZhTw, false, has_bm)
+    let tip = if play.is_empty() { level_change } else if level_change.is_empty() { play } else { "${play}. ${level_change}" }
+    let guidance = if tip.is_empty() { desc } else if loc == .ZhTw { "${desc}｜${tip}" } else { "${desc} | ${tip}" }
     let doc = sebbuild.poe_export_core.BuildStageDoc {
         name: title,
         author: author,
         link: pob_link.clone(),
-        description: desc,
+        description: guidance,
         ascendancy: asc_id,
         passives: passives,
         skills: skills,
@@ -6310,7 +6390,7 @@ pub fn build_stage_build_doc_with_ids(
         .None,
         .None,
         Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(),
-        pob_link,
+        pob_link, "",
     )
 }
 
@@ -7478,6 +7558,13 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
             let guide = eviscerate_swap_guide(sr.state, false)
             if !guide.is_empty() { extra.push(guide) }
         }
+        let bm = state_has_blood_magic(sr.state, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities)
+        let play = stage_play_notes(sr.state, false, true, bm)
+        if !play.is_empty() { extra.push(play) }
+        if i > 0u64 {
+            let change = shadow_level_change(sorted_results.stages[i - 1u64].state, sr.state, false)
+            if !change.is_empty() { extra.push(change) }
+        }
         let mm_note = format_manifold_master_summary(sr.state, false)
         if !mm_note.is_empty() { extra.push(mm_note) }
         if sr.sim.item_rarity_pct >= 1.0 {
@@ -8612,7 +8699,9 @@ pub fn export_unified_build(
     // 5. Write stage `.build` JSON files in ascending stage_num order
     let build_files = Vec.new<str>()
     let exported_stage_nums = Vec.new<i32>()
-    for sr in sorted_results.stages {
+    for si in 0u64..sorted_results.stages.len() {
+        let sr = sorted_results.stages[si]
+        let change = if si > 0u64 { shadow_level_change(sorted_results.stages[si - 1u64].state, sr.state, spec.export_locale == .ZhTw) } else { "" }
         let st_spec = find_stage_spec_for_res(spec, sr)
         let doc_json = build_stage_build_doc_full_with_variants_and_tree(
             spec,
@@ -8627,7 +8716,7 @@ pub fn export_unified_build(
             geom_opt,
             td_opt,
             pale_sovereign_affinities,
-            pob_link,
+            pob_link, change,
         )
         let fpath = std.path.join(stages_dir, stage_filename(spec, st_spec))
         write_file_atomic(fpath, "${doc_json}\n")?

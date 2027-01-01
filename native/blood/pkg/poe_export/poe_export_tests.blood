@@ -3138,7 +3138,7 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
         assert !en_pers_line.contains("War Banner")
         assert !en_pers_line.contains("Defiance Banner")
         assert !en_pers_line.contains("Dread Banner")
-        let .Some(en_ban_s) = find_substr(ban_en, "{Banners (build Glory and place for temporary aura):}", 0u64) else { assert false; return () }
+        let .Some(en_ban_s) = find_substr(ban_en, "{Banners (gain Glory on attack hits, place and stay in the aura):}", 0u64) else { assert false; return () }
         let en_ban_e = find_substr(ban_en, "\n", en_ban_s) ?? ban_en.len()
         let en_ban_line = ban_en[en_ban_s..en_ban_e]
         assert en_ban_line.contains("War Banner")
@@ -3151,7 +3151,7 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
         let zh_pers_e = find_substr(ban_zh, "\n", zh_pers_s) ?? ban_zh.len()
         let zh_pers_line = ban_zh[zh_pers_s..zh_pers_e]
         assert !zh_pers_line.contains("戰旗")
-        let .Some(zh_ban_s) = find_substr(ban_zh, "{旗幟技能（戰鬥累積榮耀後插旗施放暫時光環）：}", 0u64) else { assert false; return () }
+        let .Some(zh_ban_s) = find_substr(ban_zh, "{旗幟技能（攻擊擊中累積榮耀後插旗，留在光環內）：}", 0u64) else { assert false; return () }
         let zh_ban_e = find_substr(ban_zh, "\n", zh_ban_s) ?? ban_zh.len()
         let zh_ban_line = ban_zh[zh_ban_s..zh_ban_e]
         assert zh_ban_line.contains(loc_skill_name("War Banner", .ZhTw, gem_db, zh_dict))
@@ -5188,7 +5188,7 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
         ]
         let en = state_derived_description(spec, sr, .En, db, zh)
         assert en.contains("WS3 Engage") && en.contains("1,000 Life") && en.contains("10s base cooldown")
-        assert en.contains("100 Glory from attack hits") && en.contains("Slicing Winds spends all Frenzy Charges")
+        assert en.contains("100 Glory from attack hits") && en.contains("Slicing Winds consumes all Frenzy Charges")
         assert !en.contains("Blood Rage ->") && !en.contains("Sandblast ->")
         assert en.contains("Sets I and III")
         let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
@@ -5200,4 +5200,22 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
         sr.state.skills[1u64].enabled = false
         assert eviscerate_swap_guide(sr.state, false).is_empty()
     }
+}
+
+test "Play notes follow actual channels, drill estimates and gem level changes" {
+    let sr = make_stub_stage_result(2i32, "Act 2", .Campaign)
+    sr.state.skills = [sebbuild.poe_types.EquippedSkill { name: "Perforate" }]
+    sr.state.primary_boss_skill = "Perforate"
+    assert stage_play_notes(sr.state, false, true, false).contains("three drill hits")
+    sr.state.skills[0u64].name = "Worldcutter"
+    sr.state.primary_boss_skill = "Worldcutter"
+    assert stage_play_notes(sr.state, false, true, false).contains("stage 3")
+    sr.state.skills[0u64].name = "Shadow Assault"
+    sr.state.skills[0u64].gem_lv = 8i32
+    let next = sr.state.clone()
+    next.stage_num = 3i32
+    next.skills[0u64].gem_lv = 6i32
+    assert shadow_level_change(sr.state, next, false).contains("level 6 Shadow Assault")
+    next.skills[0u64].gem_lv = 9i32
+    assert shadow_level_change(sr.state, next, false).is_empty()
 }
