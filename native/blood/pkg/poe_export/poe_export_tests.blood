@@ -2833,6 +2833,9 @@ test "W20B-02: guide roles/WS labels, XML WS swap, jewel PlayerStat eval, zh_TW 
         assert localize_zh_tw_stat_line("20% increased Area of Effect for Attacks", zh_dict) == "增加20%攻擊範圍效果"
         assert localize_zh_tw_stat_line("15% increased Area of Effect for Attack Skills", zh_dict) == "增加15%攻擊範圍效果"
         assert localize_zh_tw_stat_line("Cultivated", zh_dict) == "培育"
+        assert localize_zh_tw_stat_line("Grants Skill: Level 11 Maul", zh_dict) == "賦予技能: 等級 11 爪擊"
+        assert localize_zh_tw_stat_line("Recover 1% of maximum Life per maximum Rage over 4 seconds when you Warcry while at maximum Rage", zh_dict)
+            == "當你於滿盛怒時戰吼時，會於4秒內根據每1最大盛怒恢復1%最大生命"
         let cult_tip = localize_zh_tw_tooltip("<orange>{傳奇珠寶：} 朝氣之靈 (Cultivated)\nCultivated", zh_dict)
         assert !cult_tip.contains("Cultivated")
         assert cult_tip.contains("培育")

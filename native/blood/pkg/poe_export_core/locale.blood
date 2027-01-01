@@ -731,6 +731,9 @@ fn common_mod_template_zh_tw(en_key: str) -> Option<str> {
         "gain # rage on melee hit" => .Some("近戰擊中時，獲得{0}層盛怒"),
         "gain # rage when hit by an enemy" => .Some("遭敵人擊中時，獲得{0}層盛怒"),
         "# to maximum rage" => .Some("+{0}層最大盛怒"),
+        // https://poe2db.tw/tw/Dreadroar and uniques_1.0.json:13889.
+        "recover #% of maximum life per maximum rage over # seconds when you warcry while at maximum rage" =>
+            .Some("當你於滿盛怒時戰吼時，會於{1}秒內根據每1最大盛怒恢復{0}%最大生命"),
         "#% increased area of effect" => .Some("增加{0}%範圍效果"),
         "gains # to # added chaos damage per rage" => .Some("每 1 盛怒獲得 {0} 至 {1} 附加混沌傷害"),
         _ => .None,
