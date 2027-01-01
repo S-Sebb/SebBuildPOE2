@@ -916,40 +916,75 @@ priv fn jewel_record_to_poe_jewel(jr: sebbuild.poe_types.JewelRecord) -> Option<
     }
 }
 
-priv fn build_node_stats_map_for_jewels(bundle: sebbuild.poe_tree_data.TreeGraphBundle) -> std.Map<i32, Vec<(str, f64)>> {
+priv fn insert_node_stats_entry_for_jewels(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    nid: i32,
+    mut ns: std.Map<i32, Vec<(str, f64)>>,
+) {
+    if ns.contains(nid) { return }
+    let idx_u: u64 = match bundle.raw_id_to_idx.lookup(nid) {
+        .Some(idx) => idx.to_u64(),
+        .None => return,
+    }
+    if idx_u + 1u64 >= bundle.csr.stat_off.len() || idx_u >= bundle.csr.raw_ids.len() { return }
+    let start = bundle.csr.stat_off[idx_u].to_u64()
+    let stop = bundle.csr.stat_off[idx_u + 1u64].to_u64()
+    if stop <= start { return }
+    let node_block = sebbuild.poe_types.StatBlock.new()
+    let has_any: bool = false
+    for p in start..stop {
+        let sid = bundle.csr.stat_ids[p]
+        let v = bundle.csr.stat_vals[p]
+        if v != 0.0 && std.f64.is_finite(v) {
+            node_block.add(sid, v)
+            has_any = true
+        }
+    }
+    if !has_any { return }
+    // Route through `remap_tree_stat_block` so extended stats (e.g. 845 ev_not_hit_recently_pct
+    // from Careful Consideration 17955 / Shimmering 53941, and 855..879) are preserved without
+    // leaking unmapped TREE_STAT_* IDs.
+    let (remapped, _) = remap_tree_stat_block(node_block)
+    let pairs = Vec.with_capacity<(str, f64)>(remapped.len())
+    for d in remapped.view_of() {
+        if d.val != 0.0 && std.f64.is_finite(d.val) {
+            let sname = sebbuild.poe_types.stat_name_from_id(d.id)
+            if !sname.is_empty() {
+                pairs.push((sname, d.val))
+            }
+        }
+    }
+    if !pairs.is_empty() {
+        ns.insert(nid, pairs)
+    }
+}
+
+priv fn build_node_stats_map_for_jewels(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    alloc_ids: [i32],
+    poe_jewels: [sebbuild.poe_jewels.Jewel],
+) -> std.Map<i32, Vec<(str, f64)>> {
     let ns = std.Map.new<i32, Vec<(str, f64)>>()
-    let n = bundle.csr.n.to_u64()
-    for i in 0u64..n {
-        if i + 1u64 >= bundle.csr.stat_off.len() || i >= bundle.csr.raw_ids.len() { break }
-        let start = bundle.csr.stat_off[i].to_u64()
-        let stop = bundle.csr.stat_off[i + 1u64].to_u64()
-        if stop <= start { continue }
-        let node_block = sebbuild.poe_types.StatBlock.new()
-        let has_any: bool = false
-        for p in start..stop {
-            let sid = bundle.csr.stat_ids[p]
-            let v = bundle.csr.stat_vals[p]
-            if v != 0.0 && std.f64.is_finite(v) {
-                node_block.add(sid, v)
-                has_any = true
-            }
-        }
-        if !has_any { continue }
-        // Route through `remap_tree_stat_block` so extended stats (e.g. 845 ev_not_hit_recently_pct
-        // from Careful Consideration 17955 / Shimmering 53941, and 855..866) are preserved without
-        // leaking unmapped TREE_STAT_* IDs.
-        let (remapped, _) = remap_tree_stat_block(node_block)
-        let pairs = Vec.with_capacity<(str, f64)>(remapped.len())
-        for d in remapped.view_of() {
-            if d.val != 0.0 && std.f64.is_finite(d.val) {
-                let sname = sebbuild.poe_types.stat_name_from_id(d.id)
-                if !sname.is_empty() {
-                    pairs.push((sname, d.val))
+    let need_alloc: bool = false
+    for jw in poe_jewels {
+        match jw {
+            .TimeLost(_) => { need_alloc = true },
+            .Megalomaniac(mj) => {
+                for nm in mj.notables.view_of() {
+                    if geom.resolve_anointable_notable_nid(nm, false) is .Some(mnid) {
+                        insert_node_stats_entry_for_jewels(bundle, mnid, mut ns)
+                    } else if geom.resolve_anointable_notable_nid(nm, true) is .Some(mnid2) {
+                        insert_node_stats_entry_for_jewels(bundle, mnid2, mut ns)
+                    }
                 }
-            }
+            },
+            _ => {},
         }
-        if !pairs.is_empty() {
-            ns.insert(bundle.csr.raw_ids[i], pairs)
+    }
+    if need_alloc {
+        for nid in alloc_ids {
+            insert_node_stats_entry_for_jewels(bundle, nid, mut ns)
         }
     }
     ns
@@ -1295,7 +1330,7 @@ priv fn collect_jewel_eval(
         }
         let node_stats = if need_node_stats {
             let bundle = world.tree_bundle_for_class(state.class_name)
-            build_node_stats_map_for_jewels(bundle)
+            build_node_stats_map_for_jewels(bundle, world.jewel_geom, alloc_ids.view_of(), poe_jewels.view_of())
         } else {
             std.Map.new<i32, Vec<(str, f64)>>()
         }
