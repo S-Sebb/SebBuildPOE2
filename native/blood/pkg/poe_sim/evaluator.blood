@@ -5811,6 +5811,8 @@ pub struct StepCtx {
     pub more_ailment_mag: f64,
     pub ignite_faster_pct: f64,
     pub poison_faster_pct: f64 = 0.0,
+    /// Maraketh Artefacts, Blueflame Bracers.
+    pub cold_ignites: bool = false,
     pub ignite_dur_inc_pct: f64 = 0.0,
     pub poison_chance: f64,
     pub poison_mag_mult: f64,
@@ -6186,6 +6188,7 @@ priv fn eval_step_with_ctx(
     out.pre_fire = pre_f
     out.pre_chaos = pre_ch
     out.pre_mit_fire = pre_f
+    if ctx.cold_ignites { out.pre_mit_igniting_cold = hb.pre_mit[2u64] }
     out.pre_mit_chaos = pre_ch
     out.pre_mit_phys_post_crit = pre_p * hb.crit_mult
     out.post_phys = post_p
@@ -7718,6 +7721,7 @@ priv fn run_template_timeline_impl(
         } else {
             sup_meta.more_ailment_mag
         },
+        cold_ignites: ws_stats.stats.get(sebbuild.poe_types.STAT_COLD_ALSO_IGNITES) > 0.0,
         ignite_faster_pct: sup_meta.ignite_faster_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_FASTER_PCT) + damaging_ailment_inc(ws_stats.stats).2,
         poison_faster_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_FASTER_PCT) + damaging_ailment_inc(ws_stats.stats).2,
         ignite_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_IGNITE_DUR_INC) + sup_meta.inc_ignite_duration_pct + damaging_ailment_inc(ws_stats.stats).1,

@@ -297,6 +297,7 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("global_minimum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MIN),
         glob("global_maximum_added_lightning_damage_vs_shocked_enemies", sebbuild.poe_types.STAT_FLAT_LIGHT_VS_SHOCKED_MAX),
         glob("base_curse_duration_+%", sebbuild.poe_types.STAT_CURSE_DURATION_INC),
+        glob("cold_damage_can_ignite", sebbuild.poe_types.STAT_COLD_ALSO_IGNITES),
         // Ryslatha's Coil. The belt's own rolls.
         glob("unique_ryslathas_coil_maximum_physical_attack_damage_+%_final", sebbuild.poe_types.STAT_RYSLATHA_MORE_MAX_PHYS_PCT),
         scaled("unique_ryslathas_coil_minimum_physical_attack_damage_+%_final", sebbuild.poe_types.STAT_RYSLATHA_LESS_MIN_PHYS_PCT, -1.0),

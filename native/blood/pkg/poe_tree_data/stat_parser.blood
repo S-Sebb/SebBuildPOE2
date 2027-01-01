@@ -1324,6 +1324,10 @@ fn parse_clause(
 
     // tree-1.0.0.json 49547: regeneration, recharge and the Armour recovery cap
     // are separate restrictions. Prevented damage is not damage taken.
+    if sl == "cold damage from hits also contributes to flammability and ignite magnitudes" {
+        set_flag(mut out, sebbuild.poe_types.STAT_COLD_ALSO_IGNITES, 1.0)
+        return 0i32
+    }
     if sl == "you cannot recover energy shield from regeneration" {
         set_flag(mut out, sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG, 1.0)
         return 0i32

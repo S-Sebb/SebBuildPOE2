@@ -1588,7 +1588,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let chaos_ignites: bool = (toc_e & ELE_BIT_FIRE) != 0u8
         let ign_pre_fire: f64 = if hit.pre_mit_fire > 0.0 { hit.pre_mit_fire * dmg_scale } else { eff_pre_fire }
         let ign_pre_chaos: f64 = if hit.pre_mit_chaos > 0.0 { hit.pre_mit_chaos * dmg_scale } else { eff_pre_chaos }
-        let ign_pre_sum: f64 = ign_pre_fire + (if chaos_ignites { ign_pre_chaos } else { 0.0 })
+        let ign_pre_sum: f64 = ign_pre_fire + hit.pre_mit_igniting_cold * dmg_scale + (if chaos_ignites { ign_pre_chaos } else { 0.0 })
         let ail_f: f64 = if !can_ele_ail {
             0.0
         } else if ign_pre_sum > 0.0 {

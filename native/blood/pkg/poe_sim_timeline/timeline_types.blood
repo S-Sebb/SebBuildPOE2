@@ -1202,6 +1202,7 @@ pub struct HitEvalOutput {
     pub shock_on_electrocute: bool = false,
     pub pre_fire: f64 = 0.0,
     pub pre_mit_fire: f64 = 0.0,
+    pub pre_mit_igniting_cold: f64 = 0.0, // Cold damage that also ignites
     pub pre_mit_chaos: f64 = 0.0,
     pub pre_mit_phys_post_crit: f64 = 0.0,
     pub heavy_stun_proc: bool = false,

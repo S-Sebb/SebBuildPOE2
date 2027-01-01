@@ -1001,7 +1001,7 @@
     "charms gain # charges per second": {"state": "unsupported_benefit", "stat_ids": ["generate_x_charges_for_charms_per_minute"], "reason": "Not credited."},
     "charms use no charges": {"state": "unsupported_benefit", "stat_ids": ["charms_use_no_charges"], "reason": "Not credited."},
     "cold damage also contributes to bleeding magnitude": {"state": "unsupported_benefit", "stat_ids": ["cold_damage_can_inflict_bleeding"], "reason": "Not credited."},
-    "cold damage from hits also contributes to flammability and ignite magnitudes": {"state": "unsupported_benefit", "stat_ids": ["cold_damage_can_ignite"], "reason": "Not credited."},
+    "cold damage from hits also contributes to flammability and ignite magnitudes": {"state": "modelled", "via": "parser", "scope": "player", "stat_ids": ["cold_damage_can_ignite"]},
     "cold damage from hits contributes to flammability and ignite magnitudes instead of chill magnitude or freeze buildup": {"state": "modelled", "via": "parser", "scope": "player", "stat_ids": ["unique_cold_damage_ignites"]},
     "companions deal #% increased damage": {"state": "unsupported_benefit", "stat_ids": ["companion_damage_+%"], "reason": "Not credited."},
     "companions deal #% increased damage to your marked targets": {"state": "unsupported_benefit", "stat_ids": ["companions_you_control_gain_damage_+%_against_enemies_marked_by_you"], "reason": "Not credited."},

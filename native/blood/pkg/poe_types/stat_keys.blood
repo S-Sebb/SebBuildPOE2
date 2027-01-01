@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 78 89-93 95-97 110 112-113 117-118 124 127-128
+// Free: 0 89-93 95-97 110 112-113 117-118 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -123,6 +123,7 @@ pub const STAT_CURSE_CAST_SPEED_INC: u16 = 143u16
 pub const STAT_CURSE_DURATION_INC: u16 = 29u16
 pub const STAT_POISON_FASTER_PCT: u16 = 63u16
 pub const STAT_SHOCK_DURATION_INC: u16 = 75u16
+pub const STAT_COLD_ALSO_IGNITES: u16 = 78u16
 pub const STAT_CURSE_GEM_LV: u16 = 144u16
 pub const STAT_CURSE_MAG_INC: u16 = 145u16
 pub const STAT_CURSE_MANA_COST_EFF_INC: u16 = 146u16
@@ -1142,6 +1143,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         29u16 => "curse_duration_inc",
         63u16 => "poison_faster_pct",
         75u16 => "shock_duration_inc",
+        78u16 => "cold_also_ignites",
         144u16 => "curse_gem_lv",
         145u16 => "curse_mag_inc",
         146u16 => "curse_mana_cost_eff_inc",
@@ -2115,6 +2117,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "curse_duration_inc" => .Some(29u16),
         "poison_faster_pct" => .Some(63u16),
         "shock_duration_inc" => .Some(75u16),
+        "cold_also_ignites" => .Some(78u16),
         "curse_gem_lv" => .Some(144u16),
         "curse_mag_inc" => .Some(145u16),
         "curse_mana_cost_eff_inc" => .Some(146u16),
@@ -2895,6 +2898,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "curse_duration_inc" => .Some(29u16),
         "poison_faster_pct" => .Some(63u16),
         "shock_duration_inc" => .Some(75u16),
+        "cold_also_ignites" => .Some(78u16),
         "curse_gem_lv" => .Some(144u16),
         "curse_mag_inc" => .Some(145u16),
         "curse_mana_cost_eff_inc" => .Some(146u16),

@@ -58,7 +58,8 @@ fn write_ailments(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, h: s
     put(mut w, "bleed_dps", bleed_dps)
     put(mut w, "bleed_s", bleed_s)
     let extra = p.fight.threads_of_chaos_ele
-    let fire = (h.pre_mit[1u64] + (if (extra & sebbuild.poe_sim_timeline.ELE_BIT_FIRE) != 0u8 { h.pre_mit[4u64] } else { 0.0 })) * h.crit_mult
+    let fire = (h.pre_mit[1u64] + (if (extra & sebbuild.poe_sim_timeline.ELE_BIT_FIRE) != 0u8 { h.pre_mit[4u64] } else { 0.0 })
+        + (if hit.pre_mit_igniting_cold > 0.0 { h.pre_mit[2u64] } else { 0.0 })) * h.crit_mult
     let light = h.post_mit[3u64] + (if (extra & sebbuild.poe_sim_timeline.ELE_BIT_LIGHT) != 0u8 { h.post_mit[4u64] } else { 0.0 })
     let ignite = sebbuild.poe_sim_timeline.ignite_size(p.fight, hit, fire, crit_m, 1.0, dur_m)
     put(mut w, "ignite_dps", ignite.dps)
