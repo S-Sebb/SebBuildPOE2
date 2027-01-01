@@ -106,6 +106,7 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BODY_ARMOUR_MORE_PCT, sebbuild.poe_types.STAT_EX_BODY_ARMOUR_MORE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FOCUS_ES_PCT, sebbuild.poe_types.STAT_FOCUS_ES_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_ES_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_ES_PCT)
@@ -6134,7 +6135,7 @@ priv fn eval_step_with_ctx(
     // Keywords.txt:3841-3880. Resolve one extracting contact against the
     // current target. A preview may be discarded by the action's cost gates.
     let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
-        std.num.min(st.impales_len, 1i32 + uses.extra_extract)
+        std.num.min(st.impales_len, 1i32 + uses.extra_extract + st.extra_extract)
     } else { 0i32 }
     // Blade_of_Night.txt:49–100,486–492. Ambushing replaces the
     // normal strike speed. Resolve both reduced hits before mitigation.
@@ -8170,6 +8171,9 @@ priv fn run_template_timeline_impl(
         heavy_stun_immunity_s: 0.0,
         reads_target_ailments: tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         counts_as_low_life: ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0,
+        strike_splash: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH) > 0.0 && is_strike_skill,
+        extra_extract_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE) / 100.0,
+        crit_damaging_ailment_mag_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
         culling_strike: tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_CULLING_STRIKE) > 0.0,
         lose_rage_at_max: ws_stats.stats.get(sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX) > 0.0,
         harness_elements_pct_per_ail: ws_stats.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),

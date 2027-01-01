@@ -1497,6 +1497,9 @@ pub struct TimelineConfig {
     pub culling_strike: bool = false,
     // Increased Elemental Damage if you have Ignited, Chilled, Shocked an enemy Recently.
     pub ele_inc_if_recent: [f64; 3] = [0.0, 0.0, 0.0],
+    pub strike_splash: bool = false,               // the primary skill is a Strike that splashes
+    pub extra_extract_chance: f64 = 0.0,           // Impales per extracting hit, may exceed 1
+    pub crit_damaging_ailment_mag_pct: f64 = 0.0,
     pub vile_wounds_inc_pct: f64 = 0.0,
     pub hit_base_inc_dmg_pct: f64 = 0.0,
     // Wave-29B Round-25 parity fields (defaulted for backward compatibility)
@@ -1544,6 +1547,8 @@ pub struct TimelineState {
     pub self_low_life: bool = false,
     // Ignited, Chilled, Shocked, Bleeding, Poisoned: the chance before the next hit.
     pub target_ailments: [f64; 5] = [0.0; 5],
+    pub extract_acc: f64 = 0.0,
+    pub extra_extract: i32 = 0i32,   // Impales the next hit extracts on top of one
     pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,
     pub culmination: [Culmination; 4] = [Culmination {}; 4],
@@ -1930,6 +1935,7 @@ pub struct HeraldStepFlags {
     // R26 Code 2 #1: Shroud killing an enemy must NOT reset Shroud's own cooldown (`Shroud.txt:449-450`).
     pub suppress_shroud_cd_reset: bool = false,
     pub ambush_kill: bool = false,
+    pub splash_radius: f64 = 0.0,
 }
 
 @derive(Copy)

@@ -731,6 +731,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let is_ambush: bool = st.util.ambush_pending || st.util.eclipse_active
         if is_ambush { st.util.shroud_ambush_more_pct = 2.0 * (if st.util.eclipse_active { cfg.max_darkness } else { st.darkness_cur }) }
         let opening_rage = st.rage
+        st.extra_extract = std.f64.floor(st.extract_acc + cfg.extra_extract_chance + 1e-9).to_i32()
         if cfg.reads_target_ailments {
             let q = session.query(t)
             st.target_ailments = [chance_of(q.ail.has_ignite_events, q.ail.ignite_prob), if t < q.ail.chill_until_t { 1.0 } else { 0.0 }, chance_of(q.ail.has_shock_events, q.ail.shock_prob),
@@ -880,6 +881,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Commit only paid contacts. Never multiply a consumed stack
         // by the repeat count, coverage or escalating strike multiplier.
         let extracting = hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32
+        if extracting { st.extract_acc = std.f64.max(0.0, st.extract_acc + cfg.extra_extract_chance - st.extra_extract.to_f64()) }
         let extracted = 0.0
         let per_strike_bonus = Vec.new<f64>()
         if hit.heavy_stun_proc {
@@ -1245,6 +1247,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // Use the same fractional final action and multi-hit count as damage.
         st.primary_hits = st.primary_hits + eff_n_hits.to_f64() * frac * hit.hit_chance
+        let splash_radius: f64 = if cfg.strike_splash && !is_boss && !no_damage { 1.5 * cfg.replay.radius_scale } else { 0.0 }
         let st_dmg: f64 = if no_damage {
             0.0
         } else {
@@ -1613,6 +1616,9 @@ pub fn simulate_timeline_with_ctx<C>(
             5.0
         }
         let eff_hit_ign_dur: f64 = (base_ign_dur_s * ign_dur_m / ign_fast_m) * eff_dam_dur_m
+        // Only Ailments from Critical Hits gain this. Weigh it by the share of damage crits deal.
+        let crit_ail_m: f64 = 1.0 + cfg.crit_damaging_ailment_mag_pct / 100.0
+            * (1.0 - (1.0 - std.f64.clamp(hit.crit_chance, 0.0, 1.0)) / std.f64.max(1.0, hit.crit_mult))
         let do_ign: i32 = 0i32
         let ign_dur: f64 = 0.0
         let ign_coeff: f64 = 0.0
@@ -1620,7 +1626,7 @@ pub fn simulate_timeline_with_ctx<C>(
             do_ign = 1i32
             ign_dur = eff_hit_ign_dur * cfg.yoke_dur_mult
             let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
-            ign_coeff = 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
+            ign_coeff = crit_ail_m * 0.20 * ign_f * ign_ws * hit.more_ignite_mag * hit.more_ailment_mag * ign_fast_m
         }
 
         let do_poi: i32 = 0i32
@@ -1634,7 +1640,7 @@ pub fn simulate_timeline_with_ctx<C>(
             if pre_p_ch > 0.0 && p_ch > 0.0 {
                 let p_tm: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
                 let p_fast: f64 = std.f64.max(0.1, 1.0 + hit.poison_faster_per_rage * std.f64.max(0.0, std.f64.floor(st.rage)))
-                let pd: f64 = 0.20 * pre_p_ch * hit.poison_res_mult * p_tm * hit.poison_mag_mult
+                let pd: f64 = crit_ail_m * 0.20 * pre_p_ch * hit.poison_res_mult * p_tm * hit.poison_mag_mult
                     * hit.more_ailment_mag * p_fast
                 if pd > 0.0 {
                     do_poi = 1i32
@@ -1655,7 +1661,7 @@ pub fn simulate_timeline_with_ctx<C>(
             ail_cold_dmg: ail_c * n_ail_hits.to_f64(),
             ail_fire_dmg: ail_f * n_ail_hits.to_f64(),
             ail_light_dmg: if can_shock { ail_l * n_ail_hits.to_f64() } else { 0.0 },
-            ail_phys_pre_mit_dmg: h_pre_p * hit.crit_mult * hit.hit_chance * n_ail_hits.to_f64(),
+            ail_phys_pre_mit_dmg: crit_ail_m * h_pre_p * hit.crit_mult * hit.hit_chance * n_ail_hits.to_f64(),
             ail_p_hit_crit: hit.crit_chance,
             ail_ign_dur_ov: eff_hit_ign_dur,
             ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
@@ -1865,7 +1871,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 ail_cold_dmg: ail_c * sr * sd_n_f,
                 ail_fire_dmg: ail_f * sr * sd_n_f,
                 ail_light_dmg: if can_shock { ail_l * sr * sd_n_f } else { 0.0 },
-                ail_phys_pre_mit_dmg: h_pre_p * sr * hit.crit_mult * hit.hit_chance * sd_n_f,
+                ail_phys_pre_mit_dmg: crit_ail_m * h_pre_p * sr * hit.crit_mult * hit.hit_chance * sd_n_f,
                 ail_p_hit_crit: hit.crit_chance,
                 ail_ign_dur_ov: eff_hit_ign_dur,
                 ail_fbm_scale: hit.more_freeze_buildup * am_immob_m,
@@ -2307,7 +2313,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
                         HeraldStepFlags {
                             can_gain_frenzy: consumed_fc == 0i32 && can_gen_fc, can_inflict_decay: non_herald_attack && dmg > 0.0,
-                            can_trigger_hoa: non_herald_attack, no_dot,
+                            can_trigger_hoa: non_herald_attack, no_dot, splash_radius,
                             hit_chance: hit.hit_chance, ledger_t: t_next,
                             life_bounty: hit.life_bounty, mana_bounty: hit.mana_bounty,
                             phys_hit_dmg: if h_tot > 0.0 { dmg * h_pp / h_tot } else { 0.0 },
@@ -2336,6 +2342,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         can_inflict_decay: non_herald_attack && st_dmg > 0.0,
                         can_trigger_hoa: non_herald_attack,
                         no_dot,
+                        splash_radius,
                         strike_esc_step: if consumed_fc > 0i32 { 0.05 } else { 0.0 },
                         strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
                         hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),

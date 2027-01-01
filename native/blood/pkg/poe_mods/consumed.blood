@@ -315,6 +315,8 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("hits_against_self_have_armour_break_physical_damage_%_dealt_as_armour_break", sebbuild.poe_types.STAT_OWN_ARMOUR_BROKEN),
         glob("base_deflection_rating_%_of_missing_armour", sebbuild.poe_types.STAT_DEFLECT_PCT_OF_MISSING_ARMOUR),
         glob("energy_shield_increased_by_uncapped_cold_resistance", sebbuild.poe_types.STAT_UNCAPPED_COLD_RES_TO_ES), glob("evasion_rating_increased_by_uncapped_lightning_resistance", sebbuild.poe_types.STAT_UNCAPPED_LIGHT_RES_TO_EVASION),
+        glob("melee_splash", sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH), glob("critical_hit_damaging_ailment_effect_+%", sebbuild.poe_types.STAT_CRIT_DAMAGING_AILMENT_MAG_INC),
+        glob("surpassing_chance_%_to_extract_up_to_an_additional_impale_stack", sebbuild.poe_types.STAT_IMPALE_EXTRA_EXTRACT_CHANCE),
         glob("local_culling_strike", sebbuild.poe_types.STAT_CULLING_STRIKE), glob("kill_enemy_on_hit_if_under_10%_life", sebbuild.poe_types.STAT_CULLING_STRIKE),
         glob("base_gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT), glob("gain_x_rage_on_hit", sebbuild.poe_types.STAT_RAGE_ON_HIT),
         scaled("local_chance_to_bleed_on_hit_25%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, 25.0), scaled("local_chance_to_bleed_on_hit_50%", sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE, 50.0),

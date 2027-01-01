@@ -575,6 +575,8 @@ fn apply_heralds_from_query(
     // R21 Code 2 #8 (Keywords.txt:501-504, 3927-3930):
     // Subtract instantaneous direct hit damage FIRST so Killing Blow and Overkill
     // reflect remaining HP at the instant of the hit (before any future interval DoT).
+    // Keywords.txt:5730-5737: an additional Hit to the enemies around the one struck.
+    if step_flags.splash_radius > 0.0 { let _ = splash_from(mut st, cfg, mut session, t, single_target_dmg, step_flags.splash_radius, st.packs_killed, 0.0) }
     apply_target_damage(mut st, single_target_dmg)
     let direct_hit_killed: bool = single_target_dmg > 0.0 && hp_before > 0.0 && st.mob_hp <= 0.0
     let bl_max_hp: f64 = if st.cur_target_max_life > 0.0 {
