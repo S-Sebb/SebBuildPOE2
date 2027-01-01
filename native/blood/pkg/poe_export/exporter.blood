@@ -2122,6 +2122,21 @@ fn linked_attack_notes(st: sebbuild.poe_types.BuildState, locale: sebbuild.poe_t
     std.text.join(notes, if zh { "。" } else { ". " })
 }
 
+// Only recommend ordinary recovery flasks with a known base. Unique flasks
+// can replace recovery (resolve_stats.blood:2426-2429). A placeholder in
+// the inventory guide is not evidence that a flask is equipped.
+fn low_life_action(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
+    for it in st.items {
+        if it.slot != .LifeFlask1 || it.rarity == .Unique { continue }
+        if sebbuild.poe_sim_stats.life_flask_base(it.base_name) is .Some(base) {
+            if base.amount > 0.0 && base.max_charges >= base.charges_per_use {
+                return if zh { "低血時脫離戰鬥，有充能就喝生命藥劑" } else { "At low Life, disengage and use your Life Flask if charged" }
+            }
+        }
+    }
+    if zh { "低血時停止攻擊並撤離" } else { "At low Life, stop attacking and move out of danger" }
+}
+
 fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, blood_magic: bool) -> str {
     let notes = Vec.new<str>()
     let active = Vec.new<sebbuild.poe_types.EquippedSkill>()
@@ -2177,7 +2192,7 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
         if it.name == "Abyssus" {
             notes.push(if zh { "深淵之喚使每點盛怒增加 1% 承受的物理傷害，盛怒高時避開重擊" } else { "Abyssus increases physical damage taken by 1% per Rage. Avoid heavy hits at high Rage" })
         } else if it.name == "Essentia Sanguis" && berserk {
-            notes.push(if zh { "精華收割器將生命偷取轉為能量護盾偷取。狂戰扣血時留意生命，必要時喝生命藥劑" } else { "Essentia Sanguis redirects Life Leech to Energy Shield. Watch Life during Berserk and use your life flask as needed" })
+            notes.push(if zh { "精華收割器將生命偷取轉為能量護盾偷取。狂戰扣血過快時關閉狂戰" } else { "Essentia Sanguis redirects Life Leech to Energy Shield. Disable Berserk if its drain outpaces recovery" })
         } else if it.name == "Scold's Bridle" && !blood_magic {
             // https://poe2db.tw/us/Scolds_Bridle. Only actual Mana paid counts.
             for line in it.unique_lines {
@@ -2257,7 +2272,7 @@ fn stage_play_notes(st: sebbuild.poe_types.BuildState, zh: bool, pob: bool, bloo
                 let source = if skill_has_support_norm(eq, "atalui's bloodletting") { if zh { "阿特路伊的出血" } else { "Atalui's Bloodletting" } }
                     else if skill_has_support_norm(eq, "lifetap") { if zh { "活栓" } else { "Lifetap" } }
                     else if zh { "祭血術" } else { "Blood Magic" }
-                notes.push(if zh { "${ws}${source}使潛影突襲消耗生命。生命不足時先停手恢復" } else { "${ws}${source} makes Shadow Assault cost Life. Pause to recover if Life runs low" })
+                notes.push(if zh { "${ws}${source}使潛影突襲消耗生命。低血時停止使用潛影突襲並撤離" } else { "${ws}${source} makes Shadow Assault cost Life. At low Life, stop using Shadow Assault and disengage" })
             }
         }
         if eq.name == "Rending Dash" && st.primary_clear_skill == "Eviscerate" && (m & clear_set) != 0u8 && skill_has_support_norm(eq, "atziri's impatience") {
@@ -3060,12 +3075,12 @@ fn state_derived_description_with_items_and_tree(
     }
     // Same item hazards as stage_play_notes, without the detailed mechanics.
     let redirected = false
+    let scold = false
     for it in st.items {
         if it.name == "Essentia Sanguis" {
             redirected = true
-            cautions.push(if is_zh { "精華收割器將生命偷取轉至能量護盾，低血時先回血" } else { "Essentia Sanguis redirects Life Leech to ES. Recover Life before continuing" })
         } else if it.name == "Scold's Bridle" && !state_has_blood_magic(st, raw_tree, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities) {
-            cautions.push(if is_zh { "禁語耗魔會自傷，低血時停手" } else { "Scold's Bridle hurts you when spending Mana. Pause at low Life" })
+            scold = true
         } else if it.name == "Abyssus" {
             cautions.push(if is_zh { "深淵之喚使高盛怒時更危險，避開物理重擊" } else { "With Abyssus, dodge heavy physical hits at high Rage" })
         } else if it.name == "Blood Price" {
@@ -3073,6 +3088,15 @@ fn state_derived_description_with_items_and_tree(
         } else if it.name == "Blood of the Warrior" {
             cautions.push(if is_zh { "戰士之血需在受傷前使用" } else { "Use Blood of the Warrior before incoming damage" })
         }
+    }
+    if scold || redirected {
+        let risk = if scold && redirected {
+            if is_zh { "耗魔會自傷，生命偷取改回復能量護盾" } else { "Spending Mana hurts you and Life Leech restores ES" }
+        } else if scold {
+            if is_zh { "耗魔會自傷" } else { "Spending Mana hurts you" }
+        } else if is_zh { "生命偷取改回復能量護盾" } else { "Life Leech restores ES instead of Life" }
+        let action = low_life_action(st, is_zh)
+        cautions.push(if is_zh { "${risk}。${action}" } else { "${risk}. ${action}" })
     }
     if has_eviscerate {
         // Priority-1: Eviscerate.txt:49-52, Rending_Dash.txt:104-110, Combat_Frenzy.txt:61-82,
@@ -3134,8 +3158,8 @@ fn state_derived_description_with_items_and_tree(
             }
         }
     }
-    if has_berserk && !redirected {
-        cautions.push(if is_zh { "狂戰會持續扣血，低血時先恢復" } else { "Berserk can drain Life. Pause to recover at low Life" })
+    if has_berserk {
+        cautions.push(if is_zh { "狂戰扣血過快時關閉狂戰" } else { "Disable Berserk if its Life drain outpaces recovery" })
     }
     if format_stage_ele_res_caution(stage_spec.stage_num, is_campaign, ws1_res, ws2_res, ws1_caps, ws2_caps, locale) is .Some(res_caut) {
         cautions.push(res_caut)
@@ -3154,7 +3178,7 @@ fn state_derived_description_with_items_and_tree(
         })
     }
     if clear_hint_nk == "infernal step" {
-        cautions.push(if is_zh { "煉獄步伐每層造成 400 點火焰自傷，低血時停手" } else { "Infernal Step deals 400 Fire damage to you per stack. Pause at low Life" })
+        cautions.push(if is_zh { "煉獄步伐每層造成 400 點火焰自傷，低血時改用走位撤離" } else { "Infernal Step deals 400 Fire damage to you per stack. At low Life, retreat on foot instead" })
     }
     let lines = Vec.new<str>()
     let show_transition = !is_campaign && sr.respec_from_prev > 0i32
@@ -7770,7 +7794,7 @@ fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
 
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
-    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact, paid skill costs and full flask charges at the start. Est EHP is the optimizer estimate. Check PoB Calcs for the selected weapon set's actual EHP. Space life flask uses across the fight. Missed hits, movement and interrupted channels reduce damage.")
+    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact, paid skill costs and full flask charges at the start. Est EHP is the optimizer estimate. Check PoB Calcs for the selected weapon set's actual EHP. Missed hits, movement and interrupted channels reduce damage.")
 
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]

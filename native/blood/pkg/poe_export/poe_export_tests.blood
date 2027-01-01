@@ -5388,3 +5388,26 @@ test "Medved payment and War Banner instructions follow the active attack and se
         assert linked_attack_notes(st, .En, db, zh).is_empty()
     }
 }
+
+test "Mana self-damage and ES leech share one warning and require equipped Life recovery for flask advice" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let db = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(paths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let sr = make_stub_stage_result(7i32, "Early", .Early)
+        sr.state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Gloves, rarity: .Unique, name: "Essentia Sanguis", base_name: "Gloves" },
+            sebbuild.poe_types.LiteralItem { slot: .Helmet, rarity: .Unique, name: "Scold's Bridle", base_name: "Helmet" },
+        ]
+        assert !low_life_action(sr.state, false).contains("Flask")
+        sr.state.items.push(sebbuild.poe_types.LiteralItem { slot: .LifeFlask1, rarity: .Magic, name: "Bubbling Ultimate Life Flask of the Sylvan", base_name: "Ultimate Life Flask" })
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let en = state_derived_description(spec, sr, .En, db, zh)
+        assert en.contains("Spending Mana hurts you and Life Leech restores ES. At low Life, disengage and use your Life Flask if charged")
+        let tw = state_derived_description(spec, sr, .ZhTw, db, zh)
+        assert tw.contains("耗魔會自傷，生命偷取改回復能量護盾。低血時脫離戰鬥，有充能就喝生命藥劑")
+        sr.state.items[2u64].rarity = .Unique
+        sr.state.items[2u64].name = "Olroth's Resolve"
+        assert !low_life_action(sr.state, true).contains("藥劑")
+    }
+}
