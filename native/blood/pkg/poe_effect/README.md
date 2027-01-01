@@ -14,6 +14,7 @@ python3 pkg/poe_effect/effect.py --exe "$OUT/poe_effect" --work "$OUT/rules" --o
 python3 pkg/poe_effect/winner.py --exe "$OUT/poe_effect" --work "$OUT/win" --rules "$OUT/rules/effects.json" results.json
 # 3. One hit against PoB2, step by step, at the same moment of a fight.
 python3 pkg/poe_effect/hits.py --exe "$OUT/poe_effect" --work "$OUT/hits" --xml pack.xml --moment rage=30 results.json 10 Eviscerate
+python3 pkg/poe_effect/passive_hits.py --exe "$OUT/poe_effect" --work "$OUT/hits" --xml pack.xml --all results.json 10
 # 4. Data that is produced but never read.
 python3 pkg/poe_effect/unread.py "$OUT/unread"
 ```
@@ -66,3 +67,7 @@ Both are leads. The 1.0 datamine decides (`AGENTS.md`).
 - The original Python evaluator: add `--questions q.json` to `effect.py`, then run
   `second_opinion.py`. A rule it applied and Blood does not was probably lost in the rewrite.
 - PoB2: `pkg/poe_pobdiff` covers items, passives and Spirit gems, without DPS.
+
+`passive_hits.py` takes the allocated passives away one at a time and compares what each does to one hit with PoB2.
+Rows to ignore: passives rewritten by a Timeless Jewel, which PoB2 0.28 does not simulate, and builds with Into the Breach
+unless `--config '{"purpleFlameStacks":0}'` switches off the flames PoB2 always counts in full.

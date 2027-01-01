@@ -1,5 +1,6 @@
 -- luajit hits.lua BUILD_XML STAGE OUT_JSON CONFIG_JSON SKILL...
 -- PoB2's damage of one skill, step by step. Run from PoB2's src folder.
+-- HITS_WITHOUT=id,id also gives the damage without each of these passives, their paths kept.
 -- CONFIG_JSON holds PoB2 configuration inputs, for example {"conditionEnemyBlinded":true}.
 local xmlPath, stage, outPath, config = arg[1], tonumber(arg[2]), arg[3], arg[4]
 local names = {}
@@ -39,6 +40,8 @@ local function rows(list, kind, cfg, ...)
     end
     return r
 end
+local without = {}
+for id in (os.getenv("HITS_WITHOUT") or ""):gmatch("%d+") do without[#without + 1] = tonumber(id) end
 local result = {}
 local function dump(name, flags)
     build.buildFlag = true
@@ -82,6 +85,17 @@ local function dump(name, flags)
     r.enemyArmour = enemy:Sum("BASE", nil, "Armour")
     r.conditions = flat(env.modDB.conditions)
     r.multipliers = flat(env.modDB.multipliers)
+    r.without = {}
+    if #without > 0 then
+        local calc = build.calcsTab:GetMiscCalculator(build)
+        for _, id in ipairs(without) do
+            local node = build.spec.allocNodes[id]
+            if node then
+                local o = calc({ removeNodes = { [node] = true } }, false)
+                r.without[tostring(id)] = { output = flat(o), main = flat(o.MainHand) }
+            end
+        end
+    end
     result[#result + 1] = r
 end
 for _, name in ipairs(names) do
