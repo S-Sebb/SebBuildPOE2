@@ -12024,9 +12024,11 @@ priv fn append_sustain_repairs(
         if !sk.enabled { continue }
         if sebbuild.poe_types.norm_key(sk.name) == "berserk" && !sk.granted_by_item && !sk.granted_by_asc {
             let trial = st.clone()
-            if (sk.weapon_sets_mask & 2u8) != 0u8 && sk.weapon_sets_mask != 2u8 {
+            let boss_mask = sebbuild.poe_sim.primary_weapon_mask(st, true)
+            if (sk.weapon_sets_mask & boss_mask) != 0u8 && sk.weapon_sets_mask != boss_mask
+                && boss_mask != sebbuild.poe_sim.primary_weapon_mask(st, false) {
                 let boss_only = st.clone()
-                boss_only.skills[i].weapon_sets_mask = 2u8
+                boss_only.skills[i].weapon_sets_mask = boss_mask
                 out.push(boss_only)
             }
             trial.skills[i].enabled = false

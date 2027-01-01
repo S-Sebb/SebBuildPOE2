@@ -2677,6 +2677,16 @@ priv fn active_ws_for_skill(eq: sebbuild.poe_types.EquippedSkill, fallback_ws: u
     else { fallback_ws }
 }
 
+pub fn primary_weapon_mask(state: sebbuild.poe_types.BuildState, boss: bool) -> u8 {
+    let role = if boss { "boss" } else { "clear" }
+    let name = if boss { state.primary_boss_skill } else { state.primary_clear_skill }
+    if find_primary_skill(state, role, name) is .Some(eq) {
+        let ws = active_ws_for_skill(eq, if boss { 2u8 } else { 1u8 })
+        return if ws == 3u8 { 4u8 } else { ws }
+    }
+    0u8
+}
+
 priv fn build_template_opts(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -12355,18 +12365,20 @@ pub fn evaluate_pack_replay(
             )
             // G-FUN-06: measure both layouts for the ordinary clear window.
             // Keep the expensive 60-pack sustain cases out of candidate scoring.
-            if replay.layout == .Off && (c_meta.volatile_shades || c_tl_flags.shroud_volatile) {
+            if replay.layout == .Off && (c_meta.volatile_shades || c_tl_flags.shroud_volatile || (c_is_strike && c_meta.behead && spec.build_id != "maa_sword")) {
                 let procs = 0i32
                 let damage = 0.0
                 let total = 0.0
                 for layout in [sebbuild.poe_sim_timeline.PackLayout.Standard, .Spread] {
                     let probe = c_tl_flags.clone()
                     probe.replay.layout = layout
-                    let (sample, _, _, _, _, _) = run_template_timeline_impl(
+                    let (sample, sample_mask, _, _, _, _) = run_template_timeline_impl(
                         .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, probe,
                         state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                         c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
                     )
+                    // Only the observed rare strike kill activates Behead (heralds.blood).
+                    act_mask = act_mask | (sample_mask & sebbuild.poe_sim_timeline.ACT_BEHEAD)
                     procs = procs + sample.shade_pack_procs
                     damage = damage + sample.shade_pack_damage
                     total = total + sample.total_damage
