@@ -747,11 +747,13 @@ fn apply_heralds_from_query(
     if grasp_exp_dmg > 0.0 && (killed_now || frozen_now) {
         st.total_direct_dmg = st.total_direct_dmg + grasp_exp_dmg
         st.activated_mask = st.activated_mask | ACT_GRASP_DARKNESS
-        if st.util.has_shade_sys {
+        // Blade_of_Night.txt:127–151,486–492. Model collection at the
+        // struck target when Grasp explodes, independently of Shade skills.
+        if cfg.max_darkness > 0.0 {
             let cur_d: f64 = st.darkness_cur
             let gain = if st.util.eclipse_active { 0.6 } else { 3.0 }
             let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + gain)
-            st.darkness_cur = new_d
+            gain_darkness(mut st, cfg, new_d - cur_d)
             if st.util.has_eclipse && !st.util.eclipse_active {
                 if new_d > cur_d { st.last_eclipse_glory_t = t }
                 st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))

@@ -526,6 +526,7 @@ test "Darkness, Shades overflow explosion, Eclipse grace/drain, and Nightmare tr
     cfg.init_utilities.ecl_grace_s = 2.0
     cfg.init_utilities.ecl_base_drain_s = 10.0
     cfg.init_utilities.eclipse_active = true
+    cfg.initial_darkness = 100.0
     let st = TimelineState.new(cfg.clone())
 
     // Shade FIFO overflow triggers explosion damage
@@ -661,6 +662,7 @@ test "utility casts: Shroud CD reset on kill, Echoing Strikes quality CD, Blood 
     let h = sebbuild.combat_sim.combat_session_new(cfg.session_cfg.clone())
     assert h != 0u64
     let st = TimelineState.new(cfg.clone())
+    gain_darkness(mut st, cfg, 3.0)
     // Eclipse fires first when glory_eclipse >= 100 and darkness > 0.
     assert step_utility_casts(mut st, cfg.clone(), h)
     assert (st.activated_mask & ACT_ECLIPSE) != 0u64
@@ -7276,6 +7278,7 @@ test "Eclipse ambushes repeatedly without consuming Darkness on the first attack
     cfg.init_utilities.eclipse_active = true
     cfg.init_utilities.ecl_grace_s = 3.0
     cfg.max_darkness = 30.0
+    cfg.initial_darkness = 30.0
     let eclipse = simulate_timeline(cfg, eclipse_probe_hit)
     cfg.init_utilities.eclipse_active = false
     let steady = simulate_timeline(cfg, eclipse_probe_hit)
@@ -7675,4 +7678,21 @@ test "Impale extracts the strongest stack first, Excision takes one extra and de
     step_herald_effects_session(mut st, cfg, mut session, 1e8, 1e8, 0.0, 0.0, 1i32, 0.0,
         HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false })
     assert st.packs_killed == 1i32 && st.impales_len == 0i32
+}
+
+test "Darkness and Rage start empty and only displace overflow on a gain" {
+    let cfg = make_base_cfg(.Clear, 5.0)
+    cfg.max_rage = 30.0
+    cfg.max_darkness = 30.0
+    let st = TimelineState.new(cfg.clone())
+    assert st.rage == 0.0 && st.darkness_cur == 0.0
+    gain_rage(mut st, cfg, 26.0)
+    gain_darkness(mut st, cfg, 3.0)
+    assert st.rage == 26.0 && st.darkness_cur == 3.0
+    gain_darkness(mut st, cfg, 3.0)
+    assert st.rage == 24.0 && st.darkness_cur == 6.0
+    gain_rage(mut st, cfg, 4.0)
+    assert st.rage == 28.0 && st.darkness_cur == 2.0
+    gain_rage(mut st, cfg, 10.0)
+    assert st.rage == 30.0 && st.darkness_cur == 0.0
 }

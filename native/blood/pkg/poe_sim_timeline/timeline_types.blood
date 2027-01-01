@@ -1349,6 +1349,7 @@ pub struct TimelineConfig {
     pub max_rage: f64,
     pub max_fc: i32,
     pub max_darkness: f64,
+    pub initial_darkness: f64 = 0.0,
     pub damage_to_mana_frac: f64 = 0.0,
     pub chaos_inoculation: bool,
     pub blood_magic: bool,
@@ -1739,6 +1740,24 @@ pub struct TimelineState {
     pub bleed_until: f64 = -1.0,
 }
 
+// Darkness.txt:102–107 and https://poe2db.tw/us/Darkness. Gains take
+// precedence over the other resource only on overflow. Use the larger
+// existing limit as the shared envelope, never add the two maxima or
+// increase either resource's own cap.
+fn gain_rage(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    if amount <= 0.0 { return }
+    st.rage = std.f64.min(cfg.max_rage, st.rage + amount)
+    let room = std.f64.max(cfg.max_darkness, cfg.max_rage) - st.rage
+    st.darkness_cur = std.f64.min(st.darkness_cur, room)
+}
+
+fn gain_darkness(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    if amount <= 0.0 { return }
+    st.darkness_cur = std.f64.min(cfg.max_darkness, st.darkness_cur + amount)
+    let room = std.f64.max(cfg.max_darkness, cfg.max_rage) - st.darkness_cur
+    st.rage = std.f64.min(st.rage, room)
+}
+
 pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     let pack_hp = std.f64.max(1.0, cfg.pack_hp)
     let init_target_life = if cfg.replay.size() > 0i32 { pack_life(cfg, 0i32) } else if cfg.clear_target_life > 0.0 {
@@ -1779,7 +1798,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         last_rage_t: -100.0,
         frenzy: 0i32,
         frenzy_extra_acc: 0.0,
-        darkness_cur: cfg.max_darkness,
+        darkness_cur: std.f64.clamp(cfg.initial_darkness, 0.0, cfg.max_darkness),
         stoicism_t: 0.0,
         continuous_channel_s: 0.0,
         active_shock_val: 0.0,

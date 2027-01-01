@@ -971,7 +971,7 @@ pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, d
                 rem_dt = rem_dt - seg
             }
         }
-        st.darkness_cur = dark
+        if dark > st.darkness_cur { gain_darkness(mut st, cfg, dark - st.darkness_cur) } else { st.darkness_cur = dark }
         st.util.eclipse_t = ecl_t
         if dark <= 1e-9 {
             st.util.eclipse_active = false
@@ -980,7 +980,7 @@ pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, d
         let cur_d: f64 = st.darkness_cur
         let new_d: f64 = std.f64.min(max_d, cur_d + regen_s * dt_s)
         let gained: f64 = std.f64.max(0.0, new_d - cur_d)
-        st.darkness_cur = new_d
+        gain_darkness(mut st, cfg, new_d - cur_d)
         if st.util.has_eclipse && gained > 0.0 {
             st.last_eclipse_glory_t = st.t + dt_s
             st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + gained)
@@ -1638,7 +1638,7 @@ pub fn step_utility_casts_session(
         if st.util.shroud_has_conceal {
             let cur_d: f64 = st.darkness_cur
             let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 10.0)
-            st.darkness_cur = new_d
+            gain_darkness(mut st, cfg, new_d - cur_d)
             if st.util.has_eclipse {
                 if new_d > cur_d { st.last_eclipse_glory_t = st.t }
                 st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
@@ -1923,7 +1923,7 @@ pub fn step_utility_casts_session(
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, st.util.ic_cd_s)
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_raging_cry_rage > 0.0 {
-            st.rage = std.f64.min(cfg.max_rage, st.rage + pack_power(cfg, st.packs_killed) * st.util.ic_raging_cry_rage)
+            gain_rage(mut st, cfg, pack_power(cfg, st.packs_killed) * st.util.ic_raging_cry_rage)
             if pack_power(cfg, st.packs_killed) > 0.0 { st.last_rage_t = st.t }
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         }
@@ -1995,7 +1995,7 @@ pub fn step_utility_casts_session(
             st.util.seismic_slam_left = wc_emp
         }
         if st.util.warcries[wu].rage_per_power > 0.0 {
-            st.rage = std.f64.min(cfg.max_rage, st.rage + pack_power(cfg, st.packs_killed) * st.util.warcries[wu].rage_per_power)
+            gain_rage(mut st, cfg, pack_power(cfg, st.packs_killed) * st.util.warcries[wu].rage_per_power)
             if pack_power(cfg, st.packs_killed) > 0.0 { st.last_rage_t = st.t }
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         }

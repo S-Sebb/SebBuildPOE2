@@ -505,7 +505,7 @@ priv fn advance_idle_step(
     }
     let idle_losing_rage: bool = false
     if cfg.eternal_rage_per_s > 0.0 {
-        st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.eternal_rage_per_s * idle_dt)
+        gain_rage(mut st, cfg, cfg.eternal_rage_per_s * idle_dt)
         st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
     } else if st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
         st.rage = std.f64.max(0.0, st.rage - 5.0 * idle_dt)
@@ -696,7 +696,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Eclipse.txt:16-23, Keywords.txt:7421. Each attack counts as
         // expending maximum Darkness without spending the remaining pool.
         let is_ambush: bool = st.util.ambush_pending || st.util.eclipse_active
-        if st.util.eclipse_active { st.util.shroud_ambush_more_pct = 2.0 * cfg.max_darkness }
+        if is_ambush { st.util.shroud_ambush_more_pct = 2.0 * (if st.util.eclipse_active { cfg.max_darkness } else { st.darkness_cur }) }
         let opening_rage = st.rage
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         let fl: u32 = hit.flags
@@ -1677,7 +1677,8 @@ pub fn simulate_timeline_with_ctx<C>(
         // and suppresses drain while Rage is decaying (Berserk.txt:47-49).
         let is_losing_rage: bool = false
         if consumed_fc > 0i32 {
-            st.rage = expected_rage(strike_rage)
+            let after = expected_rage(strike_rage)
+            if after > st.rage { gain_rage(mut st, cfg, after - st.rage) } else { st.rage = after }
             st.max_rage_reached = std.f64.max(st.max_rage_reached, strike_rage.peak)
             st.last_rage_t = strike_rage.last_gain
         } else {
@@ -1695,13 +1696,13 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             // Rage.txt:794-799. Simultaneous hits can grant Rage only once.
             if hit_rage_gain > 0.0 && hit.hit_chance > 0.0 && t - st.last_rage_t >= 0.5 - 1e-9 {
-                st.rage = std.f64.min(cfg.max_rage, st.rage + hit_rage_gain * hit.hit_chance)
+                gain_rage(mut st, cfg, hit_rage_gain * hit.hit_chance)
                 st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
                 st.last_rage_t = t
             }
         }
         if cfg.eternal_rage_per_s > 0.0 {
-            st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.eternal_rage_per_s * dt)
+            gain_rage(mut st, cfg, cfg.eternal_rage_per_s * dt)
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         } else if st.rage > 0.0 && t - st.last_rage_t > cfg.rage_delay_s {
             st.rage = std.f64.max(0.0, st.rage - 5.0 * dt)
@@ -1917,7 +1918,7 @@ pub fn simulate_timeline_with_ctx<C>(
             && cur_ig_prob > 0.0
             && t - st.last_rage_t >= 0.5 - 1e-9
         {
-            st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.rage_on_ignite)
+            gain_rage(mut st, cfg, cfg.rage_on_ignite)
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
             st.last_rage_t = t
         }
