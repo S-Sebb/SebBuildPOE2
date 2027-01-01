@@ -7711,3 +7711,49 @@ test "Spell hit rows deal typed base damage without weapon or added damage" {
         assert tested == 138u64
     }
 }
+
+test "final skill roles reject unknown hosts, stale hints and stage violations without blocking solo probes" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let ch = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let spec = make_build_spec(ch)
+        let stage = ch.stage_specs[9u64].clone()
+        stage.banned_clear_skills = ["Shadow Assault"]
+        let st = ch.results.stages[9u64].state.clone()
+        let bad = st.clone()
+        bad.skills[1u64].name = "Stampede"
+        bad.skills[1u64].supports = []
+        bad.primary_clear_skill = "Stampede"
+        let res = evaluate_build_state(world, spec, stage, bad)
+        assert !res.legal && res.clear_dps == 0.0 && res.exp_clear_dps == 0.0
+        assert has_err_substr(res.legality_errors.view_of(), "Unknown enabled skill Stampede")
+        let util = st.clone()
+        util.skills[util.skills.len() - 1u64].name = "Unknown utility"
+        let ru = evaluate_build_state(world, spec, stage, util)
+        assert !ru.legal && has_err_substr(ru.legality_errors.view_of(), "Unknown enabled skill")
+        util.skills[util.skills.len() - 1u64].enabled = false
+        let rd = evaluate_build_state(world, spec, stage, util)
+        assert !has_err_substr(rd.legality_errors.view_of(), "Unknown enabled skill")
+        let solo = st.clone()
+        solo.primary_clear_skill = "Shadow Assault"
+        let probe = evaluate_build_state(world, spec, stage, solo)
+        assert probe.clear_dps > 0.0
+        enforce_final_skill_roles(stage, solo, mut probe)
+        assert !probe.legal && has_err_substr(probe.legality_errors.view_of(), "not allowed")
+        let stale = st.clone()
+        stale.primary_boss_skill = "Absent skill"
+        let rs = evaluate_build_state(world, spec, stage, stale)
+        enforce_final_skill_roles(stage, stale, mut rs)
+        assert !rs.legal && has_err_substr(rs.legality_errors.view_of(), "not enabled")
+        let ma = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        let ms = ma.stage_specs[1u64].clone()
+        ms.allowed_clear_skills = ["Cyclone"]
+        let bar = ma.results.stages[1u64].state
+        let rc = evaluate_build_state(world, make_build_spec(ma), ms, bar)
+        enforce_final_skill_roles(ms, bar, mut rc)
+        assert rc.legal
+        ms.allowed_clear_skills = ["Eviscerate"]
+        enforce_final_skill_roles(ms, bar, mut rc)
+        assert !rc.legal && has_err_substr(rc.legality_errors.view_of(), "not allowed")
+    }
+}

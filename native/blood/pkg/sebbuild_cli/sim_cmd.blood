@@ -175,6 +175,7 @@ pub fn run_sim_command_ex(
             }
             let t0 = std.perf.now_ns()
             let sim = sebbuild.poe_sim.evaluate_build_state(world, spec, st_spec, sr.state)
+            sebbuild.poe_sim.enforce_final_skill_roles(st_spec, sr.state, mut sim)
             let eval_ms = ns_to_ms(std.perf.now_ns() - t0)
             stages_evaluated = stages_evaluated + 1u64
             if !sim.legal {

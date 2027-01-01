@@ -9706,7 +9706,9 @@ priv fn is_ineligible_primary_skill(
             }
             false
         },
-        .None => false,
+        // Synthetic tests can run with no catalogue. A real primary must
+        // resolve before building a timeline with the generic template.
+        .None => !world.gems.skills.is_empty(),
     }
 }
 
@@ -10895,7 +10897,13 @@ priv fn collect_legality_errors_full_with_root(
                         }
                     }
                 },
-                .None => {},
+                .None => {
+                    // A verified grant can be present as metadata without a
+                    // standalone gem. It still cannot drive a primary timeline.
+                    if !world.gems.skills.is_empty() && !is_granted {
+                        errors.push("Unknown enabled skill ${sk.name}")
+                    }
+                },
             }
         }
         slot_entries.push(sebbuild.poe_validators.SkillSlotEntry {
@@ -10919,7 +10927,11 @@ priv fn collect_legality_errors_full_with_root(
                     sup_req_lv = sdef.req_level
                     fams = sebbuild.poe_gems.get_support_families(world.gems, sup_id)
                 },
-                .None => {},
+                .None => {
+                    if sk.enabled && !world.gems.supports.is_empty() {
+                        errors.push("Unknown support ${sn} on ${sk.name}")
+                    }
+                },
             }
             if sk.enabled {
                 if !stage.allow_lineage && is_lin {
@@ -11705,6 +11717,45 @@ priv fn pob_primary_hit_evasion(
         if spec.skill_types.has(world.gems.skill_types.lookup(kind) ?? 255u8) { return false }
     }
     true
+}
+
+priv fn role_list_contains(names: [str], key: str) -> bool {
+    for name in names {
+        if sebbuild.poe_types.norm_key(name) == key { return true }
+    }
+    false
+}
+
+// Search scores a single skill in both roles before pairing the best
+// candidates. Apply role lists only when replaying or publishing a stage.
+pub fn enforce_final_skill_roles(
+    stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    let prior_errors = sim.legality_errors.len()
+    for role in ["boss", "clear"] {
+        let boss = role == "boss"
+        let hint = if boss { state.primary_boss_skill } else { state.primary_clear_skill }
+        let allowed = if boss { stage.allowed_boss_skills.view_of() } else { stage.allowed_clear_skills.view_of() }
+        let banned = if boss { stage.banned_boss_skills.view_of() } else { stage.banned_clear_skills.view_of() }
+        match find_primary_skill(state, role, hint) {
+            .Some(eq) => {
+                let key = sebbuild.poe_types.norm_key(eq.name)
+                if !hint.is_empty() && key != sebbuild.poe_types.norm_key(hint) {
+                    sim.legality_errors.push("Primary ${role} skill ${hint} is not enabled on the skill bar")
+                }
+                if (!allowed.is_empty() && !role_list_contains(allowed, key)) || role_list_contains(banned, key) {
+                    sim.legality_errors.push("Primary ${role} skill ${eq.name} is not allowed in stage ${stage.stage_num}")
+                }
+            },
+            .None => { sim.legality_errors.push("Missing enabled primary ${role} skill") },
+        }
+    }
+    if sim.legality_errors.len() > prior_errors {
+        sim.legal = false
+        sim.objective = 0.0
+    }
 }
 
 pub fn evaluate_build_state(

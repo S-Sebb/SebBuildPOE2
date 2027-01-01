@@ -12777,6 +12777,7 @@ priv fn optimize_stage_from_seed(
         }
     }
 
+    sebbuild.poe_sim.enforce_final_skill_roles(stage, out_st, mut out_res)
     let final_arch = derive_armour_archetype(world.items, out_st, arch)
     let final_ws_cap = sebbuild.poe_opt_tree_rules.ws_point_cap_for_stage(stage, out_st.asc_nodes.view_of())
     let respec_from_prev = match prev_opt {
