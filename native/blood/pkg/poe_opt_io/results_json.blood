@@ -1607,6 +1607,10 @@ fn resolve_primary_skill_name(
     ""
 }
 
+priv fn transition_cost(before: sebbuild.poe_types.BuildState, after: sebbuild.poe_types.BuildState) -> i32 {
+    sebbuild.poe_validators.measure_stage_respec_with_map(before, after, std.Map.new<i32, i32>()).respec_points
+}
+
 pub fn parse_build_state_json(
     c: std.json.Cursor,
     build_id: str,
@@ -1642,7 +1646,13 @@ pub fn parse_build_state_json(
                     match iter.next_field()? {
                         .Some(fld) => {
                             if fld.value.kind()? == .Object {
-                                items.push(parse_item_json(fld.key_str()?, fld.value)?)
+                                let item = parse_item_json(fld.key_str()?, fld.value)?
+                                // Older snapshots stored the anoint only on the state.
+                                // An explicit item null means it has been removed.
+                                if item.slot == .Amulet && fld.value.opt_field("anoint_node")? is .None {
+                                    item.anoint_node = opt_i32_any_or(c, "anoint_node", 0i32)?
+                                }
+                                items.push(item)
                             }
                         },
                         .None => break,
@@ -2555,6 +2565,15 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
         }
     }
 
+    // A partial file may not contain the predecessor. Preserve the saved
+    // value only then, and keep the two in-memory representations in sync.
+    for i in 1u64..n_stages {
+        if stages[i - 1u64].stage_num + 1i32 != stages[i].stage_num { continue }
+        let cost = transition_cost(stages[i - 1u64].state, stages[i].state)
+        stages[i].respec_from_prev = cost
+        extras[i].search_metadata.respec_from_prev = cost
+    }
+
     LoadedResults {
         results: sebbuild.poe_types.UnifiedBuildResults {
             schema_version: schema_ver,
@@ -2734,7 +2753,10 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
         write_json_kv_sep(mut out, "elapsed_s", false); write_json_f64(mut out, ex.search_metadata.elapsed_s)
         write_json_kv_sep(mut out, "selected_armour_archetype", false); write_json_str(mut out, sel_arch)
         write_json_kv_sep(mut out, "ws_point_cap", false); write_json_i32(mut out, ws_cap)
-        write_json_kv_sep(mut out, "respec_from_prev", false); write_json_i32(mut out, ex.search_metadata.respec_from_prev)
+        let cost = if i > 0u64 && r.stages[i - 1u64].stage_num + 1i32 == sr.stage_num {
+            transition_cost(r.stages[i - 1u64].state, sr.state)
+        } else { sr.respec_from_prev }
+        write_json_kv_sep(mut out, "respec_from_prev", false); write_json_i32(mut out, cost)
         out.push_byte(125u8)
         write_json_kv_sep(mut out, "pob_ehp_ws1", false); write_json_f64(mut out, sr.pob_ehp_ws1)
         write_json_kv_sep(mut out, "pob_ehp_ws2", false); write_json_f64(mut out, sr.pob_ehp_ws2)

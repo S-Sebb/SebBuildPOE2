@@ -107,7 +107,7 @@ pub struct StageAuditContext {
     pub must_be_both_ws_skill: str = "",
     pub support_meta: Vec<SupportAuditInfo> = [],
     pub forbidden_travel_flips: i32 = 0i32,
-    pub respec_points_from_prev: i32 = 0i32,
+    pub respec_points_from_prev: i32 = -1i32,
     pub has_campaign_asc_regression: bool = false,
     pub clear_uses_concentrated_area: bool = false,
     pub missing_flasks_or_charms: bool = false,

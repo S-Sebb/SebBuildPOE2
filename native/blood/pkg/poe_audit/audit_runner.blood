@@ -9625,23 +9625,20 @@ fn build_stage_contexts_with_opts(
             dead_leaves = leaves.len().to_i32()
 
         }
-        if res.has_tree || sebbuild.poe_validators.locks_retained_travel(spec.build_id, sr.stage_num) {
-            // Audit B #6: unified canonical-ID respec calculation via measure_stage_respec_with_map
-            // (excluding free Manifold Master Weapon Mastery sub-choices hydrated by W25A-04).
-            match prev_sr_opt {
-                .Some(prev_sr) => {
-                    let rep = sebbuild.poe_validators.measure_stage_respec_with_map(
-                        prev_sr.state, st, res.topology.raw_id_to_idx,
-                    )
-                    if sebbuild.poe_validators.locks_retained_travel(spec.build_id, sr.stage_num) {
-                        forbidden_flips = rep.travel_flip_count
-                    }
-                    respec_from_prev = sebbuild.poe_validators.audited_respec_points(
-                        prev_sr.state, st, res.topology.raw_id_to_idx, rep.respec_points, respec_from_prev,
-                    )
-                },
-                .None => {},
-            }
+        // Without topology the validator uses raw IDs throughout.
+        match prev_sr_opt {
+            .Some(prev_sr) => {
+                let rep = sebbuild.poe_validators.measure_stage_respec_with_map(
+                    prev_sr.state, st, res.topology.raw_id_to_idx,
+                )
+                if sebbuild.poe_validators.locks_retained_travel(spec.build_id, sr.stage_num) {
+                    forbidden_flips = rep.travel_flip_count
+                }
+                respec_from_prev = sebbuild.poe_validators.audited_respec_points(
+                    prev_sr.state, st, res.topology.raw_id_to_idx, rep.respec_points, respec_from_prev,
+                )
+            },
+            .None => {},
         }
 
         // Pull sim_summary & optimality_audit fields from JSON meta / SimResult when available.

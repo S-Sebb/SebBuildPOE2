@@ -7,10 +7,9 @@ namespace sebbuild.poe_validators
 // 1. Stage budgets & canonical respec policy
 // ---------------------------------------------------------------------------
 
-// BUILD_PRINCIPLES §2.6. A respec allowance still permits point removals
-// and set transfers. It does not buy changes to retained travel attributes.
+// Campaign travel is locked. Later flips spend the same budget as passive changes.
 pub fn locks_retained_travel(build_id: str, destination: i32) -> bool {
-    destination > 1i32 && (build_id == "maa_sword" || (build_id == "chayula_dagger" && destination <= 8i32))
+    destination > 1i32 && destination <= 6i32 && (build_id == "maa_sword" || build_id == "chayula_dagger")
 }
 
 /// PoE2 1.0 endgame passive budgets (0 Expedition Boons, 24 campaign quest passives + bonus_asc_passives).
@@ -39,8 +38,8 @@ pub fn stage_respec_limit(prev_stage: str, next_stage: str) -> (Option<i32>, boo
     match key {
         "act 1 -> act 2" | "act 2 -> act 3" | "act 3 -> act 4" |
         "act 4 -> act 5" | "act 5 -> act 6" => (.Some(0i32), true),
-        "act 6 -> early" | "early -> mid" => (.Some(10i32), true),
-        "mid -> late" | "late -> chase" => (.None, true),
+        "early -> mid" | "mid -> late" => (.Some(10i32), true),
+        "act 6 -> early" | "late -> chase" => (.None, true),
         _ => (.None, false),
     }
 }
@@ -161,6 +160,18 @@ pub fn audited_respec_points(
     if legacy.respec_points == saved { paid } else { saved }
 }
 
+priv fn amulet_anoint(st: sebbuild.poe_types.BuildState) -> i32 {
+    for item in st.items.view_of() {
+        if item.slot == .Amulet { return item.anoint_node }
+    }
+    0i32
+}
+
+// A refund of the anoint is independent of the tree node with the same ID.
+priv fn anoint_cost(before: i32, after: i32) -> i32 {
+    if before > 0i32 && before != after { 1i32 } else { 0i32 }
+}
+
 priv fn paid_respec(
     prev_state: sebbuild.poe_types.BuildState, next_state: sebbuild.poe_types.BuildState,
     raw_id_to_idx: std.Map<i32, i32>, prev_free: bool, next_free: bool,
@@ -257,7 +268,7 @@ priv fn paid_respec(
     RespecReport {
         removed_count: removed_set.len().to_i32(),
         travel_flip_count: travel_flip_set.len().to_i32(),
-        respec_points: combined.len().to_i32(),
+        respec_points: combined.len().to_i32() + anoint_cost(amulet_anoint(prev_state), amulet_anoint(next_state)),
         asc_removed_count: asc_removed_set.len().to_i32(),
         ws_transfer_count: ws_transfer_set.len().to_i32(),
     }
@@ -484,6 +495,7 @@ pub struct StageTreeSnapshot {
     pub ws2_nodes: sebbuild.poe_types.BitSet88,
     pub ws3_nodes: sebbuild.poe_types.BitSet88,
     pub travel_attrs: Vec<(i32, sebbuild.poe_types.TravelAttr)> = [],
+    pub anoint_node: i32 = 0i32,
     pub max_passives_override: i32 = -1i32,
     pub bonus_asc_passives: i32 = 0i32,
 }
@@ -698,6 +710,8 @@ pub fn validate_stage_progression(
                 cur.ws1_nodes, cur.ws2_nodes, cur.ws3_nodes,
                 prev.asc_nodes, cur.asc_nodes,
             )
+            let anoint = anoint_cost(prev.anoint_node, cur.anoint_node)
+            rep.respec_points += anoint
             if !known {
                 let b = sb_new()
                 sb_s(mut b, prev.stage)
@@ -723,7 +737,9 @@ pub fn validate_stage_progression(
                             sb_i32(mut b, rep.ws_transfer_count)
                             sb_s(mut b, " ws + ")
                             sb_i32(mut b, rep.travel_flip_count)
-                            sb_s(mut b, " flips) exceeds limit ")
+                            sb_s(mut b, " flips")
+                            if anoint > 0i32 { sb_s(mut b, " + 1 anoint") }
+                            sb_s(mut b, ") exceeds limit ")
                             sb_i32(mut b, lim)
                             errors.push(sb_finish(b))
                         }

@@ -67,6 +67,10 @@ test "base stats, passive budgets, and stage respec" {
     assert rep.asc_removed_count() == 1u64
     assert rep.respec_points() == 3i32
     assert !assert_stage_respec_legal("Act 1 → Act 2", rep)
+    assert stage_respec_limit("Act 6 → Early") == .Some(.None)
+    assert stage_respec_limit("Early -> Mid") == .Some(.Some(10i32))
+    assert stage_respec_limit("Mid => Late") == .Some(.Some(10i32))
+    assert stage_respec_limit("Late → Chase") == .Some(.None)
     assert assert_stage_respec_legal("Act 6 → Early", rep)
     assert assert_stage_respec_legal("Mid → Late", rep)
 }

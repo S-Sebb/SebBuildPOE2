@@ -179,13 +179,17 @@ test "pillar 3 playfeel checks ehp floor, oom, ms, chaos res, respec cap" {
         clear_active_buttons: 6i32,
     }
     let findings = Vec.new<sebbuild.poe_types.AuditFinding>()
-    audit_pillar_3_playfeel(cur, ctx, .Some(prev), mut findings)
+    audit_pillar_3_playfeel(cur, ctx, .Some(prev.clone()), mut findings)
     assert has_code(findings.view_of(), "FAILED_CASTS")
     assert has_code(findings.view_of(), "PIANO_CLEAR_BAR")
     assert has_code(findings.view_of(), "LOW_MOVE_SPEED")
     assert has_code(findings.view_of(), "LOW_CHAOS_RES")
     assert has_code(findings.view_of(), "POB_EHP_BELOW_FLOOR")
     assert has_code(findings.view_of(), "RESPEC_CAP_EXCEEDED")
+    ctx.respec_points_from_prev = 0i32
+    let recalculated = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_3_playfeel(cur, ctx, .Some(prev), mut recalculated)
+    assert !has_code(recalculated.view_of(), "RESPEC_CAP_EXCEEDED")
 }
 
 test "pillar 4 W23 Bug #5 explicit locale param drives zh_TW leak check" {

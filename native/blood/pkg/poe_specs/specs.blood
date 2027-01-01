@@ -71,7 +71,7 @@ priv fn stage_respec_limit(stage_num: i32) -> Option<i32> {
         .None
     } else if stage_num <= 6i32 {
         .Some(0i32)
-    } else if stage_num <= 8i32 {
+    } else if stage_num == 8i32 || stage_num == 9i32 {
         .Some(10i32)
     } else {
         .None

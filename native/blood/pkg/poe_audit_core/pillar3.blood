@@ -297,7 +297,7 @@ pub fn audit_pillar_3_playfeel(
                             "Transition ${prev.stage_name} -> $sname regressed campaign ascendancy with 0 respec cap",
                         )
                     }
-                    let used_respec = if ctx.respec_points_from_prev > 0i32 { ctx.respec_points_from_prev } else { sr.respec_from_prev }
+                    let used_respec = if ctx.respec_points_from_prev >= 0i32 { ctx.respec_points_from_prev } else { sr.respec_from_prev }
                     if used_respec > max_res {
                         push_finding(
                             mut findings,

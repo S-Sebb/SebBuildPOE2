@@ -56,9 +56,9 @@ test "default 10 stages match canonical PoE2 1.0 budgets and floors" {
     assert stages[0u64].max_respec_from_prev is .None
     assert stages[1u64].max_respec_from_prev == .Some(0i32)
     assert stages[5u64].max_respec_from_prev == .Some(0i32)
-    assert stages[6u64].max_respec_from_prev == .Some(10i32)
+    assert stages[6u64].max_respec_from_prev is .None
     assert stages[7u64].max_respec_from_prev == .Some(10i32)
-    assert stages[8u64].max_respec_from_prev is .None
+    assert stages[8u64].max_respec_from_prev == .Some(10i32)
     assert stages[9u64].max_respec_from_prev is .None
 
     // Override early_asc_pts

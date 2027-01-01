@@ -67,9 +67,9 @@ pub fn stage_respec_limit(transition_name: str) -> Option<Option<i32>> {
         "Act 3 → Act 4" | "Act 3 -> Act 4" | "Act 3 => Act 4" => .Some(.Some(0i32)),
         "Act 4 → Act 5" | "Act 4 -> Act 5" | "Act 4 => Act 5" => .Some(.Some(0i32)),
         "Act 5 → Act 6" | "Act 5 -> Act 6" | "Act 5 => Act 6" => .Some(.Some(0i32)),
-        "Act 6 → Early" | "Act 6 -> Early" | "Act 6 => Early" => .Some(.Some(10i32)),
+        "Act 6 → Early" | "Act 6 -> Early" | "Act 6 => Early" => .Some(.None),
         "Early → Mid" | "Early -> Mid" | "Early => Mid" => .Some(.Some(10i32)),
-        "Mid → Late" | "Mid -> Late" | "Mid => Late" => .Some(.None),
+        "Mid → Late" | "Mid -> Late" | "Mid => Late" => .Some(.Some(10i32)),
         "Late → Chase" | "Late -> Chase" | "Late => Chase" => .Some(.None),
         _ => .None,
     }

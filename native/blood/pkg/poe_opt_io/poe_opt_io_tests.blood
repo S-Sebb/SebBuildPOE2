@@ -2018,3 +2018,18 @@ test "The Adorned Ruby rarity roundtrips without changing its legacy family" {
     ruby.mod_vals.push(10.0)
     assert serialize_jewel_json(ruby).contains("\"rarity\":\"Rare\"")
 }
+
+test "adjacent results recalculate legacy and zero respec metadata on load and save" {
+    provide { std.sys.Host } {
+        let loaded = load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
+        // Legacy totals included free mastery changes and omitted the anoint.
+        assert loaded.results.stages[8u64].respec_from_prev == 94i32
+        assert loaded.stage_extras[8u64].search_metadata.respec_from_prev == 94i32
+        loaded.stage_extras[8u64].search_metadata.respec_from_prev = 0i32
+        loaded.results.stages[8u64].respec_from_prev = 0i32
+        let saved = serialize_results_json(loaded)
+        assert saved.contains("\"respec_from_prev\":94")
+        let restored = load_results_raw(saved)?
+        assert restored.results.stages[8u64].respec_from_prev == 94i32
+    }
+}

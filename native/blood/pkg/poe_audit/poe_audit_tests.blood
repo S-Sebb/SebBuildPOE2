@@ -21,20 +21,15 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
 // Frozen artifacts predate whole-loadout pricing and the MAA boss policy.
 // Check exact stage/code pairs. Live replay is tested separately below.
 fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa: bool, late_only: bool) {
-    let expected = if late_only { 2i32 } else if maa { 9i32 } else { 6i32 }
+    let expected = if late_only { 3i32 } else if maa { 6i32 } else { 5i32 }
     assert !report.passed && report.critical_count == expected
     let seen = Set.new<str>()
     for f in report.findings.view_of() {
         if f.severity != .Critical { continue }
-        if f.code == "TRAVEL_ATTRIBUTE_FLIP" {
-            assert !late_only && f.pillar == 3i32
-            let flips = if maa {
-                match f.stage {
-                    "Early" => 2i32, "Mid" => 7i32, "Late" => 12i32, "Chase" => 4i32,
-                    _ => 0i32,
-                }
-            } else if f.stage == "Early" || f.stage == "Mid" { 3i32 } else { 0i32 }
-            assert flips > 0i32 && f.message == "Changed $flips retained travel attributes (limit 0)"
+        if f.code == "RESPEC_CAP_EXCEEDED" {
+            assert f.pillar == 3i32 && f.stage == "Late"
+            let cost = if maa { 94i32 } else { 76i32 }
+            assert f.message == "Transition Mid -> Late uses $cost respec points (limit 10)"
         } else if f.code == "PER_SLOT_BUDGET_EXCEEDED" {
             // Both frozen Late helmets socket Legacy of Erian's Cobble.
             assert f.pillar == 1i32 && f.stage == "Late"
@@ -4496,7 +4491,7 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
             if f.pillar == 3i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p3 = ch_p3 + 1i32 }
             if f.pillar == 4i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p4 = ch_p4 + 1i32 }
         }
-        assert ch_p3 == 2i32
+        assert ch_p3 == 1i32
         assert ch_p4 == 0i32
 
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)

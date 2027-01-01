@@ -551,7 +551,7 @@ test "measure_stage_respec counts raw travel flip on node 10909 for Act 6 to Ear
     assert rep_map.respec_points == 5i32
 
     // Also verify via validate_stage_progression with a CSR containing raw_id 10909 at index 5:
-    // 4 removed + 1 travel flip = 5 <= 10 (Act 6 -> Early), passes cleanly;
+    // 4 removed + 1 travel flip = 5 (Act 6 -> Early is unlimited), passes cleanly;
     // whereas with Act 5 -> Act 6 (0 limit) it fails with 5 respec points (not 4).
     let csr_base = make_test_csr(
         6i32, 0i32,
@@ -894,4 +894,25 @@ test "measure_stage_respec excludes Manifold Master choices across ascendancy an
     assert measure_stage_respec_with_csr(a, b, csr).respec_points == 12i32
     a.asc_nodes = [49122i32]
     assert measure_stage_respec_with_csr(a, b, csr).respec_points == 13i32
+}
+
+test "both builds charge retained travel and anoint changes only against the destination budget" {
+    for id in ["chayula_dagger", "maa_sword"] {
+        for i in 2i32..11i32 { assert locks_retained_travel(id, i) == (i <= 6i32) }
+    }
+    assert stage_respec_limit("Act 6", "Early") == (.None, true)
+    assert stage_respec_limit("Early", "Mid") == (.Some(10i32), true)
+    assert stage_respec_limit("Mid", "Late") == (.Some(10i32), true)
+    assert stage_respec_limit("Late", "Chase") == (.None, true)
+    let raw = std.Map.new<i32, i32>()
+    let a = make_test_state(8i32, "Mid", [1i32,2i32,3i32,4i32,5i32,6i32,7i32,8i32,9i32,10i32], [], [], [], [], [], [(10i32, .Dex)])
+    let b = make_test_state(9i32, "Late", [10i32], [], [], [], [], [], [(10i32, .Int)])
+    b.items = [sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Rare, name: "Test", base_name: "Gold Amulet", anoint_node: 1i32 }]
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 10i32
+    a.items = b.items.clone()
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 10i32
+    b.items[0u64].anoint_node = 2i32
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 11i32
+    b.items = []
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 11i32
 }
