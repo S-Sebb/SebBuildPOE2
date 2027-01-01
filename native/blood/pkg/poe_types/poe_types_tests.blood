@@ -332,3 +332,59 @@ test "w29a stat_keys 870..878 roundtrip" {
     assert s.get(STAT_LIFE_REGEN_PCT_WHILE_STATIONARY) == 2.0
     assert s.get(STAT_INTIMIDATE_ON_KILL_FLAG) == 1.0
 }
+
+test "w30a stat_keys 880..885 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+
+    assert STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE == 880u16
+    assert STAT_SHOCK_MAG_CRIT_INC == 881u16
+    assert STAT_LIGHTNING_SKILL_SPEED_INC == 882u16
+    assert STAT_MANA_FLASK_CHARGES_USED_RED == 883u16
+    assert STAT_LIFE_FLASK_CHARGES_USED_RED == 884u16
+    assert STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS == 885u16
+
+    assert (STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_SHOCK_MAG_CRIT_INC.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_LIGHTNING_SKILL_SPEED_INC.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_FLASK_CHARGES_USED_RED.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_LIFE_FLASK_CHARGES_USED_RED.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) == "wildwood_life_rec_per_5pct_missing_life"
+    assert stat_id_from_name("wildwood_life_rec_per_5pct_missing_life") == .Some(880u16)
+    assert resolve_gear_stat_id("wildwood_life_rec_per_5pct_missing_life") == .Some(880u16)
+
+    assert stat_name_from_id(STAT_SHOCK_MAG_CRIT_INC) == "shock_mag_crit_inc"
+    assert stat_id_from_name("shock_mag_crit_inc") == .Some(881u16)
+    assert resolve_gear_stat_id("shock_mag_crit_inc") == .Some(881u16)
+
+    assert stat_name_from_id(STAT_LIGHTNING_SKILL_SPEED_INC) == "lightning_skill_speed_inc"
+    assert stat_id_from_name("lightning_skill_speed_inc") == .Some(882u16)
+    assert resolve_gear_stat_id("lightning_skill_speed_inc") == .Some(882u16)
+
+    assert stat_name_from_id(STAT_MANA_FLASK_CHARGES_USED_RED) == "mana_flask_charges_used_red"
+    assert stat_id_from_name("mana_flask_charges_used_red") == .Some(883u16)
+    assert resolve_gear_stat_id("mana_flask_charges_used_red") == .Some(883u16)
+
+    assert stat_name_from_id(STAT_LIFE_FLASK_CHARGES_USED_RED) == "life_flask_charges_used_red"
+    assert stat_id_from_name("life_flask_charges_used_red") == .Some(884u16)
+    assert resolve_gear_stat_id("life_flask_charges_used_red") == .Some(884u16)
+
+    assert stat_name_from_id(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) == "item_armour_from_armour_items"
+    assert stat_id_from_name("item_armour_from_armour_items") == .Some(885u16)
+    assert resolve_gear_stat_id("item_armour_from_armour_items") == .Some(885u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, 10.0)
+    s.add(STAT_SHOCK_MAG_CRIT_INC, 40.0)
+    s.add(STAT_LIGHTNING_SKILL_SPEED_INC, 5.0)
+    s.add(STAT_MANA_FLASK_CHARGES_USED_RED, 15.0)
+    s.add(STAT_LIFE_FLASK_CHARGES_USED_RED, 12.0)
+    s.add(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 2500.0)
+    assert s.get(STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) == 10.0
+    assert s.get(STAT_SHOCK_MAG_CRIT_INC) == 40.0
+    assert s.get(STAT_LIGHTNING_SKILL_SPEED_INC) == 5.0
+    assert s.get(STAT_MANA_FLASK_CHARGES_USED_RED) == 15.0
+    assert s.get(STAT_LIFE_FLASK_CHARGES_USED_RED) == 12.0
+    assert s.get(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) == 2500.0
+}
