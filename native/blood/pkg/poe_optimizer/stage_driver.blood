@@ -3486,12 +3486,11 @@ fn run_final_repairs_phase(
     )
     if r_attr.changed {
         let attr_st = restore_asc_choices(cur_st, r_attr.state)
-        let cand_res = eval_state(world, spec, stage, attr_st)
-        evals = evals + 1u64
         if !respec_exceeded_with_csr(prev_opt, stage, attr_st, bundle.csr)
-            && (!r_attr.rare_suffix_repaired || stage.is_campaign() || stage_budget_ok(world.economy, attr_st, stage)) {
+            && (!r_attr.rare_suffix_repaired || stage.is_campaign() || fit_secondary_gem_costs(world, stage, mut attr_st)) {
+            cur_res = eval_state(world, spec, stage, attr_st)
+            evals += 1u64
             cur_st = attr_st
-            cur_res = cand_res
             passes_changed = passes_changed + 1i32
         }
     }
@@ -13989,6 +13988,102 @@ priv fn polish_primary_travel(
     ev
 }
 
+// A fully affixed rare can exhaust the budget even when its damage
+// prefixes alone would improve both roles. Keep the prefixes and try
+// zero or one suffix before spending the remaining budget on gem levels.
+priv fn affordable_weapon_variants(
+    db: sebbuild.poe_items.ItemDatabase,
+    weapon: sebbuild.poe_types.LiteralItem,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if weapon.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(weapon) { return out }
+    for keep in 0u64..(weapon.affixes.len() + 1u64) {
+        if keep < weapon.affixes.len() && weapon.affixes[keep].is_prefix { continue }
+        let reduced = weapon.clone()
+        reduced.affixes = []
+        for j in 0u64..weapon.affixes.len() {
+            if j == keep || weapon.affixes[j].is_prefix { reduced.affixes.push(weapon.affixes[j].clone()) }
+        }
+        if reduced.affixes.is_empty() || reduced.affixes.len() >= weapon.affixes.len() { continue }
+        if finalize_item_preserving_ilvl(db, reduced) is .Some(fin) { out.push(fin) }
+    }
+    out
+}
+
+// Only trade a secondary level for a priced, strictly cheaper level.
+// Re-evaluate the complete loadout so any lost utility is reflected in DPS.
+priv fn fit_secondary_gem_costs(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    mut trial: sebbuild.poe_types.BuildState,
+) -> bool {
+    if stage_budget_ok(world.economy, trial, stage) { return true }
+    for i in 0u64..trial.skills.len() {
+        let eq = trial.skills[i].clone()
+        if eq.name == trial.primary_boss_skill || eq.name == trial.primary_clear_skill { continue }
+        let cost = sebbuild.poe_economy.uncut_host_price(world.economy, eq)
+        if cost <= 0.0 { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let lower = eq.gem_lv - 1i32
+        if lower < sebbuild.poe_gems.skill_min_obtainable_level(host) { continue }
+        let valid = for row in host.levels {
+            if row.gem_lv == lower && row.req_lv <= stage.char_lv { break true }
+        } else { false }
+        if !valid { continue }
+        let next = eq.clone()
+        next.gem_lv = lower
+        let price = sebbuild.poe_economy.uncut_host_price(world.economy, next)
+        if price <= 0.0 || price >= cost { continue }
+        trial.skills[i] = next
+        if stage_budget_ok(world.economy, trial, stage) { return true }
+    }
+    false
+}
+
+priv fn try_affordable_weapon(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    anchor: sebbuild.poe_types.BuildState,
+    weapon: sebbuild.poe_types.LiteralItem,
+    t0: std.time.Timer,
+    dl: u64,
+    mut best: sebbuild.poe_types.BuildState,
+    mut best_r: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.sys.Clock } {
+    let ev = 0u64
+    for item in affordable_weapon_variants(world.items, weapon) {
+        if remaining_stage_s(t0, dl) <= 0.25 { break }
+        let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, anchor, [item.clone()], .None, [], .Some(world.uniques),
+        ) else { continue }
+        let (trial, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, swapped)
+        let sets = resolve_active_ws_stats_for_state(world, spec, stage, trial)
+        let (gs, gd, gi) = sebbuild.poe_opt_travel_gems.min_ws_attrs(sets.view_of())
+        let attrs = Vec.new<(u8, i32, i32, i32)>()
+        for ws in sets {
+            attrs.push((ws.weapon_set, ws.str_val.to_i32(), ws.dex_val.to_i32(), ws.int_val.to_i32()))
+        }
+        let (fit, _) = sebbuild.poe_opt_travel_gems.fit_gems_to_ws_attrs(
+            world.gems, trial, gs, gd, gi, 1i32, attrs.view_of(),
+        )
+        if !fit_secondary_gem_costs(world, stage, mut fit) || respec_exceeded_with_csr(prev_opt, stage, fit, bundle.csr) { continue }
+        let score = eval_state(world, spec, stage, fit)
+        ev += 1u64
+        sebbuild.poe_sim.enforce_final_skill_roles(stage, fit, mut score)
+        if stage_gates_met(fit, score, stage) && discrete_keep_gates(stage, best, best_r, fit, score)
+            && best_legal_should_take_with_margin(world, spec, stage, fit, score, best, best_r, 1e-7)
+            && sebbuild.poe_sim.final_sustain_ok(world, spec, stage, fit) {
+            best = fit
+            best_r = score
+        }
+    }
+    ev
+}
+
 // Probe complete loadouts before certification. A stronger weapon can lose a
 // defensive implicit, require different travel attributes or increase mana use.
 // Preserve achieved floors. A pre-existing rarity deficit must not prevent a
@@ -14025,6 +14120,8 @@ priv fn polish_endgame_loadout(
             if b.base_name != w.base_name { bases.push(b.base_name.clone()) }
         }
     }
+    let over_budget: Option<sebbuild.poe_types.LiteralItem> = .None
+    let over_dps = in_res.boss_dps
     let ehp_trials = 0i32
     for base in bases {
         if remaining_stage_s(t0, dl) < 0.5 { break }
@@ -14049,6 +14146,10 @@ priv fn polish_endgame_loadout(
             let st = restore_asc_choices(trial, rv)
             let r = eval_state(world, spec, stage, st)
             ev = ev + 1u64
+            if stage.budget_cap_div is .Some(_) && r.boss_dps > over_dps && !stage_budget_ok(world.economy, st, stage) {
+                over_budget = .Some(items[0u64].clone())
+                over_dps = r.boss_dps
+            }
             if min_attr_margin_for_state(world, spec, stage, st) < 1i32 {
                 if replan_travel_for_state(world, bundle.csr, spec, stage, cfg, prev, st) is .Some((replanned, snap)) {
                     let (gs, gd, gi) = min_ws_attrs_from_snap(snap)
@@ -14087,6 +14188,10 @@ priv fn polish_endgame_loadout(
                 best_r = r
             }
         }
+    }
+
+    if over_budget is .Some(expensive) && remaining_stage_s(t0, dl) > 0.25 {
+        ev += try_affordable_weapon(world, bundle, spec, stage, prev_opt, in_st, expensive, t0, dl, mut best, mut best_r)
     }
 
     // Compare the preset against a single Hunt rune on the equipped weapon.

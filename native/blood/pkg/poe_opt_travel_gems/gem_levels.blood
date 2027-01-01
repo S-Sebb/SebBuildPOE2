@@ -1523,6 +1523,7 @@ pub fn allocate_rare_attr_suffixes(
         if need_tags.len() == 0u64 { break }
 
         let has_best = false
+        let best_keeps = false
         let best_red = 0i32
         let best_cost = 0i32
         let best_sl_rank = 0i32
@@ -1639,12 +1640,25 @@ pub fn allocate_rare_attr_suffixes(
 
                     let cost_delta = -(ntot - old_tot)
                     let rank_neg = -(sl_rank.to_i32())
-                    let better = !has_best
-                        || red > best_red
-                        || (red == best_red && cost_delta > best_cost)
-                        || (red == best_red && cost_delta == best_cost && rank_neg > best_sl_rank)
+                    // Fill open suffixes before evicting an existing resistance
+                    // or other non-attribute modifier on an uncapped rare.
+                    let keeps = true
+                    if budget is .None {
+                        for old in cur_it.affixes {
+                            if old.is_prefix || is_attr_suffix_family(old) { continue }
+                            let retained = for aff in cand_it.affixes {
+                                if aff.mod_name == old.mod_name { break true }
+                            } else { false }
+                            if !retained { keeps = false }
+                        }
+                    }
+                    let better = !has_best || (keeps && !best_keeps)
+                        || (keeps == best_keeps && (red > best_red
+                            || (red == best_red && cost_delta > best_cost)
+                            || (red == best_red && cost_delta == best_cost && rank_neg > best_sl_rank)))
                     if better {
                         has_best = true
+                        best_keeps = keeps
                         best_red = red
                         best_cost = cost_delta
                         best_sl_rank = rank_neg

@@ -942,6 +942,39 @@ test "W14B-04: is_provably_local_optimum requires all four full audits and non-f
     assert !compute_is_provably_local_optimum(true, false, true, true, false)
 }
 
+test "gear search funds a reduced weapon without cutting the primary or dropping supports" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let stage = sebbuild.poe_specs.maa_sword_spec().stages[8u64].clone()
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        let weapon = synth_weapon_profile(world.items, stage, .Weapon1, "Greatsword", [], false, 4i32).get()?
+        let reduced = affordable_weapon_variants(world.items, weapon)
+        assert !reduced.is_empty()
+        let simple = reduced[reduced.len() - 1u64]
+        for aff in simple.affixes { assert aff.is_prefix }
+        assert simple.ilvl == weapon.ilvl
+        assert sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, simple, stage.tier).0
+            < sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, weapon, stage.tier).0
+        st.items = [simple.clone()]
+        st.primary_boss_skill = "Eviscerate"
+        st.primary_clear_skill = "Eviscerate"
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Eviscerate", role: "both", gem_lv: 20i32, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Rending Dash", role: "travel", gem_lv: 20i32, enabled: true, supports: ["Rapid Attacks II"] },
+        ]
+        let (_, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
+        stage.budget_cap_div = .Some(cost - 1.0)
+        assert !stage_budget_ok(world.economy, st, stage)
+        assert fit_secondary_gem_costs(world, stage, mut st)
+        assert st.skills[0u64].gem_lv == 20i32 && st.skills[1u64].gem_lv == 19i32
+        assert st.skills[1u64].supports[0u64] == "Rapid Attacks II"
+        assert stage_budget_ok(world.economy, st, stage)
+        stage.budget_cap_div = .Some(0.01)
+        assert !fit_secondary_gem_costs(world, stage, mut st)
+        assert st.skills[0u64].gem_lv == 20i32
+    }
+}
+
 test "Late and Chase repair real multi-slot attribute deficits beyond the Mid cap" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
