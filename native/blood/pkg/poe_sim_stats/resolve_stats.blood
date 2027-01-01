@@ -984,6 +984,7 @@ pub struct ResolveStatsOpts {
     pub empty_charm_slots: i32 = -1i32,
     pub assume_stationary: bool = false,
     pub missing_unreserved_life_pct: f64 = 0.0,
+    pub combat_inc_block: f64 = 0.0, // increased Block that PoB2 does not count
     pub assumed_rage: f64 = 0.0,
     pub bare_pob: bool = false,
 }
@@ -2573,8 +2574,8 @@ pub fn resolve_ws_stats_full(
     // 14. Block, Deflect, Accuracy, Movement Speed, Item Rarity, Spirit.
     // PoE2 1.0 base maximum Block chance is 50%; Turtle Charm (52068) raises base cap to 75%;
     // hard cap is 90% (consistent with `poe_sim_defense/defense_ehp.blood:1322`).
-    let block_pct: f64 = if prim_cannot_block {
-        0.0
+    let (block_pct, pob_block): (f64, f64) = if prim_cannot_block {
+        (0.0, 0.0)
     } else {
         let max_blk_base: f64 = if has_turtle_charm { 75.0 } else { 50.0 }
         let max_blk: f64 = std.f64.clamp(
@@ -2628,7 +2629,10 @@ pub fn resolve_ws_stats_full(
             }
             lazhwar_blk = 5.0 * (sust_frac * 10.0).to_i32().to_f64()
         }
-        std.f64.clamp(eff_shield_blk * std.f64.max(0.0, 1.0 + inc_blk / 100.0) + flat_blk + lazhwar_blk, 0.0, max_blk)
+        let other_blk = flat_blk + lazhwar_blk
+        let pob_blk = eff_shield_blk * std.f64.max(0.0, 1.0 + inc_blk / 100.0) + other_blk
+        let true_blk = eff_shield_blk * std.f64.max(0.0, 1.0 + (inc_blk + opts.combat_inc_block) / 100.0) + other_blk
+        (std.f64.clamp(true_blk, 0.0, max_blk), std.f64.clamp(pob_blk, 0.0, max_blk))
     }
 
     let flat_defl_rating: f64 = prim_b.get(EX_FLAT_DEFLECTION_RATING) + gs.get(EX_FLAT_DEFLECTION_RATING)
@@ -3105,6 +3109,7 @@ pub fn resolve_ws_stats_full(
         combat_leech_armour: leech_ar,
         combat_leech_evasion: leech_ev,
         block_pct: block_pct,
+        combat_block: block_pct - pob_block,
         deflect_pct: deflect_pct,
         res: res,
         max_res: max_res,

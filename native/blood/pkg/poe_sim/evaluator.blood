@@ -3250,6 +3250,19 @@ priv fn append_herald_damage(state: sebbuild.poe_types.BuildState, ws: u8, mut t
     }
 }
 
+// poe2db.tw/us/Magma_Barrier: with any shield the buff "Grants 25% increased Block
+// chance", plus up to 5% from 20% quality. PoB2 0.28.0 never applies it beside a main
+// hand weapon: act_str.lua:13549 allows only Buckler and Targe, and
+// CalcActiveSkill.lua:559-583 checks the main hand against that list and disables the skill.
+priv fn magma_barrier_block_inc(state: sebbuild.poe_types.BuildState, ws: u8) -> f64 {
+    for sk in state.skills.view_of() {
+        if sk.enabled && sk.name == "Magma Barrier" && (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) != 0u8 {
+            return 25.0 + 0.25 * sk.quality.to_f64()
+        }
+    }
+    0.0
+}
+
 priv fn append_ws_dynamic_tree_deltas(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -3260,14 +3273,6 @@ priv fn append_ws_dynamic_tree_deltas(
 ) {
     append_persistent_support_deltas(world, state, ws, mut tree_deltas)
     append_herald_damage(state, ws, mut tree_deltas)
-    // poe2db.tw/us/Magma_Barrier: the buff grants 25% increased Block chance, plus up
-    // to 5% from 20% quality. Only a shield's own block is scaled, as the gem requires.
-    for sk in state.skills.view_of() {
-        if sk.enabled && sk.name == "Magma Barrier" && (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) != 0u8 {
-            add_nz_delta(mut tree_deltas, sebbuild.poe_types.STAT_INC_BLOCK, 25.0 + 0.25 * sk.quality.to_f64())
-            break
-        }
-    }
     // 0. R23 Code 2 #1: Building Toxins (15986), Stacking Toxins (63759), and Weapon Mastery:
     //    Bombardment (18378) grant +1 to max Poisons (`tree-1.0.0.json`). Only emit if the
     //    compiled bundle node does not already carry STAT_MAX_POISONS (zero double-counting).
@@ -3503,6 +3508,7 @@ priv fn resolve_ws_stats_with_tree_flags_and_opts_and_supports(
         missing_unreserved_life_pct: 0.0,
         assumed_rage: 0.0,
         bare_pob: false,
+        combat_inc_block: magma_barrier_block_inc(state, ws),
     }
     let ws_stats = sebbuild.poe_sim_stats.resolve_ws_stats_full(
         state, ws, tree_deltas, jewel_deltas, camp_deltas, pre_deltas, generic_attr_nids, opts,

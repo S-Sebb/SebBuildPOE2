@@ -480,14 +480,21 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, cod_ex) > base_ehp
 
-    // Magma Barrier + Stone of Lazhwar boost block with shield
+    // Stone of Lazhwar boosts block with shield
     let mb_ex = DefenseExtras {
         bare_pob: false,
         has_shield: true,
-        magma_barrier_block_inc: 30.0,
         stone_of_lazhwar_block_pct: 10.0,
     }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, mb_ex) > base_ehp
+
+    // Block that PoB2 leaves out counts in combat and not in the PoB-style figure.
+    let blk = ws.clone()
+    blk.block_pct = ws.block_pct + 10.0
+    blk.combat_block = 10.0
+    let bare = DefenseExtras { bare_pob: true }
+    assert estimate_combat_ehp_for_ws_full(blk, 82i32, false, DefenseExtras { bare_pob: false }) > base_ehp
+    assert estimate_pob2_total_ehp_for_ws(blk, 82i32, false, bare, false) == estimate_pob2_total_ehp_for_ws(ws, 82i32, false, bare, false)
 
     // Runic Ward adds to effective pool
     let rw_ex = DefenseExtras { bare_pob: false, runic_ward_max: 600.0 }

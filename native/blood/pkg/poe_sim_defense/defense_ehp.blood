@@ -127,7 +127,6 @@ pub struct DefenseExtras {
     pub cloak_of_darkness_guard_per_darkness: f64 = 0.0,
     pub max_darkness: f64 = 0.0,
     pub has_cloak_of_darkness_skill: bool = false,
-    pub magma_barrier_block_inc: f64 = 0.0,
     pub has_shield: bool = false,
     pub stone_of_lazhwar_block_pct: f64 = 0.0,
     pub has_charge_regulation_endurance: bool = false,
@@ -1619,7 +1618,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
     estimate_pob2_total_ehp_core(
         ws_stats, enemy_lv, boss, ex, include_combat_mods,
         eff_armour_ws, if include_combat_mods { combat_evasion(ws_stats, ex) } else { pob_evasion(ws_stats, ex) }, ws_stats.max_es,
-        ws_stats.block_pct, 0.75,
+        if include_combat_mods { ws_stats.block_pct } else { ws_stats.block_pct - ws_stats.combat_block }, 0.75,
         ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
         if ex.runic_ward_max > 0.0 { ex.runic_ward_max } else { ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX) },
         ex.guard_amount, eff_abyssus,
@@ -1711,15 +1710,10 @@ pub fn estimate_combat_ehp_for_ws_full(
     let cbt_max_l: f64 = std.f64.min(90.0, ws_stats.max_res[3u64] + add_max_res)
 
     let has_blk_buff: bool = ex.has_shield && !ex.cannot_block
-        && (ex.magma_barrier_block_inc > 0.0 || ex.stone_of_lazhwar_block_pct > 0.0)
+        && ex.stone_of_lazhwar_block_pct > 0.0
     let max_blk_pct: f64 = std.f64.clamp(50.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_BLOCK_PCT), 0.0, 90.0)
     let cbt_block_pct: f64 = if has_blk_buff {
-        std.f64.clamp(
-            (ws_stats.block_pct + ex.stone_of_lazhwar_block_pct)
-                * std.f64.max(0.0, 1.0 + ex.magma_barrier_block_inc / 100.0),
-            0.0,
-            max_blk_pct,
-        )
+        std.f64.clamp(ws_stats.block_pct + ex.stone_of_lazhwar_block_pct, 0.0, max_blk_pct)
     } else {
         ws_stats.block_pct
     }

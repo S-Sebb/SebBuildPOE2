@@ -94,7 +94,7 @@ fn write_side(mut w: std.json.Writer, key: str, p: sebbuild.poe_sim.ProbedStats,
     num(mut w, "EnergyShield", s.max_es)
     num(mut w, "Armour", s.armour - s.combat_leech_armour)
     num(mut w, "Evasion", p.pob_evasion)
-    num(mut w, "BlockChance", s.block_pct)
+    num(mut w, "BlockChance", s.block_pct - s.combat_block)
     num(mut w, "DeflectChance", s.deflect_pct)
     num(mut w, "FireResist", s.res[1u64])
     num(mut w, "ColdResist", s.res[2u64])
