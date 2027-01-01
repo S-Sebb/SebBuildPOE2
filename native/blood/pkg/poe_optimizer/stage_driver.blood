@@ -9593,9 +9593,10 @@ priv fn score_support_trial(
     host_id: u16,
     combo: [u16],
     pricing: SupportPricing,
+    gear: sebbuild.poe_sim.PreparedGear,
 ) -> Option<sebbuild.poe_tree_solver.EvalStatus> {
     let .Some(cand) = support_trial_state(world, stage, st, sk_i, host_id, combo, pricing) else { return .None }
-    .Some(support_trial_status(stage, st, res, cand, eval_state(world, spec, stage, cand)))
+    .Some(support_trial_status(stage, st, res, cand, sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cand, gear)))
 }
 
 fn run_full_support_2swap_sweep(
@@ -9674,6 +9675,9 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
         evals = evals + 1u64
     }
 
+    // All support pairs share the same equipment. Preserve item errors and
+    // re-evaluate the complete skill bar and ledger for each legal group.
+    let gear = sebbuild.poe_sim.prepare_gear(world, cur_st)
     let max_sup_tier = stage.max_support_tier.to_u8()
     let max_sups = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
     // Build SupportCandidate catalog from world.gems.supports (all four 64-bit family mask words + family_count).
@@ -10098,12 +10102,12 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
                 }
                 let results = if threads > 1u64 && indices.len() > 1u64 {
                     std.tasks.par_map<u64, Option<sebbuild.poe_tree_solver.EvalStatus>>(indices.view_of(), |i| {
-                        score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of(), pricing)
+                        score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of(), pricing, gear)
                     })
                 } else {
                     let serial = Vec.new<Option<sebbuild.poe_tree_solver.EvalStatus>>()
                     for i in indices.view_of() {
-                        serial.push(score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of(), pricing))
+                        serial.push(score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of(), pricing, gear))
                     }
                     serial
                 }
