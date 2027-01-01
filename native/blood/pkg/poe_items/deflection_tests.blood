@@ -9,3 +9,11 @@ test "Atziri's Step grants Deflection Rating and lowers prevention independently
     assert ar.len() == 1u64
     assert ar[0u64].stat_id == sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT && ar[0u64].val == 20.0
 }
+
+test "Legacy of Foxshade has conditional bonuses and an independent bonded local roll" {
+    let ops = parse_mod_line("10% increased Movement Speed when on Full Life\n100% increased Evasion Rating when on Full Life\n20% increased Evasion Rating", false, true)
+    assert ops.len() == 3u64
+    assert !ops[0u64].is_local && ops[0u64].stat_id == sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT
+    assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT
+    assert ops[2u64].is_local && ops[2u64].stat_id == LOCAL_STAT_EV_PCT && ops[2u64].val == 20.0
+}

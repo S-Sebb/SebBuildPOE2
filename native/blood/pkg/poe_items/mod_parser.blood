@@ -846,6 +846,16 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
             return ops
         }
     }
+    // Foxshade and its Legacy rune (uniques_1.0.json:2412-2413,
+    // augments_1.0.json:7710-7711) grant conditional global stats.
+    if s.ends_with("% increased evasion rating when on full life") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT, v0))
+        return ops
+    }
+    if s.ends_with("% increased movement speed when on full life") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT, v0))
+        return ops
+    }
     // Atziris_Step.txt:60-78 and uniques_1.0.json:12180,12592-12593.
     // Rating conversion and prevention are independent signed rolls.
     if s.starts_with("gain deflection rating equal to ") && s.ends_with("% of evasion rating") {
