@@ -763,8 +763,28 @@ priv fn measure_open_mapping_links(
             let trial = st.clone()
             trial.skills[i] = linked
             if !stage_budget_ok(world.economy, trial, stage) { continue }
-            let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+            if !stage.is_campaign() {
+                let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+                evals += 1u64
+                continue
+            }
+            let r = eval_state(world, spec, stage, trial)
             evals += 1u64
+            let _ = measure_or_reuse(world, spec, trial, r, mut pool)
+            // Campaign legality tolerates some missed casts. An otherwise
+            // improving link must still sustain every scenario, including
+            // Expedition. Try the ordinary jewellery menu alongside the link.
+            if !r.legal || mana_sustainable(r) || !support_add_improves(r.objective, pool.measured[winner].objective) { continue }
+            for slot in [sebbuild.poe_types.ItemSlot.Ring1, .Ring2, .Amulet] {
+                for item in stage_rare_alternatives(world, spec, stage, trial, slot, is_ci_active(trial)) {
+                    let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                        world.catalog, trial, [item.clone()], .None, [], .Some(world.uniques),
+                    ) else { continue }
+                    if !stage_budget_ok(world.economy, pair, stage) { continue }
+                    let _ = charge_layout_trial(world, spec, stage, pair, mut pool)
+                    evals += 1u64
+                }
+            }
         }
     }
     evals

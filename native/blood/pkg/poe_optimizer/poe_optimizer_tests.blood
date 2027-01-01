@@ -6230,3 +6230,25 @@ test "Chayula rejects Dagger Stab clear aliases and keeps boss use" {
         }
     }
 }
+
+test "Full Act 1 final competition retains independent sustainable alternatives" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[0u64]
+        let out = provide { std.tasks.PoolTasks } {
+            optimize_stage(world, spec, stage, .None, OptimizeOptions.full_opts(4u64))
+        }
+        let sr = out.stage_result
+        let .Some(reference) = sr.damage_benchmark else { assert false; return }
+        assert reference.samples > 0i32 && reference.accepts(sr.sim)
+        assert stage_gates_met(sr.state, sr.sim, stage)
+        assert sr.sim.exp_timeline.oom_events == 0i32
+        assert sr.support_audit_complete
+        for eq in sr.state.skills.view_of() {
+            if eq.name == sr.state.primary_clear_skill {
+                assert eq.supports.len().to_i32() == stage.max_links - 1i32
+            }
+        }
+    }
+}

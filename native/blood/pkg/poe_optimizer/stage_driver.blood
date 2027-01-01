@@ -13343,11 +13343,25 @@ fn challenge_final_loadout(
     if replace { checks = FinalChecks {} }
     let visited = std.Set.new<str>()
     for _round in 0i32..16i32 {
-        if opts.fast || remaining_stage_s(t0, deadline_ms) <= 0.5
-            || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) { break }
+        if opts.fast || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) { break }
         let key = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
         if visited.contains(key) { break }
         visited.insert(key.clone())
+        // Even a certified short-window winner can have an open link
+        // that wins on full layouts. Admit every sustainable alternative
+        // before checking the independent reference or carrying certificates.
+        for i in 0u64..pool.keys.len() {
+            if pool.keys[i] == key {
+                total_evals += measure_open_mapping_links(world, spec, stage, i, mut pool)
+                break
+            }
+        }
+        if reselect_measured(world, spec, stage, pool, mut out_st, mut measured) {
+            checks = FinalChecks {}
+            replace = true
+            continue
+        }
+        if remaining_stage_s(t0, deadline_ms) <= 0.5 { break }
         // Recovery can change both the mapping spender and the affordable
         // boss opener. Only challenge an admitted, fully measured host.
         if !stage.is_campaign() && out_st.primary_clear_skill == "Eviscerate"
