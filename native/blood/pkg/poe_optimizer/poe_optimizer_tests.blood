@@ -5880,7 +5880,13 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             if i == 8u64 {
                 assert !score.legal && score.legality_errors.len() == 2u64
                 assert score.legality_errors[0u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
-                assert score.legality_errors[1u64] == "total build cost 253.573 Div exceeds late budget cap 25.0 Div"
+                // Skill optimization can change the paid bar. Reprice those skills on
+                // the fixed seed gear, independently of the returned simulation.
+                let priced = seed.clone()
+                priced.skills = picked.skills.clone()
+                let ledger = sebbuild.poe_economy.estimate_build_total_cost_div(world.economy, priced, stage.tier)
+                assert ledger.total_div > 25.0 && score.total_cost_div == ledger.total_div
+                assert score.legality_errors[1u64] == "total build cost ${ledger.total_div} Div exceeds late budget cap 25.0 Div"
             } else { assert score.legal }
             assert score.clear_timeline.engage_uses == 0i32 && score.clear_timeline.hits_per_s > 0.0
             st.asc_nodes = []
