@@ -8156,7 +8156,7 @@ test "measured clear counts time, so a strong rare cannot hide slow packs" {
     assert std.f64.abs(clear_over_time([100.0, 100.0, 100.0, 100.0]) - 100.0) < 1e-9
     // Dense, chained, sparse, and a rare that never dies.
     assert clear_over_time([55.0, 33.0, 8.0, 100000.0]) < clear_over_time([70.0, 60.0, 40.0, 90.0])
-    assert clear_over_time([70.0, 60.0, 0.0, 90.0]) < 0.001
+    assert clear_over_time([70.0, 60.0, 0.0, 90.0]) == 0.0
 }
 
 test "measured mapping inputs exclude alternate resets, lower levels and wave-only Heralds" {

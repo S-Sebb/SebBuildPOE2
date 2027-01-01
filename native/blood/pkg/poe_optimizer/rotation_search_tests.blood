@@ -101,6 +101,14 @@ test "mapping contest still fits attacks when the boss gem is bound to both weap
         let st = saved.results.stages[7u64].state
         for i in 0u64..st.skills.len() {
             if st.skills[i].name == st.primary_boss_skill { st.skills[i].weapon_sets_mask = 3u8 }
+            // The pack also wears supports the game has since removed.
+            let kept = Vec.new<str>()
+            for name in st.skills[i].supports.view_of() {
+                let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+                if world.gems.supports[id.to_u64()].obtainable_in_101 { kept.push(name.clone()) }
+            }
+            st.skills[i].support_ids = sync_skill_support_ids(world.gems, kept.view_of())
+            st.skills[i].supports = kept
         }
         let score = eval_state(world, spec, stage, st)
         let serial = Vec.new<sebbuild.poe_types.BuildState>()

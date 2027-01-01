@@ -106,7 +106,8 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
     }
     if weight <= 0.0 { return }
     m.clear_share = m.clear_share + weight
-    m.clear_time = m.clear_time + weight / std.f64.max(1e-9, tl.dps)
+    // A layout in which nothing dies never ends.
+    m.clear_time = m.clear_time + (if tl.dps > 0.0 { weight / tl.dps } else { std.f64.INFINITY })
     m.clear = m.clear_share / m.clear_time
 }
 

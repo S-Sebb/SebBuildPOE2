@@ -21,7 +21,7 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
 // Frozen artifacts predate whole-loadout pricing and the MAA boss policy.
 // Check exact stage/code pairs. Live replay is tested separately below.
 fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa: bool, late_only: bool) {
-    let expected = if late_only { 3i32 } else if maa { 6i32 } else { 5i32 }
+    let expected = if late_only { 3i32 } else if maa { 8i32 } else { 5i32 }
     // Supports the game has removed, one finding per skill wearing one.
     let removed = if late_only { 1i32 } else if maa { 3i32 } else { 15i32 }
     assert count_finding_code(report.findings.view_of(), "INVALID_SUPPORT_GROUP") == removed
@@ -33,7 +33,10 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
             assert f.message.ends_with("support is unobtainable in PoE2 1.0.1")
             continue
         }
-        if f.code == "RESPEC_CAP_EXCEEDED" {
+        if f.code == "RESPEC_CAP_EXCEEDED" && maa && (f.stage == "Act 4" || f.stage == "Act 5") {
+            // The pack changes a free weapon mastery in both Acts.
+            assert f.pillar == 3i32 && f.message.ends_with("uses 1 respec points (limit 0)")
+        } else if f.code == "RESPEC_CAP_EXCEEDED" {
             assert f.pillar == 3i32 && f.stage == "Late"
             let cost = if maa { 94i32 } else { 76i32 }
             assert f.message == "Transition Mid -> Late uses $cost respec points (limit 10)"

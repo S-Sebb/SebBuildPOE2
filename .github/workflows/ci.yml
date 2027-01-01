@@ -102,7 +102,7 @@ jobs:
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,5.114512307773467],["maa_sword",9,0],["maa_sword",10,0]] | sort))
+                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,5.094512307773467],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
@@ -125,14 +125,18 @@ jobs:
               (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
               (if $maa then 94 else 76 end) as $respec |
               ([$stages[].legality_errors[] | select(endswith("support is unobtainable in PoE2 1.0.1"))] | length) as $removed |
-              ((if $maa then 6 elif $first == 9 then 3 else 5 end) + $removed) as $offline_critical |
+              ((if $maa then 8 elif $first == 9 then 3 else 5 end) + $removed) as $offline_critical |
               (.stages_audited == ($stages | length))
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
               and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high + (if $maa then 1 else 0 end)))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
-              and (.pillar_counts["3"] == (1 + $p3_high))
+              and (.pillar_counts["3"] == (1 + $p3_high + (if $maa then 2 else 0 end)))
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3) |
-                    [.stage,.code,.message]] == [["Late","RESPEC_CAP_EXCEEDED","Transition Mid -> Late uses \($respec) respec points (limit 10)"]])
+                    [.stage,.code,.message]] == (
+                    # The Sword pack changes a free weapon mastery in Acts 4 and 5.
+                    (if $maa then [["Act 4","RESPEC_CAP_EXCEEDED","Transition Act 3 -> Act 4 uses 1 respec points (limit 0)"],
+                                   ["Act 5","RESPEC_CAP_EXCEEDED","Transition Act 4 -> Act 5 uses 1 respec points (limit 0)"]] else [] end)
+                    + [["Late","RESPEC_CAP_EXCEEDED","Transition Mid -> Late uses \($respec) respec points (limit 10)"]]))
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
                     [.stage,.message]] | sort) == $illegal
               and ([.findings[] | select(.code == "INVALID_SUPPORT_GROUP")] | length) == $removed
