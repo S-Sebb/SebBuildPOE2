@@ -227,3 +227,19 @@ test "pinned Bismuth floors one duplicate before caps on both weapon sets" {
         assert sebbuild.poe_sim.pinned_bismuth_loss(st) == 0.0
     }
 }
+
+test "gear frontier retains affordable and resistance-preserving alternatives to the highest EHP boots" {
+    let options = [
+        BootFit { ehp: 17000.0, cost: 24.99, missing: 6.0, speed: 27.68 },
+        BootFit { ehp: 16400.0, cost: 24.88, missing: 0.0, speed: 20.96 },
+        BootFit { ehp: 15800.0, cost: 24.39, missing: 6.0, speed: 27.68 },
+        BootFit { ehp: 16100.0, cost: 24.75, missing: 6.0, speed: 34.0 },
+    ]
+    let picks = defensive_boot_indices(options)
+    assert picks.len() == 4u64
+    assert picks[0] == 0u64 && picks[1] == 1u64 && picks[2] == 2u64 && picks[3] == 3u64
+    assert defensive_boot_indices([options[0], options[0]]).len() == 1u64
+    let fallback = defensive_boot_indices([options[0], options[1], options[2],
+        BootFit { ehp: 16800.0, cost: 24.85, missing: 6.0, speed: 27.68 }])
+    assert fallback.len() == 4u64 && fallback[3] == 3u64
+}

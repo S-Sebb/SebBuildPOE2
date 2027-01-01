@@ -658,29 +658,90 @@ priv fn fit_defensive_suffix(
     best
 }
 
+// Preserve one choice per bottleneck. The highest EHP boots can consume
+// the suffix or currency needed to replace another armour piece.
+@derive(Copy)
+priv struct BootFit {
+    ehp: f64,
+    cost: f64,
+    missing: f64,
+    speed: f64,
+}
+
+priv fn defensive_boot_indices(options: [BootFit]) -> Vec<u64> {
+    let picks = Vec.new<u64>()
+    for axis in 0u64..4u64 {
+        let best = options.len()
+        let high = -1e30
+        for i in 0u64..options.len() {
+            let t = options[i]
+            let metric = [t.ehp, -t.missing, -t.cost, t.speed][axis]
+            if metric > high || (metric == high && best < options.len() && t.ehp > options[best].ehp) {
+                best = i
+                high = metric
+            }
+        }
+        if best < options.len() && !picks.contains(best) { picks.push(best) }
+    }
+    // Speed and EHP can peak on the same pair. Keep a runner-up
+    // that still has the mitigation to reach the floor in one armour swap.
+    if picks.len() < 4u64 && !picks.is_empty() {
+        let next = options.len()
+        for i in 0u64..options.len() {
+            if picks.contains(i) || options[i].ehp >= options[picks[0]].ehp { continue }
+            if next == options.len() || options[i].ehp > options[next].ehp { next = i }
+        }
+        if next < options.len() { picks.push(next) }
+    }
+    picks
+}
+
 priv fn recover_defensive_frontier(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
     score: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
 ) -> u64 {
     if stage.is_campaign() || (stage.meets_ehp_floor(score.sim_ehp_min)
-        && score.move_speed_pct + 1e-6 >= stage.min_boots_ms) { return 0u64 }
+        && score.move_speed_pct + 1e-6 >= stage.min_boots_ms && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage)) { return 0u64 }
     let evals = 0u64
     let roots = Vec.new<sebbuild.poe_types.BuildState>()
-    let high = 0.0
+    let options = Vec.new<BootFit>()
+    let viable = Vec.new<sebbuild.poe_types.LiteralItem>()
     let boots = stage_rare_alternatives(world, spec, stage, st, .Boots, false)
     gear_add_uniques_and_runes(world, spec, stage, st, .Boots, world.uniques.entries.len().to_i32(), mut boots)
     for item in boots {
         let t = sebbuild.poe_opt_repairs.with_item_replaced(st, .Boots, item)
-        if !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) || !stage_budget_ok(world.economy, t, stage) { continue }
+        if !sebbuild.poe_opt_repairs.boots_meet_floor(t, stage) { continue }
+        let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, t, stage)
+        if !paid { continue }
         let r = eval_state(world, spec, stage, t)
         evals += 1u64
-        if r.move_speed_pct + 1e-6 < stage.min_boots_ms || r.sim_ehp_min <= high { continue }
-        high = r.sim_ehp_min
-        roots = [t]
+        if r.move_speed_pct + 1e-6 < stage.min_boots_ms { continue }
+        let missing = std.f64.max(0.0, stage.min_item_rarity - r.item_rarity_pct)
+        if !state_meets_chaos_res_floor(t, r, stage) { missing += stage.min_chaos_res_pct - min_net_chaos_res_pct(r) }
+        if stage.require_ele_res_cap {
+            for d in [r.def_ws1.clone(), r.def_ws2.clone()] {
+                for v in [d.net_fire_res_pct, d.net_cold_res_pct, d.net_light_res_pct] {
+                    missing += std.f64.max(0.0, 75.0 - v)
+                }
+            }
+        }
+        options.push(BootFit { ehp: r.sim_ehp_min, cost, missing, speed: r.move_speed_pct })
+        viable.push(item.clone())
     }
-    if score.move_speed_pct + 1e-6 >= stage.min_boots_ms { roots.push(st.clone()) }
+    for i in defensive_boot_indices(options.view_of()) {
+        roots.push(sebbuild.poe_opt_repairs.with_item_replaced(st, .Boots, viable[i]))
+    }
+    if score.move_speed_pct + 1e-6 >= stage.min_boots_ms && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) {
+        roots.push(st.clone())
+    }
+    let before = pool.keys.len()
     for root in roots {
+        // Only spend more probes if the preceding root failed certification.
+        let admitted = for i in before..pool.keys.len() {
+            if stage_gates_met(pool.states[i], pool.measured[i], stage) { break true }
+        } else { false }
+        if admitted { break }
         let trials = Vec.new<sebbuild.poe_types.BuildState>()
         trials.push(root.clone())
         for sl in [sebbuild.poe_types.ItemSlot.Helmet, .Body, .Gloves] {
