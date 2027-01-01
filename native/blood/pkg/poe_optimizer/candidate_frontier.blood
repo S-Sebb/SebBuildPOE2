@@ -56,6 +56,7 @@ fn remember_measurement(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe
         && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
         && stage_budget_ok(world.economy, st, stage) && finalist_tree_ok(bundle, stage, st)
         && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
+        && pinned_res_gap(world, stage, st) is .None
         && pool.record(st, key, r) { return }
     pool.probe_keys.push(key.clone())
     pool.probe_scores.push(r.clone())
@@ -134,7 +135,16 @@ fn benchmark_finalists(
         seen.insert(key)
         if !stage_budget_ok(world.economy, st, stage)
             || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
-        unique.push(st.clone())
+        if pinned_res_gap(world, stage, st) is .Some(gap) {
+            let repairs = Vec.new<sebbuild.poe_types.BuildState>()
+            append_pinned_res_repairs(world, stage, st, gap, mut repairs)
+            for t in repairs {
+                let repaired_key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+                if seen.contains(repaired_key) { continue }
+                seen.insert(repaired_key)
+                unique.push(t.clone())
+            }
+        } else { unique.push(st.clone()) }
     }
     let missing = Vec.new<sebbuild.poe_types.BuildState>()
     let cached = Vec.new<Option<u64>>()
@@ -425,6 +435,7 @@ fn measured_challenge(
 ) -> bool {
     if !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
     if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
+    if pinned_res_gap(world, stage, trial) is .Some(_) { return false }
     if stage.is_campaign() { return true }
     let physical = stage.clone()
     physical.min_fun_criteria = 0i32

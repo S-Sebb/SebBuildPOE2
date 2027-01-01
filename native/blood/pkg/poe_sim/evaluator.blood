@@ -1226,9 +1226,16 @@ priv fn is_jewel_socket_active_on_ws(
 
 // Only the Heroic Tragedy and Undying Hate arms read this table in
 // poe_jewels/eval.blood. Ordinary jewel probes need no copy of its seeds.
-priv fn timeless_inputs(world: WorldContext, jewels: [sebbuild.poe_jewels.Jewel]) -> Option<sebbuild.poe_jewels.TimelessData> {
+priv fn timeless_inputs(world: WorldContext, jewels: [sebbuild.poe_jewels.Jewel], seeded_notables: bool) -> Option<sebbuild.poe_jewels.TimelessData> {
     for j in jewels {
-        if j is .HeroicTragedy(_) || j is .UndyingHate(_) { return .Some(world.timeless.clone()) }
+        if j is .HeroicTragedy(_) || j is .UndyingHate(_) {
+            let timeless = world.timeless.clone()
+            if !seeded_notables {
+                timeless.heroic_tragedy.socket_valid_nodes = std.Map.new<i32, Vec<u32>>()
+                timeless.undying_hate.socket_valid_nodes = std.Map.new<i32, Vec<u32>>()
+            }
+            return .Some(timeless)
+        }
     }
     .None
 }
@@ -1237,6 +1244,12 @@ priv fn collect_jewel_eval(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
     ws: u8,
+) -> JewelEvalBundle {
+    collect_jewel_eval_mode(world, state, ws, true)
+}
+
+priv fn collect_jewel_eval_mode(
+    world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8, seeded_notables: bool,
 ) -> JewelEvalBundle {
     let out = Vec.new<sebbuild.poe_types.StatDelta>()
     let granted_keystones = Vec.new<str>()
@@ -1387,7 +1400,7 @@ priv fn collect_jewel_eval(
             poe_jewels.view_of(),
             alloc_mask,
             world.jewel_geom,
-            timeless_inputs(world, poe_jewels.view_of()),
+            timeless_inputs(world, poe_jewels.view_of(), seeded_notables),
             aff_items.view_of(),
             aff_map,
             node_stats,
@@ -1454,6 +1467,30 @@ priv fn collect_jewel_eval(
         flesh_crucible_less_dmg_mult: fc_less_dmg_mult,
         prism_skill_bonuses: prism_bonuses,
     }
+}
+
+// PoB2 v0.26.0 Classes/PassiveSpec.lua:1805-1892 leaves the
+// notable lookup disabled. Keep the actual game seed for combat, but
+// independently check the exported tree with the original notables.
+// Keystone conversion, abyssal small nodes and corrupted implicits remain.
+pub fn pinned_pob_elemental_res(
+    world: WorldContext, state: sebbuild.poe_types.BuildState, stage: sebbuild.poe_types.StageSpec,
+) -> [f64; 3] {
+    let st = hydrate_state_for_eval(world, state)
+    let (camp, _) = collect_campaign_deltas(st, stage)
+    let minimum: [f64; 3] = [75.0, 75.0, 75.0]
+    for ws in [1u8, 2u8] {
+        let jewels = collect_jewel_eval_mode(world, st, ws, false)
+        let projected = suppress_and_inject_keystones_for_ws(world, st, ws,
+            jewels.suppressed_node_ids.view_of(), jewels.conquered_keystone_ids.view_of(), jewels.granted_keystones.view_of())
+        let (_, tree, _) = aggregate_class_tree_stats(world, st.class_name, projected, ws)
+        let prims = collect_unique_primitives(world, st, ws, if ws == 1u8 { 2u8 } else { 1u8 }, 0u64)
+        let stats = sebbuild.poe_sim_stats.resolve_ws_stats_with_timeless(
+            projected, ws, tree.view_of(), jewels.deltas.view_of(), camp.view_of(), prims.pre_deltas.view_of(),
+            true, jewels.timeless_keystone_mask)
+        for i in 0u64..3u64 { minimum[i] = std.f64.min(minimum[i], stats.res[i + 1u64]) }
+    }
+    minimum
 }
 
 pub fn collect_jewel_deltas(
@@ -11628,7 +11665,7 @@ priv fn validate_with_jewel_bundles(
                 empty_disc,
                 0u64,
                 world.jewel_geom,
-                timeless_inputs(world, poe_jwls.view_of()),
+                timeless_inputs(world, poe_jwls.view_of(), true),
                 if for j in poe_jwls.view_of() { if j is .PaleSovereignsDemand(_) { break true } } else { false } {
                     .Some(world.pale_sovereign_affinities.clone())
                 } else { .None },

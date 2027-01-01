@@ -117,3 +117,38 @@ test "gear frontier prices exact armour and shield effects and respects socket r
         assert found
     }
 }
+
+test "gear frontier checks the pinned reader without removing Firedancer from game stats" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        st.class_name = spec.class_name.clone()
+        st.char_lv = stage.char_lv
+        st.shared_nodes = [41263i32, 34543i32]
+        st.campaign_choices.tattoo_ngamahu = .Res
+        // Isolate the one point shortfall before the seeded notable.
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Resistance fixture", rarity: .Rare, base_name: "Gold Ring",
+            global_stats: [
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 119.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 130.0 },
+                sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIGHT_RES, val: 130.0 },
+            ],
+        }]
+        assert pinned_res_gap(world, stage, st) is .None
+        st.jewels = [sebbuild.poe_types.JewelRecord {
+            kind: .HeroicTragedy, name: "Heroic Tragedy", base_name: "Timeless Jewel",
+            socket_nid: 41263i32, seed: 5847i32, leader: "Vorana",
+        }]
+        let projected = sebbuild.poe_sim.pinned_pob_elemental_res(world, st, stage)
+        assert projected[0u64] == 74.0
+        assert pinned_res_gap(world, stage, st) == .Some(0u64)
+        // The independent compatibility probe must not change subsequent
+        // game evaluations (timeless_passives_1.0.json:138-143).
+        for ws in resolve_active_ws_stats_for_state(world, spec, stage, st) {
+            assert ws.stats.get(sebbuild.poe_sim_stats.EX_RAW_FIRE_RES) == 84.0
+        }
+    }
+}

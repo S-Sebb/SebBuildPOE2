@@ -41,3 +41,41 @@ priv fn priced_socket_alternatives(
         }
     }
 }
+
+// Native seed bonuses can satisfy a resistance cap the pinned reader
+// cannot see (e.g. Firedancer, timeless_passives_1.0.json:138-143).
+priv fn pinned_res_gap(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> Option<u64> {
+    if !stage.require_ele_res_cap { return .None }
+    let timeless = for j in st.jewels.view_of() {
+        if j.kind == .HeroicTragedy || j.kind == .UndyingHate { break true }
+    } else { false }
+    if !timeless { return .None }
+    let res = sebbuild.poe_sim.pinned_pob_elemental_res(world, st, stage)
+    for i in 0u64..3u64 { if res[i] < 75.0 - 1e-6 { return .Some(i) } }
+    .None
+}
+
+priv fn append_pinned_res_repairs(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, gap: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
+) {
+    let keys = [sebbuild.poe_opt_gear_assembly.RUNE_GD, sebbuild.poe_opt_gear_assembly.RUNE_GC, sebbuild.poe_opt_gear_assembly.RUNE_GS]
+    let key = keys[gap]
+    let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, key)
+    if price.source != .Live || price.div <= 0.0 { return }
+    for it in st.items.view_of() {
+        if !sebbuild.poe_gear_synth.item_is_modifiable(it) { continue }
+        let seen = Vec.new<str>()
+        for i in 0u64..it.augments.len() {
+            if seen.contains(it.augments[i]) { continue }
+            seen.push(it.augments[i].clone())
+            let .Some(fin) = gear_rune_variant(world.items, stage, st, it, key, i) else { continue }
+            let trial = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, fin)
+            if !stage_budget_ok(world.economy, trial, stage) || !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) { continue }
+            if pinned_res_gap(world, stage, trial) is .None { out.push(trial) }
+        }
+    }
+}
