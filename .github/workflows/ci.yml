@@ -57,73 +57,78 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" --version
           "$RUNNER_TEMP/sebbuild-cli" version --json
 
-          # Saved MAA S2 predates the amulet ilvl correction. S9 and S10 still use Worldcutter.
+          # Frozen snapshots predate current pricing, skill restrictions and pack sustain.
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
-            and ([.builds[].stages[] | select(
+            and ([.builds[] | .build_id as $bid | .stages[] | select(
               ((.boss_dps | pos_finite) | not)
-              or ((.clear_dps | pos_finite) | not)
+              or (if $bid == "maa_sword" and .stage_num == 10 then .clear_dps != 0 else ((.clear_dps | pos_finite) | not) end)
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
-            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1", "maa_sword:S10", "maa_sword:S2", "maa_sword:S9"]
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 1) | (.legality_errors | sort)] == [[
-              "Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)",
-              "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"
-            ]])
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 2) | .legality_errors] == [["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]])
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num >= 9) |
-              .legality_errors == ["Primary boss skill Worldcutter is not allowed in stage \(.stage_num)"] and .objective == 0] == [true, true])
+            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) |
+                  [$bid, .stage_num, .legality_errors]] | sort) == ([
+              ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
+              ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div"]],
+              ["chayula_dagger", 9, ["total build cost 61.8156 Div exceeds late budget cap 25.0 Div"]],
+              ["chayula_dagger", 10, ["Pack sustain failed on standard Lv68 (break_on_use): 174 kills, 1.9464697496954988 primary hits/s, 0 Engage uses, 0 OOM, 48.08144476182024% minimum mana, life=true, ES/ward=true"]],
+              ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
+              ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
+              ["maa_sword", 8, ["total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
+              ["maa_sword", 9, ["total build cost 72.1497 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
+              ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 5 OOM events", "Primary boss skill Worldcutter is not allowed in stage 10"]]
+            ] | sort)
+            and ([.builds[] | .build_id as $bid | .stages[] |
+                  select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
+                  .objective] == [0,0,0])
           ' > /dev/null
-          echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with positive finite Boss/Clear DPS and WS1/WS2 EHP (exact frozen legality set)"
+          echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
-          # Audit committed build packs (exact frozen-snapshot expectations so regressions cannot hide)
-          CH_RC=0
-          CH_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --json \
-            --out-dir builds/chayula_dagger_en \
-            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_RC=$?
-          test "$CH_RC" -eq 0
-          echo "$CH_AUDIT_JSON" | jq -e '
-            (.stages_audited == 10)
-            and (.severity_counts.CRITICAL == 0)
-            and (.severity_counts.HIGH == 0)
-            and (.pillar_counts["3"] == 0)
-            and (.pillar_counts["4"] == 0)
-            and (.pillar_counts["2"] == 0)
-          ' > /dev/null
-          CH_910_RC=0
-          CH_910_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --stages 9,10 --json \
-            --out-dir builds/chayula_dagger_en \
-            --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || CH_910_RC=$?
-          test "$CH_910_RC" -eq 0
-          echo "$CH_910_JSON" | jq -e '
-            (.stages_audited == 2)
-            and (.severity_counts.CRITICAL == 0)
-            and (.severity_counts.HIGH == 0)
-            and (.pillar_counts["3"] == 0)
-            and (.pillar_counts["4"] == 0)
-            and (.pillar_counts["2"] == 0)
-          ' > /dev/null
-          MAA_RC=0
-          MAA_AUDIT_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified maa_sword --audit-only --json \
-            --out-dir builds/maa_sword_zh_tw \
-            --results-json builds/maa_sword_zh_tw/maa_sword_unified_results.json)" || MAA_RC=$?
-          test "$MAA_RC" -eq 1
-          echo "$MAA_AUDIT_JSON" | jq -e '
-            (.stages_audited == 10)
-            and (.severity_counts.CRITICAL == 2)
-            and ([.findings[] | select(.severity == "CRITICAL") | [.pillar, .stage, .code]] | sort) ==
-                [[1, "Chase", "DISALLOWED_BOSS_SKILL"], [1, "Late", "DISALLOWED_BOSS_SKILL"]]
-            and (.pillar_counts["2"] == 0)
-            and (.pillar_counts["4"] == 0)
-            and (.severity_counts.HIGH == 2)
-            and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Late:LOW_CHAOS_RES", "Late:LOW_CHAOS_RES"])
-          ' > /dev/null
-          echo "OK: committed builds audit-only passed exact frozen-fixture assertions (only historical MAA boss violations critical, 0 P4)"
+          # Match live rejection messages against the exact sim assertions above.
+          # Separately check snapshot integrity and all three stale DPS axes.
+          check_frozen_audit() {
+            jq -e --arg build "$1" --argjson first "$2" --argjson sim "$SIM_JSON" '
+              ($build == "maa_sword") as $maa |
+              [$sim.builds[] | select(.build_id == $build) | .stages[] | select(.stage_num >= $first)] as $stages |
+              ([$stages[] | select(.legal != true) |
+                [.stage_name, "Current replay rejects this loadout: " + (.legality_errors | join("; "))]] | sort) as $illegal |
+              (if $maa then [["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"],
+                             ["Late","DISALLOWED_BOSS_SKILL"], ["Chase","DISALLOWED_BOSS_SKILL"]]
+               elif $first == 9 then [["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
+               else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
+                     ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
+              (.stages_audited == ($stages | length))
+              and (.severity_counts.CRITICAL == (($illegal + $saved) | length))
+              and (.severity_counts.HIGH == (3 * ($stages | length) + (if $maa then 2 else 0 end)))
+              and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
+              and ($maa or .pillar_counts["3"] == 0)
+              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
+                    [.stage,.message]] | sort) == $illegal
+              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code != "CURRENT_SIM_ILLEGAL") |
+                    [.stage,.code]] | sort) == ($saved | sort)
+              and ([.findings[] | select(.severity == "HIGH" and .code == "STALE_SIM_DPS" and .pillar == 1) |
+                    [.stage, (.message | split(" ")[0])]] | sort) ==
+                  ([$stages[] | .stage_name as $stage | ("Boss","Clear","Expedition") | [$stage, .]] | sort)
+              and ([.findings[] | select(.severity == "HIGH" and .code != "STALE_SIM_DPS") | [.stage,.code]] ==
+                   (if $maa then [["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
+            ' > /dev/null
+          }
+
+          for spec in "chayula_dagger:builds/chayula_dagger_en:1" "chayula_dagger:builds/chayula_dagger_en:9" "maa_sword:builds/maa_sword_zh_tw:1"; do
+            IFS=':' read -r TARGET BUILD_DIR FIRST <<< "$spec"
+            args=()
+            if [ "$FIRST" = 9 ]; then args=(--stages 9,10); fi
+            RC=0
+            AUD_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --audit-only --json "${args[@]}" \
+              --out-dir "$BUILD_DIR" --results-json "$BUILD_DIR/${TARGET}_unified_results.json")" || RC=$?
+            test "$RC" -eq 1
+            check_frozen_audit "$TARGET" "$FIRST" <<< "$AUD_JSON"
+          done
+          echo "OK: exact frozen replay and snapshot findings"
 
           # Isolated offline export smoke test outside builds/
           TMP_EXPORT_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sebbuild-export-smoke.XXXXXX")"
@@ -140,7 +145,7 @@ jobs:
             "$RUNNER_TEMP/sebbuild-cli" unified "$TARGET" --export-only --no-upload --skip-pob-ehp \
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON" || EXP_RC=$?
-            if [ "$TARGET" = "chayula_dagger" ]; then expected_rc=0; else expected_rc=1; fi
+            expected_rc=1
             test "$EXP_RC" -eq "$expected_rc"
 
             test -s "${TMP_OUT}/manifest.json"
@@ -173,27 +178,7 @@ jobs:
               --out-dir "$TMP_OUT" \
               --results-json "$RES_JSON")" || OFF_RC=$?
             test "$OFF_RC" -eq "$expected_rc"
-            if [ "$TARGET" = "chayula_dagger" ]; then
-              echo "$OFF_JSON" | jq -e '
-                (.stages_audited == 10)
-                and (.severity_counts.CRITICAL == 0)
-                and (.severity_counts.HIGH == 0)
-                and (.pillar_counts["3"] == 0)
-                and (.pillar_counts["4"] == 0)
-                and (.pillar_counts["2"] == 0)
-              ' > /dev/null
-            else
-              echo "$OFF_JSON" | jq -e '
-                (.stages_audited == 10)
-                and (.severity_counts.CRITICAL == 2)
-                and ([.findings[] | select(.severity == "CRITICAL") | [.pillar, .stage, .code]] | sort) ==
-                    [[1, "Chase", "DISALLOWED_BOSS_SKILL"], [1, "Late", "DISALLOWED_BOSS_SKILL"]]
-                and (.pillar_counts["2"] == 0)
-                and (.pillar_counts["4"] == 0)
-                and (.severity_counts.HIGH == 2)
-                and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Late:LOW_CHAOS_RES", "Late:LOW_CHAOS_RES"])
-              ' > /dev/null
-            fi
+            check_frozen_audit "$TARGET" 1 <<< "$OFF_JSON"
             echo "OK: isolated offline export + audit passed for ${TARGET}"
           done
 
@@ -203,20 +188,13 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --export-only --stages 9,10 --no-upload --skip-pob-ehp \
             --out-dir "$TMP_PARTIAL" \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json || PART_EXP_RC=$?
-          test "$PART_EXP_RC" -eq 0
+          test "$PART_EXP_RC" -eq 1
           test -s "${TMP_PARTIAL}/manifest.json"
           jq -e '.stage_count == 2 and .partial == true' "${TMP_PARTIAL}/manifest.json" > /dev/null
           PART_AUD_RC=0
           PART_AUD_JSON="$("$RUNNER_TEMP/sebbuild-cli" unified chayula_dagger --audit-only --no-upload --skip-pob-ehp --json \
             --out-dir "$TMP_PARTIAL" \
             --results-json builds/chayula_dagger_en/chayula_dagger_unified_results.json)" || PART_AUD_RC=$?
-          test "$PART_AUD_RC" -eq 0
-          echo "$PART_AUD_JSON" | jq -e '
-            (.stages_audited == 2)
-            and (.severity_counts.CRITICAL == 0)
-            and (.severity_counts.HIGH == 0)
-            and (.pillar_counts["3"] == 0)
-            and (.pillar_counts["4"] == 0)
-            and (.pillar_counts["2"] == 0)
-          ' > /dev/null
+          test "$PART_AUD_RC" -eq 1
+          check_frozen_audit chayula_dagger 9 <<< "$PART_AUD_JSON"
           echo "OK: isolated partial offline export + standalone audit-only (stages_audited=2) passed for chayula_dagger"
