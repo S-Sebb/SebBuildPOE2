@@ -1499,6 +1499,11 @@ pub fn collect_unique_primitives(
         if it.rarity != .Unique {
             continue
         }
+        // Keywords.txt:2834-2843 and uniques_1.0.json:28562-29065.
+        // All current unique charm primitives describe use or effect windows.
+        // This static pass has no charged trigger. Keep the equipped item for
+        // slot accounting, without applying a generic clear uptime to its proc.
+        if it.slot == .Charm1 || it.slot == .Charm2 || it.slot == .Charm3 { continue }
         // Necromantic Talisman (39935): bonuses from equipped Amulet apply to Minions instead of the player.
         if necromantic_talisman && it.slot == .Amulet {
             continue

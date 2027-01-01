@@ -7780,3 +7780,46 @@ test "Herald of Plague 1.0.1 spread limits and normal versus alternate quality" 
     assert normal.more_area_pct == 0.0
     assert alt.hinder_chance_pct == 29.0 && alt.more_area_pct == 30.0
 }
+
+test "equipped unique charms have no trigger or duration without a charged use" {
+    provide { std.sys.SystemFs } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        let count = 0i32
+        for e in world.uniques.entries.view_of() {
+            if e.item_class != "Charms" { continue }
+            count = count + 1i32
+            st.items = [sebbuild.poe_types.LiteralItem {
+                slot: .Charm1, rarity: .Unique, name: e.name_en.clone(), base_name: e.base_name.clone(),
+                implicit_lines_override: e.implicit_lines.clone(), unique_lines: e.explicit_lines.clone(), quality: 0i32,
+            }]
+            let hydrated = hydrate_state_for_eval(world, st)
+            assert hydrated.items[0].global_stats.is_empty()
+            for context in [sebbuild.poe_uniques.COMBAT_CTX_CLEAR, sebbuild.poe_uniques.COMBAT_CTX_BOSS] {
+                let bundle = collect_unique_primitives(world, st, 1u8, context, 0u64)
+                assert bundle.pre_deltas.is_empty()
+                assert !bundle.def_mods.onslaught_charm && bundle.def_mods.armour_mult == 1.0
+                assert bundle.hit_mods.azmeri_spirit_uptime == 0.0
+            }
+        }
+        assert count == 12i32
+    }
+}
+
+test "untriggered charm leaves other equipped conditional overrides intact" {
+    provide { std.sys.SystemFs } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(90i32)
+        // uniques_1.0.json:16460-16480, rarity on critical kills.
+        st.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Unique, name: "Gifts from Above", base_name: "Prismatic Ring" },
+            sebbuild.poe_types.LiteralItem { slot: .Charm1, rarity: .Unique, name: "The Fall of the Axe", base_name: "Silver Charm" },
+        ]
+        let bundle = collect_unique_primitives(world, st, 1u8, sebbuild.poe_uniques.COMBAT_CTX_CLEAR, 0u64)
+        assert !bundle.def_mods.onslaught_charm
+        let applied = for ef in bundle.hit_mods.cond_effects.view_of() {
+            if ef.key == "item_rarity_pct" && ef.value > 0.0 { break true }
+        } else { false }
+        assert applied
+    }
+}
