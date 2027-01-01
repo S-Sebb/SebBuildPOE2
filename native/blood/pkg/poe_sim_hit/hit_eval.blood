@@ -262,7 +262,9 @@ pub fn evaluate_template_hit(
     } else {
         0.0
     }
+    let surrounded = dyn_state.surrounded || tpl.surrounded_by_target
     let inc_spd: f64 = tpl.base_inc_spd
+        + (if surrounded && tpl.is_attack { tpl.inc_as_surrounded_pct / 100.0 } else { 0.0 })
         + 0.05 * med_stacks
         // Tenfold Attacks (25971) checks incoming hits only.
         + (if tpl.is_attack && dyn_state.was_hit_recently { tpl.atk_speed_if_hit_recently_pct / 100.0 } else { 0.0 })
@@ -433,8 +435,11 @@ pub fn evaluate_template_hit(
             global_more = global_more * (1.0 + std.f64.min(tpl.dauntless_cap, tpl.dauntless_per_step * (dyn_state.stationary_s / 0.25)))
         }
     }
-    if tpl.burgeon_per_s > 0.0 && dyn_state.channel_s > 0.0 {
-        global_more = global_more * (1.0 + std.f64.min(tpl.burgeon_cap, tpl.burgeon_per_s * dyn_state.channel_s))
+    // Worldcutter.txt:46-58 releases once per use. Use the speed-adjusted
+    // attack time as the channel estimate, excluding cooldown and idle time.
+    let channel_s = if tpl.resets_channel_each_cast { atk_time } else { dyn_state.channel_s }
+    if tpl.burgeon_per_s > 0.0 && channel_s > 0.0 {
+        global_more = global_more * (1.0 + std.f64.min(tpl.burgeon_cap, tpl.burgeon_per_s * channel_s))
     }
     if tpl.momentum_more > 1.0 && eff_moving {
         global_more = global_more * tpl.momentum_more
@@ -470,6 +475,8 @@ pub fn evaluate_template_hit(
     // Unexpected Finesse (31189) shares the increased Accuracy bucket with War Banner.
     let extra_acc_pct = (if dyn_state.war_banner_active { 50.0 } else { 0.0 })
         + (if eff_moving { tpl.acc_while_moving_pct } else { 0.0 })
+        // Frantic Fighter (59208) pairs its damage bonus with reduced Accuracy.
+        + (if surrounded { tpl.acc_while_surrounded_pct } else { 0.0 })
     let acc_eff: f64 = if extra_acc_pct != 0.0 && tpl.is_attack {
         if tpl.base_acc_rating > 0.0 {
             tpl.base_acc_rating * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + extra_acc_pct) / 100.0)
@@ -594,7 +601,7 @@ pub fn evaluate_template_hit(
         + (if is_empowered { tpl.inc_empowered_sum } else { 0.0 })
         + (if eff_moving { tpl.inc_atk_moving } else { 0.0 })
         + (if dyn_state.enemy_maimed { tpl.inc_dmg_maimed } else { 0.0 })
-        + (if dyn_state.surrounded { tpl.inc_atk_surrounded_sum } else { 0.0 })
+        + (if surrounded && tpl.is_attack { tpl.inc_atk_surrounded_sum } else { 0.0 })
         + killer_instinct_inc
         + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
         + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
@@ -675,7 +682,7 @@ pub fn evaluate_template_hit(
     let pdr_delta: f64 = (if tpl.has_styrns_ferocity && tpl.is_attack && tpl.has_shield { -0.15 } else { 0.0 })
         + tpl.enemy_pdr_delta_pct / 100.0
     let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time)
-    let defy_lk_w: f64 = if tpl.lucky_hits_while_surrounded && dyn_state.surrounded {
+    let defy_lk_w: f64 = if tpl.lucky_hits_while_surrounded && surrounded {
         if dyn_state.use_clear_defy_lucky_prob { 0.40 } else { 1.0 }
     } else {
         0.0

@@ -1810,3 +1810,16 @@ test "R27 mixed weapon bases retain fractional damage through local scaling" {
     assert db.bases[(db.find_base("Charred Shortsword") ?? 65535u16).to_u64()].fire_min == 6.6
     assert db.bases[(db.find_base("Crackling Quarterstaff") ?? 65535u16).to_u64()].light_max == 35.0
 }
+
+test "w31 Constricting Command retains rolled Surrounded threshold and signed damage after finalization" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    let helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Constricting Command", base_name: "Viper Cap",
+        ilvl: 82i32, unique_lines: ["Require 4 fewer enemies to be Surrounded", "24% increased Attack Damage while Surrounded"],
+    }
+    let fin = finalize_item(db, mut helm, 0i32, false)?
+    assert find_stat_val(fin.global_stats.view_of(), sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) == 4.0
+    assert find_stat_val(fin.global_stats.view_of(), sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED) == 24.0
+    let reduced = parse_mod_line("15% reduced Attack Damage while Surrounded", false, true)
+    assert reduced.len() == 1u64 && reduced[0u64].val == -15.0
+}

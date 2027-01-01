@@ -190,6 +190,7 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED, sebbuild.poe_tree_data.TREE_STAT_ACC_WHILE_SURROUNDED)
     // Conditional passives share their canonical IDs with the raw tree.
     for i in 886u64..897u64 {
         push_ex_delta(mut deltas, raw_block, i.to_u16(), i.to_u16())
@@ -5189,7 +5190,7 @@ priv fn eval_step_with_ctx(
     dyn_st.is_moving = ctx.moves_while_using
     dyn_st.is_leeching = st.is_leeching_active
     dyn_st.surrounded = ctx.assume_surrounded
-    dyn_st.channel_s = if ctx.is_channelled { std.f64.min(4.0, t) } else { 0.0 }
+    dyn_st.channel_s = if ctx.is_channelled { st.continuous_channel_s } else { 0.0 }
     dyn_st.rage = st.rage
     // Oro's Sacrifice (`Oros_Sacrifice.txt`): 12% extra Fire per Sacrificial Flame,
     // applied inside `hit_eval` BEFORE Pure Brutality prohibition and Fire res mitigation.
@@ -6453,7 +6454,6 @@ priv fn run_template_timeline_impl(
     base_dyn.stationary_s = 0.0
     base_dyn.is_moving = moves_while_using
     base_dyn.surrounded = assume_surrounded
-    base_dyn.channel_s = if tpl_eff.burgeon_per_s > 0.0 { 4.0 } else { 0.0 }
     base_dyn.enemy_frozen = false
     base_dyn.use_explicit_life_state = true
     if ci_base {
@@ -6522,6 +6522,7 @@ priv fn run_template_timeline_impl(
     // Round 8 #1: `SMFLAG_CANNOT_ELE_AILMENTS` clears Chill/Freeze/Shock/Ignite AND disables Electrocute.
     let no_ele_ail: bool = sup_meta.cannot_ele_ailments
     let hit_flags: u32 = sebbuild.poe_sim_timeline.HIT_FLAG_IS_PRIMARY
+        | (if is_channelled && !tpl.resets_channel_each_cast { sebbuild.poe_sim_timeline.HIT_FLAG_CHANNEL_KEEP } else { 0u32 })
         | (if is_herald_primary { sebbuild.poe_sim_timeline.HIT_FLAG_HERALD } else { 0u32 })
         | (if is_viper_strike { sebbuild.poe_sim_timeline.HIT_FLAG_IS_VIPER_STRIKE } else { 0u32 })
         | (if no_ele_ail { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_ELE_AIL })

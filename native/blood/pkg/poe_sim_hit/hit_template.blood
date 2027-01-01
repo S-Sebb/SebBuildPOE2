@@ -512,6 +512,10 @@ pub struct SkillHitTemplate {
     pub base_crit_dmg_bonus: f64,
     pub base_cdb_mult: f64,
     pub accuracy: f64,
+    pub acc_while_surrounded_pct: f64 = 0.0,
+    pub surrounded_by_target: bool = false,
+    pub inc_as_surrounded_pct: f64 = 0.0,
+    pub resets_channel_each_cast: bool = false,
     pub acc_while_moving_pct: f64 = 0.0,
     pub atk_speed_if_hit_recently_pct: f64 = 0.0,
     pub base_acc_rating: f64 = 0.0,
@@ -2368,6 +2372,13 @@ pub fn build_skill_hit_template_with_opts(
         base_crit_dmg_bonus,
         base_cdb_mult: sup_more_crit_dmg,
         accuracy: ws_stats.accuracy,
+        // Keywords.txt:2608-2609. Count the current target only when it is
+        // in range. Unspecified ranged skills do not imply a nearby enemy.
+        surrounded_by_target: (skill.is_melee || eq.distance_m >= 0.0 || opts.melee_engagement_dist_m >= 0.0)
+            && cc_dist_m <= 3.0 && sb.get(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) >= 4.0,
+        acc_while_surrounded_pct: sb.get(sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED),
+        inc_as_surrounded_pct: sb.get(sebbuild.poe_types.STAT_INC_AS_WHILE_SURROUNDED),
+        resets_channel_each_cast: skill.is_channelled && sebbuild.poe_types.norm_key(skill.name) == "worldcutter",
         acc_while_moving_pct: sb.get(sebbuild.poe_types.STAT_ACC_WHILE_MOVING),
         atk_speed_if_hit_recently_pct: sb.get(sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY),
         base_acc_rating,

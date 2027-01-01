@@ -3762,6 +3762,7 @@ test "W30B-04 STAT_LIGHTNING_SKILL_SPEED_INC (General Electric 27875) applies on
 test "w31 combat Unexpected Finesse stacks with Banner; Tenfold requires incoming hit" {
     let sb = sebbuild.poe_types.StatBlock.new()
     sb.add(sebbuild.poe_types.STAT_ACC_WHILE_MOVING, 30.0)
+    sb.add(sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED, -30.0)
     sb.add(sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY, 6.0)
     let ws = make_test_ws([100.0; 5], [100.0; 5], 1.0, 0.0, 500.0, 0u64, sb)
     let enemy = EnemyDefenseProfile.zero()
@@ -3781,6 +3782,8 @@ test "w31 combat Unexpected Finesse stacks with Banner; Tenfold requires incomin
     let boosted = evaluate_template_hit(tpl, dyn)
     assert boosted.hit_chance == player_hit_chance(900.0, 2000.0)
     assert approx_eq(boosted.attack_time_s, 1.0 / 1.31, 1e-9)
+    dyn.surrounded = true
+    assert evaluate_template_hit(tpl, dyn).hit_chance == player_hit_chance(750.0, 2000.0)
 }
 
 test "w31 combat Invocation spell crit bonus and Shock and Awe buff level" {
@@ -3811,4 +3814,46 @@ test "Attack-only affixes scale with attack damage and do not add spell damage" 
     assert atk.b_max[DT_COLD] == 30.0
     assert spell.b_min[DT_PHYS] == 100.0 && spell.b_max[DT_PHYS] == 200.0
     assert spell.b_max[DT_COLD] == 0.0
+}
+
+test "w31 Thrill of Battle and Constricting Command check nearby target and attack type" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_INC_AS_WHILE_SURROUNDED, 20.0)
+    sb.add(sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED, 24.0)
+    sb.add(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, 4.0)
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 500.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("Strike")
+    eq.distance_m = 3.0
+    let dyn = HitDynState.default()
+    let near = evaluate_template_hit(build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero()), dyn)
+    assert approx_eq(near.total_post_mit, 124.0, 1e-9)
+    assert approx_eq(near.attack_time_s, 1.0 / 1.20, 1e-9)
+    eq.distance_m = 3.1
+    let far = evaluate_template_hit(build_skill_hit_template(ws, sk, eq, [], EnemyDefenseProfile.zero()), dyn)
+    assert approx_eq(far.total_post_mit, 100.0, 1e-9)
+    assert approx_eq(far.attack_time_s, 1.0, 1e-9)
+    let spell = make_spell_skill(100.0, 100.0, 0.0, 1.0, 0.0)
+    dyn.surrounded = true
+    let cast = evaluate_template_hit(build_skill_hit_template(ws, spell, eq, [], EnemyDefenseProfile.zero()), dyn)
+    assert approx_eq(cast.total_post_mit, 100.0, 1e-9)
+    assert approx_eq(cast.attack_time_s, 1.0, 1e-9)
+}
+
+test "w31 Worldcutter Burgeon tracks each release duration including attack speed" {
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 500.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.name = "Worldcutter"
+    sk.is_channelled = true
+    sk.attack_time_override_s = 1.5
+    let opts = TemplateBuildOptions.default()
+    opts.burgeon_per_s = 0.20
+    opts.burgeon_cap = 0.40
+    let tpl = build_skill_hit_template_with_opts(ws, sk, make_eq("Worldcutter"), [], EnemyDefenseProfile.zero(), opts)
+    let dyn = HitDynState.default()
+    assert approx_eq(evaluate_template_hit(tpl, dyn).total_post_mit, 130.0, 1e-9)
+    dyn.channel_s = 48.0
+    dyn.frenzy_charges = 1i32
+    dyn.charge_reg_speed_inc = 0.20
+    assert approx_eq(evaluate_template_hit(tpl, dyn).total_post_mit, 125.0, 1e-9)
 }

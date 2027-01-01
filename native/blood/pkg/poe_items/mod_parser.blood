@@ -854,6 +854,19 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
+    // Constricting_Command.txt:65-70,112-123. The cultivated damage roll
+    // can cross zero, so preserve both displayed modifier directions.
+    if std.text.starts_with(s, "require ") && std.text.ends_with(s, " fewer enemies to be surrounded") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, v0))
+        return ops
+    }
+    if std.text.ends_with(s, "% increased attack damage while surrounded")
+        || std.text.ends_with(s, "% reduced attack damage while surrounded") {
+        let value = if std.text.contains(s, "% reduced") { -v0 } else { v0 }
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED, value))
+        return ops
+    }
+
     // Farrul's Rune of the Hunt, augments_1.0.json:5462-5478.
     if std.text.ends_with(s, "% increased attack damage against rare or unique enemies") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE, v0))

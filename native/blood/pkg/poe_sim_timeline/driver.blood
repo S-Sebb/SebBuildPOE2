@@ -384,11 +384,11 @@ priv fn advance_idle_step(
     let is_boss: bool = cfg.scenario.is_boss()
     let fl: u32 = hit.flags
     let no_dot: bool = has_u32(fl, HIT_FLAG_NO_DOT)
+    st.continuous_channel_s = 0.0
     if is_moving {
         let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
         st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * idle_dt
         st.stationary_s = 0.0
-        st.continuous_channel_s = 0.0
         st.stoicism_s = 0.0
         st.stoicism_t = 0.0
     } else {
@@ -2127,6 +2127,10 @@ pub fn simulate_timeline_with_ctx<C>(
             advance_darkness_and_shades(mut st, cfg, dt)
         }
 
+        // Only uninterrupted channel ticks contribute to the next Burgeon hit.
+        st.continuous_channel_s = if has_u32(fl, HIT_FLAG_CHANNEL_KEEP) && cd_gated_dt <= raw_step_dt + 1e-9 {
+            st.continuous_channel_s + dt
+        } else { 0.0 }
         st.t = t_next
         st.steps_run = st.steps_run + 1i32
     }
