@@ -1916,3 +1916,16 @@ test "supports that read the state of the fight are offered with their card's nu
     }
     }
 }
+
+test "no Curse is free to cast" {
+    provide { std.sys.SystemFs } {
+        let db = load_gem_db(find_poe2db_dir())?
+        for name in ["Enfeeble", "Temporal Chains", "Despair", "Vulnerability", "Elemental Weakness"] {
+            let sk = db.skills[(get_skill_by_name(db, name) ?? 65535u16).to_u64()]
+            for row in sk.levels {
+                assert row.mana_cost > 0.0
+                if row.gem_lv == 20i32 { assert approx_eq(row.mana_cost, 178.0, 1e-9) }
+            }
+        }
+    }
+}

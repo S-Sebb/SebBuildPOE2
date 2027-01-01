@@ -2394,7 +2394,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
         has_worldcutter: false, has_sand_enhanced: false, has_berserk: false,
         berserk_rage_eff_mult: 1.0, has_jagged_edge: false, jagged_edge_gem_lv: 20i32,
         has_impale_source: false, has_charge_reg: false, base_rage_eff_mult: 1.0,
-        ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0, fmark_freeze_buildup_more: 0.0,
+        ele_mask: 0u8, fmark_cold_gain: 0.0, fmark_freeze_buildup_more: 0.0,
         amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0, is_herald_primary: false,
         itb_purple_per_stack: 0.0, is_channelled: false, moves_while_using: false,
         assume_surrounded: false, ab_flat_per_ail_hit: 0.0, ab_frz_pct: 0.0,
@@ -2902,7 +2902,7 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
         has_shadow_assault: false, sa_shade_rat: 0.0, sa_shade_limit: 0i32, sa_double_final: false,
         has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
         has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
-        base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+        base_rage_eff_mult: 1.0, ele_mask: 0u8, fmark_cold_gain: 0.0,
         fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
         is_herald_primary: false, itb_purple_per_stack: 0.0, is_channelled: false,
         moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
@@ -3316,7 +3316,7 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
         has_shadow_assault: false, sa_shade_rat: 0.0, sa_shade_limit: 0i32, sa_double_final: false,
         has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
         has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
-        base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+        base_rage_eff_mult: 1.0, ele_mask: 0u8, fmark_cold_gain: 0.0,
         fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
         is_herald_primary: false, itb_purple_per_stack: 0.07, is_channelled: false,
         moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
@@ -3769,7 +3769,7 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
         has_shadow_assault: false, sa_shade_rat: 1.0, sa_shade_limit: 3i32, sa_double_final: false,
         has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
         has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
-        base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+        base_rage_eff_mult: 1.0, ele_mask: 0u8, fmark_cold_gain: 0.0,
         fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
         is_herald_primary: false, itb_purple_per_stack: 0.07, is_channelled: false,
         moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
@@ -4348,7 +4348,7 @@ test "W21B-01: all 12 Round-17 legality, connectivity, leech, Seething Metal, Sl
             has_shadow_assault: false, sa_shade_rat: 1.0, sa_shade_limit: 3i32, sa_double_final: false,
             has_worldcutter: false, has_sand_enhanced: false, has_berserk: false, berserk_rage_eff_mult: 1.0,
             has_jagged_edge: false, jagged_edge_gem_lv: 20i32, has_impale_source: false, has_charge_reg: false,
-            base_rage_eff_mult: 1.0, ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0,
+            base_rage_eff_mult: 1.0, ele_mask: 0u8, fmark_cold_gain: 0.0,
             fmark_freeze_buildup_more: 0.0, amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0,
             is_herald_primary: false, itb_purple_per_stack: 0.07, is_channelled: false,
             moves_while_using: false, assume_surrounded: false, ab_flat_per_ail_hit: 0.0,
@@ -4699,7 +4699,7 @@ test "W22B-01: all 8 Round-18 ascendancy connectivity, leech, Sanguimancy, Lucid
         has_worldcutter: false, has_sand_enhanced: false, has_berserk: false,
         berserk_rage_eff_mult: 1.0, has_jagged_edge: false, jagged_edge_gem_lv: 20i32,
         has_impale_source: false, has_charge_reg: false, base_rage_eff_mult: 1.0,
-        ele_mask: 0u8, has_curse_skill: false, fmark_cold_gain: 0.0, fmark_freeze_buildup_more: 0.0,
+        ele_mask: 0u8, fmark_cold_gain: 0.0, fmark_freeze_buildup_more: 0.0,
         amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0, is_herald_primary: false,
         itb_purple_per_stack: 0.0, is_channelled: false, moves_while_using: false,
         assume_surrounded: false, ab_flat_per_ail_hit: 0.0, ab_frz_pct: 0.0,
@@ -6411,7 +6411,6 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
         has_charge_reg: false,
         base_rage_eff_mult: 1.0,
         ele_mask: 0u8,
-        has_curse_skill: false,
         fmark_cold_gain: 0.0,
         fmark_freeze_buildup_more: 0.0,
         amark_cw_mag_mult: 1.0,
@@ -6662,7 +6661,6 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
         has_charge_reg: false,
         base_rage_eff_mult: 1.0,
         ele_mask: 0u8,
-        has_curse_skill: false,
         fmark_cold_gain: 0.0,
         fmark_freeze_buildup_more: 0.0,
         amark_cw_mag_mult: 1.0,
@@ -7123,7 +7121,6 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
         has_charge_reg: false,
         base_rage_eff_mult: 1.0,
         ele_mask: 0u8,
-        has_curse_skill: false,
         fmark_cold_gain: 0.0,
         fmark_freeze_buildup_more: 0.0,
         amark_cw_mag_mult: 1.0,
@@ -8269,7 +8266,7 @@ test "Enfeeble caps use effective levels on the active set without free curse up
         let pb = std.Map.new<str, i32>()
         ws.stats.set(sebbuild.poe_types.STAT_MELEE_GEM_LV, 5.0)
         let low = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
-        assert low.enfeeble_level == 10i32 && !low.has_curse
+        assert low.enfeeble_level == 10i32
         assert scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb).enfeeble_level == 0i32
         let errors = Vec.new<str>()
         check_enfeeble_target(low.enfeeble_level, 52i32, 2u8, mut errors)

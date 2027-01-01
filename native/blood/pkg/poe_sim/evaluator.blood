@@ -4486,7 +4486,6 @@ pub struct TimelineRunFlags {
     pub intimidate: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
     pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
-    pub has_curse: bool = false,
     pub enfeeble_level: i32 = 0i32,
     pub despair: Option<sebbuild.poe_sim_timeline.CurseEntry> = .None,
     pub rage_on_hit: f64 = 0.0,
@@ -4600,6 +4599,9 @@ pub struct TimelineRunFlags {
     pub costly_type: i32 = -1i32,
     pub rd_atziri_loss_pct: f64 = 0.0,
     pub rd_own_hit_dmg: f64 = 0.0,
+    pub rd_half_width_m: f64 = 0.0,
+    pub engage_blast: f64 = 0.0,
+    pub engage_blast_m: f64 = 0.0,
     pub rd_own_attack_time_s: f64 = 0.0,
     pub rd_own_mana_cost: f64 = 0.0,
     pub mark_atziri_loss_pct: f64 = 0.0,
@@ -5561,6 +5563,8 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.ailith
             rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.vruun
             rf.rd_gem_lv = eff_lv
+            // "Dash width is 1.2 metres", and quality widens it.
+            rf.rd_half_width_m = 0.6 + 0.05 * base_radius_from_quality(world, sk.name, eff_q, rf.gemling_alt_quality)
             // Rending_Dash.txt:156,164-172,550-556 and GGPK act_str.lua:26719-26724.
             let q = if rf.gemling_alt_quality { eff_q * 0.015 } else { 0.0 }
             rf.rd_cd_s = (rending_dash_cd_s(eff_lv) + sup_added_cooldown_s) / std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr)
@@ -5705,7 +5709,6 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.despair = .Some(c)
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sebbuild.poe_types.norm_key(sk.role) == "curse" {
-            rf.has_curse = true
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         }
     }
@@ -5767,7 +5770,6 @@ priv fn scan_timeline_run_flags(
     rf1.has_echoing_strikes = rf1.has_echoing_strikes || rf2.has_echoing_strikes
     if rf1.intimidate is .None { rf1.intimidate = rf2.intimidate }
     rf1.has_infernal_cry = rf1.has_infernal_cry || rf2.has_infernal_cry
-    rf1.has_curse = rf1.has_curse || rf2.has_curse
     rf1.has_buried_blade_source = rf1.has_buried_blade_source || rf2.has_buried_blade_source
     rf1.has_impale_source = rf1.has_impale_source || rf2.has_impale_source
     rf1.has_oros_sacrifice = rf1.has_oros_sacrifice || rf2.has_oros_sacrifice
@@ -5852,7 +5854,6 @@ pub struct StepCtx {
     pub has_charge_reg: bool,
     pub base_rage_eff_mult: f64,
     pub ele_mask: u8,
-    pub has_curse_skill: bool,
     pub fmark_cold_gain: f64,
     pub fmark_freeze_buildup_more: f64,
     pub amark_cw_mag_mult: f64,
@@ -6008,7 +6009,8 @@ priv fn eval_step_with_ctx(
     // Heavy Frost (4959) checks active frozen status at timestamp `t` (never unconditional).
     dyn_st.enemy_frozen = sebbuild.poe_sim_timeline.is_enemy_frozen(st, t)
     dyn_st.enemy_chaos_res_delta = st.step_chaos_res_delta
-    dyn_st.enemy_cursed = ctx.has_curse_skill || st.step_chaos_res_delta < 0.0
+    // Only a Curse the replay casts or keeps up counts. Wearing the gem does not.
+    dyn_st.enemy_cursed = st.step_chaos_res_delta < 0.0
     // Keywords.txt:425-426. Use the current target, including after a respawn.
     dyn_st.enemy_low_life = target_life_share(ctx, st, t) <= 0.35
     // Killer Instinct (56453) explicit life state:
@@ -6562,6 +6564,8 @@ priv fn build_utility_state(
         u.engage_own_avg_hit = rf.engage_own_avg_hit
         u.engage_own_atk_time_s = rf.engage_own_atk_time_s
         u.engage_own_stun_buildup = rf.engage_own_stun_buildup
+        u.engage_blast = rf.engage_blast
+        u.engage_blast_m = rf.engage_blast_m
         u.engage_hit_dmg = rf.engage_own_avg_hit
         u.engage_atk_time_s = if rf.engage_own_atk_time_s > 0.0 {
             rf.engage_own_atk_time_s
@@ -6596,6 +6600,7 @@ priv fn build_utility_state(
         u.rd_zerphi_req = rf.rd_zerphi_req
         u.rd_meginord = rf.rd_meginord
         u.rd_own_hit_dmg = rf.rd_own_hit_dmg
+        u.rd_half_width_m = rf.rd_half_width_m
         u.rd_own_attack_time_s = rf.rd_own_attack_time_s
         u.rd_own_mana_cost = rf.rd_own_mana_cost
         u.rd_own_life_cost = rf.rd_own_life_cost
@@ -7780,7 +7785,6 @@ priv fn run_template_timeline_impl(
         // R23 MAA 1 #4: Defensive Styles 60964 ("Restraint") applies "30% less effects of Rage".
         base_rage_eff_mult: base_rage_effect(ws_stats, rflags),
         ele_mask: ele_mask,
-        has_curse_skill: rflags.has_curse,
         fmark_cold_gain: rflags.fmark_cold_gain,
         fmark_freeze_buildup_more: rflags.fmark_freeze_buildup_more,
         amark_cw_mag_mult: rflags.amark_cw_mag_mult,
@@ -8761,6 +8765,32 @@ priv fn linked_impale(eq: sebbuild.poe_types.EquippedSkill, ws: sebbuild.poe_typ
     }
 }
 
+// Extra area radius from quality, in tenths of a metre.
+priv fn base_radius_from_quality(world: WorldContext, name: str, quality: f64, alternate: bool) -> f64 {
+    if alternate { return 0.0 }
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { return 0.0 }
+    world.gems.quality_of(id, .BaseRadius, quality)
+}
+
+// Attack Damage of Engage's explosion, gem levels 1 to 40 (PoB2 0.28 act_str.lua,
+// EngagePlayer statSet 2. https://poe2db.tw/us/Engage shows 90-367% for levels 1-20).
+const ENGAGE_BLAST_AD: [f64; 40] = [
+    90.0, 99.0, 110.0, 120.0, 131.0, 141.0, 153.0, 164.0, 174.0, 185.0, 197.0, 210.0, 224.0, 240.0, 256.0, 275.0, 295.0, 317.0, 341.0, 367.0,
+    396.0, 426.0, 459.0, 495.0, 533.0, 574.0, 619.0, 667.0, 718.0, 774.0, 833.0, 898.0, 967.0, 1042.0, 1123.0, 1209.0, 1303.0, 1403.0, 1512.0, 1629.0,
+]
+
+// The explosion against the attack's damage over all its hits. Dual Wielding lowers
+// the attack's hits only, and the explosion uses one weapon.
+priv fn set_engage_blast(mut rf: TimelineRunFlags, world: WorldContext, eq: sebbuild.poe_types.EquippedSkill, level: i32, dual: bool) {
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { return }
+    let spec = world.gems.skills[id.to_u64()]
+    let lv = std.num.clamp(level, 1i32, 40i32)
+    let .Some(row) = sebbuild.poe_gems.get_skill_level_row(spec, lv) else { return }
+    if row.attack_dmg_pct <= 0.0 { return }
+    rf.engage_blast = ENGAGE_BLAST_AD[(lv - 1i32).to_u64()] / row.attack_dmg_pct / (if dual { spec.dw_dmg_mult * spec.dw_hits_per_swing } else { 1.0 })
+    rf.engage_blast_m = 2.0 + 0.1 * base_radius_from_quality(world, eq.name, eq.quality.to_f64(), rf.gemling_alt_quality)
+}
+
 priv fn build_engage_own_metrics(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -8803,7 +8833,8 @@ priv fn build_engage_own_metrics(
         0.1,
         1.0 + (ws_sk.stats.get(sebbuild.poe_types.STAT_STUN_BUILDUP_INC) + eng_close_inc) / 100.0,
     )
-    let eng_q_stun_more: f64 = 1.0 + 0.02 * std.f64.clamp(eng_eq.quality.to_f64(), 0.0, 20.0)
+    // The second quality line belongs to Advanced Thaumaturgy (14429) alone.
+    let eng_q_stun_more: f64 = if opts.gemling_alt_quality { 1.0 + 0.02 * std.f64.clamp(eng_eq.quality.to_f64(), 0.0, 20.0) } else { 1.0 }
     let eng_stun_buildup: f64 = (hb.post_mit[0u64] * 1.5 + hb.post_mit[1u64] + hb.post_mit[2u64] + hb.post_mit[3u64] + hb.post_mit[4u64])
         * eng_melee_m
         * eng_stun_inc_m
@@ -8845,6 +8876,7 @@ priv fn populate_engage_ws3_override(
                 let ws3_cdr = ws3_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0
                 rf.engage_cd_s = rf.engage_cd_base / std.f64.max(0.10, (1.0 + ws3_cdr + rf.engage_cdr_inc) * rf.engage_cdr_more)
                 rf.engage_dual_wield = ws3_stats.is_dual_wield
+                set_engage_blast(mut rf, world, eng_eq, level, ws3_stats.is_dual_wield)
                 rf.engage_hit_chance = chance
                 rf.engage_eff_gem_lv = level
                 rf.engage_impale = stored
@@ -8908,6 +8940,7 @@ priv fn populate_utility_own_hits(
                         world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prism_bonuses,
                     )
                     rf.engage_dual_wield = ws_stats.is_dual_wield
+                    set_engage_blast(mut rf, world, eng_eq, level, ws_stats.is_dual_wield)
                     rf.engage_hit_chance = chance
                     rf.engage_eff_gem_lv = level
                     rf.engage_impale = stored

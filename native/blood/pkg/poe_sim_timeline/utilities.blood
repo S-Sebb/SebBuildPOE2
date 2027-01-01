@@ -1458,6 +1458,11 @@ pub fn step_utility_casts_session(
             }
             st.total_direct_dmg = st.total_direct_dmg + eff_eng_dmg
             deplete_weakness(mut st, eff_eng_dmg)
+            // Hitting a Parried enemy explodes around it. ASSUMPTIONS.md G-MECH-10: the enemy
+            // itself is not counted among those hit.
+            if can_gen_fc && st.util.engage_hit_acc + std.f64.clamp(st.util.engage_hit_chance, 0.0, 1.0) >= 1.0 - 1e-9 {
+                blast_others(mut st, cfg, mut session, t, eff_eng_dmg * st.util.engage_blast, st.util.engage_blast_m)
+            }
             credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_eng_dmg, st.util.engage_dual_wield)
             if !is_boss && eff_eng_dmg > 0.0 {
                 step_herald_effects_session(
@@ -1556,6 +1561,7 @@ pub fn step_utility_casts_session(
         }
         st.total_direct_dmg = st.total_direct_dmg + dealt
         deplete_weakness(mut st, dealt)
+        let more_kills = rend_path(mut st, cfg, mut session, t, eff_rd_dmg)
         let killed = !st.continuous_rare && dealt >= st.mob_hp
         step_herald_effects_session(
             mut st, cfg, mut session, dealt, eff_rd_dmg, 0.0, 0.0, 1i32, 0.0,
@@ -1569,6 +1575,9 @@ pub fn step_utility_casts_session(
             // Rending_Dash.txt:125-136.
             let charges = if cfg.replay.size() > 0i32 && pack_power(cfg, st.packs_killed) == 5.0 { 2i32 } else { 1i32 }
             let _ = gain_frenzy(mut st, charges, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
+        }
+        if more_kills > 0i32 && !st.util.rd_blocks_frenzy {
+            let _ = gain_frenzy(mut st, more_kills, cfg.max_fc, st.util.base_extra_fc_pct + st.util.rd_extra_fc_pct)
         }
         record_manual_use(mut st, 1u64 << 56u64)
         st.util.next_rd_frenzy_t = t + std.f64.max(rd_dt, st.util.rd_cd_s)

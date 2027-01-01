@@ -3598,6 +3598,26 @@ test "Clash turns against a use that takes its target below the player" {
     assert std.f64.abs(clash_over_use(1.0, 0.7, 3.0 * whole, 1.4, 0.8) - 1.0 / whole) < 1e-9
 }
 
+test "Rending Dash and Engage's explosion reach the enemies around the target" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Dense
+    cfg.monster_base_life = 1000.0
+    let st = TimelineState.new(cfg)
+    st.stand_x = 0.0
+    st.stand_y = 3.0
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    // Straight through the first enemy lies the fourth, 1 m behind it.
+    assert rend_path(mut st, cfg, mut session, 0.0, 5000.0) == 0i32
+    st.util.rd_half_width_m = 0.6
+    assert rend_path(mut st, cfg, mut session, 0.0, 5000.0) == 1i32
+    assert st.nearby_damage[3u64] == 1000.0 && st.nearby_damage[1u64] == 0.0
+    // At 35% Life the dash culls without the damage to kill.
+    st.nearby_damage[3u64] = 700.0
+    assert rend_path(mut st, cfg, mut session, 0.0, 1.0) == 1i32
+    blast_others(mut st, cfg, mut session, 0.0, 10.0, 1.2)
+    assert st.nearby_damage[1u64] == 10.0 && st.nearby_damage[7u64] == 0.0
+}
+
 test "Culling Strike ends a boss at 5% Life and the tough rare at 10%" {
     let cfg = make_base_cfg(.Boss, 4.0)
     let plain = simulate_timeline(cfg, hit_dw_plain).direct_dps

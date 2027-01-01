@@ -143,13 +143,17 @@ fn swing_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, ambush: bool)
 
 // Shadow_Assault.txt:76-78. The Shade dashes 6 m through the target.
 fn dash_path_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64) -> bool {
+    path_hits(p, x, y, aim, other, 6.0, DASH_PATH_HALF_M)
+}
+
+fn path_hits(p: PackReplay, x: f64, y: f64, aim: u64, other: u64, length: f64, half_width: f64) -> bool {
     let (u, v) = pack_position(p.layout, aim)
     let (a, b) = pack_position(p.layout, other)
     let d = distance(x, y, u, v)
     if d < 1e-9 { return false }
     let along = ((a-x)*(u-x) + (b-y)*(v-y)) / d
     let across = std.f64.abs((a-x)*(v-y) - (b-y)*(u-x)) / d
-    along >= 0.0 && along <= 6.0 && across <= DASH_PATH_HALF_M
+    along >= 0.0 && along <= length && across <= half_width
 }
 
 // Everyone else in reach takes the same hit as the target, once per swing.
@@ -176,6 +180,42 @@ fn swing_through(
         st.near[i].hit_t = t
         let damage = (if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 })
         let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
+    }
+}
+
+// Rending Dash damages and culls everyone on its 9 m path, and each Killing Blow of its
+// own grants Frenzy Charges. Returns those of the enemies behind the target.
+fn rend_path(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64,
+) -> i32 {
+    let n = cfg.replay.size()
+    if n == 0i32 || damage <= 0.0 || st.util.rd_half_width_m <= 0.0 { return 0i32 }
+    let charges = 0i32
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    for j in (aim + 1i32)..n {
+        let i = j.to_u64()
+        let left = pack_life(cfg, pack + j) - st.nearby_damage[i]
+        if left <= 0.0 || !path_hits(cfg.replay, st.stand_x, st.stand_y, aim.to_u64(), i, 9.0, st.util.rd_half_width_m) { continue }
+        let culled = left <= rank_cull_share(pack_power(cfg, pack + j)) * pack_life(cfg, pack + j)
+        let (_, killed) = hurt_nearby(mut st, cfg, mut session, t, if culled { left } else { damage }, pack + aim, pack + j)
+        if killed { charges += if pack_power(cfg, pack + j) == 5.0 { 2i32 } else { 1i32 } }
+    }
+    charges
+}
+
+fn rank_cull_share(power: f64) -> f64 { if power == 5.0 { 0.10 } else if power == 2.0 { 0.20 } else { 0.35 } }
+
+// An explosion around the current target that hits the others near it.
+fn blast_others(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64, radius: f64,
+) {
+    let n = cfg.replay.size()
+    if n == 0i32 || damage <= 0.0 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    for j in (aim + 1i32)..n {
+        if in_pack_radius(cfg.replay, aim.to_u64(), j.to_u64(), radius) { let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j) }
     }
 }
 

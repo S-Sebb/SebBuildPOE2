@@ -1699,6 +1699,20 @@ fn make_supplemental_skill(
     }
 }
 
+// Mana cost of a cast Curse at gem levels 3 to 20, the same for all of them
+// (PoB2 0.28 act_int.lua: EnfeeblePlayer, TemporalChainsPlayer, DespairPlayer).
+const CURSE_MANA: [f64; 18] = [
+    52.0, 57.0, 63.0, 69.0, 76.0, 82.0, 89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0, 151.0, 160.0, 169.0, 178.0,
+]
+
+fn charge_curse_mana(move skill: ParsedSkillFile) -> ParsedSkillFile {
+    let out = skill
+    for i in 0u64..out.spec.levels.len() {
+        out.spec.levels[i].mana_cost = CURSE_MANA[(out.spec.levels[i].gem_lv - 3i32).to_u64()]
+    }
+    out
+}
+
 fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     let out = Vec.new<ParsedSkillFile>()
     out.push(make_supplemental_skill(
@@ -1713,10 +1727,10 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         "Blood Rage", "Metadata/Items/Gems/SkillGemBloodRage", "Skill Gems", 7i32, 0.0, 2i32, 2i32, 0i32,
         ["OngoingSkill", "Buff", "UsableWhileMoving", "HasUsageCondition", "GeneratesCharges", "Cooldown"],
     ))
-    out.push(make_supplemental_skill(
+    out.push(charge_curse_mana(make_supplemental_skill(
         "Enfeeble", "Metadata/Items/Gems/SkillGemEnfeeble", "Skill Gems", 3i32, 0.0, 0i32, 0i32, 1i32,
         ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "AppliesCurse", "Unleashable", "AreaSpell", "UsableWhileMoving", "Necrotic"],
-    ))
+    )))
     out.push(make_supplemental_skill(
         "Eternal Rage", "Metadata/Items/Gems/SkillGemEternalRage", "Spirit Gems", 14i32, 100.0, 1i32, 0i32, 0i32,
         ["Buff", "OngoingSkill", "HasReservation", "Persistent", "ReserveInAllSets"],
@@ -1759,10 +1773,10 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         "Mana Remnants", "Metadata/Items/Gem/SkillGemManaRemnants", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "TotemCastsAlone", "OngoingSkill", "Persistent", "GeneratesRemnants", "AttackInPlace"],
     ))
-    out.push(make_supplemental_skill(
+    out.push(charge_curse_mana(make_supplemental_skill(
         "Temporal Chains", "Metadata/Items/Gems/SkillGemTemporalChains", "Skill Gems", 7i32, 0.0, 0i32, 0i32, 1i32,
         ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "AppliesCurse", "Unleashable", "AreaSpell", "UsableWhileMoving"],
-    ))
+    )))
     out.push(make_supplemental_skill(
         "Withering Presence", "Metadata/Items/Gem/SkillGemWitheringPresence", "Spirit Gems", 4i32, 30.0, 0i32, 0i32, 1i32,
         ["Buff", "HasReservation", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Chaos", "Duration", "AttackInPlace"],

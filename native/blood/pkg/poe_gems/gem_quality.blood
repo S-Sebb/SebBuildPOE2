@@ -4,6 +4,10 @@ namespace sebbuild.poe_gems
 
 // Quality the simulator reads here. Gems whose quality acts inside their own
 // mechanic, such as Eviscerate's extra strikes, read it there. `Other` has no reader.
+// Three gems of the Sword stay there for a reason. Cyclone's eases its slower movement,
+// but the Sword's layouts take no time for moving within a pack. Perforate's quality needs Ready Stance,
+// which no replay uses for it. Worldcutter's protects from being Stunned, and the
+// replays never stun the player.
 @derive(Copy, Eq)
 pub enum QualityEffect {
     ExtraChaos,
@@ -18,6 +22,8 @@ pub enum QualityEffect {
     JaggedShards,
     BloodLoss,
     CurseEffect,
+    // In tenths of a metre.
+    BaseRadius,
     Other,
 }
 
@@ -41,6 +47,7 @@ fn quality_effect(stat: str) -> QualityEffect {
         "skill_buff_grants_maximum_jagged_edges_+" => .JaggedShards,
         "skill_grants_%_of_physical_hit_damage_you_deal_causes_additional_blood_loss" => .BloodLoss,
         "curse_effect_+%" => .CurseEffect,
+        "active_skill_base_area_of_effect_radius" => .BaseRadius,
         _ => .Other,
     }
 }

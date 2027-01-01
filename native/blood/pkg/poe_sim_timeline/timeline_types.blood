@@ -830,6 +830,10 @@ pub struct UtilitySkillState {
     pub rd_zerphi_req: f64 = 0.0,
     pub rd_blocks_frenzy: bool = false,
     pub rd_own_hit_dmg: f64 = 0.0,
+    pub rd_half_width_m: f64 = 0.0,
+    // Engage's explosion around a Parried enemy, as a share of the attack's own damage.
+    pub engage_blast: f64 = 0.0,
+    pub engage_blast_m: f64 = 0.0,
     pub rd_own_attack_time_s: f64 = 0.0,
     pub rd_own_mana_cost: f64 = 0.0,
     pub rd_own_life_cost: f64 = 0.0,
