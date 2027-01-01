@@ -6047,3 +6047,24 @@ test "measured acceptance keeps all three floors and refuses fake short comfort 
     next.legal = false
     assert !measured_progress(stage, b, old, next)
 }
+
+test "measured winner retains stage comfort penalty and competing probe axes exactly once" {
+    let stage = sebbuild.poe_specs.maa_sword_spec().stages[8u64].clone()
+    let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+    let a = make_test_stage_result(9i32, "Late", 100.0)
+    let b = a.sim.clone()
+    b.exp_clear_dps = 150.0
+    b.fun_criteria_met = 4i32
+    let physical = stage.clone()
+    physical.min_fun_criteria = 0i32
+    assert physical.min_fun_criteria == 0i32 && pool.scoring_stage.min_fun_criteria == 5i32
+    assert pool.record(a.state, "first", a.sim)
+    assert pool.record(a.state, "probe", b)
+    assert !pool.record(a.state, "probe", b)
+    assert pool.benchmark.samples == 2i32 && pool.benchmark.expedition == 150.0
+    assert !pool.benchmark.accepts(a.sim)
+    b.legal = false
+    b.boss_dps = 1000.0
+    assert !pool.record(a.state, "failed", b)
+    assert pool.benchmark.boss == 100.0
+}

@@ -13260,6 +13260,8 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
     total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)
     total_evals += challenge_mobility_gear(world, spec, stage, cur_st, cur_res, 0u64, mut finalists)
+    let utility_origin = sebbuild.poe_opt_io.serialize_build_state_json(cur_st)
+    total_evals += search_rotation_utilities(world, spec, stage, cur_st, cur_res, mut finalists)
     if !stage.is_campaign() {
         // Every entrant, including mobility and utility variants, receives
         // the same drain alternatives. Never discard its original package.
@@ -13272,8 +13274,6 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + finalists.len()
     // P7 probes have short windows. Only compare their measured finalist
     // against the measured reference after the final replay.
-    let benchmark = pool.benchmark
-    let measured_winner = cur_st.clone()
     let search_floor = sebbuild.poe_types.DamageBenchmark {}
     if pool.qualified {
         search_floor.observe(cur_res)
@@ -14066,50 +14066,41 @@ priv fn optimize_stage_from_seed(
     let short_floor = stage.damage_benchmark
     let short = out_res.clone()
     stage.damage_benchmark = .None
-    out_res = measure_or_reuse(world, spec, stage, out_st, short, mut pool)
-    let physical = stage.clone()
-    physical.min_fun_criteria = 0i32
-    if !finalist_tree_ok(bundle, stage, out_st) || !stage_gates_met(out_st, out_res, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(out_res))
-        || !stage_budget_ok(world.economy, out_st, stage) || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
-        // A late support or equipment challenge can reintroduce a drain.
-        // Never reuse the rejected bar's local search certificate.
-        let repairs = Vec.new<sebbuild.poe_types.BuildState>()
-        if benchmark.samples > 0i32 { repairs.push(measured_winner.clone()) }
-        if !out_res.legal {
-            append_sustain_repairs(world, stage, out_st, mut repairs)
-            total_evals = total_evals + append_clear_link_repairs(world, spec, stage, out_st, opts.threads, mut repairs)
-        }
-        let changed = false
-        for trial in repairs {
-            let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, trial)
-            total_evals = total_evals + 1u64
-            if !r.legal || !finalist_tree_ok(bundle, stage, trial) || !stage_budget_ok(world.economy, trial, stage)
-                || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
-            r = measure_or_reuse(world, spec, stage, trial, r, mut pool)
-            let diagnostic = !pool.qualified && benchmark.samples > 0i32
-                && (!finalist_tree_ok(bundle, stage, out_st) || !stage_gates_met(out_st, out_res, physical) || !stage_budget_ok(world.economy, out_st, stage)
-                    || respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr)
-                    || (benchmark.accepts(r) && !benchmark.accepts(out_res)))
-                && sebbuild.poe_opt_io.serialize_build_state_json(trial) == sebbuild.poe_opt_io.serialize_build_state_json(measured_winner)
-            if !diagnostic && (!stage_gates_met(trial, r, stage) || (benchmark.samples > 0i32 && !benchmark.accepts(r))
-                || (changed && stage_gates_met(out_st, out_res, stage) && r.objective <= out_res.objective)) { continue }
-            changed = true
-            out_st = trial.clone()
-            out_res = r
-        }
-        if changed {
-            passive_audit_ok = false
-            support_audit_ok = false
-            discrete_audit_ok = false
-            support_2swap_audit_ok = false
-            checked_passive_1for1 = 0i32
-            checked_support_1swap = 0i32
-            checked_support_2swap = 0i32
-            checked_discrete = 0i32
-            discrete_settled = false
-            short = eval_state(world, spec, stage, out_st)
-            total_evals += 1u64
-        }
+    out_res = measure_or_reuse(world, spec, out_st, short, mut pool)
+    let repairs = Vec.new<sebbuild.poe_types.BuildState>()
+    if sebbuild.poe_opt_io.serialize_build_state_json(out_st) != utility_origin {
+        total_evals += search_rotation_utilities(world, spec, stage, out_st, short, mut repairs)
+    }
+    if !out_res.legal {
+        total_evals += append_clear_link_repairs(world, spec, stage, out_st, opts.threads, mut repairs)
+        repairs.push(out_st.clone())
+    }
+    if !stage.is_campaign() {
+        let variants = Vec.new<sebbuild.poe_types.BuildState>()
+        for st in repairs.view_of() { append_sustain_repairs(world, stage, st, mut variants) }
+        for st in variants { repairs.push(st.clone()) }
+    }
+    for trial in repairs {
+        if !stage_budget_ok(world.economy, trial, stage) || !finalist_tree_ok(bundle, stage, trial)
+            || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(trial)
+        if pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
+        let r = eval_state(world, spec, stage, trial)
+        total_evals += 1u64
+        if r.legal { let _ = measure_or_reuse(world, spec, trial, r, mut pool) }
+    }
+    if reselect_measured(world, spec, stage, pool, mut out_st, mut out_res) {
+        passive_audit_ok = false
+        support_audit_ok = false
+        discrete_audit_ok = false
+        support_2swap_audit_ok = false
+        checked_passive_1for1 = 0i32
+        checked_support_1swap = 0i32
+        checked_support_2swap = 0i32
+        checked_discrete = 0i32
+        discrete_settled = false
+        short = eval_state(world, spec, stage, out_st)
+        total_evals += 1u64
     }
     // Re-certify the exact repaired bar within the original time budget.
     // All sweeps compare short probes. Only measured scores reach results.
@@ -14268,19 +14259,16 @@ priv fn optimize_stage_from_seed(
     if sebbuild.poe_opt_io.serialize_build_state_json(out_st) == sebbuild.poe_opt_io.serialize_build_state_json(replay_state) {
         out_res = replay_score
     } else {
-        out_res = measure_or_reuse(world, spec, stage, out_st, out_res, mut pool)
-        if (!out_res.legal && replay_score.legal) || ((!stage_gates_met(out_st, out_res, stage) || !benchmark.accepts(out_res))
-            && stage_gates_met(replay_state, replay_score, stage) && benchmark.accepts(replay_score)) {
-            out_st = replay_state
-            out_res = replay_score
-            invalidate_all_p7_cert_flags(mut passive_audit_ok, mut support_audit_ok, mut support_2swap_audit_ok,
-                mut discrete_audit_ok, mut discrete_settled)
-            checked_passive_1for1 = 0i32
-            checked_support_1swap = 0i32
-            checked_support_2swap = 0i32
-            checked_discrete = 0i32
-            warnings.push("A short-probe improvement failed measured replay. Restored loadout remains uncertified.")
-        }
+        out_res = measure_or_reuse(world, spec, out_st, out_res, mut pool)
+    }
+    if reselect_measured(world, spec, stage, pool, mut out_st, mut out_res) {
+        invalidate_all_p7_cert_flags(mut passive_audit_ok, mut support_audit_ok, mut support_2swap_audit_ok,
+            mut discrete_audit_ok, mut discrete_settled)
+        checked_passive_1for1 = 0i32
+        checked_support_1swap = 0i32
+        checked_support_2swap = 0i32
+        checked_discrete = 0i32
+        warnings.push("Measured comparison changed the final loadout after certification")
     }
     if respec_exceeded_with_csr(prev_opt, stage, out_st, bundle.csr) {
         out_res.legal = false
@@ -14290,7 +14278,7 @@ priv fn optimize_stage_from_seed(
         out_res.legal = false
         out_res.legality_errors.push("Final passive tree has stray travel leaves or an invalid weapon set split")
     }
-    let final_benchmark = complete_reference(world, stage, pool, out_st, out_res)
+    let final_benchmark = independent_reference(pool.benchmark, pool.keys.view_of(), sebbuild.poe_opt_io.serialize_build_state_json(out_st))
     stage.damage_benchmark = .Some(final_benchmark)
     if !final_benchmark.accepts(out_res) {
         warnings.push("No certified finalist reached all three 75% observed damage floors")

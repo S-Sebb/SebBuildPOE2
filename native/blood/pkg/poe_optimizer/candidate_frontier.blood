@@ -3,11 +3,14 @@ namespace sebbuild.poe_optimizer
 // A stage-local cache. The world, stage and predecessor are fixed here.
 // Only successful independent measurements can define damage floors.
 struct FinalistPool {
+    scoring_stage: sebbuild.poe_types.StageSpec,
     pub benchmark: sebbuild.poe_types.DamageBenchmark,
     pub keys: Vec<str>,
     pub measured: Vec<sebbuild.poe_types.SimResult>,
     pub qualified: bool = false,
-    // Keep P7 cache entries separate from the pre-audit reference.
+    prev: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
+    states: Vec<sebbuild.poe_types.BuildState> = [],
+    // Only failed probes stay outside the observed reference.
     probe_keys: Vec<str> = [],
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
 }
@@ -25,8 +28,7 @@ priv fn measure_finalist(
 
 fn measure_or_reuse(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+    st: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
 ) -> sebbuild.poe_types.SimResult {
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
     for i in 0u64..pool.keys.len() {
@@ -35,10 +37,34 @@ fn measure_or_reuse(
     for i in 0u64..pool.probe_keys.len() {
         if key == pool.probe_keys[i] { return pool.probe_scores[i].clone() }
     }
+    // Never score under the relaxed admission gates or a short-probe floor.
+    let stage = pool.scoring_stage
     let r = measure_finalist(world, spec, stage, st, short)
+    let physical = stage.clone()
+    physical.min_fun_criteria = 0i32
+    physical.damage_benchmark = .None
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    if st.stage_num == stage.stage_num && st.build_id == spec.build_id
+        && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
+        && stage_budget_ok(world.economy, st, stage) && finalist_tree_ok(bundle, stage, st)
+        && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
+        && pool.record(st, key, r) { return r }
     pool.probe_keys.push(key)
     pool.probe_scores.push(r.clone())
     r
+}
+
+fn FinalistPool.record(mut pool: FinalistPool, st: sebbuild.poe_types.BuildState, key: str,
+    r: sebbuild.poe_types.SimResult,
+) -> bool {
+    if pool.keys.contains(key) { return false }
+    let before = pool.benchmark.samples
+    pool.benchmark.observe(r)
+    if pool.benchmark.samples == before { return false }
+    pool.keys.push(key.clone())
+    pool.states.push(st.clone())
+    pool.measured.push(r.clone())
+    true
 }
 
 fn independent_reference(
@@ -66,9 +92,10 @@ fn benchmark_finalists(
     mut score: sebbuild.poe_types.SimResult,
 ) -> FinalistPool needs { std.tasks.Tasks } {
     let csr = bundle.csr
-    let pool = FinalistPool { benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+    let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [], prev: prev.clone() }
     let damage_stage = stage.clone()
     damage_stage.min_fun_criteria = 0i32
+    damage_stage.damage_benchmark = .None
     let seen = std.Set.new<str>()
     let unique = Vec.new<sebbuild.poe_types.BuildState>()
     let anchor = current.clone()
@@ -131,50 +158,56 @@ fn benchmark_finalists(
     for j in 0u64..shortlist.len() {
         let i = shortlist[j]
         if !stage_gates_met(unique[i], scores[j], damage_stage) { continue }
-        let before = pool.benchmark.samples
-        pool.benchmark.observe(scores[j])
-        if pool.benchmark.samples == before { continue }
-        eligible.push(i)
-        pool.keys.push(sebbuild.poe_opt_io.serialize_build_state_json(unique[i]))
-        pool.measured.push(scores[j].clone())
-    }
-    // Prefer joint qualifiers. If none exist, keep a sustainable diagnostic
-    // candidate and let the missing damage or fun gate fail explicitly.
-    let winner = eligible.len()
-    let rank = -1i32
-    for j in 0u64..eligible.len() {
-        let r = pool.measured[j]
-        let priority = if !pool.benchmark.accepts(r) { 0i32 }
-            else if !stage_gates_met(unique[eligible[j]], r, stage) { 1i32 } else { 2i32 }
-        if priority > rank || (priority == rank && best_legal_should_take_with_margin(world, spec, stage,
-            unique[eligible[j]], r, unique[eligible[winner]], pool.measured[winner], 1e-7)) {
-            winner = j
-            rank = priority
+        if pool.record(unique[i], sebbuild.poe_opt_io.serialize_build_state_json(unique[i]), scores[j]) {
+            eligible.push(i)
         }
     }
+    let (winner, rank) = measured_rank(world, spec, stage, pool)
     if winner < eligible.len() {
-        current = unique[eligible[winner]].clone()
+        current = pool.states[winner].clone()
         score = trials[eligible[winner]].clone()
         pool.qualified = rank == 2i32
     }
     pool
 }
 
-// Never certify a solitary loadout. If a distinct audited build passes all
-// physical gates, its measured axes also belong in the observed maxima.
-fn complete_reference(
-    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
-    pool: FinalistPool, st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
-) -> sebbuild.poe_types.DamageBenchmark {
+fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, pool: FinalistPool,
+) -> (u64, i32) {
+    let winner = pool.keys.len()
+    let rank = -1i32
+    for j in 0u64..pool.keys.len() {
+        let r = pool.measured[j]
+        let priority = if !pool.benchmark.accepts(r) { 0i32 }
+            else if !stage_gates_met(pool.states[j], r, stage) { 1i32 } else { 2i32 }
+        if priority > rank || (priority == rank && best_legal_should_take_with_margin(world, spec, stage,
+            pool.states[j], r, pool.states[winner], pool.measured[winner], 1e-7)) {
+            winner = j
+            rank = priority
+        }
+    }
+    (winner, rank)
+}
+
+// New maxima may disqualify a previous winner. Compare the entire measured
+// set again, preserving a tied incumbent and its exact-state certificates.
+fn reselect_measured(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> bool {
+    let (winner, rank) = measured_rank(world, spec, stage, pool)
+    if winner == pool.keys.len() { return false }
     let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
-    let b = independent_reference(pool.benchmark, pool.keys.view_of(), key)
-    if b.samples == 0i32 || pool.keys.contains(key) { return b }
-    let physical = stage.clone()
-    physical.damage_benchmark = .None
-    physical.min_fun_criteria = 0i32
-    if stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
-        && stage_budget_ok(world.economy, st, stage) { b.observe(r) }
-    b
+    if key == pool.keys[winner] { return false }
+    if pool.keys.contains(key) {
+        let current = if !pool.benchmark.accepts(score) { 0i32 }
+            else if !stage_gates_met(st, score, stage) { 1i32 } else { 2i32 }
+        if current == rank && !best_legal_should_take_with_margin(world, spec, stage,
+            pool.states[winner], pool.measured[winner], st, score, 1e-7) { return false }
+    }
+    st = pool.states[winner].clone()
+    score = pool.measured[winner].clone()
+    true
 }
 
 // Complete packages survive until measured selection. Partial packages can
@@ -368,8 +401,8 @@ fn measured_challenge(
     let physical = stage.clone()
     physical.min_fun_criteria = 0i32
     physical.damage_benchmark = .None
-    let a = measure_or_reuse(world, spec, physical, current, base, mut pool)
-    let b = measure_or_reuse(world, spec, physical, trial, short, mut pool)
+    let a = measure_or_reuse(world, spec, current, base, mut pool)
+    let b = measure_or_reuse(world, spec, trial, short, mut pool)
     let a_ok = stage_gates_met(current, a, physical)
     let b_ok = stage_gates_met(trial, b, physical)
     if a_ok != b_ok { return b_ok }
