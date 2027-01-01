@@ -7690,13 +7690,9 @@ priv fn run_template_timeline_impl(
     }
     let ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm: bool = sess_cfg.blood_magic != 0i32
-    let base_max_rage: f64 = if tpl.max_rage > 0i32 { tpl.max_rage.to_f64() } else { 30.0 }
-    let berserk_rage_bonus: f64 = if has_berserk_eff {
-        5.0 + std.f64.floor(std.f64.max(0.0, rflags.berserk_quality) / 4.0)
-    } else {
-        0.0
-    }
-    let max_rage: f64 = base_max_rage + berserk_rage_bonus
+    // Berserk adds none: "+(0-5) to maximum Rage" is its alternate quality, for a Gemling only
+    // (Berserk.txt:50-52, PoB2 act_str.lua altQualityStats `berserk_maximum_rage_granted_+`).
+    let max_rage: f64 = if tpl.max_rage > 0i32 { tpl.max_rage.to_f64() } else { 30.0 }
     // Audit A #21 & #22: Viper Strike intrinsic poison (100% chance, 120% + 2.5%*Q more magnitude,
     // +1 stack while DW), plus real enemy chaos res, poison duration, and stack limits.
     // Poison is Chaos damage, so a skill that deals none (Pure Brutality, Avatar of Fire) does not Poison.
@@ -9573,13 +9569,7 @@ priv fn build_defense_extras_for_ws(
             "Abyssus" => {
                 if !bare_pob {
                     ex.has_abyssus = true
-                    let base_mr: f64 = 30.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_RAGE)
-                    let bk_mr: f64 = if rf.has_berserk && !rf.no_rage_effect {
-                        5.0 + std.f64.floor(std.f64.max(0.0, rf.berserk_quality) / 4.0)
-                    } else {
-                        0.0
-                    }
-                    ex.max_rage = std.f64.max(0.0, base_mr + bk_mr)
+                    ex.max_rage = std.f64.max(0.0, 30.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_RAGE))
                 }
             },
             // Melting_Maelstrom.txt:59–73,78–85. No use means no
