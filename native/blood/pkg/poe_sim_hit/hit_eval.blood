@@ -428,6 +428,8 @@ pub fn evaluate_template_hit(
     let eff_moving: bool = dyn_state.moving || dyn_state.is_moving
     let eff_travel: bool = tpl.is_travel || dyn_state.is_travel
     let global_more: f64 = tpl.base_global_more * dyn_state.attrition_more * dyn_state.ambush_more
+    if dyn_state.enemy_low_life { global_more = global_more * tpl.more_vs_low_life }
+    if dyn_state.self_low_life { global_more = global_more * tpl.more_on_low_life }
     if tpl.dauntless_cap > 0.0 {
         if eff_moving || eff_travel || dyn_state.stationary_s < tpl.dauntless_req_s - 1e-9 {
             global_more = 0.0
@@ -1266,7 +1268,7 @@ pub fn eval_herald_of_chayula_explosion_detailed(
     } else {
         std.f64.min(1.0, hc_base_cc * std.f64.max(0.0, 1.0 + crit_inc_pct / 100.0) * tpl.base_more_crit)
     }
-    let cdb_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
+    let cdb_inc_pct: f64 = tpl.support_crit_bonus_pct + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
         + (if tpl.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_CM_BOSS) } else { 0.0 })

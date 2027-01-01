@@ -447,6 +447,11 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     let more_chaos_dmg: f64 = 1.0
     let more_attack_speed: f64 = 1.0
     let more_cast_speed: f64 = 1.0
+    let inc_crit_bonus_pct = 0.0
+    let more_max_phys = 1.0
+    let more_vs_low_life = 1.0
+    let more_on_low_life = 1.0
+    let costs_life = false
     let more_crit_chance: f64 = 1.0
     let more_aoe: f64 = 1.0
     let more_duration: f64 = 1.0
@@ -620,7 +625,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "gain_x_rage_on_melee_hit" {
             // Rage I/II/III (Rage_I.txt:45-61, Rage_II.txt:45-61, Rage_III.txt:45-47, supports_1.0.1.json):
             // "Supported Skills grant 3/5/5 Rage on Melee Hit".
-            // Keep sim_modeled false until poe_sim / poe_sim_timeline consume SupportMechParams.rage_on_melee_hit.
+            has_sim_typed = true
             mech.rage_on_melee_hit = mech.rage_on_melee_hit + val
         } else if key == "support_rage_attack_speed_+%_while_not_at_maximum_rage" {
             // Rage III (Rage_III.txt:45-47, supports_1.0.1.json:32349-32361):
@@ -675,7 +680,23 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Second Wind III (supports_1.0.1.json:36206-36227, Second_Wind_III.txt):
             // "When a Supported Skill is used and goes on cooldown, recover 1% of maximum Life per second of cooldown".
             mech.life_recovery_pct_per_sec_cd = mech.life_recovery_pct_per_sec_cd + val
-        } else if key == "support_crit_cooldown_crit_chance_+%_final" {
+        } else if key == "base_skill_cost_life_instead_of_mana_%" && val == 100.0 {
+            costs_life = true
+            has_sim_typed = true
+        } else if key == "support_heft_maximum_physical_damage_+%_final" {
+            more_max_phys = mul_pct(more_max_phys, val)
+            has_sim_typed = true
+        } else if key == "support_executioner_damage_vs_enemies_on_low_life_+%_final" {
+            more_vs_low_life = mul_pct(more_vs_low_life, val)
+            has_sim_typed = true
+        } else if key == "support_executioner_damage_+%_final_while_on_low_life" {
+            more_on_low_life = mul_pct(more_on_low_life, val)
+            has_sim_typed = true
+        } else if key == "base_critical_strike_multiplier_+" {
+            inc_crit_bonus_pct = inc_crit_bonus_pct + val
+            has_sim_typed = true
+        } else if key == "support_crit_cooldown_crit_chance_+%_final"
+            || key == "support_critical_damage_critical_strike_chance_+%_final" {
             more_crit_chance = mul_pct(more_crit_chance, val)
             has_sim_typed = true
         } else if key == "curse_effect_+%" {
@@ -1184,6 +1205,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     let dynamic = match name {
         "Silas' Hunger" | "Atalui's Bloodletting" | "Burgeon I" | "Burgeon II"
         | "Momentum" | "Rakiata's Flow" | "Dialla's Desire" | "Efficiency I" | "Efficiency II"
+        | "Clarity I" | "Clarity II" | "Vitality I" | "Vitality II" | "Precision I" | "Precision II"
+        | "Herbalism I" | "Herbalism II" | "Cannibalism I" | "Cannibalism II" | "Ice Bite II"
+        | "Impale" | "Impaling Blade I" | "Impaling Blade II" | "Impaling Blade III"
         | "Abundant Remnants I" | "Abundant Remnants II" | "Charge Profusion I" | "Charge Profusion II" => true,
         _ => false,
     }
@@ -1243,6 +1267,11 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         more_ailment_damage: round6(mech.more_ailment_mag),
         more_attack_speed: round6(more_attack_speed),
         more_cast_speed: round6(more_cast_speed),
+        inc_crit_bonus_pct,
+        more_max_phys,
+        more_vs_low_life,
+        more_on_low_life,
+        costs_life,
         more_crit_chance: round6(more_crit_chance),
         more_crit_damage: round6(1.0 + mech.more_crit_dmg_bonus),
         more_aoe: round6(more_aoe),

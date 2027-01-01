@@ -1564,6 +1564,7 @@ test "W27A-02 Rage I, Rage II, and Rage III parse rage_on_melee_hit and inc_atk_
     assert r1_id != 65535u16
     let r1 = db.supports[r1_id.to_u64()]
     let r1_mp = db.support_mech[r1_id.to_u64()]
+    assert r1.sim_modeled
     assert r1.obtainable_in_101
     assert r1.tier == 1u8
     assert r1.req_str == 5u8
@@ -1579,6 +1580,7 @@ test "W27A-02 Rage I, Rage II, and Rage III parse rage_on_melee_hit and inc_atk_
     assert r2_id != 65535u16
     let r2 = db.supports[r2_id.to_u64()]
     let r2_mp = db.support_mech[r2_id.to_u64()]
+    assert r2.sim_modeled
     assert r2.obtainable_in_101
     assert r2.tier == 4u8
     assert r2.req_str == 5u8
@@ -1595,6 +1597,7 @@ test "W27A-02 Rage I, Rage II, and Rage III parse rage_on_melee_hit and inc_atk_
     assert r3_id != 65535u16
     let r3 = db.supports[r3_id.to_u64()]
     let r3_mp = db.support_mech[r3_id.to_u64()]
+    assert r3.sim_modeled
     assert r3.obtainable_in_101
     assert r3.tier == 5u8
     assert r3.req_str == 5u8

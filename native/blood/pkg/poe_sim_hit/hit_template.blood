@@ -464,6 +464,9 @@ pub struct SkillHitTemplate {
     pub base_more_crit_dmg_mult: f64,
     pub base_less_crit_dmg_mult: f64,
     pub base_inc_dmg: f64,
+    pub more_vs_low_life: f64 = 1.0,
+    pub more_on_low_life: f64 = 1.0,
+    pub support_crit_bonus_pct: f64 = 0.0,
     pub base_global_more: f64,
     pub extra_more_hit_mult: f64,
     pub extra_more_as_mult: f64,
@@ -1419,6 +1422,11 @@ pub fn build_skill_hit_template_with_opts(
     let sup_more_as: f64 = opts.extra_more_attack_speed_mult * extra_as_m
     let sup_more_ailment_mag: f64 = 1.0
     let sup_more_crit: f64 = 1.0
+    let support_crit_bonus_pct = 0.0
+    let max_m_phys = 1.0
+    let more_vs_low_life = 1.0
+    let more_on_low_life = 1.0
+    let costs_life = false
     let sup_more_crit_dmg: f64 = 1.0
     let sup_inc_dmg: f64 = 0.0
     let sup_inc_as: f64 = 0.0
@@ -1576,6 +1584,11 @@ pub fn build_skill_hit_template_with_opts(
         sup_more_crit = sup_more_crit * mcc
         let mcd: f64 = if se.more_crit_damage != 0.0 { se.more_crit_damage } else { 1.0 }
         sup_more_crit_dmg = sup_more_crit_dmg * mcd
+        support_crit_bonus_pct = support_crit_bonus_pct + se.inc_crit_bonus_pct
+        max_m_phys = max_m_phys * se.more_max_phys
+        more_vs_low_life = more_vs_low_life * se.more_vs_low_life
+        more_on_low_life = more_on_low_life * se.more_on_low_life
+        costs_life = costs_life || se.costs_life
         if !skip_proj_only_dmg {
             sup_inc_dmg = sup_inc_dmg + se.inc_damage
         }
@@ -2002,7 +2015,7 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         sb.get(sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS)
     }
-    let cdb_inc_pct: f64 = BASE_CRIT_DAMAGE_BONUS_PCT
+    let cdb_inc_pct: f64 = BASE_CRIT_DAMAGE_BONUS_PCT + support_crit_bonus_pct
         + sb.get(sebbuild.poe_types.STAT_CRIT_MULTI)
         + sb.get(sebbuild.poe_types.STAT_CRIT_DMG_BONUS)
         + typed_cdb
@@ -2049,7 +2062,7 @@ pub fn build_skill_hit_template_with_opts(
     }
 
     // Costs & cooldown.
-    let converts_to_life: bool = opts.converts_to_life || has_bm
+    let converts_to_life: bool = opts.converts_to_life || has_bm || costs_life
     // Sanguimancy (tree-1.0.0.json node 8415): "Skills gain a Base Life Cost equal to Base Mana Cost".
     let has_sanguimancy: bool = opts.has_sanguimancy || (sb.get(sebbuild.poe_types.STAT_TREE_STAT_SANGUIMANCY_LIFE_COST) > 0.0)
     let atk_ce: f64 = if skill.is_attack { sb.get(sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY) } else { 0.0 }
@@ -2241,7 +2254,7 @@ pub fn build_skill_hit_template_with_opts(
         more_t: base_more_by_type,
         g_inc_tot: base_g_inc,
         global_more,
-        max_m_phys: 1.0,
+        max_m_phys,
         atk_time: base_atk_time,
         inc_spd: base_inc_spd,
         trinity_more_per_30: opts.trinity_more_per_30,
@@ -2334,6 +2347,9 @@ pub fn build_skill_hit_template_with_opts(
         base_more_crit_dmg_mult: sup_more_crit_dmg,
         base_less_crit_dmg_mult: 1.0,
         base_inc_dmg: sup_inc_dmg + opts.extra_inc_dmg_pct / 100.0,
+        more_vs_low_life,
+        more_on_low_life,
+        support_crit_bonus_pct,
         base_global_more: global_more,
         extra_more_hit_mult: extra_hit_m,
         extra_more_as_mult: extra_as_m,
@@ -2418,7 +2434,7 @@ pub fn build_skill_hit_template_with_opts(
         wither_chaos_hit_taken: sb.get(sebbuild.poe_types.STAT_WITHER_CHAOS_HIT_TAKEN),
         cursed_enemies_inc_dmg_taken: sb.get(sebbuild.poe_types.STAT_CURSED_ENEMIES_INC_DMG_TAKEN),
         cold_pen_vs_frozen: sb.get(sebbuild.poe_types.STAT_COLD_PEN_VS_FROZEN),
-        max_m_phys: 1.0,
+        max_m_phys,
         keystone_flags: kf,
         avatar_of_fire: has_aof,
         ele_to_chaos_100: ele_to_chaos,

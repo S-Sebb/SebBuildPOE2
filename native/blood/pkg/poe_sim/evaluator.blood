@@ -2782,6 +2782,57 @@ priv fn bundle_node_has_stat(
     }
 }
 
+// Persistent buffs grant each named support once per active weapon set (#133
+// sim.py:_collect_persistent_spirit_support_bonuses). Apply before resolution
+// so ordinary regen, accuracy and flask modifiers and keystones still apply.
+// Spirit is billed separately per link in compute_build_spirit.
+priv fn append_persistent_support_deltas(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    mut deltas: Vec<sebbuild.poe_types.StatDelta>,
+) {
+    let mask = 1u8 << (ws - 1u8)
+    let applied = sebbuild.poe_gems.SupportBitSet704.empty()
+    for sk in state.skills.view_of() {
+        if !sk.enabled || (sk.weapon_sets_mask & mask) == 0u8 || sk.supports.is_empty() { continue }
+        let host_checked = false
+        for i in 0u64..sk.supports.len() {
+            // Optimizer trials can change a support without refreshing cached IDs.
+            let sid = if i < sk.support_ids.len() && sk.support_ids[i].to_u64() < world.gems.supports.len()
+                && world.gems.supports[sk.support_ids[i].to_u64()].name == sk.supports[i]
+            {
+                sk.support_ids[i]
+            } else {
+                let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, sk.supports[i]) else { continue }
+                id
+            }
+            if applied.has(sid) { continue }
+            let .Some(effect) = sebbuild.poe_mechanics.persistent_spirit_support_effect(
+                world.gems.supports[sid.to_u64()].name,
+            ) else { continue }
+            if !host_checked {
+                let .Some(hid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { break }
+                if !skill_is_persistent_buff(world, sebbuild.poe_types.norm_key(sk.name), .Some(world.gems.skills[hid.to_u64()].clone())) {
+                    break
+                }
+                host_checked = true
+            }
+            applied.set(sid)
+            add_nz_delta(mut deltas, sebbuild.poe_types.STAT_MANA_REGEN_PCT, effect.mana_regen_inc_pct)
+            add_nz_delta(mut deltas, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, effect.life_regen_pct_s)
+            add_nz_delta(mut deltas, sebbuild.poe_types.STAT_ACC_PCT, effect.accuracy_inc_pct)
+            add_nz_delta(mut deltas, sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, effect.life_on_kill_pct)
+            add_nz_delta(mut deltas, sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC, effect.life_flask_rec_inc_pct)
+        }
+    }
+}
+
+priv fn life_on_kill_amount(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
+    ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_ON_KILL_FLAT_OUT)
+        + ws_stats.max_life * ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_ON_KILL_PCT_OUT) / 100.0
+}
+
 priv fn append_ws_dynamic_tree_deltas(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -2790,6 +2841,7 @@ priv fn append_ws_dynamic_tree_deltas(
     pre_deltas: [sebbuild.poe_types.StatDelta],
     mut tree_deltas: Vec<sebbuild.poe_types.StatDelta>,
 ) {
+    append_persistent_support_deltas(world, state, ws, mut tree_deltas)
     // 0. R23 Code 2 #1: Building Toxins (15986), Stacking Toxins (63759), and Weapon Mastery:
     //    Bombardment (18378) grant +1 to max Poisons (`tree-1.0.0.json`). Only emit if the
     //    compiled bundle node does not already carry STAT_MAX_POISONS (zero double-counting).
@@ -6969,7 +7021,7 @@ priv fn run_template_timeline_impl(
         base_kill_degen_s: 0.0,
         eternal_rage_per_s: 0.0,
         rage_delay_s: 4.0,
-        life_on_kill_net: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_ON_KILL_FLAT_OUT),
+        life_on_kill_net: life_on_kill_amount(ws_stats),
         mana_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL),
         mana_on_kill_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_MANA_ON_KILL_PCT) / 100.0,
         mrem_per_globe: 0.0,
@@ -9216,13 +9268,15 @@ priv fn is_ineligible_primary_skill(
     match sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) {
         .Some(sid) => {
             let spec = world.gems.skills[sid.to_u64()]
+            // Hand_of_Chayula.txt:43-98,383-397 describes a direct Strike with a secondary Meta trigger.
+            let direct_strike = sk_low == "hand of chayula" && spec.is_attack
             if spec.base_spirit > 0.0
                 || spec.is_herald
                 || spec.is_banner
                 || spec.is_curse
                 || spec.is_mark
                 || spec.is_warcry
-                || spec.is_meta
+                || (spec.is_meta && !direct_strike)
                 || spec.is_triggered
                 || skill_is_persistent_buff(world, sk_low, .Some(spec.clone()))
                 || has_skill_type_tag(world, spec, "persistent")
@@ -9234,7 +9288,7 @@ priv fn is_ineligible_primary_skill(
                 || has_skill_type_tag(world, spec, "warcry")
                 || has_skill_type_tag(world, spec, "appliescurse")
                 || has_skill_type_tag(world, spec, "mark")
-                || has_skill_type_tag(world, spec, "meta")
+                || (has_skill_type_tag(world, spec, "meta") && !direct_strike)
                 || has_skill_type_tag(world, spec, "triggered")
             {
                 return true
