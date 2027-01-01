@@ -1,4 +1,4 @@
-// Strict PoB2 v0.26.0+ XML parser-differential and anti-inflation validator.
+// Strict PoB2 v0.28.0+ XML parser-differential and anti-inflation validator.
 // Pure Blood PoB2 XML validation core.
 namespace sebbuild.poe_pob_runner
 
@@ -47,6 +47,7 @@ pub struct StagePlan {
     pub title: str,
     pub quest_inputs: Vec<str>,
     pub stage_num: i32 = 0i32,
+    pub quest_nodes: Vec<(i32, i32)> = [],
 }
 
 pub struct PackPlan {
@@ -57,9 +58,12 @@ pub struct PackPlan {
     pub verify_warnings: bool = false,
 }
 
+// `effects[i]` is the tree option of `node_id` that matches `allowed[i]`.
 priv struct QuestWhitelistEntry {
     name: str,
     allowed: Vec<str>,
+    node_id: i32,
+    effects: Vec<i32>,
 }
 
 priv struct QuestWhitelist {
@@ -882,38 +886,38 @@ priv fn build_quest_whitelist() -> QuestWhitelist {
     let e1 = Vec.new<str>()
     e1.push(collapse_ws("30% increased Charm Effect Duration\n\t+1 Charm Slot"))
     e1.push(collapse_ws("30% increased Charm Charges Gained\n\t+1 Charm Slot"))
-    entries.push(QuestWhitelistEntry { name: "questAct 2Valley of the TitansMedallion", allowed: e1 })
+    entries.push(QuestWhitelistEntry { name: "questAct 2Valley of the TitansMedallion", allowed: e1, node_id: 22820i32, effects: [53229i32, 59392i32] })
 
     let e2 = Vec.new<str>()
     e2.push("25% increased Stun Threshold")
     e2.push("30% increased Elemental Ailment Threshold")
     e2.push("25% increased Mana Regeneration Rate")
-    entries.push(QuestWhitelistEntry { name: "questAct 3Venom CryptsVenom Draught", allowed: e2 })
+    entries.push(QuestWhitelistEntry { name: "questAct 3Venom CryptsVenom Draught", allowed: e2, node_id: 52660i32, effects: [51539i32, 1322i32, 23584i32] })
 
     let e3 = Vec.new<str>()
     e3.push(collapse_ws("+15% of Armour also applies to Elemental Damage\n\tGain Deflection Rating equal to 12% of Evasion Rating\n\t12% faster start of Energy Shield Recharge"))
     e3.push("30% increased Global Armour, Evasion and Energy Shield")
-    entries.push(QuestWhitelistEntry { name: "questAct 4Eye of HinekoraTribal Medicine", allowed: e3 })
+    entries.push(QuestWhitelistEntry { name: "questAct 4Eye of HinekoraTribal Medicine", allowed: e3, node_id: 61963i32, effects: [28333i32, 53541i32] })
 
     let e4 = Vec.new<str>()
     e4.push("+5 to Strength")
     e4.push("+5% to Fire Resistance")
-    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadNgamahu's Test", allowed: e4 })
+    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadNgamahu's Test", allowed: e4, node_id: 7855i32, effects: [28411i32, 47471i32] })
 
     let e5 = Vec.new<str>()
     e5.push("+5 to Intelligence")
     e5.push("+5% to Cold Resistance")
-    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadTasalio's Test", allowed: e5 })
+    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadTasalio's Test", allowed: e5, node_id: 61559i32, effects: [29191i32, 37405i32] })
 
     let e6 = Vec.new<str>()
     e6.push("+5 to Dexterity")
     e6.push("+5% to Lightning Resistance")
-    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadTawhoa's Test", allowed: e6 })
+    entries.push(QuestWhitelistEntry { name: "questAct 4Halls Of The DeadTawhoa's Test", allowed: e6, node_id: 30762i32, effects: [27836i32, 24890i32] })
 
     let e7 = Vec.new<str>()
     e7.push("30% increased Life Recovery from Flasks")
     e7.push("30% increased Mana Recovery from Flasks")
-    entries.push(QuestWhitelistEntry { name: "questAct 4Abandoned PrisonGoddess of Justice", allowed: e7 })
+    entries.push(QuestWhitelistEntry { name: "questAct 4Abandoned PrisonGoddess of Justice", allowed: e7, node_id: 64768i32, effects: [37114i32, 57480i32] })
 
     QuestWhitelist { entries: entries }
 }
@@ -926,6 +930,87 @@ priv fn check_quest_value(wl: QuestWhitelist, name: str, raw_val: str) -> bool {
         }
     }
     true
+}
+
+// Quest nodes and options from PoB2 0.28 TreeData/1_0/tree.lua (isQuestReward).
+// The act is when Quest_us.txt and campaign_choices.blood grant the reward.
+// Expedition Boons (7753, 44745, 57906) are optional, so an export never has them.
+priv fn quest_node_min_act(nid: i32) -> Option<i32> {
+    match nid {
+        14354i32 | 17386i32 | 34570i32 => .Some(1i32),
+        49308i32 | 22820i32 => .Some(2i32),
+        46213i32 | 49123i32 | 52660i32 => .Some(3i32),
+        9654i32 | 7855i32 | 30762i32 | 61559i32 | 61963i32 | 64768i32 => .Some(4i32),
+        48343i32 | 55625i32 => .Some(5i32),
+        7753i32 | 44745i32 | 57906i32 => .Some(99i32),
+        _ => .None,
+    }
+}
+
+// Quest inputs of one ConfigSet, as the tree options they stand for.
+priv fn config_quest_choices(config_opt: Option<XmlElem>, cfg_id: i32, wl: QuestWhitelist) -> Vec<(i32, i32)> {
+    let out = Vec.new<(i32, i32)>()
+    let .Some(config_el) = config_opt else { return out }
+    let container = config_el.clone()
+    for cset in elem_findall(config_el, "ConfigSet") {
+        if (elem_get_attr(cset, "id") ?? "1").trim() == "${cfg_id}" { container = cset.clone() }
+    }
+    for input in elem_findall(container, "Input") {
+        let name = elem_get_attr(input, "name") ?? ""
+        let value = collapse_ws(elem_get_attr(input, "string") ?? "")
+        for entry in wl.entries {
+            if entry.name != name { continue }
+            for i in 0u64..entry.allowed.len() {
+                if entry.allowed[i] == value { out.push((entry.node_id, entry.effects[i])) }
+            }
+        }
+    }
+    out
+}
+
+// PoB2 0.27+ takes campaign rewards from the tree, so check them as strictly as
+// config inputs: right act, exactly one known option, and no disagreement with
+// the quest inputs read by older versions. Fixed rewards return effect 0.
+priv fn validate_quest_nodes(
+    spec_el: XmlElem, label: str, act_num: Option<i32>, wl: QuestWhitelist, config_choices: Vec<(i32, i32)>,
+) -> Vec<(i32, i32)> fails { PobError } {
+    let picked = Vec.new<(i32, i32)>()
+    for ov in elem_findall(spec_el, "Overrides") {
+        for vo in elem_findall(ov, "VariantOverride") {
+            let nid = parse_strict_i32(elem_get_attr(vo, "nodeId"), "VariantOverride/@nodeId", true, 1i32, false, 0i32)?
+            let eff = parse_strict_i32(elem_get_attr(vo, "effectId"), "VariantOverride/@effectId", true, 1i32, false, 0i32)?
+            picked.push((nid, eff))
+        }
+    }
+    let out = Vec.new<(i32, i32)>()
+    for raw in std.text.split(elem_get_attr(spec_el, "nodes") ?? "", ",") {
+        if raw.trim().is_empty() { continue }
+        let nid = parse_strict_i32(.Some(raw.clone()), "Spec/@nodes", true, 0i32, false, 0i32)?
+        let .Some(min_act) = quest_node_min_act(nid) else { continue }
+        if min_act > (act_num ?? 6i32) {
+            fail pob_validation_error("${label}: quest reward node ${nid} is not available at this stage")
+        }
+        let effect = 0i32
+        for entry in wl.entries {
+            if entry.node_id != nid { continue }
+            let count = 0u64
+            for (pn, pe) in picked {
+                if pn == nid { count = count + 1u64; effect = pe }
+            }
+            if count != 1u64 || !vec_contains_i32(entry.effects, effect) {
+                fail pob_validation_error("${label}: quest reward node ${nid} must select exactly one known option")
+            }
+        }
+        out.push((nid, effect))
+    }
+    for (cn, ce) in config_choices {
+        let matched = false
+        for (n, e) in out { if n == cn && e == ce { matched = true } }
+        if !matched {
+            fail pob_validation_error("${label}: quest reward node ${cn} does not select the option chosen in Config")
+        }
+    }
+    out
 }
 
 priv fn require_unique_section(root: XmlElem, tag: str, required: bool) -> Option<XmlElem> fails { PobError } {
@@ -1633,6 +1718,10 @@ priv fn parse_stage_plan(
         if ascii_lower((elem_get_attr(main_skill_el, "enabled") ?? "true").trim()) == "false" {
             fail pob_validation_error("Stage ${ts.stage_idx} (${ts.tier}) exported mainSocketGroup is disabled")
         }
+        let quest_nodes = validate_quest_nodes(
+            spec_el, "Spec(title='${spec_title}')", extract_act_from_title(spec_title), wl,
+            config_quest_choices(config_opt, stage_cfg_ids[sidx], wl),
+        )?
         stages.push(StagePlan {
             tier: ts.tier.clone(),
             spec_index: ts.stage_idx,
@@ -1643,6 +1732,7 @@ priv fn parse_stage_plan(
             title: spec_title,
             quest_inputs: sort_strs(stage_q_inputs[sidx]),
             stage_num: ts.stage_idx,
+            quest_nodes: quest_nodes,
         })
     }
 

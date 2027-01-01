@@ -1749,6 +1749,24 @@ test "W16B-02: campaign Act 1-6 ConfigSet emits resistancePenalty 0..-50 and End
         let ch_loaded = sebbuild.poe_opt_io.load_results_file_raw(ch_path)?
         let .Ok(real_xml) = build_unified_pob2_xml_full_checked(spec, ch_loaded.results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
         let _real_plan = sebbuild.poe_pob_runner.parse_and_validate_xml(real_xml, false, true)?
+        // Every act's quest rewards reach the tree with the player's choices.
+        let quest_plan = sebbuild.poe_pob_runner.parse_export_plan(real_xml, false)?
+        assert quest_plan.stages.len() == 10u64
+        for idx in 0u64..10u64 {
+            let act: Option<i32> = if idx < 6u64 { .Some((idx + 1u64).to_i32()) } else { .None }
+            let (want_nodes, want_choices) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(
+                act, ch_loaded.results.stages[idx].state.campaign_choices,
+            )
+            let got = quest_plan.stages[idx].quest_nodes
+            assert got.len() == want_nodes.len()
+            for (nid, effect) in got {
+                assert want_nodes.contains(nid)
+                if effect != 0i32 { assert want_choices.contains((nid, effect)) }
+            }
+            let chosen = 0u64
+            for (_, effect) in got { if effect != 0i32 { chosen = chosen + 1u64 } }
+            assert chosen == want_choices.len()
+        }
         for idx in 0u64..10u64 {
             let cs_id = i32_to_str((idx + 1u64).to_i32())
             let marker = "<ConfigSet id=\"${cs_id}\""

@@ -704,3 +704,39 @@ test "R23 scratch path resolution expands symlinks before dotdot and rejects pro
         check_scratch_outside_protected_dirs(safe_outside, safe_outside, .None)?
     }
 }
+
+priv fn quest_stage_xml(spec_body: str, config_inputs: str) -> str {
+    let title = "Act 4 Lv52"
+    let pre = "<PathOfBuilding2><Build level=\"52\" mainSocketGroup=\"1\"/><Tree activeSpec=\"1\"><Spec title=\"${title}\" ${spec_body}</Spec></Tree>"
+    let sets = "<Items activeItemSet=\"1\"><ItemSet id=\"1\" title=\"${title}\"/></Items><Skills activeSkillSet=\"1\"><SkillSet id=\"1\" title=\"${title}\"><Skill enabled=\"true\"><Gem nameSpec=\"Shadow Assault\"/></Skill></SkillSet></Skills>"
+    "${pre}${sets}<Config activeConfigSet=\"1\"><ConfigSet id=\"1\" title=\"${title}\"><Input name=\"resistancePenalty\" number=\"-30\"/>${config_inputs}</ConfigSet></Config></PathOfBuilding2>"
+}
+
+priv fn quest_stage_error(spec_body: str, config_inputs: str) -> str {
+    try {
+        let _ = parse_export_plan(quest_stage_xml(spec_body, config_inputs), true)?
+        ""
+    } catch {
+        e => e.message,
+    }
+}
+
+test "quest rewards on the tree need the right act and exactly one matching choice" {
+    let tasalio = "<Input name=\"questAct 4Halls Of The DeadTasalio's Test\" string=\"+5% to Cold Resistance\"/>"
+    let cold = "<VariantOverride nodeId=\"61559\" effectId=\"37405\"/>"
+    let int_choice = "<VariantOverride nodeId=\"61559\" effectId=\"29191\"/>"
+    let plan = parse_export_plan(quest_stage_xml("nodes=\"100,9654,61559\"><Overrides>${cold}</Overrides>", tasalio), true)?
+    assert plan.stages[0].quest_nodes == [(9654i32, 0i32), (61559i32, 37405i32)]
+    assert encode_plan_json(plan, .None).contains("{\"nodeId\":61559,\"effectId\":37405}")
+
+    // No choice, two choices, an unknown choice, and a choice that differs from Config.
+    assert quest_stage_error("nodes=\"61559\">", "").contains("exactly one known option")
+    assert quest_stage_error("nodes=\"61559\"><Overrides>${cold}${int_choice}</Overrides>", "").contains("exactly one known option")
+    assert quest_stage_error("nodes=\"61559\"><Overrides><VariantOverride nodeId=\"61559\" effectId=\"28411\"/></Overrides>", "").contains("exactly one known option")
+    assert quest_stage_error("nodes=\"61559\"><Overrides>${int_choice}</Overrides>", tasalio).contains("chosen in Config")
+    // The choice is in Config but not on the tree: newer PoB2 would drop it.
+    assert quest_stage_error("nodes=\"100\">", tasalio).contains("chosen in Config")
+    // Act 5 reward in Act 4, and an optional Expedition Boon.
+    assert quest_stage_error("nodes=\"48343\">", "").contains("not available at this stage")
+    assert quest_stage_error("nodes=\"44745\">", "").contains("not available at this stage")
+}

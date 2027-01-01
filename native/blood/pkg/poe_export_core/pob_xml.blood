@@ -337,6 +337,8 @@ fn quest_input_min_act(input_name: str) -> i32 {
     }
 }
 
+// Only PoB2 0.26 and older read these quest inputs. Newer versions ignore them
+// and use the quest nodes and VariantOverrides in each <Spec>.
 // PoB 0.26 ConfigOptions.lua:68-82 enables every fixed reward by default.
 // Use Data/QuestRewards.lua:81-107,126,155,254,280 for the literal PoB keys,
 // including its legacy Interlude labels for Act 5 (Quest_us.txt:2385-99).

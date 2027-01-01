@@ -1,4 +1,4 @@
-// Headless PoB2 v0.26.0+ LuaJIT runtime resolver, persistent daemon runner,
+// Headless PoB2 v0.28.0+ LuaJIT runtime resolver, persistent daemon runner,
 // one-shot fallback, JSON protocol codec, and SHA-256 response cache.
 // Pure Blood headless PoB2 runner core.
 // Fixes W12 Bug #2 (consistent `build:GetLoadoutByName`) and
@@ -61,7 +61,7 @@ pub fn lua_core_script() -> str {
     b.push_str("    __mainObject__.promptMsg = nil\n    newBuild()\n")
     b.push_str("    local baselineConfigInputs = copyTable(build.configTab.input or {}, true)\n")
     b.push_str("    local baselinePlaceholders = copyTable(build.configTab.placeholder or {}, true)\n")
-    // PoB2 0.26.0 draws the initial tab on import. PassiveTreeView.lua:1305
+    // PoB2 0.28.0 draws the initial tab on import. PassiveTreeView.lua:1305
     // dereferences absent Timeless Jewel textures in headless mode. Change
     // only the initial tab in memory, keeping the exported XML untouched.
     b.push_str("    xmlText = xmlText:gsub('(<Build%s[^>]-)viewMode=\"TREE\"', '%1viewMode=\"NOTES\"', 1)\n")
@@ -93,6 +93,12 @@ pub fn lua_core_script() -> str {
     b.push_str("        if #build.configTab.configSetOrderList > 1 then\n")
     b.push_str("            local loadout = build:GetLoadoutByName(specObj.title or \"Default\")\n")
     b.push_str("            if not loadout or loadout.configSetId ~= configSetId then failValidation(tier .. \": PoB2 GetLoadoutByName mismatch\") end\n")
+    b.push_str("        end\n")
+    // PoB2 only prints a console line when it drops a quest node or its choice.
+    b.push_str("        for _, q in ipairs(st.questNodes or {}) do\n")
+    b.push_str("            if not specObj.allocNodes[q.nodeId] then failValidation(tier .. \": PoB2 did not load quest reward node \" .. q.nodeId .. \" (PoB2 0.27.0 or newer is required)\") end\n")
+    b.push_str("            local picked = specObj.hashOverrides[q.nodeId]\n")
+    b.push_str("            if q.effectId ~= 0 and (not picked or picked.variantEffectId ~= q.effectId) then failValidation(tier .. \": PoB2 did not apply the choice of quest reward node \" .. q.nodeId) end\n")
     b.push_str("        end\n")
     b.push_str("        build.treeTab:SetActiveSpec(specIdx, true)\n")
     b.push_str("        build.itemsTab:SetActiveItemSet(itemSetId, true)\n")
@@ -685,7 +691,7 @@ pub fn resolve_pob2_runtime() -> Pob2Runtime needs { std.sys.Env, std.sys.Fs } f
     let raw_src = match std.sys.Env.var_non_empty(ENV_POB2_SRC) {
         .Some(v) => v,
         .None => fail pob_dependency_error(
-            "Headless PoB2 v0.26.0 is not configured: set ${ENV_POB2_SRC} to PoB2's src/ directory (containing HeadlessWrapper.lua)."
+            "Headless PoB2 v0.28.0 is not configured: set ${ENV_POB2_SRC} to PoB2's src/ directory (containing HeadlessWrapper.lua)."
         ),
     }
     let flavor = std.path.host_flavor()
@@ -742,6 +748,15 @@ pub fn encode_plan_json(plan: PackPlan, expected_weapon_set: Option<i32>) -> str
         w.begin_array()
         for q in 0u64..st.quest_inputs.len() {
             w.str(st.quest_inputs[q])
+        }
+        w.end_array()
+        w.key("questNodes")
+        w.begin_array()
+        for (nid, effect) in st.quest_nodes {
+            w.begin_object()
+            w.field_i64("nodeId", nid.to_i64())
+            w.field_i64("effectId", effect.to_i64())
+            w.end_object()
         }
         w.end_array()
         w.end_object()

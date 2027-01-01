@@ -7589,9 +7589,9 @@ fn build_pob_stage_spec_full_with_variants(
         }
     }
 
-    // ConfigOptions.lua:56-75 applies quest choices via ConfigSet. They are
-    // not multiple-choice variants (PassiveSpec.lua:228-234,395-398).
-    let (q_nodes, _) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(
+    // PoB2 0.27+ keeps quest rewards on the tree. A multiple-choice reward has
+    // no stats until a VariantOverride selects one (PassiveSpec.lua:240-250).
+    let (q_nodes, q_vars) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(
         act_num_for_stage(stage_spec),
         st.campaign_choices,
     )
@@ -7604,6 +7604,9 @@ fn build_pob_stage_spec_full_with_variants(
                 merged_vars.push((cnid, ceff))
             }
         }
+    }
+    for (qnid, qeff) in q_vars {
+        if seen_var_pairs.insert((qnid, qeff)) { merged_vars.push((qnid, qeff)) }
     }
     let all_nodes = Vec.new<i32>()
     for nid in st.shared_nodes { push_unique_i32(mut all_nodes, nid) }
