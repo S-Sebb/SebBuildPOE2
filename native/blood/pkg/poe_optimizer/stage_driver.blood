@@ -2334,6 +2334,9 @@ fn run_gear_and_unique_phase(
             if cost <= 2.0 {
                 cheap.push(entry)
             }
+            // Fast mode has one repair pass. It may not afford to undo a
+            // swap that deepens an EHP shortfall to gain another floor.
+            if cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) && r.sim_ehp_min < cur_res.sim_ehp_min { continue }
             let (cand_ok_b, _bt, _bbd) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, batch_states[bi], stage)
             if (!cur_ok_b || cand_ok_b) && is_strictly_better_for_stage(batch_states[bi], r, cur_st, cur_res, stage, 1e-7) {
                 let (rv_st, rv_chg) = revalidate_skills_for_equipped_weapons(world, spec, stage, batch_states[bi])
@@ -11984,6 +11987,56 @@ priv fn post_canon_improves_or_tie_breaks_supports(
         && state_support_tie_break_better(gems, fn_st, cur_st)
 }
 
+// Small socket gains can close an EHP gap together when none does alone.
+// Pay by trimming rare affixes that add no EHP. Fast mode skips the deeper
+// refits that would otherwise find these upgrades.
+priv fn stack_ehp_sockets(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let evals = 0u64
+    let cur = st.clone()
+    let res = score.clone()
+    for it in cur.items.clone() {
+        if it.rarity != .Rare || it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 { continue }
+        let .Some(trim) = gear_cheaper_rare(world, stage, it, false) else { continue }
+        let t = sebbuild.poe_opt_repairs.with_item_replaced(cur, it.slot, trim)
+        let r = eval_state(world, spec, stage, t)
+        evals += 1u64
+        if r.sim_ehp_min < res.sim_ehp_min || is_strictly_better_for_stage(cur, res, t, r, stage, 1e-7) { continue }
+        cur = t
+        res = r
+    }
+    for _step in 0i32..8i32 {
+        if stage.meets_ehp_floor(res.sim_ehp_min) { break }
+        let best = cur.clone()
+        let high = res.clone()
+        for it in cur.items.view_of() {
+            if it.slot != .Helmet && it.slot != .Body && it.slot != .Boots && it.slot != .Gloves { continue }
+            let choices = Vec.new<sebbuild.poe_types.LiteralItem>()
+            priced_socket_alternatives(world, stage, cur, it, mut choices)
+            for item in choices {
+                let t = sebbuild.poe_opt_repairs.with_item_replaced(cur, it.slot, item)
+                if !stage_budget_ok(world.economy, t, stage) { continue }
+                let r = eval_state(world, spec, stage, t)
+                evals += 1u64
+                if r.sim_ehp_min <= high.sim_ehp_min || !is_strictly_better_for_stage(t, r, cur, res, stage, 1e-7) { continue }
+                best = t
+                high = r
+            }
+        }
+        if high.sim_ehp_min <= res.sim_ehp_min { break }
+        cur = best
+        res = high
+    }
+    if is_strictly_better_for_stage(cur, res, st, score, stage, 1e-7) {
+        st = cur
+        score = res
+    }
+    evals
+}
+
 /// Dedicated EHP floor recovery pass for stages still failing `stage.min_pob_ehp`.
 /// Combines rare EHP resynthesis (`repair_ehp_floor`), offensive-unique -> defensive-rare
 /// swaps & runes (`run_defensive_ehp_upgrade_pass`), Body base upgrade with travel replanning,
@@ -13856,14 +13909,17 @@ priv fn optimize_stage_from_seed(
     } else { false })
     let search_cfg = if repeated { tree_cfg } else { cfg }
     let cert_reserve_s = if cfg.is_fast { 0.0 } else { phase7_cert_reserve_s(stage) }
-    let rounds = search_cfg.outer_rounds
+    // The deep link search dominates this stage. Run it once, then refit the
+    // cheaper skill choices to the rebuilt tree and gear in one more round.
+    let rounds = if repeated { 2i32 } else { search_cfg.outer_rounds }
+    let fit_jewels_late = false
     for _r in 0i32..rounds {
         if !cfg.is_fast && _r > 0i32 && remaining_stage_s(t0, deadline_ms) <= cert_reserve_s + 2.0 {
             break
         }
         // Phase 1: Ascendancy, active skills, supports & Spirit.
         let (s1, r1, e1) = run_skills_and_spirit_phase(
-            world, asc_meta, spec, stage, prev_opt, cur_st, cur_res, search_cfg.is_fast,
+            world, asc_meta, spec, stage, prev_opt, cur_st, cur_res, if _r == 0i32 { search_cfg.is_fast } else { cfg.is_fast },
         )
         frontier.retain(s1, r1)
         total_evals = total_evals + e1
@@ -13937,6 +13993,10 @@ priv fn optimize_stage_from_seed(
             }
         }
 
+        // Fast mode runs one repair pass. Keep the budget free for a missing
+        // EHP floor and fit optional jewels and anoints after the repairs.
+        fit_jewels_late = cfg.is_fast && _r == rounds - 1i32 && !stage.meets_ehp_floor(cur_res.sim_ehp_min)
+        if fit_jewels_late { continue }
         // Phase 4: Jewels & Amulet Anoint (guarded against dual Boss+Clear DPS regression vs prev_opt / severe gutting).
         let (s4, r4, e4) = run_jewels_and_anoint_phase(
             world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res,
@@ -13975,6 +14035,13 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + e5
     cur_st = s5
     cur_res = r5
+    if fit_jewels_late {
+        let (st, r, n) = run_jewels_and_anoint_phase(world, bundle, kw_table, spec, stage, prev_opt, cfg, cur_st, cur_res)
+        frontier.retain(st, r)
+        total_evals += n
+        cur_st = st
+        cur_res = r
+    }
     if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take = match (best_legal_st.clone(), best_legal_res.clone()) {
             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
@@ -14272,6 +14339,9 @@ priv fn optimize_stage_from_seed(
         if ehp_pre_chg {
             cur_st = ehp_pre_st
             cur_res = ehp_pre_res
+        }
+        if cfg.is_fast && !stage.meets_ehp_floor(cur_res.sim_ehp_min) {
+            total_evals += stack_ehp_sockets(world, spec, stage, mut cur_st, mut cur_res)
         }
     }
     // Dedicated Item Rarity floor recovery BEFORE Phase 7 so certification starts meeting min_item_rarity.
