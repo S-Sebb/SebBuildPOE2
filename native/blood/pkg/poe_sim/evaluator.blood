@@ -1908,9 +1908,34 @@ pub fn evaluate_gear_trial_cached(
 pub fn hydrate_gear_trial(
     world: WorldContext, trial: sebbuild.poe_types.BuildState, gear: PreparedGear,
 ) -> (sebbuild.poe_types.BuildState, Vec<str>) {
-    if trial.items.len() < gear.raw.len() { return hydrate_state_for_eval_with_errors(world, trial) }
-    for i in 0u64..gear.raw.len() {
-        if trial.items[i] != gear.raw[i] { return hydrate_state_for_eval_with_errors(world, trial) }
+    let changed = trial.items.len() < gear.raw.len()
+    for i in 0u64..std.num.min(trial.items.len(), gear.raw.len()) {
+        if trial.items[i] != gear.raw[i] {
+            changed = true
+            break
+        }
+    }
+    if changed {
+        // Each item finalizes independently. If the original failed, rebuild
+        // all items to preserve exact diagnostic ordering and multiplicity.
+        if !gear.errors.is_empty() { return hydrate_state_for_eval_with_errors(world, trial) }
+        let out = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(trial.items.len())
+        let failures = Vec.new<str>()
+        for i in 0u64..trial.items.len() {
+            let it = trial.items[i]
+            // Swaps may append a replacement, shifting the following items.
+            let same = for j in 0u64..gear.raw.len() {
+                if it.slot == gear.raw[j].slot && it == gear.raw[j] { break j }
+            } else { gear.raw.len() }
+            if same < gear.raw.len() {
+                out.push(gear.items[same].clone())
+            } else {
+                let (one, errs) = hydrate_items(world, trial.items.view_of()[i..i+1u64])
+                out.push(one[0u64].clone())
+                for err in errs { failures.push(err.clone()) }
+            }
+        }
+        return (with_hydrated_items(trial, move out), failures)
     }
     let items = gear.items.clone()
     let errors = gear.errors.clone()

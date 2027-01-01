@@ -463,7 +463,7 @@ pub fn resolve_active_ws_stats_for_state(
     resolve_hydrated_ws_stats(world, spec, stage, hydrated)
 }
 
-priv fn resolve_hydrated_ws_stats(
+fn resolve_hydrated_ws_stats(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
@@ -535,7 +535,7 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     reconcile_travel_prepared(world, csr, spec, stage, prev_opt, st, gear)
 }
 
-priv fn reconcile_travel_prepared(
+fn reconcile_travel_prepared(
     world: sebbuild.poe_sim.WorldContext,
     csr: sebbuild.poe_types.TreeGraphCSR,
     spec: sebbuild.poe_types.BuildSpec,

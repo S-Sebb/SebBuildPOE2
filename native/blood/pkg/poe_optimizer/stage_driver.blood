@@ -1272,9 +1272,22 @@ priv fn prepare_tree_trial(
     prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     st: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_types.BuildState {
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev, st)
+}
+
+priv fn prepare_tree_trial_with_gear(
+    gear: sebbuild.poe_sim.PreparedGear,
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.BuildState {
     let synced = sync_tree_jewels(world, stage, st)
     if travel_attrs_missing_any(csr, synced) {
-        let (planned, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev, synced)
+        let (planned, _) = reconcile_travel_prepared(world, csr, spec, stage, prev, synced, gear)
         return planned
     }
     let (pruned, _) = reconcile_travel_attrs(synced)
@@ -1447,7 +1460,7 @@ fn run_tree_phase_with_deadline_and_req(
             }
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, idxs)
-            let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
             if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
                 || !is_state_hygiene_valid(world, bundle, stage, cand_rec) {
                 .Illegal
@@ -1480,7 +1493,7 @@ fn run_tree_phase_with_deadline_and_req(
                 if !same_base {
                     let b_cand = clone_build_state(base_tree)
                     b_cand.shared_nodes = base_raw
-                    jac_state = prepare_tree_trial(world, csr, spec, stage, prev_opt, b_cand)
+                    jac_state = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, b_cand)
                     let br = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, jac_state, gear, mut jac_memo)
                     evals = evals + 1u64
                     jac_base_res = clone_sim_result(br)
@@ -1513,7 +1526,7 @@ fn run_tree_phase_with_deadline_and_req(
             last_jac_opt = .Some(gres.jacobian)
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
-            let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+            let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
             let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
             evals = evals + 1u64
             if is_state_hygiene_valid(world, bundle, stage, cand_rec)
@@ -1559,7 +1572,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.shared_nodes = idxs_to_raw_ids(csr, sh)
                 cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
                 cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
                 if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                     .Illegal
                 } else {
@@ -1574,7 +1587,7 @@ fn run_tree_phase_with_deadline_and_req(
                 cand.shared_nodes = idxs_to_raw_ids(csr, pres.shared_nodes.view_of())
                 cand.ws1_nodes = idxs_to_raw_ids(csr, pres.ws1_nodes.view_of())
                 cand.ws2_nodes = idxs_to_raw_ids(csr, pres.ws2_nodes.view_of())
-                let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+                let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
                 let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                 evals = evals + 1u64
                 if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1622,7 +1635,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.shared_nodes = idxs_to_raw_ids(csr, sh)
                     cand.ws1_nodes = idxs_to_raw_ids(csr, w1)
                     cand.ws2_nodes = idxs_to_raw_ids(csr, w2)
-                    let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
                     if respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr) {
                         .Illegal
                     } else {
@@ -1641,7 +1654,7 @@ fn run_tree_phase_with_deadline_and_req(
                     cand.shared_nodes = idxs_to_raw_ids(csr, wsres.shared_nodes.view_of())
                     cand.ws1_nodes = idxs_to_raw_ids(csr, wsres.ws1_nodes.view_of())
                     cand.ws2_nodes = idxs_to_raw_ids(csr, wsres.ws2_nodes.view_of())
-                    let cand_rec = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand)
+                    let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
                     let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
                     evals = evals + 1u64
                     if !respec_exceeded_with_csr(prev_opt, stage, cand_rec, csr)
@@ -1672,7 +1685,7 @@ fn run_tree_phase_with_deadline_and_req(
     )
     if rep.repaired || fill.changed {
         let cand_raw = apply_tree_split_state(bundle, cur_st, fill.state)
-        let cand = prepare_tree_trial(world, csr, spec, stage, prev_opt, cand_raw)
+        let cand = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand_raw)
         let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand, gear, mut timeline_memo)
         evals = evals + 1u64
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)

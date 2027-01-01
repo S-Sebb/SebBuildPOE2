@@ -17,7 +17,7 @@ priv struct GearBranch {
 
 priv fn gear_branch(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear, st: sebbuild.poe_types.BuildState,
     r: sebbuild.poe_types.SimResult, changed: bool, incumbent_grants: Vec<str>,
 ) -> GearBranch {
     let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
@@ -30,7 +30,11 @@ priv fn gear_branch(
             }
         }
     }
-    let attr = if r.legal { 0.0 } else { std.f64.max(0.0, -min_attr_margin_for_state(world, spec, stage, st).to_f64()) }
+    let attr = if r.legal { 0.0 } else {
+        let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, st, gear)
+        let stats = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+        std.f64.max(0.0, -compute_min_attr_margin_from_ws(world.gems, st, stats.view_of()).to_f64())
+    }
     let gaps = [
         if paid { 0.0 } else { std.f64.max(0.0, cost - cap) / std.f64.max(1.0, cap) },
         attr, ele,
@@ -272,12 +276,14 @@ fn search_gear_frontier(
         if !changed || respec_exceeded_with_csr(prev, stage, fixed, bundle.csr) { return 0u64 }
         fixed
     } else { seed.clone() }
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
     let beam = Vec.new<GearBranch>()
     if repair {
-        let evaluated = eval_state(world, spec, stage, st)
-        beam.push(gear_branch(world, spec, stage, st, evaluated, true, []))
+        let evaluated = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, st, gear, mut memo)
+        beam.push(gear_branch(world, spec, stage, gear, st, evaluated, true, []))
     } else {
-        beam.push(gear_branch(world, spec, stage, st, score, false, []))
+        beam.push(gear_branch(world, spec, stage, gear, st, score, false, []))
     }
     let incumbent_grants = beam[0u64].grants.clone()
     beam[0u64].grants = []
@@ -358,9 +364,9 @@ fn search_gear_frontier(
                 }
                 let _ = fit_secondary_gem_costs(world, stage, mut trial)
                 if !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { continue }
-                let r = eval_state(world, spec, stage, trial)
+                let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trial, gear, mut memo)
                 evals += 1u64
-                let next = gear_branch(world, spec, stage, trial, r, true, incumbent_grants)
+                let next = gear_branch(world, spec, stage, gear, trial, r, true, incumbent_grants)
                 if weapon && !mana_sustainable(r) && next.damage > rescue_power
                     && stage_budget_ok(world.economy, trial, stage) {
                     let other_error = for err in r.legality_errors.view_of() {
@@ -385,9 +391,9 @@ fn search_gear_frontier(
                             let rune = world.items.augments[id.to_u64()].name
                             let .Some(alt) = gear_rune_variant(world.items, stage, trial, shield, "${rune} (Armour)", 0u64) else { continue }
                             let paired = sebbuild.poe_opt_repairs.with_item_replaced(trial, shield.slot, alt)
-                            let result = eval_state(world, spec, stage, paired)
+                            let result = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, paired, gear, mut memo)
                             evals += 1u64
-                            gear_keep(mut pool, gear_branch(world, spec, stage, paired, result, true, incumbent_grants))
+                            gear_keep(mut pool, gear_branch(world, spec, stage, gear, paired, result, true, incumbent_grants))
                         }
                     }
                 }
@@ -398,7 +404,7 @@ fn search_gear_frontier(
                 let (count, changed) = try_mana_flask_rescue(world, spec, stage, base, mut fit, mut r)
                 evals += count
                 if changed {
-                    let repaired = gear_branch(world, spec, stage, fit, r, true, incumbent_grants)
+                    let repaired = gear_branch(world, spec, stage, gear, fit, r, true, incumbent_grants)
                     if repaired.complete {
                         let improve = match best_pair {
                             .Some(old) => repaired.damage > old.damage,
