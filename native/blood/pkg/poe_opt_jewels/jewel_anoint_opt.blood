@@ -19,6 +19,7 @@ pub struct JewelOptContext {
     pub market_evidence: std.Map<str, sebbuild.poe_jewels.ExactRollMarketEvidence>,
     pub eff_passive_budget: i32,
     pub dead_nodes: std.Set<i32>,
+    pub has_mana_leech_source: bool = false,
     pub node_weights: Option<std.Map<i32, f64>>,
     pub joint_assign: i32 = -1i32, // <0 auto, 0 sequential only, 1 force joint
     pub base_non_jewel_cost_div: f64 = 0.0,
@@ -2513,6 +2514,28 @@ pub fn collect_anoint_candidates(
     state: sebbuild.poe_types.BuildState,
     ctx: JewelOptContext,
 ) -> Vec<AnointCandidate> {
+    collect_anoints_for_mana(state, ctx, false, false)
+}
+
+priv fn tight_mana(tl: sebbuild.poe_types.TimelineReport) -> bool {
+    tl.oom_events > 0i32 || (tl.duration_s > 0.0 && tl.min_mana_pct < 25.0)
+}
+
+priv fn anoints_for_result(
+    state: sebbuild.poe_types.BuildState, ctx: JewelOptContext, res: sebbuild.poe_types.SimResult,
+) -> Vec<AnointCandidate> {
+    let clear = tight_mana(res.clear_timeline) || res.clear_oom_events > 0i32
+    let wave = tight_mana(res.exp_timeline)
+    let tight = ctx.config.is_fast && (clear || wave || tight_mana(res.boss_timeline) || res.boss_oom_events > 0i32)
+        && !is_state_has_blood_magic(state)
+    let kills = (clear && res.clear_timeline.targets_killed > 0i32)
+        || (wave && res.exp_timeline.targets_killed > 0i32)
+    collect_anoints_for_mana(state, ctx, tight, kills)
+}
+
+priv fn collect_anoints_for_mana(
+    state: sebbuild.poe_types.BuildState, ctx: JewelOptContext, tight: bool, kills: bool,
+) -> Vec<AnointCandidate> {
     let out = Vec.new<AnointCandidate>()
     let am_idx = match find_amulet_index(state) {
         .Some(i) => i,
@@ -2603,6 +2626,48 @@ pub fn collect_anoint_candidates(
         kept.insert(ranked[i].1.raw_id)
         out.push(ranked[i].1.clone())
     }
+    // Preserve the normal top 64 and try the strongest eligible source per
+    // recovery stat. This only adds probes. The simulator decides the winner.
+    if tight && cap < ranked.len() {
+        // Laviangas_Spirits.txt:59-63 and resolve_stats.blood lav_rate.
+        let passive = false
+        let blocked = has_cradle
+        for it in state.items.view_of() {
+            if it.slot == .ManaFlask1 && it.name == "Lavianga's Spirits" { passive = true }
+            if it.name == "Indigon" { blocked = true }
+        }
+        let budget: Option<f64> = match ctx.stage.budget_cap_div {
+            .Some(limit) => .Some(limit - ctx.base_non_anoint_cost_div), .None => .None,
+        }
+        let best = std.Map.new<u16, (f64, u64)>()
+        for i in 0u64..ranked.len() {
+            if !budget_ok(ranked[i].1.cost_div, budget) { continue }
+            let .Some(idx) = ctx.raw_to_idx.lookup(ranked[i].1.raw_id) else { continue }
+            for j in ctx.csr.stat_off[idx.to_u64()].to_u64()..ctx.csr.stat_off[idx.to_u64() + 1u64].to_u64() {
+                let id = ctx.csr.stat_ids[j]
+                let value = ctx.csr.stat_vals[j]
+                let useful = match id {
+                    sebbuild.poe_types.STAT_MANA_ON_KILL_PCT | sebbuild.poe_types.STAT_MANA_ON_KILL => kills,
+                    sebbuild.poe_types.STAT_INC_MANA_LEECHED | sebbuild.poe_types.STAT_MANA_LEECH_SPEED_PCT => ctx.has_mana_leech_source,
+                    sebbuild.poe_types.STAT_FLASK_MANA_REC_INC | sebbuild.poe_types.STAT_CELESTIAL_CONCOCTION => passive && !blocked,
+                    sebbuild.poe_types.STAT_MANA_REGEN_PCT | sebbuild.poe_types.STAT_COST_EFFICIENCY
+                    | sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY | sebbuild.poe_types.STAT_MANA_COST_EFF
+                    | sebbuild.poe_types.STAT_PHYS_MANA_LEECH | sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH => true,
+                    _ => false,
+                }
+                if !useful || value <= 0.0 { continue }
+                if best.lookup(id) is .Some(old) && old.0 >= value { continue }
+                best.insert(id, (value, i))
+            }
+        }
+        let extra = std.Set.new<u64>()
+        for id in best.keys() {
+            if best.lookup(id) is .Some(choice) { extra.insert(choice.1) }
+        }
+        for i in cap..ranked.len() {
+            if extra.contains(i) && kept.insert(ranked[i].1.raw_id) { out.push(ranked[i].1.clone()) }
+        }
+    }
     if ctx.config.is_fast && existing_nid > 0i32 && !kept.contains(existing_nid) {
         for r in ranked {
             if r.1.raw_id == existing_nid {
@@ -2634,7 +2699,7 @@ pub fn optimize_anoint(
         }
     }
 
-    let cands = collect_anoint_candidates(state, ctx)
+    let cands = anoints_for_result(state, ctx, base_res)
     let min_fun = ctx.stage.min_fun_criteria
     let best_st = clone_build_state(state)
     let best_res = base_res.clone()

@@ -3822,6 +3822,7 @@ pub fn build_jewel_opt_ctx_with_table(
         market_evidence: std.Map.new<str, sebbuild.poe_jewels.ExactRollMarketEvidence>(),
         eff_passive_budget: eff_bud,
         dead_nodes: dead_set,
+        has_mana_leech_source: dead_flags.has_mana_leech_source,
         node_weights: .None,
         joint_assign: if cfg.is_fast { 0i32 } else { -1i32 },
         base_non_jewel_cost_div: 0.0,

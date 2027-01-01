@@ -2920,3 +2920,38 @@ test "R27 W31A-07: exclude Invocation-only anoints (29288 Deadly Invocations) wi
         )
     }
 } }
+
+test "mana stressed anoint probes distinguish lone boss, kills, leech and passive flask" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.invoker_dagger())
+    let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let ctx = make_test_ctx(make_stage(.Late, .None), sebbuild.poe_types.OptimizerConfig.fast(),
+        geom, bundle.csr, bundle.raw_id_to_idx, sebbuild.poe_tree_data.class_start_node_id("Monk"), .None, 118i32)
+    let st = make_base_state([], .Some(make_amulet(0i32, "", [])))
+    st.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .ManaFlask1, rarity: .Magic, name: "Mana Flask", base_name: "Ultimate Mana Flask",
+    })
+    let sim = make_sim_result(1.0, true)
+    let normal = anoints_for_result(st, ctx, sim)
+    assert normal.len() == 64u64
+    sim.boss_timeline.min_mana_pct = 24.0
+    let boss = anoints_for_result(st, ctx, sim)
+    assert boss.len() > normal.len()
+    for i in 0u64..normal.len() { assert boss[i].raw_id == normal[i].raw_id }
+    for i in normal.len()..boss.len() {
+        assert boss[i].raw_id != 54425i32 && boss[i].raw_id != 15829i32 && boss[i].raw_id != 14383i32
+    }
+    sim.exp_timeline.oom_events = 1i32
+    sim.exp_timeline.targets_killed = 5i32
+    let wave = anoints_for_result(st, ctx, sim)
+    assert wave.len() > boss.len()
+    ctx.has_mana_leech_source = true
+    let leech = anoints_for_result(st, ctx, sim)
+    assert leech.len() > wave.len()
+    st.items[2u64].name = "Lavianga's Spirits"
+    st.items[2u64].rarity = .Unique
+    let passive = anoints_for_result(st, ctx, sim)
+    assert passive.len() > leech.len()
+    let found = for cand in passive { if cand.raw_id == 54425i32 { break true } } else { false }
+    assert found
+} }
