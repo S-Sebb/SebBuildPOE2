@@ -1002,6 +1002,26 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
             if it.base_name == first.base_name && it.local.phys_max != first.local.phys_max { distinct = true }
         }
         assert distinct
+        // Cobra_Lash.txt:43-49,336-342 and Whirling_Blades.txt:12-17,250-254.
+        let split = st.clone()
+        split.items.push(first.clone())
+        split.primary_clear_skill = "Cobra Lash"
+        split.primary_boss_skill = "Whirling Blades"
+        split.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cobra Lash", weapon_sets_mask: 1u8, role: "clear" },
+            sebbuild.poe_types.EquippedSkill { name: "Whirling Blades", weapon_sets_mask: 3u8, role: "boss" },
+        ]
+        assert missing_boss_weapon_skill(world, split) is .None
+        split.skills[1].weapon_sets_mask = 2u8
+        let boss_id = missing_boss_weapon_skill(world, split).get()?
+        let bosses = stage_rare_alternatives(world, spec, stage, split, .Weapon2, false)
+        assert !bosses.is_empty() && bosses[0].slot == .Weapon2
+        let pair = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+            world.catalog, split, [bosses[0].clone()], .None, [], .Some(world.uniques),
+        ).get()?
+        assert missing_boss_weapon_skill(world, pair) is .None
+        let profile = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, pair.items.view_of(), 2u8)
+        assert sebbuild.poe_catalog.skill_matches_weapon_profile(world.gems.skills[boss_id.to_u64()], profile)
         let weapon = first.clone()
         weapon.augments = ["Perfect Iron Rune (Weapon)"]
         weapon.socket_count = 1i32

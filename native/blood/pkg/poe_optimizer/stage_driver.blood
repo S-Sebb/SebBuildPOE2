@@ -1535,7 +1535,7 @@ priv fn stage_rare_alternatives(
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
     match sl {
-        .Weapon1 => {
+        .Weapon1 | .Weapon2 => {
             if stage.is_campaign() { return [] }
             bases = sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage)
         },
@@ -1569,7 +1569,7 @@ priv fn stage_rare_alternatives(
         for mode in modes {
             let offensive = mode == ATTACK_CRIT_PROFILE
             if offensive && (!(stage.tier == .Late || stage.tier == .Chase)
-                || !(sl == .Weapon1 || sl == .Amulet || sl == .Gloves || sl == .Ring1 || sl == .Ring2)) { continue }
+                || !(sl == .Weapon1 || sl == .Weapon2 || sl == .Amulet || sl == .Gloves || sl == .Ring1 || sl == .Ring2)) { continue }
             // Local weapon damage, APS and crit affect beam ordering. Reuse
             // only the affixes of non-weapon crafts, never another base's implicits.
             let key = "${table}/${mode}"
@@ -1728,6 +1728,30 @@ priv fn try_jewellery_with_travel(
     evals
 }
 
+// Keywords.txt:4483-4494. A missing set normally inherits WS1. Only
+// explore a separate loadout for an explicit WS2 boss and WS1 clear split.
+priv fn missing_boss_weapon_skill(
+    world: sebbuild.poe_sim.WorldContext,
+    st: sebbuild.poe_types.BuildState,
+) -> Option<u16> {
+    if !item_slot_present(st.items.view_of(), .Weapon1) || item_slot_present(st.items.view_of(), .Weapon2)
+        || st.primary_boss_skill == st.primary_clear_skill { return .None }
+    let clear = false
+    let boss: Option<u16> = .None
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        let .Some(id) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+        if eq.name == st.primary_clear_skill && (eq.weapon_sets_mask & 1u8) != 0u8 {
+            let profile = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
+            clear = sebbuild.poe_catalog.skill_matches_weapon_profile(world.gems.skills[id.to_u64()], profile)
+        }
+        if eq.name == st.primary_boss_skill && (eq.weapon_sets_mask & 3u8) == 2u8 && !eq.granted_by_item {
+            boss = .Some(id)
+        }
+    }
+    if clear { boss } else { .None }
+}
+
 fn run_gear_and_unique_phase(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -1781,9 +1805,11 @@ fn run_gear_and_unique_phase(
 
     let ci_on = is_ci_active(cur_st)
     let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
+    let expand_ws2: Option<u16> = if !cfg.is_fast && !stage.is_campaign() && round_idx == 0i32 {
+        missing_boss_weapon_skill(world, cur_st)
+    } else { .None }
     for sl in probe_slots {
-        // A gear probe must not create a new weapon set or unlock a charm slot.
-        if (sl == .Weapon2 || sl == .Weapon3 || sl == .Charm2 || sl == .Charm3)
+        if ((sl == .Weapon2 && expand_ws2 is .None) || sl == .Weapon3 || sl == .Charm2 || sl == .Charm3)
             && !item_slot_present(cur_st.items.view_of(), sl) { continue }
         if sl == .Offhand2 && !item_slot_present(cur_st.items.view_of(), .Weapon2) { continue }
         if sl == .Offhand3 && !item_slot_present(cur_st.items.view_of(), .Weapon3) { continue }
@@ -1861,6 +1887,10 @@ fn run_gear_and_unique_phase(
                 let .Some(cand_st) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
                     world.catalog, cur_st, [pit.clone()], .None, [], .Some(world.uniques),
                 ) else { continue }
+                if sl == .Weapon2 && expand_ws2 is .Some(boss_id) {
+                    let profile = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, cand_st.items.view_of(), 2u8)
+                    if !sebbuild.poe_catalog.skill_matches_weapon_profile(world.gems.skills[boss_id.to_u64()], profile) { continue }
+                }
                 batch_states.push(cand_st)
                 batch_slots.push(sl)
                 batch_items.push(sebbuild.poe_opt_gear_assembly.sync_amulet_anoint_for_swap(cur_st.items.view_of(), sl, pit))
