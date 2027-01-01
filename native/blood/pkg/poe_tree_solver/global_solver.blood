@@ -1151,6 +1151,7 @@ pub struct WSSplitConfig {
     pub allow_asymmetric: bool = true,
     pub max_rounds: i32 = 6i32,
     pub tol: f64 = 1e-7,
+    pub screen: bool = false,
 }
 
 pub struct WSSplitResult {
@@ -1769,6 +1770,7 @@ pub fn solve_ws_split_exact(
     let sp_cfg = StagePolishConfig {
         max_cycles: cfg.max_rounds,
         enable_ws_split: true,
+        screen: cfg.screen,
         tol: cfg.tol,
         ..StagePolishConfig {}
     }

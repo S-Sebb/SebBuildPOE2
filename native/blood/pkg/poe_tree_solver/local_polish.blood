@@ -1006,6 +1006,9 @@ pub fn exhaustive_local_polish(
 // ---------------------------------------------------------------------------
 @derive(Copy)
 pub struct StagePolishConfig {
+    // Simulate each node of a swap once, then only the swaps that predicts to
+    // pay. For fast runs. A final audit must simulate every swap.
+    pub screen: bool = false,
     pub max_cycles: i32 = 4i32,
     pub max_sockets: i32 = -1i32,
     pub min_sockets: i32 = -1i32,
@@ -1053,6 +1056,89 @@ priv fn replace_one_sorted(base: [i32], drop_i: i32, add_i: i32, nid_key: [i32])
     out.push(add_i)
     sort_i32_by_nid_key(mut out, nid_key)
     out
+}
+
+// Order for a scan of (dropped node, added node) swaps. A swap is worth about
+// what the added node gives plus what the dropped one costs. So simulate every
+// node once, predict the other pairs and simulate the promising ones, best
+// first. Nodes that only pay together keep a margin below the current score.
+priv const SCREEN_MARGIN: f64 = 0.003
+priv const SCREEN_MAX: u64 = 250u64
+
+priv struct SwapScreen {
+    drop: Vec<u64>,
+    add: Vec<u64>,
+    on: bool,
+    at: u64 = 0u64,
+    // Sums and counts of measured scores for each node.
+    drop_seen: Vec<u8>,
+    add_seen: Vec<u8>,
+    tried: Vec<u8>,
+    scores: Vec<(u64, f64)> = [],
+    order: Vec<u64> = [],
+    ranked: bool = false,
+}
+
+fn SwapScreen.new(n: u64, u: [i32], v: [i32], count: u64, on: bool) -> SwapScreen {
+    let s = SwapScreen { drop: [], add: [], on, drop_seen: Vec.filled<u8>(n, 0u8), add_seen: Vec.filled<u8>(n, 0u8), tried: Vec.filled<u8>(count, 0u8) }
+    for i in 0u64..count { s.drop.push(u[i].to_u64()); s.add.push(v[i].to_u64()) }
+    s
+}
+
+fn SwapScreen.learn(mut s: SwapScreen, i: u64, score: f64) { if s.on && !s.ranked { s.scores.push((i, score)) } }
+
+fn SwapScreen.next(mut s: SwapScreen, current: f64) -> Option<u64> {
+    let count = s.drop.len()
+    if !s.ranked {
+        while s.at < count {
+            let i = s.at
+            s.at += 1u64
+            if s.on && s.drop_seen[s.drop[i]] != 0u8 && s.add_seen[s.add[i]] != 0u8 { continue }
+            s.drop_seen[s.drop[i]] = 1u8
+            s.add_seen[s.add[i]] = 1u8
+            s.tried[i] = 1u8
+            return .Some(i)
+        }
+        if !s.on { return .None }
+        s.rank(current)
+    }
+    if s.at >= s.order.len() { return .None }
+    s.at += 1u64
+    .Some(s.order[s.at - 1u64])
+}
+
+// Alternate between the two sides: each node's value is the mean of what its
+// measured swaps leave after the other node's value.
+fn SwapScreen.rank(mut s: SwapScreen, current: f64) {
+    s.ranked = true
+    s.at = 0u64
+    let n = s.drop_seen.len()
+    let du = Vec.filled<f64>(n, 0.0)
+    let dv = Vec.filled<f64>(n, 0.0)
+    for _round in 0i32..12i32 {
+        for side in [false, true] {
+            let sum = Vec.filled<f64>(n, 0.0)
+            let num = Vec.filled<f64>(n, 0.0)
+            for (i, score) in s.scores.view_of() {
+                let (k, other) = if side { (s.add[i], du[s.drop[i]]) } else { (s.drop[i], dv[s.add[i]]) }
+                sum[k] += score - current - other
+                num[k] += 1.0
+            }
+            for k in 0u64..n {
+                let mean = if num[k] > 0.0 { sum[k] / num[k] } else { 0.0 }
+                if side { dv[k] = mean } else { du[k] = mean }
+            }
+        }
+    }
+    let gain = Vec.filled<f64>(s.drop.len(), 0.0)
+    for i in 0u64..s.drop.len() {
+        gain[i] = du[s.drop[i]] + dv[s.add[i]]
+        if s.tried[i] == 0u8 && gain[i] > -SCREEN_MARGIN { s.order.push(i) }
+    }
+    s.order.sort_by({ (a: u64, b: u64) -> std.Ordering =>
+        if gain[a] > gain[b] { .Less } else if gain[a] < gain[b] { .Greater } else if a < b { .Less } else { .Greater }
+    })
+    if s.order.len() > SCREEN_MAX { s.order.truncate(SCREEN_MAX) }
 }
 
 pub fn polish_stage_to_fixed_point(
@@ -1163,8 +1249,10 @@ pub fn polish_stage_to_fixed_point(
         let best_sh_sc: f64 = cur_score
         let best_sh_u: i32 = -1i32
         let best_sh_v: i32 = -1i32
+        let gains = Vec.new<(f64, i32, i32)>()
         if n_sh > 0i32 {
-            for pi in 0u64..n_sh.to_u64() {
+            let scan = SwapScreen.new(n, out_u.view_of(), out_v.view_of(), n_sh.to_u64(), cfg.screen)
+            while scan.next(cur_score) is .Some(pi) {
                 let u_d = out_u[pi]
                 let v_a = out_v[pi]
                 let c_bs = bitset_copy(cur_sh_bs)
@@ -1185,6 +1273,8 @@ pub fn polish_stage_to_fixed_point(
                     .Timeout => { timeouts = timeouts + 1i32 },
                     .Illegal => {},
                     .Ok(sc) => {
+                        scan.learn(pi, sc)
+                        if sc > cur_score + cfg.tol { gains.push((sc, u_d, v_a)) }
                         if sc > best_sh_sc + cfg.tol {
                             best_sh_ok = true
                             best_sh_sc = sc
@@ -1200,6 +1290,35 @@ pub fn polish_stage_to_fixed_point(
             cur_score = best_sh_sc
             swaps_shared = swaps_shared + 1i32
             improved = true
+            // A scan costs thousands of evaluations. Use the rest of it: try the
+            // other gains, best first, each against the tree it would change.
+            if w1.is_empty() && w2.is_empty() {
+                gains.sort_by({ (a: (f64, i32, i32), b: (f64, i32, i32)) -> std.Ordering =>
+                    if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
+                })
+                for (_, u_d, v_a) in gains {
+                    let sh_bs = bitset_from_indices(sh.view_of())
+                    if !sh_bs.has(u_d.to_u64()) || sh_bs.has(v_a.to_u64()) { continue }
+                    let cand_sh = replace_one_sorted(sh.view_of(), u_d, v_a, masks.nid_key.view_of())
+                    if !validate_structural_candidate(
+                        csr, masks, cand_sh.view_of(), sh.len(), req_clean.view_of(), forb_mask.view_of(),
+                        w3.view_of(), w3_mask.view_of(), cfg.min_sockets, cfg.max_sockets,
+                    ) { continue }
+                    let c_bs = bitset_from_indices(cand_sh.view_of())
+                    let c_zh = hasher.hash_split(c_bs, cur_w1_bs, cur_w2_bs)
+                    if cache.lookup(c_zh, c_bs, cur_w1_bs, cur_w2_bs) is .Some(_) { continue }
+                    evals = evals + 1i32
+                    let st = eval_split_fn(cand_sh.view_of(), w1.view_of(), w2.view_of())
+                    cache.store(c_zh, c_bs, cur_w1_bs, cur_w2_bs, st)
+                    if st is .Ok(sc) {
+                        if sc > cur_score + cfg.tol {
+                            sh = cand_sh
+                            cur_score = sc
+                            swaps_shared = swaps_shared + 1i32
+                        }
+                    }
+                }
+            }
             continue
         }
 

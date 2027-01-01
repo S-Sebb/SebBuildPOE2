@@ -1589,10 +1589,17 @@ fn run_tree_phase_with_deadline_and_req(
         .None => (),
     }
 
+    // The polish and the split solver score the same trees, and the second
+    // starts by rescanning where the first ended. Share the results. A floor the
+    // build already meets is checked in both, since breaking it is refused below.
+    let keep_chaos = state_meets_chaos_res_floor(cur_st, cur_res, stage)
+    let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
+    let cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
     // Local polish (with optional weapon-set split in full mode).
     let timed_out_tree = deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns
     if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
         let p_cfg = sebbuild.poe_tree_solver.StagePolishConfig {
+            screen: cfg.screen_swaps,
             max_cycles: if cfg.is_fast { 1i32 } else { cfg.polish_max_cycles },
             max_sockets,
             min_sockets: -1i32,
@@ -1600,8 +1607,6 @@ fn run_tree_phase_with_deadline_and_req(
             tol: 1e-7,
             max_swap_buf: if cfg.is_fast { 1024u64 } else { 8192u64 },
         }
-        let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
-        let cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
         let sh_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
         let w1_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
         let w2_i = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
@@ -1623,7 +1628,7 @@ fn run_tree_phase_with_deadline_and_req(
                     .Illegal
                 } else {
                     let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                    if r.legal { .Ok(r.objective) } else { .Illegal }
+                    if r.legal && (!keep_chaos || state_meets_chaos_res_floor(cand_rec, r, stage)) { .Ok(r.objective) } else { .Illegal }
                 }
             },
         ) {
@@ -1653,14 +1658,14 @@ fn run_tree_phase_with_deadline_and_req(
         let timed_out_ws = deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns
         if !timed_out_ws && cfg.enable_ws_split && !cfg.is_fast && !stage.is_campaign() && ws_cap > 0i32 {
             let ws_cfg = sebbuild.poe_tree_solver.WSSplitConfig {
+                screen: cfg.screen_swaps,
                 total_budget: connected_budget,
                 max_ws_points: ws_cap,
                 allow_asymmetric: true,
                 max_rounds: 6i32,
                 tol: 1e-7,
             }
-            let ws_hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
-            let ws_cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
+            if !keep_chaos { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
             let sh_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
             let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
             let w2_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
@@ -1672,7 +1677,7 @@ fn run_tree_phase_with_deadline_and_req(
                 csr, masks, sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),
                 ws1_node_weights.view_of(), ws2_node_weights.view_of(),
                 req_idx.view_of(), forb_idx.view_of(),
-                ws_cfg, ws_hasher, mut ws_cache,
+                ws_cfg, hasher, mut cache,
                 { sh, w1, w2 =>
                     if deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns {
                         return .Timeout
@@ -13935,6 +13940,7 @@ priv fn optimize_stage_from_seed(
     // and equipment refitted to that tree to sustain the whole sequence.
     let rebuild = cfg.is_fast && stage.tier == .Early && stage.max_respec_from_prev is .None
     let tree_cfg = if rebuild { sebbuild.poe_types.OptimizerConfig.full(cfg.max_workers) } else { cfg }
+    tree_cfg.screen_swaps = cfg.screen_swaps
     let repeated = rebuild && (for c in sebbuild.poe_sim.sustain_cases(spec.build_id) {
         if c.replay.goal() > 0i32 { break true }
     } else { false })

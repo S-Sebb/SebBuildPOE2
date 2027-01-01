@@ -707,11 +707,14 @@ pub struct OptimizerConfig {
     pub dp_max_real_evals: i32 = 64i32,
     pub beam_rounds: i32 = 3i32,
     pub polish_max_cycles: i32 = 3i32,
+    // Predict passive swaps before simulating them. Never for a final audit.
+    pub screen_swaps: bool = false,
 }
 
 pub fn OptimizerConfig.fast() -> OptimizerConfig {
     OptimizerConfig {
         is_fast: true,
+        screen_swaps: true,
         seed: 20261226i64,
         max_workers: 1i32,
         stage_time_budget_s: 0.0,
