@@ -373,6 +373,91 @@ priv fn check_path_from_base_with_mode(
     .Ok(())
 }
 
+priv fn vec_contains_str(items: [str], needle: str) -> bool {
+    for i in 0u64..items.len() {
+        if items[i] == needle {
+            return true
+        }
+    }
+    false
+}
+
+priv fn collect_canonical_path_variants(base_abs: str, raw_path: str) -> std.Result<Vec<str>, str> needs { std.sys.Fs } {
+    let variants = Vec.new<str>()
+    let lex_norm = normalize_lexical_from_base(base_abs, raw_path)
+    variants.push(lex_norm.clone())
+    let lex_canon = canonicalize_from_base(base_abs, lex_norm)?
+    if !vec_contains_str(variants.view_of(), lex_canon) {
+        variants.push(lex_canon.clone())
+    }
+    match canonicalize_parent_and_leaf(base_abs, lex_norm)? {
+        .Some(lex_pl) => {
+            if !vec_contains_str(variants.view_of(), lex_pl) {
+                variants.push(lex_pl)
+            }
+        },
+        .None => {},
+    }
+    let resolved = canonicalize_from_base(base_abs, raw_path)?
+    if !vec_contains_str(variants.view_of(), resolved) {
+        variants.push(resolved.clone())
+    }
+    match canonicalize_parent_and_leaf(base_abs, raw_path)? {
+        .Some(pl) => {
+            if !vec_contains_str(variants.view_of(), pl) {
+                variants.push(pl)
+            }
+        },
+        .None => {},
+    }
+    .Ok(variants)
+}
+
+// Rejects `--results-json` when it resolves (lexically or through symlinks) to any
+// file overwritten by `--export-only` (`manifest.json`, `audit_report.json`,
+// `pob_ehp_report.json`) or any path inside `<out_dir>/stages/` or `<out_dir>/pob2/`.
+// Sibling results files such as `<out_dir>/<stem>_unified_results.json` remain allowed.
+priv fn validate_results_json_not_overwritten_by_export(
+    res_path: str,
+    out_dir: str,
+) -> std.Result<(), str> needs { std.sys.Fs } {
+    let flavor = std.path.host_flavor()
+    let cwd_abs = current_dir_canonical()?
+    let res_variants = collect_canonical_path_variants(cwd_abs, res_path)?
+    let out_variants = collect_canonical_path_variants(cwd_abs, out_dir)?
+    let overwritten_files: Vec<str> = ["manifest.json", "audit_report.json", "pob_ehp_report.json"]
+    let overwritten_dirs: Vec<str> = ["stages", "pob2"]
+
+    for oi in 0u64..out_variants.len() {
+        let ov = out_variants[oi]
+        for fi in 0u64..overwritten_files.len() {
+            let fname = overwritten_files[fi]
+            let target_raw = std.path.join_in(flavor, ov, fname)
+            let target_norm = std.path.normalize_in(flavor, target_raw)
+            let target_canon = canonicalize_from_base(cwd_abs, target_raw)?
+            for ri in 0u64..res_variants.len() {
+                let rv = res_variants[ri]
+                if rv == target_norm || rv == target_canon {
+                    return .Err("--results-json '${res_path}' resolves to export output file '${target_norm}' inside --out-dir '${out_dir}'; refusing to overwrite input during --export-only. Use a different filename (such as '<stem>_unified_results.json') or --out-dir.")
+                }
+            }
+        }
+        for di in 0u64..overwritten_dirs.len() {
+            let dname = overwritten_dirs[di]
+            let dir_raw = std.path.join_in(flavor, ov, dname)
+            let dir_norm = std.path.normalize_in(flavor, dir_raw)
+            let dir_canon = canonicalize_from_base(cwd_abs, dir_raw)?
+            for ri in 0u64..res_variants.len() {
+                let rv = res_variants[ri]
+                if path_is_same_or_under(rv, dir_norm) || path_is_same_or_under(rv, dir_canon) {
+                    return .Err("--results-json '${res_path}' resolves inside export output directory '${dir_norm}' under --out-dir '${out_dir}'; refusing to overwrite input during --export-only. Move --results-json outside '${dname}/' or use a different --out-dir.")
+                }
+            }
+        }
+    }
+    .Ok(())
+}
+
 priv fn check_path_outside_protected(
     guard: ProtectedBuildsGuard,
     label: str,
@@ -1913,6 +1998,17 @@ priv fn run_unified_export_only_validated(
                 stdout: "",
                 stderr: stderr_buf.to_str() ?? "",
             }
+        }
+        match validate_results_json_not_overwritten_by_export(res_path, out_dir) {
+            .Ok(()) => {},
+            .Err(msg) => {
+                stderr_buf.push_str("Error: ${msg}\n")
+                return CmdOutput {
+                    exit_code: 2u8,
+                    stdout: "",
+                    stderr: stderr_buf.to_str() ?? "",
+                }
+            },
         }
         let loaded = try {
             sebbuild.poe_opt_io.load_results_file_raw(res_path)?

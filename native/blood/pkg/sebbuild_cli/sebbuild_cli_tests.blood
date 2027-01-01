@@ -2808,3 +2808,81 @@ test "W27A-09 path guard checks both lexically-normalized and symlink-resolved p
         }
     }
 }
+
+test "R27 Code 5 #1 --export-only refuses --results-json colliding with export outputs" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = auto_detect_repo_root()
+        let src_results = std.path.join(
+            std.path.join(root, "builds"),
+            std.path.join("chayula_dagger_en", "chayula_dagger_unified_results.json"),
+        )
+        let original = std.sys.Fs.read_text(src_results)?
+
+        let tmp = std.r#test.TempDir.with_prefix("sebbuild_w31a09_export_collide_")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let base_dir = tmp.path()
+        let out_dir = std.path.join(base_dir, "out")
+        let sub_dir = std.path.join(out_dir, "sub")
+        let ext_dir = std.path.join(base_dir, "ext")
+        std.sys.Fs.make_dir_all(sub_dir)?
+        std.sys.Fs.make_dir_all(ext_dir)?
+
+        let manifest_input = std.path.join(out_dir, "manifest.json")
+        std.sys.Fs.write(manifest_input, std.bytes.of_str(original))?
+
+        // Exact R27 Code 5 #1 repro: --results-json "$D/manifest.json" with --out-dir "$D"
+        let r_direct = dispatch_cli(make_args([
+            "--repo-root", root.clone(),
+            "unified", "chayula_dagger", "--export-only", "--stage", "9",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", manifest_input.clone(),
+        ]).view_of())
+        assert r_direct.exit_code == 2u8
+        assert r_direct.stderr.contains("--results-json")
+        assert r_direct.stderr.contains("manifest.json")
+        assert std.sys.Fs.read_text(manifest_input)? == original
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "stages"))?)
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "pob2"))?)
+
+        // Symlink alias pointing to "$D/manifest.json"
+        let alias_to_manifest = std.path.join(base_dir, "alias_results.json")
+        std.sys.Fs.symlink(manifest_input, alias_to_manifest)?
+        let r_symlink = dispatch_cli(make_args([
+            "--repo-root", root,
+            "unified", "chayula_dagger", "--export-only", "--stage", "9",
+            "--no-upload", "--skip-pob-ehp",
+            "--out-dir", out_dir.clone(),
+            "--results-json", alias_to_manifest.clone(),
+        ]).view_of())
+        assert r_symlink.exit_code == 2u8
+        assert r_symlink.stderr.contains("manifest.json")
+        assert std.sys.Fs.read_text(manifest_input)? == original
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "stages"))?)
+        assert !(std.sys.Fs.exists(std.path.join(out_dir, "pob2"))?)
+
+        // Symlinked out_dir pointing to "$D", plus `..` traversal and symlinked `..` traversal
+        let out_link = std.path.join(base_dir, "out_link")
+        std.sys.Fs.symlink(out_dir, out_link)?
+        let ext_link_in_out = std.path.join(out_dir, "ext_link")
+        std.sys.Fs.symlink(ext_dir, ext_link_in_out)?
+
+        assert validate_results_json_not_overwritten_by_export(manifest_input, out_link) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export("${sub_dir}/../manifest.json", out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export("${ext_link_in_out}/../manifest.json", out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "audit_report.json"), out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "pob_ehp_report.json"), out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "stages"), "foo.json"), out_dir) is .Err(_)
+        assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "pob2"), "pob_links.json"), out_dir) is .Err(_)
+
+        // Symlinked `<out_dir>/stages` pointing to `ext_dir` catches files inside `ext_dir`
+        let stages_link = std.path.join(out_dir, "stages")
+        std.sys.Fs.symlink(ext_dir, stages_link)?
+        assert validate_results_json_not_overwritten_by_export(std.path.join(ext_dir, "results.json"), out_dir) is .Err(_)
+
+        // Normal layout and non-colliding sibling names remain allowed
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "chayula_dagger_unified_results.json"), out_dir) is .Ok(())
+        assert validate_results_json_not_overwritten_by_export(std.path.join(out_dir, "stages_backup.json"), out_dir) is .Ok(())
+        assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "pob2_backup"), "results.json"), out_dir) is .Ok(())
+    }
+}
