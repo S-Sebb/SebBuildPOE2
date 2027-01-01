@@ -265,9 +265,10 @@ priv fn build_report(
     else if cfg.replay.size() > 0i32 {
         damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
         for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
+        let pack = st.packs_killed - st.packs_killed % cfg.replay.size()
         for k in 0u64..cfg.replay.size().to_u64() {
             damage = damage + st.nearby_damage[k]
-            if st.nearby_damage[k] > 0.0 && st.nearby_damage[k] >= pack_life(cfg, k.to_i32()) { resolved = resolved + 1i32 }
+            if st.nearby_damage[k] > 0.0 && st.nearby_damage[k] >= pack_life(cfg, pack + k.to_i32()) { resolved = resolved + 1i32 }
         }
     }
     TimelineReport {

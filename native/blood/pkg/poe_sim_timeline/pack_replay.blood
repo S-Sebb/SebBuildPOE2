@@ -85,6 +85,18 @@ priv fn pack_power(cfg: TimelineConfig, kills: i32) -> f64 {
     }
 }
 
+// Packs of identical enemies all need one use more or fewer at the same damage, which
+// moved a replay's result by up to 26% for 0.6% of damage. Monsters differ in the game
+// as well (PoB2 Data/Spectres.lua: Life multipliers 0.7 to 2.5). Spread Life evenly by
+// 20% either way around the same mean, in a fixed order (golden ratio sequence).
+const LIFE_SPREAD: f64 = 0.20
+
+fn life_spread(number: i32) -> f64 {
+    let u = (number + 1i32).to_f64() * 0.6180339887498949
+    1.0 + LIFE_SPREAD * (2.0 * (u - std.f64.floor(u)) - 1.0)
+}
+
+// `kills` is the enemy's number in the whole replay, never its place in the pack.
 priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
     if cfg.replay.layout == .Off {
         return if cfg.clear_target_life > 0.0 { cfg.clear_target_life } else { cfg.pack_hp }
@@ -98,7 +110,7 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
         else if power == 5.0 { 12.0 }
         else if power == 2.0 { 2.5 }
         else if cfg.replay.layout == .Runic { 2.0 } else { 1.0 }
-    cfg.monster_base_life * mult
+    cfg.monster_base_life * mult * life_spread(kills)
 }
 
 // cb585a6f^:invoker/sim.py:14360 and maa_sword/engine.py:17634-17676.
@@ -175,13 +187,14 @@ fn splash_from(
     let n = cfg.replay.size()
     if n == 0i32 { return damage }
     let from = origin % n
+    let pack = origin - from
     let dealt = 0.0
     for j in (from + 1i32)..n {
         if !in_pack_radius(cfg.replay, from.to_u64(), j.to_u64(), radius) { continue }
-        let (hit, dead) = hurt_nearby(mut st, cfg, mut session, t, damage, from, j)
+        let (hit, dead) = hurt_nearby(mut st, cfg, mut session, t, damage, origin, pack + j)
         dealt = dealt + hit
         if wound > 0.0 && hit > 0.0 && !dead {
-            st.nearby_wounds.push(NearbyWound { target: origin - from + j, start: t, chance: wound })
+            st.nearby_wounds.push(NearbyWound { target: pack + j, start: t, chance: wound })
         }
     }
     dealt
@@ -189,12 +202,14 @@ fn splash_from(
 
 // Blade_of_Night.txt:80-83. An enemy Engulfed in Darkness explodes when it
 // dies, whatever killed it. Work through the chain of explosions here.
-// `first` is the earliest pack member that can still be alive.
+// `first` is the earliest pack member that can still be alive. Both are numbers in the replay.
 fn hurt_nearby(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
     t: f64, damage: f64, first: i32, target: i32,
 ) -> (f64, bool) {
-    let idx = target.to_u64()
+    let n = cfg.replay.size()
+    let pack = target - target % n
+    let idx = (target % n).to_u64()
     let life = pack_life(cfg, target)
     let left = life - st.nearby_damage[idx]
     if left <= 0.0 || damage <= 0.0 { return (0.0, true) }
@@ -205,9 +220,9 @@ fn hurt_nearby(
     let blast = if t < st.near[idx].grasp_until { st.near[idx].grasp } else { 0.0 }
     st.near[idx] = NearEnemy {}
     if blast > 0.0 {
-        for j in (first + 1i32)..cfg.replay.size() {
+        for j in (first % n + 1i32)..n {
             if !in_pack_radius(cfg.replay, idx, j.to_u64(), 1.8 * cfg.replay.radius_scale) { continue }
-            let (more, _) = hurt_nearby(mut st, cfg, mut session, t, blast, first, j)
+            let (more, _) = hurt_nearby(mut st, cfg, mut session, t, blast, first, pack + j)
             dealt = dealt + more
         }
     }

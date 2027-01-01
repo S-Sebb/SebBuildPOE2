@@ -7510,14 +7510,22 @@ test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before En
     assert fallback.manual_seen == (ACT_ENGAGE | (1u64 << 56u64)) && fallback.manual_repeated == 0u64
 }
 
+/// Life of the first `n` enemies of a replay.
+priv fn lives(cfg: TimelineConfig, n: i32) -> f64 {
+    let sum = 0.0
+    for i in 0i32..n { sum += pack_life(cfg, i) }
+    sum
+}
+
 test "Pack replay carries spending and walks between 60 complete ten-enemy packs" {
     let cfg = make_base_cfg(.Clear, 1800.0)
     cfg.replay.layout = .Standard
     cfg.monster_base_life = 100.0
     let std_rep = simulate_timeline(cfg, hit_clear_overkill)
     assert std_rep.packs_killed == 600i32
-    // 60 x (12 + 2 x 2.5 + 7) x 100 HP. No overkill or coverage multiplier.
-    assert std.f64.abs(std_rep.total_dps * std_rep.dur_s - 144000.0) < 1e-6
+    // About 60 x (12 + 2 x 2.5 + 7) x 100 HP. No overkill or coverage multiplier.
+    assert std.f64.abs(std_rep.total_dps * std_rep.dur_s - lives(cfg, 600i32)) < 1e-6
+    assert std.f64.abs(lives(cfg, 600i32) / 144000.0 - 1.0) < 0.005
     assert std.f64.abs(std_rep.mana_report.total_spent - 9000.0) < 1e-6
     assert std_rep.dur_s > 300.0 && std_rep.dur_s < cfg.dur_s
     cfg.replay.layout = .Spread
@@ -7534,14 +7542,12 @@ test "Pack replay carries spending and walks between 60 complete ten-enemy packs
 test "Pack replay requires actual kills and preserves template HP and rarity" {
     let cfg = make_base_cfg(.Clear, 24.0)
     cfg.replay.layout = .Standard
-    let hp: f64 = 0.0
-    for i in 0i32..10i32 { hp = hp + pack_life(cfg, i) }
-    assert hp == 24000.0
+    assert pack_life(cfg, 0i32) == 12000.0 * life_spread(0i32) && pack_life(cfg, 2i32) == 2500.0 * life_spread(2i32)
+    assert pack_life(cfg, 9i32) == 1000.0 * life_spread(9i32)
     cfg.replay.layout = .Runic
     cfg.monster_base_life = 4000.0
-    hp = 0.0
-    for i in 0i32..10i32 { hp = hp + pack_life(cfg, i) }
-    assert hp == 168000.0
+    assert pack_life(cfg, 1i32) == 48000.0 * life_spread(1i32) && pack_life(cfg, 5i32) == 10000.0 * life_spread(5i32)
+    assert pack_life(cfg, 9i32) == 8000.0 * life_spread(9i32)
     assert pack_power(cfg, 0i32) == 5.0 && pack_power(cfg, 3i32) == 2.0 && pack_power(cfg, 8i32) == 1.0
     let ev = make_eviscerate_cfg(.Clear, 24.0)
     ev.replay.layout = .Sparse
@@ -7616,7 +7622,7 @@ test "Measured explosions respect sparse spacing, live target HP and pack bounda
     // At 1.45x spacing both neighbours are 1.591m away.
     assert pack_explosion(mut st, cfg, mut session, 0.0, 150.0, 1.5) == 0.0
     assert pack_explosion(mut st, cfg, mut session, 0.0, 60.0, 1.6) == 120.0
-    assert pack_explosion(mut st, cfg, mut session, 0.0, 999.0, 1.6) == 80.0
+    assert std.f64.abs(pack_explosion(mut st, cfg, mut session, 0.0, 999.0, 1.6) - (lives(cfg, 3i32) - lives(cfg, 1i32) - 120.0)) < 1e-9
     assert pack_explosion(mut st, cfg, mut session, 0.0, 999.0, 1.6) == 0.0
     assert next_survivor(st, cfg) == 3i32
     st.packs_killed = 3i32
@@ -7624,7 +7630,7 @@ test "Measured explosions respect sparse spacing, live target HP and pack bounda
     cfg.replay.layout = .Chain
     let dense = TimelineState.new(cfg)
     dense.packs_killed = 1i32
-    assert pack_explosion(mut dense, cfg, mut session, 0.0, 999.0, 1.5) == 500.0
+    assert std.f64.abs(pack_explosion(mut dense, cfg, mut session, 0.0, 999.0, 1.5) - (lives(cfg, 6i32) - lives(cfg, 1i32))) < 1e-9
     cfg.replay.layout = .ToughRare
     assert pack_explosion(mut dense, cfg, mut session, 0.0, 999.0, 999.0) == 0.0
 }
@@ -7635,7 +7641,7 @@ test "Grasp clears actual neighbours once without duplicating overkill or taking
     cfg.monster_base_life = 100.0
     let rep = simulate_timeline(cfg, hit_grasp_clear)
     assert rep.packs_killed == 6i32 && rep.steps_run == 1i32
-    assert std.f64.abs(rep.total_dps - 1200.0) < 1e-6
+    assert std.f64.abs(rep.total_dps - 2.0 * lives(cfg, 6i32)) < 1e-6
     assert std.f64.abs(rep.mana_report.total_spent - 15.0) < 1e-6
 }
 
@@ -7817,10 +7823,10 @@ test "Waiting enemies keep the damage of earlier swings, their poison and their 
     settle_pack(mut st, cfg, mut session, 11.0, 0i32)
     assert st.nearby_damage[1u64] == 30.0
     // One Engulfed enemy dies and its explosion kills the others in reach.
-    for j in 1u64..6u64 { st.near[j].grasp = 80.0; st.near[j].grasp_until = 12.0 }
-    let (_, dead) = hurt_nearby(mut st, cfg, mut session, 11.0, 70.0, 0i32, 1i32)
+    for j in 1u64..6u64 { st.near[j].grasp = 120.0; st.near[j].grasp_until = 12.0 }
+    let (_, dead) = hurt_nearby(mut st, cfg, mut session, 11.0, 120.0, 0i32, 1i32)
     assert dead
-    for j in 1u64..6u64 { assert st.nearby_damage[j] == 100.0 }
+    for j in 1i32..6i32 { assert st.nearby_damage[j.to_u64()] == pack_life(cfg, j) }
 }
 
 test "Teleporting strikes take every enemy of the pack in their zone" {
@@ -7925,4 +7931,37 @@ test "Poison of a fight equals the hand calculation" {
     assert std.f64.abs(single.poison_dps * 10.0 - one * 10.0) < 1.0
     let double = simulate_timeline(cfg, hit_poison_twice)
     assert std.f64.abs(double.poison_dps * 10.0 - one * (10.0 + 9.5)) < 1.0
+}
+
+test "A waiting enemy of a later pack keeps its own Life and the damage it took" {
+    let cfg = make_base_cfg(.Clear, 60.0)
+    cfg.monster_base_life = 1000.0
+    cfg.replay.layout = .Chain
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    let flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false }
+    // Kill the first pack of six, then hurt one who waits in the second.
+    while st.packs_killed < 6i32 {
+        st.pack_travel_s = 0.0
+        step_herald_effects_session(mut st, cfg, mut session, 2000.0, 2000.0, 0.0, 0.5, 1i32, 0.0, flags)
+    }
+    assert pack_life(cfg, 7i32) != pack_life(cfg, 1i32)
+    let _ = hurt_nearby(mut st, cfg, mut session, 1.0, 300.0, 6i32, 7i32)
+    st.pack_travel_s = 0.0
+    step_herald_effects_session(mut st, cfg, mut session, 2000.0, 2000.0, 1.0, 0.5, 1i32, 0.0, flags)
+    assert st.packs_killed == 7i32
+    assert std.f64.abs(st.mob_hp - (pack_life(cfg, 7i32) - 300.0)) < 1e-9
+}
+
+test "Life differs between enemies and averages to the monster's" {
+    let sum = 0.0
+    for k in 0i32..600i32 {
+        let f = life_spread(k)
+        assert f >= 0.8 && f <= 1.2
+        sum += f
+    }
+    assert std.f64.abs(sum / 600.0 - 1.0) < 0.002
+    let rares = 0.0
+    for k in 0i32..60i32 { rares += life_spread(k * 10i32) }
+    assert std.f64.abs(rares / 60.0 - 1.0) < 0.01
 }

@@ -160,30 +160,32 @@ fn swing_through(
     let n = p.size()
     if n == 0i32 || (hit.damage <= 0.0 && hit.dash_damage <= 0.0) { return }
     let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
     for j in (aim + 1i32)..n {
         let i = j.to_u64()
         let in_arc = swing_hits(p, st.stand_x, st.stand_y, aim.to_u64(), i, hit.ambush)
         let in_path = hit.dash_damage > 0.0 && dash_path_hits(p, st.stand_x, st.stand_y, aim.to_u64(), i)
-        if !in_arc && !in_path || st.nearby_damage[i] >= pack_life(cfg, j) { continue }
+        if !in_arc && !in_path || st.nearby_damage[i] >= pack_life(cfg, pack + j) { continue }
         if in_arc {
             if hit.grasp > 0.0 {
                 st.near[i].grasp = hit.grasp
                 st.near[i].grasp_until = t + GRASP_DURATION_S
             }
-            poison_nearby(mut st, cfg, mut session, t, j, hit)
+            poison_nearby(mut st, cfg, mut session, t, pack + j, hit)
         }
         st.near[i].hit_t = t
         let damage = (if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 })
-        let _ = hurt_nearby(mut st, cfg, mut session, t, damage, aim, j)
+        let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
     }
 }
 
+// `target` and `first` below are numbers in the replay, as in `hurt_nearby`.
 fn poison_nearby(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, target: i32, hit: SwingHit,
 ) {
     if hit.poison_dps <= 0.0 || hit.poison_stacks <= 0.0 { return }
-    settle_poison(mut st, cfg, mut session, t, st.packs_killed % cfg.replay.size(), target)
-    let i = target.to_u64()
+    settle_poison(mut st, cfg, mut session, t, st.packs_killed, target)
+    let i = (target % cfg.replay.size()).to_u64()
     if st.nearby_damage[i] >= pack_life(cfg, target) { return }
     let kept = if t < st.near[i].poison_until { st.near[i].poison_stacks } else { 0.0 }
     // The strongest poisons count, up to the limit on one target.
@@ -198,7 +200,7 @@ fn poison_nearby(
 fn settle_poison(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, first: i32, target: i32,
 ) {
-    let i = target.to_u64()
+    let i = (target % cfg.replay.size()).to_u64()
     let e = st.near[i]
     let s = std.f64.min(t, e.poison_until) - e.poison_from
     if s <= 0.0 || e.poison_stacks <= 0.0 { return }
@@ -207,7 +209,8 @@ fn settle_poison(
 }
 
 fn settle_pack(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, first: i32) {
-    for j in (first + 1i32)..cfg.replay.size() { settle_poison(mut st, cfg, mut session, t, first, j) }
+    let n = cfg.replay.size()
+    for target in (first + 1i32)..(first - first % n + n) { settle_poison(mut st, cfg, mut session, t, first, target) }
 }
 
 // The next target keeps the poisons it already carries.
@@ -244,11 +247,12 @@ fn burst_around(
     let hits_target = survived
     if same {
         let first = st.packs_killed % n
+        let pack = st.packs_killed - first
         if !survived { hits_target = in_pack_radius(cfg.replay, origin.to_u64(), first.to_u64(), radius) }
         for j in (first + 1i32)..n {
             if !in_pack_radius(cfg.replay, origin.to_u64(), j.to_u64(), radius) { continue }
-            poison_nearby(mut st, cfg, mut session, t, j, burst)
-            let _ = hurt_nearby(mut st, cfg, mut session, t, burst.damage, first, j)
+            poison_nearby(mut st, cfg, mut session, t, pack + j, burst)
+            let _ = hurt_nearby(mut st, cfg, mut session, t, burst.damage, pack + first, pack + j)
         }
     }
     if !hits_target { return }

@@ -1040,7 +1040,7 @@ fn apply_heralds_from_query(
     // Herald of Ice shatter explosion ailments on surviving surrounding enemies (R24 Code 2 #4).
     let original = st.packs_killed - 1i32
     let n = cfg.replay.size()
-    if n > 0i32 { settle_pack(mut st, cfg, mut session, t_death, original % n) }
+    if n > 0i32 { settle_pack(mut st, cfg, mut session, t_death, original) }
     let next = next_survivor(st, cfg)
     let same_pack = n > 0i32 && original / n == next / n
     let origin_idx = if same_pack { (original % n).to_u64() } else { 0u64 }
