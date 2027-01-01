@@ -7344,3 +7344,28 @@ test "Eviscerate waits for real Engage walks and cannot bootstrap Zerphi from it
     assert blocked.engage_uses == 0i32 && blocked.eviscerate_uses == 0i32
     assert blocked.total_dps == 0.0 && !blocked.eviscerate_sustained
 }
+
+test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before Engage" {
+    let cfg = make_eviscerate_cfg(.Clear, 8.0)
+    cfg.init_utilities.engage_swaps_weapon = true
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.engage_hit_dmg = 100.0
+    let empty = simulate_timeline(cfg, hit_eviscerate)
+    assert empty.engage_uses == 0i32 && empty.primary_hits == 0.0
+    cfg.init_utilities.has_rd_sword = true
+    cfg.init_utilities.rd_own_hit_dmg = 100.0
+    cfg.init_utilities.rd_own_attack_time_s = 0.3
+    cfg.init_utilities.rd_cd_s = 3.0
+    let miss = simulate_timeline(cfg, hit_eviscerate)
+    assert miss.engage_uses == 0i32 && miss.primary_hits == 0.0
+    cfg.init_utilities.rd_own_hit_dmg = 2000.0
+    let clear = simulate_timeline(cfg, hit_eviscerate)
+    assert clear.engage_uses == 0i32 && clear.eviscerate_uses >= 2i32 && clear.packs_killed >= 2i32
+    cfg.scenario = .ExpeditionClear
+    cfg.dur_s = 0.9
+    let wave = simulate_timeline(cfg, hit_eviscerate)
+    assert wave.engage_uses == 0i32 && wave.eviscerate_uses == 1i32
+    cfg.init_utilities.rd_own_hit_dmg = 100.0
+    let fallback = simulate_timeline(cfg, hit_eviscerate)
+    assert fallback.engage_uses == 1i32 && fallback.eviscerate_uses == 1i32
+}

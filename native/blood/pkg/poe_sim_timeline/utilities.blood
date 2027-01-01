@@ -1131,7 +1131,11 @@ pub fn step_utility_casts_session(
     let is_boss: bool = st.scenario.is_boss()
 
     // 1. WS3 Dual Greentusk Engage (opener + FC refill chronological replay).
-    if st.util.has_engage_ws3 {
+    // Expedition uses cross-set Engage only as a fallback when a
+    // required Frenzy charge is missing and Dash is unavailable.
+    let wave_swap = st.util.engage_swaps_weapon && st.scenario.is_expedition()
+    let dash_ready = st.util.has_rd_sword && t >= st.util.next_rd_frenzy_t - 1e-9
+    if st.util.has_engage_ws3 && (!wave_swap || (!dash_ready && st.frenzy < st.util.primary_req_fc)) {
         let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
         let eng_ready: bool = t >= st.util.next_engage_t - 1e-9
