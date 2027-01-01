@@ -1529,7 +1529,9 @@ test "W20A-11: affix-aware rarity for corrupted standard and Time-Lost jewels" {
         mod_vals: [10.0, 4.0],
     }
     let std_1p1s_txt = format_pob2_jewel(std_1p1s, "Rare")
-    assert std_1p1s_txt.starts_with("Rarity: MAGIC\n")
+    assert std_1p1s_txt.starts_with("Rarity: MAGIC\nMagic Emerald\n")
+    let (_, note) = format_build_jewel_note(std_1p1s, "Rare", .En, ZhTwDict.empty())
+    assert note.contains("Magic Emerald") && !note.contains("Rare Emerald")
 
     // 3. Time-Lost corrupted jewel with 1 prefix (small) + 1 suffix (notable) -> Rarity: MAGIC
     let tl_1p1s = sebbuild.poe_types.JewelRecord {

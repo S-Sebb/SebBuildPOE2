@@ -1043,6 +1043,12 @@ fn parse_skill(c: std.json.Cursor) -> sebbuild.poe_types.EquippedSkill fails { s
 pub fn write_jewel_into(mut out: std.bytes.Bytes, jw: sebbuild.poe_types.JewelRecord) {
     out.push_byte(123u8)
     write_json_kv_sep(mut out, "family", true); write_json_str(mut out, jewel_kind_str(jw.kind))
+    // "standard_rare" is the historical family discriminator, not the
+    // equipped rarity. Preserve old readers and derive rarity from affixes.
+    let rarity = if jw.kind != .StandardRare && jw.kind != .TimeLost { "Unique" }
+        else if (jw.is_corrupted || !jw.corrupt_implicit_key.is_empty()) && sebbuild.poe_jewels.classify_jewel_record_is_magic(jw) { "Magic" }
+        else { "Rare" }
+    write_json_kv_sep(mut out, "rarity", false); write_json_str(mut out, rarity)
     write_json_kv_sep(mut out, "socket_nid", false); write_json_str(mut out, std.text.show<i32>(jw.socket_nid))
     write_json_kv_sep(mut out, "name", false); write_json_str(mut out, jw.name)
     write_json_kv_sep(mut out, "base_name", false); write_json_str(mut out, jw.base_name)

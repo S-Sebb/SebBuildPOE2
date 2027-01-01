@@ -5,5 +5,6 @@ Package {
     test_caps: [.Fs, .Env, .Stdio, .Process, .Net, .Clock, .Random, .Tty, .Db, .Scheduler]
     deps: [
         Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_jewels" }
     ]
 }

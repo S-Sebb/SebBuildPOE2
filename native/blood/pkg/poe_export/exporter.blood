@@ -4273,15 +4273,16 @@ fn localize_zh_tw_tooltip(tip: str, zh_dict: sebbuild.poe_export_core.ZhTwDict) 
             } else {
                 out.push("<green>{基底：}${localize_zh_tw_base_fallback(rest, zh_dict)}")
             }
-        } else if ln.starts_with("<green>{珠寶：} 稀有 ") {
-            let pfx_len = "<green>{珠寶：} 稀有 ".len()
+        } else if ln.starts_with("<green>{珠寶：} 稀有 ") || ln.starts_with("<green>{珠寶：} 魔法 ") {
+            let rarity = if ln.starts_with("<green>{珠寶：} 魔法 ") { "魔法" } else { "稀有" }
+            let pfx_len = "<green>{珠寶：} ${rarity} ".len()
             let rest = ln[pfx_len..ln.len()]
             if find_substr(rest, " (", 0u64) is .Some(sp_pos) {
                 let raw_base = rest[0u64..sp_pos].trim()
                 let loc_base = localize_zh_tw_base_fallback(raw_base, zh_dict)
-                out.push("<green>{珠寶：} 稀有${loc_base}${rest[sp_pos..rest.len()]}")
+                out.push("<green>{珠寶：} ${rarity}${loc_base}${rest[sp_pos..rest.len()]}")
             } else {
-                out.push("<green>{珠寶：} 稀有${localize_zh_tw_base_fallback(rest.trim(), zh_dict)}")
+                out.push("<green>{珠寶：} ${rarity}${localize_zh_tw_base_fallback(rest.trim(), zh_dict)}")
             }
         } else if ln.starts_with("<green>{珠寶：} ") {
             let pfx_len = "<green>{珠寶：} ".len()

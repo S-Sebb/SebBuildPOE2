@@ -2004,3 +2004,17 @@ test "w26a-06 skill_slots_max includes Augmented Flesh (17696) and Unset Rings" 
     })
     assert serialize_skill_slots_max_json(st_dup).contains("\"skill_slots_max\":11")
 }
+
+test "The Adorned Ruby rarity roundtrips without changing its legacy family" {
+    let ruby = sebbuild.poe_types.JewelRecord {
+        kind: .StandardRare, socket_nid: 12345i32, name: "Ruby Jewel", base_name: "Ruby",
+        is_corrupted: true, mod_keys: ["inc_attack", "inc_crit_dmg"], mod_vals: [11.0, 17.0],
+    }
+    let js = serialize_jewel_json(ruby)
+    assert js.contains("\"family\":\"standard_rare\"") && js.contains("\"rarity\":\"Magic\"")
+    let parsed = parse_jewel_json("12345", std.json.Cursor.new(std.bytes.of_str(js).view_of()))?
+    assert jewel_fingerprint(parsed) == jewel_fingerprint(ruby)
+    ruby.mod_keys.push("inc_melee")
+    ruby.mod_vals.push(10.0)
+    assert serialize_jewel_json(ruby).contains("\"rarity\":\"Rare\"")
+}

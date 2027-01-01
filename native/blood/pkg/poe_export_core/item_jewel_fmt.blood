@@ -1471,7 +1471,10 @@ fn format_pob2_jewel_inner(jewel: sebbuild.poe_types.JewelRecord, rare_name_pref
             let is_corrupted_eff = has_imp || jewel.is_corrupted
             let is_magic = classify_standard_rare_is_magic(jewel, is_corrupted_eff)
             lines.push(if is_magic { "Rarity: MAGIC" } else { "Rarity: RARE" })
-            lines.push("${rare_name_prefix} ${base}")
+            // The_Adorned.txt:61-89,354-362 distinguishes corrupted Magic
+            // and Rare sockets. Keep the display name aligned with Rarity.
+            let prefix = if !is_magic { rare_name_prefix } else if rare_name_prefix == "稀有" { "魔法" } else { "Magic" }
+            lines.push("${prefix} ${base}")
             lines.push(base)
             lines.push(format_jewel_ilvl_line(ilvl))
             push_imps_section(mut lines, imps.view_of())
