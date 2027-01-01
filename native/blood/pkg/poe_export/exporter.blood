@@ -6461,6 +6461,29 @@ pub fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
     pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
     force_ws: Option<u8>,
 ) -> Result<str, str> {
+    build_pob2_xml_with_measured_ehp(spec, results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, geom_opt, td_opt, pale_sovereign_affinities, force_ws, [])
+}
+
+fn measured_ehp(measured: [(i32, f64, f64)], stage_num: i32) -> Option<(f64, f64)> {
+    for (num, ws1, ws2) in measured { if num == stage_num && ws1 > 0.0 && ws2 > 0.0 { return .Some((ws1, ws2)) } }
+    .None
+}
+
+// `measured` holds (stage number, Set I, Set II) TotalEHP read from PoB2.
+fn build_pob2_xml_with_measured_ehp(
+    spec: sebbuild.poe_types.BuildSpec,
+    results: sebbuild.poe_types.UnifiedBuildResults,
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    gem_db: sebbuild.poe_gems.GemDB,
+    item_db_opt: Option<sebbuild.poe_items.ItemDatabase>,
+    sup_gem_ids: Map<str, str>,
+    tree_variants: Map<i32, TreeChoiceNodeInfo>,
+    geom_opt: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
+    td_opt: Option<sebbuild.poe_jewels.TimelessData>,
+    pale_sovereign_affinities: Map<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>,
+    force_ws: Option<u8>,
+    measured: [(i32, f64, f64)],
+) -> Result<str, str> {
     let sorted_results = with_sorted_stages(results)
     let nstages = sorted_results.stages.len()
     if nstages == 0u64 {
@@ -6469,7 +6492,7 @@ pub fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
 
     let pob_stages = Vec.with_capacity<sebbuild.poe_export_core.PobStageSpec>(nstages)
     let note_lines = Vec.new<str>()
-    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact and paid skill costs. Est EHP is the optimizer estimate. Check PoB Calcs for the selected weapon set's actual EHP. Missed hits, movement and interrupted channels reduce damage.")
+    note_lines.push("${spec.display_name} — Sustained DPS assumes sustained contact and paid skill costs. ${if measured.is_empty() { "Est EHP is the optimizer's estimate, not PoB's value" } else { "PoB EHP is PoB's own result for the weaker weapon set" }}. Missed hits, movement and interrupted channels reduce damage.")
 
     for i in 0u64..nstages {
         let sr = sorted_results.stages[i]
@@ -6532,7 +6555,7 @@ pub fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
         }
         if i > 0u64 {
             let before = sorted_results.stages[i - 1u64]
-            let change = stage_change_guide(before, sr, false)
+            let change = stage_change_guide_with_ehp(before, sr, false, measured_ehp(measured, before.stage_num), measured_ehp(measured, sr.stage_num))
             if !change.is_empty() { extra.push(change) }
         }
         let mm_note = format_manifold_master_summary(sr.state, false)
@@ -6540,10 +6563,14 @@ pub fn build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
         if sr.sim.item_rarity_pct >= 1.0 {
             extra.push("IIR ${fmt_f64_commas(sr.sim.item_rarity_pct)}%")
         }
-        // Notes describe the same simulator snapshot as the three DPS values.
-        let ehp_est = sr.sim.sim_ehp_min
+        // EHP does not depend on the notes, so the value PoB just measured for
+        // this same gear and tree stays true after it is written here.
+        let ehp = match measured_ehp(measured, sr.stage_num) {
+            .Some((ws1, ws2)) => "PoB EHP ${fmt_f64_commas(std.f64.min(ws1, ws2))}",
+            .None => "Est EHP ${fmt_f64_commas(sr.sim.sim_ehp_min)}",
+        }
         let suffix = if extra.len() > 0u64 { " | ${std.text.join(extra, " | ")}" } else { "" }
-        note_lines.push("- ${stage_spec.name} (Lv${i32_to_str(stage_spec.char_lv)}): Boss ${fmt_f64_commas(sr.sim.boss_dps)} DPS | Clear ${fmt_f64_commas(sr.sim.clear_dps)} DPS | Expedition ${fmt_f64_commas(sr.sim.exp_clear_dps)} DPS | Est EHP ${fmt_f64_commas(ehp_est)} | Skills: ${std.text.join(eq_names, ", ")}${suffix}")
+        note_lines.push("- ${stage_spec.name} (Lv${i32_to_str(stage_spec.char_lv)}): Boss ${fmt_f64_commas(sr.sim.boss_dps)} DPS | Clear ${fmt_f64_commas(sr.sim.clear_dps)} DPS | Expedition ${fmt_f64_commas(sr.sim.exp_clear_dps)} DPS | ${ehp} | Skills: ${std.text.join(eq_names, ", ")}${suffix}")
     }
 
     let last_sr = sorted_results.stages[nstages - 1u64]
@@ -7623,17 +7650,7 @@ pub fn export_unified_build(
     // BEFORE overwriting XML or share-code artifacts (so a failed share-code write
     // cannot cause a retry to match prev_xml == new_xml and revive a stale legacy URL).
     let xml_text = resolve_export_pob2_xml(build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, geom_opt, td_opt, pale_sovereign_affinities, .None))?
-    let new_xml_hash = xml_content_hash(xml_text)
-    std.sys.Fs.make_dir_all(stages_dir)?
-    std.sys.Fs.make_dir_all(pob_dir)?
-    let (links, pob_link, _) = reconcile_and_persist_pob_links(links_path, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)?
-
-    // 2. Write PoB2 XML + .pob2.txt share code (with trailing '\n')
-    write_file_atomic(xml_path, xml_text)?
-    let code_text = sebbuild.poe_export_core.encode_pob_file(xml_text)
-    write_file_atomic(code_path, code_text)?
-
-    // 3. Optional dual weapon set live PoB2 EHP verification (full XML with implicits, augments, support gem IDs)
+    // Optional dual weapon set live PoB2 EHP verification (full XML with implicits, augments, support gem IDs)
     let pob_ehp_passed = false
     let pob_ehp_ws1 = Vec.new<f64>()
     let pob_ehp_ws2 = Vec.new<f64>()
@@ -7651,6 +7668,23 @@ pub fn export_unified_build(
         pob_stage_statuses = ehp_res.stage_statuses
         pob_ehp_status = if ehp_res.passed { "verified" } else { "failed" }
     }
+    if !pob_ehp_ws1.is_empty() {
+        let measured = Vec.new<(i32, f64, f64)>()
+        for k in 0u64..pob_stage_nums.len() {
+            if k < pob_ehp_ws1.len() && k < pob_ehp_ws2.len() { measured.push((pob_stage_nums[k], pob_ehp_ws1[k], pob_ehp_ws2[k])) }
+        }
+        xml_text = resolve_export_pob2_xml(build_pob2_xml_with_measured_ehp(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids, tree_variants, geom_opt, td_opt, pale_sovereign_affinities, .None, measured.view_of()))?
+    }
+
+    let new_xml_hash = xml_content_hash(xml_text)
+    std.sys.Fs.make_dir_all(stages_dir)?
+    std.sys.Fs.make_dir_all(pob_dir)?
+    let (links, pob_link, _) = reconcile_and_persist_pob_links(links_path, spec.build_id, prev_xml_opt, xml_text, new_xml_hash)?
+
+    // 2. Write PoB2 XML + .pob2.txt share code (with trailing '\n')
+    write_file_atomic(xml_path, xml_text)?
+    let code_text = sebbuild.poe_export_core.encode_pob_file(xml_text)
+    write_file_atomic(code_path, code_text)?
 
     // 4. Optional upload to poe.ninja and final pob2/pob_links.json write
     if upload {

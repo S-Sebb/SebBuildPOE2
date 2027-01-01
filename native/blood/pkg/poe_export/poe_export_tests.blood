@@ -1748,6 +1748,11 @@ test "W16B-02: campaign Act 1-6 ConfigSet emits resistancePenalty 0..-50 and End
         let ch_loaded = sebbuild.poe_opt_io.load_results_file_raw(ch_path)?
         let .Ok(real_xml) = build_unified_pob2_xml_full_checked(spec, ch_loaded.results, raw_tree, gem_db, .None, Map.new<str, str>(), .None) else { assert false; return () }
         let _real_plan = sebbuild.poe_pob_runner.parse_and_validate_xml(real_xml, false, true)?
+        let .Ok(noted) = build_pob2_xml_with_measured_ehp(spec, ch_loaded.results, raw_tree, gem_db, .None, Map.new<str, str>(), Map.new<i32, TreeChoiceNodeInfo>(), .None, .None, Map.new<str, sebbuild.poe_jewels.PaleSovereignAffinitySpec>(), .None, [(2i32, 2510.0, 2474.0)]) else { assert false; return () }
+        let .Some(act2) = find_substr(noted, "- Act 2 (Lv", 0u64) else { assert false; return () }
+        let .Some(act3) = find_substr(noted, "- Act 3 (Lv", 0u64) else { assert false; return () }
+        assert noted[act2..act3].contains("PoB EHP 2,474") && !noted[act2..act3].contains("Est EHP")
+
         // Every act's quest rewards reach the tree with the player's choices.
         let quest_plan = sebbuild.poe_pob_runner.parse_export_plan(real_xml, false)?
         assert quest_plan.stages.len() == 10u64
