@@ -1005,3 +1005,85 @@ fn search_mapping_rotations(
     }
     paid.seen.len()
 }
+
+// Herald_of_Ash.txt:48-51,213-217, Ghost_Dance.txt:11-18,187-191 and
+// https://poe2db.tw/us/Defiance_Banner require an active reservation.
+// When both primaries use the same set, compare removing unused paid
+// reservations and moving each to the actual set. Keep linked triggers,
+// granted skills and deliberate cross-set openers intact.
+priv fn refit_active_reservations(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, idx: u64, mut pool: FinalistPool,
+) -> u64 {
+    if idx >= pool.states.len() { return 0u64 }
+    let st = pool.states[idx].clone()
+    let active = sebbuild.poe_sim.primary_weapon_mask(st, false)
+    if (active != 1u8 && active != 2u8) || active != sebbuild.poe_sim.primary_weapon_mask(st, true) { return 0u64 }
+    let bare = st.clone()
+    bare.skills = []
+    let unused = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for eq in st.skills.view_of() {
+        if eq.enabled && !eq.granted_by_asc && !eq.granted_by_item && eq.triggered_by.is_empty()
+            && (eq.weapon_sets_mask & active) == 0u8 && eq.weapon_sets_mask <= 3u8
+            && eq.name != st.primary_clear_skill && eq.name != st.primary_boss_skill {
+            let bound = for child in st.skills.view_of() {
+                if child.triggered_by == eq.name { break true }
+            } else { false }
+            if !bound && sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) is .Some(id) {
+                let sk = world.gems.skills[id.to_u64()]
+                if !sk.is_meta && (sk.is_persistent || sk.is_banner || sk.is_herald) {
+                    unused.push(eq.clone())
+                    continue
+                }
+            }
+        }
+        bare.skills.push(eq.clone())
+    }
+    let evals = 0u64
+    if !unused.is_empty() {
+        let before = pool.measured[idx].clone()
+        evals += 1u64
+        if charge_layout_trial(world, spec, stage, bare, mut pool) is .Some((after, _)) {
+            if after.boss_dps >= before.boss_dps && after.clear_dps >= before.clear_dps
+                && after.exp_clear_dps >= before.exp_clear_dps && after.fun_criteria_met >= before.fun_criteria_met
+                && after.sim_ehp_min >= before.sim_ehp_min && after.total_cost_div <= before.total_cost_div {
+                let key = sebbuild.poe_opt_io.serialize_build_state_json(bare)
+                for j in 0u64..pool.keys.len() {
+                    if pool.keys[j] == key { pool.active_refits.push((idx, j)); break }
+                }
+            }
+        }
+        for eq in unused {
+            let moved = eq.clone()
+            moved.weapon_sets_mask = active
+            for k in 0u64..(bare.skills.len() + 1u64) {
+                let trial = bare.clone()
+                if k == bare.skills.len() { trial.skills.push(moved.clone()) }
+                else {
+                    let old = bare.skills[k]
+                    if !old.enabled || old.granted_by_item || old.granted_by_asc || !old.triggered_by.is_empty()
+                        || (old.weapon_sets_mask & active) == 0u8 || (old.role != "spirit" && old.role != "banner" && old.role != "herald") { continue }
+                    let bound = for child in bare.skills.view_of() {
+                        if child.triggered_by == old.name { break true }
+                    } else { false }
+                    if bound { continue }
+                    trial.skills[k] = moved.clone()
+                }
+                evals += 1u64
+                let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+            }
+        }
+    }
+    // Intimidate.txt:46-56,282-286. When the primary roles share a set,
+    // a boss-only mask cannot remove the cast time from mapping.
+    for i in 0u64..bare.skills.len() {
+        let eq = bare.skills[i]
+        if !eq.enabled || eq.name != "Intimidate" || eq.granted_by_item || eq.granted_by_asc { continue }
+        let trial = bare.clone()
+        trial.skills = []
+        for j in 0u64..bare.skills.len() { if j != i { trial.skills.push(bare.skills[j].clone()) } }
+        evals += 1u64
+        let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+    }
+    evals
+}

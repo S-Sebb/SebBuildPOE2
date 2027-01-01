@@ -9,6 +9,7 @@ struct FinalistPool {
     pub measured: Vec<sebbuild.poe_types.SimResult>,
     pub qualified: bool = false,
     compare_mapping: bool = false,
+    active_refits: Vec<(u64, u64)> = [],
     prev: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     states: Vec<sebbuild.poe_types.BuildState> = [],
     // Utility challenges can precede or follow the main serial shortlist.
@@ -237,7 +238,13 @@ fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.po
 // completion and idle band. A slower, less varied rotation still counts
 // towards every damage reference. It cannot win on Expedition alone.
 fn mapping_dominated(pool: FinalistPool, priorities: [i32], i: u64) -> bool {
-    if !pool.compare_mapping || priorities[i] < 2i32 { return false }
+    if !pool.compare_mapping { return false }
+    // A stripped bar competes only after a separate full replay proved
+    // equal or better damage on all three axes, defences and comfort.
+    for (original, active) in pool.active_refits.view_of() {
+        if original == i && priorities[active] == priorities[i] { return true }
+    }
+    if priorities[i] < 2i32 { return false }
     let r = pool.measured[i]
     let t = r.clear_timeline
     if t.ordinary_duration_s <= 0.0 || t.min_ordinary_packs <= 0i32 { return false }
@@ -702,6 +709,17 @@ priv fn refit_measured_mapping(
     let prev = pool.prev.clone()
     benchmark_finalists(world, spec, stage, prev, world.tree_bundle_for_class(spec.class_name),
         trials.view_of(), CandidateFrontier {}, threads, mut anchor, mut score, mut pool)
+    // A cheaper equivalent can expose another incumbent with the same
+    // unused reservations. Refit each distinct winning bar at most once.
+    let tried = Vec.new<u64>()
+    loop {
+        let (winner, _) = measured_rank(world, spec, stage, pool)
+        if winner >= pool.keys.len() || tried.contains(winner) { break }
+        tried.push(winner)
+        let n = refit_active_reservations(world, spec, stage, winner, mut pool)
+        if n == 0u64 { break }
+        evals += n
+    }
     evals + trials.len()
 }
 
