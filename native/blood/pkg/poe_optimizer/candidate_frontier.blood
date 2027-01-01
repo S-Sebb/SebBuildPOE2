@@ -204,32 +204,91 @@ fn frontier_seeds(
         ids.push(i)
         kinds.push(kind)
     }
+    let grants = Vec.new<str>()
+    for i in ids.view_of() {
+        let grant = ""
+        for it in f.states[i].items.view_of() {
+            for line in it.unique_lines.view_of() {
+                if line.starts_with("Grants Skill:") { grant = "${grant}/${it.slot.as_str()}/${line}" }
+            }
+        }
+        grants.push(grant)
+    }
+    diverse_seeds(f, ids.view_of(), kinds.view_of(), keys.view_of(), grants.view_of(), limit)
+}
+
+// Nominate across every axis before limiting work. The same loadout can
+// cover several nominations. Never spend another slot on the same shape.
+fn diverse_seeds(
+    f: CandidateFrontier, ids: [u64], kinds: [i32], keys: [str], grants: [str], limit: u64,
+) -> Vec<u64> {
     let selected = Vec.new<u64>()
-    let used = std.Set.new<str>()
-    for axis in 0u64..7u64 {
-        if selected.len() >= limit { break }
+    if ids.is_empty() { return selected }
+    let peaks = [1.0f64, 1.0, 1.0]
+    let min_kind = 2147483647i32
+    for k in kinds { min_kind = std.num.min(min_kind, k) }
+    for j in 0u64..ids.len() {
+        if kinds[j] != min_kind { continue }
+        let r = f.short[ids[j]]
+        peaks[0u64] = std.f64.max(peaks[0u64], r.boss_dps)
+        peaks[1u64] = std.f64.max(peaks[1u64], r.clear_dps)
+        peaks[2u64] = std.f64.max(peaks[2u64], r.exp_clear_dps)
+    }
+    let nominees = Vec.new<u64>()
+    for axis in 0u64..10u64 {
         let best = ids.len()
         let high = -1e99f64
         for j in 0u64..ids.len() {
-            if used.contains(keys[j]) || (axis == 1u64 && kinds[j] == 0i32) { continue }
+            let st = f.states[ids[j]]
+            let shared = st.primary_boss_skill == st.primary_clear_skill
+            if (axis == 7u64 && !shared) || (axis == 8u64 && shared) || (axis == 9u64 && kinds[j] == 0i32) { continue }
             let r = f.short[ids[j]]
+            let balance = std.f64.min(r.boss_dps / peaks[0u64], std.f64.min(r.clear_dps / peaks[1u64], r.exp_clear_dps / peaks[2u64]))
             let value = match axis {
+                0u64 => balance,
+                1u64 => r.fun_criteria_met.to_f64() + 0.5 * std.f64.clamp(balance, 0.0, 1.0),
                 2u64 => r.exp_clear_dps,
                 3u64 => r.boss_dps,
                 4u64 => r.clear_dps,
                 5u64 => r.sim_ehp_min,
-                6u64 => r.fun_criteria_met.to_f64(),
                 _ => r.objective,
             }
-            if best == ids.len() || kinds[j] < kinds[best] || (kinds[j] == kinds[best] && value > high) {
+            if best == ids.len() || kinds[j] < kinds[best] || (kinds[j] == kinds[best] && (value > high
+                || (value == high && r.objective > f.short[ids[best]].objective))) {
                 high = value
                 best = j
             }
         }
-        if best < ids.len() {
-            used.insert(keys[best].clone())
-            selected.push(ids[best])
+        if best < ids.len() { nominees.push(best) }
+    }
+    let used = std.Set.new<str>()
+    let covered = std.Set.new<str>()
+    for _ in 0u64..limit {
+        let best = ids.len()
+        let priority = -1i32
+        let high = 0i32
+        for j in 0u64..ids.len() {
+            if used.contains(keys[j]) { continue }
+            let votes = 0i32
+            for k in 0u64..nominees.len() {
+                if nominees[k] == j { votes += 1i32 }
+            }
+            let lane = if nominees[0u64] == j { 3i32 }
+                else if nominees[1u64] == j { 2i32 }
+                else if !grants[j].is_empty() && !covered.contains(grants[j]) { 1i32 }
+                else { 0i32 }
+            if lane == 0i32 && votes == 0i32 { continue }
+            if lane > priority || (lane == priority && (votes > high
+                || (votes == high && kinds[j] < kinds[best]))) {
+                priority = lane
+                high = votes
+                best = j
+            }
         }
+        if best == ids.len() { break }
+        used.insert(keys[best].clone())
+        covered.insert(grants[best].clone())
+        selected.push(ids[best])
     }
     selected
 }
@@ -243,13 +302,13 @@ fn fit_frontier(
 ) -> u64 {
     if stage.is_campaign() { return 0u64 }
     let evals = 0u64
-    let seeds = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 2u64 } else { 4u64 }, true)
+    let seeds = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 4u64 } else { 7u64 }, true)
     let bars = Vec.new<sebbuild.poe_types.BuildState>()
     for i in seeds.view_of() {
         evals += search_rotations(world, spec, stage, f.states[i], f.short[i], prev, cfg.is_fast, mut bars)
     }
     for st in bars.view_of() { evals += f.add(world, spec, stage, st) }
-    let refits = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 1u64 } else { 3u64 }, false)
+    let refits = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 2u64 } else { 4u64 }, false)
     let fit = sebbuild.poe_types.OptimizerConfig.fast()
     fit.seed = cfg.seed
     fit.dp_iters = 1i32
