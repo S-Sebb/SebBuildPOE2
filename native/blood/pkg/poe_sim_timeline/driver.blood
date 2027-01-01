@@ -737,7 +737,14 @@ pub fn simulate_timeline_with_ctx<C>(
         // hit_fn evaluated the pre-spend state. Commit only after every idle
         // gate. As in #133, the full Rage threshold gates the expected spend.
         let uses = cfg.primary_supports
-        if uses.culmination_pct > 0u8 { st.culmination[cfg.primary_combo_slot] = Culmination {} }
+        // Vruuns_Inevitability.txt:58-87,125-130. Only other melee
+        // attacks build Combo. A use cannot feed its own next attack.
+        if uses.culmination_pct > 0u8 || cfg.primary_vruun {
+            let spent = spend_combo(mut st, cfg, cfg.primary_combo_slot, t, uses.ailith)
+            if cfg.primary_vruun {
+                hit.aoe_cov = hit.aoe_cov * std.f64.sqrt(1.0 + 0.06 * spent.to_f64())
+            }
+        }
         if uses.can_spend_rage(st.rage) {
             st.rage = st.rage - uses.rage_cost * (1.0 - uses.rage_free_chance)
         }
@@ -747,10 +754,6 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Consume Zerphi's Infamy Glory & arm Hit and Run movement requirement on primary use.
         if cfg.primary_meginord { st.meginord_glory = 0.0 }
-        if cfg.primary_vruun {
-            hit.aoe_cov = hit.aoe_cov * std.f64.sqrt(1.0 + 0.06 * std.num.min(10i32, st.combo).to_f64())
-            st.combo = 0i32
-        }
         if cfg.primary_paquate {
             hit.life_cost = hit.life_cost + paquate_cost(mut st.paquate_uses, t, cfg.max_life)
         }
@@ -1467,7 +1470,6 @@ pub fn simulate_timeline_with_ctx<C>(
             for i in 0i32..eff_n_hits { st.rage = st.rage * survive }
         }
         if is_melee {
-            st.combo = std.num.min(20i32, st.combo + eff_n_hits)
             // supports_1.0.1.json:26675-26686 (1.0.0 rework). This is
             // separate from generic Rage on hit and its 0.5s limit.
             if cfg.primary_medved && h_tot > 0.0 && q_step_start.life_cur >= hit.life_cost {

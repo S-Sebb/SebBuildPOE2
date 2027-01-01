@@ -25,3 +25,40 @@ test "Lineage linked level, elemental gain and same-set persistent effects" {
         assert second.has_her_declaration
     }
 }
+
+test "Ailith is available through a linked Combo enabler on a real melee attack" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let host = sebbuild.poe_gems.get_skill_by_name(world.gems, "Worldcutter") ?? 65535u16
+        let ailith = sebbuild.poe_gems.get_support_by_name(world.gems, "Ailith's Chimes") ?? 65535u16
+        let combo = sebbuild.poe_gems.get_support_by_name(world.gems, "Culmination II") ?? 65535u16
+        assert world.gems.supports[ailith.to_u64()].sim_modeled
+        assert !sebbuild.poe_gems.validate_support_group(world.gems, host, [ailith]).ok
+        assert sebbuild.poe_gems.validate_support_group(world.gems, host, [ailith, combo]).ok
+        let eq = sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter", gem_lv: 20i32, supports: ["Ailith's Chimes", "Culmination II"],
+        }
+        let (_, _, meta) = resolve_skill_and_supports(world, eq, true)
+        assert meta.use_supports.ailith && meta.use_supports.culmination_pct == 4u8
+    }
+}
+
+test "Tangmazu reserves 30 Spirit on its active Squire set only" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let (_, cr) = collect_campaign_deltas(st, mk_test_stage_w14b(95i32, false))
+        let base = sebbuild.poe_sim_stats.resolve_ws_stats(st, 1u8, [], [], [], [])
+        st.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Summon Squire", gem_lv: 20i32, enabled: true, weapon_sets_mask: 1u8, role: "meta",
+        }]
+        let bare = compute_build_spirit(world, st, 1u8, base, TreeExtraFlags.empty(), [], [], cr)
+        // supports_1.0.1.json:40164-40230. No companion defence is
+        // credited to the summoner, only the linked reservation applies.
+        st.skills[0u64].supports = ["Tangmazu's Thurible"]
+        let linked = compute_build_spirit(world, st, 1u8, base, TreeExtraFlags.empty(), [], [], cr)
+        let inactive = compute_build_spirit(world, st, 2u8, base, TreeExtraFlags.empty(), [], [], cr)
+        assert bare.total_reserved == 0i32 && inactive.total_reserved == 0i32
+        assert linked.total_reserved == 30i32
+    }
+}

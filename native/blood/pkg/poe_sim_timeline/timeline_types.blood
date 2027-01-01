@@ -395,6 +395,8 @@ pub fn WarcryEntry.empty() -> WarcryEntry {
 // ---------------------------------------------------------------------------
 pub struct UtilitySkillState {
     pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub combo_ailith: [bool; 4] = [false; 4],
+    pub combo_vruun: [bool; 4] = [false; 4],
     pub engage_swaps_weapon: bool = false,
     pub engage_hit_chance: f64 = 1.0,
     pub skewer_hit_chance: f64 = 1.0,
@@ -1240,6 +1242,8 @@ pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> H
 // Per-link effects are scoped to the skill that spends the resource.
 @derive(Copy, Eq)
 pub struct UseSupports {
+    pub ailith: bool = false,
+    pub vruun: bool = false,
     pub culmination_pct: u8 = 0u8,
     pub rising_tempest: bool = false,
     pub rage_cost: f64 = 0.0,
@@ -1267,6 +1271,7 @@ pub struct TimelineConfig {
     pub primary_ferocity: bool = false,
     pub primary_paquate: bool = false,
     pub charge_duration_inc_pct: f64 = 0.0,
+    pub max_pc: i32 = 3i32,
     pub charge_reg_interval_s: f64 = 10.0,
     pub armour_break_dur_inc_pct: f64 = 0.0,
     pub perforate_drill_ratio: f64 = 0.0,
@@ -1480,7 +1485,8 @@ pub struct TimelineState {
     pub frenzy: i32,
     pub frenzy_extra_acc: f64,
     pub eviscerate_fc_keep_acc: f64 = 0.0,
-    pub combo: i32,
+    pub power_charges: i32 = 0i32,
+    pub power_until: f64 = -1.0,
 
     pub darkness_cur: f64,
     pub stoicism_t: f64,
@@ -1674,7 +1680,6 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         last_rage_t: -100.0,
         frenzy: 0i32,
         frenzy_extra_acc: 0.0,
-        combo: 0i32,
         darkness_cur: cfg.max_darkness,
         stoicism_t: 0.0,
         continuous_channel_s: 0.0,

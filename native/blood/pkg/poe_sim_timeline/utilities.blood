@@ -2664,11 +2664,13 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
     st.corrosion_from_t = t
     if t >= st.partial_break_until - 1e-9 { st.armour_break_acc = 0.0 }
     if st.frenzy_until >= 0.0 && t >= st.frenzy_until - 1e-9 { st.frenzy = 0i32 }
+    if t >= st.power_until - 1e-9 { st.power_charges = 0i32 }
     // Charge_Regulation.txt:98-103 consumes a single charge each interval.
     if st.util.has_charge_regulation && t >= st.next_charge_reg_t - 1e-9 {
         let period = std.f64.max(0.1, cfg.charge_reg_interval_s)
         let ticks = 1.0 + std.f64.floor((t - st.next_charge_reg_t + 1e-9) / period)
         st.frenzy = std.num.max(0i32, st.frenzy - ticks.to_i32())
+        st.power_charges = std.num.max(0i32, st.power_charges - ticks.to_i32())
         st.next_charge_reg_t = st.next_charge_reg_t + ticks * period
     }
     if t > 15.0 {

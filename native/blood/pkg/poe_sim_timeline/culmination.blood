@@ -37,14 +37,27 @@ pub const COMBO_ENGAGE: u64 = 3u64
 
 priv fn credit_other_melee(mut st: TimelineState, cfg: TimelineConfig, source: u64, t: f64, hits: f64) {
     if hits <= 0.0 { return }
-    if cfg.primary_supports.culmination_pct > 0u8 && source != cfg.primary_combo_slot {
+    if (cfg.primary_supports.culmination_pct > 0u8 || cfg.primary_vruun) && source != cfg.primary_combo_slot {
         add_combo(mut st.culmination[cfg.primary_combo_slot], t, hits)
     }
     for slot in 1u64..4u64 {
-        if slot != source && slot != cfg.primary_combo_slot && st.util.culmination_rate[slot] > 0.0 {
+        if slot != source && slot != cfg.primary_combo_slot && (st.util.culmination_rate[slot] > 0.0 || st.util.combo_vruun[slot]) {
             add_combo(mut st.culmination[slot], t, hits)
         }
     }
+}
+
+// supports_1.0.1.json:935-993,11157-11177,43576-43610. Both link
+// enablers add ComboStacking. Ailith grants one charge per nonempty
+// expenditure, irrespective of stack count. Keywords.txt:1713-1715.
+priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, ailith: bool) -> i32 {
+    let spent = st.culmination[slot].available(t)
+    st.culmination[slot] = Culmination {}
+    if ailith && spent > 0i32 && cfg.max_pc > 0i32 {
+        st.power_charges = std.num.min(cfg.max_pc, st.power_charges + 1i32)
+        st.power_until = t + std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0))
+    }
+    spent
 }
 
 priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, hits: f64) -> f64 {
@@ -52,8 +65,9 @@ priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slo
         st.culmination = [Culmination {}; 4]
         return 1.0
     }
-    let mult = 1.0 + st.util.culmination_rate[slot] * st.culmination[slot].available(t).to_f64()
-    st.culmination[slot] = Culmination {}
+    let ailith = st.util.combo_ailith[slot]
+    let spent = spend_combo(mut st, cfg, slot, t, ailith)
+    let mult = 1.0 + st.util.culmination_rate[slot] * spent.to_f64()
     credit_other_melee(mut st, cfg, slot, t, hits)
     mult
 }

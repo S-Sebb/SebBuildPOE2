@@ -5165,3 +5165,20 @@ test "Tree trials price filled sockets, drop stale jewels and index radius bonus
         assert tree_socket_bonuses(world, bundle, stage, st, forbidden)[idx.to_u64()] == 0.0
     }
 }
+
+test "Pair certification reaches Ailith plus its enabler without a legal single add" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let host = sebbuild.poe_gems.get_skill_by_name(db, "Worldcutter") ?? 65535u16
+    let ailith = sebbuild.poe_gems.get_support_by_name(db, "Ailith's Chimes") ?? 65535u16
+    let combo = sebbuild.poe_gems.get_support_by_name(db, "Culmination II") ?? 65535u16
+    let old = sebbuild.poe_gems.get_support_by_name(db, "Rapid Attacks II") ?? 65535u16
+    let trials = Vec.new<Vec<u16>>()
+    append_combo_pair_trials(db, host, [], [combo], 2i32, ailith, mut trials)
+    append_combo_pair_trials(db, host, [old], [combo], 1i32, ailith, mut trials)
+    append_combo_pair_trials(db, host, [old, combo], [combo], 0i32, ailith, mut trials)
+    assert trials.len() == 3u64
+    for combo_ids in trials.view_of() {
+        assert combo_ids.len() == 2u64
+        assert sebbuild.poe_gems.validate_support_group(db, host, combo_ids.view_of()).ok
+    }
+}

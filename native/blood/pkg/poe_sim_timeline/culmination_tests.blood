@@ -29,3 +29,31 @@ test "Rising Tempest counts the current skill once and expires old elements" {
     assert std.f64.abs(rising_tempest_multiplier(st, 9.0, ELE_BIT_LIGHT) - 1.36) < 1e-9
     assert rising_tempest_multiplier(st, 9.01, ELE_BIT_LIGHT) == 1.12
 }
+
+test "Ailith grants one Power per linked Combo expenditure, refreshes and drains" {
+    let cfg = make_base_cfg(.Boss, 50.0)
+    cfg.primary_vruun = true
+    cfg.init_utilities.has_charge_regulation = true
+    cfg.max_pc = 2i32
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg)
+    credit_other_melee(mut st, cfg, COMBO_MAIN, 0.0, 5.0)
+    assert spend_combo(mut st, cfg, COMBO_MAIN, 1.0, true) == 0i32
+    assert st.power_charges == 0i32
+    credit_other_melee(mut st, cfg, COMBO_DASH, 1.0, 5.0)
+    assert spend_combo(mut st, cfg, COMBO_MAIN, 2.0, true) == 5i32
+    assert st.power_charges == 1i32 && st.power_until == 17.0
+    st.util.combo_ailith[COMBO_SKEWER] = true
+    st.util.culmination_rate[COMBO_SKEWER] = 0.04
+    for i in 3i32..5i32 {
+        credit_other_melee(mut st, cfg, COMBO_MAIN, i.to_f64(), 2.0)
+        let _ = melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, i.to_f64(), 1.0)
+    }
+    assert st.power_charges == 2i32 && st.power_until == 19.0
+    st.t = 10.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.power_charges == 1i32
+    st.t = 19.0
+    update_timed_resources(mut st, cfg, session)
+    assert st.power_charges == 0i32
+}

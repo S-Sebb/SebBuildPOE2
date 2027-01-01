@@ -2785,6 +2785,21 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     }
     let st_tl_0 = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_w17)
     let out_0 = eval_step_with_ctx(ctx_s, st_tl_0, 0.0, true)
+    // Charge_Regulation.txt:73-80,170-218,325-331. The Power bonus
+    // increases critical chance only for the lifetime of the charge.
+    let reg = ctx_s.clone()
+    reg.has_charge_reg = true
+    reg.charge_reg_crit_pct = 30.0
+    reg.tpl.base_crit_pct = 10.0
+    reg.tpl.global_base_crit_flat = 0.0
+    reg.tpl.base_crit_raw = 0.10
+    reg.tpl.crit_chance_inc_sum = 0.0
+    reg.tpl.base_more_crit = 1.0
+    let power = st_tl_0.clone()
+    power.power_charges = 1i32
+    power.power_until = 15.0
+    assert std.f64.abs(eval_step_with_ctx(reg, power, 1.0, false).crit_chance - 0.13) < 1e-8
+    assert std.f64.abs(eval_step_with_ctx(reg, power, 15.0, false).crit_chance - 0.10) < 1e-8
     let st_tl_4 = st_tl_0.clone()
     st_tl_4.stoicism_s = 4.0
     st_tl_4.sacrificial_flames = 2i32

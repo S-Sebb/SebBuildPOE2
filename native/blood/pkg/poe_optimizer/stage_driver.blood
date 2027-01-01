@@ -8850,6 +8850,34 @@ priv fn unchanged_support_cost(pricing: SupportPricing, combo: [u16]) -> bool {
     i == pricing.original.len()
 }
 
+// supports_1.0.1.json:935-993,11157-11177,43576-43610. Ailith may
+// be invalid alone. Visit the enabler and dependent together even when
+// neither made the single-add ranking. Full group validation follows.
+priv fn append_combo_pair_trials(
+    db: sebbuild.poe_gems.GemDB, host: u16, initial: [u16], pool: [u16],
+    open: i32, ailith: u16, mut trials: Vec<Vec<u16>>,
+) {
+    if ailith == 65535u16 { return }
+    for id in initial { if id == ailith { return } }
+    for partner in pool {
+        let name = db.supports[partner.to_u64()].name
+        if name != "Culmination I" && name != "Culmination II" && name != "Vruun's Inevitability" { continue }
+        if !sebbuild.poe_gems.validate_support_group(db, host, [partner, ailith]).ok { continue }
+        let n = initial.len()
+        let slots = n + std.num.clamp(open, 0i32, 2i32).to_u64()
+        for i in 0u64..std.num.min(n + 1u64, slots) {
+            // Open sockets are interchangeable. Append only at the next index.
+            for j in (i + 1u64)..std.num.min(slots, std.num.max(n, i + 1u64) + 1u64) {
+                let ids = Vec.new<u16>()
+                for sid in initial { ids.push(sid) }
+                if i < n { ids[i] = partner } else { ids.push(partner) }
+                if j < n { ids[j] = ailith } else { ids.push(ailith) }
+                trials.push(ids)
+            }
+        }
+    }
+}
+
 priv fn support_trial_state(
     world: sebbuild.poe_sim.WorldContext,
     stage: sebbuild.poe_types.StageSpec,
@@ -9067,6 +9095,7 @@ priv fn run_full_support_2swap_sweep_ex_cached(
         let hi = host_id.to_u64()
         let host_flags = skill_mech_flags_for_state(world.gems, cur_st, eq, tree_poison_s2, tree_bleed_s2)
         let pool = Vec.new<u16>()
+        let ailith = 65535u16
         let lin_cands = Vec.new<u16>()
         for s in world.gems.supports.view_of() {
             if !s.obtainable_in_101 || !s.sim_modeled { continue }
@@ -9074,6 +9103,10 @@ priv fn run_full_support_2swap_sweep_ex_cached(
             if !s.is_lineage && max_sup_tier > 0u8 && s.tier > max_sup_tier { continue }
             if s.req_level.to_i32() > stage.char_lv { continue }
             if !is_support_allowed_for_skill_with_flags(world.gems, cur_st, eq, s.id, s.name, host_flags) { continue }
+            if !is_fast && s.name == "Ailith's Chimes" {
+                let taken = for id in used_lin.view_of() { if id == s.id { break true } } else { false }
+                if !taken { ailith = s.id }
+            }
             if sebbuild.poe_gems.validate_support_group(world.gems, host_id, [s.id]).ok
                 || sebbuild.poe_gems.check_support_compatible_with_types(
                     world.gems.skills[hi], world.gems.skill_compat[hi], s, world.gems.support_compat[s.id.to_u64()], linked_types,
@@ -9161,7 +9194,9 @@ priv fn run_full_support_2swap_sweep_ex_cached(
                 pool.push(lin_cands[bi.to_u64()])
             }
         }
-        if pool.len() < 2u64 { continue }
+        let open_trials = Vec.new<Vec<u16>>()
+        append_combo_pair_trials(world.gems, host_id, init_ids.view_of(), pool.view_of(), open_sockets, ailith, mut open_trials)
+        if pool.len() < 2u64 && open_trials.is_empty() { continue }
 
         let original = Vec.new<f64>()
         for name in eq.supports.view_of() {
@@ -9219,7 +9254,6 @@ priv fn run_full_support_2swap_sweep_ex_cached(
             if omitted_lin_u && open_sockets >= 2i32 {
                 all_converged = false
             }
-            let open_trials = Vec.new<Vec<u16>>()
             // Double additions when >= 2 sockets are open.
             if open_sockets >= 2i32 && sel_ids.len() >= 2u64 {
                 for a in 0u64..sel_ids.len() {
@@ -9286,7 +9320,9 @@ priv fn run_full_support_2swap_sweep_ex_cached(
                     }
                 }
             }
-            // Both neighborhoods compare against the same immutable bar.
+        }
+        if open_sockets >= 1i32 || !open_trials.is_empty() {
+            // All neighborhoods compare against the same immutable bar.
             // Evaluate bounded batches and reduce in original order so equal
             // scores and target floors resolve exactly as in serial search.
             let best_u_st = clone_build_state(cur_st)

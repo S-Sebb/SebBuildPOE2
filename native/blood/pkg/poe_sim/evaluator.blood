@@ -1950,6 +1950,8 @@ priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: 
         // supports_1.0.1.json:11120-11278,34753-34820 (1.0.0 history).
         "culmination i" => { uses.culmination_pct = 3u8 },
         "culmination ii" => { uses.culmination_pct = 4u8 },
+        "ailith's chimes" => { uses.ailith = true },
+        "vruun's inevitability" => { uses.vruun = true },
         "rising tempest" => { uses.rising_tempest = true },
         "rageforged i" | "rageforged ii" => {
             uses.rage_cost = 10.0
@@ -4096,6 +4098,9 @@ priv fn build_infernal_cry_combust_hit(
 @derive(Eq)
 pub struct TimelineRunFlags {
     pub culmination_rate: [f64; 4] = [0.0; 4],
+    pub combo_ailith: [bool; 4] = [false; 4],
+    pub combo_vruun: [bool; 4] = [false; 4],
+    pub power_to_endurance: bool = false,
     pub engage_swaps_weapon: bool = false,
     pub engage_hit_chance: f64 = 1.0,
     pub skewer_hit_chance: f64 = 1.0,
@@ -4119,6 +4124,7 @@ pub struct TimelineRunFlags {
     pub has_cfrenzy: bool = false,
     pub has_charge_reg: bool = false,
     pub charge_reg_speed_inc: f64 = 0.0,
+    pub charge_reg_crit_pct: f64 = 0.0,
     pub charge_reg_interval_s: f64 = 10.0,
     pub has_wind_dancer: bool = false,
     pub has_ghost_dance: bool = false,
@@ -4571,6 +4577,11 @@ priv fn scan_timeline_run_flags_for_ws(
         // 20% of Blood Loss on enemies Leeched as Life on Killing Blow; Physical Damage with Hits is Lucky.
         extra_blood_loss_kill_leech_pct: if has_allocated_node_for_ws(state, ws, 13437i32) { 20.0 } else { 0.0 },
         has_lucky_phys_hits: has_allocated_node_for_ws(state, ws, 13437i32),
+        // Keywords.txt:2568-2580. Resonance routes Power to Endurance,
+        // so this source cannot activate the Power crit modifier there.
+        power_to_endurance: has_allocated_node_for_ws(state, ws, 25520i32) || (for jewel in state.jewels.view_of() {
+            if jewel.kind == .FleshCrucible && jewel.keystone_name == "Resonance" { break true }
+        } else { false }),
         max_frenzy_charges: std.num.max(0i32, max_fc_raw),
         gemling_alt_quality: has_allocated_node_for_ws(state, ws, 14429i32),
         has_crashing_wave: has_notable_for_ws(state, ws, 34168i32, "crashing wave"),
@@ -4827,6 +4838,8 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_skewer = true
             rf.skewer_supports = use_supports
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.culmination_pct.to_f64() / 100.0
+            rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.ailith
+            rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_SKEWER] = use_supports.vruun
             rf.skewer_gem_lv = eff_lv
             rf.skewer_weakness_pct = 8.0
             rf.skewer_zerphi_glory_req = sup_zerphi_glory_req
@@ -4950,6 +4963,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.cf_random_charge_pct = sup_random_charge_pct
         } else if sn == "charge regulation" {
             rf.has_charge_reg = true
+            // Charge_Regulation.txt:73-80,170-298,325-331. 1.0 grants
+            // increased (additive) critical chance while holding Power.
+            rf.charge_reg_crit_pct = (20i32 + std.num.clamp(eff_lv, 14i32, 40i32) / 2i32).to_f64()
             // Charge_Regulation.txt:170-298,328-330. GGPK act_int.lua normal quality adds 120 ms per point.
             rf.charge_reg_speed_inc = (18i32 + (std.num.clamp(eff_lv, 14i32, 40i32) - 13i32) / 4i32).to_f64() / 100.0
             if !rf.gemling_alt_quality { rf.charge_reg_interval_s = 10.0 + 0.12 * eff_q }
@@ -5112,6 +5128,8 @@ priv fn scan_timeline_run_flags_for_ws(
             }
             rf.has_engage_ws3 = true
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.culmination_pct.to_f64() / 100.0
+            rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.ailith
+            rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.vruun
             rf.engage_swaps_weapon = is_ws3_engage_swap && ws != 3u8
             rf.engage_parry_capable = oh_greentusk
             rf.engage_keeps_parried = mh_greentusk
@@ -5125,6 +5143,8 @@ priv fn scan_timeline_run_flags_for_ws(
             // Priority-1 `Rending_Dash.txt:230-535`: exact datamined cooldown, mana, and AD% rows.
             rf.has_rending_dash = true
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.culmination_pct.to_f64() / 100.0
+            rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.ailith
+            rf.combo_vruun[sebbuild.poe_sim_timeline.COMBO_DASH] = use_supports.vruun
             rf.rd_gem_lv = eff_lv
             rf.rd_cd_s = rending_dash_cd_s(eff_lv) / util_cdr_rate
             let rd_mana_base: f64 = rending_dash_mana_cost(eff_lv)
@@ -5290,6 +5310,7 @@ priv fn scan_timeline_run_flags(
     rf1.has_cfrenzy = rf1.has_cfrenzy || rf2.has_cfrenzy
     if !rf1.has_charge_reg && rf2.has_charge_reg {
         rf1.charge_reg_speed_inc = rf2.charge_reg_speed_inc
+        rf1.charge_reg_crit_pct = rf2.charge_reg_crit_pct
         rf1.charge_reg_interval_s = rf2.charge_reg_interval_s
     }
     rf1.has_charge_reg = rf1.has_charge_reg || rf2.has_charge_reg
@@ -5418,6 +5439,7 @@ pub struct StepCtx {
     pub ice_bite_gain: f64 = 0.30,
     pub inc_dmg_vs_blinded_pct: f64 = 0.0,
     pub charge_reg_speed_inc: f64 = 0.0,
+    pub charge_reg_crit_pct: f64 = 0.0,
     pub ab_frozen_phys_pct: f64 = 0.0,
     pub ab_poison_pct: f64 = 0.0,
     pub boss_max_hp: f64 = 0.0,
@@ -5474,6 +5496,9 @@ priv fn eval_step_with_ctx(
     dyn_st.rage_effect_mult = ctx.base_rage_eff_mult * (if ctx.has_berserk { ctx.berserk_rage_eff_mult } else { 1.0 })
     dyn_st.vampiric_boost = ctx.silas_cb_per_hit > 0.0
     dyn_st.frenzy_charges = st.frenzy
+    if ctx.has_charge_reg && st.power_charges > 0i32 && t < st.power_until {
+        dyn_st.grim_crit_inc = dyn_st.grim_crit_inc + ctx.charge_reg_crit_pct
+    }
     dyn_st.charge_reg_speed_inc = if ctx.has_charge_reg && st.frenzy > 0i32 { ctx.charge_reg_speed_inc } else { 0.0 }
     dyn_st.enemy_armour_reduction_flat = dyn_st.enemy_armour_reduction_flat + st.armour_break_acc
     dyn_st.wither_stacks = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
@@ -5822,6 +5847,8 @@ priv fn build_utility_state(
     u.extra_blood_loss_kill_leech_pct = rf.extra_blood_loss_kill_leech_pct
     u.has_skewer = rf.has_skewer
     u.culmination_rate = rf.culmination_rate
+    u.combo_ailith = rf.combo_ailith
+    u.combo_vruun = rf.combo_vruun
     u.engage_swaps_weapon = rf.engage_swaps_weapon
     u.engage_hit_chance = rf.engage_hit_chance
     u.skewer_hit_chance = rf.skewer_hit_chance
@@ -7149,6 +7176,7 @@ priv fn run_template_timeline_impl(
         boss_max_hp: std.f64.max(1000.0, boss_hp),
         silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },
         charge_reg_speed_inc: rflags.charge_reg_speed_inc,
+        charge_reg_crit_pct: rflags.charge_reg_crit_pct,
         ab_frozen_phys_pct: sup_meta.freeze_phys_dmg_as_armour_break_pct,
         ab_poison_pct: sup_meta.poison_dmg_as_armour_break_pct,
     }
@@ -7291,6 +7319,9 @@ priv fn run_template_timeline_impl(
         } else { 0.0 },
         ms_pen_saved: 1.0 - mobility_penalty,
         primary_supports: sup_meta.use_supports,
+        max_pc: if rflags.power_to_endurance { 0i32 } else {
+            std.num.max(0i32, 3i32 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_POWER_CHARGES).to_i32())
+        },
         charge_duration_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CHARGE_DURATION_INC),
         armour_break_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_DUR_INC),
         charge_reg_interval_s: rflags.charge_reg_interval_s,
@@ -7546,7 +7577,9 @@ priv fn skill_quality_res_eff_per_q(name_low: str) -> f64 {
 priv fn skill_is_zero_base_spirit_persistent(name_low: str) -> bool {
     // Verified from Priority 1 PoE2 1.0+ datamine (`Herald of Chayula` and `Into the Breach`
     // have 0 base Spirit reservation — they only reserve flat Spirit added by supports).
-    name_low == "herald of chayula" || name_low == "into the breach"
+    // Summon_Squire.txt:40-66, GGPK other.lua:36756-36809. The Meta
+    // skill has HasReservation but no base Spirit cost at any level.
+    name_low == "herald of chayula" || name_low == "into the breach" || name_low == "summon squire"
 }
 
 priv fn parse_pct_bypasses_es(item: sebbuild.poe_types.LiteralItem) -> f64 {
