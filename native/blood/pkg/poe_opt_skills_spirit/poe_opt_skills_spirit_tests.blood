@@ -3998,7 +3998,8 @@ test "Ailment support effects reach the eligible attack pool without creating a 
     let clear = shortlist_supports(db, host, all_ids.view_of(), [], stage, false, false, false, 12i32, 4i32, false, SkillOptContext {})
     for name in ["Life Bounty", "Mana Bounty"] {
         let sid = sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16
-        assert contains_u16(clear.view_of(), sid)
+        // poe2wiki: removed in 0.3.0. Existing gems keep their rules.
+        assert !contains_u16(clear.view_of(), sid)
         let mp = db.support_mech[sid.to_u64()]
         assert mp.life_bounty == (if name == "Life Bounty" { 2.0 } else { 1.0 })
         assert mp.mana_bounty == (if name == "Mana Bounty" { 2.0 } else { 1.0 })

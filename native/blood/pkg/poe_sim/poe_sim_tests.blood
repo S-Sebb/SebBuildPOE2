@@ -24,7 +24,20 @@ priv fn make_build_spec(loaded: sebbuild.poe_opt_io.LoadedResults) -> sebbuild.p
     }
 }
 
-priv fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbuild.poe_types.SimResult) -> bool needs { std.sys.Stdio } {
+priv // The published packs still wear supports that the game has removed. Returns how many
+// skills do, and judges the rest of the stage without that error.
+fn drop_removed_gems(mut sim: sebbuild.poe_types.SimResult) -> i32 {
+    let rest = Vec.new<str>()
+    for e in sim.legality_errors.view_of() {
+        if !e.ends_with("support is unobtainable in PoE2 1.0.1") { rest.push(e.clone()) }
+    }
+    let n = (sim.legality_errors.len() - rest.len()).to_i32()
+    sim.legality_errors = rest
+    sim.legal = sim.legality_errors.is_empty()
+    n
+}
+
+fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbuild.poe_types.SimResult) -> bool needs { std.sys.Stdio } {
     assert std.f64.is_finite(sim.boss_dps)
     assert std.f64.is_finite(sim.clear_dps)
     assert std.f64.is_finite(sim.exp_clear_dps)
@@ -118,6 +131,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let stg = ch.results.stages[i]
             let sspec = ch.stage_specs[i]
             let sim = evaluate_build_state(world, ch_spec, sspec, stg.state)
+            assert drop_removed_gems(mut sim) == [1i32, 1i32, 3i32, 2i32, 1i32, 2i32, 2i32, 2i32, 1i32, 0i32][i]
             let ok = assert_valid_sim("CH_S${stg.stage_num}", sim, stg.sim)
             // Frozen builds predate the no-manual-flask requirement.
             if stg.stage_num == 9i32 || stg.stage_num == 10i32 {
@@ -127,7 +141,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 assert !ok && sim.legality_errors.len() == (if late { 5u64 } else { 3u64 })
                 assert sim.legality_errors[0u64] == (if late { "Boss timeline has 330 OOM events" } else { "Boss timeline has 151 OOM events" })
                 assert sim.legality_errors[1u64] == (if late { "Clear timeline has 32 OOM events" } else { "Clear timeline has 47 OOM events" })
-                assert sim.legality_errors[2u64] == (if late { "Expedition timeline has 52 OOM events" } else { "Expedition timeline has 77 OOM events" })
+                assert sim.legality_errors[2u64] == (if late { "Expedition timeline has 52 OOM events" } else { "Expedition timeline has 76 OOM events" })
                 if late {
                     assert sim.legality_errors[3u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
                     assert sim.legality_errors[4u64] == "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"
@@ -149,6 +163,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let stg = ma.results.stages[i]
             let sspec = ma.stage_specs[i]
             let sim = evaluate_build_state(world, ma_spec, sspec, stg.state)
+            assert drop_removed_gems(mut sim) == (if stg.stage_num >= 6i32 && stg.stage_num <= 8i32 { 1i32 } else { 0i32 })
             if stg.stage_num == 10i32 {
                 // The published Chase snapshot has WS3 Engage but no WS1 Dash.
                 // It cannot open an ordinary pack under BUILD_PRINCIPLES §2.2.

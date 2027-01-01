@@ -40,6 +40,21 @@ fn assert_sane_outcome(out: StageOptOutcome, stage: sebbuild.poe_types.StageSpec
     assert !out.stage_result.state.items.is_empty()
 }
 
+// A stage of a published pack, without the supports the game has since removed.
+fn published_state(world: sebbuild.poe_sim.WorldContext, saved: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
+    let st = saved.clone()
+    for i in 0u64..st.skills.len() {
+        let kept = Vec.new<str>()
+        for name in st.skills[i].supports.view_of() {
+            let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+            if world.gems.supports[id.to_u64()].obtainable_in_101 { kept.push(name.clone()) }
+        }
+        st.skills[i].supports = kept
+        st.skills[i].support_ids = []
+    }
+    sebbuild.poe_sim.hydrate_state_for_eval(world, st)
+}
+
 test "campaign finalists recover both primary levels but exclude missed Expedition payments" {
     provide { std.sys.Host } {
         let root = find_repo_root()
@@ -48,12 +63,16 @@ test "campaign finalists recover both primary levels but exclude missed Expediti
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         for ix in [2u64, 3u64] {
             let stage = spec.stages[ix]
-            let st = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[ix].state)
+            let st = published_state(world, loaded.results.stages[ix].state)
             for i in 0u64..st.skills.len() {
                 if st.skills[i].name == st.primary_boss_skill || st.skills[i].name == st.primary_clear_skill {
                     st.skills[i].gem_lv = 8i32
+                    // Dauntless, now gone, kept the pack's uses rare enough to pay for.
+                    if st.skills[i].supports.len() < 3u64 { st.skills[i].supports.push("Efficiency I") }
+                    st.skills[i].support_ids = []
                 }
             }
+            st = sebbuild.poe_sim.hydrate_state_for_eval(world, st)
             let prev = loaded.results.stages[ix - 1u64].clone()
             let pool = FinalistPool {
                 scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {},
@@ -69,7 +88,7 @@ test "campaign finalists recover both primary levels but exclude missed Expediti
             // Act 4 can level the boss to 13 but its clear group must stop earlier.
             for eq in st.skills.view_of() {
                 if eq.name == st.primary_boss_skill { assert eq.gem_lv == (if ix == 2u64 { 11i32 } else { 13i32 }) }
-                if eq.name == st.primary_clear_skill { assert eq.gem_lv == 11i32 }
+                if eq.name == st.primary_clear_skill { assert eq.gem_lv == (if ix == 2u64 { 11i32 } else { 9i32 }) }
             }
         }
     }
@@ -82,7 +101,7 @@ test "discrete audit refuses to certify a primary gem below an affordable level"
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let stage = spec.stages[6u64]
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
-        let st = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[6u64].state)
+        let st = published_state(world, loaded.results.stages[6u64].state)
         // The published fixture predates pricing quality and gem sockets.
         assert !stage_budget_ok(world.economy, st, stage)
         st.jewels = []
@@ -121,7 +140,7 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let stage = spec.stages[7u64]
         let loaded = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json"))?
-        let saved = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[7u64].state)
+        let saved = published_state(world, loaded.results.stages[7u64].state)
         assert !stage_budget_ok(world.economy, saved, stage)
         // Start with the same travel choices, but remove optional damage
         // jewels and the anoint, then let the real gear repair meet 6 Div.
@@ -5826,7 +5845,7 @@ test "mana flask rescue replays real gear under both timeline and budget gates" 
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
         let stage = spec.stages[7u64]
-        let saved = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[7u64].state)
+        let saved = published_state(world, loaded.results.stages[7u64].state)
         saved.jewels = []
         for i in 0u64..saved.items.len() {
             if saved.items[i].slot == .Amulet {
@@ -5926,8 +5945,8 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
                 assert sim.exp_timeline.oom_events == 69i32
             } else {
                 assert sim.legality_errors.len() == 4u64
-                assert sim.legality_errors[0u64] == "Boss timeline has 16 OOM events"
-                assert sim.boss_oom_events == 16i32
+                assert sim.legality_errors[0u64] == "Boss timeline has 18 OOM events"
+                assert sim.boss_oom_events == 18i32
                 assert sim.legality_errors[1u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
                 assert sim.legality_errors[2u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
             }

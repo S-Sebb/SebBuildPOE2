@@ -410,7 +410,7 @@ test "W4-02 constant_stats folding for Concentrated Area, Close Combat, Crescend
     let oa3_id = get_support_by_name(db, "Overabundance III") ?? 65535u16
     assert db.supports[oa1_id.to_u64()].sim_modeled
     assert db.supports[oa2_id.to_u64()].sim_modeled
-    assert db.supports[oa3_id.to_u64()].sim_modeled
+    assert !db.supports[oa3_id.to_u64()].obtainable_in_101
     assert db.support_mech[oa1_id.to_u64()].extra_limit == 1i32
     assert approx_eq(db.supports[oa1_id.to_u64()].more_duration, 0.50, 0.0001)
     assert db.support_mech[oa2_id.to_u64()].extra_limit == 1i32
@@ -420,7 +420,7 @@ test "W4-02 constant_stats folding for Concentrated Area, Close Combat, Crescend
 
     // Dauntless: 1.5s stationary req, 3%/250ms, cap 45%
     let dl_id = get_support_by_name(db, "Dauntless") ?? 65535u16
-    assert db.supports[dl_id.to_u64()].sim_modeled
+    assert !db.supports[dl_id.to_u64()].obtainable_in_101
     assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_stationary_req_s, 1.5, 0.0001)
     assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_more_dmg_per_250ms, 0.03, 0.0001)
     assert approx_eq(db.support_mech[dl_id.to_u64()].dauntless_more_dmg_cap, 0.45, 0.0001)
@@ -747,7 +747,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
     assert dw_count == 2u64
 } }
 
-test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable supports flagged" { provide { std.sys.Host } {
+test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable supports flagged" { provide { std.sys.Host } {
     let dir = find_poe2db_dir()
     let db = load_gem_db(dir)?
 
@@ -883,7 +883,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
     assert approx_eq(db.supports[ah_id.to_u64()].remnant_extra_chance, 0.0, 0.0001)
     assert !db.supports[ah_id.to_u64()].invert_enemy_ele_res
 
-    // All 52 unobtainable supports (including Brutus' Brain and Catha's Brilliance) flagged false
+    // All 81 unobtainable supports (including Brutus' Brain and Catha's Brilliance) flagged false
     let unob_count = 0u64
     let saw_brutus = false
     let saw_catha = false
@@ -894,7 +894,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 52 unobtainable
             if sup.name == "Catha's Brilliance" { saw_catha = true }
         }
     }
-    assert unob_count == 52u64
+    assert unob_count == 81u64
     assert saw_brutus
     assert saw_catha
 } }
@@ -1862,7 +1862,7 @@ test "peer grants cannot mask cooldown, usage or Glory conflicts in either order
     let host = get_skill_by_name(db, "Engage") ?? 65535u16
     assert validate_named_support_group(db, host, ["Rapid Attacks II", "Zerphi's Infamy", "Sevira's Devotion", "Hit and Run", "Concentrated Area"]).ok
     assert validate_named_support_group(db, host, ["Hit and Run", "Zerphi's Infamy"]).ok
-    for name in ["Dauntless", "Hit and Run"] {
+    for name in ["Hit and Run"] {
         assert validate_named_support_group(db, host, [name.clone()]).ok
         assert !validate_named_support_group(db, host, [name.clone(), "Hourglass"]).ok
         assert !validate_named_support_group(db, host, ["Hourglass", name.clone()]).ok

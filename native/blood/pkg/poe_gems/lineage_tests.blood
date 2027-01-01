@@ -4,19 +4,43 @@ test "a support is offered only with an applied benefit and no missing drawback"
     let db = load_gem_db(find_poe2db_dir())?
     let outcomes = SupportOutcomes.load(find_poe2db_dir())?
     assert outcomes.state("no_such_stat") == "unsupported_drawback"
-    assert !outcomes.judge("New Gem", ["attack_speed_+%", "no_such_stat"]).0
+    assert !outcomes.judge(["attack_speed_+%", "no_such_stat"]).0
     for i in 0u64..db.supports.len() {
         let missing = db.support_missing[i]
         for why in missing { assert !why.ends_with("not declared") || !db.supports[i].obtainable_in_101 }
         assert !db.supports[i].sim_modeled || missing.is_empty()
     }
     // Applied benefits and limits; a free drawback; no benefit at all.
-    let want: [(str, bool); 5] = [("Controlled Destruction", true), ("Heavy Swing", true), ("Overabundance III", true), ("Extraction", false), ("Hayoxi's Fulmination", false)]
+    let want: [(str, bool); 4] = [("Controlled Destruction", true), ("Heavy Swing", true), ("Extraction", false), ("Hayoxi's Fulmination", false)]
     for (name, offered) in want {
         assert db.supports[(get_support_by_name(db, name) ?? 65535u16).to_u64()].sim_modeled == offered
     }
     let blade = get_skill_by_name(db, "Blade of Night") ?? 65535u16
     assert db.quality_of(blade, .ExtraChaos, 20.0) == 20.0
+} }
+
+fn gem_file_name(id: str) -> str {
+    let name = ""
+    for part in id.split("/") { name = part.clone() }
+    name
+}
+
+test "every offered gem has a source and exists in PoB2" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+    let raw = std.sys.Fs.read(std.path.join(dir, "../reference/pob2_gems.json"))?
+    let pob = Set.new<str>()
+    for id in read_str_array(std.json.Cursor.new(raw.view_of()), "gems")? { pob.insert(id.clone()) }
+    for s in db.supports {
+        if !s.obtainable_in_101 || !s.sim_modeled { continue }
+        assert pob.contains(gem_file_name(s.metadata_id))
+    }
+    for s in db.skills {
+        if skill_is_obtainable_in_poe2_1_0(db, s.name) { assert pob.contains(gem_file_name(s.metadata_id)) }
+    }
+    for name in ["Overabundance III", "Untouchable", "Dauntless"] {
+        assert !db.supports[(get_support_by_name(db, name) ?? 65535u16).to_u64()].obtainable_in_101
+    }
 } }
 
 test "Lineage gems keep their own mechanics" { provide { std.sys.Host } {

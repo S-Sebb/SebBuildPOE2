@@ -2299,7 +2299,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
                     }
                     let id = raw_supports.len().to_u16()
                     let rs = compile_support_from_json(elem, id)?
-                    let (offered, missing) = outcomes.judge(name, rs.stat_ids.view_of())
+                    let (offered, missing) = outcomes.judge(rs.stat_ids.view_of())
                     rs.effect.sim_modeled = offered
                     support_missing.push(missing)
                     if lineage_names_set.contains(nk) {

@@ -22,10 +22,17 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
 // Check exact stage/code pairs. Live replay is tested separately below.
 fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa: bool, late_only: bool) {
     let expected = if late_only { 3i32 } else if maa { 6i32 } else { 5i32 }
-    assert !report.passed && report.critical_count == expected
+    // Supports the game has removed, one finding per skill wearing one.
+    let removed = if late_only { 1i32 } else if maa { 3i32 } else { 15i32 }
+    assert count_finding_code(report.findings.view_of(), "INVALID_SUPPORT_GROUP") == removed
+    assert !report.passed && report.critical_count == expected + removed
     let seen = Set.new<str>()
     for f in report.findings.view_of() {
         if f.severity != .Critical { continue }
+        if f.code == "INVALID_SUPPORT_GROUP" {
+            assert f.message.ends_with("support is unobtainable in PoE2 1.0.1")
+            continue
+        }
         if f.code == "RESPEC_CAP_EXCEEDED" {
             assert f.pillar == 3i32 && f.stage == "Late"
             let cost = if maa { 94i32 } else { 76i32 }
@@ -1408,6 +1415,13 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         let st_unlinked = ch_loaded.results.stages[5u64].state.clone()
         let removed_sup = false
         for si in 0u64..st_unlinked.skills.len() {
+            // The pack wears supports the game has removed, which make every trial illegal.
+            let given = Vec.new<str>()
+            for name in st_unlinked.skills[si].supports.view_of() {
+                let id = sebbuild.poe_gems.get_support_by_name(res.gem_db, name) ?? 65535u16
+                if res.gem_db.supports[id.to_u64()].obtainable_in_101 { given.push(name.clone()) }
+            }
+            st_unlinked.skills[si].supports = given
             if st_unlinked.skills[si].name == "Shadow Assault" && !st_unlinked.skills[si].supports.is_empty() {
                 let kept_sups = Vec.new<str>()
                 for sup_i in 0u64..st_unlinked.skills[si].supports.len() {

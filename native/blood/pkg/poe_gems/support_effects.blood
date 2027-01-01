@@ -385,12 +385,15 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     let name = c.str_or("name", "")?
     let is_lineage = c.bool_or("is_lineage", false)?
     let raw_ob = c.bool_or("obtainable_in_101", true)?
-    let obtainable = raw_ob && !is_excluded_unobtainable_support(name)
-
     let tier_u8: u8 = match c.opt_u64("tier")? {
         .Some(v) => if v <= 255u64 { v.to_u8() } else { 255u8 },
         .None => 0u8,
     }
+    // Something must say where the gem comes from: the level of uncut gem that makes
+    // it, a boss drop (Lineage), or another named source. The game keeps the data of
+    // supports it no longer hands out, such as Overabundance III and Untouchable.
+    let sourced = tier_u8 > 0u8 || is_lineage || !c.str_or("source", "")?.is_empty()
+    let obtainable = raw_ob && sourced && !is_excluded_unobtainable_support(name)
     let req_lv_u8: u8 = match c.opt_u64("req_level")? {
         .Some(v) => if v > 0u64 && v <= 255u64 { v.to_u8() } else if is_lineage { 65u8 } else { 1u8 },
         .None => if is_lineage { 65u8 } else { 1u8 },
