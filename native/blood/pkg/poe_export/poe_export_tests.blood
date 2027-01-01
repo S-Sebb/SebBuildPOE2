@@ -5215,6 +5215,11 @@ test "WS3 Engage links and charge conditions survive the two-set PoB export" {
         let packs = state_derived_description(spec, sr, .En, db, zh)
         assert packs.contains("Stay on set") && packs.contains("Dash is unavailable") && packs.contains("Hit with WS3 Engage")
         assert !packs.contains("{Buffs:}")
+        assert packs.contains("return to (Set I) Eviscerate") && packs.contains("swap back to (Set II) Eviscerate")
+        assert packs.contains("Dash again") && !packs.contains("weaken the target")
+        sr.state.skills[6u64].supports = ["Atziri's Impatience"]
+        assert stage_play_notes(sr.state, false, true, false).contains("25% of maximum Life")
+        assert stage_play_notes(sr.state, true, false, false).contains("先恢復再重試")
         assert stage_play_notes(sr.state, false, true, false).contains("normal or magic enemy")
         sr.state.skills[0u64].weapon_sets_mask = 1u8
         sr.state.skills[0u64].role = "boss"
@@ -5245,4 +5250,51 @@ test "Play notes follow actual channels, drill estimates and gem level changes" 
     assert shadow_level_change(sr.state, next, false).contains("level 6 Shadow Assault")
     next.skills[0u64].gem_lv = 9i32
     assert shadow_level_change(sr.state, next, false).is_empty()
+}
+
+test "Boss instructions distinguish repeatable warcries from Glory gates and paid Life" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let db = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.load(std.path.join(paths.poe2db_dir, "zh_tw_dictionary_1.0.json"))
+        let sr = make_stub_stage_result(9i32, "Late", .Late)
+        sr.state.primary_clear_skill = "Dagger Stab"
+        sr.state.primary_boss_skill = "Shadow Assault"
+        sr.state.items = [sebbuild.poe_types.LiteralItem { slot: .ManaFlask1, rarity: .Magic, name: "Mana Flask", base_name: "Ultimate Mana Flask" }]
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Dagger Stab", role: "clear", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", role: "boss", weapon_sets_mask: 2u8, supports: ["Lifetap"] },
+            sebbuild.poe_types.EquippedSkill { name: "Intimidate", role: "warcry", weapon_sets_mask: 2u8, supports: ["Raging Cry"] },
+            sebbuild.poe_types.EquippedSkill { name: "Berserk", role: "spirit", weapon_sets_mask: 3u8 },
+        ]
+        let en = stage_play_notes(sr.state, false, true, false)
+        assert en.contains("Repeat in range") && en.contains("Raging Cry")
+        assert en.contains("Berserk") && en.contains("Lifetap") && !en.contains("two thirds")
+        sr.state.skills[2u64].supports.push("Zerphi's Infamy")
+        sr.state.skills[1u64].supports = []
+        let gated = stage_play_notes(sr.state, false, true, false)
+        assert gated.contains("Skip Intimidate") && !gated.contains("Repeat in range")
+        assert stage_play_notes(sr.state, true, false, false).contains("威嚇不可起手")
+        assert !state_derived_description(sebbuild.poe_specs.chayula_dagger_spec(), sr, .En, db, zh).contains("Intimidate ->")
+        sr.state.skills[2u64].weapon_sets_mask = 1u8
+        assert !stage_play_notes(sr.state, false, true, false).contains("Intimidate")
+    }
+}
+
+test "Endgame transitions identify unlock variants and actual defense losses" {
+    let prev = make_stub_stage_result(6i32, "Act 6", .Campaign)
+    let sr = make_stub_stage_result(7i32, "Early", .Early)
+    sr.respec_from_prev = 10i32
+    sr.state.jewels = [sebbuild.poe_types.JewelRecord { kind: .FromNothing, name: "From Nothing", base_name: "Diamond", socket_nid: 41263i32, keystone_name: "Trusted Kinship" }]
+    let tip = transition_guide(sr, "Early", .En, sebbuild.poe_export_core.ZhTwDict.empty())
+    assert tip.contains("From Nothing (Trusted Kinship)") && tip.contains("10 points")
+    prev.sim.sim_ehp_ws1 = 7341.0
+    sr.sim.sim_ehp_ws1 = 6553.0
+    prev.sim.def_ws1.net_chaos_res_pct = 34.0
+    sr.sim.def_ws1.net_chaos_res_pct = 0.0
+    let warning = stage_change_guide(prev, sr, false)
+    assert warning.contains("Chaos res 34% → 0%") && warning.contains("7,341 → 6,553")
+    sr.sim.sim_ehp_ws1 = 8000.0
+    sr.sim.def_ws1.net_chaos_res_pct = 40.0
+    assert !stage_change_guide(prev, sr, false).contains("Defense drops")
 }
