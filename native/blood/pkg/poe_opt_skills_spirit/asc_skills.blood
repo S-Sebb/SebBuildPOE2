@@ -2081,7 +2081,7 @@ pub fn prune_dead_zero_spirit_skills(
 // 4. Active skill optimization (`_optimize_active_skills`)
 // ---------------------------------------------------------------------------
 
-priv fn is_primary_candidate(
+pub fn is_primary_candidate(
     items: [sebbuild.poe_types.LiteralItem],
     asc_nodes: [i32],
     db: sebbuild.poe_gems.GemDB,

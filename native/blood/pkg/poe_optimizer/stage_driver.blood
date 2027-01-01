@@ -10659,6 +10659,7 @@ fn run_discrete_polish_sweep_ex(
     }
     let has3_active = has3_dp && !ws3_cls.is_empty()
     let cached_drop_idx: i32 = -2i32
+    let (skill_str, skill_dex, skill_int) = min_ws_attrs_from_snap(build_eval_snapshot(world, spec, stage, cur_st, cur_res))
     let legal_sks_raw = sebbuild.poe_catalog.legal_skills_for_spec(
         world.catalog, spec, stage, cur_st.ascendancy, world.gems.skills.view_of(),
     )
@@ -10713,7 +10714,7 @@ fn run_discrete_polish_sweep_ex(
             } else {
                 base_lv
             }
-            resolve_obtainable_skill_level(sk, stage, if g_asc && desired > 20i32 { 20i32 } else { desired }, -1i32, -1i32, -1i32)
+            resolve_obtainable_skill_level(sk, stage, if g_asc && desired > 20i32 { 20i32 } else { desired }, skill_str, skill_dex, skill_int)
         }
         if target_lv <= 0i32 { continue }
 
@@ -11884,6 +11885,55 @@ pub fn optimize_stage_with_meta(
     optimize_stage_from_seed(world, asc_meta, spec, stage, prev_opt, opts, .None)
 }
 
+// A default attack costs no mana or socket. Unlinked replacements can
+// fail both recovery and damage comparisons before links are optimized.
+// Compete complete groups on the fitted gear, including in fast mode.
+priv fn challenge_default_attack(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult,
+    t0: std.time.Timer,
+    deadline_ms: u64,
+    threads: u64,
+    mut finalists: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
+    if stage.is_campaign() || !sebbuild.poe_gems.skill_is_default_weapon_attack(st.primary_boss_skill) { return 0u64 }
+    let snap = build_eval_snapshot(world, spec, stage, st, score)
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+    let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
+    let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 2u8)
+    let evals = 0u64
+    let drop = -2i32
+    for id in ctx.eligible_skill_ids.view_of() {
+        if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        let sk = world.gems.skills[id.to_u64()]
+        if sk.name == st.primary_boss_skill
+            || !sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false)
+            || !skill_allowed_and_not_banned_opt(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) { continue }
+        let (ok, item, asc, _, grant) = skill_provenance_ok_for_state(st, sk.name)
+        if !ok { continue }
+        let mask = grant & ((if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p1) { 1u8 } else { 0u8 })
+            | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p2) { 2u8 } else { 0u8 }))
+        if mask == 0u8 { continue }
+        let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, "boss", mask, ctx) else { continue }
+        if drop == -2i32 && sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max {
+            let (di, n) = find_lowest_value_non_primary_slot(world, spec, stage, st, t0, deadline_ms)
+            drop = di
+            evals = evals + n
+        }
+        let (trial, idx, prepared) = prepare_primary_skill_probe_candidate(
+            world, stage, st, sk, true, mask, eq.gem_lv, item, asc, false, drop,
+        )
+        if !prepared || !stage_budget_ok(world.economy, trial, stage) { continue }
+        let (filled, n) = fill_primary_supports_quick(world, spec, stage, t0, deadline_ms, threads, trial, idx, stage.max_links - 1i32)
+        evals = evals + n
+        finalists.push(filled)
+    }
+    evals
+}
+
 // G-FUN-01: compare complete same-stage alternatives before comfort selection.
 // Re-evaluate retained loadouts under the current budget and predecessor. An
 // imported score or a different stage cannot become a damage reference.
@@ -12506,6 +12556,7 @@ priv fn optimize_stage_from_seed(
         trial.primary_clear_skill = finalists[i].primary_clear_skill.clone()
         finalists.push(trial)
     }
+    total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
     let benchmark = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()
