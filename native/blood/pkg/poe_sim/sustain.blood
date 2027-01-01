@@ -190,14 +190,34 @@ pub fn show_measured_damage(
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     mut sim: sebbuild.poe_types.SimResult,
 ) {
-    if sim.legal || stage.is_campaign() { return }
+    if sim.legal { return }
+    measure_mapping(world, spec, stage, state, mut sim)
+}
+
+// Replaces the Clear and Expedition results of the short search windows with those
+// of the replays that score a finished stage. The timelines are the first layout's
+// and the wave's. Campaign stages are scored by the short windows and stay as they are.
+pub fn measure_mapping(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    if stage.is_campaign() { return }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let measured = LayoutScores {}
     let memo = TimelineMemo {}
+    let first = true
     for c in sustain_cases(spec.build_id) {
         if c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { continue }
         let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo)
-        measured.observe(c, if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline })
+        if c.replay.is_wave() {
+            measured.observe(c, r.exp_timeline)
+            sim.exp_timeline = r.exp_timeline.clone()
+        } else {
+            measured.observe(c, r.clear_timeline)
+            if first { sim.clear_timeline = r.clear_timeline.clone() }
+            first = false
+        }
     }
     sim.clear_dps = measured.clear
     sim.exp_clear_dps = measured.wave

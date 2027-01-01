@@ -12,6 +12,8 @@
 //   ref                           report only the differences from this key's result
 //   hit                           report one hit of the main boss skill step by step,
 //                                 in this state of the fight (see hits.blood)
+//   mapping                       take Clear and Expedition from the long replays that
+//                                 score a finished stage. Passed on through `base`
 //   root                          evaluate with this data folder and report only the
 //                                 differences from the same state with DATA_ROOT
 namespace sebbuild.poe_effect
@@ -31,6 +33,7 @@ struct Case {
     key: str,
     reference: str = "",
     root: str = "",
+    mapping: bool = false,
     hit: Option<sebbuild.poe_sim_hit.HitDynState> = .None,
     build_id: str,
     stage: i32,
@@ -109,6 +112,9 @@ fn evaluate(world: sebbuild.poe_sim.WorldContext, c: Case) -> Outcome {
     let .Some(spec) = sebbuild.poe_specs.get_build_spec(c.build_id) else { return Outcome { errors: ["unknown build"] } }
     let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, c.stage) else { return Outcome { errors: ["unknown stage"] } }
     let (r, probed) = sebbuild.poe_sim.probe_build_state(world, spec, stage, c.state)
+    // The short search windows are another fight: Shroud, for one, is spent on
+    // cooldown there but saved for the way to the next pack when a stage is scored.
+    if c.mapping { sebbuild.poe_sim.measure_mapping(world, spec, stage, c.state, mut r) }
     num(mut w, "boss_dps", r.boss_dps)
     num(mut w, "clear_dps", r.clear_dps)
     num(mut w, "exp_dps", r.exp_clear_dps)
@@ -270,8 +276,9 @@ fn read_cases(text: str) -> Vec<Case> fails { std.json.Bad } {
         }
         if c.opt_field("patch")? is .Some(p) { apply_patch(mut st, p, spec)? }
         by_key.insert(key.clone(), out.len())
+        let mapping = match from { .Some(i) => out[i].mapping, .None => c.bool_or("mapping", false)? }
         let at: Option<sebbuild.poe_sim_hit.HitDynState> = if c.opt_field("hit")? is .Some(h) { .Some(hit_state(h)?) } else { .None }
-        out.push(Case { hit: at, key: key, reference: c.str_or("ref", "")?, root: c.str_or("root", "")?, build_id: build_id, stage: num, state: st })
+        out.push(Case { mapping: mapping, hit: at, key: key, reference: c.str_or("ref", "")?, root: c.str_or("root", "")?, build_id: build_id, stage: num, state: st })
     }
     out
 }

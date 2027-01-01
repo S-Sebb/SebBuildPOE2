@@ -429,7 +429,15 @@ def main():
 
     cases, parts = [], []
     for n, st in states.items():
-        cases.append({"key": f"{n}", "build_id": build, "stage": n, "state": st})
+        cases.append(
+            {
+                "key": f"{n}",
+                "build_id": build,
+                "stage": n,
+                "state": st,
+                "mapping": True,
+            }
+        )
         for i, (part, kind, text, patch) in enumerate(removals(n, st, tree)):
             key = f"{n}#{i}"
             cases.append({"key": key, "base": f"{n}", "ref": f"{n}", "patch": patch})
