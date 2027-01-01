@@ -724,9 +724,10 @@ pub fn step_herald_effects_session(
         st.activated_mask = st.activated_mask | ACT_GRASP_DARKNESS
         if st.util.has_shade_sys {
             let cur_d: f64 = st.darkness_cur
-            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + 3.0)
+            let gain = if st.util.eclipse_active { 0.6 } else { 3.0 }
+            let new_d: f64 = std.f64.min(cfg.max_darkness, cur_d + gain)
             st.darkness_cur = new_d
-            if st.util.has_eclipse {
+            if st.util.has_eclipse && !st.util.eclipse_active {
                 if new_d > cur_d { st.last_eclipse_glory_t = t }
                 st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + std.f64.max(0.0, new_d - cur_d))
             }
@@ -1165,6 +1166,8 @@ pub fn step_herald_effects_session(
     st.last_dread_banner_glory_t = -10.0
     st.previous_target_glory_t[4u64] = std.f64.max(st.previous_target_glory_t[4u64], st.last_archon_glory_t)
     st.last_archon_glory_t = -10.0
+    st.previous_target_glory_t[5u64] = std.f64.max(st.previous_target_glory_t[5u64], st.last_sb_glory_t)
+    st.last_sb_glory_t = -10.0
     st.last_pack_kill_t = t_death
     // Walking to the next pack breaks stationary state (e.g. Dauntless).
     st.stationary_s = 0.0

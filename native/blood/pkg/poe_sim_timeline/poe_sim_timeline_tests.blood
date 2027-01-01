@@ -7127,3 +7127,53 @@ test "w31 Burgeon channel time accumulates only across uninterrupted ticks" {
     assert held.steps_run == 4i32 && interrupted.steps_run == 2i32
     assert std.f64.abs(held.direct_dps - 5.0 * interrupted.direct_dps) < 1e-9
 }
+
+test "Sandblast requires qualifying attack hits and charges at half rate against uniques" {
+    let cfg = make_base_cfg(.Boss, 6.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_sb = true
+    cfg.init_utilities.sb_cast_s = 0.5
+    cfg.init_utilities.sb_tick_dmg = 100.0
+    let spell = simulate_timeline(cfg, hit_spell_ok)
+    assert (spell.activated_mask & ACT_SANDBLAST) == 0u64
+    let attacks = simulate_timeline(cfg, hit_herald_attack_ok)
+    assert (attacks.activated_mask & ACT_SANDBLAST) != 0u64
+    cfg.dur_s = 4.5
+    assert (simulate_timeline(cfg, hit_herald_attack_ok).activated_mask & ACT_SANDBLAST) == 0u64
+}
+
+priv fn eclipse_probe_hit(st: TimelineState, _t: f64, ambush: bool) -> HitEvalOutput {
+    let bonus = if ambush { st.util.shroud_ambush_more_pct } else { 0.0 }
+    HitEvalOutput.simple_phys(0.5, 100.0 + bonus, 0.0)
+}
+
+test "Eclipse ambushes repeatedly without consuming Darkness on the first attack" {
+    let cfg = make_base_cfg(.Boss, 2.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_eclipse = true
+    cfg.init_utilities.has_shade_sys = true
+    cfg.init_utilities.eclipse_active = true
+    cfg.init_utilities.ecl_grace_s = 3.0
+    cfg.max_darkness = 30.0
+    let eclipse = simulate_timeline(cfg, eclipse_probe_hit)
+    cfg.init_utilities.eclipse_active = false
+    let steady = simulate_timeline(cfg, eclipse_probe_hit)
+    assert std.f64.abs(eclipse.direct_dps - 1.6 * steady.direct_dps) < 1e-8
+}
+
+test "Nightmare converts the extra Shade without gaining Glory for its own cast" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_nm = true
+    cfg.init_utilities.nm_dur_s = 15.0
+    cfg.init_utilities.nm_whip_interval_s = 1.0
+    let st = TimelineState.new(cfg.clone())
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    st.util.glory_nm = 90.0
+    assert !step_utility_casts_session(mut st, cfg, mut session)
+    spawn_shade(mut st, 6.0, 3i32, 0.0)
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert st.util.demon_shades == 2i32 && st.util.glory_nm == 0.0
+    spawn_shade(mut st, 6.0, 3i32, 0.0)
+    assert st.util.glory_nm == 0.0
+}

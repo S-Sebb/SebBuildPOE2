@@ -1027,6 +1027,15 @@ priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, hits
     }
 }
 
+// Sandblast.txt:88-111 and Keywords.txt:4440-4446. Like banners, the
+// disk gains Monster Power from Attack Hits, but cannot charge while active.
+priv fn credit_sandblast_glory(mut st: TimelineState, t: f64, amount: f64) {
+    if st.util.has_sb && t >= st.util.sb_until && t - st.last_sb_glory_t >= 0.5 - 1e-9 {
+        st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + amount)
+        st.last_sb_glory_t = t
+    }
+}
+
 priv fn credit_attack_banner_glory_and_hoc_decay(
     mut st: TimelineState,
     cfg: TimelineConfig,
@@ -1041,6 +1050,7 @@ priv fn credit_attack_banner_glory_and_hoc_decay(
     credit_meginord(mut st, cfg, t, 1.0)
     let glory: f64 = cfg.monster_power * (if is_boss { 0.5 } else { 1.0 })
     if glory > 0.0 {
+        credit_sandblast_glory(mut st, t, glory)
         if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
             let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
             st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + glory)
@@ -1847,6 +1857,8 @@ pub fn step_utility_casts_session(
         let k_fc = retained_charges(fc_u, st.util.sw_keep_q + sw.keep_chance, mut st.util.fc_keep_acc)
         st.frenzy = std.num.min(cfg.max_fc, k_fc)
         let benefit = fc_u.to_f64() * (1.0 + sw.double_chance)
+        // Blood Rage quality, Keywords.txt:569-570 ("Recently").
+        if fc_u > st.frenzy { st.util.br_recent_until = st.t + 4.0 }
         let still_active: bool = started_while_active || st.t < st.util.sw_until - 1e-9
         let prev_sw_fc: i32 = if still_active { st.util.sw_fc_stacks } else { 0i32 }
         st.util.sw_fc_stacks = std.num.min(cfg.max_fc, prev_sw_fc + round_pos_half_even(benefit))
@@ -1868,6 +1880,7 @@ pub fn step_utility_casts_session(
         let echo = st.util.echo_supports
         st.frenzy = retained_charges(fc_u, echo.keep_chance, mut st.util.fc_keep_acc)
         st.util.echo_afterimages = 1i32 + round_pos_half_even(fc_u.to_f64() * (1.0 + echo.double_chance))
+        if fc_u > st.frenzy { st.util.br_recent_until = st.t + 4.0 }
         let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality)
         st.util.next_echo_t = st.t + eff_cd
         st.activated_mask = st.activated_mask | ACT_ECHOING_STRIKES
@@ -1906,9 +1919,9 @@ pub fn step_utility_casts_session(
 
     // 15. Nightmare (100 Glory from Shade creation -> Demon Shades).
     if st.util.has_nm && st.util.glory_nm >= 100.0 - 1e-9 && t >= st.util.nm_until {
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.60, st.util.nm_mana, 0.0, true, false)
-        st.util.glory_nm = 0.0
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.60, st.util.nm_mana, st.util.nm_life, true, false)
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
+        st.util.glory_nm = 0.0
         let n_dem: i32 = if st.shades_len > 1i32 { st.shades_len } else { 1i32 }
         st.shades_len = 0i32
         st.util.demon_shades = n_dem
@@ -2009,7 +2022,7 @@ pub fn step_utility_casts_session(
     if st.util.has_sb && st.util.glory_sb >= 100.0 - 1e-9
         && t >= st.util.sb_until && t >= st.util.next_sb_t - 1e-9
     {
-        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, 0.0, true, false)
+        let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, st.util.sb_life, true, false)
         st.activated_mask = st.activated_mask | ACT_SANDBLAST
         st.util.glory_sb = 0.0
         st.util.sb_until = st.t + 10.0 * st.util.sb_more_dur
@@ -2652,7 +2665,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.glory_archon = sebbuild.combat_sim.decay_glory(st.util.glory_archon, std.f64.max(st.last_archon_glory_t, st.previous_target_glory_t[4u64]), st.glory_decay_t, t)
         st.util.glory_nm = sebbuild.combat_sim.decay_glory(st.util.glory_nm, st.last_nm_glory_t, st.glory_decay_t, t)
         st.util.glory_eclipse = sebbuild.combat_sim.decay_glory(st.util.glory_eclipse, st.last_eclipse_glory_t, st.glory_decay_t, t)
-        st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, st.last_sb_glory_t, st.glory_decay_t, t)
+        st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(st.last_sb_glory_t, st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
         st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
         st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)
     }

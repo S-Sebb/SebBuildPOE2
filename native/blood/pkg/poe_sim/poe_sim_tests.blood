@@ -7511,3 +7511,47 @@ test "W31 Despair respects target level, utility role, links, delay and rarity" 
         assert std.f64.abs(sebbuild.poe_sim_timeline.active_curse_chaos_res_delta(au, 0.0) + 47.0 * 1.35 * 0.50 * 0.59) < 1e-9
     }
 }
+
+test "Active utilities resolve their own costs and secondary attack rows on the equipped weapon set" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        let pb = std.Map.new<str, i32>()
+        state.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Weapon1, name: "Glass Shank", base_name: "Glass Shank", rarity: .Normal },
+            sebbuild.poe_types.LiteralItem { slot: .Weapon2, name: "Broadsword", base_name: "Broadsword", rarity: .Normal },
+        ]
+        state.skills = []
+        for name in ["Eclipse", "Blood Rage", "Nightmare", "Sandblast"] {
+            state.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: name.clone(), gem_lv: 20i32, quality: 20i32, role: "utility",
+                weapon_sets_mask: if name == "Blood Rage" { 1u8 } else { 3u8 },
+            })
+        }
+        for n in 1u8..3u8 {
+            let rf = scan_timeline_run_flags_for_ws(world, state, stage, n, ws, pb)
+            let pop = populate_utility_own_hits(
+                world, state, n, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), true,
+                fallback_skill_spec("Strike", false), SupportFoldMeta.empty(), ws,
+                TreeExtraFlags.empty(), sebbuild.poe_uniques.HitModAccum.new(), pb, rf,
+            )
+            let u = build_utility_state(pop, true, 0.0, 1.0, 1.0)
+            assert u.enabled && u.has_eclipse && u.has_shade_sys
+            assert std.f64.abs(u.ecl_base_drain_s - 7.3) < 1e-9 && u.ecl_retain_pct == 25i32
+            assert u.ecl_mana == 116.0 && u.ecl_grace_s == 3.0
+            if n == 1u8 {
+                assert u.has_br && u.br_cd_s == 8.0 && u.br_life_cost == 33.0
+                assert u.has_nm && !u.has_sb && u.nm_whip_dmg > 0.0
+                assert u.nm_dur_s == 15.0 && u.nm_mana == 121.0
+                let nm = world.gems.skills[(sebbuild.poe_gems.get_skill_by_name(world.gems, "Nightmare") ?? 65535u16).to_u64()]
+                assert sebbuild.poe_sim_hit.resolve_skill_level_row(nm, 20i32).extra_val == 156.0
+            } else {
+                assert !u.has_br && !u.has_nm && u.has_sb
+                assert u.sb_tick_dmg > 0.0 && u.sb_cast_s > 0.0 && u.sb_mana == 60.0
+                assert std.f64.abs(u.sb_more_dur - 1.30) < 1e-9
+            }
+        }
+    }
+}

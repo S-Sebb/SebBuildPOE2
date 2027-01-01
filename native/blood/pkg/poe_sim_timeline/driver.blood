@@ -657,7 +657,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 inf_pre_acquired = true
             }
         }
-        let is_ambush: bool = st.util.ambush_pending
+        // Eclipse.txt:16-23, Keywords.txt:7421. Each attack counts as
+        // expending maximum Darkness without spending the remaining pool.
+        let is_ambush: bool = st.util.ambush_pending || st.util.eclipse_active
+        if st.util.eclipse_active { st.util.shroud_ambush_more_pct = 2.0 * cfg.max_darkness }
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         if hit.heavy_stun_proc {
             let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
@@ -789,7 +792,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Consume pending Ambush on primary damaging action & expend Darkness (2% more per Darkness).
-        if is_ambush && !no_damage {
+        if is_ambush && !st.util.eclipse_active && !no_damage {
             st.util.ambush_pending = false
             if st.util.has_shroud {
                 let expended_d: f64 = std.f64.max(0.0, st.darkness_cur)
@@ -916,6 +919,7 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             let kept_fc = retained_charges(consumed_fc, keep_chance + uses.keep_chance, mut st.eviscerate_fc_keep_acc)
             st.frenzy = std.num.min(cfg.max_fc, kept_fc)
+            if consumed_fc > st.frenzy { st.util.br_recent_until = t + 4.0 }
             can_gen_fc = false
 
             let base_strike_dmg: f64 = h_tot * dw_mult * per_use_nh.to_f64()
@@ -1916,6 +1920,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                 * (if is_boss { 0.5 } else { 1.0 })
             if b_glory > 0.0 {
+                credit_sandblast_glory(mut st, t, b_glory)
                 if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
                     let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
                     st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + b_glory)
@@ -2065,16 +2070,6 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + cfg.monster_power * p_ev_a)
                 st.last_archon_glory_t = t
             }
-        }
-
-        // Periodic Glory ticks (0.5s) — Banners excluded (Attack Hits only per War_Banner.txt / Defiance_Banner.txt).
-        if t - st.last_glory_t >= 0.5 - 1e-9 {
-            let gg: f64 = if is_boss { 10.0 } else { 15.0 }
-            if st.util.has_sb && t >= st.util.sb_until {
-                st.last_sb_glory_t = t
-                st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + gg)
-            }
-            st.last_glory_t = t
         }
 
         // Skewer Weakness: Bleed 2%/s growth (`Keywords.txt:3747-3758`) and depletion by ALL enemy Life loss

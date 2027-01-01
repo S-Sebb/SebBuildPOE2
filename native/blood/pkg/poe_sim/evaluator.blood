@@ -4068,6 +4068,27 @@ pub struct TimelineRunFlags {
     pub has_barkskin: bool = false,
     pub has_echoing_strikes: bool = false,
     pub has_volatility: bool = false,
+    pub eclipse_lv: i32 = 0i32,
+    pub eclipse_mana: f64 = 0.0,
+    pub eclipse_cast_s: f64 = 0.75,
+    pub eclipse_quality: f64 = 0.0,
+    pub br_cd_s: f64 = 0.0,
+    pub br_life_cost: f64 = 0.0,
+    pub br_quality: f64 = 0.0,
+    pub nm_lv: i32 = 0i32,
+    pub nm_dur_s: f64 = 0.0,
+    pub nm_hit: f64 = 0.0,
+    pub nm_interval: f64 = 0.0,
+    pub nm_mana: f64 = 0.0,
+    pub nm_life: f64 = 0.0,
+    pub sb_lv: i32 = 0i32,
+    pub sb_dur_mult: f64 = 1.0,
+    pub sb_cd_s: f64 = 0.0,
+    pub sb_hit: f64 = 0.0,
+    pub sb_cast_s: f64 = 0.0,
+    pub sb_mana: f64 = 0.0,
+    pub sb_life: f64 = 0.0,
+    pub sb_cov_mult: f64 = 1.0,
     pub has_shroud: bool = false,
     pub has_engage_ws3: bool = false,
     pub engage_parry_capable: bool = false,
@@ -4926,6 +4947,41 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.echo_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 9i32, 39.0, 78.0)
             rf.echo_base_cd_s = interp_skill_val(eff_lv, 9i32, 20i32, 11.20, 9.00)
             rf.echo_cdr_inc = (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr - 1.0
+        } else if sn == "blood rage" || sn == "eclipse"
+            || (sn == "nightmare" && has_dagger_eq) || (sn == "sandblast" && has_sword_eq) {
+            let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) else { continue }
+            let host = sk.clone()
+            host.gem_lv = eff_lv
+            let lv = sebbuild.poe_sim_hit.effective_gem_lv(ws_stats, world.gems.skills[sid.to_u64()], host)
+            let q = std.f64.clamp(eff_q, 0.0, 20.0)
+            let dur = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            if sn == "blood rage" {
+                // https://poe2db.tw/us/Blood_Rage main card and Level Effect /34 (levels 7-40).
+                let costs: [f64; 34] = [10.0,11.0,13.0,14.0,15.0,17.0,19.0,20.0,22.0,24.0,26.0,28.0,31.0,33.0,
+                    36.0,39.0,42.0,45.0,48.0,52.0,56.0,60.0,64.0,69.0,73.0,78.0,84.0,89.0,95.0,102.0,109.0,116.0,123.0,131.0]
+                let life_inc = ws_stats.stats.get(sebbuild.poe_types.STAT_LIFE_COST_INC)
+                let life_eff = ws_stats.stats.get(sebbuild.poe_types.STAT_LIFE_COST_EFF) + ws_stats.stats.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+                rf.br_life_cost = costs[std.num.clamp(lv - 7i32, 0i32, 33i32).to_u64()] * sup_cost_mult
+                    * std.f64.max(0.0, 1.0 + life_inc / 100.0) / std.f64.max(0.1, 1.0 + life_eff / 100.0)
+                rf.br_cd_s = (10.0 - 0.1 * lv.to_f64() + sup_added_cooldown_s) / util_cdr_rate
+                rf.br_quality = q
+            } else if sn == "eclipse" {
+                rf.eclipse_lv = lv
+                rf.eclipse_mana = skill_level_mana_cost(world, sk.name, lv, sup_cost_mult, 13i32, 65.0, 116.0)
+                rf.eclipse_cast_s = 0.75 / std.f64.max(0.25, 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_SPEED)
+                    + ws_stats.stats.get(sebbuild.poe_types.STAT_CAST_SPEED)) / 100.0)
+                rf.eclipse_quality = q
+            } else if sn == "nightmare" {
+                rf.nm_lv = lv
+                rf.nm_dur_s = 15.0 * dur
+                rf.nm_interval = 1.0 / (std.f64.max(0.5, ws_stats.weapon_aps) * 0.30 * (if ws_stats.is_dual_wield { 1.30 } else { 1.0 }))
+            } else {
+                rf.sb_lv = lv
+                rf.sb_dur_mult = dur * (1.0 + 0.015 * q)
+                rf.sb_cd_s = sup_added_cooldown_s / util_cdr_rate
+                rf.sb_cov_mult = std.f64.max(0.35, (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SAND_DISK_AOE_INC) / 100.0)
+                    * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SAND_DISK_TRAVEL_DISTANCE_INC) / 200.0))
+            }
         } else if sn == "shroud" {
             // Priority-1 `Shroud.txt:20-35,72`: 9.0s CD, Cost 12-81 Mana (Lv 1-20), 80% base Attack Speed,
             // Conceal support grants Darkness on entering Stealth; Second Wind doubles cooldown uses (`Second_Wind_I.txt:75`).
@@ -5386,7 +5442,10 @@ priv fn eval_step_with_ctx(
         }
     }
     dyn_st.self_low_life = st.self_low_life
-    dyn_st.is_ambush = is_ambush
+    dyn_st.is_ambush = is_ambush && ctx.tpl.is_attack
+    if t < st.util.br_recent_until {
+        dyn_st.bonus_inc_dmg_pct = dyn_st.bonus_inc_dmg_pct + st.util.br_recent_inc_pct
+    }
     // Keywords.txt:574-577,1584-1587. The ground and ordinary Shock do not stack.
     let ground_shock = if t < st.util.shocked_ground_until { 0.20 } else { 0.0 }
     dyn_st.enemy_shocked_mult = 1.0 + std.f64.max(ground_shock, st.active_shock_val)
@@ -5413,7 +5472,7 @@ priv fn eval_step_with_ctx(
         let pres_s: f64 = std.f64.max(0.0, t - st.boss_spawn_t)
         dyn_st.attrition_more = 1.0 + std.f64.min(att_cap, 0.01 * std.f64.floor(pres_s / 2.0))
     }
-    if is_ambush {
+    if dyn_st.is_ambush {
         // Driven by expended Darkness from Shroud (2% more per Darkness), never a hardcoded 25%.
         dyn_st.ambush_more = 1.0 + std.f64.max(0.0, st.util.shroud_ambush_more_pct) / 100.0
     }
@@ -5641,7 +5700,35 @@ priv fn build_utility_state(
         u.sg_dur_s = rf.conduit_dur_s
         u.sg_cd_s = rf.conduit_cd_s
     }
-    u.enabled = has_any || u.has_sg
+    u.has_br = rf.br_cd_s > 0.0
+    u.br_life_cost = rf.br_life_cost
+    u.br_cd_s = rf.br_cd_s
+    u.br_extra_fc_q = if rf.gemling_alt_quality { 0.5 * rf.br_quality } else { 0.0 }
+    u.br_recent_inc_pct = rf.br_quality
+    // Eclipse.txt:16-33,49-100, Level Effect /28. Darkness drains after the grace period.
+    u.has_eclipse = rf.eclipse_lv > 0i32
+    u.has_shade_sys = u.has_eclipse || rf.nm_lv > 0i32
+    u.ecl_cast_s = rf.eclipse_cast_s
+    u.ecl_mana = rf.eclipse_mana
+    let extra = if rf.gemling_alt_quality { 0.1 * rf.eclipse_quality } else { 0.0 }
+    u.ecl_grace_s = 3.0 + extra
+    u.ecl_base_drain_s = 9.3 - 0.1 * rf.eclipse_lv.to_f64() + extra
+    u.ecl_retain_pct = sebbuild.poe_types.lua_round(1.25 * rf.eclipse_quality).to_i32()
+    u.has_nm = rf.nm_lv > 0i32 && rf.nm_interval > 0.0
+    u.nm_mana = rf.nm_mana
+    u.nm_life = rf.nm_life
+    u.nm_dur_s = rf.nm_dur_s
+    u.nm_whip_dmg = rf.nm_hit
+    u.nm_whip_interval_s = rf.nm_interval
+    u.has_sb = rf.sb_lv > 0i32 && rf.sb_cast_s > 0.0
+    u.sb_mana = rf.sb_mana
+    u.sb_life = rf.sb_life
+    u.sb_cast_s = rf.sb_cast_s
+    u.sb_tick_dmg = rf.sb_hit
+    u.sb_more_dur = rf.sb_dur_mult
+    u.sb_cov_mult = rf.sb_cov_mult
+    u.sb_cd_s = rf.sb_cd_s
+    u.enabled = has_any || u.has_sg || u.has_br || u.has_eclipse || u.has_nm || u.has_sb
     u.has_charge_regulation = rf.has_charge_reg
     u.mark_atziri_loss_pct = rf.mark_atziri_loss_pct
     u.wc_atziri_loss_pct = rf.wc_atziri_loss_pct
@@ -7800,7 +7887,7 @@ priv fn resolve_max_darkness(
     has_grasp_darkness: bool,
 ) -> f64 {
     let bonus_dark: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_DARKNESS))
-    if rflags.has_shroud || rflags.shroud_has_conceal || has_grasp_darkness || bonus_dark > 0.0 {
+    if rflags.eclipse_lv > 0i32 || rflags.has_shroud || rflags.shroud_has_conceal || has_grasp_darkness || bonus_dark > 0.0 {
         30.0 + bonus_dark
     } else {
         0.0
@@ -8007,6 +8094,34 @@ priv fn populate_utility_own_hits(
                 rf.sw_wave_hit_chance = sw_info.hit_chance
             },
             .None => {},
+        }
+    }
+    // Nightmare.txt:14-33,54-126 and Sandblast.txt:88-162. The damaging component
+    // is the Shade Whip or Sand Disk, not the initial utility action.
+    if rf.nm_lv > 0i32 || rf.sb_lv > 0i32 {
+        for name in ["Nightmare", "Sandblast"] {
+            let whip = name == "Nightmare"
+            let lv = if whip { rf.nm_lv } else { rf.sb_lv }
+            if lv <= 0i32 || primary_spec.name == name { continue }
+            let .Some(eq) = find_enabled_skill_on_ws(state, ws, sebbuild.poe_types.norm_key(name)) else { continue }
+            let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, name) else { continue }
+            let row = sebbuild.poe_sim_hit.resolve_skill_level_row(world.gems.skills[sid.to_u64()], lv)
+            let ad = if whip { row.extra_val } else { row.attack_dmg_pct }
+            if ad <= 0.0 { continue }
+            let (d, time, mana, life) = build_independent_skill_hit_full(
+                world, state, ws, enemy, is_boss, eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
+                ad, 1.0, row.mana_cost, false, true, 0.0,
+            )
+            if whip {
+                rf.nm_hit = d
+                rf.nm_mana = mana
+                rf.nm_life = life
+            } else {
+                rf.sb_hit = d
+                rf.sb_cast_s = time
+                rf.sb_mana = mana
+                rf.sb_life = life
+            }
         }
     }
     if rf.has_blade_conduit && sebbuild.poe_types.norm_key(primary_spec.name) != "blade conduit" {
