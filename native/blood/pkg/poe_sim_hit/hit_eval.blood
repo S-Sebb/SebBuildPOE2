@@ -863,6 +863,11 @@ priv fn evaluate_hit_with_medved_stacks(
     }
 
     sebbuild.poe_types.HitBreakdown {
+        physical_contact: sebbuild.poe_types.PhysicalContact {
+            base: out.pre_mit_phys_post_crit, armour: eff_mon_armour,
+            broken: dyn_state.enemy_armour_broken, pdr: pdr_delta, taken: phys_taken_mult,
+            blocked: tpl.avatar_of_fire || tpl.no_phys_dmg,
+        },
         nova_damage: if live_nova { nova_damage } else { 0.0 },
         nova_life: nova_life,
         nova_cd_s: if live_nova { 4.0 / std.f64.max(0.25, 1.0 + tpl.cdr_inc_pct / 100.0) } else { 0.0 },

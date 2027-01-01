@@ -1197,9 +1197,13 @@ pub fn step_utility_casts_session(
             let landed = if eff_eng_dmg > 0.0 { st.util.engage_hit_chance * (if st.util.engage_dual_wield { 2.0 } else { 1.0 }) } else { 0.0 }
             if st.util.engage_meginord { eff_eng_dmg = eff_eng_dmg * 1.20 }
             credit_meginord(mut st, cfg, t, landed, .Engage)
+            let eng_base = eff_eng_dmg
             eff_eng_dmg = eff_eng_dmg * melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, t, landed)
-            if st.util.engage_impale > 0.0 && eff_eng_dmg > 0.0 {
-                store_impales(mut st, st.util.engage_impale, if st.util.engage_dual_wield { 2i32 } else { 1i32 }, st.util.engage_hit_chance)
+            if eng_base > 0.0 {
+                let imp = st.util.engage_impale
+                let contacts = if st.util.engage_dual_wield { 2i32 } else { 1i32 }
+                let chance = st.util.engage_hit_chance
+                eff_eng_dmg += utility_impale(mut st, cfg, mut session, imp, contacts, chance, eff_eng_dmg / eng_base)
             }
             let eff_eng_atk_s: f64 = if st.util.engage_own_atk_time_s > 0.0 {
                 st.util.engage_own_atk_time_s
@@ -1288,9 +1292,13 @@ pub fn step_utility_casts_session(
         st.util.rd_zerphi = 0.0
         if st.util.rd_meginord { st.meginord_glory = 0.0 }
         credit_meginord(mut st, cfg, t, landed, .Dash)
+        let rd_base = eff_rd_dmg
         eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
-        if st.util.rd_impale > 0.0 && eff_rd_dmg > 0.0 {
-            store_impales(mut st, st.util.rd_impale, 1i32, landed)
+        if rd_base > 0.0 {
+            let imp = st.util.rd_impale
+            let contacts = 1i32
+            let chance = landed
+            eff_rd_dmg += utility_impale(mut st, cfg, mut session, imp, contacts, chance, eff_rd_dmg / rd_base)
         }
         let rd_dt: f64 = std.f64.max(0.20, eff_rd_atk_s)
         let target_max_hp: f64 = if st.cur_target_max_life > 0.0 {
@@ -1704,10 +1712,8 @@ pub fn step_utility_casts_session(
             // Skewer.txt:40-55,276,281-285.
             let landed = if eff_sk_dmg > 0.0 { st.util.skewer_hit_chance } else { 0.0 }
             credit_meginord(mut st, cfg, t, landed, .Skewer)
+            let sk_base = eff_sk_dmg
             eff_sk_dmg = eff_sk_dmg * melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, t, landed)
-            if st.util.skewer_impale > 0.0 && eff_sk_dmg > 0.0 {
-                store_impales(mut st, st.util.skewer_impale, 1i32, landed)
-            }
 
             let eff_sk_life: f64 = if st.util.skewer_own_life_cost > 0.0 { st.util.skewer_own_life_cost } else { st.util.skewer_life_cost }
             // Consume 1 Infernal Cry empowerment charge if still active when melee Skewer fires.
@@ -1720,6 +1726,10 @@ pub fn step_utility_casts_session(
             }
             let rf_more = if rf_ok && st.util.skewer_rf_cost > 0.0 { st.util.skewer_rf_more } else { 1.0 }
             let sk_dmg_after_ic: f64 = (eff_sk_dmg + sk_ic_bonus) * rf_more
+            if sk_base > 0.0 {
+                let imp = st.util.skewer_impale
+                sk_dmg_after_ic += utility_impale(mut st, cfg, mut session, imp, 1i32, landed, eff_sk_dmg * rf_more / sk_base)
+            }
             st.total_direct_dmg = st.total_direct_dmg + sk_dmg_after_ic
             // Sniper's Mark consumption on utility Skewer critical hit (Snipers_Mark.txt:65-106).
             let sk_sm_bonus: f64 = 0.0
@@ -2724,6 +2734,56 @@ pub fn step_attack_triggered_effects(
             st.activated_mask = st.activated_mask | ACT_SEETHING_METAL
         }
     }
+}
+
+priv fn physical_after_armour(p: sebbuild.poe_types.PhysicalContact, amount: f64) -> f64 {
+    if p.blocked || amount <= 0.0 { return 0.0 }
+    let dr = sebbuild.combat_sim.enemy_armour_reduction(p.armour, amount, p.broken) + p.pdr
+    std.f64.max(0.0, amount * (1.0 - dr) * p.taken)
+}
+
+// Keywords.txt:3841-3880, https://poe2db.tw/us/Impale and
+// https://poe2db.tw/us/Festering_Wounds (1.0.0B). The added damage
+// shares the hit's armour calculation. Each eruption is a separate hit.
+fn extract_contact(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
+    t: f64, p: sebbuild.poe_types.PhysicalContact, scale: f64, limit: i32, chance: f64,
+) -> f64 {
+    if st.impales_len == 0i32 || chance <= 0.0 || limit <= 0i32 { return 0.0 }
+    let n = std.num.min(st.impales_len, limit)
+    let poison = session.active_poison_stacks(t, 1i32) * chance
+    let secondary = 0.0
+    if poison > 0.0 && !p.blocked {
+        for i in 0i32..n {
+            let dmg = physical_after_armour(p, 0.20 * st.impales[i.to_u64()].stored_phys) * poison
+            secondary += dmg
+            session.add_festering_wound(t, poison)
+            if cfg.replay.size() > 0i32 {
+                let origin = st.packs_killed
+                let _ = splash_from(mut st, cfg, mut session, t, dmg, 1.5, origin, poison)
+            }
+        }
+    }
+    let stored = extract_impale_phys(mut st, n)
+    let base = p.base * scale
+    secondary + chance * std.f64.max(0.0, physical_after_armour(p, base + stored) - physical_after_armour(p, base))
+}
+
+priv fn utility_impale(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
+    imp: UtilityImpale, contacts: i32, chance: f64, scale: f64,
+) -> f64 {
+    if imp.stored > 0.0 {
+        store_impales(mut st, imp.stored * scale, contacts, chance)
+        return 0.0
+    }
+    let bonus = 0.0
+    let now = st.t
+    for _ in 0i32..contacts {
+        if st.impales_len == 0i32 { break }
+        bonus += extract_contact(mut st, cfg, mut session, now, imp.physical, scale, imp.limit, chance)
+    }
+    bonus
 }
 
 // Keywords.txt:3841-3880. Keep live stacks strongest first. As elsewhere

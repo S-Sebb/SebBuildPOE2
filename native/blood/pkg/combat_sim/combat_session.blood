@@ -416,8 +416,12 @@ priv fn integrate_ignite_max_overlap(insts: Vec<TimedDot>, dur_s: f64) -> f64 {
 // https://poe2db.tw/us/Festering_Wounds (1.0.0 and 1.0.0B).
 // This modifies existing poisons as well as later ones, only while active.
 pub fn CombatSession.add_festering_wound(mut s: CombatSession, t: f64, chance: f64) {
-    if chance > 0.0 {
-        s.wounds.push(TimedDot { a: t, b: t + 8.0, dps: 0.02, prob: std.f64.min(1.0, chance) })
+    s.add_remaining_wound(t, t + 8.0, chance)
+}
+
+pub fn CombatSession.add_remaining_wound(mut s: CombatSession, t: f64, expiry: f64, chance: f64) {
+    if chance > 0.0 && expiry > t {
+        s.wounds.push(TimedDot { a: t, b: expiry, dps: 0.02, prob: std.f64.min(1.0, chance) })
     }
 }
 

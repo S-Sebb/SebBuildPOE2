@@ -501,8 +501,21 @@ pub struct ResolvedWeaponSetStats {
     pub stats: StatBlock,
 }
 
+// Reapply armour to the combined physical contact, without scaling
+// extracted damage by the attack's critical or repeat multipliers.
+@derive(Copy, Eq)
+pub struct PhysicalContact {
+    pub base: f64 = 0.0,
+    pub armour: f64 = 0.0,
+    pub broken: bool = false,
+    pub pdr: f64 = 0.0,
+    pub taken: f64 = 1.0,
+    pub blocked: bool = false,
+}
+
 @derive(Eq)
 pub struct HitBreakdown {
+    pub physical_contact: PhysicalContact = PhysicalContact {},
     pub nova_damage: f64 = 0.0,
     pub nova_life: f64 = 0.0,
     pub nova_cd_s: f64 = 0.0,

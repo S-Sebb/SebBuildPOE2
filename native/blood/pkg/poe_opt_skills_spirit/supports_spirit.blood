@@ -2776,6 +2776,7 @@ priv fn is_ailment_cc_enabler(
         || mp.more_shock_mag > 1.0
         || mp.more_ignite_mag > 1.0
         || mp.more_ailment_mag > 1.0
+        || mp.extra_impale_extract > 0i32
         || mp.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN)
     {
         return true

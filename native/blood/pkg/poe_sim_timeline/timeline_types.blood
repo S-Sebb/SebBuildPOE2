@@ -425,9 +425,9 @@ pub struct UtilitySkillState {
     pub engage_hit_dmg: f64,
     pub engage_atk_time_s: f64,
     /// Independent Engage average hit damage (`> 0.0` replaces proxy `engage_hit_dmg`).
-    pub engage_impale: f64 = 0.0,
-    pub rd_impale: f64 = 0.0,
-    pub skewer_impale: f64 = 0.0,
+    pub engage_impale: UtilityImpale = UtilityImpale {},
+    pub rd_impale: UtilityImpale = UtilityImpale {},
+    pub skewer_impale: UtilityImpale = UtilityImpale {},
     pub engage_own_avg_hit: f64 = 0.0,
     /// Independent Engage attack time in seconds (`> 0.0` replaces `engage_atk_time_s`).
     pub engage_own_atk_time_s: f64 = 0.0,
@@ -1151,7 +1151,7 @@ pub struct HitEvalOutput {
     pub shock_chance_mult: f64,
     pub bleed_faster_mult: f64,
     pub extract_count: i32 = 0i32,
-    pub extract_bonus: f64 = 0.0,
+    pub physical: sebbuild.poe_types.PhysicalContact = sebbuild.poe_types.PhysicalContact {},
     pub new_impales: i32,
     pub impale_mag: f64,
     pub wither_on_hit_chance: f64,
@@ -1485,7 +1485,22 @@ pub struct TimelineConfig {
     pub shock_mag_crit_inc: f64 = 0.0,
 }
 
+@derive(Copy, Eq)
+pub struct UtilityImpale {
+    pub physical: sebbuild.poe_types.PhysicalContact = sebbuild.poe_types.PhysicalContact {},
+    pub stored: f64 = 0.0,
+    pub limit: i32 = 0i32,
+}
+
+@derive(Copy)
+priv struct NearbyWound {
+    target: i32,
+    start: f64,
+    chance: f64,
+}
+
 pub struct TimelineState {
+    nearby_wounds: Vec<NearbyWound> = Vec.new<NearbyWound>(),
     pub next_nova_t: f64 = 0.0,
     pub nova_hit_acc: f64 = 0.0,
     pub life_before_use: f64 = -1.0,

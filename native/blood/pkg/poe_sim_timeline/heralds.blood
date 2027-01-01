@@ -1179,6 +1179,18 @@ pub fn step_herald_effects_session(
     st.util.wind_blades_flush_t = 1e9
     for k in st.packs_killed..next { st.nearby_damage[(k % n).to_u64()] = 0.0 }
     st.packs_killed = next
+    if st.nearby_wounds.len() > 0u64 {
+        let keep = 0u64
+        for i in 0u64..st.nearby_wounds.len() {
+            let w = st.nearby_wounds[i]
+            if w.target == next { session.add_remaining_wound(t_death, w.start + 8.0, w.chance) }
+            if w.target > next && w.start + 8.0 > t_death {
+                st.nearby_wounds[keep] = w
+                keep += 1u64
+            }
+        }
+        st.nearby_wounds.truncate(keep)
+    }
     let next_pack_hp = pack_life(cfg, st.packs_killed)
     if cfg.replay.size() > 0i32 {
         st.pack_travel_s = pack_travel(cfg, st.packs_killed, original)

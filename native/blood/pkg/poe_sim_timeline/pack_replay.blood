@@ -157,10 +157,19 @@ fn pack_explosion(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
     t: f64, damage: f64, radius: f64,
 ) -> f64 {
+    splash_from(mut st, cfg, mut session, t, damage, radius, st.packs_killed - 1i32, 0.0)
+}
+
+// Impale erupts before its victim dies. Other explosions use the target
+// that just died. Only survivors actually in radius inherit a wound.
+fn splash_from(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
+    t: f64, damage: f64, radius: f64, origin: i32, wound: f64,
+) -> f64 {
     if damage <= 0.0 { return 0.0 }
     let n = cfg.replay.size()
     if n == 0i32 { return damage }
-    let from = (st.packs_killed - 1i32) % n
+    let from = origin % n
     let dealt = 0.0
     for j in (from + 1i32)..n {
         let idx = j.to_u64()
@@ -172,6 +181,8 @@ fn pack_explosion(
         st.nearby_damage[idx] = std.f64.min(life, st.nearby_damage[idx] + damage)
         if st.nearby_damage[idx] >= life {
             recover_kill(cfg, mut session, t, j)
+        } else if wound > 0.0 {
+            st.nearby_wounds.push(NearbyWound { target: origin - from + j, start: t, chance: wound })
         }
     }
     dealt

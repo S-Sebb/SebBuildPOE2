@@ -831,13 +831,11 @@ pub fn simulate_timeline_with_ctx<C>(
             advance_idle_step(mut st, cfg, mut session, hit, retry_dt, false)
             continue
         }
-        // Commit only the paid contact. Keep its unscalable post-mitigation
-        // difference separate from repeats, coverage and escalating strikes.
+        // Commit only paid contacts. Never multiply a consumed stack
+        // by the repeat count, coverage or escalating strike multiplier.
+        let extracting = hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32
         let extracted = 0.0
-        if hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32 {
-            let _ = extract_impale_phys(mut st, hit.extract_count)
-            extracted = hit.extract_bonus
-        }
+        let per_strike_bonus = Vec.new<f64>()
         if hit.heavy_stun_proc {
             let hs_dur: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
             notify_heavy_stun_at(mut st, t, hs_dur)
@@ -1104,7 +1102,16 @@ pub fn simulate_timeline_with_ctx<C>(
                         strike_bleed = 1.0 - (1.0 - strike_bleed) * (if dw_mult == 2.0 { miss * miss } else { miss })
                     }
                 }
-                let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult + (if k == 0i32 { extracted } else { 0.0 })
+                let bonus = 0.0
+                if extracting && cast_kills == 0i32 && st.impales_len > 0i32 && strike_t < cfg.dur_s {
+                    let contacts = round_pos_half_even(dw_mult * per_use_nh.to_f64())
+                    for _ in 0i32..contacts {
+                        bonus += extract_contact(mut st, cfg, mut session, strike_t, hit.physical,
+                            dmg_scale * strike_k_mult, hit.extract_count, hit.hit_chance)
+                    }
+                    extracted += bonus
+                }
+                let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult + bonus
                 esc_sum = esc_sum + strike_k_mult
                 if cfg.replay.size() > 0i32 { replay_strikes.push(strike_k_dmg) }
                 k = k + 1i32
@@ -1380,6 +1387,24 @@ pub fn simulate_timeline_with_ctx<C>(
             st_dmg
         }
 
+        if extracting && consumed_fc == 0i32 && st.impales_len > 0i32 {
+            let left = if is_boss || st.continuous_rare { 1e100 } else { st.mob_hp }
+            let contacts = if cfg.is_infernal_step { round_pos_half_even(dw_mult) } else { 1i32 }
+            let groups = if cfg.is_infernal_step { per_use_nh } else { eff_n_hits }
+            for j in 0i32..(groups + drill_ticks) {
+                if st.impales_len <= 0i32 || left <= 0.0 { break }
+                let drill = j >= groups
+                let scale = if drill { cfg.perforate_drill_hit_ratio } else { 1.0 }
+                let bonus = 0.0
+                for _ in 0i32..contacts {
+                    bonus += extract_contact(mut st, cfg, mut session, t, hit.physical,
+                        dmg_scale * scale, hit.extract_count, hit.hit_chance)
+                }
+                if cfg.is_infernal_step { per_strike_bonus.push(bonus) }
+                extracted += bonus
+                left -= (h_tot * scale * contacts.to_f64() + bonus) * frac
+            }
+        }
         cycle_dmg += extracted * frac
         st_dmg += extracted * frac
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
@@ -2211,7 +2236,8 @@ pub fn simulate_timeline_with_ctx<C>(
                         if t + eff_atk_time_s + j.to_f64() * strike_dt > cfg.dur_s + 1e-9 { break }
                         if no_damage { 0.0 } else { replay_strikes[j.to_u64()] }
                     } else {
-                        (st_dmg - extracted * frac) / strikes.to_f64() + (if j == 0i32 { extracted * frac } else { 0.0 })
+                        let bonus = if j.to_u64() < per_strike_bonus.len() { per_strike_bonus[j.to_u64()] } else { 0.0 }
+                        (st_dmg - extracted * frac) / strikes.to_f64() + bonus * frac
                     }
                     step_herald_effects_session(
                         mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
@@ -2427,6 +2453,7 @@ pub fn simulate_timeline_with_ctx<C>(
             if st.boss_dmg_acc >= cfg.boss_max_hp {
                 st.boss_dmg_acc = 0.0
                 st.impales_len = 0i32
+                session.end_festering_wounds(t_next)
                 st.boss_spawn_t = t_next
             }
         }
