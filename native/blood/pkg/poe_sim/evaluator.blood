@@ -4681,6 +4681,7 @@ pub struct TimelineRunFlags {
     pub sw_life_cost: f64 = 0.0,
     pub sw_keep_q: f64 = 0.0,
     pub sw_dur_mult: f64 = 1.0,
+    pub sw_cd_s: f64 = 0.0,
     pub sw_wave_dmg: f64 = 0.0,
     pub sw_shockwave_pre_mit_phys: f64 = 0.0,
     pub sw_wave_pre_mit_phys_post_crit: f64 = 0.0,
@@ -5572,6 +5573,9 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.sw_gem_lv = eff_lv
             rf.sw_quality = eff_q
             rf.sw_mana = slicing_winds_mana_cost(eff_lv) * sup_cost_mult
+            // Hourglass.txt:49–60,99–103 adds a cooldown independent of the
+            // per-charge buff duration (Slicing_Winds.txt:46–54,293–297).
+            rf.sw_cd_s = sup_added_cooldown_s / util_cdr_rate
             rf.sw_keep_q = std.f64.clamp(0.005 * eff_q, 0.0, 0.20)
             rf.sw_dur_mult = std.f64.max(0.1, 1.0 + eff_q / 100.0) * util_dur_m
             let (sw_min, sw_max) = slicing_winds_added_phys_per_fc(eff_lv)
@@ -6514,6 +6518,7 @@ priv fn build_utility_state(
         u.has_sw = true
         u.sw_supports = rf.sw_supports
         u.sw_mana = rf.sw_mana
+        u.sw_cd_s = rf.sw_cd_s
         u.sw_life_cost = rf.sw_life_cost
         u.sw_keep_q = rf.sw_keep_q
         u.sw_dur_mult = skill_dur_mult * (if rf.sw_dur_mult > 0.0 { rf.sw_dur_mult } else { 1.0 })

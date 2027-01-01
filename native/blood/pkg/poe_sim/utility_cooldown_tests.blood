@@ -1,0 +1,34 @@
+namespace sebbuild.poe_sim
+
+test "Hourglass schedules sword utilities independently of buff duration and weapon set" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(90i32, true)
+        let st = mk_test_state_w14b(90i32)
+        st.items = [sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, name: "Test Sword", base_name: "Shortsword", rarity: .Rare, ilvl: 80i32,
+        }]
+        for name in ["Slicing Winds", "Skewer", "Sandblast"] {
+            st.skills.push(sebbuild.poe_types.EquippedSkill {
+                name: name.clone(), gem_lv: 20i32, quality: 20i32, supports: ["Hourglass"],
+                enabled: true, weapon_sets_mask: 1u8, role: "utility",
+            })
+        }
+        let ws = mk_test_ws_stats_w14b()
+        let pb = std.Map.new<str, i32>()
+        let rf = scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws, pb)
+        let u = build_utility_state(rf, true, 100.0, 0.5, 1.0)
+        assert u.sw_cd_s == 10.0 && u.skewer_cd_s == 10.0 && u.sb_cd_s == 10.0
+        assert !scan_timeline_run_flags_for_ws(world, st, stage, 2u8, ws, pb).has_slicing_winds
+        // supports_1.0.1.json:10145–10168. Only the linked skill gains 40% CDR.
+        st.skills[0u64].supports.push("Cooldown Recovery II")
+        ws.stats.set(sebbuild.poe_types.STAT_CDR_INC, 20.0)
+        let fast = scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws, pb)
+        let v = build_utility_state(fast, true, 100.0, 0.5, 1.0)
+        assert std.f64.abs(v.sw_cd_s - 6.25) < 1e-6
+        assert std.f64.abs(v.skewer_cd_s - 10.0 / 1.2) < 1e-6
+        assert v.sb_cd_s == v.skewer_cd_s
+        st.skills[0u64].supports = []
+        assert scan_timeline_run_flags_for_ws(world, st, stage, 1u8, ws, pb).sw_cd_s == 0.0
+    }
+}
