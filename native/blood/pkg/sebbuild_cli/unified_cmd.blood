@@ -1413,7 +1413,7 @@ pub fn run_unified_audit_only_ex(
     repo_root: str,
     uargs: UnifiedArgs,
     stream_progress: bool,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     let targets = resolve_targets(uargs.target)
     let multi = targets.len() > 1u64
     let show_prog = show_progress_enabled()
@@ -1585,7 +1585,7 @@ pub fn run_unified_audit_only_ex(
 pub fn run_unified_audit_only(
     repo_root: str,
     uargs: UnifiedArgs,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
     run_unified_audit_only_ex(repo_root, uargs, false)
 }
 
@@ -1827,7 +1827,7 @@ pub fn run_unified_export_only_ex(
     repo_root: str,
     uargs: UnifiedArgs,
     stream_progress: bool,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     if uargs.skip_pob_ehp && !uargs.no_upload {
         return CmdOutput {
             exit_code: 2u8,
@@ -1875,7 +1875,7 @@ priv fn run_unified_export_only_validated(
     repo_root: str,
     uargs: UnifiedArgs,
     stream_progress: bool,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     let targets = resolve_targets(uargs.target)
     let multi = targets.len() > 1u64
     let show_prog = show_progress_enabled()
@@ -2311,7 +2311,7 @@ priv fn run_unified_export_only_validated(
 pub fn run_unified_export_only(
     repo_root: str,
     uargs: UnifiedArgs,
-) -> CmdOutput needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
+) -> CmdOutput needs { std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } {
     run_unified_export_only_ex(repo_root, uargs, false)
 }
 

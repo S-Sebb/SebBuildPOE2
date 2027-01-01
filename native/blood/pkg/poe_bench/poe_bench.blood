@@ -862,7 +862,7 @@ priv fn bench_11_eval_20_stages_iters(iters: u64) -> (u64, u64) needs { std.sys.
 // 12. `audit_unified_results_dir` (2-pack audit timing)
 // ---------------------------------------------------------------------------
 
-priv fn bench_12a_audit_2_packs_iters(iters: u64) -> (u64, u64) needs { std.sys.Fs } {
+priv fn bench_12a_audit_2_packs_iters(iters: u64) -> (u64, u64) needs { std.tasks.Tasks, std.sys.Fs } {
     let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
     let ma_spec = sebbuild.poe_specs.maa_sword_spec()
     let ch_loaded = try {
@@ -896,7 +896,7 @@ priv fn bench_12a_audit_2_packs_iters(iters: u64) -> (u64, u64) needs { std.sys.
     (dt, acc.black_box())
 }
 
-priv fn bench_12b_audit_2_packs_preloaded_iters(iters: u64) -> (u64, u64) needs { std.sys.Fs } {
+priv fn bench_12b_audit_2_packs_preloaded_iters(iters: u64) -> (u64, u64) needs { std.tasks.Tasks, std.sys.Fs } {
     let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
     let ma_spec = sebbuild.poe_specs.maa_sword_spec()
     let res = sebbuild.poe_audit.load_audit_resources(REPO_ROOT)

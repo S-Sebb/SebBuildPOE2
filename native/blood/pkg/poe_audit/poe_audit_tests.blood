@@ -24,7 +24,7 @@ fn load_results_from_dir(export_dir: str, stem: str) -> sebbuild.poe_opt_io.Load
 }
 
 test "audit_unified_results_dir on both real committed packs matches expected findings and runs in < 250ms" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"
@@ -303,7 +303,7 @@ fn make_synth_stage(
 }
 
 test "W7-03 un-stubbed context checks fire on violations" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
@@ -663,7 +663,7 @@ test "W8-16 wired poe_audit_core helpers emit expected codes" {
     assert has_finding_code(fs.view_of(), "BOOTS_MISSING_MS")
 
     // Missing export dir emits EXPORT_DIR_MISSING via audit_unified_results_dir_with_resources.
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let empty_res = sebbuild.poe_types.UnifiedBuildResults {
@@ -681,7 +681,7 @@ test "W8-16 wired poe_audit_core helpers emit expected codes" {
 }
 
 test "W9-06 fail-closed optimality_audit null/missing, Boots alias, and custom results_json_path" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let base_tmp = std.sys.Env.var_non_empty("TMPDIR") ?? "/tmp"
         let tmp_dir = std.path.join(base_tmp, "sebbuild-w9-06-opt-audit-test")
         std.sys.Fs.make_dir_all(tmp_dir)?
@@ -742,7 +742,7 @@ test "W9-06 fail-closed optimality_audit null/missing, Boots alias, and custom r
 }
 
 test "W9-06 CI zero-ES detection uses real weapon-set ES, not pob_ehp" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
     let empty_items: [sebbuild.poe_types.LiteralItem; 0] = []
     let empty_skills: [sebbuild.poe_types.EquippedSkill; 0] = []
     let empty_nids: [i32; 0] = []
@@ -1084,7 +1084,7 @@ test "W10-02 zh_TW localized Golden Hoop and Runemastered/Runeforged items match
 }
 
 test "W11-05 fail-closed missing metadata, res fallback, asc budget, spirit_candidates, and dir_with_path" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         assert res.has_tree
         assert res.has_gems
@@ -1221,7 +1221,7 @@ test "W11-05 fail-closed missing metadata, res fallback, asc budget, spirit_cand
 }
 
 test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UNUSED_GEM_LINK, and asc_choices" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"
@@ -1423,7 +1423,7 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
 }
 
 test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest stage_count <= 0, and Vitality" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -1638,7 +1638,7 @@ test "W14B-03 pob_links _xml_hash, multi-stage filter, partial export, manifest 
 }
 
 test "w15b-03 filtered stage 8 audit preserves prev_stage and catches RESPEC_CAP_EXCEEDED" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -1682,7 +1682,7 @@ test "w15b-03 filtered stage 8 audit preserves prev_stage and catches RESPEC_CAP
 }
 
 test "w15b-03 xml_hash verification rejects stale hash, accepts real sha256, allows legacy hashless" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -1759,7 +1759,7 @@ test "w15b-03 xml_hash verification rejects stale hash, accepts real sha256, all
 }
 
 test "w15b-03 tampered manifest identity emits critical Pillar 4 MANIFEST_IDENTITY_MISMATCH" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -1807,7 +1807,7 @@ test "w15b-03 tampered manifest identity emits critical Pillar 4 MANIFEST_IDENTI
 }
 
 test "w15b-03 explicit partial manifest passes standalone audit while non-partial or invalid fails" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -2577,7 +2577,7 @@ test "W17B-03 unverified granted_by_item, default weapon attacks, ascendancy sta
 }
 
 test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earlier_stages, and resolve_effective_stage_filter" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -2779,7 +2779,7 @@ test "W17B-03 undeclared partial bypass, canonical XML selection, filtered earli
 }
 
 test "W18B-03 exact full-pack stage membership, partial stale .build files, and jewel-granted Oasis charms" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -2991,7 +2991,7 @@ test "W18B-03 exact full-pack stage membership, partial stale .build files, and 
 }
 
 test "W19B-03 unverified asc/item grants, Formative Years variant, XML parity, foreign class start, obsolete gem, and Manifold Master" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let res = load_audit_resources(repo_root)
         let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
@@ -3169,7 +3169,7 @@ fn make_w20b03_stage(
 }
 
 test "W20B-03 paid_ws counts with Manifold Master, XML skill_supports parity, mirrored swap validation, strict duplicate skill matching, and stage filename boundaries" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let res = load_audit_resources(repo_root)
         let (ov_kind, ov_target) = build_class_override_maps(res.raw_tree, "Duelist")
@@ -3377,7 +3377,7 @@ fn replace_first_substr(haystack: str, needle: str, repl: str) -> str {
 }
 
 test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and socketable unique runes" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
         let ch_dir = "../../builds/chayula_dagger_en"
@@ -3575,7 +3575,7 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
 }
 
 test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleChoiceOption allowance (R18 Code 5 #1 & #2)" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
         let ch_dir = "../../builds/chayula_dagger_en"
@@ -3699,7 +3699,7 @@ test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleCho
 }
 
 test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleChoiceOption into variant_override_effects (R19 Code 5 #1 & #2)" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
         let ch_dir = "../../builds/chayula_dagger_en"
@@ -3897,7 +3897,7 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
 }
 
 test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class identity, quiver & charged slash dead nodes" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
         let ch_dir = "../../builds/chayula_dagger_en"
@@ -4160,7 +4160,7 @@ test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class i
 }
 
 test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta, classInternalId, config inflation, ws3 notes, pierce dead node" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let res = load_audit_resources("../..")
         let ch_spec = sebbuild.poe_specs.chayula_dagger_spec()
         let ch_dir = "../../builds/chayula_dagger_en"
@@ -4430,7 +4430,7 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
 }
 
 test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"
@@ -4710,7 +4710,7 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
 }
 
 test "W27B-06 R23 Code 5 #1-#4: jewel mods, ItemSet/SkillSet id lookup, Build header, and missing cert fields" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"
@@ -4838,7 +4838,7 @@ test "W27B-06 R23 Code 5 #1-#4: jewel mods, ItemSet/SkillSet id lookup, Build he
 }
 
 test "W28A-10 R24 Code 5 #1-#6: malformed optimality arrays, resistancePenalty, set order, mainSocketGroup, activeConfigSet, duplicate Item id" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"
@@ -5062,7 +5062,7 @@ test "W28A-10 R24 Code 5 #1-#6: malformed optimality arrays, resistancePenalty, 
 }
 
 test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"
@@ -5357,7 +5357,7 @@ test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
 }
 
 test "W30A-07 R26 Code 5 #1-#6: missing Build, duplicate Config, config whitelist, Party/Calcs inflation, direct Items Slot, manifest ascendancy/game_version" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let repo_root = "../.."
         let ch_dir = "../../builds/chayula_dagger_en"
         let ma_dir = "../../builds/maa_sword_zh_tw"

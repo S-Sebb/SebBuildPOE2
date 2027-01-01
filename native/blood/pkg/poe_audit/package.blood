@@ -1,8 +1,8 @@
 Package {
     name: "sebbuild.poe_audit"
     version: "0.1.0"
-    caps: [.Fs, .Env, .Process]
-    test_caps: [.Fs, .Env, .Process, .Clock]
+    caps: [.Fs, .Env, .Process, .Scheduler]
+    test_caps: [.Fs, .Env, .Process, .Clock, .Scheduler]
     deps: [
         Dep { name: "sebbuild.poe_types" },
         Dep { name: "sebbuild.poe_audit_core" },

@@ -207,7 +207,11 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                 assert std.f64.is_finite(sim.spirit_reserved)
                 assert !sr.state.items.is_empty()
                 assert sr.stage_num == (i + 1u64).to_i32()
-                let n_pts = sr.state.shared_nodes.len() + sr.state.ws1_nodes.len()
+                // Check every weapon set, including disconnected points and free masteries.
+                let n_pts = match raw_tree_opt {
+                    .Some(raw) => passive_spent_paid_count(raw, sr.state),
+                    .None => sr.state.shared_nodes.len() + sr.state.ws1_nodes.len(),
+                }
                 match spec_opt {
                     .Some(sp) => {
                         let st_spec = sp.stages[i]

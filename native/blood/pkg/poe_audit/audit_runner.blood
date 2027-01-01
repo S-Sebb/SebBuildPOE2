@@ -4286,7 +4286,7 @@ fn compute_unused_gem_links(
     res: AuditResources,
     mut sim_world_opt: Option<sebbuild.poe_sim.WorldContext>,
     mut sim_world_tried: bool,
-) -> i32 needs { std.sys.Fs } {
+) -> i32 needs { std.tasks.Tasks, std.sys.Fs } {
     if !res.has_gems { return 0i32 }
     let sp = match sp_opt {
         .Some(s) => s,
@@ -4360,27 +4360,30 @@ priv fn count_unused_gem_links_with_world(
     sp: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
     skill_cands: [(u64, Vec<str>)],
-) -> i32 {
+) -> i32 needs { std.tasks.Tasks } {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, st)
-    let cand_st = st.clone()
     let unused = 0i32
     for (sk_idx, cands) in skill_cands {
-        let orig_len = cand_st.skills[sk_idx].supports.len()
-        let found_improving = for sup_name in cands {
-            cand_st.skills[sk_idx].supports.push(sup_name.clone())
-            let cand_res = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, cand_st)
-            cand_st.skills[sk_idx].supports.truncate(orig_len)
-            if cand_res.legal && cand_res.objective > base_res.objective + 1e-6 {
-                break true
+        // Each probe starts from the original loadout. Bound temporary state
+        // and stop at the first batch containing a legal improvement.
+        let start = 0u64
+        while start < cands.len() {
+            let end = std.num.min(start + 32u64, cands.len())
+            let trials = Vec.with_capacity<sebbuild.poe_types.BuildState>(end - start)
+            for i in start..end {
+                let trial = st.clone()
+                trial.skills[sk_idx].supports.push(cands[i].clone())
+                trials.push(trial)
             }
-        } else {
-            false
-        }
-        if cand_st.skills[sk_idx].supports.len() != orig_len {
-            cand_st.skills[sk_idx].supports = st.skills[sk_idx].supports.clone()
-        }
-        if found_improving {
-            unused = unused + 1i32
+            let results = sebbuild.poe_sim.evaluate_build_batch_par(world, spec, sp, trials.view_of())
+            let improved = for r in results.view_of() {
+                if r.legal && r.objective > base_res.objective + 1e-6 { break true }
+            } else { false }
+            if improved {
+                unused = unused + 1i32
+                break
+            }
+            start = end
         }
     }
     unused
@@ -9447,7 +9450,7 @@ fn build_stage_contexts_with_opts(
     ov_kind: Map<i32, bool>,
     ov_target: Map<i32, i32>,
     allow_unverified_pob_ehp: bool,
-) -> Vec<sebbuild.poe_audit_core.StageAuditContext> needs { std.sys.Fs } {
+) -> Vec<sebbuild.poe_audit_core.StageAuditContext> needs { std.tasks.Tasks, std.sys.Fs } {
     let ctxs = Vec.with_capacity<sebbuild.poe_audit_core.StageAuditContext>(results.stages.len())
     let sim_world_opt: Option<sebbuild.poe_sim.WorldContext> = .None
     let sim_world_tried: bool = match res.sim_world {
@@ -9857,7 +9860,7 @@ fn build_stage_contexts(
     ws_metrics_list: [StageWsAuditMetrics],
     ov_kind: Map<i32, bool>,
     ov_target: Map<i32, i32>,
-) -> Vec<sebbuild.poe_audit_core.StageAuditContext> needs { std.sys.Fs } {
+) -> Vec<sebbuild.poe_audit_core.StageAuditContext> needs { std.tasks.Tasks, std.sys.Fs } {
     build_stage_contexts_with_opts(
         spec, results, results.stages.view_of(), metas, res, ws_metrics_list, ov_kind, ov_target, true,
     )
@@ -10086,7 +10089,7 @@ pub fn audit_unified_results_with_options(
     results: sebbuild.poe_types.UnifiedBuildResults,
     export_dir: str,
     opts: AuditOptions,
-) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.tasks.Tasks, std.sys.Fs } {
     let extra_findings = Vec.new<sebbuild.poe_types.AuditFinding>()
 
     // Build valid stage number sets from spec and results for strict partial-pack validation.
@@ -10739,7 +10742,7 @@ pub fn audit_unified_results_with_path(
     results: sebbuild.poe_types.UnifiedBuildResults,
     export_dir: str,
     results_json_path: str,
-) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.tasks.Tasks, std.sys.Fs } {
     audit_unified_results_with_options(
         res,
         spec,
@@ -10759,7 +10762,7 @@ pub fn audit_unified_results_dir_with_resources(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     export_dir: str,
-) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.tasks.Tasks, std.sys.Fs } {
     let res_json_path = std.path.join(export_dir, spec.pob_stem)
     if !fs_exists_safe(res_json_path) {
         res_json_path = std.path.join(export_dir, "${spec.build_id}_unified_results.json")
@@ -10773,7 +10776,7 @@ pub fn audit_unified_results_dir_with_path(
     results: sebbuild.poe_types.UnifiedBuildResults,
     export_dir: str,
     results_json_path: str,
-) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.tasks.Tasks, std.sys.Fs } {
     let res = load_audit_resources(repo_root)
     audit_unified_results_with_path(res, spec, results, export_dir, results_json_path)
 }
@@ -10783,7 +10786,7 @@ pub fn audit_unified_results_dir(
     spec: sebbuild.poe_types.BuildSpec,
     results: sebbuild.poe_types.UnifiedBuildResults,
     export_dir: str,
-) -> sebbuild.poe_types.UnifiedAuditReport needs { std.sys.Fs } {
+) -> sebbuild.poe_types.UnifiedAuditReport needs { std.tasks.Tasks, std.sys.Fs } {
     let res = load_audit_resources(repo_root)
     audit_unified_results_dir_with_resources(res, spec, results, export_dir)
 }

@@ -30,7 +30,7 @@ Package {
         Dep { name: "sebbuild.gear_engine" }
         Dep { name: "sebbuild.poe_gear_synth" }
         Dep { name: "sebbuild.poe_export", caps: [.Fs, .Env, .Process] }
-        Dep { name: "sebbuild.poe_audit", caps: [.Fs, .Env, .Process] }
+        Dep { name: "sebbuild.poe_audit", caps: [.Fs, .Env, .Process, .Scheduler] }
         Dep { name: "sebbuild.poe_pob_runner", caps: [.Fs, .Env, .Process] }
     ]
 }

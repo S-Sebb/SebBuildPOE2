@@ -98,7 +98,7 @@ test "bench fixtures produce sane non-zero outputs" {
 }
 
 test "host_fs_benchmarks report exact release timings" {
-    provide { std.sys.SystemFs, std.sys.SystemStdio } {
+    provide { std.sys.SystemFs, std.sys.SystemStdio, std.tasks.PoolTasks } {
         let (ns1a, a1a) = bench_1a_tree_load_and_csr_iters(3u64)
         assert a1a > 0u64
         std.sys.Stdio.write_out("bench_1a_tree_load_and_csr (3 iters): ${ns1a / 3u64} ns/op\n")?
