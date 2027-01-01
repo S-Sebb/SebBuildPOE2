@@ -1916,7 +1916,7 @@ test "W19B-04: passive certification discovers legal diamond articulation swap 3
 }
 
 test "W19B-04: support certification tests additions on enabled 0-support skill (Herald of Ash)" {
-    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
@@ -2207,7 +2207,7 @@ test "W20B-04: select_manifold_master_weapon_masteries returns fresh SimResult a
 }
 
 test "W20B-04: Phase 7 reserves and Two-Tier sweep complete cleanly on passive and support audits" {
-    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = match sebbuild.poe_specs.get_build_spec("maa_sword") {
@@ -2552,7 +2552,7 @@ test "W21B-04: count_empty_rare_rune_sockets counts socketable Unique Cloak of F
 }
 
 test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly and preserves positive attr margin" {
-    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
@@ -2758,7 +2758,7 @@ test "W22B-04: finalize_and_reconcile_state_with_prev normalizes banned Shadow A
 }
 
 test "W22B-04: canonicalize oscillation guard and discrete-before-sweeps Phase 7 certification" {
-    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let asc_meta = sebbuild.poe_opt_tree_rules.load_asc_tree_meta(world.tree_path, world.raw_tree)?
