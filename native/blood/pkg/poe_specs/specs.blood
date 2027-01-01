@@ -261,7 +261,7 @@ pub fn maa_sword_spec() -> sebbuild.poe_types.BuildSpec {
             st.allowed_clear_skills.push("Eviscerate")
             st.allowed_clear_skills.push("Infernal Step")
             st.allowed_clear_skills.push("Cyclone")
-            st.allowed_boss_skills.push("Worldcutter")
+            st.allowed_boss_skills.push("Eviscerate")
         }
         stages.push(st)
     }
