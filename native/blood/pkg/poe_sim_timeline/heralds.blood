@@ -1213,7 +1213,10 @@ fn apply_heralds_from_query(
     }
     let next_pack_hp = pack_life(cfg, st.packs_killed)
     if cfg.replay.size() > 0i32 {
-        st.pack_travel_s = pack_travel(cfg, st.packs_killed, original)
+        st.pack_travel_s = pack_travel(cfg, st.packs_killed, original, false)
+        if cfg.replay.ambush_reach_m > 0.0 {
+            st.pack_dash_saving_s = st.pack_travel_s - pack_travel(cfg, st.packs_killed, original, true)
+        }
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,
         // actual cooldowns, energy and costs, discard target debuffs.

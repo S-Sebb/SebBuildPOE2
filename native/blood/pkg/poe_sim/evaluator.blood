@@ -7858,7 +7858,7 @@ priv fn run_template_timeline_impl(
         util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
     }
     let replay = rflags.replay
-    replay.whirling = sk_low == "whirling blades"
+    replay.set_dagger_reach(sk_low, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
     replay.radius_scale = std.f64.sqrt(eff_aoe)
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
     let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe

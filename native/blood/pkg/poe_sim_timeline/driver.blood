@@ -618,12 +618,19 @@ pub fn simulate_timeline_with_ctx<C>(
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
+        // A Shroud kill can arm Ambush after the target transition.
+        // Keep the normal gap outstanding until the paid dash. If a utility
+        // consumes Ambush or Eclipse expires, the next step must still walk.
         if st.pack_travel_s > 0.0 {
-            let walk = std.f64.min(st.pack_travel_s, cfg.dur_s - st.t)
-            let transit_hit = hit_fn(ctx, st, st.t, false)
-            advance_idle_step(mut st, cfg, mut session, transit_hit, walk, true)
-            st.pack_travel_s = 0.0
-            continue
+            let can_dash = cfg.replay.ambush_reach_m > 0.0 && (st.util.ambush_pending || st.util.eclipse_active)
+            let needed = if can_dash { std.f64.max(0.0, st.pack_travel_s - st.pack_dash_saving_s) } else { st.pack_travel_s }
+            if needed > 1e-9 {
+                let walk = std.f64.min(needed, cfg.dur_s - st.t)
+                let transit_hit = hit_fn(ctx, st, st.t, false)
+                advance_idle_step(mut st, cfg, mut session, transit_hit, walk, true)
+                st.pack_travel_s = std.f64.max(0.0, st.pack_travel_s - walk)
+                continue
+            }
         }
         if !st.util.enabled { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
@@ -832,6 +839,7 @@ pub fn simulate_timeline_with_ctx<C>(
             advance_idle_step(mut st, cfg, mut session, hit, retry_dt, false)
             continue
         }
+        if is_ambush && cfg.replay.ambush_reach_m > 0.0 { st.pack_travel_s = 0.0 }
         // Commit only paid contacts. Never multiply a consumed stack
         // by the repeat count, coverage or escalating strike multiplier.
         let extracting = hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32
@@ -1433,7 +1441,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg + nova_damage
         // Shadow_Assault.txt:16,357-361 and Blade_of_Night.txt:85-94,493-498.
-        if is_ambush && cycle_dmg > 0.0 && (cfg.sa_enabled || hit.grasp_exp_mult > 0.0) {
+        if is_ambush && cycle_dmg > 0.0 && (cfg.sa_enabled || hit.grasp_exp_mult > 0.0 || cfg.replay.ambush_reach_m > 0.0) {
             st.activated_mask = st.activated_mask | ACT_AMBUSH_DASH
         }
 

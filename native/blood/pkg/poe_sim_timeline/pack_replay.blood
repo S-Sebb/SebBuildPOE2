@@ -21,10 +21,30 @@ pub struct PackReplay {
     pub level: i32 = 82i32,
     pub reset: ResetMode = .BreakOnUse,
     pub whirling: bool = false,
+    pub strike_reach_m: f64 = 1.25,
+    pub ambush_reach_m: f64 = 0.0,
     pub hob_radius: f64 = 1.5,
     pub hoi_radius: f64 = 1.6,
     pub hoc_radius: f64 = 2.0,
     pub radius_scale: f64 = 1.0,
+}
+
+// Daggers.txt:14–32 and PoB2 dev Data/Bases/dagger.lua:12,22
+// give 1.4m = 14 game units. CalcOffence.lua:1662–1676 converts
+// range units to metres. Do not add placement offsets to dash range.
+pub fn PackReplay.set_dagger_reach(mut p: PackReplay, skill: str, added_m: f64) {
+    // Dagger_Stab.txt:90–99 and Blade_of_Night.txt:49–100,486–492.
+    p.ambush_reach_m = 0.0
+    p.whirling = skill == "whirling blades"
+    if skill == "dagger stab" || skill == "blade of night" {
+        let blade = skill == "blade of night"
+        p.strike_reach_m = std.f64.max(0.0, 1.4 + added_m + (if blade { 0.5 } else { 0.0 }))
+        p.ambush_reach_m = if blade { 7.8 } else { 6.8 }
+    } else if p.whirling {
+        // Whirling_Blades.txt:17–29,250–254. The paid attack spins
+        // forward normally. Ambush changes projectile count, not reach.
+        p.strike_reach_m = 6.0
+    }
 }
 
 pub fn PackReplay.size(p: PackReplay) -> i32 {
@@ -50,7 +70,7 @@ pub fn PackReplay.is_wave(p: PackReplay) -> bool {
 
 // Order and positions from cb585a6f^:src/sebbuild_poe2/invoker/sim.py:13670-13714.
 // No assumed secondary projectile collisions or AoE kills. Follow the template
-// in order, closing any gap beyond the benchmark's 1.25m reach before attacking.
+// in order, closing any gap beyond the attack's reach before attacking.
 priv fn pack_position(layout: PackLayout, k: u64) -> (f64, f64) {
     if layout == .Wide {
         let x: [f64; 10] = [0.85,-2.05,2.25,-1.20,1.35,-2.95,3.15,-0.55,-2.45,2.55]
@@ -99,7 +119,7 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
 
 // cb585a6f^:invoker/sim.py:14360 and maa_sword/engine.py:17634-17676.
 // One paid movement interval after a complete pack, never concurrent with an attack.
-priv fn pack_travel(cfg: TimelineConfig, kills: i32, previous: i32) -> f64 {
+priv fn pack_travel(cfg: TimelineConfig, kills: i32, previous: i32, ambush: bool) -> f64 {
     let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
     let p = cfg.replay
     let k = (kills % p.size()).to_u64()
@@ -108,7 +128,8 @@ priv fn pack_travel(cfg: TimelineConfig, kills: i32, previous: i32) -> f64 {
         let (x, y) = pack_position(p.layout, k)
         let (u, v) = pack_position(p.layout, (previous % p.size()).to_u64())
         let dist = std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v))
-        return std.f64.max(0.0, dist - 1.25) / (4.0 * speed)
+        let reach = if ambush { std.f64.max(p.strike_reach_m, p.ambush_reach_m) } else { p.strike_reach_m }
+        return std.f64.max(0.0, dist - reach) / (4.0 * speed)
     }
     if k != 0u64 { return 0.0 }
     let gap = match p.layout {

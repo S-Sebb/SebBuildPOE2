@@ -7696,3 +7696,20 @@ test "Darkness and Rage start empty and only displace overflow on a gain" {
     gain_rage(mut st, cfg, 10.0)
     assert st.rage == 30.0 && st.darkness_cur == 0.0
 }
+
+test "Dagger replay charges unassisted strikes for gaps and preserves pack transitions" {
+    let cfg = make_base_cfg(.Clear, 30.0)
+    cfg.replay.layout = .Spread
+    cfg.replay.set_dagger_reach("dagger stab", 0.0)
+    let walk = pack_travel(cfg, 2i32, 1i32, false)
+    assert walk > 0.0 && pack_travel(cfg, 2i32, 1i32, true) == 0.0
+    assert pack_travel(cfg, 10i32, 9i32, true) == pack_travel(cfg, 10i32, 9i32, false)
+    cfg.replay.set_dagger_reach("blade of night", 0.0)
+    let blade = pack_travel(cfg, 2i32, 1i32, false)
+    assert blade > 0.0 && blade < walk
+    cfg.replay.layout = .Standard
+    assert pack_travel(cfg, 2i32, 1i32, false) < blade
+    cfg.replay.set_dagger_reach("whirling blades", 0.0)
+    assert pack_travel(cfg, 2i32, 1i32, false) == 0.0
+    assert pack_travel(cfg, 10i32, 9i32, false) > 0.0
+}
