@@ -1,0 +1,412 @@
+// Developer tool: evaluate build states with the public evaluator and report
+// which result metrics change. Knows nothing about rules: `effect.py` and
+// `winner.py` make the cases and judge the changes. See README.md.
+//   poe_effect DATA_ROOT CASES_JSONL OUT_JSONL
+//   poe_effect DATA_ROOT list OUT_JSONL          gems, bases and affixes as loaded
+//
+// One case per line, all fields except `key` optional:
+//   key, build_id, stage, state   a full state, as saved in results JSON
+//   base                          start from the state of this earlier key instead
+//   patch                         state fields to replace. `items` replaces single
+//                                 slots, and a null item empties its slot
+//   ref                           report only the differences from this key's result
+//   root                          evaluate with this data folder and report only the
+//                                 differences from the same state with DATA_ROOT
+namespace sebbuild.poe_effect
+
+@derive(Eq)
+struct Metric { name: str, val: f64 }
+
+struct Outcome {
+    metrics: Vec<Metric> = [],
+    // Values that reached the resolved stats. Triage only: a stored value that
+    // moves no metric is a rule lost after the parser.
+    stored: Vec<Metric> = [],
+    errors: Vec<str> = [],
+}
+
+struct Case {
+    key: str,
+    reference: str = "",
+    root: str = "",
+    build_id: str,
+    stage: i32,
+    state: sebbuild.poe_types.BuildState,
+}
+
+fn num(mut w: Vec<Metric>, key: str, v: f64) {
+    // JSON has no infinity. Keep it distinct from every real value.
+    w.push(Metric { name: key.clone(), val: if std.f64.is_finite(v) { v } else { -1.0 } })
+}
+
+fn flag(mut w: Vec<Metric>, key: str, v: bool) { num(mut w, key, if v { 1.0 } else { 0.0 }) }
+
+fn write_timeline(mut w: Vec<Metric>, p: str, t: sebbuild.poe_types.TimelineReport) {
+    num(mut w, "${p}.dps", t.dps)
+    num(mut w, "${p}.avg_hit", t.avg_hit)
+    num(mut w, "${p}.hits_per_s", t.hits_per_s)
+    num(mut w, "${p}.total_damage", t.total_damage)
+    num(mut w, "${p}.duration_s", t.duration_s)
+    num(mut w, "${p}.oom", t.oom_events.to_f64())
+    num(mut w, "${p}.min_mana_pct", t.min_mana_pct)
+    num(mut w, "${p}.min_life_pct", t.min_life_pct)
+    num(mut w, "${p}.freeze", t.freeze_uptime)
+    num(mut w, "${p}.shock", t.shock_uptime)
+    num(mut w, "${p}.ignite", t.ignite_uptime)
+    num(mut w, "${p}.bleed", t.bleed_uptime)
+    num(mut w, "${p}.blind", t.blind_uptime)
+    num(mut w, "${p}.killed", t.targets_killed.to_f64())
+    num(mut w, "${p}.pack_s", t.ordinary_duration_s)
+    num(mut w, "${p}.shades", t.shade_pack_procs.to_f64())
+    flag(mut w, "${p}.life_ok", t.life_ok)
+    flag(mut w, "${p}.drain_ok", t.self_drain_ok)
+    flag(mut w, "${p}.es_ok", t.es_cost_ok)
+    flag(mut w, "${p}.ward_ok", t.ward_cost_ok)
+}
+
+fn write_defence(mut w: Vec<Metric>, p: str, d: sebbuild.poe_types.DefenseSummary) {
+    num(mut w, "${p}.phys_max_hit", d.phys_max_hit)
+    num(mut w, "${p}.fire_max_hit", d.fire_max_hit)
+    num(mut w, "${p}.cold_max_hit", d.cold_max_hit)
+    num(mut w, "${p}.light_max_hit", d.light_max_hit)
+    num(mut w, "${p}.chaos_max_hit", d.chaos_max_hit)
+    num(mut w, "${p}.phys_ehp", d.phys_ehp)
+    num(mut w, "${p}.ele_ehp", d.ele_ehp)
+    num(mut w, "${p}.chaos_ehp", d.chaos_ehp)
+    num(mut w, "${p}.ehp", d.total_ehp)
+    num(mut w, "${p}.pool", d.effective_pool)
+}
+
+fn write_sheet(mut w: Vec<Metric>, p: str, q: sebbuild.poe_sim.ProbedStats) {
+    let s = q.stats
+    num(mut w, "${p}.str", s.str_val)
+    num(mut w, "${p}.dex", s.dex_val)
+    num(mut w, "${p}.int", s.int_val)
+    num(mut w, "${p}.life", s.max_life)
+    num(mut w, "${p}.mana", s.max_mana)
+    num(mut w, "${p}.es", s.max_es)
+    num(mut w, "${p}.armour", s.armour)
+    num(mut w, "${p}.evasion", s.evasion)
+    num(mut w, "${p}.block", s.block_pct)
+    num(mut w, "${p}.deflect", s.deflect_pct)
+    num(mut w, "${p}.fire_res", s.res[1u64])
+    num(mut w, "${p}.cold_res", s.res[2u64])
+    num(mut w, "${p}.light_res", s.res[3u64])
+    num(mut w, "${p}.chaos_res", s.res[4u64])
+    num(mut w, "${p}.move_speed", s.move_speed_pct)
+    num(mut w, "${p}.rarity", s.item_rarity_pct)
+    num(mut w, "${p}.accuracy", s.accuracy)
+    num(mut w, "${p}.req_str", q.req[0u64].to_f64())
+    num(mut w, "${p}.req_dex", q.req[1u64].to_f64())
+    num(mut w, "${p}.req_int", q.req[2u64].to_f64())
+}
+
+fn evaluate(world: sebbuild.poe_sim.WorldContext, c: Case) -> Outcome {
+    let w = Vec.new<Metric>()
+    let .Some(spec) = sebbuild.poe_specs.get_build_spec(c.build_id) else { return Outcome { errors: ["unknown build"] } }
+    let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, c.stage) else { return Outcome { errors: ["unknown stage"] } }
+    let (r, probed) = sebbuild.poe_sim.probe_build_state(world, spec, stage, c.state)
+    num(mut w, "boss_dps", r.boss_dps)
+    num(mut w, "clear_dps", r.clear_dps)
+    num(mut w, "exp_dps", r.exp_clear_dps)
+    num(mut w, "ehp1", r.sim_ehp_ws1)
+    num(mut w, "ehp2", r.sim_ehp_ws2)
+    num(mut w, "ehp", r.sim_ehp_min)
+    num(mut w, "move_speed", r.move_speed_pct)
+    num(mut w, "rarity", r.item_rarity_pct)
+    num(mut w, "spirit1", r.spirit_total_ws1)
+    num(mut w, "spirit2", r.spirit_total_ws2)
+    num(mut w, "reserved1", r.spirit_reserved_ws1)
+    num(mut w, "reserved2", r.spirit_reserved_ws2)
+    num(mut w, "fun", r.fun_score)
+    num(mut w, "cost", r.total_cost_div)
+    write_timeline(mut w, "boss", r.boss_timeline)
+    write_timeline(mut w, "clear", r.clear_timeline)
+    write_timeline(mut w, "exp", r.exp_timeline)
+    write_defence(mut w, "def1", r.def_ws1)
+    write_defence(mut w, "def2", r.def_ws2)
+    for i in 0u64..probed.len() { write_sheet(mut w, "ws${i + 1u64}", probed[i]) }
+    for c2 in r.companion_modifiers {
+        let p = "ally.${c2.weapon_set}.${c2.skill}"
+        num(mut w, "${p}.evasion", c2.added_evasion)
+        num(mut w, "${p}.deflection", c2.added_deflection)
+        num(mut w, "${p}.damage", c2.damage_mult)
+        num(mut w, "${p}.life", c2.max_life_mult)
+        num(mut w, "${p}.size", c2.increased_size_pct)
+    }
+    for p2 in r.projectile_speeds { num(mut w, "proj.${p2.weapon_set}.${p2.skill}", p2.speed_mult) }
+    let stored = Vec.new<Metric>()
+    for i in 0u64..probed.len() {
+        let vals = probed[i].stats.stats.vals.view_of()
+        for id in 0u64..vals.len() {
+            if vals[id] != 0.0 { num(mut stored, "${i + 1u64}:${id}:${sebbuild.poe_types.stat_name_from_id(id.to_u16())}", vals[id]) }
+        }
+    }
+    Outcome { metrics: w, stored: stored, errors: r.legality_errors.clone() }
+}
+
+fn write_strs(mut w: std.json.Writer, key: str, xs: [str]) {
+    w.key(key)
+    w.begin_array()
+    for x in xs { w.str(x) }
+    w.end_array()
+}
+
+fn full_line(key: str, o: Outcome) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("key", key)
+    w.key("m")
+    w.begin_object()
+    for m in o.metrics { w.field_f64(m.name, m.val) }
+    w.end_object()
+    write_strs(mut w, "errors", o.errors.view_of())
+    w.end_object()
+    w.finish()
+}
+
+fn value(xs: [Metric], i: u64, name: str) -> f64 {
+    // Both lists are almost always in the same order.
+    if i < xs.len() && xs[i].name == name { return xs[i].val }
+    for x in xs { if x.name == name { return x.val } }
+    0.0
+}
+
+fn write_changes(mut w: std.json.Writer, key: str, was: [Metric], now: [Metric]) {
+    w.key(key)
+    w.begin_object()
+    for i in 0u64..now.len() {
+        let a = value(was, i, now[i].name)
+        let b = now[i].val
+        if std.f64.abs(a - b) > 0.000000001 * (1.0 + std.f64.abs(a) + std.f64.abs(b)) {
+            w.key(now[i].name)
+            w.begin_array()
+            w.f64(a)
+            w.f64(b)
+            w.end_array()
+        }
+    }
+    for i in 0u64..was.len() {
+        let gone = true
+        if i < now.len() && now[i].name == was[i].name { gone = false }
+        else { for x in now { if x.name == was[i].name { gone = false; break } } }
+        if gone && was[i].val != 0.0 {
+            w.key(was[i].name)
+            w.begin_array()
+            w.f64(was[i].val)
+            w.f64(0.0)
+            w.end_array()
+        }
+    }
+    w.end_object()
+}
+
+fn diff_line(key: str, was: Outcome, now: Outcome) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("key", key)
+    write_changes(mut w, "d", was.metrics.view_of(), now.metrics.view_of())
+    write_changes(mut w, "stored", was.stored.view_of(), now.stored.view_of())
+    write_strs(mut w, "new_errors", [e.clone() for e in now.errors if !was.errors.contains(e)].view_of())
+    write_strs(mut w, "old_errors", [e.clone() for e in was.errors if !now.errors.contains(e)].view_of())
+    w.end_object()
+    w.finish()
+}
+
+fn slot_of(key: str) -> sebbuild.poe_types.ItemSlot fails { std.json.Bad } {
+    let empty = std.bytes.of_str("{}")
+    sebbuild.poe_opt_io.parse_item_json(key, std.json.Cursor.new(empty.view_of()))?.slot
+}
+
+fn apply_patch(mut st: sebbuild.poe_types.BuildState, c: std.json.Cursor, spec: sebbuild.poe_types.BuildSpec) fails { std.json.Bad } {
+    let p = sebbuild.poe_opt_io.parse_build_state_json(c, spec.build_id, spec.class_name, st.char_lv)?
+    let fields = c
+    while fields.next_field()? is .Some(f) {
+        match f.key_str()? {
+            "items" => {
+                let slots = f.value
+                while slots.next_field()? is .Some(it) {
+                    let key = it.key_str()?
+                    let slot = slot_of(key)?
+                    st.items = [x.clone() for x in st.items if x.slot != slot]
+                    if it.value.kind()? == .Object { st.items.push(sebbuild.poe_opt_io.parse_item_json(key, it.value)?) }
+                }
+            },
+            "skills" => { st.skills = p.skills.clone() },
+            "jewels" => { st.jewels = p.jewels.clone() },
+            "shared_nodes" => { st.shared_nodes = p.shared_nodes.clone() },
+            "ws1_nodes" => { st.ws1_nodes = p.ws1_nodes.clone() },
+            "ws2_nodes" => { st.ws2_nodes = p.ws2_nodes.clone() },
+            "ws3_nodes" => { st.ws3_nodes = p.ws3_nodes.clone() },
+            "asc_nodes" => { st.asc_nodes = p.asc_nodes.clone() },
+            "asc_choices" => { st.asc_choices = p.asc_choices.clone() },
+            "travel_map" => { st.travel_attrs = p.travel_attrs.clone() },
+            "primary_boss_skill" => { st.primary_boss_skill = p.primary_boss_skill.clone() },
+            "primary_clear_skill" => { st.primary_clear_skill = p.primary_clear_skill.clone() },
+            _ => fail std.json.Bad { at: f.value.offset(), expected: "patchable state field", found: .Missing },
+        }
+    }
+}
+
+fn read_cases(text: str) -> Vec<Case> fails { std.json.Bad } {
+    let out = Vec.new<Case>()
+    let by_key = Map.new<str, u64>()
+    for l in std.text.split(text, "\n") {
+        if l.is_empty() { continue }
+        let raw = std.bytes.of_str(l)
+        let c = std.json.Cursor.new(raw.view_of())
+        let key = c.str_or("key", "")?
+        let from = by_key.lookup(c.str_or("base", "")?)
+        let build_id = match from { .Some(i) => out[i].build_id.clone(), .None => c.str_or("build_id", "")? }
+        let num = match from { .Some(i) => out[i].stage, .None => (c.opt_i64("stage")? ?? 0i64).to_i32() }
+        let .Some(spec) = sebbuild.poe_specs.get_build_spec(build_id) else { fail std.json.Bad { at: 0u64, expected: "known build_id or base for ${key}", found: .Missing } }
+        let .Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, num) else { fail std.json.Bad { at: 0u64, expected: "known stage for ${key}", found: .Missing } }
+        let st = match from {
+            .Some(i) => out[i].state.clone(),
+            .None => sebbuild.poe_opt_io.parse_build_state_json(c.field("state")?, spec.build_id, spec.class_name, stage.char_lv)?,
+        }
+        if c.opt_field("patch")? is .Some(p) { apply_patch(mut st, p, spec)? }
+        by_key.insert(key.clone(), out.len())
+        out.push(Case { key: key, reference: c.str_or("ref", "")?, root: c.str_or("root", "")?, build_id: build_id, stage: num, state: st })
+    }
+    out
+}
+
+// What a build can contain, from the loaders, so cases follow the data.
+fn catalog(world: sebbuild.poe_sim.WorldContext) -> Vec<str> {
+    let out = Vec.new<str>()
+    for s in world.gems.skills {
+        let w = std.json.Writer.new()
+        w.begin_object()
+        w.field_str("kind", "skill")
+        w.field_str("name", s.name)
+        w.field_str("metadata_id", s.metadata_id)
+        w.field_bool("attack", s.is_attack)
+        w.field_bool("spell", s.is_spell)
+        w.field_bool("spirit", s.is_spirit || s.is_herald || s.is_banner || s.base_spirit > 0.0)
+        w.field_bool("herald", s.is_herald)
+        w.field_bool("banner", s.is_banner)
+        w.field_bool("obtainable", sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, s.name))
+        w.field_bool("item_only", sebbuild.poe_gems.skill_is_item_exclusive(s.name))
+        w.field_bool("ascendancy_only", sebbuild.poe_gems.skill_is_ascendancy_exclusive(s.name))
+        w.key("supports")
+        w.begin_array()
+        for x in world.gems.supports { if x.obtainable_in_101 && sebbuild.poe_gems.is_support_compatible(world.gems, s.id, x.id) { w.str(x.name) } }
+        w.end_array()
+        w.end_object()
+        out.push(w.finish())
+    }
+    for b in world.items.bases {
+        let w = std.json.Writer.new()
+        w.begin_object()
+        w.field_str("kind", "base")
+        w.field_str("name", b.base_name)
+        w.field_str("class", b.item_class)
+        w.field_i64("level", b.req_lv.to_i64())
+        w.key("tables")
+        w.begin_array()
+        for t in world.items.mod_tables { if sebbuild.poe_items.validate_mod_table_for_base(t.name, b) { w.str(t.name) } }
+        w.end_array()
+        w.end_object()
+        out.push(w.finish())
+    }
+    for t in world.items.mod_tables {
+        for r in t.rows {
+            // `text` keeps the data's ranges when a roll cannot be resolved.
+            let rolled: Result<sebbuild.poe_types.ValidatedAffix, str> = try {
+                .Ok(sebbuild.poe_items.resolve_affix(world.items, t.name, r.mod_name, r.range_hi.view_of())?)
+            } catch {
+                sebbuild.poe_items.ItemError { msg } => .Err(msg.clone()),
+            }
+            let w = std.json.Writer.new()
+            w.begin_object()
+            w.field_str("kind", "affix")
+            w.field_str("table", t.name)
+            w.field_str("mod_name", r.mod_name)
+            w.field_i64("level", r.level.to_i64())
+            w.field_bool("prefix", r.is_prefix)
+            w.key("families")
+            w.begin_array()
+            for f in r.family_names { w.str(f) }
+            w.end_array()
+            match rolled {
+                .Ok(a) => {
+                    w.field_str("text", a.text)
+                    w.key("values")
+                    w.begin_array()
+                    for v in a.values { w.f64(v) }
+                    w.end_array()
+                    w.field_str("rolled_family", std.text.join(a.families, "+"))
+                },
+                .Err(m) => w.field_str("problem", m),
+            }
+            w.end_object()
+            out.push(w.finish())
+        }
+    }
+    out
+}
+
+fn with_root(root: str, cases: [Case], mine: [u64], normal: sebbuild.poe_sim.WorldContext) -> str needs { std.sys.Fs } {
+    try {
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        std.text.join([diff_line(cases[i].key, evaluate(normal, cases[i]), evaluate(world, cases[i])) for i in mine], "\n")
+    } catch {
+        std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } | sebbuild.poe_items.ItemError { .. } =>
+            std.text.join(["{\"key\":${std.json.encode(cases[i].key)},\"problem\":\"data folder does not load\"}" for i in mine], "\n"),
+    }
+}
+
+fn run(root: str, cases: str, out: str) needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
+    let world = sebbuild.poe_sim.load_world_context(root)?
+    if cases == "list" {
+        std.sys.write_text(out, std.text.join(catalog(world), "\n"))?
+        return
+    }
+    let all = read_cases(std.sys.Fs.read_text(cases)?)?
+    let plain = Vec.new<u64>()
+    let compared = Vec.new<u64>()
+    let roots = Map.new<str, u64>()
+    let groups = Vec.new<(str, Vec<u64>)>()
+    for i in 0u64..all.len() {
+        let c = all[i]
+        if !c.root.is_empty() {
+            match roots.lookup(c.root) {
+                .Some(g) => groups[g].1.push(i),
+                .None => { roots.insert(c.root.clone(), groups.len()); groups.push((c.root.clone(), [i])) },
+            }
+        } else if c.reference.is_empty() { plain.push(i) } else { compared.push(i) }
+    }
+    let base = std.tasks.par_map_dynamic<u64, Outcome>(plain.view_of(), 1u64, |i| evaluate(world, all[i]))
+    let at = Map.new<str, u64>()
+    for i in 0u64..plain.len() { at.insert(all[plain[i]].key.clone(), i) }
+    let lines = [full_line(all[plain[i]].key, base[i]) for i in 0u64..plain.len()]
+    let diffs = std.tasks.par_map_dynamic<u64, str>(compared.view_of(), 4u64, |i| {
+        match at.lookup(all[i].reference) {
+            .Some(r) => diff_line(all[i].key, base[r], evaluate(world, all[i])),
+            .None => "{\"key\":${std.json.encode(all[i].key)},\"problem\":\"unknown ref\"}",
+        }
+    })
+    for d in diffs { lines.push(d.clone()) }
+    let others = std.tasks.par_map_dynamic<(str, Vec<u64>), str>(groups.view_of(), 1u64, |g| with_root(g.0, all.view_of(), g.1.view_of(), world))
+    for d in others { lines.push(d.clone()) }
+    std.sys.write_text(out, std.text.join(lines, "\n"))?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let a = std.os.args()
+        let msg = ""
+        if a.len() != 3u64 { msg = "usage: poe_effect DATA_ROOT CASES_JSONL OUT_JSONL" } else {
+            try {
+                run(a[0u64], a[1u64], a[2u64])?
+            } catch {
+                std.sys.IoError { path, .. } => { msg = "I/O error: ${path}" },
+                sebbuild.poe_items.ItemError { msg: m } => { msg = m },
+                std.Malformed { .. } => { msg = "malformed input" },
+                std.json.Bad { expected, .. } => { msg = "invalid JSON, expected ${expected}" },
+            }
+        }
+        if msg.is_empty() { 0u8 } else { std.sys.Stdio.eprintln("poe_effect: ${msg}"); 1u8 }
+    }
+}
