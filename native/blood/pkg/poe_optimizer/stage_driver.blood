@@ -1348,7 +1348,11 @@ fn run_gear_and_unique_phase(
     // Prescreen legal uniques per slot using parallel batch evaluation.
     let pareto = Vec.new<sebbuild.poe_opt_repairs.SlotCandEntry>()
     let cheap = Vec.new<sebbuild.poe_opt_repairs.SlotCandEntry>()
-    let probe_slots: [sebbuild.poe_types.ItemSlot; 5] = [.Amulet, .Body, .Helmet, .Belt, .Ring1]
+    let probe_slots: [sebbuild.poe_types.ItemSlot; 19] = [
+        .Amulet, .Body, .Helmet, .Belt, .Ring1, .Ring2, .Gloves, .Boots,
+        .Weapon1, .Offhand1, .Weapon2, .Offhand2, .Weapon3, .Offhand3,
+        .LifeFlask1, .ManaFlask1, .Charm1, .Charm2, .Charm3,
+    ]
     let batch_states = Vec.new<sebbuild.poe_types.BuildState>()
     let batch_slots = Vec.new<sebbuild.poe_types.ItemSlot>()
     let batch_items = Vec.new<sebbuild.poe_types.LiteralItem>()
@@ -1356,71 +1360,35 @@ fn run_gear_and_unique_phase(
     let ci_on = is_ci_active(cur_st)
     let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
     for sl in probe_slots {
-        let entries = sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, sl, spec, stage)
-        let take = if cfg.is_fast && entries.len() > 2u64 { 2u64 } else { entries.len() }
-        for ei in 0u64..take {
-            let ue = entries[ei]
-            let params = sebbuild.poe_opt_gear_assembly.AssembleParams {
-                archetype: archetype.clone(),
-                weapon_base: "",
-                dual_wield: false,
-                offhand_weapon_base: "",
-                unique_overrides: [(sl, ue.name.clone())],
-                amulet_base: "",
-                ring1_base: "",
-                ring2_base: "",
-                belt_base: "",
-                need_mana_leech: !ci_on,
-                need_life_leech: false,
-                anoint_node: 0i32,
-                anoint_name: "",
-                rune_profile: "balanced",
-                max_attrs: .None,
-                weapon_style: "phys_crit",
-                ci_es_mode: ci_on,
-                es_hybrid_mode: archetype == "ev_es",
-                chaos_mana_leech_active: false,
-                blood_magic_active: state_has_blood_magic(cur_st),
-                uses_grenade_or_ammo: state_uses_grenade_or_ammo(world.gems, cur_st),
-            }
-            let cand_items = sebbuild.poe_opt_gear_assembly.assemble_stage_items(
-                world.catalog, world.items, world.uniques, world.economy, spec, stage, params,
-            )
-            let picked_opt: Option<sebbuild.poe_types.LiteralItem> = .None
-            for ci in cand_items.view_of() {
-                if ci.slot == sl {
-                    picked_opt = .Some(ci.clone())
-                    break
+        // A gear probe must not create a new weapon set or unlock a charm slot.
+        if (sl == .Weapon2 || sl == .Weapon3 || sl == .Charm2 || sl == .Charm3)
+            && !item_slot_present(cur_st.items.view_of(), sl) { continue }
+        if sl == .Offhand2 && !item_slot_present(cur_st.items.view_of(), .Weapon2) { continue }
+        if sl == .Offhand3 && !item_slot_present(cur_st.items.view_of(), .Weapon3) { continue }
+        let ele_to_chaos = false
+        for it in cur_st.items.view_of() {
+            if it.slot == sl { continue }
+            for gd in it.global_stats.view_of() {
+                if gd.id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 && gd.val > 0.0 {
+                    ele_to_chaos = true
                 }
             }
-            match picked_opt {
-                .Some(pit) => {
-                    let pit_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier)
-                    let over_slot_cap = match per_slot_cap_opt {
-                        .Some(psc) => pit_cost > psc + 1e-6,
-                        .None => false,
-                    }
-                    if over_slot_cap {
-                        continue
-                    }
-                    let cand_st = clone_build_state(cur_st)
-                    let replaced = for ii in 0u64..cand_st.items.len() {
-                        if cand_st.items[ii].slot == sl {
-                            cand_st.items[ii] = pit.clone()
-                            break true
-                        }
-                    } else {
-                        false
-                    }
-                    if !replaced {
-                        cand_st.items.push(pit.clone())
-                    }
-                    batch_states.push(cand_st)
-                    batch_slots.push(sl)
-                    batch_items.push(pit)
-                },
-                .None => (),
+        }
+        let entries = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+            world.catalog, world.items, world.uniques, spec, stage, sl, ci_on, ele_to_chaos,
+            if cfg.is_fast { 2i32 } else { world.uniques.entries.len().to_i32() },
+        )
+        for pit in entries.view_of() {
+            if per_slot_cap_opt is .Some(psc)
+                && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, pit, stage.tier) > psc + 1e-6 {
+                continue
             }
+            let .Some(cand_st) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+                world.catalog, cur_st, [pit.clone()], .None, [], .Some(world.uniques),
+            ) else { continue }
+            batch_states.push(cand_st)
+            batch_slots.push(sl)
+            batch_items.push(pit.clone())
         }
     }
 
@@ -1513,7 +1481,7 @@ fn run_gear_and_unique_phase(
                     let legal_wb = sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage)
                     let added_alt = 0i32
                     for wb in legal_wb.view_of() {
-                        if added_alt >= 2i32 { break }
+                        if cfg.is_fast && added_alt >= 2i32 { break }
                         let already = for cb in cand_bases.view_of() {
                             if cb == wb.base_name { break true }
                         } else {
@@ -11945,7 +11913,7 @@ priv fn polish_endgame_loadout(
     if sebbuild.poe_opt_repairs.get_item_clone(in_st.items.view_of(), .Weapon1) is .Some(w) {
         bases.push(w.base_name.clone())
         for b in sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage) {
-            if bases.len() >= 9u64 { break }
+            if cfg.is_fast && bases.len() >= 9u64 { break }
             if b.base_name != w.base_name { bases.push(b.base_name.clone()) }
         }
     }
