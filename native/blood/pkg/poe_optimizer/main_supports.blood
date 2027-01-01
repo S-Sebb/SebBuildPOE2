@@ -1,0 +1,70 @@
+// Fast mode picks its supports on the incoming gear and tree and skips the
+// certification sweeps. Once the stage has new gear and a new tree, a single
+// swap on a main skill can still be worth a quarter of its damage.
+namespace sebbuild.poe_optimizer
+
+priv const SUPPORT_SCANS: i32 = 3i32
+// Full replays per scan. Gains in the short windows often do not survive them.
+priv const SUPPORT_REPLAYS: u64 = 8u64
+
+// Swap or add one support on each main skill.
+priv fn main_support_trials(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+) -> Vec<(u64, Vec<u16>)> {
+    let out = Vec.new<(u64, Vec<u16>)>()
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !eq.enabled || (eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill) { continue }
+        let ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+        if ids.len() != eq.supports.len() { continue }
+        let slots = if ids.len().to_i32() < stage.max_links - 1i32 { ids.len() + 1u64 } else { ids.len() }
+        for sup in world.gems.supports.view_of() {
+            if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+                || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
+                || ids.contains(sup.id) || !is_support_allowed_for_skill_in_state(world.gems, st, eq, sup.id, sup.name) { continue }
+            for j in 0u64..slots {
+                let combo = ids.clone()
+                if j < combo.len() { combo[j] = sup.id } else { combo.push(sup.id) }
+                out.push((i, combo))
+            }
+        }
+    }
+    out
+}
+
+fn refit_main_supports(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    mut pool: FinalistPool, mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let evals = 0u64
+    let price = SupportPricing { costs: [], original: [], within_budget: false }
+    for _scan in 0i32..SUPPORT_SCANS {
+        let gear = sebbuild.poe_sim.prepare_gear(world, st)
+        let gains = Vec.new<(f64, u64)>()
+        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        let scores = Vec.new<sebbuild.poe_types.SimResult>()
+        for (i, combo) in main_support_trials(world, stage, st) {
+            let .Some(t) = support_trial_state(world, stage, st, i, st.skills[i].skill_id, combo.view_of(), price) else { continue }
+            let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, t, gear)
+            evals += 1u64
+            if !is_strictly_better_for_stage(t, r, st, score, stage, 1e-3) { continue }
+            gains.push((r.objective, trials.len()))
+            trials.push(t)
+            scores.push(r)
+        }
+        gains.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
+            if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
+        })
+        let moved = false
+        for n in 0u64..std.num.min(gains.len(), SUPPORT_REPLAYS) {
+            let k = gains[n].1
+            if !measured_challenge(world, spec, stage, mut pool, st, score, trials[k], scores[k]) { continue }
+            st = trials[k].clone()
+            score = scores[k].clone()
+            moved = true
+            break
+        }
+        if !moved { break }
+    }
+    evals
+}

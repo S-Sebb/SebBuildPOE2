@@ -14618,6 +14618,9 @@ priv fn optimize_stage_from_seed(
     total_evals += challenge_campaign_levels(world, spec, stage, mut pool, mut cur_st, mut cur_res)
     // Improve the gear and gems before certification, so the expensive
     // passive and support sweeps run on the improved build only once.
+    if cfg.is_fast && !stage.is_campaign() && !pool.keys.is_empty() {
+        total_evals += refit_main_supports(world, spec, stage, mut pool, mut cur_st, mut cur_res)
+    }
     if !cfg.is_fast {
         total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
     }
