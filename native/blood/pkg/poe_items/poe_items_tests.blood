@@ -1859,3 +1859,20 @@ test "Saffell's Frame prohibits blocking even with a shield base block chance" {
         assert op.stat_id != sebbuild.poe_types.STAT_EX_CANNOT_BLOCK_FLAG
     }
 }
+
+test "Soul cores convert only local equipment requirements" {
+    let db = provide { std.sys.SystemFs } { load_item_database(TEST_POE2DB_DIR)? }
+    for (core, s, d, i) in [("Atmohua", 44i32, 19i32, 0i32), ("Cholotl", 19i32, 44i32, 0i32), ("Zantipi", 19i32, 19i32, 25i32)] {
+        let gloves = sebbuild.poe_types.LiteralItem {
+            slot: .Gloves, rarity: .Unique, name: "Valako's Vice", base_name: "Plate Gauntlets",
+            ilvl: 75i32, socket_count: 1i32, augments: ["Soul Core of ${core} (armour)"],
+            unique_lines: ["+25 to Strength"],
+        }
+        let fin = finalize_item(db, mut gloves, 85i32, false)?
+        assert fin.req_str == s && fin.req_dex == d && fin.req_int == i
+        for stat in fin.global_stats {
+            assert stat.id != sebbuild.poe_types.STAT_DEX && stat.id != sebbuild.poe_types.STAT_INT
+            if stat.id == sebbuild.poe_types.STAT_STR { assert stat.val == 25.0 }
+        }
+    }
+}

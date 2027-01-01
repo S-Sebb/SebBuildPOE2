@@ -33,6 +33,9 @@ struct LocalAccum {
     spirit_flat: f64 = 0.0,
     no_phys_dmg: bool = false,
     no_attr_req: bool = false,
+    to_str: f64 = 0.0,
+    to_dex: f64 = 0.0,
+    to_int: f64 = 0.0,
     quality_bonus: f64 = 0.0,
     max_quality_bonus: f64 = 0.0,
     augment_socket_override: i32 = 0i32,
@@ -76,6 +79,9 @@ fn LocalAccum.apply(mut a: LocalAccum, stat_id: u16, v: f64) {
     else if stat_id == LOCAL_STAT_BLOCK_PCT { a.block_pct = a.block_pct + v }
     else if stat_id == LOCAL_STAT_SPIRIT_FLAT { a.spirit_flat = a.spirit_flat + v }
     else if stat_id == LOCAL_STAT_NO_PHYS_DMG { if v > 0.0 { a.no_phys_dmg = true } }
+    else if stat_id == LOCAL_REQ_TO_STR { a.to_str = a.to_str + v }
+    else if stat_id == LOCAL_REQ_TO_DEX { a.to_dex = a.to_dex + v }
+    else if stat_id == LOCAL_REQ_TO_INT { a.to_int = a.to_int + v }
     else if stat_id == LOCAL_STAT_NO_ATTR_REQ { if v > 0.0 { a.no_attr_req = true } }
     else if stat_id == LOCAL_STAT_QUALITY_BONUS { a.quality_bonus = a.quality_bonus + v }
     else if stat_id == LOCAL_STAT_MAX_QUALITY_BONUS { a.max_quality_bonus = a.max_quality_bonus + v }
@@ -766,44 +772,6 @@ pub fn finalize_item(
         }
     }
 
-    // Attribute requirements
-    if loc.no_attr_req || (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob[sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ.to_u64()] > 0.0 {
-        item.req_str = 0i32
-        item.req_dex = 0i32
-        item.req_int = 0i32
-    } else {
-        let req_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] / 100.0)
-        if glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()] != 0.0 {
-            let s_val = item.req_str + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()]).to_i32()
-            item.req_str = if s_val > 0i32 { s_val } else { 0i32 }
-        }
-        if glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()] != 0.0 {
-            let d_val = item.req_dex + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()]).to_i32()
-            item.req_dex = if d_val > 0i32 { d_val } else { 0i32 }
-        }
-        if glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()] != 0.0 {
-            let i_val = item.req_int + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()]).to_i32()
-            item.req_int = if i_val > 0i32 { i_val } else { 0i32 }
-        }
-        if glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] != 0.0 {
-            item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * req_mult + 1e-9).to_i32()
-            item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * req_mult + 1e-9).to_i32()
-            item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * req_mult + 1e-9).to_i32()
-        }
-        if glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] != 0.0 {
-            let str_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] / 100.0)
-            item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * str_mult + 1e-9).to_i32()
-        }
-        if glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] != 0.0 {
-            let dex_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] / 100.0)
-            item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * dex_mult + 1e-9).to_i32()
-        }
-        if glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] != 0.0 {
-            let int_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] / 100.0)
-            item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * int_mult + 1e-9).to_i32()
-        }
-    }
-
     // Enforce hard / ordinary / Bejewelled augment socket caps
     let max_sock_override = if loc.augment_socket_override > item.socket_count {
         loc.augment_socket_override
@@ -910,6 +878,55 @@ pub fn finalize_item(
             }
         }
     }
+    // Attribute requirements
+    if loc.no_attr_req || (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob[sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ.to_u64()] > 0.0 {
+        item.req_str = 0i32
+        item.req_dex = 0i32
+        item.req_int = 0i32
+    } else {
+        // PoB 0.26 Classes/Item.lua:3077-3086. Convert from the original
+        // three requirements simultaneously, then apply increases and floor.
+        if loc.to_str + loc.to_dex + loc.to_int > 0.0 {
+            let total = (base.req_str + base.req_dex + base.req_int).to_f64()
+            let keep = 100.0 - loc.to_str - loc.to_dex - loc.to_int
+            let inc = glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()]
+            item.req_str = converted_req(base.req_str, total, keep, loc.to_str, glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()], inc + glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()])
+            item.req_dex = converted_req(base.req_dex, total, keep, loc.to_dex, glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()], inc + glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()])
+            item.req_int = converted_req(base.req_int, total, keep, loc.to_int, glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()], inc + glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()])
+        } else {
+            let req_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] / 100.0)
+            if glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()] != 0.0 {
+                let s_val = item.req_str + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()]).to_i32()
+                item.req_str = if s_val > 0i32 { s_val } else { 0i32 }
+            }
+            if glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()] != 0.0 {
+                let d_val = item.req_dex + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()]).to_i32()
+                item.req_dex = if d_val > 0i32 { d_val } else { 0i32 }
+            }
+            if glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()] != 0.0 {
+                let i_val = item.req_int + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()]).to_i32()
+                item.req_int = if i_val > 0i32 { i_val } else { 0i32 }
+            }
+            if glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] != 0.0 {
+                item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * req_mult + 1e-9).to_i32()
+                item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * req_mult + 1e-9).to_i32()
+                item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * req_mult + 1e-9).to_i32()
+            }
+            if glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] != 0.0 {
+                let str_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] / 100.0)
+                item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * str_mult + 1e-9).to_i32()
+            }
+            if glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] != 0.0 {
+                let dex_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] / 100.0)
+                item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * dex_mult + 1e-9).to_i32()
+            }
+            if glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] != 0.0 {
+                let int_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] / 100.0)
+                item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * int_mult + 1e-9).to_i32()
+            }
+        }
+    }
+
     item.augment_ids = resolved_ids
     item.bonded_applied = any_bonded_applied
     let n_aug_final = item.augments.len().to_i32()
@@ -1390,4 +1407,10 @@ pub fn aggregate_loadout(
         flags: total_flags,
         stats: sb,
     }
+}
+
+
+fn converted_req(base: i32, total: f64, keep: f64, target: f64, flat: f64, inc: f64) -> i32 {
+    let shifted = (base.to_f64() * keep + total * target) / 100.0 + flat
+    sebbuild.poe_types.floor_f64(clamp_non_neg(shifted) * clamp_non_neg(1.0 + inc / 100.0) + 1e-9).to_i32()
 }

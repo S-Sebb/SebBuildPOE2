@@ -132,6 +132,9 @@ pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = 38u16
 pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = 39u16
 pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = 40u16
 pub const LOCAL_STAT_NO_ATTR_REQ: u16 = 41u16
+pub const LOCAL_REQ_TO_STR: u16 = 42u16
+pub const LOCAL_REQ_TO_DEX: u16 = 43u16
+pub const LOCAL_REQ_TO_INT: u16 = 44u16
 
 // Item-internal flag / non-StatBlock meta IDs (stored in ItemMetaFlags during finalize)
 pub const FLAG_BLOOD_MAGIC: u64 = 1u64 << 0u64

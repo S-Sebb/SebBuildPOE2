@@ -1379,6 +1379,14 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
+    // augments_1.0.json:1268-1349. Soul cores shift local requirements.
+    if s.starts_with("convert ") && s.contains("% of requirements to ") {
+        if s.ends_with("to strength") { ops.push(ModOp.local(LOCAL_REQ_TO_STR, v0)) }
+        if s.ends_with("to dexterity") { ops.push(ModOp.local(LOCAL_REQ_TO_DEX, v0)) }
+        if s.ends_with("to intelligence") { ops.push(ModOp.local(LOCAL_REQ_TO_INT, v0)) }
+        return ops
+    }
+
     // 9. Attributes. Greymake scales with character level, not item level
     // (uniques_1.0.json:5564-5583). Keep the signed coefficient until equip.
     if s.ends_with(" to all attributes per level") {
