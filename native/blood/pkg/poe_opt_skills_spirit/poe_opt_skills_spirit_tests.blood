@@ -3983,6 +3983,10 @@ test "Ailment support effects reach the eligible attack pool without creating a 
     let fast = shortlist_supports(db, host, all_ids.view_of(), [], stage, true, false, false, 12i32, 4i32, false, SkillOptContext {})
     assert contains_u16(fast.view_of(), ids[3u64])
     assert contains_u16(fast.view_of(), ids[4u64])
+    let touch = sebbuild.poe_gems.get_support_by_name(db, "Withering Touch") ?? 65535u16
+    assert contains_u16(fast.view_of(), touch)
+    assert db.support_mech[touch.to_u64()].wither_per_threshold == 1.75
+    assert db.supports[touch.to_u64()].more_damage == 1.0
     for id in ids { assert contains_u16(pool.view_of(), id) }
     assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", false, false, false, false)
     assert is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", true, false, false, false)

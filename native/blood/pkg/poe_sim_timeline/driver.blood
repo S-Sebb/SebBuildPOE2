@@ -1922,6 +1922,18 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Electrocution (PoE2 1.0: 5.0s duration, at most 1 proc per hit, no buildup while active)
         let eff_ail_hits_total: f64 = n_ail_hits.to_f64() + n_sa_dash_hits.to_f64() * cfg.sa_rat
+        // Withering Touch (supports_1.0.1.json:44234-44264, Keywords.txt:1132-33,5721-23).
+        // Post-mitigation Chaos already includes hit chance. Surpassing chance
+        // grants whole stacks immediately and carries only the fractional roll.
+        if !no_damage && hit.wither_per_threshold > 0.0 && sh_pch > 0.0 && eff_session_cfg.ail_cfg.ailment_threshold > 0.0 {
+            let expected = hit.wither_per_threshold * sh_pch * eff_ail_hits_total * frac / eff_session_cfg.ail_cfg.ailment_threshold
+            let total = st.wither_hit_acc + expected
+            let whole = std.f64.floor(total)
+            st.wither_hit_acc = total - whole
+            for _ in 0i32..std.f64.min(10.0, whole).to_i32() {
+                push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
+            }
+        }
         let elec_proc: bool = false
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
             st.electrocute_acc = st.electrocute_acc + ail_l * eff_ail_hits_total * am_immob_m

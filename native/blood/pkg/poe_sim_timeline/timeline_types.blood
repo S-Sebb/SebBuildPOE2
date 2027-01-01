@@ -1148,6 +1148,7 @@ pub struct HitEvalOutput {
     pub new_impales: i32,
     pub impale_mag: f64,
     pub wither_on_hit_chance: f64,
+    pub wither_per_threshold: f64 = 0.0,
     pub blighted_wither_chance: f64,
     pub moh_flat_per_hit: f64,
     pub loh_flat_per_hit: f64,

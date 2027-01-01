@@ -92,6 +92,7 @@ pub struct SupportMechParams {
     pub shock_duration_inc: f64 = 0.0,
     pub poison_duration_mult: f64 = 1.0,
     pub extra_poison_stacks: i32 = 0i32,
+    pub wither_per_threshold: f64 = 0.0,
     pub more_shock_chance_mult: f64 = 1.0,
     pub inc_shock_mag_pct: f64 = 0.0,
     pub more_flammability_mag_mult: f64 = 1.0,
@@ -1115,6 +1116,10 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             has_sim_typed = true
         } else if key == "shock_duration_+%" {
             mech.shock_duration_inc = val / 100.0
+            has_sim_typed = true
+        } else if key == "withered_on_hit_chance_%_for_every_100%_target_ailment_threshold_dealt_as_chaos_damage" {
+            // supports_1.0.1.json:44192-44264. 1.0.0 removed the less-damage penalty.
+            mech.wither_per_threshold = val / 100.0
             has_sim_typed = true
         } else if key == "number_of_additional_poison_stacks" {
             mech.extra_poison_stacks = val.to_i32()

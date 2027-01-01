@@ -494,11 +494,11 @@ pub fn shortlist_supports(
         }
     }
 
-    // The host-state filter already checked for a bleed or poison source.
-    // Direct damage ranking cannot value a conditional Rage gain or stack cap.
+    // The host-state filter already checked bleed and poison prerequisites.
+    // Direct damage ranking misses conditional Rage, poison caps and Withered.
     for rid in reg_modeled.view_of() {
         let mp = db.support_mech[rid.to_u64()]
-        if mp.rage_on_bleeding_hit > 0.0 || mp.extra_poison_stacks > 0i32 {
+        if mp.rage_on_bleeding_hit > 0.0 || mp.extra_poison_stacks > 0i32 || mp.wither_per_threshold > 0.0 {
             let _ = push_unique_u16(mut out, rid)
         }
     }
