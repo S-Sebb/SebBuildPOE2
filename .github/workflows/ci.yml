@@ -57,6 +57,7 @@ jobs:
           "$RUNNER_TEMP/sebbuild-cli" --version
           "$RUNNER_TEMP/sebbuild-cli" version --json
 
+          # Saved MAA S2 predates the amulet ilvl correction. S9 and S10 still use Worldcutter.
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
@@ -69,12 +70,14 @@ jobs:
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
-            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1"]
+            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) | "\($bid):S\(.stage_num)"] | sort) == ["maa_sword:S1", "maa_sword:S10", "maa_sword:S2", "maa_sword:S9"]
             and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 1) | (.legality_errors | sort)] == [[
               "Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)",
               "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"
             ]])
-            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 10) | .legality_errors] == [[]])
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num == 2) | .legality_errors] == [["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]])
+            and ([.builds[] | select(.build_id == "maa_sword") | .stages[] | select(.stage_num >= 9) |
+              .legality_errors == ["Primary boss skill Worldcutter is not allowed in stage \(.stage_num)"] and .objective == 0] == [true, true])
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with positive finite Boss/Clear DPS and WS1/WS2 EHP (exact frozen legality set)"
 
@@ -112,13 +115,15 @@ jobs:
           test "$MAA_RC" -eq 1
           echo "$MAA_AUDIT_JSON" | jq -e '
             (.stages_audited == 10)
-            and (.severity_counts.CRITICAL == 0)
+            and (.severity_counts.CRITICAL == 2)
+            and ([.findings[] | select(.severity == "CRITICAL") | [.pillar, .stage, .code]] | sort) ==
+                [[1, "Chase", "DISALLOWED_BOSS_SKILL"], [1, "Late", "DISALLOWED_BOSS_SKILL"]]
             and (.pillar_counts["2"] == 0)
             and (.pillar_counts["4"] == 0)
             and (.severity_counts.HIGH == 2)
             and ([(.findings // [])[] | select(.severity == "HIGH") | "\(.stage):\(.code)"] == ["Late:LOW_CHAOS_RES", "Late:LOW_CHAOS_RES"])
           ' > /dev/null
-          echo "OK: committed builds audit-only passed exact frozen-fixture assertions (0 CRIT, 0 P4)"
+          echo "OK: committed builds audit-only passed exact frozen-fixture assertions (only historical MAA boss violations critical, 0 P4)"
 
           # Isolated offline export smoke test outside builds/
           TMP_EXPORT_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/sebbuild-export-smoke.XXXXXX")"
@@ -180,7 +185,9 @@ jobs:
             else
               echo "$OFF_JSON" | jq -e '
                 (.stages_audited == 10)
-                and (.severity_counts.CRITICAL == 0)
+                and (.severity_counts.CRITICAL == 2)
+                and ([.findings[] | select(.severity == "CRITICAL") | [.pillar, .stage, .code]] | sort) ==
+                    [[1, "Chase", "DISALLOWED_BOSS_SKILL"], [1, "Late", "DISALLOWED_BOSS_SKILL"]]
                 and (.pillar_counts["2"] == 0)
                 and (.pillar_counts["4"] == 0)
                 and (.severity_counts.HIGH == 2)

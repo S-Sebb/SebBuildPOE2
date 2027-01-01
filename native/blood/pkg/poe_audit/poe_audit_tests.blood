@@ -18,6 +18,22 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
     c
 }
 
+// These saved Worldcutter builds predate the Eviscerate boss requirement.
+// Audit them against live policy and reject every unrelated critical finding.
+fn assert_historical_maa_boss_findings(report: sebbuild.poe_types.UnifiedAuditReport) {
+    assert !report.passed && report.critical_count == 2i32
+    let late = false
+    let chase = false
+    for f in report.findings.view_of() {
+        if f.severity != .Critical { continue }
+        assert f.pillar == 1i32 && f.code == "DISALLOWED_BOSS_SKILL"
+        assert f.message.contains("Worldcutter")
+        if f.stage == "Late" { late = true }
+        if f.stage == "Chase" { chase = true }
+    }
+    assert late && chase
+}
+
 fn load_results_from_dir(export_dir: str, stem: str) -> sebbuild.poe_opt_io.LoadedResults needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let p = std.path.join(export_dir, stem)
     sebbuild.poe_opt_io.load_results_file_raw(p)?
@@ -1368,7 +1384,7 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
         assert st_ac2.asc_choices[0u64].0 == 12345i32
         assert st_ac2.asc_choices[0u64].1 == 67890i32
 
-        // 8. Positive UNUSED_GEM_LINK check: removing a real improving support from legal MA_S9 Worldcutter triggers UNUSED_GEM_LINK
+        // 8. Positive UNUSED_GEM_LINK check: removing a real improving support from historical MA_S9 Worldcutter triggers UNUSED_GEM_LINK
         let st_unlinked = ma_loaded.results.stages[8u64].state.clone()
         let removed_sup = false
         for si in 0u64..st_unlinked.skills.len() {
@@ -3446,7 +3462,7 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
         assert f_ma_p4.is_empty()
 
         // Verify full end-to-end audit reports on both committed builds preserve exact CI
-        // invariants (0 CRIT, 0 P4, Chayula HIGH == 1, MAA HIGH == 2) while surfacing
+        // invariants (only historical MAA boss violations critical, 0 P4) while surfacing
         // EMPTY_UNIQUE_RUNE_SOCKET at .Medium severity.
         let ch_full_rep = audit_unified_results_dir_with_resources(res, ch_spec, ch_loaded.results, ch_dir)
         assert ch_full_rep.critical_count == 0i32
@@ -3454,7 +3470,7 @@ test "W21B-03 WS1/WS2 XML split, asc/disc parity, mastery/attr overrides, and so
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_full_rep).contains("\"4\":0")
         assert has_finding_code_sev(ch_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
         let ma_full_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
-        assert ma_full_rep.critical_count == 0i32
+        assert_historical_maa_boss_findings(ma_full_rep)
         assert ma_full_rep.high_count == 2i32
         assert format_audit_summary_json("maa_sword", 10i32, ma_full_rep).contains("\"4\":0")
         assert has_finding_code_sev(ma_full_rep.findings.view_of(), "EMPTY_UNIQUE_RUNE_SOCKET", .Medium)
@@ -3612,7 +3628,7 @@ test "W22B-03 VariantOverride XML parsing and strict selected-only isMultipleCho
         assert ch_rep.critical_count == 0i32
         assert ch_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
-        assert ma_rep.critical_count == 0i32
+        assert_historical_maa_boss_findings(ma_rep)
         assert ma_rep.high_count == 2i32
         assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
 
@@ -3715,7 +3731,7 @@ test "W23B-03 reject unselected isFree Weapon Mastery and synthesize isMultipleC
         assert ch_rep.critical_count == 0i32
         assert ch_rep.high_count == 0i32
         assert format_audit_summary_json("chayula_dagger", 10i32, ch_rep).contains("\"4\":0")
-        assert ma_rep.critical_count == 0i32
+        assert_historical_maa_boss_findings(ma_rep)
         assert ma_rep.high_count == 2i32
         assert format_audit_summary_json("maa_sword", 10i32, ma_rep).contains("\"4\":0")
 
@@ -3917,7 +3933,7 @@ test "w24b03 r20 legacy wm parity, ws3 notes, build ws split, item mods, class i
         assert ch_sum.contains("\"4\":0")
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
-        assert ma_rep.critical_count == 0i32
+        assert_historical_maa_boss_findings(ma_rep)
         assert ma_rep.high_count == 2i32
         assert ma_sum.contains("\"2\":0")
         assert ma_sum.contains("\"4\":0")
@@ -4181,7 +4197,7 @@ test "w25b03 r21 dagger stab coalescing, bidirectional item mods, full cert meta
         assert ch_sum.contains("\"4\":0")
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         let ma_sum = format_audit_summary_json("maa_sword", 10i32, ma_rep)
-        assert ma_rep.critical_count == 0i32
+        assert_historical_maa_boss_findings(ma_rep)
         assert ma_rep.high_count == 2i32
         assert ma_sum.contains("\"2\":0")
         assert ma_sum.contains("\"4\":0")
@@ -4457,7 +4473,7 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
 
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
         assert ma_loaded.results.stages.len() == 10u64
-        assert ma_rep.critical_count == 0i32
+        assert_historical_maa_boss_findings(ma_rep)
         assert ma_rep.high_count == 2i32
         assert count_finding_code(ma_rep.findings.view_of(), "LOW_CHAOS_RES") == 2i32
         let ma_p2 = 0i32
