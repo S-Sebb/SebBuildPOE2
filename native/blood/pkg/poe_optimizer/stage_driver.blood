@@ -12818,6 +12818,58 @@ priv fn challenge_default_attack(
     evals
 }
 
+// A change of weapon family can strand a whole branch behind useful
+// notables. Compare a defensive refit of the weapon and the prior warcry
+// together. Keep the original role and set, and require a full replay.
+priv fn challenge_retained_passives(
+    world: sebbuild.poe_sim.WorldContext, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
+) -> u64 {
+    if stage.is_campaign() { return 0u64 }
+    let .Some(prev) = pool.prev.clone() else { return 0u64 }
+    let flags = build_dead_arch_flags_for_state(world, spec, st)
+    let dead = clear_timeless_radius_from_dead_mask(world, bundle, st,
+        sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, flags))
+    let count = count_locked_dead_passives(bundle, dead, st, prev.state)
+    if count == 0u64 { return 0u64 }
+    let roots: Vec<sebbuild.poe_types.BuildState> = [st.clone()]
+    let evals = 0u64
+    // This hypothetical mask only selects the search branch. Actual
+    // candidates must equip the weapon and pay for its defensive refit.
+    let two = flags
+    two.has_two_handed = true
+    let mask = clear_timeless_radius_from_dead_mask(world, bundle, st,
+        sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, two))
+    if count_locked_dead_passives(bundle, mask, st, prev.state) < count {
+        let menu = gear_weapon_menu(world, spec, stage, st, .Weapon1)
+        evals += fit_weapon_transition(world, spec, stage, st, pool.prev, menu.view_of(), mut roots)
+    }
+    for i in 0u64..roots.len() {
+        let root = roots[i]
+        if i > 0u64 {
+            let _ = charge_layout_trial(world, spec, stage, root, mut pool)
+            evals += 1u64
+        }
+        if flags.has_warcry { continue }
+        for eq in prev.state.skills.view_of() {
+            if !eq.enabled || eq.granted_by_item || eq.granted_by_asc || eq.role != "warcry" { continue }
+            let duplicate = for active in root.skills.view_of() {
+                if active.name == eq.name { break true }
+            } else { false }
+            if duplicate { continue }
+            let trial = root.clone()
+            trial.skills.push(eq.clone())
+            let after = clear_timeless_radius_from_dead_mask(world, bundle, trial,
+                sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw, build_dead_arch_flags_for_state(world, spec, trial)))
+            if count_locked_dead_passives(bundle, after, trial, prev.state) >= count { continue }
+            let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
+            evals += 1u64
+        }
+    }
+    evals
+}
+
 // Restoring travel choices alone cannot recover a removed shared branch.
 // Exchange new allocations for prior nodes, accepting only connected trees
 // and strictly reducing the measured respec count at every step.
@@ -14274,6 +14326,20 @@ priv fn optimize_stage_from_seed(
         benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
             opts.threads, mut cur_st, mut cur_res, mut pool)
         total_evals += mapping.len()
+    }
+    if !cfg.is_fast && !stage.is_campaign() {
+        let before = pool.keys.len()
+        total_evals += challenge_retained_passives(world, bundle, kw_table, spec, stage, cur_st, mut pool)
+        if pool.keys.len() > before {
+            total_evals += fit_pack_utilities(world, spec, stage, mut pool)
+            let (idx, rank) = measured_rank(world, spec, stage, pool)
+            if idx < pool.keys.len() {
+                cur_st = pool.states[idx].clone()
+                cur_res = eval_state(world, spec, stage, cur_st)
+                total_evals += 1u64
+                pool.qualified = rank >= 2i32
+            }
+        }
     }
     // The best measured gear may differ from the original utility host.
     // Cross its opener with the spender before starting short-window polish.
