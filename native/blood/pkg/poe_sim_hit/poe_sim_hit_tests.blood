@@ -3949,3 +3949,17 @@ test "Medved forfeits both bonuses and its optional payment at insufficient curr
     assert !paid.medved_blocked && paid.life_cost == 50.0 && paid.medved_cost == 40.0
     assert approx_eq(blocked.attack_time_s, paid.attack_time_s * 1.10, 1e-9)
 }
+
+test "Sevira live Nova uses current life after mandatory cost, separately from primary damage" {
+    let ws = make_test_ws([100.0,0.0,0.0,0.0,0.0], [100.0,0.0,0.0,0.0,0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let opts = TemplateBuildOptions.default()
+    opts.has_seviras_devotion = true
+    opts.sevira_nova_ad_pct = 100.0
+    opts.converts_to_life = true
+    let tpl = build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 20.0), make_eq("Nova"), [], EnemyDefenseProfile.zero(), opts)
+    let state = HitDynState.default()
+    state.life_before_use = 1020.0
+    let h = evaluate_template_hit(tpl, state)
+    assert h.nova_life == 250.0 && h.nova_cd_s == 4.0 && h.nova_damage == 250.0
+    assert h.life_cost == 20.0 && h.total_post_mit == 100.0
+}

@@ -1093,6 +1093,9 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
 // Per-step hit evaluation output (returned by `hit_fn` callback)
 // ---------------------------------------------------------------------------
 pub struct HitEvalOutput {
+    pub nova_damage: f64 = 0.0,
+    pub nova_life: f64 = 0.0,
+    pub nova_cd_s: f64 = 0.0,
     pub medved_blocked: bool = false,
     pub medved_cost: f64 = 0.0,
     pub flags: u32,
@@ -1462,6 +1465,8 @@ pub struct TimelineConfig {
 }
 
 pub struct TimelineState {
+    pub next_nova_t: f64 = 0.0,
+    pub nova_hit_acc: f64 = 0.0,
     pub life_before_use: f64 = -1.0,
     pub pack_travel_s: f64 = 0.0,
     pub engage_uses: i32 = 0i32,

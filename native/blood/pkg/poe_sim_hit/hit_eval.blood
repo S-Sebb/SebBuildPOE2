@@ -332,7 +332,12 @@ priv fn evaluate_hit_with_medved_stacks(
         life_cost = life_cost + tpl.max_life * 0.01 * med_stacks
     }
     let sevira_cd_scale: f64 = 0.0
-    if tpl.has_seviras_devotion && tpl.is_attack {
+    // Seviras_Devotion.txt:70-107,272-278. The static preview has no
+    // session. A live use instead emits one independent hit on cooldown.
+    let live_nova = tpl.has_seviras_devotion && tpl.is_attack && dyn_state.life_before_use >= 0.0
+    let nova_life = if live_nova { 0.25 * std.f64.max(0.0, dyn_state.life_before_use - life_cost) } else { 0.0 }
+    let nova_damage: f64 = 0.0
+    if tpl.has_seviras_devotion && tpl.is_attack && !live_nova {
         let aps_sd: f64 = 1.0 / std.f64.max(0.05, atk_time)
         sevira_cd_scale = 1.0 / std.f64.max(1.0, 4.0 * aps_sd)
         life_cost = life_cost + 0.25 * tpl.max_life * sevira_cd_scale
@@ -817,7 +822,10 @@ priv fn evaluate_hit_with_medved_stacks(
         }
     }
 
-    if tpl.sevira_blood_nova_phys_avg > 0.0 && sevira_cd_scale > 0.0 {
+    if tpl.sevira_blood_nova_phys_avg > 0.0 && (live_nova || sevira_cd_scale > 0.0) {
+        let nova_base = if live_nova {
+            tpl.sevira_blood_nova_phys_avg * nova_life / std.f64.max(0.25, 0.25 * tpl.max_life)
+        } else { tpl.sevira_blood_nova_phys_avg }
         let sd_cc: f64 = tpl.sevira_blood_nova_crit_chance
         if !(tpl.resolute_technique || tpl.sup_cannot_crit) && tpl.sevira_blood_nova_crit_dmg_bonus > 0.0 && dyn_state.crit_weakness_stacks > 0.0 {
             sd_cc = std.f64.min(1.0, sd_cc + std.f64.min(10.0, dyn_state.crit_weakness_stacks) * 0.01 * std.f64.max(0.0, dyn_state.crit_weakness_mag_mult))
@@ -825,12 +833,14 @@ priv fn evaluate_hit_with_medved_stacks(
         let sd_cm: f64 = 1.0 + sd_cc * tpl.sevira_blood_nova_crit_dmg_bonus
         if tpl.avatar_of_fire {
             if !tpl.no_ele_dmg {
-                post[DT_FIRE] = post[DT_FIRE] + 0.75 * tpl.sevira_blood_nova_phys_avg * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, sd_cc, sd_cm, dyn_state.enemy_frozen) * enemy_taken_mult * sevira_cd_scale
+                nova_damage = 0.75 * nova_base * aof_proc_fire_mult(tpl, fire_res_eff, invert_ele, sd_cc, sd_cm, dyn_state.enemy_frozen) * enemy_taken_mult
+                post[DT_FIRE] = post[DT_FIRE] + nova_damage * sevira_cd_scale
             }
         } else {
-            let sd_crit: f64 = tpl.sevira_blood_nova_phys_avg * sd_cm
+            let sd_crit: f64 = nova_base * sd_cm
             let sd_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_mon_armour, sd_crit, dyn_state.enemy_armour_broken) + (tpl.enemy_pdr_delta_pct / 100.0)
-            post[DT_PHYS] = post[DT_PHYS] + sd_crit * (1.0 - sd_dr) * phys_taken_mult * sevira_cd_scale
+            if !tpl.no_phys_dmg { nova_damage = sd_crit * (1.0 - sd_dr) * phys_taken_mult }
+            post[DT_PHYS] = post[DT_PHYS] + nova_damage * sevira_cd_scale
         }
     }
 
@@ -853,6 +863,9 @@ priv fn evaluate_hit_with_medved_stacks(
     }
 
     sebbuild.poe_types.HitBreakdown {
+        nova_damage: if live_nova { nova_damage } else { 0.0 },
+        nova_life: nova_life,
+        nova_cd_s: if live_nova { 4.0 / std.f64.max(0.25, 1.0 + tpl.cdr_inc_pct / 100.0) } else { 0.0 },
         medved_cost: tpl.max_life * 0.01 * med_stacks,
         pre_mit: pre,
         post_mit: post,
@@ -1097,7 +1110,7 @@ pub fn evaluate_step_hit(
     let base_phys_t_inc: f64 = pt_ab + pt_uruk + open_wound_phys_taken_inc(tpl, step_mods.base_enemy_bleeding)
     let has_gale: bool = tpl.has_lundaras_gale && tpl.is_storm && tpl.lundara_avg_phys > 0.0
     let has_bs: bool = tpl.bone_spire_phys_avg > 0.0
-    let has_sd: bool = tpl.sevira_blood_nova_phys_avg > 0.0 && tpl.has_seviras_devotion && tpl.is_attack
+    let has_sd: bool = base_hit.nova_cd_s == 0.0 && tpl.sevira_blood_nova_phys_avg > 0.0 && tpl.has_seviras_devotion && tpl.is_attack
     let h_pp: f64 = 0.0
 
     let ext_imp: f64 = if tpl.avatar_of_fire || tpl.no_phys_dmg { 0.0 } else { std.f64.max(0.0, step_mods.extracted_impale_phys) }
@@ -1230,6 +1243,9 @@ pub fn evaluate_step_hit(
         hit_chance: base_hit.hit_chance,
         attack_time_s: base_hit.attack_time_s,
         mana_cost: base_hit.mana_cost,
+        nova_damage: base_hit.nova_damage,
+        nova_life: base_hit.nova_life,
+        nova_cd_s: base_hit.nova_cd_s,
         medved_blocked: base_hit.medved_blocked,
         medved_cost: base_hit.medved_cost,
         life_cost: base_hit.life_cost,

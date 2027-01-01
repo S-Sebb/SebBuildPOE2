@@ -7469,3 +7469,21 @@ test "Pack replay requires actual kills and preserves template HP and rarity" {
     let empty = simulate_timeline(ev, hit_eviscerate)
     assert empty.packs_killed == 0i32 && empty.eviscerate_uses == 0i32
 }
+
+priv fn sevira_attack(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let hit = hit_clear_overkill(st, t, false)
+    hit.nova_life = 0.25 * st.life_before_use
+    hit.nova_damage = hit.nova_life
+    hit.nova_cd_s = 4.0
+    hit.hit_chance = if t < 0.5 { 0.0 } else { 1.0 }
+    hit
+}
+
+test "Sevira waits for hit and cooldown then consumes a quarter of remaining Life" {
+    let cfg = make_base_cfg(.Boss, 5.0)
+    cfg.session_cfg = make_base_session_cfg(5.0, 1000.0, 0.0, 2000.0, 0.0)
+    let rep = simulate_timeline(cfg, sevira_attack)
+    // 0.0 misses. 0.5 and 4.5 seconds trigger against the same target.
+    assert rep.life_report.total_spent == 875.0
+    assert rep.life_report.end_pool == 1125.0
+}

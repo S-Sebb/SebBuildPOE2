@@ -1262,6 +1262,20 @@ pub fn simulate_timeline_with_ctx<C>(
         let weakness_mult: f64 = if st.util.weakness_rem > 0.0 { 1.20 } else { 1.0 }
 
         // Clear/Expedition coverage (W19 FIX: `poisoned_extra_chains_eff` uses `hit.eff_gem_lv`!)
+        // Seviras_Devotion.txt:70-107. Commit once on a landed attack,
+        // after the use passed all resource gates, outside primary multipliers.
+        let nova_life: f64 = 0.0
+        let nova_damage: f64 = 0.0
+        if hit.nova_cd_s > 0.0 && hit.nova_life > 0.0 && t >= st.next_nova_t && !no_damage && is_attack {
+            let p = 1.0 - std.f64.pow(1.0 - std.f64.clamp(hit.hit_chance, 0.0, 1.0), eff_n_hits.to_f64())
+            st.nova_hit_acc = st.nova_hit_acc + p * frac
+            if st.nova_hit_acc >= 1.0 - 1e-9 {
+                st.nova_hit_acc = st.nova_hit_acc - 1.0
+                st.next_nova_t = t + hit.nova_cd_s
+                nova_life = hit.nova_life
+                nova_damage = hit.nova_damage
+            }
+        }
         let cycle_dmg: f64 = if !is_boss {
             let proj_cov_m: f64 = 1.0
             if is_proj {
@@ -1349,7 +1363,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_herald: f64 = st.total_herald_dmg
         let wk_prev_bleed: f64 = st.total_bleed_dmg
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
-        st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
+        st.total_direct_dmg = st.total_direct_dmg + cycle_dmg + nova_damage
         // Shadow_Assault.txt:16,357-361 and Blade_of_Night.txt:85-94,493-498.
         if is_ambush && cycle_dmg > 0.0 && (cfg.sa_enabled || hit.grasp_exp_mult > 0.0) {
             st.activated_mask = st.activated_mask | ACT_AMBUSH_DASH
@@ -1663,7 +1677,7 @@ pub fn simulate_timeline_with_ctx<C>(
             rage: berserk_rage_for_sustain,
             base_kill_degen_s: cfg.base_kill_degen_s,
             mana_spend: pending_mana_cost,
-            life_spend: life_spent,
+            life_spend: life_spent + nova_life,
             waive_mana_shortfall: if waive_mana { 1i32 } else { 0i32 },
             n_hits: eff_n_hits,
             extra_self_life_spend: extra_sl,
@@ -2164,6 +2178,12 @@ pub fn simulate_timeline_with_ctx<C>(
                 if !no_dot {
                     st.total_bleed_dmg = st.total_bleed_dmg + st.last_bleed_dmg_dealt
                 }
+            }
+            if nova_damage > 0.0 && st.packs_killed == packs_before_step {
+                step_herald_effects_session(
+                    mut st, cfg, mut session, nova_damage, nova_damage, 0.0, 0.0, 1i32, 0.0,
+                    HeraldStepFlags { can_gain_frenzy: can_gen_fc, can_inflict_decay: true, can_trigger_hoa: true, no_dot },
+                )
             }
             // Route Slicing Winds wave direct damage through Clear/Expedition target-damage & death resolution.
             // R21 Code 2 #4: Shockwave inflicts HoC Decay as a separate non-Herald Attack Hit.

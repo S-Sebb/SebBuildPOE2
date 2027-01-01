@@ -5818,6 +5818,9 @@ priv fn eval_step_with_ctx(
     out.crit_mult = hb.crit_mult
     out.hit_chance = hb.hit_chance
     out.life_cost = hb.life_cost
+    out.nova_life = hb.nova_life
+    out.nova_damage = hb.nova_damage
+    out.nova_cd_s = hb.nova_cd_s
     out.medved_cost = hb.medved_cost
     out.medved_blocked = hb.medved_blocked
     out.es_cost = hb.es_cost
