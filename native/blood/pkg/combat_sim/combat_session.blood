@@ -884,6 +884,44 @@ pub fn CombatSession.shroud_cast(mut s: CombatSession, ev: AilmentEventC) -> Com
     make_combat_query(s, move aq, ev.t, s.ail.freeze_count)
 }
 
+/// Cast Shroud with an explicit pre-mitigation Physical hit damage (Shroud 1.0.0C)
+/// so Bleeding and Blind are both applied using the existing `CombatSession` state.
+/// When `bleed_chance_override` is `.Some(p)`, it overrides `ail_cfg.bleed_chance`.
+pub fn CombatSession.shroud_cast_with_hit(
+    mut s: CombatSession,
+    t: f64,
+    phys_pre_mit_dmg: f64,
+    bleed_chance_override: Option<f64>,
+    blind: bool,
+) -> CombatQueryC {
+    let (has_bleed_ov, bc_ov): (bool, f64) = match bleed_chance_override {
+        .Some(p) => (true, p),
+        .None => (false, 0.0),
+    }
+    let flags = FLAG_SHROUD_HITS
+        | (if blind { FLAG_SHROUD_BLIND } else { 0i32 })
+        | (if has_bleed_ov { FLAG_HAS_BLEED_OV } else { 0i32 })
+    let ev = AilmentEventC {
+        kind: AIL_EV_SHROUD_CAST,
+        n_hits: 1i32,
+        flags,
+        source_skill_id: 0i32,
+        t,
+        total_dmg: std.f64.max(0.0, phys_pre_mit_dmg),
+        cold_dmg: 0.0,
+        fire_dmg: 0.0,
+        light_dmg: 0.0,
+        phys_pre_mit_dmg: std.f64.max(0.0, phys_pre_mit_dmg),
+        p_hit_crit: 0.0,
+        bleed_chance_override: bc_ov,
+        ignite_dur_override: 0.0,
+        shock_chance_more_mult: 1.0,
+    }
+    apply_shroud_cast_state(mut s.ail, s.ail_cfg, ev)
+    let aq = query_ail_state(s.ail, t)
+    make_combat_query(s, move aq, t, s.ail.freeze_count)
+}
+
 pub fn CombatSession.step_herald_sustain(
     mut s: CombatSession,
     inp: CombatHeraldSustainInC,

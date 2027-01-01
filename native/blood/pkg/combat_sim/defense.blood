@@ -309,6 +309,8 @@ pub struct Pob2EhpInputC {
     pub ele_life_recoup_pct: f64 = 0.0
     pub enemy_hit_dmg_unlucky_chance_pct: f64 = 0.0
     pub crit_dmg_taken_red_pct: f64 = 0.0
+    pub phys_prevented_life_recoup_pct: f64 = 0.0
+    pub deflected_recoup_life_pct: f64 = 0.0
 }
 
 priv fn round_half_even_pos(x: f64) -> f64 {
@@ -417,6 +419,7 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         d_chaos * crit_eff,
     ]
     let t_phys = 0.0
+    let t_phys_prevented = 0.0
     let t_ele = 0.0
     let non_ch_raw = 0.0
     let t_chaos = 0.0
@@ -450,6 +453,8 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
             if dt == 0u64 {
                 let ar_p = armour_reduction_signed(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap)
                 let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
+                // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
+                t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
                 let taken_p = amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_eff
                 t_phys = t_phys + taken_p
                 non_ch_raw = non_ch_raw + taken_p
@@ -509,7 +514,30 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         }
         let total_taken = non_ch_raw + t_chaos
         let base_r = std.f64.max(0.0, inp.life_recoup_pct)
-        let eff_recoup_pct = if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
+        let phys_prev_r = std.f64.max(0.0, inp.phys_prevented_life_recoup_pct)
+        let defl_r = std.f64.max(0.0, inp.deflected_recoup_life_pct)
+        let eff_recoup_pct = if phys_prev_r > 0.0 || defl_r > 0.0 {
+            let std_recoup_amt = if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
+                let phys_r = base_r + std.f64.max(0.0, inp.phys_life_recoup_pct)
+                let ele_r = base_r + std.f64.max(0.0, inp.ele_life_recoup_pct)
+                ((t_phys * phys_r + t_ele * ele_r + t_chaos * base_r) / 100.0) * mit
+            } else {
+                (total_taken * base_r / 100.0) * mit
+            }
+            // Made to Last (44952): % of Physical Damage prevented Recouped as Life.
+            let phys_prev_recoup_amt = t_phys_prevented * (phys_prev_r / 100.0)
+            // Mending Deflection (9652): % of Damage taken from Deflected Hits Recouped as Life.
+            let defl_c_r = std.f64.clamp(inp.deflect_chance, 0.0, 1.0)
+            let block_mit_r = 1.0 - block_c * (1.0 - bdt_frac)
+            let defl_taken_amt = total_taken * block_mit_r * defl_c_r * (1.0 - defl_eff)
+            let defl_recoup_amt = defl_taken_amt * (defl_r / 100.0)
+            let total_taken_post_mit = total_taken * mit
+            if total_taken_post_mit > 1e-9 {
+                100.0 * (std_recoup_amt + phys_prev_recoup_amt + defl_recoup_amt) / total_taken_post_mit
+            } else {
+                0.0
+            }
+        } else if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
             let phys_r = base_r + std.f64.max(0.0, inp.phys_life_recoup_pct)
             let ele_r = base_r + std.f64.max(0.0, inp.ele_life_recoup_pct)
             (t_phys * phys_r + t_ele * ele_r + t_chaos * base_r) / total_taken

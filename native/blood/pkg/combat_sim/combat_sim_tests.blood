@@ -5200,3 +5200,269 @@ test "w29a r25 maa3 #4 Battle-hardened crit_dmg_taken_red_pct" {
     e_bd_20.crit_dmg_taken_red_pct = 20.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_bd_20) - run_pob2_ehp_zero_alloc(e_bd)) < 1e-10
 }
+
+test "w30a r26 code2 #3 shroud bleeding applies pre-mit phys bleed" {
+    let cfg = AilmentConfigC {
+        ailment_threshold: 1000.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.20, ignite_chance_mult: 1.0,
+        bleed_chance: 1.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 8.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let sh_ev = AilmentEventC {
+        kind: AIL_EV_SHROUD_CAST, n_hits: 1i32, flags: FLAG_SHROUD_HITS | FLAG_SHROUD_BLIND,
+        source_skill_id: 0i32, t: 0.0,
+        total_dmg: 500.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 0.0,
+        phys_pre_mit_dmg: 500.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let rep = simulate_ailment_events(cfg, [sh_ev])
+    assert std.f64.abs(rep.bleed - 8.0) < 1e-9
+    assert std.f64.abs(rep.blind_shroud - 4.0) < 1e-9
+
+    // Verify zero phys_pre_mit_dmg inflicts no bleed (even if total_dmg > 0).
+    let sh_no_phys = AilmentEventC {
+        kind: AIL_EV_SHROUD_CAST, n_hits: 1i32, flags: FLAG_SHROUD_HITS | FLAG_SHROUD_BLIND,
+        source_skill_id: 0i32, t: 0.0,
+        total_dmg: 500.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 0.0,
+        phys_pre_mit_dmg: 0.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let rep_no = simulate_ailment_events(cfg, [sh_no_phys])
+    assert std.f64.abs(rep_no.bleed) < 1e-12
+    assert std.f64.abs(rep_no.bleed_dps_end) < 1e-12
+
+    // Verify moving target aggravates Shroud bleed (2x: 500 * 0.30 * 2.0 = 300 DPS).
+    let sh_mov = AilmentEventC {
+        kind: AIL_EV_SHROUD_CAST, n_hits: 1i32, flags: FLAG_SHROUD_HITS | FLAG_SHROUD_BLIND | FLAG_ENEMY_MOVING,
+        source_skill_id: 0i32, t: 0.0,
+        total_dmg: 500.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 0.0,
+        phys_pre_mit_dmg: 500.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let cfg_mid = cfg
+    cfg_mid.t_end = 4.0
+    let rep_mov = simulate_ailment_events(cfg_mid, [sh_mov])
+    assert std.f64.abs(rep_mov.bleed_dps_end - 300.0) < 1e-9
+
+    // Verify CombatSession.shroud_cast_with_hit applies Bleed (500 * 0.30 = 150 DPS) and Blind.
+    let mana_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0, non_regen_recovery_s: 0.0,
+        drain_s: 0.0, flask_rate_s: 0.0, leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let life_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0, non_regen_recovery_s: 0.0,
+        drain_s: 0.0, flask_rate_s: 0.0, leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let self_life_cfg = LedgerConfigC {
+        pool_max: 500.0, regen_pool_max: 500.0, start_pool: 500.0,
+        flat_regen_s: 0.0, pct_regen_per_s: 0.0, regen_rate_mult: 1.0, recovery_rate_mult: 1.0,
+        has_regen_eff_mult: 0i32, monster_level: 82i32, regen_eff_mult: 1.0, non_regen_recovery_s: 0.0,
+        drain_s: 0.0, flask_rate_s: 0.0, leech_pct: 0.0, leech_amount_mult: 1.0, leech_rate_mult: 1.0,
+        instant_leech_frac: 0.0, recoup_duration_s: 8.0, vaal_pact: 0i32, _pad: 0i32,
+    }
+    let cs_cfg = CombatSessionConfigC {
+        ail_cfg: cfg,
+        mana_cfg: mana_cfg,
+        life_cfg: life_cfg,
+        self_life_cfg: self_life_cfg,
+        dur_s: 10.0,
+        base_life_flat_regen_s: 0.0,
+        caustic_mana_life_pct: 0.0,
+        reg_mf_rate: 0.0,
+        self_life_degen_s: 0.0,
+        max_life: 500.0,
+        same_life: 1i32,
+        blood_magic: 0i32,
+        has_life_drain: 0i32,
+        has_sac_blood: 0i32,
+        has_berserk: 0i32,
+        _pad: 0i32,
+    }
+    let cs_cfg_zero = cs_cfg
+    cs_cfg_zero.ail_cfg.bleed_chance = 0.0
+    let cs = CombatSession.new(cs_cfg_zero)
+    let cq = cs.shroud_cast_with_hit(1.0, 500.0, .Some(1.0), true)
+    assert std.f64.abs(cq.ail.bleed_prob - 1.0) < 1e-12
+    assert std.f64.abs(cq.ail.bleed_dps - 150.0) < 1e-9
+    let cfin = cs.finish(10.0)
+    assert std.f64.abs(cfin.ail.bleed - 8.0) < 1e-9
+    assert std.f64.abs(cfin.ail.blind_shroud - 4.0) < 1e-9
+}
+
+test "w30a r26 maa3 #2 charged slash shock_chance_more_mult 4.25x" {
+    let base_cfg = AilmentConfigC {
+        ailment_threshold: 1000.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.20, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 4.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+    }
+    let hit = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_SHOCK,
+        source_skill_id: 0i32, t: 0.0,
+        total_dmg: 400.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 400.0,
+        phys_pre_mit_dmg: 0.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    // Baseline: 0.25 * (400 / 1000) = 0.10.
+    let s_base = AilSession.new(base_cfg)
+    assert std.f64.abs(s_base.hit_group(hit, 1.0, 1.0).shock_prob - 0.10) < 1e-12
+
+    // Per-hit event multiplier: Charged Slash 325% more chance to Shock (4.25x -> 0.425).
+    let hit_cs = hit
+    hit_cs.shock_chance_more_mult = 4.25
+    let s_ev = AilSession.new(base_cfg)
+    assert std.f64.abs(s_ev.hit_group(hit_cs, 1.0, 1.0).shock_prob - 0.425) < 1e-12
+
+    // Config-level multiplier also produces 0.425.
+    let cfg_cs = base_cfg
+    cfg_cs.shock_chance_more_mult = 4.25
+    let s_cfg = AilSession.new(cfg_cs)
+    assert std.f64.abs(s_cfg.hit_group(hit, 1.0, 1.0).shock_prob - 0.425) < 1e-12
+
+    // Cap at 1.0 and clamp 0.0 -> 0.0.
+    let hit_big = hit_cs
+    hit_big.light_dmg = 1000.0
+    hit_big.total_dmg = 1000.0
+    let s_cap = AilSession.new(base_cfg)
+    assert std.f64.abs(s_cap.hit_group(hit_big, 1.0, 1.0).shock_prob - 1.0) < 1e-12
+    let hit_zero = hit
+    hit_zero.shock_chance_more_mult = 0.0
+    let s_zero = AilSession.new(base_cfg)
+    assert std.f64.abs(s_zero.hit_group(hit_zero, 1.0, 1.0).shock_prob) < 1e-12
+}
+
+test "w30a r26 chayula3 #2 Harmonic Generator shock_mag_crit_inc" {
+    assert std.f64.abs(effective_shock_magnitude(0.20, 50.0, 40.0, 0.0) - 0.30) < 1e-12
+    assert std.f64.abs(effective_shock_magnitude(0.20, 50.0, 40.0, 1.0) - 0.38) < 1e-12
+    assert std.f64.abs(effective_shock_magnitude(0.20, 50.0, 40.0, 0.5) - 0.34) < 1e-12
+    assert std.f64.abs(effective_shock_magnitude(0.20, 50.0, 40.0, 2.0) - 0.38) < 1e-12
+    assert std.f64.abs(effective_shock_magnitude(0.20, 50.0, 40.0, -1.0) - 0.30) < 1e-12
+
+    let cfg = AilmentConfigC {
+        ailment_threshold: 100.0, poise_threshold: 1000.0, boss_poise_mult: 1.0,
+        freeze_buildup_mult: 1.0, freeze_dur_mult: 1.0, chill_dur_mult: 1.0, chill_mag_mult: 1.0,
+        shock_chance_mult: 1.0, shock_val: 0.20, ignite_chance_mult: 1.0,
+        bleed_chance: 0.0, bleed_mag_mult: 1.0, bleed_dur_mult: 1.0, bleed_faster_mult: 1.0,
+        frozen_cold_taken_add: 0.0, blind_chance_on_hit: 0.0, blind_effect_mult: 1.0, blind_dur: 4.0,
+        ignite_dur: 4.0, shock_dur: 4.0, t_start: 0.0, t_end: 2.0,
+        bleed_aggravated: 0i32, use_unbound: 0i32, has_ice_bite2: 0i32, ice_bite_source_skill_id: -1i32,
+        track_echoing: 0i32, track_crit_8s: 0i32,
+        shock_chance_more_mult: 1.0, shock_mag_inc: 0.0, shock_mag_crit_inc: 40.0,
+    }
+    let hit_nc = AilmentEventC {
+        kind: AIL_EV_HIT_GROUP, n_hits: 1i32, flags: FLAG_IS_PLAYER | FLAG_CAN_SHOCK,
+        source_skill_id: 0i32, t: 0.0,
+        total_dmg: 1000.0, cold_dmg: 0.0, fire_dmg: 0.0, light_dmg: 1000.0,
+        phys_pre_mit_dmg: 0.0, p_hit_crit: 0.0, bleed_chance_override: 0.0, ignite_dur_override: 0.0,
+    }
+    let s_nc = AilSession.new(cfg)
+    assert std.f64.abs(s_nc.hit_group(hit_nc, 1.0, 1.0).shock_val_eff - 0.20) < 1e-12
+
+    let hit_c = hit_nc
+    hit_c.p_hit_crit = 1.0
+    let s_c = AilSession.new(cfg)
+    let qc = s_c.hit_group(hit_c, 1.0, 1.0)
+    assert std.f64.abs(qc.shock_val_eff - 0.28) < 1e-12
+    assert std.f64.abs(s_c.finish(0.0, 2.0).shock_val_end - 0.28) < 1e-12
+    assert std.f64.abs(s_c.finish(0.0, 5.0).shock_val_end) < 1e-12
+
+    let hit_half = hit_nc
+    hit_half.p_hit_crit = 0.5
+    let s_h = AilSession.new(cfg)
+    assert std.f64.abs(s_h.hit_group(hit_half, 1.0, 1.0).shock_val_eff - 0.24) < 1e-12
+
+    // Probabilistic overlapping shocks (q=0.5 crit 0.28 + q=0.5 non-crit 0.20).
+    let hit_p1 = hit_nc
+    hit_p1.light_dmg = 200.0
+    hit_p1.total_dmg = 200.0
+    hit_p1.p_hit_crit = 0.0
+    let hit_p2 = hit_p1
+    hit_p2.t = 0.5
+    hit_p2.p_hit_crit = 1.0
+    let s_ov = AilSession.new(cfg)
+    let _ = s_ov.hit_group(hit_p1, 1.0, 1.0)
+    let q_ov = s_ov.hit_group(hit_p2, 1.0, 1.0)
+    assert std.f64.abs(q_ov.shock_prob - 0.75) < 1e-12
+    assert std.f64.abs(q_ov.shock_val_eff - (0.5 * 0.28 + 0.25 * 0.20) / 0.75) < 1e-12
+}
+
+test "w30a r26 code1 #6 #7 Made to Last and Mending Deflection recoup" {
+    let base = base_pob2_ehp_input()
+    base.include_combat_mods = 1i32
+    let ehp_base = run_pob2_ehp_zero_alloc(base)
+    let crit_eff = 1.0 + 0.05 * 0.70
+
+    // With 0 armour and 0 flat PDR, Made to Last gives zero bonus.
+    let e_mtl_zero = base
+    e_mtl_zero.phys_prevented_life_recoup_pct = 5.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_mtl_zero) - ehp_base) < 1e-10
+
+    // With flat_pdr_pct = 50.0, exactly 50% of incoming phys is prevented.
+    let e_pdr = base
+    e_pdr.flat_pdr_pct = 50.0
+    let e_mtl = e_pdr
+    e_mtl.phys_prevented_life_recoup_pct = 5.0
+    let t_phys_raw = 965.0 * crit_eff
+    let t_phys_50 = t_phys_raw * 0.50
+    let t_ele = 3.0 * 965.0 * crit_eff * 0.28
+    let t_chaos = 386.0 * crit_eff
+    let tot_50 = t_phys_50 + t_ele + t_chaos
+    let exp_eff_recoup_mtl = 100.0 * (t_phys_50 * 0.05) / tot_50
+    let exp_life_mtl = 3000.0 * (1.0 + (exp_eff_recoup_mtl / 100.0) * 0.125)
+    let exp_ehp_mtl = (exp_life_mtl / tot_50) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_mtl) - exp_ehp_mtl) < 1e-10
+    assert run_pob2_ehp_zero_alloc(e_mtl) > run_pob2_ehp_zero_alloc(e_pdr)
+
+    // +100% recoup speed doubles Made to Last recovery rate (8s -> 4s).
+    let e_mtl_fast = e_mtl
+    e_mtl_fast.recoup_speed_inc = 100.0
+    let exp_life_mtl_fast = 3000.0 * (1.0 + (exp_eff_recoup_mtl / 100.0) * 2.0 * 0.125)
+    let exp_ehp_mtl_fast = (exp_life_mtl_fast / tot_50) * 4246.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_mtl_fast) - exp_ehp_mtl_fast) < 1e-10
+
+    // With deflect_chance = 0.0, Mending Deflection gives zero bonus.
+    let e_md_zero = base
+    e_md_zero.deflected_recoup_life_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md_zero) - ehp_base) < 1e-10
+
+    // deflect_chance = 1.0, deflect_prevent_pct = 10.0 -> defl_eff = 0.50, every hit is deflected:
+    // 20% of deflected hit damage taken recouped -> exact +2.5% effective Life (20% * 0.125).
+    let e_d100 = base
+    e_d100.deflect_chance = 1.0
+    e_d100.deflect_prevent_pct = 10.0
+    let ehp_d100 = run_pob2_ehp_zero_alloc(e_d100)
+    let e_md100 = e_d100
+    e_md100.deflected_recoup_life_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md100) - ehp_d100 * 1.025) < 1e-10
+
+    // deflect_chance = 0.5, base defl_eff = 0.40 -> mit = 0.80, deflected taken = 0.30 * tot,
+    // recouped = 0.06 * tot -> eff_recoup_pct = 7.5% -> +0.9375% effective Life.
+    let e_d50 = base
+    e_d50.deflect_chance = 0.5
+    let ehp_d50 = run_pob2_ehp_zero_alloc(e_d50)
+    let e_md50 = e_d50
+    e_md50.deflected_recoup_life_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md50) - ehp_d50 * (1.0 + 0.075 * 0.125)) < 1e-10
+
+    // Negative values clamp to 0.0 and CI gets no life recoup bonus.
+    let e_neg = e_pdr
+    e_neg.phys_prevented_life_recoup_pct = -10.0
+    e_neg.deflected_recoup_life_pct = -20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_neg) - run_pob2_ehp_zero_alloc(e_pdr)) < 1e-10
+
+    let e_ci = e_md100
+    e_ci.chaos_inoculation = 1i32
+    let e_ci_base = e_d100
+    e_ci_base.chaos_inoculation = 1i32
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_ci) - run_pob2_ehp_zero_alloc(e_ci_base)) < 1e-10
+}

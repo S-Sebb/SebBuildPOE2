@@ -54,6 +54,9 @@ pub struct AilmentConfigC {
     pub track_echoing: i32
     pub track_crit_8s: i32
     pub ice_bite2_is_unique: i32 = 0i32
+    pub shock_chance_more_mult: f64 = 1.0
+    pub shock_mag_inc: f64 = 0.0
+    pub shock_mag_crit_inc: f64 = 0.0
 }
 
 @repr(C)
@@ -71,6 +74,7 @@ pub struct AilmentEventC {
     pub p_hit_crit: f64
     pub bleed_chance_override: f64
     pub ignite_dur_override: f64
+    pub shock_chance_more_mult: f64 = 1.0
 }
 
 @repr(C)
@@ -97,6 +101,7 @@ pub struct AilmentReportC {
     pub unb_fury_end: f64
     pub ss_freezes: i32
     pub _pad: i32
+    pub shock_val_end: f64 = 0.0
 }
 
 @repr(C)
@@ -114,6 +119,7 @@ pub struct AilQueryC {
     pub has_ignite_events: i32
     pub has_bleed_events: i32
     pub _pad: i32
+    pub shock_val_eff: f64 = 0.0
 }
 
 @derive(Copy)
@@ -178,6 +184,7 @@ priv struct AilState {
     hit_rec_windows: Vec<Win>
     player_chill_rec_windows: Vec<Win>
     shock_events: Vec<QEv>
+    shock_mag_events: Vec<BleedEv>
     flam_events: Vec<FlamEv>
     ignite_events: Vec<QEv>
     bleed_events: Vec<BleedEv>
@@ -227,6 +234,9 @@ priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
         track_echoing: cfg.track_echoing,
         track_crit_8s: cfg.track_crit_8s,
         ice_bite2_is_unique: cfg.ice_bite2_is_unique,
+        shock_chance_more_mult: cfg.shock_chance_more_mult,
+        shock_mag_inc: cfg.shock_mag_inc,
+        shock_mag_crit_inc: cfg.shock_mag_crit_inc,
     }
 }
 
@@ -260,6 +270,7 @@ priv fn new_ail_state() -> AilState {
         hit_rec_windows: Vec.new<Win>(),
         player_chill_rec_windows: Vec.new<Win>(),
         shock_events: Vec.new<QEv>(),
+        shock_mag_events: Vec.new<BleedEv>(),
         flam_events: Vec.new<FlamEv>(),
         ignite_events: Vec.new<QEv>(),
         bleed_events: Vec.new<BleedEv>(),
@@ -351,6 +362,7 @@ priv fn prune_bleed(mut evs: Vec<BleedEv>, cutoff: f64) {
 priv fn AilState.prune(mut st: AilState, now_t: f64) {
     let cutoff = now_t + 1e-9
     prune_qev(mut st.shock_events, cutoff)
+    prune_bleed(mut st.shock_mag_events, cutoff)
     prune_flam(mut st.flam_events, cutoff)
     prune_qev(mut st.ignite_events, cutoff)
     prune_bleed(mut st.bleed_events, cutoff)
@@ -768,10 +780,48 @@ priv fn active_bleed_dps_at(evs: [BleedEv], now_t: f64) -> f64 {
     exp_dps
 }
 
+/// Effective Shock magnitude (fraction) for a hit with base `base_shock_val`,
+/// global `shock_mag_inc` (%), and crit-only `shock_mag_crit_inc` (%) weighted by `crit_prob`.
+pub fn effective_shock_magnitude(
+    base_shock_val: f64,
+    shock_mag_inc: f64,
+    shock_mag_crit_inc: f64,
+    crit_prob: f64,
+) -> f64 {
+    if base_shock_val <= 0.0 {
+        return 0.0
+    }
+    let p_crit = std.f64.clamp(crit_prob, 0.0, 1.0)
+    let non_crit_mult = std.f64.max(0.0, 1.0 + shock_mag_inc / 100.0)
+    let crit_mult = std.f64.max(0.0, 1.0 + (shock_mag_inc + shock_mag_crit_inc) / 100.0)
+    base_shock_val * (p_crit * crit_mult + (1.0 - p_crit) * non_crit_mult)
+}
+
+priv fn apply_bleed_from_hit(mut st: AilState, cfg: AilmentConfigC, ev: AilmentEventC, per_phys: f64, n_h: f64) {
+    let p_bleed = if (ev.flags & FLAG_HAS_BLEED_OV) != 0i32 { ev.bleed_chance_override } else { cfg.bleed_chance }
+    if p_bleed > 0.0 && per_phys > 0.0 {
+        let p_b = std.f64.clamp(p_bleed, 0.0, 1.0)
+        let q_b = std.f64.pow(1.0 - p_b, n_h)
+        let agg_mult = if cfg.bleed_aggravated != 0i32 || (ev.flags & FLAG_ENEMY_MOVING) != 0i32 { BLEED_AGGRAVATED_MULT } else { 1.0 }
+        let eff_faster = std.f64.max(0.1, cfg.bleed_faster_mult)
+        let bleed_dps = per_phys * BLEED_BASE_DPS_FRAC * cfg.bleed_mag_mult * eff_faster * agg_mult
+        let bleed_dur = BLEED_DURATION_MONSTER_S * std.f64.max(0.1, cfg.bleed_dur_mult) / eff_faster
+        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps })
+    }
+}
+
 priv fn apply_shroud_cast_state(mut st: AilState, cfg: AilmentConfigC, ev: AilmentEventC) {
     if (ev.flags & FLAG_SHROUD_HITS) != 0i32 {
         st.last_hit_t = std.f64.max(st.last_hit_t, ev.t)
         push_win(mut st.hit_rec_windows, ev.t, ev.t + 4.0)
+        // Shroud 1.0.0C (`Shroud.txt:449-450`): removing the temporary restriction allows
+        // Shroud's hit to apply damaging ailments (Bleeding from pre-mitigation Physical damage).
+        if ev.phys_pre_mit_dmg > 0.0 {
+            let n_h_i = if ev.n_hits > 0i32 { ev.n_hits } else { 1i32 }
+            let n_h = n_h_i.to_f64()
+            let per_phys = ev.phys_pre_mit_dmg / n_h
+            apply_bleed_from_hit(mut st, cfg, ev, per_phys, n_h)
+        }
     }
     if (ev.flags & FLAG_SHROUD_BLIND) != 0i32 {
         if st.shroud_blind_start_t <= -1e8 || ev.t > st.shroud_blind_until_t {
@@ -796,19 +846,20 @@ priv fn apply_hit_group_state(
     }
     let use_unb = cfg.use_unbound != 0i32
     let has_ib2 = cfg.has_ice_bite2 != 0i32
-    let bleed_agg = cfg.bleed_aggravated != 0i32
     let track_ech = cfg.track_echoing != 0i32
     let track_c8 = cfg.track_crit_8s != 0i32
     let ail_th = cfg.ailment_threshold
     let eff_fbm = cfg.freeze_buildup_mult * fbm_scale
-    let eff_shm = cfg.shock_chance_mult * shm_scale
+    let eff_shm = cfg.shock_chance_mult
+        * std.f64.max(0.0, cfg.shock_chance_more_mult)
+        * std.f64.max(0.0, ev.shock_chance_more_mult)
+        * shm_scale
 
     let n_h = ev.n_hits.to_f64()
     let f = ev.flags
     let is_player = (f & FLAG_IS_PLAYER) != 0i32
     let unb_on = (f & FLAG_UNB_ON) != 0i32
     let in_steady = (f & FLAG_IN_STEADY) != 0i32
-    let enemy_moving = (f & FLAG_ENEMY_MOVING) != 0i32
 
     if is_player {
         st.last_hit_t = std.f64.max(st.last_hit_t, ev.t)
@@ -897,6 +948,17 @@ priv fn apply_hit_group_state(
         if p_sh_1 > 0.0 {
             let q_sh = std.f64.pow(1.0 - p_sh_1, n_h)
             push_qev(mut st.shock_events, ev.t, ev.t + cfg.shock_dur, q_sh, false)
+            if cfg.shock_val > 0.0 {
+                let eff_sv = effective_shock_magnitude(
+                    cfg.shock_val,
+                    cfg.shock_mag_inc,
+                    cfg.shock_mag_crit_inc,
+                    ev.p_hit_crit,
+                )
+                if eff_sv > 0.0 {
+                    st.shock_mag_events.push(BleedEv { st: ev.t, ex: ev.t + cfg.shock_dur, q: q_sh, dps: eff_sv })
+                }
+            }
             if is_player {
                 st.last_player_shock_t = std.f64.max(st.last_player_shock_t, ev.t)
                 if track_ech {
@@ -954,15 +1016,8 @@ priv fn apply_hit_group_state(
     }
 
     // 5. Bleed
-    let p_bleed = if (f & FLAG_HAS_BLEED_OV) != 0i32 { ev.bleed_chance_override } else { cfg.bleed_chance }
-    if (f & FLAG_CAN_BLEED) != 0i32 && p_bleed > 0.0 && per_phys > 0.0 {
-        let p_b = std.f64.clamp(p_bleed, 0.0, 1.0)
-        let q_b = std.f64.pow(1.0 - p_b, n_h)
-        let agg_mult = if bleed_agg || enemy_moving { BLEED_AGGRAVATED_MULT } else { 1.0 }
-        let eff_faster = std.f64.max(0.1, cfg.bleed_faster_mult)
-        let bleed_dps = per_phys * BLEED_BASE_DPS_FRAC * cfg.bleed_mag_mult * eff_faster * agg_mult
-        let bleed_dur = BLEED_DURATION_MONSTER_S * std.f64.max(0.1, cfg.bleed_dur_mult) / eff_faster
-        st.bleed_events.push(BleedEv { st: ev.t, ex: ev.t + bleed_dur, q: q_b, dps: bleed_dps })
+    if (f & FLAG_CAN_BLEED) != 0i32 && per_phys > 0.0 {
+        apply_bleed_from_hit(mut st, cfg, ev, per_phys, n_h)
     }
 
     // 6. Blind on hit
@@ -1027,6 +1082,7 @@ priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
     archive_and_clear_qev(mut st.archived_ignite_events, mut st.ignite_events, t)
     archive_and_clear_bleed(mut st.archived_bleed_events, mut st.bleed_events, t)
     archive_and_clear_qev(mut st.archived_blind_events, mut st.blind_events, t)
+    st.shock_mag_events.clear()
     st.flam_events.clear()
     st.freeze_buildup = 0.0
     st.freeze_count = 0i32
@@ -1078,8 +1134,14 @@ priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
     let sh_n = st.shock_events.len()
     let ig_n = st.ignite_events.len()
     let bl_n = st.bleed_events.len()
+    let sh_prob = if sh_n > 0u64 { qev_prob_at(st.shock_events, now_t) } else { 0.0 }
+    let sh_val_eff = if sh_prob > 0.0 && st.shock_mag_events.len() > 0u64 {
+        active_bleed_dps_at(st.shock_mag_events, now_t) / sh_prob
+    } else {
+        0.0
+    }
     AilQueryC {
-        shock_prob: if sh_n > 0u64 { qev_prob_at(st.shock_events, now_t) } else { 0.0 },
+        shock_prob: sh_prob,
         ignite_prob: if ig_n > 0u64 { qev_prob_at(st.ignite_events, now_t) } else { 0.0 },
         bleed_prob: if bl_n > 0u64 { bleed_prob_at(st.bleed_events, now_t) } else { 0.0 },
         bleed_dps: if bl_n > 0u64 { active_bleed_dps_at(st.bleed_events, now_t) } else { 0.0 },
@@ -1092,6 +1154,7 @@ priv fn query_ail_state(st: AilState, now_t: f64) -> AilQueryC {
         has_ignite_events: if ig_n > 0u64 { 1i32 } else { 0i32 },
         has_bleed_events: if bl_n > 0u64 { 1i32 } else { 0i32 },
         _pad: 0i32,
+        shock_val_eff: sh_val_eff,
     }
 }
 
@@ -1102,6 +1165,12 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
         flam_sum_end = flam_sum_end + fe.m
     }
     let bleed_dps_end = active_bleed_dps_at(st.bleed_events, t_e)
+    let sh_prob_end = if st.shock_events.len() > 0u64 { qev_prob_at(st.shock_events, t_e) } else { 0.0 }
+    let shock_val_end = if sh_prob_end > 0.0 && st.shock_mag_events.len() > 0u64 {
+        active_bleed_dps_at(st.shock_mag_events, t_e) / sh_prob_end
+    } else {
+        0.0
+    }
 
     if dt <= 1e-12 {
         return AilmentReportC {
@@ -1111,6 +1180,7 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
             freeze_uptime: 0.0, chill_uptime: 0.0, chilled_ground_uptime: 0.0,
             shock_uptime: 0.0, ignite_uptime: 0.0, ice_bite_uptime: 0.0,
             flam_sum_end, bleed_dps_end, unb_fury_end: st.unb_fury, ss_freezes: st.ss_freezes, _pad: 0i32,
+            shock_val_end,
         }
     }
 
@@ -1252,6 +1322,7 @@ priv fn finish_ail_report(st: AilState, t_s: f64, t_e: f64) -> AilmentReportC {
         unb_fury_end: st.unb_fury,
         ss_freezes: st.ss_freezes,
         _pad: 0i32,
+        shock_val_end,
     }
 }
 
