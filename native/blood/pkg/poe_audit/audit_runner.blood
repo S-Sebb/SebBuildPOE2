@@ -7870,6 +7870,34 @@ fn parse_ws3_note_passives_for_stage(
     out
 }
 
+// PoB generates enabled groups for missing grants (CalcSetup.lua:2016-2040).
+// A disabled placeholder must identify a single real grant on this loadout.
+fn inactive_item_grant(
+    group: sebbuild.poe_pob_runner.XmlElem,
+    gem: sebbuild.poe_pob_runner.XmlElem,
+    slots: Map<str, str>,
+    items: Map<str, str>,
+    mut seen: Set<(str, str)>,
+) -> bool {
+    if (sebbuild.poe_pob_runner.elem_get_attr(group, "enabled") ?? "") != "false"
+        || (sebbuild.poe_pob_runner.elem_get_attr(gem, "enabled") ?? "") != "false" { return false }
+    let slot = sebbuild.poe_pob_runner.elem_get_attr(group, "slot") ?? ""
+    let .Some(id) = slots.lookup(slot) else { return false }
+    let .Some(txt) = items.lookup(id) else { return false }
+    let lines = txt.trim().split("\n")
+    if lines.len() < 3u64 { return false }
+    let source = sebbuild.poe_pob_runner.elem_get_attr(group, "source") ?? ""
+    let title = lines[1u64].trim()
+    let base = lines[2u64].trim()
+    if source != "Item:${id}:${title}, ${base}" && source != "Item:${id}:${title}" { return false }
+    let name = sebbuild.poe_pob_runner.elem_get_attr(gem, "nameSpec") ?? ""
+    let lv = sebbuild.poe_pob_runner.elem_get_attr(gem, "level") ?? ""
+    for line in lines {
+        if line.trim() == "Grants Skill: Level ${lv} ${name}" { return seen.insert((id, name)) }
+    }
+    false
+}
+
 fn audit_pillar_4_xml_parity_with_meta(
     stages: [sebbuild.poe_types.UnifiedStageResult],
     full_stages: [sebbuild.poe_types.UnifiedStageResult],
@@ -8092,6 +8120,7 @@ fn audit_pillar_4_xml_parity_with_meta(
             }
         }
 
+        let slot_map = Map.new<str, str>()
         // 1. Per-slot XML item parity (XML_ITEM_MISMATCH) & dangling item refs (XML_DANGLING_ITEM_REF)
         match item_set_idx_opt {
             .Some(it_set_idx) => {
@@ -8123,7 +8152,6 @@ fn audit_pillar_4_xml_parity_with_meta(
                 },
                 .None => {},
             }
-            let slot_map = Map.new<str, str>()
             for sl_el in sebbuild.poe_pob_runner.elem_findall(item_sets[it_set_idx], "Slot") {
                 let sn = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "name") ?? ""
                 let iid = sebbuild.poe_pob_runner.elem_get_attr(sl_el, "itemId") ?? ""
@@ -8451,6 +8479,7 @@ fn audit_pillar_4_xml_parity_with_meta(
             let xml_q_ok = Vec.new<bool>()
             let xml_gids = Vec.new<str>()
             let xml_skill_ids = Vec.new<str>()
+            let inactive_grants = Set.new<(str, str)>()
             for sk_el in sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_set_idx], "Skill") {
                 let gems = sebbuild.poe_pob_runner.elem_findall(sk_el, "Gem")
                 if gems.is_empty() {
@@ -8478,6 +8507,7 @@ fn audit_pillar_4_xml_parity_with_meta(
                 if valid_gems.is_empty() { continue }
                 let g0 = valid_gems[0u64]
                 let g0_name = sebbuild.poe_pob_runner.elem_get_attr(g0, "nameSpec") ?? ""
+                if gems.len() == 1u64 && inactive_item_grant(sk_el, g0, slot_map, xml_items_by_id, mut inactive_grants) { continue }
                 let g0_en = xml_gem_is_enabled(g0)
                 let (g0_lv, g0_lv_ok) = parse_xml_gem_nonneg_int_attr(g0, "level", 1i32, sname, idx + 1u64, g0_name, mut findings)
                 let (g0_q, g0_q_ok) = parse_xml_gem_nonneg_int_attr(g0, "quality", 0i32, sname, idx + 1u64, g0_name, mut findings)

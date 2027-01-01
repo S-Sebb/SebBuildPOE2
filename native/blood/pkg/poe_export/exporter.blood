@@ -7244,6 +7244,7 @@ fn build_pob_stage_spec_full_with_variants(
     let ws1_main_txt = ""
     let ws1_off_txt = ""
 
+    let unused_grants = Vec.new<sebbuild.poe_export_core.PobSkillSpec>()
     let pob_items = Vec.new<sebbuild.poe_export_core.PobItemEntry>()
     for it in st.items {
         if slot_to_pob_name(it.slot) is .Some(slot_name) {
@@ -7251,6 +7252,26 @@ fn build_pob_stage_spec_full_with_variants(
             let imps = lookup_base_implicits(norm_it, item_db_opt)
             let (augs, aug_effs) = lookup_augment_texts_and_effs(norm_it, item_db_opt)
             let txt = sebbuild.poe_export_core.format_unified_pob_item_with_effs(norm_it, imps.view_of(), augs.view_of(), aug_effs.view_of())
+            // CalcSetup.lua:1952-1964,2016-2040 auto-enables a missing
+            // item grant. Preserve a separate socketed gem of the same name.
+            let source = "Item:${pob_grant_source_name(it)}"
+            for line in txt.split("\n") {
+                let prefix = "Grants Skill: Level "
+                if !line.starts_with(prefix) { continue }
+                let .Some((lv, rest)) = parse_leading_number_tok(line[prefix.len()..line.len()]) else { continue }
+                let name = rest.trim()
+                let grant_used = false
+                for sk in pob_skills {
+                    if sk.source == source && sk.slot == slot_name && sk.name == name { grant_used = true }
+                }
+                if grant_used || name.is_empty() { continue }
+                let level = parse_i32_dec(lv)
+                let (gid, _) = lookup_skill_meta(name, level, gem_db)
+                unused_grants.push(sebbuild.poe_export_core.PobSkillSpec {
+                    name: name.clone(), gem_id: gid, level: level, quality: 0i32,
+                    source: source.clone(), slot: slot_name.clone(), enabled: false,
+                })
+            }
             pob_items.push(sebbuild.poe_export_core.PobItemEntry { slot_name: slot_name.clone(), text: txt.clone() })
             if slot_name == "Weapon 1" { has_ws1_main = true; ws1_main_txt = txt.clone() }
             if slot_name == "Weapon 2" { has_ws1_off = true; ws1_off_txt = txt.clone() }
@@ -7267,18 +7288,14 @@ fn build_pob_stage_spec_full_with_variants(
         }
     }
 
-    // Nodes & campaign quest reward nodes + validated variant overrides (quest + ascendancy choices)
-    let (q_nodes, q_vars) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(
+    // ConfigOptions.lua:56-75 applies quest choices via ConfigSet. They are
+    // not multiple-choice variants (PassiveSpec.lua:228-234,395-398).
+    let (q_nodes, _) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(
         act_num_for_stage(stage_spec),
         st.campaign_choices,
     )
     let merged_vars = Vec.new<(i32, i32)>()
     let seen_var_pairs = Set.new<(i32, i32)>()
-    for (vnid, veff) in q_vars {
-        if seen_var_pairs.insert((vnid, veff)) {
-            merged_vars.push((vnid, veff))
-        }
-    }
     let has_mm = has_manifold_master_node(st)
     for (cnid, ceff) in st.asc_choices {
         if !should_strip_mastery_node(cnid, has_mm) && is_valid_asc_choice(cnid, ceff, eff_tree_vars) {
@@ -7369,12 +7386,14 @@ fn build_pob_stage_spec_full_with_variants(
         nodes: all_nodes,
         ws1_nodes: st.ws1_nodes.clone(),
         ws2_nodes: st.ws2_nodes.clone(),
+        ws3_nodes: st.ws3_nodes.clone(),
         asc_nodes: st.asc_nodes.clone(),
         class_start_nodes: start_nodes,
         travel_map: st.travel_attrs.clone(),
         extra_mastery_effects: [],
         variant_overrides: merged_vars,
         skills: pob_skills,
+        unused_grants: unused_grants,
         items: pob_items,
         jewels: norm_jewels,
         use_second_weapon_set: use_ws2,

@@ -228,6 +228,7 @@ test "pob2 xml builder fixes W23#2, W13#5, W13#6, W13#8 and roundtrips" {
         ascend_class_id: 1i32,
         nodes: [100i32, 101i32, 102i32, 200i32, 300i32],
         ws1_nodes: [101i32, 102i32],
+        ws3_nodes: [104i32],
         ws2_nodes: [101i32, 103i32], // 101 overlaps WS1 & WS2 -> moved to shared!
         asc_nodes: [300i32],
         class_start_nodes: [100i32],
@@ -278,6 +279,7 @@ test "pob2 xml builder fixes W23#2, W13#5, W13#6, W13#8 and roundtrips" {
     assert xml.contains("classInternalId=\"3\"")
     assert xml.contains("ascendancyInternalId=\"Duelist1\"")
     assert xml.contains("set1=\"false\" set2=\"true\"")
+    assert xml.contains("<WeaponSet3 nodes=\"104\" />")
     assert !xml.contains("Ws3OnlyHuge")
     assert !xml.contains("{999,111}")
     assert xml.contains("{200,26297}")

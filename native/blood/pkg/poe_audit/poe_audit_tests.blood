@@ -5757,3 +5757,20 @@ test "fresh audit catches unpaid actions and stale DPS without trusting saved ma
         }
     }
 }
+
+test "Inactive item grant requires the equipped item and exact grant and cannot repeat" {
+    let group = sebbuild.poe_pob_runner.parse_xml("<Skill enabled=\"false\" source=\"Item:7:The Coming Calamity, Heroic Armour\" slot=\"Body Armour\"><Gem nameSpec=\"Herald of Ash\" level=\"14\" enabled=\"false\" /></Skill>")?
+    let gem = group.children[0u64]
+    let slots = Map.new<str, str>()
+    let items = Map.new<str, str>()
+    let seen = Set.new<(str, str)>()
+    let header = "Rarity: UNIQUE\nThe Coming Calamity\nHeroic Armour\n"
+    items.insert("7", "${header}Grants Skill: Level 14 Herald of Ash")
+    assert !inactive_item_grant(group, gem, slots, items, mut seen)
+    slots.insert("Body Armour", "7")
+    items.insert("7", "${header}Grants Skill: Level 14 Herald of Ice")
+    assert !inactive_item_grant(group, gem, slots, items, mut seen)
+    items.insert("7", "${header}Grants Skill: Level 14 Herald of Ash")
+    assert inactive_item_grant(group, gem, slots, items, mut seen)
+    assert !inactive_item_grant(group, gem, slots, items, mut seen)
+}

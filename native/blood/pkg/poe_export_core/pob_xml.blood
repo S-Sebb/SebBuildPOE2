@@ -53,12 +53,14 @@ pub struct PobStageSpec {
     pub nodes: Vec<i32> = [],
     pub ws1_nodes: Vec<i32> = [],
     pub ws2_nodes: Vec<i32> = [],
+    pub ws3_nodes: Vec<i32> = [],
     pub asc_nodes: Vec<i32> = [],
     pub class_start_nodes: Vec<i32> = [],
     pub travel_map: Vec<(i32, sebbuild.poe_types.TravelAttr)> = [],
     pub extra_mastery_effects: Vec<PobMasteryEffect> = [],
     pub variant_overrides: Vec<(i32, i32)> = [],
     pub skills: Vec<PobSkillSpec> = [],
+    pub unused_grants: Vec<PobSkillSpec> = [],
     pub items: Vec<PobItemEntry> = [],
     pub jewels: Vec<sebbuild.poe_types.JewelRecord> = [],
     pub use_second_weapon_set: bool = false,
@@ -465,6 +467,7 @@ pub fn compute_effective_passive_pts(
     all_nodes: [i32],
     ws1_nodes: [i32],
     ws2_nodes: [i32],
+    ws3_nodes: [i32],
     asc_nodes: [i32],
     class_start_nodes: [i32],
 ) -> i32 {
@@ -488,26 +491,34 @@ pub fn compute_effective_passive_pts(
         if reg_set.contains(nid) { let _ = ws2_reg.insert(nid) }
     }
 
-    // Move overlap (ws1_reg & ws2_reg) into shared_reg before counting split points.
+    // Build.lua:1025-34 charges the largest weapon set once. Overlapping
+    // allocations are shared and must not also count as split points.
+    let ws3_reg = Set.new<i32>()
+    for nid in ws3_nodes {
+        if reg_set.contains(nid) { let _ = ws3_reg.insert(nid) }
+    }
     let shared_count = 0i32
     let ws1_only_count = 0i32
     let ws2_only_count = 0i32
+    let ws3_only_count = 0i32
     let reg_items = reg_set.items_view()
     for i in 0u64..reg_items.len() {
         let nid = reg_items[i]
         let in1 = ws1_reg.contains(nid)
         let in2 = ws2_reg.contains(nid)
-        if in1 && !in2 {
+        let in3 = ws3_reg.contains(nid)
+        if in1 && !in2 && !in3 {
             ws1_only_count = ws1_only_count + 1i32
-        } else if in2 && !in1 {
+        } else if in2 && !in1 && !in3 {
             ws2_only_count = ws2_only_count + 1i32
+        } else if in3 && !in1 && !in2 {
+            ws3_only_count = ws3_only_count + 1i32
         } else {
-            // Either in neither or in BOTH (overlap moved into shared_reg!)
             shared_count = shared_count + 1i32
         }
     }
     let max_ws = if ws1_only_count > ws2_only_count { ws1_only_count } else { ws2_only_count }
-    shared_count + max_ws
+    shared_count + if ws3_only_count > max_ws { ws3_only_count } else { max_ws }
 }
 
 // ---------------------------------------------------------------------------
@@ -663,6 +674,8 @@ pub fn build_pob2_xml_with_weapon_sets(
         let st = stages[sidx].clone()
         let stage_slot_map = slot_item_maps[sidx].clone()
         let ordered = order_pob_skills(st.skills.view_of(), st.force_ws, st.use_second_weapon_set)
+        // Append only explicit inactive item grants after primary selection.
+        for grant in st.unused_grants { ordered.push(grant.clone()) }
         let ord_len = ordered.len()
         // Resolve triggered skills (e.g. Despair with triggered_by="Blasphemy") into their
         // matching enabled Meta gem's <Skill> group within the same SkillSet & weapon set.
@@ -800,6 +813,7 @@ pub fn build_pob2_xml_with_weapon_sets(
         for n in st.nodes { combined.push(n) }
         for n in st.ws1_nodes { combined.push(n) }
         for n in st.ws2_nodes { combined.push(n) }
+        for n in st.ws3_nodes { combined.push(n) }
         let all_nodes = sort_unique_i32(combined.view_of())
         let all_nodes_set = Set.new<i32>()
         for n in all_nodes { let _ = all_nodes_set.insert(n) }
@@ -809,6 +823,7 @@ pub fn build_pob2_xml_with_weapon_sets(
                 all_nodes.view_of(),
                 st.ws1_nodes.view_of(),
                 st.ws2_nodes.view_of(),
+                st.ws3_nodes.view_of(),
                 st.asc_nodes.view_of(),
                 st.class_start_nodes.view_of(),
             )
@@ -938,7 +953,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             out.push_str("      </Sockets>\n")
         }
 
-        // <WeaponSet1> / <WeaponSet2>
+        // PassiveSpec.lua:152-161 reads each WeaponSetN independently.
         if st.ws1_nodes.len() > 0u64 {
             let ws1_s = sort_unique_i32(st.ws1_nodes.view_of())
             out.push_str("      <WeaponSet1 nodes=\"")
@@ -949,6 +964,13 @@ pub fn build_pob2_xml_with_weapon_sets(
             let ws2_s = sort_unique_i32(st.ws2_nodes.view_of())
             out.push_str("      <WeaponSet2 nodes=\"")
             push_csv_i32(mut out, ws2_s.view_of())
+            out.push_str("\" />\n")
+        }
+
+        if st.ws3_nodes.len() > 0u64 {
+            let ws3_s = sort_unique_i32(st.ws3_nodes.view_of())
+            out.push_str("      <WeaponSet3 nodes=\"")
+            push_csv_i32(mut out, ws3_s.view_of())
             out.push_str("\" />\n")
         }
 
