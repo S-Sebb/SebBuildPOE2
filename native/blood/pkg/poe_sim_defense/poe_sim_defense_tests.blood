@@ -2605,3 +2605,14 @@ test "High Alert evasion only applies under an explicit Full Life assumption" {
     assert pob_evasion(ws, full) == ws.evasion + 2500.0
     assert combat_evasion(ws, full) == ws.evasion + 2500.0
 }
+
+test "Starkonja requires explicit Low Life for global evasion" {
+    let ws = make_test_ws_stats(3000.0, 0.0, 500.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT, 150.0)
+    ws.stats.set(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT, 50.0)
+    let low = DefenseExtras { on_low_life: true }
+    assert pob_evasion(ws, DefenseExtras {}) == ws.evasion
+    assert combat_evasion(ws, DefenseExtras { on_full_life: true }) == ws.evasion
+    assert pob_evasion(ws, low) == ws.evasion + 7500.0
+    assert combat_evasion(ws, low) == ws.evasion + 7500.0
+}

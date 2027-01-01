@@ -852,6 +852,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.global(sebbuild.poe_types.STAT_HERALD_DMG_INC, v0))
         return ops
     }
+    // Starkonja's Head (uniques_1.0.json:7459-7463) also has an
+    // independent local evasion roll that always applies.
+    if s.ends_with("% increased global evasion rating when on low life") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT, v0))
+        return ops
+    }
     // Foxshade and its Legacy rune (uniques_1.0.json:2412-2413,
     // augments_1.0.json:7710-7711) grant conditional global stats.
     if s.ends_with("% increased evasion rating when on full life") {

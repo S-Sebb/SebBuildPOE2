@@ -109,6 +109,7 @@ pub struct DefenseExtras {
     pub presence_intimidate: bool = false,
     // PoB ConfigOptions.lua:74-75 requires an explicit Full Life assumption.
     pub on_full_life: bool = false,
+    pub on_low_life: bool = false,
     pub timeline_ev_mult: f64 = 1.0,
     pub wind_dancer_ev_mult: f64 = 1.0,
     pub ghost_dance_es_regen_s: f64 = 0.0,
@@ -356,6 +357,12 @@ priv fn vengeful_fury_armour_mult(
     new_scale / base_scale
 }
 
+priv fn life_conditional_evasion_pct(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
+    if ex.on_full_life { return ws.stats.get(sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT) }
+    if ex.on_low_life { return ws.stats.get(sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT) }
+    0.0
+}
+
 // tree-1.0.0.json 4716, 47895, 56493, 19156 and 52803.
 // Hitting an enemy and being hit are distinct events.
 priv fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
@@ -364,13 +371,13 @@ priv fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseEx
     // estimate while retaining it in resolved stats and combat defence.
     let shield = if ws.max_es > 0.0 { ws.stats.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES) } else { 0.0 }
     let hit = if ex.pob_primary_hit { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
-    let full = if ex.on_full_life { ws.stats.get(sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT) } else { 0.0 }
-    std.f64.max(0.0, ws.evasion + (hit + full - shield) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
+    let life_bonus = life_conditional_evasion_pct(ws, ex)
+    std.f64.max(0.0, ws.evasion + (hit + life_bonus - shield) * ws.stats.get(sebbuild.poe_types.STAT_EX_EV_PER_INC_PCT))
 }
 
 priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
     let inc = if ex.hit_enemy_recently { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
-    if ex.on_full_life { inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT) }
+    inc = inc + life_conditional_evasion_pct(ws, ex)
     if ex.es_recharge_started_recently && ws.max_es > 0.0 && ws.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) <= 0.0 {
         inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY)
     }

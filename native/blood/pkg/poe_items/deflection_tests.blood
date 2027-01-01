@@ -17,3 +17,10 @@ test "Legacy of Foxshade has conditional bonuses and an independent bonded local
     assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT
     assert ops[2u64].is_local && ops[2u64].stat_id == LOCAL_STAT_EV_PCT && ops[2u64].val == 20.0
 }
+
+test "Starkonja keeps local evasion separate from conditional global evasion" {
+    let ops = parse_mod_line("155% increased Evasion Rating\n150% increased Global Evasion Rating when on Low Life", false, true)
+    assert ops.len() == 2u64
+    assert ops[0u64].is_local && ops[0u64].stat_id == LOCAL_STAT_EV_PCT && ops[0u64].val == 155.0
+    assert !ops[1u64].is_local && ops[1u64].stat_id == sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT && ops[1u64].val == 150.0
+}
