@@ -1,0 +1,62 @@
+namespace sebbuild.poe_sim
+
+test "Rage and charge supports only affect linked uses with the required resources" { provide { std.sys.Host } {
+    let world = load_world_context("../..")?
+    let ws = mk_test_ws_stats_w14b()
+    let stage = mk_test_stage_w14b(90i32, true)
+    let state = mk_test_state_w14b(90i32)
+    state.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, supports: ["Raging Cry"],
+        enabled: true, weapon_sets_mask: 1u8, role: "utility",
+    }]
+    let pb = std.Map.new<str, i32>()
+    let active = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+    let inactive = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, pb)
+    assert build_utility_state(active, true, 100.0, 0.5, 1.0).ic_raging_cry_rage == 0.8
+    assert !inactive.has_infernal_cry
+    state.skills = [
+        sebbuild.poe_types.EquippedSkill {
+            name: "Echoing Strikes", gem_lv: 20i32, quality: 0i32, supports: ["Perpetual Charge"],
+            enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        },
+        sebbuild.poe_types.EquippedSkill {
+            name: "Slicing Winds", gem_lv: 20i32, quality: 0i32, supports: ["Heightened Charges"],
+            enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        },
+    ]
+    let linked = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+    let util = build_utility_state(linked, true, 100.0, 0.5, 1.0)
+    assert util.echo_supports.keep_chance == 0.25
+    assert util.echo_supports.double_chance == 0.0
+    assert util.sw_supports.double_chance == 0.25
+    assert util.sw_supports.keep_chance == 0.0
+    let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+    enemy.is_boss = true
+    enemy.poise_threshold = 100000.0
+    enemy.ele_threshold = 1000.0
+    for name in ["Rageforged I", "Rageforged II", "Ferocity"] {
+        let skill = sebbuild.poe_types.EquippedSkill {
+            name: "Viper Strike", gem_lv: 20i32, quality: 0i32, supports: [name.clone()],
+            enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let (spec, sups, meta) = resolve_skill_and_supports(world, skill, true)
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws, spec, skill, sups.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let plain = meta.clone()
+        plain.use_supports = sebbuild.poe_sim_timeline.UseSupports {}
+        let (base, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, plain, inactive)
+        let (dry, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, meta, inactive)
+        assert base.dps > 0.0
+        assert std.f64.abs(base.dps - dry.dps) < 1e-6
+        let source = if name == "Ferocity" {
+            TimelineRunFlags {
+                has_engage_ws3: true, engage_parry_capable: true, engage_keeps_parried: true,
+                engage_dual_wield: true, engage_eff_gem_lv: 18i32, engage_cd_s: 100.0,
+            }
+        } else { active }
+        let (without, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, plain, source)
+        let (with_link, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, meta, source)
+        assert with_link.dps > without.dps
+    }
+} }
