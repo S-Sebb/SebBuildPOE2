@@ -12810,6 +12810,78 @@ fn append_sustain_repairs(
     if count > 1i32 { out.push(combined) }
 }
 
+// If a fixed-duration clear stalls, compare paid gear and links on the
+// encounter that failed. The final pool still requires every layout.
+// Keep each incumbent until a replacement actually removes more life.
+priv fn rescue_pack_clear(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
+) -> u64 {
+    if stage.is_campaign() || st.primary_clear_skill != "Cyclone" { return 0u64 }
+    let index = for i in 0u64..st.skills.len() {
+        if st.skills[i].enabled && st.skills[i].name == st.primary_clear_skill { break i }
+    } else { return 0u64 }
+    let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, st.primary_clear_skill) else { return 0u64 }
+    let evals = 0u64
+    let failed = for c in sebbuild.poe_sim.sustain_cases(spec.build_id) {
+        if c.replay.is_wave() || c.name == "tough_rare" { continue }
+        let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
+        evals += 1u64
+        if r.clear_timeline.targets_killed < c.replay.size() { break c.clone() }
+    } else { return evals }
+    let current = st.clone()
+    let high = 0.0
+    for pass in 0u64..2u64 {
+        for slot in [sebbuild.poe_types.ItemSlot.Weapon1, .Gloves, .Ring1, .Ring2, .Helmet, .Amulet, .Body, .Belt, .Boots] {
+            if pass > 0u64 && slot != .Weapon1 && slot != .Gloves { continue }
+            let options = if slot == .Weapon1 { stage_rare_alternatives(world, spec, stage, current, slot, is_ci_active(current)) }
+                else { Vec.new<sebbuild.poe_types.LiteralItem>() }
+            gear_add_uniques_and_runes(world, spec, stage, current, slot, world.uniques.entries.len().to_i32(), mut options)
+            let base = current.clone()
+            for item in options.view_of() {
+                let t = sebbuild.poe_opt_repairs.with_item_replaced(base, slot, item)
+                if !stage_budget_ok(world.economy, t, stage) { continue }
+                let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
+                evals += 1u64
+                if !r.legal || !stage.meets_ehp_floor(r.sim_ehp_min) || r.clear_timeline.dps <= high { continue }
+                high = r.clear_timeline.dps
+                current = t
+            }
+        }
+        let _ = charge_layout_trial(world, spec, stage, current, mut pool)
+        evals += 1u64
+        if pass > 0u64 { break }
+        let ids = Vec.new<u16>()
+        let price = SupportPricing { costs: [], original: [], within_budget: false }
+        for _slot in 1i32..stage.max_links {
+            let peak = 0.0
+            let winner = current.clone()
+            for sup in world.gems.supports.view_of() {
+                if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+                    || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
+                    || ids.contains(sup.id) || !is_support_allowed_for_skill_in_state(world.gems, current, current.skills[index], sup.id, sup.name) { continue }
+                let combo = ids.clone()
+                combo.push(sup.id)
+                let .Some(t) = support_trial_state(world, stage, current, index, host, combo.view_of(), price) else { continue }
+                let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, t, failed.replay)
+                evals += 1u64
+                if !r.legal || r.clear_timeline.dps <= peak { continue }
+                peak = r.clear_timeline.dps
+                winner = t
+            }
+            if peak <= 0.0 { break }
+            ids = winner.skills[index].support_ids.clone()
+            if peak > high {
+                current = winner
+                high = peak
+                let _ = charge_layout_trial(world, spec, stage, current, mut pool)
+                evals += 1u64
+            }
+        }
+    }
+    evals
+}
+
 // Coverage DPS alone cannot establish a kill on a single Runic target.
 // Search complete Cyclone groups alongside weapon refits and affordable
 // gem levels. A single socket swap can leave every variant below one kill.
@@ -13730,6 +13802,7 @@ priv fn optimize_stage_from_seed(
         }
     }
     if pool.keys.is_empty() && !stage.is_campaign() {
+        total_evals += rescue_pack_clear(world, spec, stage, cur_st, mut pool)
         total_evals += recover_chaos_frontier(world, spec, stage, cur_st, cur_res, mut pool)
         let (idx, rank) = measured_rank(world, spec, stage, pool)
         if idx < pool.keys.len() {
@@ -14549,6 +14622,7 @@ priv fn optimize_stage_from_seed(
     stage.damage_benchmark = .None
     out_res = measure_or_reuse(world, spec, out_st, short, mut pool)
     if pool.keys.is_empty() && !stage.is_campaign() {
+        total_evals += rescue_pack_clear(world, spec, stage, out_st, mut pool)
         total_evals += recover_chaos_frontier(world, spec, stage, out_st, out_res, mut pool)
     }
     let repairs = Vec.new<sebbuild.poe_types.BuildState>()
