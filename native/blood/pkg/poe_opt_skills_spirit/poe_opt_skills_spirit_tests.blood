@@ -3934,3 +3934,20 @@ test "Active search tries Blade of Night and free persistent grants even at zero
         if eq.name == "Idle Hands" { assert eq.granted_by_item && eq.gem_lv == 8i32 }
     }
 }
+
+test "Tangmazu is searchable on Summon Squire only on a Lineage stage" {
+    let db = provide { std.sys.SystemFs } { sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")? }
+    let stage = mk_stage(.Chase, 6i32, true, 8i32)
+    let ctx = SkillOptContext {}
+    let host = sebbuild.poe_gems.get_skill_by_name(db, "Summon Squire") ?? 65535u16
+    let id = sebbuild.poe_gems.get_support_by_name(db, "Tangmazu's Thurible") ?? 65535u16
+    assert is_persistent_skill(db.skills[host.to_u64()])
+    let meta = sebbuild.poe_gems.get_skill_by_name(db, "Cast on Critical") ?? 65535u16
+    assert shortlist_supports(db, meta, [id], [], stage, false, false, false, 4i32, 4i32, false, ctx).is_empty()
+    let eq = sebbuild.poe_types.EquippedSkill { name: "Summon Squire", supports: ["Tangmazu's Thurible"] }
+    assert skill_effective_spirit_cost(db, eq, 0.0, 0.0, 0.0) == 30i32
+    let linked = shortlist_supports(db, host, [id], [], stage, false, false, false, 4i32, 4i32, false, ctx)
+    assert contains_u16(linked.view_of(), id)
+    stage.allow_lineage = false
+    assert shortlist_supports(db, host, [id], [], stage, false, false, false, 4i32, 4i32, false, ctx).is_empty()
+}

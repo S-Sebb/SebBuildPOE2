@@ -48,6 +48,8 @@ pub const LINEAGE_XOPH: u64 = 1u64 << 34u64
 pub const LINEAGE_RATHA: u64 = 1u64 << 35u64
 pub const LINEAGE_AILITH: u64 = 1u64 << 36u64
 
+pub const LINEAGE_TANGMAZU: u64 = 1u64 << 37u64
+
 pub fn LineageMechanics.has(m: LineageMechanics, flag: u64) -> bool {
     (m.flags & flag) != 0u64
 }
@@ -89,6 +91,7 @@ priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut 
         "Styrn's Ferocity" => LINEAGE_FEROCITY, // 39562, 4184
         "Styrn's Mountain" => LINEAGE_MOUNTAIN, // 39629, 4256
         "Tacati's Ire" => LINEAGE_TACATI, // 40106, 4321
+        "Tangmazu's Thurible" => LINEAGE_TANGMAZU, // 40164-40230, 4382-4461
         "Tasalio's Rhythm" => LINEAGE_TASALIO, // 40234, 4463
         "Tul's Stillness" => LINEAGE_TUL, // 41244, 4778
         "Uhtred's Augury" => LINEAGE_AUGURY, // 41306, 4831

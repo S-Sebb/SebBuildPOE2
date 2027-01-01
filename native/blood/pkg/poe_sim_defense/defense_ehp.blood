@@ -836,6 +836,32 @@ priv fn solve_doryani_mh_src(
     (true, lo)
 }
 
+priv fn resolved_deflection_rating(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, eff_ev: f64, eff_armour: f64,
+) -> f64 {
+    let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
+    let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
+    let defl_surr_inc: f64 = if is_surrounded_active(ws_stats, ex) {
+        ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
+    } else {
+        0.0
+    }
+    let defl_inc: f64 = ex.deflect_rating_inc_pct
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+        + defl_surr_inc
+    let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
+    ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
+}
+
+// Companion bonuses use the owner's ratings, never evade/deflect chance.
+pub fn combat_evasion_and_deflection(
+    ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras,
+) -> (f64, f64) {
+    let ev = std.f64.max(0.0, combat_evasion(ws, ex) * ex.self_blinded_ev_mult)
+    let armour = std.f64.max(0.0, ws.armour) * vengeful_fury_armour_mult(ws, ex)
+    (ev, resolved_deflection_rating(ws, ex, ev, armour))
+}
+
 /// Compute Layer A bare PoB2 defense (`ex.bare_pob=true`) or Layer B combat defense (`ex.bare_pob=false`)
 /// with exact 5x5 damage-taken-as shifting, CI/MoM/EB, Goregirdle bisection, and Doryani's Prototype.
 /// Calls `sebbuild.combat_sim.compute_defense_max_hits` directly.
@@ -916,18 +942,7 @@ pub fn compute_defense_for_ws_with(
         1.0
     }
 
-    let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
-    let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
-    let defl_surr_inc: f64 = if is_surrounded_active(ws_stats, ex) {
-        ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
-    } else {
-        0.0
-    }
-    let defl_inc: f64 = ex.deflect_rating_inc_pct
-        + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
-        + defl_surr_inc
-    let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
-    let defl_rating: f64 = ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
+    let defl_rating = resolved_deflection_rating(ws_stats, ex, eff_ev, eff_armour)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
         std.f64.clamp(ws_stats.deflect_pct / 100.0, 0.0, DEFLECT_CHANCE_CAP)
     } else {
@@ -1414,18 +1429,7 @@ priv fn estimate_pob2_total_ehp_core(
     let ev_cap_pct: f64 = if ex.max_evade_chance_cap_pct > 0.0 { ex.max_evade_chance_cap_pct } else { 95.0 }
     let ev_cap: f64 = std.f64.clamp(ev_cap_pct / 100.0, 0.0, 0.95)
     let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
-    let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
-    let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
-    let defl_surr_inc: f64 = if is_surrounded_active(ws_stats, ex) {
-        ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
-    } else {
-        0.0
-    }
-    let defl_inc: f64 = ex.deflect_rating_inc_pct
-        + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
-        + defl_surr_inc
-    let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
-    let defl_rating: f64 = ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
+    let defl_rating = resolved_deflection_rating(ws_stats, ex, eff_ev, eff_armour)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
         std.f64.clamp(ws_stats.deflect_pct / 100.0, 0.0, DEFLECT_CHANCE_CAP)
     } else {

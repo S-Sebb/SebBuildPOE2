@@ -517,7 +517,20 @@ pub struct DefenseSummary {
     pub net_chaos_res_pct: f64 = 0.0,
 }
 
+// Per-host modifiers, separate from the player's own defences and DPS.
+pub struct CompanionModifiers {
+    pub skill_index: u64,
+    pub skill: str,
+    pub weapon_set: u8,
+    pub added_evasion: f64,
+    pub added_deflection: f64,
+    pub damage_mult: f64,
+    pub max_life_mult: f64,
+    pub increased_size_pct: f64,
+}
+
 pub struct SimResult {
+    pub companion_modifiers: Vec<CompanionModifiers> = [],
     pub legal: bool,
     pub legality_errors: Vec<str>,
     pub boss_dps: f64,

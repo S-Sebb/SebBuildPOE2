@@ -192,6 +192,23 @@ pub fn run_sim_command_ex(
                 w.str(le)
             }
             w.end_array()
+            if !sim.companion_modifiers.is_empty() {
+                w.key("companion_modifiers")
+                w.begin_array()
+                for bonus in sim.companion_modifiers.view_of() {
+                    w.begin_object()
+                    w.field_str("skill", bonus.skill)
+                    w.field_i64("skill_index", bonus.skill_index.to_i64())
+                    w.field_i64("weapon_set", bonus.weapon_set.to_i64())
+                    push_f64_or_zero(mut w, "added_evasion", bonus.added_evasion)
+                    push_f64_or_zero(mut w, "added_deflection", bonus.added_deflection)
+                    push_f64_or_zero(mut w, "damage_mult", bonus.damage_mult)
+                    push_f64_or_zero(mut w, "max_life_mult", bonus.max_life_mult)
+                    push_f64_or_zero(mut w, "increased_size_pct", bonus.increased_size_pct)
+                    w.end_object()
+                }
+                w.end_array()
+            }
             w.key("def_ws1")
             w.begin_object()
             push_f64_or_zero(mut w, "effective_pool", sim.def_ws1.effective_pool)

@@ -1037,6 +1037,12 @@ pub fn is_support_excluded_for_host_skill(
     }
     let sk = db.skills[hi]
     let sup = db.supports[si]
+    // Trigger containers have permissive compatibility before their spell
+    // is known. A plain container is not a Companion (GGPK other.lua:18354).
+    if sup.name == "Tangmazu's Thurible" {
+        let .Some(tag) = db.skill_types.lookup("Companion") else { return true }
+        if !sk.skill_types.has(tag) { return true }
+    }
     let has_non_ailment_dot: bool = skill_has_non_ailment_dot(db, sk)
     let is_spell_ok: bool = skill_is_spell_for_db(db, sk)
     if !is_support_mechanically_valid_for_skill(

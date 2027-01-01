@@ -62,3 +62,36 @@ test "Tangmazu reserves 30 Spirit on its active Squire set only" {
         assert linked.total_reserved == 30i32
     }
 }
+
+test "Tangmazu uses full tens of owner combat ratings only on the linked Companion" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let st = mk_test_state_w14b(95i32)
+        let stats = mk_test_ws_stats_w14b()
+        stats.evasion = 109.0
+        stats.stats = sebbuild.poe_types.StatBlock.new()
+        stats.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 50.0)
+        let ex = sebbuild.poe_sim_defense.DefenseExtras.default()
+        ex.flat_deflection_rating = 8.0
+        let host = sebbuild.poe_types.EquippedSkill {
+            name: "Summon Squire", supports: ["Tangmazu's Thurible"], weapon_sets_mask: 2u8,
+        }
+        let off = host.clone()
+        off.enabled = false
+        let other = host.clone()
+        other.name = "Cast on Critical"
+        let bare = host.clone()
+        bare.supports = []
+        st.skills = [off, other, bare, host]
+        let out = Vec.new<sebbuild.poe_types.CompanionModifiers>()
+        append_companions(world, st, 1u8, stats, ex, mut out)
+        assert out.is_empty()
+        append_companions(world, st, 2u8, stats, ex, mut out)
+        assert out.len() == 1u64 && out[0u64].skill_index == 3u64
+        let effect = out[0u64]
+        assert effect.weapon_set == 2u8 && effect.added_evasion == 40.0 && effect.added_deflection == 24.0
+        assert effect.max_life_mult == 1.2 && effect.damage_mult == 1.2 && effect.increased_size_pct == 20.0
+        let rf = scan_timeline_run_flags_for_ws(world, st, mk_test_stage_w14b(95i32, false), 2u8, stats, std.Map.new<str, i32>())
+        assert rf.has_tangmazu
+    }
+}

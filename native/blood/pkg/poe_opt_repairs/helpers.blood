@@ -127,6 +127,7 @@ pub fn clone_defense_summary(d: sebbuild.poe_types.DefenseSummary) -> sebbuild.p
 pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {
     sebbuild.poe_types.SimResult {
         legal: r.legal,
+        companion_modifiers: r.companion_modifiers.clone(),
         legality_errors: clone_strs(r.legality_errors.view_of()),
         boss_dps: r.boss_dps,
         clear_dps: r.clear_dps,
