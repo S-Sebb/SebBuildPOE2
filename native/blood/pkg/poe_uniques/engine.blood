@@ -772,6 +772,31 @@ pub fn synthesize_mageblood_variants(
     let .Some(mb_e) = db.get_entry_view(mb_id) else { return out }
 
     let live_price: f64 = mb_e.market_price_div
+    // uniques_1.0.json:18232-18237. One bonus per distinct Legacy,
+    // scaled by the total duplicate count. Repeating only the first
+    // Legacy represents each possible effect set exactly once.
+    if max_variants > 3i32 && stat_weights.is_empty() {
+        let n = db.mageblood_legacies.len()
+        for a in 0u64..n {
+            for b in a..n {
+                for c in b..n {
+                    if c == b && b != a { continue }
+                    for d in c..n {
+                        if d == c && c != a { continue }
+                        let legs = [db.mageblood_legacies[a].short_name.clone(),
+                            db.mageblood_legacies[b].short_name.clone(),
+                            db.mageblood_legacies[c].short_name.clone(),
+                            db.mageblood_legacies[d].short_name.clone()]
+                        let v = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv,
+                            live_price, slot, legs, "${a}_${b}_${c}_${d}")
+                        if budget_ok(v.price_div, remaining_budget_div) { out.push(v) }
+                        if out.len().to_i32() >= max_variants { return out }
+                    }
+                }
+            }
+        }
+        return out
+    }
     // Score each legacy by current weights and pick top 6.
     let scored = Vec.new<(f64, str)>()
     for ld in db.mageblood_legacies {

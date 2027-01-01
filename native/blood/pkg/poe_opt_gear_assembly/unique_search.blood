@@ -54,8 +54,11 @@ fn search_unique_items(
         let price = sebbuild.poe_catalog.unique_price_div(cat, e.name_en, e.market_price_div)
         if price <= 0.0 || !std.f64.is_finite(price) { continue }
         let before = out.len()
+        let variant_cap = if e.name_en == "Mageblood" && top_k >= udb.entries.len().to_i32() {
+            2147483647i32
+        } else { std.num.max(3i32, e.cards.len().to_i32()) }
         let variants = sebbuild.poe_uniques.synthesize_unique_variants(udb, e.name_en, slot, stage,
-            weights.view_of(), .None, std.num.max(3i32, e.cards.len().to_i32()), ci_active)
+            weights.view_of(), .None, variant_cap, ci_active)
         for v in variants {
             let raw = if !v.legacies.is_empty() {
                 let .Some(mb) = build_unified_mageblood(udb, stage.tier, slot, v.legacies.view_of()) else { continue }

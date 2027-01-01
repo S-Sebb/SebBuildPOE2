@@ -8398,6 +8398,20 @@ priv fn support_trial_status(
     }
 }
 
+priv fn score_support_trial(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    res: sebbuild.poe_types.SimResult,
+    sk_i: u64,
+    host_id: u16,
+    combo: [u16],
+) -> Option<sebbuild.poe_tree_solver.EvalStatus> {
+    let .Some(cand) = support_trial_state(world, stage, st, sk_i, host_id, combo) else { return .None }
+    .Some(support_trial_status(stage, st, res, cand, eval_state(world, spec, stage, cand)))
+}
+
 fn run_full_support_2swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -8815,19 +8829,27 @@ fn run_full_support_2swap_sweep_ex(
                 if remaining_stage_s(t0, deadline_ms) <= 0.25 {
                     return Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(combos.len(), .Timeout)
                 }
-                let states = Vec.new<sebbuild.poe_types.BuildState>()
-                let indices = Vec.new<u64>()
-                for i in 0u64..combos.len() {
-                    if support_trial_state(world, stage, cur_st, sk_i, host_id, combos[i].view_of()) is .Some(cand) {
-                        states.push(cand)
-                        indices.push(i)
+                // Construct, validate and price each trial on its worker too.
+                // Return only status and count actual simulations in catalog order.
+                let indices = Vec.with_capacity<u64>(combos.len())
+                for i in 0u64..combos.len() { indices.push(i) }
+                let results = if threads > 1u64 && combos.len() > 1u64 {
+                    std.tasks.par_map<u64, Option<sebbuild.poe_tree_solver.EvalStatus>>(indices.view_of(), |i| {
+                        score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of())
+                    })
+                } else {
+                    let serial = Vec.new<Option<sebbuild.poe_tree_solver.EvalStatus>>()
+                    for i in indices {
+                        serial.push(score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of()))
+                    }
+                    serial
+                }
+                for i in 0u64..results.len() {
+                    if results[i] is .Some(status) {
+                        scores[i] = status
+                        batch_evals = batch_evals + 1u64
                     }
                 }
-                let results = eval_states_maybe_par(world, spec, stage, states.view_of(), threads)
-                for i in 0u64..results.len() {
-                    scores[indices[i]] = support_trial_status(stage, cur_st, cur_res, states[i], results[i])
-                }
-                batch_evals = batch_evals + results.len()
                 scores
             },
         )

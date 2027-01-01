@@ -1754,6 +1754,8 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
                 let raw = vars[0u64].item.clone()
                 let _ = sebbuild.poe_items.finalize_item(db, mut raw, e.req_lv, false)?
             } else {
+                // All nonempty subsets of up to four of the 14 Legacy effects.
+                if e.name_en == "Mageblood" { assert counts[e.id.to_u64()] == 1470i32 }
                 assert counts[e.id.to_u64()] >= std.num.max(1i32, e.cards.len().to_i32())
                 available = available + 1i32
             }

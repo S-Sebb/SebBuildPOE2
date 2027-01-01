@@ -169,6 +169,32 @@ priv fn SupportComboCache.store(mut c: SupportComboCache, sorted_key: [u16], sta
     }
 }
 
+priv fn cache_support_batch(
+    mut cache: SupportComboCache,
+    combos: [Vec<u16>],
+    start: u64,
+    end: u64,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+) -> bool {
+    let pending = Vec.new<Vec<u16>>()
+    for i in start..end {
+        let key = combos[i].clone()
+        sort_u16_asc(mut key)
+        if cache.lookup(key.view_of()) is .None { pending.push(combos[i].clone()) }
+    }
+    if !pending.is_empty() {
+        let scores = eval_batch(pending.view_of())
+        if scores.len() != pending.len() { return false }
+        for i in 0u64..pending.len() {
+            let key = pending[i].clone()
+            sort_u16_asc(mut key)
+            cache.store(key.view_of(), scores[i])
+            cache.eval_count = cache.eval_count + 1i32
+        }
+    }
+    true
+}
+
 priv fn eval_combo_cached(
     mut cache: SupportComboCache,
     combo: [u16],
@@ -394,54 +420,46 @@ pub fn optimize_skill_supports_2swap_batch(
         let best_1_sc: f64 = cur_score
         let best_1_vec = Vec.new<u16>()
 
-        // Phase 1a: replace each mutable slot with every candidate not equipped.
-        for mi in mutable_idxs.view_of() {
+        // Enumerate replacements first and additions last. All candidates
+        // use the same baseline until the entire one-swap pass ends.
+        let singles = Vec.new<Vec<u16>>()
+        let pool_indices = Vec.new<u64>()
+        let targets = mutable_idxs.clone()
+        if cur.len().to_i32() < cfg.max_sockets { targets.push(cur.len()) }
+        for mi in targets.view_of() {
             for pi in 0u64..pool.len() {
                 let add_id = pool[pi]
                 if contains_u16(cur.view_of(), add_id) { continue }
                 let nxt = cur.clone()
-                nxt[mi] = add_id
-                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
-                    continue
-                }
+                if mi == cur.len() { nxt.push(add_id) } else { nxt[mi] = add_id }
+                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) { continue }
                 pool_had_legal_1swap[pi] = 1u8
-                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_batch)
-                if st is .Ok(sc) {
-                    if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
-                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
-                        && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
-                    {
-                        best_1_ok = true
-                        best_1_sc = sc
-                        best_1_vec = nxt
-                    }
-                }
+                pool_indices.push(pi)
+                singles.push(nxt)
             }
         }
-
-        // Phase 1b: add into an empty socket if below max_sockets.
-        if cur.len().to_i32() < cfg.max_sockets {
-            for pi in 0u64..pool.len() {
-                let add_id = pool[pi]
-                if contains_u16(cur.view_of(), add_id) { continue }
-                let nxt = cur.clone()
-                nxt.push(add_id)
-                if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
-                    continue
-                }
-                pool_had_legal_1swap[pi] = 1u8
-                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_batch)
-                if st is .Ok(sc) {
+        let offset = 0u64
+        while offset < singles.len() {
+            let stop = std.num.min(offset + 64u64, singles.len())
+            if !cache_support_batch(mut cache, singles.view_of(), offset, stop, eval_batch) { return .None }
+            for i in offset..stop {
+                let pi = pool_indices[i]
+                let nxt = singles[i]
+                let key = nxt.clone()
+                sort_u16_asc(mut key)
+                if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
                     if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
                     {
                         best_1_ok = true
                         best_1_sc = sc
-                        best_1_vec = nxt
+                        best_1_vec = nxt.clone()
                     }
                 }
             }
+            if cache.timeouts > 0i32 { break }
+            offset = stop
         }
 
         // Phase 1c: optional drop.
@@ -597,22 +615,7 @@ pub fn optimize_skill_supports_2swap_batch(
         let start = 0u64
         while start < pairs.len() {
             let end = std.num.min(start + 64u64, pairs.len())
-            let pending = Vec.new<Vec<u16>>()
-            for i in start..end {
-                let key = pairs[i].clone()
-                sort_u16_asc(mut key)
-                if cache.lookup(key.view_of()) is .None { pending.push(pairs[i].clone()) }
-            }
-            if !pending.is_empty() {
-                let scores = eval_batch(pending.view_of())
-                if scores.len() != pending.len() { return .None }
-                for i in 0u64..pending.len() {
-                    let key = pending[i].clone()
-                    sort_u16_asc(mut key)
-                    cache.store(key.view_of(), scores[i])
-                    cache.eval_count = cache.eval_count + 1i32
-                }
-            }
+            if !cache_support_batch(mut cache, pairs.view_of(), start, end, eval_batch) { return .None }
             for i in start..end {
                 let nxt = pairs[i]
                 let key = nxt.clone()
