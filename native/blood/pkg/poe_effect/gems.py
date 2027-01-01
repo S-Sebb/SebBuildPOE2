@@ -139,6 +139,12 @@ def supports(lab, hosts):
 
     # Some rules need a partner, such as more damage to Bleeding enemies. Retry each gem
     # that stayed silent next to every other usable support, on the skills builds use.
+    # Unobtainable gems serve too: plain Bleed and Poison chance exist only on those.
+    retired = [
+        s["name"]
+        for s in data["supports"]
+        if not s["obtainable_in_101"] and s["constant_stats"]
+    ]
     pairs = {}
     for g in gems:
         name = g["name"]
@@ -151,8 +157,10 @@ def supports(lab, hosts):
             :: max(1, len(mine) // 3)
         ][:4]
         for n, h in mine:
-            for mate in lab.skills[n]["supports"]:
-                if mate == name or f"support:{mate}" not in lab.modelled:
+            for mate in lab.skills[n]["supports"] + retired:
+                if mate == name or (
+                    mate not in retired and f"support:{mate}" not in lab.modelled
+                ):
                     continue
                 p = lambda sup: (lambda q: {**q, "items": h[3]} if h[3] else q)(
                     host_patch(lab, lab.states[h[1]], n, h[2], sup)
