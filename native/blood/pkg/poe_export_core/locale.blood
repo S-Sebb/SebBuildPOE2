@@ -636,7 +636,9 @@ pub fn tokenize_mod_template_key(line: str) -> (str, Vec<str>) {
             j = j + 1u64
         }
     }
-    let final_key = collapse_ws_bytes(k2.to_str() ?? raw_key)
+    // PoE2DB sometimes separates a possessive suffix from its keyword,
+    // e.g. "Companion 's Life" (uniques_1.0.json:2378,7463).
+    let final_key = collapse_ws_bytes(k2.to_str() ?? raw_key).replace(" 's ", "'s ")
     (final_key, nums)
 }
 

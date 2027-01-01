@@ -2686,3 +2686,12 @@ test "Secured Wraps drops hidden adjacent base rows before counting XML and tool
     item.implicit_lines_override = []
     assert !item_slot_tooltip(item, [leaked], .ZhTw, ZhTwDict.empty()).contains("Fists of Stone")
 }
+
+test "Companion possessive spacing resolves both hit redirection templates" {
+    let (key, nums) = tokenize_mod_template_key("15% of Damage from Hits is taken from your Damageable Companion 's Life before you")
+    assert key == "#% of damage from hits is taken from your damageable companion's life before you"
+    assert nums.len() == 1u64 && nums[0u64] == "15"
+    let (deflected, rolls) = tokenize_mod_template_key("14% of Damage from Deflected Hits is taken from Damageable Companion 's Life before you")
+    assert deflected == "#% of damage from deflected hits is taken from damageable companion's life before you"
+    assert rolls.len() == 1u64 && rolls[0u64] == "14"
+}
