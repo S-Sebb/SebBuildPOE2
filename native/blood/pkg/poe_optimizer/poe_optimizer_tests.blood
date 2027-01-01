@@ -5935,3 +5935,32 @@ test "a measured winner cannot supply its own only damage comparison" {
     let both = independent_reference(b, ["winner", "rival"], "winner")
     assert both.samples == 2i32 && both.accepts(r.sim)
 }
+
+test "hard feasibility and legality error count precede fun across stage comparators" {
+    let stage = sebbuild.poe_specs.chayula_dagger_spec().stages[9u64].clone()
+    stage.min_boots_ms = 0.0
+    stage.min_fun_criteria = 5i32
+    stage.min_pob_ehp = 1000.0
+    stage.budget_cap_div = .Some(25.0)
+    let a = make_test_stage_result(10i32, "Chase", 100.0)
+    a.sim.sim_ehp_min = 1200.0
+    a.sim.fun_criteria_met = 4i32
+    a.sim.total_cost_div = 24.0
+    for deficit in 0i32..3i32 {
+        let b = a.sim.clone()
+        b.fun_criteria_met = 7i32
+        b.objective = 10000.0
+        if deficit == 0i32 { b.total_cost_div = 25.1 }
+        if deficit == 1i32 { b.sim_ehp_min = 800.0 }
+        let good = a.sim.clone()
+        if deficit == 2i32 {
+            good.legal = false
+            b.legal = false
+            good.legality_errors = ["missing level"]
+            b.legality_errors = ["missing level", "overspent"]
+        }
+        assert is_strictly_better_opt(good, b, stage, 1e-7)
+        assert is_strictly_better_for_stage(a.state, good, a.state, b, stage, 1e-7)
+        assert !is_strictly_better_for_stage_with_prev(a.state, b, a.state, good, stage, .None, 1e-7)
+    }
+}

@@ -1,0 +1,136 @@
+namespace sebbuild.poe_optimizer
+
+// A stage-local cache. The world, stage and predecessor are fixed here.
+// Only successful independent measurements can define damage floors.
+struct FinalistPool {
+    pub benchmark: sebbuild.poe_types.DamageBenchmark,
+    pub keys: Vec<str>,
+    pub measured: Vec<sebbuild.poe_types.SimResult>,
+    pub qualified: bool = false,
+}
+
+priv fn measure_finalist(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    short: sebbuild.poe_types.SimResult,
+) -> sebbuild.poe_types.SimResult {
+    let r = short.clone()
+    sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
+    sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, st, mut r)
+    r
+}
+
+fn measure_or_reuse(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    short: sebbuild.poe_types.SimResult, pool: FinalistPool,
+) -> sebbuild.poe_types.SimResult {
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    for i in 0u64..pool.keys.len() {
+        if key == pool.keys[i] { return pool.measured[i].clone() }
+    }
+    measure_finalist(world, spec, stage, st, short)
+}
+
+fn independent_reference(
+    benchmark: sebbuild.poe_types.DamageBenchmark, keys: [str], final_key: str,
+) -> sebbuild.poe_types.DamageBenchmark {
+    // A sole sample cannot establish a comparison against itself.
+    if benchmark.samples == 1i32 && keys.len() == 1u64 && keys[0u64] == final_key {
+        return sebbuild.poe_types.DamageBenchmark {}
+    }
+    benchmark
+}
+
+// G-FUN-01: compare complete same-stage alternatives before comfort selection.
+// Re-evaluate retained loadouts under the current budget and predecessor. An
+// imported score or a different stage cannot become a damage reference.
+fn benchmark_finalists(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    candidates: [sebbuild.poe_types.BuildState],
+    threads: u64,
+    mut current: sebbuild.poe_types.BuildState,
+    mut score: sebbuild.poe_types.SimResult,
+) -> FinalistPool needs { std.tasks.Tasks } {
+    let pool = FinalistPool { benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+    let damage_stage = stage.clone()
+    damage_stage.min_fun_criteria = 0i32
+    let seen = std.Set.new<str>()
+    let unique = Vec.new<sebbuild.poe_types.BuildState>()
+    for st in candidates {
+        if st.stage_num != stage.stage_num || st.build_id != spec.build_id
+            || !stage_primary_skills_allowed_opt(st, stage) { continue }
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if seen.contains(key) { continue }
+        seen.insert(key)
+        if !stage_budget_ok(world.economy, st, stage)
+            || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
+        unique.push(st.clone())
+    }
+    let trials = eval_states_maybe_par(world, spec, stage, unique.view_of(), threads)
+    let shortlist = Vec.new<u64>()
+    for i in 0u64..unique.len() {
+        if stage_gates_met(unique[i], trials[i], damage_stage) { shortlist.push(i) }
+    }
+    let scores = if threads > 1u64 && shortlist.len() > 1u64 {
+        std.tasks.par_map<u64, sebbuild.poe_types.SimResult>(shortlist.view_of(), |i| {
+            measure_finalist(world, spec, stage, unique[i], trials[i])
+        })
+    } else {
+        let serial = Vec.new<sebbuild.poe_types.SimResult>()
+        for i in shortlist.view_of() { serial.push(measure_finalist(world, spec, stage, unique[i], trials[i])) }
+        serial
+    }
+    let eligible = Vec.new<u64>()
+    for j in 0u64..shortlist.len() {
+        let i = shortlist[j]
+        if !stage_gates_met(unique[i], scores[j], damage_stage) { continue }
+        let before = pool.benchmark.samples
+        pool.benchmark.observe(scores[j])
+        if pool.benchmark.samples == before { continue }
+        eligible.push(i)
+        pool.keys.push(sebbuild.poe_opt_io.serialize_build_state_json(unique[i]))
+        pool.measured.push(scores[j].clone())
+    }
+    // Prefer joint qualifiers. If none exist, keep a sustainable diagnostic
+    // candidate and let the missing damage or fun gate fail explicitly.
+    let winner = eligible.len()
+    let rank = -1i32
+    for j in 0u64..eligible.len() {
+        let r = pool.measured[j]
+        let priority = if !pool.benchmark.accepts(r) { 0i32 }
+            else if !stage_gates_met(unique[eligible[j]], r, stage) { 1i32 } else { 2i32 }
+        if priority > rank || (priority == rank && best_legal_should_take_with_margin(world, spec, stage,
+            unique[eligible[j]], r, unique[eligible[winner]], pool.measured[winner], 1e-7)) {
+            winner = j
+            rank = priority
+        }
+    }
+    if winner < eligible.len() {
+        current = unique[eligible[winner]].clone()
+        score = trials[eligible[winner]].clone()
+        pool.qualified = rank == 2i32
+    }
+    pool
+}
+
+// Never certify a solitary loadout. If a distinct audited build passes all
+// physical gates, its measured axes also belong in the observed maxima.
+fn complete_reference(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    pool: FinalistPool, st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> sebbuild.poe_types.DamageBenchmark {
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    let b = independent_reference(pool.benchmark, pool.keys.view_of(), key)
+    if b.samples == 0i32 || pool.keys.contains(key) { return b }
+    let physical = stage.clone()
+    physical.damage_benchmark = .None
+    physical.min_fun_criteria = 0i32
+    if stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
+        && stage_budget_ok(world.economy, st, stage) { b.observe(r) }
+    b
+}

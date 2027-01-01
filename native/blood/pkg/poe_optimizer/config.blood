@@ -232,62 +232,53 @@ pub fn remaining_stage_s(t0: std.time.Timer, deadline_ms: u64) -> f64 needs { st
     }
 }
 
+// Shared ordering for incomplete and complete candidates. A hard deficit
+// precedes comfort or objective. Missing gates remain searchable and the
+// authoritative ledger is checked separately at each stage boundary.
+priv fn feasibility_order(
+    cand: sebbuild.poe_types.SimResult, best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec, c_chaos: f64, b_chaos: f64,
+) -> Option<bool> {
+    if cand.legal != best.legal { return .Some(cand.legal) }
+    if !cand.legal && cand.legality_errors.len() != best.legality_errors.len() {
+        return .Some(cand.legality_errors.len() < best.legality_errors.len())
+    }
+    if mana_sustainable(cand) != mana_sustainable(best) { return .Some(mana_sustainable(cand)) }
+    if stage.budget_cap_div is .Some(cap) {
+        let c = std.f64.max(0.0, cand.total_cost_div - cap)
+        let b = std.f64.max(0.0, best.total_cost_div - cap)
+        if std.f64.abs(c - b) > 1e-6 { return .Some(c < b) }
+    }
+    if damage_qualified(stage, cand) != damage_qualified(stage, best) { return .Some(damage_qualified(stage, cand)) }
+    if stage.min_chaos_res_pct > 0.0 {
+        let c = std.f64.min(stage.min_chaos_res_pct, c_chaos)
+        let b = std.f64.min(stage.min_chaos_res_pct, b_chaos)
+        if std.f64.abs(c-b) > 1e-4 { return .Some(c > b) }
+    }
+    if stage.min_item_rarity > 0.0 {
+        let c = std.f64.min(stage.min_item_rarity - 0.5, cand.item_rarity_pct)
+        let b = std.f64.min(stage.min_item_rarity - 0.5, best.item_rarity_pct)
+        if std.f64.abs(c-b) > 1e-4 { return .Some(c > b) }
+    }
+    if stage.min_pob_ehp > 0.0 {
+        let c = stage.meets_ehp_floor(cand.sim_ehp_min)
+        let b = stage.meets_ehp_floor(best.sim_ehp_min)
+        if c != b { return .Some(c) }
+        if !c && std.f64.abs(cand.sim_ehp_min - best.sim_ehp_min) > 1e-4 { return .Some(cand.sim_ehp_min > best.sim_ehp_min) }
+    }
+    let cm = std.num.min(stage.min_fun_criteria, cand.fun_criteria_met)
+    let bm = std.num.min(stage.min_fun_criteria, best.fun_criteria_met)
+    if cm != bm { return .Some(cm > bm) }
+    .None
+}
+
 pub fn is_strictly_better_opt(
     cand: sebbuild.poe_types.SimResult,
     best: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
     tol: f64,
 ) -> bool {
-    if cand.legal && !best.legal {
-        return true
-    }
-    if !cand.legal && best.legal {
-        return false
-    }
-    if cand.legal && best.legal && mana_sustainable(cand) != mana_sustainable(best) {
-        return mana_sustainable(cand)
-    }
-    if cand.legal && best.legal && damage_qualified(stage, best) && !damage_qualified(stage, cand) {
-        return false
-    }
-    let min_fun = stage.min_fun_criteria
-    if min_fun > 0i32 {
-        let cm = if cand.fun_criteria_met >= min_fun { min_fun } else { cand.fun_criteria_met }
-        let bm = if best.fun_criteria_met >= min_fun { min_fun } else { best.fun_criteria_met }
-        if cm != bm {
-            return cm > bm
-        }
-    }
-    let min_ch = stage.min_chaos_res_pct
-    if min_ch > 0.0 {
-        let c_ch = std.f64.min(min_ch, min_net_chaos_res_pct(cand))
-        let b_ch = std.f64.min(min_ch, min_net_chaos_res_pct(best))
-        if c_ch > b_ch + 1e-4 {
-            return true
-        }
-        if b_ch > c_ch + 1e-4 {
-            return false
-        }
-    }
-    let min_iir = stage.min_item_rarity
-    if min_iir > 0.0 {
-        let iir_floor = std.f64.max(0.0, min_iir - 0.5)
-        let c_iir = std.f64.min(iir_floor, cand.item_rarity_pct)
-        let b_iir = std.f64.min(iir_floor, best.item_rarity_pct)
-        if c_iir > b_iir + 1e-4 {
-            return true
-        }
-        if b_iir > c_iir + 1e-4 {
-            return false
-        }
-    }
-    if !cand.legal && !best.legal {
-        let ce = cand.legality_errors.len()
-        let be = best.legality_errors.len()
-        if ce != be {
-            return ce < be
-        }
-    }
+    if feasibility_order(cand, best, stage, min_net_chaos_res_pct(cand), min_net_chaos_res_pct(best)) is .Some(take) { return take }
     cand.objective > best.objective + tol
 }
 
@@ -299,71 +290,31 @@ pub fn is_strictly_better_for_stage(
     stage: sebbuild.poe_types.StageSpec,
     tol: f64,
 ) -> bool {
-    if cand.legal && !best.legal {
-        return true
-    }
-    if !cand.legal && best.legal {
-        return false
-    }
-    if cand.legal && best.legal && mana_sustainable(cand) != mana_sustainable(best) {
-        return mana_sustainable(cand)
-    }
+    if state_feasibility_order(cand_st, cand, best_st, best, stage) is .Some(take) { return take }
+    cand.objective > best.objective + tol
+}
+
+priv fn state_feasibility_order(
+    cand_st: sebbuild.poe_types.BuildState, cand: sebbuild.poe_types.SimResult,
+    best_st: sebbuild.poe_types.BuildState, best: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> Option<bool> {
     if cand.legal && best.legal && stage.min_boots_ms > 0.0 {
         let meets = sebbuild.poe_opt_repairs.boots_meet_floor(cand_st, stage)
         if meets != sebbuild.poe_opt_repairs.boots_meet_floor(best_st, stage) {
             // Fixing one floor must not trade away a different satisfied floor.
-            if !meets { return false }
+            if !meets { return .Some(false) }
             if stage.min_item_rarity > 0.0 && best.item_rarity_pct >= stage.min_item_rarity - 0.5
-                && cand.item_rarity_pct < stage.min_item_rarity - 0.5 { return false }
-            if stage.meets_ehp_floor(best.sim_ehp_min) && !stage.meets_ehp_floor(cand.sim_ehp_min) { return false }
-            if state_meets_chaos_res_floor(best_st, best, stage) && !state_meets_chaos_res_floor(cand_st, cand, stage) { return false }
-            return cand.fun_criteria_met >= std.num.min(best.fun_criteria_met, stage.min_fun_criteria)
+                && cand.item_rarity_pct < stage.min_item_rarity - 0.5 { return .Some(false) }
+            if stage.meets_ehp_floor(best.sim_ehp_min) && !stage.meets_ehp_floor(cand.sim_ehp_min) { return .Some(false) }
+            if state_meets_chaos_res_floor(best_st, best, stage) && !state_meets_chaos_res_floor(cand_st, cand, stage) { return .Some(false) }
+            return .Some(cand.fun_criteria_met >= std.num.min(best.fun_criteria_met, stage.min_fun_criteria) && mana_sustainable(cand) && (!damage_qualified(stage, best) || damage_qualified(stage, cand)))
         }
     }
-    if cand.legal && best.legal && damage_qualified(stage, best) && !damage_qualified(stage, cand) {
-        return false
-    }
-    let min_fun = stage.min_fun_criteria
-    if min_fun > 0i32 {
-        let cm = if cand.fun_criteria_met >= min_fun { min_fun } else { cand.fun_criteria_met }
-        let bm = if best.fun_criteria_met >= min_fun { min_fun } else { best.fun_criteria_met }
-        if cm != bm {
-            return cm > bm
-        }
-    }
-    let min_ch = stage.min_chaos_res_pct
-    if min_ch > 0.0 {
-        let c_raw = if is_ci_active(cand_st) { min_ch } else { min_net_chaos_res_pct(cand) }
-        let b_raw = if is_ci_active(best_st) { min_ch } else { min_net_chaos_res_pct(best) }
-        let c_ch = std.f64.min(min_ch, c_raw)
-        let b_ch = std.f64.min(min_ch, b_raw)
-        if c_ch > b_ch + 1e-4 {
-            return true
-        }
-        if b_ch > c_ch + 1e-4 {
-            return false
-        }
-    }
-    let min_iir = stage.min_item_rarity
-    if min_iir > 0.0 {
-        let iir_floor = std.f64.max(0.0, min_iir - 0.5)
-        let c_iir = std.f64.min(iir_floor, cand.item_rarity_pct)
-        let b_iir = std.f64.min(iir_floor, best.item_rarity_pct)
-        if c_iir > b_iir + 1e-4 {
-            return true
-        }
-        if b_iir > c_iir + 1e-4 {
-            return false
-        }
-    }
-    if !cand.legal && !best.legal {
-        let ce = cand.legality_errors.len()
-        let be = best.legality_errors.len()
-        if ce != be {
-            return ce < be
-        }
-    }
-    cand.objective > best.objective + tol
+    let c = if is_ci_active(cand_st) { stage.min_chaos_res_pct } else { min_net_chaos_res_pct(cand) }
+    let b = if is_ci_active(best_st) { stage.min_chaos_res_pct } else { min_net_chaos_res_pct(best) }
+    feasibility_order(cand, best, stage, c, b)
+
 }
 
 /// True when BOTH Boss DPS AND Clear DPS drop below `ref * ratio` simultaneously.
@@ -417,55 +368,7 @@ pub fn is_strictly_better_for_stage_with_prev(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     tol: f64,
 ) -> bool {
-    if cand.legal && !best.legal {
-        return true
-    }
-    if !cand.legal && best.legal {
-        return false
-    }
-    if cand.legal && best.legal && damage_qualified(stage, best) && !damage_qualified(stage, cand) {
-        return false
-    }
-    let min_fun = stage.min_fun_criteria
-    if min_fun > 0i32 {
-        let cm = if cand.fun_criteria_met >= min_fun { min_fun } else { cand.fun_criteria_met }
-        let bm = if best.fun_criteria_met >= min_fun { min_fun } else { best.fun_criteria_met }
-        if cm != bm {
-            return cm > bm
-        }
-    }
-    let min_ch = stage.min_chaos_res_pct
-    if min_ch > 0.0 {
-        let c_raw = if is_ci_active(cand_st) { min_ch } else { min_net_chaos_res_pct(cand) }
-        let b_raw = if is_ci_active(best_st) { min_ch } else { min_net_chaos_res_pct(best) }
-        let c_ch = std.f64.min(min_ch, c_raw)
-        let b_ch = std.f64.min(min_ch, b_raw)
-        if c_ch > b_ch + 1e-4 {
-            return true
-        }
-        if b_ch > c_ch + 1e-4 {
-            return false
-        }
-    }
-    let min_iir = stage.min_item_rarity
-    if min_iir > 0.0 {
-        let iir_floor = std.f64.max(0.0, min_iir - 0.5)
-        let c_iir = std.f64.min(iir_floor, cand.item_rarity_pct)
-        let b_iir = std.f64.min(iir_floor, best.item_rarity_pct)
-        if c_iir > b_iir + 1e-4 {
-            return true
-        }
-        if b_iir > c_iir + 1e-4 {
-            return false
-        }
-    }
-    if !cand.legal && !best.legal {
-        let ce = cand.legality_errors.len()
-        let be = best.legality_errors.len()
-        if ce != be {
-            return ce < be
-        }
-    }
+    if state_feasibility_order(cand_st, cand, best_st, best, stage) is .Some(take) { return take }
     let c_pen = ele_res_continuity_penalty_vs_prev(cand, prev_opt, stage)
     let b_pen = ele_res_continuity_penalty_vs_prev(best, prev_opt, stage)
     (cand.objective - c_pen) > (best.objective - b_pen) + tol
