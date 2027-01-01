@@ -172,3 +172,24 @@ pub fn enforce_final_sustain_cached(
         sim = score_measured_layouts(world, spec, stage, state, measured)
     }
 }
+
+// Clear and Expedition damage of a stage that is not legal, from the same replays
+// that score a legal one. The short search windows stop before mana, charges and
+// travel settle, so their damage must never be shown as a result.
+pub fn show_measured_damage(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut sim: sebbuild.poe_types.SimResult,
+) {
+    if sim.legal || stage.is_campaign() { return }
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let measured = LayoutScores {}
+    let memo = TimelineMemo {}
+    for c in sustain_cases(spec.build_id) {
+        if c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { continue }
+        let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo)
+        measured.observe(c, if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline })
+    }
+    sim.clear_dps = measured.clear
+    sim.exp_clear_dps = measured.wave
+}

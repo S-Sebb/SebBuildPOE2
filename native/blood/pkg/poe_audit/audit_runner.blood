@@ -10720,6 +10720,7 @@ pub fn audit_unified_results_with_options(
                 let live = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, sr.state)
                 sebbuild.poe_sim.enforce_final_skill_roles(stage, sr.state, mut live)
                 sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, sr.state, mut live)
+                sebbuild.poe_sim.show_measured_damage(world, spec, stage, sr.state, mut live)
                 // Legacy result files may predate the manual input masks.
                 effective_results.stages[i].sim.clear_timeline = live.clear_timeline.clone()
                 if !live.legal {

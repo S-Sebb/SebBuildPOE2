@@ -239,6 +239,7 @@ pub fn run_sim_command_ex(
                     }
                 }
             }
+            sebbuild.poe_sim.show_measured_damage(world, spec, st_spec, sr.state, mut sim)
             let eval_ms = ns_to_ms(std.perf.now_ns() - t0)
             w.field_bool("legal", sim.legal)
             w.key("legality_errors")

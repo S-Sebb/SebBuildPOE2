@@ -15498,6 +15498,7 @@ priv fn optimize_stage_from_seed(
             checks.support_2swap_audit_ok,
             cfg.is_fast,
         )
+    sebbuild.poe_sim.show_measured_damage(world, spec, stage, out_st, mut out_res)
     let sr = sebbuild.poe_types.UnifiedStageResult {
         stage_num: stage.stage_num,
         stage_name: stage.name.clone(),
