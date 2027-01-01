@@ -444,7 +444,9 @@ priv fn run_path_stage(
     let own = opts.clone()
     own.start = start
     let alternatives = path.alternatives.clone()
-    let outcome = optimize_stage_from_seed(world, asc_meta, spec, stage, from, own,
+    let staged = stage.clone()
+    if from is .Some(before) { staged.previous_attacks = [before.state.primary_boss_skill.clone(), before.state.primary_clear_skill.clone()] }
+    let outcome = optimize_stage_from_seed(world, asc_meta, spec, staged, from, own,
         find_warm_stage(warm, stage.stage_num), mut alternatives)
     PathRun { path: index, start, outcome, alternatives }
 }

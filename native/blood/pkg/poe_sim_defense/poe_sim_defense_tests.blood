@@ -2734,3 +2734,14 @@ test "swapping weapon sets for the boss only settles near ties" {
     assert objective_with_swap(1000.0, false) > objective_with_swap(1000.0, true)
     assert objective_with_swap(1100.0, true) > objective_with_swap(1000.0, false)
 }
+
+priv fn objective_with_new(boss: f64, added: i32) -> f64 {
+    let ex = StageObjectiveExtras.default()
+    ex.new_attacks = added
+    compute_stage_objective_full(make_test_stage(false, 0.0), boss, 1000.0, 1000.0, 9000.0, 1000.0, 30.0, 0.0, 50.0, true, ex)
+}
+
+test "a new main attack wins with a clear lead but not a near tie" {
+    assert objective_with_new(1050.0, 1i32) < objective_with_new(1000.0, 0i32)
+    assert objective_with_new(1150.0, 1i32) > objective_with_new(1000.0, 0i32)
+}

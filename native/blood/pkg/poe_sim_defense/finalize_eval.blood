@@ -108,6 +108,10 @@ pub struct StageObjectiveExtras {
     // every rare and has more bindings to set up.
     pub swaps_for_boss: bool = false,
 
+    // Main attacks the stage before did not use. Each has to be learned,
+    // socketed and supported again.
+    pub new_attacks: i32 = 0i32,
+
     // Overabundance III random self-Hex uptime `[0, 1]` for comfort penalty:
     pub self_curse_uptime: f64 = 0.0,
 
@@ -347,7 +351,8 @@ pub fn compute_stage_objective_full(
     }
     let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
     // Enough to settle equal builds, and little against any real gain.
-    let swap_pen: f64 = if ex.swaps_for_boss { 0.02 } else { 0.0 }
+    // A new attack is worth it for about 10% more clear or boss damage.
+    let swap_pen: f64 = (if ex.swaps_for_boss { 0.02 } else { 0.0 }) + 0.03 * ex.new_attacks.to_f64()
     let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
     let ele_res_cont_pen: f64 = if ex.has_bare_res && ex.has_prev_ele_res {
         let min_f: f64 = std.f64.min(ex.bare_fire_res_ws1, ex.bare_fire_res_ws2)

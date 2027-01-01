@@ -13415,6 +13415,7 @@ priv fn evaluate_hydrated_windows(
     let boss_set = primary_weapon_mask(state, true)
     let clear_set = primary_weapon_mask(state, false)
     obj_ex.swaps_for_boss = boss_set != 0u8 && clear_set != 0u8 && boss_set != clear_set
+    obj_ex.new_attacks = new_main_attacks(stage.previous_attacks.view_of(), state)
     obj_ex.pob_ehp_ws1 = ehp_ws1
     obj_ex.pob_ehp_ws2 = ehp_ws2
     obj_ex.cbt_ehp_ws1 = cbt_ehp_ws1
@@ -13659,4 +13660,16 @@ pub fn evaluate_support_swap_delta(
         next_sim.boss_dps - base_sim.boss_dps,
         next_sim.clear_dps - base_sim.clear_dps,
     )
+}
+
+// Main attacks this stage adds to those of the stage before. One skill used
+// for both bosses and packs is learned once.
+pub fn new_main_attacks(previous: [str], state: sebbuild.poe_types.BuildState) -> i32 {
+    if previous.is_empty() { return 0i32 }
+    let boss = state.primary_boss_skill
+    let clear = state.primary_clear_skill
+    let count = 0i32
+    if !sebbuild.poe_mechanics.contains_str(previous, boss) { count += 1i32 }
+    if clear != boss && !sebbuild.poe_mechanics.contains_str(previous, clear) { count += 1i32 }
+    count
 }

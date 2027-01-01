@@ -111,6 +111,9 @@ pub struct StageSpec {
     pub min_chaos_res_pct: f64 = 0.0,
     pub require_boss_recovery: bool = false,
     pub stage_budget_floor_s: f64 = 0.0,
+    // Boss and clear attacks of the stage before, set while a progression is
+    // searched. Empty for the first stage or a build on its own.
+    pub previous_attacks: Vec<str> = [],
 }
 
 // BUILD_PRINCIPLES §2.4 keeps Shroud at base level one for travel

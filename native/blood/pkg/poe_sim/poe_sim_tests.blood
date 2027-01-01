@@ -8334,3 +8334,15 @@ test "Production sessions never press flasks and retain passive Lavianga recover
         assert lav.mana_cfg.flask.amount == 0.0 && lav.mana_cfg.flask_rate_s == 27.75
     }
 }
+
+test "an attack kept from the stage before or used for both roles is not learned again" {
+    let st = mk_empty_state_w19b("Monk", "Acolyte of Chayula", 20i32)
+    st.primary_boss_skill = "Shadow Assault"
+    st.primary_clear_skill = "Blade of Night"
+    assert new_main_attacks([], st) == 0i32
+    assert new_main_attacks(["Blade of Night", "Shadow Assault"], st) == 0i32
+    assert new_main_attacks(["Blade of Night", "Blade of Night"], st) == 1i32
+    assert new_main_attacks(["Viper Strike", "Dagger Stab"], st) == 2i32
+    st.primary_boss_skill = "Blade of Night"
+    assert new_main_attacks(["Viper Strike", "Dagger Stab"], st) == 1i32
+}
