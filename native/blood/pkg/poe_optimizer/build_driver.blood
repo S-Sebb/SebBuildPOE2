@@ -449,18 +449,18 @@ priv fn run_path_stage(
     PathRun { path: index, start, outcome, alternatives }
 }
 
-// Paths are sorted by value. The best two also start from new gear and,
-// where no respec limit applies, from nothing carried at all. A rebuild
-// still differs by path: later repairs look at the stage before.
+// Paths are sorted by value, and all go on. The best one is also tried with
+// new gear and, where no respec limit applies, from nothing carried at all.
+// Runs share the machine within fixed stage times: a few that finish find
+// more than many that are cut off.
 fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: u64, fast: bool) -> Vec<(u64, StageStart)> {
     let jobs = Vec.new<(u64, StageStart)>()
     for i in 0u64..paths { jobs.push((i, StageStart.Best)) }
     // The first stage carries nothing, so all its starts are the same.
     if fast || stage.stage_num <= 1i32 { return jobs }
-    for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.FreshGear)) }
-    if stage.max_respec_from_prev is .None {
-        for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.Rebuild)) }
-    }
+    jobs.push((0u64, StageStart.FreshGear))
+    if stage.max_respec_from_prev is .None { jobs.push((0u64, StageStart.Rebuild)) }
+    else if paths > 1u64 { jobs.push((1u64, StageStart.FreshGear)) }
     jobs
 }
 
