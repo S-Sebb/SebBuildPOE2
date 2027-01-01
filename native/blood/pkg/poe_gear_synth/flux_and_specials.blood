@@ -358,6 +358,21 @@ priv fn build_rare_with_special_affix(
 
     let trial = clone_literal_item(item)
     let replace_idx = -1i32
+    // https://poe2db.tw/us/Essence_of_Hysteria replaces one random
+    // modifier even on an unfinished rare. Probe a possible outcome, first
+    // replacing a conflicting family, otherwise an ordinary same-side mod.
+    if entry.is_essence && entry.tier_class == "Corrupted" {
+        for i in 0u64..trial.affixes.len() {
+            let a = trial.affixes[i]
+            if a.is_essence || a.is_desecrated { continue }
+            if affix_has_family(a, entry.group) {
+                replace_idx = i.to_i32()
+                break
+            }
+            if replace_idx < 0i32 || a.is_prefix == entry.is_prefix { replace_idx = i.to_i32() }
+        }
+        if replace_idx < 0i32 { return .None }
+    }
     if replace_existing_desecrated {
         for i in 0u64..trial.affixes.len() {
             if trial.affixes[i].is_desecrated {

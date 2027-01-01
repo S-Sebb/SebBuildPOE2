@@ -27,6 +27,21 @@ priv fn essence_slot_for_class(cls: str) -> str {
     }
 }
 
+// special_mods_1.0.json:24469-24603 gives slot->mod_id. GGPK
+// PathOfBuilding-PoE2 dev src/Data/ModItem.lua:448,454,985,1143,
+// 1283,1389 supplies mod levels, distinct from the currency drop level.
+priv fn hysteria_affix_level(mod_id: str) -> i32 {
+    match mod_id {
+        "StunThreshold10" => 72i32,
+        "MovementVelocity5" => 65i32,
+        "ManaRegeneration5" => 55i32,
+        "CriticalMultiplier4" => 45i32,
+        "EnergyShieldRechargeRate5______" => 66i32,
+        "DamageTakenGainedAsLife4_" => 68i32,
+        _ => 0i32,
+    }
+}
+
 priv fn stage_special_upgrades(
     world: sebbuild.poe_sim.WorldContext,
     stage: sebbuild.poe_types.StageSpec,
@@ -56,17 +71,20 @@ priv fn stage_special_upgrades(
     let slot = essence_slot_for_class(base.item_class)
     if !existing_ess && !slot.is_empty() {
         for e in world.items.special_mods.essences.view_of() {
-            if e.tier_level > cap || e.tier_class == "Corrupted" { continue }
+            let hysteria = e.name == "Essence of Hysteria"
+            if e.tier_class == "Corrupted" && !hysteria { continue }
             for sm in e.slot_mods.view_of() {
                 if sm.slot != slot || !sm.resolved || sm.lines.len() != 1u64 || (sm.affix != "Prefix" && sm.affix != "Suffix") { continue }
-                let score = special_priority(sm.group_name)
+                let lv = if hysteria { hysteria_affix_level(sm.mod_id) } else { e.tier_level }
+                if lv <= 0i32 || lv > cap { continue }
+                let score = if hysteria { 10.0 } else { special_priority(sm.group_name) }
                 if score <= 0.0 || sm.lines[0].contains(" or ") { continue }
                 let m = sebbuild.poe_items.SpecialModEntry {
-                    id: e.name.clone(), name: e.name.clone(), affix: sm.affix.clone(), level: e.tier_level,
+                    id: e.name.clone(), name: e.name.clone(), affix: sm.affix.clone(), level: lv,
                     group_name: sm.group_name.clone(), family_id: sm.family_id, tag: "", category: "", mod_type: "",
                     lines: sm.lines.clone(), tag_mask: 0u64, spawnable: true,
                 }
-                let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, sm.affix == "Prefix", score + e.tier_level.to_f64() / 100.0)
+                let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(m, stage, sm.affix == "Prefix", score + lv.to_f64() / 100.0)
                 if entry.stats.is_empty() { continue }
                 entry.is_essence = true
                 entry.tier_class = if e.tier_class == "Regular" { "normal" } else { e.tier_class.clone() }
