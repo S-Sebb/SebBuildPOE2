@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write data/poe2db_1.0/gem_quality_1.0.json: what 1% quality gives each skill gem.
+"""Write data/poe2db_1.0/gem_quality_1.0.json: what 1% quality gives each skill gem,
+and data/reference/pob2_gems.json: every gem PoB2 knows, by the end of its game id.
 
   gen_gem_quality.py POB2_SRC
 
@@ -48,7 +49,16 @@ def main():
         f.write(
             f'{{\n"source": "PathOfBuilding-PoE2 {version} GGPK skill tables",\n"gems": {{\n{lines}\n}}\n}}\n'
         )
-    print(len(gems), "gems")
+    with open(os.path.join(src, "Data", "Gems.lua")) as f:
+        text = f.read()
+    # Keys and gameId lines. Both name the same gem, in an old and a new form.
+    ids = set(re.findall(r'(?:\["|gameId = ")Metadata/Items/Gems?/(\w+)"', text))
+    with open(os.path.join(ROOT, "data", "reference", "pob2_gems.json"), "w") as f:
+        names = ",\n".join(f"  {json.dumps(i)}" for i in sorted(ids))
+        f.write(
+            f'{{\n"source": "PathOfBuilding-PoE2 {version} Data/Gems.lua",\n"gems": [\n{names}\n]\n}}\n'
+        )
+    print(len(gems), "gems with quality,", len(ids), "gem ids")
 
 
 if __name__ == "__main__":

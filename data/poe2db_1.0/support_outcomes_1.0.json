@@ -1,6 +1,5 @@
 {
 "source": "Checked with pkg/poe_effect against the simulator. States: modelled, modelled_cost, harmless, unsupported_benefit, unsupported_drawback. An undeclared stat counts as unsupported_drawback.",
-"supports_without_stats": ["Overabundance III"],
 "stats": [
 {"state": "harmless", "reason": "Art, naming, or a detail already inside the modelled effect.", "stats": [
   "base_maximum_seals_for_skill",

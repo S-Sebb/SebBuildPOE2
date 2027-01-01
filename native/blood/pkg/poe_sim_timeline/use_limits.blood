@@ -25,8 +25,8 @@ priv fn note_use(mut c: CadenceState, t: f64, s: UseSupports) {
     if c.recent(t) >= s.cadence_uses { c.locked_until = t + s.cadence_lock_s }
 }
 
-// Seconds until the main skill may be used again. Combo Finisher and Cadence
-// cannot support a skill with a cooldown, so only main skills are gated.
+// Seconds until the main skill may be used again. Other skills are not gated, so they
+// gain nothing from Combo Finisher or Cadence either.
 // Without enough Combo there is no known end: other strikes must build it.
 priv fn use_limit_wait(st: TimelineState, cfg: TimelineConfig, t: f64, step_s: f64) -> f64 {
     let s = cfg.primary_supports

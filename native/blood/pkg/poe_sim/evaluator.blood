@@ -2129,6 +2129,7 @@ pub struct SupportFoldMeta {
     pub exploit_more: f64 = 0.0,
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
+    pub finisher_more: f64 = 1.0,
     pub chained_more: f64 = 1.0,
     pub cannot_shock: bool = false,
     pub cannot_freeze: bool = false,
@@ -2609,7 +2610,7 @@ priv fn resolve_skill_and_supports_with_proj(
                         meta.more_vs_bleeding = meta.more_vs_bleeding + mp.more_vs_bleeding
                         meta.clash_higher = meta.clash_higher + mp.clash_more_vs_higher
                         meta.clash_lower = meta.clash_lower + mp.clash_more_vs_lower
-                        meta.extra_more_dmg_mult = meta.extra_more_dmg_mult * mp.combo_finisher_more
+                        meta.finisher_more = meta.finisher_more * mp.combo_finisher_more
                         meta.use_supports.combo_cost = std.num.max(meta.use_supports.combo_cost, mp.combo_cost)
                     }
                     if mp.cadence_lockout_s > 0.0 && !effective_is_cost_per_second(spec) {
@@ -7395,6 +7396,9 @@ priv fn run_template_timeline_impl(
     )
     sess_cfg.ail_cfg.bleed_dur_mult = sess_cfg.ail_cfg.bleed_dur_mult * rflags.bleed_base_mult
     let tpl_eff = tpl.clone()
+    // Combo Finisher. Only the main skill waits for its Combo (use_limits.blood), so
+    // on a Skewer or Engage used in between the bonus would be free.
+    tpl_eff.base_global_more = tpl_eff.base_global_more * sup_meta.finisher_more
     if rflags.no_dot {
         sess_cfg.ail_cfg.bleed_chance = 0.0
         sess_cfg.ail_cfg.ignite_chance_mult = 0.0
