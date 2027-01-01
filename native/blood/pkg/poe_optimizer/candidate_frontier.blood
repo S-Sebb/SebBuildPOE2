@@ -56,6 +56,36 @@ fn measure_or_reuse(
     r
 }
 
+// measure_or_reuse for many independent bars. Full replays dominate the
+// final rounds, so run them side by side and record them in order.
+fn measure_batch(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    bars: [sebbuild.poe_types.BuildState], threads: u64, mut pool: FinalistPool,
+) needs { std.tasks.Tasks } {
+    let fresh = Vec.new<sebbuild.poe_types.BuildState>()
+    let keys = Vec.new<str>()
+    for st in bars {
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+        if keys.contains(key) || pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
+        keys.push(key)
+        fresh.push(st.clone())
+    }
+    let stage = pool.scoring_stage.clone()
+    // Search callers score without the short-probe damage floor.
+    let short = stage.clone()
+    short.damage_benchmark = .None
+    let scores = if threads > 1u64 && fresh.len() > 1u64 {
+        std.tasks.par_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(fresh.view_of(), |st| {
+            measure_finalist(world, spec, stage, st, eval_state(world, spec, short, st))
+        })
+    } else {
+        let serial = Vec.new<sebbuild.poe_types.SimResult>()
+        for st in fresh.view_of() { serial.push(measure_finalist(world, spec, stage, st, eval_state(world, spec, short, st))) }
+        serial
+    }
+    for i in 0u64..fresh.len() { remember_measurement(world, spec, fresh[i], keys[i], scores[i], mut pool) }
+}
+
 // Tree refits and gear changes can remove the last source a link needs.
 // Recheck before recording a score or accepting a measured challenger.
 priv fn has_stale_supports(st: sebbuild.poe_types.BuildState) -> bool {
@@ -810,7 +840,7 @@ priv fn refit_measured_mapping(
         if winner >= pool.keys.len() || tried.contains(winner) { break }
         tried.push(winner)
         let n = refit_active_reservations(world, spec, stage, winner, mut pool)
-            + measure_open_mapping_links(world, spec, stage, winner, mut pool)
+            + measure_open_mapping_links(world, spec, stage, winner, threads, mut pool)
         if n == 0u64 { break }
         evals += n
     }
@@ -822,10 +852,11 @@ priv fn refit_measured_mapping(
 // compare the resulting bar under the same gates as every other finalist.
 priv fn measure_open_mapping_links(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, winner: u64, mut pool: FinalistPool,
-) -> u64 {
+    stage: sebbuild.poe_types.StageSpec, winner: u64, threads: u64, mut pool: FinalistPool,
+) -> u64 needs { std.tasks.Tasks } {
     let st = pool.states[winner].clone()
     let evals = 0u64
+    let linked_bars = Vec.new<sebbuild.poe_types.BuildState>()
     for i in 0u64..st.skills.len() {
         let eq = st.skills[i].clone()
         if !eq.enabled || (eq.role != "herald" && eq.name != st.primary_clear_skill && eq.name != st.primary_boss_skill)
@@ -842,12 +873,7 @@ priv fn measure_open_mapping_links(
             trial.skills[i] = linked
             if !stage_budget_ok(world.economy, trial, stage) { continue }
             if !stage.is_campaign() {
-                let next = pool.keys.len()
-                let _ = charge_layout_trial(world, spec, stage, trial, mut pool)
-                if pool.keys.len() > next && result_covers(pool.measured[winner], pool.measured[next])
-                    && pool.measured[next].objective <= pool.measured[winner].objective {
-                    pool.inert_links.push((next, inert_base(pool, winner)))
-                }
+                linked_bars.push(trial)
                 evals += 1u64
                 continue
             }
@@ -868,6 +894,14 @@ priv fn measure_open_mapping_links(
                     evals += 1u64
                 }
             }
+        }
+    }
+    let first = pool.keys.len()
+    measure_batch(world, spec, linked_bars.view_of(), threads, mut pool)
+    for next in first..pool.keys.len() {
+        if result_covers(pool.measured[winner], pool.measured[next])
+            && pool.measured[next].objective <= pool.measured[winner].objective {
+            pool.inert_links.push((next, inert_base(pool, winner)))
         }
     }
     evals

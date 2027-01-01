@@ -13589,7 +13589,10 @@ fn challenge_final_loadout(
     let replace = reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured)
     if replace { checks = FinalChecks {} }
     let visited = std.Set.new<str>()
-    for _round in 0i32..16i32 {
+    // Every better link restarts the round with blank certificates. Visited
+    // states and the stage time end this. The count is only a safety stop:
+    // at 16 rounds it ended Chase unpolished with time left.
+    for _round in 0i32..256i32 {
         if stage.is_campaign() {
             let before = sebbuild.poe_opt_io.serialize_build_state_json(out_st)
             total_evals += challenge_campaign_levels(world, spec, stage, mut pool, mut out_st, mut measured)
@@ -13607,13 +13610,14 @@ fn challenge_final_loadout(
         // before checking the independent reference or carrying certificates.
         for i in 0u64..pool.keys.len() {
             if pool.keys[i] == key {
-                total_evals += measure_open_mapping_links(world, spec, stage, i, mut pool)
+                total_evals += measure_open_mapping_links(world, spec, stage, i, threads, mut pool)
                 break
             }
         }
         if reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured) {
             checks = FinalChecks {}
             replace = true
+            if remaining_stage_s(t0, deadline_ms) <= 0.5 { break }
             continue
         }
         if remaining_stage_s(t0, deadline_ms) <= 0.5 { break }
@@ -13622,6 +13626,10 @@ fn challenge_final_loadout(
         if !stage.is_campaign() && out_st.primary_clear_skill == "Eviscerate"
             && pool.keys.contains(key) && measured.clear_timeline.frenzy_wait_s > 0.0 {
             let extra = Vec.new<sebbuild.poe_types.BuildState>()
+            // The refinement below reads these replays from the pool.
+            let ahead = Vec.new<sebbuild.poe_types.BuildState>()
+            for (t, _) in charge_link_trials(world, stage, out_st).view_of() { ahead.push(t.clone()) }
+            measure_batch(world, spec, ahead.view_of(), threads, mut pool)
             total_evals += refine_charge_rotation(world, spec, stage, out_st, 0u64, mut extra, mut pool)
             if reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured) {
                 checks = FinalChecks {}

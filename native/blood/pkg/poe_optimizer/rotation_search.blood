@@ -797,6 +797,50 @@ priv fn fit_engage_cost(
     evals
 }
 
+// Every link that could shorten the wait for charges on the opener or the
+// spender. The flag marks a charge link on the spender, which can also
+// exhaust the boss opener's mana.
+fn charge_link_trials(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    start: sebbuild.poe_types.BuildState,
+) -> Vec<(sebbuild.poe_types.BuildState, bool)> {
+    let out = Vec.new<(sebbuild.poe_types.BuildState, bool)>()
+    let price = SupportPricing { costs: [], original: [], within_budget: false }
+    for i in 0u64..start.skills.len() {
+        let eq = start.skills[i]
+        let generator = eq.name == "Rending Dash"
+        if !eq.enabled || (!generator && eq.name != start.primary_clear_skill) { continue }
+        let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
+        if original.len() != eq.supports.len() { continue }
+        for sup in world.gems.supports.view_of() {
+            if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+                || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
+                || original.contains(sup.id) { continue }
+            let m = world.gems.support_mech[sup.id.to_u64()]
+            // Perpetual_Charge.txt:46,75-81 and Heightened_Charges.txt:46,77-81.
+            let relevant = if generator {
+                m.inc_cdr > 0.0 || m.more_cdr > 1.0 || m.extra_charge_chance_pct > 0.0
+                    || sup.more_damage > 1.0 || sup.more_hit_damage > 1.0 || sup.more_melee_dmg > 1.0
+                    || sup.more_phys_dmg > 1.0 || sup.more_ele_dmg > 1.0 || sup.more_max_phys > 1.0
+                    || sup.more_area_dmg > 1.0 || sup.close_combat_max_more > 0.0
+            } else {
+                sup.name == "Perpetual Charge" || sup.name == "Heightened Charges" || sup.close_combat_max_more > 0.0
+            }
+            if !relevant || !is_support_allowed_for_skill_in_state(world.gems, start, eq, sup.id, sup.name) { continue }
+            for j in 0u64..(original.len() + 1u64) {
+                let ids = original.clone()
+                if j < ids.len() { ids[j] = sup.id }
+                else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(sup.id) }
+                else { continue }
+                let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
+                out.push((t, !generator && (sup.name == "Heightened Charges" || sup.name == "Perpetual Charge")))
+            }
+        }
+    }
+    out
+}
+
 priv fn refine_charge_rotation(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -813,51 +857,21 @@ priv fn refine_charge_rotation(
             let _ = charge_layout_trial(world, spec, stage, out[idx], mut pool)
         }
     }
-    let price = SupportPricing { costs: [], original: [], within_budget: false }
     // Fit the actual measured winner again so that the opener and charge
     // spender can improve together. A new winner must meet all three floors.
     for _pass in 0u64..2u64 {
         let start = best.clone()
-        for i in 0u64..start.skills.len() {
-            let eq = start.skills[i]
-            let generator = eq.name == "Rending Dash"
-            if !eq.enabled || (!generator && eq.name != start.primary_clear_skill) { continue }
-            let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
-            let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
-            if original.len() != eq.supports.len() { continue }
-            for sup in world.gems.supports.view_of() {
-                if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
-                    || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier)
-                    || original.contains(sup.id) { continue }
-                let m = world.gems.support_mech[sup.id.to_u64()]
-                // Perpetual_Charge.txt:46,75-81 and Heightened_Charges.txt:46,77-81.
-                let relevant = if generator {
-                    m.inc_cdr > 0.0 || m.more_cdr > 1.0 || m.extra_charge_chance_pct > 0.0
-                        || sup.more_damage > 1.0 || sup.more_hit_damage > 1.0 || sup.more_melee_dmg > 1.0
-                        || sup.more_phys_dmg > 1.0 || sup.more_ele_dmg > 1.0 || sup.more_max_phys > 1.0
-                        || sup.more_area_dmg > 1.0 || sup.close_combat_max_more > 0.0
-                } else {
-                    sup.name == "Perpetual Charge" || sup.name == "Heightened Charges" || sup.close_combat_max_more > 0.0
-                }
-                if !relevant || !is_support_allowed_for_skill_in_state(world.gems, start, eq, sup.id, sup.name) { continue }
-                for j in 0u64..(original.len() + 1u64) {
-                    let ids = original.clone()
-                    if j < ids.len() { ids[j] = sup.id }
-                    else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(sup.id) }
-                    else { continue }
-                    let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
-                    evals += 1u64
-                    let result = charge_layout_trial(world, spec, stage, t, mut pool)
-                    if result is .None && !generator && (sup.name == "Heightened Charges" || sup.name == "Perpetual Charge") {
-                        // A prior refinement can already have measured this
-                        // exact failure. Never borrow another bar's mana error.
-                        let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
-                        let failed_payment = for k in 0u64..pool.probe_keys.len() {
-                            if pool.probe_keys[k] == key { break pool.probe_scores[k].boss_oom_events > 0i32 }
-                        } else { false }
-                        if failed_payment { evals += fit_engage_cost(world, spec, stage, t, mut pool) }
-                    }
-                }
+        for (t, charges) in charge_link_trials(world, stage, start).view_of() {
+            evals += 1u64
+            let result = charge_layout_trial(world, spec, stage, t, mut pool)
+            if result is .None && charges {
+                // A prior refinement can already have measured this
+                // exact failure. Never borrow another bar's mana error.
+                let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+                let failed_payment = for k in 0u64..pool.probe_keys.len() {
+                    if pool.probe_keys[k] == key { break pool.probe_scores[k].boss_oom_events > 0i32 }
+                } else { false }
+                if failed_payment { evals += fit_engage_cost(world, spec, stage, t, mut pool) }
             }
         }
         let (idx, _) = measured_rank(world, spec, stage, mut pool)
