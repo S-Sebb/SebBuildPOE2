@@ -6111,7 +6111,7 @@ test "From Nothing rehosts the full unlocked branch and split Manifold Master fi
 
 test "progression alternatives keep complete packages across distinct equipment families" {
     let stage = sebbuild.poe_specs.maa_sword_spec().stages[8u64].clone()
-    let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
+    let pool = FinalistPool { scoring_stage: stage, benchmark: sebbuild.poe_types.DamageBenchmark {}, keys: [], measured: [] }
     let incumbent = make_test_stage_result(9i32, "Late", 200.0)
     let trial = incumbent.state.clone()
     trial.items.push(sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Rare, name: "Body", base_name: "A" })
