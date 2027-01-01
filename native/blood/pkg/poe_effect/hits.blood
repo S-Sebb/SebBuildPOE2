@@ -57,13 +57,15 @@ fn write_ailments(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, h: s
     put(mut w, "bleed_chance", if (hit.ail_flags & sebbuild.combat_sim.FLAG_CAN_BLEED) != 0i32 { ail.bleed_chance } else { 0.0 })
     put(mut w, "bleed_dps", bleed_dps)
     put(mut w, "bleed_s", bleed_s)
-    let fire = h.pre_mit[1u64] * h.crit_mult
+    let extra = p.fight.threads_of_chaos_ele
+    let fire = (h.pre_mit[1u64] + (if (extra & sebbuild.poe_sim_timeline.ELE_BIT_FIRE) != 0u8 { h.pre_mit[4u64] } else { 0.0 })) * h.crit_mult
+    let light = h.post_mit[3u64] + (if (extra & sebbuild.poe_sim_timeline.ELE_BIT_LIGHT) != 0u8 { h.post_mit[4u64] } else { 0.0 })
     let ignite = sebbuild.poe_sim_timeline.ignite_size(p.fight, hit, fire, crit_m, 1.0, dur_m)
     put(mut w, "ignite_dps", ignite.dps)
     put(mut w, "ignite_s", ignite.dur_s)
     let landed = std.f64.max(1e-9, h.hit_chance) * std.f64.max(1e-9, ail.ailment_threshold)
-    put(mut w, "flammability", sebbuild.combat_sim.IGNITE_CHANCE_MULT * h.post_mit[1u64] / landed * ail.ignite_chance_mult)
-    put(mut w, "shock_chance", sebbuild.combat_sim.SHOCK_CHANCE_MULT * h.post_mit[3u64] / landed
+    put(mut w, "flammability", sebbuild.combat_sim.IGNITE_CHANCE_MULT * fire / ail.ailment_threshold * ail.ignite_chance_mult)
+    put(mut w, "shock_chance", sebbuild.combat_sim.SHOCK_CHANCE_MULT * light / landed
         * ail.shock_chance_mult * std.f64.max(0.0, p.fight.shock_chance_more_mult) * hit.shock_chance_mult)
     put(mut w, "shock", sebbuild.combat_sim.effective_shock_magnitude(
         ail.shock_val, p.fight.shock_mag_inc, p.fight.shock_mag_crit_inc, h.crit_chance,

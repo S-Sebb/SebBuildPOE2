@@ -7894,3 +7894,35 @@ test "the quick score credits area and speed about as much as pack replays do" {
     let speed = replay_credit(smooth_ms_cov(45.0), 1.1, 0.15) / replay_credit(smooth_ms_cov(25.0), 1.1, 0.15)
     assert speed > 1.01 && speed < 1.05
 }
+
+priv fn hit_poison(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput {
+    // 1,000 Physical and 500 Chaos before mitigation, a mean Critical Hit factor of 2,
+    // 157% more Poison Magnitude, an enemy with 30% Chaos Resistance, two uses a second.
+    let h = HitEvalOutput.simple_phys(0.5, 800.0, 0.0)
+    h.pre_phys = 1000.0
+    h.pre_chaos = 500.0
+    h.crit_mult = 2.0
+    h.poison_chance = 1.0
+    h.poison_mag_mult = 2.57
+    h.poison_res_mult = 0.7
+    h.poison_dur_base = 4.0
+    h.flags = h.flags | HIT_FLAG_CAN_POISON
+    h
+}
+
+priv fn hit_poison_twice(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_poison(st, t, amb)
+    h.poison_max_stacks = 2i32
+    h
+}
+
+test "Poison of a fight equals the hand calculation" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    // 20% of 1,500 x 2, times 2.57 and 0.7. One lasts 4 s and uses come every 0.5 s, so one is
+    // always active from the first hit, and a second from the second hit.
+    let one = 0.20 * 1500.0 * 2.0 * 2.57 * 0.7
+    let single = simulate_timeline(cfg, hit_poison)
+    assert std.f64.abs(single.poison_dps * 10.0 - one * 10.0) < 1.0
+    let double = simulate_timeline(cfg, hit_poison_twice)
+    assert std.f64.abs(double.poison_dps * 10.0 - one * (10.0 + 9.5)) < 1.0
+}

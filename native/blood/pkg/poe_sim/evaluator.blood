@@ -2139,6 +2139,7 @@ pub struct SupportFoldMeta {
     pub cannot_ignite: bool = false,
     pub cannot_bleed: bool = false,
     pub cannot_poison: bool = false,
+    pub no_chaos_dmg: bool = false,
     pub cannot_blind: bool = false,
     pub extra_limit: i32 = 0i32,
     pub limit_mult: f64 = 1.0,
@@ -2635,6 +2636,7 @@ priv fn resolve_skill_and_supports_with_proj(
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_BLEED) != 0u64 {
                         meta.cannot_bleed = true
                     }
+                    if (mp.flags & sebbuild.poe_gems.SMFLAG_NO_CHAOS_DMG) != 0u64 { meta.no_chaos_dmg = true }
                     if (mp.flags & sebbuild.poe_gems.SMFLAG_CANNOT_POISON) != 0u64 {
                         meta.cannot_poison = true
                     }
@@ -6202,7 +6204,10 @@ priv fn eval_step_with_ctx(
     out.ignite_faster_pct = ctx.ignite_faster_pct
     out.ignite_dur_inc_pct = ctx.ignite_dur_inc_pct
     out.poison_chance = if dyn_st.is_ambush && ctx.ambush_poisons { 1.0 } else { ctx.poison_chance }
-    out.poison_res_mult = ctx.poison_res_mult
+    // Original Sin sets the enemy's Chaos Resistance to 0. Curses lower it otherwise.
+    out.poison_res_mult = if ctx.tpl.ele_to_chaos_100 { 1.0 } else {
+        std.f64.max(0.0, ctx.poison_res_mult - dyn_st.enemy_chaos_res_delta / 100.0)
+    }
     out.poison_mag_mult = ctx.poison_mag_mult
     out.poison_dur_base = ctx.poison_dur_base
     if ctx.lineage.has(sebbuild.poe_gems.LINEAGE_TACATI) { out.poison_faster_per_rage = 0.02 }
@@ -7482,7 +7487,7 @@ priv fn run_template_timeline_impl(
             sebbuild.poe_sim_timeline.HIT_FLAG_NO_DOT
         } else {
             (if no_ele_ail || sup_meta.cannot_ignite { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_IGNITE })
-                | (if sup_meta.cannot_poison { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
+                | (if sup_meta.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire { 0u32 } else { sebbuild.poe_sim_timeline.HIT_FLAG_CAN_POISON })
         })
         | (if tpl.is_attack { sebbuild.poe_sim_timeline.HIT_FLAG_ATTACK } else { sebbuild.poe_sim_timeline.HIT_FLAG_SPELL })
         | (if tpl.is_melee { sebbuild.poe_sim_timeline.HIT_FLAG_MELEE } else { 0u32 })
@@ -7536,9 +7541,11 @@ priv fn run_template_timeline_impl(
         0.0
     }
     let max_rage: f64 = base_max_rage + berserk_rage_bonus
-    // Audit A #21 & #22: Viper Strike intrinsic poison (100% chance, 120% + 2.5%*Q more mag,
+    // Audit A #21 & #22: Viper Strike intrinsic poison (100% chance, 120% + 2.5%*Q more magnitude,
     // +1 stack while DW), plus real enemy chaos res, poison duration, and stack limits.
-    let poison_ch: f64 = if rflags.no_dot || sup_meta.cannot_poison {
+    // Poison is Chaos damage, so a skill that deals none (Pure Brutality, Avatar of Fire) does not Poison.
+    let no_poison: bool = rflags.no_dot || sup_meta.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire
+    let poison_ch: f64 = if no_poison {
         0.0
     } else if is_viper_strike {
         1.0
@@ -7550,7 +7557,8 @@ priv fn run_template_timeline_impl(
         )
     }
     let vs_poison_mag: f64 = if is_viper_strike {
-        2.20 * (1.0 + 0.025 * std.f64.max(0.0, eq_skill.quality.to_f64()))
+        // Gem and quality raise the same statistic, so the two add up.
+        2.20 + 0.025 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
     } else {
         1.0
     }
@@ -7786,7 +7794,7 @@ priv fn run_template_timeline_impl(
         inc_dmg_vs_blinded_pct: rflags.inc_dmg_vs_blinded_pct,
         ambush_inc_dmg_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_INC_DMG_AMBUSH),
         ambush_dmg_lucky: ws_stats.stats.get(sebbuild.poe_types.STAT_AMBUSH_DMG_LUCKY) > 0.0,
-        ambush_poisons: !rflags.no_dot && !sup_meta.cannot_poison && ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_ON_AMBUSH) > 0.0,
+        ambush_poisons: !no_poison && ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_ON_AMBUSH) > 0.0,
         life_lost_per_use: use_loss * ws_stats.max_life,
         es_lost_per_use: use_loss * ws_stats.max_es,
         boss_max_hp: std.f64.max(1000.0, boss_hp),
@@ -9033,16 +9041,19 @@ priv fn populate_utility_own_hits(
                 let vb_lv: i32 = vs_eq.gem_lv + prism_bonus_for_skill(prism_bonuses, vs_eq.name)
                 let vb_ad: f64 = viper_strike_vb_ad_pct(vb_lv)
                 let vb_q_cnt: i32 = std.f64.floor(std.f64.clamp(vs_eq.quality.to_f64(), 0.0, 20.0) / 10.0).to_i32()
-                let (vb_d, _, _, _, _, vb_pre_p, vb_pre_ch) = build_independent_skill_hit_detailed(
+                let (vb_d, _, _, _, _, vb_pre_p, vb_pre_ch, _, vb_crit_mult, _) = build_independent_skill_hit_with_crit(
                     world, state, ws, enemy, is_boss, vs_eq, ws_stats, tree_flags, prism_bonuses,
                     vb_ad, 1.0, 0.0, false, true, 0.0,
                 )
                 let (_, _, vs_sup_meta) = resolve_skill_and_supports(world, vs_eq, is_boss)
                 rf.vs_burst_count = viper_strike_vb_count(vb_lv) + vb_q_cnt
                 rf.vs_burst_dmg = vb_d
-                rf.vs_burst_poison_dmg = vb_pre_p + vb_pre_ch
+                let vs_no_poison = vs_sup_meta.cannot_poison || vs_sup_meta.no_chaos_dmg
+                    || (ws_stats.keystone_flags & sebbuild.poe_types.KF_AVATAR_OF_FIRE) != 0u64
+                rf.vs_burst_poison_dmg = if vs_no_poison { 0.0 } else { (vb_pre_p + vb_pre_ch) * vb_crit_mult }
                 rf.vs_burst_poison_dur = poison_base_duration_s(ws_stats, vs_sup_meta.inc_duration) * vs_sup_meta.poison_duration_mult
                 rf.vs_burst_poison_mag_mult = std.f64.max(0.0, vs_sup_meta.more_poison_mag)
+                    * std.f64.max(0.0, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_MAG_INC) / 100.0)
             },
             .None => {},
         }

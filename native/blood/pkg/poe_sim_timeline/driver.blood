@@ -1582,10 +1582,19 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             0.0
         }
-        let ail_f: f64 = if can_ele_ail {
-            (h_pf / echo_div) + (if (toc_e & ELE_BIT_FIRE) != 0u8 { sh_pch } else { 0.0 })
-        } else {
+        // Flammability and Ignite count Fire damage before mitigation (+ Chaos with Threads of Chaos),
+        // Shock counts damage after it: https://www.poe2wiki.net/wiki/Flammability and /wiki/Shock.
+        // Hits without that damage fall back to what was dealt.
+        let chaos_ignites: bool = (toc_e & ELE_BIT_FIRE) != 0u8
+        let ign_pre_fire: f64 = if hit.pre_mit_fire > 0.0 { hit.pre_mit_fire * dmg_scale } else { eff_pre_fire }
+        let ign_pre_chaos: f64 = if hit.pre_mit_chaos > 0.0 { hit.pre_mit_chaos * dmg_scale } else { eff_pre_chaos }
+        let ign_pre_sum: f64 = ign_pre_fire + (if chaos_ignites { ign_pre_chaos } else { 0.0 })
+        let ail_f: f64 = if !can_ele_ail {
             0.0
+        } else if ign_pre_sum > 0.0 {
+            ign_pre_sum * hit.crit_mult * hit.hit_chance
+        } else {
+            (h_pf / echo_div) + (if chaos_ignites { sh_pch } else { 0.0 })
         }
         let ail_l: f64 = if can_ele_ail {
             (h_pl / echo_div) + (if (toc_e & ELE_BIT_LIGHT) != 0u8 { sh_pch } else { 0.0 })
@@ -1609,21 +1618,8 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             1.0
         }
-        // Ignite magnitude uses pre-mitigation Fire (+ Chaos when Weaving Fire / Threads of Chaos Fire is active)
-        // mitigated ONCE by DoT Fire resistance (NEVER hit penetration).
-        // Fall back to post-mitigation ail_f only when neither pre_mit_* nor pre_* contributes.
-        let chaos_contributes_ign: bool = (toc_e & ELE_BIT_FIRE) != 0u8
-        let ign_pre_fire: f64 = if hit.pre_mit_fire > 0.0 { hit.pre_mit_fire * dmg_scale } else { eff_pre_fire }
-        let ign_pre_chaos: f64 = if hit.pre_mit_chaos > 0.0 { hit.pre_mit_chaos * dmg_scale } else { eff_pre_chaos }
-        let ign_f: f64 = if !can_ele_ail {
-            0.0
-        } else if ign_pre_fire > 0.0 || (chaos_contributes_ign && ign_pre_chaos > 0.0) {
-            let ign_fire_res_m: f64 = std.f64.max(0.0, 1.0 - cfg.enemy_fire_res)
-            let ign_pre_sum: f64 = ign_pre_fire + (if chaos_contributes_ign { ign_pre_chaos } else { 0.0 })
-            ign_pre_sum * hit.crit_mult * hit.hit_chance * ign_fire_res_m
-        } else {
-            ail_f
-        }
+        // The Ignite itself is mitigated once by Fire Resistance, never by hit penetration.
+        let ign_f: f64 = if ign_pre_sum > 0.0 { ail_f * std.f64.max(0.0, 1.0 - cfg.enemy_fire_res) } else { ail_f }
         let crit_ail_m: f64 = crit_ailment_mult(cfg, hit)
         let ign_ws: f64 = std.f64.max(0.0, shared_dot_taken + std.f64.max(0.0, wither_dot_mult - 1.0))
         let ignite = ignite_size(cfg, hit, ign_f, crit_ail_m, ign_ws, eff_dam_dur_m)
