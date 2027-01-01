@@ -3151,7 +3151,7 @@ test "W21B-02: primary boss mainSocketGroup, Pale Sovereign PlayerStat, Flesh Cr
         let ban_en = state_derived_description_with_items(maa_spec, ban_sr, .En, gem_db, zh_dict, item_db_opt)
         let ban_zh = state_derived_description_with_items(maa_spec, ban_sr, .ZhTw, gem_db, zh_dict, item_db_opt)
         assert !ban_en.contains("{Buffs (persistent):}")
-        let .Some(en_ban_s) = find_substr(ban_en, "Build Glory with attack hits, place the banner and stay in its aura:", 0u64) else { assert false; return () }
+        let .Some(en_ban_s) = find_substr(ban_en, "Build Glory with attack hits on the banner's equipped set, place the banner and stay in its aura:", 0u64) else { assert false; return () }
         let en_ban_e = find_substr(ban_en, "\n", en_ban_s) ?? ban_en.len()
         let en_ban_line = ban_en[en_ban_s..en_ban_e]
         assert !en_ban_line.contains("Herald of Chayula")

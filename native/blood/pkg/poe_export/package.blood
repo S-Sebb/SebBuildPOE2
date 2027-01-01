@@ -6,6 +6,7 @@ Package {
     deps: [
         Dep { name: "sebbuild.poe_types" }
         Dep { name: "sebbuild.poe_sim_stats" }
+        Dep { name: "sebbuild.poe_sim_timeline" }
         Dep { name: "sebbuild.poe_mechanics" }
         Dep { name: "sebbuild.poe_versions" }
         Dep { name: "sebbuild.poe_tree_data" }
