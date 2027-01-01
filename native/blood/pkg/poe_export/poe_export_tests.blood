@@ -290,6 +290,41 @@ test "W23 Bug #1: The Vertex Variant 1 still checks gem attribute requirements" 
         // High attributes satisfy gem req check cleanly
         let ok_msg = check_pob_attr_requirements(1i32, "chase", 300.0, 300.0, 300.0, 0.0, 0.0, 0.0, st, gem_db)
         assert ok_msg is .None
+
+        // With no waiver, a one-point WS2 deficit invalidates a passing
+        // EHP pair. An unrelated stage remains verified.
+        st.items = []
+        let m = sebbuild.poe_pob_runner.StageMetrics {
+            tier: "chase", total_ehp: 26000.0, weapon_set: 2i32, level: 98i32,
+            str_val: 99.0, dex_val: 100.0, int_val: 100.0,
+            req_str: 100.0, req_dex: 100.0, req_int: 100.0,
+            fire_res: 75.0, cold_res: 75.0, light_res: 75.0, chaos_res: 0.0,
+            spirit: 100.0, spirit_reserved: 100.0, life: 2500.0, es: 0.0,
+        }
+        let invalid = Set.new<i32>()
+        let errors = Vec.new<str>()
+        validate_pob_stage_metrics(10i32, 2i32, m, st, gem_db, true, mut invalid, mut errors)
+        assert errors.len() == 1u64 && errors[0].contains("unmet attribute requirements")
+        m.str_val = 100.0
+        m.tier = "late"
+        validate_pob_stage_metrics(9i32, 2i32, m, st, gem_db, true, mut invalid, mut errors)
+        let tiers = Map.new<i32, str>()
+        tiers.insert(9i32, "late")
+        tiers.insert(10i32, "chase")
+        let ehp = Map.new<i32, f64>()
+        ehp.insert(9i32, 26000.0)
+        ehp.insert(10i32, 26000.0)
+        let paired = reconcile_paired_ws_ehp([9i32, 10i32], tiers, ehp, ehp, invalid)
+        assert !paired.passed && paired.stage_statuses[0] == "verified"
+        assert paired.stage_statuses[1] == "failed"
+        assert paired.ws1_ehp[1] == 0.0 && paired.ws2_ehp[1] == 0.0
+        m.fire_res = 74.0
+        validate_pob_stage_metrics(8i32, 2i32, m, st, gem_db, true, mut invalid, mut errors)
+        assert invalid.contains(8i32)
+        m.fire_res = 75.0
+        m.spirit_reserved = 101.0
+        validate_pob_stage_metrics(7i32, 2i32, m, st, gem_db, true, mut invalid, mut errors)
+        assert invalid.contains(7i32)
     }
 }
 

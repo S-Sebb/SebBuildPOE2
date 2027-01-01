@@ -7629,6 +7629,38 @@ pub fn check_pob_attr_requirements(
     .None
 }
 
+// A failed requirement invalidates both EHP measurements for this stage,
+// even if the numerical floors pass and other stages are valid.
+fn validate_pob_stage_metrics(
+    stage_num: i32,
+    ws_num: i32,
+    m: sebbuild.poe_pob_runner.StageMetrics,
+    state: sebbuild.poe_types.BuildState,
+    gem_db: sebbuild.poe_gems.GemDB,
+    require_ele_res_cap: bool,
+    mut invalid_stages: Set<i32>,
+    mut errs: Vec<str>,
+) {
+    let before = errs.len()
+    if check_pob_attr_requirements(
+        ws_num, m.tier,
+        m.str_val, m.dex_val, m.int_val,
+        m.req_str, m.req_dex, m.req_int,
+        state, gem_db,
+    ) is .Some(aerr) {
+        errs.push(aerr)
+    }
+    if require_ele_res_cap {
+        if m.fire_res < 75.0 - 0.000001 || m.cold_res < 75.0 - 0.000001 || m.light_res < 75.0 - 0.000001 {
+            errs.push("WS${i32_to_str(ws_num)} ${m.tier}: elemental resistance below 75% cap")
+        }
+    }
+    if m.spirit_reserved > m.spirit + 0.000001 {
+        errs.push("WS${i32_to_str(ws_num)} ${m.tier}: Spirit over-reserved")
+    }
+    if errs.len() > before { let _ = invalid_stages.insert(stage_num) }
+}
+
 fn extract_stage_num_from_title(title: str) -> Option<i32> {
     let t = title.trim()
     let pfx = "Stage "
@@ -8067,24 +8099,13 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
             match find_stage_result_for_plan(sorted_results, plan_stage) {
                 .Some(sr) => {
                     let st_spec = find_stage_spec_for_res(spec, sr)
-                    if check_pob_attr_requirements(
-                        ws_num, m.tier,
-                        m.str_val, m.dex_val, m.int_val,
-                        m.req_str, m.req_dex, m.req_int,
-                        sr.state, gem_db,
-                    ) is .Some(aerr) {
-                        errs.push(aerr)
-                    }
-                    if st_spec.require_ele_res_cap {
-                        if m.fire_res < 75.0 - 0.000001 || m.cold_res < 75.0 - 0.000001 || m.light_res < 75.0 - 0.000001 {
-                            errs.push("WS${i32_to_str(ws_num)} ${m.tier}: elemental resistance below 75% cap")
-                        }
-                    }
-                    if m.spirit_reserved > m.spirit + 0.000001 {
-                        errs.push("WS${i32_to_str(ws_num)} ${m.tier}: Spirit over-reserved")
-                    }
+                    validate_pob_stage_metrics(
+                        resolved_snum, ws_num, m, sr.state, gem_db, st_spec.require_ele_res_cap,
+                        mut invalid_stages, mut errs,
+                    )
                 }
                 .None => {
+                    invalid_stages.insert(resolved_snum)
                     errs.push("WS${i32_to_str(ws_num)} ${m.tier}: no stage result matched stage_num ${i32_to_str(resolved_snum)}")
                 }
             }
