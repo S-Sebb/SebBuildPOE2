@@ -10225,6 +10225,7 @@ priv fn primary_link_score(
     sk_i: u64,
     ids: [u16],
     add_id: u16,
+    mut memo: sebbuild.poe_sim.TimelineMemo,
 ) -> Option<(bool, f64)> {
     let name = world.gems.supports[add_id.to_u64()].name
     let trial = clone_build_state(base)
@@ -10235,7 +10236,7 @@ priv fn primary_link_score(
     trial.skills[sk_i].support_ids = next_ids
     // Even a regular support may require a new Jeweller's Orb.
     if !stage_budget_ok(world.economy, trial, stage) { return .None }
-    let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, trial, gear)
+    let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, trial, gear, mut memo)
     .Some((r.legal, r.objective))
 }
 
@@ -10262,7 +10263,8 @@ priv fn fill_primary_supports_quick(
     }
     let max_sup_tier = stage.max_support_tier.to_u8()
     let gear = sebbuild.poe_sim.prepare_gear(world, cur_st)
-    let base_res = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, cur_st, gear)
+    let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+    let base_res = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cur_st, gear, mut memo)
     evals = evals + 1u64
     // A replacement for a free default attack may need both mana relief
     // and recovery. Neither single link is legal by itself. Fit the cost
@@ -10324,12 +10326,13 @@ priv fn fill_primary_supports_quick(
             let batch = trials.view_of()[start..stop]
             let scores = if threads > 1u64 && batch.len() > 1u64 {
                 std.tasks.par_map<u16, Option<(bool, f64)>>(batch, |id| {
-                    primary_link_score(world, spec, stage, cur_st, gear, sk_i, cur_ids.view_of(), id)
+                    let local_memo = sebbuild.poe_sim.TimelineMemo {}
+                    primary_link_score(world, spec, stage, cur_st, gear, sk_i, cur_ids.view_of(), id, mut local_memo)
                 })
             } else {
                 let serial = Vec.new<Option<(bool, f64)>>()
                 for id in batch {
-                    serial.push(primary_link_score(world, spec, stage, cur_st, gear, sk_i, cur_ids.view_of(), id))
+                    serial.push(primary_link_score(world, spec, stage, cur_st, gear, sk_i, cur_ids.view_of(), id, mut memo))
                 }
                 serial
             }
