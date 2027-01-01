@@ -451,6 +451,7 @@ pub fn compute_effective_host_types(
     let max_iters = n + 1u64
     for _ in 0u64..max_iters {
         let changed = false
+        let previous = eff
         for sid in support_ids {
             let si = sid.to_u64()
             if si < db.supports.len() {
@@ -463,7 +464,7 @@ pub fn compute_effective_host_types(
                         db.skill_compat[hi],
                         db.supports[si],
                         sc,
-                        eff,
+                        previous,
                     )
                     if v.ok {
                         let next = sebbuild.poe_types.SkillTypeSet.or_with(eff, add)
@@ -516,16 +517,37 @@ pub fn validate_support_group(db: GemDB, host_id: u16, support_ids: [u16]) -> Co
     let eff_types = compute_effective_host_types(db, host_id, support_ids)
     for sid in support_ids {
         let si = sid.to_u64()
+        // A support's own SupportedBy marker masks its exclusion. Check the
+        // host plus peer grants so another provider cannot hide behind it.
+        let peers = db.skills[hi].skill_types
+        for other in support_ids {
+            if other != sid {
+                peers = sebbuild.poe_types.SkillTypeSet.or_with(peers, db.support_compat[other.to_u64()].add_skill_types)
+            }
+        }
+        for w in 0u64..4u64 { peers.words[w] = peers.words[w] & eff_types.words[w] }
         let v = check_support_compatible_with_types(
             db.skills[hi],
             db.skill_compat[hi],
             db.supports[si],
             db.support_compat[si],
-            eff_types,
+            peers,
         )
         if !v.ok {
-            return v
+            return CompatVerdict { ok: false, reason: "${db.supports[si].name}: ${v.reason}" }
         }
     }
     CompatVerdict { ok: true, reason: "" }
+}
+
+// Serialized builds can contain stale cached IDs. Validate the actual link names.
+pub fn validate_named_support_group(db: GemDB, host_id: u16, names: [str]) -> CompatVerdict {
+    let ids = Vec.with_capacity<u16>(names.len())
+    for name in names {
+        let .Some(id) = get_support_by_name(db, name) else {
+            return CompatVerdict { ok: false, reason: "unknown support ${name}" }
+        }
+        ids.push(id)
+    }
+    validate_support_group(db, host_id, ids.view_of())
 }

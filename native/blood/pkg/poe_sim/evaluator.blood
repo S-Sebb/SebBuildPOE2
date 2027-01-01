@@ -10979,6 +10979,10 @@ priv fn collect_legality_errors_full_with_root(
                             .None => {},
                         }
                     }
+                    if !sk.supports.is_empty() {
+                        let verdict = sebbuild.poe_gems.validate_named_support_group(world.gems, sid, sk.supports.view_of())
+                        if !verdict.ok { errors.push("Invalid supports on ${sk.name}: ${verdict.reason}") }
+                    }
                     // Hit and Run cannot support skills with HasUsageCondition (`Hit_and_Run.txt`).
                     if skill_has_usage_condition(world, sspec) {
                         for sn_hr in sk.supports.view_of() {

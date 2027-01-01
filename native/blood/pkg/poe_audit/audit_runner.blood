@@ -4381,12 +4381,14 @@ fn compute_unused_gem_links(
         if sk.supports.len().to_i32() >= max_sups { continue }
         match sebbuild.poe_gems.get_skill_by_name(res.gem_db, sk.name) {
             .Some(host_id) => {
+                let linked = Vec.new<u16>()
                 let fam_bits = sebbuild.poe_gems.FamilyBitSet448.empty()
                 for cur_sn in sk.supports {
                     match sebbuild.poe_gems.get_support_by_name(res.gem_db, cur_sn) {
                         .Some(csid) => {
                             let csi = csid.to_u64()
                             if csi < res.gem_db.supports.len() {
+                                linked.push(csid)
                                 sebbuild.poe_gems.record_families(mut fam_bits, res.gem_db.supports[csi])
                             }
                         },
@@ -4402,7 +4404,9 @@ fn compute_unused_gem_links(
                     if sebbuild.poe_audit_core.str_vec_contains(sk.supports.view_of(), sup.name) { continue }
                     if sebbuild.poe_gems.has_family_conflict(fam_bits, sup) { continue }
                     // Conditional effects can improve a build without static damage fields.
-                    if sebbuild.poe_gems.is_support_compatible(res.gem_db, host_id, sup.id) {
+                    let trial = linked.clone()
+                    trial.push(sup.id)
+                    if sebbuild.poe_gems.validate_support_group(res.gem_db, host_id, trial.view_of()).ok {
                         cands.push(sup.name.clone())
                     }
                 }
@@ -5325,6 +5329,17 @@ priv fn audit_pillar_1_round12_inner(
         let unverified_asc_grant = eq.granted_by_asc && !verified_asc_grant && !verified_item_grant
         let handled_as_granted = false
 
+        if has_gems && !eq.supports.is_empty() {
+            if sebbuild.poe_gems.get_skill_by_name(gem_db, eq.name) is .Some(host) {
+                let verdict = sebbuild.poe_gems.validate_named_support_group(gem_db, host, eq.supports.view_of())
+                if !verdict.ok {
+                    sebbuild.poe_audit_core.push_finding(
+                        mut findings, 1i32, .Critical, sname, "INVALID_SUPPORT_GROUP",
+                        "Invalid supports on ${eq.name}: ${verdict.reason}",
+                    )
+                }
+            }
+        }
         // 0. Reject obsolete/unobtainable PoE2 1.0+ active skill gems (e.g. Flammability merged into Elemental Weakness)
         if sebbuild.poe_gems.skill_is_obsolete_or_unused(eq.name)
             || (has_gems

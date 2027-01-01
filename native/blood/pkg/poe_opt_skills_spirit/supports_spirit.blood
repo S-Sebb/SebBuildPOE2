@@ -1335,8 +1335,12 @@ priv fn herald_links_allowed(
     idx: u64,
 ) -> bool {
     let eq = state.skills[idx]
-    if !std.text.starts_with(sebbuild.poe_types.norm_key(eq.name), "herald of ") { return true }
-    herald_group_allowed(db, state, eq, resolve_support_ids(db, eq).view_of())
+    if eq.supports.is_empty() { return true }
+    let .Some(host) = resolve_skill_id(db, eq) else { return false }
+    let ids = resolve_support_ids(db, eq)
+    ids.len() == eq.supports.len()
+        && sebbuild.poe_gems.validate_support_group(db, host, ids.view_of()).ok
+        && herald_group_allowed(db, state, eq, ids.view_of())
 }
 
 priv fn is_support_excluded_for_skill_state(

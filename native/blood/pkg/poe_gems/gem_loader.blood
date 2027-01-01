@@ -2468,6 +2468,10 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
 
         let req_rpn = compile_rpn_tokens(rs.require_skill_types.view_of(), mut skill_types)
         let exc_rpn = compile_rpn_tokens(rs.exclude_skill_types.view_of(), mut skill_types)
+        // Both cards explicitly exclude existing cooldowns, omitted in the
+        // raw exclude list (poe2db.tw/us/Dauntless and /us/Zarokhs_Revolt).
+        let excludes_cd = eff.name == "Dauntless" || eff.name == "Zarokh's Revolt"
+        if excludes_cd { exc_rpn.push(skill_types.intern("cooldown")) }
         let add_set = sebbuild.poe_types.SkillTypeSet.empty()
         for t in rs.add_skill_types {
             let tid = skill_types.intern(t)
@@ -2507,7 +2511,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             is_breachlords_rift: sup_nk == "breachlord's rift",
             is_magnetic_remnants: sup_nk == "magnetic remnants",
             is_triggered_excluded: is_triggered_excluded_name(sup_nk),
-            has_host_level_req: has_host_lv_req,
+            has_host_level_req: has_host_lv_req || excludes_cd,
         }
 
         supports.push(eff)

@@ -1844,3 +1844,21 @@ test "W31A-02 R27 Brittle Armour, Corrosion, and Einhar's Beastrite support pars
     assert poison_ab_count == 1u64
     assert low_life_only_count == 1u64
 } }
+
+test "peer grants cannot mask cooldown, usage or Glory conflicts in either order" { provide { std.sys.Host } {
+    let db = load_gem_db(find_poe2db_dir())?
+    let host = get_skill_by_name(db, "Engage") ?? 65535u16
+    assert validate_named_support_group(db, host, ["Rapid Attacks II", "Zerphi's Infamy", "Sevira's Devotion", "Hit and Run", "Concentrated Area"]).ok
+    assert validate_named_support_group(db, host, ["Hit and Run", "Zerphi's Infamy"]).ok
+    for name in ["Dauntless", "Hit and Run"] {
+        assert validate_named_support_group(db, host, [name.clone()]).ok
+        assert !validate_named_support_group(db, host, [name.clone(), "Hourglass"]).ok
+        assert !validate_named_support_group(db, host, ["Hourglass", name.clone()]).ok
+    }
+    assert validate_named_support_group(db, host, ["Hourglass"]).ok
+    assert !validate_named_support_group(db, host, ["Dauntless", "Hit and Run"]).ok
+    assert !validate_named_support_group(db, host, ["Hit and Run", "Dauntless"]).ok
+    assert validate_named_support_group(db, host, ["Meginord's Pride"]).ok
+    assert !validate_named_support_group(db, host, ["Meginord's Pride", "Zerphi's Infamy"]).ok
+    assert !validate_named_support_group(db, host, ["Zerphi's Infamy", "Meginord's Pride"]).ok
+} }
