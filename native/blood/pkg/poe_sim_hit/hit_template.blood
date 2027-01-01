@@ -1916,6 +1916,10 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_channelled {
         spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_CHANNELLING_SKILL_SPEED)
     }
+    // General Electric (tree-1.0.0.json node 27875): "5% increased Attack and Cast Speed with Lightning Skills".
+    if opts.is_lightning_skill {
+        spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC)
+    }
     let less_spd_pct: f64 = sb.get(sebbuild.poe_types.STAT_LESS_SKILL_SPEED_PCT)
     let more_as_eff: f64 = sup_more_as * std.f64.max(0.05, 1.0 - less_spd_pct / 100.0)
     let base_inc_spd_raw: f64 = spd_pct / 100.0 + sup_inc_as

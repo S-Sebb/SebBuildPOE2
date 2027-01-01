@@ -3699,3 +3699,62 @@ test "W26B-03 #5 Amplification and Overamplification scale shock magnitude from 
     ds_tree_shk.enemy_shocked_mult = 1.30
     assert approx_eq(evaluate_template_hit(tpl_tree_amp, ds_tree_shk).post_mit[DT_LIGHT], 136.0, 1e-9)
 }
+
+test "W30B-04 STAT_LIGHTNING_SKILL_SPEED_INC (General Electric 27875) applies only to Lightning-tagged skills" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.add(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, 5.0)
+    // Give the weapon pure Lightning damage to prove gating uses the Lightning skill tag, NOT damage type.
+    let ws = make_test_ws([0.0, 0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let zero_e = EnemyDefenseProfile.zero()
+    let ds = HitDynState.default()
+
+    // Non-Lightning attack: Dagger Stab (no Lightning tag in data/poe2db_1.0/Dagger_Stab.txt) -> 0% speed bonus.
+    let sk_ds = make_attack_skill(100.0, 0.0)
+    sk_ds.name = "Dagger Stab"
+    let tpl_ds = build_skill_hit_template_with_opts(ws, sk_ds, make_eq("Dagger Stab"), [], zero_e, TemplateBuildOptions.default())
+    assert approx_eq(tpl_ds.base_inc_spd, 0.0, 1e-9)
+    assert approx_eq(tpl_ds.base_attack_time_s, 1.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_ds, ds).attack_time_s, 1.0, 1e-9)
+
+    // Non-Lightning attack: Shadow Assault (110% AS mult, no Lightning tag in data/poe2db_1.0/Shadow_Assault.txt) -> 0% speed bonus.
+    let sk_sa = make_attack_skill(125.0, 0.0)
+    sk_sa.name = "Shadow Assault"
+    sk_sa.attack_speed_mult = 1.10
+    let tpl_sa = build_skill_hit_template_with_opts(ws, sk_sa, make_eq("Shadow Assault"), [], zero_e, TemplateBuildOptions.default())
+    assert approx_eq(tpl_sa.base_inc_spd, 0.0, 1e-9)
+    assert approx_eq(tpl_sa.base_attack_time_s, 1.0 / 1.10, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_sa, ds).attack_time_s, 1.0 / 1.10, 1e-9)
+
+    // Lightning-tagged attack (data/poe2db_1.0/Lightning_Arrow.txt has Lightning tag) -> +5% attack speed.
+    let sk_la = make_attack_skill(100.0, 0.0)
+    sk_la.name = "Lightning Arrow"
+    let opts_la = TemplateBuildOptions.default()
+    opts_la.is_lightning_skill = true
+    let tpl_la = build_skill_hit_template_with_opts(ws, sk_la, make_eq("Lightning Arrow"), [], zero_e, opts_la)
+    assert approx_eq(tpl_la.base_inc_spd, 0.05, 1e-9)
+    assert approx_eq(tpl_la.base_attack_time_s, 1.0 / 1.05, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_la, ds).attack_time_s, 1.0 / 1.05, 1e-9)
+
+    // Lightning-tagged spell -> +5% cast speed; non-Lightning spell -> 0%.
+    let sk_sp = make_spell_skill(100.0, 100.0, 0.0, 1.0, 10.0)
+    sk_sp.name = "Spark"
+    let tpl_sp_off = build_skill_hit_template_with_opts(ws, sk_sp, make_eq("Spark"), [], zero_e, TemplateBuildOptions.default())
+    assert approx_eq(tpl_sp_off.base_inc_spd, 0.0, 1e-9)
+    assert approx_eq(tpl_sp_off.base_attack_time_s, 1.0, 1e-9)
+    let opts_sp = TemplateBuildOptions.default()
+    opts_sp.is_lightning_skill = true
+    let tpl_sp_on = build_skill_hit_template_with_opts(ws, sk_sp, make_eq("Spark"), [], zero_e, opts_sp)
+    assert approx_eq(tpl_sp_on.base_inc_spd, 0.05, 1e-9)
+    assert approx_eq(tpl_sp_on.base_attack_time_s, 1.0 / 1.05, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_sp_on, ds).attack_time_s, 1.0 / 1.05, 1e-9)
+
+    // Additive stacking with STAT_ATTACK_SPEED (+20% + +5% = +25%).
+    let sb_stk = sebbuild.poe_types.StatBlock.new()
+    sb_stk.add(sebbuild.poe_types.STAT_ATTACK_SPEED, 20.0)
+    sb_stk.add(sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, 5.0)
+    let ws_stk = make_test_ws([0.0, 0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 100.0, 0.0], 1.0, 0.0, 100000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb_stk)
+    let tpl_stk = build_skill_hit_template_with_opts(ws_stk, sk_la, make_eq("Lightning Arrow"), [], zero_e, opts_la)
+    assert approx_eq(tpl_stk.base_inc_spd, 0.25, 1e-9)
+    assert approx_eq(tpl_stk.base_attack_time_s, 1.0 / 1.25, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_stk, ds).attack_time_s, 1.0 / 1.25, 1e-9)
+}
