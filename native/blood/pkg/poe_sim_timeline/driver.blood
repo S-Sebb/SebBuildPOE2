@@ -604,7 +604,6 @@ pub fn simulate_timeline_with_ctx<C>(
     session.configure_low_mana(cfg.mana_regen_not_low_bonus_s, cfg.mana_cost_eff_base_denom, cfg.mana_cost_eff_low_mana_pct)
 
     let is_boss: bool = cfg.scenario.is_boss()
-    let is_exp: bool = cfg.scenario.is_expedition()
     let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
 
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
