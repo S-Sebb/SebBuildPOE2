@@ -142,10 +142,40 @@ fn supports(k: Corpus, root: str, out: str) needs { std.sys.Fs } fails { std.sys
     std.sys.write_text(std.path.join(out, "supports.tsv"), std.text.join(rows, "\n"))?
 }
 
+// What becomes of every passive line: read whole, filled in by a dedicated rule, or
+// neither, next to its declared outcome.
+fn passives(k: Corpus, out: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let rows: Vec<str> = ["nodes\tread\toutcome\tdeclared\tkey\tstats\tgated\texample\towner"]
+    let seen = Map.new<str, u64>()
+    let first: Vec<u64> = []
+    let count: Vec<u64> = []
+    for i in 0u64..k.lines.len() {
+        if k.lines[i].kind != "passive" { continue }
+        let key = sebbuild.poe_mods.line_key(k.lines[i].text)
+        if seen.lookup(key) is .Some(at) { count[at] += 1u64; continue }
+        seen.insert(key, first.len())
+        first.push(i)
+        count.push(1u64)
+    }
+    for n in 0u64..first.len() {
+        let l = k.lines[first[n]]
+        let key = sebbuild.poe_mods.line_key(l.text)
+        let typed: Option<sebbuild.poe_tree_data.PassiveLine> = match k.tree.lines { .Some(m) => m.get_cloned(l.text), .None => .None }
+        let whole = if typed is .Some(t) { t.complete } else { false }
+        let gated = if typed is .Some(t) { t.gate != 0u8 || (for s in t.stats { if s.gate != 0u8 { break true } } else { false }) } else { false }
+        let declared = match k.catalog.states.declared(key) { .Some(o) => "$o", .None => "" }
+        let stats = today(k, l, []).0
+        let outcome = match k.catalog.passive_outcome(l.text, stats.view_of()) { .Some(o) => "$o", .None => "UNDECLARED" }
+        rows.push("${count[n]}\t${if whole { "typed" } else { "rules" }}\t$outcome\t$declared\t$key\t${key_names(stats)}\t$gated\t${l.text}\t${l.owner}")
+    }
+    std.sys.write_text(std.path.join(out, "passives.tsv"), std.text.join(rows, "\n"))?
+}
+
 fn run(root: str, out: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, sebbuild.poe_items.ItemError } {
     let k = Corpus.load(root)?
     std.sys.Stdio.write_out("${bench(k, root)?}\n")?
     coverage(k, out)?
+    passives(k, out)?
     compare(k, out)?
     supports(k, root, out)?
     std.sys.Stdio.write_out("${k.lines.len()} lines, ${k.catalog.scopes.len()} scopes\n")?

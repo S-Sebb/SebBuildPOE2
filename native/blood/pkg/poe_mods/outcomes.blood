@@ -32,9 +32,10 @@ pub struct LineStates {
     pub rows: Vec<DeclaredLine>,
     pub by_key: Map<str, u32>,
     pub unread: Vec<(u16, str)>,   // dense stats a line feeds but the simulator does not read
+    pub passive: PassiveStates,
 }
 
-pub fn LineStates.empty() -> LineStates { LineStates { rows: [], by_key: Map.new(), unread: [] } }
+pub fn LineStates.empty() -> LineStates { LineStates { rows: [], by_key: Map.new(), unread: [], passive: PassiveStates.empty() } }
 
 // An unknown state fails closed.
 fn parse_outcome(raw: str) -> Outcome {
@@ -50,6 +51,7 @@ pub fn LineStates.load(poe2db_dir: str) -> LineStates needs { std.sys.Fs } fails
     let out = LineStates.empty()
     let raw = std.sys.Fs.read(std.path.join(poe2db_dir, OUTCOMES_FILE))?
     let root = std.json.Cursor.new(raw.view_of())
+    out.passive = PassiveStates.load(root)?
     let un = root.field("unread_parsed_stats")?
     while un.next_field()? is .Some(f) { out.unread.push((std.num.parse_f64(f.key_str()?)?.to_u16(), f.value.as_str()?)) }
     let cur = root.field("lines")?

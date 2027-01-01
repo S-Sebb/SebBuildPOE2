@@ -1,0 +1,65 @@
+// What becomes of every passive line. The tree reader answers first: a line that
+// feeds a stat the simulator reads is consumed. line_outcomes_1.0.json declares the
+// rest, by line or by pattern. Anything left has no outcome and counts as a drawback.
+namespace sebbuild.poe_mods
+
+pub struct PassivePattern {
+    pub starts: bool,   // the line starts with `text`, or only has it
+    pub text: str,
+    pub outcome: Outcome,
+}
+
+pub struct PassiveStates {
+    pub lines: Map<str, Outcome>,
+    pub patterns: Vec<PassivePattern>,
+    pub unread: Vec<u16>,      // stats the passive rules fill in and nothing reads
+}
+
+fn PassiveStates.empty() -> PassiveStates { PassiveStates { lines: Map.new(), patterns: [], unread: [] } }
+
+fn PassiveStates.load(root: std.json.Cursor) -> PassiveStates fails { std.json.Bad, std.Malformed } {
+    let out = PassiveStates.empty()
+    let un = root.field("unread_passive_stats")?
+    while un.next_field()? is .Some(f) { out.unread.push(std.num.parse_f64(f.key_str()?)?.to_u16()) }
+    let pats = root.field("passive_patterns")?
+    while pats.next_elem()? is .Some(e) {
+        let start = e.str_or("starts", "")?
+        out.patterns.push(PassivePattern { starts: !start.is_empty(), text: if start.is_empty() { e.str_or("has", "")? } else { start }, outcome: parse_outcome(e.str_or("state", "")?) })
+    }
+    let lines = root.field("passive_lines")?
+    while lines.next_field()? is .Some(f) { out.lines.insert(f.key_str()?, parse_outcome(f.value.str_or("state", "")?)) }
+    out
+}
+
+// A line with one of these may cost the player something, so no pattern covers it.
+const COST_WORDS: [str; 28] = [
+    "reduced", "less", "cannot", "lose", "loses", "lost", "no", "not", "never", "instead", "sacrifice", "consume", "consumes", "consuming", "halved",
+    "only", "slower", "convert", "converts", "without", "require", "requires", "drain", "unlucky", "doubled", "penalty", "longer", "costs",
+]
+
+fn may_cost(key: str) -> bool {
+    for w in std.text.split(key, " ") { if listed(COST_WORDS, w) { return true } }
+    false
+}
+
+// A dense stat nothing in the simulator reads. The list for gear is another
+// question: it also holds stats credited only from passives.
+fn LineStates.is_dead(s: LineStates, key: u16) -> bool { s.passive.unread.contains(key) }
+
+// `stats` is what the tree reader takes from this line. None means undeclared.
+pub fn Catalog.passive_outcome(c: Catalog, line: str, stats: [sebbuild.poe_types.StatDelta]) -> Option<Outcome> {
+    let p = c.states.passive
+    for d in stats { if !c.states.is_dead(d.id) { return .Some(.Consumed) } }
+    let key = line_key(line)
+    if p.lines.lookup(key) is .Some(o) { return .Some(o) }
+    if c.states.declared(key) is .Some(o) && o != .Consumed { return .Some(o) }
+    let good = false
+    for h in c.wordings(fold_line(line), .Other, .Passive) {
+        let o = c.rules[h.to_u64()].outcome
+        if o == .Harmless || o == .UnsupportedBenefit { good = true } else { good = false; break }
+    }
+    if good { return .Some(.UnsupportedBenefit) }
+    if may_cost(key) { return .None }
+    for x in p.patterns { if if x.starts { key.starts_with(x.text) } else { key.contains(x.text) } { return .Some(x.outcome) } }
+    .None
+}

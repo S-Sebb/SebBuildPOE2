@@ -1707,6 +1707,32 @@ test "W31 scoped tree modifiers stay separate from unconditional bonuses" {
     assert ungated(p4716, sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
 }
 
+test "every passive line has an outcome, and a cost is never waved through" {
+    provide { std.sys.Host } {
+        let c = Catalog.load(DATA, sebbuild.poe_gems.load_gem_db(DATA)?)?
+        let (raw, _) = load_passive_tree(c, "../../data/reference/tree-1.0.0.json")?
+        let all = sebbuild.poe_tree_data.ArchetypeMask.all()
+        let bad: Vec<str> = []
+        for i in 0u64..raw.nodes.len() + raw.skill_overrides.len() {
+            let stats = if i < raw.nodes.len() { raw.nodes[i].stats.view_of() } else { raw.skill_overrides[i - raw.nodes.len()].stats.view_of() }
+            let name = if i < raw.nodes.len() { raw.nodes[i].name.clone() } else { raw.skill_overrides[i - raw.nodes.len()].name.clone() }
+            for s in stats {
+                for l in sebbuild.poe_tree_data.split_stat_clauses(s) {
+                    let p = sebbuild.poe_tree_data.parse_node_lines(.Notable, name, [l.clone()], all, raw.lines)
+                    if c.passive_outcome(l, p.deltas.view_of()) is .None { bad.push(l.clone()) }
+                }
+            }
+        }
+        assert std.text.join(bad, " / ") == ""
+        assert c.passive_outcome("Gain Frenzy Charges instead of Endurance Charges", []) == .Some(.UnsupportedDrawback)
+        assert c.passive_outcome("Minions deal 20% increased Damage", []) == .Some(.UnsupportedBenefit)
+        // Unknown text, and a pattern's words next to a cost.
+        assert c.passive_outcome("Gain Quantum Tunnelling", []) == .Some(.UnsupportedBenefit)
+        assert c.passive_outcome("Gain 5 Quanta but lose 50% of maximum Life", []) == .None
+        assert c.passive_outcome("Quantum Tunnelling", []) == .None
+    }
+}
+
 // Keywords.txt:1533. Each passive below changes one weapon set only.
 test "weapon passives count for the sets that hold the weapon" {
     provide { std.sys.Host } {
