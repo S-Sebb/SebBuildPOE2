@@ -46,6 +46,9 @@ pub const ACT_CURSE: u64 = 1u64 << 29u64
 pub const ACT_GRASP_DARKNESS: u64 = 1u64 << 30u64
 pub const ACT_SEISMIC_CRY: u64 = 1u64 << 31u64
 pub const ACT_INTIMIDATE: u64 = 1u64 << 32u64
+pub const ACT_BEHEAD: u64 = 1u64 << 34u64
+pub const ACT_ARMOUR_EXPLOSION: u64 = 1u64 << 35u64
+pub const ACT_VOLATILE_SHADES: u64 = 1u64 << 36u64
 pub const ACT_FATE_LINK: u64 = 1u64 << 33u64
 
 // Rising Tempest elemental skill type bitmask.
@@ -125,6 +128,7 @@ pub enum HeraldKind {
 
 @derive(Copy)
 pub struct ActiveShade {
+    pub explosion_dmg: f64 = 0.0,
     pub remaining_s: f64,
     pub is_demon: bool,
 }
@@ -477,6 +481,7 @@ pub struct UtilitySkillState {
     pub shroud_mana: f64,
     pub shroud_cd_s: f64,
     pub shroud_shade_dur_s: f64,
+    pub shroud_explosion_dmg: f64 = 0.0,
     pub next_shroud_t: f64,
     pub ambush_pending: bool,
     pub shroud_ambush_more_pct: f64 = 0.0,
@@ -1314,6 +1319,9 @@ pub struct TimelineConfig {
     pub blood_ground_until: f64,
     pub primary_shade_limit: i32,
     pub shade_exp_hit_dmg: f64,
+    pub primary_behead: bool = false,
+    pub primary_maim: bool = false,
+    pub armour_explosion_dmg: f64 = 0.0,
     pub max_steps: i32,
     pub session_cfg: sebbuild.combat_sim.CombatSessionConfigC,
     pub heralds: HeraldConfig,
@@ -1492,6 +1500,7 @@ pub struct TimelineState {
 
     pub armour_break_acc: f64,
     pub armour_broken_until: f64,
+    pub maimed_until: f64 = -1.0,
     pub electrocute_acc: f64 = 0.0,
     pub electrocute_until: f64 = -1.0,
     pub electrocute_shock_val: f64 = 0.0,

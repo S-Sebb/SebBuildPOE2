@@ -511,7 +511,8 @@ pub fn evaluate_template_hit(
     let hit_ch: f64 = if dyn_state.cannot_be_evaded || !tpl.is_attack {
         1.0
     } else {
-        player_hit_chance(acc_eff, tpl.enemy_evasion)
+        // Keywords.txt:433-438. Maim reduces enemy Evasion Rating by 15%.
+        player_hit_chance(acc_eff, tpl.enemy_evasion * (if dyn_state.enemy_maimed { 0.85 } else { 1.0 }))
     }
 
     // Critical expectation.

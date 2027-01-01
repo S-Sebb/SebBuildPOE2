@@ -776,6 +776,14 @@ pub fn gain_frenzy(mut st: TimelineState, base_amt: i32, max_fc: i32, extra_pct:
     st.frenzy
 }
 
+priv fn explode_shade(mut st: TimelineState, damage: f64) {
+    if damage <= 0.0 { return }
+    st.total_direct_dmg = st.total_direct_dmg + damage
+    st.activated_mask = st.activated_mask | ACT_VOLATILE_SHADES
+    if !st.scenario.is_boss() { st.mob_hp = st.mob_hp - damage }
+    deplete_weakness(mut st, damage)
+}
+
 pub fn spawn_shade(
     mut st: TimelineState,
     shade_dur_s: f64,
@@ -787,15 +795,16 @@ pub fn spawn_shade(
     }
     let cap: i32 = if shade_limit > MAX_SHADES.to_i32() { MAX_SHADES.to_i32() } else { shade_limit }
     if st.shades_len >= cap {
+        // Volatile_Shades.txt:13-23. The departing shade owns its
+        // explosion even if the incoming shade was created by another skill.
+        explode_shade(mut st, st.shades[0u64].explosion_dmg)
         for i in 1i32..st.shades_len {
             st.shades[(i - 1i32).to_u64()] = st.shades[i.to_u64()]
         }
         st.shades_len = st.shades_len - 1i32
-        if shade_exp_hit_dmg > 0.0 {
-            st.total_direct_dmg = st.total_direct_dmg + shade_exp_hit_dmg
-        }
     }
     st.shades[st.shades_len.to_u64()] = ActiveShade {
+        explosion_dmg: shade_exp_hit_dmg,
         remaining_s: shade_dur_s,
         is_demon: false,
     }
@@ -845,23 +854,20 @@ pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, d
     let in_ecl: bool = st.util.eclipse_active
     if !in_ecl && st.shades_len > 0i32 {
         let w: i32 = 0i32
-        let expired_n: i32 = 0i32
         for i in 0i32..st.shades_len {
             let rem: f64 = st.shades[i.to_u64()].remaining_s - dt_s
             if rem > 1e-9 {
                 st.shades[w.to_u64()] = ActiveShade {
+                    explosion_dmg: st.shades[i.to_u64()].explosion_dmg,
                     remaining_s: rem,
                     is_demon: st.shades[i.to_u64()].is_demon,
                 }
                 w = w + 1i32
             } else {
-                expired_n = expired_n + 1i32
+                explode_shade(mut st, st.shades[i.to_u64()].explosion_dmg)
             }
         }
         st.shades_len = w
-        if expired_n > 0i32 && cfg.shade_exp_hit_dmg > 0.0 {
-            st.total_direct_dmg = st.total_direct_dmg + cfg.shade_exp_hit_dmg * expired_n.to_f64()
-        }
     }
     if !st.util.has_shade_sys {
         return
@@ -1419,7 +1425,7 @@ pub fn step_utility_casts_session(
         st.stoicism_t = 0.0
         st.stationary_s = 0.0
         st.activated_mask = st.activated_mask | ACT_SHROUD
-        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
+        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, st.util.shroud_explosion_dmg)
         // Shroud hits & Blinds targets within 2.5m and Blinds Unique enemies within 8m (`Shroud.txt:72`).
         let sh_dmg: f64 = std.f64.max(0.0, st.util.shroud_hit_dmg)
         let sh_pre_phys: f64 = std.f64.max(0.0, st.util.shroud_phys_pre_mit_dmg)
@@ -1933,7 +1939,7 @@ pub fn step_utility_casts_session(
     // 15. Nightmare (100 Glory from Shade creation -> Demon Shades).
     if st.util.has_nm && st.util.glory_nm >= 100.0 - 1e-9 && t >= st.util.nm_until {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.60, st.util.nm_mana, st.util.nm_life, true, false)
-        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, cfg.shade_exp_hit_dmg)
+        spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, 0.0)
         st.util.glory_nm = 0.0
         let n_dem: i32 = if st.shades_len > 1i32 { st.shades_len } else { 1i32 }
         st.shades_len = 0i32

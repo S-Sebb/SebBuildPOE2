@@ -535,7 +535,7 @@ priv fn advance_idle_step(
     } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
         st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * idle_dt)
     }
-    if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
+    if st.util.has_shade_sys || st.shades_len > 0i32 {
         advance_darkness_and_shades(mut st, cfg, idle_dt)
     }
     process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
@@ -1240,6 +1240,13 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_bleed: f64 = st.total_bleed_dmg
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg
+        if cfg.primary_behead && cycle_dmg > 0.0 { st.activated_mask = st.activated_mask | ACT_BEHEAD }
+
+        // Maim.txt:53-66 and Keywords.txt:433-438. The hit inflicts
+        // Maim for subsequent hits on this target, never for its own roll.
+        if cfg.primary_maim && hit.hit_chance > 0.0 && !no_damage && eff_n_hits > 0i32 {
+            st.maimed_until = t + 4.0
+        }
 
         if is_attack && is_melee && !is_herald && !no_damage && h_tot > 0.0 {
             credit_other_melee(mut st, cfg, cfg.primary_combo_slot, t, eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
@@ -1824,7 +1831,15 @@ pub fn simulate_timeline_with_ctx<C>(
             if hit.ab_frozen_phys_pct > 0.0 && t < q_pre.ail.freeze_until_t {
                 ab_gain = ab_gain + h_pp * eff_n_hits.to_f64() * hit.ab_frozen_phys_pct / 100.0
             }
+            let was_broken = t < st.armour_broken_until - 1e-9
             apply_armour_break(mut st, cfg, ab_gain * hit.ab_mult, t)
+            // Armour_Explosion.txt:99-127. Only this linked hit crossing
+            // the threshold can trigger. The explosion cannot break armour.
+            if !was_broken && t < st.armour_broken_until && cfg.armour_explosion_dmg > 0.0 {
+                st.total_direct_dmg = st.total_direct_dmg + cfg.armour_explosion_dmg
+                st_dmg = st_dmg + cfg.armour_explosion_dmg
+                st.activated_mask = st.activated_mask | ACT_ARMOUR_EXPLOSION
+            }
             if hit.ab_poison_pct > 0.0 && do_poi != 0i32 {
                 st.corrosion_until = std.f64.max(st.corrosion_until, t + poi_dur)
             }
@@ -2172,7 +2187,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Advance Darkness & Shades (W19 probability-weighted Grim Bargain!)
-        if st.util.has_shade_sys || (cfg.sa_enabled && st.shades_len > 0i32) {
+        if st.util.has_shade_sys || st.shades_len > 0i32 {
             advance_darkness_and_shades(mut st, cfg, dt)
         }
 

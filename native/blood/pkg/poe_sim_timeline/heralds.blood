@@ -1109,6 +1109,7 @@ pub fn step_herald_effects_session(
     st.corrosion_from_t = t_death
     st.armour_break_acc = 0.0
     st.armour_broken_until = -1.0
+    st.maimed_until = -1.0
     st.withers_len = 0i32
     // R21 Chayula 3 #2: Preserve newly proliferated HoC explosion Shock on target transition.
     if hoc_shock_prob > 0.0 {

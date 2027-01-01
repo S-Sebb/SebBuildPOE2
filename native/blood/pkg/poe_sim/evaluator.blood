@@ -1968,6 +1968,11 @@ pub struct SupportFoldMeta {
     pub skill_ele_mask: u8 = 0u8,
     pub embitter: bool = false,
     pub attack_procs: sebbuild.poe_sim_hit.AttackProcs = sebbuild.poe_sim_hit.AttackProcs {},
+    pub always_maim: bool = false,
+    pub mobility: bool = false,
+    pub behead: bool = false,
+    pub armour_explosion: bool = false,
+    pub volatile_shades: bool = false,
     pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub lineage: sebbuild.poe_gems.LineageMechanics = sebbuild.poe_gems.LineageMechanics {},
     pub gem_lv_bonus: i32 = 0i32,
@@ -2241,6 +2246,13 @@ priv fn resolve_skill_and_supports_with_proj(
     for sn in eq.supports.view_of() {
         let sn_low = sebbuild.poe_types.norm_key(sn)
         fold_use_support(mut meta.use_supports, sn_low)
+        // Maim.txt:53-66, Mobility.txt:42-46, supports_1.0.1.json:3806-3866
+        // and Behead_II.txt:42-47. Behead has no unconditional damage bonus.
+        if sn_low == "maim" && is_atk { meta.always_maim = true }
+        if sn_low == "mobility" && (effective_moves_while_using(spec) || has_skill_type_tag(world, spec, "UsableWhileMoving")) { meta.mobility = true }
+        if sn_low == "behead i" || sn_low == "behead ii" { meta.behead = true }
+        if sn_low == "armour explosion" && (is_atk || spec.is_warcry) { meta.armour_explosion = true }
+        if sn_low == "volatile shades" { meta.volatile_shades = true }
         if sn_low == "dialla's desire" {
             meta.has_diallas = true
         }
@@ -4141,6 +4153,7 @@ pub struct TimelineRunFlags {
     pub sb_life: f64 = 0.0,
     pub sb_cov_mult: f64 = 1.0,
     pub has_shroud: bool = false,
+    pub shroud_volatile: bool = false,
     pub has_engage_ws3: bool = false,
     pub engage_parry_capable: bool = false,
     pub engage_keeps_parried: bool = false,
@@ -5038,6 +5051,7 @@ priv fn scan_timeline_run_flags_for_ws(
             // Priority-1 `Shroud.txt:20-35,72`: 9.0s CD, Cost 12-81 Mana (Lv 1-20), 80% base Attack Speed,
             // Conceal support grants Darkness on entering Stealth; Second Wind doubles cooldown uses (`Second_Wind_I.txt:75`).
             rf.has_shroud = true
+            rf.shroud_volatile = sk.supports.contains("Volatile Shades")
             rf.shroud_gem_lv = eff_lv
             rf.shroud_cd_s = 9.0 / util_cdr_rate
             rf.shroud_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 12.0, 81.0)
@@ -5420,6 +5434,7 @@ priv fn eval_step_with_ctx(
 
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
     dyn_st.stationary_s = st.stationary_s
+    dyn_st.enemy_maimed = t < st.maimed_until
     dyn_st.is_moving = ctx.moves_while_using
     dyn_st.is_leeching = st.is_leeching_active
     dyn_st.surrounded = ctx.assume_surrounded
@@ -6753,7 +6768,7 @@ priv fn run_template_timeline_impl(
     } else {
         1.0
     }
-    let moves_while_using: bool = effective_moves_while_using(sk_spec)
+    let moves_while_using: bool = effective_moves_while_using(sk_spec) || sup_meta.mobility
     let ci_base: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let bm_base: bool = sess_cfg.blood_magic != 0i32
     let has_life_rec_base: bool = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) > 0.0
@@ -7256,8 +7271,18 @@ priv fn run_template_timeline_impl(
         // so `utilities.blood` does not double-multiply the primary skill's Melee/Physical ratio.
         util.skewer_stun_buildup_mult = std.f64.max(0.0, rflags.skewer_stun_buildup_mult) / boss_stun_per_dmg
     }
+    let mobility_penalty = if sup_meta.mobility { 0.75 } else { 1.0 }
+    if rflags.has_shroud && rflags.shroud_volatile {
+        util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
+    }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         primary_combo_slot: combo_slot,
+        primary_behead: is_strike_skill && sup_meta.behead,
+        primary_maim: tpl.is_attack && sup_meta.always_maim,
+        armour_explosion_dmg: if sup_meta.armour_explosion && !sup_meta.cannot_break_armour {
+            support_explosion_hit(ws_stats, enemy, tpl, eff_gem_lv, true)
+        } else { 0.0 },
+        ms_pen_saved: 1.0 - mobility_penalty,
         primary_supports: sup_meta.use_supports,
         charge_duration_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CHARGE_DURATION_INC),
         armour_break_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_DUR_INC),
@@ -7311,8 +7336,10 @@ priv fn run_template_timeline_impl(
         yoke_dur_mult: 1.0,
         wc_blood_dps: 0.0,
         blood_ground_until: -1.0,
-        primary_shade_limit: if has_shadow_assault { sa_shade_limit } else { 0i32 },
-        shade_exp_hit_dmg: 0.0,
+        primary_shade_limit: if has_shadow_assault || rflags.shroud_volatile { sa_shade_limit } else { 0i32 },
+        shade_exp_hit_dmg: if has_shadow_assault && sup_meta.volatile_shades {
+            support_explosion_hit(ws_stats, enemy, tpl, eff_gem_lv, false)
+        } else { 0.0 },
         max_steps: if is_boss { 1200i32 } else { 800i32 },
         session_cfg: sess_cfg.clone(),
         heralds: hc,
@@ -7382,11 +7409,11 @@ priv fn run_template_timeline_impl(
         infernal_step_max_flames: 3i32,
         remnant_delay_s: rflags.itb_rem_delay_s,
         remnant_inc_effect_pct: rflags.itb_rem_delayed_eff_pct,
-        primary_ms_penalty_while_using: if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 {
+        primary_ms_penalty_while_using: mobility_penalty * (if ws_stats.stats.get(sebbuild.poe_sim_stats.EX_GEM_STUDDED_GREEN) > 0.0 {
             sup_meta.ms_penalty_while_using_pct * 0.60
         } else {
             sup_meta.ms_penalty_while_using_pct
-        },
+        }),
         gemling_alt_quality: rflags.gemling_alt_quality,
         clear_target_life: std.f64.max(100.0, pack_hp),
         boss_reposition_interval_s: if is_boss { 6.0 } else { 0.0 },
@@ -9345,6 +9372,15 @@ priv fn count_asc_costs_and_bonus_passives(
 // `poe_sim_defense.FUN_*` category bits (never pass raw `ACT_*` mask into `fun_eval`).
 priv fn translate_act_to_fun_mask(act_mask: u64) -> u64 {
     let fm: u64 = 0u64
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_BEHEAD) != 0u64 {
+        fm = fm | sebbuild.poe_sim_defense.FUN_OTHER_BEHEAD
+    }
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_ARMOUR_EXPLOSION) != 0u64 {
+        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_ARMOUR_EXPLOSION | sebbuild.poe_sim_defense.FUN_AUTO_ARMOUR_EXPLOSION
+    }
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_VOLATILE_SHADES) != 0u64 {
+        fm = fm | sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_AUTO_VOLATILE_SHADES | sebbuild.poe_sim_defense.FUN_OTHER_VOLATILE_SHADES
+    }
     let any_herald: u64 = sebbuild.poe_sim_timeline.ACT_HOI
         | sebbuild.poe_sim_timeline.ACT_HOT
         | sebbuild.poe_sim_timeline.ACT_HOA

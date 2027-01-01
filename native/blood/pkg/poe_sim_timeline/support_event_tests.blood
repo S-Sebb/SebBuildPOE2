@@ -1,0 +1,43 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn break_probe(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 100.0, 0.0)
+    h.post_chaos = 500.0
+    h.ab_chaos_pct = 100.0
+    h.ab_mult = 1.0
+    if t == 0.0 { assert st.maimed_until < t }
+    else { assert st.maimed_until == t + 3.0 }
+    h
+}
+
+test "W31 supports trigger exactly once on full break and Maim follows first hit" {
+    let cfg = make_base_cfg(.Boss, 3.0)
+    cfg.primary_maim = true
+    let plain = simulate_timeline(cfg, break_probe)
+    cfg.armour_explosion_dmg = 300.0
+    cfg.primary_behead = true
+    let linked = simulate_timeline(cfg, break_probe)
+    assert std.f64.abs(linked.direct_dps - plain.direct_dps - 100.0) < 1e-6
+    assert (linked.activated_mask & ACT_ARMOUR_EXPLOSION) != 0u64
+    assert (linked.activated_mask & ACT_BEHEAD) != 0u64
+    cfg.monster_armour = 2000.0
+    let partial = simulate_timeline(cfg, break_probe)
+    assert (partial.activated_mask & ACT_ARMOUR_EXPLOSION) == 0u64
+    assert partial.direct_dps == plain.direct_dps
+}
+
+test "W31 supports shade explosion belongs to the expired or displaced shade" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    let st = TimelineState.new(cfg)
+    spawn_shade(mut st, 2.0, 2i32, 0.0)
+    spawn_shade(mut st, 3.0, 2i32, 200.0)
+    spawn_shade(mut st, 5.0, 2i32, 300.0)
+    assert st.total_direct_dmg == 0.0
+    assert (st.activated_mask & ACT_VOLATILE_SHADES) == 0u64
+    advance_darkness_and_shades(mut st, cfg, 3.0)
+    assert st.total_direct_dmg == 200.0
+    assert (st.activated_mask & ACT_VOLATILE_SHADES) != 0u64
+    spawn_shade(mut st, 5.0, 2i32, 0.0)
+    spawn_shade(mut st, 5.0, 2i32, 0.0)
+    assert st.total_direct_dmg == 500.0
+}

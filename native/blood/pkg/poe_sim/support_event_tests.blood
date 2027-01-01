@@ -1,0 +1,78 @@
+namespace sebbuild.poe_sim
+
+test "W31 supports distinguish linked skills, activations and trigger levels" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        let eq = sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", supports: ["Volatile Shades", "Maim", "Behead I"] }
+        let (spec, _, meta) = resolve_skill_and_supports(world, eq, true)
+        assert meta.behead && meta.always_maim && meta.volatile_shades
+        eq.supports = ["Behead II", "Armour Explosion"]
+        let (_, _, second) = resolve_skill_and_supports(world, eq, false)
+        assert second.behead && second.armour_explosion && !second.always_maim
+        eq.name = "Cyclone"
+        eq.supports = ["Mobility"]
+        let (_, _, move_meta) = resolve_skill_and_supports(world, eq, false)
+        assert move_meta.mobility
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Freezing Mark", weapon_sets_mask: 1u8, role: "utility", supports: ["Eternal Mark"],
+        }]
+        let rf = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
+        assert build_utility_state(rf, true, 100.0, 1.0, 1.0).fm_extra_acts == 1i32
+        let other = scan_timeline_run_flags_for_ws(world, state, stage, 2u8, ws, std.Map.new<str, i32>())
+        assert other.fmark_extra_acts == 0i32
+        let fun = translate_act_to_fun_mask(sebbuild.poe_sim_timeline.ACT_BEHEAD | sebbuild.poe_sim_timeline.ACT_ARMOUR_EXPLOSION | sebbuild.poe_sim_timeline.ACT_VOLATILE_SHADES)
+        assert (fun & sebbuild.poe_sim_defense.FUN_OTHER_BEHEAD) != 0u64
+        assert (fun & sebbuild.poe_sim_defense.FUN_AUTO_ARMOUR_EXPLOSION) != 0u64
+        assert (fun & sebbuild.poe_sim_defense.FUN_VIS_VOLATILE_SHADES) != 0u64
+        let (enemy, _) = build_boss_enemy_profile(stage)
+        eq.name = "Shadow Assault"
+        eq.supports = ["Volatile Shades"]
+        let (_, links, shade_meta) = resolve_skill_and_supports(world, eq, true)
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, spec, eq, links.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default())
+        let (exploding, on) = run_template_timeline(.Boss, 16.0, 1e8, 1e8, 1e8, ws, enemy, tpl, eq, shade_meta, TimelineRunFlags {})
+        shade_meta.volatile_shades = false
+        let (normal, off) = run_template_timeline(.Boss, 16.0, 1e8, 1e8, 1e8, ws, enemy, tpl, eq, shade_meta, TimelineRunFlags {})
+        assert (on & sebbuild.poe_sim_timeline.ACT_VOLATILE_SHADES) != 0u64
+        assert (off & sebbuild.poe_sim_timeline.ACT_VOLATILE_SHADES) == 0u64
+        assert exploding.dps > normal.dps
+        assert support_explosion_ad(20i32, true) == 145.0
+        assert support_explosion_ad(20i32, false) == 245.0
+        let shade = support_explosion_hit(ws, enemy, tpl, 20i32, false)
+        assert shade > support_explosion_hit(ws, enemy, tpl, 1i32, false)
+        let fire = support_explosion_hit(ws, enemy, tpl, 20i32, true)
+        enemy.armour = 0.0
+        assert std.f64.abs(fire - support_explosion_hit(ws, enemy, tpl, 20i32, true)) < 1e-6
+        assert fire > 0.0
+    }
+}
+
+test "W31 supports Mobility affects moving clear and Maim rewards later hits" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let (enemy, _, _) = build_clear_enemy_profile(stage)
+        let ws = mk_test_ws_stats_w14b()
+        ws.stats.set(sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED, 100.0)
+        ws.accuracy = 500.0
+        enemy.evasion = 2000.0
+        let eq = sebbuild.poe_types.EquippedSkill { name: "Cyclone", supports: ["Mobility", "Maim"] }
+        let (spec, sups, meta) = resolve_skill_and_supports(world, eq, false)
+        let tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws, spec, eq, sups.view_of(), enemy, sebbuild.poe_sim_hit.TemplateBuildOptions.default())
+        let dyn = sebbuild.poe_sim_hit.HitDynState.default()
+        let plain_hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, dyn)
+        dyn.enemy_maimed = true
+        let maimed_hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, dyn)
+        assert maimed_hit.hit_chance > plain_hit.hit_chance
+        assert maimed_hit.total_post_mit > plain_hit.total_post_mit
+        let rf = TimelineRunFlags {}
+        let (both, _) = run_template_timeline(.Clear, 4.0, 1e8, 1e8, 1e8, ws, enemy, tpl, eq, meta, rf)
+        meta.always_maim = false
+        let (mobile, _) = run_template_timeline(.Clear, 4.0, 1e8, 1e8, 1e8, ws, enemy, tpl, eq, meta, rf)
+        meta.mobility = false
+        let (plain, _) = run_template_timeline(.Clear, 4.0, 1e8, 1e8, 1e8, ws, enemy, tpl, eq, meta, rf)
+        assert both.dps > mobile.dps && mobile.dps > plain.dps
+    }
+}
