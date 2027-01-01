@@ -1,0 +1,245 @@
+// What a finished stage really depends on, measured with the simulator by taking
+// one thing away at a time (like `poe_effect/winner.py`). Only the guides read it.
+namespace sebbuild.poe_export
+
+// A press or item below these shares of a result is not worth a player's attention.
+const WEAK_PRESS: f64 = 0.03
+const OWN_FIRST: f64 = 0.15
+const LARGE_RESPEC: i32 = 30i32
+// Marks presses as recorded even when every one of them was too weak to name.
+const PRESSES_KNOWN: u64 = 1u64 << 63u64
+
+struct KeepLine {
+    slot: sebbuild.poe_types.ItemSlot,
+    text: str,
+    is_augment: bool,
+    mana: bool,
+}
+
+struct GuideFacts {
+    weak_boss: u64 = 0u64,
+    weak_clear: u64 = 0u64,
+    keep: Vec<KeepLine> = [],
+    own_first: Vec<sebbuild.poe_types.LiteralItem> = [],
+    // "Mana", "Life" or both when the stage cannot pay for itself without the flames.
+    flames_pay: str = "",
+}
+
+priv fn runs_dry(tl: sebbuild.poe_types.TimelineReport, mana: bool) -> u64 {
+    let dry = if mana { tl.oom_events > 0i32 } else { !tl.life_ok || !tl.self_drain_ok || !tl.es_cost_ok }
+    if dry { 1u64 } else { 0u64 }
+}
+
+// Fights that run dry. Campaign stages show this as lost damage, not as errors.
+priv fn resource_failures(r: sebbuild.poe_types.SimResult, mana: bool) -> u64 {
+    runs_dry(r.boss_timeline, mana) + runs_dry(r.clear_timeline, mana) + runs_dry(r.exp_timeline, mana)
+}
+
+priv fn lost_share(was: f64, now: f64) -> f64 { if was <= 0.0 { 0.0 } else { (was - now) / was } }
+
+priv fn scored(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> sebbuild.poe_types.SimResult {
+    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+    sebbuild.poe_sim.measure_mapping(world, spec, stage, st, mut r)
+    r
+}
+
+priv fn without_skills(st: sebbuild.poe_types.BuildState, mask: u64) -> sebbuild.poe_types.BuildState {
+    let out = st.clone()
+    out.skills = []
+    for eq in st.skills {
+        if press_rule(eq.name) is .Some(rule) { if (rule.mask & mask) != 0u64 { continue } }
+        out.skills.push(eq.clone())
+    }
+    out
+}
+
+priv fn press_loss(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult, boss: bool) -> f64 {
+    for mana in [true, false] {
+        let (before, after) = if boss { (runs_dry(was.boss_timeline, mana), runs_dry(now.boss_timeline, mana)) }
+            else { (runs_dry(was.clear_timeline, mana) + runs_dry(was.exp_timeline, mana), runs_dry(now.clear_timeline, mana) + runs_dry(now.exp_timeline, mana)) }
+        if after > before { return 1.0 }
+    }
+    let ehp = lost_share(was.sim_ehp_min, now.sim_ehp_min)
+    if boss { return std.f64.max(ehp, lost_share(was.boss_dps, now.boss_dps)) }
+    std.f64.max(ehp, std.f64.max(lost_share(was.clear_dps, now.clear_dps), lost_share(was.exp_clear_dps, now.exp_clear_dps)))
+}
+
+// Only lines that can pay for skills are tried, so an export stays quick.
+priv fn may_pay(line: str) -> bool {
+    let low = sebbuild.poe_export_core.ascii_lower_str(line)
+    if low.contains("increased damage") { return false }
+    for word in ["mana", "leech", "cost", "regenerat", "life per", "life gained", "recover"] { if low.contains(word) { return true } }
+    false
+}
+
+priv fn swap_item(st: sebbuild.poe_types.BuildState, at: u64, it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.BuildState {
+    let out = st.clone()
+    out.items[at] = it.clone()
+    out
+}
+
+priv fn paying_lines(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+) -> Vec<KeepLine> {
+    let out = Vec.new<KeepLine>()
+    let was = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, st)
+    let (dry_mana, dry_life) = (resource_failures(was, true), resource_failures(was, false))
+    for at in 0u64..st.items.len() {
+        let it = st.items[at]
+        let trials = Vec.new<(sebbuild.poe_types.LiteralItem, str, bool)>()
+        for k in 0u64..it.affixes.len() {
+            if !may_pay(it.affixes[k].text) { continue }
+            let less = it.clone()
+            less.affixes = [it.affixes[j].clone() for j in 0u64..it.affixes.len() if j != k]
+            trials.push((less, it.affixes[k].text.clone(), false))
+        }
+        for k in 0u64..it.unique_lines.len() {
+            if !may_pay(it.unique_lines[k]) { continue }
+            let less = it.clone()
+            less.unique_lines = [it.unique_lines[j].clone() for j in 0u64..it.unique_lines.len() if j != k]
+            trials.push((less, it.unique_lines[k].clone(), false))
+        }
+        for k in 0u64..it.augments.len() {
+            let less = it.clone()
+            less.augments = [it.augments[j].clone() for j in 0u64..it.augments.len() if j != k]
+            less.augment_ids = []
+            trials.push((less, it.augments[k].clone(), true))
+        }
+        for (less, text, is_augment) in trials {
+            let now = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, swap_item(st, at, less))
+            let mana = resource_failures(now, true) > dry_mana
+            if !mana && resource_failures(now, false) <= dry_life { continue }
+            out.push(KeepLine { slot: it.slot, text: text.clone(), is_augment, mana })
+        }
+    }
+    out
+}
+
+fn measure_guide_facts(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    sr: sebbuild.poe_types.UnifiedStageResult, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+) -> GuideFacts {
+    let out = GuideFacts {}
+    let stage = find_stage_spec_for_res(spec, sr)
+    let st = sr.state
+    let was = scored(world, spec, stage, st)
+    if was.boss_dps <= 0.0 || was.clear_dps <= 0.0 { return out }
+    for boss in [true, false] {
+        let seen = if boss { sr.sim.boss_timeline.manual_seen } else { sr.sim.clear_timeline.manual_seen }
+        let weak = 0u64
+        for eq in st.skills {
+            let .Some(rule) = press_rule(eq.name) else { continue }
+            if !eq.enabled || (seen & rule.mask) == 0u64 || eq.name == primary_name(st, true) || eq.name == primary_name(st, false) { continue }
+            if press_loss(was, scored(world, spec, stage, without_skills(st, rule.mask)), boss) < WEAK_PRESS { weak = weak | rule.mask }
+        }
+        // Two buttons can each cover for the other. Drop them only if the fight
+        // does not miss them together either.
+        if weak != 0u64 && press_loss(was, scored(world, spec, stage, without_skills(st, weak)), boss) >= WEAK_PRESS { weak = 0u64 }
+        if boss { out.weak_boss = weak } else { out.weak_clear = weak }
+    }
+    out.keep = paying_lines(world, spec, stage, st)
+    let plain = st.clone()
+    plain.skills = [eq.clone() for eq in st.skills if eq.name != "Into the Breach"]
+    if plain.skills.len() < st.skills.len() {
+        let now = scored(world, spec, stage, plain)
+        let dry = [if mana { "Mana" } else { "Life" } for mana in [true, false] if resource_failures(now, mana) > resource_failures(was, mana)]
+        out.flames_pay = std.text.join(dry, " and ")
+    }
+    let .Some(old) = prev else { return out }
+    if sr.respec_from_prev < LARGE_RESPEC { return out }
+    let found = Vec.new<(f64, u64)>()
+    for at in 0u64..st.items.len() {
+        let it = st.items[at]
+        match it.slot { .LifeFlask1 | .ManaFlask1 | .Charm1 | .Charm2 | .Charm3 => continue, _ => {} }
+        let owned = for o in old.state.items { if o.name == it.name && o.base_name == it.base_name { break true } } else { false }
+        if owned { continue }
+        let less = st.clone()
+        less.items = [st.items[j].clone() for j in 0u64..st.items.len() if j != at]
+        let now = scored(world, spec, stage, less)
+        let loss = std.f64.max(press_loss(was, now, true), press_loss(was, now, false))
+        // EHP alone does not decide whether the new skills work.
+        let hit = std.f64.max(lost_share(was.boss_dps, now.boss_dps), std.f64.max(lost_share(was.clear_dps, now.clear_dps), lost_share(was.exp_clear_dps, now.exp_clear_dps)))
+        if hit >= OWN_FIRST || (loss >= 1.0 && hit > 0.0) { found.push((hit, at)) }
+    }
+    while !found.is_empty() && out.own_first.len() < 6u64 {
+        let best = 0u64
+        for i in 1u64..found.len() { if found[i].0 > found[best].0 { best = i } }
+        out.own_first.push(st.items[found[best].1].clone())
+        found = [found[i] for i in 0u64..found.len() if i != best]
+    }
+    out
+}
+
+// The same stage with only the presses worth naming.
+fn with_useful_presses(sr: sebbuild.poe_types.UnifiedStageResult, facts: GuideFacts) -> sebbuild.poe_types.UnifiedStageResult {
+    let out = sr.clone()
+    if !has_recorded_presses(sr) { return out }
+    out.sim.boss_timeline.manual_seen = (sr.sim.boss_timeline.manual_seen & (18446744073709551615u64 ^ facts.weak_boss)) | PRESSES_KNOWN
+    out.sim.clear_timeline.manual_seen = (sr.sim.clear_timeline.manual_seen & (18446744073709551615u64 ^ facts.weak_clear)) | PRESSES_KNOWN
+    out
+}
+
+priv fn slot_word(slot: sebbuild.poe_types.ItemSlot, zh: bool) -> str {
+    match slot {
+        .Weapon1 | .Weapon2 | .Weapon3 => if zh { "武器" } else { "weapon" },
+        .Offhand1 | .Offhand2 | .Offhand3 => if zh { "副手" } else { "off hand" },
+        .Helmet => if zh { "頭盔" } else { "helmet" },
+        .Gloves => if zh { "手套" } else { "gloves" },
+        .Boots => if zh { "鞋子" } else { "boots" },
+        .Body => if zh { "胸甲" } else { "body armour" },
+        .Belt => if zh { "腰帶" } else { "belt" },
+        .Amulet => if zh { "項鍊" } else { "amulet" },
+        _ => if zh { "戒指" } else { "ring" },
+    }
+}
+
+fn keep_row(facts: GuideFacts, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict) -> str {
+    let zh = locale == .ZhTw
+    let rows = Vec.new<str>()
+    for mana in [true, false] {
+        let names = Vec.new<str>()
+        for k in facts.keep {
+            if k.mana != mana || names.len() == 2u64 { continue }
+            let what = if k.is_augment { dict.loc_rune(sebbuild.poe_export_core.strip_trailing_paren(k.text), locale) }
+                else if zh { localize_zh_tw_stat_line(k.text, dict) } else { k.text.clone() }
+            push_unique_str(mut names, if zh { "${slot_word(k.slot, zh)}的「${what}」" } else { "${what} (${slot_word(k.slot, zh)})" })
+        }
+        if names.is_empty() { continue }
+        let list = std.text.join(names, if zh { "、" } else { ", " })
+        rows.push(if zh { "${list}，少了${if mana { "魔力會不夠用" } else { "生命會撐不住" }}" }
+            else { "${list}. Without ${if names.len() == 1u64 { "it" } else { "these" }} you run out of ${if mana { "Mana" } else { "Life" }}" })
+    }
+    std.text.join(rows, if zh { "。" } else { ". " })
+}
+
+// Items the new setup does not work without, and the level that allows them.
+fn own_first_text(
+    sr: sebbuild.poe_types.UnifiedStageResult, facts: GuideFacts, gem_db: sebbuild.poe_gems.GemDB,
+    locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict, old_level: i32 = 0i32,
+) -> str {
+    if facts.own_first.is_empty() { return "" }
+    let zh = locale == .ZhTw
+    let names = Vec.new<str>()
+    let counts = Vec.new<i32>()
+    let level = 1i32
+    for it in facts.own_first {
+        level = std.num.max(level, it.req_lv)
+        let base = if zh { localize_zh_tw_base_fallback(it.base_name, dict) } else { it.base_name.clone() }
+        let nm = if it.rarity == .Unique { dict.loc_unique(it.name, locale) } else { base }
+        let known = for i in 0u64..names.len() { if names[i] == nm { break i } } else { names.len() }
+        if known == names.len() { names.push(nm); counts.push(1i32) } else { counts[known] += 1i32 }
+    }
+    for eq in sr.state.skills {
+        if !eq.enabled || (eq.name != primary_name(sr.state, true) && eq.name != primary_name(sr.state, false)) { continue }
+        let (_, req) = lookup_skill_meta(eq.name, eq.gem_lv, gem_db)
+        level = std.num.max(level, req)
+    }
+    let shown = [if counts[i] > 1i32 { "${names[i]} x${counts[i]}" } else { names[i].clone() } for i in 0u64..names.len()]
+    let list = std.text.join(shown, if zh { "、" } else { ", " })
+    if level <= old_level { return if zh { "備齊這些再換：${list}" } else { "Switch once you own: ${list}" } }
+    if zh { "升到 ${level} 級並備齊這些再換：${list}" } else { "Switch at level ${level}, once you own: ${list}" }
+}

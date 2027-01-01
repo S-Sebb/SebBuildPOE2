@@ -189,7 +189,7 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         let ch_uncap_sum = export_unified_build(root, ch_spec, uncapped_ch, ch_uncap_tmp.path(), false, false)?
         let ch_uncap_mid = std.sys.Fs.read_text(ch_uncap_sum.build_files[7u64])?
         // Cold sits at 75% under a raised 80% maximum, so only Fire is named.
-        assert ch_uncap_mid.contains("Raise Fire Resistance to 75%")
+        assert ch_uncap_mid.contains("Resistances still short: Fire 55/75%")
 
         // Verify unrelated link key in pob_links.json was preserved
         let ch_links_raw = std.sys.Fs.read_text(std.path.join(std.path.join(ch_out, "pob2"), "pob_links.json"))?
@@ -222,7 +222,7 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
         defer std.r#test.TempDir.close_quiet(move ma_uncap_tmp)
         let ma_uncap_sum = export_unified_build(root, ma_spec, uncapped_ma, ma_uncap_tmp.path(), false, false)?
         let ma_early_raw = std.sys.Fs.read_text(ma_uncap_sum.build_files[6u64])?
-        assert ma_early_raw.contains("把火焰抗性補到 75%")
+        assert ma_early_raw.contains("抗性未滿：火焰 50/75%")
 
         let ma_chase_raw = std.sys.Fs.read_text(ma_summary.build_files[9u64])?
         assert ma_chase_raw.contains("\"unique_name\":")
@@ -4186,7 +4186,7 @@ test "Presses follow the simulator's order and unused buttons say so" {
         sr.sim.boss_timeline.manual_repeated = engage
         sr.sim.clear_timeline.manual_seen = engage | (1u64 << 56u64)
         assert play_row(sr, true, .En, db, zh) == "Engage -> Skewer once -> Eviscerate. Engage again when you have no Frenzy Charges. At full Glory, place War Banner (stay near it)"
-        assert play_row(sr, false, .En, db, zh) == "Kill a weak enemy with Rending Dash for a Frenzy Charge -> Eviscerate. Tough rares: Engage while Rending Dash is on cooldown"
+        assert play_row(sr, false, .En, db, zh) == "Rending Dash through the pack, kills give Frenzy Charges -> Eviscerate. Tough rares: Engage while Rending Dash is on cooldown"
         assert unpressed_note(sr, sr.state.skills[4u64], false, db) == " (movement only)"
         assert unpressed_note(sr, sr.state.skills[3u64], false, db).is_empty()
         // Glory supports gate any skill. Results without recorded presses claim nothing.
@@ -4206,16 +4206,19 @@ test "Flames, resistance and Ascendancy lines state only what is true" {
     sr.state.asc_choices = [(52395i32, 664i32)]
     assert flames_row(sr.state, false).ends_with("they give damage") && flames_row(sr.state, true).ends_with("可獲得傷害")
     // At a lowered maximum, or above 75% under a raised one: nothing to do.
-    assert short_res_caution(6i32, [((65.0, 52.0, 65.0), (65.0, 65.0, 65.0))], false) == "Raise Cold Resistance to 65% before maps"
-    assert short_res_caution(9i32, [((75.0, 78.0, 75.0), (75.0, 80.0, 75.0))], false).is_empty()
-    assert short_res_caution(5i32, [((10.0, 10.0, 10.0), (75.0, 75.0, 75.0))], false).is_empty()
+    let low: ((f64, f64, f64), (f64, f64, f64)) = ((65.0, 52.0, 65.0), (65.0, 65.0, 65.0))
+    assert res_caution(6i32, [low], 80.0, false, false).contains("before maps: Cold 52/65%. Use")
+    assert res_caution(9i32, [((75.0, 78.0, 75.0), (75.0, 80.0, 75.0))], 20.0, false, false).is_empty()
+    // A big fall names every short Resistance, not only the one that fell.
+    assert res_caution(5i32, [low], 20.0, false, false).is_empty()
+    assert res_caution(5i32, [low], 20.0, true, false).contains("Cold 52/65%, Chaos 20/75%")
 
     let old = make_stub_stage_result(8i32, "Mid", .Mid)
     old.state.asc_nodes = [52395i32, 34817i32]
     old.sim.def_ws1.net_chaos_res_pct = 34.0
     sr.sim.def_ws1.net_chaos_res_pct = 13.0
-    assert res_drop_caution(old, sr, false).contains("Chaos Resistance falls from 34% to 13%")
-    assert res_drop_caution(sr, old, false).is_empty()
+    assert res_dropped(old, sr)
+    assert !res_dropped(sr, old)
     provide { std.sys.Host } {
         let tree = sebbuild.poe_tree_data.load_raw_tree(sebbuild.poe_types.repo_paths(find_repo_root()?).tree_json)?
         assert ascendancy_change(old.state, sr.state, tree, false) == "Ascendancy: refund Herald of the Dreamer, take Chayula's Gift"
@@ -4248,9 +4251,68 @@ test "A set-limited Magma Barrier never shows as reserving Spirit on the other s
             for sk in st.unused_grants { if sk.name == "Magma Barrier" && !sk.enabled && sk.weapon_sets_mask == mask { parked += 1i32 } }
             assert live == (if on { 1i32 } else { 0i32 }) && parked == 1i32 - live
         }
-        // Nothing fights on Set I here, and the guide says so.
+        // Nothing fights on Set I here, so only the gem list shows its skills.
         sr.state.skills[2u64].weapon_sets_mask = 1u8
         let en = state_derived_description(spec, sr, .En, db, sebbuild.poe_export_core.ZhTwDict.empty())
-        assert en.contains("{Set I (you fight on the other set):} Magma Barrier") && en.contains("{Set II:} Blade of Night, Shadow Assault")
+        assert !en.contains("Magma Barrier") && en.contains("{Set II (your normal set):} Blade of Night, Shadow Assault")
+        assert is_spare(sr, sr.state.skills[2u64], db) && !is_spare(sr, sr.state.skills[0u64], db)
+    }
+}
+
+test "A Glory skill is named with its own source, and a banner never asks a moving build to stand still" {
+    provide { std.sys.Host } {
+        let db = sebbuild.poe_gems.load_gem_db(sebbuild.poe_types.repo_paths(find_repo_root()?).poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.empty()
+        let sr = make_stub_stage_result(8i32, "Mid", .Mid)
+        sr.state.primary_clear_skill = "Cyclone"
+        sr.state.primary_boss_skill = "Blade of Night"
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Cyclone", role: "clear", supports: ["Momentum"] },
+            sebbuild.poe_types.EquippedSkill { name: "Blade of Night", role: "boss" },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", role: "banner" },
+            sebbuild.poe_types.EquippedSkill { name: "Sandblast", role: "utility" },
+            sebbuild.poe_types.EquippedSkill { name: "Eclipse", role: "utility" },
+        ]
+        let pressed = sebbuild.poe_sim_timeline.ACT_WAR_BANNER | sebbuild.poe_sim_timeline.ACT_SANDBLAST | sebbuild.poe_sim_timeline.ACT_ECLIPSE
+        sr.sim.boss_timeline.manual_seen = pressed
+        sr.sim.clear_timeline.manual_seen = pressed
+        let clear = play_row(sr, false, .En, db, zh)
+        assert clear.contains("Keep moving") && !clear.contains("stay near it") && clear.contains("(each fills its own Glory)")
+        let boss = play_row(sr, true, .En, db, zh)
+        assert boss.contains("stay near it") && boss.contains("Eclipse fills its Glory from Darkness") && !boss.contains("use Eclipse")
+        // A press that measures as worthless on bosses only leaves that row.
+        let useful = with_useful_presses(sr, GuideFacts { weak_boss: sebbuild.poe_sim_timeline.ACT_SANDBLAST })
+        assert !play_row(useful, true, .En, db, zh).contains("Sandblast") && play_row(useful, false, .En, db, zh).contains("Sandblast")
+        assert unpressed_note(useful, sr.state.skills[3u64], false, db).is_empty()
+        useful = with_useful_presses(sr, GuideFacts { weak_boss: pressed, weak_clear: pressed })
+        assert unpressed_note(useful, sr.state.skills[3u64], false, db) == " (optional)"
+        // Equal gear and passives: one shared list instead of set headings.
+        assert sets_are_same(sr.state) && guide_mask(sr.state, sr.state.skills[0u64]) == 3u8
+        sr.state.ws1_nodes = [1i32]
+        assert !sets_are_same(sr.state)
+    }
+}
+
+test "Keep names an item line only when a stage cannot pay without it" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()?
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let sr = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/maa_sword_zh_tw/maa_sword_unified_results.json"))?.results.stages[1u64]
+        let stage = find_stage_spec_for_res(spec, sr)
+        let before = scored(world, spec, stage, sr.state)
+        for k in paying_lines(world, spec, stage, sr.state) {
+            let st = sr.state.clone()
+            for i in 0u64..st.items.len() {
+                if st.items[i].slot != k.slot { continue }
+                if k.is_augment { st.items[i].augments = [a.clone() for a in st.items[i].augments if a != k.text]; st.items[i].augment_ids = [] }
+                else { st.items[i].affixes = [a.clone() for a in st.items[i].affixes if a.text != k.text] }
+            }
+            assert resource_failures(scored(world, spec, stage, st), k.mana) > resource_failures(before, k.mana)
+        }
+        let dict = sebbuild.poe_export_core.ZhTwDict.empty()
+        let facts = GuideFacts { keep: [KeepLine { slot: .Weapon1, text: "Mind Rune (weapon)", is_augment: true, mana: true }] }
+        assert keep_row(facts, .En, dict) == "Mind Rune (weapon). Without it you run out of Mana"
+        assert keep_row(GuideFacts {}, .En, dict).is_empty()
     }
 }

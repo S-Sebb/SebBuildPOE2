@@ -85,9 +85,21 @@ fn primary_name(st: sebbuild.poe_types.BuildState, boss: bool) -> str {
     ""
 }
 
+// Same gear and passives on both sets, and nothing that has to be split between
+// them. Every skill can then simply be assigned to both.
+fn sets_are_same(st: sebbuild.poe_types.BuildState) -> bool {
+    for it in st.items { if it.slot == .Weapon2 || it.slot == .Offhand2 { return false } }
+    if st.ws1_nodes.len() != st.ws2_nodes.len() { return false }
+    for nid in st.ws1_nodes { if !st.ws2_nodes.contains(nid) { return false } }
+    let only = 0u8
+    for eq in st.skills { if eq.enabled && (eq.weapon_sets_mask & 3u8) != 3u8 { only = only | (eq.weapon_sets_mask & 3u8) } }
+    only != 3u8
+}
+
 // The set the simulator fights on. A primary on both sets is shown on that one.
 fn guide_mask(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> u8 {
     let m = eq.weapon_sets_mask
+    if sets_are_same(st) && (m & 3u8) != 0u8 { return m | 3u8 }
     if (m & 3u8) != 3u8 { return m }
     let clear = primary_name(st, false)
     let boss = primary_name(st, true)
@@ -110,6 +122,10 @@ fn play_row(
     let tail = Vec.new<str>()
     let glory = Vec.new<str>()
     let dash = ""
+    // Momentum.txt: 40% more damage after moving 2 metres during the use.
+    // evaluator.blood credits it to skills that can move while in use.
+    let moves = false
+    for eq in st.skills { if eq.enabled && eq.name == main_en && eq.name == "Cyclone" && skill_has_support_norm(eq, "momentum") { moves = true } }
     for p in presses { if p.when == .Refill && p.skill.name == "Rending Dash" { dash = loc_skill_name(p.skill.name, locale, gem_db, zh_dict) } }
     for p in presses {
         if p.skill.name == main_en { continue }
@@ -119,7 +135,7 @@ fn play_row(
                 // evaluator.blood excludes Engage from ordinary packs, and
                 // utilities.blood uses it on tough rares while Dash is down.
                 if p.skill.name == "Rending Dash" {
-                    steps.push(if zh { "用${nm}擊殺殘血怪取得狂怒球" } else { "Kill a weak enemy with ${nm} for a Frenzy Charge" })
+                    steps.push(if zh { "用${nm}衝過怪群，擊殺會給狂怒球" } else { "${nm} through the pack, kills give Frenzy Charges" })
                 } else if boss {
                     steps.push(nm.clone())
                     tail.push(if zh { "狂怒球用完就再用${nm}" } else { "${nm} again when you have no Frenzy Charges" })
@@ -134,8 +150,19 @@ fn play_row(
             .Opening => steps.push(if p.repeated { if zh { "${nm}（破綻結束後再用）" } else { "${nm} (again when Weakness ends)" } }
                 else if zh { "${nm}一次" } else { "${nm} once" }),
             .Glory => {
+                // Eclipse.txt: gaining Darkness fills its Glory, attacks do not.
+                // Blade_of_Night.txt:127-151: its Remnants grant 3 Darkness each, and
+                // heralds.blood counts them as picked up.
+                if p.skill.name == "Eclipse" {
+                    let blade = for eq in st.skills { if eq.enabled && eq.name == "Blade of Night" { break true } } else { false }
+                    let from = if !blade { "" } else if zh { "：撿起${loc_skill_name("Blade of Night", locale, gem_db, zh_dict)}留下的痕跡" } else { ": pick up the Remnants Blade of Night leaves" }
+                    tail.push(if zh { "${nm}靠黑暗集滿榮耀${from}，滿了就用" } else { "${nm} fills its Glory from Darkness${from}. Use it when full" })
+                    continue
+                }
                 let banner = p.skill.name.ends_with("Banner")
-                glory.push(if zh { if banner { "插${nm}（待在旗邊）" } else { "用${nm}" } } else if banner { "place ${nm} (stay near it)" } else { "use ${nm}" })
+                // Staying at the banner and moving all the time exclude each other.
+                let near = if moves { "" } else if zh { "（待在旗邊）" } else { " (stay near it)" }
+                glory.push(if zh { if banner { "插${nm}${near}" } else { "用${nm}" } } else if banner { "place ${nm}${near}" } else { "use ${nm}" })
             }
             .Travel => tail.push(if boss { if zh { "${nm}冷卻好就用" } else { "${nm} whenever ready" } }
                 else if zh { "怪群之間用${nm}趕路" } else { "${nm} between packs" }),
@@ -144,26 +171,24 @@ fn play_row(
     }
     steps.push(main.clone())
     if !glory.is_empty() {
-        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "，")}" } else { "At full Glory, ${std.text.join(glory, " and ")}" })
+        let own = if glory.len() < 2u64 { "" } else if zh { "（榮耀各自累積）" } else { " (each fills its own Glory)" }
+        tail.push(if zh { "榮耀集滿就${std.text.join(glory, "、")}${own}" } else { "At full Glory, ${std.text.join(glory, " and ")}${own}" })
     }
     if resolve_primary_skill_for_role(st.skills.view_of(), main_en, if boss { "boss" } else { "clear" }) is .Some(eq) {
-        // Momentum.txt: 40% more damage after moving 2 metres during the use.
-        // evaluator.blood credits it to skills that can move while in use.
-        if eq.name == "Cyclone" && skill_has_support_norm(eq, "momentum") {
-            tail.push(if zh { "旋轉時保持移動" } else { "Keep moving while you spin" })
-        }
+        if moves { tail.push(if zh { "旋轉時保持移動" } else { "Keep moving while you spin" }) }
         // Perforate.txt:50,89-96. The numbers assume every drill hit lands.
         if eq.name == "Perforate" { tail.push(if zh { "第三擊對準目標，讓鑽刺連續命中" } else { "Aim the third strike well: it drills for several hits" }) }
         // Worldcutter.txt:50-55. The simulator always releases at stage 3.
         if eq.name == "Worldcutter" { tail.push(if zh { "引導到第 3 階段再放開" } else { "Release at stage 3" }) }
     }
     if boss {
-        // Herald_of_Chayula.txt:100-113. heralds.blood detonates Decay on the boss.
+        // Herald_of_Chayula.txt:100-113, Keywords.txt:6956 (purple cracks).
+        // heralds.blood detonates Decay on the boss.
         let set = 3u8
         for eq in st.skills { if eq.enabled && eq.name == main_en { set = guide_mask(st, eq) } }
         for eq in st.skills {
             if !eq.enabled || eq.name != "Herald of Chayula" || (eq.weapon_sets_mask & set & 3u8) == 0u8 { continue }
-            tail.push(if zh { "首領轉換階段前用夏烏拉之捷附帶的幻夢者之怒" } else { "Use Dreamer's Wrath (comes with Herald of Chayula) just before the boss changes phase" })
+            tail.push(if zh { "首領布滿紫色裂痕（衰敗已滿）時，用夏烏拉之捷附帶的幻夢者之怒" } else { "When purple cracks cover the boss (full Decay), use Dreamer's Wrath, which comes with Herald of Chayula" })
             break
         }
     }
@@ -173,7 +198,7 @@ fn play_row(
 
 // Into_the_Breach.txt:45-55. The simulator assumes the flames are collected.
 // Lucid Dreaming (52395) can turn every flame one colour.
-fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
+fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool, needed: str = "") -> str {
     let active = false
     for eq in st.skills { if eq.enabled && eq.name == "Into the Breach" { active = true } }
     if !active { return "" }
@@ -187,7 +212,8 @@ fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
         56331i32 => if zh { "生命" } else { "Life" },
         _ => if zh { "傷害、生命和魔力" } else { "damage, Life and Mana" },
     }
-    if zh { "走過身邊的火焰，可獲得${gives}" } else { "Walk over the flames around you: they give ${gives}" }
+    let why = if needed.is_empty() { "" } else if zh { "。沒撿就會${match needed { "Mana" => "缺魔力", "Life" => "撐不住生命消耗", _ => "缺魔力，生命也撐不住" }}" } else { ". Without them you run out of ${needed}" }
+    if zh { "走過身邊的火焰，可獲得${gives}${why}" } else { "Walk over the flames around you: they give ${gives}${why}" }
 }
 
 // A hand-used skill that no replay pressed. Say so next to its name.
@@ -246,7 +272,7 @@ fn ascendancy_change(
         if st.asc_nodes.contains(nid) || is_free_weapon_mastery_node_id(nid) { continue }
         refunded = true
         if raw_node(raw_tree, nid) is .Some(node) {
-            if node.is_notable {
+            if node.is_notable || node.name.ends_with(" Artefacts") {
                 let nm = loc_asc_notable(node.name, zh)
                 if nm.is_empty() { unnamed = true } else { drop.push(nm) }
             }
@@ -256,7 +282,7 @@ fn ascendancy_change(
         for nid in st.asc_nodes {
             if prev.asc_nodes.contains(nid) || is_free_weapon_mastery_node_id(nid) { continue }
             if raw_node(raw_tree, nid) is .Some(node) {
-                if node.is_notable {
+                if node.is_notable || node.name.ends_with(" Artefacts") {
                     let nm = loc_asc_notable(node.name, zh)
                     if nm.is_empty() { unnamed = true } else { take.push(nm) }
                 }
@@ -289,11 +315,19 @@ fn ascendancy_change(
 fn respec_row(
     sr: sebbuild.poe_types.UnifiedStageResult, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     raw_tree: sebbuild.poe_tree_data.RawTreeData, locale: sebbuild.poe_types.ExportLocale, dict: sebbuild.poe_export_core.ZhTwDict,
+    own_first: str = "",
 ) -> str {
     let zh = locale == .ZhTw
     if sr.respec_from_prev <= 0i32 { return "" }
     let parts = Vec.new<str>()
-    parts.push(if zh { "${sr.respec_from_prev} 項天賦變更" } else { "${sr.respec_from_prev} passive changes" })
+    let split = Vec.new<str>()
+    if prev is .Some(old) {
+        let count = sebbuild.poe_validators.measure_stage_respec_with_map(old.state, sr.state, Map.new<i32, i32>())
+        if count.travel_flip_count > 0i32 { split.push(if zh { "${count.travel_flip_count} 個改選屬性" } else { if count.travel_flip_count == 1i32 { "1 attribute switch" } else { "${count.travel_flip_count} attribute switches" } }) }
+        if count.asc_removed_count > 0i32 { split.push(if zh { "${count.asc_removed_count} 點昇華" } else { if count.asc_removed_count == 1i32 { "1 Ascendancy refund" } else { "${count.asc_removed_count} Ascendancy refunds" } }) }
+    }
+    let detail = if split.is_empty() { "" } else if zh { "（含 ${std.text.join(split, "、")}）" } else { " (incl. ${std.text.join(split, " and ")})" }
+    parts.push(if zh { "${sr.respec_from_prev} 項天賦變更${detail}" } else { "${sr.respec_from_prev} passive changes${detail}" })
     if prev is .Some(old) {
         let asc = ascendancy_change(old.state, sr.state, raw_tree, zh)
         if !asc.is_empty() { parts.push(asc) }
@@ -308,6 +342,7 @@ fn respec_row(
         let names = std.text.join(first, if zh { "、" } else { " and " })
         parts.push(if zh { "先裝上珠寶：${names}" } else { "Socket this jewel first: ${names}" })
     }
+    if !own_first.is_empty() { parts.push(own_first.clone()) }
     std.text.join(parts, if zh { "。" } else { ". " })
 }
 
@@ -315,59 +350,49 @@ fn res_names(zh: bool) -> [str; 4] {
     if zh { ["火焰", "冰冷", "閃電", "混沌"] } else { ["Fire", "Cold", "Lightning", "Chaos"] }
 }
 
-// Sitting at a lowered maximum is not a shortage, so the goal is the smaller of
-// the maximum and 75%. Only elements below their own goal are named.
-fn short_res_caution(
-    stage_num: i32, pairs: [((f64, f64, f64), (f64, f64, f64))], zh: bool,
-) -> str {
-    if stage_num < 6i32 { return "" }
-    let names = res_names(zh)
-    let short = Vec.new<str>()
-    let goals = Vec.new<str>()
-    for k in 0u64..3u64 {
-        let goal = 0.0
-        for (net, cap) in pairs {
-            let want = std.f64.min([cap.0, cap.1, cap.2][k], 75.0)
-            if [net.0, net.1, net.2][k] < want - 0.5 { goal = std.f64.max(goal, want) }
-        }
-        if goal <= 0.0 { continue }
-        short.push(names[k].clone())
-        push_unique_str(mut goals, "${fmt_f64_commas(goal)}%")
-    }
-    if short.is_empty() { return "" }
-    let goal = if goals.len() == 1u64 { goals[0].clone() } else if zh { "各自上限" } else { "their maximum" }
-    let list = if zh || short.len() < 3u64 { std.text.join(short, if zh { "、" } else { " and " }) } else { "${short[0]}, ${short[1]} and ${short[2]}" }
-    let noun = if short.len() == 1u64 { "Resistance" } else { "Resistances" }
-    if stage_num == 6i32 {
-        return if zh { "進地圖前把${list}抗性補到 ${goal}" } else { "Raise ${list} ${noun} to ${goal} before maps" }
-    }
-    if zh { "用裝備或符文把${list}抗性補到 ${goal}" } else { "Raise ${list} ${noun} to ${goal} with gear or runes" }
-}
-
-// The campaign itself takes 10% Elemental Resistance per act, so those need a
-// larger fall before it is worth a line.
-fn res_drop_caution(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult, zh: bool) -> str {
-    if prev.stage_num + 1i32 != sr.stage_num { return "" }
-    let names = res_names(zh)
-    let best = -1i32
-    let fall = 0.0
-    let from = 0.0
-    let to = 0.0
+// A big fall counts: the campaign alone takes 10% Elemental Resistance per act,
+// so those need a larger one than Chaos.
+fn res_dropped(prev: sebbuild.poe_types.UnifiedStageResult, sr: sebbuild.poe_types.UnifiedStageResult) -> bool {
+    if prev.stage_num + 1i32 != sr.stage_num { return false }
     for ws in 0u64..2u64 {
         let a = if ws == 0u64 { prev.sim.def_ws1 } else { prev.sim.def_ws2 }
         let b = if ws == 0u64 { sr.sim.def_ws1 } else { sr.sim.def_ws2 }
         let old = [a.net_fire_res_pct, a.net_cold_res_pct, a.net_light_res_pct, a.net_chaos_res_pct]
         let now = [b.net_fire_res_pct, b.net_cold_res_pct, b.net_light_res_pct, b.net_chaos_res_pct]
-        for k in 0u64..4u64 {
-            let d = old[k] - now[k]
-            if now[k] >= 75.0 || d < (if k == 3u64 { 15.0 } else { 20.0 }) || d <= fall { continue }
-            best = k.to_i32(); fall = d; from = old[k]; to = now[k]
-        }
+        for k in 0u64..4u64 { if now[k] < 75.0 && old[k] - now[k] >= (if k == 3u64 { 15.0 } else { 20.0 }) { return true } }
     }
-    if best < 0i32 { return "" }
-    let nm = names[best.to_u64()]
-    if zh { "換裝後${nm}抗性由 ${fmt_f64_commas(from)}% 降到 ${fmt_f64_commas(to)}%，不夠就在稀有裝備上補" }
-    else { "${nm} Resistance falls from ${fmt_f64_commas(from)}% to ${fmt_f64_commas(to)}% with this gear. Add some on a rare item if you struggle" }
+    false
+}
+
+// Names every Resistance that is short, or none. Sitting at a lowered maximum is
+// not a shortage: the goal is the smaller of the maximum and 75%.
+fn res_caution(
+    stage_num: i32, pairs: [((f64, f64, f64), (f64, f64, f64))], chaos: f64, dropped: bool, zh: bool,
+) -> str {
+    let names = res_names(zh)
+    let short = Vec.new<str>()
+    for k in 0u64..3u64 {
+        let worst = 1000.0
+        let goal = 75.0
+        for (net, cap) in pairs {
+            let have = [net.0, net.1, net.2][k]
+            let want = std.f64.min([cap.0, cap.1, cap.2][k], 75.0)
+            if have < want - 0.5 && have < worst { worst = have; goal = want }
+        }
+        if worst < 1000.0 { short.push("${names[k]} ${fmt_f64_commas(worst)}/${fmt_f64_commas(goal)}%") }
+    }
+    if !dropped && (stage_num < 6i32 || short.is_empty()) { return "" }
+    if chaos < 74.5 { short.push("${names[3]} ${fmt_f64_commas(chaos)}/75%") }
+    if short.is_empty() { return "" }
+    let list = std.text.join(short, if zh { "、" } else { ", " })
+    if stage_num == 6i32 { return if zh { "進地圖前補滿抗性：${list}，用防具符文、戒指或稀有裝備補" } else { "Fill your Resistances before maps: ${list}. Use runes in armour, rings or rare gear" } }
+    if zh { "抗性未滿：${list}，用防具符文、戒指或稀有裝備補" } else { "Resistances still short: ${list}. Use runes in armour, rings or rare gear" }
+}
+
+// Gems the fights never use: on a set nobody fights with, or not worth pressing.
+fn is_spare(sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
+    let fights = fighting_sets(sr.state) | 4u8
+    (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8 || !unpressed_note(sr, eq, false, gem_db).is_empty()
 }
 
 // A multiple-choice Ascendancy node with no recorded option counts for nothing
