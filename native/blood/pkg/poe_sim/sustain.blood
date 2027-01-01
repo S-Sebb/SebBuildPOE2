@@ -61,7 +61,12 @@ pub struct LayoutScores {
     pub min_ordinary_packs: i32 = 0i32,
     pub ordinary_duration_s: f64 = 0.0,
     pub frenzy_wait_s: f64 = 0.0,
+    // Life removed per second over a map with these shares of its life.
+    // Averaging DPS instead let a rare that never dies hide a rotation
+    // that stood waiting in front of ordinary packs.
     pub clear: f64 = 0.0,
+    pub clear_share: f64 = 0.0,
+    pub clear_time: f64 = 0.0,
     pub wave: f64 = 0.0,
     pub clear_mask: u64 = 0u64,
     pub rare_mask: u64 = 0u64,
@@ -91,7 +96,7 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
     m.peak_manual_utilities = std.num.max(m.peak_manual_utilities, sebbuild.poe_types.popcount_u64(tl.manual_repeated).to_i32())
     m.manual_seen = m.manual_seen | tl.manual_seen
     m.manual_repeated = m.manual_repeated | tl.manual_repeated
-    let weight = match c.replay.layout {
+    let weight: f64 = match c.replay.layout {
         .Standard | .Chain => 0.45,
         .Spread => 0.25,
         .Wide => 0.30,
@@ -99,7 +104,10 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
         .ToughRare => 0.15,
         _ => 0.0,
     }
-    m.clear = m.clear + weight * tl.dps
+    if weight <= 0.0 { return }
+    m.clear_share = m.clear_share + weight
+    m.clear_time = m.clear_time + weight / std.f64.max(1e-9, tl.dps)
+    m.clear = m.clear_share / m.clear_time
 }
 
 pub fn score_measured_layouts(

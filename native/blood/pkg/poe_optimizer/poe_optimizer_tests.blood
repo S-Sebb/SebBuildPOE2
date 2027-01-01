@@ -6258,8 +6258,9 @@ test "measured acceptance keeps all three floors and refuses fake short comfort 
     old.clear_timeline.ordinary_duration_s = 30.0
     old.clear_timeline.min_ordinary_packs = 3i32
     next.clear_timeline.min_ordinary_packs = 3i32
+    // Short of that, waiting is already part of the measured clear.
     old.clear_timeline.frenzy_wait_s = 9.0
-    assert !measured_progress(stage, b, old, next)
+    assert measured_progress(stage, b, old, next)
     next.clear_timeline.frenzy_wait_s = 9.0
     // One whole pack of rounding never outranks the objective.
     next.clear_timeline.min_ordinary_packs = 2i32
