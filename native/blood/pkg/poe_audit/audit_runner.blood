@@ -2853,7 +2853,7 @@ fn load_pillar4_xml_stages_with_root_and_text(
                 let sk_list = sebbuild.poe_pob_runner.elem_findall(skill_sets[sk_idx], "Skill")
             for sk_el in sk_list {
                 let en = sebbuild.poe_pob_runner.elem_get_attr(sk_el, "enabled") ?? "true"
-                if en == "false" { continue }
+                if en == "false" && !is_parked_shield_skill(sk_el) { continue }
                 let label = sebbuild.poe_pob_runner.elem_get_attr(sk_el, "label") ?? ""
                 let gems = sebbuild.poe_pob_runner.elem_findall(sk_el, "Gem")
                 let valid_gems = Vec.new<sebbuild.poe_pob_runner.XmlElem>()
@@ -6193,6 +6193,14 @@ fn xml_stage_index_for_stage(
     .None
 }
 
+// The export leaves Magma Barrier off when PoB2 shows the set it is not assigned
+// to (see exporter.blood). It is still part of the build.
+fn is_parked_shield_skill(sk_el: sebbuild.poe_pob_runner.XmlElem) -> bool {
+    let s1 = (sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set1") ?? "true") == "true"
+    let s2 = (sebbuild.poe_pob_runner.elem_get_attr(sk_el, "set2") ?? "true") == "true"
+    (sebbuild.poe_pob_runner.elem_get_attr(sk_el, "label") ?? "") == "Magma Barrier" && s1 != s2
+}
+
 fn xml_gem_is_enabled(g_el: sebbuild.poe_pob_runner.XmlElem) -> bool {
     let raw = sebbuild.poe_export_core.ascii_lower_str(
         (sebbuild.poe_pob_runner.elem_get_attr(g_el, "enabled") ?? "true").trim()
@@ -8588,7 +8596,8 @@ fn audit_pillar_4_xml_parity_with_meta(
                 let g0 = valid_gems[0u64]
                 let g0_name = sebbuild.poe_pob_runner.elem_get_attr(g0, "nameSpec") ?? ""
                 if gems.len() == 1u64 && inactive_item_grant(sk_el, g0, slot_map, xml_items_by_id, mut inactive_grants) { continue }
-                let g0_en = xml_gem_is_enabled(g0)
+                let parked = is_parked_shield_skill(sk_el)
+                let g0_en = parked || xml_gem_is_enabled(g0)
                 let (g0_lv, g0_lv_ok) = parse_xml_gem_nonneg_int_attr(g0, "level", 1i32, sname, idx + 1u64, g0_name, mut findings)
                 let (g0_q, g0_q_ok) = parse_xml_gem_nonneg_int_attr(g0, "quality", 0i32, sname, idx + 1u64, g0_name, mut findings)
                 let g0_gid = sebbuild.poe_pob_runner.elem_get_attr(g0, "gemId") ?? ""
@@ -8635,7 +8644,7 @@ fn audit_pillar_4_xml_parity_with_meta(
                     }
                     sups.push(sname_g)
                     sgids.push(sebbuild.poe_pob_runner.elem_get_attr(ge, "gemId") ?? "")
-                    sens.push(xml_gem_is_enabled(ge))
+                    sens.push(parked || xml_gem_is_enabled(ge))
                 }
                 xml_names.push(g0_name)
                 xml_enabled.push(g0_en)

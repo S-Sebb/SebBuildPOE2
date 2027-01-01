@@ -5808,3 +5808,10 @@ test "Stale prose ignores passives that merely contain a skill's name" {
     assert !has_whole_name("viper strike. nightmares", "nightmare")
     assert has_whole_name("at full glory, use nightmare", "nightmare") && has_whole_name("nightmare -> stab", "nightmare")
 }
+
+test "Only a set-limited Magma Barrier may be switched off in the PoB export" {
+    for (label, s1, s2, ok) in [("Magma Barrier", "true", "false", true), ("Magma Barrier", "true", "true", false), ("Wind Dancer", "true", "false", false)] {
+        let el = sebbuild.poe_pob_runner.parse_xml("<Skill enabled=\"false\" label=\"${label}\" set1=\"${s1}\" set2=\"${s2}\"/>")?
+        assert is_parked_shield_skill(el) == ok
+    }
+}

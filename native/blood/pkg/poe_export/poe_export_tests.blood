@@ -4223,3 +4223,34 @@ test "Flames, resistance and Ascendancy lines state only what is true" {
         assert ascendancy_change(sr.state, sr.state, tree, false).is_empty()
     }
 }
+
+test "A set-limited Magma Barrier never shows as reserving Spirit on the other set" {
+    provide { std.sys.Host } {
+        let paths = sebbuild.poe_types.repo_paths(find_repo_root()?)
+        let db = sebbuild.poe_gems.load_gem_db(paths.poe2db_dir)?
+        let tree = sebbuild.poe_tree_data.load_raw_tree(paths.tree_json)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr.state.ascendancy = "Monk3"
+        sr.state.primary_clear_skill = "Blade of Night"
+        sr.state.primary_boss_skill = "Shadow Assault"
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Blade of Night", role: "clear", weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Shadow Assault", role: "boss", weapon_sets_mask: 2u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Magma Barrier", role: "spirit", weapon_sets_mask: 1u8 },
+        ]
+        for (mask, force, on) in [(1u8, 2u8, false), (1u8, 1u8, true), (3u8, 2u8, true)] {
+            sr.state.skills[2u64].weapon_sets_mask = mask
+            let st = build_pob_stage_spec_full_with_variants(spec, sr, tree, db, .None, Map.new<str, str>(), Map.new<i32, TreeChoiceNodeInfo>(), .Some(force))
+            let live = 0i32
+            let parked = 0i32
+            for sk in st.skills { if sk.name == "Magma Barrier" && sk.enabled { live += 1i32 } }
+            for sk in st.unused_grants { if sk.name == "Magma Barrier" && !sk.enabled && sk.weapon_sets_mask == mask { parked += 1i32 } }
+            assert live == (if on { 1i32 } else { 0i32 }) && parked == 1i32 - live
+        }
+        // Nothing fights on Set I here, and the guide says so.
+        sr.state.skills[2u64].weapon_sets_mask = 1u8
+        let en = state_derived_description(spec, sr, .En, db, sebbuild.poe_export_core.ZhTwDict.empty())
+        assert en.contains("{Set I (you fight on the other set):} Magma Barrier") && en.contains("{Set II:} Blade of Night, Shadow Assault")
+    }
+}

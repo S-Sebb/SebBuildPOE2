@@ -6376,6 +6376,21 @@ fn build_pob_stage_spec_full_with_variants(
         }
     }
 
+    // Keywords.txt:1511-1522: a persistent skill reserves Spirit only on its own
+    // weapon set. PoB2 0.28.0 tests Magma Barrier's shield against the main hand
+    // (CalcActiveSkill.lua:553-583), finds no usable set and then turns it on for
+    // all of them (SkillsTab.lua:1560). Leave it off when this loadout shows the
+    // other set. Their dev branch skips that test for RequiresShield skills.
+    let shown_set = if use_ws2 { 2u8 } else { 1u8 }
+    let shown_skills = Vec.new<sebbuild.poe_export_core.PobSkillSpec>()
+    for sk in pob_skills {
+        if sk.name == "Magma Barrier" && (sk.weapon_sets_mask & shown_set) == 0u8 {
+            let off = sk.clone()
+            off.enabled = false
+            unused_grants.push(off)
+        } else { shown_skills.push(sk.clone()) }
+    }
+
     let norm_jewels = Vec.with_capacity<sebbuild.poe_types.JewelRecord>(st.jewels.len())
     for jw in st.jewels {
         norm_jewels.push(normalize_timeless_jewel(jw))
@@ -6410,7 +6425,7 @@ fn build_pob_stage_spec_full_with_variants(
         travel_map: st.travel_attrs.clone(),
         extra_mastery_effects: [],
         variant_overrides: merged_vars,
-        skills: pob_skills,
+        skills: shown_skills,
         unused_grants: unused_grants,
         items: pob_items,
         jewels: norm_jewels,
