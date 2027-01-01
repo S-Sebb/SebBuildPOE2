@@ -508,14 +508,40 @@ fn shared_eviscerate_seed(
     .Some(cand)
 }
 
-// A weak Dash cannot necessarily kill a fresh pack, and inherited utilities
-// may exhaust the mana needed to refill charges. Test the core alone and
-// with the previous clear attack before the support and Spirit sweeps.
+// Oros_Sacrifice.txt:22-33 grants Infernal Step only on the equipped set.
+// Compete the weapon and its free clear skill together, leaving WS1 for boss.
+fn infernal_step_core(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    seed: sebbuild.poe_types.BuildState,
+) -> Option<sebbuild.poe_types.BuildState> {
+    if !skill_allowed_and_not_banned_opt("Infernal Step", stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { return .None }
+    let available = for entry in sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Weapon2, spec, stage) {
+        if entry.name == "Oro's Sacrifice" { break true }
+    } else { false }
+    if !available { return .None }
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Infernal Step") else { return .None }
+    let oro = sebbuild.poe_catalog.make_oros_sacrifice(world.catalog, stage.tier, .Weapon2)
+    let .Some(core) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+        world.catalog, seed, [oro], .None, [], .Some(world.uniques),
+    ) else { return .None }
+    let (ok, item, _, lv, mask) = skill_provenance_ok_for_state(core, "Infernal Step")
+    if !ok || !item || (mask & 2u8) == 0u8 { return .None }
+    core.primary_clear_skill = "Infernal Step"
+    core.skills[0u64].role = "boss"
+    core.skills[0u64].weapon_sets_mask = 1u8
+    core.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Infernal Step", skill_id: id, gem_lv: lv, role: "clear",
+        weapon_sets_mask: 2u8, granted_by_item: true, quality: 0i32,
+    })
+    .Some(core)
+}
+
 fn compete_eviscerate_core(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    original: sebbuild.poe_types.BuildState,
     seed: sebbuild.poe_types.BuildState,
     mut best: sebbuild.poe_types.BuildState,
     mut score: sebbuild.poe_types.SimResult,
@@ -526,20 +552,11 @@ fn compete_eviscerate_core(
         core.skills = []
         for eq in seed.skills.view_of() {
             if eq.name == "Eviscerate" || eq.name == "Engage" || (!separate && eq.name == "Rending Dash")
-                || eq.granted_by_asc || eq.granted_by_item { core.skills.push(eq.clone()) }
+                || eq.granted_by_asc { core.skills.push(eq.clone()) }
         }
         if separate {
-            let added = for eq in original.skills.view_of() {
-                if !eq.enabled || eq.name == "Eviscerate" || eq.name != original.primary_clear_skill
-                    || !skill_allowed_and_not_banned_opt(eq.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of()) { continue }
-                core.primary_clear_skill = eq.name.clone()
-                core.skills[0u64].role = "boss"
-                let clear = eq.clone()
-                clear.role = "clear"
-                core.skills.push(clear)
-                break true
-            } else { false }
-            if !added { continue }
+            let .Some(swapped) = infernal_step_core(world, spec, stage, core) else { continue }
+            core = swapped
         }
         let raw = eval_state(world, spec, stage, core)
         let (trial, r, _, n) = repair_primary_mana(world, spec, stage, core, raw)
@@ -631,9 +648,7 @@ fn run_skills_and_spirit_phase(
                 eval_state(world, spec, stage, s)
             },
         )
-        if !paired_res.legal || !stage_primary_skills_allowed_opt(paired, stage) {
-            evals = evals + compete_eviscerate_core(world, spec, stage, cur_st, seed, mut paired, mut paired_res)
-        }
+        evals = evals + compete_eviscerate_core(world, spec, stage, seed, mut paired, mut paired_res)
         if stage_primary_skills_allowed_opt(paired, stage)
             && (!stage_primary_skills_allowed_opt(cur_st, stage) || is_strictly_better_for_stage(paired, paired_res, cur_st, cur_res, stage, 1e-7)) {
             cur_st = restore_asc_choices(cur_st, paired)
@@ -12289,12 +12304,11 @@ priv fn optimize_stage_from_seed(
     // Gear fitting can unlock a required attack that the previous stage's
     // attributes could not support. Retry before ranking or certifying a
     // carried attack that is no longer permitted.
-    if !stage_primary_skills_allowed_opt(cur_st, stage) {
+    if !cur_res.legal || !stage_primary_skills_allowed_opt(cur_st, stage) {
         let snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
         let ctx = build_skill_opt_ctx(world, spec, stage, cur_st, snap, cfg.is_fast)
         if shared_eviscerate_seed(world, spec, stage, cur_st, ctx) is .Some(seed) {
-            let original = cur_st.clone()
-            total_evals = total_evals + compete_eviscerate_core(world, spec, stage, original, seed, mut cur_st, mut cur_res)
+            total_evals = total_evals + compete_eviscerate_core(world, spec, stage, seed, mut cur_st, mut cur_res)
             if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage)
                 && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
                 best_legal_st = .Some(cur_st.clone())
@@ -12590,6 +12604,15 @@ priv fn optimize_stage_from_seed(
         )
         total_evals = total_evals + travel_evals
         opt_discrete_evals = opt_discrete_evals + travel_evals
+    }
+    // Final gear and passive repairs can make the first pack kill or the
+    // EHP floor attainable after the initial charge package failed.
+    if !stage_primary_skills_allowed_opt(cur_st, stage) || !cur_res.legal {
+        let snap = build_eval_snapshot(world, spec, stage, cur_st, cur_res)
+        let ctx = build_skill_opt_ctx(world, spec, stage, cur_st, snap, cfg.is_fast)
+        if shared_eviscerate_seed(world, spec, stage, cur_st, ctx) is .Some(seed) {
+            total_evals = total_evals + compete_eviscerate_core(world, spec, stage, seed, mut cur_st, mut cur_res)
+        }
     }
     total_evals = total_evals + trim_redundant_secondary_skills(world, bundle, kw_table, spec, stage, mut cur_st, mut cur_res)
     if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {

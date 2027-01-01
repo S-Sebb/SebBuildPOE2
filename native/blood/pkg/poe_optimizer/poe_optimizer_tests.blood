@@ -311,6 +311,9 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                 }
                 assert sim.legal
                 if build_id == "maa_sword" && sr.stage_num >= 9i32 {
+                    assert sr.state.primary_clear_skill == "Eviscerate" || sr.state.primary_clear_skill == "Infernal Step"
+                    assert sim.clear_timeline.engage_uses == 0i32
+                    if sr.state.primary_clear_skill == "Eviscerate" { assert sim.clear_timeline.eviscerate_uses > 0i32 }
                     assert sr.state.primary_boss_skill == "Eviscerate"
                     assert sim.boss_timeline.eviscerate_sustained && sim.boss_timeline.hits_per_s > 0.0
                 }
@@ -5666,6 +5669,17 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             assert sebbuild.poe_opt_skills_spirit.skill_slots_used(core.view_of()) == 3i32
             assert core[2u64].weapon_sets_mask == 3u8
             assert core[0u64].weapon_sets_mask == 3u8 && core[1u64].weapon_sets_mask == 4u8
+            let bare = seed.clone()
+            bare.skills = [core[0u64].clone(), core[1u64].clone()]
+            let .Some(pair) = infernal_step_core(world, spec, stage, bare) else { assert false; return }
+            assert pair.primary_clear_skill == "Infernal Step" && pair.primary_boss_skill == "Eviscerate"
+            assert pair.skills[0u64].role == "boss" && pair.skills[0u64].weapon_sets_mask == 1u8
+            let step = pair.skills[2u64]
+            assert step.role == "clear" && step.weapon_sets_mask == 2u8
+            assert step.granted_by_item && step.gem_lv == 13i32 && step.quality == 0i32
+            assert sebbuild.poe_opt_skills_spirit.skill_slots_used(pair.skills.view_of()) == 2i32
+            let separate = eval_state(world, spec, stage, pair)
+            assert separate.clear_dps > 0.0 && separate.boss_timeline.eviscerate_sustained
             let res = eval_state(world, spec, stage, seed)
             sebbuild.poe_sim.enforce_final_skill_roles(stage, seed, mut res)
             if i == 8u64 {
