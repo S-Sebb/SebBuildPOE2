@@ -27,6 +27,13 @@ seq 0 7 | xargs -P 8 -I{} "$OUT/pobdiff" "$REPO" results.json 10 "$OUT/run" {} 8
 python3 pkg/poe_pobdiff/report.py "$OUT/run"
 ```
 
+After a simulator change, give the earlier run instead of `base`. PoB2 is skipped
+for every build whose export did not change, so a stage takes seconds:
+
+```sh
+seq 0 7 | xargs -P 8 -I{} "$OUT/pobdiff" "$REPO" results.json 10 "$OUT/after" {} 8 "$OUT/run"
+```
+
 One stage is about 1,000 to 1,300 variants. Finished PoB2 batches are kept, so
 rerunning the same command resumes. Use a new output directory after changing code.
 Outputs: `summary.txt`, `mismatches.tsv`, `legality.tsv` and `skipped.txt`.

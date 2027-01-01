@@ -79,13 +79,13 @@ def load(run):
                 if at is None:
                     continue
                 b, i = map(int, at.split(":"))
-                out = os.path.dirname(path) + f"/pob{b}.json"
+                out = r.pop("dir_" + ws, os.path.dirname(path)) + f"/pob{b}.json"
                 if not os.path.exists(out):
                     r["pob_error"] = "PoB2 batch missing"
                     continue
-                if b not in batches:
-                    batches[b] = json.load(open(out))["results"]
-                res = batches[b][i]
+                if out not in batches:
+                    batches[out] = json.load(open(out))["results"]
+                res = batches[out][i]
                 if not res.get("ok"):
                     r["pob_error"] = res.get("error", "?")
                     continue

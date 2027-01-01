@@ -1,6 +1,8 @@
 // Developer tool: evaluate many one-change variants with our simulator and with
 // headless PoB2, writing both sides for `report.py`. See README.md.
-//   poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base]
+//   poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base | EARLIER_OUT_DIR]
+// With an earlier run of the same stage and shard count, PoB2 is skipped for every
+// variant whose exported build is byte for byte the same.
 namespace sebbuild.poe_pobdiff
 
 const BATCH: u64 = 20u64
@@ -119,13 +121,33 @@ fn write_strs(mut w: std.json.Writer, key: str, xs: [str]) {
     w.end_array()
 }
 
+// Where an earlier run keeps PoB2's answer for an exported build.
+struct Earlier {
+    dir: str,
+    at: str,
+}
+
+fn load_earlier(dir: str) -> Map<str, Earlier> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let out = Map.new<str, Earlier>()
+    for line in std.sys.Fs.read_text(std.path.join(dir, "ours.jsonl"))?.lines() {
+        if line.is_empty() { continue }
+        let c = std.json.Cursor.new(std.bytes.of_str(line).view_of())
+        for ws in 1i32..3i32 {
+            let hash = c.str_or("hash_ws${ws}", "")?
+            if hash.is_empty() { continue }
+            out.insert(hash, Earlier { dir: c.str_or("dir_ws${ws}", dir)?, at: c.str_or("pob_ws${ws}", "")? })
+        }
+    }
+    out
+}
+
 fn die(msg: str) -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("poe_pobdiff: ${msg}")
     1u8
 }
 
 fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, std.Overflow, sebbuild.poe_items.ItemError, sebbuild.poe_pob_runner.PobError } {
-    if args.len() < 6u64 { return die("usage: poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base]") }
+    if args.len() < 6u64 { return die("usage: poe_pobdiff REPO RESULTS_JSON STAGE OUT_DIR SHARD SHARDS [base | EARLIER_OUT_DIR]") }
     let root = args[0]
     let stage_num = std.num.parse_i64(args[2])?.to_i32()
     let out_dir = args[3]
@@ -146,6 +168,7 @@ fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.
     let runtime = sebbuild.poe_pob_runner.resolve_pob2_runtime()?
     let base = sebbuild.poe_sim.hydrate_state_for_eval(world, sr0.state)
     let set = build_variants(world, spec, stage, base, args.len() > 6u64 && args[6] == "base")
+    let earlier = if args.len() > 6u64 && args[6] != "base" { load_earlier(std.path.join(args[6], "shard${shard}"))? } else { Map.new<str, Earlier>() }
 
     let work = std.path.join(out_dir, "shard${shard}")
     std.sys.Fs.make_dir_all(work)?
@@ -195,6 +218,13 @@ fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.
                 .Ok(sebbuild.poe_pob_runner.encode_plan_json(sebbuild.poe_pob_runner.parse_export_plan(xml, true)?, .Some(ws)))
             } catch { e => .Err(e.message) }
             let plan_json = match plan { .Ok(p) => p, .Err(m) => { export_error = m; continue } }
+            let hash = sebbuild.poe_types.sha256_hex(std.bytes.of_str("${xml}${plan_json}").view_of())
+            w.field_str("hash_ws${ws}", hash)
+            if earlier.get_view(hash) is .Some(e) {
+                w.field_str("dir_ws${ws}", e.dir)
+                w.field_str("pob_ws${ws}", e.at)
+                continue
+            }
             let stem = std.path.join(work, "${vi}-ws${ws}")
             std.sys.write_text("${stem}.xml", xml)?
             std.sys.write_text("${stem}.json", plan_json)?
