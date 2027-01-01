@@ -26,6 +26,10 @@ priv struct PolishMove {
     // Whole-item changes can add or remove granted skills and pair limits.
     whole: bool = false,
     gem: Option<sebbuild.poe_types.EquippedSkill> = .None,
+    // The secondary gem that makes room for `gem`.
+    drop: str = "",
+    // Fight with the gem `host` on these weapon sets instead.
+    sets: u8 = 0u8,
     skill: u64 = 0u64,
     // Steps of one scan stack. An earlier item swap can remove a granted
     // skill, so find the gem by name instead of trusting its position.
@@ -50,6 +54,7 @@ priv struct PolishScore {
     res: bool = false,
     attr: bool = false,
     mana: bool = false,
+    life: bool = false,
     budget: bool = false,
     // Any other failed gate. Such a trial is never paired.
     other: bool = false,
@@ -209,12 +214,52 @@ priv fn append_affix_moves(
     }
 }
 
+// The general craft of a base spends its affixes on fixed weights and can
+// leave resistances out entirely. No single affix change repairs that, so
+// also craft each base for the two and three resistances the build lacks most.
+priv fn resistance_rares(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot, score: sebbuild.poe_types.SimResult, rares: [sebbuild.poe_types.LiteralItem],
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    match slot {
+        .Helmet | .Body | .Gloves | .Boots | .Amulet | .Ring1 | .Ring2 | .Belt => (),
+        _ => return out,
+    }
+    let a = score.def_ws1
+    let b = score.def_ws2
+    let lack: Vec<(f64, u64)> = [
+        (75.0 - std.f64.min(a.net_fire_res_pct, b.net_fire_res_pct), 0u64),
+        (75.0 - std.f64.min(a.net_cold_res_pct, b.net_cold_res_pct), 1u64),
+        (75.0 - std.f64.min(a.net_light_res_pct, b.net_light_res_pct), 2u64),
+    ]
+    lack.sort_by({ (x: (f64, u64), y: (f64, u64)) -> std.Ordering =>
+        if x.0 > y.0 { .Less } else if x.0 < y.0 { .Greater } else { .Equal }
+    })
+    if lack[0u64].0 <= 0.0 { return out }
+    for count in [2u64, 3u64] {
+        let need: [bool; 3] = [false; 3]
+        for i in 0u64..count { if lack[i].0 > 0.0 { need[lack[i].1] = true } }
+        if count == 3u64 && lack[2u64].0 <= 0.0 { break }
+        for r in rares {
+            if r.rarity != .Rare { continue }
+            let .Some(id) = world.items.find_base(r.base_name) else { continue }
+            if synth_rare_on_base(world.items, stage, slot, world.items.bases[id.to_u64()], r.quality, [], 0i32, "", 1i32, 0u16,
+                stage.min_item_rarity > 0.0, slot == .Body, false, false, need[0u64], need[1u64], need[2u64]) is .Some(fin) {
+                let seen = for o in out.view_of() { if o == fin { break true } } else { false }
+                if !seen { out.push(fin) }
+            }
+        }
+    }
+    out
+}
+
 // Every unique, each rare craft and each special craft for one slot. Every
 // entry competes with preset sockets and with the current item's sockets.
 priv fn append_slot_moves(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+    it: sebbuild.poe_types.LiteralItem, score: sebbuild.poe_types.SimResult, mut out: Vec<PolishMove>,
 ) {
     let menu = Vec.new<sebbuild.poe_types.LiteralItem>()
     let rares = stage_rare_alternatives(world, spec, stage, st, it.slot, is_ci_active(st))
@@ -223,6 +268,7 @@ priv fn append_slot_moves(
         for r in rares.view_of() { if r.rarity == .Rare && (parent.rarity != .Rare || r.req_lv > parent.req_lv) { parent = r.clone() } }
     }
     for s in stage_special_upgrades(world, stage, parent) { menu.push(s.clone()) }
+    for r in resistance_rares(world, stage, it.slot, score, rares.view_of()) { menu.push(r.clone()) }
     for r in rares { menu.push(r.clone()) }
     gear_add_uniques_and_runes(world, spec, stage, st, it.slot, world.uniques.entries.len().to_i32(), mut menu)
     for m in menu {
@@ -267,8 +313,9 @@ priv fn append_gem_moves(
     // New gear can free Spirit, attributes or currency for another gem.
     let snap = build_eval_snapshot(world, spec, stage, st, score)
     let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
-    if sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max { return }
+    let full = sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max
     let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, score, false)
+    let clear_sets = sebbuild.poe_sim.primary_weapon_mask(st, false)
     for persistent in [true, false] {
         for id in if persistent { sp.pool_skill_ids.view_of() } else { ctx.utility_skill_ids.view_of() } {
             let sk = world.gems.skills[id.to_u64()]
@@ -280,10 +327,39 @@ priv fn append_gem_moves(
                 let made = if persistent { sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp) }
                     else { sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage,
                         sebbuild.poe_opt_skills_spirit.role_for_utility(sk), mask, ctx) }
-                if made is .Some(eq) { out.push(PolishMove { gem: .Some(eq) }) }
+                let .Some(eq) = made else { continue }
+                if !full { out.push(PolishMove { gem: .Some(eq.clone()) }) }
+                // A buff that drains can suit one attack only. Try it on a set
+                // of its own with the clear attack.
+                if persistent && !full && mask != 3u8 && clear_sets != mask && st.primary_clear_skill != st.primary_boss_skill {
+                    out.push(PolishMove { gem: .Some(eq.clone()), host: st.primary_clear_skill.clone(), sets: mask })
+                }
+                // A buff competes with the buffs that hold its Spirit, any
+                // gem with the others once every slot is taken.
+                for old in st.skills.view_of() {
+                    if !swappable_gem(st, old) { continue }
+                    let .Some(oid) = sebbuild.poe_gems.get_skill_by_name(world.gems, old.name) else { continue }
+                    let buff = sebbuild.poe_opt_skills_spirit.is_persistent_skill(world.gems.skills[oid.to_u64()])
+                    if (full || (persistent && buff)) && (persistent == buff || full) {
+                        out.push(PolishMove { gem: .Some(eq.clone()), drop: old.name.clone() })
+                    }
+                }
             }
         }
     }
+    // A gem on a set the character does not fight with does nothing.
+    for eq in st.skills.view_of() {
+        if !swappable_gem(st, eq) && eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill { continue }
+        if eq.granted_by_item || eq.granted_by_asc { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        if world.gems.skills[id.to_u64()].must_be_both_weapon_sets { continue }
+        for sets in [1u8, 2u8, 3u8] { if sets != eq.weapon_sets_mask && eq.weapon_sets_mask != 4u8 { out.push(PolishMove { host: eq.name.clone(), sets }) } }
+    }
+}
+
+priv fn swappable_gem(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    eq.enabled && !eq.granted_by_item && !eq.granted_by_asc && eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill
+        && !sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name)
 }
 
 priv fn polish_moves(
@@ -293,7 +369,7 @@ priv fn polish_moves(
     let out = Vec.new<PolishMove>()
     for it in st.items.view_of() {
         append_affix_moves(world, stage, it, mut out)
-        append_slot_moves(world, spec, stage, st, it, mut out)
+        append_slot_moves(world, spec, stage, st, it, score, mut out)
         let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
         priced_socket_alternatives(world, stage, st, it, mut sockets)
         for s in sockets { out.push(PolishMove { item: .Some(s.clone()) }) }
@@ -308,7 +384,21 @@ priv fn apply_polish_move(
 ) -> Option<sebbuild.poe_types.BuildState> {
     let .Some(item) = m.item else {
         let t = st.clone()
-        if m.gem is .Some(eq) { t.skills.push(eq.clone()); return .Some(t) }
+        if m.gem is .Some(eq) {
+            if !m.drop.is_empty() {
+                let kept = Vec.new<sebbuild.poe_types.EquippedSkill>()
+                for s in t.skills.view_of() { if s.name != m.drop { kept.push(s.clone()) } }
+                if kept.len() == t.skills.len() { return .None }
+                t.skills = kept
+            }
+            if sebbuild.poe_opt_skills_spirit.has_skill_named(t.skills.view_of(), eq.name) { return .None }
+            t.skills.push(eq.clone())
+            if m.sets == 0u8 { return .Some(t) }
+        }
+        if m.sets != 0u8 {
+            for i in 0u64..t.skills.len() { if t.skills[i].name == m.host { t.skills[i].weapon_sets_mask = m.sets; return .Some(t) } }
+            return .None
+        }
         for i in 0u64..t.skills.len() {
             if t.skills[i].name == m.host { t.skills[i].gem_lv = m.level; return .Some(t) }
         }
@@ -347,17 +437,18 @@ priv fn score_polish_trial(
     let less_res = min_ele_res_for_sim(r) < std.f64.min(75.0, min_ele_res_for_sim(base)) - 1e-6
     if paid && keep { s.res = !s.better && less_res; return s }
     s.blocked = true
-    // violation_category_mask bits: 2 resistance, 4 attribute, 64 budget.
+    // violation_category_mask bits: 2 resistance, 4 attribute, 32 life drain, 64 budget.
     let mask = if r.legal { 0u32 } else { sebbuild.poe_opt_repairs.violation_category_mask(r, false) }
     s.budget = !paid
     s.mana = mana_sustainable(base) && !mana_sustainable(r)
     s.attr = (mask & 4u32) != 0u32
+    s.life = (mask & 32u32) != 0u32
     s.res = less_res || (mask & 2u32) != 0u32 || (state_meets_chaos_res_floor(cur, base, stage) && !state_meets_chaos_res_floor(t, r, stage))
     let unknown = for e in r.legality_errors.view_of() {
         if e.ends_with(" OOM events") { continue }
         let one = r.clone()
         one.legality_errors = [e.clone()]
-        if (sebbuild.poe_opt_repairs.violation_category_mask(one, false) & ~70u32) != 0u32 { break true }
+        if (sebbuild.poe_opt_repairs.violation_category_mask(one, false) & ~102u32) != 0u32 { break true }
     } else { false }
     s.other = unknown || r.sim_ehp_min < floor.ehp || r.boss_dps < floor.boss || r.clear_dps < floor.clear || (stage.meets_ehp_floor(base.sim_ehp_min) && !stage.meets_ehp_floor(r.sim_ehp_min))
         || (base.item_rarity_pct >= stage.min_item_rarity - 0.5 && r.item_rarity_pct < stage.min_item_rarity - 0.5)
@@ -387,13 +478,17 @@ priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: Pol
     // Prices add up across slots, so the saving must cover the whole excess.
     if blocked.budget && (s.cost >= base_cost || blocked.cost + s.cost - base_cost > cap + 1e-6) { return false }
     let .Some(next) = m.item else {
-        return !blocked.res && m.gem is .None && ((!blocked.attr && !blocked.mana) || m.level < st.skills[m.skill].gem_lv)
+        return !blocked.res && !blocked.life && m.gem is .None && m.sets == 0u8 && ((!blocked.attr && !blocked.mana) || m.level < st.skills[m.skill].gem_lv)
     }
     let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), next.slot) else { return false }
     if blocked.res && !adds_stat(next, old, [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES,
         sebbuild.poe_types.STAT_LIGHT_RES, sebbuild.poe_types.STAT_ALL_ELE_RES, sebbuild.poe_types.STAT_CHAOS_RES]) { return false }
     if blocked.attr && !adds_stat(next, old, [sebbuild.poe_types.STAT_STR, sebbuild.poe_types.STAT_DEX,
         sebbuild.poe_types.STAT_INT, sebbuild.poe_types.STAT_ALL_ATTR]) { return false }
+    if blocked.life && next.slot != .LifeFlask1 && !adds_stat(next, old, [sebbuild.poe_types.STAT_PHYS_LIFE_LEECH,
+        sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, sebbuild.poe_types.STAT_PHYS_MANA_LEECH, sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH,
+        sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, sebbuild.poe_types.STAT_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_LIFE_ON_KILL_FLAT,
+        sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, sebbuild.poe_types.STAT_RECOVER_LIFE_ON_KILL]) { return false }
     !blocked.mana || next.slot == .ManaFlask1 || adds_stat(next, old, [sebbuild.poe_types.STAT_PHYS_MANA_LEECH,
         sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, sebbuild.poe_types.STAT_MANA_REGEN_PCT, sebbuild.poe_types.STAT_MANA_FLAT,
         sebbuild.poe_types.STAT_MANA_PCT, sebbuild.poe_types.STAT_MANA_COST_EFF, sebbuild.poe_types.STAT_COST_EFFICIENCY,
@@ -402,7 +497,7 @@ priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: Pol
 
 priv fn polish_key(m: PolishMove) -> str {
     let .Some(it) = m.item else {
-        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.weapon_sets_mask}" } else { "level/${m.skill}/${m.level}" }
+        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
     }
     let key = "${it.slot.as_str()}/${it.name}/${it.base_name}"
     for a in it.affixes.view_of() { key = "${key}/${a.text}" }
@@ -415,7 +510,7 @@ priv fn polish_key(m: PolishMove) -> str {
 priv fn same_target(a: PolishMove, b: PolishMove) -> bool {
     match (a.item, b.item) {
         (.Some(x), .Some(y)) => x.slot == y.slot,
-        (.None, .None) => a.gem.is_some() == b.gem.is_some() && a.skill == b.skill,
+        (.None, .None) => a.gem.is_some() == b.gem.is_some() && a.sets == b.sets && a.skill == b.skill,
         _ => false,
     }
 }
@@ -436,7 +531,7 @@ priv fn polish_pairs(
     for i in order.view_of() {
         let s = scores[i]
         if picks.len() == POLISH_BLOCKED || s.damage <= floor + POLISH_MIN_GAIN { break }
-        if s.better || s.other || !(s.res || s.attr || s.mana || s.budget) { continue }
+        if s.better || s.other || !(s.res || s.attr || s.mana || s.life || s.budget) { continue }
         // Two per target leave room for other slots.
         let n = 0u64
         for p in picks.view_of() { if same_target(moves[p], moves[i]) { n += 1u64 } }
