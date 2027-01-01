@@ -303,6 +303,7 @@ pub fn is_weapon_subslot(slot_type: str) -> bool {
 // ---------------------------------------------------------------------------
 @derive(Copy, Eq)
 pub struct BaseMeta {
+    pub base_ward: f64 = 0.0,
     pub socket_limit: i32,
     pub tags_mask: u64,
 }

@@ -791,10 +791,49 @@ pub fn load_special_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.F
     }
 }
 
+// bases_1.0.json omits Ward. Match the PoE2DB armour cards by exact
+// name and base defences because several variants share a display name.
+priv fn load_base_ward(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let cards = try { std.sys.Fs.read_text(path)? } catch { _ => fail io_err("read Runic_Ward.txt", path) }
+    let current: Option<u16> = .None
+    let ar: f64 = 0.0
+    let ev: f64 = 0.0
+    let es: f64 = 0.0
+    for line in cards.lines() {
+        if line.starts_with("Requires:") { current = .None }
+        if line.starts_with("Runeforged ") || line.starts_with("Runemastered ") || line.starts_with("Runefather's ") {
+            current = .None
+            ar = 0.0
+            ev = 0.0
+            es = 0.0
+            for marker in [" Armour :", " Evasion Rating :", " Energy Shield :", " Block chance:", " Runic Ward :"] {
+                let pos = try { line.find(marker)? } catch { std.NotFound { .. } => continue }
+                current = db.base_by_name.lookup_str(line[0u64..pos])
+                break
+            }
+        }
+        let id = match current { .Some(i) => i.to_u64(), .None => continue }
+        let colon = try { line.find(" : ")? } catch { std.NotFound { .. } => continue }
+        let value = match parse_number_at(line, colon + 3u64) { .Some(v) => v.0, .None => continue }
+        let label = line[0u64..colon]
+        if label.ends_with("Armour") { ar = value }
+        if label.ends_with("Evasion Rating") { ev = value }
+        if label.ends_with("Energy Shield") { es = value }
+        if label.ends_with("Runic Ward") {
+            let base = db.bases[id]
+            if base.base_armour == ar && base.base_evasion == ev && base.base_es == es {
+                db.base_meta[id].base_ward = value
+            }
+            current = .None
+        }
+    }
+}
+
 // One-shot loader for entire PoE2 1.0+ item database directory (data/poe2db_1.0).
 pub fn load_item_database(poe2db_dir: str) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
     let db = ItemDatabase.empty()
     load_bases_into(mut db, std.path.join(poe2db_dir, "bases_1.0.json"))?
+    load_base_ward(mut db, std.path.join(poe2db_dir, "Runic_Ward.txt"))?
     load_augments_into(mut db, std.path.join(poe2db_dir, "augments_1.0.json"))?
     load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
     load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?

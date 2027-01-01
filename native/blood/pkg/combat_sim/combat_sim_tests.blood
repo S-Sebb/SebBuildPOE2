@@ -1861,11 +1861,11 @@ priv fn run_pob2_ehp_zero_alloc(inp: Pob2EhpInputC) -> f64 {
 }
 
 test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES bypass, shifts and Lead the Crusade" {
-    // 1. Exact Layer A reference check (endgame base_d=965, d_chaos=386, total_in=4246, ele_pen=3%, crit_eff=1.035)
+    // 1. Exact Layer A reference check (endgame base_d=965, d_chaos=386, total_in=4246, ele_pen=3%, crit_eff=1.015)
     let e0 = base_pob2_ehp_input()
     let ehp0 = run_pob2_ehp_zero_alloc(e0)
-    // phys=965*1.035, fire=cold=light=965*1.035*(1-0.72)=965*1.035*0.28, chaos=386*1.035
-    let crit_eff0 = 1.0 + 0.05 * 0.70
+    // phys=965*1.015, fire=cold=light=965*1.015*(1-0.72)=965*1.015*0.28, chaos=386*1.015
+    let crit_eff0 = 1.0 + 0.05 * 0.30
     let non_ch0 = 965.0 * crit_eff0 * (1.0 + 3.0 * 0.28)
     let ch0 = 386.0 * crit_eff0
     let exp0 = (3000.0 / (non_ch0 + ch0)) * 4246.0
@@ -1916,9 +1916,9 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     let ehp_dor2 = run_pob2_ehp_zero_alloc(e_dor_res)
     assert std.f64.abs(ehp_dor - ehp_dor2) < 1e-10
     // Verify lightning armour was 24000 (armour + ele_arm)
-    let ar_p_dor = enemy_armour_reduction(20000.0, 965.0, false)
-    let ar_fc_dor = enemy_armour_reduction(4000.0, 965.0, false)
-    let ar_l_dor = enemy_armour_reduction(24000.0, 965.0, false)
+    let ar_p_dor = 0.67
+    let ar_fc_dor = 0.29
+    let ar_l_dor = 0.71
     let non_ch_dor = 965.0 * (1.0 - ar_p_dor) + 2.0 * 965.0 * (1.0 - ar_fc_dor) * 0.28 + 965.0 * (1.0 - ar_l_dor) * 1.0
     let exp_dor = (3000.0 / (non_ch_dor + 386.0)) * 4246.0
     assert std.f64.abs(ehp_dor - exp_dor) < 1e-10
@@ -1957,9 +1957,9 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     let ch_b = 386.0
     let es_r = (nc_b + 2.0 * ch_b) * 0.75
     let lf_r = (nc_b + ch_b) * 0.25
-    let t_es = 4000.0 / es_r
-    let rem_l = 2000.0 - t_es * lf_r
-    let exp_byp = (t_es + rem_l / (nc_b + ch_b)) * 4246.0
+    // Two complete hits leave less shield than the third hit's Chaos component consumes.
+    let rem_l = 2000.0 - 2.0 * lf_r
+    let exp_byp = (2.0 + (rem_l + (4000.0 - 2.0 * es_r) / 2.0) / (nc_b + ch_b)) * 4246.0
     assert std.f64.abs(ehp_byp - exp_byp) < 1e-10
 
     // Life-first depletion under high bypass + huge ES
@@ -2717,7 +2717,7 @@ test "Bug #1: estimate_pob2_total_ehp uses player max_dr cap and compute_defense
     e.effective_armour_for_phys = 50000.0
     e.max_phys_dr_cap_pct = 90.0
     let ehp_90 = run_pob2_ehp_zero_alloc(e)
-    let ar_p = 50000.0 / (50000.0 + 9650.0)
+    let ar_p = 0.84
     let non_ch_90 = 965.0 * (1.0 - ar_p) + 3.0 * 965.0 * 0.28
     let exp_90 = (3000.0 / (non_ch_90 + 386.0)) * 4246.0
     assert std.f64.abs(ehp_90 - exp_90) < 1e-9
@@ -4964,9 +4964,9 @@ test "w28a r24 code1 #1 damage-specific armour for cold, lightning, and chaos" {
     base.armour = 10000.0
     base.effective_armour_for_phys = 10000.0
 
-    let ar_p = enemy_armour_reduction(10000.0, 965.0, false)
-    let ar_15 = enemy_armour_reduction(1500.0, 965.0, false)
-    let ar_20_ch = enemy_armour_reduction(2000.0, 386.0, false)
+    let ar_p = 0.51
+    let ar_15 = 0.13
+    let ar_20_ch = 0.34
     let exp_base = (3000.0 / (965.0 * (1.0 - ar_p) + 3.0 * 965.0 * 0.28 + 386.0)) * 4246.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(base) - exp_base) < 1e-10
 
@@ -4994,8 +4994,8 @@ test "w28a r24 code1 #1 damage-specific armour for cold, lightning, and chaos" {
     e_all.armour_to_cold_pct = 15.0
     e_all.armour_to_light_pct = 15.0
     e_all.armour_to_chaos_pct = 20.0
-    let ar_2000 = enemy_armour_reduction(2000.0, 965.0, false)
-    let ar_2500 = enemy_armour_reduction(2500.0, 965.0, false)
+    let ar_2000 = 0.17
+    let ar_2500 = 0.21
     let exp_all = (3000.0 / (965.0 * (1.0 - ar_p) + 965.0 * (1.0 - ar_2000) * 0.28 + 2.0 * 965.0 * (1.0 - ar_2500) * 0.28 + 386.0 * (1.0 - ar_20_ch))) * 4246.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_all) - exp_all) < 1e-10
 
@@ -5004,8 +5004,8 @@ test "w28a r24 code1 #1 damage-specific armour for cold, lightning, and chaos" {
     e_dor.has_doryanis_prototype = 1i32
     e_dor.armour_applies_to_ele_pct = 10.0
     e_dor.armour_to_light_pct = 15.0
-    let ar_1000 = enemy_armour_reduction(1000.0, 965.0, false)
-    let ar_12500 = enemy_armour_reduction(12500.0, 965.0, false)
+    let ar_1000 = 0.09
+    let ar_12500 = 0.56
     let exp_dor = (3000.0 / (965.0 * (1.0 - ar_p) + 2.0 * 965.0 * (1.0 - ar_1000) * 0.28 + 965.0 * (1.0 - ar_12500) * 1.0 + 386.0)) * 4246.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_dor) - exp_dor) < 1e-10
 
@@ -5174,7 +5174,7 @@ test "w29a r25 maa3 #4 Battle-hardened crit_dmg_taken_red_pct" {
     // Battle-hardened (tree 56910): 20% reduced enemy Critical Damage Bonus.
     let e_20 = base
     e_20.crit_dmg_taken_red_pct = 20.0
-    let crit_eff_20 = 1.0 + 0.05 * 0.70 * 0.80
+    let crit_eff_20 = 1.0 + 0.05 * 0.30 * 0.80
     let exp_20 = (3000.0 / (raw_non_crit * crit_eff_20)) * 4246.0
     let ehp_20 = run_pob2_ehp_zero_alloc(e_20)
     assert std.f64.abs(ehp_20 - exp_20) < 1e-10
@@ -5400,7 +5400,7 @@ test "w30a r26 code1 #6 #7 Made to Last and Mending Deflection recoup" {
     let base = base_pob2_ehp_input()
     base.include_combat_mods = 1i32
     let ehp_base = run_pob2_ehp_zero_alloc(base)
-    let crit_eff = 1.0 + 0.05 * 0.70
+    let crit_eff = 1.0 + 0.05 * 0.30
 
     // With 0 armour and 0 flat PDR, Made to Last gives zero bonus.
     let e_mtl_zero = base
@@ -5614,12 +5614,12 @@ test "w31a r27 code1 #5 Embrace the Night Nightguard zero-alloc" {
     assert ehp_ng > ehp_base
     assert std.f64.abs(ehp_ng - ehp_base * 1.5) < 1e-10
 
-    // If Nightguard is too small to intercept any hit type (100 < min hit 279.66), zero bonus.
+    // If Nightguard is too small to intercept any hit type (100 < min hit 274.25), zero bonus.
     let e_tiny = e_base
     e_tiny.max_nightguard = 100.0
     assert run_pob2_ehp_zero_alloc(e_tiny) == ehp_base
 
-    // Partial interceptability (500: ele/chaos <= 500, phys ~998.78 > 500):
+    // Partial interceptability (500: ele/chaos <= 500, phys ~979.48 > 500):
     // strictly between baseline and full 1.5x bonus.
     let e_part = e_base
     e_part.max_nightguard = 500.0
@@ -5627,20 +5627,20 @@ test "w31a r27 code1 #5 Embrace the Night Nightguard zero-alloc" {
     assert ehp_part > ehp_base
     assert ehp_part < ehp_ng
 
-    // When un-interceptable phys hits kill Life before Nightguard fills up (life=500, ng=990),
+    // When un-interceptable phys hits kill Life before Nightguard fills up (life=500, ng=970),
     // effective Nightguard contribution is bounded by life * (rate_int / rate_pass).
     let e_cap_base = e_base
     e_cap_base.effective_life = 500.0
     e_cap_base.mom_effective_life = 500.0
     let ehp_cap_base = run_pob2_ehp_zero_alloc(e_cap_base)
     let e_cap_ng = e_cap_base
-    e_cap_ng.max_nightguard = 990.0
+    e_cap_ng.max_nightguard = 970.0
     let ehp_cap_ng = run_pob2_ehp_zero_alloc(e_cap_ng)
-    let crit_eff: f64 = 1.0 + 0.05 * 0.70
+    let crit_eff: f64 = 1.0 + 0.05 * 0.30
     let r_int: f64 = (3.0 * 965.0 * 0.28 + 386.0) * crit_eff
     let r_pass: f64 = 965.0 * crit_eff
     let exp_ng_eff: f64 = 500.0 * (r_int / r_pass)
-    assert exp_ng_eff < 990.0
+    assert exp_ng_eff < 970.0
     assert std.f64.abs(ehp_cap_ng - ehp_cap_base * ((500.0 + exp_ng_eff) / 500.0)) < 1e-10
 
     // CI intercepts before Energy Shield loss.
@@ -5718,4 +5718,18 @@ test "w31a r27 code2 #11 #14 per-hit shock probability and expected shocks" {
     let q_clr = s.query(2.1)
     assert q_clr.last_hit_shock_prob == 0.0
     assert q_clr.last_hit_expected_shocks == 0.0
+}
+
+test "mixed hits consume the last shield with Chaos first and preserve pure-life and zero-Chaos limits" {
+    let hit = base_pob2_ehp_input()
+    hit.has_brass_dome = 1i32
+    let non_chaos = 965.0 * (1.0 + 3.0 * 0.28)
+    let damage = non_chaos + 386.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(hit) - 4246.0 * 3000.0 / damage) < 1e-9
+    hit.energy_shield = 600.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(hit) - 4246.0 * 3300.0 / damage) < 1e-9
+    hit.energy_shield = 900.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(hit) - 4246.0 * (3900.0 - 386.0) / damage) < 1e-9
+    hit.net_chaos_res_pct = 100.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(hit) - 4246.0 * 3900.0 / non_chaos) < 1e-9
 }

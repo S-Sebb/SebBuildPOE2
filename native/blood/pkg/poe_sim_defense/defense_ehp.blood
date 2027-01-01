@@ -1568,7 +1568,8 @@ pub fn estimate_pob2_total_ehp_for_ws(
         eff_armour_ws, if include_combat_mods { combat_evasion(ws_stats, ex) } else { ws_stats.evasion }, ws_stats.max_es,
         ws_stats.block_pct, 0.75,
         ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
-        ex.runic_ward_max, ex.guard_amount, eff_abyssus,
+        if ex.runic_ward_max > 0.0 { ex.runic_ward_max } else { ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX) },
+        ex.guard_amount, eff_abyssus,
     )
 }
 

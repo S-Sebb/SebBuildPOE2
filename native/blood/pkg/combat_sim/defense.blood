@@ -388,7 +388,15 @@ priv fn ehp_ele_res_mult(res_pct: f64, ele_pen: f64) -> f64 {
     std.f64.max(0.0, 1.0 - eff_r / 100.0)
 }
 
-/// Pure zero-allocation PoB2 v0.26.0 two-layer TotalEHP estimator.
+// CalcDefence.lua:57-69,2643-2652 rounds armour reduction to percent
+// before adding flat reduction. Offensive hit evaluation uses its own path.
+priv fn pob_armour_reduction(armour: f64, hit: f64, cap: f64, combat: bool) -> f64 {
+    // Sustained combat averages variable armour buffs between breakpoints.
+    if combat { return armour_reduction_signed(armour, hit, cap) }
+    if armour <= 0.0 { return 0.0 }
+    std.f64.min(cap, std.f64.floor(armour_reduction_signed(armour, hit, 1.0) * 100.0 + 0.5) / 100.0)
+}
+
 /// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
@@ -409,7 +417,9 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     let crit_eff = if inp.has_brass_dome != 0i32 {
         1.0
     } else {
-        1.0 + 0.05 * (1.0 - ev_c) * 0.70 * (1.0 - crit_red)
+        // PoB2 dev Data/Misc.lua:387-394 monsterConstants (70% belongs
+        // to player minions), ConfigOptions.lua:2308-2309, CalcDefence.lua:2332-2338.
+        1.0 + 0.05 * (1.0 - ev_c) * 0.30 * (1.0 - crit_red)
     }
 
     let nf_to_f = std.f64.clamp(inp.non_fire_taken_as_fire_pct / 100.0, 0.0, 1.0)
@@ -497,7 +507,7 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
                 continue
             }
             if dt == 0u64 {
-                let ar_p = armour_reduction_signed(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap)
+                let ar_p = pob_armour_reduction(inp.effective_armour_for_phys, std.f64.max(0.0, amt), pdr_cap, inc_cm)
                 let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
                 // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
                 t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
@@ -505,25 +515,25 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
                 t_phys = t_phys + taken_p
                 non_ch_raw = non_ch_raw + taken_p
             } else if dt == 1u64 {
-                let ar_f = armour_reduction_signed(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
+                let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_other_eff
                 t_fire = t_fire + taken_f
                 t_ele = t_ele + taken_f
                 non_ch_raw = non_ch_raw + taken_f
             } else if dt == 2u64 {
-                let ar_c = armour_reduction_signed(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
+                let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_other_eff
                 t_cold = t_cold + taken_c
                 t_ele = t_ele + taken_c
                 non_ch_raw = non_ch_raw + taken_c
             } else if dt == 3u64 {
-                let ar_l = armour_reduction_signed(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
+                let ar_l = pob_armour_reduction(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_eff
                 t_light = t_light + taken_l
                 t_ele = t_ele + taken_l
                 non_ch_raw = non_ch_raw + taken_l
             } else {
-                let ar_ch = armour_reduction_signed(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR)
+                let ar_ch = pob_armour_reduction(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 t_chaos = t_chaos + amt * (1.0 - ar_ch) * ch_m * chaos_ti_m * unlk_other_eff
             }
         }
@@ -557,10 +567,11 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
     if inp.has_sacrifice_of_flesh != 0i32 && !is_ci {
         life_pool = life_pool / std.f64.max(1e-6, 1.0 - inp.hit_life_loss_prevented_frac)
     }
+    // PoB2 CalcDefence.lua:687-705,2118-2122: Ward absorbs damage
+    // before the final point of life, without benefiting from MoM.
+    life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max)
     if inc_cm {
-        if inp.runic_ward_max > 0.0 || inp.guard_amount > 0.0 {
-            life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max + inp.guard_amount)
-        }
+        life_pool = life_pool + std.f64.max(0.0, inp.guard_amount)
         let total_taken = non_ch_raw + t_chaos
         let base_r = std.f64.max(0.0, inp.life_recoup_pct)
         let phys_prev_r = std.f64.max(0.0, inp.phys_prevented_life_recoup_pct)
@@ -615,8 +626,14 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         if life_rate_while_es > 1e-9 && (life_pool / life_rate_while_es) <= t_es {
             life_pool / life_rate_while_es
         } else {
-            let rem_life = std.f64.max(0.0, life_pool - t_es * life_rate_while_es)
-            t_es + rem_life / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
+            // PoB2 dev CalcDefence.lua:28,617-640,2255: each mixed hit
+            // spends ES on Chaos first (two ES per damage). Batch complete
+            // hits, then route the last partial shield before overkill.
+            let full_hits = std.f64.floor(t_es)
+            let remaining_es = std.f64.max(0.0, es_pool - full_hits * es_rate)
+            let chaos_absorbed = std.f64.min(ch_hit * (1.0 - bypass), remaining_es * 0.5)
+            let rem_life = std.f64.max(0.0, life_pool - full_hits * life_rate_while_es)
+            full_hits + (rem_life + remaining_es - chaos_absorbed) / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
         }
     } else {
         life_pool / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)

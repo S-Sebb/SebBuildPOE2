@@ -796,6 +796,12 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.global(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS, v0))
         return ops
     }
+    // uniques_1.0.json:19170,19367,19998 (Doomgate, Svalinn, Dunkelhalt).
+    // Use the rolled line once, not a fixed value from the unique template.
+    if s.starts_with("you take ") && s.ends_with("% of damage from blocked hits") {
+        ops.push(ModOp.global(sebbuild.poe_types.STAT_BLOCK_DMG_TAKEN_PCT, v0))
+        return ops
+    }
     if s.ends_with("% less rage effect") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT, v0))
         return ops
@@ -1190,7 +1196,9 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         if is_armour { ops.push(ModOp.local(LOCAL_STAT_ES_PCT, sv)) } else { ops.push(ModOp.global(sebbuild.poe_types.STAT_ES_PCT, sv)) }
         return ops
     }
-    if is_inc_or_red && std.text.contains(s, "block chance") {
+    // Rondel de Ezo (uniques_1.0.json:20090) is projectile-only. PoB2
+    // CalcDefence.lua:1062-1069 does not add this increase to shield block.
+    if is_inc_or_red && s.ends_with("block chance") {
         let sv: f64 = signed_pct_val(s, v0)
         if is_armour {
             ops.push(ModOp.local(LOCAL_STAT_BLOCK_PCT, sv))

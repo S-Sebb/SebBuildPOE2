@@ -1016,9 +1016,18 @@ pub fn finalize_item(
         local_out.armour = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_armour + loc.ar_flat) * ar_mult * q_mult, 1i32)
         local_out.evasion = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_evasion + loc.ev_flat) * ev_mult * q_mult, 1i32)
         local_out.es = sebbuild.poe_types.lua_round_dec(clamp_non_neg(base.base_es + loc.es_flat) * es_mult * q_mult, 1i32)
+        // Runic_Ward.txt:3327 and PoB2 Classes/Item.lua:2844-2845.
+        if base_id.to_u64() < db.base_meta.len() {
+            let ward = db.base_meta[base_id.to_u64()].base_ward
+            if ward > 0.0 {
+                let idx = sebbuild.poe_types.STAT_RUNIC_WARD_FLAT.to_u64()
+                glob[idx] = glob[idx] + sebbuild.poe_types.floor_f64(ward * q_mult + 0.5)
+            }
+        }
         let blk: f64 = base.base_block
         if is_shield_class(base.item_class) && loc.block_pct != 0.0 {
-            blk = sebbuild.poe_types.floor_f64(base.base_block * clamp_non_neg(1.0 + loc.block_pct / 100.0) + 0.5)
+            // PoB2 dev Classes/Item.lua:2851 floors local block before global modifiers.
+            blk = sebbuild.poe_types.floor_f64(base.base_block * clamp_non_neg(1.0 + loc.block_pct / 100.0))
         }
         local_out.block_pct = blk
         local_out.ms_pen = base.base_ms_pen

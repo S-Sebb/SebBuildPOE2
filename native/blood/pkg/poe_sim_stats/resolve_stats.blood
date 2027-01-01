@@ -100,6 +100,7 @@ pub struct DefenceInputs {
     pub life_regen_to_es: bool,
     pub no_life_regen: bool,
     pub no_mana_regen: bool,
+    pub double_ev_not_hit_recently: bool = false,
     pub ev_not_hit_recently_pct: f64 = 0.0,
     pub ev_hit_recently_pct: f64 = 0.0,
     pub inherent_attr_double: bool = false,
@@ -327,7 +328,9 @@ pub fn compute_defences(
     }
 
     let pmfh_m: f64 = if inp.pmfh { PROTECT_ME_FROM_HARM_EV_MULT } else { 1.0 }
-    let ev_pre: f64 = ev_base
+    // Hyrri's Ire (uniques_1.0.json:2650) doubles the initial snapshot
+    // only. Keep evasion_on_hit independent of the not-hit condition.
+    let ev_pre: f64 = if inp.double_ev_not_hit_recently { 2.0 * ev_base } else { ev_base }
     let ev_eff: f64 = ev_pre * pmfh_m
     let evasion_on_hit: f64 = ev_on_hit_base * pmfh_m
 
@@ -1103,6 +1106,7 @@ pub fn resolve_ws_stats_full(
     let mf_idx: i64 = -1i64
     let lf_idx: i64 = -1i64
     let legacy_uflags = 0u64
+    let double_ev_not_hit_recently = false
     let extra_uflags = 0u64
     let onslaught_charm_active = false
     let charm1_eq = false
@@ -1133,6 +1137,7 @@ pub fn resolve_ws_stats_full(
         // Priority-1 (`Keywords.txt:1734-1737`, `Abyssus.txt:90-102,135-139`):
         // unique-item name-based mechanics only apply to actual `.Unique` items.
         if it.rarity == .Unique {
+            if it.slot == .Body && it.name == "Hyrri's Ire" { double_ev_not_hit_recently = true }
             legacy_uflags = legacy_uflags | legacy_unique_bit(it.name)
             extra_uflags = extra_uflags | extra_unique_bit(it.name)
             if it.name == "Greentusk" {
@@ -2160,6 +2165,7 @@ pub fn resolve_ws_stats_full(
         life_regen_to_es: life_regen_to_es,
         no_life_regen: prim_no_life_regen,
         no_mana_regen: prim_no_mana_regen,
+        double_ev_not_hit_recently: double_ev_not_hit_recently,
         ev_not_hit_recently_pct: ev_not_hit_recently_pct,
         ev_hit_recently_pct: ev_hit_recently_pct,
         inherent_attr_double: inherent_attr_double,

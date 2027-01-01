@@ -864,8 +864,8 @@ test "Glancing Blows (node 19288): unlucky_evade (p^2) and lucky_deflect (1-(1-p
     let p_df_lucky: f64 = 1.0 - (1.0 - p_df) * (1.0 - p_df)
     let ev_ratio: f64 = (1.0 - p_ev) / (1.0 - p_ev_unlk)
     let df_ratio: f64 = (1.0 - p_df * BASE_DEFLECT_DR) / (1.0 - p_df_lucky * BASE_DEFLECT_DR)
-    let crit_plain: f64 = 1.0 + 0.05 * (1.0 - p_ev) * 0.70
-    let crit_unlk: f64 = 1.0 + 0.05 * (1.0 - p_ev_unlk) * 0.70
+    let crit_plain: f64 = 1.0 + 0.05 * (1.0 - p_ev) * 0.30
+    let crit_unlk: f64 = 1.0 + 0.05 * (1.0 - p_ev_unlk) * 0.30
     let ehp_ev_ratio: f64 = ev_ratio * (crit_plain / crit_unlk)
 
     let ex_plain = DefenseExtras { bare_pob: true }
