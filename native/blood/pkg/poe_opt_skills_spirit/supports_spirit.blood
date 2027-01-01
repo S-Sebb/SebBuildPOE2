@@ -1050,6 +1050,10 @@ pub fn is_support_excluded_for_host_skill(
     }
     let sk = db.skills[hi]
     let sup = db.supports[si]
+    // Recheck inherited links as well as new candidates. A trigger
+    // container can still pass Efficiency through to its socketed spell.
+    if sk.base_spirit > 0.0 && sebbuild.poe_gems.excludes_spirit_reservation(sup.name)
+        && !sebbuild.poe_gems.is_trigger_spell_meta_host(sk.name) { return true }
     // Trigger containers have permissive compatibility before their spell
     // is known. A plain container is not a Companion (GGPK other.lua:18354).
     if sup.name == "Tangmazu's Thurible" {
@@ -1317,12 +1321,76 @@ priv fn herald_capabilities(
     mask
 }
 
+// Keywords.txt:2621-2650: skill conversion precedes global conversion.
+// Original_Sin.txt:43,92-97 and https://poe2db.tw/us/Original_Sin retain
+// full conversion in 1.0. Damage over time is not converted.
+priv fn converts_all_elements(state: sebbuild.poe_types.BuildState) -> bool {
+    for it in state.items.view_of() {
+        if it.name == "Original Sin" { return true }
+        if herald_slot_mask(it.slot) != 7u8 { continue }
+        for sd in it.global_stats.view_of() {
+            if sd.id == sebbuild.poe_types.STAT_ELE_TO_CHAOS_100 && sd.val > 0.0 { return true }
+        }
+    }
+    false
+}
+
+// Optimizer utility only. A compatible gem can become pointless after a
+// gear or tree swap. Keep gain-as-extra links and mixed-effect supports.
+priv fn damage_support_useful(
+    state: sebbuild.poe_types.BuildState,
+    eq: sebbuild.poe_types.EquippedSkill,
+    name: str,
+    extra_phys: bool,
+) -> bool {
+    match name {
+        "Life Leech I" | "Life Leech II" | "Life Leech III" => {
+            // Herald_of_Ash.txt:51-59,213-217 and Herald_of_Chayula.txt:66-77,
+            // 100-125,306-316. Sap of Nightmares (tree 25781) extends
+            // physical leech to Chaos. Dreamer's Wrath itself deals no damage.
+            if eq.name == "Herald of Ash" { return false }
+            if eq.name != "Herald of Chayula" || extra_phys || contains_i32(state.asc_nodes.view_of(), 25781i32) { return true }
+            for it in state.items.view_of() {
+                if (herald_slot_mask(it.slot) & eq.weapon_sets_mask) == 0u8 { continue }
+                for sd in it.global_stats.view_of() {
+                    if sd.val > 0.0 && (sd.id == sebbuild.poe_types.STAT_LEECH_CHAOS_FLAG
+                        || sd.id == sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS || sd.id == sebbuild.poe_types.STAT_EXTRA_PHYS) { return true }
+                }
+            }
+            return false
+        },
+        // supports_1.0.1.json: these provide only elemental hit scaling
+        // or penetration. Herald_of_Thunder.txt:28-37 converts all physical.
+        "Elemental Armament I" | "Elemental Armament II" | "Elemental Focus" | "Elemental Penetration" => {
+            return eq.name != "Herald of Thunder" || !converts_all_elements(state)
+        },
+        "Subjugation" => {
+            // 1.0.1: placed banners expose enemies. Ash's overkill Ignite
+            // still deals Fire damage over time even with Original Sin.
+            if !converts_all_elements(state) { return true }
+            for sk in state.skills.view_of() {
+                if sk.enabled && sk.name == "Herald of Ash" { return true }
+            }
+            return false
+        },
+        _ => return true,
+    }
+}
+
+pub fn equipped_damage_support_useful(
+    state: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill, name: str,
+) -> bool {
+    let extra_phys = eq.name == "Herald of Chayula" && (eq.supports.contains("Brutality I") || eq.supports.contains("Brutality II"))
+    damage_support_useful(state, eq, name, extra_phys)
+}
+
 pub fn herald_support_allowed(
     db: sebbuild.poe_gems.GemDB,
     state: sebbuild.poe_types.BuildState,
     eq: sebbuild.poe_types.EquippedSkill,
     name: str,
 ) -> bool {
+    if !equipped_damage_support_useful(state, eq, name) { return false }
     if !std.text.starts_with(sebbuild.poe_types.norm_key(eq.name), "herald of ") { return true }
     let need = herald_requirement(name)
     need == 0u8 || (herald_capabilities(db, state, eq, resolve_support_ids(db, eq).view_of()) & need) != 0u8
@@ -1334,11 +1402,19 @@ pub fn herald_group_allowed(
     eq: sebbuild.poe_types.EquippedSkill,
     ids: [u16],
 ) -> bool {
-    if !std.text.starts_with(sebbuild.poe_types.norm_key(eq.name), "herald of ") { return true }
+    if !sebbuild.poe_types.norm_key(eq.name).starts_with("herald of ") && !eq.name.ends_with(" Banner") { return true }
     let needed = 0u8
+    let extra_phys = false
+    let leech = false
     for id in ids {
-        if id.to_u64() < db.supports.len() { needed = needed | herald_requirement(db.supports[id.to_u64()].name) }
+        if id.to_u64() >= db.supports.len() { continue }
+        let name = db.supports[id.to_u64()].name
+        if name == "Brutality I" || name == "Brutality II" { extra_phys = true }
+        if name.starts_with("Life Leech ") { leech = true }
+        else if !damage_support_useful(state, eq, name, false) { return false }
+        needed = needed | herald_requirement(name)
     }
+    if leech && !damage_support_useful(state, eq, "Life Leech I", extra_phys) { return false }
     needed == 0u8 || (herald_capabilities(db, state, eq, ids) & needed) == needed
 }
 
@@ -1456,6 +1532,7 @@ priv fn filter_candidate_ids_for_skill_state(
             let si = sid.to_u64()
             if si < db.supports.len() {
                 let sup = db.supports[si]
+                if !equipped_damage_support_useful(state, state.skills[target_skill_idx.to_u64()], sup.name) { continue }
                 let mp = if si < db.support_mech.len() {
                     db.support_mech[si]
                 } else {

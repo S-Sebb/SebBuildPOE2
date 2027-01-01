@@ -1,0 +1,48 @@
+namespace sebbuild.poe_optimizer
+
+test "Run 185 leech and elemental links are reconsidered after tree and gear swaps" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(10i32, "Chase", 90.0).state
+        let hoc = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", role: "herald", supports: ["Life Leech III"],
+        }
+        st.skills = [hoc.clone()]
+        st.asc_nodes = []
+        assert has_stale_supports(st)
+        let ll = sebbuild.poe_gems.get_support_by_name(world.gems, "Life Leech III") ?? 65535u16
+        let phys = sebbuild.poe_gems.get_support_by_name(world.gems, "Brutality II") ?? 65535u16
+        assert !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, hoc, [ll])
+        assert sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, hoc, [ll, phys])
+        st.asc_nodes = [25781i32]
+        assert !has_stale_supports(st)
+        st.skills[0u64].name = "Herald of Ash"
+        assert has_stale_supports(st)
+        st.skills = [
+            sebbuild.poe_types.EquippedSkill {
+                name: "Herald of Thunder", role: "herald",
+                supports: ["Elemental Armament II", "Elemental Focus", "Elemental Penetration", "Fire Attunement", "Concentrated Area"],
+            },
+            sebbuild.poe_types.EquippedSkill {
+                name: "War Banner", role: "banner", supports: ["Subjugation", "Prolonged Duration I", "Efficiency II"],
+            },
+        ]
+        st.items = []
+        assert !has_stale_supports(st)
+        st.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, name: "Original Sin", base_name: "Amethyst Ring", rarity: .Unique,
+        })
+        assert has_stale_supports(st)
+        let (clean, changed) = strip_invalid_supports_for_state(world, st)
+        assert changed && !has_stale_supports(clean)
+        assert clean.skills[0u64].supports.len() == 2u64
+        assert clean.skills[0u64].supports.contains("Fire Attunement")
+        assert clean.skills[0u64].supports.contains("Concentrated Area")
+        assert clean.skills[1u64].supports.len() == 1u64
+        assert clean.skills[1u64].supports.contains("Prolonged Duration I")
+        st.skills.push(sebbuild.poe_types.EquippedSkill { name: "Herald of Ash" })
+        assert sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, st, st.skills[1u64], "Subjugation")
+        st.items = []
+        assert !has_stale_supports(st)
+    }
+}
