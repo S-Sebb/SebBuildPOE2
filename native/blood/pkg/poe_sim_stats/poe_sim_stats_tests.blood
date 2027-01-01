@@ -568,22 +568,21 @@ test "W4-09: life_on_kill tree STAT_LIFE_ON_KILL is % max Life vs gear flat" {
     assert approx(out.stats.get(EX_LIFE_ON_KILL_PCT_OUT), 6.0, 1e-9)
 }
 
-test "W6-07: The Fall of the Axe Onslaught Charm gives +8% MS on WS1 and 0% on WS2" {
+test "W6-07: The Fall of the Axe requires a charged Slow trigger on both weapon sets" {
     let body = mk_item(.Body, .Rare, "Plate Mail", "Full Plate")
     body.local.ms_pen = -4.0
     let boots = mk_item(.Boots, .Rare, "Greaves", "Greaves")
     boots.global_stats = [
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED, val: 47.0 },
     ]
-    let charm = mk_item(.Charm1, .Unique, "The Fall of the Axe", "Onslaught Charm")
+    let charm = mk_item(.Charm1, .Unique, "The Fall of the Axe", "Silver Charm")
     let tree_d: [sebbuild.poe_types.StatDelta; 1] = [
         sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_MOVE_SPEED, val: 3.0 },
     ]
     let state = mk_state("Warrior", 10i32, 80i32, [], [], [body, boots, charm])
     let ws1 = resolve_ws_stats(state, 1u8, tree_d, [], [], [])
     let ws2 = resolve_ws_stats(state, 2u8, tree_d, [], [], [])
-    // WS1: (1 - 0.04) * (1 + 0.47 + 0.03 + 0.08) - 1 = 0.5168 -> 51.68%
-    assert approx(ws1.move_speed_pct, 51.68, 1e-6)
+    assert approx(ws1.move_speed_pct, 44.0, 1e-6)
     // WS2: (1 - 0.04) * (1 + 0.47 + 0.03 + 0.00) - 1 = 0.4400 -> 44.00%
     assert approx(ws2.move_speed_pct, 44.00, 1e-6)
 }
@@ -2011,13 +2010,13 @@ test "W26B-02: unique name mechanics require ItemRarity.Unique" {
     let o_kal = resolve_ws_stats(mk_state("Warrior", 10i32, 80i32, [], [], [fake_tt, fake_kal]), 1u8, [], [], [], [])
     assert approx(o_kal.max_life - o_no_rings.max_life, 40.0 * 1.05, 1e-6)
 
-    // Non-unique "The Fall of the Axe" / "Onslaught Charm" must NOT grant +8% MS; .Unique control does.
-    let fake_charm = mk_item(.Charm1, .Rare, "The Fall of the Axe", "Onslaught Charm")
+    // Neither rarity supplies a Slow event.
+    let fake_charm = mk_item(.Charm1, .Rare, "The Fall of the Axe", "Silver Charm")
     let o_charm = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [], [], [fake_charm]), 1u8, [], [], [], [])
     assert approx(o_charm.move_speed_pct, 0.0, 1e-9)
-    let u_charm = mk_item(.Charm1, .Unique, "The Fall of the Axe", "Onslaught Charm")
+    let u_charm = mk_item(.Charm1, .Unique, "The Fall of the Axe", "Silver Charm")
     let o_u_charm = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [], [], [u_charm]), 1u8, [], [], [], [])
-    assert approx(o_u_charm.move_speed_pct, 8.0, 1e-9)
+    assert approx(o_u_charm.move_speed_pct, 0.0, 1e-9)
 
     // Non-unique "Greentusk" must NOT set UF_EX_GREENTUSK_MH / UF_EX_GREENTUSK_OH (checked via clean zero stats; no panic/side effects).
     let fake_gt = mk_item(.Weapon1, .Rare, "Greentusk", "Jade Mace")

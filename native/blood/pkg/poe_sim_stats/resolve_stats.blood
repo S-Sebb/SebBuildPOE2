@@ -1109,7 +1109,6 @@ pub fn resolve_ws_stats_full(
     let legacy_uflags = 0u64
     let double_ev_not_hit_recently = false
     let extra_uflags = 0u64
-    let onslaught_charm_active = false
     let charm1_eq = false
     let charm2_eq = false
     let charm3_eq = false
@@ -1154,30 +1153,9 @@ pub fn resolve_ws_stats_full(
             .Ring2 => ring2_idx = i.to_i64(),
             .LifeFlask1 => lf_idx = i.to_i64(),
             .ManaFlask1 => mf_idx = i.to_i64(),
-            .Charm1 => {
-                charm1_eq = true
-                let cnm = sebbuild.poe_types.norm_key(it.name)
-                let cbn = sebbuild.poe_types.norm_key(it.base_name)
-                if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
-                    onslaught_charm_active = true
-                }
-            },
-            .Charm2 => {
-                charm2_eq = true
-                let cnm = sebbuild.poe_types.norm_key(it.name)
-                let cbn = sebbuild.poe_types.norm_key(it.base_name)
-                if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
-                    onslaught_charm_active = true
-                }
-            },
-            .Charm3 => {
-                charm3_eq = true
-                let cnm = sebbuild.poe_types.norm_key(it.name)
-                let cbn = sebbuild.poe_types.norm_key(it.base_name)
-                if it.rarity == .Unique && (cnm == "the fall of the axe" || cbn == "onslaught charm") {
-                    onslaught_charm_active = true
-                }
-            },
+            .Charm1 => charm1_eq = true,
+            .Charm2 => charm2_eq = true,
+            .Charm3 => charm3_eq = true,
             _ => {
                 if item_is_quiver(it) {
                     quiver_idx = i.to_i64()
@@ -2620,16 +2598,10 @@ pub fn resolve_ws_stats_full(
         || gs.get(sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PENALTY) > 0.0
     let base_ms_pen_frac: f64 = if ignore_armour_ms { 0.0 } else { gear_ms_pen / 100.0 }
     let surr_ms: f64 = if surr_boss_active { ts.get(sebbuild.poe_types.STAT_MOVE_SPEED_WHILE_SURROUNDED) } else { 0.0 }
-    // W5-19: The Fall of the Axe (Onslaught Charm) adds +8.0% MS on WS1 (clear)
-    // and 0.0% on WS2 (boss).
-    let onslaught_ms_bonus: f64 = if (onslaught_charm_active || gs.get(sebbuild.poe_types.STAT_ONSLAUGHT_CHARM) > 0.0)
-        && eff_ws != 2u8
-    {
-        8.0
-    } else {
-        0.0
-    }
-    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + onslaught_ms_bonus + supp_ms_pct) / 100.0
+    // uniques_1.0.json:28737-28753, Keywords.txt:2834-2843.
+    // The Fall of the Axe grants Onslaught during a charged Slow trigger.
+    // Equipping it alone supplies no movement speed on either weapon set.
+    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + supp_ms_pct) / 100.0
     let ms_mult: f64 = std.f64.max(0.0, (1.0 + base_ms_pen_frac) * (1.0 + inc_ms_frac) * fc_ms_m)
     let eff_ms: f64 = (ms_mult - 1.0) * 100.0
     if (extra_uflags & UF_EX_QUEEN_OF_THE_FOREST) != 0u64 {
