@@ -4457,6 +4457,7 @@ pub struct TimelineRunFlags {
     pub conduit_mana: f64 = 0.0,
     pub conduit_life: f64 = 0.0,
     pub intimidate: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
+    pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
     pub has_curse: bool = false,
     pub despair: Option<sebbuild.poe_sim_timeline.CurseEntry> = .None,
@@ -5119,6 +5120,12 @@ priv fn scan_timeline_run_flags_for_ws(
                 else if supk == "abundant remnants ii" { sup_rem_extra = sup_rem_extra + 0.35 }
             }
         }
+        // Unsupported secondary actions must not bypass the Glory gate.
+        // Primaries are gated separately by primary_zerphi_glory_req.
+        if sup_zerphi_glory_req > 0.0 && sn != "intimidate" && sn != "infernal cry"
+            && sn != "engage" && sn != "rending dash" && sn != "skewer" && sn != "herald of chayula" {
+            continue
+        }
         let eff_lv_with_sup: i32 = eff_lv + sup_diallas_lv_bonus
         let eff_q: f64 = std.f64.max(0.0, sk.quality.to_f64())
             + (if sup_diallas_q_bonus != 0i32 { sup_diallas_q_bonus.to_f64() } else if sup_has_diallas { 5.0 } else { 0.0 })
@@ -5536,6 +5543,7 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.cd_s = 8.0 / std.f64.max(0.1, (1.0 + global_cdr_inc + sup_inc_cdr + cdr) * sup_more_cdr)
             wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
             wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
+            wc.requires_glory = sup_zerphi_glory_req
             wc.intimidate_dur_s = 8.0
             wc.intimidate_sw_max_t = 5i32
             wc.rage_per_power = use_supports.rage_per_power
@@ -5546,6 +5554,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "infernal cry" {
             // Audit A #29: `Infernal_Cry.txt:46-75` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20), +0-10% extra Fire from quality.
             rf.has_infernal_cry = true
+            rf.ic_zerphi_req = sup_zerphi_glory_req
             rf.ic_rage_per_power = use_supports.rage_per_power
             rf.ic_gem_lv = eff_lv
             rf.ic_supports = sk.supports.clone()
@@ -6472,6 +6481,7 @@ priv fn build_utility_state(
     if rf.has_infernal_cry {
         // Audit A #29: Real mana cost, 0.8s use time, CDR-scaled 8.0s CD, Combust weapon attack (`Infernal_Cry.txt:47-75`).
         u.has_infernal_cry = true
+        u.ic_zerphi_req = rf.ic_zerphi_req
         u.ic_raging_cry_rage = if rf.no_rage_effect { 0.0 } else { rf.ic_rage_per_power }
         u.ic_use_s = 0.8
         u.ic_cd_s = rf.ic_cd_s
@@ -12922,8 +12932,6 @@ fn evaluate_hydrated_cached(
     for he in hydrate_errors {
         errors.push(he.clone())
     }
-    let legal: bool = errors.is_empty()
-
     // Keep the short timeline diagnostics intact. Use the measured layout
     // scores for final ranking, fun, exported DPS and the observed floors.
     let clear_score = match measured { .Some(m) => m.clear, .None => clear_tl.dps }
@@ -12975,6 +12983,17 @@ fn evaluate_hydrated_cached(
         clear_tl.manual_repeated = m.manual_repeated
         clear_tl.peak_manual_utilities = m.peak_manual_utilities
     }
+    // supports_1.0.1.json:44754-44783. A nominal Life source does not
+    // prove 1,000 Life was spent on other skills before this activation.
+    // Use actual replay masks where available, including for saved builds.
+    if (act_mask & sebbuild.poe_sim_timeline.ACT_ZERPHI) == 0u64 {
+        for sk in state.skills.view_of() {
+            if sk.enabled && sk.supports.contains("Zerphi's Infamy") {
+                errors.push("Zerphi's Infamy on ${sk.name} never spent 50 Glory from Life spent on other skills")
+            }
+        }
+    }
+    let legal: bool = errors.is_empty()
     // Only clear actions can demonstrate mapping mobility and reach.
     let clear_fun = translate_act_to_fun_mask(clear_mask)
     fun_ex.clear_herald_verified = .Some((clear_fun & sebbuild.poe_sim_defense.FUN_VIS_HERALD) != 0u64)

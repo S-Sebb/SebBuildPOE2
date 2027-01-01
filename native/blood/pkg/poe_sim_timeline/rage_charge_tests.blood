@@ -79,3 +79,42 @@ test "Eviscerate shares one Prototype crit roll and only two strikes grant Medve
     assert plain.max_rage_reached == 12.0
     assert std.f64.abs(plain.direct_dps * dur - 2310.6) < 1e-6
 }
+
+test "Zerphi warcries need external Life, consume their own Glory once and decay after 15 seconds" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.intimidate_dur_s = 8.0
+    wc.requires_glory = 50.0
+    wc.use_s = 0.8
+    wc.mana_cost = 10.0
+    wc.life_cost = 100.0
+    cfg.init_utilities.warcries[0u64] = wc
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    let st = TimelineState.new(cfg)
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Warcry)
+    assert st.util.warcries[0u64].glory_cur == 0.0
+    credit_zerphi_spend(mut st, cfg, 980.0, .Primary)
+    assert !step_utility_casts_session(mut st, cfg, mut s)
+    credit_zerphi_spend(mut st, cfg, 20.0, .Primary)
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert (st.activated_mask & ACT_ZERPHI) != 0u64 && st.util.warcries[0u64].glory_cur == 0.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    assert st.util.warcries[0u64].glory_cur == 0.0
+    st.t = 20.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    st.t = 36.0
+    update_timed_resources(mut st, cfg, s)
+    assert st.util.warcries[0u64].glory_cur == 48.0
+    assert !step_utility_casts_session(mut st, cfg, mut s)
+    st.util.has_infernal_cry = true
+    st.util.ic_zerphi_req = 50.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .InfernalCry)
+    assert st.util.ic_zerphi == 0.0 && st.util.warcries[0u64].glory_cur == 50.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    assert step_utility_casts_session(mut st, cfg, mut s)
+    assert st.util.ic_zerphi == 0.0 && st.util.warcries[0u64].glory_cur == 50.0
+    assert (st.activated_mask & ACT_INFERNAL_CRY) != 0u64
+}

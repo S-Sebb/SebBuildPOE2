@@ -170,6 +170,7 @@ priv fn build_report(
             avg_boss_dps,
         )
         if bonus > 0.0 {
+            if cfg.heralds.dw_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
             st.activated_mask = st.activated_mask | ACT_HOC
         }
         bonus
@@ -867,6 +868,7 @@ pub fn simulate_timeline_with_ctx<C>(
             hit.life_cost = hit.life_cost + paquate_cost(mut st.paquate_uses, t, cfg.max_life)
         }
         if cfg.primary_zerphi_glory_req > 0.0 {
+            st.activated_mask = st.activated_mask | ACT_ZERPHI
             st.zerphi_glory = std.f64.max(0.0, st.zerphi_glory - cfg.primary_zerphi_glory_req)
         }
         if cfg.primary_hit_and_run_move_m > 0.0 {

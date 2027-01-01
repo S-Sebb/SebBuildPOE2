@@ -703,6 +703,8 @@ pub fn add_banner_uptime(mut st: TimelineState, t0: f64, t1: f64) {
 
 @derive(Copy, Eq)
 enum GlorySpender {
+    InfernalCry,
+    Warcry,
     Dash,
     Primary,
     Engage,
@@ -722,6 +724,21 @@ priv fn credit_zerphi_spend(
         return
     }
     let gain: f64 = 0.05 * actual_life_spent
+    // Keywords.txt:4440-4446. Separate pools, other skills only. Neither
+    // the lingering empowerment nor an active Intimidate may self-refill.
+    if spender != .InfernalCry && st.util.ic_zerphi_req > 0.0 && st.util.empowered_left <= 0i32
+        && st.t >= st.util.ic_destabilised_until {
+        st.util.last_ic_zerphi_t = st.t
+        st.util.ic_zerphi = std.f64.min(st.util.ic_zerphi_req, st.util.ic_zerphi + gain)
+    }
+    if spender != .Warcry {
+        for i in 0u64..st.util.warcry_count.to_u64() {
+            let req = st.util.warcries[i].requires_glory
+            if req <= 0.0 || st.t < st.util.warcries[i].active_until_zerphi { continue }
+            st.util.warcries[i].last_zerphi_t = st.t
+            st.util.warcries[i].glory_cur = std.f64.min(req, st.util.warcries[i].glory_cur + gain)
+        }
+    }
     if spender != .Primary && cfg.primary_zerphi_glory_req > 0.0
         && !(spender == .Dash && cfg.primary_combo_slot == COMBO_DASH)
         && !(spender == .Engage && cfg.primary_combo_slot == COMBO_ENGAGE)
@@ -1192,6 +1209,7 @@ pub fn step_utility_casts_session(
         {
             st.engage_uses = st.engage_uses + 1i32
             st.util.engage_moved_m = 0.0
+            if st.util.engage_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
             st.util.engage_zerphi = 0.0
             if st.util.engage_meginord { st.meginord_glory = 0.0 }
             let eff_eng_dmg: f64 = if st.util.engage_own_avg_hit > 0.0 {
@@ -1295,6 +1313,7 @@ pub fn step_utility_casts_session(
     {
         // Rending_Dash.txt:46-55,545,550-554.
         let landed = st.util.rd_hit_chance
+        if st.util.rd_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
         st.util.rd_zerphi = 0.0
         if st.util.rd_meginord { st.meginord_glory = 0.0 }
         credit_meginord(mut st, cfg, t, landed, .Dash)
@@ -1702,6 +1721,7 @@ pub fn step_utility_casts_session(
                 st.skewer_moved_m = 0.0
             }
             if st.util.skewer_zerphi_glory_req > 0.0 {
+                st.activated_mask = st.activated_mask | ACT_ZERPHI
                 st.util.skewer_zerphi_glory = std.f64.max(
                     0.0,
                     st.util.skewer_zerphi_glory - st.util.skewer_zerphi_glory_req,
@@ -1886,10 +1906,15 @@ pub fn step_utility_casts_session(
     // 9. Infernal Cry (Infernal_Cry.txt:50-54: floor(enemy_power / 10.0), NO forced min 1).
     if st.util.has_infernal_cry && !st.util.has_no_warcries
         && t >= st.util.next_warcry_t - 1e-9 && st.util.empowered_left <= 0i32
+        && st.util.ic_zerphi >= st.util.ic_zerphi_req - 1e-9
         && session.try_mana_cost(t, st.util.ic_mana, false)
     {
+        if st.util.ic_zerphi_req > 0.0 {
+            st.util.ic_zerphi = 0.0
+            st.activated_mask = st.activated_mask | ACT_ZERPHI
+        }
         let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
-        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false, .Other, st.util.wc_atziri_loss_pct)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, st.util.ic_use_s, st.util.ic_mana, life, true, false, .InfernalCry, st.util.wc_atziri_loss_pct)
         record_manual_use(mut st, ACT_INFERNAL_CRY)
         st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
         record_recent_ele_skill(mut st, ELE_BIT_FIRE, st.t)
@@ -1930,11 +1955,12 @@ pub fn step_utility_casts_session(
         if !session.try_mana_cost(t, st.util.warcries[wu].mana_cost, false) { continue }
         if st.util.warcries[wu].requires_glory > 0.0 {
             st.util.warcries[wu].glory_cur = st.util.warcries[wu].glory_cur - st.util.warcries[wu].requires_glory
+            st.activated_mask = st.activated_mask | ACT_ZERPHI
         }
         let use_s: f64 = st.util.warcries[wu].use_s
         let mana: f64 = st.util.warcries[wu].mana_cost
         let reset_ch: bool = !st.util.warcries[wu].does_not_break_stealth
-        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false, .Other, st.util.wc_atziri_loss_pct)
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, use_s, mana, st.util.warcries[wu].life_cost, reset_ch, false, .Warcry, st.util.wc_atziri_loss_pct)
         record_manual_use(mut st, 1u64 << (40u64 + wu))
         st.activated_mask = st.activated_mask | ACT_WARCRY
         record_recent_ele_skill(mut st, st.util.warcries[wu].ele_mask, st.t)
@@ -1952,6 +1978,7 @@ pub fn step_utility_casts_session(
         if st.util.warcries[wu].intimidate_dur_s > 0.0 {
             st.activated_mask = st.activated_mask | ACT_INTIMIDATE
             st.util.intimidate_until = st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m
+            st.util.warcries[wu].active_until_zerphi = st.util.intimidate_until
             st.util.intimidate_sw_left = wc_emp
             st.util.intimidate_sw_dmg = st.util.warcries[wu].intimidate_sw_dmg
             st.util.intimidate_sw_max_t = std.num.max(1i32, st.util.warcries[wu].intimidate_sw_max_t)
@@ -2892,7 +2919,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.meginord_glory = sebbuild.combat_sim.decay_glory(st.meginord_glory, st.last_meginord_t, st.glory_decay_t, t)
         st.util.skewer_meg_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_meg_glory, st.last_meginord_t, st.glory_decay_t, t)
         for i in 0u64..std.num.min(st.util.warcries.len(), st.util.warcry_count.to_u64()) {
-            st.util.warcries[i].glory_cur = sebbuild.combat_sim.decay_glory(st.util.warcries[i].glory_cur, 0.0, st.glory_decay_t, t)
+            st.util.warcries[i].glory_cur = sebbuild.combat_sim.decay_glory(st.util.warcries[i].glory_cur, st.util.warcries[i].last_zerphi_t, st.glory_decay_t, t)
         }
         st.util.glory_saa = sebbuild.combat_sim.decay_glory(st.util.glory_saa, std.f64.max(st.last_saa_glory_t, st.previous_target_glory_t[0u64]), st.glory_decay_t, t)
         st.util.glory_wb = sebbuild.combat_sim.decay_glory(st.util.glory_wb, std.f64.max(st.last_war_banner_glory_t, st.previous_target_glory_t[1u64]), st.glory_decay_t, t)
@@ -2904,6 +2931,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(st.last_sb_glory_t, st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
         st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
         st.dw_zerphi = sebbuild.combat_sim.decay_glory(st.dw_zerphi, st.last_dw_zerphi_t, st.glory_decay_t, t)
+        st.util.ic_zerphi = sebbuild.combat_sim.decay_glory(st.util.ic_zerphi, st.util.last_ic_zerphi_t, st.glory_decay_t, t)
         st.util.rd_zerphi = sebbuild.combat_sim.decay_glory(st.util.rd_zerphi, st.util.last_rd_zerphi_t, st.glory_decay_t, t)
         st.util.engage_zerphi = sebbuild.combat_sim.decay_glory(st.util.engage_zerphi, st.util.last_engage_zerphi_t, st.glory_decay_t, t)
         st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)

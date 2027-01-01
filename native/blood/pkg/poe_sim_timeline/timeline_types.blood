@@ -45,6 +45,8 @@ pub const ACT_SEETHING_METAL: u64 = 1u64 << 28u64
 pub const ACT_CURSE: u64 = 1u64 << 29u64
 pub const ACT_GRASP_DARKNESS: u64 = 1u64 << 30u64
 pub const ACT_SEISMIC_CRY: u64 = 1u64 << 31u64
+// Single-copy Lineage support. Only a paid activation sets this bit.
+pub const ACT_ZERPHI: u64 = 1u64 << 39u64
 pub const ACT_INTIMIDATE: u64 = 1u64 << 32u64
 pub const ACT_CHARGED_BOLTS: u64 = 1u64 << 37u64
 pub const ACT_AMBUSH_DASH: u64 = 1u64 << 38u64
@@ -359,6 +361,8 @@ pub struct WarcryEntry {
     pub extra_empowered: i32,
     pub requires_glory: f64,
     pub glory_cur: f64,
+    pub last_zerphi_t: f64 = 0.0,
+    pub active_until_zerphi: f64 = 0.0,
     pub rage_per_power: f64,
     pub intimidate_dur_s: f64,
     pub intimidate_sw_dmg: f64,
@@ -534,6 +538,9 @@ pub struct UtilitySkillState {
     pub glory_eclipse: f64,
 
     // Infernal Cry
+    pub ic_zerphi_req: f64 = 0.0,
+    pub ic_zerphi: f64 = 0.0,
+    pub last_ic_zerphi_t: f64 = 0.0,
     pub has_infernal_cry: bool,
     pub has_no_warcries: bool,
     pub ic_use_s: f64,
