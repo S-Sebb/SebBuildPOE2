@@ -11686,7 +11686,8 @@ pub fn optimize_stage_par(
 
 // Probe complete loadouts before certification. A stronger weapon can lose a
 // defensive implicit, require different travel attributes or increase mana use.
-// Never publish an intermediate state which has not passed all stage gates.
+// Preserve achieved floors. A pre-existing rarity deficit must not prevent a
+// weapon upgrade that can make the subsequent rarity repair affordable.
 priv fn polish_endgame_loadout(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -11768,7 +11769,7 @@ priv fn polish_endgame_loadout(
                 r = hr
                 ev = ev + he
             }
-            if r.legal && stage_gates_met(st, r, stage) && stage_budget_ok(world.economy, st, stage)
+            if discrete_keep_gates(stage, best, best_r, st, r) && stage_budget_ok(world.economy, st, stage)
                 && !respec_exceeded_with_csr(prev_opt, stage, st, bundle.csr)
                 && best_legal_should_take_with_margin(world, spec, stage, st, r, best, best_r, 1e-7)
             {
@@ -11798,8 +11799,10 @@ priv fn polish_endgame_loadout(
             ev = ev + 1u64
             let (ms, mr, _, me) = repair_primary_mana(world, spec, stage, st, r)
             ev = ev + me
-            if mr.legal && stage_gates_met(ms, mr, stage) && stage_budget_ok(world.economy, ms, stage)
-                && best_legal_should_take_with_margin(world, spec, stage, ms, mr, best, best_r, 1e-7)
+            if discrete_keep_gates(stage, best, best_r, ms, mr) && stage_budget_ok(world.economy, ms, stage)
+                && (best_legal_should_take_with_margin(world, spec, stage, ms, mr, best, best_r, 1e-7)
+                    || (lv == best.skills[i].gem_lv && me == 0u64 && ms.skills[i].quality > best.skills[i].quality
+                        && mr.objective >= best_r.objective))
             {
                 best = ms
                 best_r = mr
