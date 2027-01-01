@@ -21,6 +21,7 @@ pub struct PackReplay {
     pub level: i32 = 82i32,
     pub reset: ResetMode = .BreakOnUse,
     pub whirling: bool = false,
+    pub radius_scale: f64 = 1.0,
 }
 
 pub fn PackReplay.size(p: PackReplay) -> i32 {
@@ -107,4 +108,20 @@ priv fn pack_travel(cfg: TimelineConfig, kills: i32) -> f64 {
         .Dense => 4.5, .Chain => 6.0, .Sparse => 11.0, .Wave => 3.5, _ => 0.0,
     }
     gap / (3.8 * speed)
+}
+
+// Eviscerate.txt:49-60,253-257. The benchmark permits one adjacent
+// pack (cb585a6f^ maa_sword/engine.py:17206-17224,17634-17676).
+fn eviscerate_reaches_next(layout: PackLayout, kills: i32, area_scale: f64) -> bool {
+    let gap = match layout {
+        .Dense => 4.5, .Chain => 6.0, .Sparse => 11.0, _ => return false,
+    }
+    let growth = 1.0 + 0.10 * std.num.min(kills, 10i32).to_f64()
+    std.f64.min(12.0, 6.0 * growth * area_scale) >= gap
+}
+
+fn eviscerate_bonus(cfg: TimelineConfig, killed_index: i32) -> i32 {
+    if cfg.replay.layout == .Off { return if cfg.scenario.is_expedition() { 2i32 } else { 1i32 } }
+    let power = pack_power(cfg, killed_index)
+    if power >= 5.0 { 3i32 } else if power == 2.0 { 2i32 } else { 1i32 }
 }

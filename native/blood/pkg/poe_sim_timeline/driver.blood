@@ -1018,6 +1018,7 @@ pub fn simulate_timeline_with_ctx<C>(
         strike_rage.critical = st.rage
         let consumed_fc: i32 = 0i32
         let charge_strikes: i32 = 1i32
+        let replay_strikes = Vec.new<f64>()
         let seq_strikes: i32 = if hit.seq_strikes > 0i32 { hit.seq_strikes } else { 1i32 }
         if cfg.eviscerate_charge_strikes && st.frenzy >= 1i32 {
             // A retained charge is not evidence of an external refill.
@@ -1045,9 +1046,6 @@ pub fn simulate_timeline_with_ctx<C>(
 
             let base_strike_dmg: f64 = h_tot * dw_mult * per_use_nh.to_f64()
             let planned: i32 = if init_strikes > 1i32 { init_strikes } else { 1i32 }
-            let extra_added: i32 = 0i32
-            let bonus_per_kill: i32 = if is_boss { 0i32 } else if is_exp { 2i32 } else { 1i32 }
-            let max_extra: i32 = std.num.max(bonus_per_kill, 12i32)
             let est_dot_dps: f64 = if no_dot { 0.0 } else { prev_bl_dps + active_ign_dps_pre + active_poi_dps_pre }
             let per_strike_dt_est: f64 = std.f64.max(0.05, eff_atk_time_s / 5.8)
             let init_dt_est: f64 = std.f64.min(
@@ -1064,7 +1062,9 @@ pub fn simulate_timeline_with_ctx<C>(
             let hp_rem: f64 = if cfg.replay.size() > 0i32 { st.mob_hp } else { std.f64.max(0.0, st.mob_hp - est_dot_dps * init_dt_est) }
             let esc_sum: f64 = 0.0
             let k: i32 = 0i32
-            let pack_left = if cfg.replay.size() > 0i32 { cfg.replay.size() - st.packs_killed % cfg.replay.size() } else { 0i32 }
+            let pack_left = if cfg.replay.size() > 0i32 { cfg.replay.size() - st.packs_killed % cfg.replay.size() } else { 10i32 }
+            let cast_kills = 0i32
+            let chained = false
             while k < planned {
                 let strike_k_mult = (1.0 + 0.05 * k.to_f64()) * relative_rage_damage(strike_rage)
                 let strike_t = t + k.to_f64() * per_strike_dt_est
@@ -1076,23 +1076,21 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
                 let strike_k_dmg: f64 = base_strike_dmg * strike_k_mult
                 esc_sum = esc_sum + strike_k_mult
-                let strike_killed = false
+                if cfg.replay.size() > 0i32 { replay_strikes.push(strike_k_dmg) }
+                k = k + 1i32
                 if !is_boss && !no_damage && hp_rem > 0.0 && strike_k_dmg > 0.0 {
                     hp_rem = hp_rem - strike_k_dmg
-                    if hp_rem <= 0.0 && bonus_per_kill > 0i32 && extra_added < max_extra {
-                        let add_s: i32 = std.num.min(bonus_per_kill, max_extra - extra_added)
-                        strike_killed = true
-                        planned = planned + add_s
-                        extra_added = extra_added + add_s
-                        hp_rem = next_enemy_hp
+                    if hp_rem <= 0.0 {
+                        planned = planned + eviscerate_bonus(cfg, st.packs_killed + cast_kills)
+                        cast_kills = cast_kills + 1i32
+                        pack_left = pack_left - 1i32
+                        if pack_left == 0i32 {
+                            if chained || !eviscerate_reaches_next(cfg.replay.layout, cast_kills, cfg.replay.radius_scale) { break }
+                            chained = true
+                            pack_left = cfg.replay.size()
+                        }
+                        hp_rem = if cfg.replay.size() > 0i32 { pack_life(cfg, st.packs_killed + cast_kills) } else { next_enemy_hp }
                     }
-                }
-                k = k + 1i32
-                // Eviscerate.txt:49-59. Never extend a chain across a
-                // movement interval or hit a new pack without paying for travel.
-                if pack_left > 0i32 && strike_killed {
-                    pack_left = pack_left - 1i32
-                    if pack_left == 0i32 { break }
                 }
             }
             charge_strikes = if k > 1i32 { k } else { 1i32 }
@@ -2145,16 +2143,29 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 h_tot * frac
             }
-            if consumed_fc > 0i32 && cfg.replay.size() > 0i32 {
-                // Resolve paid strikes individually against live targets. No
-                // carry-over of overkill, dots or charge generation in the chain.
-                for j in 0i32..charge_strikes {
-                    if st.pack_travel_s > 0.0 || st.packs_killed - packs_before_step >= cfg.replay.size() { break }
-                    let dmg = single_hit * (1.0 + 0.05 * j.to_f64())
+            if (consumed_fc > 0i32 || cfg.is_infernal_step) && cfg.replay.size() > 0i32 {
+                // Resolve each paid strike on a live target. Only Eviscerate
+                // may reach a neighbouring pack, and a teleport never counts
+                // as walked distance. Infernal_Step.txt:46-54 grants distinct strikes.
+                let strikes = if consumed_fc > 0i32 { charge_strikes } else { per_use_nh }
+                let crossed = false
+                for j in 0i32..strikes {
+                    if st.pack_travel_s > 0.0 || (cfg.replay.layout == .ToughRare && st.packs_killed > packs_before_step
+                        && st.packs_killed % cfg.replay.size() == 0i32) {
+                        if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(cfg.replay.layout,
+                            st.packs_killed - packs_before_step, cfg.replay.radius_scale) { break }
+                        crossed = true
+                        st.pack_travel_s = 0.0
+                    }
+                    let dmg = if consumed_fc > 0i32 {
+                        let strike_dt = std.f64.max(0.05, eff_atk_time_s / 5.8)
+                        if t + eff_atk_time_s + j.to_f64() * strike_dt > cfg.dur_s + 1e-9 { break }
+                        if no_damage { 0.0 } else { replay_strikes[j.to_u64()] }
+                    } else { st_dmg / strikes.to_f64() }
                     step_herald_effects_session(
                         mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
                         HeraldStepFlags {
-                            can_gain_frenzy: false, can_inflict_decay: non_herald_attack && dmg > 0.0,
+                            can_gain_frenzy: consumed_fc == 0i32 && can_gen_fc, can_inflict_decay: non_herald_attack && dmg > 0.0,
                             can_trigger_hoa: non_herald_attack, no_dot,
                             hit_chance: hit.hit_chance, ledger_t: t_next,
                             phys_hit_dmg: if h_tot > 0.0 { dmg * h_pp / h_tot } else { 0.0 },

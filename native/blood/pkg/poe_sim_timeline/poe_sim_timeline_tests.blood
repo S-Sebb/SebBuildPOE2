@@ -1140,7 +1140,7 @@ test "W8-04 Eviscerate killing-blow charge_strikes bonus in Boss (0), Clear (+1)
     assert rep_clear.steps_run == 2i32
     assert std.f64.abs(rep_clear.direct_dps * dur_clear - 3437.5) < 1e-6
 
-    // ExpeditionClear: 3 FC -> 9 initial strikes; +2 strikes per kill (max_extra = 12).
+    // ExpeditionClear: 3 FC -> 9 initial strikes; +2 strikes per kill.
     // Kill 1 @ k=4 (200..240=1100) -> planned=11; Kill 2 @ k=8 (250..280=1060) -> planned=13;
     // Kill 3 @ k=12 (290..320=1220) -> planned=15; Strikes 13..14 (330+340=670) do not kill.
     // Final = 15 strikes, dmg_mult = 1.0 + 0.025*14 = 1.35; total dmg = 200 * 15 * 1.35 * 1.25 = 5062.5.
@@ -7494,4 +7494,22 @@ test "Sevira waits for hit and cooldown then consumes a quarter of remaining Lif
     // 0.0 misses. 0.5 and 4.5 seconds trigger against the same target.
     assert rep.life_report.total_spent == 875.0
     assert rep.life_report.end_pool == 1125.0
+}
+
+test "Eviscerate extends only into the reachable adjacent pack using actual target rarity" {
+    let cfg = make_eviscerate_cfg(.Clear, 1.6)
+    cfg.replay.layout = .Runic
+    assert eviscerate_bonus(cfg, 0i32) == 3i32
+    assert eviscerate_bonus(cfg, 2i32) == 2i32
+    assert eviscerate_bonus(cfg, 8i32) == 1i32
+    assert !eviscerate_reaches_next(.Sparse, 3i32, 1.0)
+    assert eviscerate_reaches_next(.Sparse, 3i32, 1.5)
+    assert !eviscerate_reaches_next(.Wave, 10i32, 2.0)
+    cfg.replay.layout = .Chain
+    cfg.monster_base_life = 100.0
+    let chain = simulate_timeline(cfg, hit_eviscerate)
+    assert chain.packs_killed > 6i32 && chain.packs_killed <= 12i32
+    cfg.replay.radius_scale = 0.5
+    let isolated = simulate_timeline(cfg, hit_eviscerate)
+    assert isolated.packs_killed == 6i32
 }

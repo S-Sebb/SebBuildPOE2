@@ -7496,6 +7496,7 @@ priv fn run_template_timeline_impl(
     }
     let replay = rflags.replay
     replay.whirling = sk_low == "whirling blades"
+    replay.radius_scale = std.f64.sqrt(eff_aoe)
     // §2.2 excludes Engage from ordinary packs, even with a WS3 primary.
     // The swap flag alone cannot distinguish that case from a same-set action.
     if scenario == .Clear && replay.layout != .ToughRare {
