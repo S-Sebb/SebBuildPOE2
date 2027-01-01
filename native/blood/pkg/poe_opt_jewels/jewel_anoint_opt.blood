@@ -2163,6 +2163,46 @@ priv fn state_uses_fragment_skill(state: sebbuild.poe_types.BuildState) -> bool 
     false
 }
 
+priv fn is_invocation_skill_name(name: str) -> bool {
+    // Priority-1 exhaustive scan of Invocation-tagged skills across:
+    // - data/poe2db_1.0/Spirit_Gems.txt (lines 156-164, 621-635, 965-973, 1069-1075)
+    // - data/poe2db_1.0/Reapers_Invocation.txt:256 (gem tag list includes Invocation)
+    // - data/poe2db_1.0/bases_1.0.json (lines 14385, 14404, 18544, 18548)
+    // Note: Cast on Critical / Cast on Elemental Ailment / etc. do NOT carry the Invocation tag
+    // (Cast_on_Critical.txt:160, Cast_on_Elemental_Ailment.txt:164).
+    let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())
+    low == "barrier invocation"
+        || low == "elemental invocation"
+        || low == "feral invocation"
+        || low == "reaper's invocation"
+}
+
+priv fn state_has_invocation_skill(state: sebbuild.poe_types.BuildState) -> bool {
+    for eq in state.skills {
+        if !eq.enabled { continue }
+        if is_invocation_skill_name(eq.name) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_invocation_only_notable(raw_id: i32) -> bool {
+    // Priority-1 exhaustive scan of all 5,631 nodes in data/reference/tree-1.0.0.json
+    // (cross-checked with data/reference/poe2db_tree_1.0_us.json):
+    // - 29288 (Deadly Invocations): "[Invoke|Invocation] [Spell|Spells] have 50% increased
+    //   [CriticalDamageBonus|Critical Damage Bonus]" (parsed as generic STAT_CRIT_MULTI by
+    //   poe_tree_data/stat_parser.blood:2966).
+    // - 24491 (Invocated Echoes): "[Invoke|Invocated] [Spell|Spells] have 40% chance to consume
+    //   half as much [Energy]".
+    // - 338 (Invocated Limit): "[Invoke|Invocated] skills have 30% increased Maximum [Energy]".
+    // Intentionally excluded:
+    // - 51934 (Invocated Efficiency): grants general Mana Cost Efficiency and buffs all Triggered
+    //   Spells, not only Invocation skills.
+    // - 31433 (Catalysis): Elemental Attack damage + Phys taken as random Ele (not Invocation).
+    raw_id == 29288i32 || raw_id == 24491i32 || raw_id == 338i32
+}
+
 priv fn is_dead_anoint_stat_for_loadout_with_payoff(
     sid: u16,
     has_attack_anc_boost: bool,
@@ -2220,7 +2260,7 @@ priv fn is_dead_anoint_stat(
     is_dead_anoint_stat_for_loadout_with_payoff(sid, has_attack_anc_boost, has_equipped_quiver, wmask, false, false)
 }
 
-priv fn is_dead_anoint_notable_for_loadout_with_payoff(
+priv fn is_dead_anoint_notable_for_loadout_full(
     raw_id: i32,
     csr: sebbuild.poe_types.TreeGraphCSR,
     raw_to_idx: std.Map<i32, i32>,
@@ -2230,6 +2270,7 @@ priv fn is_dead_anoint_notable_for_loadout_with_payoff(
     has_fragment_skill: bool,
     has_frenzy_gen: bool,
     has_frenzy_payoff: bool,
+    has_invocation_skill: bool,
 ) -> bool {
     // Datamined pure conditional notables:
     // 5410 (Channelled Heritage): Ancestrally Boosted Attack AoE only.
@@ -2245,6 +2286,11 @@ priv fn is_dead_anoint_notable_for_loadout_with_payoff(
         return !has_equipped_quiver
     }
     if !has_fragment_skill && raw_id == 32094i32 {
+        return true
+    }
+    // Gate Invocation-only notables (29288 Deadly Invocations, 24491 Invocated Echoes,
+    // 338 Invocated Limit) when no Invocation-tagged skill is enabled.
+    if !has_invocation_skill && is_invocation_only_notable(raw_id) {
         return true
     }
     // Gate arrow-only (e.g. Sniper 11526, Pierce the Heart 7651) and weapon-class-specific
@@ -2290,6 +2336,24 @@ priv fn is_dead_anoint_notable_for_loadout_with_payoff(
         }
         .None => true,
     }
+}
+
+priv fn is_dead_anoint_notable_for_loadout_with_payoff(
+    raw_id: i32,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    raw_to_idx: std.Map<i32, i32>,
+    has_attack_anc_boost: bool,
+    has_equipped_quiver: bool,
+    equipped_wpn_mask: u32,
+    has_fragment_skill: bool,
+    has_frenzy_gen: bool,
+    has_frenzy_payoff: bool,
+) -> bool {
+    is_dead_anoint_notable_for_loadout_full(
+        raw_id, csr, raw_to_idx,
+        has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
+        has_fragment_skill, has_frenzy_gen, has_frenzy_payoff, false,
+    )
 }
 
 priv fn is_dead_anoint_notable_for_loadout(
@@ -2339,6 +2403,7 @@ pub fn collect_anoint_candidates(
     let has_equipped_quiver = state_has_equipped_quiver(state)
     let equipped_wpn_mask = state_equipped_weapon_mask(state)
     let has_fragment_skill = state_uses_fragment_skill(state)
+    let has_invocation_skill = state_has_invocation_skill(state)
     let has_frenzy_gen = state_has_frenzy_charge_generator(state, alloc)
     let has_frenzy_payoff = has_frenzy_gen && state_has_frenzy_payoff(state, alloc)
     let has_cradle = false
@@ -2359,10 +2424,11 @@ pub fn collect_anoint_candidates(
         if alloc.contains(nid)
             || ctx.dead_nodes.contains(nid)
             || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING
-            || is_dead_anoint_notable_for_loadout_with_payoff(
+            || is_dead_anoint_notable_for_loadout_full(
                 nid, ctx.csr, ctx.raw_to_idx,
                 has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
                 has_fragment_skill, has_frenzy_gen, has_frenzy_payoff,
+                has_invocation_skill,
             )
         {
             continue
@@ -2397,10 +2463,11 @@ pub fn collect_anoint_candidates(
     if existing_nid > 0i32
         && !seen.contains(existing_nid)
         && !ctx.dead_nodes.contains(existing_nid)
-        && !is_dead_anoint_notable_for_loadout_with_payoff(
+        && !is_dead_anoint_notable_for_loadout_full(
             existing_nid, ctx.csr, ctx.raw_to_idx,
             has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,
             has_fragment_skill, has_frenzy_gen, has_frenzy_payoff,
+            has_invocation_skill,
         )
     {
         let nm = if existing_nm != "" { existing_nm } else { "${existing_nid}" }

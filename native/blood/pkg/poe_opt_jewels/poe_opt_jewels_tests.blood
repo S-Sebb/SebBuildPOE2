@@ -2769,3 +2769,117 @@ test "R26 Code 3 #2: Resonance recognizes socketed Emergent Protection and charg
     assert !state_has_endurance_charge_generator(st_end_line_res, alloc_end_line)
     assert !state_has_power_charge_generator(st_end_line_res, alloc_end_line)
 } }
+
+test "R27 W31A-07: exclude Invocation-only anoints (29288 Deadly Invocations) without Invocation skill" { provide { std.sys.SystemFs } {
+    let raw = sebbuild.poe_tree_data.load_raw_tree("../../data/reference/tree-1.0.0.json")?
+    let bundle = sebbuild.poe_tree_data.build_tree_bundle_default(raw, "Monk", sebbuild.poe_tree_data.ArchetypeMask.all())
+    let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
+    let root_raw = sebbuild.poe_tree_data.class_start_node_id("Monk")
+    let stage = make_stage(.Mid, .None)
+    let cfg = sebbuild.poe_types.OptimizerConfig.full(1i32)
+    let ctx = make_test_ctx(stage, cfg, g, bundle.csr, bundle.raw_id_to_idx, root_raw, .None, 90i32)
+
+    // 1. Chayula Dagger attack build with NO Invocation skill must reject Deadly Invocations
+    // (29288), Invocated Echoes (24491), and Invocated Limit (338) even with empty dead_nodes
+    // and even when 29288 is already anointed as the baseline amulet anoint.
+    let st_dagger = make_weapon_state(make_amulet(29288i32, "Deadly Invocations", []), "Skinning Knife")
+    st_dagger.class_name = "Monk"
+    st_dagger.ascendancy = "Acolyte of Chayula"
+    st_dagger.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Ice Strike",
+        enabled: true,
+    })
+    assert !state_has_invocation_skill(st_dagger)
+    for c in collect_anoint_candidates(st_dagger, ctx) {
+        assert c.raw_id != 29288i32
+        assert c.raw_id != 24491i32
+        assert c.raw_id != 338i32
+    }
+
+    // 2. Non-Invocation trigger meta skills (Cast on Critical) and disabled Invocation skills
+    // must NOT unlock Deadly Invocations (29288).
+    let st_coc = clone_build_state(st_dagger)
+    st_coc.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Cast on Critical",
+        enabled: true,
+    })
+    st_coc.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Elemental Invocation",
+        enabled: false,
+    })
+    assert !state_has_invocation_skill(st_coc)
+    for c in collect_anoint_candidates(st_coc, ctx) {
+        assert c.raw_id != 29288i32
+        assert c.raw_id != 24491i32
+        assert c.raw_id != 338i32
+    }
+
+    // 3. Each of the 4 Invocation-tagged skills (Elemental Invocation, Barrier Invocation,
+    // Reaper's Invocation, Feral Invocation) enables state_has_invocation_skill and makes
+    // Deadly Invocations (29288) eligible.
+    let inv_skills: [str; 4] = [
+        "Elemental Invocation",
+        "Barrier Invocation",
+        "Reaper's Invocation",
+        "Feral Invocation",
+    ]
+    for sk in inv_skills {
+        let st_inv = make_weapon_state(make_amulet(0i32, "", []), "Skinning Knife")
+        st_inv.class_name = "Monk"
+        st_inv.ascendancy = "Acolyte of Chayula"
+        st_inv.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: sk.clone(),
+            enabled: true,
+        })
+        assert state_has_invocation_skill(st_inv)
+        let saw_29288 = false
+        for c in collect_anoint_candidates(st_inv, ctx) {
+            if c.raw_id == 29288i32 { saw_29288 = true }
+        }
+        assert saw_29288
+    }
+
+    // 4. Direct helper contract: is_invocation_only_notable covers 29288, 24491, 338 and
+    // excludes non-Invocation-only notables like 51934 (Invocated Efficiency) and 31433 (Catalysis).
+    assert is_invocation_only_notable(29288i32)
+    assert is_invocation_only_notable(24491i32)
+    assert is_invocation_only_notable(338i32)
+    assert !is_invocation_only_notable(51934i32)
+    assert !is_invocation_only_notable(31433i32)
+    assert is_dead_anoint_notable_for_loadout_full(
+        29288i32, bundle.csr, bundle.raw_id_to_idx,
+        false, false, WPN_DAGGER, false, false, false, false,
+    )
+    assert !is_dead_anoint_notable_for_loadout_full(
+        29288i32, bundle.csr, bundle.raw_id_to_idx,
+        false, false, WPN_DAGGER, false, false, false, true,
+    )
+    assert is_dead_anoint_notable_for_loadout_full(
+        24491i32, bundle.csr, bundle.raw_id_to_idx,
+        false, false, WPN_DAGGER, false, false, false, false,
+    )
+    assert is_dead_anoint_notable_for_loadout_full(
+        338i32, bundle.csr, bundle.raw_id_to_idx,
+        false, false, WPN_DAGGER, false, false, false, false,
+    )
+
+    // 5. Verify Exposure (55817 Alchemical Oil) and Coursing Energy (50687) currently emit 0 parsed
+    // CSR stats and are already excluded by the empty-stat check.
+    // Note: 7275 (Electrocuting Exposure) currently falls through stat_parser.blood:3058 into
+    // generic STAT_INC_PHYS (372u16) at stat_parser.blood:3298 (outside poe_opt_jewels scope).
+    let zero_stat_nids: [i32; 2] = [55817i32, 50687i32]
+    for znid in zero_stat_nids {
+        match bundle.raw_id_to_idx.lookup(znid) {
+            .Some(idx) => {
+                let sb = bundle.csr.stat_off[idx.to_u64()].to_u64()
+                let se = bundle.csr.stat_off[idx.to_u64() + 1u64].to_u64()
+                assert se <= sb
+            }
+            .None => {}
+        }
+        assert is_dead_anoint_notable_for_loadout_full(
+            znid, bundle.csr, bundle.raw_id_to_idx,
+            false, false, WPN_DAGGER, false, false, false, true,
+        )
+    }
+} }
