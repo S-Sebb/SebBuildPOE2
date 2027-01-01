@@ -388,3 +388,101 @@ test "w30a stat_keys 880..885 roundtrip" {
     assert s.get(STAT_LIFE_FLASK_CHARGES_USED_RED) == 12.0
     assert s.get(STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) == 2500.0
 }
+
+test "w31a stat_keys 886..896 roundtrip" {
+    assert CANONICAL_STAT_COUNT == 659u64
+    assert STAT_BLOCK_CAP == 960u64
+
+    assert STAT_META_SKILL_RES_EFF == 886u16
+    assert STAT_RES_EFF_PER_IDOL == 887u16
+    assert STAT_NO_ES_REGEN_FLAG == 888u16
+    assert STAT_EMBRACE_THE_NIGHT_FLAG == 889u16
+    assert STAT_EV_IF_ES_RECHARGE_RECENTLY == 890u16
+    assert STAT_EV_WHILE_HAS_ES == 891u16
+    assert STAT_ATK_SPEED_IF_HIT_RECENTLY == 892u16
+    assert STAT_EV_USED_LIFE_FLASK_8S == 893u16
+    assert STAT_MANA_COST_EFF_LOW_MANA == 894u16
+    assert STAT_MANA_REGEN_PCT_NOT_LOW_MANA == 895u16
+    assert STAT_INVOCATION_CRIT_MULTI == 896u16
+
+    assert (STAT_META_SKILL_RES_EFF.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_RES_EFF_PER_IDOL.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_NO_ES_REGEN_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EMBRACE_THE_NIGHT_FLAG.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EV_IF_ES_RECHARGE_RECENTLY.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EV_WHILE_HAS_ES.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_ATK_SPEED_IF_HIT_RECENTLY.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_EV_USED_LIFE_FLASK_8S.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_COST_EFF_LOW_MANA.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_MANA_REGEN_PCT_NOT_LOW_MANA.to_u64()) < STAT_BLOCK_CAP
+    assert (STAT_INVOCATION_CRIT_MULTI.to_u64()) < STAT_BLOCK_CAP
+
+    assert stat_name_from_id(STAT_META_SKILL_RES_EFF) == "meta_skill_res_eff"
+    assert stat_id_from_name("meta_skill_res_eff") == .Some(886u16)
+    assert resolve_gear_stat_id("meta_skill_res_eff") == .Some(886u16)
+
+    assert stat_name_from_id(STAT_RES_EFF_PER_IDOL) == "res_eff_per_idol"
+    assert stat_id_from_name("res_eff_per_idol") == .Some(887u16)
+    assert resolve_gear_stat_id("res_eff_per_idol") == .Some(887u16)
+
+    assert stat_name_from_id(STAT_NO_ES_REGEN_FLAG) == "no_es_regen_flag"
+    assert stat_id_from_name("no_es_regen_flag") == .Some(888u16)
+    assert resolve_gear_stat_id("no_es_regen_flag") == .Some(888u16)
+
+    assert stat_name_from_id(STAT_EMBRACE_THE_NIGHT_FLAG) == "embrace_the_night_flag"
+    assert stat_id_from_name("embrace_the_night_flag") == .Some(889u16)
+    assert resolve_gear_stat_id("embrace_the_night_flag") == .Some(889u16)
+
+    assert stat_name_from_id(STAT_EV_IF_ES_RECHARGE_RECENTLY) == "ev_if_es_recharge_recently"
+    assert stat_id_from_name("ev_if_es_recharge_recently") == .Some(890u16)
+    assert resolve_gear_stat_id("ev_if_es_recharge_recently") == .Some(890u16)
+
+    assert stat_name_from_id(STAT_EV_WHILE_HAS_ES) == "ev_while_has_es"
+    assert stat_id_from_name("ev_while_has_es") == .Some(891u16)
+    assert resolve_gear_stat_id("ev_while_has_es") == .Some(891u16)
+
+    assert stat_name_from_id(STAT_ATK_SPEED_IF_HIT_RECENTLY) == "atk_speed_if_hit_recently"
+    assert stat_id_from_name("atk_speed_if_hit_recently") == .Some(892u16)
+    assert resolve_gear_stat_id("atk_speed_if_hit_recently") == .Some(892u16)
+
+    assert stat_name_from_id(STAT_EV_USED_LIFE_FLASK_8S) == "ev_used_life_flask_8s"
+    assert stat_id_from_name("ev_used_life_flask_8s") == .Some(893u16)
+    assert resolve_gear_stat_id("ev_used_life_flask_8s") == .Some(893u16)
+
+    assert stat_name_from_id(STAT_MANA_COST_EFF_LOW_MANA) == "mana_cost_eff_low_mana"
+    assert stat_id_from_name("mana_cost_eff_low_mana") == .Some(894u16)
+    assert resolve_gear_stat_id("mana_cost_eff_low_mana") == .Some(894u16)
+
+    assert stat_name_from_id(STAT_MANA_REGEN_PCT_NOT_LOW_MANA) == "mana_regen_pct_not_low_mana"
+    assert stat_id_from_name("mana_regen_pct_not_low_mana") == .Some(895u16)
+    assert resolve_gear_stat_id("mana_regen_pct_not_low_mana") == .Some(895u16)
+
+    assert stat_name_from_id(STAT_INVOCATION_CRIT_MULTI) == "invocation_crit_multi"
+    assert stat_id_from_name("invocation_crit_multi") == .Some(896u16)
+    assert resolve_gear_stat_id("invocation_crit_multi") == .Some(896u16)
+
+    let s = StatBlock.new()
+    s.add(STAT_META_SKILL_RES_EFF, 10.0)
+    s.add(STAT_RES_EFF_PER_IDOL, 4.0)
+    s.add(STAT_NO_ES_REGEN_FLAG, 1.0)
+    s.add(STAT_EMBRACE_THE_NIGHT_FLAG, 1.0)
+    s.add(STAT_EV_IF_ES_RECHARGE_RECENTLY, 30.0)
+    s.add(STAT_EV_WHILE_HAS_ES, 25.0)
+    s.add(STAT_ATK_SPEED_IF_HIT_RECENTLY, 12.0)
+    s.add(STAT_EV_USED_LIFE_FLASK_8S, 40.0)
+    s.add(STAT_MANA_COST_EFF_LOW_MANA, 15.0)
+    s.add(STAT_MANA_REGEN_PCT_NOT_LOW_MANA, 20.0)
+    s.set(STAT_INVOCATION_CRIT_MULTI, 18.0)
+    s.add(STAT_INVOCATION_CRIT_MULTI, 7.0)
+    assert s.get(STAT_META_SKILL_RES_EFF) == 10.0
+    assert s.get(STAT_RES_EFF_PER_IDOL) == 4.0
+    assert s.get(STAT_NO_ES_REGEN_FLAG) == 1.0
+    assert s.get(STAT_EMBRACE_THE_NIGHT_FLAG) == 1.0
+    assert s.get(STAT_EV_IF_ES_RECHARGE_RECENTLY) == 30.0
+    assert s.get(STAT_EV_WHILE_HAS_ES) == 25.0
+    assert s.get(STAT_ATK_SPEED_IF_HIT_RECENTLY) == 12.0
+    assert s.get(STAT_EV_USED_LIFE_FLASK_8S) == 40.0
+    assert s.get(STAT_MANA_COST_EFF_LOW_MANA) == 15.0
+    assert s.get(STAT_MANA_REGEN_PCT_NOT_LOW_MANA) == 20.0
+    assert s.get(896u16) == 25.0
+}

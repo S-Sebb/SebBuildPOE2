@@ -2,7 +2,7 @@
 namespace sebbuild.poe_types
 
 pub const CANONICAL_STAT_COUNT: u64 = 659u64
-pub const STAT_BLOCK_CAP: u64 = 896u64
+pub const STAT_BLOCK_CAP: u64 = 960u64
 
 pub const STAT_UNIQUE_PRICE_DIV: u16 = 0u16
 pub const STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE: u16 = 1u16
@@ -884,6 +884,17 @@ pub const STAT_LIGHTNING_SKILL_SPEED_INC: u16 = 882u16
 pub const STAT_MANA_FLASK_CHARGES_USED_RED: u16 = 883u16
 pub const STAT_LIFE_FLASK_CHARGES_USED_RED: u16 = 884u16
 pub const STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS: u16 = 885u16
+pub const STAT_META_SKILL_RES_EFF: u16 = 886u16
+pub const STAT_RES_EFF_PER_IDOL: u16 = 887u16
+pub const STAT_NO_ES_REGEN_FLAG: u16 = 888u16
+pub const STAT_EMBRACE_THE_NIGHT_FLAG: u16 = 889u16
+pub const STAT_EV_IF_ES_RECHARGE_RECENTLY: u16 = 890u16
+pub const STAT_EV_WHILE_HAS_ES: u16 = 891u16
+pub const STAT_ATK_SPEED_IF_HIT_RECENTLY: u16 = 892u16
+pub const STAT_EV_USED_LIFE_FLASK_8S: u16 = 893u16
+pub const STAT_MANA_COST_EFF_LOW_MANA: u16 = 894u16
+pub const STAT_MANA_REGEN_PCT_NOT_LOW_MANA: u16 = 895u16
+pub const STAT_INVOCATION_CRIT_MULTI: u16 = 896u16
 pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 
 pub fn stat_name_from_id(id: u16) -> str {
@@ -1767,6 +1778,17 @@ pub fn stat_name_from_id(id: u16) -> str {
         883u16 => "mana_flask_charges_used_red",
         884u16 => "life_flask_charges_used_red",
         885u16 => "item_armour_from_armour_items",
+        886u16 => "meta_skill_res_eff",
+        887u16 => "res_eff_per_idol",
+        888u16 => "no_es_regen_flag",
+        889u16 => "embrace_the_night_flag",
+        890u16 => "ev_if_es_recharge_recently",
+        891u16 => "ev_while_has_es",
+        892u16 => "atk_speed_if_hit_recently",
+        893u16 => "ev_used_life_flask_8s",
+        894u16 => "mana_cost_eff_low_mana",
+        895u16 => "mana_regen_pct_not_low_mana",
+        896u16 => "invocation_crit_multi",
         _ => "",
     }
 }
@@ -2464,6 +2486,17 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "mana_flask_charges_used_red" => .Some(883u16),
         "life_flask_charges_used_red" => .Some(884u16),
         "item_armour_from_armour_items" => .Some(885u16),
+        "meta_skill_res_eff" => .Some(886u16),
+        "res_eff_per_idol" => .Some(887u16),
+        "no_es_regen_flag" => .Some(888u16),
+        "embrace_the_night_flag" => .Some(889u16),
+        "ev_if_es_recharge_recently" => .Some(890u16),
+        "ev_while_has_es" => .Some(891u16),
+        "atk_speed_if_hit_recently" => .Some(892u16),
+        "ev_used_life_flask_8s" => .Some(893u16),
+        "mana_cost_eff_low_mana" => .Some(894u16),
+        "mana_regen_pct_not_low_mana" => .Some(895u16),
+        "invocation_crit_multi" => .Some(896u16),
         _ => .None,
     }
 }
@@ -3483,6 +3516,17 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "mana_flask_charges_used_red" => .Some(883u16),
         "life_flask_charges_used_red" => .Some(884u16),
         "item_armour_from_armour_items" => .Some(885u16),
+        "meta_skill_res_eff" => .Some(886u16),
+        "res_eff_per_idol" => .Some(887u16),
+        "no_es_regen_flag" => .Some(888u16),
+        "embrace_the_night_flag" => .Some(889u16),
+        "ev_if_es_recharge_recently" => .Some(890u16),
+        "ev_while_has_es" => .Some(891u16),
+        "atk_speed_if_hit_recently" => .Some(892u16),
+        "ev_used_life_flask_8s" => .Some(893u16),
+        "mana_cost_eff_low_mana" => .Some(894u16),
+        "mana_regen_pct_not_low_mana" => .Some(895u16),
+        "invocation_crit_multi" => .Some(896u16),
         "phys_taken_as_fire_pct" => .Some(538u16),
         "pin_buildup" => .Some(544u16),
         "poison_chance" => .Some(546u16),
