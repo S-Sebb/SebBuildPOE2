@@ -462,6 +462,10 @@ pub struct SkillHitTemplate {
     pub quality: i32,
     pub ad_scale: f64,
     pub row_mana: f64,
+    // "Skills gain N% of Mana Cost as extra Life Cost", and Life each use costs on top.
+    pub mana_cost_as_life_frac: f64 = 0.0,
+    pub extra_life_cost: f64 = 0.0,
+    pub life_lost_on_use: f64 = 0.0,
     pub row_flat_min: f64,
     pub row_flat_max: f64,
     pub row_crit_pct: f64,
@@ -2138,43 +2142,15 @@ pub fn build_skill_hit_template_with_opts(
     let partial_m2l_pct: f64 = (if skill.is_spell { sb.get(sebbuild.poe_types.STAT_SPELL_MANA_COST_TO_LIFE_PCT) } else { 0.0 }) + sb.get(sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT) + sb.get(sebbuild.poe_types.STAT_MANA_COST_CONVERTED_TO_LIFE)
     let hybrid_life_cost_frac: f64 = if converts_to_life { 0.0 } else { std.f64.clamp(partial_m2l_pct / 100.0, 0.0, 1.0) }
     let eb_mult: f64 = if has_eb { 2.0 } else { 1.0 }
-    let no_es_m: f64 = if ws_stats.max_es <= 0.0 { 1.0 + opts.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
     let is_cps: bool = opts.is_cost_per_second || skill.is_cost_per_second
     let pool_cost: f64 = if skill.is_attack { std.f64.max(0.0, ws_stats.max_mana) * sb.get(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA) / 100.0 } else { 0.0 }
-    let common_cost: f64 = (row.mana_cost + pool_cost) * cost_mult * (if is_cps { eff_spd } else { 1.0 })
-    let gross_mana: f64 = if converts_to_life {
-        0.0
-    } else if hybrid_life_cost_frac > 0.0 {
-        common_cost * (1.0 - hybrid_life_cost_frac) * mana_cost_inc_mult / mana_cost_eff_denom * eb_mult * no_es_m
-    } else {
-        common_cost * mana_cost_inc_mult / mana_cost_eff_denom * eb_mult * no_es_m
-    }
-    let sanguimancy_life_cost: f64 = if has_sanguimancy {
-        common_cost * life_cost_inc_mult / life_cost_eff_denom
-    } else {
-        0.0
-    }
-    // "Skills gain N% of Mana Cost as extra Life Cost", and Spells that cost a
-    // share of maximum Life on top.
-    let extra_life_cost: f64 = (common_cost * sb.get(sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT) / 100.0
-        + (if skill.is_spell && !skill.is_channelled { std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 }))
+    let life_pool: f64 = std.f64.max(0.0, ws_stats.max_life)
+    // A Spell's share of maximum Life is a cost. Life lost on use is not: no cost modifier
+    // touches it, and nothing that scales with Life cost sees it.
+    let extra_life_cost: f64 = (if skill.is_spell && !skill.is_channelled { life_pool * sb.get(sebbuild.poe_types.STAT_SPELL_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 })
         * life_cost_inc_mult / life_cost_eff_denom
-        // Lost, not paid, so cost modifiers do not apply.
-        + sb.get(sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE)
-        + (if skill.is_attack { std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 })
-    let base_life_cost: f64 = (if converts_to_life {
-        common_cost * life_cost_inc_mult / life_cost_eff_denom
-    } else if hybrid_life_cost_frac > 0.0 {
-        common_cost * hybrid_life_cost_frac * life_cost_inc_mult / life_cost_eff_denom
-    } else {
-        0.0
-    }) + sanguimancy_life_cost + extra_life_cost
-    let base_es_cost: f64 = if opts.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 {
-        gross_mana * opts.extra_es_cost_pct_of_mana
-    } else {
-        0.0
-    }
-    let base_mana_cost: f64 = gross_mana * opts.mana_cost_recovery_mult
+    let life_lost_on_use: f64 = sb.get(sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE)
+        + (if skill.is_attack { life_pool * sb.get(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE) / 100.0 } else { 0.0 })
 
     let raw_more_cdr: f64 = if opts.extra_more_cdr_mult > 0.0 { opts.extra_more_cdr_mult } else { 1.0 }
     let base_cdr_inc_pct: f64 = sb.get(sebbuild.poe_types.STAT_CDR_INC)
@@ -2407,7 +2383,7 @@ pub fn build_skill_hit_template_with_opts(
     let eff_has_open_wound: bool = opts.has_open_wound || eff_open_wound_pct > 0.0
     let inc_shock_mag_pct: f64 = sb.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) + sup_inc_shock_mag_pct
 
-    SkillHitTemplate {
+    let tpl = SkillHitTemplate {
         skill_id: skill.id,
         is_attack: skill.is_attack,
         is_spell: skill.is_spell,
@@ -2432,7 +2408,10 @@ pub fn build_skill_hit_template_with_opts(
         effective_gem_lv: eff_lv,
         quality: eq.quality,
         ad_scale,
-        row_mana: row.mana_cost,
+        row_mana: row.mana_cost + pool_cost,
+        mana_cost_as_life_frac: sb.get(sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT) / 100.0,
+        extra_life_cost,
+        life_lost_on_use,
         row_flat_min: row.flat_min,
         row_flat_max: row.flat_max,
         row_crit_pct: row.crit_chance_pct,
@@ -2516,9 +2495,9 @@ pub fn build_skill_hit_template_with_opts(
         extra_es_cost_pct_of_mana: opts.extra_es_cost_pct_of_mana,
         max_life: ws_stats.max_life,
         max_es: ws_stats.max_es,
-        base_mana_cost,
-        base_life_cost,
-        base_es_cost,
+        base_mana_cost: 0.0,
+        base_life_cost: 0.0,
+        base_es_cost: 0.0,
         cooldown_s: eff_cd_s,
         enemy_armour: enemy.armour,
         enemy_evasion: enemy.evasion,
@@ -2645,6 +2624,12 @@ pub fn build_skill_hit_template_with_opts(
         sevira_blood_nova_crit_dmg_bonus: sevira_cdb,
         core_inp,
     }
+    let (gross, life) = skill_costs(tpl, eff_spd)
+    tpl.base_mana_cost = gross * tpl.mana_cost_recovery_mult
+    tpl.base_life_cost = life + tpl.life_lost_on_use
+    tpl.base_es_cost = es_part_of_cost(tpl, gross)
+    tpl
+
 }
 
 // Standard entry point requested by the package contract.

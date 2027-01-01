@@ -312,24 +312,7 @@ priv fn evaluate_hit_with_medved_stacks(
     }
 
     // Resource costs (mana / life / ES).
-    let common_cost: f64 = tpl.row_mana * tpl.base_cost_mult * tpl.base_more_cost * (if tpl.is_cost_per_second { eff_spd } else { 1.0 })
-    let no_es_m: f64 = if tpl.max_es <= 0.0 { 1.0 + tpl.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
-    let gross_mana: f64 = 0.0
-    let life_cost: f64 = 0.0
-    if tpl.converts_to_life {
-        life_cost = common_cost * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
-        gross_mana = 0.0
-    } else if tpl.hybrid_life_cost_frac > 0.0 {
-        let hf: f64 = tpl.hybrid_life_cost_frac
-        gross_mana = common_cost * (1.0 - hf) * tpl.mana_cost_inc_mult / tpl.mana_cost_eff_denom * tpl.eb_mult * no_es_m
-        life_cost = common_cost * hf * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
-    } else {
-        gross_mana = common_cost * tpl.mana_cost_inc_mult / tpl.mana_cost_eff_denom * tpl.eb_mult * no_es_m
-        life_cost = 0.0
-    }
-    if tpl.has_sanguimancy {
-        life_cost = life_cost + common_cost * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
-    }
+    let (gross_mana, life_cost) = skill_costs(tpl, eff_spd)
     if med_stacks > 0.0 {
         life_cost = life_cost + tpl.max_life * 0.01 * med_stacks
     }
@@ -344,11 +327,7 @@ priv fn evaluate_hit_with_medved_stacks(
         sevira_cd_scale = 1.0 / std.f64.max(1.0, 4.0 * aps_sd)
         life_cost = life_cost + 0.25 * tpl.max_life * sevira_cd_scale
     }
-    let es_cost: f64 = if tpl.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 {
-        gross_mana * tpl.extra_es_cost_pct_of_mana
-    } else {
-        0.0
-    }
+    let es_cost: f64 = es_part_of_cost(tpl, gross_mana)
     let mana_cost: f64 = gross_mana * tpl.mana_cost_recovery_mult
 
     if tpl.deals_no_damage || (tpl.can_only_damage_low_life && !dyn_state.enemy_low_life) {
@@ -361,7 +340,7 @@ priv fn evaluate_hit_with_medved_stacks(
             hit_chance: 1.0,
             attack_time_s: atk_time,
             mana_cost,
-            life_cost,
+            life_cost: life_cost + tpl.life_lost_on_use,
             es_cost,
             cooldown_s: tpl.cooldown_s,
             is_cost_per_second: tpl.is_cost_per_second,
@@ -890,7 +869,7 @@ priv fn evaluate_hit_with_medved_stacks(
         hit_chance: hit_ch,
         attack_time_s: atk_time_out,
         mana_cost,
-        life_cost,
+        life_cost: life_cost + tpl.life_lost_on_use,
         es_cost,
         cooldown_s: tpl.cooldown_s,
         is_cost_per_second: tpl.is_cost_per_second,
@@ -1455,4 +1434,19 @@ pub fn shock_and_awe_flat_light(lv: i32) -> (f64, f64) {
     ]
     let i = std.num.clamp(lv - 13i32, 0i32, 27i32).to_u64()
     (lo[i], hi[i])
+}
+
+// Mana before recovery, and Life, of one use. The template's preview and every
+// live hit share this, so a cost cannot exist in only one of them.
+fn skill_costs(tpl: SkillHitTemplate, eff_spd: f64) -> (f64, f64) {
+    let common: f64 = tpl.row_mana * tpl.base_cost_mult * tpl.base_more_cost * (if tpl.is_cost_per_second { eff_spd } else { 1.0 })
+    let no_es_m: f64 = if tpl.max_es <= 0.0 { 1.0 + tpl.more_mana_cost_no_es_pct / 100.0 } else { 1.0 }
+    let life_share: f64 = if tpl.converts_to_life { 1.0 } else { std.f64.max(0.0, tpl.hybrid_life_cost_frac) }
+    let gross: f64 = if tpl.converts_to_life { 0.0 } else { common * (1.0 - life_share) * tpl.mana_cost_inc_mult / tpl.mana_cost_eff_denom * tpl.eb_mult * no_es_m }
+    let life: f64 = common * (life_share + (if tpl.has_sanguimancy { 1.0 } else { 0.0 }) + tpl.mana_cost_as_life_frac) * tpl.life_cost_inc_mult / tpl.life_cost_eff_denom
+    (gross, life + tpl.extra_life_cost)
+}
+
+fn es_part_of_cost(tpl: SkillHitTemplate, gross_mana: f64) -> f64 {
+    if tpl.extra_es_cost_pct_of_mana > 0.0 && gross_mana > 0.0 { gross_mana * tpl.extra_es_cost_pct_of_mana } else { 0.0 }
 }

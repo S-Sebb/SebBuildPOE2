@@ -3995,6 +3995,14 @@ test "costs and conversions printed on items reach the hit template" {
     assert approx_eq(with_item_stat(sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE, 5.0).base_life_cost - plain.base_life_cost, 5.0, 1e-9)
     assert approx_eq(with_item_stat(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE, 8.0).base_life_cost - plain.base_life_cost, 0.08 * max_life, 1e-9)
     assert with_item_stat(sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA, 6.0).base_mana_cost > plain.base_mana_cost
+    // The fight pays what a live hit says, not the template.
+    let costs: [(u16, f64); 4] = [(sebbuild.poe_types.STAT_LIFE_LOST_PER_SKILL_USE, 5.0), (sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_LIFE, 8.0), (sebbuild.poe_types.STAT_ATTACK_COST_PCT_MAX_MANA, 6.0), (sebbuild.poe_types.STAT_MANA_COST_AS_LIFE_COST_PCT, 100.0)]
+    for c in costs {
+        let t = with_item_stat(c.0, c.1)
+        let hit = evaluate_template_hit(t, HitDynState.default())
+        assert approx_eq(hit.mana_cost, t.base_mana_cost, 1e-9) && approx_eq(hit.life_cost, t.base_life_cost, 1e-9)
+        assert hit.mana_cost + hit.life_cost > plain.base_mana_cost + plain.base_life_cost
+    }
     let tpl = with_item_stat(sebbuild.poe_types.STAT_ATTACK_DMG_TO_CHAOS, 1.0)
     let chaos = evaluate_template_hit(tpl, HitDynState.default())
     assert chaos.pre_mit[DT_CHAOS] > 0.0 && chaos.pre_mit[DT_PHYS] == 0.0 && chaos.pre_mit[DT_FIRE] == 0.0
