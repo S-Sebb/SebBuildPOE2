@@ -2020,6 +2020,70 @@ priv fn line_grants_poison(raw_line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "hits poison")
 }
 
+priv fn line_grants_numeric_charge(low: str, suffix: str) -> bool {
+    // Matches "gain/gains/grant/grants <N> <suffix>" for positive decimal integer <N>
+    // (e.g. "gain 1 frenzy charge", "gain 2 frenzy charges", "gain 1 endurance charge").
+    let prefixes: [str; 4] = ["gain ", "gains ", "grant ", "grants "]
+    let hn = low.len()
+    let sn = suffix.len()
+    for p in prefixes {
+        let pn = p.len()
+        let pos: u64 = 0u64
+        while sebbuild.poe_tree_data.find_sub(low, p, pos) is .Some(idx) {
+            if idx > 0u64 {
+                let prev = low.byte(idx - 1u64)
+                if prev >= 97u8 && prev <= 122u8 {
+                    pos = idx + 1u64
+                    continue
+                }
+            }
+            let num_start = idx + pn
+            let j = num_start
+            let saw_nonzero = false
+            while j < hn {
+                let b = low.byte(j)
+                if b >= 48u8 && b <= 57u8 {
+                    if b > 48u8 {
+                        saw_nonzero = true
+                    }
+                    j = j + 1u64
+                } else {
+                    break
+                }
+            }
+            if j > num_start && saw_nonzero && j + sn <= hn {
+                let ok = true
+                let k: u64 = 0u64
+                while k < sn {
+                    if low.byte(j + k) != suffix.byte(k) {
+                        ok = false
+                        break
+                    }
+                    k = k + 1u64
+                }
+                if ok {
+                    return true
+                }
+            }
+            pos = idx + 1u64
+        }
+    }
+    false
+}
+
+priv fn line_has_zero_charge_prefix(low: str, phrase: str) -> bool {
+    let pos: u64 = 0u64
+    while sebbuild.poe_tree_data.find_sub(low, phrase, pos) is .Some(idx) {
+        if idx >= 2u64 && low.byte(idx - 1u64) == 32u8 && low.byte(idx - 2u64) == 48u8 {
+            if idx == 2u64 || low.byte(idx - 3u64) < 48u8 || low.byte(idx - 3u64) > 57u8 {
+                return true
+            }
+        }
+        pos = idx + 1u64
+    }
+    false
+}
+
 priv fn line_grants_frenzy_charge(raw_line: str) -> bool {
     let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
     if !sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge") {
@@ -2037,6 +2101,7 @@ priv fn line_grants_frenzy_charge(raw_line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "consuming frenzy")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "while you have")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "per frenzy charge")
+        || line_has_zero_charge_prefix(low, "frenzy charge")
     {
         return false
     }
@@ -2051,6 +2116,7 @@ priv fn line_grants_frenzy_charge(raw_line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on kill")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge on critical")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "frenzy charge when you")
+        || line_grants_numeric_charge(low, " frenzy charge")
 }
 
 priv fn extract_granted_skill_name_from_line(ln: str) -> str {
@@ -2380,21 +2446,27 @@ priv fn line_grants_endurance_charge(line: str) -> bool {
         || sebbuild.poe_opt_tree_rules.str_contains(low, "spent an endurance")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "maximum endurance")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "per endurance charge")
+        || line_has_zero_charge_prefix(low, "endurance charge")
     {
         return false
     }
     sebbuild.poe_opt_tree_rules.str_contains(low, "grants an endurance charge")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "grant an endurance charge")
-        || sebbuild.poe_opt_tree_rules.str_contains(low, "gain 1 endurance charge")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "gain an endurance charge")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "gain endurance charges")
         || sebbuild.poe_opt_tree_rules.str_contains(low, "gains an endurance charge")
+        || line_grants_numeric_charge(low, " endurance charge")
 }
 
 priv fn state_has_raw_frenzy_gen_opt(state: sebbuild.poe_types.BuildState) -> bool {
     let has_parry = state_has_parry_source_opt(state)
     for eq in state.skills.view_of() {
         if !eq.enabled { continue }
+        // Priority-1 data/poe2db_1.0/supports_1.0.1.json:17069-17073 (Ferocity):
+        // "Supported Skills cannot generate Frenzy Charges" (skill_cannot_generate_frenzy_charges).
+        if skill_has_support_key(eq.supports.view_of(), "ferocity") {
+            continue
+        }
         if is_frenzy_gen_skill_key(sebbuild.poe_types.norm_key(eq.name)) {
             return true
         }
@@ -2723,6 +2795,179 @@ priv fn update_passive_granter_flags(
     }
 }
 
+priv fn is_mana_leech_source_stat_id(sid: u16) -> bool {
+    sid == sebbuild.poe_types.STAT_PHYS_MANA_LEECH
+        || sid == sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH
+}
+
+priv fn line_grants_mana_leech_source(raw_line: str) -> bool {
+    let low = sebbuild.poe_opt_tree_rules.normalize_stat_line_for_keywords(raw_line)
+    if !sebbuild.poe_opt_tree_rules.str_contains(low, "mana")
+        || !sebbuild.poe_opt_tree_rules.str_contains(low, "leech")
+    {
+        return false
+    }
+    if sebbuild.poe_opt_tree_rules.str_contains(low, "cannot leech")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "cannot be leeched")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "enemies cannot")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "from you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "on you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "against you")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "recoup")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "increased amount of mana leeched")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "increased mana leeched")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "mana leech recovery rate")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "mana leech effects are not removed")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "instant mana leech")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "of mana leech is instant")
+    {
+        return false
+    }
+    sebbuild.poe_opt_tree_rules.str_contains(low, "leeched as mana")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "damage as mana")
+        || sebbuild.poe_opt_tree_rules.str_contains(low, "as mana")
+}
+
+priv fn node_grants_mana_leech_source(world: sebbuild.poe_sim.WorldContext, nid: i32) -> bool {
+    if world.raw_tree.id_to_raw_idx.lookup(nid) is .Some(ridx) {
+        if ridx >= 0i32 && ridx.to_u64() < world.raw_tree.nodes.len() {
+            let rn = world.raw_tree.nodes[ridx.to_u64()]
+            for sline in rn.stats.view_of() {
+                let maybe_ml = sebbuild.poe_opt_tree_rules.str_contains(sline, "Mana")
+                    || sebbuild.poe_opt_tree_rules.str_contains(sline, "mana")
+                if !maybe_ml { continue }
+                let maybe_l = sebbuild.poe_opt_tree_rules.str_contains(sline, "Leech")
+                    || sebbuild.poe_opt_tree_rules.str_contains(sline, "leech")
+                if !maybe_l { continue }
+                if line_grants_mana_leech_source(sline) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+priv fn into_the_breach_spawns_blue_flames(state: sebbuild.poe_types.BuildState) -> bool {
+    // Priority-1 tree-1.0.0.json node 52395 (Lucid Dreaming):
+    // 26283 -> Blue only, 664 -> Purple only, 56331 -> Red only.
+    if !state_has_node_anywhere_opt(state, 52395i32) {
+        return true
+    }
+    for (p, c) in state.asc_choices.view_of() {
+        if p == 52395i32 {
+            return c == 26283i32
+        }
+    }
+    // Without explicit variant choice, evaluator defaults Lucid Dreaming to Purple.
+    false
+}
+
+pub fn state_has_mana_leech_source(
+    world: sebbuild.poe_sim.WorldContext,
+    state: sebbuild.poe_types.BuildState,
+) -> bool {
+    for eq in state.skills.view_of() {
+        if !eq.enabled { continue }
+        let sk_k = sebbuild.poe_types.norm_key(eq.name)
+        if sk_k == "into the breach" && into_the_breach_spawns_blue_flames(state) {
+            return true
+        }
+        for sup_name in eq.supports.view_of() {
+            let supk = sebbuild.poe_types.norm_key(sup_name)
+            if std.text.starts_with(supk, "mana leech") {
+                return true
+            }
+            match sebbuild.poe_gems.get_support_by_name(world.gems, sup_name) {
+                .Some(sup_id) => {
+                    let su = sup_id.to_u64()
+                    if su < world.gems.support_mech.len() && world.gems.support_mech[su].phys_mana_leech_pct > 0.0 {
+                        return true
+                    }
+                    if su < world.gems.supports.len() {
+                        for sd in world.gems.supports[su].stat_deltas.view_of() {
+                            if is_mana_leech_source_stat_id(sd.id) && sd.val > 0.0 {
+                                return true
+                            }
+                        }
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    for it in state.items.view_of() {
+        for gd in it.global_stats.view_of() {
+            if is_mana_leech_source_stat_id(gd.id) && gd.val > 0.0 {
+                return true
+            }
+        }
+        for aff in it.affixes.view_of() {
+            for sd in aff.stats.view_of() {
+                if is_mana_leech_source_stat_id(sd.id) && sd.val > 0.0 {
+                    return true
+                }
+            }
+            if line_grants_mana_leech_source(aff.text) {
+                return true
+            }
+        }
+        for ul in it.unique_lines.view_of() {
+            if line_grants_mana_leech_source(ul) {
+                return true
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if line_grants_mana_leech_source(imp) {
+                return true
+            }
+        }
+        for imp in it.corrupted_implicit_lines.view_of() {
+            if line_grants_mana_leech_source(imp) {
+                return true
+            }
+        }
+        if it.anoint_node > 0i32 && node_grants_mana_leech_source(world, it.anoint_node) {
+            return true
+        }
+    }
+    for jw in state.jewels.view_of() {
+        for sd in jw.stats.view_of() {
+            if is_mana_leech_source_stat_id(sd.id) && sd.val > 0.0 {
+                return true
+            }
+        }
+        for mk in jw.mod_keys.view_of() {
+            let mlow = sebbuild.poe_opt_tree_rules.to_ascii_lower(mk)
+            if sebbuild.poe_opt_tree_rules.str_contains(mlow, "leeched_as_mana")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "phys_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "phys_atk_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "ele_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "spell_mana_leech")
+                || sebbuild.poe_opt_tree_rules.str_contains(mlow, "chaos_mana_leech")
+            {
+                return true
+            }
+        }
+    }
+    for nid in state.shared_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.ws1_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.ws2_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.ws3_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    for nid in state.asc_nodes.view_of() {
+        if node_grants_mana_leech_source(world, nid) { return true }
+    }
+    false
+}
+
 pub fn build_dead_arch_flags_for_state(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -2743,6 +2988,7 @@ pub fn build_dead_arch_flags_for_state(
     flags.has_frenzy_gen = state_has_frenzy_gen(state)
     flags.has_frenzy_payoff = state_has_frenzy_payoff(state)
     flags.has_lightning_offense = state_has_lightning_offense(world, state)
+    flags.has_mana_leech_source = state_has_mana_leech_source(world, state)
     let has_ready_stance_src = for eq_rs in state.skills.view_of() {
         if !eq_rs.enabled { continue }
         let rs_k = sebbuild.poe_types.norm_key(eq_rs.name)

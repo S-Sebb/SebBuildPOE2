@@ -1469,6 +1469,265 @@ fn push_unique_base_id(mut ids: Vec<u16>, bid: u16) {
     ids.push(bid)
 }
 
+priv fn affix_shares_family(
+    fams_a: [str],
+    fams_b: [str],
+) -> bool {
+    for fa in fams_a {
+        let ca = sebbuild.poe_items.canonicalize_mod_family(fa)
+        if ca.is_empty() { continue }
+        for fb in fams_b {
+            let cb = sebbuild.poe_items.canonicalize_mod_family(fb)
+            if !cb.is_empty() && ca == cb {
+                return true
+            }
+        }
+    }
+    false
+}
+
+priv fn affix_conflicts_with_existing(
+    existing: [sebbuild.poe_types.ValidatedAffix],
+    skip_idx: i32,
+    cand_fams: [str],
+) -> bool {
+    for idx in 0u64..existing.len() {
+        if skip_idx >= 0i32 && idx == skip_idx.to_u64() { continue }
+        if affix_shares_family(existing[idx].families.view_of(), cand_fams) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn affix_protected_from_iir_swap(
+    slot: sebbuild.poe_types.ItemSlot,
+    aff: sebbuild.poe_types.ValidatedAffix,
+) -> bool {
+    for sd in aff.stats.view_of() {
+        if sd.id == sebbuild.poe_types.STAT_ITEM_RARITY && sd.val > 0.0 {
+            return true
+        }
+        if sd.id == sebbuild.poe_types.STAT_SPIRIT && sd.val > 0.0 {
+            return true
+        }
+        if slot == .Boots && sd.id == sebbuild.poe_types.STAT_MOVE_SPEED && sd.val > 0.0 {
+            return true
+        }
+    }
+    false
+}
+
+priv fn affix_iir_swap_keep_score(
+    slot: sebbuild.poe_types.ItemSlot,
+    aff: sebbuild.poe_types.ValidatedAffix,
+) -> f64 {
+    let sc = 0.0
+    for sd in aff.stats.view_of() {
+        if sd.val <= 0.0 { continue }
+        if sd.id == sebbuild.poe_types.STAT_FIRE_RES
+            || sd.id == sebbuild.poe_types.STAT_COLD_RES
+            || sd.id == sebbuild.poe_types.STAT_LIGHT_RES
+            || sd.id == sebbuild.poe_types.STAT_ALL_ELE_RES
+        {
+            sc = sc + sd.val * 8.0
+        } else if sd.id == sebbuild.poe_types.STAT_CHAOS_RES {
+            sc = sc + sd.val * 7.0
+        } else if sd.id == sebbuild.poe_types.STAT_LIFE_FLAT {
+            sc = sc + sd.val * 2.5
+        } else if sd.id == sebbuild.poe_types.STAT_ES_FLAT {
+            sc = sc + sd.val * 3.0
+        } else if sd.id == sebbuild.poe_types.STAT_ES_PCT {
+            sc = sc + sd.val * 5.0
+        } else if sd.id == sebbuild.poe_types.STAT_STR
+            || sd.id == sebbuild.poe_types.STAT_DEX
+            || sd.id == sebbuild.poe_types.STAT_INT
+            || sd.id == sebbuild.poe_types.STAT_ALL_ATTR
+        {
+            sc = sc + sd.val * 4.0
+        } else {
+            sc = sc + sd.val * 1.5
+        }
+    }
+    if slot == .Boots {
+        let low = sebbuild.poe_opt_tree_rules.to_ascii_lower(aff.text)
+        if sebbuild.poe_opt_tree_rules.str_contains(low, "movement speed") {
+            sc = sc + 10000.0
+        }
+    }
+    sc
+}
+
+// Directly insert a legal `Increased Rarity of Items found` affix (e.g. `Hoarder's` / `of Plunder`)
+// from `item_db.mod_tables` into an open prefix/suffix slot of an equipped rare item FIRST
+// (zero loss to existing mods), or when `replace_lowest` is true, swap the lowest-value
+// non-essential affix on the matching side.
+pub fn try_add_rarity_affix_to_item(
+    item_db: sebbuild.poe_items.ItemDatabase,
+    stage: sebbuild.poe_types.StageSpec,
+    slot: sebbuild.poe_types.ItemSlot,
+    cur_it: sebbuild.poe_types.LiteralItem,
+    replace_lowest: bool,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if cur_it.rarity != .Rare {
+        return out
+    }
+    let is_rar_slot = slot == .Ring1 || slot == .Ring2 || slot == .Amulet
+        || slot == .Helmet || slot == .Gloves || slot == .Boots
+    if !is_rar_slot {
+        return out
+    }
+    let .Some(bid) = item_db.find_base(cur_it.base_name) else { return out }
+    let base_def = item_db.bases[bid.to_u64()]
+    let tname = mod_table_name_for_base(base_def)
+    if tname.is_empty() { return out }
+    let .Some(tid) = item_db.mod_table_by_name.lookup(tname) else { return out }
+    if tid.to_u64() >= item_db.mod_tables.len() { return out }
+    let tbl = item_db.mod_tables[tid.to_u64()]
+    let roll_frac = stage_roll_frac(stage)
+    let is_arm = is_armour_item_class(base_def.item_class)
+    let eff_ilvl = if cur_it.ilvl > 0i32 && cur_it.ilvl < stage.ilvl_cap {
+        cur_it.ilvl
+    } else {
+        stage.ilvl_cap
+    }
+
+    let n_pre = 0i32
+    let n_suf = 0i32
+    for aff in cur_it.affixes.view_of() {
+        if aff.is_prefix { n_pre = n_pre + 1i32 } else { n_suf = n_suf + 1i32 }
+    }
+
+    let best_pre_val = 0.0
+    let best_suf_val = 0.0
+    let has_pre = false
+    let has_suf = false
+    let pre_aff_opt: Option<sebbuild.poe_types.ValidatedAffix> = .None
+    let suf_aff_opt: Option<sebbuild.poe_types.ValidatedAffix> = .None
+    for row in tbl.rows.view_of() {
+        if row.level > eff_ilvl { continue }
+        let maybe_rar = sebbuild.poe_opt_tree_rules.str_contains(row.raw_html, "Rarity")
+            || sebbuild.poe_opt_tree_rules.str_contains(row.raw_html, "rarity")
+        if !maybe_rar { continue }
+        let vals = roll_row_values(row, roll_frac)
+        let text = render_row_affix_text(row, vals.view_of())
+        let ops = sebbuild.poe_items.parse_mod_line(text, false, is_arm)
+        let iir_v = 0.0
+        let stats = Vec.new<sebbuild.poe_types.StatDelta>()
+        for op in ops {
+            if !op.is_local {
+                stats.push(sebbuild.poe_types.StatDelta { id: op.stat_id, val: op.val })
+                if op.stat_id == sebbuild.poe_types.STAT_ITEM_RARITY && op.val > iir_v {
+                    iir_v = op.val
+                }
+            }
+        }
+        if iir_v <= 0.0 { continue }
+        let fams = Vec.with_capacity<str>(row.family_names.len())
+        for fn_s in row.family_names.view_of() { fams.push(fn_s.clone()) }
+        if row.is_prefix {
+            if !has_pre || iir_v > best_pre_val + 1e-6 {
+                has_pre = true
+                best_pre_val = iir_v
+                pre_aff_opt = .Some(sebbuild.poe_types.ValidatedAffix {
+                    table: tname.clone(),
+                    mod_name: row.mod_name.clone(),
+                    is_prefix: true,
+                    level: row.level,
+                    families: fams,
+                    values: vals,
+                    text: text,
+                    affix_tier: row.affix_tier,
+                    is_desecrated: false,
+                    is_essence: false,
+                    tags: [],
+                    stats: stats,
+                })
+            }
+        } else {
+            if !has_suf || iir_v > best_suf_val + 1e-6 {
+                has_suf = true
+                best_suf_val = iir_v
+                suf_aff_opt = .Some(sebbuild.poe_types.ValidatedAffix {
+                    table: tname.clone(),
+                    mod_name: row.mod_name.clone(),
+                    is_prefix: false,
+                    level: row.level,
+                    families: fams,
+                    values: vals,
+                    text: text,
+                    affix_tier: row.affix_tier,
+                    is_desecrated: false,
+                    is_essence: false,
+                    tags: [],
+                    stats: stats,
+                })
+            }
+        }
+    }
+
+    let cur_iir = sebbuild.poe_opt_repairs.item_iir_pct(cur_it)
+    // Open prefix / suffix insertion FIRST (preserves every existing affix!).
+    let sides: [bool; 2] = [true, false]
+    for want_pre in sides {
+        let count_ok = if want_pre { n_pre < 3i32 } else { n_suf < 3i32 }
+        if !count_ok { continue }
+        let aff_opt = if want_pre { pre_aff_opt.clone() } else { suf_aff_opt.clone() }
+        let .Some(new_aff) = aff_opt else { continue }
+        if affix_conflicts_with_existing(cur_it.affixes.view_of(), -1i32, new_aff.families.view_of()) {
+            continue
+        }
+        let trial_it = sebbuild.poe_gear_synth.clone_literal_item(cur_it)
+        trial_it.affixes.push(new_aff)
+        match finalize_item_preserving_ilvl(item_db, trial_it) {
+            .Some(fin) => {
+                if sebbuild.poe_opt_repairs.item_iir_pct(fin) > cur_iir + 0.5 {
+                    out.push(fin)
+                }
+            },
+            .None => (),
+        }
+    }
+
+    if !replace_lowest {
+        return out
+    }
+    // Fallback: swap the lowest-value non-essential affix on the matching side.
+    for want_pre in sides {
+        let aff_opt = if want_pre { pre_aff_opt.clone() } else { suf_aff_opt.clone() }
+        let .Some(new_aff) = aff_opt else { continue }
+        let best_rep_idx = -1i32
+        let best_rep_sc = 1e30
+        for ai in 0u64..cur_it.affixes.len() {
+            let ex = cur_it.affixes[ai]
+            if ex.is_prefix != want_pre { continue }
+            if affix_protected_from_iir_swap(slot, ex) { continue }
+            if affix_conflicts_with_existing(cur_it.affixes.view_of(), ai.to_i32(), new_aff.families.view_of()) {
+                continue
+            }
+            let sc = affix_iir_swap_keep_score(slot, ex)
+            if best_rep_idx < 0i32 || sc < best_rep_sc {
+                best_rep_idx = ai.to_i32()
+                best_rep_sc = sc
+            }
+        }
+        if best_rep_idx >= 0i32 {
+            let trial_it = sebbuild.poe_gear_synth.clone_literal_item(cur_it)
+            trial_it.affixes[best_rep_idx.to_u64()] = new_aff
+            match finalize_item_preserving_ilvl(item_db, trial_it) {
+                .Some(fin) => {
+                    if sebbuild.poe_opt_repairs.item_iir_pct(fin) > cur_iir + 0.5 {
+                        out.push(fin)
+                    }
+                },
+                .None => (),
+            }
+        }
+    }
+    out
+}
+
 pub fn build_iir_rare_cands(
     item_db: sebbuild.poe_items.ItemDatabase,
     stage: sebbuild.poe_types.StageSpec,
@@ -1480,6 +1739,21 @@ pub fn build_iir_rare_cands(
     let cls = item_class_for_slot(slot)
     if cls.is_empty() || is_weapon_item_class(cls) || slot == .Belt || slot == .Body {
         return out
+    }
+    // 1. FIRST try directly adding a legal IIR affix (open prefix/suffix, then swap lowest
+    // non-essential affix) on the existing rare item before resynthesizing whole items.
+    if cur_it.rarity == .Rare {
+        let direct_open = try_add_rarity_affix_to_item(item_db, stage, slot, cur_it, false)
+        if !direct_open.is_empty() {
+            for dc in direct_open.view_of() {
+                out.push(sebbuild.poe_gear_synth.clone_literal_item(dc))
+            }
+            return out
+        }
+        let direct_rep = try_add_rarity_affix_to_item(item_db, stage, slot, cur_it, true)
+        for dc in direct_rep.view_of() {
+            out.push(sebbuild.poe_gear_synth.clone_literal_item(dc))
+        }
     }
     let max_lv = if stage.ilvl_cap < stage.char_lv { stage.ilvl_cap } else { stage.char_lv }
     let base_ids = Vec.new<u16>()
@@ -1559,6 +1833,7 @@ pub fn run_iir_fallback_upgrade_pass(
     let slot_order: [sebbuild.poe_types.ItemSlot; 6] = [
         .Ring1, .Ring2, .Amulet, .Helmet, .Gloves, .Boots,
     ]
+    let def_retries = 0i32
     for _pass in 0i32..2i32 {
         if cur_res.item_rarity_pct >= min_iir - 0.5 { break }
         let pass_chg = false
@@ -1593,7 +1868,13 @@ pub fn run_iir_fallback_upgrade_pass(
                     if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                         continue
                     }
-                    if stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32 {
+                    let needs_ele_rep = r_c.def_ws1.net_fire_res_pct < 74.99
+                        || r_c.def_ws1.net_cold_res_pct < 74.99
+                        || r_c.def_ws1.net_light_res_pct < 74.99
+                        || r_c.def_ws2.net_fire_res_pct < 74.99
+                        || r_c.def_ws2.net_cold_res_pct < 74.99
+                        || r_c.def_ws2.net_light_res_pct < 74.99
+                    if needs_ele_rep && (stage.require_ele_res_cap || stage.stage_num == 7i32 || stage.stage_num == 8i32) {
                         let rcfg = sebbuild.poe_opt_repairs.ResRepairConfig {
                             base_target_res: 75.0,
                             extra_fire: 0.0,
@@ -1617,9 +1898,10 @@ pub fn run_iir_fallback_upgrade_pass(
                     if cur_res.spirit_reserved <= cur_res.spirit_total + 1e-3 && r_c.spirit_reserved > r_c.spirit_total + 1e-3 {
                         continue
                     }
-                    // Preserve legality/EHP floor when already met — retry defensive EHP upgrade once
-                    // if a big IIR upgrade temporarily dipped EHP below stage.min_pob_ehp.
-                    if stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.meets_ehp_floor(r_c.sim_ehp_min) {
+                    // Preserve legality/EHP floor when already met — retry defensive EHP upgrade at most
+                    // twice per pass if a big IIR upgrade temporarily dipped EHP below stage.min_pob_ehp.
+                    if def_retries < 2i32 && stage.min_pob_ehp > 0.0 && stage.meets_ehp_floor(cur_res.sim_ehp_min) && !stage.meets_ehp_floor(r_c.sim_ehp_min) {
+                        def_retries = def_retries + 1i32
                         let (st_e, res_e, chg_e, ev_e) = run_defensive_ehp_upgrade_pass(
                             world, spec, stage, trial, r_c,
                         )

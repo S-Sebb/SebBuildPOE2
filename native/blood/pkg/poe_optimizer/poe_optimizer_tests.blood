@@ -4382,3 +4382,226 @@ test "W28C-02: Frenzy gen (Frenzied Riposte/Resonance), Frenzy payoff, and Light
         assert state_has_lightning_offense(world, st_toc_l)
     }
 }
+
+test "W29C-02: R25 Code 3 #1 support 2-swap never falsely certifies truncated Lineage pool" {
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let chase = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 100.0).state
+        st.class_name = spec.class_name.clone()
+        st.ascendancy = "Master at Arms"
+        st.char_lv = chase.char_lv
+        st.primary_boss_skill = "Worldcutter"
+        st.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Worldcutter",
+            role: "primary_boss",
+            gem_lv: 20i32,
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            supports: ["Close Combat I", "Brutality I", "Rapid Attacks I", "Concentrated Area", "Heavy Swing"],
+        })
+        let res0 = eval_state(world, spec, chase, st)
+        let t0 = std.time.Timer.start()
+        // Count how many obtainable, sim-modeled Lineage supports are compatible with this skill.
+        let host_opt = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, st.skills[0u64])
+        let compat_lin = 0u64
+        match host_opt {
+            .Some(hid) => {
+                for s in world.gems.supports.view_of() {
+                    if !s.is_lineage || !s.obtainable_in_101 || !s.sim_modeled { continue }
+                    if s.req_level.to_i32() > chase.char_lv { continue }
+                    if !is_support_allowed_for_skill_in_state(world.gems, st, st.skills[0u64], s.id, s.name) { continue }
+                    if sebbuild.poe_gems.validate_support_group(world.gems, hid, [s.id]).ok {
+                        compat_lin = compat_lin + 1u64
+                    }
+                }
+            },
+            .None => (),
+        }
+        assert compat_lin > 4u64
+        // In fast mode, lin_keep_cap truncates > 4 compatible Lineage supports -> MUST NOT certify!
+        let (_sf, _rf, done_fast, _evf, _chkf) = run_full_support_2swap_sweep_ex(
+            world, spec, chase, t0, 30000u64, true, st, res0,
+        )
+        assert !done_fast
+        // In certification mode (!is_fast), ALL compatible Lineage supports enter the pool;
+        // if the deadline cannot finish evaluating them all, MUST NOT certify!
+        let t1 = std.time.Timer.start()
+        let (_sc, _rc, done_short, _evc, _chkc) = run_full_support_2swap_sweep_ex(
+            world, spec, chase, t1, 400u64, false, st, res0,
+        )
+        assert !done_short
+    }
+}
+
+test "W29C-02: R25 Code 3 #3/#4 Ferocity blocks Frenzy gen and Oro's Sacrifice numeric charge grant" {
+    let base_st = make_test_stage_result(8i32, "Mid", 80.0).state
+    // Rending Dash alone generates Frenzy charges.
+    let st_rd = base_st.clone()
+    st_rd.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Rending Dash", role: "utility", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+    })
+    assert state_has_frenzy_gen(st_rd)
+
+    // Rending Dash + Ferocity CANNOT generate Frenzy charges (supports_1.0.1.json:17069-17073).
+    let st_rd_fer = base_st.clone()
+    st_rd_fer.skills.push(sebbuild.poe_types.EquippedSkill {
+        name: "Rending Dash", role: "utility", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8,
+        supports: ["Ferocity"],
+    })
+    assert !state_has_frenzy_gen(st_rd_fer)
+
+    // Oro's Sacrifice numeric wording ("Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame").
+    let st_oro = base_st.clone()
+    st_oro.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Unique, name: "Oro's Sacrifice", base_name: "Two Hand Sword",
+        unique_lines: ["Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame"],
+    })
+    assert state_has_frenzy_gen(st_oro)
+
+    // Numeric plural & zero edge cases.
+    let st_f2 = base_st.clone()
+    st_f2.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Test Charge Ring", base_name: "Iron Ring",
+        unique_lines: ["Gain 2 Frenzy Charges on Kill"],
+    })
+    assert state_has_frenzy_gen(st_f2)
+
+    let st_f0 = base_st.clone()
+    st_f0.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Zero Ring", base_name: "Iron Ring",
+        unique_lines: ["Gain 0 Frenzy Charge on Hit"],
+    })
+    assert !state_has_frenzy_gen(st_f0)
+
+    // Resonance (25520) converts numeric Endurance Charge grant into Frenzy generation.
+    let st_res_end = base_st.clone()
+    st_res_end.shared_nodes = [25520i32]
+    st_res_end.items.push(sebbuild.poe_types.LiteralItem {
+        slot: .Ring1, rarity: .Unique, name: "Endurance Ring", base_name: "Iron Ring",
+        unique_lines: ["Gain 2 Endurance Charges on Hit"],
+    })
+    assert state_has_frenzy_gen(st_res_end)
+}
+
+test "W29C-02: R25 Chayula 1 #3 state_has_mana_leech_source wired into ArchetypeDeadFlags" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let base_st = make_test_stage_result(9i32, "Late", 90.0).state
+        base_st.class_name = spec.class_name.clone()
+        base_st.ascendancy = "Acolyte of Chayula"
+
+        // Empty build with only mana leech scaling leaf 55227 -> NO mana leech source.
+        let st_55227 = base_st.clone()
+        st_55227.shared_nodes = [55227i32]
+        assert !state_has_mana_leech_source(world, st_55227)
+        assert !build_dead_arch_flags_for_state(world, spec, st_55227).has_mana_leech_source
+
+        // Into the Breach with Lucid Dreaming Purple-only (664) -> NO Blue Flames -> false.
+        let st_itb_purple = base_st.clone()
+        st_itb_purple.asc_nodes = [52395i32]
+        st_itb_purple.asc_choices = [(52395i32, 664i32)]
+        st_itb_purple.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Into the Breach", role: "spirit", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert !state_has_mana_leech_source(world, st_itb_purple)
+        assert !build_dead_arch_flags_for_state(world, spec, st_itb_purple).has_mana_leech_source
+
+        // Into the Breach with Lucid Dreaming Red-only (56331) -> false.
+        let st_itb_red = st_itb_purple.clone()
+        st_itb_red.asc_choices = [(52395i32, 56331i32)]
+        assert !state_has_mana_leech_source(world, st_itb_red)
+
+        // Into the Breach with Lucid Dreaming Blue-only (26283) -> true.
+        let st_itb_blue = st_itb_purple.clone()
+        st_itb_blue.asc_choices = [(52395i32, 26283i32)]
+        assert state_has_mana_leech_source(world, st_itb_blue)
+        assert build_dead_arch_flags_for_state(world, spec, st_itb_blue).has_mana_leech_source
+
+        // Into the Breach without Lucid Dreaming -> spawns Blue Flames -> true.
+        let st_itb_plain = base_st.clone()
+        st_itb_plain.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Into the Breach", role: "spirit", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8, supports: [],
+        })
+        assert state_has_mana_leech_source(world, st_itb_plain)
+
+        // Mana Leech support -> true.
+        let st_sup_ml = base_st.clone()
+        st_sup_ml.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Flicker Strike", role: "primary_boss", gem_lv: 18i32, enabled: true, weapon_sets_mask: 3u8,
+            supports: ["Mana Leech I"],
+        })
+        assert state_has_mana_leech_source(world, st_sup_ml)
+
+        // Item with STAT_PHYS_MANA_LEECH -> true; "cannot leech" unique line -> false.
+        let st_item_ml = base_st.clone()
+        st_item_ml.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Rare, name: "Leech Ring", base_name: "Iron Ring",
+            global_stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_PHYS_MANA_LEECH, val: 5.0 }],
+        })
+        assert state_has_mana_leech_source(world, st_item_ml)
+
+        let st_cannot = base_st.clone()
+        st_cannot.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Unique, name: "No Leech Ring", base_name: "Iron Ring",
+            unique_lines: ["Enemies cannot leech Mana from you", "10% increased amount of Mana Leeched"],
+        })
+        assert !state_has_mana_leech_source(world, st_cannot)
+    }
+}
+
+test "W29C-02: R25 Chayula 1 #1 / 2 #1 repair_item_rarity lifts 0% open-prefix ilvl 82 rings to >= 30%" {
+    provide { std.sys.SystemFs } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let late = spec.stages[8u64]
+        assert late.min_item_rarity == 30.0
+        let st = make_test_stage_result(9i32, "Late", 90.0).state
+        st.class_name = spec.class_name.clone()
+        st.ascendancy = "Acolyte of Chayula"
+        st.char_lv = late.char_lv
+        // Two ilvl 82 rare rings with 0% rarity and open prefix slots.
+        let r1_raw = sebbuild.poe_types.LiteralItem {
+            slot: .Ring1, rarity: .Rare, name: "Open Pre Ring A", base_name: "Amethyst Ring", ilvl: 82i32,
+        }
+        let r2_raw = sebbuild.poe_types.LiteralItem {
+            slot: .Ring2, rarity: .Rare, name: "Open Pre Ring B", base_name: "Amethyst Ring", ilvl: 82i32,
+        }
+        let r1 = sebbuild.poe_items.finalize_item(world.items, mut r1_raw, 0i32, false)?
+        let r2 = sebbuild.poe_items.finalize_item(world.items, mut r2_raw, 0i32, false)?
+        r1.ilvl = 82i32
+        r2.ilvl = 82i32
+        st.items = [r1, r2]
+        let res0 = eval_state(world, spec, late, st)
+        assert res0.item_rarity_pct < 1.0
+
+        // Direct open-prefix insertion must find a rarity affix on the ring without resynthesizing.
+        let open_cands = try_add_rarity_affix_to_item(world.items, late, .Ring1, st.items[0u64], false)
+        assert !open_cands.is_empty()
+        assert sebbuild.poe_opt_repairs.item_iir_pct(open_cands[0u64]) > 10.0
+
+        let res_cfg = sebbuild.poe_opt_repairs.ResRepairConfig {
+            base_target_res: 75.0,
+            extra_fire: 0.0,
+            extra_cold: 0.0,
+            extra_light: 0.0,
+            allow_uncapped: true,
+            max_rounds: 2i32,
+        }
+        let empty_flux: [sebbuild.poe_gear_synth.AffixCand; 0] = []
+        let r_iir = sebbuild.poe_opt_repairs.repair_item_rarity(
+            world.items, world.economy, st, res0, late, 0u32, res_cfg, empty_flux,
+            { s => eval_state(world, spec, late, s) },
+            { sl, it => build_iir_rare_cands(world.items, late, false, sl, it) },
+            { sl, it, stat, tags => rebuild_rare_for_res(world.items, late, false, sl, it, stat, tags) },
+            { _s => [] },
+        )
+        assert r_iir.changed
+        assert r_iir.sim.item_rarity_pct >= late.min_item_rarity - 0.5
+    }
+}

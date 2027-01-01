@@ -5447,7 +5447,12 @@ priv fn replace_stray_attr_leaves(
                     let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
                     let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
                     let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
-                    if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir && r.objective >= cur_res.objective - 0.01 {
+                    let obj_tol = if is_fast {
+                        0.01
+                    } else {
+                        std.f64.max(0.01, std.f64.abs(cur_res.objective) * 0.008)
+                    }
+                    if keep_leg && keep_ch && keep_fun && keep_ehp && keep_iir && r.objective >= cur_res.objective - obj_tol {
                         if !found || r.objective > best_res.objective + 1e-7 {
                             found = true
                             best_st = cand
@@ -7853,13 +7858,14 @@ fn run_full_support_2swap_sweep_ex(
             }
         }
         // `poe_tree_solver.optimize_skill_supports_2swap` appends EVERY lineage support in `pool`
-        // unconditionally to `top_set`; pre-rank compatible non-socketed lineage supports by
-        // 1-slot replacement/add score and retain the top K so 90 lineage supports cannot cause
-        // combinatorial explosion across secondary/utility skills.
+        // unconditionally to `top_set`. On certification runs (`!is_fast`), include ALL compatible
+        // non-socketed lineage supports so we never falsely certify a truncated candidate set.
+        // In fast mode, pre-rank top K for CI speed and mark `all_converged = false` if truncated.
         let lin_keep_cap: u64 = if is_primary_s2 { 4u64 } else { 1u64 }
-        if lin_cands.len() <= lin_keep_cap {
+        if !is_fast || lin_cands.len() <= lin_keep_cap {
             for lid in lin_cands.view_of() { pool.push(lid) }
         } else {
+            all_converged = false
             let lin_scores = Vec.with_capacity<f64>(lin_cands.len())
             for lid in lin_cands.view_of() {
                 if remaining_stage_s(t0, deadline_ms) <= 0.25 {
@@ -9112,7 +9118,7 @@ fn run_discrete_polish_sweep_ex(
 /// starve passive/support/discrete certification on Late or Chase stages.
 pub fn phase7_cert_reserve_s(stage: sebbuild.poe_types.StageSpec) -> f64 {
     if stage.tier == .Chase || stage.stage_num >= 10i32 {
-        55.0
+        65.0
     } else if stage.tier == .Late || stage.stage_num == 9i32 {
         45.0
     } else if stage.tier == .Mid {
@@ -9571,7 +9577,11 @@ priv fn post_canon_strictly_improves(
     stage: sebbuild.poe_types.StageSpec,
     imp_eps: f64,
 ) -> bool {
+    let keep_iir = stage.min_item_rarity <= 0.0
+        || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5
+        || fn_res.item_rarity_pct >= stage.min_item_rarity - 0.5
     (!cur_res.legal || fn_res.legal)
+        && keep_iir
         && is_strictly_better_for_stage(fn_st, fn_res, cur_st, cur_res, stage, imp_eps)
 }
 
@@ -9887,7 +9897,14 @@ pub fn optimize_stage_with_meta(
         let p2_deadline_ns: u64 = if cfg.is_fast {
             0u64
         } else {
-            let p2_avail_s = std.f64.max(1.0, remaining_stage_s(t0, deadline_ms) - cert_reserve_s)
+            let p3_p5_reserve_s = if stage.tier == .Chase || stage.stage_num >= 10i32 {
+                18.0
+            } else if stage.tier == .Late || stage.stage_num == 9i32 {
+                12.0
+            } else {
+                6.0
+            }
+            let p2_avail_s = std.f64.max(1.0, remaining_stage_s(t0, deadline_ms) - cert_reserve_s - p3_p5_reserve_s)
             std.perf.now_ns() + (p2_avail_s * 1000000000.0).to_u64()
         }
         let (s2, r2, e2) = run_tree_phase_with_deadline(
@@ -10207,6 +10224,17 @@ pub fn optimize_stage_with_meta(
             cur_res = ehp_pre_res
         }
     }
+    // Dedicated Item Rarity floor recovery BEFORE Phase 7 so certification starts meeting min_item_rarity.
+    if !cfg.is_fast && stage.min_item_rarity > 0.0 && cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
+        let (iir_pre_st, iir_pre_res, iir_pre_chg, iir_pre_ev) = run_iir_fallback_upgrade_pass(
+            world, spec, stage, cur_st, cur_res,
+        )
+        total_evals = total_evals + iir_pre_ev
+        if iir_pre_chg && !respec_exceeded_with_csr(prev_opt, stage, iir_pre_st, bundle.csr) {
+            cur_st = iir_pre_st
+            cur_res = iir_pre_res
+        }
+    }
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take_pre_p7 = match (best_legal_st.clone(), best_legal_res.clone()) {
             (.Some(bs), .Some(br)) => best_legal_should_take_with_margin(world, spec, stage, cur_st, cur_res, bs, br, 1e-7),
@@ -10246,14 +10274,14 @@ pub fn optimize_stage_with_meta(
         let rem_p7_entry = remaining_stage_s(t0, deadline_ms)
         let total_stage_s = deadline_ms.to_f64() / 1000.0
         let s1_cert_reserve_s = if stage.tier == .Chase || stage.stage_num >= 10i32 {
-            std.f64.min(rem_p7_entry * 0.65, 55.0)
+            std.f64.min(rem_p7_entry * 0.80, 55.0)
         } else if stage.tier == .Late || stage.stage_num == 9i32 {
-            std.f64.min(rem_p7_entry * 0.65, 40.0)
+            std.f64.min(rem_p7_entry * 0.75, 42.0)
         } else {
             std.f64.min(rem_p7_entry * 0.60, 24.0)
         }
         let s0_hard_cap_s = if stage.tier == .Chase || stage.stage_num >= 10i32 {
-            std.f64.min(total_stage_s * 0.30, 18.0)
+            std.f64.min(total_stage_s * 0.12, 10.0)
         } else {
             std.f64.min(total_stage_s * 0.25, 12.0)
         }
@@ -10898,6 +10926,21 @@ pub fn optimize_stage_with_meta(
                 }
             },
             _ => (),
+        }
+    }
+    // Post-Phase-7 Item Rarity floor recovery after any gear-mutating repair / fallback pass.
+    if (!cfg.is_fast || post_p7_mutated) && stage.min_item_rarity > 0.0 && out_res.item_rarity_pct < stage.min_item_rarity - 0.5 {
+        let (iir_fin_st, iir_fin_res, iir_fin_chg, iir_fin_ev) = run_iir_fallback_upgrade_pass(
+            world, spec, stage, out_st, out_res,
+        )
+        total_evals = total_evals + iir_fin_ev
+        if iir_fin_chg
+            && !respec_exceeded_with_csr(prev_opt, stage, iir_fin_st, bundle.csr)
+            && (!out_res.legal || iir_fin_res.legal)
+        {
+            out_st = iir_fin_st
+            out_res = iir_fin_res
+            post_p7_mutated = true
         }
     }
 
