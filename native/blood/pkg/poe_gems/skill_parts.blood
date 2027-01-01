@@ -13,6 +13,18 @@ struct SkillParts {
     dw_damage: f64 = 1.0,
     dw_steps: i32 = 1i32,
     dw_ambush: f64 = 0.0,
+    more_speed: f64 = 1.0,
+    strike_times: [f64; 3] = [1.0; 3],
+    dw_strike_times: [f64; 3] = [1.0; 3],
+}
+
+fn three_times(c: std.json.Cursor, key: str, other: [f64; 3]) -> [f64; 3] fails { std.json.Bad } {
+    let out = other
+    if c.opt_field(key)? is .Some(list) {
+        let xs = list
+        for i in 0u64..3u64 { if xs.next_elem()? is .Some(x) { out[i] = x.as_f64()? } }
+    }
+    out
 }
 
 fn more_of(c: std.json.Cursor, key: str) -> f64 fails { std.json.Bad } { 1.0 + (c.opt_f64(key)? ?? 0.0) / 100.0 }
@@ -24,7 +36,10 @@ fn read_skill_parts(mut parts: std.json.Cursor) -> Option<SkillParts> fails { st
         dw_hits: (if main.bool_or("both_weapons_hit", false)? { 2.0 } else { 1.0 }) + (main.opt_f64("dual_wield_extra_hits")? ?? 0.0),
         dw_speed: more_of(main, "dual_wield_speed")?,
         dw_damage: more_of(main, "dual_wield_damage")?,
+        more_speed: more_of(main, "more_speed")?,
+        strike_times: three_times(main, "strike_times", [1.0; 3])?,
     }
+    out.dw_strike_times = three_times(main, "dual_wield_strike_times", out.strike_times)?
     if main.opt_f64("ambush_dual_wield_damage")? is .Some(_) { out.dw_ambush = more_of(main, "ambush_dual_wield_damage")? }
     let steps = main.str_or("both_weapons_steps", "")?
     let final_strike = false

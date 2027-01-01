@@ -897,6 +897,12 @@ test "W6-03 dual-wield combo hits, Shadow Assault Shade Dash + Crescendo, and no
     let rep_dw = simulate_timeline(cfg_dw, hit_dw_plain)
     assert std.f64.abs(rep_dw.direct_dps - (400.0 / 1.5)) < 1e-6
 
+    // Shorter strikes leave time for more: 0.5 s, 0.2 s and 0.5 s make 400 damage in 1.2 s.
+    let cfg_fast = cfg_dw.clone()
+    cfg_fast.strike_times = [1.0, 0.4, 1.0, 1.0]
+    cfg_fast.dur_s = 1.2
+    assert std.f64.abs(simulate_timeline(cfg_fast, hit_dw_plain).direct_dps * 1.2 - 400.0) < 1e-6
+
     // Non-SA Crescendo double_final does NOT apply a 4/3 damage multiplier
     // (Crescendo II harmonic attack speed is already folded in `hit_template.blood`).
     let cfg_cr = make_base_cfg(.Boss, 1.5)

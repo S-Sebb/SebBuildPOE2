@@ -965,10 +965,14 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Dual-wield hits per swing / combo hits
+        let strike_time = 1.0
+        let final_strike = false
         let dw_mult: f64 = if cfg.dw_combo_len > 0i32 && cfg.dw_combo_len <= 4i32 {
             let dc_idx: i32 = if st.dw_combo_idx >= 0i32 { st.dw_combo_idx % cfg.dw_combo_len } else { 0i32 }
             let dh: f64 = cfg.dw_combo_hits[dc_idx.to_u64()]
             st.dw_combo_idx = (dc_idx + 1i32) % cfg.dw_combo_len
+            strike_time = cfg.strike_times[dc_idx.to_u64()]
+            final_strike = dc_idx >= 2i32
             if dh > 0.0 { dh } else { 1.0 }
         } else if cfg.dw_hits_per_swing > 0.0 && cfg.dw_hits_per_swing != 1.0 {
             cfg.dw_hits_per_swing
@@ -1227,7 +1231,7 @@ pub fn simulate_timeline_with_ctx<C>(
         } else if cfg.is_infernal_step {
             eff_atk_time_s * (1.0 + inf_add_strikes.to_f64() / (2.0 * 2.13))
         } else {
-            eff_atk_time_s
+            eff_atk_time_s * strike_time
         }
         let cd_gated_dt = std.f64.max(raw_step_dt, cooldown_floor)
         let sc_gated_dt: f64 = if self_cursed { cd_gated_dt / 0.90 } else { cd_gated_dt }
@@ -1264,12 +1268,12 @@ pub fn simulate_timeline_with_ctx<C>(
             st_dmg = std.f64.max(st_dmg, st.mob_hp * std.f64.clamp(hit.hit_chance, 0.0, 1.0))
         }
 
-        // Perforate.txt:50-96. Keep the three-tick contact estimate, but
-        // only the third strike drills. Clip contacts at the fight boundary.
+        // Perforate.txt:50-96 and ASSUMPTIONS.md G-MECH-09. Keep the three-tick contact
+        // estimate, but only final strikes drill. Clip contacts at the fight boundary.
         let drill_ticks = 0i32
         if cfg.perforate_drill_hit_ratio > 0.0 || cfg.perforate_drill_ratio > 0.0 {
             st.perforate_idx = (st.perforate_idx + 1i32) % 3i32
-            if st.perforate_idx == 0i32 && !no_damage {
+            if (if cfg.dw_combo_len > 0i32 { final_strike } else { st.perforate_idx == 0i32 }) && !no_damage {
                 for j in 0i32..3i32 {
                     if t + j.to_f64() * 0.15 < cfg.dur_s - 1e-9 { drill_ticks = drill_ticks + 1i32 }
                 }

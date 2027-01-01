@@ -2381,6 +2381,9 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
             spec.dw_dmg_mult = p.dw_damage
             spec.dw_combo_hits = p.dw_steps
             spec.dw_ambush_mult = p.dw_ambush
+            spec.more_attack_speed = p.more_speed
+            spec.strike_times = p.strike_times
+            spec.dw_strike_times = p.dw_strike_times
         }
         skill_quality.push(quality_by_name.lookup(sebbuild.poe_types.norm_key(spec.name)) ?? Vec.new<GemQuality>())
         skills.push(spec)

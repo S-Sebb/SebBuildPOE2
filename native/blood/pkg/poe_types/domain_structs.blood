@@ -333,6 +333,10 @@ pub struct SkillSpec {
     pub dw_dmg_mult: f64 = 1.0,
     // Hits per strike of a combo, as digits: 122 is one hit, then two and two.
     pub dw_combo_hits: i32 = 1i32,
+    // Length of each strike of a combo, in attacks at the skill's own speed.
+    pub strike_times: [f64; 3] = [1.0; 3],
+    pub dw_strike_times: [f64; 3] = [1.0; 3],
+    pub more_attack_speed: f64 = 1.0,
     // Ambushing with both weapons at once: the damage of each hit. 0 means one weapon.
     pub dw_ambush_mult: f64 = 0.0,
     pub attack_time_override_s: f64 = 0.0,

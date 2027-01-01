@@ -332,9 +332,20 @@ test "W8-17 wires SkillSpec helpers, hydrate preserves asc fields, and assume_su
         sp.clear_delivery = "sequential_chain"
         sp.chain_splash_mult = 1.4
         sp.base_pack_mult = 3.2
-        let (combo, clen) = effective_dw_combo_hits(sp)
+        let (combo, _, clen) = combo_strikes(sp, true, false)
         assert clen == 3i32
         assert combo[0u64] == 1.0 && combo[1u64] == 2.0 && combo[2u64] == 2.0
+        // One weapon, equal strikes: no combo to follow.
+        let (_, _, single) = combo_strikes(sp, false, false)
+        assert single == 0i32
+        let .Some(pid) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Perforate") else { assert false }
+        let perf = world.gems.skills[pid.to_u64()]
+        let (one, times, len2h) = combo_strikes(perf, false, false)
+        assert len2h == 3i32 && one == [1.0; 4]
+        assert std.f64.abs(times[0u64] + times[1u64] + times[2u64] - 2.5765) < 1e-6
+        // Crescendo II adds a second final strike.
+        let (two, _, len4) = combo_strikes(perf, true, true)
+        assert len4 == 4i32 && two == [1.0, 2.0, 2.0, 2.0]
         assert effective_attack_time_override_s(sp) == 1.8
         assert std.f64.abs(effective_stage_mult(sp) - 2.5) < 1e-9
         assert effective_is_cost_per_second(sp)

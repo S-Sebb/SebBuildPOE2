@@ -16,6 +16,14 @@ import re
 import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+# How long each strike of a combo takes, in attacks at the skill's own speed. The tables
+# of PoB2 leave these parts out. https://poe2db.tw/us/Perforate (1.0.1) shows them as
+# "Hidden": the second strike is 150% faster and the final one 15% slower. Dual Wielding,
+# the second strike is two such attacks, one with each weapon.
+PERFORATE = {
+    "strike_times": [1, 0.4, 1.1765],
+    "dual_wield_strike_times": [1, 0.8, 1.1765],
+}
 FILES = ("act_dex.lua", "act_int.lua", "act_str.lua", "other.lua")
 
 
@@ -43,6 +51,7 @@ def parts(block):
             part["both_weapons_hit"] = True
         for key, stat in (
             ("dual_wield_damage", "active_skill_damage_+%_final_while_dual_wielding"),
+            ("more_speed", "supplementary_stat_container_attack_speed_+%_final"),
             (
                 "dual_wield_speed",
                 "active_skill_attack_speed_+%_final_while_dual_wielding",
@@ -63,6 +72,13 @@ def parts(block):
         if extra:
             part["dual_wield_extra_hits"] = int(extra)
         out.append(part)
+        # The final strike of a combo is a part of its own.
+        if has("is_final_strike") and part.get("more_speed"):
+            out[0]["strike_times"] = [
+                1,
+                1,
+                round(1 / (1 + part["more_speed"] / 100), 4),
+            ]
     return out
 
 
@@ -82,6 +98,12 @@ def main():
                 gems[m[1]] = row
             if m[1] not in attacks and "[SkillType.Attack] = true" in block:
                 attacks[m[1]] = parts(block)
+            # Two Daggers or Swords have their own, faster default attack.
+            twin = re.match(r'\nskills\["Melee(\w+?)\1Player"\]', m[0])
+            speed = re.search(r"attackSpeedMultiplier = (\d+)", block)
+            if twin and speed and attacks[m[1]]:
+                attacks[m[1]][0]["dual_wield_speed"] = float(speed[1])
+    attacks["Perforate"][0].update(PERFORATE)
     with open(os.path.join(src, "..", "manifest.xml")) as f:
         version = re.search(r'Version number="([\d.]+)"', f.read())[1]
     lines = ",\n".join(

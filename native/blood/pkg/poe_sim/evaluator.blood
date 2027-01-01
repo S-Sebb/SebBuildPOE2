@@ -2199,35 +2199,16 @@ pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
     SupportFoldMeta {}
 }
 
-priv fn effective_dw_combo_hits(spec: sebbuild.poe_types.SkillSpec) -> ([f64; 4], i32) {
-    // Support decimal-encoded combo patterns when populated (e.g. 122 -> [1, 2, 2], len 3).
-    if spec.dw_combo_hits >= 11i32 && spec.dw_combo_hits <= 9999i32 {
-        let rev: [f64; 4] = [1.0, 1.0, 1.0, 1.0]
-        let tmp: i32 = spec.dw_combo_hits
-        let n: i32 = 0i32
-        while tmp > 0i32 && n < 4i32 {
-            let d: i32 = tmp % 10i32
-            rev[n.to_u64()] = if d > 0i32 { d.to_f64() } else { 1.0 }
-            tmp = tmp / 10i32
-            n = n + 1i32
-        }
-        let out: [f64; 4] = [1.0, 1.0, 1.0, 1.0]
-        for i in 0i32..n {
-            out[i.to_u64()] = rev[(n - 1i32 - i).to_u64()]
-        }
-        return (out, n)
-    }
-    ([1.0, 1.0, 1.0, 1.0], 0i32)
-}
-
-priv fn effective_more_as_mult(spec: sebbuild.poe_types.SkillSpec) -> f64 {
-    let sk_low = sebbuild.poe_types.norm_key(spec.name)
-    // Priority-1 fallback: Charged_Slash.txt:54 (15% more Attack Speed).
-    if sk_low == "charged slash" {
-        1.15
-    } else {
-        1.0
-    }
+// The strikes of a combo: hits and length of each, and how many there are. 0 when the
+// skill repeats one and the same attack.
+priv fn combo_strikes(spec: sebbuild.poe_types.SkillSpec, dual: bool, double_final: bool) -> ([f64; 4], [f64; 4], i32) {
+    let digits = if dual && spec.dw_combo_hits >= 111i32 { spec.dw_combo_hits } else { 111i32 }
+    let times = if dual { spec.dw_strike_times } else { spec.strike_times }
+    if digits == 111i32 && times == [1.0; 3] { return ([1.0; 4], [1.0; 4], 0i32) }
+    let hits = [(digits / 100i32).to_f64(), (digits / 10i32 % 10i32).to_f64(), (digits % 10i32).to_f64()]
+    // Crescendo II performs the final strike twice.
+    ([hits[0u64], hits[1u64], hits[2u64], hits[2u64]], [times[0u64], times[1u64], times[2u64], times[2u64]],
+        if double_final { 4i32 } else { 3i32 })
 }
 
 priv fn effective_attack_time_override_s(spec: sebbuild.poe_types.SkillSpec) -> f64 {
@@ -2780,7 +2761,7 @@ priv fn build_template_opts(
         effective_stage_mult(sk_spec)
     }
     let dw_dmg_mult: f64 = if ws_stats.is_dual_wield { sk_spec.dw_dmg_mult } else { 1.0 }
-    let more_as_mult: f64 = effective_more_as_mult(sk_spec)
+    let more_as_mult: f64 = sk_spec.more_attack_speed
     opts.more_accuracy_mult = sup_meta.more_accuracy
     opts.lucky_hits_while_surrounded = sup_meta.lucky_when_surrounded
     opts.can_only_damage_low_life = sup_meta.can_only_damage_low_life
@@ -6126,7 +6107,8 @@ priv fn eval_step_with_ctx(
         let boosted = ctx.tpl.clone()
         if blade_ambush { boosted.base_more_as = boosted.base_more_as * 1.40 }
         if both_ambush {
-            boosted.dw_as_mult = 1.0
+            // Blade of Night's 30% is for its normal strikes only.
+            if blade_ambush { boosted.dw_as_mult = 1.0 }
             boosted.base_global_more = boosted.base_global_more * ctx.dw_ambush_mult
         }
         if combo > 0i32 {
@@ -7391,9 +7373,10 @@ priv fn run_template_timeline_impl(
         0.0
     }
     // Priority-1 `Perforate.txt:50-96`: 3-strike combo; final strike drills forward (0.15s interval, 3 ticks).
-    // Drill lacks "Both weapons Hit separately", so DW averages 3/5 relative to the [1, 2, 2] strikes.
+    // The drill does not hit with both weapons. The replay multiplies it by the two hits of
+    // the final strike, so Dual Wielding takes half.
     let perf_drill_mult: f64 = if is_perforate {
-        1.0 + perf_drill_ratio * (if tpl.is_dual_wield { 0.60 } else { 1.0 })
+        1.0 + perf_drill_ratio * (if tpl.is_dual_wield { 0.50 } else { 1.0 })
     } else {
         1.0
     }
@@ -7611,11 +7594,8 @@ priv fn run_template_timeline_impl(
     } else {
         1.0
     }
-    let (dw_combo_arr, dw_combo_len): ([f64; 4], i32) = if tpl.is_dual_wield && !has_shadow_assault {
-        effective_dw_combo_hits(sk_spec)
-    } else {
-        ([1.0, 1.0, 1.0, 1.0], 0i32)
-    }
+    let (dw_combo_arr, strike_times, dw_combo_len): ([f64; 4], [f64; 4], i32) = if has_shadow_assault { ([1.0; 4], [1.0; 4], 0i32) }
+        else { combo_strikes(sk_spec, tpl.is_dual_wield, sup_meta.double_final) }
     let dw_hits_eff: f64 = if tpl.is_dual_wield && !has_shadow_assault {
         sk_spec.dw_hits_per_swing
     } else {
@@ -8038,6 +8018,7 @@ priv fn run_template_timeline_impl(
         dw_hits_per_swing: dw_hits_eff,
         dw_combo_hits: dw_combo_arr,
         dw_combo_len: dw_combo_len,
+        strike_times: strike_times,
         sa_enabled: has_shadow_assault,
         sa_rat: sa_shade_rat,
         sa_shade_limit: sa_shade_limit,
