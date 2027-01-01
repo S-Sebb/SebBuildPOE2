@@ -7464,3 +7464,42 @@ test "Spirit legality uses derived passive capacity, Meta-only and per-Idol effi
         assert idols.entries[1u64].reserved_spirit < meta.entries[1u64].reserved_spirit
     }
 }
+
+test "W31 Despair respects target level, utility role, links, delay and rarity" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        ws.stats.set(sebbuild.poe_types.STAT_ALL_GEM_LV, 2.0)
+        state.skills = [sebbuild.poe_types.EquippedSkill {
+            name: "Despair", gem_lv: 15i32, quality: 20i32, role: "utility", weapon_sets_mask: 1u8,
+            supports: ["Prolonged Duration I", "Heightened Curse"],
+        }]
+        let rf = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
+        let u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
+        configure_despair(mut u, rf.despair, 82i32, .Boss)
+        assert u.curse_count == 0i32
+        configure_despair(mut u, rf.despair, 78i32, .Boss)
+        assert u.curse_count == 1i32
+        assert std.f64.abs(u.curses[0u64].chaos_res_delta + 47.0 * 1.35 * 0.50) < 1e-9
+        assert std.f64.abs(u.curses[0u64].dur_s - 8.8 * 1.30) < 1e-9
+        assert u.curses[0u64].cast_s == 0.7
+        assert u.curses[0u64].delay_s == 1.5
+        assert u.curses[0u64].mana_cost > 0.0
+        state.skills[0u64].gem_lv = 16i32
+        let high = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
+        let high_u = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
+        configure_despair(mut high_u, high.despair, 82i32, .ExpeditionClear)
+        assert high_u.curse_count == 1i32
+        assert std.f64.abs(high_u.curses[0u64].chaos_res_delta + 47.0 * 1.35 * 0.70) < 1e-9
+        state.skills[0u64].triggered_by = "Blasphemy"
+        state.skills.push(sebbuild.poe_types.EquippedSkill { name: "Blasphemy", gem_lv: 18i32, quality: 0i32 })
+        let aura = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, std.Map.new<str, i32>())
+        let au = sebbuild.poe_sim_timeline.UtilitySkillState.empty()
+        configure_despair(mut au, aura.despair, 82i32, .Boss)
+        assert au.curses[0u64].is_aura
+        assert au.curses[0u64].mana_cost == 0.0
+        assert std.f64.abs(sebbuild.poe_sim_timeline.active_curse_chaos_res_delta(au, 0.0) + 47.0 * 1.35 * 0.50 * 0.59) < 1e-9
+    }
+}

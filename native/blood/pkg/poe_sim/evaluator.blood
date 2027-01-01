@@ -3990,6 +3990,7 @@ pub struct TimelineRunFlags {
     pub conduit_life: f64 = 0.0,
     pub has_infernal_cry: bool = false,
     pub has_curse: bool = false,
+    pub despair: Option<sebbuild.poe_sim_timeline.CurseEntry> = .None,
     pub rage_on_hit: f64 = 0.0,
     pub fmark_cold_gain: f64 = 0.30,
     pub fmark_dur_mult: f64 = 1.0,
@@ -4250,6 +4251,57 @@ priv fn has_notable_for_ws(
     false
 }
 
+// Despair.txt:17-33,51-275,293-306 and GGPK act_int.lua DespairPlayer.
+// Rows 9..40. Zero in the target-level column means unrestricted, starting at 18.
+priv const DESPAIR_MAX_TARGET: [i32; 9] = [47i32, 52i32, 56i32, 61i32, 66i32, 72i32, 74i32, 76i32, 78i32]
+priv const DESPAIR_CHAOS_RES: [f64; 32] = [
+    -41.0, -41.0, -42.0, -43.0, -44.0, -44.0, -45.0, -46.0,
+    -47.0, -47.0, -48.0, -49.0, -50.0, -50.0, -51.0, -52.0,
+    -53.0, -53.0, -54.0, -55.0, -56.0, -56.0, -57.0, -57.0,
+    -57.0, -58.0, -58.0, -59.0, -59.0, -59.0, -60.0, -60.0,
+]
+priv const DESPAIR_DURATION: [f64; 32] = [
+    8.4, 8.4, 8.4, 8.6, 8.6, 8.6, 8.8, 8.8,
+    8.8, 9.0, 9.0, 9.0, 9.2, 9.2, 9.2, 9.4,
+    9.4, 9.4, 9.6, 9.6, 9.6, 9.8, 9.8, 9.8,
+    10.0, 10.0, 10.0, 10.2, 10.2, 10.2, 10.4, 10.4,
+]
+priv const DESPAIR_MANA: [f64; 32] = [
+    89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0,
+    151.0, 160.0, 169.0, 178.0, 188.0, 198.0, 208.0, 219.0,
+    230.0, 241.0, 253.0, 265.0, 277.0, 289.0, 302.0, 316.0,
+    329.0, 344.0, 358.0, 373.0, 388.0, 404.0, 420.0, 437.0,
+]
+// Blasphemy.txt:92-115,144-235,258-264. Level 8..40.
+priv const BLASPHEMY_LESS_CURSE_PCT: [f64; 33] = [
+    47.0, 46.0, 46.0, 45.0, 45.0, 44.0, 44.0, 43.0,
+    43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 39.0,
+    39.0, 38.0, 38.0, 37.0, 37.0, 36.0, 36.0, 36.0,
+    35.0, 35.0, 35.0, 35.0, 34.0, 34.0, 34.0, 34.0,
+    33.0,
+]
+
+priv fn configure_despair(
+    mut u: sebbuild.poe_sim_timeline.UtilitySkillState,
+    entry: Option<sebbuild.poe_sim_timeline.CurseEntry>,
+    enemy_level: i32,
+    scenario: sebbuild.poe_sim_timeline.ScenarioKind,
+) {
+    match entry {
+        .Some(c) => {
+            if c.max_target_level > 0i32 && enemy_level > c.max_target_level { return }
+            // Keywords.txt:1562-1571. Unique boss, Rare expedition, Magic clear.
+            let scale = if scenario.is_boss() { 0.50 } else if scenario.is_expedition() { 0.70 } else { 0.85 }
+            let idx = u.curse_count.to_u64()
+            u.curses[idx] = c
+            u.curses[idx].chaos_res_delta = u.curses[idx].chaos_res_delta * scale
+            u.curse_count = u.curse_count + 1i32
+            u.enabled = true
+        },
+        .None => {},
+    }
+}
+
 priv fn scan_timeline_run_flags_for_ws(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -4342,6 +4394,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let is_ws3_engage_swap = sk.enabled && sn == "engage" && has_manifold_master && (sk.weapon_sets_mask & 4u8) != 0u8
         if !sk.enabled || ((sk.weapon_sets_mask & ws_bit) == 0u8 && !is_ws3_engage_swap) { continue }
         let eff_lv: i32 = sk.gem_lv + prism_bonus_for_skill(prism_bonuses, sk.name)
+        let sup_curse_inc: f64 = 0.0
+        let sup_curse_delay: f64 = 1.0
         let sup_inc_dur: f64 = 0.0
         let sup_more_dur: f64 = 1.0
         let sup_inc_cdr: f64 = 0.0
@@ -4469,6 +4523,8 @@ priv fn scan_timeline_run_flags_for_ws(
                             sup_random_charge_pct = sup_random_charge_pct + mp.random_extra_charge_chance_pct
                             matched_sup_charge = true
                         }
+                        sup_curse_inc = sup_curse_inc + mp.inc_curse_effect
+                        sup_curse_delay = sup_curse_delay * mp.curse_delay_mult
                         sup_inc_dur = sup_inc_dur + mp.inc_duration
                         sup_inc_cdr = sup_inc_cdr + mp.inc_cdr
                         if mp.more_cdr > 0.0 && mp.more_cdr != 1.0 {
@@ -4887,6 +4943,56 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_extra_empowered = 0i32
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "despair" {
+            // Imported builds can mark self-cast curses as utility skills.
+            let sb = ws_stats.stats
+            let levels = sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CURSE_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_SPELL_GEM_LV) + sb.get(sebbuild.poe_types.STAT_CHAOS_GEM_LV)
+                + sb.get(sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV)
+            let idx = (std.num.clamp(eff_lv + levels.to_i32(), 9i32, 40i32) - 9i32).to_u64()
+            let c = sebbuild.poe_sim_timeline.CurseEntry.empty()
+            c.active = true
+            c.max_target_level = if idx < 9u64 { DESPAIR_MAX_TARGET[idx] } else { 0i32 }
+            let inc = sb.get(sebbuild.poe_types.STAT_CURSE_MAG_INC) / 100.0 + sup_curse_inc + 0.005 * eff_q
+            let mult = 1.0
+            let parent = sebbuild.poe_types.norm_key(sk.triggered_by)
+            if parent.is_empty() {
+                for link in sk.supports.view_of() {
+                    let key = sebbuild.poe_types.norm_key(link)
+                    if key == "blasphemy" || key == "cast on critical" || key == "cast on elemental ailment" { parent = key.clone() }
+                }
+            }
+            if !parent.is_empty() {
+                let bound = false
+                for host in state.skills.view_of() {
+                    if !host.enabled || (host.weapon_sets_mask & ws_bit) == 0u8 || sebbuild.poe_types.norm_key(host.name) != parent { continue }
+                    if parent == "blasphemy" {
+                        c.is_aura = true
+                        let bl_lv = host.gem_lv + prism_bonus_for_skill(prism_bonuses, host.name) + sb.get(sebbuild.poe_types.STAT_ALL_GEM_LV).to_i32()
+                        mult = 1.0 - BLASPHEMY_LESS_CURSE_PCT[(std.num.clamp(bl_lv, 8i32, 40i32) - 8i32).to_u64()] / 100.0
+                        if rf.gemling_alt_quality { inc = inc + host.quality.to_f64() / 100.0 }
+                        bound = true
+                    } else if parent == "cast on critical" || parent == "cast on elemental ailment" {
+                        c.is_triggered = true
+                        c.trig_coea = parent == "cast on elemental ailment"
+                        bound = true
+                    }
+                }
+                if !bound { continue }
+            }
+            c.chaos_res_delta = DESPAIR_CHAOS_RES[idx] * std.f64.max(0.0, 1.0 + inc) * mult
+            c.dur_s = DESPAIR_DURATION[idx] * std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            let cast_inc = sb.get(sebbuild.poe_types.STAT_CAST_SPEED) + sb.get(sebbuild.poe_types.STAT_SKILL_SPEED)
+                + sb.get(sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC)
+            c.cast_s = if c.is_aura || c.is_triggered { 0.0 } else { 0.70 / std.f64.max(0.25, 1.0 + cast_inc / 100.0) }
+            c.delay_s = if c.is_aura { 0.0 } else {
+                1.5 * sup_curse_delay / std.f64.max(0.1, 1.0 + sb.get(sebbuild.poe_types.STAT_FASTER_CURSE_ACTIVATION_PCT) / 100.0)
+            }
+            let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
+                + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
+            c.mana_cost = if c.is_aura { 0.0 } else { DESPAIR_MANA[idx] * sup_cost_mult / std.f64.max(0.1, 1.0 + eff / 100.0) }
+            rf.despair = .Some(c)
+            rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sebbuild.poe_types.norm_key(sk.role) == "curse" {
             rf.has_curse = true
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
@@ -5124,7 +5230,8 @@ priv fn eval_step_with_ctx(
     dyn_st.enemy_armour_broken = arm_broken
     // Heavy Frost (4959) checks active frozen status at timestamp `t` (never unconditional).
     dyn_st.enemy_frozen = sebbuild.poe_sim_timeline.is_enemy_frozen(st, t)
-    dyn_st.enemy_cursed = ctx.has_curse_skill
+    dyn_st.enemy_chaos_res_delta = st.step_chaos_res_delta
+    dyn_st.enemy_cursed = ctx.has_curse_skill || st.step_chaos_res_delta < 0.0
     // Keywords.txt:425-426. Use the current target, including after a respawn.
     dyn_st.enemy_low_life = if ctx.is_boss {
         ctx.boss_max_hp > 0.0 && st.boss_dmg_acc >= 0.65 * ctx.boss_max_hp
@@ -6791,6 +6898,7 @@ priv fn run_template_timeline_impl(
         populate_hob_scaling_config(mut hc, ws_stats, rflags)
     }
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
+    configure_despair(mut util, rflags.despair, enemy.level, scenario)
     if sk_low == "eviscerate" {
         util.primary_req_fc = 1i32
     }

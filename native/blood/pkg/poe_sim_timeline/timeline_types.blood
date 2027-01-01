@@ -295,7 +295,10 @@ pub fn HeraldConfig.empty() -> HeraldConfig {
 // ---------------------------------------------------------------------------
 // Curse & Warcry entries (flat bounded arrays, zero heap allocation)
 // ---------------------------------------------------------------------------
+@derive(Eq)
 pub struct CurseEntry {
+    pub chaos_res_delta: f64 = 0.0,
+    pub max_target_level: i32 = 0i32,
     pub active: bool,
     pub is_aura: bool,
     pub is_triggered: bool,
@@ -1518,7 +1521,9 @@ pub struct TimelineState {
     // Round-13 runtime state (defaulted for backward compatibility)
     pub stoicism_s: f64 = 0.0,
     pub remnant_collected_len: i32 = 0i32,
-    pub remnant_collected_t: [f64; 16] = [-100.0; 16],
+    // Keep pending and active Flames together for the full delay + buff duration.
+    pub remnant_collected_t: [f64; 64] = [-100.0; 64],
+    pub remnant_next: u64 = 0u64,
     pub remnant_effect_mult: f64 = 1.0,
     pub je_shards_len: i32 = 0i32,
     pub je_shards_exp: [f64; 21] = [-1.0; 21],

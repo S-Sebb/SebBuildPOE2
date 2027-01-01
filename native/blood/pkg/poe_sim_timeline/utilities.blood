@@ -98,14 +98,13 @@ pub fn push_jagged_shard(mut st: TimelineState, expiry_t: f64, max_shards: i32) 
 // Remnant Resonance collection & activation delay tracking
 // ---------------------------------------------------------------------------
 pub fn record_remnant_collected(mut st: TimelineState, t: f64) {
-    if st.remnant_collected_len >= 16i32 {
-        for i in 1i32..16i32 {
-            st.remnant_collected_t[(i - 1i32).to_u64()] = st.remnant_collected_t[i.to_u64()]
-        }
-        st.remnant_collected_t[15u64] = t
-        st.remnant_collected_len = 16i32
-    } else {
-        st.remnant_collected_t[st.remnant_collected_len.to_u64()] = t
+    // supports_1.0.1.json:33720-33743 and Into_the_Breach.txt:45-52,249.
+    // At 1.75 / 1.2 per second, a 16-entry queue evicted active Flames during
+    // the 5s delay + 8s duration. Counting timestamps does not require sorted order.
+    let cap = st.remnant_collected_t.len()
+    st.remnant_collected_t[st.remnant_next] = t
+    st.remnant_next = (st.remnant_next + 1u64) % cap
+    if st.remnant_collected_len.to_u64() < cap {
         st.remnant_collected_len = st.remnant_collected_len + 1i32
     }
 }
@@ -2625,4 +2624,15 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)
     }
     st.glory_decay_t = t
+}
+
+pub fn active_curse_chaos_res_delta(u: UtilitySkillState, t: f64) -> f64 {
+    let delta = 0.0
+    for i in 0i32..u.curse_count {
+        let c = u.curses[i.to_u64()]
+        if c.active && (c.is_aura || (t >= c.active_from && t < c.active_until)) {
+            delta = std.f64.min(delta, c.chaos_res_delta)
+        }
+    }
+    delta
 }

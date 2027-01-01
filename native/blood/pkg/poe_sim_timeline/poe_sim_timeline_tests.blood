@@ -7070,3 +7070,45 @@ test "w31 combat Brittle counts post-freeze physical hits and Corrosion counts o
     let corrosion = simulate_timeline(cfg, w31_corrosion_probe)
     assert std.f64.abs(corrosion.poison_dps - 20.0) < 1e-9
 }
+
+test "W31 Abundant Remnants keeps mature Purple Flames during Resonance delay and wraparound" {
+    let cfg = make_base_cfg(.Boss, 60.0)
+    cfg.has_into_the_breach = true
+    cfg.itb_spawn_rate_s = 1.75 / 1.2
+    cfg.itb_purple_frac = 1.0
+    cfg.itb_pickup_frac = 1.0
+    cfg.itb_purple_buff_dur_s = 8.0
+    cfg.remnant_delay_s = 5.0
+    cfg.remnant_inc_effect_pct = 40.0
+    let st = TimelineState.new(cfg.clone())
+    for i in 1i32..601i32 {
+        let t = i.to_f64() / 10.0
+        accrue_itb_flames_at(cfg, mut st, t)
+        if t < 5.0 { assert st.purple_flames == 0.0 }
+        if t >= 13.0 { assert st.purple_flames == 10.0 }
+    }
+    assert count_active_remnants(st, cfg, 74.0) == 0i32
+}
+
+test "W31 Despair spends mana and takes effect only after its cast and delay" {
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.curse_count = 1i32
+    let c = CurseEntry.empty()
+    c.active = true
+    c.mana_cost = 160.0
+    c.cast_s = 0.7
+    c.delay_s = 1.5
+    c.dur_s = 9.0
+    c.chaos_res_delta = -23.5
+    cfg.init_utilities.curses[0u64] = c
+    let st = TimelineState.new(cfg.clone())
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert std.f64.abs(st.t - 0.7) < 1e-9
+    assert active_curse_chaos_res_delta(st.util, 2.19) == 0.0
+    assert active_curse_chaos_res_delta(st.util, 2.20) == -23.5
+    assert active_curse_chaos_res_delta(st.util, 11.20) == 0.0
+    let report = session.finish(cfg.dur_s)
+    assert report.mana.total_spent == 160.0
+}
