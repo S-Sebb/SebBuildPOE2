@@ -474,7 +474,8 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
         |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert e2c_out.ran
     assert !e2c_out.improved
     assert e2c_out.early_exits >= 1i32
@@ -517,7 +518,8 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
         |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     // CI adopts Original Sin (improving 2.0 -> 2.5), so EleToChaos skips redundantly;
     // Surrounded and FlatCdBody both run, and FlatCdBody wins (5.0).
     assert multi.probes_run == 3i32
@@ -796,7 +798,8 @@ test "ItemGrantedClearSkill early exit is active and probe budget tracking uses 
         |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert oro_out.ran
     assert !oro_out.improved
     assert oro_out.early_exits >= 1i32
@@ -855,7 +858,8 @@ test "ItemGrantedClearSkill early exit is active and probe budget tracking uses 
         |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert multi.probes_run == 1i32
     // Fallback deducts budget_allocated_s (45.0) from 100.0 -> 55.0.
     assert multi.remaining_budget_s == 55.0
@@ -1005,7 +1009,8 @@ test "run_basin_probe stops cleanly between rounds and seeds when elapsed wall-c
         },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert out.ran
     assert !out.improved
     assert out.seeds_tried == 1i32
@@ -1041,7 +1046,8 @@ test "run_basin_probe stops cleanly between rounds and seeds when elapsed wall-c
         },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert out_tiny.ran
     assert !out_tiny.improved
     assert out_tiny.seeds_tried == 0i32
@@ -1096,7 +1102,8 @@ test "CI and FlatCdBody probes are eligible and execute with 20s total basin bud
         |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert multi.outcomes.len() == 5u64
     assert multi.outcomes[0u64].ran
     assert multi.outcomes[0u64].budget_allocated_s > 0.0
@@ -1176,7 +1183,8 @@ test "mixed unique pool routes Temporalis to FlatCdBody and Constricting Command
         |s: sebbuild.poe_types.BuildState, _seed: BasinSeed, _rd: i32, _b: f64| -> sebbuild.poe_types.BuildState { s.clone() },
         |_s: sebbuild.poe_types.BuildState| -> bool { false },
         |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
+            || std.perf.now_ns(),
+        )
     assert multi.outcomes[0u64].ran
     assert multi.outcomes[2u64].ran
     assert multi.outcomes[4u64].ran

@@ -114,6 +114,8 @@ pub struct StageSpec {
     // Boss and clear attacks of the stage before, set while a progression is
     // searched. Empty for the first stage or a build on its own.
     pub previous_attacks: Vec<str> = [],
+    // Which of the world's work meters this stage run is counted on.
+    pub meter: u64 = 0u64,
 }
 
 // BUILD_PRINCIPLES §2.4 keeps Shroud at base level one for travel

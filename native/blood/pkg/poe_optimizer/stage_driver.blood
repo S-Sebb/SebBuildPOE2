@@ -981,7 +981,7 @@ fn improve_weapon_set_trees(
     // Price common socket routes before splitting off their travel nodes.
     // The specialised WS solver cannot add sockets, even when both sets
     // would benefit. Spend at most a third of this refinement window here.
-    let now = std.perf.now_ns()
+    let now = clock_ns(world, stage)
     let socket_deadline = if deadline_ns > now { now + (deadline_ns - now) / 3u64 } else { now }
     let shared_blocked = blocked.clone()
     let ts = build_tree_split_state(bundle, st)
@@ -994,7 +994,7 @@ fn improve_weapon_set_trees(
         for clear in [false, true] {
             if sockets && clear { continue }
             let until = if sockets { socket_deadline } else { deadline_ns }
-            if std.perf.now_ns() >= until { break }
+            if clock_ns(world, stage) >= until { break }
             let sh = raw_ids_to_idxs(bundle.raw_id_to_idx, st.shared_nodes.view_of())
             let own = raw_ids_to_idxs(bundle.raw_id_to_idx, if clear { st.ws1_nodes.view_of() } else { st.ws2_nodes.view_of() })
             let other = raw_ids_to_idxs(bundle.raw_id_to_idx, if clear { st.ws2_nodes.view_of() } else { st.ws1_nodes.view_of() })
@@ -1008,7 +1008,7 @@ fn improve_weapon_set_trees(
             if opts.drops.is_empty() || opts.paths.is_empty() { continue }
             let drop_delta = Vec.filled<f64>(n, -1e30)
             for idx in opts.drops.view_of() {
-                if std.perf.now_ns() >= until { break }
+                if clock_ns(world, stage) >= until { break }
                 let probe = clone_build_state(st)
                 drop_exchange_node(mut probe, sockets, clear, csr.raw_ids[idx.to_u64()])
                 let r = eval_state(world, spec, stage, probe)
@@ -1026,9 +1026,9 @@ fn improve_weapon_set_trees(
             let removed = 0u64
             let cursor = 0u64
             for path in opts.paths.view_of() {
-                if std.perf.now_ns() >= until { break }
+                if clock_ns(world, stage) >= until { break }
                 while removed < path.len() && cursor < rd.len() {
-                    if std.perf.now_ns() >= until { break }
+                    if clock_ns(world, stage) >= until { break }
                     let probe = clone_build_state(base)
                     drop_exchange_node(mut probe, sockets, clear, csr.raw_ids[rd[cursor].to_u64()])
                     cursor = cursor + 1u64
@@ -1073,7 +1073,7 @@ fn improve_weapon_set_trees(
             }
         }
         if sockets {
-            if changed && std.perf.now_ns() < socket_deadline { continue }
+            if changed && clock_ns(world, stage) < socket_deadline { continue }
             if stage_has_ws3(st) { break }
             sockets = false
         } else {
@@ -1519,7 +1519,7 @@ fn run_tree_phase_with_deadline_and_req(
         csr, masks, init_idxs.view_of(), req_idx.view_of(), shared_forb.view_of(),
         socket_bonuses.view_of(), solve_cfg,
         { idxs =>
-            if deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns {
+            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                 return .Timeout
             }
             let cand = clone_build_state(base_tree)
@@ -1542,7 +1542,7 @@ fn run_tree_phase_with_deadline_and_req(
             }
         },
         { base, sid, dv, is_baseline =>
-            if deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns {
+            if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                 return .Timeout
             }
             let base_raw = idxs_to_raw_ids(csr, base)
@@ -1618,7 +1618,7 @@ fn run_tree_phase_with_deadline_and_req(
     let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
     let cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
     // Local polish (with optional weapon-set split in full mode).
-    let timed_out_tree = deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns
+    let timed_out_tree = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
     if !timed_out_tree && (cfg.enable_ws_split || !cfg.is_fast) {
         let p_cfg = sebbuild.poe_tree_solver.StagePolishConfig {
             screen: cfg.screen_swaps,
@@ -1638,7 +1638,7 @@ fn run_tree_phase_with_deadline_and_req(
             node_weights.view_of(), req_idx.view_of(), forb_idx.view_of(),
             p_cfg, hasher, mut cache,
             { sh, w1, w2 =>
-                if deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns {
+                if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                     return .Timeout
                 }
                 let cand = clone_build_state(cur_st)
@@ -1677,7 +1677,7 @@ fn run_tree_phase_with_deadline_and_req(
         }
 
         // Exact weapon-set split solver (Audit B #9).
-        let timed_out_ws = deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns
+        let timed_out_ws = deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns
         if !timed_out_ws && cfg.enable_ws_split && !cfg.is_fast && !stage.is_campaign() && ws_cap > 0i32 {
             let ws_cfg = sebbuild.poe_tree_solver.WSSplitConfig {
                 screen: cfg.screen_swaps,
@@ -1701,7 +1701,7 @@ fn run_tree_phase_with_deadline_and_req(
                 req_idx.view_of(), forb_idx.view_of(),
                 ws_cfg, hasher, mut cache,
                 { sh, w1, w2 =>
-                    if deadline_ns > 0u64 && std.perf.now_ns() >= deadline_ns {
+                    if deadline_ns > 0u64 && clock_ns(world, stage) >= deadline_ns {
                         return .Timeout
                     }
                     let cand = clone_build_state(cur_st)
@@ -7668,7 +7668,7 @@ fn run_fast_passive_coordinate_descent(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     imp_eps: f64,
     in_st: sebbuild.poe_types.BuildState,
@@ -7692,7 +7692,7 @@ fn run_fast_passive_coordinate_descent(
     let k_add: u64 = 16u64
 
     for _round in 0i32..12i32 {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
             break
         }
         let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, cur_st, gear)
@@ -7760,7 +7760,7 @@ fn run_fast_passive_coordinate_descent(
         let rem_losses = Vec.with_capacity<f64>(removable.len())
         let timed_out = false
         for rem_idx in removable.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -7785,7 +7785,7 @@ fn run_fast_passive_coordinate_descent(
         // 1-add scoring for each frontier node using +1 passive budget headroom (descending gain = best first).
         let add_gains = Vec.with_capacity<f64>(frontier.len())
         for add_idx in frontier.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -7839,10 +7839,10 @@ fn run_fast_passive_coordinate_descent(
         // Test top-K x top-K pairs greedily, applying the first strictly improving legal swap.
         let improved = false
         for rem_idx in top_rems.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
             let rem_raw = csr_raw_id_safe(csr, rem_idx)
             for add_idx in top_adds.view_of() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
                 if !has_alloc_neighbor_other_than(csr, alloc_mask.view_of(), add_idx, rem_idx) {
                     continue
                 }
@@ -7888,7 +7888,7 @@ fn run_fast_passive_coordinate_descent(
         }
 
         // Also opportunistically check articulation bridges touching top additions (up to 48).
-        if !improved && remaining_stage_s(t0, deadline_ms) > 0.25 {
+        if !improved && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
             let art_bridges = find_articulation_bridge_pairs(
                 csr, sh_idxs.view_of(), ws1_idxs.view_of(), ws2_idxs.view_of(), dead_arch,
             )
@@ -7902,7 +7902,7 @@ fn run_fast_passive_coordinate_descent(
             }
             let tried_b = 0i32
             for pair in art_bridges.view_of() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 || tried_b >= 48i32 { break }
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 || tried_b >= 48i32 { break }
                 let rem_idx = pair.0
                 let add_idx = pair.1
                 let in_top = for ta in top_adds.view_of() {
@@ -7974,7 +7974,7 @@ fn run_fast_support_coordinate_descent(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     imp_eps: f64,
     in_st: sebbuild.poe_types.BuildState,
@@ -8022,13 +8022,13 @@ fn run_fast_support_coordinate_descent(
     }
 
     for _outer in 0i32..8i32 {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
         let outer_improved = false
         for sk_i in skill_order.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
             // Restart only this skill when an improvement is found.
             for _local in 0i32..12i32 {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
                 let eq = cur_st.skills[sk_i].clone()
                 if !eq.enabled { break }
                 let host_id = match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
@@ -8051,7 +8051,7 @@ fn run_fast_support_coordinate_descent(
                     let found_add = false
                     let (tree_poison_d, tree_bleed_d) = state_has_tree_ailment_chances(world, cur_st)
                     for cand_sup in world.gems.supports.view_of() {
-                        if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+                        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
                         if !cand_sup.obtainable_in_101 || !cand_sup.sim_modeled { continue }
                         if cand_sup.is_lineage && !stage.allow_lineage { continue }
                         if !cand_sup.is_lineage && max_sup_tier > 0u8 && cand_sup.tier > max_sup_tier { continue }
@@ -8103,7 +8103,7 @@ fn run_fast_support_coordinate_descent(
 
                 // 1-swap for each socketed support on this skill.
                 for sup_pos in 0u64..eq.supports.len() {
-                    if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+                    if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
                     let rem_name = eq.supports[sup_pos]
                     let rem_sup_opt: Option<sebbuild.poe_types.SupportEffect> = match sebbuild.poe_gems.get_support_by_name(world.gems, rem_name) {
                         .Some(rid) => if rid.to_u64() < world.gems.supports.len() { .Some(world.gems.supports[rid.to_u64()].clone()) } else { .None },
@@ -8116,7 +8116,7 @@ fn run_fast_support_coordinate_descent(
                     let found_swap = false
                     let (tree_poison_d, tree_bleed_d) = state_has_tree_ailment_chances(world, cur_st)
                     for cand_sup in world.gems.supports.view_of() {
-                        if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+                        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
                         if !cand_sup.obtainable_in_101 || !cand_sup.sim_modeled { continue }
                         if cand_sup.is_lineage && !stage.allow_lineage { continue }
                         if !cand_sup.is_lineage && max_sup_tier > 0u8 && cand_sup.tier > max_sup_tier { continue }
@@ -8200,7 +8200,7 @@ fn run_full_passive_swap_sweep(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     max_passes: i32,
     in_st: sebbuild.poe_types.BuildState,
@@ -8251,7 +8251,7 @@ fn run_full_passive_swap_sweep_ex(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     max_passes: i32,
     imp_eps: f64,
@@ -8273,7 +8273,7 @@ priv fn run_full_passive_swap_sweep_ex_verified(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     max_passes: i32,
     imp_eps: f64,
@@ -8298,7 +8298,7 @@ priv fn run_full_passive_swap_sweep_ex_verified(
     let timed_out = false
     let passes = if max_passes > 0i32 { max_passes } else { 1i32 }
     for _pass in 0i32..passes {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
             timed_out = true
             break
         }
@@ -8368,7 +8368,7 @@ priv fn run_full_passive_swap_sweep_ex_verified(
         let evals_this_pass = 0i32
 
         for rem_idx in removable.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -8385,7 +8385,7 @@ priv fn run_full_passive_swap_sweep_ex_verified(
             }
             if holds_jewel { continue }
             for add_idx in frontier.view_of() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     timed_out = true
                     break
                 }
@@ -8415,7 +8415,7 @@ priv fn run_full_passive_swap_sweep_ex_verified(
                 Vec.new<i32>()
             }
             for pair in art_bridges.view_of() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     timed_out = true
                     break
                 }
@@ -8448,14 +8448,14 @@ priv fn run_full_passive_swap_sweep_ex_verified(
         // frontier/bridge order regardless of worker completion order.
         let offset = 0u64
         while !timed_out && offset < pairs.len() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
             let stop = std.num.min(offset + 32u64, pairs.len())
             let batch = pairs.view_of()[offset..stop]
             let scores = if threads > 1u64 && batch.len() > 1u64 {
-                std.tasks.par_map<(i32, i32), Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>>(batch, |pair| {
+                meter_map<(i32, i32), Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>>(world, stage, batch, |pair| {
                     score_passive_trial(world, bundle, spec, stage, prev_opt, cur_st, pair, gear)
                 })
             } else {
@@ -9111,7 +9111,7 @@ priv fn replay_support_axes(
     }
     let stage = pool.scoring_stage
     if threads > 1u64 && pending.len() > 1u64 {
-        let scores = std.tasks.par_map<u64, sebbuild.poe_types.SimResult>(pending.view_of(), |i| {
+        let scores = meter_map<u64, sebbuild.poe_types.SimResult>(world, stage, pending.view_of(), |i| {
             measure_finalist(world, spec, stage, memo.nominations[i], memo.scores_by_axis[i])
         })
         for j in 0u64..pending.len() {
@@ -9160,7 +9160,7 @@ fn run_full_support_swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     max_passes: i32,
     threads: u64,
@@ -9184,7 +9184,7 @@ priv fn run_full_support_swap_sweep_cached(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     max_passes: i32,
     threads: u64,
@@ -9202,7 +9202,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     max_passes: i32,
     threads: u64,
@@ -9271,13 +9271,13 @@ priv fn run_full_support_swap_sweep_cached_verified(
     }
 
     for _pass in 0i32..passes {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
             timed_out = true
             break
         }
         let any_improved_pass = false
         for sk_i in skill_order.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -9304,7 +9304,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
 
             // Finish up to 4 local improvements on this skill before advancing to the next.
             for _local in 0i32..4i32 {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     timed_out = true
                     break
                 }
@@ -9335,7 +9335,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                         let stop = std.num.min(add_offset + 64u64, cands.len())
                         let trials = Vec.with_capacity<sebbuild.poe_types.BuildState>(stop - add_offset)
                         for ci in cands.view_of()[add_offset..stop] {
-                            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                                 timed_out = true
                                 break
                             }
@@ -9405,7 +9405,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                 if eq.supports.is_empty() { break }
 
                 for sup_pos in 0u64..eq.supports.len() {
-                    if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                    if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                         timed_out = true
                         break
                     }
@@ -9423,7 +9423,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
 
                     let eligible = Vec.with_capacity<u64>(cands.len())
                     for ci in cands.view_of() {
-                        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                             timed_out = true
                             break
                         }
@@ -9466,7 +9466,7 @@ priv fn run_full_support_swap_sweep_cached_verified(
                     let fast_score = cur_res.clone()
                     let start = 0u64
                     while start < eligible.len() {
-                        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                             timed_out = true
                             break
                         }
@@ -9745,7 +9745,7 @@ fn run_full_support_2swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
@@ -9757,7 +9757,7 @@ fn run_full_support_2swap_sweep_ex(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     is_fast: bool,
     threads: u64,
@@ -9772,7 +9772,7 @@ priv fn run_full_support_2swap_sweep_ex_cached(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     is_fast: bool,
     threads: u64,
@@ -9791,7 +9791,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     is_fast: bool,
     threads: u64,
@@ -9871,7 +9871,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
     }
     let all_converged = true
     let timed_out = for sk_i in skill_order_s2.view_of() {
-        if remaining_stage_s(t0, deadline_ms) <= 0.5 {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.5 {
             all_converged = false
             break true
         }
@@ -9969,7 +9969,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             all_converged = false
             let lin_scores = Vec.with_capacity<f64>(lin_cands.len())
             for lid in lin_cands.view_of() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     lin_scores.push(-1e18)
                     continue
                 }
@@ -10034,7 +10034,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             let top_ids = Vec.new<u16>()
             let top_scores = Vec.new<f64>()
             for cid in pool.view_of() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     all_converged = false
                     break
                 }
@@ -10080,12 +10080,12 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             // Double additions when >= 2 sockets are open.
             if open_sockets >= 2i32 && sel_ids.len() >= 2u64 {
                 for a in 0u64..sel_ids.len() {
-                    if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                    if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                         all_converged = false
                         break
                     }
                     for b in (a + 1u64)..sel_ids.len() {
-                        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                             all_converged = false
                             break
                         }
@@ -10101,7 +10101,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             // Rapid Attacks II + Brutality I) that single-add scoring had to skip due to conflict.
             if !init_ids.is_empty() && open_sockets >= 1i32 && (!sel_ids.is_empty() || pool.len() >= 2u64) {
                 for di in 0u64..init_ids.len() {
-                    if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                    if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                         all_converged = false
                         break
                     }
@@ -10126,12 +10126,12 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
                     }
                     if drop_sel.len() < 2u64 { continue }
                     for a in 0u64..drop_sel.len() {
-                        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                             all_converged = false
                             break
                         }
                         for b in (a + 1u64)..drop_sel.len() {
-                            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                                 all_converged = false
                                 break
                             }
@@ -10153,7 +10153,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             let improved_u = false
             let offset = 0u64
             while offset < open_trials.len() {
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     all_converged = false
                     break
                 }
@@ -10219,7 +10219,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             catalog.view_of(), init_ids.view_of(), pool.view_of(), empty_lock, used_lin.view_of(), s_cfg,
             { combos =>
                 let scores = Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(combos.len(), .Illegal)
-                if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     return Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(combos.len(), .Timeout)
                 }
                 // Construct, validate and price each trial on its worker too.
@@ -10243,7 +10243,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
                     indices.push(i)
                 }
                 let results = if threads > 1u64 && indices.len() > 1u64 {
-                    std.tasks.par_map<u64, Option<sebbuild.poe_tree_solver.EvalStatus>>(indices.view_of(), |i| {
+                    meter_map<u64, Option<sebbuild.poe_tree_solver.EvalStatus>>(world, stage, indices.view_of(), |i| {
                         score_support_trial(world, spec, stage, cur_st, cur_res, sk_i, host_id, combos[i].view_of(), pricing, gear)
                     })
                 } else {
@@ -10521,7 +10521,7 @@ priv fn fill_primary_supports_quick(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     fixed_pass: bool,
     threads: u64,
@@ -10559,7 +10559,7 @@ priv fn fill_primary_supports_quick(
     }
     let limit = std.num.min(stage.max_links - 1i32, in_st.skills[sk_i].supports.len().to_i32() + max_add)
     for _slot in 0i32..max_add {
-        if (!fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25) || cur_st.skills[sk_i].supports.len().to_i32() >= limit { break }
+        if (!fixed_pass && remaining_stage_s(world, t0, deadline_ms) <= 0.25) || cur_st.skills[sk_i].supports.len().to_i32() >= limit { break }
         let eq = cur_st.skills[sk_i]
         let cur_ids = Vec.with_capacity<u16>(eq.supports.len())
         for esn in eq.supports.view_of() {
@@ -10576,7 +10576,7 @@ priv fn fill_primary_supports_quick(
         let flags = skill_mech_flags_for_state(world.gems, cur_st, eq, tree_poison_gr, tree_bleed_gr)
         let trials = Vec.new<u16>()
         for s in world.gems.supports.view_of() {
-            if !fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+            if !fixed_pass && remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
             if !s.obtainable_in_101 || !s.sim_modeled { continue }
             if s.is_lineage && !stage.allow_lineage { continue }
             if !s.is_lineage && max_sup_tier > 0u8 && s.tier > max_sup_tier { continue }
@@ -10607,11 +10607,11 @@ priv fn fill_primary_supports_quick(
         }
         // All candidates at one slot share a parent. Reduce in trial order.
         let start = 0u64
-        while start < trials.len() && (fixed_pass || remaining_stage_s(t0, deadline_ms) > 0.25) {
+        while start < trials.len() && (fixed_pass || remaining_stage_s(world, t0, deadline_ms) > 0.25) {
             let stop = std.num.min(start + 96u64, trials.len())
             let batch = trials.view_of()[start..stop]
             let scores = if threads > 1u64 && batch.len() > 1u64 {
-                std.tasks.par_map<u16, Option<(bool, f64)>>(batch, |id| {
+                meter_map<u16, Option<(bool, f64)>>(world, stage, batch, |id| {
                     let local_memo = sebbuild.poe_sim.TimelineMemo {}
                     primary_link_score(world, spec, stage, cur_st, gear, sk_i, cur_ids.view_of(), id, mut local_memo)
                 })
@@ -10823,7 +10823,7 @@ priv fn find_lowest_value_non_primary_slot(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     cur_st: sebbuild.poe_types.BuildState,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     fixed_pass: bool,
 ) -> (i32, u64) needs { std.sys.Clock } {
@@ -10838,7 +10838,7 @@ priv fn find_lowest_value_non_primary_slot(
         if !sebbuild.poe_types.uses_active_gem_slot(eq) { continue }
         let ek = sebbuild.poe_types.norm_key(eq.name)
         if ek == boss_k || ek == clear_k { continue }
-        if !fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        if !fixed_pass && remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
         let tmp = clone_build_state(cur_st)
         tmp.skills[si].enabled = false
         let r_tmp = eval_state(world, spec, stage, tmp)
@@ -10982,7 +10982,7 @@ fn run_discrete_polish_sweep(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
@@ -11033,7 +11033,7 @@ fn run_discrete_polish_sweep_ex(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     threads: u64,
     is_fast: bool,
@@ -11056,7 +11056,7 @@ priv fn run_discrete_polish_sweep_verified(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     threads: u64,
     is_fast: bool,
@@ -11087,7 +11087,7 @@ priv fn run_discrete_polish_sweep_verified(
             asc_truncated = true
         }
         for st_info in subtrees.view_of() {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -11210,7 +11210,7 @@ priv fn run_discrete_polish_sweep_verified(
     let sk_probes = 0i32
     let sk_probe_cap = if is_fast { 16i32 } else { 256i32 }
     for sk in legal_sks.view_of() {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
             timed_out = true
             break
         }
@@ -11263,7 +11263,7 @@ priv fn run_discrete_polish_sweep_verified(
                 skill_truncated = true
                 break
             }
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -11326,7 +11326,7 @@ priv fn run_discrete_polish_sweep_verified(
     // 3. Check weapon-set binding flips on enabled skills.
     //    Only probe WS3 masks (4..=7) when Weapon3 is actually equipped and non-empty.
     for si in 0u64..cur_st.skills.len() {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
             timed_out = true
             break
         }
@@ -11349,7 +11349,7 @@ priv fn run_discrete_polish_sweep_verified(
         }
         for am in alt_masks.view_of() {
             if am == cur_mask { continue }
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                 timed_out = true
                 break
             }
@@ -11400,7 +11400,7 @@ priv fn run_discrete_polish_sweep_verified(
         let cap = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(host, stage.char_lv, stage.allow_corrupt_gem_21)
         for lv in sebbuild.poe_gems.skill_min_obtainable_level(host)..(cap + 1i32) {
             if lv == eq.gem_lv { continue }
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { timed_out = true; break }
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { timed_out = true; break }
             let trial = cur_st.clone()
             trial.skills[i].gem_lv = lv
             if !stage_budget_ok(world.economy, trial, stage) { continue }
@@ -11419,7 +11419,7 @@ priv fn run_discrete_polish_sweep_verified(
 
     if !is_fast && !timed_out && (stage.tier == .Late || stage.tier == .Chase) {
         for weapon in equipped_weapon_refits(world, stage, cur_st) {
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { timed_out = true; break }
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { timed_out = true; break }
             let trial = sebbuild.poe_opt_repairs.with_item_replaced(cur_st, .Weapon1, weapon)
             if !stage_budget_ok(world.economy, trial, stage) { continue }
             let r = eval_state(world, spec, stage, trial)
@@ -11536,7 +11536,7 @@ priv fn try_gear_subsets(
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     donor: sebbuild.poe_types.BuildState,
-    t0: std.time.Timer,
+    t0: StageTimer,
     dl: u64,
     mut best: sebbuild.poe_types.BuildState,
     mut best_r: sebbuild.poe_types.SimResult,
@@ -11565,7 +11565,7 @@ priv fn try_gear_subsets(
     }
     let ev = 0u64
     for mask in 1u64..(1u64 << swaps.len()) {
-        if remaining_stage_s(t0, dl) <= 0.05 { break }
+        if remaining_stage_s(world, t0, dl) <= 0.05 { break }
         let updates = Vec.new<sebbuild.poe_types.LiteralItem>()
         for i in 0u64..swaps.len() {
             if (mask & (1u64 << i)) != 0u64 { updates.push(swaps[i].clone()) }
@@ -11574,7 +11574,7 @@ priv fn try_gear_subsets(
             world.catalog, anchor, updates.view_of(), sebbuild.poe_opt_repairs.stage_attr_budget_opt(stage), [], .Some(world.uniques),
         ) else { continue }
         for alternate in [false, true] {
-            if alternate && (!try_skills || remaining_stage_s(t0, dl) <= 0.05) { break }
+            if alternate && (!try_skills || remaining_stage_s(world, t0, dl) <= 0.05) { break }
             let trial = swapped.clone()
             if alternate { trial.skills = donor.skills.clone() }
             let score = eval_state(world, spec, stage, trial)
@@ -12853,7 +12853,7 @@ priv fn challenge_default_attack(
     stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
     score: sebbuild.poe_types.SimResult,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     fixed_pass: bool,
     threads: u64,
@@ -12875,7 +12875,7 @@ priv fn challenge_default_attack(
     }
     let drop = -2i32
     for id in ctx.eligible_skill_ids.view_of() {
-        if !fixed_pass && remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
+        if !fixed_pass && remaining_stage_s(world, t0, deadline_ms) <= 0.25 { break }
         let sk = world.gems.skills[id.to_u64()]
         if sk.name == st.primary_boss_skill
             || !sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false)
@@ -13582,7 +13582,7 @@ fn challenge_final_loadout(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
     ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32, spec: sebbuild.poe_types.BuildSpec,
     scoring: sebbuild.poe_types.StageSpec, prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer, deadline_ms: u64, opts: OptimizeOptions, p7_imp_eps: f64,
+    t0: StageTimer, deadline_ms: u64, opts: OptimizeOptions, p7_imp_eps: f64,
     initial_short: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
     mut out_st: sebbuild.poe_types.BuildState, mut measured: sebbuild.poe_types.SimResult,
     mut checks: FinalChecks,
@@ -13625,10 +13625,10 @@ fn challenge_final_loadout(
         if reselect_measured(world, spec, stage, mut pool, mut out_st, mut measured) {
             checks = FinalChecks {}
             replace = true
-            if remaining_stage_s(t0, deadline_ms) <= 0.5 { break }
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.5 { break }
             continue
         }
-        if remaining_stage_s(t0, deadline_ms) <= 0.5 { break }
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.5 { break }
         // Recovery can change both the mapping spender and the affordable
         // boss opener. Only challenge an admitted, fully measured host.
         if !stage.is_campaign() && out_st.primary_clear_skill == "Eviscerate"
@@ -13676,7 +13676,7 @@ fn challenge_final_loadout(
         }
         // 1. Passive 1-for-1 sweep (bounded share so remaining 3 sweeps are never starved).
         if !changed && !checks.passive_audit_ok {
-            let rv_pw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
+            let rv_pw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(world, t0), deadline_ms, rv_rem_sweeps)
             let dead_flags_rv = build_dead_arch_flags_for_state(world, spec, out_st)
             let dead_arch_rv = clear_timeless_radius_from_dead_mask(
                 world, bundle, out_st,
@@ -13715,8 +13715,8 @@ fn challenge_final_loadout(
         }
         let support_memo = SupportTrialMemo { enabled: two_swaps, compare_axes: !stage.is_campaign() }
         // 2. Support 1-swap sweep.
-        if !changed && !checks.support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
-            let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
+        if !changed && !checks.support_audit_ok && remaining_stage_s(world, t0, deadline_ms) > 0.5 {
+            let rv_sw_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(world, t0), deadline_ms, rv_rem_sweeps)
             let (rv_sw_st, rv_sw_res, rv_sw_done, rv_sw_ev, rv_sw_chk) = run_full_support_swap_sweep_cached_verified(
                 world, spec, stage, t0, rv_sw_dl_ms, 1i32, threads, out_st, out_res, mut support_memo,
                 { trial, score => verify_final_move(world, spec, stage, mut pool, out_st, out_res, trial, score) },
@@ -13747,8 +13747,8 @@ fn challenge_final_loadout(
             rv_rem_sweeps = rv_rem_sweeps - 1i32
         }
         // 3. Discrete sweep (ascendancy subtrees + primary skills + WS bindings).
-        if !changed && !checks.discrete_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.5 {
-            let rv_dp_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(t0), deadline_ms, rv_rem_sweeps)
+        if !changed && !checks.discrete_audit_ok && remaining_stage_s(world, t0, deadline_ms) > 0.5 {
+            let rv_dp_dl_ms = bounded_cert_sweep_deadline_ms(timer_elapsed_ms(world, t0), deadline_ms, rv_rem_sweeps)
             let (rv_dp_st, rv_dp_res, rv_dp_done, rv_dp_ev, rv_dp_chk, rv_dp_imp_cnt) = run_discrete_polish_sweep_verified(
                 world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, rv_dp_dl_ms, threads, false, out_st, out_res,
                 { trial, score => !respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr)
@@ -13780,7 +13780,7 @@ fn challenge_final_loadout(
             rv_rem_sweeps = rv_rem_sweeps - 1i32
         }
         // 4. Support 2-swap sweep.
-        if !changed && !checks.support_2swap_audit_ok && two_swaps && remaining_stage_s(t0, deadline_ms) > 0.5 {
+        if !changed && !checks.support_2swap_audit_ok && two_swaps && remaining_stage_s(world, t0, deadline_ms) > 0.5 {
             let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex_cached_verified(
                 world, spec, stage, t0, deadline_ms, false, threads, out_st, out_res, mut support_memo,
                 true, mut pool,
@@ -13844,7 +13844,7 @@ priv fn optimize_stage_from_seed(
         .None => .None,
     }
     let frontier = CandidateFrontier {}
-    let t0 = std.time.Timer.start()
+    let t0 = StageTimer.start(world, stage)
     let cfg = opts.to_optimizer_config()
     let deadline_ms = stage_deadline_ms(stage, cfg)
     let warnings = Vec.new<str>()
@@ -13983,7 +13983,7 @@ priv fn optimize_stage_from_seed(
     let rounds = if repeated { 2i32 } else { search_cfg.outer_rounds }
     let fit_jewels_late = false
     for _r in 0i32..rounds {
-        if !cfg.is_fast && _r > 0i32 && remaining_stage_s(t0, deadline_ms) <= cert_reserve_s + 2.0 {
+        if !cfg.is_fast && _r > 0i32 && remaining_stage_s(world, t0, deadline_ms) <= cert_reserve_s + 2.0 {
             break
         }
         // Phase 1: Ascendancy, active skills, supports & Spirit.
@@ -14021,8 +14021,8 @@ priv fn optimize_stage_from_seed(
             } else {
                 6.0
             }
-            let p2_avail_s = std.f64.max(1.0, remaining_stage_s(t0, deadline_ms) - cert_reserve_s - p3_p5_reserve_s)
-            std.perf.now_ns() + (p2_avail_s * 1000000000.0).to_u64()
+            let p2_avail_s = std.f64.max(1.0, remaining_stage_s(world, t0, deadline_ms) - cert_reserve_s - p3_p5_reserve_s)
+            clock_ns(world, stage) + (p2_avail_s * 1000000000.0).to_u64()
         }
         let (s2, r2, e2) = run_tree_phase_with_deadline(
             world, bundle, tree_masks, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, tree_cfg, cur_st, cur_res, p2_deadline_ns,
@@ -14148,7 +14148,7 @@ priv fn optimize_stage_from_seed(
     // Phase 6: Basin probes & MAP-Elites exploration in full mode only.
     let probes_run = 0i32
     let probes_improved = 0i32
-    let rem_for_basins = remaining_stage_s(t0, deadline_ms)
+    let rem_for_basins = remaining_stage_s(world, t0, deadline_ms)
     // Leave room for post-repair loadout probes without borrowing Phase 7 time.
     let polish_s = if stage.tier == .Chase || stage.tier == .Late { 6.0 } else { 0.0 }
     let subset_s = if polish_s > 0.0 { 2.0 }
@@ -14182,7 +14182,7 @@ priv fn optimize_stage_from_seed(
         }
         let basin_eval_cnt = 0u64
         let basin_adapt_cnt = 0u64
-        let basin_start_ns = std.perf.now_ns()
+        let basin_start_ns = clock_ns(world, stage)
         let basin_budget_ns = (budget_s * 1000000000.0).to_u64()
         let basin_deadline_ns = basin_start_ns + basin_budget_ns
         let ci_start_idxs = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
@@ -14204,7 +14204,7 @@ priv fn optimize_stage_from_seed(
                 eval_state(world, spec, stage, s)
             },
             { s, seed, _iters, b =>
-                let now_ns = std.perf.now_ns()
+                let now_ns = clock_ns(world, stage)
                 let rem_ns = if now_ns >= basin_deadline_ns { 0u64 } else { basin_deadline_ns - now_ns }
                 let rem_basin_s = rem_ns.to_f64() / 1000000000.0
                 let eff_b = std.f64.min(b, rem_basin_s)
@@ -14228,7 +14228,7 @@ priv fn optimize_stage_from_seed(
                         polish_max_cycles: if eff_b < 4.0 { 1i32 } else { 2i32 },
                     }
                     let sr0 = eval_state(world, spec, stage, s)
-                    let adapt_dl_ns = std.perf.now_ns() + (eff_b * 1000000000.0).to_u64()
+                    let adapt_dl_ns = clock_ns(world, stage) + (eff_b * 1000000000.0).to_u64()
                     let clamped_dl_ns = if adapt_dl_ns < basin_deadline_ns { adapt_dl_ns } else { basin_deadline_ns }
                     let (st_t, _res_t, e_t) = run_tree_phase_with_deadline_and_req(
                         world, bundle, tree_masks, kw_table, ci_incompat, ci_idx,
@@ -14241,6 +14241,7 @@ priv fn optimize_stage_from_seed(
             },
             { s => respec_exceeded_with_csr(prev_opt, stage, s, bundle.csr) },
             { s, stg => stage_budget_ok(world.economy, s, stg) },
+            || clock_ns(world, stage),
         )
         total_evals = total_evals + basin_eval_cnt + basin_adapt_cnt
         probes_run = mb.probes_run
@@ -14334,15 +14335,15 @@ priv fn optimize_stage_from_seed(
     // For endgame, also revisit the original seed as a complete alternative
     // source of skills and gear, keeping the current tree and weapons.
     let reserved_s = cert_reserve_s + polish_s
-    if !cfg.is_fast && subset_s > 0.0 && remaining_stage_s(t0, deadline_ms) > reserved_s + 0.25 {
+    if !cfg.is_fast && subset_s > 0.0 && remaining_stage_s(world, t0, deadline_ms) > reserved_s + 0.25 {
         let subset_dl = std.num.min(deadline_ms - (reserved_s * 1000.0).to_u64(),
-            timer_elapsed_ms(t0) + (subset_s * 1000.0).to_u64())
+            timer_elapsed_ms(world, t0) + (subset_s * 1000.0).to_u64())
         if prev_opt is .Some(pr) && should_probe_previous_gear(stage, cur_res, pr.sim) {
             total_evals = total_evals + try_gear_subsets(
                 world, bundle, spec, stage, prev_opt, pr.state, t0, subset_dl, mut cur_st, mut cur_res,
             )
         }
-        if gear_seed is .Some(seed) && remaining_stage_s(t0, subset_dl) > 0.1 {
+        if gear_seed is .Some(seed) && remaining_stage_s(world, t0, subset_dl) > 0.1 {
             total_evals = total_evals + try_gear_subsets(
                 world, bundle, spec, stage, prev_opt, seed, t0, subset_dl, mut cur_st, mut cur_res,
             )
@@ -14421,7 +14422,7 @@ priv fn optimize_stage_from_seed(
             cur_res = iir_pre_res
         }
     }
-    if !cfg.is_fast && polish_s > 0.0 && remaining_stage_s(t0, deadline_ms) > cert_reserve_s + 0.5 {
+    if !cfg.is_fast && polish_s > 0.0 && remaining_stage_s(world, t0, deadline_ms) > cert_reserve_s + 0.5 {
         let polish_dl = deadline_ms - (cert_reserve_s * 1000.0).to_u64()
         let (up_st, up_res, up_evals) = polish_endgame_loadout(
             world, bundle, spec, stage, cfg, prev_opt, arch, cur_st, cur_res, t0, polish_dl, opts.threads,
@@ -14430,11 +14431,11 @@ priv fn optimize_stage_from_seed(
         cur_res = up_res
         total_evals = total_evals + up_evals
         opt_discrete_evals = opt_discrete_evals + up_evals
-    } else if !cfg.is_fast && stage.tier == .Mid && remaining_stage_s(t0, deadline_ms) > cert_reserve_s + 0.25 {
+    } else if !cfg.is_fast && stage.tier == .Mid && remaining_stage_s(world, t0, deadline_ms) > cert_reserve_s + 0.25 {
         // Mid gear repairs can free attributes for a higher primary gem level.
         // Use spare time only, leaving the certification reserve intact.
         let travel_evals = polish_primary_travel(
-            world, bundle, spec, stage, prev_opt, t0, timer_elapsed_ms(t0) + 250u64, mut cur_st, mut cur_res,
+            world, bundle, spec, stage, prev_opt, t0, timer_elapsed_ms(world, t0) + 250u64, mut cur_st, mut cur_res,
         )
         total_evals = total_evals + travel_evals
         opt_discrete_evals = opt_discrete_evals + travel_evals
@@ -14612,7 +14613,7 @@ priv fn optimize_stage_from_seed(
     // give the rescues below a start they can finish. The time limit is only
     // a safeguard: the pass normally ends on its own within a few seconds.
     if cfg.is_fast && pool.keys.is_empty() && !stage.is_campaign() {
-        let o = run_general_polish(world, spec, stage, prev_opt, t0, timer_elapsed_ms(t0) + FAST_POLISH_LIMIT_MS, false, cur_st, cur_res,
+        let o = run_general_polish(world, spec, stage, prev_opt, t0, timer_elapsed_ms(world, t0) + FAST_POLISH_LIMIT_MS, false, cur_st, cur_res,
             { _from, _base, _trial, _r => true })
         total_evals += o.evals
         if o.improved {
@@ -14711,12 +14712,12 @@ priv fn optimize_stage_from_seed(
     for _p7_outer in 0i32..(p7_reverify_max + 1i32) {
         if cfg.is_fast { break }
         if _p7_outer > 0i32 && (!zm_post_chg && !post_changed) { break }
-        if _p7_outer > 0i32 && remaining_stage_s(t0, deadline_ms) <= 1.0 { break }
+        if _p7_outer > 0i32 && remaining_stage_s(world, t0, deadline_ms) <= 1.0 { break }
 
         // Stage 0: Fast Pre-Convergence BEFORE Certification (cheapest first!).
         // Cap Stage 0 at <= 40% of total stage budget and reserve >= 60% of remaining
         // Phase 7 time for Stage 1 + post-P7 certification sweeps.
-        let rem_p7_entry = remaining_stage_s(t0, deadline_ms)
+        let rem_p7_entry = remaining_stage_s(world, t0, deadline_ms)
         let total_stage_s = deadline_ms.to_f64() / 1000.0
         let s1_cert_reserve_s = if stage.tier == .Chase || stage.stage_num >= 10i32 {
             std.f64.min(rem_p7_entry * 0.80, 55.0)
@@ -14732,16 +14733,16 @@ priv fn optimize_stage_from_seed(
         }
         let s0_budget_s = std.f64.min(std.f64.max(0.0, rem_p7_entry - s1_cert_reserve_s), s0_hard_cap_s)
         let s0_dl_ms = if s0_budget_s > 2.0 {
-            let cap_ms = timer_elapsed_ms(t0) + (s0_budget_s * 1000.0).to_u64()
+            let cap_ms = timer_elapsed_ms(world, t0) + (s0_budget_s * 1000.0).to_u64()
             if cap_ms < deadline_ms { cap_ms } else { deadline_ms }
         } else {
-            timer_elapsed_ms(t0)
+            timer_elapsed_ms(world, t0)
         }
         // Open or refine splits on the repaired loadout, before certification.
         // Spend only Stage 0 time and leave the exact audit reserve untouched.
         if _p7_outer == 0i32 && cfg.enable_ws_split && stage.tier == .Chase && cur_res.legal && s0_budget_s > 2.0 {
-            let split_s = std.f64.min(4.0, remaining_stage_s(t0, s0_dl_ms) * 0.40)
-            let split_deadline = std.perf.now_ns() + (split_s * 1000000000.0).to_u64()
+            let split_s = std.f64.min(4.0, remaining_stage_s(world, t0, s0_dl_ms) * 0.40)
+            let split_deadline = clock_ns(world, stage) + (split_s * 1000000000.0).to_u64()
             let split_flags = build_dead_arch_flags_for_state(world, spec, cur_st)
             let split_dead = clear_timeless_radius_from_dead_mask(world, bundle, cur_st,
                 sebbuild.poe_opt_tree_rules.dead_archetype_node_ids_mask(kw_table, split_flags),
@@ -14772,14 +14773,14 @@ priv fn optimize_stage_from_seed(
         // instead of repeating a partial discrete sweep after each edit.
         let discrete_last = stage.tier == .Mid
         // 0a. Score primary links first so expensive discrete probes cannot starve them.
-        let rem_sw0 = remaining_stage_s(t0, s0_dl_ms)
+        let rem_sw0 = remaining_stage_s(world, t0, s0_dl_ms)
         if rem_sw0 > 2.0 {
             let sw0_cap_s = if stage.is_campaign() {
                 std.f64.min(rem_sw0 * 0.5, 6.0)
             } else {
                 std.f64.min(rem_sw0 * 0.7, 16.0)
             }
-            let sw0_dl_ms = timer_elapsed_ms(t0) + (sw0_cap_s * 1000.0).to_u64()
+            let sw0_dl_ms = timer_elapsed_ms(world, t0) + (sw0_cap_s * 1000.0).to_u64()
             let eff_sw0_dl_ms = if sw0_dl_ms < s0_dl_ms { sw0_dl_ms } else { s0_dl_ms }
             let first_memo = SupportTrialMemo { compare_axes: !stage.is_campaign() }
             let (st_sw0, res_sw0, sw0_done, sw0_ev, sw0_chk) = run_full_support_swap_sweep_cached(
@@ -14818,7 +14819,7 @@ priv fn optimize_stage_from_seed(
         let discrete_verified = false
         for _dp0 in 0i32..6i32 {
             if discrete_last { break }
-            let rem_dp0 = remaining_stage_s(t0, s0_dl_ms)
+            let rem_dp0 = remaining_stage_s(world, t0, s0_dl_ms)
             if rem_dp0 <= 1.0 { break }
             let (st_dp0, res_dp0, dp0_done, dp0_ev, dp0_chk, dp0_imp_cnt) = run_discrete_polish_sweep_ex(
                 world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, s0_dl_ms, opts.threads, cfg.is_fast, cur_st, cur_res,
@@ -14862,17 +14863,17 @@ priv fn optimize_stage_from_seed(
             }
         }
         // 0c. Fast passive coordinate descent loop (up to 4 iterations) until 0 improvements.
-        let rem_fp0 = remaining_stage_s(t0, s0_dl_ms)
+        let rem_fp0 = remaining_stage_s(world, t0, s0_dl_ms)
         if rem_fp0 > 2.0 {
             let fast_cap_s = if stage.is_campaign() {
                 std.f64.min(rem_fp0 * 0.25, 4.0)
             } else {
                 std.f64.min(rem_fp0 * 0.35, 8.0)
             }
-            let fast_dl_ms = timer_elapsed_ms(t0) + (fast_cap_s * 1000.0).to_u64()
+            let fast_dl_ms = timer_elapsed_ms(world, t0) + (fast_cap_s * 1000.0).to_u64()
             let eff_fast_dl_ms = if fast_dl_ms < s0_dl_ms { fast_dl_ms } else { s0_dl_ms }
             for _fd in 0i32..4i32 {
-                if remaining_stage_s(t0, eff_fast_dl_ms) <= 0.25 { break }
+                if remaining_stage_s(world, t0, eff_fast_dl_ms) <= 0.25 { break }
                 let dead_flags_0 = build_dead_arch_flags_for_state(world, spec, cur_st)
                 let dead_arch_0 = clear_timeless_radius_from_dead_mask(
                     world, bundle, cur_st,
@@ -14920,14 +14921,14 @@ priv fn optimize_stage_from_seed(
         discrete_audit_ok = discrete_verified
         if discrete_verified { improving_discrete = 0i32 }
         for _conv in 0i32..16i32 {
-            let rem_round_s = remaining_stage_s(t0, deadline_ms)
+            let rem_round_s = remaining_stage_s(world, t0, deadline_ms)
             if rem_round_s <= 0.25 { break }
             let any_changed = false
             let sweep_timed_out = false
 
             let links_done = support_audit_ok && (!cfg.enable_2swap_supports || support_2swap_audit_ok)
             if !discrete_settled && (!discrete_last || (passive_audit_ok && links_done))
-                && remaining_stage_s(t0, deadline_ms) > 0.25 {
+                && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
                 let (st_dp, res_dp, dp_done, dp_ev, dp_chk, dp_imp_cnt) = run_discrete_polish_sweep_ex(
                     world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, opts.threads, cfg.is_fast, cur_st, cur_res,
                 )
@@ -14974,7 +14975,7 @@ priv fn optimize_stage_from_seed(
                     discrete_settled = true
                     discrete_audit_ok = true
                     improving_discrete = 0i32
-                } else if remaining_stage_s(t0, deadline_ms) <= 0.25 {
+                } else if remaining_stage_s(world, t0, deadline_ms) <= 0.25 {
                     sweep_timed_out = true
                 } else {
                     // Sweep truncated without timing out: proceed to passive/support audits
@@ -14989,7 +14990,7 @@ priv fn optimize_stage_from_seed(
             // time slice here restarts the same prefix during revalidation
             // and discards the support memo before pairs can use it.
             // Exact passive 1-for-1 certification.
-            if !any_changed && !sweep_timed_out && (discrete_last || discrete_settled) && !passive_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+            if !any_changed && !sweep_timed_out && (discrete_last || discrete_settled) && !passive_audit_ok && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
                 let dead_flags_p7 = build_dead_arch_flags_for_state(world, spec, cur_st)
                 let dead_arch_p7 = clear_timeless_radius_from_dead_mask(
                     world, bundle, cur_st,
@@ -15018,10 +15019,10 @@ priv fn optimize_stage_from_seed(
                         cur_st = fn_st
                         cur_res = fn_res
                         // Run bounded passive descent before the next discrete sweep.
-                        let rem_q = remaining_stage_s(t0, deadline_ms)
+                        let rem_q = remaining_stage_s(world, t0, deadline_ms)
                         if rem_q > 1.5 {
                             let q_cap_s = std.f64.min(rem_q * 0.2, 4.0)
-                            let q_dl_ms = timer_elapsed_ms(t0) + (q_cap_s * 1000.0).to_u64()
+                            let q_dl_ms = timer_elapsed_ms(world, t0) + (q_cap_s * 1000.0).to_u64()
                             let eff_q_dl_ms = if q_dl_ms < deadline_ms { q_dl_ms } else { deadline_ms }
                             let dead_flags_q = build_dead_arch_flags_for_state(world, spec, cur_st)
                             let dead_arch_q = clear_timeless_radius_from_dead_mask(
@@ -15084,7 +15085,7 @@ priv fn optimize_stage_from_seed(
 
             let support_memo = SupportTrialMemo { enabled: cfg.enable_2swap_supports, compare_axes: !stage.is_campaign() }
             // Step C: Exact exhaustive support 1-add/1-swap certification across all skills.
-            if !any_changed && !sweep_timed_out && (discrete_last || discrete_settled) && passive_audit_ok && !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+            if !any_changed && !sweep_timed_out && (discrete_last || discrete_settled) && passive_audit_ok && !support_audit_ok && remaining_stage_s(world, t0, deadline_ms) > 0.25 {
                 let (st_sw, res_sw, sw_done, sw_ev, sw_chk) = run_full_support_swap_sweep_cached(
                     world, spec, stage, t0, deadline_ms, 1i32, opts.threads, cur_st, cur_res, mut support_memo,
                 )
@@ -15139,7 +15140,7 @@ priv fn optimize_stage_from_seed(
                 && support_audit_ok
                 && cfg.enable_2swap_supports
                 && !support_2swap_attempted && !support_2swap_audit_ok
-                && remaining_stage_s(t0, deadline_ms) > 0.5
+                && remaining_stage_s(world, t0, deadline_ms) > 0.5
             {
                 support_2swap_attempted = true
                 let (st_s2, res_s2, s2_done, s2_ev, s2_chk) = run_full_support_2swap_sweep_ex_cached(
@@ -15559,7 +15560,7 @@ priv fn optimize_stage_from_seed(
         .Some(pr) => total_stage_respec_with_csr(pr.state, out_st, bundle.csr),
         .None => 0i32,
     }
-    let elapsed_ms = timer_elapsed_ms(t0)
+    let elapsed_ms = timer_elapsed_ms(world, t0)
     let elapsed_s = elapsed_ms.to_f64() / 1000.0
     let discrete_ok = checks.discrete_audit_ok && (cfg.is_fast || checks.general_audit_ok)
     if !cfg.is_fast && !checks.general_audit_ok {
@@ -15647,7 +15648,7 @@ priv fn polish_belt_variants(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     threads: u64,
-    t0: std.time.Timer,
+    t0: StageTimer,
     dl: u64,
     mut best: sebbuild.poe_types.BuildState,
     mut best_r: sebbuild.poe_types.SimResult,
@@ -15674,7 +15675,7 @@ priv fn polish_belt_variants(
     let ev = 0u64
     let blocked = Vec.new<(u64, f64)>()
     let start = 0u64
-    while start < states.len() && remaining_stage_s(t0, dl) > 0.5 {
+    while start < states.len() && remaining_stage_s(world, t0, dl) > 0.5 {
         let stop = std.num.min(start + 128u64, states.len())
         let scores = eval_states_maybe_par(world, spec, stage, states.view_of()[start..stop], threads)
         ev = ev + scores.len()
@@ -15699,7 +15700,7 @@ priv fn polish_belt_variants(
         if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { .Equal }
     })
     for i in 0u64..std.num.min(3u64, blocked.len()) {
-        if remaining_stage_s(t0, dl) < 0.5 { break }
+        if remaining_stage_s(world, t0, dl) < 0.5 { break }
         let st = states[blocked[i].0]
         let r = eval_state(world, spec, stage, st)
         let (trial, score, _, n) = run_defensive_ehp_upgrade_pass(world, spec, stage, st, r)
@@ -15722,7 +15723,7 @@ priv fn polish_primary_travel(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer,
+    t0: StageTimer,
     dl: u64,
     mut best: sebbuild.poe_types.BuildState,
     mut best_r: sebbuild.poe_types.SimResult,
@@ -15743,7 +15744,7 @@ priv fn polish_primary_travel(
         // already have sufficient attributes without moving a travel node.
         if stage.tier == .Mid {
             let lv = cap
-            while lv > eq.gem_lv && remaining_stage_s(t0, dl) > 0.1 {
+            while lv > eq.gem_lv && remaining_stage_s(world, t0, dl) > 0.1 {
                 let trial = best.clone()
                 trial.skills[i].gem_lv = lv
                 let r = eval_state(world, spec, stage, trial)
@@ -15766,7 +15767,7 @@ priv fn polish_primary_travel(
                 trial.skills[i].gem_lv = cap
                 let moved = 0i32
                 for j in 0u64..trial.travel_attrs.len() {
-                    if remaining_stage_s(t0, dl) <= 0.1 { return ev }
+                    if remaining_stage_s(world, t0, dl) <= 0.1 { return ev }
                     if moved >= 4i32 { break }
                     let (nid, attr) = trial.travel_attrs[j]
                     if attr != src || !trial.shared_nodes.contains(nid) { continue }
@@ -15865,14 +15866,14 @@ priv fn try_affordable_weapon(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     anchor: sebbuild.poe_types.BuildState,
     weapon: sebbuild.poe_types.LiteralItem,
-    t0: std.time.Timer,
+    t0: StageTimer,
     dl: u64,
     mut best: sebbuild.poe_types.BuildState,
     mut best_r: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.sys.Clock } {
     let ev = 0u64
     for item in affordable_weapon_variants(world.items, weapon) {
-        if remaining_stage_s(t0, dl) <= 0.25 { break }
+        if remaining_stage_s(world, t0, dl) <= 0.25 { break }
         let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
             world.catalog, anchor, [item.clone()], .None, [], .Some(world.uniques),
         ) else { continue }
@@ -15914,14 +15915,14 @@ priv fn polish_endgame_loadout(
     arch: str,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
-    t0: std.time.Timer,
+    t0: StageTimer,
     deadline_ms: u64,
     threads: u64,
 ) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, u64) needs { std.sys.Clock, std.tasks.Tasks } {
     let best = clone_build_state(in_st)
     let best_r = clone_sim_result(in_res)
     let ev = 0u64
-    let limit = timer_elapsed_ms(t0) + 6000u64
+    let limit = timer_elapsed_ms(world, t0) + 6000u64
     let dl = if limit < deadline_ms { limit } else { deadline_ms }
     let prev: Option<sebbuild.poe_types.BuildState> = match prev_opt {
         .Some(pr) => .Some(pr.state.clone()),
@@ -15940,10 +15941,10 @@ priv fn polish_endgame_loadout(
     let over_dps = in_res.boss_dps
     let ehp_trials = 0i32
     for base in bases {
-        if remaining_stage_s(t0, dl) < 0.5 { break }
+        if remaining_stage_s(world, t0, dl) < 0.5 { break }
         // Revisit the same crit crafts as the gear phase after attribute and mana repairs.
         for mode in [4i32, ATTACK_CRIT_PROFILE, 3i32] {
-            if remaining_stage_s(t0, dl) < 0.5 { break }
+            if remaining_stage_s(world, t0, dl) < 0.5 { break }
             let .Some(w) = synth_weapon_profile(world.items, stage, .Weapon1, base, [], ci, mode) else { continue }
             let items = Vec.new<sebbuild.poe_types.LiteralItem>()
             items.push(w)
@@ -15988,7 +15989,7 @@ priv fn polish_endgame_loadout(
                 ev = ev + me
             }
             if !stage.meets_ehp_floor(r.sim_ehp_min) && ehp_trials < 2i32
-                && r.boss_dps > best_r.boss_dps && remaining_stage_s(t0, dl) > 1.5
+                && r.boss_dps > best_r.boss_dps && remaining_stage_s(world, t0, dl) > 1.5
             {
                 ehp_trials = ehp_trials + 1i32
                 let (hs, hr, _, he) = run_ehp_floor_recovery_pass(world, bundle, spec, stage, cfg, prev_opt, st, r)
@@ -16006,7 +16007,7 @@ priv fn polish_endgame_loadout(
         }
     }
 
-    if over_budget is .Some(expensive) && remaining_stage_s(t0, dl) > 0.25 {
+    if over_budget is .Some(expensive) && remaining_stage_s(world, t0, dl) > 0.25 {
         ev += try_affordable_weapon(world, bundle, spec, stage, prev_opt, in_st, expensive, t0, dl, mut best, mut best_r)
     }
 
@@ -16033,7 +16034,7 @@ priv fn polish_endgame_loadout(
 
     // Gear and travel changes can unlock utility gems that did not fit during Phase 1.
     // Re-evaluate them on the final attributes before the exact support sweeps.
-    if remaining_stage_s(t0, dl) > 0.5 && best_r.legal {
+    if remaining_stage_s(world, t0, dl) > 0.5 && best_r.legal {
         let snap = build_eval_snapshot(world, spec, stage, best, best_r)
         let ctx = build_skill_opt_ctx(world, spec, stage, best, snap, false)
         let (trial, score) = sebbuild.poe_opt_skills_spirit.post_spirit_util_competition(
@@ -16070,7 +16071,7 @@ priv fn polish_endgame_loadout(
             world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
         ) else { continue }
         let lv = cap
-        while lv >= eq.gem_lv && remaining_stage_s(t0, dl) > 0.1 {
+        while lv >= eq.gem_lv && remaining_stage_s(world, t0, dl) > 0.1 {
             let st = clone_build_state(best)
             st.skills[i].gem_lv = lv
             if eq.quality < 20i32 { st.skills[i].quality = 20i32 }
@@ -16089,7 +16090,7 @@ priv fn polish_endgame_loadout(
             lv = lv - 1i32
         }
     }
-    if stage.tier == .Chase && remaining_stage_s(t0, dl) > 0.5 {
+    if stage.tier == .Chase && remaining_stage_s(world, t0, dl) > 0.5 {
         ev = ev + polish_belt_variants(world, spec, stage, threads, t0, dl, mut best, mut best_r)
     }
     (best, best_r, ev)

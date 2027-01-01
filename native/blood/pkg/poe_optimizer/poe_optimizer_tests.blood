@@ -141,7 +141,7 @@ test "discrete audit refuses to certify a primary gem below an affordable level"
         }
         let r = eval_state(world, spec, stage, st)
         let (next, score, done, _, _, imp) = run_discrete_polish_sweep(
-            world, asc, bundle, kw, ci, ci_idx, spec, stage, .None, std.time.Timer.start(), 15000u64, st, r,
+            world, asc, bundle, kw, ci, ci_idx, spec, stage, .None, StageTimer.real(), 15000u64, st, r,
         )
         assert !done && imp > 0i32 && score.legal && score.objective > r.objective
         assert stage_budget_ok(world.economy, next, stage)
@@ -150,7 +150,7 @@ test "discrete audit refuses to certify a primary gem below an affordable level"
         // the same neighborhood must be exhausted on the original loadout.
         let rejected = 0i32
         let (kept, _, exhausted, _, checked, wins) = run_discrete_polish_sweep_verified(
-            world, asc, bundle, kw, ci, ci_idx, spec, stage, .None, std.time.Timer.start(), 15000u64,
+            world, asc, bundle, kw, ci, ci_idx, spec, stage, .None, StageTimer.real(), 15000u64,
             4u64, false, st, r, { _trial, _score => rejected += 1i32; false },
         )
         assert exhausted && checked > 0i32 && rejected > 0i32 && wins == 0i32
@@ -196,7 +196,7 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
         let r = eval_state(world, spec, stage, st)
         assert stage_gates_met(st, r, stage) && r.boss_dps < original.boss_dps
         let bundle = world.tree_bundle_for_class(spec.class_name)
-        let n = polish_primary_travel(world, bundle, spec, stage, .None, std.time.Timer.start(), 2000u64, mut st, mut r)
+        let n = polish_primary_travel(world, bundle, spec, stage, .None, StageTimer.real(), 2000u64, mut st, mut r)
         assert n > 0u64 && r.boss_dps >= original.boss_dps
         assert stage_gates_met(st, r, stage) && stage_budget_ok(world.economy, st, stage)
         assert st.travel_attrs == loaded.results.stages[7u64].state.travel_attrs
@@ -2563,7 +2563,7 @@ test "W19B-04: support certification tests additions on enabled 0-support skill 
             primary_boss_skill: "Herald of Ash", primary_clear_skill: "Herald of Ash", asc_choices: [],
         }
         let base_res = eval_state(world, spec, act6, st)
-        let t0 = std.time.Timer.start()
+        let t0 = StageTimer.real()
         let (_out_st, _out_res, _done, _evals, checked) = run_full_support_swap_sweep(
             world, spec, act6, t0, 10000u64, 1i32, 1u64, st, base_res,
         )
@@ -2868,7 +2868,7 @@ test "W20B-04: Phase 7 reserves and Two-Tier sweep complete cleanly on passive a
             sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
         )
         let r0 = eval_state(world, spec, late, st)
-        let t0 = std.time.Timer.start()
+        let t0 = StageTimer.real()
         let (fp_st, fp_res, _fp_chg, fp_ev, _fp_chk) = run_fast_passive_coordinate_descent(
             world, bundle, dead_arch, spec, late, .None, t0, 15000u64, 1e-6, st, r0,
         )
@@ -3220,7 +3220,7 @@ test "W21B-04: Phase 7 certifies passives, supports, and discrete sweeps cleanly
             sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
         )
         let r0 = eval_state(world, spec, late, st)
-        let t0 = std.time.Timer.start()
+        let t0 = StageTimer.real()
         // Tier 1 fast passive descent + Tier 2.1 passive cert + Tier 2.2 support cert + Tier 2.3 discrete cert.
         let (fp_st, fp_res, _fp_chg, _fp_ev, _fp_chk) = run_fast_passive_coordinate_descent(
             world, bundle, dead_arch, spec, late, .None, t0, 15000u64, 1e-6, st, r0,
@@ -3475,7 +3475,7 @@ test "W22B-04: canonicalize oscillation guard and discrete-before-sweeps Phase 7
             sebbuild.poe_opt_tree_rules.foreign_class_start_mask(bundle.csr),
         )
         let r0 = eval_state(world, tiny_spec, tiny_stage, st_cert)
-        let t0 = std.time.Timer.start()
+        let t0 = StageTimer.real()
         let (dp_st, dp_res, dp_done, _dp_ev, _dp_chk, dp_imp) = run_discrete_polish_sweep(
             world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, tiny_spec, tiny_stage, .None, t0, 15000u64, st_cert, r0,
         )
@@ -3866,10 +3866,10 @@ test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement pro
         trial.primary_boss_skill = "Shadow Assault"
         trial.primary_clear_skill = "Shadow Assault"
         let (single, n_single) = fill_primary_supports_quick(
-            world, spec, late, std.time.Timer.start(), 15000u64, false, 1u64, trial, 0u64, 3i32,
+            world, spec, late, StageTimer.real(), 15000u64, false, 1u64, trial, 0u64, 3i32,
         )
         let (pooled, n_pool) = fill_primary_supports_quick(
-            world, spec, late, std.time.Timer.start(), 15000u64, false, 4u64, trial, 0u64, 3i32,
+            world, spec, late, StageTimer.real(), 15000u64, false, 4u64, trial, 0u64, 3i32,
         )
         assert n_single > 1u64 && n_single == n_pool
         assert single.skills[0u64].supports == pooled.skills[0u64].supports
@@ -3877,15 +3877,15 @@ test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement pro
         // The bounded fast pass must reach link fitting even after the
         // preceding gear/tree phases have used the entire stage clock.
         let (fixed, n_fixed) = fill_primary_supports_quick(
-            world, spec, late, std.time.Timer.start(), 0u64, true, 1u64, trial, 0u64, 3i32,
+            world, spec, late, StageTimer.real(), 0u64, true, 1u64, trial, 0u64, 3i32,
         )
         let (fixed_pool, n_fixed_pool) = fill_primary_supports_quick(
-            world, spec, late, std.time.Timer.start(), 15000u64, true, 4u64, trial, 0u64, 3i32,
+            world, spec, late, StageTimer.real(), 15000u64, true, 4u64, trial, 0u64, 3i32,
         )
         assert n_fixed > 1u64 && n_fixed == n_fixed_pool
         assert fixed.skills[0u64].supports == fixed_pool.skills[0u64].supports
         let res0 = eval_state(world, spec, late, st0)
-        let t0 = std.time.Timer.start()
+        let t0 = StageTimer.real()
         let (_st1, _res1, complete, _ev1, checked, _imp) = run_discrete_polish_sweep_ex(
             world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
             spec, late, .None, t0, 15000u64, 4u64, true, st0, res0,
@@ -5127,7 +5127,7 @@ test "W29C-02: R25 Code 3 #1 support 2-swap never falsely certifies truncated Li
             supports: ["Close Combat I", "Brutality I", "Rapid Attacks I", "Concentrated Area", "Heavy Swing"],
         })
         let res0 = eval_state(world, spec, chase, st)
-        let t0 = std.time.Timer.start()
+        let t0 = StageTimer.real()
         // Count how many obtainable, sim-modeled Lineage supports are compatible with this skill.
         let host_opt = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, st.skills[0u64])
         let compat_lin = 0u64
@@ -5152,7 +5152,7 @@ test "W29C-02: R25 Code 3 #1 support 2-swap never falsely certifies truncated Li
         assert !done_fast
         // In certification mode (!is_fast), ALL compatible Lineage supports enter the pool;
         // if the deadline cannot finish evaluating them all, MUST NOT certify!
-        let t1 = std.time.Timer.start()
+        let t1 = StageTimer.real()
         let (_sc, _rc, done_short, _evc, _chkc) = run_full_support_2swap_sweep_ex(
             world, spec, chase, t1, 400u64, false, 4u64, st, res0,
         )
@@ -5748,14 +5748,14 @@ test "Pair certification reuses only unchanged single trials and preserves the r
         let res0 = eval_state(world, spec, chase, st)
         let memo = SupportTrialMemo { enabled: true }
         let (base, result, settled, _, _) = run_full_support_swap_sweep_cached(
-            world, spec, chase, std.time.Timer.start(), 30000u64, 1i32, 4u64, st, res0, mut memo,
+            world, spec, chase, StageTimer.real(), 30000u64, 1i32, 4u64, st, res0, mut memo,
         )
         assert settled && memo.enabled && memo.scores.len() > 0u64
         let (cached, cr, cd, ce, _) = run_full_support_2swap_sweep_ex_cached(
-            world, spec, chase, std.time.Timer.start(), 30000u64, false, 4u64, base, result, mut memo,
+            world, spec, chase, StageTimer.real(), 30000u64, false, 4u64, base, result, mut memo,
         )
         let (plain, pr, pd, pe, _) = run_full_support_2swap_sweep_ex(
-            world, spec, chase, std.time.Timer.start(), 30000u64, false, 1u64, base, result,
+            world, spec, chase, StageTimer.real(), 30000u64, false, 1u64, base, result,
         )
         assert cd == pd && cr.objective == pr.objective && ce < pe
         assert cached.skills[0u64].supports == plain.skills[0u64].supports

@@ -7292,6 +7292,7 @@ pub struct TimelineMemo {
     probed_rage_effect: f64 = 1.0,
     entries: Vec<TimelineEntry> = [],
     cursor: u64 = 0u64,
+    steps: u64 = 0u64,   // simulated so far, for the work meter
 }
 
 priv fn rage_effect(ctx: StepCtx) -> f64 {
@@ -7308,6 +7309,7 @@ priv fn run_timeline_cached(
         }
     }
     let rep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(cfg, ctx, eval_step_with_ctx)
+    memo.steps += std.num.max(0i32, rep.steps_run).to_u64()
     if memo.capacity > 0u64 {
         let entry = TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: rep.clone() }
         if memo.entries.len() < memo.capacity { memo.entries.push(entry) }
@@ -12657,7 +12659,10 @@ fn evaluate_hydrated_cached(
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
     mut memo: TimelineMemo,
 ) -> sebbuild.poe_types.SimResult {
-    evaluate_hydrated_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, false)
+    let before = memo.steps
+    let r = evaluate_hydrated_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, false)
+    world.meters.evaluated(stage.meter, memo.steps - before)
+    r
 }
 
 // Nomination only. Retain the same enemies, travel, resource ledgers and
@@ -12669,7 +12674,10 @@ pub fn screen_mapping_rotation(
 ) -> sebbuild.poe_types.SimResult {
     let (state, errors) = hydrate_gear_trial(world, trial, gear)
     let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard, level: 82i32, fail_fast: true }
-    evaluate_hydrated_windows(world, spec, stage, state, errors.view_of(), replay, .None, mut memo, true)
+    let before = memo.steps
+    let r = evaluate_hydrated_windows(world, spec, stage, state, errors.view_of(), replay, .None, mut memo, true)
+    world.meters.evaluated(stage.meter, memo.steps - before)
+    r
 }
 
 priv fn evaluate_hydrated_windows(
@@ -13507,10 +13515,13 @@ pub fn evaluate_build_batch_par(
     for i in 0u64..n {
         indices.push(i)
     }
-    std.tasks.par_map<u64, sebbuild.poe_types.SimResult>(
+    world.meters.parallel(stage.meter, n)
+    let out = std.tasks.par_map<u64, sebbuild.poe_types.SimResult>(
         indices.view_of(),
         |i| evaluate_build_state(world, spec, stage, states[i]),
     )
+    world.meters.serial(stage.meter)
+    out
 }
 
 // ---------------------------------------------------------------------------

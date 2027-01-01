@@ -385,6 +385,8 @@ struct ProgressionPath {
     alternatives: Vec<sebbuild.poe_types.BuildState> = [],
     // Sum of the measured objectives, in log damage.
     value: f64 = 0.0,
+    // Stays with its clear attack while the other paths may change theirs.
+    keeps_clear: bool = false,
 }
 
 struct PathRun {
@@ -406,18 +408,32 @@ fn optimize_progression(
     let paths: Vec<ProgressionPath> = [ProgressionPath {}]
     for idx in 0u64..stages.len() {
         let stage = stages[idx]
-        let jobs = path_jobs(stage, paths.len(), opts.fast)
+        let jobs = path_jobs(stage, paths.view_of(), opts.fast)
         let runs = if jobs.len() > 1u64 {
-            std.tasks.par_map<(u64, StageStart), PathRun>(jobs.view_of(), |job| run_path_stage(world, asc_meta, spec, stage, paths[job.0], job.0, job.1, warm, opts))
+            let all = Vec.new<u64>()
+            for i in 0u64..jobs.len() { all.push(i) }
+            let seeds = if opts.fast { Vec.new<str>() } else {
+                std.tasks.par_map<u64, str>(all.view_of(), |i| start_key(world, spec, stage, paths[jobs[i].0], jobs[i].1, warm, opts))
+            }
+            let runs = Vec.new<u64>()
+            let started = std.Set.new<str>()
+            for i in all.view_of() {
+                if !seeds.is_empty() {
+                    if started.contains(seeds[i]) { continue }
+                    started.insert(seeds[i].clone())
+                }
+                runs.push(i)
+            }
+            std.tasks.par_map<u64, PathRun>(runs.view_of(), |i| run_path_stage(world, asc_meta, spec, stage, paths[jobs[i].0], jobs[i].0, jobs[i].1, i + 1u64, warm, opts))
         } else {
             let one = Vec.new<PathRun>()
-            one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], 0u64, jobs[0u64].1, warm, opts))
+            one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], 0u64, jobs[0u64].1, 1u64, warm, opts))
             one
         }
         if show_prog && runs.len() > 1u64 {
             for r in runs.view_of() {
                 let m = r.outcome.stage_result.sim
-                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: objective=${m.objective} boss=${m.boss_dps} clear=${m.clear_dps} legal=${m.legal}")
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: objective=${m.objective} boss=${m.boss_dps} clear=${m.clear_dps} legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
             }
         }
         paths = keep_paths(paths.view_of(), runs.view_of())
@@ -432,38 +448,91 @@ fn optimize_progression(
     best.outcomes.clone()
 }
 
-priv fn run_path_stage(
-    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
-    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
-    path: ProgressionPath, index: u64, start: StageStart,
+// Two starts that assemble the same first build search the same way to the
+// same result. Run only one of them.
+priv fn start_key(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    path: ProgressionPath, start: StageStart, warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+    let (staged, from, own) = staged_start(stage, path, start, warm, opts)
+    let (seed, _, arch, style, carried, _) = build_initial_seed_and_carry(world, spec, staged, from, own.to_optimizer_config(), own)
+    let keep = if start == .KeepClear { staged.allowed_clear_skills[0u64].clone() } else { "" }
+    let before = if from is .Some(f) { sebbuild.poe_opt_io.serialize_build_state_json(f.state) } else { "" }
+    "${sebbuild.poe_opt_io.serialize_build_state_json(seed)}|$arch|$style|$carried|$keep|$before"
+}
+
+priv fn staged_start(
+    stage: sebbuild.poe_types.StageSpec, path: ProgressionPath, start: StageStart,
     warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
-) -> PathRun needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+) -> (sebbuild.poe_types.StageSpec, Option<sebbuild.poe_types.UnifiedStageResult>, OptimizeOptions) {
     let prev: Option<sebbuild.poe_types.UnifiedStageResult> = if path.outcomes.is_empty() { .None }
         else { .Some(path.outcomes[path.outcomes.len() - 1u64].stage_result.clone()) }
     let from = resolve_predecessor_stage(prev, warm, stage.stage_num, opts.seed_from_results)
     let own = opts.clone()
     own.start = start
-    let alternatives = path.alternatives.clone()
     let staged = stage.clone()
-    if from is .Some(before) { staged.previous_attacks = [before.state.primary_boss_skill.clone(), before.state.primary_clear_skill.clone()] }
+    if from is .Some(before) {
+        staged.previous_attacks = [before.state.primary_boss_skill.clone(), before.state.primary_clear_skill.clone()]
+        if start == .KeepClear { staged.allowed_clear_skills = [before.state.primary_clear_skill.clone()] }
+    }
+    (staged, from, own)
+}
+
+priv fn run_path_stage(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    path: ProgressionPath, index: u64, start: StageStart, meter: u64,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+) -> PathRun needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let (staged, from, own) = staged_start(stage, path, start, warm, opts)
+    staged.meter = if opts.fast { 0u64 } else { meter }
+    let clock = std.time.Timer.start()
+    let alternatives = path.alternatives.clone()
     let outcome = optimize_stage_from_seed(world, asc_meta, spec, staged, from, own,
         find_warm_stage(warm, stage.stage_num), mut alternatives)
+    let counted = outcome.elapsed_ms
+    outcome.elapsed_ms = std.time.Timer.elapsed_ms(clock)
+    outcome.stage_result.elapsed_s = outcome.elapsed_ms.to_f64() / 1000.0
+    if !opts.fast { outcome.counted_ms = counted }
     PathRun { path: index, start, outcome, alternatives }
 }
 
 // Paths are sorted by value, and all go on. The best one is also tried with
 // new gear and, where no respec limit applies, from nothing carried at all.
-// Runs share the machine within fixed stage times: a few that finish find
-// more than many that are cut off.
-fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: u64, fast: bool) -> Vec<(u64, StageStart)> {
+// From the first endgame stage one path stays with its clear attack. Gear
+// settles around whichever attack leads early, so an attack the character
+// already knows would otherwise never be fitted with gear of its own.
+// More than five runs at once only slow each other down.
+fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: [ProgressionPath], fast: bool) -> Vec<(u64, StageStart)> {
     let jobs = Vec.new<(u64, StageStart)>()
-    for i in 0u64..paths { jobs.push((i, StageStart.Best)) }
-    // The first stage carries nothing, so all its starts are the same.
-    if fast || stage.stage_num <= 1i32 { return jobs }
+    if fast || stage.stage_num <= 1i32 || paths.is_empty() {
+        for i in 0u64..paths.len() { jobs.push((i, StageStart.Best)) }
+        // The first stage carries nothing, so all its starts are the same.
+        return jobs
+    }
+    // Once the keeper leads, it has won, and a new one starts from it.
+    let keeper = if stage.is_campaign() { paths.len() } else {
+        for i in 1u64..paths.len() { if paths[i].keeps_clear && can_keep_clear(stage, paths[i]) { break i } }
+        else { if can_keep_clear(stage, paths[0u64]) { 0u64 } else { paths.len() } }
+    }
+    for i in 0u64..paths.len() {
+        if i == keeper && i > 0u64 { jobs.push((i, StageStart.KeepClear)) }
+        else if keeper == 0u64 && i == PATH_WIDTH - 1u64 { continue }
+        else { jobs.push((i, StageStart.Best)) }
+    }
+    if keeper == 0u64 { jobs.push((0u64, StageStart.KeepClear)) }
     jobs.push((0u64, StageStart.FreshGear))
     if stage.max_respec_from_prev is .None { jobs.push((0u64, StageStart.Rebuild)) }
-    else if paths > 1u64 { jobs.push((1u64, StageStart.FreshGear)) }
+    else if paths.len() > 1u64 { jobs.push((1u64, StageStart.FreshGear)) }
     jobs
+}
+
+priv fn can_keep_clear(stage: sebbuild.poe_types.StageSpec, path: ProgressionPath) -> bool {
+    // With one permitted attack every path keeps it.
+    if path.outcomes.is_empty() || stage.allowed_clear_skills.len() == 1u64 { return false }
+    let skill = path.outcomes[path.outcomes.len() - 1u64].stage_result.state.primary_clear_skill
+    !skill.is_empty() && sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(skill,
+        stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }
 
 // Keep the best path, then the best ones with different equipment. Near
@@ -477,6 +546,7 @@ fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath>
         p.alternatives = r.alternatives.clone()
         // An illegal stage never beats a legal one, whatever its damage.
         p.value = p.value + (if sim.legal { sim.objective } else { -1000.0 })
+        p.keeps_clear = r.start == .KeepClear && sim.legal
         all.push(p)
     }
     all.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering =>
@@ -485,6 +555,15 @@ fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath>
     let out = Vec.new<ProgressionPath>()
     let families = std.Set.new<str>()
     let states = std.Set.new<str>()
+    // Hold a place for the path that stays with its clear attack.
+    for p in all.view_of() {
+        if !p.keeps_clear { continue }
+        let st = p.outcomes[p.outcomes.len() - 1u64].stage_result.state
+        states.insert(sebbuild.poe_opt_io.serialize_build_state_json(st))
+        families.insert(progression_family(st))
+        out.push(p.clone())
+        break
+    }
     for distinct in [true, false] {
         for p in all.view_of() {
             if out.len() >= PATH_WIDTH { break }
@@ -696,7 +775,7 @@ pub fn optimize_build(
         }
     }
 
-    let total_ms = timer_elapsed_ms(t_build)
+    let total_ms = std.time.Timer.elapsed_ms(t_build)
 
     .Ok(BuildOptOutcome {
         build_id: spec.build_id.clone(),

@@ -22,6 +22,7 @@ pub struct WorldContext {
     pub costly_passives: sebbuild.poe_mods.CostlyPassives,
     pub monk_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     pub duelist_bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    pub meters: WorkMeters,
 }
 
 pub fn load_world_context(
@@ -89,6 +90,7 @@ pub fn load_world_context(
         costly_passives: costly_passives,
         monk_bundle: monk_bundle,
         duelist_bundle: duelist_bundle,
+        meters: WorkMeters.new(),
     }
 }
 

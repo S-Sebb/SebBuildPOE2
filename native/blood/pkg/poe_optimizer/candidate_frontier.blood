@@ -75,7 +75,7 @@ fn measure_batch(
     let short = stage.clone()
     short.damage_benchmark = .None
     let scores = if threads > 1u64 && fresh.len() > 1u64 {
-        std.tasks.par_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(fresh.view_of(), |st| {
+        meter_map<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(world, stage, fresh.view_of(), |st| {
             measure_finalist(world, spec, stage, st, eval_state(world, spec, short, st))
         })
     } else {
@@ -224,7 +224,7 @@ fn benchmark_finalists(
         if stage_gates_met(unique[i], trials[i], damage_stage) { shortlist.push(i) }
     }
     let scores = if threads > 1u64 && shortlist.len() > 1u64 {
-        std.tasks.par_map<u64, sebbuild.poe_types.SimResult>(shortlist.view_of(), |i| {
+        meter_map<u64, sebbuild.poe_types.SimResult>(world, stage, shortlist.view_of(), |i| {
             measure_finalist(world, spec, stage, unique[i], trials[i])
         })
     } else {

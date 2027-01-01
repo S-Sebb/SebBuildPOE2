@@ -1132,7 +1132,7 @@ fn search_mapping_rotations(
         for id in ctx.eligible_skill_ids.view_of() { jobs.push((mask, id)) }
     }
     let fits = if threads > 1u64 {
-        std.tasks.par_map<(u8, u16), MappingFit>(jobs.view_of(), |job| {
+        meter_map<(u8, u16), MappingFit>(world, stage, jobs.view_of(), |job| {
             fit_mapping_skill(world, spec, stage, st, ctx, boss, refit, job.0, job.1)
         })
     } else {

@@ -165,7 +165,7 @@ fn challenge_boss_attacks(
     let jobs = Vec.new<(u8, u16)>()
     for mask in [1u8, 2u8] { for id in ctx.eligible_skill_ids.view_of() { jobs.push((mask, id)) } }
     let fits = if threads > 1u64 {
-        std.tasks.par_map<(u8, u16), MappingFit>(jobs.view_of(), |job| fit_boss_skill(world, spec, stage, st, ctx, job.0, job.1))
+        meter_map<(u8, u16), MappingFit>(world, stage, jobs.view_of(), |job| fit_boss_skill(world, spec, stage, st, ctx, job.0, job.1))
     } else {
         let serial = Vec.new<MappingFit>()
         for (mask, id) in jobs.view_of() { serial.push(fit_boss_skill(world, spec, stage, st, ctx, mask, id)) }
@@ -187,7 +187,7 @@ fn challenge_boss_attacks(
     })
     ranked.truncate(4u64)
     let deep = if threads > 1u64 {
-        std.tasks.par_map<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult), MappingFit>(ranked.view_of(), |lead| fit_every_link(world, spec, stage, lead.0, lead.1))
+        meter_map<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult), MappingFit>(world, stage, ranked.view_of(), |lead| fit_every_link(world, spec, stage, lead.0, lead.1))
     } else {
         let serial = Vec.new<MappingFit>()
         for (t, r) in ranked.view_of() { serial.push(fit_every_link(world, spec, stage, t, r)) }

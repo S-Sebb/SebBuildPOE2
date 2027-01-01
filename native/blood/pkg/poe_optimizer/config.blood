@@ -27,6 +27,8 @@ pub enum StageStart {
     FreshGear,
     // Nothing carried. Only for stages without a respec limit.
     Rebuild,
+    // As Best, but only the carried clear attack is allowed.
+    KeepClear,
 }
 
 pub fn OptimizeOptions.default() -> OptimizeOptions {
@@ -87,6 +89,8 @@ pub struct StageOptOutcome {
     pub stage_result: sebbuild.poe_types.UnifiedStageResult,
     pub archetype: str,
     pub elapsed_ms: u64,
+    // Time on the work meter, the one the stage's limits count.
+    pub counted_ms: u64 = 0u64,
     pub evals: u64,
     pub carried_forward: bool,
     pub basin_probes_run: i32,
@@ -151,14 +155,6 @@ pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.S
     out.def_ws2.net_light_res_pct = r.def_ws2.net_light_res_pct
     out.def_ws2.net_chaos_res_pct = r.def_ws2.net_chaos_res_pct
     out
-}
-
-pub fn timer_elapsed_ms(t: std.time.Timer) -> u64 needs { std.sys.Clock } {
-    std.time.Timer.elapsed_ms(t)
-}
-
-pub fn timer_elapsed_s(t: std.time.Timer) -> f64 needs { std.sys.Clock } {
-    std.time.Timer.elapsed_ms(t).to_f64() / 1000.0
 }
 
 pub fn is_finite_pos(x: f64) -> bool {
@@ -233,15 +229,6 @@ pub fn stage_deadline_ms(
         let base_s = if cfg.stage_time_budget_s > 0.0 { cfg.stage_time_budget_s } else { 85.0 }
         let eff_s = if stage.stage_budget_floor_s > base_s { stage.stage_budget_floor_s } else { base_s }
         (eff_s * 1000.0).to_u64()
-    }
-}
-
-pub fn remaining_stage_s(t0: std.time.Timer, deadline_ms: u64) -> f64 needs { std.sys.Clock } {
-    let el = timer_elapsed_ms(t0)
-    if el >= deadline_ms {
-        0.0
-    } else {
-        (deadline_ms - el).to_f64() / 1000.0
     }
 }
 

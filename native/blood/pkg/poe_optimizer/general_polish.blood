@@ -461,7 +461,7 @@ priv fn polish_pairs(
 fn run_general_polish(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer, deadline_ms: u64, certify: bool,
+    t0: StageTimer, deadline_ms: u64, certify: bool,
     in_st: sebbuild.poe_types.BuildState, in_res: sebbuild.poe_types.SimResult,
     accept: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) -> bool,
 ) -> PolishOutcome needs { std.sys.Clock, std.tasks.Tasks } {
@@ -471,7 +471,7 @@ fn run_general_polish(
     let lost = std.Map.new<str, f64>()
     let full = true
     for round in 0i32..POLISH_MAX_ROUNDS {
-        if remaining_stage_s(t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
+        if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
         out.rounds = round + 1i32
         let st = out.state.clone()
         let base = out.score.clone()
@@ -490,7 +490,7 @@ fn run_general_polish(
                 }
                 if wanted && (full || (lost.lookup(keys[i]) ?? 0.0) < POLISH_NEAR) { ids.push(i) }
             }
-            let batch = std.tasks.par_map<u64, PolishScore>(ids.view_of(), |i| {
+            let batch = meter_map<u64, PolishScore>(world, stage, ids.view_of(), |i| {
                 match apply_polish_move(world, spec, stage, st, moves[i]) {
                     .Some(t) => score_polish_trial(world, spec, stage, gear, st, base, floor, t),
                     .None => PolishScore {},
@@ -508,7 +508,7 @@ fn run_general_polish(
         let pairs = polish_pairs(st, base, base_cost, cap, moves.view_of(), scores.view_of())
         let pair_ids = Vec.new<u64>()
         for i in 0u64..pairs.len() { pair_ids.push(i) }
-        let pair_scores = std.tasks.par_map<u64, PolishScore>(pair_ids.view_of(), |i| {
+        let pair_scores = meter_map<u64, PolishScore>(world, stage, pair_ids.view_of(), |i| {
             let (a, b) = pairs[i]
             let .Some(half) = apply_polish_move(world, spec, stage, st, moves[a]) else { return PolishScore {} }
             match apply_polish_move(world, spec, stage, half, moves[b]) {
@@ -540,7 +540,7 @@ fn run_general_polish(
         let stop = PolishStop.NothingSurvived
         for (_, a, b) in steps.view_of() {
             if rejected == POLISH_MAX_REPLAYS { stop = .ReplayLimit; break }
-            if remaining_stage_s(t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
+            if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
             let .Some(trial) = apply_polish_move(world, spec, stage, out.state, moves[a]) else { continue }
             if b is .Some(second) {
                 let .Some(both) = apply_polish_move(world, spec, stage, trial, moves[second]) else { continue }
@@ -582,7 +582,7 @@ fn polish_measured_leaders(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
     stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer, deadline_ms: u64, mut pool: FinalistPool,
+    t0: StageTimer, deadline_ms: u64, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
     let evals = 0u64
@@ -609,8 +609,8 @@ fn polish_measured_leaders(
     if gated { evals += polish_leader(world, spec, bundle, kw, stage, prev, t0, deadline_ms, mut pool, mut st, mut score) }
     for start in starts {
         // Leave most of the stage for the tree and support certificates.
-        let slice = remaining_stage_s(t0, deadline_ms) * POLISH_START_SHARE
-        let limit = timer_elapsed_ms(t0) + (slice * 1000.0).to_u64()
+        let slice = remaining_stage_s(world, t0, deadline_ms) * POLISH_START_SHARE
+        let limit = timer_elapsed_ms(world, t0) + (slice * 1000.0).to_u64()
         let at = start.clone()
         let base = eval_state(world, spec, stage, at)
         evals += 1u64 + polish_leader(world, spec, bundle, kw, stage, prev, t0, limit, mut pool, mut at, mut base)
@@ -636,7 +636,7 @@ priv fn polish_leader(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
     stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
-    t0: std.time.Timer, deadline_ms: u64, mut pool: FinalistPool,
+    t0: StageTimer, deadline_ms: u64, mut pool: FinalistPool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.sys.Clock, std.tasks.Tasks } {
     let o = run_general_polish(world, spec, stage, prev, t0, deadline_ms, false, st, score,

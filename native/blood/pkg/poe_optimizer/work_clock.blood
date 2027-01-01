@@ -1,0 +1,45 @@
+namespace sebbuild.poe_optimizer
+
+// The time of one stage run. A full search counts the simulation work on its
+// own meter, so its limits allow the same work on a busy machine as on an
+// idle one and never change the result. A fast one keeps the real clock.
+@derive(Copy)
+pub struct StageTimer {
+    start_ns: u64,
+    meter: u64,
+}
+
+fn clock_ns(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec) -> u64 {
+    if stage.meter == 0u64 { std.perf.now_ns() } else { world.meters.read(stage.meter) }
+}
+
+pub fn StageTimer.start(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec) -> StageTimer {
+    StageTimer { start_ns: clock_ns(world, stage), meter: stage.meter }
+}
+
+/// The wall clock, for searches outside a full run.
+pub fn StageTimer.real() -> StageTimer { StageTimer { start_ns: std.perf.now_ns(), meter: 0u64 } }
+
+fn StageTimer.now_ns(t: StageTimer, world: sebbuild.poe_sim.WorldContext) -> u64 {
+    if t.meter == 0u64 { std.perf.now_ns() } else { world.meters.read(t.meter) }
+}
+
+pub fn timer_elapsed_ms(world: sebbuild.poe_sim.WorldContext, t: StageTimer) -> u64 {
+    (t.now_ns(world) - t.start_ns) / 1000000u64
+}
+
+pub fn remaining_stage_s(world: sebbuild.poe_sim.WorldContext, t0: StageTimer, deadline_ms: u64) -> f64 {
+    let el = timer_elapsed_ms(world, t0)
+    if el >= deadline_ms { 0.0 } else { (deadline_ms - el).to_f64() / 1000.0 }
+}
+
+// Workers only evaluate. They never read the time, and the total is complete
+// when they are done.
+fn meter_map<T: ?Discard, U>(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, items: [T], f: |T| -> U from {},
+) -> Vec<U> needs { std.tasks.Tasks } {
+    world.meters.parallel(stage.meter, items.len())
+    let out = std.tasks.par_map<T, U>(items, f)
+    world.meters.serial(stage.meter)
+    out
+}

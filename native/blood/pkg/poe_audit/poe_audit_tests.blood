@@ -1438,8 +1438,8 @@ test "W13-03 stage-filtered audit, Pillar 4 corruption checks, offline links, UN
             }
         }
         assert removed_sup
-        let sw_opt: Option<sebbuild.poe_sim.WorldContext> = res.sim_world.clone()
-        let sw_tried = match sw_opt { .Some(_) => true, .None => false }
+        let sw_opt: Option<sebbuild.poe_sim.WorldContext> = .None
+        let sw_tried = false
         let s6_sp = sebbuild.poe_specs.find_stage_by_num(ch_spec, 6i32)
         let unused_cnt = compute_unused_gem_links(st_unlinked, ch_spec, s6_sp, res, mut sw_opt, mut sw_tried)
         assert unused_cnt >= 1i32
@@ -3190,7 +3190,7 @@ test "W19B-03 unverified asc/item grants, Formative Years variant, XML parity, f
         // 5. Manifold Master (50042) free Weapon Mastery nodes (13437, 32805, 46444) are NOT charged
         //    against paid ascendancy point budget even when free_or_start_node_ids is empty.
         let ma_spec = sebbuild.poe_specs.maa_sword_spec()
-        let res_no_free = res.clone()
+        let res_no_free = load_audit_resources(repo_root)
         res_no_free.free_or_start_node_ids = Set.new<i32>()
         let st_mm = empty_r12_state()
         st_mm.asc_nodes = [62386i32, 34463i32, 50042i32, 13437i32, 32805i32, 46444i32, 13437i32]
@@ -5305,10 +5305,7 @@ test "W29A-07 R25 Code 5 #1-#6 and Against the Darkness pct attr bonuses" {
         assert has_finding_code_sev(f_bad_lv_sup.view_of(), "INVALID_POB_XML", .Critical)
 
         // 7. Against the Darkness % attribute bonuses eliminate false ATTR_DEFICIT.
-        let world = match res.sim_world {
-            .Some(w) => w,
-            .None => { assert false; return },
-        }
+        let world = sebbuild.poe_sim.load_world_context(repo_root)?
         let sock_nid = 26725i32
         let rad_notables = Vec.new<i32>()
         let empty_mask = sebbuild.poe_types.BitSet88.empty()
