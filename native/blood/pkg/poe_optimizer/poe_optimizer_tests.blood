@@ -98,6 +98,11 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
             alts.view_of(), 0u32, 0u32, { s => eval_state(world, spec, stage, s) },
         )
         let st = repaired.state
+        // Keep Blade of Night affordable without manual flask uses while
+        // isolating the boss gem upgrade and preserving the travel choices.
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == st.primary_clear_skill { st.skills[i].gem_lv = 15i32 }
+        }
         let original = eval_state(world, spec, stage, st)
         assert original.legal && original.total_cost_div <= 6.0
         for i in 0u64..st.skills.len() {
@@ -5756,37 +5761,50 @@ test "mana flask rescue replays real gear under both timeline and budget gates" 
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
-        let rescued = false
-        for i in 0u64..loaded.results.stages.len() {
-            let stage = spec.stages[i]
-            if stage.is_campaign() { continue }
-            let trial = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[i].state)
-            let items = Vec.new<sebbuild.poe_types.LiteralItem>()
-            for it in trial.items.view_of() {
-                if it.slot != .ManaFlask1 { items.push(it.clone()) }
+        let stage = spec.stages[7u64]
+        let saved = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[7u64].state)
+        saved.jewels = []
+        for i in 0u64..saved.items.len() {
+            if saved.items[i].slot == .Amulet {
+                saved.items[i].anoint_name = ""
+                saved.items[i].anoint_node = 0i32
             }
-            trial.items = items
-            let best = trial.clone()
-            let sim = eval_state(world, spec, stage, trial)
-            if mana_sustainable(sim) { continue }
-            let (_, ok) = try_mana_flask_rescue(world, spec, stage, trial, mut best, mut sim)
-            if !ok { continue }
-            assert sim.legal && mana_sustainable(sim) && stage_budget_ok(world.economy, best, stage)
-            assert item_slot_present(best.items.view_of(), .ManaFlask1)
-            let restored = sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .ManaFlask1).get()?
-            let only_flask = sebbuild.poe_opt_repairs.with_item_replaced(trial, .ManaFlask1, restored)
-            let replay = eval_state(world, spec, stage, only_flask)
-            assert replay.legal && mana_sustainable(replay)
-            let locked = stage.clone()
-            locked.budget_cap_div = .Some(0.0001)
-            let rejected = trial.clone()
-            let bad = eval_state(world, spec, stage, trial)
-            let (_, over) = try_mana_flask_rescue(world, spec, locked, trial, mut rejected, mut bad)
-            assert !over && !mana_sustainable(bad) && !item_slot_present(rejected.items.view_of(), .ManaFlask1)
-            rescued = true
-            break
         }
-        assert rescued
+        // Reserve the price of Lavianga's Spirits while fitting the rest
+        // of the gear. Evaluate the actual swap under the original Mid cap.
+        let reserve = stage.clone()
+        reserve.budget_cap_div = .Some(6.0 - sebbuild.poe_catalog.unique_price_div(world.catalog, "Lavianga's Spirits", 0.0))
+        let alts = build_budget_unique_alt_cands(world, stage, saved)
+        let trial = sebbuild.poe_opt_repairs.repair_whole_build_budget(
+            world.items, world.economy, saved, eval_state(world, spec, stage, saved), reserve,
+            alts.view_of(), 0u32, 0u32, { s => eval_state(world, spec, stage, s) },
+        ).state
+        let magic = sebbuild.poe_opt_repairs.get_item_clone(trial.items.view_of(), .ManaFlask1).get()?
+        assert magic.rarity == .Magic
+        let baseline = eval_state(world, spec, stage, trial)
+        assert baseline.boss_oom_events == 0i32 && baseline.clear_oom_events > 0i32 && baseline.exp_timeline.oom_events > 0i32
+        let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+        for it in trial.items.view_of() {
+            if it.slot != .ManaFlask1 { items.push(it.clone()) }
+        }
+        trial.items = items
+        let best = trial.clone()
+        let sim = eval_state(world, spec, stage, trial)
+        assert !mana_sustainable(sim) && sim.clear_oom_events == baseline.clear_oom_events
+        let (_, ok) = try_mana_flask_rescue(world, spec, stage, trial, mut best, mut sim)
+        assert ok && sim.legal && mana_sustainable(sim) && stage_budget_ok(world.economy, best, stage)
+        let restored = sebbuild.poe_opt_repairs.get_item_clone(best.items.view_of(), .ManaFlask1).get()?
+        assert restored.name == "Lavianga's Spirits" && restored.rarity == .Unique
+        let only_flask = sebbuild.poe_opt_repairs.with_item_replaced(trial, .ManaFlask1, restored)
+        let replay = eval_state(world, spec, stage, only_flask)
+        assert replay.legal && mana_sustainable(replay)
+        let locked = stage.clone()
+        locked.budget_cap_div = .Some(replay.total_cost_div - 0.01)
+        assert stage_budget_ok(world.economy, trial, locked)
+        let rejected = trial.clone()
+        let bad = eval_state(world, spec, stage, trial)
+        let (_, over) = try_mana_flask_rescue(world, spec, locked, trial, mut rejected, mut bad)
+        assert !over && !mana_sustainable(bad) && !item_slot_present(rejected.items.view_of(), .ManaFlask1)
     }
 }
 
@@ -5826,12 +5844,14 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             if i == 9u64 {
                 assert sim.legality_errors.len() == 3u64
                 assert sim.legality_errors[0u64].contains("Clear primary skill Eviscerate has no Frenzy Charge generator")
-                assert sim.legality_errors[1u64] == "Expedition timeline has 14 OOM events"
-                assert sim.exp_timeline.oom_events == 14i32
+                assert sim.legality_errors[1u64] == "Expedition timeline has 69 OOM events"
+                assert sim.exp_timeline.oom_events == 69i32
             } else {
-                assert sim.legality_errors.len() == 3u64
-                assert sim.legality_errors[0u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
-                assert sim.legality_errors[1u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
+                assert sim.legality_errors.len() == 4u64
+                assert sim.legality_errors[0u64] == "Boss timeline has 16 OOM events"
+                assert sim.boss_oom_events == 16i32
+                assert sim.legality_errors[1u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
+                assert sim.legality_errors[2u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
             }
             assert sim.legality_errors[sim.legality_errors.len() - 1u64].contains("Primary boss skill Worldcutter is not allowed")
             let snap = build_eval_snapshot(world, spec, stage, st, sim)
@@ -5867,6 +5887,12 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             assert back.skills[0u64].role == "both" && back.skills[2u64].name == "Rending Dash"
             assert (back.skills[2u64].weapon_sets_mask & sebbuild.poe_sim.primary_weapon_mask(back, false)) != 0u8
             let res = eval_state(world, spec, stage, seed)
+            if i == 9u64 {
+                assert !mana_sustainable(res)
+                let trial = seed.clone()
+                let (_, ok) = try_mana_flask_rescue(world, spec, stage, trial, mut seed, mut res)
+                assert ok && mana_sustainable(res)
+            }
             sebbuild.poe_sim.enforce_final_skill_roles(stage, seed, mut res)
             if i == 8u64 {
                 assert !res.legal && res.legality_errors.len() == 2u64
@@ -5918,10 +5944,17 @@ test "secondary replay recovers an unlinked Frenzy generator and keeps beneficia
                 supports: ["Rapid Attacks II", "Hit and Run", "Zerphi's Infamy"] },
             sebbuild.poe_types.EquippedSkill { name: "Rending Dash", role: "travel", gem_lv: 18i32, weapon_sets_mask: 3u8 },
         ]
+        // Supply continuous Mana without granting opening Glory or Frenzy.
+        let flasks = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+            world.catalog, world.items, world.uniques, spec, stage, .ManaFlask1, false, false, world.uniques.entries.len().to_i32(),
+        )
+        for flask in flasks {
+            if flask.name == "Lavianga's Spirits" { st = sebbuild.poe_opt_repairs.with_item_replaced(st, .ManaFlask1, flask) }
+        }
         let score = eval_state(world, spec, stage, st)
         assert !score.boss_timeline.eviscerate_sustained
         let _ = probe_unlinked_secondaries(world, spec, stage, mut st, mut score)
-        assert score.legal && score.boss_timeline.eviscerate_sustained
+        assert score.legal && mana_sustainable(score) && score.boss_timeline.eviscerate_sustained
         assert score.boss_timeline.frenzy_wait_s == 0.0
         assert st.skills[1u64].supports.contains("Rapid Attacks II")
     }

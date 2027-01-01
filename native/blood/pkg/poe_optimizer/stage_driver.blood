@@ -1982,9 +1982,14 @@ priv fn try_mana_flask_rescue(
     let evals = 0u64
     let changed = false
     let per_slot_cap_opt = sebbuild.poe_economy.tier_per_slot_cap_div(stage.tier)
-    let flasks = stage_rare_alternatives(world, spec, stage, trial, .ManaFlask1, is_ci_active(trial))
-    for fi in 0u64..std.num.min(6u64, flasks.len()) {
-        let flask = flasks[fi]
+    // Laviangas_Spirits.txt:59-63. Only continuous recovery can pay
+    // for the rotation. Ordinary flasks require manual use.
+    let flasks = sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+        world.catalog, world.items, world.uniques, spec, stage, .ManaFlask1,
+        is_ci_active(trial), false, world.uniques.entries.len().to_i32(),
+    )
+    for flask in flasks {
+        if flask.name != "Lavianga's Spirits" { continue }
         if per_slot_cap_opt is .Some(cap)
             && sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, flask, stage.tier) > cap + 1e-6 { continue }
         let .Some(pair) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
