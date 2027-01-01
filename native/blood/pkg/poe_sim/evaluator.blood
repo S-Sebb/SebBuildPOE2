@@ -8157,37 +8157,18 @@ priv fn skill_is_zero_base_spirit_persistent(name_low: str) -> bool {
     name_low == "herald of chayula" || name_low == "into the breach" || name_low == "summon squire"
 }
 
-priv fn parse_pct_bypasses_es(item: sebbuild.poe_types.LiteralItem) -> f64 {
+// First number on the item's line that contains `phrase`. Rolls are resolved by then.
+priv fn rolled_value(item: sebbuild.poe_types.LiteralItem, phrase: str) -> Option<f64> {
     for ul in item.unique_lines.view_of() {
-        let low = sebbuild.poe_types.norm_key(ul)
-        if low.contains("bypasses energy shield") {
-            let acc: f64 = 0.0
-            let frac: f64 = 0.0
-            let div: f64 = 1.0
-            let seen_digit = false
-            let seen_dot = false
-            let low_bytes = std.bytes.of_str(low)
-            for b in low_bytes.view_of() {
-                if b >= 48u8 && b <= 57u8 {
-                    seen_digit = true
-                    let d: f64 = (b - 48u8).to_f64()
-                    if seen_dot {
-                        div = div * 10.0
-                        frac = frac + d / div
-                    } else {
-                        acc = acc * 10.0 + d
-                    }
-                } else if b == 46u8 && seen_digit && !seen_dot {
-                    seen_dot = true
-                } else if seen_digit {
-                    break
-                }
-            }
-            if seen_digit && acc + frac > 0.0 {
-                return acc + frac
-            }
-        }
+        if !sebbuild.poe_types.norm_key(ul).contains(phrase) { continue }
+        let nums = sebbuild.poe_items.extract_numbers(ul)
+        if !nums.is_empty() { return .Some(nums[0]) }
     }
+    .None
+}
+
+priv fn parse_pct_bypasses_es(item: sebbuild.poe_types.LiteralItem) -> f64 {
+    if rolled_value(item, "bypasses energy shield") is .Some(v) { if v > 0.0 { return v } }
     if sebbuild.poe_types.norm_key(item.name) == "atziri's disdain" {
         10.0
     } else {
@@ -9261,9 +9242,10 @@ priv fn build_defense_extras_for_ws(
             },
             "The Brass Dome" => ex.has_brass_dome = true,
             "Doryani's Prototype" => ex.has_doryanis_prototype = true,
+            // uniques_1.0.json:13294 rolls (10-20)%.
             "Xoph's Blood" => {
                 ex.has_xophs_blood = true
-                ex.non_fire_taken_as_fire_pct = 50.0
+                ex.non_fire_taken_as_fire_pct = rolled_value(it, "non-fire damage is taken as fire") ?? 0.0
             },
             // `Atziris_Disdain.txt:62-70`: 10% (or rolled value) of damage taken bypasses ES
             // in BOTH bare PoB EHP and combat EHP (additive with passive ES bypass).
