@@ -82,7 +82,9 @@ def steps(us, pob):
                 product(pick(mods["moreDamage"])),
             )
     # Atalui's Bloodletting: its share follows from the Life this use costs.
-    paid = min(40, 100 * us["atalui_rate"] * (us["life_cost"] // 20))
+    paid = min(
+        40, 100 * us["atalui_rate"] * ((us["life_cost"] - us["life_lost"]) // 20)
+    )
     yield (
         "gained as extra",
         100 * (sum(us["gain_all"]) + sum(us["gain_from"])) + paid,

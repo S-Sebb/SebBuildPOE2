@@ -116,6 +116,7 @@ fn write_hit(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, at: sebbu
     put(mut w, "attack_time", h.attack_time_s)
     put(mut w, "mana_cost", h.mana_cost)
     put(mut w, "life_cost", h.life_cost)
+    put(mut w, "life_lost", h.medved_cost)
     write_ailments(mut w, p, h, at.enemy_chaos_res_delta)
 }
 

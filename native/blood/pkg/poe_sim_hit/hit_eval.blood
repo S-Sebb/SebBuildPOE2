@@ -316,6 +316,10 @@ priv fn evaluate_hit_with_medved_stacks(
 
     // Resource costs (mana / life / ES).
     let (gross_mana, life_cost) = skill_costs(tpl, eff_spd)
+    // What damage "per Life Cost" counts: the skill's own cost of one use. Life lost on top of it
+    // (Medved's Felling, Sevira's Devotion) is no cost of the skill. A cost per second is not
+    // counted either: PoB2 0.28 reads `LifeCost`, never `LifePerSecondCost`, for these lines.
+    let counted_cost: f64 = if tpl.is_cost_per_second { 0.0 } else { life_cost }
     if med_stacks > 0.0 {
         life_cost = life_cost + tpl.max_life * 0.01 * med_stacks
     }
@@ -367,7 +371,7 @@ priv fn evaluate_hit_with_medved_stacks(
     let j_hi: f64 = if tpl.is_melee && dyn_state.jagged_shards > 0.0 { dyn_state.jagged_shards * eff_j_max * tpl.ad_scale } else { 0.0 }
     let ab_lo: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_min_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
     let ab_hi: f64 = if tpl.has_abyssus && tpl.is_melee && dyn_state.rage > 0.0 { tpl.abyssus_phys_max_per_rage * dyn_state.rage * tpl.ad_scale } else { 0.0 }
-    let ka_flat: f64 = if tpl.karui_pct > 0.0 && life_cost > 0.0 { (tpl.karui_pct / 100.0) * life_cost * tpl.ad_scale } else { 0.0 }
+    let ka_flat: f64 = if tpl.karui_pct > 0.0 && counted_cost > 0.0 { (tpl.karui_pct / 100.0) * counted_cost * tpl.ad_scale } else { 0.0 }
     let bf_p_lo: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_min > 0.0 { dyn_state.bonus_flat_phys_min * tpl.ad_scale } else { 0.0 }
     let bf_p_hi: f64 = if tpl.is_attack && dyn_state.bonus_flat_phys_max > 0.0 { dyn_state.bonus_flat_phys_max * tpl.ad_scale } else { 0.0 }
     // Dynamic flat physical attack damage (e.g. Slicing Winds buff per Frenzy Charge).
@@ -403,8 +407,8 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         0.0
     }
-    let atalui_gain: f64 = if tpl.atalui_rate > 0.0 && life_cost > 0.0 {
-        std.f64.min(tpl.atalui_cap, tpl.atalui_rate * std.f64.floor(life_cost / 20.0 + 1e-9))
+    let atalui_gain: f64 = if tpl.atalui_rate > 0.0 && counted_cost > 0.0 {
+        std.f64.min(tpl.atalui_cap, tpl.atalui_rate * std.f64.floor(counted_cost / 20.0 + 1e-9))
     } else {
         0.0
     }
@@ -413,8 +417,8 @@ priv fn evaluate_hit_with_medved_stacks(
     } else {
         tpl.purple_flame_extra_chaos_per_stack
     }
-    let burden_chaos: f64 = if tpl.has_the_burden_of_shadows && life_cost >= 3.0 && (!tpl.no_chaos_dmg || tpl.embitter) && !tpl.avatar_of_fire {
-        std.f64.floor(life_cost / 3.0) / 100.0
+    let burden_chaos: f64 = if tpl.has_the_burden_of_shadows && counted_cost >= 3.0 && (!tpl.no_chaos_dmg || tpl.embitter) && !tpl.avatar_of_fire {
+        std.f64.floor(counted_cost / 3.0) / 100.0
     } else {
         0.0
     }

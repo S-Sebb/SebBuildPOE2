@@ -4029,3 +4029,21 @@ test "costs and conversions printed on items reach the hit template" {
     // Unlike Original Sin, the enemy keeps its Chaos Resistance.
     assert !tpl.ele_to_chaos_100
 }
+
+test "damage per Life Cost counts the skill's own cost of one use" {
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let opts = TemplateBuildOptions.default()
+    opts.converts_to_life = true
+    opts.karui_pct = 20.0
+    opts.has_medved = true
+    let sk = make_attack_skill(100.0, 100.0)
+    let rage = HitDynState.default()
+    rage.rage = 30.0
+    rage.rage_effect_mult = 0.0
+    // 20% of 100 Life. Medved's Felling takes more Life, but is no cost of the skill.
+    let used = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, make_eq("Cost"), [], EnemyDefenseProfile.zero(), opts), rage)
+    assert used.life_cost > 100.0 && approx_eq(used.pre_mit[DT_PHYS], 120.0, 1e-9)
+    opts.is_cost_per_second = true
+    let held = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, make_eq("Cost"), [], EnemyDefenseProfile.zero(), opts), rage)
+    assert approx_eq(held.pre_mit[DT_PHYS], 100.0, 1e-9)
+}
