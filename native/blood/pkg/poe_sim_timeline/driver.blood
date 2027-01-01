@@ -259,6 +259,7 @@ priv fn build_report(
         scenario: st.scenario,
         dur_s,
         steps_run: st.steps_run,
+        primary_hits: st.primary_hits,
         packs_killed: st.packs_killed,
         total_dps: bp_mult * (st.total_direct_dmg + tot_dot + tot_herald) / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
@@ -629,6 +630,8 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // Refresh active-leech query before Into the Breach & hit_fn so `hit_fn` sees live state.
         let q_step_start = session.query(t)
+        // Keywords.txt:425-426. Check life before paying for this attack.
+        st.self_low_life = cfg.max_life > 0.0 && q_step_start.life_cur <= cfg.max_life * 0.35
         refresh_is_leeching_active(mut st, cfg, q_step_start.life_cur, q_step_start.mana_cur, t)
         // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
         // Updated BEFORE hit_fn so the attack at timestamp t sees up-to-date flame stacks.
@@ -1019,6 +1022,8 @@ pub fn simulate_timeline_with_ctx<C>(
         } else {
             n_hits
         }
+        // Use the same fractional final action and multi-hit count as damage.
+        st.primary_hits = st.primary_hits + eff_n_hits.to_f64() * frac * hit.hit_chance
         let st_dmg: f64 = if no_damage {
             0.0
         } else {

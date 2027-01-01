@@ -58,5 +58,6 @@ test "Rage and charge supports only affect linked uses with the required resourc
         let (without, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, plain, source)
         let (with_link, _) = run_template_timeline(.Boss, 3.0, 1000.0, 1000.0, 1e8, ws, enemy, tpl, skill, meta, source)
         assert with_link.dps > without.dps
+        if name == "Ferocity" { assert with_link.hits_per_s > without.hits_per_s }
     }
 } }

@@ -5385,7 +5385,7 @@ priv fn eval_step_with_ctx(
             0.20
         }
     }
-    dyn_st.self_low_life = false
+    dyn_st.self_low_life = st.self_low_life
     dyn_st.is_ambush = is_ambush
     // Keywords.txt:574-577,1584-1587. The ground and ordinary Shock do not stack.
     let ground_shock = if t < st.util.shocked_ground_until { 0.20 } else { 0.0 }
@@ -7285,9 +7285,8 @@ priv fn run_template_timeline_impl(
     let l_max: f64 = std.f64.max(1.0, sess_cfg.life_cfg.pool_max)
     let eff_dur: f64 = std.f64.max(1e-6, trep.dur_s)
     let tot_dmg: f64 = trep.total_dps * eff_dur
-    // Reporting polish: actual hit frequency (hits/s) from effective attack/cast time & DW hits.
-    let eff_step_s: f64 = std.f64.max(0.05, std.f64.max(base_hb.attack_time_s, tpl.cooldown_s / tl_cfg.primary_max_uses.to_f64()))
-    let actual_hits_per_s: f64 = dw_hits_eff / eff_step_s
+    // Include resource-dependent attack speed, cooldowns and utility downtime.
+    let actual_hits_per_s = trep.primary_hits / eff_dur
     let rep = to_types_timeline_report(
         trep.total_dps,
         base_hb.total_post_mit,
