@@ -4384,7 +4384,7 @@ test "W28C-02: Frenzy gen (Frenzied Riposte/Resonance), Frenzy payoff, and Light
 }
 
 test "W29C-02: R25 Code 3 #1 support 2-swap never falsely certifies truncated Lineage pool" {
-    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = sebbuild.poe_specs.maa_sword_spec()
@@ -4423,14 +4423,14 @@ test "W29C-02: R25 Code 3 #1 support 2-swap never falsely certifies truncated Li
         assert compat_lin > 4u64
         // In fast mode, lin_keep_cap truncates > 4 compatible Lineage supports -> MUST NOT certify!
         let (_sf, _rf, done_fast, _evf, _chkf) = run_full_support_2swap_sweep_ex(
-            world, spec, chase, t0, 30000u64, true, st, res0,
+            world, spec, chase, t0, 30000u64, true, 1u64, st, res0,
         )
         assert !done_fast
         // In certification mode (!is_fast), ALL compatible Lineage supports enter the pool;
         // if the deadline cannot finish evaluating them all, MUST NOT certify!
         let t1 = std.time.Timer.start()
         let (_sc, _rc, done_short, _evc, _chkc) = run_full_support_2swap_sweep_ex(
-            world, spec, chase, t1, 400u64, false, st, res0,
+            world, spec, chase, t1, 400u64, false, 4u64, st, res0,
         )
         assert !done_short
     }

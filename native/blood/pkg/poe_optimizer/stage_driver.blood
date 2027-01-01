@@ -8278,6 +8278,53 @@ pub fn collect_underfilled_family_upgrade_ids(
     out
 }
 
+priv fn support_trial_state(
+    world: sebbuild.poe_sim.WorldContext,
+    stage: sebbuild.poe_types.StageSpec,
+    cur_st: sebbuild.poe_types.BuildState,
+    sk_i: u64,
+    host_id: u16,
+    combo: [u16],
+) -> Option<sebbuild.poe_types.BuildState> {
+    if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, cur_st.skills[sk_i], combo) { return .None }
+    if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, combo).ok {
+        return .None
+    }
+    let cand = clone_build_state(cur_st)
+    let names = Vec.with_capacity<str>(combo.len())
+    let ids = Vec.with_capacity<u16>(combo.len())
+    for cid in combo {
+        if cid.to_u64() < world.gems.supports.len() {
+            names.push(world.gems.supports[cid.to_u64()].name.clone())
+            ids.push(cid)
+        }
+    }
+    cand.skills[sk_i].supports = names
+    cand.skills[sk_i].support_ids = ids
+    if !stage_budget_ok(world.economy, cand, stage) {
+        return .None
+    }
+    .Some(cand)
+}
+
+priv fn support_trial_status(
+    stage: sebbuild.poe_types.StageSpec,
+    cur_st: sebbuild.poe_types.BuildState,
+    cur_res: sebbuild.poe_types.SimResult,
+    cand: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+) -> sebbuild.poe_tree_solver.EvalStatus {
+    let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
+    let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
+    let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
+    let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
+    if r.legal && (!mana_sustainable(cur_res) || mana_sustainable(r)) && keep_ehp && keep_iir && keep_ch && keep_fun {
+        .Ok(r.objective)
+    } else {
+        .Illegal
+    }
+}
+
 fn run_full_support_2swap_sweep(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -8286,8 +8333,8 @@ fn run_full_support_2swap_sweep(
     deadline_ms: u64,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
-) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock } {
-    run_full_support_2swap_sweep_ex(world, spec, stage, t0, deadline_ms, false, in_st, in_res)
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
+    run_full_support_2swap_sweep_ex(world, spec, stage, t0, deadline_ms, false, 1u64, in_st, in_res)
 }
 
 fn run_full_support_2swap_sweep_ex(
@@ -8297,9 +8344,10 @@ fn run_full_support_2swap_sweep_ex(
     t0: std.time.Timer,
     deadline_ms: u64,
     is_fast: bool,
+    threads: u64,
     in_st: sebbuild.poe_types.BuildState,
     in_res: sebbuild.poe_types.SimResult,
-) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock } {
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64, i32) needs { std.sys.Clock, std.tasks.Tasks } {
     let cur_st = clone_build_state(in_st)
     let cur_res = clone_sim_result(in_res)
     let evals = 0u64
@@ -8686,44 +8734,32 @@ fn run_full_support_2swap_sweep_ex(
         // plus 2-swap over top-M, all lineage supports, and all untested multi-family supports;
         // completeness is governed by convergence and zero timeouts rather than pool.len() > top_m.
         let empty_lock: [u16; 0] = []
-        let sr_opt = sebbuild.poe_tree_solver.optimize_skill_supports_2swap(
+        let batch_evals = 0u64
+        let sr_opt = sebbuild.poe_tree_solver.optimize_skill_supports_2swap_batch(
             catalog.view_of(), init_ids.view_of(), pool.view_of(), empty_lock, used_lin.view_of(), s_cfg,
-            { combo =>
+            { combos =>
+                let scores = Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(combos.len(), .Illegal)
                 if remaining_stage_s(t0, deadline_ms) <= 0.25 {
-                    return .Timeout
+                    return Vec.filled<sebbuild.poe_tree_solver.EvalStatus>(combos.len(), .Timeout)
                 }
-                if !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, cur_st, cur_st.skills[sk_i], combo) { return .Illegal }
-                if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, combo).ok {
-                    return .Illegal
-                }
-                let cand = clone_build_state(cur_st)
-                let names = Vec.with_capacity<str>(combo.len())
-                let ids = Vec.with_capacity<u16>(combo.len())
-                for cid in combo {
-                    if cid.to_u64() < world.gems.supports.len() {
-                        names.push(world.gems.supports[cid.to_u64()].name.clone())
-                        ids.push(cid)
+                let states = Vec.new<sebbuild.poe_types.BuildState>()
+                let indices = Vec.new<u64>()
+                for i in 0u64..combos.len() {
+                    if support_trial_state(world, stage, cur_st, sk_i, host_id, combos[i].view_of()) is .Some(cand) {
+                        states.push(cand)
+                        indices.push(i)
                     }
                 }
-                cand.skills[sk_i].supports = names
-                cand.skills[sk_i].support_ids = ids
-                if !stage_budget_ok(world.economy, cand, stage) {
-                    return .Illegal
+                let results = eval_states_maybe_par(world, spec, stage, states.view_of(), threads)
+                for i in 0u64..results.len() {
+                    scores[indices[i]] = support_trial_status(stage, cur_st, cur_res, states[i], results[i])
                 }
-                let r = eval_state(world, spec, stage, cand)
-                evals = evals + 1u64
-                checked = checked + 1i32
-                let keep_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r.sim_ehp_min)
-                let keep_iir = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || r.item_rarity_pct >= stage.min_item_rarity - 0.5
-                let keep_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(cand, r, stage)
-                let keep_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r.fun_criteria_met >= stage.min_fun_criteria
-                if r.legal && (!mana_sustainable(cur_res) || mana_sustainable(r)) && keep_ehp && keep_iir && keep_ch && keep_fun {
-                    .Ok(r.objective)
-                } else {
-                    .Illegal
-                }
+                batch_evals = batch_evals + results.len()
+                scores
             },
         )
+        evals = evals + batch_evals
+        checked = checked + batch_evals.to_i32()
         match sr_opt {
             .Some(sres) => {
                 if !sres.converged || sres.timeouts > 0i32 {
@@ -11350,7 +11386,7 @@ priv fn optimize_stage_from_seed(
             {
                 support_2swap_attempted = true
                 let (st_s2, res_s2, s2_done, s2_ev, s2_chk) = run_full_support_2swap_sweep_ex(
-                    world, spec, stage, t0, deadline_ms, cfg.is_fast, cur_st, cur_res,
+                    world, spec, stage, t0, deadline_ms, cfg.is_fast, opts.threads, cur_st, cur_res,
                 )
                 total_evals = total_evals + s2_ev
                 checked_support_2swap = checked_support_2swap + s2_chk
@@ -11755,7 +11791,7 @@ priv fn optimize_stage_from_seed(
             // 4. Support 2-swap sweep.
             if !support_2swap_audit_ok && cfg.enable_2swap_supports && remaining_stage_s(t0, deadline_ms) > 0.5 {
                 let (rv_s2_st, rv_s2_res, rv_s2_done, rv_s2_ev, rv_s2_chk) = run_full_support_2swap_sweep_ex(
-                    world, spec, stage, t0, deadline_ms, cfg.is_fast, out_st, out_res,
+                    world, spec, stage, t0, deadline_ms, cfg.is_fast, opts.threads, out_st, out_res,
                 )
                 total_evals = total_evals + rv_s2_ev
                 checked_support_2swap = checked_support_2swap + rv_s2_chk

@@ -61,6 +61,9 @@ pub struct SupportSearchResult {
 }
 
 priv fn find_cand_idx(catalog: [SupportCandidate], sup_id: u16) -> Option<u64> {
+    // GemDB is dense. Sparse solver callers still use the lookup below.
+    let idx = sup_id.to_u64()
+    if idx < catalog.len() && catalog[idx].id == sup_id { return .Some(idx) }
     for i in 0u64..catalog.len() {
         if catalog[i].id == sup_id {
             return .Some(i)
@@ -169,7 +172,7 @@ priv fn SupportComboCache.store(mut c: SupportComboCache, sorted_key: [u16], sta
 priv fn eval_combo_cached(
     mut cache: SupportComboCache,
     combo: [u16],
-    eval_fn: ([u16]) -> EvalStatus,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
 ) -> EvalStatus {
     let key = Vec.with_capacity<u16>(combo.len())
     for x in combo { key.push(x) }
@@ -178,7 +181,10 @@ priv fn eval_combo_cached(
         return st
     }
     cache.eval_count = cache.eval_count + 1i32
-    let st = eval_fn(combo)
+    let ordered = Vec.with_capacity<u16>(combo.len())
+    for id in combo { ordered.push(id) }
+    let statuses = eval_batch([ordered])
+    let st: EvalStatus = if statuses.len() == 1u64 { statuses[0u64] } else { .Timeout }
     cache.store(key.view_of(), st)
     st
 }
@@ -298,6 +304,24 @@ pub fn optimize_skill_supports_2swap(
     cfg: SkillSupportConfig,
     eval_fn: ([u16]) -> EvalStatus,
 ) -> Option<SupportSearchResult> {
+    optimize_skill_supports_2swap_batch(catalog, initial_supports, candidate_pool, locked_ids, used_lineage_elsewhere, cfg,
+        { combos =>
+            let out = Vec.with_capacity<EvalStatus>(combos.len())
+            for combo in combos { out.push(eval_fn(combo.view_of())) }
+            out
+        },
+    )
+}
+
+pub fn optimize_skill_supports_2swap_batch(
+    catalog: [SupportCandidate],
+    initial_supports: [u16],
+    candidate_pool: [u16],
+    locked_ids: [u16],
+    used_lineage_elsewhere: [u16],
+    cfg: SkillSupportConfig,
+    eval_batch: ([Vec<u16>]) -> Vec<EvalStatus>,
+) -> Option<SupportSearchResult> {
     // Deduplicate pool preserving order.
     let pool = Vec.new<u16>()
     for id in candidate_pool {
@@ -326,7 +350,7 @@ pub fn optimize_skill_supports_2swap(
                 if catalog[ci].obtainable { repaired.push(sid) }
             }
         }
-        let rep_st = eval_combo_cached(mut cache, repaired.view_of(), eval_fn)
+        let rep_st = eval_combo_cached(mut cache, repaired.view_of(), eval_batch)
         match rep_st {
             .Ok(sc) => {
                 cur = repaired
@@ -335,12 +359,12 @@ pub fn optimize_skill_supports_2swap(
             },
             .Timeout => return .None,
             .Illegal => {
-                let _base_st = eval_combo_cached(mut cache, cur.view_of(), eval_fn)
+                let _base_st = eval_combo_cached(mut cache, cur.view_of(), eval_batch)
                 cur_score = SOLVER_NEG_INF
             },
         }
     } else {
-        let base_st = eval_combo_cached(mut cache, cur.view_of(), eval_fn)
+        let base_st = eval_combo_cached(mut cache, cur.view_of(), eval_batch)
         match base_st {
             .Ok(sc) => { cur_score = sc },
             .Timeout => return .None,
@@ -381,7 +405,7 @@ pub fn optimize_skill_supports_2swap(
                     continue
                 }
                 pool_had_legal_1swap[pi] = 1u8
-                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_batch)
                 if st is .Ok(sc) {
                     if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
@@ -406,7 +430,7 @@ pub fn optimize_skill_supports_2swap(
                     continue
                 }
                 pool_had_legal_1swap[pi] = 1u8
-                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_batch)
                 if st is .Ok(sc) {
                     if sc > pool_best_sc[pi] { pool_best_sc[pi] = sc }
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
@@ -430,7 +454,7 @@ pub fn optimize_skill_supports_2swap(
                 if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
                     continue
                 }
-                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
+                let st = eval_combo_cached(mut cache, nxt.view_of(), eval_batch)
                 if st is .Ok(sc) {
                     if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
                         && (!best_1_ok || beats_support_score(nxt.len().to_i32(), sc, best_1_vec.len().to_i32(), best_1_sc, false, cfg.min_sockets, 0.0))
@@ -511,6 +535,7 @@ pub fn optimize_skill_supports_2swap(
         let best_2_sc: f64 = cur_score
         let best_2_vec = Vec.new<u16>()
 
+        let pairs = Vec.new<Vec<u16>>()
         // 2a: Simultaneous 2-slot replace
         if can_2swap {
             for ai in 0u64..mutable_idxs.len() {
@@ -525,16 +550,7 @@ pub fn optimize_skill_supports_2swap(
                             if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
                                 continue
                             }
-                            let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
-                            if st is .Ok(sc) {
-                                if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
-                                    && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
-                                {
-                                    best_2_ok = true
-                                    best_2_sc = sc
-                                    best_2_vec = nxt
-                                }
-                            }
+                            pairs.push(nxt)
                         }
                     }
                 }
@@ -551,16 +567,7 @@ pub fn optimize_skill_supports_2swap(
                     if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
                         continue
                     }
-                    let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
-                    if st is .Ok(sc) {
-                        if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
-                            && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
-                        {
-                            best_2_ok = true
-                            best_2_sc = sc
-                            best_2_vec = nxt
-                        }
-                    }
+                    pairs.push(nxt)
                 }
             }
         }
@@ -579,19 +586,49 @@ pub fn optimize_skill_supports_2swap(
                         if !is_support_combo_legal(catalog, nxt.view_of(), locked_ids, used_lineage_elsewhere, cfg.allow_unobtainable) {
                             continue
                         }
-                        let st = eval_combo_cached(mut cache, nxt.view_of(), eval_fn)
-                        if st is .Ok(sc) {
-                            if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
-                                && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
-                            {
-                                best_2_ok = true
-                                best_2_sc = sc
-                                best_2_vec = nxt
-                            }
-                        }
+                        pairs.push(nxt)
                     }
                 }
             }
+        }
+
+        // Scores are independent within this round. Bound temporary build states
+        // and reduce in enumeration order to preserve deterministic tie breaks.
+        let start = 0u64
+        while start < pairs.len() {
+            let end = std.num.min(start + 64u64, pairs.len())
+            let pending = Vec.new<Vec<u16>>()
+            for i in start..end {
+                let key = pairs[i].clone()
+                sort_u16_asc(mut key)
+                if cache.lookup(key.view_of()) is .None { pending.push(pairs[i].clone()) }
+            }
+            if !pending.is_empty() {
+                let scores = eval_batch(pending.view_of())
+                if scores.len() != pending.len() { return .None }
+                for i in 0u64..pending.len() {
+                    let key = pending[i].clone()
+                    sort_u16_asc(mut key)
+                    cache.store(key.view_of(), scores[i])
+                    cache.eval_count = cache.eval_count + 1i32
+                }
+            }
+            for i in start..end {
+                let nxt = pairs[i]
+                let key = nxt.clone()
+                sort_u16_asc(mut key)
+                if cache.lookup(key.view_of()) is .Some(.Ok(sc)) {
+                    if beats_support_score(nxt.len().to_i32(), sc, cur.len().to_i32(), cur_score, cur_has_unob, cfg.min_sockets, cfg.tol)
+                        && (!best_2_ok || beats_support_score(nxt.len().to_i32(), sc, best_2_vec.len().to_i32(), best_2_sc, false, cfg.min_sockets, 0.0))
+                    {
+                        best_2_ok = true
+                        best_2_sc = sc
+                        best_2_vec = nxt.clone()
+                    }
+                }
+            }
+            if cache.timeouts > 0i32 { break }
+            start = end
         }
 
         if best_2_ok {
