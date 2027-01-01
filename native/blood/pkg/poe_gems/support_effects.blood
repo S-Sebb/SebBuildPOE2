@@ -655,6 +655,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_chaotic_assassination_skill_effect_duration_+%_final"
             || key == "support_impending_doom_curse_duration_+%_final"
             || key == "support_reduced_duration_skill_effect_duration_+%_final"
+            || key == "support_more_duration_skill_effect_duration_+%_final"
         {
             more_duration = mul_pct(more_duration, val)
             has_sim_typed = true

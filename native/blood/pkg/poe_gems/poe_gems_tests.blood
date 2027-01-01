@@ -365,6 +365,11 @@ test "W4-02 constant_stats folding for Concentrated Area, Close Combat, Crescend
     let dir = find_poe2db_dir()
     let db = load_gem_db(dir)?
 
+    // supports_1.0.1.json:31326-31339,31380-31395
+    let duration = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
+    assert duration != 65535u16 && db.supports[duration.to_u64()].sim_modeled
+    assert approx_eq(db.supports[duration.to_u64()].more_duration, 1.35, 0.0001)
+
     // A saved Worldcutter bar must remain searchable in both certification sweeps.
     for name in ["Silas' Hunger", "Atalui's Bloodletting", "Burgeon II", "Pure Brutality", "Close Combat II"] {
         let id = get_support_by_name(db, name) ?? 65535u16

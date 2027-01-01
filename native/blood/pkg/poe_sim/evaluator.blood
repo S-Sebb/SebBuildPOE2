@@ -4456,7 +4456,6 @@ priv fn scan_timeline_run_flags_for_ws(
             let matched_sup_charge: bool = false
             let matched_sup_glory: bool = false
             let matched_sup_rem: bool = false
-            let matched_sup_more_dur: bool = false
             let matched_sup_diallas_q: bool = false
             let matched_sup_diallas_lv: bool = false
             match sebbuild.poe_gems.get_support_by_name(world.gems, sup) {
@@ -4504,7 +4503,6 @@ priv fn scan_timeline_run_flags_for_ws(
                     }
                     if se.more_duration > 0.0 && se.more_duration != 1.0 {
                         sup_more_dur = sup_more_dur * se.more_duration
-                        matched_sup_more_dur = true
                     }
                     if se.banner_glory_mult > 0.0 && se.banner_glory_mult != 1.0 {
                         sup_banner_glory_m = sup_banner_glory_m * se.banner_glory_mult
@@ -4592,12 +4590,6 @@ priv fn scan_timeline_run_flags_for_ws(
             }
             if supk == "zerphi's infamy" && sup_zerphi_glory_req <= 0.0 {
                 sup_zerphi_glory_req = 50.0
-            }
-            if !matched_sup_more_dur {
-                // `Prolonged_Duration_I.txt` (30% more) / `Prolonged_Duration_II.txt` (35% more):
-                // fallback until `poe_gems` parses `support_more_duration_skill_effect_duration_+%_final`.
-                if supk == "prolonged duration i" { sup_more_dur = sup_more_dur * 1.30 }
-                else if supk == "prolonged duration ii" { sup_more_dur = sup_more_dur * 1.35 }
             }
             if !matched_sup_glory && supk == "daresso's passion" {
                 sup_banner_glory_m = sup_banner_glory_m * 0.5
