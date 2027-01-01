@@ -219,10 +219,10 @@ pub fn is_tree_split_hygiene_valid(
     if !is_hygiene_clean(csr, st.shared) {
         return false
     }
-    if !is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws1)) {
+    if w1_cnt > 0u64 && !is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws1)) {
         return false
     }
-    if !is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws2)) {
+    if w2_cnt > 0u64 && !is_hygiene_clean(csr, sebbuild.poe_types.BitSet88.or_with(st.shared, st.ws2)) {
         return false
     }
     if st.has_ws3 && w3_cnt > 0u64 {

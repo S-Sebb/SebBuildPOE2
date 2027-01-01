@@ -5966,7 +5966,7 @@ priv fn eval_step_with_ctx(
         dyn_st.crit_weakness_mag_mult = if amark_cw_on { ctx.amark_cw_mag_mult } else { 1.0 }
     }
 
-    // Apply all dynamic modifiers once inside `evaluate_template_hit_detailed` so shock,
+    // Apply all dynamic modifiers once inside `evaluate_template_hit` so shock,
     // wither, armour break, and curses are never double-applied via `evaluate_step_hit`.
     // Shock_and_Awe.txt:49-53,108-243. The flat bonus lasts only while the buff is active.
     if st.util.has_saa && t < st.util.saa_until && ctx.tpl.is_attack {
@@ -5985,7 +5985,7 @@ priv fn eval_step_with_ctx(
     let extract_count = if st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
         std.num.min(st.impales_len, 1i32 + uses.extra_extract)
     } else { 0i32 }
-    let hit_res = if enraged || accelerated || combo > 0i32 || uses.rising_tempest {
+    let hb = if enraged || accelerated || combo > 0i32 || uses.rising_tempest {
         let boosted = ctx.tpl.clone()
         if combo > 0i32 {
             boosted.base_global_more = boosted.base_global_more * (1.0 + uses.culmination_pct.to_f64() * combo.to_f64() / 100.0)
@@ -6003,11 +6003,10 @@ priv fn eval_step_with_ctx(
             }
             boosted.base_more_as = boosted.base_more_as * more
         }
-        sebbuild.poe_sim_hit.evaluate_template_hit_detailed(boosted, dyn_st)
+        sebbuild.poe_sim_hit.evaluate_template_hit(boosted, dyn_st)
     } else {
-        sebbuild.poe_sim_hit.evaluate_template_hit_detailed(ctx.tpl, dyn_st)
+        sebbuild.poe_sim_hit.evaluate_template_hit(ctx.tpl, dyn_st)
     }
-    let hb = hit_res.breakdown
 
     // Shadow Assault combo/shades & Crescendo `double_final` are now computed natively
     // by `poe_sim_timeline/driver.blood` via `tl_cfg.sa_enabled` / `tl_cfg.sa_double_final`.
@@ -6044,7 +6043,7 @@ priv fn eval_step_with_ctx(
     out.pre_chaos = pre_ch
     out.pre_mit_fire = pre_f
     out.pre_mit_chaos = pre_ch
-    out.pre_mit_phys_post_crit = hit_res.pre_mit_phys_post_crit
+    out.pre_mit_phys_post_crit = pre_p * hb.crit_mult
     out.post_phys = post_p
     out.post_cold = post_c
     out.post_fire = post_f
