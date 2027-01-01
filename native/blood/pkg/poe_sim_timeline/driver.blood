@@ -260,6 +260,9 @@ priv fn build_report(
         dur_s,
         steps_run: st.steps_run,
         plague_eligible_poisons: st.plague_eligible_poisons,
+        engage_uses: st.engage_uses,
+        eviscerate_uses: st.eviscerate_uses,
+        frenzy_wait_s: st.frenzy_wait_s,
         primary_hits: st.primary_hits,
         eviscerate_sustained: st.eviscerate_sustained,
         packs_killed: st.packs_killed,
@@ -390,6 +393,7 @@ priv fn advance_idle_step(
     st.continuous_channel_s = 0.0
     if is_moving {
         let eff_ms_m_s: f64 = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+        st.util.engage_moved_m = st.util.engage_moved_m + eff_ms_m_s * idle_dt
         st.skewer_moved_m = st.skewer_moved_m + eff_ms_m_s * idle_dt
         st.stationary_s = 0.0
         st.stoicism_s = 0.0
@@ -695,7 +699,19 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.eviscerate_charge_strikes && st.frenzy < 1i32 {
             let idle_step_dt: f64 = std.f64.max(0.05, hit.attack_time_s)
             let idle_dt: f64 = std.f64.min(idle_step_dt, cfg.dur_s - t)
-            advance_idle_step(mut st, cfg, mut session, hit, idle_dt, cfg.moves_while_using)
+            // Hit_and_Run.txt:45-48. Walk explicitly while waiting for charges.
+            // Neither an attack nor teleporting contributes to this distance.
+            let remaining = st.util.engage_move_req - st.util.engage_moved_m
+            let walk = st.util.has_engage_ws3 && remaining > 1e-9
+            if walk {
+                let speed = 3.8 * std.f64.max(0.2, 1.0 + cfg.move_speed_pct / 100.0)
+                idle_dt = std.f64.min(idle_dt, remaining / speed)
+            }
+            if st.util.next_engage_t > t + 1e-9 {
+                idle_dt = std.f64.min(idle_dt, st.util.next_engage_t - t)
+            }
+            st.frenzy_wait_s = st.frenzy_wait_s + idle_dt
+            advance_idle_step(mut st, cfg, mut session, hit, idle_dt, walk)
             continue
         }
 
@@ -908,6 +924,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.eviscerate_charge_strikes && st.frenzy >= 1i32 {
             // A retained charge is not evidence of an external refill.
             if st.eviscerate_refilled { st.eviscerate_sustained = true }
+            st.eviscerate_uses = st.eviscerate_uses + 1i32
             st.eviscerate_spent = true
             consumed_fc = st.frenzy
             let q_pos: f64 = std.f64.max(0.0, cfg.eviscerate_quality)
@@ -1624,15 +1641,9 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         st.enemy_frozen_until = q_post.ail.freeze_until_t
 
-        // Credit primary skill's actual Life spent (including Blood Magic converted costs) to Skewer's Zerphi pool.
+        // Credit primary skill's actual Life spent (including Blood Magic converted costs) to other skills' Zerphi pools.
         let primary_actual_life: f64 = if cfg.blood_magic { life_spent + mana_spent } else { life_spent }
-        if primary_actual_life > 0.0 && st.util.skewer_zerphi_glory_req > 0.0 {
-            st.last_sk_zerphi_glory_t = t
-            st.util.skewer_zerphi_glory = std.f64.min(
-                st.util.skewer_zerphi_glory_req,
-                st.util.skewer_zerphi_glory + 0.05 * primary_actual_life,
-            )
-        }
+        credit_zerphi_spend(mut st, cfg, primary_actual_life, .Primary)
 
         // Flush guaranteed Viper Strike Virulent Burst Poison (200% more magnitude) through CombatSession.
         let vb_poison_inflicted: bool = false

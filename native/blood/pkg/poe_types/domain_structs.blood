@@ -492,6 +492,9 @@ pub struct PlagueSpread {
 
 @derive(Eq)
 pub struct TimelineReport {
+    pub engage_uses: i32 = 0i32,
+    pub eviscerate_uses: i32 = 0i32,
+    pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_sustained: bool = false,
     pub plague: PlagueSpread = PlagueSpread {},
     pub dps: f64,

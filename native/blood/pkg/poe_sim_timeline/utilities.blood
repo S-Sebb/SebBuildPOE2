@@ -695,23 +695,39 @@ pub fn add_banner_uptime(mut st: TimelineState, t0: f64, t1: f64) {
     }
 }
 
+@derive(Copy, Eq)
+enum GlorySpender {
+    Primary,
+    Engage,
+    Skewer,
+    Other,
+}
+
 /// Credit Life spent on OTHER skills toward Zerphi's Infamy Glory pools
 /// (`lineage_supports_1.0.json:5852-5865`: 5% of Life spent on other skills).
-priv fn credit_zerphi_glory_from_util(
+priv fn credit_zerphi_spend(
     mut st: TimelineState,
     cfg: TimelineConfig,
     actual_life_spent: f64,
-    is_skewer: bool,
+    spender: GlorySpender,
 ) {
     if actual_life_spent <= 0.0 {
         return
     }
     let gain: f64 = 0.05 * actual_life_spent
-    if cfg.primary_zerphi_glory_req > 0.0 {
+    if spender != .Primary && cfg.primary_zerphi_glory_req > 0.0
+        && !(spender == .Engage && cfg.primary_combo_slot == COMBO_ENGAGE)
+        && !(spender == .Skewer && cfg.primary_combo_slot == COMBO_SKEWER) {
         st.last_zerphi_glory_t = st.t
         st.zerphi_glory = std.f64.min(cfg.primary_zerphi_glory_req, st.zerphi_glory + gain)
     }
-    if !is_skewer && st.util.skewer_zerphi_glory_req > 0.0 {
+    if spender != .Engage && st.util.engage_zerphi_req > 0.0
+        && !(spender == .Primary && cfg.primary_combo_slot == COMBO_ENGAGE) {
+        st.util.last_engage_zerphi_t = st.t
+        st.util.engage_zerphi = std.f64.min(st.util.engage_zerphi_req, st.util.engage_zerphi + gain)
+    }
+    if spender != .Skewer && st.util.skewer_zerphi_glory_req > 0.0
+        && !(spender == .Primary && cfg.primary_combo_slot == COMBO_SKEWER) {
         st.last_sk_zerphi_glory_t = st.t
         st.util.skewer_zerphi_glory = std.f64.min(
             st.util.skewer_zerphi_glory_req,
@@ -942,7 +958,7 @@ priv fn finish_utility_cast_session_ex(
     lc: f64,
     reset_ch: bool,
     waive_mana: bool,
-    is_skewer: bool,
+    spender: GlorySpender,
 ) -> bool {
     let t0: f64 = st.t
     let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - t0))
@@ -975,7 +991,7 @@ priv fn finish_utility_cast_session_ex(
     record_flame_leech_tracker(mut st, cfg, l_cur_u, m_cur_u, t0, u_red_n, u_red_amt, u_blue_n, u_blue_amt)
     // Zerphi's Infamy gains 5% of actual Life spent on OTHER skills (including Blood Magic converted costs).
     let actual_life_spent: f64 = if cfg.blood_magic { lc + mc } else { lc }
-    credit_zerphi_glory_from_util(mut st, cfg, actual_life_spent, is_skewer)
+    credit_zerphi_spend(mut st, cfg, actual_life_spent, spender)
     add_banner_uptime(mut st, t0, t0 + step)
     let sc_end: f64 = std.f64.min(t0 + step, st.self_curse_until)
     if cfg.primary_overabundance_self_curse && sc_end > t0 {
@@ -1008,7 +1024,7 @@ priv fn finish_utility_cast_session(
     reset_ch: bool,
     waive_mana: bool,
 ) -> bool {
-    finish_utility_cast_session_ex(mut st, cfg, mut session, dt, mc, lc, reset_ch, waive_mana, false)
+    finish_utility_cast_session_ex(mut st, cfg, mut session, dt, mc, lc, reset_ch, waive_mana, .Other)
 }
 
 priv fn max_mark_until(u: UtilitySkillState) -> f64 {
@@ -1113,12 +1129,18 @@ pub fn step_utility_casts_session(
         let can_gen_fc: bool = st.util.engage_parry_capable && st.util.engage_keeps_parried && st.util.engage_dual_wield && !st.util.engage_blocks_frenzy
         let can_apply_parry: bool = st.util.engage_parry_capable && st.util.engage_dual_wield
         let eng_ready: bool = t >= st.util.next_engage_t - 1e-9
+            && st.util.engage_zerphi >= st.util.engage_zerphi_req - 1e-9
+            && st.util.engage_moved_m >= st.util.engage_move_req - 1e-9
+            && st.stationary_s >= st.util.engage_stationary_req - 1e-9
         let need_opener: bool = (!st.util.ws3_engage_done) && eng_ready
         let need_refill: bool = can_gen_fc && eng_ready && (
             (st.util.primary_req_fc > 0i32 && st.frenzy < st.util.primary_req_fc)
             || (st.util.has_charge_regulation && st.frenzy == 0i32)
         )
         if need_opener || need_refill {
+            st.engage_uses = st.engage_uses + 1i32
+            st.util.engage_moved_m = 0.0
+            st.util.engage_zerphi = 0.0
             let eff_eng_dmg: f64 = if st.util.engage_own_avg_hit > 0.0 {
                 st.util.engage_own_avg_hit
             } else {
@@ -1176,13 +1198,10 @@ pub fn step_utility_casts_session(
                     let _ = gain_direct_frenzy(mut st, eng_fc, cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
                 }
             }
-            let eng_dt: f64 = if need_opener {
-                std.f64.max(0.20, eff_eng_atk_s)
-            } else {
-                std.f64.max(0.35, eff_eng_atk_s + 0.10)
-            }
+            // GGPK Data/Misc.lua:338 base_weapon_swap_duration_ms = 0.
+            let eng_dt = std.f64.max(0.10, eff_eng_atk_s)
             st.util.next_engage_t = t + std.f64.max(eng_dt, st.util.engage_cd_s)
-            return finish_utility_cast_session(
+            return finish_utility_cast_session_ex(
                 mut st,
                 cfg,
                 mut session,
@@ -1191,6 +1210,7 @@ pub fn step_utility_casts_session(
                 st.util.engage_life_cost,
                 false,
                 st.util.engage_waive_mana,
+                .Engage,
             )
         }
     }
@@ -1300,7 +1320,7 @@ pub fn step_utility_casts_session(
                 st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
                 session.spend(t, st.util.curses[cu].mana_cost, 0.0, false)
                 if cfg.blood_magic {
-                    credit_zerphi_glory_from_util(mut st, cfg, st.util.curses[cu].mana_cost, false)
+                    credit_zerphi_spend(mut st, cfg, st.util.curses[cu].mana_cost, .Other)
                 }
                 apply_atziri_loss(mut st, cfg, mut session, st.util.curse_atziri_loss_pct)
                 st.activated_mask = st.activated_mask | ACT_CURSE
@@ -1355,7 +1375,7 @@ pub fn step_utility_casts_session(
                 st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
                 session.spend(t, st.util.am_mana, 0.0, false)
                 if cfg.blood_magic {
-                    credit_zerphi_glory_from_util(mut st, cfg, st.util.am_mana, false)
+                    credit_zerphi_spend(mut st, cfg, st.util.am_mana, .Other)
                 }
                 apply_atziri_loss(mut st, cfg, mut session, st.util.mark_atziri_loss_pct)
                 st.activated_mask = st.activated_mask | ACT_AMARK
@@ -1721,7 +1741,7 @@ pub fn step_utility_casts_session(
                 }
                 record_flame_leech_tracker(mut st, cfg, sk_l_cur, sk_m_cur, t0_sk, sk_rn, sk_ramt, sk_bn, sk_bamt)
                 let actual_sk_life: f64 = if cfg.blood_magic { eff_sk_life + eff_sk_mana } else { eff_sk_life }
-                credit_zerphi_glory_from_util(mut st, cfg, actual_sk_life, true)
+                credit_zerphi_spend(mut st, cfg, actual_sk_life, .Skewer)
                 add_banner_uptime(mut st, t0_sk, t0_sk + step_sk)
                 let sc_end_sk: f64 = std.f64.min(t0_sk + step_sk, st.self_curse_until)
                 if cfg.primary_overabundance_self_curse && sc_end_sk > t0_sk {
@@ -1732,7 +1752,7 @@ pub fn step_utility_casts_session(
                 process_expired_wind_blades_session(mut st, cfg, mut session, st.t)
                 st.continuous_channel_s = 0.0
             } else {
-                let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, true)
+                let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, sk_dt, eff_sk_mana, eff_sk_life, true, false, .Skewer)
             }
             // Skewer is a Travel skill: resets Stoicism & Dauntless stationary timers.
             st.stoicism_s = 0.0
@@ -2699,6 +2719,7 @@ priv fn update_timed_resources(mut st: TimelineState, cfg: TimelineConfig, sessi
         st.util.glory_eclipse = sebbuild.combat_sim.decay_glory(st.util.glory_eclipse, st.last_eclipse_glory_t, st.glory_decay_t, t)
         st.util.glory_sb = sebbuild.combat_sim.decay_glory(st.util.glory_sb, std.f64.max(st.last_sb_glory_t, st.previous_target_glory_t[5u64]), st.glory_decay_t, t)
         st.zerphi_glory = sebbuild.combat_sim.decay_glory(st.zerphi_glory, st.last_zerphi_glory_t, st.glory_decay_t, t)
+        st.util.engage_zerphi = sebbuild.combat_sim.decay_glory(st.util.engage_zerphi, st.util.last_engage_zerphi_t, st.glory_decay_t, t)
         st.util.skewer_zerphi_glory = sebbuild.combat_sim.decay_glory(st.util.skewer_zerphi_glory, st.last_sk_zerphi_glory_t, st.glory_decay_t, t)
     }
     st.glory_decay_t = t

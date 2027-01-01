@@ -1898,11 +1898,11 @@ test "W15A-04 Eviscerate requires 1 Frenzy Charge, gates bonus strikes on kills,
 
     // 4. Gemling alternate quality 20% retention: 10% chance per consumed FC (NO +1 strike/FC!).
     //    3 FC -> 9 strikes (2160.0/use), 0.3 keep/use -> keeps 1 FC on 4th use.
-    //    Opener Engage takes 0.5s; refill Engages take 0.6s (engage_atk_time_s + 0.10).
+    //    Each Engage takes 0.5s (GGPK Data/Misc.lua:338).
     //    At the end of the 4th Eviscerate, 1 FC is retained so Engage is skipped and a 3-strike
     //    Eviscerate fires immediately for 200 * 3 * 1.05 = 630.0 (total = 4*2160 + 630 = 9270.0).
     let evis_9_dt: f64 = 0.5 + 8.0 * per_strike_dt
-    let dur_ret: f64 = (0.5 + evis_9_dt) + 3.0 * (0.6 + evis_9_dt) + (0.5 + 2.0 * per_strike_dt)
+    let dur_ret: f64 = (0.5 + evis_9_dt) + 3.0 * (0.5 + evis_9_dt) + (0.5 + 2.0 * per_strike_dt)
     let cfg_ret = make_base_cfg(.Boss, dur_ret)
     cfg_ret.eviscerate_charge_strikes = true
     cfg_ret.eviscerate_quality = 20.0
@@ -7234,4 +7234,49 @@ test "Eviscerate boss sustain needs a landed external refill after spending the 
     cfg.init_utilities.engage_blocks_frenzy = true
     let blocked = simulate_timeline(cfg, critical_eviscerate)
     assert blocked.total_dps > 0.0 && blocked.primary_hits == 0.0 && !blocked.eviscerate_sustained
+}
+
+test "Engage waits for other skill life costs, spends Glory and respects movement and cooldown" {
+    let cfg = make_eviscerate_cfg(.Boss, 48.0)
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.engage_cd_s = 10.0
+    cfg.init_utilities.engage_zerphi_req = 50.0
+    cfg.init_utilities.engage_life_cost = 100.0
+    cfg.init_utilities.engage_move_req = 10.0
+    let st = TimelineState.new(cfg.clone())
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert !step_utility_casts_session(mut st, cfg, mut session)
+    session.spend_self_dmg(0.0, 1000.0)
+    assert st.util.engage_zerphi == 0.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Engage)
+    assert st.util.engage_zerphi == 0.0
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Primary)
+    assert st.util.engage_zerphi == 50.0
+    assert !step_utility_casts_session(mut st, cfg, mut session)
+    st.util.engage_moved_m = 10.0
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert st.util.engage_zerphi == 0.0 && st.util.engage_moved_m == 0.0
+    assert st.util.next_engage_t == 10.0 && st.frenzy == 3i32
+    st.frenzy = 0i32
+    credit_zerphi_spend(mut st, cfg, 1000.0, .Other)
+    st.util.engage_moved_m = 10.0
+    assert !step_utility_casts_session(mut st, cfg, mut session)
+    st.t = 10.0
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert st.engage_uses == 2i32 && st.util.engage_zerphi == 0.0
+}
+
+test "Eviscerate waits for real Engage walks and cannot bootstrap Zerphi from its own damage" {
+    let cfg = make_eviscerate_cfg(.Boss, 8.0)
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.engage_cd_s = 0.0
+    cfg.init_utilities.engage_move_req = 10.0
+    cfg.move_speed_pct = 0.0
+    let walk = simulate_timeline(cfg, hit_eviscerate)
+    assert walk.engage_uses == 2i32 && walk.eviscerate_uses == 2i32
+    assert std.f64.abs(walk.frenzy_wait_s - 20.0 / 3.8) < 1e-6
+    cfg.init_utilities.engage_zerphi_req = 50.0
+    let blocked = simulate_timeline(cfg, hit_eviscerate_costed)
+    assert blocked.engage_uses == 0i32 && blocked.eviscerate_uses == 0i32
+    assert blocked.total_dps == 0.0 && !blocked.eviscerate_sustained
 }

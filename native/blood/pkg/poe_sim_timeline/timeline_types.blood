@@ -424,6 +424,12 @@ pub struct UtilitySkillState {
     pub engage_own_stun_buildup: f64 = 0.0,
     pub engage_mana_cost: f64,
     pub engage_life_cost: f64,
+    pub engage_zerphi_req: f64 = 0.0,
+    pub engage_move_req: f64 = 0.0,
+    pub engage_stationary_req: f64 = 0.0,
+    pub engage_zerphi: f64 = 0.0,
+    pub last_engage_zerphi_t: f64 = 0.0,
+    pub engage_moved_m: f64 = 0.0,
     pub engage_cd_s: f64,
     pub engage_extra_fc_pct: f64,
     pub engage_waive_mana: bool,
@@ -1445,6 +1451,9 @@ pub struct TimelineConfig {
 }
 
 pub struct TimelineState {
+    pub engage_uses: i32 = 0i32,
+    pub eviscerate_uses: i32 = 0i32,
+    pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_spent: bool = false,
     pub eviscerate_refilled: bool = false,
     pub eviscerate_sustained: bool = false,
@@ -1802,6 +1811,9 @@ pub struct TriggerStepFlags {
 }
 
 pub struct TimelineReport {
+    pub engage_uses: i32 = 0i32,
+    pub eviscerate_uses: i32 = 0i32,
+    pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_sustained: bool = false,
     pub plague_eligible_poisons: f64 = 0.0,
     pub primary_hits: f64 = 0.0,

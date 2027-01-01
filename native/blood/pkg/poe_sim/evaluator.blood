@@ -4206,6 +4206,12 @@ pub struct TimelineRunFlags {
     pub engage_own_stun_buildup: f64 = 0.0,
     pub engage_own_mana_cost: f64 = 0.0,
     pub engage_own_life_cost: f64 = 0.0,
+    pub engage_zerphi_req: f64 = 0.0,
+    pub engage_move_req: f64 = 0.0,
+    pub engage_stationary_req: f64 = 0.0,
+    pub engage_cd_base: f64 = 0.0,
+    pub engage_cdr_inc: f64 = 0.0,
+    pub engage_cdr_more: f64 = 1.0,
     pub engage_cd_s: f64 = 0.0,
     pub engage_extra_fc_pct: f64 = 0.0,
     pub parried_extra_s: f64 = 0.0,
@@ -4665,6 +4671,8 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_inc_cdr: f64 = 0.0
         let sup_more_cdr: f64 = 1.0
         let sup_added_cooldown_s: f64 = 0.0
+        let sup_move_req = 0.0
+        let sup_stationary_req = 0.0
         let sup_zerphi_glory_req: f64 = 0.0
         let sup_extra_cd_uses: i32 = 0i32
         let sup_double_cd_uses: bool = false
@@ -4803,6 +4811,8 @@ priv fn scan_timeline_run_flags_for_ws(
                         if mp.life_recovery_pct_per_sec_cd > 0.0 {
                             sup_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd + mp.life_recovery_pct_per_sec_cd
                         }
+                        sup_move_req = std.f64.max(sup_move_req, mp.hit_and_run_move_m)
+                        sup_stationary_req = std.f64.max(sup_stationary_req, mp.dauntless_stationary_req_s)
                         if mp.zerphi_glory_req > sup_zerphi_glory_req {
                             sup_zerphi_glory_req = mp.zerphi_glory_req
                         }
@@ -5179,6 +5189,7 @@ priv fn scan_timeline_run_flags_for_ws(
                     }
                 }
             }
+            if !sk.triggered_by.is_empty() { continue }
             rf.has_engage_ws3 = true
             rf.culmination_rate[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.culmination_pct.to_f64() / 100.0
             rf.combo_ailith[sebbuild.poe_sim_timeline.COMBO_ENGAGE] = use_supports.ailith
@@ -5192,7 +5203,14 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_dual_wield = mh_present && oh_present
             rf.engage_eff_gem_lv = eff_lv
             rf.engage_mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 1i32, 10.0, 69.0)
-            rf.engage_cd_s = 0.0
+            // Hourglass.txt:49-60,99-103 and supports_1.0.1.json:21327-49,44750-78.
+            rf.engage_cd_base = sup_added_cooldown_s
+            rf.engage_cdr_inc = sup_inc_cdr
+            rf.engage_cdr_more = sup_more_cdr
+            rf.engage_cd_s = sup_added_cooldown_s / util_cdr_rate
+            rf.engage_zerphi_req = sup_zerphi_glory_req
+            rf.engage_move_req = sup_move_req
+            rf.engage_stationary_req = sup_stationary_req
             rf.engage_extra_fc_pct = sup_extra_fc_pct
             rf.parried_extra_s = gt_extra_s
         } else if sn == "rending dash" {
@@ -6076,6 +6094,9 @@ priv fn build_utility_state(
         }
         u.engage_life_cost = rf.engage_own_life_cost
         u.engage_cd_s = rf.engage_cd_s
+        u.engage_zerphi_req = rf.engage_zerphi_req
+        u.engage_move_req = rf.engage_move_req
+        u.engage_stationary_req = rf.engage_stationary_req
         u.engage_extra_fc_pct = rf.engage_extra_fc_pct
         u.parried_extra_s = rf.parried_extra_s
     }
@@ -7593,6 +7614,9 @@ priv fn run_template_timeline_impl(
         0.0,
     )
     // Audit A #10: Preserve sustain legality flags from the timeline driver!
+    rep.engage_uses = trep.engage_uses
+    rep.eviscerate_uses = trep.eviscerate_uses
+    rep.frenzy_wait_s = trep.frenzy_wait_s
     rep.eviscerate_sustained = trep.eviscerate_sustained
     rep.plague = rflags.plague.clone()
     rep.plague.expected_eligible_poisons = trep.plague_eligible_poisons
@@ -8184,6 +8208,8 @@ priv fn populate_engage_ws3_override(
                 let (d, t_s, stun_b, m, l, chance, level) = build_engage_own_metrics(
                     world, state, 3u8, enemy, is_boss, eng_eq, ws3_stats, ws3_flags, ws3_prim_hit, ws3_prism_bonuses,
                 )
+                let ws3_cdr = ws3_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0
+                rf.engage_cd_s = rf.engage_cd_base / std.f64.max(0.10, (1.0 + ws3_cdr + rf.engage_cdr_inc) * rf.engage_cdr_more)
                 rf.engage_dual_wield = ws3_stats.is_dual_wield
                 rf.engage_hit_chance = chance
                 rf.engage_eff_gem_lv = level
