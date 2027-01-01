@@ -494,6 +494,15 @@ pub fn shortlist_supports(
         }
     }
 
+    // The host-state filter already checked for a bleed or poison source.
+    // Direct damage ranking cannot value a conditional Rage gain or stack cap.
+    for rid in reg_modeled.view_of() {
+        let mp = db.support_mech[rid.to_u64()]
+        if mp.rage_on_bleeding_hit > 0.0 || mp.extra_poison_stacks > 0i32 {
+            let _ = push_unique_u16(mut out, rid)
+        }
+    }
+
     // Mana / efficiency / lifetap fallbacks (up to 4).
     let eff_added: i32 = 0i32
     for rid in reg_modeled.view_of() {

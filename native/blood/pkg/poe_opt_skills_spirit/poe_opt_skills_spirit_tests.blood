@@ -3978,6 +3978,11 @@ test "Ailment support effects reach the eligible attack pool without creating a 
     assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Bloodthirst", false, false, false, false)
     assert is_support_mechanically_valid_for_skill("Dagger Stab", "Bloodthirst", false, true, false, false)
     assert db.support_mech[ids[4u64].to_u64()].rage_on_bleeding_hit == 6.0
+    let all_ids: Vec<u16> = []
+    for i in 0u64..db.supports.len() { all_ids.push(i.to_u16()) }
+    let fast = shortlist_supports(db, host, all_ids.view_of(), [], stage, true, false, false, 12i32, 4i32, false, SkillOptContext {})
+    assert contains_u16(fast.view_of(), ids[3u64])
+    assert contains_u16(fast.view_of(), ids[4u64])
     for id in ids { assert contains_u16(pool.view_of(), id) }
     assert !is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", false, false, false, false)
     assert is_support_mechanically_valid_for_skill("Dagger Stab", "Escalating Poison", true, false, false, false)

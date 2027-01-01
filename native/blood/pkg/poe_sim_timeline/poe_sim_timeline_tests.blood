@@ -7578,3 +7578,17 @@ test "Bloodthirst grants Rage only for melee hits after the target starts bleedi
     assert rep.steps_run == 3i32
     assert rep.max_rage_reached == 12.0
 }
+
+
+test "Bloodthirst counts later strikes on one target but never carries bleed between kills" {
+    let boss = make_eviscerate_cfg(.Boss, 1.7)
+    boss.session_cfg.ail_cfg.bleed_chance = 1.0
+    // Nine strikes 0.5 / 5.8 seconds apart. Strikes two and eight grant Rage.
+    assert simulate_timeline(boss, hit_bloodthirst).max_rage_reached == 12.0
+    let pack = make_eviscerate_cfg(.ExpeditionClear, 1.8)
+    pack.session_cfg.ail_cfg.bleed_chance = 1.0
+    pack.pack_hp = 10.0
+    let rep = simulate_timeline(pack, hit_bloodthirst)
+    assert rep.eviscerate_uses == 1i32
+    assert rep.max_rage_reached == 0.0
+}
