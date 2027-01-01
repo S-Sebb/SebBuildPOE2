@@ -730,6 +730,12 @@ pub fn simulate_timeline_with_ctx<C>(
             if st.util.next_engage_t > t + 1e-9 {
                 idle_dt = std.f64.min(idle_dt, st.util.next_engage_t - t)
             }
+            // Rending_Dash.txt:68-71,125-136,550-555 and Eviscerate.txt:49-52,253-257.
+            // Waiting for a charge is not an attack. Wake on Dash recovery
+            // and let the utility scheduler recheck costs and conditions.
+            if !is_boss && st.util.has_rd_sword && st.util.next_rd_frenzy_t > t + 1e-9 {
+                idle_dt = std.f64.min(idle_dt, st.util.next_rd_frenzy_t - t)
+            }
             st.frenzy_wait_s = st.frenzy_wait_s + idle_dt
             advance_idle_step(mut st, cfg, mut session, hit, idle_dt, walk)
             continue

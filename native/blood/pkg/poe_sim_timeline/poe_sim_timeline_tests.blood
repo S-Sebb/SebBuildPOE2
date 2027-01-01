@@ -7394,6 +7394,22 @@ test "Eviscerate waits for real Engage walks and cannot bootstrap Zerphi from it
     assert blocked.total_dps == 0.0 && !blocked.eviscerate_sustained
 }
 
+test "Idle Eviscerate retries Rending Dash at cooldown between attack boundaries" {
+    let cfg = make_eviscerate_cfg(.Clear, 4.09)
+    cfg.init_utilities.engage_swaps_weapon = true
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.has_rd_sword = true
+    cfg.init_utilities.rd_own_hit_dmg = 100.0
+    cfg.init_utilities.rd_own_attack_time_s = 0.3
+    cfg.init_utilities.rd_cd_s = 4.1
+    let early = simulate_timeline(cfg, hit_eviscerate)
+    assert early.manual_seen == (1u64 << 56u64) && early.manual_repeated == 0u64
+    cfg.dur_s = 4.2
+    let ready = simulate_timeline(cfg, hit_eviscerate)
+    assert ready.manual_repeated == (1u64 << 56u64)
+    assert ready.engage_uses == 0i32 && ready.primary_hits == 0.0
+}
+
 test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before Engage" {
     let cfg = make_eviscerate_cfg(.Clear, 8.0)
     cfg.init_utilities.engage_swaps_weapon = true
