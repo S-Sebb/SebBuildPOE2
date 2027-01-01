@@ -7819,7 +7819,9 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     cfg.replay.set_swing("dagger stab", 1.4, 0.0)
     let walk = pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert walk > 0.0 && pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
-    assert pack_travel(cfg, 10i32, 1.55, -1.5, true) == pack_travel(cfg, 10i32, 1.55, -1.5, false)
+    // To the next pack, 6 m away here, an Ambush dashes 6.8 m minus the weapon's own reach.
+    assert std.f64.abs(pack_travel(cfg, 10i32, 1.55, -1.5, false) - 6.0 / 3.8) < 1e-9
+    assert std.f64.abs(pack_travel(cfg, 10i32, 1.55, -1.5, true) - 0.6 / 3.8) < 1e-9
     cfg.replay.set_swing("blade of night", 1.4, 0.0)
     let blade = pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert blade > 0.0 && blade < walk
@@ -7827,11 +7829,12 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) < blade
     cfg.replay.set_swing("whirling blades", 1.4, 0.0)
     assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
-    assert pack_travel(cfg, 10i32, 1.55, -1.5, false) > 0.0
-    // Viper_Strike.txt:16,25 dashes without an Ambush. The walk to the
-    // next pack remains.
+    // Viper_Strike.txt:16,25 dashes without an Ambush, over most of a 6 m gap but not 11 m.
+    cfg.replay.layout = .Wide
     cfg.replay.set_swing("viper strike", 1.4, 0.0)
-    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0 && pack_travel(cfg, 10i32, 1.55, -1.5, false) > 0.0
+    let viper = pack_travel(cfg, 10i32, 1.55, -1.5, false)
+    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
+    assert std.f64.abs(viper - (11.0 - 6.8 + cfg.replay.weapon_m) / 3.8) < 1e-9
 }
 
 test "A swing hits the enemies in its reach and arc, a single-target strike only its target" {
@@ -7892,7 +7895,7 @@ test "Shroud replaces only interpack walks with paid casts and immediate Ambush"
     cfg.replay.layout = .Standard
     cfg.replay.reset = .BreakOnUse
     cfg.replay.set_swing("blade of night", 1.4, 0.0)
-    // Same footing and one target a hit, so only the walks differ.
+    // Same footing and one target a hit, so only the 4.5 m walks differ.
     cfg.replay.swing = Swing { ambush_dash_m: 7.8 }
     cfg.monster_base_life = 100.0
     cfg.init_utilities.enabled = true
@@ -7905,11 +7908,11 @@ test "Shroud replaces only interpack walks with paid casts and immediate Ambush"
     let dash = simulate_timeline(cfg, hit_clear_overkill)
     assert dash.packs_killed == 600i32 && (dash.activated_mask & ACT_AMBUSH_DASH) != 0u64
     assert std.f64.abs(dash.mana_report.total_spent - 9000.0 - 59.0 * 12.0) < 1e-6
-    assert std.f64.abs(dash.dur_s - walk.dur_s - 59.0 * (0.75 - 0.45)) < 1e-6
+    assert std.f64.abs(dash.dur_s - walk.dur_s - 59.0 * (0.75 - 4.5 / 3.8)) < 1e-6
     cfg.replay.reset = .Never
     let once = simulate_timeline(cfg, hit_clear_overkill)
     assert std.f64.abs(once.mana_report.total_spent - 9012.0) < 1e-6
-    assert std.f64.abs(once.dur_s - walk.dur_s - 0.30) < 1e-6
+    assert std.f64.abs(once.dur_s - walk.dur_s - 0.75 + 4.5 / 3.8) < 1e-6
     cfg.init_utilities.shroud_mana = 99999.0
     let skip = simulate_timeline(cfg, hit_clear_overkill)
     assert skip.mana_report.oom_events == 0i32 && skip.dur_s == walk.dur_s

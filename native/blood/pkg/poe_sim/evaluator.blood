@@ -9190,6 +9190,8 @@ priv fn populate_utility_own_hits(
                     world, state, ws, enemy, is_boss, sh_eq, ws_stats, tree_flags, prism_bonuses,
                     sh_ad, 0.80, 0.0, false, true, 0.0, true,
                 )
+                // 80% of base attack speed, with every increase the character has.
+                rf.shroud_atk_time_s = sh_info.attack_time_s
                 rf.shroud_hit_dmg = std.f64.max(0.0, sh_info.total_post_mit)
                 rf.shroud_phys_hit_dmg = std.f64.max(0.0, sh_info.post_mit_phys)
                 rf.shroud_phys_pre_mit_dmg = std.f64.max(0.0, sh_info.pre_mit_phys)

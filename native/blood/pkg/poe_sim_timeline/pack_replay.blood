@@ -24,7 +24,6 @@ pub struct PackReplay {
     pub packs: i32 = 60i32,
     // Length of the other ordinary layouts.
     pub window_s: f64 = 24.0,
-    pub whirling: bool = false,
     pub weapon_m: f64 = 1.3,
     pub strike_reach_m: f64 = 1.3,
     pub ambush_reach_m: f64 = 0.0,
@@ -117,7 +116,32 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
     cfg.monster_base_life * mult * life_spread(kills)
 }
 
-// cb585a6f^:invoker/sim.py:14360 and maa_sword/engine.py:17634-17676.
+// Metres to walk from a finished pack until the next one is in weapon range.
+// maa_sword/engine.py:17634-17676 (cb585a6f^) names these distances for its dense,
+// chained, sparse and wave encounters. The Dagger layouts used 1.8 m, which had no
+// source and left a dash nothing to save. Both builds now cross the same gaps.
+pub fn PackReplay.gap_m(p: PackReplay) -> f64 {
+    match p.layout {
+        .Dense | .Standard => 4.5,
+        .Chain | .Spread => 6.0,
+        .Sparse | .Wide => 11.0,
+        .Wave | .Runic => 3.5,
+        _ => 0.0,
+    }
+}
+
+// The part of that gap an attack's own dash covers.
+fn dash_over_gap_m(p: PackReplay, ambush: bool) -> f64 {
+    let dash = if ambush { std.f64.max(p.swing.dash_m, p.swing.ambush_dash_m) } else { p.swing.dash_m }
+    std.f64.max(0.0, dash - p.weapon_m)
+}
+
+// Seconds to walk the gap when `covered` metres of it are crossed some other way.
+fn gap_walk_s(cfg: TimelineConfig, covered: f64) -> f64 {
+    let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+    std.f64.max(0.0, cfg.replay.gap_m() - covered) / (3.8 * speed)
+}
+
 // One paid movement interval after a complete pack, never concurrent with an attack.
 // Within a pack the character walks from where it stands until the next
 // target is in reach.
@@ -126,7 +150,7 @@ priv fn pack_travel(cfg: TimelineConfig, kills: i32, x: f64, y: f64, ambush: boo
     let p = cfg.replay
     let k = (kills % p.size()).to_u64()
     if p.goal() > 0i32 {
-        if k == 0u64 { return (if p.whirling { 0.28 } else { 0.45 }) / speed }
+        if k == 0u64 { return gap_walk_s(cfg, dash_over_gap_m(p, ambush)) }
         let (u, v) = pack_position(p.layout, k)
         let reach = if ambush { std.f64.max(p.strike_reach_m, p.ambush_reach_m) } else { p.strike_reach_m }
         return std.f64.max(0.0, distance(x, y, u, v) - reach) / (4.0 * speed)
@@ -136,10 +160,7 @@ priv fn pack_travel(cfg: TimelineConfig, kills: i32, x: f64, y: f64, ambush: boo
         let (u, v) = pack_position(p.layout, k)
         return std.f64.max(0.0, distance(x, y, u, v) - p.strike_reach_m) / (4.0 * speed)
     }
-    let gap = match p.layout {
-        .Dense => 4.5, .Chain => 6.0, .Sparse => 11.0, .Wave => 3.5, _ => 0.0,
-    }
-    gap / (3.8 * speed)
+    p.gap_m() / (3.8 * speed)
 }
 
 // Eviscerate.txt:49-60,253-257. The benchmark permits one adjacent

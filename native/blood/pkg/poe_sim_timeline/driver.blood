@@ -618,21 +618,21 @@ pub fn simulate_timeline_with_ctx<C>(
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
-        // Shroud.txt:21–28,47–59,83–92. Pay the action before crossing
-        // the gap. The benchmark walk represents 0.45 * 4 = 1.8m, within
-        // the 45-unit dash. Never turn excess range into future movement.
+        // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
+        // that follows dashes on. Walk what is left, in Stealth, before the attack.
         let travel_shroud = st.util.enabled && st.util.has_shroud && reserve_shroud_for_travel(cfg)
-        if travel_shroud && st.pack_travel_s > 0.0 && st.packs_killed % cfg.replay.size() == 0i32
-            && !st.util.ambush_pending && !st.util.eclipse_active {
-            let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
+        if travel_shroud && st.packs_killed > 0i32 && st.packs_killed % cfg.replay.size() == 0i32
+            && st.shrouded_pack != st.packs_killed && !st.util.ambush_pending && !st.util.eclipse_active {
+            st.shrouded_pack = st.packs_killed
             let (life, mana) = session.current_pools()
             let strike = hit_fn(ctx, st, st.t, true)
             let due = st.util.shroud_mana + strike.mana_cost
             let affordable = if cfg.session_cfg.blood_magic != 0i32 { life > due } else { mana >= session.effective_mana_cost(due) }
-            if affordable && st.pack_travel_s * 4.0 * speed <= 4.5 && st.t + std.f64.max(0.15, st.util.shroud_atk_time_s) < cfg.dur_s {
+            if affordable && st.t + std.f64.max(0.15, st.util.shroud_atk_time_s) < cfg.dur_s {
                 update_timed_resources(mut st, cfg, session)
                 if try_shroud(mut st, cfg, mut session, true) {
-                    st.pack_travel_s = 0.0
+                    st.pack_travel_s = gap_walk_s(cfg, SHROUD_DASH_M + dash_over_gap_m(cfg.replay, true))
+                    st.pack_dash_saving_s = 0.0
                     st.steps_run = st.steps_run + 1i32
                     continue
                 }

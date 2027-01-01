@@ -470,8 +470,6 @@ const FLAME_LIFE_S: f64 = 25.0
 // estimate: pathofexile.com/forum/view-thread/3959903 reports 7-10 Flames kept in the
 // hideout with heavy investment, and picking up ones beyond the 5 m sight range.
 const FLAME_PICKUP_M: f64 = 3.0
-// pack_travel: 0.45 s at 4 m/s from one pack to the next.
-const PACK_STEP_M: f64 = 1.8
 
 // Flames appear evenly over the circle around you, so standing still collects the share
 // of its area your pickup radius covers, (r/R)^2. Walking in a straight line also sweeps
@@ -491,8 +489,11 @@ pub fn flame_pickup(range_inc: f64) -> (f64, f64, f64) {
 // The share collected by now: Flames still lit when the path so far reaches them count.
 fn flame_share(cfg: TimelineConfig, st: TimelineState, t: f64) -> f64 {
     if cfg.itb_pickup_per_m <= 0.0 || st.scenario.is_boss() || t <= 0.0 { return cfg.itb_pickup_frac }
-    let size = std.num.max(1i32, cfg.replay.size())
-    let walked = (st.packs_killed / size).to_f64() * PACK_STEP_M
+    // The short windows have no layout of their own. Count their kills as Standard packs,
+    // or as the wave's in Expedition.
+    let packs = if cfg.replay.size() > 0i32 { cfg.replay }
+        else { PackReplay { layout: if st.scenario.is_expedition() { .Runic } else { .Standard } } }
+    let walked = (st.packs_killed / packs.size()).to_f64() * packs.gap_m()
     let ahead = walked * std.f64.min(1.0, FLAME_LIFE_S / t)
     std.f64.max(cfg.itb_pickup_frac, std.f64.min(cfg.itb_pickup_max, cfg.itb_pickup_frac + cfg.itb_pickup_per_m * ahead))
 }
@@ -1235,9 +1236,10 @@ priv fn record_manual_use(mut st: TimelineState, bit: u64) {
     st.manual_seen = st.manual_seen | bit
 }
 
-priv fn reserve_shroud_for_travel(cfg: TimelineConfig) -> bool {
-    cfg.replay.goal() > 0i32 && cfg.replay.ambush_reach_m > 0.0
-}
+// Shroud.txt: shadow_smoke_bomb_travel_distance 45.
+const SHROUD_DASH_M: f64 = 4.5
+
+priv fn reserve_shroud_for_travel(cfg: TimelineConfig) -> bool { cfg.replay.goal() > 0i32 }
 
 priv fn try_shroud(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, travel: bool) -> bool {
     let t = st.t

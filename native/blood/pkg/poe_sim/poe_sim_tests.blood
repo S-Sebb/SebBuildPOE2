@@ -160,6 +160,8 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                     assert sim.legality_errors[4u64] == "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"
                 }
             } else if stg.stage_num == 7i32 || stg.stage_num == 8i32 {
+                // Mid pays Life for more than the Flames it meets in the wave give back.
+                if stg.stage_num == 8i32 { assert sim.legality_errors.len() == 2u64 && sim.legality_errors.remove(0u64)? == "Expedition timeline fails life/self-drain sustain" }
                 assert !ok && sim.legality_errors.len() == 1u64
                 let error = if stg.stage_num == 7i32 { "total build cost 5.417 Div exceeds early budget cap 5.0 Div" }
                     else { "total build cost 12.3761 Div exceeds mid budget cap 6.0 Div" }

@@ -64,7 +64,6 @@ pub fn swing_of(skill: str) -> Swing {
 /// One_Hand_Swords, Two_Hand_Swords and PoB2 0.28 Data/Bases).
 pub fn PackReplay.set_swing(mut p: PackReplay, skill: str, weapon_m: f64, added_m: f64) {
     p.swing = swing_of(skill)
-    p.whirling = skill == "whirling blades"
     p.weapon_m = std.f64.max(0.0, weapon_m + p.swing.range_m + added_m)
     p.strike_reach_m = std.f64.max(p.weapon_m, p.swing.dash_m)
     // Only a dash that needs an Ambush changes how the gap is paid.
