@@ -595,6 +595,15 @@ priv fn call_stateless_hit_fn(
 
 priv fn chance_of(tracked: i32, p: f64) -> f64 { if tracked != 0i32 { std.f64.clamp(p, 0.0, 1.0) } else { 0.0 } }
 
+/// Rage III: increased Attack Speed while not at maximum Rage (`Rage_III.txt:45-47`).
+/// Joins the other increases, so it is worth less the more of them there are.
+@budget(max_heap_allocs: 0)
+pub fn rage_iii_speed_mult(cfg: TimelineConfig, rage: f64) -> f64 {
+    if cfg.rage_iii_as_below_max_pct <= 0.0 || cfg.max_rage <= 0.0 || rage >= cfg.max_rage - 1e-9 { return 1.0 }
+    let base: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
+    std.f64.max(0.05, (base + cfg.rage_iii_as_below_max_pct / 100.0) / base)
+}
+
 /// Core pure-Blood timeline simulation loop fusing `sebbuild.combat_sim.CombatSession`
 /// with native utility casts, all 5 Heralds, W19 bugfixes, and declarative attack triggers.
 /// Accepts an arbitrary read-borrowed context `ctx: C` so callers such as `poe_sim`
@@ -872,18 +881,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Overabundance III self-curse state active on this step (`Overabundance_III.txt:51-66`).
         let self_cursed: bool = cfg.primary_overabundance_self_curse && t < st.self_curse_until - 1e-9
 
-        // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
-        let r3_as_mult: f64 = if is_attack
-            && is_melee
-            && cfg.rage_iii_as_below_max_pct > 0.0
-            && cfg.max_rage > 0.0
-            && rage_after_cost < cfg.max_rage - 1e-9
-        {
-            let base_as_denom: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
-            std.f64.max(0.05, (base_as_denom + cfg.rage_iii_as_below_max_pct / 100.0) / base_as_denom)
-        } else {
-            1.0
-        }
+        let r3_as_mult: f64 = if is_attack && is_melee { rage_iii_speed_mult(cfg, rage_after_cost) } else { 1.0 }
         let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
             hit.attack_time_s / r3_as_mult
         } else {
@@ -1125,18 +1123,7 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         // Eviscerate killing-blow charge strikes with quality scaling (`Eviscerate.txt:49-63,253-257`).
-        // R23 Code 2 #2: Rage III conditional increased Attack Speed while below max Rage (`Rage_III.txt:45-47`).
-        let r3_as_mult: f64 = if is_attack
-            && is_melee
-            && cfg.rage_iii_as_below_max_pct > 0.0
-            && cfg.max_rage > 0.0
-            && st.rage < cfg.max_rage - 1e-9
-        {
-            let base_as_denom: f64 = std.f64.max(0.05, 1.0 + cfg.rage_iii_base_inc_as_pct / 100.0)
-            std.f64.max(0.05, (base_as_denom + cfg.rage_iii_as_below_max_pct / 100.0) / base_as_denom)
-        } else {
-            1.0
-        }
+        let r3_as_mult: f64 = if is_attack && is_melee { rage_iii_speed_mult(cfg, st.rage) } else { 1.0 }
         let eff_atk_time_s: f64 = if r3_as_mult != 1.0 {
             hit.attack_time_s / r3_as_mult
         } else {

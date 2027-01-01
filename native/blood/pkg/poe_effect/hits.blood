@@ -114,7 +114,8 @@ fn write_hit(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, at: sebbu
     put(mut w, "hit_chance", h.hit_chance)
     put(mut w, "crit_chance", h.crit_chance)
     put(mut w, "crit_mult", h.crit_mult)
-    put(mut w, "attack_time", h.attack_time_s)
+    // The fight applies this outside the hit, because Rage changes within it.
+    put(mut w, "attack_time", h.attack_time_s / sebbuild.poe_sim_timeline.rage_iii_speed_mult(p.fight, at.rage))
     put(mut w, "mana_cost", h.mana_cost)
     put(mut w, "life_cost", h.life_cost)
     put(mut w, "life_lost", h.medved_cost)
