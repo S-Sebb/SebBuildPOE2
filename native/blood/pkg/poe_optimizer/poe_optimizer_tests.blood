@@ -3187,7 +3187,7 @@ test "W24C-02: WS3 item-granted and ordinary skill provenance masks" {
 }
 
 test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement probes" {
-    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+    provide { std.sys.SystemFs, std.sys.Clock.Live, std.tasks.PoolTasks } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = match sebbuild.poe_specs.get_build_spec("chayula_dagger") {
@@ -3229,7 +3229,7 @@ test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement pro
         let t0 = std.time.Timer.start()
         let (_st1, _res1, complete, _ev1, checked, _imp) = run_discrete_polish_sweep_ex(
             world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
-            spec, late, .None, t0, 15000u64, true, st0, res0,
+            spec, late, .None, t0, 15000u64, 4u64, true, st0, res0,
         )
         // Even with asc_truncated=true (fast mode cap=8), Phase 7 must proceed into primary-skill probes (checked > subs.len()).
         assert checked.to_u64() > subs.len()
