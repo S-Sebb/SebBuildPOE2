@@ -158,9 +158,13 @@ fn gear_weapon_menu(
             let ele = l.aps * (l.fire_min + l.fire_max + l.cold_min + l.cold_max + l.light_min + l.light_max)
             let power = phys + ele + l.aps * (l.chaos_min + l.chaos_max)
             let price = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, w, stage.tier)
+            // A slower weapon can win on physical damage per critical hit.
+            // Retain both the largest hit and a high skill-level alternative.
+            let hit = (l.phys_min + l.phys_max) * l.crit_pct
+            let levels = sebbuild.poe_opt_repairs.item_global_stat(w, sebbuild.poe_types.STAT_MELEE_GEM_LV)
             let values = [power, power / std.f64.max(0.0001, price),
                 power / (1.0 + w.req_dex.to_f64() + w.req_str.to_f64() + w.req_int.to_f64()),
-                phys, ele, l.aps, l.crit_pct]
+                phys, ele, l.aps, l.crit_pct, hit, hit * levels]
             for i in 0u64..values.len() {
                 let k = group * values.len() + i
                 if k == choices.len() {
@@ -257,6 +261,70 @@ priv fn gear_cheaper_rare(
     trim
 }
 
+// Probe one new two-handed weapon independently of the shielded beam.
+// A shield can supply both attributes and most of the old defence margin.
+// Refit at the original stage limits, keeping the new weapon class during
+// repair, then score against the complete spec like every other branch.
+priv fn fit_weapon_transition(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, menu: [sebbuild.poe_types.LiteralItem],
+    mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), .Offhand1) is .None { return 0u64 }
+    let best = menu.len()
+    let high = 0.0
+    for i in 0u64..menu.len() {
+        let w = menu[i]
+        if w.rarity != .Rare { continue }
+        let .Some(id) = world.items.find_base(w.base_name) else { continue }
+        if !sebbuild.poe_items.is_two_hand_weapon_class(world.items.bases[id.to_u64()].item_class) { continue }
+        let hit = (w.local.phys_min + w.local.phys_max) * w.local.crit_pct
+        let rank = hit * (1.0 + sebbuild.poe_opt_repairs.item_global_stat(w, sebbuild.poe_types.STAT_MELEE_GEM_LV))
+        if rank > high { best = i; high = rank }
+    }
+    if best == menu.len() { return 0u64 }
+    let weapon = menu[best]
+    let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
+        world.catalog, st, [weapon.clone()], .None, [], .Some(world.uniques),
+    ) else { return 0u64 }
+    if sebbuild.poe_opt_repairs.get_item_clone(swapped.items.view_of(), .Offhand1) is .Some(_) { return 0u64 }
+    let bundle = world.tree_bundle_for_class(spec.class_name)
+    let (rv, _) = revalidate_skills_for_equipped_weapons(world, spec, stage, swapped)
+    let (fixed, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, restore_asc_choices(st, rv))
+    if !fit_secondary_gem_costs(world, stage, mut fixed) { return 0u64 }
+    let .Some(base) = world.items.find_base(weapon.base_name) else { return 0u64 }
+    let locked = spec.clone()
+    locked.allowed_weapon_classes = [world.items.bases[base.to_u64()].item_class.clone()]
+    let raw = eval_state(world, spec, stage, fixed)
+    let (armoured, _, _, n) = run_ehp_floor_recovery_pass(
+        world, bundle, locked, stage, sebbuild.poe_types.OptimizerConfig.fast(), prev, fixed, raw,
+    )
+    let score = eval_state(world, spec, stage, armoured)
+    let (trial, r, _, m) = repair_primary_mana(world, spec, stage, armoured, score)
+    let evals = n + m + 2u64
+    if respec_exceeded_with_csr(prev, stage, trial, bundle.csr) || !stage_budget_ok(world.economy, trial, stage) { return evals }
+    out.push(trial.clone())
+    if stage.meets_ehp_floor(r.sim_ehp_min) { return evals }
+    // Ring implicits can close a residual life/ES gap without sacrificing
+    // the fitted armour. Compare both slots and retain one complete fit.
+    let fit: Option<sebbuild.poe_types.BuildState> = .None
+    let peak = 0.0
+    for sl in [sebbuild.poe_types.ItemSlot.Ring1, .Ring2] {
+        for ring in stage_rare_alternatives(world, spec, stage, trial, sl, is_ci_active(trial)) {
+            let alt = sebbuild.poe_opt_repairs.with_item_replaced(trial, sl, ring)
+            if !stage_budget_ok(world.economy, alt, stage) { continue }
+            let result = eval_state(world, spec, stage, alt)
+            evals += 1u64
+            if !stage_gates_met(alt, result, stage) { continue }
+            let damage = (1.0 + result.boss_dps) * (1.0 + result.clear_dps) * (1.0 + result.exp_clear_dps)
+            if damage > peak { peak = damage; fit = .Some(alt) }
+        }
+    }
+    if fit is .Some(candidate) { out.push(candidate) }
+    evals
+}
+
 // Return competitors, never replace the incumbent. Skills and final pack
 // certification run after this pass, including for partially repaired gear.
 fn search_gear_frontier(
@@ -300,6 +368,9 @@ fn search_gear_frontier(
         if weapon {
             if current is .None && (sl != .Weapon2 || !can_open_weapon_set(st, 2u8)) { continue }
             menu = gear_weapon_menu(world, spec, stage, st, sl)
+            if !fast && sl == .Weapon1 && (stage.tier == .Late || stage.tier == .Chase) {
+                evals += fit_weapon_transition(world, spec, stage, st, prev, menu.view_of(), mut out)
+            }
         } else {
             let .Some(it) = current.clone() else { continue }
             if !offhand { menu = gear_slot_menu(world, stage, st, it) }

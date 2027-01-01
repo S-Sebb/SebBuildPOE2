@@ -75,6 +75,24 @@ test "gear frontier preserves priced rare weapons for both sword classes before 
     }
 }
 
+test "gear frontier keeps a slower high critical hit with its melee levels intact" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let st = make_test_stage_result(10i32, "Chase", 1.0).state
+        let expected = synth_weapon_profile(world.items, stage, .Weapon1, "Greatsword", [], false, 4i32).get()?
+        let levels = sebbuild.poe_opt_repairs.item_global_stat(expected, sebbuild.poe_types.STAT_MELEE_GEM_LV)
+        assert levels > 0.0
+        let found = for w in gear_weapon_menu(world, spec, stage, st, .Weapon1) {
+            if w.base_name == expected.base_name && w.local.crit_pct >= expected.local.crit_pct
+                && w.local.aps >= expected.local.aps && w.local.phys_max >= expected.local.phys_max
+                && sebbuild.poe_opt_repairs.item_global_stat(w, sebbuild.poe_types.STAT_MELEE_GEM_LV) >= levels { break true }
+        } else { false }
+        assert found
+    }
+}
+
 test "gear frontier prices exact armour and shield effects and respects socket restrictions" {
     provide { std.sys.Host } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
