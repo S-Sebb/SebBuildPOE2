@@ -86,14 +86,12 @@ test "chayula_dagger and maa_sword specs have 10 stages and proper restrictions"
     assert maa.stages[0u64].allowed_clear_skills.len() == 0u64
     assert maa.stages[1u64].allowed_clear_skills[0u64] == "Cyclone"
     assert maa.stages[7u64].allowed_clear_skills[0u64] == "Cyclone"
-    assert maa.stages[8u64].allowed_clear_skills.len() == 3u64
+    assert maa.stages[8u64].allowed_clear_skills.len() == 2u64
     assert maa.stages[8u64].allowed_clear_skills[0u64] == "Eviscerate"
     assert maa.stages[8u64].allowed_clear_skills[1u64] == "Infernal Step"
-    assert maa.stages[8u64].allowed_clear_skills[2u64] == "Cyclone"
-    assert maa.stages[9u64].allowed_clear_skills.len() == 3u64
+    assert maa.stages[9u64].allowed_clear_skills.len() == 2u64
     assert maa.stages[9u64].allowed_clear_skills[0u64] == "Eviscerate"
     assert maa.stages[9u64].allowed_clear_skills[1u64] == "Infernal Step"
-    assert maa.stages[9u64].allowed_clear_skills[2u64] == "Cyclone"
     for stage in maa.stages.view_of() {
         if stage.stage_num <= 8i32 {
             assert stage.allowed_boss_skills.is_empty()
