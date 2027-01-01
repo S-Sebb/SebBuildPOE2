@@ -1175,7 +1175,8 @@ pub fn compute_defense_for_ws_with(
     }
 
     // Goregirdle (max PDR cap < 90%, e.g. 50%): applies only to unconverted Physical fraction.
-    let dp_ar_light: f64 = std.f64.max(0.0, eff_armour * (100.0 + tot_ar_ele_pct + ar_to_light_pct) / 100.0)
+    // The item's own line already gives the 100% (uniques_1.0.json, Doryani's Prototype).
+    let dp_ar_light: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_light_pct) / 100.0)
     let pdr_cap_d: f64 = std.f64.clamp(ex.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
     if pdr_cap_d < 0.90 {
         let p_sh: [f64; 5] = normalized_row(mat, 0u64)

@@ -1910,6 +1910,7 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     e_dor.armour_applies_to_ele_pct = 20.0 // ele_arm = 4000
     e_dor.net_light_res_pct = -200.0       // ignored by Doryani!
     e_dor.has_doryanis_prototype = 1i32
+    e_dor.armour_to_light_pct = 100.0      // the item's own line
     let ehp_dor = run_pob2_ehp_zero_alloc(e_dor)
     let e_dor_res = e_dor
     e_dor_res.net_light_res_pct = 75.0     // still ignored by Doryani -> identical EHP!
@@ -5023,11 +5024,11 @@ test "w28a r24 code1 #1 damage-specific armour for cold, lightning, and chaos" {
     let exp_all = (3000.0 / (965.0 * (1.0 - ar_p) + 965.0 * (1.0 - ar_2000) * 0.28 + 2.0 * 965.0 * (1.0 - ar_2500) * 0.28 + 386.0 * (1.0 - ar_20_ch))) * 4246.0
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_all) - exp_all) < 1e-10
 
-    // Doryani's Prototype combines full armour + ele_arm + armour_to_light_pct
+    // Doryani's Prototype: its own 100% line, ele_arm and another 15%
     let e_dor = base
     e_dor.has_doryanis_prototype = 1i32
     e_dor.armour_applies_to_ele_pct = 10.0
-    e_dor.armour_to_light_pct = 15.0
+    e_dor.armour_to_light_pct = 115.0
     let ar_1000 = 0.09
     let ar_12500 = 0.56
     let exp_dor = (3000.0 / (965.0 * (1.0 - ar_p) + 2.0 * 965.0 * (1.0 - ar_1000) * 0.28 + 965.0 * (1.0 - ar_12500) * 1.0 + 386.0)) * 4246.0

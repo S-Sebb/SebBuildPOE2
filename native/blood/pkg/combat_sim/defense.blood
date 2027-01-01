@@ -441,7 +441,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let c_m = ehp_ele_res_mult(inp.net_cold_res_pct, ele_pen)
     let l_m = if doryani_on { 1.0 } else { ehp_ele_res_mult(inp.net_light_res_pct, ele_pen) }
     let ch_m = if is_ci { 0.0 } else { std.f64.max(0.0, 1.0 - inp.net_chaos_res_pct / 100.0) }
-    let t_light_arm = if doryani_on { inp.armour + ele_arm + light_spec_arm } else { ele_arm + light_spec_arm }
+    let t_light_arm = ele_arm + light_spec_arm
 
     let flat_pdr = std.f64.clamp(inp.flat_pdr_pct / 100.0, 0.0, 0.90)
     let pdr_cap = std.f64.clamp(inp.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)

@@ -206,6 +206,7 @@ test "damage taken as matrix shifts phys to fire" {
 
 test "doryani prototype replaces light res with armour quadratic" {
     let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0)
     let dp_ex = DefenseExtras {
         has_doryanis_prototype: true,
     }
