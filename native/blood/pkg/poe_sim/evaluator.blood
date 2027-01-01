@@ -11375,6 +11375,14 @@ priv fn validate_with_jewel_bundles(
         false
     }
     for it in state.items.view_of() {
+        // tree-1.0.0.json:39595 transforms equipped gloves only.
+        // Validate imported cards too, before they can enter a finalist.
+        if it.base_name == "Fists of Stone" || it.base_name == "Runeforged Fists of Stone" {
+            let (asc, _) = resolve_expected_asc_id_for_class(world, state.class_name, state.ascendancy)
+            if it.slot != .Gloves || asc != "Monk1" || !state.asc_nodes.contains(39595i32) {
+                errors.push("Item ${it.name} requires Way of the Stonefist to use Fists of Stone")
+            }
+        }
         if it.rarity != .Unique && world.items.find_base(it.base_name) is .Some(id) && world.items.hidden_base(id) {
             errors.push("Hidden equipment base ${it.base_name} cannot be used as ordinary gear")
         }

@@ -1715,14 +1715,9 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
             counts[id] = idx + 1i32
             let stats = sebbuild.poe_types.StatBlock.new()
             stats.apply_deltas(it.global_stats.view_of(), 1.0)
-            if it.name == "Caged Mammoth" && idx == 1i32 {
-                assert it.base_name == "Fists of Stone" && it.req_lv == 1i32
-                assert it.local.armour == 0.0 && it.local.es == 0.0 && it.local.evasion == 0.0
-                assert it.implicit_lines_override.len() == 2u64
-                assert stats.get(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT) == 50.0
-                assert stats.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS) > 0.0
-                assert stats.get(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT) > 0.0
-                assert stats.get(sebbuild.poe_types.STAT_UNMODIFIABLE) == 1.0
+            if it.name == "Caged Mammoth" {
+                assert it.base_name == "Titan Mitts" && it.req_lv == 54i32
+                assert it.req_str == 67i32
             } else if it.name == "The Vertex" {
                 assert (stats.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0) == (idx == 1i32)
                 assert (stats.get(sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ) > 0.0) == (idx == 0i32)
@@ -1753,6 +1748,9 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
                 assert !vars.is_empty()
                 let raw = vars[0u64].item.clone()
                 let _ = sebbuild.poe_items.finalize_item(db, mut raw, e.req_lv, false)?
+            } else if e.name_en == "Caged Mammoth" {
+                assert counts[e.id.to_u64()] == 1i32
+                available += 1i32
             } else {
                 // All nonempty subsets of up to four of the 14 Legacy effects.
                 if e.name_en == "Mageblood" { assert counts[e.id.to_u64()] == 1470i32 }
@@ -1765,7 +1763,7 @@ test "W31 all equipment synthesizes and finalizes, legal cards enter full search
 
     let act = make_stage(1i32, "Act 1", .Campaign, 10i32, 15i32, .Some(0.25))
     let gloves = search_unique_items(cat, db, udb, spec, act, .Gloves, false, false, 1i32, "Caged Mammoth")
-    assert gloves.len() == 1u64 && gloves[0u64].base_name == "Fists of Stone"
+    assert gloves.is_empty()
     assert build_override_unique(cat, db, udb, spec, act, .Weapon1, "Seske's Spoon") is .None
     assert build_override_unique(cat, db, udb, spec, stage, .Weapon1, "Seske's Spoon") is .Some(_)
     spec.allowed_weapon_classes = ["Bows"]

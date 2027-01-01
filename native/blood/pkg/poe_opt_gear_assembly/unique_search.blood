@@ -64,6 +64,9 @@ fn search_unique_items(
                 let .Some(mb) = build_unified_mageblood(udb, stage.tier, slot, v.legacies.view_of()) else { continue }
                 mb
             } else { v.item.clone() }
+            // Only equipped gloves can transform (tree-1.0.0.json,
+            // Martial Artist 39595). Never buy an ephemeral base.
+            if cat.ephemeral_bases.contains_str(raw.base_name) { continue }
             let cost = if v.legacies.is_empty() { price } else { std.f64.max(price, v.price_div) }
             if stage.budget_cap_div is .Some(cap) {
                 if cost > cap + 0.000001 { continue }

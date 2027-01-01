@@ -925,9 +925,9 @@ fn has_legal_card(e: UniqueEntry, stage: sebbuild.poe_types.StageSpec) -> bool {
     let tier_ok = tier_rank(e.min_tier) <= tier_rank(stage.tier)
     if e.cards.is_empty() { return tier_ok && level_ok(e.req_lv, stage) }
     for card in e.cards {
-        // PR #134 uniques_engine.py:2743-2754, Caged_Mammoth.txt:209-223.
-        // Only the level-one replacement base bypasses the parent tier.
-        if !tier_ok && !(e.name_en == "Caged Mammoth" && card.index == 1i32) { continue }
+        // Caged_Mammoth.txt:41-51,135-139,209-223. The level-one
+        // transformed display card is not a separate obtainable item.
+        if !tier_ok || (e.name_en == "Caged Mammoth" && card.index == 1i32) { continue }
         if level_ok(if card.req_lv > 0i32 { card.req_lv } else { e.req_lv }, stage) { return true }
     }
     false
@@ -1138,7 +1138,7 @@ pub fn synthesize_unique_variants(
         if !level_ok(req, stage) { continue }
         // Caged_Mammoth.txt:135-140,209-223 (1.0.1), bases_1.0.json:9183-9210.
         let stone = name == "Caged Mammoth" && idx == 1i32
-        if !stone && tier_rank(e.min_tier) > tier_rank(stage.tier) { continue }
+        if tier_rank(e.min_tier) > tier_rank(stage.tier) || (stone && !level_ok(e.req_lv, stage)) { continue }
         let exps = if multi { e.cards[i.to_u64()].explicits.view_of() } else { e.explicit_lines.view_of() }
         let imps = if multi { e.cards[i.to_u64()].implicits.view_of() } else { e.implicit_lines.view_of() }
         let resolved_lines = Vec.new<str>()

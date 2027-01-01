@@ -6116,6 +6116,23 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     )
     assert !has_err_substr(errs_sf_on.view_of(), "Massive Mitts")
 
+    for asc in ["Monk3", "Monk1", "Duelist1"] {
+        for allocated in [false, true] {
+            let variant = st_sf_off.clone()
+            variant.class_name = if asc == "Duelist1" { "Duelist" } else { "Monk" }
+            variant.ascendancy = asc.clone()
+            if allocated { variant.asc_nodes = [39595i32] }
+            variant.items = [sebbuild.poe_types.LiteralItem {
+                slot: .Gloves, base_name: "Fists of Stone", name: "Caged Mammoth", rarity: .Unique, req_lv: 1i32,
+            }]
+            let errs = collect_legality_errors_full_with_root(
+                world, variant, ws_str90, ws_str90, str_delta, str_delta, empty_tf, empty_tf,
+                empty_sd, empty_sd, empty_sd, empty_sd, empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+            )
+            assert has_err_substr(errs.view_of(), "requires Way of the Stonefist") == !(allocated && asc == "Monk1")
+        }
+    }
+
     // 4. Invalid amulet anoint_node (small passive 30457) rejected in BOTH stats AND legality.
     let st_an_bad = mk_test_state_w14b(90i32)
     st_an_bad.class_name = "Monk"
