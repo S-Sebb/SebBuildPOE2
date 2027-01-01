@@ -448,7 +448,18 @@ fn shared_eviscerate_seed(
 ) -> Option<sebbuild.poe_types.BuildState> {
     if stage.allowed_boss_skills.len() != 1u64 || stage.allowed_boss_skills[0u64] != "Eviscerate"
         || !skill_allowed_and_not_banned_opt("Eviscerate", stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
-        || !spec.dual_wield_allowed || !st.asc_nodes.contains(50042i32) { return .None }
+        { return .None }
+    charge_package(world, spec, stage, st, ctx)
+}
+
+// The Eviscerate, Engage and Rending Dash package on a third weapon set,
+// with the remaining sockets filled from the given bar.
+fn charge_package(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+) -> Option<sebbuild.poe_types.BuildState> {
+    if !spec.dual_wield_allowed || !st.asc_nodes.contains(50042i32) { return .None }
     let available = for entry in sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Offhand3, spec, stage) {
         if entry.name == "Greentusk" { break true }
     } else { false }
@@ -463,8 +474,11 @@ fn shared_eviscerate_seed(
     for it in st.items.view_of() {
         if it.slot != .Weapon3 && it.slot != .Offhand3 { cand.items.push(it.clone()) }
     }
-    cand.items.push(sebbuild.poe_catalog.make_greentusk(world.catalog, .Weapon3))
-    cand.items.push(sebbuild.poe_catalog.make_greentusk(world.catalog, .Offhand3))
+    for slot in [sebbuild.poe_types.ItemSlot.Weapon3, .Offhand3] {
+        let blade = sebbuild.poe_catalog.make_greentusk(world.catalog, slot)
+        blade.ilvl = std.num.min(blade.ilvl, stage.ilvl_cap)
+        cand.items.push(blade)
+    }
     // Global gem and cumulative support checks apply on every equipped set.
     // Resolve all three after the swap, then score the full bar as usual.
     let sets = resolve_active_ws_stats_for_state(world, spec, stage, cand)
@@ -14625,6 +14639,19 @@ priv fn optimize_stage_from_seed(
     }
     if !cfg.is_fast {
         total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
+        // A charge package needs the finished bar: before the polish its
+        // budget and mapping links are still spoken for.
+        let package = Vec.new<sebbuild.poe_types.BuildState>()
+        let boss = cur_st.primary_boss_skill.clone()
+        total_evals += challenge_charge_boss(world, spec, stage, cur_st, cur_res, mut package)
+        if !package.is_empty() {
+            benchmark_finalists(world, spec, stage, prev_opt, bundle, package.view_of(), frontier,
+                opts.threads, mut cur_st, mut cur_res, mut pool)
+            total_evals += package.len()
+            if cur_st.primary_boss_skill != boss {
+                total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
+            }
+        }
         // The first mapping contest ran on unpolished gear. Better
         // weapons and passives change which attack pays for itself, so fit
         // every permitted one again before certifying the winner.

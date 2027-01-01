@@ -1,0 +1,130 @@
+// A boss attack that needs its own weapon set, generator and charges cannot
+// win one change at a time. Fit the whole package on a finished bar and let
+// it compete there, next to the mapping attack that bar already sustains.
+namespace sebbuild.poe_optimizer
+
+// Every way to fill `room` sockets from the optional skills of a full bar.
+priv fn optional_subsets(count: u64, room: u64) -> Vec<Vec<u64>> {
+    let out = Vec.new<Vec<u64>>()
+    if count > 16u64 { return out }
+    for mask in 0u64..(1u64 << count) {
+        let picks = Vec.new<u64>()
+        for i in 0u64..count { if (mask & (1u64 << i)) != 0u64 { picks.push(i) } }
+        if picks.len() == std.num.min(room, count) { out.push(picks) }
+    }
+    out
+}
+
+// Add the best link for the whole build until nothing improves it.
+priv fn fit_package_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, host: str, boss: bool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let at = for i in 0u64..st.skills.len() { if st.skills[i].name == host { break i } } else { return 0u64 }
+    let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, host) else { return 0u64 }
+    let ids = Vec.new<u16>()
+    for sup in world.gems.supports.view_of() { ids.push(sup.id) }
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
+    let names = Vec.new<str>()
+    for sid in sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
+        boss, false, true, 12i32, 2i32, true, ctx).view_of() { names.push(world.gems.supports[sid.to_u64()].name.clone()) }
+    for name in ["Efficiency II", "Lifetap", "Mana Leech", "Life Leech III"] {
+        if !names.contains(name) { names.push(name.clone()) }
+    }
+    let evals = 0u64
+    for _slot in 1i32..stage.max_links {
+        let base = st.clone()
+        let improved = false
+        for name in names.view_of() {
+            let eq = base.skills[at].clone()
+            eq.skill_id = id
+            eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+            let before = eq.supports.len()
+            rotation_fit_links(world, stage, base, mut eq, [name.clone()])
+            if eq.supports.len() == before { continue }
+            let t = base.clone()
+            t.skills[at] = eq
+            let r = eval_state(world, spec, stage, t)
+            evals += 1u64
+            if is_strictly_better_for_stage(t, r, st, score, stage, 1e-7) {
+                st = t
+                score = r
+                improved = true
+            }
+        }
+        if !improved { break }
+    }
+    evals
+}
+
+// Eviscerate.txt:49-52 cannot create its first Frenzy Charge. Where a stage
+// reserves mapping for another attack, the package only supplies the boss.
+fn challenge_charge_boss(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if stage.is_campaign() || st.primary_boss_skill == "Eviscerate"
+        || !skill_allowed_and_not_banned_opt("Eviscerate", stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of()) { return 0u64 }
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
+    let .Some(seed) = charge_package(world, spec, stage, st, ctx) else { return 0u64 }
+    let core = seed.clone()
+    core.skills = []
+    for eq in seed.skills.view_of() {
+        if eq.name != "Eviscerate" && eq.name != "Engage" { continue }
+        let part = eq.clone()
+        if part.name == "Eviscerate" { part.role = "boss" }
+        core.skills.push(part)
+    }
+    core.primary_clear_skill = st.primary_clear_skill.clone()
+    let optional = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for eq in st.skills.view_of() {
+        if !eq.enabled { continue }
+        let part = eq.clone()
+        if part.name == st.primary_clear_skill { part.role = "clear"; core.skills.push(part) }
+        else if !sebbuild.poe_types.uses_active_gem_slot(part) { core.skills.push(part) }
+        else if part.name != st.primary_boss_skill && part.name != "Engage" { optional.push(part) }
+    }
+    if core.skills.len() < 3u64 { return 0u64 }
+    let used = sebbuild.poe_opt_skills_spirit.skill_slots_used(core.skills.view_of())
+    let room = std.num.max(0i32, ctx.skill_slots_max - used).to_u64()
+    let evals = 0u64
+    let best: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
+    for picks in optional_subsets(optional.len(), room).view_of() {
+        let t = core.clone()
+        for i in picks.view_of() { t.skills.push(optional[i].clone()) }
+        if !fit_secondary_gem_costs(world, stage, mut t) { continue }
+        let r = eval_state(world, spec, stage, t)
+        evals += 1u64
+        if best is .Some((old, high)) {
+            if !is_strictly_better_for_stage(t, r, old, high, stage, 1e-7) { continue }
+        }
+        best = .Some((t, r))
+    }
+    let .Some((fit, r)) = best else { return evals }
+    for host in ["Eviscerate", "Engage"] {
+        evals += fit_package_links(world, spec, stage, host, host == "Eviscerate", mut fit, mut r)
+    }
+    let (paid, _, _, n) = repair_primary_mana(world, spec, stage, fit, r)
+    evals += n
+    out.push(fit)
+    out.push(paid.clone())
+    // The mapping attack loses the boss links that paid for it. Full pack
+    // replays decide which payment restores it.
+    let at = for i in 0u64..paid.skills.len() { if paid.skills[i].name == paid.primary_clear_skill { break i } } else { return evals }
+    for name in ["Efficiency II", "Lifetap", "Mana Leech"] {
+        if paid.skills[at].supports.contains(name) { continue }
+        for j in 0u64..(paid.skills[at].supports.len() + 1u64) {
+            let eq = sebbuild.poe_opt_skills_spirit.eq_without_support(paid.skills[at], j)
+            eq.skill_id = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) ?? eq.skill_id
+            eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
+            rotation_fit_links(world, stage, paid, mut eq, [name.clone()])
+            if !eq.supports.contains(name) { continue }
+            let t = paid.clone()
+            t.skills[at] = eq
+            out.push(t)
+        }
+    }
+    evals
+}

@@ -1,0 +1,31 @@
+namespace sebbuild.poe_optimizer
+
+test "charge package supplies the boss on a finished mapping bar and keeps its clear attack" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[7u64].clone()
+        // The committed pack predates the current whole and per-slot caps.
+        stage.tier = .Chase
+        stage.budget_cap_div = .None
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[7u64].state
+        assert st.primary_clear_skill == "Cyclone" && st.primary_boss_skill != "Eviscerate"
+        let out = Vec.new<sebbuild.poe_types.BuildState>()
+        assert challenge_charge_boss(world, spec, stage, st, eval_state(world, spec, stage, st), mut out) > 0u64
+        assert !out.is_empty()
+        for t in out.view_of() {
+            assert t.primary_boss_skill == "Eviscerate" && t.primary_clear_skill == "Cyclone"
+            assert stage_primary_skills_allowed_opt(t, stage)
+            let blades = 0i32
+            for it in t.items.view_of() { if it.name == "Greentusk" { assert it.ilvl <= stage.ilvl_cap; blades += 1i32 } }
+            assert blades == 2i32
+        }
+        let charged = eval_state(world, spec, stage, out[0u64])
+        assert charged.boss_timeline.eviscerate_uses > 1i32
+        // A bar that already spends charges has nothing to gain here.
+        let again = Vec.new<sebbuild.poe_types.BuildState>()
+        assert challenge_charge_boss(world, spec, stage, out[0u64], charged, mut again) == 0u64
+    }
+}
