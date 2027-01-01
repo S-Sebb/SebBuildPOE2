@@ -8338,11 +8338,35 @@ pub fn is_eq_primary_clear(
             && sebbuild.poe_types.norm_key(eq.name) == sebbuild.poe_types.norm_key(st.primary_clear_skill))
 }
 
+// Keywords.txt:2594-2600, Culmination_II.txt:45-48,
+// Vruuns_Inevitability.txt:58-87 and Ailiths_Chimes.txt:45-47.
+// Engage on a dedicated swap cannot retain Combo from either primary.
+// This is a rotation restriction, not global gem incompatibility.
+priv fn swap_loses_combo(st: sebbuild.poe_types.BuildState, eq: sebbuild.poe_types.EquippedSkill) -> bool {
+    eq.enabled && eq.name == "Engage" && eq.weapon_sets_mask == 4u8
+        && sebbuild.poe_sim.primary_weapon_mask(st, false) != 4u8
+        && sebbuild.poe_sim.primary_weapon_mask(st, true) != 4u8
+}
+
+priv fn uses_swap_combo(name: str) -> bool {
+    name == "Culmination I" || name == "Culmination II" || name == "Vruun's Inevitability"
+        || name == "Ailith's Chimes" || name == "Practiced Combo"
+}
+
+priv fn has_lost_combo(st: sebbuild.poe_types.BuildState) -> bool {
+    for eq in st.skills.view_of() {
+        if !swap_loses_combo(st, eq) { continue }
+        for name in eq.supports.view_of() { if uses_swap_combo(name) { return true } }
+    }
+    false
+}
+
 pub fn is_support_allowed_for_skill_role(
     st: sebbuild.poe_types.BuildState,
     eq: sebbuild.poe_types.EquippedSkill,
     sup_name: str,
 ) -> bool {
+    if uses_swap_combo(sup_name) && swap_loses_combo(st, eq) { return false }
     !sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(
         sup_name,
         is_eq_primary_clear(st, eq),
@@ -8784,7 +8808,8 @@ priv fn strip_invalid_supports_for_state(
             }
             let glory_ok = sname != "Zerphi's Infamy"
                 || sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(out, world.gems, si.to_i64())
-            if host_ok && glory_ok && sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, out, eq, sname) {
+            if host_ok && glory_ok && !(uses_swap_combo(sname) && swap_loses_combo(out, eq))
+                && sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, out, eq, sname) {
                 kept.push(sname.clone())
             } else {
                 skill_chg = true

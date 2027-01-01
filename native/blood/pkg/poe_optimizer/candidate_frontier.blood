@@ -58,7 +58,7 @@ fn remember_measurement(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe
     physical.damage_benchmark = .None
     let bundle = world.tree_bundle_for_class(spec.class_name)
     if st.stage_num == stage.stage_num && st.build_id == spec.build_id
-        && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
+        && !has_lost_combo(st) && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
         && stage_budget_ok(world.economy, st, stage) && finalist_tree_ok(bundle, stage, st)
         && !respec_exceeded_with_csr(pool.prev, stage, st, bundle.csr)
         && pinned_res_gap(world, stage, st) is .None
@@ -123,6 +123,10 @@ fn benchmark_finalists(
     let clean_current = finalist_tree_ok(bundle, stage, anchor)
     for candidate in candidates {
         let st = candidate.clone()
+        if has_lost_combo(st) {
+            let (clean, _) = strip_invalid_supports_for_state(world, st)
+            st = clean
+        }
         complete_split_mastery(mut st)
         // Earlier phases may have retained a partial tree. Keep the gear
         // and skills in contention on the cleaned incumbent allocation.
@@ -452,7 +456,7 @@ fn measured_challenge(
     current: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
     trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
 ) -> bool {
-    if !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
+    if has_lost_combo(trial) || !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
     if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
     if pinned_res_gap(world, stage, trial) is .Some(_) { return false }
     if stage.is_campaign() { return true }

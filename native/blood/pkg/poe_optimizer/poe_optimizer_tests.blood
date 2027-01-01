@@ -6151,3 +6151,18 @@ test "progression alternatives keep complete packages across distinct equipment 
     assert picks[1u64].items[0u64].base_name == "B" && picks[1u64].travel_attrs[0u64].1 == .Str
     assert picks[1u64].shared_nodes == trial.shared_nodes && picks[1u64].primary_clear_skill == "Cyclone"
 }
+
+test "Combo cannot be carried to a dedicated Engage swap but same-set attacks keep their links" {
+    let st = make_test_stage_result(9i32, "Late", 100.0).state.clone()
+    let eq = sebbuild.poe_types.EquippedSkill {
+        name: "Engage", role: "utility", gem_lv: 16i32, quality: 20i32, enabled: true,
+        supports: ["Culmination II", "Ailith's Chimes"], weapon_sets_mask: 4u8,
+    }
+    st.skills.push(eq.clone())
+    assert has_lost_combo(st)
+    assert !is_support_allowed_for_skill_role(st, eq, "Culmination II")
+    assert !is_support_allowed_for_skill_role(st, eq, "Vruun's Inevitability")
+    assert is_support_allowed_for_skill_role(st, eq, "Rapid Attacks II")
+    eq.weapon_sets_mask = 1u8
+    assert is_support_allowed_for_skill_role(st, eq, "Culmination II")
+}
