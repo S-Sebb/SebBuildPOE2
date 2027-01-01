@@ -397,7 +397,7 @@ pub const EX_LESS_SPIRIT_PCT: u16 = sebbuild.poe_types.STAT_EX_LESS_SPIRIT_PCT
 //   < 0.0 => explicitly suppress `STAT_AR_EV_WHILE_LEECHING`
 //   > 0.0 => explicitly activate `STAT_AR_EV_WHILE_LEECHING`
 //  == 0.0 => unset; fall back to stat-only `has_life_leech || has_mana_leech`
-pub const EX_ELIGIBLE_LEECH_ACTIVE_FLAG: u16 = 838u16
+pub const EX_ELIGIBLE_LEECH_ACTIVE_FLAG: u16 = sebbuild.poe_types.STAT_EX_ELIGIBLE_LEECH_ACTIVE_FLAG
 // Final Evasion Rating excluding `STAT_EV_NOT_HIT_RECENTLY_PCT` / `STAT_EV_NOT_BEEN_HIT_REC`
 // and including `STAT_EV_HIT_RECENTLY` (850 < STAT_BLOCK_CAP=896; unused in poe_types and poe_tree_data).
 // Ghost Dance on-hit ES recovery reads this instead of `evasion`.

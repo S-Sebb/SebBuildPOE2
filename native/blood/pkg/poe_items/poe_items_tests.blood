@@ -191,18 +191,18 @@ test "finalize_item weapon/armour math, negative clamp, and bonded preservation"
             values: [42.0],
             text: "42% increased Rarity of Items found",
         }],
-        augments: ["Desert Rune"],
+        augments: ["Farrul's Rune of the Hunt"],
     }
     let fin_b = finalize_item(db, mut bonded_w, 0i32, true)?
     assert fin_b.bonded_applied
     let kept_rarity: f64 = 0.0
-    let got_ignite_mag: f64 = 0.0
+    let got_attack_lv: f64 = 0.0
     for d in fin_b.global_stats {
         if d.id == sebbuild.poe_types.STAT_ITEM_RARITY { kept_rarity = d.val }
-        if d.id == sebbuild.poe_types.STAT_IGNITE_MAG_INC { got_ignite_mag = d.val }
+        if d.id == sebbuild.poe_types.STAT_ATTACK_GEM_LV { got_attack_lv = d.val }
     }
     assert kept_rarity == 42.0
-    assert got_ignite_mag == 30.0
+    assert got_attack_lv == 1.0
 
     // Unobtainable PoE2 1.0 augment rejected
     let bad_aug = sebbuild.poe_types.LiteralItem {

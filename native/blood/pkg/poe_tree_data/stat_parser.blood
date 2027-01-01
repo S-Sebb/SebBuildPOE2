@@ -107,7 +107,7 @@ pub const TREE_STAT_FLASK_MORE_REC_PCT: u16 = 827u16
 pub const TREE_STAT_WARCRY_DUR_INC: u16 = 828u16
 
 // Wave 20A tree-only stat (unused 829..895 tail; < STAT_BLOCK_CAP=896)
-pub const TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
+pub const TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = sebbuild.poe_types.STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN
 
 // ---------------------------------------------------------------------------
 // 128-bit ArchetypeMask (O(1) bitwise filtering replacing BuildArchetypeProfile)

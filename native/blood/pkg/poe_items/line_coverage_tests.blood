@@ -129,6 +129,21 @@ test "every datamined gear line is classified and its classification matches the
             if ids.lookup_str(name) is .Some(id) { read_ids.insert(id.clone(), 1u8) }
         }
 
+        for name in reads.keys() {
+            if ids.lookup_str(name) is .Some(id) && std.num.parse_f64(id)? >= sebbuild.poe_types.STAT_BLOCK_CAP.to_f64() {
+                bad.push("${name} is read but has no place in StatBlock: give it a free id below the cap")
+            }
+        }
+        // Three files define ids, so a number can be taken twice.
+        let owner = std.Map.new<str, str>()
+        for f in ["pkg/poe_types/stat_keys.blood", "pkg/poe_sim_stats/constants.blood", "pkg/poe_tree_data/stat_parser.blood"] {
+            for c in u16_consts(std.sys.Fs.read_text(f)?) {
+                if !c.1.ends_with("u16") || !(c.0.starts_with("STAT_") || c.0.starts_with("EX_") || c.0.starts_with("TREE_STAT_")) { continue }
+                if owner.lookup_str(c.1) is .Some(o) { bad.push("${c.0} and ${o} are both ${c.1}") }
+                owner.insert(c.1.clone(), c.0.clone())
+            }
+        }
+
         // (source, line, item class)
         let lines = Vec.new<(str, str, sebbuild.poe_mods.ItemClass)>()
         let raw = std.bytes.of_str(std.sys.Fs.read_text("${dir}/uniques_1.0.json")?)
@@ -194,10 +209,11 @@ test "every datamined gear line is classified and its classification matches the
                 let credited = false
                 for op in rules.line(resolve_mid(ln), row.2) {
                     let id = "${op.stat_id.to_i32()}"
+                    let known = op.stat_id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP || meta.unread.contains(id)
                     if op.is_local { credited = true }
-                    else if read_ids.contains_str(id) && !meta.unread.contains(id) { credited = true }
+                    else if read_ids.contains_str(id) && !known { credited = true }
                     else {
-                        if !meta.unread.contains(id) { bad.push("parsed into stat ${id}, which nothing reads: ${row.0}: ${ln}") }
+                        if !known { bad.push("parsed into stat ${id}, which nothing reads: ${row.0}: ${ln}") }
                     }
                 }
                 if via == "parser" && !credited { bad.push("classified as parsed but not credited: ${row.0}: ${ln}") }

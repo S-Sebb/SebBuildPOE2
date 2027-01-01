@@ -50,7 +50,7 @@ fn may_cost(key: str) -> bool {
 
 // A dense stat nothing in the simulator reads. The list for gear is another
 // question: it also holds stats credited only from passives.
-fn LineStates.is_dead(s: LineStates, key: u16) -> bool { s.passive.unread.contains(key) }
+fn LineStates.is_dead(s: LineStates, key: u16) -> bool { key.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP || s.passive.unread.contains(key) }
 
 // `stats` is what the tree reader takes from this line. None means undeclared.
 pub fn Catalog.passive_outcome(c: Catalog, line: str, stats: [sebbuild.poe_types.StatDelta]) -> Option<Outcome> {

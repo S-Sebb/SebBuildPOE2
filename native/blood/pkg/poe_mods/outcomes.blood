@@ -94,6 +94,7 @@ pub fn LineStates.for_item(s: LineStates, line: str, item_name: str) -> Option<O
 }
 
 pub fn LineStates.is_unread(s: LineStates, key: u16) -> bool {
+    if key.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return true }
     for u in s.unread { if u.0 == key { return true } }
     false
 }

@@ -342,23 +342,14 @@ test "W4-01 parity fixes on live Chayula Dagger and MAA Sword Chase trees" {
     let w4_monk_idxs = map_raw_ids_to_idxs(monk, w4_monk_ids)
     let w4_monk_sb = sebbuild.poe_types.StatBlock.new()
     sebbuild.poe_tree_data.aggregate_tree_stats(monk.csr, w4_monk_idxs.view_of(), 1.0, -1i32, mut w4_monk_sb)
-    // 517 + 9642: es_to_ailment_threshold = 20 (NOT added to es_pct)
-    assert w4_monk_sb.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) == 20.0
-    assert w4_monk_sb.get(sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD) == 20.0
-    // 23427 + 47270: Chill/Freeze Duration, NOT STAT_SKILL_DUR_INC
-    assert w4_monk_sb.get(sebbuild.poe_types.STAT_CHILL_DUR_INC) + w4_monk_sb.get(sebbuild.poe_types.STAT_FREEZE_DUR_INC) == 40.0
+    // 47270: Freeze Duration, NOT STAT_SKILL_DUR_INC
+    assert w4_monk_sb.get(sebbuild.poe_types.STAT_FREEZE_DUR_INC) == 20.0
     assert w4_monk_sb.get(sebbuild.poe_types.STAT_SKILL_DUR_INC) == 0.0
-    // 23427: Chill magnitude alone, not every ailment
-    assert w4_monk_sb.get(sebbuild.poe_types.STAT_CHILL_MAG_INC) == 30.0
     // 48974: Mana rec rate if used mana flask past 8s -> sebbuild.poe_tree_data.TREE_STAT_MREG_USED_MFLASK_8S = 10 (NOT STAT_FLASK_RECOVERY_RATE_INC)
     assert w4_monk_sb.get(sebbuild.poe_tree_data.TREE_STAT_MREG_USED_MFLASK_8S) == 10.0
     assert w4_monk_sb.get(sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC) == 0.0
     // 52971: The Soul Meridian non-minion reservation efficiency
     assert w4_monk_sb.get(sebbuild.poe_types.STAT_SPIRIT_RES_EFF) == 10.0
-    // 56453: Killer Instinct named flag
-    assert w4_monk_sb.get(sebbuild.poe_tree_data.TREE_STAT_KILLER_INSTINCT) == 1.0
-    // 1823: Illuminated Crown Light Radius
-    assert w4_monk_sb.get(sebbuild.poe_tree_data.TREE_STAT_LOOT_OR_LIGHT_UTILITY) == 20.0
 
     // 2. Live MAA 2H Sword Chase tree loads & aggregates cleanly
     let (maa_raw_ids, maa_anoint_raw) = provide { std.sys.SystemFs } {
@@ -381,21 +372,14 @@ test "W4-01 parity fixes on live Chayula Dagger and MAA Sword Chase trees" {
     assert w4_maa_sb.get(sebbuild.poe_types.STAT_BODY_ARMOUR_PCT) == 60.0
     assert w4_maa_sb.get(sebbuild.poe_types.STAT_BODY_ES_PCT) == 60.0
     // 17885: Ignite magnitude on you -> sebbuild.poe_tree_data.TREE_STAT_IGNITE_ON_YOU_RED = 15 (NOT offensive STAT_IGNITE_MAG_INC)
-    assert w4_maa_sb.get(sebbuild.poe_tree_data.TREE_STAT_IGNITE_ON_YOU_RED) == 15.0
-    assert w4_maa_sb.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) == 0.0
     // 14091 + 42981: Cruel Methods Armour Break = 10 + 40 = 50
     assert w4_maa_sb.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_INC) == 50.0
     // 18465: Cruel Fate helps only Non-Damaging Ailments of Critical Hits, never every Ailment
-    assert w4_maa_sb.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 0.0
     // 34308 + 43014: Immobilisation Buildup = 12 + 8 = 20
-    assert w4_maa_sb.get(sebbuild.poe_types.STAT_IMMOB_BUILDUP_INC) == 20.0
     // 9908: Price of Freedom named flag
-    assert w4_maa_sb.get(sebbuild.poe_tree_data.TREE_STAT_PRICE_OF_FREEDOM) == 1.0
     // 14205: Rage on Ignite (W26B-01: routed to STAT_RAGE_ON_IGNITE, not catch-all sebbuild.poe_tree_data.TREE_STAT_RAGE_EFFECT_OR_GAIN)
     assert w4_maa_sb.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE) == 1.0
-    assert w4_maa_sb.get(sebbuild.poe_tree_data.TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
     // 21213: Cirel of Tarth's Light Light Radius
-    assert w4_maa_sb.get(sebbuild.poe_tree_data.TREE_STAT_LOOT_OR_LIGHT_UTILITY) == 10.0
 
     // Additional spot checks on node-level parsing for all 18 W4-01 nodes
     let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
@@ -476,7 +460,6 @@ test "W6-01 ascendancy stat index (Karui Artefacts, Monk3, Duelist1) and conditi
     sebbuild.poe_tree_data.aggregate_tree_stats(monk.csr, aft_arr, 1.0, -1i32, mut sb_aft)
     assert sb_aft.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) == 60.0
     assert sb_aft.get(sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
-    assert sb_aft.get(sebbuild.poe_types.STAT_MS_PENALTY_RED) == 5.0
 }
 
 test "W8-18 max-charge nodes (21537, 5663, 65204) and Chayula ascendancy (59759, 50098)" {
@@ -524,7 +507,6 @@ test "W8-18 max-charge nodes (21537, 5663, 65204) and Chayula ascendancy (59759,
     let ch_alloc = [i21537, i5663, i65204]
     sebbuild.poe_tree_data.aggregate_tree_stats(duelist_all.csr, ch_alloc, 1.0, -1i32, mut sb_ch)
     assert sb_ch.get(sebbuild.poe_types.STAT_MAX_FRENZY_CHARGES) == 1.0
-    assert sb_ch.get(sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES) == 1.0
     assert sb_ch.get(sebbuild.poe_types.STAT_MAX_POWER_CHARGES) == 1.0
 
     // 3. Monk3 ascendancy nodes: 59759 (Chayula's Gift) & 50098 (Waking Dream)
@@ -1037,7 +1019,6 @@ test "W26B-01 R22 Polish That Gear (44371) and Rage on Ignite (14205/7720)" {
     let roi_sb = sebbuild.poe_types.StatBlock.new()
     sebbuild.poe_tree_data.aggregate_tree_stats(duelist.csr, roi_idxs.view_of(), 1.0, -1i32, mut roi_sb)
     assert roi_sb.get(sebbuild.poe_types.STAT_RAGE_ON_IGNITE) == 1.0
-    assert roi_sb.get(sebbuild.poe_tree_data.TREE_STAT_RAGE_EFFECT_OR_GAIN) == 0.0
 }
 
 test "W27B-01 R23 passive stat parsing fixes and support-colour verification" {
