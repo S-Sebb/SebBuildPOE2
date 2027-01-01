@@ -46,9 +46,42 @@ pub fn SustainCase.failure(c: SustainCase, tl: sebbuild.poe_types.TimelineReport
     "Pack sustain failed on ${c.name} Lv${c.replay.level} (${c.reset_name}): ${tl.targets_killed} kills, ${tl.hits_per_s} primary hits/s, ${tl.engage_uses} Engage uses, ${tl.oom_events} OOM, ${tl.min_mana_pct}% minimum mana, life=${tl.life_ok && tl.self_drain_ok}, ES/ward=${tl.es_cost_ok && tl.ward_cost_ok}"
 }
 
+// G-CLR-01 / G-CLR-04. See cb585a6f^ invoker/sim.py:18948 and
+// maa_sword/engine.py:17677-17685. Lower levels and alternate reset modes
+// are sustain sensitivities only, never extra observations in the score.
+pub struct LayoutScores {
+    pub clear: f64 = 0.0,
+    pub wave: f64 = 0.0,
+}
+
+pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, dps: f64) {
+    if c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { return }
+    if c.replay.is_wave() { m.wave = dps; return }
+    let weight = match c.replay.layout {
+        .Standard | .Chain => 0.45,
+        .Spread => 0.25,
+        .Wide => 0.30,
+        .Dense | .Sparse => 0.20,
+        .ToughRare => 0.15,
+        _ => 0.0,
+    }
+    m.clear = m.clear + weight * dps
+}
+
+pub fn score_measured_layouts(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    measured: LayoutScores,
+) -> sebbuild.poe_types.SimResult {
+    let r = evaluate_with_layout_scores(world, spec, stage, state, sebbuild.poe_sim_timeline.PackReplay {}, .Some(measured.clone()))
+    enforce_final_skill_roles(stage, state, mut r)
+    r
+}
+
 priv fn first_sustain_failure(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    mut measured: LayoutScores,
 ) -> Option<str> {
     if stage.is_campaign() { return .None }
     let shroud = false
@@ -62,6 +95,7 @@ priv fn first_sustain_failure(
         replay.fail_fast = true
         let result = evaluate_pack_replay(world, spec, stage, state, replay)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+        measured.observe(c, tl.dps)
         if !c.passes(tl) { return .Some(c.failure(tl)) }
     }
     .None
@@ -71,7 +105,8 @@ pub fn final_sustain_ok(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
 ) -> bool {
-    first_sustain_failure(world, spec, stage, state) is .None
+    let measured = LayoutScores {}
+    first_sustain_failure(world, spec, stage, state, mut measured) is .None
 }
 
 pub fn enforce_final_sustain(
@@ -79,10 +114,13 @@ pub fn enforce_final_sustain(
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
     mut sim: sebbuild.poe_types.SimResult,
 ) {
-    if !sim.legal { return }
-    if first_sustain_failure(world, spec, stage, state) is .Some(reason) {
+    if !sim.legal || stage.is_campaign() { return }
+    let measured = LayoutScores {}
+    if first_sustain_failure(world, spec, stage, state, mut measured) is .Some(reason) {
         sim.legality_errors.push(reason)
         sim.legal = false
         sim.objective = 0.0
+    } else {
+        sim = score_measured_layouts(world, spec, stage, state, measured)
     }
 }

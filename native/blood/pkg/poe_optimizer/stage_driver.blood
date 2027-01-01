@@ -12322,8 +12322,7 @@ priv fn benchmark_finalists(
     damage_stage.min_fun_criteria = 0i32
     let eligible = Vec.new<u64>()
     let seen = std.Set.new<str>()
-    let current_key = sebbuild.poe_opt_io.serialize_build_state_json(current)
-    let incumbent_sustains = false
+    let scored = Vec.new<sebbuild.poe_types.SimResult>()
     for i in 0u64..candidates.len() {
         let st = candidates[i]
         if st.stage_num != stage.stage_num || st.build_id != spec.build_id
@@ -12336,25 +12335,29 @@ priv fn benchmark_finalists(
         let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
         if seen.contains(key) { continue }
         seen.insert(key.clone())
-        if !sebbuild.poe_sim.final_sustain_ok(world, spec, stage, st) { continue }
-        if key == current_key { incumbent_sustains = true }
-        benchmark.observe(trials[i])
-        if stage_gates_met(st, trials[i], stage) { eligible.push(i) }
-    }
-    // Compare joint qualifiers in stable input order, including when the
-    // incumbent clears the floor but a retained bar improves its objective.
-    let qualified = incumbent_sustains && benchmark.accepts(score) && stage_gates_met(current, score, stage)
-        && stage_primary_skills_allowed_opt(current, stage)
-        && stage_budget_ok(world.economy, current, stage)
-        && !respec_exceeded_with_csr(prev, stage, current, csr)
-    for i in eligible {
-        if !benchmark.accepts(trials[i]) { continue }
-        if !qualified || best_legal_should_take_with_margin(world, spec, stage,
-            candidates[i], trials[i], current, score, 1e-7) {
-            current = candidates[i].clone()
-            score = trials[i].clone()
-            qualified = true
+        let r = trials[i].clone()
+        sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
+        sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, st, mut r)
+        if !r.legal { continue }
+        benchmark.observe(r)
+        if stage_gates_met(st, r, stage) {
+            eligible.push(i)
+            scored.push(r)
         }
+    }
+    // Rank with measured scores only. Keep the corresponding short score
+    // for subsequent local-search comparisons against other short probes.
+    let winner = eligible.len()
+    for j in 0u64..eligible.len() {
+        if !benchmark.accepts(scored[j]) { continue }
+        if winner == eligible.len() || best_legal_should_take_with_margin(world, spec, stage,
+            candidates[eligible[j]], scored[j], candidates[eligible[winner]], scored[winner], 1e-7) {
+            winner = j
+        }
+    }
+    if winner < eligible.len() {
+        current = candidates[eligible[winner]].clone()
+        score = trials[eligible[winner]].clone()
     }
     benchmark
 }
@@ -12369,6 +12372,21 @@ priv fn optimize_stage_from_seed(
     warm: Option<sebbuild.poe_types.UnifiedStageResult>,
 ) -> StageOptOutcome needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
     let stage = stage.clone()
+    // Regression guards inside the search compare short-window scores.
+    // Stored endgame metrics use measured layouts and are not comparable.
+    let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = match prev_opt {
+        .Some(pr) => {
+            let prior = pr.clone()
+            for prior_stage in spec.stages.view_of() {
+                if prior_stage.stage_num == prior.stage_num && !prior_stage.is_campaign() {
+                    prior.sim = eval_state(world, spec, prior_stage, prior.state)
+                    break
+                }
+            }
+            .Some(prior)
+        },
+        .None => .None,
+    }
     let finalists = Vec.new<sebbuild.poe_types.BuildState>()
     let t0 = std.time.Timer.start()
     let cfg = opts.to_optimizer_config()
@@ -12959,7 +12977,14 @@ priv fn optimize_stage_from_seed(
     let benchmark = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()
-    if benchmark.samples > 0i32 { stage.damage_benchmark = .Some(benchmark) }
+    // P7 probes have short windows. Only compare their measured finalist
+    // against the measured reference after the final replay.
+    let measured_winner = cur_st.clone()
+    let search_floor = sebbuild.poe_types.DamageBenchmark {}
+    if benchmark.samples > 0i32 {
+        search_floor.observe(cur_res)
+        stage.damage_benchmark = .Some(search_floor)
+    }
     if stage_gates_met(cur_st, cur_res, stage) && stage_primary_skills_allowed_opt(cur_st, stage)
         && stage_budget_ok(world.economy, cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         best_legal_st = .Some(cur_st.clone())
@@ -13876,27 +13901,33 @@ priv fn optimize_stage_from_seed(
     }
 
     sebbuild.poe_sim.enforce_final_skill_roles(stage, out_st, mut out_res)
+    stage.damage_benchmark = .None
     let pre_sustain_legal = out_res.legal
     sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, out_st, mut out_res)
-    if pre_sustain_legal && !out_res.legal {
+    if pre_sustain_legal && (!out_res.legal || (benchmark.samples > 0i32 && !benchmark.accepts(out_res))) {
         // A late support or equipment challenge can reintroduce a drain.
         // Never reuse the rejected bar's local search certificate.
         let repairs = Vec.new<sebbuild.poe_types.BuildState>()
-        append_sustain_repairs(world, stage, out_st, mut repairs)
-        append_clear_link_repairs(world, spec, stage, out_st, mut repairs)
+        if benchmark.samples > 0i32 { repairs.push(measured_winner) }
+        if !out_res.legal {
+            append_sustain_repairs(world, stage, out_st, mut repairs)
+            append_clear_link_repairs(world, spec, stage, out_st, mut repairs)
+        }
+        let changed = false
         for trial in repairs {
             let r = sebbuild.poe_sim.evaluate_build_state(world, spec, stage, trial)
             total_evals = total_evals + 1u64
             if !stage_gates_met(trial, r, stage) || !stage_budget_ok(world.economy, trial, stage)
-                || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr)
-                || (out_res.legal && r.objective <= out_res.objective) { continue }
+                || respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
             sebbuild.poe_sim.enforce_final_skill_roles(stage, trial, mut r)
             sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, trial, mut r)
-            if !r.legal { continue }
+            if !r.legal || (benchmark.samples > 0i32 && !benchmark.accepts(r))
+                || (changed && r.objective <= out_res.objective) { continue }
+            changed = true
             out_st = trial.clone()
             out_res = r
         }
-        if out_res.legal {
+        if changed {
             passive_audit_ok = false
             support_audit_ok = false
             discrete_audit_ok = false

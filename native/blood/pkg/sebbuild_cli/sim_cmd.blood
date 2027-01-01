@@ -196,11 +196,13 @@ pub fn run_sim_command_ex(
                     w.field_str("sustain_model", "sequential targets with travel, no assumed collateral kills")
                     w.key("sustain")
                     w.begin_array()
+                    let measured = sebbuild.poe_sim.LayoutScores {}
                     let cases = sebbuild.poe_sim.sustain_cases(bid)
                     let passed = true
                     for c in cases.view_of() {
                         let result = sebbuild.poe_sim.evaluate_pack_replay(world, spec, st_spec, sr.state, c.replay)
                         let tl = if c.replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+                        measured.observe(c, tl.dps)
                         let ok = c.passes(tl)
                         if !ok && passed {
                             passed = false
@@ -219,6 +221,7 @@ pub fn run_sim_command_ex(
                         w.field_i64("engage_uses", tl.engage_uses.to_i64())
                         w.field_i64("eviscerate_uses", tl.eviscerate_uses.to_i64())
                         w.field_i64("oom_events", tl.oom_events.to_i64())
+                        push_f64_or_zero(mut w, "effective_dps", tl.dps)
                         push_f64_or_zero(mut w, "primary_hits_per_s", tl.hits_per_s)
                         push_f64_or_zero(mut w, "frenzy_wait_s", tl.frenzy_wait_s)
                         push_f64_or_zero(mut w, "min_mana_pct", tl.min_mana_pct)
@@ -231,6 +234,9 @@ pub fn run_sim_command_ex(
                     }
                     w.end_array()
                     w.field_bool("sustain_passed", passed)
+                    if passed && sim.legal {
+                        sim = sebbuild.poe_sim.score_measured_layouts(world, spec, st_spec, sr.state, measured)
+                    }
                 }
             }
             let eval_ms = ns_to_ms(std.perf.now_ns() - t0)

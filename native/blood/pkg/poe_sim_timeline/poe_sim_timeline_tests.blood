@@ -7428,6 +7428,8 @@ test "Pack replay carries spending and walks between 60 complete ten-enemy packs
     cfg.monster_base_life = 100.0
     let std_rep = simulate_timeline(cfg, hit_clear_overkill)
     assert std_rep.packs_killed == 600i32
+    // 60 x (12 + 2 x 2.5 + 7) x 100 HP. No overkill or coverage multiplier.
+    assert std.f64.abs(std_rep.total_dps * std_rep.dur_s - 144000.0) < 1e-6
     assert std.f64.abs(std_rep.mana_report.total_spent - 9000.0) < 1e-6
     assert std_rep.dur_s > 300.0 && std_rep.dur_s < cfg.dur_s
     cfg.replay.layout = .Spread

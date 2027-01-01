@@ -256,6 +256,13 @@ priv fn build_report(
     let su: f64 = std.f64.max(su_base, std.f64.min(1.0, st.electrocute_shock_uptime_s / dur_s))
     let bw_ev_mult: f64 = 1.0 + st.util.bw_more_ev * std.f64.min(1.0, st.util.bw_ev_uptime_s / dur_s)
 
+    // Layout scores count only life actually removed, including the partial
+    // final enemy. Never multiply a one-target replay by a coverage proxy.
+    let damage = bp_mult * (st.total_direct_dmg + tot_dot + tot_herald)
+    if cfg.replay.size() > 0i32 {
+        damage = std.f64.clamp(st.cur_target_max_life - st.mob_hp, 0.0, st.cur_target_max_life)
+        for k in 0i32..st.packs_killed { damage = damage + pack_life(cfg, k) }
+    }
     TimelineReport {
         scenario: st.scenario,
         dur_s,
@@ -267,7 +274,7 @@ priv fn build_report(
         primary_hits: st.primary_hits,
         eviscerate_sustained: st.eviscerate_sustained,
         packs_killed: st.packs_killed,
-        total_dps: bp_mult * (st.total_direct_dmg + tot_dot + tot_herald) / dur_s,
+        total_dps: damage / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
         dot_dps: bp_mult * tot_dot / dur_s,
         bleed_dps: bp_mult * st.total_bleed_dmg / dur_s,

@@ -12021,6 +12021,17 @@ pub fn evaluate_pack_replay(
     raw_state: sebbuild.poe_types.BuildState,
     replay: sebbuild.poe_sim_timeline.PackReplay,
 ) -> sebbuild.poe_types.SimResult {
+    evaluate_with_layout_scores(world, spec, stage, raw_state, replay, .None)
+}
+
+fn evaluate_with_layout_scores(
+    world: WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    raw_state: sebbuild.poe_types.BuildState,
+    replay: sebbuild.poe_sim_timeline.PackReplay,
+    measured: Option<LayoutScores>,
+) -> sebbuild.poe_types.SimResult {
     let (state, hydrate_errors) = hydrate_state_for_eval_with_errors(world, raw_state)
     let bundle = world.tree_bundle_for_class(if !state.class_name.is_empty() { state.class_name } else { spec.class_name })
 
@@ -12548,6 +12559,10 @@ pub fn evaluate_pack_replay(
     }
     let legal: bool = errors.is_empty()
 
+    // Keep the short timeline diagnostics intact. Use the measured layout
+    // scores for final ranking, fun, exported DPS and the observed floors.
+    let clear_score = match measured { .Some(m) => m.clear, .None => clear_tl.dps }
+    let wave_score = match measured { .Some(m) => m.wave, .None => exp_tl.dps }
     // 11. Fun / comfort criteria (`evaluate_fun_and_flashy_with`) with explicit ACT_* -> FUN_* mask translation (Audit A #41).
     let move_speed: f64 = std.f64.min(ws1_stats.move_speed_pct, ws2_stats.move_speed_pct)
     let iir: f64 = std.f64.max(ws1_stats.item_rarity_pct, ws2_stats.item_rarity_pct)
@@ -12658,7 +12673,7 @@ pub fn evaluate_pack_replay(
         || (need_ws3_ev && (flags_ws3.cannot_use_charms || has_allocated_node_for_ws(eff_state_ws3, 3u8, 25100i32)))
 
     let obj: f64 = sebbuild.poe_sim_defense.compute_stage_objective_full(
-        stage, boss_tl.dps, clear_tl.dps, exp_tl.dps, ehp_min, def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
+        stage, boss_tl.dps, clear_score, wave_score, ehp_min, def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
     )
 
     sebbuild.poe_types.SimResult {
@@ -12667,8 +12682,8 @@ pub fn evaluate_pack_replay(
         projectile_speeds,
         legality_errors: errors,
         boss_dps: boss_tl.dps,
-        clear_dps: clear_tl.dps,
-        exp_clear_dps: exp_tl.dps,
+        clear_dps: clear_score,
+        exp_clear_dps: wave_score,
         objective: obj,
         effective_pool: def_min.effective_pool,
         sim_ehp_ws1: ehp_ws1,
