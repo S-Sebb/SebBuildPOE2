@@ -6,7 +6,6 @@ Package {
     deps: [
         Dep { name: "sebbuild.poe_types" }
         Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
-        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
         Dep { name: "sebbuild.poe_tree_data" }
     ]
 }

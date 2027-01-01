@@ -293,6 +293,9 @@ D	s	local_display_socketed_gems_get_faster_attacks_level
 V	socketed gems are supported by level # faster attacks	0:1:0	1|#	0/1
 D	s	local_display_socketed_gems_get_blind_level
 V	socketed gems are supported by level # blind	0:1:0	#|#	0/1
+D	s	energy_shield_recharge_starts_X_ms_sooner
+V	# second to base energy shield recharge delay	0:-1000:0	1000|1000	0/1
+V	# seconds to base energy shield recharge delay	0:-1000:0	1|#	0/1
 D	s	local_display_socketed_gems_get_multistrike_level
 V	socketed gems are supported by level # multistrike	0:1:0	#|#	0/1
 D	s	local_display_socketed_gems_get_life_leech_level
@@ -1536,7 +1539,7 @@ D	s	+_deflection_rating_per_50_missing_maximum_energy_shield
 V	# to deflection rating per # missing energy shield	0:1:0 =50	#|#	0/1
 D	s	+_deflection_rating_per_10_maximum_ward
 V	# to deflection rating per # maximum runic ward	0:1:0 =10	1|#	0/1
-V	# to deflection rating per # maximum runic ward	0:1:0 =10	#|-1	0/1
+V	# to deflection rating per # maximum runic ward	0:-1:0 =10	#|-1	0/1
 D	s	base_deflect_chance_luck
 V	chance to deflect is lucky		#|#	0/1
 D	s	deflect_chance_is_lucky_while_on_low_life
@@ -1674,7 +1677,7 @@ D	s	stun_threshold_+_from_lowest_of_base_helmet_evasion_rating_and_armour
 V	gain stun threshold equal to the lowest of evasion and armour on your helmet		#|#	0/1
 D	s	stun_threshold_+_per_10_maximum_ward
 V	# to stun threshold per # maximum runic ward	0:1:0 =10	1|#	0/1
-V	# to stun threshold per # maximum runic ward	0:1:0 =10	#|-1	0/1
+V	# to stun threshold per # maximum runic ward	0:-1:0 =10	#|-1	0/1
 D	s	stun_threshold_+_per_strength
 V	# to stun threshold per strength	0:1:0	#|#	0/1
 D	s	stun_threshold_+_per_dexterity
@@ -6980,7 +6983,7 @@ D	s	energy_shield_recharge_current_delay_+ms_on_entering_stealth
 V	# second to energy shield recharge delay when you enter stealth	=1	1000|1000	0/1
 V	# seconds to energy shield recharge delay when you enter stealth	0:1000:0	1|#	0/1
 V	# second to energy shield recharge delay when you enter stealth	=-1	-1000|-1000	0/1
-V	# seconds to energy shield recharge delay when you enter stealth	0:1000:0	#|-1	0/1
+V	# seconds to energy shield recharge delay when you enter stealth	0:-1000:0	#|-1	0/1
 D	s	energy_shield_recharge_delay_+_ms_if_all_equipped_armour_items_grant_energy_shield
 V	# second to energy shield recharge delay if all equipped armour items grant energy shield	0:1000:0	-1000|-1000	0/1
 V	# second to energy shield recharge delay if all equipped armour items grant energy shield	0:1000:0	1000|1000	0/1
@@ -8504,7 +8507,7 @@ D	s	local_requirements_%_to_convert_to_strength
 V	convert #% of requirements to strength	0:1:0	#|#	0/1
 D	s	local_resist_all_elements_+%_per_rune_or_soul_core
 V	#% to all elemental resistances per socket filled	0:1:0	1|#	0/1
-V	#% to all elemental resistances per socket filled	0:-1:0	#|-1	0/1
+V	#% to all elemental resistances per socket filled	0:1:0	#|-1	0/1
 D	s	local_right_ring_slot_number_of_additional_chains_for_spell_projectiles
 V	right ring slot: projectiles from spells chain # times	0:1:0	#|#	0/1
 D	s	local_right_ring_slot_projectiles_from_spells_cannot_fork
@@ -9067,7 +9070,7 @@ D	s	minion_resummon_speed_+%
 V	minions revive #% faster	0:1:0	1|#	0/1
 V	minions revive #% slower	0:-1:0	#|-1	0/1
 D	s	minion_resummon_time_ms_removed_on_bunkerbuster_use
-V	# seconds to minion revival timer when you cast bunkerbuster	0:1000:0	#|#	0/1
+V	# seconds to minion revival timer when you cast bunkerbuster	0:-1000:0	#|#	0/1
 D	s	minion_skill_mana_cost_+%
 V	#% increased mana cost of minion skills	0:1:0	1|#	0/1
 V	#% reduced mana cost of minion skills	0:-1:0	#|-1	0/1
@@ -10996,6 +10999,9 @@ V	can allocate passive skills from the sorceress's starting point		3|3	0/1
 V	can allocate passive skills from the mercenary's starting point		4|4	0/1
 V	can allocate passive skills from the templar's starting point		5|5	0/1
 V	can allocate passive skills from the shadow's starting point		6|6	0/1
+D	p	energy_shield_recharge_starts_X_ms_sooner
+V	# second to base energy shield recharge delay	0:-1000:0	1000|1000	0/1
+V	# seconds to base energy shield recharge delay	0:-1000:0	1|#	0/1
 D	p	non_persistent_area_fire_skills_are_detonators
 V	non-persistent area fire skills are detonators		1|#	0/1
 D	p	global_armour_evasion_energy_shield_+%
@@ -13306,7 +13312,7 @@ V	#% more magnitude of ignite inflicted with supported skills	0:1:0	1|#	0/1
 V	#% less magnitude of ignite inflicted with supported skills	0:-1:0	#|-1	0/1
 D	g	support_shade_all_elemental_resistance_%
 V	shades from supported skills have #% to all elemental resistances	0:1:0	1|#	0/1
-V	shades from supported skills have #% to all elemental resistances	0:1:0	#|-1	0/1
+V	shades from supported skills have #% to all elemental resistances	0:-1:0	#|-1	0/1
 D	g	support_shock_protection_spirit_cost_shock_duration_on_self_+%_final
 V	#% more shock duration on you while a supported skill is active	0:1:0	1|#	0/1
 V	#% less shock duration on you while a supported skill is active	0:-1:0	#|-1	0/1

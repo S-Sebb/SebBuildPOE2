@@ -4,12 +4,13 @@ namespace sebbuild.poe_mods_shadow
 fn now() -> f64 needs { std.sys.Clock } { std.sys.Clock.now().to_f64() / 1000.0 }
 
 // A plausible full loadout: 60 rare affixes on ten items and 110 passives.
-pub fn bench(k: Corpus, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+pub fn bench(k: Corpus, root: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let dir = std.path.join(root, "data/poe2db_1.0")
     let t0 = now()
     let d = sebbuild.poe_mods.Descriptions.load(dir)?
     let t1 = now()
-    let c = sebbuild.poe_mods.Catalog.build(move d, sebbuild.poe_mods.SkillTypes.from_gems(k.gems))
+    let states = sebbuild.poe_mods.LineStates.load(dir)?
+    let c = sebbuild.poe_mods.Catalog.build(move d, sebbuild.poe_mods.SkillTypes.from_gems(k.gems), move states)
     let t2 = now()
 
     let picked: Vec<Line> = []

@@ -10,7 +10,13 @@ pub struct StatDef {
     pub scope: u16 = 0u16,                // 0 is always the unproven scope
     pub local: bool = false,
     pub seen: bool = false,
+    pub paired: bool = false,             // one key per stat, as in "min to max"
+    pub carried: bool = false,            // `keys` already carry the scope, so it is not judged again
+    pub up: Outcome = .UnsupportedDrawback,    // for a positive raw value
+    pub down: Outcome = .UnsupportedDrawback,  // for a negative one
 }
+
+pub fn StatDef.outcome(d: StatDef, val: f64) -> Outcome { if val < 0.0 { d.down } else if val == 0.0 { .Harmless } else { d.up } }
 
 // Reports only. Never read while resolving.
 pub struct SourceText {
@@ -23,6 +29,9 @@ pub struct Catalog {
     pub desc: Descriptions,
     pub defs: Vec<StatDef>,      // by stat id
     pub means: Vec<StatDef>,     // by wording: what that exact line says
+    pub rules: Vec<LineRule>,    // by wording: its effects, and its outcome
+    pub states: LineStates,
+    pub unknown: Vec<str>,       // stats consumed.blood names but the data lacks
     pub scopes: Vec<Scope>,
     pub left: Vec<str>,          // by stat id: the text a scope could not account for
     pub sources: Vec<SourceText>,
@@ -79,18 +88,18 @@ fn rule_at(g: Grammar, d: Descriptions, w: u64) -> Rule {
     r
 }
 
-pub fn Catalog.build(move desc: Descriptions, move types: SkillTypes) -> Catalog {
+pub fn Catalog.build(move desc: Descriptions, move types: SkillTypes, move states: LineStates) -> Catalog {
     let g = Grammar.new(types)
     let n = desc.stat_names.len()
     let c = Catalog {
-        types: move types, desc: move desc, defs: Vec.filled(n, StatDef {}), means: [], scopes: [Scope.new()],
+        types: move types, desc: move desc, defs: Vec.filled(n, StatDef {}), means: [], rules: [], states: move states, unknown: [], scopes: [Scope.new()],
         left: Vec.filled(n, ""), sources: [], missing_types: g.missing.clone(),
     }
     for w in 0u64..c.desc.words.len() {
         let r = rule_at(g, c.desc, w)
         let id = c.scope_id(r.scope)
         let first = c.desc.descs[c.desc.words[w].desc.to_u64()].stats[0]
-        c.means.push(StatDef { form: r.form, keys: r.keys, scope: id, local: c.desc.stat_names[first.to_u64()].starts_with("local_"), seen: true })
+        c.means.push(StatDef { form: r.form, keys: r.keys, scope: id, local: c.desc.stat_names[first.to_u64()].starts_with("local_"), seen: true, paired: r.paired })
     }
     for di in 0u64..c.desc.descs.len() {
         let stats = c.desc.descs[di].stats.clone()
@@ -110,12 +119,53 @@ pub fn Catalog.build(move desc: Descriptions, move types: SkillTypes) -> Catalog
             c.defs[sid] = StatDef { form: r.form, keys: keys, unit: unit_of(c.desc.words[w], i), scope: id, local: c.desc.stat_names[sid].starts_with("local_"), seen: true }
         }
     }
+    c.decide(g)
     c
 }
 
-pub fn Catalog.load(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> Catalog needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+// Gives every wording and stat its effects and its outcome.
+fn Catalog.decide(mut c: Catalog, g: Grammar) {
+    let unknown: Vec<str> = []
+    let by_stat = rows_by_stat(c.desc, mut unknown)
+    c.unknown = move unknown
+    for w in 0u64..c.desc.words.len() {
+        let ops: Vec<LineOp> = if c.desc.descs[c.desc.words[w].desc.to_u64()].table == .Gem { [] } else { compile_ops(c, by_stat.view_of(), w) }
+        let outcome = c.judge_wording(g, w, ops.view_of())
+        c.rules.push(LineRule { ops: move ops, outcome: outcome })
+    }
+    let done: Vec<bool> = Vec.filled(c.defs.len(), false)
+    for d in 0u64..c.desc.descs.len() {
+        let stats = c.desc.descs[d].stats.clone()
+        for i in 0u64..stats.len() {
+            let id = stats[i].to_u64()
+            if done[id] { continue }
+            done[id] = true
+            let rows = by_stat[id]
+            if !rows.is_empty() && !rows[0].local {
+                let keys = one(NO_KEY)
+                for k in 0u64..rows.len() { keys[k] = rows[k].key }
+                c.defs[id].keys = keys
+                c.defs[id].unit = rows[0].unit
+                c.defs[id].form = .Add
+                c.defs[id].carried = true
+            }
+            c.defs[id].up = c.stat_outcome(d, i, true)
+            c.defs[id].down = c.stat_outcome(d, i, false)
+        }
+    }
+}
+
+pub fn Catalog.empty() -> Catalog {
+    Catalog {
+        types: SkillTypes { reg: sebbuild.poe_gems.SkillTypeRegistry.new() }, desc: Descriptions.empty(), defs: [], means: [], rules: [], states: LineStates.empty(), unknown: [],
+        scopes: [Scope.new()], left: [], sources: [], missing_types: [],
+    }
+}
+
+pub fn Catalog.load(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> Catalog needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let d = Descriptions.load(poe2db_dir)?
-    Catalog.build(move d, SkillTypes.from_gems(gems))
+    let s = LineStates.load(poe2db_dir)?
+    Catalog.build(move d, SkillTypes.from_gems(gems), move s)
 }
 
 pub fn Catalog.proven(c: Catalog, stat: u16) -> bool {
@@ -146,6 +196,11 @@ fn choose_local(c: Catalog, move hits: Vec<u32>, class: ItemClass) -> Vec<u32> {
     let want: Option<bool> = .None
     for h in hits {
         let s = first_stat(c, h)
+        // PoB2 0.26 Data/ModItem.lua and ModCorrupted.lua (game exports): only
+        // Sceptres roll LocalIncreasedSpiritPercent, only shields the local block.
+        let name = c.desc.stat_names[s.to_u64()]
+        if name == "local_spirit_+%" { want = .Some(class == .Sceptre); continue }
+        if name == "local_block_chance_+%" { want = .Some(class == .Shield || class == .Buckler); continue }
         for r in c.desc.local_rules {
             if r.stat != s { continue }
             let weapon = (class.bit() & WEAPONS) != 0u32
@@ -157,16 +212,18 @@ fn choose_local(c: Catalog, move hits: Vec<u32>, class: ItemClass) -> Vec<u32> {
     [h for h in hits if c.defs[first_stat(c, h).to_u64()].local == local]
 }
 
-// One displayed line to its modifiers. `table` is the wording set to read first.
-pub fn Catalog.lower_line(c: Catalog, line: str, class: ItemClass, table: Table, source: u16, mut out: Vec<Modifier>) -> Match {
-    let f = fold_line(line)
+// The wordings a displayed line can be, narrowed to one table and to the local or
+// global twin its item class uses. Several remain when the text alone cannot tell.
+pub fn Catalog.wordings(c: Catalog, f: Folded, class: ItemClass, table: Table) -> Vec<u32> {
     let all = c.desc.candidates(f)
     let hits: Vec<u32> = []
     for h in all {
-        // `virtual_` stats are totals the game derives; nothing grants them.
-        if !c.desc.stat_names[first_stat(c, h).to_u64()].starts_with("virtual_") { hits.push(h) }
+        // `virtual_` stats are totals the game derives, `monster_` stats belong to
+        // enemies. Nothing a player owns grants either.
+        let name = c.desc.stat_names[first_stat(c, h).to_u64()]
+        if !name.starts_with("virtual_") && !name.starts_with("monster_") { hits.push(h) }
     }
-    if hits.len() == 0u64 { return .None }
+    if hits.len() == 0u64 { return hits }
     // A whole description beats one line of a longer one.
     let whole = [h for h in hits if c.desc.words[h.to_u64()].lines == 1u8]
     if whole.len() > 0u64 { hits = move whole }
@@ -174,9 +231,16 @@ pub fn Catalog.lower_line(c: Catalog, line: str, class: ItemClass, table: Table,
     let own = [h for h in hits if c.desc.descs[c.desc.words[h.to_u64()].desc.to_u64()].table == table]
     if table != .Item && own.len() > 0u64 { hits = move own } else {
         hits = [h for h in hits if c.desc.descs[c.desc.words[h.to_u64()].desc.to_u64()].table == .Item]
-        if hits.len() == 0u64 { return .None }
+        if hits.len() == 0u64 { return hits }
     }
-    hits = choose_local(c, move hits, class)
+    choose_local(c, move hits, class)
+}
+
+// One displayed line to its modifiers. `table` is the wording set to read first.
+pub fn Catalog.lower_line(c: Catalog, line: str, class: ItemClass, table: Table, source: u16, mut out: Vec<Modifier>) -> Match {
+    let f = fold_line(line)
+    let hits = c.wordings(f, class, table)
+    if hits.len() == 0u64 { return .None }
     for h in hits { if !same_meaning(c, hits[0], h) { return .Ambiguous } }
     // Some stats change meaning with their value. Prefer one that always says this.
     let pick = hits[0]

@@ -25,12 +25,49 @@ pub struct More {
     pub pct: f64,
 }
 
+// A modifier the loadout carries but the simulator does not apply.
+@derive(Copy, Eq)
+pub struct Dropped {
+    pub stat: u16,
+    pub source: u16,
+    pub outcome: Outcome,
+    pub val: f64,
+}
+
 pub struct Resolved {
     pub stats: sebbuild.poe_types.StatBlock,  // sums; a flag is on when above 0
     pub more: Vec<More>,                      // multiplied, so never summed
+    pub dropped: Vec<Dropped>,                // never silent: see `drawbacks`
 }
 
-pub fn Resolved.new() -> Resolved { Resolved { stats: sebbuild.poe_types.StatBlock.new(), more: [] } }
+pub fn Resolved.new() -> Resolved { Resolved { stats: sebbuild.poe_types.StatBlock.new(), more: [], dropped: [] } }
+
+// What legality must refuse. Empty for a loadout that can be simulated.
+pub fn Resolved.drawbacks(r: Resolved) -> Vec<Dropped> { [d for d in r.dropped if d.outcome == .UnsupportedDrawback] }
+
+// The same question for one source, before any skill or weapon is known.
+pub fn Catalog.drawbacks(c: Catalog, mods: [Modifier]) -> Vec<Dropped> {
+    let out: Vec<Dropped> = []
+    for m in mods {
+        let o = c.defs[m.stat.to_u64()].outcome(m.val)
+        if o == .UnsupportedDrawback { out.push(Dropped { stat: m.stat, source: m.source, outcome: o, val: m.val }) }
+    }
+    out
+}
+
+fn Resolved.drop_mod(mut r: Resolved, m: Modifier, outcome: Outcome, sign: f64) {
+    if outcome == .Harmless { return }
+    let row = Dropped { stat: m.stat, source: m.source, outcome: outcome, val: m.val }
+    if sign > 0.0 { r.dropped.push(row); return }
+    for i in 0u64..r.dropped.len() {
+        if r.dropped[i] == row {
+            let last = r.dropped.len() - 1u64
+            r.dropped[i] = r.dropped[last]
+            r.dropped.truncate(last)
+            return
+        }
+    }
+}
 
 // Multiples of 2^-20 below 2^33 add and subtract exactly, so taking a source out
 // again restores the block bit for bit and caches keyed on it stay valid.
@@ -38,12 +75,20 @@ fn exact(x: f64) -> f64 { std.f64.floor(x * 1048576.0 + 0.5) / 1048576.0 }
 
 fn Resolved.change(mut r: Resolved, c: Catalog, j: Judged, mods: [Modifier], sets: u8, sign: f64) {
     for m in mods {
-        if m.local || (m.sets & sets) == 0u8 { continue }
-        let n = j.mult[m.scope.to_u64()]
-        if n == 0.0 { continue }
+        if (m.sets & sets) == 0u8 { continue }
         let d = c.defs[m.stat.to_u64()]
+        let o = d.outcome(m.val)
+        if o != .Consumed { r.drop_mod(m, o, sign); continue }
+        // A consumed local stat already changed its own item.
+        if m.local && !d.carried { continue }
+        let n = if d.carried { 1.0 } else { j.mult[m.scope.to_u64()] }
+        if n == 0.0 {
+            // No is an answer. An unknown state is a modifier we could not apply.
+            if j.verdict[m.scope.to_u64()] == .NotKnown { r.drop_mod(m, c.unapplied(m), sign) }
+            continue
+        }
         // "Gear from X" scales one item, so it cannot join a character total.
-        if c.scopes[m.scope.to_u64()].from_items != 0u32 { continue }
+        if c.scopes[m.scope.to_u64()].from_items != 0u32 && !d.carried { r.drop_mod(m, c.unapplied(m), sign); continue }
         let v = exact(m.val * d.unit * n)
         for k in d.keys {
             if k == NO_KEY { continue }
@@ -59,6 +104,16 @@ fn Resolved.change(mut r: Resolved, c: Catalog, j: Judged, mods: [Modifier], set
             }
         }
     }
+}
+
+// A consumed stat whose condition is not known here: losing a bonus is a missed
+// benefit, losing a penalty is a drawback.
+fn Catalog.unapplied(c: Catalog, m: Modifier) -> Outcome {
+    let d = c.defs[m.stat.to_u64()]
+    let bad = false
+    for k in d.keys { if k == sebbuild.poe_types.STAT_MANA_COST_INC || k == sebbuild.poe_types.STAT_LIFE_COST_INC || k == sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT { bad = true } }
+    let up = m.val * d.unit > 0.0
+    if up != bad && c.scopes[m.scope.to_u64()].affects != .Enemy { .UnsupportedBenefit } else { .UnsupportedDrawback }
 }
 
 // `sets` is the active weapon set's bit.

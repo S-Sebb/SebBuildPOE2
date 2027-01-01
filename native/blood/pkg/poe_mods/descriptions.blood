@@ -213,10 +213,12 @@ fn read_limit(t: str) -> Limit fails { std.Malformed } {
 
 fn words_of(t: str) -> Vec<str> { [w.clone() for w in t.split(" ") if w.len() > 0u64] }
 
+pub fn Descriptions.empty() -> Descriptions {
+    Descriptions { stat_names: [], stat_ids: Map.new(), descs: [], words: [], by_key: Map.new(), local_rules: [] }
+}
+
 pub fn Descriptions.parse(text: str) -> Descriptions fails { std.Malformed } {
-    let d = Descriptions {
-        stat_names: [], stat_ids: Map.new(), descs: [], words: [], by_key: Map.new(), local_rules: [],
-    }
+    let d = Descriptions.empty()
     for line in text.split("\n") {
         if line.len() == 0u64 || line.starts_with("#") { continue }
         let c = line.split("\t")
@@ -264,15 +266,16 @@ fn inside(l: Limit, x: f64) -> bool {
     x >= l.lo - 0.000001 && x <= l.hi + 0.000001
 }
 
-// Does this wording produce exactly these numbers?
-fn fits(w: Wording, vals: [(f64, f64)]) -> bool {
+// Does this wording produce exactly these numbers? A wording's limits only choose
+// between singular and plural or a sign; `strict` also checks them.
+fn fits(w: Wording, vals: [(f64, f64)], strict: bool) -> bool {
     if w.slots.len() != vals.len() { return false }
     for i in 0u64..vals.len() {
         let s = w.slots[i]
         let v = vals[i]
         if s.stat < 0i32 {
             if v.0 != s.mul || v.1 != s.mul { return false }
-        } else if s.known && s.stat.to_u64() < w.limits.len() {
+        } else if strict && s.known && s.stat.to_u64() < w.limits.len() {
             let l = w.limits[s.stat.to_u64()]
             if !inside(l, v.0 * s.mul + s.add) && !inside(l, v.1 * s.mul + s.add) { return false }
         }
@@ -280,14 +283,20 @@ fn fits(w: Wording, vals: [(f64, f64)]) -> bool {
     true
 }
 
-// Every wording that could have produced the line, in no particular order.
+// Every wording that could have produced the line, in no particular order. A roll
+// resolved to its middle may fall outside them ("Has 2 Charm Slot"); then the text
+// alone decides.
 pub fn Descriptions.candidates(d: Descriptions, f: Folded) -> Vec<u32> {
     let out: Vec<u32> = []
-    let at = d.by_key.lookup(f.key) ?? NO_ROW
-    while at != NO_ROW {
-        let w = d.words[at.to_u64()]
-        if fits(w, f.vals.view_of()) { out.push(at) }
-        at = w.next
+    let head = d.by_key.lookup(f.key) ?? NO_ROW
+    for strict in [true, false] {
+        let at = head
+        while at != NO_ROW {
+            let w = d.words[at.to_u64()]
+            if fits(w, f.vals.view_of(), strict) { out.push(at) }
+            at = w.next
+        }
+        if out.len() > 0u64 { break }
     }
     out
 }

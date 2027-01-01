@@ -1,0 +1,374 @@
+// Which simulator stat consumes each game stat id.
+//
+// This is the only place that says "the simulator reads this". A key named here
+// carries the scope of its stat ("spell_damage_+%" feeds the Spell-only key), so
+// the scope is not judged again. Any stat id absent here is consumed only when
+// the grammar proves it always applies to the character. Everything else gets an
+// explicit outcome in outcomes.blood. poe_sim tests that each key really changes
+// an evaluation.
+namespace sebbuild.poe_mods
+
+// Ids of one item's own numbers, read by poe_items.finalize_item.
+pub const LOCAL_STAT_PHYS_MIN: u16 = 1u16
+pub const LOCAL_STAT_PHYS_MAX: u16 = 2u16
+pub const LOCAL_STAT_PHYS_PCT: u16 = 3u16
+pub const LOCAL_STAT_FIRE_MIN: u16 = 4u16
+pub const LOCAL_STAT_FIRE_MAX: u16 = 5u16
+pub const LOCAL_STAT_FIRE_PCT: u16 = 6u16
+pub const LOCAL_STAT_COLD_MIN: u16 = 7u16
+pub const LOCAL_STAT_COLD_MAX: u16 = 8u16
+pub const LOCAL_STAT_COLD_PCT: u16 = 9u16
+pub const LOCAL_STAT_LIGHT_MIN: u16 = 10u16
+pub const LOCAL_STAT_LIGHT_MAX: u16 = 11u16
+pub const LOCAL_STAT_LIGHT_PCT: u16 = 12u16
+pub const LOCAL_STAT_CHAOS_MIN: u16 = 13u16
+pub const LOCAL_STAT_CHAOS_MAX: u16 = 14u16
+pub const LOCAL_STAT_ELE_PCT: u16 = 15u16
+pub const LOCAL_STAT_APS_PCT: u16 = 16u16
+pub const LOCAL_STAT_CRIT_FLAT: u16 = 17u16
+pub const LOCAL_STAT_CRIT_PCT: u16 = 18u16
+pub const LOCAL_STAT_AR_FLAT: u16 = 19u16
+pub const LOCAL_STAT_AR_PCT: u16 = 20u16
+pub const LOCAL_STAT_EV_FLAT: u16 = 21u16
+pub const LOCAL_STAT_EV_PCT: u16 = 22u16
+pub const LOCAL_STAT_ES_FLAT: u16 = 23u16
+pub const LOCAL_STAT_ES_PCT: u16 = 24u16
+pub const LOCAL_STAT_BLOCK_PCT: u16 = 25u16
+pub const LOCAL_STAT_SPIRIT_FLAT: u16 = 26u16
+pub const LOCAL_STAT_NO_PHYS_DMG: u16 = 27u16
+pub const LOCAL_STAT_MAX_QUALITY_BONUS: u16 = 29u16
+pub const LOCAL_STAT_AUGMENT_SOCKET_OVERRIDE: u16 = 30u16
+pub const LOCAL_STAT_ALL_ATTRS_PER_SOCKET: u16 = 31u16
+pub const LOCAL_STAT_ALL_ELE_RES_PER_SOCKET: u16 = 32u16
+pub const LOCAL_STAT_LIFE_PER_SOCKET: u16 = 33u16
+pub const LOCAL_STAT_MANA_PER_SOCKET: u16 = 34u16
+pub const LOCAL_STAT_CHAOS_RES_PER_SOCKET: u16 = 35u16
+pub const LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET: u16 = 36u16
+pub const LOCAL_STAT_LIFE_REGEN_PER_SOCKET: u16 = 37u16
+pub const LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET: u16 = 38u16
+pub const LOCAL_STAT_SPIRIT_PER_SOCKET: u16 = 39u16
+pub const LOCAL_STAT_STUN_THRESH_PER_SOCKET: u16 = 40u16
+pub const LOCAL_STAT_NO_ATTR_REQ: u16 = 41u16
+pub const LOCAL_REQ_TO_STR: u16 = 42u16
+pub const LOCAL_REQ_TO_DEX: u16 = 43u16
+pub const LOCAL_REQ_TO_INT: u16 = 44u16
+pub const LOCAL_STAT_NO_SPIRIT: u16 = 45u16
+
+struct StatRow {
+    name: str,
+    key: u16,
+    unit: f64,      // dense value = raw value * unit
+    local: bool,    // `key` is a LOCAL_* id of this item
+}
+
+fn here(name: str, key: u16) -> StatRow { StatRow { name: name.clone(), key: key, unit: 1.0, local: true } }
+
+fn glob(name: str, key: u16) -> StatRow { StatRow { name: name.clone(), key: key, unit: 1.0, local: false } }
+
+fn scaled(name: str, key: u16, unit: f64) -> StatRow { StatRow { name: name.clone(), key: key, unit: unit, local: false } }
+
+// The item's own numbers.
+fn local_rows() -> Vec<StatRow> {
+    [
+        here("local_minimum_added_physical_damage", LOCAL_STAT_PHYS_MIN), here("local_maximum_added_physical_damage", LOCAL_STAT_PHYS_MAX),
+        here("local_minimum_added_fire_damage", LOCAL_STAT_FIRE_MIN), here("local_maximum_added_fire_damage", LOCAL_STAT_FIRE_MAX),
+        here("local_minimum_added_cold_damage", LOCAL_STAT_COLD_MIN), here("local_maximum_added_cold_damage", LOCAL_STAT_COLD_MAX),
+        here("local_minimum_added_lightning_damage", LOCAL_STAT_LIGHT_MIN), here("local_maximum_added_lightning_damage", LOCAL_STAT_LIGHT_MAX),
+        here("local_minimum_added_chaos_damage", LOCAL_STAT_CHAOS_MIN), here("local_maximum_added_chaos_damage", LOCAL_STAT_CHAOS_MAX),
+        here("local_physical_damage_+%", LOCAL_STAT_PHYS_PCT), here("local_weapon_no_physical_damage", LOCAL_STAT_NO_PHYS_DMG),
+        here("local_attack_speed_+%", LOCAL_STAT_APS_PCT), here("local_critical_strike_chance_+%", LOCAL_STAT_CRIT_PCT),
+        StatRow { name: "local_critical_strike_chance", key: LOCAL_STAT_CRIT_FLAT, unit: 0.01, local: true },
+        here("local_energy_shield", LOCAL_STAT_ES_FLAT), here("local_base_physical_damage_reduction_rating", LOCAL_STAT_AR_FLAT),
+        here("local_base_evasion_rating", LOCAL_STAT_EV_FLAT), here("local_physical_damage_reduction_rating_+%", LOCAL_STAT_AR_PCT),
+        here("local_evasion_rating_+%", LOCAL_STAT_EV_PCT), here("local_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_armour_and_evasion_+%", LOCAL_STAT_AR_PCT), here("local_armour_and_evasion_+%", LOCAL_STAT_EV_PCT),
+        here("local_armour_and_energy_shield_+%", LOCAL_STAT_AR_PCT), here("local_armour_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_evasion_and_energy_shield_+%", LOCAL_STAT_EV_PCT), here("local_evasion_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_AR_PCT), here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_EV_PCT),
+        here("local_armour_and_evasion_and_energy_shield_+%", LOCAL_STAT_ES_PCT),
+        here("local_block_chance_+%", LOCAL_STAT_BLOCK_PCT), here("local_cannot_give_spirit", LOCAL_STAT_NO_SPIRIT),
+        here("local_no_attribute_requirements", LOCAL_STAT_NO_ATTR_REQ),
+        here("local_maximum_quality_+", LOCAL_STAT_MAX_QUALITY_BONUS),
+        here("local_requirements_%_to_convert_to_strength", LOCAL_REQ_TO_STR), here("local_requirements_%_to_convert_to_dexterity", LOCAL_REQ_TO_DEX),
+        here("local_requirements_%_to_convert_to_intelligence", LOCAL_REQ_TO_INT),
+        // Multiplied by this item's filled sockets in finalize_item.
+        here("local_all_attributes_+_per_rune_or_soul_core", LOCAL_STAT_ALL_ATTRS_PER_SOCKET), here("local_resist_all_elements_+%_per_rune_or_soul_core", LOCAL_STAT_ALL_ELE_RES_PER_SOCKET),
+        here("local_base_maximum_life_+_per_rune_or_soul_core", LOCAL_STAT_LIFE_PER_SOCKET), here("local_base_maximum_mana_+_per_rune_or_soul_core", LOCAL_STAT_MANA_PER_SOCKET),
+        here("local_base_chaos_damage_resistance_%_per_rune_or_soul_core", LOCAL_STAT_CHAOS_RES_PER_SOCKET), here("local_spirit_+_per_rune_or_soul_core", LOCAL_STAT_SPIRIT_PER_SOCKET),
+        here("local_global_armour_evasion_energy_shield_+%_per_rune_or_soul_core", LOCAL_STAT_GLOBAL_DEF_PCT_PER_SOCKET), here("local_stun_threshold_+_per_rune_or_soul_core", LOCAL_STAT_STUN_THRESH_PER_SOCKET),
+        here("local_base_self_critical_strike_multiplier_-%_per_rune_or_soul_core", LOCAL_STAT_REDUCED_CRIT_TAKEN_PER_SOCKET),
+        StatRow { name: "local_base_life_regeneration_rate_per_minute_+_per_rune_or_soul_core", key: LOCAL_STAT_LIFE_REGEN_PER_SOCKET, unit: 1.0 / 60.0, local: true },
+        glob("local_item_found_rarity_+%_per_rune_or_soul_core", sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET),
+        // finalize_item reads these from the item and folds them into its requirements.
+        glob("local_attribute_requirements_+%", sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT),
+        glob("local_strength_requirement_+", sebbuild.poe_types.STAT_STR_REQ_FLAT), glob("local_strength_requirement_+%", sebbuild.poe_types.STAT_STR_REQ_INC_PCT),
+        glob("local_dexterity_requirement_+", sebbuild.poe_types.STAT_DEX_REQ_FLAT),
+        glob("local_intelligence_requirement_+", sebbuild.poe_types.STAT_INT_REQ_FLAT), glob("local_intelligence_requirement_+%", sebbuild.poe_types.STAT_INT_REQ_INC_PCT),
+        glob("local_socketed_items_effect_+%", sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT), glob("local_soul_core_effect_+%", sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT),
+        glob("local_rune_effect_+%", sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT),
+        // Weapon properties the simulator applies to every hit with the character's weapons.
+        glob("local_accuracy_rating", sebbuild.poe_types.STAT_ACC_FLAT), glob("local_critical_strike_multiplier_+", sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS),
+        scaled("local_life_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.01),
+        scaled("local_mana_leech_from_physical_damage_permyriad", sebbuild.poe_types.STAT_PHYS_MANA_LEECH, 0.01),
+        glob("local_chance_to_bleed_on_hit_%", sebbuild.poe_types.STAT_BLEED_CHANCE_PCT),
+        glob("local_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_additional_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS),
+        glob("num_charm_slots", sebbuild.poe_types.STAT_CHARM_SLOTS), glob("local_ward", sebbuild.poe_types.STAT_RUNIC_WARD_FLAT),
+        scaled("local_all_attributes_-_per_level", sebbuild.poe_types.STAT_ALL_ATTR_PER_LEVEL, -1.0),
+    ]
+}
+
+// Limited to one kind of skill. The key is read only for that kind.
+fn skill_rows() -> Vec<StatRow> {
+    [
+        glob("attack_damage_+%", sebbuild.poe_types.STAT_INC_ATTACK), glob("spell_damage_+%", sebbuild.poe_types.STAT_INC_SPELL),
+        glob("melee_damage_+%", sebbuild.poe_types.STAT_INC_MELEE), glob("projectile_damage_+%", sebbuild.poe_types.STAT_INC_PROJECTILE),
+        glob("area_damage_+%", sebbuild.poe_types.STAT_INC_AREA), glob("damage_+%_with_bow_skills", sebbuild.poe_types.STAT_INC_BOW),
+        glob("damage_+%_with_herald_skills", sebbuild.poe_types.STAT_HERALD_DMG_INC), glob("channelled_skill_damage_+%", sebbuild.poe_types.STAT_INC_DMG_CHANNELLING),
+        glob("elemental_damage_with_attack_skills_+%", sebbuild.poe_types.STAT_INC_ELE_ATTACK),
+        glob("attack_minimum_added_physical_damage", sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN), glob("attack_maximum_added_physical_damage", sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX),
+        glob("attack_minimum_added_fire_damage", sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN), glob("attack_maximum_added_fire_damage", sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX),
+        glob("attack_minimum_added_cold_damage", sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN), glob("attack_maximum_added_cold_damage", sebbuild.poe_types.STAT_FLAT_ATK_COLD_MAX),
+        glob("attack_minimum_added_lightning_damage", sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MIN), glob("attack_maximum_added_lightning_damage", sebbuild.poe_types.STAT_FLAT_ATK_LIGHT_MAX),
+        glob("attack_minimum_added_chaos_damage", sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MIN), glob("attack_maximum_added_chaos_damage", sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MAX),
+        glob("non_skill_base_all_damage_%_to_gain_as_physical_with_attacks", sebbuild.poe_types.STAT_ATTACK_EXTRA_PHYS),
+        glob("non_skill_base_all_damage_%_to_gain_as_fire_with_attacks", sebbuild.poe_types.STAT_ATTACK_EXTRA_FIRE),
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_with_attacks", sebbuild.poe_types.STAT_ATTACK_EXTRA_COLD),
+        glob("attack_speed_+%", sebbuild.poe_types.STAT_ATTACK_SPEED), glob("base_cast_speed_+%", sebbuild.poe_types.STAT_CAST_SPEED),
+        glob("attack_critical_strike_chance_+%", sebbuild.poe_types.STAT_ATTACK_CRIT_CHANCE_INC), glob("spell_critical_strike_chance_+%", sebbuild.poe_types.STAT_SPELL_CRIT_CHANCE_INC),
+        scaled("attack_additional_critical_strike_chance_permyriad", sebbuild.poe_types.STAT_ATTACK_BASE_CRIT_FLAT, 0.01),
+        glob("attack_critical_strike_multiplier_+", sebbuild.poe_types.STAT_ATTACK_CRIT_DMG_BONUS), glob("base_spell_critical_strike_multiplier_+", sebbuild.poe_types.STAT_SPELL_CRIT_DMG_BONUS),
+        glob("ambushing_skill_critical_strike_chance_+%", sebbuild.poe_types.STAT_CC_AMBUSH),
+        glob("attack_area_of_effect_+%", sebbuild.poe_types.STAT_ATTACK_AOE_INC), glob("spell_area_of_effect_+%", sebbuild.poe_types.STAT_SPELL_AOE_INC),
+        scaled("base_life_leech_from_physical_attack_damage_permyriad", sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 0.01),
+        scaled("base_mana_leech_from_physical_attack_damage_permyriad", sebbuild.poe_types.STAT_PHYS_ATK_MANA_LEECH, 0.01),
+        glob("base_life_gain_per_target", sebbuild.poe_types.STAT_ATTACK_LIFE_ON_HIT), glob("mana_gain_per_target", sebbuild.poe_types.STAT_ATTACK_MANA_ON_HIT),
+        glob("base_attack_skill_cost_efficiency_+%", sebbuild.poe_types.STAT_ATTACK_COST_EFFICIENCY),
+        glob("base_mana_cost_efficiency_+%_of_curse_skills", sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC), glob("curse_cast_speed_+%", sebbuild.poe_types.STAT_CURSE_CAST_SPEED_INC),
+        glob("reservation_efficiency_+%_of_herald_skills", sebbuild.poe_types.STAT_HERALD_RES_EFF), glob("reservation_efficiency_+%_of_meta_skills", sebbuild.poe_types.STAT_META_SKILL_RES_EFF),
+        scaled("total_cast_time_+_ms", sebbuild.poe_types.STAT_SPELL_TOTAL_CAST_TIME_ADD_S, 0.001),
+        glob("wand_mod_all_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT), glob("staff_mod_all_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT),
+        glob("foci_mod_all_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_DMG_PCT),
+        glob("wand_mod_fire_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT), glob("staff_mod_fire_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT), glob("foci_mod_fire_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_FIRE_DMG_PCT),
+        glob("wand_mod_cold_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT), glob("staff_mod_cold_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT), glob("foci_mod_cold_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_COLD_DMG_PCT),
+        glob("wand_mod_physical_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT), glob("staff_mod_physical_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT), glob("foci_mod_physical_spell_damage_+%_final", sebbuild.poe_types.STAT_MORE_SPELL_PHYS_DMG_PCT),
+        scaled("unique_quill_rain_damage_+%_final", sebbuild.poe_types.STAT_LESS_ATTACK_DMG_PCT, -1.0),
+        glob("attack_skill_gem_level_+", sebbuild.poe_types.STAT_ATTACK_GEM_LV), glob("spell_skill_gem_level_+", sebbuild.poe_types.STAT_SPELL_GEM_LV),
+        glob("melee_skill_gem_level_+", sebbuild.poe_types.STAT_MELEE_GEM_LV), glob("projectile_skill_gem_level_+", sebbuild.poe_types.STAT_PROJECTILE_GEM_LV),
+        glob("strike_skill_gem_level_+", sebbuild.poe_types.STAT_STRIKE_GEM_LV), glob("slam_skill_gem_level_+", sebbuild.poe_types.STAT_SLAM_GEM_LV),
+        glob("herald_skill_gem_level_+", sebbuild.poe_types.STAT_HERALD_GEM_LV), glob("warcry_skill_gem_level_+", sebbuild.poe_types.STAT_WARCRY_GEM_LV),
+        glob("curse_skill_gem_level_+", sebbuild.poe_types.STAT_CURSE_GEM_LV), glob("mark_skill_gem_level_+", sebbuild.poe_types.STAT_MARK_GEM_LV),
+        glob("minion_skill_gem_level_+", sebbuild.poe_types.STAT_MINION_GEM_LV), glob("corrupted_skill_gem_level_+", sebbuild.poe_types.STAT_CORRUPTED_GEM_LV),
+        glob("physical_skill_gem_level_+", sebbuild.poe_types.STAT_PHYSICAL_GEM_LV), glob("fire_skill_gem_level_+", sebbuild.poe_types.STAT_FIRE_GEM_LV),
+        glob("cold_skill_gem_level_+", sebbuild.poe_types.STAT_COLD_GEM_LV), glob("lightning_skill_gem_level_+", sebbuild.poe_types.STAT_LIGHTNING_GEM_LV),
+        glob("chaos_skill_gem_level_+", sebbuild.poe_types.STAT_CHAOS_GEM_LV),
+        glob("physical_spell_skill_gem_level_+", sebbuild.poe_types.STAT_PHYSICAL_SPELL_GEM_LV), glob("fire_spell_skill_gem_level_+", sebbuild.poe_types.STAT_FIRE_SPELL_GEM_LV),
+        glob("cold_spell_skill_gem_level_+", sebbuild.poe_types.STAT_COLD_SPELL_GEM_LV), glob("lightning_spell_skill_gem_level_+", sebbuild.poe_types.STAT_LIGHTNING_SPELL_GEM_LV),
+        glob("chaos_spell_skill_gem_level_+", sebbuild.poe_types.STAT_CHAOS_SPELL_GEM_LV),
+    ]
+}
+
+// Limited by a state the simulator evaluates, or by one piece of equipment.
+fn state_rows() -> Vec<StatRow> {
+    [
+        glob("attack_damage_+%_while_surrounded", sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED), glob("attack_damage_+%_vs_rare_or_unique_enemy", sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE),
+        glob("attack_damage_+%_when_on_low_life", sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE), glob("empowered_attack_damage_+%", sebbuild.poe_types.STAT_INC_EMPOWERED),
+        glob("damage_+%_per_15_strength", sebbuild.poe_types.STAT_INC_DMG_PER_15_STR),
+        glob("movement_velocity_+%_when_on_full_life", sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT), glob("evasion_rating_+%_when_on_full_life", sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT),
+        glob("evasion_rating_+%_when_on_low_life", sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT),
+        glob("life_regeneration_rate_+%_while_moving", sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING), glob("mana_regeneration_rate_+%_while_stationary", sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY),
+        glob("base_mana_cost_efficiency_+%_while_on_low_mana", sebbuild.poe_types.STAT_MANA_COST_EFF_LOW_MANA),
+        glob("maximum_energy_shield_from_body_armour_+%", sebbuild.poe_types.STAT_BODY_ES_PCT), glob("body_armour_evasion_rating_+%", sebbuild.poe_types.STAT_BODY_EV_PCT),
+        glob("body_armour_+%", sebbuild.poe_types.STAT_BODY_ARMOUR_PCT), glob("energy_shield_from_focus_+%", sebbuild.poe_types.STAT_FOCUS_ES_PCT),
+        glob("skill_speed_+%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_INC_SKILL_SPEED_PER_CORRUPTED), glob("spirit_+%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_INC_SPIRIT_PER_CORRUPTED),
+        glob("base_chaos_damage_resistance_%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_CHAOS_RES_PER_CORRUPTED),
+        glob("non_skill_base_all_damage_%_to_gain_as_random_element_per_socketed_rune", sebbuild.poe_types.STAT_EXTRA_RANDOM_ELE_PER_RUNE),
+        scaled("required_enemies_to_be_considered_surrounded_offset", sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, -1.0),
+        glob("enemies_in_presence_have_no_elemental_resistances", sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG), glob("enemies_in_presence_are_intimidated", sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG),
+        // Partial chances on kill are not modelled; 100% reads as the plain sentence.
+        scaled("chance_to_intimidate_enemies_in_presence_on_killing_blow_%", sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, 0.01),
+    ]
+}
+
+// Always true for the character, in words the sentence grammar does not read.
+fn character_rows() -> Vec<StatRow> {
+    [
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_fire_lightning", sebbuild.poe_types.STAT_EXTRA_FIRE_ALL), glob("non_skill_base_all_damage_%_to_gain_as_cold_fire_lightning", sebbuild.poe_types.STAT_EXTRA_COLD_ALL),
+        glob("non_skill_base_all_damage_%_to_gain_as_cold_fire_lightning", sebbuild.poe_types.STAT_EXTRA_LIGHT_ALL),
+        // Caged_Mammoth.txt:135-140,209-223.
+        glob("hand_wraps_evasion_rating_and_energy_shield_+%_final", sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT), glob("hand_wraps_evasion_rating_and_energy_shield_+%_final", sebbuild.poe_types.STAT_MORE_GLOBAL_ES_PCT),
+        // An average over three equally likely elements.
+        scaled("non_skill_base_all_damage_%_to_gain_as_random_element", sebbuild.poe_types.STAT_EXTRA_FIRE, 1.0 / 3.0),
+        scaled("non_skill_base_all_damage_%_to_gain_as_random_element", sebbuild.poe_types.STAT_EXTRA_COLD, 1.0 / 3.0),
+        scaled("non_skill_base_all_damage_%_to_gain_as_random_element", sebbuild.poe_types.STAT_EXTRA_LIGHT, 1.0 / 3.0),
+        glob("base_self_critical_strike_multiplier_-%", sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN), glob("base_skill_cost_life_instead_of_mana_%", sebbuild.poe_types.STAT_MANA_COST_TO_LIFE_PCT),
+        glob("base_block_%_damage_taken", sebbuild.poe_types.STAT_BLOCK_DMG_TAKEN_PCT), glob("additional_block_%", sebbuild.poe_types.STAT_BLOCK_PCT),
+        glob("flask_recovery_amount_%_to_recover_instantly", sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT),
+        scaled("flask_charges_used_+%", sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, -1.0), scaled("charm_charges_used_+%", sebbuild.poe_types.STAT_CHARM_CHARGES_USED_RED, -1.0),
+        scaled("life_degeneration_%_per_minute_not_in_grace", sebbuild.poe_types.STAT_EX_SELF_LIFE_DEGEN_PCT_S, 1.0 / 60.0),
+        scaled("maximum_life_%_lost_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT, -1.0), glob("recover_%_maximum_life_on_kill", sebbuild.poe_types.STAT_LIFE_ON_KILL_PCT),
+        glob("recover_%_maximum_mana_on_kill", sebbuild.poe_types.STAT_MANA_ON_KILL_PCT), glob("energy_shield_delay_-%", sebbuild.poe_types.STAT_FASTER_ES_RECHARGE_START),
+        glob("base_damage_%_deflected", sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT), glob("base_deflection_rating_%_of_armour", sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT),
+        glob("maximum_life_%_to_convert_to_maximum_energy_shield", sebbuild.poe_types.STAT_LIFE_TO_ES_CONV_PCT),
+        glob("maximum_life_%_to_gain_as_maximum_energy_shield", sebbuild.poe_types.STAT_LIFE_AS_EXTRA_ES_PCT), glob("mana_%_to_gain_as_energy_shield", sebbuild.poe_types.STAT_MANA_AS_EXTRA_ES_PCT),
+        glob("armour_and_evasion_rating_+", sebbuild.poe_types.STAT_ARMOUR_FLAT), glob("armour_and_evasion_rating_+", sebbuild.poe_types.STAT_EVASION_FLAT),
+        glob("life_and_mana_regeneration_rate_+%", sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE), glob("life_and_mana_regeneration_rate_+%", sebbuild.poe_types.STAT_MANA_REGEN_PCT),
+        glob("physical_damage_taken_%_as_fire", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE), glob("physical_damage_taken_%_as_cold", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_COLD),
+        glob("physical_damage_taken_%_as_lightning", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT), glob("physical_damage_taken_%_as_chaos", sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS),
+        glob("avoid_physical_damage_%", sebbuild.poe_types.STAT_AVOID_PHYS_HIT_PCT), glob("avoid_fire_damage_%", sebbuild.poe_types.STAT_AVOID_FIRE_HIT_PCT),
+        glob("avoid_cold_damage_%", sebbuild.poe_types.STAT_AVOID_COLD_HIT_PCT), glob("avoid_lightning_damage_%", sebbuild.poe_types.STAT_AVOID_LIGHT_HIT_PCT),
+        glob("avoid_chaos_damage_%", sebbuild.poe_types.STAT_AVOID_CHAOS_HIT_PCT),
+        scaled("base_armour_applies_to_lightning_damage", sebbuild.poe_types.STAT_ARMOUR_TO_LIGHT, 100.0),
+        // Flags.
+        glob("spirit_does_not_exist", sebbuild.poe_types.STAT_NO_SPIRIT), glob("cannot_have_current_energy_shield", sebbuild.poe_types.STAT_EX_CANNOT_HAVE_ES_FLAG),
+        glob("base_cannot_evade", sebbuild.poe_types.STAT_EX_CANNOT_EVADE_FLAG), glob("no_life_regeneration", sebbuild.poe_types.STAT_EX_NO_LIFE_REGEN_FLAG),
+        glob("regenerate_energy_shield_instead_of_life", sebbuild.poe_types.STAT_LIFE_REGEN_TO_ES), glob("critical_strike_chance_cannot_be_rerolled", sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT),
+        glob("global_equipment_no_attribute_requirements", sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ), glob("global_skill_gems_no_attribute_requirements", sebbuild.poe_types.STAT_VERTEX_GEMS_NO_ATTR_REQ),
+        glob("critical_strikes_ignore_elemental_resistances", sebbuild.poe_types.STAT_CRIT_IGNORES_ELE_RES),
+        glob("attack_hits_eventually_crit_with_critical_strike_multiplier_+%_final_per_failed_roll", sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS),
+        // "N% less", kept as a positive loss.
+        scaled("vivisection_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0), scaled("maximum_life_+%_final_from_caster_weapon_runic_ward_socketable", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0),
+        scaled("titan_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0), scaled("unique_jewel_reserved_blood_maximum_life_+%_final", sebbuild.poe_types.STAT_EX_LESS_MAX_LIFE_PCT, -1.0),
+        scaled("life_regeneration_rate_+%_final_from_zerips_serape", sebbuild.poe_types.STAT_LESS_LIFE_REGEN_RATE_PCT, -1.0),
+        // Other actors. Listed, and never read for the player.
+        glob("minion_maximum_life_+%", sebbuild.poe_types.STAT_MINION_INC_LIFE), glob("minion_damage_+%", sebbuild.poe_types.STAT_MINION_INC_DMG),
+        glob("minion_chaos_resistance_%", sebbuild.poe_types.STAT_MINION_CHAOS_RES), glob("minion_elemental_resistance_%", sebbuild.poe_types.STAT_MINION_ALL_ELE_RES),
+        glob("minion_movement_speed_+%", sebbuild.poe_types.STAT_MINION_INC_MS), glob("minion_additional_physical_damage_reduction_%", sebbuild.poe_types.STAT_MINION_PDR_PCT),
+        scaled("minion_life_regeneration_rate_per_minute_%", sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, 1.0 / 60.0),
+        glob("minion_resummon_speed_+%", sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC),
+        glob("companion_maximum_life_+%", sebbuild.poe_types.STAT_COMPANION_INC_LIFE), glob("companion_elemental_resistance_%", sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES),
+        glob("companion_movement_speed_%", sebbuild.poe_types.STAT_COMPANION_INC_MS),
+    ]
+}
+
+@derive(Copy, Eq)
+pub struct LineOp {
+    pub slot: i8,      // which shown number, or -1 for a fixed value in `add`
+    pub mul: f64,
+    pub add: f64,
+    pub key: u16,
+    pub local: bool,
+}
+
+// What a wording changes, and what becomes of it if nothing is changed.
+pub struct LineRule {
+    pub ops: Vec<LineOp>,
+    pub outcome: Outcome,
+}
+
+@derive(Copy, Eq)
+pub struct Effect {
+    pub key: u16,
+    pub val: f64,
+    pub local: bool,
+}
+
+// The shown number for stat `i`, as a template: raw = shown * mul + add.
+fn raw_slot(w: Wording, i: u64) -> Option<LineOp> {
+    for k in 0u64..w.slots.len() {
+        let s = w.slots[k]
+        if s.stat == i.to_i32() { return if s.known { .Some(LineOp { slot: k.to_i8(), mul: s.mul, add: s.add, key: 0u16, local: false }) } else { .None } }
+    }
+    // Shown without a number: the value is the one the wording is limited to.
+    let fixed: f64 = 1.0
+    if i < w.limits.len() && !w.limits[i].not && w.limits[i].lo == w.limits[i].hi { fixed = w.limits[i].lo }
+        else if i < w.limits.len() && !w.limits[i].not && w.limits[i].lo > 0.0 { fixed = w.limits[i].lo }
+        else if w.limits.len() > 1u64 { return .None }
+        else { for s in w.slots { if s.stat >= 0i32 { return .None } } }
+    // Later lines of one description repeat the stat their first line shows.
+    if w.line > 0u8 { return .None }
+    .Some(LineOp { slot: -1i8, mul: 0.0, add: fixed, key: 0u16, local: false })
+}
+
+// Ops of a sentence the grammar proved to hold for the character at all times.
+fn always_ops(c: Catalog, w: u64) -> Vec<LineOp> {
+    let m = c.means[w]
+    let out: Vec<LineOp> = []
+    if m.local || m.form == .More || c.scopes[m.scope.to_u64()] != (Scope { evidence: .GameText, ..Scope.new() }) { return out }
+    let word = c.desc.words[w]
+    let sign: f64 = if word.key.contains("#% reduced ") { -1.0 } else { 1.0 }
+    let shown: Vec<u64> = [k for k in 0u64..word.slots.len() if word.slots[k].stat >= 0i32]
+    for i in 0u64..m.keys.len() {
+        if m.keys[i] == NO_KEY { continue }
+        if m.form == .Flag { out.push(LineOp { slot: -1i8, mul: 0.0, add: 1.0, key: m.keys[i], local: false }); continue }
+        let at = if m.paired { i } else { 0u64 }
+        if at < shown.len() { out.push(LineOp { slot: shown[at].to_i8(), mul: sign, add: 0.0, key: m.keys[i], local: false }) }
+    }
+    out
+}
+
+fn rows_by_stat(d: Descriptions, mut unknown: Vec<str>) -> Vec<Vec<StatRow>> {
+    let out: Vec<Vec<StatRow>> = []
+    for _ in 0u64..d.stat_names.len() { out.push([]) }
+    for rows in [local_rows(), skill_rows(), state_rows(), character_rows()] {
+        for r in rows {
+            if d.stat_ids.lookup(r.name) is .Some(id) { out[id.to_u64()].push(r.clone()) } else { unknown.push(r.name.clone()) }
+        }
+    }
+    out
+}
+
+// Every effect of wording `w`, as templates over its shown numbers.
+fn compile_ops(c: Catalog, by_stat: [Vec<StatRow>], w: u64) -> Vec<LineOp> {
+    let out: Vec<LineOp> = []
+    let named = false
+    let stats = c.desc.descs[c.desc.words[w].desc.to_u64()].stats
+    for i in 0u64..stats.len() {
+        for r in by_stat[stats[i].to_u64()] {
+            named = true
+            let .Some(t) = raw_slot(c.desc.words[w], i) else { continue }
+            if t.slot < 0i8 && t.add == 0.0 { continue }
+            out.push(LineOp { slot: t.slot, mul: t.mul * r.unit, add: t.add * r.unit, key: r.key, local: r.local })
+        }
+    }
+    if named { out } else { always_ops(c, w) }
+}
+
+fn Catalog.effects_of(c: Catalog, wording: u32, vals: [(f64, f64)]) -> Vec<Effect> {
+    let out: Vec<Effect> = []
+    for o in c.rules[wording.to_u64()].ops {
+        let v: f64 = if o.slot < 0i8 { o.add } else { let x = vals[o.slot.to_u64()]; (if x.0 == x.1 { x.0 } else { (x.0 + x.1) * 0.5 }) * o.mul + o.add }
+        out.push(Effect { key: o.key, val: v, local: o.local })
+    }
+    out
+}
+
+fn same_effects(a: [Effect], b: [Effect]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0u64..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+
+// Everything one displayed line changes. Empty when nothing of it is credited.
+// Each effect is a dense stat whose key already carries the line's scope.
+pub fn Catalog.line_effects(c: Catalog, line: str, class: ItemClass, table: Table) -> Vec<Effect> {
+    let f = fold_line(line)
+    let hits = c.wordings(f, class, table)
+    // One description may repeat a sentence for several values, so take the one
+    // that says something. Different stat ids count only when all do the same.
+    let out: Vec<Effect> = []
+    let from: u32 = 0
+    for h in hits {
+        let fx = c.effects_of(h, f.vals.view_of())
+        let desc = c.desc.words[h.to_u64()].desc
+        if out.is_empty() && (h == hits[0] || desc == from) { out = move fx; from = desc; continue }
+        if desc == from && fx.is_empty() { continue }
+        if !same_effects(out.view_of(), fx.view_of()) { return [] }
+    }
+    out
+}
+
+// What becomes of one displayed line. Several meanings count as the worst one.
+pub fn Catalog.line_outcome(c: Catalog, line: str, class: ItemClass, table: Table) -> Outcome {
+    if !c.line_effects(line, class, table).is_empty() { return .Consumed }
+    let f = fold_line(line)
+    let hits = c.wordings(f, class, table)
+    if hits.is_empty() { return c.states.declared(f.key) ?? .UnsupportedDrawback }
+    let worst: Outcome = .Harmless
+    for h in hits {
+        let o = c.rules[h.to_u64()].outcome
+        // Consumed elsewhere but not by this text means the text is ambiguous.
+        if o == .Consumed || o == .UnsupportedDrawback { return .UnsupportedDrawback }
+        if o == .UnsupportedBenefit { worst = o }
+    }
+    worst
+}

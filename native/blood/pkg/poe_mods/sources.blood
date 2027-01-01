@@ -28,22 +28,6 @@ fn Catalog.lower_into(mut c: Catalog, mut out: Lowered, owner: str, line: str, c
     for i in from..out.mods.len() { out.mods[i].sets = sets }
 }
 
-// Implicit, explicit, crafted and corrupted lines all lower the same way.
-pub fn Catalog.lower_item(mut c: Catalog, it: sebbuild.poe_types.LiteralItem, item_class: str) -> Lowered {
-    let out = Lowered.new()
-    let class = ItemClass.from_name(item_class)
-    let sets = slot_sets(it.slot)
-    let lines: Vec<str> = []
-    for l in it.implicit_lines_override { lines.push(l.clone()) }
-    for l in it.corrupted_implicit_lines { lines.push(l.clone()) }
-    for l in it.unique_lines { lines.push(l.clone()) }
-    for a in it.affixes { lines.push(a.text.clone()) }
-    for raw in lines {
-        for l in sebbuild.poe_items.split_mod_lines(sebbuild.poe_items.clean_mod_html(raw)) { c.lower_into(mut out, it.name, l, class, .Item, sets) }
-    }
-    out
-}
-
 @derive(Copy, Eq, Show)
 pub enum PassiveKind {
     Small,

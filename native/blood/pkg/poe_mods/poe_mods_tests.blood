@@ -115,20 +115,6 @@ test "taking a source out restores the block exactly" {
     }
 }
 
-test "item class and defence kind come from the game's names and tags" {
-    provide { std.sys.Host } {
-        let db = sebbuild.poe_items.load_item_database(DATA)?
-        for b in db.bases { assert ItemClass.from_name(b.item_class) != .Other }
-        for b in db.bases {
-            let bit = ItemClass.from_name(b.item_class).bit()
-            assert ((bit & WEAPONS) != 0u32) == sebbuild.poe_items.is_weapon_class(b.item_class)
-            assert ((bit & ARMOUR_PIECES) != 0u32) == sebbuild.poe_items.is_armour_class(b.item_class)
-            assert ((bit & (TWO_HAND_MELEE | RANGED | ItemClass.Staff.bit())) != 0u32) == sebbuild.poe_items.is_two_hand_weapon_class(b.item_class)
-        }
-        assert DefenceKind.from_tags(["default", "dex_int_armour"]) == .DexInt
-    }
-}
-
 // Ids with a proven scope may only grow. Lower numbers mean a lost phrase.
 test "the grammar proves at least the share of descriptions it did when written" {
     provide { std.sys.Host } {
@@ -136,5 +122,48 @@ test "the grammar proves at least the share of descriptions it did when written"
         let n: u64 = 0
         for i in 0u64..c.defs.len() { if c.defs[i].seen && c.proven(i.to_u16()) { n += 1 } }
         assert n >= 900u64
+    }
+}
+
+test "every stat id the consumed table names exists in the game data" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        assert std.text.join(c.unknown, " ") == ""
+    }
+}
+
+test "a modifier the simulator cannot apply is never dropped silently" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let j = c.judge(Context { skill: sebbuild.poe_types.SkillTypeSet.empty() })
+        assert c.line_outcome("20% increased Damage", .Ring, .Item) == .Consumed
+        assert c.line_outcome("20% increased Light Radius", .Ring, .Item) == .Harmless
+        assert c.line_outcome("20% increased Quantum Damage", .Ring, .Item) == .UnsupportedDrawback
+        assert c.line_outcome("Hits with this Weapon have no Critical Damage Bonus", .OneHandMace, .Item) == .UnsupportedDrawback
+
+        // Resolving keeps what it could not apply, and taking the source out again forgets it.
+        let (_, mods) = lowered(c, "Charms cannot be used", .BodyArmour, .Item)
+        assert mods.len() == 1u64
+        let r = Resolved.new()
+        r.add(c, j, mods.view_of(), 1u8)
+        assert r.drawbacks().len() == 1u64 && r.drawbacks()[0].stat == mods[0].stat
+        assert c.drawbacks(mods.view_of()).len() == 1u64
+        r.remove(c, j, mods.view_of(), 1u8)
+        assert r.dropped.is_empty()
+    }
+}
+
+// Every stat must have an outcome that the code stands behind.
+test "a wording without effects is never called consumed unless a handler is named" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        for w in 0u64..c.rules.len() {
+            let r = c.rules[w]
+            if !r.ops.is_empty() || r.outcome != .Consumed { continue }
+            // Support stats resolve with their own group.
+            if c.desc.descs[c.desc.words[w].desc.to_u64()].table == .Gem { continue }
+            let .Some(i) = c.states.by_key.lookup(c.desc.words[w].key) else { assert false; continue }
+            assert !c.states.rows[i.to_u64()].via.is_empty()
+        }
     }
 }
