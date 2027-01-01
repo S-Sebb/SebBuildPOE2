@@ -286,10 +286,7 @@ pub const NODE_MANIFOLD_MASTER_AUDIT: i32 = 50042i32
 // Free Weapon Mastery child nodes unlocked by Manifold Master (50042).
 // Matches poe_sim/evaluator.blood and data/poe2db_1.0/Master_at_Arms.txt:49-54.
 pub fn is_manifold_master_weapon_mastery_id(nid: i32) -> bool {
-    match nid {
-        8478i32 | 13437i32 | 18262i32 | 18378i32 | 32805i32 | 46444i32 | 49122i32 => true,
-        _ => false,
-    }
+    sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)
 }
 
 pub fn count_free_ws_weapon_masteries(

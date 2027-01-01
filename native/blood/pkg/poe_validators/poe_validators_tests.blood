@@ -876,3 +876,22 @@ test "tree_audit zero value report flags unexplained zero and unparsed lines" {
     assert bad_rep.unexplained_zero_nodes.len() == 1u64
     assert bad_rep.unparsed_line_nodes.len() == 1u64
 }
+
+test "measure_stage_respec excludes Manifold Master choices across ascendancy and weapon sets" {
+    // Actual Early -> Mid removals. Pinpoint moved from shared ascendancy to WS2.
+    let removed: Vec<i32> = [4846i32, 60735i32, 60829i32, 29941i32, 50040i32, 28268i32, 18882i32, 46092i32, 61308i32, 61104i32]
+    let a = make_test_state(7i32, "Early", removed, [], [], [], [50042i32, 49122i32], [28044i32, 34478i32], [])
+    let b = make_test_state(8i32, "Mid", [], [13437i32], [49122i32], [8478i32], [50042i32], [28044i32, 34478i32], [])
+    let raw = std.Map.new<i32, i32>()
+    assert measure_stage_respec_with_map(a, b, raw).respec_points == 10i32
+    assert audited_respec_points(a, b, raw, 10i32, 11i32) == 10i32
+    assert audited_respec_points(a, b, raw, 10i32, 999i32) == 999i32
+    let csr = make_test_csr(2i32, 0i32, [0i32, 1i32, 2i32], [1i32, 0i32], [0u8, 0u8], [], [0i32], [])
+    csr.raw_ids = [49122i32, 13437i32]
+    assert measure_stage_respec_with_csr(a, b, csr).respec_points == 10i32
+    assert measure_stage_respec_with_csr(b, a, csr).respec_points == 0i32
+    b.disconnected_nodes = []
+    assert measure_stage_respec_with_csr(a, b, csr).respec_points == 12i32
+    a.asc_nodes = [49122i32]
+    assert measure_stage_respec_with_csr(a, b, csr).respec_points == 13i32
+}

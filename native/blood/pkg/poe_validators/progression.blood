@@ -101,14 +101,14 @@ priv fn translate_travel_to_idx(
 }
 
 priv fn insert_canon_set(
-    nids: [i32],
+    nids: [i32], free_masteries: bool,
     raw_id_to_idx: std.Map<i32, i32>,
     mut target: std.Set<i32>,
     mut alloc_set: std.Set<i32>,
     mut alloc_list: Vec<i32>,
 ) {
     for nid in nids {
-        if nid < 0i32 { continue }
+        if nid < 0i32 || (free_masteries && sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)) { continue }
         let cid = canon_node_id(nid, raw_id_to_idx)
         target.insert(cid)
         if alloc_set.insert(cid) {
@@ -118,13 +118,13 @@ priv fn insert_canon_set(
 }
 
 priv fn insert_canon_unique(
-    nids: [i32],
+    nids: [i32], free_masteries: bool,
     raw_id_to_idx: std.Map<i32, i32>,
     mut set_out: std.Set<i32>,
     mut list_out: Vec<i32>,
 ) {
     for nid in nids {
-        if nid < 0i32 { continue }
+        if nid < 0i32 || (free_masteries && sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)) { continue }
         let cid = canon_node_id(nid, raw_id_to_idx)
         if set_out.insert(cid) {
             list_out.push(cid)
@@ -142,17 +142,40 @@ pub fn measure_stage_respec_with_map(
     next_state: sebbuild.poe_types.BuildState,
     raw_id_to_idx: std.Map<i32, i32>,
 ) -> RespecReport {
+    // Master_at_Arms.txt:49-55,459-463 and tree-1.0.0.json node 50042.
+    // A shared free choice lives in asc_nodes, individual choices in WS
+    // slices. Filter before mapping to CSR indices, independently per stage.
+    let prev_free = prev_state.asc_nodes.contains(50042i32) || prev_state.shared_nodes.contains(50042i32)
+    let next_free = next_state.asc_nodes.contains(50042i32) || next_state.shared_nodes.contains(50042i32)
+    paid_respec(prev_state, next_state, raw_id_to_idx, prev_free, next_free)
+}
+
+// Preserve the audit's conservative treatment of inflated metadata, except
+// for the identifiable legacy count that billed free mastery selections.
+pub fn audited_respec_points(
+    prev_state: sebbuild.poe_types.BuildState, next_state: sebbuild.poe_types.BuildState,
+    raw_id_to_idx: std.Map<i32, i32>, paid: i32, saved: i32,
+) -> i32 {
+    if saved <= paid { return paid }
+    let legacy = paid_respec(prev_state, next_state, raw_id_to_idx, false, false)
+    if legacy.respec_points == saved { paid } else { saved }
+}
+
+priv fn paid_respec(
+    prev_state: sebbuild.poe_types.BuildState, next_state: sebbuild.poe_types.BuildState,
+    raw_id_to_idx: std.Map<i32, i32>, prev_free: bool, next_free: bool,
+) -> RespecReport {
     let prev_alloc_list = Vec.new<i32>()
     let prev_alloc = std.Set.new<i32>()
     let prev_ws1 = std.Set.new<i32>()
     let prev_ws2 = std.Set.new<i32>()
     let prev_ws3 = std.Set.new<i32>()
     let prev_disc = std.Set.new<i32>()
-    insert_canon_unique(prev_state.shared_nodes.view_of(), raw_id_to_idx, mut prev_alloc, mut prev_alloc_list)
-    insert_canon_set(prev_state.ws1_nodes.view_of(), raw_id_to_idx, mut prev_ws1, mut prev_alloc, mut prev_alloc_list)
-    insert_canon_set(prev_state.ws2_nodes.view_of(), raw_id_to_idx, mut prev_ws2, mut prev_alloc, mut prev_alloc_list)
-    insert_canon_set(prev_state.ws3_nodes.view_of(), raw_id_to_idx, mut prev_ws3, mut prev_alloc, mut prev_alloc_list)
-    insert_canon_set(prev_state.disconnected_nodes.view_of(), raw_id_to_idx, mut prev_disc, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_unique(prev_state.shared_nodes.view_of(), false, raw_id_to_idx, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws1_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_ws1, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws2_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_ws2, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.ws3_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_ws3, mut prev_alloc, mut prev_alloc_list)
+    insert_canon_set(prev_state.disconnected_nodes.view_of(), false, raw_id_to_idx, mut prev_disc, mut prev_alloc, mut prev_alloc_list)
 
     let next_alloc_list = Vec.new<i32>()
     let next_alloc = std.Set.new<i32>()
@@ -160,18 +183,18 @@ pub fn measure_stage_respec_with_map(
     let next_ws2 = std.Set.new<i32>()
     let next_ws3 = std.Set.new<i32>()
     let next_disc = std.Set.new<i32>()
-    insert_canon_unique(next_state.shared_nodes.view_of(), raw_id_to_idx, mut next_alloc, mut next_alloc_list)
-    insert_canon_set(next_state.ws1_nodes.view_of(), raw_id_to_idx, mut next_ws1, mut next_alloc, mut next_alloc_list)
-    insert_canon_set(next_state.ws2_nodes.view_of(), raw_id_to_idx, mut next_ws2, mut next_alloc, mut next_alloc_list)
-    insert_canon_set(next_state.ws3_nodes.view_of(), raw_id_to_idx, mut next_ws3, mut next_alloc, mut next_alloc_list)
-    insert_canon_set(next_state.disconnected_nodes.view_of(), raw_id_to_idx, mut next_disc, mut next_alloc, mut next_alloc_list)
+    insert_canon_unique(next_state.shared_nodes.view_of(), false, raw_id_to_idx, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws1_nodes.view_of(), next_free, raw_id_to_idx, mut next_ws1, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws2_nodes.view_of(), next_free, raw_id_to_idx, mut next_ws2, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.ws3_nodes.view_of(), next_free, raw_id_to_idx, mut next_ws3, mut next_alloc, mut next_alloc_list)
+    insert_canon_set(next_state.disconnected_nodes.view_of(), false, raw_id_to_idx, mut next_disc, mut next_alloc, mut next_alloc_list)
 
     let prev_asc_list = Vec.new<i32>()
     let prev_asc = std.Set.new<i32>()
     let next_asc_list = Vec.new<i32>()
     let next_asc = std.Set.new<i32>()
-    insert_canon_unique(prev_state.asc_nodes.view_of(), raw_id_to_idx, mut prev_asc, mut prev_asc_list)
-    insert_canon_unique(next_state.asc_nodes.view_of(), raw_id_to_idx, mut next_asc, mut next_asc_list)
+    insert_canon_unique(prev_state.asc_nodes.view_of(), prev_free, raw_id_to_idx, mut prev_asc, mut prev_asc_list)
+    insert_canon_unique(next_state.asc_nodes.view_of(), next_free, raw_id_to_idx, mut next_asc, mut next_asc_list)
 
     let removed_set = std.Set.new<i32>()
     let retained_set = std.Set.new<i32>()

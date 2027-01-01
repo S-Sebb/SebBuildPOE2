@@ -317,21 +317,9 @@ pub fn paid_ascendancy_point_count(
 /// "Gain an additional Weapon Set / Select 1 free Weapon Mastery for each Weapon Set".
 pub const MANIFOLD_MASTER_FREE_MASTERIES_PER_WS: i32 = 1i32
 
-/// Exact 7 datamined free `Weapon Mastery:` child node IDs of `Manifold Master` (`50042`)
-/// from `data/reference/tree-1.0.0.json` (`Duelist1`).
-pub const MANIFOLD_MASTER_WEAPON_MASTERY_IDS: [i32; 7] = [
-    8478i32,  // Weapon Mastery: Malice
-    13437i32, // Weapon Mastery: Conviction
-    18262i32, // Weapon Mastery: Consideration
-    18378i32, // Weapon Mastery: Bombardment
-    32805i32, // Weapon Mastery: Ruin
-    46444i32, // Weapon Mastery: Determination
-    49122i32, // Weapon Mastery: Pinpoint
-]
-
 /// True iff `nid` is one of the 7 free `Manifold Master` (`50042`) Weapon Mastery raw node IDs.
 pub fn is_weapon_mastery_raw_id(nid: i32) -> bool {
-    contains_i32(MANIFOLD_MASTER_WEAPON_MASTERY_IDS, nid)
+    sebbuild.poe_types.is_manifold_master_weapon_mastery_id(nid)
 }
 
 /// Count free Weapon Mastery nodes in `ws_nodes` (at most 1 free Weapon Mastery per WS total

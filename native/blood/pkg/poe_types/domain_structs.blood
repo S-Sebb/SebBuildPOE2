@@ -1,6 +1,25 @@
 // Shared domain structs across all SebBuildPOE2 Blood packages.
 namespace sebbuild.poe_types
 
+/// Exact 7 datamined free `Weapon Mastery:` child node IDs of `Manifold Master` (`50042`)
+/// from `data/reference/tree-1.0.0.json` (`Duelist1`).
+pub const MANIFOLD_MASTER_WEAPON_MASTERY_IDS: [i32; 7] = [
+    8478i32,  // Weapon Mastery: Malice
+    13437i32, // Weapon Mastery: Conviction
+    18262i32, // Weapon Mastery: Consideration
+    18378i32, // Weapon Mastery: Bombardment
+    32805i32, // Weapon Mastery: Ruin
+    46444i32, // Weapon Mastery: Determination
+    49122i32, // Weapon Mastery: Pinpoint
+]
+
+pub fn is_manifold_master_weapon_mastery_id(nid: i32) -> bool {
+    for id in MANIFOLD_MASTER_WEAPON_MASTERY_IDS {
+        if id == nid { return true }
+    }
+    false
+}
+
 // ---------------------------------------------------------------------------
 // 7-Choice PoE2 1.0+ Permanent Campaign Rewards (closed enums — fixes W09 Bug #1)
 // ---------------------------------------------------------------------------

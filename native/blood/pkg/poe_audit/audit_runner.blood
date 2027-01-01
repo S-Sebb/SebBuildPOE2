@@ -4491,42 +4491,6 @@ fn check_must_be_both_ws(
     (false, "")
 }
 
-fn strip_free_mm_weapon_masteries(st: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
-    if !has_manifold_master_in_state(st) {
-        return st.clone()
-    }
-    let out = st.clone()
-    let asc = Vec.new<i32>()
-    for nid in st.asc_nodes {
-        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
-            asc.push(nid)
-        }
-    }
-    let ws1 = Vec.new<i32>()
-    for nid in st.ws1_nodes {
-        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
-            ws1.push(nid)
-        }
-    }
-    let ws2 = Vec.new<i32>()
-    for nid in st.ws2_nodes {
-        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
-            ws2.push(nid)
-        }
-    }
-    let ws3 = Vec.new<i32>()
-    for nid in st.ws3_nodes {
-        if !sebbuild.poe_audit_core.is_manifold_master_weapon_mastery_id(nid) {
-            ws3.push(nid)
-        }
-    }
-    out.asc_nodes = asc
-    out.ws1_nodes = ws1
-    out.ws2_nodes = ws2
-    out.ws3_nodes = ws3
-    out
-}
-
 fn check_campaign_asc_regression(
     prev_st: sebbuild.poe_types.BuildState,
     cur_st: sebbuild.poe_types.BuildState,
@@ -9613,17 +9577,15 @@ fn build_stage_contexts_with_opts(
             // (excluding free Manifold Master Weapon Mastery sub-choices hydrated by W25A-04).
             match prev_sr_opt {
                 .Some(prev_sr) => {
-                    let prev_for_respec = strip_free_mm_weapon_masteries(prev_sr.state)
-                    let cur_for_respec = strip_free_mm_weapon_masteries(st)
                     let rep = sebbuild.poe_validators.measure_stage_respec_with_map(
-                        prev_for_respec, cur_for_respec, res.topology.raw_id_to_idx,
+                        prev_sr.state, st, res.topology.raw_id_to_idx,
                     )
                     if sebbuild.poe_validators.locks_retained_travel(spec.build_id, sr.stage_num) {
                         forbidden_flips = rep.travel_flip_count
                     }
-                    if rep.respec_points > respec_from_prev {
-                        respec_from_prev = rep.respec_points
-                    }
+                    respec_from_prev = sebbuild.poe_validators.audited_respec_points(
+                        prev_sr.state, st, res.topology.raw_id_to_idx, rep.respec_points, respec_from_prev,
+                    )
                 },
                 .None => {},
             }
