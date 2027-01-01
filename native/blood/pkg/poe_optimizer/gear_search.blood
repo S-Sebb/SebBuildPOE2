@@ -17,7 +17,7 @@ priv struct GearBranch {
 priv fn gear_branch(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    r: sebbuild.poe_types.SimResult, changed: bool,
+    r: sebbuild.poe_types.SimResult, changed: bool, incumbent_grants: Vec<str>,
 ) -> GearBranch {
     let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
     let cap = stage.budget_cap_div ?? cost
@@ -40,7 +40,9 @@ priv fn gear_branch(
     let grants = Vec.new<str>()
     for item in st.items.view_of() {
         for line in item.unique_lines.view_of() {
-            if line.starts_with("Grants Skill:") { grants.push("${item.slot.as_str()}/${line}") }
+            if !line.starts_with("Grants Skill:") { continue }
+            let key = "${item.slot.as_str()}/${line}"
+            if !incumbent_grants.contains(key) { grants.push(key) }
         }
     }
     GearBranch {
@@ -92,7 +94,7 @@ priv fn gear_shortlist(pool: [GearBranch], width: u64) -> Vec<GearBranch> {
                     if b.axes[k] < sebbuild.poe_types.DAMAGE_FLOOR_FRAC * peaks[k] { loss += 0.25 }
                 }
             } else if axis == 1u64 {
-                loss = b.errors.to_f64() - 1.0 / (1.0 + b.cost)
+                loss = loss - 1.0 / (1.0 + b.cost)
             } else if axis == 2u64 {
                 loss = -b.damage
             } else if axis == 3u64 {
@@ -230,11 +232,12 @@ fn search_gear_frontier(
 ) -> u64 {
     if stage.is_campaign() { return 0u64 }
     let beam = Vec.new<GearBranch>()
-    beam.push(gear_branch(world, spec, stage, st, score, false))
+    beam.push(gear_branch(world, spec, stage, st, score, false, []))
     let incumbent_grants = beam[0u64].grants.clone()
     beam[0u64].grants = []
     let width = if fast { 5u64 } else { 8u64 }
     let evals = 0u64
+    let best_pair: Option<GearBranch> = .None
     let bundle = world.tree_bundle_for_class(spec.class_name)
     for sl in [sebbuild.poe_types.ItemSlot.Amulet, .Gloves, .Ring1, .Ring2, .Belt, .Helmet, .Body, .Boots, .Weapon1, .Weapon2] {
         let current = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), sl)
@@ -277,6 +280,11 @@ fn search_gear_frontier(
         if menu.is_empty() { continue }
         let pool = beam.clone()
         for branch in beam.view_of() {
+            // A different weapon can change skill levels or attack rate enough
+            // to exhaust mana. Reserve one paired probe per parent before the
+            // new weapon disappears from the frontier for failing its casts.
+            let rescue: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
+            let rescue_power = 0.0
             for item in menu.view_of() {
                 let .Some(swapped) = sebbuild.poe_opt_gear_assembly.apply_multi_slot_swap_with_uniques(
                     world.catalog, branch.state, [item.clone()], .None, [], .Some(world.uniques),
@@ -290,17 +298,46 @@ fn search_gear_frontier(
                 if !sebbuild.poe_opt_repairs.boots_meet_floor(trial, stage) && sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { continue }
                 let r = eval_state(world, spec, stage, trial)
                 evals += 1u64
-                let next = gear_branch(world, spec, stage, trial, r, true)
-                // Only newly available grants need a separate beam lane.
-                let fresh = Vec.new<str>()
-                for key in next.grants.view_of() {
-                    if !incumbent_grants.contains(key) { fresh.push(key.clone()) }
+                let next = gear_branch(world, spec, stage, trial, r, true, incumbent_grants)
+                if weapon && !mana_sustainable(r) && next.damage > rescue_power
+                    && stage_budget_ok(world.economy, trial, stage) {
+                    let other_error = for err in r.legality_errors.view_of() {
+                        if !err.ends_with(" OOM events") { break true }
+                    } else { false }
+                    if !other_error {
+                        rescue = .Some((trial.clone(), r.clone()))
+                        rescue_power = next.damage
+                    }
                 }
-                next.grants = fresh
                 gear_keep(mut pool, next)
+            }
+            if rescue is .Some((base, r)) {
+                let fit = base.clone()
+                let (count, changed) = try_mana_flask_rescue(world, spec, stage, base, mut fit, mut r)
+                evals += count
+                if changed {
+                    let repaired = gear_branch(world, spec, stage, fit, r, true, incumbent_grants)
+                    if repaired.complete {
+                        let improve = match best_pair {
+                            .Some(old) => repaired.damage > old.damage,
+                            .None => true,
+                        }
+                        if improve { best_pair = .Some(repaired.clone()) }
+                    }
+                    gear_keep(mut pool, repaired)
+                }
             }
         }
         beam = gear_shortlist(pool.view_of(), width)
+    }
+    // The paired result may sit between the strongest and cheapest weapons.
+    // Keep one such complete alternative for joint rotation and tree fitting.
+    if best_pair is .Some(pair) {
+        let key = sebbuild.poe_opt_io.serialize_build_state_json(pair.state)
+        let seen = for b in beam.view_of() {
+            if sebbuild.poe_opt_io.serialize_build_state_json(b.state) == key { break true }
+        } else { false }
+        if !seen { beam.push(pair) }
     }
     for b in beam.view_of() {
         if !b.changed { continue }
