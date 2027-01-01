@@ -11871,6 +11871,14 @@ priv fn optimize_stage_from_seed(
         cur_res = up_res
         total_evals = total_evals + up_evals
         opt_discrete_evals = opt_discrete_evals + up_evals
+    } else if !cfg.is_fast && stage.tier == .Mid && remaining_stage_s(t0, deadline_ms) > cert_reserve_s + 0.25 {
+        // Mid gear repairs can free attributes for a higher primary gem level.
+        // Use spare time only, leaving the certification reserve intact.
+        let travel_evals = polish_primary_travel(
+            world, bundle, spec, stage, prev_opt, t0, timer_elapsed_ms(t0) + 250u64, mut cur_st, mut cur_res,
+        )
+        total_evals = total_evals + travel_evals
+        opt_discrete_evals = opt_discrete_evals + travel_evals
     }
     if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         let take_pre_p7 = match (best_legal_st.clone(), best_legal_res.clone()) {
@@ -12949,7 +12957,7 @@ priv fn polish_primary_travel(
     mut best: sebbuild.poe_types.BuildState,
     mut best_r: sebbuild.poe_types.SimResult,
 ) -> u64 needs { std.sys.Clock } {
-    if !stage_gates_met(best, best_r, stage) || best.travel_attrs.is_empty() { return 0u64 }
+    if !stage_gates_met(best, best_r, stage) { return 0u64 }
     let ev = 0u64
     let axes: [sebbuild.poe_types.TravelAttr; 3] = [.Str, .Dex, .Int]
     for i in 0u64..best.skills.len() {
@@ -12961,6 +12969,25 @@ priv fn polish_primary_travel(
             world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
         ) else { continue }
         if eq.gem_lv >= cap { continue }
+        // Late and Chase have a separate exact level sweep below. Mid can
+        // already have sufficient attributes without moving a travel node.
+        if stage.tier == .Mid {
+            let lv = cap
+            while lv > eq.gem_lv && remaining_stage_s(t0, dl) > 0.1 {
+                let trial = best.clone()
+                trial.skills[i].gem_lv = lv
+                let r = eval_state(world, spec, stage, trial)
+                ev += 1u64
+                if r.objective > best_r.objective + 1e-7 && stage_gates_met(trial, r, stage)
+                    && stage_budget_ok(world.economy, trial, stage)
+                    && best_legal_should_take_with_margin(world, spec, stage, trial, r, best, best_r, 1e-7) {
+                    best = trial
+                    best_r = r
+                }
+                lv -= 1i32
+            }
+            if best.skills[i].gem_lv == cap { continue }
+        }
         let anchor = best.clone()
         for src in axes {
             for dst in axes {

@@ -35,6 +35,28 @@ fn assert_sane_outcome(out: StageOptOutcome, stage: sebbuild.poe_types.StageSpec
     assert !out.stage_result.state.items.is_empty()
 }
 
+test "Mid primary polish recovers affordable gem levels without requiring a travel swap" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[7u64]
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json"))?
+        let st = sebbuild.poe_sim.hydrate_state_for_eval(world, loaded.results.stages[7u64].state)
+        let original = eval_state(world, spec, stage, st)
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == st.primary_boss_skill { st.skills[i].gem_lv = 17i32 }
+        }
+        let r = eval_state(world, spec, stage, st)
+        assert stage_gates_met(st, r, stage) && r.boss_dps < original.boss_dps
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let n = polish_primary_travel(world, bundle, spec, stage, .None, std.time.Timer.start(), 2000u64, mut st, mut r)
+        assert n > 0u64 && r.boss_dps >= original.boss_dps
+        assert stage_gates_met(st, r, stage) && stage_budget_ok(world.economy, st, stage)
+        assert st.travel_attrs == loaded.results.stages[7u64].state.travel_attrs
+    }
+}
+
 test "chayula_dagger optimize_stage Act 1 and Early in fast mode" {
     provide { std.sys.SystemFs, std.sys.Clock.Live } {
         let root = find_repo_root()
