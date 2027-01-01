@@ -13764,16 +13764,24 @@ priv fn optimize_stage_from_seed(
     }
 
     let gear_seed: Option<sebbuild.poe_types.BuildState> = .None
-    // Outer coordinate ascent rounds (1 in fast mode, cfg.outer_rounds in full mode).
+    // Rebuild the passive tree at the unrestricted mapping transition,
+    // before both capped stages. Repeated-pack layouts also need links
+    // and equipment refitted to that tree to sustain the whole sequence.
+    let rebuild = cfg.is_fast && stage.tier == .Early && stage.max_respec_from_prev is .None
+    let tree_cfg = if rebuild { sebbuild.poe_types.OptimizerConfig.full(cfg.max_workers) } else { cfg }
+    let repeated = rebuild && (for c in sebbuild.poe_sim.sustain_cases(spec.build_id) {
+        if c.replay.goal() > 0i32 { break true }
+    } else { false })
+    let search_cfg = if repeated { tree_cfg } else { cfg }
     let cert_reserve_s = if cfg.is_fast { 0.0 } else { phase7_cert_reserve_s(stage) }
-    let rounds = if cfg.is_fast { 1i32 } else { cfg.outer_rounds }
+    let rounds = search_cfg.outer_rounds
     for _r in 0i32..rounds {
         if !cfg.is_fast && _r > 0i32 && remaining_stage_s(t0, deadline_ms) <= cert_reserve_s + 2.0 {
             break
         }
         // Phase 1: Ascendancy, active skills, supports & Spirit.
         let (s1, r1, e1) = run_skills_and_spirit_phase(
-            world, asc_meta, spec, stage, prev_opt, cur_st, cur_res, cfg.is_fast,
+            world, asc_meta, spec, stage, prev_opt, cur_st, cur_res, search_cfg.is_fast,
         )
         frontier.retain(s1, r1)
         total_evals = total_evals + e1
@@ -13810,7 +13818,7 @@ priv fn optimize_stage_from_seed(
             std.perf.now_ns() + (p2_avail_s * 1000000000.0).to_u64()
         }
         let (s2, r2, e2) = run_tree_phase_with_deadline(
-            world, bundle, tree_masks, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cfg, cur_st, cur_res, p2_deadline_ns,
+            world, bundle, tree_masks, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, tree_cfg, cur_st, cur_res, p2_deadline_ns,
         )
         frontier.retain(s2, r2)
         total_evals = total_evals + e2
@@ -13829,7 +13837,7 @@ priv fn optimize_stage_from_seed(
 
         // Phase 3: Rare synth / unique prescreen / coupled 2-slot & MMKP sweep.
         let (s3, r3, e3) = run_gear_and_unique_phase(
-            world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads, prev_opt, _r,
+            world, spec, stage, arch, search_cfg, cur_st, cur_res, opts.threads, prev_opt, _r,
         )
         frontier.retain(s3, r3)
         total_evals = total_evals + e3
