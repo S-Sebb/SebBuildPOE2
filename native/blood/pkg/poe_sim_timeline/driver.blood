@@ -276,6 +276,7 @@ priv fn build_report(
         primary_hits: st.primary_hits,
         eviscerate_sustained: st.eviscerate_sustained,
         packs_killed: st.packs_killed,
+        shroud_reset_mask: st.shroud_reset_mask,
         total_dps: damage / dur_s,
         direct_dps: bp_mult * st.total_direct_dmg / dur_s,
         dot_dps: bp_mult * tot_dot / dur_s,
@@ -609,11 +610,7 @@ pub fn simulate_timeline_with_ctx<C>(
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
-        if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 {
-            let pool = session.query(st.t)
-            if (!cfg.blood_magic && pool.mana_cur < 0.5 * cfg.session_cfg.mana_cfg.pool_max)
-                || pool.self_life_cur < 0.5 * cfg.session_cfg.self_life_cfg.pool_max { break }
-        }
+        if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
         if st.pack_travel_s > 0.0 {
             let walk = std.f64.min(st.pack_travel_s, cfg.dur_s - st.t)
             let transit_hit = hit_fn(ctx, st, st.t, false)
@@ -2183,6 +2180,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     eff_n_hits,
                     grasp_dmg,
                     HeraldStepFlags {
+                        ambush_kill: is_ambush,
                         suppress_shroud_cd_reset: cfg.replay.reset == .NonAmbushOnly && is_ambush,
                         can_gain_frenzy: can_gen_fc,
                         can_inflict_decay: non_herald_attack && st_dmg > 0.0,
@@ -2390,7 +2388,9 @@ pub fn simulate_timeline_with_ctx<C>(
 
     let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
-    let fin = session.finish(end_t)
+    // Fail-fast callers consume only paid HP depletion, primary actions and
+    // sustain. Skip the quadratic retrospective uptime report, not live ticks.
+    let fin = if cfg.replay.fail_fast && kill_goal > 0i32 { session.finish_resources(end_t) } else { session.finish(end_t) }
     build_report(mut st, cfg, fin)
 }
 

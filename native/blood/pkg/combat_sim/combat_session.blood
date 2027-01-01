@@ -1099,7 +1099,24 @@ pub fn CombatSession.archive_dead_target(mut s: CombatSession, t: f64) {
     s.poison_instances.clear()
 }
 
+// Long validation reads resource minima, never the historical ailment
+// uptimes. Check exact ledgers without recomputing target DoTs each step.
+pub fn CombatSession.failed_replay_floor(s: CombatSession) -> bool {
+    let life = if s.same_life { s.life.min_pool } else { s.self_life.min_pool }
+    let max_life = if s.same_life { s.life.pool_max } else { s.self_life.pool_max }
+    (!s.blood_magic && (s.mana.oom_events > 0i32 || s.mana.min_pool < 0.50 * s.mana.pool_max))
+        || life < 0.50 * max_life
+}
+
 pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    s.finish_impl(dur_s, true)
+}
+
+pub fn CombatSession.finish_resources(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
+    s.finish_impl(dur_s, false)
+}
+
+priv fn CombatSession.finish_impl(mut s: CombatSession, dur_s: f64, full: bool) -> CombatFinishC {
     if s.blood_magic {
         ledger_advance_to(mut s.mana, dur_s)
     }
@@ -1112,7 +1129,7 @@ pub fn CombatSession.finish(mut s: CombatSession, dur_s: f64) -> CombatFinishC {
     let m_rep = ledger_finish(s.mana)
     let l_rep = ledger_finish(s.life)
     let sl_rep = if s.same_life { l_rep } else { ledger_finish(s.self_life) }
-    let a_rep = finish_ail_report(s.ail, 0.0, dur_s)
+    let a_rep = finish_ail_report(s.ail, 0.0, if full { dur_s } else { 0.0 })
     let tot_ign = s.dead_target_ignite + integrate_ignite_max_overlap(s.ignite_instances, dur_s)
     let tot_poi = s.dead_target_poison + integrate_poison_topk_overlap(s.poison_instances, dur_s, s.poison_max_stacks)
     CombatFinishC {

@@ -84,17 +84,19 @@ priv fn first_sustain_failure(
     mut measured: LayoutScores,
 ) -> Option<str> {
     if stage.is_campaign() { return .None }
-    let shroud = false
-    for sk in state.skills.view_of() {
-        if sk.enabled && sebbuild.poe_types.norm_key(sk.name) == "shroud" { shroud = true }
-    }
     let cases = sustain_cases(spec.build_id)
+    // Each triplet varies only whether a kill may reset Shroud. An absent
+    // transition cannot cause a first divergence. Track effective cooldown
+    // changes, including item-granted Shroud and multi-charge recovery.
+    let reset_mask = 0u8
     for c in cases.view_of() {
-        if !shroud && c.replay.reset != .BreakOnUse { continue }
+        if c.replay.reset == .NonAmbushOnly && (reset_mask & 1u8) == 0u8 { continue }
+        if c.replay.reset == .Never && (reset_mask & 2u8) == 0u8 { continue }
         let replay = c.replay
         replay.fail_fast = true
         let result = evaluate_pack_replay(world, spec, stage, state, replay)
         let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+        reset_mask = tl.shroud_reset_mask
         measured.observe(c, tl.dps)
         if !c.passes(tl) { return .Some(c.failure(tl)) }
     }

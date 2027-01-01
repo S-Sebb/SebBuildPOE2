@@ -7731,6 +7731,7 @@ priv fn run_template_timeline_impl(
     rep.shade_pack_procs = trep.shade_pack_procs
     rep.shade_pack_damage = trep.shade_pack_damage
     rep.targets_killed = trep.packs_killed
+    rep.shroud_reset_mask = trep.shroud_reset_mask
     rep.ward_cost_ok = trep.ward_cost_ok
     rep.engage_uses = trep.engage_uses
     rep.manual_seen = trep.manual_seen

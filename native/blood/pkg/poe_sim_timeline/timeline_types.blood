@@ -1517,6 +1517,7 @@ pub struct TimelineState {
     pub boss_decay: f64,
     pub last_pack_kill_t: f64,
     pub packs_killed: i32,
+    pub shroud_reset_mask: u8 = 0u8,
 
     pub shade_pack_procs: i32 = 0i32,
     pub shade_pack_damage: f64 = 0.0,
@@ -1836,6 +1837,7 @@ pub struct HeraldStepFlags {
     pub ledger_t: f64 = -1.0,
     // R26 Code 2 #1: Shroud killing an enemy must NOT reset Shroud's own cooldown (`Shroud.txt:449-450`).
     pub suppress_shroud_cd_reset: bool = false,
+    pub ambush_kill: bool = false,
 }
 
 @derive(Copy)
@@ -1859,6 +1861,7 @@ pub struct TimelineReport {
     pub dur_s: f64,
     pub steps_run: i32,
     pub packs_killed: i32,
+    pub shroud_reset_mask: u8 = 0u8,
     pub total_dps: f64,
     pub direct_dps: f64,
     pub dot_dps: f64,
