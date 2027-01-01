@@ -14548,6 +14548,21 @@ priv fn optimize_stage_from_seed(
         total_evals += 1u64
         if r.legal { let _ = measure_or_reuse(world, spec, trial, r, mut pool) }
     }
+    // Passive and utility polish can move a different package close to
+    // the EHP floor. Fit the actual measured leader before re-selection
+    // so an improving socket change gets the full recertification path.
+    let (leader, _) = measured_rank(world, spec, stage, pool)
+    if leader < pool.states.len() {
+        let choices = Vec.new<sebbuild.poe_types.BuildState>()
+        total_evals += fit_ehp_sockets(world, spec, stage, pool.states[leader], pool.measured[leader], mut choices)
+        for trial in choices {
+            let key = sebbuild.poe_opt_io.serialize_build_state_json(trial)
+            if pool.keys.contains(key) || pool.probe_keys.contains(key) { continue }
+            let r = eval_state(world, spec, stage, trial)
+            total_evals += 1u64
+            let _ = measure_or_reuse(world, spec, trial, r, mut pool)
+        }
+    }
     if reselect_measured(world, spec, stage, pool, mut out_st, mut out_res) {
         passive_audit_ok = false
         support_audit_ok = false
