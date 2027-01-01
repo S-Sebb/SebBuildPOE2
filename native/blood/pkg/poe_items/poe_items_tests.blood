@@ -76,6 +76,11 @@ test "mod_parser handles local/global, unified extra_*, decimal formatting, and 
     let (gloc, gid, gv) = g_flat[0]
     assert !gloc && gid == sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN && gv == 10.0
 
+    let (_, skill_id, levels) = parse_mod_line_tuples("+2 to Level of all Skills", false, false)[0]
+    assert skill_id == sebbuild.poe_types.STAT_ALL_GEM_LV && levels == 2.0
+    let (_, hunt_id, bonus) = parse_mod_line_tuples("50% increased Attack Damage against Rare or Unique Enemies", true, false)[0]
+    assert hunt_id == sebbuild.poe_types.STAT_INC_ATTACK_DMG_VS_RARE_UNIQUE && bonus == 50.0
+
     // Unified extra_* stat IDs
     let extra_all = parse_mod_line_tuples("Gain 5% of Damage as Extra Damage of all Elements", true, false)
     assert extra_all.len() == 3u64

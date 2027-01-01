@@ -3981,6 +3981,13 @@ pub struct TimelineRunFlags {
     pub has_slicing_winds: bool = false,
     pub has_botb: bool = false,
     pub has_blade_conduit: bool = false,
+    pub conduit_dur_s: f64 = 4.0,
+    pub conduit_cd_s: f64 = 6.0,
+    pub conduit_hit: f64 = 0.0,
+    pub conduit_swings: f64 = 1.0,
+    pub conduit_time_s: f64 = 0.0,
+    pub conduit_mana: f64 = 0.0,
+    pub conduit_life: f64 = 0.0,
     pub has_infernal_cry: bool = false,
     pub has_curse: bool = false,
     pub rage_on_hit: f64 = 0.0,
@@ -4838,7 +4845,6 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "slicing winds" {
             // Priority-1 `data/poe2db_1.0/Slicing_Winds.txt` (Lv 7..40, Q: +1% dur/Q, +0.5% keep charge/Q).
             rf.has_slicing_winds = true
-            rf.has_sand_stance = true
             rf.sw_gem_lv = eff_lv
             rf.sw_quality = eff_q
             rf.sw_mana = slicing_winds_mana_cost(eff_lv) * sup_cost_mult
@@ -4853,8 +4859,11 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.botb_gem_lv = eff_lv
             rf.has_buried_blade_source = true
         } else if sn == "blade conduit" {
+            // Blade_Conduit.txt:46-63,268-272. This Nova grants Shocked Ground.
             rf.has_blade_conduit = true
-            rf.has_sand_stance = true
+            rf.conduit_dur_s = 4.0 * std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            let q_cdr = if rf.gemling_alt_quality { 0.0 } else { eff_q / 100.0 }
+            rf.conduit_cd_s = (6.0 + sup_added_cooldown_s) / std.f64.max(0.1, (1.0 + global_cdr_inc + sup_inc_cdr + q_cdr) * sup_more_cdr)
         } else if sn == "shock and awe" && rf.has_sword_equipped {
             // Priority-1 `data/poe2db_1.0/Shock_and_Awe.txt:48-54,61-63,259-263`:
             // Requires One/Two Hand Swords, 50 Glory (5 + 0..0.1 from Q per Shock), 10s (+0..3s Q) duration.
@@ -5146,7 +5155,9 @@ priv fn eval_step_with_ctx(
     }
     dyn_st.self_low_life = false
     dyn_st.is_ambush = is_ambush
-    dyn_st.enemy_shocked_mult = if st.active_shock_val > 0.0 { 1.0 + st.active_shock_val } else { 1.0 }
+    // Keywords.txt:574-577,1584-1587. The ground and ordinary Shock do not stack.
+    let ground_shock = if t < st.util.shocked_ground_until { 0.20 } else { 0.0 }
+    dyn_st.enemy_shocked_mult = 1.0 + std.f64.max(ground_shock, st.active_shock_val)
     // R25 MAA 3 #2: Dread Longsword Intimidate-on-kill & Warcry Intimidate (`10%` increased damage taken).
     dyn_st.enemy_intimidated = t < st.util.intimidate_until - 1e-9
     // R25 Chayula 3 #1: Blinded-enemy hit damage passives (`11836/11871/53471/32721`) when Shroud blinds the target.
@@ -5347,7 +5358,7 @@ priv fn eval_step_with_ctx(
     } else {
         0.0
     }
-    out.enemy_dot_taken_mult = std.f64.max(0.0, 1.0 + ctx.tpl.enemy_dmg_taken_inc_pct / 100.0 + shock_inc_dot)
+    out.enemy_dot_taken_mult = std.f64.max(0.0, 1.0 + ctx.tpl.enemy_dmg_taken_inc_pct / 100.0 + std.f64.max(ground_shock, shock_inc_dot))
     out
 }
 
@@ -5368,7 +5379,17 @@ priv fn build_utility_state(
         || rf.vs_burst_count > 0i32
         || (rf.has_jagged_edge && rf.has_impale_source)
         || rf.wc_blood_ground_dps > 0.0 || rf.wc_sandstorm_hit_dmg > 0.0
-    u.enabled = has_any
+    if rf.has_blade_conduit && rf.conduit_time_s > 0.0 {
+        u.has_sg = true
+        u.sg_hit_dmg = rf.conduit_hit
+        u.sg_hits_per_swing = rf.conduit_swings
+        u.sg_mana = rf.conduit_mana
+        u.sg_life_cost = rf.conduit_life
+        u.sg_atk_time_s = rf.conduit_time_s
+        u.sg_dur_s = rf.conduit_dur_s
+        u.sg_cd_s = rf.conduit_cd_s
+    }
+    u.enabled = has_any || u.has_sg
     u.has_charge_regulation = rf.has_charge_reg
     u.mark_atziri_loss_pct = rf.mark_atziri_loss_pct
     u.wc_atziri_loss_pct = rf.wc_atziri_loss_pct
@@ -6349,7 +6370,7 @@ priv fn run_template_timeline_impl(
     let is_herald_primary: bool = sebbuild.poe_types.norm_key(eq_skill.role) == "herald" || sk_low.starts_with("herald of ")
     let has_shadow_assault: bool = sk_low == "shadow assault"
     let has_worldcutter: bool = sk_low == "worldcutter"
-    let has_sand_enhanced: bool = has_worldcutter && (rflags.has_blade_conduit || rflags.has_slicing_winds)
+    let has_sand_enhanced: bool = has_worldcutter && rflags.has_sand_stance
     let is_channelled: bool = tpl.burgeon_per_s > 0.0 || tpl.is_channelled || sk_low == "cyclone" || sk_low == "worldcutter"
     let skill_dur_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_SKILL_DUR_INC) + sup_meta.inc_duration
     let skill_dur_mult: f64 = std.f64.max(0.5, 1.0 + skill_dur_inc / 100.0)
@@ -6830,6 +6851,9 @@ priv fn run_template_timeline_impl(
         max_life: std.f64.max(1.0, ws_stats.max_life),
         max_mana: std.f64.max(1.0, ws_stats.max_mana),
         max_es: std.f64.max(0.0, ws_stats.max_es),
+        es_recovery_cap: if ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED) > 0.0 {
+            std.f64.max(0.0, ws_stats.armour)
+        } else { -1.0 },
         max_ward: 0.0,
         max_rage: max_rage,
         max_fc: std.num.max(0i32, rflags.max_frenzy_charges),
@@ -7702,6 +7726,22 @@ priv fn populate_utility_own_hits(
                 rf.sw_shockwave_pre_mit_phys = sw_info.pre_mit_phys
                 rf.sw_wave_pre_mit_phys_post_crit = sw_info.pre_mit_phys_post_crit
                 rf.sw_wave_hit_chance = sw_info.hit_chance
+            },
+            .None => {},
+        }
+    }
+    if rf.has_blade_conduit && sebbuild.poe_types.norm_key(primary_spec.name) != "blade conduit" {
+        match find_enabled_skill_on_ws(state, ws, "blade conduit") {
+            .Some(eq) => {
+                let nova = build_independent_skill_hit_info(
+                    world, state, ws, enemy, is_boss, eq, ws_stats, tree_flags, prim_hit, prism_bonuses,
+                    0.0, 0.65, 0.0, false, true, 0.0,
+                )
+                rf.conduit_hit = nova.total_post_mit
+                rf.conduit_swings = if ws_stats.is_dual_wield { 2.0 } else { 1.0 }
+                rf.conduit_time_s = nova.attack_time_s
+                rf.conduit_mana = nova.mana_cost
+                rf.conduit_life = nova.life_cost
             },
             .None => {},
         }

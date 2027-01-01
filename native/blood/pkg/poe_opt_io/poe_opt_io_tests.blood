@@ -1417,7 +1417,7 @@ test "w14-08 jewel mod_targets and skill triggered_by round-trip" {
         enabled: true,
         weapon_sets_mask: 3u8,
         role: "curse",
-        triggered_by: "Blasphemy",
+        triggered_by: "Blasphemy", distance_m: 1.0,
     })
     let js = serialize_build_state_json(st)
     assert js.contains("\"mod_targets\":[\"small\",\"notable\"]")
@@ -1433,6 +1433,7 @@ test "w14-08 jewel mod_targets and skill triggered_by round-trip" {
     assert rt.skills.len() == st.skills.len()
     let rsk = rt.skills[rt.skills.len() - 1u64]
     assert rsk.triggered_by == "Blasphemy"
+    assert rsk.distance_m == 1.0 && rt.skills[0u64].distance_m == -1.0
     // Earlier skill without triggered_by stays empty
     assert rt.skills[0u64].triggered_by == ""
 }

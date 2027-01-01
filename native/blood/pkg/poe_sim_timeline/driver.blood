@@ -91,7 +91,11 @@ priv fn step_soul_tether_es(
     let pre_es: f64 = st.es_pool_rem
     let post_drain: f64 = std.f64.max(0.0, pre_es - drain_dt)
     let regen_dt: f64 = if cfg.es_regen_s > 0.0 { cfg.es_regen_s * dt } else { 0.0 }
-    let next_es: f64 = std.f64.clamp(pre_es + regen_dt + excess_es - drain_dt, 0.0, cfg.max_es)
+    // Scarred Faith (49547) limits recovery, preserving an existing pool above Armour.
+    let cap = if cfg.es_recovery_cap >= 0.0 {
+        std.f64.min(cfg.max_es, std.f64.max(post_drain, cfg.es_recovery_cap))
+    } else { cfg.max_es }
+    let next_es: f64 = std.f64.clamp(pre_es + regen_dt + excess_es - drain_dt, 0.0, cap)
     if excess_es > 0.0 {
         let applied_es: f64 = std.f64.max(0.0, next_es - std.f64.min(cfg.max_es, post_drain + regen_dt))
         st.soul_tether_es_leech_total = st.soul_tether_es_leech_total + applied_es
@@ -2066,7 +2070,7 @@ pub fn simulate_timeline_with_ctx<C>(
             st.frenzy_uptime_s = st.frenzy_uptime_s + std.f64.max(0.0, active_end - t)
         }
         st.breach_area = st.breach_area + st.step_eff_purple * dt
-        if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 {
+        if cfg.soul_tether_active || cfg.es_drain_per_sec > 0.0 || st.corrupted_blood > 0.0 {
             let st_lcfg = cfg.session_cfg.life_cfg
             let st_l_max: f64 = std.f64.max(1.0, st_lcfg.pool_max)
             let st_dur: f64 = 1.0 / std.f64.max(0.01, st_lcfg.leech_rate_mult)
@@ -2092,7 +2096,13 @@ pub fn simulate_timeline_with_ctx<C>(
             let st_life_def_pre: f64 = std.f64.max(0.0, st_l_max - std.f64.max(0.0, q_pre.life_cur - life_spent - extra_sl + loh_f))
             let st_excess_inst_es: f64 = std.f64.max(0.0, st_inst_raw - st_life_def_pre)
             let st_timed_life_def: f64 = std.f64.max(0.0, st_life_def_pre - st_inst_raw)
-            step_soul_tether_es(mut st, cfg, t, dt, st_excess_inst_es, st_timed_life_def, q_post.life_cur >= st_l_max - 1e-9)
+            let full = q_post.life_cur >= st_l_max - 1e-9
+            if full && st.corrupted_blood > 0.0 {
+                let leech_dt = std.f64.min(dt, std.f64.max(0.0, st.soul_tether_leech_until - t))
+                let extra = st_excess_inst_es + std.f64.max(0.0, st.soul_tether_leech_rate * leech_dt - st_timed_life_def)
+                st.corrupted_blood = std.f64.max(0.0, st.corrupted_blood - extra)
+            }
+            step_soul_tether_es(mut st, cfg, t, dt, st_excess_inst_es, st_timed_life_def, full)
         } else if cfg.chaos_inoculation && st.es_self_dmg_total > 0.0 && cfg.es_regen_s > 0.0 {
             st.es_pool_rem = std.f64.min(cfg.max_es, st.es_pool_rem + cfg.es_regen_s * dt)
         }

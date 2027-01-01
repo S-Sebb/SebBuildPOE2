@@ -5635,6 +5635,12 @@ test "w26b r22 #4 soul tether drains 5% max es per s and routes excess life leec
     let rep_ok = simulate_timeline(cfg_ok, hit_w26b_with_leech)
     assert rep_ok.es_pool_end > 999.0
     assert rep_ok.soul_tether_es_leech_total > 1000.0
+    cfg_ok.es_recovery_cap = 600.0
+    let capped = simulate_timeline(cfg_ok, hit_w26b_with_leech)
+    assert std.f64.abs(capped.es_pool_end - 600.0) < 1e-6
+    cfg_ok.dur_s = 1.0
+    let above = simulate_timeline(cfg_ok, hit_w26b_with_leech)
+    assert std.f64.abs(above.es_pool_end - 950.0) < 1e-6
     assert rep_ok.es_drain_ok
     assert rep_ok.self_drain_ok
 }

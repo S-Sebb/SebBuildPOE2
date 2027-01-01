@@ -1236,6 +1236,7 @@ pub struct TimelineConfig {
     pub max_life: f64,
     pub max_mana: f64,
     pub max_es: f64,
+    pub es_recovery_cap: f64 = -1.0,
     pub max_ward: f64,
     pub max_rage: f64,
     pub max_fc: i32,

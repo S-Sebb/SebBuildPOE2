@@ -6054,6 +6054,18 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     assert u_saa.has_saa
     assert u_saa.saa_bolt_dmg > 0.0
 
+    st_saa.skills[0u64].name = "Blade Conduit"
+    st_saa.skills[0u64].quality = 20i32
+    let bc = scan_timeline_run_flags_for_ws(world, st_saa, stage, 1u8, ws0, empty_pb)
+    let bc_hits = populate_utility_own_hits(
+        world, st_saa, 1u8, en_zero, true, r3_spec, SupportFoldMeta.empty(), ws0, empty_tf,
+        sebbuild.poe_uniques.HitModAccum.new(), empty_pb, bc,
+    )
+    let nova = build_utility_state(bc_hits, true, 100.0, 0.5, 1.0)
+    assert nova.enabled && nova.has_sg && !bc.has_sand_stance
+    assert nova.sg_hit_dmg > 0.0 && nova.sg_mana > 0.0
+    assert std.f64.abs(nova.sg_cd_s - 5.0) < 1e-9 && nova.sg_dur_s == 4.0
+
     // 8. Support-swap fast eval keeps support_ids synced; count_ws_support_colors detects stale support_ids.
     let brut_id = sebbuild.poe_gems.get_support_by_name(world.gems, "Brutality I") ?? 65535u16
     assert brut_id < 65535u16
