@@ -207,6 +207,9 @@ pub struct SupportMechParams {
     pub refresh_ignite_on_crit_pct: f64 = 0.0,
     pub life_recovery_pct_per_sec_cd: f64 = 0.0,
     pub armour_break_pct_of_chaos_dmg: f64 = 0.0,
+    pub freeze_phys_dmg_as_armour_break_pct: f64 = 0.0,
+    pub poison_dmg_as_armour_break_pct: f64 = 0.0,
+    pub can_only_damage_low_life: bool = false,
     pub raw_param_count: u16 = 0u16,
     pub ggpk_flag_count: u16 = 0u16,
 }
@@ -709,6 +712,16 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             // Uul-Netol's Embrace (supports_1.0.1.json:42440-42500):
             // "Break Armour equal to 5% of Chaos Damage dealt by Supported Skills".
             mech.armour_break_pct_of_chaos_dmg = mech.armour_break_pct_of_chaos_dmg + val
+        } else if key == "freeze_applies_%_physical_damage_taken_as_armour_break" {
+            // Brittle Armour (supports_1.0.1.json:6036-6055):
+            // "Hits against targets Frozen by Supported Skills Break Armour equal to 100% of Physical damage dealt".
+            mech.freeze_phys_dmg_as_armour_break_pct = mech.freeze_phys_dmg_as_armour_break_pct + val
+            flags = flags | SMFLAG_HAS_SIM_MP
+        } else if key == "armour_break_for_%_of_poison_damage_over_poison_duration" {
+            // Corrosion (Corrosion.txt:75,126-129, supports_1.0.1.json:10273-10289):
+            // PoE2 1.0.0: "Poison applied by supported Skills also Breaks Armour equal to 30% of Poison damage" (previously 80%).
+            mech.poison_dmg_as_armour_break_pct = mech.poison_dmg_as_armour_break_pct + val
+            flags = flags | SMFLAG_HAS_SIM_MP
         } else if key == "number_of_additional_projectiles" {
             mech.extra_projectiles = mech.extra_projectiles + sebbuild.poe_types.lua_round(val).to_i32()
             has_sim_typed = true
@@ -1102,6 +1115,11 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_REFLECT_SHOCK_SELF | SMFLAG_HAS_SIM_MP
         } else if g == "cannot_break_armour" {
             flags = flags | SMFLAG_CANNOT_BREAK_ARMOUR | SMFLAG_HAS_SIM_MP
+        } else if g == "can_only_damage_low_life_enemies" {
+            // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
+            // "Supported Skills can only Damage Low Life Enemies".
+            mech.can_only_damage_low_life = true
+            flags = flags | SMFLAG_HAS_SIM_MP
         } else if g == "cannot_pin" {
             flags = flags | SMFLAG_CANNOT_PIN
         } else if g == "cannot_inflict_blind" {

@@ -1739,3 +1739,85 @@ test "W30A-02 R26 Second Wind III life recovery and Uul-Netol's Embrace chaos ar
     assert life_cd_count == 1u64
     assert chaos_ab_count == 1u64
 } }
+
+test "W31A-02 R27 Brittle Armour, Corrosion, and Einhar's Beastrite support parsing" { provide { std.sys.Host } {
+    let dir = find_poe2db_dir()
+    let db = load_gem_db(dir)?
+
+    // Brittle Armour (supports_1.0.1.json:6036-6055):
+    // freeze_applies_%_physical_damage_taken_as_armour_break = 100.0
+    // + ggpk_stats fully_broken_armour_and_sundered_armour_you_inflict_also_applies_to_cold_damage.
+    let ba_id = get_support_by_name(db, "Brittle Armour") ?? 65535u16
+    assert ba_id != 65535u16
+    let ba = db.supports[ba_id.to_u64()]
+    let ba_mp = db.support_mech[ba_id.to_u64()]
+    assert ba.obtainable_in_101
+    assert ba.sim_modeled
+    assert approx_eq(ba_mp.freeze_phys_dmg_as_armour_break_pct, 100.0, 0.0001)
+    assert approx_eq(ba_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(ba_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+    assert !ba_mp.can_only_damage_low_life
+    assert ba_mp.has_flag(SMFLAG_ARMOUR_BREAK_COLD)
+
+    // Corrosion (Corrosion.txt:75,126-129, supports_1.0.1.json:10273-10289):
+    // PoE2 1.0.0: armour_break_for_%_of_poison_damage_over_poison_duration = 30.0 (previously 80%).
+    let co_id = get_support_by_name(db, "Corrosion") ?? 65535u16
+    assert co_id != 65535u16
+    let co = db.supports[co_id.to_u64()]
+    let co_mp = db.support_mech[co_id.to_u64()]
+    assert co.obtainable_in_101
+    assert co.sim_modeled
+    assert approx_eq(co_mp.poison_dmg_as_armour_break_pct, 30.0, 0.0001)
+    assert approx_eq(co_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(co_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+    assert !co_mp.can_only_damage_low_life
+
+    // Einhar's Beastrite (supports_1.0.1.json:14089-14112):
+    // ggpk_stats can_only_damage_low_life_enemies -> can_only_damage_low_life = true.
+    let eb_id = get_support_by_name(db, "Einhar's Beastrite") ?? 65535u16
+    assert eb_id != 65535u16
+    let eb = db.supports[eb_id.to_u64()]
+    let eb_mp = db.support_mech[eb_id.to_u64()]
+    assert eb.obtainable_in_101
+    assert eb.sim_modeled
+    assert eb_mp.can_only_damage_low_life
+    assert approx_eq(eb_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(eb_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(eb_mp.armour_break_pct_of_chaos_dmg, 0.0, 0.0001)
+
+    // Uul-Netol's Embrace stays percentage 5.0 (matching 100.0 and 30.0).
+    let un_id = get_support_by_name(db, "Uul-Netol's Embrace") ?? 65535u16
+    assert un_id != 65535u16
+    let un_mp = db.support_mech[un_id.to_u64()]
+    assert approx_eq(un_mp.armour_break_pct_of_chaos_dmg, 5.0, 0.0001)
+    assert approx_eq(un_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(un_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert !un_mp.can_only_damage_low_life
+
+    // Unrelated support keeps neutral defaults.
+    let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
+    assert ah_id != 65535u16
+    let ah_mp = db.support_mech[ah_id.to_u64()]
+    assert approx_eq(ah_mp.freeze_phys_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert approx_eq(ah_mp.poison_dmg_as_armour_break_pct, 0.0, 0.0001)
+    assert !ah_mp.can_only_damage_low_life
+
+    // Confirm across all 662 supports that only the exact target supports populate these fields.
+    let freeze_ab_count = 0u64
+    let poison_ab_count = 0u64
+    let low_life_only_count = 0u64
+    for mp in db.support_mech {
+        if mp.freeze_phys_dmg_as_armour_break_pct > 0.0 {
+            freeze_ab_count = freeze_ab_count + 1u64
+        }
+        if mp.poison_dmg_as_armour_break_pct > 0.0 {
+            poison_ab_count = poison_ab_count + 1u64
+        }
+        if mp.can_only_damage_low_life {
+            low_life_only_count = low_life_only_count + 1u64
+        }
+    }
+    assert freeze_ab_count == 1u64
+    assert poison_ab_count == 1u64
+    assert low_life_only_count == 1u64
+} }
