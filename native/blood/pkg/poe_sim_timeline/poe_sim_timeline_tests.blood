@@ -3631,6 +3631,14 @@ test "Culling Strike ends a boss at 5% Life and the tough rare at 10%" {
     assert std.f64.abs(culled_end(TimelineState.new(cfg), cfg) - 1.0 / 0.88) < 1e-9
 }
 
+test "Clash on ordinary enemies counts every hit they take, not only the first" {
+    // Killed by one hit: always from full Life.
+    assert std.f64.abs(clash_per_enemy(0.99, 1.0, 1.4, 0.8) - 1.4) < 1e-9
+    assert clash_per_enemy(1.0, 1.0, 1.4, 0.8) == 1.0
+    // 30% of its Life per hit: 42%, then 24% three times.
+    assert std.f64.abs(clash_per_enemy(0.99, 0.3, 1.4, 0.8) - (1.4 + 3.0 * 0.8) / 4.0) < 1e-9
+}
+
 test "a boss that outlives the measured time still falls to its last Life" {
     let st = TimelineState.new(make_base_cfg(.Boss, 20.0))
     assert boss_life_share(st, 0.0, 1000.0, 20.0) == 1.0

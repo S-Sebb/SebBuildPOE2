@@ -5966,7 +5966,7 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             assert !sim.legal
             // Historical Chase relied on a WS3 swap even for ordinary packs.
             if i == 9u64 {
-                assert sim.legality_errors.len() == 3u64
+                assert sim.legality_errors.len() == 4u64
                 assert sim.legality_errors[0u64].contains("Clear primary skill Eviscerate has no Frenzy Charge generator")
                 assert sim.legality_errors[1u64] == "Expedition timeline has 68 OOM events"
                 assert sim.exp_timeline.oom_events == 68i32

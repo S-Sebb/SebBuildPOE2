@@ -99,7 +99,7 @@ jobs:
               ["maa_sword", 7, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain"]],
               ["maa_sword", 8, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain", "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
               ["maa_sword", 9, ["Boss timeline has 18 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
-              ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 68 OOM events", "Primary boss skill Worldcutter is not allowed in stage 10"]]
+              ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 68 OOM events", "EHP below stage floor", "Primary boss skill Worldcutter is not allowed in stage 10"]]
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |

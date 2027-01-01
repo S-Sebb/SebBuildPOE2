@@ -181,7 +181,9 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             if stg.stage_num == 10i32 {
                 // The published Chase snapshot has WS3 Engage but no WS1 Dash.
                 // It cannot open an ordinary pack under BUILD_PRINCIPLES §2.2.
-                assert !sim.legal && sim.legality_errors.len() == 2u64
+                assert !sim.legal && sim.legality_errors.len() == 3u64
+                // Silas' Hunger keeps Corrupted Blood on the player.
+                assert sim.legality_errors[2u64] == "EHP below stage floor"
                 assert sim.legality_errors[0u64].contains("no Frenzy Charge generator on WS1")
                 // Ending each Expedition chain at the pack boundary forces more paid casts.
                 assert sim.legality_errors[1u64] == "Expedition timeline has 68 OOM events"

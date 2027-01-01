@@ -23,6 +23,8 @@ struct FinalistPool {
     // Only failed probes stay outside the observed reference.
     probe_keys: Vec<str> = [],
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
+    // Loadouts whose links were already searched for a playable one.
+    rescued: Vec<str> = [],
 }
 
 priv fn measure_finalist(

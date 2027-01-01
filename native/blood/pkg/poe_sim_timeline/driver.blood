@@ -1490,7 +1490,10 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         cycle_dmg += extracted * frac
         st_dmg += extracted * frac
-        st.neutral_use_dmg = if (charge_strikes > 1i32 || (cfg.is_infernal_step && per_use_nh > 1i32)) && frac > 0.0 {
+        st.neutral_use_dmg = if !is_boss && cfg.replay.size() == 0i32 {
+            // One hit on one enemy, before any credit for the pack around it.
+            h_tot * per_use_nh.to_f64() * dw_mult / std.f64.max(0.01, hit.clash)
+        } else if (charge_strikes > 1i32 || (cfg.is_infernal_step && per_use_nh > 1i32)) && frac > 0.0 {
             st_dmg / frac / std.f64.max(0.01, hit.clash)
         } else { 0.0 }
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {

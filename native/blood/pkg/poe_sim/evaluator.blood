@@ -5914,6 +5914,7 @@ pub struct StepCtx {
     pub gains: sebbuild.poe_sim_timeline.StateGains = sebbuild.poe_sim_timeline.StateGains {},
     pub clash_higher: f64 = 0.0,
     pub clash_lower: f64 = 0.0,
+    pub single_enemy_life: f64 = 0.0,
     pub max_life: f64 = 0.0,
     pub chained_more: f64 = 1.0,
     pub banner_exposure_pct: f64 = 0.0,
@@ -5926,10 +5927,38 @@ priv fn target_life_share(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineSt
     if st.cur_target_max_life > 0.0 { st.mob_hp / st.cur_target_max_life } else { 1.0 }
 }
 
+// Can Corrupted Blood stay on the player? Wildwood Persistence (62804), a jewel's corruption
+// and item lines make them immune.
+priv fn bears_corrupted_blood(state: sebbuild.poe_types.BuildState) -> bool {
+    if state.shared_nodes.contains(62804i32) { return false }
+    for j in state.jewels.view_of() {
+        if sebbuild.poe_types.norm_key(j.corrupt_implicit_key) == "corrupted_blood_immunity" && j.corrupt_implicit_val > 0.0 { return false }
+    }
+    for it in state.items.view_of() {
+        for lines in [it.unique_lines.clone(), it.corrupted_implicit_lines.clone(), it.implicit_lines_override.clone()] {
+            for l in lines.view_of() { if sebbuild.poe_types.norm_key(l).contains("corrupted blood cannot be inflicted on you") { return false } }
+        }
+    }
+    true
+}
+
+// Keywords.txt:2409-2420: damage that costs Life costs as much again while there is
+// Corrupted Blood, up to half of maximum Life. Silas' Hunger adds 10% per hit, so a
+// fight holds it at that cap, and every pool of Life up to the maximum lasts half as long.
+priv fn life_under_corrupted_blood(state: sebbuild.poe_types.BuildState) -> f64 {
+    for eq in state.skills.view_of() {
+        if eq.enabled && eq.supports.contains("Silas' Hunger") { return if bears_corrupted_blood(state) { 0.5 } else { 1.0 } }
+    }
+    1.0
+}
+
 // Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
 priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
     if ctx.clash_higher == 0.0 && ctx.clash_lower == 0.0 { return 1.0 }
     let own = if ctx.ci || ctx.max_life <= 0.0 { 1.0 } else { st.life_before_use / ctx.max_life }
+    if ctx.single_enemy_life > 0.0 && st.neutral_use_dmg > 0.0 {
+        return sebbuild.poe_sim_timeline.clash_per_enemy(own, st.neutral_use_dmg / ctx.single_enemy_life, 1.0 + ctx.clash_higher, 1.0 + ctx.clash_lower)
+    }
     let enemy = target_life_share(ctx, st, t)
     let life = if ctx.is_boss { ctx.boss_max_hp } else { st.cur_target_max_life }
     if st.neutral_use_dmg > 0.0 && life > 0.0 {
@@ -7848,6 +7877,9 @@ priv fn run_template_timeline_impl(
         ambush_poisons: !no_poison && ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_ON_AMBUSH) > 0.0,
         life_lost_per_use: use_loss * ws_stats.max_life,
         es_lost_per_use: use_loss * ws_stats.max_es,
+        // The short windows stand one weak target in for a pack. Its Life says nothing about
+        // the enemies in it.
+        single_enemy_life: if is_boss || rflags.replay.size() > 0i32 { 0.0 } else { mob_hp },
         boss_max_hp: std.f64.max(1000.0, boss_hp),
         silas_cb_per_hit: if sup_meta.silas_hunger { 0.10 * ws_stats.max_life } else { 0.0 },
         charge_reg_speed_inc: rflags.charge_reg_speed_inc,
@@ -13316,8 +13348,11 @@ priv fn evaluate_hydrated_windows(
         hurt_ws2.block_pct = std.f64.min(ws2_stats.block_pct, ws2_stats.block_uncapped - ws2_stats.mana_block + mana_left_block)
         hurt_ws2.combat_block = hurt_ws2.block_pct - (ws2_stats.block_pct - ws2_stats.combat_block)
     }
-    if ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws1.max_life = ws1_stats.max_life * least_life }
-    if ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws2.max_life = ws2_stats.max_life * least_life }
+    let blood = life_under_corrupted_blood(state)
+    hurt_ws1.max_life = hurt_ws1.max_life * blood
+    hurt_ws2.max_life = hurt_ws2.max_life * blood
+    if ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws1.max_life = hurt_ws1.max_life * least_life }
+    if ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S) > 0.0 { hurt_ws2.max_life = hurt_ws2.max_life * least_life }
     let ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false)
     let ehp_ws2: f64 = sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false)
     let cbt_ehp_ws1: f64 = sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt)
