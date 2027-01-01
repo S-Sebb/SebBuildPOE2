@@ -677,7 +677,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let can_shock: bool = has_u32(fl, HIT_FLAG_CAN_SHOCK)
         let can_ignite: bool = has_u32(fl, HIT_FLAG_CAN_IGNITE)
         let can_poison: bool = has_u32(fl, HIT_FLAG_CAN_POISON)
-        let can_gen_fc: bool = !has_u32(fl, HIT_FLAG_CANNOT_GEN_FC)
+        let can_gen_fc: bool = !has_u32(fl, HIT_FLAG_CANNOT_GEN_FC) && cfg.primary_supports.frenzy_more_speed <= 0.0
         let no_damage: bool = has_u32(fl, HIT_FLAG_NO_DAMAGE)
 
         // Eviscerate requires 1 Frenzy Charge to use (`Eviscerate.txt:51`).
@@ -724,6 +724,16 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             advance_idle_step(mut st, cfg, mut session, hit, wait_dt, false)
             continue
+        }
+
+        // hit_fn evaluated the pre-spend state. Commit only after every idle
+        // gate. As in #133, the full Rage threshold gates the expected spend.
+        let uses = cfg.primary_supports
+        if uses.can_spend_rage(st.rage) {
+            st.rage = st.rage - uses.rage_cost * (1.0 - uses.rage_free_chance)
+        }
+        if uses.frenzy_more_speed > 0.0 && !cfg.eviscerate_charge_strikes && st.frenzy > 0i32 {
+            st.frenzy = st.frenzy - 1i32 + retained_charges(1i32, uses.keep_chance, mut st.eviscerate_fc_keep_acc)
         }
 
         // Consume Zerphi's Infamy Glory & arm Hit and Run movement requirement on primary use.
@@ -880,16 +890,15 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 3i32 + std.f64.floor(q_pos / 20.0).to_i32()
             }
-            let init_strikes: i32 = consumed_fc * strikes_per_fc
+            // Heightened Charges doubles the consumption benefit, not on-kill strikes.
+            let init_strikes = round_pos_half_even((consumed_fc * strikes_per_fc).to_f64() * (1.0 + uses.double_chance))
             let keep_chance: f64 = if cfg.gemling_alt_quality {
                 std.f64.clamp((q_pos / 20.0) * 0.10, 0.0, 0.95)
             } else {
                 0.0
             }
-            st.eviscerate_fc_keep_acc = st.eviscerate_fc_keep_acc + consumed_fc.to_f64() * keep_chance
-            let kept_fc: i32 = std.f64.floor(st.eviscerate_fc_keep_acc + 1e-9).to_i32()
-            st.eviscerate_fc_keep_acc = std.f64.max(0.0, st.eviscerate_fc_keep_acc - kept_fc.to_f64())
-            st.frenzy = std.num.min(cfg.max_fc, std.num.min(consumed_fc, kept_fc))
+            let kept_fc = retained_charges(consumed_fc, keep_chance + uses.keep_chance, mut st.eviscerate_fc_keep_acc)
+            st.frenzy = std.num.min(cfg.max_fc, kept_fc)
             can_gen_fc = false
 
             let base_strike_dmg: f64 = h_tot * dw_mult * per_use_nh.to_f64()

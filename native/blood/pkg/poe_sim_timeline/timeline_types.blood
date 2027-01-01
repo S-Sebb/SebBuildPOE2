@@ -538,6 +538,8 @@ pub struct UtilitySkillState {
     // Slicing Winds & Wind Blades
     pub has_sw: bool,
     pub sw_mana: f64,
+    pub sw_supports: UseSupports = UseSupports {},
+    pub echo_supports: UseSupports = UseSupports {},
     pub sw_keep_q: f64,
     pub sw_dur_mult: f64,
     pub sw_cd_s: f64,
@@ -625,6 +627,7 @@ pub struct UtilitySkillState {
     pub skewer_weakness_pct: f64,
     pub skewer_meg_req: f64,
     pub skewer_meg_glory: f64,
+    pub skewer_rf_more: f64 = 1.0,
     pub skewer_rf_cost: f64,
     pub skewer_rf_free_ch: f64,
     pub weakness_rem: f64,
@@ -1217,7 +1220,24 @@ pub fn HitEvalOutput.simple_phys(atk_time_s: f64, dmg: f64, mana_cost: f64) -> H
 // ---------------------------------------------------------------------------
 // Top-level TimelineConfig, TimelineState, and Reports
 // ---------------------------------------------------------------------------
+// Per-link effects are scoped to the skill that spends the resource.
+@derive(Copy)
+pub struct UseSupports {
+    pub rage_cost: f64 = 0.0,
+    pub rage_free_chance: f64 = 0.0,
+    pub rage_more: f64 = 1.0,
+    pub keep_chance: f64 = 0.0,
+    pub double_chance: f64 = 0.0,
+    pub frenzy_more_speed: f64 = 0.0,
+    pub rage_per_power: f64 = 0.0,
+}
+
+pub fn UseSupports.can_spend_rage(s: UseSupports, rage: f64) -> bool {
+    s.rage_cost > 0.0 && rage >= s.rage_cost
+}
+
 pub struct TimelineConfig {
+    pub primary_supports: UseSupports = UseSupports {},
     pub charge_duration_inc_pct: f64 = 0.0,
     pub charge_reg_interval_s: f64 = 10.0,
     pub armour_break_dur_inc_pct: f64 = 0.0,

@@ -1223,6 +1223,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         | "Momentum" | "Rakiata's Flow" | "Dialla's Desire" | "Efficiency I" | "Efficiency II"
         | "Clarity I" | "Clarity II" | "Vitality I" | "Vitality II" | "Precision I" | "Precision II"
         | "Herbalism I" | "Herbalism II" | "Cannibalism I" | "Cannibalism II"
+        | "Rageforged I" | "Rageforged II" | "Raging Cry" | "Perpetual Charge" | "Heightened Charges" | "Ferocity"
         | "Impale" | "Impaling Blade I" | "Impaling Blade II" | "Impaling Blade III"
         | "Abundant Remnants I" | "Abundant Remnants II" | "Charge Profusion I" | "Charge Profusion II" => true,
         _ => false,

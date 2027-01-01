@@ -1943,7 +1943,25 @@ priv fn find_primary_skill(state: sebbuild.poe_types.BuildState, want_role: str,
     .None
 }
 
+// supports_1.0.1.json:17040-17070,20838-20892,29357-29417,32375-32513;
+// Raging_Cry.txt:80-83. Scope each effect to the linked skill's own uses.
+priv fn fold_use_support(mut uses: sebbuild.poe_sim_timeline.UseSupports, name: str) {
+    match name {
+        "rageforged i" | "rageforged ii" => {
+            uses.rage_cost = 10.0
+            uses.rage_free_chance = if name == "rageforged ii" { 0.30 } else { 0.0 }
+            uses.rage_more = 1.35
+        },
+        "raging cry" => { uses.rage_per_power = 4.0 / 5.0 },
+        "perpetual charge" => { uses.keep_chance = 0.25 },
+        "heightened charges" => { uses.double_chance = 0.25 },
+        "ferocity" => { uses.frenzy_more_speed = 0.40 },
+        _ => {},
+    }
+}
+
 pub struct SupportFoldMeta {
+    pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub gem_lv_bonus: i32 = 0i32,
     pub extra_more_dmg_mult: f64 = 1.0,
     pub extra_more_ele_dmg_mult: f64 = 1.0,
@@ -2214,6 +2232,7 @@ priv fn resolve_skill_and_supports_with_proj(
 
     for sn in eq.supports.view_of() {
         let sn_low = sebbuild.poe_types.norm_key(sn)
+        fold_use_support(mut meta.use_supports, sn_low)
         if sn_low == "dialla's desire" {
             meta.has_diallas = true
         }
@@ -3986,6 +4005,10 @@ priv fn build_infernal_cry_combust_hit(
 
 @derive(Eq)
 pub struct TimelineRunFlags {
+    pub sw_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
+    pub echo_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
+    pub skewer_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
+    pub ic_rage_per_power: f64 = 0.0,
     pub is_campaign: bool = false,
     pub has_hoi: bool = false,
     pub has_hot: bool = false,
@@ -4498,8 +4521,10 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_rem_delay_s: f64 = 0.0
         let sup_rem_delayed_eff_pct: f64 = 0.0
         let sup_rem_extra: f64 = 0.0
+        let use_supports = sebbuild.poe_sim_timeline.UseSupports {}
         for sup in sk.supports.view_of() {
             let supk = sebbuild.poe_types.norm_key(sup)
+            fold_use_support(mut use_supports, supk)
             if supk.contains("volatility") { rf.has_volatility = true }
             if supk == "blade eruption" { rf.has_buried_blade_source = true }
             if supk == "impale" || supk == "impaling blade i" || supk == "impaling blade ii" || supk == "impaling blade iii" || supk == "excision" {
@@ -4680,6 +4705,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_sand_stance = true
         } else if sn == "skewer" {
             rf.has_skewer = true
+            rf.skewer_supports = use_supports
             rf.skewer_gem_lv = eff_lv
             rf.skewer_weakness_pct = 8.0
             rf.skewer_zerphi_glory_req = sup_zerphi_glory_req
@@ -4860,6 +4886,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "echoing strikes" {
             // Audit A #28: `Echoing_Strikes.txt:44-66` — Cost 39-78 Mana, CD 11.20-9.00s (Lv 9-20).
             rf.has_echoing_strikes = true
+            rf.echo_supports = use_supports
             rf.echo_gem_lv = eff_lv
             rf.echo_quality = eff_q
             rf.echo_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 9i32, 39.0, 78.0)
@@ -4955,6 +4982,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "slicing winds" {
             // Priority-1 `data/poe2db_1.0/Slicing_Winds.txt` (Lv 7..40, Q: +1% dur/Q, +0.5% keep charge/Q).
             rf.has_slicing_winds = true
+            rf.sw_supports = use_supports
             rf.sw_gem_lv = eff_lv
             rf.sw_quality = eff_q
             rf.sw_mana = slicing_winds_mana_cost(eff_lv) * sup_cost_mult
@@ -4988,6 +5016,7 @@ priv fn scan_timeline_run_flags_for_ws(
         } else if sn == "infernal cry" {
             // Audit A #29: `Infernal_Cry.txt:46-75` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20), +0-10% extra Fire from quality.
             rf.has_infernal_cry = true
+            rf.ic_rage_per_power = use_supports.rage_per_power
             rf.ic_gem_lv = eff_lv
             rf.ic_supports = sk.supports.clone()
             rf.ic_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 3i32, 24.0, 85.0)
@@ -5133,6 +5162,7 @@ priv fn scan_timeline_run_flags(
 }
 
 pub struct StepCtx {
+    pub use_supports: sebbuild.poe_sim_timeline.UseSupports = sebbuild.poe_sim_timeline.UseSupports {},
     pub tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
     pub hit_flags: u32,
     pub is_boss: bool,
@@ -5384,7 +5414,26 @@ priv fn eval_step_with_ctx(
         dyn_st.bonus_flat_light_min = dyn_st.bonus_flat_light_min + lo
         dyn_st.bonus_flat_light_max = dyn_st.bonus_flat_light_max + hi
     }
-    let hit_res = sebbuild.poe_sim_hit.evaluate_template_hit_detailed(ctx.tpl, dyn_st)
+    // Damage must enter before armour mitigation. Ferocity changes the skill
+    // speed multiplier (including per-second costs), never the cooldown.
+    let uses = ctx.use_supports
+    let enraged = uses.can_spend_rage(st.rage)
+    let accelerated = uses.frenzy_more_speed > 0.0 && st.frenzy > 0i32
+    let hit_res = if enraged || accelerated {
+        let boosted = ctx.tpl.clone()
+        if enraged { boosted.base_global_more = boosted.base_global_more * uses.rage_more }
+        if accelerated {
+            let more = 1.0 + uses.frenzy_more_speed * (1.0 + uses.double_chance)
+            if boosted.base_cast_time_s > 0.0 && !boosted.is_attack {
+                let base_spd = std.f64.max(0.25, (1.0 + boosted.base_inc_spd) * boosted.base_more_as)
+                boosted.base_attack_time_s = boosted.base_attack_time_s - boosted.base_cast_time_s / base_spd * (1.0 - 1.0 / more)
+            }
+            boosted.base_more_as = boosted.base_more_as * more
+        }
+        sebbuild.poe_sim_hit.evaluate_template_hit_detailed(boosted, dyn_st)
+    } else {
+        sebbuild.poe_sim_hit.evaluate_template_hit_detailed(ctx.tpl, dyn_st)
+    }
     let hb = hit_res.breakdown
 
     // Shadow Assault combo/shades & Crescendo `double_final` are now computed natively
@@ -5559,6 +5608,9 @@ priv fn build_utility_state(
     u.extra_blood_loss_kill_leech_pct = rf.extra_blood_loss_kill_leech_pct
     u.has_skewer = rf.has_skewer
     if rf.has_skewer {
+        u.skewer_rf_cost = rf.skewer_supports.rage_cost
+        u.skewer_rf_free_ch = rf.skewer_supports.rage_free_chance
+        u.skewer_rf_more = rf.skewer_supports.rage_more
         u.skewer_own_hit_dmg = rf.skewer_own_hit_dmg
         u.skewer_own_mana_cost = rf.skewer_own_mana_cost
         u.skewer_own_life_cost = rf.skewer_own_life_cost
@@ -5737,6 +5789,7 @@ priv fn build_utility_state(
     }
     if rf.has_slicing_winds {
         u.has_sw = true
+        u.sw_supports = rf.sw_supports
         u.sw_mana = rf.sw_mana
         u.sw_life_cost = rf.sw_life_cost
         u.sw_keep_q = rf.sw_keep_q
@@ -5752,6 +5805,7 @@ priv fn build_utility_state(
     if rf.has_echoing_strikes {
         // Audit A #28: Initialize 0 afterimages (NOT 2!), real mana cost, CD, support CDR & quality.
         u.has_echo_strikes = true
+        u.echo_supports = rf.echo_supports
         u.echo_afterimages = 0i32
         u.echo_mana = rf.echo_mana
         u.echo_base_cd_s = rf.echo_base_cd_s
@@ -5775,6 +5829,7 @@ priv fn build_utility_state(
     if rf.has_infernal_cry {
         // Audit A #29: Real mana cost, 0.8s use time, CDR-scaled 8.0s CD, Combust weapon attack (`Infernal_Cry.txt:47-75`).
         u.has_infernal_cry = true
+        u.ic_raging_cry_rage = if rf.no_rage_effect { 0.0 } else { rf.ic_rage_per_power }
         u.ic_use_s = 0.8
         u.ic_cd_s = rf.ic_cd_s
         u.ic_life_rec_pct_per_sec_cd = rf.ic_life_rec_pct_per_sec_cd
@@ -6744,6 +6799,7 @@ priv fn run_template_timeline_impl(
     }
 
     let ctx = StepCtx {
+        use_supports: sup_meta.use_supports,
         tpl: tpl_eff.clone(),
         hit_flags: hit_flags,
         is_boss: is_boss,
@@ -6993,6 +7049,7 @@ priv fn run_template_timeline_impl(
         util.skewer_stun_buildup_mult = std.f64.max(0.0, rflags.skewer_stun_buildup_mult) / boss_stun_per_dmg
     }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
+        primary_supports: sup_meta.use_supports,
         charge_duration_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_CHARGE_DURATION_INC),
         armour_break_dur_inc_pct: ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_BREAK_DUR_INC),
         charge_reg_interval_s: rflags.charge_reg_interval_s,

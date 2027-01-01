@@ -1526,7 +1526,7 @@ pub fn step_utility_casts_session(
             || st.util.skewer_zerphi_glory >= st.util.skewer_zerphi_glory_req - 1e-9
         let meg_ok: bool = st.util.skewer_meg_req <= 0.0 || st.util.skewer_meg_glory >= st.util.skewer_meg_req - 1e-9
         let rf_ok: bool = st.util.skewer_rf_cost <= 0.0 || st.rage >= st.util.skewer_rf_cost
-        if move_ok && zerphi_ok && meg_ok && rf_ok {
+        if move_ok && zerphi_ok && meg_ok {
             if st.util.skewer_requires_move_m > 0.0 {
                 st.skewer_moved_m = 0.0
             }
@@ -1539,7 +1539,7 @@ pub fn step_utility_casts_session(
             if st.util.skewer_meg_req > 0.0 {
                 st.util.skewer_meg_glory = st.util.skewer_meg_glory - st.util.skewer_meg_req
             }
-            if st.util.skewer_rf_cost > 0.0 {
+            if rf_ok && st.util.skewer_rf_cost > 0.0 {
                 st.rage = st.rage - st.util.skewer_rf_cost * (1.0 - st.util.skewer_rf_free_ch)
             }
             let eff_sk_dmg: f64 = if st.util.skewer_own_hit_dmg > 0.0 { st.util.skewer_own_hit_dmg } else { st.util.skewer_dmg }
@@ -1553,7 +1553,8 @@ pub fn step_utility_casts_session(
                     sk_ic_bonus = eff_sk_dmg * (st.util.ic_extra_fire_pct / 100.0)
                 }
             }
-            let sk_dmg_after_ic: f64 = eff_sk_dmg + sk_ic_bonus
+            let rf_more = if rf_ok && st.util.skewer_rf_cost > 0.0 { st.util.skewer_rf_more } else { 1.0 }
+            let sk_dmg_after_ic: f64 = (eff_sk_dmg + sk_ic_bonus) * rf_more
             st.total_direct_dmg = st.total_direct_dmg + sk_dmg_after_ic
             // Sniper's Mark consumption on utility Skewer critical hit (Snipers_Mark.txt:65-106).
             let sk_sm_bonus: f64 = 0.0
@@ -1716,6 +1717,7 @@ pub fn step_utility_casts_session(
         st.util.ic_destabilised_until = st.t + 8.0
         if st.util.ic_raging_cry_rage > 0.0 {
             st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.monster_power * st.util.ic_raging_cry_rage)
+            if cfg.monster_power > 0.0 { st.last_rage_t = st.t }
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         }
         return true
@@ -1784,6 +1786,7 @@ pub fn step_utility_casts_session(
         }
         if st.util.warcries[wu].rage_per_power > 0.0 {
             st.rage = std.f64.min(cfg.max_rage, st.rage + cfg.monster_power * st.util.warcries[wu].rage_per_power)
+            if cfg.monster_power > 0.0 { st.last_rage_t = st.t }
             st.max_rage_reached = std.f64.max(st.max_rage_reached, st.rage)
         }
         return true
@@ -1811,16 +1814,15 @@ pub fn step_utility_casts_session(
         let fc_u: i32 = st.frenzy
         let started_while_active: bool = t < st.util.sw_until - 1e-9
         let _ = finish_utility_cast_session(mut st, cfg, mut session, sw_cast_t, st.util.sw_mana, st.util.sw_life_cost, true, false)
-        let keep_p: f64 = std.f64.min(0.95, st.util.sw_keep_q)
-        st.util.fc_keep_acc = st.util.fc_keep_acc + fc_u.to_f64() * keep_p
-        let k_fc: i32 = std.f64.floor(st.util.fc_keep_acc).to_i32()
-        st.util.fc_keep_acc = st.util.fc_keep_acc - k_fc.to_f64()
+        let sw = st.util.sw_supports
+        let k_fc = retained_charges(fc_u, st.util.sw_keep_q + sw.keep_chance, mut st.util.fc_keep_acc)
         st.frenzy = std.num.min(cfg.max_fc, k_fc)
+        let benefit = fc_u.to_f64() * (1.0 + sw.double_chance)
         let still_active: bool = started_while_active || st.t < st.util.sw_until - 1e-9
         let prev_sw_fc: i32 = if still_active { st.util.sw_fc_stacks } else { 0i32 }
-        st.util.sw_fc_stacks = std.num.min(cfg.max_fc, prev_sw_fc + fc_u)
+        st.util.sw_fc_stacks = std.num.min(cfg.max_fc, prev_sw_fc + round_pos_half_even(benefit))
         let sw_base_t: f64 = if still_active { st.util.sw_until } else { st.t }
-        st.util.sw_until = sw_base_t + 6.0 * fc_u.to_f64() * st.util.sw_dur_mult
+        st.util.sw_until = sw_base_t + 6.0 * benefit * st.util.sw_dur_mult
         if st.util.sw_cd_s > 0.0 {
             st.util.next_sw_t = st.t + st.util.sw_cd_s
         }
@@ -1834,8 +1836,9 @@ pub fn step_utility_casts_session(
     {
         let fc_u: i32 = st.frenzy
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.80, st.util.echo_mana, 0.0, true, false)
-        st.frenzy = 0i32
-        st.util.echo_afterimages = 1i32 + fc_u
+        let echo = st.util.echo_supports
+        st.frenzy = retained_charges(fc_u, echo.keep_chance, mut st.util.fc_keep_acc)
+        st.util.echo_afterimages = 1i32 + round_pos_half_even(fc_u.to_f64() * (1.0 + echo.double_chance))
         let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality)
         st.util.next_echo_t = st.t + eff_cd
         st.activated_mask = st.activated_mask | ACT_ECHOING_STRIKES
@@ -2635,4 +2638,13 @@ pub fn active_curse_chaos_res_delta(u: UtilitySkillState, t: f64) -> f64 {
         }
     }
     delta
+}
+
+
+// Deterministic expected charge retention, including alternate quality (#133).
+priv fn retained_charges(consumed: i32, chance: f64, mut carry: f64) -> i32 {
+    carry = carry + consumed.to_f64() * std.f64.clamp(chance, 0.0, 0.95)
+    let kept = std.f64.floor(carry + 1e-9).to_i32()
+    carry = std.f64.max(0.0, carry - kept.to_f64())
+    std.num.min(consumed, kept)
 }
