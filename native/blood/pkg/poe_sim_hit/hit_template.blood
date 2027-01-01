@@ -1711,8 +1711,8 @@ pub fn build_skill_hit_template_with_opts(
         b_max[DT_CHAOS] = (ws_stats.weapon_max[DT_CHAOS] + sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_CHAOS_MAX)) * ad_scale
     } else {
         // Spells scale from gem row flat damage + global flat added damage (default Physical if unsplit).
-        b_min[DT_PHYS] = row.flat_min + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN)
-        b_max[DT_PHYS] = row.flat_max + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX)
+        b_min[DT_PHYS] = sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN)
+        b_max[DT_PHYS] = sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX)
         b_min[DT_FIRE] = sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN)
         b_max[DT_FIRE] = sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX)
         b_min[DT_COLD] = sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN)
@@ -1721,6 +1721,9 @@ pub fn build_skill_hit_template_with_opts(
         b_max[DT_LIGHT] = sb.get(sebbuild.poe_types.STAT_GLOB_LIGHT_MAX)
         b_min[DT_CHAOS] = sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MIN)
         b_max[DT_CHAOS] = sb.get(sebbuild.poe_types.STAT_GLOB_CHAOS_MAX)
+        let dt = skill.flat_damage_type
+        b_min[dt] = b_min[dt] + row.flat_min
+        b_max[dt] = b_max[dt] + row.flat_max
     }
 
     // Ryslatha's Coil: apply AFTER all flat added Physical Attack damage and BEFORE conversion.

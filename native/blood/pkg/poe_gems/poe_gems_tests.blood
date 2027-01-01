@@ -506,14 +506,14 @@ test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.
     assert approx_eq((get_skill_level_row(wb, 20i32) ?? wb.levels[0]).attack_dmg_pct, 87.0, 0.001)
     assert approx_eq((get_skill_level_row(wb, 30i32) ?? wb.levels[0]).attack_dmg_pct, 131.0, 0.001)
 
-    // Verify all 119 .txt skills reach Lv 40 (only the 10 GGPK supplemental skills stop at Lv 20)
+    // All 119 .txt skills plus the supplemental Eye of Winter reach Lv 40.
     let lv40_count = 0u64
     for sk in db.skills {
         if sk.levels.len() > 0u64 && sk.levels[sk.levels.len() - 1u64].gem_lv == 40i32 {
             lv40_count = lv40_count + 1u64
         }
     }
-    assert lv40_count == 119u64
+    assert lv40_count == 120u64
 } }
 
 test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {

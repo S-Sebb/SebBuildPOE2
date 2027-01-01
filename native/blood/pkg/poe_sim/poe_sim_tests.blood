@@ -7641,3 +7641,56 @@ test "regular support host gates and expected hit throughput" {
         }
     }
 }
+
+test "Spell hit rows deal typed base damage without weapon or added damage" {
+    provide { std.sys.Host } {
+        let db = sebbuild.poe_gems.load_gem_db("../../data/poe2db_1.0")?
+        let ws = mk_test_ws_stats_w14b()
+        ws.stats = sebbuild.poe_types.StatBlock.new()
+        ws.weapon_min = [0.0; 5]
+        ws.weapon_max = [0.0; 5]
+        let enemy = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        let hit_type = db.skill_types.lookup("Hit") ?? 255u8
+        let tested = 0u64
+        for spec in db.skills {
+            if !spec.is_spell || spec.is_attack || !spec.skill_types.has(hit_type) { continue }
+            // Comet.txt:45-62,151-160,253-258; Lightning_Bolt.txt:159-164;
+            // Moment_of_Vulnerability.txt:240-249; poe2db.tw/us/Eye_of_Winter Level Effect.
+            let (dt, lo, hi, start) = match spec.name {
+                "Comet" => (2u64, 787.0f64, 1181.0f64, 11i32),
+                "Lightning Bolt" => (3u64, 30.0f64, 565.0f64, 1i32),
+                "Moment of Vulnerability" => (0u64, 30.0f64, 46.0f64, 1i32),
+                "Eye of Winter" => (2u64, 22.0f64, 32.0f64, 13i32),
+                _ => continue,
+            }
+            assert sebbuild.poe_gems.max_legal_gem_lv(spec, 90i32) == 20i32
+            for lv in start..41i32 {
+                let eq = sebbuild.poe_types.EquippedSkill {
+                    name: spec.name.clone(), gem_lv: std.num.min(lv, 20i32), quality: 0i32,
+                    supports: [], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+                }
+                ws.stats.set(sebbuild.poe_types.STAT_SPELL_GEM_LV, (lv - eq.gem_lv).to_f64())
+                let tpl = sebbuild.poe_sim_hit.build_skill_hit_template(ws, spec, eq, [], enemy)
+                let hit = sebbuild.poe_sim_hit.evaluate_template_hit(tpl, sebbuild.poe_sim_hit.HitDynState.default())
+                let row = sebbuild.poe_sim_hit.resolve_skill_level_row(spec, lv)
+                assert row.gem_lv == lv
+                assert tpl.b_min[dt] == row.flat_min && tpl.b_max[dt] == row.flat_max
+                assert hit.post_mit[dt] > 0.0 && hit.total_post_mit == hit.post_mit[dt]
+                if lv == 20i32 {
+                    assert tpl.b_min[dt] == lo && tpl.b_max[dt] == hi
+                    let (report, _) = run_template_timeline(
+                        .Boss, 6.0, 10000.0, 50000.0, 1000000.0, ws, enemy, tpl, eq,
+                        SupportFoldMeta.empty(), TimelineRunFlags {},
+                    )
+                    assert report.dps > 0.0
+                    if spec.name == "Comet" {
+                        assert hit.attack_time_s == 2.4 && hit.mana_cost == 173.0
+                        assert std.f64.abs(hit.crit_chance - 0.13) < 1e-9
+                    }
+                }
+                tested = tested + 1u64
+            }
+        }
+        assert tested == 138u64
+    }
+}

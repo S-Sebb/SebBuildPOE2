@@ -1011,6 +1011,24 @@ fn extract_extra_val(skill_name: str, eff: [str], pct_vals: [f64], ad_val: f64) 
     0.0
 }
 
+// Primary hit columns only. Comet.txt:49-62,90-102 has a separate
+// Fire-Infused variant. Lightning_Bolt.txt:78-86 has no Mana column.
+// Moment_of_Vulnerability.txt:133-149 follows its range with a transfer %.
+fn primary_spell_range(skill_name: str, eff: [str]) -> (f64, f64) {
+    let col = match skill_name {
+        "Comet" => 1u64,
+        "Moment of Vulnerability" => 1u64,
+        "Lightning Bolt" => 0u64,
+        _ => return (0.0, 0.0),
+    }
+    if col >= eff.len() { return (0.0, 0.0) }
+    let parts = eff[col].split(",")
+    if parts.len() != 2u64 { return (0.0, 0.0) }
+    let .Some(lo) = parse_numeric_cell(parts[0u64]) else { return (0.0, 0.0) }
+    let .Some(hi) = parse_numeric_cell(parts[1u64]) else { return (0.0, 0.0) }
+    (lo, hi)
+}
+
 fn parse_level_table_rows(
     skill_name: str,
     txt: str,
@@ -1099,6 +1117,7 @@ fn parse_level_table_rows(
             }
             let mana_v = if has_mana && eff.len() > 0u64 { parse_numeric_cell(eff[0u64]) ?? 0.0 } else { 0.0 }
             let ad_val = if pct_vals.len() > 0u64 { pct_vals[0u64] } else { 0.0 }
+            let (flat_min, flat_max) = primary_spell_range(skill_name, eff.view_of())
             let extra_v = extract_extra_val(skill_name, eff.view_of(), pct_vals.view_of(), ad_val)
             rows.push(sebbuild.poe_types.SkillLevelRow {
                 gem_lv: lv,
@@ -1107,8 +1126,8 @@ fn parse_level_table_rows(
                 req_dex: rd,
                 req_int: ri,
                 attack_dmg_pct: ad_val,
-                flat_min: 0.0,
-                flat_max: 0.0,
+                flat_min,
+                flat_max,
                 mana_cost: mana_v,
                 spirit_cost: base_spirit,
                 crit_chance_pct: base_crit,
@@ -1238,6 +1257,7 @@ fn parse_level_table_rows(
                 }
                 let mana_v = if has_mana && eff.len() > 0u64 { parse_numeric_cell(eff[0u64]) ?? 0.0 } else { 0.0 }
                 let ad_val = if pct_vals.len() > 0u64 { pct_vals[0u64] } else { 0.0 }
+                let (flat_min, flat_max) = primary_spell_range(skill_name, eff.view_of())
                 let extra_v = extract_extra_val(skill_name, eff.view_of(), pct_vals.view_of(), ad_val)
                 rows.push(sebbuild.poe_types.SkillLevelRow {
                     gem_lv: lv,
@@ -1246,8 +1266,8 @@ fn parse_level_table_rows(
                     req_dex: rd,
                     req_int: ri,
                     attack_dmg_pct: ad_val,
-                    flat_min: 0.0,
-                    flat_max: 0.0,
+                    flat_min,
+                    flat_max,
                     mana_cost: mana_v,
                     spirit_cost: base_spirit,
                     crit_chance_pct: base_crit,
@@ -1268,6 +1288,7 @@ fn parse_level_table_rows(
                 }
                 let mana_v = if has_mana && eff.len() > 0u64 { parse_numeric_cell(eff[0u64]) ?? 0.0 } else { 0.0 }
                 let ad_val = if pct_vals.len() > 0u64 { pct_vals[0u64] } else { 0.0 }
+                let (flat_min, flat_max) = primary_spell_range(skill_name, eff.view_of())
                 let extra_v = extract_extra_val(skill_name, eff.view_of(), pct_vals.view_of(), ad_val)
                 rows.push(sebbuild.poe_types.SkillLevelRow {
                     gem_lv: lv,
@@ -1276,8 +1297,8 @@ fn parse_level_table_rows(
                     req_dex: lv20_d,
                     req_int: lv20_i,
                     attack_dmg_pct: ad_val,
-                    flat_min: 0.0,
-                    flat_max: 0.0,
+                    flat_min,
+                    flat_max,
                     mana_cost: mana_v,
                     spirit_cost: base_spirit,
                     crit_chance_pct: base_crit,
@@ -1715,10 +1736,36 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
         "Eternal Rage", "Metadata/Items/Gems/SkillGemEternalRage", "Spirit Gems", 14i32, 100.0, 1i32, 0i32, 0i32,
         ["Buff", "OngoingSkill", "HasReservation", "Persistent", "ReserveInAllSets"],
     ))
-    out.push(make_supplemental_skill(
+    let eye = make_supplemental_skill(
         "Eye of Winter", "Metadata/Items/Gems/SkillGemEyeOfWinter", "Skill Gems", 13i32, 0.0, 0i32, 0i32, 1i32,
         ["Spell", "Hit", "Projectile", "ProjectileSpiral", "SingleMainProjectile", "Cold", "Totemable", "Triggerable", "UsableWhileMoving", "InteractsWithElementalGround"],
-    ))
+    )
+    // https://poe2db.tw/us/Eye_of_Winter Level Effect /28 and 1.0.0 history.
+    // One shard's base hit, before first-hit and ground-dependent effects.
+    let shards: [(f64, f64, f64); 28] = [
+        (94.0,9.0,13.0), (105.0,10.0,15.0), (117.0,11.0,17.0), (130.0,13.0,19.0),
+        (144.0,15.0,22.0), (159.0,17.0,25.0), (176.0,19.0,29.0), (195.0,22.0,32.0),
+        (215.0,24.0,36.0), (236.0,27.0,41.0), (260.0,31.0,47.0), (286.0,35.0,53.0),
+        (314.0,39.0,59.0), (345.0,45.0,67.0), (378.0,50.0,75.0), (414.0,57.0,85.0),
+        (453.0,64.0,96.0), (496.0,72.0,108.0), (542.0,81.0,122.0), (592.0,92.0,138.0),
+        (646.0,104.0,156.0), (705.0,117.0,176.0), (769.0,133.0,199.0), (838.0,150.0,225.0),
+        (913.0,170.0,255.0), (994.0,193.0,289.0), (1081.0,218.0,328.0), (1176.0,248.0,372.0),
+    ]
+    eye.spec.base_cast_time_s = 2.0
+    eye.spec.flat_damage_type = 2u64
+    for i in 0u64..shards.len() {
+        let (mana, lo, hi) = shards[i]
+        if i >= eye.spec.levels.len() {
+            let boosted = eye.spec.levels[7u64].clone()
+            boosted.gem_lv = 13i32 + i.to_i32()
+            eye.spec.levels.push(boosted)
+        }
+        eye.spec.levels[i].mana_cost = mana
+        eye.spec.levels[i].flat_min = lo
+        eye.spec.levels[i].flat_max = hi
+        eye.spec.levels[i].crit_chance_pct = 12.0
+    }
+    out.push(eye)
     out.push(make_supplemental_skill(
         "Magma Barrier", "Metadata/Items/Gem/SkillGemMagmaBarrier", "Spirit Gems", 4i32, 30.0, 1i32, 0i32, 0i32,
         ["Buff", "OngoingSkill", "HasReservation", "Fire", "Persistent", "Shield"],
@@ -2063,6 +2110,11 @@ fn parse_skill_txt(txt: str) -> Option<ParsedSkillFile> {
     }
 
     let spec = sebbuild.poe_types.SkillSpec {
+        flat_damage_type: match name {
+            "Comet" => 2u64,
+            "Lightning Bolt" => 3u64,
+            _ => 0u64,
+        },
         id: 0u16,
         name: name,
         name_zh_tw: "",

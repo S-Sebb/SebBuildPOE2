@@ -228,6 +228,8 @@ pub struct SkillLevelRow {
 }
 
 pub struct SkillSpec {
+    // Index of the primary level-row flat range in the five hit damage channels.
+    pub flat_damage_type: u64 = 0u64,
     pub id: u16,
     pub name: str,
     pub name_zh_tw: str,
