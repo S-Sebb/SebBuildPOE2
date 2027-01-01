@@ -1,0 +1,26 @@
+namespace sebbuild.poe_items
+
+test "Perfidy parses each rolled hit avoidance independently and stat IDs round trip" {
+    let lines = [
+        "10% chance to Avoid Physical Damage from Hits",
+        "13% chance to Avoid Fire Damage from Hits",
+        "20% chance to Avoid Cold Damage from Hits",
+        "24% chance to Avoid Lightning Damage from Hits",
+        "30% chance to Avoid Chaos Damage from Hits",
+        "Enemies in your Presence are Intimidated",
+    ]
+    let values: [f64; 6] = [10.0, 13.0, 20.0, 24.0, 30.0, 1.0]
+    for i in 0u64..lines.len() {
+        let ops = parse_mod_line(lines[i], false, true)
+        assert ops.len() == 1u64
+        let id = ops[0u64].stat_id
+        assert id == 903u16 + i.to_u16()
+        assert !ops[0u64].is_local && ops[0u64].val == values[i]
+        let key = sebbuild.poe_types.stat_name_from_id(id)
+        assert !key.is_empty()
+        assert (sebbuild.poe_types.stat_id_from_name(key) ?? 0u16) == id
+        assert (sebbuild.poe_types.resolve_gear_stat_id(key) ?? 0u16) == id
+    }
+    assert stat_merge_mode(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) == .FlagOr
+    assert parse_mod_line("Minions have 24% chance to Avoid Fire Damage from Hits", false, true).is_empty()
+}

@@ -45,7 +45,8 @@ pub fn stat_merge_mode(id: u16) -> StatMergeMode {
        id == sebbuild.poe_types.STAT_ZEALOTS_OATH_ES_REGEN ||
        id == sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE ||
        id == sebbuild.poe_types.STAT_AUGMENT_ALSO_BODY ||
-       id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG {
+       id == sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG ||
+       id == sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG {
         .FlagOr
     } else if id == sebbuild.poe_types.STAT_BLOOD_PRICE_PCT ||
               id == sebbuild.poe_types.STAT_BOSS_LIFE_RESERVED_PCT ||

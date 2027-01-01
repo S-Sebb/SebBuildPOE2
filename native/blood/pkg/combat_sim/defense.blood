@@ -400,6 +400,14 @@ priv fn pob_armour_reduction(armour: f64, hit: f64, cap: f64, combat: bool) -> f
 /// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
+    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], false)
+}
+
+// Keep the C input layout stable. Damage type order matches the conversion matrix.
+@budget(max_heap_allocs: 0)
+pub fn estimate_pob2_total_ehp_with_avoidance(
+    inp: Pob2EhpInputC, avoid_pct: [f64; 5], intimidated: bool,
+) -> f64 {
     let is_camp = inp.is_campaign != 0i32
     let inc_cm = inp.include_combat_mods != 0i32
     let is_ci = inp.chaos_inoculation != 0i32
@@ -464,20 +472,20 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         1.0 - p_unlk * (1.0 - unlk_light_f) - unlk_ll_res
     }
 
+    // Keywords.txt:2730-2733. Reduced enemy damage precedes armour.
+    let hit_mult = crit_eff * (if intimidated { 0.9 } else { 1.0 })
     let in_by_type: [f64; 5] = [
-        base_d * crit_eff,
-        base_d * crit_eff,
-        base_d * crit_eff,
-        base_d * crit_eff,
-        d_chaos * crit_eff,
+        base_d * hit_mult,
+        base_d * hit_mult,
+        base_d * hit_mult,
+        base_d * hit_mult,
+        d_chaos * hit_mult,
     ]
     let t_phys = 0.0
     let t_phys_prevented = 0.0
     let t_fire = 0.0
     let t_cold = 0.0
     let t_light = 0.0
-    let t_ele = 0.0
-    let non_ch_raw = 0.0
     let t_chaos = 0.0
     for st in 0u64..5u64 {
         let amt_in = in_by_type[st]
@@ -513,25 +521,18 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
                 t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
                 let taken_p = amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_eff
                 t_phys = t_phys + taken_p
-                non_ch_raw = non_ch_raw + taken_p
             } else if dt == 1u64 {
                 let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * molten_tenet_fire_m * unlk_other_eff
                 t_fire = t_fire + taken_f
-                t_ele = t_ele + taken_f
-                non_ch_raw = non_ch_raw + taken_f
             } else if dt == 2u64 {
                 let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 let taken_c = amt * (1.0 - ar_c) * c_m * ele_ti_m * unlk_other_eff
                 t_cold = t_cold + taken_c
-                t_ele = t_ele + taken_c
-                non_ch_raw = non_ch_raw + taken_c
             } else if dt == 3u64 {
                 let ar_l = pob_armour_reduction(t_light_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 let taken_l = amt * (1.0 - ar_l) * l_m * ele_ti_m * unlk_light_eff
                 t_light = t_light + taken_l
-                t_ele = t_ele + taken_l
-                non_ch_raw = non_ch_raw + taken_l
             } else {
                 let ar_ch = pob_armour_reduction(chaos_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
                 t_chaos = t_chaos + amt * (1.0 - ar_ch) * ch_m * chaos_ti_m * unlk_other_eff
@@ -539,6 +540,15 @@ pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
         }
     }
 
+    // CalcDefence.lua:3398-3411, Modules/Data.lua AvoidChanceCap. Apply
+    // independently after conversion and mitigation, before spending ES.
+    t_phys = t_phys * (1.0 - std.f64.clamp(avoid_pct[0u64], 0.0, 75.0) / 100.0)
+    t_fire = t_fire * (1.0 - std.f64.clamp(avoid_pct[1u64], 0.0, 75.0) / 100.0)
+    t_cold = t_cold * (1.0 - std.f64.clamp(avoid_pct[2u64], 0.0, 75.0) / 100.0)
+    t_light = t_light * (1.0 - std.f64.clamp(avoid_pct[3u64], 0.0, 75.0) / 100.0)
+    t_chaos = t_chaos * (1.0 - std.f64.clamp(avoid_pct[4u64], 0.0, 75.0) / 100.0)
+    let t_ele = t_fire + t_cold + t_light
+    let non_ch_raw = t_phys + t_ele
     let block_c = if inp.cannot_block != 0i32 { 0.0 } else { inp.block_chance }
     if inp.lucky_block != 0i32 && block_c > 0.0 {
         let nb = 1.0 - block_c

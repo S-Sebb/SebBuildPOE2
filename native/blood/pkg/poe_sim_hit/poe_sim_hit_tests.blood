@@ -3886,3 +3886,24 @@ test "w31 Worldcutter Burgeon tracks each release duration including attack spee
     dyn.charge_reg_speed_inc = 0.20
     assert approx_eq(evaluate_template_hit(tpl, dyn).total_post_mit, 125.0, 1e-9)
 }
+
+test "Perfidy requires a target in Presence and Intimidate does not stack" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.set(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG, 1.0)
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0],
+        1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.is_melee = false
+    let eq = make_eq("Presence")
+    let enemy = EnemyDefenseProfile.zero()
+    assert !build_skill_hit_template(ws, sk, eq, [], enemy).presence_intimidate
+    eq.distance_m = 4.01
+    assert !build_skill_hit_template(ws, sk, eq, [], enemy).presence_intimidate
+    eq.distance_m = 4.0
+    let near = build_skill_hit_template(ws, sk, eq, [], enemy)
+    assert near.presence_intimidate
+    let ds = HitDynState.default()
+    assert approx_eq(evaluate_template_hit(near, ds).total_post_mit, 110.0, 1e-9)
+    ds.enemy_intimidated = true
+    assert approx_eq(evaluate_template_hit(near, ds).total_post_mit, 110.0, 1e-9)
+}

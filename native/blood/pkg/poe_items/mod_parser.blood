@@ -791,6 +791,11 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_TREE_STAT_UNWAVERING_STANCE, .FlagOr, 1.0))
         return ops
     }
+    // Perfidy (uniques_1.0.json:3191-3196) has no kill trigger.
+    if s == "enemies in your presence are intimidated" {
+        ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG, .FlagOr, 1.0))
+        return ops
+    }
     // Dread Longsword / Tyrant Blade implicit (data/poe2db_1.0/Two_Hand_Swords.txt:254,330; bases_1.0.json:7119,47379).
     if s == "intimidate enemies in your presence on kill" {
         ops.push(ModOp.global_mode(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG, .FlagOr, 1.0))
@@ -801,6 +806,22 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
     let v0: f64 = nums[0]
+    if s.ends_with(" damage from hits") && s.contains("% chance to avoid ") {
+        let end = 0u64
+        while end < s.len() && is_ascii_digit(s.byte(end)) { end = end + 1u64 }
+        let id = match s[end..s.len()] {
+            "% chance to avoid physical damage from hits" => sebbuild.poe_types.STAT_AVOID_PHYS_HIT_PCT,
+            "% chance to avoid fire damage from hits" => sebbuild.poe_types.STAT_AVOID_FIRE_HIT_PCT,
+            "% chance to avoid cold damage from hits" => sebbuild.poe_types.STAT_AVOID_COLD_HIT_PCT,
+            "% chance to avoid lightning damage from hits" => sebbuild.poe_types.STAT_AVOID_LIGHT_HIT_PCT,
+            "% chance to avoid chaos damage from hits" => sebbuild.poe_types.STAT_AVOID_CHAOS_HIT_PCT,
+            _ => 0u16,
+        }
+        if id != 0u16 {
+            ops.push(ModOp.global(id, v0))
+            return ops
+        }
+    }
     // Caged_Mammoth.txt:135-140,209-223.
     if s.ends_with("% more global evasion rating and energy shield") {
         ops.push(ModOp.global(sebbuild.poe_types.STAT_MORE_GLOBAL_EV_PCT, v0))

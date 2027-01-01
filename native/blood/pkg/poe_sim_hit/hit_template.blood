@@ -532,6 +532,7 @@ pub struct SkillHitTemplate {
     pub accuracy: f64,
     pub acc_while_surrounded_pct: f64 = 0.0,
     pub surrounded_by_target: bool = false,
+    pub presence_intimidate: bool = false,
     pub inc_as_surrounded_pct: f64 = 0.0,
     pub resets_channel_each_cast: bool = false,
     pub acc_while_moving_pct: f64 = 0.0,
@@ -2273,9 +2274,13 @@ pub fn build_skill_hit_template_with_opts(
         if mr > 0i32 { mr } else { RAGE_BASE_MAX }
     }
 
+    // Keywords.txt:1728-1731,2730-2733. Only melee has a default distance.
+    let presence_intimidate = sb.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
+        && (skill.is_melee || eq.distance_m >= 0.0 || opts.melee_engagement_dist_m >= 0.0)
+        && cc_dist_m <= 4.0
     let base_taken_mult: f64 = std.f64.max(
         0.0,
-        1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if opts.has_her_declaration && opts.is_boss_ctx { 0.10 } else { 0.0 }),
+        1.0 + opts.enemy_dmg_taken_inc_pct / 100.0 + (if presence_intimidate || (opts.has_her_declaration && opts.is_boss_ctx) { 0.10 } else { 0.0 }),
     )
     let pdr_delta: f64 = (if opts.has_styrns_ferocity && skill.is_attack && opts.has_shield { -0.15 } else { 0.0 })
         + opts.enemy_pdr_delta_pct / 100.0
@@ -2511,6 +2516,7 @@ pub fn build_skill_hit_template_with_opts(
         sup_inc_shock_mag_pct,
         inc_shock_mag_pct,
         has_her_declaration: opts.has_her_declaration,
+        presence_intimidate,
         has_invert_emp: opts.has_invert_emp,
         invert_enemy_ele_res: invert_ele_res,
         rakiata_empowered_only: sup_rakiata_empowered_only,

@@ -106,6 +106,7 @@ pub struct DefenseExtras {
     pub enemy_accuracy_override: f64 = 0.0,
     // Layer B combat buffs & downsides:
     pub is_boss_ws: bool = false,
+    pub presence_intimidate: bool = false,
     pub timeline_ev_mult: f64 = 1.0,
     pub wind_dancer_ev_mult: f64 = 1.0,
     pub ghost_dance_es_regen_s: f64 = 0.0,
@@ -1542,7 +1543,19 @@ priv fn estimate_pob2_total_ehp_core(
             ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE),
         ),
     }
-    let ehp: f64 = sebbuild.combat_sim.estimate_pob2_total_ehp(ehp_inp)
+    let avoid_pct: [f64; 5] = [
+        ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_PHYS_HIT_PCT),
+        ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_FIRE_HIT_PCT),
+        ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_COLD_HIT_PCT),
+        ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_LIGHT_HIT_PCT),
+        ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_CHAOS_HIT_PCT),
+    ]
+    // Default PoB config assumes Presence. Combat uses the actual primary
+    // skill's engagement range, and never infers Presence from an on-kill flag.
+    let intimidated = if include_combat_mods { ex.presence_intimidate } else {
+        ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
+    }
+    let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated)
     if include_combat_mods {
         if ex.enemy_crit_dmg_more_pct > 0.0 {
             ehp = ehp / (1.0 + 0.06 * 0.30 * (ex.enemy_crit_dmg_more_pct / 100.0))

@@ -2572,3 +2572,25 @@ test "PoB defaults distinguish a direct hit from the optional HaveEnergyShield c
     assert pob_evasion(ws, DefenseExtras { pob_primary_hit: true }) == 3000.0
     assert combat_evasion(ws, DefenseExtras { hit_enemy_recently: true }) == 3300.0
 }
+
+test "Perfidy distinguishes typed avoidance, max hit and combat Presence" {
+    let ws = make_test_ws_stats(3000.0, 0.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let bare = DefenseExtras { bare_pob: true }
+    let base = compute_defense_for_ws_with(ws, 82i32, false, bare)
+    ws.stats.set(sebbuild.poe_types.STAT_AVOID_PHYS_HIT_PCT, 24.0)
+    let phys = compute_defense_for_ws_with(ws, 82i32, false, bare)
+    assert phys.phys_max_hit == base.phys_max_hit
+    assert std.f64.abs(phys.total_ehp / base.total_ehp - 2.24 / 2.0) < 1e-9
+    for id in [sebbuild.poe_types.STAT_AVOID_FIRE_HIT_PCT, sebbuild.poe_types.STAT_AVOID_COLD_HIT_PCT,
+               sebbuild.poe_types.STAT_AVOID_LIGHT_HIT_PCT, sebbuild.poe_types.STAT_AVOID_CHAOS_HIT_PCT] {
+        ws.stats.set(id, 24.0)
+    }
+    let all = estimate_pob2_total_ehp_for_ws(ws, 82i32, false, bare, false)
+    assert std.f64.abs(all / base.total_ehp - 1.0 / 0.76) < 1e-9
+    ws.stats.set(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG, 1.0)
+    let pob = estimate_pob2_total_ehp_for_ws(ws, 82i32, false, bare, false)
+    assert std.f64.abs(pob / all - 1.0 / 0.90) < 1e-9
+    let far = estimate_pob2_total_ehp_for_ws(ws, 82i32, false, DefenseExtras { bare_pob: false }, true)
+    let near = estimate_pob2_total_ehp_for_ws(ws, 82i32, false, DefenseExtras { bare_pob: false, presence_intimidate: true }, true)
+    assert std.f64.abs(near / far - 1.0 / 0.90) < 1e-9
+}

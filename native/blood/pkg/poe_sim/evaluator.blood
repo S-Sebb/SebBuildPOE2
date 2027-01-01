@@ -11890,6 +11890,8 @@ pub fn evaluate_build_state(
     let boss_sc_up: f64 = 0.0
     let clear_sc_up: f64 = 0.0
     let exp_sc_up: f64 = 0.0
+    let presence_ws1 = false
+    let presence_ws2 = false
     let pob_hit_ws1 = false
     let pob_hit_ws2 = false
     let hit_ws1 = false
@@ -11978,6 +11980,7 @@ pub fn evaluate_build_state(
             boss_sc_up = sc_b
             if b_ws == 1u8 {
                 pob_hit_ws1 = pob_hit_ws1 || pob_primary_hit_evasion(world, b_stats, b_spec)
+                presence_ws1 = presence_ws1 || b_tpl.presence_intimidate
                 hit_ws1 = hit_ws1 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_b)
                 if db_b > db_up_ws1 { db_up_ws1 = db_b }
@@ -11985,6 +11988,7 @@ pub fn evaluate_build_state(
                 if mr_b > max_rage_ws1 { max_rage_ws1 = mr_b }
             } else if b_ws == 2u8 {
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, b_stats, b_spec)
+                presence_ws2 = presence_ws2 || b_tpl.presence_intimidate
                 hit_ws2 = hit_ws2 || (rep.avg_hit > 0.0 && rep.hits_per_s >= 0.25 && rep.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_b)
                 if db_b > db_up_ws2 { db_up_ws2 = db_b }
@@ -12069,6 +12073,7 @@ pub fn evaluate_build_state(
             clear_sc_up = sc_c
             if c_ws == 1u8 {
                 pob_hit_ws1 = pob_hit_ws1 || pob_primary_hit_evasion(world, c_stats, c_spec)
+                presence_ws1 = presence_ws1 || c_tpl.presence_intimidate
                 hit_ws1 = hit_ws1 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws1 = std.f64.max(sc_up_ws1, sc_c)
                 if db_c > db_up_ws1 { db_up_ws1 = db_c }
@@ -12076,6 +12081,7 @@ pub fn evaluate_build_state(
                 if mr_c > max_rage_ws1 { max_rage_ws1 = mr_c }
             } else if c_ws == 2u8 {
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, c_stats, c_spec)
+                presence_ws2 = presence_ws2 || c_tpl.presence_intimidate
                 hit_ws2 = hit_ws2 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_c)
                 if db_c > db_up_ws2 { db_up_ws2 = db_c }
@@ -12141,7 +12147,9 @@ pub fn evaluate_build_state(
     ex2_bare.pob_primary_hit = pob_hit_ws2
     // Sustained combat approximation: at least one damaging hit per four seconds.
     ex1_cbt.hit_enemy_recently = hit_ws1
+    ex1_cbt.presence_intimidate = presence_ws1
     ex2_cbt.hit_enemy_recently = hit_ws2
+    ex2_cbt.presence_intimidate = presence_ws2
     ex1_cbt.self_curse_uptime = sc_up_ws1
     ex2_cbt.self_curse_uptime = sc_up_ws2
     ex1_cbt.defiance_banner_uptime = db_up_ws1
