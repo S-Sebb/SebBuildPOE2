@@ -3359,7 +3359,10 @@ priv fn make_session_config_ex(
         || ws_stats.stats.get(sebbuild.poe_sim_stats.EX_VAAL_PACT_FLAG) > 0.0
     let mana_regen_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S)
     let life_regen_s: f64 = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S)
+    // Manual use policy: save charges for deeper deficits in long boss
+    // fights. Mapping needs more headroom for the next pack.
     let mf = sebbuild.combat_sim.RecoveryFlask {
+        missing_fraction: if enemy.is_boss { 0.60 } else { 1.0 / 3.0 },
         amount: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_AMOUNT),
         duration: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_FLASK_EFF_DUR_S),
         capacity: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_CAPACITY),
@@ -3370,11 +3373,15 @@ priv fn make_session_config_ex(
         instant_fraction: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_INSTANT_FRACTION),
         persist: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_MF_PERSIST) > 0.0,
     }
+    let life_charges = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_CAPACITY)
+    let life_cost = ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_COST)
+    let life_uses = std.f64.floor(life_charges / std.f64.max(1.0, life_cost))
     let lf = sebbuild.combat_sim.RecoveryFlask {
+        check_interval: if life_uses > 0.0 { dur_s / (life_uses + 1.0) } else { 0.0 },
         amount: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_AMOUNT),
         duration: ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_FLASK_EFF_DUR_S),
-        capacity: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_CAPACITY),
-        cost: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_COST),
+        capacity: life_charges,
+        cost: life_cost,
         passive_s: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S),
         gain_mult: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_GAIN_MULT),
         free_chance: ws_stats.stats.get(sebbuild.poe_types.STAT_EX_LF_FREE_CHANCE),

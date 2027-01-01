@@ -2931,7 +2931,11 @@ pub fn resolve_ws_stats_full(
         }
     }
     let mf_instant = if mf_idx >= 0i64 { item_delta_val(state.items[mf_idx.to_u64()], instant_id) } else { 0.0 }
-    out_stats.set(sebbuild.poe_types.STAT_EX_LF_INSTANT_FRACTION, std.f64.clamp((gs.get(instant_id) - mf_instant) / 100.0, 0.0, 1.0))
+    // Older saved Seething flasks have a typed instant flag and no affixes.
+    let legacy_instant = has_lf && item_delta_val(state.items[lf_idx.to_u64()], sebbuild.poe_types.STAT_INSTANT_LIFE_FLASK) > 0.0
+    out_stats.set(sebbuild.poe_types.STAT_EX_LF_INSTANT_FRACTION, if legacy_instant { 1.0 } else {
+        std.f64.clamp((gs.get(instant_id) - mf_instant) / 100.0, 0.0, 1.0)
+    })
     if has_lf {
         for ln in state.items[lf_idx.to_u64()].unique_lines {
             if sebbuild.poe_types.norm_key(ln) == "effect is not removed when unreserved life is filled" {

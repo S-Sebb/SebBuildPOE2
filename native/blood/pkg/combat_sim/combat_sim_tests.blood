@@ -5769,3 +5769,17 @@ test "partial instant flask respects duration refill timing and unrelated events
     ledger_advance_to(mut bad, 1.0)
     assert bad.oom_events == 1i32 && bad.charges == 10.0 && bad.cur == 0.0
 }
+
+test "paced Life top-ups cover small drains only while charges last" {
+    let cfg = base_ledger_config()
+    cfg.drain_s = 10.0
+    cfg.flask = RecoveryFlask { amount: 100.0, duration: 3.0, capacity: 20.0, cost: 10.0, instant_fraction: 1.0, check_interval: 5.0 }
+    let st = new_ledger_state(cfg)
+    ledger_advance_to(mut st, 4.0)
+    assert st.cur == 960.0 && st.charges == 20.0
+    ledger_advance_to(mut st, 10.0)
+    assert st.cur == 1000.0 && st.min_pool == 950.0 && st.charges == 0.0
+    ledger_advance_to(mut st, 15.0)
+    assert st.cur == 950.0
+    assert std.f64.abs(ledger_finish(st).energy_residual) < 1e-9
+}

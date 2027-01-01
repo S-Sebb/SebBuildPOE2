@@ -13,6 +13,8 @@ pub const LEDGER_EV_NON_HIT_LEECH: i32 = 6i32
 @repr(C)
 @derive(Copy)
 pub struct RecoveryFlask {
+    pub missing_fraction: f64 = 0.3333333333333333
+    pub check_interval: f64 = 0.0
     pub amount: f64 = 0.0
     pub duration: f64 = 0.0
     pub capacity: f64 = 0.0
@@ -93,6 +95,7 @@ priv struct LedgerState {
     flask: RecoveryFlask
     charges: f64
     flask_until: f64 = 0.0
+    next_check: f64 = 0.0
     free_use_progress: f64 = 0.0
     pool_max: f64
     regen_pool_max: f64
@@ -195,18 +198,23 @@ priv fn clear_non_persistent_leeches(mut list: Vec<TimedRate>) {
     list.truncate(w)
 }
 
-// Keywords.txt:1480-1496. Start with a full flask. Model manual use
-// after spending a third of the pool (or one flask's worth if smaller).
+// Keywords.txt:1480-1496. Start with a full flask. Manual use depends
+// on the scenario. A full flask's worth of missing resource always qualifies.
 // PoB2 Classes/Item.lua:2867-89 separates instant and gradual recovery.
 priv fn wants_flask(st: LedgerState) -> bool {
     let f = st.flask
     !st.vaal_pact && f.amount > 0.0 && f.cost > 0.0 && f.duration > 0.0
-        && st.pool_max - st.cur >= std.f64.min(st.pool_max / 3.0, f.amount) - 1e-9
+        && st.pool_max - st.cur >= std.f64.min(st.pool_max * f.missing_fraction, f.amount) - 1e-9
 }
 
 priv fn use_ready_flask(mut st: LedgerState) {
+    if wants_flask(st) { activate_flask(mut st) }
+}
+
+priv fn activate_flask(mut st: LedgerState) {
     let f = st.flask
-    if st.flask_until > st.now_t + 1e-9 || !wants_flask(st) || st.charges + 1e-9 < f.cost { return }
+    if st.vaal_pact || st.flask_until > st.now_t + 1e-9 || st.charges + 1e-9 < f.cost { return }
+    if f.check_interval > 0.0 { st.next_check = st.now_t + f.check_interval }
     // Even a free use requires the normal charge threshold. Accumulate
     // chance deterministically, without discounting each use's cost.
     st.free_use_progress = st.free_use_progress + f.free_chance
@@ -235,6 +243,7 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
         let previous_charges = st.charges
         let was_low = wants_flask(st)
         let stop = target_t
+        if st.next_check > st.now_t + 1e-9 { stop = std.f64.min(stop, st.next_check) }
         if st.flask_until > st.now_t + 1e-9 {
             stop = std.f64.min(stop, st.flask_until)
             st.flask_rate_s = f.amount * (1.0 - f.instant_fraction) / f.duration
@@ -251,7 +260,12 @@ priv fn LedgerState.advance_to(mut st: LedgerState, target_t: f64) {
         let expired = previous_until > 0.0 && previous_until <= st.now_t + 1e-9
         if expired { st.flask_until = 0.0 }
         let recharged = previous_charges + 1e-9 < f.cost && st.charges + 1e-9 >= f.cost
-        if expired || recharged || (!was_low && st.drain_s > 0.0 && st.cur > 0.0) {
+        // Pace small Life top-ups across the encounter. No credit for
+        // unused charges or for recovery beyond the simulation horizon.
+        if st.next_check > 0.0 && st.now_t + 1e-9 >= st.next_check {
+            st.next_check = st.now_t + f.check_interval
+            if st.cur > 0.0 && st.cur < 0.99 * st.pool_max { activate_flask(mut st) }
+        } else if expired || recharged || (!was_low && st.drain_s > 0.0 && st.cur > 0.0) {
             use_ready_flask(mut st)
         }
     }
@@ -579,6 +593,7 @@ priv fn new_ledger_state(cfg: LedgerConfigC) -> LedgerState {
     LedgerState {
         flask: cfg.flask,
         charges: cfg.flask.capacity,
+        next_check: cfg.flask.check_interval,
         pool_max,
         regen_pool_max,
         start_pool,
