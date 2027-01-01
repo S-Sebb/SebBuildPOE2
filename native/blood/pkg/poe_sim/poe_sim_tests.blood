@@ -7918,3 +7918,16 @@ test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
         assert has_err_substr(blocked.legality_errors.view_of(), "0 primary hits")
     }
 }
+
+test "G-MON-01 benchmark keeps Pinnacle separate and scales Expedition targets once" {
+    let stage = mk_test_stage_w14b(95i32, true)
+    let (boss, _) = build_boss_enemy_profile(stage)
+    let (clear, life, target) = build_clear_enemy_profile(stage)
+    let (wave, wave_life, wave_target) = build_expedition_enemy_profile(stage)
+    assert boss.is_boss && boss.level == 82i32 && boss.res[4u64] == 0.30
+    assert sebbuild.poe_mechanics.monster_stats(82i32, .Pinnacle).chaos_res == 0.0
+    assert !clear.is_boss && !wave.is_boss && wave.res[4u64] == 0.50
+    for i in 1u64..4u64 { assert boss.res[i] == 0.50 && wave.res[i] == 0.75 }
+    assert wave.armour == clear.armour * 1.75
+    assert wave_life == life * 4.0 && wave_target == target * 4.0
+}

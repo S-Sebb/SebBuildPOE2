@@ -1835,13 +1835,13 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
         }
         return (prof, mp.base_life.to_f64() * 8.0)
     }
-    // Lv82 Pinnacle Boss: 50% Elemental / 0% Chaos (Priority-1 pinnacle baseline).
+    // ASSUMPTIONS.md G-MON-01 benchmark overrides raw Pinnacle Chaos resistance.
     let lv = 82i32
     let mp = sebbuild.poe_mechanics.monster_stats(lv, .Pinnacle)
     let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
         armour: mp.armour.to_f64(),
         evasion: mp.evasion.to_f64(),
-        res: [0.0, 0.50, 0.50, 0.50, 0.0],
+        res: [0.0, 0.50, 0.50, 0.50, 0.30],
         level: lv,
         is_boss: true,
         poise_threshold: mp.poise_threshold.to_f64() * mp.poise_threshold_mult,
@@ -1869,7 +1869,7 @@ pub fn build_clear_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbui
 
 pub fn build_expedition_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
     // Expedition Clear: 4x HP, 1.75x Armour, 75% Ele / 50% Chaos
-    let (clr, mob_hp, _) = build_clear_enemy_profile(stage)
+    let (clr, mob_hp, target_hp) = build_clear_enemy_profile(stage)
     let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
         armour: clr.armour * 1.75,
         evasion: clr.evasion,
@@ -1879,9 +1879,9 @@ pub fn build_expedition_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (s
         poise_threshold: clr.poise_threshold * 1.5,
         ele_threshold: clr.ele_threshold * 1.5,
     }
-    // Expedition pack mob HP is 1.0 * expedition monster.base_life.
+    // G-FUN-01 scales both per-monster life and the actual rotation target.
     let exp_hp: f64 = mob_hp * 4.0
-    (prof, exp_hp, exp_hp)
+    (prof, exp_hp, target_hp * 4.0)
 }
 
 // ---------------------------------------------------------------------------
