@@ -12932,6 +12932,73 @@ priv fn polish_belt_variants(
     ev
 }
 
+// After a weapon change the old travel map can still fit every gem, but
+// leave a primary several levels below its cap. Move up to four shared
+// nodes between attributes and refit the entire loadout for both sets.
+priv fn polish_primary_travel(
+    world: sebbuild.poe_sim.WorldContext,
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    t0: std.time.Timer,
+    dl: u64,
+    mut best: sebbuild.poe_types.BuildState,
+    mut best_r: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.sys.Clock } {
+    if !stage_gates_met(best, best_r, stage) || best.travel_attrs.is_empty() { return 0u64 }
+    let ev = 0u64
+    let axes: [sebbuild.poe_types.TravelAttr; 3] = [.Str, .Dex, .Int]
+    for i in 0u64..best.skills.len() {
+        let eq = best.skills[i].clone()
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc
+            || (eq.name != best.primary_boss_skill && eq.name != best.primary_clear_skill)
+            || sebbuild.poe_gems.skill_is_default_weapon_attack(eq.name) { continue }
+        let .Some(cap) = sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage_by_name(
+            world.gems, eq.name, stage.char_lv, stage.allow_corrupt_gem_21,
+        ) else { continue }
+        if eq.gem_lv >= cap { continue }
+        let anchor = best.clone()
+        for src in axes {
+            for dst in axes {
+                if src == dst { continue }
+                let trial = anchor.clone()
+                trial.skills[i].gem_lv = cap
+                let moved = 0i32
+                for j in 0u64..trial.travel_attrs.len() {
+                    if remaining_stage_s(t0, dl) <= 0.1 { return ev }
+                    if moved >= 4i32 { break }
+                    let (nid, attr) = trial.travel_attrs[j]
+                    if attr != src || !trial.shared_nodes.contains(nid) { continue }
+                    trial.travel_attrs[j] = (nid, dst)
+                    moved += 1i32
+                    if respec_exceeded_with_csr(prev_opt, stage, trial, bundle.csr) { continue }
+                    let sets = resolve_active_ws_stats_for_state(world, spec, stage, trial)
+                    let (gs, gd, gi) = sebbuild.poe_opt_travel_gems.min_ws_attrs(sets.view_of())
+                    let attrs = Vec.new<(u8, i32, i32, i32)>()
+                    for ws in sets {
+                        attrs.push((ws.weapon_set, ws.str_val.to_i32(), ws.dex_val.to_i32(), ws.int_val.to_i32()))
+                    }
+                    let (fit, _) = sebbuild.poe_opt_travel_gems.fit_gems_to_ws_attrs(
+                        world.gems, trial, gs, gd, gi, 1i32, attrs.view_of(),
+                    )
+                    if fit.skills[i].gem_lv <= eq.gem_lv { continue }
+                    let cand = restore_asc_choices(trial, fit)
+                    let r = eval_state(world, spec, stage, cand)
+                    ev += 1u64
+                    if r.objective > best_r.objective + 1e-7 && stage_gates_met(cand, r, stage)
+                        && stage_budget_ok(world.economy, cand, stage)
+                        && best_legal_should_take_with_margin(world, spec, stage, cand, r, best, best_r, 1e-7) {
+                        best = cand
+                        best_r = r
+                    }
+                }
+            }
+        }
+    }
+    ev
+}
+
 // Probe complete loadouts before certification. A stronger weapon can lose a
 // defensive implicit, require different travel attributes or increase mana use.
 // Preserve achieved floors. A pre-existing rarity deficit must not prevent a
@@ -13107,6 +13174,7 @@ priv fn polish_endgame_loadout(
             lv = lv - 1i32
         }
     }
+    ev = ev + polish_primary_travel(world, bundle, spec, stage, prev_opt, t0, dl, mut best, mut best_r)
     if stage.tier == .Chase && remaining_stage_s(t0, dl) > 0.5 {
         ev = ev + polish_belt_variants(world, spec, stage, threads, t0, dl, mut best, mut best_r)
     }
