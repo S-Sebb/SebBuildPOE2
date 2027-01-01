@@ -11894,6 +11894,92 @@ pub fn optimize_stage_with_meta(
     optimize_stage_from_seed(world, asc_meta, spec, stage, prev_opt, opts, .None)
 }
 
+// Rending_Dash.txt:96-112,550-556. An ordinary pack needs an actual
+// killing blow before Eviscerate can spend its first charge. Grow the
+// generator independently of the attack, even while that attack has no hits.
+fn challenge_dash_links(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    mut finalists: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if st.primary_clear_skill != "Eviscerate" || st.primary_boss_skill != "Eviscerate" { return 0u64 }
+    let cand = st.clone()
+    let dash = for i in 0u64..cand.skills.len() {
+        if cand.skills[i].enabled && cand.skills[i].name == "Rending Dash" { break i }
+    } else { return 0u64 }
+    let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, "Rending Dash") else { return 0u64 }
+    for i in 0u64..cand.skills.len() {
+        if cand.skills[i].enabled && cand.skills[i].name == "Eviscerate" {
+            if (cand.skills[i].weapon_sets_mask & 3u8) == 0u8 { cand.skills[i].weapon_sets_mask = 3u8 }
+        }
+    }
+    let clear = sebbuild.poe_sim.primary_weapon_mask(cand, false)
+    cand.skills[dash].weapon_sets_mask = cand.skills[dash].weapon_sets_mask | clear
+    let score = eval_state(world, spec, stage, cand)
+    let evals = 1u64
+    if score.legal && sebbuild.poe_sim.final_sustain_ok(world, spec, stage, cand) {
+        finalists.push(cand)
+        return evals
+    }
+    cand.skills[dash].supports = []
+    cand.skills[dash].support_ids = []
+    let pricing = SupportPricing { costs: [], original: [], within_budget: false }
+    let options = Vec.new<u16>()
+    for sup in world.gems.supports.view_of() {
+        if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
+        if world.gems.support_mech[sup.id.to_u64()].zerphi_glory_req > 0.0 { continue }
+        if sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(sup.name, true) { continue }
+        if sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
+            && sup.more_phys_dmg <= 1.0 && sup.more_ele_dmg <= 1.0 && sup.more_max_phys <= 1.0
+            && sup.more_area_dmg <= 1.0 && sup.close_combat_max_more <= 0.0 { continue }
+        if is_support_allowed_for_skill_in_state(world.gems, cand, cand.skills[dash], sup.id, sup.name) {
+            options.push(sup.id)
+        }
+    }
+    for _slot in 1i32..stage.max_links {
+        let next = cand.clone()
+        let high = -1.0
+        for sid in options.view_of() {
+            let ids = cand.skills[dash].support_ids.clone()
+            if ids.contains(sid) { continue }
+            ids.push(sid)
+            let .Some(trial) = support_trial_state(world, stage, cand, dash, host, ids.view_of(), pricing) else { continue }
+            let r = eval_state(world, spec, stage, trial)
+            evals = evals + 1u64
+            if !r.legal && (r.legality_errors.len() != 1u64 || !r.legality_errors[0u64].contains("no Frenzy Charge generator")) { continue }
+            if r.clear_dps > high {
+                next = trial
+                high = r.clear_dps
+            }
+        }
+        if high < 0.0 { break }
+        cand = next
+        if sebbuild.poe_sim.final_sustain_ok(world, spec, stage, cand) {
+            finalists.push(cand.clone())
+            let res = eval_state(world, spec, stage, cand)
+            evals = evals + 1u64
+            if res.fun_criteria_met >= stage.min_fun_criteria { break }
+            // A working opener may still lack a clear trigger. Compete
+            // actual available Heralds on the mapping set, within Spirit.
+            let snap = build_eval_snapshot(world, spec, stage, cand, res)
+            let sp = build_spirit_opt_ctx(world, spec, stage, cand, snap, res, false)
+            for id in sp.pool_skill_ids.view_of() {
+                let sk = world.gems.skills[id.to_u64()]
+                if !sk.is_herald || sebbuild.poe_opt_skills_spirit.has_skill_named(cand.skills.view_of(), sk.name) { continue }
+                let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(cand, sk, stage, clear, sp) else { continue }
+                let trial = cand.clone()
+                trial.skills.push(eq)
+                let r = eval_state(world, spec, stage, trial)
+                evals = evals + 1u64
+                if r.legal && r.fun_criteria_met > res.fun_criteria_met { finalists.push(trial) }
+            }
+            break
+        }
+    }
+    evals
+}
+
 // Retain a proven clear group independently of the previous boss, utilities
 // and attributes. A disabled innate attack may also carry useful links.
 fn challenge_clear_groups(
@@ -12859,6 +12945,7 @@ priv fn optimize_stage_from_seed(
         trial.primary_clear_skill = finalists[i].primary_clear_skill.clone()
         finalists.push(trial)
     }
+    total_evals = total_evals + challenge_dash_links(world, spec, stage, cur_st, mut finalists)
     total_evals = total_evals + challenge_clear_groups(world, spec, stage, cur_st, cur_res, prev_opt, mut finalists)
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
     if !stage.is_campaign() {
