@@ -1033,6 +1033,8 @@ fn loc_skill_name(name: str, locale: sebbuild.poe_types.ExportLocale, gem_db: se
     if locale != .ZhTw { return name.clone() }
     let from_db = sebbuild.poe_gems.get_skill_zh_tw(gem_db, name)
     if !from_db.is_empty() { return from_db }
+    // zh_tw_dictionary_1.0.json:4384 names the curse in its on-block modifier.
+    if name == "Enfeeble" { return "衰弱" }
     zh_dict.loc_skill(name, locale)
 }
 
@@ -3780,6 +3782,8 @@ fn localize_zh_tw_stat_line(line: str, zh_dict: sebbuild.poe_export_core.ZhTwDic
         if rest == "% increased Damage with Daggers" { return "增加${num}%匕首傷害" }
         if rest == "% increased Damage with Swords" { return "增加${num}%劍類傷害" }
         if rest == "% increased Damage with Two Handed Weapons" { return "增加${num}%雙手武器傷害" }
+        if rest == "% increased Attack Speed while a Rare or Unique Enemy is in your Presence" { return "附近有稀有或傳奇敵人時增加${num}%攻擊速度" }
+        if rest == "% increased Energy Shield from Equipped Body Armour" { return "增加${num}%來自裝備胸甲的能量護盾" }
         if rest == "% increased Attack Speed" { return "增加${num}%攻擊速度" }
         if rest == "% increased Critical Damage Bonus" { return "增加${num}%暴擊傷害加成" }
         if rest == "% increased Critical Hit Chance" { return "增加${num}%暴擊率" }

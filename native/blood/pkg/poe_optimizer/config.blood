@@ -1249,7 +1249,8 @@ pub fn build_skill_opt_ctx(
             continue
         }
         elig_ids.push(sk.id)
-        if !sk.is_triggered && (sk.is_curse || sk.is_mark || sk.is_warcry || sk.is_spirit || sk.is_travel || sk.is_banner) {
+        if !sk.is_triggered && (sk.is_curse || sk.is_mark || sk.is_warcry || sk.is_spirit || sk.is_travel || sk.is_banner
+            || sk.name == "Blade Conduit" || sk.name == "Shock and Awe" || sk.name == "Slicing Winds") {
             util_ids.push(sk.id)
         }
     }

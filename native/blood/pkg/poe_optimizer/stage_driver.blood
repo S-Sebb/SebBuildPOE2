@@ -11813,6 +11813,26 @@ priv fn polish_endgame_loadout(
         }
     }
 
+    // Gear and travel changes can unlock utility gems that did not fit during Phase 1.
+    // Re-evaluate them on the final attributes before the exact support sweeps.
+    if remaining_stage_s(t0, dl) > 0.5 && best_r.legal {
+        let snap = build_eval_snapshot(world, spec, stage, best, best_r)
+        let ctx = build_skill_opt_ctx(world, spec, stage, best, snap, false)
+        let (trial, score) = sebbuild.poe_opt_skills_spirit.post_spirit_util_competition(
+            best, stage, world.gems, ctx,
+            { s =>
+                ev = ev + 1u64
+                eval_state(world, spec, stage, s)
+            },
+        )
+        if discrete_keep_gates(stage, best, best_r, trial, score) && stage_budget_ok(world.economy, trial, stage)
+            && best_legal_should_take_with_margin(world, spec, stage, trial, score, best, best_r, 1e-7)
+        {
+            best = restore_asc_choices(best, trial)
+            best_r = score
+        }
+    }
+
     // Revisit primary and curse levels (target-level cutoffs), including affordable
     // intermediate levels when the highest level cannot sustain its cost.
     for i in 0u64..best.skills.len() {
