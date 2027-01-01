@@ -708,9 +708,11 @@ priv fn parse_single_mod_line(line: str, is_weapon: bool, is_armour: bool) -> Ve
         return ops
     }
 
-    // Siegebreaker (uniques_1.0.json:17763-17767). Only these minion
-    // clauses are scoped away. Player and shared Life lines still apply.
-    if (s.starts_with("minions have ") && s.ends_with("% increased maximum life")) ||
+    // Forgotten Warden, Siegebreaker and minion-only reductions
+    // (uniques_1.0.json:2377,17765-17766,25789). Shared player lines like
+    // "You and your Minions have ..." keep their player contribution.
+    let ally_life = s.starts_with("minions have ") || s.starts_with("companions have ")
+    if (ally_life && (s.ends_with("% increased maximum life") || s.ends_with("% reduced maximum life"))) ||
        (s.starts_with("minions regenerate ") && s.ends_with("% of maximum life per second")) {
         return ops
     }
