@@ -7190,7 +7190,7 @@ test "Herald of Plague counts only active poison at death and never damages an u
     s.push_poison_with_prob(0.0, 2.0, 50.0, 0.5, 2i32)
     let flags = HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: true, no_dot: false }
     st.t = 0.5
-    step_herald_effects_session(mut st, cfg.clone(), mut s, 600.0, 600.0, 0.0, 0.25, 1i32, 0.0, flags.clone())
+    step_herald_effects_session(mut st, cfg.clone(), mut s, 600.0, 600.0, 0.0, 0.25, 1i32, 0.0, flags)
     assert st.packs_killed == 1i32
     assert st.plague_eligible_poisons == 1.5
     assert s.query(0.6).active_poison_dps == 0.0
