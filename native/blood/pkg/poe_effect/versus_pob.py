@@ -77,7 +77,7 @@ CONFIG = {
 LEFT_OUT = {
     "heroic_tragedy": "Heroic Tragedy: PoB2 0.28 does not know the passives it rewrites. Compared without the jewel.",
 }
-BY_ID = ("Weapon Mastery", "Karui Artefacts")
+BY_ID = ("Weapon Mastery", "Karui Artefacts", "Blood Magic")
 HEIGHTENED = "Heightened Charges: PoB2 counts its extra Strikes of Eviscerate in the hit, our fight adds them to the use."
 # Shares of a hit, so small ones can be far apart without meaning anything.
 TINY = 1.0
