@@ -166,6 +166,8 @@ fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.
     let sup_ids = sebbuild.poe_export.load_support_pob_gem_ids(paths.poe2db_dir)
     let choices = sebbuild.poe_export.load_tree_variants(paths.tree_json)
     let runtime = sebbuild.poe_pob_runner.resolve_pob2_runtime()?
+    // Part of every key below: an answer is only valid for the PoB2 that gave it.
+    let pob_id = "${runtime.pob_src}\n${std.sys.Fs.read_text(std.path.join(runtime.pob_src, "../manifest.xml"))?}"
     let base = sebbuild.poe_sim.hydrate_state_for_eval(world, sr0.state)
     let set = build_variants(world, spec, stage, base, args.len() > 6u64 && args[6] == "base")
     let earlier = if args.len() > 6u64 && args[6] != "base" { load_earlier(std.path.join(args[6], "shard${shard}"))? } else { Map.new<str, Earlier>() }
@@ -231,7 +233,7 @@ fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.
                 .Ok(sebbuild.poe_pob_runner.encode_plan_json(sebbuild.poe_pob_runner.parse_export_plan(xml, true)?, .Some(ws)))
             } catch { e => .Err(e.message) }
             let plan_json = match plan { .Ok(p) => p, .Err(m) => { export_error = m; continue } }
-            let hash = sebbuild.poe_types.sha256_hex(std.bytes.of_str("${xml}${plan_json}").view_of())
+            let hash = sebbuild.poe_types.sha256_hex(std.bytes.of_str("${pob_id}${xml}${plan_json}").view_of())
             w.field_str("hash_ws${ws}", hash)
             if earlier.get_view(hash) is .Some(e) {
                 w.field_str("dir_ws${ws}", e.dir)

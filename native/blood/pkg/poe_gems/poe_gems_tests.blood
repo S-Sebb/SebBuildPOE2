@@ -1874,3 +1874,26 @@ test "peer grants cannot mask cooldown, usage or Glory conflicts in either order
     assert !validate_named_support_group(db, host, ["Meginord's Pride", "Zerphi's Infamy"]).ok
     assert !validate_named_support_group(db, host, ["Zerphi's Infamy", "Meginord's Pride"]).ok
 } }
+
+// poe2db.tw/us/Cast_on_Critical, "Supported By /37", read 2027-01-01.
+// The pages leave out supports that take "any Skill". Upwelling is not obtainable in 1.0.1.
+test "a trigger meta gem itself is supported by exactly the supports the game lists" {
+    provide { std.sys.Host } {
+        let db = load_gem_db("../../data/poe2db_1.0")?
+        let listed: Vec<str> = [
+            "Vitality I", "Vitality II", "Herbalism I", "Herbalism II", "Cannibalism I", "Cannibalism II", "Thornskin I", "Thornskin II", "Direstrike I",
+            "Direstrike II", "Cool Headed", "Uhtred's Exodus", "Uhtred's Omen", "Uhtred's Augury", "Precision I", "Precision II", "Warm Blooded",
+            "Clarity I", "Clarity II", "Energy Retention", "Boundless Energy I", "Boundless Energy II", "Fluke", "Ixchel's Torment", "Mysticism I",
+            "Mysticism II", "Strong Hearted", "Atziri's Communion", "Atmospheric Mana", "Puppet Master I",
+            "Puppet Master II", "Her Declaration", "Seraph's Heart", "Arbiter's Reach", "Healing Runes",
+        ]
+        let .Some(host) = get_skill_by_name(db, "Cast on Critical") else { assert false; return () }
+        let wrong: Vec<str> = []
+        for i in 0u64..db.supports.len() {
+            let s = db.supports[i].name.clone()
+            let want = listed.contains(s) || s == "Dialla's Desire" || s == "Uruk's Smelting"
+            if support_reaches_meta_skill(db, host, i.to_u16()) != want { wrong.push(s) }
+        }
+        assert std.text.join(wrong, ", ") == ""
+    }
+}
