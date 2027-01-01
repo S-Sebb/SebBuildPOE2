@@ -63,6 +63,8 @@ jobs:
           SIM_JSON="$("$RUNNER_TEMP/sebbuild-cli" sim all)"
           echo "$SIM_JSON" | jq -e '
             def pos_finite: (type == "number") and isfinite and (. > 0);
+            # The packs still wear supports that the game has removed.
+            def removed: endswith("support is unobtainable in PoE2 1.0.1");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
@@ -72,12 +74,17 @@ jobs:
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
-            and ([.builds[] | .build_id as $bid | .stages[] | select(.legal != true) |
-                  [$bid, .stage_num, .legality_errors]] | sort) == ([
+            and ([.builds[] | .build_id as $bid | .stages[] | [$bid, .stage_num, (.legality_errors | map(select(removed)) | length)] | select(.[2] > 0)] | sort) == ([
+              ["chayula_dagger", 1, 1], ["chayula_dagger", 2, 1], ["chayula_dagger", 3, 3], ["chayula_dagger", 4, 2], ["chayula_dagger", 5, 1],
+              ["chayula_dagger", 6, 2], ["chayula_dagger", 7, 2], ["chayula_dagger", 8, 2], ["chayula_dagger", 9, 1],
+              ["maa_sword", 6, 1], ["maa_sword", 7, 1], ["maa_sword", 8, 1]
+            ] | sort)
+            and ([.builds[] | .build_id as $bid | .stages[] |
+                  [$bid, .stage_num, (.legality_errors | map(select(removed | not)))] | select(.[2] != [])] | sort) == ([
               ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div"]],
               ["chayula_dagger", 9, ["Boss timeline has 330 OOM events", "Clear timeline has 32 OOM events", "Expedition timeline has 52 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"]],
-              ["chayula_dagger", 10, ["Boss timeline has 151 OOM events", "Clear timeline has 47 OOM events", "Expedition timeline has 77 OOM events"]],
+              ["chayula_dagger", 10, ["Veilpiercer builds Dark Whispers from Despair, and their cost is not simulated", "Boss timeline has 151 OOM events", "Clear timeline has 47 OOM events", "Expedition timeline has 76 OOM events"]],
               ["maa_sword", 1, ["Weapon Set 1: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)", "Weapon Set 2: cumulative support gem attribute requirement (2R/1G/4B x 5) unmet (Int 19 < 20)"]],
               ["maa_sword", 2, ["Item Synthesized Stellar Amulet ilvl 24 below base/affix minimum 25"]],
               ["maa_sword", 5, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain"]],
@@ -89,7 +96,7 @@ jobs:
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,7.296944314634263],["maa_sword",9,0],["maa_sword",10,0]] | sort))
+                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,5.1643037229594055],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
@@ -106,22 +113,24 @@ jobs:
                elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
                      ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
-              (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",37]]
+              (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",25]]
                elif $first == 9 then [["Late",32],["Chase",47]]
-               else [["Act 4",5],["Act 5",8],["Act 6",32],["Early",3],["Mid",2],["Late",32],["Chase",47]] end) as $casts |
+               else [["Act 4",5],["Act 5",8],["Act 6",32],["Early",10],["Mid",2],["Late",32],["Chase",47]] end) as $casts |
               (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
               (if $maa then 94 else 76 end) as $respec |
-              (if $maa then 6 elif $first == 9 then 3 else 5 end) as $offline_critical |
+              ([$stages[].legality_errors[] | select(endswith("support is unobtainable in PoE2 1.0.1"))] | length) as $removed |
+              ((if $maa then 6 elif $first == 9 then 3 else 5 end) + $removed) as $offline_critical |
               (.stages_audited == ($stages | length))
               and (.severity_counts.CRITICAL == (($illegal | length) + $offline_critical))
-              and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high))
+              and (.severity_counts.HIGH == (3 * ($stages | length) + $p3_high + (if $maa then 1 else 0 end)))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
               and (.pillar_counts["3"] == (1 + $p3_high))
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3) |
                     [.stage,.code,.message]] == [["Late","RESPEC_CAP_EXCEEDED","Transition Mid -> Late uses \($respec) respec points (limit 10)"]])
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
                     [.stage,.message]] | sort) == $illegal
-              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code != "CURRENT_SIM_ILLEGAL") |
+              and ([.findings[] | select(.code == "INVALID_SUPPORT_GROUP")] | length) == $removed
+              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code != "CURRENT_SIM_ILLEGAL" and .code != "INVALID_SUPPORT_GROUP") |
                     [.stage,.code]] | sort) == ($saved | sort)
               and ([.findings[] | select(.severity == "HIGH" and .code == "STALE_SIM_DPS" and .pillar == 1) |
                     [.stage, (.message | split(" ")[0])]] | sort) ==
@@ -129,7 +138,7 @@ jobs:
               and ([.findings[] | select(.severity == "HIGH" and .pillar == 3 and .code == "FAILED_CASTS") |
                     [.stage,.message]] | sort) == ([$casts[] | [.[0], "Clear timeline suffered \(.[1]) OOM/failed cast event(s)"]] | sort)
               and ([.findings[] | select(.severity == "HIGH" and .code != "STALE_SIM_DPS" and .code != "FAILED_CASTS") | [.stage,.code]] ==
-                   (if $maa then [["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
+                   (if $maa then [["Chase","SUPPORT_DRAWBACK_NOT_SIMULATED"],["Late","LOW_CHAOS_RES"],["Late","LOW_CHAOS_RES"]] else [] end))
             ' > /dev/null
           }
 
