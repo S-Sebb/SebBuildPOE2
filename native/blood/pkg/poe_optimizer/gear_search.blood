@@ -696,6 +696,59 @@ priv fn defensive_boot_indices(options: [BootFit]) -> Vec<u64> {
     picks
 }
 
+priv fn fit_defensive_rolls(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> sebbuild.poe_types.BuildState {
+    let c = if state_meets_chaos_res_floor(st, r, stage) { st.clone() } else {
+        fit_defensive_suffix(world, stage, st, sebbuild.poe_types.STAT_CHAOS_RES,
+            stage.min_chaos_res_pct - min_net_chaos_res_pct(r))
+    }
+    fit_defensive_suffix(world, stage, c, sebbuild.poe_types.STAT_ITEM_RARITY,
+        stage.min_item_rarity - r.item_rarity_pct)
+}
+
+// A gear change may simultaneously remove cost conversion and leave too
+// little currency for the missing suffixes. Price the smaller group first,
+// then re-fit the recurring payment on that exact loadout.
+priv fn fund_defensive_refit(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut pool: FinalistPool,
+) -> u64 {
+    let evals = 0u64
+    let untrimmed = true
+    for i in 0u64..st.skills.len() {
+        let sk = st.skills[i]
+        if !sk.enabled { continue }
+        // A paid final socket on a utility skill can fund the same repair
+        // without removing a damage link from either primary.
+        let cuts = if sk.supports.len().to_i32() == stage.max_links - 1i32
+            || sebbuild.poe_opt_skills_spirit.is_primary_role(sk.role) { sk.supports.len() } else { 0u64 }
+        let count = if untrimmed { cuts + 1u64 } else { cuts }
+        untrimmed = false
+        for j in 0u64..count {
+            let t = st.clone()
+            if j < cuts {
+                t.skills[i] = sebbuild.poe_opt_skills_spirit.eq_without_support(sk, j)
+                t.skills[i].support_ids = sync_skill_support_ids(world.gems, t.skills[i].supports.view_of())
+            }
+            let trial = fit_defensive_rolls(world, stage, t, score)
+            let r = eval_state(world, spec, stage, trial)
+            evals += 1u64
+            if !stage.meets_ehp_floor(r.sim_ehp_min) || r.move_speed_pct + 1e-6 < stage.min_boots_ms
+                || !state_meets_chaos_res_floor(trial, r, stage) || r.item_rarity_pct < stage.min_item_rarity - 0.5 { continue }
+            if !mana_sustainable(r) {
+                evals += fit_engage_cost(world, spec, stage, trial, mut pool)
+                let (fixed, f, changed, n) = repair_primary_mana(world, spec, stage, trial, r)
+                evals += n
+                if changed > 0i32 && f.legal { let _ = measure_or_reuse(world, spec, fixed, f, mut pool) }
+            } else if r.legal { let _ = measure_or_reuse(world, spec, trial, r, mut pool) }
+        }
+    }
+    evals
+}
+
 priv fn recover_defensive_frontier(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -758,12 +811,10 @@ priv fn recover_defensive_frontier(
                 || r.fun_criteria_met < stage.min_fun_criteria { continue }
             if !r.legal && compute_min_attr_margin_from_ws(world.gems, t,
                 resolve_active_ws_stats_for_state(world, spec, stage, t).view_of()) < 0i32 { continue }
-            let c = if state_meets_chaos_res_floor(t, r, stage) { t.clone() } else {
-                fit_defensive_suffix(world, stage, t, sebbuild.poe_types.STAT_CHAOS_RES,
-                    stage.min_chaos_res_pct - min_net_chaos_res_pct(r))
+            if !mana_sustainable(r) {
+                evals += fund_defensive_refit(world, spec, stage, t, r, mut pool)
             }
-            let base = fit_defensive_suffix(world, stage, c, sebbuild.poe_types.STAT_ITEM_RARITY,
-                stage.min_item_rarity - r.item_rarity_pct)
+            let base = fit_defensive_rolls(world, stage, t, r)
             let variants = Vec.new<sebbuild.poe_types.BuildState>()
             variants.push(base.clone())
             if !r.legal && stage.require_ele_res_cap {
@@ -799,6 +850,7 @@ priv fn recover_defensive_frontier(
             if repaired >= 6i32 { break }
         }
     }
+    if pool.keys.len() > before { evals += fit_pack_utilities(world, spec, stage, mut pool) }
     evals
 }
 
