@@ -8782,7 +8782,9 @@ priv fn strip_invalid_supports_for_state(
                     _ => true,
                 }
             }
-            if host_ok && sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, out, eq, sname) {
+            let glory_ok = sname != "Zerphi's Infamy"
+                || sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(out, world.gems, si.to_i64())
+            if host_ok && glory_ok && sebbuild.poe_opt_skills_spirit.herald_support_allowed(world.gems, out, eq, sname) {
                 kept.push(sname.clone())
             } else {
                 skill_chg = true
