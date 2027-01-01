@@ -5800,3 +5800,11 @@ test "Inactive item grant requires the equipped item and exact grant and cannot 
     assert inactive_item_grant(group, gem, slots, items, mut seen)
     assert !inactive_item_grant(group, gem, slots, items, mut seen)
 }
+
+test "Stale prose ignores passives that merely contain a skill's name" {
+    let guide = "<x>{Respec:} Ascendancy: take Sap of Nightmares. Eclipse\n<x>{Clear:} Viper Strike. Nightmares\n<x>{重置：}惡夢樹液"
+    let prose = skill_prose_lines(guide)
+    assert prose == "<x>{Clear:} Viper Strike. Nightmares"
+    assert !has_whole_name("viper strike. nightmares", "nightmare")
+    assert has_whole_name("at full glory, use nightmare", "nightmare") && has_whole_name("nightmare -> stab", "nightmare")
+}

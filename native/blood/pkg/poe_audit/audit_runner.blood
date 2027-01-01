@@ -2232,6 +2232,36 @@ fn check_build_doc_supports_parity(
     }
 }
 
+// Setup rows name quest rewards, passives and Ascendancy changes, which may share
+// words with skills ("Sap of Nightmares"). Only the other rows tell what to use.
+priv fn skill_prose_lines(desc: str) -> str {
+    let out = Vec.new<str>()
+    for ln in desc.lines() {
+        let setup = false
+        for label in ["{Quest", "{Anoint", "{Amulet anoint", "{Free Weapon Mastery", "{Respec", "{Transition", "{任務", "{塗油", "{項鍊塗油", "{免費武器專精", "{重置", "{轉型"] {
+            if ln.contains(label) { setup = true }
+        }
+        if !setup { out.push(ln.clone()) }
+    }
+    std.text.join(out, "\n")
+}
+
+priv fn is_low_letter(b: u8) -> bool { b >= 97u8 && b <= 122u8 }
+
+// "nightmare" is not part of "nightmares". Both arguments are lower case.
+priv fn has_whole_name(text: str, name: str) -> bool {
+    let n = name.len()
+    if n == 0u64 || text.len() < n { return false }
+    for i in 0u64..(text.len() - n + 1u64) {
+        if text.byte(i) != name.byte(0u64) || (i > 0u64 && is_low_letter(text.byte(i - 1u64))) { continue }
+        if i + n < text.len() && is_low_letter(text.byte(i + n)) { continue }
+        let same = true
+        for k in 1u64..n { if text.byte(i + k) != name.byte(k) { same = false; break } }
+        if same { return true }
+    }
+    false
+}
+
 priv fn build_known_unequipped_skills_for_desc(
     stage_skills: [sebbuild.poe_types.EquippedSkill],
     res: AuditResources,
@@ -2242,8 +2272,9 @@ priv fn build_known_unequipped_skills_for_desc(
     let out = Vec.new<str>()
     if !res.has_gems && res.skill_prose_candidates.is_empty() { return out }
     if filter_by_desc && desc.is_empty() { return out }
+    let prose = skill_prose_lines(desc)
     let desc_low = if filter_by_desc && !is_zh_tw {
-        sebbuild.poe_export_core.ascii_lower_str(desc)
+        sebbuild.poe_export_core.ascii_lower_str(prose)
     } else {
         ""
     }
@@ -2257,7 +2288,7 @@ priv fn build_known_unequipped_skills_for_desc(
             let cand = if is_zh_tw { entry.zh_name } else { entry.en_name }
             if cand.is_empty() { continue }
             if filter_by_desc {
-                let hit = if is_zh_tw { desc.contains(cand) } else { desc_low.contains(entry.en_lower) }
+                let hit = if is_zh_tw { prose.contains(cand) } else { has_whole_name(desc_low, entry.en_lower) }
                 if !hit { continue }
             }
             if !eq_built {
@@ -2301,9 +2332,9 @@ priv fn build_known_unequipped_skills_for_desc(
         if cand.is_empty() { continue }
         if filter_by_desc {
             let hit = if is_zh_tw {
-                desc.contains(cand)
+                prose.contains(cand)
             } else {
-                desc_low.contains(sebbuild.poe_export_core.ascii_lower_str(cand))
+                has_whole_name(desc_low, sebbuild.poe_export_core.ascii_lower_str(cand))
             }
             if !hit { continue }
         }
