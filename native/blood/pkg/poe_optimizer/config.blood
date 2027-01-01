@@ -460,16 +460,23 @@ pub fn resolve_active_ws_stats_for_state(
     state: sebbuild.poe_types.BuildState,
 ) -> Vec<sebbuild.poe_types.ResolvedWeaponSetStats> {
     let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, state)
+    resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+}
+
+priv fn resolve_hydrated_ws_stats(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    hydrated: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_types.ResolvedWeaponSetStats> {
     let has3 = stage_has_ws3(hydrated)
-    let bundle = world.tree_bundle_for_class(
-        if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name },
-    )
+    let cls = if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name }
     let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
     let n_ws: u8 = if has3 { 3u8 } else { 2u8 }
     let out = Vec.with_capacity<sebbuild.poe_types.ResolvedWeaponSetStats>(n_ws.to_u64())
     for ws_u in 1u8..(n_ws + 1u8) {
         let other_ws: u8 = if ws_u == 1u8 { 2u8 } else { 1u8 }
-        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, ws_u)
+        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_class_tree_stats(world, cls, hydrated, ws_u)
         let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
         let prims_ws = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, ws_u, other_ws, 0u64)
         out.push(sebbuild.poe_sim_stats.resolve_ws_stats(
@@ -524,6 +531,19 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
     st: sebbuild.poe_types.BuildState,
 ) -> (sebbuild.poe_types.BuildState, bool) {
+    let gear = sebbuild.poe_sim.prepare_gear(world, st)
+    reconcile_travel_prepared(world, csr, spec, stage, prev_opt, st, gear)
+}
+
+priv fn reconcile_travel_prepared(
+    world: sebbuild.poe_sim.WorldContext,
+    csr: sebbuild.poe_types.TreeGraphCSR,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    prev_opt: Option<sebbuild.poe_types.UnifiedStageResult>,
+    st: sebbuild.poe_types.BuildState,
+    gear: sebbuild.poe_sim.PreparedGear,
+) -> (sebbuild.poe_types.BuildState, bool) {
     let (pruned, pruned_chg) = reconcile_travel_attrs(st)
     let has3 = stage_has_ws3(pruned)
     let tnodes = sebbuild.poe_opt_travel_gems.collect_travel_nodes_from_state(
@@ -572,17 +592,18 @@ pub fn reconcile_travel_attrs_for_world_with_prev(
     } else {
         false
     }
-    let ws_stats = resolve_active_ws_stats_for_state(world, spec, stage, seeded)
+    let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, seeded, gear)
+    let ws_stats = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
     let cur_min_margin = compute_min_attr_margin_from_ws(world.gems, seeded, ws_stats.view_of())
     let need_margin_repair = cur_min_margin <= 0i32
     if !missing_any && !need_margin_repair {
         return (seeded, seeded_chg)
     }
     if locked && prev_opt is .Some(prev) {
-        let (planned, _) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, sebbuild.poe_opt_travel_gems.allocated_travel_attrs(prev.state).view_of())
+        let (planned, _) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, gear, sebbuild.poe_opt_travel_gems.allocated_travel_attrs(prev.state).view_of())
         return (planned, planned.travel_attrs != st.travel_attrs)
     }
-    let (rec_st, rec_chg) = reconcile_travel_attrs_for_world(world, csr, spec, stage, seeded)
+    let (rec_st, rec_chg) = reconcile_travel_with_lock(world, csr, spec, stage, seeded, gear, [])
     if has_respec_limit && respec_exceeded_with_csr(prev_opt, stage, rec_st, csr) {
         match prev_opt {
             .Some(prev) => {
@@ -615,7 +636,7 @@ pub fn reconcile_travel_attrs_for_world(
     stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
 ) -> (sebbuild.poe_types.BuildState, bool) {
-    reconcile_travel_with_lock(world, csr, spec, stage, st, [])
+    reconcile_travel_with_lock(world, csr, spec, stage, st, sebbuild.poe_sim.prepare_gear(world, st), [])
 }
 
 priv fn reconcile_travel_with_lock(
@@ -624,6 +645,7 @@ priv fn reconcile_travel_with_lock(
     spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState,
+    gear: sebbuild.poe_sim.PreparedGear,
     locked_attrs: [(i32, sebbuild.poe_types.TravelAttr)],
 ) -> (sebbuild.poe_types.BuildState, bool) {
     let (pruned, pruned_chg) = reconcile_travel_attrs(st)
@@ -644,13 +666,14 @@ priv fn reconcile_travel_with_lock(
     } else {
         false
     }
-    let ws_stats = resolve_active_ws_stats_for_state(world, spec, stage, pruned)
+    let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, pruned, gear)
+    let ws_stats = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
     let cur_min_margin = compute_min_attr_margin_from_ws(world.gems, pruned, ws_stats.view_of())
     let need_margin_repair = cur_min_margin <= 0i32
     if !missing_any && !need_margin_repair {
         return (pruned, pruned_chg)
     }
-    let affs = compute_ws_attr_affines_from_state(world, spec, stage, pruned)
+    let affs = hydrated_ws_attr_affines(world, spec, stage, hydrated)
     let buf = sebbuild.poe_opt_travel_gems.attr_margin_buffer(stage)
     let tm_in = sebbuild.poe_opt_travel_gems.TravelPlanInput {
         stage: stage.clone(),
@@ -703,7 +726,8 @@ priv fn reconcile_travel_with_lock(
     let out = clone_build_state(pruned)
     out.travel_attrs = filled
     if !missing_any {
-        let new_ws = resolve_active_ws_stats_for_state(world, spec, stage, out)
+        let (updated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, out, gear)
+        let new_ws = resolve_hydrated_ws_stats(world, spec, stage, updated)
         let new_margin = compute_min_attr_margin_from_ws(world.gems, out, new_ws.view_of())
         if new_margin <= cur_min_margin {
             return (pruned, pruned_chg)
@@ -4086,6 +4110,15 @@ pub fn compute_ws_attr_affines_from_state(
     state: sebbuild.poe_types.BuildState,
 ) -> Vec<sebbuild.poe_opt_travel_gems.WsAttrAffine> {
     let hydrated = sebbuild.poe_sim.hydrate_state_for_eval(world, state)
+    hydrated_ws_attr_affines(world, spec, stage, hydrated)
+}
+
+priv fn hydrated_ws_attr_affines(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    hydrated: sebbuild.poe_types.BuildState,
+) -> Vec<sebbuild.poe_opt_travel_gems.WsAttrAffine> {
     let has3 = stage_has_ws3(hydrated)
     let has_ws2_weap = for it in hydrated.items.view_of() {
         if it.slot == .Weapon2 || it.slot == .Offhand2 { break true }
@@ -4093,16 +4126,14 @@ pub fn compute_ws_attr_affines_from_state(
         false
     }
     let (gems_waived, equip_waived) = sebbuild.poe_export.compute_vertex_waived_flags(hydrated.items.view_of())
-    let bundle = world.tree_bundle_for_class(
-        if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name },
-    )
+    let cls = if !hydrated.class_name.is_empty() { hydrated.class_name } else { spec.class_name }
     let (camp_deltas, _) = sebbuild.poe_sim.collect_campaign_deltas(hydrated, stage)
     let n_ws: u8 = if has3 { 3u8 } else { 2u8 }
     let out = Vec.with_capacity<sebbuild.poe_opt_travel_gems.WsAttrAffine>(n_ws.to_u64())
 
     for ws_u in 1u8..(n_ws + 1u8) {
         let other_ws: u8 = if ws_u == 1u8 { 2u8 } else { 1u8 }
-        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_ws_tree_stats(bundle, hydrated, ws_u)
+        let (_, tree_ws, _) = sebbuild.poe_sim.aggregate_class_tree_stats(world, cls, hydrated, ws_u)
         let jewel_ws = sebbuild.poe_sim.collect_jewel_deltas(world, hydrated, ws_u)
         let prims_ws = sebbuild.poe_sim.collect_unique_primitives(world, hydrated, ws_u, other_ws, 0u64)
 

@@ -1843,9 +1843,18 @@ pub fn evaluate_gear_trial(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     trial: sebbuild.poe_types.BuildState, gear: PreparedGear,
 ) -> sebbuild.poe_types.SimResult {
-    if trial.items.len() < gear.raw.len() { return evaluate_build_state(world, spec, stage, trial) }
+    let (state, errors) = hydrate_gear_trial(world, trial, gear)
+    evaluate_hydrated(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None)
+}
+
+// Attribute planning and full simulation share the same item identity check,
+// suffix handling and error collection, even on an unsuccessful finalization.
+pub fn hydrate_gear_trial(
+    world: WorldContext, trial: sebbuild.poe_types.BuildState, gear: PreparedGear,
+) -> (sebbuild.poe_types.BuildState, Vec<str>) {
+    if trial.items.len() < gear.raw.len() { return hydrate_state_for_eval_with_errors(world, trial) }
     for i in 0u64..gear.raw.len() {
-        if trial.items[i] != gear.raw[i] { return evaluate_build_state(world, spec, stage, trial) }
+        if trial.items[i] != gear.raw[i] { return hydrate_state_for_eval_with_errors(world, trial) }
     }
     let items = gear.items.clone()
     let errors = gear.errors.clone()
@@ -1855,9 +1864,7 @@ pub fn evaluate_gear_trial(
         for it in extra { items.push(it.clone()) }
         for err in more_errors { errors.push(err.clone()) }
     }
-    let state = with_hydrated_items(trial, move items)
-    evaluate_hydrated(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None)
-
+    (with_hydrated_items(trial, move items), errors)
 }
 
 // ---------------------------------------------------------------------------
@@ -3002,7 +3009,7 @@ priv fn class_node_has_stat(world: WorldContext, class_name: str, pid: i32, sid:
     bundle_node_has_stat(world.tree_bundle_for_class(class_name), pid, sid)
 }
 
-priv fn aggregate_class_tree_stats(
+pub fn aggregate_class_tree_stats(
     world: WorldContext, class_name: str, state: sebbuild.poe_types.BuildState, ws: u8,
 ) -> (sebbuild.poe_types.StatBlock, Vec<sebbuild.poe_types.StatDelta>, TreeExtraFlags) {
     if WorldContext.is_monk_class(class_name) { return aggregate_ws_tree_stats(world.monk_bundle, state, ws) }

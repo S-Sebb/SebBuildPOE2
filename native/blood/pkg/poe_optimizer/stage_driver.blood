@@ -5765,7 +5765,7 @@ fn run_final_passive_refill(
         let cand_raw = preserve_free_wm_ws_nodes(
             world.raw_tree, cur_st, apply_tree_split_state(bundle, cur_st, fill.state),
         )
-        let (cand, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
+        let (cand, _) = reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_raw, gear)
         if !respec_exceeded_with_csr(prev_opt, stage, cand, csr)
             && stage_budget_ok(world.economy, cand, stage)
         {
@@ -5799,7 +5799,7 @@ fn run_final_passive_refill(
             csr, dead_arch, ci_incompat, ci_idx, eff_bud_raw_sh, cur_st, cur_res,
             { cand_raw, _add_raw =>
                 let (cand, _) = if travel_attrs_missing_any(csr, cand_raw) {
-                    reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
+                    reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_raw, gear)
                 } else {
                     reconcile_travel_attrs(cand_raw)
                 }
@@ -5843,7 +5843,7 @@ fn run_final_passive_refill(
             csr, dead_arch, ci_incompat, ci_idx, eff_bud_raw_mn, cur_st, cur_res,
             { cand_raw =>
                 let (cand, _) = if travel_attrs_missing_any(csr, cand_raw) {
-                    reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
+                    reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_raw, gear)
                 } else {
                     reconcile_travel_attrs(cand_raw)
                 }
@@ -5933,7 +5933,7 @@ fn run_final_passive_refill(
                     cand_raw.shared_nodes.push(rid)
                 }
                 let (cand, _) = if travel_attrs_missing_any(csr, cand_raw) {
-                    reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
+                    reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_raw, gear)
                 } else {
                     reconcile_travel_attrs(cand_raw)
                 }
@@ -6054,7 +6054,7 @@ fn run_final_passive_refill(
                         cand_raw.ws2_nodes.push(nb_raw)
                     }
                     let (cand, _) = if travel_attrs_missing_any(csr, cand_raw) {
-                        reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
+                        reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_raw, gear)
                     } else {
                         reconcile_travel_attrs(cand_raw)
                     }
@@ -6324,11 +6324,13 @@ priv fn replace_stray_attr_leaves(
             if ws1 { cand_drop.ws1_nodes = remove_i32_once(cand_drop.ws1_nodes.view_of(), l_raw) }
             else if ws2 { cand_drop.ws2_nodes = remove_i32_once(cand_drop.ws2_nodes.view_of(), l_raw) }
             else { cand_drop.shared_nodes = remove_i32_once(cand_drop.shared_nodes.view_of(), l_raw) }
-            let (cand_drop_rec, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_drop)
+            let (cand_drop_rec, _) = reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_drop, gear)
             if respec_exceeded_with_csr(prev_opt, stage, cand_drop_rec, csr) { continue }
             // Do NOT protect a pure attribute leaf solely for the 10-point margin target:
             // as long as attribute requirements remain legally satisfied (margin >= 0), allow swapping it.
-            if min_attr_margin_for_state(world, spec, stage, cand_drop_rec) < 0i32 { continue }
+            let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, cand_drop_rec, gear)
+            let sets = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+            if compute_min_attr_margin_from_ws(world.gems, cand_drop_rec, sets.view_of()) < 0i32 { continue }
 
             let base_rec = cand_drop_rec
             let alloc_m = Vec.filled<u8>(n_u, 0u8)
@@ -6379,13 +6381,15 @@ priv fn replace_stray_attr_leaves(
                     else if ws2 { cand_raw.ws2_nodes.push(nb_raw) }
                     else { cand_raw.shared_nodes.push(nb_raw) }
                     let (cand, _) = if travel_attrs_missing_any(csr, cand_raw) {
-                        reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_raw)
+                        reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_raw, gear)
                     } else {
                         reconcile_travel_attrs(cand_raw)
                     }
                     if respec_exceeded_with_csr(prev_opt, stage, cand, csr) { continue }
                     if !stage_budget_ok(world.economy, cand, stage) { continue }
-                    if min_attr_margin_for_state(world, spec, stage, cand) < 0i32 { continue }
+                    let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, cand, gear)
+                    let sets = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
+                    if compute_min_attr_margin_from_ws(world.gems, cand, sets.view_of()) < 0i32 { continue }
                     let new_attr_leaves = count_stray_attr_leaves(csr, bundle.raw_id_to_idx, cand)
                     if !stray_attr_leaf_swap_improves_hygiene(new_attr_leaves == 0i32, cur_attr_leaves, new_attr_leaves)
                         || !split_connected(bundle, stage, cand) { continue }
@@ -7436,7 +7440,8 @@ fn run_fast_passive_coordinate_descent(
         if remaining_stage_s(t0, deadline_ms) <= 0.25 {
             break
         }
-        let cur_ws_fp = resolve_active_ws_stats_for_state(world, spec, stage, cur_st)
+        let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, cur_st, gear)
+        let cur_ws_fp = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
         let cur_margin_fp = compute_min_attr_margin_from_ws(world.gems, cur_st, cur_ws_fp.view_of())
         let alloc_mask = Vec.filled<u8>(n, 0u8)
         if csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n {
@@ -7598,7 +7603,7 @@ fn run_fast_passive_coordinate_descent(
                 let (cand_pruned, _) = reconcile_travel_attrs(cand)
                 let needs_attr_rec = travel_attrs_missing_any(csr, cand_pruned)
                 let cand_rec = if needs_attr_rec {
-                    let (rec_full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_pruned)
+                    let (rec_full, _) = reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_pruned, gear)
                     rec_full
                 } else {
                     cand_pruned
@@ -7674,7 +7679,7 @@ fn run_fast_passive_coordinate_descent(
                 let (cand_pruned, _) = reconcile_travel_attrs(cand)
                 let needs_attr_rec = travel_attrs_missing_any(csr, cand_pruned)
                 let cand_rec = if needs_attr_rec {
-                    let (rec_full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_pruned)
+                    let (rec_full, _) = reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_pruned, gear)
                     rec_full
                 } else {
                     cand_pruned
@@ -7973,7 +7978,7 @@ priv fn score_passive_trial(
     let (cand_pruned, _) = reconcile_travel_attrs(cand)
     let needs_attr_rec = travel_attrs_missing_any(csr, cand_pruned)
     let cand_rec = if needs_attr_rec {
-        let (rec_full, _) = reconcile_travel_attrs_for_world_with_prev(world, csr, spec, stage, prev_opt, cand_pruned)
+        let (rec_full, _) = reconcile_travel_prepared(world, csr, spec, stage, prev_opt, cand_pruned, gear)
         rec_full
     } else {
         cand_pruned
@@ -8019,7 +8024,8 @@ fn run_full_passive_swap_sweep_ex(
             timed_out = true
             break
         }
-        let cur_ws_pw = resolve_active_ws_stats_for_state(world, spec, stage, cur_st)
+        let (hydrated, _) = sebbuild.poe_sim.hydrate_gear_trial(world, cur_st, gear)
+        let cur_ws_pw = resolve_hydrated_ws_stats(world, spec, stage, hydrated)
         let cur_margin_pw = compute_min_attr_margin_from_ws(world.gems, cur_st, cur_ws_pw.view_of())
         let alloc_mask = Vec.filled<u8>(n, 0u8)
         if csr.root_idx >= 0i32 && csr.root_idx.to_u64() < n {
