@@ -448,9 +448,15 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, sp_off) - base_ehp) < 1e-6
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, sp_on) > base_ehp
 
-    // Barkskin adds armour from ES lost
+    // Barkskin adds armour from ES lost, capped at Item Armour on Equipped Armour Items
     let bk_ex = DefenseExtras { bare_pob: false, barkskin_es_lost_frac: 0.80 }
-    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, bk_ex) > base_ehp
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, bk_ex) - base_ehp) < 1e-6
+    let bk_cap_ex = DefenseExtras {
+        bare_pob: false,
+        barkskin_es_lost_frac: 0.80,
+        item_armour_from_armour_items: 500.0,
+    }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, bk_cap_ex) > base_ehp
 
     // Charge Regulation Endurance boosts armour, evasion, ES
     let cr_ex = DefenseExtras { bare_pob: false, has_charge_regulation_endurance: true, charge_reg_end_more_def_pct: 25.0 }
@@ -2369,4 +2375,160 @@ test "W29B-04 R25 MAA3 #4 Battle-hardened (56910) reduced critical damage bonus"
     // Brass Dome takes precedence when already set.
     let e_bd_20: f64 = estimate_pob2_total_ehp_for_ws(ws_569_20, 82i32, false, ex_bd, true)
     assert std.f64.abs(e_bd_20 - e_bd) < 1e-9
+}
+
+test "W30B-03 R26 Chayula 1 #1 Barkskin caps at item armour on equipped armour items" {
+    let ws = make_test_ws_stats(2000.0, 4000.0, 0.0, 5000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let base_ex = DefenseExtras { bare_pob: false }
+    let base_ehp: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, base_ex)
+
+    // Without equipped armour item cap (0.0), Barkskin adds 0 Armour even with high ws_stats.armour and max_es.
+    let bk_zero_ex = DefenseExtras { bare_pob: false, barkskin_es_lost_frac: 0.80 }
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, true, bk_zero_ex) - base_ehp) < 1e-9
+
+    // With item_armour_from_armour_items = 120.0, 0.25 * 4000 * 0.80 = 800.0 is capped to 120.0.
+    let ws_cap = make_test_ws_stats(2000.0, 4000.0, 0.0, 5000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_cap.stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, 120.0)
+    let ws_plus120 = make_test_ws_stats(2000.0, 4000.0, 0.0, 5120.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ehp_cap: f64 = estimate_combat_ehp_for_ws_full(ws_cap, 82i32, true, bk_zero_ex)
+    let ehp_expected: f64 = estimate_combat_ehp_for_ws_full(ws_plus120, 82i32, true, base_ex)
+    assert ehp_cap > base_ehp
+    assert std.f64.abs(ehp_cap - ehp_expected) < 1e-6
+
+    // Explicit override on DefenseExtras also caps cleanly at 120.0.
+    let bk_ov_ex = DefenseExtras {
+        bare_pob: false,
+        barkskin_es_lost_frac: 0.80,
+        item_armour_from_armour_items: 120.0,
+    }
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, true, bk_ov_ex) - ehp_expected) < 1e-6
+}
+
+test "W30B-03 R26 Code 1 #6 Made to Last (44952) wires phys_prevented_life_recoup_pct" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ws_mtl = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_mtl.stats.set(sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT, 5.0)
+    let ws_neg = make_test_ws_stats(2000.0, 0.0, 0.0, 20000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_neg.stats.set(sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT, -5.0)
+
+    let ex_cbt = DefenseExtras { bare_pob: false }
+    let ex_bare = DefenseExtras { bare_pob: true }
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_cbt, true)
+    let e_mtl: f64 = estimate_pob2_total_ehp_for_ws(ws_mtl, 82i32, false, ex_cbt, true)
+    let e_neg: f64 = estimate_pob2_total_ehp_for_ws(ws_neg, 82i32, false, ex_cbt, true)
+    assert e_mtl > e_base
+    assert std.f64.abs(e_neg - e_base) < 1e-9
+
+    // Layer A ignores recoup.
+    let e_bare_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_bare, false)
+    let e_bare_mtl: f64 = estimate_pob2_total_ehp_for_ws(ws_mtl, 82i32, false, ex_bare, false)
+    assert std.f64.abs(e_bare_mtl - e_bare_base) < 1e-9
+}
+
+test "W30B-03 R26 Code 1 #7 Mending Deflection (9652) wires deflected_recoup_life_pct" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_base.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 100.0)
+    let ws_md = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_md.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 100.0)
+    ws_md.stats.set(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE, 20.0)
+
+    let ws_nodefl = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ws_nodefl_md = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_nodefl_md.stats.set(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE, 20.0)
+
+    let ex_cbt = DefenseExtras { bare_pob: false }
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_cbt, true)
+    let e_md: f64 = estimate_pob2_total_ehp_for_ws(ws_md, 82i32, false, ex_cbt, true)
+    assert e_md > e_base
+
+    // With 0 Deflection chance, Mending Deflection grants no extra EHP.
+    let e_nd_base: f64 = estimate_pob2_total_ehp_for_ws(ws_nodefl, 82i32, false, ex_cbt, true)
+    let e_nd_md: f64 = estimate_pob2_total_ehp_for_ws(ws_nodefl_md, 82i32, false, ex_cbt, true)
+    assert std.f64.abs(e_nd_md - e_nd_base) < 1e-9
+}
+
+test "W30B-03 R26 Code 1 #4 Favourable Odds (19546) adds deflection rating while surrounded" {
+    let ws_base = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_base.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 100.0)
+    let ws_fo = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_fo.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 100.0)
+    ws_fo.stats.set(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED, 10.0)
+    let ws_inc10 = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_inc10.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 100.0)
+    ws_inc10.stats.set(sebbuild.poe_types.STAT_DEFLECT_RATING_INC, 10.0)
+
+    let ex_off = DefenseExtras { bare_pob: false, is_surrounded: false }
+    let ex_on = DefenseExtras { bare_pob: false, is_surrounded: true }
+    let e_base: f64 = estimate_pob2_total_ehp_for_ws(ws_base, 82i32, false, ex_off, true)
+    let e_fo_off: f64 = estimate_pob2_total_ehp_for_ws(ws_fo, 82i32, false, ex_off, true)
+    let e_fo_on: f64 = estimate_pob2_total_ehp_for_ws(ws_fo, 82i32, false, ex_on, true)
+    let e_inc10: f64 = estimate_pob2_total_ehp_for_ws(ws_inc10, 82i32, false, ex_off, true)
+    assert std.f64.abs(e_fo_off - e_base) < 1e-9
+    assert e_fo_on > e_base
+    assert std.f64.abs(e_fo_on - e_inc10) < 1e-9
+
+    // Also applies through compute_defense_for_ws_with (both phys_ehp and total_ehp).
+    let d_fo_off = compute_defense_for_ws_with(ws_fo, 82i32, false, ex_off)
+    let d_fo_on = compute_defense_for_ws_with(ws_fo, 82i32, false, ex_on)
+    let d_inc10 = compute_defense_for_ws_with(ws_inc10, 82i32, false, ex_off)
+    assert d_fo_on.phys_ehp > d_fo_off.phys_ehp
+    assert std.f64.abs(d_fo_on.total_ehp - d_inc10.total_ehp) < 1e-9
+
+    // STAT_SURROUNDED_FEWER_ENEMIES >= 4.0 activates surrounded even when ex.is_surrounded is false.
+    let ws_fewer = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 10000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_fewer.stats.set(sebbuild.poe_types.STAT_EV_TO_DEFLECT, 100.0)
+    ws_fewer.stats.set(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED, 10.0)
+    ws_fewer.stats.set(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, 4.0)
+    let e_fewer: f64 = estimate_pob2_total_ehp_for_ws(ws_fewer, 82i32, false, ex_off, true)
+    assert std.f64.abs(e_fewer - e_inc10) < 1e-9
+}
+
+test "W30B-03 R26 Code 1 #3 Vengeful Fury (54937) scales armour additively without double-counting" {
+    // Base Armour 1000, +100% inc Armour => 2000 Armour.
+    let ws_0 = make_test_ws_stats(2000.0, 0.0, 0.0, 2000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_0.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT, 100.0)
+    ws_0.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE, 1.0)
+
+    // Pre-resolved at 10 Rage => 1000 * (1 + 110/100) = 2100 Armour.
+    let ws_10 = make_test_ws_stats(2000.0, 0.0, 0.0, 2100.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_10.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT, 100.0)
+    ws_10.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE, 1.0)
+
+    // Expected at 30 Rage => 1000 * (1 + 130/100) = 2300 Armour.
+    let ws_2300 = make_test_ws_stats(2000.0, 0.0, 0.0, 2300.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_2300.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT, 100.0)
+
+    let ex_0 = DefenseExtras { bare_pob: false }
+    let ex_30_from_0 = DefenseExtras { bare_pob: false, base_assumed_rage: 0.0, combat_rage: 30.0 }
+    let ex_30_from_10 = DefenseExtras { bare_pob: false, base_assumed_rage: 10.0, combat_rage: 30.0 }
+    let ex_10_from_10 = DefenseExtras { bare_pob: false, base_assumed_rage: 10.0, combat_rage: 10.0 }
+
+    let e_base: f64 = estimate_combat_ehp_for_ws_full(ws_0, 82i32, true, ex_0)
+    let e_2300: f64 = estimate_combat_ehp_for_ws_full(ws_2300, 82i32, true, ex_0)
+    let e_30_from_0: f64 = estimate_combat_ehp_for_ws_full(ws_0, 82i32, true, ex_30_from_0)
+    let e_30_from_10: f64 = estimate_combat_ehp_for_ws_full(ws_10, 82i32, true, ex_30_from_10)
+    let e_10_base: f64 = estimate_combat_ehp_for_ws_full(ws_10, 82i32, true, ex_0)
+    let e_10_nodbl: f64 = estimate_combat_ehp_for_ws_full(ws_10, 82i32, true, ex_10_from_10)
+
+    assert e_30_from_0 > e_base
+    assert std.f64.abs(e_30_from_0 - e_2300) < 1e-6
+    assert std.f64.abs(e_30_from_10 - e_2300) < 1e-6
+    assert std.f64.abs(e_10_nodbl - e_10_base) < 1e-9
+
+    // Also works in Layer B compute_defense_for_ws_with and stays inactive in Layer A.
+    let d_30 = compute_defense_for_ws_with(ws_0, 82i32, true, ex_30_from_0)
+    let d_2300 = compute_defense_for_ws_with(ws_2300, 82i32, true, ex_0)
+    assert std.f64.abs(d_30.phys_max_hit - d_2300.phys_max_hit) < 1e-6
+    assert std.f64.abs(d_30.total_ehp - d_2300.total_ehp) < 1e-6
+    let ex_bare_30 = DefenseExtras { bare_pob: true, base_assumed_rage: 0.0, combat_rage: 30.0 }
+    let d_bare_0 = compute_defense_for_ws_with(ws_0, 82i32, true, DefenseExtras { bare_pob: true })
+    let d_bare_30 = compute_defense_for_ws_with(ws_0, 82i32, true, ex_bare_30)
+    assert std.f64.abs(d_bare_30.phys_max_hit - d_bare_0.phys_max_hit) < 1e-9
+
+    // STAT_TREE_STAT_NO_RAGE_EFFECT suppresses Vengeful Fury armour scaling.
+    let ws_norage = make_test_ws_stats(2000.0, 0.0, 0.0, 2000.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_norage.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT, 100.0)
+    ws_norage.stats.set(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE, 1.0)
+    ws_norage.stats.set(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT, 1.0)
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws_norage, 82i32, true, ex_30_from_0) - e_base) < 1e-9
 }

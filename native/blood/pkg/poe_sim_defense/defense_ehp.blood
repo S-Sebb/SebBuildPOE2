@@ -129,6 +129,11 @@ pub struct DefenseExtras {
     pub def_style_restraint_rage: f64 = 0.0,
     pub def_style_overleech_active: bool = false,
     pub def_style_deflect_recent: bool = false,
+    // R26 W30B-03 optional overrides / combat state:
+    pub item_armour_from_armour_items: f64 = 0.0,
+    pub is_surrounded: bool = false,
+    pub combat_rage: f64 = 0.0,
+    pub base_assumed_rage: f64 = 0.0,
 }
 
 pub fn DefenseExtras.default() -> DefenseExtras {
@@ -291,6 +296,57 @@ priv fn restraint_prevent_frac(rage: f64) -> f64 {
         return 0.0
     }
     std.f64.clamp(rage * DEF_STYLE_RESTRAINT_PER_RAGE, 0.0, DEF_STYLE_RESTRAINT_MAX_FRAC)
+}
+
+priv fn is_surrounded_active(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ex: DefenseExtras,
+) -> bool {
+    if ex.is_surrounded {
+        return true
+    }
+    let surr_fewer: i32 = lua_round(
+        std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES)),
+    ).to_i32()
+    (5i32 - surr_fewer) <= 1i32
+}
+
+// Vengeful Fury (54937): "Every Rage also grants 1% increased Armour".
+// Scales Armour additively ONLY for the delta `combat_rage - base_assumed_rage`
+// so Rage already applied by `resolve_stats.blood` is never double-counted.
+priv fn vengeful_fury_armour_mult(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    ex: DefenseExtras,
+) -> f64 {
+    if ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT) > 0.0 {
+        return 1.0
+    }
+    let ar_per_rage: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_PCT_PER_RAGE)
+    if ar_per_rage <= 0.0 || !std.f64.is_finite(ex.combat_rage) || ex.combat_rage <= 0.0 {
+        return 1.0
+    }
+    let base_rage: f64 = if std.f64.is_finite(ex.base_assumed_rage) && ex.base_assumed_rage > 0.0 {
+        ex.base_assumed_rage
+    } else {
+        0.0
+    }
+    let extra_rage: f64 = ex.combat_rage - base_rage
+    if extra_rage <= 0.0 {
+        return 1.0
+    }
+    let surr_ar_inc: f64 = if is_surrounded_active(ws_stats, ex) {
+        ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_WHILE_SURROUNDED)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_AR_EV_WHILE_SURROUNDED)
+    } else {
+        0.0
+    }
+    let ar_inc_base: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_PCT)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC)
+        + surr_ar_inc
+        + base_rage * ar_per_rage
+    let base_scale: f64 = std.f64.max(1e-6, 1.0 + ar_inc_base / 100.0)
+    let new_scale: f64 = std.f64.max(0.0, 1.0 + (ar_inc_base + extra_rage * ar_per_rage) / 100.0)
+    new_scale / base_scale
 }
 
 priv fn has_active_life_leech(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats) -> bool {
@@ -800,6 +856,7 @@ pub fn compute_defense_for_ws_with(
     // Retain `ex.protect_me_from_harm` solely for combined Armour+Evasion physical mitigation below.
     let eff_ev: f64 = base_ev
     let eff_armour: f64 = std.f64.max(0.0, ws_stats.armour)
+        * (if bare { 1.0 } else { vengeful_fury_armour_mult(ws_stats, ex) })
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let tot_ar_ele_pct: f64 = std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE))
     let ar_to_fire_pct: f64 = std.f64.max(0.0, ex.armour_to_fire_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE))
@@ -835,7 +892,14 @@ pub fn compute_defense_for_ws_with(
 
     let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
     let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
-    let defl_inc: f64 = ex.deflect_rating_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+    let defl_surr_inc: f64 = if is_surrounded_active(ws_stats, ex) {
+        ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
+    } else {
+        0.0
+    }
+    let defl_inc: f64 = ex.deflect_rating_inc_pct
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+        + defl_surr_inc
     let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
     let defl_rating: f64 = ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
@@ -1326,7 +1390,14 @@ priv fn estimate_pob2_total_ehp_core(
     let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
     let ev_to_defl: f64 = ex.ev_to_deflect_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_EV_TO_DEFLECT)
     let ar_to_defl: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT)
-    let defl_inc: f64 = ex.deflect_rating_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+    let defl_surr_inc: f64 = if is_surrounded_active(ws_stats, ex) {
+        ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_WHILE_SURROUNDED)
+    } else {
+        0.0
+    }
+    let defl_inc: f64 = ex.deflect_rating_inc_pct
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_RATING_INC)
+        + defl_surr_inc
     let defl_mult: f64 = std.f64.max(0.0, 1.0 + defl_inc / 100.0)
     let defl_rating: f64 = ex.flat_deflection_rating + (eff_ev * ev_to_defl + eff_armour * ar_to_defl) * (defl_mult / 100.0)
     let defl_c_raw: f64 = if ws_stats.deflect_pct > 0.0 && defl_rating < 1.0 {
@@ -1431,6 +1502,14 @@ priv fn estimate_pob2_total_ehp_core(
             0.0,
             100.0,
         ),
+        phys_prevented_life_recoup_pct: std.f64.max(
+            0.0,
+            ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_PREVENTED_LIFE_RECOUP_PCT),
+        ),
+        deflected_recoup_life_pct: std.f64.max(
+            0.0,
+            ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE),
+        ),
     }
     let ehp: f64 = sebbuild.combat_sim.estimate_pob2_total_ehp(ehp_inp)
     if include_combat_mods {
@@ -1462,9 +1541,14 @@ pub fn estimate_pob2_total_ehp_for_ws(
     include_combat_mods: bool,
 ) -> f64 {
     let eff_abyssus: f64 = if include_combat_mods { effective_abyssus_inc_taken_pct(ws_stats, ex) } else { 0.0 }
+    let eff_armour_ws: f64 = if include_combat_mods {
+        ws_stats.armour * vengeful_fury_armour_mult(ws_stats, ex)
+    } else {
+        ws_stats.armour
+    }
     estimate_pob2_total_ehp_core(
         ws_stats, enemy_lv, boss, ex, include_combat_mods,
-        ws_stats.armour, ws_stats.evasion, ws_stats.max_es,
+        eff_armour_ws, ws_stats.evasion, ws_stats.max_es,
         ws_stats.block_pct, 0.75,
         ws_stats.max_res[1u64], ws_stats.max_res[2u64], ws_stats.max_res[3u64],
         ex.runic_ward_max, ex.guard_amount, eff_abyssus,
@@ -1524,7 +1608,14 @@ pub fn estimate_combat_ehp_for_ws_full(
         ar_mult = ar_mult * (1.0 + ex.scavenged_plating_more_ar_per_stack * stacks)
     }
     if ex.barkskin_es_lost_frac > 0.0 && ws_stats.max_es > 0.0 {
-        add_ar = add_ar + std.f64.min(ws_stats.armour, 0.25 * ws_stats.max_es * ex.barkskin_es_lost_frac)
+        let item_ar_cap: f64 = if ex.item_armour_from_armour_items > 0.0 {
+            ex.item_armour_from_armour_items
+        } else {
+            ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
+        }
+        if item_ar_cap > 0.0 {
+            add_ar = add_ar + std.f64.min(item_ar_cap, 0.25 * ws_stats.max_es * ex.barkskin_es_lost_frac)
+        }
     }
     if ex.has_charge_regulation_endurance {
         let cr_d: f64 = 1.0 + (ex.charge_reg_end_more_def_pct / 100.0) * 0.60
@@ -1540,6 +1631,7 @@ pub fn estimate_combat_ehp_for_ws_full(
         add_guard = add_guard + std.f64.max(0.0, cod_guard)
     }
 
+    ar_mult = ar_mult * vengeful_fury_armour_mult(ws_stats, ex)
     let cbt_armour: f64 = ws_stats.armour * ar_mult + add_ar
     let cbt_evasion: f64 = ws_stats.evasion * ev_mult
     let cbt_es: f64 = ws_stats.max_es * es_mult
