@@ -2475,11 +2475,20 @@ fn parse_clause(
                     if contains_sub(sl, "mana flask") {
                         add_delta(mut out, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED, v); return 0i32
                     }
-                    if !contains_sub(sl, "life flask") {
-                        add_delta(mut out, sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC, v); return 0i32
+                    if contains_sub(sl, "life flask") {
+                        add_delta(mut out, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED, v); return 0i32
                     }
+                    add_delta(mut out, sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC, v); return 0i32
                 }
-                if contains_sub(sl, "charges used") { add_delta(mut out, sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, v); return 0i32 }
+                if contains_sub(sl, "charges used") {
+                    if contains_sub(sl, "mana flask") {
+                        add_delta(mut out, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED, v); return 0i32
+                    }
+                    if contains_sub(sl, "life flask") {
+                        add_delta(mut out, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, v); return 0i32
+                    }
+                    add_delta(mut out, sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED, v); return 0i32
+                }
                 if contains_sub(sl, "duration") && !contains_sub(sl, "charm") { add_delta(mut out, sebbuild.poe_types.STAT_FLASK_DURATION_INC, v); return 0i32 }
                 if contains_sub(sl, "life and mana") {
                     if contains_sub(sl, "recovery rate") {
@@ -2610,7 +2619,13 @@ fn parse_clause(
     }
     if contains_sub(sl, "life recovery rate") && !has_reduced_or_less(sl) && !contains_sub(sl, "flask") {
         match extract_first_num(sl) {
-            .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE, v); return 0i32 }
+            .Some(v) => {
+                // W30B-01: R26 Code 1 #1 Wildwood Persistence (62804)
+                if contains_sub(sl, "per 5% missing unreserved life") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE, v); return 0i32
+                }
+                add_delta(mut out, sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE, v); return 0i32
+            }
             .None => {}
         }
     }
@@ -2964,6 +2979,8 @@ fn parse_clause(
     if (contains_sub(sl, "attack speed") || contains_sub(sl, "attack and cast speed")) && !is_non_player_recipient(sl) && !has_reduced_or_less(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
+                // W30B-01: R26 Chayula 3 #3 General Electric (27875) & lightning skill speed siblings
+                if contains_sub(sl, "with lightning skills") { add_delta(mut out, sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC, v); return 0i32 }
                 if contains_sub(sl, "per enemy within 2 metres") { add_delta(mut out, sebbuild.poe_types.STAT_AS_PER_ENEMY_WITHIN_2M, v); return 0i32 }
                 if contains_sub(sl, "while surrounded") { add_delta(mut out, sebbuild.poe_types.STAT_INC_AS_WHILE_SURROUNDED, v); return 0i32 }
                 if contains_sub(sl, "while not on low mana") { add_delta(mut out, sebbuild.poe_types.STAT_AS_WHILE_NOT_LOW_MANA, v); return 0i32 }
@@ -3180,12 +3197,38 @@ fn parse_clause(
     if contains_sub(sl, "magnitude") && contains_sub(sl, "ailment") && contains_sub(sl, "against marked") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_AILMENT_MAG_VS_MARKED, v); return 0i32 }, .None => {} }
     }
+    // W30B-01: R26 Chayula 3 #2 Shock magnitude passives (1953, 23905, 40480 Harmonic Generator)
+    // Route before generic STAT_AILMENT_MAG_INC so none double-count into both.
+    if (contains_sub(sl, "magnitude of shock") || contains_sub(sl, "shock magnitude")) &&
+       !contains_sub(sl, "on you") && !has_reduced_or_less(sl) && !is_non_player_recipient(sl) &&
+       !contains_sub(sl, "against ") && !contains_sub(sl, "more ") && !contains_sub(sl, "per ") {
+        match extract_first_num(sl) {
+            .Some(v) => {
+                if contains_sub(sl, "with critical hits") || contains_sub(sl, "with critical strikes") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC, v); return 0i32
+                }
+                if !contains_sub(sl, "while ") && !contains_sub(sl, "if ") {
+                    add_delta(mut out, sebbuild.poe_types.STAT_SHOCK_MAG_INC, v); return 0i32
+                }
+                return 3i32
+            }
+            .None => {}
+        }
+    }
     if (contains_sub(sl, "magnitude") || contains_sub(sl, "effect of")) &&
        !contains_sub(sl, "on you") && !has_reduced_or_less(sl) && !is_non_player_recipient(sl) &&
        (contains_word(sl, "chill") || contains_word(sl, "freeze") || contains_word(sl, "shock") ||
         contains_word(sl, "ailment") || contains_word(sl, "ailments")) &&
        !contains_sub(sl, "against marked") && !contains_sub(sl, "more ") && !contains_word(sl, "trap") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_AILMENT_MAG_INC, v); return 0i32 }, .None => {} }
+    }
+    // W30B-01: R26 Chayula 3 #1 unconditional Shock chance passives (36479, 36778, 12925, 27875, etc.)
+    if contains_sub(sl, "increased chance to shock") &&
+       !contains_sub(sl, "on you") && !contains_sub(sl, "against ") &&
+       !contains_sub(sl, "while ") && !contains_sub(sl, "if ") &&
+       !contains_sub(sl, "per ") && !has_reduced_or_less(sl) &&
+       !is_non_player_recipient(sl) {
+        match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_SHOCK_CHANCE_INC, v); return 0i32 }, .None => {} }
     }
     if contains_sub(sl, "chance to inflict ailments") && !contains_sub(sl, "rare") {
         match extract_first_num(sl) { .Some(v) => { add_delta(mut out, sebbuild.poe_types.STAT_AILMENT_CHANCE_INC, v); return 0i32 }, .None => {} }

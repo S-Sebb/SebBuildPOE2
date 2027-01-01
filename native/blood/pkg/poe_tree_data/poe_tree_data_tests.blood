@@ -1831,3 +1831,177 @@ test "W29B-02 R25 Beidat, Sacred Flow, Cadigan's Forge, Ruinic Helm, Insulating 
     assert lookup_delta(p8607.deltas.view_of(), sebbuild.poe_types.STAT_MANA_COST_EFF) == 0.0
     assert lookup_delta(p8607.deltas.view_of(), sebbuild.poe_types.STAT_COST_EFFICIENCY) == 0.0
 }
+
+test "W30B-01 R26 Wildwood Persistence, Shock chance/mag, General Electric, Flask charges, and Frenetic" {
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all_arch = ArchetypeMask.all()
+
+    // 1. R26 Code 1 #1: Wildwood Persistence (62804) -> STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE (880u16) = 10.0
+    let n62804 = raw.nodes[find_raw_node_idx(raw, 62804i32)]
+    assert n62804.name == "Wildwood Persistence"
+    let p62804 = parse_node_stats(.Notable, n62804.name, n62804.stats.view_of(), all_arch)
+    assert lookup_delta(p62804.deltas.view_of(), sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) == 10.0
+    assert lookup_delta(p62804.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE) == 0.0
+
+    // Unconditional Life Recovery rate nodes still emit STAT_INC_LIFE_RECOVERY_RATE.
+    let n15374 = raw.nodes[find_raw_node_idx(raw, 15374i32)]
+    assert n15374.name == "Hale Heart"
+    let p15374 = parse_node_stats(.Notable, n15374.name, n15374.stats.view_of(), all_arch)
+    assert lookup_delta(p15374.deltas.view_of(), sebbuild.poe_types.STAT_INC_LIFE_RECOVERY_RATE) == 15.0
+    assert lookup_delta(p15374.deltas.view_of(), sebbuild.poe_types.STAT_WILDWOOD_LIFE_REC_PER_5PCT_MISSING_LIFE) == 0.0
+
+    // 2. R26 Chayula 3 #1: Shock chance passives (36479, 36778, 12925, 27875) -> STAT_SHOCK_CHANCE_INC (591u16)
+    let n36479 = raw.nodes[find_raw_node_idx(raw, 36479i32)]
+    assert n36479.name == "Essence of the Storm"
+    let p36479 = parse_node_stats(.Notable, n36479.name, n36479.stats.view_of(), all_arch)
+    assert lookup_delta(p36479.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) == 30.0
+    assert lookup_delta(p36479.deltas.view_of(), sebbuild.poe_types.STAT_EXTRA_LIGHT) == 5.0
+
+    let n36778 = raw.nodes[find_raw_node_idx(raw, 36778i32)]
+    assert n36778.name == "Shock Chance"
+    let p36778 = parse_node_stats(.Small, n36778.name, n36778.stats.view_of(), all_arch)
+    assert p36778.missed_count == 0i32
+    assert p36778.unparsed_lines.len() == 0u64
+    assert lookup_delta(p36778.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) == 15.0
+
+    let n12925 = raw.nodes[find_raw_node_idx(raw, 12925i32)]
+    assert n12925.name == "Shock Chance"
+    let p12925 = parse_node_stats(.Small, n12925.name, n12925.stats.view_of(), all_arch)
+    assert p12925.missed_count == 0i32
+    assert p12925.unparsed_lines.len() == 0u64
+    assert lookup_delta(p12925.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) == 15.0
+
+    // Conditional shock chance node must NOT leak into STAT_SHOCK_CHANCE_INC.
+    let n63585 = raw.nodes[find_raw_node_idx(raw, 63585i32)]
+    assert n63585.name == "Thunderstruck"
+    let p63585 = parse_node_stats(.Notable, n63585.name, n63585.stats.view_of(), all_arch)
+    assert lookup_delta(p63585.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) == 0.0
+
+    // 3. R26 Chayula 3 #2: Shock magnitude passives (1953, 23905, 40480)
+    let n1953 = raw.nodes[find_raw_node_idx(raw, 1953i32)]
+    assert n1953.name == "Shock Effect"
+    let p1953 = parse_node_stats(.Small, n1953.name, n1953.stats.view_of(), all_arch)
+    assert p1953.missed_count == 0i32
+    assert p1953.unparsed_lines.len() == 0u64
+    assert lookup_delta(p1953.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_MAG_INC) == 15.0
+    assert lookup_delta(p1953.deltas.view_of(), sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 0.0
+
+    let n23905 = raw.nodes[find_raw_node_idx(raw, 23905i32)]
+    assert n23905.name == "Shock Effect"
+    let p23905 = parse_node_stats(.Small, n23905.name, n23905.stats.view_of(), all_arch)
+    assert p23905.missed_count == 0i32
+    assert p23905.unparsed_lines.len() == 0u64
+    assert lookup_delta(p23905.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_MAG_INC) == 15.0
+    assert lookup_delta(p23905.deltas.view_of(), sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 0.0
+
+    let n40480 = raw.nodes[find_raw_node_idx(raw, 40480i32)]
+    assert n40480.name == "Harmonic Generator"
+    let p40480 = parse_node_stats(.Notable, n40480.name, n40480.stats.view_of(), all_arch)
+    assert lookup_delta(p40480.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC) == 40.0
+    assert lookup_delta(p40480.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_MAG_INC) == 0.0
+    assert lookup_delta(p40480.deltas.view_of(), sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 0.0
+    assert lookup_delta(p40480.deltas.view_of(), sebbuild.poe_types.STAT_CHARGE_DURATION_INC) == 40.0
+
+    // No Shock magnitude node in tree-1.0.0.json double-counts into STAT_AILMENT_MAG_INC.
+    let shock_mag_ids: [i32; 4] = [15083i32, 32301i32, 47387i32, 60878i32]
+    for nid in shock_mag_ids {
+        let nd = raw.nodes[find_raw_node_idx(raw, nid)]
+        let parsed = parse_node_stats(.Notable, nd.name, nd.stats.view_of(), all_arch)
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_MAG_INC) > 0.0
+        assert lookup_delta(parsed.deltas.view_of(), sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 0.0
+    }
+    // Blade Transistor (49770) stays on STAT_BURIED_BLADE_PRESENCE_SHOCK_MAG (no leak into SHOCK_MAG_INC / AILMENT_MAG_INC).
+    let n49770 = raw.nodes[find_raw_node_idx(raw, 49770i32)]
+    let p49770 = parse_node_stats(.Notable, n49770.name, n49770.stats.view_of(), all_arch)
+    assert lookup_delta(p49770.deltas.view_of(), sebbuild.poe_types.STAT_BURIED_BLADE_PRESENCE_SHOCK_MAG) == 2.0
+    assert lookup_delta(p49770.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_MAG_INC) == 0.0
+    assert lookup_delta(p49770.deltas.view_of(), sebbuild.poe_types.STAT_AILMENT_MAG_INC) == 0.0
+
+    // 4. R26 Chayula 3 #3: General Electric (27875) & Lightning Skill Speed siblings -> STAT_LIGHTNING_SKILL_SPEED_INC (882u16)
+    let n27875 = raw.nodes[find_raw_node_idx(raw, 27875i32)]
+    assert n27875.name == "General Electric"
+    let p27875 = parse_node_stats(.Notable, n27875.name, n27875.stats.view_of(), all_arch)
+    assert p27875.missed_count == 0i32
+    assert p27875.unparsed_lines.len() == 0u64
+    assert lookup_delta(p27875.deltas.view_of(), sebbuild.poe_types.STAT_SHOCK_CHANCE_INC) == 40.0
+    assert lookup_delta(p27875.deltas.view_of(), sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC) == 5.0
+    assert lookup_delta(p27875.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_SPEED) == 0.0
+
+    let n13738 = raw.nodes[find_raw_node_idx(raw, 13738i32)]
+    assert n13738.name == "Lightning Quick"
+    let p13738 = parse_node_stats(.Notable, n13738.name, n13738.stats.view_of(), all_arch)
+    assert lookup_delta(p13738.deltas.view_of(), sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC) == 6.0
+    assert lookup_delta(p13738.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_SPEED) == 0.0
+
+    let n13576 = raw.nodes[find_raw_node_idx(raw, 13576i32)]
+    let p13576 = parse_node_stats(.Small, n13576.name, n13576.stats.view_of(), all_arch)
+    assert lookup_delta(p13576.deltas.view_of(), sebbuild.poe_types.STAT_LIGHTNING_SKILL_SPEED_INC) == 3.0
+    assert lookup_delta(p13576.deltas.view_of(), sebbuild.poe_types.STAT_ATTACK_SPEED) == 0.0
+
+    // 5. R26 Chayula 3 #4: Mana Flask reduced charges used (23839, 47418, 51006) vs generic (16329) & synthetic Life Flask line
+    let n23839 = raw.nodes[find_raw_node_idx(raw, 23839i32)]
+    assert n23839.name == "Mana Flask Charges Used"
+    let p23839 = parse_node_stats(.Small, n23839.name, n23839.stats.view_of(), all_arch)
+    assert p23839.missed_count == 0i32
+    assert p23839.unparsed_lines.len() == 0u64
+    assert lookup_delta(p23839.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED) == 4.0
+    assert lookup_delta(p23839.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) == 0.0
+
+    let n47418 = raw.nodes[find_raw_node_idx(raw, 47418i32)]
+    assert n47418.name == "Warding Potions"
+    let p47418 = parse_node_stats(.Notable, n47418.name, n47418.stats.view_of(), all_arch)
+    assert lookup_delta(p47418.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED) == 10.0
+    assert lookup_delta(p47418.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) == 0.0
+
+    let n51006 = raw.nodes[find_raw_node_idx(raw, 51006i32)]
+    assert n51006.name == "Mana Flask Charges Used"
+    let p51006 = parse_node_stats(.Small, n51006.name, n51006.stats.view_of(), all_arch)
+    assert p51006.missed_count == 0i32
+    assert p51006.unparsed_lines.len() == 0u64
+    assert lookup_delta(p51006.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED) == 4.0
+    assert lookup_delta(p51006.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) == 0.0
+
+    let n16329 = raw.nodes[find_raw_node_idx(raw, 16329i32)]
+    assert n16329.name == "Flask Charges Used"
+    let p16329 = parse_node_stats(.Small, n16329.name, n16329.stats.view_of(), all_arch)
+    assert lookup_delta(p16329.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) == 5.0
+    assert lookup_delta(p16329.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_USED_RED) == 0.0
+    assert lookup_delta(p16329.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED) == 0.0
+
+    let life_cu_lines: [str; 1] = ["8% reduced [Flask] Charges used from Life [Flask|Flasks]"]
+    let p_life_cu = parse_node_stats(.Small, "Synthetic Life Flask Charges Used", life_cu_lines, all_arch)
+    assert lookup_delta(p_life_cu.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED) == 8.0
+    assert lookup_delta(p_life_cu.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_USED_RED) == 0.0
+
+    // 6. R26 Chayula 3 #6: Life Flask Charges gained (45709) -> STAT_LIFE_FLASK_CHARGES_GAINED (404u16)
+    //    and Mana Flask Charges gained (19195) -> STAT_MANA_FLASK_CHARGES_GAINED (444u16)
+    let n45709 = raw.nodes[find_raw_node_idx(raw, 45709i32)]
+    assert n45709.name == "Life Flask Charges"
+    let p45709 = parse_node_stats(.Small, n45709.name, n45709.stats.view_of(), all_arch)
+    assert p45709.missed_count == 0i32
+    assert p45709.unparsed_lines.len() == 0u64
+    assert lookup_delta(p45709.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_LIFE_REC_INC) == 15.0
+    assert lookup_delta(p45709.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED) == 10.0
+    assert lookup_delta(p45709.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) == 0.0
+
+    let n19195 = raw.nodes[find_raw_node_idx(raw, 19195i32)]
+    assert n19195.name == "Grounded Chalice"
+    let p19195 = parse_node_stats(.Notable, n19195.name, n19195.stats.view_of(), all_arch)
+    assert lookup_delta(p19195.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED) == 15.0
+    assert lookup_delta(p19195.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) == 0.0
+
+    let n44527 = raw.nodes[find_raw_node_idx(raw, 44527i32)]
+    assert n44527.name == "Cautious Concoctions"
+    let p44527 = parse_node_stats(.Notable, n44527.name, n44527.stats.view_of(), all_arch)
+    assert lookup_delta(p44527.deltas.view_of(), sebbuild.poe_types.STAT_FLASK_CHARGES_GAINED_INC) == 15.0
+    assert lookup_delta(p44527.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED) == 0.0
+    assert lookup_delta(p44527.deltas.view_of(), sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED) == 0.0
+
+    // 7. Bonus check (W30A-05): Frenetic (40270) stays unparsed with 0 leak into unconditional damage
+    //    because STAT_FRENZY_DMG_8S (272u16) is not yet consumed by poe_sim / poe_sim_stats.
+    let n40270 = raw.nodes[find_raw_node_idx(raw, 40270i32)]
+    assert n40270.name == "Frenetic"
+    let p40270 = parse_node_stats(.Notable, n40270.name, n40270.stats.view_of(), all_arch)
+    assert lookup_delta(p40270.deltas.view_of(), sebbuild.poe_types.STAT_INC_GENERIC_DMG) == 0.0
+    assert lookup_delta(p40270.deltas.view_of(), sebbuild.poe_types.STAT_FRENZY_DMG_8S) == 0.0
+}
