@@ -46,7 +46,8 @@ jobs:
           DB="$RUNNER_TEMP/blood-db"
           blood --db "$DB" check
           blood --db "$DB" lint
-          blood --db "$DB" test --release
+          # Each audit uses its own task pool. Bound concurrent test processes.
+          BLOOD_JOBS=4 blood --db "$DB" test --release
           blood --db "$DB" build pkg/sebbuild_cli --release --emit exe --opt 3 --lto thin -o "$RUNNER_TEMP/sebbuild-cli"
 
       - name: Smoke test sebbuild CLI

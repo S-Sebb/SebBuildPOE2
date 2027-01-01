@@ -1014,7 +1014,10 @@ fn run_tree_phase_with_deadline_and_req(
         ema_alpha: 0.5,
         pareto_profile: if cfg.is_fast { .Fast } else { .Standard },
         max_real_evals_per_iter: if cfg.is_fast { 2i32 } else { cfg.dp_max_real_evals },
-        socket_value_mult: 1.0,
+        // Match the tier-dependent socket opportunity cost in the Python solver.
+        socket_value_mult: match stage.tier {
+            .Chase => 3.0, .Late => 2.2, .Mid => 1.5, _ => 1.0,
+        },
         enable_trust_region: true,
         enable_path_relinking: !cfg.is_fast,
         enable_lns: !cfg.is_fast,
@@ -1340,6 +1343,10 @@ priv fn stage_rare_alternatives(
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     let bases = Vec.new<sebbuild.poe_types.BaseItemDef>()
     match sl {
+        .Weapon1 => {
+            if stage.is_campaign() { return [] }
+            bases = sebbuild.poe_catalog.legal_weapon_bases(world.catalog, spec, stage)
+        },
         .Helmet | .Body | .Gloves | .Boots => {
             bases = sebbuild.poe_catalog.legal_armour_bases(world.catalog, sl.as_str(), "any", max_lv)
         },
@@ -1371,7 +1378,7 @@ priv fn stage_rare_alternatives(
             it.name = "Synthesized ${b.base_name}"
             if finalize_item_preserving_ilvl(world.items, it) is .Some(fin) { out.push(fin) }
         } else {
-            let mode = if sebbuild.poe_items.is_weapon_class(b.item_class) { 3i32 } else { 1i32 }
+            let mode = if sebbuild.poe_items.is_weapon_class(b.item_class) { 4i32 } else { 1i32 }
             if synth_rare_on_base(world.items, stage, sl, b, 20i32, [], 0i32, "", mode, 0u16,
                 stage.min_item_rarity > 0.0, sl == .Body, ci, false, false, false, false) is .Some(fin) {
                 templates.insert(table, out.len())
@@ -1443,7 +1450,9 @@ fn run_gear_and_unique_phase(
             probe.push(raw.clone())
             if stage.stage_num >= 2i32 && (raw.rarity == .Rare || raw.socket_count > 0i32) {
                 let rune_cfg = sebbuild.poe_opt_gear_assembly.ApplyRunesConfig {
-                    archetype: archetype.clone(), rune_profile: "balanced", weapon_style: "phys_crit",
+                    archetype: archetype.clone(),
+                    rune_profile: if sl == .Weapon1 && raw.rarity == .Rare { "crit_focus" } else { "balanced" },
+                    weapon_style: "phys_crit",
                     ci_es_mode: ci_on, es_hybrid_mode: archetype == "ev_es" && !ci_on,
                     fill_all_unique_sockets: false,
                 }
@@ -1475,8 +1484,10 @@ fn run_gear_and_unique_phase(
             let entry = sebbuild.poe_opt_repairs.SlotCandEntry {
                 slot: batch_slots[bi],
                 item: batch_items[bi].clone(),
-                score: r.objective,
-                has_score: r.legal,
+                // An illegal trial still has a measured score. Include the
+                // same legality penalty as the coupled gear search.
+                score: sebbuild.poe_opt_repairs.free_search_score(r, stage, 0.0, 0.0),
+                has_score: true,
                 cost_div: cost,
             }
             pareto.push(entry.clone())
@@ -1505,6 +1516,15 @@ fn run_gear_and_unique_phase(
 
     // Coupled 2-slot & MMKP knapsack sweep (full mode or endgame early+).
     if !cfg.is_fast && !pareto.is_empty() {
+        // Pair search consumes the first pair_cap entries per slot. Rank
+        // before truncation so catalog order cannot crowd out rare crafts.
+        pareto.sort_by({ (a: sebbuild.poe_opt_repairs.SlotCandEntry, b: sebbuild.poe_opt_repairs.SlotCandEntry) -> std.Ordering =>
+            if a.slot.index() < b.slot.index() { return .Less }
+            if a.slot.index() > b.slot.index() { return .Greater }
+            if a.score > b.score { return .Less }
+            if a.score < b.score { return .Greater }
+            if a.cost_div < b.cost_div { .Less } else if a.cost_div > b.cost_div { .Greater } else { .Equal }
+        })
         let pools = sebbuild.poe_opt_repairs.KnapSweepPools {
             pareto: pareto,
             over_budget_hi: [],
@@ -11769,6 +11789,30 @@ priv fn optimize_stage_from_seed(
         }
     }
 
+    // Guaranteed post-Phase-7 Manifold Master (50042) free Weapon Mastery completeness step:
+    // if 50042 is allocated (including via Phase 7 discrete ascendancy subtree swap or fallback)
+    // and any active WS lacks a free mastery, evaluate all 7 free masteries and select the best legal one.
+    if is_node_in_slice(out_st.asc_nodes.view_of(), sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) {
+        let (_mm_fin_lim, mm_fin_ids) = sebbuild.poe_opt_tree_rules.manifold_master_free_mastery_allowance(
+            world.raw_tree, asc_meta, out_st.asc_nodes.view_of(),
+        )
+        if !mm_fin_ids.is_empty() {
+            let has_ws3_fin = stage_has_ws3(out_st)
+            let (fw1, fw2, fw3) = extract_active_wm_ids(out_st, mm_fin_ids.view_of(), has_ws3_fin)
+            if !wm_slots_complete(fw1, fw2, fw3, has_ws3_fin) {
+                let (mm_fin_st, mm_fin_res, mm_fin_chg, mm_fin_ev) = select_manifold_master_weapon_masteries(
+                    world, asc_meta, spec, stage, out_st, out_res,
+                )
+                total_evals = total_evals + mm_fin_ev
+                if mm_fin_chg && !respec_exceeded_with_csr(prev_opt, stage, mm_fin_st, bundle.csr) {
+                    out_st = mm_fin_st
+                    out_res = mm_fin_res
+                    post_p7_mutated = true
+                }
+            }
+        }
+    }
+
     // Invalidate ALL Phase 7 certification flags on any post-audit mutation; if time permits,
     // run a 4-way convergence loop over passive, support 1-swap, discrete, AND support 2-swap
     // so NO stale certification flag can ever survive an improving swap.
@@ -11777,7 +11821,12 @@ priv fn optimize_stage_from_seed(
             mut passive_audit_ok, mut support_audit_ok, mut support_2swap_audit_ok,
             mut discrete_audit_ok, mut discrete_settled,
         )
-        for _rv_round in 0i32..4i32 {
+    }
+    // A prior bounded sweep may have expired even when post-processing
+    // left the loadout unchanged. Use remaining time for missing checks.
+    if !passive_audit_ok || !support_audit_ok || !discrete_audit_ok
+        || (cfg.enable_2swap_supports && !support_2swap_audit_ok) {
+        for _rv_round in 0i32..16i32 {
             if cfg.is_fast || remaining_stage_s(t0, deadline_ms) <= 0.5 {
                 break
             }
@@ -11909,29 +11958,6 @@ priv fn optimize_stage_from_seed(
             }
             if passive_audit_ok && support_audit_ok && discrete_audit_ok && (!cfg.enable_2swap_supports || support_2swap_audit_ok) {
                 break
-            }
-        }
-    }
-
-    // Guaranteed post-Phase-7 Manifold Master (50042) free Weapon Mastery completeness step:
-    // if 50042 is allocated (including via Phase 7 discrete ascendancy subtree swap or fallback)
-    // and any active WS lacks a free mastery, evaluate all 7 free masteries and select the best legal one.
-    if is_node_in_slice(out_st.asc_nodes.view_of(), sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) {
-        let (_mm_fin_lim, mm_fin_ids) = sebbuild.poe_opt_tree_rules.manifold_master_free_mastery_allowance(
-            world.raw_tree, asc_meta, out_st.asc_nodes.view_of(),
-        )
-        if !mm_fin_ids.is_empty() {
-            let has_ws3_fin = stage_has_ws3(out_st)
-            let (fw1, fw2, fw3) = extract_active_wm_ids(out_st, mm_fin_ids.view_of(), has_ws3_fin)
-            if !wm_slots_complete(fw1, fw2, fw3, has_ws3_fin) {
-                let (mm_fin_st, mm_fin_res, mm_fin_chg, mm_fin_ev) = select_manifold_master_weapon_masteries(
-                    world, asc_meta, spec, stage, out_st, out_res,
-                )
-                total_evals = total_evals + mm_fin_ev
-                if mm_fin_chg && !respec_exceeded_with_csr(prev_opt, stage, mm_fin_st, bundle.csr) {
-                    out_st = mm_fin_st
-                    out_res = mm_fin_res
-                }
             }
         }
     }
