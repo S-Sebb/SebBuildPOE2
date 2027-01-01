@@ -182,6 +182,15 @@ priv fn apply_atziri_loss(
     }
 }
 
+// "Lose 3% of maximum Life and Energy Shield when you use a Chaos Skill" (52191).
+priv fn lose_life_and_es(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, pct: f64) {
+    if pct <= 0.0 { return }
+    if cfg.max_life > 1.0 { session.spend_self_dmg(st.t, cfg.max_life * pct / 100.0) }
+    let es = std.f64.max(0.0, cfg.max_es) * pct / 100.0
+    st.es_cost_total += es
+    st.es_pool_rem = std.f64.max(0.0, st.es_pool_rem - es)
+}
+
 // ---------------------------------------------------------------------------
 // W19 FIX: Probability-weighted recent crit tracking for Grim Bargain
 // ---------------------------------------------------------------------------
@@ -1578,6 +1587,7 @@ pub fn step_utility_casts_session(
             let dur: f64 = st.util.curses[cu].dur_s
             let em: u8 = st.util.curses[cu].ele_mask
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, cast_s, mana, 0.0, false, false, .Other, st.util.curse_atziri_loss_pct)
+            lose_life_and_es(mut st, cfg, mut session, st.util.curses[cu].life_es_loss_pct)
             record_manual_use(mut st, 1u64 << (48u64 + cu))
             st.activated_mask = st.activated_mask | ACT_CURSE
             record_recent_ele_skill(mut st, em, st.t)

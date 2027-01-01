@@ -47,3 +47,28 @@ test "Sand in the Eyes blinds the player only when the build inflicts Blind" {
     st.shared_nodes = []
     assert self_blind_mult(st, 1u8, stats) == 1.0
 }
+
+fn herald_damage(st: sebbuild.poe_types.BuildState, ws: u8) -> [f64; 3] {
+    let d: Vec<sebbuild.poe_types.StatDelta> = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH, val: 40.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE, val: 30.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_DMG_WHILE_HERALD, val: 12.0 },
+    ]
+    append_herald_damage(st, ws, mut d)
+    let out: [f64; 3] = [0.0, 0.0, 0.0]
+    for x in d {
+        if x.id == sebbuild.poe_types.STAT_INC_FIRE { out[0] += x.val }
+        if x.id == sebbuild.poe_types.STAT_INC_COLD { out[1] += x.val }
+        if x.id == sebbuild.poe_types.STAT_INC_GENERIC_DMG { out[2] += x.val }
+    }
+    out
+}
+
+test "Herald damage passives count only on the weapon set that reserves the Herald" {
+    let st = mk_test_state_w14b(90i32)
+    let ash = pressed("Herald of Ash")
+    ash.weapon_sets_mask = 1u8
+    st.skills = [ash]
+    assert herald_damage(st, 1u8) == [40.0, 0.0, 12.0]
+    assert herald_damage(st, 2u8) == [0.0, 0.0, 0.0]
+}

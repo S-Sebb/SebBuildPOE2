@@ -4,6 +4,7 @@ namespace sebbuild.poe_types
 pub const CANONICAL_STAT_COUNT: u64 = 659u64
 pub const STAT_BLOCK_CAP: u64 = 960u64
 // Free ids, take one from here: 567 571 587 588
+// Not free: 827-828 and 850-854 are defined by number in poe_tree_data and poe_sim_stats.
 
 pub const STAT_UNIQUE_PRICE_DIV: u16 = 0u16
 pub const STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE: u16 = 1u16
@@ -957,6 +958,17 @@ pub const STAT_FREEZE_DURATION_MORE_PCT: u16 = 132u16
 // Plaguefinger. Also The Three Dragons, whose swapped ailments are not credited.
 pub const STAT_NO_ELE_AILMENTS: u16 = 59u16
 pub const STAT_SHIELD_DEFENCES_PCT: u16 = 959u16
+// Passives whose condition the simulator decides.
+pub const STAT_INC_COLD_HERALD_OF_ICE: u16 = 828u16
+pub const STAT_INC_FIRE_HERALD_OF_ASH: u16 = 827u16
+pub const STAT_INC_LIGHT_HERALD_OF_THUNDER: u16 = 648u16
+pub const STAT_INC_CHAOS_HERALD_OF_PLAGUE: u16 = 645u16
+pub const STAT_INC_MELEE_WITHIN_2M: u16 = 638u16
+pub const STAT_ATTACK_SPEED_RARE_UNIQUE_PRESENCE: u16 = 634u16
+pub const STAT_MOVE_SPEED_WHILE_HAS_ES: u16 = 633u16
+pub const STAT_INC_ELE_IF_IGNITED_RECENTLY: u16 = 631u16
+pub const STAT_INC_ELE_IF_CHILLED_RECENTLY: u16 = 625u16
+pub const STAT_INC_ELE_IF_SHOCKED_RECENTLY: u16 = 623u16
 pub const STAT_TREE_STAT_IGNORE_ELE_RES_FROZEN: u16 = 829u16
 
 pub fn stat_name_from_id(id: u16) -> str {
@@ -1900,6 +1912,16 @@ pub fn stat_name_from_id(id: u16) -> str {
         132u16 => "freeze_duration_more_pct",
         59u16 => "no_ele_ailments",
         959u16 => "inc_shield_defences",
+        828u16 => "inc_cold_herald_of_ice",
+        827u16 => "inc_fire_herald_of_ash",
+        648u16 => "inc_light_herald_of_thunder",
+        645u16 => "inc_chaos_herald_of_plague",
+        638u16 => "inc_melee_within_2m",
+        634u16 => "attack_speed_rare_unique_presence",
+        633u16 => "move_speed_while_has_es",
+        631u16 => "inc_ele_if_ignited_recently",
+        625u16 => "inc_ele_if_chilled_recently",
+        623u16 => "inc_ele_if_shocked_recently",
         _ => "",
     }
 }
@@ -2657,6 +2679,16 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "freeze_duration_more_pct" => .Some(132u16),
         "no_ele_ailments" => .Some(59u16),
         "inc_shield_defences" => .Some(959u16),
+        "inc_cold_herald_of_ice" => .Some(828u16),
+        "inc_fire_herald_of_ash" => .Some(827u16),
+        "inc_light_herald_of_thunder" => .Some(648u16),
+        "inc_chaos_herald_of_plague" => .Some(645u16),
+        "inc_melee_within_2m" => .Some(638u16),
+        "attack_speed_rare_unique_presence" => .Some(634u16),
+        "move_speed_while_has_es" => .Some(633u16),
+        "inc_ele_if_ignited_recently" => .Some(631u16),
+        "inc_ele_if_chilled_recently" => .Some(625u16),
+        "inc_ele_if_shocked_recently" => .Some(623u16),
         _ => .None,
     }
 }

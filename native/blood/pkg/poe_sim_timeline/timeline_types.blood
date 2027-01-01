@@ -318,6 +318,7 @@ pub struct CurseEntry {
     pub is_triggered: bool,
     pub trig_coea: bool,
     pub ele_mask: u8,
+    pub life_es_loss_pct: f64 = 0.0,   // of the maximum, per use
     pub cast_s: f64,
     pub mana_cost: f64,
     pub delay_s: f64,
@@ -1485,6 +1486,8 @@ pub struct TimelineConfig {
     pub counts_as_low_life: bool = false,
     pub lose_rage_at_max: bool = false,
     pub culling_strike: bool = false,
+    // Increased Elemental Damage if you have Ignited, Chilled, Shocked an enemy Recently.
+    pub ele_inc_if_recent: [f64; 3] = [0.0, 0.0, 0.0],
     pub vile_wounds_inc_pct: f64 = 0.0,
     pub hit_base_inc_dmg_pct: f64 = 0.0,
     // Wave-29B Round-25 parity fields (defaulted for backward compatibility)

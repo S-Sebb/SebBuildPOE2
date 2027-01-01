@@ -1870,6 +1870,8 @@ pub fn build_skill_hit_template_with_opts(
         + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_15_STR) * str_steps_15
         + sb.get(sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR) * lowest_attr_5
         + (if opts.is_boss_ctx { sb.get(sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS) } else { 0.0 })
+    // The distance this model fights at, as for Close Combat above.
+    if skill.is_melee && cc_dist_m <= 2.0 { g_inc_pct += sb.get(sebbuild.poe_types.STAT_INC_MELEE_WITHIN_2M) }
     if skill.is_attack {
         g_inc_pct = g_inc_pct + sb.get(sebbuild.poe_types.STAT_INC_ATTACK)
         if opts.is_boss_ctx {
@@ -1982,6 +1984,8 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_attack {
         let dex_bonus: f64 = std.f64.min(12.0, std.f64.floor(std.f64.max(0.0, ws_stats.dex_val) / 20.0))
         spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_ATTACK_SPEED) + dex_bonus * sb.get(sebbuild.poe_types.STAT_AS_PER_20_DEX_CAP12)
+        // Keywords.txt:1728-1731: Presence reaches 4 metres, and a boss is Unique. Packs are not followed.
+        if opts.is_boss_ctx { spd_pct += sb.get(sebbuild.poe_types.STAT_ATTACK_SPEED_RARE_UNIQUE_PRESENCE) }
     } else {
         spd_pct = spd_pct + sb.get(sebbuild.poe_types.STAT_CAST_SPEED)
     }
@@ -2594,7 +2598,7 @@ pub fn build_skill_hit_template_with_opts(
         atalui_rate: opts.atalui_rate,
         atalui_cap: opts.atalui_cap,
         inc_phys_per_10_rage: opts.inc_phys_per_10_rage + sb.get(sebbuild.poe_types.STAT_INC_PHYS_PER_10_RAGE),
-        fire_dmg_pct_per_rage: opts.fire_dmg_pct_per_rage,
+        fire_dmg_pct_per_rage: opts.fire_dmg_pct_per_rage + sb.get(sebbuild.poe_types.STAT_FIRE_DMG_PCT_PER_RAGE),
         inc_empowered_sum: opts.inc_empowered_sum + sb.get(sebbuild.poe_types.STAT_INC_EMPOWERED),
         inc_dmg_maimed: opts.inc_dmg_maimed + sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_MAIMED),
         inc_dmg_vs_broken_armour: sb.get(sebbuild.poe_types.STAT_INC_DMG_VS_BROKEN_ARMOUR),

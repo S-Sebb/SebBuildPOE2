@@ -105,6 +105,8 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     // Reconcile extension IDs 659..734 against `poe_sim_stats.EX_*`.
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BODY_ARMOUR_MORE_PCT, sebbuild.poe_types.STAT_EX_BODY_ARMOUR_MORE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE, sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH, sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FOCUS_ES_PCT, sebbuild.poe_types.STAT_FOCUS_ES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT)
@@ -3139,6 +3141,30 @@ priv fn life_on_kill_amount(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats)
         + ws_stats.max_life * ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_ON_KILL_PCT_OUT) / 100.0
 }
 
+// "increased Cold Damage while affected by Herald of Ice": a Herald reserved on this
+// weapon set affects its owner for as long as the set is used.
+priv fn append_herald_damage(state: sebbuild.poe_types.BuildState, ws: u8, mut tree_deltas: Vec<sebbuild.poe_types.StatDelta>) {
+    let rows: [(u16, u16, str); 6] = [
+        (sebbuild.poe_types.STAT_INC_DMG_WHILE_HERALD, sebbuild.poe_types.STAT_INC_GENERIC_DMG, "herald of "),
+        (sebbuild.poe_types.STAT_INC_PHYS_WHILE_HERALD_OF_BLOOD, sebbuild.poe_types.STAT_INC_PHYS, "herald of blood"),
+        (sebbuild.poe_types.STAT_INC_COLD_HERALD_OF_ICE, sebbuild.poe_types.STAT_INC_COLD, "herald of ice"),
+        (sebbuild.poe_types.STAT_INC_FIRE_HERALD_OF_ASH, sebbuild.poe_types.STAT_INC_FIRE, "herald of ash"),
+        (sebbuild.poe_types.STAT_INC_LIGHT_HERALD_OF_THUNDER, sebbuild.poe_types.STAT_INC_LIGHT, "herald of thunder"),
+        (sebbuild.poe_types.STAT_INC_CHAOS_HERALD_OF_PLAGUE, sebbuild.poe_types.STAT_INC_CHAOS, "herald of plague"),
+    ]
+    for r in rows {
+        let inc: f64 = 0.0
+        for d in tree_deltas { if d.id == r.0 { inc += d.val } }
+        if inc == 0.0 { continue }
+        for sk in state.skills.view_of() {
+            if sk.enabled && (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) != 0u8 && sebbuild.poe_types.norm_key(sk.name).starts_with(r.2) {
+                add_nz_delta(mut tree_deltas, r.1, inc)
+                break
+            }
+        }
+    }
+}
+
 priv fn append_ws_dynamic_tree_deltas(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -3148,6 +3174,7 @@ priv fn append_ws_dynamic_tree_deltas(
     mut tree_deltas: Vec<sebbuild.poe_types.StatDelta>,
 ) {
     append_persistent_support_deltas(world, state, ws, mut tree_deltas)
+    append_herald_damage(state, ws, mut tree_deltas)
     // poe2db.tw/us/Magma_Barrier: the buff grants 25% increased Block chance, plus up
     // to 5% from 20% quality. Only a shield's own block is scaled, as the gem requires.
     for sk in state.skills.view_of() {
@@ -5607,6 +5634,7 @@ priv fn scan_timeline_run_flags_for_ws(
             let eff = sb.get(sebbuild.poe_types.STAT_CURSE_MANA_COST_EFF_INC) + sb.get(sebbuild.poe_types.STAT_MANA_COST_EFF)
                 + sb.get(sebbuild.poe_types.STAT_SPELL_COST_EFFICIENCY) + sb.get(sebbuild.poe_types.STAT_COST_EFFICIENCY)
             c.mana_cost = if c.is_aura { 0.0 } else { DESPAIR_MANA[idx] * sup_cost_mult / std.f64.max(0.1, 1.0 + eff / 100.0) }
+            if rf.costly_type >= 0i32 && !c.is_aura && !c.is_triggered { c.life_es_loss_pct = 3.0 }
             rf.despair = .Some(c)
             rf.curse_atziri_loss_pct = std.f64.max(rf.curse_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sebbuild.poe_types.norm_key(sk.role) == "curse" {
@@ -7576,7 +7604,7 @@ priv fn run_template_timeline_impl(
         rage_on_hit: if rflags.no_rage_effect {
             0.0
         } else {
-            rflags.rage_on_hit + (if tpl.is_melee { sup_meta.rage_on_melee_hit } else { 0.0 })
+            rflags.rage_on_hit + (if tpl.is_melee { sup_meta.rage_on_melee_hit + ws_stats.stats.get(sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT) } else { 0.0 })
         },
         has_attrition: rflags.has_attrition,
         attrition_gem_lv: rflags.attrition_gem_lv,
@@ -8009,6 +8037,11 @@ priv fn run_template_timeline_impl(
         culling_strike: tpl.is_attack && ws_stats.stats.get(sebbuild.poe_types.STAT_CULLING_STRIKE) > 0.0,
         lose_rage_at_max: ws_stats.stats.get(sebbuild.poe_types.STAT_LOSE_RAGE_AT_MAX) > 0.0,
         harness_elements_pct_per_ail: ws_stats.stats.get(sebbuild.poe_types.STAT_DMG_PER_ELE_AILMENT),
+        ele_inc_if_recent: [
+            ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_IF_IGNITED_RECENTLY),
+            ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_IF_CHILLED_RECENTLY),
+            ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE_IF_SHOCKED_RECENTLY),
+        ],
         vile_wounds_inc_pct: if rflags.has_vile_wounds { 33.0 } else { 0.0 },
         hit_base_inc_dmg_pct: hit_base_inc_dmg_pct,
         intimidate_on_kill: ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_ON_KILL_FLAG) > 0.0,

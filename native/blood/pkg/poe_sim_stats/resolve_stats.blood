@@ -2678,7 +2678,8 @@ pub fn resolve_ws_stats_full(
     // uniques_1.0.json:28737-28753, Keywords.txt:2834-2843.
     // The Fall of the Axe grants Onslaught during a charged Slow trigger.
     // Equipping it alone supplies no movement speed on either weapon set.
-    let inc_ms_frac: f64 = (ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + supp_ms_pct) / 100.0
+    let es_ms: f64 = if defs.max_es > 0.0 { ts.get(sebbuild.poe_types.STAT_MOVE_SPEED_WHILE_HAS_ES) } else { 0.0 }
+    let inc_ms_frac: f64 = (es_ms + ts.get(sebbuild.poe_types.STAT_MOVE_SPEED) + gs.get(sebbuild.poe_types.STAT_MOVE_SPEED) + surr_ms + supp_ms_pct) / 100.0
     let ms_mult: f64 = std.f64.max(0.0, (1.0 + base_ms_pen_frac) * (1.0 + inc_ms_frac) * fc_ms_m)
     // Convert before subtraction so 1.45 maps to exactly 45%, not
     // 44.99999999999999% just below the mobility criterion.

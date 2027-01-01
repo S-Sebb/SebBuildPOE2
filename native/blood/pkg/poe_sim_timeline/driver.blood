@@ -1023,9 +1023,18 @@ pub fn simulate_timeline_with_ctx<C>(
         if cfg.primary_arakaali && has_act_poi {
             hit_dmg_scale = hit_dmg_scale * (1.0 + 0.08 * session.active_poison_stacks(t, 5i32))
         }
-        let h_pc: f64 = hit.post_cold * hit_dmg_scale
-        let h_pf: f64 = hit.post_fire * hit_dmg_scale
-        let h_pl: f64 = hit.post_light * hit_dmg_scale
+        // Recently means the past 4 seconds (Keywords.txt). The ailment on the target was
+        // inflicted at some point of its duration, so only that share of it is proven.
+        let ele_recent_mult: f64 = if cfg.ele_inc_if_recent != [0.0, 0.0, 0.0] {
+            let ail = cfg.session_cfg.ail_cfg
+            let inc = cfg.ele_inc_if_recent[0] * prev_ig_p_cl * std.f64.min(1.0, 4.0 / std.f64.max(0.1, ail.ignite_dur))
+                + cfg.ele_inc_if_recent[1] * prev_ch_prob * std.f64.min(1.0, 4.0 / (8.0 * std.f64.max(0.1, ail.chill_dur_mult)))
+                + cfg.ele_inc_if_recent[2] * prev_sh_prob * std.f64.min(1.0, 4.0 / std.f64.max(0.1, ail.shock_dur))
+            (base_inc_denom + inc / 100.0) / base_inc_denom
+        } else { 1.0 }
+        let h_pc: f64 = hit.post_cold * hit_dmg_scale * ele_recent_mult
+        let h_pf: f64 = hit.post_fire * hit_dmg_scale * ele_recent_mult
+        let h_pl: f64 = hit.post_light * hit_dmg_scale * ele_recent_mult
         let h_pch: f64 = hit.post_chaos * hit_dmg_scale
         let ow_pct: f64 = effective_open_wound_pct(cfg, fl)
         let ow_phys_scale: f64 = if ow_pct > 0.0 && prev_bl_dps > 0.0 && prev_bl_prob > 0.0 && t < st.open_wound_bleed_until - 1e-9 {
