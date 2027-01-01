@@ -8662,6 +8662,18 @@ priv fn is_support_allowed_for_skill_with_flags(
     sup_name: str,
     flags: (bool, bool, bool, bool),
 ) -> bool {
+    // Apply the same other-skill check to swaps and inherited links as
+    // initial filling. A candidate source still has to pay in the timeline.
+    if sup_name == "Zerphi's Infamy" {
+        let index = -1i64
+        for i in 0u64..st.skills.len() {
+            if st.skills[i].name == eq.name && st.skills[i].weapon_sets_mask == eq.weapon_sets_mask {
+                index = i.to_i64()
+                break
+            }
+        }
+        if !sebbuild.poe_opt_skills_spirit.state_has_life_spend_for_skill(st, db, index) { return false }
+    }
     if sebbuild.poe_opt_skills_spirit.is_support_excluded_for_banner(eq.name, sup_name) {
         return false
     }
