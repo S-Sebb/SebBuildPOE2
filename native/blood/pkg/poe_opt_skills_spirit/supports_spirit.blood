@@ -495,10 +495,13 @@ pub fn shortlist_supports(
     }
 
     // The host-state filter already checked bleed and poison prerequisites.
-    // Direct damage ranking misses conditional Rage, poison caps and Withered.
+    // Direct damage ranking misses conditional Rage, poison caps, Withered
+    // and links whose benefit depends on a different attack landing.
     for rid in reg_modeled.view_of() {
         let mp = db.support_mech[rid.to_u64()]
-        if mp.rage_on_bleeding_hit > 0.0 || mp.extra_poison_stacks > 0i32 || mp.wither_per_threshold > 0.0
+        let name = db.supports[rid.to_u64()].name
+        if (sp.is_attack && (mp.extra_impale_extract > 0i32 || name == "Impale" || name == "Practiced Combo"))
+            || mp.rage_on_bleeding_hit > 0.0 || mp.extra_poison_stacks > 0i32 || mp.wither_per_threshold > 0.0
             || (!is_boss && (mp.life_bounty > 1.0 || mp.mana_bounty > 1.0)) {
             let _ = push_unique_u16(mut out, rid)
         }

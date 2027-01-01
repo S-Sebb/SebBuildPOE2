@@ -3981,6 +3981,14 @@ test "Ailment support effects reach the eligible attack pool without creating a 
     let all_ids: Vec<u16> = []
     for i in 0u64..db.supports.len() { all_ids.push(i.to_u16()) }
     let fast = shortlist_supports(db, host, all_ids.view_of(), [], stage, true, false, false, 12i32, 4i32, false, SkillOptContext {})
+    let tier4 = stage.clone()
+    tier4.max_support_tier = 4i32
+    let expanded = shortlist_supports(db, host, all_ids.view_of(), [], tier4, true, false, false, 12i32, 4i32, false, SkillOptContext {})
+    for name in ["Impale", "Excision", "Practiced Combo"] {
+        let support = sebbuild.poe_gems.get_support_by_name(db, name) ?? 65535u16
+        assert contains_u16(expanded.view_of(), support)
+        assert contains_u16(fast.view_of(), support) == (db.supports[support.to_u64()].tier <= 3u8)
+    }
     assert contains_u16(fast.view_of(), ids[3u64])
     assert contains_u16(fast.view_of(), ids[4u64])
     let touch = sebbuild.poe_gems.get_support_by_name(db, "Withering Touch") ?? 65535u16
