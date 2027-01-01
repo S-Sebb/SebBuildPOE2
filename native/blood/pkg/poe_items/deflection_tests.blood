@@ -1,0 +1,11 @@
+namespace sebbuild.poe_items
+
+test "Atziri's Step grants Deflection Rating and lowers prevention independently" {
+    let ops = parse_mod_line("Gain Deflection Rating equal to 49% of Evasion Rating\n-10% to amount of Damage Prevented by Deflection", false, true)
+    assert ops.len() == 2u64
+    assert ops[0u64].stat_id == sebbuild.poe_types.STAT_EV_TO_DEFLECT && ops[0u64].val == 49.0
+    assert ops[1u64].stat_id == sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT && ops[1u64].val == -10.0
+    let ar = parse_mod_line("Gain Deflection Rating equal to 20% of Armour", false, true)
+    assert ar.len() == 1u64
+    assert ar[0u64].stat_id == sebbuild.poe_types.STAT_ARMOUR_TO_DEFLECT && ar[0u64].val == 20.0
+}

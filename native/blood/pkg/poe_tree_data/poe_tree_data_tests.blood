@@ -2027,6 +2027,10 @@ test "W31 scoped tree modifiers stay separate from unconditional bonuses" {
     let p14793 = parse_node_stats(.Notable, n14793.name, n14793.stats.view_of(), ArchetypeMask.all())
     assert lookup_delta(p14793.deltas.view_of(), sebbuild.poe_types.STAT_EMBRACE_THE_NIGHT_FLAG) == 1.0
     assert lookup_delta(p14793.deltas.view_of(), sebbuild.poe_types.STAT_NO_SPIRIT) == 1.0
+    let high = raw.nodes[find_raw_node_idx(raw, 30456i32)]
+    let alert = parse_node_stats(.Notable, high.name, high.stats.view_of(), ArchetypeMask.all())
+    assert lookup_delta(alert.deltas.view_of(), sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT) == 50.0
+    assert lookup_delta(alert.deltas.view_of(), sebbuild.poe_types.STAT_EVASION_PCT) == 0.0
     let n19156 = raw.nodes[find_raw_node_idx(raw, 19156i32)]
     let p19156 = parse_node_stats(.Notable, n19156.name, n19156.stats.view_of(), ArchetypeMask.all())
     assert lookup_delta(p19156.deltas.view_of(), sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY) == 50.0

@@ -191,6 +191,7 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED, sebbuild.poe_tree_data.TREE_STAT_ACC_WHILE_SURROUNDED)
+    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT, sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT)
     // Conditional passives share their canonical IDs with the raw tree.
     for i in 886u64..897u64 {
         push_ex_delta(mut deltas, raw_block, i.to_u16(), i.to_u16())

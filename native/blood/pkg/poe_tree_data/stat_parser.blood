@@ -1404,6 +1404,9 @@ fn parse_clause(
         sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER
     } else if ends_with_sub(sl, "% increased evasion rating if energy shield recharge has started in the past 2 seconds") {
         sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY
+    // High Alert (tree-1.0.0.json 30456) requires Full Life.
+    } else if ends_with_sub(sl, "% increased evasion rating when on full life") {
+        sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT
     } else if ends_with_sub(sl, "% increased evasion rating while you have energy shield") {
         sebbuild.poe_types.STAT_EV_WHILE_HAS_ES
     } else if ends_with_sub(sl, "% increased attack speed if you've been hit recently") {
