@@ -93,6 +93,8 @@ pub struct SupportMechParams {
     pub poison_duration_mult: f64 = 1.0,
     pub extra_poison_stacks: i32 = 0i32,
     pub wither_per_threshold: f64 = 0.0,
+    pub life_bounty: f64 = 1.0,
+    pub mana_bounty: f64 = 1.0,
     pub more_shock_chance_mult: f64 = 1.0,
     pub inc_shock_mag_pct: f64 = 0.0,
     pub more_flammability_mag_mult: f64 = 1.0,
@@ -1120,6 +1122,13 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "withered_on_hit_chance_%_for_every_100%_target_ailment_threshold_dealt_as_chaos_damage" {
             // supports_1.0.1.json:44192-44264. 1.0.0 removed the less-damage penalty.
             mech.wither_per_threshold = val / 100.0
+            has_sim_typed = true
+        } else if key == "support_life_flask_charges_gained_+%_final_from_killing_blow" && name == "Life Bounty" {
+            // supports_1.0.1.json:24260-24312,25913-25965. Bounty II is retired.
+            mech.life_bounty = mul_pct(1.0, val)
+            has_sim_typed = true
+        } else if key == "support_mana_flask_charges_gained_+%_final_from_killing_blow" && name == "Mana Bounty" {
+            mech.mana_bounty = mul_pct(1.0, val)
             has_sim_typed = true
         } else if key == "number_of_additional_poison_stacks" {
             mech.extra_poison_stacks = val.to_i32()

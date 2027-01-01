@@ -283,9 +283,13 @@ priv fn ledger_credit_flask_kill(mut st: LedgerState, t: f64, power: f64) {
 }
 
 pub fn CombatSession.credit_flask_kill(mut s: CombatSession, t: f64, power: f64) {
-    if !s.blood_magic { ledger_credit_flask_kill(mut s.mana, t, power) }
-    ledger_credit_flask_kill(mut s.life, t, power)
-    if !s.same_life { ledger_credit_flask_kill(mut s.self_life, t, power) }
+    s.credit_flask_kill_scaled(t, power, 1.0, 1.0)
+}
+
+pub fn CombatSession.credit_flask_kill_scaled(mut s: CombatSession, t: f64, power: f64, life_mult: f64, mana_mult: f64) {
+    if !s.blood_magic { ledger_credit_flask_kill(mut s.mana, t, power * mana_mult) }
+    ledger_credit_flask_kill(mut s.life, t, power * life_mult)
+    if !s.same_life { ledger_credit_flask_kill(mut s.self_life, t, power * life_mult) }
 }
 
 priv fn LedgerState.advance_segment(mut st: LedgerState, target_t: f64) {

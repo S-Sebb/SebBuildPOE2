@@ -2202,6 +2202,7 @@ pub fn simulate_timeline_with_ctx<C>(
                             can_gain_frenzy: consumed_fc == 0i32 && can_gen_fc, can_inflict_decay: non_herald_attack && dmg > 0.0,
                             can_trigger_hoa: non_herald_attack, no_dot,
                             hit_chance: hit.hit_chance, ledger_t: t_next,
+                            life_bounty: hit.life_bounty, mana_bounty: hit.mana_bounty,
                             phys_hit_dmg: if h_tot > 0.0 { dmg * h_pp / h_tot } else { 0.0 },
                         },
                     )
@@ -2219,6 +2220,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     grasp_dmg,
                     HeraldStepFlags {
                         ambush_kill: is_ambush,
+                        life_bounty: hit.life_bounty, mana_bounty: hit.mana_bounty,
                         suppress_shroud_cd_reset: cfg.replay.reset == .NonAmbushOnly && is_ambush,
                         can_gain_frenzy: can_gen_fc,
                         can_inflict_decay: non_herald_attack && st_dmg > 0.0,

@@ -773,7 +773,11 @@ pub fn step_herald_effects_session(
         session.ledger_hit(2i32, t_led, st.mob_bl, st.mob_bl, 0.0, true, bl_lp)
     }
 
-    recover_kill(cfg, mut session, t_led, st.packs_killed - 1i32)
+    if direct_hit_killed && (step_flags.life_bounty > 1.0 || step_flags.mana_bounty > 1.0) {
+        recover_kill_scaled(cfg, mut session, t_led, st.packs_killed - 1i32, step_flags.life_bounty, step_flags.mana_bounty)
+    } else {
+        recover_kill(cfg, mut session, t_led, st.packs_killed - 1i32)
+    }
     // Blade_of_Night.txt:48-55,128-159,486-492.
     if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
         let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * cfg.replay.radius_scale)
@@ -1246,8 +1250,13 @@ pub fn step_herald_effects(
 }
 
 fn recover_kill(cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t_led: f64, killed: i32) {
-    // On-kill recovery / drain
-    if !cfg.scenario.is_boss() { session.credit_flask_kill(t_led, pack_power(cfg, killed)) }
+    recover_kill_scaled(cfg, mut session, t_led, killed, 1.0, 1.0)
+}
+
+fn recover_kill_scaled(cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t_led: f64, killed: i32, life_mult: f64, mana_mult: f64) {
+    // Attribute only the linked killing hit. Nearby explosions and DoT deaths
+    // still grant ordinary charges. Other on-kill recovery remains independent.
+    if !cfg.scenario.is_boss() { session.credit_flask_kill_scaled(t_led, pack_power(cfg, killed), life_mult, mana_mult) }
     if cfg.life_on_kill_net > 0.0 {
         session.ledger_hit(2i32, t_led, 0.0, 0.0, cfg.life_on_kill_net, false, 0.0)
     } else if cfg.life_on_kill_net < 0.0 && !cfg.chaos_inoculation {

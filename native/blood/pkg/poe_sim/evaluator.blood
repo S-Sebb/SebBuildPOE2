@@ -2094,6 +2094,8 @@ pub struct SupportFoldMeta {
     pub poison_duration_mult: f64 = 1.0,
     pub extra_poison_stacks: i32 = 0i32,
     pub wither_per_threshold: f64 = 0.0,
+    pub life_bounty: f64 = 1.0,
+    pub mana_bounty: f64 = 1.0,
     pub more_shock_chance_mult: f64 = 1.0,
     pub more_flammability_mag_mult: f64 = 1.0,
     pub rage_on_melee_hit: f64 = 0.0,
@@ -2518,6 +2520,8 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.freeze_duration_inc = meta.freeze_duration_inc + mp.freeze_duration_inc
                     meta.shock_duration_inc = meta.shock_duration_inc + mp.shock_duration_inc
                     meta.poison_duration_mult = meta.poison_duration_mult * mp.poison_duration_mult
+                    meta.life_bounty = meta.life_bounty * mp.life_bounty
+                    meta.mana_bounty = meta.mana_bounty * mp.mana_bounty
                     meta.wither_per_threshold = meta.wither_per_threshold + mp.wither_per_threshold
                     meta.extra_poison_stacks = meta.extra_poison_stacks + mp.extra_poison_stacks
                     if mp.more_shock_chance_mult > 0.0 {
@@ -5605,6 +5609,8 @@ pub struct StepCtx {
     pub bleed_faster_mult: f64,
     pub wither_on_hit_chance: f64,
     pub wither_per_threshold: f64 = 0.0,
+    pub life_bounty: f64 = 1.0,
+    pub mana_bounty: f64 = 1.0,
     pub blighted_wither_chance: f64,
     pub has_oros_sacrifice: bool = false,
     pub stoicism_more_per_s: f64 = 0.0,
@@ -5898,6 +5904,8 @@ priv fn eval_step_with_ctx(
     out.bleed_faster_mult = ctx.bleed_faster_mult
     out.wither_on_hit_chance = ctx.wither_on_hit_chance
     out.wither_per_threshold = ctx.wither_per_threshold
+    out.life_bounty = ctx.life_bounty
+    out.mana_bounty = ctx.mana_bounty
     out.blighted_wither_chance = ctx.blighted_wither_chance
     out.moh_flat_per_hit = ctx.moh_flat
     out.loh_flat_per_hit = ctx.loh_flat
@@ -7361,6 +7369,8 @@ priv fn run_template_timeline_impl(
         bleed_faster_mult: sess_cfg.ail_cfg.bleed_faster_mult,
         wither_on_hit_chance: wither_on_hit_ch,
         wither_per_threshold: sup_meta.wither_per_threshold,
+        life_bounty: sup_meta.life_bounty,
+        mana_bounty: sup_meta.mana_bounty,
         blighted_wither_chance: blighted_wither_ch,
         has_oros_sacrifice: rflags.has_oros_sacrifice,
         stoicism_more_per_s: sup_meta.stoicism_more_per_s,
