@@ -1006,6 +1006,154 @@ fn search_mapping_rotations(
     paid.seen.len()
 }
 
+// Keywords.txt:5010-5014 limits a Lineage support across all skills.
+// A one-group sweep cannot discover an exchange with a secondary skill.
+priv fn challenge_lineage_transfers(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, root: sebbuild.poe_types.BuildState,
+    mut pool: FinalistPool,
+) -> u64 {
+    if !stage.allow_lineage { return 0u64 }
+    let i = for k in 0u64..root.skills.len() {
+        let eq = root.skills[k]
+        if eq.enabled && eq.name == root.primary_boss_skill && eq.role == "both" { break k }
+    } else { return 0u64 }
+    let eq = root.skills[i]
+    let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { return 0u64 }
+    let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
+    if original.len() != eq.supports.len() { return 0u64 }
+    let price = SupportPricing { costs: [], original: [], within_budget: false }
+    let evals = 0u64
+    for j in 0u64..root.skills.len() {
+        let donor = root.skills[j]
+        if i == j || !donor.enabled || donor.granted_by_asc || donor.granted_by_item { continue }
+        let .Some(source) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, donor) else { continue }
+        for k in 0u64..donor.supports.len() {
+            let name = donor.supports[k]
+            let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+            let sup = world.gems.supports[id.to_u64()]
+            if !sup.is_lineage || !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv { continue }
+            let base = root.clone()
+            base.skills[j] = sebbuild.poe_opt_skills_spirit.eq_without_support(donor, k)
+            base.skills[j].support_ids = sync_skill_support_ids(world.gems, base.skills[j].supports.view_of())
+            if !is_support_allowed_for_skill_in_state(world.gems, base, eq, id, name) { continue }
+            for l in 0u64..(original.len() + 1u64) {
+                let ids = original.clone()
+                if l < ids.len() { ids[l] = id }
+                else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(id) }
+                else { continue }
+                let .Some(t) = support_trial_state(world, stage, base, i, host, ids.view_of(), price) else { continue }
+                let remaining = t.skills[j].support_ids
+                if sebbuild.poe_gems.validate_support_group(world.gems, source, remaining.view_of()).ok
+                    && sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, t, t.skills[j], remaining.view_of()) {
+                    let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+                    evals += 1u64
+                }
+                if l >= original.len() || !is_support_allowed_for_skill_in_state(world.gems, t, t.skills[j], original[l], eq.supports[l]) { continue }
+                let swap = remaining.clone()
+                swap.push(original[l])
+                let .Some(u) = support_trial_state(world, stage, t, j, source, swap.view_of(), price) else { continue }
+                let _ = charge_layout_trial(world, spec, stage, u, mut pool)
+                evals += 1u64
+            }
+        }
+    }
+    evals
+}
+
+// A late tree refit may leave inexpensive placeholder jewels on the measured
+// bar. Reprice skill levels against that bar, including its real payment rate.
+// Prism_of_Belief.txt:5-18,238-246. Preserve the original in the same pool.
+priv fn challenge_shared_primary(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+) -> u64 {
+    if stage.tier != .Chase { return 0u64 }
+    let (idx, _) = measured_rank(world, spec, stage, pool)
+    if idx >= pool.states.len() { return 0u64 }
+    let st = pool.states[idx].clone()
+    if st.primary_boss_skill != st.primary_clear_skill { return 0u64 }
+    let boss = sebbuild.poe_sim.primary_weapon_mask(st, true)
+    let clear = sebbuild.poe_sim.primary_weapon_mask(st, false)
+    if (boss | clear) != 3u8 { return 0u64 }
+    let roots = Vec.new<sebbuild.poe_types.BuildState>()
+    roots.push(st.clone())
+    let has_prism = for j in st.jewels.view_of() {
+        if j.kind == .PrismOfBelief { break true }
+    } else { false }
+    if sebbuild.poe_jewels.is_prism_of_belief_valid_skill(st.primary_boss_skill) {
+        for i in 0u64..st.jewels.len() {
+            let old = st.jewels[i]
+            if old.kind != .PrismOfBelief && (has_prism || old.kind != .StandardRare) { continue }
+            let level = sebbuild.poe_opt_jewels.prism_of_belief_max_level(stage.tier)
+            if old.kind == .PrismOfBelief && old.skill_name == st.primary_boss_skill && old.level_bonus >= level { continue }
+            let jewel: sebbuild.poe_jewels.Jewel = .PrismOfBelief(sebbuild.poe_jewels.PrismOfBeliefJewel {
+                skill_name: st.primary_boss_skill.clone(), level_bonus: level, socket_nid: old.socket_nid,
+            })
+            let t = st.clone()
+            t.jewels[i] = sebbuild.poe_opt_jewels.jewel_to_record(jewel, world.jewel_geom)
+            if stage_budget_ok(world.economy, t, stage) { roots.push(t) }
+        }
+    }
+    // A single extension can exceed Spirit. Also exchange one reservation
+    // on the destination set, leaving both skills active on the other set.
+    let flexible = Vec.new<u64>()
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !eq.enabled || eq.granted_by_item || eq.granted_by_asc || !eq.triggered_by.is_empty()
+            || eq.weapon_sets_mask > 3u8 || eq.weapon_sets_mask == 0u8
+            || eq.name == st.primary_boss_skill { continue }
+        let .Some(id) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { continue }
+        let sk = world.gems.skills[id.to_u64()]
+        if sk.must_be_both_weapon_sets || sk.is_meta || !sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk) { continue }
+        let bound = for child in st.skills.view_of() {
+            if child.triggered_by == eq.name { break true }
+        } else { false }
+        if !bound { flexible.push(i) }
+    }
+    let evals = 0u64
+    for root in roots {
+        let _ = charge_layout_trial(world, spec, stage, root, mut pool)
+        evals += 1u64
+        for i in flexible.view_of() {
+            let original = root.skills[i].weapon_sets_mask
+            if original == 3u8 { continue }
+            let extended = root.clone()
+            extended.skills[i].weapon_sets_mask = 3u8
+            let _ = charge_layout_trial(world, spec, stage, extended, mut pool)
+            evals += 1u64
+            for j in flexible.view_of() {
+                if root.skills[j].weapon_sets_mask != 3u8 { continue }
+                let t = extended.clone()
+                t.skills[j].weapon_sets_mask = original
+                let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+                evals += 1u64
+            }
+        }
+    }
+    let (leader, _) = measured_rank(world, spec, stage, pool)
+    let best = pool.states[leader].clone()
+    let finished = best.clone()
+    let (limit, _) = sebbuild.poe_opt_jewels.jewel_budget_for_stage(stage, false)
+    let changed = false
+    for i in 0u64..best.jewels.len() {
+        let j = best.jewels[i]
+        if j.kind != .StandardRare || j.mod_keys.len().to_i32() >= limit
+            || (j.base_name != "Emerald" && j.base_name != "Sapphire") { continue }
+        let .Some(jewel) = sebbuild.poe_opt_jewels.finished_tree_socket_jewel(stage, j.socket_nid, j.base_name == "Sapphire") else { continue }
+        finished.jewels[i] = sebbuild.poe_opt_jewels.jewel_to_record(jewel, world.jewel_geom)
+        changed = true
+    }
+    if changed && stage_budget_ok(world.economy, finished, stage) {
+        let _ = charge_layout_trial(world, spec, stage, finished, mut pool)
+        evals += 1u64
+    }
+    let (pick, _) = measured_rank(world, spec, stage, pool)
+    let selected = pool.states[pick].clone()
+    evals += challenge_lineage_transfers(world, spec, stage, selected, mut pool)
+    evals
+}
+
 // Herald_of_Ash.txt:48-51,213-217, Ghost_Dance.txt:11-18,187-191 and
 // https://poe2db.tw/us/Defiance_Banner require an active reservation.
 // When both primaries use the same set, compare removing unused paid

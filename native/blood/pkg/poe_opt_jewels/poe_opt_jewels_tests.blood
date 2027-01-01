@@ -1122,6 +1122,17 @@ test "W8-07: UndyingHateJewel emits Kingslayer override only in Chase with tribu
     }
 } }
 
+test "Chase revisits a three-mod tree placeholder at the final jewel budget" {
+    let stage = make_stage(.Chase, .None)
+    let .Some(.StandardRare(seed)) = tree_socket_jewel(stage, 11753i32, false) else { assert false; return }
+    let .Some(.StandardRare(full)) = finished_tree_socket_jewel(stage, seed.socket_nid, false) else { assert false; return }
+    assert seed.mods.len() == 3u64 && full.mods.len() == 4u64
+    assert full.socket_nid == seed.socket_nid && full.base_type == seed.base_type
+    assert full.mods[3].stat_key == "inc_ms" && full.mods[3].value > 0.0
+    let .Some(.StandardRare(late)) = finished_tree_socket_jewel(make_stage(.Late, .None), seed.socket_nid, false) else { assert false; return }
+    assert late.mods.len() == 3u64
+}
+
 test "W9-08: TimeLost and GrandSpectrum JewelRecord keep mod_keys and mod_vals aligned" { provide { std.sys.SystemFs } {
     let g = sebbuild.poe_jewels.PassiveTreeGeometry.from_file("../../data/reference/tree-1.0.0.json")?
     let tl_jw: sebbuild.poe_jewels.Jewel = .TimeLost(sebbuild.poe_jewels.TimeLostJewel {

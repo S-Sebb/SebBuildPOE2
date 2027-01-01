@@ -723,6 +723,14 @@ pub fn tree_socket_jewel(
     non_speed_rare(socket_nid, spell, limit, q)
 }
 
+pub fn finished_tree_socket_jewel(
+    stage: sebbuild.poe_types.StageSpec, socket_nid: i32, spell: bool,
+) -> Option<sebbuild.poe_jewels.Jewel> {
+    if stage.is_campaign() { return .None }
+    let (limit, q) = jewel_budget_for_stage(stage, false)
+    non_speed_rare(socket_nid, spell, limit, q)
+}
+
 priv fn non_speed_rare(
     socket_nid: i32,
     spell: bool,
