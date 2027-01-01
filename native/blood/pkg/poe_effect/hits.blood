@@ -34,14 +34,14 @@ fn hit_state(c: std.json.Cursor) -> sebbuild.poe_sim_hit.HitDynState fails { std
 }
 
 /// One Ailment of each kind from this hit, before the enemy reduces it. Chances are per hit that lands.
-fn write_ailments(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, h: sebbuild.poe_types.HitBreakdown) {
+fn write_ailments(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, h: sebbuild.poe_types.HitBreakdown, curse: f64) {
     let hit = p.step.clone()
     hit.crit_chance = h.crit_chance
     hit.crit_mult = h.crit_mult
     let ail = p.fight.session_cfg.ail_cfg
     let crit_m = sebbuild.poe_sim_timeline.crit_ailment_mult(p.fight, hit)
     let dur_m = sebbuild.poe_sim_timeline.effective_damaging_ailment_dur_mult(p.fight)
-    let chaos_res_m = hit.poison_res_mult
+    let chaos_res_m = if p.hit.ele_to_chaos_100 { 1.0 } else { std.f64.max(0.0, hit.poison_res_mult - curse / 100.0) }
     hit.poison_res_mult = 1.0
     let phys = h.pre_mit[0u64] * h.crit_mult
     let chaos = h.pre_mit[4u64] * h.crit_mult
@@ -64,11 +64,13 @@ fn write_ailments(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, h: s
     put(mut w, "ignite_dps", ignite.dps)
     put(mut w, "ignite_s", ignite.dur_s)
     let landed = std.f64.max(1e-9, h.hit_chance) * std.f64.max(1e-9, ail.ailment_threshold)
-    put(mut w, "flammability", sebbuild.combat_sim.IGNITE_CHANCE_MULT * fire / ail.ailment_threshold * ail.ignite_chance_mult)
+    put(mut w, "flammability", sebbuild.combat_sim.IGNITE_CHANCE_MULT * fire / ail.ailment_threshold * ail.ignite_chance_mult
+        * (if (hit.ail_flags & sebbuild.combat_sim.FLAG_CAN_IGNITE) != 0i32 { 1.0 } else { 0.0 }))
     put(mut w, "shock_chance", sebbuild.combat_sim.SHOCK_CHANCE_MULT * light / landed
-        * ail.shock_chance_mult * std.f64.max(0.0, p.fight.shock_chance_more_mult) * hit.shock_chance_mult)
+        * ail.shock_chance_mult * std.f64.max(0.0, p.fight.shock_chance_more_mult) * hit.shock_chance_mult
+        * (if (hit.ail_flags & sebbuild.combat_sim.FLAG_CAN_SHOCK) != 0i32 { 1.0 } else { 0.0 }))
     put(mut w, "shock", sebbuild.combat_sim.effective_shock_magnitude(
-        ail.shock_val, p.fight.shock_mag_inc, p.fight.shock_mag_crit_inc, h.crit_chance,
+        ail.shock_val, p.fight.shock_mag_inc + p.hit.sup_inc_shock_mag_pct, p.fight.shock_mag_crit_inc, 1.0, // from a Critical Hit, as PoB2 shows it
     ))
     put(mut w, "shock_s", ail.shock_dur * p.fight.shock_duration_mult)
     put(mut w, "ailment_threshold", ail.ailment_threshold)
@@ -114,7 +116,7 @@ fn write_hit(mut w: std.json.Writer, p: sebbuild.poe_sim.BossHitProbe, at: sebbu
     put(mut w, "attack_time", h.attack_time_s)
     put(mut w, "mana_cost", h.mana_cost)
     put(mut w, "life_cost", h.life_cost)
-    write_ailments(mut w, p, h)
+    write_ailments(mut w, p, h, at.enemy_chaos_res_delta)
 }
 
 fn hit_line(world: sebbuild.poe_sim.WorldContext, c: Case, at: sebbuild.poe_sim_hit.HitDynState) -> str {
@@ -130,6 +132,11 @@ fn hit_line(world: sebbuild.poe_sim.WorldContext, c: Case, at: sebbuild.poe_sim_
             // What one Rage is worth follows from the build, as in the fight.
             if probe is .Some(p) {
                 let now = at.clone()
+                // PoB2 has every Curse of the build on the enemy.
+                let fight = sebbuild.poe_sim_timeline.TimelineState.new(p.fight)
+                for i in 0i32..fight.util.curse_count {
+                    now.enemy_chaos_res_delta = std.f64.min(now.enemy_chaos_res_delta, fight.util.curses[i.to_u64()].chaos_res_delta)
+                }
                 now.rage_effect_mult = p.rage_effect
                 write_hit(mut w, p, now)
             }

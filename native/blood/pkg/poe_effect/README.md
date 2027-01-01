@@ -70,4 +70,4 @@ Both are leads. The 1.0 datamine decides (`AGENTS.md`).
   `second_opinion.py`. A rule it applied and Blood does not was probably lost in the rewrite.
 - PoB2: `pkg/poe_pobdiff` covers items, passives and Spirit gems, without DPS.
 
-`versus_pob.py` takes the parts of a build away one at a time and compares what each does to one hit with PoB2. Known differences on PoB2's side are listed at the top of the file, each with its reason, and printed when they apply.
+`versus_pob.py` takes the parts of a build away one at a time, linked supports included, and compares what each does to one hit, and to one Poison, Bleeding, Ignite and Shock from it, with PoB2. How Ailments overlap during the fight is not compared. Known differences on PoB2's side are listed at the top of the file, each with its reason, and printed when they apply.

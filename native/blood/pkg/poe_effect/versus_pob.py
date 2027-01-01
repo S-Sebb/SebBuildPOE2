@@ -3,9 +3,10 @@
 
   versus_pob.py --exe POE_EFFECT --work DIR --xml BUILD_PACK.xml RESULTS_JSON [--stages 7,8,9,10]
 
-Compares one hit of the boss and the clear skill, at two moments of a fight: the whole
-hit, then what each item, item line, augment, anoint, jewel and allocated passive adds to it, by
-taking them away one at a time on both sides. Exit status 2 when something differs by
+Compares one hit of the boss and the clear skill, at two moments of a fight, and one
+Poison, Bleeding, Ignite and Shock from it: the whole, then what each item, item line,
+augment, anoint, jewel, support and allocated passive adds, by taking them away one at a
+time on both sides. How Ailments overlap in the fight is not compared. Exit status 2 when something differs by
 more than `--limit` without a known cause. Needs the PoB2 environment of hits.py.
 """
 
@@ -20,7 +21,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from common import DB, NOTHING, REPO, Runner, altered_root, load_results, read_json
-from hits import MOMENTS, TYPES, as_main
+from hits import MOMENTS, TYPES, as_main, product
 
 TREE = "data/reference/tree-1.0.0.json"
 SETS = ("shared_nodes", "ws1_nodes", "ws2_nodes", "ws3_nodes", "asc_nodes")
@@ -57,6 +58,10 @@ ELSEWHERE = {
         "Eviscerate with Frenzy Charges: PoB2 counts Strikes per second, we count uses here and Strikes in the fight."
     ),
 }
+SUPPORT_SOURCE = {
+    "support Clash": "Skill:SupportClashPlayer",
+    "support Rageforged II": "Skill:SupportRageforgedPlayerTwo",
+}
 # Configuration that turns off what PoB2 assumes without being told.
 CONFIG = {
     "purpleFlameStacks": (
@@ -73,6 +78,9 @@ LEFT_OUT = {
     "heroic_tragedy": "Heroic Tragedy: PoB2 0.28 does not know the passives it rewrites. Compared without the jewel.",
 }
 BY_ID = ("Weapon Mastery", "Karui Artefacts")
+HEIGHTENED = "Heightened Charges: PoB2 counts its extra Strikes of Eviscerate in the hit, our fight adds them to the use."
+# Shares of a hit, so small ones can be far apart without meaning anything.
+TINY = 1.0
 CRESCENDO = (
     "Crescendo: PoB2 gives its attack speed to every Strike, the gem only to those before the Final Strike "
     "(data/poe2db_1.0/Crescendo_II.txt)."
@@ -88,6 +96,78 @@ def ours(u):
     out["hit chance"] = 100 * u["hit_chance"]
     out["uses per second"] = 1 / u["attack_time"]
     return out
+
+
+def our_ailments(u, rate, more):
+    """One Ailment of each kind. `rate` is PoB2's hits per second, which decides its chance to
+    Ignite, `more` the multiplier only its hit has."""
+    out = {"Poison stack limit": u["poison_stacks"]} if u["poison_chance"] else {}
+    flammability = 100 * u["flammability"]
+    chance = {
+        "Poison": 100 * u["poison_chance"],
+        "Bleed": 100 * u["bleed_chance"],
+        "Ignite": min(100, flammability * more * max(1, 8 * rate)),
+        "Shock": min(100, 100 * u["shock_chance"] * more),
+    }
+    size = {
+        "Poison": u["poison_dps"],
+        "Bleed": u["bleed_dps"],
+        "Ignite": u["ignite_dps"],
+        "Shock": 100 * u["shock"],
+    }
+    for k, c in chance.items():
+        out[f"{k} chance"] = c
+        if c:
+            out[f"{k} size"] = size[k]
+            out[f"{k} duration"] = u[f"{k.lower()}_s"]
+    return out
+
+
+def their_ailments(r, more=1.0):
+    h, top = r["main"] or r["output"], r["output"]
+    crit = h.get("CritChance", 0) / 100
+    out = {}
+    for k in ("Poison", "Bleed", "Ignite", "Shock"):
+        c = (
+            h.get(f"{k}ChanceOnHit", 0) * (1 - crit)
+            + h.get(f"{k}ChanceOnCrit", 0) * crit
+        )
+        out[f"{k} chance"] = c
+        if not c:
+            continue
+        if k == "Shock":
+            out["Shock size"] = 20 * h.get("ShockEffectMod", 1)
+            out["Shock duration"] = h.get("ShockDuration", 0)
+            continue
+        duration = top.get(f"{k}Duration", 0)
+        whole = top.get(f"{k}UnmitigatedDamage", 0) / more
+        # A Critical Hit ignites more often, so PoB2's mean Ignite leans towards those.
+        # Ours is the mean hit. Both are the same hit.
+        more_crit = h.get("CritMultiplier", 1)
+        ph, pc = h.get(f"{k}ChanceOnHit", 0), h.get(f"{k}ChanceOnCrit", 0)
+        lean = (ph * (1 - crit) + pc * crit * more_crit) / c
+        whole *= (1 - crit + crit * more_crit) / lean
+        out[f"{k} size"] = whole / duration if duration else 0
+        out[f"{k} duration"] = duration
+        if k == "Poison":
+            out["Poison stack limit"] = top.get("PoisonStacksMax", 1)
+    return out
+
+
+def ailment_gaps(mine, other, limit, base=None):
+    """Ailment quantities that differ. `base` holds both sides of the whole build: a
+    difference it already has is not reported again for every part."""
+    for k in {**mine, **other}:
+        x, y = mine.get(k, 0), other.get(k, 0)
+        kind = k.split()[0]
+        if max(mine.get(f"{kind} chance", 0), other.get(f"{kind} chance", 0)) < TINY:
+            continue
+        if base and base[0].get(k) and base[1].get(k):
+            x *= base[1][k] / base[0][k]
+        if k.endswith("chance") and abs(x - y) < TINY:
+            continue
+        if abs(x - y) > limit * max(abs(x), abs(y)):
+            yield k, x, y
 
 
 def theirs(r, more=1.0, speed=1.0):
@@ -352,13 +432,34 @@ class Check:
                         "hit": at,
                     }
                 )
+        links = {}
+        for s in skills:
+            worn = next(x for x in state["skills"] if x["name"] == s)["supports"]
+            links[s] = {f"support:{x}": x for x in worn}
         gear = cases + [
             {**c, "key": f"{c['key']}|{k}", "state": None, "base": c["key"], "patch": p}
             for c in cases
             for k, (_, p) in todo.items()
         ]
+        for c in cases:
+            s = c["key"].split("|")[1]
+            for k, x in links[s].items():
+                less = [
+                    {**g, "supports": [y for y in g["supports"] if y != x]}
+                    if g["name"] == s
+                    else g
+                    for g in c["state"]["skills"]
+                ]
+                gear.append(
+                    {
+                        "key": f"{c['key']}|{k}",
+                        "base": c["key"],
+                        "patch": {"skills": less},
+                        "hit": c["hit"],
+                    }
+                )
         for c in gear:
-            if c["state"] is None:
+            if c.get("state", 0) is None:
                 del c["state"]
         return {
             "stage": stage,
@@ -366,6 +467,7 @@ class Check:
             "skills": skills,
             "ids": ids,
             "todo": todo,
+            "links": links,
             "skipped": skipped,
             "pob": [
                 pool.submit(self.pob, f"{stage}-{i}", stage, m, skills, xml, items, ids)
@@ -415,29 +517,57 @@ class Check:
                         self.known.add(CRESCENDO)
                         continue
                     off.append(f"{k} {x:.4g} ours, {y:.4g} PoB2")
+                rate = (
+                    (r["main"] or r["output"]).get("Speed", 0) * t0["hit chance"] / 100
+                )
+                ailing = our_ailments(base, rate, more), their_ailments(r, more)
+                for k, x, y in ailment_gaps(*ailing, limit):
+                    off.append(f"{k} {x:.4g} ours, {y:.4g} PoB2")
+                taken = r["output"].get("PoisonEffMult")
+                if not moment and taken is not None and base["poison_chance"]:
+                    x = base["poison_taken"]
+                    if abs(x - taken) > limit * max(x, taken):
+                        off.append(f"Poison taken {x:.4g} ours, {taken:.4g} PoB2")
                 bad += bool(off)
                 print(
                     f"  {'FAIL' if off else 'ok  '} {s}, {when}: average hit {u0['average hit']:.0f} ours, "
                     f"{t0['average hit']:.0f} PoB2{'. ' if off else ''}{'; '.join(off)}"
                 )
-                things = [
-                    (v[0], gear[f"{i}|{s}|{k}"], r["without"].get(k))
-                    for k, v in job["todo"].items()
-                ] + [
-                    (
-                        f"passive {nodes[n]['name']} [{n}]: "
-                        + " / ".join(map(clean, nodes[n]["stats"])),
-                        bare[n][f"{i}|{s}"],
-                        r["without"].get(n),
-                    )
-                    for n in job["ids"]
-                ]
+                things = (
+                    [
+                        (v[0], gear[f"{i}|{s}|{k}"], r["without"].get(k))
+                        for k, v in job["todo"].items()
+                    ]
+                    + [
+                        (
+                            f"support {x} of {s}",
+                            gear[f"{i}|{s}|{k}"],
+                            r["without"].get(k),
+                        )
+                        for k, x in job["links"][s].items()
+                    ]
+                    + [
+                        (
+                            f"passive {nodes[n]['name']} [{n}]: "
+                            + " / ".join(map(clean, nodes[n]["stats"])),
+                            bare[n][f"{i}|{s}"],
+                            r["without"].get(n),
+                        )
+                        for n in job["ids"]
+                    ]
+                )
                 for label, mine, other in things:
                     judged += 1
                     if other is None or "level" not in mine:
                         found[label].append("not calculated on both sides")
                         continue
-                    u, t = ours(mine), theirs(other, more, speed)
+                    # Without the support, PoB2 does not have the multiplier either.
+                    named = SUPPORT_SOURCE.get(label.partition(" of ")[0])
+                    here = product(
+                        x for x in r["mods"]["moreDamage"] if x["source"] == named
+                    )
+                    more_now = more / here
+                    u, t = ours(mine), theirs(other, more_now, speed)
                     for k in (
                         "average hit",
                         "crit chance",
@@ -447,19 +577,39 @@ class Check:
                         # What having the part is worth, as a factor.
                         x = u0[k] / u[k] if u[k] else 0
                         y = t0[k] / t[k] if t[k] else 0
+                        if label.startswith("support Heightened Charges of Eviscerate"):
+                            self.known.add(HEIGHTENED)
+                            continue
+                        if label.startswith("support Crescendo") and k[:4] == "uses":
+                            self.known.add(CRESCENDO)
+                            continue
                         if abs(x - y) > limit * max(y, 1e-9):
                             found[label].append(
                                 f"{s}, {when}: {k} {x - 1:+.1%} ours, {y - 1:+.1%} PoB2"
                             )
+                    if label.startswith("support Heightened Charges of Eviscerate"):
+                        continue
+                    pace = (other["main"] or other["output"]).get("Speed", 0)
+                    for k, x, y in ailment_gaps(
+                        our_ailments(mine, pace * t["hit chance"] / 100, more_now),
+                        their_ailments(other, more_now),
+                        limit,
+                        ailing,
+                    ):
+                        found[label].append(
+                            f"{s}, {when}: without it, {k} {x:.4g} ours, {y:.4g} PoB2"
+                        )
         for label, rows in found.items():
             print(f"  FAIL {clean(label)}")
             for x in dict.fromkeys(rows):
                 print(f"         {x}")
         for label in job["skipped"]:
             print(f"  FAIL {clean(label)}: not found in the PoB2 file")
-        count = len(job["todo"]) + len(job["ids"])
+        count = (
+            len(job["todo"]) + len(job["ids"]) + sum(map(len, job["links"].values()))
+        )
         print(
-            f"  {count - len(found)} of {count} items, lines, augments, jewels and passives agree within {limit:.0%} ({judged} comparisons)"
+            f"  {count - len(found)} of {count} items, lines, augments, jewels, supports and passives agree within {limit:.0%} ({judged} comparisons)"
         )
         return bad + len(found) + len(job["skipped"])
 
