@@ -192,7 +192,7 @@ fn add_gear_mods(world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types
         if magic { continue }
         let seen = Set.new<str>()
         for ad in world.items.augments.view_of() {
-            if ad.level_req > stage.char_lv { continue }
+            if ad.usable_from() > stage.char_lv { continue }
             let key = "${ad.name} (${ad.slot_type})"
             if seen.contains(key) { continue }
             seen.insert(key.clone())

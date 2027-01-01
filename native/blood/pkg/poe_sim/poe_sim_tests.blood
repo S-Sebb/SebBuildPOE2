@@ -37,6 +37,18 @@ fn drop_removed_gems(mut sim: sebbuild.poe_types.SimResult) -> i32 {
     n
 }
 
+// They also wear Runes that only drop in later acts. Returns how many.
+fn drop_early_augments(mut sim: sebbuild.poe_types.SimResult) -> i32 {
+    let rest = Vec.new<str>()
+    for e in sim.legality_errors.view_of() {
+        if !(e.starts_with("Augment ") && e.contains(" is not available before level ")) { rest.push(e.clone()) }
+    }
+    let n = (sim.legality_errors.len() - rest.len()).to_i32()
+    sim.legality_errors = rest
+    sim.legal = sim.legality_errors.is_empty()
+    n
+}
+
 fn assert_valid_sim(label: str, sim: sebbuild.poe_types.SimResult, saved: sebbuild.poe_types.SimResult) -> bool needs { std.sys.Stdio } {
     assert std.f64.is_finite(sim.boss_dps)
     assert std.f64.is_finite(sim.clear_dps)
@@ -132,6 +144,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let sspec = ch.stage_specs[i]
             let sim = evaluate_build_state(world, ch_spec, sspec, stg.state)
             assert drop_removed_gems(mut sim) == [1i32, 1i32, 3i32, 2i32, 1i32, 2i32, 2i32, 2i32, 1i32, 0i32][i]
+            assert drop_early_augments(mut sim) == [0i32, 7i32, 5i32, 3i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32][i]
             let ok = assert_valid_sim("CH_S${stg.stage_num}", sim, stg.sim)
             // Frozen builds predate the no-manual-flask requirement.
             if stg.stage_num == 9i32 || stg.stage_num == 10i32 {
@@ -164,6 +177,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             let sspec = ma.stage_specs[i]
             let sim = evaluate_build_state(world, ma_spec, sspec, stg.state)
             assert drop_removed_gems(mut sim) == (if stg.stage_num >= 6i32 && stg.stage_num <= 8i32 { 1i32 } else { 0i32 })
+            assert drop_early_augments(mut sim) == [0i32, 7i32, 5i32, 3i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32][i]
             if stg.stage_num == 10i32 {
                 // The published Chase snapshot has WS3 Engage but no WS1 Dash.
                 // It cannot open an ordinary pack under BUILD_PRINCIPLES §2.2.
@@ -7953,6 +7967,8 @@ test "final skill roles reject unknown hosts, stale hints and stage violations w
         // Isolate role validation from the obsolete Stellar Amulet level in this snapshot.
         for i in 0u64..bar.items.len() {
             if bar.items[i].base_name == "Stellar Amulet" { bar.items[i].ilvl = 25i32 }
+            bar.items[i].augments = []
+            bar.items[i].augment_ids = []
         }
         let rc = evaluate_build_state(world, make_build_spec(ma), ms, bar)
         enforce_final_skill_roles(ms, bar, mut rc)

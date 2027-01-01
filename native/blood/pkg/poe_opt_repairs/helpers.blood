@@ -680,7 +680,7 @@ pub fn augment_legal_for_item(
     let idx = aug_id.to_u64()
     if idx >= item_db.augments.len() { return false }
     let ad = item_db.augments[idx]
-    if ad.level_req > char_lv { return false }
+    if ad.usable_from() > char_lv { return false }
     if it.rarity == .Unique && (!ad.can_socket_in_unique || sebbuild.poe_items.legacy_matches_donor(ad.name, it.name)) { return false }
     if it.rarity == .Unique && unique_has_jewel_only_sockets(it) { return false }
     let (only_sc, only_ru) = item_socket_restrictions(it)

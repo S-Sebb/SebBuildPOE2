@@ -337,6 +337,14 @@ pub struct AugmentSlotData {
     pub unparsed_count: i32,
     // First line whose drawback is not simulated. Such an augment is unusable.
     pub unsupported_line: str = "",
+    // Lowest area level it drops in, often far above the level that can use it.
+    pub drop_level: i32 = 0i32,
+}
+
+// The level from which a player can own and use it. A base's required level plays both
+// parts for gear; an augment has one number for each.
+pub fn AugmentSlotData.usable_from(a: AugmentSlotData) -> i32 {
+    std.num.max(a.level_req, a.drop_level)
 }
 
 pub struct AffixRow {

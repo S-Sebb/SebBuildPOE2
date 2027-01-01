@@ -279,9 +279,9 @@ test "rune presets and res rune level tiers" {
     assert fb.helmet[0u64] == RUNE_GD
 
     assert res_rune_for_level("fire", 10i32) == RUNE_LRD
-    assert res_rune_for_level("fire", 20i32) == RUNE_DR
-    assert res_rune_for_level("cold", 35i32) == RUNE_GC
-    assert res_rune_for_level("light", 60i32) == RUNE_RS
+    assert res_rune_for_level("fire", 35i32) == RUNE_DR
+    assert res_rune_for_level("cold", 54i32) == RUNE_GC
+    assert res_rune_for_level("light", 65i32) == RUNE_RS
 }
 
 // ---------------------------------------------------------------------------

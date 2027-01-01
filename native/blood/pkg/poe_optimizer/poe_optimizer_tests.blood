@@ -40,7 +40,20 @@ fn assert_sane_outcome(out: StageOptOutcome, stage: sebbuild.poe_types.StageSpec
     assert !out.stage_result.state.items.is_empty()
 }
 
-// A stage of a published pack, without the supports the game has since removed.
+// Mid pays for its boss skill with leech, which the published pack took from more Flames
+// than a player can reach. A cheaper boss skill keeps the tests about what follows.
+fn cheaper_boss_skill(world: sebbuild.poe_sim.WorldContext, mut st: sebbuild.poe_types.BuildState) {
+    for i in 0u64..st.skills.len() {
+        if st.skills[i].name != st.primary_boss_skill || st.skills[i].supports.is_empty() { continue }
+        let last = st.skills[i].supports.len() - 1u64
+        st.skills[i].supports[last] = "Efficiency II"
+        st.skills[i].support_ids = []
+    }
+    st = sebbuild.poe_sim.hydrate_state_for_eval(world, st)
+}
+
+// A stage of a published pack, without what the rules have since ruled out:
+// supports the game removed and Runes that only drop in later acts.
 fn published_state(world: sebbuild.poe_sim.WorldContext, saved: sebbuild.poe_types.BuildState) -> sebbuild.poe_types.BuildState {
     let st = saved.clone()
     for i in 0u64..st.skills.len() {
@@ -51,6 +64,17 @@ fn published_state(world: sebbuild.poe_sim.WorldContext, saved: sebbuild.poe_typ
         }
         st.skills[i].supports = kept
         st.skills[i].support_ids = []
+    }
+    for i in 0u64..st.items.len() {
+        let owned = Vec.new<str>()
+        for name in st.items[i].augments.view_of() {
+            let .Some(id) = world.items.find_augment_for_key(name) else { continue }
+            if world.items.augments[id.to_u64()].usable_from() <= st.char_lv { owned.push(name.clone()) }
+        }
+        if owned.len() == st.items[i].augments.len() { continue }
+        st.items[i].augments = owned
+        st.items[i].augment_ids = []
+        st.items[i].global_stats = []
     }
     sebbuild.poe_sim.hydrate_state_for_eval(world, st)
 }

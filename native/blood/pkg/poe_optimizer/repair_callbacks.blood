@@ -886,7 +886,7 @@ pub fn run_chaos_res_repair_pass(
         let want_rune = sebbuild.poe_opt_gear_assembly.RUNE_ST
         let aug_ok = for a in world.items.augments.view_of() {
             if a.name == want_rune || a.name.starts_with("${want_rune} (") {
-                break a.level_req <= stage.char_lv
+                break a.usable_from() <= stage.char_lv
             }
         } else {
             false
@@ -3008,7 +3008,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 for want_rune in cand_runes.view_of() {
                     let aug_ok = for a in world.items.augments.view_of() {
                         if a.name == want_rune || want_rune.starts_with("${a.name} (") || a.name.starts_with("${want_rune} (") {
-                            break a.level_req <= stage.char_lv
+                            break a.usable_from() <= stage.char_lv
                         }
                     } else {
                         false

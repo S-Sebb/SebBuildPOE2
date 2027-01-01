@@ -11628,6 +11628,13 @@ priv fn validate_with_jewel_bundles(
         }
         if char_lv > 0i32 && it.req_lv > 0i32 && it.req_lv > char_lv {
             errors.push("Item ${it.name} requires level ${it.req_lv} > character level ${char_lv}")
+        if stage.is_campaign() {
+            for name in it.augments.view_of() {
+                let .Some(id) = world.items.find_augment_for_key(name) else { continue }
+                let from = world.items.augments[id.to_u64()].usable_from()
+                if from > std.num.min(stage.char_lv, stage.ilvl_cap) { errors.push("Augment ${name} is not available before level ${from}") }
+            }
+        }
         }
         if !has_ws3_unlock && is_ws3_slot(it.slot) {
             errors.push("WS3 item ${it.name} equipped without Manifold Master (50042)")

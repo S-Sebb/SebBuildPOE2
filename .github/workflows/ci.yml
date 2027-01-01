@@ -65,6 +65,8 @@ jobs:
             def pos_finite: (type == "number") and isfinite and (. > 0);
             # The packs still wear supports that the game has removed.
             def removed: endswith("support is unobtainable in PoE2 1.0.1");
+            # And Runes that only drop in later acts.
+            def early: test("^Augment .* is not available before level ");
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
@@ -79,8 +81,12 @@ jobs:
               ["chayula_dagger", 6, 2], ["chayula_dagger", 7, 2], ["chayula_dagger", 8, 2], ["chayula_dagger", 9, 1],
               ["maa_sword", 6, 1], ["maa_sword", 7, 1], ["maa_sword", 8, 1]
             ] | sort)
+            and ([.builds[] | .build_id as $bid | .stages[] | [$bid, .stage_num, (.legality_errors | map(select(early)) | length)] | select(.[2] > 0)] | sort) == ([
+              ["chayula_dagger", 2, 7], ["chayula_dagger", 3, 5], ["chayula_dagger", 4, 3],
+              ["maa_sword", 2, 7], ["maa_sword", 3, 5], ["maa_sword", 4, 3]
+            ] | sort)
             and ([.builds[] | .build_id as $bid | .stages[] |
-                  [$bid, .stage_num, (.legality_errors | map(select(removed | not)))] | select(.[2] != [])] | sort) == ([
+                  [$bid, .stage_num, (.legality_errors | map(select((removed or early) | not)))] | select(.[2] != [])] | sort) == ([
               ["chayula_dagger", 7, ["total build cost 5.417 Div exceeds early budget cap 5.0 Div"]],
               ["chayula_dagger", 8, ["total build cost 12.3761 Div exceeds mid budget cap 6.0 Div"]],
               ["chayula_dagger", 9, ["Boss timeline has 330 OOM events", "Clear timeline has 32 OOM events", "Expedition timeline has 52 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"]],

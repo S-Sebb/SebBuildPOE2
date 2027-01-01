@@ -378,6 +378,7 @@ pub fn load_augments_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
                     db.unique_augment_count = db.unique_augment_count + 1u64
                     let name_norm = sebbuild.poe_types.norm_key(name)
                     let first_slot = true
+                    let drop_level = obj.i64_or("drop_level", 0i64)?.to_i32()
                     match obj.opt_field("slots")? {
                         .Some(slots_raw) => {
                             let slots_cur = slots_raw
@@ -448,6 +449,7 @@ pub fn load_augments_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } 
                                             local_effects: local_eff,
                                             global_effects: global_eff,
                                             unparsed_count: unparsed,
+                                            drop_level: drop_level,
                                         })
                                     }
                                     .None => { break }
