@@ -5458,3 +5458,40 @@ test "Herald of Plague is a searchable Spirit reservation on both weapon specs" 
         }
     }
 }
+
+test "MAA shared Eviscerate and Engage use two paid slots and sustain both roles" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        for i in [8u64, 9u64] {
+            let stage = spec.stages[i]
+            let st = saved.results.stages[i].state.clone()
+            let sim = eval_state(world, spec, stage, st)
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut sim)
+            assert !sim.legal && sim.legality_errors.len() == 1u64
+            assert sim.legality_errors[0u64].contains("Primary boss skill Worldcutter is not allowed")
+            let snap = build_eval_snapshot(world, spec, stage, st, sim)
+            let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, true)
+            let seed = match shared_eviscerate_seed(world, spec, stage, st, ctx) {
+                .Some(s) => s,
+                .None => { assert false; return },
+            }
+            assert seed.primary_boss_skill == "Eviscerate" && seed.primary_clear_skill == "Eviscerate"
+            let core = Vec.new<sebbuild.poe_types.EquippedSkill>()
+            for eq in seed.skills.view_of() {
+                assert eq.name != "Worldcutter"
+                if eq.name == "Eviscerate" || eq.name == "Engage" { core.push(eq.clone()) }
+            }
+            assert sebbuild.poe_opt_skills_spirit.skill_slots_used(core.view_of()) == 2i32
+            assert core[0u64].weapon_sets_mask == 3u8 && core[1u64].weapon_sets_mask == 4u8
+            let res = eval_state(world, spec, stage, seed)
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, seed, mut res)
+            assert res.legal && res.boss_dps > 0.0 && res.clear_dps > 0.0
+            st.asc_nodes = []
+            assert shared_eviscerate_seed(world, spec, stage, st, ctx) is .None
+            assert shared_eviscerate_seed(world, spec, spec.stages[7u64], seed, ctx) is .None
+        }
+    }
+}

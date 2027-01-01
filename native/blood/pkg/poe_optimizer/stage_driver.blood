@@ -435,6 +435,51 @@ priv fn stage_primary_skills_allowed_opt(
         && skill_allowed_and_not_banned_opt(st.primary_clear_skill, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }
 
+// Eviscerate.txt:49-52 precludes generating its own initial Frenzy.
+// Engage.txt:48-60,224-231 and Greentusk.txt:49-56 give a repeatable
+// single-target setup. Master_at_Arms.txt:52-54 unlocks the third set.
+// Evaluate the whole package together so neither empty WS3 nor a charge-starved
+// attack must improve the incumbent in isolation.
+fn shared_eviscerate_seed(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+) -> Option<sebbuild.poe_types.BuildState> {
+    if stage.allowed_boss_skills.len() != 1u64 || stage.allowed_boss_skills[0u64] != "Eviscerate"
+        || !skill_allowed_and_not_banned_opt("Eviscerate", stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+        || !spec.dual_wield_allowed || !st.asc_nodes.contains(50042i32) { return .None }
+    let available = for entry in sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Offhand3, spec, stage) {
+        if entry.name == "Greentusk" { break true }
+    } else { false }
+    if !available { return .None }
+    let ev = sebbuild.poe_gems.get_skill_by_name(world.gems, "Eviscerate") ?? 65535u16
+    let en = sebbuild.poe_gems.get_skill_by_name(world.gems, "Engage") ?? 65535u16
+    if !ctx.eligible_skill_ids.contains(ev) || !ctx.eligible_skill_ids.contains(en) { return .None }
+    let lv = resolve_obtainable_skill_level(world.gems.skills[ev.to_u64()], stage, 20i32, ctx.avs, ctx.avd, ctx.avi)
+    if lv <= 0i32 || resolve_obtainable_skill_level(world.gems.skills[en.to_u64()], stage, 16i32, ctx.avs, ctx.avd, ctx.avi) < 16i32 { return .None }
+    let cand = st.clone()
+    cand.items = []
+    for it in st.items.view_of() {
+        if it.slot != .Weapon3 && it.slot != .Offhand3 { cand.items.push(it.clone()) }
+    }
+    cand.items.push(sebbuild.poe_catalog.make_greentusk(world.catalog, .Weapon3))
+    cand.items.push(sebbuild.poe_catalog.make_greentusk(world.catalog, .Offhand3))
+    cand.primary_boss_skill = "Eviscerate"
+    cand.primary_clear_skill = "Eviscerate"
+    cand.skills = [
+        sebbuild.poe_types.EquippedSkill { name: "Eviscerate", skill_id: ev, gem_lv: lv, role: "both", weapon_sets_mask: 3u8 },
+        sebbuild.poe_types.EquippedSkill { name: "Engage", skill_id: en, gem_lv: 16i32, role: "utility", weapon_sets_mask: 4u8 },
+    ]
+    for eq in st.skills.view_of() {
+        if eq.name == "Eviscerate" || eq.name == "Engage" || eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill { continue }
+        if !eq.granted_by_asc && !eq.granted_by_item && sebbuild.poe_opt_skills_spirit.skill_slots_used(cand.skills.view_of()) >= ctx.skill_slots_max { continue }
+        cand.skills.push(eq.clone())
+    }
+    .Some(cand)
+}
+
 fn run_skills_and_spirit_phase(
     world: sebbuild.poe_sim.WorldContext,
     asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
@@ -499,6 +544,25 @@ fn run_skills_and_spirit_phase(
         cur_st = restore_asc_choices(cur_st, st_sk)
         cur_res = res_sk
         state_changed_bc = true
+    }
+
+    // Compete the shared two-gem bar and its alternate clear pairings
+    // with the ordinary search, including any existing Frenzy sources.
+    if shared_eviscerate_seed(world, spec, stage, cur_st, sk_ctx) is .Some(seed) {
+        let seed_ctx = build_skill_opt_ctx(world, spec, stage, seed, snap, is_fast)
+        let (paired, paired_res) = sebbuild.poe_opt_skills_spirit.optimize_active_skills(
+            seed, stage, world.gems, seed_ctx,
+            { s =>
+                evals = evals + 1u64
+                eval_state(world, spec, stage, s)
+            },
+        )
+        if stage_primary_skills_allowed_opt(paired, stage)
+            && (!stage_primary_skills_allowed_opt(cur_st, stage) || is_strictly_better_for_stage(paired, paired_res, cur_st, cur_res, stage, 1e-7)) {
+            cur_st = restore_asc_choices(cur_st, paired)
+            cur_res = paired_res
+            state_changed_bc = true
+        }
     }
 
     // 1b-prev. Explicitly compete retaining the previous stage's legal Boss/Clear attack
@@ -11460,7 +11524,7 @@ priv fn optimize_stage_from_seed(
     }
     let best_legal_st: Option<sebbuild.poe_types.BuildState> = .None
     let best_legal_res: Option<sebbuild.poe_types.SimResult> = .None
-    if cur_res.legal && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
+    if cur_res.legal && stage_primary_skills_allowed_opt(cur_st, stage) && !respec_exceeded_with_csr(prev_opt, stage, cur_st, bundle.csr) {
         best_legal_st = .Some(clone_build_state(cur_st))
         best_legal_res = .Some(clone_sim_result(cur_res))
     }
