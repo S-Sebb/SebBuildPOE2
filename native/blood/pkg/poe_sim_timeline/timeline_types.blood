@@ -1584,6 +1584,15 @@ pub struct TimelineState {
     pub continuous_rare: bool = false,
     pub rare_damage: f64 = 0.0,
     pub nearby_damage: [f64; 10] = [0.0; 10],
+    near: [NearEnemy; 10] = [NearEnemy {}; 10],
+    // Where the character stands in the pack template, and the pack it is in.
+    stand_x: f64 = 0.0,
+    stand_y: f64 = 0.0,
+    entered: i32 = -1i32,
+    dashed: bool = false,
+    burst_damage: f64 = 0.0,
+    // The swing that just killed its target also hit the next one.
+    struck_next_t: f64 = -1.0,
     pub mob_bl: f64,
     pub mob_decay: f64,
     pub boss_dmg_acc: f64,
@@ -1941,6 +1950,7 @@ pub struct HeraldStepFlags {
     pub suppress_shroud_cd_reset: bool = false,
     pub ambush_kill: bool = false,
     pub splash_radius: f64 = 0.0,
+    pub swing: SwingHit = SwingHit {},
 }
 
 @derive(Copy)

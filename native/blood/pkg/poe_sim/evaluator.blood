@@ -4702,6 +4702,7 @@ pub struct TimelineRunFlags {
     pub skewer_ab_chaos_pct: f64 = 0.0,
     pub skewer_ab_mult: f64 = 1.0,
     pub has_sword_equipped: bool = false,
+    pub weapon_range_m: f64 = 1.3,
     pub has_dagger_equipped: bool = false,
     pub sw_gem_lv: i32 = 20i32,
     pub sw_quality: f64 = 0.0,
@@ -4915,6 +4916,7 @@ priv fn scan_timeline_run_flags_for_ws(
     let has_imp_src: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES) > 0.0
     let has_sword_eq: bool = false
     let has_dagger_eq: bool = false
+    let has_two_hand_eq: bool = false
     let active_rf_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
     for item_idx in active_rf_its.view_of() {
         let it = state.items[item_idx]
@@ -4933,6 +4935,7 @@ priv fn scan_timeline_run_flags_for_ws(
                     let cls = world.items.bases[bid.to_u64()].item_class
                     if cls == "One Hand Swords" || cls == "Two Hand Swords" { has_sword_eq = true }
                     if cls == "Daggers" { has_dagger_eq = true }
+                    if sebbuild.poe_items.is_two_hand_weapon_class(cls) { has_two_hand_eq = true }
                 },
                 .None => {},
             }
@@ -4957,6 +4960,7 @@ priv fn scan_timeline_run_flags_for_ws(
         has_oros_sacrifice: has_oro,
         has_impale_source: has_imp_src,
         has_sword_equipped: has_sword_eq,
+        weapon_range_m: if has_dagger_eq { 1.4 } else if has_two_hand_eq { 1.6 } else { 1.3 },
         has_dagger_equipped: has_dagger_eq,
         // Verified `tree-1.0.0.json` node 13437 ("Weapon Mastery: Conviction"):
         // 20% of Blood Loss on enemies Leeched as Life on Killing Blow; Physical Damage with Hits is Lucky.
@@ -7984,7 +7988,7 @@ priv fn run_template_timeline_impl(
         util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
     }
     let replay = rflags.replay
-    replay.set_dagger_reach(sk_low, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
+    replay.set_swing(sk_low, rflags.weapon_range_m, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
     replay.radius_scale = std.f64.sqrt(eff_aoe)
     // Herald_of_Ice.txt:125-146,342-348 and Herald_of_Chayula.txt:78-99,306-316.
     let hoi_area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + hoi_meta.inc_aoe) / 100.0) * hoi_meta.more_aoe

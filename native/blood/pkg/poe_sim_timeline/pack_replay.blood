@@ -21,45 +21,14 @@ pub struct PackReplay {
     pub level: i32 = 82i32,
     pub reset: ResetMode = .BreakOnUse,
     pub whirling: bool = false,
-    pub strike_reach_m: f64 = 1.25,
+    pub weapon_m: f64 = 1.3,
+    pub strike_reach_m: f64 = 1.3,
     pub ambush_reach_m: f64 = 0.0,
+    pub swing: Swing = Swing {},
     pub hob_radius: f64 = 1.5,
     pub hoi_radius: f64 = 1.6,
     pub hoc_radius: f64 = 2.0,
     pub radius_scale: f64 = 1.0,
-}
-
-// Daggers.txt:14–32 and PoB2 dev Data/Bases/dagger.lua:12,22
-// give 1.4m = 14 game units. CalcOffence.lua:1662–1676 converts
-// range units to metres. Do not add placement offsets to dash range.
-pub fn PackReplay.set_dagger_reach(mut p: PackReplay, skill: str, added_m: f64) {
-    // Dagger_Stab.txt:90–99 and Blade_of_Night.txt:49–100,486–492.
-    p.ambush_reach_m = 0.0
-    p.whirling = skill == "whirling blades"
-    if skill == "dagger stab" || skill == "blade of night" {
-        let blade = skill == "blade of night"
-        p.strike_reach_m = std.f64.max(0.0, 1.4 + added_m + (if blade { 0.5 } else { 0.0 }))
-        p.ambush_reach_m = if blade { 7.8 } else { 6.8 }
-    } else if p.whirling {
-        // Whirling_Blades.txt:17–29,250–254. The paid attack spins
-        // forward normally. Ambush changes projectile count, not reach.
-        p.strike_reach_m = 6.0
-    } else if skill == "viper strike" {
-        // Viper_Strike.txt:16-18,25. It dashes to a further target on
-        // every use, not only when Ambushing.
-        p.strike_reach_m = std.f64.max(1.7 + added_m, attack_dash_m(skill))
-    }
-}
-
-/// Distance an ordinary use of a strike covers by itself, in metres.
-/// Blade_of_Night.txt:49-50 and Dagger_Stab.txt:90-99 dash only when
-/// Ambushing. The timeline records those dashes when they happen.
-pub fn attack_dash_m(skill: str) -> f64 {
-    match skill {
-        "viper strike" => 6.8,
-        "whirling blades" => 6.0,
-        _ => 0.0,
-    }
 }
 
 pub fn PackReplay.size(p: PackReplay) -> i32 {
@@ -134,17 +103,17 @@ priv fn pack_life(cfg: TimelineConfig, kills: i32) -> f64 {
 
 // cb585a6f^:invoker/sim.py:14360 and maa_sword/engine.py:17634-17676.
 // One paid movement interval after a complete pack, never concurrent with an attack.
-priv fn pack_travel(cfg: TimelineConfig, kills: i32, previous: i32, ambush: bool) -> f64 {
+// Within a pack the character walks from where it stands until the next
+// target is in reach.
+priv fn pack_travel(cfg: TimelineConfig, kills: i32, x: f64, y: f64, ambush: bool) -> f64 {
     let speed = std.f64.max(0.5, 1.0 + cfg.move_speed_pct / 100.0)
     let p = cfg.replay
     let k = (kills % p.size()).to_u64()
     if p.goal() > 0i32 {
         if k == 0u64 { return (if p.whirling { 0.28 } else { 0.45 }) / speed }
-        let (x, y) = pack_position(p.layout, k)
-        let (u, v) = pack_position(p.layout, (previous % p.size()).to_u64())
-        let dist = std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v))
+        let (u, v) = pack_position(p.layout, k)
         let reach = if ambush { std.f64.max(p.strike_reach_m, p.ambush_reach_m) } else { p.strike_reach_m }
-        return std.f64.max(0.0, dist - reach) / (4.0 * speed)
+        return std.f64.max(0.0, distance(x, y, u, v) - reach) / (4.0 * speed)
     }
     if k != 0u64 { return 0.0 }
     let gap = match p.layout {
@@ -208,20 +177,41 @@ fn splash_from(
     let from = origin % n
     let dealt = 0.0
     for j in (from + 1i32)..n {
-        let idx = j.to_u64()
-        if !in_pack_radius(cfg.replay, from.to_u64(), idx, radius) { continue }
-        let life = pack_life(cfg, j)
-        let left = life - st.nearby_damage[idx]
-        if left <= 0.0 { continue }
-        dealt = dealt + std.f64.min(left, damage)
-        st.nearby_damage[idx] = std.f64.min(life, st.nearby_damage[idx] + damage)
-        if st.nearby_damage[idx] >= life {
-            recover_kill(cfg, mut session, t, j)
-        } else if wound > 0.0 {
+        if !in_pack_radius(cfg.replay, from.to_u64(), j.to_u64(), radius) { continue }
+        let (hit, dead) = hurt_nearby(mut st, cfg, mut session, t, damage, from, j)
+        dealt = dealt + hit
+        if wound > 0.0 && hit > 0.0 && !dead {
             st.nearby_wounds.push(NearbyWound { target: origin - from + j, start: t, chance: wound })
         }
     }
     dealt
+}
+
+// Blade_of_Night.txt:80-83. An enemy Engulfed in Darkness explodes when it
+// dies, whatever killed it. Work through the chain of explosions here.
+// `first` is the earliest pack member that can still be alive.
+fn hurt_nearby(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession,
+    t: f64, damage: f64, first: i32, target: i32,
+) -> (f64, bool) {
+    let idx = target.to_u64()
+    let life = pack_life(cfg, target)
+    let left = life - st.nearby_damage[idx]
+    if left <= 0.0 || damage <= 0.0 { return (0.0, true) }
+    st.nearby_damage[idx] = std.f64.min(life, st.nearby_damage[idx] + damage)
+    let dealt = std.f64.min(left, damage)
+    if st.nearby_damage[idx] < life { return (dealt, false) }
+    recover_kill(cfg, mut session, t, target)
+    let blast = if t < st.near[idx].grasp_until { st.near[idx].grasp } else { 0.0 }
+    st.near[idx] = NearEnemy {}
+    if blast > 0.0 {
+        for j in (first + 1i32)..cfg.replay.size() {
+            if !in_pack_radius(cfg.replay, idx, j.to_u64(), 1.8 * cfg.replay.radius_scale) { continue }
+            let (more, _) = hurt_nearby(mut st, cfg, mut session, t, blast, first, j)
+            dealt = dealt + more
+        }
+    }
+    (dealt, true)
 }
 
 fn next_survivor(st: TimelineState, cfg: TimelineConfig) -> i32 {

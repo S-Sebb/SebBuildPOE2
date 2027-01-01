@@ -2623,10 +2623,17 @@ pub fn step_attack_triggered_effects(
         }
 
         // Viper Strike Virulent Burst (`Viper_Strike.txt:46-55`: guaranteed Poison with 200% more = 3.0x Magnitude)
+        let bursts = false
         if has_hit_flag(fl, HIT_FLAG_IS_VIPER_STRIKE) && is_ambush && st.util.vs_burst_count > 0i32 {
             st.util.vs_burst_left = st.util.vs_burst_count
         } else if is_melee && st.util.vs_burst_left > 0i32 && st.util.vs_burst_dmg > 0.0 {
             st.util.vs_burst_left = st.util.vs_burst_left - 1i32
+            bursts = true
+        }
+        // Viper_Strike.txt:48. Dashing to a target further away triggers it too.
+        if st.dashed && cfg.replay.swing.dash_burst && has_hit_flag(fl, HIT_FLAG_IS_VIPER_STRIKE) && st.util.vs_burst_dmg > 0.0 { bursts = true }
+        if bursts {
+            st.burst_damage = st.util.vs_burst_dmg * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
             let vs_cov: f64 = if is_boss { 1.0 } else { std.f64.max(1.0, hit.aoe_cov * 1.5) }
             st.total_direct_dmg = st.total_direct_dmg + st.util.vs_burst_dmg * vs_cov
             st.activated_mask = st.activated_mask | ACT_VIPER_STRIKE

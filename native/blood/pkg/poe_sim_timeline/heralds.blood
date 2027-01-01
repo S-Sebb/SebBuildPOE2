@@ -577,6 +577,7 @@ fn apply_heralds_from_query(
     // reflect remaining HP at the instant of the hit (before any future interval DoT).
     // Keywords.txt:5730-5737: an additional Hit to the enemies around the one struck.
     if step_flags.splash_radius > 0.0 { let _ = splash_from(mut st, cfg, mut session, t, single_target_dmg, step_flags.splash_radius, st.packs_killed, 0.0) }
+    swing_through(mut st, cfg, mut session, t, step_flags.swing)
     apply_target_damage(mut st, single_target_dmg)
     let direct_hit_killed: bool = single_target_dmg > 0.0 && hp_before > 0.0 && st.mob_hp <= 0.0
     let bl_max_hp: f64 = if st.cur_target_max_life > 0.0 {
@@ -1030,8 +1031,9 @@ fn apply_heralds_from_query(
 
     // Herald of Ice shatter explosion ailments on surviving surrounding enemies (R24 Code 2 #4).
     let original = st.packs_killed - 1i32
-    let next = next_survivor(st, cfg)
     let n = cfg.replay.size()
+    if n > 0i32 { settle_pack(mut st, cfg, mut session, t_death, original % n) }
+    let next = next_survivor(st, cfg)
     let same_pack = n > 0i32 && original / n == next / n
     let origin_idx = if same_pack { (original % n).to_u64() } else { 0u64 }
     let next_idx = if same_pack { (next % n).to_u64() } else { 0u64 }
@@ -1215,9 +1217,9 @@ fn apply_heralds_from_query(
     }
     let next_pack_hp = pack_life(cfg, st.packs_killed)
     if cfg.replay.size() > 0i32 {
-        st.pack_travel_s = pack_travel(cfg, st.packs_killed, original, false)
+        st.pack_travel_s = pack_travel(cfg, st.packs_killed, st.stand_x, st.stand_y, false)
         if cfg.replay.ambush_reach_m > 0.0 {
-            st.pack_dash_saving_s = st.pack_travel_s - pack_travel(cfg, st.packs_killed, original, true)
+            st.pack_dash_saving_s = st.pack_travel_s - pack_travel(cfg, st.packs_killed, st.stand_x, st.stand_y, true)
         }
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,
@@ -1237,7 +1239,15 @@ fn apply_heralds_from_query(
     let idx = if n > 0i32 { (next % n).to_u64() } else { 0u64 }
     st.mob_hp = next_pack_hp - st.nearby_damage[idx]
     st.nearby_damage[idx] = 0.0
-    if idx == 0u64 { st.nearby_damage = [0.0; 10] }
+    st.struck_next_t = -1.0
+    if idx == 0u64 {
+        st.nearby_damage = [0.0; 10]
+        st.near = [NearEnemy {}; 10]
+    } else {
+        carry_poison(mut session, st.near[idx], t_death, 0i32)
+        if st.near[idx].hit_t == t { st.struck_next_t = t_death }
+        st.near[idx] = NearEnemy {}
+    }
     st.target_max_life = next_pack_hp
     st.cur_target_max_life = next_pack_hp
     st.mob_bl = 0.0

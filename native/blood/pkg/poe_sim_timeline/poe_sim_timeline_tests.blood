@@ -7700,29 +7700,84 @@ test "Darkness and Rage start empty and only displace overflow on a gain" {
 test "Dagger replay charges unassisted strikes for gaps and preserves pack transitions" {
     let cfg = make_base_cfg(.Clear, 30.0)
     cfg.replay.layout = .Spread
-    cfg.replay.set_dagger_reach("dagger stab", 0.0)
-    let walk = pack_travel(cfg, 2i32, 1i32, false)
-    assert walk > 0.0 && pack_travel(cfg, 2i32, 1i32, true) == 0.0
-    assert pack_travel(cfg, 10i32, 9i32, true) == pack_travel(cfg, 10i32, 9i32, false)
-    cfg.replay.set_dagger_reach("blade of night", 0.0)
-    let blade = pack_travel(cfg, 2i32, 1i32, false)
+    cfg.replay.set_swing("dagger stab", 1.4, 0.0)
+    let walk = pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
+    assert walk > 0.0 && pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, true) == 0.0
+    assert pack_travel(cfg, 10i32, 1.55, -1.5, true) == pack_travel(cfg, 10i32, 1.55, -1.5, false)
+    cfg.replay.set_swing("blade of night", 1.4, 0.0)
+    let blade = pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false)
     assert blade > 0.0 && blade < walk
     cfg.replay.layout = .Standard
-    assert pack_travel(cfg, 2i32, 1i32, false) < blade
-    cfg.replay.set_dagger_reach("whirling blades", 0.0)
-    assert pack_travel(cfg, 2i32, 1i32, false) == 0.0
-    assert pack_travel(cfg, 10i32, 9i32, false) > 0.0
+    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) < blade
+    cfg.replay.set_swing("whirling blades", 1.4, 0.0)
+    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0
+    assert pack_travel(cfg, 10i32, 1.55, -1.5, false) > 0.0
     // Viper_Strike.txt:16,25 dashes without an Ambush. The walk to the
     // next pack remains.
-    cfg.replay.set_dagger_reach("viper strike", 0.0)
-    assert pack_travel(cfg, 2i32, 1i32, false) == 0.0 && pack_travel(cfg, 10i32, 9i32, false) > 0.0
+    cfg.replay.set_swing("viper strike", 1.4, 0.0)
+    assert pack_travel(cfg, 2i32, -0.95 * 1.45, 0.55 * 1.45, false) == 0.0 && pack_travel(cfg, 10i32, 1.55, -1.5, false) > 0.0
+}
+
+test "A swing hits the enemies in its reach and arc, a single-target strike only its target" {
+    let p = PackReplay { layout: .Standard }
+    // Standing 1.9 m below the first enemy, facing it.
+    p.set_swing("blade of night", 1.4, 0.0)
+    assert p.weapon_m > 1.89 && p.weapon_m < 1.91
+    let hit = 0i32
+    for j in 1u64..10u64 { if swing_hits(p, 0.0, -1.9, 0u64, j, false) { hit = hit + 1i32 } }
+    // (0, -1.05), (-1.15, -0.35), (1.15, -0.35) at 1.93 m, (+-1.55, -1.5) too wide.
+    assert hit == 1i32
+    p.set_swing("blade of night", 1.4, 0.2)
+    assert swing_hits(p, 0.0, -1.9, 0u64, 4u64, false)
+    assert !swing_hits(p, 0.0, -1.9, 0u64, 8u64, false) && swing_hits(p, 0.0, -1.9, 0u64, 8u64, true)
+    p.set_swing("viper strike", 1.4, 0.5)
+    assert swing_hits(p, 0.0, -1.9, 0u64, 3u64, false) && !swing_hits(p, 0.0, -1.9, 0u64, 4u64, false)
+    p.set_swing("cyclone", 1.6, 0.0)
+    assert swing_hits(p, 0.0, 0.0, 0u64, 3u64, false) && swing_hits(p, 0.0, 0.0, 0u64, 1u64, false)
+    p.set_swing("eviscerate", 1.6, 0.0)
+    for j in 1u64..10u64 { assert !swing_hits(p, 0.0, 0.0, 0u64, j, false) }
+}
+
+test "Waiting enemies keep the damage of earlier swings, their poison and their Grasp" {
+    let cfg = make_base_cfg(.Clear, 12.0)
+    cfg.monster_base_life = 100.0
+    cfg.replay.layout = .Chain
+    cfg.replay.set_swing("cyclone", 1.6, 0.0)
+    let st = TimelineState.new(cfg)
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    // One swing at the first enemy reaches all five others within 1.6 m.
+    swing_through(mut st, cfg, mut session, 0.0, SwingHit { damage: 10.0, poison_dps: 5.0, poison_stacks: 2.0, poison_limit: 1.0, poison_s: 4.0 })
+    for j in 1u64..6u64 { assert st.nearby_damage[j] == 10.0 }
+    // Two poisons, limit one: 5 a second for 4 seconds.
+    settle_pack(mut st, cfg, mut session, 10.0, 0i32)
+    for j in 1u64..6u64 { assert st.nearby_damage[j] == 30.0 }
+    settle_pack(mut st, cfg, mut session, 11.0, 0i32)
+    assert st.nearby_damage[1u64] == 30.0
+    // One Engulfed enemy dies and its explosion kills the others in reach.
+    for j in 1u64..6u64 { st.near[j].grasp = 80.0; st.near[j].grasp_until = 12.0 }
+    let (_, dead) = hurt_nearby(mut st, cfg, mut session, 11.0, 70.0, 0i32, 1i32)
+    assert dead
+    for j in 1u64..6u64 { assert st.nearby_damage[j] == 100.0 }
+}
+
+test "Teleporting strikes take every enemy of the pack in their zone" {
+    let cfg = make_eviscerate_cfg(.Clear, 1.6)
+    cfg.replay.layout = .Wide
+    cfg.replay.set_swing("eviscerate", 1.6, 0.0)
+    cfg.monster_base_life = 1.0
+    let all = simulate_timeline(cfg, hit_eviscerate)
+    cfg.replay.radius_scale = 0.1
+    let near = simulate_timeline(cfg, hit_eviscerate)
+    assert all.eviscerate_uses > 0i32 && all.dur_s / all.packs_killed.to_f64() < near.dur_s / near.packs_killed.to_f64()
 }
 
 test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {
     let cfg = make_base_cfg(.Clear, 1800.0)
     cfg.replay.layout = .Standard
     cfg.replay.reset = .BreakOnUse
-    cfg.replay.set_dagger_reach("blade of night", 0.0)
+    cfg.replay.set_swing("blade of night", 1.4, 0.0)
+    // Same footing and one target a hit, so only the walks differ.
+    cfg.replay.swing = Swing { ambush_dash_m: 7.8 }
     cfg.monster_base_life = 100.0
     cfg.init_utilities.enabled = true
     let walk = simulate_timeline(cfg, hit_clear_overkill)

@@ -878,6 +878,7 @@ pub fn simulate_timeline_with_ctx<C>(
             continue
         }
         if is_ambush && cfg.replay.ambush_reach_m > 0.0 { st.pack_travel_s = 0.0 }
+        approach(mut st, cfg, st.packs_killed, is_ambush)
         // Commit only paid contacts. Never multiply a consumed stack
         // by the repeat count, coverage or escalating strike multiplier.
         let extracting = hit.extract_count > 0i32 && hit.hit_chance > 0.0 && is_attack && !no_damage && hit.new_impales == 0i32
@@ -1902,6 +1903,8 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // Flush guaranteed Viper Strike Virulent Burst Poison (200% more magnitude) through CombatSession.
         let vb_poison_inflicted: bool = false
+        let burst = SwingHit { damage: st.burst_damage }
+        st.burst_damage = 0.0
         if st.util.vs_burst_poison_pending_n > 0i32 && st.util.vs_burst_poison_pending_dps > 0.0 {
             let vb_n: i32 = st.util.vs_burst_poison_pending_n
             let vb_dur_base: f64 = st.util.vs_burst_poison_pending_dur
@@ -1914,6 +1917,10 @@ pub fn simulate_timeline_with_ctx<C>(
             st.util.vs_burst_poison_pending_dur = 0.0
             if !no_dot && vb_dps > 0.0 && vb_dur > 0.0 {
                 vb_poison_inflicted = true
+                burst.poison_dps = vb_dps
+                burst.poison_s = vb_dur
+                burst.poison_stacks = vb_n.to_f64()
+                burst.poison_limit = std.num.max(1i32, hit.poison_max_stacks).to_f64()
                 let vb_ail_in = sebbuild.combat_sim.CombatAilStepInC {
                     t,
                     do_ail_hit: 0i32,
@@ -2289,6 +2296,17 @@ pub fn simulate_timeline_with_ctx<C>(
             } else {
                 h_tot * frac
             }
+            // Life that only the current target loses stays out of the swing.
+            let sweep = SwingHit {
+                damage: if no_damage { 0.0 } else if cfg.sa_enabled { h_tot * sa_strike_hits_f * frac } else { h_tot * n_hits.to_f64() * dw_mult * frac },
+                dash_damage: if cfg.sa_enabled { h_tot * sa_dash_hits_f * cfg.sa_rat * frac } else { 0.0 },
+                grasp: grasp_dmg,
+                poison_dps: if do_poi != 0i32 { poi_dps_1 } else { 0.0 },
+                poison_stacks: poi_prob * n_ail_hits.to_f64(),
+                poison_limit: std.num.max(1i32, hit.poison_max_stacks).to_f64(),
+                poison_s: poi_dur,
+                ambush: is_ambush,
+            }
             if (consumed_fc > 0i32 || cfg.is_infernal_step) && cfg.replay.size() > 0i32 {
                 // Resolve each paid strike on a live target. Only Eviscerate
                 // may reach a neighbouring pack, and a teleport never counts
@@ -2296,6 +2314,9 @@ pub fn simulate_timeline_with_ctx<C>(
                 let strikes = if consumed_fc > 0i32 { charge_strikes } else { per_use_nh }
                 let crossed = false
                 for j in 0i32..strikes {
+                    // Each strike teleports to any enemy of this pack in its zone.
+                    if st.packs_killed % cfg.replay.size() != 0i32
+                        && in_strike_zone(st, cfg, st.packs_killed - packs_before_step, consumed_fc > 0i32) { st.pack_travel_s = 0.0 }
                     if st.pack_travel_s > 0.0 || (cfg.replay.layout == .ToughRare && st.packs_killed > packs_before_step
                         && st.packs_killed % cfg.replay.size() == 0i32) {
                         if consumed_fc == 0i32 || crossed || !eviscerate_reaches_next(cfg.replay.layout,
@@ -2311,11 +2332,15 @@ pub fn simulate_timeline_with_ctx<C>(
                         let bonus = if j.to_u64() < per_strike_bonus.len() { per_strike_bonus[j.to_u64()] } else { 0.0 }
                         (st_dmg - extracted * frac) / strikes.to_f64() + bonus * frac
                     }
+                    approach(mut st, cfg, st.packs_killed, is_ambush)
+                    let one = sweep
+                    one.damage = sweep.damage / strikes.to_f64()
+                    one.poison_stacks = sweep.poison_stacks / strikes.to_f64()
                     step_herald_effects_session(
                         mut st, cfg, mut session, dmg, dmg, 0.0, 0.0, 1i32, 0.0,
                         HeraldStepFlags {
                             can_gain_frenzy: consumed_fc == 0i32 && can_gen_fc, can_inflict_decay: non_herald_attack && dmg > 0.0,
-                            can_trigger_hoa: non_herald_attack, no_dot, splash_radius,
+                            can_trigger_hoa: non_herald_attack, no_dot, splash_radius, swing: one,
                             hit_chance: hit.hit_chance, ledger_t: t_next,
                             life_bounty: hit.life_bounty, mana_bounty: hit.mana_bounty,
                             phys_hit_dmg: if h_tot > 0.0 { dmg * h_pp / h_tot } else { 0.0 },
@@ -2344,7 +2369,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         can_inflict_decay: non_herald_attack && st_dmg > 0.0,
                         can_trigger_hoa: non_herald_attack,
                         no_dot,
-                        splash_radius,
+                        splash_radius, swing: sweep,
                         strike_esc_step: if consumed_fc > 0i32 { 0.05 } else { 0.0 },
                         strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
                         hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
@@ -2355,6 +2380,16 @@ pub fn simulate_timeline_with_ctx<C>(
                 if !no_dot {
                     st.total_bleed_dmg = st.total_bleed_dmg + st.last_bleed_dmg_dealt
                 }
+            }
+            if burst.damage > 0.0 {
+                burst_around(mut st, cfg, mut session, t, burst, packs_before_step)
+            }
+            // Ailments of a swing that carried through to the next target.
+            if st.struck_next_t >= 0.0 && st.packs_killed != packs_before_step {
+                ail_in.t = st.struck_next_t
+                ail_in.do_poison = 0i32
+                st.struck_next_t = -1.0
+                let _ = session.step_ail(ail_in)
             }
             if nova_damage > 0.0 && st.packs_killed == packs_before_step {
                 step_herald_effects_session(
