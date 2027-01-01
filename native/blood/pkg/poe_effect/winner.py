@@ -198,6 +198,89 @@ def removals(stage, st, tree):
             )
 
 
+WEAPONS = {
+    "bow": "Bows",
+    "crossbow": "Crossbows",
+    "mace": "Maces",
+    "quarterstaff": "Quarterstaves",
+    "quarterstave": "Quarterstaves",
+    "spear": "Spears",
+    "staff": "Staves",
+    "stave": "Staves",
+    "wand": "Wands",
+    "sceptre": "Sceptres",
+    "flail": "Flails",
+    "axe": "Axes",
+    "sword": "Swords",
+    "dagger": "Daggers",
+    "claw": "Claws",
+    "talisman": "Talismans",
+}
+NEEDS = re.compile(
+    r"\b(?:with|while (?:wielding|holding)) (?:an? |your )?("
+    + "|".join(WEAPONS)
+    + r")s?\b(?! skill)",
+    re.IGNORECASE,
+)
+
+
+def misfit(text, state, classes):
+    """Weapon sets (1 and 2) in which a line's weapon condition does not hold."""
+    text = plain(text)
+    need, dual = (
+        NEEDS.search(text),
+        re.search(r"while dual wielding", text, re.IGNORECASE),
+    )
+    if not (need or dual) or " or " in text:
+        return []
+    out = []
+    for n in (1, 2):
+        worn = [
+            (state["items"].get(f"{s}{n}") or state["items"].get(f"{s}1") or {}).get(
+                "base_name"
+            )
+            for s in ("Weapon", "Offhand")
+        ]
+        kinds = [classes.get(b, "") for b in worn]
+        armed = [
+            k for k in kinds if k and not re.search("Shields|Bucklers|Foci|Quivers", k)
+        ]
+        if (dual and len(armed) < 2) or (
+            need and not any(k.endswith(WEAPONS[need.group(1).lower()]) for k in armed)
+        ):
+            out.append(n)
+    return out
+
+
+def scope_checks(states, raw_tree, classes):
+    """(line, new tree text, {stage: weapon sets it does not fit}) for allocated passives."""
+    lines = collections.defaultdict(dict)
+    for n, st in states.items():
+        for field in ("shared_nodes", "ws1_nodes", "ws2_nodes"):
+            for nid in st[field]:
+                for line in raw_tree["nodes"].get(nid, {}).get("stats", []):
+                    bad = [
+                        x
+                        for x in misfit(line, st, classes)
+                        if field != f"ws{3 - x}_nodes"
+                    ]
+                    if bad:
+                        lines[line].setdefault(n, set()).update(bad)
+    for line, where in lines.items():
+
+        def edit(line=line):
+            d = {
+                **raw_tree,
+                "nodes": {
+                    k: {**v, "stats": [x for x in v.get("stats", []) if x != line]}
+                    for k, v in raw_tree["nodes"].items()
+                },
+            }
+            return json.dumps(d)
+
+        yield line, edit, where
+
+
 def data_drawbacks(states, raw_sup, raw_aug):
     """(part, file, new text, stages, wording) for each drawback of a worn support or augment."""
     worn, socketed = collections.defaultdict(set), collections.defaultdict(set)
@@ -282,7 +365,12 @@ def main():
     t = time.time()
     run = Runner(a.exe, a.work, a.threads)
     build, states = load_results(a.results)
-    tree = read_json(REPO, "data/reference/tree-1.0.0.json")["nodes"]
+    raw_tree = read_json(REPO, "data/reference/tree-1.0.0.json")
+    tree = raw_tree["nodes"]
+    classes = {
+        n: b["item_class"]
+        for n, b in read_json(REPO, DB, "bases_1.0.json")["bases"].items()
+    }
     raw_sup, raw_aug = (
         read_json(REPO, DB, "supports_1.0.1.json"),
         read_json(REPO, DB, "augments_1.0.json"),
@@ -325,6 +413,15 @@ def main():
             key = f"hidden{len(hidden)}@{n}"
             cases.append({"key": key, "base": f"{n}", "root": root})
             hidden.append((n, key, name, text))
+    strays = []
+    for line, edit, where in scope_checks(states, raw_tree, classes):
+        root = altered_root(
+            top, f"t{len(strays)}", {"data/reference/tree-1.0.0.json": edit()}
+        )
+        for n, sets in where.items():
+            key = f"scope{len(strays)}@{n}"
+            cases.append({"key": key, "base": f"{n}", "root": root})
+            strays.append((n, key, line, sets))
     res = run.run(cases)
     shutil.rmtree(top, ignore_errors=True)
 
@@ -367,7 +464,7 @@ def main():
         if kind == "line" and intent(text) < 0:
             if not d:
                 flag(*silent(name, text))
-            elif share and max(share.values()) > 0.02 and min(share.values()) >= -0.005:
+            elif share and max(share.values()) > 0.03 and min(share.values()) >= -0.005:
                 flag(0, f"DRAWBACK THAT HELPS, by up to {max(share.values()):.0%}")
         # A weapon's own damage is always a large share of an attack build.
         own = part.startswith(("Weapon", "Offhand")) and re.search(
@@ -403,12 +500,35 @@ def main():
                     )
                 elif r["result"] == "no_effect" and kind == "support":
                     flag(2, "this support has no effect in any context")
+    for n, key, line, sets in strays:
+        hit = {int(k[0]) for k in res[key]["stored"]} | {
+            int(k[2]) for k in changes(res[key]) if re.match(r"ws[12]\.", k)
+        }
+        if hit & sets:
+            share = core(changes(res[key]))
+            size = max((abs(x) for x in share.values()), default=0)
+            flags.append(
+                (
+                    0,
+                    size,
+                    n,
+                    "passive",
+                    plain(line),
+                    f"ACTS WITHOUT ITS WEAPON on set {min(hit & sets)}, worth "
+                    + (
+                        " ".join(f"{m} {-x:+.1%}" for m, x in share.items())
+                        or "no DPS or EHP"
+                    ),
+                )
+            )
     for n, key, name, text in hidden:
         share = {m: x for m, x in core(changes(res[key])).items()}
         if not changes(res[key]):
             level, what = silent(re.sub(r" \(.*", "", name), text)
+            # "Cannot break Armour" matters only to a build that would break it.
+            level = max(level, 1) if text.startswith("cannot") else level
             flags.append((level, 0, n, name, text, what))
-        elif share and min(share.values()) < -0.02 and max(share.values()) <= 0.005:
+        elif share and min(share.values()) < -0.03 and max(share.values()) <= 0.005:
             flags.append(
                 (
                     0,

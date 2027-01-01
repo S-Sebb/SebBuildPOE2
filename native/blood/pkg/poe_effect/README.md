@@ -43,7 +43,19 @@ or Rune can matter by itself. Mana multipliers are tested as their own rules.
 `priority` 1 makes builds look stronger than they are, 2 is usable but gains nothing,
 3 cannot be picked by the optimizer. `stored` names values that reached the resolved
 stats: with `no_effect` the rule was lost after the parser, without it before.
-Direction is judged from wording alone. Read the line before believing a flag.
+Direction is judged from wording alone, and a gem's Spirit cost is not an effect. Read the line before believing a flag.
+
+## What the winner check reports
+
+It removes every item, line, augment, anoint, jewel, passive cluster, support and gem
+in every stage and writes each one's share of boss, clear, Expedition and EHP to
+`contributions.tsv`. `flags.txt` lists:
+
+- `STOP`: a drawback line that costs nothing or helps, or a passive that acts on a
+  weapon set without the weapon its text needs.
+- `check`: one line, support or augment that gives over 25% of a result, or that rests
+  on a rule `effect.py` flagged. Pass every `effects.json` with its own `--rules`.
+- `note`: a drawback that cannot matter in this build, or a support that does nothing.
 
 ## Second opinions
 

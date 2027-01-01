@@ -445,7 +445,7 @@ def cards(lab, hosts):
                 {"key": ref + "+q", "base": h[1], "ref": ref, "patch": arena(h, 20, 20)}
             )
             quality.append(ref + "+q")
-            if h[2] == "extra":
+            if h[2] == "extra" and not any(x[2] == "main" for x in hosts[name]):
                 off = ref + "-off"
                 rest = [s for s in lab.states[h[1]]["skills"] if s["name"] != name]
                 cases.append({"key": off, "base": h[1], "patch": {"skills": rest}})
@@ -516,6 +516,7 @@ def cards(lab, hosts):
                 [(k, res[k]) for k in whole],
                 text=about,
                 want=0,
+                ignore=r"^reserved\d$",  # its price, not its effect
                 says=about[:300],
                 **more,
             )

@@ -170,6 +170,7 @@ def judge(
     removed=False,
     missing="",
     want=None,
+    ignore=None,
     **more,
 ):
     """One row from [(context, result)] of adding (or removing) exactly this rule."""
@@ -183,6 +184,8 @@ def judge(
     moved = []
     for c, r in tests:
         d = {m: (v[::-1] if removed else v) for m, v in changes(r).items()}
+        if ignore:
+            d = {m: v for m, v in d.items() if not re.search(ignore, m)}
         if d:
             moved.append((c, d))
     info = {"contexts": len(tests), "moved": len(moved), **more}
