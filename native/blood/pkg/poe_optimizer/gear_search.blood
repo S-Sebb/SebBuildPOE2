@@ -126,21 +126,38 @@ fn gear_weapon_menu(
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, sl: sebbuild.poe_types.ItemSlot,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     let menu = Vec.new<sebbuild.poe_types.LiteralItem>()
-    let ranks: [f64; 3] = [-1.0, -1.0, -1.0]
-    let choices = [0u64, 0u64, 0u64]
+    // Preserve the leaders of each allowed weapon class independently.
+    // A two-hander cannot stand in for a one-handed or paired skill, and
+    // raw damage alone loses the fastest, highest crit and physical bases.
+    let classes = Vec.new<str>()
+    let choices = Vec.new<u64>()
+    let ranks = Vec.new<f64>()
     for item in stage_rare_alternatives(world, spec, stage, st, sl, is_ci_active(st)) {
+        let .Some(id) = world.items.find_base(item.base_name) else { continue }
+        let cls = world.items.bases[id.to_u64()].item_class
+        let group = for i in 0u64..classes.len() {
+            if classes[i] == cls { break i }
+        } else { classes.len() }
+        if group == classes.len() { classes.push(cls.clone()) }
         let options = affordable_weapon_variants(world.items, item)
         options.push(item.clone())
         for w in options {
             let l = w.local
-            let power = l.aps * (l.phys_min + l.phys_max + l.fire_min + l.fire_max + l.cold_min + l.cold_max
-                + l.light_min + l.light_max + l.chaos_min + l.chaos_max)
+            let phys = l.aps * (l.phys_min + l.phys_max)
+            let ele = l.aps * (l.fire_min + l.fire_max + l.cold_min + l.cold_max + l.light_min + l.light_max)
+            let power = phys + ele + l.aps * (l.chaos_min + l.chaos_max)
             let price = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, w, stage.tier)
-            let values = [power, power / std.f64.max(0.0001, price), power / (1.0 + w.req_dex.to_f64() + w.req_str.to_f64() + w.req_int.to_f64())]
-            for i in 0u64..3u64 {
-                if values[i] > ranks[i] {
-                    choices[i] = menu.len()
-                    ranks[i] = values[i]
+            let values = [power, power / std.f64.max(0.0001, price),
+                power / (1.0 + w.req_dex.to_f64() + w.req_str.to_f64() + w.req_int.to_f64()),
+                phys, ele, l.aps, l.crit_pct]
+            for i in 0u64..values.len() {
+                let k = group * values.len() + i
+                if k == choices.len() {
+                    choices.push(menu.len())
+                    ranks.push(values[i])
+                } else if values[i] > ranks[k] {
+                    choices[k] = menu.len()
+                    ranks[k] = values[i]
                 }
             }
             menu.push(w.clone())

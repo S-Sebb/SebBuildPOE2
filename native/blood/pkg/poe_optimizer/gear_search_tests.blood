@@ -34,3 +34,35 @@ test "gear frontier preserves the only balanced build despite a lower damage pro
     gear_keep(mut pool, costly)
     assert gear_shortlist(pool.view_of(), 4u64).len() == 4u64
 }
+
+test "gear frontier preserves priced rare weapons for both sword classes before skill fitting" {
+    provide { std.sys.Host } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[8u64]
+        let st = make_test_stage_result(9i32, "Late", 1.0).state
+        let weapons = gear_weapon_menu(world, spec, stage, st, .Weapon1)
+        let raw = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
+        for cls in spec.allowed_weapon_classes {
+            let fastest = 0.0
+            let crit = 0.0
+            for w in raw {
+                let .Some(id) = world.items.find_base(w.base_name) else { continue }
+                if world.items.bases[id.to_u64()].item_class != cls { continue }
+                fastest = std.f64.max(fastest, w.local.aps)
+                crit = std.f64.max(crit, w.local.crit_pct)
+            }
+            let got_speed = false
+            let got_crit = false
+            for w in weapons {
+                if w.rarity != .Rare { continue }
+                let .Some(id) = world.items.find_base(w.base_name) else { continue }
+                if world.items.bases[id.to_u64()].item_class != cls { continue }
+                assert sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, w, stage.tier) > 0.0
+                if w.local.aps >= fastest { got_speed = true }
+                if w.local.crit_pct >= crit { got_crit = true }
+            }
+            assert got_speed && got_crit
+        }
+    }
+}
