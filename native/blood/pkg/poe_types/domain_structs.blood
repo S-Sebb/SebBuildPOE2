@@ -501,6 +501,8 @@ pub struct ResolvedWeaponSetStats {
 
 @derive(Eq)
 pub struct HitBreakdown {
+    pub medved_blocked: bool = false,
+    pub medved_cost: f64 = 0.0,
     pub pre_mit: [f64; 5],
     pub post_mit: [f64; 5],
     pub total_post_mit: f64,

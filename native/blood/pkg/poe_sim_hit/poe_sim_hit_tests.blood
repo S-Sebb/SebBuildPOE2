@@ -3932,3 +3932,20 @@ test "Coming Calamity overrides both signs of elemental resistance only in Prese
     ds.enemy_chaos_res_delta = -10.0
     assert approx_eq(evaluate_template_hit(near, ds).total_post_mit, 385.0, 1e-9)
 }
+
+test "Medved forfeits both bonuses and its optional payment at insufficient current life" {
+    let ws = make_test_ws([100.0; 5], [100.0; 5], 1.0, 5.0, 10000.0, 0u64, sebbuild.poe_types.StatBlock.new())
+    let opts = TemplateBuildOptions.default()
+    opts.has_medved = true
+    opts.converts_to_life = true
+    let tpl = build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 10.0), make_eq("Medved"), [], EnemyDefenseProfile.zero(), opts)
+    let state = HitDynState.default()
+    state.rage = 10.0
+    state.life_before_use = 50.0
+    let blocked = evaluate_template_hit(tpl, state)
+    assert blocked.medved_blocked && blocked.life_cost == 10.0 && blocked.medved_cost == 0.0
+    state.life_before_use = 51.0
+    let paid = evaluate_template_hit(tpl, state)
+    assert !paid.medved_blocked && paid.life_cost == 50.0 && paid.medved_cost == 40.0
+    assert approx_eq(blocked.attack_time_s, paid.attack_time_s * 1.10, 1e-9)
+}

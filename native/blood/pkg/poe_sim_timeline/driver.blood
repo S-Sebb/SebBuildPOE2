@@ -653,6 +653,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Refresh active-leech query before Into the Breach & hit_fn so `hit_fn` sees live state.
         let q_step_start = session.query(t)
         // Keywords.txt:425-426. Check life before paying for this attack.
+        st.life_before_use = q_step_start.life_cur
         st.self_low_life = cfg.max_life > 0.0 && q_step_start.life_cur <= cfg.max_life * 0.35
         refresh_is_leeching_active(mut st, cfg, q_step_start.life_cur, q_step_start.mana_cur, t)
         // Into the Breach / Lucid Dreaming Purple, Red & Blue Flames (+ Remnant Resonance delay queue)
@@ -999,7 +1000,7 @@ pub fn simulate_timeline_with_ctx<C>(
             hit.attack_time_s
         }
         let hit_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
-            hit.rage_on_hit + (if cfg.primary_medved && q_step_start.life_cur >= hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
+            hit.rage_on_hit + (if cfg.primary_medved && !hit.medved_blocked && q_step_start.life_cur > hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
         } else { 0.0 }
         let strike_rage = start_strike_rage(opening_rage, st.last_rage_t, hit, cfg.primary_prototype)
         // Use costs have been paid once. The original template still includes opening Rage.
@@ -1532,7 +1533,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let m_mult: f64 = if cost_per_s { dt } else { frac }
         let mana_spent: f64 = session.effective_mana_cost(mana_due)
         if waive_mana { mana_spent = std.f64.min(mana_spent, q_pre.mana_cur) }
-        let life_spent: f64 = hit.life_cost * m_mult
+        let life_spent: f64 = (hit.life_cost - hit.medved_cost) * m_mult + hit.medved_cost
         let extra_sl: f64 = 0.0
         if hit.es_cost > 0.0 {
             if cfg.max_es < hit.es_cost - 1e-9 {

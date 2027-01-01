@@ -5595,6 +5595,7 @@ priv fn eval_step_with_ctx(
     let arm_broken: bool = t < st.armour_broken_until
 
     let dyn_st = sebbuild.poe_sim_hit.HitDynState.default()
+    dyn_st.life_before_use = st.life_before_use
     dyn_st.stationary_s = st.stationary_s
     dyn_st.enemy_maimed = t < st.maimed_until
     dyn_st.is_moving = ctx.moves_while_using
@@ -5817,6 +5818,8 @@ priv fn eval_step_with_ctx(
     out.crit_mult = hb.crit_mult
     out.hit_chance = hb.hit_chance
     out.life_cost = hb.life_cost
+    out.medved_cost = hb.medved_cost
+    out.medved_blocked = hb.medved_blocked
     out.es_cost = hb.es_cost
     out.aoe_cov = ctx.aoe_cov
     out.base_pack_mult = ctx.base_pack_mult

@@ -8,6 +8,7 @@ namespace sebbuild.poe_sim_hit
 
 // Per-tick dynamic state for `evaluate_template_hit`.
 pub struct HitDynState {
+    pub life_before_use: f64 = -1.0,
     pub rage: f64,
     pub rage_effect_mult: f64,
     pub was_hit_recently: bool = false,
@@ -273,6 +274,20 @@ pub fn evaluate_template_hit(
     } else {
         0.0
     }
+    let result = evaluate_hit_with_medved_stacks(tpl, dyn_state, med_stacks)
+    // Medveds_Felling.txt:45-48,69-73. If the optional payment would
+    // exhaust life after ordinary costs, attack normally with no bonuses.
+    if med_stacks > 0.0 && dyn_state.life_before_use >= 0.0 && dyn_state.life_before_use <= result.life_cost {
+        let plain = evaluate_hit_with_medved_stacks(tpl, dyn_state, 0.0)
+        plain.medved_blocked = true
+        return plain
+    }
+    result
+}
+
+priv fn evaluate_hit_with_medved_stacks(
+    tpl: SkillHitTemplate, dyn_state: HitDynState, med_stacks: f64,
+) -> sebbuild.poe_types.HitBreakdown {
     let surrounded = dyn_state.surrounded || tpl.surrounded_by_target
     let inc_spd: f64 = tpl.base_inc_spd
         + (if surrounded && tpl.is_attack { tpl.inc_as_surrounded_pct / 100.0 } else { 0.0 })
@@ -838,6 +853,7 @@ pub fn evaluate_template_hit(
     }
 
     sebbuild.poe_types.HitBreakdown {
+        medved_cost: tpl.max_life * 0.01 * med_stacks,
         pre_mit: pre,
         post_mit: post,
         total_post_mit: sum_post_mit(post),
@@ -1214,6 +1230,8 @@ pub fn evaluate_step_hit(
         hit_chance: base_hit.hit_chance,
         attack_time_s: base_hit.attack_time_s,
         mana_cost: base_hit.mana_cost,
+        medved_blocked: base_hit.medved_blocked,
+        medved_cost: base_hit.medved_cost,
         life_cost: base_hit.life_cost,
         es_cost: base_hit.es_cost,
         cooldown_s: base_hit.cooldown_s,

@@ -1093,6 +1093,8 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
 // Per-step hit evaluation output (returned by `hit_fn` callback)
 // ---------------------------------------------------------------------------
 pub struct HitEvalOutput {
+    pub medved_blocked: bool = false,
+    pub medved_cost: f64 = 0.0,
     pub flags: u32,
     pub attack_time_s: f64,
     pub n_hits: i32,
@@ -1460,6 +1462,7 @@ pub struct TimelineConfig {
 }
 
 pub struct TimelineState {
+    pub life_before_use: f64 = -1.0,
     pub pack_travel_s: f64 = 0.0,
     pub engage_uses: i32 = 0i32,
     pub eviscerate_uses: i32 = 0i32,
