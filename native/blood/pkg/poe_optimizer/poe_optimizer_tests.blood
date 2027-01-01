@@ -3489,6 +3489,21 @@ test "W24C-02: asc_truncated does not skip Phase 7 primary skill replacement pro
             campaign_choices: sebbuild.poe_types.CampaignChoices {},
             primary_boss_skill: "Chaos Bolt", primary_clear_skill: "Chaos Bolt", asc_choices: [],
         }
+        // Quick links are scored on workers during the discrete sweep.
+        // Serial and pool execution must visit and select identical trials.
+        let trial = st0.clone()
+        trial.skills[0u64].name = "Shadow Assault"
+        trial.primary_boss_skill = "Shadow Assault"
+        trial.primary_clear_skill = "Shadow Assault"
+        let (single, n_single) = fill_primary_supports_quick(
+            world, spec, late, std.time.Timer.start(), 15000u64, 1u64, trial, 0u64, 3i32,
+        )
+        let (pooled, n_pool) = fill_primary_supports_quick(
+            world, spec, late, std.time.Timer.start(), 15000u64, 4u64, trial, 0u64, 3i32,
+        )
+        assert n_single > 1u64 && n_single == n_pool
+        assert single.skills[0u64].supports == pooled.skills[0u64].supports
+        assert single.skills[0u64].support_ids == pooled.skills[0u64].support_ids
         let res0 = eval_state(world, spec, late, st0)
         let t0 = std.time.Timer.start()
         let (_st1, _res1, complete, _ev1, checked, _imp) = run_discrete_polish_sweep_ex(

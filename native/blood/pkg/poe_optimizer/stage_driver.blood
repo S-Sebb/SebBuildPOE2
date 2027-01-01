@@ -9854,6 +9854,33 @@ priv fn discrete_keep_gates(
     cand_res.legal && (!mana_sustainable(cur_res) || mana_sustainable(cand_res)) && keep_ehp && keep_iir && keep_ch && keep_fun
 }
 
+// Skill probes need only the objective. Keep the expanded trial and its
+// timelines local to the worker instead of copying them across the pool.
+priv fn primary_link_score(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    base: sebbuild.poe_types.BuildState,
+    sk_i: u64,
+    ids: [u16],
+    add_id: u16,
+    base_in_budget: bool,
+) -> Option<(bool, f64)> {
+    let name = world.gems.supports[add_id.to_u64()].name
+    let trial = clone_build_state(base)
+    trial.skills[sk_i].supports.push(name.clone())
+    let next_ids = Vec.with_capacity<u16>(ids.len() + 1u64)
+    for id in ids { next_ids.push(id) }
+    next_ids.push(add_id)
+    trial.skills[sk_i].support_ids = next_ids
+    // Only the added support can change the lineage total for this slot.
+    if sebbuild.poe_economy.estimate_lineage_support_cost_div(world.economy, name, stage.tier).div == 0.0 {
+        if !base_in_budget { return .None }
+    } else if !stage_budget_ok(world.economy, trial, stage) { return .None }
+    let r = eval_state(world, spec, stage, trial)
+    .Some((r.legal, r.objective))
+}
+
 priv fn fill_primary_supports_quick(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -9894,7 +9921,8 @@ priv fn fill_primary_supports_quick(
         let (tree_poison_gr, tree_bleed_gr) = state_has_tree_ailment_chances(world, cur_st)
         // Recompute after each accepted link, never once per candidate.
         let flags = skill_mech_flags_for_state(world.gems, cur_st, eq, tree_poison_gr, tree_bleed_gr)
-        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        let base_in_budget = stage_budget_ok(world.economy, cur_st, stage)
+        let trials = Vec.new<u16>()
         for s in world.gems.supports.view_of() {
             if remaining_stage_s(t0, deadline_ms) <= 0.25 { break }
             if !s.obtainable_in_101 || !s.sim_modeled { continue }
@@ -9915,23 +9943,30 @@ priv fn fill_primary_supports_quick(
             if !sebbuild.poe_gems.validate_support_group(world.gems, host_id, cids.view_of()).ok {
                 continue
             }
-            let cand = clone_build_state(cur_st)
-            cand.skills[sk_i].supports.push(s.name.clone())
-            cand.skills[sk_i].support_ids = cids
-            if !stage_budget_ok(world.economy, cand, stage) { continue }
-            trials.push(cand)
+            trials.push(s.id)
         }
-        // A slot's candidates all use the same parent. Reduce in catalog order.
+        // All candidates at one slot share a parent. Reduce in catalog order.
         let start = 0u64
         while start < trials.len() && remaining_stage_s(t0, deadline_ms) > 0.25 {
-            let stop = std.num.min(start + 32u64, trials.len())
-            let scores = eval_states_maybe_par(world, spec, stage, trials.view_of()[start..stop], threads)
-            evals = evals + scores.len()
+            let stop = std.num.min(start + 96u64, trials.len())
+            let batch = trials.view_of()[start..stop]
+            let scores = if threads > 1u64 && batch.len() > 1u64 {
+                std.tasks.par_map<u16, Option<(bool, f64)>>(batch, |id| {
+                    primary_link_score(world, spec, stage, cur_st, sk_i, cur_ids.view_of(), id, base_in_budget)
+                })
+            } else {
+                let serial = Vec.new<Option<(bool, f64)>>()
+                for id in batch {
+                    serial.push(primary_link_score(world, spec, stage, cur_st, sk_i, cur_ids.view_of(), id, base_in_budget))
+                }
+                serial
+            }
             for j in 0u64..scores.len() {
-                let r = scores[j]
-                if r.legal && r.objective > best_obj + 1e-5 {
-                    best_obj = r.objective
-                    best_name = trials[start + j].skills[sk_i].supports[eq.supports.len()].clone()
+                let .Some((legal, objective)) = scores[j] else { continue }
+                evals = evals + 1u64
+                if legal && objective > best_obj + 1e-5 {
+                    best_obj = objective
+                    best_name = world.gems.supports[batch[j].to_u64()].name.clone()
                     found = true
                 }
             }
@@ -12029,6 +12064,10 @@ priv fn optimize_stage_from_seed(
                 }
             }
         }
+        // On Mid, primary replacements with fresh links cost more
+        // than the passive and support neighborhoods. Settle those first
+        // instead of repeating a partial discrete sweep after each edit.
+        let discrete_last = stage.tier == .Mid
         // 0a. Score primary links first so expensive discrete probes cannot starve them.
         let rem_sw0 = remaining_stage_s(t0, s0_dl_ms)
         if rem_sw0 > 2.0 {
@@ -12040,7 +12079,7 @@ priv fn optimize_stage_from_seed(
             let sw0_dl_ms = timer_elapsed_ms(t0) + (sw0_cap_s * 1000.0).to_u64()
             let eff_sw0_dl_ms = if sw0_dl_ms < s0_dl_ms { sw0_dl_ms } else { s0_dl_ms }
             let (st_sw0, res_sw0, sw0_done, sw0_ev, sw0_chk) = run_full_support_swap_sweep(
-                world, spec, stage, t0, eff_sw0_dl_ms, 2i32, opts.threads, cur_st, cur_res,
+                world, spec, stage, t0, eff_sw0_dl_ms, if discrete_last { 1i32 } else { 2i32 }, opts.threads, cur_st, cur_res,
             )
             total_evals = total_evals + sw0_ev
             checked_support_1swap = checked_support_1swap + sw0_chk
@@ -12072,6 +12111,7 @@ priv fn optimize_stage_from_seed(
         // 0b. Discrete polish loop (up to 6 iterations) until 0 improvements.
         let discrete_verified = false
         for _dp0 in 0i32..6i32 {
+            if discrete_last { break }
             let rem_dp0 = remaining_stage_s(t0, s0_dl_ms)
             if rem_dp0 <= 1.0 { break }
             let (st_dp0, res_dp0, dp0_done, dp0_ev, dp0_chk, dp0_imp_cnt) = run_discrete_polish_sweep_ex(
@@ -12177,8 +12217,9 @@ priv fn optimize_stage_from_seed(
             let any_changed = false
             let sweep_timed_out = false
 
-            // Step A: Discrete polish first. Never pay passive/support sweeps before discrete settles!
-            if !discrete_settled && remaining_stage_s(t0, deadline_ms) > 0.25 {
+            let links_done = support_audit_ok && (!cfg.enable_2swap_supports || support_2swap_audit_ok)
+            if !discrete_settled && (!discrete_last || (passive_audit_ok && links_done))
+                && remaining_stage_s(t0, deadline_ms) > 0.25 {
                 let (st_dp, res_dp, dp_done, dp_ev, dp_chk, dp_imp_cnt) = run_discrete_polish_sweep_ex(
                     world, asc_meta, bundle, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, t0, deadline_ms, opts.threads, cfg.is_fast, cur_st, cur_res,
                 )
@@ -12237,8 +12278,8 @@ priv fn optimize_stage_from_seed(
             // The next step requires this sweep to finish. An artificial
             // time slice here restarts the same prefix during revalidation
             // and discards the support memo before pairs can use it.
-            // Step B: Exact exhaustive passive 1-for-1 certification ONLY once discrete has settled.
-            if !any_changed && !sweep_timed_out && discrete_settled && !passive_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+            // Exact passive 1-for-1 certification.
+            if !any_changed && !sweep_timed_out && (discrete_last || discrete_settled) && !passive_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
                 let dead_flags_p7 = build_dead_arch_flags_for_state(world, spec, cur_st)
                 let dead_arch_p7 = clear_timeless_radius_from_dead_mask(
                     world, bundle, cur_st,
@@ -12331,8 +12372,7 @@ priv fn optimize_stage_from_seed(
 
             let support_memo = SupportTrialMemo { enabled: cfg.enable_2swap_supports }
             // Step C: Exact exhaustive support 1-add/1-swap certification across all skills.
-            // ONLY run once discrete_settled && passive_audit_ok!
-            if !any_changed && !sweep_timed_out && discrete_settled && passive_audit_ok && !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
+            if !any_changed && !sweep_timed_out && (discrete_last || discrete_settled) && passive_audit_ok && !support_audit_ok && remaining_stage_s(t0, deadline_ms) > 0.25 {
                 let (st_sw, res_sw, sw_done, sw_ev, sw_chk) = run_full_support_swap_sweep_cached(
                     world, spec, stage, t0, deadline_ms, 1i32, opts.threads, cur_st, cur_res, mut support_memo,
                 )
@@ -12377,15 +12417,14 @@ priv fn optimize_stage_from_seed(
                 }
             }
 
-            // Step D: Optional support 2-swap search ONLY after mandatory discrete/passive/support audits
-            // settle on the current unchanged state (and at most once per state).
+            // Pair trials consume the single-swap memo on the same incumbent.
             if !any_changed
                 && !sweep_timed_out
-                && discrete_settled
+                && (discrete_last || discrete_settled)
                 && passive_audit_ok
                 && support_audit_ok
                 && cfg.enable_2swap_supports
-                && !support_2swap_attempted
+                && !support_2swap_attempted && !support_2swap_audit_ok
                 && remaining_stage_s(t0, deadline_ms) > 0.5
             {
                 support_2swap_attempted = true
@@ -12426,6 +12465,12 @@ priv fn optimize_stage_from_seed(
                 } else if s2_done {
                     support_2swap_audit_ok = true
                 }
+            }
+            // Run the deferred sweep once on this exact state. An accepted
+            // edit invalidates every result and restarts all neighborhoods.
+            if discrete_last && !discrete_settled && !any_changed && !sweep_timed_out
+                && passive_audit_ok && support_audit_ok && (!cfg.enable_2swap_supports || support_2swap_audit_ok) {
+                continue
             }
             let mandatory_done = discrete_settled && passive_audit_ok && support_audit_ok
             let s2_attempted_or_off = !cfg.enable_2swap_supports || support_2swap_attempted
