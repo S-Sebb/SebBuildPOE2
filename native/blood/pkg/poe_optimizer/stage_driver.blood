@@ -387,6 +387,12 @@ fn build_initial_seed_and_carry(
     let best_st = clone_build_state(cands[0u64])
     let best_res = results[0u64].clone()
     let best_respec_ok = !respec_exceeded_with_csr(prev_opt, stage, best_st, csr_seed)
+    if opts.start == .Rebuild && best_respec_ok { return (best_st, best_res, arch, wstyle, false, evals) }
+    if opts.start == .FreshGear && results.len() > 1u64 {
+        // The last carried candidate is the one with new gear.
+        let at = results.len() - 1u64
+        return (clone_build_state(cands[at]), results[at].clone(), arch, wstyle, true, evals)
+    }
     for ci in 1u64..results.len() {
         let cf_res = results[ci].clone()
         let cf_respec_ok = !respec_exceeded_with_csr(prev_opt, stage, cands[ci], csr_seed)

@@ -375,6 +375,129 @@ fn filter_stages(
     out
 }
 
+// Independent progressions kept side by side through the endgame.
+priv const PATH_WIDTH: u64 = 3u64
+
+// One complete run of consecutive stages. Respec limits and carried gear
+// only ever refer to the stage before it on the same path.
+struct ProgressionPath {
+    outcomes: Vec<StageOptOutcome> = [],
+    alternatives: Vec<sebbuild.poe_types.BuildState> = [],
+    // Sum of the measured objectives, in log damage.
+    value: f64 = 0.0,
+}
+
+struct PathRun {
+    path: u64,
+    start: StageStart,
+    outcome: StageOptOutcome,
+    alternatives: Vec<sebbuild.poe_types.BuildState>,
+}
+
+// The best build of one stage can lead into a much weaker next one: its gear
+// is inherited, and a respec limit keeps its tree. Try every stage from
+// several starts, keep different whole paths, and choose between them only
+// when all stages are known. No saved result enters this.
+fn optimize_progression(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stages: [sebbuild.poe_types.StageSpec],
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions, show_prog: bool,
+) -> Vec<StageOptOutcome> needs { std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } {
+    let paths: Vec<ProgressionPath> = [ProgressionPath {}]
+    for idx in 0u64..stages.len() {
+        let stage = stages[idx]
+        let jobs = path_jobs(stage, paths.len(), opts.fast)
+        let runs = if jobs.len() > 1u64 {
+            std.tasks.par_map<(u64, StageStart), PathRun>(jobs.view_of(), |job| run_path_stage(world, asc_meta, spec, stage, paths[job.0], job.0, job.1, warm, opts))
+        } else {
+            let one = Vec.new<PathRun>()
+            one.push(run_path_stage(world, asc_meta, spec, stage, paths[0u64], 0u64, jobs[0u64].1, warm, opts))
+            one
+        }
+        if show_prog && runs.len() > 1u64 {
+            for r in runs.view_of() {
+                let m = r.outcome.stage_result.sim
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: objective=${m.objective} boss=${m.boss_dps} clear=${m.clear_dps} legal=${m.legal}")
+            }
+        }
+        paths = keep_paths(paths.view_of(), runs.view_of())
+    }
+    let best = paths[0u64]
+    if show_prog {
+        for idx in 0u64..best.outcomes.len() {
+            let o = best.outcomes[idx]
+            emit_progress_stderr(format_stage_progress(spec.build_id, idx + 1u64, stages.len(), stages[idx], o.stage_result.sim, o.elapsed_ms))
+        }
+    }
+    best.outcomes.clone()
+}
+
+priv fn run_path_stage(
+    world: sebbuild.poe_sim.WorldContext, asc_meta: sebbuild.poe_opt_tree_rules.AscTreeMeta,
+    spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    path: ProgressionPath, index: u64, start: StageStart,
+    warm: [sebbuild.poe_types.UnifiedStageResult], opts: OptimizeOptions,
+) -> PathRun needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } {
+    let prev: Option<sebbuild.poe_types.UnifiedStageResult> = if path.outcomes.is_empty() { .None }
+        else { .Some(path.outcomes[path.outcomes.len() - 1u64].stage_result.clone()) }
+    let from = resolve_predecessor_stage(prev, warm, stage.stage_num, opts.seed_from_results)
+    let own = opts.clone()
+    own.start = start
+    let alternatives = path.alternatives.clone()
+    let outcome = optimize_stage_from_seed(world, asc_meta, spec, stage, from, own,
+        find_warm_stage(warm, stage.stage_num), mut alternatives)
+    PathRun { path: index, start, outcome, alternatives }
+}
+
+// Paths are sorted by value. New gear is tried on the best two. A rebuild
+// ignores the path, so one is enough, and only without a respec limit.
+fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: u64, fast: bool) -> Vec<(u64, StageStart)> {
+    let jobs = Vec.new<(u64, StageStart)>()
+    for i in 0u64..paths { jobs.push((i, StageStart.Best)) }
+    if fast || stage.is_campaign() { return jobs }
+    for i in 0u64..std.num.min(paths, 2u64) { jobs.push((i, StageStart.FreshGear)) }
+    if stage.max_respec_from_prev is .None { jobs.push((0u64, StageStart.Rebuild)) }
+    jobs
+}
+
+// Keep the best path, then the best ones with different equipment. Near
+// copies of the leader would only repeat its next stage.
+fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath> {
+    let all = Vec.new<ProgressionPath>()
+    for r in runs {
+        let p = paths[r.path].clone()
+        let sim = r.outcome.stage_result.sim
+        p.outcomes.push(r.outcome.clone())
+        p.alternatives = r.alternatives.clone()
+        // An illegal stage never beats a legal one, whatever its damage.
+        p.value = p.value + (if sim.legal { sim.objective } else { -1000.0 })
+        all.push(p)
+    }
+    all.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering =>
+        if a.value > b.value { .Less } else if a.value < b.value { .Greater } else { .Equal }
+    })
+    let out = Vec.new<ProgressionPath>()
+    let families = std.Set.new<str>()
+    let states = std.Set.new<str>()
+    for distinct in [true, false] {
+        for p in all.view_of() {
+            if out.len() >= PATH_WIDTH { break }
+            let st = p.outcomes[p.outcomes.len() - 1u64].stage_result.state
+            let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+            let family = progression_family(st)
+            if states.contains(key) || (distinct && families.contains(family)) { continue }
+            states.insert(key)
+            families.insert(family)
+            out.push(p.clone())
+        }
+    }
+    // The second pass can add a better path behind a more different one.
+    out.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering =>
+        if a.value > b.value { .Less } else if a.value < b.value { .Greater } else { .Equal }
+    })
+    out
+}
+
 pub fn optimize_build(
     repo_root: str,
     build_id: str,
@@ -416,29 +539,10 @@ pub fn optimize_build(
     let show_prog = show_progress_enabled()
     let stage_results = Vec.with_capacity<sebbuild.poe_types.UnifiedStageResult>(selected.len())
     let stage_outcomes = Vec.with_capacity<StageOptOutcome>(selected.len())
-    let prev_opt: Option<sebbuild.poe_types.UnifiedStageResult> = .None
-
-    let alternatives = Vec.new<sebbuild.poe_types.BuildState>()
-    for idx in 0u64..selected.len() {
-        let st = selected[idx]
-        let seed_prev = resolve_predecessor_stage(
-            prev_opt, warm_stages.view_of(), st.stage_num, opts.seed_from_results,
-        )
-
-        let outcome = optimize_stage_from_seed(
-            world, asc_meta, spec, st, seed_prev, opts, find_warm_stage(warm_stages.view_of(), st.stage_num), mut alternatives,
-        )
-
-        if show_prog {
-            let msg = format_stage_progress(
-                build_id, idx + 1u64, selected.len(), st, outcome.stage_result.sim, outcome.elapsed_ms,
-            )
-            emit_progress_stderr(msg)
-        }
-
-        prev_opt = .Some(outcome.stage_result.clone())
+    let chosen = optimize_progression(world, asc_meta, spec, selected.view_of(), warm_stages.view_of(), opts, show_prog)
+    for outcome in chosen.view_of() {
         stage_results.push(outcome.stage_result.clone())
-        stage_outcomes.push(outcome)
+        stage_outcomes.push(outcome.clone())
     }
 
     let cfg = opts.to_optimizer_config()
