@@ -46,3 +46,30 @@ test "Run 185 leech and elemental links are reconsidered after tree and gear swa
         assert !has_stale_supports(st)
     }
 }
+
+test "Run 190 Efficiency cannot reduce the cost of Dreamer's Wrath" {
+    provide { std.sys.SystemFs } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let st = make_test_stage_result(10i32, "Chase", 90.0).state
+        let hoc = sebbuild.poe_types.EquippedSkill {
+            name: "Herald of Chayula", role: "herald", granted_by_asc: true,
+            supports: ["Deliberation", "Chaos Mastery", "Defy II", "Efficiency II"],
+        }
+        let attack = sebbuild.poe_types.EquippedSkill {
+            name: "Shadow Assault", role: "boss", supports: ["Efficiency II"],
+        }
+        st.skills = [hoc.clone(), attack.clone()]
+        for name in ["Efficiency I", "Efficiency II"] {
+            let id = sebbuild.poe_gems.get_support_by_name(world.gems, name) ?? 65535u16
+            assert !is_support_allowed_for_skill_in_state(world.gems, st, hoc, id, name)
+            assert !sebbuild.poe_opt_skills_spirit.herald_group_allowed(world.gems, st, hoc, [id])
+            assert is_support_allowed_for_skill_in_state(world.gems, st, attack, id, name)
+        }
+        assert has_stale_supports(st)
+        let (clean, changed) = strip_invalid_supports_for_state(world, st)
+        assert changed && !has_stale_supports(clean)
+        assert clean.skills[0u64].supports.len() == 3u64
+        assert !clean.skills[0u64].supports.contains("Efficiency II")
+        assert clean.skills[1u64].supports.contains("Efficiency II")
+    }
+}

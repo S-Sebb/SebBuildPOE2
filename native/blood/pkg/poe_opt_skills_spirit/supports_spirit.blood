@@ -1344,6 +1344,11 @@ priv fn damage_support_useful(
     extra_phys: bool,
 ) -> bool {
     match name {
+        // Herald_of_Chayula.txt:100-130,301-316,331-341 lists Efficiency
+        // via Dreamer's Wrath. GGPK other.lua:27431-27735 has no resource
+        // cost at any level for either skill. The child's attack time and
+        // Decay consumption are not costs reduced by Efficiency_I/II.txt.
+        "Efficiency I" | "Efficiency II" => return eq.name != "Herald of Chayula",
         "Life Leech I" | "Life Leech II" | "Life Leech III" => {
             // Herald_of_Ash.txt:51-59,213-217 and Herald_of_Chayula.txt:66-77,
             // 100-125,306-316. Sap of Nightmares (tree 25781) extends
