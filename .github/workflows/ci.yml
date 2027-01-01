@@ -101,11 +101,15 @@ jobs:
                elif $first == 9 then [["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
                      ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
+              (if $maa then [["Early",2],["Mid",7],["Late",12],["Chase",4]]
+               elif $first == 9 then [] else [["Early",3],["Mid",3]] end) as $flips |
               (.stages_audited == ($stages | length))
-              and (.severity_counts.CRITICAL == (($illegal + $saved) | length))
+              and (.severity_counts.CRITICAL == (($illegal + $saved + $flips) | length))
               and (.severity_counts.HIGH == (3 * ($stages | length) + (if $maa then 2 else 0 end)))
               and (.pillar_counts["2"] == 0 and .pillar_counts["4"] == 0)
-              and ($maa or .pillar_counts["3"] == 0)
+              and (.pillar_counts["3"] == (($flips | length) + (if $maa then 2 else 0 end)))
+              and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 3 and .code == "TRAVEL_ATTRIBUTE_FLIP") |
+                    [.stage,.message]] | sort) == ([$flips[] | [.[0], "Changed \(.[1]) retained travel attributes (limit 0)"]] | sort)
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code == "CURRENT_SIM_ILLEGAL") |
                     [.stage,.message]] | sort) == $illegal
               and ([.findings[] | select(.severity == "CRITICAL" and .pillar == 1 and .code != "CURRENT_SIM_ILLEGAL") |

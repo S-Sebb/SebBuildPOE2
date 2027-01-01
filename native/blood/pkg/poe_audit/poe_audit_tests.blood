@@ -21,18 +21,27 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
 // Frozen artifacts predate whole-loadout pricing and the MAA boss policy.
 // Check exact stage/code pairs. Live replay is tested separately below.
 fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa: bool, late_only: bool) {
-    let expected = if late_only { 1i32 } else if maa { 4i32 } else { 3i32 }
+    let expected = if late_only { 1i32 } else if maa { 8i32 } else { 5i32 }
     assert !report.passed && report.critical_count == expected
     let seen = Set.new<str>()
     for f in report.findings.view_of() {
         if f.severity != .Critical { continue }
-        assert f.pillar == 1i32
-        if f.code == "WHOLE_BUILD_BUDGET_EXCEEDED" {
+        if f.code == "TRAVEL_ATTRIBUTE_FLIP" {
+            assert !late_only && f.pillar == 3i32
+            let flips = if maa {
+                match f.stage {
+                    "Early" => 2i32, "Mid" => 7i32, "Late" => 12i32, "Chase" => 4i32,
+                    _ => 0i32,
+                }
+            } else if f.stage == "Early" || f.stage == "Mid" { 3i32 } else { 0i32 }
+            assert flips > 0i32 && f.message == "Changed $flips retained travel attributes (limit 0)"
+        } else if f.code == "WHOLE_BUILD_BUDGET_EXCEEDED" {
+            assert f.pillar == 1i32
             assert f.stage == "Late" || (!late_only && (f.stage == "Mid" || (!maa && f.stage == "Early")))
             let cap = if f.stage == "Early" { "5.0" } else if f.stage == "Mid" { "6.0" } else { "25.0" }
             assert f.message.contains("budget_cap_div $cap")
         } else {
-            assert maa && f.code == "DISALLOWED_BOSS_SKILL" && f.message.contains("Worldcutter")
+            assert f.pillar == 1i32 && maa && f.code == "DISALLOWED_BOSS_SKILL" && f.message.contains("Worldcutter")
             assert f.stage == "Late" || f.stage == "Chase"
         }
         let key = "${f.stage}/${f.code}"
@@ -4479,7 +4488,7 @@ test "W26B-07 R22 audit integrity fixes and exact committed pack CI baselines" {
             if f.pillar == 3i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p3 = ch_p3 + 1i32 }
             if f.pillar == 4i32 && sebbuild.poe_audit_core.is_fail_severity(f.severity) { ch_p4 = ch_p4 + 1i32 }
         }
-        assert ch_p3 == 0i32
+        assert ch_p3 == 2i32
         assert ch_p4 == 0i32
 
         let ma_rep = audit_unified_results_dir_with_resources(res, ma_spec, ma_loaded.results, ma_dir)
