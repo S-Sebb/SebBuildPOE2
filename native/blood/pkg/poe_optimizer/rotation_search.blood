@@ -717,3 +717,211 @@ priv fn refine_charge_rotation(
     }
     evals
 }
+
+// Screen on effective damage, including a partially damaged first rare.
+// Early resource failure must never rank as a fast finish. These observations
+// are local to nomination and never populate the measured finalist cache.
+priv fn mapping_progress(t: sebbuild.poe_types.TimelineReport) -> f64 {
+    if t.hits_per_s <= 0.0 || t.oom_events > 0i32 || t.min_mana_pct < 50.0
+        || !t.life_ok || !t.self_drain_ok || !t.es_cost_ok || !t.ward_cost_ok { return 0.0 }
+    t.dps
+}
+
+priv fn mapping_value(r: sebbuild.poe_types.SimResult, axis: u64) -> f64 {
+    let c = mapping_progress(r.clear_timeline)
+    let e = mapping_progress(r.exp_timeline)
+    if !r.legal || c <= 0.0 || e <= 0.0 || r.clear_timeline.engage_uses > 0i32 { return 0.0 }
+    if axis == 0u64 { c } else if axis == 1u64 { e } else { c * e }
+}
+
+struct MappingTrials {
+    seen: std.Set<str>,
+    gear: sebbuild.poe_sim.PreparedGear,
+    memo: sebbuild.poe_sim.TimelineMemo,
+}
+
+priv fn screen_bar(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, t: sebbuild.poe_types.BuildState,
+    mut paid: MappingTrials, mut best: Vec<RotationPick>,
+) {
+    if !stage_primary_skills_allowed_opt(t, stage) || !stage_budget_ok(world.economy, t, stage) { return }
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(t)
+    if paid.seen.contains(key) { return }
+    paid.seen.insert(key)
+    let r = sebbuild.poe_sim.screen_mapping_rotation(world, spec, stage, t, paid.gear, mut paid.memo)
+    if mapping_value(r, 2u64) <= 0.0 { return }
+    for axis in 0u64..4u64 {
+        if best.len() <= axis { best.push(RotationPick { state: t.clone(), result: r.clone(), deficit: 0i32 }) }
+        else if (axis == 3u64 && r.fun_criteria_met > best[axis].result.fun_criteria_met)
+            || ((axis != 3u64 || r.fun_criteria_met == best[axis].result.fun_criteria_met)
+                && mapping_value(r, axis) > mapping_value(best[axis].result, axis)) {
+            best[axis] = RotationPick { state: t.clone(), result: r.clone(), deficit: 0i32 }
+        }
+    }
+}
+
+fn search_mapping_rotations(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
+    let boss = for b in st.skills.view_of() {
+        if b.enabled && b.name == st.primary_boss_skill { break b.clone() }
+    } else { return 0u64 }
+    let paid = MappingTrials {
+        seen: std.Set.new<str>(), gear: sebbuild.poe_sim.prepare_gear(world, st),
+        memo: sebbuild.poe_sim.TimelineMemo { capacity: 12u64 },
+    }
+    let ids = Vec.new<u16>()
+    for sup in world.gems.supports.view_of() { ids.push(sup.id) }
+    let seen = std.Set.new<str>()
+    seen.insert(sebbuild.poe_opt_io.serialize_build_state_json(st))
+    for mask in [1u8, 2u8, 4u8] {
+        if mask == 4u8 && !item_slot_present(st.items.view_of(), .Weapon3) { continue }
+        let profile = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), mask)
+        for id in ctx.eligible_skill_ids.view_of() {
+            let sk = world.gems.skills[id.to_u64()]
+            if !sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+                || !sebbuild.poe_catalog.skill_matches_weapon_profile(sk, profile)
+                || !sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false) { continue }
+            let (ok, _, _, _, grant) = skill_provenance_ok_for_state(st, sk.name)
+            if !ok || (grant & mask) == 0u8 { continue }
+            let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, "clear", mask, ctx) else { continue }
+            let .Some(base) = rotation_bar(world, stage, st, ctx, boss, eq, st, false) else { continue }
+            let idx = if sk.name == boss.name { 0u64 } else { 1u64 }
+            base.skills[idx].skill_id = id
+            if !stage_budget_ok(world.economy, base, stage) && !eq.granted_by_asc && !eq.granted_by_item
+                && !sebbuild.poe_gems.skill_is_default_weapon_attack(sk.name) {
+                base.skills[idx].quality = 0i32
+                base.skills[idx].gem_lv = std.num.min(eq.gem_lv, std.num.max(19i32, sebbuild.poe_gems.skill_min_obtainable_level(sk)))
+            }
+            let ranked = sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
+                false, false, true, 12i32, 2i32, true, ctx)
+            let names = Vec.new<str>()
+            for sid in ranked.view_of() { names.push(world.gems.supports[sid.to_u64()].name.clone()) }
+            // supports_1.0.1.json:13998-14050,24553-24608. Try payment
+            // changes before discarding a spender with unsustainable links.
+            for name in ["Efficiency II", "Lifetap"] {
+                if !names.contains(name) { names.push(name.clone()) }
+            }
+            let lane = Vec.new<RotationPick>()
+            let bare = base.clone()
+            bare.skills[idx].supports = []
+            bare.skills[idx].support_ids = []
+            screen_bar(world, spec, stage, bare, mut paid, mut lane)
+            screen_bar(world, spec, stage, base, mut paid, mut lane)
+            for name in names.view_of() {
+                let trial = bare.clone()
+                let host = bare.skills[idx].clone()
+                rotation_fit_links(world, stage, bare, mut host, [name.clone()])
+                if host.supports.is_empty() { continue }
+                trial.skills[idx] = host
+                screen_bar(world, spec, stage, trial, mut paid, mut lane)
+            }
+            if lane.is_empty() { continue }
+            // Fit against both layouts on this host, retaining the separate
+            // ordinary and wave leaders even when the balanced winner changes.
+            for slot in 0u64..(stage.max_links - 1i32).to_u64() {
+                let root = lane[2u64].state.clone()
+                let old = root.skills[idx]
+                let partial = if old.supports.len().to_i32() == stage.max_links - 1i32 {
+                    sebbuild.poe_opt_skills_spirit.eq_without_support(old, slot)
+                } else { old.clone() }
+                partial.support_ids = sync_skill_support_ids(world.gems, partial.supports.view_of())
+                for name in names.view_of() {
+                    if old.supports.contains(name) { continue }
+                    let host = partial.clone()
+                    rotation_fit_links(world, stage, root, mut host, [name.clone()])
+                    if host.supports.len() == partial.supports.len() { continue }
+                    let t = root.clone()
+                    t.skills[idx] = host
+                    screen_bar(world, spec, stage, t, mut paid, mut lane)
+                }
+            }
+            // The static shortlist can favour coverage over damage to an
+            // isolated rare. Check every compatible single replacement on
+            // the incumbent active before challenging its measured score.
+            if sk.name == st.primary_clear_skill {
+                let fitted = lane[2u64].state.clone()
+                let host = fitted.skills[idx]
+                for j in 0u64..(host.supports.len() + 1u64) {
+                    // j == len keeps the whole group and tests an open socket.
+                    let partial = sebbuild.poe_opt_skills_spirit.eq_without_support(host, j)
+                    if partial.supports.len().to_i32() >= stage.max_links - 1i32 { continue }
+                    for sup in world.gems.supports.view_of() {
+                        if host.supports.contains(sup.name) { continue }
+                        let linked = partial.clone()
+                        rotation_fit_links(world, stage, fitted, mut linked, [sup.name.clone()])
+                        if linked.supports.len() == partial.supports.len() { continue }
+                        let t = fitted.clone()
+                        t.skills[idx] = linked
+                        screen_bar(world, spec, stage, t, mut paid, mut lane)
+                    }
+                }
+            }
+            // Refit the actual reservation bar when the clear set changes.
+            // Adding one reservation in isolation can exceed Spirit. Try
+            // trading a set-exclusive reservation as well as sharing it.
+            let leaders = lane.clone()
+            let prior_mask = sebbuild.poe_sim.primary_weapon_mask(st, false)
+            for leader in leaders.view_of() {
+                let root = leader.state
+                let shared = root.clone()
+                if mask != prior_mask {
+                    let exchanged = root.clone()
+                    for i in 0u64..root.skills.len() {
+                        let aux = root.skills[i]
+                        if !aux.enabled || aux.granted_by_item || aux.granted_by_asc
+                            || (aux.role != "banner" && aux.role != "herald" && aux.role != "spirit") { continue }
+                        if aux.weapon_sets_mask == prior_mask { exchanged.skills[i].weapon_sets_mask = mask }
+                        if aux.weapon_sets_mask == mask { exchanged.skills[i].weapon_sets_mask = prior_mask }
+                    }
+                    screen_bar(world, spec, stage, exchanged, mut paid, mut lane)
+                }
+                for i in 0u64..root.skills.len() {
+                    let aux = root.skills[i]
+                    if !aux.enabled || aux.granted_by_item || aux.granted_by_asc || (aux.weapon_sets_mask & mask) != 0u8
+                        || sebbuild.poe_opt_skills_spirit.is_primary_role(aux.role) || !aux.triggered_by.is_empty() { continue }
+                    let trial = root.clone()
+                    trial.skills[i].weapon_sets_mask = aux.weapon_sets_mask | mask
+                    shared.skills[i].weapon_sets_mask = aux.weapon_sets_mask | mask
+                    screen_bar(world, spec, stage, trial, mut paid, mut lane)
+                    if aux.role != "herald" && aux.role != "spirit" && aux.role != "banner" { continue }
+                    for j in 0u64..root.skills.len() {
+                        let old = root.skills[j]
+                        if !old.enabled || old.granted_by_item || old.granted_by_asc || old.weapon_sets_mask != mask
+                            || (old.role != "herald" && old.role != "spirit" && old.role != "banner") { continue }
+                        let swapped = trial.clone()
+                        swapped.skills[j].weapon_sets_mask = aux.weapon_sets_mask
+                        screen_bar(world, spec, stage, swapped, mut paid, mut lane)
+                    }
+                }
+                screen_bar(world, spec, stage, shared, mut paid, mut lane)
+            }
+            let root = lane[2u64].state.clone()
+            // Shroud.txt:45-59,83-85,446-454. Use the normal timeline for
+            // cast cost and stealth resets, never assume opener availability.
+            if sebbuild.poe_gems.get_skill_by_name(world.gems, "Shroud") is .Some(sid) {
+                let sh = world.gems.skills[sid.to_u64()]
+                if ctx.eligible_skill_ids.contains(sid) && !sebbuild.poe_opt_skills_spirit.has_skill_named(root.skills.view_of(), sh.name)
+                    && sebbuild.poe_opt_skills_spirit.skill_slots_used(root.skills.view_of()) < ctx.skill_slots_max {
+                    if sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(root, sh, stage, sebbuild.poe_opt_skills_spirit.role_for_utility(sh), mask, ctx) is .Some(aux) {
+                        let trial = root.clone()
+                        aux.quality = 0i32
+                        trial.skills.push(aux)
+                        screen_bar(world, spec, stage, trial, mut paid, mut lane)
+                    }
+                }
+            }
+            for pick in lane.view_of() {
+                let key = sebbuild.poe_opt_io.serialize_build_state_json(pick.state)
+                if seen.contains(key) { continue }
+                seen.insert(key)
+                out.push(pick.state.clone())
+            }
+        }
+    }
+    paid.seen.len()
+}

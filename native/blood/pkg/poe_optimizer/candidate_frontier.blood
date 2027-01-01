@@ -8,6 +8,7 @@ struct FinalistPool {
     pub keys: Vec<str>,
     pub measured: Vec<sebbuild.poe_types.SimResult>,
     pub qualified: bool = false,
+    compare_mapping: bool = false,
     prev: Option<sebbuild.poe_types.UnifiedStageResult> = .None,
     states: Vec<sebbuild.poe_types.BuildState> = [],
     // Utility challenges can precede or follow the main serial shortlist.
@@ -232,14 +233,42 @@ fn measured_priority(stage: sebbuild.poe_types.StageSpec, reference: sebbuild.po
     2i32 + mapping_priority(r)
 }
 
+// Compare only completed ordinary layouts in the same qualification,
+// completion and idle band. A slower, less varied rotation still counts
+// towards every damage reference. It cannot win on Expedition alone.
+fn mapping_dominated(pool: FinalistPool, priorities: [i32], i: u64) -> bool {
+    if !pool.compare_mapping || priorities[i] < 2i32 { return false }
+    let r = pool.measured[i]
+    let t = r.clear_timeline
+    if t.ordinary_duration_s <= 0.0 || t.min_ordinary_packs <= 0i32 { return false }
+    for j in 0u64..pool.measured.len() {
+        let alt = pool.measured[j]
+        if priorities[j] == priorities[i] && alt.fun_criteria_met > r.fun_criteria_met
+            && alt.clear_timeline.min_ordinary_packs == t.min_ordinary_packs
+            && alt.clear_timeline.ordinary_duration_s > 0.0
+            && alt.clear_timeline.ordinary_duration_s < t.ordinary_duration_s { return true }
+    }
+    false
+}
+
+priv fn measured_priorities(stage: sebbuild.poe_types.StageSpec, pool: FinalistPool) -> Vec<i32> {
+    let priorities = Vec.new<i32>()
+    for j in 0u64..pool.keys.len() {
+        priorities.push(measured_priority(stage, pool.benchmark, pool.states[j], pool.measured[j]))
+    }
+    priorities
+}
+
 fn measured_rank(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, pool: FinalistPool,
 ) -> (u64, i32) {
     let winner = pool.keys.len()
     let rank = -1i32
+    let priorities = measured_priorities(stage, pool)
     for j in 0u64..pool.keys.len() {
         let r = pool.measured[j]
-        let priority = measured_priority(stage, pool.benchmark, pool.states[j], r)
+        let priority = priorities[j]
+        if priority < rank || mapping_dominated(pool, priorities.view_of(), j) { continue }
         if priority > rank || (priority == rank && best_legal_should_take_with_margin(world, spec, stage,
             pool.states[j], r, pool.states[winner], pool.measured[winner], 1e-7)) {
             winner = j
@@ -262,7 +291,13 @@ fn reselect_measured(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_ty
     if pool.keys.contains(key) {
         let current = measured_priority(stage, pool.benchmark, st, score)
         if current == rank && !best_legal_should_take_with_margin(world, spec, stage,
-            pool.states[winner], pool.measured[winner], st, score, 1e-7) { return false }
+            pool.states[winner], pool.measured[winner], st, score, 1e-7) {
+            if !pool.compare_mapping { return false }
+            let priorities = measured_priorities(stage, pool)
+            for i in 0u64..pool.keys.len() {
+                if key == pool.keys[i] && !mapping_dominated(pool, priorities.view_of(), i) { return false }
+            }
+        }
     }
     st = pool.states[winner].clone()
     score = pool.measured[winner].clone()

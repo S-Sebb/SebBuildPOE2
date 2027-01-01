@@ -13787,6 +13787,14 @@ priv fn optimize_stage_from_seed(
     benchmark_finalists(world, spec, stage, prev_opt, bundle, finalists.view_of(), frontier,
         opts.threads, mut cur_st, mut cur_res, mut pool)
     total_evals = total_evals + finalists.len()
+    if !cfg.is_fast && !stage.is_campaign() && spec.build_id == "chayula_dagger" {
+        let mapping = Vec.new<sebbuild.poe_types.BuildState>()
+        pool.compare_mapping = true
+        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, mut mapping)
+        benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
+            opts.threads, mut cur_st, mut cur_res, mut pool)
+        total_evals += mapping.len()
+    }
     // The best measured gear may differ from the original utility host.
     // Cross its opener with the spender before starting short-window polish.
     if cur_st.primary_clear_skill == "Eviscerate" && !stage.is_campaign()

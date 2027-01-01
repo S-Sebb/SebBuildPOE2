@@ -42,3 +42,46 @@ test "rotation search retains the item grant and shared mapping alternative on t
         assert shared && split
     }
 }
+
+test "mapping screen credits partial rare damage but cannot certify sustain or outrank a faster more varied finalist" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[6u64]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = saved.results.stages[6u64].state
+        let gear = sebbuild.poe_sim.prepare_gear(world, st)
+        let memo = sebbuild.poe_sim.TimelineMemo { capacity: 12u64 }
+        let probe = sebbuild.poe_sim.screen_mapping_rotation(world, spec, stage, st, gear, mut memo)
+        assert probe.clear_timeline.duration_s <= 60.0 && probe.exp_timeline.duration_s <= 180.0
+        assert probe.clear_timeline.min_ordinary_packs == 0i32
+        let wave = probe.exp_timeline.clone()
+        wave.targets_killed = 0i32
+        wave.hits_per_s = 1.0
+        wave.oom_events = 0i32
+        wave.min_mana_pct = 50.0
+        wave.life_ok = true
+        wave.self_drain_ok = true
+        wave.es_cost_ok = true
+        wave.ward_cost_ok = true
+        wave.dps = 5000.0
+        assert mapping_progress(wave) == 5000.0
+        assert !sebbuild.poe_sim.sustain_cases(spec.build_id)[27u64].passes(wave)
+        wave.min_mana_pct = 49.9
+        assert mapping_progress(wave) == 0.0
+
+        let better = probe.clone()
+        better.clear_timeline.min_ordinary_packs = 60i32
+        better.clear_timeline.ordinary_duration_s = 2400.0
+        better.fun_criteria_met = 3i32
+        let slower = better.clone()
+        slower.clear_timeline.ordinary_duration_s = 2500.0
+        slower.fun_criteria_met = 1i32
+        let pool = FinalistPool { scoring_stage: stage.clone(), benchmark: sebbuild.poe_types.DamageBenchmark {},
+            keys: [], measured: [better, slower], compare_mapping: true }
+        assert mapping_dominated(pool, [2i32, 2i32], 1u64)
+        assert !mapping_dominated(pool, [1i32, 2i32], 1u64)
+        assert !mapping_dominated(pool, [2i32, 2i32], 0u64)
+    }
+}

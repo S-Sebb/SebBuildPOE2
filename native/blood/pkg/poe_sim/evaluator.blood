@@ -12410,6 +12410,27 @@ fn evaluate_hydrated_cached(
     replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
     mut memo: TimelineMemo,
 ) -> sebbuild.poe_types.SimResult {
+    evaluate_hydrated_windows(world, spec, stage, state, hydrate_errors, replay, measured, mut memo, false)
+}
+
+// Nomination only. Retain the same enemies, travel, resource ledgers and
+// reset policy as the level 82 layouts. Include partial damage against a
+// slow first rare in the score. Finalists still require first_sustain_failure.
+pub fn screen_mapping_rotation(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    trial: sebbuild.poe_types.BuildState, gear: PreparedGear, mut memo: TimelineMemo,
+) -> sebbuild.poe_types.SimResult {
+    let (state, errors) = hydrate_gear_trial(world, trial, gear)
+    let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard, level: 82i32, fail_fast: true }
+    evaluate_hydrated_windows(world, spec, stage, state, errors.view_of(), replay, .None, mut memo, true)
+}
+
+priv fn evaluate_hydrated_windows(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
+    replay: sebbuild.poe_sim_timeline.PackReplay, measured: Option<LayoutScores>,
+    mut memo: TimelineMemo, screen_mapping: bool,
+) -> sebbuild.poe_types.SimResult {
     // 1. Jewel evaluation & campaign reward deltas (Audit A #38-#40).
     let jewel_eval_ws1 = collect_jewel_eval(world, state, 1u8)
     let jewel_eval_ws2 = collect_jewel_eval(world, state, 2u8)
@@ -12576,8 +12597,8 @@ fn evaluate_hydrated_cached(
         .Late | .Chase => 48.0,
     }
     let long_window: f64 = if replay.goal() > 0i32 { sebbuild.poe_sim_timeline.PACK_TIME_LIMIT } else if replay.layout == .ToughRare { 12.0 } else { 24.0 }
-    let clear_dur_s: f64 = if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
-    let exp_dur_s: f64 = if replay.is_wave() { long_window } else { 24.0 }
+    let clear_dur_s: f64 = if screen_mapping { 60.0 } else if replay.size() > 0i32 && !replay.is_wave() { long_window } else { 16.0 }
+    let exp_dur_s: f64 = if screen_mapping { 180.0 } else if replay.is_wave() { long_window } else { 24.0 }
     let boss_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, boss_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let clear_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, clear_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let exp_tl = to_types_timeline_report(0.0, 0.0, 0.0, 0.0, exp_dur_s, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -12826,7 +12847,10 @@ fn evaluate_hydrated_cached(
                     jewel_eval_ws3.prism_skill_bonuses, mut e_tl_flags,
                 )
             }
-            if replay.is_wave() { e_tl_flags.replay = replay }
+            if screen_mapping {
+                e_tl_flags.replay = replay
+                e_tl_flags.replay.layout = .Runic
+            } else if replay.is_wave() { e_tl_flags.replay = replay }
             e_tl_flags.no_dot = c_flags.no_dot || e_tl_flags.has_withering_disintegration
             e_tl_flags.no_rage_effect = c_flags.no_rage_effect
             let e_ic_sups = if e_tl_flags.has_infernal_cry {
