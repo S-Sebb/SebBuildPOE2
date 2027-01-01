@@ -1352,7 +1352,7 @@ test "W22A-03 Wind Blades support parses apply_x_wind_blade_stacks_on_hit" { pro
     assert wb.cost_mult_pct == 120u16
     assert wb.req_dex == 5u8
     assert wb_mp.wind_blade_stacks_on_hit == 1i32
-    assert !wb.sim_modeled
+    assert wb.sim_modeled
 
     // Unrelated support keeps neutral default
     let ah_id = get_support_by_name(db, "Abiding Hex") ?? 65535u16
@@ -1634,7 +1634,7 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     assert ef1_id != 65535u16
     let ef1 = db.supports[ef1_id.to_u64()]
     let ef1_mp = db.support_mech[ef1_id.to_u64()]
-    assert ef1.obtainable_in_101
+    assert ef1.obtainable_in_101 && ef1.sim_modeled
     assert approx_eq(ef1_mp.inc_ignite_duration_pct, 75.0, 0.0001)
     assert approx_eq(ef1_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ef1, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 75.0, 0.0001)
@@ -1649,7 +1649,7 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     assert ef2_id != 65535u16
     let ef2 = db.supports[ef2_id.to_u64()]
     let ef2_mp = db.support_mech[ef2_id.to_u64()]
-    assert ef2.obtainable_in_101
+    assert ef2.obtainable_in_101 && ef2.sim_modeled
     assert approx_eq(ef2_mp.inc_ignite_duration_pct, 100.0, 0.0001)
     assert approx_eq(ef2_mp.refresh_ignite_on_crit_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(ef2, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 100.0, 0.0001)

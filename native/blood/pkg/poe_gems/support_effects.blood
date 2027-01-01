@@ -609,7 +609,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "apply_x_wind_blade_stacks_on_hit" {
             // Wind Blades (Wind_Blades.txt:61-76,100-106, supports_1.0.1.json:43963-43988):
             // "Hits from Supported Skills inflict 1 Wind Blades".
-            // Leave sim_modeled false until poe_sim / poe_sim_timeline consume wind_blade_stacks_on_hit.
+            // hit_template -> TimelineConfig -> utilities accumulates and expires each blade.
+            has_sim_typed = true
             mech.wind_blade_stacks_on_hit = mech.wind_blade_stacks_on_hit + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "support_stronger_ignites_ignite_effect_+%_final"
             || key == "support_scouring_flame_ignite_effect_+%_final"
@@ -1037,8 +1038,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "ignite_duration_+%" {
             // Eternal Flame I/II (supports_1.0.1.json:15715-15731, 15777-15789):
             // "Supported Skills have 75%/100% increased Ignite Duration on Enemies".
-            // Keep sim_modeled false until poe_sim / poe_sim_timeline consume
-            // SupportMechParams.inc_ignite_duration_pct (or STAT_IGNITE_DUR_INC).
+            // evaluator passes the duration to primary Ignite and Herald of Ash.
+            has_sim_typed = true
             // Note: Cool Headed's support_ignite_protection_spirit_cost_ignite_duration_on_self_+%_final
             // is Ignite duration on self, NOT on enemies, so it is intentionally not mapped here.
             mech.inc_ignite_duration_pct = mech.inc_ignite_duration_pct + val
@@ -1252,6 +1253,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         | "Clarity I" | "Clarity II" | "Vitality I" | "Vitality II" | "Precision I" | "Precision II"
         | "Herbalism I" | "Herbalism II" | "Cannibalism I" | "Cannibalism II"
         | "Behead I" | "Behead II" | "Mobility" | "Maim" | "Eternal Mark" | "Armour Explosion" | "Volatile Shades"
+        // supports_1.0.1.json:9466-9477,39404-39416,39463-39475.
+        // Shroud awards Darkness on Stealth, and hit_template scales Stun.
+        | "Conceal" | "Stun I" | "Stun II"
         | "Culmination I" | "Culmination II" | "Rising Tempest"
         | "Rageforged I" | "Rageforged II" | "Raging Cry" | "Perpetual Charge" | "Heightened Charges" | "Ferocity"
         | "Impale" | "Impaling Blade I" | "Impaling Blade II" | "Impaling Blade III"
