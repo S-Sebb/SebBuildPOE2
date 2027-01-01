@@ -12662,11 +12662,12 @@ priv fn evaluate_hydrated(
     // events on the same layouts that established the measured score.
     if measured is .Some(m) {
         clear_mask = m.clear_mask
-        act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask
+        act_mask = boss_tl.activated_mask | clear_mask | m.wave_mask | m.rare_mask
         clear_tl.activated_mask = clear_mask
         exp_tl.activated_mask = m.wave_mask
         clear_tl.manual_seen = m.manual_seen
         clear_tl.manual_repeated = m.manual_repeated
+        clear_tl.peak_manual_utilities = m.peak_manual_utilities
     }
     // Only clear actions can demonstrate mapping mobility and reach.
     let clear_fun = translate_act_to_fun_mask(clear_mask)

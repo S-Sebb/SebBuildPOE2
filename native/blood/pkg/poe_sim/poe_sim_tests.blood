@@ -8051,6 +8051,14 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     scores.observe(cases[0u64], tl)
     assert scores.clear_mask == sebbuild.poe_sim_timeline.ACT_HOI
     assert scores.manual_seen == 32u64 && scores.manual_repeated == 0u64
+    let maa = sustain_cases("maa_sword")
+    tl.manual_repeated = 32u64
+    scores.observe(maa[0u64], tl)
+    tl.manual_repeated = 1u64 << 56u64
+    tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOB
+    scores.observe(maa[3u64], tl)
+    assert scores.clear_mask == sebbuild.poe_sim_timeline.ACT_HOI && scores.rare_mask == sebbuild.poe_sim_timeline.ACT_HOB
+    assert scores.manual_repeated == ((1u64 << 56u64) | 32u64) && scores.peak_manual_utilities == 1i32
 }
 
 test "Link batches preserve equipment errors and match isolated evaluations in both execution modes" {

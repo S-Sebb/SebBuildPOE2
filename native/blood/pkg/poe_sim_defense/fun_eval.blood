@@ -184,8 +184,8 @@ pub fn evaluate_fun_detailed_with(
     let _ = exp_tl.dps
     // Each role has one primary. Only repeated manual casts add recurring
     // inputs. A one-off opener remains visible in manual_seen.
-    let clear_btns = 1i32 + popcount_u64(clear_tl.manual_repeated)
-    let boss_btns = 1i32 + popcount_u64(boss_tl.manual_repeated)
+    let clear_btns = clear_tl.recurring_inputs()
+    let boss_btns = boss_tl.recurring_inputs()
     let has_blink: bool = (activated_mask & FUN_FLAG_HAS_BLINK) != 0u64
     let has_tp_atk: bool = (activated_mask & FUN_FLAG_HAS_TELEPORT_ATK) != 0u64
     let has_fast_travel: bool = (activated_mask & FUN_FLAG_HAS_FAST_TRAVEL) != 0u64

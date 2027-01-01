@@ -543,6 +543,7 @@ pub struct TimelineReport {
     pub activated_mask: u64 = 0u64,
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
+    pub peak_manual_utilities: i32 = -1i32,
     pub eviscerate_uses: i32 = 0i32,
     pub frenzy_wait_s: f64 = 0.0,
     pub eviscerate_sustained: bool = false,
@@ -768,4 +769,8 @@ pub fn item_attr_grants(it: LiteralItem, char_lv: i32) -> (f64, f64, f64) {
         }
     }
     (s, d, i)
+}
+
+pub fn TimelineReport.recurring_inputs(tl: TimelineReport) -> i32 {
+    1i32 + (if tl.peak_manual_utilities >= 0i32 { tl.peak_manual_utilities } else { popcount_u64(tl.manual_repeated).to_i32() })
 }

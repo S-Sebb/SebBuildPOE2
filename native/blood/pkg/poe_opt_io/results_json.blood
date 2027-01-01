@@ -1943,6 +1943,7 @@ fn parse_sim_summary(
     exp_tl.oom_events = opt_i32_or(c, "expedition_oom_events", 0i32)?
     let clear_tl = empty_timeline(clear_dps)
     clear_tl.manual_seen = manual_input_mask(c, "clear_manual_seen")?
+    clear_tl.peak_manual_utilities = opt_i32_or(c, "clear_peak_manual_utilities", -1i32)?
     clear_tl.manual_repeated = manual_input_mask(c, "clear_manual_repeated")?
     clear_tl.oom_events = if clear_mana_ok { 0i32 } else { 1i32 }
     clear_tl.min_life_pct = if clear_life_ok { 100.0 } else { 0.0 }
@@ -2108,6 +2109,7 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     write_json_kv_sep(mut out, "boss_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_seen))
     write_json_kv_sep(mut out, "boss_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.boss_timeline.manual_repeated))
     write_json_kv_sep(mut out, "clear_manual_seen", false); write_json_str(mut out, std.text.show<u64>(s.clear_timeline.manual_seen))
+    write_json_kv_sep(mut out, "clear_peak_manual_utilities", false); write_json_i32(mut out, s.clear_timeline.peak_manual_utilities)
     write_json_kv_sep(mut out, "clear_manual_repeated", false); write_json_str(mut out, std.text.show<u64>(s.clear_timeline.manual_repeated))
     write_json_kv_sep(mut out, "expedition_oom_events", false); write_json_i32(mut out, s.exp_timeline.oom_events)
     write_json_kv_sep(mut out, "boss_mana_ok", false); write_json_bool(mut out, boss_mana_ok)

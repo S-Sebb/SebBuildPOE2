@@ -57,6 +57,8 @@ pub struct LayoutScores {
     pub clear: f64 = 0.0,
     pub wave: f64 = 0.0,
     pub clear_mask: u64 = 0u64,
+    pub rare_mask: u64 = 0u64,
+    pub peak_manual_utilities: i32 = 0i32,
     pub wave_mask: u64 = 0u64,
     pub manual_seen: u64 = 0u64,
     pub manual_repeated: u64 = 0u64,
@@ -69,7 +71,11 @@ pub fn LayoutScores.observe(mut m: LayoutScores, c: SustainCase, tl: sebbuild.po
         m.wave_mask = tl.activated_mask
         return
     }
-    m.clear_mask = m.clear_mask | tl.activated_mask
+    // Keep all inputs for guides. Separate encounters do not require
+    // pressing their combined set of buttons in one rotation.
+    if c.replay.layout == .ToughRare { m.rare_mask = tl.activated_mask }
+    else { m.clear_mask = m.clear_mask | tl.activated_mask }
+    m.peak_manual_utilities = std.num.max(m.peak_manual_utilities, sebbuild.poe_types.popcount_u64(tl.manual_repeated).to_i32())
     m.manual_seen = m.manual_seen | tl.manual_seen
     m.manual_repeated = m.manual_repeated | tl.manual_repeated
     let weight = match c.replay.layout {

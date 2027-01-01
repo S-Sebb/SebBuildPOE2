@@ -9751,7 +9751,7 @@ fn build_stage_contexts_with_opts(
 
         // Use the same actual clear rotation as fun scoring. Unused gem
         // links and spare Spirit are checked independently below.
-        let clear_btns = 1i32 + sebbuild.poe_types.popcount_u64(sr.sim.clear_timeline.manual_repeated).to_i32()
+        let clear_btns = sr.sim.clear_timeline.recurring_inputs()
         let clear_conc = false
         for sk in st.skills {
             if !sk.enabled { continue }
@@ -10709,7 +10709,7 @@ pub fn audit_unified_results_with_options(
                 sebbuild.poe_sim.enforce_final_skill_roles(stage, sr.state, mut live)
                 sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, sr.state, mut live)
                 // Legacy result files may predate the manual input masks.
-                effective_results.stages[i].sim.clear_timeline.manual_repeated = live.clear_timeline.manual_repeated
+                effective_results.stages[i].sim.clear_timeline = live.clear_timeline.clone()
                 if !live.legal {
                     sebbuild.poe_audit_core.push_finding(
                         mut extra_findings, 1i32, .Critical, sr.stage_name, "CURRENT_SIM_ILLEGAL",
