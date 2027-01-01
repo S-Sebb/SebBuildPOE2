@@ -3,14 +3,16 @@
 // it compete there, next to the mapping attack that bar already sustains.
 namespace sebbuild.poe_optimizer
 
-// Every way to fill `room` sockets from the optional skills of a full bar.
+// Every way to fill `room` sockets from the optional skills of a full bar,
+// or leave up to two of them empty for the price of a better attack.
 priv fn optional_subsets(count: u64, room: u64) -> Vec<Vec<u64>> {
     let out = Vec.new<Vec<u64>>()
     if count > 16u64 { return out }
     for mask in 0u64..(1u64 << count) {
         let picks = Vec.new<u64>()
         for i in 0u64..count { if (mask & (1u64 << i)) != 0u64 { picks.push(i) } }
-        if picks.len() == std.num.min(room, count) { out.push(picks) }
+        let full = std.num.min(room, count)
+        if picks.len() <= full && picks.len() + 2u64 >= full { out.push(picks) }
     }
     out
 }
@@ -18,44 +20,195 @@ priv fn optional_subsets(count: u64, room: u64) -> Vec<Vec<u64>> {
 // Add the best link for the whole build until nothing improves it.
 priv fn fit_package_links(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec, host: str, boss: bool,
+    stage: sebbuild.poe_types.StageSpec, host: str, boss: bool, every: bool,
     mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
 ) -> u64 {
     let at = for i in 0u64..st.skills.len() { if st.skills[i].name == host { break i } } else { return 0u64 }
     let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, host) else { return 0u64 }
-    let ids = Vec.new<u16>()
-    for sup in world.gems.supports.view_of() { ids.push(sup.id) }
-    let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
     let names = Vec.new<str>()
-    for sid in sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
-        boss, false, true, 12i32, 2i32, true, ctx).view_of() { names.push(world.gems.supports[sid.to_u64()].name.clone()) }
+    if every {
+        for sup in world.gems.supports.view_of() { names.push(sup.name.clone()) }
+    } else {
+        let ids = Vec.new<u16>()
+        for sup in world.gems.supports.view_of() { ids.push(sup.id) }
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
+        for sid in sebbuild.poe_opt_skills_spirit.shortlist_supports(world.gems, id, ids.view_of(), [], stage,
+            boss, false, true, 40i32, 2i32, true, ctx).view_of() { names.push(world.gems.supports[sid.to_u64()].name.clone()) }
+    }
     for name in ["Efficiency II", "Lifetap", "Mana Leech", "Life Leech III"] {
         if !names.contains(name) { names.push(name.clone()) }
     }
     let evals = 0u64
-    for _slot in 1i32..stage.max_links {
+    // Fill the sockets, then exchange single links until no swap helps. A
+    // payment link that made the attack possible can be traded later.
+    for _round in 0i32..12i32 {
         let base = st.clone()
+        let host_eq = base.skills[at].clone()
+        let open = host_eq.supports.len().to_i32() < stage.max_links - 1i32
         let improved = false
-        for name in names.view_of() {
-            let eq = base.skills[at].clone()
-            eq.skill_id = id
-            eq.support_ids = sync_skill_support_ids(world.gems, eq.supports.view_of())
-            let before = eq.supports.len()
-            rotation_fit_links(world, stage, base, mut eq, [name.clone()])
-            if eq.supports.len() == before { continue }
-            let t = base.clone()
-            t.skills[at] = eq
-            let r = eval_state(world, spec, stage, t)
-            evals += 1u64
-            if is_strictly_better_for_stage(t, r, st, score, stage, 1e-7) {
-                st = t
-                score = r
-                improved = true
+        for j in 0u64..(if open { 1u64 } else { host_eq.supports.len() }) {
+            let partial = if open { host_eq.clone() } else { sebbuild.poe_opt_skills_spirit.eq_without_support(host_eq, j) }
+            partial.skill_id = id
+            partial.support_ids = sync_skill_support_ids(world.gems, partial.supports.view_of())
+            for name in names.view_of() {
+                if host_eq.supports.contains(name) { continue }
+                let eq = partial.clone()
+                rotation_fit_links(world, stage, base, mut eq, [name.clone()])
+                if eq.supports.len() == partial.supports.len() { continue }
+                let t = base.clone()
+                t.skills[at] = eq
+                if !stage_budget_ok(world.economy, t, stage) { continue }
+                let r = eval_state(world, spec, stage, t)
+                evals += 1u64
+                if is_strictly_better_for_stage(t, r, st, score, stage, 1e-7) {
+                    st = t
+                    score = r
+                    improved = true
+                }
             }
         }
         if !improved { break }
     }
     evals
+}
+
+// Put a boss attack on a finished bar. The mapping attack and granted
+// skills stay. Where sockets run out, keep the optional skills that serve
+// the whole build best, instead of whichever came first.
+priv fn seat_boss_skills(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext, core: sebbuild.poe_types.BuildState,
+    mut evals: u64,
+) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
+    let seated = core.clone()
+    let optional = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for eq in st.skills.view_of() {
+        if !eq.enabled || sebbuild.poe_opt_skills_spirit.has_skill_named(core.skills.view_of(), eq.name) { continue }
+        let part = eq.clone()
+        if part.name == st.primary_clear_skill { part.role = "clear"; seated.skills.push(part) }
+        else if part.name == st.primary_boss_skill { continue }
+        else if !sebbuild.poe_types.uses_active_gem_slot(part) { seated.skills.push(part) }
+        else { optional.push(part) }
+    }
+    let used = sebbuild.poe_opt_skills_spirit.skill_slots_used(seated.skills.view_of())
+    let room = std.num.max(0i32, ctx.skill_slots_max - used).to_u64()
+    let best: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
+    for picks in optional_subsets(optional.len(), room).view_of() {
+        let t = seated.clone()
+        for i in picks.view_of() { t.skills.push(optional[i].clone()) }
+        if !fit_secondary_gem_costs(world, stage, mut t) { continue }
+        let r = eval_state(world, spec, stage, t)
+        evals += 1u64
+        if best is .Some((old, high)) {
+            if !is_strictly_better_for_stage(t, r, old, high, stage, 1e-7) { continue }
+        }
+        best = .Some((t, r))
+    }
+    best
+}
+
+// A default attack needs no socket, no mana and no payment link, so it wins
+// any contest in which its rivals have not been given theirs. Fit one rival
+// completely: its set, level, sockets, links and payment.
+priv fn fit_boss_skill(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext, mask: u8, id: u16,
+) -> MappingFit {
+    let out = Vec.new<sebbuild.poe_types.BuildState>()
+    let evals = 0u64
+    let sk = world.gems.skills[id.to_u64()]
+    let profile = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), mask)
+    if sk.name == st.primary_boss_skill || sk.name == st.primary_clear_skill
+        || !sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
+        || !sebbuild.poe_catalog.skill_matches_weapon_profile(sk, profile)
+        || !sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false) { return MappingFit { out, evals } }
+    let (ok, _, _, _, grant) = skill_provenance_ok_for_state(st, sk.name)
+    if !ok || (grant & mask) == 0u8 { return MappingFit { out, evals } }
+    let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage, "boss", mask, ctx) else { return MappingFit { out, evals } }
+    let core = st.clone()
+    core.skills = [eq.clone()]
+    core.primary_boss_skill = sk.name.clone()
+    // The finished bar has spent the budget. Trade quality and levels for
+    // a seat before giving up on the attack.
+    for drop in 0i32..4i32 {
+        core.skills[0u64].gem_lv = eq.gem_lv - drop
+        if drop > 0i32 {
+            core.skills[0u64].quality = 0i32
+            if !sebbuild.poe_gems.skill_has_level_row(sk, eq.gem_lv - drop) || eq.gem_lv - drop < sebbuild.poe_gems.skill_min_obtainable_level(sk) { break }
+        }
+        let best: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
+        // Which utilities earn their socket depends on the links. Seat them
+        // again once the attack can pay for itself.
+        for _pass in 0i32..3i32 {
+            let .Some((fit, r)) = seat_boss_skills(world, spec, stage, st, ctx, core, mut evals) else { break }
+            evals += fit_package_links(world, spec, stage, sk.name, true, false, mut fit, mut r)
+            if best is .Some((old, high)) {
+                if !is_strictly_better_for_stage(fit, r, old, high, stage, 1e-7) { break }
+            }
+            for part in fit.skills.view_of() { if part.name == sk.name { core.skills[0u64] = part.clone() } }
+            best = .Some((fit, r))
+        }
+        if best is .Some((fit, r)) { if r.legal { out.push(fit); break } }
+    }
+    MappingFit { out, evals }
+}
+
+fn challenge_boss_attacks(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, threads: u64, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 needs { std.tasks.Tasks } {
+    if stage.is_campaign() { return 0u64 }
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
+    let jobs = Vec.new<(u8, u16)>()
+    for mask in [1u8, 2u8] { for id in ctx.eligible_skill_ids.view_of() { jobs.push((mask, id)) } }
+    let fits = if threads > 1u64 {
+        std.tasks.par_map<(u8, u16), MappingFit>(jobs.view_of(), |job| fit_boss_skill(world, spec, stage, st, ctx, job.0, job.1))
+    } else {
+        let serial = Vec.new<MappingFit>()
+        for (mask, id) in jobs.view_of() { serial.push(fit_boss_skill(world, spec, stage, st, ctx, mask, id)) }
+        serial
+    }
+    let evals = challenge_charge_boss(world, spec, stage, st, score, mut out)
+    let ranked = Vec.new<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>()
+    for fit in fits.view_of() {
+        for t in fit.out.view_of() {
+            ranked.push((t.clone(), eval_state(world, spec, stage, t)))
+            out.push(t.clone())
+        }
+        evals += fit.evals
+    }
+    // The shortlist scores damage links. Limits, durations and debuffs can
+    // matter more to a few attacks, so the leaders see every link.
+    ranked.sort_by({ (a: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult), b: (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)) -> std.Ordering =>
+        if a.1.objective > b.1.objective { .Less } else if a.1.objective < b.1.objective { .Greater } else { .Equal }
+    })
+    ranked.truncate(4u64)
+    let deep = if threads > 1u64 {
+        std.tasks.par_map<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult), MappingFit>(ranked.view_of(), |lead| fit_every_link(world, spec, stage, lead.0, lead.1))
+    } else {
+        let serial = Vec.new<MappingFit>()
+        for (t, r) in ranked.view_of() { serial.push(fit_every_link(world, spec, stage, t, r)) }
+        serial
+    }
+    for fit in deep.view_of() {
+        for t in fit.out.view_of() { out.push(t.clone()) }
+        evals += fit.evals
+    }
+    evals
+}
+
+priv fn fit_every_link(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult,
+) -> MappingFit {
+    let fit = st.clone()
+    let r = score.clone()
+    let evals = fit_package_links(world, spec, stage, st.primary_boss_skill, true, true, mut fit, mut r)
+    MappingFit { out: [fit], evals }
 }
 
 // Eviscerate.txt:49-52 cannot create its first Frenzy Charge. Where a stage
@@ -78,33 +231,10 @@ fn challenge_charge_boss(
         core.skills.push(part)
     }
     core.primary_clear_skill = st.primary_clear_skill.clone()
-    let optional = Vec.new<sebbuild.poe_types.EquippedSkill>()
-    for eq in st.skills.view_of() {
-        if !eq.enabled { continue }
-        let part = eq.clone()
-        if part.name == st.primary_clear_skill { part.role = "clear"; core.skills.push(part) }
-        else if !sebbuild.poe_types.uses_active_gem_slot(part) { core.skills.push(part) }
-        else if part.name != st.primary_boss_skill && part.name != "Engage" { optional.push(part) }
-    }
-    if core.skills.len() < 3u64 { return 0u64 }
-    let used = sebbuild.poe_opt_skills_spirit.skill_slots_used(core.skills.view_of())
-    let room = std.num.max(0i32, ctx.skill_slots_max - used).to_u64()
     let evals = 0u64
-    let best: Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> = .None
-    for picks in optional_subsets(optional.len(), room).view_of() {
-        let t = core.clone()
-        for i in picks.view_of() { t.skills.push(optional[i].clone()) }
-        if !fit_secondary_gem_costs(world, stage, mut t) { continue }
-        let r = eval_state(world, spec, stage, t)
-        evals += 1u64
-        if best is .Some((old, high)) {
-            if !is_strictly_better_for_stage(t, r, old, high, stage, 1e-7) { continue }
-        }
-        best = .Some((t, r))
-    }
-    let .Some((fit, r)) = best else { return evals }
+    let .Some((fit, r)) = seat_boss_skills(world, spec, stage, st, ctx, core, mut evals) else { return evals }
     for host in ["Eviscerate", "Engage"] {
-        evals += fit_package_links(world, spec, stage, host, host == "Eviscerate", mut fit, mut r)
+        evals += fit_package_links(world, spec, stage, host, host == "Eviscerate", false, mut fit, mut r)
     }
     let (paid, _, _, n) = repair_primary_mana(world, spec, stage, fit, r)
     evals += n

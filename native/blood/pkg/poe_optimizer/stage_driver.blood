@@ -14647,11 +14647,11 @@ priv fn optimize_stage_from_seed(
     }
     if !cfg.is_fast {
         total_evals += polish_measured_leaders(world, spec, bundle, kw_table, stage, prev_opt, t0, deadline_ms, mut pool, mut cur_st, mut cur_res)
-        // A charge package needs the finished bar: before the polish its
-        // budget and mapping links are still spoken for.
+        // Complete boss packages need the finished bar: before the polish
+        // its budget, sockets and mapping links are still spoken for.
         let package = Vec.new<sebbuild.poe_types.BuildState>()
         let boss = cur_st.primary_boss_skill.clone()
-        total_evals += challenge_charge_boss(world, spec, stage, cur_st, cur_res, mut package)
+        total_evals += challenge_boss_attacks(world, spec, stage, cur_st, cur_res, opts.threads, mut package)
         if !package.is_empty() {
             benchmark_finalists(world, spec, stage, prev_opt, bundle, package.view_of(), frontier,
                 opts.threads, mut cur_st, mut cur_res, mut pool)
