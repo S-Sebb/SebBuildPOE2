@@ -4536,6 +4536,28 @@ priv fn by_short_score(
     out
 }
 
+// What an addition to a campaign build that lasts must beat besides the short score:
+// the replayed score, which is not legal for a build that runs dry. An addition that
+// stops the character halfway is no improvement. None for every other stage.
+priv fn lasting_bar(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    sp: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, r: sebbuild.poe_types.SimResult,
+) -> Option<f64> {
+    if !sp.is_campaign() || !r.legal { return .None }
+    lasting_objective(world, spec, sp, st, r)
+}
+
+priv fn lasting_objective(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    sp: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
+) -> Option<f64> {
+    let strict = sp.clone()
+    strict.must_last = true
+    let r = short.clone()
+    sebbuild.poe_sim.enforce_final_sustain(world, spec, strict, st, mut r)
+    if r.legal { .Some(r.objective) } else { .None }
+}
+
 priv fn count_unused_gem_links_with_world(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -4552,6 +4574,7 @@ priv fn count_unused_gem_links_with_world(
     sebbuild.poe_sim.enforce_final_sustain(world, spec, sp, st, mut baseline)
     let measured = !sp.is_campaign() && baseline.legal
     let objective = if measured { baseline.objective } else { base_res.objective }
+    let lasting = lasting_bar(world, spec, sp, st, base_res)
     let unused = 0i32
     for (sk_idx, cands) in skill_cands {
         // Each probe starts from the original loadout. Bound temporary state
@@ -4583,7 +4606,9 @@ priv fn count_unused_gem_links_with_world(
                         continue
                     }
                     let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
-                    if r.legal && r.objective > objective + 1e-6 { return true }
+                    if !r.legal || r.objective <= objective + 1e-6 { continue }
+                    let .Some(bar) = lasting else { return true }
+                    if (lasting_objective(world, spec, sp, trial, r) ?? bar) > bar + 1e-6 { return true }
                 }
                 false
             })
@@ -9458,6 +9483,7 @@ priv fn build_spirit_candidates_with_world(
     mut out: Vec<sebbuild.poe_audit_core.SpiritCandidate>,
 ) {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, st)
+    let lasting = lasting_bar(world, spec, stage_spec, st, base_res)
 
     for (si, eligible_mask) in prelim {
         let sp = res.gem_db.skills[si]
@@ -9482,6 +9508,9 @@ priv fn build_spirit_candidates_with_world(
         let cand_st = clone_state_with_extra_skill(st, cand_sk)
         let cand_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, cand_st)
         let gain: f64 = cand_res.objective - base_res.objective
+        if lasting is .Some(bar) {
+            if gain > 0.0 { gain = std.f64.min(gain, (lasting_objective(world, spec, stage_spec, cand_st, cand_res) ?? bar) - bar) }
+        }
         let no_new_violations: bool = if cand_res.legal {
             true
         } else if base_res.legal {
