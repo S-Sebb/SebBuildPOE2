@@ -650,6 +650,42 @@ priv fn charge_layout_trial(
     .Some((r.clone(), r.clear_timeline.frenzy_wait_s))
 }
 
+// A charge link may improve mapping but exhaust boss mana. Reprice the
+// repeated boss opener alongside it before rejecting the whole rotation.
+// Efficiency_II.txt:51-56 and Heightened_Charges.txt:45-46,77-81.
+priv fn fit_engage_cost(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut pool: FinalistPool,
+) -> u64 {
+    let i = for k in 0u64..st.skills.len() {
+        if st.skills[k].enabled && st.skills[k].name == "Engage" { break k }
+    } else { return 0u64 }
+    let eq = st.skills[i]
+    let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { return 0u64 }
+    let original = sync_skill_support_ids(world.gems, eq.supports.view_of())
+    if original.len() != eq.supports.len() { return 0u64 }
+    let price = SupportPricing { costs: [], original: [], within_budget: false }
+    let evals = 0u64
+    for name in ["Efficiency II", "Efficiency I"] {
+        let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+        let sup = world.gems.supports[id.to_u64()]
+        if !sup.sim_modeled || !sup.obtainable_in_101 || sup.req_level.to_i32() > stage.char_lv
+            || sup.tier.to_i32() > stage.max_support_tier || original.contains(id)
+            || !is_support_allowed_for_skill_in_state(world.gems, st, eq, id, name) { continue }
+        for j in 0u64..(original.len() + 1u64) {
+            let ids = original.clone()
+            if j < ids.len() { ids[j] = id }
+            else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(id) }
+            else { continue }
+            let .Some(t) = support_trial_state(world, stage, st, i, host, ids.view_of(), price) else { continue }
+            evals += 1u64
+            let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+        }
+        if evals > 0u64 { break }
+    }
+    evals
+}
+
 priv fn refine_charge_rotation(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -700,7 +736,12 @@ priv fn refine_charge_rotation(
                     else { continue }
                     let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
                     evals += 1u64
+                    let before = pool.probe_scores.len()
                     let _ = charge_layout_trial(world, spec, stage, t, mut pool)
+                    if !generator && (sup.name == "Heightened Charges" || sup.name == "Perpetual Charge")
+                        && pool.probe_scores.len() > before && pool.probe_scores[before].boss_oom_events > 0i32 {
+                        evals += fit_engage_cost(world, spec, stage, t, mut pool)
+                    }
                 }
             }
         }
