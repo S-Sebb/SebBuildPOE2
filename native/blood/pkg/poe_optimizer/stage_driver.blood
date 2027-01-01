@@ -13143,6 +13143,10 @@ priv fn polish_endgame_loadout(
         }
     }
 
+    // The attribute fitter is conservative. Give the exact evaluator the
+    // last word on attainable levels after changing the travel map.
+    ev = ev + polish_primary_travel(world, bundle, spec, stage, prev_opt, t0, dl, mut best, mut best_r)
+
     // Revisit primary and curse levels (target-level cutoffs), including affordable
     // intermediate levels when the highest level cannot sustain its cost.
     for i in 0u64..best.skills.len() {
@@ -13177,7 +13181,6 @@ priv fn polish_endgame_loadout(
             lv = lv - 1i32
         }
     }
-    ev = ev + polish_primary_travel(world, bundle, spec, stage, prev_opt, t0, dl, mut best, mut best_r)
     if stage.tier == .Chase && remaining_stage_s(t0, dl) > 0.5 {
         ev = ev + polish_belt_variants(world, spec, stage, threads, t0, dl, mut best, mut best_r)
     }
