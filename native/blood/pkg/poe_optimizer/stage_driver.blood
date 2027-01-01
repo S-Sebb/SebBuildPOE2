@@ -12381,7 +12381,7 @@ priv fn repair_shared_respec(
 // Full replay decides whether the tradeoff works. No mandatory exclusions.
 // Berserk.txt:47-52,158-163, Medveds_Felling.txt:45-48,69-73,
 // Seviras_Devotion.txt:70-107,272-278 and compiled support cost conversion.
-priv fn append_sustain_repairs(
+fn append_sustain_repairs(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, mut out: Vec<sebbuild.poe_types.BuildState>,
 ) {
@@ -12638,7 +12638,7 @@ priv fn optimize_stage_from_seed(
         },
         .None => .None,
     }
-    let finalists = Vec.new<sebbuild.poe_types.BuildState>()
+    let frontier = CandidateFrontier {}
     let t0 = std.time.Timer.start()
     let cfg = opts.to_optimizer_config()
     let deadline_ms = stage_deadline_ms(stage, cfg)
@@ -12663,7 +12663,7 @@ priv fn optimize_stage_from_seed(
     )
     total_evals = total_evals + e0
 
-    if seed_res.legal { finalists.push(seed_st.clone()) }
+    frontier.retain(seed_st, seed_res)
     let cur_st = seed_st
     let cur_res = seed_res
 
@@ -12678,7 +12678,7 @@ priv fn optimize_stage_from_seed(
             candidate.stage_name = stage.name.clone()
             let score = eval_state(world, spec, stage, candidate)
             total_evals = total_evals + 1u64
-            if score.legal { finalists.push(candidate.clone()) }
+            frontier.retain(candidate, score)
             if score.legal && stage_budget_ok(world.economy, candidate, stage)
                 && !respec_exceeded_with_csr(prev_opt, stage, candidate, bundle.csr)
                 && (!cur_res.legal || best_legal_should_take_with_margin(world, spec, stage, candidate, score, cur_st, cur_res, 1e-7))
@@ -12744,7 +12744,7 @@ priv fn optimize_stage_from_seed(
         let (s1, r1, e1) = run_skills_and_spirit_phase(
             world, asc_meta, spec, stage, prev_opt, cur_st, cur_res, cfg.is_fast,
         )
-        if r1.legal { finalists.push(s1.clone()) }
+        frontier.retain(s1, r1)
         total_evals = total_evals + e1
         cur_st = s1
         cur_res = r1
@@ -12781,7 +12781,7 @@ priv fn optimize_stage_from_seed(
         let (s2, r2, e2) = run_tree_phase_with_deadline(
             world, bundle, tree_masks, kw_table, ci_incompat, ci_idx, spec, stage, prev_opt, cfg, cur_st, cur_res, p2_deadline_ns,
         )
-        if r2.legal { finalists.push(s2.clone()) }
+        frontier.retain(s2, r2)
         total_evals = total_evals + e2
         cur_st = s2
         cur_res = r2
@@ -12800,7 +12800,7 @@ priv fn optimize_stage_from_seed(
         let (s3, r3, e3) = run_gear_and_unique_phase(
             world, spec, stage, arch, cfg, cur_st, cur_res, opts.threads, prev_opt, _r,
         )
-        if r3.legal { finalists.push(s3.clone()) }
+        frontier.retain(s3, r3)
         total_evals = total_evals + e3
         opt_discrete_evals = opt_discrete_evals + e3
         cur_st = s3
@@ -12820,7 +12820,7 @@ priv fn optimize_stage_from_seed(
         let (s4, r4, e4) = run_jewels_and_anoint_phase(
             world, bundle, kw_table, spec, stage, cfg, cur_st, cur_res,
         )
-        if r4.legal { finalists.push(s4.clone()) }
+        frontier.retain(s4, r4)
         total_evals = total_evals + e4
         opt_discrete_evals = opt_discrete_evals + e4
         let _ = opt_discrete_evals
@@ -12850,7 +12850,7 @@ priv fn optimize_stage_from_seed(
     let (s5, r5, repair_changed, e5) = run_final_repairs_phase(
         world, bundle, kw_table, ci_incompat, ci_idx, spec, stage, arch, wstyle, prev_opt, cfg, cur_st, cur_res,
     )
-    if r5.legal { finalists.push(s5.clone()) }
+    frontier.retain(s5, r5)
     total_evals = total_evals + e5
     cur_st = s5
     cur_res = r5
@@ -12880,6 +12880,12 @@ priv fn optimize_stage_from_seed(
             }
         }
     }
+
+    // Fit gear before joint primary selection. Keep every complete
+    // alternative, even if the current attack cannot yet use its weapon.
+    let gear = Vec.new<sebbuild.poe_types.BuildState>()
+    total_evals += search_gear_frontier(world, spec, stage, cur_st, cur_res, prev_opt, cfg.is_fast, mut gear)
+    for st in gear.view_of() { total_evals += frontier.add(world, spec, stage, st) }
 
     // Phase 6: Basin probes & MAP-Elites exploration in full mode only.
     let probes_run = 0i32
@@ -12982,7 +12988,13 @@ priv fn optimize_stage_from_seed(
         probes_run = mb.probes_run
         probes_improved = mb.probes_improved
         let mb_st = restore_asc_choices(cur_st, mb.best_state)
-        if mb.best_sim.legal { finalists.push(mb_st.clone()) }
+        // MAP-Elites retains whole tree, gear, skill and choice packages.
+        // Do not reduce the archive to the winner of a short objective.
+        for elite in archive.entries.view_of() {
+            let complete = restore_asc_choices(cur_st, elite.state)
+            total_evals += frontier.add(world, spec, stage, complete)
+        }
+        total_evals += frontier.add(world, spec, stage, mb_st)
         let keep_iir_mb = stage.min_item_rarity <= 0.0 || cur_res.item_rarity_pct < stage.min_item_rarity - 0.5 || mb.best_sim.item_rarity_pct >= stage.min_item_rarity - 0.5
         let keep_ehp_mb = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(mb.best_sim.sim_ehp_min)
         let ele_floor_mb = ele_res_continuity_target_floor(stage)
@@ -13193,7 +13205,11 @@ priv fn optimize_stage_from_seed(
     if prev_opt is .Some(pr) && stage.max_respec_from_prev is .Some(limit) {
         total_evals = total_evals + repair_shared_respec(world, bundle, spec, stage, pr.state, limit, mut cur_st, mut cur_res)
     }
-    if best_legal_st is .Some(saved) { finalists.push(saved.clone()) }
+    if best_legal_st is .Some(saved) { total_evals += frontier.add(world, spec, stage, saved) }
+    total_evals += frontier.add(world, spec, stage, cur_st)
+    total_evals += fit_frontier(world, spec, stage, prev_opt, cfg, bundle, tree_masks, kw_table,
+        ci_incompat, ci_idx, mut frontier)
+    let finalists = frontier.states.clone()
     let retained = finalists.len()
     finalists.push(cur_st.clone())
     // Challenge retained skill bars again on the final gear and tree. A
@@ -13221,16 +13237,16 @@ priv fn optimize_stage_from_seed(
     total_evals = total_evals + challenge_dash_links(world, spec, stage, cur_st, mut finalists)
     total_evals = total_evals + challenge_clear_groups(world, spec, stage, cur_st, cur_res, prev_opt, mut finalists)
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, opts.threads, mut finalists)
+    total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)
+    total_evals += challenge_mobility_gear(world, spec, stage, cur_st, cur_res, 0u64, mut finalists)
     if !stage.is_campaign() {
+        // Every entrant, including mobility and utility variants, receives
+        // the same drain alternatives. Never discard its original package.
         let repairs = Vec.new<sebbuild.poe_types.BuildState>()
-        for i in retained..finalists.len() {
-            append_sustain_repairs(world, stage, finalists[i], mut repairs)
-        }
+        for st in finalists.view_of() { append_sustain_repairs(world, stage, st, mut repairs) }
         for r in repairs { finalists.push(r.clone()) }
     }
-    total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)
-    total_evals += challenge_mobility_gear(world, spec, stage, cur_st, cur_res, retained, mut finalists)
-    let pool = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(),
+    let pool = benchmark_finalists(world, spec, stage, prev_opt, bundle.csr, finalists.view_of(), frontier,
         opts.threads, mut cur_st, mut cur_res)
     total_evals = total_evals + finalists.len()
     // P7 probes have short windows. Only compare their measured finalist

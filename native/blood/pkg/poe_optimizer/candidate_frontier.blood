@@ -51,7 +51,7 @@ fn benchmark_finalists(
     stage: sebbuild.poe_types.StageSpec,
     prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     csr: sebbuild.poe_types.TreeGraphCSR,
-    candidates: [sebbuild.poe_types.BuildState],
+    candidates: [sebbuild.poe_types.BuildState], cache: CandidateFrontier,
     threads: u64,
     mut current: sebbuild.poe_types.BuildState,
     mut score: sebbuild.poe_types.SimResult,
@@ -71,7 +71,20 @@ fn benchmark_finalists(
             || respec_exceeded_with_csr(prev, stage, st, csr) { continue }
         unique.push(st.clone())
     }
-    let trials = eval_states_maybe_par(world, spec, stage, unique.view_of(), threads)
+    let missing = Vec.new<sebbuild.poe_types.BuildState>()
+    let cached = Vec.new<Option<u64>>()
+    for st in unique.view_of() {
+        let hit = cache.index.lookup(sebbuild.poe_opt_io.serialize_build_state_json(st))
+        if hit is .None { missing.push(st.clone()) }
+        cached.push(hit)
+    }
+    let fresh = eval_states_maybe_par(world, spec, stage, missing.view_of(), threads)
+    let trials = Vec.new<sebbuild.poe_types.SimResult>()
+    let next = 0u64
+    for hit in cached {
+        if hit is .Some(i) { trials.push(cache.short[i].clone()) }
+        else { trials.push(fresh[next].clone()); next += 1u64 }
+    }
     let shortlist = Vec.new<u64>()
     for i in 0u64..unique.len() {
         if stage_gates_met(unique[i], trials[i], damage_stage) { shortlist.push(i) }
@@ -133,4 +146,122 @@ fn complete_reference(
     if stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, physical)
         && stage_budget_ok(world.economy, st, stage) { b.observe(r) }
     b
+}
+
+// Complete packages survive until measured selection. Partial packages can
+// enter fitting, never the measured reference without a fresh gate check.
+struct CandidateFrontier {
+    pub states: Vec<sebbuild.poe_types.BuildState> = [],
+    pub short: Vec<sebbuild.poe_types.SimResult> = [],
+    pub index: std.Map<str, u64> = std.Map.new<str, u64>(),
+}
+
+fn CandidateFrontier.retain(
+    mut f: CandidateFrontier, st: sebbuild.poe_types.BuildState, score: sebbuild.poe_types.SimResult,
+) {
+    let key = sebbuild.poe_opt_io.serialize_build_state_json(st)
+    if f.index.lookup(key) is .Some(_) { return }
+    f.index.insert(key, f.states.len())
+    f.states.push(st.clone())
+    f.short.push(score.clone())
+}
+
+fn CandidateFrontier.add(
+    mut f: CandidateFrontier, world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+) -> u64 {
+    if f.index.lookup(sebbuild.poe_opt_io.serialize_build_state_json(st)) is .Some(_) { return 0u64 }
+    f.retain(st, eval_state(world, spec, stage, st))
+    1u64
+}
+
+// Fixed work quotas and stable tie order. Include a repair lane even when
+// every objective leader already clears the short physical checks.
+fn frontier_seeds(
+    f: CandidateFrontier, world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
+    prev: Option<sebbuild.poe_types.UnifiedStageResult>, csr: sebbuild.poe_types.TreeGraphCSR,
+    limit: u64, gear_only: bool,
+) -> Vec<u64> {
+    let fits = stage.clone()
+    fits.min_fun_criteria = 0i32
+    let ids = Vec.new<u64>()
+    let kinds = Vec.new<i32>()
+    let keys = Vec.new<str>()
+    for i in 0u64..f.states.len() {
+        let st = f.states[i]
+        if respec_exceeded_with_csr(prev, stage, st, csr) { continue }
+        let r = f.short[i]
+        let budget = stage_budget_ok(world.economy, st, stage)
+        let kind = if budget && stage_primary_skills_allowed_opt(st, stage) && stage_gates_met(st, r, fits) { 0i32 }
+            else if budget && r.legal { 1i32 } else { 2i32 + r.legality_errors.len().to_i32() }
+        let shape = st.clone()
+        if gear_only {
+            shape.skills = []
+            shape.primary_clear_skill = ""
+            shape.primary_boss_skill = ""
+        }
+        keys.push(sebbuild.poe_opt_io.serialize_build_state_json(shape))
+        ids.push(i)
+        kinds.push(kind)
+    }
+    let selected = Vec.new<u64>()
+    let used = std.Set.new<str>()
+    for axis in 0u64..7u64 {
+        if selected.len() >= limit { break }
+        let best = ids.len()
+        let high = -1e99f64
+        for j in 0u64..ids.len() {
+            if used.contains(keys[j]) || (axis == 1u64 && kinds[j] == 0i32) { continue }
+            let r = f.short[ids[j]]
+            let value = match axis {
+                2u64 => r.exp_clear_dps,
+                3u64 => r.boss_dps,
+                4u64 => r.clear_dps,
+                5u64 => r.sim_ehp_min,
+                6u64 => r.fun_criteria_met.to_f64(),
+                _ => r.objective,
+            }
+            if best == ids.len() || kinds[j] < kinds[best] || (kinds[j] == kinds[best] && value > high) {
+                high = value
+                best = j
+            }
+        }
+        if best < ids.len() {
+            used.insert(keys[best].clone())
+            selected.push(ids[best])
+        }
+    }
+    selected
+}
+
+fn fit_frontier(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    cfg: sebbuild.poe_types.OptimizerConfig, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    masks: sebbuild.poe_tree_solver.TreeFlagMasks, kw: sebbuild.poe_opt_tree_rules.NodeKeywordTable,
+    ci_incompat: sebbuild.poe_types.BitSet88, ci_idx: i32, mut f: CandidateFrontier,
+) -> u64 {
+    if stage.is_campaign() { return 0u64 }
+    let evals = 0u64
+    let seeds = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 2u64 } else { 4u64 }, true)
+    let bars = Vec.new<sebbuild.poe_types.BuildState>()
+    for i in seeds.view_of() {
+        evals += search_rotations(world, spec, stage, f.states[i], f.short[i], prev, cfg.is_fast, mut bars)
+    }
+    for st in bars.view_of() { evals += f.add(world, spec, stage, st) }
+    let refits = frontier_seeds(f, world, stage, prev, bundle.csr, if cfg.is_fast { 1u64 } else { 3u64 }, false)
+    let fit = sebbuild.poe_types.OptimizerConfig.fast()
+    fit.seed = cfg.seed
+    fit.dp_iters = 1i32
+    fit.dp_max_real_evals = if cfg.is_fast { 2i32 } else { 6i32 }
+    fit.beam_rounds = 1i32
+    fit.polish_max_cycles = 1i32
+    for i in refits.view_of() {
+        let (trial, _, n) = run_tree_phase(world, bundle, masks, kw, ci_incompat, ci_idx,
+            spec, stage, prev, fit, f.states[i], f.short[i])
+        evals += n
+        let (locked, _) = reconcile_travel_attrs_for_world_with_prev(world, bundle.csr, spec, stage, prev, trial)
+        if !respec_exceeded_with_csr(prev, stage, locked, bundle.csr) { evals += f.add(world, spec, stage, locked) }
+    }
+    evals
 }
