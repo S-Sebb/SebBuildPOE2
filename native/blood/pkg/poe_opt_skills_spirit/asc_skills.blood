@@ -603,7 +603,10 @@ priv fn is_ineligible_primary_skill_name(name: str) -> bool {
         | "dread banner"
         | "liberator's chariot"
         | "echoing strikes"
-        | "shock and awe" => true,
+        | "shock and awe"
+        // Duplicity.txt:13-19. A channelled stance that waits for an enemy
+        // to hit you. No probe may score it as a repeatable free attack.
+        | "duplicity" => true,
         _ => {
             if nk.len() >= 10u64 {
                 let pfx = "herald of "
@@ -2086,9 +2089,9 @@ pub fn is_primary_candidate(
     if !is_skill_allowed_by_lists(sk.name, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
         && !is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
     { return false }
-    // Duplicity.txt:13-19 retaliates against an incoming hit. Glory skills
-    // cannot be repeated as ordinary attacks (Nightmare.txt, Sandblast.txt).
-    if !explicit && (sk.name == "Duplicity" || has_skill_type_name(db, sk, "cangainglory")) {
+    // Glory skills cannot be repeated as ordinary attacks (Nightmare.txt,
+    // Sandblast.txt).
+    if !explicit && has_skill_type_name(db, sk, "cangainglory") {
         return false
     }
     if sk.is_travel && !sk.moves_while_using && !explicit {

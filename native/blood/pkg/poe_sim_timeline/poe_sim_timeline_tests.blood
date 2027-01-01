@@ -7712,6 +7712,10 @@ test "Dagger replay charges unassisted strikes for gaps and preserves pack trans
     cfg.replay.set_dagger_reach("whirling blades", 0.0)
     assert pack_travel(cfg, 2i32, 1i32, false) == 0.0
     assert pack_travel(cfg, 10i32, 9i32, false) > 0.0
+    // Viper_Strike.txt:16,25 dashes without an Ambush. The walk to the
+    // next pack remains.
+    cfg.replay.set_dagger_reach("viper strike", 0.0)
+    assert pack_travel(cfg, 2i32, 1i32, false) == 0.0 && pack_travel(cfg, 10i32, 9i32, false) > 0.0
 }
 
 test "Shroud replaces only interpack walks with paid casts and immediate Ambush" {

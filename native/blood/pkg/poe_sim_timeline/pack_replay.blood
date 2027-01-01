@@ -44,6 +44,21 @@ pub fn PackReplay.set_dagger_reach(mut p: PackReplay, skill: str, added_m: f64) 
         // Whirling_Blades.txt:17–29,250–254. The paid attack spins
         // forward normally. Ambush changes projectile count, not reach.
         p.strike_reach_m = 6.0
+    } else if skill == "viper strike" {
+        // Viper_Strike.txt:16-18,25. It dashes to a further target on
+        // every use, not only when Ambushing.
+        p.strike_reach_m = std.f64.max(1.7 + added_m, attack_dash_m(skill))
+    }
+}
+
+/// Distance an ordinary use of a strike covers by itself, in metres.
+/// Blade_of_Night.txt:49-50 and Dagger_Stab.txt:90-99 dash only when
+/// Ambushing. The timeline records those dashes when they happen.
+pub fn attack_dash_m(skill: str) -> f64 {
+    match skill {
+        "viper strike" => 6.8,
+        "whirling blades" => 6.0,
+        _ => 0.0,
     }
 }
 

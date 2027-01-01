@@ -10389,6 +10389,8 @@ priv fn is_ineligible_primary_skill_name(sk_low: str) -> bool {
         | "liberator's chariot"
         | "echoing strikes"
         | "shock and awe"
+        // Duplicity.txt:13-19 only answers an incoming hit.
+        | "duplicity"
         | "withering presence"
         | "blasphemy"
         | "berserk"
@@ -13327,6 +13329,9 @@ priv fn evaluate_hydrated_windows(
     fun_ex.blink_cd_s_override = travel.blink_cd_s
     fun_ex.fast_travel_cd_s_override = if travel.has_rending_dash { travel.rd_cd_s } else { 0.0 }
     fun_ex.fast_travel_dist_m_override = if travel.has_rending_dash { 9.0 } else { 0.0 }
+    // A strike that dashes on every paid use moves the player as well.
+    let dash_m = sebbuild.poe_sim_timeline.attack_dash_m(sebbuild.poe_types.norm_key(state.primary_clear_skill))
+    if dash_m > 0.0 && clear_tl.hits_per_s > 0.0 { fun_ex.atk_travel_m_override = dash_m }
     let pers_m: u64 = 0u64
     let her_m: u64 = 0u64
     let trav_m: u64 = 0u64

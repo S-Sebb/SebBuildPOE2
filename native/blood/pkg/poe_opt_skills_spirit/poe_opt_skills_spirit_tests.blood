@@ -2237,6 +2237,9 @@ test "W21A-09: primary attack eligibility rejects Seething Metal and buff/trigge
     // `is_skill_eligible_as_primary_attack_def` also rejects Seething Metal even if flags are cleared.
     let fake_seething = mk_skill(99u16, "Seething Metal", true, false, true, false, false, false, 0.0, 0.0)
     assert(!is_skill_eligible_as_primary_attack_def(fake_seething))
+    // Duplicity.txt:13-19 waits for an incoming hit, despite being an attack.
+    let stance = mk_skill(99u16, "Duplicity", true, false, false, false, false, false, 0.0, 0.0)
+    assert(!is_skill_eligible_as_primary_attack_def(stance))
     assert(is_skill_eligible_as_primary_attack_def(db.skills[1]))
     assert(is_skill_eligible_as_primary_attack_def(db.skills[10]))
 
