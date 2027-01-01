@@ -2267,10 +2267,6 @@ fn parse_clause(
                 if contains_sub(sl, "elemental damage taken") && contains_word(sl, "life") && !contains_sub(sl, "energy shield") && !contains_word(sl, "mana") {
                     add_delta(mut out, sebbuild.poe_types.STAT_ELE_LIFE_RECOUP_PCT, v); return 0i32
                 }
-                let matched_any = false
-                if contains_word(sl, "life") { matched_any = true }
-                if contains_word(sl, "mana") && arch.has(ARCH_MANA) { matched_any = true }
-                if contains_sub(sl, "energy shield") && arch.has(ARCH_ES) { matched_any = true }
             }
             .None => {}
         }
@@ -2613,18 +2609,6 @@ fn parse_clause(
             .None => {}
         }
     }
-    if contains_sub(sl, "from equipped body armour") {
-        match extract_first_num(sl) {
-            .Some(v) => {
-                let prefix = prefix_before_sub(sl, "from equipped body armour")
-                let matched = false
-                if contains_word(prefix, "armour") && arch.has(ARCH_ARMOUR) { matched = true }
-                if contains_word(prefix, "evasion") && arch.has(ARCH_EVASION) { matched = true }
-                if contains_sub(prefix, "energy shield") && arch.has(ARCH_ES) { matched = true }
-            }
-            .None => {}
-        }
-    }
     if contains_sub(sl, "from equipped helmet") && contains_sub(sl, "energy shield") && arch.has(ARCH_ES) {
         match extract_first_num(sl) { .Some(v) => { return 0i32 }, .None => {} }
     }
@@ -2694,7 +2678,6 @@ fn parse_clause(
        !is_non_player_recipient(sl) && !has_reduced_or_less(sl) && !is_totem_or_companion_cond(sl) {
         match extract_first_num(sl) {
             .Some(v) => {
-                let has_ar = contains_word(sl, "armour")
                 let has_ev = contains_word(sl, "evasion")
                 let has_es = contains_sub(sl, "energy shield")
                 let is_flat = starts_with_sub(sl, "+") && !contains_sub(sl, "%")
@@ -2835,7 +2818,6 @@ fn parse_clause(
                 let is_dst_fire = contains_sub(sl, "as extra fire")
                 let is_dst_cold = contains_sub(sl, "as extra cold")
                 let is_dst_light = contains_sub(sl, "as extra lightning")
-                let is_dst_chaos = contains_sub(sl, "as extra chaos")
                 let is_dst_phys = contains_sub(sl, "as extra physical")
 
                 if is_readied && is_dst_phys { add_delta(mut out, sebbuild.poe_types.STAT_EXTRA_PHYS_WHILE_READIED, v); return 0i32 }
