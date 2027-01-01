@@ -17,7 +17,6 @@ fn hit_state(c: std.json.Cursor) -> sebbuild.poe_sim_hit.HitDynState fails { std
     d.use_explicit_life_state = true
     d.use_explicit_crit_history = true
     d.rage = c.f64_or("rage", 0.0)?
-    d.rage_effect_mult = c.f64_or("rage_effect", 1.0)?
     d.frenzy_charges = c.f64_or("frenzy", 0.0)?.to_i32()
     d.surrounded = c.bool_or("surrounded", false)?
     d.enemy_armour_broken = c.bool_or("armour_broken", false)?
@@ -81,11 +80,14 @@ fn hit_line(world: sebbuild.poe_sim.WorldContext, c: Case, at: sebbuild.poe_sim_
     w.field_str("key", c.key)
     if sebbuild.poe_specs.get_build_spec(c.build_id) is .Some(spec) {
         if sebbuild.poe_specs.find_stage_by_num(spec, c.stage) is .Some(stage) {
-            let (sim, tpl) = sebbuild.poe_sim.probe_boss_hit(world, spec, stage, c.state)
+            let (sim, tpl, rage_effect) = sebbuild.poe_sim.probe_boss_hit(world, spec, stage, c.state)
             put(mut w, "dps", sim.boss_timeline.dps)
             put(mut w, "avg_hit_in_fight", sim.boss_timeline.avg_hit)
             put(mut w, "hits_per_s", sim.boss_timeline.hits_per_s)
-            if tpl is .Some(t) { write_hit(mut w, t, at) }
+            // What one Rage is worth follows from the build, as in the fight.
+            let now = at.clone()
+            now.rage_effect_mult = rage_effect
+            if tpl is .Some(t) { write_hit(mut w, t, now) }
         }
     }
     w.end_object()

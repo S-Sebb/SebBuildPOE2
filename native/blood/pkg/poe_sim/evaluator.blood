@@ -6011,7 +6011,7 @@ priv fn eval_step_with_ctx(
     // Rakiata's Flow (1.0.0 rework): empowered hits only.
     dyn_st.is_empowered = (st.util.empowered_left > 0i32) || (st.util.wc_chaos_empowered_left > 0i32)
     // Audit A #13: Resolved Berserk Rage effect from gem level & quality (never hardcoded 1.30).
-    dyn_st.rage_effect_mult = ctx.base_rage_eff_mult * (if ctx.has_berserk { ctx.berserk_rage_eff_mult } else { 1.0 })
+    dyn_st.rage_effect_mult = rage_effect(ctx)
     dyn_st.vampiric_boost = ctx.silas_cb_per_hit > 0.0
     dyn_st.frenzy_charges = st.frenzy
     if ctx.has_charge_reg && st.power_charges > 0i32 && t < st.power_until {
@@ -7330,13 +7330,19 @@ pub struct TimelineMemo {
     probe: bool = false,
     probed: Vec<ProbedStats> = [],
     probed_hit: Option<sebbuild.poe_sim_hit.SkillHitTemplate> = .None,
+    probed_rage_effect: f64 = 1.0,
     entries: Vec<TimelineEntry> = [],
     cursor: u64 = 0u64,
+}
+
+priv fn rage_effect(ctx: StepCtx) -> f64 {
+    ctx.base_rage_eff_mult * (if ctx.has_berserk { ctx.berserk_rage_eff_mult } else { 1.0 })
 }
 
 priv fn run_timeline_cached(
     cfg: sebbuild.poe_sim_timeline.TimelineConfig, ctx: StepCtx, mut memo: TimelineMemo,
 ) -> sebbuild.poe_sim_timeline.TimelineReport {
+    if memo.probe && ctx.is_boss { memo.probed_rage_effect = rage_effect(ctx) }
     for e in memo.entries.view_of() {
         if e.cfg.replay == cfg.replay && e.cfg.scenario == cfg.scenario && e.ctx == ctx && e.cfg == cfg {
             return e.report.clone()
@@ -12642,11 +12648,11 @@ pub fn probe_build_state(
 pub fn probe_boss_hit(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     raw_state: sebbuild.poe_types.BuildState,
-) -> (sebbuild.poe_types.SimResult, Option<sebbuild.poe_sim_hit.SkillHitTemplate>) {
+) -> (sebbuild.poe_types.SimResult, Option<sebbuild.poe_sim_hit.SkillHitTemplate>, f64) {
     let (state, errors) = hydrate_state_for_eval_with_errors(world, raw_state)
     let memo = TimelineMemo { probe: true }
     let sim = evaluate_hydrated_cached(world, spec, stage, state, errors.view_of(), sebbuild.poe_sim_timeline.PackReplay {}, .None, mut memo)
-    (sim, memo.probed_hit.clone())
+    (sim, memo.probed_hit.clone(), memo.probed_rage_effect)
 }
 
 // Only the selected Clear or Expedition timeline is a validation result.

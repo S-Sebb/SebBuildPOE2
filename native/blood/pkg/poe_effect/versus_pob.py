@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+"""Does a finished build's damage agree with PoB2, and does every part of it?
+
+  versus_pob.py --exe POE_EFFECT --work DIR --xml BUILD_PACK.xml RESULTS_JSON [--stages 7,8,9,10]
+
+Compares one hit of the boss and the clear skill, at two moments of a fight: the whole
+hit, then what each item, item line, augment, anoint, jewel and allocated passive adds to it, by
+taking them away one at a time on both sides. Exit status 2 when something differs by
+more than `--limit` without a known cause. Needs the PoB2 environment of hits.py.
+"""
+
+import argparse
+import collections
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+from common import DB, NOTHING, REPO, Runner, altered_root, load_results, read_json
+from hits import MOMENTS, TYPES, as_main
+
+TREE = "data/reference/tree-1.0.0.json"
+SETS = ("shared_nodes", "ws1_nodes", "ws2_nodes", "ws3_nodes", "asc_nodes")
+FIGHT = (
+    "rage=30,frenzy=3,full_life,leeching,intimidated,armour_broken,bleeding",
+    "",
+)
+SLOTS = {
+    "Weapon1": "Weapon 1",
+    "Offhand1": "Weapon 2",
+    "Weapon2": "Weapon 1 Swap",
+    "Offhand2": "Weapon 2 Swap",
+    "BodyArmour1": "Body Armour",
+    "Helm1": "Helmet",
+    "Gloves1": "Gloves",
+    "Boots1": "Boots",
+    "Amulet1": "Amulet",
+    "Ring1": "Ring 1",
+    "Ring2": "Ring 2",
+    "Belt1": "Belt",
+}
+# PoB2's multipliers that we apply elsewhere: (statistic, source) -> why.
+ELSEWHERE = {
+    ("moreDamage", "Skill:SupportClashPlayer"): (
+        "Clash: PoB2 always takes the 20% less. We compare both shares of Life at every hit of the fight."
+    ),
+    ("moreDamage", "Skill:SupportRageforgedPlayerTwo"): (
+        "Rageforged: PoB2 always counts it. Our fight spends the Rage for it at every use."
+    ),
+    ("moreDamage", "Eviscerate damage per strike"): (
+        "Eviscerate with Frenzy Charges: PoB2 averages the Strikes of one use into the hit. Our fight applies the same rule per use."
+    ),
+    ("speedMore", "Eviscerate Strikes"): (
+        "Eviscerate with Frenzy Charges: PoB2 counts Strikes per second, we count uses here and Strikes in the fight."
+    ),
+}
+# Configuration that turns off what PoB2 assumes without being told.
+CONFIG = {
+    "purpleFlameStacks": (
+        0,
+        "Into the Breach: PoB2 always counts 10 Purple Flames. Both sides count none here.",
+    ),
+    "enemyChaosResist": (
+        30,
+        "Enemy Chaos Resistance: PoB2 assumes 0%. Both sides use our benchmark boss here, 30% (docs/ASSUMPTIONS.md, G-MON-01).",
+    ),
+}
+# Jewels PoB2 0.28 cannot calculate: worn by neither side.
+LEFT_OUT = {
+    "heroic_tragedy": "Heroic Tragedy: PoB2 0.28 does not know the passives it rewrites. Compared without the jewel.",
+}
+BY_ID = ("Weapon Mastery", "Karui Artefacts")
+CRESCENDO = (
+    "Crescendo: PoB2 gives its attack speed to every Strike, the gem only to those before the Final Strike "
+    "(data/poe2db_1.0/Crescendo_II.txt)."
+)
+
+
+def ours(u):
+    out = {"average hit": u["average_hit"]}
+    for i, t in enumerate(TYPES):
+        out[f"{t} before mitigation"] = u["pre"][i]
+    out["crit chance"] = 100 * u["crit_chance"]
+    out["crit effect"] = u["crit_mult"]
+    out["hit chance"] = 100 * u["hit_chance"]
+    out["uses per second"] = 1 / u["attack_time"]
+    return out
+
+
+def theirs(r, more=1.0, speed=1.0):
+    h = r["main"] or r["output"]
+    out = {"average hit": h.get("AverageHit", 0) * h.get("HitChance", 100) / 100 / more}
+    for t in TYPES:
+        out[f"{t} before mitigation"] = h.get(f"{t}StoredHitAvg", 0) / more
+    out["crit chance"] = h.get("CritChance", 0)
+    out["crit effect"] = h.get("CritEffect", 0)
+    out["hit chance"] = h.get("HitChance", 100)
+    out["uses per second"] = h.get("Speed", 0) / speed
+    return out
+
+
+def clean(line):
+    return re.sub(r"\[(?:[^\]|]*\|)?([^\]]*)\]", r"\1", line).replace("\n", " / ")
+
+
+def without_line(text, line):
+    """Item text without one of our lines, which may hold several; None when it is not there."""
+    rows = text.split("\n")
+    for part in line.split("\n"):
+        part = part.strip()
+        if part not in rows:
+            return None
+        at = rows.index(part)
+        head = next((i for i, r in enumerate(rows) if r.startswith("Implicits: ")), -1)
+        count = int(rows[head].split()[1]) if head >= 0 else 0
+        if head < at <= head + count:
+            rows[head] = f"Implicits: {count - 1}"
+        del rows[at]
+    return "\n".join(rows)
+
+
+class Pack:
+    """Items of a stage as the exported PoB2 file has them."""
+
+    def __init__(self, xml, stage):
+        self.items = {
+            m[1]: html.unescape(re.sub(r"<[^>]*>", "", m[0])).strip()
+            for m in re.finditer(r'<Item [^>]*?id="(\d+)".*?</Item>', xml, re.DOTALL)
+        }
+        body = re.search(rf'<ItemSet id="{stage}".*?</ItemSet>', xml, re.DOTALL)[0]
+        self.slots = {
+            html.unescape(n): i
+            for n, i in re.findall(r'<Slot name="([^"]*)" itemId="(\d+)"', body)
+        }
+
+    def text(self, slot):
+        return self.items.get(self.slots.get(slot))
+
+
+def parts(state, pack, augments):
+    """(label, our patch, PoB2's slot, its new text). A label without a patch: not comparable."""
+    for slot, it in state["items"].items():
+        if not it or slot not in SLOTS:
+            continue
+        where, name = SLOTS[slot], f"{slot} {it['name']}"
+        text = pack.text(where)
+        if text is None:
+            yield name, None, where, None
+            continue
+        twin = slot in ("Weapon1", "Offhand1") and not state["items"].get(
+            slot[:-1] + "2"
+        )
+
+        def less(twin=twin, slot=slot, it=it, **change):
+            return {"items": {slot: {**it, **change}}}, twin
+
+        # Without a weapon there is no attack to compare.
+        if not slot.startswith("Weapon"):
+            yield name, ({"items": {slot: None}}, twin), where, None
+        # A unique is one rule to the simulator, often known by name: judged whole.
+        whole = it["rarity"] == "Unique" and not slot.startswith("Weapon")
+        for field in (
+            "affixes",
+            *(() if whole else ("unique_lines", "implicit_lines_override")),
+            "corrupted_implicit_lines",
+        ):
+            lines = it.get(field) or []
+            for i, x in enumerate(lines):
+                line = x["text"] if field == "affixes" else x
+                left = lines[:i] + lines[i + 1 :]
+                if field in ("unique_lines", "implicit_lines_override"):
+                    left = left or [NOTHING]
+                new = without_line(text, line)
+                yield (
+                    f"{name}: {line}",
+                    less(**{field: left}) if new else None,
+                    where,
+                    new,
+                )
+        if it.get("anoint_node"):
+            new = without_line(text, f"Allocates {it['anoint_name']}")
+            patch = less(anoint_node=None, anoint_name=None) if new else None
+            yield f"{name}: Allocates {it['anoint_name']}", patch, where, new
+        worn = it.get("augments") or []
+        rows = text.split("\n")
+        made = [i for i, r in enumerate(rows) if r.startswith("{crafted}")]
+        sizes = []
+        for a in worn:
+            m = re.match(r"(.*) \((.*)\)$", a)
+            data = augments.get(m[1], {}).get("slots", {}).get(m[2], {}) if m else {}
+            sizes.append(len("\n".join(data.get("lines", [])).split("\n")))
+        fits = len(made) == sum(sizes)
+        for i, a in enumerate(worn):
+            gone = set(made[sum(sizes[:i]) : sum(sizes[: i + 1])])
+            new = "\n".join(r for k, r in enumerate(rows) if k not in gone)
+            patch = less(augments=worn[:i] + worn[i + 1 :]) if fits else None
+            yield f"{name}: {a}", patch, where, new
+    for sock, j in (state.get("jewels") or {}).items():
+        name = f"jewel {j.get('name') or j['family']} [{sock}]"
+        rest = {k: v for k, v in state["jewels"].items() if k != sock}
+        text = pack.text(f"Jewel {sock}")
+        yield name, ({"jewels": rest}, False) if text else None, f"Jewel {sock}", None
+        mods = j.get("mods") or []
+        if not text or len(mods) < 2:
+            continue
+        rows = text.split("\n")
+        head = next(i for i, r in enumerate(rows) if r.startswith("Implicits: "))
+        first = head + 1 + int(rows[head].split()[1])
+        own = [
+            i
+            for i in range(first, len(rows))
+            if not re.match(r"Limited to|Corrupted$|Historic$|Radius", rows[i])
+        ]
+        for i, m in enumerate(mods):
+            fits = len(own) == len(mods) and f"{abs(m['value']):g}" in rows[own[i]]
+            label = rows[own[i]] if fits else f"{m['mod_key']} {m['value']:g}"
+            new = "\n".join(rows[: own[i]] + rows[own[i] + 1 :]) if fits else None
+            left = {**rest, sock: {**j, "mods": mods[:i] + mods[i + 1 :]}}
+            patch = ({"jewels": left}, False) if fits else None
+            yield f"{name}: {label}", patch, f"Jewel {sock}", new
+
+
+class Check:
+    def __init__(self, a):
+        self.a = a
+        self.build, self.states = load_results(a.results)
+        self.augments = read_json(REPO, DB, "augments_1.0.json")["augments"]
+        self.tree = read_json(REPO, TREE)
+        self.run = Runner(a.exe, a.work, 4)
+        with open(a.xml) as f:
+            self.xml = f.read()
+        self.known = {v[1] for v in CONFIG.values()}
+        # A class has its own version of some passives.
+        self.twins = collections.defaultdict(list)
+        for c in self.tree["classes"]:
+            for n, twin in ((c or {}).get("overridePairs") or {}).items():
+                self.twins[str(n)].append(str(twin))
+
+    def pob(self, tag, stage, moment, skills, xml, items, nodes):
+        config = {k: v[0] for k, v in CONFIG.items()}
+        for k, v in moment.items():
+            config.update(MOMENTS[k](v))
+        top = os.path.abspath(os.path.join(self.a.work, f"pob{os.getpid()}-{tag}"))
+        for end, text in ((".xml", xml), (".items", json.dumps(items))):
+            with open(top + end, "w") as f:
+                f.write(text)
+        src = os.environ["SEBBUILD_POB2_SRC"]
+        lua = os.path.join(REPO, "native/blood/pkg/poe_pobdiff/hits.lua")
+        p = subprocess.run(
+            [os.environ["SEBBUILD_LUAJIT"], lua, top + ".xml", str(stage)]
+            + [top + ".json", json.dumps(config), *skills],
+            cwd=src,
+            capture_output=True,
+            text=True,
+            env={
+                **os.environ,
+                "HITS_WITHOUT": ",".join(nodes),
+                "HITS_ITEMS": top + ".items",
+                "LUA_PATH": f"{src}/../runtime/lua/?.lua;{src}/../runtime/lua/?/init.lua;{src}/?.lua;;",
+            },
+        )
+        if p.returncode:
+            raise SystemExit("\n".join(p.stderr.splitlines()[-8:]))
+        out = read_json(top + ".json")
+        for end in (".xml", ".items", ".json"):
+            os.remove(top + end)
+        return {r["skill"]: r for r in out if r.get("statSet", 1) == 1}
+
+    def passives(self, n, cases):
+        """Our hits without the text of one passive, its path kept."""
+        nodes, over = self.tree["nodes"], self.tree["skillOverrides"]
+        if nodes[n]["name"].startswith(BY_ID):
+            # The simulator knows these by id, not by text, and nothing hangs on one.
+            cut = [
+                {
+                    **c,
+                    "state": {
+                        **c["state"],
+                        **{
+                            s: [x for x in c["state"].get(s, []) if str(x) != n]
+                            for s in SETS
+                        },
+                    },
+                }
+                for c in cases
+            ]
+            return self.run.run(cut)
+        text = json.dumps(
+            {
+                **self.tree,
+                "nodes": {**nodes, n: {**nodes[n], "stats": []}},
+                "skillOverrides": {
+                    **over,
+                    **{t: {**over[t], "stats": []} for t in self.twins[n]},
+                },
+            },
+            separators=(",", ":"),
+        )
+        name = f"without-{os.getpid()}-{cases[0]['stage']}-{n}"
+        top = altered_root(self.a.work, name, {TREE: text})
+        try:
+            return self.run.run(cases, top)
+        finally:
+            subprocess.run(["rm", "-r", top], check=True)
+
+    def stage(self, stage, pool):
+        """Starts the work of a stage. Returns what is needed to judge it."""
+        state, xml = self.states[stage], self.xml
+        for sock, j in list((state.get("jewels") or {}).items()):
+            if j["family"] in LEFT_OUT:
+                self.known.add(LEFT_OUT[j["family"]])
+                rest = {k: v for k, v in state["jewels"].items() if k != sock}
+                state = {**state, "jewels": rest}
+                worn = Pack(xml, stage).slots[f"Jewel {sock}"]
+                xml = re.sub(rf'<(Socket|Slot) [^>]*itemId="{worn}"[^>]*/>', "", xml)
+        skills = list(
+            dict.fromkeys((state["primary_boss_skill"], state["primary_clear_skill"]))
+        )
+        nodes = self.tree["nodes"]
+        ids = [
+            n
+            for n in dict.fromkeys(str(n) for s in SETS for n in state.get(s, []))
+            if n in nodes and nodes[n].get("stats")
+        ]
+        todo, skipped, items = {}, [], []
+        for label, patch, slot, text in parts(state, Pack(xml, stage), self.augments):
+            if patch is None:
+                skipped.append(label)
+                continue
+            key = f"item{len(todo)}"
+            todo[key] = (label, patch[0])
+            items.append({"key": key, "slot": slot, "twin": patch[1]})
+            if text:
+                items[-1]["text"] = text
+        moments = []
+        for m in FIGHT:
+            pairs = (x.partition("=") for x in m.split(",") if x)
+            moments.append({k: float(v or 1) for k, _, v in pairs})
+        cases = []
+        for i, m in enumerate(moments):
+            at = {k: v if k in ("rage", "frenzy") else bool(v) for k, v in m.items()}
+            for s in skills:
+                cases.append(
+                    {
+                        "key": f"{i}|{s}",
+                        "build_id": self.build,
+                        "stage": stage,
+                        "state": {**state, **as_main(state, s)},
+                        "hit": at,
+                    }
+                )
+        gear = cases + [
+            {**c, "key": f"{c['key']}|{k}", "state": None, "base": c["key"], "patch": p}
+            for c in cases
+            for k, (_, p) in todo.items()
+        ]
+        for c in gear:
+            if c["state"] is None:
+                del c["state"]
+        return {
+            "stage": stage,
+            "state": state,
+            "skills": skills,
+            "ids": ids,
+            "todo": todo,
+            "skipped": skipped,
+            "pob": [
+                pool.submit(self.pob, f"{stage}-{i}", stage, m, skills, xml, items, ids)
+                for i, m in enumerate(moments)
+            ],
+            "gear": pool.submit(self.run.run, gear),
+            "bare": {n: pool.submit(self.passives, n, cases) for n in ids},
+        }
+
+    def judge(self, job):
+        """Prints a stage. Returns the number of unexplained differences."""
+        limit, bad, nodes = self.a.limit, 0, self.tree["nodes"]
+        gear = job["gear"].result()
+        bare = {n: f.result() for n, f in job["bare"].items()}
+        found, judged = collections.defaultdict(list), 0
+        print(f"\nStage {job['stage']}")
+        for i, moment in enumerate(FIGHT):
+            pob = job["pob"][i].result()
+            when = "in a fight" if moment else "no conditions"
+            for s in job["skills"]:
+                r, base = pob.get(s, {}), gear[f"{i}|{s}"]
+                if "main" not in r or "level" not in base:
+                    print(f"  FAIL {s}: not in this build on both sides")
+                    bad += 1
+                    continue
+                factor = collections.Counter(moreDamage=1.0, speedMore=1.0)
+                for (kind, source), why in ELSEWHERE.items():
+                    for row in r["mods"][kind]:
+                        if row["source"] == source:
+                            factor[kind] *= 1 + row["value"] / 100
+                            self.known.add(why)
+                more, speed = factor["moreDamage"], factor["speedMore"]
+                u0, t0 = ours(base), theirs(r, more, speed)
+                off = []
+                for k, x in u0.items():
+                    y = t0[k]
+                    # A damage type that is a sliver of the hit is judged by the hit.
+                    share = max(x, y) / max(sum(base["pre"]), 1e-9)
+                    if "before" in k and share < limit:
+                        continue
+                    if abs(x - y) <= limit * max(abs(y), 1e-9):
+                        continue
+                    sped = any(
+                        "Crescendo" in row["source"] for row in r["mods"]["speedInc"]
+                    )
+                    if k == "uses per second" and sped and 0.8 < x / y < 1:
+                        self.known.add(CRESCENDO)
+                        continue
+                    off.append(f"{k} {x:.4g} ours, {y:.4g} PoB2")
+                bad += bool(off)
+                print(
+                    f"  {'FAIL' if off else 'ok  '} {s}, {when}: average hit {u0['average hit']:.0f} ours, "
+                    f"{t0['average hit']:.0f} PoB2{'. ' if off else ''}{'; '.join(off)}"
+                )
+                things = [
+                    (v[0], gear[f"{i}|{s}|{k}"], r["without"].get(k))
+                    for k, v in job["todo"].items()
+                ] + [
+                    (
+                        f"passive {nodes[n]['name']} [{n}]: "
+                        + " / ".join(map(clean, nodes[n]["stats"])),
+                        bare[n][f"{i}|{s}"],
+                        r["without"].get(n),
+                    )
+                    for n in job["ids"]
+                ]
+                for label, mine, other in things:
+                    judged += 1
+                    if other is None or "level" not in mine:
+                        found[label].append("not calculated on both sides")
+                        continue
+                    u, t = ours(mine), theirs(other, more, speed)
+                    for k in (
+                        "average hit",
+                        "crit chance",
+                        "crit effect",
+                        "uses per second",
+                    ):
+                        # What having the part is worth, as a factor.
+                        x = u0[k] / u[k] if u[k] else 0
+                        y = t0[k] / t[k] if t[k] else 0
+                        if abs(x - y) > limit * max(y, 1e-9):
+                            found[label].append(
+                                f"{s}, {when}: {k} {x - 1:+.1%} ours, {y - 1:+.1%} PoB2"
+                            )
+        for label, rows in found.items():
+            print(f"  FAIL {clean(label)}")
+            for x in dict.fromkeys(rows):
+                print(f"         {x}")
+        for label in job["skipped"]:
+            print(f"  FAIL {clean(label)}: not found in the PoB2 file")
+        count = len(job["todo"]) + len(job["ids"])
+        print(
+            f"  {count - len(found)} of {count} items, lines, augments, jewels and passives agree within {limit:.0%} ({judged} comparisons)"
+        )
+        return bad + len(found) + len(job["skipped"])
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("results")
+    ap.add_argument("--exe", required=True)
+    ap.add_argument("--work", required=True)
+    ap.add_argument("--xml", required=True, help="the build pack exported with it")
+    ap.add_argument("--stages", default="7,8,9,10")
+    ap.add_argument("--limit", type=float, default=0.03)
+    ap.add_argument("--threads", type=int, default=8)
+    a = ap.parse_args()
+    check = Check(a)
+    with ThreadPoolExecutor(a.threads) as pool:
+        jobs = [check.stage(int(n), pool) for n in a.stages.split(",")]
+        bad = sum([check.judge(j) for j in jobs])
+    print("\nKnown differences, allowed for above:")
+    for why in sorted(check.known):
+        print(f"  {why}")
+    print(f"\n{'FAIL: ' + str(bad) + ' unexplained differences' if bad else 'PASS'}")
+    sys.exit(2 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

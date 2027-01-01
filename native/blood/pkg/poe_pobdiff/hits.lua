@@ -1,6 +1,8 @@
 -- luajit hits.lua BUILD_XML STAGE OUT_JSON CONFIG_JSON SKILL...
 -- PoB2's damage of one skill, step by step. Run from PoB2's src folder.
 -- HITS_WITHOUT=id,id also gives the damage without each of these passives, their paths kept.
+-- HITS_ITEMS=FILE also gives it with other items worn: [{"key","slot","text"}], no text for an
+-- empty slot. "twin" says that the second weapon set holds the same weapon.
 -- CONFIG_JSON holds PoB2 configuration inputs, for example {"conditionEnemyBlinded":true}.
 local xmlPath, stage, outPath, config = arg[1], tonumber(arg[2]), arg[3], arg[4]
 local names = {}
@@ -42,6 +44,18 @@ local function rows(list, kind, cfg, ...)
 end
 local without = {}
 for id in (os.getenv("HITS_WITHOUT") or ""):gmatch("%d+") do without[#without + 1] = tonumber(id) end
+local worn = {}
+if os.getenv("HITS_ITEMS") then
+    local h = assert(io.open(os.getenv("HITS_ITEMS"), "rb"))
+    worn = json.decode(h:read("*a"))
+    h:close()
+    for _, w in ipairs(worn) do
+        if w.text then
+            w.item = new("Item"):Item(w.text)
+            w.item:BuildModList()
+        end
+    end
+end
 local result = {}
 local function dump(name, flags)
     build.buildFlag = true
@@ -86,7 +100,7 @@ local function dump(name, flags)
     r.conditions = flat(env.modDB.conditions)
     r.multipliers = flat(env.modDB.multipliers)
     r.without = {}
-    if #without > 0 then
+    if #without + #worn > 0 then
         local calc = build.calcsTab:GetMiscCalculator(build)
         for _, id in ipairs(without) do
             local node = build.spec.allocNodes[id]
@@ -94,6 +108,12 @@ local function dump(name, flags)
                 local o = calc({ removeNodes = { [node] = true } }, false)
                 r.without[tostring(id)] = { output = flat(o), main = flat(o.MainHand) }
             end
+        end
+        for _, w in ipairs(worn) do
+            local slot = w.slot
+            if w.twin and env.weaponSet == 2 then slot = slot .. " Swap" end
+            local o = calc({ repSlotName = slot, repItem = w.item }, false)
+            r.without[w.key] = { output = flat(o), main = flat(o.MainHand) }
         end
     end
     result[#result + 1] = r
