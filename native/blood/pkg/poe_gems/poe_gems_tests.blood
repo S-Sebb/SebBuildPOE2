@@ -358,6 +358,12 @@ test "W4-02 constant_stats folding for Concentrated Area, Close Combat, Crescend
     let dir = find_poe2db_dir()
     let db = load_gem_db(dir)?
 
+    // A saved Worldcutter bar must remain searchable in both certification sweeps.
+    for name in ["Silas' Hunger", "Atalui's Bloodletting", "Burgeon II", "Pure Brutality", "Close Combat II"] {
+        let id = get_support_by_name(db, name) ?? 65535u16
+        assert id != 65535u16 && db.supports[id.to_u64()].sim_modeled
+    }
+
     // Concentrated Area: +30% more Area Damage (scoped), -50% less AoE
     let conc_id = get_support_by_name(db, "Concentrated Area") ?? 65535u16
     assert conc_id != 65535u16

@@ -1178,7 +1178,15 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     }
 
     mech.flags = flags
-    let sim_modeled = has_sim_typed || (flags & SMFLAG_HAS_SIM_MP) != 0u64
+    // poe_sim/evaluator.blood handles these effects on the host skill or timeline.
+    // They have no static damage multiplier for the generic compiler to detect.
+    let dynamic = match name {
+        "Silas' Hunger" | "Atalui's Bloodletting" | "Burgeon I" | "Burgeon II"
+        | "Momentum" | "Rakiata's Flow" | "Dialla's Desire" | "Efficiency I" | "Efficiency II"
+        | "Abundant Remnants I" | "Abundant Remnants II" | "Charge Profusion I" | "Charge Profusion II" => true,
+        _ => false,
+    }
+    let sim_modeled = dynamic || has_sim_typed || (flags & SMFLAG_HAS_SIM_MP) != 0u64
 
     // Populate dense StatDelta summary for downstream consumers.
     let deltas = Vec.new<sebbuild.poe_types.StatDelta>()
