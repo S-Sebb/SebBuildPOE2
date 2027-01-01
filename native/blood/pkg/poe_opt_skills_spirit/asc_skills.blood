@@ -2153,7 +2153,7 @@ pub fn is_utility_candidate(db: sebbuild.poe_gems.GemDB, sk: sebbuild.poe_types.
         || sk.name == "Echoing Strikes" || sk.name == "Blood Rage" || sk.name == "Cyclone"
 }
 
-priv fn utility_ws_options(
+pub fn utility_ws_options(
     db: sebbuild.poe_gems.GemDB,
     sk: sebbuild.poe_types.SkillSpec,
     state: sebbuild.poe_types.BuildState,
@@ -2184,7 +2184,7 @@ priv fn utility_ws_options(
     [3u8, 2u8]
 }
 
-priv fn role_for_utility(sk: sebbuild.poe_types.SkillSpec) -> str {
+pub fn role_for_utility(sk: sebbuild.poe_types.SkillSpec) -> str {
     if sk.is_travel {
         "travel"
     } else if sk.is_banner {

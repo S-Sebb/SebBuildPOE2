@@ -479,3 +479,94 @@ fn search_rotations(
     }
     evals
 }
+
+// The final gear/tree can open up an attribute, slot or reservation that
+// was unavailable during seeding. Compete each legal binding independently.
+// Keep the fun leader even when a short simulation already meets its floor:
+// an activation in the short window can disappear on measured packs.
+fn search_rotation_utilities(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if stage.is_campaign() || !stage_primary_skills_allowed_opt(st, stage) { return 0u64 }
+    let snap = build_eval_snapshot(world, spec, stage, st, score)
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+    let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, score, false)
+    let full = sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max
+    let p1 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 1u8)
+    let p2 = sebbuild.poe_catalog.equipped_weapon_profile(world.catalog, st.items.view_of(), 2u8)
+    let evals = 0u64
+    let paid = std.Map.new<str, sebbuild.poe_types.SimResult>()
+    let seen = std.Set.new<str>()
+    for persistent in [false, true] {
+        let pool = if persistent { sp.pool_skill_ids.view_of() } else { ctx.utility_skill_ids.view_of() }
+        let winners = Vec.new<RotationPick>()
+        for _ in 0u64..9u64 { winners.push(RotationPick { state: st.clone(), result: score.clone(), deficit: 99999i32 }) }
+        for id in pool {
+            let sk = world.gems.skills[id.to_u64()]
+            if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+            let masks = if persistent {
+                let m = (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p1) { 1u8 } else { 0u8 })
+                    | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p2) { 2u8 } else { 0u8 })
+                if m == 0u8 { continue }
+                let v = Vec.new<u8>()
+                v.push(m)
+                v
+            } else { sebbuild.poe_opt_skills_spirit.utility_ws_options(world.gems, sk, st, ctx) }
+            if masks.contains(3u8) && !sk.must_be_both_weapon_sets {
+                masks = [2u8, 1u8, 3u8]
+            }
+            for mask in masks.view_of() {
+                if sk.must_be_both_weapon_sets && mask != 3u8 { continue }
+                let opt = if persistent {
+                    sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp)
+                } else {
+                    sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage,
+                        sebbuild.poe_opt_skills_spirit.role_for_utility(sk), mask, ctx)
+                }
+                let .Some(eq) = opt else { continue }
+                eq.quality = 0i32
+                let need_slot = full && sebbuild.poe_types.uses_active_gem_slot(eq)
+                for i in 0u64..(st.skills.len() + 1u64) {
+                    let trial = st.clone()
+                    if i == st.skills.len() {
+                        if need_slot { continue }
+                        trial.skills.push(eq.clone())
+                    } else {
+                        let old = st.skills[i]
+                        if !old.enabled || old.granted_by_item || old.granted_by_asc || !old.triggered_by.is_empty()
+                            || old.name == st.primary_boss_skill || old.name == st.primary_clear_skill
+                            || (old.weapon_sets_mask & mask) == 0u8 { continue }
+                        let reserved = old.role == "spirit" || old.role == "herald" || old.role == "banner"
+                        if persistent != reserved || (!persistent && (!need_slot || old.role == "travel")) { continue }
+                        trial.skills[i] = eq.clone()
+                    }
+                    // Use the highest fitting gem the remaining ledger can pay for.
+                    if !eq.granted_by_item && !eq.granted_by_asc && !stage_budget_ok(world.economy, trial, stage) {
+                        let floor = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+                        let lv = eq.gem_lv
+                        while lv > floor {
+                            lv -= 1i32
+                            if !sebbuild.poe_gems.skill_has_level_row(sk, lv) { continue }
+                            trial.skills[i].gem_lv = lv
+                            if stage_budget_ok(world.economy, trial, stage) { break }
+                        }
+                        if !stage_budget_ok(world.economy, trial, stage) { continue }
+                    }
+                    evals += rotation_keep(world, spec, stage, trial, mut winners, mut paid)
+                }
+            }
+        }
+        for w in winners.view_of() {
+            if w.deficit != 0i32 || (w.result.fun_criteria_met <= score.fun_criteria_met
+                && w.result.objective <= score.objective && w.result.boss_dps <= score.boss_dps
+                && w.result.clear_dps <= score.clear_dps && w.result.exp_clear_dps <= score.exp_clear_dps) { continue }
+            let key = sebbuild.poe_opt_io.serialize_build_state_json(w.state)
+            if seen.contains(key) { continue }
+            seen.insert(key)
+            out.push(w.state.clone())
+        }
+    }
+    evals
+}
