@@ -1413,7 +1413,11 @@ pub struct TimelineConfig {
     pub sa_shade_crit_weakness_on_hit: f64 = 0.0,
     pub has_into_the_breach: bool = false,
     pub itb_spawn_rate_s: f64 = 1.0330578512396695,
-    pub itb_pickup_frac: f64 = 0.47058823529411764,
+    // Share of Flames collected without walking, what each metre walked adds, and the
+    // most a straight path can reach. See poe_sim_timeline.flame_pickup.
+    pub itb_pickup_frac: f64 = 0.12456747404844290,
+    pub itb_pickup_per_m: f64 = 0.0,
+    pub itb_pickup_max: f64 = 1.0,
     pub itb_purple_frac: f64 = 0.3333333333333333,
     /// Explicit Red/Blue Flame spawn fractions (Lucid Dreaming Red = `(1.0, 0.0)`, Blue = `(0.0, 1.0)`).
     /// When both are `< 0.0`, falls back to legacy `0.5 * (1.0 - itb_purple_frac)`.

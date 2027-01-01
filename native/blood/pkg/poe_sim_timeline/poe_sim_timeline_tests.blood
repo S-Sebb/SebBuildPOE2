@@ -7746,3 +7746,13 @@ test "Rage empties at the maximum only with Hateforge's line" {
     assert rage_after_gain(33.0, 30.0, true) == 0.0
     assert rage_after_gain(33.0, 30.0, false) == 30.0
 }
+
+test "Flame pickup counts area, not radius, and a straight walk never beats the path ahead" {
+    let (still, per_m, most) = flame_pickup(0.0)
+    assert std.f64.abs(still - 9.0 / 72.25) < 1e-9
+    assert per_m > 0.0 && most > still && most < 0.5
+    let (wide, _, _) = flame_pickup(1.0)
+    assert std.f64.abs(wide - 4.0 * still) < 1e-9
+    let (all, extra, cap) = flame_pickup(2.0)
+    assert all == 1.0 && extra == 0.0 && cap == 1.0
+}

@@ -102,7 +102,7 @@ jobs:
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
-                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,5.1643037229594055],["maa_sword",9,0],["maa_sword",10,0]] | sort))
+                  [$bid, .stage_num, .objective]] | sort) == ([["chayula_dagger",10,5.118068430912959],["maa_sword",9,0],["maa_sword",10,0]] | sort))
           ' > /dev/null
           echo "OK: 2 builds (maa_sword, chayula_dagger), 20 stages with finite DPS and positive WS1/WS2 EHP (exact frozen legality set)"
 
@@ -121,7 +121,7 @@ jobs:
                      ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
               (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",25]]
                elif $first == 9 then [["Late",32],["Chase",47]]
-               else [["Act 4",5],["Act 5",8],["Act 6",32],["Early",10],["Mid",2],["Late",32],["Chase",47]] end) as $casts |
+               else [["Act 4",11],["Act 5",14],["Act 6",32],["Early",16],["Mid",6],["Late",32],["Chase",47]] end) as $casts |
               (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |
               (if $maa then 94 else 76 end) as $respec |
               ([$stages[].legality_errors[] | select(endswith("support is unobtainable in PoE2 1.0.1"))] | length) as $removed |

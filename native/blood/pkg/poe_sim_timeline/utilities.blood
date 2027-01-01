@@ -448,6 +448,40 @@ pub fn record_mana_leech_instance(
     }
 }
 
+// Into_the_Breach.txt: a Flame "manifests within 8.5m of you" and fades after 25 seconds.
+const FLAME_RANGE_M: f64 = 8.5
+const FLAME_LIFE_S: f64 = 25.0
+// No game file, patch note or wiki page gives the base pickup radius, so 3 m is an
+// estimate: pathofexile.com/forum/view-thread/3959903 reports 7-10 Flames kept in the
+// hideout with heavy investment, and picking up ones beyond the 5 m sight range.
+const FLAME_PICKUP_M: f64 = 3.0
+// pack_travel: 0.45 s at 4 m/s from one pack to the next.
+const PACK_STEP_M: f64 = 1.8
+
+// Flames appear evenly over the circle around you, so standing still collects the share
+// of its area your pickup radius covers, (r/R)^2. Walking in a straight line also sweeps
+// the strip ahead of you. Nobody is assumed to turn back or go out of their way for one.
+// Returns (standing share, share added per metre walked, most the strip can reach).
+pub fn flame_pickup(range_inc: f64) -> (f64, f64, f64) {
+    let big = FLAME_RANGE_M
+    let r = FLAME_PICKUP_M * std.f64.max(0.0, 1.0 + range_inc)
+    if r >= big { return (1.0, 0.0, 1.0) }
+    let circle = std.f64.PI * big * big
+    let still = r * r / (big * big)
+    let strip = r * std.f64.sqrt(big * big - r * r) + big * big * std.f64.asin(r / big)
+    let most = (0.5 * std.f64.PI * r * r + strip) / circle
+    (still, 2.0 * r / circle, most)
+}
+
+// The share collected by now: Flames still lit when the path so far reaches them count.
+fn flame_share(cfg: TimelineConfig, st: TimelineState, t: f64) -> f64 {
+    if cfg.itb_pickup_per_m <= 0.0 || st.scenario.is_boss() || t <= 0.0 { return cfg.itb_pickup_frac }
+    let size = std.num.max(1i32, cfg.replay.size())
+    let walked = (st.packs_killed / size).to_f64() * PACK_STEP_M
+    let ahead = walked * std.f64.min(1.0, FLAME_LIFE_S / t)
+    std.f64.max(cfg.itb_pickup_frac, std.f64.min(cfg.itb_pickup_max, cfg.itb_pickup_frac + cfg.itb_pickup_per_m * ahead))
+}
+
 /// Accrue Into the Breach / Lucid Dreaming Purple, Red, and Blue Flames up to timestamp `t`,
 /// advancing the Remnant Resonance delay queue and updating `remnant_bonus_inc_eff_pct`
 /// and `step_purple_slope`. Safe to call multiple times at the same `t` (`step_dt_itb == 0.0`).
@@ -461,10 +495,11 @@ pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) 
         return
     }
     let step_dt_itb: f64 = std.f64.max(0.0, t - st.itb_purple_last_t)
+    let pickup = flame_share(cfg, st, t)
     if t > st.itb_purple_last_t {
         st.itb_purple_last_t = t
     }
-    let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * cfg.itb_pickup_frac
+    let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * pickup
     let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
     if cfg.remnant_delay_s > 0.0 {
         if rate_p > 0.0 && step_dt_itb > 0.0 {
@@ -504,7 +539,7 @@ pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) 
     }
     if (red_frac > 0.0 || blue_frac > 0.0) && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
         let rb_rate_now: f64 = if step_dt_itb > 0.0 {
-            cfg.itb_spawn_rate_s * cfg.itb_pickup_frac * step_dt_itb
+            cfg.itb_spawn_rate_s * pickup * step_dt_itb
         } else {
             0.0
         }

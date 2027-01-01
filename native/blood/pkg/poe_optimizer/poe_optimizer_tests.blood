@@ -90,7 +90,8 @@ test "campaign finalists recover both primary levels but exclude missed Expediti
             let st = published_state(world, loaded.results.stages[ix].state)
             for i in 0u64..st.skills.len() {
                 if st.skills[i].name == st.primary_boss_skill || st.skills[i].name == st.primary_clear_skill {
-                    st.skills[i].gem_lv = 8i32
+                    // Act 4 cannot pay for a higher clear skill from the start.
+                    st.skills[i].gem_lv = if ix == 3u64 && st.skills[i].name == st.primary_clear_skill { 7i32 } else { 8i32 }
                     // Dauntless, now gone, kept the pack's uses rare enough to pay for.
                     if st.skills[i].supports.len() < 3u64 { st.skills[i].supports.push("Efficiency I") }
                     st.skills[i].support_ids = []
@@ -112,7 +113,7 @@ test "campaign finalists recover both primary levels but exclude missed Expediti
             // Act 4 can level the boss to 13 but its clear group must stop earlier.
             for eq in st.skills.view_of() {
                 if eq.name == st.primary_boss_skill { assert eq.gem_lv == (if ix == 2u64 { 11i32 } else { 13i32 }) }
-                if eq.name == st.primary_clear_skill { assert eq.gem_lv == (if ix == 2u64 { 11i32 } else { 9i32 }) }
+                if eq.name == st.primary_clear_skill { assert eq.gem_lv == (if ix == 2u64 { 11i32 } else { 8i32 }) }
             }
         }
     }
@@ -165,6 +166,7 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
         let stage = spec.stages[7u64]
         let loaded = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json"))?
         let saved = published_state(world, loaded.results.stages[7u64].state)
+        cheaper_boss_skill(world, mut saved)
         assert !stage_budget_ok(world.economy, saved, stage)
         // Start with the same travel choices, but remove optional damage
         // jewels and the anoint, then let the real gear repair meet 6 Div.
@@ -5870,6 +5872,7 @@ test "mana flask rescue replays real gear under both timeline and budget gates" 
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
         let stage = spec.stages[7u64]
         let saved = published_state(world, loaded.results.stages[7u64].state)
+        cheaper_boss_skill(world, mut saved)
         saved.jewels = []
         for i in 0u64..saved.items.len() {
             if saved.items[i].slot == .Amulet {

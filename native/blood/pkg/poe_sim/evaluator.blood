@@ -7480,7 +7480,7 @@ priv fn run_template_timeline_impl(
     } else {
         0.0
     }
-    let itb_pickup_frac: f64 = std.f64.min(1.0, (4.0 * (1.0 + rem_pickup_tree + rflags.itb_pickup_inc)) / 8.5)
+    let (itb_pickup_frac, itb_pickup_per_m, itb_pickup_max): (f64, f64, f64) = sebbuild.poe_sim_timeline.flame_pickup(rem_pickup_tree + rflags.itb_pickup_inc)
     let has_lucid: bool = (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_LUCID_DREAMING) != 0u64
     let (itb_purple_frac, itb_red_frac, itb_blue_frac): (f64, f64, f64) = resolve_lucid_dreaming_fracs(
         has_lucid,
@@ -8075,6 +8075,8 @@ priv fn run_template_timeline_impl(
         has_into_the_breach: rflags.has_into_the_breach,
         itb_spawn_rate_s: itb_spawn_rate_s,
         itb_pickup_frac: itb_pickup_frac,
+        itb_pickup_per_m: itb_pickup_per_m,
+        itb_pickup_max: itb_pickup_max,
         itb_purple_frac: itb_purple_frac,
         itb_red_frac: itb_red_frac,
         itb_blue_frac: itb_blue_frac,
@@ -11626,8 +11628,6 @@ priv fn validate_with_jewel_bundles(
         if stage.ilvl_cap > 0i32 && it.ilvl > stage.ilvl_cap {
             errors.push("Item ${it.name} ilvl ${it.ilvl} exceeds stage ilvl cap ${stage.ilvl_cap}")
         }
-        if char_lv > 0i32 && it.req_lv > 0i32 && it.req_lv > char_lv {
-            errors.push("Item ${it.name} requires level ${it.req_lv} > character level ${char_lv}")
         if stage.is_campaign() {
             for name in it.augments.view_of() {
                 let .Some(id) = world.items.find_augment_for_key(name) else { continue }
@@ -11635,6 +11635,8 @@ priv fn validate_with_jewel_bundles(
                 if from > std.num.min(stage.char_lv, stage.ilvl_cap) { errors.push("Augment ${name} is not available before level ${from}") }
             }
         }
+        if char_lv > 0i32 && it.req_lv > 0i32 && it.req_lv > char_lv {
+            errors.push("Item ${it.name} requires level ${it.req_lv} > character level ${char_lv}")
         }
         if !has_ws3_unlock && is_ws3_slot(it.slot) {
             errors.push("WS3 item ${it.name} equipped without Manifold Master (50042)")
