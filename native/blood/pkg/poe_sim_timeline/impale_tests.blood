@@ -78,3 +78,31 @@ test "Excision combines stored physical before armour and erupts individually on
     assert st.impales_len == 1i32 && s.query(1.0).active_poison_dps == 104.0
     assert s.query(9.0).active_poison_dps == 100.0
 }
+
+priv fn extracting_strike(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let hit = hit_eviscerate(st, t, amb)
+    hit.extract_count = 1i32
+    hit
+}
+
+test "Dual-wield Engage supplies two distinct Eviscerate contacts without scaling the second extraction" {
+    let dur = 1.0 + 8.0 * 0.5 / 5.8
+    let cfg = make_eviscerate_cfg(.Boss, dur)
+    cfg.init_utilities.engage_hit_dmg = 100.0
+    cfg.init_utilities.engage_hit_chance = 1.0
+    cfg.init_utilities.engage_impale = UtilityImpale { stored: 30.0 }
+    let r = simulate_timeline(cfg, extracting_strike)
+    assert r.engage_uses == 1i32 && r.eviscerate_uses == 1i32
+    assert r.impales_inflicted == 2i32 && r.impales_extracted == 2i32
+    assert std.f64.abs(r.direct_dps * dur - 2320.0) < 1e-6
+
+    let clear = make_eviscerate_cfg(.Clear, 1.6)
+    clear.replay.layout = .Chain
+    clear.monster_base_life = 100.0
+    clear.init_utilities.engage_hit_dmg = 1.0
+    clear.init_utilities.engage_hit_chance = 1.0
+    clear.init_utilities.engage_impale = UtilityImpale { stored: 30.0 }
+    let chain = simulate_timeline(clear, extracting_strike)
+    assert chain.packs_killed > 1i32 && chain.impales_inflicted == 2i32
+    assert chain.impales_extracted == 1i32
+}
