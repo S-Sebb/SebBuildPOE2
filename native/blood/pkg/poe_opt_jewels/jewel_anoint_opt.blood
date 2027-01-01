@@ -200,6 +200,7 @@ priv fn build_rare_jewel_candidates_for_socket(
     roll_q: f64,
     is_full: bool,
     has_ci: bool,
+    adorned: bool,
     ctx: JewelOptContext,
 ) -> Vec<sebbuild.poe_jewels.Jewel> {
     let out = Vec.new<sebbuild.poe_jewels.Jewel>()
@@ -281,6 +282,17 @@ priv fn build_rare_jewel_candidates_for_socket(
                 socket_nid: socket_nid,
                 mods: [p_mods[0].clone(), s_mods[0].clone()],
             })
+            // The_Adorned.txt:42-53,357-363. Only corrupted Magic partners
+            // receive the ordinary jewel's effect. Keep the clean roll too.
+            if adorned {
+                let partner: sebbuild.poe_jewels.Jewel = .StandardRare(sebbuild.poe_jewels.StandardRareJewel {
+                    base_type: bt.clone(), socket_nid: socket_nid, is_corrupted: true,
+                    mods: [p_mods[0].clone(), s_mods[0].clone()],
+                })
+                if validate_candidate_loadout(base_state, partner, socket_nid, [], ctx) {
+                    out.push(partner)
+                }
+            }
             let k2 = jewel_key(j2)
             if !seen.contains(k2) && validate_candidate_loadout(base_state, j2, socket_nid, [], ctx) {
                 seen.insert(k2)
@@ -572,8 +584,19 @@ priv fn score_candidates_for_socket(
         }
     }
 
+    // 3. Unique jewel candidates (using shared `seed_cache` & live `base_st_s`!).
+    let u_batch = build_unique_jewel_candidates(
+        base_st_s, socket_nid, ctx.stage.tier, roll_q, used_fams, is_full,
+        ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
+        ctx.td_opt, ctx.affinities_opt, mut seed_cache, node_weights,
+        ctx.eff_passive_budget, ctx.stage.max_respec_from_prev,
+        mana_tight_j, ctx.dead_nodes, ctx.market_evidence,
+    )
+    let adorned = used_fams.contains("the_adorned") || for jewel in u_batch.jewels {
+        if jewel.family() == "the_adorned" { break true }
+    } else { false }
     // 2. Standard Rare jewel candidates (including cheap 1-mod for tight budgets).
-    let rare_cands = build_rare_jewel_candidates_for_socket(base_st_s, socket_nid, max_mods, roll_q, is_full, has_ci_j, ctx)
+    let rare_cands = build_rare_jewel_candidates_for_socket(base_st_s, socket_nid, max_mods, roll_q, is_full, has_ci_j, adorned, ctx)
     for rjw in rare_cands {
         let kk = "${jewel_key(rjw)}|disc="
         if !seen.insert(kk) { continue }
@@ -598,14 +621,6 @@ priv fn score_candidates_for_socket(
         })
     }
 
-    // 3. Unique jewel candidates (using shared `seed_cache` & live `base_st_s`!).
-    let u_batch = build_unique_jewel_candidates(
-        base_st_s, socket_nid, ctx.stage.tier, roll_q, used_fams, is_full,
-        ctx.geom, ctx.csr, ctx.raw_to_idx, ctx.root_raw,
-        ctx.td_opt, ctx.affinities_opt, mut seed_cache, node_weights,
-        ctx.eff_passive_budget, ctx.stage.max_respec_from_prev,
-        mana_tight_j, ctx.dead_nodes, ctx.market_evidence,
-    )
     for ujw in u_batch.jewels {
         match ujw {
             .FromNothing(fnj) => {
@@ -893,6 +908,7 @@ pub fn optimize_jewels(
             let seen_sk = std.Set.new<str>()
             let fam_counts = std.Map.new<str, i32>()
             let non_lim_cnt = 0i32
+            let kept_partner = false
             let cheapest_rare_opt: Option<ScoredSocketCand> = .None
             let has_gs_sap = false
 
@@ -919,7 +935,14 @@ pub fn optimize_jewels(
                 }
                 let is_lim1 = c.jewel.unique_limit() == 1i32
                 let keep = false
-                if !is_lim1 {
+                let partner = match c.jewel {
+                    .StandardRare(j) => sebbuild.poe_jewels.is_corrupted_magic_rare_jewel(j),
+                    _ => false,
+                }
+                if partner {
+                    keep = !kept_partner
+                    kept_partner = true
+                } else if !is_lim1 {
                     if non_lim_cnt < 4i32 {
                         keep = true
                         non_lim_cnt = non_lim_cnt + 1i32
@@ -1023,6 +1046,48 @@ pub fn optimize_jewels(
                 if ctx.stage.require_ele_res_cap { cur_l - 75.0 + res_slack } else { 1e6 },
                 12u64, 50000u64,
             )
+
+            // Independent scores cannot see The Adorned's cross-socket bonus.
+            // Submit a complete set to the same loadout, price and sim checks.
+            let paired = Vec.new<Vec<ScoredSocketCand>>()
+            let original = Vec.new<Vec<u64>>()
+            for group in shortlists {
+                let subset = Vec.new<ScoredSocketCand>()
+                let indices = Vec.new<u64>()
+                for ci in 0u64..group.len() {
+                    let eligible = match group[ci].jewel {
+                        .TheAdorned(_) => true,
+                        .StandardRare(j) => sebbuild.poe_jewels.is_corrupted_magic_rare_jewel(j),
+                        _ => false,
+                    }
+                    if eligible {
+                        subset.push(group[ci].clone())
+                        indices.push(ci)
+                    }
+                }
+                if subset.is_empty() { break }
+                paired.push(subset)
+                original.push(indices)
+            }
+            if paired.len() == shortlists.len() {
+                let combos = solve_joint_jewel_assignment(
+                    paired.view_of(), jewel_cost_cap, max_disc,
+                    if ctx.stage.require_ele_res_cap { cur_f - 75.0 + res_slack } else { 1e6 },
+                    if ctx.stage.require_ele_res_cap { cur_c - 75.0 + res_slack } else { 1e6 },
+                    if ctx.stage.require_ele_res_cap { cur_l - 75.0 + res_slack } else { 1e6 },
+                    paired.len() + 1u64, 50000u64,
+                )
+                for combo in combos {
+                    let mapped = Vec.new<u64>()
+                    let anchor = false
+                    for si in 0u64..combo.indices.len() {
+                        let ci = original[si][combo.indices[si]]
+                        mapped.push(ci)
+                        if shortlists[si][ci].jewel.family() == "the_adorned" { anchor = true }
+                    }
+                    if anchor { sols.push(JointSolution { indices: mapped, total_delta: combo.total_delta, total_cost: combo.total_cost }) }
+                }
+            }
 
             let has_best_j = false
             let best_j_st = clone_build_state(cur_st)

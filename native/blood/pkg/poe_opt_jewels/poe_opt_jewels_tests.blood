@@ -327,6 +327,11 @@ test "build_unique_jewel_candidates enforces Limit-1, Historic exclusion, and So
         false, std.Set.new<i32>(), ev,
     )
     assert batch.jewels.len() > 0u64
+    let wells = std.Set.new<str>()
+    for jw in batch.jewels {
+        if jw.family() == "heart_of_the_well" { wells.insert(jewel_key(jw)) }
+    }
+    assert wells.len() == 48u64
     let saw_ht = false
     let saw_uh = false
     let saw_meg = false
@@ -596,6 +601,27 @@ test "optimize_jewels joint multi-socket enforces Limit-1, Historic exclusion, a
     }
     assert historic_cnt <= 1i32
     assert jstats.eval_count > 0u64
+
+    // Neither socket alone beats a four-mod rare. Only the joint search
+    // can expose a corrupted Magic partner to The Adorned.
+    let paired = optimize_jewels(st, ctx, { s: sebbuild.poe_types.BuildState =>
+        let anchor = false
+        let partner = false
+        let score = 1.0
+        for jr in s.jewels {
+            if jr.kind == .TheAdorned { anchor = true }
+            if jewel_record_to_jewel(jr) is .Some(jw) {
+                if jw is .StandardRare(j) {
+                    if sebbuild.poe_jewels.is_corrupted_magic_rare_jewel(j) { partner = true }
+                    score = score + j.mods.len().to_f64()
+                }
+            }
+        }
+        make_sim_result(if anchor && partner { 100.0 } else { score }, true)
+    })
+    assert paired.2.joint_solved
+    assert paired.0.jewels.len() == 2u64
+    for jr in paired.0.jewels { assert jr.kind == .TheAdorned || (jr.kind == .StandardRare && jr.is_corrupted) }
 
     // Tight budget cap must select cheaper jewels instead of expensive uniques!
     let tight_stage = make_stage(.Late, .Some(2.0))

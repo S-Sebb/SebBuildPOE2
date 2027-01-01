@@ -2319,7 +2319,11 @@ priv fn hotw_key_rank(
     has_minions: bool,
 ) -> f64 {
     let base = time_lost_stat_rank(key, "notable", ctx_low, mana_tight, has_minions)
-    let bonus: f64 = if sebbuild.poe_tree_data.starts_with_sub(key, "extra_") { 0.8 } else { 0.0 }
+    let bonus: f64 = match key {
+        "crit_chance" | "crit_damage_bonus" | "skill_speed" | "mana_cost_efficiency" | "mana_regen_rate" => 3.0,
+        "extra_chaos" | "extra_cold" | "extra_fire" | "extra_lightning" => 2.0,
+        _ => 0.0,
+    }
     base + bonus
 }
 
@@ -2428,15 +2432,28 @@ pub fn build_unique_jewel_candidates(
 
     // 2. Heart of the Well (Limit: 1)
     if !used_fams.contains("heart_of_the_well") {
-        let pre_keys: [str; 10] = [
-            "extra_chaos", "extra_cold", "extra_fire", "extra_lightning",
-            "skill_speed", "attack_speed_presence", "all_max_ele_res",
-            "instant_leech", "mana_cost_efficiency", "es_body_armour",
+        let pre_keys: [str; 35] = [
+            "aggravate_bleeding_chance", "all_max_ele_res", "armour_body_armour", "attack_speed_presence",
+            "charm_effect", "charm_free_trigger_chance", "charm_recover_mana", "cooldown_recovery",
+            "culling_strike_threshold", "damage_companion_presence", "es_body_armour", "evasion_body_armour",
+            "exposure_effect", "extra_chaos", "extra_cold", "extra_fire",
+            "extra_lightning", "ice_crystal_life", "instant_leech", "life_regen_after_flask",
+            "lightning_lucky", "mana_cost_efficiency", "mana_regen_moving", "minions_life_as_extra_es",
+            "minions_life_regen", "minions_revive_speed", "phys_prevented_recouped_life", "phys_thorns_from_body_armour",
+            "recoup_speed", "recover_life_on_poisoned_kill", "skill_effect_duration", "skill_speed",
+            "surpassing_pierce_chance", "thorns_crit_chance", "trigger_refund_half_energy",
         ]
-        let suf_keys: [str; 9] = [
-            "crit_damage_bonus", "attack_speed", "crit_chance", "cast_speed",
-            "spell_crit_damage_bonus", "movement_speed", "rage_on_melee_hit",
-            "mana_regen_rate", "recover_mana_on_kill",
+        let suf_keys: [str; 38] = [
+            "ailment_chance", "attack_speed", "bleed_chance", "cast_speed",
+            "cooldown_recovery_suffix", "crit_chance", "crit_damage_bonus", "damage_recouped_as_life",
+            "damage_taken_from_mana", "damaging_ailments_faster", "debuffs_expire_faster", "ele_ailment_threshold",
+            "es_to_ailment_threshold", "es_to_stun_threshold", "flask_charges_gained", "flask_duration",
+            "life_regen_rate", "mana_cost_converted_to_life", "mana_regen_rate", "max_cold_res",
+            "max_fire_res", "max_lightning_res", "minions_all_ele_res", "minions_attack_cast_speed",
+            "minions_crit_chance", "minions_pdr", "movement_speed", "poison_chance",
+            "rage_on_melee_hit", "rage_when_hit", "recover_life_on_kill", "recover_mana_on_kill",
+            "reduced_slow_potency", "skill_effect_duration_suffix", "spell_crit_chance", "spell_crit_damage_bonus",
+            "stun_buildup", "stun_threshold",
         ]
         let pr = Vec.new<(f64, str)>()
         for pk in pre_keys {
@@ -2453,32 +2470,32 @@ pub fn build_unique_jewel_candidates(
         }
         sr.sort_by_key({ x => x.0 })
 
-        let pre_cap: u64 = if is_full { 6u64 } else { 3u64 }
-        let suf_cap: u64 = if is_full { 6u64 } else { 3u64 }
-        let plim = if pr.len() < pre_cap { pr.len() } else { pre_cap }
-        let slim = if sr.len() < suf_cap { sr.len() } else { suf_cap }
-        let max_hotw: u64 = if is_full { 24u64 } else { 4u64 }
+        // Heart_of_the_Well.txt:45-50,273-277. Rotate both pairs so
+        // the budget cannot be exhausted by a single prefix combination.
+        let cap = if is_full { 10u64 } else { 3u64 }
+        let plim = std.num.min(cap, pr.len())
+        let slim = std.num.min(cap, sr.len())
+        let max_hotw: u64 = if is_full { 48u64 } else { 4u64 }
         let emitted: u64 = 0u64
-
-        for i in 0u64..plim {
+        let pairs = Vec.new<(u64, u64)>()
+        for j in 1u64..std.num.max(plim, slim) {
+            for i in 0u64..j { pairs.push((i, j)) }
+        }
+        for shift in 0u64..pairs.len() {
             if emitted >= max_hotw { break }
-            for j in (i + 1u64)..plim {
+            for idx in 0u64..pairs.len() {
                 if emitted >= max_hotw { break }
-                for a in 0u64..slim {
-                    if emitted >= max_hotw { break }
-                    for b in (a + 1u64)..slim {
-                        if emitted >= max_hotw { break }
-                        match build_hotw_jewel(socket_nid, HotwModKeys { pk1: pr[i].1.clone(), pk2: pr[j].1.clone(), sk1: sr[a].1.clone(), sk2: sr[b].1.clone() }, roll_q) {
-                            .Some(hj) => {
-                                let kk = jewel_key(hj)
-                                if !seen.contains(kk) && is_valid_unique_cand(hj, used_fams, geom, td_opt, affinities_opt) {
-                                    seen.insert(kk)
-                                    out_j.push(hj)
-                                    emitted = emitted + 1u64
-                                }
-                            }
-                            .None => {}
-                        }
+                let p = pairs[idx]
+                let q = pairs[(idx + shift) % pairs.len()]
+                if p.1 >= plim || q.1 >= slim { continue }
+                let keys = HotwModKeys {
+                    pk1: pr[p.0].1.clone(), pk2: pr[p.1].1.clone(),
+                    sk1: sr[q.0].1.clone(), sk2: sr[q.1].1.clone(),
+                }
+                if build_hotw_jewel(socket_nid, keys, roll_q) is .Some(hj) {
+                    if is_valid_unique_cand(hj, used_fams, geom, td_opt, affinities_opt) && seen.insert(jewel_key(hj)) {
+                        out_j.push(hj)
+                        emitted = emitted + 1u64
                     }
                 }
             }
