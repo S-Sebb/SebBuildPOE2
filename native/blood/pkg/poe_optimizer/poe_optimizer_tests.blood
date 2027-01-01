@@ -5393,7 +5393,8 @@ test "Support trial reuse distinguishes host, socket order, ID zero and changed 
     remember_support_score(mut memo, 3u64, [1023u16], .Ok(4.0))
     assert memo.scores.len() == 4u64
     let pricing = SupportPricing { costs: [0.0, 1.0, 2.0, 1.0], original: [1.0, 2.0], within_budget: true }
-    assert unchanged_support_cost(pricing, [0u16, 3u16, 2u16])
+    assert unchanged_support_cost(pricing, [3u16, 2u16])
+    assert !unchanged_support_cost(pricing, [0u16, 3u16, 2u16])
     assert !unchanged_support_cost(pricing, [2u16, 1u16])
     assert !unchanged_support_cost(pricing, [1u16])
 }
