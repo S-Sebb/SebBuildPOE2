@@ -240,6 +240,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
         let ma10_spec = ma.stage_specs[9u64]
         let ma10_sim = evaluate_build_state(world, ma_spec, ma10_spec, ma10_stg.state)
         assert ma10_sim.spirit_total >= 140.0
+
         match seq_ch10_opt {
             .Some(ch10_sim) => {
                 assert ch10_sim.spirit_total >= 140.0
@@ -248,13 +249,6 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 )
                 assert std.f64.is_finite(p_sim.objective)
                 assert std.f64.is_finite(p_dobj)
-
-                let (s_sim, s_dobj, _, _) = evaluate_support_swap_delta(
-                    world, ch_spec, ch10_spec, ch10_stg.state, ch10_sim,
-                    "Shadow Assault", "Dauntless", "Close Combat II",
-                )
-                assert std.f64.is_finite(s_sim.objective)
-                assert std.f64.is_finite(s_dobj)
             },
             .None => assert false,
         }
@@ -6334,11 +6328,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
     assert red_stale == 2i32
     assert green_stale == 1i32
     let base_sim_sw = evaluate_build_state(world, spec_gm, stage, st_swap)
-    let (swap_sim, _, _, _) = evaluate_support_swap_delta(
-        world, spec_gm, stage, st_swap, base_sim_sw, "Viper Strike", "Brutality I", "Close Combat I",
-    )
     assert std.f64.abs(base_sim_sw.def_ws1.net_fire_res_pct - 76.0) < 1e-6
-    assert std.f64.abs(swap_sim.def_ws1.net_fire_res_pct - 75.0) < 1e-6
 
     // 9. Herald of Thunder pre-gain Purple Flame extra Chaos ignores Brutality II less Elemental.
     let en_ch = en_zero.clone()
@@ -8413,7 +8403,6 @@ test "an attack kept from the stage before or used for both roles is not learned
     st.primary_boss_skill = "Blade of Night"
     assert new_main_attacks(["Viper Strike", "Dagger Stab"], st) == 1i32
 }
-
 
 test "The long pack replays of a finalist decide its EHP, not only the samples" {
     provide { std.sys.Host } {

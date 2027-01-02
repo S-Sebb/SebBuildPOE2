@@ -135,17 +135,3 @@ pub fn WorldContext.tree_bundle_for_class(
         )
     }
 }
-
-/// Return a CSR bundle tailored with a custom ArchetypeMask (or reuse cached Monk/Duelist when `all`).
-pub fn WorldContext.build_tree_bundle_for_arch(
-    w: WorldContext,
-    class_name: str,
-    arch: sebbuild.poe_tree_data.ArchetypeMask,
-) -> sebbuild.poe_tree_data.TreeGraphBundle {
-    let all_arch = sebbuild.poe_tree_data.ArchetypeMask.all()
-    if arch.lo == all_arch.lo && arch.hi == all_arch.hi {
-        WorldContext.tree_bundle_for_class(w, class_name)
-    } else {
-        sebbuild.poe_tree_data.build_tree_bundle_default(w.raw_tree, class_name, arch)
-    }
-}

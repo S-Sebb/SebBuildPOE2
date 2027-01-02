@@ -10949,19 +10949,6 @@ priv fn boss_skill_leech_info(
     (elig_ok, is_atk, has_ll_sup)
 }
 
-priv fn boss_skill_deals_phys_hit(
-    world: WorldContext,
-    state: sebbuild.poe_types.BuildState,
-    boss_ws: u8,
-    boss_ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
-    boss_ws_flags: TreeExtraFlags,
-    prism_bonuses: std.Map<str, i32>,
-    stage: sebbuild.poe_types.StageSpec,
-) -> bool {
-    let (phys_ok, _, _) = boss_skill_leech_info(world, state, boss_ws, boss_ws_stats, boss_ws_flags, prism_bonuses, stage)
-    phys_ok
-}
-
 priv fn compute_unreachable_ordinary_nodes_for_ws(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -13903,63 +13890,6 @@ pub fn evaluate_passive_swap_delta(
     } else {
         mutated.shared_nodes = replace_node_in_vec(mutated.shared_nodes.view_of(), remove_raw_id, add_raw_id)
     }
-    let next_sim = evaluate_build_state(world, spec, stage, mutated)
-    (
-        next_sim,
-        next_sim.objective - base_sim.objective,
-        next_sim.boss_dps - base_sim.boss_dps,
-        next_sim.clear_dps - base_sim.clear_dps,
-    )
-}
-
-/// Fast support gem swap delta returning `(new_sim, delta_objective, delta_boss_dps, delta_clear_dps)`.
-pub fn evaluate_support_swap_delta(
-    world: WorldContext,
-    spec: sebbuild.poe_types.BuildSpec,
-    stage: sebbuild.poe_types.StageSpec,
-    base_state: sebbuild.poe_types.BuildState,
-    base_sim: sebbuild.poe_types.SimResult,
-    host_skill_name: str,
-    remove_support_name: str,
-    add_support_name: str,
-) -> (sebbuild.poe_types.SimResult, f64, f64, f64) {
-    let mutated = base_state.clone()
-    let hk = sebbuild.poe_types.norm_key(host_skill_name)
-    let rk = sebbuild.poe_types.norm_key(remove_support_name)
-    let new_skills = Vec.with_capacity<sebbuild.poe_types.EquippedSkill>(mutated.skills.len())
-    for sk in mutated.skills.view_of() {
-        if sebbuild.poe_types.norm_key(sk.name) == hk {
-            let new_sups = Vec.with_capacity<str>(sk.supports.len() + 1u64)
-            let swapped = false
-            for sn in sk.supports.view_of() {
-                if !swapped && sebbuild.poe_types.norm_key(sn) == rk {
-                    new_sups.push(add_support_name.clone())
-                    swapped = true
-                } else {
-                    new_sups.push(sn.clone())
-                }
-            }
-            if !swapped {
-                new_sups.push(add_support_name.clone())
-            }
-            let updated = sk.clone()
-            let new_sup_ids = Vec.with_capacity<u16>(new_sups.len())
-            if !sk.support_ids.is_empty() {
-                for nm in new_sups.view_of() {
-                    match sebbuild.poe_gems.get_support_by_name(world.gems, nm) {
-                        .Some(sid) => new_sup_ids.push(sid),
-                        .None => {},
-                    }
-                }
-            }
-            updated.supports = new_sups
-            updated.support_ids = new_sup_ids
-            new_skills.push(updated)
-        } else {
-            new_skills.push(sk.clone())
-        }
-    }
-    mutated.skills = new_skills
     let next_sim = evaluate_build_state(world, spec, stage, mutated)
     (
         next_sim,
