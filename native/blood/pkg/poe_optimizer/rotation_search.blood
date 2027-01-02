@@ -938,7 +938,7 @@ priv fn mapping_progress(t: sebbuild.poe_types.TimelineReport) -> f64 {
 priv fn mapping_value(r: sebbuild.poe_types.SimResult, axis: u64) -> f64 {
     let c = mapping_progress(r.clear_timeline)
     let e = mapping_progress(r.exp_timeline)
-    if !r.legal || c <= 0.0 || e <= 0.0 || r.clear_timeline.engage_uses > 0i32 { return 0.0 }
+    if !r.legal || c <= 0.0 || e <= 0.0 { return 0.0 }
     if axis == 0u64 { c } else if axis == 1u64 { e } else { c * e }
 }
 

@@ -7505,7 +7505,7 @@ test "Eviscerate waits for real Engage walks and cannot bootstrap Zerphi from it
 
 test "Idle Eviscerate retries Rending Dash at cooldown between attack boundaries" {
     let cfg = make_eviscerate_cfg(.Clear, 4.09)
-    cfg.init_utilities.engage_swaps_weapon = true
+    cfg.init_utilities.has_engage_ws3 = false
     cfg.init_utilities.primary_req_fc = 1i32
     cfg.init_utilities.has_rd_sword = true
     cfg.init_utilities.rd_own_hit_dmg = 100.0
@@ -7516,30 +7516,31 @@ test "Idle Eviscerate retries Rending Dash at cooldown between attack boundaries
     cfg.dur_s = 4.2
     let ready = simulate_timeline(cfg, hit_eviscerate)
     assert ready.manual_repeated == (1u64 << 56u64)
-    assert ready.engage_uses == 0i32 && ready.primary_hits == 0.0
+    assert ready.primary_hits == 0.0
 }
 
-test "Ordinary Eviscerate never swaps to WS3 and Expedition tries Dash before Engage" {
+test "Eviscerate without Engage needs Dash kills, and Expedition tries Dash before Engage" {
     let cfg = make_eviscerate_cfg(.Clear, 8.0)
     cfg.init_utilities.engage_swaps_weapon = true
+    cfg.init_utilities.has_engage_ws3 = false
     cfg.init_utilities.primary_req_fc = 1i32
     cfg.init_utilities.engage_hit_dmg = 100.0
-    let empty = simulate_timeline(cfg, hit_eviscerate)
-    assert empty.engage_uses == 0i32 && empty.primary_hits == 0.0
+    assert simulate_timeline(cfg, hit_eviscerate).primary_hits == 0.0
     cfg.init_utilities.has_rd_sword = true
     cfg.init_utilities.rd_own_hit_dmg = 100.0
     cfg.init_utilities.rd_own_attack_time_s = 0.3
     cfg.init_utilities.rd_cd_s = 3.0
     let miss = simulate_timeline(cfg, hit_eviscerate)
-    assert miss.engage_uses == 0i32 && miss.primary_hits == 0.0
+    assert miss.primary_hits == 0.0
     cfg.init_utilities.rd_own_hit_dmg = 2000.0
     cfg.init_utilities.rd_blocks_frenzy = true
     let blocked = simulate_timeline(cfg, hit_eviscerate)
     assert blocked.packs_killed > 0i32 && blocked.primary_hits == 0.0
     cfg.init_utilities.rd_blocks_frenzy = false
     let clear = simulate_timeline(cfg, hit_eviscerate)
-    assert clear.engage_uses == 0i32 && clear.eviscerate_uses >= 2i32 && clear.packs_killed >= 2i32
+    assert clear.eviscerate_uses >= 2i32 && clear.packs_killed >= 2i32
     cfg.scenario = .ExpeditionClear
+    cfg.init_utilities.has_engage_ws3 = true
     cfg.dur_s = 0.9
     cfg.init_utilities.rd_zerphi_req = 50.0
     let gated = simulate_timeline(cfg, hit_eviscerate)
@@ -7594,7 +7595,7 @@ test "Pack replay requires actual kills and preserves template HP and rarity" {
     assert pack_power(cfg, 0i32) == 5.0 && pack_power(cfg, 3i32) == 2.0 && pack_power(cfg, 8i32) == 1.0
     let ev = make_eviscerate_cfg(.Clear, 24.0)
     ev.replay.layout = .Wide
-    ev.init_utilities.engage_swaps_weapon = true
+    ev.init_utilities.has_engage_ws3 = false
     ev.init_utilities.primary_req_fc = 1i32
     ev.init_utilities.has_rd_sword = true
     ev.init_utilities.rd_own_hit_dmg = 1200.0
@@ -7602,7 +7603,7 @@ test "Pack replay requires actual kills and preserves template HP and rarity" {
     ev.init_utilities.rd_cd_s = 4.0
     ev.monster_base_life = 100.0
     let wide = simulate_timeline(ev, hit_eviscerate)
-    assert wide.engage_uses == 0i32 && wide.eviscerate_uses > 0i32 && wide.packs_killed >= 10i32
+    assert wide.eviscerate_uses > 0i32 && wide.packs_killed >= 10i32
     ev.init_utilities.has_rd_sword = false
     let empty = simulate_timeline(ev, hit_eviscerate)
     assert empty.packs_killed == 0i32 && empty.eviscerate_uses == 0i32

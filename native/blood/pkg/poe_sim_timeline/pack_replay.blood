@@ -11,6 +11,11 @@ pub enum PackLayout {
     Off, Standard, Spread, Wide, Runic,
 }
 
+// BUILD_PRINCIPLES.md 2.2 keeps the weapon swap to Engage for tough rares, waves and
+// bosses. This switch is the whole rule: no ordinary pack sees Engage, not even the rare
+// that leads it.
+pub const ENGAGE_ON_ORDINARY_PACKS: bool = false
+
 @derive(Copy, Eq, Show)
 pub enum ResetMode { BreakOnUse, NonAmbushOnly, Never }
 

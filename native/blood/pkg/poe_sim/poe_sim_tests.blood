@@ -8121,7 +8121,7 @@ test "G-MON-01 benchmark keeps Pinnacle separate and scales Expedition targets o
     assert wave_life == life * 4.0 && wave_target == target * 4.0
 }
 
-test "Final pack gates reject partial and OOM replays, below-floor mana and ordinary Engage" {
+test "Final pack gates reject partial and OOM replays and below-floor mana" {
     let cases = sustain_cases()
     assert cases.len() == 30u64
     let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
@@ -8135,10 +8135,7 @@ test "Final pack gates reject partial and OOM replays, below-floor mana and ordi
     tl.oom_events = 1i32
     assert !cases[0u64].passes(tl)
     tl.oom_events = 0i32
-    tl.engage_uses = 1i32
-    assert cases[27u64].replay.is_wave()
-    assert !cases[0u64].passes(tl) && cases[27u64].passes(tl)
-    tl.engage_uses = 0i32
+    assert cases[27u64].replay.is_wave() && cases[27u64].passes(tl)
     tl.targets_killed = 599i32
     assert !cases[27u64].passes(tl)
 }

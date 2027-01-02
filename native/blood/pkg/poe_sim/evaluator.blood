@@ -8103,11 +8103,7 @@ priv fn run_template_timeline_impl(
     replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
     replay.hob_radius = rflags.hob_radius
     replay.hoc_radius = rflags.hoc_radius
-    // §2.2 excludes Engage from ordinary packs, even with a WS3 primary.
-    // The swap flag alone cannot distinguish that case from a same-set action.
-    if scenario == .Clear {
-        util.has_engage_ws3 = false
-    }
+    if scenario == .Clear && !sebbuild.poe_sim_timeline.ENGAGE_ON_ORDINARY_PACKS { util.has_engage_ws3 = false }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         replay: replay,
         primary_combo_slot: combo_slot,

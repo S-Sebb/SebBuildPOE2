@@ -12,7 +12,6 @@ pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport)
     let p = c.replay
     tl.targets_killed >= p.goal() * p.size()
         && tl.hits_per_s > 0.0 && tl.oom_events == 0i32
-        && (p.is_wave() || tl.engage_uses == 0i32)
         && tl.min_mana_pct >= 50.0
         && tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok
 }

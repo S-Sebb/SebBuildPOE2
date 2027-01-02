@@ -1892,12 +1892,6 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
     } else {
         pack_hp
     }
-    // BUILD_PRINCIPLES §2.2: ordinary mapping never swaps to WS3, even
-    // if Dash is cooling down or fails to kill. Disable movement setup too.
-    let util = cfg.init_utilities.clone()
-    if util.engage_swaps_weapon && !cfg.scenario.is_boss() && !cfg.scenario.is_expedition() {
-        util.has_engage_ws3 = false
-    }
     TimelineState {
         t: 0.0,
         frenzy_duration_s: std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0)),
@@ -1976,7 +1970,7 @@ pub fn TimelineState.new(cfg: TimelineConfig) -> TimelineState {
         mana_rem_exp: 0.0,
         next_mrem_t: 0.0,
         activated_mask: 0u64,
-        util: util,
+        util: cfg.init_utilities.clone(),
         dw_combo_idx: 0i32,
         sa_combo_idx: 0i32,
         purple_flames: 0.0,
