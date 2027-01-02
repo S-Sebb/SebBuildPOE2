@@ -301,24 +301,6 @@ pub fn is_protected_flagship_unique(name: str) -> bool {
     n == "ingenuity"
 }
 
-pub fn item_is_mageblood(it: sebbuild.poe_types.LiteralItem) -> bool {
-    it.rarity == .Unique && str_eq_ci(it.name, "Mageblood")
-}
-
-pub fn item_has_res_stat(it: sebbuild.poe_types.LiteralItem, stat_id: u16) -> bool {
-    if item_global_stat(it, stat_id) > 0.0 {
-        return true
-    }
-    for a in it.affixes {
-        for sd in a.stats {
-            if sd.id == stat_id && sd.val > 0.0 {
-                return true
-            }
-        }
-    }
-    false
-}
-
 pub fn item_has_speed_or_res_aug(item_db: sebbuild.poe_items.ItemDatabase, aug_name: str) -> bool {
     match item_db.find_augment_for_key(aug_name) {
         .Some(id) => {
@@ -864,15 +846,6 @@ pub fn whole_build_cost_within_budget(
 // ---------------------------------------------------------------------------
 // Legality, Violation Category & Scoring Helpers
 // ---------------------------------------------------------------------------
-
-pub fn has_violation_ci(r: sebbuild.poe_types.SimResult, needle: str) -> bool {
-    for v in r.legality_errors {
-        if str_contains_ci(v, needle) {
-            return true
-        }
-    }
-    false
-}
 
 pub fn count_non_matching_viols(r: sebbuild.poe_types.SimResult, excluded_ci: str) -> i32 {
     let c = 0i32

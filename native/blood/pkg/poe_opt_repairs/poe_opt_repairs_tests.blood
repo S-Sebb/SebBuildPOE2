@@ -493,50 +493,6 @@ test "optimize_campaign_choices fixes W22 §4.2 stale cache across coordinate de
     assert(out.sim.objective >= 16.4)
 }
 
-test "sweep_mageblood_legacies selects strictly better combo in Chase only" {
-    let item_db = make_test_item_db()
-    let econ_db = make_test_econ_db()
-    let chase = make_stage(.Chase, 14i32, false, 0.0, 0.0, .None)
-    let mb0 = make_unique_item(.Belt, "Mageblood", "Heavy Belt", 0i32, ["Diamond, Diamond, Quicksilver, Bismuth"], [], 100.0)
-    let st = make_base_state([mb0])
-    let sr0 = make_sim_res(true, 10.0, 10000.0, 0.0, [])
-
-    let combos = mageblood_post_sweep_combos()
-    let out = sweep_mageblood_legacies(
-        item_db, econ_db, st, sr0, chase, 0u32, combos.view_of(),
-        ResRepairConfig.default(), [],
-        |s| {
-            let sc: f64 = 10.0
-            for it in s.items {
-                if it.slot == .Belt && it.unique_lines.len() > 0u64 && str_contains(it.unique_lines[0u64], "Silver") {
-                    sc = 15.0
-                }
-            }
-            make_sim_res(true, sc, 10000.0, 0.0, [])
-        },
-        |legs| {
-            let has_silver = false
-            for l in legs { if l == "Silver" { has_silver = true } }
-            let tag = if has_silver { "Diamond, Diamond, Silver, Bismuth" } else { "Diamond, Diamond, Quicksilver, Bismuth" }
-            .Some(make_unique_item(.Belt, "Mageblood", "Heavy Belt", 0i32, [tag], [], 100.0))
-        },
-        |_sl, _it, _stat, _augs| { .None },
-    )
-    assert(out.changed)
-    assert(out.sim.objective == 15.0)
-
-    // In Late tier (non-Chase), sweep must be a no-op.
-    let late = make_stage(.Late, 10i32, false, 0.0, 0.0, .Some(40.0))
-    let out_late = sweep_mageblood_legacies(
-        item_db, econ_db, st, sr0, late, 0u32, combos.view_of(),
-        ResRepairConfig.default(), [],
-        |_s| { make_sim_res(true, 10.0, 10000.0, 0.0, []) },
-        |_legs| { .None },
-        |_sl, _it, _stat, _augs| { .None },
-    )
-    assert(!out_late.changed)
-}
-
 test "build_mmkp_resource_caps handles named MmkpResources8, Kalandra, and Ingenuity" {
     let stage = make_stage(.Late, 10i32, true, 0.0, 0.0, .Some(40.0))
     let r1 = make_rare_item(.Ring1, "Res Ring", "Ruby Ring", 0i32, [
@@ -673,51 +629,6 @@ test "run_coupled_2slot_and_knapsack_sweep enforces W21 dedup, real delta scores
     assert(out.changed)
     assert(out.sim.objective >= 14.4)
     assert(out.evals > 0i32)
-}
-
-test "ensure_stage_item_rarity raises IIR up to floor while respecting budget" {
-    let item_db = make_test_item_db()
-    let econ_db = make_test_econ_db()
-    let stage = make_stage(.Late, 10i32, false, 0.0, 50.0, .Some(40.0))
-    let helm = make_rare_item(.Helmet, "Plain Helm", "Ancestral Tiara", 1i32, [])
-    let st = make_base_state([helm])
-    let sr0 = make_sim_res(false, 10.0, 10000.0, 0.0, ["Item Rarity 0% < 50%"])
-
-    let out = ensure_stage_item_rarity(
-        item_db, econ_db, st, sr0, stage, 0u32,
-        |s| {
-            let iir: f64 = 0.0
-            for it in s.items { iir = iir + item_iir_pct(it) }
-            let ok = iir >= 50.0
-            let errs = Vec.new<str>()
-            if !ok { errs.push("Item Rarity below floor") }
-            make_sim_res(ok, 10.0, 10000.0, iir, errs)
-        },
-        |sl, _it| {
-            if sl == .Helmet {
-                let g = make_rare_item(.Helmet, "Gold Helm", "Ancestral Tiara", 1i32, [
-                    sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 55.0 },
-                ])
-                g.affixes = [sebbuild.poe_types.ValidatedAffix {
-                    table: "Helmets_int",
-                    mod_name: "of Archaeology",
-                    is_prefix: false,
-                    level: 75i32,
-                    families: ["ItemFoundRarityIncrease"],
-                    values: [55.0],
-                    text: "55% increased Rarity of Items found",
-                    affix_tier: 1i32,
-                    stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_ITEM_RARITY, val: 55.0 }],
-                }]
-                [g]
-            } else {
-                []
-            }
-        },
-    )
-    assert(out.changed)
-    assert(out.sim.legal)
-    assert(out.sim.item_rarity_pct >= 50.0)
 }
 
 test "repair_late_resistances falls back to rare rebuild when no socketable fits" {

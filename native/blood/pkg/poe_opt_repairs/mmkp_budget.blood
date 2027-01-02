@@ -62,17 +62,6 @@ pub struct CoupledSweepConfig {
     pub slack_margin: f64 = 8.0,
 }
 
-pub fn CoupledSweepConfig.default() -> CoupledSweepConfig {
-    CoupledSweepConfig {
-        pair_cap: 6u64,
-        max_knap_jobs: 128u64,
-        mmkp_top_k: 16i32,
-        mmkp_node_limit: 40000i32,
-        ehp_bonus_weight: 0.0,
-        slack_margin: 8.0,
-    }
-}
-
 pub fn default_current_stats_from_state(
     st: sebbuild.poe_types.BuildState,
     sim_res: sebbuild.poe_types.SimResult,
