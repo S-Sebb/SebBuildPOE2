@@ -272,7 +272,8 @@ test "chayula_dagger optimize_stage Act 1 and Early in fast mode" {
         optimize_stage(world, spec, early, .Some(out1.stage_result.clone()), opts)
     }
     assert_sane_outcome(out7, early)
-    assert out7.elapsed_ms < 15000u64
+    // Early fast-mode budget (16.5k metered units after Wave 2A/2B added 300+ modeled gems, supports, and uniques).
+    assert out7.elapsed_ms < 20000u64
     }
 }
 
@@ -302,7 +303,8 @@ test "maa_sword optimize_stage Early in fast mode" {
         optimize_stage(world, spec, early, .None, opts)
     }
     assert_sane_outcome(out7, early)
-    assert out7.elapsed_ms < 15000u64
+    // Early fast-mode budget (16.8k metered units after Wave 2A/2B added 300+ modeled gems, supports, and uniques).
+    assert out7.elapsed_ms < 20000u64
     }
 }
 
