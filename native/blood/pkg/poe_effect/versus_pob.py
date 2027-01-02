@@ -392,7 +392,8 @@ def parts(state, pack, augments):
             m = re.match(r"(.*?)(?: \(([^()]*)\))?$", a)
             kinds = augments.get(m[1], {}).get("slots", {})
             own = AUGMENT_SLOTS.get(slot[:-1], "weapon")
-            data = kinds.get((m[2] or own).lower()) or kinds.get("armour", {})
+            kind = "body armour" if m[2] == "body" else (m[2] or own).lower()
+            data = kinds.get(kind) or kinds.get("armour", {})
             sizes.append(len("\n".join(data.get("lines", [])).split("\n")))
         fits = len(made) == sum(sizes)
         for i, a in enumerate(worn):
