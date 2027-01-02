@@ -25,6 +25,7 @@ pub struct ExportSummary {
     pub stage_statuses: Vec<str> = [],
     pub pob_ehp_status: str = "",
     pub pob_ehp_errors: Vec<str> = [],
+    pub pob_readings: Vec<str> = [],
 }
 
 pub struct DualSetEhpResult {
@@ -34,6 +35,7 @@ pub struct DualSetEhpResult {
     pub errors: Vec<str>,
     pub stage_nums: Vec<i32> = [],
     pub stage_statuses: Vec<str> = [],
+    pub readings: Vec<str> = [], // PoB2's defences next to ours, per endgame stage and weapon set
 }
 
 // ---------------------------------------------------------------------------
@@ -6891,6 +6893,27 @@ fn pob_ehp_mismatch(sr: sebbuild.poe_types.UnifiedStageResult, ws_num: i32, pob:
     .Some("PoB2 shows TotalEHP ${fmt_f64_commas(pob)}, we expect ${fmt_f64_commas(own)}")
 }
 
+// The largest Physical hit PoB2 finds has to reach the minimum of the stage (G-DEF-07).
+fn pob_phys_hit_problem(stage: sebbuild.poe_types.StageSpec, pob: f64) -> Option<str> {
+    if stage.tier == .Campaign { return .None }
+    if stage.min_phys_hit <= 0.0 { return .Some("the results hold no minimum for the largest Physical hit, simulate the build again") }
+    if !std.f64.is_finite(pob) || pob <= 0.0 { return .Some("PoB2 gave no largest Physical hit (PhysicalMaximumHitTaken)") }
+    if pob >= stage.min_phys_hit { return .None }
+    .Some("PoB2's largest Physical hit is ${fmt_f64_commas(pob)}, the stage needs ${fmt_f64_commas(stage.min_phys_hit)}")
+}
+
+// Only reported, never a failure: PoB2's own number is the one that has to reach the minimum.
+const PHYS_HIT_REPORTED_GAP: f64 = 0.05
+
+fn pob_reading(sr: sebbuild.poe_types.UnifiedStageResult, ws_num: i32, pob_ehp: f64, pob_phys: f64, min_phys: f64) -> str {
+    let own = if ws_num == 1i32 { sr.sim.def_ws1 } else { sr.sim.def_ws2 }
+    let known = own.pob_view_ehp > 0.0 && own.phys_max_hit > 0.0
+    let ehp = if known { " (ours ${fmt_f64_commas(own.pob_view_ehp)})" } else { "" }
+    let phys = if known { " (ours ${fmt_f64_commas(own.phys_max_hit)})" } else { "" }
+    let apart = if known && std.f64.abs(own.phys_max_hit - pob_phys) > PHYS_HIT_REPORTED_GAP * pob_phys { ", more than 5% apart" } else { "" }
+    "Stage ${i32_to_str(sr.stage_num)} ${sr.stage_name}, Set ${if ws_num == 1i32 { "I" } else { "II" }}: PoB2 EHP ${fmt_f64_commas(pob_ehp)}${ehp}, largest Physical hit ${fmt_f64_commas(pob_phys)}${phys} of ${fmt_f64_commas(min_phys)} needed${apart}"
+}
+
 fn validate_pob_stage_metrics(
     stage_num: i32,
     ws_num: i32,
@@ -7260,6 +7283,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
     let (planned_stage_nums, stage_tiers) = collect_planned_stage_tiers(plan1, plan2, mut invalid_stages, mut errs)
     let ws1_by_stage = Map.new<i32, f64>()
     let ws2_by_stage = Map.new<i32, f64>()
+    let readings = Vec.new<str>()
 
     for ws_num in 1i32..3i32 {
         let xml_ws = if ws_num == 1i32 { xml_ws1 } else { xml_ws2 }
@@ -7368,6 +7392,11 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
                         resolved_snum, ws_num, m, sr.state, gem_db, st_spec.require_ele_res_cap,
                         mut invalid_stages, mut errs,
                     )
+                    if st_spec.tier != .Campaign { readings.push(pob_reading(sr, ws_num, m.total_ehp, m.phys_max_hit, st_spec.min_phys_hit)) }
+                    if pob_phys_hit_problem(st_spec, m.phys_max_hit) is .Some(why) {
+                        let _ = invalid_stages.insert(resolved_snum)
+                        errs.push("WS${i32_to_str(ws_num)} Stage ${i32_to_str(resolved_snum)} ${m.tier}: ${why}")
+                    }
                     if pob_ehp_mismatch(sr, ws_num, m.total_ehp) is .Some(why) {
                         let _ = invalid_stages.insert(resolved_snum)
                         errs.push("WS${i32_to_str(ws_num)} Stage ${i32_to_str(resolved_snum)} ${m.tier}: ${why}")
@@ -7399,6 +7428,7 @@ pub fn verify_dual_weapon_set_pob_ehp_full(
         errors: errs,
         stage_nums: paired.stage_nums,
         stage_statuses: paired.stage_statuses,
+        readings: readings,
     }
 }
 
@@ -7769,10 +7799,12 @@ pub fn export_unified_build(
     let pob_stage_statuses = Vec.new<str>()
     let pob_ehp_status = "skipped"
     let pob_ehp_errors = Vec.new<str>()
+    let pob_readings = Vec.new<str>()
     if verify_pob_ehp {
         let ehp_res = verify_dual_weapon_set_pob_ehp_full(spec, sorted_results, raw_tree, gem_db, item_db_opt, sup_gem_ids)
         pob_ehp_passed = ehp_res.passed
         pob_ehp_errors = ehp_res.errors
+        pob_readings = ehp_res.readings
         pob_ehp_ws1 = ehp_res.ws1_ehp
         pob_ehp_ws2 = ehp_res.ws2_ehp
         pob_stage_nums = ehp_res.stage_nums
@@ -7882,5 +7914,6 @@ pub fn export_unified_build(
         stage_statuses: pob_stage_statuses,
         pob_ehp_status: pob_ehp_status,
         pob_ehp_errors: pob_ehp_errors,
+        pob_readings: pob_readings,
     }
 }

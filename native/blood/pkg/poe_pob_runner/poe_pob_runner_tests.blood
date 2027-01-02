@@ -340,7 +340,7 @@ test "decode_detailed_stages_json decodes Lua envelope and carries stage_num and
     assert plan.stages[2].stage_num == 9i32
     assert plan.stages[3].stage_num == 10i32
 
-    let envelope = "{\"ok\":true,\"stages\":{\"early\":{\"specIndex\":7,\"totalEHPExact\":\"6500.5\",\"level\":80,\"weaponSet\":1,\"fireRes\":75,\"coldRes\":75,\"lightRes\":75,\"chaosRes\":0,\"spirit\":100,\"spiritReserved\":80,\"life\":1500,\"es\":500},\"mid\":{\"specIndex\":8,\"totalEHPExact\":\"9500.25\",\"level\":80,\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"16000\",\"level\":95,\"weaponSet\":1},\"chase\":{\"specIndex\":10,\"totalEHPExact\":\"25000.75\",\"level\":98,\"weaponSet\":1}}}"
+    let envelope = "{\"ok\":true,\"stages\":{\"early\":{\"specIndex\":7,\"totalEHPExact\":\"6500.5\",\"level\":80,\"weaponSet\":1,\"fireRes\":75,\"coldRes\":75,\"lightRes\":75,\"chaosRes\":0,\"spirit\":100,\"spiritReserved\":80,\"life\":1500,\"es\":500},\"mid\":{\"specIndex\":8,\"totalEHPExact\":\"9500.25\",\"level\":80,\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"16000\",\"level\":95,\"weaponSet\":1},\"chase\":{\"specIndex\":10,\"totalEHPExact\":\"25000.75\",\"physMaxHit\":5540,\"level\":98,\"weaponSet\":1}}}"
     let metrics = decode_detailed_stages_json(plan, envelope, .Some(1i32))?
     assert metrics.len() == 4u64
     assert metrics[0].tier == "early"
@@ -357,6 +357,7 @@ test "decode_detailed_stages_json decodes Lua envelope and carries stage_num and
     assert metrics[3].stage_num == 10i32
     assert metrics[3].spec_index == 10i32
     assert metrics[3].total_ehp == 25000.75
+    assert metrics[3].phys_max_hit == 5540.0 && metrics[2].phys_max_hit == 0.0
 
     // Backward-compatible bare top-level object lookup still succeeds
     let bare = "{\"early\":{\"totalEHPExact\":\"6100\",\"weaponSet\":1},\"mid\":{\"totalEHPExact\":\"9100\",\"weaponSet\":1},\"late\":{\"totalEHPExact\":\"15100\",\"weaponSet\":1},\"chase\":{\"totalEHPExact\":\"21000\",\"weaponSet\":1}}"

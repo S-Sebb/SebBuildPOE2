@@ -2192,6 +2192,7 @@ priv fn run_unified_export_only_validated(
             }
             filtered = filter_loaded_stages(loaded.results, stage_nums.view_of())
         }
+        for line in exp_summary.pob_readings { stderr_buf.push_str("[${bid}] ${line}\n") }
         let ehp_ok = check_pob_ehp_ok(uargs.skip_pob_ehp, exp_summary.pob_ehp_passed, uargs.no_upload)
         if !ehp_ok {
             all_ok = false
@@ -2465,6 +2466,9 @@ priv fn format_opt_outcome_text(outcome: sebbuild.poe_optimizer.BuildOptOutcome,
         "FAIL"
     }
     out.push_str("  pob_ehp: ${ehp_status}\n")
+    if outcome.export_summary is .Some(summary) {
+        for line in summary.pob_readings { out.push_str("    ${line}\n") }
+    }
     match outcome.audit_report {
         .Some(report) => {
             let status = if report.passed { "PASS" } else { "FAIL" }

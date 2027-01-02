@@ -4042,6 +4042,30 @@ test "PoB2's TotalEHP has to confirm ours for every stage and weapon set" {
     assert pob_ehp_mismatch(sr, 1i32, 72137.0) is .Some(_)
 }
 
+test "PoB2's largest Physical hit has to reach the minimum of the stage" {
+    let sp = sebbuild.poe_specs.maa_sword_spec()
+    for stage in sp.stages.view_of() {
+        if stage.tier == .Campaign {
+            assert pob_phys_hit_problem(stage, 0.0) is .None
+            continue
+        }
+        let least = stage.min_phys_hit
+        assert least > 0.0 && pob_phys_hit_problem(stage, least) is .None
+        assert pob_phys_hit_problem(stage, least - 1.0) is .Some(_)
+        // A number PoB2 did not give cannot pass.
+        assert pob_phys_hit_problem(stage, 0.0) is .Some(why) && why.contains("PhysicalMaximumHitTaken")
+        let old = stage.clone()
+        old.min_phys_hit = 0.0
+        assert pob_phys_hit_problem(old, 9999.0) is .Some(_)
+    }
+    let sr = make_stub_stage_result(9i32, "Late", .Late)
+    sr.sim.def_ws1.pob_view_ehp = 22737.0
+    sr.sim.def_ws1.phys_max_hit = 2225.0
+    assert pob_reading(sr, 1i32, 22568.0, 2826.0, 4500.0).contains("2,826 (ours 2,225) of 4,500 needed, more than 5% apart")
+    sr.sim.def_ws1.phys_max_hit = 2800.0
+    assert !pob_reading(sr, 1i32, 22568.0, 2826.0, 4500.0).contains("apart")
+}
+
 test "Endgame transitions identify unlock variants and actual defense losses" {
     let prev = make_stub_stage_result(6i32, "Act 6", .Campaign)
     let sr = make_stub_stage_result(7i32, "Early", .Early)

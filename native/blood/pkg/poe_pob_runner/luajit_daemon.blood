@@ -164,6 +164,8 @@ pub fn lua_core_script() -> str {
     b.push_str("        if not env or not out then failValidation(tier .. \": missing mainEnv/mainOutput\") end\n")
     b.push_str("        local totalEHP = out.TotalEHP\n")
     b.push_str("        if not isFinitePositive(totalEHP) then failValidation(tier .. \": invalid TotalEHP\") end\n")
+    // Left out when PoB2 has no usable number, and a stage that needs one then fails by name.
+    b.push_str("        local physHit = isFinitePositive(out.PhysicalMaximumHitTaken) and out.PhysicalMaximumHitTaken or nil\n")
     b.push_str("        local resolvedWs = tonumber(env.weaponSet) or 1\n")
     b.push_str("        local expectedWs = tonumber(plan.expectedWeaponSet)\n")
     b.push_str("        if expectedWs and resolvedWs ~= expectedWs then failValidation(tier .. \": weaponSet mismatch\") end\n")
@@ -172,6 +174,7 @@ pub fn lua_core_script() -> str {
     b.push_str("            problems = exportProblems(skillSetId, resolvedWs),\n")
     b.push_str("            specIndex = specIdx,\n")
     b.push_str("            totalEHPExact = string.format(\"%.17g\", totalEHP), level = build.characterLevel,\n")
+    b.push_str("            physMaxHit = physHit,\n")
     b.push_str("            mainSocketGroup = env.mainSocketGroup, weaponSet = resolvedWs,\n")
     b.push_str("            enemyIsBoss = env.configInput.enemyIsBoss, ehpUnluckyWorstOf = env.configInput.EHPUnluckyWorstOf or 1,\n")
     b.push_str("            resistancePenalty = env.configInput.resistancePenalty,\n")
@@ -254,6 +257,7 @@ pub struct Pob2Runtime {
 pub struct StageMetrics {
     pub tier: str,
     pub total_ehp: f64,
+    pub phys_max_hit: f64 = 0.0, // PhysicalMaximumHitTaken, 0 when PoB2 gave none
     pub weapon_set: i32,
     pub level: i32,
     pub str_val: f64,
@@ -915,6 +919,7 @@ priv fn decode_stages_object(
             warning_text: warnings,
             tier: st.tier.clone(),
             total_ehp: ehp_val,
+            phys_max_hit: json_f64_or_zero(entry, "physMaxHit"),
             weapon_set: resolved_ws,
             level: json_i32_or(entry, "level", st.level),
             str_val: json_f64_or_zero(entry, "str"),
