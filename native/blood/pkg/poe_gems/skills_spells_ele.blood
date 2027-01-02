@@ -428,7 +428,7 @@ fn append_ele_lightning_spells(mut out: Vec<ParsedSkillFile>) {
 fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
     // Fireball (FireballPlayer, act_int.lua, T3, dt=1, ct=1.2, cd=0.0)
     out.push(make_ele_spell(
-        "Fireball", "Metadata/Items/Gems/SkillGemFireball", "Skill Gems", 3u8, true,
+        "Fireball", "Metadata/Items/Gem/SkillGemFireball", "Skill Gems", 3u8, true,
         0i32, 0i32, 1i32, 1.2, 0.0, 1u64, false, false,
         0i32, 0.0, "aoe",
         ["Spell", "Projectile", "ProjectilesFromUser", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Fire", "Unleashable", "AreaSpell", "Invokable", "UsableWhileMoving", "ConsumesInfusion"],
@@ -631,7 +631,7 @@ fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Solar Orb (SolarOrbPlayer, act_int.lua, T0, dt=1, ct=0.8, cd=0.0)
     out.push(make_ele_spell(
-        "Solar Orb", "Metadata/Items/Gems/SkillGemSolarOrb", "Skill Gems", 0u8, false,
+        "Solar Orb", "Metadata/Items/Gem/SkillGemSolarOrb", "Skill Gems", 0u8, false,
         0i32, 0i32, 1i32, 0.8, 0.0, 1u64, true, false,
         0i32, 0.0, "orb",
         ["Spell", "Hit", "Fire", "Area", "Triggerable", "Totemable", "AreaSpell", "Orb", "Duration", "UsableWhileMoving", "Limit", "Sustained", "Unleashable"],
@@ -660,7 +660,7 @@ fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Living Bomb (LivingBombPlayer, act_int.lua, T3, dt=1, ct=0.6, cd=0.0)
     out.push(make_ele_spell(
-        "Living Bomb", "Metadata/Items/Gems/SkillGemLivingBombPlayer", "Skill Gems", 3u8, true,
+        "Living Bomb", "Metadata/Items/Gem/SkillGemLivingBombPlayer", "Skill Gems", 3u8, true,
         0i32, 0i32, 1i32, 0.6, 0.0, 1u64, true, false,
         0i32, 0.0, "aoe",
         ["Spell", "Hit", "Area", "Totemable", "AreaSpell", "Limit", "Fire", "UsableWhileMoving", "Duration", "GeneratesInfusion", "GeneratesRemnants", "Triggerable", "Cascadable"],
@@ -718,7 +718,7 @@ fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Geyser (GeyserPlayer, act_int.lua, T0, dt=2, ct=0.8, cd=0.0)
     out.push(make_ele_spell(
-        "Geyser", "Metadata/Items/Gems/SkillGemGeyser", "Skill Gems", 0u8, false,
+        "Geyser", "Metadata/Items/Gem/SkillGemGeyser", "Skill Gems", 0u8, false,
         0i32, 0i32, 1i32, 0.8, 0.0, 2u64, true, false,
         0i32, 0.0, "aoe",
         ["Spell", "Hit", "Cold", "Area", "Triggerable", "Totemable", "AreaSpell", "Duration", "UsableWhileMoving", "Limit", "Sustained", "Triggered", "InbuiltTrigger"],
@@ -747,7 +747,7 @@ fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Frostflame (FrostflameReservationPlayer, other.lua, T0, dt=2, ct=0.0, cd=0.0, no critChance)
     out.push(make_ele_spell(
-        "Frostflame", "Metadata/Items/Gems/SkillGemBlueflameBracersFrostfire", "Skill Gems", 0u8, false,
+        "Frostflame", "Metadata/Items/Gems/SkillGemBlueflameBracersFrostflame", "Skill Gems", 0u8, false,
         0i32, 0i32, 0i32, 0.0, 0.0, 2u64, false, false,
         0i32, 0.0, "aoe",
         ["OngoingSkill", "HasReservation", "Buff", "Persistent", "Duration", "AttackInPlace"],
@@ -863,7 +863,7 @@ fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Holyflame Link (HolyflameLinkPlayer, other.lua, T0, dt=1, ct=1.0, cd=0.0)
     out.push(make_ele_spell(
-        "Holyflame Link", "Metadata/Items/Gems/SkillGemHolyflameLink", "Skill Gems", 0u8, false,
+        "Holyflame Link", "Metadata/Items/Gem/SkillGemHolyflameLink", "Skill Gems", 0u8, false,
         0i32, 0i32, 0i32, 1.0, 0.0, 1u64, false, true,
         0i32, 0.0, "aoe",
         ["Spell", "Buff", "Duration", "Link", "Fire"],
@@ -924,7 +924,7 @@ fn append_ele_fire_spells(mut out: Vec<ParsedSkillFile>) {
 fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     // Frostbolt (FrostboltPlayer, act_int.lua, T5, dt=2, ct=0.8, cd=0.0)
     out.push(make_ele_spell(
-        "Frostbolt", "Metadata/Items/Gems/SkillGemFrostBolt", "Skill Gems", 5u8, true,
+        "Frostbolt", "Metadata/Items/Gems/SkillGemFrostbolt", "Skill Gems", 5u8, true,
         0i32, 0i32, 1i32, 0.8, 0.0, 2u64, false, false,
         0i32, 0.0, "aoe",
         ["Spell", "Projectile", "ProjectilesFromUser", "Hit", "Totemable", "Multicastable", "Cold", "Triggerable", "Unleashable", "Area", "UsableWhileMoving"],
@@ -1040,7 +1040,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Snap (SnapPlayer, act_int.lua, T3, dt=2, ct=0.75, cd=0.0)
     out.push(make_ele_spell(
-        "Snap", "Metadata/Items/Gems/SkillGemSnap", "Skill Gems", 3u8, true,
+        "Snap", "Metadata/Items/Gem/SkillGemColdSnap", "Skill Gems", 3u8, true,
         0i32, 0i32, 1i32, 0.75, 0.0, 2u64, true, false,
         0i32, 0.0, "aoe",
         ["Spell", "Hit", "Area", "Totemable", "Multicastable", "Triggerable", "Cold", "Fire", "Lightning", "Cascadable", "AreaSpell", "SkillConsumesFreeze", "SkillConsumesIgnite", "SkillConsumesShock", "UsableWhileMoving", "Unleashable", "GeneratesRemnants", "GeneratesInfusion"],
@@ -1098,7 +1098,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Frost Darts (FrostDartsPlayer, act_int.lua, T3, dt=2, ct=0.8, cd=0.0)
     out.push(make_ele_spell(
-        "Frost Darts", "Metadata/Items/Gems/SkillGemFrostDarts", "Skill Gems", 3u8, true,
+        "Frost Darts", "Metadata/Items/Gem/SkillGemFrostDarts", "Skill Gems", 3u8, true,
         0i32, 0i32, 1i32, 0.8, 0.0, 2u64, false, false,
         0i32, 0.0, "spray",
         ["Spell", "Hit", "Cold", "Projectile", "Unleashable", "UsableWhileMoving", "Triggerable", "Area", "Totemable", "ConsumesInfusion"],
@@ -1127,7 +1127,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Icestorm (IcestormPlayer, act_int.lua, T0, dt=2, ct=1.2, cd=0.0)
     out.push(make_ele_spell(
-        "Icestorm", "Metadata/Items/Gems/SkillGemIcestorm", "Skill Gems", 0u8, false,
+        "Icestorm", "Metadata/Items/Gem/SkillGemIcestorm", "Skill Gems", 0u8, false,
         0i32, 0i32, 1i32, 1.2, 0.0, 2u64, true, false,
         0i32, 0.0, "storm",
         ["Spell", "Hit", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cold", "Cascadable", "Unleashable", "AreaSpell", "UsableWhileMoving", "Limit", "Sustained", "SkillConsumesFreeze", "Storm"],
@@ -1156,7 +1156,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Heart of Ice (HeartOfIcePlayer, act_int.lua, T0, dt=2, ct=0.0, cd=0.0)
     out.push(make_ele_spell(
-        "Heart of Ice", "Metadata/Items/Gems/SkillGemHeartOfIce", "Skill Gems", 0u8, false,
+        "Heart of Ice", "Metadata/Items/Gem/SkillGemHeartOfIce", "Skill Gems", 0u8, false,
         0i32, 0i32, 1i32, 0.0, 0.0, 2u64, false, false,
         0i32, 0.0, "aoe",
         ["Buff", "HasReservation", "Aura", "OngoingSkill", "Persistent", "AffectsPresence", "Cold", "Spell", "AttackInPlace", "Hit"],
@@ -1214,7 +1214,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Ice-Tipped Arrows (IceTippedArrowsPlayer, act_dex.lua, T9, dt=2, ct=0.7, cd=12.0)
     out.push(make_ele_spell(
-        "Ice-Tipped Arrows", "Metadata/Items/Gems/SkillGemIceTippedArrows", "Skill Gems", 9u8, true,
+        "Ice-Tipped Arrows", "Metadata/Items/Gem/SkillGemIceTippedArrows", "Skill Gems", 9u8, true,
         0i32, 1i32, 0i32, 0.7, 12.0, 2u64, true, false,
         0i32, 0.0, "aoe",
         ["Spell", "Duration", "Cooldown", "ConsumesCharges", "UsableWhileMoving", "Buff", "EmpowersOtherSkill", "SkillConsumesFrenzyChargesOnUse", "UsableWhileMounted", "CannotChain", "CannotTerrainChain", "GroundTargetedProjectile", "ProjectileNoCollision", "DoesNotBreakStealth"],
@@ -1243,7 +1243,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
     ))
     // Blessing of Lunaris (BlessingOfLunarisPlayer, act_str.lua, T0, dt=2, ct=1.0, cd=20.0, no critChance)
     out.push(make_ele_spell(
-        "Blessing of Lunaris", "Metadata/Items/Gems/SkillGemBlessingOfLunaris", "Skill Gems", 0u8, false,
+        "Blessing of Lunaris", "Metadata/Items/Gem/SkillGemBlessingOfLunaris", "Skill Gems", 0u8, false,
         2i32, 0i32, 2i32, 1.0, 20.0, 2u64, true, false,
         0i32, 0.0, "aoe",
         ["Buff", "Cold", "Cooldown", "Duration"],
@@ -1275,7 +1275,7 @@ fn append_ele_cold_spells(mut out: Vec<ParsedSkillFile>) {
 fn append_ele_multi_spells(mut out: Vec<ParsedSkillFile>) {
     // Elemental Storm (ElementalStormPlayer, other.lua, T0, dt=1, ct=0.0, cd=3.0)
     out.push(make_ele_spell(
-        "Elemental Storm", "Metadata/Items/Gems/SkillGemAscendancyElementalStorm", "Skill Gems", 0u8, false,
+        "Elemental Storm", "Metadata/Items/Gem/SkillGemAscendancyElementalStorm", "Skill Gems", 0u8, false,
         0i32, 0i32, 0i32, 0.0, 3.0, 1u64, true, false,
         0i32, 0.0, "storm",
         ["Spell", "Duration", "Totemable", "Triggerable", "Hit", "Area", "Orb", "AreaSpell", "Triggered", "InbuiltTrigger", "Cooldown", "Fire", "Cold", "Lightning"],

@@ -3855,3 +3855,36 @@ test "Inferno refresh_active_ignites and Solerai consume_ignite_for_orb never co
     s3.push_ignite_with_prob(2.0, 6.0, 200.0, 1.0)
     assert std.f64.abs(s3.query_mut(2.5).active_ignite_dps - 250.0) < 1e-6
 }
+
+test "bare Layer A EHP mirrors PoB2 0.28 ehpCalcSpeedUp=8 while Layer B stays continuous" {
+    let inp = base_pob2_ehp_input()
+    inp.level = 82i32
+    inp.is_campaign = 0i32
+    inp.include_combat_mods = 0i32
+    inp.effective_life = 2015.0
+    inp.mom_effective_life = 2015.0
+    inp.energy_shield = 3307.0
+    inp.runic_ward_max = 25.0
+    inp.armour = 14698.0
+    inp.effective_armour_for_phys = 14698.0
+    inp.flat_pdr_pct = 15.0
+    inp.armour_applies_to_ele_pct = 56.0
+    inp.armour_to_fire_pct = 40.0
+    inp.armour_to_cold_pct = 40.0
+    inp.net_fire_res_pct = 75.0
+    inp.net_cold_res_pct = 75.0
+    inp.net_light_res_pct = 75.0
+    inp.net_chaos_res_pct = 75.0
+    inp.evade_chance = 0.16
+    inp.block_chance = 0.17
+    inp.deflect_chance = 0.02
+    inp.conv[0u64 * 5u64 + 1u64] = 0.05 // 5% Phys taken as Fire
+    let bare_ehp = estimate_pob2_total_ehp(inp)
+    // PoB2 0.28 CalcDefence.lua reports 41,185.5 on this exact Stage 10 ES+Chaos boundary.
+    assert std.f64.abs(bare_ehp - 41185.5) / 41185.5 < 0.005
+    let inp_cbt = inp
+    inp_cbt.include_combat_mods = 1i32
+    let cbt_ehp = estimate_pob2_total_ehp(inp_cbt)
+    // Layer B keeps exact continuous ES/Life transition (~43.2k, not discounted by PoB2's batching).
+    assert cbt_ehp > bare_ehp + 1000.0
+}

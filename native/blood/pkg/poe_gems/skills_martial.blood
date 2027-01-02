@@ -181,7 +181,7 @@ fn martial_quarterstaff_strike() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 0i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Quarterstaff Strike", "Metadata/Items/Gems/SkillGemPlayerDefaultQuarterstaff", 0u8, false, WC_QUARTERSTAVES,
+        "Quarterstaff Strike", "Metadata/Items/Gem/SkillGemPlayerDefaultQuarterstaff", 0u8, false, WC_QUARTERSTAVES,
         1.0, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Strike", "Melee", "Area", "AttackInPlace"],
@@ -248,7 +248,7 @@ fn martial_frozen_locus() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 2i32, 2i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Frozen Locus", "Metadata/Items/Gems/SkillGemFrozenLocus", 1u8, true, WC_QUARTERSTAVES,
+        "Frozen Locus", "Metadata/Items/Gem/SkillGemFrozenLocus", 1u8, true, WC_QUARTERSTAVES,
         0.7, 0.0, 0.0, 0.0, false, false,
         0.0, 1.0, 0.0, 0.0,
         ["Melee", "Attack", "Hit", "Duration", "Cold", "CreatesGroundEffect", "IceCrystal", "CanCancelActions", "Area", "AttackInPlace", "ToggleSpawnedObjectTargetable_DefaultOn", "Limit"],
@@ -269,7 +269,7 @@ fn martial_gathering_storm() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(13i32, 0i32, 2i32, 2i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Gathering Storm", "Metadata/Items/Gems/SkillGemGatheringStorm", 13u8, true, WC_QUARTERSTAVES,
+        "Gathering Storm", "Metadata/Items/Gem/SkillGemGatheringStorm", 13u8, true, WC_QUARTERSTAVES,
         1.0, 0.8, 0.0, 0.0, true, false,
         0.0, 0.0, 0.2, 0.0,
         ["Attack", "Hit", "Channel", "Travel", "PerfectTiming", "Lightning", "Area", "Melee", "CreatesGroundEffect", "Duration", "CannotSpiritStrike"],
@@ -382,7 +382,7 @@ fn martial_siphoning_strike() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(7i32, 0i32, 2i32, 2i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Siphoning Strike", "Metadata/Items/Gems/SkillGemSiphoningStrike", 7u8, true, WC_QUARTERSTAVES,
+        "Siphoning Strike", "Metadata/Items/Gem/SkillGemSiphoningStrike", 7u8, true, WC_QUARTERSTAVES,
         1.0, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Melee", "Area", "Lightning", "Strike", "SkillConsumesShock", "GeneratesCharges", "CannotSpiritStrike"],
@@ -428,7 +428,7 @@ fn martial_storm_wave() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(7i32, 0i32, 2i32, 2i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Storm Wave", "Metadata/Items/Gems/SkillGemStormWave", 7u8, true, WC_QUARTERSTAVES,
+        "Storm Wave", "Metadata/Items/Gem/SkillGemStormWave", 7u8, true, WC_QUARTERSTAVES,
         0.75, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.8, 0.0,
         ["Attack", "Hit", "Melee", "Area", "Lightning", "UsableWhileMoving", "CreatesFissure"],
@@ -457,7 +457,7 @@ fn martial_tempest_bell() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(3i32, 0i32, 2i32, 2i32, 0.0, dmg, mana, [], [], extra)
     make_martial_skill(
-        "Tempest Bell", "Metadata/Items/Gems/SkillGemTempestBell", 3u8, true, WC_QUARTERSTAVES,
+        "Tempest Bell", "Metadata/Items/Gem/SkillGemTempestBell", 3u8, true, WC_QUARTERSTAVES,
         1.2, 0.0, 0.0, 0.5, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["ComboStacking", "Melee", "RangedAttack", "Hit", "Attack", "Area", "Cooldown", "Duration", "Limit", "Sustained", "HasUsageCondition", "ToggleSpawnedObjectTargetable_DefaultOn", "ObjectDurability", "AttackInPlace", "SpecialAncestralBoost", "IsTempestBell"],
@@ -503,7 +503,7 @@ fn martial_vaulting_impact() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(5i32, 0i32, 2i32, 2i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Vaulting Impact", "Metadata/Items/Gems/SkillGemVaultingImpact", 5u8, true, WC_QUARTERSTAVES,
+        "Vaulting Impact", "Metadata/Items/Gem/SkillGemVaultingImpact", 5u8, true, WC_QUARTERSTAVES,
         1.0, 1.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Melee", "Slam", "Area", "Jumping", "Travel", "Physical", "Duration"],
@@ -616,7 +616,7 @@ fn martial_redirection() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 0i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Redirection", "Metadata/Items/Gems/SkillGemRedirection", 0u8, false, WC_QUARTERSTAVES,
+        "Redirection", "Metadata/Items/Gem/SkillGemRedirection", 0u8, false, WC_QUARTERSTAVES,
         1.0, 0.0, 0.75, 0.0, false, true,
         0.0, 0.0, 0.0, 0.0,
         ["UsableWhileMoving", "Attack", "Hit", "Melee", "Physical", "Channel", "Duration", "ActiveBlock", "CanCancelActions", "AppliesParried", "Area", "ChannelSkillCanRequeue"],
@@ -639,7 +639,7 @@ fn martial_spear_stab() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 0i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Spear Stab", "Metadata/Items/Gems/SkillGemPlayerDefaultSpear", 0u8, false, WC_SPEARS,
+        "Spear Stab", "Metadata/Items/Gem/SkillGemPlayerDefaultSpear", 0u8, false, WC_SPEARS,
         1.0, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Strike", "Melee", "Area", "Spear", "AttackInPlace"],
@@ -685,7 +685,7 @@ fn martial_cull_the_weak() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(3i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Cull The Weak", "Metadata/Items/Gems/SkillGemCullTheWeak", 3u8, true, WC_SPEARS,
+        "Cull The Weak", "Metadata/Items/Gem/SkillGemCullTheWeak", 3u8, true, WC_SPEARS,
         0.75, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Strike", "Melee", "Area", "GeneratesCharges"],
@@ -729,7 +729,7 @@ fn martial_elemental_sundering() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(11i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Elemental Sundering", "Metadata/Items/Gems/SkillGemElementalSundering", 11u8, true, WC_SPEARS,
+        "Elemental Sundering", "Metadata/Items/Gem/SkillGemElementalSundering", 11u8, true, WC_SPEARS,
         0.8, 0.0, 0.0, 0.0, false, false,
         0.0, 1.0, 0.0, 0.0,
         ["Attack", "Hit", "Area", "Spear", "Melee", "Fire", "Cold", "Lightning", "Nova", "SkillConsumesFreeze", "SkillConsumesIgnite", "SkillConsumesShock"],
@@ -752,7 +752,7 @@ fn martial_fangs_of_frost() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(3i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Fangs of Frost", "Metadata/Items/Gems/SkillGemFangsOfFrost", 3u8, true, WC_SPEARS,
+        "Fangs of Frost", "Metadata/Items/Gem/SkillGemFangsOfFrost", 3u8, true, WC_SPEARS,
         0.85, 0.0, 0.0, 0.0, false, false,
         0.0, 0.8, 0.0, 0.0,
         ["Attack", "Hit", "Strike", "Melee", "Area", "Spear", "Cold", "SkillConsumesParried", "CreatesGroundEffect", "AttackInPlace", "Duration"],
@@ -775,7 +775,7 @@ fn martial_primal_strikes() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(9i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Primal Strikes", "Metadata/Items/Gems/SkillGemPrimalStrikes", 9u8, true, WC_SPEARS,
+        "Primal Strikes", "Metadata/Items/Gem/SkillGemPrimalStrikes", 9u8, true, WC_SPEARS,
         0.8, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.4, 0.0,
         ["Attack", "Hit", "Strike", "Melee", "Lightning", "Area", "PerformsFinalStrike", "SkillConsumesShock", "AttackInPlace"],
@@ -798,7 +798,7 @@ fn martial_rake() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(3i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Rake", "Metadata/Items/Gems/SkillGemRake", 3u8, true, WC_SPEARS,
+        "Rake", "Metadata/Items/Gem/SkillGemRake", 3u8, true, WC_SPEARS,
         1.0, 0.4, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Melee", "Area", "Strike", "Spear", "Physical", "Movement"],
@@ -890,7 +890,7 @@ fn martial_thunderous_leap() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(9i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Thunderous Leap", "Metadata/Items/Gems/SkillGemThunderousLeap", 9u8, true, WC_SPEARS,
+        "Thunderous Leap", "Metadata/Items/Gem/SkillGemThunderousLeap", 9u8, true, WC_SPEARS,
         1.0, 1.1, 0.0, 0.0, false, false,
         0.0, 0.0, 0.7, 0.0,
         ["Attack", "Hit", "Area", "Travel", "Spear", "Jumping", "Slam", "Lightning", "Melee", "Detonator"],
@@ -934,7 +934,7 @@ fn martial_wind_serpent_s_fury() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(13i32, 0i32, 1i32, 0i32, 0.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Wind Serpent's Fury", "Metadata/Items/Gems/SkillGemWindSerpentsFury", 13u8, true, WC_SPEARS,
+        "Wind Serpent's Fury", "Metadata/Items/Gem/SkillGemWindSerpentsFury", 13u8, true, WC_SPEARS,
         0.4, 0.0, 0.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Melee", "Area", "HasUsageCondition", "Spear", "Sustained", "ConsumesCharges", "SkillConsumesFrenzyChargesOnUse", "RequiresCharges", "Wind"],
@@ -969,7 +969,7 @@ fn martial_parry() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 0i32, 0i32, 5.0, dmg, mana, fmin, fmax, [])
     make_martial_skill(
-        "Parry", "Metadata/Items/Gems/SkillGemParry", 0u8, false, 0u32,
+        "Parry", "Metadata/Items/Gem/SkillGemParry", 0u8, false, 0u32,
         1.0, 0.0, 0.75, 0.0, false, true,
         0.0, 0.0, 0.0, 0.0,
         ["UsableWhileMoving", "Attack", "Hit", "Melee", "Physical", "Channel", "Duration", "ActiveBlock", "CanCancelActions", "AppliesParried", "Area", "ShieldSkill", "ChannelSkillCanRequeue", "NotUsedByDuplicants", "DoesNotBreakStealth", "ReadiedSkill"],
@@ -992,7 +992,7 @@ fn martial_raise_shield() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 0i32, 0i32, 5.0, dmg, mana, [], [], [])
     make_martial_skill(
-        "Raise Shield", "Metadata/Items/Gems/SkillGemShieldBlock", 0u8, false, 0u32,
+        "Raise Shield", "Metadata/Items/Gem/SkillGemShieldBlock", 0u8, false, 0u32,
         1.0, 0.0, 0.55, 0.0, false, true,
         0.0, 0.0, 0.0, 0.0,
         ["Channel", "ShieldSkill", "UsableWhileMoving", "Attack", "Hit", "Area", "Physical", "Melee", "ActiveBlock", "CanCancelActions", "NotUsedByDuplicants", "DoesNotBreakStealth"],
@@ -1027,7 +1027,7 @@ fn martial_resonating_shield() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(5i32, 1i32, 0i32, 0i32, 5.0, dmg, mana, fmin, fmax, [])
     make_martial_skill(
-        "Resonating Shield", "Metadata/Items/Gems/SkillGemResonatingShield", 5u8, true, 0u32,
+        "Resonating Shield", "Metadata/Items/Gem/SkillGemResonatingShield", 5u8, true, 0u32,
         1.0, 0.0, 0.8, 0.0, true, true,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Melee", "Physical", "Channel", "ShieldSkill", "UsableWhileMoving", "Area", "Sustained", "NonWeaponAttack", "ActiveBlock"],
@@ -1097,7 +1097,7 @@ fn martial_shield_wall() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(7i32, 1i32, 0i32, 0i32, 5.0, dmg, mana, fmin, fmax, [])
     make_martial_skill(
-        "Shield Wall", "Metadata/Items/Gems/SkillGemShieldWall", 7u8, true, 0u32,
+        "Shield Wall", "Metadata/Items/Gem/SkillGemShieldWall", 7u8, true, 0u32,
         1.0, 0.0, 1.0, 0.0, false, false,
         0.0, 0.0, 0.0, 0.0,
         ["Attack", "Hit", "Wall", "Duration", "ShieldSkill", "Physical", "Area", "NonWeaponAttack", "Melee", "CanCreateStoneElementals", "Limit"],
@@ -1132,7 +1132,7 @@ fn martial_soaring_midnight() -> ParsedSkillFile {
     ]
     let rows = build_martial_rows(1i32, 0i32, 0i32, 0i32, 10.0, dmg, mana, fmin, fmax, [])
     make_martial_skill(
-        "Soaring Midnight", "Metadata/Items/Gems/SkillGemNightfallShieldThrow", 0u8, false, 0u32,
+        "Soaring Midnight", "Metadata/Items/Gems/SkillGemGlacialClash", 0u8, false, 0u32,
         1.0, 0.0, 1.0, 4.0, false, false,
         0.0, 0.5, 0.0, 0.0,
         ["Cooldown", "Attack", "Hit", "Area", "Projectile", "ShieldSkill", "Travel", "Physical", "Cold", "NonWeaponAttack"],

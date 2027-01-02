@@ -111,7 +111,7 @@ fn make_ranged_skill(
 fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     // Bows: Blazing Vortex (BlazingVortexPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Blazing Vortex", "Metadata/Items/Gems/SkillGemBlazingVortex", 0i32, WC_BOWS,
+        "Blazing Vortex", "Metadata/Items/Gem/SkillGemBlazingVortex", 0i32, WC_BOWS,
         1.2, 1.0, 0.0, 8.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -122,7 +122,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Bow Shot (MeleeBowPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Bow Shot", "Metadata/Items/Gems/SkillGemPlayerDefaultBow", 0i32, WC_BOWS,
+        "Bow Shot", "Metadata/Items/Gem/SkillGemPlayerDefaultBow", 0i32, WC_BOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -133,7 +133,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Detonating Arrow (DetonatingArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Detonating Arrow", "Metadata/Items/Gems/SkillGemDetonatingArrow", 9i32, WC_BOWS,
+        "Detonating Arrow", "Metadata/Items/Gem/SkillGemDetonatingArrow", 9i32, WC_BOWS,
         0.45, 1.0, 0.0, 0.0, 0.0, true,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -144,7 +144,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Electrocuting Arrow (ElectrocutingArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Electrocuting Arrow", "Metadata/Items/Gems/SkillGemElectrocutingArrow", 5i32, WC_BOWS,
+        "Electrocuting Arrow", "Metadata/Items/Gem/SkillGemElectrocutingArrow", 5i32, WC_BOWS,
         1.1, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -166,7 +166,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Freezing Salvo (FreezingSalvoPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Freezing Salvo", "Metadata/Items/Gems/SkillGemFreezingSalvo", 3i32, WC_BOWS,
+        "Freezing Salvo", "Metadata/Items/Gem/SkillGemFreezingSalvo", 3i32, WC_BOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.8, 0.0, 0.0,
@@ -177,7 +177,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Gas Arrow (GasArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Gas Arrow", "Metadata/Items/Gems/SkillGemGasArrow", 7i32, WC_BOWS,
+        "Gas Arrow", "Metadata/Items/Gem/SkillGemGasArrow", 7i32, WC_BOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -188,7 +188,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Ice Shot (IceShotPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Ice Shot", "Metadata/Items/Gems/SkillGemIceShot", 5i32, WC_BOWS,
+        "Ice Shot", "Metadata/Items/Gem/SkillGemIceShot", 5i32, WC_BOWS,
         0.9, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.8, 0.0, 0.0,
@@ -199,7 +199,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Lightning Rod (LightningRodPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Lightning Rod", "Metadata/Items/Gems/SkillGemLightningRod", 1i32, WC_BOWS,
+        "Lightning Rod", "Metadata/Items/Gem/SkillGemLightningRod", 1i32, WC_BOWS,
         1.2, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 1.0, 0.0,
@@ -210,7 +210,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Magnetic Salvo (MagneticSalvoPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Magnetic Salvo", "Metadata/Items/Gems/SkillGemMagneticSalvo", 13i32, WC_BOWS,
+        "Magnetic Salvo", "Metadata/Items/Gem/SkillGemMagneticSalvo", 13i32, WC_BOWS,
         0.5, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -232,7 +232,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Phantasmal Arrow (PhantasmalArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Phantasmal Arrow", "Metadata/Items/Gems/SkillGemPhantasmalArrowPlayer", 0i32, WC_BOWS,
+        "Phantasmal Arrow", "Metadata/Items/Gem/SkillGemPhantasmalArrow", 0i32, WC_BOWS,
         0.7, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.2, 0.0, 0.0, 0.0,
@@ -243,7 +243,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Poisonburst Arrow (PoisonBurstArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Poisonburst Arrow", "Metadata/Items/Gems/SkillGemPoisonBurstArrow", 1i32, WC_BOWS,
+        "Poisonburst Arrow", "Metadata/Items/Gem/SkillGemPoisonBurstArrow", 1i32, WC_BOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -265,7 +265,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Shockchain Arrow (ShockchainArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Shockchain Arrow", "Metadata/Items/Gems/SkillGemShockchainArrow", 11i32, WC_BOWS,
+        "Shockchain Arrow", "Metadata/Items/Gem/SkillGemShockchainArrow", 11i32, WC_BOWS,
         0.7, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -276,7 +276,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Snipe (SnipePlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Snipe", "Metadata/Items/Gems/SkillGemSnipe", 3i32, WC_BOWS,
+        "Snipe", "Metadata/Items/Gem/SkillGemSnipe", 3i32, WC_BOWS,
         0.45, 1.0, 0.0, 0.0, 0.0, true,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -298,7 +298,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Stormcaller Arrow (StormcallerArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Stormcaller Arrow", "Metadata/Items/Gems/SkillGemStormcallerArrow", 3i32, WC_BOWS,
+        "Stormcaller Arrow", "Metadata/Items/Gem/SkillGemStormcallerArrow", 3i32, WC_BOWS,
         0.9, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -309,7 +309,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Tornado Shot (TornadoShotPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Tornado Shot", "Metadata/Items/Gems/SkillGemTornadoShot", 11i32, WC_BOWS,
+        "Tornado Shot", "Metadata/Items/Gem/SkillGemTornadoShot", 11i32, WC_BOWS,
         1.2, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -320,7 +320,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Toxic Domain (ToxicDomainPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Toxic Domain", "Metadata/Items/Gems/SkillGemToxicDomain", 13i32, WC_BOWS | WC_CROSSBOWS | WC_SPEARS,
+        "Toxic Domain", "Metadata/Items/Gem/SkillGemToxicDomain", 13i32, WC_BOWS | WC_CROSSBOWS | WC_SPEARS,
         1.0, 1.0, 0.0, 11.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -331,7 +331,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Toxic Growth (ToxicGrowthPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Toxic Growth", "Metadata/Items/Gems/SkillGemToxicGrowth", 5i32, WC_BOWS,
+        "Toxic Growth", "Metadata/Items/Gem/SkillGemToxicGrowth", 5i32, WC_BOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -342,7 +342,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Bows: Vine Arrow (VineArrowPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Vine Arrow", "Metadata/Items/Gems/SkillGemVineArrow", 3i32, WC_BOWS,
+        "Vine Arrow", "Metadata/Items/Gem/SkillGemVineArrow", 3i32, WC_BOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -353,7 +353,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Armour Piercing Rounds (ArmourPiercingBoltsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Armour Piercing Rounds", "Metadata/Items/Gems/SkillGemArmourPiercingRounds", 1i32, WC_CROSSBOWS,
+        "Armour Piercing Rounds", "Metadata/Items/Gem/SkillGemArmourPiercingRounds", 1i32, WC_CROSSBOWS,
         4.25, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -364,7 +364,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Cluster Grenade (ClusterGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Cluster Grenade", "Metadata/Items/Gems/SkillGemClusterGrenade", 13i32, WC_CROSSBOWS,
+        "Cluster Grenade", "Metadata/Items/Gem/SkillGemClusterGrenade", 13i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 10.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.2, 0.0, 0.0, 0.0,
@@ -375,7 +375,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Crossbow Shot (MeleeCrossbowPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Crossbow Shot", "Metadata/Items/Gems/SkillGemPlayerDefaultCrossbow", 0i32, WC_CROSSBOWS,
+        "Crossbow Shot", "Metadata/Items/Gem/SkillGemPlayerDefaultCrossbow", 0i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -386,7 +386,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Explosive Grenade (ExplosiveGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Explosive Grenade", "Metadata/Items/Gems/SkillGemExplosiveGrenade", 1i32, WC_CROSSBOWS,
+        "Explosive Grenade", "Metadata/Items/Gem/SkillGemExplosiveGrenade", 1i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 5.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.8, 0.0, 0.0, 0.0,
@@ -397,7 +397,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Explosive Shot (ExplosiveShotPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Explosive Shot", "Metadata/Items/Gems/SkillGemExplosiveShot", 7i32, WC_CROSSBOWS,
+        "Explosive Shot", "Metadata/Items/Gem/SkillGemExplosiveShot", 7i32, WC_CROSSBOWS,
         0.7, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.3, 0.0, 0.0, 0.0,
@@ -408,7 +408,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Flash Grenade (FlashGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Flash Grenade", "Metadata/Items/Gems/SkillGemFlashGrenade", 3i32, WC_CROSSBOWS,
+        "Flash Grenade", "Metadata/Items/Gem/SkillGemFlashGrenade", 3i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 5.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -419,7 +419,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Fragmentation Rounds (FragmentationRoundsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Fragmentation Rounds", "Metadata/Items/Gems/SkillGemFragmentationRounds", 1i32, WC_CROSSBOWS,
+        "Fragmentation Rounds", "Metadata/Items/Gem/SkillGemFragmentationRounds", 1i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -430,7 +430,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Galvanic Rounds (GalvanicRoundsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Galvanic Rounds", "Metadata/Items/Gems/SkillGemGalvanicRounds", 5i32, WC_CROSSBOWS,
+        "Galvanic Rounds", "Metadata/Items/Gem/SkillGemShockburstRounds", 5i32, WC_CROSSBOWS,
         4.0, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.7, 0.0,
@@ -441,7 +441,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Gas Grenade (ToxicGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Gas Grenade", "Metadata/Items/Gems/SkillGemToxicGrenade", 5i32, WC_CROSSBOWS,
+        "Gas Grenade", "Metadata/Items/Gem/SkillGemGasGrenade", 5i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 3.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -452,7 +452,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Glacial Bolt (GlacialBoltPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Glacial Bolt", "Metadata/Items/Gems/SkillGemGlacialBolt", 7i32, WC_CROSSBOWS,
+        "Glacial Bolt", "Metadata/Items/Gem/SkillGemGlacialBolt", 7i32, WC_CROSSBOWS,
         1.0, 0.8, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.6, 0.0, 0.0,
@@ -463,7 +463,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Graven Stakes (GravenStakesPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Graven Stakes", "Metadata/Items/Gems/SkillGemGravenStakes", 0i32, WC_CROSSBOWS,
+        "Graven Stakes", "Metadata/Items/Gem/SkillGemGravenStakes", 0i32, WC_CROSSBOWS,
         1.0, 0.8, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -474,7 +474,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Grenade (MeleeGrenadeLauncherPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Grenade", "Metadata/Items/Gems/SkillGemPlayerDefaultGrenadeLauncher", 0i32, WC_CROSSBOWS,
+        "Grenade", "Metadata/Items/Gem/SkillGemPlayerDefaultGrenadeLauncher", 0i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 1.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -485,7 +485,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Hailstorm Rounds (HailstormRoundsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Hailstorm Rounds", "Metadata/Items/Gems/SkillGemHailstormRounds", 11i32, WC_CROSSBOWS,
+        "Hailstorm Rounds", "Metadata/Items/Gem/SkillGemHailstormRounds", 11i32, WC_CROSSBOWS,
         0.55, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.8, 0.0, 0.0,
@@ -496,7 +496,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: High Velocity Rounds (HighVelocityRoundsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "High Velocity Rounds", "Metadata/Items/Gems/SkillGemHighVelocityRounds", 3i32, WC_CROSSBOWS,
+        "High Velocity Rounds", "Metadata/Items/Gem/SkillGemHighVelocityRounds", 3i32, WC_CROSSBOWS,
         1.0, 0.8, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -507,7 +507,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Ice Shards (IceShardsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Ice Shards", "Metadata/Items/Gems/SkillGemIceShards", 5i32, WC_CROSSBOWS,
+        "Ice Shards", "Metadata/Items/Gem/SkillGemIceShards", 5i32, WC_CROSSBOWS,
         5.5, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.6, 0.0, 0.0,
@@ -518,7 +518,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Incendiary Shot (IncendiaryShotPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Incendiary Shot", "Metadata/Items/Gems/SkillGemIncendiaryShot", 3i32, WC_CROSSBOWS,
+        "Incendiary Shot", "Metadata/Items/Gem/SkillGemIncendiaryShot", 3i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.8, 0.0, 0.0, 0.0,
@@ -540,7 +540,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Oil Grenade (OilGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Oil Grenade", "Metadata/Items/Gems/SkillGemOilGrenade", 9i32, WC_CROSSBOWS,
+        "Oil Grenade", "Metadata/Items/Gem/SkillGemOilGrenade", 9i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 4.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -551,7 +551,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Permafrost Bolts (PermafrostBoltsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Permafrost Bolts", "Metadata/Items/Gems/SkillGemPermafrostBolts", 1i32, WC_CROSSBOWS,
+        "Permafrost Bolts", "Metadata/Items/Gem/SkillGemPermafrostBolts", 1i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.8, 0.0, 0.0,
@@ -562,7 +562,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Plasma Blast (PlasmaBlastPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Plasma Blast", "Metadata/Items/Gems/SkillGemPlasmaBlast", 13i32, WC_CROSSBOWS,
+        "Plasma Blast", "Metadata/Items/Gem/SkillGemPlasmaBlast", 13i32, WC_CROSSBOWS,
         1.0, 1.0, 2.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -573,7 +573,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Rapid Shot (RapidShotPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Rapid Shot", "Metadata/Items/Gems/SkillGemRapidShot", 5i32, WC_CROSSBOWS,
+        "Rapid Shot", "Metadata/Items/Gem/SkillGemRapidShot", 5i32, WC_CROSSBOWS,
         5.5, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.6, 0.0, 0.0, 0.0,
@@ -584,7 +584,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Requiem (CrossbowRequiemPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Requiem", "Metadata/Items/Gems/SkillGemCrossbowRequiem", 0i32, WC_CROSSBOWS,
+        "Requiem", "Metadata/Items/Gem/SkillGemCrossbowRequiem", 0i32, WC_CROSSBOWS,
         4.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.6, 0.0, 0.0,
@@ -595,7 +595,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Shockburst Shards (ShockburstShardsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Shockburst Shards", "Metadata/Items/Gems/SkillGemShockburstShards", 9i32, WC_CROSSBOWS,
+        "Shockburst Shards", "Metadata/Items/Gem/SkillGemGalvanicShards", 9i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.6, 0.0,
@@ -606,7 +606,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Siege Cascade (SiegeCascadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Siege Cascade", "Metadata/Items/Gems/SkillGemSiegeCascade", 13i32, WC_CROSSBOWS,
+        "Siege Cascade", "Metadata/Items/Gem/SkillGemSiegeCascade", 13i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -617,7 +617,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Stormblast Bolts (StormblastBoltsPlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Stormblast Bolts", "Metadata/Items/Gems/SkillGemStormblastBolts", 11i32, WC_CROSSBOWS,
+        "Stormblast Bolts", "Metadata/Items/Gem/SkillGemStormblastBolts", 11i32, WC_CROSSBOWS,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.6, 0.0,
@@ -628,7 +628,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Sulphite Grenade (SulphiteGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Sulphite Grenade", "Metadata/Items/Gems/SkillGemSulphiteGrenade", 0i32, WC_CROSSBOWS,
+        "Sulphite Grenade", "Metadata/Items/Gem/SkillGemSulphiteGrenade", 0i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 4.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -639,7 +639,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Crossbows: Voltaic Grenade (ShockGrenadePlayer in act_str.lua)
     out.push(make_ranged_skill(
-        "Voltaic Grenade", "Metadata/Items/Gems/SkillGemShockGrenade", 7i32, WC_CROSSBOWS,
+        "Voltaic Grenade", "Metadata/Items/Gems/SkillGemVoltaicGrenade", 7i32, WC_CROSSBOWS,
         0.75, 1.0, 0.0, 4.0, 0.0, false,
         2i32, 2i32, 0i32,
         0.0, 0.0, 0.8, 0.0,
@@ -650,7 +650,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Dart Traps (ReleaseDartsPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Dart Traps", "Metadata/Items/Gems/SkillGemAscendancyReleaseDarts", 0i32, 0u32,
+        "Dart Traps", "Metadata/Items/Gems/SkillGemAscendancyDartTraps", 0i32, 0u32,
         1.0, 0.0, 0.0, 0.3, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -661,7 +661,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Explosive Spear (ExplosiveSpearPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Explosive Spear", "Metadata/Items/Gems/SkillGemExplosiveSpear", 1i32, WC_SPEARS,
+        "Explosive Spear", "Metadata/Items/Gem/SkillGemExplosiveSpear", 1i32, WC_SPEARS,
         0.8, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.6, 0.0, 0.0, 0.0,
@@ -694,7 +694,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Ice Fragments (IceFragmentsPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Ice Fragments", "Metadata/Items/Gems/SkillGemIceFragments", 0i32, 0u32,
+        "Ice Fragments", "Metadata/Items/Gem/SkillGemIceFragments", 0i32, 0u32,
         1.0, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 1.0, 0.0, 0.0,
@@ -727,7 +727,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Spear Throw (SpearThrowPlayer in other.lua)
     out.push(make_ranged_skill(
-        "Spear Throw", "Metadata/Items/Gems/SkillGemPlayerDefaultSpearThrow", 0i32, WC_SPEARS,
+        "Spear Throw", "Metadata/Items/Gem/SkillGemPlayerDefaultSpearThrow", 0i32, WC_SPEARS,
         0.7, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 0i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -738,7 +738,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Spear of Solaris (SpearOfSolarisPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Spear of Solaris", "Metadata/Items/Gems/SkillGemSpearOfSolaris", 13i32, WC_SPEARS,
+        "Spear of Solaris", "Metadata/Items/Gem/SkillGemSpearOfSolaris", 13i32, WC_SPEARS,
         1.0, 1.0, 1.4, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.75, 0.0, 0.0, 0.0,
@@ -749,7 +749,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Storm Lance (StormLancePlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Storm Lance", "Metadata/Items/Gems/SkillGemStormLance", 5i32, WC_SPEARS,
+        "Storm Lance", "Metadata/Items/Gem/SkillGemStormLance", 5i32, WC_SPEARS,
         0.6, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.3, 0.0,
@@ -761,7 +761,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     // Trail of Caltrops is owned by ggpk_supplemental_skills() in gem_loader.blood.
     // Other Ranged Attacks: Twister (TwisterPlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Twister", "Metadata/Items/Gems/SkillGemTwister", 1i32, WC_SPEARS,
+        "Twister", "Metadata/Items/Gem/SkillGemTwister", 1i32, WC_SPEARS,
         0.8, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,
@@ -772,7 +772,7 @@ fn append_ranged_skills(mut out: Vec<ParsedSkillFile>) {
     ))
     // Other Ranged Attacks: Whirlwind Lance (WhirlwindLancePlayer in act_dex.lua)
     out.push(make_ranged_skill(
-        "Whirlwind Lance", "Metadata/Items/Gems/SkillGemWhirlwindLance", 11i32, WC_SPEARS,
+        "Whirlwind Lance", "Metadata/Items/Gem/SkillGemWhirlwindLance", 11i32, WC_SPEARS,
         0.6, 1.0, 0.0, 0.0, 0.0, false,
         0i32, 1i32, 0i32,
         0.0, 0.0, 0.0, 0.0,

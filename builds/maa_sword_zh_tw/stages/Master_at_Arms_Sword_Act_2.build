@@ -1,8 +1,8 @@
 {
   "name": "萬兵之主劍士 第二章（萬兵之主）",
-  "author": "流亡黯道 2 1.0 萬兵之主劍士 統一引擎流派包",
-  "link": "https://poe.ninja/poe2/pob/360b0",
-  "description": "<rgb(255, 220, 110)>{任務：}+1 護符欄位、增加 30% 護符充能獲取\n<rgb(255, 105, 105)>{清怪：}旋風斬\n<rgb(105, 220, 135)>{打王：}威嚇 → 旋風斬 → 戰爭之旗（滿 100 榮耀）\n<rgb(105, 220, 135)>{套裝 II：}威嚇\n<rgb(170, 205, 235)>{套裝 I+II：}旋風斬、戰爭之旗",
+  "author": "流亡黯道 2 1.0 萬兵之主劍士 流派攻略",
+  "link": "https://poe.ninja/poe2/pob/37270",
+  "description": "<rgb(255, 220, 110)>{任務獎勵：}+1 護符欄位、增加 30% 護符效果持續時間\n<rgb(255, 220, 110)>{免費武器專精：}套裝 I 信念、套裝 II 深思\n<rgb(255, 105, 105)>{清怪：}旋風斬。榮耀集滿就插戰爭之旗\n<rgb(105, 220, 135)>{打王：}裂地刺穿。榮耀集滿就插戰爭之旗\n<orange>{注意：}連續清怪會耗盡魔力，要喝魔力藥劑",
   "ascendancy": "Duelist1",
   "passives": [
     {
@@ -13,33 +13,19 @@
       ]
     },
     {
-      "id": "dual_wielding8",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "projectiles19",
       "level_interval": [
         1,
         100
+      ]
+    },
+    {
+      "id": "strength38",
+      "level_interval": [
+        1,
+        100
       ],
-      "weapon_set": 2
-    },
-    {
-      "id": "dual_wielding9",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dual_wielding3",
-      "level_interval": [
-        1,
-        100
-      ]
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
       "id": "projectiles7",
@@ -49,11 +35,26 @@
       ]
     },
     {
-      "id": "one_handed22",
+      "id": "two_handed17",
       "level_interval": [
         1,
         100
       ]
+    },
+    {
+      "id": "bleed15",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "jewel_slot1986",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(255, 220, 110)>{新珠寶}\n<green>{珠寶：} 稀有紅寶石\n近戰擊中時，獲得1層盛怒"
     },
     {
       "id": "projectiles21_",
@@ -63,7 +64,7 @@
       ]
     },
     {
-      "id": "AscendancyDuelist1Style3Choice3Notable3",
+      "id": "armour_break28",
       "level_interval": [
         1,
         100
@@ -77,7 +78,7 @@
       ]
     },
     {
-      "id": "one_handed21",
+      "id": "two_handed7",
       "level_interval": [
         1,
         100
@@ -91,30 +92,29 @@
       ]
     },
     {
-      "id": "attack23_",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 2
-    },
-    {
-      "id": "dexterity13",
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
-    },
-    {
-      "id": "attack33_",
+      "id": "armour_break29",
       "level_interval": [
         1,
         100
       ]
     },
     {
-      "id": "attack32_",
+      "id": "two_handed18",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
+      "id": "strength36",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(162, 207, 251)>{選擇智慧（+5 智慧）}"
+    },
+    {
+      "id": "two_handed6",
       "level_interval": [
         1,
         100
@@ -135,6 +135,21 @@
       ]
     },
     {
+      "id": "strength39_",
+      "level_interval": [
+        1,
+        100
+      ],
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+    },
+    {
+      "id": "armour_break37",
+      "level_interval": [
+        1,
+        100
+      ]
+    },
+    {
       "id": "melee24_",
       "level_interval": [
         1,
@@ -149,13 +164,6 @@
       ]
     },
     {
-      "id": "one_handed26",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "duelist_mercenary_notable2",
       "level_interval": [
         1,
@@ -163,20 +171,18 @@
       ]
     },
     {
-      "id": "dual_wielding4",
+      "id": "two_handed14",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
-      "id": "attributes30_",
+      "id": "two_handed5_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+      ]
     },
     {
       "id": "dexterity30_",
@@ -184,17 +190,10 @@
         1,
         100
       ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
     },
     {
-      "id": "dual_wielding5",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "attack31",
+      "id": "two_handed20",
       "level_interval": [
         1,
         100
@@ -205,40 +204,28 @@
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "melee21",
       "level_interval": [
         1,
         100
-      ],
-      "weapon_set": 2
+      ]
     },
     {
-      "id": "attributes42",
+      "id": "bleed6",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
+      ]
     },
     {
-      "id": "dexterity73",
+      "id": "bleed21_",
       "level_interval": [
         1,
         100
-      ],
-      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
-    },
-    {
-      "id": "dual_wielding7",
-      "level_interval": [
-        1,
-        100
-      ],
-      "weapon_set": 1
+      ]
     },
     {
       "id": "dexterity69",
@@ -263,43 +250,15 @@
       ]
     },
     {
-      "id": "one_handed23",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dual_wielding1",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
       "id": "strength37",
       "level_interval": [
         1,
         100
       ],
-      "additional_text": "<rgb(200, 103, 110)>{選擇力量（+5 力量）}"
+      "additional_text": "<rgb(134, 189, 163)>{選擇敏捷（+5 敏捷）}"
     },
     {
-      "id": "attack34",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "dual_wielding2",
-      "level_interval": [
-        1,
-        100
-      ]
-    },
-    {
-      "id": "AscendancyDuelist1Start",
+      "id": "projectiles20",
       "level_interval": [
         1,
         100
@@ -317,23 +276,40 @@
       "level_interval": [
         1,
         100
+      ]
+    },
+    {
+      "id": "AscendancyDuelist1Style3Choice3Notable3",
+      "level_interval": [
+        1,
+        100
       ],
-      "additional_text": "<orange>{武器專精：}套裝 I：信念｜套裝 II：信念｜套裝 III：毀滅"
+      "weapon_set": 1,
+      "additional_text": "免費武器專精：信念"
+    },
+    {
+      "id": "AscendancyDuelist1Style1Choice2Notable3",
+      "level_interval": [
+        1,
+        100
+      ],
+      "weapon_set": 2,
+      "additional_text": "免費武器專精：深思"
     }
   ],
   "skills": [
     {
-      "id": "Metadata/Items/Gem/SkillGemCyclone",
+      "id": "Metadata/Items/Gems/SkillGemPerforate",
       "level_interval": [
         26,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}旋風斬（等級 8）\n輔助：氣勢、野性殘暴 II",
+      "additional_text": "<rgb(255, 220, 110)>{新技能}\n<rgb(170, 205, 235)>{套裝 I：}裂地刺穿（等級 8）\n輔助：集中範圍、野性殘暴 II",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemMomentum",
+          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
           "level_interval": [
-            22,
+            1,
             100
           ]
         },
@@ -347,22 +323,22 @@
       ]
     },
     {
-      "id": "Metadata/Items/Gems/SkillGemIntimidate",
+      "id": "Metadata/Items/Gem/SkillGemCyclone",
       "level_interval": [
         26,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 II：}威嚇（等級 8）\n輔助：集中範圍、野性殘暴 I",
+      "additional_text": "<rgb(255, 220, 110)>{新技能}\n<rgb(170, 205, 235)>{套裝 I：}旋風斬（等級 8）\n輔助：氣勢、效率 I",
       "support_skills": [
         {
-          "id": "Metadata/Items/Gems/SupportGemConcentratedEffect",
+          "id": "Metadata/Items/Gems/SupportGemMomentum",
           "level_interval": [
-            1,
+            22,
             100
           ]
         },
         {
-          "id": "Metadata/Items/Gems/SupportGemBrutality",
+          "id": "Metadata/Items/Gems/SupportGemInspiration",
           "level_interval": [
             1,
             100
@@ -373,10 +349,10 @@
     {
       "id": "Metadata/Items/Gem/SkillGemWarBanner",
       "level_interval": [
-        26,
+        14,
         100
       ],
-      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}戰爭之旗（等級 8）\n輔助：延長持續時間 I",
+      "additional_text": "<rgb(170, 205, 235)>{套裝 I／套裝 II：}戰爭之旗（等級 5）\n輔助：延長持續時間 I",
       "support_skills": [
         {
           "id": "Metadata/Items/Gems/SupportGemPersistence",
@@ -386,6 +362,14 @@
           ]
         }
       ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemHeraldOfBlood",
+      "level_interval": [
+        26,
+        100
+      ],
+      "additional_text": "<rgb(255, 220, 110)>{新技能}\n<rgb(170, 205, 235)>{套裝 I：}鮮血之捷（等級 8）"
     }
   ],
   "inventory_slots": [
@@ -394,140 +378,151 @@
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        27,
         100
       ],
-      "additional_text": "<green>{基底：}鐮劍（物品等級 27）\n使用此武器時近戰打擊範圍提高 25%\n物理傷害提高 74%\n附加 7 至 13 物理傷害\n符文：鍛鐵符文（武器）"
-    },
-    {
-      "inventory_id": "Weapon1",
-      "slot_x": 1,
-      "slot_y": 0,
-      "level_interval": [
-        1,
-        100
-      ],
-      "additional_text": "<green>{基底：}鐮劍（物品等級 27）\n使用此武器時近戰打擊範圍提高 25%\n物理傷害提高 74%\n附加 7 至 13 物理傷害\n符文：鍛鐵符文（武器）"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}弧形彎刀（物品等級 27）\n增加74%物理傷害\n鑲嵌：低階鍛鐵符文 x2"
     },
     {
       "inventory_id": "BodyArmour1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        26,
         100
       ],
-      "additional_text": "<green>{基底：}符鍛鑲釘背心（物品等級 26）\n+77 閃避值\n+49 最大生命\n閃避值提高 34%\n符文：肉體符文、鍛鐵符文（護甲）"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}符鍛斗篷鎖甲（物品等級 26）\n+35精魂\n鑲嵌：崇敬稜鏡符文、低階沙漠符文"
     },
     {
       "inventory_id": "Helm1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        27,
         100
       ],
-      "additional_text": "<green>{基底：}符鍛裹頭便帽（物品等級 26）\n+49 最大生命\n+77 閃避值\n閃避值提高 34%\n符文：肉體符文"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}符鍛尖頂巨盔（物品等級 27）\n+49最大生命\n鑲嵌：低階沙漠符文"
     },
     {
       "inventory_id": "Gloves1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        28,
         100
       ],
-      "additional_text": "<green>{基底：}符鍛分段護腕（物品等級 28）\n+77 閃避值\n+49 最大生命\n閃避值提高 34%\n符文：鍛鐵符文（護甲）"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}符鍛分段護腕（物品等級 28）\n+77閃避值\n鑲嵌：低階暴風符文"
     },
     {
       "inventory_id": "Boots1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        27,
         100
       ],
-      "additional_text": "<green>{基底：}符鍛鉚釘長靴（物品等級 28）\n移動速度提高 15%\n+49 最大生命\n+77 閃避值\n符文：肉體符文"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}符鍛鑲邊脛甲（物品等級 27）\n增加15%移動速度\n鑲嵌：低階肉體符文"
     },
     {
       "inventory_id": "Amulet1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        25,
         100
       ],
-      "additional_text": "<green>{基底：}恆星項鍊（物品等級 24）\n+6 全部能力值\n最大能量護盾提高 17%\n閃避值提高 17%\n+49 最大生命"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}恆星項鍊（物品等級 31）\n+6點全部能力值\n+49最大生命"
     },
     {
       "inventory_id": "Ring1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        20,
         100
       ],
-      "additional_text": "<green>{基底：}鍛鐵戒指（物品等級 25）\n攻擊附加 1 至 4 物理傷害\n+65 閃避值\n+49 最大生命"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}鍛鐵戒指（物品等級 31）\n攻擊附加1至4物理傷害\n+7%全元素抗性"
     },
     {
       "inventory_id": "Ring2",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        20,
         100
       ],
-      "additional_text": "<green>{基底：}鍛鐵戒指（物品等級 25）\n攻擊附加 1 至 4 物理傷害\n+65 閃避值\n+49 最大生命"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}鍛鐵戒指（物品等級 31）\n攻擊附加1至4物理傷害\n+7%全元素抗性"
     },
     {
       "inventory_id": "Belt1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        25,
         100
       ],
-      "additional_text": "<green>{基底：}板甲腰帶（物品等級 25）\n+160 護甲值\n有 2 個護符欄位\n+49 最大生命\n+88 護甲值\n+44 最大魔力"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}板甲腰帶（物品等級 31）\n+160護甲值\n有2個護符欄位\n+49最大生命"
     },
     {
       "inventory_id": "Flask1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        23,
         100
       ],
-      "additional_text": "<green>{基底：}巨型生命藥劑（物品等級 28）\n減少 50% 恢復量\n立即回復"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}巨型生命藥劑（物品等級 27、品質 20%）\n25%恢復量立即恢復"
     },
     {
       "inventory_id": "Flask1",
       "slot_x": 1,
       "slot_y": 0,
       "level_interval": [
-        1,
+        23,
         100
       ],
-      "additional_text": "<green>{基底：}巨型魔力藥劑（物品等級 28）\n增加 60% 恢復量\n每秒獲得 0.25 次充能"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}巨型魔力藥劑（物品等級 23、品質 20%）\n增加53%恢復量"
     },
     {
       "inventory_id": "Charm1",
       "slot_x": 0,
       "slot_y": 0,
       "level_interval": [
-        1,
+        16,
         100
       ],
-      "additional_text": "<green>{基底：}解凍護符（物品等級 28）\n當你被冰凍時使用"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}紅玉護符（物品等級 21）\n當你被火焰傷害擊中時使用\n同時賦予106層守護"
     },
     {
       "inventory_id": "Charm1",
       "slot_x": 1,
       "slot_y": 0,
       "level_interval": [
-        1,
+        16,
         100
       ],
-      "additional_text": "<green>{基底：}止血護符（物品等級 28）\n當你開始流血時使用"
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}紅玉護符（物品等級 21）\n當你被火焰傷害擊中時使用\n同時賦予106層守護"
+    },
+    {
+      "inventory_id": "Charm1",
+      "slot_x": 2,
+      "slot_y": 0,
+      "level_interval": [
+        20,
+        100
+      ],
+      "additional_text": "<rgb(255, 220, 110)>{新裝備}\n<green>{基底：}黃玉護符（物品等級 26）\n當你被閃電傷害擊中時使用\n使用後恢復65魔力"
+    },
+    {
+      "inventory_id": "Weapon2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "level_interval": [
+        27,
+        100
+      ],
+      "additional_text": "<rgb(170, 205, 235)>{套裝 II（與套裝 I 共用）：}不需第二件，在裝備頁右鍵點武器組按鈕，設為兩套共用\n<green>{基底：}弧形彎刀（物品等級 27）\n增加74%物理傷害\n鑲嵌：低階鍛鐵符文 x2"
     }
   ]
 }
+

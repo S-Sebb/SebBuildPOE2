@@ -10,7 +10,24 @@ test "charge package supplies the boss on a finished mapping bar and keeps its c
         stage.tier = .Chase
         stage.budget_cap_div = .None
         let saved = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
-        let st = saved.results.stages[7u64].state
+        let st = saved.results.stages[7u64].state.clone()
+        // The refreshed Mid pack already runs the charge package; revert to a
+        // pre-package mapping bar so challenge_charge_boss supplies it.
+        let kept = Vec.new<sebbuild.poe_types.EquippedSkill>()
+        for eq in st.skills.view_of() {
+            if eq.name == "Engage" || eq.name == "Rending Dash" { continue }
+            let sk = eq.clone()
+            if sk.name == "Eviscerate" {
+                sk.name = "Perforate"
+                sk.role = "boss"
+                sk.skill_id = 0u16
+                sk.support_ids = []
+            }
+            kept.push(sk)
+        }
+        st.skills = kept
+        st.primary_boss_skill = "Perforate"
+        st = sebbuild.poe_sim.hydrate_state_for_eval(world, st)
         assert st.primary_clear_skill == "Cyclone" && st.primary_boss_skill != "Eviscerate"
         let out = Vec.new<sebbuild.poe_types.BuildState>()
         assert challenge_charge_boss(world, spec, stage, st, eval_state(world, spec, stage, st), mut out) > 0u64

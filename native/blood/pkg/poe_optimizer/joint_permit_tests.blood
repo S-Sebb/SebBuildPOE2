@@ -9,7 +9,15 @@ test "A weapon pair gets its permission from the modelled rule, by a connected r
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
         let st = published_state(world, loaded.results.stages[9u64].state)
         st.shared_nodes = without_node(st.shared_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
+        // Pruning Giant's Blood leaves its two connector attribute nodes (3446, 62498) dangling.
+        st.shared_nodes = without_node(st.shared_nodes.view_of(), 3446i32)
+        st.shared_nodes = without_node(st.shared_nodes.view_of(), 62498i32)
         // The published tree predates the rule for weapon set points.
+        let asc = Vec.new<i32>()
+        for n in st.asc_nodes.view_of() {
+            if !sebbuild.poe_types.is_manifold_master_weapon_mastery_id(n) { asc.push(n) }
+        }
+        st.asc_nodes = asc
         st.ws1_nodes = []
         st.ws2_nodes = []
         st.ws3_nodes = []
