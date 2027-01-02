@@ -1064,8 +1064,11 @@ pub fn compute_defense_for_ws_with(
     let avg_taken_mult: f64 = std.f64.max(0.05, (1.0 - evade_c) * (1.0 - defl_c * defl_dr))
 
     let mat: [f64; 25] = build_conv_matrix(ws_stats, ex)
+    // A full Runic Ward absorbs one large hit before anything else does, as in PoB2
+    // (CalcDefence.lua:553-560). The branch for fights below adds it together with Guard.
+    let ward: f64 = if !bare { 0.0 } else if ex.runic_ward_max > 0.0 { ex.runic_ward_max } else { std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)) }
     let base_inp = sebbuild.combat_sim.DefenseInputC {
-        effective_life: mom_life,
+        effective_life: mom_life + ward,
         energy_shield: eff_es,
         armour: phys_armour,
         armour_applies_to_ele_pct: ele_ar_pct_eff,
@@ -1108,7 +1111,7 @@ pub fn compute_defense_for_ws_with(
         }
     }
 
-    let pool_val: f64 = total_hit_pool
+    let pool_val: f64 = total_hit_pool + ward
     let ps: f64 = 1.0
     let es_s: f64 = 1.0
     let cs: f64 = 1.0

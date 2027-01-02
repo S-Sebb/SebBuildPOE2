@@ -500,6 +500,11 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     let rw_ex = DefenseExtras { bare_pob: false, runic_ward_max: 600.0 }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, rw_ex) > base_ehp
 
+    // One large hit meets a full Runic Ward first, in the PoB-style figure too.
+    let no_ward = compute_defense_for_ws_with(ws, 82i32, false, bare).phys_max_hit
+    let with_ward = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras { bare_pob: true, runic_ward_max: 600.0 }).phys_max_hit
+    assert with_ward > no_ward + 590.0
+
     // An unused Rage capacity cannot activate Abyssus.
     let ab_ex = DefenseExtras { bare_pob: false, has_abyssus: true, max_rage: 30.0 }
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, ab_ex) == base_ehp
