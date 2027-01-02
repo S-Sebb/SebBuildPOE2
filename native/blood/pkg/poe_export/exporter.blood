@@ -1545,22 +1545,16 @@ fn guide_set(mask: u8, boss: bool) -> u8 {
     if (mask & 3u8) == 3u8 { if boss { 2u8 } else { 1u8 } } else { mask & 3u8 }
 }
 
-fn measured_guide(sr: sebbuild.poe_types.UnifiedStageResult, sword: bool, zh: bool, db: sebbuild.poe_gems.GemDB) -> str {
+fn measured_guide(sr: sebbuild.poe_types.UnifiedStageResult, zh: bool, db: sebbuild.poe_gems.GemDB) -> str {
     let st = sr.state
     let tips = Vec.new<str>()
-    // LayoutScores.observe records the minimum, not the identity of the slowest
-    // layout. Sword uses three 24s windows. Dagger runs to a pack goal.
+    // LayoutScores.observe records the minimum, not the identity of the slowest layout.
     let tl = sr.sim.clear_timeline
     if tl.ordinary_duration_s > 0.0 {
         let count = i32_to_str(tl.min_ordinary_packs)
         let goal = if sr.tier == .Campaign { i32_to_str(sebbuild.poe_sim.CAMPAIGN_PACKS) } else { "60" }
-        if sword && std.f64.abs(tl.ordinary_duration_s - 72.0) < 0.01 {
-            tips.push(if zh { "密集、連續和稀疏怪群各測 24 秒，最少清完 ${count} 群。清怪傷害無法直接反映稀疏怪群的清理速度" }
-                else { "Across dense, chained and sparse layouts, the lowest count was ${count} full packs in 24s. Clear DPS alone can overstate progress on sparse packs" })
-        } else if !sword {
-            tips.push(if zh { "一般怪群各地形測試最少清完 ${count} 群（目標 ${goal} 群）" }
-                else { "Fewest full packs cleared across ordinary layouts: ${count} of ${goal}" })
-        }
+        tips.push(if zh { "一般怪群各地形測試最少清完 ${count} 群（目標 ${goal} 群）" }
+            else { "Fewest full packs cleared across ordinary layouts: ${count} of ${goal}" })
     }
     // Atziris_Splendour.txt:90-94 and https://poe2db.tw/us/Atziris_Splendour.
     // parse_additional_augment_slot_mask only credits explicitly named slots.
@@ -6604,7 +6598,7 @@ fn build_pob2_xml_with_measured_ehp(
         if !silas.is_empty() { extra.push(silas) }
         let play = stage_play_notes(sr.state, false, true, bm)
         if !play.is_empty() { extra.push(play) }
-        let context = measured_guide(sr, spec.build_id == "maa_sword", false, gem_db)
+        let context = measured_guide(sr, false, gem_db)
         if !context.is_empty() { extra.push(context) }
         let links = linked_attack_notes(sr.state, .En, gem_db, sebbuild.poe_export_core.ZhTwDict.empty())
         if !links.is_empty() { extra.push(links) }
