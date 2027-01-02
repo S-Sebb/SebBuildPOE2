@@ -11,6 +11,7 @@ priv fn gear_events(ws: sebbuild.poe_types.ResolvedWeaponSetStats, attack: bool)
         onslaught_chance: if always { 0.0 } else { with_weapon * s.get(sebbuild.poe_types.STAT_WEAPON_KILL_ONSLAUGHT_CHANCE) / 100.0 },
         intimidate_chance: (s.get(sebbuild.poe_types.STAT_INTIMIDATE_CHANCE) + with_weapon * s.get(sebbuild.poe_types.STAT_WEAPON_INTIMIDATE_CHANCE)) / 100.0,
         weakness_s: s.get(sebbuild.poe_types.STAT_CRIT_WEAKNESS_PRESENCE_S),
+        overkill_share: s.get(sebbuild.poe_types.STAT_OVERKILL_SPLASH) / 100.0,
         damage_per_s: s.get(sebbuild.poe_types.STAT_PRESENCE_DMG_PER_S),
     }
 }

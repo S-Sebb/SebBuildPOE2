@@ -21,6 +21,9 @@ test "only kills of the past 4 seconds count, each of them, and none against a b
     let p = live_replay(st, cfg, 3.0)
     assert std.f64.abs(p.radius_scale - std.f64.sqrt(1.41 / 1.2)) < 1e-9 && std.f64.abs(p.hob_radius - 1.5 * std.f64.sqrt(1.35 / 1.2)) < 1e-9
     assert walk_speed_pct(st, cfg, 3.0) == 24.0
+    cfg.walk_per_frenzy = 5.0
+    st.frenzy = 3i32
+    assert walk_speed_pct(st, cfg, 3.0) == 39.0
     for _ in 0i32..30i32 { st.note_kill(7.0, 0.0) }
     assert st.recent_kills(7.0) == 10i32
     assert std.f64.abs(live_speed_mult(st, cfg, 7.0, 0.0, true, true) - 1.78 / 1.5) < 1e-9

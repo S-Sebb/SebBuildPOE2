@@ -210,7 +210,12 @@ fn swing_through(
         let low = life - st.nearby_damage[i] <= 0.35 * life
         let execute = if low == hit.met_low_life { 1.0 } else if low { hit.low_life_more } else { 1.0 / hit.low_life_more }
         let damage = execute * ((if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 }))
-        let _ = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
+        let over = st.util.gear.overkill_share * (damage - life + st.nearby_damage[i])
+        let (_, died) = hurt_nearby(mut st, cfg, mut session, t, damage, pack + aim, pack + j)
+        if !died || over <= 0.0 { continue }
+        for k in (aim + 1i32)..n {
+            if in_pack_radius(st.foes, i, k.to_u64(), OVERKILL_SPLASH_M) { let _ = hurt_nearby(mut st, cfg, mut session, t, over, pack + aim, pack + k) }
+        }
     }
 }
 

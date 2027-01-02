@@ -821,6 +821,11 @@ fn apply_heralds_from_query(
     st.note_kill(t_led, st.target_bleeds)
     st.util.boosts.killed(t_led)
     st.util.gear.killed(t_led, direct_hit_killed)
+    // Overkill is damage a Hit has already dealt, so nothing scales it again.
+    if direct_hit_killed && st.util.gear.overkill_share > 0.0 {
+        let over = st.util.gear.overkill_share * killing_overkill(hp_before, target_hit_dmg, target_dmg, n_hits, step_flags)
+        let _ = splash_from(mut st, cfg, mut session, t_led, over, OVERKILL_SPLASH_M, st.packs_killed - 1i32, 0.0)
+    }
     // Blade_of_Night.txt:48-55,128-159,486-492.
     if grasp_exp_dmg > 0.0 && cfg.replay.size() > 0i32 {
         let _ = pack_explosion(mut st, cfg, mut session, t_led, grasp_exp_dmg, 1.8 * live_replay(st, cfg, t_led).radius_scale)
@@ -1097,53 +1102,7 @@ fn apply_heralds_from_query(
     // STRICTLY gated on `attack_hit_kill` (non-Herald Attack killing blow only; never DoT/HoT kills!),
     // with overkill computed strictly from remaining HP at the killing hit (`hp_before`).
     if !no_dot && attack_hit_kill && hc.has_hoa && !hc.hoa_no_ele_dmg {
-        // R24 Code 2 #1: Scale epsilon with HP so exact lethal hits on large HP pools
-        // (e.g. 2 * 25,000 == 50,000) produce 0.0 overkill instead of false HoA triggers.
-        let rel_eps: f64 = std.f64.max(1e-9, hp_before * 1e-12)
-        let kb_overkill: f64 = 0.0
-        if target_hit_dmg > 0.0 {
-            if step_flags.strike_esc_step > 0.0 {
-                let max_k: i32 = if step_flags.strike_count > 0i32 {
-                    step_flags.strike_count
-                } else {
-                    std.num.max(1i32, n_hits)
-                }
-                let hp_rem: f64 = hp_before
-                let rem_tot: f64 = target_dmg
-                let found_kill: bool = false
-                for k in 0i32..max_k {
-                    if found_kill || rem_tot <= rel_eps {
-                        break
-                    }
-                    let strike_d: f64 = std.f64.min(
-                        target_hit_dmg * (1.0 + step_flags.strike_esc_step * k.to_f64()),
-                        rem_tot,
-                    )
-                    rem_tot = rem_tot - strike_d
-                    if strike_d + rel_eps >= hp_rem {
-                        let raw_ok: f64 = std.f64.max(0.0, strike_d - hp_rem)
-                        kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
-                        found_kill = true
-                    } else {
-                        hp_rem = hp_rem - strike_d
-                    }
-                }
-                if !found_kill && rem_tot > 0.0 && hp_rem > 0.0 {
-                    let raw_ok: f64 = std.f64.max(0.0, rem_tot - hp_rem)
-                    kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
-                }
-            } else {
-                let full_before: f64 = std.f64.max(0.0, std.f64.floor((hp_before - rel_eps) / target_hit_dmg))
-                let hp_rem_before: f64 = std.f64.max(0.0, hp_before - full_before * target_hit_dmg)
-                let spent_before: f64 = full_before * target_hit_dmg
-                let lethal_d: f64 = std.f64.min(target_hit_dmg, std.f64.max(0.0, target_dmg - spent_before))
-                let raw_ok: f64 = std.f64.max(0.0, lethal_d - hp_rem_before)
-                kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
-            }
-        } else {
-            let raw_ok: f64 = std.f64.max(0.0, target_dmg - hp_before)
-            kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
-        }
+        let kb_overkill: f64 = killing_overkill(hp_before, target_hit_dmg, target_dmg, n_hits, step_flags)
         if kb_overkill >= 0.20 * bl_max_hp {
             let active_w: i32 = count_active_withers(st, t)
             let w_st: i32 = if active_w > 10i32 { 10i32 } else { active_w }
@@ -1339,4 +1298,56 @@ fn recover_kill_scaled(cfg: TimelineConfig, mut session: sebbuild.combat_sim.Com
         session.ledger_hit(1i32, t_led, 0.0, 0.0, mok_total, false, 0.0)
     }
     if cfg.mana_on_kill_pct < 0.0 { let _ = session.lose_mana(t_led, -cfg.mana_on_kill_pct * cfg.max_mana) }
+}
+
+// Keywords.txt:501-504. The damage of the killing hit beyond the Life that was left.
+priv fn killing_overkill(hp_before: f64, single_hit_dmg: f64, single_target_dmg: f64, n_hits: i32, step_flags: HeraldStepFlags) -> f64 {
+    // R24 Code 2 #1: Scale epsilon with HP so exact lethal hits on large HP pools
+    // (e.g. 2 * 25,000 == 50,000) produce 0.0 overkill instead of false HoA triggers.
+    let rel_eps: f64 = std.f64.max(1e-9, hp_before * 1e-12)
+    let kb_overkill: f64 = 0.0
+    if single_hit_dmg > 0.0 {
+        if step_flags.strike_esc_step > 0.0 {
+            let max_k: i32 = if step_flags.strike_count > 0i32 {
+                step_flags.strike_count
+            } else {
+                std.num.max(1i32, n_hits)
+            }
+            let hp_rem: f64 = hp_before
+            let rem_tot: f64 = single_target_dmg
+            let found_kill: bool = false
+            for k in 0i32..max_k {
+                if found_kill || rem_tot <= rel_eps {
+                    break
+                }
+                let strike_d: f64 = std.f64.min(
+                    single_hit_dmg * (1.0 + step_flags.strike_esc_step * k.to_f64()),
+                    rem_tot,
+                )
+                rem_tot = rem_tot - strike_d
+                if strike_d + rel_eps >= hp_rem {
+                    let raw_ok: f64 = std.f64.max(0.0, strike_d - hp_rem)
+                    kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
+                    found_kill = true
+                } else {
+                    hp_rem = hp_rem - strike_d
+                }
+            }
+            if !found_kill && rem_tot > 0.0 && hp_rem > 0.0 {
+                let raw_ok: f64 = std.f64.max(0.0, rem_tot - hp_rem)
+                kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
+            }
+        } else {
+            let full_before: f64 = std.f64.max(0.0, std.f64.floor((hp_before - rel_eps) / single_hit_dmg))
+            let hp_rem_before: f64 = std.f64.max(0.0, hp_before - full_before * single_hit_dmg)
+            let spent_before: f64 = full_before * single_hit_dmg
+            let lethal_d: f64 = std.f64.min(single_hit_dmg, std.f64.max(0.0, single_target_dmg - spent_before))
+            let raw_ok: f64 = std.f64.max(0.0, lethal_d - hp_rem_before)
+            kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
+        }
+    } else {
+        let raw_ok: f64 = std.f64.max(0.0, single_target_dmg - hp_before)
+        kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
+    }
+    kb_overkill
 }

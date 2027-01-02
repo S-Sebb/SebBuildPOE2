@@ -3,6 +3,9 @@
 // ASSUMPTIONS.md G-MECH-20.
 namespace sebbuild.poe_sim_timeline
 
+// stat_descriptions_1.0.tsv:9374, a fixed distance.
+const OVERKILL_SPLASH_M: f64 = 2.0
+
 @derive(Copy, Eq)
 pub struct GearEvents {
     pub onslaught_s: f64 = 0.0,             // "You gain Onslaught for N seconds on Kill"
@@ -17,6 +20,7 @@ pub struct GearEvents {
     pub crit_impales: i32 = 0i32,
     pub cold_impales: bool = false,
     pub uses: i32 = 0i32,
+    pub overkill_share: f64 = 0.0,          // of Overkill damage, to enemies within 2 metres
     pub onslaught_acc: f64 = 0.0,
     pub onslaught_until: f64 = -1.0,
     pub intimidate_acc: f64 = 0.0,
