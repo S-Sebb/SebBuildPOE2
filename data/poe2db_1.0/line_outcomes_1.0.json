@@ -2224,9 +2224,11 @@
       "scope": "attack"
     },
     "#% increased cost of skills for each # total mana spent recently": {
-      "state": "modelled",
-      "scope": "player skills",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Indigon"
+      "state": "unsupported_drawback",
+      "reason": "Ignored: cost increase per Mana spent Recently (actual spend rate is not simulated; fails closed).",
+      "stat_ids": [
+        "mana_cost_+%_per_200_mana_spent_recently"
+      ]
     },
     "#% increased critical damage bonus": {
       "state": "modelled",
@@ -14036,9 +14038,11 @@
       ]
     },
     "sacrifice #% of maximum life to gain that much energy shield when you cast a spell": {
-      "state": "modelled",
-      "scope": "player spells",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Demon Stitcher"
+      "state": "unsupported_drawback",
+      "reason": "Ignored: Life sacrifice per Spell cast (actual cast rate is not simulated; fails closed).",
+      "stat_ids": [
+        "sacrifice_%_maximum_life_to_gain_as_es_on_spell_cast"
+      ]
     },
     "sacrifice #% of maximum life to gain that much guard when you dodge roll": {
       "state": "unsupported_drawback",
@@ -14522,9 +14526,11 @@
       "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Makoto"
     },
     "take # fire damage when you ignite an enemy": {
-      "state": "modelled",
-      "scope": "player",
-      "via": "native/blood/pkg/poe_uniques/drawback_uniques.blood#Fireflower"
+      "state": "unsupported_drawback",
+      "reason": "Ignored: self Fire damage per Ignite (actual ignite rate is not simulated; fails closed).",
+      "stat_ids": [
+        "fire_damage_taken_when_enemy_ignited"
+      ]
     },
     "take #% of mana costs you pay for skills as physical damage": {
       "state": "modelled",
