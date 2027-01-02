@@ -1,71 +1,41 @@
-# PoE2 1.0.1 Local Datamine & Reference Data Index
+# Game Data Index
 
-> **SebBuildPOE2 Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0.1` · **Inventory Audited Against:** `origin/main @ 2147308`
+Where the game data in this repository comes from and what it is for. How to use the sources is in [AGENTS.md](../AGENTS.md).
 
-Index of all verbatim Path of Exile 2 `1.0.1` datamines, Priority-1 GGPK coverage in `core/gem_meta.py` / `core/support_families.py` / `core/campaign_choices.py` / `core/gear_attributes.py` / `core/export_helpers.py`, passive tree JSONs (`5,631` total nodes, `4,341` reachable regular nodes & `15` regular `unlockConstraint` gated nodes), patch notes (`1.0.0`–`1.0.1`), mod-pool tables, economy snapshots, `.build` schema, audited result snapshots, and shared Python/C++17 tooling in this repository.
+## Pages of poe2db.tw (`data/poe2db_1.0/*.txt`)
 
----
+Saved pages of [poe2db.tw](https://poe2db.tw/us/), which is mined from the game files of 1.0 and 1.0.1. Each is named like its page: `Cyclone.txt`, `Greentusk.txt`. Read the stat block **and** the version history at its end. Pages used most often:
 
-## 1. Project & Build Documentation
-- [README.md](../README.md) — Project overview, finalized `main @ 2147308` PoE2 1.0.1 10-stage build summaries (`invoker_dagger_en` [`31fc0`](https://poe.ninja/poe2/pob/31fc0) + `maa_sword_zh_tw` [`31fc2`](https://poe.ninja/poe2/pob/31fc2)), unified shared core architecture, CLI usage, and live/offline publishing note.
-- [BUILD_PRINCIPLES.md](BUILD_PRINCIPLES.md) — Global PoE2 1.0.1 build design, equal-footing ascendancy & exact global tree optimization, unified 3-axis criteria (Clearing, Expedition Clearing at `75%` Ele / `50%` Chaos, Bossing), one shared pipeline for every build, `Engage` on every pack & Set II Combo-protection principles, 60-pack & fast-pack sustain floors, live PoB2 `v0.28.0` EHP floors, base 9 Skill Gem Slot + 90/90 Lineage/`gemFamily` legality, 10-stage progression, whole-build budget standards, and in-game `.build` guide rules.
-- [ASSUMPTIONS.md](ASSUMPTIONS.md) — Global modeling assumptions registry (C++17 Exact Global Passive-Tree DP Solver, unified 3-axis `fun_comfort` contract, unified 7-choice campaign rewards, decoupled gear-attribute suffixes, `15` regular `unlockConstraint` nodes, `BASE_SKILL_GEM_SLOTS = 9`, 90/90 `is_lineage=True`, `gemFamily`, `Seething Ultimate Life Flask` GGPK lines, 60-pack steady-state + Lv68/75 fast-pack sustain, chronological 4-scenario `Eviscerate` + WS3 Dual Greentusk replay, Set II-only `Cyclone`, PoE2 1.0.1 tables, public-tech gems, monster/leech baselines, verified 3-Liquid-Emotion anoint pricing, and provisional budget disclosures).
-- [Monk Dagger PRINCIPLES.md](../builds/invoker_dagger_en/PRINCIPLES.md) — `invoker_dagger_en` (`v10.0.0`, `en`, `poe.ninja/poe2/pob/31fc0`) finalized 10/10 coherent `Acolyte of Chayula` build notes, PoE2 1.0.1 & unified 3-axis results, removal of all 4 Acolyte handicaps, monotonic `Shroud Lv1`, public-tech integration (`Original Sin`, `Coward's Legacy`, `Belmund's Bane` WS2 `Batwing Brume`, `Mana Remnants`, `Volatile Shades`, `Blade Vortex`), and caution points.
-- [Master at Arms Sword PRINCIPLES.md](../builds/maa_sword_zh_tw/PRINCIPLES.md) — `maa_sword_zh_tw` (`v9.0.0`, `zh-TW`, `poe.ninja/poe2/pob/31fc2`) finalized 10-stage build notes, PoE2 1.0.1 & unified 3-axis results (`410,726` Late Clear, `2.75M` Chase Boss / `3.83M` steady-state / `1.43M` Exp Clear / `23,509` live PoB2 EHP), Dash-first `Eviscerate` + rare/tough-wave/boss WS3 Dual Greentusk `Engage`, deterministic Set II-only `Cyclone` binding, Carn Dec 21 public-tech benchmark, clear-skill comparisons, and caution points.
+- [Keywords.txt](../data/poe2db_1.0/Keywords.txt): what every game term means.
+- [Quest_us.txt](../data/poe2db_1.0/Quest_us.txt): campaign rewards.
+- [Lineage_Supports.txt](../data/poe2db_1.0/Lineage_Supports.txt), [Rune.txt](../data/poe2db_1.0/Rune.txt), [Soul_Core.txt](../data/poe2db_1.0/Soul_Core.txt), [Idol.txt](../data/poe2db_1.0/Idol.txt).
 
----
+`Impale_kw.txt` is the page of the keyword, `Impale.txt` that of the support.
 
-## 2. Reference Trees, Patch Notes, Economy Snapshot & Schema
-- [tree-1.0.0.json](../data/reference/tree-1.0.0.json) — Refreshed PoE2 `1.0.1` passive tree (`5,631` total nodes, `4,341` reachable regular nodes for Monk/Duelist, `3,014` small passives + `305` attribute passives, `15` regular non-ascendancy `unlockConstraint` gated nodes), coordinates, `groups`, `classes`, `overridePairs`, `skillOverrides`, exact 3-Liquid-Emotion notable `recipe` lists, and all Ascendancies.
-- [poe2db_tree_1.0_us.json](../data/reference/poe2db_tree_1.0_us.json) — Refreshed PoE2DB `1.0.1` node-hash-to-string-ID mapping used to generate `.build` passive IDs and verify PoE2DB binary tree URLs.
-- [poe2-build.schema.json](../data/reference/poe2-build.schema.json) — Draft 2020-12 JSON schema for validating official PoE2 in-game `.build` files.
-- [public_choices.json](../data/reference/public_choices.json) — How often public characters of our ascendancies and weapon classes use each choice, and which they combine. Counted by `native/blood/pkg/poe_effect/public_builds.py` from the PoB Redux build corpus (CC BY 4.0). Not a source for game facts: it only orders what the search tries.
-- [economy_snapshot_2026_12_18.json](../src/sebbuild_poe2/invoker/economy_snapshot_2026_12_18.json) — Committed `Conquerors of Wraeclast` (`2026-12-18`) exchange snapshot paired with `tree-1.0.0.json` for verified 3-Liquid-Emotion Amulet Anoint pricing (`invoker/budget.py`), uncut gems, augments, and Lineage supports.
-- **Official PoE2 `1.0`–`1.0.1` Patch Notes (`data/reference/patch_notes/` — 4 files):**
-  - [Version_1.0.0.txt](../data/reference/patch_notes/Version_1.0.0.txt) (`1.0.0` release notes; includes passive-tree Armour Break removal at `L808,1130`)
-  - [Version_1.0.0b.txt](../data/reference/patch_notes/Version_1.0.0b.txt) (`1.0.0b` hotfix/patch notes)
-  - [Version_1.0.0c.txt](../data/reference/patch_notes/Version_1.0.0c.txt) (`1.0.0c` patch notes)
-  - [Version_1.0.1.txt](../data/reference/patch_notes/Version_1.0.1.txt) (`1.0.1` patch notes)
+## Tables the program loads (`data/poe2db_1.0/`)
 
----
+| File | Content |
+| --- | --- |
+| `mods_json/` | Affixes by item class, jewels and desecrated affixes included |
+| `bases_1.0.json`, `uniques_1.0.json`, `augments_1.0.json` | Item bases, uniques, runes and other augments |
+| `supports_1.0.1.json`, `lineage_supports_1.0.json` | Support gems |
+| `gem_quality_1.0.json`, `skill_parts_1.0.json` | Effects of gem quality, and the parts of each attack that deal damage. Made by `native/tools/gen_gem_quality.py` |
+| `stat_descriptions_1.0.tsv` | The game's wording of every stat, made by `gen_stat_descriptions.py` |
+| `line_tags_1.0.json` | Tags of affix lines, made by `gen_line_tags.py` |
+| `crafted_mods_1.0.json`, `genesis_mods_1.0.json`, `bloodforged_mods_1.0.json` | Special affixes, made by `gen_crafted_mods.py`, `gen_genesis_mods.py` and `gen_bloodforged_mods.py` |
+| `special_mods_1.0.json` | Desecrated, corrupted, Essence, flask, charm and jewel affixes |
+| `timeless_passives_1.0.json` | What the seeds of timeless jewels give |
+| `line_outcomes_1.0.json`, `support_outcomes_1.0.json` | Our own record of which lines the simulator counts, and why it leaves others out |
+| `market_snapshot_1.0.json`, `special_variant_market_2026-12-16.json` | Prices |
+| `zh_tw_dictionary_1.0.json` | Official names in Traditional Chinese |
 
-## 3. Verbatim PoE2DB 1.0/1.0.1 Dumps (`data/poe2db_1.0/`) & Priority-1 GGPK Tables
+Two files are for reading only, no program loads them: `special_currencies_1.0.json` (what Vaal cultivation, corruption and Orbs of Sacrifice can add) and `crafting_101_extras.json`.
 
-Inventory at `main @ 2147308`: **`539` `.txt` datamine pages** (+17 new PoE2 1.0.1 pages including `Enriched_Bloodstone_Amulet.txt`, `Enriched_Crimson_Amulet.txt`, `Greentusk.txt`, `Bat_Idol.txt`, `Bloodbound_Essence.txt`, `Bluetongue.txt`, `Buried_Blade.txt`, `Caged_Mammoth.txt`, `Cobra_Lash.txt`, `Essence_of_the_Sanguar.txt`, `Goldshaper.txt`, `Irongrasp.txt`, `Pragmatism.txt`, `Scattered_Fragments.txt`, `Toxic_Residue.txt`, `Vipers_Pledge.txt`, `Zalatls_Ire.txt`, plus 13 refreshed 1.0.1 skill/unique/ascendancy dumps) + **`2` JSON market/currency tables** + **`33` raw mod-pool JSON tables** in `data/poe2db_1.0/mods_json/` (with refreshed 1.0.1 `Amulets.json` and `Rings.json`).
+## Other references (`data/reference/`)
 
-- **Priority-1 GGPK Coverage Embedded in `src/sebbuild_poe2/core/`:**
-  - **7-Choice Campaign Quest Rewards (PoB2 0.28 `TreeData/1_0/tree.lua`, `isQuestReward` nodes) & Attribute/Enriched Amulets (`Data/Bases/amulet.lua`):** `core/campaign_choices.py` emits the PoB2 `v0.28.0` quest nodes and their `VariantOverride` choices; `core/gear_attributes.py` & `core/item_model.py` define Priority-1 `Amber`, `Jade`, `Lapis`, `Stellar`, `Enriched Bloodstone`, and `Enriched Crimson` Amulet bases.
-  - **15 Regular `unlockConstraint` Gated Passive Nodes & Full `4,341`-Node Reachable Graph:** `core/tree_graph.py`, `core/exact_tree_solver.py`, `core/_exact_tree_dp.cpp`, `core/tree_parser.py`, and `core/passive_stat_bridge.py` cover 100% of reachable regular nodes with strict `unlockConstraint` prerequisite enforcement.
-  - **Base 9 Skill Gem Slots (`BASE_SKILL_GEM_SLOTS = 9`):** `core/gem_meta.py`, `core/validators.py` (`CalcSetup.lua:1026`, `CalcPerform.lua:3946`, `Classes/SkillsTab.lua:1899-1941`; `Unset Ring` `+1` `Data/Bases/ring.lua:97`; Gemling `Augmented Flesh` `+2` `TreeData/1_0/tree.lua:58488`; item-granted XML binding `invoker/builder.py`).
-  - **Complete 90/90 GGPK `is_lineage=True` Table & Per-Skill `gemFamily` Exclusion:** `_GGPK_LINEAGE_SUPPORTS` (`core/gem_meta.py`) enforcing character-wide `Limit: 1` per distinct Lineage name (`core/validators.py`), paired with GGPK per-skill `gemFamily` mutual exclusion (`core/support_families.py`).
-  - **Public-Tech & Lineage Gem Metadata / Skill-Type Rules:** `Mana Remnants`, `Blazing Critical`, `Meginord's Pride`, `Heightened Charges`, `Ancestral Call II`, `Oisin's Oath`, `Zerphi's Infamy`, `Uruk's Smelting`, `Breachlord's Rift`, `Vorana's Siege`, and `Blood Rage` level/CD/Life tables.
-  - **`Greentusk` / `Engage` & `Seething Ultimate Life Flask` GGPK Lines:**
-    - Dual `Greentusk` (`data/poe2db_1.0/Greentusk.txt`, `Engage.txt`, `maa_sword/items_v4.py`, `maa_sword/engine.py`) — `4.0s` Global `Parried` (`2.0s` base `Keywords.txt:4144-4152` + `2 × 1.0s` global `parry_duration_ms_+`, `3.75s` usable after `0.25s` swap overhead).
-    - `Seething Ultimate Life Flask` (`core/export_helpers.py`, `maa_sword/builder.py`) — verbatim GGPK prefix lines `50% reduced Amount Recovered` + `Instant Recovery` (20Q).
-- **Raw Mod-Pool JSON Tables (`data/poe2db_1.0/mods_json/` — 33 files):**
-  - Weapons & Jewelry: `Daggers.json`, `One_Hand_Swords.json`, `Two_Hand_Swords.json`, `Amulets.json` *(1.0.1)*, `Rings.json` *(1.0.1)*, `Belts.json`.
-  - Armour: `Body_Armours_{dex,dex_int,str,str_dex,str_int}.json`, `Helmets_{int,str,str_dex}.json`, `Gloves_{dex,dex_int,str,str_dex}.json`, `Boots_{dex,dex_int,str,str_dex}.json`.
-  - Jewels: `Ruby.json`, `Emerald.json`, `Sapphire.json`, plus base + desecrated `Time-Lost_{Diamond,Emerald,Ruby,Sapphire}.json` and `Time-Lost_*_desecrated.json`.
-- **Market & Special Currency Tables (`data/poe2db_1.0/` — 2 JSON files):**
-  - [special_currencies_1.0.json](../data/poe2db_1.0/special_currencies_1.0.json) — PoE2 1.0 special currency / Vaal / desecration metadata.
-  - [special_variant_market_2026-12-16.json](../data/poe2db_1.0/special_variant_market_2026-12-16.json) — Dated special-variant market price snapshot (includes `Greentusk` and chase uniques).
-- **Selected High-Traffic `.txt` Reference Pages (`data/poe2db_1.0/` — 539 files total):**
-  - **Core Mechanics & Keywords:** [Keywords.txt](../data/poe2db_1.0/Keywords.txt), [Rage.txt](../data/poe2db_1.0/Rage.txt), [Lineage_Supports.txt](../data/poe2db_1.0/Lineage_Supports.txt), [Intimidate.txt](../data/poe2db_1.0/Intimidate.txt).
-  - **Bases & Augments:** [Daggers.txt](../data/poe2db_1.0/Daggers.txt), [Two_Hand_Swords.txt](../data/poe2db_1.0/Two_Hand_Swords.txt), [Enriched_Bloodstone_Amulet.txt](../data/poe2db_1.0/Enriched_Bloodstone_Amulet.txt), [Enriched_Crimson_Amulet.txt](../data/poe2db_1.0/Enriched_Crimson_Amulet.txt), [Body_Armours.txt](../data/poe2db_1.0/Body_Armours.txt), [Helmets.txt](../data/poe2db_1.0/Helmets.txt), [Gloves.txt](../data/poe2db_1.0/Gloves.txt), [Boots.txt](../data/poe2db_1.0/Boots.txt), [Rings.txt](../data/poe2db_1.0/Rings.txt), [Belts.txt](../data/poe2db_1.0/Belts.txt), [Rune.txt](../data/poe2db_1.0/Rune.txt), [Soul_Core.txt](../data/poe2db_1.0/Soul_Core.txt), [Idol.txt](../data/poe2db_1.0/Idol.txt), [Ancient_Augment.txt](../data/poe2db_1.0/Ancient_Augment.txt).
-  - **Key Uniques & Jewels:** [Greentusk.txt](../data/poe2db_1.0/Greentusk.txt), [Laviangas_Spirits.txt](../data/poe2db_1.0/Laviangas_Spirits.txt), [Hinekoras_Sight.txt](../data/poe2db_1.0/Hinekoras_Sight.txt), [Blood_Price.txt](../data/poe2db_1.0/Blood_Price.txt), [Cloak_of_Flame.txt](../data/poe2db_1.0/Cloak_of_Flame.txt), [Mageblood.txt](../data/poe2db_1.0/Mageblood.txt), [Prism_of_Belief.txt](../data/poe2db_1.0/Prism_of_Belief.txt), [Controlled_Metamorphosis.txt](../data/poe2db_1.0/Controlled_Metamorphosis.txt).
-  - **Monk / Dagger Skills & Supports:** [Shadow_Assault.txt](../data/poe2db_1.0/Shadow_Assault.txt), [Blade_of_Night.txt](../data/poe2db_1.0/Blade_of_Night.txt), [Blade_Vortex.txt](../data/poe2db_1.0/Blade_Vortex.txt), [Shadow_Extraction.txt](../data/poe2db_1.0/Shadow_Extraction.txt), [Archon_of_Chayula.txt](../data/poe2db_1.0/Archon_of_Chayula.txt), [Into_the_Breach.txt](../data/poe2db_1.0/Into_the_Breach.txt), [Excision.txt](../data/poe2db_1.0/Excision.txt), [Shroud.txt](../data/poe2db_1.0/Shroud.txt), [Eclipse.txt](../data/poe2db_1.0/Eclipse.txt), [Grim_Bargain.txt](../data/poe2db_1.0/Grim_Bargain.txt), [Volatile_Shades.txt](../data/poe2db_1.0/Volatile_Shades.txt), [Breachlords_Rift.txt](../data/poe2db_1.0/Breachlords_Rift.txt).
-  - **Duelist / Sword Skills & Supports:** [Worldcutter.txt](../data/poe2db_1.0/Worldcutter.txt), [Cyclone.txt](../data/poe2db_1.0/Cyclone.txt), [Sword_Slash.txt](../data/poe2db_1.0/Sword_Slash.txt), [Eviscerate.txt](../data/poe2db_1.0/Eviscerate.txt), [Rending_Dash.txt](../data/poe2db_1.0/Rending_Dash.txt), [Engage.txt](../data/poe2db_1.0/Engage.txt), [Bloodied_Blade.txt](../data/poe2db_1.0/Bloodied_Blade.txt), [Perforate.txt](../data/poe2db_1.0/Perforate.txt), [Seething_Metal.txt](../data/poe2db_1.0/Seething_Metal.txt), [Herald_of_Blood.txt](../data/poe2db_1.0/Herald_of_Blood.txt), [Meginords_Pride.txt](../data/poe2db_1.0/Meginords_Pride.txt), [Heightened_Charges.txt](../data/poe2db_1.0/Heightened_Charges.txt), [Uruks_Smelting.txt](../data/poe2db_1.0/Uruks_Smelting.txt).
-
----
-
-## 4. Audited Optimizer Results (`data/results/`)
-- [invoker_results.json](../data/results/invoker_results.json) — Full 10/10 coherent `Acolyte of Chayula` Monk Dagger PoE2 1.0.1 optimization snapshot (`v8_2_nested`) from the shared C++17 Exact Global Passive-Tree DP Solver & unified 3-axis criteria, `campaign_choices`, ascendancy head-to-head evidence, 60-pack + Expedition wave + Lv68/75 fast-pack sustain audits, whole-build budget ledgers, `_transition_respec_audit`, and live PoB2 `v0.26.0` EHP verification (`pob_ehp_verification`: Late **`31,645.80`**, Chase **`35,573.60`**).
-- [maa_sword_results.json](../data/results/maa_sword_results.json) — Full 10-stage Master at Arms Sword PoE2 1.0.1 optimization snapshot (`early`–`chase`, `campaign_stages`, `campaign_choices`, `progression_audit`, `deep_audit_head_to_head`, Carn Dec 21 public-tech benchmark `search_meta.public_build_benchmarks`, chronological `Eviscerate` + Expedition wave + WS3 Dual Greentusk replay, whole-build budget ledgers, and dual-set `pob2_verified_ehp`: Late **`12,750.86`** / **`12,623.65`**, Chase **`23,509.39`** / **`23,509.39`**).
-- [maa_sword_v3_baseline.json](../data/results/maa_sword_v3_baseline.json) — Historical baseline reference for regression comparisons.
-
----
-
-## 5. Core Python & C++17 Modules (`src/sebbuild_poe2/`)
-- [`core/`](../src/sebbuild_poe2/core/) — Shared `exact_tree_solver.py` + `_exact_tree_dp.cpp`, `fun_comfort.py` (unified 3-axis criteria), `campaign_choices.py`, `gear_attributes.py`, `item_model.py`, `passive_stat_bridge.py`, `tree_opt_helpers.py`, `tree_parser.py`, `tree_graph.py`, `tree_audit.py`, `mechanics.py`, `gem_meta.py`, `support_families.py`, `pob_ehp.py`, `ehp_gate.py`, `stage_pack.py`, `progression.py`, `jewel_engine.py`, `roll_policy.py`, `special_variants.py`, `export_helpers.py`, `stage_export.py`, and `validators.py`.
-- [`invoker/`](../src/sebbuild_poe2/invoker/) — Monk Dagger discrete-event simulator (`sim.py`, `sim_base.py` + `_combat_accel.cpp`), economy/budget pricing (`budget.py`, `economy_snapshot_2026_12_18.json`), item/jewel definitions, equal-footing multi-stage optimizer (`optimizer.py`, `fun_comfort_select.py`), and 10-stage `.build`/PoB2 XML exporter (`builder.py`).
-- [`maa_sword/`](../src/sebbuild_poe2/maa_sword/) — Master at Arms Sword 48-cycle engine (`engine.py` + `_impale_stream_accel.cpp`), campaign optimizer (`campaign_opt.py`), item/jewel definitions (`items_v4.py`, `items_base.py`), multi-stage optimizer (`optimizer.py`), and 10-stage official `zh-TW` `.build`/PoB2 XML exporter (`builder.py`).
+- [tree-1.0.0.json](../data/reference/tree-1.0.0.json): the passive tree of 1.0.1, with anoint recipes and Ascendancies.
+- [poe2db_tree_1.0_us.json](../data/reference/poe2db_tree_1.0_us.json): the text IDs of passives, needed for `.build` files.
+- [poe2-build.schema.json](../data/reference/poe2-build.schema.json): the format of `.build` files.
+- [patch_notes/](../data/reference/patch_notes/): the official notes of 1.0.0, 1.0.0b, 1.0.0c and 1.0.1.
+- [pob2_gems.json](../data/reference/pob2_gems.json): every gem PoB2 knows, also written by `gen_gem_quality.py`. A test compares our Lineage supports with it.
+- [public_choices.json](../data/reference/public_choices.json): how often public characters use each choice, counted by `native/blood/pkg/poe_effect/public_builds.py`. It only orders what the search tries and is no source for game facts.

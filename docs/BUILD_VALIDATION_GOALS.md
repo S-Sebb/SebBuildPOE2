@@ -4,7 +4,7 @@ Generate ten stages each for MAA Sword and Chayula Dagger. All 20 stages must me
 
 ## Requirements
 
-- Fix gameplay bugs in simulation, scoring, optimization and exports. Check [assumptions](ASSUMPTIONS.md) against the [project's evidence rules](../AGENTS.md). Use earlier Python results for comparison only.
+- Fix gameplay bugs in simulation, scoring, optimization and exports. Check [assumptions](ASSUMPTIONS.md) against the [project's evidence rules](../AGENTS.md).
 - Let the optimizer search all legal equipment bases, uniques, active skills, supports and Lineage gems for the best build. Avoid hardcoded choices unless essential and justified.
 - Investigate unexplained DPS drops across stages or against earlier builds, inflated damage and unusually high EHP paired with low damage.
 - Require Eviscerate for MAA bossing in Late and Chase. Keep clear options open and evaluate whether sharing Eviscerate and Frenzy generation frees skill slots.

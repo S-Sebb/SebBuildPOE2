@@ -2,7 +2,7 @@
 
 > **Project Version:** `v0.1.0` · **Target Game:** Path of Exile 2 `1.0.1` · **Engine:** Pure Blood (`v0.0.28`)
 
-Open-source **Path of Exile 2 (1.0.1)** discrete-event combat simulators, exact global passive-tree & jewel optimizers, unified 3-axis fun & comfort selectors, and 10-stage in-game BuildPlanner (`.build`) + PoB2 XML generators — implemented as a **40-package pure-Blood workspace** under `native/blood/`.
+Open-source **Path of Exile 2 (1.0.1)** discrete-event combat simulators, exact global passive-tree & jewel optimizers, unified 3-axis fun & comfort selectors, and 10-stage in-game BuildPlanner (`.build`) + PoB2 XML generators — implemented as a **pure-Blood workspace** under `native/blood/`.
 
 Every gem ID, support legality check (including Lineage `Limit: 1` and per-skill `gemFamily` exclusion), base Skill Gem Slot cap, rare affix roll, passive node stat (across PoE2 `1.0.0`/`1.0.1` `data/reference/tree-1.0.0.json`, `5,631` total nodes), campaign reward, weapon/armour base, flask affix, and combat formula is validated directly against verbatim PoE2 `1.0+` datamines (`data/reference/` and `data/poe2db_1.0/`).
 
@@ -30,12 +30,13 @@ Each build directory under `builds/<build_id>/` contains:
 
 ## Pure-Blood Architecture (`native/blood/`)
 
-The workspace (`native/blood/workspace.blood`) comprises **40 pure-Blood packages** under `native/blood/pkg/` (zero `std.Unsafe`). Core simulation, optimization, `.build`/XML export, and 4-pillar auditing run as a standalone native Blood binary with zero runtime dependencies; optional live PoB2 EHP replay & `compare` require LuaJIT + `SEBBUILD_POB2_SRC`, and optional `poe.ninja` uploads require `curl`:
+The workspace (`native/blood/workspace.blood`) holds the packages under `native/blood/pkg/` (zero `std.Unsafe`). Core simulation, optimization, `.build`/XML export, and 4-pillar auditing run as a standalone native Blood binary with zero runtime dependencies; optional live PoB2 EHP replay & `compare` require LuaJIT + `SEBBUILD_POB2_SRC`, and optional `poe.ninja` uploads require `curl`:
 
 - **Core Types & Engines:** `poe_types`, `tree_engine`, `combat_sim`, `timeless_engine`, `mmkp_engine`, `gear_engine`
-- **Data, Mechanics & Validation:** `poe_mechanics`, `poe_versions`, `poe_tree_data`, `poe_gems`, `poe_items`, `poe_economy`, `poe_jewels`, `poe_validators`, `poe_pob_runner`, `poe_specs`, `poe_uniques`, `poe_catalog`, `poe_gear_synth`, `poe_tree_solver`
+- **Data, Mechanics & Validation:** `poe_mechanics`, `poe_versions`, `poe_tree_data`, `poe_gems`, `poe_import`, `poe_items`, `poe_mods`, `poe_economy`, `poe_jewels`, `poe_validators`, `poe_pob_runner`, `poe_specs`, `poe_uniques`, `poe_catalog`, `poe_gear_synth`, `poe_tree_solver`
 - **Simulation, Export & Audit:** `poe_sim_stats`, `poe_sim_hit`, `poe_sim_timeline`, `poe_sim_defense`, `poe_sim`, `poe_export_core`, `poe_export`, `poe_audit_core`, `poe_audit`
 - **Unified Optimizer & CLI:** `poe_opt_io`, `poe_opt_tree_rules`, `poe_opt_travel_gems`, `poe_opt_gear_assembly`, `poe_opt_repairs`, `poe_opt_skills_spirit`, `poe_opt_jewels`, `poe_opt_basins`, `poe_optimizer`, `sebbuild_cli`
+- **Checks, not part of the program:** `poe_effect` (does every rule change something, and do we agree with PoB2), `poe_pobdiff` (stats against PoB2), `poe_mods_shadow` (game lines without a decision)
 
 ## Documentation
 
@@ -49,12 +50,12 @@ The workspace (`native/blood/workspace.blood`) comprises **40 pure-Blood package
 SebBuildPOE2/
 ├── VERSION                      # Single-source-of-truth project SemVer (0.1.0)
 ├── native/blood/
-│   ├── workspace.blood          # Blood workspace manifest (40 packages)
+│   ├── workspace.blood          # Blood workspace manifest
 │   ├── blood-lint.json          # Lint configuration
-│   └── pkg/                     # 40 pure-Blood packages (entry: pkg/sebbuild_cli)
+│   └── pkg/                     # Blood packages (entry: pkg/sebbuild_cli)
 ├── data/
 │   ├── reference/               # tree-1.0.0.json (5,631 nodes), poe2db_tree_1.0_us.json, poe2-build.schema.json, patch_notes/
-│   └── poe2db_1.0/              # Verbatim PoE2DB 1.0/1.0.1 .txt dumps, JSON tables, and mods_json/ (614 tracked files)
+│   └── poe2db_1.0/              # Verbatim PoE2DB 1.0/1.0.1 .txt dumps, JSON tables, and mods_json/
 ├── builds/
 │   ├── chayula_dagger_en/       # Chayula Dagger v1.0.0 (en, poe.ninja 360af)
 │   └── maa_sword_zh_tw/         # Master at Arms Sword v1.0.0 (zh-TW, poe.ninja 360b0)
@@ -96,7 +97,7 @@ cd ../..
 
 ### CLI Commands (`sebbuild`)
 
-`sebbuild` exposes four subcommands: `version`, `sim`, `unified`, and `compare`. It auto-detects the repo root by searching upward for `VERSION` (or override with `--repo-root PATH` / `SEBBUILD_REPO_ROOT`).
+`sebbuild` has five subcommands: `version`, `sim`, `unified`, `compare`, and `import`. It auto-detects the repo root by searching upward for `VERSION` (or override with `--repo-root PATH` / `SEBBUILD_REPO_ROOT`).
 
 ```bash
 # Print project version and per-build manifest versions
@@ -107,6 +108,8 @@ cd ../..
 # Evaluate committed *_unified_results.json via poe_sim
 ./target/sebbuild-cli sim all
 ./target/sebbuild-cli sim chayula_dagger --stage 10 --json
+./target/sebbuild-cli sim chayula_dagger --sustain   # the full pack replays
+./target/sebbuild-cli sim chayula_dagger --steady    # does a slightly better build also score better
 
 # Run the unified optimizer, exporter, and 4-pillar auditor
 ./target/sebbuild-cli unified chayula_dagger --no-upload
@@ -117,6 +120,9 @@ cd ../..
 
 # Replay complete public PoB2 XMLs under the local Pinnacle configuration
 ./target/sebbuild-cli compare "Whirling Blades" chase path/to/build.xml
+
+# Read public PoB2 XMLs, simulate them, and list what has no effect
+./target/sebbuild-cli import path/to/build.xml
 ```
 
 Offline export notes:
