@@ -77,6 +77,10 @@ CONFIG = {
 LEFT_OUT = {
     "heroic_tragedy": "Heroic Tragedy: PoB2 0.28 does not know the passives it rewrites. Compared without the jewel.",
 }
+RESTING = (
+    "Persistent buffs of the other weapon set: PoB2 0.28 keeps them active. They are off while this "
+    "set is in use (data/poe2db_1.0/Keywords.txt, Weapon Sets), so PoB2 goes without them here."
+)
 BY_ID = ("Weapon Mastery", "Karui Artefacts", "Blood Magic")
 HEIGHTENED = "Heightened Charges: PoB2 counts its extra Strikes of Eviscerate in the hit, our fight adds them to the use."
 # Shares of a hit, so small ones can be far apart without meaning anything.
@@ -123,8 +127,54 @@ def our_ailments(u, rate, more):
     return out
 
 
+def hands(r):
+    """PoB2 calculates each weapon that strikes on its own."""
+    return [h for h in (r["main"], r.get("off")) if h] or [r["output"]]
+
+
+def joined(rows):
+    """Both weapons as one, like combineStat (PoB2 0.28 Modules/CalcOffence.lua:2848-2900):
+    mean values, and the mean time of a use. Ours is the mean hit, so Ailments are not
+    weighted towards the weapon that inflicts more of them."""
+    if len(rows) == 1:
+        return rows[0]
+    out = {}
+    for k in {k: 0 for row in rows for k in row}:
+        xs = [row.get(k, 0) for row in rows]
+        if k == "uses per second":
+            out[k] = len(xs) / sum(1 / x for x in xs) if all(xs) else 0
+        else:
+            out[k] = sum(xs) / len(xs)
+    return out
+
+
+def pace(r):
+    """Uses per second."""
+    return joined([{"uses per second": h.get("Speed", 0)} for h in hands(r)])[
+        "uses per second"
+    ]
+
+
 def their_ailments(r, more=1.0):
-    h, top = r["main"] or r["output"], r["output"]
+    return joined([hand_ailments(r, h, more) for h in hands(r)])
+
+
+def source(h, kind):
+    """The damage an Ailment of this hand is made from."""
+    return sum(h.get(f"{kind}{t}{end}", 0) for t in TYPES for end in ("Min", "Max"))
+
+
+def lean(h, k):
+    """A Critical Hit ignites more often, so PoB2's mean Ignite leans towards those. Ours is
+    the mean hit. (PoB2's mean over the hits that inflict it, mean over all hits)"""
+    crit, size = h.get("CritChance", 0) / 100, h.get("CritMultiplier", 1)
+    ph, pc = h.get(f"{k}ChanceOnHit", 0), h.get(f"{k}ChanceOnCrit", 0)
+    chance = ph * (1 - crit) + pc * crit
+    return (ph * (1 - crit) + pc * crit * size) / (chance or 1), 1 - crit + crit * size
+
+
+def hand_ailments(r, h, more):
+    top = r["output"]
     crit = h.get("CritChance", 0) / 100
     out = {}
     for k in ("Poison", "Bleed", "Ignite", "Shock"):
@@ -141,12 +191,11 @@ def their_ailments(r, more=1.0):
             continue
         duration = top.get(f"{k}Duration", 0)
         whole = top.get(f"{k}UnmitigatedDamage", 0) / more
-        # A Critical Hit ignites more often, so PoB2's mean Ignite leans towards those.
-        # Ours is the mean hit. Both are the same hit.
-        more_crit = h.get("CritMultiplier", 1)
-        ph, pc = h.get(f"{k}ChanceOnHit", 0), h.get(f"{k}ChanceOnCrit", 0)
-        lean = (ph * (1 - crit) + pc * crit * more_crit) / c
-        whole *= (1 - crit + crit * more_crit) / lean
+        # PoB2 keeps the one of the hand it calculates last.
+        last = hands(r)[-1]
+        whole *= lean(h, k)[1] / (lean(last, k)[0] or 1)
+        if h is not last and source(last, k):
+            whole *= source(h, k) / source(last, k)
         out[f"{k} size"] = whole / duration if duration else 0
         out[f"{k} duration"] = duration
         if k == "Poison":
@@ -166,12 +215,19 @@ def ailment_gaps(mine, other, limit, base=None):
             x *= base[1][k] / base[0][k]
         if k.endswith("chance") and abs(x - y) < TINY:
             continue
+        # Of two different weapons, one may be at the limit of 100% and the other not. We
+        # take the mean weapon, PoB2 the mean of both chances.
+        if k.endswith("chance") and x >= 100 > y > 90:
+            continue
         if abs(x - y) > limit * max(abs(x), abs(y)):
             yield k, x, y
 
 
 def theirs(r, more=1.0, speed=1.0):
-    h = r["main"] or r["output"]
+    return joined([hand_hit(h, more, speed) for h in hands(r)])
+
+
+def hand_hit(h, more, speed):
     out = {"average hit": h.get("AverageHit", 0) * h.get("HitChance", 100) / 100 / more}
     for t in TYPES:
         out[f"{t} before mitigation"] = h.get(f"{t}StoredHitAvg", 0) / more
@@ -519,9 +575,11 @@ class Check:
                         self.known.add(CRESCENDO)
                         continue
                     off.append(f"{k} {x:.4g} ours, {y:.4g} PoB2")
-                rate = (
-                    (r["main"] or r["output"]).get("Speed", 0) * t0["hit chance"] / 100
-                )
+                if r.get("resting"):
+                    self.known.add(RESTING)
+                # Both weapons hit in one use.
+                hits = 2 if r.get("bothHit") and r.get("off") else 1
+                rate = hits * pace(r) * t0["hit chance"] / 100
                 ailing = our_ailments(base, rate, more), their_ailments(r, more)
                 for k, x, y in ailment_gaps(*ailing, limit):
                     off.append(f"{k} {x:.4g} ours, {y:.4g} PoB2")
@@ -591,9 +649,15 @@ class Check:
                             )
                     if label.startswith("support Heightened Charges of Eviscerate"):
                         continue
-                    pace = (other["main"] or other["output"]).get("Speed", 0)
                     for k, x, y in ailment_gaps(
-                        our_ailments(mine, pace * t["hit chance"] / 100, more_now),
+                        our_ailments(
+                            mine,
+                            (hits if other.get("off") else 1)
+                            * pace(other)
+                            * t["hit chance"]
+                            / 100,
+                            more_now,
+                        ),
                         their_ailments(other, more_now),
                         limit,
                         ailing,

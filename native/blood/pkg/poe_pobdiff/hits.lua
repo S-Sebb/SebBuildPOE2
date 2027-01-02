@@ -56,13 +56,31 @@ if os.getenv("HITS_ITEMS") then
         end
     end
 end
+local function calculate()
+    build.buildFlag = true
+    runCallback("OnFrame")
+    build.buildFlag = true
+    runCallback("OnFrame")
+    return build.calcsTab.mainEnv
+end
+-- Keywords.txt, Weapon Sets: "Persistent Skills that are active in specific Weapon Sets".
+-- PoB2 0.28 keeps the buffs of every set at once. Turn off those that are not in `set`.
+local function rest(set)
+    local off = {}
+    for _, group in ipairs(build.skillsTab.socketGroupList) do
+        local effect = group.gemList[1] and group.gemList[1].gemData and group.gemList[1].gemData.grantedEffect
+        if group.enabled and group["set" .. set] == false and effect and effect.skillTypes and effect.skillTypes[SkillType.Persistent] then
+            group.enabled = false
+            off[#off + 1] = group
+        end
+    end
+    return off
+end
 local result = {}
 local function dump(name, flags)
-    build.buildFlag = true
-    runCallback("OnFrame")
-    build.buildFlag = true
-    runCallback("OnFrame")
-    local env = build.calcsTab.mainEnv
+    local env = calculate()
+    local off = rest(env.weaponSet)
+    if #off > 0 then env = calculate() end
     local s, out = env.player.mainSkill, env.player.output
     local cfg = s.skillCfg
     local hand = s.weapon1Cfg or cfg
@@ -106,7 +124,7 @@ local function dump(name, flags)
             local node = build.spec.allocNodes[id]
             if node then
                 local o = calc({ removeNodes = { [node] = true } }, false)
-                r.without[tostring(id)] = { output = flat(o), main = flat(o.MainHand) }
+                r.without[tostring(id)] = { output = flat(o), main = flat(o.MainHand), off = flat(o.OffHand) }
             end
         end
         -- The linked supports, one at a time, as "support:NAME".
@@ -115,16 +133,22 @@ local function dump(name, flags)
                 gem.enabled = false
                 local o = build.calcsTab:GetMiscCalculator(build)({}, false)
                 gem.enabled = true
-                r.without["support:" .. gem.nameSpec] = { output = flat(o), main = flat(o.MainHand) }
+                r.without["support:" .. gem.nameSpec] = { output = flat(o), main = flat(o.MainHand), off = flat(o.OffHand) }
             end
         end
         for _, w in ipairs(worn) do
             local slot = w.slot
             if w.twin and env.weaponSet == 2 then slot = slot .. " Swap" end
             local o = calc({ repSlotName = slot, repItem = w.item }, false)
-            r.without[w.key] = { output = flat(o), main = flat(o.MainHand) }
+            r.without[w.key] = { output = flat(o), main = flat(o.MainHand), off = flat(o.OffHand) }
         end
     end
+    r.resting = {}
+    for _, group in ipairs(off) do
+        group.enabled = true
+        r.resting[#r.resting + 1] = group.gemList[1].nameSpec
+    end
+    r.bothHit = s.skillData.doubleHitsWhenDualWielding or false
     result[#result + 1] = r
 end
 for _, name in ipairs(names) do
