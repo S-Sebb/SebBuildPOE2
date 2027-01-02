@@ -13569,6 +13569,11 @@ priv fn evaluate_hydrated_windows(
             }
         }
     }
+    // Binds one start of the search only. Specs and saved builds use `.Any`.
+    if stage.off_hand != .Any {
+        let weapon = off_hand_weapon(world, state) ?? false
+        if weapon != (stage.off_hand == .Weapon) { errors.push("This search start needs the other kind of off-hand") }
+    }
     let legal: bool = errors.is_empty()
     // Only clear actions can demonstrate mapping mobility and reach.
     let clear_fun = translate_act_to_fun_mask(clear_mask)
@@ -13858,4 +13863,14 @@ pub fn new_main_attacks(previous: [str], state: sebbuild.poe_types.BuildState) -
     if !sebbuild.poe_mechanics.contains_str(previous, boss) { count += 1i32 }
     if clear != boss && !sebbuild.poe_mechanics.contains_str(previous, clear) { count += 1i32 }
     count
+}
+
+/// Whether the off hand of Weapon Set 1 holds a weapon, if it holds anything.
+pub fn off_hand_weapon(world: WorldContext, state: sebbuild.poe_types.BuildState) -> Option<bool> {
+    for it in state.items.view_of() {
+        if it.slot != .Offhand1 { continue }
+        let .Some(def) = sebbuild.poe_catalog.get_base_def(world.catalog, it.base_name) else { return .None }
+        return .Some(sebbuild.poe_items.is_martial_weapon_class(def.item_class))
+    }
+    .None
 }

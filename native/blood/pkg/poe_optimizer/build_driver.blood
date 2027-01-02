@@ -389,6 +389,8 @@ struct ProgressionPath {
     value: f64 = 0.0,
     // Stays with its clear attack while the other paths may change theirs.
     keeps_clear: bool = false,
+    // Whether the last stage's off hand holds a weapon, if it holds anything.
+    off_hand: Option<bool> = .None,
 }
 
 struct PathRun {
@@ -396,6 +398,7 @@ struct PathRun {
     start: StageStart,
     outcome: StageOptOutcome,
     alternatives: Vec<sebbuild.poe_types.BuildState>,
+    off_hand: Option<bool> = .None,
 }
 
 // The best build of one stage can lead into a much weaker next one: its gear
@@ -458,7 +461,7 @@ priv fn start_key(
 ) -> str needs { std.sys.Fs, std.tasks.Tasks } {
     let (staged, from, own) = staged_start(stage, path, start, warm, opts)
     let (seed, _, arch, style, carried, _) = build_initial_seed_and_carry(world, spec, staged, from, own.to_optimizer_config(), own)
-    let keep = if start == .KeepClear { staged.allowed_clear_skills[0u64].clone() } else { "" }
+    let keep = if start == .KeepClear { staged.allowed_clear_skills[0u64].clone() } else { "${staged.off_hand}" }
     let before = if from is .Some(f) { sebbuild.poe_opt_io.serialize_build_state_json(f.state) } else { "" }
     "${sebbuild.poe_opt_io.serialize_build_state_json(seed)}|$arch|$style|$carried|$keep|$before"
 }
@@ -475,6 +478,7 @@ priv fn staged_start(
     let staged = stage.clone()
     if from is .Some(before) {
         staged.previous_attacks = [before.state.primary_boss_skill.clone(), before.state.primary_clear_skill.clone()]
+        if start == .OtherHand { staged.off_hand = if path.off_hand ?? false { .NoWeapon } else { .Weapon } }
         if start == .KeepClear { staged.allowed_clear_skills = [before.state.primary_clear_skill.clone()] }
     }
     (staged, from, own)
@@ -498,7 +502,8 @@ priv fn run_path_stage(
     outcome.elapsed_ms = std.time.Timer.elapsed_ms(clock)
     outcome.stage_result.elapsed_s = outcome.elapsed_ms.to_f64() / 1000.0
     outcome.counted_ms = counted
-    PathRun { path: index, start, outcome, alternatives }
+    let off_hand = sebbuild.poe_sim.off_hand_weapon(world, outcome.stage_result.state)
+    PathRun { path: index, start, outcome, alternatives, off_hand }
 }
 
 // Paths are sorted by value, and all go on. The best one is also tried with
@@ -528,6 +533,9 @@ fn path_jobs(stage: sebbuild.poe_types.StageSpec, paths: [ProgressionPath], fast
     jobs.push((0u64, StageStart.FreshGear))
     if stage.max_respec_from_prev is .None { jobs.push((0u64, StageStart.Rebuild)) }
     else if paths.len() > 1u64 { jobs.push((1u64, StageStart.FreshGear)) }
+    // An act replaces its gear. A shield fitted early must not decide that
+    // every later act keeps one, when two weapons need other passives too.
+    if stage.is_campaign() && paths[0u64].off_hand is .Some(_) { jobs.push((0u64, StageStart.OtherHand)) }
     jobs
 }
 
@@ -565,6 +573,7 @@ fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath>
         let sim = r.outcome.stage_result.sim
         p.outcomes.push(r.outcome.clone())
         p.alternatives = r.alternatives.clone()
+        p.off_hand = r.off_hand
         // An illegal stage never beats a legal one, whatever its damage.
         p.value = p.value + (if sim.legal { sim.objective } else { -1000.0 })
         p.value = p.value - REBUY_COST * rebought_passives(p.outcomes.view_of()).to_f64()

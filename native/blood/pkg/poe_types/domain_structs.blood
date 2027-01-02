@@ -86,6 +86,9 @@ pub fn DamageBenchmark.accepts(b: DamageBenchmark, r: SimResult) -> bool {
         && r.exp_clear_dps.is_finite() && r.exp_clear_dps >= DAMAGE_FLOOR_FRAC * b.expedition
 }
 
+@derive(Copy, Eq, Show)
+pub enum OffHandRule { Any, Weapon, NoWeapon }
+
 pub struct StageSpec {
     // Campaign: reject a finalist whose Mana or Life does not last, and score the
     // replayed Clear. Endgame stages always do both.
@@ -123,6 +126,8 @@ pub struct StageSpec {
     // Boss and clear attacks of the stage before, set while a progression is
     // searched. Empty for the first stage or a build on its own.
     pub previous_attacks: Vec<str> = [],
+    // What one search start must hold in the off hand of Weapon Set 1.
+    pub off_hand: OffHandRule = .Any,
     // Which of the world's work meters this stage run is counted on.
     pub meter: u64 = 0u64,
 }

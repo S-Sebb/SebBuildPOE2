@@ -34,6 +34,11 @@ test "paths are judged on all their stages, stay different and never prefer an i
         assert rebuilds == (if free { 1i32 } else { 0i32 })
         assert path_jobs(stages[at], trio.view_of(), false).len() == 5u64
     }
+    // Only an act tries the other kind of off-hand, and only from a build that holds one.
+    trio[0u64].off_hand = .Some(false)
+    let act = path_jobs(stages[5u64], trio.view_of(), false)
+    assert act.len() == 6u64 && act[5u64] == (0u64, StageStart.OtherHand)
+    assert path_jobs(stages[7u64], trio.view_of(), false).len() == 5u64
 }
 
 test "one path stays with its clear attack until the last stage" {

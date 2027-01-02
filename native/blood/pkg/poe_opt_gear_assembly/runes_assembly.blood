@@ -2018,6 +2018,7 @@ pub fn legal_offhand_bases_for_set(
     // foci, bucklers, and one-handed weapons in its first few candidates.
     let pools = Vec.new<Vec<sebbuild.poe_types.BaseItemDef>>()
     for cls in ["Bucklers", "Foci", "Shields"] {
+        if stage.off_hand == .Weapon { break }
         let bases = sebbuild.poe_catalog.legal_armour_bases(cat, cls, "any", max_lv)
         if cls == "Shields" {
             for tag in ["str", "str_dex", "str_int"] {
@@ -2031,7 +2032,7 @@ pub fn legal_offhand_bases_for_set(
             pools.push(bases)
         }
     }
-    if spec.dual_wield_allowed && sebbuild.poe_items.is_martial_weapon_class(main_class) {
+    if spec.dual_wield_allowed && stage.off_hand != .NoWeapon && sebbuild.poe_items.is_martial_weapon_class(main_class) {
         let weapons = Vec.new<sebbuild.poe_types.BaseItemDef>()
         for b in sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage) {
             if sebbuild.poe_items.is_martial_weapon_class(b.item_class)

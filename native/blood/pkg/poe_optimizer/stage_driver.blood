@@ -256,7 +256,7 @@ fn build_initial_seed_and_carry(
         .Some(sr) => {
             base_st = sr.state
             arch = sr.selected_archetype
-            dw = sr.dual_wield
+            dw = if stage.off_hand == .Any { sr.dual_wield } else { stage.off_hand == .Weapon }
             ci_mode = sr.ci_es_mode
             wstyle = sr.weapon_style
             for it in base_st.items.view_of() {
@@ -388,7 +388,7 @@ fn build_initial_seed_and_carry(
     let best_res = results[0u64].clone()
     let best_respec_ok = !respec_exceeded_with_csr(prev_opt, stage, best_st, csr_seed)
     if opts.start == .Rebuild && best_respec_ok { return (best_st, best_res, arch, wstyle, false, evals) }
-    if opts.start == .FreshGear && results.len() > 1u64 {
+    if (opts.start == .FreshGear || opts.start == .OtherHand) && results.len() > 1u64 {
         // The last carried candidate is the one with new gear.
         let at = results.len() - 1u64
         return (clone_build_state(cands[at]), results[at].clone(), arch, wstyle, true, evals)

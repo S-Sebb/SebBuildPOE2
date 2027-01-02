@@ -29,6 +29,9 @@ pub enum StageStart {
     Rebuild,
     // As Best, but only the carried clear attack is allowed.
     KeepClear,
+    // New gear with the other kind of off-hand: a weapon instead of a shield,
+    // or the reverse. Passives follow it, so one swap later cannot catch up.
+    OtherHand,
 }
 
 pub fn OptimizeOptions.default() -> OptimizeOptions {
