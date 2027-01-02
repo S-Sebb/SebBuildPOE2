@@ -3308,13 +3308,15 @@ test "W18B-01 Round-14 wiring: timeless suppression, Oasis, Necromantic Talisman
     assert meta_cs_off.extra_chains == 0i32
     assert meta_cs_off.extra_projectiles == 0i32
 
-    // 11. Herald of Chayula uses its own 7% base crit (not primary's 85% crit).
+    // 11. Herald of Chayula uses its own 14% Explosion base crit (not primary's 85% crit).
+    //     Verified GGPK `Data/Skills/other.lua:27929-27971` (`statSets[2]` `label = "Explosion"`)
+    //     and `CalcActiveSkill.lua:872-890`.
     let rf_hoc = TimelineRunFlags { has_hoc: true, hoc_gem_lv: 20i32 }
     let hb_high_crit = hb_b.clone()
     hb_high_crit.crit_chance = 0.85
     hb_high_crit.crit_mult = 3.5
     let hc_hoc = build_herald_config(rf_hoc, tpl_b, hb_high_crit, en0, true, false, 0.0)
-    assert std.f64.abs(hc_hoc.hoc_crit_chance - 0.07) < 1e-6
+    assert std.f64.abs(hc_hoc.hoc_crit_chance - 0.14) < 1e-6
 
     // 12. Threads of Chaos numeric asc_choices lookup.
     assert resolve_threads_of_chaos_ele("", [(3781i32, 63530i32)]) == sebbuild.poe_sim_timeline.ELE_BIT_FIRE
@@ -3652,14 +3654,15 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
     assert std.f64.abs(rf_cdr0.smark_cd_s - 6.0) < 1e-6
     assert std.f64.abs(rf_cdr1.smark_cd_s - 3.0) < 1e-6
 
-    // 13. Herald of Chayula inevitable crit via `compute_effective_crit_mult` (7% base, not 14%).
+    // 13. Herald of Chayula inevitable crit via `compute_effective_crit_mult` (14% Explosion base
+    //     from GGPK `Data/Skills/other.lua:27929-27971` statSets[2] + `CalcActiveSkill.lua:872-890`).
     let rf_hoc = TimelineRunFlags { has_hoc: true, hoc_gem_lv: 20i32 }
     let tpl_hoc = cs_tpl.clone()
     tpl_hoc.inevitable_crits = false
     let hc_no_inev = build_herald_config(rf_hoc, tpl_hoc, cs_hb, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), false, false, 0.07)
     tpl_hoc.inevitable_crits = true
     let hc_inev = build_herald_config(rf_hoc, tpl_hoc, cs_hb, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(), false, false, 0.07)
-    assert std.f64.abs(hc_no_inev.hoc_crit_chance - 0.07) < 1e-6
+    assert std.f64.abs(hc_no_inev.hoc_crit_chance - 0.14) < 1e-6
     assert hc_inev.hoc_crit_avg > hc_no_inev.hoc_crit_avg
 
     // 14. Dread Banner measured uptime == 0.0 when Glory is never reached.
@@ -6077,6 +6080,48 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     // Fire Attunement: 25% extra Fire; Elemental Penetration: 30% pen vs 50% res -> 80% post-mit -> 0.25 * 0.80 = 0.20.
     assert std.f64.abs(hc_hob_ele.hob_extra - 0.20) < 1e-6
     assert std.f64.abs(rf_hob_ele.hob_blast.more_max_phys - 1.30) < 1e-6
+
+    // BlastSupports on Herald of Chayula credits Close Combat II (2.0m AoE -> +18%),
+    // Execute II (0.35 * 50% = +17.5%), and Withering Touch (wither_per_threshold = 1.75).
+    let st_hoc_tgt = mk_test_state_w14b(90i32)
+    st_hoc_tgt.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32,
+        supports: ["Close Combat II", "Execute II", "Withering Touch"],
+        enabled: true, weapon_sets_mask: 3u8, role: "herald",
+    }]
+    let rf_hoc_base = scan_timeline_run_flags_for_ws(world, st_empty, stage, 1u8, ws0, empty_pb)
+    rf_hoc_base.has_hoc = true
+    let rf_hoc_tgt = scan_timeline_run_flags_for_ws(world, st_hoc_tgt, stage, 1u8, ws0, empty_pb)
+    let hc_hoc_base = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+    hc_hoc_base.has_hoc = true
+    let hc_hoc_tgt = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+    hc_hoc_tgt.has_hoc = true
+    populate_hoc_scaling_config(mut hc_hoc_base, ws0, rf_hoc_base, en_zero, ow2_tpl, false, false, false, true)
+    populate_hoc_scaling_config(mut hc_hoc_tgt, ws0, rf_hoc_tgt, en_zero, ow2_tpl, false, false, false, true)
+    assert std.f64.abs(hc_hoc_tgt.hoc_hm_core - hc_hoc_base.hoc_hm_core * 1.18 * 1.175) < 1e-6
+    assert std.f64.abs(hc_hoc_tgt.hoc_wither_per_threshold - 1.75) < 1e-6
+
+    // Archon of Chayula (Chayula's Will) gets positive DPS gains from Close Combat II and Execute II.
+    let st_ar_base = mk_test_state_w14b(90i32)
+    st_ar_base.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Archon of Chayula", gem_lv: 20i32, quality: 0i32, supports: [],
+        enabled: true, weapon_sets_mask: 3u8, role: "utility",
+    }]
+    let st_ar_cc = st_ar_base.clone()
+    st_ar_cc.skills[0u64].supports = ["Close Combat II"]
+    let st_ar_ex = st_ar_base.clone()
+    st_ar_ex.skills[0u64].supports = ["Execute II"]
+    let rf_ar_base_in = scan_timeline_run_flags_for_ws(world, st_ar_base, stage, 1u8, ws0, empty_pb)
+    let rf_ar_cc_in = scan_timeline_run_flags_for_ws(world, st_ar_cc, stage, 1u8, ws0, empty_pb)
+    let rf_ar_ex_in = scan_timeline_run_flags_for_ws(world, st_ar_ex, stage, 1u8, ws0, empty_pb)
+    let tf_ar_empty = TreeExtraFlags {}
+    let prim_ar_spec = fallback_skill_spec("Ice Strike", false)
+    let rf_ar_base = populate_utility_own_hits(world, st_ar_base, 1u8, en_zero, true, prim_ar_spec, SupportFoldMeta.empty(), ws0, tf_ar_empty, empty_pb, rf_ar_base_in)
+    let rf_ar_cc = populate_utility_own_hits(world, st_ar_cc, 1u8, en_zero, true, prim_ar_spec, SupportFoldMeta.empty(), ws0, tf_ar_empty, empty_pb, rf_ar_cc_in)
+    let rf_ar_ex = populate_utility_own_hits(world, st_ar_ex, 1u8, en_zero, true, prim_ar_spec, SupportFoldMeta.empty(), ws0, tf_ar_empty, empty_pb, rf_ar_ex_in)
+    assert rf_ar_base.archon_cw_hit_dmg > 0.0
+    assert rf_ar_cc.archon_cw_hit_dmg > rf_ar_base.archon_cw_hit_dmg * 1.15
+    assert rf_ar_ex.archon_cw_hit_dmg > rf_ar_base.archon_cw_hit_dmg * 1.15
 
     // 16. R22 MAA 3 #4: Rage on Ignite forwarded from STAT_RAGE_ON_IGNITE.
     let ws_roi = ws0.clone()

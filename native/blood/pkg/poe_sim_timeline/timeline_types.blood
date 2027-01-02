@@ -227,6 +227,7 @@ pub struct HeraldConfig {
     // Supports of Herald of Chayula on its own damage type, and Physical gained per Decay.
     pub hoc_chaos_more: f64 = 1.0,
     pub hoc_extra_phys: f64 = 0.0,
+    pub hoc_wither_per_threshold: f64 = 0.0,
     // R23 Chayula 3 #1: Pre-gain extra Chaos damage added per Purple Flame stack on
     // Herald of Thunder bolts (computed independently for HoT by `poe_sim`).
     pub hot_chaos_per_purple_flame_dmg: f64 = 0.0,

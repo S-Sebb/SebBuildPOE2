@@ -1648,6 +1648,105 @@ priv fn is_better_asc_cand(
     c_res.objective > b_res.objective + 1e-7
 }
 
+priv fn quick_seed_new_asc_skill_supports(
+    cand_in: sebbuild.poe_types.BuildState,
+    cand_res_in: sebbuild.poe_types.SimResult,
+    prev_skills: [sebbuild.poe_types.EquippedSkill],
+    stage: sebbuild.poe_types.StageSpec,
+    db: sebbuild.poe_gems.GemDB,
+    regular_sup_ids: [u16],
+    eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
+    c_pts: i32,
+    max_pts: i32,
+    min_fun: i32,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult) {
+    let cand = cand_in.clone()
+    let cand_res = cand_res_in.clone()
+    let max_sups: i32 = if stage.max_links > 1i32 { stage.max_links - 1i32 } else { 0i32 }
+    let target_sups: i32 = if max_sups < 4i32 { max_sups } else { 4i32 }
+    if target_sups <= 0i32 || regular_sup_ids.len() == 0u64 {
+        return (cand, cand_res)
+    }
+    let sk_ctx = SkillOptContext {
+        max_budget_div: 0.0,
+    }
+    let n_skills = cand.skills.len()
+    for idx in 0u64..n_skills {
+        let eq0 = cand.skills[idx]
+        if !eq0.enabled || !eq0.granted_by_asc || eq0.supports.len() > 0u64 {
+            continue
+        }
+        if has_skill_named(prev_skills, eq0.name) {
+            continue
+        }
+        let host_id_opt = resolve_skill_id(db, eq0)
+        if host_id_opt is .None {
+            continue
+        }
+        let host_id = host_id_opt.unwrap_or(0u16)
+        if host_id.to_u64() >= db.skills.len() {
+            continue
+        }
+        if skill_base_spirit(db.skills[host_id.to_u64()]) > 0.0 {
+            continue
+        }
+        let filtered = filter_candidate_ids_for_skill_state(cand, db, idx.to_i64(), regular_sup_ids)
+        let shortlisted = shortlist_supports(
+            db, host_id, filtered.view_of(), [], stage, true, false, false, 8i32, 0i32, false, sk_ctx,
+        )
+        if shortlisted.len() == 0u64 {
+            continue
+        }
+        for _slot in 0i32..target_sups {
+            let cur_eq = cand.skills[idx]
+            if cur_eq.supports.len().to_i32() >= target_sups {
+                break
+            }
+            let cur_sids = resolve_support_ids(db, cur_eq)
+            let fams = skill_family_bitset(db, cur_sids.view_of(), -1i64)
+            let best_trial = cand.clone()
+            let best_trial_res = cand_res.clone()
+            let found_better = false
+            for sid in shortlisted.view_of() {
+                if contains_u16(cur_sids.view_of(), sid) {
+                    continue
+                }
+                let si = sid.to_u64()
+                if si >= db.supports.len() {
+                    continue
+                }
+                let sup = db.supports[si]
+                if sup.is_lineage || sup.add_spirit > 0u16 {
+                    continue
+                }
+                if sebbuild.poe_gems.has_family_conflict(fams, sup) {
+                    continue
+                }
+                if !herald_support_allowed(db, cand, cur_eq, sup.name) {
+                    continue
+                }
+                if is_support_excluded_for_skill_state(cand, db, idx.to_i64(), sid) {
+                    continue
+                }
+                let trial = clone_build_state(cand)
+                trial.skills[idx] = eq_with_added_support(cur_eq, sid, sup.name)
+                let t_res = eval_fn(clone_build_state(trial))
+                if t_res.legal && is_better_asc_cand(t_res, c_pts, best_trial_res, c_pts, max_pts, min_fun) {
+                    best_trial = trial
+                    best_trial_res = t_res
+                    found_better = true
+                }
+            }
+            if !found_better {
+                break
+            }
+            cand = best_trial
+            cand_res = best_trial_res
+        }
+    }
+    (cand, cand_res)
+}
+
 pub fn optimize_ascendancy(
     state: sebbuild.poe_types.BuildState,
     stage: sebbuild.poe_types.StageSpec,
@@ -1666,6 +1765,20 @@ pub fn optimize_ascendancy(
         return (st0, r0)
     }
     let min_fun: i32 = stage.min_fun_criteria
+    let regular_sup_ids: Vec<u16> = []
+    for si in 0u64..db.supports.len() {
+        let sup = db.supports[si]
+        if sup.is_lineage || sup.add_spirit > 0u16 || !sup.obtainable_in_101 || !sup.sim_modeled {
+            continue
+        }
+        if stage.max_support_tier > 0i32 && sup.tier.to_i32() > stage.max_support_tier {
+            continue
+        }
+        if sup.req_level.to_i32() > stage.char_lv {
+            continue
+        }
+        regular_sup_ids.push(sup.id)
+    }
     let max_pts: i32 = stage.asc_pts
     let lock_prev: bool = match stage.max_respec_from_prev {
         .Some(v) => ctx.has_prev && v == 0i32,
@@ -1833,6 +1946,13 @@ pub fn optimize_ascendancy(
                 state.primary_boss_skill, state.primary_clear_skill,
             )
             let c_res = eval_fn(clone_build_state(cand))
+            // Fast greedy starter support pass for newly unlocked 0-Spirit ascendancy-granted
+            // skills (e.g. Archon of Chayula, Herald of Chayula, Into the Breach) so they are
+            // not compared naked against an incumbent whose ascendancy skills are already linked.
+            let (cand, c_res) = quick_seed_new_asc_skill_supports(
+                cand, c_res, state.skills.view_of(), stage, db, regular_sup_ids.view_of(),
+                eval_fn, c_pts, max_pts, min_fun,
+            )
             let c_dead_botb: bool = is_dead_blackguard_choice(cand, db)
             let b_dead_botb: bool = is_dead_blackguard_choice(best_st, db)
             let c_dead_rst: bool = is_dead_restraint_choice(cand, db)

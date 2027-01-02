@@ -1204,13 +1204,28 @@ test "W6-04 consumes all 11 SupportEffect fields directly in hit template" {
     assert approx_eq(tpl_full.extra_more_bleed_mag, 1.30, 1e-9)
     assert approx_eq(tpl_full.extra_more_ignite_mag, 1.50, 1e-9)
 
-    // Non-AoE, non-melee skips more_area_dmg, more_melee_dmg, close_combat_max_more, crescendo_non_final_inc_as.
-    let tpl_ranged = build_skill_hit_template(ws, sk_non_aoe_non_melee, eq, [conc_area, close_combat, hit_and_run, typed_sup], EnemyDefenseProfile.zero())
+    // Non-AoE, non-melee skips more_area_dmg, more_melee_dmg, close_combat_max_more (at default distance), crescendo_non_final_inc_as.
+    let tpl_ranged = build_skill_hit_template(ws, sk_non_aoe_non_melee, eq, [conc_area.clone(), close_combat.clone(), hit_and_run.clone(), typed_sup.clone()], EnemyDefenseProfile.zero())
     let bh_ranged = evaluate_template_hit(tpl_ranged, HitDynState.default())
     assert approx_eq(bh_ranged.pre_mit[DT_PHYS], 100.0 * 1.25, 1e-9)
     assert approx_eq(bh_ranged.pre_mit[DT_FIRE], 100.0 * 1.15, 1e-9)
     assert approx_eq(bh_ranged.pre_mit[DT_CHAOS], 100.0 * 1.35, 1e-9)
     assert approx_eq(bh_ranged.attack_time_s, 1.0 / 1.40, 1e-9)
+
+    // Non-melee Attack that Hits (supports_1.0.1.json: require_skill_types ['Attack', 'Hit', 'AND'])
+    // still gains Close Combat II at explicit close range (1.0m -> +30%).
+    let eq_close = eq.clone()
+    eq_close.distance_m = 1.0
+    let tpl_ranged_close = build_skill_hit_template(ws, sk_non_aoe_non_melee, eq_close, [close_combat.clone()], EnemyDefenseProfile.zero())
+    let bh_ranged_close = evaluate_template_hit(tpl_ranged_close, HitDynState.default())
+    assert approx_eq(bh_ranged_close.pre_mit[DT_PHYS], 100.0 * 1.30, 1e-9)
+
+    // Non-melee AoE Attack (like Chayula's Will / Herald of Chayula) gets auto 2.0m Close Combat II (0.60 * 0.30 = +18%).
+    let sk_non_melee_aoe = sk_non_aoe_non_melee.clone()
+    sk_non_melee_aoe.is_aoe = true
+    let tpl_aoe_cc = build_skill_hit_template(ws, sk_non_melee_aoe, eq, [close_combat], EnemyDefenseProfile.zero())
+    let bh_aoe_cc = evaluate_template_hit(tpl_aoe_cc, HitDynState.default())
+    assert approx_eq(bh_aoe_cc.pre_mit[DT_PHYS], 100.0 * 1.18, 1e-9)
 }
 
 test "W6-04 Dauntless stationary ramp Burgeon II and Momentum" {

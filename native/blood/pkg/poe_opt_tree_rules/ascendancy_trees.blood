@@ -917,6 +917,56 @@ pub fn ascendancy_subtrees_with_status(
     )
 }
 
+priv fn collect_shortest_paths_to(
+    start: i32,
+    cur: i32,
+    adj: std.Map<i32, Vec<i32>>,
+    dist: std.Map<i32, i32>,
+    path_rev: [i32],
+    max_paths: u64,
+    mut out: Vec<Vec<i32>>,
+) {
+    if out.len() >= max_paths {
+        return
+    }
+    if cur == start {
+        let p = Vec.new<i32>()
+        let k = path_rev.len()
+        while k > 0u64 {
+            k = k - 1u64
+            if path_rev[k] != start {
+                p.push(path_rev[k])
+            }
+        }
+        out.push(p)
+        return
+    }
+    let cur_d = match dist.lookup(cur) {
+        .Some(d) => d,
+        .None => return,
+    }
+    match adj.lookup(cur) {
+        .Some(nbs) => {
+            for nb in nbs.view_of() {
+                if out.len() >= max_paths {
+                    return
+                }
+                match dist.lookup(nb) {
+                    .Some(nd) => {
+                        if nd + 1i32 == cur_d {
+                            let next_rev = clone_slice_i32(path_rev)
+                            next_rev.push(nb)
+                            collect_shortest_paths_to(start, nb, adj, dist, next_rev.view_of(), max_paths, mut out)
+                        }
+                    }
+                    .None => {}
+                }
+            }
+        }
+        .None => {}
+    }
+}
+
 priv fn ascendancy_subtrees_with_limits(
     raw: sebbuild.poe_tree_data.RawTreeData,
     meta: AscTreeMeta,
@@ -1006,20 +1056,22 @@ priv fn ascendancy_subtrees_with_limits(
         adj.insert(nid, sort_dedup_i32(nbs))
     }
 
-    // BFS shortest paths from start over non-excluded ascendancy nodes.
-    let prev = std.Map.new<i32, i32>()
-    prev.insert(start, -1i32)
+    // Distance-layered BFS from start over non-excluded ascendancy nodes so multi-parent
+    // diamond bridges (e.g. two distinct shortest paths to the same notable) are all preserved.
+    let dist = std.Map.new<i32, i32>()
+    dist.insert(start, 0i32)
     let dq = Vec.new<i32>()
     dq.push(start)
     let head = 0u64
     while head < dq.len() {
         let u = dq[head]
+        let du = dist.lookup(u) ?? 0i32
         head = head + 1u64
         match adj.lookup(u) {
             .Some(nbs) => {
                 for nb in nbs.view_of() {
-                    if !prev.contains(nb) {
-                        prev.insert(nb, u)
+                    if !dist.contains(nb) {
+                        dist.insert(nb, du + 1i32)
                         dq.push(nb)
                     }
                 }
@@ -1029,23 +1081,24 @@ priv fn ascendancy_subtrees_with_limits(
     }
 
     let paths = Vec.new<Vec<i32>>()
+    let per_notable_path_cap: u64 = 16u64
     for nid in anode_ids.view_of() {
-        if excl.contains(nid) || nid == start || !prev.contains(nid) {
+        if excl.contains(nid) || nid == start || !dist.contains(nid) {
             continue
         }
         let ri = (raw.id_to_raw_idx.lookup(nid) ?? 0i32).to_u64()
         if !raw.nodes[ri].is_notable {
             continue
         }
-        let p = Vec.new<i32>()
-        let cur = nid
-        while cur >= 0i32 && cur != start {
-            p.push(cur)
-            cur = prev.lookup(cur) ?? -1i32
-        }
-        p.reverse()
-        if paid_ascendancy_point_count(raw, meta, p.view_of()) <= max_pts {
-            paths.push(p)
+        let target_paths = Vec.new<Vec<i32>>()
+        let start_rev: [i32; 1] = [nid]
+        collect_shortest_paths_to(start, nid, adj, dist, start_rev, per_notable_path_cap, mut target_paths)
+        for p in target_paths.view_of() {
+            if paid_ascendancy_point_count(raw, meta, p.view_of()) <= max_pts
+                && !list_contains_vec_i32(paths.view_of(), p.view_of())
+            {
+                paths.push(p.clone())
+            }
         }
     }
     // Sort paths by (paid_count, len, lex).

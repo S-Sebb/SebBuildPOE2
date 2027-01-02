@@ -964,6 +964,7 @@ fn apply_heralds_from_query(
     // Herald of Chayula proliferation explosion (Herald_of_Chayula.txt:32-62,311-316).
     let hoc_shock_total: f64 = 0.0
     let hoc_shock_light: f64 = 0.0
+    let hoc_wither_chaos: f64 = 0.0
     if hoc_attack_kill && hc.has_hoc && st.mob_decay > 0.0 {
         let eff_hc = hc.clone()
         if cfg.has_into_the_breach
@@ -1015,6 +1016,9 @@ fn apply_heralds_from_query(
         st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
         let hc_dmg = pack_explosion(mut st, cfg, mut session, t_led, hc_parts.0, live_replay(st, cfg, t_led).hoc_radius)
         st.suppress_shroud_reset = prev_sup_sh
+        if hc.hoc_wither_per_threshold > 0.0 && hc_parts.1 > 0.0 && hc_parts.0 > 0.0 {
+            hoc_wither_chaos = hc_parts.1 * (hc_dmg / hc_parts.0)
+        }
         st.total_herald_dmg = st.total_herald_dmg + hc_dmg * hc_overlap
         st.herald_dmg_by[4u64] = st.herald_dmg_by[4u64] + hc_dmg * hc_overlap
         st.herald_kills_by[4u64] = st.herald_kills_by[4u64] + st.explosion_kills
@@ -1138,6 +1142,17 @@ fn apply_heralds_from_query(
         if q_hoc.ail.has_shock_events != 0i32 && q_hoc.ail.shock_prob > 0.0 {
             hoc_shock_prob = q_hoc.ail.shock_prob
             hoc_shock_len = q_hoc.ail.shock_event_count
+        }
+    }
+    if hc.hoc_wither_per_threshold > 0.0 && hoc_wither_chaos > 0.0
+        && session.ail_cfg.ailment_threshold > 0.0
+        && (n == 0i32 || in_pack_radius(st.foes, origin_idx, next_idx, live_replay(st, cfg, t_death).hoc_radius)) {
+        let expected = hc.hoc_wither_per_threshold * hoc_wither_chaos / session.ail_cfg.ailment_threshold
+        let total = st.wither_hit_acc + expected
+        let whole = std.f64.floor(total)
+        st.wither_hit_acc = total - whole
+        for _ in 0i32..std.f64.min(10.0, whole).to_i32() {
+            push_wither_stack(mut st, t_death + 4.0 * cfg.skill_dur_mult)
         }
     }
 

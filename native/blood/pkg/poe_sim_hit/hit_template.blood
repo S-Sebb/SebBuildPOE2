@@ -1451,16 +1451,20 @@ pub fn build_skill_hit_template_with_opts(
     let eff_unleash_seal_interval_cast_mult: f64 = opts.unleash_seal_interval_cast_mult
     let sup_gft: [f64; 25] = [0.0; 25]
 
-    // Close Combat I/II (data/poe2db_1.0/Close_Combat_II.txt:13-16):
-    // full bonus within 1.0m, scaling linearly down to 0% at 3.5m or further.
+    // Close Combat I/II (data/poe2db_1.0/Close_Combat_II.txt:13-16, supports_1.0.1.json):
+    // Supports Attacks that Hit (not Melee-only); full bonus within 1.0m, scaling linearly
+    // down to 0% at 3.5m or further. For unspecified non-melee non-AoE ranged attacks,
+    // default to 3.5m (no bonus) unless an explicit engagement/skill distance is provided.
     let cc_dist_m: f64 = if opts.melee_engagement_dist_m >= 0.0 {
         opts.melee_engagement_dist_m
     } else if eq.distance_m >= 0.0 {
         eq.distance_m
     } else if skill.is_aoe {
         2.0
-    } else {
+    } else if skill.is_melee {
         1.5
+    } else {
+        3.5
     }
     let cc_eff: f64 = std.f64.clamp((3.5 - cc_dist_m) / (3.5 - 1.0), 0.0, 1.0)
 
@@ -1508,7 +1512,7 @@ pub fn build_skill_hit_template_with_opts(
                 sup_more_dmg = sup_more_dmg * m_melee
             }
         }
-        if skill.is_attack && skill.is_melee && se.close_combat_max_more > 0.0 {
+        if skill.is_attack && se.close_combat_max_more > 0.0 {
             sup_more_dmg = sup_more_dmg * (1.0 + se.close_combat_max_more * cc_eff)
         }
         let m_ele: f64 = if se.more_ele_dmg != 0.0 { se.more_ele_dmg } else { 1.0 }

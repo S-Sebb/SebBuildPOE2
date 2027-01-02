@@ -13,9 +13,15 @@ pub struct BlastSupports {
     pub more_max_phys: f64 = 1.0,
     pub pen_ele: f64 = 0.0,
     pub gains_as_cold: bool = false,
+    // Target-dependent and on-hit supports verified in supports_1.0.1.json (all valid on
+    // Herald of Chayula / Herald of Blood Attack Hits): Execute I/II/III, Close Combat I/II,
+    // and Withering Touch.
+    pub more_vs_low_life: f64 = 1.0,
+    pub more_on_low_life: f64 = 1.0,
+    pub close_combat_max_more: f64 = 0.0,
+    pub wither_per_threshold: f64 = 0.0,
 }
 
-// Assumption: bonuses that depend on the target (Execute, Close Combat) are left out.
 fn BlastSupports.add(mut b: BlastSupports, se: sebbuild.poe_types.SupportEffect, mp: sebbuild.poe_gems.SupportMechParams) {
     b.more = b.more * se.more_damage * se.more_hit_damage * se.more_area_dmg
     b.by_type[0u64] = b.by_type[0u64] * se.more_phys_dmg
@@ -28,8 +34,26 @@ fn BlastSupports.add(mut b: BlastSupports, se: sebbuild.poe_types.SupportEffect,
     b.more_max_phys = b.more_max_phys * se.more_max_phys
     b.pen_ele = b.pen_ele + mp.pen_ele_res
     b.gains_as_cold = b.gains_as_cold || mp.embitter
+    b.more_vs_low_life = b.more_vs_low_life * se.more_vs_low_life
+    b.more_on_low_life = b.more_on_low_life * se.more_on_low_life
+    if se.close_combat_max_more > 0.0 {
+        b.close_combat_max_more = std.f64.max(b.close_combat_max_more, se.close_combat_max_more)
+    }
+    b.wither_per_threshold = b.wither_per_threshold + mp.wither_per_threshold
     for t in 0u64..5u64 { b.gain_from_phys[t] = b.gain_from_phys[t] + 100.0 * se.extra_phys_as[t] }
     for d in se.stat_deltas.view_of() { for t in 0u64..5u64 { if d.id == EXTRA_AS[t] { b.gain[t] = b.gain[t] + d.val } } }
+}
+
+/// Fight-average multiplier for target-dependent blast supports:
+/// Execute I/II/III weighted by PoE2 Low Life share (`low_life_w`, 0.35 of target HP),
+/// Execute III player-low-life when `self_low_life` is true, and Close Combat I/II scaled
+/// linearly from 1.0m (full) to 3.5m (zero) at engagement distance `cc_dist_m`.
+fn BlastSupports.target_more(b: BlastSupports, low_life_w: f64, cc_dist_m: f64, self_low_life: bool) -> f64 {
+    let ll_m = 1.0 + std.f64.clamp(low_life_w, 0.0, 1.0) * (b.more_vs_low_life - 1.0)
+    let self_ll_m = if self_low_life { b.more_on_low_life } else { 1.0 }
+    let cc_eff = std.f64.clamp((3.5 - cc_dist_m) / (3.5 - 1.0), 0.0, 1.0)
+    let cc_m = 1.0 + b.close_combat_max_more * cc_eff
+    ll_m * self_ll_m * cc_m
 }
 
 priv const EXTRA_AS: [u16; 5] = [sebbuild.poe_types.STAT_EXTRA_PHYS, sebbuild.poe_types.STAT_EXTRA_FIRE,

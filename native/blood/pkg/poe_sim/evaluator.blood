@@ -6936,9 +6936,12 @@ priv fn build_herald_config_with_tpl_dmg(
         hc.pen_floor = tpl.pen_floor
         hc.hoc_ignore_fire_res = (tpl.ele_ignore_mask & 1i32) != 0i32
         hc.hoc_crit_ignores_res = tpl.crit_ignores_ele_res
-        // Priority-1 `Herald_of_Chayula.txt:22-24`: own 7.00% base Critical Hit Chance,
-        // NOT inherited from the primary attack. Apply inevitable crits via `compute_effective_crit_mult`.
-        let hoc_base_crit_pct: f64 = 7.0 + rf.hoc_crit_flat_pct
+        // Priority-1 GGPK `Data/Skills/other.lua:27929-27971` (`HeraldOfChayulaPlayer`
+        // `statSets[2]` `label = "Explosion"`): `critChance = 14` for levels 1..40.
+        // PoB2 `CalcActiveSkill.lua:872-890` merges `activeStatSet.levels[level]` over
+        // the `Buff` header's `critChance = 7`, so the Explosion's base crit is 14.0%.
+        // Apply inevitable crits via `compute_effective_crit_mult`.
+        let hoc_base_crit_pct: f64 = 14.0 + rf.hoc_crit_flat_pct
         let hoc_crit_inc_mult: f64 = std.f64.max(0.0, 1.0 + rf.hoc_crit_inc_pct / 100.0)
         let hoc_crit_ch: f64 = if tpl.resolute_technique || tpl.sup_cannot_crit {
             0.0
@@ -7025,7 +7028,10 @@ priv fn populate_hoc_scaling_config(
             ws_stats.stats.get(sebbuild.poe_types.STAT_INC_CHAOS)
         })
     hc.hoc_hi = std.f64.max(0.1, 1.0 + hoc_inc_pct / 100.0)
-    hc.hoc_hm_core = std.f64.max(0.0, rflags.hoc_blast.more)
+    let hoc_self_ll: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0
+    let hoc_target_m: f64 = rflags.hoc_blast.target_more(0.35, 2.0, hoc_self_ll)
+    hc.hoc_hm_core = std.f64.max(0.0, rflags.hoc_blast.more * hoc_target_m)
+    hc.hoc_wither_per_threshold = rflags.hoc_blast.wither_per_threshold
     hc.hoc_chaos_more = rflags.hoc_blast.by_type[if hc.hoc_aof { 1u64 } else { 4u64 }]
     hc.hoc_cold_res = enemy.res[2u64]
     hc.hoc_light_res = enemy.res[3u64]
@@ -7123,8 +7129,10 @@ priv fn populate_hob_scaling_config(
         + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
     let hob_inc_pct = shared_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)
     let blast = rf.hob_blast
-    let sup_m: f64 = blast.more * (blast.by_type[0u64] + blast.gained(ws_stats.stats, true)[0u64] / 100.0)
-    hc.hob_extra = blast.extra_of_phys(ws_stats.stats, shared_inc, enemy, tpl)
+    let hob_self_ll: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0
+    let hob_target_m: f64 = blast.target_more(0.35, 2.0, hob_self_ll)
+    let sup_m: f64 = blast.more * hob_target_m * (blast.by_type[0u64] + blast.gained(ws_stats.stats, true)[0u64] / 100.0)
+    hc.hob_extra = blast.extra_of_phys(ws_stats.stats, shared_inc, enemy, tpl) * hob_target_m
     let base_override: f64 = if rf.hob_base_phys_scale > 0.0 { rf.hob_base_phys_scale } else { 1.0 }
     hc.hob_base_phys_scale = std.f64.max(0.0, 1.0 + hob_inc_pct / 100.0) * sup_m * base_override
 }
@@ -9499,12 +9507,24 @@ priv fn populate_utility_own_hits(
                 // 0 Mana cost, 70% Physical->Chaos conversion, AoE, triggered every 3s, 8s duration, 200ms interval.
                 // Evaluated WITHOUT `archon_active` because `poe_sim_timeline/utilities.blood:1388` applies `ac_m = 1.20`.
                 let cw_ad = chayulas_will_ad_pct(rf.archon_gem_lv)
-                let (d, _, _, _, cw_hc, _, _) = build_independent_skill_hit_detailed(
+                let cw_self_ll: bool = ws_stats.stats.get(sebbuild.poe_types.STAT_COUNTS_AS_LOW_LIFE) > 0.0
+                let cw_dyn_hi = sebbuild.poe_sim_hit.HitDynState.default()
+                cw_dyn_hi.self_low_life = cw_self_ll
+                cw_dyn_hi.enemy_low_life = false
+                let cw_dyn_lo = sebbuild.poe_sim_hit.HitDynState.default()
+                cw_dyn_lo.self_low_life = cw_self_ll
+                cw_dyn_lo.enemy_low_life = true
+                let cw_hi = build_independent_skill_hit_info_ex(
                     world, state, ws, enemy, is_boss, ar_eq, ws_stats, tree_flags, prism_bonuses,
-                    cw_ad, 1.0, 0.0, false, true, 0.70,
+                    cw_ad, 1.0, 0.0, false, true, 0.70, cw_dyn_hi,
                 )
-                rf.archon_cw_hit_dmg = d
-                rf.archon_cw_hit_chance = cw_hc
+                let cw_lo = build_independent_skill_hit_info_ex(
+                    world, state, ws, enemy, is_boss, ar_eq, ws_stats, tree_flags, prism_bonuses,
+                    cw_ad, 1.0, 0.0, false, true, 0.70, cw_dyn_lo,
+                )
+                // Blend PoE2 Low Life share (35% of target HP) so Execute I/II/III are credited.
+                rf.archon_cw_hit_dmg = 0.65 * cw_hi.total_post_mit + 0.35 * cw_lo.total_post_mit
+                rf.archon_cw_hit_chance = cw_hi.hit_chance
             },
             .None => {},
         }

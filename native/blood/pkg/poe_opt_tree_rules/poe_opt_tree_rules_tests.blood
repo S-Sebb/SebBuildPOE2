@@ -330,6 +330,54 @@ test "ascendancy_subtrees_with_status reports truncation when any cap drops cand
     assert status_trunc == (status_out.len() != full_out.len())
 }
 
+test "ascendancy_subtrees_with_limits enumerates all 13 Monk3 Archon + HoC 4-notable subtrees" {
+    let (raw, meta) = provide { std.sys.SystemFs } { load_tree_and_meta()? }
+    let empty_unm: [i32; 0] = []
+    let (subs, was_trunc) = ascendancy_subtrees_with_limits(
+        raw, meta, "Monk3", 8i32, empty_unm, 64u64, 160u64, 128u64,
+    )
+    assert !was_trunc
+    // Count distinct 4-notable tuples containing both Archon of Chayula (34567) and Herald of the Dreamer (34817).
+    // (Frontier fill also yields 4 extra legal diamond back-edge subtrees reaching Chayula's Gift via 60251.)
+    let unique_ah_four = Vec.new<Vec<i32>>()
+    let has_waking_lucid = false
+    let has_waking_threads = false
+    for s in subs.view_of() {
+        let notables = Vec.new<i32>()
+        let has_archon = false
+        let has_hod = false
+        let has_waking = false
+        let has_lucid = false
+        let has_threads = false
+        for nid in s.view_of() {
+            if nid == 34567i32 { has_archon = true }
+            if nid == 34817i32 { has_hod = true }
+            if nid == 50098i32 { has_waking = true }
+            if nid == 52395i32 { has_lucid = true }
+            if nid == 3781i32 { has_threads = true }
+            match raw.id_to_raw_idx.lookup(nid) {
+                .Some(ri) => {
+                    if raw.nodes[ri.to_u64()].is_notable {
+                        notables.push(nid)
+                    }
+                }
+                .None => {}
+            }
+        }
+        if has_archon && has_hod && notables.len() == 4u64 {
+            let key = sort_dedup_i32(notables)
+            if !list_contains_vec_i32(unique_ah_four.view_of(), key.view_of()) {
+                unique_ah_four.push(key)
+            }
+            if has_waking && has_lucid { has_waking_lucid = true }
+            if has_waking && has_threads { has_waking_threads = true }
+        }
+    }
+    assert unique_ah_four.len() == 13u64
+    assert has_waking_lucid
+    assert has_waking_threads
+}
+
 // ---------------------------------------------------------------------------
 // 4. Respec Accounting, Remaining Travel Flips & Tree Hygiene on Live Tree
 // ---------------------------------------------------------------------------
