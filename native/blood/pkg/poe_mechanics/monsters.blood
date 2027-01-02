@@ -114,21 +114,6 @@ pub const MONSTER_LEECH_RESISTANCE_BPS: [i32; 100] = [
     9675i32, 9703i32, 9729i32, 9752i32, 9775i32, 9795i32, 9814i32, 9831i32, 9847i32, 9861i32,
 ]
 
-pub const MONSTER_MAX_PHYS_DR: f64 = 0.75
-pub const LEECH_HIT_DAMAGE_CAP: f64 = 40000.0
-pub const FREEZE_DAMAGE_SCALE: f64 = 2.1
-pub const CHILL_EFFECT_MULTIPLIER: f64 = 100.0
-pub const CHILL_MIN_MAGNITUDE: f64 = 0.30
-pub const CHILL_MAX_MAGNITUDE: f64 = 0.50
-pub const SHOCK_CHANCE_MULTIPLIER: f64 = 0.25
-pub const IGNITE_CHANCE_MULTIPLIER: f64 = 0.20
-pub const BASE_FLAMMABILITY_DURATION_S: f64 = 8.0
-pub const BASE_DEFLECT_DR: f64 = 0.40
-pub const DEFLECT_CHANCE_CAP: f64 = 0.95
-pub const EVADE_CHANCE_CAP: f64 = 0.95
-pub const INEVITABLE_CRIT_BONUS_PER_REROLL: f64 = -0.50
-
-pub const POISE_MORE_UNIQUE: f64 = 6.0
 pub const POISE_MORE_MAP_BOSS: f64 = 18.78 // sebbuild.poe_types.lua_round_dec(6.0 * 3.13, 2)
 pub const POISE_MORE_PINNACLE: f64 = 56.28 // sebbuild.poe_types.lua_round_dec(6.0 * 9.38, 2)
 pub const UNIQUE_DEBUFF_LESS_MULT: f64 = 0.50
@@ -141,7 +126,6 @@ pub const UBER_BOSS_ELE_PEN_PCT: f64 = 8.0     // 40 / 5
 
 pub const SCENARIO_HP_ARBITER_T3: i64 = 5040000i64
 pub const SCENARIO_HP_UBER: i64 = 22600000i64
-pub const SCENARIO_HP_JUICED_UBER: i64 = 32000000i64
 
 @derive(Copy, Eq, Show)
 pub enum MonsterProfileName {
@@ -151,29 +135,6 @@ pub enum MonsterProfileName {
     Pinnacle,
     Uber,
     ExpeditionBoss,
-}
-
-pub fn MonsterProfileName.as_str(p: MonsterProfileName) -> str {
-    match p {
-        .Clear => "clear",
-        .Pob2MapBoss => "pob2_map_boss",
-        .StandardBoss => "standard_boss",
-        .Pinnacle => "pinnacle",
-        .Uber => "uber",
-        .ExpeditionBoss => "expedition_boss",
-    }
-}
-
-pub fn MonsterProfileName.from_str(s: str) -> Option<MonsterProfileName> {
-    match s {
-        "clear" => .Some(.Clear),
-        "pob2_map_boss" => .Some(.Pob2MapBoss),
-        "standard_boss" => .Some(.StandardBoss),
-        "pinnacle" => .Some(.Pinnacle),
-        "uber" => .Some(.Uber),
-        "expedition_boss" => .Some(.ExpeditionBoss),
-        _ => .None,
-    }
 }
 
 @derive(Eq)
@@ -207,10 +168,6 @@ pub fn MonsterProfile.effective_poise_threshold(m: MonsterProfile) -> i64 {
 pub fn clamp_monster_level(level: i32) -> u64 {
     let lv = if level < 1i32 { 1i32 } else if level > 100i32 { 100i32 } else { level }
     (lv - 1i32).to_u64()
-}
-
-pub fn monster_leech_resistance(level: i32) -> f64 {
-    MONSTER_LEECH_RESISTANCE_BPS[clamp_monster_level(level)].to_f64() / 10000.0
 }
 
 pub fn monster_stats(level: i32, profile: MonsterProfileName) -> MonsterProfile {

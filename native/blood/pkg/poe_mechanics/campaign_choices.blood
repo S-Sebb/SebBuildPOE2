@@ -3,7 +3,6 @@
 // Implements PoE2 1.0 campaign quest choice rules and reward tables in pure Blood.
 namespace sebbuild.poe_mechanics
 
-
 pub const CAMPAIGN_ELE_RES_PENALTY_PCT: i32 = -60i32
 pub const CAMPAIGN_CHAOS_RES_PENALTY_PCT: i32 = 0i32
 pub const CAMPAIGN_SPIRIT: i32 = 100i32
@@ -45,18 +44,6 @@ pub fn maa_default_campaign_choices() -> sebbuild.poe_types.CampaignChoices {
         tattoo_tasalio: .Res,
         tattoo_ngamahu: .Res,
         goddess_of_justice: .FlaskLife,
-        karui_lesson: .Kaom,
-    }
-}
-
-pub fn invoker_default_campaign_choices() -> sebbuild.poe_types.CampaignChoices {
-    sebbuild.poe_types.CampaignChoices {
-        clan_relic: .CharmCharges,
-        venom_draught: .ManaRegen,
-        tattoo_hinekora: .Res,
-        tattoo_tasalio: .Res,
-        tattoo_ngamahu: .Res,
-        goddess_of_justice: .FlaskMana,
         karui_lesson: .Kaom,
     }
 }
@@ -173,53 +160,6 @@ pub fn resolve_campaign_rewards(
     }
 }
 
-pub fn campaign_tattoo_attribute_bonuses(cc: sebbuild.poe_types.CampaignChoices, stage_num: Option<i32>) -> (i32, i32, i32) {
-    match stage_num {
-        .Some(s) => if s < 4i32 { return (0i32, 0i32, 0i32) },
-        .None => {},
-    }
-    (
-        if cc.tattoo_ngamahu == .Attr { 5i32 } else { 0i32 },
-        if cc.tattoo_hinekora == .Attr { 5i32 } else { 0i32 },
-        if cc.tattoo_tasalio == .Attr { 5i32 } else { 0i32 },
-    )
-}
-
-// Permanent choice drift audit (Act 3 Venom Draught, Act 4 Karui Lesson & Tattoos).
-pub fn audit_permanent_campaign_consistency(stage_choices: [(i32, sebbuild.poe_types.CampaignChoices)]) -> Vec<str> {
-    let errors = Vec.new<str>()
-    let seen_vd = false
-    let vd0: sebbuild.poe_types.VenomDraughtChoice = .StunThreshold
-    let seen_kl = false
-    let kl0: sebbuild.poe_types.KaruiLessonChoice = .Kaom
-    let seen_ng = false
-    let ng0: sebbuild.poe_types.TattooChoice = .Res
-    let seen_ta = false
-    let ta0: sebbuild.poe_types.TattooChoice = .Res
-    let seen_tw = false
-    let tw0: sebbuild.poe_types.TattooChoice = .Res
-
-    for pair in stage_choices {
-        let snum = pair.0
-        let cc = pair.1
-        if snum >= 3i32 {
-            if !seen_vd { seen_vd = true; vd0 = cc.venom_draught }
-            else if cc.venom_draught != vd0 { errors.push("Permanent campaign choice 'venom_draught' drifted") }
-        }
-        if snum >= 4i32 {
-            if !seen_kl { seen_kl = true; kl0 = cc.karui_lesson }
-            else if cc.karui_lesson != kl0 { errors.push("Permanent campaign choice 'karui_lesson' drifted") }
-            if !seen_ng { seen_ng = true; ng0 = cc.tattoo_ngamahu }
-            else if cc.tattoo_ngamahu != ng0 { errors.push("Permanent campaign choice 'tattoo_ngamahu' drifted") }
-            if !seen_ta { seen_ta = true; ta0 = cc.tattoo_tasalio }
-            else if cc.tattoo_tasalio != ta0 { errors.push("Permanent campaign choice 'tattoo_tasalio' drifted") }
-            if !seen_tw { seen_tw = true; tw0 = cc.tattoo_hinekora }
-            else if cc.tattoo_hinekora != tw0 { errors.push("Permanent campaign choice 'tattoo_tawhoa' drifted") }
-        }
-    }
-    errors
-}
-
 // Map all 7 choices to exact PoB2 `Data/QuestRewards.lua` `<Input name="..." string="..." />` pairs.
 // Preserves raw `\n\t` multiline strings required by PoB2 `runtime/lua/xml.lua`.
 pub fn format_campaign_choices_pob2_inputs(cc: sebbuild.poe_types.CampaignChoices) -> [(str, str); 7] {
@@ -261,62 +201,6 @@ pub fn format_campaign_choices_pob2_inputs(cc: sebbuild.poe_types.CampaignChoice
         ("questAct 4Halls Of The DeadTawhoa's Test", tw),
         ("questAct 4Abandoned PrisonGoddess of Justice", gj),
     ]
-}
-
-pub fn format_campaign_choices_pob2_xml_lines(cc: sebbuild.poe_types.CampaignChoices) -> str {
-    let inputs = format_campaign_choices_pob2_inputs(cc)
-    let buf = std.bytes.Bytes.new()
-    for i in 0u64..7u64 {
-        if i > 0u64 { buf.push_byte(10u8) }
-        buf.push_str("<Input name=\"")
-        buf.push_str(inputs[i].0)
-        buf.push_str("\" string=\"")
-        buf.push_str(inputs[i].1)
-        buf.push_str("\"/>")
-    }
-    buf.to_str() ?? ""
-}
-
-// Restore raw `\n` and `\t` inside XML numeric entities (`&#10;`, `&#09;`, `&#9;`, `&#x0A;`, `&#x09;`).
-pub fn restore_pob2_quest_multiline_entities(xml_text: str) -> str {
-    let n = xml_text.len()
-    let out = std.bytes.Bytes.with_capacity(n)
-    let i = 0u64
-    while i < n {
-        if xml_text.byte(i) == 38u8 && i + 4u64 <= n {
-            if i + 5u64 <= n && xml_text[i..i + 5u64] == "&#10;" {
-                out.push_byte(10u8)
-                i = i + 5u64
-                continue
-            }
-            if i + 5u64 <= n && xml_text[i..i + 5u64] == "&#09;" {
-                out.push_byte(9u8)
-                i = i + 5u64
-                continue
-            }
-            if xml_text[i..i + 4u64] == "&#9;" {
-                out.push_byte(9u8)
-                i = i + 4u64
-                continue
-            }
-            if i + 6u64 <= n {
-                let s6 = xml_text[i..i + 6u64]
-                if s6 == "&#x0A;" || s6 == "&#x0a;" {
-                    out.push_byte(10u8)
-                    i = i + 6u64
-                    continue
-                }
-                if s6 == "&#x09;" {
-                    out.push_byte(9u8)
-                    i = i + 6u64
-                    continue
-                }
-            }
-        }
-        out.push_byte(xml_text.byte(i))
-        i = i + 1u64
-    }
-    out.to_str() ?? xml_text.clone()
 }
 
 pub fn pob2_quest_reward_nodes_and_overrides(
@@ -483,38 +367,4 @@ pub fn format_campaign_quest_guide_line(stage: i32, cc: sebbuild.poe_types.Campa
         return .Some(buf.to_str() ?? "")
     }
     .None
-}
-
-// Enumerate all 2 * 3 * 2 * 2 * 2 * 2 * 2 = 192 legal PoE2 1.0+ 7-choice combinations.
-pub fn iter_all_campaign_choice_candidates() -> Vec<sebbuild.poe_types.CampaignChoices> {
-    let out = Vec.new<sebbuild.poe_types.CampaignChoices>()
-    let kl_opts: [sebbuild.poe_types.KaruiLessonChoice; 2] = [.Kaom, .Rakiata]
-    let tat_opts: [sebbuild.poe_types.TattooChoice; 2] = [.Res, .Attr]
-    let vd_opts: [sebbuild.poe_types.VenomDraughtChoice; 3] = [.StunThreshold, .EleAilmentThreshold, .ManaRegen]
-    let gj_opts: [sebbuild.poe_types.GoddessChoice; 2] = [.FlaskLife, .FlaskMana]
-    let cr_opts: [sebbuild.poe_types.ClanRelicChoice; 2] = [.CharmCharges, .PresenceAoe]
-    for kl in kl_opts {
-        for ng in tat_opts {
-            for ta in tat_opts {
-                for tw in tat_opts {
-                    for vd in vd_opts {
-                        for gj in gj_opts {
-                            for cr in cr_opts {
-                                out.push(sebbuild.poe_types.CampaignChoices {
-                                    clan_relic: cr,
-                                    venom_draught: vd,
-                                    tattoo_hinekora: tw,
-                                    tattoo_tasalio: ta,
-                                    tattoo_ngamahu: ng,
-                                    goddess_of_justice: gj,
-                                    karui_lesson: kl,
-                                })
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    out
 }
