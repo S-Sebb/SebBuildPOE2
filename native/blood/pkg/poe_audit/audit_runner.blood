@@ -4427,6 +4427,18 @@ priv fn lasting_objective(
     if r.legal { .Some(r.objective) } else { .None }
 }
 
+// The score an endgame build is chosen by. None for a campaign stage or an illegal build.
+priv fn finished_objective(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    sp: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
+) -> Option<f64> {
+    if sp.is_campaign() { return .None }
+    let r = short.clone()
+    sebbuild.poe_sim.enforce_final_skill_roles(sp, st, mut r)
+    sebbuild.poe_sim.enforce_final_sustain(world, spec, sp, st, mut r)
+    if r.legal { .Some(r.objective) } else { .None }
+}
+
 // "skill + support" for each open link, with the first support found that helps.
 priv fn unused_gem_links_with_world(
     world: sebbuild.poe_sim.WorldContext,
@@ -9287,6 +9299,8 @@ priv fn build_spirit_candidates_with_world(
 ) {
     let base_res = sebbuild.poe_sim.evaluate_build_state(world, spec, stage_spec, st)
     let lasting = lasting_bar(world, spec, stage_spec, st, base_res)
+    // A finished endgame build is chosen by its full replays, as for open links.
+    let replayed = finished_objective(world, spec, stage_spec, st, base_res)
 
     for (si, eligible_mask) in prelim {
         let sp = res.gem_db.skills[si]
@@ -9313,6 +9327,9 @@ priv fn build_spirit_candidates_with_world(
         let gain: f64 = cand_res.objective - base_res.objective
         if lasting is .Some(bar) {
             if gain > 0.0 { gain = std.f64.min(gain, (lasting_objective(world, spec, stage_spec, cand_st, cand_res) ?? bar) - bar) }
+        }
+        if replayed is .Some(bar) {
+            if gain > 0.0 { gain = std.f64.min(gain, (finished_objective(world, spec, stage_spec, cand_st, cand_res) ?? bar) - bar) }
         }
         let no_new_violations: bool = if cand_res.legal {
             true
