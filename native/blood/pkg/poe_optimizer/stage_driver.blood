@@ -3803,76 +3803,10 @@ fn run_final_repairs_phase(
         }
     }
 
-    // 5h-post-chase. Chase EHP non-regression soft repair floor against Late (Stage 9).
     let prev_ehp_val: f64 = match prev_opt {
         .Some(pr) => pr.sim.sim_ehp_min,
         .None => 0.0,
     }
-    let prev_boss_val: f64 = match prev_opt {
-        .Some(pr) => pr.sim.boss_dps,
-        .None => 0.0,
-    }
-    let prev_clear_val: f64 = match prev_opt {
-        .Some(pr) => pr.sim.clear_dps,
-        .None => 0.0,
-    }
-    let is_chase_stage = stage.tier == .Chase || stage.stage_num >= 10i32
-    let chase_ehp_floor: f64 = if is_chase_stage && prev_ehp_val > 0.0 {
-        std.f64.max(stage.min_pob_ehp, prev_ehp_val * 0.98)
-    } else {
-        stage.min_pob_ehp
-    }
-    if is_chase_stage && chase_ehp_floor > stage.min_pob_ehp && cur_res.sim_ehp_min < chase_ehp_floor {
-        let chase_stage = stage.clone()
-        chase_stage.min_pob_ehp = chase_ehp_floor
-        let ci_ch_ehp = is_ci_active(cur_st)
-        let r_cehp = sebbuild.poe_opt_repairs.repair_ehp_floor(
-            world.items, world.economy, cur_st, cur_res, chase_stage, 0u32, flux_pool.view_of(),
-            { s => eval_state(world, spec, stage, s) },
-            { sl, it, stat, tags => rebuild_rare_for_res(world.items, stage, ci_ch_ehp, sl, it, stat, tags) },
-            { sl, it, keep_iir => resynth_rare_for_ehp(world.items, stage, ci_ch_ehp, sl, it, keep_iir) },
-        )
-        evals = evals + r_cehp.evals.to_u64()
-        let ok_c_leg = !cur_res.legal || r_cehp.sim.legal
-        let ok_c_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(r_cehp.sim.sim_ehp_min)
-        let ok_c_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(r_cehp.state, r_cehp.sim, stage)
-        let ok_c_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || r_cehp.sim.fun_criteria_met >= stage.min_fun_criteria
-        let ok_c_dps = !is_dual_dps_regression(r_cehp.sim, prev_boss_val, prev_clear_val, 0.99)
-            && !is_dual_dps_regression(r_cehp.sim, cur_res.boss_dps, cur_res.clear_dps, 0.85)
-        let ok_c_obj = if r_cehp.sim.sim_ehp_min >= chase_ehp_floor {
-            r_cehp.sim.objective >= cur_res.objective - 0.05
-        } else {
-            r_cehp.sim.objective >= cur_res.objective - 0.01
-        }
-        if r_cehp.changed && ok_c_leg && ok_c_ehp && ok_c_ch && ok_c_fun && ok_c_dps && ok_c_obj && r_cehp.sim.sim_ehp_min > cur_res.sim_ehp_min + 1.0 {
-            cur_st = restore_asc_choices(cur_st, r_cehp.state)
-            cur_res = r_cehp.sim
-            passes_changed = passes_changed + 1i32
-        }
-        if cur_res.sim_ehp_min < chase_ehp_floor {
-            let (st_cd, res_cd, cd_chg, cd_ev) = run_defensive_ehp_upgrade_pass(
-                world, spec, chase_stage, cur_st, cur_res,
-            )
-            evals = evals + cd_ev
-            let ok_d_leg = !cur_res.legal || res_cd.legal
-            let ok_d_ehp = stage.min_pob_ehp <= 0.0 || !stage.meets_ehp_floor(cur_res.sim_ehp_min) || stage.meets_ehp_floor(res_cd.sim_ehp_min)
-            let ok_d_ch = !state_meets_chaos_res_floor(cur_st, cur_res, stage) || state_meets_chaos_res_floor(st_cd, res_cd, stage)
-            let ok_d_fun = stage.min_fun_criteria <= 0i32 || cur_res.fun_criteria_met < stage.min_fun_criteria || res_cd.fun_criteria_met >= stage.min_fun_criteria
-            let ok_d_dps = !is_dual_dps_regression(res_cd, prev_boss_val, prev_clear_val, 0.99)
-                && !is_dual_dps_regression(res_cd, cur_res.boss_dps, cur_res.clear_dps, 0.85)
-            let ok_d_obj = if res_cd.sim_ehp_min >= chase_ehp_floor {
-                res_cd.objective >= cur_res.objective - 0.05
-            } else {
-                res_cd.objective >= cur_res.objective - 0.01
-            }
-            if cd_chg && ok_d_leg && ok_d_ehp && ok_d_ch && ok_d_fun && ok_d_dps && ok_d_obj && res_cd.sim_ehp_min > cur_res.sim_ehp_min + 1.0 {
-                cur_st = restore_asc_choices(cur_st, st_cd)
-                cur_res = res_cd
-                passes_changed = passes_changed + 1i32
-            }
-        }
-    }
-
     // 5h-post-campaign. Campaign (0.98x) and Early/Mid endgame (0.95x) previous-stage
     // EHP protection & rare armour + offhand shield/buckler retention.
     if (stage.is_campaign() || stage.tier == .Early || stage.tier == .Mid) && stage.stage_num >= 2i32 && prev_ehp_val > 0.0 {
