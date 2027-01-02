@@ -1,0 +1,134 @@
+// How the whole character is chosen among the progressions of `build_driver.blood`.
+//
+// 1. A stage may follow any kept build of the stage before that the player can
+//    really come from. Where the respec is free the parts of different paths
+//    combine, so a weak Early no longer costs the best Chase its place.
+// 2. Among the results: fewest illegal stages, then fewest stages that miss a
+//    limit, then the smallest distance below the 75% balance floors, then the
+//    sum of the stage objectives.
+// 3. The balance floors compare finished builds of all starts of the stage, each
+//    with its full replays. A probe that no start finished on sets no bar.
+namespace sebbuild.poe_optimizer
+
+// Best damage on each axis among the finished builds of a stage. One that
+// misses a limit or runs dry is no build to measure others against.
+fn finished_reference(runs: [PathRun]) -> sebbuild.poe_types.DamageBenchmark {
+    let reference = sebbuild.poe_types.DamageBenchmark {}
+    for r in runs {
+        let sim = r.outcome.stage_result.sim
+        if sim.legal && r.limits_met && sim.sustain_warnings.is_empty() { reference.observe(sim) }
+    }
+    reference
+}
+
+// How far a build is below the balance floors, in log damage over the three
+// axes. Zero when it meets all of them.
+fn balance_shortfall(reference: sebbuild.poe_types.DamageBenchmark, r: sebbuild.poe_types.SimResult) -> f64 {
+    if reference.samples == 0i32 { return 0.0 }
+    let total = 0.0
+    for (value, best) in [(r.boss_dps, reference.boss), (r.clear_dps, reference.clear), (r.exp_clear_dps, reference.expedition)] {
+        let floor = sebbuild.poe_types.DAMAGE_FLOOR_FRAC * best
+        if value < floor { total += std.f64.ln(floor / std.f64.max(1.0, value)) }
+    }
+    total
+}
+
+// Comfort, EHP, resistances, rarity, boots, Ascendancy points and budget. The
+// campaign has no such limits beyond a legal build.
+fn stage_limits_met(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, sr: sebbuild.poe_types.UnifiedStageResult,
+) -> bool {
+    if stage.is_campaign() { return sr.sim.legal }
+    let plain = stage.clone()
+    plain.damage_benchmark = .None
+    stage_gates_met(sr.state, sr.sim, plain) && stage_budget_ok(world.economy, sr.state, stage)
+}
+
+// Quest rewards that cannot be taken back: Venom Draught from Act 3, the Karui
+// Lesson and the tattoos from Act 4. The audit checks the same ones.
+fn keeps_quest_rewards(prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildState) -> bool {
+    let a = prev.campaign_choices
+    let b = st.campaign_choices
+    (prev.stage_num < 3i32 || a.venom_draught == b.venom_draught)
+        && (prev.stage_num < 4i32 || (a.karui_lesson == b.karui_lesson && a.tattoo_ngamahu == b.tattoo_ngamahu
+            && a.tattoo_tasalio == b.tattoo_tasalio && a.tattoo_hinekora == b.tattoo_hinekora))
+}
+
+// Whether a player with the build `prev` can go on to `next`, which was found
+// from another one.
+fn can_follow(
+    csr: sebbuild.poe_types.TreeGraphCSR, stage: sebbuild.poe_types.StageSpec,
+    prev: sebbuild.poe_types.UnifiedStageResult, next: sebbuild.poe_types.UnifiedStageResult,
+) -> bool {
+    if prev.stage_num + 1i32 != next.stage_num || !keeps_quest_rewards(prev.state, next.state)
+        || respec_exceeded_with_csr(.Some(prev.clone()), stage, next.state, csr)
+        || is_dual_dps_regression(next.sim, prev.sim.boss_dps, prev.sim.clear_dps, 0.99) { return false }
+    if stage.max_respec_from_prev is .Some(_) {
+        if prev.state.ascendancy != next.state.ascendancy { return false }
+        for (node, choice) in prev.state.asc_choices.view_of() {
+            for (same, other) in next.state.asc_choices.view_of() { if same == node && other != choice { return false } }
+        }
+    }
+    true
+}
+
+// Order of whole paths, best first.
+fn path_order(a: ProgressionPath, b: ProgressionPath) -> std.Ordering {
+    if a.illegal != b.illegal { return if a.illegal < b.illegal { .Less } else { .Greater } }
+    if a.missed != b.missed { return if a.missed < b.missed { .Less } else { .Greater } }
+    if std.f64.abs(a.shortfall - b.shortfall) > 1e-9 { return if a.shortfall < b.shortfall { .Less } else { .Greater } }
+    if a.value > b.value { .Less } else if a.value < b.value { .Greater } else { .Equal }
+}
+
+priv fn with_stage(before: ProgressionPath, r: PathRun, reference: sebbuild.poe_types.DamageBenchmark) -> ProgressionPath {
+    let p = before.clone()
+    let sim = r.outcome.stage_result.sim
+    p.outcomes.push(r.outcome.clone())
+    p.alternatives = r.alternatives.clone()
+    p.off_hand = r.off_hand
+    p.illegal += if sim.legal { 0i32 } else { 1i32 }
+    p.missed += if r.limits_met { 0i32 } else { 1i32 }
+    p.shortfall += balance_shortfall(reference, sim)
+    p.value = p.value + sim.objective - REBUY_COST * rebought_passives(p.outcomes.view_of()).to_f64()
+    p.keeps_clear = r.start == .KeepClear && sim.legal
+    p
+}
+
+// The stage's objective charges for each main attack the stage before did not
+// use. That charge, and the respec count, belong to the build it follows now.
+priv fn moved_run(
+    csr: sebbuild.poe_types.TreeGraphCSR, r: PathRun,
+    from: sebbuild.poe_types.BuildState, to: sebbuild.poe_types.BuildState,
+) -> PathRun {
+    let out = r.clone()
+    let st = r.outcome.stage_result.state
+    let was = sebbuild.poe_sim.new_main_attacks([from.primary_boss_skill.clone(), from.primary_clear_skill.clone()], st)
+    let now = sebbuild.poe_sim.new_main_attacks([to.primary_boss_skill.clone(), to.primary_clear_skill.clone()], st)
+    out.outcome.stage_result.sim.objective += sebbuild.poe_sim_defense.NEW_ATTACK_COST * (was - now).to_f64()
+    out.outcome.stage_result.respec_from_prev = total_stage_respec_with_csr(to, st, csr)
+    out
+}
+
+// Every finished build of a stage on the best path that can lead to it.
+fn extend_paths(
+    csr: sebbuild.poe_types.TreeGraphCSR, stage: sebbuild.poe_types.StageSpec, paths: [ProgressionPath], runs: [PathRun],
+) -> Vec<ProgressionPath> {
+    let reference = finished_reference(runs)
+    let out = Vec.new<ProgressionPath>()
+    for r in runs {
+        let own = paths[r.path]
+        let best = with_stage(own, r, reference)
+        if !own.outcomes.is_empty() {
+            let from = own.outcomes[own.outcomes.len() - 1u64].stage_result.state
+            for i in 0u64..paths.len() {
+                if i == r.path || paths[i].outcomes.is_empty() { continue }
+                let prev = paths[i].outcomes[paths[i].outcomes.len() - 1u64].stage_result
+                if !can_follow(csr, stage, prev, r.outcome.stage_result) { continue }
+                let moved = with_stage(paths[i], moved_run(csr, r, from, prev.state), reference)
+                if path_order(moved, best) == .Less { best = moved }
+            }
+        }
+        out.push(best)
+    }
+    out
+}

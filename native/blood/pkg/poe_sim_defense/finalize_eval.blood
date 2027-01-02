@@ -45,6 +45,10 @@ pub fn compute_unified_endgame_objective(
     base + def_tb - pen
 }
 
+// Of the objective, for a main attack the stage before did not use. Worth it for
+// about 10% more clear or boss damage.
+pub const NEW_ATTACK_COST: f64 = 0.03
+
 /// Extra inputs for full stage objective computation.
 pub struct StageObjectiveExtras {
     pub weakest_hit: Option<f64> = .None,
@@ -351,8 +355,7 @@ pub fn compute_stage_objective_full(
     }
     let charm_loss_pen: f64 = if ex.cannot_use_charms { 0.08 } else { 0.0 }
     // Enough to settle equal builds, and little against any real gain.
-    // A new attack is worth it for about 10% more clear or boss damage.
-    let swap_pen: f64 = (if ex.swaps_for_boss { 0.02 } else { 0.0 }) + 0.03 * ex.new_attacks.to_f64()
+    let swap_pen: f64 = (if ex.swaps_for_boss { 0.02 } else { 0.0 }) + NEW_ATTACK_COST * ex.new_attacks.to_f64()
     let worst_ele_res_pen: f64 = worst_ele_res_penalty(stage, ex)
     let ele_res_cont_pen: f64 = if ex.has_bare_res && ex.has_prev_ele_res {
         let min_f: f64 = std.f64.min(ex.bare_fire_res_ws1, ex.bare_fire_res_ws2)

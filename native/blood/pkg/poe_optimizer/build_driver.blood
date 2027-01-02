@@ -387,6 +387,11 @@ struct ProgressionPath {
     alternatives: Vec<sebbuild.poe_types.BuildState> = [],
     // Sum of the measured objectives, in log damage.
     value: f64 = 0.0,
+    // Stages that are illegal, and stages that miss a limit.
+    illegal: i32 = 0i32,
+    missed: i32 = 0i32,
+    // Sum of the distances below the balance floors, in log damage.
+    shortfall: f64 = 0.0,
     // Stays with its clear attack while the other paths may change theirs.
     keeps_clear: bool = false,
     // Whether the last stage's off hand holds a weapon, if it holds anything.
@@ -399,6 +404,7 @@ struct PathRun {
     outcome: StageOptOutcome,
     alternatives: Vec<sebbuild.poe_types.BuildState>,
     off_hand: Option<bool> = .None,
+    limits_met: bool = true,
 }
 
 // The best build of one stage can lead into a much weaker next one: its gear
@@ -443,7 +449,12 @@ fn optimize_progression(
                 emit_progress_stderr("[${spec.build_id}]   ${stage.name} path ${r.path + 1u64} ${r.start}: objective=${m.objective} boss=${m.boss_dps} clear=${m.clear_dps} legal=${m.legal} work=${r.outcome.counted_ms / 1000u64}s time=${r.outcome.elapsed_ms / 1000u64}s")
             }
         }
-        paths = keep_paths(paths.view_of(), runs.view_of())
+        paths = keep_paths(extend_paths(world.tree_bundle_for_class(spec.class_name).csr, stage, paths.view_of(), runs.view_of()))
+        if show_prog && runs.len() > 1u64 {
+            for p in paths.view_of() {
+                emit_progress_stderr("[${spec.build_id}]   ${stage.name} kept: sum=${p.value} illegal=${p.illegal} missed=${p.missed} below_floors=${p.shortfall}")
+            }
+        }
     }
     let best = paths[0u64]
     if show_prog {
@@ -505,10 +516,11 @@ priv fn run_path_stage(
     outcome.stage_result.elapsed_s = outcome.elapsed_ms.to_f64() / 1000.0
     outcome.counted_ms = counted
     let off_hand = sebbuild.poe_sim.off_hand_weapon(world, outcome.stage_result.state)
-    PathRun { path: index, start, outcome, alternatives, off_hand }
+    let limits_met = stage_limits_met(world, stage, outcome.stage_result)
+    PathRun { path: index, start, outcome, alternatives, off_hand, limits_met }
 }
 
-// Paths are sorted by value, and all go on. The best one is also tried with
+// Paths are sorted best first, and all go on. The best one is also tried with
 // new gear and, where no respec limit applies, from nothing carried at all.
 // From the first endgame stage one path stays with its clear attack. Gear
 // settles around whichever attack leads early, so an attack the character
@@ -568,23 +580,8 @@ priv fn rebought_passives(outcomes: [StageOptOutcome]) -> u64 {
 
 // Keep the best path, then the best ones with different equipment. Near
 // copies of the leader would only repeat its next stage.
-fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath> {
-    let all = Vec.new<ProgressionPath>()
-    for r in runs {
-        let p = paths[r.path].clone()
-        let sim = r.outcome.stage_result.sim
-        p.outcomes.push(r.outcome.clone())
-        p.alternatives = r.alternatives.clone()
-        p.off_hand = r.off_hand
-        // An illegal stage never beats a legal one, whatever its damage.
-        p.value = p.value + (if sim.legal { sim.objective } else { -1000.0 })
-        p.value = p.value - REBUY_COST * rebought_passives(p.outcomes.view_of()).to_f64()
-        p.keeps_clear = r.start == .KeepClear && sim.legal
-        all.push(p)
-    }
-    all.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering =>
-        if a.value > b.value { .Less } else if a.value < b.value { .Greater } else { .Equal }
-    })
+fn keep_paths(move all: Vec<ProgressionPath>) -> Vec<ProgressionPath> {
+    all.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering => path_order(a, b) })
     let out = Vec.new<ProgressionPath>()
     let families = std.Set.new<str>()
     let states = std.Set.new<str>()
@@ -613,9 +610,7 @@ fn keep_paths(paths: [ProgressionPath], runs: [PathRun]) -> Vec<ProgressionPath>
         }
     }
     // The second pass can add a better path behind a more different one.
-    out.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering =>
-        if a.value > b.value { .Less } else if a.value < b.value { .Greater } else { .Equal }
-    })
+    out.sort_by({ (a: ProgressionPath, b: ProgressionPath) -> std.Ordering => path_order(a, b) })
     out
 }
 

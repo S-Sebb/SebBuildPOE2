@@ -18,7 +18,7 @@ test "paths are judged on all their stages, stay different and never prefer an i
         path_run(0u64, 11.0, true, "sword"), path_run(0u64, 10.9, true, "sword"),
         path_run(1u64, 12.5, true, "axe"), path_run(1u64, 99.0, false, "mace"), path_run(0u64, 5.0, true, "bow"),
     ]
-    let kept = keep_paths(paths.view_of(), runs.view_of())
+    let kept = keep_paths(extend_paths(no_tree(), sebbuild.poe_specs.maa_sword_spec().stages[7u64], paths.view_of(), runs.view_of()))
     assert kept.len() == 3u64
     // The second sword is better than the axe or bow path, but only a copy.
     assert kept[0u64].value == 21.0 && kept[1u64].value == 20.5 && kept[2u64].value == 15.0
@@ -60,11 +60,11 @@ test "one path stays with its clear attack until the last stage" {
     let runs: Vec<PathRun> = [
         path_run(0u64, 12.0, true, "sword"), path_run(0u64, 11.0, true, "axe"), path_run(0u64, 10.0, true, "bow"), keeper.clone(),
     ]
-    let kept = keep_paths([ProgressionPath {}], runs.view_of())
+    let kept = keep_paths(extend_paths(no_tree(), stages[7u64], [ProgressionPath {}], runs.view_of()))
     assert kept.len() == 3u64 && kept[0u64].value == 12.0 && kept[2u64].keeps_clear
     // Sharing its weapon with the keeper must not drop the best path.
     let twins: Vec<PathRun> = [path_run(0u64, 12.0, true, "dagger"), path_run(0u64, 11.0, true, "axe"), path_run(0u64, 10.0, true, "bow"), keeper]
-    assert keep_paths([ProgressionPath {}], twins.view_of())[0u64].value == 12.0
+    assert keep_paths(extend_paths(no_tree(), stages[7u64], [ProgressionPath {}], twins.view_of()))[0u64].value == 12.0
 }
 
 priv fn with_passives(move nodes: Vec<i32>) -> StageOptOutcome {
