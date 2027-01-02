@@ -7478,7 +7478,13 @@ pub struct TimelineMemo {
     entries: Vec<TimelineEntry> = [],
     cursor: u64 = 0u64,
     steps: u64 = 0u64,   // simulated so far, for the work meter
+    // Keep the fights that do not depend on the pack replay, and count their steps again
+    // on every use. Work limits then stop a search where they would without the memory.
+    repeated: bool = false,
 }
+
+/// For the replays of one build, which all fight the same boss and the same short waves.
+fn TimelineMemo.for_replays() -> TimelineMemo { TimelineMemo { capacity: 16u64, repeated: true } }
 
 priv fn rage_effect(ctx: StepCtx) -> f64 {
     ctx.base_rage_eff_mult * (if ctx.has_berserk { ctx.berserk_rage_eff_mult } else { 1.0 })
@@ -7496,12 +7502,13 @@ priv fn run_timeline_cached(
     }
     for e in memo.entries.view_of() {
         if e.cfg.replay == cfg.replay && e.cfg.scenario == cfg.scenario && e.ctx == ctx && e.cfg == cfg {
+            if memo.repeated { memo.steps += std.num.max(0i32, e.report.steps_run).to_u64() }
             return e.report.clone()
         }
     }
     let rep = sebbuild.poe_sim_timeline.simulate_timeline_with_ctx<StepCtx>(cfg, ctx, eval_step_with_ctx)
     memo.steps += std.num.max(0i32, rep.steps_run).to_u64()
-    if memo.capacity > 0u64 {
+    if memo.capacity > 0u64 && !(memo.repeated && cfg.replay.size() > 0i32) {
         let entry = TimelineEntry { cfg: cfg.clone(), ctx: ctx.clone(), report: rep.clone() }
         if memo.entries.len() < memo.capacity { memo.entries.push(entry) }
         else {
@@ -13012,8 +13019,17 @@ fn evaluate_with_layout_scores(
     replay: sebbuild.poe_sim_timeline.PackReplay,
     measured: Option<LayoutScores>,
 ) -> sebbuild.poe_types.SimResult {
+    let memo = TimelineMemo {}
+    evaluate_with_layout_scores_cached(world, spec, stage, raw_state, replay, measured, mut memo)
+}
+
+fn evaluate_with_layout_scores_cached(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
+    raw_state: sebbuild.poe_types.BuildState, replay: sebbuild.poe_sim_timeline.PackReplay,
+    measured: Option<LayoutScores>, mut memo: TimelineMemo,
+) -> sebbuild.poe_types.SimResult {
     let (state, hydrate_errors) = hydrate_state_for_eval_with_errors(world, raw_state)
-    evaluate_hydrated(world, spec, stage, state, hydrate_errors.view_of(), replay, measured)
+    evaluate_hydrated_cached(world, spec, stage, state, hydrate_errors.view_of(), replay, measured, mut memo)
 }
 
 priv fn evaluate_hydrated(
