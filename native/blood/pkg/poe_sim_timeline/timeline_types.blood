@@ -221,6 +221,11 @@ pub struct HeraldConfig {
     // R22 MAA 3 #3: Scaling multiplier for Herald of Blood's scalable base physical attack damage
     // (never applied to the unscalable Blood Loss explosion fraction).
     pub hob_base_phys_scale: f64 = 1.0,
+    // Damage of other types gained for each point of `hob_rp_v`, increases and resistances included.
+    pub hob_extra: f64 = 0.0,
+    // Supports of Herald of Chayula on its own damage type, and Physical gained per Decay.
+    pub hoc_chaos_more: f64 = 1.0,
+    pub hoc_extra_phys: f64 = 0.0,
     // R23 Chayula 3 #1: Pre-gain extra Chaos damage added per Purple Flame stack on
     // Herald of Thunder bolts (computed independently for HoT by `poe_sim`).
     pub hot_chaos_per_purple_flame_dmg: f64 = 0.0,

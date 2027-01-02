@@ -1,0 +1,66 @@
+// Herald of Blood and Herald of Chayula explode for damage of their own ("not based on your
+// weapon", Herald_of_Blood.txt:78-129, Herald_of_Chayula.txt:78-125), so they pass no hit
+// template. This is what the supports of such an explosion do to it, by damage type.
+namespace sebbuild.poe_sim
+
+@derive(Eq)
+pub struct BlastSupports {
+    pub more: f64 = 1.0,
+    pub by_type: [f64; 5] = [1.0; 5],
+    // Percent of all damage, and of Physical damage alone, gained as each type.
+    pub gain: [f64; 5] = [0.0; 5],
+    pub gain_from_phys: [f64; 5] = [0.0; 5],
+    pub more_max_phys: f64 = 1.0,
+    pub pen_ele: f64 = 0.0,
+    pub gains_as_cold: bool = false,
+}
+
+// Assumption: bonuses that depend on the target (Execute, Close Combat) are left out.
+fn BlastSupports.add(mut b: BlastSupports, se: sebbuild.poe_types.SupportEffect, mp: sebbuild.poe_gems.SupportMechParams) {
+    b.more = b.more * se.more_damage * se.more_hit_damage * se.more_area_dmg
+    b.by_type[0u64] = b.by_type[0u64] * se.more_phys_dmg
+    for e in 0u64..3u64 {
+        b.by_type[e + 1u64] = b.by_type[e + 1u64] * se.more_ele_dmg * mp.more_ele_attack * se.more_by_element[e]
+    }
+    b.by_type[4u64] = b.by_type[4u64] * se.more_chaos_dmg
+    if mp.has_flag(sebbuild.poe_gems.SMFLAG_NO_ELE_DMG) { for e in 1u64..4u64 { b.by_type[e] = 0.0 } }
+    if mp.has_flag(sebbuild.poe_gems.SMFLAG_NO_CHAOS_DMG) { b.by_type[4u64] = 0.0 }
+    b.more_max_phys = b.more_max_phys * se.more_max_phys
+    b.pen_ele = b.pen_ele + mp.pen_ele_res
+    b.gains_as_cold = b.gains_as_cold || mp.embitter
+    for t in 0u64..5u64 { b.gain_from_phys[t] = b.gain_from_phys[t] + 100.0 * se.extra_phys_as[t] }
+    for d in se.stat_deltas.view_of() { for t in 0u64..5u64 { if d.id == EXTRA_AS[t] { b.gain[t] = b.gain[t] + d.val } } }
+}
+
+priv const EXTRA_AS: [u16; 5] = [sebbuild.poe_types.STAT_EXTRA_PHYS, sebbuild.poe_types.STAT_EXTRA_FIRE,
+    sebbuild.poe_types.STAT_EXTRA_COLD, sebbuild.poe_types.STAT_EXTRA_LIGHT, sebbuild.poe_types.STAT_EXTRA_CHAOS]
+
+/// Percent of the explosion's damage gained as each type, from the character and the supports,
+/// with the supports' multiplier of that type.
+fn BlastSupports.gained(b: BlastSupports, s: sebbuild.poe_types.StatBlock, phys_base: bool) -> [f64; 5] {
+    let out: [f64; 5] = [0.0; 5]
+    for t in 0u64..5u64 {
+        let pct = std.f64.max(0.0, s.get(EXTRA_AS[t])) + b.gain[t] + (if phys_base { b.gain_from_phys[t] } else { 0.0 })
+        let to = if b.gains_as_cold { 2u64 } else { t }
+        out[to] = out[to] + pct * b.by_type[to]
+    }
+    out
+}
+
+/// Gained damage of a Physical explosion for each point of its base, after enemy resistances.
+/// `shared_inc` is the increase that applies to every type.
+fn BlastSupports.extra_of_phys(
+    b: BlastSupports, s: sebbuild.poe_types.StatBlock, shared_inc: f64,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile, tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
+) -> f64 {
+    let gained = b.gained(s, true)
+    let ele_inc = s.get(sebbuild.poe_types.STAT_INC_ELE) + s.get(sebbuild.poe_types.STAT_INC_ELE_ATTACK)
+    let inc: [f64; 5] = [0.0, s.get(sebbuild.poe_types.STAT_INC_FIRE) + ele_inc, s.get(sebbuild.poe_types.STAT_INC_COLD) + ele_inc,
+        s.get(sebbuild.poe_types.STAT_INC_LIGHT) + ele_inc, s.get(sebbuild.poe_types.STAT_INC_CHAOS)]
+    let sum = 0.0
+    for t in 1u64..5u64 {
+        let res = if t == 4u64 { enemy.res[4u64] } else { sebbuild.combat_sim.penetrated_res(enemy.res[t], b.pen_ele, tpl.pen_floor) }
+        sum += gained[t] / 100.0 * std.f64.max(0.0, 1.0 + (shared_inc + inc[t]) / 100.0) * std.f64.max(0.0, 1.0 - res)
+    }
+    sum * b.more
+}

@@ -217,16 +217,15 @@ priv fn herald_of_chayula_explosion_parts(
     }
     if hc.hoc_aof {
         let mit_crit: f64 = hoc_ele_mit_crit(hc, hc.hoc_fire_res, hc.hoc_fire_pen, hc.hoc_ignore_fire_res, step_ele_res_delta, ctx.banner_on)
-        let aof_fire: f64 = 0.75 * decay_consumed * hc.hoc_hi * hm_shared * mit_crit * taken_m + fire_extra
+        let aof_fire: f64 = 0.75 * decay_consumed * hc.hoc_hi * hc.hoc_chaos_more * hm_shared * mit_crit * taken_m + fire_extra
         return (aof_fire, 0.0, 0.0, aof_fire, 0.0)
     }
     let purple_add: f64 = if eff_purple > 0.0 { eff_purple * hc.hoc_purple_slope } else { 0.0 }
-    let hm_chaos: f64 = hm_shared * (1.0 + hc.hoc_extra_chaos + purple_add)
     let ch_res_d: f64 = step_chaos_res_delta / 100.0
     let ch_res: f64 = if hc.hoc_ele_to_chaos_100 { 0.0 } else { hc.hoc_chaos_res + ch_res_d }
     let chaos_res_m: f64 = std.f64.max(0.0, 1.0 - ch_res)
         * std.f64.max(0.0, step_enemy_taken_mult + std.f64.max(0.0, wither_mult - 1.0))
-    let chaos_dmg: f64 = decay_consumed * hc.hoc_hi * hm_chaos * hc.hoc_crit_avg * chaos_res_m
+    let chaos_dmg: f64 = decay_consumed * hc.hoc_hi * hm_shared * ((1.0 + purple_add) * hc.hoc_chaos_more + hc.hoc_extra_chaos) * hc.hoc_crit_avg * chaos_res_m
     let cold_extra: f64 = if hc.hoc_extra_cold_pct > 0.0 {
         let c_mit: f64 = hoc_ele_mit_crit(hc, hc.hoc_cold_res, hc.hoc_cold_pen, false, step_ele_res_delta, ctx.banner_on)
         decay_consumed * (hc.hoc_extra_cold_pct / 100.0) * c_scale * hm_shared * c_mit * taken_m
@@ -239,7 +238,10 @@ priv fn herald_of_chayula_explosion_parts(
     } else {
         0.0
     }
-    (chaos_dmg + fire_extra + cold_extra + light_extra, chaos_dmg, cold_extra, fire_extra, light_extra)
+    // Assumption: Armour still whole, and this part adds no Bleeding.
+    let phys_hit: f64 = decay_consumed * hc.hoc_extra_phys * hm_shared
+    let phys_extra: f64 = phys_hit * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(hc.hob_armour, phys_hit, false)) * hc.hoc_crit_avg * taken_m
+    (chaos_dmg + fire_extra + cold_extra + light_extra + phys_extra, chaos_dmg, cold_extra, fire_extra, light_extra)
 }
 
 /// Priority-1 `Herald of Chayula` Explosion (`other.lua:27556, 27574`, `Keywords.txt:2637-2650`).
@@ -901,6 +903,7 @@ fn apply_heralds_from_query(
             let ab_add: f64 = if e_ab { sebbuild.combat_sim.FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
             let hb_taken_m: f64 = std.f64.max(0.0, st.step_enemy_taken_mult + ab_add)
             mut_hd = hob_base_phys * (1.0 - sebbuild.combat_sim.enemy_armour_reduction(std.f64.max(0.0, hc.hob_armour - st.armour_break_acc), hob_base_phys, e_ab)) * hc.hob_crit_avg * hb_taken_m
+                + hc.hob_rp_v * hc.hob_extra * hc.hob_crit_avg * std.f64.max(0.0, st.step_enemy_taken_mult)
                 + bleed_frac * st.mob_bl
             mut_phys_pre = hob_base_phys
         }

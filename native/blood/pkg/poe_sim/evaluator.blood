@@ -4573,7 +4573,7 @@ pub struct TimelineRunFlags {
     pub hoc_crit_more_mult: f64 = 1.0,
     pub hoc_crit_flat_pct: f64 = 0.0,
     pub hoc_crit_dmg_more_mult: f64 = 1.0,
-    pub hoc_more_dmg_mult: f64 = 1.0,
+    pub hoc_blast: BlastSupports = BlastSupports {},
     pub char_no_ele_dmg: bool = false,
     pub archon_gem_lv: i32 = 20i32,
     pub archon_dur_mult: f64 = 1.0,
@@ -4644,7 +4644,7 @@ pub struct TimelineRunFlags {
     pub has_crashing_wave: bool = false,
     pub has_killer_instinct: bool = false,
     pub has_vile_wounds: bool = false,
-    pub hob_sup_more_phys_scale: f64 = 1.0,
+    pub hob_blast: BlastSupports = BlastSupports {},
     pub hob_base_phys_scale: f64 = 1.0,
     pub has_lucky_phys_hits: bool = false,
     pub has_saa: bool = false,
@@ -4882,11 +4882,10 @@ priv fn scan_timeline_run_flags_for_ws(
         let sup_hoc_crit_more_mult: f64 = 1.0
         let sup_hoc_crit_flat_pct: f64 = 0.0
         let sup_hoc_crit_dmg_more_mult: f64 = 1.0
-        let sup_hoc_more_dmg_mult: f64 = 1.0
+        let sup_blast = BlastSupports {}
         let sup_hoa_more_ignite_mag: f64 = 1.0
         let sup_hoa_inc_ignite_dur_pct: f64 = 0.0
         let sup_hoa_ignite_faster_pct: f64 = 0.0
-        let sup_hob_more_phys_scale: f64 = 1.0
         let sup_banner_glory_m: f64 = 1.0
         let sup_banner_exposure = 0.0
         let sup_banner_exposure_cap = 0.0
@@ -4931,25 +4930,10 @@ priv fn scan_timeline_run_flags_for_ws(
                     if se.more_crit_damage > 0.0 && se.more_crit_damage != 1.0 {
                         sup_hoc_crit_dmg_more_mult = sup_hoc_crit_dmg_more_mult * se.more_crit_damage
                     }
-                    if se.more_damage > 0.0 && se.more_damage != 1.0 {
-                        // Herald_of_Chayula.txt:99-125,301,306-316,1028-1039.
-                        // Zerphi supports only Dreamer's Wrath, which deals no
-                        // damage itself. The Herald owns both kinds of explosion.
-                        if sup_id.to_u64() >= world.gems.support_mech.len()
-                            || world.gems.support_mech[sup_id.to_u64()].zerphi_glory_req <= 0.0 {
-                            sup_hoc_more_dmg_mult = sup_hoc_more_dmg_mult * se.more_damage
-                        }
-                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_damage
-                    }
-                    if se.more_hit_damage > 0.0 && se.more_hit_damage != 1.0 {
-                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_hit_damage
-                    }
-                    if se.more_phys_dmg > 0.0 && se.more_phys_dmg != 1.0 {
-                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_phys_dmg
-                    }
-                    if se.more_area_dmg > 0.0 && se.more_area_dmg != 1.0 {
-                        sup_hob_more_phys_scale = sup_hob_more_phys_scale * se.more_area_dmg
-                    }
+                    // Herald_of_Chayula.txt:99-125,301,306-316,1028-1039. Zerphi supports only
+                    // Dreamer's Wrath, which deals no damage itself. The Herald owns both explosions.
+                    let blast_mp = world.gems.support_mech[sup_id.to_u64()]
+                    if blast_mp.zerphi_glory_req <= 0.0 { sup_blast.add(se, blast_mp) }
                     if se.more_ignite_mag > 0.0 && se.more_ignite_mag != 1.0 {
                         sup_hoa_more_ignite_mag = sup_hoa_more_ignite_mag * se.more_ignite_mag
                     }
@@ -5158,7 +5142,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hob_radius = 1.5 * std.f64.sqrt(std.f64.max(0.0, (1.0 + herald_area / 100.0) * herald_more_area))
             rf.hob_supports = sk.supports.clone()
             rf.hob_no_ele_dmg = sup_has_brutality_no_ele
-            rf.hob_sup_more_phys_scale = sup_hob_more_phys_scale
+            rf.hob_blast = sup_blast
             // Priority-1 `Herald_of_Blood.txt`: exact table for Buff increased Magnitude of Bleeding.
             rf.hob_bleed_mag_inc = herald_of_blood_bleed_mag_inc(eff_lv)
         } else if sn == "herald of plague" {
@@ -5174,7 +5158,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.hoc_crit_more_mult = sup_hoc_crit_more_mult
             rf.hoc_crit_flat_pct = sup_hoc_crit_flat_pct
             rf.hoc_crit_dmg_more_mult = sup_hoc_crit_dmg_more_mult
-            rf.hoc_more_dmg_mult = sup_hoc_more_dmg_mult
+            rf.hoc_blast = sup_blast
         } else if sn == "war banner" {
             rf.has_war_banner = true
             rf.wb_glory_req = 100.0 * sup_banner_glory_m
@@ -5582,6 +5566,8 @@ priv fn scan_timeline_run_flags(
     rf1.has_vile_wounds = rf1.has_vile_wounds || rf2.has_vile_wounds
     rf1.inc_dmg_vs_blinded_pct = std.f64.max(rf1.inc_dmg_vs_blinded_pct, rf2.inc_dmg_vs_blinded_pct)
     rf1.costly_type = std.num.max(rf1.costly_type, rf2.costly_type)
+    if !rf1.has_hob && rf2.has_hob { rf1.hob_blast = rf2.hob_blast }
+    if !rf1.has_hoc && rf2.has_hoc { rf1.hoc_blast = rf2.hoc_blast }
     rf1.has_hob = rf1.has_hob || rf2.has_hob
     rf1.has_hoc = rf1.has_hoc || rf2.has_hoc
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
@@ -6700,7 +6686,8 @@ priv fn build_herald_config_with_tpl_dmg(
     hc.has_hob = rf.has_hob
     if rf.has_hob {
         // Exact table from `Herald_of_Blood.txt` (Lv 4..30) + Conviction (13437) Lucky Physical Hits + Avatar of Fire.
-        let (hob_min, hob_max) = herald_of_blood_phys_min_max(rf.hob_gem_lv)
+        let (hob_min, card_max) = herald_of_blood_phys_min_max(rf.hob_gem_lv)
+        let hob_max = card_max * rf.hob_blast.more_max_phys
         hc.hob_rp_v = if rf.has_lucky_phys_hits {
             (hob_min + 2.0 * hob_max) / 3.0
         } else {
@@ -6833,18 +6820,18 @@ priv fn populate_hoc_scaling_config(
             ws_stats.stats.get(sebbuild.poe_types.STAT_INC_CHAOS)
         })
     hc.hoc_hi = std.f64.max(0.1, 1.0 + hoc_inc_pct / 100.0)
-    hc.hoc_hm_core = std.f64.max(0.01, rflags.hoc_more_dmg_mult)
+    hc.hoc_hm_core = std.f64.max(0.0, rflags.hoc_blast.more)
+    hc.hoc_chaos_more = rflags.hoc_blast.by_type[if hc.hoc_aof { 1u64 } else { 4u64 }]
     hc.hoc_cold_res = enemy.res[2u64]
     hc.hoc_light_res = enemy.res[3u64]
-    hc.hoc_cold_pen = tpl.ele_pen[1u64]
-    hc.hoc_light_pen = tpl.ele_pen[2u64]
+    hc.hoc_fire_pen = tpl.ele_pen[0u64] + rflags.hoc_blast.pen_ele
+    hc.hoc_cold_pen = tpl.ele_pen[1u64] + rflags.hoc_blast.pen_ele
+    hc.hoc_light_pen = tpl.ele_pen[2u64] + rflags.hoc_blast.pen_ele
     // Wire "Gain X% of Damage as Extra Chaos/Elemental Damage" passives
     // (e.g. Essence of the Mountain 32683, Essence of the Storm 36479, Wild Storm 7809,
     // Distant Dreamer 52245) into Herald of Chayula hit damage.
-    let extra_ch_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_CHAOS))
-    let extra_f_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE))
-    let extra_c_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_COLD))
-    let extra_l_pct: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_EXTRA_LIGHT))
+    let g = rflags.hoc_blast.gained(ws_stats.stats, false)
+    let (extra_p_pct, extra_f_pct, extra_c_pct, extra_l_pct, extra_ch_pct) = (g[0u64], g[1u64], g[2u64], g[3u64], g[4u64])
     let hoc_fire_scale: f64 = std.f64.max(
         0.1,
         1.0 + (hoc_shared_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_FIRE) + hoc_ele_inc_common) / 100.0,
@@ -6874,6 +6861,8 @@ priv fn populate_hoc_scaling_config(
         hc.hoc_extra_fire_pct = extra_f_pct
         hc.hoc_extra_cold_pct = extra_c_pct
         hc.hoc_extra_light_pct = extra_l_pct
+        hc.hoc_extra_phys = extra_p_pct / 100.0
+            * std.f64.max(0.1, 1.0 + (hoc_shared_inc_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)) / 100.0)
         hc.hoc_fire_scale_mult = hoc_fire_scale
         hc.hoc_cold_scale_mult = hoc_cold_scale
         hc.hoc_light_scale_mult = hoc_light_scale
@@ -6915,18 +6904,22 @@ priv fn populate_hob_scaling_config(
     mut hc: sebbuild.poe_sim_timeline.HeraldConfig,
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     rf: TimelineRunFlags,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    tpl: sebbuild.poe_sim_hit.SkillHitTemplate,
 ) {
     if !hc.has_hob {
         return
     }
     // `Herald_of_Blood.txt:81-92,108-132`: scalable Physical Attack + Area component
     // ("attack is not melee override [1]", "is area damage [1]").
-    let hob_inc_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ATTACK)
-        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)
+    let shared_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ATTACK)
         + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AREA)
         + ws_stats.stats.get(sebbuild.poe_types.STAT_HERALD_DMG_INC)
         + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
-    let sup_m: f64 = if rf.hob_sup_more_phys_scale > 0.0 { rf.hob_sup_more_phys_scale } else { 1.0 }
+    let hob_inc_pct = shared_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)
+    let blast = rf.hob_blast
+    let sup_m: f64 = blast.more * (blast.by_type[0u64] + blast.gained(ws_stats.stats, true)[0u64] / 100.0)
+    hc.hob_extra = blast.extra_of_phys(ws_stats.stats, shared_inc, enemy, tpl)
     let base_override: f64 = if rf.hob_base_phys_scale > 0.0 { rf.hob_base_phys_scale } else { 1.0 }
     hc.hob_base_phys_scale = std.f64.max(0.0, 1.0 + hob_inc_pct / 100.0) * sup_m * base_override
 }
@@ -7970,7 +7963,7 @@ priv fn run_template_timeline_impl(
         }
     }
     if hc.has_hob {
-        populate_hob_scaling_config(mut hc, ws_stats, rflags)
+        populate_hob_scaling_config(mut hc, ws_stats, rflags, enemy, tpl)
     }
     let util = build_utility_state(rflags, is_boss, base_hb.total_post_mit, base_hb.attack_time_s, skill_dur_mult)
     configure_curses(mut util, rflags.curses.view_of(), enemy.level, scenario)

@@ -3932,7 +3932,7 @@ test "W20B-01: all 13 Round-16 stats, jewel, legality, defense & combat fairness
     st_dw.skills[0u64].role = "herald"
     st_dw.skills[0u64].supports = ["Zerphi's Infamy"]
     let rf_dw = scan_timeline_run_flags_for_ws(world, st_dw, stage, 2u8, ws0, std.Map.new<str, i32>())
-    assert rf_dw.dw_zerphi_req == 50.0 && rf_dw.hoc_more_dmg_mult == 1.0
+    assert rf_dw.dw_zerphi_req == 50.0 && rf_dw.hoc_blast.more == 1.0
     let rf_sk0 = scan_timeline_run_flags_for_ws(world, st_sk, stage, 2u8, ws0, std.Map.new<str, i32>())
     assert std.f64.abs(rf_sk0.skewer_zerphi_glory_req - 50.0) < 1e-6
     assert std.f64.abs(rf_sk0.skewer_cd_s - 10.0) < 1e-6
@@ -5987,9 +5987,40 @@ test "W26C-01: all 18 Round-22 legality, defense, spirit, support, herald, Soul 
     let rf_hob = scan_timeline_run_flags_for_ws(world, st_hob, stage, 1u8, ws_hob, empty_pb)
     let hc_hob = sebbuild.poe_sim_timeline.HeraldConfig.empty()
     hc_hob.has_hob = true
-    populate_hob_scaling_config(mut hc_hob, ws_hob, rf_hob)
+    populate_hob_scaling_config(mut hc_hob, ws_hob, rf_hob, en_zero, ow2_tpl)
     // (1 + (50 + 30 + 20)/100) * 1.30 = 2.0 * 1.30 = 2.60 (200% melee inc ignored!).
     assert std.f64.abs(hc_hob.hob_base_phys_scale - 2.60) < 1e-6
+    assert std.f64.abs(hc_hob.hob_extra) < 1e-9
+
+    // BlastSupports: Herald of Chayula respects Pure Brutality (no Chaos) and damage gains/pen,
+    // and Herald of Blood gains extra Elemental/Chaos damage, Heft max phys, and Elemental Pen.
+    let st_hoc_pb = mk_test_state_w14b(90i32)
+    st_hoc_pb.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Herald of Chayula", gem_lv: 20i32, quality: 0i32, supports: ["Pure Brutality"],
+        enabled: true, weapon_sets_mask: 3u8, role: "herald",
+    }]
+    let rf_hoc_pb = scan_timeline_run_flags_for_ws(world, st_hoc_pb, stage, 1u8, ws0, empty_pb)
+    let hc_hoc_pb = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+    hc_hoc_pb.has_hoc = true
+    populate_hoc_scaling_config(mut hc_hoc_pb, ws0, rf_hoc_pb, en_zero, ow2_tpl, false, false, false, true)
+    assert std.f64.abs(hc_hoc_pb.hoc_chaos_more) < 1e-9
+    assert std.f64.abs(hc_hoc_pb.hoc_extra_chaos) < 1e-9
+
+    let st_hob_ele = mk_test_state_w14b(90i32)
+    st_hob_ele.skills = [sebbuild.poe_types.EquippedSkill {
+        name: "Herald of Blood", gem_lv: 20i32, quality: 0i32,
+        supports: ["Fire Attunement", "Elemental Penetration", "Heft"],
+        enabled: true, weapon_sets_mask: 3u8, role: "herald",
+    }]
+    let rf_hob_ele = scan_timeline_run_flags_for_ws(world, st_hob_ele, stage, 1u8, ws0, empty_pb)
+    let en_res50 = en_zero.clone()
+    en_res50.res[1u64] = 0.50
+    let hc_hob_ele = sebbuild.poe_sim_timeline.HeraldConfig.empty()
+    hc_hob_ele.has_hob = true
+    populate_hob_scaling_config(mut hc_hob_ele, ws0, rf_hob_ele, en_res50, ow2_tpl)
+    // Fire Attunement: 25% extra Fire; Elemental Penetration: 30% pen vs 50% res -> 80% post-mit -> 0.25 * 0.80 = 0.20.
+    assert std.f64.abs(hc_hob_ele.hob_extra - 0.20) < 1e-6
+    assert std.f64.abs(rf_hob_ele.hob_blast.more_max_phys - 1.30) < 1e-6
 
     // 16. R22 MAA 3 #4: Rage on Ignite forwarded from STAT_RAGE_ON_IGNITE.
     let ws_roi = ws0.clone()
