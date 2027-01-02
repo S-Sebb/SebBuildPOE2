@@ -2326,13 +2326,12 @@ priv fn is_invocation_only_notable(raw_id: i32) -> bool {
 
 // Passives carry these, and nothing in the simulator reads them
 // (line_outcomes_1.0.json, unread_passive_stats). Alone they are a wasted anoint.
-const UNREAD_STATS: [u16; 17] = [
+const UNREAD_STATS: [u16; 13] = [
     sebbuild.poe_types.STAT_COMPANION_INC_LIFE, sebbuild.poe_types.STAT_MINION_INC_LIFE, sebbuild.poe_types.STAT_SPELL_AOE_INC,
     sebbuild.poe_types.STAT_MINION_ALL_ELE_RES, sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC, sebbuild.poe_types.STAT_MINION_INC_DMG,
     sebbuild.poe_types.STAT_FASTER_DEBUFF_EXPIRY_PCT, sebbuild.poe_types.STAT_MINION_CHAOS_RES, sebbuild.poe_types.STAT_AURA_MAG_INC,
-    sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC, sebbuild.poe_types.STAT_IGNITE_FASTER_PCT,
-    sebbuild.poe_types.STAT_DAMAGING_AILMENT_FASTER_PCT, sebbuild.poe_types.STAT_PIN_BUILDUP_INC, sebbuild.poe_types.STAT_POISON_MAG_INC,
-    sebbuild.poe_types.STAT_CULLING_STRIKE_THRESHOLD_INC, sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES,
+    sebbuild.poe_types.STAT_MINION_LIFE_REGEN_PCT, sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC, sebbuild.poe_types.STAT_PIN_BUILDUP_INC,
+    sebbuild.poe_types.STAT_COMPANION_ALL_ELE_RES,
 ]
 
 priv fn is_dead_anoint_stat_for_loadout_with_payoff(
@@ -2443,12 +2442,8 @@ priv fn is_dead_anoint_notable_for_loadout_full(
     if !(has_frenzy_gen && has_frenzy_payoff) && is_frenzy_charge_count_or_duration_notable(raw_id) {
         return true
     }
-    // 40270 (Frenetic): "35% increased Damage if you've consumed a Frenzy Charge in the past
-    // 8 seconds" (tree-1.0.0.json:40270). Handled explicitly before the empty-stat check because
-    // poe_tree_data/stat_parser.blood does not yet emit STAT_FRENZY_DMG_8S for this clause.
-    if raw_id == 40270i32 {
-        return !(has_frenzy_gen && has_frenzy_payoff)
-    }
+    // Frenetic only counts after a Frenzy Charge was consumed, so something must consume them.
+    if raw_id == 40270i32 && !(has_frenzy_gen && has_frenzy_payoff) { return true }
     match raw_to_idx.lookup(raw_id) {
         .Some(idx) => {
             if idx < 0i32 || idx >= csr.n { return true }
