@@ -1,7 +1,7 @@
 // Comprehensive release benchmark suite for `sebbuild.poe_bench` (`blood bench`).
 // Covers:
 //  1. Tree JSON load + CSR build (`poe_tree_data`)
-//  2. GemDb load (`poe_gems`, 662 supports + 130 skills)
+//  2. GemDb load (`poe_gems`, 662 supports + 131 skills)
 //  3. ItemDatabase + Catalog load (`poe_items`, `poe_catalog`, 1,823 bases + 61 mod tables)
 //  4. UniqueDb load + prescreen (`poe_uniques`, 501 uniques)
 //  5. Jewel radius bitset query (`poe_jewels`, `BitSet88`)
@@ -534,7 +534,7 @@ priv fn bench_1b_tree_csr_build_iters(iters: u64) -> (u64, u64) needs { std.sys.
 }
 
 // ---------------------------------------------------------------------------
-// 2. GemDb load (`poe_gems`, 662 supports + 130 skills)
+// 2. GemDb load (`poe_gems`, 662 supports + 131 skills)
 // ---------------------------------------------------------------------------
 
 priv fn bench_2_gem_db_load_iters(iters: u64) -> (u64, u64) needs { std.sys.Fs } {
