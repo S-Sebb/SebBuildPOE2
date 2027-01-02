@@ -867,6 +867,7 @@ pub const STAT_CRIT_IMPALES: u16 = 761u16
 pub const STAT_COLD_IMPALES: u16 = 758u16
 pub const STAT_WEAPON_EXTRA_EXTRACT: u16 = 755u16
 pub const STAT_VAMPIRIC_SAND_DISKS: u16 = 985u16
+pub const STAT_GLORY_PER_BOOSTED_USE: u16 = 986u16
 // Passives whose condition the simulator decides.
 pub const STAT_INC_COLD_HERALD_OF_ICE: u16 = 612u16
 pub const STAT_INC_FIRE_HERALD_OF_ASH: u16 = 594u16

@@ -89,5 +89,5 @@ test "a Parried boss takes more from helper attacks until it recovers" {
     assert melee_utility_multiplier(mut st, cfg, COMBO_ENGAGE, 1.0, 0.0) == 1.6
     assert melee_utility_multiplier(mut st, cfg, COMBO_SKEWER, 3.0, 0.0) == 1.0
     st.scenario = .Clear
-    assert !target_is_parried(st, 1.0)
+    assert !boss_is_parried(st, 1.0)
 }

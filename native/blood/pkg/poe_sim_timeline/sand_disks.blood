@@ -66,21 +66,17 @@ fn run_disk(
         d.next_t = t + DISK_TICK_S
         if !in_reach { continue }
         let broken = t < st.armour_broken_until - 1e-9
-        let more = if target_is_parried(st, t) { 1.0 + st.util.parried_more } else { 1.0 }
+        let more = if boss_is_parried(st, t) { 1.0 + st.util.parried_more } else { 1.0 }
         let damage = more * (if broken { d.damage_broken } else { d.damage })
         let radius = if at_target { d.radius_m * std.f64.sqrt(1.0 + DUNE_GROWTH * std.f64.min(1.0, (t - d.from) / d.lasts_s)) } else { d.radius_m }
         st.total_direct_dmg = st.total_direct_dmg + damage
         if !st.scenario.is_boss() {
-            st.mob_hp = st.mob_hp - damage
+            st.mob_hp = st.mob_hp - damage * pack_parried_more(st, t)
             if at_target { blast_others(mut st, cfg, mut session, now, damage, radius) }
             else { blast_around_player(mut st, cfg, mut session, now, damage, radius) }
         }
         apply_armour_break(mut st, cfg, d.armour_break, t)
-        if d.leech > 0.0 && !cfg.chaos_inoculation {
-            let (life, _) = session.current_pools()
-            session.ledger_hit(2i32, now, damage, more * (if broken { d.leechable_broken } else { d.leechable }), 0.0, true, d.leech)
-            record_life_leech_instance(mut st, cfg, life, now, false)
-        }
+        leech_from_hit(mut st, cfg, mut session, now, damage, more * (if broken { d.leechable_broken } else { d.leechable }), d.leech)
     }
 }
 

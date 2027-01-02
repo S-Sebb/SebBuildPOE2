@@ -64,9 +64,23 @@ priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f6
     spent
 }
 
-// Engage Parries the one enemy it stabs. In a pack that is rarely the next one hit, so only
-// a boss is counted.
-pub fn target_is_parried(st: TimelineState, t: f64) -> bool { st.scenario.is_boss() && t < st.util.parried_until - 1e-9 }
+// Every hit meets the one boss, so a whole use counts Parried. In packs Engage Parries only the
+// enemy it stabs, and each hit on that one counts it in `pack_parried_more`.
+pub fn boss_is_parried(st: TimelineState, t: f64) -> bool { st.scenario.is_boss() && t < st.util.parried_until - 1e-9 }
+
+fn pack_parried_more(st: TimelineState, t: f64) -> f64 {
+    if !st.scenario.is_boss() && t < st.util.parried_until - 1e-9 && st.util.parried_target == st.packs_killed { 1.0 + st.util.parried_more } else { 1.0 }
+}
+
+// Whether the fight with the current enemy of a pack is long enough for a stab that makes it
+// take more damage. Compares the time it saves with the time it takes.
+fn parried_saves_time(st: TimelineState, cfg: TimelineConfig) -> bool {
+    let u = st.util
+    if u.primary_damage_s <= 0.0 || st.mob_hp <= 0.0 { return false }
+    let fight_s = st.mob_hp / u.primary_damage_s
+    let saved_s = u.parried_more * std.f64.min(u.parried_s, fight_s / (1.0 + u.parried_more)) + u.engage_own_avg_hit / u.primary_damage_s
+    saved_s > walk_to_reach_s(st, cfg, u.engage_reach_m) + std.f64.max(0.10, u.engage_own_atk_time_s)
+}
 
 // Whether an attack that only helps the next ones leaves enough to pay for the main attack over
 // `seconds`, before any recovery. What is left to absorb hits is a matter of EHP.
@@ -77,7 +91,7 @@ fn leaves_main_attack(st: TimelineState, session: sebbuild.combat_sim.CombatSess
 
 priv fn melee_utility_multiplier(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f64, hits: f64) -> f64 {
     // Without Greentusk in the main hand, Engage itself ends the debuff.
-    let parried = if target_is_parried(st, t) && (slot != COMBO_ENGAGE || st.util.engage_keeps_parried) { 1.0 + st.util.parried_more } else { 1.0 }
+    let parried = if boss_is_parried(st, t) && (slot != COMBO_ENGAGE || st.util.engage_keeps_parried) { 1.0 + st.util.parried_more } else { 1.0 }
     if slot == COMBO_ENGAGE && st.util.engage_swaps_weapon {
         st.culmination = [Culmination {}; 4]
         return parried

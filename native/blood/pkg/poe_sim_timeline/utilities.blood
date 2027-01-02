@@ -881,6 +881,50 @@ priv fn credit_zerphi_spend(
     }
 }
 
+// Glory that every skill that uses it gains, except while the skill is active.
+priv fn gain_glory(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    if amount <= 0.0 { return }
+    let t = st.t
+    // What 5% of Life spent on other skills would give.
+    credit_zerphi_spend(mut st, cfg, 20.0 * amount, .Other)
+    if st.util.has_sb && st.util.sb_zerphi_req <= 0.0 && t >= st.util.sb_disk.until {
+        st.util.glory_sb = std.f64.min(100.0, st.util.glory_sb + amount)
+        st.util.last_sb_zerphi_t = t
+    }
+    if st.util.has_saa && t >= st.util.saa_until {
+        st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + amount)
+        st.last_saa_glory_t = t
+    }
+    if st.util.has_nm && t >= st.util.nm_until {
+        st.util.glory_nm = std.f64.min(100.0, st.util.glory_nm + amount)
+        st.last_nm_glory_t = t
+    }
+    if st.util.has_eclipse && !st.util.eclipse_active {
+        st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + amount)
+        st.last_eclipse_glory_t = t
+    }
+    if st.util.has_archon && t >= st.util.archon_until {
+        st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + amount)
+        st.last_archon_glory_t = t
+    }
+    // A Banner also gains it while placed.
+    if st.util.has_wb { st.util.glory_wb = std.f64.min(std.f64.max(100.0, st.util.wb_glory_req), st.util.glory_wb + amount) }
+    if st.util.has_db || cfg.has_defiance_banner { st.util.glory_db = std.f64.min(std.f64.max(100.0, st.util.db_glory_req), st.util.glory_db + amount) }
+    if st.util.has_drb { st.util.glory_drb = std.f64.min(std.f64.max(100.0, st.util.drb_glory_req), st.util.glory_drb + amount) }
+    st.meginord_glory = std.f64.min(30.0, st.meginord_glory + amount)
+    st.util.skewer_meg_glory = std.f64.min(st.util.skewer_meg_req, st.util.skewer_meg_glory + amount)
+}
+
+// Life Leech of a helper's hit. `leechable` is the part of the damage it counts.
+priv fn leech_from_hit(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, damage: f64, leechable: f64, share: f64,
+) {
+    if share <= 0.0 || leechable <= 0.0 || cfg.chaos_inoculation { return }
+    let (life, _) = session.current_pools()
+    session.ledger_hit(2i32, t, damage, leechable, 0.0, true, share)
+    record_life_leech_instance(mut st, cfg, life, t, false)
+}
+
 /// Probability-weighted expected time of the most recent crit inside `[t - 4.0, t]`.
 /// Returns `-100.0` if no positive-probability crit events exist in the window.
 pub fn weighted_last_crit_t(st: TimelineState, t: f64) -> f64 {
@@ -1493,9 +1537,9 @@ pub fn step_utility_casts_session(
             || (st.util.has_charge_regulation && st.frenzy == 0i32)
         ) && (is_boss || engage_is_sooner(st, cfg))
         // Stab again once the enemy recovers, unless the main attack would then run out.
-        let need_parried: bool = can_apply_parry && eng_ready && st.util.primary_attack && is_boss && t >= st.util.parried_until - 1e-9
+        let need_parried: bool = can_apply_parry && eng_ready && st.util.primary_attack && !boss_is_parried(st, t) && pack_parried_more(st, t) == 1.0 && (is_boss || parried_saves_time(st, cfg))
             && leaves_main_attack(st, session, if st.util.engage_waive_mana { 0.0 } else { st.util.engage_mana_cost }, st.util.engage_life_cost, st.util.parried_s)
-        if need_refill && !is_boss {
+        if (need_refill || need_parried) && !is_boss {
             // Walk into the reach of the stab first.
             let walk = walk_to_reach_s(st, cfg, st.util.engage_reach_m)
             if walk > 1e-9 {
@@ -1509,11 +1553,19 @@ pub fn step_utility_casts_session(
         {
             st.engage_uses = st.engage_uses + 1i32
             st.util.engage_moved_m = 0.0
-            st.util.boosts.take_strike(t)
+            let engage = st.util.engage_boost
+            let boosts = st.util.boosts
+            let boost = engage.take(mut boosts, t)
+            st.util.engage_boost = engage
+            st.util.boosts = boosts
+            let boosted = engage.damage[boost] > 0.0
+            if boost != 0u64 { gain_glory(mut st, cfg, st.util.glory_per_boosted_use) }
             if st.util.engage_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
             st.util.engage_zerphi = 0.0
             if st.util.engage_meginord { st.meginord_glory = 0.0 }
-            let eff_eng_dmg: f64 = if st.util.engage_own_avg_hit > 0.0 {
+            let eff_eng_dmg: f64 = if boosted {
+                engage.damage[boost]
+            } else if st.util.engage_own_avg_hit > 0.0 {
                 st.util.engage_own_avg_hit
             } else {
                 st.util.engage_hit_dmg
@@ -1537,10 +1589,20 @@ pub fn step_utility_casts_session(
             }
             st.total_direct_dmg = st.total_direct_dmg + eff_eng_dmg
             deplete_weakness(mut st, eff_eng_dmg)
+            if boost != 0u64 { st.util.boosts.boosted_hit(t, landed) }
+            if boosted {
+                let vampiric = (boost & 1u64) != 0u64 && !engage.always_vampiric
+                leech_from_hit(
+                    mut st, cfg, mut session, t, eff_eng_dmg, engage.leechable[boost] * eff_eng_dmg / engage.damage[boost],
+                    engage.leech + (if vampiric { 0.30 } else { 0.0 }),
+                )
+            }
             // Hitting a Parried enemy explodes around it. ASSUMPTIONS.md G-MECH-10: the enemy
             // itself is not counted among those hit.
             if can_gen_fc && st.util.engage_hit_acc + std.f64.clamp(st.util.engage_hit_chance, 0.0, 1.0) >= 1.0 - 1e-9 {
-                blast_others(mut st, cfg, mut session, t, eff_eng_dmg * st.util.engage_blast, st.util.engage_blast_m)
+                // An Echo repeats the stab, not the explosion.
+                let once = if boosted { engage.damage[boost & 1u64] / engage.damage[boost] } else { 1.0 }
+                blast_others(mut st, cfg, mut session, t, eff_eng_dmg * st.util.engage_blast * once, st.util.engage_blast_m)
             }
             credit_attack_banner_glory_and_hoc_decay(mut st, cfg, t, is_boss, eff_eng_dmg, st.util.engage_dual_wield)
             if !is_boss && eff_eng_dmg > 0.0 {
@@ -1563,11 +1625,12 @@ pub fn step_utility_casts_session(
                         strike_count: 0i32,
                         hit_chance: 1.0,
                         phys_hit_dmg: 0.0,
+                        target_more: if st.util.engage_keeps_parried { pack_parried_more(st, t) } else { 1.0 },
                     },
                 )
             }
             if st.util.engage_own_stun_buildup > 0.0 {
-                let _ = apply_heavy_stun_buildup(mut st, cfg, t, st.util.engage_own_stun_buildup)
+                let _ = apply_heavy_stun_buildup(mut st, cfg, t, st.util.engage_own_stun_buildup * (if boosted { engage.damage[boost] / engage.damage[0u64] } else { 1.0 }))
             }
             record_manual_use(mut st, ACT_ENGAGE)
             st.activated_mask = st.activated_mask | ACT_ENGAGE
@@ -1579,6 +1642,7 @@ pub fn step_utility_casts_session(
                 st.util.engage_hit_acc = st.util.engage_hit_acc - 1.0
                 st.util.ws3_engage_parried = true
                 st.util.parried_until = t + st.util.parried_s
+                st.util.parried_target = st.packs_killed
                 if st.util.engage_keeps_parried && st.util.engage_dual_wield { st.util.boosts.parried_consumed(t) }
                 if can_gen_fc {
                     let _ = gain_direct_frenzy(mut st, engage_charges(st.util), cfg.max_fc, st.util.base_extra_fc_pct + st.util.engage_extra_fc_pct)
@@ -1644,7 +1708,8 @@ pub fn step_utility_casts_session(
         st.total_direct_dmg = st.total_direct_dmg + dealt
         deplete_weakness(mut st, dealt)
         let more_kills = rend_path(mut st, cfg, mut session, t, eff_rd_dmg, toward)
-        let killed = on_target && dealt >= st.mob_hp
+        let parried = pack_parried_more(st, t)
+        let killed = on_target && dealt * parried >= st.mob_hp
         let charges = rend_charges(cfg, st.packs_killed)
         if on_target {
             step_herald_effects_session(
@@ -1652,7 +1717,7 @@ pub fn step_utility_casts_session(
                 HeraldStepFlags {
                     can_gain_frenzy: !st.util.rd_blocks_frenzy,
                     can_inflict_decay: true, can_trigger_hoa: true, no_dot: false,
-                    strike_esc_step: 0.0, strike_count: 0i32, hit_chance: landed, phys_hit_dmg: 0.0,
+                    strike_esc_step: 0.0, strike_count: 0i32, hit_chance: landed, phys_hit_dmg: 0.0, target_more: parried,
                 },
             )
         }

@@ -5039,14 +5039,22 @@ test "W23B-01: all 6 Round-19 free asc notables, Manifold Master WM cap, Darknes
     ws_eng_sw.weapon_aps = 1.0
     let ws_eng_dw = ws_eng_sw.clone()
     ws_eng_dw.is_dual_wield = true
-    let (sw_dmg, _, sw_stun, _, _, _, _, _) = build_engage_own_metrics(
+    let rf_sw_dmg = TimelineRunFlags {}
+    let _ = set_engage_hit(
+        mut rf_sw_dmg,
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_sw, empty_tf,
         std.Map.new<str, i32>(),
     )
-    let (dw_dmg, _, dw_stun, _, _, _, _, _) = build_engage_own_metrics(
+    let sw_dmg = rf_sw_dmg.engage_own_avg_hit
+    let sw_stun = rf_sw_dmg.engage_own_stun_buildup
+    let rf_dw_dmg = TimelineRunFlags {}
+    let _ = set_engage_hit(
+        mut rf_dw_dmg,
         world, st_eng_dw, 1u8, en_zero, true, eng_eq, ws_eng_dw, empty_tf,
         std.Map.new<str, i32>(),
     )
+    let dw_dmg = rf_dw_dmg.engage_own_avg_hit
+    let dw_stun = rf_dw_dmg.engage_own_stun_buildup
     assert sw_dmg > 0.0
     assert std.f64.abs(dw_dmg / sw_dmg - 1.30) < 1e-6
     assert std.f64.abs(dw_stun / sw_stun - 1.30) < 1e-6
@@ -6823,12 +6831,18 @@ test "W28C-01: all 8 R24 poe_sim fixes and defense notables end-to-end" { provid
     }
     let ws_close_70 = ws0.clone()
     ws_close_70.stats.set(sebbuild.poe_types.STAT_STUN_BUILDUP_CLOSE_2M, 70.0)
-    let (_, _, eng_stun_0, _, _, _, _, _) = build_engage_own_metrics(
+    let rf_eng_stun_0 = TimelineRunFlags {}
+    let _ = set_engage_hit(
+        mut rf_eng_stun_0,
         world, st_stun, 1u8, en_zero, true, eq_eng, ws0, empty_tf, empty_pb,
     )
-    let (_, _, eng_stun_70, _, _, _, _, _) = build_engage_own_metrics(
+    let eng_stun_0 = rf_eng_stun_0.engage_own_stun_buildup
+    let rf_eng_stun_70 = TimelineRunFlags {}
+    let _ = set_engage_hit(
+        mut rf_eng_stun_70,
         world, st_stun, 1u8, en_zero, true, eq_eng, ws_close_70, empty_tf, empty_pb,
     )
+    let eng_stun_70 = rf_eng_stun_70.engage_own_stun_buildup
     assert eng_stun_0 > 0.0
     assert std.f64.abs((eng_stun_70 / eng_stun_0) - 1.70) < 1e-6
 

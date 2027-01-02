@@ -4501,6 +4501,7 @@ pub struct TimelineRunFlags {
     pub rd_impale: sebbuild.poe_sim_timeline.UtilityImpale = sebbuild.poe_sim_timeline.UtilityImpale {},
     pub skewer_impale: sebbuild.poe_sim_timeline.UtilityImpale = sebbuild.poe_sim_timeline.UtilityImpale {},
     pub engage_own_avg_hit: f64 = 0.0,
+    pub engage_boost: sebbuild.poe_sim_timeline.BoostedEngage = sebbuild.poe_sim_timeline.BoostedEngage {},
     pub engage_own_atk_time_s: f64 = 0.0,
     pub engage_own_stun_buildup: f64 = 0.0,
     pub engage_own_mana_cost: f64 = 0.0,
@@ -6160,7 +6161,7 @@ priv fn eval_step_with_ctx(
     }
     if t < st.util.gear.intimidated_until - 1e-9 { dyn_st.enemy_intimidated = true }
     dyn_st.bonus_inc_dmg_pct += sebbuild.poe_sim_timeline.presence_damage_pct(st, t)
-    if sebbuild.poe_sim_timeline.target_is_parried(st, t) {
+    if sebbuild.poe_sim_timeline.boss_is_parried(st, t) {
         dyn_st.parried_more = st.util.parried_more
         // A Parried enemy cannot Evade Attacks.
         dyn_st.cannot_be_evaded = true
@@ -6693,6 +6694,7 @@ priv fn build_utility_state(
         u.engage_reach_m = rf.engage_reach_m
         u.engage_eff_gem_lv = rf.engage_eff_gem_lv
         u.engage_own_avg_hit = rf.engage_own_avg_hit
+        u.engage_boost = rf.engage_boost
         u.engage_own_atk_time_s = rf.engage_own_atk_time_s
         u.engage_own_stun_buildup = rf.engage_own_stun_buildup
         u.engage_blast = rf.engage_blast
@@ -6707,7 +6709,7 @@ priv fn build_utility_state(
             rf.engage_own_mana_cost
         } else if rf.engage_own_life_cost > 0.0 || rf.engage_own_atk_time_s > 0.0 {
             // Do not restore base mana cost after Blood Magic converted it to life cost
-            // or after `build_engage_own_metrics` resolved a legitimate 0-mana Engage.
+            // or after `set_engage_hit` resolved a legitimate 0-mana Engage.
             0.0
         } else {
             rf.engage_mana_cost
@@ -8114,6 +8116,7 @@ priv fn run_template_timeline_impl(
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     util.gear = gear_events(ws_stats, tpl.is_attack)
     if tpl.is_attack { set_impales(mut util.gear, ws_stats, rflags, tpl.is_dual_wield) }
+    util.glory_per_boosted_use = ws_stats.stats.get(sebbuild.poe_types.STAT_GLORY_PER_BOOSTED_USE)
     if sk_low == "eviscerate" {
         util.primary_req_fc = 1i32
     }
@@ -9022,7 +9025,8 @@ priv fn set_engage_blast(mut rf: TimelineRunFlags, world: WorldContext, eq: sebb
     rf.engage_blast_m = 2.0 + 0.1 * base_radius_from_quality(world, eq.name, eq.quality.to_f64(), rf.gemling_alt_quality)
 }
 
-priv fn build_engage_own_metrics(
+priv fn set_engage_hit(
+    mut rf: TimelineRunFlags,
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
     eng_ws: u8,
@@ -9032,7 +9036,7 @@ priv fn build_engage_own_metrics(
     eng_ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     eng_flags: TreeExtraFlags,
     prism_bonuses: std.Map<str, i32>,
-) -> (f64, f64, f64, f64, f64, f64, i32, sebbuild.poe_sim_timeline.UtilityImpale) {
+) -> i32 {
     let eng_eq = eng_eq_in.clone()
     let p_lv: i32 = prism_bonus_for_skill(prism_bonuses, eng_eq.name)
     if p_lv != 0i32 {
@@ -9043,7 +9047,10 @@ priv fn build_engage_own_metrics(
     let opts = build_template_opts(world, state, sk_spec, eng_ws, is_boss, false, eng_flags, eng_ws_stats, sup_meta)
     let ws_sk = apply_support_meta_to_ws_stats(eng_ws_stats, sk_spec.id, sup_meta)
     let eng_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_sk, sk_spec, eng_eq, sups.view_of(), enemy, opts)
-    let hb = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, sebbuild.poe_sim_hit.HitDynState.default())
+    let met = sebbuild.poe_sim_hit.HitDynState.default()
+    met.boosts_known = true
+    met.vampiric_boost = sup_meta.silas_hunger
+    let hb = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, met)
     // Priority-1 `Engage.txt`: while Dual Wielding, both weapons hit separately at 35% less damage
     // (0.65x per hit via `dw_dmg_mult` * 2 hits = 1.30x total per cast).
     // `utilities.blood` applies `engage_own_avg_hit` and `engage_own_stun_buildup` once per cast.
@@ -9072,16 +9079,29 @@ priv fn build_engage_own_metrics(
         * std.f64.max(0.0, eng_tpl.stun_buildup_more_mult)
         * eng_q_stun_more
         * eng_dw_hits
-    (
-        std.f64.max(0.0, hb.total_post_mit) * eng_dw_hits,
-        std.f64.max(0.10, hb.attack_time_s),
-        eng_stun_buildup,
-        std.f64.max(0.0, hb.mana_cost),
-        std.f64.max(0.0, hb.life_cost),
-        hb.hit_chance,
-        eng_tpl.effective_gem_lv,
-        linked_impale(eng_eq, eng_ws_stats, hb.physical_contact),
-    )
+    let boost = sebbuild.poe_sim_timeline.BoostedEngage {
+        vampiric_s: sup_meta.vampiric_interval_s,
+        ancestral_s: sup_meta.attack_procs.ancestral_interval_s,
+        always_vampiric: sup_meta.silas_hunger,
+        leech: std.f64.max(0.0, ws_sk.stats.get(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH) + ws_sk.stats.get(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH) + sup_meta.phys_life_leech_pct) / 100.0,
+    }
+    for i in 0u64..4u64 {
+        met.vampiric_boost = sup_meta.silas_hunger || (i & 1u64) != 0u64
+        met.ancestral_boost = (i & 2u64) != 0u64
+        let h = sebbuild.poe_sim_hit.evaluate_template_hit(eng_tpl, met)
+        boost.damage[i] = std.f64.max(0.0, h.total_post_mit) * eng_dw_hits
+        boost.leechable[i] = std.f64.max(0.0, h.post_mit[0u64]) * eng_dw_hits
+    }
+    rf.engage_boost = boost
+    rf.engage_hit_chance = hb.hit_chance
+    rf.engage_eff_gem_lv = eng_tpl.effective_gem_lv
+    rf.engage_impale = linked_impale(eng_eq, eng_ws_stats, hb.physical_contact)
+    rf.engage_own_avg_hit = boost.damage[0u64]
+    rf.engage_own_atk_time_s = std.f64.max(0.10, hb.attack_time_s)
+    rf.engage_own_stun_buildup = eng_stun_buildup
+    rf.engage_own_mana_cost = std.f64.max(0.0, hb.mana_cost)
+    rf.engage_own_life_cost = std.f64.max(0.0, hb.life_cost)
+    eng_tpl.effective_gem_lv
 }
 
 priv fn main_attack_boosts(
@@ -9151,23 +9171,13 @@ priv fn populate_engage_override(
     match find_enabled_engage_on_ws(state, ws) {
         .Some((eng_eq, eng_ws)) => {
             if eng_ws == from_stats.weapon_set && eng_ws != ws {
-                let (d, t_s, stun_b, m, l, chance, level, stored) = build_engage_own_metrics(
-                    world, state, eng_ws, enemy, is_boss, eng_eq, from_stats, from_flags, from_prism_bonuses,
-                )
+                let level = set_engage_hit(mut rf, world, state, eng_ws, enemy, is_boss, eng_eq, from_stats, from_flags, from_prism_bonuses)
                 let from_cdr = from_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0
                 rf.engage_cd_s = rf.engage_cd_base / std.f64.max(0.10, (1.0 + from_cdr + rf.engage_cdr_inc) * rf.engage_cdr_more)
                 rf.engage_dual_wield = from_stats.is_dual_wield
                 set_engage_blast(mut rf, world, eng_eq, level, from_stats.is_dual_wield)
                 set_engage_area(mut rf, world, state, eng_ws, eng_eq, from_stats, is_boss)
                 set_parried(mut rf, from_stats)
-                rf.engage_hit_chance = chance
-                rf.engage_eff_gem_lv = level
-                rf.engage_impale = stored
-                rf.engage_own_avg_hit = d
-                rf.engage_own_atk_time_s = t_s
-                rf.engage_own_stun_buildup = stun_b
-                rf.engage_own_mana_cost = m
-                rf.engage_own_life_cost = l
             }
         },
         .None => {},
@@ -9219,21 +9229,11 @@ priv fn populate_utility_own_hits(
         match find_enabled_engage_on_ws(state, ws) {
             .Some((eng_eq, eng_ws)) => {
                 if eng_ws == ws {
-                    let (d, t_s, stun_b, m, l, chance, level, stored) = build_engage_own_metrics(
-                        world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prism_bonuses,
-                    )
+                    let level = set_engage_hit(mut rf, world, state, eng_ws, enemy, is_boss, eng_eq, ws_stats, tree_flags, prism_bonuses)
                     rf.engage_dual_wield = ws_stats.is_dual_wield
                     set_engage_blast(mut rf, world, eng_eq, level, ws_stats.is_dual_wield)
                     set_engage_area(mut rf, world, state, ws, eng_eq, ws_stats, is_boss)
                     set_parried(mut rf, ws_stats)
-                    rf.engage_hit_chance = chance
-                    rf.engage_eff_gem_lv = level
-                    rf.engage_impale = stored
-                    rf.engage_own_avg_hit = d
-                    rf.engage_own_atk_time_s = t_s
-                    rf.engage_own_stun_buildup = stun_b
-                    rf.engage_own_mana_cost = m
-                    rf.engage_own_life_cost = l
                 }
             },
             .None => {},

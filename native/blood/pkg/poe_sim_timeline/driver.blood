@@ -1022,6 +1022,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // attacks build Combo. A use cannot feed its own next attack.
         if uses.cadence_uses > 0i32 { note_use(mut st.cadence, t, uses) }
         st.util.boosts.take(t)
+        if st.util.boosts.used() { gain_glory(mut st, cfg, st.util.glory_per_boosted_use) }
         // The next hit no longer meets the armour this use consumed.
         if hit.consumes_broken_armour { st.armour_broken_until = t }
         if hit.consumed_freezes > 0.0 {
@@ -1674,6 +1675,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_bleed: f64 = st.total_bleed_dmg
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
         st.total_direct_dmg = st.total_direct_dmg + cycle_dmg + nova_damage
+        st.util.primary_damage_s = st_dmg / std.f64.max(0.05, dt)
         // Shadow_Assault.txt:16,357-361 and Blade_of_Night.txt:85-94,493-498.
         if is_ambush && cycle_dmg > 0.0 && (cfg.sa_enabled || hit.grasp_exp_mult > 0.0 || cfg.replay.ambush_reach_m > 0.0) {
             st.activated_mask = st.activated_mask | ACT_AMBUSH_DASH
@@ -2511,6 +2513,7 @@ pub fn simulate_timeline_with_ctx<C>(
                             hit_chance: hit.hit_chance, ledger_t: t_next,
                             life_bounty: hit.life_bounty, mana_bounty: hit.mana_bounty,
                             phys_hit_dmg: if h_tot > 0.0 { dmg * h_pp / h_tot } else { 0.0 },
+                            target_more: if is_attack { pack_parried_more(st, t) } else { 1.0 },
                         },
                     )
                 }
@@ -2541,6 +2544,7 @@ pub fn simulate_timeline_with_ctx<C>(
                         strike_count: if consumed_fc > 0i32 { charge_strikes } else { 0i32 },
                         hit_chance: std.f64.clamp(hit.hit_chance, 0.0, 1.0),
                         phys_hit_dmg: if !no_damage && h_tot > 0.0 && h_pp > 0.0 { st_dmg * (h_pp / h_tot) } else { 0.0 },
+                        target_more: if is_attack { pack_parried_more(st, t) } else { 1.0 },
                         ledger_t: t_next,
                     },
                 )

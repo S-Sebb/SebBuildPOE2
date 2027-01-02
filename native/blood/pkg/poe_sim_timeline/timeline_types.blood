@@ -437,6 +437,8 @@ pub struct UtilitySkillState {
     pub rd_impale: UtilityImpale = UtilityImpale {},
     pub skewer_impale: UtilityImpale = UtilityImpale {},
     pub engage_own_avg_hit: f64 = 0.0,
+    pub engage_boost: BoostedEngage = BoostedEngage {},
+    pub glory_per_boosted_use: f64 = 0.0,   // For Honour
     /// Independent Engage attack time in seconds (`> 0.0` replaces `engage_atk_time_s`).
     pub engage_own_atk_time_s: f64 = 0.0,
     /// Independent Engage Heavy Stun buildup per execution (`Engage.txt:45-55,65-66`).
@@ -465,6 +467,8 @@ pub struct UtilitySkillState {
     pub primary_attack: bool = false,
     pub primary_mana_s: f64 = 0.0,        // what its latest use asks a second
     pub primary_life_s: f64 = 0.0,
+    pub primary_damage_s: f64 = 0.0,     // to one enemy of a pack that is not Parried
+    pub parried_target: i32 = -1i32,     // its number in the packs
     pub has_charge_regulation: bool,
 
     // Marks (mutually exclusive)
@@ -2075,6 +2079,8 @@ pub struct HeraldStepFlags {
     pub ambush_kill: bool = false,
     pub splash_radius: f64 = 0.0,
     pub swing: SwingHit = SwingHit {},
+    // More damage that only the target takes, not the others the same hit reaches.
+    pub target_more: f64 = 1.0,
 }
 
 @derive(Copy)

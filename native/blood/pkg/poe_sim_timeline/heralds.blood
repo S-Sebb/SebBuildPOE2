@@ -586,8 +586,10 @@ fn apply_heralds_from_query(
     // Keywords.txt:5730-5737: an additional Hit to the enemies around the one struck.
     if step_flags.splash_radius > 0.0 { let _ = splash_from(mut st, cfg, mut session, t, single_target_dmg, step_flags.splash_radius, st.packs_killed, 0.0) }
     swing_through(mut st, cfg, mut session, t, step_flags.swing)
-    st.mob_hp = st.mob_hp - single_target_dmg
-    let direct_hit_killed: bool = single_target_dmg > 0.0 && hp_before > 0.0 && st.mob_hp <= 0.0
+    let target_dmg = single_target_dmg * step_flags.target_more
+    let target_hit_dmg = single_hit_dmg * step_flags.target_more
+    st.mob_hp = st.mob_hp - target_dmg
+    let direct_hit_killed: bool = target_dmg > 0.0 && hp_before > 0.0 && st.mob_hp <= 0.0
     let bl_max_hp: f64 = if st.cur_target_max_life > 0.0 {
         st.cur_target_max_life
     } else if st.target_max_life > 0.0 {
@@ -596,7 +598,7 @@ fn apply_heralds_from_query(
         std.f64.max(1.0, cfg.monster_base_life)
     }
     let bota_bl_add: f64 = if st.util.has_blood_of_arena && step_flags.phys_hit_dmg > 0.0 {
-        (0.20 + st.util.bota_extra_loss) * step_flags.phys_hit_dmg
+        (0.20 + st.util.bota_extra_loss) * step_flags.phys_hit_dmg * step_flags.target_more
     } else {
         0.0
     }
@@ -608,7 +610,7 @@ fn apply_heralds_from_query(
     // Subtract bolt damage from pack HP; HoT-caused kills are NOT non-Herald Attack kills,
     // but DO qualify as Attack Killing Blows for Herald of Chayula explosion consumption.
     let hot_bolt_killed: bool = false
-    if can_trigger_hoa && single_target_dmg > 0.0 && st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
+    if can_trigger_hoa && target_dmg > 0.0 && st.hot_bolts > 0i32 && hc.has_hot && hc.hot_total_dmg > 0.0 {
         let hot_hit_ch: f64 = std.f64.clamp(step_flags.hit_chance, 0.0, 1.0)
         st.hot_hit_acc = st.hot_hit_acc + std.num.max(1i32, n_hits).to_f64() * hot_hit_ch
         let exp_landed: i32 = std.f64.floor(st.hot_hit_acc + 1e-9).to_i32()
@@ -1099,7 +1101,7 @@ fn apply_heralds_from_query(
         // (e.g. 2 * 25,000 == 50,000) produce 0.0 overkill instead of false HoA triggers.
         let rel_eps: f64 = std.f64.max(1e-9, hp_before * 1e-12)
         let kb_overkill: f64 = 0.0
-        if single_hit_dmg > 0.0 {
+        if target_hit_dmg > 0.0 {
             if step_flags.strike_esc_step > 0.0 {
                 let max_k: i32 = if step_flags.strike_count > 0i32 {
                     step_flags.strike_count
@@ -1107,14 +1109,14 @@ fn apply_heralds_from_query(
                     std.num.max(1i32, n_hits)
                 }
                 let hp_rem: f64 = hp_before
-                let rem_tot: f64 = single_target_dmg
+                let rem_tot: f64 = target_dmg
                 let found_kill: bool = false
                 for k in 0i32..max_k {
                     if found_kill || rem_tot <= rel_eps {
                         break
                     }
                     let strike_d: f64 = std.f64.min(
-                        single_hit_dmg * (1.0 + step_flags.strike_esc_step * k.to_f64()),
+                        target_hit_dmg * (1.0 + step_flags.strike_esc_step * k.to_f64()),
                         rem_tot,
                     )
                     rem_tot = rem_tot - strike_d
@@ -1131,15 +1133,15 @@ fn apply_heralds_from_query(
                     kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
                 }
             } else {
-                let full_before: f64 = std.f64.max(0.0, std.f64.floor((hp_before - rel_eps) / single_hit_dmg))
-                let hp_rem_before: f64 = std.f64.max(0.0, hp_before - full_before * single_hit_dmg)
-                let spent_before: f64 = full_before * single_hit_dmg
-                let lethal_d: f64 = std.f64.min(single_hit_dmg, std.f64.max(0.0, single_target_dmg - spent_before))
+                let full_before: f64 = std.f64.max(0.0, std.f64.floor((hp_before - rel_eps) / target_hit_dmg))
+                let hp_rem_before: f64 = std.f64.max(0.0, hp_before - full_before * target_hit_dmg)
+                let spent_before: f64 = full_before * target_hit_dmg
+                let lethal_d: f64 = std.f64.min(target_hit_dmg, std.f64.max(0.0, target_dmg - spent_before))
                 let raw_ok: f64 = std.f64.max(0.0, lethal_d - hp_rem_before)
                 kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
             }
         } else {
-            let raw_ok: f64 = std.f64.max(0.0, single_target_dmg - hp_before)
+            let raw_ok: f64 = std.f64.max(0.0, target_dmg - hp_before)
             kb_overkill = if raw_ok <= rel_eps { 0.0 } else { raw_ok }
         }
         if kb_overkill >= 0.20 * bl_max_hp {
