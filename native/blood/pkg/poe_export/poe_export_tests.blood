@@ -125,15 +125,6 @@ test "export real chayula_dagger and maa_sword packs into TempDir" {
 
         // Seed existing manifest semver + pob_links.json with matching XML hash to verify preservation when upload=false
         std.sys.Fs.make_dir_all(std.path.join(ch_out, "pob2"))?
-        let rpaths_ch = sebbuild.poe_types.repo_paths(root)
-        let ch_tree = typed_tree(rpaths_ch.poe2db_dir, rpaths_ch.tree_json)?
-        let ch_gem_db = sebbuild.poe_gems.load_gem_db(rpaths_ch.poe2db_dir)?
-        let ch_sup_ids = load_support_pob_gem_ids(rpaths_ch.poe2db_dir)
-        let ch_item_db: Option<sebbuild.poe_items.ItemDatabase> = try {
-            .Some(sebbuild.poe_items.load_item_database(rpaths_ch.poe2db_dir)?)
-        } catch {
-            sebbuild.poe_items.ItemError { .. } => .None,
-        }
         let ch_expected_xml = std.sys.Fs.read_text(std.path.join(root, "builds/chayula_dagger_en/pob2/chayula_dagger_1.0.xml"))?
         let ch_expected_hash = xml_content_hash(ch_expected_xml)
         std.sys.Fs.write(
