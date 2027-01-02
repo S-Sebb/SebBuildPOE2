@@ -12711,7 +12711,7 @@ fn challenge_dash_links(
 ) -> u64 {
     if st.primary_clear_skill != st.primary_boss_skill || !sebbuild.poe_gems.needs_frenzy(world.gems, st.primary_clear_skill) { return 0u64 }
     let cand = st.clone()
-    let standard = sebbuild.poe_sim.sustain_cases()[0u64].replay
+    let standard = sebbuild.poe_sim.sustain_cases(stage)[0u64].replay
     let .Some(dash) = sebbuild.poe_gems.find_role(world.gems, cand.skills.view_of(), sebbuild.poe_gems.opens_with_charges) else { return 0u64 }
     let .Some(host) = sebbuild.poe_gems.get_skill_by_name(world.gems, cand.skills[dash].name) else { return 0u64 }
     for i in 0u64..cand.skills.len() {
@@ -13251,7 +13251,7 @@ priv fn rescue_pack_clear(
     if stage.is_campaign() || (st.primary_clear_skill != "Cyclone" && st.primary_clear_skill != "Eviscerate") { return 0u64 }
     let evals = 0u64
     let high = 0.0
-    let failed = for c in sebbuild.poe_sim.sustain_cases() {
+    let failed = for c in sebbuild.poe_sim.sustain_cases(stage) {
         if c.replay.is_wave() || !c.scored { continue }
         let r = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
         evals += 1u64
@@ -13362,7 +13362,7 @@ priv fn append_clear_link_repairs(
     let .Some(i) = pos else { return 0u64 }
     let eq = st.skills[i]
     let .Some(host) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) else { return 0u64 }
-    for c in sebbuild.poe_sim.sustain_cases() {
+    for c in sebbuild.poe_sim.sustain_cases(stage) {
         if !c.replay.is_wave() || !c.scored { continue }
         let replay = sebbuild.poe_sim.evaluate_pack_replay(world, spec, stage, st, c.replay)
         if replay.exp_timeline.targets_killed > 0i32 { return 0u64 }

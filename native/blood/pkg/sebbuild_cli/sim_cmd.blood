@@ -197,7 +197,7 @@ pub fn run_sim_command_ex(
                     w.key("sustain")
                     w.begin_array()
                     let measured = sebbuild.poe_sim.LayoutScores {}
-                    let cases = sebbuild.poe_sim.sustain_cases()
+                    let cases = sebbuild.poe_sim.sustain_cases(st_spec)
                     let passed = true
                     for c in cases.view_of() {
                         let result = sebbuild.poe_sim.evaluate_pack_replay(world, spec, st_spec, sr.state, c.replay)

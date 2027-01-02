@@ -154,7 +154,7 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 assert !ok && sim.legality_errors.len() == (if late { 5u64 } else { 3u64 })
                 assert sim.legality_errors[0u64] == (if late { "Boss timeline has 329 OOM events" } else { "Boss timeline has 151 OOM events" })
                 assert sim.legality_errors[1u64] == (if late { "Clear timeline has 32 OOM events" } else { "Clear timeline has 47 OOM events" })
-                assert sim.legality_errors[2u64] == (if late { "Expedition timeline has 53 OOM events" } else { "Expedition timeline has 76 OOM events" })
+                assert sim.legality_errors[2u64] == (if late { "Expedition timeline has 52 OOM events" } else { "Expedition timeline has 76 OOM events" })
                 if late {
                     assert sim.legality_errors[3u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
                     assert sim.legality_errors[4u64] == "total build cost 254.5179 Div exceeds late budget cap 25.0 Div"
@@ -8128,11 +8128,14 @@ test "G-MON-01 benchmark keeps Pinnacle separate and scales Expedition targets o
     for i in 1u64..4u64 { assert boss.res[i] == 0.50 && wave.res[i] == 0.75 }
     assert wave.armour == clear.armour * 1.75
     assert wave_life == life * 4.0 && wave_target == target * 4.0
+    // The level belongs to the stage, not to the character.
+    assert clear.level == 80i32 && wave.level == 80i32
 }
 
 test "Final pack gates reject partial and OOM replays and Mana that keeps falling" {
-    let cases = sustain_cases()
-    assert cases.len() == 31u64
+    let cases = sustain_cases(mk_test_stage_w14b(95i32, false))
+    assert cases.len() == 16u64
+    for c in cases.view_of() { assert !c.scored || c.replay.level == 80i32 }
     let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     tl.targets_killed = 599i32
     assert !cases[0u64].passes(tl)
@@ -8147,13 +8150,13 @@ test "Final pack gates reject partial and OOM replays and Mana that keeps fallin
     tl.oom_events = 1i32
     assert !cases[0u64].passes(tl)
     tl.oom_events = 0i32
-    assert cases[27u64].replay.is_wave() && cases[27u64].passes(tl)
+    assert cases[12u64].replay.is_wave() && cases[12u64].passes(tl)
     tl.targets_killed = 599i32
-    assert !cases[27u64].passes(tl)
+    assert !cases[12u64].passes(tl)
 }
 
 test "Alternate Shroud resets replay only after the reset they take away" {
-    let cases = sustain_cases()
+    let cases = sustain_cases(mk_test_stage_w14b(95i32, false))
     assert cases[0u64].scored && !cases[1u64].scored && !cases[2u64].scored
     for seen in [0u8, 1u8, 2u8, 3u8] {
         assert !cases[0u64].repeats(seen)
@@ -8161,13 +8164,13 @@ test "Alternate Shroud resets replay only after the reset they take away" {
         assert cases[2u64].repeats(seen) == ((seen & 2u8) == 0u8)
     }
     // Only an attack that reached a second group needs the wave without one.
-    let alone = cases[30u64]
+    let alone = cases[15u64]
     assert alone.replay.is_wave() && !alone.scored && alone.repeats(3u8) && !alone.repeats(4u8)
 }
 
 priv fn clear_over_time(dps: [f64]) -> f64 {
     let scored = Vec.new<SustainCase>()
-    for c in sustain_cases() { if c.scored && !c.replay.is_wave() { scored.push(c.clone()) } }
+    for c in sustain_cases(mk_test_stage_w14b(95i32, false)) { if c.scored && !c.replay.is_wave() { scored.push(c.clone()) } }
     assert scored.len() == dps.len()
     let m = LayoutScores {}
     for i in 0u64..dps.len() {
@@ -8183,16 +8186,19 @@ test "measured clear counts time, so one fast layout cannot hide a slow one" {
 }
 
 test "campaign replays borrow the ordinary layouts at the stage's level" {
-    let cases = campaign_cases(16i32)
+    let stage = mk_test_stage_w14b(16i32, false)
+    stage.tier = .Campaign
+    let cases = campaign_cases(stage)
     assert cases.len() == 3u64
     for c in cases.view_of() {
         assert c.scored && !c.replay.is_wave() && c.replay.level == 16i32 && c.replay.goal() == CAMPAIGN_PACKS
     }
-    assert campaign_cases(90i32)[0u64].replay.level == 68i32
+    stage.char_lv = 90i32
+    assert campaign_cases(stage)[0u64].replay.level == 68i32
 }
 
 test "measured mapping inputs exclude alternate resets, lower levels and wave-only Heralds" {
-    let cases = sustain_cases()
+    let cases = sustain_cases(mk_test_stage_w14b(95i32, false))
     let tl = to_types_timeline_report(100.0, 100.0, 1.0, 100.0, 1.0, 0i32, 50.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     let scores = LayoutScores {}
     tl.frenzy_wait_s = 0.25
@@ -8200,7 +8206,7 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     tl.manual_seen = 32u64
     tl.manual_repeated = 32u64
     for c in cases.view_of() {
-        if c.replay.is_wave() || c.replay.level != 82i32 || c.replay.reset != .BreakOnUse { scores.observe(c, tl) }
+        if c.replay.is_wave() || c.replay.level != 80i32 || c.replay.reset != .BreakOnUse { scores.observe(c, tl) }
     }
     assert scores.clear_mask == 0u64 && scores.manual_repeated == 0u64
     assert scores.ordinary_duration_s == 0.0 && scores.frenzy_wait_s == 0.0
@@ -8213,11 +8219,11 @@ test "measured mapping inputs exclude alternate resets, lower levels and wave-on
     assert scores.manual_seen == 32u64 && scores.manual_repeated == 0u64
     tl.manual_repeated = 32u64
     tl.targets_killed = 21i32
-    scores.observe(cases[9u64], tl)
+    scores.observe(cases[4u64], tl)
     tl.targets_killed = 600i32
     tl.manual_repeated = 1u64 << 56u64
     tl.activated_mask = sebbuild.poe_sim_timeline.ACT_HOB
-    scores.observe(cases[18u64], tl)
+    scores.observe(cases[8u64], tl)
     assert scores.min_ordinary_packs == 2i32
     assert scores.ordinary_duration_s == 3.0 * tl.duration_s && scores.frenzy_wait_s == 0.75
     assert scores.clear_mask == (sebbuild.poe_sim_timeline.ACT_HOI | sebbuild.poe_sim_timeline.ACT_HOB)
@@ -8416,7 +8422,7 @@ test "The long pack replays of a finalist decide its EHP, not only the short win
         let weak = short.clone()
         weak.sim_ehp_ws2 = 9000.0
         weak.low_ehp = 4000.0
-        let cases = sustain_cases()
+        let cases = sustain_cases(stage)
         let measured = LayoutScores {}
         for c in cases { if !c.scored { measured.defend(c, weak) } }
         assert measured.ehp[1u64] == std.f64.INFINITY

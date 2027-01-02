@@ -710,7 +710,7 @@ priv fn failed_layout(world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_t
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState, mut evals: u64,
 ) -> Option<(sebbuild.poe_sim.SustainCase, f64)> {
     let seen = 0u8
-    let cases = sebbuild.poe_sim.sustain_cases()
+    let cases = sebbuild.poe_sim.sustain_cases(stage)
     for i in 0u64..cases.len() {
         if cases[i].repeats(seen) { continue }
         let c = cases[i].clone()

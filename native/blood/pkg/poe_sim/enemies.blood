@@ -1,0 +1,21 @@
+// The enemies every build is measured on. Values the owner decided are marked with the date.
+namespace sebbuild.poe_sim
+
+/// Level of the monsters in Clear and Expedition (owner, 2027-01-02). Tier 15 maps are 79,
+/// Tier 16 are 80, and an irradiated and corrupted one is 82. A campaign area has the character's level.
+pub fn monster_level(stage: sebbuild.poe_types.StageSpec) -> i32 {
+    match stage.tier {
+        .Campaign => campaign_level(stage.char_lv),
+        .Early => 74i32,
+        .Mid => 79i32,
+        .Late => 80i32,
+        .Chase => 82i32,
+    }
+}
+
+fn campaign_level(char_lv: i32) -> i32 { std.num.clamp(char_lv, 1i32, 68i32) }
+
+// Expedition monsters against those of Clear (owner, 2027-01-02).
+const WAVE_LIFE: f64 = 4.0
+const WAVE_ARMOUR: f64 = 1.75
+const WAVE_RES: [f64; 5] = [0.0, 0.75, 0.75, 0.75, 0.50]

@@ -1877,7 +1877,7 @@ pub fn hydrate_gear_trial(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Enemy Profiles (Boss Lv82 Pinnacle, Clear T15/T16, Expedition Clear)
+// 4. Enemy Profiles (levels and resistances in enemies.blood)
 // ---------------------------------------------------------------------------
 pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64) {
     if stage.is_campaign() {
@@ -1912,8 +1912,7 @@ pub fn build_boss_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuil
 }
 
 pub fn build_clear_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
-    let lv = if stage.is_campaign() { std.num.clamp(stage.char_lv, 1i32, 68i32) } else { std.num.max(79i32, std.num.min(82i32, stage.char_lv)) }
-    clear_enemy_at_level(lv)
+    clear_enemy_at_level(monster_level(stage))
 }
 
 priv fn clear_enemy_at_level(lv: i32) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
@@ -1933,24 +1932,23 @@ priv fn clear_enemy_at_level(lv: i32) -> (sebbuild.poe_sim_hit.EnemyDefenseProfi
 }
 
 pub fn build_expedition_enemy_profile(stage: sebbuild.poe_types.StageSpec) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
-    // Expedition Clear: 4x HP, 1.75x Armour, 75% Ele / 50% Chaos
     let (clr, mob_hp, target_hp) = build_clear_enemy_profile(stage)
     expedition_from_clear(clr, mob_hp, target_hp)
 }
 
 priv fn expedition_from_clear(clr: sebbuild.poe_sim_hit.EnemyDefenseProfile, mob_hp: f64, target_hp: f64) -> (sebbuild.poe_sim_hit.EnemyDefenseProfile, f64, f64) {
     let prof = sebbuild.poe_sim_hit.EnemyDefenseProfile {
-        armour: clr.armour * 1.75,
+        armour: clr.armour * WAVE_ARMOUR,
         evasion: clr.evasion,
-        res: [0.0, 0.75, 0.75, 0.75, 0.50],
+        res: WAVE_RES,
         level: clr.level,
         is_boss: false,
         poise_threshold: clr.poise_threshold * 1.5,
         ele_threshold: clr.ele_threshold * 1.5,
     }
     // G-FUN-01 scales both per-monster life and the actual rotation target.
-    let exp_hp: f64 = mob_hp * 4.0
-    (prof, exp_hp, target_hp * 4.0)
+    let exp_hp: f64 = mob_hp * WAVE_LIFE
+    (prof, exp_hp, target_hp * WAVE_LIFE)
 }
 
 // ---------------------------------------------------------------------------
@@ -12981,14 +12979,14 @@ fn evaluate_hydrated_cached(
 }
 
 // Nomination only. Retain the same enemies, travel, resource ledgers and
-// reset policy as the level 82 layouts. Include partial damage against a
+// reset policy as the scored layouts. Include partial damage against a
 // slow first rare in the score. Finalists still require first_sustain_failure.
 pub fn screen_mapping_rotation(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     trial: sebbuild.poe_types.BuildState, gear: PreparedGear, mut memo: TimelineMemo,
 ) -> sebbuild.poe_types.SimResult {
     let (state, errors) = hydrate_gear_trial(world, trial, gear)
-    let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard, level: 82i32, fail_fast: true }
+    let replay = sebbuild.poe_sim_timeline.PackReplay { layout: .Standard, level: monster_level(stage), fail_fast: true }
     let before = memo.steps
     let r = evaluate_hydrated_windows(world, spec, stage, state, errors.view_of(), replay, .None, mut memo, true)
     world.meters.evaluated(stage.meter, memo.steps - before)
@@ -13090,7 +13088,7 @@ priv fn evaluate_ordered_windows(
     append_ws_dynamic_tree_deltas(world, eff_state_ws1, 1u8, jewel_ws1.view_of(), prims_ws1.pre_deltas.view_of(), mut tree_ws1)
     append_ws_dynamic_tree_deltas(world, eff_state_ws2, 2u8, jewel_ws2.view_of(), prims_ws2.pre_deltas.view_of(), mut tree_ws2)
 
-    // 4. Build enemy profiles (Boss Lv82 Pinnacle, Clear T15/T16, Expedition Clear)
+    // 4. Build enemy profiles (levels and resistances in enemies.blood)
     //    and resolve WS1 & WS2 character stats via `poe_sim_stats.resolve_ws_stats_full`
     //    with validated generic travel attrs, geometry-verified Timeless keystone masks,
     //    and per-WS Fortifying Blood eligible-leech gating (`EX_ELIGIBLE_LEECH_ACTIVE_FLAG`).

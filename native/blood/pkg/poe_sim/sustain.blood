@@ -16,24 +16,28 @@ pub fn SustainCase.passes(c: SustainCase, tl: sebbuild.poe_types.TimelineReport)
         && tl.life_ok && tl.self_drain_ok && tl.es_cost_ok && tl.ward_cost_ok
 }
 
+// Of 328 saved stages, 2 failed only here and none only at level 75 or at 68 with another reset.
+const LOW_MAP_LEVEL: i32 = 68i32
+
 // G-CLR-01. Run on finalists only, never in candidate scoring. Every build meets the same
 // packs: Clear cannot exceed the Life that is there, so other packs give other numbers.
-pub fn sustain_cases() -> Vec<SustainCase> {
+pub fn sustain_cases(stage: sebbuild.poe_types.StageSpec) -> Vec<SustainCase> {
+    let own = monster_level(stage)
     let cases = Vec.new<SustainCase>()
     for (name, layout) in [("standard", sebbuild.poe_sim_timeline.PackLayout.Standard),
         ("spread", .Spread), ("wide_scattered", .Wide), ("expedition_wave", .Runic)] {
-        for level in [82i32, 68i32, 75i32] {
-            if layout == .Runic && level != 82i32 { continue }
-            for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
-                ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
-                cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(),
-                    scored: level == 82i32 && reset == .BreakOnUse,
-                    replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: level, reset: reset } })
-            }
+        for (reset_name, reset) in [("break_on_use", sebbuild.poe_sim_timeline.ResetMode.BreakOnUse),
+            ("non_ambush_only", .NonAmbushOnly), ("never", .Never)] {
+            cases.push(SustainCase { name: name.clone(), reset_name: reset_name.clone(), scored: reset == .BreakOnUse,
+                replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: own, reset: reset } })
+        }
+        if layout != .Runic {
+            cases.push(SustainCase { name: name.clone(), reset_name: "break_on_use", scored: false,
+                replay: sebbuild.poe_sim_timeline.PackReplay { layout: layout, level: LOW_MAP_LEVEL } })
         }
     }
     cases.push(SustainCase { name: "expedition_wave_one_group", reset_name: "break_on_use", scored: false,
-        replay: sebbuild.poe_sim_timeline.PackReplay { layout: .Runic, one_group_per_use: true } })
+        replay: sebbuild.poe_sim_timeline.PackReplay { layout: .Runic, level: own, one_group_per_use: true } })
     cases
 }
 
@@ -56,12 +60,11 @@ pub fn marks_after(seen: u8, tl: sebbuild.poe_types.TimelineReport) -> u8 {
 // ordinary endgame ones at the stage's level, with fewer packs for a shorter area.
 pub const CAMPAIGN_PACKS: i32 = 15i32
 
-pub fn campaign_cases(char_lv: i32) -> Vec<SustainCase> {
+pub fn campaign_cases(stage: sebbuild.poe_types.StageSpec) -> Vec<SustainCase> {
     let cases = Vec.new<SustainCase>()
-    for c in sustain_cases() {
+    for c in sustain_cases(stage) {
         if !c.scored || c.replay.is_wave() { continue }
         let at_level = c.clone()
-        at_level.replay.level = std.num.clamp(char_lv, 1i32, 68i32)
         at_level.replay.packs = CAMPAIGN_PACKS
         cases.push(at_level)
     }
@@ -166,7 +169,7 @@ priv fn first_sustain_failure(
     if stage.is_campaign() { return .None }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let seen = 0u8
-    for c in sustain_cases() {
+    for c in sustain_cases(stage) {
         if c.repeats(seen) { continue }
         let replay = c.replay
         replay.fail_fast = true
@@ -195,7 +198,7 @@ pub fn beats_finalist(
     if !r.legal { return false }
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let measured = LayoutScores {}
-    for c in sustain_cases() {
+    for c in sustain_cases(stage) {
         if !c.scored { continue }
         let replay = c.replay
         replay.fail_fast = true
@@ -342,7 +345,7 @@ pub fn campaign_start_gap(
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let memo = TimelineMemo {}
     let measured = LayoutScores {}
-    let cases = campaign_cases(stage.char_lv)
+    let cases = campaign_cases(stage)
     let left = cases.len().to_f64()
     for c in cases {
         left -= 1.0
@@ -360,7 +363,7 @@ pub fn campaign_long_gap(
 ) -> f64 {
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let memo = TimelineMemo {}
-    let cases = campaign_cases(stage.char_lv)
+    let cases = campaign_cases(stage)
     let left = cases.len().to_f64()
     for short in cases {
         left -= 1.0
@@ -382,7 +385,7 @@ priv fn campaign_failures(
     let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
     let memo = TimelineMemo {}
     let out = Vec.new<str>()
-    for short in campaign_cases(stage.char_lv) {
+    for short in campaign_cases(stage) {
         let c = short.longer()
         let tl = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), c.replay, .None, mut memo).clear_timeline
         if !c.passes(tl) { out.push(c.campaign_failure(tl)) }
@@ -434,7 +437,7 @@ priv fn measure_hydrated_layouts(
 ) -> LayoutScores {
     let measured = LayoutScores {}
     let first = true
-    let cases = if stage.is_campaign() { campaign_cases(stage.char_lv) } else { sustain_cases() }
+    let cases = if stage.is_campaign() { campaign_cases(stage) } else { sustain_cases(stage) }
     for c in cases {
         if !c.scored || (timelines_only && !first && !c.replay.is_wave()) { continue }
         let r = evaluate_hydrated_cached(world, spec, stage, hydrated, errors, c.replay, .None, mut memo)
