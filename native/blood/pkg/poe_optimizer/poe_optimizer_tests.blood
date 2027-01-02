@@ -188,7 +188,7 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
         // Keep Blade of Night affordable without manual flask uses while
         // isolating the boss gem upgrade and preserving the travel choices.
         for i in 0u64..st.skills.len() {
-            if st.skills[i].name == st.primary_clear_skill { st.skills[i].gem_lv = 15i32 }
+            if st.skills[i].name == st.primary_clear_skill { st.skills[i].gem_lv = 13i32 }
         }
         let original = eval_state(world, spec, stage, st)
         assert original.legal && original.total_cost_div <= 6.0
