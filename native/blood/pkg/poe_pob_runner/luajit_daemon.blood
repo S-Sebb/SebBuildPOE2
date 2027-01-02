@@ -166,12 +166,80 @@ pub fn lua_core_script() -> str {
     b.push_str("        local resolvedWs = tonumber(env.weaponSet) or 1\n")
     b.push_str("        local expectedWs = tonumber(plan.expectedWeaponSet)\n")
     b.push_str("        if expectedWs and resolvedWs ~= expectedWs then failValidation(tier .. \": weaponSet mismatch\") end\n")
+    // PoB2 0.28 ignores skill_curses_cannot_apply_to_targets_above_level (GGPK act_int.lua:6978,
+    // other.lua). Evaluate warnings on the unmodified XML above, then measure Lv82 Pinnacle Boss
+    // EHP and PhysicalMaximumHitTaken without any curse whose level cap is below 82.
+    b.push_str("        local cappedCurses = {}\n")
+    b.push_str("        for _, grp in ipairs(build.skillsTab.socketGroupList or {}) do\n")
+    b.push_str("            if grp.enabled and grp[\"set\" .. resolvedWs] ~= false then\n")
+    b.push_str("                for _, gem in ipairs(grp.gemList or {}) do\n")
+    b.push_str("                    local ge = gem.enabled and gem.gemData and gem.gemData.grantedEffect\n")
+    b.push_str("                    local ss = ge and ge.statSets and ge.statSets[1]\n")
+    b.push_str("                    if ss and ss.stats and ss.levels then\n")
+    b.push_str("                        local capIdx = nil\n")
+    b.push_str("                        for si, sn in ipairs(ss.stats) do\n")
+    b.push_str("                            if sn == \"skill_curses_cannot_apply_to_targets_above_level\" then capIdx = si break end\n")
+    b.push_str("                        end\n")
+    b.push_str("                        if capIdx then\n")
+    b.push_str("                            local effLv = gem.level or 1\n")
+    b.push_str("                            for _, ae in ipairs(env.player.activeEffectList or {}) do\n")
+    b.push_str("                                if ae.srcInstance == gem and ae.level then effLv = ae.level break end\n")
+    b.push_str("                            end\n")
+    b.push_str("                            local capRow = ss.levels[effLv]\n")
+    b.push_str("                            local capVal = capRow and capRow[capIdx]\n")
+    b.push_str("                            if type(capVal) == \"number\" and capVal > 0 and capVal < 82 then\n")
+    b.push_str("                                cappedCurses[#cappedCurses + 1] = { gem = gem, enabled = gem.enabled }\n")
+    b.push_str("                            end\n")
+    b.push_str("                        end\n")
+    b.push_str("                    end\n")
+    b.push_str("                end\n")
+    b.push_str("            end\n")
+    b.push_str("        end\n")
+    b.push_str("        local adjEnv, adjOut = env, out\n")
+    b.push_str("        if #cappedCurses > 0 then\n")
+    b.push_str("            for _, c in ipairs(cappedCurses) do c.gem.enabled = false end\n")
+    b.push_str("            build.buildFlag = true\n            runCallback(\"OnFrame\")\n")
+    b.push_str("            adjEnv = build.calcsTab and build.calcsTab.mainEnv or env\n")
+    b.push_str("            adjOut = build.calcsTab and build.calcsTab.mainOutput or out\n")
+    b.push_str("            if isFinitePositive(adjOut.TotalEHP) then totalEHP = adjOut.TotalEHP end\n")
+    b.push_str("            if isFinitePositive(adjOut.PhysicalMaximumHitTaken) then physHit = adjOut.PhysicalMaximumHitTaken end\n")
+    b.push_str("        end\n")
+    // Measure PhysicalMaximumHitTaken without enemy Intimidate (e.g. Perfidy) while keeping
+    // TotalEHP with Intimidate so both match the simulator's respective definitions.
+    b.push_str("        local physHitNoIntim = nil\n")
+    b.push_str("        if adjEnv.enemyDB and adjEnv.enemyDB:Flag(nil, \"Condition:Intimidated\") and build.calcsTab.calcs and build.calcsTab.calcs.buildDefenceEstimations then\n")
+    b.push_str("            local savedIntim = {}\n")
+    b.push_str("            local db = adjEnv.enemyDB\n")
+    b.push_str("            while db do\n")
+    b.push_str("                if db.mods[\"Condition:Intimidated\"] then\n")
+    b.push_str("                    savedIntim[#savedIntim + 1] = { db = db, field = \"mods\", key = \"Condition:Intimidated\", val = db.mods[\"Condition:Intimidated\"] }\n")
+    b.push_str("                    db.mods[\"Condition:Intimidated\"] = nil\n")
+    b.push_str("                end\n")
+    b.push_str("                if db.conditions[\"Intimidated\"] ~= nil then\n")
+    b.push_str("                    savedIntim[#savedIntim + 1] = { db = db, field = \"conditions\", key = \"Intimidated\", val = db.conditions[\"Intimidated\"] }\n")
+    b.push_str("                    db.conditions[\"Intimidated\"] = nil\n")
+    b.push_str("                end\n")
+    b.push_str("                db = db.parent\n")
+    b.push_str("            end\n")
+    b.push_str("            local savedOut = adjEnv.player.output\n")
+    b.push_str("            local tmpOut = copyTable(savedOut, true)\n")
+    b.push_str("            adjEnv.player.output = tmpOut\n")
+    b.push_str("            build.calcsTab.calcs.buildDefenceEstimations(adjEnv, adjEnv.player)\n")
+    b.push_str("            if isFinitePositive(tmpOut.PhysicalMaximumHitTaken) then physHitNoIntim = tmpOut.PhysicalMaximumHitTaken end\n")
+    b.push_str("            adjEnv.player.output = savedOut\n")
+    b.push_str("            for _, s in ipairs(savedIntim) do s.db[s.field][s.key] = s.val end\n")
+    b.push_str("        end\n")
+    b.push_str("        if #cappedCurses > 0 then\n")
+    b.push_str("            for _, c in ipairs(cappedCurses) do c.gem.enabled = c.enabled end\n")
+    b.push_str("            build.buildFlag = true\n            runCallback(\"OnFrame\")\n")
+    b.push_str("        end\n")
     b.push_str("        results[tier] = {\n")
     b.push_str("            warningText = table.concat(warnings, \"\\n\"),\n")
     b.push_str("            problems = exportProblems(skillSetId, resolvedWs),\n")
     b.push_str("            specIndex = specIdx,\n")
     b.push_str("            totalEHPExact = string.format(\"%.17g\", totalEHP), level = build.characterLevel,\n")
     b.push_str("            physMaxHit = physHit,\n")
+    b.push_str("            physMaxHitNoIntimidate = physHitNoIntim,\n")
     b.push_str("            mainSocketGroup = env.mainSocketGroup, weaponSet = resolvedWs,\n")
     b.push_str("            enemyIsBoss = env.configInput.enemyIsBoss, ehpUnluckyWorstOf = env.configInput.EHPUnluckyWorstOf or 1,\n")
     b.push_str("            resistancePenalty = env.configInput.resistancePenalty,\n")
@@ -236,6 +304,7 @@ pub struct StageMetrics {
     pub tier: str,
     pub total_ehp: f64,
     pub phys_max_hit: f64 = 0.0, // PhysicalMaximumHitTaken, 0 when PoB2 gave none
+    pub phys_max_hit_no_intimidate: f64 = 0.0, // PhysicalMaximumHitTaken without enemy Intimidate, 0 when absent
     pub weapon_set: i32,
     pub level: i32,
     pub str_val: f64,
@@ -848,6 +917,7 @@ priv fn decode_stages_object(
             tier: st.tier.clone(),
             total_ehp: ehp_val,
             phys_max_hit: json_f64_or_zero(entry, "physMaxHit"),
+            phys_max_hit_no_intimidate: json_f64_or_zero(entry, "physMaxHitNoIntimidate"),
             weapon_set: resolved_ws,
             level: json_i32_or(entry, "level", st.level),
             str_val: json_f64_or_zero(entry, "str"),

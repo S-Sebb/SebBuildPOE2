@@ -746,4 +746,18 @@ test "An unknown gem names its own stage and still fails verification" {
     assert msg.contains("Act 4 Lv52") && msg.contains("'X' on Y")
     let script = lua_runner_script()
     assert script.contains("exportProblems(skillSetId, resolvedWs)")
+    assert script.contains("skill_curses_cannot_apply_to_targets_above_level")
+    assert script.contains("physMaxHitNoIntimidate")
+}
+
+test "decode_detailed_stages_json decodes physMaxHitNoIntimidate when present and defaults to 0" {
+    let plan = parse_export_plan(quest_stage_xml("nodes=\"100\">", ""), true)?
+    let with_no_intim = "{\"act4\":{\"totalEHPExact\":\"8061\",\"physMaxHit\":3226,\"physMaxHitNoIntimidate\":2903,\"weaponSet\":1,\"level\":75,\"specIndex\":1,\"warningText\":\"\"}}"
+    let m1 = decode_detailed_stages_json(plan, with_no_intim, .Some(1i32))?
+    assert m1[0].phys_max_hit == 3226.0
+    assert m1[0].phys_max_hit_no_intimidate == 2903.0
+    let without = "{\"act4\":{\"totalEHPExact\":\"8061\",\"physMaxHit\":3226,\"weaponSet\":1,\"level\":75,\"specIndex\":1,\"warningText\":\"\"}}"
+    let m2 = decode_detailed_stages_json(plan, without, .Some(1i32))?
+    assert m2[0].phys_max_hit == 3226.0
+    assert m2[0].phys_max_hit_no_intimidate == 0.0
 }
