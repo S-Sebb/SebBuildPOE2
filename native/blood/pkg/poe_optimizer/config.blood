@@ -256,6 +256,11 @@ priv fn feasibility_order(
         let b = std.f64.max(0.0, best.total_cost_div - cap)
         if std.f64.abs(c - b) > 1e-6 { return .Some(c < b) }
     }
+    if stage.require_ele_res_cap {
+        let c = std.f64.min(75.0, min_ele_res_for_sim(cand))
+        let b = std.f64.min(75.0, min_ele_res_for_sim(best))
+        if std.f64.abs(c - b) > 1e-4 { return .Some(c > b) }
+    }
     if damage_qualified(stage, cand) != damage_qualified(stage, best) { return .Some(damage_qualified(stage, cand)) }
     if stage.min_chaos_res_pct > 0.0 {
         let c = std.f64.min(stage.min_chaos_res_pct, c_chaos)

@@ -2805,10 +2805,50 @@ priv fn run_ele_res_deficit_repair_pass(
                 }
                 if swapped_r { break }
             }
-            if !swapped_r { break }
+            if !swapped_r {
+                let (fit_st, fit_res, fit, n) = replace_unique_against_res(world, spec, stage, cur_st, cur_res)
+                evals = evals + n
+                if !fit { break }
+                cur_st = fit_st
+                cur_res = fit_res
+                changed = true
+            }
         }
     }
     (cur_st, cur_res, changed, evals)
+}
+
+// Resistance on the other items cannot help while a unique sets it to 0 or takes it away. A stage
+// without the cap may have chosen such a unique. Put a rare in place of the one that costs most.
+priv fn replace_unique_against_res(
+    world: sebbuild.poe_sim.WorldContext,
+    spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState,
+    res: sebbuild.poe_types.SimResult,
+) -> (sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult, bool, u64) {
+    let best_st = clone_build_state(st)
+    let best = clone_sim_result(res)
+    let found = false
+    let evals = 0u64
+    if !stage.require_ele_res_cap { return (best_st, best, false, 0u64) }
+    let ci = is_ci_active(st)
+    for it in st.items.view_of() {
+        if it.rarity != .Unique { continue }
+        let .Some(rare) = resynth_rare_for_ehp(world.items, stage, ci, it.slot, it, stage.min_item_rarity > 0.0) else { continue }
+        let .Some(fin) = finalize_item_preserving_ilvl(world.items, rare) else { continue }
+        let cand = sebbuild.poe_opt_repairs.with_item_replaced(st, it.slot, fin)
+        if !stage_budget_ok(world.economy, cand, stage) { continue }
+        let r = eval_state(world, spec, stage, cand)
+        evals = evals + 1u64
+        if r.legality_errors.len() > res.legality_errors.len() { continue }
+        if min_ele_res_for_sim(r) > min_ele_res_for_sim(best) + 1.0 {
+            best_st = restore_asc_choices(st, cand)
+            best = r
+            found = true
+        }
+    }
+    (best_st, best, found, evals)
 }
 
 priv fn state_meets_ele_floor(
@@ -2896,6 +2936,11 @@ priv fn try_body_base_ehp_upgrade_with_travel(
     }
 }
 
+// Casts without Mana in all three fights.
+fn dry_casts(r: sebbuild.poe_types.SimResult) -> i32 {
+    r.boss_oom_events + r.clear_oom_events + r.exp_timeline.oom_events
+}
+
 priv fn repair_primary_mana(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -2907,17 +2952,16 @@ priv fn repair_primary_mana(
     let cur_res = clone_sim_result(in_res)
     let passes_changed = 0i32
     let evals = 0u64
-    // Mana OOM repair: when boss or clear timeline still has OOM events, try swapping a
-    // support on the offending primary skill to a legal cost-reduction support (Efficiency II /
-    // Efficiency I / Lifetap from Priority-1 supports_1.0.1.json).
-    if cur_res.boss_oom_events > 0i32 || cur_res.clear_oom_events > 0i32 {
-        let cost_sups: [str; 3] = ["Efficiency II", "Efficiency I", "Lifetap"]
+    // A main skill that runs out of Mana against the boss, packs or a wave tries every support
+    // that lowers its cost or returns Mana.
+    if dry_casts(cur_res) > 0i32 {
+        let cost_sups = sebbuild.poe_opt_skills_spirit.mana_supports(world.gems, stage)
         let max_sups_u64 = if stage.max_links > 1i32 { (stage.max_links - 1i32).to_u64() } else { 0u64 }
         for _round in 0i32..2i32 {
-            let cur_oom = cur_res.boss_oom_events + cur_res.clear_oom_events
+            let cur_oom = dry_casts(cur_res)
             if cur_oom <= 0i32 { break }
             let want_boss = cur_res.boss_oom_events > 0i32
-            let want_clear = cur_res.clear_oom_events > 0i32
+            let want_clear = cur_res.clear_oom_events > 0i32 || cur_res.exp_timeline.oom_events > 0i32
             let best_st = clone_build_state(cur_st)
             let best_res = clone_sim_result(cur_res)
             let improved = false
@@ -2932,19 +2976,8 @@ priv fn repair_primary_mana(
                     .Some(hid) => hid,
                     .None => continue,
                 }
-                for csn in cost_sups {
-                    let (cand_sup_id, tier_ok) = match sebbuild.poe_gems.get_support_by_name(world.gems, csn) {
-                        .Some(sup_id) => {
-                            let sdef = world.gems.supports[sup_id.to_u64()]
-                            let ok = sdef.obtainable_in_101
-                                && sdef.req_level.to_i32() <= stage.char_lv
-                                && (stage.max_support_tier <= 0i32 || sdef.tier.to_i32() <= stage.max_support_tier)
-                                && (!sdef.is_lineage || stage.allow_lineage)
-                            (sup_id, ok)
-                        },
-                        .None => (0u16, false),
-                    }
-                    if !tier_ok { continue }
+                for cand_sup_id in cost_sups.view_of() {
+                    let csn = world.gems.supports[cand_sup_id.to_u64()].name.clone()
                     let already = for exs in sk.supports.view_of() {
                         if sebbuild.poe_types.norm_key(exs) == sebbuild.poe_types.norm_key(csn) { break true }
                     } else {
@@ -2981,8 +3014,8 @@ priv fn repair_primary_mana(
                         cand.skills[ski].support_ids = cand_sup_ids
                         let r = eval_state(world, spec, stage, cand)
                         evals = evals + 1u64
-                        let r_oom = r.boss_oom_events + r.clear_oom_events
-                        let b_oom = best_res.boss_oom_events + best_res.clear_oom_events
+                        let r_oom = dry_casts(r)
+                        let b_oom = dry_casts(best_res)
                         let better = if r.legal && !best_res.legal {
                             true
                         } else if !r.legal && best_res.legal {

@@ -1,0 +1,28 @@
+// The supports that help a skill which runs out of Mana, by what they do.
+namespace sebbuild.poe_opt_skills_spirit
+
+fn lowers_mana_cost(db: sebbuild.poe_gems.GemDB, id: u16) -> bool {
+    let sup = db.supports[id.to_u64()]
+    sup.costs_life || sup.cost_mult_pct < 100u16 || db.support_mech[id.to_u64()].mana_cost_efficiency_inc > 0.0
+}
+
+fn returns_mana(db: sebbuild.poe_gems.GemDB, id: u16) -> bool {
+    db.support_mech[id.to_u64()].phys_mana_leech_pct > 0.0
+}
+
+/// Every support the stage may use that lowers the Mana cost, pays with Life or returns Mana.
+pub fn mana_supports(db: sebbuild.poe_gems.GemDB, stage: sebbuild.poe_types.StageSpec) -> Vec<u16> {
+    let out = Vec.new<u16>()
+    for sup in db.supports.view_of() {
+        if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+            || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
+        if lowers_mana_cost(db, sup.id) || returns_mana(db, sup.id) { out.push(sup.id) }
+    }
+    out
+}
+
+pub fn mana_support_names(db: sebbuild.poe_gems.GemDB, stage: sebbuild.poe_types.StageSpec) -> Vec<str> {
+    let out = Vec.new<str>()
+    for id in mana_supports(db, stage) { out.push(db.supports[id.to_u64()].name.clone()) }
+    out
+}
