@@ -272,6 +272,17 @@ fn clamp_f64_p(x: f64, lo: f64, hi: f64) -> f64 {
 // Vaal Corruption Pricing
 // ---------------------------------------------------------------------------
 
+// What the Vaal Orb did to the item: the implicit it added, or the socket above the ordinary
+// number (poe2wiki.net/wiki/Corrupted, Corruption outcomes). Empty for neither.
+fn corruption_result(item: sebbuild.poe_types.LiteralItem, item_class: str) -> Vec<str> {
+    if !item.corrupted || !item.corrupted_implicit_lines.is_empty() { return item.corrupted_implicit_lines.clone() }
+    let keys = weight_keys_for_item_class(item_class)
+    if !str_vec_contains(keys.view_of(), "weapon") && !str_vec_contains(keys.view_of(), "armour") { return [] }
+    if item.base_name == "Kalguuran Forgehammer" { return [] }
+    let ordinary = if item.slot == .Body || str_vec_contains(keys.view_of(), "two_hand_weapon") || item.base_name == "Kalguuran Shortsword" { 2u64 } else { 1u64 }
+    if item.augments.len() == ordinary + 1u64 { ["additional socket"] } else { [] }
+}
+
 pub fn estimate_corrupted_item_cost_div(
     db: EconomyDb,
     base_price_div: f64,
@@ -821,13 +832,14 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
     let special_surcharge: f64 = des_cost + ess_cost + base_extra
     let subtotal: f64 = base_natural + special_surcharge
 
-    if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 {
+    let result = corruption_result(item, item_class)
+    if item.corrupted && !result.is_empty() {
         let non_neg: f64 = if subtotal > 0.0 { subtotal } else { 0.0 }
         let (corr_total, corr_added) = estimate_corrupted_item_cost_div(
             db,
             non_neg,
             item_class,
-            item.corrupted_implicit_lines.view_of(),
+            result.view_of(),
         )
         let excess = std.f64.max(0.0, item.sacrifice_cost_floor_div - corr_total)
         return (round4(corr_total + excess), round4(special_surcharge + corr_added + excess))
@@ -887,13 +899,14 @@ pub fn estimate_unique_item_cost_div(
         base = dearest(db.unique_prices_live)
     }
 
-    if item.corrupted && item.corrupted_implicit_lines.len() > 0u64 {
-        let ic = item_class_for_item(db, item)
+    let ic = item_class_for_item(db, item)
+    let result = corruption_result(item, ic)
+    if item.corrupted && !result.is_empty() {
         let (corr_total, corr_added) = estimate_corrupted_item_cost_div(
             db,
             base,
             ic,
-            item.corrupted_implicit_lines.view_of(),
+            result.view_of(),
         )
         return (ItemCost { div: round4(corr_total), source: src }, round4(corr_added))
     }

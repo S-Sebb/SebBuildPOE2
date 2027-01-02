@@ -417,7 +417,7 @@ fn append_item_moves(
 ) {
     append_affix_moves(world, stage, it, mut out)
     append_catalyst_moves(world, stage, it, mut out)
-    append_corruption_moves(world, stage, it, mut out)
+    append_corruption_moves(world, stage, st, it, mut out)
     append_slot_moves(world, spec, stage, st, it, score, mut out)
     let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
     priced_socket_alternatives(world, stage, st, it, mut sockets)

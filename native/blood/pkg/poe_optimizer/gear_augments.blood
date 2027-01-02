@@ -15,7 +15,8 @@ priv fn priced_socket_alternatives(
     mut out: Vec<sebbuild.poe_types.LiteralItem>,
 ) {
     if stage.stage_num < 2i32 || !takes_augments(it) { return }
-    let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, false)
+    // A corrupted item without an implicit got another socket instead.
+    let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, it.corrupted && it.corrupted_implicit_lines.is_empty())
     if cap <= 0i32 || it.augments.len().to_i32() > cap { return }
     let sockets = Vec.new<u64>()
     let seen = Vec.new<str>()
@@ -27,6 +28,7 @@ priv fn priced_socket_alternatives(
     if it.augments.len().to_i32() < cap { sockets.push(it.augments.len()) }
     for ad in world.items.augments.view_of() {
         if ad.unparsed_count != 0i32 || (ad.global_effects.is_empty() && ad.local_effects.is_empty()) { continue }
+        if it.corrupted && binds_to_socket(world, ad.id) { continue }
         if !sebbuild.poe_opt_repairs.augment_legal_for_item(world.items, ad.id, it, stage.char_lv) { continue }
         let price = sebbuild.poe_economy.estimate_socketable_cost_div(world.economy, ad.name)
         if price.source != .Live || price.div <= 0.0 { continue }

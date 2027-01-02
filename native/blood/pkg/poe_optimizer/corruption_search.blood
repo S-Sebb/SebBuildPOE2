@@ -4,12 +4,12 @@
 // Corruption comes last, so a corrupted item with another implicit is a different purchase at
 // its own price, as with its affixes.
 //
-// Not searched: a second corruption (Architects_Orb.txt), and the extra socket a Vaal Orb can
-// add, which has no price yet (poe_economy/pricing.blood prices a corruption by its implicit).
+// Not searched: a second corruption (Architects_Orb.txt).
 namespace sebbuild.poe_optimizer
 
 priv fn append_corruption_moves(
-    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
 ) {
     if stage.is_campaign() || it.is_sanctified || it.sacrifice_cost_floor_div > 0.0 || it.corrupted_implicit_lines.len() > 1u64
         || (it.corrupted && it.corrupted_implicit_lines.is_empty())
@@ -33,4 +33,33 @@ priv fn append_corruption_moves(
         let .Some(fin) = finalize_item_preserving_ilvl(world.items, t) else { continue }
         if fin.req_lv <= stage.char_lv { out.push(PolishMove { item: .Some(fin) }) }
     }
+    append_extra_socket(world, stage, st, it, mut out)
+}
+
+// Instead of an implicit, the Vaal Orb can add a socket to a weapon or armour
+// (poe2wiki.net/wiki/Corrupted, Corruption outcomes). Every Rune or Soul Core is tried in it.
+priv fn append_extra_socket(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    it: sebbuild.poe_types.LiteralItem, mut out: Vec<PolishMove>,
+) {
+    let cap = sebbuild.poe_opt_repairs.item_socket_cap(world.items, it, false)
+    if cap <= 0i32 || it.augments.len().to_i32() != cap { return }
+    let more = it.clone()
+    more.corrupted = true
+    more.corrupted_implicit_lines = []
+    if sebbuild.poe_opt_repairs.item_socket_cap(world.items, more, true) != cap + 1i32 { return }
+    let made = Vec.new<sebbuild.poe_types.LiteralItem>()
+    priced_socket_alternatives(world, stage, st, more, mut made)
+    for m in made.view_of() {
+        if m.augments.len().to_i32() != cap + 1i32 || binds_to_socket(world, m.augment_ids[cap.to_u64()]) { continue }
+        out.push(PolishMove { item: .Some(m.clone()) })
+    }
+}
+
+// Some Runes cannot go into an item once it is corrupted (poe2wiki.net/wiki/Corrupted, Version
+// history). Assumption: these are all that cannot go into uniques (augments_1.0.json), and
+// Raven-Touched Shard, which that page lists too.
+priv fn binds_to_socket(world: sebbuild.poe_sim.WorldContext, id: u16) -> bool {
+    let a = world.items.augments[id.to_u64()]
+    !a.can_socket_in_unique || a.name == "Raven-Touched Shard"
 }
