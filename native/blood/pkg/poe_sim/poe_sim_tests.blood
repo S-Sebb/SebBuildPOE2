@@ -7412,6 +7412,44 @@ test "W29C-01: all 7 R25 poe_sim fixes and passives end-to-end" { provide { std.
     assert std.f64.abs(bl_on.post_phys - 165.0) < 1e-6
     assert std.f64.abs(bl_off.post_phys - 100.0) < 1e-6
 
+    // 7b. Rakiata's Flow empowered-hit gating: Intimidate empowers melee attacks,
+    // while non-attacks and herald primary hits must NOT invert enemy elemental resistances.
+    let rk_ctx = base_ctx.clone()
+    rk_ctx.has_ice_bite2 = false
+    rk_ctx.has_oros_sacrifice = true
+    rk_ctx.tpl.is_attack = true
+    rk_ctx.tpl.is_melee = true
+    rk_ctx.tpl.invert_enemy_ele_res = true
+    rk_ctx.tpl.rakiata_empowered_only = true
+    rk_ctx.tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE] = 0.50
+    let st_rk_off = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_r25.clone())
+    st_rk_off.sacrificial_flames = 1i32
+    let st_rk_int = st_rk_off.clone()
+    st_rk_int.util.intimidate_sw_left = 1i32
+    let rk_unemp = eval_step_with_ctx(rk_ctx, st_rk_off, 1.0, false)
+    let rk_int_melee = eval_step_with_ctx(rk_ctx, st_rk_int, 1.0, false)
+    assert std.f64.abs(rk_unemp.post_fire - 6.0) < 1e-6
+    assert std.f64.abs(rk_int_melee.post_fire - 18.0) < 1e-6
+    // Non-melee attack with Intimidate must NOT invert.
+    let rk_ranged_ctx = rk_ctx.clone()
+    rk_ranged_ctx.tpl.is_melee = false
+    assert std.f64.abs(eval_step_with_ctx(rk_ranged_ctx, st_rk_int, 1.0, false).post_fire - 6.0) < 1e-6
+    // Non-attack (spell) with Intimidate must NOT invert.
+    let rk_spell_ctx = rk_ctx.clone()
+    rk_spell_ctx.tpl.is_attack = false
+    assert std.f64.abs(eval_step_with_ctx(rk_spell_ctx, st_rk_int, 1.0, false).post_fire - 6.0) < 1e-6
+    // Herald primary hit must NOT invert even when empowered counters are active.
+    let rk_herald_ctx = rk_ctx.clone()
+    rk_herald_ctx.is_herald_primary = true
+    let st_rk_all = st_rk_int.clone()
+    st_rk_all.util.empowered_left = 1i32
+    st_rk_all.util.wc_chaos_empowered_left = 1i32
+    assert std.f64.abs(eval_step_with_ctx(rk_herald_ctx, st_rk_all, 1.0, false).post_fire - 6.0) < 1e-6
+    // Non-melee attack with warcry chaos empower DOES invert.
+    let st_rk_chaos = st_rk_off.clone()
+    st_rk_chaos.util.wc_chaos_empowered_left = 1i32
+    assert std.f64.abs(eval_step_with_ctx(rk_ranged_ctx, st_rk_chaos, 1.0, false).post_fire - 18.0) < 1e-6
+
     // 8. End-to-end tree forwarding checks for Beidat's, Sacred Flow, Cadigan's Forge,
     //    Ruinic Helm, Insulating Hide, Thickened Arteries, Distilled Power, The Spring Hare, Battle-hardened.
     let st_r25_nodes = mk_test_state_w14b(90i32)

@@ -5935,8 +5935,10 @@ priv fn eval_step_with_ctx(
     } else {
         0.0
     }
-    // Rakiata's Flow (1.0.0 rework): empowered hits only.
-    dyn_st.is_empowered = (st.util.empowered_left > 0i32) || (st.util.wc_chaos_empowered_left > 0i32)
+    // Rakiata's Flow (1.0.0 rework): empowered hits only; Intimidate and Infernal Cry empower melee attacks.
+    dyn_st.is_empowered = !ctx.is_herald_primary
+        && ((ctx.tpl.is_attack && ctx.tpl.is_melee && (st.util.empowered_left > 0i32 || st.util.intimidate_sw_left > 0i32))
+            || (ctx.tpl.is_attack && st.util.wc_chaos_empowered_left > 0i32))
     // Audit A #13: Resolved Berserk Rage effect from gem level & quality (never hardcoded 1.30).
     dyn_st.rage_effect_mult = rage_effect(ctx)
     dyn_st.boosts_known = true
