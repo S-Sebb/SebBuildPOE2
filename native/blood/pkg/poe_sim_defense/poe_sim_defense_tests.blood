@@ -2753,3 +2753,55 @@ test "a new main attack wins with a clear lead but not a near tie" {
     assert objective_with_new(1050.0, 1i32) < objective_with_new(1000.0, 0i32)
     assert objective_with_new(1150.0, 1i32) > objective_with_new(1000.0, 0i32)
 }
+
+// The same hits with and without the Ailments of a map, as a share of the EHP left.
+priv fn kept(ws: sebbuild.poe_types.ResolvedWeaponSetStats) -> f64 {
+    let calm = DefenseExtras { bare_pob: false }
+    let map = DefenseExtras { bare_pob: false, enemy_bleed_chance: 22.5, enemy_poison_chance: 37.0 }
+    estimate_combat_ehp_for_ws_full(ws, 82i32, false, map) / estimate_combat_ehp_for_ws_full(ws, 82i32, false, calm)
+}
+
+test "Damage over time lowers the EHP of a fight, and every protection against it counts" {
+    let ws = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 8000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let base = kept(ws)
+    assert base > 0.5 && base < 0.98
+    // Each line on its own.
+    for id in [sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING, sebbuild.poe_types.STAT_IMMUNE_TO_POISON, sebbuild.poe_types.STAT_CANNOT_BE_IGNITED] {
+        let w = ws.clone()
+        w.stats.set(id, 1.0)
+        std.test.assert_eq("stat ${id} raises ${base} to ${kept(w)}", kept(w) > base + 1e-4, true)
+    }
+    for id in [sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT, sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT, sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT,
+        sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT, sebbuild.poe_types.STAT_REDUCED_BLEED_MAG_ON_YOU, sebbuild.poe_types.STAT_TREE_STAT_IGNITE_ON_YOU_RED,
+        sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC, sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD, sebbuild.poe_types.STAT_AILMENT_THRESHOLD_FLAT] {
+        let w = ws.clone()
+        w.stats.set(id, 90.0)
+        std.test.assert_eq("stat ${id} raises ${base} to ${kept(w)}", kept(w) > base + 1e-5, true)
+    }
+    for id in [sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_SELF_POISON_CHANCE] {
+        let w = ws.clone()
+        w.stats.set(id, 50.0)
+        std.test.assert_eq("stat ${id} lowers ${base} to ${kept(w)}", kept(w) < base - 1e-4, true)
+    }
+    let chaos = make_test_ws_stats(2000.0, 2000.0, 500.0, 0.0, 8000.0, 75.0, 75.0, 75.0, 60.0, 0u64)
+    assert kept(chaos) > base + 1e-3
+    let ci = ws.clone()
+    ci.keystone_flags = ci.keystone_flags | sebbuild.poe_types.KF_CI
+    ci.stats.set(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD, 2000.0)
+    assert kept(ci) > base + 1e-3
+    // Bleeding and Poison go past Energy Shield.
+    let life = ws.clone()
+    life.max_life = 3850.0
+    life.max_es = 150.0
+    let shield = ws.clone()
+    shield.max_life = 150.0
+    shield.max_es = 3850.0
+    std.test.assert_eq("Energy Shield keeps ${kept(shield)}, Life ${kept(life)}", kept(shield) < kept(life) - 0.05, true)
+    // Going past it only matters while Energy Shield outlasts Life.
+    let routed = shield.clone()
+    routed.stats.set(sebbuild.poe_types.STAT_DOT_SPENDS_ES, 1.0)
+    assert kept(routed) > kept(shield) + 0.05
+    // The floor stays comparable with PoB2.
+    let bare = DefenseExtras { enemy_bleed_chance: 22.5, enemy_poison_chance: 37.0 }
+    assert estimate_pob2_total_ehp_for_ws(ws, 82i32, false, bare, false) == estimate_pob2_total_ehp_for_ws(ws, 82i32, false, DefenseExtras {}, false)
+}

@@ -1819,7 +1819,6 @@ priv fn base_pob2_ehp_input() -> Pob2EhpInputC {
         phys_dmg_taken_inc_pct: 0.0,
         ele_dmg_taken_inc_pct: 0.0,
         chaos_dmg_taken_inc_pct: 0.0,
-        self_bleed_on_hit_chance: 0.0,
         enemies_extra_fire_pct: 0.0,
         block_chance: 0.0,
         block_dmg_taken_frac: 0.0,
@@ -1881,7 +1880,7 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     let exp_neg = (3000.0 / (965.0 * (1.0 + 1.10 + 1.0 + 1.0) + 386.0)) * 4246.0
     assert std.f64.abs(ehp_neg - exp_neg) < 1e-10
 
-    // 3. Layer B combat mods (overencumbrance 1.08x, ES recharge penalty, Runic Ward+Guard, Recoup, Mana-flask chaos, Abyssus, self-bleed, self-vuln, unlucky)
+    // 3. Layer B combat mods (overencumbrance 1.08x, ES recharge penalty, Runic Ward+Guard, Recoup, Mana-flask chaos, Abyssus, self-vuln, unlucky)
     let e_b = base_pob2_ehp_input()
     e_b.energy_shield = 1000.0
     e_b.es_recharge_delay_s = 6.0 // penalty 1 - 0.025*2 = 0.95 -> 950 ES in Layer B
@@ -1892,7 +1891,6 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     e_b.chaos_dmg_pct_current_mana_on_flask_end = 20.0
     e_b.overencumbrance_on_dodge_roll = 1i32
     e_b.self_vuln_cursed = 1i32
-    e_b.self_bleed_on_hit_chance = 100.0
     e_b.unlucky_scopes_mask = EHP_UNLUCKY_PHYS | EHP_UNLUCKY_LIGHT | EHP_UNLUCKY_ALL_LL
     e_b.abyssus_inc_taken_pct = 20.0
     let ehp_layer_a = run_pob2_ehp_zero_alloc(e_b)
@@ -5815,4 +5813,23 @@ test "enemy Armour reduces a Critical Hit on its own" {
     assert std.f64.abs(hit - (0.75 * 50.0 + 0.25 * 320.0)) < 1e-9
     assert std.f64.abs(phys_after_armour(100.0, 0.0, 1.0, 4.0, 1000.0, false, 0.0) - 320.0) < 1e-9
     assert std.f64.abs(phys_after_armour(100.0, 0.0, 0.25, 1.75, 1000.0, true, 0.0) - 175.0) < 1e-9
+}
+
+test "Time spent with an Ailment follows chance, evasion and duration" {
+    // One attack every 0.7 s. After the first the chance is p, after the second 1 - (1 - p)^2.
+    let t = time_affected(0.37, 0.0, 1.0, 4.0, 40.0)
+    assert std.f64.abs(t.seconds(1.0) - 0.7 * 0.37) < 1e-9
+    assert std.f64.abs(t.seconds(2.0) - 0.7 * (0.37 + 1.0 - 0.63 * 0.63)) < 1e-9
+    // Long fights settle at the chance to have been hit by it within its 4 s.
+    assert std.f64.abs(t.share - (1.0 - std.f64.pow(0.63, 4.0 / 0.7))) < 1e-9
+    assert std.f64.abs(t.seconds(50.0) - t.seconds(40.0) - 7.0 * t.share) < 1e-9
+    // Who evades more is poisoned less, and a shorter Poison hurts for less time.
+    for n in [1.0f64, 3.0, 10.0, 60.0] {
+        assert time_affected(0.37, 0.0, 0.4, 4.0, 40.0).seconds(n) < t.seconds(n)
+        assert time_affected(0.37, 0.0, 1.0, 1.0, 40.0).seconds(n) <= t.seconds(n)
+    }
+    assert time_affected(0.0, 0.0, 1.0, 4.0, 40.0).seconds(9.0) == 0.0
+    // Flammability adds up: 20%, 40%, 60%.
+    let f = time_affected(0.2, 0.2, 1.0, 5.0, 40.0)
+    assert std.f64.abs(f.seconds(3.0) - f.seconds(2.0) - 0.7 * (1.0 - 0.8 * 0.6 * 0.4)) < 1e-9
 }

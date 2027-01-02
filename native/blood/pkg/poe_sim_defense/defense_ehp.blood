@@ -89,7 +89,9 @@ pub struct DefenseExtras {
     pub abyssus_inc_taken_pct: f64 = 0.0,
     pub enemy_crit_dmg_more_pct: f64 = 0.0,
     pub dot_taken_inc_pct_conditional: f64 = 0.0,
-    pub self_bleed_on_hit_chance: f64 = 0.0,
+    // Chance for one enemy attack that lands, in percent.
+    pub enemy_bleed_chance: f64 = 0.0,
+    pub enemy_poison_chance: f64 = 0.0,
     pub enemies_extra_fire_pct: f64 = 0.0,
     pub enemies_extra_chaos_pct: f64 = 0.0,
     pub overencumbrance_on_dodge_roll: bool = false,
@@ -1066,11 +1068,6 @@ pub fn compute_defense_for_ws_with(
         es_s = es_s / ecrit_m
         cs = cs / ecrit_m
     }
-    if !bare && ex.dot_taken_inc_pct_conditional > 0.0 {
-        let dot_m: f64 = 1.0 + 0.12 * (ex.dot_taken_inc_pct_conditional / 100.0)
-        ehp_only_s = ehp_only_s / dot_m
-    }
-
     let phys_curse_m: f64 = if eff_self_cursed { 1.10 } else { 1.0 }
     if phys_curse_m != 1.0 {
         ps = ps / phys_curse_m
@@ -1263,12 +1260,7 @@ pub fn compute_defense_for_ws_with(
         }
     }
 
-    let sb_d_m: f64 = 1.0
     if !bare {
-        sb_d_m = 1.0 + (ex.self_bleed_on_hit_chance / 100.0) * 0.15
-        if sb_d_m > 1.0 {
-            ps = ps / sb_d_m
-        }
         if ex.overencumbrance_on_dodge_roll {
             ehp_only_s = ehp_only_s * 0.92
         }
@@ -1297,7 +1289,7 @@ pub fn compute_defense_for_ws_with(
         )
         if ok_p {
             has_np = true
-            np_mh = (vp * pm_s) / sb_d_m
+            np_mh = vp * pm_s
         }
         let (ok_f, vf) = solve_doryani_mh_src(
             1u64, mat, pool_val, ch_pool_dp, dp_ar_light, ar_fire_dp, ar_cold_dp, ar_chaos_dp, phys_armour,
@@ -1405,6 +1397,39 @@ pub fn compute_defense_for_ws(
     boss: bool,
 ) -> sebbuild.poe_types.DefenseSummary {
     compute_defense_for_ws_with(ws_stats, enemy_lv, boss, DefenseExtras.default())
+}
+
+fn inflicted(s: sebbuild.poe_types.StatBlock, enemy: f64, own: u16, immune: u16) -> f64 {
+    if s.get(immune) > 0.0 { 0.0 } else { std.f64.clamp((enemy + s.get(own)) / 100.0, 0.0, 1.0) }
+}
+
+fn left(reduced: f64) -> f64 { std.f64.max(0.0, 1.0 - reduced / 100.0) }
+
+// What the character's own lines do to Bleeding, Poison and Ignite. Chaos Inoculation is immune
+// to Chaos damage and Bleeding (Keywords.txt:2225-2230), and its threshold counts the Life it
+// had before (PoB2 0.28 CalcSetup.lua:70).
+pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> sebbuild.combat_sim.AilmentsOnYou {
+    // No map, no Ailments: the campaign has no data to judge them by.
+    if ex.enemy_bleed_chance <= 0.0 && ex.enemy_poison_chance <= 0.0 { return sebbuild.combat_sim.AilmentsOnYou {} }
+    let s = ws_stats.stats
+    let ci = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    let all_s = s.get(sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT)
+    let life = std.f64.max(ws_stats.max_life, s.get(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD))
+    let threshold = (0.5 * life + s.get(sebbuild.poe_types.STAT_AILMENT_THRESHOLD_FLAT)
+            + ws_stats.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) / 100.0)
+        * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC) / 100.0)
+    sebbuild.combat_sim.AilmentsOnYou {
+        bleed_chance: if ci { 0.0 } else { inflicted(s, ex.enemy_bleed_chance, sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING) },
+        poison_chance: inflicted(s, ex.enemy_poison_chance, sebbuild.poe_types.STAT_SELF_POISON_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_POISON),
+        ailment_threshold: if s.get(sebbuild.poe_types.STAT_CANNOT_BE_IGNITED) > 0.0 { 0.0 } else { std.f64.max(1.0, threshold) },
+        bleed_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)),
+        poison_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)),
+        ignite_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT)),
+        bleed_taken: left(s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_MAG_ON_YOU)),
+        ignite_taken: left(s.get(sebbuild.poe_types.STAT_TREE_STAT_IGNITE_ON_YOU_RED)),
+        taken: std.f64.max(0.0, 1.0 + ex.dot_taken_inc_pct_conditional / 100.0),
+        spends_es: s.get(sebbuild.poe_types.STAT_DOT_SPENDS_ES) > 0.0,
+    }
 }
 
 priv fn estimate_pob2_total_ehp_core(
@@ -1517,7 +1542,6 @@ priv fn estimate_pob2_total_ehp_core(
         phys_dmg_taken_inc_pct: ex.phys_dmg_taken_inc_pct,
         ele_dmg_taken_inc_pct: ex.ele_dmg_taken_inc_pct,
         chaos_dmg_taken_inc_pct: ex.chaos_dmg_taken_inc_pct,
-        self_bleed_on_hit_chance: ex.self_bleed_on_hit_chance,
         enemies_extra_fire_pct: ex.enemies_extra_fire_pct,
         enemies_extra_chaos_pct: ex.enemies_extra_chaos_pct,
         block_chance: if ex.cannot_block { 0.0 } else { std.f64.clamp(block_pct_ov / 100.0, 0.0, max_block_cap_frac) },
@@ -1592,13 +1616,10 @@ priv fn estimate_pob2_total_ehp_core(
     let intimidated = if include_combat_mods { ex.presence_intimidate } else {
         ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
     }
-    let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated)
+    let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated, ailments_on_you(ws_stats, ex))
     if include_combat_mods {
         if ex.enemy_crit_dmg_more_pct > 0.0 {
             ehp = ehp / (1.0 + 0.06 * 0.30 * (ex.enemy_crit_dmg_more_pct / 100.0))
-        }
-        if ex.dot_taken_inc_pct_conditional > 0.0 {
-            ehp = ehp / (1.0 + 0.12 * (ex.dot_taken_inc_pct_conditional / 100.0))
         }
         if ex.reflect_shock_to_self {
             ehp = ehp / 1.30
@@ -1641,7 +1662,7 @@ pub fn estimate_pob2_total_ehp_for_ws(
 /// Wind Dancer, Ghost Dance, Defiance/Dread Banners, Scavenged Plating, Barkskin,
 /// Cloak of Darkness, Magma Barrier, Stone of Lazhwar, Charge Regulation Endurance,
 /// Runic Ward, Abyssus, self-curse / Atziri's Allure / reflected curses, reflect shock,
-/// Keeper of the Arc, timeline EV multiplier, enemy crit, conditional DoT, self-bleed.
+/// Keeper of the Arc, timeline EV multiplier, enemy crit, Ailments on the character.
 pub fn estimate_combat_ehp_for_ws_full(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     enemy_lv: i32,

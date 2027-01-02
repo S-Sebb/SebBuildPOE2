@@ -269,7 +269,6 @@ pub struct Pob2EhpInputC {
     pub phys_dmg_taken_inc_pct: f64
     pub ele_dmg_taken_inc_pct: f64
     pub chaos_dmg_taken_inc_pct: f64
-    pub self_bleed_on_hit_chance: f64
     pub enemies_extra_fire_pct: f64            // enemies gain this much Physical as extra Fire
     pub enemies_extra_chaos_pct: f64 = 0.0     // enemies gain this much of all damage as extra Chaos
     pub block_chance: f64                      // pre-lucky block fraction (0..1)
@@ -401,13 +400,13 @@ priv fn pob_armour_reduction(armour: f64, hit: f64, cap: f64, combat: bool) -> f
 /// Pure-Blood implementation of the two-layer PoB2 TotalEHP estimator.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp(inp: Pob2EhpInputC) -> f64 {
-    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], false)
+    estimate_pob2_total_ehp_with_avoidance(inp, [0.0; 5], false, AilmentsOnYou {})
 }
 
 // Keep the C input layout stable. Damage type order matches the conversion matrix.
 @budget(max_heap_allocs: 0)
 pub fn estimate_pob2_total_ehp_with_avoidance(
-    inp: Pob2EhpInputC, avoid_pct: [f64; 5], intimidated: bool,
+    inp: Pob2EhpInputC, avoid_pct: [f64; 5], intimidated: bool, ailments: AilmentsOnYou,
 ) -> f64 {
     let is_camp = inp.is_campaign != 0i32
     let inc_cm = inp.include_combat_mods != 0i32
@@ -451,7 +450,6 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let ele_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.ele_dmg_taken_inc_pct) / 100.0)
     let chaos_ti_m = std.f64.max(0.10, 1.0 + (all_ti + inp.chaos_dmg_taken_inc_pct) / 100.0)
     let eff_vuln_m = if inc_cm && inp.self_vuln_cursed != 0i32 { 1.10 } else { 1.0 }
-    let self_bleed_m = if inc_cm { 1.0 + (inp.self_bleed_on_hit_chance / 100.0) * 0.15 } else { 1.0 }
     let unlk_std_f = (2.0 * 0.8 + 1.2) / 3.0
     let unlk_light_f = (2.0 * 0.2 + 1.8) / 3.0
     let p_unlk = if inc_cm && inp.enemy_hit_dmg_unlucky_chance_pct > 0.0 {
@@ -526,7 +524,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
             // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
             t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
-            let taken_p = amt * p_mit * phys_ti_m * self_bleed_m * eff_vuln_m * unlk_phys_eff
+            let taken_p = amt * p_mit * phys_ti_m * eff_vuln_m * unlk_phys_eff
             t_phys = t_phys + taken_p
         } else if dt == 1u64 {
             let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
@@ -637,59 +635,31 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let ch_life_mult = if is_ci { 0.0 } else { 1.0 }
     let es_rate = (non_ch + ch_es_mult * ch_hit) * (1.0 - bypass)
     let life_rate_while_es = (non_ch + ch_life_mult * ch_hit) * bypass
-    let hits_to_die = if es_pool > 0.0 && es_rate > 1e-9 {
-        let t_es = es_pool / es_rate
-        if life_rate_while_es > 1e-9 && (life_pool / life_rate_while_es) <= t_es {
-            life_pool / life_rate_while_es
-        } else {
-            // PoB2 dev CalcDefence.lua:28,617-640,2255: each mixed hit
-            // spends ES on Chaos first (two ES per damage). Batch complete
-            // hits, then route the last partial shield before overkill.
-            let full_hits = std.f64.floor(t_es)
-            let remaining_es = std.f64.max(0.0, es_pool - full_hits * es_rate)
-            let chaos_absorbed = std.f64.min(ch_hit * (1.0 - bypass), remaining_es * 0.5)
-            let rem_life = std.f64.max(0.0, life_pool - full_hits * life_rate_while_es)
-            full_hits + (rem_life + remaining_es - chaos_absorbed) / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
-        }
-    } else {
-        life_pool / std.f64.max(1e-9, non_ch + ch_life_mult * ch_hit)
+    let burst = Burst {
+        life_pool, es_pool, es_rate, life_rate_while_es,
+        life_rate: non_ch + ch_life_mult * ch_hit,
+        chaos_from_es: ch_hit * (1.0 - bypass),
     }
-    // Embrace the Night (tree node 14793): Nightguard intercepts Life or ES loss
-    // from any hit whose post-mitigation loss is <= available Nightguard, reserving it for 5s.
     if inp.max_nightguard > 0.0 {
         let ng_cap = inp.max_nightguard
         let overenc_m = if inc_cm && inp.overencumbrance_on_dodge_roll != 0i32 { 1.08 } else { 1.0 }
         let mit_ov = mit * overenc_m
-        let h_p = t_phys * mit_ov
-        let h_f = t_fire * mit_ov
-        let h_c = t_cold * mit_ov
-        let h_l = t_light * mit_ov
-        let ch_loss_m = if es_pool > 0.0 && !is_ci {
-            2.0 * (1.0 - bypass) + bypass
-        } else {
-            ch_life_mult
+        let ch_loss_m = if es_pool > 0.0 && !is_ci { 2.0 * (1.0 - bypass) + bypass } else { ch_life_mult }
+        let losses: [f64; 5] = [t_phys * mit_ov, t_fire * mit_ov, t_cold * mit_ov, t_light * mit_ov, ch_hit * ch_loss_m]
+        burst.guard_cap = ng_cap
+        for k in 0u64..5u64 {
+            if losses[k] <= ng_cap { burst.guard_takes += losses[k] } else { burst.guard_passes += losses[k] }
         }
-        let h_ch_loss = ch_hit * ch_loss_m
-        let ng_int = (if h_p <= ng_cap { h_p } else { 0.0 })
-            + (if h_f <= ng_cap { h_f } else { 0.0 })
-            + (if h_c <= ng_cap { h_c } else { 0.0 })
-            + (if h_l <= ng_cap { h_l } else { 0.0 })
-            + (if h_ch_loss <= ng_cap { h_ch_loss } else { 0.0 })
-        let ng_tot = h_p + h_f + h_c + h_l + h_ch_loss
-        if ng_int > 1e-9 {
-            let ng_pass = std.f64.max(0.0, ng_tot - ng_int)
-            let ng_eff = if ng_pass <= 1e-9 {
-                ng_cap
-            } else {
-                std.f64.min(ng_cap, (life_pool + es_pool) * (ng_int / ng_pass))
-            }
-            let ng_rate = if es_pool > 0.0 && es_rate > 1e-9 {
-                es_rate + life_rate_while_es
-            } else {
-                non_ch + ch_life_mult * ch_hit
-            }
-            hits_to_die = hits_to_die + ng_eff / std.f64.max(1e-9, ng_rate)
-        }
+    }
+    let hits_to_die = if !inc_cm { burst.hits(0.0, 0.0) } else {
+        burst.hits_with_ailments(ailments, StandardAttack {
+            phys: in_by_type[0u64], fire: in_by_type[1u64], chaos: in_by_type[4u64],
+            phys_taken: std.f64.max(0.0, 1.0 - flat_pdr) * phys_ti_m * eff_vuln_m,
+            // Penetration is a matter of hits only.
+            fire_taken: ehp_ele_res_mult(inp.net_fire_res_pct, 0.0) * ele_ti_m,
+            chaos_taken: ch_m * chaos_ti_m,
+            lands: (1.0 - ev_c) * (1.0 - (if bdt_frac > 0.0 { 0.0 } else { block_c })),
+        }, ev_c)
     }
     let ehp = hits_to_die * total_in / std.f64.max(0.05, 1.0 - ev_c)
     if inp.lead_the_crusade_boss != 0i32 {

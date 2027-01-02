@@ -142,6 +142,18 @@ pub fn StageSpec.meets_ehp_floor(s: StageSpec, total_ehp: f64) -> bool {
     if s.strict_ehp_floor { total_ehp > s.min_pob_ehp } else { total_ehp >= s.min_pob_ehp }
 }
 
+/// G-MECH-18. Chance in percent for an enemy attack that lands to inflict Bleeding and Poison, on a
+/// map with one modifier for each. https://poe2db.tw/us/Waystones, the middle of each group's range.
+pub fn StageSpec.map_ailments(s: StageSpec) -> (f64, f64) {
+    if s.is_campaign() { return (0.0, 0.0) }
+    match s.stage_num {
+        7i32 => (7.5, 16.0),
+        8i32 => (12.5, 23.0),
+        9i32 => (17.5, 30.0),
+        _ => (22.5, 37.0),
+    }
+}
+
 /// G-DEF-06. Even in its worst second a build keeps half of the EHP its stage asks for, and
 /// where a stage asks for none, half of its own average.
 pub fn StageSpec.worst_second_floor(s: StageSpec, mean_ehp: f64) -> f64 {

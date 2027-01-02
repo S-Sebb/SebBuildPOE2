@@ -13504,6 +13504,11 @@ priv fn evaluate_ordered_windows(
     ex1_bare.conditional_evasion_pct = prims_ws1.evasion_pct
     ex2_bare.pob_primary_hit = pob_hit_ws2
     ex2_bare.conditional_evasion_pct = prims_ws2.evasion_pct
+    let (map_bleed, map_poison) = stage.map_ailments()
+    ex1_cbt.enemy_bleed_chance = map_bleed
+    ex2_cbt.enemy_bleed_chance = map_bleed
+    ex1_cbt.enemy_poison_chance = map_poison
+    ex2_cbt.enemy_poison_chance = map_poison
     // Sustained combat approximation: at least one damaging hit per four seconds.
     ex1_cbt.hit_enemy_recently = hit_ws1
     ex1_cbt.presence_intimidate = clear_presence_ws1

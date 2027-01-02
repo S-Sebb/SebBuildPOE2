@@ -1792,6 +1792,14 @@ fn parse_clause(
     }
 
     // 6. Defensive self-protection & enemy weakening (checked BEFORE downside rules!)
+    if sl == "immune to bleeding" { set_flag(mut out, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING, 1.0); return 0i32 }
+    if sl == "immune to poison" { set_flag(mut out, sebbuild.poe_types.STAT_IMMUNE_TO_POISON, 1.0); return 0i32 }
+    if ends_with_sub(sl, "% reduced duration of ailments on you") || ends_with_sub(sl, "% reduced ignite duration on you") {
+        match extract_first_num(sl) {
+            .Some(v) => { add_delta(mut out, if contains_sub(sl, "ignite") { sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT } else { sebbuild.poe_types.STAT_REDUCED_AILMENT_DUR_PCT }, v); return 0i32 }
+            .None => {}
+        }
+    }
     if contains_sub(sl, "immune to bleeding") || contains_sub(sl, "unaffected by bleeding") {
         if contains_sub(sl, "while affected by an") && contains_sub(sl, "archon") {
             set_flag(mut out, sebbuild.poe_types.STAT_BLEED_IMMUNE_WHILE_ARCHON, 1.0)

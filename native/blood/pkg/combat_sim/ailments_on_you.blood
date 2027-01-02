@@ -1,0 +1,170 @@
+// Damage over time that enemies leave on the character. ASSUMPTIONS.md G-MECH-18.
+//
+// The same standard enemy as the EHP attacks every 0.7 s. Each attack that lands has a chance to
+// inflict an Ailment that then takes Life until it ends. Bleeding and Poison go past Energy
+// Shield (Keywords.txt:148-160, 505-519), Ignite does not.
+namespace sebbuild.combat_sim
+
+pub const ENEMY_ATTACK_S: f64 = 0.7
+const BLEED_SHARE: f64 = 0.30      // of Physical damage before mitigation, per second
+const POISON_SHARE: f64 = 0.20     // of Physical and Chaos damage
+const IGNITE_SHARE: f64 = 0.20     // of Fire damage
+const ATTACKS: u64 = 40u64
+
+@derive(Copy)
+pub struct AilmentsOnYou {
+    // Chance per attack that lands, 0 for a character immune to it.
+    pub bleed_chance: f64 = 0.0,
+    pub poison_chance: f64 = 0.0,
+    // Half of Life by default (Keywords.txt:2561). 0 for a character that cannot be Ignited.
+    pub ailment_threshold: f64 = 0.0,
+    pub bleed_s: f64 = 5.0,
+    pub poison_s: f64 = 4.0,
+    pub ignite_s: f64 = 5.0,
+    pub bleed_taken: f64 = 1.0,    // Magnitude on the character
+    pub ignite_taken: f64 = 1.0,
+    pub taken: f64 = 1.0,          // all damage over time
+    pub spends_es: bool = false,   // damage over time cannot bypass Energy Shield
+}
+
+// Seconds spent with an Ailment after n attacks, and the share of time it lasts from there on.
+@derive(Copy)
+pub struct TimeAffected {
+    pub after: [f64; 41],
+    pub share: f64,
+    pub last: u64,                 // counted attack by attack up to here
+}
+
+// `growth` is the chance each earlier attack that landed adds to the next one. `attacks` is how
+// many the caller asks about at most.
+@budget(max_heap_allocs: 0)
+pub fn time_affected(chance: f64, growth: f64, lands: f64, lasts_s: f64, attacks: f64) -> TimeAffected {
+    let last = std.f64.ceil(std.f64.clamp(attacks, 1.0, ATTACKS.to_f64())).to_u64()
+    let out = TimeAffected { after: [0.0; 41], share: 0.0, last }
+    if chance <= 0.0 || lands <= 0.0 || lasts_s <= 0.0 { return out }
+    // Sum of ln(chance to stay free of it) up to each attack.
+    let free: [f64; 41] = [0.0; 41]
+    let window = lasts_s / ENEMY_ATTACK_S
+    for n in 1u64..last + 1u64 {
+        let p = lands * std.f64.min(1.0, chance + growth * lands * (n - 1u64).to_f64())
+        free[n] = free[n - 1u64] + std.f64.ln(std.f64.max(1e-12, 1.0 - p))
+        let from = n.to_f64() - window
+        let before = if from <= 0.0 { 0.0 } else {
+            let k = std.f64.floor(from).to_u64()
+            free[k] + (from - k.to_f64()) * (free[k + 1u64] - free[k])
+        }
+        out.share = 1.0 - std.f64.exp(free[n] - before)
+        out.after[n] = out.after[n - 1u64] + ENEMY_ATTACK_S * out.share
+    }
+    out
+}
+
+@budget(max_heap_allocs: 0)
+pub fn TimeAffected.seconds(t: TimeAffected, attacks: f64) -> f64 {
+    if attacks <= 0.0 { return 0.0 }
+    if attacks >= t.last.to_f64() { return t.after[t.last] + (attacks - t.last.to_f64()) * ENEMY_ATTACK_S * t.share }
+    let k = std.f64.floor(attacks).to_u64()
+    t.after[k] + (attacks - k.to_f64()) * (t.after[k + 1u64] - t.after[k])
+}
+
+// What takes the character down without damage over time. Each number is per attack that lands.
+@derive(Copy)
+pub struct Burst {
+    pub life_pool: f64,
+    pub es_pool: f64,
+    pub es_rate: f64,              // Energy Shield lost, Chaos damage counts twice
+    pub life_rate_while_es: f64,
+    pub life_rate: f64,
+    pub chaos_from_es: f64,
+    pub guard_cap: f64 = 0.0,      // Nightguard: what it can take, takes and lets through
+    pub guard_takes: f64 = 0.0,
+    pub guard_passes: f64 = 0.0,
+}
+
+// Attacks that land before the pools are empty.
+@budget(max_heap_allocs: 0)
+pub fn Burst.hits(b: Burst, es_lost: f64, life_lost: f64) -> f64 {
+    let es = std.f64.max(0.0, b.es_pool - es_lost)
+    let life = b.life_pool - life_lost - std.f64.max(0.0, es_lost - b.es_pool)
+    if life <= 0.0 { return 0.0 }
+    let hits = if es > 0.0 && b.es_rate > 1e-9 {
+        let t_es = es / b.es_rate
+        if b.life_rate_while_es > 1e-9 && (life / b.life_rate_while_es) <= t_es {
+            life / b.life_rate_while_es
+        } else {
+            // PoB2 dev CalcDefence.lua:28,617-640,2255: each mixed hit
+            // spends ES on Chaos first (two ES per damage). Batch complete
+            // hits, then route the last partial shield before overkill.
+            let full_hits = std.f64.floor(t_es)
+            let remaining_es = std.f64.max(0.0, es - full_hits * b.es_rate)
+            let chaos_absorbed = std.f64.min(b.chaos_from_es, remaining_es * 0.5)
+            let rem_life = std.f64.max(0.0, life - full_hits * b.life_rate_while_es)
+            full_hits + (rem_life + remaining_es - chaos_absorbed) / std.f64.max(1e-9, b.life_rate)
+        }
+    } else {
+        life / std.f64.max(1e-9, b.life_rate)
+    }
+    if b.guard_cap <= 0.0 || b.guard_takes <= 1e-9 { return hits }
+    // Embrace the Night (tree node 14793): Nightguard intercepts Life or ES loss
+    // from any hit whose post-mitigation loss is <= available Nightguard, reserving it for 5s.
+    let eff = if b.guard_passes <= 1e-9 { b.guard_cap } else { std.f64.min(b.guard_cap, (life + es) * (b.guard_takes / b.guard_passes)) }
+    let rate = if es > 0.0 && b.es_rate > 1e-9 { b.es_rate + b.life_rate_while_es } else { b.life_rate }
+    hits + eff / std.f64.max(1e-9, rate)
+}
+
+// Damage over time per second of each Ailment, after everything that lowers it.
+@derive(Copy)
+pub struct AilmentDamage {
+    pub bleed: f64 = 0.0,
+    pub poison: f64 = 0.0,
+    pub ignite: f64 = 0.0,
+}
+
+// Damage of one standard attack before mitigation, and what the character takes of it over time.
+@derive(Copy)
+pub struct StandardAttack {
+    pub phys: f64,
+    pub fire: f64,
+    pub chaos: f64,
+    pub phys_taken: f64,
+    pub fire_taken: f64,
+    pub chaos_taken: f64,
+    pub lands: f64,                // share of attacks neither evaded nor fully blocked
+}
+
+@budget(max_heap_allocs: 0)
+pub fn AilmentsOnYou.damage(a: AilmentsOnYou, hit: StandardAttack) -> AilmentDamage {
+    AilmentDamage {
+        bleed: BLEED_SHARE * hit.phys * hit.phys_taken * a.bleed_taken * a.taken,
+        poison: POISON_SHARE * (hit.phys + hit.chaos) * hit.chaos_taken * a.taken,
+        ignite: IGNITE_SHARE * hit.fire * hit.fire_taken * a.ignite_taken * a.taken,
+    }
+}
+
+// The same count of attacks that land as Burst.hits, with the Ailments running meanwhile.
+// The one place that decides what damage over time on the character is worth.
+@budget(max_heap_allocs: 0)
+pub fn Burst.hits_with_ailments(b: Burst, a: AilmentsOnYou, hit: StandardAttack, evade: f64) -> f64 {
+    let free = b.hits(0.0, 0.0)
+    let d = a.damage(hit)
+    // Keywords.txt:362-368: 1% per 5% of the threshold dealt as Fire, added up by every hit for 8 s.
+    let ignites = if a.ailment_threshold > 0.0 && d.ignite > 0.0 { hit.fire / (5.0 * a.ailment_threshold) } else { 0.0 }
+    let bleeding = a.bleed_chance > 0.0 && d.bleed > 0.0
+    let poisoned = a.poison_chance > 0.0 && d.poison > 0.0
+    if !bleeding && !poisoned && ignites <= 0.0 { return free }
+    let lands = std.f64.max(0.05, 1.0 - evade)
+    let t_bleed = time_affected(if bleeding { a.bleed_chance } else { 0.0 }, 0.0, hit.lands, a.bleed_s, free / lands)
+    let t_poison = time_affected(if poisoned { a.poison_chance } else { 0.0 }, 0.0, hit.lands, a.poison_s, free / lands)
+    let t_ignite = time_affected(ignites, ignites, hit.lands, a.ignite_s, free / lands)
+    let lo = 0.0
+    let hi = free
+    for _ in 0i32..30i32 {
+        let mid = 0.5 * (lo + hi)
+        let n = mid / lands
+        let past = d.bleed * t_bleed.seconds(n) + d.poison * t_poison.seconds(n)
+        let burn = d.ignite * t_ignite.seconds(n)
+        let left = if a.spends_es { b.hits(burn + past, 0.0) } else { b.hits(burn, past) }
+        if left >= mid { lo = mid } else { hi = mid }
+    }
+    lo
+}

@@ -121,6 +121,7 @@ pub struct DefenceInputs {
 @derive(Eq)
 pub struct DefenceOutputs {
     pub max_life: f64,
+    pub life_before_ci: f64 = 0.0,
     pub max_mana: f64,
     pub max_es: f64,
     pub max_es_pre_zero: f64,
@@ -163,18 +164,15 @@ pub fn compute_defences(
         flat_life = flat_life_raw - life_conv
     }
 
-    let max_life: f64 = if inp.ci {
-        1.0
-    } else {
-        std.f64.max(
-            1.0,
-            flat_life
-                * std.f64.max(0.0, 1.0 + (inp.c_ilife_pct + inp.life_pct) / 100.0)
-                * std.f64.max(0.0, 1.0 + inp.life_more_pct / 100.0)
-                * inp.fc_life_m
-                * std.f64.max(0.0, 1.0 - inp.less_max_life_pct / 100.0),
-        )
-    }
+    let life_before_ci: f64 = std.f64.max(
+        1.0,
+        flat_life
+            * std.f64.max(0.0, 1.0 + (inp.c_ilife_pct + inp.life_pct) / 100.0)
+            * std.f64.max(0.0, 1.0 + inp.life_more_pct / 100.0)
+            * inp.fc_life_m
+            * std.f64.max(0.0, 1.0 - inp.less_max_life_pct / 100.0),
+    )
+    let max_life: f64 = if inp.ci { 1.0 } else { life_before_ci }
 
     // Priority-1 (`tree-1.0.0.json` nodes 36564 Beidat's Gaze & 24039 Beidat's Hand):
     // flat +1 max Mana per `denom` max Life (6) and +1 max ES per `denom` max Life (8).
@@ -389,6 +387,7 @@ pub fn compute_defences(
 
     DefenceOutputs {
         max_life: max_life,
+        life_before_ci,
         max_mana: max_mana,
         max_es: max_es,
         max_es_pre_zero: max_es_pre_zero,
@@ -2959,6 +2958,7 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_LIFE_REGEN_OUT_S, defs.life_regen_s)
     out_stats.set(EX_MANA_REGEN_OUT_S, defs.mana_regen_s)
     // Scarred Faith (49547) also suppresses redirected regeneration.
+    out_stats.set(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD, defs.life_before_ci)
     out_stats.set(EX_ES_REGEN_OUT_S, if out_stats.get(sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG) > 0.0 { 0.0 } else { defs.es_regen_s })
     out_stats.set(EX_MANA_REGEN_NOT_LOW_BONUS_S, defs.mana_regen_not_low_bonus_s)
     out_stats.set(EX_EV_PER_INC_PCT, defs.ev_per_inc_pct)
