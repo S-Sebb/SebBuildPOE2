@@ -23,6 +23,99 @@ priv fn has_u32(mask: u32, bit: u32) -> bool {
     (mask & bit) != 0u32
 }
 
+/// Priority-1 `data/poe2db_1.0/Morrigans_Insight.txt` Level Effect average Cold Thorns table (levels 1..40).
+priv fn natures_exchange_cold_thorns_avg(gem_lv: i32) -> f64 {
+    let table: [f64; 40] = [
+        4.0, 5.0, 7.5, 9.5, 12.0, 15.0, 18.0, 21.5, 26.0, 30.5,
+        36.0, 41.5, 48.5, 56.5, 65.5, 75.5, 87.5, 100.5, 115.5, 132.5,
+        152.5, 175.0, 201.5, 231.0, 265.5, 305.0, 351.0, 403.5, 464.0, 535.0,
+        616.5, 711.0, 821.0, 949.0, 1098.5, 1272.5, 1475.5, 1713.5, 1992.0, 2319.0,
+    ]
+    table[std.num.clamp(gem_lv, 1i32, 40i32).to_u64() - 1u64]
+}
+
+priv fn tick_guard_and_thorns(mut st: TimelineState, cfg: TimelineConfig, t: f64, t_next: f64) {
+    if t_next <= t { return }
+    if t < st.morrigan_ward_until - 1e-9 && st.morrigan_guard_val > 0.0 {
+        let ov: f64 = std.f64.max(0.0, std.f64.min(t_next, st.morrigan_ward_until) - t)
+        st.morrigan_active_s = st.morrigan_active_s + ov
+        let ct_hit: f64 = natures_exchange_cold_thorns_avg(cfg.morrigan_gem_lv)
+        let ct_dmg: f64 = ct_hit * (0.60 / std.f64.max(0.1, sebbuild.combat_sim.ENEMY_ATTACK_S)) * ov
+        if ct_dmg > 0.0 {
+            st.morrigan_thorns_dmg = st.morrigan_thorns_dmg + ct_dmg
+            st.total_direct_dmg = st.total_direct_dmg + ct_dmg
+        }
+    }
+    if t < st.util.fortifying_until - 1e-9 && st.util.fortifying_guard > 0.0 {
+        let f_ov: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.fortifying_until) - t)
+        st.fortifying_active_s = st.fortifying_active_s + f_ov
+    }
+}
+
+priv fn clamp_to_next_fuse(ra: RangedAmmoState, t: f64, dt: f64) -> f64 {
+    if dt <= 0.0 || !ra.has_pending_fuses() { return dt }
+    let best: f64 = dt
+    for i in 0u64..MAX_PENDING_FUSES {
+        let fa: f64 = ra.fuse_at[i]
+        if fa >= 0.0 && fa > t + 1e-9 {
+            let wait: f64 = fa - t
+            if wait < best { best = wait }
+        }
+    }
+    best
+}
+
+priv fn flush_matured_fuses(
+    mut st: TimelineState,
+    cfg: TimelineConfig,
+    mut session: sebbuild.combat_sim.CombatSession,
+    t: f64,
+    is_boss: bool,
+) {
+    if !cfg.ranged_ammo.enabled() || !st.ranged_ammo.has_pending_fuses() { return }
+    let (_, det_dmg) = st.ranged_ammo.drain_matured_fuses(t)
+    if det_dmg <= 0.0 { return }
+    st.total_direct_dmg = st.total_direct_dmg + det_dmg
+    if is_boss {
+        st.boss_dmg_acc = st.boss_dmg_acc + det_dmg
+        if cfg.boss_max_hp > 0.0 && st.boss_dmg_acc >= cfg.boss_max_hp {
+            st.boss_dmg_acc = 0.0
+            st.impales_len = 0i32
+            session.end_festering_wounds(t)
+            st.boss_spawn_t = t
+            st.uruk_breaks = 0i32
+            st.sundered_armour_until = -1.0
+            st.target_corrupted_blood = 0.0
+            st.solerai_orbs_until = [-1.0; 3]
+            st.solerai_ignite_dps = 0.0
+            if cfg.has_charms { st.start_charms(cfg) }
+            st.util.parried_until = -1.0
+            st.util.boosts.intimidated_until = -1.0
+            st.util.gear.intimidated_until = -1.0
+            clear_target_debuffs(mut st)
+        }
+    } else if st.pack_travel_s <= 0.0 {
+        step_herald_effects_session(
+            mut st,
+            cfg,
+            mut session,
+            det_dmg,
+            det_dmg,
+            0.0,
+            0.0,
+            1i32,
+            0.0,
+            HeraldStepFlags {
+                can_gain_frenzy: false,
+                can_inflict_decay: true,
+                can_trigger_hoa: true,
+                no_dot: false,
+                ledger_t: t,
+            },
+        )
+    }
+}
+
 priv fn effective_open_wound_pct(cfg: TimelineConfig, fl: u32) -> f64 {
     if cfg.open_wound_phys_taken_pct > 0.0 {
         cfg.open_wound_phys_taken_pct
@@ -401,7 +494,7 @@ priv fn build_report(
     // Gate Herald activation flags (bits 0..4, ACT_HOI..ACT_HOC) on meaningful contribution:
     // at least 1 monster killed by that Herald or at least 1.0% of total fight damage.
     let out_mask: u64 = st.activated_mask
-    let tot_fight_dmg: f64 = if cfg.replay.size() > 0i32 { damage } else { st.total_direct_dmg + tot_dot + tot_herald }
+    let tot_fight_dmg: f64 = if cfg.replay.size() > 0i32 { damage } else { st.total_direct_dmg + tot_dot + tot_herald + extra_tm_dmg }
     for h_i in 0u64..5u64 {
         let bit: u64 = 1u64 << h_i
         if (out_mask & bit) != 0u64 {
@@ -484,9 +577,20 @@ priv fn build_report(
         darkness_consumed: st.darkness_consumed,
         totem_dps: if cfg.totem_minion.enabled { bp_mult * st.totem_minion.totem.total_dmg / dur_s } else { 0.0 },
         minion_dps: if cfg.totem_minion.enabled { bp_mult * st.totem_minion.total_minion_dmg / dur_s } else { 0.0 },
-        demonflame_degen_s: if cfg.totem_minion.enabled { st.totem_minion.demon_form.life_degen_per_s } else { 0.0 },
+        demonflame_degen_s: if cfg.totem_minion.enabled {
+            if st.demonflame_degen_area > 0.0 {
+                st.demonflame_degen_area / dur_s
+            } else {
+                st.totem_minion.demon_form.life_degen_per_s
+            }
+        } else { 0.0 },
         demonflame_stacks_end: if cfg.totem_minion.enabled { st.totem_minion.demon_form.stacks } else { 0i32 },
         soul_offering_spell_inc_pct: if cfg.totem_minion.enabled { st.totem_minion.soul_offering_spell_inc_pct } else { 0.0 },
+        morrigan_guard_uptime: std.f64.min(1.0, st.morrigan_active_s / dur_s),
+        morrigan_guard_value: st.morrigan_guard_val,
+        morrigan_thorns_dps: bp_mult * st.morrigan_thorns_dmg / dur_s,
+        fortifying_guard_uptime: std.f64.min(1.0, st.fortifying_active_s / dur_s),
+        fortifying_guard_value: st.util.fortifying_guard,
     }
 }
 
@@ -640,13 +744,20 @@ priv fn advance_idle_step(
             }
             st.total_bleed_dmg = st.total_bleed_dmg + idle_ail_bl_dmg + idle_wc_bl_dmg
         }
+        let dot_m_idle: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
         if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
             let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
-            let dot_m: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
-            idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * dot_m * bg_dt
+            idle_non_ail_dmg = st.util.wc_blood_ground_dps * idle_wither_dot * dot_m_idle * bg_dt
             st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + idle_non_ail_dmg
         }
-        idle_non_ail_dmg = idle_non_ail_dmg + tick_spell_dots(cfg, mut st, t, t_next, idle_wither_dot)
+        let sd_dot_idle: f64 = tick_spell_dots(cfg, mut st, t, t_next, idle_wither_dot)
+        if dot_m_idle != 1.0 && sd_dot_idle > 0.0 {
+            let sd_delta_idle: f64 = sd_dot_idle * (dot_m_idle - 1.0)
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + sd_delta_idle
+            idle_non_ail_dmg = idle_non_ail_dmg + sd_dot_idle + sd_delta_idle
+        } else {
+            idle_non_ail_dmg = idle_non_ail_dmg + sd_dot_idle
+        }
     }
     let idle_ss_dmg: f64 = 0.0
     if st.util.wc_sandstorm_hit_dmg > 0.0 && t < st.util.wc_sandstorm_until {
@@ -739,6 +850,11 @@ priv fn advance_idle_step(
     let disk_damage = st.total_direct_dmg - disk_from
     deplete_weakness(mut st, disk_damage)
     process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
+    tick_guard_and_thorns(mut st, cfg, t, t_next)
+    flush_matured_fuses(mut st, cfg, mut session, t_next, is_boss)
+    if cfg.totem_minion.enabled && cfg.totem_minion.demon_form.enabled && st.totem_minion.demon_form.life_degen_per_s > 0.0 {
+        st.demonflame_degen_area = st.demonflame_degen_area + st.totem_minion.demon_form.life_degen_per_s * idle_dt
+    }
     st.t = t_next
     st.steps_run = st.steps_run + 1i32
 }
@@ -878,7 +994,13 @@ pub fn simulate_timeline_with_ctx<C>(
         let strike_now = st.util.ambush_pending && (travel_shroud || !st.util.has_bw) && !(cfg.eviscerate_charge_strikes && st.frenzy < 1i32)
         if !st.util.enabled || strike_now { update_timed_resources(mut st, cfg, session) }
         // 1. Check ready opener/utility casts first.
+        let pre_util_non_ail: f64 = st.total_non_ailment_dot_dmg
         if st.util.enabled && !strike_now && step_utility_casts_session(mut st, cfg, mut session) {
+            let dot_m_u: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
+            let paq_delta: f64 = st.total_non_ailment_dot_dmg - pre_util_non_ail
+            if dot_m_u != 1.0 && paq_delta > 0.0 {
+                st.total_non_ailment_dot_dmg = pre_util_non_ail + paq_delta * dot_m_u
+            }
             st.steps_run = st.steps_run + 1i32
             continue
         }
@@ -959,7 +1081,17 @@ pub fn simulate_timeline_with_ctx<C>(
         // Eclipse.txt:16-23, Keywords.txt:7421. Each attack counts as
         // expending maximum Darkness without spending the remaining pool.
         let is_ambush: bool = st.util.ambush_pending || st.util.eclipse_active
-        if is_ambush { st.util.shroud_ambush_more_pct = 2.0 * (if st.util.eclipse_active { cfg.max_darkness } else { st.darkness_cur }) }
+        // Dark Torture preview BEFORE hit_fn so `shroud_ambush_more_pct` is populated with 30% less effect.
+        let dt_will_trigger: bool = !is_ambush
+            && cfg.procs.dark_torture_cost > 0.0
+            && st.darkness_cur >= cfg.procs.dark_torture_cost - 1e-9
+        if is_ambush {
+            st.util.shroud_ambush_more_pct = 2.0 * (if st.util.eclipse_active { cfg.max_darkness } else { st.darkness_cur })
+        } else if dt_will_trigger {
+            let dt_dark_eff_pre: f64 = std.f64.max(0.0, 1.0 + cfg.procs.dark_torture_less_eff_pct / 100.0)
+            is_ambush = true
+            st.util.shroud_ambush_more_pct = cfg.procs.dark_torture_cost * 2.0 * dt_dark_eff_pre
+        }
         let opening_rage = st.rage
         st.extra_extract = std.f64.floor(st.extract_acc + cfg.extra_extract_chance + 1e-9).to_i32()
         if cfg.reads_target_ailments {
@@ -1024,24 +1156,33 @@ pub fn simulate_timeline_with_ctx<C>(
         // Crossbow bolt-magazine reload & Grenade fuse detonation (ranged_ammo.blood).
         if cfg.ranged_ammo.enabled() {
             st.ranged_ammo.ensure_init(cfg.ranged_ammo)
-            let (_, det_dmg) = st.ranged_ammo.drain_matured_fuses(t)
-            if det_dmg > 0.0 {
-                st.total_direct_dmg = st.total_direct_dmg + det_dmg
-                if is_boss { st.boss_dmg_acc = st.boss_dmg_acc + det_dmg }
-            }
+            flush_matured_fuses(mut st, cfg, mut session, t, is_boss)
         }
 
         let limited = use_limit_wait(st, cfg, t, hit.attack_time_s)
         if limited > 0.0 {
-            advance_idle_step(mut st, cfg, mut session, hit, std.f64.min(limited, cfg.dur_s - t), cfg.moves_while_using)
+            let lim_dt: f64 = clamp_to_next_fuse(st.ranged_ammo, t, std.f64.min(limited, cfg.dur_s - t))
+            advance_idle_step(mut st, cfg, mut session, hit, lim_dt, cfg.moves_while_using)
             continue
         }
 
         if st.ranged_ammo.needs_reload(cfg.ranged_ammo) {
-            let r_wait = st.ranged_ammo.reload_wait_s(cfg.ranged_ammo, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
-            let r_dt = std.f64.min(std.f64.max(0.05, r_wait), cfg.dur_s - t)
-            st.ranged_ammo.tick_passive_reload(cfg.ranged_ammo, r_dt, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
-            if r_dt >= r_wait - 1e-9 { st.ranged_ammo.complete_reload(cfg.ranged_ammo) }
+            if cfg.ranged_ammo.passive_reload {
+                // Hailstorm Rounds: never manually full-reload; wait for 1 bolt to passively regenerate.
+                let per_bolt_s: f64 = cfg.ranged_ammo.eff_reload_time_s(cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+                let rem_bolt_s: f64 = std.f64.max(0.05, per_bolt_s - st.ranged_ammo.reload_acc_s)
+                let r_dt: f64 = clamp_to_next_fuse(st.ranged_ammo, t, std.f64.min(rem_bolt_s, cfg.dur_s - t))
+                st.ranged_ammo.tick_passive_reload(cfg.ranged_ammo, r_dt, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+                advance_idle_step(mut st, cfg, mut session, hit, r_dt, true)
+                continue
+            }
+            let r_wait: f64 = cfg.ranged_ammo.eff_reload_time_s(cfg.reload_speed_inc_pct, cfg.reload_speed_more)
+            let r_rem: f64 = std.f64.max(0.05, r_wait - st.ranged_ammo.reload_acc_s)
+            let r_dt: f64 = clamp_to_next_fuse(st.ranged_ammo, t, std.f64.min(r_rem, cfg.dur_s - t))
+            st.ranged_ammo.reload_acc_s = st.ranged_ammo.reload_acc_s + r_dt
+            if st.ranged_ammo.reload_acc_s >= r_wait - 1e-9 {
+                st.ranged_ammo.complete_reload(cfg.ranged_ammo)
+            }
             advance_idle_step(mut st, cfg, mut session, hit, r_dt, true)
             continue
         }
@@ -1235,9 +1376,12 @@ pub fn simulate_timeline_with_ctx<C>(
 
         // After hit_fn has evaluated the Empowered Attack.
         if is_attack && !is_herald { spend_empowered(mut st, is_melee) }
+        if is_attack && is_melee && !is_herald && t < st.util.fortifying_until - 1e-9 && st.util.fortifying_empowered_left > 0i32 {
+            st.util.fortifying_empowered_left = st.util.fortifying_empowered_left - 1i32
+        }
 
         // Consume pending Ambush on primary damaging action & expend Darkness (2% more per Darkness).
-        if is_ambush && !st.util.eclipse_active {
+        if is_ambush && !dt_will_trigger && !st.util.eclipse_active {
             break_stealth(mut st)
             if st.util.has_shroud {
                 let expended_d: f64 = std.f64.max(0.0, st.darkness_cur)
@@ -1249,11 +1393,11 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // Dark Torture, Volt, Ambrosia I/II, Fist Of Kalguur per-use resource procs.
         let (dt_ambush, dt_dark_eff) = apply_support_use_procs(
-            mut st, cfg, mut session, t, hit.mana_cost, hit.life_cost, is_ambush,
+            mut st, cfg, mut session, t, hit.mana_cost, hit.life_cost, is_ambush && !dt_will_trigger,
         )
         if dt_ambush {
             is_ambush = true
-            st.util.shroud_ambush_more_pct = st.util.shroud_ambush_more_pct * dt_dark_eff
+            st.util.shroud_ambush_more_pct = cfg.procs.dark_torture_cost * 2.0 * dt_dark_eff
         }
 
         // Dual-wield hits per swing / combo hits
@@ -1325,7 +1469,17 @@ pub fn simulate_timeline_with_ctx<C>(
             1.0
         }
 
-        let base_dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult
+        let df_spell_more: f64 = if cfg.totem_minion.enabled
+            && cfg.totem_minion.demon_form.enabled
+            && (cfg.is_spell || has_u32(fl, HIT_FLAG_SPELL))
+            && st.totem_minion.demon_form.active
+            && st.totem_minion.demon_form.spell_more_mult > 0.0
+        {
+            st.totem_minion.demon_form.spell_more_mult
+        } else {
+            1.0
+        }
+        let base_dmg_scale: f64 = (if self_cursed { 0.94 } else { 1.0 }) * inf_more_mult * df_spell_more
         if cfg.primary_meginord { base_dmg_scale = base_dmg_scale * 1.20 }
         if myst_active {
             base_dmg_scale = base_dmg_scale * (1.0 + 0.15 * (1.0 + cfg.mysticism_effect_inc))
@@ -1535,19 +1689,71 @@ pub fn simulate_timeline_with_ctx<C>(
         let h_pre_p: f64 = hit.pre_phys * dmg_scale
         let eff_pre_fire: f64 = hit.pre_fire * dmg_scale
         let eff_pre_chaos: f64 = hit.pre_chaos * dmg_scale
-        // Live extra Lightning / Physical damage from Thrill of the Kill, Ambrosia, Volt,
-        // Sharpened Blades (Honed Edge), and Fist Of Kalguur.
-        let sup_ext_l = support_live_extra_light_pct(st, cfg, t)
-        let sup_ext_p = support_live_extra_phys_pct(st, cfg, t)
-        if sup_ext_l > 0.0 && h_tot > 0.0 {
-            let add_l = h_tot * sup_ext_l / 100.0
-            h_pl = h_pl + add_l
-            h_tot = h_tot + add_l
+        let active_exp_pct: f64 = active_enemy_exposure_pct(st, t)
+        let base_taken_m: f64 = std.f64.max(1e-6, hit.enemy_taken_mult)
+        // Ancestral Cry (`BUG3B-S2-003`): apply fire conversion, fire more mult, and extra strikes during melee swings.
+        let anc_active: bool = is_attack && is_melee && !is_herald && !no_damage && t < st.util.ancestral_until - 1e-9
+        let anc_extra_strikes_now: i32 = if anc_active { st.util.ancestral_extra_strikes } else { 0i32 }
+        if anc_active {
+            let anc_conv: f64 = st.util.ancestral_fire_conv
+            if anc_conv <= 0.0 {
+                for wu in 0u64..8u64 {
+                    if st.util.warcries[wu].ancestral_dur_s > 0.0 && st.util.warcries[wu].ancestral_fire_conv > anc_conv {
+                        anc_conv = st.util.warcries[wu].ancestral_fire_conv
+                    }
+                }
+            }
+            let anc_f_more: f64 = if st.util.ancestral_fire_more_mult > 0.0 { st.util.ancestral_fire_more_mult } else { 1.0 }
+            if anc_conv > 0.0 && h_pp > 0.0 {
+                let c_frac: f64 = std.f64.clamp(anc_conv, 0.0, 1.0)
+                let pre_p_c: f64 = (if hit.pre_mit_phys_post_crit > 0.0 { hit.pre_mit_phys_post_crit } else { hit.pre_phys * std.f64.max(1.0, hit.crit_mult) })
+                    * hit_dmg_scale * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+                let eff_f_res: f64 = cfg.enemy_fire_res + st.step_ele_res_delta / 100.0 - active_exp_pct / 100.0
+                let f_mit: f64 = std.f64.max(0.0, 1.0 - eff_f_res)
+                h_pp = h_pp * (1.0 - c_frac)
+                h_pf = (h_pf + pre_p_c * c_frac * f_mit * base_taken_m) * anc_f_more
+                h_tot = h_pp + h_pc + h_pf + h_pl + h_pch
+            } else if anc_f_more != 1.0 && h_pf > 0.0 {
+                h_pf = h_pf * anc_f_more
+                h_tot = h_pp + h_pc + h_pf + h_pl + h_pch
+            }
         }
-        if sup_ext_p > 0.0 && h_tot > 0.0 {
-            let add_p = h_tot * sup_ext_p / 100.0
-            h_pp = h_pp + add_p
-            h_tot = h_tot + add_p
+        // Live extra Lightning / Physical damage from Thrill of the Kill, Ambrosia, Volt,
+        // Sharpened Blades (Honed Edge), Fist Of Kalguur, and Voltaic Mark (`vmark_gain_light`).
+        let vmark_ext_l_pct: f64 = if st.util.has_vmark && t < st.util.vmark_buff_until - 1e-9 && st.util.vmark_gain_light > 0.0 {
+            st.util.vmark_gain_light * 100.0
+        } else {
+            0.0
+        }
+        let sup_ext_l = support_live_extra_light_pct(st, cfg, t) + vmark_ext_l_pct
+        let sup_ext_p = support_live_extra_phys_pct(st, cfg, t)
+        if (sup_ext_l > 0.0 || sup_ext_p > 0.0) && h_tot > 0.0 {
+            let cm_g: f64 = std.f64.max(1.0, hit.crit_mult)
+            let p_p_g: f64 = if hit.pre_mit_phys_post_crit > 0.0 { hit.pre_mit_phys_post_crit } else { hit.pre_phys * cm_g }
+            let p_f_g: f64 = if hit.pre_mit_fire > 0.0 { hit.pre_mit_fire * cm_g } else { hit.pre_fire * cm_g }
+            let p_ch_g: f64 = if hit.pre_mit_chaos > 0.0 { hit.pre_mit_chaos * cm_g } else { hit.pre_chaos * cm_g }
+            let p_c_g: f64 = if hit.pre_mit_cold > 0.0 { hit.pre_mit_cold * cm_g } else { hit.post_cold / base_taken_m }
+            let p_l_g: f64 = if hit.pre_mit_light > 0.0 { hit.pre_mit_light * cm_g } else { hit.post_light / std.f64.max(0.05, (1.0 - cfg.monster_light_res) * base_taken_m) }
+            let pre_gain_sum: f64 = (p_p_g + p_c_g + p_f_g + p_l_g + p_ch_g) * hit_dmg_scale * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
+            let pre_gain_base: f64 = if pre_gain_sum > 0.0 { pre_gain_sum } else { h_tot / base_taken_m }
+            if sup_ext_l > 0.0 {
+                let eff_l_res: f64 = cfg.monster_light_res + st.step_ele_res_delta / 100.0 - active_exp_pct / 100.0
+                let l_mit: f64 = std.f64.max(0.0, 1.0 - eff_l_res)
+                let add_l = pre_gain_base * (sup_ext_l / 100.0) * l_mit * base_taken_m
+                h_pl = h_pl + add_l
+                h_tot = h_tot + add_l
+            }
+            if sup_ext_p > 0.0 {
+                let raw_p = pre_gain_base * (sup_ext_p / 100.0)
+                let eff_arm: f64 = std.f64.max(0.0, cfg.monster_armour - std.f64.max(0.0, st.step_armour_reduction_flat))
+                let arm_broken: bool = t < st.armour_broken_until - 1e-9
+                let eff_hit_p: f64 = std.f64.max(raw_p, raw_p + p_p_g * hit_dmg_scale)
+                let p_dr: f64 = sebbuild.combat_sim.enemy_armour_reduction(eff_arm, eff_hit_p, arm_broken)
+                let p_mit: f64 = std.f64.max(0.0, 1.0 - p_dr)
+                let add_p = raw_p * p_mit * base_taken_m
+                h_pp = h_pp + add_p
+                h_tot = h_tot + add_p
+            }
         }
 
         let raw_step_dt: f64 = if consumed_fc > 0i32 {
@@ -1586,15 +1792,25 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         // Blackflame: "Withered you inflict also increases Fire Hit Damage Taken"
         let bf_fire_hit_bonus: f64 = if cfg.wither_increases_fire_hit && active_w > 0i32 && hit.pre_mit_fire > 0.0 && !no_damage {
-            let pre_sum: f64 = std.f64.max(1e-6, hit.pre_mit_fire + hit.pre_mit_chaos + hit.pre_mit_phys_post_crit)
-            let f_share: f64 = std.f64.clamp(hit.pre_mit_fire / pre_sum, 0.0, 1.0)
-            h_tot * f_share * (wither_dot_mult - 1.0)
+            let cm_bf: f64 = std.f64.max(1.0, hit.crit_mult)
+            let pre_f_pc: f64 = hit.pre_mit_fire * cm_bf
+            let pre_ch_pc: f64 = hit.pre_mit_chaos * cm_bf
+            let pre_c_pc: f64 = if hit.pre_mit_cold > 0.0 { hit.pre_mit_cold * cm_bf } else { hit.post_cold / base_taken_m }
+            let pre_l_pc: f64 = if hit.pre_mit_light > 0.0 { hit.pre_mit_light * cm_bf } else { hit.post_light / std.f64.max(0.05, (1.0 - cfg.monster_light_res) * base_taken_m) }
+            let pre_sum: f64 = std.f64.max(1e-6, pre_f_pc + pre_c_pc + pre_l_pc + pre_ch_pc + hit.pre_mit_phys_post_crit)
+            let f_share: f64 = std.f64.clamp(pre_f_pc / pre_sum, 0.0, 1.0)
+            // Add Withered % into the additive `increased Damage taken` pool instead of multiplying post-mitigation `h_tot`.
+            h_tot * f_share * (std.f64.max(0.0, wither_dot_mult - 1.0) / base_taken_m)
         } else {
             0.0
         }
         // Use the same fractional final action and multi-hit count as damage.
         st.primary_hits = st.primary_hits + eff_n_hits.to_f64() * frac * hit.hit_chance
-        let splash_radius: f64 = if cfg.strike_splash && !is_boss && !no_damage { 1.5 * live_replay(st, cfg, t).radius_scale } else { 0.0 }
+        let splash_radius: f64 = if (cfg.strike_splash || (anc_extra_strikes_now > 0i32 && cfg.replay.size() > 0i32)) && !is_boss && !no_damage {
+            1.5 * live_replay(st, cfg, t).radius_scale
+        } else {
+            0.0
+        }
         let st_dmg: f64 = if no_damage {
             0.0
         } else {
@@ -1607,6 +1823,15 @@ pub fn simulate_timeline_with_ctx<C>(
                 let extra_r = sd.bonus_phys_ratio + sd.bonus_fire_ratio + sd.bonus_cold_ratio + sd.bonus_light_ratio + sd.bonus_chaos_ratio
                 st_dmg = st_dmg * sd.single_target_mult + h_tot * extra_r * frac
                 spell_pack_mult = sd.pack_mult
+                if sd.extra_exposure_pct > 0.0 {
+                    let fb_dur: f64 = std.f64.max(EXPOSURE_DEFAULT_S, cfg.spell_delivery.duration_s) * std.f64.max(0.1, cfg.skill_dur_mult)
+                    let fb_mag: f64 = sd.extra_exposure_pct * std.f64.max(0.0, 1.0 + cfg.exposure_effect_inc) * debuff_scale(cfg.scenario)
+                    let fb_until: f64 = t + fb_dur
+                    if t >= st.enemy_exposure_until - 1e-9 || fb_mag >= st.enemy_exposure_pct - 1e-9 {
+                        st.enemy_exposure_pct = fb_mag
+                        st.enemy_exposure_until = std.f64.max(st.enemy_exposure_until, fb_until)
+                    }
+                }
             }
         }
         // Support gems cull Rare and Unique enemies only.
@@ -1860,6 +2085,9 @@ pub fn simulate_timeline_with_ctx<C>(
                 std.f64.max(0.15, base_pm * area_cov * proj_cov_m * ms_cov * w_cov)
             }
             let cd: f64 = eff_st * cov_m
+            if anc_extra_strikes_now > 0i32 && cfg.replay.size() == 0i32 {
+                cd = cd * (1.0 + 0.35 * anc_extra_strikes_now.to_f64())
+            }
             if has_u32(fl, HIT_FLAG_HAS_EONYRS) && h_pl > 0.0 {
                 cd = cd + 0.15 * cfg.pack_hp * std.f64.max(0.0, 1.0 - cfg.monster_light_res)
                     * std.f64.min(1.0, st_dmg / std.f64.max(1.0, cfg.pack_hp))
@@ -1938,8 +2166,9 @@ pub fn simulate_timeline_with_ctx<C>(
                 if t < st.solerai_orbs_until[oi] - 1e-9 { active_orbs = active_orbs + 1i32 }
             }
             if active_orbs > 0i32 {
-                // Pack spread (3m radius) credits additional burning targets without double-dipping boss DPS.
-                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.solerai_ignite_dps * dt * 0.5
+                // Pack spread (3m radius) scales with active Solerai's Sun orbs (1..3) without double-dipping boss DPS.
+                let orb_mult: f64 = 0.5 * std.f64.min(3.0, active_orbs.to_f64())
+                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.solerai_ignite_dps * dt * orb_mult
             } else {
                 st.solerai_ignite_dps = 0.0
             }
@@ -1963,14 +2192,20 @@ pub fn simulate_timeline_with_ctx<C>(
         let wk_prev_herald: f64 = st.total_herald_dmg
         let wk_prev_bleed: f64 = st.total_bleed_dmg
         let wk_prev_non_ail: f64 = st.total_non_ailment_dot_dmg
+        let is_primary_totem: bool = cfg.totem_minion.enabled && cfg.totem_minion.totem.enabled
+        let fuse_deferred: bool = false
         if cfg.ranged_ammo.enabled() && !no_damage {
             st.ranged_ammo.on_shot_fired(cfg.ranged_ammo)
-            if cfg.ranged_ammo.is_grenade() && cfg.ranged_ammo.grenade_fuse_s > 0.0 && cycle_dmg > 0.0 {
+            if cfg.ranged_ammo.grenade_fuse_s > 0.0 && cycle_dmg > 0.0 {
                 st.ranged_ammo.schedule_fuse(cfg.ranged_ammo, t, cycle_dmg)
                 cycle_dmg = 0.0
+                fuse_deferred = true
             }
         }
-        st.total_direct_dmg = st.total_direct_dmg + cycle_dmg + nova_damage
+        // When primary skill IS a Totem, casts place totems rather than dealing direct hit damage.
+        if !is_primary_totem {
+            st.total_direct_dmg = st.total_direct_dmg + cycle_dmg + nova_damage
+        }
         st.util.primary_damage_s = st_dmg / std.f64.max(0.05, dt)
         // Shadow_Assault.txt:16,357-361 and Blade_of_Night.txt:85-94,493-498.
         if is_ambush && cycle_dmg > 0.0 && (cfg.sa_enabled || hit.grasp_exp_mult > 0.0 || cfg.replay.ambush_reach_m > 0.0) {
@@ -2116,9 +2351,11 @@ pub fn simulate_timeline_with_ctx<C>(
             do_ign = 1i32
             ign_dur = eff_hit_ign_dur * cfg.yoke_dur_mult
             let ff_mult: f64 = if cfg.frostfire_consume && is_enemy_frozen(st, t) {
+                let consumed: f64 = std.f64.max(1.0, st.freezes_left)
+                st.freezes_left = 0.0
                 session.end_freeze(t, false)
                 st.enemy_frozen_until = t
-                (1.0 + cfg.frostfire_ignite_vs_frozen_more) * (1.0 + cfg.frostfire_ignite_per_consume_more)
+                1.0 + cfg.frostfire_ignite_vs_frozen_more + cfg.frostfire_ignite_per_consume_more * consumed
             } else {
                 1.0
             }
@@ -2221,8 +2458,10 @@ pub fn simulate_timeline_with_ctx<C>(
         if total_ward_cost > 0.0 && cfg.max_ward < total_ward_cost - 1e-9 {
             st.ward_cost_failed = true
         }
-        if total_ward_cost > 0.0 && cfg.procs.added_phys_pct_ward_cost > 0.0 && !no_damage && h_tot > 0.0 {
-            let bonus_phys = total_ward_cost * cfg.procs.added_phys_pct_ward_cost / 100.0
+        let unscaled_ward_cost = hit.ward_cost
+            + (hit.mana_cost + hit.life_cost) * cfg.procs.ward_cost_pct_of_cost
+        if unscaled_ward_cost > 0.0 && cfg.procs.added_phys_pct_ward_cost > 0.0 && !no_damage && h_tot > 0.0 {
+            let bonus_phys = unscaled_ward_cost * cfg.procs.added_phys_pct_ward_cost / 100.0
             h_pp = h_pp + bonus_phys
             h_tot = h_tot + bonus_phys
             st_dmg = st_dmg + bonus_phys * eff_n_hits.to_f64() * frac
@@ -2590,10 +2829,18 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
         if cfg.exposure_on_ignite_s > 0.0 && do_ign != 0i32 && cur_ig_prob > 0.0 {
-            apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_ignite_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+            st.fire_exp_acc = st.fire_exp_acc + std.f64.clamp(cur_ig_prob, 0.0, 1.0)
+            if st.fire_exp_acc >= 1.0 - 1e-9 {
+                st.fire_exp_acc = std.f64.max(0.0, st.fire_exp_acc - 1.0)
+                apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_ignite_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+            }
         }
-        if cfg.exposure_on_shock_s > 0.0 && do_ail_hit != 0i32 && can_shock && (cur_sh_prob > prev_sh_prob + 1e-9 || shock_probability > 0.0) {
-            apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_shock_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+        if cfg.exposure_on_shock_s > 0.0 && do_ail_hit != 0i32 && can_shock && shock_probability > 0.0 {
+            st.light_exp_acc = st.light_exp_acc + std.f64.clamp(shock_probability, 0.0, 1.0)
+            if st.light_exp_acc >= 1.0 - 1e-9 {
+                st.light_exp_acc = std.f64.max(0.0, st.light_exp_acc - 1.0)
+                apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_shock_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+            }
         }
         if !no_dot && cfg.refresh_ignite_on_crit_chance > 0.0 && hit.crit_chance > 0.0 && active_ign_dps_pre > 0.0 && eff_hit_ign_dur > 0.0 {
             let p_ref_one: f64 = std.f64.clamp(hit.crit_chance * cfg.refresh_ignite_on_crit_chance, 0.0, 1.0)
@@ -2603,8 +2850,13 @@ pub fn simulate_timeline_with_ctx<C>(
             }
         }
         let elec_proc: bool = false
+        let vmark_elec_m: f64 = if st.util.has_vmark && t < st.util.vmark_until - 1e-9 && st.util.vmark_elec_inc > 0.0 {
+            1.0 + st.util.vmark_elec_inc
+        } else {
+            1.0
+        }
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
-            st.electrocute_acc += ail_l * eff_ail_hits_total * am_immob_m * sebbuild.combat_sim.ELECTROCUTE_DMG_SCALE / st.electrocute_hardened.threshold(t)
+            st.electrocute_acc += ail_l * eff_ail_hits_total * am_immob_m * vmark_elec_m * sebbuild.combat_sim.ELECTROCUTE_DMG_SCALE / st.electrocute_hardened.threshold(t)
             if st.electrocute_acc >= cfg.monster_poise - 1e-9 {
                 let elec_dur_s: f64 = 5.0 * std.f64.max(0.1, cfg.electrocute_dur_mult)
                 st.electrocute_acc = 0.0
@@ -2612,6 +2864,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.electrocute_hardened.add(t + sebbuild.combat_sim.ELECTROCUTE_HARDER_S)
                 st.immobilised(t)
                 elec_proc = true
+                if st.util.has_vmark && t < st.util.vmark_until - 1e-9 {
+                    st.util.vmark_until = -1.0
+                    st.util.vmark_buff_until = t + st.util.vmark_buff_dur_s
+                }
                 if cfg.jolt_light_taken_pct > 0.0 {
                     apply_enemy_jolt_from_electrocute(mut st, t, elec_dur_s, cfg.jolt_light_taken_pct)
                 }
@@ -2754,7 +3010,7 @@ pub fn simulate_timeline_with_ctx<C>(
             if hs_gain > 0.0 {
                 if apply_heavy_stun_buildup(mut st, cfg, t, hs_gain) {
                     st.stun_gain_until = t + cfg.gains.phys_after_stun_s
-                    on_support_heavy_stun(mut st, cfg, mut session, t, st_dmg)
+                    on_support_heavy_stun(mut st, cfg, mut session, t, h_tot)
                 }
             }
         }
@@ -2789,14 +3045,17 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
                 st.total_bleed_dmg = st.total_bleed_dmg + ail_bl_dmg + wc_bl_dmg
             }
+            let dot_m: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
             if st.util.wc_blood_ground_dps > 0.0 && t < st.util.wc_blood_ground_until {
                 let bg_dt: f64 = std.f64.max(0.0, std.f64.min(t_next, st.util.wc_blood_ground_until) - t)
-                let dot_m: f64 = if cfg.non_ailment_dot_mult > 0.0 { cfg.non_ailment_dot_mult } else { 1.0 }
                 st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.util.wc_blood_ground_dps * wither_dot_mult * dot_m * bg_dt
             }
             if spell_dot_has_activity(cfg.spell_dot) {
                 apply_spell_dot_on_cast(cfg, mut st, t, cycle_dmg, enemy_taken_mult, wither_dot_mult)
-                let _ = tick_spell_dots(cfg, mut st, t, t_next, wither_dot_mult)
+                let sd_dot: f64 = tick_spell_dots(cfg, mut st, t, t_next, wither_dot_mult)
+                if dot_m != 1.0 && sd_dot > 0.0 {
+                    st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + sd_dot * (dot_m - 1.0)
+                }
             }
         }
 
@@ -2962,8 +3221,8 @@ pub fn simulate_timeline_with_ctx<C>(
                     cfg,
                     mut session,
                     q_post,
-                    st_dmg,
-                    single_hit,
+                    if fuse_deferred || is_primary_totem { 0.0 } else { st_dmg },
+                    if fuse_deferred || is_primary_totem { 0.0 } else { single_hit },
                     b_dps,
                     dt,
                     eff_n_hits,
@@ -3039,9 +3298,12 @@ pub fn simulate_timeline_with_ctx<C>(
             let no_fr: f64 = if t < cur_frz_until { 0.0 } else { 1.0 }
             let p_sp: f64 = (1.0 - no_ch * no_fr * (1.0 - cur_sh_prob) * (1.0 - cur_ig_prob)) * hit.crit_chance
             if p_sp > 0.0 {
+                let prev_whole: i32 = std.f64.floor(st.mana_rem_exp).to_i32()
                 st.mana_rem_exp = st.mana_rem_exp + p_sp
-                record_remnant_collected(mut st, t)
-                if cfg.mrem_khatal { record_khatal_collected(mut st, t) }
+                if std.f64.floor(st.mana_rem_exp).to_i32() > prev_whole {
+                    record_remnant_collected(mut st, t)
+                    if cfg.mrem_khatal { record_khatal_collected(mut st, t) }
+                }
                 let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
                 session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * p_sp * rem_m, false, 0.0)
                 st.next_mrem_t = t + 2.0
@@ -3231,18 +3493,32 @@ pub fn simulate_timeline_with_ctx<C>(
             st.ranged_ammo.tick_passive_reload(cfg.ranged_ammo, dt, cfg.reload_speed_inc_pct, cfg.reload_speed_more)
         }
         if cfg.totem_minion.enabled {
+            let prev_totem_dmg: f64 = if is_primary_totem { st.totem_minion.totem.total_dmg } else { 0.0 }
             step_totem_minion_dt(cfg.totem_minion, mut st.totem_minion, dt)
+            if cfg.totem_minion.demon_form.enabled && st.totem_minion.demon_form.life_degen_per_s > 0.0 {
+                st.demonflame_degen_area = st.demonflame_degen_area + st.totem_minion.demon_form.life_degen_per_s * dt
+            }
+            if is_primary_totem {
+                let totem_delta: f64 = std.f64.max(0.0, st.totem_minion.totem.total_dmg - prev_totem_dmg)
+                if totem_delta > 0.0 {
+                    if is_boss {
+                        st.boss_dmg_acc = st.boss_dmg_acc + totem_delta
+                    } else if st.pack_travel_s <= 0.0 {
+                        step_herald_effects_session(
+                            mut st, cfg, mut session, totem_delta, totem_delta, 0.0, 0.0, 1i32, 0.0,
+                            HeraldStepFlags { can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false, ledger_t: t_next },
+                        )
+                    }
+                }
+            }
         }
+        tick_guard_and_thorns(mut st, cfg, t, t_next)
         st.t = t_next
         st.steps_run = st.steps_run + 1i32
     }
 
     if st.ranged_ammo.has_pending_fuses() {
-        let (_, end_det) = st.ranged_ammo.drain_matured_fuses(cfg.dur_s)
-        if end_det > 0.0 {
-            st.total_direct_dmg = st.total_direct_dmg + end_det
-            if cfg.scenario.is_boss() { st.boss_dmg_acc = st.boss_dmg_acc + end_det }
-        }
+        flush_matured_fuses(mut st, cfg, mut session, cfg.dur_s, is_boss)
     }
 
     settle_life(mut st, cfg, session)
