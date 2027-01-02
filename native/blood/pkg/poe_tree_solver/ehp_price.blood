@@ -1,0 +1,64 @@
+// EHP is a minimum with some value above it, so no fixed weight is right for a whole tree. The
+// solver tries a range of prices and compares the resulting trees by the EHP each should reach.
+namespace sebbuild.poe_tree_solver
+
+// The grid's defence levels (its pool weights) as prices of ln(EHP), from what the objective pays
+// for spare EHP to more than it pays at the floor. The pool itself is worth nothing to it.
+fn grid_ehp_price(pt: ParetoPoint) -> f64 {
+    let level: f64 = if pt.w_pool < 0.1 { 0.03 } else if pt.w_pool < 0.5 { 0.25 } else if pt.w_pool < 1.0 { 0.80 } else { 1.60 }
+    level * pt.w_ehp / 0.15
+}
+
+// Only for the first routes of a solve, before any tree was found.
+fn first_ehp_price(curve: sebbuild.poe_types.EhpCurve, ehp: f64) -> f64 {
+    std.f64.min(0.80, curve.price(ehp))
+}
+
+// What a whole tree should score: its damage and comfort as a sum over its passives, and the worth
+// of the EHP it should reach from the tree the prices were measured on.
+struct TreeForecast {
+    curve: Option<sebbuild.poe_types.EhpCurve>,
+    rest: Vec<f64>,
+    ehp: Vec<f64>,
+    // ln(EHP) without any passive
+    bare: f64,
+}
+
+fn TreeForecast.at(
+    csr: sebbuild.poe_types.TreeGraphCSR, masks: TreeFlagMasks, jac: StatJacobian, params: JacobianScoreParams,
+    socket_radius_bonuses: [f64], base: [i32], curve: Option<sebbuild.poe_types.EhpCurve>,
+) -> TreeForecast {
+    if curve is .None { return TreeForecast { curve, rest: [], ehp: [], bare: 0.0 } }
+    let n = csr.n.to_u64()
+    let rest = score_all_nodes_from_jacobian(
+        csr, masks, jac, JacobianScoreParams { w_ehp: 0.0, ..params }, [], socket_radius_bonuses, [],
+    )
+    let ehp = Vec.filled<f64>(n, 0.0)
+    for i in 0u64..n {
+        if masks.is_socket[i] != 0u8 { continue }
+        let v: f64 = 0.0
+        for k in csr.stat_off[i].to_u64()..csr.stat_off[i + 1u64].to_u64() {
+            let sid = csr.stat_ids[k].to_u64()
+            if sid < jac.rows.len() { v += csr.stat_vals[k] * jac.rows[sid].ehp }
+        }
+        ehp[i] = v
+    }
+    let bare: f64 = std.f64.ln(std.f64.max(1.0, jac.base_summary.ehp)) - sum_weights(base, ehp.view_of())
+    TreeForecast { curve, rest, ehp, bare }
+}
+
+fn TreeForecast.value(f: TreeForecast, nodes: [i32]) -> Option<f64> {
+    let .Some(curve) = f.curve else { return .None }
+    let reached = std.f64.exp(std.f64.clamp(f.bare + sum_weights(nodes, f.ehp.view_of()), 0.0, 16.0))
+    .Some(sum_weights(nodes, f.rest.view_of()) + curve.worth(reached))
+}
+
+fn TreeForecast.best(f: TreeForecast, trees: [Vec<i32>]) -> Option<u64> {
+    let top: Option<u64> = .None
+    let high: f64 = SOLVER_NEG_INF
+    for i in 0u64..trees.len() {
+        let .Some(v) = f.value(trees[i].view_of()) else { return .None }
+        if v > high { high = v; top = .Some(i) }
+    }
+    top
+}

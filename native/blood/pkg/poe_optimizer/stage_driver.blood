@@ -1086,7 +1086,11 @@ pub fn compute_ws_split_node_weights(
     masks: sebbuild.poe_tree_solver.TreeFlagMasks,
     jac_opt: Option<sebbuild.poe_tree_solver.StatJacobian>,
     base_weights: [f64],
+    // The price of EHP the tree was solved at, where the stage asks for EHP.
+    ehp_price: Option<f64>,
 ) -> (Vec<f64>, Vec<f64>) {
+    let w_pool: f64 = if ehp_price is .Some(_) { 0.0 } else { 0.25 }
+    let w_ehp = ehp_price ?? 0.10
     match jac_opt {
         .Some(jac) => {
             if !jac.rows.is_empty() {
@@ -1094,8 +1098,8 @@ pub fn compute_ws_split_node_weights(
                     w_boss: 0.15,
                     w_clear: 0.55,
                     w_exp_clear: 0.30,
-                    w_pool: 0.25,
-                    w_ehp: 0.10,
+                    w_pool,
+                    w_ehp,
                     w_mana: 0.30,
                     socket_value: 0.06,
                     attr_bonus: 0.0,
@@ -1106,8 +1110,8 @@ pub fn compute_ws_split_node_weights(
                     w_boss: 0.80,
                     w_clear: 0.12,
                     w_exp_clear: 0.08,
-                    w_pool: 0.25,
-                    w_ehp: 0.10,
+                    w_pool,
+                    w_ehp,
                     w_mana: 0.30,
                     socket_value: 0.06,
                     attr_bonus: 0.0,
@@ -1362,6 +1366,11 @@ priv fn repair_tree_rank(objective: f64, legal: bool, gates: bool, errors: u64) 
     tier + score / (1.0 + std.f64.abs(score) / 100.0)
 }
 
+priv fn only_short_of_ehp(r: sebbuild.poe_types.SimResult) -> bool {
+    for e in r.legality_errors.view_of() { if !e.starts_with("EHP ") { return false } }
+    !r.legality_errors.is_empty()
+}
+
 fn run_tree_phase_with_deadline_and_req(
     world: sebbuild.poe_sim.WorldContext,
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
@@ -1500,16 +1509,18 @@ fn run_tree_phase_with_deadline_and_req(
         polish_max_rounds: if !cfg.is_fast { 12i32 } else if fast_refit { 1i32 } else { 2i32 },
         seed: cfg.seed,
         tol: 1e-7,
+        ehp: stage.ehp_curve(),
     }
 
     let node_weights = Vec.filled<f64>(csr.n.to_u64(), 1.0)
     let last_jac_opt: Option<sebbuild.poe_tree_solver.StatJacobian> = .None
+    let ehp_price: Option<f64> = .None
     let jac_base_res = clone_sim_result(cur_res)
     // Cache the normalized baseline itself: probes must use exactly its
     // jewels, travel choices and weapon sets, even on the first iteration.
     let jac_state = clone_build_state(cur_st)
     let jac_base_raw = Vec.new<i32>()
-    let repairing = !cur_res.legal && !cfg.is_fast && !stage.is_campaign()
+    let repairing = !cur_res.legal && !stage.is_campaign()
     match sebbuild.poe_tree_solver.solve_global_passive_tree(
         csr, masks, init_idxs.view_of(), req_idx.view_of(), shared_forb.view_of(),
         socket_bonuses.view_of(), solve_cfg,
@@ -1570,7 +1581,8 @@ fn run_tree_phase_with_deadline_and_req(
                         let injected = inject_stat_delta_on_state(jac_state, mapped_sid, dv)
                         let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, injected, gear, mut jac_memo)
                         evals = evals + 1u64
-                        if (jac_base_res.legal && !r.legal)
+                        // Less EHP has its own price. It is no rule that one stat alone can break.
+                        if (jac_base_res.legal && !r.legal && !only_short_of_ehp(r))
                             || (mana_sustainable(jac_base_res) && !mana_sustainable(r)) {
                             .Illegal
                         } else {
@@ -1587,6 +1599,7 @@ fn run_tree_phase_with_deadline_and_req(
                 node_weights = gres.node_weights
             }
             last_jac_opt = .Some(gres.jacobian)
+            if stage.min_pob_ehp > 0.0 { ehp_price = .Some(gres.ehp_price) }
             let cand = clone_build_state(base_tree)
             cand.shared_nodes = idxs_to_raw_ids(csr, gres.nodes.view_of())
             let cand_rec = prepare_tree_trial_with_gear(gear, world, csr, spec, stage, prev_opt, cand)
@@ -1610,6 +1623,8 @@ fn run_tree_phase_with_deadline_and_req(
     // starts by rescanning where the first ended. Share the results. A floor the
     // build already meets is checked in both, since breaking it is refused below.
     let keep_chaos = state_meets_chaos_res_floor(cur_st, cur_res, stage)
+    // A build that still breaks a rule is polished towards it, like in the solver above.
+    let mending = !cur_res.legal && !stage.is_campaign()
     let hasher = sebbuild.poe_tree_solver.ZobristTreeHasher.for_graph(csr.n.to_u64(), csr.raw_ids.view_of())
     let cache = sebbuild.poe_tree_solver.SplitEvalCache.new()
     // Local polish (with optional weapon-set split in full mode).
@@ -1645,7 +1660,9 @@ fn run_tree_phase_with_deadline_and_req(
                     .Illegal
                 } else {
                     let r = sebbuild.poe_sim.evaluate_gear_trial_cached(world, spec, stage, cand_rec, gear, mut timeline_memo)
-                    if r.legal && (!keep_chaos || state_meets_chaos_res_floor(cand_rec, r, stage)) { .Ok(r.objective) } else { .Illegal }
+                    if keep_chaos && !state_meets_chaos_res_floor(cand_rec, r, stage) { .Illegal }
+                    else if mending { .Ok(repair_tree_rank(r.objective, r.legal, stage_gates_met(cand_rec, r, stage), r.legality_errors.len())) }
+                    else if r.legal { .Ok(r.objective) } else { .Illegal }
                 }
             },
         ) {
@@ -1682,13 +1699,13 @@ fn run_tree_phase_with_deadline_and_req(
                 max_rounds: 6i32,
                 tol: 1e-7,
             }
-            if !keep_chaos { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
+            if !keep_chaos || mending { cache = sebbuild.poe_tree_solver.SplitEvalCache.new() }
             let sh_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.shared_nodes.view_of())
             let w1_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws1_nodes.view_of())
             let w2_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws2_nodes.view_of())
             let w3_w = raw_ids_to_idxs(bundle.raw_id_to_idx, cur_st.ws3_nodes.view_of())
             let (ws1_node_weights, ws2_node_weights) = compute_ws_split_node_weights(
-                csr, masks, last_jac_opt, node_weights.view_of(),
+                csr, masks, last_jac_opt, node_weights.view_of(), ehp_price,
             )
             match sebbuild.poe_tree_solver.solve_ws_split_exact(
                 csr, masks, sh_w.view_of(), w1_w.view_of(), w2_w.view_of(), w3_w.view_of(),

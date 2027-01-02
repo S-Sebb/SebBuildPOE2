@@ -309,10 +309,9 @@ pub fn compute_stage_objective_full(
     } else {
         0.0
     }
-    let ehp_denom: f64 = std.f64.max(1000.0, 0.25 * (if stage.min_pob_ehp > 0.0 { stage.min_pob_ehp } else { 4000.0 }))
     let mag_pen: f64 = 0.12 * std.f64.ln(1.0 + std.f64.max(0.0, ex.attr_deficit))
         + 0.12 * std.f64.ln(1.0 + std.f64.max(0.0, ex.res_deficit))
-        + 0.50 * std.f64.ln(1.0 + ehp_shortfall / ehp_denom)
+        + sebbuild.poe_types.ehp_shortfall_cost(ehp_shortfall, stage.min_pob_ehp)
         + 0.12 * std.f64.ln(1.0 + std.f64.max(0.0, ex.spirit_over))
         + mana_mag_pen
     let legal_pen: f64 = if ex.violation_count >= 0i32 {
@@ -410,13 +409,7 @@ pub fn compute_stage_objective_full(
     }
     let tgt_ref: f64 = std.f64.max(500.0, tgt_raw)
     let eff_ehp: f64 = std.f64.max(500.0, ehp_min)
-    let ehp_term: f64 = if eff_ehp <= tgt_ref {
-        0.16 * std.f64.tanh(std.f64.ln(eff_ehp / tgt_ref))
-    } else if eff_ehp <= 1.25 * tgt_ref {
-        0.025 * std.f64.tanh(std.f64.ln(eff_ehp / tgt_ref))
-    } else {
-        0.025 * std.f64.tanh(std.f64.ln(1.25)) + 0.008 * std.f64.tanh(std.f64.ln(eff_ehp / (1.25 * tgt_ref)))
-    }
+    let ehp_term: f64 = sebbuild.poe_types.ehp_aim_value(eff_ehp, tgt_ref)
     let neg_res_pen: f64 = if !stage.require_ele_res_cap && ex.has_bare_res {
         let cap_gap: f64 = std.f64.max(0.0, 75.0 - ex.bare_fire_res_ws1)
             + std.f64.max(0.0, 75.0 - ex.bare_cold_res_ws1)

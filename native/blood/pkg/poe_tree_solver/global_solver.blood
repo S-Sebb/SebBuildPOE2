@@ -590,6 +590,8 @@ pub struct GlobalSolveConfig {
     pub polish_max_rounds: i32 = 12i32,
     pub seed: i64 = 1337i64,
     pub tol: f64 = 1e-7,
+    // What EHP is worth to this stage. Without it the fixed weights of the grid apply.
+    pub ehp: Option<sebbuild.poe_types.EhpCurve> = .None,
 }
 
 @derive(Copy)
@@ -609,6 +611,8 @@ pub struct GlobalSolveResult {
     pub score: f64,
     pub jacobian: StatJacobian,
     pub node_weights: Vec<f64>,
+    // The price of EHP at which the best tree was found.
+    pub ehp_price: f64,
     pub stats: GlobalSolveStats,
 }
 
@@ -691,6 +695,7 @@ pub fn solve_global_passive_tree(
     let rep = Vec.filled<i32>(cfg.budget.to_u64(), -1i32)
     let elite_trees = Vec.new<Vec<i32>>()
     let elite_scores = Vec.new<f64>()
+    let ehp_price: f64 = 0.15
 
     for iter in 0i32..cfg.max_iters {
         stats.iters = stats.iters + 1i32
@@ -715,12 +720,15 @@ pub fn solve_global_passive_tree(
         stats.timeouts = stats.timeouts + jac.timeout_count
 
         // Base scoring weights (used for spanning trees & hygiene repair).
+        if cfg.ehp is .Some(curve) {
+            if iter == 0i32 { ehp_price = first_ehp_price(curve, jac.base_summary.ehp) }
+        }
         let base_params = JacobianScoreParams {
             w_boss: cfg.w_boss,
             w_clear: cfg.w_clear,
             w_exp_clear: cfg.w_exp_clear,
-            w_pool: 0.35,
-            w_ehp: 0.15,
+            w_pool: if cfg.ehp is .Some(_) { 0.0 } else { 0.35 },
+            w_ehp: ehp_price,
             w_mana: 0.40,
             socket_value: 0.06 * cfg.socket_value_mult,
             attr_bonus: 0.0,
@@ -731,6 +739,7 @@ pub fn solve_global_passive_tree(
             csr, masks, jac, base_params, empty_f.view_of(), socket_radius_bonuses, empty_u.view_of(),
         )
         last_weights = base_w.clone()
+        let forecast = TreeForecast.at(csr, masks, jac, base_params, socket_radius_bonuses, base_for_jac.view_of(), cfg.ehp)
 
         // Build batch of Pareto + optional trust-region weight vectors.
         let inc_mask = Vec.filled<u8>(n, 0u8)
@@ -746,6 +755,7 @@ pub fn solve_global_passive_tree(
         let seen_iter = Vec.new<sebbuild.poe_types.BitSet88>()
         let union_mask = Vec.filled<u8>(n, 0u8)
         let any_union = false
+        let cand_price = Vec.new<f64>()
 
         // 1. Pareto spanning-tree sweep via `solve_tree_knapsack_batch`.
         for sm in span_modes.view_of() {
@@ -766,8 +776,8 @@ pub fn solve_global_passive_tree(
                     w_boss: cfg.w_boss,
                     w_clear: cfg.w_clear,
                     w_exp_clear: cfg.w_exp_clear,
-                    w_pool: pt.w_pool,
-                    w_ehp: pt.w_ehp,
+                    w_pool: if cfg.ehp is .Some(_) { 0.0 } else { pt.w_pool },
+                    w_ehp: if cfg.ehp is .Some(_) { grid_ehp_price(pt) } else { pt.w_ehp },
                     w_mana: pt.w_mana,
                     socket_value: 0.06 * pt.socket_scale * cfg.socket_value_mult,
                     attr_bonus: pt.attr_bonus,
@@ -867,9 +877,21 @@ pub fn solve_global_passive_tree(
                             any_union = true
                         }
                         iter_cands.push(rep.clone())
+                        cand_price.push(if pi < num_probs_base { grid_ehp_price(pareto_grid[pi]) } else { ehp_price })
                     }
                 }
             }
+        }
+
+        // The price that leads to the best forecast is the price of EHP here. Use it to recombine,
+        // to order the swaps of the polish, and as the start of the next round.
+        if forecast.best(iter_cands.view_of()) is .Some(top) {
+            ehp_price = cand_price[top]
+            base_w = score_all_nodes_from_jacobian(
+                csr, masks, jac, JacobianScoreParams { w_ehp: ehp_price, ..base_params },
+                empty_f.view_of(), socket_radius_bonuses, empty_u.view_of(),
+            )
+            last_weights = base_w.clone()
         }
 
         // 2. Union-subgraph cyclic recombination
@@ -946,7 +968,7 @@ pub fn solve_global_passive_tree(
         let c_proxy = Vec.with_capacity<f64>(c_cnt)
         for ci in 0u64..c_cnt {
             c_ord.push(ci)
-            c_proxy.push(sum_weights(iter_cands[ci].view_of(), base_w.view_of()))
+            c_proxy.push(forecast.value(iter_cands[ci].view_of()) ?? sum_weights(iter_cands[ci].view_of(), base_w.view_of()))
         }
         for i in 1u64..c_cnt {
             let oi = c_ord[i]
@@ -1137,6 +1159,7 @@ pub fn solve_global_passive_tree(
         score: best_score,
         jacobian: final_jac,
         node_weights: last_weights,
+        ehp_price,
         stats,
     })
 }

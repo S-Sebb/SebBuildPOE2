@@ -532,7 +532,7 @@ test "compute_live_jewel_node_weights uses live callback Jacobian sensitivity" {
             }
             make_sim_result(1.0 + bonus, true)
         },
-        [target_nid],
+        [target_nid], .None,
     )
     let tw: f64 = live_w.lookup(target_nid) ?? 0.0
     assert tw > 0.0

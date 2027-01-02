@@ -1,0 +1,50 @@
+// What EHP is worth, in the units of the stage objective (log damage). One curve for the
+// objective and for every place that prices a stat before the simulator has seen the build.
+namespace sebbuild.poe_types
+
+// What missing EHP costs, and what EHP beyond the stage's aim still adds.
+pub fn ehp_shortfall_cost(missing: f64, floor: f64) -> f64 {
+    let scale: f64 = std.f64.max(1000.0, 0.25 * (if floor > 0.0 { floor } else { 4000.0 }))
+    0.50 * std.f64.ln(1.0 + missing / scale)
+}
+
+pub fn ehp_aim_value(ehp: f64, aim: f64) -> f64 {
+    if ehp <= aim {
+        0.16 * std.f64.tanh(std.f64.ln(ehp / aim))
+    } else if ehp <= 1.25 * aim {
+        0.025 * std.f64.tanh(std.f64.ln(ehp / aim))
+    } else {
+        0.025 * std.f64.tanh(std.f64.ln(1.25)) + 0.008 * std.f64.tanh(std.f64.ln(ehp / (1.25 * aim)))
+    }
+}
+
+// The cost of a build that breaks a rule, as in the objective.
+priv const EHP_BROKEN_FLOOR: f64 = 2.0
+
+@derive(Copy, Eq)
+pub struct EhpCurve {
+    pub floor: f64,
+    pub aim: f64,
+}
+
+// None where the stage asks for no EHP.
+pub fn StageSpec.ehp_curve(s: StageSpec) -> Option<EhpCurve> {
+    if s.min_pob_ehp <= 0.0 { return .None }
+    .Some(EhpCurve { floor: s.min_pob_ehp, aim: std.f64.max(500.0, s.target_pob_ehp ?? s.min_pob_ehp) })
+}
+
+pub fn EhpCurve.worth(c: EhpCurve, ehp: f64) -> f64 {
+    let e: f64 = std.f64.max(500.0, ehp)
+    let v: f64 = ehp_aim_value(e, c.aim)
+    if e >= c.floor { v } else { v - ehp_shortfall_cost(c.floor - e, c.floor) - EHP_BROKEN_FLOOR }
+}
+
+// The price of one unit of ln(EHP). Below the floor it is what EHP is worth right at the floor,
+// however far away the build still is: every point up to there is needed. Above it falls to what
+// the objective still pays. In between a small change decides which side a build ends on.
+pub fn EhpCurve.price(c: EhpCurve, ehp: f64) -> f64 {
+    let short: f64 = 0.50 * c.floor / std.f64.max(1000.0, 0.25 * c.floor) + 0.16
+    let spare: f64 = 0.025
+    let over: f64 = std.f64.ln(std.f64.max(1.0, ehp) / c.floor) / 0.05
+    if over <= 0.0 { short } else if over >= 1.0 { spare } else { short + (spare - short) * over }
+}

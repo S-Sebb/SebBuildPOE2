@@ -865,7 +865,7 @@ pub fn optimize_jewels(
             } else if ctx.config.is_fast {
                 node_weights_fallback(ctx.csr)
             } else {
-                compute_live_jewel_node_weights(cur_st, ctx.csr, ctx.raw_to_idx, eval_fn, [])
+                compute_live_jewel_node_weights(cur_st, ctx.csr, ctx.raw_to_idx, eval_fn, [], ctx.stage.ehp_curve())
             }
         }
     }

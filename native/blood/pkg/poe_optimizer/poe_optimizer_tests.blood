@@ -1884,7 +1884,7 @@ test "W16B-04: compute_ws_split_node_weights differentiates WS1 clear vs WS2 bos
         base_summary: sebbuild.poe_tree_solver.EvalMetrics {},
         timeout_count: 0i32,
     }
-    let (ws1_w, ws2_w) = compute_ws_split_node_weights(csr, masks, .Some(jac), [0.0, 1.0, 1.0])
+    let (ws1_w, ws2_w) = compute_ws_split_node_weights(csr, masks, .Some(jac), [0.0, 1.0, 1.0], .None)
     assert ws1_w.len() == 3u64
     assert ws2_w.len() == 3u64
     // Clear node (idx 1) dominates WS1; boss node (idx 2) dominates WS2.

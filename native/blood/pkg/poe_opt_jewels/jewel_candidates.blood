@@ -2106,8 +2106,12 @@ pub fn compute_live_jewel_node_weights(
     raw_to_idx: std.Map<i32, i32>,
     eval_fn: (sebbuild.poe_types.BuildState) -> sebbuild.poe_types.SimResult,
     candidate_nids: [i32],
+    curve: Option<sebbuild.poe_types.EhpCurve>,
 ) -> std.Map<i32, f64> {
     let br = eval_fn(clone_build_state(state))
+    // Where the stage asks for EHP, its price follows the distance to the floor.
+    let w_pool: f64 = if curve is .Some(_) { 0.0 } else { 0.25 }
+    let w_ehp: f64 = match curve { .Some(c) => c.price(br.sim_ehp_min), .None => 0.10 }
     let max_stat_id: u64 = 0u64
     for i in 0u64..csr.stat_ids.len() {
         let id_u = csr.stat_ids[i].to_u64()
@@ -2174,8 +2178,8 @@ pub fn compute_live_jewel_node_weights(
             UNIFIED_BOSS_WEIGHT * d_boss
             + UNIFIED_CLEAR_WEIGHT * d_clear
             + UNIFIED_EXPEDITION_CLEAR_WEIGHT * d_exp
-            + 0.25 * d_pool
-            + 0.10 * d_ehp
+            + w_pool * d_pool
+            + w_ehp * d_ehp
             + 0.30 * d_mana
         ) / delta
         if std.f64.abs(combined) > 1e-12 {
