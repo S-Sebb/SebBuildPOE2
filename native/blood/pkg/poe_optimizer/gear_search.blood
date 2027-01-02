@@ -634,10 +634,11 @@ priv fn spare_suffix_items(
 ) -> Vec<(sebbuild.poe_types.LiteralItem, f64)> {
     let out = Vec.new<(sebbuild.poe_types.LiteralItem, f64)>()
     if it.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(it)
-        || it.affixes.len().to_i32() >= sebbuild.poe_items.rare_max_mods(stage.tier, false) { return out }
+        || it.affixes.len().to_i32() >= sebbuild.poe_gear_synth.max_mods_in(stage.tier, false, sebbuild.poe_types.item_affix_room(it)) { return out }
     let suffixes = 0i32
     for aff in it.affixes.view_of() { if !aff.is_prefix { suffixes += 1i32 } }
-    if suffixes >= 3i32 { return out }
+    let room = sebbuild.poe_types.item_affix_room(it)
+    if suffixes >= room.suffixes { return out }
     let .Some(id) = db.find_base(it.base_name) else { return out }
     let base = db.bases[id.to_u64()]
     if is_weapon_item_class(base.item_class) { return out }
@@ -651,7 +652,7 @@ priv fn spare_suffix_items(
         let item = it.clone()
         item.affixes.push(sebbuild.poe_gear_synth.affix_cand_to_validated(c))
         if !sebbuild.poe_gear_synth.validate_rare_item_policy(stage.tier, stage.stage_num, false,
-            false, item.affixes.view_of(), true).is_empty() { continue }
+            false, item.affixes.view_of(), true, room).is_empty() { continue }
         if finalize_item_preserving_ilvl(db, item) is .Some(fin) { out.push((fin, c.stats[0].val)) }
     }
     out

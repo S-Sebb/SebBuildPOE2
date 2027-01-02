@@ -157,8 +157,9 @@ priv fn stage_affix_rows(
     out
 }
 
-priv fn rare_policy_errors(stage: sebbuild.poe_types.StageSpec, weapon: bool, affixes: [sebbuild.poe_types.ValidatedAffix]) -> u64 {
-    sebbuild.poe_gear_synth.validate_rare_item_policy(stage.tier, stage.stage_num, weapon, false, affixes, true).len()
+priv fn rare_policy_errors(stage: sebbuild.poe_types.StageSpec, weapon: bool, it: sebbuild.poe_types.LiteralItem) -> u64 {
+    sebbuild.poe_gear_synth.validate_rare_item_policy(stage.tier, stage.stage_num, weapon, false, it.affixes.view_of(), true,
+        sebbuild.poe_types.item_affix_room(it)).len()
 }
 
 // Replace, add or drop one ordinary affix. A corrupted rare with different
@@ -173,7 +174,7 @@ priv fn append_affix_moves(
     if rows.is_empty() { return }
     let .Some(id) = world.items.find_base(it.base_name) else { return }
     let weapon = is_weapon_item_class(world.items.bases[id.to_u64()].item_class)
-    let allowed = rare_policy_errors(stage, weapon, it.affixes.view_of())
+    let allowed = rare_policy_errors(stage, weapon, it)
     // An Orb of Sacrifice removed one affix, so such an item can neither
     // regain it nor lose another. A dearer replacement was already on the
     // parent, whose price the item carries.
@@ -202,7 +203,7 @@ priv fn append_affix_moves(
             let trial = rest.clone()
             trial.affixes.push(row.clone())
             // Campaign crafts predate this check. Never add a new violation.
-            if rare_policy_errors(stage, weapon, trial.affixes.view_of()) > allowed { continue }
+            if rare_policy_errors(stage, weapon, trial) > allowed { continue }
             let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
             if fin.req_lv > stage.char_lv { continue }
             if sacrificed {

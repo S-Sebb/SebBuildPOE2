@@ -316,6 +316,11 @@ pub fn check_affix_family_exclusivity(affixes: [sebbuild.poe_types.ValidatedAffi
     true
 }
 
+/// The most modifiers a rare of this tier may have. Chase has only the game's own limit.
+pub fn max_mods_in(tier: sebbuild.poe_types.StageTier, is_weapon: bool, room: sebbuild.poe_types.AffixRoom) -> i32 {
+    if tier == .Chase { room.total() } else { rare_max_mods(tier, is_weapon) }
+}
+
 // Validate a rare item against tier mod counts, P/S caps, T1/T2 density, attr budget,
 // family exclusivity, and desecrated policy. Empty Vec means 100% legal.
 pub fn validate_rare_item_policy(
@@ -325,11 +330,12 @@ pub fn validate_rare_item_policy(
     is_jewel: bool,
     affixes: [sebbuild.poe_types.ValidatedAffix],
     allow_generic_attrs: bool,
+    room: sebbuild.poe_types.AffixRoom,
 ) -> Vec<str> {
     let errs = Vec.new<str>()
-    let max_p = if is_jewel { 2i32 } else { 3i32 }
-    let max_s = if is_jewel { 2i32 } else { 3i32 }
-    let max_mods = if is_jewel { 4i32 } else { rare_max_mods(tier, is_weapon) }
+    let max_p = if is_jewel { 2i32 } else { room.prefixes }
+    let max_s = if is_jewel { 2i32 } else { room.suffixes }
+    let max_mods = if is_jewel { 4i32 } else { max_mods_in(tier, is_weapon, room) }
     let max_t1 = if is_jewel { max_mods } else { rare_max_t1(tier) }
     let max_t2 = if is_jewel { -1i32 } else { rare_max_t2(tier) }
 
@@ -960,9 +966,10 @@ pub fn synthesize_optimal_rare(
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     if base_def.req_lv > stage.char_lv || base_def.req_lv > stage.ilvl_cap { return .None }
     let tier = stage.tier
-    let max_p = if is_jewel { 2i32 } else { 3i32 }
-    let max_s = if is_jewel { 2i32 } else { 3i32 }
-    let max_mods = if is_jewel { 4i32 } else { rare_max_mods(tier, is_weapon) }
+    let room = sebbuild.poe_types.affix_room(base_def.base_name, [])
+    let max_p = if is_jewel { 2i32 } else { room.prefixes }
+    let max_s = if is_jewel { 2i32 } else { room.suffixes }
+    let max_mods = if is_jewel { 4i32 } else { max_mods_in(tier, is_weapon, room) }
     let max_t1 = if is_jewel { max_mods } else { rare_max_t1(tier) }
     let max_t2 = if is_jewel { -1i32 } else { rare_max_t2(tier) }
     let attr_cap = if is_weapon { -1i32 } else { stage_generic_rare_attr_budget(stage.stage_num, tier) }
@@ -992,7 +999,7 @@ pub fn synthesize_optimal_rare(
     }
     let eff_ilvl = max_lv
     let allow_attrs = !is_weapon && (attr_cap != 0i32)
-    let errs = validate_rare_item_policy(tier, stage.stage_num, is_weapon, is_jewel, affs, allow_attrs)
+    let errs = validate_rare_item_policy(tier, stage.stage_num, is_weapon, is_jewel, affs, allow_attrs, room)
     if errs.len() > 0u64 {
         return .None
     }
@@ -1212,6 +1219,7 @@ pub fn prune_rare_to_budget(
         is_jewel,
         new_affs,
         allow_generic_attrs,
+        sebbuild.poe_types.item_affix_room(item),
     )
     if errs.len() > 0u64 {
         return .None

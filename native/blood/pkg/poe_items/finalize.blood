@@ -631,8 +631,9 @@ pub fn finalize_item_with(
                 seen_sigs.insert(sk, 1u8)
             }
         }
-        let max_p = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { 3i32 }
-        let max_s = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { 3i32 }
+        let room = sebbuild.poe_types.affix_room(base.base_name, item.augments.view_of())
+        let max_p = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { room.prefixes }
+        let max_s = if item.rarity == .Magic { 1i32 } else if base.item_class == "Jewels" { 2i32 } else { room.suffixes }
         if p_cnt > max_p || s_cnt > max_s {
             fail item_err("${item.name}: illegal affix counts")
         }

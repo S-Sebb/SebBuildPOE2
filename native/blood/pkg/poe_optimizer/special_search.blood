@@ -179,7 +179,7 @@ priv fn other_rare_upgrades(
             sebbuild.poe_items.is_weapon_class(base.item_class), false, stage.budget_cap_div, mods.len(),
         )
     }
-    if (base.item_class == "Rings" || base.item_class == "Belts") && (for t in tags { if t == "genesis_tree_caster" { break true } } else { false }) {
+    if (base.item_class == "Rings" || base.item_class == "Belts") && !sebbuild.poe_types.changes_affix_room(base.base_name) && (for t in tags { if t == "genesis_tree_caster" { break true } } else { false }) {
         // The best tier of each that the stage allows. Tiers of one affix share group and side.
         let done = Vec.new<str>()
         for tier in 1i32..=10i32 {
@@ -204,6 +204,7 @@ priv fn other_rare_upgrades(
         if sebbuild.poe_gear_synth.synthesize_with_affix(item, base.implicit_effects.view_of(), stage, table, entry, sebbuild.poe_items.is_weapon_class(base.item_class)) is .Some(up) { out.push(up) }
     }
     for up in crafted_upgrades(world, stage, item, base, table, tags) { out.push(up.clone()) }
+    for up in other_room_items(world, stage, item, base.item_class) { out.push(up.clone()) }
     if finished.corrupted {
         for i in 0u64..out.len() {
             out[i].corrupted = true

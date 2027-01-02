@@ -37,13 +37,13 @@ priv fn crafted_upgrades(
             }
             let more = plain.clone()
             more.affixes.push(crafted.clone())
-            if rare_policy_errors(stage, weapon, more.affixes.view_of()) == 0u64 { out.push(more); continue }
+            if rare_policy_errors(stage, weapon, more) == 0u64 { out.push(more); continue }
             // No room, so it takes the place of an ordinary affix. Which one is for the simulation.
             for i in 0u64..plain.affixes.len() {
                 if plain.affixes[i].is_desecrated || plain.affixes[i].tags.contains("fractured") { continue }
                 let trial = plain.clone()
                 trial.affixes[i] = crafted.clone()
-                if rare_policy_errors(stage, weapon, trial.affixes.view_of()) == 0u64 { out.push(trial) }
+                if rare_policy_errors(stage, weapon, trial) == 0u64 { out.push(trial) }
             }
         }
     }
@@ -104,6 +104,55 @@ priv fn catalysed_like(
         if !fits { continue }
         if name == other.catalyst && quality == other.catalyst_quality { continue }
         if with_catalyst(world, other, name, quality) is .Some(fin) { out.push(fin) }
+    }
+    out
+}
+
+// The same ring or amulet on a base with more room for Prefixes or for Suffixes. One affix
+// gives way and one fills the new place, because the base alone is always worse.
+priv fn other_room_items(
+    world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec, item: sebbuild.poe_types.LiteralItem, class: str,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if class != "Rings" && class != "Amulets" { return out }
+    // Only the Genesis Tree gives its affixes, on bases of its own.
+    for a in item.affixes { if sebbuild.poe_types.is_birthed_affix(a) { return out } }
+    let now = sebbuild.poe_types.item_affix_room(item)
+    let rows = stage_affix_rows(world, stage, item)
+    for (name, more_p, more_s) in sebbuild.poe_types.ROOM_BASES {
+        let .Some(id) = world.items.base_by_name.lookup(name) else { continue }
+        if name == item.base_name || world.items.bases[id.to_u64()].item_class != class { continue }
+        let room = sebbuild.poe_types.affix_room(name, [])
+        for drop in 0u64..=item.affixes.len() {
+            if drop < item.affixes.len() && (item.affixes[drop].is_desecrated || item.affixes[drop].tags.contains("fractured")) { continue }
+            let rest = item.clone()
+            rest.base_name = name.clone()
+            rest.base_id = id
+            rest.implicit_lines_override = []
+            rest.affixes = []
+            let taken = Vec.new<str>()
+            for k in 0u64..item.affixes.len() {
+                if k == drop { continue }
+                rest.affixes.push(item.affixes[k].clone())
+                for f in item.affixes[k].families.view_of() { taken.push(sebbuild.poe_items.canonicalize_mod_family(f)) }
+            }
+            let done = Vec.new<str>()
+            for row in rows.view_of() {
+                // Only the side that gains room. The other needs no new base.
+                if (if row.is_prefix { room.prefixes <= now.prefixes } else { room.suffixes <= now.suffixes }) { continue }
+                let clash = for f in row.families.view_of() { if taken.contains(sebbuild.poe_items.canonicalize_mod_family(f)) { break true } } else { false }
+                if clash { continue }
+                let key = sebbuild.poe_items.normalize_mod_stat_signature(row.text)
+                if done.contains(key) { continue }
+                let trial = rest.clone()
+                trial.affixes.push(row.clone())
+                if rare_policy_errors(stage, false, trial) > 0u64 { continue }
+                let .Some(fin) = finalize_item_preserving_ilvl(world.items, trial) else { continue }
+                if fin.req_lv > stage.char_lv { continue }
+                done.push(key)
+                out.push(fin)
+            }
+        }
     }
     out
 }

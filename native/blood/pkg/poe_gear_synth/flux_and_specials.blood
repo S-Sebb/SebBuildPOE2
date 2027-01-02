@@ -236,6 +236,7 @@ pub fn synthesize_flux_res_swap(
         false,
         trial.affixes,
         allow_generic_attrs,
+        sebbuild.poe_types.item_affix_room(item),
     )
     if errs.len() > 0u64 {
         return .None
@@ -401,7 +402,8 @@ priv fn build_rare_with_special_affix(
                 }
             }
         }
-        if side_cnt < 3i32 {
+        let room = sebbuild.poe_types.item_affix_room(item)
+        if side_cnt < (if entry.is_prefix { room.prefixes } else { room.suffixes }) {
             trial.affixes.push(new_va)
         } else if last_same >= 0i32 {
             trial.affixes[last_same.to_u64()] = new_va
@@ -438,8 +440,9 @@ pub fn synthesize_with_affix(
     stage: sebbuild.poe_types.StageSpec, table_name: str, entry: SpecialModEntry, is_weapon: bool,
 ) -> Option<sebbuild.poe_types.LiteralItem> {
     if item.rarity != .Rare || !item_is_modifiable(item) || !desecrated_allowed_in_tier(stage.tier) { return .None }
-    let .Some(up) = build_rare_with_special_affix(item, base_implicits, entry, table_name, false, rare_max_mods(stage.tier, is_weapon)) else { return .None }
-    if !validate_rare_item_policy(stage.tier, stage.stage_num, is_weapon, false, up.affixes, false).is_empty() { return .None }
+    let room = sebbuild.poe_types.item_affix_room(item)
+    let .Some(up) = build_rare_with_special_affix(item, base_implicits, entry, table_name, false, max_mods_in(stage.tier, is_weapon, room)) else { return .None }
+    if !validate_rare_item_policy(stage.tier, stage.stage_num, is_weapon, false, up.affixes, false, room).is_empty() { return .None }
     .Some(up)
 }
 
@@ -482,7 +485,7 @@ pub fn synthesize_desecrated_upgrade(
         cands.push(clone_special_mod(e))
     }
     sort_special_desc(mut cands)
-    let max_mods = rare_max_mods(stage.tier, is_weapon)
+    let max_mods = max_mods_in(stage.tier, is_weapon, sebbuild.poe_types.item_affix_room(item))
     for e in cands {
         let up_opt = build_rare_with_special_affix(item, base_implicits, e, table_name, true, max_mods)
         match up_opt {
@@ -498,6 +501,7 @@ pub fn synthesize_desecrated_upgrade(
                     false,
                     up.affixes,
                     allow_generic_attrs,
+                    sebbuild.poe_types.item_affix_room(item),
                 ).len() > 0u64 {
                     continue
                 }
@@ -541,7 +545,7 @@ pub fn synthesize_essence_upgrade(
         cands.push(clone_special_mod(e))
     }
     sort_special_desc(mut cands)
-    let max_mods = rare_max_mods(stage.tier, is_weapon)
+    let max_mods = max_mods_in(stage.tier, is_weapon, sebbuild.poe_types.item_affix_room(item))
     for e in cands {
         let up_opt = build_rare_with_special_affix(item, base_implicits, e, table_name, false, max_mods)
         match up_opt {
@@ -557,6 +561,7 @@ pub fn synthesize_essence_upgrade(
                     false,
                     up.affixes,
                     allow_generic_attrs,
+                    sebbuild.poe_types.item_affix_room(item),
                 ).len() > 0u64 {
                     continue
                 }

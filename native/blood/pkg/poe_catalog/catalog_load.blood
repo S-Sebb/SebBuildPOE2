@@ -81,6 +81,8 @@ pub fn make_ephemeral_bases() -> std.Set<str> {
     s.insert("Energy Blade Two Handed")
     s.insert("Fists of Stone")
     s.insert("Runeforged Fists of Stone")
+    // They need no level but come from a map, so the search offers them from Early on.
+    for (name, _, _) in sebbuild.poe_types.ROOM_BASES { s.insert(name.clone()) }
     s
 }
 
@@ -1159,6 +1161,8 @@ priv fn parse_ring_bases_from_text(text: str) -> Vec<sebbuild.poe_types.BaseItem
             }
             continue
         }
+        // Two implicits, which this text runs together. bases_1.0.json keeps them apart.
+        if sebbuild.poe_types.changes_affix_room(nm) { continue }
         let norm = normalize_implicit_line(raw)
         let imp_lines = Vec.new<str>()
         let imp_effects = Vec.new<sebbuild.poe_types.StatDelta>()
@@ -1799,8 +1803,8 @@ priv fn merge_bases_json(
                     let raw_ln_opt: Option<str> = try { Option.Some(el.as_str()?) } catch { std.json.Bad => Option.None }
                     if raw_ln_opt is .Some(raw_ln) {
                         if std.text.contains(raw_ln, "{variant:")
-                            || std.text.contains(raw_ln, "Modifier allowed")
-                            || std.text.contains(raw_ln, "Modifiers allowed")
+                            || ((std.text.contains(raw_ln, "Modifier allowed") || std.text.contains(raw_ln, "Modifiers allowed"))
+                                && !sebbuild.poe_types.changes_affix_room(bname))
                         {
                             disallowed = true
                             break
@@ -2102,7 +2106,7 @@ pub fn load_catalog(root: str) -> Catalog needs { std.sys.Fs } {
         if bname == "Energy Blade" || bname == "Runeforged Fists of Stone" {
             continue
         }
-        if has_disallowed_implicit(bdef.implicit_lines.view_of()) {
+        if has_disallowed_implicit(bdef.implicit_lines.view_of()) && !sebbuild.poe_types.changes_affix_room(bname) {
             continue
         }
         filtered_keys.push(bname.clone())

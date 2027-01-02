@@ -1650,6 +1650,7 @@ pub fn try_add_rarity_affix_to_item(
         stage.ilvl_cap
     }
 
+    let room = sebbuild.poe_types.item_affix_room(cur_it)
     let n_pre = 0i32
     let n_suf = 0i32
     for aff in cur_it.affixes.view_of() {
@@ -1728,7 +1729,7 @@ pub fn try_add_rarity_affix_to_item(
     // Open prefix / suffix insertion FIRST (preserves every existing affix!).
     let sides: [bool; 2] = [true, false]
     for want_pre in sides {
-        let count_ok = if want_pre { n_pre < 3i32 } else { n_suf < 3i32 }
+        let count_ok = if want_pre { n_pre < room.prefixes } else { n_suf < room.suffixes }
         if !count_ok { continue }
         let aff_opt = if want_pre { pre_aff_opt.clone() } else { suf_aff_opt.clone() }
         let .Some(new_aff) = aff_opt else { continue }

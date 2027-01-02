@@ -133,7 +133,6 @@ test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.
     // Dropped & ephemeral invariants
     assert get_base_def(cat, "Energy Blade") is .None
     assert get_base_def(cat, "Runeforged Fists of Stone") is .None
-    assert get_base_def(cat, "Dusk Ring") is .None
     assert get_base_def(cat, "Absent Amulet") is .None
     assert get_base_def(cat, "Fists of Stone") is .Some(_)
     assert cat.ephemeral_bases.contains_str("Fists of Stone")
@@ -154,7 +153,17 @@ test "load real catalog base counts and Bug #5 Topaz Charm" { provide { std.sys.
 
     // No base keeps `Modifier(s) allowed` or `{variant:` implicits
     for b in cat.bases {
-        assert !has_disallowed_implicit(b.implicit_lines.view_of())
+        assert !has_disallowed_implicit(b.implicit_lines.view_of()) || cat.ephemeral_bases.contains_str(b.base_name)
+    }
+    // The table of bases with other limits says what their implicits say.
+    for (name, p, s) in sebbuild.poe_types.ROOM_BASES {
+        let .Some(b) = get_base_def(cat, name) else { assert false; return }
+        let sum = (0i32, 0i32)
+        for ln in b.implicit_lines {
+            let n = (if ln.starts_with("-") { -1i32 } else { 1i32 }) * (if ln.contains("2") { 2i32 } else { 1i32 })
+            if ln.contains("Prefix") { sum.0 += n } else { assert ln.contains("Suffix"); sum.1 += n }
+        }
+        assert sum.0 == p && sum.1 == s
     }
 
     // Reconciled weapon elemental split (Daggers.txt overrides bases_1.0.json for Crone Knife)

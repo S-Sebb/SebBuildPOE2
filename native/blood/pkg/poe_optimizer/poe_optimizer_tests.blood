@@ -1371,6 +1371,16 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         }
         assert crafts.contains_str("Perfect Essence of Abrasion") && crafts.contains_str("Perfect Essence of Battle") && crafts.contains_str("Sovereign Alloy")
         for it in other_rare_upgrades(world, spec.stages[7u64], st, blade[0]) { for a in it.affixes { assert !a.is_essence } }
+        // Bases with room for another Prefix or Suffix, at their price, and never in the campaign.
+        let (wide, long) = (false, false)
+        for it in other_rare_upgrades(world, spec.stages[9u64], st, rings[0]) {
+            let n = 0i32
+            for a in it.affixes { if a.is_prefix { n += 1i32 } }
+            if n > 3i32 || it.affixes.len().to_i32() - n > 3i32 { assert sebbuild.poe_types.changes_affix_room(it.base_name) && it.cost_div > 2.0 }
+            if it.base_name == "Dusk Ring" && n == 4i32 { wide = true }
+            if it.base_name == "Gloam Ring" && it.affixes.len().to_i32() - n == 4i32 { long = true }
+        }
+        assert wide && long
         // Remnant affixes only for a build that collects Remnants.
         let collector = st.clone()
         collector.skills = [sebbuild.poe_types.EquippedSkill { name: "Into the Breach" }]

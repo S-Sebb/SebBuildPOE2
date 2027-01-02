@@ -29,7 +29,7 @@ test "affix moves cover damage rolls that the fixed craft weights ignore" {
             assert !moves.is_empty()
             for m in moves.view_of() {
                 let .Some(it) = m.item else { assert false; return }
-                assert it.affixes.len() == 1u64 && rare_policy_errors(stage, false, it.affixes.view_of()) == 0u64
+                assert it.affixes.len() == 1u64 && rare_policy_errors(stage, false, it) == 0u64
             }
         }
     }
