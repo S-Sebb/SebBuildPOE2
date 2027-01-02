@@ -241,6 +241,9 @@ pub fn chayula_dagger_spec() -> sebbuild.poe_types.BuildSpec {
         allowed_ascendancies: ["Monk3"],
         allowed_weapon_classes: ["Daggers"],
         dual_wield_allowed: true,
+        // The user plays this build with two daggers from Act 1 on.
+        off_hand_classes: ["Daggers"],
+        off_hand_required: true,
         default_armour_archetype: "ev_es",
         export_locale: .En,
         build_dir: "builds/chayula_dagger_en",

@@ -2010,7 +2010,7 @@ pub fn legal_offhand_bases_for_set(
     let max_lv = std.num.min(stage.char_lv, stage.ilvl_cap)
     if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(main_class) { return [] }
     if main_class == "Bows" {
-        return sebbuild.poe_catalog.legal_armour_bases(cat, "Quivers", "any", max_lv)
+        return if spec.off_hand_allows("Quivers") { sebbuild.poe_catalog.legal_armour_bases(cat, "Quivers", "any", max_lv) } else { [] }
     }
     if !sebbuild.poe_items.is_weapon_class(main_class)
         || (weapon_is_two_hand(main_class) && !(allow_gb && is_gb_allowed_2h_class(main_class))) { return [] }
@@ -2019,6 +2019,7 @@ pub fn legal_offhand_bases_for_set(
     let pools = Vec.new<Vec<sebbuild.poe_types.BaseItemDef>>()
     for cls in ["Bucklers", "Foci", "Shields"] {
         if stage.off_hand == .Weapon { break }
+        if !spec.off_hand_allows(cls) { continue }
         let bases = sebbuild.poe_catalog.legal_armour_bases(cat, cls, "any", max_lv)
         if cls == "Shields" {
             for tag in ["str", "str_dex", "str_int"] {
@@ -2035,7 +2036,7 @@ pub fn legal_offhand_bases_for_set(
     if spec.dual_wield_allowed && stage.off_hand != .NoWeapon && sebbuild.poe_items.is_martial_weapon_class(main_class) {
         let weapons = Vec.new<sebbuild.poe_types.BaseItemDef>()
         for b in sebbuild.poe_catalog.legal_weapon_bases(cat, spec, stage) {
-            if sebbuild.poe_items.is_martial_weapon_class(b.item_class)
+            if sebbuild.poe_items.is_martial_weapon_class(b.item_class) && spec.off_hand_allows(b.item_class)
                 && (!weapon_is_two_hand(b.item_class) || (allow_gb && is_gb_allowed_2h_class(b.item_class))) {
                 weapons.push(b.clone())
             }
@@ -2078,7 +2079,7 @@ priv fn assemble_rare_offhand(
     params: AssembleParams,
 ) -> Option<sebbuild.poe_types.LiteralItem> needs { std.sys.Fs } {
     let pool = legal_offhand_bases(cat, spec, stage, main_class)
-    let dual = params.dual_wield && spec.dual_wield_allowed && sebbuild.poe_items.is_martial_weapon_class(main_class)
+    let dual = (params.dual_wield || spec.always_dual_wields()) && spec.dual_wield_allowed && sebbuild.poe_items.is_martial_weapon_class(main_class)
         && !weapon_is_two_hand(main_class)
     let ranked = Vec.new<sebbuild.poe_types.BaseItemDef>()
     for b in pool {

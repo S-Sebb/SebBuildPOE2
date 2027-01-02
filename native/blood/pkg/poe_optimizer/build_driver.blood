@@ -414,6 +414,8 @@ fn optimize_progression(
     for idx in 0u64..stages.len() {
         let stage = stages[idx]
         let jobs = path_jobs(stage, paths.view_of(), opts.fast)
+        // With one kind of off hand there is no other to try.
+        if spec.always_dual_wields() { jobs = [(p, s) for (p, s) in jobs.view_of() if s != .OtherHand] }
         let runs = if jobs.len() > 1u64 {
             let all = Vec.new<u64>()
             for i in 0u64..jobs.len() { all.push(i) }

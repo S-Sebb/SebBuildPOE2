@@ -13598,6 +13598,13 @@ priv fn evaluate_hydrated_windows(
             }
         }
     }
+    for (set, main, off) in [(1i32, sebbuild.poe_types.ItemSlot.Weapon1, sebbuild.poe_types.ItemSlot.Offhand1), (2i32, .Weapon2, .Offhand2), (3i32, .Weapon3, .Offhand3)] {
+        if spec.off_hand_classes.is_empty() { break }
+        match off_hand_class(world, state, off) {
+            .Some(cls) => if !spec.off_hand_allows(cls) { errors.push("Weapon Set ${set} holds ${cls} in the off hand, which this build does not use") },
+            .None => if spec.off_hand_required && item_in_slot(state, main) { errors.push("Weapon Set ${set} needs ${std.text.join(spec.off_hand_classes, " or ")} in the off hand") },
+        }
+    }
     // Binds one start of the search only. Specs and saved builds use `.Any`.
     if stage.off_hand != .Any {
         let weapon = off_hand_weapon(world, state) ?? false
@@ -13896,10 +13903,19 @@ pub fn new_main_attacks(previous: [str], state: sebbuild.poe_types.BuildState) -
 
 /// Whether the off hand of Weapon Set 1 holds a weapon, if it holds anything.
 pub fn off_hand_weapon(world: WorldContext, state: sebbuild.poe_types.BuildState) -> Option<bool> {
+    let .Some(cls) = off_hand_class(world, state, .Offhand1) else { return .None }
+    .Some(sebbuild.poe_items.is_martial_weapon_class(cls))
+}
+
+priv fn off_hand_class(world: WorldContext, state: sebbuild.poe_types.BuildState, slot: sebbuild.poe_types.ItemSlot) -> Option<str> {
     for it in state.items.view_of() {
-        if it.slot != .Offhand1 { continue }
+        if it.slot != slot { continue }
         let .Some(def) = sebbuild.poe_catalog.get_base_def(world.catalog, it.base_name) else { return .None }
-        return .Some(sebbuild.poe_items.is_martial_weapon_class(def.item_class))
+        return .Some(def.item_class.clone())
     }
     .None
+}
+
+priv fn item_in_slot(state: sebbuild.poe_types.BuildState, slot: sebbuild.poe_types.ItemSlot) -> bool {
+    for it in state.items.view_of() { if it.slot == slot { break true } } else { false }
 }

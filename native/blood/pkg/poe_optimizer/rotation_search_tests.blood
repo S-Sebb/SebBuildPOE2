@@ -91,6 +91,7 @@ test "mapping contest still fits attacks when the boss gem is bound to both weap
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        spec.off_hand_classes = []
         let stage = spec.stages[7u64].clone()
         // The committed pack predates the current whole and per-slot caps.
         stage.tier = .Chase

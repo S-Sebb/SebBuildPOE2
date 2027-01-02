@@ -2637,7 +2637,8 @@ pub fn run_defensive_ehp_upgrade_pass(
     // 0. If wielding a 1H Weapon1 with no Offhand1 equipped and still below EHP floor,
     // synthesize a legal attribute-fitting defensive Shield/Buckler/Focus for Offhand1.
     let has_off1 = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Offhand1) is .Some(_)
-    if !has_off1 {
+    let shields = spec.off_hand_allows("Shields") || spec.off_hand_allows("Bucklers") || spec.off_hand_allows("Foci")
+    if !has_off1 && shields {
         let w1_is_1h = match sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Weapon1) {
             .Some(w1) => match world.items.find_base(w1.base_name) {
                 .Some(wid) => !sebbuild.poe_items.is_two_hand_weapon_class(world.items.bases[wid.to_u64()].item_class),
@@ -2655,7 +2656,7 @@ pub fn run_defensive_ehp_upgrade_pass(
                 for bi in 0u64..world.items.bases.len() {
                     let b = world.items.bases[bi]
                     if world.items.hidden_base(b.id) { continue }
-                    if !sebbuild.poe_items.is_shield_class(b.item_class) { continue }
+                    if !sebbuild.poe_items.is_shield_class(b.item_class) || !spec.off_hand_allows(b.item_class) { continue }
                     if b.req_lv > max_lv0 { continue }
                     if !attr_fits_with_margin(av_str0, b.req_str, req_margin)
                         || !attr_fits_with_margin(av_dex0, b.req_dex, req_margin)
@@ -2719,7 +2720,7 @@ pub fn run_defensive_ehp_upgrade_pass(
 
     // 0b. If wielding a 2H Weapon1 and still below EHP floor while spec allows a 1H weapon
     // class (e.g. One Hand Swords), try transitioning to a legal 1H weapon + Shield for Offhand1.
-    if !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !has_off1 {
+    if !stage.meets_ehp_floor(cur_res.sim_ehp_min) && !has_off1 && shields {
         let w1_is_2h = match sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), .Weapon1) {
             .Some(w1) => match world.items.find_base(w1.base_name) {
                 .Some(wid) => sebbuild.poe_items.is_two_hand_weapon_class(world.items.bases[wid.to_u64()].item_class),

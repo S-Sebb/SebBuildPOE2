@@ -80,3 +80,26 @@ test "a path pays a little for each passive it refunds and buys again" {
     assert rebought_passives([a.clone(), a.clone(), with_passives([1i32, 3i32])]) == 0u64
     assert rebought_passives([b, with_passives([2i32])]) == 0u64
 }
+
+test "a build that fixes its off hand is only offered and only accepts that kind" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
+        let daggers = sebbuild.poe_specs.chayula_dagger_spec()
+        let swords = sebbuild.poe_specs.maa_sword_spec()
+        assert daggers.always_dual_wields() && !swords.always_dual_wields()
+        for stage in daggers.stages.view_of() {
+            let bases = sebbuild.poe_opt_gear_assembly.legal_offhand_bases_for_set(world.catalog, daggers, stage, "Daggers", false)
+            assert !bases.is_empty()
+            for b in bases { assert b.item_class == "Daggers" }
+            for it in sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(
+                world.catalog, world.items, world.uniques, daggers, stage, .Offhand1, false, false, 20i32) {
+                let .Some(base) = sebbuild.poe_catalog.get_base_def(world.catalog, it.base_name) else { assert false; return }
+                assert base.item_class == "Daggers"
+            }
+        }
+        let stage = swords.stages[7u64]
+        let free = sebbuild.poe_opt_gear_assembly.legal_offhand_bases_for_set(world.catalog, swords, stage, "One Hand Swords", false)
+        let shield = for b in free { if b.item_class == "Shields" { break true } } else { false }
+        assert shield
+    }
+}

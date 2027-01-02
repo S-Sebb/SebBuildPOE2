@@ -44,6 +44,7 @@ fn search_unique_items(
         let .Some(e) = udb.get_entry_view(id) else { continue }
         if !requested.is_empty() && e.name_en != requested { continue }
         if cat.banned_uniques.contains_str(e.name_en) { continue }
+        if (slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3) && !spec.off_hand_allows(e.item_class) { continue }
         if e.slot_str == "Weapon1" {
             if !spec.allowed_weapon_classes.is_empty() && !spec.allowed_weapon_classes.contains(e.item_class) { continue }
             if slot == .Offhand1 || slot == .Offhand2 || slot == .Offhand3 {

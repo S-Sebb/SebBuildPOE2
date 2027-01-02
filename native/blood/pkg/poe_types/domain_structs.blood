@@ -157,12 +157,27 @@ pub struct BuildSpec {
     pub allowed_ascendancies: Vec<str>,
     pub allowed_weapon_classes: Vec<str>,
     pub dual_wield_allowed: bool,
+    // Item classes the off hand may hold in any weapon set. Empty for no limit.
+    pub off_hand_classes: Vec<str> = [],
+    // Every set that holds a weapon must fill its off hand as well.
+    pub off_hand_required: bool = false,
     pub default_armour_archetype: str,
     pub export_locale: ExportLocale,
     pub build_dir: str,
     pub pob_stem: str,
     pub stage_file_prefix: str,
     pub stages: Vec<StageSpec>,
+}
+
+pub fn BuildSpec.off_hand_allows(s: BuildSpec, item_class: str) -> bool {
+    s.off_hand_classes.is_empty() || s.off_hand_classes.contains(item_class)
+}
+
+/// Whether the build always fights with a weapon in each hand.
+pub fn BuildSpec.always_dual_wields(s: BuildSpec) -> bool {
+    if !s.off_hand_required || s.off_hand_classes.is_empty() { return false }
+    for c in s.off_hand_classes { if !s.allowed_weapon_classes.contains(c) { return false } }
+    true
 }
 
 // ---------------------------------------------------------------------------

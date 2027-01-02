@@ -455,7 +455,7 @@ pub fn make_seed_state(
         "ev_es"
     }
     let prev_w1: Option<sebbuild.poe_types.LiteralItem> = .None
-    let seed_dw = false
+    let seed_dw = spec.always_dual_wields()
     let seed_ci = false
     let seed_wbase = weaps[0u64].clone()
     let seed_asc = ""
@@ -467,7 +467,7 @@ pub fn make_seed_state(
     if prev_result is .Some(prev) {
         let ps = prev.state
         prev_w1 = find_item_in_slot(ps, .Weapon1)
-        seed_dw = spec.dual_wield_allowed && is_dw_equipped(cat, ps) && !is_two_hand_weapon_class(seed_wbase.item_class)
+        seed_dw = spec.dual_wield_allowed && (seed_dw || is_dw_equipped(cat, ps)) && !is_two_hand_weapon_class(seed_wbase.item_class)
         seed_ci = state_is_ci(ps)
 
         // Respec-locked weapon class continuity from previous stage
@@ -479,7 +479,7 @@ pub fn make_seed_state(
                         if weaps[i].item_class == prev_cls {
                             seed_wbase = weaps[i].clone()
                             seed_dw = spec.dual_wield_allowed
-                                && is_dw_equipped(cat, ps)
+                                && (spec.always_dual_wields() || is_dw_equipped(cat, ps))
                                 && !is_two_hand_weapon_class(seed_wbase.item_class)
                             break
                         }

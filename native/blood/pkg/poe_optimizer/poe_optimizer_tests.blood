@@ -163,6 +163,7 @@ test "Mid primary polish recovers affordable gem levels without requiring a trav
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        spec.off_hand_classes = []
         let stage = spec.stages[7u64]
         let loaded = sebbuild.poe_opt_io.load_results_file_raw(std.path.join(root, "builds/chayula_dagger_en/chayula_dagger_unified_results.json"))?
         let saved = published_state(world, loaded.results.stages[7u64].state)
@@ -5907,6 +5908,7 @@ test "mana flask rescue replays real gear under both timeline and budget gates" 
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        spec.off_hand_classes = []
         let loaded = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
         let stage = spec.stages[7u64]
         let saved = published_state(world, loaded.results.stages[7u64].state)

@@ -97,6 +97,7 @@ test "gear frontier prices exact armour and shield effects and respects socket r
     provide { std.sys.Host } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
         let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        spec.off_hand_classes = []
         let stage = spec.stages[8u64]
         let st = make_test_stage_result(9i32, "Late", 1.0).state
         let weapons = stage_rare_alternatives(world, spec, stage, st, .Weapon1, false)
