@@ -2,7 +2,7 @@
 namespace sebbuild.poe_types
 
 pub const CANONICAL_STAT_COUNT: u64 = 659u64
-pub const STAT_BLOCK_CAP: u64 = 992u64
+pub const STAT_BLOCK_CAP: u64 = 1000u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
@@ -896,6 +896,17 @@ pub const STAT_LIFE_ON_BLOCK: u16 = 985u16
 pub const STAT_MANA_ON_BLOCK: u16 = 986u16
 pub const STAT_ES_ON_BLOCK: u16 = 987u16
 pub const STAT_LIFE_PCT_ON_BLOCK: u16 = 988u16
+// "Defend with X% of Armour", as written on the line. Every line without a condition says 200%.
+pub const STAT_DEFEND_DOUBLE_ARMOUR: u16 = 995u16
+pub const STAT_DEFEND_NOT_LOW_ES_PCT: u16 = 996u16
+pub const STAT_DEFEND_WITH_ES_PCT: u16 = 135u16
+pub const STAT_DEFEND_DOUBLE_CHANCE: u16 = 997u16
+pub const STAT_DEFEND_VS_CRIT_PCT: u16 = 998u16
+pub const STAT_ARMOUR_IF_HIT_RECENTLY: u16 = 999u16
+pub const STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY: u16 = 127u16
+pub const STAT_MAX_ELE_RES_IF_HIT_RECENTLY: u16 = 128u16
+pub const STAT_LESS_TAKEN_NOT_HIT_RECENTLY: u16 = 142u16
+pub const STAT_LIFE_RECOUP_ALSO_ES: u16 = 140u16
 // Passives whose condition the simulator decides.
 pub const STAT_INC_COLD_HERALD_OF_ICE: u16 = 612u16
 pub const STAT_INC_FIRE_HERALD_OF_ASH: u16 = 594u16
@@ -950,7 +961,7 @@ pub const STAT_CURSE_AOE_INC: u16 = 1142u16
 pub const STAT_DAMAGING_AILMENT_DUR_INC: u16 = 60u16
 pub const STAT_DAMAGING_AILMENT_MAG_INC: u16 = 42u16
 pub const STAT_DECAY_INC: u16 = 1152u16
-pub const STAT_DEFLECT_CRIT_PREVENT_PCT: u16 = 1153u16
+pub const STAT_DEFLECT_CRIT_PREVENT_PCT: u16 = 994u16
 pub const STAT_DEFLECT_RATING_WHILE_MOVING: u16 = 1156u16
 pub const STAT_ELE_RECOUP_ES_PCT: u16 = 991u16
 pub const STAT_EMP_EXTRA_COLD: u16 = 140u16
@@ -958,7 +969,7 @@ pub const STAT_EMP_EXTRA_PHYS_FIRE: u16 = 142u16
 pub const STAT_EMPOWERED_EXTRA_PHYS_PCT: u16 = 149u16
 pub const STAT_ES_RECHARGE_RATE: u16 = 989u16
 pub const STAT_ES_RECHARGE_RATE_INC: u16 = 990u16
-pub const STAT_ES_RECOUP_PCT: u16 = 1183u16
+pub const STAT_ES_RECOUP_PCT: u16 = 992u16
 pub const STAT_ES_TO_AILMENT_THRESHOLD: u16 = 979u16
 pub const STAT_ES_TO_STUN_THRESHOLD: u16 = 1185u16
 pub const STAT_EV_AS_EXTRA_ARMOUR_PCT: u16 = 1187u16
@@ -1016,8 +1027,8 @@ pub const STAT_MS_PENALTY_RED: u16 = 1513u16
 pub const STAT_MS_PENALTY_RED_WHILE_READIED: u16 = 1514u16
 pub const STAT_ONSLAUGHT_ON_FLASK: u16 = 1520u16
 pub const STAT_OPENING_BLOW_CRIT_MULTI: u16 = 205u16
-pub const STAT_PHYS_RECOUP_ES_PCT: u16 = 1535u16
-pub const STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT: u16 = 1540u16
+pub const STAT_PHYS_RECOUP_ES_PCT: u16 = 149u16
+pub const STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT: u16 = 993u16
 pub const STAT_PIN_DUR_INC: u16 = 1545u16
 pub const STAT_PRESENCE_AOE_INC: u16 = 1549u16
 pub const STAT_RAGE_FILL_CHANCE_ON_HIT: u16 = 1553u16
@@ -1242,7 +1253,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         150u16 => "damaging_ailment_faster_pct",
         42u16 => "damaging_ailment_mag_inc",
         1152u16 => "decay_inc",
-        1153u16 => "deflect_crit_prevent_pct",
+        994u16 => "deflect_crit_prevent_pct",
         154u16 => "deflect_prevent_pct",
         155u16 => "deflect_rating_inc",
         1156u16 => "deflect_rating_while_moving",
@@ -1269,7 +1280,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         180u16 => "es_recharge_delay_set",
         989u16 => "es_recharge_rate",
         990u16 => "es_recharge_rate_inc",
-        1183u16 => "es_recoup_pct",
+        992u16 => "es_recoup_pct",
         979u16 => "es_to_ailment_threshold",
         1185u16 => "es_to_stun_threshold",
         186u16 => "ev_as_extra_armour",
@@ -1600,12 +1611,12 @@ pub fn stat_name_from_id(id: u16) -> str {
         532u16 => "phys_life_recoup_pct",
         533u16 => "phys_mana_leech",
         534u16 => "phys_prevented_life_recoup_pct",
-        1535u16 => "phys_recoup_es_pct",
+        149u16 => "phys_recoup_es_pct",
         536u16 => "phys_taken_as_chaos",
         537u16 => "phys_taken_as_cold",
         538u16 => "phys_taken_as_fire",
         539u16 => "phys_taken_as_light",
-        1540u16 => "phys_taken_as_random_ele_pct",
+        993u16 => "phys_taken_as_random_ele_pct",
         541u16 => "phys_to_chaos_pct",
         542u16 => "physical_gem_lv",
         543u16 => "physical_spell_gem_lv",
@@ -2222,7 +2233,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "damaging_ailment_faster_pct" => .Some(150u16),
         "damaging_ailment_mag_inc" => .Some(42u16),
         "decay_inc" => .Some(1152u16),
-        "deflect_crit_prevent_pct" => .Some(1153u16),
+        "deflect_crit_prevent_pct" => .Some(994u16),
         "deflect_prevent_pct" => .Some(154u16),
         "deflect_rating_inc" => .Some(155u16),
         "deflect_rating_while_moving" => .Some(1156u16),
@@ -2249,7 +2260,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "es_recharge_delay_set" => .Some(180u16),
         "es_recharge_rate" => .Some(989u16),
         "es_recharge_rate_inc" => .Some(990u16),
-        "es_recoup_pct" => .Some(1183u16),
+        "es_recoup_pct" => .Some(992u16),
         "es_to_ailment_threshold" => .Some(979u16),
         "es_to_stun_threshold" => .Some(1185u16),
         "ev_as_extra_armour" => .Some(186u16),
@@ -2580,12 +2591,12 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "phys_life_recoup_pct" => .Some(532u16),
         "phys_mana_leech" => .Some(533u16),
         "phys_prevented_life_recoup_pct" => .Some(534u16),
-        "phys_recoup_es_pct" => .Some(1535u16),
+        "phys_recoup_es_pct" => .Some(149u16),
         "phys_taken_as_chaos" => .Some(536u16),
         "phys_taken_as_cold" => .Some(537u16),
         "phys_taken_as_fire" => .Some(538u16),
         "phys_taken_as_light" => .Some(539u16),
-        "phys_taken_as_random_ele_pct" => .Some(1540u16),
+        "phys_taken_as_random_ele_pct" => .Some(993u16),
         "phys_to_chaos_pct" => .Some(541u16),
         "physical_gem_lv" => .Some(542u16),
         "physical_spell_gem_lv" => .Some(543u16),
@@ -3008,7 +3019,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "damaging_ailment_faster_pct" => .Some(150u16),
         "damaging_ailment_mag_inc" => .Some(42u16),
         "decay_inc" => .Some(1152u16),
-        "deflect_crit_prevent_pct" => .Some(1153u16),
+        "deflect_crit_prevent_pct" => .Some(994u16),
         "deflect_prevent_pct" => .Some(154u16),
         "deflect_rating_inc" => .Some(155u16),
         "deflect_rating_while_moving" => .Some(1156u16),
@@ -3035,7 +3046,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "es_recharge_delay_set" => .Some(180u16),
         "es_recharge_rate" => .Some(989u16),
         "es_recharge_rate_inc" => .Some(990u16),
-        "es_recoup_pct" => .Some(1183u16),
+        "es_recoup_pct" => .Some(992u16),
         "es_to_ailment_threshold" => .Some(979u16),
         "es_to_stun_threshold" => .Some(1185u16),
         "ev_as_extra_armour" => .Some(186u16),
@@ -3366,12 +3377,12 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "phys_life_recoup_pct" => .Some(532u16),
         "phys_mana_leech" => .Some(533u16),
         "phys_prevented_life_recoup_pct" => .Some(534u16),
-        "phys_recoup_es_pct" => .Some(1535u16),
+        "phys_recoup_es_pct" => .Some(149u16),
         "phys_taken_as_chaos" => .Some(536u16),
         "phys_taken_as_cold" => .Some(537u16),
         "phys_taken_as_fire" => .Some(538u16),
         "phys_taken_as_light" => .Some(539u16),
-        "phys_taken_as_random_ele_pct" => .Some(1540u16),
+        "phys_taken_as_random_ele_pct" => .Some(993u16),
         "phys_to_chaos_pct" => .Some(541u16),
         "physical_gem_lv" => .Some(542u16),
         "physical_spell_gem_lv" => .Some(543u16),

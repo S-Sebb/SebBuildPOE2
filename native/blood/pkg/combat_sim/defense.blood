@@ -590,6 +590,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     // before the final point of life, without benefiting from MoM.
     life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max)
     let life_recoup = 0.0
+    let also_es = 0.0
     if inc_cm {
         life_pool = life_pool + std.f64.max(0.0, inp.guard_amount)
         let total_taken = non_ch_raw + t_chaos
@@ -625,6 +626,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             base_r
         }
         if !is_ci { life_recoup = std.f64.max(0.0, eff_recoup_pct) / 100.0 }
+        if gains.life_recoup_also_es { also_es = std.f64.max(0.0, eff_recoup_pct) / 100.0 }
         if inp.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
             let mm_ehp_dmg = inp.max_mana * (inp.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * ch_m
             life_pool = std.f64.max(1.0, life_pool - mm_ehp_dmg)
@@ -653,7 +655,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         }
     }
     let rates = GainRates { recoup_s: 8.0 / std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0) }
-    if gains.any() || life_recoup > 0.0 {
+    if gains.any() || life_recoup > 0.0 || also_es > 0.0 {
         // With part of the damage taken from Mana, Life that comes back counts for more, and Mana
         // only when it is the pool that runs out.
         let plain = if inc_cm { inp.mom_effective_life } else { compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac) }
@@ -666,7 +668,9 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         rates.life_recoup_per_hit = life_recoup * (non_ch + ch_life_mult * ch_hit) * worth
         rates.es_per_hit = block_c * gains.es_per_block
         rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c) } else { 0.0 })
-        rates.es_recoup_per_hit = gains.ele_recoup_es * t_ele * mit
+        rates.es_recoup_per_hit = (gains.ele_recoup_es * t_ele + gains.phys_recoup_es * t_phys + gains.chaos_recoup_es * t_chaos) * mit
+            + gains.phys_prevented_es * t_phys_prevented * (1.0 - block_c)
+            + also_es * (non_ch + ch_life_mult * ch_hit)
         rates.recharge_per_hit = recharge_per_hit(gains.recharge_per_s, gains.recharge_delay_s, ev_c, if bdt_frac > 0.0 { 0.0 } else { block_c }, es_rate)
     }
     // The floor leaves damage over time out, like PoB2.

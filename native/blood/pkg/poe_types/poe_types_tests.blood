@@ -394,7 +394,7 @@ test "w30a stat_keys 880..885 roundtrip" {
 
 test "w31a stat_keys 886..896 roundtrip" {
     assert CANONICAL_STAT_COUNT == 659u64
-    assert STAT_BLOCK_CAP == 992u64
+    assert STAT_BLOCK_CAP == 1000u64
 
     assert STAT_META_SKILL_RES_EFF == 886u16
     assert STAT_RES_EFF_PER_IDOL == 887u16

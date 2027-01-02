@@ -6,6 +6,9 @@ namespace sebbuild.poe_sim_defense
 priv const ARMOUR_RATIO: f64 = 10.0
 priv const BASE_DEFLECT_DR: f64 = 0.40
 priv const DEFLECT_CHANCE_CAP: f64 = 0.95
+// Evasion Rating while Hit Recently, and whether it is set. poe_sim_stats/constants.blood:404-407.
+priv const EX_EV_ON_HIT: u16 = 850u16
+priv const EX_HAS_EV_ON_HIT: u16 = 851u16
 // Defensive Styles (node 57008, Duelist1 / Master at Arms):
 // - 60964 Restraint: prevent 0.5% of Life Loss from Hits per Rage, max 50% (lost over 4s); 30% less Rage effects.
 priv const DEF_STYLE_RESTRAINT_PER_RAGE: f64 = 0.005
@@ -260,9 +263,11 @@ priv fn build_conv_matrix(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, e
     let p_c: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_COLD)) / 100.0
     let p_l: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_LIGHT)) / 100.0
     let p_ch: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_CHAOS)) / 100.0
-    mat[1u64] = mat[1u64] + p_f
-    mat[2u64] = mat[2u64] + p_c
-    mat[3u64] = mat[3u64] + p_l
+    // PoB2 0.28 ModParser.lua:5955-5959: a third each.
+    let p_any: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT)) / 300.0
+    mat[1u64] = mat[1u64] + p_f + p_any
+    mat[2u64] = mat[2u64] + p_c + p_any
+    mat[3u64] = mat[3u64] + p_l + p_any
     mat[4u64] = mat[4u64] + p_ch
 
     if ex.has_xophs_blood && ex.non_fire_taken_as_fire_pct > 0.0 {
@@ -337,6 +342,51 @@ priv fn effective_combat_rage(ex: DefenseExtras) -> f64 {
     if std.f64.is_finite(rage) { std.f64.max(0.0, rage) } else { 0.0 }
 }
 
+priv fn armour_inc_pct(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, more: f64) -> f64 {
+    ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_PCT) + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC) + more
+}
+
+// resolve_stats.blood counts "if you haven't been Hit Recently" in full, like PoB2's default view.
+// `hit` is the share of a fight in which the opposite holds.
+priv fn armour_hit_mult(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, hit: f64) -> f64 {
+    let s = ws_stats.stats
+    let change = hit * (s.get(sebbuild.poe_types.STAT_ARMOUR_IF_HIT_RECENTLY) - s.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC))
+    if change == 0.0 { return 1.0 }
+    let now = std.f64.max(0.01, 1.0 + armour_inc_pct(ws_stats, 0.0) / 100.0)
+    std.f64.max(0.0, now + change / 100.0) / now
+}
+
+// Evasion averaged over a fight, and the share of it in which the character was Hit Recently.
+// Each decides the other.
+priv fn evasion_in_fight(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, evasion: f64, accuracy: f64, cap: f64) -> (f64, f64) {
+    let s = ws_stats.stats
+    let after = if s.get(EX_HAS_EV_ON_HIT) > 0.0 && ws_stats.evasion > 0.0 {
+        evasion * s.get(EX_EV_ON_HIT) / ws_stats.evasion
+    } else { evasion }
+    let hit = 1.0
+    for _ in 0u64..12u64 {
+        let e = if ex.cannot_evade { 0.0 } else { sebbuild.combat_sim.evade_share(evasion + hit * (after - evasion), accuracy, ex.unlucky_evade, cap) }
+        hit = 0.5 * (hit + sebbuild.combat_sim.hit_recently(e))
+    }
+    (evasion + hit * (after - evasion), hit)
+}
+
+// "Defend with X% of Armour" as extra Armour against hits: the best source counts, like PoB2's
+// ArmourDefense (CalcDefence.lua:1496). `es_share` is the Energy Shield's part of everything the
+// enemy has to take, `crits` the share of hits that are critical, `reduction` what Armour prevents
+// of a standard hit. ASSUMPTIONS.md G-MECH-21.
+priv fn defend_extra(s: sebbuild.poe_types.StatBlock, combat: bool, es_share: f64, crits: f64, reduction: f64) -> f64 {
+    let always = if s.get(sebbuild.poe_types.STAT_DEFEND_DOUBLE_ARMOUR) > 0.0 { 1.0 } else { 0.0 }
+    let not_low = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_NOT_LOW_ES_PCT) / 100.0 - 1.0)
+    if !combat { return std.f64.max(always, not_low) }
+    // Low is 35% or less. What is true only part of the time saves less than its average Armour says.
+    let some = std.f64.max(0.65 * es_share * not_low, es_share * std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_WITH_ES_PCT) / 100.0 - 1.0))
+    let chance = std.f64.clamp(s.get(sebbuild.poe_types.STAT_DEFEND_DOUBLE_CHANCE) / 100.0, 0.0, 1.0) / (1.0 + reduction)
+    let crit_x = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_DEFEND_VS_CRIT_PCT) / 100.0 - 1.0)
+    let best = std.f64.max(always, std.f64.max(some, chance))
+    best + crits * std.f64.max(0.0, crit_x - best) / (1.0 + reduction * crit_x)
+}
+
 // Vengeful Fury (54937): "Every Rage also grants 1% increased Armour".
 // Scales Armour additively ONLY for the delta `effective_combat_rage - base_assumed_rage`
 // so Rage already applied by `resolve_stats.blood` is never double-counted.
@@ -367,10 +417,7 @@ priv fn vengeful_fury_armour_mult(
     } else {
         0.0
     }
-    let ar_inc_base: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_PCT)
-        + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_NOT_BEEN_HIT_REC)
-        + surr_ar_inc
-        + base_rage * ar_per_rage
+    let ar_inc_base: f64 = armour_inc_pct(ws_stats, surr_ar_inc + base_rage * ar_per_rage)
     let base_scale: f64 = std.f64.max(1e-6, 1.0 + ar_inc_base / 100.0)
     let new_scale: f64 = std.f64.max(0.0, 1.0 + (ar_inc_base + extra_rage * ar_per_rage) / 100.0)
     new_scale / base_scale
@@ -1014,7 +1061,7 @@ pub fn compute_defense_for_ws_with(
         energy_shield: eff_es,
         armour: phys_armour,
         armour_applies_to_ele_pct: ele_ar_pct_eff,
-        armour_defence_inc: 0.0,
+        armour_defence_inc: defend_extra(ws_stats.stats, !bare, eff_es / std.f64.max(1.0, eff_es + mom_life), 0.05 * (1.0 - evade_c), phys_armour / (phys_armour + 9650.0)),
         max_dr: 0.90,
         res: [0.0, net_fire / 100.0, net_cold / 100.0, net_light / 100.0, net_chaos / 100.0],
         ele_pen_pct: ex.ele_pen_pct,
@@ -1454,7 +1501,7 @@ pub fn wind_dancer_stages_for(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStat
 }
 
 // What the standard enemy's attacks give back. ASSUMPTIONS.md G-MECH-19.
-fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, wind_dancer: f64, evade: f64, combat: bool) -> sebbuild.combat_sim.BurstGains {
+fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, wind_dancer: f64, evade: f64, boss: bool, combat: bool) -> sebbuild.combat_sim.BurstGains {
     let s = ws_stats.stats
     let g = sebbuild.combat_sim.BurstGains {
         life_per_block: s.get(sebbuild.poe_types.STAT_LIFE_ON_BLOCK) + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_PCT_ON_BLOCK) / 100.0,
@@ -1466,6 +1513,8 @@ fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: Defen
     // PoB2's EHP has nothing that comes back over time, so the floor leaves the rest out.
     if !combat { return g }
     if ex.life_at_rest { g.life_per_s = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S)) }
+    g.life_per_s += ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY) / 100.0
+        * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0) * sebbuild.combat_sim.hit_recently(evade)
     if ex.es_at_rest {
         g.es_per_s += std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_ES_REGEN_OUT_S))
         if s.get(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) <= 0.0 {
@@ -1475,7 +1524,13 @@ fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: Defen
             g.recharge_delay_s = ex.es_recharge_delay_s
         }
     }
-    g.ele_recoup_es = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT)) / 100.0
+    let all = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_ES_RECOUP_PCT)) / 100.0
+    g.ele_recoup_es = all + std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT)) / 100.0
+    g.phys_recoup_es = all + std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_PHYS_RECOUP_ES_PCT)) / 100.0
+    g.chaos_recoup_es = all
+    // Keywords.txt:946-952: a Unique monster has 20 Power, an average one 1.
+    g.phys_prevented_es = (if boss { 0.2 } else { 0.01 }) * std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER))
+    g.life_recoup_also_es = s.get(sebbuild.poe_types.STAT_LIFE_RECOUP_ALSO_ES) > 0.0
     g
 }
 
@@ -1522,7 +1577,6 @@ priv fn estimate_pob2_total_ehp_core(
     let mom_frac_eff: f64 = std.f64.clamp(uncond_mom_frac + ff_mom / 100.0, 0.0, 1.0)
     let mom_life: f64 = compute_mom_pool(eff_life, avail_mana, mom_frac_eff)
 
-    let base_ev: f64 = std.f64.max(0.0, evasion_ov) * (if include_combat_mods { ex.self_blinded_ev_mult } else { 1.0 })
     // `resolve_stats.blood` already applies the single 25% less Evasion penalty for Protect me from Harm (node 65173).
     let enemy_acc: f64 = if ex.enemy_accuracy_override > 0.0 {
         ex.enemy_accuracy_override
@@ -1531,9 +1585,16 @@ priv fn estimate_pob2_total_ehp_core(
     }
     let ev_cap_pct: f64 = if ex.max_evade_chance_cap_pct > 0.0 { ex.max_evade_chance_cap_pct } else { 95.0 }
     let ev_cap: f64 = std.f64.clamp(ev_cap_pct / 100.0, 0.0, 0.95)
+    let base_ev: f64 = std.f64.max(0.0, evasion_ov)
+    let hit = 0.0
+    if include_combat_mods {
+        let (average, share) = evasion_in_fight(ws_stats, ex, base_ev * ex.self_blinded_ev_mult, enemy_acc, ev_cap)
+        base_ev = average
+        hit = share
+    }
     let wind_dancer: f64 = 1.0 + 0.10 * wind_dancer_stages_for(ws_stats, ex, base_ev, enemy_acc, ev_cap)
     let eff_ev: f64 = base_ev * wind_dancer
-    let eff_armour: f64 = std.f64.max(0.0, armour_ov)
+    let eff_armour: f64 = std.f64.max(0.0, armour_ov) * (if include_combat_mods { armour_hit_mult(ws_stats, hit) } else { 1.0 })
     let phys_armour: f64 = if ex.protect_me_from_harm { eff_armour + eff_ev } else { eff_armour }
     let evade_c_raw: f64 = if ex.cannot_evade { 0.0 } else { player_evade_chance(eff_ev, enemy_acc) }
     let evade_c: f64 = apply_unlucky_evade(evade_c_raw, ex.unlucky_evade, ev_cap)
@@ -1549,11 +1610,17 @@ priv fn estimate_pob2_total_ehp_core(
     } else {
         defl_c_lucky
     }
+    // Every attack of the standard enemy brings all three Elements.
+    let hit_max_res = hit * ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_ELE_RES_IF_HIT_RECENTLY)
     let eff_self_cursed: bool = include_combat_mods && (ex.self_cursed || ex.has_atziri_allure || ex.curses_reflected_to_self)
     let (net_fire, net_cold, net_light, net_chaos) = resolve_net_resistances(
         ws_stats, ex, eff_self_cursed, include_combat_mods && ex.has_seraphs_heart, is_ci,
-        max_res_f_ov, max_res_c_ov, max_res_l_ov,
+        std.f64.min(90.0, max_res_f_ov + hit_max_res), std.f64.min(90.0, max_res_c_ov + hit_max_res), std.f64.min(90.0, max_res_l_ov + hit_max_res),
     )
+    // PoB2 0.28 Data/Misc.lua: 5% of hits are critical, once they are not evaded.
+    let crits = 0.05 * (1.0 - evade_c)
+    let defended = 1.0 + defend_extra(ws_stats.stats, include_combat_mods, eff_es / std.f64.max(1.0, eff_es + mom_life), crits, phys_armour / (phys_armour + 9650.0))
+    let crit_deflect = if include_combat_mods { crits * 1.3 / (1.0 + 0.3 * crits) * ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_CRIT_PREVENT_PCT) } else { 0.0 }
 
     let r_frac: f64 = if is_ci { 0.0 } else { restraint_prevent_frac(ex.def_style_restraint_rage) }
     let ehp_has_sf: bool = ex.has_sacrifice_of_flesh || r_frac > 0.0
@@ -1575,8 +1642,8 @@ priv fn estimate_pob2_total_ehp_core(
         non_fire_taken_as_fire_pct: 0.0,
         evade_chance: evade_c,
         ev_cap_pct: ex.max_evade_chance_cap_pct,
-        armour: eff_armour,
-        effective_armour_for_phys: phys_armour,
+        armour: eff_armour * defended,
+        effective_armour_for_phys: phys_armour * defended,
         armour_applies_to_ele_pct: std.f64.max(0.0, ex.armour_to_ele_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_ELE)),
         ele_extra_armour: eff_ev * std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_EVASION_TO_ELE_DR)) / 100.0,
         armour_to_fire_pct: std.f64.max(0.0, ex.armour_to_fire_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_ARMOUR_TO_FIRE)),
@@ -1596,7 +1663,7 @@ priv fn estimate_pob2_total_ehp_core(
         block_chance: if ex.cannot_block { 0.0 } else { std.f64.clamp(block_pct_ov / 100.0, 0.0, max_block_cap_frac) },
         block_dmg_taken_frac: std.f64.clamp(ex.block_dmg_taken_pct / 100.0, 0.0, 1.0),
         deflect_chance: defl_c,
-        deflect_prevent_pct: ex.deflect_prevent_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT),
+        deflect_prevent_pct: ex.deflect_prevent_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECT_PREVENT_PCT) + crit_deflect,
         energy_shield: eff_es,
         effective_life: eff_life,
         mom_effective_life: mom_life,
@@ -1666,8 +1733,9 @@ priv fn estimate_pob2_total_ehp_core(
         ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
     }
     let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated, ailments_on_you(ws_stats, ex),
-        gains_in_burst(ws_stats, ex, wind_dancer, evade_c, include_combat_mods))
+        gains_in_burst(ws_stats, ex, wind_dancer, evade_c, boss, include_combat_mods))
     if include_combat_mods {
+        ehp = ehp / (1.0 - (1.0 - hit) * std.f64.clamp(ws_stats.stats.get(sebbuild.poe_types.STAT_LESS_TAKEN_NOT_HIT_RECENTLY) / 100.0, 0.0, 0.9))
         if ex.enemy_crit_dmg_more_pct > 0.0 {
             ehp = ehp / (1.0 + 0.06 * 0.30 * (ex.enemy_crit_dmg_more_pct / 100.0))
         }

@@ -20,12 +20,19 @@ pub struct BurstGains {
     // Energy Shield Recharge per second once it runs, and the wait for it. 0 without Recharge.
     pub recharge_per_s: f64 = 0.0,
     pub recharge_delay_s: f64 = 4.0,
-    pub ele_recoup_es: f64 = 0.0,  // share of Elemental damage taken Recouped as Energy Shield
+    // Shares Recouped as Energy Shield: of damage taken by type, of Physical damage prevented, and
+    // whatever is Recouped as Life a second time.
+    pub ele_recoup_es: f64 = 0.0,
+    pub phys_recoup_es: f64 = 0.0,
+    pub chaos_recoup_es: f64 = 0.0,
+    pub phys_prevented_es: f64 = 0.0,
+    pub life_recoup_also_es: bool = false,
 }
 
 pub fn BurstGains.any(g: BurstGains) -> bool {
     g.life_per_block > 0.0 || g.mana_per_block > 0.0 || g.es_per_block > 0.0 || g.ward_per_block > 0.0
         || g.es_per_s_blocked > 0.0 || g.es_per_s > 0.0 || g.life_per_s > 0.0 || g.recharge_per_s > 0.0 || g.ele_recoup_es > 0.0
+        || g.phys_recoup_es > 0.0 || g.chaos_recoup_es > 0.0 || g.phys_prevented_es > 0.0
 }
 
 // The same gains for one attack that lands, and per second.
@@ -111,6 +118,10 @@ pub fn ghost_dance_es_per_s(evasion: f64, evade: f64, gem_lv: i32, cooldown_rate
     let lost_per_s = std.f64.min(1.0 / every, (1.0 - evade) / ENEMY_ATTACK_S)
     0.02 * std.f64.max(0.0, evasion) * std.f64.min(1.0, RECENTLY_S * lost_per_s)
 }
+
+// Share of the time within 4 s of a Hit, which a Blocked one is too. Hits come at even gaps.
+@budget(max_heap_allocs: 0)
+pub fn hit_recently(evade: f64) -> f64 { std.f64.clamp(RECENTLY_S / ENEMY_ATTACK_S * (1.0 - evade), 0.0, 1.0) }
 
 // Share of the time within 4 s of a Block.
 @budget(max_heap_allocs: 0)

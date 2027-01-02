@@ -2703,3 +2703,50 @@ priv fn base_ele_input() -> sebbuild.combat_sim.DefenseInputC {
         conv: [0.0; 25], chaos_inoculation: 0i32, _pad: 0i32,
     }
 }
+
+test "every conditional defence counts in the EHP of a fight, and in the floor only where PoB2 has it" {
+    let ws = make_test_ws_stats(2000.0, 2000.0, 9000.0, 12000.0, 12000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(EX_EV_ON_HIT, 12000.0)
+    ws.stats.set(EX_HAS_EV_ON_HIT, 1.0)
+    ws.stats.set(sebbuild.poe_types.STAT_RECOUP_LIFE_PCT, 10.0)
+    ws.deflect_pct = 50.0
+    // Resistances above the maximum, so that a higher maximum has something to use.
+    for id in [sebbuild.poe_types.STAT_EX_RAW_FIRE_RES, sebbuild.poe_types.STAT_EX_RAW_COLD_RES, sebbuild.poe_types.STAT_EX_RAW_LIGHT_RES] { ws.stats.set(id, 90.0) }
+    // Evades 86%, so 4 s without a Hit do occur.
+    let bare = DefenseExtras { enemy_accuracy_override: 300.0 }
+    let fight = DefenseExtras { bare_pob: false, enemy_accuracy_override: 300.0 }
+    let floor0 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, bare, false)
+    let fight0 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, fight)
+    let in_floor: Vec<(u16, f64)> = [
+        (sebbuild.poe_types.STAT_DEFEND_DOUBLE_ARMOUR, 200.0), (sebbuild.poe_types.STAT_DEFEND_NOT_LOW_ES_PCT, 120.0),
+        (sebbuild.poe_types.STAT_PHYS_TAKEN_AS_RANDOM_ELE_PCT, 10.0),
+    ]
+    let only_fight: Vec<(u16, f64)> = [
+        (sebbuild.poe_types.STAT_DEFEND_WITH_ES_PCT, 180.0), (sebbuild.poe_types.STAT_DEFEND_DOUBLE_CHANCE, 10.0), (sebbuild.poe_types.STAT_DEFEND_VS_CRIT_PCT, 200.0),
+        (sebbuild.poe_types.STAT_ARMOUR_IF_HIT_RECENTLY, 20.0), (EX_EV_ON_HIT, 14000.0), (sebbuild.poe_types.STAT_MAX_ELE_RES_IF_HIT_RECENTLY, 2.0),
+        (sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY, 0.5), (sebbuild.poe_types.STAT_LESS_TAKEN_NOT_HIT_RECENTLY, 20.0), (sebbuild.poe_types.STAT_DEFLECT_CRIT_PREVENT_PCT, 15.0),
+        (sebbuild.poe_types.STAT_ES_RECOUP_PCT, 10.0), (sebbuild.poe_types.STAT_PHYS_RECOUP_ES_PCT, 10.0), (sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT, 10.0),
+        (sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER, 5.0), (sebbuild.poe_types.STAT_LIFE_RECOUP_ALSO_ES, 1.0),
+    ]
+    for (id, v) in in_floor {
+        let w = ws.clone()
+        w.stats.set(id, v)
+        let got = estimate_pob2_total_ehp_for_ws(w, 82i32, true, bare, false)
+        std.test.assert_eq("stat ${id} moves the floor from ${floor0} to ${got}", got > floor0 + 1.0, true)
+        assert estimate_combat_ehp_for_ws_full(w, 82i32, true, fight) > fight0 + 1.0
+    }
+    for (id, v) in only_fight {
+        let w = ws.clone()
+        w.stats.set(id, v)
+        let got = estimate_combat_ehp_for_ws_full(w, 82i32, true, fight)
+        std.test.assert_eq("stat ${id} moves a fight from ${fight0} to ${got}", got > fight0 + 0.5, true)
+        assert estimate_pob2_total_ehp_for_ws(w, 82i32, true, bare, false) == floor0
+    }
+    // "If you haven't been Hit Recently" is worth less in a fight than outside of one.
+    let calm = ws.clone()
+    calm.evasion = 18000.0
+    let always = calm.clone()
+    always.stats.set(EX_EV_ON_HIT, 18000.0)
+    let got = estimate_combat_ehp_for_ws_full(calm, 82i32, true, fight)
+    assert got > fight0 && got < estimate_combat_ehp_for_ws_full(always, 82i32, true, fight)
+}

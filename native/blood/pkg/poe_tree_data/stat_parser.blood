@@ -1379,6 +1379,21 @@ fn parse_clause(
         sebbuild.poe_types.STAT_RES_EFF_PER_IDOL
     } else if ends_with_sub(sl, "% of physical damage prevented recouped as energy shield per monster power") {
         sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER
+    // tree-1.0.0.json 32637, 50062, 17029, 21453, 35966 and 43250.
+    } else if sl == "defend with 200% of armour" {
+        sebbuild.poe_types.STAT_DEFEND_DOUBLE_ARMOUR
+    } else if starts_with_sub(sl, "defend with ") && ends_with_sub(sl, "% of armour while not on low energy shield") {
+        sebbuild.poe_types.STAT_DEFEND_NOT_LOW_ES_PCT
+    } else if starts_with_sub(sl, "defend with ") && ends_with_sub(sl, "% of armour against critical hits") {
+        sebbuild.poe_types.STAT_DEFEND_VS_CRIT_PCT
+    } else if ends_with_sub(sl, "% chance to defend with 200% of armour") {
+        sebbuild.poe_types.STAT_DEFEND_DOUBLE_CHANCE
+    } else if ends_with_sub(sl, "% increased armour if you have been hit recently") {
+        sebbuild.poe_types.STAT_ARMOUR_IF_HIT_RECENTLY
+    } else if ends_with_sub(sl, "% of maximum life per second if you have been hit recently") {
+        sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY
+    } else if ends_with_sub(sl, "% to maximum resistances of each elemental damage type you have been hit with recently") {
+        sebbuild.poe_types.STAT_MAX_ELE_RES_IF_HIT_RECENTLY
     } else if ends_with_sub(sl, "% increased evasion rating if energy shield recharge has started in the past 2 seconds") {
         sebbuild.poe_types.STAT_EV_IF_ES_RECHARGE_RECENTLY
     } else if starts_with_sub(sl, "slam skills have ") && ends_with_sub(sl, "% increased area of effect") {
