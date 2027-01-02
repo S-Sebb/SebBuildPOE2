@@ -219,3 +219,54 @@ fn fill_open_links(
     }
     evals
 }
+
+// Buffs one weapon set or both can still pay for. The last rounds of a complete stage try
+// these among many other changes, a quick stage only here.
+fn fill_spare_spirit(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    kw_table: sebbuild.poe_opt_tree_rules.NodeKeywordTable, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 needs { std.tasks.Tasks } {
+    let evals = 0u64
+    while score.legal {
+        let snap = build_eval_snapshot(world, spec, stage, st, score)
+        let ctx = build_skill_opt_ctx(world, spec, stage, st, snap, false)
+        if sebbuild.poe_opt_skills_spirit.skill_slots_used(st.skills.view_of()) >= ctx.skill_slots_max { break }
+        let sp = build_spirit_opt_ctx(world, spec, stage, st, snap, score, false)
+        let trials = Vec.new<sebbuild.poe_types.BuildState>()
+        for id in sp.pool_skill_ids.view_of() {
+            let sk = world.gems.skills[id.to_u64()]
+            if sk.is_triggered || sk.is_meta || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+            for mask in 1u8..4u8 {
+                if sk.must_be_both_weapon_sets && mask != 3u8 { continue }
+                let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_spirit_eq_for_state(st, sk, stage, mask, sp) else { continue }
+                let trial = clone_build_state(st)
+                trial.skills.push(eq)
+                if stage_budget_ok(world.economy, trial, stage) { trials.push(trial) }
+            }
+        }
+        let scoring = pool.scoring_stage.clone()
+        let now = score.objective
+        // The full measurement decides. It only runs for a buff that helps in the samples.
+        let short = eval_state(world, spec, stage, st).objective
+        let measured = std.tasks.par_map_dynamic<sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult>(trials.view_of(), 1u64, |t| {
+            let r = eval_state(world, spec, stage, t)
+            if r.legal && r.objective > short { measure_finalist(world, spec, scoring, t, r) } else { r.legal = false; r }
+        })
+        evals += trials.len() + 1u64
+        let dead = dead_passive_count(world, spec, bundle, kw_table, st)
+        let best: Option<u64> = .None
+        let bar = now + 0.000001
+        for k in 0u64..trials.len() {
+            if measured[k].legal && measured[k].objective > bar && dead_passive_count(world, spec, bundle, kw_table, trials[k]) <= dead {
+                best = .Some(k)
+                bar = measured[k].objective
+            }
+        }
+        let .Some(k) = best else { break }
+        st = trials[k].clone()
+        score = measure_or_reuse(world, spec, st, eval_state(world, spec, stage, st), mut pool)
+    }
+    evals
+}
