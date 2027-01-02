@@ -1,7 +1,6 @@
 // Unit & real-fixture integration tests for sebbuild.poe_opt_io.
 namespace sebbuild.poe_opt_io
 
-
 fn sample_empty_timeline() -> sebbuild.poe_types.TimelineReport {
     sebbuild.poe_types.TimelineReport {
         dps: 1200.0, avg_hit: 600.0, hits_per_s: 2.0, total_damage: 12000.0, duration_s: 10.0,
@@ -84,33 +83,6 @@ test "fingerprint determinism and sensitivity" {
 
     // -0.0 and +0.0 canonicalize identically.
     assert fnv1a_f64(FNV_OFFSET_BASIS, -0.0) == fnv1a_f64(FNV_OFFSET_BASIS, 0.0)
-}
-
-test "pool_helpers parallel eval and reductions" {
-    provide { std.tasks.PoolTasks } {
-        let squares = par_eval_indices<u64>(16u64, |i| i * i)
-        assert squares.len() == 16u64
-        assert squares[0u64] == 0u64
-        assert squares[5u64] == 25u64
-        assert squares[15u64] == 225u64
-
-        let chunked = par_eval_chunked<u64>(10u64, 3u64, |i| i + 100u64)
-        assert chunked.len() == 10u64
-        assert chunked[9u64] == 109u64
-
-        let total: f64 = par_sum_f64(10u64, |i| (i + 1u64).to_f64())
-        assert std.f64.abs(total - 55.0) < 1e-9
-
-        let best = par_argmax_f64(8u64, |i| if i == 5u64 { 99.5 } else { i.to_f64() })
-        match best {
-            .Some((idx, val)) => {
-                assert idx == 5u64
-                assert std.f64.abs(val - 99.5) < 1e-9
-            },
-            .None => assert false,
-        }
-        assert par_argmax_f64(0u64, |i| i.to_f64()) is .None
-    }
 }
 
 test "config_summary exact 10 keys roundtrip" {

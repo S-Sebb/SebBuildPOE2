@@ -2,7 +2,6 @@
 // Provides O(1) cache & dedup keys for build states and items.
 namespace sebbuild.poe_opt_io
 
-
 pub const FNV_OFFSET_BASIS: u64 = 14695981039346656037u64
 pub const FNV_PRIME: u64 = 1099511628211u64
 
@@ -36,10 +35,6 @@ pub fn fnv1a_i32(h: u64, x: i32) -> u64 {
     acc = fnv1a_byte(acc, ((u >> 16u64) & 0xFFu64).to_u8())
     acc = fnv1a_byte(acc, ((u >> 24u64) & 0xFFu64).to_u8())
     acc
-}
-
-pub fn fnv1a_i64(h: u64, x: i64) -> u64 {
-    fnv1a_u64(h, std.i64.cast_unsigned(x))
 }
 
 pub fn fnv1a_bool(h: u64, b: bool) -> u64 {
