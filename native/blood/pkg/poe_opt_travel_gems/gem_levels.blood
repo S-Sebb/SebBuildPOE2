@@ -441,7 +441,7 @@ pub fn max_gem_lv_for_stage(
     allow_corrupt_21: bool,
 ) -> i32 {
     let best = skill_min_level(skill)
-    let max_cap = sebbuild.poe_types.optimizer_gem_level_cap(skill.name, if allow_corrupt_21 && char_lv >= 90i32 { 21i32 } else { 20i32 })
+    let max_cap = if allow_corrupt_21 && char_lv >= 90i32 { 21i32 } else { 20i32 }
     for r in skill.levels {
         if r.gem_lv <= max_cap && r.req_lv <= char_lv && r.gem_lv > best {
             best = r.gem_lv

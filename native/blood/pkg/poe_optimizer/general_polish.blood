@@ -337,7 +337,13 @@ priv fn append_gem_moves(
                     else { sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage,
                         sebbuild.poe_opt_skills_spirit.role_for_utility(sk), mask, ctx) }
                 let .Some(eq) = made else { continue }
-                if !full { out.push(PolishMove { gem: .Some(eq.clone()) }) }
+                let first = eq.clone()
+                first.gem_lv = sebbuild.poe_gems.skill_min_obtainable_level(sk)
+                let cheaper = !persistent && first.gem_lv < eq.gem_lv
+                if !full {
+                    out.push(PolishMove { gem: .Some(eq.clone()) })
+                    if cheaper { out.push(PolishMove { gem: .Some(first.clone()), stronger: .Some(out.len() - 1u64) }) }
+                }
                 // A buff that drains can suit one attack only. Try it on a set
                 // of its own with the clear attack.
                 if persistent && !full && mask != 3u8 && clear_sets != mask && st.primary_clear_skill != st.primary_boss_skill {
@@ -351,6 +357,7 @@ priv fn append_gem_moves(
                     let buff = sebbuild.poe_opt_skills_spirit.is_persistent_skill(world.gems.skills[oid.to_u64()])
                     if (full || (persistent && buff)) && (persistent == buff || full) {
                         out.push(PolishMove { gem: .Some(eq.clone()), drop: old.name.clone() })
+                        if cheaper { out.push(PolishMove { gem: .Some(first.clone()), drop: old.name.clone(), stronger: .Some(out.len() - 1u64) }) }
                     }
                 }
             }
@@ -522,7 +529,7 @@ priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: Pol
 
 priv fn polish_key(m: PolishMove) -> str {
     let .Some(it) = m.item else {
-        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
+        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.gem_lv}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
     }
     let key = "${it.slot.as_str()}/${it.name}/${it.base_name}"
     for a in it.affixes.view_of() { key = "${key}/${a.text}" }

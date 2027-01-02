@@ -131,6 +131,37 @@ priv fn remove_idle_links(
     (freed, evals)
 }
 
+// A helper gem starts at the highest level the character can use. A level that gains nothing
+// only costs Mana, attributes and currency, so such a gem goes back to its first level.
+// Buffs are left alone: they can help between the fights that are simulated.
+priv fn lower_idle_levels(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, mut pool: FinalistPool,
+    mut st: sebbuild.poe_types.BuildState, mut score: sebbuild.poe_types.SimResult,
+) -> u64 {
+    let evals = 0u64
+    if !score.legal { return evals }
+    for i in 0u64..st.skills.len() {
+        let eq = st.skills[i]
+        if !swappable_gem(st, eq) { continue }
+        let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
+        let host = world.gems.skills[id.to_u64()]
+        let low = sebbuild.poe_gems.skill_min_obtainable_level(host)
+        if eq.gem_lv <= low || sebbuild.poe_opt_skills_spirit.is_persistent_skill(host) { continue }
+        let trial = clone_build_state(st)
+        trial.skills[i].gem_lv = low
+        let r = eval_state(world, spec, stage, trial)
+        evals += 1u64
+        if !r.legal { continue }
+        let full = measure_or_reuse(world, spec, trial, r, mut pool)
+        if link_is_idle(score, full) {
+            st = trial
+            score = full
+        }
+    }
+    evals
+}
+
 // The sweeps fill sockets and only leave a support for a better one. What is left can
 // be a gem that does nothing on this host in this rotation (Subjugation on the banner
 // of a physical build, damage supports on a Shroud kept for travel), or one that costs
@@ -166,5 +197,5 @@ fn drop_idle_links(
         if !refilled { break }
         filled_any = true
     }
-    evals
+    evals + lower_idle_levels(world, spec, stage, mut pool, mut st, mut score)
 }

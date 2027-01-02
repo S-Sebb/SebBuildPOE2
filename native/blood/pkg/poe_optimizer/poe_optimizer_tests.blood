@@ -6142,24 +6142,6 @@ test "retained damage alternatives survive results IO and constrain certificatio
     assert !mana_sustainable(roundtrip.sim)
 }
 
-test "Shroud stays at base level one on selection, refit and carry-forward" {
-    provide { std.sys.SystemFs, std.sys.SystemEnv } {
-        let world = sebbuild.poe_sim.load_world_context(find_repo_root())?
-        let spec = sebbuild.poe_specs.chayula_dagger_spec()
-        let stage = spec.stages[9u64]
-        let id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Shroud") ?? 65535u16
-        let sk = world.gems.skills[id.to_u64()]
-        assert sebbuild.poe_opt_skills_spirit.max_attr_fitting_gem_lv(sk, stage, 200i32, 200i32, 200i32, false, true) == 1i32
-        assert sebbuild.poe_opt_travel_gems.max_gem_lv_for_stage(sk, stage.char_lv, true) == 1i32
-        assert resolve_obtainable_skill_level(sk, stage, 20i32, 200i32, 200i32, 200i32) == 1i32
-        let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
-        let st = saved.results.stages[9u64].state.clone()
-        st.skills = [sebbuild.poe_types.EquippedSkill { name: "Shroud", skill_id: id, role: "travel", gem_lv: 19i32 }]
-        let (fixed, changed) = filter_skills_provenance_and_levels(world, spec, stage, st)
-        assert changed && fixed.skills[0u64].gem_lv == 1i32
-    }
-}
-
 test "defense repair skips hidden glove bases but retains ordinary variants" {
     provide { std.sys.SystemFs } {
         let world = sebbuild.poe_sim.load_world_context(find_repo_root())?

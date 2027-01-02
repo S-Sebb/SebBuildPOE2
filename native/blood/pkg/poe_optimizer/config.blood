@@ -1427,7 +1427,7 @@ pub fn resolve_obtainable_skill_level(
     if sebbuild.poe_types.skill_is_default_weapon_attack(sk.name) && !sk.levels.is_empty() {
         return sebbuild.poe_gems.skill_auto_granted_level(sk, stage.char_lv)
     }
-    let desired_lv = sebbuild.poe_types.optimizer_gem_level_cap(sk.name, requested_lv)
+    let desired_lv = requested_lv
     if sk.levels.is_empty() {
         return if desired_lv > 0i32 { desired_lv } else { 0i32 }
     }
@@ -1625,8 +1625,6 @@ pub fn filter_skills_provenance_and_levels(
         }
 
         let upd = eq.clone()
-        upd.gem_lv = sebbuild.poe_types.optimizer_gem_level_cap(eq.name, eq.gem_lv)
-        if upd.gem_lv != eq.gem_lv { changed = true }
         let drop_sk = false
         match sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, eq) {
             .Some(sid) => {

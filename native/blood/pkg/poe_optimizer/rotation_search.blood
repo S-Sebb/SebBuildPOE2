@@ -1032,19 +1032,28 @@ priv fn with_travel_opener(
     let .Some(aux) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(root, sh, stage,
         sebbuild.poe_opt_skills_spirit.role_for_utility(sh), mask, ctx) else { return out }
     aux.quality = 0i32
+    // A high level costs more Mana or Life, which can be more than the opening is worth.
+    let levels = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    levels.push(aux.clone())
+    aux.gem_lv = sebbuild.poe_gems.skill_min_obtainable_level(sh)
+    if aux.gem_lv < levels[0u64].gem_lv { levels.push(aux) }
     if sebbuild.poe_opt_skills_spirit.skill_slots_used(root.skills.view_of()) < ctx.skill_slots_max {
-        let trial = root.clone()
-        trial.skills.push(aux)
-        out.push(trial)
+        for eq in levels.view_of() {
+            let trial = root.clone()
+            trial.skills.push(eq.clone())
+            out.push(trial)
+        }
         return out
     }
     for i in 0u64..root.skills.len() {
         let old = root.skills[i]
         if !old.enabled || old.granted_by_item || old.granted_by_asc || old.name == root.primary_boss_skill
             || old.name == root.primary_clear_skill { continue }
-        let trial = root.clone()
-        trial.skills[i] = aux.clone()
-        out.push(trial)
+        for eq in levels.view_of() {
+            let trial = root.clone()
+            trial.skills[i] = eq.clone()
+            out.push(trial)
+        }
     }
     out
 }
