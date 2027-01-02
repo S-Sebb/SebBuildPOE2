@@ -171,15 +171,14 @@ fn enemies_within(st: TimelineState, cfg: TimelineConfig, metres: f64) -> i32 {
     let first = st.packs_killed % n
     let dead: [bool; 10] = [false; 10]
     for j in (first + 1i32)..n { dead[j.to_u64()] = st.nearby_damage[j.to_u64()] >= pack_life(cfg, st.packs_killed - first + j) }
-    count_within(cfg.replay.of_pack(st.packs_killed / n).layout, first, dead, st.stand_x, st.stand_y, metres)
+    count_within(st.foes, first, dead, st.stand_x, st.stand_y, metres)
 }
 
-priv fn count_within(layout: PackLayout, first: i32, dead: [bool; 10], x: f64, y: f64, metres: f64) -> i32 {
+priv fn count_within(f: Foes, first: i32, dead: [bool; 10], x: f64, y: f64, metres: f64) -> i32 {
     let count = 0i32
     for j in first..10i32 {
         if dead[j.to_u64()] { continue }
-        let (u, v) = pack_position(layout, j.to_u64())
-        if distance(x, y, u, v) <= metres + 1e-9 { count += 1i32 }
+        if distance(x, y, f.x[j.to_u64()], f.y[j.to_u64()]) <= metres + 1e-9 { count += 1i32 }
     }
     count
 }
@@ -190,7 +189,7 @@ priv fn near_in_template(cfg: TimelineConfig, kills: i32, target: i32, metres: f
     let (u, v) = pack_position(layout, target.to_u64())
     let (a, b) = entry_side(kills / 10i32)
     let reach = cfg.replay.reach_m
-    count_within(layout, kills % 10i32, [false; 10], u + reach * a, v + reach * b, metres)
+    count_within(foes_at_rest(layout), kills % 10i32, [false; 10], u + reach * a, v + reach * b, metres)
 }
 
 fn look_around(mut st: TimelineState, cfg: TimelineConfig, ambush: bool) {
