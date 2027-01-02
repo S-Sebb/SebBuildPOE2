@@ -45,7 +45,7 @@ test "W2-R3 Priority-1 datamine parsing and SMFLAG bits 55..62" { provide { std.
     assert w2r3_approx(db.support_mech[fk_id.to_u64()].fist_kalguur_extra_phys_pct, 20.0, 1e-6)
     assert w2r3_approx(db.support_mech[fk_id.to_u64()].fist_kalguur_ward_pct_of_cost, 150.0, 1e-6)
     let .Some(ri_id) = get_support_by_name(db, "Runic Infusion") else { assert false; return }
-    assert w2r3_approx(db.support_mech[ri_id.to_u64()].ward_cost_pct_of_max, 20.0, 1e-6)
+    assert w2r3_approx(db.support_mech[ri_id.to_u64()].ward_cost_pct_max_ward, 20.0, 1e-6)
     assert w2r3_approx(db.support_mech[ri_id.to_u64()].added_phys_pct_ward_cost, 25.0, 1e-6)
     let .Some(re_id) = get_support_by_name(db, "Runic Extraction") else { assert false; return }
     assert w2r3_approx(db.support_mech[re_id.to_u64()].verisium_remnant_on_kill_pct, 35.0, 1e-6)

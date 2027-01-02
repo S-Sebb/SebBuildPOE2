@@ -2153,7 +2153,6 @@ pub struct SupportFoldMeta {
     pub dark_torture_less_eff_pct: f64 = 0.0,
     pub ancestral_spell_s: f64 = 0.0,
     pub ward_cost_pct_of_cost: f64 = 0.0,
-    pub ward_cost_pct_of_max: f64 = 0.0,
     pub added_phys_pct_ward_cost: f64 = 0.0,
     pub verisium_remnant_on_kill_pct: f64 = 0.0,
     pub fist_kalguur_ward_pct_of_cost: f64 = 0.0,
@@ -2772,7 +2771,6 @@ priv fn resolve_skill_and_supports_with_proj(
                         meta.ancestral_spell_s = mp.ancestral_spell_s
                     }
                     meta.ward_cost_pct_of_cost = meta.ward_cost_pct_of_cost + mp.ward_cost_pct_of_cost
-                    meta.ward_cost_pct_of_max = meta.ward_cost_pct_of_max + mp.ward_cost_pct_of_max
                     meta.added_phys_pct_ward_cost = meta.added_phys_pct_ward_cost + mp.added_phys_pct_ward_cost
                     meta.verisium_remnant_on_kill_pct = meta.verisium_remnant_on_kill_pct + mp.verisium_remnant_on_kill_pct
                     if mp.fist_kalguur_ward_pct_of_cost > 0.0 {
@@ -2975,7 +2973,7 @@ priv fn merge_support_proc_cfg(
         bounty_charges_on_kill: sup_meta.bounty_charges_on_kill,
         bounty_charges_delayed: sup_meta.bounty_charges_delayed,
         ward_cost_pct_of_cost: sup_meta.ward_cost_pct_of_cost,
-        ward_cost_pct_of_max: sup_meta.ward_cost_pct_of_max,
+        ward_cost_pct_of_max: sup_meta.ward_cost_pct_max_ward,
         added_phys_pct_ward_cost: sup_meta.added_phys_pct_ward_cost,
         verisium_remnant_on_kill_pct: sup_meta.verisium_remnant_on_kill_pct,
         fist_kalguur_ward_pct_of_cost: sup_meta.fist_kalguur_ward_pct_of_cost,

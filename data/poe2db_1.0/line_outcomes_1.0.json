@@ -764,11 +764,12 @@
       "scope": "player"
     },
     "# to maximum endurance charges": {
-      "state": "unsupported_benefit",
+      "state": "modelled",
+      "via": "parser",
+      "scope": "player",
       "stat_ids": [
         "max_endurance_charges"
-      ],
-      "reason": "Not credited."
+      ]
     },
     "# to maximum energy shield": {
       "state": "modelled",

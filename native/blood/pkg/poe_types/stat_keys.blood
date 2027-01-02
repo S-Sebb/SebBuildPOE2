@@ -1027,7 +1027,7 @@ pub const STAT_MARKED_ENEMIES_NO_CRIT: u16 = 1463u16
 pub const STAT_MARKED_ENEMY_ACC_RED: u16 = 1464u16
 pub const STAT_MARKED_ENEMY_DMG_TAKEN_INC: u16 = 1465u16
 pub const STAT_MAX_COLD_INFUSIONS: u16 = 1468u16
-pub const STAT_MAX_ENDURANCE_CHARGES: u16 = 1472u16
+pub const STAT_MAX_ENDURANCE_CHARGES: u16 = 644u16
 pub const STAT_MAX_FIRE_INFUSIONS: u16 = 1473u16
 pub const STAT_MAX_IMPALES_ADD: u16 = 1478u16
 pub const STAT_MAX_LIGHT_INFUSIONS: u16 = 1479u16
@@ -1593,7 +1593,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         469u16 => "max_cold_res",
         470u16 => "max_cold_res_if_supports",
         471u16 => "max_darkness",
-        1472u16 => "max_endurance_charges",
+        644u16 => "max_endurance_charges",
         1473u16 => "max_fire_infusions",
         474u16 => "max_fire_res",
         475u16 => "max_fire_res_if_supports",
@@ -2574,7 +2574,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "max_cold_res" => .Some(469u16),
         "max_cold_res_if_supports" => .Some(470u16),
         "max_darkness" => .Some(471u16),
-        "max_endurance_charges" => .Some(1472u16),
+        "max_endurance_charges" => .Some(644u16),
         "max_fire_infusions" => .Some(1473u16),
         "max_fire_res" => .Some(474u16),
         "max_fire_res_if_supports" => .Some(475u16),
@@ -3361,7 +3361,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "max_cold_res" => .Some(469u16),
         "max_cold_res_if_supports" => .Some(470u16),
         "max_darkness" => .Some(471u16),
-        "max_endurance_charges" => .Some(1472u16),
+        "max_endurance_charges" => .Some(644u16),
         "max_fire_infusions" => .Some(1473u16),
         "max_fire_res" => .Some(474u16),
         "max_fire_res_if_supports" => .Some(475u16),

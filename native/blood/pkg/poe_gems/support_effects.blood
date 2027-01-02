@@ -246,7 +246,6 @@ pub struct SupportMechParams {
     pub dark_torture_cost: f64 = 0.0,
     pub dark_torture_less_eff_pct: f64 = 0.0,
     pub ancestral_spell_s: f64 = 0.0,
-    pub ward_cost_pct_of_max: f64 = 0.0,
     pub added_phys_pct_ward_cost: f64 = 0.0,
     pub verisium_remnant_on_kill_pct: f64 = 0.0,
     pub fist_kalguur_ward_pct_of_cost: f64 = 0.0,
@@ -1102,10 +1101,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.dark_torture_less_eff_pct = val
         } else if key == "support_infernal_ancestors_spells_have_ancestral_boost_when_cast_interval_ms" {
             mech.ancestral_spell_s = round6(val / 1000.0)
-        } else if key == "base_ward_cost_+_%_of_maximum_ward" {
-            mech.ward_cost_pct_of_max = mech.ward_cost_pct_of_max + val
-        } else if key == "added_physical_damage_%_ward_cost" {
-            mech.added_phys_pct_ward_cost = mech.added_phys_pct_ward_cost + val
         } else if key == "create_verisium_remmant_on_kill_enemy_%" {
             mech.verisium_remnant_on_kill_pct = mech.verisium_remnant_on_kill_pct + val
         } else if key == "runic_boosted_attack_damage_%_gained_as_physical" {
