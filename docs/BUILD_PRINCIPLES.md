@@ -29,7 +29,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | Movement speed on boots | At least `10%` from Act 3 and `20%` from Late, aiming for `30%` from Late. |
 | Comfort | At least `5` of the `7` checks at Late and Chase. |
 | Balance | Boss, clear, and Expedition damage each reach at least `75%` of the best found for the stage. |
-| Mana | Never run out. No minimum reserve. |
+| Mana, Life, and other costs | No fixed reserve for any resource. Judge each build by how it works: a resource that only pays for skills must never run out or keep falling, and a resource that also absorbs hits (Life, Energy Shield, or Mana with `Mind Over Matter` and similar rules) counts towards EHP only with what is left during the fight. Killing yourself is never legal. A combination the simulator does not cover must be reported, never assumed fine. |
 | `Concentrated Area` | Allowed everywhere. The smaller area has to count against it in the replay. |
 | `Shroud` level | Free. It should still end at level 1, because levels mostly add Mana cost. Any other result points to a bug. |
 | `Loreweave` | Never used. |
