@@ -9611,3 +9611,13 @@ test "Fix3A-2 support scope, Second Wind, Controlled Destruction, Heavy Projecti
         assert std.f64.abs(delib_spd - 0.74) < 1e-9
     }
 }
+
+test "W2B-M2: active-block shield/staff skills are ineligible primary while Hand of Chayula stays direct" {
+    assert is_ineligible_primary_skill_name("parry")
+    assert is_ineligible_primary_skill_name("raise shield")
+    assert is_ineligible_primary_skill_name("redirection")
+    assert !is_ineligible_primary_skill_name("hand of chayula")
+    assert !is_ineligible_primary_skill_name("ice strike")
+    assert !is_ineligible_primary_skill_name("blood hunt")
+    assert !is_ineligible_primary_skill_name("shield charge")
+}

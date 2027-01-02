@@ -71,6 +71,15 @@ pub fn weapon_class_mask(classes: [str]) -> u32 {
 /// public function signatures. `weapon_class_bit(PARRYING_SHIELD_CLASS) == 0u32`.
 pub const PARRYING_SHIELD_CLASS: str = "Parrying Shields"
 
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when an Armoured Shield
+/// (`Shields` item class: Tower Shield, Crest Shield, Targe; excludes Bucklers) is equipped.
+/// `weapon_class_bit(ARMOURED_SHIELD_CLASS) == 0u32`.
+pub const ARMOURED_SHIELD_CLASS: str = "Armoured Shields"
+
+/// Marker emitted in `equipped_ws_weapon_profile`'s class list when any shield
+/// (`Shields` or `Bucklers`) is equipped. `weapon_class_bit(ANY_SHIELD_CLASS) == 0u32`.
+pub const ANY_SHIELD_CLASS: str = "Any Shields"
+
 /// Marker emitted in `equipped_ws_weapon_profile`'s class list when dual-wielding
 /// two different weapon classes (e.g. One Hand Sword + Dagger), allowing
 /// `skill_weapon_requirements_ok` to reject matched-pair `"Dual <Class>"` skills
@@ -85,6 +94,8 @@ pub struct WeaponProfile {
     pub is_dual_wield: bool = false,
     pub has_dagger: bool = false,
     pub has_parrying_shield: bool = false,
+    pub has_armoured_shield: bool = false,
+    pub has_any_shield: bool = false,
     pub dual_daggers: bool = false,
     pub dual_swords: bool = false,
     pub is_matched_dual_wield: bool = false,
@@ -163,6 +174,18 @@ pub fn is_parrying_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
     false
 }
 
+/// Priority-1 PoE2 1.0+ Armoured Shield check (`data/poe2db_1.0/bases_1.0.json`,
+/// PoB2 0.28 `Data/Skills/act_str.lua`): Tower Shields, Crest Shields, and Targes
+/// (`item_class == "Shields"`). Excludes Bucklers, Foci, and Quivers.
+pub fn is_armoured_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    b.item_class == "Shields" || b.item_class == "Shield"
+}
+
+/// Priority-1 PoE2 1.0+ Any Shield check: Armoured Shields or Bucklers.
+pub fn is_any_shield_base(b: sebbuild.poe_types.BaseItemDef) -> bool {
+    is_armoured_shield_base(b) || b.item_class == "Bucklers" || b.item_class == "Buckler"
+}
+
 /// Derive a structured `WeaponProfile` for a given weapon set (`ws = 1u8`, `2u8`, or `3u8`),
 /// falling back to WS1 when WS2/WS3 has neither a mainhand nor an offhand item.
 pub fn equipped_weapon_profile(
@@ -190,6 +213,10 @@ pub fn equipped_weapon_profile(
     let oh1_cls = ""
     let oh_parry = false
     let oh1_parry = false
+    let oh_armoured = false
+    let oh1_armoured = false
+    let oh_any_shield = false
+    let oh1_any_shield = false
     for it in items {
         if it.slot == mh_slot {
             mh_cls = item_base_class(cat, it)
@@ -197,6 +224,8 @@ pub fn equipped_weapon_profile(
             if item_base_index(cat, it) is .Some(idx) {
                 oh_cls = cat.bases[idx].item_class.clone()
                 oh_parry = is_parrying_shield_base(cat.bases[idx])
+                oh_armoured = is_armoured_shield_base(cat.bases[idx])
+                oh_any_shield = is_any_shield_base(cat.bases[idx])
             }
         }
         if it.slot == sebbuild.poe_types.ItemSlot.Weapon1 {
@@ -205,6 +234,8 @@ pub fn equipped_weapon_profile(
             if item_base_index(cat, it) is .Some(idx) {
                 oh1_cls = cat.bases[idx].item_class.clone()
                 oh1_parry = is_parrying_shield_base(cat.bases[idx])
+                oh1_armoured = is_armoured_shield_base(cat.bases[idx])
+                oh1_any_shield = is_any_shield_base(cat.bases[idx])
             }
         }
     }
@@ -212,6 +243,8 @@ pub fn equipped_weapon_profile(
         mh_cls = mh1_cls
         oh_cls = oh1_cls
         oh_parry = oh1_parry
+        oh_armoured = oh1_armoured
+        oh_any_shield = oh1_any_shield
     }
     let classes = Vec.new<str>()
     let mh_bit = weapon_class_bit(mh_cls)
@@ -229,6 +262,8 @@ pub fn equipped_weapon_profile(
         is_dual_wield: is_dw,
         has_dagger: mh_bit == WC_DAGGERS || oh_bit == WC_DAGGERS,
         has_parrying_shield: oh_parry,
+        has_armoured_shield: oh_armoured,
+        has_any_shield: oh_any_shield,
         dual_daggers: is_dw && mh_bit == WC_DAGGERS && oh_bit == WC_DAGGERS,
         dual_swords: is_dw && mh_bit == WC_ONE_HAND_SWORDS && oh_bit == WC_ONE_HAND_SWORDS,
         is_matched_dual_wield: is_matched_dw,
@@ -332,7 +367,20 @@ priv fn known_skill_weapon_mask(name: str) -> u32 {
         "Projected Mirage" => WC_BOWS | WC_CROSSBOWS | WC_SPEARS,
 
         // Quarterstaves
-        "Hand of Chayula" | "Mantra of Destruction" => WC_QUARTERSTAVES,
+        "Crushing Fear" | "Falling Thunder" | "Flicker Strike"
+        | "Frozen Locus" | "Gathering Storm" | "Glacial Cascade"
+        | "Hand of Chayula" | "Ice Strike" | "Killing Palm"
+        | "Mantra of Destruction" | "Redirection" | "Shattering Palm"
+        | "Siphoning Strike" | "Staggering Palm" | "Storm Wave"
+        | "Tempest Bell" | "Tempest Flurry" | "Vaulting Impact"
+        | "Wave of Frost" | "Whirling Assault" | "Wind Blast" => WC_QUARTERSTAVES,
+
+        // Spears
+        "Blood Hunt" | "Cull The Weak" | "Disengage"
+        | "Elemental Sundering" | "Fangs of Frost" | "Primal Strikes"
+        | "Rake" | "Rapid Assault" | "Spearfield"
+        | "Tasalio's Charge" | "Thunderous Leap" | "Whirling Slash"
+        | "Wind Serpent's Fury" => WC_SPEARS,
 
         // Talismans
         "Conduit of the Stormy Seas" | "Feral Invocation"
@@ -384,6 +432,27 @@ priv fn allowed_has_parrying_shield(allowed: [str]) -> bool {
     false
 }
 
+priv fn allowed_has_armoured_shield(allowed: [str]) -> bool {
+    for c in allowed {
+        if c == ARMOURED_SHIELD_CLASS || c == "Armoured Shield"
+            || c == "Shields" || c == "Shield"
+            || c == "Targes" || c == "Targe"
+        {
+            return true
+        }
+    }
+    false
+}
+
+priv fn allowed_has_any_shield(allowed: [str]) -> bool {
+    allowed_has_armoured_shield(allowed) || allowed_has_parrying_shield(allowed)
+        || for c in allowed {
+            if c == ANY_SHIELD_CLASS || c == "Any Shield" {
+                break true
+            }
+        } else { false }
+}
+
 pub fn skill_matches_weapon_profile(
     skill: sebbuild.poe_types.SkillSpec,
     profile: WeaponProfile,
@@ -392,6 +461,16 @@ pub fn skill_matches_weapon_profile(
         // Priority-1 `data/poe2db_1.0/Duplicity.txt:12-14`: Dagger & Parrying Shield , Dual Daggers.
         // Overrides `skill.requires_dual_wield` (which `poe_gems` sets to `true`).
         return profile.dual_daggers || (profile.has_dagger && profile.has_parrying_shield)
+    }
+    if skill.name == "Parry" {
+        return profile.has_parrying_shield
+    }
+    if skill.name == "Raise Shield" || skill.name == "Resonating Shield"
+        || skill.name == "Shield Charge" || skill.name == "Shield Wall" {
+        return profile.has_armoured_shield
+    }
+    if skill.name == "Soaring Midnight" {
+        return profile.has_any_shield
     }
     skill_weapon_requirements_ok(skill, profile.weapon_classes.view_of(), profile.is_dual_wield)
 }
@@ -411,6 +490,16 @@ priv fn skill_weapon_requirements_ok_inner(
         // Mixed dual-wield (e.g. Sword + Dagger) does NOT satisfy Dual Daggers.
         let has_dagger = (allowed_mask & WC_DAGGERS) != 0u32
         return has_dagger && (matched_dw || allowed_has_parrying_shield(allowed))
+    }
+    if skill.name == "Parry" {
+        return allowed_has_parrying_shield(allowed)
+    }
+    if skill.name == "Raise Shield" || skill.name == "Resonating Shield"
+        || skill.name == "Shield Charge" || skill.name == "Shield Wall" {
+        return allowed_has_armoured_shield(allowed)
+    }
+    if skill.name == "Soaring Midnight" {
+        return allowed_has_any_shield(allowed)
     }
     // Honor `requires_dual_wield` directly (and known DW-only skills when loader leaves it false).
     let needs_dw = skill.requires_dual_wield || known_skill_requires_dual_wield(skill.name)

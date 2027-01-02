@@ -36,6 +36,39 @@ pub fn lundara_gale_base_damage(gem_lv: i32) -> (f64, f64) {
     (LUNDARA_GALE_MIN[u], LUNDARA_GALE_MAX[u])
 }
 
+// PoE2 1.0.1 / PoB2 0.28 GGPK off-hand shield flat added physical damage scaling.
+pub fn shield_skill_flat_phys(skill_name: str, shield_armour: f64, shield_evasion: f64, gem_lv: i32) -> (f64, f64) {
+    let ar = std.f64.max(0.0, shield_armour)
+    let ev = std.f64.max(0.0, shield_evasion)
+    match sebbuild.poe_types.norm_key(skill_name) {
+        "parry" => {
+            let units = std.f64.floor((ar + ev) / 5.0)
+            (units * 3.0, units * 4.0)
+        }
+        "raise shield" => {
+            let units = std.f64.floor(ar / 5.0)
+            (units * 3.0, units * 4.0)
+        }
+        "resonating shield" | "shield wall" => {
+            let units = std.f64.floor(ar / 15.0)
+            (units * 5.0, units * 7.0)
+        }
+        "shield charge" => {
+            let units = std.f64.floor(ar / 15.0)
+            (units * 3.0, units * 5.0)
+        }
+        "soaring midnight" => {
+            let units = std.f64.floor(ar / 15.0)
+            let (lo, hi): (f64, f64) = if gem_lv >= 35i32 { (9.0, 13.0) }
+                else if gem_lv >= 25i32 { (8.0, 12.0) }
+                else if gem_lv >= 15i32 { (7.0, 11.0) }
+                else { (6.0, 10.0) }
+            (units * lo, units * hi)
+        }
+        _ => (0.0, 0.0),
+    }
+}
+
 @derive(Copy, Eq)
 pub struct CritExpectation {
     pub effective_crit_chance: f64,
@@ -116,6 +149,8 @@ pub struct TemplateBuildOptions {
     pub has_dagger: bool,
     pub has_bow: bool,
     pub has_shield: bool,
+    pub shield_armour: f64 = 0.0,
+    pub shield_evasion: f64 = 0.0,
     pub has_base_crit_override: bool,
     pub base_crit_pct_override: f64,
     pub has_ad_pct_override: bool,
@@ -1757,8 +1792,9 @@ pub fn build_skill_hit_template_with_opts(
     if skill.is_attack {
         let life_phys: f64 = std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE) / 100.0
         let mana_light: f64 = std.f64.max(0.0, ws_stats.max_mana) * sb.get(sebbuild.poe_types.STAT_ATK_LIGHT_MAX_PCT_MANA) / 100.0
-        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + opts.extra_flat_phys_add + row.flat_min) * ad_scale
-        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + opts.extra_flat_phys_add + row.flat_max) * ad_scale
+        let (sh_min, sh_max) = shield_skill_flat_phys(skill.name, opts.shield_armour, opts.shield_evasion, row.gem_lv)
+        b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + opts.extra_flat_phys_add + row.flat_min + sh_min) * ad_scale
+        b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + opts.extra_flat_phys_add + row.flat_max + sh_max) * ad_scale
         b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN)) * ad_scale
         b_max[DT_FIRE] = (ws_stats.weapon_max[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX)) * ad_scale
         b_min[DT_COLD] = (ws_stats.weapon_min[DT_COLD] + sb.get(sebbuild.poe_types.STAT_GLOB_COLD_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_COLD_MIN) + opts.extra_flat_cold_add) * ad_scale

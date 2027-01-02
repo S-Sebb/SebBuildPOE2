@@ -2027,6 +2027,9 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     }
     out.push(rtemp)
     append_mace_skills(mut out)
+    for ms in martial_supplemental_skills() {
+        out.push(ms.clone())
+    }
     out
 }
 

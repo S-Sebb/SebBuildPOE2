@@ -82,7 +82,7 @@ pub fn swing_of(skill: str) -> Swing {
         // Its zone is not in the data. Assume that of the other skill that
         // teleports from enemy to enemy, and never leave the pack.
         "infernal step" => Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, zone_m: 6.0 },
-        _ => Swing {},
+        _ => martial_swing_of(skill) ?? Swing {},
     }
 }
 

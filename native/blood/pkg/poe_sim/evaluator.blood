@@ -12634,8 +12634,11 @@ priv fn is_ineligible_primary_skill_name(sk_low: str) -> bool {
         | "liberator's chariot"
         | "echoing strikes"
         | "shock and awe"
-        // Duplicity.txt:13-19 only answers an incoming hit.
+        // Duplicity.txt:13-19 and GGPK Parry/Raise Shield/Redirection are active-block skills.
         | "duplicity"
+        | "parry"
+        | "raise shield"
+        | "redirection"
         | "withering presence"
         | "cloak of darkness"
         | "scavenged plating"

@@ -9486,3 +9486,53 @@ test "Fix3A-2 CooldownCharges sequential recharge and note_freeze timestamp" {
     st.enemy_frozen_until = 4.0
     assert std.f64.abs(st.enemy_last_frozen_at - 1.0) < 1e-9
 }
+
+test "W2B-M2: martial_attacks swing geometry and mechanics for all 41 skills" {
+    let all = [
+        "quarterstaff strike", "falling thunder", "flicker strike", "frozen locus",
+        "gathering storm", "glacial cascade", "ice strike", "killing palm",
+        "shattering palm", "siphoning strike", "staggering palm", "storm wave",
+        "tempest bell", "tempest flurry", "vaulting impact", "wave of frost",
+        "whirling assault", "wind blast", "crushing fear", "redirection",
+        "hand of chayula",
+        "spear stab", "blood hunt", "cull the weak", "disengage",
+        "elemental sundering", "fangs of frost", "primal strikes", "rake",
+        "rapid assault", "spearfield", "tasalio's charge", "thunderous leap",
+        "whirling slash", "wind serpent's fury",
+        "parry", "raise shield", "resonating shield", "shield charge",
+        "shield wall", "soaring midnight",
+    ]
+    for name in all {
+        let sw = swing_of(name)
+        assert sw.arc_deg > 0.0
+        assert martial_profile_of(name) is .Some(_)
+    }
+
+    // Tempest Bell: 4 combo req, 6s duration, 10 hit limit, 0.3s shockwave cd
+    let (hits, waves) = tempest_bell_pulse_counts(6.0, 5.0, 10i32, 0.3)
+    assert hits == 10i32 && waves == 10i32
+    let (hits2, waves2) = tempest_bell_pulse_counts(6.0, 0.5, 10i32, 0.3)
+    assert hits2 == 3i32 && waves2 == 3i32
+
+    // Charge-consuming / multi-hit mechanics
+    assert flicker_strike_total_hits(0i32, 2i32) == 1i32
+    assert flicker_strike_total_hits(3i32, 2i32) == 7i32
+    assert falling_thunder_projectiles(4i32) == 4i32
+    assert wind_serpent_count(3i32) == 3i32
+    assert std.f64.abs(martial_combo_hit_mult("tempest flurry", 2i32) - 3.0) < 1e-9
+    assert std.f64.abs(martial_combo_hit_mult("tempest flurry", 0i32) - 1.0) < 1e-9
+    assert std.f64.abs(distance_damage_mult(5.0, 5.0, 1.0) - 2.0) < 1e-9
+    assert std.f64.abs(distance_damage_mult(2.5, 5.0, 1.0) - 1.5) < 1e-9
+
+    // Hand of Chayula meta curse/mark multipliers
+    assert std.f64.abs(hand_of_chayula_curse_dur_mult(20i32) - 2.2) < 1e-9
+    assert std.f64.abs(hand_of_chayula_mark_eff_mult(20i32, 20i32) - 1.39) < 1e-9
+
+    // Shield flat phys scaling helper
+    let (sh_lo, sh_hi) = shield_bonus_flat_phys("parry", 50.0, 50.0, 20i32)
+    assert std.f64.abs(sh_lo - 60.0) < 1e-9 && std.f64.abs(sh_hi - 80.0) < 1e-9
+
+    // Spear Blood Hunt explosion helper
+    assert spear_blood_hunt_explosion_bonus(false, 100.0, 50.0) == 0.0
+    assert std.f64.abs(spear_blood_hunt_explosion_bonus(true, 100.0, 50.0) - 25.0) < 1e-9
+}

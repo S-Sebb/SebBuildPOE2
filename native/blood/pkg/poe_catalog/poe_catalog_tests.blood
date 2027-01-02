@@ -1422,3 +1422,74 @@ test "Fix3A-4: Belmund's Bane carries implicits, extraction lines, and per-hand 
     assert stat_delta_sum(bb, sebbuild.poe_types.STAT_WEAPON_IMPALES) == 5.0
     assert stat_delta_sum(bb, sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES) == 0.0
 }}
+
+test "W2B-M2: Quarterstaff, Spear, and Shield weapon-class legality" { provide { std.sys.SystemFs } {
+    let cat = load_catalog("../..")
+
+    // Quarterstaff & Spear skills
+    let sk_qs = make_dummy_skill("Ice Strike", 1i32, 0u32, false)
+    assert skill_weapon_requirements_ok(sk_qs, ["Quarterstaves"], false)
+    assert !skill_weapon_requirements_ok(sk_qs, ["Spears"], false)
+    let sk_sp = make_dummy_skill("Blood Hunt", 1i32, 0u32, false)
+    assert skill_weapon_requirements_ok(sk_sp, ["Spears"], false)
+    assert !skill_weapon_requirements_ok(sk_sp, ["Quarterstaves"], false)
+
+    // Shield profiles: Tower Shield (Armoured, not Parrying), Buckler (Parrying, not Armoured), Targe (both)
+    let items_tower = [
+        make_test_item(.Weapon1, "Broad Sword"),
+        make_test_item(.Offhand1, "Aged Tower Shield"),
+    ]
+    let prof_tower = equipped_weapon_profile(cat, items_tower, 1u8)
+    assert prof_tower.has_armoured_shield && prof_tower.has_any_shield && !prof_tower.has_parrying_shield
+
+    let items_buckler = [
+        make_test_item(.Weapon1, "Broad Sword"),
+        make_test_item(.Offhand1, "Aegis Buckler"),
+    ]
+    let prof_buckler = equipped_weapon_profile(cat, items_buckler, 1u8)
+    assert prof_buckler.has_parrying_shield && prof_buckler.has_any_shield && !prof_buckler.has_armoured_shield
+
+    let items_targe = [
+        make_test_item(.Weapon1, "Broad Sword"),
+        make_test_item(.Offhand1, "Aureate Targe"),
+    ]
+    let prof_targe = equipped_weapon_profile(cat, items_targe, 1u8)
+    assert prof_targe.has_parrying_shield && prof_targe.has_armoured_shield && prof_targe.has_any_shield
+
+    let sk_parry = make_dummy_skill("Parry", 1i32, 0u32, false)
+    let sk_raise = make_dummy_skill("Raise Shield", 1i32, 0u32, false)
+    let sk_charge = make_dummy_skill("Shield Charge", 1i32, 0u32, false)
+    let sk_soar = make_dummy_skill("Soaring Midnight", 1i32, 0u32, false)
+
+    assert !skill_matches_weapon_profile(sk_parry, prof_tower)
+    assert skill_matches_weapon_profile(sk_parry, prof_buckler)
+    assert skill_matches_weapon_profile(sk_parry, prof_targe)
+
+    assert skill_matches_weapon_profile(sk_raise, prof_tower)
+    assert !skill_matches_weapon_profile(sk_raise, prof_buckler)
+    assert skill_matches_weapon_profile(sk_raise, prof_targe)
+
+    assert skill_matches_weapon_profile(sk_charge, prof_tower)
+    assert !skill_matches_weapon_profile(sk_charge, prof_buckler)
+    assert skill_matches_weapon_profile(sk_charge, prof_targe)
+
+    assert skill_matches_weapon_profile(sk_soar, prof_tower)
+    assert skill_matches_weapon_profile(sk_soar, prof_buckler)
+    assert skill_matches_weapon_profile(sk_soar, prof_targe)
+
+    let items_bare = [make_test_item(.Weapon1, "Broad Sword")]
+    let prof_bare = equipped_weapon_profile(cat, items_bare, 1u8)
+    assert !skill_matches_weapon_profile(sk_parry, prof_bare)
+    assert !skill_matches_weapon_profile(sk_raise, prof_bare)
+    assert !skill_matches_weapon_profile(sk_soar, prof_bare)
+
+    // Explicit class-list checks for shield skills (legacy equipped_ws_weapon_profile stays untouched)
+    assert skill_weapon_requirements_ok(sk_parry, ["Bucklers"], false)
+    assert !skill_weapon_requirements_ok(sk_parry, ["Quarterstaves"], false)
+    assert skill_weapon_requirements_ok(sk_raise, ["Shields"], false)
+    assert !skill_weapon_requirements_ok(sk_raise, ["Bucklers"], false)
+    assert skill_weapon_requirements_ok(sk_soar, ["Bucklers"], false)
+    assert skill_weapon_requirements_ok(sk_soar, ["Shields"], false)
+    let sk_dup = make_dummy_skill("Duplicity", 1i32, WC_DAGGERS, true)
+    assert !skill_weapon_requirements_ok(sk_dup, ["One Hand Swords", "Bucklers"], false)
+}}

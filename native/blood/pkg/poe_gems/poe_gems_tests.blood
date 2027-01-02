@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (156 + 17 Mace = 173)
-    assert db.skills.len() == 173u64
+    // Active / spirit / meta skills (173 + 40 Martial = 213)
+    assert db.skills.len() == 213u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 173 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 213 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 173u64
+    assert n_skills == 213u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -490,7 +490,7 @@ test "W4-02 active skill Lv 1..40 scaling and secondary damage" { provide { std.
             lv40_count = lv40_count + 1u64
         }
     }
-    assert lv40_count == 138u64
+    assert lv40_count == 178u64
 } }
 
 test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std.sys.Host } {
@@ -693,7 +693,7 @@ test "SkillSpec weapon_class_mask and requires_dual_wield populated from Priorit
             dw_count = dw_count + 1u64
         }
     }
-    assert restricted_count == 82u64
+    assert restricted_count == 116u64
     assert dw_count == 2u64
 } }
 
@@ -815,7 +815,7 @@ test "W8-01 SkillSpec and SupportEffect fields populated and all 81 unobtainable
     assert dw2_cnt == 26u64
     assert banner_cnt == 4u64
     assert meta_cnt == 12u64
-    assert cps_cnt == 6u64
+    assert cps_cnt == 9u64
 
     // Wave 2A Shard W2-S2: verify all 13 newly loaded defensive Spirit & Meta gems
     let w2_specs: [(str, f64, f64, bool); 13] = [
@@ -1944,7 +1944,7 @@ test "The parts of a charge rotation are found from skill types" {
         if refills_from_parry(db, sk.name) { found[2u64] = "${found[2u64]}${sk.name};" }
         if hides_while_travelling(db, sk.name) { found[3u64] = "${found[3u64]}${sk.name};" }
     }
-    assert found == ["Eviscerate;", "Rending Dash;", "Engage;", "Shroud;"]
+    assert found == ["Eviscerate;Wind Serpent's Fury;", "Rending Dash;Disengage;", "Engage;Disengage;", "Shroud;"]
     }
 }
 
@@ -2147,5 +2147,102 @@ test "Wave 2A S1 offensive and resource Spirit gems load with exact GGPK reserva
         let er = db.skills[(get_skill_by_name(db, "Eternal Rage") ?? 65535u16).to_u64()]
         assert er.is_spirit && er.is_persistent && er.base_spirit == 100.0
         assert er.must_be_both_weapon_sets
+    }
+}
+
+test "W2B-M2: all 41 Quarterstaff, Spear, and Shield active melee skills loaded with GGPK data" {
+    provide { std.sys.Host } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+        assert db.skills.len() >= 171u64
+
+        let qstaffs = [
+            "Quarterstaff Strike", "Falling Thunder", "Flicker Strike", "Frozen Locus",
+            "Gathering Storm", "Glacial Cascade", "Ice Strike", "Killing Palm",
+            "Shattering Palm", "Siphoning Strike", "Staggering Palm", "Storm Wave",
+            "Tempest Bell", "Tempest Flurry", "Vaulting Impact", "Wave of Frost",
+            "Whirling Assault", "Wind Blast", "Crushing Fear", "Redirection",
+            "Hand of Chayula",
+        ]
+        for name in qstaffs {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.weapon_class_mask == WC_QUARTERSTAVES
+            assert sk.is_attack && sk.is_melee
+            assert sk.levels.len() >= 28u64
+        }
+
+        let spears = [
+            "Spear Stab", "Blood Hunt", "Cull The Weak", "Disengage",
+            "Elemental Sundering", "Fangs of Frost", "Primal Strikes", "Rake",
+            "Rapid Assault", "Spearfield", "Tasalio's Charge", "Thunderous Leap",
+            "Whirling Slash", "Wind Serpent's Fury",
+        ]
+        for name in spears {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.weapon_class_mask == WC_SPEARS
+            // Tasalio's Charge omits SkillType.Melee in raw GGPK (Strike/Spear dash)
+            assert sk.is_attack && (sk.is_melee || name == "Tasalio's Charge")
+            assert sk.levels.len() >= 28u64
+        }
+
+        let shields = [
+            "Parry", "Raise Shield", "Resonating Shield", "Shield Charge",
+            "Shield Wall", "Soaring Midnight",
+        ]
+        for name in shields {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.is_attack && sk.weapon_class_mask == 0u32
+            assert sk.levels.len() >= 34u64
+        }
+
+        // Exact inherent physical conversions
+        assert approx_eq(skill_inherent_phys_conv(db, "Falling Thunder").2, 0.60, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Frozen Locus").1, 1.00, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Glacial Cascade").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Ice Strike").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Shattering Palm").1, 0.60, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Storm Wave").2, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Tempest Flurry").2, 0.60, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Wave of Frost").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Crushing Fear").3, 0.50, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Hand of Chayula").3, 0.73, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Elemental Sundering").1, 1.00, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Fangs of Frost").1, 0.80, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Primal Strikes").2, 0.40, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Tasalio's Charge").1, 0.40, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Thunderous Leap").2, 0.70, 0.0001)
+        assert approx_eq(skill_inherent_phys_conv(db, "Soaring Midnight").1, 0.50, 0.0001)
+
+        // Timings, cooldowns, cost-per-second, Tempest Bell Shockwave extra_val
+        let gs = db.skills[(get_skill_by_name(db, "Gathering Storm") ?? 65535u16).to_u64()]
+        assert gs.is_cost_per_second && approx_eq(gs.additional_attack_time_s, 0.8, 0.0001)
+        let rs = db.skills[(get_skill_by_name(db, "Resonating Shield") ?? 65535u16).to_u64()]
+        assert rs.is_cost_per_second && approx_eq(rs.attack_time_override_s, 0.8, 0.0001)
+        let sc = db.skills[(get_skill_by_name(db, "Shield Charge") ?? 65535u16).to_u64()]
+        assert sc.is_cost_per_second && approx_eq(sc.attack_time_override_s, 0.6, 0.0001)
+        let dis = db.skills[(get_skill_by_name(db, "Disengage") ?? 65535u16).to_u64()]
+        assert approx_eq(dis.cooldown_s, 1.5, 0.0001)
+        let tb = db.skills[(get_skill_by_name(db, "Tempest Bell") ?? 65535u16).to_u64()]
+        assert approx_eq(tb.cooldown_s, 0.5, 0.0001)
+        let .Some(tb15) = get_skill_level_row(tb, 15i32) else { assert false; return }
+        assert tb15.extra_val > 0.0
+        let sm = db.skills[(get_skill_by_name(db, "Soaring Midnight") ?? 65535u16).to_u64()]
+        assert approx_eq(sm.cooldown_s, 4.0, 0.0001) && approx_eq(sm.attack_time_override_s, 1.0, 0.0001)
+
+        // Classification helpers & Hand of Chayula meta bonuses
+        assert is_martial_shield_skill_name("Parry") && is_parrying_shield_skill_name("Parry")
+        assert !is_armoured_shield_skill_name("Parry")
+        assert is_armoured_shield_skill_name("Shield Charge") && is_armoured_shield_skill_name("Raise Shield")
+        assert is_palm_skill_name("Hand of Chayula") && is_palm_skill_name("Killing Palm")
+        assert is_spear_bleed_skill_name("Rake") && is_spear_bleed_skill_name("Blood Hunt")
+        let (cd_inc, mk_inc) = hand_of_chayula_meta_bonuses(20i32, 20i32)
+        assert approx_eq(cd_inc, 120.0, 0.0001)
+        assert approx_eq(mk_inc, 39.0, 0.0001)
     }
 }

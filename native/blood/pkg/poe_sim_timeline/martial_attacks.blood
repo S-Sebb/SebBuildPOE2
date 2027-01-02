@@ -1,0 +1,266 @@
+// Quarterstaff (21 incl. Hand of Chayula), Spear (14), and Shield (6) melee attack
+// geometry, combo, Tempest Bell, Palm, charge, bleed, parry, and shield-scaling mechanics.
+// All range/dash/radius/duration/multiplier constants verified against Priority-1 PoE2 1.0.1 /
+// PoB2 0.28 GGPK Data/Skills/*.lua (act_dex.lua, act_int.lua, act_str.lua, other.lua) and
+// data/poe2db_1.0/Hand_of_Chayula.txt.
+namespace sebbuild.poe_sim_timeline
+
+// GGPK constant values converted from game units (10 units = 1 metre).
+pub fn martial_swing_of(skill: str) -> Option<Swing> {
+    match skill {
+        // --- Quarterstaves (20 + Hand of Chayula) ---
+        "quarterstaff strike" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        "falling thunder" => .Some(Swing { range_m: 1.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        "flicker strike" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "frozen locus" => .Some(Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "gathering storm" => .Some(Swing { range_m: 1.0, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, dash_m: 7.5, ambush_dash_m: 7.5 }),
+        "glacial cascade" => .Some(Swing { range_m: 2.0, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        "ice strike" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, dash_m: 3.0, ambush_dash_m: 3.0 }),
+        "killing palm" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "shattering palm" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "siphoning strike" => .Some(Swing { range_m: 0.6, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "staggering palm" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "storm wave" => .Some(Swing { range_m: 4.0, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        "tempest bell" => .Some(Swing { range_m: 0.5, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "tempest flurry" => .Some(Swing { range_m: 0.4, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        "vaulting impact" => .Some(Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 5.5, ambush_dash_m: 5.5 }),
+        "wave of frost" => .Some(Swing { range_m: 2.0, arc_deg: SWATHE_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG }),
+        "whirling assault" => .Some(Swing { range_m: 1.4, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "wind blast" => .Some(Swing { range_m: 2.0, arc_deg: SWATHE_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG }),
+        "crushing fear" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "redirection" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        "hand of chayula" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        // --- Spears (14) ---
+        "spear stab" => .Some(Swing { range_m: 0.4, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        "blood hunt" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 5.0, ambush_dash_m: 5.0 }),
+        "cull the weak" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 7.5, ambush_dash_m: 7.5 }),
+        "disengage" => .Some(Swing { range_m: 2.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        "elemental sundering" => .Some(Swing { range_m: 1.0, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "fangs of frost" => .Some(Swing { range_m: 0.4, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        "primal strikes" => .Some(Swing { range_m: 0.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        "rake" => .Some(Swing { range_m: 0.2, arc_deg: SWATHE_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG, dash_m: 5.0, ambush_dash_m: 5.0 }),
+        "rapid assault" => .Some(Swing { range_m: 0.6, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        "spearfield" => .Some(Swing { range_m: 1.0, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "tasalio's charge" => .Some(Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 5.0, ambush_dash_m: 5.0 }),
+        "thunderous leap" => .Some(Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 6.0, ambush_dash_m: 6.0 }),
+        "whirling slash" => .Some(Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "wind serpent's fury" => .Some(Swing { range_m: 3.0, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        // --- Shields (6) ---
+        "parry" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, dash_m: 6.5, ambush_dash_m: 6.5 }),
+        "raise shield" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG }),
+        "resonating shield" => .Some(Swing { range_m: 0.3, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG }),
+        "shield charge" => .Some(Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG, dash_m: 8.0, ambush_dash_m: 8.0 }),
+        "shield wall" => .Some(Swing { range_m: 1.0, arc_deg: SWATHE_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG }),
+        "soaring midnight" => .Some(Swing { range_m: 3.0, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG }),
+        _ => .None,
+    }
+}
+
+@derive(Copy, Eq)
+pub struct MartialSkillProfile {
+    pub combo_len: i32 = 1i32,
+    pub is_bell: bool = false,
+    pub bell_combo_req: i32 = 0i32,
+    pub bell_hit_limit: i32 = 0i32,
+    pub bell_duration_s: f64 = 0.0,
+    pub bell_shockwave_cd_s: f64 = 0.0,
+    pub is_palm: bool = false,
+    pub is_meta_trigger: bool = false,
+    pub consumes_power_charges: bool = false,
+    pub consumes_frenzy_charges: bool = false,
+    pub generates_power_charges: bool = false,
+    pub generates_frenzy_charges: bool = false,
+    pub inflicts_bleed_pct: f64 = 0.0,
+    pub consumes_bleed: bool = false,
+    pub applies_parried: bool = false,
+    pub consumes_parried: bool = false,
+    pub consumes_shock: bool = false,
+    pub consumes_freeze: bool = false,
+    pub consumes_ignite: bool = false,
+    pub is_shield_skill: bool = false,
+    pub is_active_block: bool = false,
+    pub is_distance_bonus: bool = false,
+    pub max_stages: i32 = 0i32,
+    pub aoe_radius_m: f64 = 0.0,
+}
+
+pub fn martial_profile_of(skill: str) -> Option<MartialSkillProfile> {
+    match skill {
+        // --- Quarterstaves ---
+        "quarterstaff strike" => .Some(MartialSkillProfile {}),
+        "falling thunder" => .Some(MartialSkillProfile { consumes_power_charges: true, aoe_radius_m: 4.0 }),
+        "flicker strike" => .Some(MartialSkillProfile { consumes_power_charges: true }),
+        "frozen locus" => .Some(MartialSkillProfile { bell_duration_s: 10.0, aoe_radius_m: 2.0 }),
+        "gathering storm" => .Some(MartialSkillProfile { aoe_radius_m: 1.8 }),
+        "glacial cascade" => .Some(MartialSkillProfile { consumes_freeze: true, aoe_radius_m: 0.6 }),
+        "ice strike" => .Some(MartialSkillProfile { combo_len: 3i32 }),
+        "killing palm" => .Some(MartialSkillProfile { is_palm: true, generates_power_charges: true }),
+        "shattering palm" => .Some(MartialSkillProfile { is_palm: true, aoe_radius_m: 3.8 }),
+        "siphoning strike" => .Some(MartialSkillProfile { consumes_shock: true, generates_power_charges: true }),
+        "staggering palm" => .Some(MartialSkillProfile { is_palm: true, bell_duration_s: 7.5 }),
+        "storm wave" => .Some(MartialSkillProfile { aoe_radius_m: 8.0 }),
+        "tempest bell" => .Some(MartialSkillProfile {
+            is_bell: true, bell_combo_req: 4i32, bell_hit_limit: 10i32,
+            bell_duration_s: 6.0, bell_shockwave_cd_s: 0.3, aoe_radius_m: 2.6,
+        }),
+        "tempest flurry" => .Some(MartialSkillProfile { combo_len: 4i32 }),
+        "vaulting impact" => .Some(MartialSkillProfile { aoe_radius_m: 2.4 }),
+        "wave of frost" => .Some(MartialSkillProfile { aoe_radius_m: 6.0 }),
+        "whirling assault" => .Some(MartialSkillProfile { aoe_radius_m: 2.4 }),
+        "wind blast" => .Some(MartialSkillProfile { aoe_radius_m: 6.0 }),
+        "crushing fear" => .Some(MartialSkillProfile { is_palm: true }),
+        "redirection" => .Some(MartialSkillProfile { applies_parried: true, is_active_block: true }),
+        "hand of chayula" => .Some(MartialSkillProfile { is_palm: true, is_meta_trigger: true }),
+        // --- Spears ---
+        "spear stab" => .Some(MartialSkillProfile {}),
+        "blood hunt" => .Some(MartialSkillProfile { consumes_bleed: true }),
+        "cull the weak" => .Some(MartialSkillProfile { generates_frenzy_charges: true }),
+        "disengage" => .Some(MartialSkillProfile { generates_frenzy_charges: true, consumes_parried: true }),
+        "elemental sundering" => .Some(MartialSkillProfile {
+            consumes_shock: true, consumes_freeze: true, consumes_ignite: true, aoe_radius_m: 5.0,
+        }),
+        "fangs of frost" => .Some(MartialSkillProfile { consumes_parried: true }),
+        "primal strikes" => .Some(MartialSkillProfile { combo_len: 3i32, consumes_shock: true }),
+        "rake" => .Some(MartialSkillProfile { inflicts_bleed_pct: 100.0, is_distance_bonus: true }),
+        "rapid assault" => .Some(MartialSkillProfile { combo_len: 3i32, inflicts_bleed_pct: 100.0 }),
+        "spearfield" => .Some(MartialSkillProfile { bell_duration_s: 10.0, aoe_radius_m: 0.6 }),
+        "tasalio's charge" => .Some(MartialSkillProfile { consumes_freeze: true, is_distance_bonus: true }),
+        "thunderous leap" => .Some(MartialSkillProfile { aoe_radius_m: 2.5 }),
+        "whirling slash" => .Some(MartialSkillProfile { max_stages: 3i32 }),
+        "wind serpent's fury" => .Some(MartialSkillProfile { consumes_frenzy_charges: true, aoe_radius_m: 10.0 }),
+        // --- Shields ---
+        "parry" => .Some(MartialSkillProfile { applies_parried: true, is_shield_skill: true, is_active_block: true }),
+        "raise shield" => .Some(MartialSkillProfile { is_shield_skill: true, is_active_block: true }),
+        "resonating shield" => .Some(MartialSkillProfile { is_shield_skill: true, is_active_block: true, aoe_radius_m: 2.3 }),
+        "shield charge" => .Some(MartialSkillProfile { is_shield_skill: true, is_active_block: true, is_distance_bonus: true, aoe_radius_m: 2.4 }),
+        "shield wall" => .Some(MartialSkillProfile { is_shield_skill: true, bell_duration_s: 6.0, aoe_radius_m: 4.0 }),
+        "soaring midnight" => .Some(MartialSkillProfile { is_shield_skill: true }),
+        _ => .None,
+    }
+}
+
+// Tempest Bell (act_int.lua TempestBellPlayer):
+// After reaching 4 combo stacks, drops a bell lasting 6s that absorbs up to 10 hits
+// (shockwave cooldown 0.3s). Returns (effective_hits, shockwave_pulses).
+pub fn tempest_bell_pulse_counts(
+    duration_s: f64,
+    hit_rate_hz: f64,
+    hit_limit: i32,
+    shockwave_cd_s: f64,
+) -> (i32, i32) {
+    if duration_s <= 0.0 || hit_rate_hz <= 0.0 || hit_limit <= 0i32 {
+        return (0i32, 0i32)
+    }
+    let raw_hits = std.f64.floor(duration_s * hit_rate_hz + 1e-9).to_i32()
+    let eff_hits = std.num.clamp(raw_hits, 0i32, hit_limit)
+    let cd = if shockwave_cd_s > 0.0 { shockwave_cd_s } else { 0.3 }
+    let max_by_cd = std.f64.floor(duration_s / cd + 1e-9).to_i32() + 1i32
+    (eff_hits, std.num.min(eff_hits, max_by_cd))
+}
+
+// Flicker Strike (act_int.lua FlickerStrikePlayer):
+// Base 1 strike + 2 additional flickers per Power Charge consumed.
+pub fn flicker_strike_total_hits(power_charges: i32, extra_per_charge: i32) -> i32 {
+    let pc = std.num.max(0i32, power_charges)
+    let per = if extra_per_charge > 0i32 { extra_per_charge } else { 2i32 }
+    1i32 + pc * per
+}
+
+// Falling Thunder (act_int.lua FallingThunderPlayer):
+// Consumes Power Charges to fire additional Lightning projectiles (1 per charge consumed).
+pub fn falling_thunder_projectiles(power_charges: i32) -> i32 {
+    std.num.max(0i32, power_charges)
+}
+
+// Wind Serpent's Fury (act_dex.lua WindSerpentsFuryPlayer):
+// Requires >= 1 Frenzy Charge; consumes all Frenzy Charges, spawning 1 Wind Serpent per charge.
+pub fn wind_serpent_count(frenzy_charges: i32) -> i32 {
+    std.num.max(0i32, frenzy_charges)
+}
+
+// Exact GGPK shield off-hand flat added physical damage formulas:
+//   Parry:             3..4 per 5 shield (Armour + Evasion)
+//   Raise Shield:      3..4 per 5 shield Armour
+//   Resonating Shield: 5..7 per 15 shield Armour
+//   Shield Charge:     3..5 per 15 shield Armour
+//   Shield Wall:       5..7 per 15 shield Armour
+//   Soaring Midnight:  6..10 (lv1-10) / 7..11 (lv20) / 9..13 (lv40) per 15 shield Armour
+pub fn shield_bonus_flat_phys(
+    skill: str,
+    shield_armour: f64,
+    shield_evasion: f64,
+    gem_lv: i32,
+) -> (f64, f64) {
+    let ar = std.f64.max(0.0, shield_armour)
+    let ev = std.f64.max(0.0, shield_evasion)
+    match skill {
+        "parry" => {
+            let units = std.f64.floor((ar + ev) / 5.0)
+            (units * 3.0, units * 4.0)
+        }
+        "raise shield" => {
+            let units = std.f64.floor(ar / 5.0)
+            (units * 3.0, units * 4.0)
+        }
+        "resonating shield" | "shield wall" => {
+            let units = std.f64.floor(ar / 15.0)
+            (units * 5.0, units * 7.0)
+        }
+        "shield charge" => {
+            let units = std.f64.floor(ar / 15.0)
+            (units * 3.0, units * 5.0)
+        }
+        "soaring midnight" => {
+            let units = std.f64.floor(ar / 15.0)
+            let (lo, hi): (f64, f64) = if gem_lv >= 35i32 { (9.0, 13.0) }
+                else if gem_lv >= 25i32 { (8.0, 12.0) }
+                else if gem_lv >= 15i32 { (7.0, 11.0) }
+                else { (6.0, 10.0) }
+            (units * lo, units * hi)
+        }
+        _ => (0.0, 0.0),
+    }
+}
+
+// Rake / Shield Charge / Tasalio's Charge:
+// `base_additional_damage_from_distance_+%_final = 100` (linear up to 1 + max_bonus_frac).
+pub fn distance_damage_mult(distance_m: f64, max_dist_m: f64, max_bonus_frac: f64) -> f64 {
+    if max_dist_m <= 0.0 || max_bonus_frac <= 0.0 {
+        return 1.0
+    }
+    let frac = std.f64.clamp(distance_m / max_dist_m, 0.0, 1.0)
+    1.0 + frac * max_bonus_frac
+}
+
+// Combo strike hit multiplier for multi-hit steps:
+// Tempest Flurry: 3rd strike hits 3 times (step 2 -> 3.0), 4th strike calls down bolt (step 3 -> 1.0).
+// Ice Strike / Primal Strikes / Rapid Assault: 1.0 per step (damage/speed encoded per step).
+pub fn martial_combo_hit_mult(skill: str, step_idx: i32) -> f64 {
+    if skill == "tempest flurry" && step_idx % 4i32 == 2i32 {
+        return 3.0
+    }
+    1.0
+}
+
+// Hand_of_Chayula.txt:80-95 & SupportHandOfChayulaPlayer (act_int.lua):
+// 100% increased duration of socketed Curses (+0..20% quality).
+pub fn hand_of_chayula_curse_dur_mult(quality: i32) -> f64 {
+    2.0 + 0.01 * std.num.max(0i32, quality).to_f64()
+}
+
+// Hand_of_Chayula.txt:80-95 & SupportHandOfChayulaPlayer (act_int.lua):
+// 24%..39% increased Effect of Socketed Marks (+0..10% quality).
+pub fn hand_of_chayula_mark_eff_mult(gem_lv: i32, quality: i32) -> f64 {
+    let lv = std.num.clamp(gem_lv, 9i32, 40i32)
+    let base_pct = 24.0 + ((lv - 9i32) / 2i32).to_f64()
+    1.0 + (base_pct + 0.5 * std.num.max(0i32, quality).to_f64()) / 100.0
+}
+
+// Blood Hunt (act_dex.lua BloodHuntPlayer):
+// Consumes Bleeding on hit to detonate a blood explosion if Blood Loss is present.
+pub fn spear_blood_hunt_explosion_bonus(has_bleed: bool, blood_loss: f64, base_hit: f64) -> f64 {
+    if !has_bleed || blood_loss <= 0.0 {
+        return 0.0
+    }
+    std.f64.max(0.0, blood_loss * 0.25) + std.f64.max(0.0, base_hit * 0.0)
+}

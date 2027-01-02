@@ -4103,3 +4103,37 @@ test "Fix3A-2 extra_more_proj_dmg_mult applies strictly to active projectile hit
     let h_np = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk_nonproj, make_eq("Melee"), [], EnemyDefenseProfile.zero(), opts), HitDynState.default())
     assert approx_eq(h_np.pre_mit[DT_PHYS], 100.0, 1e-9)
 }
+
+test "W2B-M2: shield_skill_flat_phys exact GGPK scaling folded into hit template" {
+    // Parry: 3..4 per 5 (ar + ev)
+    let (p_lo, p_hi) = shield_skill_flat_phys("Parry", 100.0, 50.0, 20i32)
+    assert approx_eq(p_lo, 90.0, 1e-9) && approx_eq(p_hi, 120.0, 1e-9)
+    // Raise Shield: 3..4 per 5 ar
+    let (r_lo, r_hi) = shield_skill_flat_phys("Raise Shield", 100.0, 50.0, 20i32)
+    assert approx_eq(r_lo, 60.0, 1e-9) && approx_eq(r_hi, 80.0, 1e-9)
+    // Resonating Shield / Shield Wall: 5..7 per 15 ar
+    let (rs_lo, rs_hi) = shield_skill_flat_phys("Resonating Shield", 150.0, 0.0, 20i32)
+    assert approx_eq(rs_lo, 50.0, 1e-9) && approx_eq(rs_hi, 70.0, 1e-9)
+    // Shield Charge: 3..5 per 15 ar
+    let (sc_lo, sc_hi) = shield_skill_flat_phys("Shield Charge", 150.0, 0.0, 20i32)
+    assert approx_eq(sc_lo, 30.0, 1e-9) && approx_eq(sc_hi, 50.0, 1e-9)
+    // Soaring Midnight scales by gem level tier (lv10: 6..10, lv20: 7..11, lv40: 9..13)
+    let (sm10_lo, sm10_hi) = shield_skill_flat_phys("Soaring Midnight", 150.0, 0.0, 10i32)
+    let (sm20_lo, sm20_hi) = shield_skill_flat_phys("Soaring Midnight", 150.0, 0.0, 20i32)
+    let (sm40_lo, sm40_hi) = shield_skill_flat_phys("Soaring Midnight", 150.0, 0.0, 40i32)
+    assert approx_eq(sm10_lo, 60.0, 1e-9) && approx_eq(sm10_hi, 100.0, 1e-9)
+    assert approx_eq(sm20_lo, 70.0, 1e-9) && approx_eq(sm20_hi, 110.0, 1e-9)
+    assert approx_eq(sm40_lo, 90.0, 1e-9) && approx_eq(sm40_hi, 130.0, 1e-9)
+
+    // Folds into HitTemplate base physical damage
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([0.0; 5], [0.0; 5], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let opts = TemplateBuildOptions.default()
+    opts.has_shield = true
+    opts.shield_armour = 300.0
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.name = "Shield Charge"
+    let tpl = build_skill_hit_template_with_opts(ws, sk, make_eq("Shield Charge"), [], EnemyDefenseProfile.zero(), opts)
+    let hit = evaluate_template_hit(tpl, HitDynState.default())
+    assert approx_eq(hit.pre_mit[DT_PHYS], 80.0, 1e-9)
+}
