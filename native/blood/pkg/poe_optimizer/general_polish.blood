@@ -70,6 +70,12 @@ priv struct PolishScore {
     other: bool = false,
 }
 
+// Ranks the changes of a budget plan before all others.
+priv const PLANNED: f64 = 1e9
+
+// Moves of one scan that are made together.
+priv struct PolishStep { rank: f64, moves: Vec<u64> }
+
 @derive(Copy, Eq)
 enum PolishStop { NotRun, NoGain, NothingSurvived, TimeLimit, ReplayLimit, RoundLimit }
 
@@ -477,7 +483,7 @@ priv fn apply_polish_move(
 priv fn score_polish_trial(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, gear: sebbuild.poe_sim.PreparedGear,
-    cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor,
+    cur: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor, spent: Spending,
     t: sebbuild.poe_types.BuildState,
 ) -> PolishScore {
     if !stage_primary_skills_allowed_opt(t, stage) || has_stale_supports(t) { return PolishScore {} }
@@ -488,6 +494,7 @@ priv fn score_polish_trial(
     }
     let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, t, stage)
     let r = sebbuild.poe_sim.evaluate_gear_trial(world, spec, stage, t, gear)
+    if spent.over() && !paid { r = unpriced(r); paid = spent.allows(paid, cost) }
     let keep = polish_keeps(stage, cur, base, floor, t, r)
     let s = PolishScore { valid: true, objective: r.objective, damage: polish_damage(r), cost }
     s.better = paid && keep && is_strictly_better_for_stage(t, r, cur, base, stage, POLISH_MIN_GAIN)
@@ -617,18 +624,22 @@ priv fn polish_step(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
     st: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult, floor: PolishFloor,
-    moves: [PolishMove], step: (f64, u64, Option<u64>),
+    moves: [PolishMove], step: PolishStep,
 ) -> Option<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)> {
-    let .Some(trial) = apply_polish_move(world, spec, stage, st, moves[step.1]) else { return .None }
-    if step.2 is .Some(second) {
-        let .Some(both) = apply_polish_move(world, spec, stage, trial, moves[second]) else { return .None }
-        trial = both
+    let trial = st.clone()
+    for i in step.moves.view_of() {
+        let .Some(next) = apply_polish_move(world, spec, stage, trial, moves[i]) else { return .None }
+        trial = next
     }
-    if !stage_budget_ok(world.economy, trial, stage)
+    let spent = spending(world, st, stage)
+    let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
+    if !spent.allows(paid, cost)
         || respec_exceeded_with_csr(prev, stage, trial, world.tree_bundle_for_class(spec.class_name).csr) { return .None }
     let r = eval_state(world, spec, stage, trial)
-    if !polish_keeps(stage, st, base, floor, trial, r)
-        || !is_strictly_better_for_stage(trial, r, st, base, stage, POLISH_MIN_GAIN) { return .None }
+    let from = if spent.over() { unpriced(base) } else { base }
+    let fair = if spent.over() { unpriced(r) } else { r }
+    if !polish_keeps(stage, st, from, floor, trial, fair)
+        || !is_strictly_better_for_stage(trial, fair, st, from, stage, POLISH_MIN_GAIN) { return .None }
     .Some((trial, r))
 }
 
@@ -659,7 +670,8 @@ fn run_polish_rounds(
         if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { out.stop = .TimeLimit; return out }
         out.rounds = round + 1i32
         let st = out.state.clone()
-        let base = out.score.clone()
+        let spent = spending(world, st, stage)
+        let base = if spent.over() { unpriced(out.score) } else { out.score.clone() }
         let moves = polish_moves(world, spec, stage, st, base)
         let gear = sebbuild.poe_sim.prepare_gear(world, st)
         let keys = Vec.with_capacity<str>(moves.len())
@@ -677,7 +689,7 @@ fn run_polish_rounds(
             }
             let batch = meter_map<u64, PolishScore>(world, stage, ids.view_of(), |i| {
                 match apply_polish_move(world, spec, stage, st, moves[i]) {
-                    .Some(t) => score_polish_trial(world, spec, stage, gear, st, base, floor, t),
+                    .Some(t) => score_polish_trial(world, spec, stage, gear, st, base, floor, spent, t),
                     .None => PolishScore {},
                 }
             })
@@ -688,26 +700,33 @@ fn run_polish_rounds(
             }
             tried += ids.len()
         }
-        let (_, base_cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, st, stage)
-        let cap = stage.budget_cap_div ?? sebbuild.poe_economy.tier_total_build_cap_div(stage.tier) ?? std.f64.INFINITY
-        let pairs = polish_pairs(st, base, base_cost, cap, moves.view_of(), scores.view_of())
+        let pairs = polish_pairs(st, base, spent.cost, spent.cap, moves.view_of(), scores.view_of())
         let pair_ids = Vec.new<u64>()
         for i in 0u64..pairs.len() { pair_ids.push(i) }
         let pair_scores = meter_map<u64, PolishScore>(world, stage, pair_ids.view_of(), |i| {
             let (a, b) = pairs[i]
             let .Some(half) = apply_polish_move(world, spec, stage, st, moves[a]) else { return PolishScore {} }
             match apply_polish_move(world, spec, stage, half, moves[b]) {
-                .Some(t) => score_polish_trial(world, spec, stage, gear, st, base, floor, t),
+                .Some(t) => score_polish_trial(world, spec, stage, gear, st, base, floor, spent, t),
                 .None => PolishScore {},
             }
         })
         out.evals += tried + pairs.len()
         out.checked += (tried + pairs.len()).to_i32()
-        // Steps are one move or two. Rank both kinds together.
-        let steps = Vec.new<(f64, u64, Option<u64>)>()
-        for i in 0u64..scores.len() { if scores[i].better { steps.push((scores[i].objective, i, .None)) } }
+        // Steps are one move or two. Rank both kinds together. Above the budget, the plan
+        // that gets below it comes first, and savings count.
+        let (price, plan) = budget_plan(moves.view_of(), scores.view_of(), base.objective, spent)
+        let steps = Vec.new<PolishStep>()
+        if plan.len() > 1u64 { steps.push(PolishStep { rank: std.f64.INFINITY, moves: plan.clone() }) }
+        for i in 0u64..scores.len() {
+            if scores[i].better {
+                let first = if plan.contains(i) { PLANNED } else { 0.0 }
+                steps.push(PolishStep { rank: first + scores[i].objective - price * (scores[i].cost - spent.cost), moves: [i] })
+            }
+        }
         for i in 0u64..pair_scores.len() {
-            if pair_scores[i].better { steps.push((pair_scores[i].objective, pairs[i].0, .Some(pairs[i].1))) }
+            let s = pair_scores[i]
+            if s.better { steps.push(PolishStep { rank: s.objective - price * (s.cost - spent.cost), moves: [pairs[i].0, pairs[i].1] }) }
         }
         if steps.is_empty() {
             if !full && certify { full = true; continue }
@@ -715,8 +734,8 @@ fn run_polish_rounds(
             out.stop = .NoGain
             return out
         }
-        steps.sort_by({ (a: (f64, u64, Option<u64>), b: (f64, u64, Option<u64>)) -> std.Ordering =>
-            if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
+        steps.sort_by({ (a: PolishStep, b: PolishStep) -> std.Ordering =>
+            if a.rank > b.rank { .Less } else if a.rank < b.rank { .Greater } else { .Equal }
         })
         // Apply independent improvements from the same scan one after another,
         // each checked against the leader it would actually replace.
@@ -733,6 +752,8 @@ fn run_polish_rounds(
                 break
             }
             if remaining_stage_s(world, t0, deadline_ms) <= 0.25 { stop = .TimeLimit; break }
+            // Every further saving would count as progress. Scan again instead.
+            if moved && spent.over() && steps[at].rank < 0.5 * PLANNED { break }
             let .Some((trial, r)) = polish_step(world, spec, stage, prev, out.state, out.score, floor, moves.view_of(), steps[at]) else { continue }
             out.evals += 1u64
             // Once steps keep failing the full replay, the next ones will too.

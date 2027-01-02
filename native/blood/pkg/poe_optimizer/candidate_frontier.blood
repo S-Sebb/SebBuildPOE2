@@ -585,7 +585,9 @@ fn measured_challenge(
     current: sebbuild.poe_types.BuildState, base: sebbuild.poe_types.SimResult,
     trial: sebbuild.poe_types.BuildState, short: sebbuild.poe_types.SimResult,
 ) -> bool {
-    if has_stale_supports(trial) || !stage_budget_ok(world.economy, trial, stage) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
+    let spent = spending(world, current, stage)
+    let (paid, cost, _) = sebbuild.poe_opt_repairs.whole_build_cost_within_budget(world.economy, trial, stage)
+    if has_stale_supports(trial) || !spent.allows(paid, cost) || !stage_primary_skills_allowed_opt(trial, stage) { return false }
     if !finalist_tree_ok(world.tree_bundle_for_class(spec.class_name), stage, trial) { return false }
     if pinned_res_gap(world, stage, trial) is .Some(_) { return false }
     if stage.is_campaign() && !pool.scoring_stage.must_last { return true }
@@ -594,6 +596,8 @@ fn measured_challenge(
     physical.damage_benchmark = .None
     let a = measure_or_reuse(world, spec, current, base, mut pool)
     let b = measure_or_reuse(world, spec, trial, short, mut pool)
+    // Any cheaper build that holds otherwise is progress for one above the cap.
+    if spent.over() { return stage_gates_met(trial, unpriced(b), physical) || !stage_gates_met(current, unpriced(a), physical) }
     let a_ok = stage_gates_met(current, a, physical)
     let b_ok = stage_gates_met(trial, b, physical)
     if a_ok != b_ok { return b_ok }

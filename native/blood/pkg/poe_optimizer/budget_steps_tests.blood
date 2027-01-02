@@ -1,0 +1,17 @@
+namespace sebbuild.poe_optimizer
+
+test "a build above its budget gives up what loses least for each Divine" {
+    let ring = PolishMove { item: .Some(sebbuild.poe_types.LiteralItem { slot: .Ring1, rarity: .Rare, name: "Ring", base_name: "Prismatic Ring" }) }
+    let belt = PolishMove { item: .Some(sebbuild.poe_types.LiteralItem { slot: .Belt, rarity: .Rare, name: "Belt", base_name: "Heavy Belt" }) }
+    let moves = [ring.clone(), ring, belt]
+    let scores = [
+        PolishScore { valid: true, better: true, objective: 9.5, cost: 60.0 },
+        PolishScore { valid: true, better: true, objective: 9.9, cost: 70.0 },
+        PolishScore { valid: true, better: true, objective: 9.6, cost: 70.0 },
+    ]
+    let (_, one) = budget_plan(moves, scores, 10.0, Spending { cost: 100.0, cap: 75.0 })
+    assert one.len() == 1u64 && one[0u64] == 1u64
+    // One change is not enough: take one of each item, never two of the same.
+    let (_, two) = budget_plan(moves, scores, 10.0, Spending { cost: 100.0, cap: 45.0 })
+    assert two.len() == 2u64 && two[0u64] == 1u64 && two[1u64] == 2u64
+}
