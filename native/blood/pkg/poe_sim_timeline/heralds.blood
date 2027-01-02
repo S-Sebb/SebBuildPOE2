@@ -840,6 +840,7 @@ fn apply_heralds_from_query(
         let p_ail: f64 = 1.0 - no_ch * no_fr * (1.0 - shock_prob_now) * (1.0 - ignite_prob_now)
         if p_ail > 0.0 {
             record_remnant_collected(mut st, t)
+            if cfg.mrem_khatal { record_khatal_collected(mut st, t) }
             let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
             session.ledger_hit(1i32, t_led, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail * rem_m, false, 0.0)
         }

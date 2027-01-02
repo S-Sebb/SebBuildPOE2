@@ -80,13 +80,79 @@ test "Pin blocks Heavy Stun buildup, Khatal speeds utility cooldowns, Paquate co
     let st_k = TimelineState.new(cfg)
     cfg.primary_khatal = true
     assert std.f64.abs(khatal_cdr_mult(st_k, cfg, 5.0) - 1.0) < 1e-9
-    st_k.remnant_collected_t[0u64] = 1.0
-    st_k.remnant_collected_t[1u64] = 2.0
-    st_k.remnant_collected_len = 2i32
+    st_k.khatal_collected_t[0u64] = 1.0
+    st_k.khatal_collected_t[1u64] = 2.0
+    st_k.khatal_collected_len = 2i32
     assert std.f64.abs(khatal_cdr_mult(st_k, cfg, 5.0) - 1.10) < 1e-9
 
     let uses: [f64; 3] = [-100.0; 3]
     assert paquate_cost(mut uses, 1.0, 1000.0) == 0.0
     assert std.f64.abs(paquate_cost(mut uses, 2.0, 1000.0) - 100.0) < 1e-9
     assert std.f64.abs(paquate_cost(mut uses, 3.0, 1000.0) - 200.0) < 1e-9
+}
+
+test "Khatal triggers on all Into the Breach flame colors without Remnant Resonance and ignores unsupported Mana Remnants" {
+    // (a) Into the Breach + Khatal WITHOUT Remnant Resonance (remnant_delay_s == 0.0)
+    // across Red/Blue/Purple flames grants CDR stacks on collection.
+    let cfg = make_base_cfg(.Boss, 15.0)
+    cfg.has_into_the_breach = true
+    cfg.primary_khatal = true
+    cfg.remnant_delay_s = 0.0
+    cfg.itb_spawn_rate_s = 1.0
+    cfg.itb_pickup_frac = 1.0
+    // Test Red + Blue only (no Purple flames) to verify non-purple flames grant stacks.
+    cfg.itb_purple_frac = 0.0
+    cfg.itb_red_frac = 0.5
+    cfg.itb_blue_frac = 0.5
+    let st = TimelineState.new(cfg)
+    accrue_itb_flames_at(cfg, mut st, 0.0)
+    assert std.f64.abs(khatal_cdr_mult(st, cfg, 0.0) - 1.0) < 1e-9
+    accrue_itb_flames_at(cfg, mut st, 1.0)
+    assert std.f64.abs(khatal_cdr_mult(st, cfg, 1.0) - 1.05) < 1e-9
+    accrue_itb_flames_at(cfg, mut st, 2.0)
+    assert std.f64.abs(khatal_cdr_mult(st, cfg, 2.0) - 1.10) < 1e-9
+    // Also verify Purple + Red + Blue mixed flames and the 10s stack expiry.
+    cfg.itb_purple_frac = 0.4
+    cfg.itb_red_frac = 0.3
+    cfg.itb_blue_frac = 0.3
+    accrue_itb_flames_at(cfg, mut st, 3.0)
+    assert std.f64.abs(khatal_cdr_mult(st, cfg, 3.0) - 1.15) < 1e-9
+    assert std.f64.abs(khatal_cdr_mult(st, cfg, 11.0) - 1.10) < 1e-9
+
+    // (b) Unsupported Mana Remnants does NOT grant Khatal stacks when only Into the Breach has Khatal.
+    let cfg_mr = make_base_cfg(.Clear, 10.0)
+    cfg_mr.has_into_the_breach = false
+    cfg_mr.primary_khatal = true
+    cfg_mr.mrem_khatal = false
+    cfg_mr.has_mrem = true
+    cfg_mr.mrem_per_globe = 50.0
+    cfg_mr.clear_target_life = 100.0
+    let st_mr = TimelineState.new(cfg_mr)
+    st_mr.mob_hp = 100.0
+    st_mr.t = 1.0
+    let sess = sebbuild.combat_sim.CombatSession.new(cfg_mr.session_cfg)
+    let q_ail = sess.query(1.0)
+    q_ail.ail.chill_until_t = 5.0
+    let mr_flags = HeraldStepFlags {
+        can_gain_frenzy: false, can_inflict_decay: false, can_trigger_hoa: false, no_dot: false,
+    }
+    apply_heralds_from_query(
+        mut st_mr, cfg_mr, mut sess, q_ail, 200.0, 200.0, 0.0, 1.0, 1i32, 0.0, mr_flags,
+    )
+    assert st_mr.remnant_collected_len == 1i32
+    assert st_mr.khatal_collected_len == 0i32
+    assert std.f64.abs(khatal_cdr_mult(st_mr, cfg_mr, 1.0) - 1.0) < 1e-9
+
+    // Sanity check: if Mana Remnants itself has Khatal linked (mrem_khatal), it DOES grant stacks.
+    let cfg_mr_k = cfg_mr
+    cfg_mr_k.mrem_khatal = true
+    let st_mr_k = TimelineState.new(cfg_mr_k)
+    st_mr_k.mob_hp = 100.0
+    st_mr_k.t = 1.0
+    let sess_k = sebbuild.combat_sim.CombatSession.new(cfg_mr_k.session_cfg)
+    apply_heralds_from_query(
+        mut st_mr_k, cfg_mr_k, mut sess_k, q_ail, 200.0, 200.0, 0.0, 1.0, 1i32, 0.0, mr_flags,
+    )
+    assert st_mr_k.khatal_collected_len == 1i32
+    assert std.f64.abs(khatal_cdr_mult(st_mr_k, cfg_mr_k, 1.0) - 1.05) < 1e-9
 }

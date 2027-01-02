@@ -1399,6 +1399,7 @@ pub struct TimelineConfig {
     pub primary_supports: UseSupports = UseSupports {},
     pub primary_arakaali: bool = false,
     pub primary_khatal: bool = false,
+    pub mrem_khatal: bool = false,
     pub primary_medved: bool = false,
     pub primary_meginord: bool = false,
     pub primary_sustained: bool = false,
@@ -1857,6 +1858,12 @@ pub struct TimelineState {
     // Keep pending and active Flames together for the full delay + buff duration.
     pub remnant_collected_t: [f64; 64] = [-100.0; 64],
     pub remnant_next: u64 = 0u64,
+    // Separate collection timestamps for Khatal's Rejuvenation so unsupported
+    // remnant skills (e.g. Mana Remnants) do not grant Khatal stacks.
+    pub khatal_collected_len: i32 = 0i32,
+    pub khatal_collected_t: [f64; 64] = [-100.0; 64],
+    pub khatal_next: u64 = 0u64,
+    pub itb_khatal_acc: f64 = 0.0,
     pub remnant_effect_mult: f64 = 1.0,
     pub je_shards_len: i32 = 0i32,
     pub je_shards_exp: [f64; 23] = [-1.0; 23],

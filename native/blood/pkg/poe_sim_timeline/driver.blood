@@ -2716,6 +2716,7 @@ pub fn simulate_timeline_with_ctx<C>(
             if p_sp > 0.0 {
                 st.mana_rem_exp = st.mana_rem_exp + p_sp
                 record_remnant_collected(mut st, t)
+                if cfg.mrem_khatal { record_khatal_collected(mut st, t) }
                 let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
                 session.ledger_hit(1i32, t, 0.0, 0.0, cfg.mrem_per_globe * p_sp * rem_m, false, 0.0)
                 st.next_mrem_t = t + 2.0

@@ -110,6 +110,18 @@ pub fn record_remnant_collected(mut st: TimelineState, t: f64) {
     }
 }
 
+/// Record a remnant collected from a skill linked with Khatal's Rejuvenation.
+/// Kept separate from `remnant_collected_t` so unsupported remnant skills do not grant CDR stacks.
+pub fn record_khatal_collected(mut st: TimelineState, t: f64) {
+    let cap = st.khatal_collected_t.len()
+    st.moments.remnant = t
+    st.khatal_collected_t[st.khatal_next] = t
+    st.khatal_next = (st.khatal_next + 1u64) % cap
+    if st.khatal_collected_len.to_u64() < cap {
+        st.khatal_collected_len = st.khatal_collected_len + 1i32
+    }
+}
+
 pub fn count_active_remnants(st: TimelineState, cfg: TimelineConfig, t: f64) -> i32 {
     let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 {
         cfg.itb_purple_buff_dur_s
@@ -540,6 +552,31 @@ pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) 
         st.itb_purple_last_t = t
     }
     if cfg.mana_on_remnant_pct > 0.0 { st.remnant_mana_acc += cfg.itb_spawn_rate_s * pickup * step_dt_itb }
+    let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
+    let use_explicit_rb: bool = cfg.itb_red_frac >= 0.0 || cfg.itb_blue_frac >= 0.0
+    let red_frac: f64 = if use_explicit_rb {
+        std.f64.max(0.0, cfg.itb_red_frac)
+    } else {
+        0.5 * (1.0 - p_frac)
+    }
+    let blue_frac: f64 = if use_explicit_rb {
+        std.f64.max(0.0, cfg.itb_blue_frac)
+    } else {
+        0.5 * (1.0 - p_frac)
+    }
+    if cfg.primary_khatal && step_dt_itb > 0.0 {
+        // Khatal's Rejuvenation triggers on collection of any Into the Breach flame color
+        // (Purple, Red, or Blue), even when Remnant Resonance is not linked.
+        let all_frac: f64 = std.f64.clamp(p_frac + red_frac + blue_frac, 0.0, 1.0)
+        let all_rate: f64 = cfg.itb_spawn_rate_s * all_frac * pickup
+        if all_rate > 0.0 {
+            st.itb_khatal_acc = st.itb_khatal_acc + all_rate * step_dt_itb
+            while st.itb_khatal_acc >= 1.0 - 1e-9 {
+                record_khatal_collected(mut st, t)
+                st.itb_khatal_acc = std.f64.max(0.0, st.itb_khatal_acc - 1.0)
+            }
+        }
+    }
     let rate_p: f64 = cfg.itb_spawn_rate_s * cfg.itb_purple_frac * pickup
     let flame_dur: f64 = if cfg.itb_purple_buff_dur_s > 0.0 { cfg.itb_purple_buff_dur_s } else { 8.0 }
     if cfg.remnant_delay_s > 0.0 {
@@ -566,18 +603,6 @@ pub fn accrue_itb_flames_at(cfg: TimelineConfig, mut st: TimelineState, t: f64) 
         st.purple_flames = eff_p
     }
     st.step_purple_slope = effective_purple_flame_slope(cfg, st.remnant_bonus_inc_eff_pct)
-    let p_frac: f64 = std.f64.clamp(cfg.itb_purple_frac, 0.0, 1.0)
-    let use_explicit_rb: bool = cfg.itb_red_frac >= 0.0 || cfg.itb_blue_frac >= 0.0
-    let red_frac: f64 = if use_explicit_rb {
-        std.f64.max(0.0, cfg.itb_red_frac)
-    } else {
-        0.5 * (1.0 - p_frac)
-    }
-    let blue_frac: f64 = if use_explicit_rb {
-        std.f64.max(0.0, cfg.itb_blue_frac)
-    } else {
-        0.5 * (1.0 - p_frac)
-    }
     if (red_frac > 0.0 || blue_frac > 0.0) && cfg.itb_spawn_rate_s > 0.0 && cfg.itb_pickup_frac > 0.0 {
         let rb_rate_now: f64 = if step_dt_itb > 0.0 {
             cfg.itb_spawn_rate_s * pickup * step_dt_itb
@@ -1237,11 +1262,12 @@ priv fn max_mark_until(u: UtilitySkillState) -> f64 {
 
 // Keywords.txt:5574-5575: Khatal's Rejuvenation stacks up to 8 times and grants
 // 5% increased Cooldown Recovery Rate per stack for 10 seconds across all skills.
+// supports_1.0.1.json (Khatal's Rejuvenation): granted on collection from supported skills only.
 fn khatal_cdr_mult(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
-    if !cfg.primary_khatal { return 1.0 }
+    if !cfg.primary_khatal && !cfg.mrem_khatal { return 1.0 }
     let stacks = 0i32
-    for i in 0i32..st.remnant_collected_len {
-        let start = st.remnant_collected_t[i.to_u64()] + cfg.remnant_delay_s
+    for i in 0i32..st.khatal_collected_len {
+        let start = st.khatal_collected_t[i.to_u64()]
         if start <= t && t < start + 10.0 { stacks = stacks + 1i32 }
     }
     1.0 + 0.05 * std.num.min(8i32, stacks).to_f64()
