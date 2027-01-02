@@ -130,6 +130,23 @@ fn enter_pack(mut st: TimelineState, cfg: TimelineConfig, kills: i32, metres: f6
     st.stand_y = v + metres * b
 }
 
+// Seconds of walking until the target is within `reach` metres.
+fn walk_to_reach_s(st: TimelineState, cfg: TimelineConfig, reach: f64) -> f64 {
+    let n = cfg.replay.size()
+    if n == 0i32 { return 0.0 }
+    let (u, v) = pack_position(cfg.replay.layout, (st.packs_killed % n).to_u64())
+    let speed = std.f64.max(0.5, 1.0 + walk_speed_pct(st, cfg, st.t) / 100.0)
+    std.f64.max(0.0, distance(st.stand_x, st.stand_y, u, v) - reach) / (4.0 * speed)
+}
+
+fn stand_within(mut st: TimelineState, cfg: TimelineConfig, reach: f64) {
+    let (u, v) = pack_position(cfg.replay.layout, (st.packs_killed % cfg.replay.size()).to_u64())
+    let d = distance(st.stand_x, st.stand_y, u, v)
+    if d <= reach { return }
+    st.stand_x = u + (st.stand_x - u) * reach / d
+    st.stand_y = v + (st.stand_y - v) * reach / d
+}
+
 // Stand where the character ends up facing target `kills`. A walk or step
 // stops at the edge of its range. A dash lands at the weapon's own range.
 fn approach(mut st: TimelineState, cfg: TimelineConfig, kills: i32, ambush: bool) {
@@ -210,13 +227,12 @@ fn rend_charges(cfg: TimelineConfig, kills: i32) -> i32 { if cfg.replay.size() >
 
 // The place in the pack to dash at. Without Frenzy Charges the dash is for them, so a player
 // goes through the enemies it kills or culls and not at a healthy rare. The next target in
-// order is the choice only if no other line gives more.
-fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> i32 {
+// order is the choice only if no other line gives more. Also returns the charges it would bring.
+fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> (i32, i32) {
     let p = cfg.replay
     let n = p.size()
-    if n == 0i32 { return 0i32 }
+    if n == 0i32 { return (0i32, if in_culling_range(st, cfg) || damage >= st.mob_hp { 1i32 } else { 0i32 }) }
     let first = st.packs_killed % n
-    if st.util.rd_half_width_m <= 0.0 { return first }
     let pack = st.packs_killed - first
     let dies: [bool; 10] = [false; 10]
     for j in first..n {
@@ -226,7 +242,8 @@ fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> i32 {
     }
     let best = first
     let most = -1i32
-    for aim in first..n {
+    // Without a width it hits its target alone.
+    for aim in first..(if st.util.rd_half_width_m > 0.0 { n } else { first + 1i32 }) {
         let (u, v) = pack_position(p.layout, aim.to_u64())
         if aim != first && (!dies[aim.to_u64()] || distance(st.stand_x, st.stand_y, u, v) > REND_PATH_M) { continue }
         let charges = 0i32
@@ -240,7 +257,7 @@ fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> i32 {
             most = charges
         }
     }
-    best
+    (best, most)
 }
 
 // Rending Dash damages and culls everyone on its 9 m path, and each Killing Blow of its own

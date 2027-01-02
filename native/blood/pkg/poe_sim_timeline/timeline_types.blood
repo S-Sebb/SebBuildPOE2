@@ -425,6 +425,7 @@ pub struct UtilitySkillState {
     pub engage_keeps_parried: bool,
     pub engage_blocks_frenzy: bool = false,
     pub engage_hit_acc: f64 = 0.0,
+    pub engage_reach_m: f64 = 2.1, // weapon range and Engage's own 0.8 m
     pub frenzy_to_power: bool = false,
     pub engage_dual_wield: bool,
     pub engage_eff_gem_lv: i32,

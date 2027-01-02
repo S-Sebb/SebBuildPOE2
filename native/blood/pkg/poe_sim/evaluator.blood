@@ -4479,6 +4479,7 @@ pub struct TimelineRunFlags {
     pub engage_keeps_parried: bool = false,
     pub engage_blocks_frenzy: bool = false,
     pub engage_dual_wield: bool = false,
+    pub engage_reach_m: f64 = 2.1,
     pub engage_eff_gem_lv: i32 = 1i32,
     pub engage_mana_cost: f64 = 0.0,
     pub engage_impale: sebbuild.poe_sim_timeline.UtilityImpale = sebbuild.poe_sim_timeline.UtilityImpale {},
@@ -6645,6 +6646,7 @@ priv fn build_utility_state(
         u.engage_parry_capable = rf.engage_parry_capable
         u.engage_keeps_parried = rf.engage_keeps_parried
         u.engage_dual_wield = rf.engage_dual_wield
+        u.engage_reach_m = rf.engage_reach_m
         u.engage_eff_gem_lv = rf.engage_eff_gem_lv
         u.engage_own_avg_hit = rf.engage_own_avg_hit
         u.engage_own_atk_time_s = rf.engage_own_atk_time_s
@@ -8108,7 +8110,6 @@ priv fn run_template_timeline_impl(
     replay.hoi_radius = (1.6 + 0.02 * rflags.hoi_quality) * std.f64.sqrt(std.f64.max(0.0, hoi_area))
     replay.hob_radius = rflags.hob_radius
     replay.hoc_radius = rflags.hoc_radius
-    if scenario == .Clear && !sebbuild.poe_sim_timeline.ENGAGE_ON_ORDINARY_PACKS { util.has_engage_ws3 = false }
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         replay: replay,
         primary_combo_slot: combo_slot,
@@ -8985,6 +8986,27 @@ priv fn build_engage_own_metrics(
     )
 }
 
+// Engage.txt: +0.8 metres to Melee Strike Range, on top of the sword's own range. The stab and
+// the explosion both deal area damage, so Area of Effect scales them (ASSUMPTIONS.md G-CLR-08).
+priv fn set_engage_area(
+    mut rf: TimelineRunFlags, world: WorldContext, state: sebbuild.poe_types.BuildState, ws: u8,
+    eq: sebbuild.poe_types.EquippedSkill, ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, is_boss: bool,
+) {
+    let slot: sebbuild.poe_types.ItemSlot = match ws { 2u8 => .Weapon2, 3u8 => .Weapon3, _ => .Weapon1 }
+    let range = for it in state.items.view_of() {
+        if it.slot != slot { continue }
+        let .Some(id) = world.items.find_base(it.base_name) else { continue }
+        if sebbuild.poe_items.is_two_hand_weapon_class(world.items.bases[id.to_u64()].item_class) { break 1.6 }
+    } else { 1.3 }
+    let (_, _, meta) = resolve_skill_and_supports(world, eq, is_boss)
+    let area = (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + meta.inc_aoe) / 100.0) * meta.more_aoe
+    let p = sebbuild.poe_sim_timeline.PackReplay {}
+    p.set_swing("engage", range, ws_stats.stats.get(sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M))
+    p.set_area(std.f64.sqrt(std.f64.max(0.0, area)), true)
+    rf.engage_reach_m = p.reach_m
+    rf.engage_blast_m = rf.engage_blast_m * p.reach_m / std.f64.max(0.1, p.weapon_m)
+}
+
 priv fn populate_engage_ws3_override(
     world: WorldContext,
     state: sebbuild.poe_types.BuildState,
@@ -9009,6 +9031,7 @@ priv fn populate_engage_ws3_override(
                 rf.engage_cd_s = rf.engage_cd_base / std.f64.max(0.10, (1.0 + ws3_cdr + rf.engage_cdr_inc) * rf.engage_cdr_more)
                 rf.engage_dual_wield = ws3_stats.is_dual_wield
                 set_engage_blast(mut rf, world, eng_eq, level, ws3_stats.is_dual_wield)
+                set_engage_area(mut rf, world, state, 3u8, eng_eq, ws3_stats, is_boss)
                 rf.engage_hit_chance = chance
                 rf.engage_eff_gem_lv = level
                 rf.engage_impale = stored
@@ -9073,6 +9096,7 @@ priv fn populate_utility_own_hits(
                     )
                     rf.engage_dual_wield = ws_stats.is_dual_wield
                     set_engage_blast(mut rf, world, eng_eq, level, ws_stats.is_dual_wield)
+                    set_engage_area(mut rf, world, state, ws, eng_eq, ws_stats, is_boss)
                     rf.engage_hit_chance = chance
                     rf.engage_eff_gem_lv = level
                     rf.engage_impale = stored

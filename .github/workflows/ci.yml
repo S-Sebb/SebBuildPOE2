@@ -70,10 +70,9 @@ jobs:
             (.builds | map(.build_id) | sort) == ["chayula_dagger", "maa_sword"]
             and ([.builds[] | select((.stages | map(.stage_num) | sort) != [1,2,3,4,5,6,7,8,9,10])] | length) == 0
             and ([.builds[].stages[]] | length) == 20
-            and ([.builds[] | .build_id as $bid | .stages[] | select(
+            and ([.builds[].stages[] | select(
               ((.boss_dps | pos_finite) | not)
-              # The Sword Chase pack never kills in an ordinary pack: no Frenzy generator.
-              or (if $bid == "maa_sword" and .stage_num == 10 then .clear_dps != 0 else ((.clear_dps | pos_finite) | not) end)
+              or ((.clear_dps | pos_finite) | not)
               or (((.ws1_total_ehp // .sim_ehp_ws1) | pos_finite) | not)
               or (((.ws2_total_ehp // .sim_ehp_ws2) | pos_finite) | not)
             )] | length) == 0
@@ -99,7 +98,7 @@ jobs:
               ["maa_sword", 7, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain"]],
               ["maa_sword", 8, ["Boss timeline fails life/self-drain sustain", "Clear timeline fails life/self-drain sustain", "Expedition timeline fails life/self-drain sustain", "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"]],
               ["maa_sword", 9, ["Boss timeline has 18 OOM events", "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div", "total build cost 264.852 Div exceeds late budget cap 25.0 Div", "Primary boss skill Worldcutter is not allowed in stage 9"]],
-              ["maa_sword", 10, ["Clear primary skill Eviscerate has no Frenzy Charge generator on WS1 (0 primary hits)", "Expedition timeline has 68 OOM events", "EHP below stage floor", "Primary boss skill Worldcutter is not allowed in stage 10"]]
+              ["maa_sword", 10, ["Clear timeline has 44 OOM events", "Expedition timeline has 68 OOM events", "EHP below stage floor", "Primary boss skill Worldcutter is not allowed in stage 10"]]
             ] | sort)
             and (([.builds[] | .build_id as $bid | .stages[] |
                   select(.stage_num == 10 or ($bid == "maa_sword" and .stage_num == 9)) |
@@ -122,7 +121,7 @@ jobs:
                elif $first == 9 then [["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]]
                else [["Early","WHOLE_BUILD_BUDGET_EXCEEDED"], ["Mid","WHOLE_BUILD_BUDGET_EXCEEDED"],
                      ["Late","PER_SLOT_BUDGET_EXCEEDED"], ["Late","WHOLE_BUILD_BUDGET_EXCEEDED"]] end) as $saved |
-              (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",25]]
+              (if $maa then [["Act 1",7],["Act 5",3],["Act 6",17],["Early",39],["Mid",25],["Chase",44]]
                elif $first == 9 then [["Late",32],["Chase",47]]
                else [["Act 4",13],["Act 5",15],["Act 6",32],["Early",19],["Mid",8],["Late",32],["Chase",47]] end) as $casts |
               (($casts | length) + (if $maa then 2 else 0 end)) as $p3_high |

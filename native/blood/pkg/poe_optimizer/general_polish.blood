@@ -32,7 +32,7 @@ priv struct PolishMove {
     // Whole-item changes can add or remove granted skills and pair limits.
     whole: bool = false,
     gem: Option<sebbuild.poe_types.EquippedSkill> = .None,
-    // The secondary gem that makes room for `gem`.
+    // The secondary gem that makes room for `gem`, or just goes.
     drop: str = "",
     // Fight with the gem `host` on these weapon sets instead.
     sets: u8 = 0u8,
@@ -354,8 +354,10 @@ priv fn append_gem_moves(
             }
         }
     }
-    // A gem on a set the character does not fight with does nothing.
+    // A gem on a set the character does not fight with does nothing. One button fewer can be
+    // worth more than what a gem adds.
     for eq in st.skills.view_of() {
+        if swappable_gem(st, eq) { out.push(PolishMove { drop: eq.name.clone() }) }
         if !swappable_gem(st, eq) && eq.name != st.primary_boss_skill && eq.name != st.primary_clear_skill { continue }
         if eq.granted_by_item || eq.granted_by_asc { continue }
         let .Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) else { continue }
@@ -397,13 +399,14 @@ priv fn apply_polish_move(
 ) -> Option<sebbuild.poe_types.BuildState> {
     let .Some(item) = m.item else {
         let t = st.clone()
+        if !m.drop.is_empty() {
+            let kept = Vec.new<sebbuild.poe_types.EquippedSkill>()
+            for s in t.skills.view_of() { if s.name != m.drop { kept.push(s.clone()) } }
+            if kept.len() == t.skills.len() { return .None }
+            t.skills = kept
+            if m.gem is .None { return .Some(t) }
+        }
         if m.gem is .Some(eq) {
-            if !m.drop.is_empty() {
-                let kept = Vec.new<sebbuild.poe_types.EquippedSkill>()
-                for s in t.skills.view_of() { if s.name != m.drop { kept.push(s.clone()) } }
-                if kept.len() == t.skills.len() { return .None }
-                t.skills = kept
-            }
             if sebbuild.poe_opt_skills_spirit.has_skill_named(t.skills.view_of(), eq.name) { return .None }
             t.skills.push(eq.clone())
             if m.sets == 0u8 { return .Some(t) }
@@ -491,7 +494,7 @@ priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: Pol
     // Prices add up across slots, so the saving must cover the whole excess.
     if blocked.budget && (s.cost >= base_cost || blocked.cost + s.cost - base_cost > cap + 1e-6) { return false }
     let .Some(next) = m.item else {
-        return !blocked.res && !blocked.life && m.gem is .None && m.sets == 0u8 && ((!blocked.attr && !blocked.mana) || m.level < st.skills[m.skill].gem_lv)
+        return !blocked.res && !blocked.life && m.gem is .None && m.drop.is_empty() && m.sets == 0u8 && ((!blocked.attr && !blocked.mana) || m.level < st.skills[m.skill].gem_lv)
     }
     let .Some(old) = sebbuild.poe_opt_repairs.get_item_clone(st.items.view_of(), next.slot) else { return false }
     if blocked.res && !adds_stat(next, old, [sebbuild.poe_types.STAT_FIRE_RES, sebbuild.poe_types.STAT_COLD_RES,
@@ -510,7 +513,7 @@ priv fn polish_relieves(st: sebbuild.poe_types.BuildState, m: PolishMove, s: Pol
 
 priv fn polish_key(m: PolishMove) -> str {
     let .Some(it) = m.item else {
-        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
+        return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
     }
     let key = "${it.slot.as_str()}/${it.name}/${it.base_name}"
     for a in it.affixes.view_of() { key = "${key}/${a.text}" }

@@ -414,7 +414,6 @@ fn verify_full_10_stage_fast(build_id: str) needs { std.sys.Fs, std.sys.Env, std
                 assert sim.legal
                 if build_id == "maa_sword" && sr.stage_num >= 9i32 {
                     assert sr.state.primary_clear_skill == "Eviscerate" || sr.state.primary_clear_skill == "Infernal Step"
-                    assert sim.clear_timeline.engage_uses == 0i32
                     if sr.state.primary_clear_skill == "Eviscerate" { assert sim.clear_timeline.eviscerate_uses > 0i32 }
                     assert sr.state.primary_boss_skill == "Eviscerate"
                     assert sim.boss_timeline.eviscerate_sustained && sim.boss_timeline.hits_per_s > 0.0
@@ -5965,7 +5964,7 @@ test "Herald of Plague is a searchable Spirit reservation on both weapon specs" 
     }
 }
 
-test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage on bosses" {
+test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosses" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let root = find_repo_root()
         let world = sebbuild.poe_sim.load_world_context(root)?
@@ -5977,10 +5976,9 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
             let sim = eval_state(world, spec, stage, st)
             sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut sim)
             assert !sim.legal
-            // Historical Chase relied on a WS3 swap even for ordinary packs.
             if i == 9u64 {
                 assert sim.legality_errors.len() == 4u64
-                assert sim.legality_errors[0u64].contains("Clear primary skill Eviscerate has no Frenzy Charge generator")
+                assert sim.legality_errors[0u64].contains("Clear timeline has 44 OOM events")
                 assert sim.legality_errors[1u64] == "Expedition timeline has 68 OOM events"
                 assert sim.exp_timeline.oom_events == 68i32
             } else {
@@ -6037,7 +6035,7 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
                 assert res.legality_errors[1u64] == "total build cost 260.6764 Div exceeds late budget cap 25.0 Div"
             } else { assert res.legal }
             assert res.boss_timeline.eviscerate_sustained && res.boss_oom_events == 0i32
-            assert res.clear_timeline.engage_uses == 0i32 && res.clear_timeline.eviscerate_uses > 0i32
+            assert res.clear_timeline.engage_uses > 0i32 && res.clear_timeline.eviscerate_uses > 0i32
             let seed_ctx = build_skill_opt_ctx(world, spec, stage, seed, snap, true)
             let (picked, score) = sebbuild.poe_opt_skills_spirit.optimize_active_skills(
                 seed, stage, world.gems, seed_ctx, { s => eval_state(world, spec, stage, s) },
@@ -6054,7 +6052,7 @@ test "MAA shared Eviscerate uses three paid slots with Dash on packs and Engage 
                 assert ledger.total_div > 25.0 && score.total_cost_div == ledger.total_div
                 assert score.legality_errors[1u64] == "total build cost ${ledger.total_div} Div exceeds late budget cap 25.0 Div"
             } else { assert score.legal }
-            assert score.clear_timeline.engage_uses == 0i32 && score.clear_timeline.hits_per_s > 0.0
+            assert score.clear_timeline.engage_uses > 0i32 && score.clear_timeline.hits_per_s > 0.0
             st.asc_nodes = []
             assert shared_eviscerate_seed(world, spec, stage, st, ctx) is .None
             assert shared_eviscerate_seed(world, spec, spec.stages[7u64], seed, ctx) is .None

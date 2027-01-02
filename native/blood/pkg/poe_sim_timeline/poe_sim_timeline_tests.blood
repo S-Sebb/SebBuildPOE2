@@ -1117,6 +1117,7 @@ priv fn make_eviscerate_cfg(scenario: ScenarioKind, dur_s: f64) -> TimelineConfi
     cfg.eviscerate_charge_strikes = true
     cfg.is_sequential_chain = true
     cfg.init_utilities.enabled = true
+    cfg.init_utilities.primary_req_fc = 1i32
     cfg.init_utilities.has_engage_ws3 = true
     cfg.init_utilities.engage_parry_capable = true
     cfg.init_utilities.engage_keeps_parried = true
@@ -3608,20 +3609,20 @@ test "Rending Dash goes for the enemies that give Frenzy Charges, not for a heal
     enter_pack(mut st, cfg, 0i32, 6.0)
     assert st.stand_x == 0.0 && st.stand_y == -6.0
     // The rare has 12 times the Life. The dash kills normal enemies and no magic one.
-    let aim = rend_aim(st, cfg, 1300.0)
+    let (aim, brings) = rend_aim(st, cfg, 1300.0)
     assert aim >= 3i32
     let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
     let charges = rend_path(mut st, cfg, mut session, 0.0, 1300.0, aim)
-    assert charges >= 2i32 && st.nearby_damage[aim.to_u64()] == pack_life(cfg, aim)
+    assert charges >= 2i32 && charges == brings && st.nearby_damage[aim.to_u64()] == pack_life(cfg, aim)
     // Once it culls the rare, that is worth 2 charges. Killing nobody, it stays on the target.
     st.nearby_damage = [0.0; 10]
     st.mob_hp = 0.05 * pack_life(cfg, 0i32)
-    assert rend_aim(st, cfg, 1.0) == 0i32
+    assert rend_aim(st, cfg, 1.0) == (0i32, 2i32)
     st.mob_hp = pack_life(cfg, 0i32)
-    assert rend_aim(st, cfg, 1.0) == 0i32
+    assert rend_aim(st, cfg, 1.0) == (0i32, 0i32)
     // Nobody is within the length of the dash.
     st.stand_y = -12.0
-    assert rend_aim(st, cfg, 1300.0) == 0i32
+    assert rend_aim(st, cfg, 1300.0) == (0i32, 0i32)
 }
 
 test "Rending Dash and Engage's explosion reach the enemies around the target" {
@@ -4763,7 +4764,7 @@ test "W23A-02-3 Utility Engage credits Banner Glory (with CD & boss penalty) and
     assert std.f64.abs(st.util.glory_drb - 20.0) < 1e-6
     assert std.f64.abs(st.boss_decay - 432.0) < 1e-6
 
-    // Single-wield Clear Engage: full 100% monster_power (40.0 Glory), 1 hit -> 108.0 mob_decay.
+    // Engage for Frenzy Charges on a pack: full 100% monster_power (40.0 Glory), 2 hits -> 216.0 mob_decay.
     let cfg_c = make_base_cfg(.Clear, 15.0)
     cfg_c.monster_power = 40.0
     cfg_c.has_defiance_banner = true
@@ -4771,7 +4772,10 @@ test "W23A-02-3 Utility Engage credits Banner Glory (with CD & boss penalty) and
     cfg_c.heralds.hoc_decay_per_hit = 108.0
     cfg_c.init_utilities.enabled = true
     cfg_c.init_utilities.has_engage_ws3 = true
-    cfg_c.init_utilities.engage_dual_wield = false
+    cfg_c.init_utilities.primary_req_fc = 1i32
+    cfg_c.init_utilities.engage_parry_capable = true
+    cfg_c.init_utilities.engage_keeps_parried = true
+    cfg_c.init_utilities.engage_dual_wield = true
     cfg_c.init_utilities.engage_hit_dmg = 200.0
     cfg_c.init_utilities.engage_atk_time_s = 0.4
     cfg_c.init_utilities.has_wb = true
@@ -4786,7 +4790,7 @@ test "W23A-02-3 Utility Engage credits Banner Glory (with CD & boss penalty) and
     assert std.f64.abs(st_c.util.glory_wb - 40.0) < 1e-6
     assert std.f64.abs(st_c.util.glory_db - 40.0) < 1e-6
     assert std.f64.abs(st_c.util.glory_drb - 40.0) < 1e-6
-    assert std.f64.abs(st_c.mob_decay - 108.0) < 1e-6
+    assert std.f64.abs(st_c.mob_decay - 216.0) < 1e-6
 }
 
 test "W23A-02-4 Wind Blades damage target HP, process lethal kills, and clear on target death" {
@@ -5047,6 +5051,10 @@ test "W24B-01 #5 Engage and Slicing Winds route Clear damage through death resol
     cfg.session_cfg.self_life_cfg = cfg.session_cfg.life_cfg.clone()
     cfg.init_utilities.enabled = true
     cfg.init_utilities.has_engage_ws3 = true
+    cfg.init_utilities.primary_req_fc = 1i32
+    cfg.init_utilities.engage_parry_capable = true
+    cfg.init_utilities.engage_keeps_parried = true
+    cfg.init_utilities.engage_dual_wield = true
     cfg.init_utilities.engage_hit_dmg = 400.0
     cfg.init_utilities.engage_atk_time_s = 0.3
 
@@ -7545,7 +7553,7 @@ test "Idle Eviscerate retries Rending Dash at cooldown between attack boundaries
     assert ready.primary_hits == 0.0
 }
 
-test "Eviscerate without Engage needs Dash kills, and Expedition tries Dash before Engage" {
+test "Eviscerate takes its Frenzy Charge from Engage or a killing Dash, whichever is sooner" {
     let cfg = make_eviscerate_cfg(.Clear, 8.0)
     cfg.init_utilities.engage_swaps_weapon = true
     cfg.init_utilities.has_engage_ws3 = false
@@ -7565,19 +7573,38 @@ test "Eviscerate without Engage needs Dash kills, and Expedition tries Dash befo
     cfg.init_utilities.rd_blocks_frenzy = false
     let clear = simulate_timeline(cfg, hit_eviscerate)
     assert clear.eviscerate_uses >= 2i32 && clear.packs_killed >= 2i32
-    cfg.scenario = .ExpeditionClear
     cfg.init_utilities.has_engage_ws3 = true
     cfg.dur_s = 0.9
-    cfg.init_utilities.rd_zerphi_req = 50.0
-    let gated = simulate_timeline(cfg, hit_eviscerate)
-    assert gated.engage_uses == 1i32 && gated.eviscerate_uses == 1i32
-    cfg.init_utilities.rd_zerphi_req = 0.0
-    let wave = simulate_timeline(cfg, hit_eviscerate)
-    assert wave.engage_uses == 0i32 && wave.eviscerate_uses == 1i32
-    cfg.init_utilities.rd_own_hit_dmg = 100.0
-    let fallback = simulate_timeline(cfg, hit_eviscerate)
-    assert fallback.engage_uses == 1i32 && fallback.eviscerate_uses == 1i32
-    assert fallback.manual_seen == (ACT_ENGAGE | (1u64 << 56u64)) && fallback.manual_repeated == 0u64
+    for scenario in [ScenarioKind.Clear, .ExpeditionClear] {
+        cfg.scenario = scenario
+        cfg.init_utilities.rd_own_hit_dmg = 2000.0
+        cfg.init_utilities.rd_zerphi_req = 50.0
+        let gated = simulate_timeline(cfg, hit_eviscerate)
+        assert gated.engage_uses == 1i32 && gated.eviscerate_uses == 1i32
+        cfg.init_utilities.rd_zerphi_req = 0.0
+        let wave = simulate_timeline(cfg, hit_eviscerate)
+        assert wave.engage_uses == 0i32 && wave.eviscerate_uses == 1i32
+        cfg.init_utilities.rd_own_hit_dmg = 100.0
+        let fallback = simulate_timeline(cfg, hit_eviscerate)
+        assert fallback.engage_uses == 1i32 && fallback.eviscerate_uses == 1i32
+        assert fallback.manual_seen == ACT_ENGAGE && fallback.manual_repeated == 0u64
+    }
+}
+
+test "Engage on a pack first walks from Eviscerate's zone into its own short reach" {
+    let cfg = make_eviscerate_cfg(.Clear, 30.0)
+    cfg.replay.layout = .Standard
+    cfg.replay.set_swing("eviscerate", 1.6, 0.0)
+    cfg.monster_base_life = 1e9
+    cfg.move_speed_pct = 0.0
+    let st = TimelineState.new(cfg.clone())
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg)
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    // 6 m of zone against 2.1 m of reach, at 4 m/s.
+    assert st.engage_uses == 0i32 && std.f64.abs(st.pack_travel_s - 3.9 / 4.0) < 1e-9
+    st.pack_travel_s = 0.0
+    assert step_utility_casts_session(mut st, cfg, mut session)
+    assert st.engage_uses == 1i32 && st.frenzy == 3i32
 }
 
 /// Life of the first `n` enemies of a replay.
@@ -7654,7 +7681,7 @@ test "Sevira waits for hit and cooldown then consumes a quarter of remaining Lif
 }
 
 test "Eviscerate extends only into the reachable adjacent pack using actual target rarity" {
-    let cfg = make_eviscerate_cfg(.Clear, 2.7)
+    let cfg = make_eviscerate_cfg(.Clear, 3.7)
     cfg.replay.layout = .Runic
     assert eviscerate_bonus(cfg, 0i32) == 3i32
     assert eviscerate_bonus(cfg, 2i32) == 2i32
@@ -7923,7 +7950,7 @@ test "Waiting enemies keep the damage of earlier swings, their poison and their 
 }
 
 test "Teleporting strikes take every enemy of the pack in their zone" {
-    let cfg = make_eviscerate_cfg(.Clear, 1.6)
+    let cfg = make_eviscerate_cfg(.Clear, 2.6)
     cfg.replay.layout = .Wide
     cfg.replay.set_swing("eviscerate", 1.6, 0.0)
     cfg.monster_base_life = 1.0

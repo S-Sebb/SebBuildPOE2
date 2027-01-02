@@ -179,17 +179,16 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
             assert drop_removed_gems(mut sim) == (if stg.stage_num >= 6i32 && stg.stage_num <= 8i32 { 1i32 } else { 0i32 })
             assert drop_early_augments(mut sim) == [0i32, 7i32, 5i32, 3i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32][i]
             if stg.stage_num == 10i32 {
-                // The published Chase snapshot has WS3 Engage but no WS1 Dash.
-                // It cannot open an ordinary pack under BUILD_PRINCIPLES §2.2.
+                // The published Chase snapshot has WS3 Engage and no Dash. Engage opens its packs.
                 assert !sim.legal && sim.legality_errors.len() == 3u64
                 // Silas' Hunger keeps Corrupted Blood on the player.
                 assert sim.legality_errors[2u64] == "EHP below stage floor"
-                assert sim.legality_errors[0u64].contains("no Frenzy Charge generator on WS1")
+                assert sim.legality_errors[0u64] == "Clear timeline has 44 OOM events"
                 // Ending each Expedition chain at the pack boundary forces more paid casts.
                 assert sim.legality_errors[1u64] == "Expedition timeline has 68 OOM events"
                 assert sim.exp_timeline.oom_events == 68i32
                 assert sim.exp_timeline.engage_uses == 5i32 && sim.exp_timeline.eviscerate_uses == 4i32
-                assert sim.clear_timeline.engage_uses == 0i32 && sim.clear_dps == 0.0
+                assert sim.clear_timeline.engage_uses == 4i32 && sim.clear_timeline.eviscerate_uses == 3i32 && sim.clear_dps > 0.0
                 assert sim.boss_dps > 0.0 && sim.exp_clear_dps > 0.0
                 continue
             }
@@ -8092,7 +8091,7 @@ test "one Eviscerate link setup can sustain both MAA roles with WS3 Engage" {
         for e in sim.legality_errors.view_of() { std.sys.Stdio.eprintln("Eviscerate: ${e}") }
         assert sim.legal && sim.boss_timeline.eviscerate_sustained
         assert sim.boss_timeline.hits_per_s > 0.0 && sim.clear_timeline.hits_per_s > 0.0
-        assert sim.clear_timeline.engage_uses == 0i32 && sim.clear_timeline.eviscerate_uses >= 2i32
+        assert sim.clear_timeline.engage_uses > 0i32 && sim.clear_timeline.eviscerate_uses >= 2i32
         for i in 0u64..st.skills.len() {
             if st.skills[i].name == "Engage" { st.skills[i].supports = ["Ferocity"] }
         }

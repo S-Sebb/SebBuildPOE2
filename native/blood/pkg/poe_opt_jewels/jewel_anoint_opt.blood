@@ -1733,7 +1733,7 @@ priv fn is_frenzy_charge_stat(sid: u16) -> bool {
         || sid == sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT
 }
 
-priv fn is_frenzy_generator_skill_name(name: str) -> bool {
+pub fn is_frenzy_generator_skill_name(name: str) -> bool {
     // Priority-1 poe2db_1.0 skill generators: Rending Dash, Combat Frenzy, Sniper's Mark,
     // Engage/Disengage (consuming Parried), Blood Rage, Cull The Weak, Mist Raven.
     let low = sebbuild.poe_tree_data.to_lower_ascii(name.trim())

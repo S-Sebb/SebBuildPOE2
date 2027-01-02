@@ -4189,7 +4189,10 @@ test "Presses follow the simulator's order and unused buttons say so" {
         sr.sim.boss_timeline.manual_repeated = engage
         sr.sim.clear_timeline.manual_seen = engage | (1u64 << 56u64)
         assert play_row(sr, true, .En, db, zh) == "Engage -> Skewer once -> Eviscerate. Engage again when you have no Frenzy Charges. At full Glory, place War Banner (stay near it)"
-        assert play_row(sr, false, .En, db, zh) == "Rending Dash through the pack, kills give Frenzy Charges -> Eviscerate. Tough rares: Engage while Rending Dash is on cooldown"
+        assert play_row(sr, false, .En, db, zh) == "Rending Dash through the pack, kills give Frenzy Charges -> Eviscerate. Engage for Frenzy Charges while Rending Dash is on cooldown or kills nothing"
+        sr.sim.clear_timeline.manual_seen = engage
+        assert play_row(sr, false, .En, db, zh) == "Engage -> Eviscerate. Engage again when you have no Frenzy Charges"
+        sr.sim.clear_timeline.manual_seen = engage | (1u64 << 56u64)
         assert unpressed_note(sr, sr.state.skills[4u64], false, db) == " (movement only)"
         assert unpressed_note(sr, sr.state.skills[3u64], false, db).is_empty()
         // Glory supports gate any skill. Results without recorded presses claim nothing.

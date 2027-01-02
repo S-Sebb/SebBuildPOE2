@@ -491,8 +491,8 @@ fn charge_package(
     if sets.len() < 3u64 { return .None }
     let (av_s, av_d, av_i) = sebbuild.poe_opt_travel_gems.min_ws_attrs(sets.view_of())
     let lv = resolve_obtainable_skill_level(world.gems.skills[ev.to_u64()], stage, 20i32, av_s, av_d, av_i)
-    // Rending_Dash.txt:90-136,550-556. Ordinary packs cannot rely on
-    // a WS3 swap. Seed an on-set kill source before filling optional slots.
+    // Rending_Dash.txt:90-136,550-556. Dash is a second source on the set the character
+    // fights with. The bar without it competes as well.
     let dash_lv = resolve_obtainable_skill_level(world.gems.skills[rd.to_u64()], stage, 20i32, av_s, av_d, av_i)
     if lv <= 0i32 || dash_lv <= 0i32 { return .None }
     // GGPK act_str.lua:24352-24378, Engage.txt:160-167,200-231.
@@ -566,11 +566,11 @@ fn compete_eviscerate_core(
     mut score: sebbuild.poe_types.SimResult,
 ) -> u64 {
     let evals = 0u64
-    for separate in [false, true] {
+    for (separate, dash) in [(false, true), (true, false), (false, false)] {
         let core = seed.clone()
         core.skills = []
         for eq in seed.skills.view_of() {
-            if eq.name == "Eviscerate" || eq.name == "Engage" || (!separate && eq.name == "Rending Dash")
+            if eq.name == "Eviscerate" || eq.name == "Engage" || (dash && eq.name == "Rending Dash")
                 || eq.granted_by_asc { core.skills.push(eq.clone()) }
         }
         if separate {
@@ -14683,8 +14683,10 @@ priv fn optimize_stage_from_seed(
     if shared_clear_challenger(world, spec, stage, cur_st, cur_res) is .Some(shared) {
         total_evals = total_evals + challenge_dash_links(world, spec, stage, shared, mut finalists)
         total_evals = total_evals + refine_shared_clear(world, spec, stage, shared, mut finalists)
+        if without_dash(shared) is .Some(bare) { finalists.push(bare) }
     }
     total_evals = total_evals + challenge_dash_links(world, spec, stage, cur_st, mut finalists)
+    if without_dash(cur_st) is .Some(bare) { finalists.push(bare) }
     total_evals = total_evals + challenge_clear_groups(world, spec, stage, cur_st, cur_res, prev_opt, mut finalists)
     total_evals = total_evals + challenge_default_attack(world, spec, stage, cur_st, cur_res, t0, deadline_ms, cfg.is_fast, opts.threads, mut finalists)
     total_evals += append_clear_link_repairs(world, spec, stage, cur_st, opts.threads, mut finalists)

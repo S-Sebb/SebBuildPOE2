@@ -132,17 +132,15 @@ fn play_row(
         let nm = loc_skill_name(p.skill.name, locale, gem_db, zh_dict)
         match p.when {
             .Refill => {
-                // evaluator.blood excludes Engage from ordinary packs, and
-                // utilities.blood uses it on tough rares while Dash is down.
+                // utilities.blood takes whichever brings a charge sooner, and Engage where
+                // Dash would kill nobody.
                 if p.skill.name == "Rending Dash" {
                     steps.push(if zh { "用${nm}衝過怪群，擊殺會給狂怒球" } else { "${nm} through the pack, kills give Frenzy Charges" })
-                } else if boss {
+                } else if boss || dash.is_empty() {
                     steps.push(nm.clone())
                     tail.push(if zh { "狂怒球用完就再用${nm}" } else { "${nm} again when you have no Frenzy Charges" })
-                } else if dash.is_empty() {
-                    tail.push(if zh { "難打的稀有怪用${nm}補狂怒球" } else { "Tough rares: ${nm} for Frenzy Charges" })
                 } else {
-                    tail.push(if zh { "難打的稀有怪：${dash}冷卻中就用${nm}" } else { "Tough rares: ${nm} while ${dash} is on cooldown" })
+                    tail.push(if zh { "${dash}冷卻中或殺不死怪時，用${nm}補狂怒球" } else { "${nm} for Frenzy Charges while ${dash} is on cooldown or kills nothing" })
                 }
             }
             .KeepUp => steps.push(if !p.repeated { nm } else if zh { "${nm}（效果結束就補）" } else { "${nm} (again when it ends)" }),
