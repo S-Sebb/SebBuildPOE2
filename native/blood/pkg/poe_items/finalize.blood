@@ -309,6 +309,91 @@ fn mageblood_effective_mult(unique_lines: [str]) -> f64 {
     }
 }
 
+// Sparse global stat accumulator matching `apply_stat_merge` + `collect_stat_deltas_from_dense`
+// semantics identically without allocating or scanning a 1,000-slot dense Vec per item.
+struct GlobAccum {
+    deltas: Vec<sebbuild.poe_types.StatDelta>,
+}
+
+fn GlobAccum.new() -> GlobAccum {
+    GlobAccum { deltas: Vec.with_capacity<sebbuild.poe_types.StatDelta>(16u64) }
+}
+
+fn GlobAccum.get(g: GlobAccum, id: u16) -> f64 {
+    for d in g.deltas.view_of() {
+        if d.id == id { return d.val }
+    }
+    0.0
+}
+
+fn GlobAccum.set(mut g: GlobAccum, id: u16, v: f64) {
+    if id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return }
+    for i in 0u64..g.deltas.len() {
+        if g.deltas[i].id == id {
+            g.deltas[i] = sebbuild.poe_types.StatDelta { id, val: v }
+            return
+        }
+    }
+    g.deltas.push(sebbuild.poe_types.StatDelta { id, val: v })
+}
+
+fn GlobAccum.add(mut g: GlobAccum, id: u16, v: f64) {
+    if id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return }
+    for i in 0u64..g.deltas.len() {
+        if g.deltas[i].id == id {
+            g.deltas[i] = sebbuild.poe_types.StatDelta { id, val: g.deltas[i].val + v }
+            return
+        }
+    }
+    g.deltas.push(sebbuild.poe_types.StatDelta { id, val: v })
+}
+
+fn GlobAccum.merge(mut g: GlobAccum, id: u16, v: f64, mode: StatMergeMode) {
+    if !std.f64.is_finite(v) { return }
+    if id.to_u64() >= sebbuild.poe_types.STAT_BLOCK_CAP { return }
+    let idx: i64 = -1i64
+    let cur: f64 = 0.0
+    for i in 0u64..g.deltas.len() {
+        if g.deltas[i].id == id {
+            idx = i.to_i64()
+            cur = g.deltas[i].val
+            break
+        }
+    }
+    let next: f64 = match mode {
+        .Add => cur + v,
+        .Max => if v > cur { v } else { cur },
+        .Min => if cur == 0.0 || v < cur { v } else { cur },
+        .FlagOr => if v > 0.0 { 1.0 } else { cur },
+    }
+    if idx >= 0i64 {
+        g.deltas[idx.to_u64()] = sebbuild.poe_types.StatDelta { id, val: next }
+    } else if next != 0.0 {
+        g.deltas.push(sebbuild.poe_types.StatDelta { id, val: next })
+    }
+}
+
+fn GlobAccum.to_deltas(g: GlobAccum) -> Vec<sebbuild.poe_types.StatDelta> {
+    let out = Vec.with_capacity<sebbuild.poe_types.StatDelta>(g.deltas.len())
+    for d in g.deltas.view_of() {
+        if d.val != 0.0 && std.f64.is_finite(d.val) {
+            out.push(d)
+        }
+    }
+    // Insertion sort by ascending stat id (matches dense scan order).
+    let n = out.len()
+    for i in 1u64..n {
+        let cur = out[i]
+        let j = i
+        while j > 0u64 && out[j - 1u64].id > cur.id {
+            out[j] = out[j - 1u64]
+            j = j - 1u64
+        }
+        out[j] = cur
+    }
+    out
+}
+
 fn collect_stat_deltas_from_dense(vals: [f64]) -> Vec<sebbuild.poe_types.StatDelta> {
     let out = Vec.new<sebbuild.poe_types.StatDelta>()
     for i in 0u64..vals.len() {
@@ -722,8 +807,8 @@ pub fn finalize_item_with(
     item.req_dex = base.req_dex
     item.req_int = base.req_int
 
-    // Dense global accumulator + local accumulator + flags
-    let glob = Vec.filled<f64>(sebbuild.poe_types.STAT_BLOCK_CAP, 0.0)
+    // Sparse global accumulator + local accumulator + flags
+    let glob = GlobAccum.new()
     let loc = LocalAccum {}
     let flags = detect_unique_flags_from_name(item.name)
 
@@ -756,12 +841,12 @@ pub fn finalize_item_with(
             if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" && ln.contains("per 2 player levels") { continue }
             flags = flags | detect_item_flags_from_line(ln)
             for op in rules.line(ln, class) {
-                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
             }
         }
     } else {
         for d in base.implicit_effects {
-            apply_stat_merge(mut glob, d.id, d.val, stat_merge_mode(d.id))
+            glob.merge(d.id, d.val, stat_merge_mode(d.id))
         }
         for ln in base.implicit_lines {
             flags = flags | detect_item_flags_from_line(ln)
@@ -774,7 +859,7 @@ pub fn finalize_item_with(
     // corruption implicits.
     let explicit_lines = item_all_explicit_lines(item)
     if item.rarity != .Normal {
-        let is_mageblood = sebbuild.poe_types.norm_key(item.name) == "mageblood"
+        let is_mageblood = sebbuild.poe_types.eq_norm_key(item.name, "mageblood")
         let mb_mult: f64 = if is_mageblood { mageblood_effective_mult(item.unique_lines.view_of()) } else { 1.0 }
         for a in item.affixes {
             let of: Vec<str> = if boosted { db.line_tags.of_affix(a, is_weapon) } else { [] }
@@ -785,13 +870,17 @@ pub fn finalize_item_with(
                 // "Recovery rate" on a flask is local to that flask.
                 if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
                     if flask_local_op(ln) is .Some((key, val)) {
-                        glob[key.to_u64()] = if key == sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT && val == 100.0 { 100.0 } else { glob[key.to_u64()] + val }
+                        if key == sebbuild.poe_types.STAT_FLASK_INSTANT_RECOVERY_PCT && val == 100.0 {
+                            glob.set(key, 100.0)
+                        } else {
+                            glob.add(key, val)
+                        }
                         continue
                     }
                 }
                 flags = flags | detect_item_flags_from_line(ln)
                 for op in rules.line(ln, class) {
-                    if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+                    if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
                 }
             }
         }
@@ -815,13 +904,13 @@ pub fn finalize_item_with(
                 }
                 if item.slot == .LifeFlask1 || item.slot == .ManaFlask1 {
                     if flask_local_op(eff_ln) is .Some((key, val)) {
-                        glob[key.to_u64()] = glob[key.to_u64()] + val
+                        glob.add(key, val)
                         continue
                     }
                 }
                 flags = flags | detect_item_flags_from_line(eff_ln)
                 for op in rules.line(eff_ln, class) {
-                    if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+                    if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
                 }
             }
         }
@@ -833,31 +922,31 @@ pub fn finalize_item_with(
         // uniques_1.0.json:21041-21076. Hidden conversion applies only
         // to the base damage of the Crone Knife, before local added damage.
         if item.name == "Seske's Spoon" && item.base_name == "Crone Knife" {
-            glob[sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT.to_u64()] = 25.0
+            glob.set(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT, 25.0)
         }
         if item.base_name == "Fists of Stone" && item.name == "Caged Mammoth" {
-            glob[sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT.to_u64()] = 1.0
+            glob.set(sebbuild.poe_types.STAT_WAY_OF_THE_STONEFIST_VARIANT, 1.0)
             // "50% less Rage effect" (uniques_1.0.json:9962) has no stat description.
             for line in item.unique_lines {
                 let nums = extract_numbers(line)
-                if line.contains("less Rage effect") && nums.len() == 1u64 { glob[sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT.to_u64()] = nums[0] }
+                if line.contains("less Rage effect") && nums.len() == 1u64 { glob.set(sebbuild.poe_types.STAT_LESS_RAGE_EFFECT_PCT, nums[0]) }
             }
-            glob[sebbuild.poe_types.STAT_UNMODIFIABLE.to_u64()] = 1.0
+            glob.set(sebbuild.poe_types.STAT_UNMODIFIABLE, 1.0)
         }
         for line in item.unique_lines {
             if item.name == "Byrnabas" && line == "Cannot be Chilled" {
-                glob[sebbuild.poe_types.STAT_BYRNABAS_COLD_VARIANT.to_u64()] = 1.0
+                glob.set(sebbuild.poe_types.STAT_BYRNABAS_COLD_VARIANT, 1.0)
             } else if item.name == "The Auspex" && line == "Raven-Touched" {
-                glob[sebbuild.poe_types.STAT_RAVEN_TOUCHED.to_u64()] = 1.0
+                glob.set(sebbuild.poe_types.STAT_RAVEN_TOUCHED, 1.0)
             } else if item.name == "The Fallen Formation" {
                 if line.contains("of the total Armour on your equipped") {
-                    glob[sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE.to_u64()] = 1.0
+                    glob.set(sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE, 1.0)
                 } else if line.contains("gain added Attack Damage equal") {
-                    glob[sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE.to_u64()] = 2.0
+                    glob.set(sebbuild.poe_types.STAT_FALLEN_FORMATION_AURA_MODE, 2.0)
                 }
             } else if item.name == "Grip of Kulemak" && line.contains("custom Desecrated Modifiers") {
                 let nums = extract_numbers(line)
-                if !nums.is_empty() { glob[sebbuild.poe_types.STAT_DESECRATED_CUSTOM_MOD_SLOTS.to_u64()] = nums[0] }
+                if !nums.is_empty() { glob.set(sebbuild.poe_types.STAT_DESECRATED_CUSTOM_MOD_SLOTS, nums[0]) }
             }
         }
     }
@@ -867,7 +956,7 @@ pub fn finalize_item_with(
         for ln in item.corrupted_implicit_lines {
             flags = flags | detect_item_flags_from_line(ln)
             for op in rules.line(ln, class) {
-                if op.is_local { loc.apply(op.stat_id, op.val) } else { apply_stat_merge(mut glob, op.stat_id, op.val, op.mode) }
+                if op.is_local { loc.apply(op.stat_id, op.val) } else { glob.merge(op.stat_id, op.val, op.mode) }
             }
         }
     }
@@ -910,8 +999,8 @@ pub fn finalize_item_with(
     let only_sc = (flags & FLAG_ONLY_SOUL_CORES) != 0u64
     let eff_can_bonded = can_use_bonded || (flags & FLAG_USE_BONDED_MODS) != 0u64
     let resolved_ids = Vec.new<u16>()
-    let total_aug_eff: f64 = glob[sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT.to_u64()]
-    let total_rune_eff: f64 = glob[sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT.to_u64()]
+    let total_aug_eff: f64 = glob.get(sebbuild.poe_types.STAT_SOCKETED_AUGMENT_EFFECT_PCT)
+    let total_rune_eff: f64 = glob.get(sebbuild.poe_types.STAT_SOCKETED_RUNE_EFFECT_PCT)
 
     // Pass 1: validate & resolve augments, sum effect bonuses
     for i in 0u64..item.augments.len() {
@@ -961,10 +1050,10 @@ pub fn finalize_item_with(
     for aid in resolved_ids {
         let ad = db.augments[aid.to_u64()]
         // Many names do not say the type: "Legacy of Bramblejack" is a Rune, "Carved Majesty" an Idol.
-        if ad.aug_type == "Rune" { glob[sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT.to_u64()] += 1.0 }
-        if ad.aug_type == "Idol" { glob[sebbuild.poe_types.STAT_EX_SOCKETED_IDOL_COUNT.to_u64()] += 1.0 }
+        if ad.aug_type == "Rune" { glob.add(sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT, 1.0) }
+        if ad.aug_type == "Idol" { glob.add(sebbuild.poe_types.STAT_EX_SOCKETED_IDOL_COUNT, 1.0) }
         // augments_1.0.json:11309-11321: Raven-Touched Shard grants the Raven-Touched keyword line.
-        if ad.name == "Raven-Touched Shard" { glob[sebbuild.poe_types.STAT_RAVEN_TOUCHED.to_u64()] = 1.0 }
+        if ad.name == "Raven-Touched Shard" { glob.set(sebbuild.poe_types.STAT_RAVEN_TOUCHED, 1.0) }
         let self_aug_eff: f64 = 0.0
         let self_rune_eff: f64 = 0.0
         for op in ad.global_effects {
@@ -980,7 +1069,7 @@ pub fn finalize_item_with(
             loc.apply(op.stat_id, scale_aug_value(op.val, eff_mult))
         }
         for op in ad.global_effects {
-            apply_stat_merge(mut glob, op.stat_id, scale_aug_value(op.val, eff_mult), op.mode)
+            glob.merge(op.stat_id, scale_aug_value(op.val, eff_mult), op.mode)
         }
         if eff_can_bonded && ad.bonded_lines.len() > 0u64 {
             any_bonded_applied = true
@@ -990,56 +1079,62 @@ pub fn finalize_item_with(
                     if bop.is_local {
                         loc.apply(bop.stat_id, bv)
                     } else {
-                        apply_stat_merge(mut glob, bop.stat_id, bv, bop.mode)
+                        glob.merge(bop.stat_id, bv, bop.mode)
                     }
                 }
             }
         }
     }
     // Attribute requirements
-    if loc.no_attr_req || (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob[sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ.to_u64()] > 0.0 {
+    if loc.no_attr_req || (flags & FLAG_NO_ATTR_REQS) != 0u64 || glob.get(sebbuild.poe_types.STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ) > 0.0 {
         item.req_str = 0i32
         item.req_dex = 0i32
         item.req_int = 0i32
     } else {
         // PoB 0.26 Classes/Item.lua:3077-3086. Convert from the original
         // three requirements simultaneously, then apply increases and floor.
+        let attr_req_inc = glob.get(sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT)
+        let str_req_flat = glob.get(sebbuild.poe_types.STAT_STR_REQ_FLAT)
+        let dex_req_flat = glob.get(sebbuild.poe_types.STAT_DEX_REQ_FLAT)
+        let int_req_flat = glob.get(sebbuild.poe_types.STAT_INT_REQ_FLAT)
+        let str_req_inc = glob.get(sebbuild.poe_types.STAT_STR_REQ_INC_PCT)
+        let dex_req_inc = glob.get(sebbuild.poe_types.STAT_DEX_REQ_INC_PCT)
+        let int_req_inc = glob.get(sebbuild.poe_types.STAT_INT_REQ_INC_PCT)
         if loc.to_str + loc.to_dex + loc.to_int > 0.0 {
             let total = (base.req_str + base.req_dex + base.req_int).to_f64()
             let keep = 100.0 - loc.to_str - loc.to_dex - loc.to_int
-            let inc = glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()]
-            item.req_str = converted_req(base.req_str, total, keep, loc.to_str, glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()], inc + glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()])
-            item.req_dex = converted_req(base.req_dex, total, keep, loc.to_dex, glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()], inc + glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()])
-            item.req_int = converted_req(base.req_int, total, keep, loc.to_int, glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()], inc + glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()])
+            item.req_str = converted_req(base.req_str, total, keep, loc.to_str, str_req_flat, attr_req_inc + str_req_inc)
+            item.req_dex = converted_req(base.req_dex, total, keep, loc.to_dex, dex_req_flat, attr_req_inc + dex_req_inc)
+            item.req_int = converted_req(base.req_int, total, keep, loc.to_int, int_req_flat, attr_req_inc + int_req_inc)
         } else {
-            let req_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] / 100.0)
-            if glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()] != 0.0 {
-                let s_val = item.req_str + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_STR_REQ_FLAT.to_u64()]).to_i32()
+            let req_mult: f64 = clamp_non_neg(1.0 + attr_req_inc / 100.0)
+            if str_req_flat != 0.0 {
+                let s_val = item.req_str + sebbuild.poe_types.lua_round(str_req_flat).to_i32()
                 item.req_str = if s_val > 0i32 { s_val } else { 0i32 }
             }
-            if glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()] != 0.0 {
-                let d_val = item.req_dex + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_DEX_REQ_FLAT.to_u64()]).to_i32()
+            if dex_req_flat != 0.0 {
+                let d_val = item.req_dex + sebbuild.poe_types.lua_round(dex_req_flat).to_i32()
                 item.req_dex = if d_val > 0i32 { d_val } else { 0i32 }
             }
-            if glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()] != 0.0 {
-                let i_val = item.req_int + sebbuild.poe_types.lua_round(glob[sebbuild.poe_types.STAT_INT_REQ_FLAT.to_u64()]).to_i32()
+            if int_req_flat != 0.0 {
+                let i_val = item.req_int + sebbuild.poe_types.lua_round(int_req_flat).to_i32()
                 item.req_int = if i_val > 0i32 { i_val } else { 0i32 }
             }
-            if glob[sebbuild.poe_types.STAT_ATTR_REQ_INC_PCT.to_u64()] != 0.0 {
+            if attr_req_inc != 0.0 {
                 item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * req_mult + 1e-9).to_i32()
                 item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * req_mult + 1e-9).to_i32()
                 item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * req_mult + 1e-9).to_i32()
             }
-            if glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] != 0.0 {
-                let str_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_STR_REQ_INC_PCT.to_u64()] / 100.0)
+            if str_req_inc != 0.0 {
+                let str_mult: f64 = clamp_non_neg(1.0 + str_req_inc / 100.0)
                 item.req_str = sebbuild.poe_types.floor_f64(item.req_str.to_f64() * str_mult + 1e-9).to_i32()
             }
-            if glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] != 0.0 {
-                let dex_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_DEX_REQ_INC_PCT.to_u64()] / 100.0)
+            if dex_req_inc != 0.0 {
+                let dex_mult: f64 = clamp_non_neg(1.0 + dex_req_inc / 100.0)
                 item.req_dex = sebbuild.poe_types.floor_f64(item.req_dex.to_f64() * dex_mult + 1e-9).to_i32()
             }
-            if glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] != 0.0 {
-                let int_mult: f64 = clamp_non_neg(1.0 + glob[sebbuild.poe_types.STAT_INT_REQ_INC_PCT.to_u64()] / 100.0)
+            if int_req_inc != 0.0 {
+                let int_mult: f64 = clamp_non_neg(1.0 + int_req_inc / 100.0)
                 item.req_int = sebbuild.poe_types.floor_f64(item.req_int.to_f64() * int_mult + 1e-9).to_i32()
             }
         }
@@ -1055,48 +1150,48 @@ pub fn finalize_item_with(
     // Per-socket scaling (all 11 PoE2 1.0+ targets)
     let n_sock: f64 = item.augments.len().to_f64()
     if n_sock > 0.0 {
-        if glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] != 0.0 {
-            let bonus: f64 = glob[sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET.to_u64()] * n_sock
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ITEM_RARITY, bonus, .Add)
+        let rarity_per_sock = glob.get(sebbuild.poe_types.STAT_ITEM_RARITY_PER_SOCKET)
+        if rarity_per_sock != 0.0 {
+            glob.merge(sebbuild.poe_types.STAT_ITEM_RARITY, rarity_per_sock * n_sock, .Add)
         }
         if loc.all_attrs_per_socket != 0.0 {
             let bonus: f64 = loc.all_attrs_per_socket * n_sock
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_STR, bonus, .Add)
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_DEX, bonus, .Add)
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_INT, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_STR, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_DEX, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_INT, bonus, .Add)
         }
         if loc.all_ele_res_per_socket != 0.0 {
             let bonus: f64 = loc.all_ele_res_per_socket * n_sock
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_FIRE_RES, bonus, .Add)
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_COLD_RES, bonus, .Add)
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LIGHT_RES, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_FIRE_RES, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_COLD_RES, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_LIGHT_RES, bonus, .Add)
         }
         if loc.life_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LIFE_FLAT, loc.life_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_LIFE_FLAT, loc.life_per_socket * n_sock, .Add)
         }
         if loc.mana_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_MANA_FLAT, loc.mana_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_MANA_FLAT, loc.mana_per_socket * n_sock, .Add)
         }
         if loc.chaos_res_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_CHAOS_RES, loc.chaos_res_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_CHAOS_RES, loc.chaos_res_per_socket * n_sock, .Add)
         }
         if loc.global_def_pct_per_socket != 0.0 {
             let bonus: f64 = loc.global_def_pct_per_socket * n_sock
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ARMOUR_PCT, bonus, .Add)
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_EVASION_PCT, bonus, .Add)
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_ES_PCT, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_ARMOUR_PCT, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_EVASION_PCT, bonus, .Add)
+            glob.merge(sebbuild.poe_types.STAT_ES_PCT, bonus, .Add)
         }
         if loc.life_regen_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, loc.life_regen_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_LIFE_REGEN_FLAT, loc.life_regen_per_socket * n_sock, .Add)
         }
         if loc.reduced_crit_taken_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, loc.reduced_crit_taken_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_REDUCED_CRIT_DMG_TAKEN, loc.reduced_crit_taken_per_socket * n_sock, .Add)
         }
         if loc.spirit_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_SPIRIT, loc.spirit_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_SPIRIT, loc.spirit_per_socket * n_sock, .Add)
         }
         if loc.stun_thresh_per_socket != 0.0 {
-            apply_stat_merge(mut glob, sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT, loc.stun_thresh_per_socket * n_sock, .Add)
+            glob.merge(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT, loc.stun_thresh_per_socket * n_sock, .Add)
         }
     }
 
@@ -1123,12 +1218,12 @@ pub fn finalize_item_with(
     let local_out = sebbuild.poe_types.LocalItemStats {}
     if is_weapon {
         let base_cold_frac: f64 = if base.cold_max <= 0.0 {
-            std.f64.clamp(glob[sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT.to_u64()] / 100.0, 0.0, 1.0)
+            std.f64.clamp(glob.get(sebbuild.poe_types.STAT_BASE_DMG_TO_COLD_PCT) / 100.0, 0.0, 1.0)
         } else {
             0.0
         }
         let base_fire_frac: f64 = if base.fire_max <= 0.0 {
-            std.f64.clamp(glob[sebbuild.poe_types.STAT_BASE_DMG_TO_FIRE_PCT.to_u64()] / 100.0, 0.0, 1.0 - base_cold_frac)
+            std.f64.clamp(glob.get(sebbuild.poe_types.STAT_BASE_DMG_TO_FIRE_PCT) / 100.0, 0.0, 1.0 - base_cold_frac)
         } else {
             0.0
         }
@@ -1177,8 +1272,7 @@ pub fn finalize_item_with(
         if base_id.to_u64() < db.base_meta.len() {
             let ward = db.base_meta[base_id.to_u64()].base_ward
             if ward > 0.0 {
-                let idx = sebbuild.poe_types.STAT_RUNIC_WARD_FLAT.to_u64()
-                glob[idx] = glob[idx] + sebbuild.poe_types.floor_f64(ward * q_mult + 0.5)
+                glob.add(sebbuild.poe_types.STAT_RUNIC_WARD_FLAT, sebbuild.poe_types.floor_f64(ward * q_mult + 0.5))
             }
         }
         let blk: f64 = base.base_block
@@ -1196,29 +1290,28 @@ pub fn finalize_item_with(
 
     if base.item_class == "Mana Flasks" && (flags & FLAG_LAVIANGAS_SPIRITS) != 0u64 {
         // Laviangas_Spirits.txt:59-63. Assumption: the middle roll if the item names none.
-        let red_val: f64 = glob[sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT.to_u64()]
+        let red_val: f64 = glob.get(sebbuild.poe_types.STAT_FLASK_REDUCED_AMOUNT_PCT)
         let red_pct: f64 = if red_val != 0.0 { red_val } else { 75.0 }
         let mps: f64 = 185.0 * (1.0 - red_pct / 100.0) * q_mult / 2.0
-        apply_stat_merge(mut glob, sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
+        glob.merge(sebbuild.poe_types.STAT_LAVIANGAS_BASE_MPS, sebbuild.poe_types.lua_round_dec(mps, 4i32), .Max)
     }
 
     // Emit canonical stat flag for Blood Magic whenever detected in flags
     // (covers "Blood Magic" and "Remove all Mana. Spend Life instead" across all line sources).
     if (flags & FLAG_BLOOD_MAGIC) != 0u64 {
-        apply_stat_merge(mut glob, sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, 1.0, .FlagOr)
+        glob.merge(sebbuild.poe_types.STAT_EX_BLOOD_MAGIC_FLAG, 1.0, .FlagOr)
     }
 
     // Restore only explicit unique-only non-derived sentinel stats that are not produced by mod parsing.
     for pd in preserved_sentinels {
-        let idx = pd.id.to_u64()
-        if idx < glob.len() && glob[idx] == 0.0 {
-            glob[idx] = pd.val
+        if pd.id.to_u64() < sebbuild.poe_types.STAT_BLOCK_CAP && glob.get(pd.id) == 0.0 {
+            glob.set(pd.id, pd.val)
         }
     }
 
     local_out.is_focus = base.item_class == "Foci"
     item.local = local_out
-    item.global_stats = collect_stat_deltas_from_dense(glob.view_of())
+    item.global_stats = glob.to_deltas()
     item.clone()
 }
 

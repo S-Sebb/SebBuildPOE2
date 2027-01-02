@@ -611,18 +611,16 @@ priv fn evaluate_hit_with_medved_stacks(
                 let no_rec_p: f64 = if dyn_state.use_explicit_crit_history {
                     1.0 - std.f64.clamp(dyn_state.crit_in_4s_prob, 0.0, 1.0)
                 } else {
-                    let p_c: f64 = effective_crit_expectation(
+                    let p_c: f64 = effective_crit_chance_only(
                         raw_cr,
                         hit_ch,
-                        cdb,
                         CritRollFlags {
                             lucky_crit: false,
                             bifurcate: tpl.has_garukhan && allow_reroll,
                             inevitable: tpl.inevitable_crits && allow_reroll,
                             accuracy_check: acc_c,
                         },
-                        0.0,
-                    ).effective_crit_chance
+                    )
                     let hits_rec: f64 = std.f64.max(0.0, (std.f64.clamp(dyn_state.recent_window_s, 0.0, 4.0) / std.f64.max(0.05, atk_time)) * tpl.dw_hits_per_swing)
                     std.f64.clamp(std.f64.pow(1.0 - std.f64.clamp(p_c, 0.0, 1.0), hits_rec), 0.0, 1.0)
                 }

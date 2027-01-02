@@ -37,10 +37,10 @@ pub fn lundara_gale_base_damage(gem_lv: i32) -> (f64, f64) {
 }
 
 // PoE2 1.0.1 / PoB2 0.28 GGPK off-hand shield flat added physical damage scaling.
-pub fn shield_skill_flat_phys(skill_name: str, shield_armour: f64, shield_evasion: f64, gem_lv: i32) -> (f64, f64) {
+priv fn shield_skill_flat_phys_norm(sk_nk: str, shield_armour: f64, shield_evasion: f64, gem_lv: i32) -> (f64, f64) {
     let ar = std.f64.max(0.0, shield_armour)
     let ev = std.f64.max(0.0, shield_evasion)
-    match sebbuild.poe_types.norm_key(skill_name) {
+    match sk_nk {
         "parry" => {
             let units = std.f64.floor((ar + ev) / 5.0)
             (units * 3.0, units * 4.0)
@@ -67,6 +67,10 @@ pub fn shield_skill_flat_phys(skill_name: str, shield_armour: f64, shield_evasio
         }
         _ => (0.0, 0.0),
     }
+}
+
+pub fn shield_skill_flat_phys(skill_name: str, shield_armour: f64, shield_evasion: f64, gem_lv: i32) -> (f64, f64) {
+    shield_skill_flat_phys_norm(sebbuild.poe_types.norm_key(skill_name), shield_armour, shield_evasion, gem_lv)
 }
 
 @derive(Copy, Eq)
@@ -819,6 +823,32 @@ pub struct CritRollFlags {
     pub accuracy_check: bool,
 }
 
+// Fast effective crit chance matching `effective_crit_expectation(...).effective_crit_chance`
+// without running the 100-iteration inevitable-crit damage-bonus loop.
+pub fn effective_crit_chance_only(
+    raw_crit: f64,
+    hit_chance: f64,
+    flags: CritRollFlags,
+) -> f64 {
+    let c: f64 = std.f64.clamp(raw_crit, 0.0, 1.0)
+    if flags.accuracy_check {
+        c = c * std.f64.clamp(hit_chance, 0.0, 1.0)
+    }
+    if flags.lucky_crit {
+        let q: f64 = 1.0 - c
+        c = 1.0 - q * q
+    }
+    if flags.bifurcate {
+        let q2: f64 = 1.0 - c
+        c = 1.0 - q2 * q2
+    }
+    if flags.inevitable && c > 0.0 {
+        1.0
+    } else {
+        c
+    }
+}
+
 // `CalcOffence.lua:4057-4101`, `4150-4202` effective crit expectation.
 pub fn effective_crit_expectation(
     raw_crit: f64,
@@ -1266,10 +1296,10 @@ priv fn redirect_gft_matrix(
 // Chain I/II/III (data/poe2db_1.0/Chain_I.txt, Chain_II.txt, supports_1.0.1.json):
 // Chain I = +1 chain (-30% after chain), Chain II = +2 (-50%), Chain III = +2 (-40%).
 // Excludes Chain Reaction (different support family).
-priv fn is_chain_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "chain i"
-        || sup_nk == "chain ii"
-        || sup_nk == "chain iii"
+priv fn is_chain_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "chain i")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "chain ii")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "chain iii")
         || metadata_id == "SupportGemChain"
         || metadata_id == "SkillGemChainSupport"
         || metadata_id == "Metadata/Items/Gems/SupportGemChain"
@@ -1285,8 +1315,8 @@ priv fn is_chain_support(sup_nk: str, metadata_id: str) -> bool {
         || (metadata_id.contains("ChainSupport") && !metadata_id.contains("ChainReaction"))
 }
 
-priv fn chain_support_extra_chains(sup_nk: str, metadata_id: str) -> i32 {
-    if sup_nk == "chain iii"
+priv fn chain_support_extra_chains(sup_name: str, metadata_id: str) -> i32 {
+    if sebbuild.poe_types.eq_norm_key(sup_name, "chain iii")
         || metadata_id == "SupportGemChainThree"
         || metadata_id == "SkillGemChainSupportThree"
         || metadata_id == "Metadata/Items/Gems/SupportGemChainThree"
@@ -1294,7 +1324,7 @@ priv fn chain_support_extra_chains(sup_nk: str, metadata_id: str) -> i32 {
         || metadata_id.contains("ChainSupportThree")
     {
         2i32
-    } else if sup_nk == "chain ii"
+    } else if sebbuild.poe_types.eq_norm_key(sup_name, "chain ii")
         || metadata_id == "SupportGemChainTwo"
         || metadata_id == "SkillGemChainSupportTwo"
         || metadata_id == "Metadata/Items/Gems/SupportGemChainTwo"
@@ -1302,7 +1332,7 @@ priv fn chain_support_extra_chains(sup_nk: str, metadata_id: str) -> i32 {
         || metadata_id.contains("ChainSupportTwo")
     {
         2i32
-    } else if is_chain_support(sup_nk, metadata_id) {
+    } else if is_chain_support(sup_name, metadata_id) {
         1i32
     } else {
         0i32
@@ -1321,8 +1351,8 @@ pub fn longshot_eff(dist_m: f64) -> f64 {
     std.f64.clamp((dist_m - 3.5) / (7.0 - 3.5), 0.0, 1.0)
 }
 
-priv fn is_heavy_swing_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "heavy swing"
+priv fn is_heavy_swing_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "heavy swing")
         || metadata_id == "SupportGemHeavySwing"
         || metadata_id == "SkillGemMeleePhysicalDamageSupport"
         || metadata_id == "MeleePhysicalDamageSupport"
@@ -1332,8 +1362,8 @@ priv fn is_heavy_swing_support(sup_nk: str, metadata_id: str) -> bool {
 
 // Spell Echo (data/poe2db_1.0/Spell_Echo.txt:45-48, supports_1.0.1.json):
 // Supported Spells Echo 1 time, 30% less Cast Speed, 150% Cost Multiplier.
-priv fn is_spell_echo_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "spell echo"
+priv fn is_spell_echo_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "spell echo")
         || metadata_id == "SupportGemSpellEcho"
         || metadata_id == "SkillGemSpellEchoSupport"
         || metadata_id == "SpellEchoSupport"
@@ -1343,8 +1373,8 @@ priv fn is_spell_echo_support(sup_nk: str, metadata_id: str) -> bool {
 // Zarokh's Refrain (data/poe2db_1.0/Zarokhs_Refrain.txt:47-49,76; supports_1.0.1.json):
 // Supported Spells Echo 3 times (4x hits), 40% increased Echo AoE, 5.0s Cooldown, 130% Cost Mult.
 // Does NOT carry Spell Echo's 30% less Cast Speed penalty.
-priv fn is_zarokhs_refrain_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "zarokh's refrain"
+priv fn is_zarokhs_refrain_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "zarokh's refrain")
         || metadata_id == "SupportGemZarokhsRefrain"
         || metadata_id == "SkillGemZarokhsRefrainSupport"
         || metadata_id == "ZarokhsRefrainSupport"
@@ -1353,8 +1383,8 @@ priv fn is_zarokhs_refrain_support(sup_nk: str, metadata_id: str) -> bool {
 
 // Dominus' Grasp (data/poe2db_1.0/Dominus_Grasp.txt; supports_1.0.1.json):
 // Supported Skills Chain 100% more times (doubles total chains).
-priv fn is_dominus_grasp_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "dominus' grasp"
+priv fn is_dominus_grasp_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "dominus' grasp")
         || metadata_id == "SupportGemPietysMercy"
         || metadata_id == "SkillGemPietysMercySupport"
         || metadata_id == "PietysMercySupport"
@@ -1363,8 +1393,8 @@ priv fn is_dominus_grasp_support(sup_nk: str, metadata_id: str) -> bool {
 
 // Unleash (data/poe2db_1.0/Unleash.txt:50-54, supports_1.0.1.json):
 // Max 2 Seals, 1 Seal every 200% of cast time, 1 repeat per Seal, 50% less repeat damage.
-priv fn is_unleash_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "unleash"
+priv fn is_unleash_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "unleash")
         || metadata_id == "SupportGemUnleash"
         || metadata_id == "SkillGemUnleashSupport"
         || metadata_id == "UnleashSupport"
@@ -1374,8 +1404,8 @@ priv fn is_unleash_support(sup_nk: str, metadata_id: str) -> bool {
 // Wind Blades (data/poe2db_1.0/Wind_Blades.txt:55,69,99,1865-1866; supports_1.0.1.json:43927-43981):
 // Supports Melee Attacks that Hit and are made with Bladed weapons; Hits inflict 1 Wind Blades stack
 // (apply_x_wind_blade_stacks_on_hit = 1, 120% Cost Multiplier).
-priv fn is_wind_blades_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "wind blades"
+priv fn is_wind_blades_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "wind blades")
         || metadata_id == "SupportGemWindBlades"
         || metadata_id == "SkillGemWindBladesSupport"
         || metadata_id == "Metadata/Items/Gems/SupportGemWindBlades"
@@ -1389,24 +1419,24 @@ priv fn is_wind_blades_support(sup_nk: str, metadata_id: str) -> bool {
 // - Relentless Stun (`SkillGemStunSupportThree` / `SupportGemOverpowerThree`): 300% more Stun buildup
 // - Brink I (`SkillGemBrinkSupport`): 30% more Stun buildup (Melee Attacks only)
 // - Brink II (`SkillGemBrinkSupportTwo`): 50% more Stun buildup (Melee Attacks only)
-priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_attack: bool) -> f64 {
-    if sup_nk == "overpowering fury" {
+priv fn support_more_stun_buildup_mult(sup_name: str, metadata_id: str, is_melee_attack: bool) -> f64 {
+    if sebbuild.poe_types.eq_norm_key(sup_name, "overpowering fury") {
         0.5
-    } else if sup_nk == "relentless stun"
+    } else if sebbuild.poe_types.eq_norm_key(sup_name, "relentless stun")
         || metadata_id == "SkillGemStunSupportThree"
         || metadata_id == "Metadata/Items/Gems/SkillGemStunSupportThree"
         || metadata_id == "SupportGemOverpowerThree"
         || metadata_id == "Metadata/Items/Gems/SupportGemOverpowerThree"
     {
         4.0
-    } else if sup_nk == "stun ii"
+    } else if sebbuild.poe_types.eq_norm_key(sup_name, "stun ii")
         || metadata_id == "SkillGemStunSupportTwo"
         || metadata_id == "Metadata/Items/Gems/SkillGemStunSupportTwo"
         || metadata_id == "SupportGemOverpowerTwo"
         || metadata_id == "Metadata/Items/Gems/SupportGemOverpowerTwo"
     {
         1.70
-    } else if sup_nk == "stun i"
+    } else if sebbuild.poe_types.eq_norm_key(sup_name, "stun i")
         || metadata_id == "SkillGemStunSupport"
         || metadata_id == "Metadata/Items/Gems/SkillGemStunSupport"
         || metadata_id == "SupportGemOverpower"
@@ -1414,13 +1444,13 @@ priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_a
     {
         1.50
     } else if is_melee_attack
-        && (sup_nk == "brink ii"
+        && (sebbuild.poe_types.eq_norm_key(sup_name, "brink ii")
             || metadata_id == "SkillGemBrinkSupportTwo"
             || metadata_id == "Metadata/Items/Gems/SkillGemBrinkSupportTwo")
     {
         1.50
     } else if is_melee_attack
-        && (sup_nk == "brink i"
+        && (sebbuild.poe_types.eq_norm_key(sup_name, "brink i")
             || metadata_id == "SkillGemBrinkSupport"
             || metadata_id == "Metadata/Items/Gems/SkillGemBrinkSupport")
     {
@@ -1432,9 +1462,9 @@ priv fn support_more_stun_buildup_mult(sup_nk: str, metadata_id: str, is_melee_a
 
 // Open Wound / Open Wound II (supports_1.0.1.json:28428-28442, 28492-28511):
 // targets take 15% increased Physical damage while Bleeding from supported Attacks.
-priv fn is_open_wound_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "open wound"
-        || sup_nk == "open wound ii"
+priv fn is_open_wound_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "open wound")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "open wound ii")
         || metadata_id == "Metadata/Items/Gems/SkillGemOpenWoundSupport"
         || metadata_id == "Metadata/Items/Gems/SupportGemOpenWound"
         || metadata_id == "Metadata/Items/Gems/SkillGemOpenWoundSupportTwo"
@@ -1447,18 +1477,18 @@ priv fn is_open_wound_support(sup_nk: str, metadata_id: str) -> bool {
 
 // Identify supports that ONLY boost projectile damage (so non-projectile strikes
 // do not receive their bonus when `opts.projectile_component_active` is false).
-priv fn is_projectile_only_dmg_support(sup_nk: str, metadata_id: str) -> bool {
-    sup_nk == "heavy projectiles i"
-        || sup_nk == "heavy projectiles ii"
-        || sup_nk == "heavy projectiles iii"
-        || sup_nk == "alignment i"
-        || sup_nk == "alignment ii"
-        || sup_nk == "fork"
-        || sup_nk == "pierce i"
-        || sup_nk == "retreat i"
-        || sup_nk == "retreat ii"
-        || sup_nk == "retreat iii"
-        || is_chain_support(sup_nk, metadata_id)
+priv fn is_projectile_only_dmg_support(sup_name: str, metadata_id: str) -> bool {
+    sebbuild.poe_types.eq_norm_key(sup_name, "heavy projectiles i")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "heavy projectiles ii")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "heavy projectiles iii")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "alignment i")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "alignment ii")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "fork")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "pierce i")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "retreat i")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "retreat ii")
+        || sebbuild.poe_types.eq_norm_key(sup_name, "retreat iii")
+        || is_chain_support(sup_name, metadata_id)
         || metadata_id.contains("Deceleration")
         || metadata_id.contains("AlignmentSupport")
         || metadata_id.contains("ForkSupport")
@@ -1603,27 +1633,27 @@ pub fn build_skill_hit_template_with_opts(
     }
 
     for se in supports {
-        let sup_nk = sebbuild.poe_types.norm_key(se.name)
-        let is_heavy_swing: bool = is_heavy_swing_support(sup_nk, se.metadata_id)
-        let is_spell_echo: bool = is_spell_echo_support(sup_nk, se.metadata_id)
-        let is_zarokhs_refrain: bool = is_zarokhs_refrain_support(sup_nk, se.metadata_id)
-        let is_unleash: bool = is_unleash_support(sup_nk, se.metadata_id)
-        if is_dominus_grasp_support(sup_nk, se.metadata_id) {
+        let sup_name = se.name
+        let is_heavy_swing: bool = is_heavy_swing_support(sup_name, se.metadata_id)
+        let is_spell_echo: bool = is_spell_echo_support(sup_name, se.metadata_id)
+        let is_zarokhs_refrain: bool = is_zarokhs_refrain_support(sup_name, se.metadata_id)
+        let is_unleash: bool = is_unleash_support(sup_name, se.metadata_id)
+        if is_dominus_grasp_support(sup_name, se.metadata_id) {
             sup_has_dominus = true
         }
         if opts.projectile_component_active || opts.has_chains {
-            sup_extra_chains = sup_extra_chains + chain_support_extra_chains(sup_nk, se.metadata_id)
+            sup_extra_chains = sup_extra_chains + chain_support_extra_chains(sup_name, se.metadata_id)
         }
-        if skill.is_attack && skill.is_melee && is_wind_blades_support(sup_nk, se.metadata_id) {
+        if skill.is_attack && skill.is_melee && is_wind_blades_support(sup_name, se.metadata_id) {
             sup_wind_blade_stacks_on_hit = sup_wind_blade_stacks_on_hit + 1i32
         }
         sup_stun_buildup_more_mult = sup_stun_buildup_more_mult
-            * support_more_stun_buildup_mult(sup_nk, se.metadata_id, skill.is_attack && skill.is_melee)
+            * support_more_stun_buildup_mult(sup_name, se.metadata_id, skill.is_attack && skill.is_melee)
         if se.cost_mult_pct > 0u16 {
             cost_mult = cost_mult * (se.cost_mult_pct.to_f64() / 100.0)
         }
         let skip_proj_only_dmg: bool = !opts.projectile_component_active
-            && is_projectile_only_dmg_support(sup_nk, se.metadata_id)
+            && is_projectile_only_dmg_support(sup_name, se.metadata_id)
         let md: f64 = if skip_proj_only_dmg { 1.0 } else if se.more_damage != 0.0 { se.more_damage } else { 1.0 }
         let mhd: f64 = if skip_proj_only_dmg { 1.0 } else if se.more_hit_damage != 0.0 { se.more_hit_damage } else { 1.0 }
         sup_more_base_dmg = sup_more_base_dmg * md * mhd
@@ -1695,14 +1725,14 @@ pub fn build_skill_hit_template_with_opts(
         }
         // Pure Brutality (data/poe2db_1.0/Pure_Brutality.txt:59-69):
         // 30% more Physical Damage, Deals no Chaos Damage, Deals no Elemental Damage.
-        if sup_nk == "pure brutality" || se.metadata_id == "SupportGemBrutalityThree" || se.metadata_id == "BrutalitySupportThree" || se.metadata_id.contains("SupportGemBrutalityThree") {
+        if sebbuild.poe_types.eq_norm_key(sup_name, "pure brutality") || se.metadata_id == "SupportGemBrutalityThree" || se.metadata_id == "BrutalitySupportThree" || se.metadata_id.contains("SupportGemBrutalityThree") {
             sup_no_ele_dmg = true
             sup_no_chaos_dmg = true
         }
         sup_more_fire = sup_more_fire * se.more_by_element[0u64]
         sup_more_cold = sup_more_cold * se.more_by_element[1u64]
         sup_more_light = sup_more_light * se.more_by_element[2u64]
-        if skill.is_attack && is_open_wound_support(sup_nk, se.metadata_id) {
+        if skill.is_attack && is_open_wound_support(sup_name, se.metadata_id) {
             sup_open_wound_phys_taken_pct = std.f64.max(sup_open_wound_phys_taken_pct, 15.0)
         }
         let mcc: f64 = if se.more_crit_chance != 0.0 { se.more_crit_chance } else { 1.0 }
@@ -1729,7 +1759,7 @@ pub fn build_skill_hit_template_with_opts(
         sup_flat_crit = sup_flat_crit + se.flat_crit_chance
         // Rakiata's Flow (data/poe2db_1.0/Rakiatas_Flow.txt:14-15,36-40):
         // PoE2 1.0 rework restricts enemy elemental resistance inversion to Empowered hits only.
-        let is_rakiata_sup: bool = sup_nk == "rakiata's flow"
+        let is_rakiata_sup: bool = sebbuild.poe_types.eq_norm_key(sup_name, "rakiata's flow")
             || se.metadata_id == "SupportGemRakiatasFlow"
             || se.metadata_id == "RakiatasFlowSupport"
             || se.metadata_id == "RakiatasFlow"
@@ -1788,12 +1818,13 @@ pub fn build_skill_hit_template_with_opts(
     }
     let ad_scale: f64 = if skill.is_attack { ad_pct / 100.0 } else { 1.0 }
 
+    let sk_nk_ht: str = sebbuild.poe_types.norm_key(skill.name)
     let b_min: [f64; 5] = [0.0; 5]
     let b_max: [f64; 5] = [0.0; 5]
     if skill.is_attack {
         let life_phys: f64 = std.f64.max(0.0, ws_stats.max_life) * sb.get(sebbuild.poe_types.STAT_ADDED_PHYS_PCT_MAX_LIFE) / 100.0
         let mana_light: f64 = std.f64.max(0.0, ws_stats.max_mana) * sb.get(sebbuild.poe_types.STAT_ATK_LIGHT_MAX_PCT_MANA) / 100.0
-        let (sh_min, sh_max) = shield_skill_flat_phys(skill.name, opts.shield_armour, opts.shield_evasion, row.gem_lv)
+        let (sh_min, sh_max) = shield_skill_flat_phys_norm(sk_nk_ht, opts.shield_armour, opts.shield_evasion, row.gem_lv)
         b_min[DT_PHYS] = (ws_stats.weapon_min[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MIN) + life_phys + opts.extra_flat_phys_add + row.flat_min + sh_min) * ad_scale
         b_max[DT_PHYS] = (ws_stats.weapon_max[DT_PHYS] + sb.get(sebbuild.poe_types.STAT_GLOB_PHYS_MAX) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_PHYS_MAX) + life_phys + opts.extra_flat_phys_add + row.flat_max + sh_max) * ad_scale
         b_min[DT_FIRE] = (ws_stats.weapon_min[DT_FIRE] + sb.get(sebbuild.poe_types.STAT_GLOB_FIRE_MIN) + sb.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MIN)) * ad_scale
@@ -1881,7 +1912,7 @@ pub fn build_skill_hit_template_with_opts(
         skill_conv_in[DT_PHYS * 5u64 + DT_COLD] = skill_conv_in[DT_PHYS * 5u64 + DT_COLD] + opts.skill_conv_phys_cold
         skill_conv_in[DT_PHYS * 5u64 + DT_LIGHT] = skill_conv_in[DT_PHYS * 5u64 + DT_LIGHT] + opts.skill_conv_phys_light
         skill_conv_in[DT_PHYS * 5u64 + DT_CHAOS] = skill_conv_in[DT_PHYS * 5u64 + DT_CHAOS] + opts.skill_conv_phys_chaos
-    } else if !opts.has_skill_conv && sebbuild.poe_types.norm_key(skill.name) == "charged slash" {
+    } else if !opts.has_skill_conv && sk_nk_ht == "charged slash" {
         // Priority-1 `data/poe2db_1.0/Charged_Slash.txt:55`: Converts 75% of Physical damage to Lightning damage.
         skill_conv_in[DT_PHYS * 5u64 + DT_LIGHT] = 0.75
     }
@@ -2000,7 +2031,6 @@ pub fn build_skill_hit_template_with_opts(
     let invert_ele_res: bool = opts.invert_enemy_ele_res || sup_invert_ele_res
 
     let global_more: f64 = sup_more_dmg
-    let sk_nk_ht: str = sebbuild.poe_types.norm_key(skill.name)
     if skill.max_stages > 1i32 && skill.more_per_stage > 0.0 {
         // Worldcutter.txt:63-65 & act_str.lua:28240 (poe_mechanics/skills.blood:224-230):
         // Standard quality grants (0-100)% increased Stun Threshold while using Skill.
@@ -2605,7 +2635,7 @@ pub fn build_skill_hit_template_with_opts(
             && cc_dist_m <= 3.0 && sb.get(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES) >= 4.0,
         acc_while_surrounded_pct: sb.get(sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED),
         inc_as_surrounded_pct: sb.get(sebbuild.poe_types.STAT_INC_AS_WHILE_SURROUNDED),
-        resets_channel_each_cast: skill.is_channelled && sebbuild.poe_types.norm_key(skill.name) == "worldcutter",
+        resets_channel_each_cast: skill.is_channelled && sk_nk_ht == "worldcutter",
         acc_while_moving_pct: sb.get(sebbuild.poe_types.STAT_ACC_WHILE_MOVING),
         atk_speed_if_hit_recently_pct: sb.get(sebbuild.poe_types.STAT_ATK_SPEED_IF_HIT_RECENTLY),
         base_acc_rating,

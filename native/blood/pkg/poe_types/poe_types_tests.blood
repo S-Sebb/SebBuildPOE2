@@ -42,7 +42,15 @@ test "lua_round and norm_key and xml_escape" {
     assert norm_key("  ‘Heroic   \t\n  Tragedy’  ") == "'heroic tragedy'"
     for name in ["cyclone", "Blade of Night", "Blade  of Night", " cyclone", "cyclone ", "a\tB", "+5% (x)", "", " "] {
         assert norm_key(name) == std.text.ascii_lower_str(name).trim().replace("  ", " ").replace("\t", " ")
+        assert eq_norm_key(name, norm_key(name))
     }
+    assert eq_norm_key("  Ailith’s Chimes ", "ailith's chimes")
+    assert eq_norm_key("  ‘Heroic   \t\n  Tragedy’  ", "'heroic tragedy'")
+    assert eq_norm_key("Heavy Swing", "heavy swing")
+    assert !eq_norm_key("Heavy Swing", "heavy swings")
+    assert !eq_norm_key("Heavy Swings", "heavy swing")
+    assert eq_norm_key("café", "cafe")
+    assert eq_norm_key("  Zarokh’s   Refrain\t", "zarokh's refrain")
     assert xml_escape("<a & \"b\">") == "&lt;a &amp; &quot;b&quot;&gt;"
 }
 
