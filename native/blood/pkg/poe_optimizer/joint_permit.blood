@@ -135,26 +135,24 @@ priv fn with_pair_permission(
         for raw in path.view_of() { t.shared_nodes.push(raw) }
         out.push(t)
     }
-    if stage.tier == .Late || stage.tier == .Chase {
-        // The jewel worth least gives up its socket.
-        let seat: Option<sebbuild.poe_types.BuildState> = .None
-        let high = -std.f64.INFINITY
-        let crucible = for j in st.jewels.view_of() { if j.kind == .FleshCrucible { break true } } else { false }
-        for k in 0u64..(if crucible { 0u64 } else { st.jewels.len() }) {
-            for name in names.view_of() {
-                let t = st.clone()
-                t.jewels[k] = sebbuild.poe_types.JewelRecord {
-                    kind: .FleshCrucible, socket_nid: st.jewels[k].socket_nid, name: "Flesh Crucible", base_name: "Diamond",
-                    is_corrupted: true, keystone_name: name.clone(), penalty_type: "less_mana", penalty_pct: 15i32,
-                }
-                if !pairs_permitted(t, set) { continue }
-                t.jewels[k].cost_div = sebbuild.poe_economy.estimate_jewel_record_cost_div(world.economy, t.jewels[k], stage.tier).div
-                let worth = pair_worth(eval_state(world, spec, stage, t))
-                if worth > high { high = worth; seat = .Some(t) }
+    // The jewel worth least gives up its socket.
+    let seat: Option<sebbuild.poe_types.BuildState> = .None
+    let high = -std.f64.INFINITY
+    let crucible = for j in st.jewels.view_of() { if j.kind == .FleshCrucible { break true } } else { false }
+    for k in 0u64..(if crucible { 0u64 } else { st.jewels.len() }) {
+        for name in names.view_of() {
+            let t = st.clone()
+            t.jewels[k] = sebbuild.poe_types.JewelRecord {
+                kind: .FleshCrucible, socket_nid: st.jewels[k].socket_nid, name: "Flesh Crucible", base_name: "Diamond",
+                is_corrupted: true, keystone_name: name.clone(), penalty_type: "less_mana", penalty_pct: 15i32,
             }
+            if !pairs_permitted(t, set) { continue }
+            t.jewels[k].cost_div = sebbuild.poe_economy.estimate_jewel_record_cost_div(world.economy, t.jewels[k], stage.tier).div
+            let worth = pair_worth(eval_state(world, spec, stage, t))
+            if worth > high { high = worth; seat = .Some(t) }
         }
-        if seat is .Some(t) { out.push(t) }
     }
+    if seat is .Some(t) { out.push(t) }
     for sl in [sebbuild.poe_types.ItemSlot.Helmet, .Body, .Gloves, .Boots, .Belt, .Amulet, .Ring1, .Ring2] {
         for item in sebbuild.poe_opt_gear_assembly.legal_unique_items_for_stage(world.catalog, world.items, world.uniques,
             spec, stage, sl, is_ci_active(st), false, world.uniques.entries.len().to_i32()).view_of() {

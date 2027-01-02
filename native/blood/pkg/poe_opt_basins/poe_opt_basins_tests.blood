@@ -399,7 +399,7 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
 
     // (a) CI basin eligibility + locked venom_draught preservation
     assert should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_chase, cat, 100.0, .Some(30i32), false)
-    assert !should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_mid, cat, 100.0, .Some(10i32), false)
+    assert should_run_basin_probe(specs[0u64], st_base, ch_spec, ch_mid, cat, 100.0, .Some(10i32), false)
     let st_locked = st_base.clone()
     st_locked.campaign_choices.venom_draught = .StunThreshold
     let ci_seeds = build_basin_seeds(specs[0u64], st_locked, ch_spec, ch_chase, cat, [], true)
@@ -453,7 +453,7 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
     assert !satisfies_post_invariant(specs[2u64], surr_seeds[0u64], st_base)
     assert satisfies_post_invariant(specs[2u64], surr_seeds[0u64], surr_seeds[0u64].state)
 
-    // (d) Ele-to-Chaos basin: eligible in Mid, pins Ring2, early-exits dead round 0
+    // (d) Ele-to-Chaos basin: pins Ring2, early-exits dead round 0
     assert should_run_basin_probe(specs[3u64], st_base, ch_spec, ch_mid, cat, 100.0, .None, false)
     let e2c_out = run_basin_probe(
         specs[3u64],
@@ -480,8 +480,8 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
     assert !e2c_out.improved
     assert e2c_out.early_exits >= 1i32
 
-    // (e) Flat-CD Body basin: Chase-only, checks flat_cd_s <= -1.0 invariant & run_all_basin_probes
-    assert !should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_mid, cat, 100.0, .None, false)
+    // (e) Flat-CD Body basin: checks flat_cd_s <= -1.0 invariant & run_all_basin_probes
+    assert should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_mid, cat, 100.0, .None, false)
     assert should_run_basin_probe(specs[4u64], st_base, ch_spec, ch_chase, cat, 100.0, .None, false)
     let fcd_body = sebbuild.poe_types.LiteralItem {
         slot: .Body, rarity: .Unique, name: "Temporalis", base_name: "Silk Robe",

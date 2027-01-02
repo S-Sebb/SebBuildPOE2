@@ -181,28 +181,6 @@ pub fn slot_mask_for_entry(slot_str: str, item_class: str) -> u32 {
     }
 }
 
-pub fn tier_rank(t: sebbuild.poe_types.StageTier) -> u8 {
-    match t {
-        .Campaign => 1u8,
-        .Early => 2u8,
-        .Mid => 3u8,
-        .Late => 4u8,
-        .Chase => 5u8,
-    }
-}
-
-pub fn parse_min_tier(raw: str) -> sebbuild.poe_types.StageTier {
-    let low = sebbuild.poe_types.norm_key(raw)
-    match low {
-        "act1" | "act2" | "act3" | "act4" | "act5" | "act6" | "campaign" => .Campaign,
-        "early" => .Early,
-        "mid" => .Mid,
-        "late" => .Late,
-        "chase" => .Chase,
-        _ => .Early,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Dense Structs
 // ---------------------------------------------------------------------------
@@ -235,7 +213,6 @@ pub struct UniqueEntry {
     pub item_class: str,
     pub classification: str,
     pub price_sensitivity: str,
-    pub min_tier: sebbuild.poe_types.StageTier,
     pub req_lv: i32,
     pub innate_sockets: i32,
     pub market_price_div: f64,
@@ -590,7 +567,6 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                 let item_class = ""
                 let classification = ""
                 let price_sensitivity = "normal"
-                let min_tier: sebbuild.poe_types.StageTier = .Early
                 let req_lv = 1i32
                 let innate_sockets = 0i32
                 let market_price_div: f64 = 0.0
@@ -607,7 +583,6 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     else if ef.key_eq("item_class") { item_class = read_json_str(mut cv_ef)? }
                     else if ef.key_eq("classification") { classification = read_json_str(mut cv_ef)? }
                     else if ef.key_eq("price_sensitivity") { price_sensitivity = read_json_str(mut cv_ef)? }
-                    else if ef.key_eq("min_tier") { min_tier = parse_min_tier(read_json_str(mut cv_ef)?) }
                     else if ef.key_eq("req_lv") { req_lv = read_json_i32(mut cv_ef)? }
                     else if ef.key_eq("innate_sockets") { innate_sockets = read_json_i32(mut cv_ef)? }
                     else if ef.key_eq("market_price_div") { market_price_div = read_json_f64(mut cv_ef)? }
@@ -716,7 +691,6 @@ fn load_uniques_into(text: str, mut db: UniqueDb) fails { std.json.Bad } {
                     item_class: item_class,
                     classification: classification,
                     price_sensitivity: price_sensitivity,
-                    min_tier: min_tier,
                     req_lv: req_lv,
                     innate_sockets: innate_sockets,
                     market_price_div: market_price_div,

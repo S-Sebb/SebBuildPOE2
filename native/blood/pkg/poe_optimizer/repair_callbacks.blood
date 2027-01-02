@@ -1158,7 +1158,6 @@ pub fn build_basin_unique_candidates(
         .None
     }
     let .Some(surr_probe) = surr_probe_opt else { return out }
-    if stage.is_campaign() { return out }
     // Scan `world.uniques.entries` directly (not only the tiny `legal_uniques_for_stage`
     // shortlist) so Surrounded helmets like Constricting Command Viper Cap are always found.
     for ent in world.uniques.entries.view_of() {

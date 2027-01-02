@@ -36,9 +36,6 @@ pub fn BasinKind.as_str(k: BasinKind) -> str {
 pub struct BasinProbeSpec {
     pub kind: BasinKind,
     pub name: str,
-    pub min_tier: sebbuild.poe_types.StageTier,
-    pub max_tier: sebbuild.poe_types.StageTier,
-    pub min_char_lv: i32,
     pub target_slot: Option<sebbuild.poe_types.ItemSlot>,
     pub required_stat_id: Option<u16>,
     pub required_stat_threshold: f64,
@@ -61,16 +58,6 @@ pub struct BasinProbeSpec {
     pub prefer_cultivated_in_chase: bool,
 }
 
-pub fn tier_rank(t: sebbuild.poe_types.StageTier) -> i32 {
-    match t {
-        .Campaign => 0i32,
-        .Early => 1i32,
-        .Mid => 2i32,
-        .Late => 3i32,
-        .Chase => 4i32,
-    }
-}
-
 /// Canonical 5-probe table (Steps 2b–2f in execution order).
 pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     let specs = Vec.with_capacity<BasinProbeSpec>(5u64)
@@ -78,9 +65,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     specs.push(BasinProbeSpec {
         kind: .ChaosInoculation,
         name: "Chaos Inoculation Basin",
-        min_tier: .Late,
-        max_tier: .Chase,
-        min_char_lv: 65i32,
         target_slot: .None,
         required_stat_id: .None,
         required_stat_threshold: 0.0,
@@ -106,9 +90,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     specs.push(BasinProbeSpec {
         kind: .ItemGrantedClearSkill,
         name: "Oro's Sacrifice / Infernal Step Basin",
-        min_tier: .Campaign,
-        max_tier: .Chase,
-        min_char_lv: 54i32,
         target_slot: .Some(.Weapon1),
         required_stat_id: .None,
         required_stat_threshold: 0.0,
@@ -132,9 +113,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     specs.push(BasinProbeSpec {
         kind: .Surrounded,
         name: "Surrounded Basin",
-        min_tier: .Late,
-        max_tier: .Chase,
-        min_char_lv: 65i32,
         target_slot: .Some(.Helmet),
         required_stat_id: .Some(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES),
         required_stat_threshold: 4.0,
@@ -158,9 +136,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     specs.push(BasinProbeSpec {
         kind: .EleToChaos,
         name: "Elemental-to-Chaos Conversion Basin",
-        min_tier: .Mid,
-        max_tier: .Chase,
-        min_char_lv: 20i32,
         target_slot: .Some(.Ring2),
         required_stat_id: .Some(sebbuild.poe_types.STAT_ELE_TO_CHAOS_100),
         required_stat_threshold: 1.0,
@@ -184,9 +159,6 @@ pub fn default_basin_probe_specs() -> Vec<BasinProbeSpec> {
     specs.push(BasinProbeSpec {
         kind: .FlatCdBody,
         name: "Flat Cooldown Body Basin",
-        min_tier: .Chase,
-        max_tier: .Chase,
-        min_char_lv: 65i32,
         target_slot: .Some(.Body),
         required_stat_id: .Some(sebbuild.poe_types.STAT_FLAT_CD_S),
         required_stat_threshold: -1.0,
@@ -494,13 +466,6 @@ pub fn should_run_basin_probe(
     ci_hops_opt: Option<i32>,
     prev_had_ci: bool,
 ) -> bool {
-    let tr = tier_rank(stage.tier)
-    if tr < tier_rank(probe.min_tier) || tr > tier_rank(probe.max_tier) {
-        return false
-    }
-    if stage.char_lv < probe.min_char_lv {
-        return false
-    }
     if remaining_budget_s <= probe.reserve_tail_s + probe.min_remaining_s {
         return false
     }
