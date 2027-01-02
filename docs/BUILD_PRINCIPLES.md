@@ -20,7 +20,9 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | `Shadow Assault` for clear | Not as the main clear skill. Its area is long and narrow, so its reach looks better than the number of enemies it hits. |
 | Respec | None in Acts 1–6. Free from Act 6 to Early and from Late to Chase. At most `10` points from Early to Mid and from Mid to Late. Changing the anoint counts as a respec. |
 | Flasks | A life or mana flask may never have to be pressed. `Lavianga's Spirits` is fine, because it needs no press. |
-| Budget | Whole build: Early `5`, Mid `6`, Late `25` Divine, Chase `1` Mirror of Kalandra (`2,648` Divine in the market snapshot of 2026-12-28; owner, 2027-01-02). |
+| Budget | Whole build, with no extra cap per slot or for jewels: Acts 1–6 `0.5`, Early `5`, Mid `6`, Late `25` Divine, Chase `1` Mirror of Kalandra (`2,648` Divine in the market snapshot of 2026-12-28; owner, 2027-01-02). |
+| Uniques, jewels, keystones | No label for the earliest stage. Budget, level, attributes and the effect on the build decide, also in the acts, where unique and Time-Lost jewels and corrupted items are allowed. |
+| Rolls | Uniques get middling rolls in earlier stages, some special jewel values are capped before Chase, sanctified items only at Chase, stronger Essences unlock by stage. |
 | Rare items | Plain up to Mid: few mods, middling rolls, and weapons with only added damage and increased Physical Damage. Late: up to `5` mods, none top-tier. Chase: open, with up to `2` top-tier mods per item. |
 | Lineage supports | From Early on, when the budget allows. Level `21` gems only at Chase. |
 | Minimum EHP | Early `6,000`, Mid `9,000`, Late `15,000`, Chase `20,000`. |
@@ -35,7 +37,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | `Concentrated Area` | Allowed everywhere. The smaller area has to count against it in the replay. |
 | `Shroud` level | Free. It should still end at level 1, because levels mostly add Mana cost. Any other result points to a bug. |
 | `Loreweave` | Never used. |
-| `Unwavering Stance` | Never used, in either build (owner, 2027-01-02). It halves the Movement Speed bonus from Sprinting. |
+| `Unwavering Stance` | Never used, in either build, from the tree or from an item (owner, 2027-01-02). It halves the Movement Speed bonus from Sprinting. |
 | Test maps | Clear and Expedition are scored against monsters of level `74` at Early, `79` at Mid, `80` at Late and `82` at Chase. |
 | Expedition monsters | `4×` Life, `1.75×` Armour, `75%` Elemental and `50%` Chaos Resistance: an estimate kept on purpose as the harsh case. |
 | Boss | `0%` Chaos Resistance, like PoB2's Pinnacle boss. |
