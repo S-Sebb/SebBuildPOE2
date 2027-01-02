@@ -51,6 +51,9 @@ fn meter_map<T: ?Discard, U>(
 // Enough for a stage that can be rescued at all. Five times as much only
 // makes the hopeless ones slower.
 const FAST_RESCUE_WORK_MS: u64 = 1000u64
+// The very last resort decides whether the stage has a playable build at all. Its own count
+// of evaluations usually ends it first.
+const LAST_RESCUE_WORK_MS: u64 = 10000u64
 
 // The simulation work the rescue steps of a stage may spend together.
 // Those walk large menus one build at a time, and no other limit sees them.

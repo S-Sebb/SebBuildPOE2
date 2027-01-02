@@ -14736,7 +14736,7 @@ priv fn optimize_stage_from_seed(
         }
         if pool.keys.is_empty() {
             // The last resort gets an allowance of its own.
-            let last = WorkLimit.start(world, stage, work.limit_ms)
+            let last = WorkLimit.start(world, stage, std.num.max(work.limit_ms, LAST_RESCUE_WORK_MS))
             total_evals += rescue_pack_links(world, spec, stage, cur_st, last.timer, last.limit_ms, mut pool)
         }
         let (idx, rank) = measured_rank(world, spec, stage, mut pool)
@@ -15620,7 +15620,7 @@ priv fn optimize_stage_from_seed(
         // A second try costs as much as the first and, in a fast stage, starts
         // from nearly the same build.
         if pool.keys.is_empty() && (!cfg.is_fast || pool.rescued.is_empty()) {
-            let last = WorkLimit.start(world, stage, work.limit_ms)
+            let last = WorkLimit.start(world, stage, std.num.max(work.limit_ms, LAST_RESCUE_WORK_MS))
             total_evals += rescue_pack_links(world, spec, stage, out_st, last.timer, last.limit_ms, mut pool)
         }
     }

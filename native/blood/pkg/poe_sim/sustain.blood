@@ -309,6 +309,18 @@ priv fn layout_gap(tl: sebbuild.poe_types.TimelineReport) -> f64 {
         + (if !tl.life_ok || !tl.self_drain_ok { 0.1 + (100.0 - tl.min_life_pct) / 100.0 } else { 0.0 })
 }
 
+// How far a loadout is from passing one of the endgame replays, 0 when it does. Guides
+// the search for a playable build, so every step towards one has to show.
+pub fn SustainCase.gap(c: SustainCase, stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.SimResult) -> f64 {
+    let tl = if c.replay.is_wave() { r.exp_timeline } else { r.clear_timeline }
+    let tough = !c.scored || stage.meets_ehp_floor(r.sim_ehp_min)
+    if tough && c.passes(tl) { return 0.0 }
+    let goal = (c.replay.goal() * c.replay.size()).to_f64()
+    layout_gap(tl) + std.f64.max(0.0, 1.0 - tl.targets_killed.to_f64() / goal)
+        + (if tough { 0.0 } else { 0.05 + 1.0 - r.sim_ehp_min / stage.min_pob_ehp })
+        + (if tl.mana_settles { 0.0 } else { 0.1 }) + (if tl.es_cost_ok && tl.ward_cost_ok { 0.0 } else { 0.5 })
+}
+
 // How far a campaign build is from lasting (0 when every layout passes), and its shown
 // Clear, which is only complete for a build that lasts. The distance guides a search: a dry
 // cast is worse than low Mana, and a layout not reached counts in full.
