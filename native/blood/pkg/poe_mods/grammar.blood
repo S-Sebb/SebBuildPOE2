@@ -466,6 +466,10 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("# to strength, dexterity or intelligence", one(NO_KEY), free),
         ("no physical damage", one(NO_KEY), free),
         ("has # charm slots", one(sebbuild.poe_types.STAT_CHARM_SLOTS), free), ("has # charm slot", one(sebbuild.poe_types.STAT_CHARM_SLOTS), free),
+        ("#% increased bonuses gained from left equipped ring", one(sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT), free),
+        ("#% increased bonuses gained from right equipped ring", one(sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT), free),
+        ("#% increased bonuses gained from equipped rings", one(sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT), free),
+        ("enemies take #% increased damage for each elemental ailment type among your ailments on them", one(sebbuild.poe_types.STAT_YOKE_INC_DMG_PER_AILMENT), free),
         ("causes #% increased stun buildup", one(NO_KEY), free),
         ("minions revive #% faster", one(sebbuild.poe_types.STAT_MINION_REVIVE_SPEED_INC), Scope { affects: .Minion, ..free }),
     ]

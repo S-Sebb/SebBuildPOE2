@@ -490,7 +490,7 @@ test "W4-09: Timeless keystones (BST, Circular Teachings, Knightly Tenets, Sacri
             socket_nid: 26725i32,
             name: "Heroic Tragedy",
             base_name: "Timeless Jewel",
-            keystone_name: "Medved",
+            keystone_name: "Circular Teachings",
         },
     ]
     let o_ct = resolve_ws_stats(s_ct, 1u8, td, [], [], [])
@@ -3423,4 +3423,105 @@ test "W2-U4 UF_EX bits 55..63, Svalinn, Windscream, Whispering Ice, Treefingers,
     let o_lf_plain = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [lf.clone()]), 1u8, [], [], [], [])
     let o_lf_shav = resolve_ws_stats(mk_state("Warrior", 10i32, 82i32, [], [], [lf, shav]), 1u8, [], [], [], [])
     assert approx(o_lf_shav.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S) - o_lf_plain.stats.get(sebbuild.poe_types.STAT_EX_LF_PASSIVE_S), 0.33, 1e-6)
+}
+
+test "Fix3A-4: Mask of the Stitched Demon uses pre-zero max ES for life regen" {
+    let helm = mk_item(.Helmet, .Unique, "Mask of the Stitched Demon", "Feathered Tiara")
+    helm.local.es = 200.0
+    helm.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_EX_CANNOT_HAVE_ES_FLAG, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_LIFE_REGEN_PER_ES, val: 0.05 },
+    ]
+    let st = mk_state("Witch", 10i32, 80i32, [], [], [helm])
+    let out = resolve_ws_stats(st, 1u8, [], [], [], [])
+    assert approx(out.max_es, 0.0, 1e-9)
+    assert out.stats.get(EX_LIFE_REGEN_OUT_S) > 5.0
+}
+
+test "Fix3A-4: Temporalis preserves signed flat cooldown delta without abs()" {
+    let chest_neg = mk_item(.Body, .Unique, "Temporalis", "Silk Robe")
+    chest_neg.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLAT_CD_S, val: -1.75 }]
+    let o_neg = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, [], [], [chest_neg]), 1u8, [], [], [], [])
+    assert approx(o_neg.stats.get(EX_TEMPORALIS_CDR_S), 1.75, 1e-9)
+
+    let chest_pos = mk_item(.Body, .Rare, "Slow Robe", "Silk Robe")
+    chest_pos.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FLAT_CD_S, val: 0.5 }]
+    let o_pos = resolve_ws_stats(mk_state("Witch", 10i32, 80i32, [], [], [chest_pos]), 1u8, [], [], [], [])
+    assert approx(o_pos.stats.get(EX_TEMPORALIS_CDR_S), -0.5, 1e-9)
+}
+
+test "Fix3A-4: Ingenuity scales left and right rings independently" {
+    let r1 = mk_item(.Ring1, .Rare, "Left Ring", "Ruby Ring")
+    r1.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_RES, val: 40.0 }]
+    let r2 = mk_item(.Ring2, .Rare, "Right Ring", "Sapphire Ring")
+    r2.global_stats = [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_COLD_RES, val: 40.0 }]
+    let belt = mk_item(.Belt, .Unique, "Ingenuity", "Utility Belt")
+    belt.global_stats = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT, val: 20.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT, val: 30.0 },
+    ]
+    let out = resolve_ws_stats(mk_state("Ranger", 10i32, 80i32, [], [], [r1, r2, belt]), 1u8, [], [], [], [])
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_FIRE_RES), 48.0, 1e-6)
+    assert approx(out.stats.get(sebbuild.poe_types.STAT_COLD_RES), 52.0, 1e-6)
+}
+
+test "Fix3A-4: Heroic Tragedy Medved and Olroth require conquered keystone in radius" {
+    let body = mk_item(.Body, .Rare, "Plate", "Plate")
+    body.local.armour = 100.0
+    body.local.evasion = 100.0
+    let j_med = sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        socket_nid: 32763i32,
+        name: "Heroic Tragedy Circular Teachings",
+        base_name: "Timeless Jewel",
+        leader: "Medved",
+        keystone_name: "Medved",
+    }
+    let j_olr = sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        socket_nid: 32763i32,
+        name: "Heroic Tragedy Knightly Tenets",
+        base_name: "Timeless Jewel",
+        leader: "Olroth",
+        keystone_name: "Olroth",
+    }
+    let st_base = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    let st_med = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    st_med.jewels = [j_med]
+    let st_olr = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    st_olr.jewels = [j_olr]
+    let o_base = resolve_ws_stats(st_base, 1u8, [], [], [], [])
+    let o_med = resolve_ws_stats(st_med, 1u8, [], [], [], [])
+    let o_olr = resolve_ws_stats(st_olr, 1u8, [], [], [], [])
+    assert approx(o_med.accuracy, o_base.accuracy, 1e-6)
+    assert approx(o_med.armour, o_base.armour, 1e-6)
+    assert approx(o_olr.max_mana, o_base.max_mana, 1e-6)
+    assert approx(o_olr.evasion, o_base.evasion, 1e-6)
+
+    let j_ct = sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        socket_nid: 32763i32,
+        name: "Heroic Tragedy",
+        base_name: "Timeless Jewel",
+        leader: "Medved",
+        keystone_name: "Circular Teachings",
+    }
+    let j_kt = sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        socket_nid: 32763i32,
+        name: "Heroic Tragedy",
+        base_name: "Timeless Jewel",
+        leader: "Olroth",
+        keystone_name: "Knightly Tenets",
+    }
+    let st_ct = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    st_ct.jewels = [j_ct]
+    let st_kt = mk_state("Warrior", 10i32, 80i32, [], [], [body.clone()])
+    st_kt.jewels = [j_kt]
+    let o_ct = resolve_ws_stats(st_ct, 1u8, [], [], [], [])
+    let o_kt = resolve_ws_stats(st_kt, 1u8, [], [], [], [])
+    assert o_ct.accuracy < o_base.accuracy
+    assert o_ct.armour > o_base.armour
+    assert o_kt.max_mana < o_base.max_mana
+    assert o_kt.evasion > o_base.evasion
 }

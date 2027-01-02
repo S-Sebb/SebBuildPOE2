@@ -28,6 +28,8 @@ pub struct MmkpCurrentStats {
     pub spirit_unreserved: f64,
     pub inc_ele_res_pct: f64,
     pub ingenuity_ring_eff_pct: f64,
+    pub ingenuity_ring1_eff_pct: f64 = 0.0,
+    pub ingenuity_ring2_eff_pct: f64 = 0.0,
 }
 
 pub struct MmkpCapResult {
@@ -70,6 +72,8 @@ pub fn default_current_stats_from_state(
     let act_opt: Option<i32> = if stage.is_campaign() { .Some(stage.stage_num) } else { .None }
     let nr = compute_uncapped_net_ele_res(st, act_opt)
     let ing_pct: f64 = 0.0
+    let ing_r1_pct: f64 = 0.0
+    let ing_r2_pct: f64 = 0.0
     let inc_er: f64 = 0.0
     let raw_chaos: f64 = 0.0
     let s_tot: f64 = 0.0
@@ -81,6 +85,10 @@ pub fn default_current_stats_from_state(
     for it in st.items {
         let ip = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
         if ip > ing_pct { ing_pct = ip }
+        let ip1 = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT)
+        if ip1 > ing_r1_pct { ing_r1_pct = ip1 }
+        let ip2 = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT)
+        if ip2 > ing_r2_pct { ing_r2_pct = ip2 }
         inc_er = inc_er + item_global_stat(it, sebbuild.poe_types.STAT_INC_ELE_RES_PCT)
         raw_chaos = raw_chaos + item_global_stat(it, sebbuild.poe_types.STAT_CHAOS_RES)
         let (sv, dv, iv) = sebbuild.poe_types.item_attr_grants(it, st.char_lv)
@@ -105,6 +113,8 @@ pub fn default_current_stats_from_state(
         spirit_unreserved: sim_res.spirit_total - sim_res.spirit_reserved,
         inc_ele_res_pct: inc_er,
         ingenuity_ring_eff_pct: ing_pct,
+        ingenuity_ring1_eff_pct: ing_r1_pct,
+        ingenuity_ring2_eff_pct: ing_r2_pct,
     }
 }
 
@@ -124,6 +134,8 @@ pub fn build_mmkp_resource_caps(
     } else {
         0.0
     }
+    let ing_r1_d: f64 = ing_d + (if cur_stats.ingenuity_ring1_eff_pct > 0.0 { cur_stats.ingenuity_ring1_eff_pct / 100.0 } else { 0.0 })
+    let ing_r2_d: f64 = ing_d + (if cur_stats.ingenuity_ring2_eff_pct > 0.0 { cur_stats.ingenuity_ring2_eff_pct / 100.0 } else { 0.0 })
     let sum_cur = sebbuild.poe_specs.MmkpResources8.zero()
 
     let r1_opt = get_item_clone(cur_st.items.view_of(), .Ring1)
@@ -145,8 +157,10 @@ pub fn build_mmkp_resource_caps(
                     sebbuild.poe_gear_synth.clone_literal_item(it_raw)
                 }
                 let sv = item_mmkp_stat_vec(eff_it, stage.char_lv)
-                let r_mult: f64 = if (sl == .Ring1 || sl == .Ring2) && ing_d > 0.0 {
-                    1.0 + ing_d
+                let r_mult: f64 = if sl == .Ring1 && ing_r1_d > 0.0 {
+                    1.0 + ing_r1_d
+                } else if sl == .Ring2 && ing_r2_d > 0.0 {
+                    1.0 + ing_r2_d
                 } else {
                     1.0
                 }
@@ -156,10 +170,12 @@ pub fn build_mmkp_resource_caps(
     }
 
     // If Belt is in active_slots and a Ring is not, account for Ingenuity bonus from fixed rings.
-    if is_slot_pinned(active_mask, .Belt) && ing_d > 0.0 {
+    if is_slot_pinned(active_mask, .Belt) && (ing_r1_d > 0.0 || ing_r2_d > 0.0) {
         let ring_slots: [sebbuild.poe_types.ItemSlot; 2] = [.Ring1, .Ring2]
         for rsl in ring_slots {
             if is_slot_pinned(active_mask, rsl) { continue }
+            let r_d: f64 = if rsl == .Ring1 { ing_r1_d } else { ing_r2_d }
+            if r_d <= 0.0 { continue }
             match get_item_clone(cur_st.items.view_of(), rsl) {
                 .None => {}
                 .Some(rit) => {
@@ -172,7 +188,7 @@ pub fn build_mmkp_resource_caps(
                     } else {
                         sebbuild.poe_gear_synth.clone_literal_item(rit)
                     }
-                    sum_cur = res8_add_scaled(sum_cur, item_mmkp_stat_vec(eff_r, stage.char_lv), ing_d)
+                    sum_cur = res8_add_scaled(sum_cur, item_mmkp_stat_vec(eff_r, stage.char_lv), r_d)
                 }
             }
         }

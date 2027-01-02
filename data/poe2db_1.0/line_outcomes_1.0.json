@@ -2010,7 +2010,7 @@
     },
     "#% increased bonuses gained from left equipped ring": {
       "state": "modelled",
-      "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#INGENUITY_RING_EFF_PCT",
+      "via": "parser",
       "scope": "equipped ring",
       "items": [
         "Ingenuity"
@@ -2022,7 +2022,7 @@
     },
     "#% increased bonuses gained from right equipped ring": {
       "state": "modelled",
-      "via": "native/blood/pkg/poe_sim_stats/resolve_stats.blood#INGENUITY_RING_EFF_PCT",
+      "via": "parser",
       "scope": "equipped ring",
       "items": [
         "Ingenuity"
@@ -8839,7 +8839,7 @@
     },
     "enemies take #% increased damage for each elemental ailment type among your ailments on them": {
       "state": "modelled",
-      "via": "native/blood/pkg/poe_sim/evaluator.blood#opts.has_yoke_of_suffering = true",
+      "via": "parser",
       "scope": "enemies",
       "condition": "per elemental ailment type on them",
       "items": [

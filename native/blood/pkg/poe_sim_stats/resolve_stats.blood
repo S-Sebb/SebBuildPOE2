@@ -380,7 +380,7 @@ pub fn compute_defences(
     let raw_life_regen: f64 = if inp.no_life_regen {
         0.0
     } else {
-        std.f64.max(0.0, (inp.life_regen_flat + max_es * inp.life_regen_per_es + max_life * (inp.life_regen_pct_s / 100.0)) * inp.life_regen_eff_mult)
+        std.f64.max(0.0, (inp.life_regen_flat + max_es_pre_zero * inp.life_regen_per_es + max_life * (inp.life_regen_pct_s / 100.0)) * inp.life_regen_eff_mult)
     }
     let life_regen_s: f64 = if inp.life_regen_to_es { 0.0 } else { raw_life_regen }
     let es_regen_s: f64 = if inp.life_regen_to_es && max_es > 0.0 { raw_life_regen } else { 0.0 }
@@ -786,7 +786,9 @@ priv fn apply_item_deltas_to_block(
         if skip_kalandra_flag && d.id == EX_KALANDRAS_TOUCH_FLAG {
             continue
         }
-        if skip_ingenuity && d.id == sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT {
+        if skip_ingenuity && (d.id == sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT
+            || d.id == sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT
+            || d.id == sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT) {
             continue
         }
         let is_g = is_glob_dmg_stat(d.id)
@@ -1535,40 +1537,41 @@ pub fn resolve_ws_stats_full(
     let has_turtle_charm = (kflags & KF_TURTLE_CHARM) != 0u64
     let has_crystalline_res = (kflags & KF_CRYSTALLINE_RESISTANCE) != 0u64
 
-    // 5. Ingenuity ring scaling (applied to effective/mirrored rings without double-mirroring).
-    let ing_pct: f64 = gs.get(sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
-    if std.f64.is_finite(ing_pct) && ing_pct > 0.0 {
-        let ing_scale: f64 = ing_pct / 100.0
-        if eff_r1_idx >= 0i64 {
-            apply_item_deltas_to_block(
-                mut gs,
-                state.items[eff_r1_idx.to_u64()].global_stats.view_of(),
-                ing_scale,
-                lmtg,
-                mut stripped_spirit,
-                true,
-                true,
-                false,
-                false,
-                false,
-                false,
-            )
-        }
-        if eff_r2_idx >= 0i64 {
-            apply_item_deltas_to_block(
-                mut gs,
-                state.items[eff_r2_idx.to_u64()].global_stats.view_of(),
-                ing_scale,
-                lmtg,
-                mut stripped_spirit,
-                true,
-                true,
-                false,
-                false,
-                false,
-                false,
-            )
-        }
+    // 5. Ingenuity ring scaling (applied separately per ring without double-mirroring).
+    let ing_base: f64 = gs.get(sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
+    let ing_r1_pct: f64 = gs.get(sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT) + ing_base
+    let ing_r2_pct: f64 = gs.get(sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT) + ing_base
+    if std.f64.is_finite(ing_r1_pct) && ing_r1_pct > 0.0 && eff_r1_idx >= 0i64 {
+        let ing_scale_r1: f64 = ing_r1_pct / 100.0
+        apply_item_deltas_to_block(
+            mut gs,
+            state.items[eff_r1_idx.to_u64()].global_stats.view_of(),
+            ing_scale_r1,
+            lmtg,
+            mut stripped_spirit,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+        )
+    }
+    if std.f64.is_finite(ing_r2_pct) && ing_r2_pct > 0.0 && eff_r2_idx >= 0i64 {
+        let ing_scale_r2: f64 = ing_r2_pct / 100.0
+        apply_item_deltas_to_block(
+            mut gs,
+            state.items[eff_r2_idx.to_u64()].global_stats.view_of(),
+            ing_scale_r2,
+            lmtg,
+            mut stripped_spirit,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+        )
     }
 
     // 6. Widowhail quiver pre-scaling:
@@ -1797,14 +1800,10 @@ pub fn resolve_ws_stats_full(
             if kn == "black scythe training" {
                 has_bst = true
             }
-            if kn == "circular teachings"
-                || (jr.kind == .HeroicTragedy && (kn == "medved" || (ld.is_empty() && jn.contains("circular teachings"))))
-            {
+            if kn == "circular teachings" {
                 has_ct = true
             }
-            if kn == "knightly tenets"
-                || (jr.kind == .HeroicTragedy && (kn == "olroth" || (ld.is_empty() && jn.contains("knightly tenets"))))
-            {
+            if kn == "knightly tenets" {
                 has_kt = true
             }
             if kn == "sacrifice of mind"
@@ -2989,7 +2988,7 @@ pub fn resolve_ws_stats_full(
     // Store resolved auxiliary / unique outputs into extension StatBlock slots
     let temp_cdr_raw: f64 = gs.get(sebbuild.poe_types.STAT_FLAT_CD_S)
     let temp_cdr_s: f64 = if temp_cdr_raw != 0.0 {
-        std.f64.abs(temp_cdr_raw)
+        -temp_cdr_raw
     } else if (legacy_uflags & UF_TEMPORALIS) != 0u64 {
         1.5
     } else {

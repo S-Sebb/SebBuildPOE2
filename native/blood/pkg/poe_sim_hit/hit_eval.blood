@@ -754,7 +754,7 @@ priv fn evaluate_hit_with_medved_stacks(
     }
     let fire_res_eff: f64 = tpl.enemy_res[DT_FIRE] + res_delta
     let cold_res_eff: f64 = tpl.enemy_res[DT_COLD] + res_delta
-    let light_res_eff: f64 = tpl.enemy_res[DT_LIGHT] + res_delta
+    let light_res_eff: f64 = if tpl.doryani_light_res_in_presence { tpl.enemy_res[DT_LIGHT] } else { tpl.enemy_res[DT_LIGHT] + res_delta }
     if tpl.enemy_res_lowest {
         let low_r: f64 = std.f64.min(fire_res_eff, std.f64.min(cold_res_eff, light_res_eff))
         fire_res_eff = low_r

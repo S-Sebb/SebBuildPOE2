@@ -3898,3 +3898,47 @@ test "W2-R1 Derange ES cost, Zenith II mana cost efficiency, and Pursuit/Retreat
     let zm_hit = evaluate_template_hit(zm_tpl, HitDynState.default())
     assert zm_hit.total_post_mit == 0.0 && approx_eq(zm_hit.mana_cost, 50.0, 1e-9)
 }
+
+test "Fix3A-4: Temporalis applies flat CDR with 100ms floor and positive delta increases CD" {
+    let sk = make_attack_skill(100.0, 0.0)
+    sk.cooldown_s = 1.0
+    let sb_red = sebbuild.poe_types.StatBlock.new()
+    sb_red.set(sebbuild.poe_types.STAT_EX_TEMPORALIS_CDR_S, 1.5)
+    let ws_red = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, 0u64, sb_red)
+    let tpl_red = build_skill_hit_template(ws_red, sk, make_eq("Blink"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_red.cooldown_s, 0.10, 1e-9)
+
+    let sb_long = sebbuild.poe_types.StatBlock.new()
+    sb_long.set(sebbuild.poe_types.STAT_EX_TEMPORALIS_CDR_S, 1.5)
+    let sk_long = make_attack_skill(100.0, 0.0)
+    sk_long.cooldown_s = 4.0
+    let ws_long = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, 0u64, sb_long)
+    let tpl_long = build_skill_hit_template(ws_long, sk_long, make_eq("CD"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_long.cooldown_s, 2.5, 1e-9)
+
+    let sb_pos = sebbuild.poe_types.StatBlock.new()
+    sb_pos.set(sebbuild.poe_types.STAT_EX_TEMPORALIS_CDR_S, -0.5)
+    let ws_pos = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, 0u64, sb_pos)
+    let tpl_pos = build_skill_hit_template(ws_pos, sk_long, make_eq("CD"), [], EnemyDefenseProfile.zero())
+    assert approx_eq(tpl_pos.cooldown_s, 4.5, 1e-9)
+}
+
+test "Fix3A-4: Doryani's Prototype overrides enemy Lightning Resistance in Presence" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    sb.set(sebbuild.poe_types.STAT_EX_DORYANI_LIGHT_RES, -60.0)
+    let ws = make_test_ws([0.0, 0.0, 0.0, 100.0, 0.0], [0.0, 0.0, 0.0, 100.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let en = EnemyDefenseProfile.zero()
+    en.res = [0.0, 0.5, 0.5, 0.5, 0.0]
+    let eq = make_eq("Strike")
+    eq.distance_m = 2.0
+    let opts = TemplateBuildOptions.default()
+    opts.has_doryanis_prototype = true
+    let tpl = build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 0.0), eq, [], en, opts)
+    assert tpl.doryani_light_res_in_presence
+    assert approx_eq(tpl.enemy_res[DT_LIGHT], -0.60, 1e-9)
+    assert approx_eq(tpl.enemy_res[DT_FIRE], 0.50, 1e-9)
+    let dyn_st = HitDynState.default()
+    dyn_st.enemy_ele_res_delta = -20.0
+    let hit = evaluate_template_hit(tpl, dyn_st)
+    assert approx_eq(hit.post_mit[DT_LIGHT], 160.0, 1e-6)
+}

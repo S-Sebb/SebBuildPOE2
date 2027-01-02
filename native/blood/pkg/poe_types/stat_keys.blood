@@ -305,6 +305,8 @@ pub const STAT_INC_SPIRIT_PER_CORRUPTED: u16 = 381u16
 pub const STAT_INC_SWORD: u16 = 382u16
 pub const STAT_INEVITABLE_ATTACK_CRITS: u16 = 383u16
 pub const STAT_INGENUITY_RING_EFF_PCT: u16 = 385u16
+pub const STAT_INGENUITY_RING1_EFF_PCT: u16 = 649u16
+pub const STAT_INGENUITY_RING2_EFF_PCT: u16 = 642u16
 pub const STAT_INSTANT_LIFE_FLASK: u16 = 386u16
 pub const STAT_INSTANT_LEECH_PCT: u16 = 460u16
 pub const STAT_INT: u16 = 388u16
@@ -1513,6 +1515,8 @@ pub fn stat_name_from_id(id: u16) -> str {
         383u16 => "inevitable_attack_crits",
         1384u16 => "infinite_shades",
         385u16 => "ingenuity_ring_eff_pct",
+        649u16 => "ingenuity_ring1_eff_pct",
+        642u16 => "ingenuity_ring2_eff_pct",
         386u16 => "instant_life_flask",
         1387u16 => "instant_max_rage_chance_pct",
         460u16 => "instant_leech",
@@ -2494,6 +2498,8 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "inevitable_attack_crits" => .Some(383u16),
         "infinite_shades" => .Some(1384u16),
         "ingenuity_ring_eff_pct" => .Some(385u16),
+        "ingenuity_ring1_eff_pct" => .Some(649u16),
+        "ingenuity_ring2_eff_pct" => .Some(642u16),
         "instant_life_flask" => .Some(386u16),
         "instant_max_rage_chance_pct" => .Some(1387u16),
         "instant_leech" => .Some(460u16),
@@ -3281,6 +3287,8 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "inevitable_attack_crits" => .Some(383u16),
         "infinite_shades" => .Some(1384u16),
         "ingenuity_ring_eff_pct" => .Some(385u16),
+        "ingenuity_ring1_eff_pct" => .Some(649u16),
+        "ingenuity_ring2_eff_pct" => .Some(642u16),
         "instant_life_flask" => .Some(386u16),
         "instant_max_rage_chance_pct" => .Some(1387u16),
         "instant_leech" => .Some(460u16),

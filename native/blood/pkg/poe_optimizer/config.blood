@@ -3479,9 +3479,6 @@ pub fn build_dead_arch_flags_for_state(
                             if sd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && sd.val > 0.0 {
                                 flags.has_blind = true
                             }
-                            if sd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES && sd.val > 0.0 {
-                                flags.has_impale = true
-                            }
                             if sd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && sd.val > 0.0 {
                                 flags.has_poison = true
                             }
@@ -3556,7 +3553,7 @@ pub fn build_dead_arch_flags_for_state(
             if gd.id == sebbuild.poe_types.STAT_BLIND_CHANCE_ON_HIT && gd.val > 0.0 {
                 flags.has_blind = true
             }
-            if gd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES && gd.val > 0.0 {
+            if (gd.id == sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES || gd.id == sebbuild.poe_types.STAT_WEAPON_IMPALES) && gd.val > 0.0 {
                 flags.has_impale = true
             }
             if gd.id == sebbuild.poe_types.STAT_POISON_CHANCE_PCT && gd.val > 0.0 {

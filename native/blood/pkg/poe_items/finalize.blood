@@ -235,12 +235,34 @@ pub fn scale_mageblood_line(line: str, mult: f64) -> str {
     out.to_str() ?? line.clone()
 }
 
+fn mageblood_legacy_key(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let prev_space = true
+    for i in 0u64..s.len() {
+        let b = s.byte(i)
+        if is_ascii_digit(b) || b == 46u8 || b == 43u8 || b == 45u8 || b == 37u8 {
+            continue
+        }
+        if is_ascii_space(b) {
+            if !prev_space {
+                out.push_byte(32u8)
+                prev_space = true
+            }
+        } else {
+            out.push_byte(b)
+            prev_space = false
+        }
+    }
+    (out.to_str() ?? s.clone()).trim().clone()
+}
+
 fn mageblood_effective_mult(unique_lines: [str]) -> f64 {
     let eff_pct: f64 = 0.0
     let has_effect_line = false
     let per_duplicate = false
     let n_legacy = 0i32
     let already_scaled = false
+    let seen = std.Map.new<str, u8>()
 
     for ln in unique_lines {
         for sub in split_mod_lines(ln) {
@@ -257,7 +279,11 @@ fn mageblood_effective_mult(unique_lines: [str]) -> f64 {
             } else {
                 let nums = extract_numbers(s)
                 if nums.len() > 0u64 {
-                    n_legacy = n_legacy + 1i32
+                    let lk = mageblood_legacy_key(s)
+                    if !seen.contains_str(lk) {
+                        seen.insert(lk, 1u8)
+                        n_legacy = n_legacy + 1i32
+                    }
                     match mageblood_legacy_base_value(s) {
                         .Some(base_v) => {
                             if std.f64.abs(nums[0] - base_v) > 1e-4 {
@@ -769,10 +795,18 @@ pub fn finalize_item_with(
                 }
             }
         }
+        let seen_mb_legacies = std.Map.new<str, u8>()
         for raw_ln in item.unique_lines {
             for ln in split_mod_lines(raw_ln) {
-                if is_mageblood && is_mageblood_effect_line(ln) {
-                    continue
+                if is_mageblood {
+                    if is_mageblood_effect_line(ln) {
+                        continue
+                    }
+                    let lk = mageblood_legacy_key(sebbuild.poe_types.norm_key(clean_mod_html(ln)))
+                    if seen_mb_legacies.contains_str(lk) {
+                        continue
+                    }
+                    seen_mb_legacies.insert(lk, 1u8)
                 }
                 let eff_ln = if boosted { boost.line(ln, db.line_tags.of(ln, is_weapon), true) } else if is_mageblood && std.f64.abs(mb_mult - 1.0) >= 1e-9 {
                     scale_mageblood_line(ln, mb_mult)

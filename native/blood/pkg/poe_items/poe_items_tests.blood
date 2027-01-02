@@ -1877,3 +1877,44 @@ test "innate_sockets lookup is data-driven from uniques_1.0.json and excludes je
     }
     assert lookup_unique_innate_sockets(custom_db, custom_js) == 0i32
 }
+
+test "Fix3A-4: Ingenuity left/right and Yoke of Suffering rolled lines parse distinctly" {
+    provide { std.sys.SystemFs } {
+        let rules = test_rules()?
+        let l_ops = rules.line("22% increased bonuses gained from left Equipped Ring", .Belt)
+        assert l_ops.len() == 1u64 && l_ops[0].stat_id == sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT && l_ops[0].val == 22.0
+        let r_ops = rules.line("29% increased bonuses gained from right Equipped Ring", .Belt)
+        assert r_ops.len() == 1u64 && r_ops[0].stat_id == sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT && r_ops[0].val == 29.0
+        let y20 = rules.line("Enemies take 20% increased Damage for each Elemental Ailment type among your Ailments on them", .Amulet)
+        assert y20.len() == 1u64 && y20[0].stat_id == sebbuild.poe_types.STAT_YOKE_INC_DMG_PER_AILMENT && y20[0].val == 20.0
+        let y15 = rules.line("Enemies take 15% increased Damage for each Elemental Ailment type among your Ailments on them", .Amulet)
+        assert y15.len() == 1u64 && y15[0].stat_id == sebbuild.poe_types.STAT_YOKE_INC_DMG_PER_AILMENT && y15[0].val == 15.0
+    }
+}
+
+test "Fix3A-4: Mageblood deduplicates repeated legacy lines and computes distinct duplicate multiplier" {
+    provide { std.sys.SystemFs } {
+        let db = load_item_database("../../data/poe2db_1.0")?
+        let mb = sebbuild.poe_types.LiteralItem {
+            slot: .Belt, rarity: .Unique, name: "Mageblood", base_name: "Utility Belt",
+            ilvl: 82i32, quality: 0i32,
+            unique_lines: [
+                "Mageblood Legacy (Ruby): +60% to Fire Resistance and +5% to Maximum Fire Resistance",
+                "Mageblood Legacy (Ruby): +60% to Fire Resistance and +5% to Maximum Fire Resistance",
+                "Mageblood Legacy (Amethyst): +45% to Chaos Resistance",
+                "Mageblood Legacy (Silver): 30% increased Skill Speed",
+                "All Mage's Legacies have 50% increased effect per duplicate Mage's Legacy you have",
+            ],
+        }
+        let fin = finalize_item(db, mut mb, 0i32, false)?
+        // 3 distinct legacies out of 4 slots => 1 duplicate => 1.5x effect; Ruby applied ONCE (60 * 1.5 = 90).
+        let fire_r = 0.0
+        let chaos_r = 0.0
+        for d in fin.global_stats.view_of() {
+            if d.id == sebbuild.poe_types.STAT_FIRE_RES { fire_r = fire_r + d.val }
+            if d.id == sebbuild.poe_types.STAT_CHAOS_RES { chaos_r = chaos_r + d.val }
+        }
+        assert std.f64.abs(fire_r - 90.0) < 1e-6
+        assert std.f64.abs(chaos_r - 67.5) < 1e-6
+    }
+}

@@ -289,12 +289,20 @@ pub fn compute_uncapped_net_ele_res(
     let raw_l: f64 = 0.0
     let inc_er: f64 = 0.0
     let ing_pct: f64 = 0.0
+    let ing_r1_pct: f64 = 0.0
+    let ing_r2_pct: f64 = 0.0
 
     for it in st.items {
         let ip = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING_EFF_PCT)
         if ip > ing_pct { ing_pct = ip }
+        let ip1 = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT)
+        if ip1 > ing_r1_pct { ing_r1_pct = ip1 }
+        let ip2 = item_global_stat(it, sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT)
+        if ip2 > ing_r2_pct { ing_r2_pct = ip2 }
     }
-    let ring_mult: f64 = 1.0 + (if ing_pct > 0.0 { ing_pct / 100.0 } else { 0.0 })
+    let ring_base: f64 = if ing_pct > 0.0 { ing_pct / 100.0 } else { 0.0 }
+    let ring1_mult: f64 = 1.0 + ring_base + (if ing_r1_pct > 0.0 { ing_r1_pct / 100.0 } else { 0.0 })
+    let ring2_mult: f64 = 1.0 + ring_base + (if ing_r2_pct > 0.0 { ing_r2_pct / 100.0 } else { 0.0 })
 
     // Pre-fetch Ring1 & Ring2 for Kalandra's Touch reflection.
     let r1_opt = get_item_clone(st.items.view_of(), .Ring1)
@@ -314,7 +322,7 @@ pub fn compute_uncapped_net_ele_res(
         } else {
             sebbuild.poe_gear_synth.clone_literal_item(it)
         }
-        let mult: f64 = if it.slot == .Ring1 || it.slot == .Ring2 { ring_mult } else { 1.0 }
+        let mult: f64 = if it.slot == .Ring1 { ring1_mult } else if it.slot == .Ring2 { ring2_mult } else { 1.0 }
         let all_e = item_global_stat(eff_it, sebbuild.poe_types.STAT_ALL_ELE_RES)
         raw_f = raw_f + (item_global_stat(eff_it, sebbuild.poe_types.STAT_FIRE_RES) + all_e) * mult
         raw_c = raw_c + (item_global_stat(eff_it, sebbuild.poe_types.STAT_COLD_RES) + all_e) * mult

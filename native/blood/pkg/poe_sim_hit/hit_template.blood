@@ -128,6 +128,7 @@ pub struct TemplateBuildOptions {
     pub inevitable_attack_crits: bool,
     pub has_yoke_of_suffering: bool,
     pub yoke_inc_dmg_per_ailment_pct: f64,
+    pub has_doryanis_prototype: bool = false,
     pub has_ryslathas_coil: bool,
     pub has_abyssus: bool,
     pub has_styrns_ferocity: bool,
@@ -550,6 +551,7 @@ pub struct SkillHitTemplate {
     pub surrounded_by_target: bool = false,
     pub presence_intimidate: bool = false,
     pub zero_ele_res_in_presence: bool = false,
+    pub doryani_light_res_in_presence: bool = false,
     pub inc_as_surrounded_pct: f64 = 0.0,
     pub resets_channel_each_cast: bool = false,
     pub acc_while_moving_pct: f64 = 0.0,
@@ -606,6 +608,7 @@ pub struct SkillHitTemplate {
     pub fixed_crit_dmg_bonus: f64,
     pub has_yoke_of_suffering: bool,
     pub yoke_inc_dmg_per_ailment_pct: f64,
+    pub has_doryanis_prototype: bool = false,
     pub has_ryslathas_coil: bool,
     pub has_abyssus: bool,
     pub abyssus_phys_min_per_rage: f64,
@@ -2137,9 +2140,21 @@ pub fn build_skill_hit_template_with_opts(
         + opts.extra_inc_cdr_pct
     let cdr_rate: f64 = std.f64.max(0.25, (1.0 + base_cdr_inc_pct / 100.0) * raw_more_cdr)
     let cdr_inc_pct: f64 = (cdr_rate - 1.0) * 100.0
-    let base_cd_s: f64 = std.f64.max(0.0, skill.cooldown_s + opts.extra_added_cooldown_s)
+    let flat_cd_delta_s: f64 = -sb.get(sebbuild.poe_types.STAT_EX_TEMPORALIS_CDR_S)
+    let base_cd_raw_s: f64 = skill.cooldown_s + opts.extra_added_cooldown_s
+    let base_cd_s: f64 = if base_cd_raw_s > 0.0 {
+        let adj = base_cd_raw_s + flat_cd_delta_s
+        if flat_cd_delta_s < 0.0 {
+            std.f64.max(std.f64.min(base_cd_raw_s, 0.10), adj)
+        } else {
+            std.f64.max(0.0, adj)
+        }
+    } else {
+        0.0
+    }
     let eff_cd_s: f64 = if base_cd_s > 0.0 {
-        base_cd_s / cdr_rate
+        let scaled = base_cd_s / cdr_rate
+        if flat_cd_delta_s < 0.0 { std.f64.max(0.10, scaled) } else { scaled }
     } else {
         0.0
     }
@@ -2177,8 +2192,10 @@ pub fn build_skill_hit_template_with_opts(
     // Coming Calamity overrides the resistance itself, including negative
     // values (PoB2 ModParser.lua:4641-4645). It does not change chaos.
     let zero_ele_res_in_presence = in_presence && sb.get(sebbuild.poe_types.STAT_ZERO_ELE_RES_PRESENCE_FLAG) > 0.0
+    let doryani_light_res_in_presence = in_presence && !zero_ele_res_in_presence && opts.has_doryanis_prototype
     let enemy_res: [f64; 5] = if zero_ele_res_in_presence { [enemy.res[0u64], 0.0, 0.0, 0.0, enemy.res[4u64]] } else { enemy.res }
     if in_presence && !zero_ele_res_in_presence { enemy_res[DT_FIRE] += sb.get(sebbuild.poe_types.STAT_ENEMY_FIRE_RES_PRESENCE) / 100.0 }
+    if doryani_light_res_in_presence { enemy_res[DT_LIGHT] = sb.get(sebbuild.poe_types.STAT_EX_DORYANI_LIGHT_RES) / 100.0 }
     let enemy_fire_res: f64 = enemy_res[DT_FIRE]
     let enemy_cold_res: f64 = enemy_res[DT_COLD]
     let enemy_light_res: f64 = enemy_res[DT_LIGHT]
@@ -2521,6 +2538,7 @@ pub fn build_skill_hit_template_with_opts(
         has_her_declaration: opts.has_her_declaration,
         presence_intimidate,
         zero_ele_res_in_presence,
+        doryani_light_res_in_presence,
         has_invert_emp: opts.has_invert_emp,
         invert_enemy_ele_res: invert_ele_res,
         rakiata_empowered_only: sup_rakiata_empowered_only,

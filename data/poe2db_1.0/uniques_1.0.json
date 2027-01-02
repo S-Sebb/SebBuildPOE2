@@ -2197,7 +2197,8 @@
         "+(60—80) to maximum Life",
         "+100% of Armour also applies to Lightning Damage",
         "Enemies in your Presence have Lightning Resistance equal to yours",
-        "Lightning Resistance does not affect Lightning damage taken"
+        "Lightning Resistance does not affect Lightning damage taken",
+        "(-40—-20)% to Lightning Resistance"
       ],
       "random_mod_pool": [],
       "cultivated_pool": [
@@ -7560,7 +7561,7 @@
       "explicit_lines": [
         "(80—100)% increased Armour",
         "+(180—220) to maximum Life",
-        "Attacks gain added Physical damage equal to (15—20)% of their Life Cost",
+        "Attacks gain added Physical damage equal to (25—33)% of their Life Cost",
         "Enemies in your Presence have at least 10% of Life Reserved",
         "Blood Magic",
         "Extra blood"

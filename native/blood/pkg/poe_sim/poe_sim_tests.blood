@@ -2786,12 +2786,12 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
     let ex_ad_cbt = build_defense_extras_for_ws(st_ad, 1u8, ws_base, empty_tf, TimelineRunFlags {}, false, false)
     assert std.f64.abs(ex_ad_bare.damage_bypasses_es_frac - 0.10) < 1e-6
     assert std.f64.abs(ex_ad_cbt.damage_bypasses_es_frac - 0.10) < 1e-6
-    // Abyssus applies in combat. Unused Melting Maelstrom never ends.
+    // Abyssus & Melting Maelstrom apply in combat (not bare PoB EHP).
     assert !ex_ad_bare.has_abyssus
     assert ex_ad_cbt.has_abyssus
     assert ex_ad_cbt.max_rage >= 30.0
     assert ex_ad_bare.chaos_dmg_pct_current_mana_on_flask_end == 0.0
-    assert ex_ad_cbt.chaos_dmg_pct_current_mana_on_flask_end == 0.0
+    assert std.f64.abs(ex_ad_cbt.chaos_dmg_pct_current_mana_on_flask_end - 25.0) < 1e-6
 
     // 5. Ghost Dance & Wind Dancer realistic combat Layer B values.
     let rf_def = TimelineRunFlags { has_wind_dancer: true, has_ghost_dance: true, gd_gem_lv: 20i32, gd_cdr_rate: 1.0, wd_gem_lv: 20i32 }
@@ -3003,6 +3003,37 @@ test "W17B-01: Round-13 stats, defense, legality, and combat fairness hooks" {
 
     // Keep stage_act1 referenced for readability.
     assert stage_act1.stage_num == 1i32
+    }
+}
+
+test "Fix3A-4: Yoke of Suffering forwards rolled pct and Doryani's Prototype forwards flag into TemplateBuildOptions" {
+    provide { std.sys.SystemFs } {
+        let world = load_world_context("../..")?
+        let st_y20 = mk_test_state_w14b(90i32)
+        st_y20.items = [
+            sebbuild.poe_types.LiteralItem { slot: .Amulet, rarity: .Unique, name: "Yoke of Suffering", base_name: "Bloodstone Amulet" },
+            sebbuild.poe_types.LiteralItem { slot: .Body, rarity: .Unique, name: "Doryani's Prototype", base_name: "Scale Mail" },
+        ]
+        let ws20 = sebbuild.poe_sim_stats.resolve_ws_stats(st_y20, 1u8, [], [], [], [])
+        ws20.stats.set(sebbuild.poe_sim_stats.EX_YOKE_DMG_PER_AILMENT_PCT, 20.0)
+        let eq_sk = sebbuild.poe_types.EquippedSkill {
+            name: "Strike",
+            gem_lv: 20i32,
+            quality: 0i32,
+            enabled: true,
+            weapon_sets_mask: 3u8,
+            role: "boss",
+        }
+        let (sk, _, _) = resolve_skill_and_supports(world, eq_sk, true)
+        let opts20 = build_template_opts(world, st_y20, sk, 1u8, true, false, TreeExtraFlags.empty(), ws20, SupportFoldMeta.empty())
+        assert opts20.has_yoke_of_suffering
+        assert std.f64.abs(opts20.yoke_inc_dmg_per_ailment_pct - 20.0) < 1e-6
+        assert opts20.has_doryanis_prototype
+
+        let ws15 = ws20.clone()
+        ws15.stats.set(sebbuild.poe_sim_stats.EX_YOKE_DMG_PER_AILMENT_PCT, 15.0)
+        let opts15 = build_template_opts(world, st_y20, sk, 1u8, true, false, TreeExtraFlags.empty(), ws15, SupportFoldMeta.empty())
+        assert std.f64.abs(opts15.yoke_inc_dmg_per_ailment_pct - 15.0) < 1e-6
     }
 }
 

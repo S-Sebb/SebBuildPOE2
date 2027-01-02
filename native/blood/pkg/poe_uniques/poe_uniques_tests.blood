@@ -332,7 +332,7 @@ test "W8-19: Blood Price Priority-1 1.0.0 stats and UFLAG_CI_FATAL" {
         for ln in e.explicit_lines {
             if ln == "(80—100)% increased Armour" { has_armour = true }
             if ln == "+(180—220) to maximum Life" { has_life = true }
-            if ln == "Attacks gain added Physical damage equal to (15—20)% of their Life Cost" {
+            if ln == "Attacks gain added Physical damage equal to (25—33)% of their Life Cost" {
                 has_life_cost_phys = true
             }
             if ln == "Enemies in your Presence have at least 10% of Life Reserved" { has_reserved = true }

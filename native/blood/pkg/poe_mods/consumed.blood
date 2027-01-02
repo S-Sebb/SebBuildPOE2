@@ -235,6 +235,10 @@ fn state_rows() -> Vec<StatRow> {
         glob("base_chaos_damage_resistance_%_per_equipped_corrupted_item", sebbuild.poe_types.STAT_CHAOS_RES_PER_CORRUPTED),
         glob("non_skill_base_all_damage_%_to_gain_as_random_element_per_socketed_rune", sebbuild.poe_types.STAT_EXTRA_RANDOM_ELE_PER_RUNE),
         scaled("required_enemies_to_be_considered_surrounded_offset", sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES, -1.0),
+        // Ingenuity.txt:176-179 & Yoke of Suffering.
+        glob("equipped_ring1_effect_of_bonuses_+%", sebbuild.poe_types.STAT_INGENUITY_RING1_EFF_PCT),
+        glob("equipped_ring2_effect_of_bonuses_+%", sebbuild.poe_types.STAT_INGENUITY_RING2_EFF_PCT),
+        glob("elemental_ailment_types_apply_damage_taken_+%", sebbuild.poe_types.STAT_YOKE_INC_DMG_PER_AILMENT),
         // Temporalis.txt and Original_Sin.txt. The only conversion of this kind is 100%.
         scaled("unique_cooldown_modifier_ms", sebbuild.poe_types.STAT_FLAT_CD_S, 0.001),
         scaled("non_skill_base_elemental_damage_%_to_convert_to_chaos", sebbuild.poe_types.STAT_ELE_TO_CHAOS_100, 0.01),

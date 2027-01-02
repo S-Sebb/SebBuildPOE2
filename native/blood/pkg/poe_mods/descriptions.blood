@@ -234,12 +234,27 @@ pub fn Descriptions.parse(text: str) -> Descriptions fails { std.Malformed } {
             for t in words_of(c[3]) { limits.push(read_limit(t)?) }
             let at = c[4].split("/")
             let id = d.words.len().to_u32()
+            let desc_id = (d.descs.len() - 1u64).to_u32()
+            let ln_idx = number(at[0])?.to_u8()
+            let ln_cnt = number(at[1])?.to_u8()
             let next = d.by_key.lookup(c[1]) ?? NO_ROW
             d.by_key.insert(c[1].clone(), id)
             d.words.push(Wording {
-                desc: (d.descs.len() - 1u64).to_u32(), key: c[1].clone(), slots: slots, limits: limits,
-                line: number(at[0])?.to_u8(), lines: number(at[1])?.to_u8(), next: next,
+                desc: desc_id, key: c[1].clone(), slots: slots, limits: limits,
+                line: ln_idx, lines: ln_cnt, next: next,
             })
+            // GGPK stat_descriptions.lua wraps long sentences across 0/2 + 1/2 rows;
+            // also index the joined single-line form when the continuation has no slots.
+            if ln_idx == 1u8 && ln_cnt == 2u8 && id > 0u32 && d.words[id.to_u64()].slots.is_empty() {
+                let prev_id = id - 1u32
+                let prev = d.words[prev_id.to_u64()]
+                if prev.desc == desc_id && prev.line == 0u8 && prev.lines == 2u8 {
+                    let joined = "${prev.key} ${c[1]}"
+                    if d.by_key.lookup(joined) is .None {
+                        d.by_key.insert(joined, prev_id)
+                    }
+                }
+            }
         } else if c[0] == "R" {
             d.local_rules.push(LocalRule {
                 stat: d.intern(c[1]), weapon: c[2].contains("W"), armour: c[2].contains("A"), weapon_mixed: c[3].contains("W"),

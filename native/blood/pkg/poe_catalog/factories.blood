@@ -795,6 +795,10 @@ pub fn make_belmunds_bane(
     it.unique_lines.push("260% increased Physical Damage")
     it.unique_lines.push("+6.51% to Critical Hit Chance")
     it.unique_lines.push("Hits with this Weapon Impale 5 times")
+    it.unique_lines.push("Extracting Impales causes you to recover 1% of Extracted damage as life over 4 seconds")
+    it.unique_lines.push("Targets you have Extracted Impale from cannot ever recover life")
+    it.implicit_lines_override.push("Grants Skill: Level 14 Batwing Brume")
+    it.implicit_lines_override.push("Projectile Attacks Chain an additional time")
     if get_base_def(cat, "Winged Dagger") is .Some(b) {
         let qm: f64 = 1.0 + it.quality.to_f64() / 100.0
         let phys_mult: f64 = 1.0 + 260.0 / 100.0
@@ -803,7 +807,7 @@ pub fn make_belmunds_bane(
         it.local.aps = b.base_aps
         it.local.crit_pct = sebbuild.poe_types.lua_round_dec(b.base_crit + 6.51, 2i32)
     }
-    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_BELMUNDS_BANE_IMPALES, val: 5.0 })
+    it.global_stats.push(sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_WEAPON_IMPALES, val: 5.0 })
     it
 }
 
@@ -860,10 +864,10 @@ pub fn make_valakos_roar(
     it
 }
 
-// Verified against `data/poe2db_1.0/Blood_Price.txt` main card & GGPK stat block:
+// Verified against `data/poe2db_1.0/Blood_Price.txt:287-295` (1.0.0 Version History rework):
 //   (80—100)% increased Armour
 //   +(180—220) to maximum Life
-//   Attacks gain added Physical damage equal to (15—20)% of their Life Cost
+//   Attacks gain added Physical damage equal to (25—33)% of their Life Cost
 //   Enemies in your Presence have at least 10% of Life Reserved
 //   Blood Magic
 pub fn make_blood_price(
@@ -872,9 +876,9 @@ pub fn make_blood_price(
     slot: sebbuild.poe_types.ItemSlot,
 ) -> sebbuild.poe_types.LiteralItem {
     let (ar_roll, life_roll, bp_pct) = match tier {
-        .Campaign | .Early => (90i32, 195i32, 17i32),
-        .Mid | .Late => (92i32, 204i32, 18i32),
-        .Chase => (96i32, 210i32, 19i32),
+        .Campaign | .Early => (90i32, 195i32, 27i32),
+        .Mid | .Late => (92i32, 204i32, 29i32),
+        .Chase => (96i32, 210i32, 31i32),
     }
     let it = make_unique_shell(
         cat,
