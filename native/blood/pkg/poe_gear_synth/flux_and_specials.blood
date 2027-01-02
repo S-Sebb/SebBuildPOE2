@@ -425,6 +425,18 @@ priv fn build_rare_with_special_affix(
     .Some(trial)
 }
 
+/// The item as the Genesis Tree could have born it, with one more of its own affixes. It takes
+/// a free place or that of an ordinary affix. None when the tier's rules for rares forbid it.
+pub fn synthesize_birthed_upgrade(
+    item: sebbuild.poe_types.LiteralItem, base_implicits: [sebbuild.poe_types.StatDelta],
+    stage: sebbuild.poe_types.StageSpec, table_name: str, entry: SpecialModEntry,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    if item.rarity != .Rare || !item_is_modifiable(item) || !desecrated_allowed_in_tier(stage.tier) { return .None }
+    let .Some(up) = build_rare_with_special_affix(item, base_implicits, entry, table_name, false, rare_max_mods(stage.tier, false)) else { return .None }
+    if !validate_rare_item_policy(stage.tier, stage.stage_num, false, false, up.affixes, false).is_empty() { return .None }
+    .Some(up)
+}
+
 priv fn sort_special_desc(mut mods: Vec<SpecialModEntry>) {
     let n = mods.len()
     for i in 1u64..n {

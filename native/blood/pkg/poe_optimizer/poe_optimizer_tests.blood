@@ -1358,14 +1358,27 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         collector.skills = [sebbuild.poe_types.EquippedSkill { name: "Into the Breach" }]
         let bare = st.clone()
         bare.skills = []
-        assert remnant_upgrades(world, stage, bare, rings[0]).is_empty()
-        let found = remnant_upgrades(world, stage, collector, rings[0])
+        for it in other_rare_upgrades(world, stage, bare, rings[0]) { for a in it.affixes { assert !a.text.contains("Remnant") } }
+        let found = other_rare_upgrades(world, stage, collector, rings[0])
         let (effect, range) = (false, false)
         for it in found {
             if sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_REMNANT_EFFECT_INC) >= 8.0 { effect = true }
             if sebbuild.poe_opt_repairs.item_global_stat(it, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC) >= 20.0 { range = true }
         }
         assert effect && range
+        // Rings from the Genesis Tree have no market price, cost more than without, and carry two such affixes at most.
+        let plain = sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, rings[0], stage.tier).0
+        let born: Option<sebbuild.poe_types.LiteralItem> = .None
+        for it in found {
+            for a in it.affixes { if sebbuild.poe_types.is_birthed_affix(a) && a.families[0].contains("Remnant") { born = .Some(it.clone()) } }
+        }
+        let .Some(ring) = born else { fail sebbuild.poe_items.ItemError { msg: "no birthed ring" } }
+        assert sebbuild.poe_opt_repairs.item_global_stat(ring, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC) >= 36.0
+        assert ring.cost_div > 1.0 && ring.price_source == .Fallback && plain > 0.0
+        let three = ring.affixes.clone()
+        for a in ring.affixes { if sebbuild.poe_types.is_birthed_affix(a) { three.push(a.clone()); three.push(a.clone()) } }
+        assert sebbuild.poe_types.too_many_birthed(three.view_of()) && !sebbuild.poe_types.too_many_birthed(ring.affixes.view_of())
+        assert other_rare_upgrades(world, spec.stages[0], collector, rings[0]).is_empty()
         let special = stage_special_upgrades(world, stage, rings[0])
         let des = false
         let ess = false

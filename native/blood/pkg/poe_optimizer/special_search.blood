@@ -150,15 +150,21 @@ priv fn priced_upgrades(
     out
 }
 
-// Desecrated affixes for Remnants, only for a build that collects them. The general list
-// keeps its two best entries by a fixed order, where these would never come up.
-priv fn remnant_upgrades(
+// Only a build with Into the Breach collects Remnants.
+priv fn worth_trying(st: sebbuild.poe_types.BuildState, m: sebbuild.poe_items.SpecialModEntry) -> bool {
+    if !m.group_name.contains("Remnant") { return true }
+    for sk in st.skills.view_of() { if sk.enabled && sk.name == "Into the Breach" { return true } }
+    false
+}
+
+// Every desecrated affix that `stage_special_upgrades` leaves out, one at a time, and the
+// affixes of rings and belts from the Genesis Tree. That function keeps the two best by a
+// fixed order, which knows nothing about the build.
+priv fn other_rare_upgrades(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
     st: sebbuild.poe_types.BuildState, item: sebbuild.poe_types.LiteralItem,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
     if stage.is_campaign() || item.rarity != .Rare || item.corrupted || item.is_sanctified || !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
-    let collects = for sk in st.skills.view_of() { if sk.enabled && sk.name == "Into the Breach" { break true } } else { false }
-    if !collects { return [] }
     let .Some(id) = world.items.base_by_name.lookup_str(item.base_name) else { return [] }
     if id.to_u64() >= world.items.base_spawn_tags.len() { return [] }
     let base = world.items.bases[id.to_u64()]
@@ -166,19 +172,40 @@ priv fn remnant_upgrades(
     if table.is_empty() { return [] }
     let tags = world.items.base_spawn_tags[id.to_u64()].view_of()
     let class = sebbuild.poe_mods.ItemClass.from_name(base.item_class)
+    let cap = std.num.min(item.ilvl, stage.ilvl_cap)
     let mods = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
     for m in world.items.special_mods.desecrated_mods.view_of() {
-        if m.group_name != "RemnantEffect" && m.group_name != "RemnantPickupRadiusIncrease" && m.group_name != "ChanceForAdditionalRemnant" { continue }
-        if m.level > std.num.min(item.ilvl, stage.ilvl_cap) || !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) { continue }
+        if special_priority(m.group_name) > 0.0 || m.level > cap || m.lines.len() != 1u64 || !worth_trying(st, m) { continue }
+        if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) || !does_something(world, class, m) { continue }
         let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, m.affix == "Prefix", 1.0)
         entry.is_desecrated = true
         mods.push(entry)
     }
-    if mods.is_empty() { return [] }
-    priced_upgrades(world, stage, sebbuild.poe_gear_synth.synthesize_desecrated_upgrade(
-        item, base.implicit_effects.view_of(), stage, table, mods.view_of(),
-        sebbuild.poe_items.is_weapon_class(base.item_class), false, stage.budget_cap_div, mods.len(),
-    ))
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    if !mods.is_empty() {
+        out = sebbuild.poe_gear_synth.synthesize_desecrated_upgrade(
+            item, base.implicit_effects.view_of(), stage, table, mods.view_of(),
+            sebbuild.poe_items.is_weapon_class(base.item_class), false, stage.budget_cap_div, mods.len(),
+        )
+    }
+    if (base.item_class == "Rings" || base.item_class == "Belts") && (for t in tags { if t == "genesis_tree_caster" { break true } } else { false }) {
+        // The best tier of each that the stage allows. Tiers of one affix share group and side.
+        let done = Vec.new<str>()
+        for tier in 1i32..=10i32 {
+            for m in world.items.special_mods.birthed_mods.view_of() {
+                let key = "${m.affix} ${m.group_name}"
+                if m.tier != tier || m.level > cap || done.contains(key) || m.lines.len() != 1u64 || !worth_trying(st, m) { continue }
+                if !sebbuild.poe_opt_gear_assembly.special_mod_matches(m, tags) || !does_something(world, class, m) { continue }
+                let entry = sebbuild.poe_opt_gear_assembly.rolled_special_entry(world.items.rules, class, m, stage, m.affix == "Prefix", 1.0)
+                entry.id = "${sebbuild.poe_types.BIRTHED_PREFIX}${m.id}"
+                entry.affix_tier = m.tier
+                let .Some(up) = sebbuild.poe_gear_synth.synthesize_birthed_upgrade(item, base.implicit_effects.view_of(), stage, table, entry) else { continue }
+                done.push(key)
+                out.push(up)
+            }
+        }
+    }
+    priced_upgrades(world, stage, out)
 }
 
 priv fn does_something(world: sebbuild.poe_sim.WorldContext, class: sebbuild.poe_mods.ItemClass, m: sebbuild.poe_items.SpecialModEntry) -> bool {

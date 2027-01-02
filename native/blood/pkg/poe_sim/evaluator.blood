@@ -7603,7 +7603,9 @@ priv fn run_template_timeline_impl(
     let itb_base_extra: f64 = interp_skill_val(rflags.itb_gem_lv, 1i32, 20i32, 0.20, 0.30)
     let itb_base_eff: f64 = into_the_breach_effect_inc_frac(rflags.itb_gem_lv)
     let itb_spawn_rate_s: f64 = if rflags.has_into_the_breach {
+        // One that counts twice adds to those collected, not to those created.
         (1.0 + itb_base_extra + rflags.itb_extra_rem + rem_extra_tree) / std.f64.max(0.1, itb_interval_s)
+            * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_REMNANT_TWICE_CHANCE) / 100.0)
     } else {
         0.0
     }

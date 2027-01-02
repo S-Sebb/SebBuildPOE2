@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 124 127-128
+// Free: 0 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -447,6 +447,7 @@ pub const STAT_REDUCED_CRIT_DMG_TAKEN: u16 = 569u16
 pub const STAT_REDUCED_POISON_DUR_PCT: u16 = 575u16
 pub const STAT_REMNANT_EFFECT_INC: u16 = 579u16
 pub const STAT_REMNANT_PICKUP_RANGE_INC: u16 = 580u16
+pub const STAT_REMNANT_TWICE_CHANCE: u16 = 124u16
 pub const STAT_RUNIC_WARD_FLAT: u16 = 581u16
 pub const STAT_RUNIC_WARD_MAX: u16 = 582u16
 pub const STAT_RYSLATHA_LESS_MIN_PHYS_PCT: u16 = 583u16
@@ -1435,6 +1436,7 @@ pub fn stat_name_from_id(id: u16) -> str {
         449u16 => "mana_on_hit",
         450u16 => "mana_on_kill",
         118u16 => "mana_on_remnant_pct",
+        124u16 => "remnant_twice_chance",
         451u16 => "mana_on_kill_pct",
         452u16 => "mana_pct",
         453u16 => "mana_pct_if_blue_supports",
@@ -2414,6 +2416,7 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "mana_on_hit" => .Some(449u16),
         "mana_on_kill" => .Some(450u16),
         "mana_on_remnant_pct" => .Some(118u16),
+        "remnant_twice_chance" => .Some(124u16),
         "mana_on_kill_pct" => .Some(451u16),
         "mana_pct" => .Some(452u16),
         "mana_pct_if_blue_supports" => .Some(453u16),
@@ -3199,6 +3202,7 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "mana_on_hit" => .Some(449u16),
         "mana_on_kill" => .Some(450u16),
         "mana_on_remnant_pct" => .Some(118u16),
+        "remnant_twice_chance" => .Some(124u16),
         "mana_on_kill_pct" => .Some(451u16),
         "mana_pct" => .Some(452u16),
         "mana_pct_if_blue_supports" => .Some(453u16),

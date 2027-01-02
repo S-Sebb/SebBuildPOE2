@@ -697,6 +697,7 @@ fn read_special_mod_list(mut db: ItemDatabase, arr: std.json.Cursor) -> Vec<Spec
                     lines: lines,
                     tag_mask: tmask,
                     spawnable: spawnable,
+                    tier: obj.i64_or("tier", 1i64)?.to_i32(),
                 })
             }
             .None => { break }
@@ -849,6 +850,19 @@ pub fn load_item_database(poe2db_dir: str) -> ItemDatabase needs { std.sys.Fs } 
     load_item_database_with(poe2db_dir, gems)?
 }
 
+// The Genesis Tree (ASSUMPTIONS.md G-GEAR-01). Altered Collarbones desecrate an item with an
+// otherworldly affix, which then is its one desecrated affix like any other.
+fn load_genesis_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
+    let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read genesis_mods_1.0.json", path) }
+    try {
+        let root = std.json.Cursor.new(raw.view_of())
+        for m in read_special_mod_list(mut db, root.field("otherworldly_mods")?)? { db.special_mods.desecrated_mods.push(m.clone()) }
+        db.special_mods.birthed_mods = read_special_mod_list(mut db, root.field("birthed_mods")?)?
+    } catch {
+        e => fail json_err("genesis_mods_1.0.json", e)
+    }
+}
+
 // `gems` supplies the skill types, so scopes here match the loaded skills.
 pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -> ItemDatabase needs { std.sys.Fs } fails { ItemError } {
     let db = ItemDatabase.empty()
@@ -858,6 +872,7 @@ pub fn load_item_database_with(poe2db_dir: str, gems: sebbuild.poe_gems.GemDB) -
     load_augments_into(mut db, std.path.join(poe2db_dir, "augments_1.0.json"))?
     load_all_mod_tables_into(mut db, std.path.join(poe2db_dir, "mods_json"))?
     load_special_mods_into(mut db, std.path.join(poe2db_dir, "special_mods_1.0.json"))?
+    load_genesis_mods_into(mut db, std.path.join(poe2db_dir, "genesis_mods_1.0.json"))?
     block_unsupported_lines(mut db)
     db
 }
@@ -875,6 +890,9 @@ fn block_unsupported_lines(mut db: ItemDatabase) {
     }
     for i in 0u64..db.special_mods.desecrated_mods.len() {
         if !first_blocking(db.rules, db.special_mods.desecrated_mods[i].lines.view_of()).is_empty() { db.special_mods.desecrated_mods[i].spawnable = false }
+    }
+    for i in 0u64..db.special_mods.birthed_mods.len() {
+        if !first_blocking(db.rules, db.special_mods.birthed_mods[i].lines.view_of()).is_empty() { db.special_mods.birthed_mods[i].spawnable = false }
     }
     for i in 0u64..db.special_mods.corrupted_implicits.len() {
         if !first_blocking(db.rules, db.special_mods.corrupted_implicits[i].lines.view_of()).is_empty() { db.special_mods.corrupted_implicits[i].spawnable = false }

@@ -2813,6 +2813,7 @@ fn parse_clause(
         match extract_first_num(sl) {
             .Some(v) => {
                 if contains_sub(sl, "increased effect") { add_delta(mut out, sebbuild.poe_types.STAT_REMNANT_EFFECT_INC, v); return 0i32 }
+                if contains_sub(sl, "grant their effects twice") { add_delta(mut out, sebbuild.poe_types.STAT_REMNANT_TWICE_CHANCE, v); return 0i32 }
                 if contains_sub(sl, "additional remnant") { add_delta(mut out, sebbuild.poe_types.STAT_EXTRA_REMNANT_CHANCE, v); return 0i32 }
                 if contains_sub(sl, "further away") { add_delta(mut out, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC, v); return 0i32 }
             }

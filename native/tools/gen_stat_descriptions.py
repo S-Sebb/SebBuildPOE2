@@ -304,7 +304,13 @@ def our_lines(data):
             for v in x:
                 yield from strings(v)
 
-    for f in ("bases_1.0", "uniques_1.0", "augments_1.0", "special_mods_1.0"):
+    for f in (
+        "bases_1.0",
+        "uniques_1.0",
+        "augments_1.0",
+        "special_mods_1.0",
+        "genesis_mods_1.0",
+    ):
         yield from strings(json.load(open(p + f + ".json")))
     for f in glob.glob(p + "mods_json/*.json"):
         for m in json.load(open(f)):

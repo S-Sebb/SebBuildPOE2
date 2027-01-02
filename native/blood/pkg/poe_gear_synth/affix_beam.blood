@@ -373,6 +373,9 @@ pub fn validate_rare_item_policy(
         }
     }
 
+    if sebbuild.poe_types.too_many_birthed(affixes) || (is_generic_only_tier(tier) && for a in affixes { if sebbuild.poe_types.is_birthed_affix(a) { break true } } else { false }) {
+        errs.push("more birthed affixes than the Genesis Tree gives")
+    }
     if n_p > max_p { errs.push("exceeds max_prefixes") }
     if n_s > max_s { errs.push("exceeds max_suffixes") }
     if n_p + n_s > max_mods { errs.push("exceeds max_mods for tier") }

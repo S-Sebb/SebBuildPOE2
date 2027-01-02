@@ -1,0 +1,14 @@
+namespace sebbuild.poe_types
+
+// Names of affixes that only a ring or belt from the Genesis Tree is born with.
+pub const BIRTHED_PREFIX: str = "GenesisBirth:"
+
+pub fn is_birthed_affix(a: ValidatedAffix) -> bool { a.mod_name.starts_with(BIRTHED_PREFIX) }
+
+/// One womb passive lets items roll them and another gives "always two Caster Modifiers", or
+/// Minion ones (poe2db.tw/us/The_Genesis_Tree). Count no more than those two.
+pub fn too_many_birthed(affixes: [ValidatedAffix]) -> bool {
+    let n = 0i32
+    for a in affixes { if is_birthed_affix(a) { n += 1i32 } }
+    n > 2i32
+}

@@ -601,6 +601,13 @@ fn t1_mult_for(n_t1: i32) -> f64 {
     else { 6.0 }
 }
 
+// An otherworldly affix needs an Altered Collarbone on top of the work of any desecration
+// (market_snapshot_1.0.json, abyss). Birthed affixes have no market price. They cost what a
+// desecrated one of the same kind costs, as an unverified estimate.
+fn otherworldly_extra(db: EconomyDb, a: sebbuild.poe_types.ValidatedAffix) -> f64 {
+    if a.mod_name.starts_with("GenesisTree") { db.abyss_prices.lookup("altered collarbone") ?? 1.0 } else { 0.0 }
+}
+
 // Return (total_rare_div, special_mod_surcharge_div).
 pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.LiteralItem, tier: sebbuild.poe_types.StageTier) -> (f64, f64) {
     if tier == .Campaign || item.rarity == .Normal {
@@ -655,6 +662,10 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
             }
             if a.is_desecrated {
                 des_cost = des_cost + (if bucket == 2i32 { des_prem } else { des_core })
+                des_cost += otherworldly_extra(db, a)
+            }
+            if sebbuild.poe_types.is_birthed_affix(a) {
+                des_cost = des_cost + (if bucket == 2i32 { des_prem } else { des_core })
             }
             if a.is_essence {
                 let (ec, is_hi) = essence_tier_cost(db, a.mod_name, a.level, tier)
@@ -695,6 +706,10 @@ pub fn estimate_rare_item_cost_div(db: EconomyDb, item: sebbuild.poe_types.Liter
                 total_syn_incl_special = total_syn_incl_special + 1i32
             }
             if a.is_desecrated {
+                des_cost = des_cost + (if bucket == 2i32 { des_prem } else { des_core })
+                des_cost += otherworldly_extra(db, a)
+            }
+            if sebbuild.poe_types.is_birthed_affix(a) {
                 des_cost = des_cost + (if bucket == 2i32 { des_prem } else { des_core })
             }
             if a.is_essence {

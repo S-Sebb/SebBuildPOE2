@@ -384,6 +384,7 @@ pub struct SpecialModEntry {
     pub lines: Vec<str>,
     pub tag_mask: u64,
     pub spawnable: bool,
+    pub tier: i32 = 1i32,     // only birthed affixes come in tiers, 1 is the best
 }
 
 pub struct EssenceSlotMod {
@@ -414,6 +415,7 @@ pub struct SpecialModsDb {
     pub flask_mods: Vec<SpecialModEntry>,
     pub charm_mods: Vec<SpecialModEntry>,
     pub jewel_mods: Vec<SpecialModEntry>,
+    pub birthed_mods: Vec<SpecialModEntry> = [],  // only on rings and belts from the Genesis Tree
 }
 
 pub fn SpecialModsDb.empty() -> SpecialModsDb {

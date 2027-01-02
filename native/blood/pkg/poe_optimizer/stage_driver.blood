@@ -2299,7 +2299,7 @@ fn run_gear_and_unique_phase(
                 }
                 if parent is .Some(src) {
                     for upgrade in stage_special_upgrades(world, stage, src) { entries.push(upgrade.clone()) }
-                    for upgrade in remnant_upgrades(world, stage, anchor, src) { entries.push(upgrade.clone()) }
+                    for upgrade in other_rare_upgrades(world, stage, anchor, src) { entries.push(upgrade.clone()) }
                 }
             }
         }

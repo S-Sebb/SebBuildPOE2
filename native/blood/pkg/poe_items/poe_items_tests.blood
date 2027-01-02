@@ -54,7 +54,9 @@ test "data_loader loads real bases, augments, 61 mod tables, and special mods" {
     assert std.f64.abs(lush.range_hi[0] - 0.35) < 1e-6
 
     // 4. special_mods_1.0.json exact counts across all 8 sections
-    assert db.special_mods.desecrated_mods.len() == 297u64
+    // 297 from Abyss bones and 36 otherworldly ones from Altered Collarbones.
+    assert db.special_mods.desecrated_mods.len() == 333u64
+    assert db.special_mods.birthed_mods.len() == 157u64
     assert db.special_mods.desecrated_jewel_mods.len() == 146u64
     assert db.special_mods.corrupted_implicits.len() == 127u64
     assert db.special_mods.upgraded_corrupted_implicits.len() == 111u64

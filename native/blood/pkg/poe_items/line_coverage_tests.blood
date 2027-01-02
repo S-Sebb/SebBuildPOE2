@@ -188,7 +188,7 @@ test "every datamined gear line is classified and its classification matches the
             if t.name.contains("Emerald") || t.name.contains("Ruby") || t.name.contains("Sapphire") || t.name.contains("Diamond") { continue }
             for r in t.rows { for l in split_mod_lines(r.clean_template) { lines.push((t.name.clone(), l.clone(), table_class(t.name))) } }
         }
-        for group in [db.special_mods.desecrated_mods.view_of(), db.special_mods.corrupted_implicits.view_of(), db.special_mods.upgraded_corrupted_implicits.view_of(), db.special_mods.flask_mods.view_of(), db.special_mods.charm_mods.view_of()] {
+        for group in [db.special_mods.desecrated_mods.view_of(), db.special_mods.birthed_mods.view_of(), db.special_mods.corrupted_implicits.view_of(), db.special_mods.upgraded_corrupted_implicits.view_of(), db.special_mods.flask_mods.view_of(), db.special_mods.charm_mods.view_of()] {
             for m in group { for l in m.lines { for s in split_mod_lines(l) { lines.push((m.id.clone(), s.clone(), .Other)) } } }
         }
 
