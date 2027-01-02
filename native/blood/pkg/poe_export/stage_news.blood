@@ -81,7 +81,8 @@ fn items_news(prev: sebbuild.poe_types.BuildState, st: sebbuild.poe_types.BuildS
 fn jewel_is_new(prev: sebbuild.poe_types.BuildState, jw: sebbuild.poe_types.JewelRecord) -> bool {
     for old in prev.jewels {
         if old.kind == jw.kind && old.name == jw.name && old.base_name == jw.base_name && old.mod_keys == jw.mod_keys && old.mod_vals == jw.mod_vals
-            && old.keystone_name == jw.keystone_name && old.skill_name == jw.skill_name && old.ring_name == jw.ring_name && old.seed == jw.seed { return false }
+            && old.keystone_name == jw.keystone_name && old.skill_name == jw.skill_name && old.ring_name == jw.ring_name && old.seed == jw.seed
+            && old.corrupt_implicit_key == jw.corrupt_implicit_key && old.corrupt_implicit_val == jw.corrupt_implicit_val { return false }
     }
     true
 }
