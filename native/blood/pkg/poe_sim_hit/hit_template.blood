@@ -1117,6 +1117,8 @@ pub fn effective_gem_lv_with_supports(
     }
     let corrupted_lv: f64 = sb.get(sebbuild.poe_types.STAT_CORRUPTED_GEM_LV)
     if corrupted_lv != 0.0 && sebbuild.poe_types.gem_is_corrupted(eq) { bonus = bonus + corrupted_lv }
+    let corrupted_spell_lv: f64 = sb.get(sebbuild.poe_types.STAT_CORRUPTED_SPELL_GEM_LV)
+    if corrupted_spell_lv != 0.0 && skill.is_spell && sebbuild.poe_types.gem_is_corrupted(eq) { bonus = bonus + corrupted_spell_lv }
     for se in supports {
         for d in se.stat_deltas {
             if d.id == sebbuild.poe_types.STAT_ALL_GEM_LV {

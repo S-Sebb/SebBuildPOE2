@@ -2205,18 +2205,23 @@ priv fn effective_chain_splash_mult(spec: sebbuild.poe_types.SkillSpec, is_seq_c
     }
 }
 
-priv fn volley_of(spec: sebbuild.poe_types.SkillSpec, dual: bool, gem_lv: i32, meta: SupportFoldMeta) -> sebbuild.poe_sim_timeline.Volley {
+priv fn volley_of(spec: sebbuild.poe_types.SkillSpec, dual: bool, gem_lv: i32, meta: SupportFoldMeta, ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, is_bow: bool) -> sebbuild.poe_sim_timeline.Volley {
     let s = spec.throw
     if s.count.is_empty() { return sebbuild.poe_sim_timeline.Volley {} }
     let more = if dual { s.dw_more } else { 1.0 }
+    let sb = ws_stats.stats
+    let extra_proj = sb.get(sebbuild.poe_types.STAT_EXTRA_PROJ_CHANCE_SURPASS) / 100.0
+        + (if is_bow && spec.is_attack { sb.get(sebbuild.poe_types.STAT_BOW_EXTRA_PROJ_SURPASS) / 100.0 } else { 0.0 })
+    let extra_chain = if spec.is_attack { std.f64.floor(sb.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAINS)).to_i32() } else { 0i32 }
     sebbuild.poe_sim_timeline.Volley {
-        count: (sebbuild.poe_types.at_gem_level(s.count, gem_lv) + meta.extra_projectiles.to_f64()) * more,
+        count: (sebbuild.poe_types.at_gem_level(s.count, gem_lv) + meta.extra_projectiles.to_f64() + extra_proj) * more,
         per_darkness: s.per_darkness * more,
         spread_deg: s.spread_deg,
         same_target: s.same_target,
-        chains: if s.cannot_chain { 0i32 } else { meta.extra_chains },
+        chains: if s.cannot_chain { 0i32 } else { meta.extra_chains + extra_chain },
         chains_if_poisoned: if s.cannot_chain { 0i32 } else { sebbuild.poe_types.at_gem_level(s.chains_if_poisoned, gem_lv).to_i32() },
         chained_more: meta.chained_more,
+        pierce_chance: std.f64.max(0.0, sb.get(sebbuild.poe_types.STAT_PROJ_PIERCE_CHANCE) / 100.0),
         spreads_poison: s.spreads_poison,
         blast_m: s.blast_m,
         blast_if_poisoned_m: s.blast_if_poisoned_m,
@@ -8248,7 +8253,8 @@ priv fn run_template_timeline_impl(
         util.shroud_explosion_dmg = support_explosion_hit(ws_stats, enemy, tpl, rflags.shroud_gem_lv, false)
     }
     let replay = rflags.replay
-    let volley = volley_of(sk_spec, tpl.is_dual_wield, eff_gem_lv, sup_meta)
+    let is_bow_skill = (sk_spec.weapon_class_mask & 2048u32) != 0u32
+    let volley = volley_of(sk_spec, tpl.is_dual_wield, eff_gem_lv, sup_meta, ws_stats, is_bow_skill)
     replay.throw_m = volley.throw_from_m()
     replay.set_swing(sk_low, rflags.weapon_range_m, added_reach(rflags.weapon_range_m, ws_stats, rflags.has_dagger_equipped, rflags.has_sword_equipped, rflags.weapon_range_m == 1.6) + replay.tune.reach_m)
     replay.set_area(std.f64.sqrt(eff_aoe * replay.tune.area), tpl.is_attack && tpl.is_melee && sk_spec.is_aoe && sk_spec.area_damage)
@@ -14149,8 +14155,10 @@ priv fn evaluate_ordered_windows(
         || has_allocated_node_for_ws(eff_state_ws2, 2u8, 25100i32)
         || (need_ws3_ev && (flags_ws3.cannot_use_charms || has_allocated_node_for_ws(eff_state_ws3, 3u8, 25100i32)))
 
+    let thorns_boss_dps = sebbuild.poe_sim_defense.thorns_retaliation_dps(ws1_stats, 0.0, 0.0)
+    let boss_dps_eff = boss_tl.dps + thorns_boss_dps
     let obj: f64 = sebbuild.poe_sim_defense.compute_stage_objective_full(
-        stage, boss_tl.dps, clear_score, wave_score, std.f64.min(ehp_min, stage.hit_as_ehp(phys_hit)), def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
+        stage, boss_dps_eff, clear_score, wave_score, std.f64.min(ehp_min, stage.hit_as_ehp(phys_hit)), def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
     )
 
     sebbuild.poe_types.SimResult {
@@ -14158,7 +14166,7 @@ priv fn evaluate_ordered_windows(
         companion_modifiers: companions,
         projectile_speeds,
         legality_errors: errors,
-        boss_dps: boss_tl.dps,
+        boss_dps: boss_dps_eff,
         clear_dps: clear_score,
         exp_clear_dps: wave_score,
         objective: obj,

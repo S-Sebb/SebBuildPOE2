@@ -742,7 +742,8 @@ test "W18A-01 Oasis (25100), Eternal Youth (33404), and typed flask-charge-per-s
     assert lookup_delta(p37408.deltas.view_of(), sebbuild.poe_types.STAT_STR) == 10.0
 
     let p45244 = parse_typed(cat, .Notable, raw.nodes[find_raw_node_idx(raw, 45244i32)].name, raw.nodes[find_raw_node_idx(raw, 45244i32)].stats.view_of(), all_arch)
-    assert std.f64.abs(lookup_delta(p45244.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) - 0.33) < 1e-12
+    // Resolved modifiers are quantized to 2^-20 by poe_mods/resolve.blood:exact().
+    assert std.f64.abs(lookup_delta(p45244.deltas.view_of(), sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_PER_S) - 0.33) < 1e-6
     assert ungated(p45244, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_PER_S) == 0.0
 
     let p5780 = parse_typed(cat, .Notable, raw.nodes[find_raw_node_idx(raw, 5780i32)].name, raw.nodes[find_raw_node_idx(raw, 5780i32)].stats.view_of(), all_arch)

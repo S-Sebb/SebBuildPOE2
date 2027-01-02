@@ -57,7 +57,6 @@ fn passive_key(key: u16) -> u16 {
         sebbuild.poe_types.STAT_CRIT_DMG_BONUS => sebbuild.poe_types.STAT_CRIT_MULTI,
         sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC => sebbuild.poe_types.STAT_ES_RECHARGE_RATE,
         sebbuild.poe_types.STAT_BLEED_DURATION_INC => sebbuild.poe_types.STAT_INC_BLEED_DUR,
-        sebbuild.poe_types.STAT_RECOUP_MANA_PCT => sebbuild.poe_types.STAT_MANA_RECOUP_PCT,
         sebbuild.poe_types.STAT_MANA_RECOVERY_RATE_INC => sebbuild.poe_types.STAT_MANA_RECOVERY_INC,
         sebbuild.poe_types.STAT_FLASK_LIFE_REC_RATE_INC => sebbuild.poe_types.STAT_FLASK_RECOVERY_RATE_INC,
         sebbuild.poe_types.STAT_INC_PROJECTILE => sebbuild.poe_types.STAT_INC_PROJ,

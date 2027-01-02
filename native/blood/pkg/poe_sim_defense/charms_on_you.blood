@@ -64,9 +64,9 @@ pub fn charm_every_s(
         // Keywords.txt:362-368: 1% for every 5% of the threshold, added up by every hit.
         .Ignited => expected_attacks(of_threshold / 5.0, of_threshold / 5.0),
         // Keywords.txt:574-600: 1% for every 4% of the threshold.
-        .Shocked => expected_attacks(of_threshold / 4.0, 0.0),
+        .Shocked => if ws.stats.get(sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED) > 0.0 { 0.0 } else { expected_attacks(of_threshold / 4.0, 0.0) },
         // Keywords.txt:188-204: a Chill below 30% is ignored.
-        .Slowed => if of_threshold >= 0.30 { 1.0 } else { 0.0 },
+        .Slowed => if ws.stats.get(sebbuild.poe_types.STAT_CANNOT_BE_CHILLED) > 0.0 || ws.stats.get(sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS) > 0.0 { 0.0 } else if of_threshold >= 0.30 { 1.0 } else { 0.0 },
         .Unknown | .KillRare => 0.0,
     }
     sebbuild.combat_sim.ENEMY_ATTACK_S * attacks / lands

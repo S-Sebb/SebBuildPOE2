@@ -31,6 +31,7 @@ pub struct Volley {
     pub chains: i32 = 0i32,
     pub chains_if_poisoned: i32 = 0i32,
     pub chained_more: f64 = 1.0,
+    pub pierce_chance: f64 = 0.0,   // Surpassing chance to pierce (Keywords.txt:5721-5723)
     pub spreads_poison: bool = false,
     pub blast_m: f64 = 0.0,
     pub blast_if_poisoned_m: f64 = 0.0,
@@ -116,11 +117,21 @@ fn Volley.trace(v: Volley, pack: Targets, n: i32, radius_scale: f64) -> [f64; 10
         if at < 0i32 { continue }
         let share = 1.0
         let links = v.chains + (if p.poisoned[at.to_u64()] { v.chains_if_poisoned } else { 0i32 })
+        let pierces = std.f64.floor(std.f64.max(0.0, v.pierce_chance)).to_i32()
+        let extra_pierce_frac = std.f64.max(0.0, v.pierce_chance) - pierces.to_f64()
+        let total_pierces = pierces + (if extra_pierce_frac >= 0.5 { 1i32 } else { 0i32 })
+        let skip = taken
         while at >= 0i32 {
             let j = at.to_u64()
             hits[j] = hits[j] + share
             p.left[j] = p.left[j] - share
+            skip[j] = true
             taken[j] = !v.same_target
+            if total_pierces > 0i32 {
+                total_pierces -= 1i32
+                let next_p = first_struck(p, skip, fx * c - fy * s, fx * s + fy * c)
+                if next_p >= 0i32 { at = next_p; continue }
+            }
             if links <= 0i32 { break }
             links -= 1i32
             share = v.chained_more

@@ -26,6 +26,13 @@ pub struct AilmentsOnYou {
     pub bleed_s: f64 = 5.0,
     pub poison_s: f64 = 4.0,
     pub ignite_s: f64 = 5.0,
+    pub chill_s: f64 = 2.0,
+    pub freeze_s: f64 = 4.0,
+    pub shock_s: f64 = 4.0,
+    pub cannot_be_chilled: bool = false,
+    pub cannot_be_frozen: bool = false,
+    pub cannot_be_shocked: bool = false,
+    pub unaffected_by_slows: bool = false,
     pub bleed_taken: f64 = 1.0,    // Magnitude on the character
     pub ignite_taken: f64 = 1.0,
     pub taken: f64 = 1.0,          // all damage over time

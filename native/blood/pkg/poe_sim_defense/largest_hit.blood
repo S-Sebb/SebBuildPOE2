@@ -19,6 +19,7 @@ struct LargestHit {
     ward: f64,           // Runic Ward absorbs fatal damage after Life drops to 1 (Keywords.txt:5974-5976)
     bypass: f64,         // share of the damage that skips Energy Shield
     ignore_light_res: bool = false, // Doryani's Prototype (uniques_1.0.json:2195-2200)
+    flat_phys_taken: f64 = 0.0,     // Flat Physical damage taken modifier applied after mitigation
 }
 
 // CalcDefence.lua:455-489 (mitigation, Armour's share not rounded), 568-615 (Guard before ES/bypass,
@@ -33,6 +34,7 @@ priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
         let dr = if d == 0u64 { std.f64.clamp(by_armour + h.flat_dr, 0.0, h.max_phys_dr) } else { std.f64.min(by_armour, 0.90) }
         let res = if d == 3u64 && h.ignore_light_res { 0.0 } else { h.res[d] }
         let taken = part * std.f64.max(0.0, 1.0 - res / 100.0) * (1.0 - dr) * h.taken[d]
+        if d == 0u64 { taken = std.f64.max(0.0, taken + h.flat_phys_taken) }
         if d == 4u64 { chaos = taken } else { other += taken }
     }
     let guard_other = std.f64.min(other, h.guard)

@@ -1090,6 +1090,7 @@ pub fn compute_defense_for_ws_with(
         ward: if bare { ward } else { eff_ward_combat },
         bypass,
         ignore_light_res: ex.has_doryanis_prototype,
+        flat_phys_taken: ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_ATTACK) + ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_HIT),
     }
     // Physical hits always use the exact LargestHit bisection solver (retaining flat PDR and exact pool ordering).
     let p_mh: f64 = hit.solve(normalized_row(mat, 0u64)) * pm_s
@@ -1213,6 +1214,13 @@ pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
         bleed_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_DUR_PCT)),
         poison_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_POISON_DUR_PCT)),
         ignite_s: 5.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_IGNITE_DUR_PCT)),
+        chill_s: 2.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_CHILL_DUR_PCT)),
+        freeze_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_FREEZE_DUR_PCT)),
+        shock_s: 4.0 * left(all_s + s.get(sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT)),
+        cannot_be_chilled: s.get(sebbuild.poe_types.STAT_CANNOT_BE_CHILLED) > 0.0,
+        cannot_be_frozen: s.get(sebbuild.poe_types.STAT_CANNOT_BE_FROZEN) > 0.0,
+        cannot_be_shocked: s.get(sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED) > 0.0,
+        unaffected_by_slows: s.get(sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS) > 0.0,
         bleed_taken: left(s.get(sebbuild.poe_types.STAT_REDUCED_BLEED_MAG_ON_YOU)),
         ignite_taken: (1.0 - ex.charms.no_ignite) * left(s.get(sebbuild.poe_types.STAT_TREE_STAT_IGNITE_ON_YOU_RED)),
         taken: std.f64.max(0.0, 1.0 + ex.dot_taken_inc_pct_conditional / 100.0),
@@ -1274,6 +1282,7 @@ priv fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
         sebbuild.combat_sim.ghost_dance_es_per_s(ex.ghost_dance_evasion * gd_ev_mult * wind_dancer, evade, ex.ghost_dance_lv, ex.ghost_dance_cooldown_rate, every_s)
     } else { 0.0 }
     if ex.life_at_rest { g.life_per_s = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S)) }
+    g.life_per_s += thorns_life_leech_per_s(ws_stats, evade)
     g.life_per_s += ex.blessing_life_s + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY) / 100.0
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0) * sebbuild.combat_sim.hit_recently(evade, every_s)
     if ex.es_at_rest {
@@ -1292,6 +1301,7 @@ priv fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
     // Keywords.txt:946-952: a Unique monster has 20 Power, an average one 1.
     g.phys_prevented_es = (if boss { 0.2 } else { 0.01 }) * std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER))
     g.life_recoup_also_es = s.get(sebbuild.poe_types.STAT_LIFE_RECOUP_ALSO_ES) > 0.0
+    g.blocked_recoup_mana_pct = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_BLOCKED_RECOUP_MANA_PCT))
     g
 }
 
@@ -1484,6 +1494,9 @@ priv fn estimate_pob2_total_ehp_core(
             0.0,
             ws_stats.stats.get(sebbuild.poe_types.STAT_DEFLECTED_RECOUP_LIFE),
         ),
+        flat_phys_taken_mod: ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_ATTACK) + ws_stats.stats.get(sebbuild.poe_types.STAT_FLAT_PHYS_TAKEN_HIT),
+        fire_prevented_life_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_FIRE_PREVENTED_LIFE_RECOUP_PCT)),
+        mana_recoup_pct: std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RECOUP_MANA_PCT)),
     }
     let avoid_pct: [f64; 5] = [
         ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_PHYS_HIT_PCT),

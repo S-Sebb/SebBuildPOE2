@@ -30,12 +30,13 @@ pub struct BurstGains {
     pub chaos_recoup_es: f64 = 0.0,
     pub phys_prevented_es: f64 = 0.0,
     pub life_recoup_also_es: bool = false,
+    pub blocked_recoup_mana_pct: f64 = 0.0,
 }
 
 pub fn BurstGains.any(g: BurstGains) -> bool {
     g.life_per_block > 0.0 || g.mana_per_block > 0.0 || g.es_per_block > 0.0 || g.ward_per_block > 0.0
         || g.es_per_s_blocked > 0.0 || g.es_per_s > 0.0 || g.life_per_s > 0.0 || g.recharge_per_s > 0.0 || g.ele_recoup_es > 0.0
-        || g.phys_recoup_es > 0.0 || g.chaos_recoup_es > 0.0 || g.phys_prevented_es > 0.0
+        || g.phys_recoup_es > 0.0 || g.chaos_recoup_es > 0.0 || g.phys_prevented_es > 0.0 || g.blocked_recoup_mana_pct > 0.0
 }
 
 // The same gains for one attack that lands, and per second.

@@ -320,6 +320,9 @@ pub struct Pob2EhpInputC {
     pub phys_prevented_life_recoup_pct: f64 = 0.0
     pub deflected_recoup_life_pct: f64 = 0.0
     pub max_nightguard: f64 = 0.0
+    pub flat_phys_taken_mod: f64 = 0.0
+    pub fire_prevented_life_recoup_pct: f64 = 0.0
+    pub mana_recoup_pct: f64 = 0.0
 }
 
 priv fn round_half_even_pos(x: f64) -> f64 {
@@ -463,6 +466,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     ]
     let t_phys = 0.0
     let t_phys_prevented = 0.0
+    let t_fire_prevented = 0.0
     let t_fire = 0.0
     let t_cold = 0.0
     let t_light = 0.0
@@ -506,11 +510,12 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             let p_mit = std.f64.max(1.0 - pdr_cap, 1.0 - std.f64.min(pdr_cap, ar_p + flat_pdr))
             // Physical damage prevented by Armour/PDR (Made to Last, tree node 44952).
             t_phys_prevented = t_phys_prevented + std.f64.max(0.0, amt * (1.0 - p_mit))
-            let taken_p = amt * p_mit * phys_ti_m * eff_vuln_m * unlk_phys_eff
+            let taken_p = std.f64.max(0.0, amt * p_mit * phys_ti_m * eff_vuln_m * unlk_phys_eff + inp.flat_phys_taken_mod)
             t_phys = t_phys + taken_p
         } else if dt == 1u64 {
             let ar_f = pob_armour_reduction(fire_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
             let taken_f = amt * (1.0 - ar_f) * f_m * ele_ti_m * unlk_other_eff
+            t_fire_prevented = t_fire_prevented + std.f64.max(0.0, amt - taken_f)
             t_fire = t_fire + taken_f
         } else if dt == 2u64 {
             let ar_c = pob_armour_reduction(cold_arm, std.f64.max(0.0, amt), PLAYER_MAX_PHYS_DR, inc_cm)
@@ -570,8 +575,9 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         let total_taken = non_ch_raw + t_chaos
         let base_r = std.f64.max(0.0, inp.life_recoup_pct)
         let phys_prev_r = std.f64.max(0.0, inp.phys_prevented_life_recoup_pct)
+        let fire_prev_r = std.f64.max(0.0, inp.fire_prevented_life_recoup_pct)
         let defl_r = std.f64.max(0.0, inp.deflected_recoup_life_pct)
-        let eff_recoup_pct = if phys_prev_r > 0.0 || defl_r > 0.0 {
+        let eff_recoup_pct = if phys_prev_r > 0.0 || fire_prev_r > 0.0 || defl_r > 0.0 {
             let std_recoup_amt = if total_taken > 1e-9 && (inp.phys_life_recoup_pct > 0.0 || inp.ele_life_recoup_pct > 0.0) {
                 let phys_r = base_r + std.f64.max(0.0, inp.phys_life_recoup_pct)
                 let ele_r = base_r + std.f64.max(0.0, inp.ele_life_recoup_pct)
@@ -581,6 +587,8 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             }
             // Made to Last (44952): % of Physical Damage prevented Recouped as Life.
             let phys_prev_recoup_amt = t_phys_prevented * (phys_prev_r / 100.0)
+            // Molten Tenet: % of Fire Damage prevented Recouped as Life.
+            let fire_prev_recoup_amt = t_fire_prevented * (fire_prev_r / 100.0)
             // Mending Deflection (9652): % of Damage taken from Deflected Hits Recouped as Life.
             let defl_c_r = std.f64.clamp(inp.deflect_chance, 0.0, 1.0)
             let block_mit_r = 1.0 - block_c * (1.0 - bdt_frac)
@@ -588,7 +596,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             let defl_recoup_amt = defl_taken_amt * (defl_r / 100.0)
             let total_taken_post_mit = total_taken * mit
             if total_taken_post_mit > 1e-9 {
-                100.0 * (std_recoup_amt + phys_prev_recoup_amt + defl_recoup_amt) / total_taken_post_mit
+                100.0 * (std_recoup_amt + phys_prev_recoup_amt + fire_prev_recoup_amt + defl_recoup_amt) / total_taken_post_mit
             } else {
                 0.0
             }
@@ -629,17 +637,19 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         }
     }
     let rates = GainRates { every_s: enemy.every_s(), recoup_s: 8.0 / std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0) }
-    if gains.any() || life_recoup > 0.0 || also_es > 0.0 {
+    if gains.any() || life_recoup > 0.0 || also_es > 0.0 || inp.mana_recoup_pct > 0.0 {
         // With part of the damage taken from Mana, Life that comes back counts for more, and Mana
         // only when it is the pool that runs out.
         let plain = if inc_cm { inp.mom_effective_life } else { compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac) }
         let mana_short = inp.uncond_mom_frac > 0.0 && plain >= ci_life + inp.max_mana - 1.0
         let worth = if is_ci { 0.0 } else if mana_short { 1.0 } else { plain / std.f64.max(1.0, ci_life) }
+        let mana_rec_per_hit = if mana_short { std.f64.max(0.0, inp.mana_recoup_pct) / 100.0 * (non_ch + ch_life_mult * ch_hit) } else { 0.0 }
+        let blocked_mana_rec = if mana_short { std.f64.max(0.0, gains.blocked_recoup_mana_pct) / 100.0 * (non_ch_raw + t_chaos) * (1.0 - bdt_frac) } else { 0.0 }
         rates.life_per_hit = block_c * (gains.life_per_block * worth
             + (if mana_short { gains.mana_per_block } else { 0.0 })
             + (if inp.runic_ward_max > 0.0 { gains.ward_per_block } else { 0.0 }))
         rates.life_per_s = gains.life_per_s * worth
-        rates.life_recoup_per_hit = life_recoup * (non_ch + ch_life_mult * ch_hit) * worth
+        rates.life_recoup_per_hit = life_recoup * (non_ch + ch_life_mult * ch_hit) * worth + mana_rec_per_hit + block_c * blocked_mana_rec
         rates.es_per_hit = block_c * gains.es_per_block
         rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c, rates.every_s) } else { 0.0 })
         rates.es_recoup_per_hit = (gains.ele_recoup_es * t_ele + gains.phys_recoup_es * t_phys + gains.chaos_recoup_es * t_chaos) * mit

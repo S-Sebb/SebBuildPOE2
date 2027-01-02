@@ -26,6 +26,11 @@ pub enum StatMergeMode {
 
 pub fn stat_merge_mode(id: u16) -> StatMergeMode {
     if id == sebbuild.poe_types.STAT_CANNOT_BE_IGNITED ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_CHILLED ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_FROZEN ||
+       id == sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED ||
+       id == sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS ||
+       id == sebbuild.poe_types.STAT_THORNS_ALL_HITS ||
        id == sebbuild.poe_types.STAT_CANNOT_BE_LIGHT_STUNNED ||
        id == sebbuild.poe_types.STAT_CANNOT_REROLL_CRIT ||
        id == sebbuild.poe_types.STAT_INEVITABLE_ATTACK_CRITS ||
