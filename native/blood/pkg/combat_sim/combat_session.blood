@@ -1185,7 +1185,7 @@ priv fn clip_dots_at(mut insts: Vec<TimedDot>, t: f64) {
         if it.a < t {
             let b = if it.b < t { it.b } else { t }
             if b > it.a {
-                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob, rolls: it.rolls }
+                insts[w] = TimedDot { a: it.a, b, dps: it.dps, prob: it.prob, break_ratio: it.break_ratio, necrotic: it.necrotic, rolls: it.rolls }
                 w = w + 1u64
             }
         }
