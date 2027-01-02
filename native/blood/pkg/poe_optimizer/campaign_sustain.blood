@@ -7,9 +7,6 @@ namespace sebbuild.poe_optimizer
 priv const LAST_STEPS: i32 = 5i32
 priv const LAST_REFINEMENTS: i32 = 4i32
 priv const LAST_WIDTH: u64 = 4u64
-// Steps to go on with builds that do not last yet once one does: the first repair
-// found is often a single drastic one, and two small ones cost less.
-priv const LAST_EXTRA: i32 = 1i32
 // Counted simulation work for one stage. A repair usually needs a third of it.
 priv const LAST_WORK_MS: u64 = 15000u64
 // A support with a long cooldown saves Mana by leaving the character standing.
@@ -190,14 +187,18 @@ fn make_campaign_last(
     let work = WorkLimit.start(world, stage, LAST_WORK_MS)
     let beam: Vec<LastTrial> = [LastTrial { state: st.clone(), short: score.clone(), gap, clear, score: lasting_score(score, clear) }]
     let best: Option<LastTrial> = .None
-    let extra = 0i32
+    let nearest = gap
     for _ in 0i32..LAST_STEPS {
         if work.spent(world) { break }
         let found = lasting_scan(world, spec, stage, bundle, kw, prev, floor, least_clear, dead, st, score, beam.view_of(), mut best, mut evals)
-        if best is .Some(_) {
-            if extra == LAST_EXTRA { break }
-            extra += 1i32
-        }
+        // Going on with the others once one lasts won at most 0.03 objective and took most
+        // of the time. The steps below and the final rounds win more.
+        if best is .Some(_) || found.is_empty() { break }
+        // Stop when another change no longer brings any build closer.
+        let least = std.f64.INFINITY
+        for t in found.view_of() { least = std.f64.min(least, t.gap) }
+        if least >= nearest - 1e-3 { break }
+        nearest = least
         // Keep the builds closest to lasting and those that pay least for it.
         let next = Vec.new<LastTrial>()
         let prices: [f64; 2] = [0.05, 1.0]
@@ -213,7 +214,6 @@ fn make_campaign_last(
                 push_distinct(mut next, found[i])
             }
         }
-        if next.is_empty() { break }
         beam = next
     }
     // It lasts. Win back what the repair cost, one change at a time.
