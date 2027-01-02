@@ -4621,3 +4621,91 @@ test "canonicalize_state_anoint_names resolves ID-only amulet and Raven-Touched 
         assert norm.items[2u64].anoint_name.is_empty()
     }
 }
+
+test "Veil of the Night skips elemental res drop warnings in PoB notes but keeps Chaos and EHP" {
+    let prev = make_stub_stage_result(8i32, "Mid", .Mid)
+    let sr = make_stub_stage_result(9i32, "Late", .Late)
+    prev.sim.sim_ehp_ws1 = 9000.0
+    sr.sim.sim_ehp_ws1 = 9500.0
+    prev.sim.def_ws1.net_fire_res_pct = 18.0
+    prev.sim.def_ws1.net_cold_res_pct = 21.0
+    prev.sim.def_ws1.net_light_res_pct = 18.0
+    sr.sim.def_ws1.net_fire_res_pct = 0.0
+    sr.sim.def_ws1.net_cold_res_pct = 0.0
+    sr.sim.def_ws1.net_light_res_pct = 0.0
+    prev.sim.def_ws1.net_chaos_res_pct = 35.0
+    sr.sim.def_ws1.net_chaos_res_pct = 35.0
+    sr.state.items = [sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Veil of the Night", base_name: "Greathelm",
+        unique_lines: ["You have no Elemental Resistances"],
+    }]
+    let clean = stage_change_guide(prev, sr, false)
+    assert !clean.contains("Fire res") && !clean.contains("Cold res") && !clean.contains("Lightning res") && !clean.contains("Defense drops")
+
+    // Chaos res and EHP drops must still warn even when wearing Veil of the Night.
+    sr.sim.def_ws1.net_chaos_res_pct = 10.0
+    sr.sim.sim_ehp_ws1 = 7500.0
+    let warn = stage_change_guide(prev, sr, false)
+    assert warn.contains("Defense drops") && warn.contains("Chaos res 35% → 10%") && warn.contains("EHP 9,000 → 7,500")
+    assert !warn.contains("Fire res") && !warn.contains("Cold res") && !warn.contains("Lightning res")
+}
+
+test "Weak pressed skills say minor bonus, combat-pressed travel skills are not movement only, and Glory wording avoids repetition" {
+    provide { std.sys.Host } {
+        let db = sebbuild.poe_gems.load_gem_db(sebbuild.poe_types.repo_paths(find_repo_root()?).poe2db_dir)?
+        let zh = sebbuild.poe_export_core.ZhTwDict.empty()
+        let sr = make_stub_stage_result(10i32, "Chase", .Chase)
+        sr.state.primary_clear_skill = "Blade of Night"
+        sr.state.primary_boss_skill = "Blade of Night"
+        sr.state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Blade of Night", role: "both", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Intimidate", role: "utility", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Skewer", role: "travel", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Shroud", role: "travel", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Eclipse", role: "utility", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "War Banner", role: "banner", weapon_sets_mask: 3u8, enabled: true },
+            sebbuild.poe_types.EquippedSkill { name: "Infernal Cry", role: "utility", weapon_sets_mask: 3u8, enabled: true },
+        ]
+        let int_mask = 1u64 << 40u64
+        let skewer_mask = sebbuild.poe_sim_timeline.ACT_SKEWER
+        let eclipse_mask = sebbuild.poe_sim_timeline.ACT_ECLIPSE
+        let banner_mask = sebbuild.poe_sim_timeline.ACT_WAR_BANNER
+        sr.sim.boss_timeline.manual_seen = int_mask | skewer_mask | eclipse_mask | banner_mask
+        sr.sim.clear_timeline.manual_seen = eclipse_mask | banner_mask
+
+        // Smooth Glory phrasing when Eclipse and War Banner are both present.
+        let boss = play_row(sr, true, .En, db, zh)
+        assert !boss.contains("when full. At full Glory")
+        assert boss.contains("At full Glory, place War Banner") && boss.contains("Eclipse fills its Glory from Darkness")
+
+        let facts = GuideFacts { weak_boss: int_mask | skewer_mask }
+        let useful = with_useful_presses(sr, facts)
+        // Intimidate pressed in boss and suppressed as weak => minor bonus, not "no fight of this stage uses it".
+        assert spare_mark(useful, useful.state.skills[1u64], false, db, facts) == "<orange>{Optional:} minor bonus\n"
+        assert spare_mark(useful, useful.state.skills[1u64], true, db, facts) == "<orange>{可不裝：}加成較小\n"
+        // Skewer is travel-role but pressed in boss => NOT "movement only".
+        assert unpressed_note(useful, useful.state.skills[2u64], false, db, facts) == " (optional)"
+        assert spare_mark(useful, useful.state.skills[2u64], false, db, facts) == "<orange>{Optional:} minor bonus\n"
+        assert spare_mark(useful, useful.state.skills[2u64], true, db, facts) == "<orange>{可不裝：}加成較小\n"
+        // Shroud was never pressed => still "movement only".
+        assert unpressed_note(useful, useful.state.skills[3u64], false, db, facts) == " (movement only)"
+        assert spare_mark(useful, useful.state.skills[3u64], false, db, facts) == "<orange>{Optional:} for movement only\n"
+        // Infernal Cry was never pressed => still "no fight of this stage uses it".
+        assert spare_mark(useful, useful.state.skills[6u64], false, db, facts) == "<orange>{Optional:} no fight of this stage uses it\n"
+    }
+}
+
+test "Duplicate rune names collapse to xN in item tooltips" {
+    let zh = sebbuild.poe_export_core.ZhTwDict.load_from_json("{\"augments\":{\"Lesser Iron Rune\":\"低階鍛鐵符文\",\"Storm Rune\":\"風暴符文\"}}")?
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Blade", base_name: "Honed Dagger",
+        ilvl: 50i32, socket_count: 2i32, augments: ["Lesser Iron Rune", "Lesser Iron Rune"],
+    }
+    let en_tip = sebbuild.poe_export_core.item_slot_tooltip(it, [], .En, zh)
+    let zh_tip = sebbuild.poe_export_core.item_slot_tooltip(it, [], .ZhTw, zh)
+    assert en_tip.contains("Sockets: Lesser Iron Rune x2") && !en_tip.contains("Lesser Iron Rune, Lesser Iron Rune")
+    assert zh_tip.contains("鑲嵌：低階鍛鐵符文 x2") && !zh_tip.contains("低階鍛鐵符文、低階鍛鐵符文")
+
+    let mixed = sebbuild.poe_export_core.collapse_counted_names(["Lesser Iron Rune", "Storm Rune", "Lesser Iron Rune"])
+    assert mixed == ["Lesser Iron Rune x2", "Storm Rune"]
+}

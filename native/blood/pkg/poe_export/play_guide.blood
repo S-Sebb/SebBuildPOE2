@@ -122,6 +122,7 @@ fn play_row(
     let steps = Vec.new<str>()
     let tail = Vec.new<str>()
     let glory = Vec.new<str>()
+    let darkness_note = ""
     let dash = ""
     for p in presses { if p.when == .Refill && p.skill.name == "Rending Dash" { dash = loc_skill_name(p.skill.name, locale, gem_db, zh_dict) } }
     for p in presses {
@@ -151,7 +152,7 @@ fn play_row(
                 if p.skill.name == "Eclipse" {
                     let blade = for eq in st.skills { if eq.enabled && eq.name == "Blade of Night" { break true } } else { false }
                     let from = if !blade { "" } else if zh { "：撿起${loc_skill_name("Blade of Night", locale, gem_db, zh_dict)}留下的痕跡" } else { ": pick up the Remnants Blade of Night leaves" }
-                    tail.push(if zh { "${nm}靠黑暗集滿榮耀${from}，滿了就用" } else { "${nm} fills its Glory from Darkness${from}. Use it when full" })
+                    darkness_note = if zh { "${nm}靠黑暗集滿榮耀${from}，滿了就用" } else { "${nm} fills its Glory from Darkness${from}. Use it when full" }
                     continue
                 }
                 let banner = p.skill.name.ends_with("Banner")
@@ -164,6 +165,9 @@ fn play_row(
     steps.push(main.clone())
     if !glory.is_empty() {
         tail.push(if zh { "榮耀集滿就${std.text.join(glory, "、")}" } else { "At full Glory, ${std.text.join(glory, " and ")}" })
+    }
+    if !darkness_note.is_empty() {
+        tail.push(darkness_note)
     }
     if resolve_primary_skill_for_role(st.skills.view_of(), main_en, if boss { "boss" } else { "clear" }) is .Some(eq) {
         // Worldcutter.txt:50-55. The simulator always releases at stage 3.
@@ -202,13 +206,24 @@ fn flames_row(st: sebbuild.poe_types.BuildState, zh: bool) -> str {
     if zh { "走過身邊的火焰，可獲得${gives}" } else { "Walk over the flames around you: they give ${gives}" }
 }
 
+priv fn is_weak_press(eq: sebbuild.poe_types.EquippedSkill, facts: GuideFacts) -> bool {
+    if press_rule(eq.name) is .Some(rule) {
+        return ((facts.weak_boss | facts.weak_clear) & rule.mask) != 0u64
+    }
+    false
+}
+
 // A hand-used skill that no replay pressed. Say so next to its name.
-fn unpressed_note(sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill, zh: bool, gem_db: sebbuild.poe_gems.GemDB) -> str {
+fn unpressed_note(
+    sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill,
+    zh: bool, gem_db: sebbuild.poe_gems.GemDB, facts: GuideFacts = GuideFacts {},
+) -> str {
     if !has_recorded_presses(sr) || eq.name == primary_name(sr.state, true) || eq.name == primary_name(sr.state, false) { return "" }
     if press_rule(eq.name) is .Some(rule) {
         if ((sr.sim.boss_timeline.manual_seen | sr.sim.clear_timeline.manual_seen) & rule.mask) != 0u64 { return "" }
     } else if is_persistent_buff_skill_eq(eq, gem_db) { return "" }
     if is_triggered_only_skill_eq(eq, gem_db) { return "" }
+    if is_weak_press(eq, facts) { return if zh { "（可不用）" } else { " (optional)" } }
     if sebbuild.poe_types.norm_key(eq.role) == "travel" { return if zh { "（僅供移動）" } else { " (movement only)" } }
     if zh { "（可不用）" } else { " (optional)" }
 }
@@ -377,13 +392,24 @@ fn res_caution(
 }
 
 // Gems the fights never use: on a set nobody fights with, or not worth pressing.
-fn is_spare(sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill, gem_db: sebbuild.poe_gems.GemDB) -> bool {
+fn is_spare(
+    sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill,
+    gem_db: sebbuild.poe_gems.GemDB, facts: GuideFacts = GuideFacts {},
+) -> bool {
     let fights = fighting_sets(sr.state) | 4u8
-    (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8 || !unpressed_note(sr, eq, false, gem_db).is_empty()
+    (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8 || !unpressed_note(sr, eq, false, gem_db, facts).is_empty()
 }
 
-fn spare_mark(sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill, zh: bool, gem_db: sebbuild.poe_gems.GemDB) -> str {
-    if !is_spare(sr, eq, gem_db) { return "" }
+fn spare_mark(
+    sr: sebbuild.poe_types.UnifiedStageResult, eq: sebbuild.poe_types.EquippedSkill,
+    zh: bool, gem_db: sebbuild.poe_gems.GemDB, facts: GuideFacts = GuideFacts {},
+) -> str {
+    let fights = fighting_sets(sr.state) | 4u8
+    let unused_set = (fights & 3u8) != 0u8 && (guide_mask(sr.state, eq) & fights) == 0u8
+    if !unused_set && unpressed_note(sr, eq, false, gem_db, facts).is_empty() { return "" }
+    if !unused_set && is_weak_press(eq, facts) {
+        return if zh { "<orange>{可不裝：}加成較小\n" } else { "<orange>{Optional:} minor bonus\n" }
+    }
     if sebbuild.poe_types.norm_key(eq.role) == "travel" { return if zh { "<orange>{可不裝：}僅供移動\n" } else { "<orange>{Optional:} for movement only\n" } }
     if zh { "<orange>{可不裝：}這階段的戰鬥用不到\n" } else { "<orange>{Optional:} no fight of this stage uses it\n" }
 }

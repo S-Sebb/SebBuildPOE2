@@ -1876,6 +1876,32 @@ pub fn format_build_jewel_note(
     }
 }
 
+pub fn collapse_counted_names(names: [str]) -> Vec<str> {
+    let keys = Vec.new<str>()
+    let counts = Vec.new<i32>()
+    for nm in names {
+        let found = for i in 0u64..keys.len() {
+            if keys[i] == nm {
+                counts[i] = counts[i] + 1i32
+                break true
+            }
+        } else { false }
+        if !found {
+            keys.push(nm.clone())
+            counts.push(1i32)
+        }
+    }
+    let out = Vec.new<str>()
+    for i in 0u64..keys.len() {
+        if counts[i] > 1i32 {
+            out.push("${keys[i]} x${counts[i]}")
+        } else {
+            out.push(keys[i].clone())
+        }
+    }
+    out
+}
+
 pub fn item_slot_tooltip(
     it: sebbuild.poe_types.LiteralItem,
     base_implicits: [str],
@@ -1977,10 +2003,11 @@ pub fn item_slot_tooltip(
         for a in it.augments {
             al.push(if locale == .ZhTw { dict.loc_rune(a, locale) } else { augment_display_name(a) })
         }
+        let grouped = collapse_counted_names(al.view_of())
         if locale == .ZhTw {
-            parts.push("鑲嵌：${std.text.join(al, "、")}")
+            parts.push("鑲嵌：${std.text.join(grouped, "、")}")
         } else {
-            parts.push("Sockets: ${std.text.join(al, ", ")}")
+            parts.push("Sockets: ${std.text.join(grouped, ", ")}")
         }
     }
     for t in trailing {
