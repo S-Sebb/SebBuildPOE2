@@ -636,24 +636,6 @@ fn audit_pillar_1_legality_inner(
                         "${it.slot.as_str()} (${it.name}) cannot be both corrupted and sanctified",
                     )
                 }
-                if it.rarity == .Rare && !sp.is_campaign() && (it.slot == .Weapon1 || it.slot == .Body || it.slot == .Boots) {
-                    let min_ilvl = match sp.tier {
-                        .Early => 55i32,
-                        .Mid => 65i32,
-                        .Late | .Chase => 75i32,
-                        .Campaign => 0i32,
-                    }
-                    if it.ilvl < min_ilvl {
-                        push_finding(
-                            mut findings,
-                            1i32,
-                            .High,
-                            sname,
-                            "STALE_STAGE_GEAR",
-                            "${it.slot.as_str()} (${it.base_name}) ilvl=${it.ilvl} is stale for $sname (expected >= $min_ilvl)",
-                        )
-                    }
-                }
             }
             // Budget gates
             match sp.budget_cap_div {
