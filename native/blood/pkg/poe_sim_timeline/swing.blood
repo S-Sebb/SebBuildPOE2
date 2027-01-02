@@ -227,12 +227,7 @@ fn swing_through(
             poison_nearby(mut st, cfg, mut session, t, pack + j, hit)
         }
         st.near[i].hit_t = t
-        if st.util.blind.last_t == t || st.util.blind.full_life && st.nearby_damage[i] <= 0.0 { st.near[i].blinded_until = t + BLIND_S }
-        if std.f64.max(st.util.gear.struck_t, st.util.boosts.struck_t) == t { st.near[i].intimidated_until = t + INTIMIDATE_S }
-        if st.chill_struck_t == t {
-            st.near[i].chilled_until = st.enemy_chilled_until
-            st.near[i].chill = st.enemy_chill
-        }
+        st.debuff_struck(i, t)
         gain_from_enemy(mut session, t, hit.gain, ((if in_arc { hit.damage } else { 0.0 }) + (if in_path { hit.dash_damage } else { 0.0 })) / (hit.damage + hit.dash_damage))
         // Execute looks at the Life of each enemy, not at that of the first.
         let life = pack_life(cfg, pack + j)

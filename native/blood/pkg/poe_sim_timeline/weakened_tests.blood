@@ -26,3 +26,19 @@ test "An enemy Intimidated by a hit does not pass it on when it dies" {
         assert st.util.gear.intimidated_until < 0.0 && st.util.boosts.intimidated_until < 0.0
     }
 }
+
+test "A projectile Blinds and Intimidates everyone it hits, as a swing does" {
+    let cfg = make_base_cfg(.Clear, 10.0)
+    cfg.replay.layout = .Standard
+    cfg.monster_base_life = 1e6
+    let st = TimelineState.new(cfg)
+    st.volley_hits[0u64] = 1.0
+    st.volley_hits[1u64] = 1.0
+    st.util.blind.last_t = 0.0
+    st.util.gear.struck_t = 0.0
+    let session = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    volley_through(mut st, cfg, mut session, 0.0, SwingHit { damage: 1.0, thrown: true })
+    assert st.near[1u64].blinded_until == 4.0 && st.near[1u64].intimidated_until == 4.0
+    assert st.near[2u64].blinded_until < 0.0 && st.near[2u64].intimidated_until < 0.0
+}
+

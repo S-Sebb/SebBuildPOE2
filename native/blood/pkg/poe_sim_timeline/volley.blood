@@ -213,6 +213,7 @@ fn volley_through(
         one.poison_stacks *= share
         poison_nearby(mut st, cfg, mut session, t, pack + j, one)
         st.near[i].hit_t = t
+        st.debuff_struck(i, t)
         gain_from_enemy(mut session, t, hit.gain, share)
         let (dealt, _) = hurt_nearby(mut st, cfg, mut session, t, hit.damage * share, pack + aim, pack + j)
         chaos[i] = hit.chaos_share * std.f64.min(dealt, hit.damage * share)
