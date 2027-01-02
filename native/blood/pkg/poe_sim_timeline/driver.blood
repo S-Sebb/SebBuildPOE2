@@ -127,6 +127,7 @@ priv fn pools_at(st: TimelineState, cfg: TimelineConfig, life: f64, mana: f64) -
         life: damage_to_empty(std.f64.max(0.0, life), st.corrupted_blood),
         mana: mana_for_hits(std.f64.max(0.0, life), std.f64.max(0.0, mana), cfg.damage_to_mana_frac),
         es: st.es_pool_rem,
+        rage: st.rage,
     }
 }
 
@@ -148,6 +149,7 @@ fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.co
     st.pools_s.life += life
     st.pools_s.mana += mana
     st.pools_s.es += es
+    st.pools_s.rage += 0.5 * (was.rage + now.rage) * dt
     st.second_s.life += life
     st.second_s.mana += mana
     st.second_s.es += es
@@ -302,7 +304,7 @@ priv fn build_report(
     let tot_herald: f64 = st.total_herald_dmg + dw_net_dmg
 
     let mean_pools = if st.pools_t > 0.0 {
-        sebbuild.poe_types.HitPools { life: st.pools_s.life / st.pools_t, mana: st.pools_s.mana / st.pools_t, es: st.pools_s.es / st.pools_t }
+        sebbuild.poe_types.HitPools { life: st.pools_s.life / st.pools_t, mana: st.pools_s.mana / st.pools_t, es: st.pools_s.es / st.pools_t, rage: st.pools_s.rage / st.pools_t }
     } else { st.pools_before.clone() }
 
     // Ledger sustainability checks

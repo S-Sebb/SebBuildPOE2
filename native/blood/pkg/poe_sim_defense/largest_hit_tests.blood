@@ -1,0 +1,38 @@
+namespace sebbuild.poe_sim_defense
+
+priv fn largest(life: f64, es: f64, mana: f64, ward: f64, armour: f64, stats: [(u16, f64)], ex: DefenseExtras) -> f64 {
+    let ws = make_test_ws_stats(life, es, mana, armour, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    for (id, v) in stats { ws.stats.set(id, v) }
+    let with_ward = ex.clone()
+    with_ward.runic_ward_max = ward
+    compute_defense_for_ws_with(ws, 82i32, false, with_ward).phys_max_hit
+}
+
+test "the largest Physical hit is the one PoB2 0.28 finds" {
+    // PhysicalMaximumHitTaken of finished builds, without what Intimidate takes off the enemy.
+    let none = DefenseExtras {}
+    let plain: [(u16, f64)] = []
+    assert std.f64.abs(largest(1364.0, 2102.0, 0.0, 25.0, 26293.0, plain, none) - 5242.0) < 2.0
+    assert std.f64.abs(largest(1567.0, 12.0, 0.0, 169.0, 10904.0, plain, none) - 2507.0) < 2.0
+    let mom: [(u16, f64)] = [(sebbuild.poe_types.STAT_MOM_PCT, 16.0)]
+    assert std.f64.abs(largest(1781.0, 562.0, 529.0, 97.0, 2457.0, mom, none) - 3006.0) < 2.0
+}
+
+test "flat reduction, damage taken and bypass enter the largest hit before Armour does" {
+    let none = DefenseExtras {}
+    let plain: [(u16, f64)] = []
+    // Without Armour each has a closed form.
+    assert std.f64.abs(largest(2000.0, 0.0, 0.0, 0.0, 0.0, [(sebbuild.poe_types.STAT_PHYS_DR_PCT, 20.0)], none) - 2500.0) < 0.01
+    // 10% of the damage skips 30000 Energy Shield, and Ward still absorbs its own amount.
+    assert std.f64.abs(largest(1000.0, 30000.0, 0.0, 500.0, 0.0, plain, DefenseExtras { damage_bypasses_es_frac: 0.1 }) - 15000.0) < 0.1
+    // Armour stops less of a larger hit, so 20% less damage taken is worth less than 25% more hit.
+    let base = largest(2000.0, 0.0, 0.0, 0.0, 20000.0, plain, none)
+    let less = largest(2000.0, 0.0, 0.0, 0.0, 20000.0, plain, DefenseExtras { dmg_taken_red_pct: 20.0 })
+    let taken = less * (1.0 - 20000.0 / (20000.0 + 10.0 * less)) * 0.8
+    assert less > base && less < 1.25 * base && std.f64.abs(taken - 2000.0) < 0.01
+    // Abyssus: 30 Rage of 1.5 times the effect is 45% increased damage taken.
+    let ws = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws.stats.set(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE, 1.0)
+    let raging = extras_for_largest_hit(ws, DefenseExtras { rage_effect: 1.5 }, 30.0)
+    assert std.f64.abs(compute_defense_for_ws_with(ws, 82i32, false, raging).phys_max_hit - 2000.0 / 1.45) < 0.01
+}

@@ -745,41 +745,6 @@ priv fn compute_typed_defense_max_hits(
     }
 }
 
-priv fn solve_goregirdle_taken(
-    raw_h: f64,
-    gg_const_mult: f64,
-    sh: [f64; 5],
-    res_m: [f64; 5],
-    ar_el: [f64; 5],
-    ele_taken_m: f64,
-    chaos_taken_m: f64,
-    ecrit_m: f64,
-    is_ci: bool,
-    pool_val: f64,
-    ch_pool_val: f64,
-) -> f64 {
-    let t: f64 = raw_h * gg_const_mult
-    for d in 1u64..4u64 {
-        let f_el: f64 = sh[d]
-        if f_el > 0.0 {
-            let eh: f64 = raw_h * f_el
-            let ar_u: f64 = ar_el[d]
-            let el_dr: f64 = if ar_u > 0.0 && eh > 0.0 {
-                std.f64.min(0.90, ar_u / (ar_u + ARMOUR_RATIO * std.f64.max(1e-9, eh)))
-            } else {
-                0.0
-            }
-            t = t + eh * (1.0 - el_dr) * res_m[d] * ele_taken_m * ecrit_m
-        }
-    }
-    if sh[4u64] > 0.0 && !is_ci && ar_el[4u64] > 0.0 {
-        let chh: f64 = raw_h * sh[4u64]
-        let ch_dr: f64 = std.f64.min(0.90, ar_el[4u64] / (ar_el[4u64] + ARMOUR_RATIO * std.f64.max(1e-9, chh)))
-        t = t + chh * (1.0 - ch_dr) * res_m[4u64] * chaos_taken_m * ecrit_m * (pool_val / std.f64.max(1e-9, ch_pool_val))
-    }
-    t
-}
-
 priv fn doryani_survives(
     raw_h: f64,
     eff_sh: [f64; 5],
@@ -1099,7 +1064,6 @@ pub fn compute_defense_for_ws_with(
     }
 
     let pool_val: f64 = total_hit_pool + ward
-    let ps: f64 = 1.0
     let es_s: f64 = 1.0
     let cs: f64 = 1.0
     let pm_s: f64 = 1.0
@@ -1113,7 +1077,6 @@ pub fn compute_defense_for_ws_with(
     let ele_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.ele_dmg_taken_inc_pct) / 100.0)
     let chaos_taken_m: f64 = std.f64.max(0.01, 1.0 + (all_taken_inc + ex.chaos_dmg_taken_inc_pct) / 100.0)
     if phys_taken_m != 1.0 || ele_taken_m != 1.0 || chaos_taken_m != 1.0 {
-        ps = ps / phys_taken_m
         es_s = es_s / ele_taken_m
         cs = cs / chaos_taken_m
     }
@@ -1124,14 +1087,10 @@ pub fn compute_defense_for_ws_with(
         1.0
     }
     if ecrit_m != 1.0 {
-        ps = ps / ecrit_m
         es_s = es_s / ecrit_m
         cs = cs / ecrit_m
     }
     let phys_curse_m: f64 = if eff_self_cursed { 1.10 } else { 1.0 }
-    if phys_curse_m != 1.0 {
-        ps = ps / phys_curse_m
-    }
     if !bare && ex.self_curse_uptime > 0.0 {
         ehp_only_s = ehp_only_s * self_curse_ehp_factor(ex.self_curse_uptime)
     }
@@ -1151,7 +1110,6 @@ pub fn compute_defense_for_ws_with(
         let sf_ch_s: f64 = if sf_ch_denom > 0.0 { sf_new_ch / sf_ch_denom } else { 1.0 }
         pool_val = sf_new_total
         ch_pool_val = sf_new_ch
-        ps = ps * sf_nonch_s
         es_s = es_s * sf_nonch_s
         cs = cs * sf_ch_s
     }
@@ -1168,7 +1126,6 @@ pub fn compute_defense_for_ws_with(
         let r_ch_s: f64 = if r_prev_ch > 0.0 { r_new_ch / r_prev_ch } else { 1.0 }
         pool_val = r_new_total
         ch_pool_val = r_new_ch
-        ps = ps * r_nonch_s
         es_s = es_s * r_nonch_s
         cs = cs * r_ch_s
     }
@@ -1185,7 +1142,6 @@ pub fn compute_defense_for_ws_with(
             if pool_val > 0.0 {
                 let mm_s: f64 = mm_rem / pool_val
                 pool_val = mm_rem
-                ps = ps * mm_s
                 es_s = es_s * mm_s
             }
             let mm_ch_rem: f64 = std.f64.max(1.0, 0.5 * cur_es + cur_life)
@@ -1202,7 +1158,6 @@ pub fn compute_defense_for_ws_with(
         if bp_pool < pool_val {
             let bp_s: f64 = bp_pool / pool_val
             pool_val = bp_pool
-            ps = ps * bp_s
             es_s = es_s * bp_s
         }
         if !is_ci && ch_pool_val > 0.0 {
@@ -1234,7 +1189,6 @@ pub fn compute_defense_for_ws_with(
         if rw_guard > 0.0 && pool_val > 0.0 {
             let rw_s: f64 = (pool_val + rw_guard) / pool_val
             pool_val = pool_val + rw_guard
-            ps = ps * rw_s
             es_s = es_s * rw_s
         }
         if rw_guard > 0.0 && !is_ci && ch_pool_val > 0.0 {
@@ -1243,82 +1197,9 @@ pub fn compute_defense_for_ws_with(
         }
     }
 
-    // Goregirdle (max PDR cap < 90%, e.g. 50%): applies only to unconverted Physical fraction.
     // The item's own line already gives the 100% (uniques_1.0.json, Doryani's Prototype).
     let dp_ar_light: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_light_pct) / 100.0) + ele_extra
     let pdr_cap_d: f64 = std.f64.clamp(ex.max_phys_dr_cap_pct / 100.0, 0.10, 0.90)
-    if pdr_cap_d < 0.90 {
-        let p_sh: [f64; 5] = normalized_row(mat, 0u64)
-        let rem_p: f64 = p_sh[0u64]
-        let dp_handles_phys: bool = ex.has_doryanis_prototype && p_sh[3u64] > 0.0
-        if rem_p > 1e-9 && !dp_handles_phys {
-            let cur_phys_mh: f64 = out.phys_max_hit * ps * pm_s
-            let ar_fire_cap: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_fire_pct) / 100.0) + ele_extra
-            let ar_cold_cap: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_cold_pct) / 100.0) + ele_extra
-            let ar_light_cap: f64 = std.f64.max(0.0, eff_armour * (tot_ar_ele_pct + ar_to_light_pct) / 100.0) + ele_extra
-            let ar_chaos_cap: f64 = std.f64.max(0.0, eff_armour * ar_to_chaos_pct / 100.0)
-            let res_m: [f64; 5] = [
-                1.0,
-                std.f64.max(0.0, 1.0 - net_fire / 100.0),
-                std.f64.max(0.0, 1.0 - net_cold / 100.0),
-                if ex.has_doryanis_prototype { 1.0 } else { std.f64.max(0.0, 1.0 - net_light / 100.0) },
-                std.f64.max(0.0, 1.0 - net_chaos / 100.0),
-            ]
-            let ar_el: [f64; 5] = [
-                0.0,
-                ar_fire_cap,
-                ar_cold_cap,
-                if ex.has_doryanis_prototype { dp_ar_light } else { ar_light_cap },
-                ar_chaos_cap,
-            ]
-            let gg_const: f64 = rem_p * (1.0 - pdr_cap_d) * phys_taken_m * phys_curse_m * ecrit_m
-            if p_sh[4u64] > 0.0 && !is_ci && ar_el[4u64] == 0.0 {
-                gg_const = gg_const + p_sh[4u64] * res_m[4u64] * chaos_taken_m * ecrit_m * (pool_val / std.f64.max(1e-9, ch_pool_val))
-            }
-            let any_el_ar: bool = (p_sh[1u64] > 0.0 && ar_el[1u64] > 0.0)
-                || (p_sh[2u64] > 0.0 && ar_el[2u64] > 0.0)
-                || (p_sh[3u64] > 0.0 && ar_el[3u64] > 0.0)
-                || (p_sh[4u64] > 0.0 && !is_ci && ar_el[4u64] > 0.0)
-            let capped_phys_mh: f64 = if any_el_ar {
-                let gg_hi: f64 = std.f64.max(pool_val, 1.0)
-                let is_inf: bool = false
-                while solve_goregirdle_taken(
-                    gg_hi, gg_const, p_sh, res_m, ar_el, ele_taken_m, chaos_taken_m, ecrit_m, is_ci, pool_val, ch_pool_val,
-                ) <= pool_val {
-                    gg_hi = gg_hi * 2.0
-                    if gg_hi > 1e15 {
-                        is_inf = true
-                        break
-                    }
-                }
-                if is_inf {
-                    1.0 / 0.0
-                } else {
-                    let gg_lo: f64 = 0.0
-                    for _ in 0i32..50i32 {
-                        let gg_mid: f64 = 0.5 * (gg_lo + gg_hi)
-                        if solve_goregirdle_taken(
-                            gg_mid, gg_const, p_sh, res_m, ar_el, ele_taken_m, chaos_taken_m, ecrit_m, is_ci, pool_val, ch_pool_val,
-                        ) <= pool_val {
-                            gg_lo = gg_mid
-                        } else {
-                            gg_hi = gg_mid
-                        }
-                    }
-                    gg_lo * pm_s
-                }
-            } else {
-                let p_cap_taken: f64 = gg_const
-                    + p_sh[1u64] * res_m[1u64] * ele_taken_m * ecrit_m
-                    + p_sh[2u64] * res_m[2u64] * ele_taken_m * ecrit_m
-                    + p_sh[3u64] * res_m[3u64] * ele_taken_m * ecrit_m
-                (pool_val / std.f64.max(1e-6, p_cap_taken)) * pm_s
-            }
-            if cur_phys_mh > capped_phys_mh {
-                ps = ps * (capped_phys_mh / std.f64.max(1e-9, cur_phys_mh))
-            }
-        }
-    }
 
     if !bare {
         if ex.overencumbrance_on_dodge_roll {
@@ -1391,7 +1272,27 @@ pub fn compute_defense_for_ws_with(
         }
     }
 
-    let p_mh: f64 = if has_np { np_mh } else { out.phys_max_hit * ps * pm_s }
+    let arm = eff_armour * (1.0 + base_inp.armour_defence_inc)
+    let phys = LargestHit {
+        share: normalized_row(mat, 0u64),
+        armour: [
+            phys_armour * (1.0 + base_inp.armour_defence_inc),
+            arm * (tot_ar_ele_pct + ar_to_fire_pct) / 100.0 + ele_extra,
+            arm * (tot_ar_ele_pct + ar_to_cold_pct) / 100.0 + ele_extra,
+            arm * (tot_ar_ele_pct + ar_to_light_pct) / 100.0 + ele_extra,
+            arm * ar_to_chaos_pct / 100.0,
+        ],
+        flat_dr: (ex.flat_pdr_pct + ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_DR_PCT)) / 100.0,
+        max_phys_dr: pdr_cap_d,
+        res: [0.0, net_fire, net_cold, net_light, net_chaos],
+        taken: [phys_taken_m * phys_curse_m * ecrit_m, ele_taken_m * ecrit_m, ele_taken_m * ecrit_m, ele_taken_m * ecrit_m, chaos_taken_m * ecrit_m],
+        chaos_immune: is_ci,
+        life: cur_life,
+        energy_shield: cur_es,
+        first: if bare { ward } else { std.f64.max(0.0, ex.runic_ward_max + ex.guard_amount) },
+        bypass,
+    }
+    let p_mh: f64 = if has_np { np_mh } else { phys.solve() * pm_s }
     let f_mh: f64 = if has_nf { nf_mh } else { out.fire_max_hit * es_s * em_s }
     let c_mh: f64 = if has_nc { nc_mh } else { out.cold_max_hit * es_s * em_s }
     let l_mh: f64 = if has_nl { nl_mh } else { out.light_max_hit * es_s * em_s }
@@ -1404,12 +1305,7 @@ pub fn compute_defense_for_ws_with(
     }
     let ele_mh: f64 = std.f64.min(f_mh, std.f64.min(c_mh, l_mh))
 
-    let phys_ehp: f64 = if has_np {
-        let avg_tp: f64 = if out.phys_ehp > 0.0 { out.phys_max_hit / out.phys_ehp } else { 1.0 }
-        (p_mh / std.f64.max(1e-9, pm_s)) / std.f64.max(0.05, avg_tp) * ehp_only_s
-    } else {
-        out.phys_ehp * ps * ehp_only_s
-    }
+    let phys_ehp: f64 = p_mh / pm_s / avg_taken_mult * ehp_only_s
     let ele_ehp: f64 = if has_nf || has_nc || has_nl {
         let avg_te: f64 = if out.ele_ehp > 0.0 { out.ele_max_hit / out.ele_ehp } else { 1.0 }
         (ele_mh / std.f64.max(1e-9, em_s)) / std.f64.max(0.05, avg_te) * ehp_only_s

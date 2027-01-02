@@ -5804,6 +5804,7 @@ priv fn pool_shares(points: sebbuild.poe_types.HitPools, life: f64, mana: f64, e
         life: std.f64.clamp(points.life / life, 0.0, 1.0),
         mana: std.f64.clamp(points.mana / mana, 0.0, 1.0),
         es: if es > 0.0 { std.f64.clamp(points.es / es, 0.0, 1.0) } else { 1.0 },
+        rage: points.rage,
     }
 }
 
@@ -13540,6 +13541,8 @@ priv fn evaluate_ordered_windows(
     let cbt_ehp_ws1 = std.f64.INFINITY
     let cbt_ehp_ws2 = std.f64.INFINITY
     let low_ehp = std.f64.INFINITY
+    // The stage's minimum is checked at the average pools of the fights, because a hit comes at any
+    // moment of them. `def_ws1` and `def_ws2` keep the value for full pools, which PoB2 shows.
     let phys_hit: f64 = std.f64.min(def_ws1.phys_max_hit, def_ws2.phys_max_hit)
     for k in 0u64..fights.len() {
         if k > 0u64 && fights[k] == fights[k - 1u64] { continue }
@@ -13547,9 +13550,11 @@ priv fn evaluate_ordered_windows(
         set_pools(mut hurt_ws1, ws1_stats, mean)
         set_pools(mut hurt_ws2, ws2_stats, mean)
         if stage.min_phys_hit > 0.0 {
+            let ex1_hit = sebbuild.poe_sim_defense.extras_for_largest_hit(ws1_stats, ex1_bare, mean.rage)
+            let ex2_hit = sebbuild.poe_sim_defense.extras_for_largest_hit(ws2_stats, ex2_bare, mean.rage)
             phys_hit = std.f64.min(phys_hit, std.f64.min(
-                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws1, def_lv, false, ex1_bare).phys_max_hit,
-                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_bare).phys_max_hit,
+                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws1, def_lv, false, ex1_hit).phys_max_hit,
+                sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_hit).phys_max_hit,
             ))
         }
         ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))

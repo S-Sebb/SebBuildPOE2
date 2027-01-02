@@ -1,0 +1,64 @@
+// The largest single Physical hit a character survives, solved exactly.
+namespace sebbuild.poe_sim_defense
+
+// A reduction counts here only if it holds for any large hit at any moment: Armour, flat reduction,
+// "taken as" and permanent "damage taken". PoB2 (PhysicalMaximumHitTaken) also takes off what
+// Curses and Intimidate cost the enemy. We leave both out on purpose: the hit can come before the
+// debuff, or from outside your Presence. So ours is up to 10% lower there, more with such Curses.
+// Endurance Charges do nothing by themselves in PoE2, and Evade, Block and Deflect can all fail.
+struct LargestHit {
+    share: [f64; 5],     // of the hit taken as Physical, Fire, Cold, Lightning, Chaos
+    armour: [f64; 5],    // that counts against each part
+    flat_dr: f64,        // additional Physical Damage Reduction
+    max_phys_dr: f64,
+    res: [f64; 5],       // percent
+    taken: [f64; 5],     // multipliers of the damage taken
+    chaos_immune: bool,
+    life: f64,           // with the Mana that Mind over Matter spends next to it
+    energy_shield: f64,
+    first: f64,          // Runic Ward and Guard, which absorb any type and no bypass avoids
+    bypass: f64,         // share of the damage that skips Energy Shield
+}
+
+// CalcDefence.lua:455-489 (mitigation, Armour's share not rounded) and 606-640 (pools: Chaos first,
+// and it costs twice the Energy Shield).
+priv fn LargestHit.survives(h: LargestHit, raw: f64) -> bool {
+    let chaos = 0.0
+    let other = 0.0
+    for d in 0u64..5u64 {
+        let part = raw * h.share[d]
+        if part <= 0.0 || (d == 4u64 && h.chaos_immune) { continue }
+        let by_armour = if h.armour[d] > 0.0 { h.armour[d] / (h.armour[d] + ARMOUR_RATIO * part) } else { 0.0 }
+        let dr = if d == 0u64 { std.f64.clamp(by_armour + h.flat_dr, 0.0, h.max_phys_dr) } else { std.f64.min(by_armour, 0.90) }
+        let taken = part * std.f64.max(0.0, 1.0 - h.res[d] / 100.0) * (1.0 - dr) * h.taken[d]
+        if d == 4u64 { chaos = taken } else { other += taken }
+    }
+    let on_es = 1.0 - h.bypass
+    let es_chaos = std.f64.min(chaos * on_es, h.energy_shield / 2.0)
+    let es_other = std.f64.min(other * on_es, h.energy_shield - 2.0 * es_chaos)
+    chaos - es_chaos + other - es_other < h.life + h.first
+}
+
+fn LargestHit.solve(h: LargestHit) -> f64 {
+    let hi = std.f64.max(1.0, h.life + h.energy_shield + h.first)
+    while h.survives(hi) {
+        hi = hi * 2.0
+        if hi > 1e15 { return std.f64.INFINITY }
+    }
+    let lo = 0.0
+    for _ in 0i32..100i32 {
+        let mid = 0.5 * (lo + hi)
+        if h.survives(mid) { lo = mid } else { hi = mid }
+        if hi - lo <= 1e-12 * hi { break }
+    }
+    lo
+}
+
+/// `bare` for a hit in the middle of a fight that holds `rage`: "Every Rage also grants 1% increased
+/// Damage Taken" (Abyssus.txt:102) is a price the fight always has. PoB2 shows a character without Rage.
+pub fn extras_for_largest_hit(ws: sebbuild.poe_types.ResolvedWeaponSetStats, bare: DefenseExtras, rage: f64) -> DefenseExtras {
+    let ex = bare.clone()
+    let per_rage = ws.stats.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE)
+    ex.dmg_taken_inc_pct += per_rage * std.f64.max(0.0, rage) * ex.rage_effect
+    ex
+}

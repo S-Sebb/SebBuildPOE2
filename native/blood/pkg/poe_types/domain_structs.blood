@@ -715,12 +715,13 @@ pub fn PoolFault.words(f: PoolFault) -> str {
     }
 }
 
-/// What a hit meets at the same moment, each as a share of its own maximum.
+/// What a hit meets at the same moment, pools as a share of their own maximum.
 @derive(Eq)
 pub struct HitPools {
     pub life: f64 = 1.0, // of unreserved Life, after what Corrupted Blood doubles
     pub mana: f64 = 1.0,
     pub es: f64 = 1.0,
+    pub rage: f64 = 0.0, // in points, only averaged over a whole replay
 }
 
 /// What is left of the attacks of the enemies around you, averaged over a fight. 1 = untouched.

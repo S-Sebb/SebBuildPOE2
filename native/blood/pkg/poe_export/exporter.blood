@@ -6775,8 +6775,8 @@ fn pob_ehp_mismatch(sr: sebbuild.poe_types.UnifiedStageResult, ws_num: i32, pob:
     .Some("PoB2 shows TotalEHP ${fmt_f64_commas(pob)}, we expect ${fmt_f64_commas(own)}")
 }
 
-// The largest Physical hit PoB2 finds has to reach the minimum of the stage. Ours can be lower: we do
-// not count that Intimidated enemies deal less, because the large hit may come before the debuff.
+// The largest Physical hit PoB2 finds has to reach the minimum of the stage. Ours can be lower, see
+// poe_sim_defense/largest_hit.blood.
 fn pob_phys_hit_problem(stage: sebbuild.poe_types.StageSpec, pob: f64) -> Option<str> {
     if stage.tier == .Campaign { return .None }
     if stage.min_phys_hit <= 0.0 { return .Some("the results hold no minimum for the largest Physical hit, simulate the build again") }
