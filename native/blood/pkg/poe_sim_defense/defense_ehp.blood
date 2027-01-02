@@ -127,6 +127,8 @@ pub struct DefenseExtras {
     pub ghost_dance_evasion: f64 = 0.0,
     // Nothing but enemies takes from these pools in the fight, so what returns is not spent already.
     pub life_at_rest: bool = true,
+    // Life per second from the Blessings of Time of Need, which no replay pays out.
+    pub blessing_life_s: f64 = 0.0,
     pub es_at_rest: bool = true,
     pub has_defiance_banner: bool = false,
     pub defiance_banner_uptime: f64 = -1.0,
@@ -1513,7 +1515,7 @@ fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: Defen
     // PoB2's EHP has nothing that comes back over time, so the floor leaves the rest out.
     if !combat { return g }
     if ex.life_at_rest { g.life_per_s = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S)) }
-    g.life_per_s += ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY) / 100.0
+    g.life_per_s += ex.blessing_life_s + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_IF_HIT_RECENTLY) / 100.0
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0) * sebbuild.combat_sim.hit_recently(evade)
     if ex.es_at_rest {
         g.es_per_s += std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_ES_REGEN_OUT_S))

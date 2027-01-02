@@ -3820,6 +3820,17 @@ priv fn prism_bonus_for_skill(prism_map: std.Map<str, i32>, name: str) -> i32 {
     prism_map.lookup_str(sebbuild.poe_types.norm_key(name)) ?? 0i32
 }
 
+// Time_of_Need.txt:60-300: Life per Blessing at gem level 8 to 40, one every 9.3 s down to 6.1 s,
+// 2 more per 1% quality. Cooldown Recovery Rate makes them more frequent.
+priv fn blessing_life_per_s(lv: i32, quality: f64, cooldown_rate: f64) -> f64 {
+    let life: [f64; 33] = [
+        117.0, 140.0, 166.0, 194.0, 226.0, 262.0, 301.0, 344.0, 392.0, 443.0, 500.0, 561.0, 628.0, 701.0, 777.0, 857.0, 940.0, 1027.0, 1118.0, 1212.0, 1310.0,
+        1411.0, 1516.0, 1625.0, 1737.0, 1853.0, 1972.0, 2095.0, 2222.0, 2351.0, 2485.0, 2622.0, 2763.0,
+    ]
+    let l = std.num.clamp(lv, 8i32, 40i32)
+    (life[(l - 8i32).to_u64()] + 2.0 * std.f64.clamp(quality, 0.0, 20.0)) * std.f64.max(0.25, cooldown_rate) / (10.1 - 0.1 * l.to_f64())
+}
+
 priv fn interp_skill_val(lv: i32, lo_lv: i32, hi_lv: i32, lo_val: f64, hi_val: f64) -> f64 {
     let denom: f64 = std.f64.max(1.0, (hi_lv - lo_lv).to_f64())
     let frac: f64 = std.f64.clamp((lv - lo_lv).to_f64() / denom, 0.0, 1.0)
@@ -4375,6 +4386,7 @@ pub struct TimelineRunFlags {
     pub has_ghost_dance: bool = false,
     pub has_berserk: bool = false,
     pub has_time_of_need: bool = false,
+    pub blessing_life_s: f64 = 0.0,
     pub has_attrition: bool = false,
     pub attrition_gem_lv: i32 = 20i32,
     pub has_seething_metal: bool = false,
@@ -5372,6 +5384,7 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.berserk_quality = eff_q
         } else if sn == "time of need" {
             rf.has_time_of_need = true
+            rf.blessing_life_s = blessing_life_per_s(eff_lv, eff_q, util_cdr_rate)
         } else if sn == "attrition" {
             rf.has_attrition = true
             rf.attrition_gem_lv = eff_lv
@@ -5744,6 +5757,7 @@ priv fn scan_timeline_run_flags(
         rf1.charge_reg_interval_s = rf2.charge_reg_interval_s
     }
     rf1.has_charge_reg = rf1.has_charge_reg || rf2.has_charge_reg
+    rf1.blessing_life_s = std.f64.max(rf1.blessing_life_s, rf2.blessing_life_s)
     if !rf1.has_wind_dancer { rf1.wd_gem_lv = rf2.wd_gem_lv }
     if !rf1.has_ghost_dance {
         rf1.gd_gem_lv = rf2.gd_gem_lv
@@ -9621,6 +9635,10 @@ priv fn build_defense_extras_for_ws(
     ex.lucky_block = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LUCKY_BLOCK_FLAG) > 0.0
     ex.block_dmg_taken_pct = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_BLOCK_DMG_TAKEN_PCT)
     if rf.has_wind_dancer { ex.wind_dancer_lv = rf.wd_gem_lv }
+    // Vaal Pact leaves Leech as the only recovery of Life.
+    if rf.blessing_life_s > 0.0 && (ws_stats.keystone_flags & sebbuild.poe_types.KF_VAAL_PACT) == 0u64 {
+        ex.blessing_life_s = rf.blessing_life_s * std.f64.max(0.1, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REC_MULT))
+    }
     if rf.has_ghost_dance {
         ex.ghost_dance_lv = rf.gd_gem_lv
         ex.ghost_dance_cooldown_rate = rf.gd_cdr_rate
