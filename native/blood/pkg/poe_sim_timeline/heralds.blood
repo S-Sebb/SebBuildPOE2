@@ -1133,6 +1133,8 @@ fn apply_heralds_from_query(
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
         st.util.fate_link_until = -1.0
+        st.util.fate_link_mask = 0u32
+        st.util.fate_link_pack = -1i32
     }
     // A hit Intimidates the enemies it strikes, and those keep their own time in `near`.
     st.util.boosts.intimidated_until = -1.0

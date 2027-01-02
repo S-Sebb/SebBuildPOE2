@@ -769,6 +769,8 @@ pub struct UtilitySkillState {
     pub wc_chaos_extra: f64,
     pub fate_link_until: f64,
     pub fate_link_share: f64,
+    pub fate_link_mask: u32 = 0u32,
+    pub fate_link_pack: i32 = -1i32,
 
     pub seismic_slam_left: i32,
 
@@ -1082,6 +1084,8 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         wc_chaos_extra: 0.0,
         fate_link_until: -1.0,
         fate_link_share: 0.0,
+        fate_link_mask: 0u32,
+        fate_link_pack: -1i32,
         seismic_slam_left: 0i32,
         has_botb: false,
         botb_dmg: 0.0,

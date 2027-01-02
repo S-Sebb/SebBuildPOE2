@@ -194,24 +194,45 @@ fn spend_intimidate_empowered(mut st: TimelineState) {
     st.util.intimidate_sw_left = st.util.intimidate_sw_left - 1i32
 }
 
+// Bitmask of alive enemies in the current pack within `radius_m` of the character.
+fn link_mask_in_range(st: TimelineState, cfg: TimelineConfig, radius_m: f64) -> u32 {
+    let n = cfg.replay.size()
+    if n == 0i32 || st.entered != st.packs_killed / n { return 0u32 }
+    let first = st.packs_killed % n
+    let pack = st.packs_killed - first
+    let mask = 0u32
+    for j in first..n {
+        let i = j.to_u64()
+        if j != first && st.nearby_damage[i] >= pack_life(cfg, pack + j) { continue }
+        if distance(st.stand_x, st.stand_y, st.foes.x[i], st.foes.y[i]) <= radius_m + 1e-9 {
+            mask = mask | (1u32 << j.to_u32())
+        }
+    }
+    mask
+}
+
 // Whispers_of_the_Damned.txt:62-75. Chaos damage one linked enemy takes makes each of the
 // others lose Life. `taken[j]` is what the hit has just dealt to enemy `j` of the pack.
 fn share_fate(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, taken: [f64; 10],
 ) {
     let n = cfg.replay.size()
-    if n == 0i32 || t >= st.util.fate_link_until { return }
+    if n == 0i32 || t >= st.util.fate_link_until || st.util.fate_link_mask == 0u32 { return }
     let aim = st.packs_killed % n
     let pack = st.packs_killed - aim
+    if st.util.fate_link_pack != pack { return }
+    let mask = st.util.fate_link_mask
     let total = 0.0
     let linked = 0i32
     for j in aim..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
         total += taken[j.to_u64()]
         if j == aim || taken[j.to_u64()] > 0.0 || st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j) { linked += 1i32 }
     }
     if total <= 0.0 || linked < 2i32 { return }
     let share = st.util.fate_link_share * (1.0 - std.f64.min(LINK_LESS_MOST, LINK_LESS_PER_TARGET * linked.to_f64()))
     for j in aim..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
         if j != aim && st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
         let loss = share * (total - taken[j.to_u64()])
         if loss <= 0.0 { continue }

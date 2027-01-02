@@ -91,6 +91,8 @@ test "linked enemies lose Life to the Chaos damage the others take" {
     st.mob_hp = pack_life(cfg, 0i32)
     let whole = st.mob_hp
     st.util.fate_link_share = 0.25
+    st.util.fate_link_pack = 0i32
+    st.util.fate_link_mask = link_mask_in_range(st, cfg, 6.0)
     let taken: [f64; 10] = [0.0; 10]
     taken[0u64] = 80.0
     taken[1u64] = 80.0
@@ -167,6 +169,8 @@ test "share_fate skips already-dead pack members" {
     st.mob_hp = pack_life(cfg, 0i32)
     st.util.fate_link_share = 0.25
     st.util.fate_link_until = 5.0
+    st.util.fate_link_pack = 0i32
+    st.util.fate_link_mask = link_mask_in_range(st, cfg, 6.0)
     let dead_life = pack_life(cfg, 2i32)
     st.nearby_damage[2u64] = dead_life
     // Put a death-explosion marker on the dead member to ensure it is skipped entirely.
@@ -181,4 +185,64 @@ test "share_fate skips already-dead pack members" {
     assert st.packs_killed == kills_before
     // 9 linked enemies (member 2 is dead): 0.25 * (1 - 0.50) * 160 = 20.0.
     assert std.f64.abs(st.nearby_damage[3u64] - 20.0) < 1e-9
+}
+
+test "Whispers of the Damned only links enemies within its 6m radius and clears across packs" {
+    let cfg = cry_cfg(.Standard)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.does_not_break_stealth = true
+    wc.cd_s = 6.0
+    wc.use_s = 0.5
+    wc.dur_m = 1.0
+    wc.empower_extra_chaos = 0.49
+    wc.fate_link_dur_s = 8.0
+    wc.fate_link_share = 0.25
+    wc.cry = CryTraits { radius_m: 6.0 }
+    cfg.init_utilities.warcries[0u64] = wc
+    let st = in_first_pack(cfg.clone())
+    // Place enemies 0..3 inside 6m (Power: rare 5 + 2 magic 4 + normal 1 = 10 >= 8) and 4..9 outside 6m.
+    st.stand_x = 0.0
+    st.stand_y = 0.0
+    st.foes.x[0u64] = 0.0
+    st.foes.y[0u64] = 0.0
+    st.foes.x[1u64] = 2.0
+    st.foes.y[1u64] = 0.0
+    st.foes.x[2u64] = 5.9
+    st.foes.y[2u64] = 0.0
+    st.foes.x[3u64] = 4.0
+    st.foes.y[3u64] = 0.0
+    for j in 4u64..10u64 {
+        st.foes.x[j] = 7.0 + j.to_f64() * 0.2
+        st.foes.y[j] = 0.0
+    }
+    st.mob_hp = pack_life(cfg, 0i32)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    assert st.util.fate_link_pack == 0i32
+    assert st.util.fate_link_mask == 15u32
+
+    let taken: [f64; 10] = [0.0; 10]
+    taken[0u64] = 100.0
+    taken[4u64] = 500.0 // outside 6m: must NOT contribute to transferred Chaos damage
+    share_fate(mut st, cfg.clone(), mut s, st.t, taken)
+    // 4 linked enemies (0, 1, 2, 3): 0.25 * (1 - 0.10 * 4) = 0.15, NOT capped at 0.125.
+    let expected = 0.25 * (1.0 - 0.10 * 4.0) * 100.0
+    assert std.f64.abs(st.nearby_damage[1u64] - expected) < 1e-9
+    assert std.f64.abs(st.nearby_damage[2u64] - expected) < 1e-9
+    assert std.f64.abs(st.nearby_damage[3u64] - expected) < 1e-9
+    // Enemies outside 6m receive no transferred damage.
+    for j in 4u64..10u64 {
+        assert st.nearby_damage[j] == 0.0
+    }
+
+    // Links captured for pack 0 do NOT carry across to pack 10 even while t < fate_link_until.
+    st.packs_killed = 10i32
+    st.entered = 1i32
+    let taken_next: [f64; 10] = [0.0; 10]
+    taken_next[0u64] = 100.0
+    share_fate(mut st, cfg.clone(), mut s, st.t, taken_next)
+    assert st.nearby_damage[1u64] == expected
 }
