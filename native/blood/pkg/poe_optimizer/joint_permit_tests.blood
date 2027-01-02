@@ -1,0 +1,65 @@
+namespace sebbuild.poe_optimizer
+
+test "A weapon pair gets its permission from the modelled rule, by a connected route that is paid for" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[9u64]
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let st = published_state(world, loaded.results.stages[9u64].state)
+        st.shared_nodes = without_node(st.shared_nodes.view_of(), sebbuild.poe_types.KS_GIANTS_BLOOD)
+        // The published tree predates the rule for weapon set points.
+        st.ws1_nodes = []
+        st.ws2_nodes = []
+        st.ws3_nodes = []
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        assert !pairs_permitted(st, 1i32) && finalist_tree_ok(bundle, stage, st)
+        let hosts = with_pair_permission(world, bundle, spec, stage, st, 1i32)
+        let (tree, jewel) = (false, false)
+        for t in hosts.view_of() {
+            assert pairs_permitted(t, 1i32)
+            for j in t.jewels.view_of() { if j.kind == .FleshCrucible { jewel = true } }
+            if t.shared_nodes.len() == st.shared_nodes.len() { continue }
+            tree = true
+            assert split_connected(bundle, stage, t)
+            // Every pair from the pool needs the permission.
+            let pairs = permitted_pairs(world, spec, stage, t, 1i32)
+            assert !pairs.is_empty()
+            for p in pairs.view_of() { assert wears_permitted_pair(world, p, 1i32) }
+            let keep = Vec.new<i32>()
+            for n in t.shared_nodes.view_of() { if !st.shared_nodes.contains(n) { keep.push(n) } }
+            let budget = passive_spent_paid_count(world.raw_tree, st).to_i32()
+            let tight = stage.clone()
+            tight.passive_budget = stage.passive_budget + budget - sebbuild.poe_opt_tree_rules.eff_passive_budget(stage, world.raw_tree, st.asc_nodes.view_of())
+            let paid = pairs[0u64].clone()
+            let evals = 0u64
+            assert pay_for_route(world, bundle, spec, tight, .None, keep.view_of(), mut paid, mut evals)
+            assert passive_spent_paid_count(world.raw_tree, paid).to_i32() == budget && finalist_tree_ok(bundle, tight, paid)
+            for n in keep.view_of() { assert paid.shared_nodes.contains(n) }
+        }
+        assert tree && jewel
+    }
+}
+
+priv fn without_node(nodes: [i32], cut: i32) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for n in nodes { if n != cut { out.push(n) } }
+    out
+}
+
+test "Classes whose weapons no permission pairs spend nothing on it" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.chayula_dagger_spec()
+        let stage = spec.stages[9u64]
+        let loaded = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?
+        let bundle = world.tree_bundle_for_class(spec.class_name)
+        let out = Vec.new<sebbuild.poe_types.BuildState>()
+        let n = challenge_permitted_pairs(world, bundle, sebbuild.poe_opt_tree_rules.build_node_keyword_table(world.raw_tree, bundle, spec.class_name),
+            sebbuild.poe_opt_tree_rules.ci_incompatible_mask(bundle.raw_id_to_idx), -1i32, spec, stage, .None,
+            loaded.results.stages[9u64].state, "ev_es", "phys_crit", StageTimer.real(), 60000u64, mut out)
+        assert n == 0u64 && out.is_empty()
+    }
+}
