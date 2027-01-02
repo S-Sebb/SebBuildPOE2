@@ -8548,17 +8548,6 @@ fn csr_raw_id_safe(csr: sebbuild.poe_types.TreeGraphCSR, idx: i32) -> i32 {
     }
 }
 
-pub fn is_eq_primary_clear(
-    st: sebbuild.poe_types.BuildState,
-    eq: sebbuild.poe_types.EquippedSkill,
-) -> bool {
-    eq.role == "clear"
-        || eq.role == "primary_clear"
-        || eq.role == "both"
-        || (!st.primary_clear_skill.is_empty()
-            && sebbuild.poe_types.norm_key(eq.name) == sebbuild.poe_types.norm_key(st.primary_clear_skill))
-}
-
 // Keywords.txt:2594-2600, Culmination_II.txt:45-48,
 // Vruuns_Inevitability.txt:58-87 and Ailiths_Chimes.txt:45-47.
 // Engage on a dedicated swap cannot retain Combo from either primary.
@@ -8587,11 +8576,7 @@ pub fn is_support_allowed_for_skill_role(
     eq: sebbuild.poe_types.EquippedSkill,
     sup_name: str,
 ) -> bool {
-    if uses_swap_combo(sup_name) && swap_loses_combo(st, eq) { return false }
-    !sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(
-        sup_name,
-        is_eq_primary_clear(st, eq),
-    )
+    !uses_swap_combo(sup_name) || !swap_loses_combo(st, eq)
 }
 
 /// Whether `state` has an enabled skill that provides Ready Stance
@@ -8979,7 +8964,7 @@ priv fn is_support_allowed_for_skill_with_flags(
 }
 
 /// Check whether `sup_id`/`sup_name` is allowed for `eq` in `st`:
-/// - Applies clear-role exclusions (e.g. Concentrated Area on primary clear).
+/// - Keeps Combo supports off a skill whose weapon swap loses the Combo.
 /// - Applies unified mechanical eligibility (`is_support_mechanically_valid_for_skill`
 ///   and `is_support_excluded_for_host_skill`).
 /// - Priority-1 `data/poe2db_1.0/Charged_Slash.txt`: Chaining Projectiles only fire when
@@ -12659,7 +12644,7 @@ fn refine_shared_clear(
             if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
                 || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
             let mech = world.gems.support_mech[sup.id.to_u64()]
-            if mech.zerphi_glory_req > 0.0 || sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(sup.name, true) { continue }
+            if mech.zerphi_glory_req > 0.0 { continue }
             if sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0
                 && sup.more_phys_dmg <= 1.0 && sup.more_max_phys <= 1.0 && sup.more_attack_speed <= 1.0
                 && mech.inc_cdr <= 0.0 && mech.more_cdr <= 1.0 && mech.extra_charge_chance_pct <= 0.0 { continue }
@@ -12752,7 +12737,6 @@ fn challenge_dash_links(
         if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
             || (sup.is_lineage && !stage.allow_lineage) || (!sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier) { continue }
         if world.gems.support_mech[sup.id.to_u64()].zerphi_glory_req > 0.0 { continue }
-        if sebbuild.poe_opt_skills_spirit.is_support_excluded_for_clear_role(sup.name, true) { continue }
         let m = world.gems.support_mech[sup.id.to_u64()]
         if m.inc_cdr <= 0.0 && m.more_cdr <= 1.0 && m.extra_charge_chance_pct <= 0.0
             && sup.more_damage <= 1.0 && sup.more_hit_damage <= 1.0 && sup.more_melee_dmg <= 1.0

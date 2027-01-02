@@ -2954,7 +2954,6 @@ pub fn optimize_active_skills(
         for id in options.view_of() {
             let sup = db.supports[id.to_u64()]
             if sup.req_str.to_i32() > ctx.avs || sup.req_dex.to_i32() > ctx.avd || sup.req_int.to_i32() > ctx.avi { continue }
-            if is_support_excluded_for_clear_role(sup.name, true) { continue }
             if sebbuild.poe_gems.validate_support_group(db, host, [id]).ok { payment_options.push([id]) }
         }
         // Only combine individually eligible links. Both Efficiency tiers

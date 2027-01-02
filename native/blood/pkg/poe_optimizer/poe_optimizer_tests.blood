@@ -1931,39 +1931,6 @@ test "W16B-04: fill_unspent_frontier_passives_with_eval skips failing node and f
     assert std.f64.abs(out_res.objective - 10.4) < 1e-6
 }
 
-test "W17B-04: Phase 7 excludes Concentrated Area on primary clear role=clear and role=both" {
-    let st = sebbuild.poe_types.BuildState {
-        build_id: "t", stage_num: 9i32, stage_name: "Late", char_lv: 92i32,
-        class_name: "Monk", ascendancy: "Acolyte of Chayula",
-        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [],
-        asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
-        items: [], skills: [], jewels: [],
-        campaign_choices: sebbuild.poe_types.CampaignChoices {},
-        primary_boss_skill: "Boss Slam", primary_clear_skill: "Clear Wave", asc_choices: [],
-    }
-    let eq_clear = sebbuild.poe_types.EquippedSkill {
-        name: "Spark Nova", role: "clear", gem_lv: 20i32, quality: 20i32,
-        enabled: true, weapon_sets_mask: 3u8, supports: [],
-    }
-    let eq_both = sebbuild.poe_types.EquippedSkill {
-        name: "Cyclone Slash", role: "both", gem_lv: 20i32, quality: 20i32,
-        enabled: true, weapon_sets_mask: 3u8, supports: [],
-    }
-    let eq_named_clear = sebbuild.poe_types.EquippedSkill {
-        name: "Clear Wave", role: "primary", gem_lv: 20i32, quality: 20i32,
-        enabled: true, weapon_sets_mask: 3u8, supports: [],
-    }
-    let eq_boss_only = sebbuild.poe_types.EquippedSkill {
-        name: "Boss Slam", role: "primary_boss", gem_lv: 20i32, quality: 20i32,
-        enabled: true, weapon_sets_mask: 3u8, supports: [],
-    }
-    assert !is_support_allowed_for_skill_role(st, eq_clear, "Concentrated Area")
-    assert !is_support_allowed_for_skill_role(st, eq_both, "Concentrated Area")
-    assert !is_support_allowed_for_skill_role(st, eq_named_clear, "Concentrated Area")
-    assert is_support_allowed_for_skill_role(st, eq_boss_only, "Concentrated Area")
-    assert is_support_allowed_for_skill_role(st, eq_clear, "Magnified Area I")
-}
-
 test "W17B-04: filter_skills_provenance_and_levels auto-levels Herald of Chayula / Into the Breach and clamps Dagger Stab" {
     provide { std.sys.SystemFs, std.sys.SystemEnv } {
         let root = find_repo_root()

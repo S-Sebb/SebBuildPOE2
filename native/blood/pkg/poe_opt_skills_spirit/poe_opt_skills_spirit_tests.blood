@@ -2,7 +2,7 @@
 // Covers:
 //   - sup_static_rank (unmodeled=-1, boss AoE, attack/spell gating, Defy, Zarokh)
 //   - shortlist_supports (bitset compat, Lineage gating, mastery preservation, mana/Defy, attr diversity)
-//   - fill_primary_supports (family exclusion, Lineage Limit-1, no Concentrated Area on clear)
+//   - fill_primary_supports (family exclusion, Lineage Limit-1)
 //   - rebalance_lineage_supports (moves & swaps Limit-1 Lineage support across skills)
 //   - optimize_spirit_and_persistent_supports (FIX W21: attached persistent-support Spirit + res_eff in Step B4 & Step C!)
 //   - fill_persistent_spirit_supports (FIX W21: res_eff discount & reservation_mult_pct inflation)
@@ -509,7 +509,7 @@ test "shortlist_supports uses bitset compat, filters unmodeled, keeps mastery an
     assert(contains_u16(sl.view_of(), 17u16))  // INT diversity kept
 }
 
-test "fill_primary_supports enforces family exclusion and forbids Concentrated Area on clear" {
+test "fill_primary_supports enforces family exclusion and lets the score judge Concentrated Area on clear" {
     let db = build_fixture_db()
     let stg = mk_stage(.Late, 4i32, false, 8i32) // max_sups = 3, no lineage
     let ctx = SkillOptContext {}
@@ -535,8 +535,7 @@ test "fill_primary_supports enforces family exclusion and forbids Concentrated A
     assert(contains_str(out_st.skills[0].supports.view_of(), "Concentrated Area"))
     assert(contains_str(out_st.skills[0].supports.view_of(), "Melee Phys II"))
     assert(!contains_str(out_st.skills[0].supports.view_of(), "Melee Phys I"))
-    // ClearStrike must NEVER receive Concentrated Area!
-    assert(!contains_str(out_st.skills[1].supports.view_of(), "Concentrated Area"))
+    assert(contains_str(out_st.skills[1].supports.view_of(), "Concentrated Area"))
     assert(contains_str(out_st.skills[1].supports.view_of(), "Melee Phys II"))
 }
 
@@ -1616,64 +1615,6 @@ test "W16A-05: Formative Years breaks objective ties away from dead Slam-only Bl
     assert(out_st.asc_choices[0].0 == 30726i32)
     assert(out_st.asc_choices[0].1 != 19496i32)
     assert(!has_skill_named(out_st.skills.view_of(), "Blades of the Blackguard"))
-}
-
-test "W17A-12: centralized Concentrated Area exclusion blocks clear, primary_clear, both, and primary_clear_skill" {
-    assert(is_support_excluded_for_clear_role("Concentrated Area", true))
-    assert(is_support_excluded_for_clear_role("  concentrated   area ", true))
-    assert(!is_support_excluded_for_clear_role("Concentrated Area", false))
-    assert(!is_support_excluded_for_clear_role("Melee Phys II", true))
-
-    // Role == "both" must NEVER receive Concentrated Area even when it has the highest objective.
-    let db = build_fixture_db()
-    let stg = mk_stage(.Late, 4i32, false, 8i32)
-    let ctx = SkillOptContext {}
-    let st_both = mk_state([mk_eq(0u16, "BossStrike", "both", 3u8, [], [])])
-    st_both.primary_boss_skill = "BossStrike"
-    st_both.primary_clear_skill = "BossStrike"
-    let (out_both, _) = fill_primary_supports(st_both, stg, db, ctx, { st =>
-        let obj: f64 = 0.0
-        for sn in st.skills[0].supports.view_of() {
-            if sn == "Concentrated Area" { obj = obj + 100.0 }
-            else if sn == "Melee Phys II" { obj = obj + 8.0 }
-            else if sn == "Defy II" { obj = obj + 2.0 }
-            else { obj = obj + 0.5 }
-        }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(!contains_str(out_both.skills[0].supports.view_of(), "Concentrated Area"))
-    assert(contains_str(out_both.skills[0].supports.view_of(), "Melee Phys II"))
-
-    // Role == "boss" that matches state.primary_clear_skill is also blocked.
-    let st_named = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
-    st_named.primary_boss_skill = "BossStrike"
-    st_named.primary_clear_skill = "BossStrike"
-    let (out_named, _) = fill_primary_supports(st_named, stg, db, ctx, { st =>
-        let obj: f64 = 0.0
-        for sn in st.skills[0].supports.view_of() {
-            if sn == "Concentrated Area" { obj = obj + 100.0 }
-            else if sn == "Melee Phys II" { obj = obj + 8.0 }
-            else { obj = obj + 0.5 }
-        }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(!contains_str(out_named.skills[0].supports.view_of(), "Concentrated Area"))
-    assert(contains_str(out_named.skills[0].supports.view_of(), "Melee Phys II"))
-
-    // Pure "boss" skill that is NOT primary_clear_skill still receives Concentrated Area.
-    let st_boss = mk_state([mk_eq(0u16, "BossStrike", "boss", 3u8, [], [])])
-    st_boss.primary_boss_skill = "BossStrike"
-    st_boss.primary_clear_skill = "ClearStrike"
-    let (out_boss, _) = fill_primary_supports(st_boss, stg, db, ctx, { st =>
-        let obj: f64 = 0.0
-        for sn in st.skills[0].supports.view_of() {
-            if sn == "Concentrated Area" { obj = obj + 100.0 }
-            else if sn == "Melee Phys II" { obj = obj + 8.0 }
-            else { obj = obj + 0.5 }
-        }
-        mk_sim(true, 0i32, obj, 0i32)
-    })
-    assert(contains_str(out_boss.skills[0].supports.view_of(), "Concentrated Area"))
 }
 
 test "W17A-12: Dagger Stab locked to Q=0 and auto-level <= 20; Into the Breach auto-levels with char_lv" {
@@ -4036,7 +3977,6 @@ test "Active search refits the strongest bare clear outside the sustainable shor
     let spell = sebbuild.poe_gems.get_skill_by_name(db, "Comet") ?? 65535u16
     assert leech != 65535u16 && spell != 65535u16
     assert !sebbuild.poe_gems.validate_support_group(db, spell, [leech]).ok
-    assert !is_support_excluded_for_clear_role("Mana Leech", true)
     for (payment, paired, links) in [("Efficiency II", false, 2i32), ("Mana Leech", false, 2i32),
         ("Mana Leech", true, 2i32), ("Mana Leech", true, 3i32)] {
         stage.max_links = links

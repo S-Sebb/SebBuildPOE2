@@ -9916,17 +9916,6 @@ fn build_stage_contexts_with_opts(
         // Use the same actual clear rotation as fun scoring. Unused gem
         // links and spare Spirit are checked independently below.
         let clear_btns = sr.sim.clear_timeline.recurring_inputs()
-        let clear_conc = false
-        for sk in st.skills {
-            if !sk.enabled { continue }
-            if sk.name == st.primary_clear_skill {
-                for sn in sk.supports {
-                    if sn == "Concentrated Area" {
-                        clear_conc = true
-                    }
-                }
-            }
-        }
 
         // Compute boots MS and missing flasks/charms.
         let boots_ms: f64 = 0.0
@@ -10099,7 +10088,6 @@ fn build_stage_contexts_with_opts(
             forbidden_travel_flips: forbidden_flips,
             respec_points_from_prev: respec_from_prev,
             has_campaign_asc_regression: camp_asc_reg,
-            clear_uses_concentrated_area: clear_conc,
             missing_flasks_or_charms: missing_fc,
             required_slots_count: req_slots,
             exp_clear_dps_floor: exp_floor,

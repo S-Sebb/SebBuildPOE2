@@ -130,18 +130,6 @@ pub fn audit_pillar_3_playfeel(
         )
     }
 
-    // 3.5 Shrunken Clear AoE
-    if ctx.clear_uses_concentrated_area {
-        push_finding(
-            mut findings,
-            3i32,
-            .High,
-            sname,
-            "SHRUNKEN_CLEAR_AOE",
-            "Primary Clear skill uses Concentrated Area (-50% AoE on clear)",
-        )
-    }
-
     // 3.6 Missing flasks/charms & fun criteria & Chaos res & Live PoB2 EHP floors
     if ctx.missing_flasks_or_charms {
         push_finding(

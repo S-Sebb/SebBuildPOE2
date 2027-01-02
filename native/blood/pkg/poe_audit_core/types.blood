@@ -109,7 +109,6 @@ pub struct StageAuditContext {
     pub forbidden_travel_flips: i32 = 0i32,
     pub respec_points_from_prev: i32 = -1i32,
     pub has_campaign_asc_regression: bool = false,
-    pub clear_uses_concentrated_area: bool = false,
     pub missing_flasks_or_charms: bool = false,
     pub required_slots_count: i32 = 0i32,
     pub exp_clear_dps_floor: f64 = 0.0,

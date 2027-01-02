@@ -560,11 +560,6 @@ pub fn shortlist_supports(
 // 3. Primary support greedy fill (`_fill_primary_supports`)
 // ---------------------------------------------------------------------------
 
-/// Centralized clear-role support exclusion predicate (shared with `poe_optimizer` Phase 7).
-pub fn is_support_excluded_for_clear_role(sup_name: str, is_primary_clear: bool) -> bool {
-    is_primary_clear && sebbuild.poe_types.norm_key(sup_name) == "concentrated area"
-}
-
 priv fn is_non_damaging_banner_name(skill_name: str) -> bool {
     match sebbuild.poe_types.norm_key(skill_name) {
         "war banner" | "defiance banner" | "dread banner" => true,
@@ -1660,8 +1655,6 @@ pub fn fill_primary_supports(
         if host_id_opt is .None { continue }
         let host_id = host_id_opt.unwrap_or(0u16)
         let is_clear = is_clear_role(eq0.role) && !is_boss_role(eq0.role)
-        let is_primary_clear: bool = is_clear_role(eq0.role)
-            || (cur_st.primary_clear_skill.len() > 0u64 && eq0.name == cur_st.primary_clear_skill)
         let cur_sids = resolve_support_ids(db, eq0)
         let skill_cand_ids = filter_candidate_ids_for_skill_state(
             cur_st, db, i.to_i64(), all_ids.view_of(),
@@ -1695,7 +1688,6 @@ pub fn fill_primary_supports(
             for sid in shortlist.view_of() {
                 if contains_u16(eq_sids.view_of(), sid) { continue }
                 let sup = db.supports[sid.to_u64()]
-                if is_support_excluded_for_clear_role(sup.name, is_primary_clear) { continue }
                 if is_support_excluded_for_banner(eq.name, sup.name) { continue }
                 if is_support_excluded_for_skill_state(cur_st, db, i.to_i64(), sid) { continue }
                 if is_persistent_spirit_sup_id(sid, ctx) || sup.add_spirit > 0u16 { continue }
