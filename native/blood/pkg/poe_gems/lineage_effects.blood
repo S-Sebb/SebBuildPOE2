@@ -52,6 +52,18 @@ pub const LINEAGE_TANGMAZU: u64 = 1u64 << 37u64
 
 pub const LINEAGE_VILENTA: u64 = 1u64 << 38u64
 
+// Wave 2A Shard W2-L1 reserved range: bits 39..51 (do not touch 52..63).
+pub const LINEAGE_LUNDARA: u64 = 1u64 << 39u64
+pub const LINEAGE_URUK: u64 = 1u64 << 40u64
+pub const LINEAGE_VORANA: u64 = 1u64 << 41u64
+pub const LINEAGE_ESH_PROWESS: u64 = 1u64 << 42u64
+pub const LINEAGE_HYRRI: u64 = 1u64 << 43u64
+pub const LINEAGE_ZAROKH: u64 = 1u64 << 44u64
+pub const LINEAGE_MORRIGAN: u64 = 1u64 << 45u64
+pub const LINEAGE_INNOCENCE: u64 = 1u64 << 46u64
+pub const LINEAGE_SEVIRA_MALICE: u64 = 1u64 << 47u64
+pub const LINEAGE_SOLERAI_SPITE: u64 = 1u64 << 48u64
+pub const LINEAGE_EONYR: u64 = 1u64 << 49u64
 // Wave 2A Shard W2-L2 reserved bits 52..63 (bits 39..51 reserved for W2-L1).
 pub const LINEAGE_ARBITERS_REACH: u64 = 1u64 << 52u64
 pub const LINEAGE_HELBRYM: u64 = 1u64 << 53u64
@@ -91,16 +103,22 @@ priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut 
         "Darktongue's Reproach" => LINEAGE_DARKTONGUE, // 11531, 1148
         "Doedre's Undoing" => LINEAGE_DOEDRE_UNDOING, // Cursed Ground Witchtoads
         "Dominus' Grasp" => LINEAGE_DOMINUS, // 13376, 1424
+        "Eonyr's Thunder" => LINEAGE_EONYR,
+        "Esh's Prowess" => LINEAGE_ESH_PROWESS,
         "Esh's Radiance" => LINEAGE_ESH, // 15549, 1662
         "Greatwolf's Bane" => LINEAGE_GREATWOLF, // 19661, 1774
         "Guatelitzi's Ablation" => LINEAGE_GUATELITZI, // Offering 25% life sac + 5%/s regen
         "Hayoxi's Fulmination" => LINEAGE_HAYOXI, // 20281, 1895
         "Helbrym's Hide" => LINEAGE_HELBRYM, // Shapeshift Guard/Rage from damage taken
         "Her Declaration" => LINEAGE_DECLARATION, // 21036, 2034
+        "Hyrri's Draw" => LINEAGE_HYRRI,
+        "Innocence's Ambition" => LINEAGE_INNOCENCE,
         "Kaom's Madness" => LINEAGE_KAOM_MADNESS, // +3 fissures, -20% dmg/spd, -30% AoE
         "Khatal's Rejuvenation" => LINEAGE_KHATAL, // 23824, 2397
+        "Lundara's Gale" => LINEAGE_LUNDARA,
         "Medved's Felling" => LINEAGE_MEDVED, // 26613, 2649
         "Meginord's Pride" => LINEAGE_MEGINORD, // 26692, 2707
+        "Mórrigan's Insight" => LINEAGE_MORRIGAN,
         "Ngamahu's Fire" => LINEAGE_NGAMAHU, // 27985, 2891
         "Oisín's Oath" => LINEAGE_OISIN, // 28181, 2972
         "Olroth's Conviction" => LINEAGE_OLROTH_CONVICTION, // +500 Ward cost, +2 empowers
@@ -111,7 +129,9 @@ priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut 
         "Rigwald's Ferocity" => LINEAGE_RIGWALD, // 34589, 3475
         "Seraph's Heart" => LINEAGE_SERAPH, // 36362, 3605
         "Sevira's Devotion" => LINEAGE_SEVIRA, // 36423, 3678
+        "Sevira's Malice" => LINEAGE_SEVIRA_MALICE,
         "Sione's Temper" => LINEAGE_SIONE, // 37356, 4047
+        "Solerai's Spite" => LINEAGE_SOLERAI_SPITE,
         "Styrn's Ferocity" => LINEAGE_FEROCITY, // 39562, 4184
         "Styrn's Mountain" => LINEAGE_MOUNTAIN, // 39629, 4256
         "Tacati's Ire" => LINEAGE_TACATI, // 40106, 4321
@@ -125,11 +145,14 @@ priv fn apply_lineage_effects(mut effect: sebbuild.poe_types.SupportEffect, mut 
         "Uhtred's Exodus" => LINEAGE_EXODUS, // 41440, 4956
         "Uhtred's Omen" => LINEAGE_OMEN, // 41497, 5006
         "Uhtred's Rite" => LINEAGE_RITE, // 41554, 5056
+        "Uruk's Smelting" => LINEAGE_URUK,
         "Vilenta's Propulsion" => LINEAGE_VILENTA, // 42829-42890, 5283-5341
+        "Vorana's Siege" => LINEAGE_VORANA,
         "Vruun's Aftermath" => LINEAGE_VRUUN_AFTERMATH, // Warcry Ice Crystal/Fragment detonation
         "Vruun's Inevitability" => LINEAGE_VRUUN, // 43537, 5503
         "Xibaqua's Rending" => LINEAGE_XIBAQUA, // 1.0.0 Fiery Reclamation on landing
         "Xoph's Pyre" => LINEAGE_XOPH, // 44347, 5636
+        "Zarokh's Refrain" => LINEAGE_ZAROKH,
         _ => 0u64,
     }
     if flag == 0u64 { return }

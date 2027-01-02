@@ -824,12 +824,30 @@ pub fn deplete_weakness(mut st: TimelineState, dmg: f64) {
 /// inflicts it uses none. Only the main attack uses it up here. Returns the additional Life lost.
 pub fn corrupted_blood_loss(mut st: TimelineState, cfg: TimelineConfig, damage: f64, inflicts: bool) -> f64 {
     if inflicts {
-        st.target_corrupted_blood = std.f64.min(0.5 * current_target_max_hp(st, cfg), st.target_corrupted_blood + cfg.ambush_corrupted_blood * damage)
+        apply_target_corrupted_blood(mut st, cfg, cfg.ambush_corrupted_blood * damage)
         return 0.0
     }
     let lost = std.f64.min(st.target_corrupted_blood, std.f64.max(0.0, damage))
     st.target_corrupted_blood -= lost
     lost
+}
+
+/// Apply Corrupted Blood to the current target, capped at 50% of its maximum Life
+/// (`Keywords.txt:2409-2420`).
+pub fn apply_target_corrupted_blood(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
+    if amount <= 0.0 { return }
+    st.target_corrupted_blood = std.f64.min(0.5 * current_target_max_hp(st, cfg), st.target_corrupted_blood + amount)
+}
+
+/// Priority-1 `data/poe2db_1.0/Morrigans_Insight.txt` Level Effect table (levels 1..40).
+pub fn natures_exchange_guard(gem_lv: i32) -> f64 {
+    let table: [f64; 40] = [
+        16.0, 21.0, 29.0, 38.0, 48.0, 59.0, 72.0, 86.0, 103.0, 122.0,
+        143.0, 167.0, 195.0, 226.0, 262.0, 302.0, 349.0, 402.0, 462.0, 531.0,
+        610.0, 701.0, 805.0, 925.0, 1062.0, 1221.0, 1403.0, 1614.0, 1857.0, 2139.0,
+        2466.0, 2845.0, 3285.0, 3797.0, 4393.0, 5089.0, 5902.0, 6853.0, 7968.0, 9275.0,
+    ]
+    table[std.num.clamp(gem_lv, 1i32, 40i32).to_u64() - 1u64]
 }
 
 /// While an enemy is Bleeding, all Inflicted Weaknesses grow at 2% of the enemy's
@@ -3221,8 +3239,9 @@ pub fn flush_remaining_wind_blades(mut st: TimelineState, monster_armour: f64) {
 }
 
 // supports_1.0.1.json:2441 (1.0.0): both partial and full breaks last 15s.
+// Keywords.txt:5534-5535: enemies with Sundered Armour cannot get their Armour Broken further.
 priv fn apply_armour_break(mut st: TimelineState, cfg: TimelineConfig, amount: f64, t: f64) {
-    if amount <= 0.0 || cfg.monster_armour <= 0.0 || t < st.armour_broken_until - 1e-9 { return }
+    if amount <= 0.0 || cfg.monster_armour <= 0.0 || t < st.armour_broken_until - 1e-9 || t < st.sundered_armour_until - 1e-9 { return }
     let duration = 15.0 * std.f64.max(0.0, 1.0 + cfg.armour_break_dur_inc_pct / 100.0)
     if t >= st.partial_break_until - 1e-9 { st.armour_break_acc = 0.0 }
     st.armour_break_acc = st.armour_break_acc + amount
@@ -3231,6 +3250,10 @@ priv fn apply_armour_break(mut st: TimelineState, cfg: TimelineConfig, amount: f
         st.armour_break_acc = 0.0
         st.armour_broken_until = t + duration
         st.full_armour_breaks = st.full_armour_breaks + 1i32
+        // Uruk's Smelting (`Uruks_Smelting.txt`): permanent +5% phys taken per full break, up to 4 stacks (+20%).
+        if cfg.primary_uruk {
+            st.uruk_breaks = std.num.min(4i32, st.uruk_breaks + 1i32)
+        }
     }
 }
 

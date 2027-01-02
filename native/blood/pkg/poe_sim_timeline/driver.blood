@@ -1116,6 +1116,13 @@ pub fn simulate_timeline_with_ctx<C>(
                 session.end_freeze(t, cfg.gains.consumed_freeze_chills)
                 st.enemy_frozen_until = t
             }
+            // Mórrigan's Insight (`Morrigans_Insight.txt`): trigger Nature's Exchange (8s CD, 8s Guard + Cold Thorns).
+            if cfg.primary_morrigan && t >= st.morrigan_cd_until - 1e-9 {
+                let cdr_m = khatal_cdr_mult(st, cfg, t)
+                st.morrigan_guard_val = natures_exchange_guard(cfg.morrigan_gem_lv)
+                st.morrigan_ward_until = t + 8.0 * cfg.skill_dur_mult
+                st.morrigan_cd_until = t + 8.0 / std.f64.max(0.25, cdr_m)
+            }
         }
         if uses.culmination_pct > 0u8 || uses.combo_cost > 0i32 || cfg.primary_vruun {
             let spent = spend_combo(mut st, cfg, cfg.primary_combo_slot, t, uses.ailith)
@@ -1772,10 +1779,51 @@ pub fn simulate_timeline_with_ctx<C>(
         if weakness_mult != 1.0 && cycle_dmg > 0.0 {
             cycle_dmg = cycle_dmg * weakness_mult
         }
-        if cfg.ambush_corrupted_blood > 0.0 && !no_damage {
+        if cfg.ambush_corrupted_blood > 0.0 && !no_damage && (is_ambush || !cfg.primary_sevira_malice) {
             let extra = corrupted_blood_loss(mut st, cfg, st_dmg, is_ambush)
             st_dmg += extra
             cycle_dmg += extra
+        }
+        // Greatwolf's Bane (`supports_1.0.1.json`): Bloodmoon Beam inflicts Corrupted Blood equal to 100% of beam damage.
+        if cfg.primary_greatwolf_cb && cfg.greatwolf_cb_frac > 0.0 && !no_damage && is_attack {
+            apply_target_corrupted_blood(mut st, cfg, cfg.greatwolf_cb_frac * st_dmg)
+        }
+        // Sevira's Malice (`Seviras_Malice.txt`): consume Freeze to inflict Corrupted Blood (% of damage dealt).
+        if cfg.primary_sevira_malice && !no_damage && cfg.sevira_malice_cb_pct > 0.0 && t < q_pre.ail.freeze_until_t - 1e-9 {
+            session.end_freeze(t, cfg.gains.consumed_freeze_chills)
+            st.enemy_frozen_until = t
+            st.freezes_left = 0.0
+            apply_target_corrupted_blood(mut st, cfg, cfg.sevira_malice_cb_pct * st_dmg)
+        }
+        // Solerai's Spite (`Solerais_Spite.txt`): consume Ignite on hit to spawn Solerai's Sun orb (3 charges, 1s CD, 5s duration, 3m spread).
+        if cfg.primary_solerai_spite && !no_damage && prev_ig_prob > 0.0 && active_ign_dps_pre > 0.0 {
+            if t >= st.solerai_next_charge_t - 1e-9 {
+                let slot = 0u64
+                let best_exp = st.solerai_orbs_until[0u64]
+                for oi in 1u64..3u64 {
+                    if st.solerai_orbs_until[oi] < best_exp {
+                        best_exp = st.solerai_orbs_until[oi]
+                        slot = oi
+                    }
+                }
+                let orb_dur = 5.0 * cfg.skill_dur_mult
+                st.solerai_orbs_until[slot] = t + orb_dur
+                st.solerai_next_charge_t = t + 1.0 / std.f64.max(0.25, khatal_cdr_mult(st, cfg, t))
+                st.solerai_ignite_dps = std.f64.max(st.solerai_ignite_dps, active_ign_dps_pre)
+                session.push_ignite(t, t + orb_dur, active_ign_dps_pre)
+            }
+        }
+        if cfg.primary_solerai_spite && !is_boss && st.solerai_ignite_dps > 0.0 {
+            let active_orbs = 0i32
+            for oi in 0u64..3u64 {
+                if t < st.solerai_orbs_until[oi] - 1e-9 { active_orbs = active_orbs + 1i32 }
+            }
+            if active_orbs > 0i32 {
+                // Pack spread (3m radius) credits additional burning targets without double-dipping boss DPS.
+                st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + st.solerai_ignite_dps * dt * 0.5
+            } else {
+                st.solerai_ignite_dps = 0.0
+            }
         }
 
         let packs_before_step: i32 = st.packs_killed
@@ -2485,7 +2533,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // Armour Break accumulation
         if !hit.cannot_break_armour && cfg.monster_armour > 0.0 {
             let ab_gain: f64 = 0.0
-            if cfg.primary_ferocity { ab_gain = ab_gain + 0.10 * h_pp * eff_n_hits.to_f64() }
+            if cfg.primary_ferocity { ab_gain = ab_gain + cfg.primary_ferocity_ab_pct * h_pp * eff_n_hits.to_f64() }
             if hit.ab_frz_pct > 0.0 && frz_delta > 0i32 {
                 ab_gain = ab_gain + cfg.monster_armour * (hit.ab_frz_pct / 100.0) * frz_delta.to_f64()
             }
@@ -2503,6 +2551,13 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             let was_broken = t < st.armour_broken_until - 1e-9
             apply_armour_break(mut st, cfg, ab_gain * hit.ab_mult, t)
+            // Meginord's Pride (`Meginords_Pride.txt`, `Keywords.txt:5518-5535`):
+            // hits against Fully Broken targets inflict/refresh Sundered Armour (same duration).
+            if cfg.primary_sundered_on_hit && !no_damage && was_broken {
+                let sa_dur = 15.0 * std.f64.max(0.0, 1.0 + cfg.armour_break_dur_inc_pct / 100.0)
+                st.sundered_armour_until = t + sa_dur
+                st.armour_broken_until = t + sa_dur
+            }
             // Armour_Explosion.txt:99-127. Only this linked hit crossing
             // the threshold can trigger. The explosion cannot break armour.
             if !was_broken && t < st.armour_broken_until {
@@ -2955,6 +3010,11 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.impales_len = 0i32
                 session.end_festering_wounds(t_next)
                 st.boss_spawn_t = t_next
+                st.uruk_breaks = 0i32
+                st.sundered_armour_until = -1.0
+                st.target_corrupted_blood = 0.0
+                st.solerai_orbs_until = [-1.0; 3]
+                st.solerai_ignite_dps = 0.0
                 if cfg.has_charms { st.start_charms(cfg) }
                 st.util.parried_until = -1.0
                 st.util.boosts.intimidated_until = -1.0

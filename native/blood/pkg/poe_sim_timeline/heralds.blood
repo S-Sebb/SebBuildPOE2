@@ -883,6 +883,9 @@ fn apply_heralds_from_query(
             let rem_m: f64 = compute_remnant_effect_mult(st, cfg, t)
             session.ledger_hit(1i32, t_led, 0.0, 0.0, cfg.mrem_per_globe * 0.25 * p_ail * rem_m, false, 0.0)
         }
+    } else if cfg.mrem_khatal && !cfg.has_mrem {
+        // Any other GeneratesRemnants skill linked with Khatal's Rejuvenation grants stacks on kill pickups.
+        record_khatal_collected(mut st, t)
     }
 
     // On-kill Frenzy Charges (Cull The Weak only; Rending Dash grants FC strictly on its own killing blows)
@@ -1204,8 +1207,25 @@ fn apply_heralds_from_query(
     st.partial_break_until = -1.0
     st.corrosion_until = -1.0
     st.corrosion_from_t = t_death
+    // Eonyr's Thunder (`Eonyrs_Thunder.txt`, 1.0.0): Voltaic Fulmination deals 15% of corpse max Life as Lightning
+    // in a 2m radius when an Electrocuted enemy dies. Cannot contribute to Electrocution buildup.
+    if cfg.primary_eonyr && t_death < st.electrocute_until - 1e-9 {
+        let eonyr_dmg: f64 = 0.15 * st.cur_target_max_life * std.f64.max(0.0, 1.0 - cfg.eonyr_light_res) * std.f64.max(0.0, st.step_enemy_taken_mult)
+        if eonyr_dmg > 0.0 && cfg.replay.size() > 0i32 {
+            let prev_sup_sh: bool = st.suppress_shroud_reset
+            st.suppress_shroud_reset = step_flags.suppress_shroud_cd_reset
+            let _ = pack_explosion(mut st, cfg, mut session, t_led, eonyr_dmg, 2.0 * live_replay(st, cfg, t_led).radius_scale)
+            st.suppress_shroud_reset = prev_sup_sh
+            st.eonyr_explosions = st.eonyr_explosions + 1i32
+        } else if eonyr_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + eonyr_dmg
+            st.eonyr_explosions = st.eonyr_explosions + 1i32
+        }
+    }
     st.armour_break_acc = 0.0
     st.armour_broken_until = -1.0
+    st.sundered_armour_until = -1.0
+    st.uruk_breaks = 0i32
     st.maimed_until = -1.0
     st.impales_len = 0i32
     st.withers_len = 0i32
@@ -1267,6 +1287,7 @@ fn apply_heralds_from_query(
         // The next pack notices the character once this one is dead.
         enter_pack(mut st, cfg, st.packs_killed, cfg.replay.of_pack(st.packs_killed / cfg.replay.size()).gap_m() + cfg.replay.land_m)
         st.pack_travel_s = travel_s(st, cfg, t_death, 1.0, false)
+        st.pack_spawn_t = t_death + st.pack_travel_s
         // Despair.txt:17-25,293-299 and Elemental_Weakness.txt:67-95,442-448.
         // A different pack is outside the previous cast. Preserve auras,
         // actual cooldowns, energy and costs, discard target debuffs.
@@ -1281,6 +1302,8 @@ fn apply_heralds_from_query(
                 st.util.curses[j].next_cast_t = st.util.curses[j].cooldown_until
             }
         }
+    } else {
+        st.pack_spawn_t = t_death
     }
     let idx = if n > 0i32 { (next % n).to_u64() } else { 0u64 }
     st.mob_hp = next_pack_hp - st.nearby_damage[idx]

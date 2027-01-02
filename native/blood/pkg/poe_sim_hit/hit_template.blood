@@ -179,6 +179,11 @@ pub struct TemplateBuildOptions {
     pub bone_spire_crit_dmg_bonus: f64,
     pub has_seviras_devotion: bool,
     pub sevira_nova_ad_pct: f64,
+    // Wave 2A Shard W2-L1 Lineage Support hit options.
+    pub more_hit_vs_isolated: f64 = 0.0,
+    pub flamepierce_min_fire: f64 = 0.0,
+    pub flamepierce_max_fire: f64 = 0.0,
+    pub returning_always_pierce: bool = false,
     pub purple_flame_extra_chaos_per_stack: f64,
     pub karui_pct: f64,
     pub atalui_rate: f64,
@@ -710,6 +715,12 @@ pub struct SkillHitTemplate {
     pub sevira_blood_nova_phys_avg: f64,
     pub sevira_blood_nova_crit_chance: f64,
     pub sevira_blood_nova_crit_dmg_bonus: f64,
+    // Wave 2A Shard W2-L1 Lineage Support template fields.
+    pub more_hit_vs_isolated: f64 = 0.0,
+    pub flamepierce_min_fire: f64 = 0.0,
+    pub flamepierce_max_fire: f64 = 0.0,
+    pub returning_always_pierce: bool = false,
+    pub greatwolf_cb_frac: f64 = 0.0,
 
     // Embedded `HitCoreInputC` template for zero-marshalling direct `eval_hit_core` call.
     pub core_inp: sebbuild.combat_sim.HitCoreInputC,
@@ -1446,10 +1457,12 @@ pub fn build_skill_hit_template_with_opts(
             sup_more_dmg = sup_more_dmg * 1.30
         }
     }
+    let greatwolf_cb_frac: f64 = 0.0
     if opts.greatwolf && skill.is_attack {
         // #133 Bloodmoon Beams expected contribution with a charge generator.
         let beam = 60.0 + 157.0 * std.f64.clamp((eff_lv.to_f64() - 1.0) / 19.0, 0.0, 1.0)
         let mult = 1.0 + std.f64.min(0.35, 0.20 * beam / std.f64.max(100.0, row.attack_dmg_pct))
+        greatwolf_cb_frac = (mult - 1.0) / mult
         sup_more_base_dmg = sup_more_base_dmg * mult
         sup_more_dmg = sup_more_dmg * mult
     }
@@ -2592,6 +2605,11 @@ pub fn build_skill_hit_template_with_opts(
         sevira_blood_nova_phys_avg: sevira_avg,
         sevira_blood_nova_crit_chance: sevira_cc,
         sevira_blood_nova_crit_dmg_bonus: sevira_cdb,
+        more_hit_vs_isolated: opts.more_hit_vs_isolated,
+        flamepierce_min_fire: opts.flamepierce_min_fire,
+        flamepierce_max_fire: opts.flamepierce_max_fire,
+        returning_always_pierce: opts.returning_always_pierce,
+        greatwolf_cb_frac,
         core_inp,
     }
     let (gross, life) = skill_costs(tpl, eff_spd)

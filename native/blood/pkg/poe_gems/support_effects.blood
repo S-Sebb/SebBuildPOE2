@@ -45,11 +45,14 @@ pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
 pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
 pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
 pub const SMFLAG_ZERPHI_GLORY: u64 = 1u64 << 37u64
-// Wave 2A Shard W2-R2 reserved bits (46..54).
+// Wave 2A Shard W2-R2 reserved bits (46..54) + W2-L1 lineage helper flags (50..52, keeping 38..45 free for W2-R1).
 pub const SMFLAG_BRINK_NO_STUN: u64 = 1u64 << 46u64
 pub const SMFLAG_ALWAYS_HIT_FULL_LIFE: u64 = 1u64 << 47u64
 pub const SMFLAG_DAZE_FULL_LIFE: u64 = 1u64 << 48u64
 pub const SMFLAG_FROSTFIRE_CONSUME: u64 = 1u64 << 49u64
+pub const SMFLAG_RETURNING_ALWAYS_PIERCE: u64 = 1u64 << 50u64
+pub const SMFLAG_FLAMEPIERCE: u64 = 1u64 << 51u64
+pub const SMFLAG_SUNDERED_ARMOUR: u64 = 1u64 << 52u64
 // Wave 2A Shard W2-R3 reserved bits (55..63, disjoint from W2-R1/W2-R2).
 pub const SMFLAG_BREAK_ENDURANCE: u64 = 1u64 << 55u64
 pub const SMFLAG_IMPACT_SHOCKWAVE: u64 = 1u64 << 56u64
@@ -310,6 +313,13 @@ pub struct SupportMechParams {
     pub overchannel_more_dmg: f64 = 0.0,
     pub steadfast_stun_thresh_more: f64 = 1.0,
     pub steadfast_ailment_thresh_more: f64 = 1.0,
+    // Wave 2A Shard W2-L1 Lineage Support parameters.
+    pub more_hit_vs_isolated: f64 = 0.0,
+    pub echoed_aoe_inc: f64 = 0.0,
+    pub flamepierce_min_fire: f64 = 0.0,
+    pub flamepierce_max_fire: f64 = 0.0,
+    pub consume_freeze_cb_pct: f64 = 0.0,
+    pub crushed_armour_break_pct: f64 = 0.0,
 }
 
 pub fn SupportMechParams.has_flag(m: SupportMechParams, flag: u64) -> bool {
@@ -860,7 +870,9 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.extra_chains = mech.extra_chains + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "base_projectile_speed_+%" {
             mech.inc_proj_speed = mech.inc_proj_speed + val / 100.0
-        } else if key == "support_slower_projectiles_projectile_speed_+%_final" {
+        } else if key == "support_slower_projectiles_projectile_speed_+%_final"
+            || key == "support_multiple_arrows_projectile_speed_+%_final"
+        {
             mech.more_proj_speed = mul_pct(mech.more_proj_speed, val)
         } else if key == "support_increased_armour_break_armour_break_amount_+%_final" {
             mech.more_armour_break = mul_pct(mech.more_armour_break, val)
@@ -1061,8 +1073,23 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.gain_light_after_shock = val / 100.0
         } else if key == "support_innervate_chance_to_shock_+%_final" {
             mech.more_shock_chance_mult = mul_pct(mech.more_shock_chance_mult, val)
-        } else if key == "support_active_skill_consume_enemy_freeze_to_gain_damage_+%_final" {
+        } else if key == "support_active_skill_consume_enemy_freeze_to_gain_damage_+%_final"
+            || key == "support_morrigans_refuge_damage_+%_final_vs_frozen_enemies"
+        {
             mech.more_consuming_freeze = val / 100.0
+        } else if key == "support_voranas_siege_hit_damage_+%_final_vs_isolated_enemies" {
+            mech.more_hit_vs_isolated = val / 100.0
+        } else if key == "echoed_spell_area_of_effect_+%" {
+            mech.echoed_aoe_inc = mech.echoed_aoe_inc + val / 100.0
+            mech.echoed_aoe_inc_pct = mech.echoed_aoe_inc_pct + val
+        } else if key == "flamepierce_minimum_added_fire_damage_if_pierced_ignited_enemy" {
+            mech.flamepierce_min_fire = val
+        } else if key == "flamepierce_maximum_added_fire_damage_if_pierced_ignited_enemy" {
+            mech.flamepierce_max_fire = val
+        } else if key == "consume_freeze_on_hit_to_inflict_corrupted_blood_%_damage_dealt" {
+            mech.consume_freeze_cb_pct = val / 100.0
+        } else if key == "crushed_target_%_physical_damage_taken_as_armour_break" {
+            mech.crushed_armour_break_pct = val / 100.0
         } else if key == "support_%_chance_to_trigger_forward_sword_on_attack_hit" {
             mech.triggers_impaling_blade = val >= 100.0
         } else if key == "support_charge_inhibitor_damage_+%_final_if_you_have_charge" {
@@ -1196,8 +1223,6 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             mech.bursting_plague_cap_pct = mech.bursting_plague_cap_pct + val
         } else if key == "support_consume_power_charge_to_gain_curse_duration_+%_final" {
             mech.abide_hex_more_dur_pct = mech.abide_hex_more_dur_pct + val
-        } else if key == "echoed_spell_area_of_effect_+%" {
-            mech.echoed_aoe_inc_pct = mech.echoed_aoe_inc_pct + val
         } else if key == "base_number_of_additional_fissures" {
             mech.extra_fissures = mech.extra_fissures + sebbuild.poe_types.lua_round(val).to_i32()
         } else if key == "number_of_dual_cascade_aftershocks" {
@@ -1311,6 +1336,12 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_PROJECTILES_FORK
         } else if g == "always_pierce" {
             flags = flags | SMFLAG_ALWAYS_PIERCE
+        } else if g == "returning_projectiles_always_pierce" {
+            flags = flags | SMFLAG_RETURNING_ALWAYS_PIERCE
+        } else if g == "flamepierce_pierce_one_ignited_enemy" {
+            flags = flags | SMFLAG_FLAMEPIERCE
+        } else if g == "support_hits_inflict_sundered_armour_on_hit" {
+            flags = flags | SMFLAG_SUNDERED_ARMOUR
         } else if g == "projectiles_nova" {
             flags = flags | SMFLAG_PROJECTILES_NOVA
         } else if g == "strikes_are_ancestrally_boosted" {

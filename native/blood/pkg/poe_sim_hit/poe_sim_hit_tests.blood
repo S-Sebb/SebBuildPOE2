@@ -3772,3 +3772,82 @@ test "W2-R2 exposure non-stacking, longshot distance, sitting duck, jolt, and ov
     ds_oc.channel_s = 1.5
     assert approx_eq(evaluate_template_hit(tpl_oc, ds_oc).pre_mit[DT_FIRE], 115.0, 1e-6)
 }
+
+test "W2-L1 Uruk permanent phys taken, Sundered Armour, Vorana Isolated, Esh lucky, Innocence Flamepierce, Greatwolf CB, Amalgam return" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let ws = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("W2L1")
+
+    // 1. Uruk's Smelting: permanent +5% phys taken per full break up to 4 (+20%), even after armour break expires.
+    let opts_u = TemplateBuildOptions.default()
+    opts_u.has_uruk = true
+    let tpl_u = build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_u)
+    let ds_u = HitDynState.default()
+    ds_u.enemy_armour_broken = false
+    ds_u.uruk_breaks = 3i32
+    assert approx_eq(evaluate_template_hit(tpl_u, ds_u).post_mit[DT_PHYS], 115.0, 1e-9)
+    ds_u.uruk_breaks = 9i32
+    assert approx_eq(evaluate_template_hit(tpl_u, ds_u).post_mit[DT_PHYS], 120.0, 1e-9)
+
+    // 2. Sundered Armour: +25% phys taken stacking with Fully Broken Armour, and applies to cold/light when AB does.
+    let opts_s = TemplateBuildOptions.default()
+    opts_s.armour_break_applies_to_cold = true
+    opts_s.armour_break_applies_to_lightning = true
+    let ws_ele = make_test_ws([100.0, 0.0, 100.0, 100.0, 0.0], [100.0, 0.0, 100.0, 100.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let tpl_s = build_skill_hit_template_with_opts(ws_ele, sk, eq, [], EnemyDefenseProfile.zero(), opts_s)
+    let ds_s = HitDynState.default()
+    ds_s.enemy_armour_broken = true
+    ds_s.enemy_sundered = true
+    let hb_s = evaluate_template_hit(tpl_s, ds_s)
+    assert approx_eq(hb_s.post_mit[DT_PHYS], 150.0, 1e-9)
+    assert approx_eq(hb_s.post_mit[DT_COLD], 150.0, 1e-9)
+    assert approx_eq(hb_s.post_mit[DT_LIGHT], 150.0, 1e-9)
+
+    // 3. Vorana's Siege: +25% more Hit dmg vs Isolated (boss), 0% in packs.
+    let opts_v = TemplateBuildOptions.default()
+    opts_v.more_hit_vs_isolated = 0.25
+    opts_v.is_boss_ctx = true
+    let hb_vb = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_v), HitDynState.default())
+    opts_v.is_boss_ctx = false
+    let hb_vp = evaluate_template_hit(build_skill_hit_template_with_opts(ws, sk, eq, [], EnemyDefenseProfile.zero(), opts_v), HitDynState.default())
+    assert approx_eq(hb_vb.post_mit[DT_PHYS], 125.0, 1e-9)
+    assert approx_eq(hb_vp.post_mit[DT_PHYS], 100.0, 1e-9)
+
+    // 4. Esh's Prowess: bimodal lucky lightning roll (0.25*lo + 0.75*hi) > uniform lucky (lo/3 + 2*hi/3).
+    let ws_l = make_test_ws([0.0, 0.0, 0.0, 10.0, 0.0], [0.0, 0.0, 0.0, 110.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let opts_unif = TemplateBuildOptions.default()
+    let opts_esh = TemplateBuildOptions.default()
+    opts_esh.has_eshs_prowess = true
+    let ds_lk = HitDynState.default()
+    ds_lk.all_damage_lucky = true
+    let hb_unif = evaluate_template_hit(build_skill_hit_template_with_opts(ws_l, sk, eq, [], EnemyDefenseProfile.zero(), opts_unif), ds_lk)
+    let hb_esh = evaluate_template_hit(build_skill_hit_template_with_opts(ws_l, sk, eq, [], EnemyDefenseProfile.zero(), opts_esh), ds_lk)
+    assert approx_eq(hb_unif.post_mit[DT_LIGHT], 10.0 / 3.0 + 220.0 / 3.0, 1e-6)
+    assert approx_eq(hb_esh.post_mit[DT_LIGHT], 0.25 * 10.0 + 0.75 * 110.0, 1e-6)
+    assert hb_esh.post_mit[DT_LIGHT] > hb_unif.post_mit[DT_LIGHT]
+
+    // 5. Innocence's Ambition: +20..30 flat Fire on Ignited projectile hits in packs, 0 in boss or non-ignited.
+    let sk_p = make_attack_skill(100.0, 0.0)
+    sk_p.is_projectile = true
+    let opts_fp = TemplateBuildOptions.default()
+    opts_fp.flamepierce_min_fire = 20.0
+    opts_fp.flamepierce_max_fire = 30.0
+    opts_fp.is_boss_ctx = false
+    let ds_ig = HitDynState.default()
+    ds_ig.enemy_ignited = true
+    let tpl_fp = build_skill_hit_template_with_opts(ws, sk_p, eq, [], EnemyDefenseProfile.zero(), opts_fp)
+    assert approx_eq(evaluate_template_hit(tpl_fp, ds_ig).post_mit[DT_FIRE], 25.0, 1e-9)
+    assert approx_eq(evaluate_template_hit(tpl_fp, HitDynState.default()).post_mit[DT_FIRE], 0.0, 1e-9)
+    opts_fp.is_boss_ctx = true
+    let tpl_fp_b = build_skill_hit_template_with_opts(ws, sk_p, eq, [], EnemyDefenseProfile.zero(), opts_fp)
+    assert approx_eq(evaluate_template_hit(tpl_fp_b, ds_ig).post_mit[DT_FIRE], 0.0, 1e-9)
+
+    // 6. Greatwolf's Bane CB fraction & Breachlord's Amalgam return pierce propagation.
+    let opts_gw = TemplateBuildOptions.default()
+    opts_gw.greatwolf = true
+    opts_gw.returning_always_pierce = true
+    let tpl_gw = build_skill_hit_template_with_opts(ws, sk_p, eq, [], EnemyDefenseProfile.zero(), opts_gw)
+    assert tpl_gw.greatwolf_cb_frac > 0.0 && tpl_gw.greatwolf_cb_frac < 0.35
+    assert tpl_gw.returning_always_pierce
+}

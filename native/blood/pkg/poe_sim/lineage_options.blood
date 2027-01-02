@@ -16,6 +16,10 @@ priv fn apply_lineage_options(
     opts.has_medved = lm.has(sebbuild.poe_gems.LINEAGE_MEDVED)
     opts.has_styrns_ferocity = lm.has(sebbuild.poe_gems.LINEAGE_FEROCITY)
     opts.has_seviras_devotion = lm.has(sebbuild.poe_gems.LINEAGE_SEVIRA)
+    opts.has_lundaras_gale = lm.has(sebbuild.poe_gems.LINEAGE_LUNDARA)
+    opts.is_storm = has_skill_type_tag(world, skill, "Storm")
+    opts.has_uruk = lm.has(sebbuild.poe_gems.LINEAGE_URUK)
+    opts.has_eshs_prowess = lm.has(sebbuild.poe_gems.LINEAGE_ESH_PROWESS)
     opts.rigwald = lm.has(sebbuild.poe_gems.LINEAGE_RIGWALD)
     if lm.has(sebbuild.poe_gems.LINEAGE_ESH) { opts.extra_gft[23u64] = opts.extra_gft[23u64] + 0.40 }
     if lm.has(sebbuild.poe_gems.LINEAGE_TUL) { opts.extra_gft[22u64] = opts.extra_gft[22u64] + 0.40 }

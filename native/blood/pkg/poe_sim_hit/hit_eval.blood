@@ -52,6 +52,7 @@ pub struct HitDynState {
     pub enemy_electrocuted: bool,
     pub enemy_maimed: bool,
     pub enemy_armour_broken: bool,
+    pub enemy_sundered: bool = false,
     pub enemy_intimidated: bool,
     pub parried_more: f64 = 0.0,   // more Attack damage taken while Parried
     pub enemy_cursed: bool,
@@ -425,6 +426,15 @@ priv fn evaluate_hit_with_medved_stacks(
             b_max[DT_FIRE + i] += tpl.flat_vs_ailment[2u64 * i + 1u64] * p
         }
     }
+    // Innocence's Ambition (Innocences_Ambition.txt): projectiles gain flat Fire when piercing an Ignited enemy in packs.
+    if tpl.is_projectile && !tpl.is_boss_ctx && tpl.flamepierce_max_fire > 0.0 {
+        let p_ign: f64 = if dyn_state.enemy_ignited { 1.0 } else { std.f64.clamp(dyn_state.target_ailments[0], 0.0, 1.0) }
+        if p_ign > 0.0 {
+            let fp_scale: f64 = p_ign * (if tpl.is_attack { tpl.ad_scale } else { 1.0 })
+            b_min[DT_FIRE] += tpl.flamepierce_min_fire * fp_scale
+            b_max[DT_FIRE] += tpl.flamepierce_max_fire * fp_scale
+        }
+    }
 
     // Dynamic gain-as-extra vector [Phys, Fire, Cold, Light, Chaos].
     let bhatair_cold: f64 = if tpl.has_bhatair && dyn_state.enemy_frozen && dyn_state.rage >= 2.0 {
@@ -501,6 +511,10 @@ priv fn evaluate_hit_with_medved_stacks(
     }
     if dyn_state.war_banner_active && tpl.is_attack {
         global_more = global_more * 1.25
+    }
+    // Vorana's Siege (Voranas_Siege.txt, Keywords.txt:5538): +25% more Hit damage vs Isolated targets (bosses).
+    if tpl.is_boss_ctx && tpl.more_hit_vs_isolated > 0.0 {
+        global_more = global_more * (1.0 + tpl.more_hit_vs_isolated)
     }
     let less_rage_m: f64 = std.f64.max(0.0, 1.0 - tpl.less_rage_effect_pct / 100.0)
     let eff_rage: i32 = if tpl.is_attack {
@@ -713,19 +727,24 @@ priv fn evaluate_hit_with_medved_stacks(
         1.0 + tpl.enemy_dmg_taken_inc_pct / 100.0 + shock_inc + yoke_inc + intimidate_inc + cursed_inc + frozen_taken_inc,
     )
 
-    // Physical taken additions (armour break, open wound, Uruk's Smelting).
-    let uruk_inc: f64 = if dyn_state.enemy_armour_broken && tpl.has_uruk {
+    // Physical taken additions (armour break, sundered armour, open wound, Uruk's Smelting).
+    // Uruk's Smelting (Uruks_Smelting.txt): permanent +5% phys taken per full break on target, up to +20%.
+    let uruk_inc: f64 = if tpl.has_uruk {
         0.05 * std.num.clamp(dyn_state.uruk_breaks, 0i32, 4i32).to_f64()
     } else {
         0.0
     }
+    // Sundered Armour (Keywords.txt:5518-5535): +25% phys taken on Fully Broken targets, stacks with Fully Broken Armour.
+    let sunder_inc: f64 = if dyn_state.enemy_sundered { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
     let phys_t_inc: f64 = (if dyn_state.enemy_armour_broken { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 })
+        + sunder_inc
         + open_wound_phys_taken_inc(tpl, dyn_state.enemy_bleeding)
         + uruk_inc
         + dyn_state.sitting_duck_phys_taken_pct / 100.0
 
-    let cold_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
-    let light_t_add: f64 = (if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 })
+    let ab_ele_mult: f64 = (if dyn_state.enemy_armour_broken { 1.0 } else { 0.0 }) + (if dyn_state.enemy_sundered { 1.0 } else { 0.0 })
+    let cold_t_add: f64 = if ab_ele_mult > 0.0 && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC * ab_ele_mult } else { 0.0 }
+    let light_t_add: f64 = (if ab_ele_mult > 0.0 && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC * ab_ele_mult } else { 0.0 })
         + dyn_state.jolt_light_taken_pct / 100.0
 
     let res_delta: f64 = if tpl.zero_ele_res_in_presence {

@@ -2222,6 +2222,16 @@ pub struct SupportFoldMeta {
     pub empower_extra_skills: i32 = 0i32,
     pub load_bolt_on_kill_pct: f64 = 0.0,
     pub curse_zone: bool = false,
+    // Wave 2A Shard W2-L1 Lineage Support fold fields.
+    pub more_hit_vs_isolated: f64 = 0.0,
+    pub echoed_aoe_inc: f64 = 0.0,
+    pub flamepierce_min_fire: f64 = 0.0,
+    pub flamepierce_max_fire: f64 = 0.0,
+    pub flamepierce_pierce_ignited: bool = false,
+    pub returning_always_pierce: bool = false,
+    pub consume_freeze_cb_pct: f64 = 0.0,
+    pub crushed_armour_break_pct: f64 = 0.0,
+    pub sundered_on_hit: bool = false,
 }
 
 pub fn SupportFoldMeta.empty() -> SupportFoldMeta {
@@ -2577,6 +2587,31 @@ priv fn resolve_skill_and_supports_with_proj(
                     }
                     if mp.spell_echo_cascades > 0i32 {
                         meta.spell_echo_cascades = meta.spell_echo_cascades + mp.spell_echo_cascades
+                    }
+                    if mp.echoed_aoe_inc > 0.0 {
+                        meta.echoed_aoe_inc = meta.echoed_aoe_inc + mp.echoed_aoe_inc
+                    }
+                    if mp.more_hit_vs_isolated > 0.0 {
+                        meta.more_hit_vs_isolated = (1.0 + meta.more_hit_vs_isolated) * (1.0 + mp.more_hit_vs_isolated) - 1.0
+                    }
+                    if is_proj && mp.flamepierce_max_fire > 0.0 {
+                        meta.flamepierce_min_fire = meta.flamepierce_min_fire + mp.flamepierce_min_fire
+                        meta.flamepierce_max_fire = meta.flamepierce_max_fire + mp.flamepierce_max_fire
+                    }
+                    if is_proj && mp.has_flag(sebbuild.poe_gems.SMFLAG_FLAMEPIERCE) {
+                        meta.flamepierce_pierce_ignited = true
+                    }
+                    if is_proj && mp.has_flag(sebbuild.poe_gems.SMFLAG_RETURNING_ALWAYS_PIERCE) {
+                        meta.returning_always_pierce = true
+                    }
+                    if mp.consume_freeze_cb_pct > 0.0 {
+                        meta.consume_freeze_cb_pct = meta.consume_freeze_cb_pct + mp.consume_freeze_cb_pct
+                    }
+                    if mp.crushed_armour_break_pct > 0.0 {
+                        meta.crushed_armour_break_pct = meta.crushed_armour_break_pct + mp.crushed_armour_break_pct
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_SUNDERED_ARMOUR) {
+                        meta.sundered_on_hit = true
                     }
                     if mp.unleash_max_seals > 0i32 {
                         meta.unleash_max_seals = std.num.max(meta.unleash_max_seals, mp.unleash_max_seals)
@@ -3135,6 +3170,10 @@ priv fn build_template_opts(
         opts.extra_more_damage_mult = opts.extra_more_damage_mult * sebbuild.poe_sim_timeline.tul_avalanche_expected_echo_mult(ws_stats.block_pct, 1.5, 0.8)
     }
     opts.has_garukhan = sup_meta.bifurcates_crits
+    opts.more_hit_vs_isolated = sup_meta.more_hit_vs_isolated
+    opts.flamepierce_min_fire = sup_meta.flamepierce_min_fire
+    opts.flamepierce_max_fire = sup_meta.flamepierce_max_fire
+    opts.returning_always_pierce = sup_meta.returning_always_pierce && sk_spec.is_projectile
     if sk_spec.is_attack { opts.inc_atk_low_life += low_life_buff_damage(world, state, ws) }
     opts.embitter = sup_meta.embitter
     opts.attack_procs = sup_meta.attack_procs
@@ -4894,6 +4933,7 @@ pub struct TimelineRunFlags {
     pub has_buried_blade_source: bool = false,
     pub has_into_the_breach: bool = false,
     pub itb_khatal: bool = false,
+    pub mrem_khatal: bool = false,
     pub has_archon: bool = false,
     pub has_jagged_edge: bool = false,
     pub jagged_edge_gem_lv: i32 = 20i32,
@@ -5874,6 +5914,13 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.itb_rem_delay_s = sup_rem_delay_s
             rf.itb_rem_delayed_eff_pct = sup_rem_delayed_eff_pct
             rf.itb_more_dur = sup_more_dur
+        } else if sebbuild.poe_gems.get_skill_by_name(world.gems, sk.name) is .Some(rem_id)
+            && has_skill_type_tag(world, world.gems.skills[rem_id.to_u64()], "GeneratesRemnants")
+        {
+            // Khatal's Rejuvenation supports any remnant-creating skill, not just Into the Breach.
+            for link in sk.supports.view_of() {
+                if link == "Khatal's Rejuvenation" { rf.mrem_khatal = true }
+            }
         } else if sn == "archon of chayula" {
             rf.has_archon = true
             rf.archon_gem_lv = eff_lv
@@ -6275,6 +6322,7 @@ priv fn scan_timeline_run_flags(
     rf1.has_berserk = rf1.has_berserk || rf2.has_berserk
     rf1.has_into_the_breach = rf1.has_into_the_breach || rf2.has_into_the_breach
     rf1.itb_khatal = rf1.itb_khatal || rf2.itb_khatal
+    rf1.mrem_khatal = rf1.mrem_khatal || rf2.mrem_khatal
     rf1.has_archon = rf1.has_archon || rf2.has_archon
     rf1.has_echoing_strikes = rf1.has_echoing_strikes || rf2.has_echoing_strikes
     if rf1.intimidate is .None { rf1.intimidate = rf2.intimidate }
@@ -6587,6 +6635,8 @@ priv fn eval_step_with_ctx(
     }
     dyn_st.charge_reg_speed_inc = if ctx.has_charge_reg && st.frenzy > 0i32 { ctx.charge_reg_speed_inc } else { 0.0 }
     dyn_st.enemy_armour_reduction_flat = dyn_st.enemy_armour_reduction_flat + st.armour_break_acc + st.step_armour_reduction_flat
+    dyn_st.uruk_breaks = st.uruk_breaks
+    dyn_st.enemy_sundered = arm_broken && t < st.sundered_armour_until - 1e-9
     dyn_st.wither_stacks = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
     dyn_st.archon_active = archon_on
     dyn_st.war_banner_active = banner_on
@@ -6651,10 +6701,9 @@ priv fn eval_step_with_ctx(
     let ground_shock = if t < st.util.shocked_ground_until { 0.20 } else { 0.0 }
     dyn_st.enemy_shocked_mult = 1.0 + std.f64.max(ground_shock, st.active_shock_val)
     // R25 MAA 3 #2: Dread Longsword Intimidate-on-kill & Warcry Intimidate (`10%` increased damage taken).
-    // Her Declaration Intimidates for 4 seconds when an enemy enters your Presence. A boss
-    // enters once. New enemies of a pack are not credited.
+    // Her Declaration Intimidates for 4 seconds when an enemy enters your Presence (boss or pack spawn).
     dyn_st.enemy_intimidated = t < st.util.intimidate_until - 1e-9
-        || (ctx.tpl.has_her_declaration && ctx.is_boss && t < st.boss_spawn_t + 4.0)
+        || (ctx.tpl.has_her_declaration && t < (if ctx.is_boss { st.boss_spawn_t } else { st.pack_spawn_t }) + 4.0)
     if t < st.util.boosts.intimidated_until - 1e-9 {
         dyn_st.enemy_intimidated = true
         dyn_st.intimidate_effect = st.util.boosts.intimidate_effect
@@ -8315,9 +8364,16 @@ priv fn run_template_timeline_impl(
     }
 
     // Area coverage scaling: eff_aoe sqrt curve, base_pack_mult, chain_splash_mult, and w_cov.
+    // Zarokh's Refrain / Spell Echo: echoed AoE is already folded into `sup_meta.inc_aoe` via
+    // `echoed_aoe_inc_pct`; only apply `echoed_aoe_inc` fallback when `echoed_aoe_inc_pct <= 0.0`.
+    let echoed_aoe_bonus: f64 = if sup_meta.spell_echo_cascades > 0i32 && sup_meta.echoed_aoe_inc_pct <= 0.0 && sup_meta.echoed_aoe_inc > 0.0 {
+        100.0 * sup_meta.echoed_aoe_inc * sup_meta.spell_echo_cascades.to_f64() / (1.0 + sup_meta.spell_echo_cascades.to_f64())
+    } else {
+        0.0
+    }
     let eff_aoe: f64 = std.f64.max(
         0.25,
-        (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + tpl.scoped_aoe_inc + sup_meta.inc_aoe) / 100.0) * sup_meta.more_aoe,
+        (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + tpl.scoped_aoe_inc + sup_meta.inc_aoe + echoed_aoe_bonus) / 100.0) * sup_meta.more_aoe,
     )
     let aoe_cov: f64 = if eff_aoe < 1.0 { eff_aoe } else { std.f64.sqrt(eff_aoe) }
     // Upheaval / Seismic Upheaval, Tectonic Slams, Spell Cascade clear coverage bonuses.
@@ -8339,6 +8395,14 @@ priv fn run_template_timeline_impl(
         }
     }
     let base_pack_mult: f64 = effective_base_pack_mult(sk_spec, is_boss, tpl.is_aoe)
+    if !is_boss && tpl.is_projectile {
+        if tpl.returning_always_pierce {
+            base_pack_mult = std.f64.max(base_pack_mult, 2.0)
+        }
+        if sup_meta.flamepierce_pierce_ignited {
+            base_pack_mult = base_pack_mult + 0.25
+        }
+    }
     let chain_splash_mult: f64 = effective_chain_splash_mult(sk_spec, is_seq_chain)
     let w_cov: f64 = if is_boss {
         1.0
@@ -8743,7 +8807,7 @@ priv fn run_template_timeline_impl(
     if tpl.is_attack { util.boosts = main_attack_boosts(sup_meta, ws_stats, rflags.ancestral_advantage) }
     util.gear = gear_events(ws_stats, tpl.is_attack)
     util.blind = blinder(ws_stats, sup_meta, tpl.is_attack)
-    util.hampered = hampered(ws_stats, sup_meta, tpl.has_her_declaration && is_boss)
+    util.hampered = hampered(ws_stats, sup_meta, tpl.has_her_declaration)
     if tpl.is_attack { set_impales(mut util.gear, ws_stats, rflags, tpl.is_dual_wield) }
     util.glory_per_boosted_use = ws_stats.stats.get(sebbuild.poe_types.STAT_GLORY_PER_BOOSTED_USE)
     if sk_low == "eviscerate" {
@@ -8937,15 +9001,27 @@ priv fn run_template_timeline_impl(
         moves_while_using: moves_while_using,
         primary_cooldown_s: tpl.cooldown_s,
         primary_arakaali: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_ARAKAALI),
-        // The remnant ledger currently records Into the Breach pickups only.
         primary_khatal: rflags.itb_khatal,
+        mrem_khatal: rflags.mrem_khatal,
         primary_medved: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEDVED),
         primary_meginord: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MEGINORD),
         primary_sustained: sup_meta.sustained,
         primary_prototype: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_PROTOTYPE),
         primary_vruun: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_VRUUN),
-        primary_ferocity: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_FEROCITY),
+        primary_ferocity: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_FEROCITY) && tpl.has_shield && tpl.is_attack,
+        primary_ferocity_ab_pct: if sup_meta.crushed_armour_break_pct > 0.0 { sup_meta.crushed_armour_break_pct } else { 0.10 },
         primary_paquate: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_PAQUATE) && sk_spec.is_warcry,
+        primary_uruk: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_URUK),
+        primary_sundered_on_hit: sup_meta.sundered_on_hit,
+        primary_morrigan: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_MORRIGAN),
+        morrigan_gem_lv: tpl.effective_gem_lv,
+        primary_sevira_malice: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_SEVIRA_MALICE),
+        sevira_malice_cb_pct: sup_meta.consume_freeze_cb_pct,
+        primary_solerai_spite: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_SOLERAI_SPITE),
+        primary_greatwolf_cb: tpl.greatwolf_cb_frac > 0.0,
+        greatwolf_cb_frac: tpl.greatwolf_cb_frac,
+        primary_eonyr: sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_EONYR),
+        eonyr_light_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_LIGHT],
         primary_max_uses: if sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_AMALGAM | sebbuild.poe_gems.LINEAGE_CONSTELLATION) { 3i32 } else { 1i32 },
         enemy_fire_res: tpl.enemy_res[sebbuild.poe_sim_hit.DT_FIRE],
         has_withering_disintegration: rflags.has_withering_disintegration,
