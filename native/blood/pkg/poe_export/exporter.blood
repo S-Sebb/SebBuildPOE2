@@ -1542,11 +1542,10 @@ fn measured_guide(sr: sebbuild.poe_types.UnifiedStageResult, zh: bool, db: sebbu
     let tips = Vec.new<str>()
     // LayoutScores.observe records the minimum, not the identity of the slowest layout.
     let tl = sr.sim.clear_timeline
-    if tl.ordinary_duration_s > 0.0 {
-        let count = i32_to_str(tl.min_ordinary_packs)
-        let goal = if sr.tier == .Campaign { i32_to_str(sebbuild.poe_sim.CAMPAIGN_PACKS) } else { "60" }
-        tips.push(if zh { "一般怪群各地形測試最少清完 ${count} 群（目標 ${goal} 群）" }
-            else { "Fewest full packs cleared across ordinary layouts: ${count} of ${goal}" })
+    let goal = if sr.tier == .Campaign { sebbuild.poe_sim.CAMPAIGN_PACKS } else { 60i32 }
+    if tl.ordinary_duration_s > 0.0 && tl.min_ordinary_packs < goal {
+        tips.push(if zh { "清怪可能停頓：最不利的地形只清完 ${tl.min_ordinary_packs} 群（共 ${goal} 群）" }
+            else { "Clearing can stall: in the worst map layout only ${tl.min_ordinary_packs} of ${goal} packs died" })
     }
     // Atziris_Splendour.txt:90-94 and https://poe2db.tw/us/Atziris_Splendour.
     // parse_additional_augment_slot_mask only credits explicitly named slots.
@@ -5022,9 +5021,9 @@ fn build_stage_build_doc_full_with_variants_and_tree(
         "${st_disp} - ${cls_or_asc} (${btitle})"
     }
     let author = if loc == .ZhTw {
-        "流亡黯道 2 1.0 ${btitle} 統一引擎流派包"
+        "流亡黯道 2 1.0 ${btitle} 流派攻略"
     } else {
-        "PoE2 1.0 ${btitle} Unified Engine Pack"
+        "PoE2 1.0 ${btitle} Build Guide"
     }
 
     // Build lookup maps for travel attrs, jewels, and validated ascendancy choices by raw node id
@@ -6439,7 +6438,7 @@ fn build_pob2_xml_with_measured_ehp(
         let ws3_items = Vec.new<str>()
         for it in sr.state.items {
             if it.slot != .Weapon3 && it.slot != .Offhand3 { continue }
-            let runes = if it.augments.is_empty() { "" } else { " + ${std.text.join(it.augments, ", ")}" }
+            let runes = if it.augments.is_empty() { "" } else { " + ${std.text.join([sebbuild.poe_export_core.augment_display_name(a) for a in it.augments], ", ")}" }
             if it.slot == .Weapon3 {
                 ws3_items.push("Weapon3=${it.name} (${it.base_name})${runes}")
             } else if it.slot == .Offhand3 {
@@ -6448,9 +6447,10 @@ fn build_pob2_xml_with_measured_ehp(
         }
         let extra = Vec.new<str>()
         if ws3_items.len() > 0u64 { extra.push("WS3 Gear: ${std.text.join(ws3_items, ", ")}") }
-        if sr.state.ws3_nodes.len() > 0u64 {
+        let third = set_three_passives(sr.state)
+        if !third.is_empty() {
             let ns = Vec.new<str>()
-            for nid in sr.state.ws3_nodes { ns.push(if raw_node(raw_tree, nid) is .Some(node) { node.name.clone() } else { i32_to_str(nid) }) }
+            for nid in third { ns.push(if raw_node(raw_tree, nid) is .Some(node) { node.name.clone() } else { i32_to_str(nid) }) }
             extra.push("WS3 Passives: ${std.text.join(ns, ", ")}")
         }
         if ws3_skills.len() > 0u64 { extra.push("WS3 Skills: ${std.text.join(ws3_skills, " / ")}") }
