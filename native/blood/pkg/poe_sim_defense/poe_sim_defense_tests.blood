@@ -2639,7 +2639,10 @@ test "PoB defaults distinguish a direct hit from the optional HaveEnergyShield c
     assert pob_evasion(ws, DefenseExtras { pob_primary_hit: true }) == 3000.0
     let conditional = DefenseExtras { pob_primary_hit: true, hit_enemy_recently: true, conditional_evasion_pct: 12.0 }
     assert pob_evasion(ws, conditional) == 2880.0
-    assert combat_evasion(ws, conditional) == 3300.0
+    // In a fight a fifth of the pool is Energy Shield, so a fifth of Immaterial stays: 3,000 + 300 - 240.
+    assert std.f64.abs(combat_evasion(ws, conditional) - 3060.0) < 1e-6
+    ws.max_life = 1.0
+    assert std.f64.abs(combat_evasion(ws, conditional) - 3300.0) < 1.0
 }
 
 test "Perfidy distinguishes typed avoidance, max hit and combat Presence" {

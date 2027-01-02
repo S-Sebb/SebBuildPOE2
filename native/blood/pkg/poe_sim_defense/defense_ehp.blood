@@ -394,6 +394,10 @@ pub fn pob_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExt
 priv fn combat_evasion(ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras) -> f64 {
     let inc = if ex.hit_enemy_recently { ws.stats.get(sebbuild.poe_types.STAT_EV_HIT_ENEMY_RECENTLY) } else { 0.0 }
     inc = inc + life_conditional_evasion_pct(ws, ex)
+    // Immaterial (19156) ends with the last Energy Shield, and the hits after that only meet Life.
+    if ws.max_es > 0.0 {
+        inc = inc - ws.stats.get(sebbuild.poe_types.STAT_EV_WHILE_HAS_ES) * std.f64.max(0.0, ws.max_life) / (ws.max_es + std.f64.max(0.0, ws.max_life))
+    }
     // Grace of the Ancestors (27704).
     if ws.stats.get(sebbuild.poe_types.STAT_TREE_STAT_NO_RAGE_EFFECT) <= 0.0 {
         inc = inc + ws.stats.get(sebbuild.poe_types.STAT_EVASION_PCT_PER_RAGE) * effective_combat_rage(ex)
