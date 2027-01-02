@@ -83,7 +83,110 @@ pub fn classify_time_lost_is_magic(j: TimeLostJewel) -> bool {
     classify_affix_rarity_is_magic(j.prefix_count(), j.suffix_count(), j.total_explicit_mods())
 }
 
+priv fn jewel_ascii_lower(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+priv fn jewel_is_plain_norm(s: str) -> bool {
+    let n = s.len()
+    let prev_space = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 32u8 {
+            if prev_space { return false }
+            prev_space = true
+        } else if b < 33u8 || b > 126u8 {
+            return false
+        } else {
+            prev_space = false
+        }
+    }
+    true
+}
+
+priv fn jewel_eq_norm_ci(s: str, lower_lit: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return lower_lit.is_empty() }
+    if s.byte(0u64) == 32u8 || s.byte(n - 1u64) == 32u8 || !jewel_is_plain_norm(s) {
+        return sebbuild.poe_types.norm_key(s) == lower_lit
+    }
+    if n != lower_lit.len() { return false }
+    for i in 0u64..n {
+        if jewel_ascii_lower(s.byte(i)) != lower_lit.byte(i) { return false }
+    }
+    true
+}
+
+priv fn jewel_eq_norm_ci_pair(a: str, b: str) -> bool {
+    let na = a.len()
+    let nb = b.len()
+    if na == 0u64 && nb == 0u64 { return true }
+    let a_plain = na > 0u64 && a.byte(0u64) != 32u8 && a.byte(na - 1u64) != 32u8 && jewel_is_plain_norm(a)
+    let b_plain = nb > 0u64 && b.byte(0u64) != 32u8 && b.byte(nb - 1u64) != 32u8 && jewel_is_plain_norm(b)
+    if !a_plain || !b_plain {
+        return sebbuild.poe_types.norm_key(a) == sebbuild.poe_types.norm_key(b)
+    }
+    if na != nb { return false }
+    for i in 0u64..na {
+        if jewel_ascii_lower(a.byte(i)) != jewel_ascii_lower(b.byte(i)) { return false }
+    }
+    true
+}
+
+priv fn jewel_contains_norm_ci(s: str, lower_needle: str) -> bool {
+    if !jewel_is_plain_norm(s) {
+        return sebbuild.poe_types.norm_key(s).contains(lower_needle)
+    }
+    let n = s.len()
+    let wn = lower_needle.len()
+    if wn == 0u64 { return true }
+    if wn > n { return false }
+    let first = lower_needle.byte(0u64)
+    let limit = n - wn
+    let i = 0u64
+    while i <= limit {
+        if jewel_ascii_lower(s.byte(i)) == first {
+            let ok = true
+            for j in 1u64..wn {
+                if jewel_ascii_lower(s.byte(i + j)) != lower_needle.byte(j) {
+                    ok = false
+                    break
+                }
+            }
+            if ok { return true }
+        }
+        i = i + 1u64
+    }
+    false
+}
+
 priv fn normalize_jewel_record_base(raw_base: str) -> str {
+    let trimmed = raw_base.trim()
+    if jewel_is_plain_norm(trimmed) {
+        let off = 0u64
+        if trimmed.len() >= 10u64 {
+            let pref = "time-lost "
+            let is_tl = true
+            for j in 0u64..10u64 {
+                if jewel_ascii_lower(trimmed.byte(j)) != pref.byte(j) {
+                    is_tl = false
+                    break
+                }
+            }
+            if is_tl {
+                off = 10u64
+                while off < trimmed.len() && trimmed.byte(off) == 32u8 {
+                    off = off + 1u64
+                }
+            }
+        }
+        let s = trimmed[off..trimmed.len()]
+        if jewel_eq_norm_ci(s, "emerald") { return "Emerald" }
+        if jewel_eq_norm_ci(s, "ruby") { return "Ruby" }
+        if jewel_eq_norm_ci(s, "sapphire") { return "Sapphire" }
+        if jewel_eq_norm_ci(s, "diamond") { return "Diamond" }
+        return ""
+    }
     let low = sebbuild.poe_types.norm_key(raw_base)
     let stripped = if low.starts_with("time-lost ") {
         low[10u64..low.len()].trim()
@@ -100,8 +203,10 @@ priv fn normalize_jewel_record_base(raw_base: str) -> str {
 }
 
 priv fn time_lost_ring_upgrades_radius(ring_name: str) -> bool {
-    let low = sebbuild.poe_types.norm_key(ring_name)
-    low == "medium" || low == "greater" || low == "large" || low == "grand"
+    jewel_eq_norm_ci(ring_name, "medium")
+        || jewel_eq_norm_ci(ring_name, "greater")
+        || jewel_eq_norm_ci(ring_name, "large")
+        || jewel_eq_norm_ci(ring_name, "grand")
 }
 
 // Shared affix-aware Magic vs Rare classifier over `poe_types.JewelRecord`
@@ -148,29 +253,27 @@ pub fn classify_jewel_record_is_magic(jw: sebbuild.poe_types.JewelRecord) -> boo
                     s = s + 1i32
                     continue
                 }
-                let raw_tgt = if i < jw.mod_targets.len() { sebbuild.poe_types.norm_key(jw.mod_targets[i]) } else { "" }
+                let is_des = false
+                let tgt = ""
                 let key = if raw_k.starts_with("notable:") {
+                    tgt = "notable"
                     raw_k[8u64..raw_k.len()].clone()
                 } else if raw_k.starts_with("small:") {
+                    tgt = "small"
                     raw_k[6u64..raw_k.len()].clone()
                 } else {
+                    if i < jw.mod_targets.len() {
+                        let mt = jw.mod_targets[i]
+                        if jewel_eq_norm_ci(mt, "desecrated") {
+                            tgt = "notable"
+                            is_des = true
+                        } else if jewel_eq_norm_ci(mt, "notable") {
+                            tgt = "notable"
+                        } else if jewel_eq_norm_ci(mt, "small") {
+                            tgt = "small"
+                        }
+                    }
                     raw_k.clone()
-                }
-                let tgt = if raw_k.starts_with("notable:") {
-                    "notable"
-                } else if raw_k.starts_with("small:") {
-                    "small"
-                } else if raw_tgt == "desecrated" {
-                    "notable"
-                } else if raw_tgt == "notable" || raw_tgt == "small" {
-                    raw_tgt.clone()
-                } else {
-                    ""
-                }
-                let is_des = if raw_k.starts_with("small:") {
-                    false
-                } else {
-                    raw_tgt == "desecrated"
                 }
                 let spec_opt: Option<TimeLostPoolSpec> = if is_des {
                     time_lost_pool_spec(base, "notable", key, true)
@@ -595,14 +698,10 @@ pub fn evaluate_heroic_tragedy(
     }
     let notable_nids = geom.mask_to_raw_ids(notable_mask)
     let empty_ov = Vec.new<str>()
-    let seed_res = td.evaluate_timeless_seed(
+    let seed_res = td.evaluate_timeless_seed_names(
         "heroic_tragedy", j.socket_nid, j.seed, notable_nids.view_of(),
         0i32, 0i32, 0i32, empty_ov.view_of(),
     )
-    let replaced_names = std.Map.new<i32, str>()
-    for e in seed_res.replaced_notables.entries() {
-        replaced_names.insert(e.0, e.1.dn.clone())
-    }
     HeroicTragedyEvaluation {
         leader: j.leader.clone(),
         seed: j.seed,
@@ -612,7 +711,7 @@ pub fn evaluate_heroic_tragedy(
         notable_mask: notable_mask,
         keystone_mask: ks_mask,
         converted_keystone: converted_ks,
-        replaced_notables: replaced_names,
+        replaced_notables: seed_res.replaced_names,
         stats: seed_res.stats,
     }
 }
@@ -665,16 +764,11 @@ pub fn evaluate_undying_hate(
     }
 
     let notable_nids = geom.mask_to_raw_ids(notable_mask)
-    let seed_res = td.evaluate_timeless_seed(
+    let seed_res = td.evaluate_timeless_seed_names(
         "undying_hate", j.socket_nid, j.seed, notable_nids.view_of(),
         n_small, n_attr, extra_trib, j.override_names.view_of(),
     )
     for e in seed_res.stats.entries() { add_stat(mut totals, e.0, e.1) }
-
-    let replaced_names = std.Map.new<i32, str>()
-    for e in seed_res.replaced_notables.entries() { replaced_names.insert(e.0, e.1.dn.clone()) }
-    let ov_names = std.Map.new<i32, str>()
-    for e in seed_res.override_placements.entries() { ov_names.insert(e.0, e.1.dn.clone()) }
 
     UndyingHateEvaluation {
         leader: j.leader.clone(),
@@ -686,8 +780,8 @@ pub fn evaluate_undying_hate(
         keystone_mask: ks_mask,
         converted_keystone: converted_ks,
         total_tribute: seed_res.total_tribute,
-        replaced_notables: replaced_names,
-        override_placements: ov_names,
+        replaced_notables: seed_res.replaced_names,
+        override_placements: seed_res.override_names,
         stats: totals,
     }
 }
@@ -707,19 +801,22 @@ pub fn evaluate_voices(j: VoicesJewel, geom: PassiveTreeGeometry) -> VoicesEvalu
 }
 
 pub fn count_affinity_items(equipped_items: [AffinityItem], tag: str) -> i32 {
-    let norm_tag = sebbuild.poe_types.norm_key(tag)
     let count = 0i32
     for item in equipped_items {
-        let slot_l = sebbuild.poe_types.norm_key(item.slot)
-        if std.text.contains(slot_l, "flask") || std.text.contains(slot_l, "charm") || std.text.contains(slot_l, "jewel") {
+        if jewel_contains_norm_ci(item.slot, "flask")
+            || jewel_contains_norm_ci(item.slot, "charm")
+            || jewel_contains_norm_ci(item.slot, "jewel")
+        {
             continue
         }
-        let cls_l = sebbuild.poe_types.norm_key(item.item_class)
-        if std.text.contains(cls_l, "flask") || std.text.contains(cls_l, "charm") || std.text.contains(cls_l, "jewel") {
+        if jewel_contains_norm_ci(item.item_class, "flask")
+            || jewel_contains_norm_ci(item.item_class, "charm")
+            || jewel_contains_norm_ci(item.item_class, "jewel")
+        {
             continue
         }
         let matched = for t in item.tags {
-            if sebbuild.poe_types.norm_key(t) == norm_tag { break true }
+            if jewel_eq_norm_ci_pair(t, tag) { break true }
         } else { false }
         if matched { count = count + 1i32 }
     }
@@ -836,21 +933,22 @@ priv fn add_skill_bonus(mut bonuses: Vec<(str, i32)>, skill: str, delta: i32) {
 }
 
 priv fn apply_flesh_crucible_penalty(mut totals: std.Map<str, f64>, penalty_type: str, penalty_pct: f64) {
-    let pt = sebbuild.poe_types.norm_key(penalty_type)
-    if pt == "" || penalty_pct == 0.0 { return }
+    if penalty_type == "" || penalty_pct == 0.0 { return }
     let mult: f64 = flesh_crucible_less_multiplier(penalty_pct)
-    match pt {
-        "less_life" => mul_stat(mut totals, "flesh_crucible_less_life", mult),
-        "less_mana" => mul_stat(mut totals, "flesh_crucible_less_mana", mult),
-        "less_defences" => mul_stat(mut totals, "flesh_crucible_less_defences", mult),
-        "less_ms" => mul_stat(mut totals, "flesh_crucible_less_ms", mult),
-        "less_spirit" => {
-            if penalty_pct > 0.0 {
-                add_stat(mut totals, "less_spirit", penalty_pct)
-            }
+    if jewel_eq_norm_ci(penalty_type, "less_life") {
+        mul_stat(mut totals, "flesh_crucible_less_life", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_mana") {
+        mul_stat(mut totals, "flesh_crucible_less_mana", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_defences") {
+        mul_stat(mut totals, "flesh_crucible_less_defences", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_ms") {
+        mul_stat(mut totals, "flesh_crucible_less_ms", mult)
+    } else if jewel_eq_norm_ci(penalty_type, "less_spirit") {
+        if penalty_pct > 0.0 {
+            add_stat(mut totals, "less_spirit", penalty_pct)
         }
-        "less_damage" => mul_stat(mut totals, "flesh_crucible_less_damage", mult),
-        _ => {}
+    } else if jewel_eq_norm_ci(penalty_type, "less_damage") {
+        mul_stat(mut totals, "flesh_crucible_less_damage", mult)
     }
 }
 

@@ -12,6 +12,8 @@ pub struct TimelessNotableDef {
     pub sd: Vec<str>,
     pub weight: u32,
     pub hash_val: u32,
+    pub parsed_sd: Vec<TimelessStatDelta> = [],
+    pub inc_tribute_pct: f64 = 0.0,
 }
 
 pub struct TimelessStatDelta {
@@ -53,6 +55,16 @@ pub struct TimelessSeedResult {
     pub replaced_notables: std.Map<i32, TimelessNotableDef>,
     pub override_placements: std.Map<i32, TimelessNotableDef>,
     pub total_tribute: i32,
+    pub stats: std.Map<str, f64>,
+}
+
+// Lightweight read-only seed evaluation result that carries only notable display names
+// (avoids cloning `TimelessNotableDef`, `sd`, and `parsed_sd` on every jewel eval).
+pub struct TimelessSeedNamesResult {
+    pub break_value: i32,
+    pub total_tribute: i32,
+    pub replaced_names: std.Map<i32, str>,
+    pub override_names: std.Map<i32, str>,
     pub stats: std.Map<str, f64>,
 }
 
@@ -98,7 +110,26 @@ priv fn parse_notable_def(obj: std.json.Cursor, is_override: bool) -> TimelessNo
         .Some(arr_v) => { let arr = arr_v; sd = parse_str_vec(mut arr)? }
         .None => {},
     }
-    TimelessNotableDef { id: id, dn: dn, sd: sd, weight: weight, hash_val: hash_val }
+    let parsed_sd = Vec.with_capacity<TimelessStatDelta>(sd.len())
+    let inc_tribute_pct: f64 = 0.0
+    for line in sd.view_of() {
+        let td = parse_timeless_stat_line(line)
+        for i in 0u64..td.keys.len() {
+            if td.keys[i] == "inc_tribute_pct" {
+                inc_tribute_pct = inc_tribute_pct + td.vals[i]
+            }
+        }
+        parsed_sd.push(td)
+    }
+    TimelessNotableDef {
+        id: id,
+        dn: dn,
+        sd: sd,
+        weight: weight,
+        hash_val: hash_val,
+        parsed_sd: parsed_sd,
+        inc_tribute_pct: inc_tribute_pct,
+    }
 }
 
 priv fn parse_timeless_section(sec: std.json.Cursor) -> TimelessSection fails { std.json.Bad } {
@@ -393,17 +424,16 @@ priv fn is_in_u32_vec(hay: [u32], needle: u32) -> bool {
     false
 }
 
-// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_eval_seed`.
-pub fn TimelessData.eval_conquered_notables(
-    d: TimelessData,
-    kind: str,
+// Non-cloning index-based seed evaluation against a borrowed `TimelessSection`.
+priv fn eval_conquered_indices_sec(
+    jewel_slots: std.Map<i32, u32>,
+    sec: TimelessSection,
     socket_nid: i32,
     seed: i32,
     node_ids: [i32],
-) -> (i32, std.Map<i32, TimelessNotableDef>) {
-    let out_map = std.Map.new<i32, TimelessNotableDef>()
-    let slot_idx = match d.jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return (0i32, out_map) }
-    let sec = match d.section(kind) { .Some(s) => s, .None => return (0i32, out_map) }
+) -> (i32, Vec<(i32, u64)>) {
+    let out = Vec.new<(i32, u64)>()
+    let slot_idx = match jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return (0i32, out) }
     let valid = sec.socket_valid_nodes.lookup(socket_nid) ?? Vec.new<u32>()
     let valid_view = valid.view_of()
     let filtered = Vec.new<u32>()
@@ -416,19 +446,92 @@ pub fn TimelessData.eval_conquered_notables(
         let empty_u32: [u32; 0] = []
         let empty_i32: [i32; 0] = []
         let brk0 = sebbuild.timeless_engine.timeless_eval_seed(seed_u, sec.version, slot_idx, empty_u32, empty_u32, mut empty_i32)
-        return (brk0, out_map)
+        return (brk0, out)
     }
     let picks = Vec.filled<i32>(filtered.len(), 0i32)
     let brk = sebbuild.timeless_engine.timeless_eval_seed(
         seed_u, sec.version, slot_idx, filtered.view_of(), sec.weights.view_of(), mut picks.view_of_mut()
     )
+    let pool_len = sec.pool.len()
     for i in 0u64..filtered.len() {
         let p = picks[i].to_u64()
-        if p < sec.pool.len() {
-            out_map.insert(std.u32.cast_signed(filtered[i]), sec.pool[p].clone())
+        if p < pool_len {
+            out.push((std.u32.cast_signed(filtered[i]), p))
         }
     }
+    (brk, out)
+}
+
+priv fn eval_conquered_notables_sec(
+    jewel_slots: std.Map<i32, u32>,
+    sec: TimelessSection,
+    socket_nid: i32,
+    seed: i32,
+    node_ids: [i32],
+) -> (i32, std.Map<i32, TimelessNotableDef>) {
+    let (brk, idxs) = eval_conquered_indices_sec(jewel_slots, sec, socket_nid, seed, node_ids)
+    let out_map = std.Map.new<i32, TimelessNotableDef>()
+    for pair in idxs {
+        out_map.insert(pair.0, sec.pool[pair.1].clone())
+    }
     (brk, out_map)
+}
+
+// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_eval_seed` (no `TimelessSection` clone).
+pub fn TimelessData.eval_conquered_notables(
+    d: TimelessData,
+    kind: str,
+    socket_nid: i32,
+    seed: i32,
+    node_ids: [i32],
+) -> (i32, std.Map<i32, TimelessNotableDef>) {
+    match kind {
+        "heroic_tragedy" => eval_conquered_notables_sec(d.jewel_slots, d.heroic_tragedy, socket_nid, seed, node_ids),
+        "undying_hate" => eval_conquered_notables_sec(d.jewel_slots, d.undying_hate, socket_nid, seed, node_ids),
+        _ => (0i32, std.Map.new<i32, TimelessNotableDef>()),
+    }
+}
+
+// Non-cloning index-based override placement for Undying Hate.
+priv fn place_override_indices(
+    d: TimelessData,
+    socket_nid: i32,
+    break_value: i32,
+    override_names: [str],
+) -> Vec<(i32, u64)> {
+    let out = Vec.new<(i32, u64)>()
+    if override_names.len() == 0u64 { return out }
+    let ov_sock = match d.override_sockets.lookup(socket_nid) { .Some(s) => s, .None => return out }
+    let n_cands = ov_sock.candidates.len()
+    if n_cands == 0u64 { return out }
+    let idxs = Vec.new<u64>()
+    for nm in override_names {
+        match d.override_by_name.lookup_str(nm) {
+            .Some(idx) => {
+                if idxs.len() < 2u64 { idxs.push(idx) }
+            }
+            .None => {},
+        }
+    }
+    if idxs.len() == 0u64 { return out }
+    let key3: u32 = if (ov_sock.candidates[0u64] & 1u32) != 0u32 {
+        ov_sock.candidates[n_cands - 1u64]
+    } else {
+        std.i32.cast_unsigned(socket_nid)
+    }
+    let h1 = d.overrides[idxs[0u64]].hash_val
+    let has2 = idxs.len() > 1u64
+    let h2: u32 = if has2 { d.overrides[idxs[1u64]].hash_val } else { 0u32 }
+    let pair = sebbuild.timeless_engine.timeless_place_overrides(
+        break_value, ov_sock.acc_base, key3, n_cands.to_i32(), h1, has2, h2
+    )
+    if pair.0 >= 0i32 && pair.0.to_u64() < n_cands {
+        out.push((std.u32.cast_signed(ov_sock.candidates[pair.0.to_u64()]), idxs[0u64]))
+    }
+    if has2 && pair.1 >= 0i32 && pair.1.to_u64() < n_cands {
+        out.push((std.u32.cast_signed(ov_sock.candidates[pair.1.to_u64()]), idxs[1u64]))
+    }
+    out
 }
 
 // Direct pure-Blood call into `sebbuild.timeless_engine.timeless_place_overrides`.
@@ -439,60 +542,42 @@ pub fn TimelessData.place_undying_hate_overrides(
     override_names: [str],
 ) -> std.Map<i32, TimelessNotableDef> {
     let out = std.Map.new<i32, TimelessNotableDef>()
-    if override_names.len() == 0u64 { return out }
-    let ov_sock = match d.override_sockets.lookup(socket_nid) { .Some(s) => s, .None => return out }
-    let n_cands = ov_sock.candidates.len()
-    if n_cands == 0u64 { return out }
-    let defs = Vec.new<TimelessNotableDef>()
-    for nm in override_names {
-        match d.override_by_name.lookup_str(nm) {
-            .Some(idx) => {
-                if defs.len() < 2u64 { defs.push(d.overrides[idx].clone()) }
-            }
-            .None => {},
-        }
-    }
-    if defs.len() == 0u64 { return out }
-    let key3: u32 = if (ov_sock.candidates[0u64] & 1u32) != 0u32 {
-        ov_sock.candidates[n_cands - 1u64]
-    } else {
-        std.i32.cast_unsigned(socket_nid)
-    }
-    let h1 = defs[0u64].hash_val
-    let has2 = defs.len() > 1u64
-    let h2: u32 = if has2 { defs[1u64].hash_val } else { 0u32 }
-    let pair = sebbuild.timeless_engine.timeless_place_overrides(
-        break_value, ov_sock.acc_base, key3, n_cands.to_i32(), h1, has2, h2
-    )
-    if pair.0 >= 0i32 && pair.0.to_u64() < n_cands {
-        out.insert(std.u32.cast_signed(ov_sock.candidates[pair.0.to_u64()]), defs[0u64].clone())
-    }
-    if has2 && pair.1 >= 0i32 && pair.1.to_u64() < n_cands {
-        out.insert(std.u32.cast_signed(ov_sock.candidates[pair.1.to_u64()]), defs[1u64].clone())
+    for pair in place_override_indices(d, socket_nid, break_value, override_names) {
+        out.insert(pair.0, d.overrides[pair.1].clone())
     }
     out
 }
 
+priv fn score_delta(td: TimelessStatDelta, stat_weights: std.Map<str, f64>, tribute_est: i32) -> f64 {
+    if !td.parsed { return 0.0 }
+    if td.min_tribute > 0i32 && tribute_est < td.min_tribute { return 0.0 }
+    let mult: f64 = if td.per_tribute_denom > 0i32 { (tribute_est / td.per_tribute_denom).to_f64() } else { 1.0 }
+    if mult <= 0.0 { return 0.0 }
+    let acc: f64 = 0.0
+    for i in 0u64..td.keys.len() {
+        let w: f64 = stat_weights.lookup_str(td.keys[i]) ?? 0.0
+        if w != 0.0 { acc = acc + w * td.vals[i] * mult }
+    }
+    acc
+}
+
 pub fn score_notable_def(ndef: TimelessNotableDef, stat_weights: std.Map<str, f64>, tribute_est: i32) -> f64 {
     let total: f64 = 0.0
-    for line in ndef.sd {
-        let td = parse_timeless_stat_line(line)
-        if !td.parsed { continue }
-        if td.min_tribute > 0i32 && tribute_est < td.min_tribute { continue }
-        let mult: f64 = if td.per_tribute_denom > 0i32 { (tribute_est / td.per_tribute_denom).to_f64() } else { 1.0 }
-        if mult <= 0.0 { continue }
-        for i in 0u64..td.keys.len() {
-            let w: f64 = stat_weights.lookup_str(td.keys[i]) ?? 0.0
-            if w != 0.0 { total = total + w * td.vals[i] * mult }
+    if !ndef.parsed_sd.is_empty() {
+        for td in ndef.parsed_sd {
+            total = total + score_delta(td, stat_weights, tribute_est)
         }
+        return total
+    }
+    for line in ndef.sd {
+        total = total + score_delta(parse_timeless_stat_line(line), stat_weights, tribute_est)
     }
     total
 }
 
-// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_scan_top_seeds`.
-pub fn TimelessData.scan_best_seeds(
-    d: TimelessData,
-    kind: str,
+priv fn scan_best_seeds_sec(
+    jewel_slots: std.Map<i32, u32>,
+    sec: TimelessSection,
     socket_nid: i32,
     allocated_notables: [i32],
     stat_weights: std.Map<str, f64>,
@@ -501,8 +586,7 @@ pub fn TimelessData.scan_best_seeds(
 ) -> Vec<(i32, f64)> {
     let out = Vec.new<(i32, f64)>()
     if top_k <= 0i32 { return out }
-    let slot_idx = match d.jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return out }
-    let sec = match d.section(kind) { .Some(s) => s, .None => return out }
+    let slot_idx = match jewel_slots.lookup(socket_nid) { .Some(s) => s, .None => return out }
     let valid = sec.socket_valid_nodes.lookup(socket_nid) ?? Vec.new<u32>()
     let valid_view = valid.view_of()
     let raw_nids = Vec.new<u32>()
@@ -540,6 +624,149 @@ pub fn TimelessData.scan_best_seeds(
     out
 }
 
+// Direct pure-Blood call into `sebbuild.timeless_engine.timeless_scan_top_seeds` (no `TimelessSection` clone).
+pub fn TimelessData.scan_best_seeds(
+    d: TimelessData,
+    kind: str,
+    socket_nid: i32,
+    allocated_notables: [i32],
+    stat_weights: std.Map<str, f64>,
+    tribute_est: i32,
+    top_k: i32,
+) -> Vec<(i32, f64)> {
+    match kind {
+        "heroic_tragedy" => scan_best_seeds_sec(d.jewel_slots, d.heroic_tragedy, socket_nid, allocated_notables, stat_weights, tribute_est, top_k),
+        "undying_hate" => scan_best_seeds_sec(d.jewel_slots, d.undying_hate, socket_nid, allocated_notables, stat_weights, tribute_est, top_k),
+        _ => Vec.new<(i32, f64)>(),
+    }
+}
+
+priv fn add_parsed_delta_stats(mut totals: std.Map<str, f64>, td: TimelessStatDelta, total_tribute: i32) {
+    if !td.parsed { return }
+    if td.min_tribute > 0i32 && total_tribute < td.min_tribute { return }
+    let mult: f64 = if td.per_tribute_denom > 0i32 { (total_tribute / td.per_tribute_denom).to_f64() } else { 1.0 }
+    if mult <= 0.0 { return }
+    for i in 0u64..td.keys.len() {
+        if td.keys[i] == "inc_tribute_pct" { continue }
+        add_stat(mut totals, td.keys[i], td.vals[i] * mult)
+    }
+}
+
+priv fn accumulate_notable_stats(mut totals: std.Map<str, f64>, nd: TimelessNotableDef, total_tribute: i32) {
+    if !nd.parsed_sd.is_empty() {
+        for td in nd.parsed_sd {
+            add_parsed_delta_stats(mut totals, td, total_tribute)
+        }
+        return
+    }
+    for line in nd.sd {
+        add_parsed_delta_stats(mut totals, parse_timeless_stat_line(line), total_tribute)
+    }
+}
+
+priv fn eval_seed_core_sec(
+    d: TimelessData,
+    sec: TimelessSection,
+    kind: str,
+    socket_nid: i32,
+    seed: i32,
+    conquered_notables: [i32],
+    num_small: i32,
+    num_attr: i32,
+    extra_tribute_flat: i32,
+    override_names: [str],
+) -> (i32, i32, Vec<(i32, u64)>, Vec<(i32, u64)>, std.Map<str, f64>) {
+    let is_uh = kind == "undying_hate"
+    let (brk, replaced_idxs) = eval_conquered_indices_sec(d.jewel_slots, sec, socket_nid, seed, conquered_notables)
+    let override_idxs = Vec.new<(i32, u64)>()
+    if is_uh && override_names.len() > 0u64 {
+        let conq_set = std.Set.new<i32>()
+        for n in conquered_notables { conq_set.insert(n) }
+        for pair in place_override_indices(d, socket_nid, brk, override_names) {
+            if conq_set.contains(pair.0) {
+                override_idxs.push(pair)
+            }
+        }
+    }
+    let effective = std.Map.new<i32, (bool, u64)>()
+    for pair in replaced_idxs { effective.insert(pair.0, (false, pair.1)) }
+    for pair in override_idxs { effective.insert(pair.0, (true, pair.1)) }
+
+    let base_tribute = if is_uh { 5i32 * num_small + 3i32 * num_attr + extra_tribute_flat } else { 0i32 }
+    let inc_tribute_pct: f64 = 0.0
+    if is_uh {
+        for e in effective.entries() {
+            let nd = if e.1.0 { d.overrides[e.1.1] } else { sec.pool[e.1.1] }
+            if !nd.parsed_sd.is_empty() {
+                inc_tribute_pct = inc_tribute_pct + nd.inc_tribute_pct
+            } else {
+                for line in nd.sd {
+                    let td = parse_timeless_stat_line(line)
+                    for i in 0u64..td.keys.len() {
+                        if td.keys[i] == "inc_tribute_pct" { inc_tribute_pct = inc_tribute_pct + td.vals[i] }
+                    }
+                }
+            }
+        }
+    }
+    let total_tribute = sebbuild.poe_types.floor_f64(base_tribute.to_f64() * (1.0 + inc_tribute_pct / 100.0) + 1e-9).to_i32()
+    let totals = std.Map.new<str, f64>()
+    for e in effective.entries() {
+        let nd = if e.1.0 { d.overrides[e.1.1] } else { sec.pool[e.1.1] }
+        accumulate_notable_stats(mut totals, nd, total_tribute)
+    }
+    (brk, total_tribute, replaced_idxs, override_idxs, totals)
+}
+
+// Read-only, zero-def-clone Timeless seed evaluator returning only notable display names and stats.
+pub fn TimelessData.evaluate_timeless_seed_names(
+    d: TimelessData,
+    kind: str,
+    socket_nid: i32,
+    seed: i32,
+    conquered_notables: [i32],
+    num_small: i32,
+    num_attr: i32,
+    extra_tribute_flat: i32,
+    override_names: [str],
+) -> TimelessSeedNamesResult {
+    let empty_rep = std.Map.new<i32, str>()
+    let empty_ov = std.Map.new<i32, str>()
+    let empty_st = std.Map.new<str, f64>()
+    let (brk, total_tribute, rep_idxs, ov_idxs, totals) = match kind {
+        "heroic_tragedy" => eval_seed_core_sec(
+            d, d.heroic_tragedy, kind, socket_nid, seed, conquered_notables, num_small, num_attr, extra_tribute_flat, override_names
+        ),
+        "undying_hate" => eval_seed_core_sec(
+            d, d.undying_hate, kind, socket_nid, seed, conquered_notables, num_small, num_attr, extra_tribute_flat, override_names
+        ),
+        _ => return TimelessSeedNamesResult {
+            break_value: 0i32,
+            total_tribute: 0i32,
+            replaced_names: empty_rep,
+            override_names: empty_ov,
+            stats: empty_st,
+        },
+    }
+    let replaced_names = std.Map.new<i32, str>()
+    let pool_is_ht = kind == "heroic_tragedy"
+    for pair in rep_idxs {
+        let dn = if pool_is_ht { d.heroic_tragedy.pool[pair.1].dn.clone() } else { d.undying_hate.pool[pair.1].dn.clone() }
+        replaced_names.insert(pair.0, dn)
+    }
+    let ov_names = std.Map.new<i32, str>()
+    for pair in ov_idxs {
+        ov_names.insert(pair.0, d.overrides[pair.1].dn.clone())
+    }
+    TimelessSeedNamesResult {
+        break_value: brk,
+        total_tribute: total_tribute,
+        replaced_names: replaced_names,
+        override_names: ov_names,
+        stats: totals,
+    }
+}
+
 pub fn TimelessData.evaluate_timeless_seed(
     d: TimelessData,
     kind: str,
@@ -551,50 +778,33 @@ pub fn TimelessData.evaluate_timeless_seed(
     extra_tribute_flat: i32,
     override_names: [str],
 ) -> TimelessSeedResult {
-    let pair = d.eval_conquered_notables(kind, socket_nid, seed, conquered_notables)
-    let brk = pair.0
-    let replaced = pair.1
-    let conq_set = std.Set.new<i32>()
-    for n in conquered_notables { conq_set.insert(n) }
+    let (brk, total_tribute, rep_idxs, ov_idxs, totals) = match kind {
+        "heroic_tragedy" => eval_seed_core_sec(
+            d, d.heroic_tragedy, kind, socket_nid, seed, conquered_notables, num_small, num_attr, extra_tribute_flat, override_names
+        ),
+        "undying_hate" => eval_seed_core_sec(
+            d, d.undying_hate, kind, socket_nid, seed, conquered_notables, num_small, num_attr, extra_tribute_flat, override_names
+        ),
+        _ => return TimelessSeedResult {
+            jewel_kind: kind.clone(),
+            socket_nid: socket_nid,
+            seed: seed,
+            break_value: 0i32,
+            replaced_notables: std.Map.new<i32, TimelessNotableDef>(),
+            override_placements: std.Map.new<i32, TimelessNotableDef>(),
+            total_tribute: 0i32,
+            stats: std.Map.new<str, f64>(),
+        },
+    }
+    let replaced = std.Map.new<i32, TimelessNotableDef>()
+    let pool_is_ht = kind == "heroic_tragedy"
+    for pair in rep_idxs {
+        let nd = if pool_is_ht { d.heroic_tragedy.pool[pair.1].clone() } else { d.undying_hate.pool[pair.1].clone() }
+        replaced.insert(pair.0, nd)
+    }
     let override_placements = std.Map.new<i32, TimelessNotableDef>()
-    if kind == "undying_hate" && override_names.len() > 0u64 {
-        let all_placed = d.place_undying_hate_overrides(socket_nid, brk, override_names)
-        for e in all_placed.entries() {
-            if conq_set.contains(e.0) {
-                override_placements.insert(e.0, e.1.clone())
-            }
-        }
-    }
-    let effective = std.Map.new<i32, TimelessNotableDef>()
-    for e in replaced.entries() { effective.insert(e.0, e.1.clone()) }
-    for e in override_placements.entries() { effective.insert(e.0, e.1.clone()) }
-
-    let base_tribute = if kind == "undying_hate" { 5i32 * num_small + 3i32 * num_attr + extra_tribute_flat } else { 0i32 }
-    let inc_tribute_pct: f64 = 0.0
-    if kind == "undying_hate" {
-        for e in effective.entries() {
-            for line in e.1.sd {
-                let td = parse_timeless_stat_line(line)
-                for i in 0u64..td.keys.len() {
-                    if td.keys[i] == "inc_tribute_pct" { inc_tribute_pct = inc_tribute_pct + td.vals[i] }
-                }
-            }
-        }
-    }
-    let total_tribute = sebbuild.poe_types.floor_f64(base_tribute.to_f64() * (1.0 + inc_tribute_pct / 100.0) + 1e-9).to_i32()
-    let totals = std.Map.new<str, f64>()
-    for e in effective.entries() {
-        for line in e.1.sd {
-            let td = parse_timeless_stat_line(line)
-            if !td.parsed { continue }
-            if td.min_tribute > 0i32 && total_tribute < td.min_tribute { continue }
-            let mult: f64 = if td.per_tribute_denom > 0i32 { (total_tribute / td.per_tribute_denom).to_f64() } else { 1.0 }
-            if mult <= 0.0 { continue }
-            for i in 0u64..td.keys.len() {
-                if td.keys[i] == "inc_tribute_pct" { continue }
-                add_stat(mut totals, td.keys[i], td.vals[i] * mult)
-            }
-        }
+    for pair in ov_idxs {
+        override_placements.insert(pair.0, d.overrides[pair.1].clone())
     }
     TimelessSeedResult {
         jewel_kind: kind.clone(),

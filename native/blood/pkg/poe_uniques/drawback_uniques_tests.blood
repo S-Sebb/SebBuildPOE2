@@ -161,3 +161,34 @@ test "W2-U2 drawback and benefit math checks across all modeled uniques" {
     assert is_modeled_drawback_unique("Decree of Loyalty")
     assert !is_modeled_drawback_unique("Font of Power")
 }
+
+test "OPT02 collect_drawback_summary_idx and has_gear_ancestral_bond_idx fast-exit and ignore_amulet" {
+    let rare_items = [
+        sebbuild.poe_types.LiteralItem { slot: .Boots, rarity: .Rare, name: "Ab Aeterno", base_name: "Grand Cuisses" },
+        sebbuild.poe_types.LiteralItem { slot: .Weapon1, rarity: .Rare, name: "Ancestral Arbalest", base_name: "Arbalest" },
+    ]
+    let all_rare_idxs: [u64; 2] = [0u64, 1u64]
+    let s_empty = collect_drawback_summary_idx(rare_items, all_rare_idxs, false)
+    assert !s_empty.ab_aeterno && !s_empty.ancestral_arbalest
+    assert !has_gear_ancestral_bond_idx(rare_items, all_rare_idxs, false)
+
+    let items = [
+        mk_du_unique("Ab Aeterno", .Boots, []),
+        mk_du_unique("Reins of the Lord", .Amulet, [
+            mk_du_affix("60% reduced additional Life Loss from Corrupted Blood", 60.0),
+        ]),
+        mk_du_unique("Ancestral Arbalest", .Weapon1, []),
+    ]
+    let idxs_only_boots: [u64; 1] = [0u64]
+    let s_boots = collect_drawback_summary_idx(items, idxs_only_boots, false)
+    assert s_boots.ab_aeterno && !s_boots.reins_of_the_lord && !s_boots.ancestral_arbalest
+    assert !has_gear_ancestral_bond_idx(items, idxs_only_boots, false)
+
+    let idxs_all: [u64; 3] = [0u64, 1u64, 2u64]
+    let s_on = collect_drawback_summary_idx(items, idxs_all, false)
+    assert s_on.ab_aeterno && s_on.reins_of_the_lord && s_on.reins_cb_red_pct == 60.0 && s_on.ancestral_arbalest
+    assert has_gear_ancestral_bond_idx(items, idxs_all, false)
+
+    let s_no_am = collect_drawback_summary_idx(items, idxs_all, true)
+    assert s_no_am.ab_aeterno && !s_no_am.reins_of_the_lord && s_no_am.ancestral_arbalest
+}

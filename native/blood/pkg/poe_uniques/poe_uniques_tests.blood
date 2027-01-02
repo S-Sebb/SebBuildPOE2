@@ -452,4 +452,26 @@ test "W2-U4 bespoke combat and defense uniques math and rarity gating" {
     assert !pandemonius_inverts_ele_res(true, false)
     assert has_bespoke_cd_mechanic("Matsya") && has_bespoke_cd_mechanic("Treefingers")
     assert !has_bespoke_cd_mechanic("Ordinary Rare")
+
+    // Fast-exit on non-unique slice.
+    let rare_only: [sebbuild.poe_types.LiteralItem; 1] = [nf_rare]
+    let rare_idx: [u64; 1] = [0u64]
+    assert scan_bespoke_cd_items(rare_only, rare_idx, false).mask == 0u32
+}
+
+test "OPT02 synthesize_unique_variants_opts toggles Mageblood 1470-variant expansion" {
+    provide { std.sys.Host } {
+        let db = load_real_db()?
+        let chase = test_stage(.Chase, 95i32, .None)
+
+        let single = synthesize_unique_variants_opts(db, "Mageblood", .Belt, chase, [], .None, 2147483647i32, false, false)
+        assert single.len() == 1u64
+        assert single[0u64].item.name == "Mageblood"
+
+        let full = synthesize_unique_variants_opts(db, "Mageblood", .Belt, chase, [], .None, 2147483647i32, false, true)
+        assert full.len() == 1470u64
+
+        let compat = synthesize_mageblood_variants(db, .Belt, chase, [], 2147483647i32, .None, false)
+        assert compat.len() == 1470u64
+    }
 }

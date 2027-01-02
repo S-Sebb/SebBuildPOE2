@@ -49,18 +49,17 @@ pub fn BespokeAbEffects.default() -> BespokeAbEffects {
     BespokeAbEffects {}
 }
 
-priv fn parse_rolled_on_line(item: sebbuild.poe_types.LiteralItem, phrase: str, fallback: f64) -> f64 {
+// `phrase_lower` must be a trimmed single-space lowercase ASCII string.
+priv fn parse_rolled_on_line(item: sebbuild.poe_types.LiteralItem, phrase_lower: str, fallback: f64) -> f64 {
     for ul in item.unique_lines.view_of() {
-        let low = sebbuild.poe_types.norm_key(ul)
-        if !low.contains(phrase) { continue }
+        if !contains_norm_ci(ul, phrase_lower) { continue }
         let nums = sebbuild.poe_items.extract_numbers(ul)
         if !nums.is_empty() {
             return nums[0]
         }
     }
     for imp in item.implicit_lines_override.view_of() {
-        let low = sebbuild.poe_types.norm_key(imp)
-        if !low.contains(phrase) { continue }
+        if !contains_norm_ci(imp, phrase_lower) { continue }
         let nums = sebbuild.poe_items.extract_numbers(imp)
         if !nums.is_empty() {
             return nums[0]
@@ -91,12 +90,23 @@ pub fn extract_bespoke_ab_effects_ex(
     ignore_amulet: bool,
 ) -> BespokeAbEffects {
     let fx = BespokeAbEffects.default()
+    let has_unique = false
     for idx in active_idxs {
         if idx >= items.len() { continue }
         let it = items[idx]
         if is_hand_slot(it.slot) && !it.base_name.is_empty() {
             fx.has_any_weapon = true
         }
+        if it.rarity == .Unique && (!ignore_amulet || it.slot != .Amulet) {
+            has_unique = true
+        }
+    }
+    if !has_unique {
+        return fx
+    }
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
         // Only genuine `.Unique` items grant unique-item bespoke mechanics.
         if it.rarity != .Unique {
             continue
@@ -104,37 +114,54 @@ pub fn extract_bespoke_ab_effects_ex(
         if ignore_amulet && it.slot == .Amulet {
             continue
         }
-        // Shared line: `Causes (X—Y)% increased Stun Buildup` (Marohi Erqi, Facebreaker, Dreadroar, Goldshaper, Hrimnor's Hymn)
-        let stun_b = parse_rolled_on_line(it, "increased stun buildup", -1.0)
-        if stun_b > 0.0 {
-            for ul in it.unique_lines.view_of() {
-                if sebbuild.poe_types.norm_key(ul).starts_with("causes ") && sebbuild.poe_types.norm_key(ul).contains("increased stun buildup") {
-                    let nums = sebbuild.poe_items.extract_numbers(ul)
-                    if !nums.is_empty() { fx.stun_buildup_inc_pct = fx.stun_buildup_inc_pct + nums[0] }
-                }
-            }
-            for imp in it.implicit_lines_override.view_of() {
-                if sebbuild.poe_types.norm_key(imp).starts_with("causes ") && sebbuild.poe_types.norm_key(imp).contains("increased stun buildup") {
-                    let nums = sebbuild.poe_items.extract_numbers(imp)
-                    if !nums.is_empty() { fx.stun_buildup_inc_pct = fx.stun_buildup_inc_pct + nums[0] }
-                }
-            }
-        }
-        // Shared flat physical hit reduction lines:
-        // Astramentis (-4 Attack Hits), Ashrend (-10 Attack Hits), Fairgraves' Curse (-30 Hits).
+        // Single-pass scan over `unique_lines` and `implicit_lines_override` for:
+        // - Shared line: `Causes (X—Y)% increased Stun Buildup` (Marohi Erqi, Facebreaker, Dreadroar, Goldshaper, Hrimnor's Hymn)
+        // - Shared flat physical hit reduction lines: Astramentis (-4), Ashrend (-10), Fairgraves' Curse (-30).
+        let first_stun_seen = false
+        let first_stun_val = -1.0
+        let stun_causes_sum = 0.0
         for ul in it.unique_lines.view_of() {
-            let low = sebbuild.poe_types.norm_key(ul)
-            if low.contains("physical damage taken from attack hits") || low.ends_with("physical damage taken from hits") {
-                if low.starts_with("-") {
-                    let nums = sebbuild.poe_items.extract_numbers(ul)
-                    if !nums.is_empty() {
-                        let v = std.f64.abs(nums[0])
-                        if v > 0.0 {
-                            fx.flat_phys_taken_red = fx.flat_phys_taken_red + v
-                        }
+            if contains_norm_ci(ul, "increased stun buildup") {
+                let nums = sebbuild.poe_items.extract_numbers(ul)
+                if !nums.is_empty() {
+                    if !first_stun_seen {
+                        first_stun_seen = true
+                        first_stun_val = nums[0]
+                    }
+                    if starts_with_norm_ci(ul, "causes ") {
+                        stun_causes_sum = stun_causes_sum + nums[0]
                     }
                 }
             }
+            if starts_with_norm_ci(ul, "-")
+                && (contains_norm_ci(ul, "physical damage taken from attack hits")
+                    || ends_with_norm_ci(ul, "physical damage taken from hits"))
+            {
+                let nums = sebbuild.poe_items.extract_numbers(ul)
+                if !nums.is_empty() {
+                    let v = std.f64.abs(nums[0])
+                    if v > 0.0 {
+                        fx.flat_phys_taken_red = fx.flat_phys_taken_red + v
+                    }
+                }
+            }
+        }
+        for imp in it.implicit_lines_override.view_of() {
+            if contains_norm_ci(imp, "increased stun buildup") {
+                let nums = sebbuild.poe_items.extract_numbers(imp)
+                if !nums.is_empty() {
+                    if !first_stun_seen {
+                        first_stun_seen = true
+                        first_stun_val = nums[0]
+                    }
+                    if starts_with_norm_ci(imp, "causes ") {
+                        stun_causes_sum = stun_causes_sum + nums[0]
+                    }
+                }
+            }
+        }
+        if first_stun_val > 0.0 {
+            fx.stun_buildup_inc_pct = fx.stun_buildup_inc_pct + stun_causes_sum
         }
         match it.name {
             "Doomfletch" => {

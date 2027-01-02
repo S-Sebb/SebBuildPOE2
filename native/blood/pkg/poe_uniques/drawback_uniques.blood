@@ -119,21 +119,36 @@ pub fn DrawbackSummary.default() -> DrawbackSummary {
 }
 
 // Extract the first numeric value rolled on a matching affix line, or `fallback`.
-priv fn du_affix_val(it: sebbuild.poe_types.LiteralItem, needle: str, fallback: f64) -> f64 {
-    let nk = sebbuild.poe_types.norm_key(needle)
+// `needle_lower` must be a trimmed single-space lowercase ASCII string.
+priv fn du_affix_val(it: sebbuild.poe_types.LiteralItem, needle_lower: str, fallback: f64) -> f64 {
     for af in it.affixes.view_of() {
-        let txt = sebbuild.poe_types.norm_key(af.text)
-        if txt.contains(nk) && af.values.len() > 0u64 {
+        if af.values.len() > 0u64 && contains_norm_ci(af.text, needle_lower) {
             return af.values[0u64]
         }
     }
     fallback
 }
 
-priv fn du_has_affix(it: sebbuild.poe_types.LiteralItem, needle: str) -> bool {
-    let nk = sebbuild.poe_types.norm_key(needle)
+priv fn du_has_affix(it: sebbuild.poe_types.LiteralItem, needle_lower: str) -> bool {
     for af in it.affixes.view_of() {
-        if sebbuild.poe_types.norm_key(af.text).contains(nk) {
+        if contains_norm_ci(af.text, needle_lower) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn has_gear_ancestral_bond_idx(
+    items: [sebbuild.poe_types.LiteralItem],
+    active_idxs: [u64],
+    ignore_amulet: bool,
+) -> bool {
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        if it.rarity != .Unique { continue }
+        if ignore_amulet && it.slot == .Amulet { continue }
+        if it.name == "Ancestral Arbalest" || du_has_affix(it, "ancestral bond") {
             return true
         }
     }
@@ -149,14 +164,8 @@ pub fn has_gear_ancestral_bond(items: [sebbuild.poe_types.LiteralItem]) -> bool 
     false
 }
 
-// Scan all active items for a weapon set and populate every modeled drawback unique flag & roll.
-// Note: defaults use midpoint/honest rolls when a synthetic test fixture constructs a unique by
-// name without affix text populated.
-pub fn collect_drawback_summary(items: [sebbuild.poe_types.LiteralItem]) -> DrawbackSummary {
-    let s = DrawbackSummary.default()
-    for it in items {
-        if it.rarity != .Unique { continue }
-        match it.name {
+priv fn apply_drawback_item(mut s: DrawbackSummary, it: sebbuild.poe_types.LiteralItem) {
+    match it.name {
             // --- U1 ---
             // Ab Aeterno: Dodge Roll avoids all Hits; Gain Overencumbrance for 4 seconds when you Dodge Roll
             "Ab Aeterno" => {
@@ -319,7 +328,53 @@ pub fn collect_drawback_summary(items: [sebbuild.poe_types.LiteralItem]) -> Draw
                 s.zerphis_serape = true
             },
             _ => {},
+    }
+}
+
+// Index-based drawback scanner for a weapon set — avoids deep-cloning active `LiteralItem`s.
+// Fast-exits immediately when no active item (respecting `ignore_amulet`) has `rarity == .Unique`.
+// Note: defaults use midpoint/honest rolls when a synthetic test fixture constructs a unique by
+// name without affix text populated.
+pub fn collect_drawback_summary_idx(
+    items: [sebbuild.poe_types.LiteralItem],
+    active_idxs: [u64],
+    ignore_amulet: bool,
+) -> DrawbackSummary {
+    let any_unique = false
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        if it.rarity == .Unique && (!ignore_amulet || it.slot != .Amulet) {
+            any_unique = true
+            break
         }
+    }
+    let s = DrawbackSummary.default()
+    if !any_unique { return s }
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        if it.rarity != .Unique { continue }
+        if ignore_amulet && it.slot == .Amulet { continue }
+        apply_drawback_item(mut s, it)
+    }
+    s
+}
+
+// Scan all active items for a weapon set and populate every modeled drawback unique flag & roll.
+pub fn collect_drawback_summary(items: [sebbuild.poe_types.LiteralItem]) -> DrawbackSummary {
+    let any_unique = false
+    for it in items {
+        if it.rarity == .Unique {
+            any_unique = true
+            break
+        }
+    }
+    let s = DrawbackSummary.default()
+    if !any_unique { return s }
+    for it in items {
+        if it.rarity != .Unique { continue }
+        apply_drawback_item(mut s, it)
     }
     s
 }
@@ -329,8 +384,7 @@ pub fn gear_max_endurance_charges(items: [sebbuild.poe_types.LiteralItem]) -> i3
     let bonus = 0i32
     for it in items {
         for af in it.affixes.view_of() {
-            let txt = sebbuild.poe_types.norm_key(af.text)
-            if txt.contains("maximum endurance charge") && af.values.len() > 0u64 {
+            if af.values.len() > 0u64 && contains_norm_ci(af.text, "maximum endurance charge") {
                 bonus = bonus + af.values[0u64].to_i32()
             }
         }

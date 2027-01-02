@@ -114,6 +114,34 @@ test "timeless_loader parses timeless_passives_1.0.json and matches timeless_eng
     assert uh_res.break_value == -5237i32
     assert uh_res.total_tribute >= 62i32
 
+    // Pre-parsed timeless notable lines populated at load time.
+    for nd in td.heroic_tragedy.pool {
+        assert nd.parsed_sd.len() == nd.sd.len()
+    }
+    for nd in td.undying_hate.pool {
+        assert nd.parsed_sd.len() == nd.sd.len()
+    }
+    for nd in td.overrides {
+        assert nd.parsed_sd.len() == nd.sd.len()
+    }
+
+    // Zero-def-clone `evaluate_timeless_seed_names` matches `evaluate_timeless_seed` identically.
+    let uh_names = td.evaluate_timeless_seed_names("undying_hate", 26725i32, 15000i32, nids, 10i32, 4i32, 0i32, ovs)
+    assert uh_names.break_value == uh_res.break_value
+    assert uh_names.total_tribute == uh_res.total_tribute
+    assert uh_names.replaced_names.len() == uh_res.replaced_notables.len()
+    assert uh_names.override_names.len() == uh_res.override_placements.len()
+    assert uh_names.stats.len() == uh_res.stats.len()
+    for e in uh_res.replaced_notables.entries() {
+        assert (uh_names.replaced_names.lookup(e.0) ?? "") == e.1.dn
+    }
+    for e in uh_res.override_placements.entries() {
+        assert (uh_names.override_names.lookup(e.0) ?? "") == e.1.dn
+    }
+    for e in uh_res.stats.entries() {
+        assert std.f64.abs((uh_names.stats.lookup_str(e.0) ?? 0.0) - e.1) < 1e-9
+    }
+
     // Fast pure-Blood seed scan check.
     let w = std.Map.new<str, f64>()
     w.insert("inc_fire", 1.0)

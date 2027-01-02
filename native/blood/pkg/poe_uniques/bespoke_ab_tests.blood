@@ -187,3 +187,27 @@ test "BUG3B-U3-003 extract_bespoke_ab_effects_ex skips amulet uniques when ignor
     assert fx_off.defiance_of_destiny_pct == 0.0
     assert std.f64.abs(fx_off.flat_phys_taken_red - 10.0) < 1e-9
 }
+
+test "OPT02 bespoke_ab preserves has_any_weapon without uniques and single-pass stun gate" {
+    let rare_wep: Vec<sebbuild.poe_types.LiteralItem> = []
+    rare_wep.push(sebbuild.poe_types.LiteralItem {
+        slot: .Weapon1, rarity: .Rare, name: "Iron Blade", base_name: "Spiked Club",
+    })
+    let rw_fx = extract_bespoke_ab_effects_all(rare_wep.view_of())
+    assert rw_fx.has_any_weapon && !rw_fx.facebreaker_active && rw_fx.stun_buildup_inc_pct == 0.0
+
+    // Leading 0% stun line suppresses later Causes lines (matches prior parse_rolled_on_line gate).
+    let zero_first: Vec<sebbuild.poe_types.LiteralItem> = []
+    zero_first.push(mk_unique("Marohi Erqi", .Weapon1, "Cultist Greathammer", [
+        "0% increased Stun Buildup",
+        "Causes 40% increased Stun Buildup",
+    ], []))
+    assert extract_bespoke_ab_effects_all(zero_first.view_of()).stun_buildup_inc_pct == 0.0
+
+    // Multiple Causes lines across unique_lines + implicit_lines_override sum cleanly.
+    let multi: Vec<sebbuild.poe_types.LiteralItem> = []
+    multi.push(mk_unique("Marohi Erqi", .Weapon1, "Cultist Greathammer", [
+        "Causes 25% increased Stun Buildup",
+    ], ["Causes 15% increased Stun Buildup"]))
+    assert std.f64.abs(extract_bespoke_ab_effects_all(multi.view_of()).stun_buildup_inc_pct - 40.0) < 1e-9
+}

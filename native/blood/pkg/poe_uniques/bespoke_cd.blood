@@ -53,12 +53,10 @@ pub fn is_bespoke_cd_unique(name: str) -> bool {
 }
 
 /// Extracts the first numeric value (or midpoint of `(lo-hi)` / `(lo—hi)`) from a
-/// modifier line containing `needle` (case-insensitive substring match).
-fn extract_first_num_matching(lines: [str], needle: str, fallback: f64) -> f64 {
-    let want = sebbuild.poe_types.norm_key(needle)
+/// modifier line containing `needle_lower` (trimmed single-space lowercase ASCII substring match).
+fn extract_first_num_matching(lines: [str], needle_lower: str, fallback: f64) -> f64 {
     for ln in lines {
-        let low = sebbuild.poe_types.norm_key(ln)
-        if !low.contains(want) {
+        if !contains_norm_ci(ln, needle_lower) {
             continue
         }
         let n = ln.len()
@@ -151,6 +149,16 @@ pub fn scan_bespoke_cd_items(
     ignore_amulet: bool,
 ) -> BespokeCdState {
     let st = BespokeCdState {}
+    let has_unique = false
+    for idx in active_idxs {
+        if idx >= items.len() { continue }
+        let it = items[idx]
+        if it.rarity == .Unique && (!ignore_amulet || it.slot != .Amulet) {
+            has_unique = true
+            break
+        }
+    }
+    if !has_unique { return st }
     for idx in active_idxs {
         if idx >= items.len() { continue }
         let it = items[idx]

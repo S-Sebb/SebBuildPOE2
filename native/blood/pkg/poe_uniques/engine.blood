@@ -46,6 +46,86 @@ fn eq_ascii_ci_at(s: str, pos: u64, word: str) -> bool {
     true
 }
 
+// Returns true when `s` contains only printable ASCII (no control chars, non-ASCII, or double spaces).
+fn is_plain_ascii_norm(s: str) -> bool {
+    let n = s.len()
+    let prev_space = false
+    for i in 0u64..n {
+        let b = s.byte(i)
+        if b == 32u8 {
+            if prev_space { return false }
+            prev_space = true
+        } else if b < 33u8 || b > 126u8 {
+            return false
+        } else {
+            prev_space = false
+        }
+    }
+    true
+}
+
+// Zero-alloc ASCII case-insensitive substring check matching `norm_key(s).contains(lower_needle)`
+// (where `lower_needle` is a trimmed single-space lowercase ASCII literal).
+fn contains_norm_ci(s: str, lower_needle: str) -> bool {
+    if !is_plain_ascii_norm(s) {
+        return sebbuild.poe_types.norm_key(s).contains(lower_needle)
+    }
+    let n = s.len()
+    let wn = lower_needle.len()
+    if wn == 0u64 { return true }
+    if wn > n { return false }
+    let first = lower_needle.byte(0u64)
+    let limit = n - wn
+    let i = 0u64
+    while i <= limit {
+        if ascii_lower_byte(s.byte(i)) == first {
+            let ok = true
+            for j in 1u64..wn {
+                if ascii_lower_byte(s.byte(i + j)) != lower_needle.byte(j) {
+                    ok = false
+                    break
+                }
+            }
+            if ok { return true }
+        }
+        i = i + 1u64
+    }
+    false
+}
+
+fn starts_with_norm_ci(s: str, lower_prefix: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return lower_prefix.is_empty() }
+    if s.byte(0u64) == 32u8 || !is_plain_ascii_norm(s) {
+        return sebbuild.poe_types.norm_key(s).starts_with(lower_prefix)
+    }
+    let pn = lower_prefix.len()
+    if pn > n { return false }
+    for j in 0u64..pn {
+        if ascii_lower_byte(s.byte(j)) != lower_prefix.byte(j) {
+            return false
+        }
+    }
+    true
+}
+
+fn ends_with_norm_ci(s: str, lower_suffix: str) -> bool {
+    let n = s.len()
+    if n == 0u64 { return lower_suffix.is_empty() }
+    if s.byte(n - 1u64) == 32u8 || !is_plain_ascii_norm(s) {
+        return sebbuild.poe_types.norm_key(s).ends_with(lower_suffix)
+    }
+    let sn = lower_suffix.len()
+    if sn > n { return false }
+    let off = n - sn
+    for j in 0u64..sn {
+        if ascii_lower_byte(s.byte(off + j)) != lower_suffix.byte(j) {
+            return false
+        }
+    }
+    true
+}
+
 fn contains_word_lower(low: str, word: str) -> bool {
     let n = low.len()
     let wn = word.len()
@@ -597,7 +677,7 @@ fn make_mageblood_variant(
     }
 }
 
-pub fn synthesize_mageblood_variants(
+pub fn synthesize_mageblood_variants_opts(
     db: UniqueDb,
     slot: sebbuild.poe_types.ItemSlot,
     stage: sebbuild.poe_types.StageSpec,
@@ -605,19 +685,21 @@ pub fn synthesize_mageblood_variants(
     max_variants: i32,
     remaining_budget_div: Option<f64>,
     prefer_ms: bool,
+    expand_legacy_belt_variants: bool,
 ) -> Vec<UniqueVariant> {
     let out = Vec.new<UniqueVariant>()
-    if db.mageblood_legacies.is_empty() {
+    if max_variants <= 0i32 || db.mageblood_legacies.is_empty() {
         return out
     }
     let .Some(mb_id) = db.get_id("Mageblood") else { return out }
     let .Some(mb_e) = db.get_entry_view(mb_id) else { return out }
 
     let live_price: f64 = mb_e.market_price_div
+    let eff_max: i32 = if expand_legacy_belt_variants { max_variants } else { 1i32 }
     // uniques_1.0.json:18232-18237. One bonus per distinct Legacy,
     // scaled by the total duplicate count. Repeating only the first
     // Legacy represents each possible effect set exactly once.
-    if max_variants > 3i32 && stat_weights.is_empty() {
+    if expand_legacy_belt_variants && max_variants > 3i32 && stat_weights.is_empty() {
         let n = db.mageblood_legacies.len()
         for a in 0u64..n {
             for b in a..n {
@@ -700,12 +782,12 @@ pub fn synthesize_mageblood_variants(
     }
 
     let primary = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv, live_price, slot, best_combo.view_of(), "")
-    if budget_ok(primary.price_div, remaining_budget_div) && out.len().to_i32() < max_variants {
+    if budget_ok(primary.price_div, remaining_budget_div) && out.len().to_i32() < eff_max {
         out.push(primary)
     }
 
     // Always emit a Bismuth resistance-fixing variant when room allows.
-    if out.len().to_i32() < max_variants && !best_combo.contains("Bismuth") {
+    if out.len().to_i32() < eff_max && !best_combo.contains("Bismuth") {
         let bis_legs = ["Bismuth", "Bismuth", "Quicksilver", "Diamond"]
         let bis_v = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv, live_price, slot, bis_legs, "bismuth")
         if budget_ok(bis_v.price_div, remaining_budget_div) {
@@ -714,7 +796,7 @@ pub fn synthesize_mageblood_variants(
     }
 
     // Emit Quicksilver mobility variant when preferred or room allows.
-    if (prefer_ms || out.len().to_i32() < max_variants) && out.len().to_i32() < max_variants && !best_combo.contains("Quicksilver") {
+    if (prefer_ms || out.len().to_i32() < eff_max) && out.len().to_i32() < eff_max && !best_combo.contains("Quicksilver") {
         let qs_legs = ["Quicksilver", "Quicksilver", "Diamond", "Bismuth"]
         let qs_v = make_mageblood_variant(db, mb_id, mb_e.base_name, mb_e.req_lv, live_price, slot, qs_legs, "quicksilver")
         if budget_ok(qs_v.price_div, remaining_budget_div) {
@@ -723,6 +805,18 @@ pub fn synthesize_mageblood_variants(
     }
 
     out
+}
+
+pub fn synthesize_mageblood_variants(
+    db: UniqueDb,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    stat_weights: [StatWeight],
+    max_variants: i32,
+    remaining_budget_div: Option<f64>,
+    prefer_ms: bool,
+) -> Vec<UniqueVariant> {
+    synthesize_mageblood_variants_opts(db, slot, stage, stat_weights, max_variants, remaining_budget_div, prefer_ms, true)
 }
 
 // ---------------------------------------------------------------------------
@@ -917,7 +1011,7 @@ pub fn prescreen_priced_uniques(
 // ---------------------------------------------------------------------------
 // Generic / Static + Primitive Unique Variant Synthesis
 // ---------------------------------------------------------------------------
-pub fn synthesize_unique_variants(
+pub fn synthesize_unique_variants_opts(
     db: UniqueDb,
     name: str,
     slot: sebbuild.poe_types.ItemSlot,
@@ -926,6 +1020,7 @@ pub fn synthesize_unique_variants(
     remaining_budget_div: Option<f64>,
     max_variants: i32,
     ci_active: bool,
+    expand_legacy_belt_variants: bool,
 ) -> Vec<UniqueVariant> {
     let out = Vec.new<UniqueVariant>()
     if max_variants <= 0i32 { return out }
@@ -938,7 +1033,9 @@ pub fn synthesize_unique_variants(
 
     if name == "Mageblood" {
         let prefer_ms = weight_for(stat_weights, "move_speed") > 0.0 || weight_for(stat_weights, "inc_ms") > 0.0
-        return synthesize_mageblood_variants(db, slot, stage, stat_weights, max_variants, remaining_budget_div, prefer_ms)
+        return synthesize_mageblood_variants_opts(
+            db, slot, stage, stat_weights, max_variants, remaining_budget_div, prefer_ms, expand_legacy_belt_variants
+        )
     }
 
     let price_div: f64 = e.market_price_div
@@ -999,6 +1096,21 @@ pub fn synthesize_unique_variants(
         name_socketable_type(mut out)
     }
     out
+}
+
+pub fn synthesize_unique_variants(
+    db: UniqueDb,
+    name: str,
+    slot: sebbuild.poe_types.ItemSlot,
+    stage: sebbuild.poe_types.StageSpec,
+    stat_weights: [StatWeight],
+    remaining_budget_div: Option<f64>,
+    max_variants: i32,
+    ci_active: bool,
+) -> Vec<UniqueVariant> {
+    synthesize_unique_variants_opts(
+        db, name, slot, stage, stat_weights, remaining_budget_div, max_variants, ci_active, true
+    )
 }
 
 // Dispatch hook for U3+U4 bespoke combat & defense unique metadata (`bespoke_cd.blood`).
