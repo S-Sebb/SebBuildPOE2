@@ -302,15 +302,18 @@ priv fn rotation_mapping_packages(
         let p = chosen[axis]
         if p.deficit == 99999i32 { continue }
         let base = p.state.skills[index]
-        if base.supports.contains("Behead II") { continue }
+        let takers = sebbuild.poe_gems.best_links(world.gems, stage, sebbuild.poe_gems.takes_rare_mods)
+        if takers.is_empty() { continue }
+        let link = world.gems.supports[takers[0u64].to_u64()].name
+        if base.supports.contains(link) { continue }
         for slot in 0u64..(base.supports.len() + 1u64) {
             let host = if slot < base.supports.len() {
                 sebbuild.poe_opt_skills_spirit.eq_without_support(base, slot)
             } else { base.clone() }
             host.skill_id = sebbuild.poe_gems.get_skill_by_name(world.gems, host.name) ?? host.skill_id
             host.support_ids = sync_skill_support_ids(world.gems, host.supports.view_of())
-            rotation_fit_links(world, stage, p.state, mut host, ["Behead II"])
-            if !host.supports.contains("Behead II") { continue }
+            rotation_fit_links(world, stage, p.state, mut host, [link.clone()])
+            if !host.supports.contains(link) { continue }
             let t = p.state.clone()
             t.skills[index] = host
             evals += rotation_keep(world, spec, stage, t, mut lane, mut paid)
@@ -493,8 +496,8 @@ fn search_rotations(
         for i in 0u64..map.skills.len() {
             let eq = map.skills[i]
             if eq.name != map.primary_clear_skill { continue }
-            for name in ["Behead II", "Behead I"] {
-                let .Some(id) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
+            for id in sebbuild.poe_gems.stage_links(world.gems, stage, sebbuild.poe_gems.takes_rare_mods) {
+                let name = world.gems.supports[id.to_u64()].name
                 if !is_support_allowed_for_skill_in_state(world.gems, map, eq, id, name) { continue }
                 for j in 0u64..(eq.supports.len() + 1u64) {
                     let host = eq.clone()
@@ -964,7 +967,7 @@ fn charge_link_trials(
                     || sup.more_phys_dmg > 1.0 || sup.more_ele_dmg > 1.0 || sup.more_max_phys > 1.0
                     || sup.more_area_dmg > 1.0 || sup.close_combat_max_more > 0.0
             } else {
-                sup.name == "Perpetual Charge" || sup.name == "Heightened Charges" || sup.close_combat_max_more > 0.0
+                m.stretches_charges || sup.close_combat_max_more > 0.0
             }
             if !relevant || !is_support_allowed_for_skill_in_state(world.gems, start, eq, sup.id, sup.name) { continue }
             for j in 0u64..(original.len() + 1u64) {
@@ -973,7 +976,7 @@ fn charge_link_trials(
                 else if ids.len().to_i32() < stage.max_links - 1i32 { ids.push(sup.id) }
                 else { continue }
                 let .Some(t) = support_trial_state(world, stage, start, i, host, ids.view_of(), price) else { continue }
-                out.push((t, !generator && (sup.name == "Heightened Charges" || sup.name == "Perpetual Charge")))
+                out.push((t, !generator && m.stretches_charges))
             }
         }
     }

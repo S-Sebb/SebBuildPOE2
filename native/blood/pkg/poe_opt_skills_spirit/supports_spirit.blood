@@ -311,36 +311,12 @@ pub fn sup_static_rank(
         + (if is_spl && mp.unleash_max_seals > 0i32 { 0.28 } else { 0.0 })
     let _ = is_chan
 
-    let nk = sebbuild.poe_types.norm_key(sup.name)
-    let is_zarokh: bool = nk == "zarokh's refrain" || nk == "zarokh's revolt"
-
-    let active_lin_bonus: f64 = 0.0
-    if sup.is_lineage {
-        if mp.more_armour_break > 1.0 {
-            active_lin_bonus = active_lin_bonus + 0.25 * (mp.more_armour_break - 1.0)
-        }
-        if nk == "zarokh's refrain" && is_spl {
-            active_lin_bonus = active_lin_bonus + 0.85
-        } else if nk == "zarokh's revolt" && is_spl {
-            active_lin_bonus = active_lin_bonus + 0.80
-        } else if nk == "atziri's communion" {
-            active_lin_bonus = active_lin_bonus + 0.25
-        } else {
-            active_lin_bonus = active_lin_bonus + 0.12
-        }
-    }
-
-    let defy_bonus: f64 = 0.0
-    if nk == "defy ii" || nk == "defy i" {
-        defy_bonus = if surrounded_active {
-            if mana_tight { 0.85 } else { 0.70 }
-        } else {
-            if mana_tight { 0.27 } else { 0.20 }
-        }
-    }
+    let echoes: bool = is_spl && (mp.spell_echo_cascades > 0i32 || mp.unleash_max_seals > 0i32)
+    let lineage_bonus: f64 = if sup.is_lineage { 0.12 + 0.25 * std.f64.max(0.0, mp.more_armour_break - 1.0) } else { 0.0 }
+    let lucky_bonus: f64 = if !mp.lucky_when_surrounded { 0.0 } else if surrounded_active { 0.70 } else { 0.20 }
 
     let downside_pen: f64 = 0.0
-    if mp.cooldown_s >= 4.0 && !is_zarokh {
+    if mp.cooldown_s >= 4.0 && !echoes {
         downside_pen = downside_pen - 0.20
     }
     if mp.cadence_lockout_s > 0.0 {
@@ -358,7 +334,7 @@ pub fn sup_static_rank(
     if mp.extra_es_cost_pct_of_mana > 0.0 {
         downside_pen = downside_pen - 0.25
     }
-    if mp.spell_echo_cascades > 0i32 && is_spl && nk != "zarokh's refrain" {
+    if mp.spell_echo_cascades > 0i32 && is_spl {
         downside_pen = downside_pen + 0.75
     }
     if mp.has_flag(sebbuild.poe_gems.SMFLAG_ARMOUR_BREAK_COLD) {
@@ -371,7 +347,7 @@ pub fn sup_static_rank(
     let dur_bonus: f64 = 0.08 * (sup.more_duration - 1.0)
     let tier_bonus: f64 = 0.015 * sup.tier.to_f64()
 
-    mults + adds + active_lin_bonus + defy_bonus + downside_pen + cost_bonus + lv_bonus + dur_bonus + tier_bonus
+    mults + adds + lineage_bonus + lucky_bonus + downside_pen + cost_bonus + lv_bonus + dur_bonus + tier_bonus
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +383,7 @@ priv fn push_unique_u16(mut dst: Vec<u16>, val: u16) -> bool {
 
 /// Deterministically shortlist legal supports using `poe_gems` bitset compatibility,
 /// combining `sup_static_rank` with optional 1-support marginal scores, preserving
-/// `+1 Gem Level` masteries, mana/efficiency fallbacks, Defy II/I when surrounded/tight,
+/// `+1 Gem Level` masteries, links that pay for the skill, Surrounded links when they matter,
 /// and optional STR/DEX/INT attribute diversity.
 pub fn shortlist_supports(
     db: sebbuild.poe_gems.GemDB,
@@ -499,8 +475,7 @@ pub fn shortlist_supports(
     // and links whose benefit depends on a different attack landing.
     for rid in reg_modeled.view_of() {
         let mp = db.support_mech[rid.to_u64()]
-        let name = db.supports[rid.to_u64()].name
-        if (sp.is_attack && (mp.extra_impale_extract > 0i32 || name == "Impale" || name == "Practiced Combo"))
+        if (sp.is_attack && (mp.extra_impale_extract > 0i32 || mp.impales_on_hit > 0i32 || mp.extra_combo_chance_pct > 0.0))
             || mp.rage_on_bleeding_hit > 0.0 || mp.extra_poison_stacks > 0i32 || mp.wither_per_threshold > 0.0
             || (!is_boss && (mp.life_bounty > 1.0 || mp.mana_bounty > 1.0)) {
             let _ = push_unique_u16(mut out, rid)
@@ -512,24 +487,16 @@ pub fn shortlist_supports(
     for rid in reg_modeled.view_of() {
         if eff_added >= 4i32 { break }
         if contains_u16(out.view_of(), rid) { continue }
-        let nm = db.supports[rid.to_u64()].name
-        if name_contains_lower(nm, "efficiency")
-            || name_contains_lower(nm, "inspiration")
-            || name_contains_lower(nm, "mana")
-            || name_contains_lower(nm, "lifetap")
-        {
+        if lowers_mana_cost(db, rid) || returns_mana(db, rid) {
             out.push(rid)
             eff_added = eff_added + 1i32
         }
     }
 
-    // Defy II / Defy I preservation when surrounded or mana tight.
+    // Links that act only while Surrounded, or that let a skill run without Mana then.
     if surrounded_active || mana_tight {
         for rid in rk_ids.view_of() {
-            let nk = sebbuild.poe_types.norm_key(db.supports[rid.to_u64()].name)
-            if nk == "defy ii" || nk == "defy i" {
-                let _ = push_unique_u16(mut out, rid)
-            }
+            if db.support_mech[rid.to_u64()].lucky_when_surrounded { let _ = push_unique_u16(mut out, rid) }
         }
     }
 
@@ -2790,7 +2757,7 @@ priv fn is_ailment_cc_enabler(
     if is_pure_poison_mag_support_entry(sup, mp) || requires_bleeding_entry(sup, mp) {
         return false
     }
-    if mp.bleed_chance_pct > 0.0
+    mp.bleed_chance_pct > 0.0
         || mp.poison_chance_pct > 0.0
         || mp.more_ignite_chance > 0.0
         || mp.more_shock_chance > 0.0
@@ -2800,26 +2767,6 @@ priv fn is_ailment_cc_enabler(
         || mp.more_ailment_mag > 1.0
         || mp.extra_impale_extract > 0i32
         || mp.has_flag(sebbuild.poe_gems.SMFLAG_CAN_PIN)
-    {
-        return true
-    }
-    let nm = sup.name
-    name_contains_lower(nm, "shock")
-        || name_contains_lower(nm, "freeze")
-        || name_contains_lower(nm, "frostbite")
-        || name_contains_lower(nm, "ignite")
-        || name_contains_lower(nm, "bleed")
-        || name_contains_lower(nm, "poison")
-        || name_contains_lower(nm, "blind")
-        || name_contains_lower(nm, "pin")
-        || name_contains_lower(nm, "maim")
-        || name_contains_lower(nm, "chill")
-        || name_contains_lower(nm, "electrocute")
-        || name_contains_lower(nm, "exposure")
-        || name_contains_lower(nm, "impale")
-        || name_contains_lower(nm, "culling")
-        || name_contains_lower(nm, "armour break")
-        || name_contains_lower(nm, "corrupting")
 }
 
 priv fn accept_secondary_cand(

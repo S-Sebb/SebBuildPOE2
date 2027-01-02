@@ -2015,7 +2015,7 @@ priv fn try_weapon_with_leech(
             let sup = world.gems.supports[si]
             // Keywords.txt:7172-7188, supports_1.0.1.json:37244-37273.
             // Vampiric Boost grants leech dynamically on eligible strikes.
-            if world.gems.support_mech[si].phys_life_leech_pct <= 0.0 && sup.name != "Silas' Hunger" { continue }
+            if !sebbuild.poe_gems.leeches_life(sup, world.gems.support_mech[si]) { continue }
             if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv || ids.contains(sup.id) { continue }
             if sup.is_lineage && (!stage.allow_lineage || used.has(sup.id)) { continue }
             if !sup.is_lineage && sup.tier.to_i32() > stage.max_support_tier { continue }
@@ -3820,9 +3820,9 @@ priv fn run_self_drain_unique_repair_pass(
     let best_sd_res = clone_sim_result(in_res)
     let sd_improved = false
     let evals = 0u64
-    // Pass A: Try socketing Life Leech III / II / I onto the primary skill whose timeline fails
+    // Pass A: Try socketing a life leech link onto the primary skill whose timeline fails
     // self_drain_ok (e.g., Soul Tether excess life leech -> ES on Clear/Expedition or Boss).
-    let leech_sups: [str; 3] = ["Life Leech III", "Life Leech II", "Life Leech I"]
+    let leech_sups = sebbuild.poe_gems.stage_links(world.gems, stage, sebbuild.poe_gems.leeches_life)
     let want_boss_sd = !best_sd_res.boss_timeline.self_drain_ok || !best_sd_res.boss_timeline.life_ok
     let want_clear_sd = !best_sd_res.clear_timeline.self_drain_ok
         || !best_sd_res.clear_timeline.life_ok
@@ -3836,17 +3836,8 @@ priv fn run_self_drain_unique_repair_pass(
         let is_clear_p = sebbuild.poe_types.norm_key(sk.name) == sebbuild.poe_types.norm_key(in_st.primary_clear_skill)
         if !((want_boss_sd && is_boss_p) || (want_clear_sd && is_clear_p)) { continue }
         let .Some(host_id) = sebbuild.poe_opt_skills_spirit.resolve_skill_id(world.gems, sk) else { continue }
-        for ls_name in leech_sups {
-            let .Some(ls_id) = sebbuild.poe_gems.get_support_by_name(world.gems, ls_name) else { continue }
-            if ls_id.to_u64() >= world.gems.supports.len() { continue }
-            let ls_def = world.gems.supports[ls_id.to_u64()]
-            if !ls_def.obtainable_in_101
-                || ls_def.req_level.to_i32() > stage.char_lv
-                || (stage.max_support_tier > 0i32 && ls_def.tier.to_i32() > stage.max_support_tier)
-                || (ls_def.is_lineage && !stage.allow_lineage)
-            {
-                continue
-            }
+        for ls_id in leech_sups.view_of() {
+            let ls_name = world.gems.supports[ls_id.to_u64()].name
             let already_has = for cur_s in sk.supports.view_of() {
                 if cur_s == ls_name { break true }
             } else { false }
@@ -9082,8 +9073,7 @@ priv fn append_combo_pair_trials(
     if ailith == 65535u16 { return }
     for id in initial { if id == ailith { return } }
     for partner in pool {
-        let name = db.supports[partner.to_u64()].name
-        if name != "Culmination I" && name != "Culmination II" && name != "Vruun's Inevitability" { continue }
+        if !db.support_mech[partner.to_u64()].stacks_combo { continue }
         if !sebbuild.poe_gems.validate_support_group(db, host, [partner, ailith]).ok { continue }
         let n = initial.len()
         let slots = n + std.num.clamp(open, 0i32, 2i32).to_u64()
@@ -9339,7 +9329,7 @@ priv fn run_full_support_2swap_sweep_ex_cached_verified(
             if !s.is_lineage && max_sup_tier > 0u8 && s.tier > max_sup_tier { continue }
             if s.req_level.to_i32() > stage.char_lv { continue }
             if !is_support_allowed_for_skill_with_flags(world.gems, cur_st, eq, s.id, s.name, host_flags) { continue }
-            if !is_fast && s.name == "Ailith's Chimes" {
+            if !is_fast && world.gems.support_mech[s.id.to_u64()].rewards_combo_spent {
                 let taken = for id in used_lin.view_of() { if id == s.id { break true } } else { false }
                 if !taken { ailith = s.id }
             }
@@ -12224,12 +12214,9 @@ fn challenge_clear_groups(
         let best: Option<sebbuild.poe_types.BuildState> = .None
         let best_fun = -1i32
         let best_obj = 0.0
-        for name in ["Behead II", "Behead I"] {
-            let .Some(sid) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else { continue }
-            let sup = world.gems.supports[sid.to_u64()]
-            if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
-                || sup.tier.to_i32() > stage.max_support_tier || eq.support_ids.contains(sid)
-                || !is_support_allowed_for_skill_in_state(world.gems, trial, eq, sid, name) { continue }
+        for sid in sebbuild.poe_gems.stage_links(world.gems, stage, sebbuild.poe_gems.takes_rare_mods) {
+            if eq.support_ids.contains(sid)
+                || !is_support_allowed_for_skill_in_state(world.gems, trial, eq, sid, world.gems.supports[sid.to_u64()].name) { continue }
             for j in 0u64..(eq.support_ids.len() + 1u64) {
                 let ids = eq.support_ids.clone()
                 if j < ids.len() { ids[j] = sid }

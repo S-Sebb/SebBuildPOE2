@@ -404,7 +404,7 @@ priv fn build_fixture_db() -> sebbuild.poe_gems.GemDB {
     scomps.push(mk_sup_compat())
 
     sups.push(mk_sup(6u16, "Defy II", 2u8, false, true, 5u16, 1.10, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
-    mechs.push(sebbuild.poe_gems.SupportMechParams {})
+    mechs.push(sebbuild.poe_gems.SupportMechParams { lucky_when_surrounded: true })
     scomps.push(mk_sup_compat())
 
     sups.push(mk_sup(7u16, "Spell Mastery", 2u8, false, true, 6u16, 1.0, 1.0, 1.0, 0u16, 100u16, 0u8, 0u8, 0u8))
@@ -471,7 +471,7 @@ priv fn build_fixture_db() -> sebbuild.poe_gems.GemDB {
     mk_db(skills, sk_compats, sups, mechs, scomps)
 }
 
-test "sup_static_rank gates unmodeled, boss AoE, Defy, and Zarokh" {
+test "sup_static_rank gates unmodeled, boss AoE and Surrounded links" {
     let db = build_fixture_db()
     let boss_sk = db.skills[0]
     // Unmodeled must always return -1.0
@@ -480,13 +480,10 @@ test "sup_static_rank gates unmodeled, boss AoE, Defy, and Zarokh" {
     let conc_boss = sup_static_rank(db.supports[0], db.support_mech[0], .Some(boss_sk.clone()), true, false, false)
     let conc_clr = sup_static_rank(db.supports[0], db.support_mech[0], .Some(boss_sk.clone()), false, false, false)
     assert(conc_boss > conc_clr)
-    // Defy II jumps when surrounded + mana tight
+    // A link that acts only while Surrounded (Defy II) ranks higher then
     let defy_idle = sup_static_rank(db.supports[6], db.support_mech[6], .Some(boss_sk.clone()), true, false, false)
     let defy_surr = sup_static_rank(db.supports[6], db.support_mech[6], .Some(boss_sk.clone()), true, true, true)
-    assert(defy_surr > defy_idle + 0.5)
-    // Zarokh's Refrain is NOT hit by the -0.20 cooldown penalty
-    let zar = sup_static_rank(db.supports[3], db.support_mech[3], .Some(boss_sk.clone()), true, false, false)
-    assert(zar > 0.5)
+    assert(defy_surr > defy_idle + 0.4)
 }
 
 test "shortlist_supports uses bitset compat, filters unmodeled, keeps mastery and Defy" {

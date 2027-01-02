@@ -84,6 +84,13 @@ pub struct SupportMechParams {
     pub shock_duration_inc: f64 = 0.0,
     pub poison_duration_mult: f64 = 1.0,
     pub extra_impale_extract: i32 = 0i32,
+    pub impales_on_hit: i32 = 0i32,
+    pub vampiric_boost: bool = false,
+    pub takes_rare_mods: bool = false,
+    pub stretches_charges: bool = false,
+    pub stacks_combo: bool = false,
+    pub rewards_combo_spent: bool = false,
+    pub extra_combo_chance_pct: f64 = 0.0,
     pub extra_poison_stacks: i32 = 0i32,
     pub wither_per_threshold: f64 = 0.0,
     pub life_bounty: f64 = 1.0,
@@ -470,7 +477,19 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
     for idx in 0u64..n_cs {
         let key = cs_keys[idx].clone()
         let val: f64 = cs_vals[idx]
-        if key == "slam_aftershock_chance_%" {
+        if key == "inflict_impale_X_times_on_hit" {
+            mech.impales_on_hit = val.to_i32()
+        } else if key == "additional_combo_gain_chance_%" {
+            mech.extra_combo_chance_pct = val
+        } else if key == "support_executioner_gain_one_rare_monster_mod_on_kill_ms" || key == "support_executioner_gain_two_rare_monster_mod_on_kill_ms" {
+            mech.takes_rare_mods = true
+        } else if key == "charge_skip_consume_chance_%" || key == "chance_%_to_double_effect_of_removing_charges" {
+            mech.stretches_charges = true
+        } else if key == "skill_maximum_number_of_combo_stacks" {
+            mech.stacks_combo = true
+        } else if key == "chance_%_to_gain_a_power_charge_per_combo_spent" {
+            mech.rewards_combo_spent = true
+        } else if key == "slam_aftershock_chance_%" {
             mech.slam_aftershock_chance = val / 100.0
         } else if key == "sand_disk_non_skill_physical_damage_%_to_gain_as_lightning" {
             mech.disk_extra_lightning = val / 100.0
@@ -979,6 +998,8 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_CANNOT_BLEED
         } else if g == "attack_damage_is_lucky_if_surrounded" {
             mech.lucky_when_surrounded = true
+        } else if g == "your_strikes_are_vampirically_boosted" {
+            mech.vampiric_boost = true
         } else if g == "skills_are_usable_without_mana_cost_while_surrounded" {
             mech.waive_shortfall_when_surrounded = true
         } else if g == "cannot_extract_impale" {

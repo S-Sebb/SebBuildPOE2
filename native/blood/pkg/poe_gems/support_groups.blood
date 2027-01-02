@@ -1,0 +1,46 @@
+// Groups of supports the search looks for, read from their modelled properties, so that no search
+// step has to know a support's name.
+namespace sebbuild.poe_gems
+
+/// Leeches Life itself or through Vampiric Boost (Keywords.txt:7172-7188).
+pub fn leeches_life(_sup: sebbuild.poe_types.SupportEffect, mp: SupportMechParams) -> bool { mp.phys_life_leech_pct > 0.0 || mp.vampiric_boost }
+
+/// A killing blow on a rare monster takes its modifiers (Behead_II.txt:45-46).
+pub fn takes_rare_mods(_sup: sebbuild.poe_types.SupportEffect, mp: SupportMechParams) -> bool { mp.takes_rare_mods }
+
+/// A persistent link that reserves Spirit of its own, such as Vitality.
+pub fn reserves_spirit(sup: sebbuild.poe_types.SupportEffect, _mp: SupportMechParams) -> bool { sup.add_spirit > 0u16 }
+
+/// The stage's supports of one kind, the highest tier first.
+pub fn stage_links(
+    db: GemDB, stage: sebbuild.poe_types.StageSpec, is: fn(sebbuild.poe_types.SupportEffect, SupportMechParams) -> bool,
+) -> Vec<u16> {
+    let out = Vec.new<u16>()
+    for sup in db.supports.view_of() {
+        if !sup.obtainable_in_101 || !sup.sim_modeled || sup.req_level.to_i32() > stage.char_lv
+            || (if sup.is_lineage { !stage.allow_lineage } else { sup.tier.to_i32() > stage.max_support_tier })
+            || !is(sup, db.support_mech[sup.id.to_u64()]) { continue }
+        out.push(sup.id)
+    }
+    out.sort_by({ (a: u16, b: u16) -> std.Ordering =>
+        let x = db.supports[a.to_u64()].tier
+        let y = db.supports[b.to_u64()].tier
+        if x > y { .Less } else if x < y { .Greater } else { std.text.cmp(db.supports[a.to_u64()].name, db.supports[b.to_u64()].name) }
+    })
+    out
+}
+
+/// The same links with only the highest tier of each family.
+pub fn best_links(
+    db: GemDB, stage: sebbuild.poe_types.StageSpec, is: fn(sebbuild.poe_types.SupportEffect, SupportMechParams) -> bool,
+) -> Vec<u16> {
+    let out = Vec.new<u16>()
+    let used = FamilyBitSet448.empty()
+    for id in stage_links(db, stage, is) {
+        let sup = db.supports[id.to_u64()]
+        if has_family_conflict(used, sup) { continue }
+        record_families(mut used, sup)
+        out.push(id)
+    }
+    out
+}
