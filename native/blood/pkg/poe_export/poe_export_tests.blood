@@ -4037,7 +4037,7 @@ test "Heroic Tragedy attribute delta satisfies PoB2 0.28 missing Intelligence wa
     let td = sebbuild.poe_jewels.TimelessData.from_file(std.path.join(rpaths.poe2db_dir, "timeless_passives_1.0.json"))?
 
     let st = make_stub_stage_result(7i32, "Early", .Early).state
-    st.shared_nodes = [2843i32]
+    st.shared_nodes = [36044i32, 2843i32]
     st.jewels = [sebbuild.poe_types.JewelRecord {
         kind: .HeroicTragedy,
         name: "Heroic Tragedy",
@@ -4075,6 +4075,70 @@ test "Heroic Tragedy attribute delta satisfies PoB2 0.28 missing Intelligence wa
     let all_ok = AttrReqCheck { str_ok: true, dex_ok: true, int_ok: true }
     assert !is_timeless_explained_attr_warning("You are exceeding augment limit with: Fenumus' Rune of Agony", 0.0, 0.0, 15.0, all_ok)
     assert !is_timeless_explained_attr_warning("You do not meet the Strength requirement of Ornate Ringmail", 0.0, 0.0, 15.0, all_ok)
+} }
+
+test "WS1-only timeless jewel gives zero WS2 delta and includes disconnected notables when active" { provide { std.sys.SystemFs, std.sys.SystemEnv } {
+    let repo_root = "../.."
+    let rpaths = sebbuild.poe_types.repo_paths(repo_root)
+    let gem_db = sebbuild.poe_gems.load_gem_db(rpaths.poe2db_dir)?
+    let (raw_tree, _) = sebbuild.poe_mods.load_passive_tree(sebbuild.poe_mods.Catalog.load(rpaths.poe2db_dir, gem_db)?, rpaths.tree_json)?
+    let geom = sebbuild.poe_jewels.PassiveTreeGeometry.from_file(rpaths.tree_json)?
+    let td = sebbuild.poe_jewels.TimelessData.from_file(std.path.join(rpaths.poe2db_dir, "timeless_passives_1.0.json"))?
+
+    // Socket 36044 allocated on WS1 only; notable 2843 allocated via disconnected_nodes
+    // (e.g. From Nothing / Controlled Metamorphosis).
+    let st = make_stub_stage_result(7i32, "Early", .Early).state
+    st.shared_nodes = []
+    st.ws1_nodes = [36044i32]
+    st.ws2_nodes = []
+    st.disconnected_nodes = [2843i32]
+    st.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .HeroicTragedy,
+        name: "Heroic Tragedy",
+        base_name: "Timeless Jewel",
+        socket_nid: 36044i32,
+        leader: "Vorana",
+        keystone_name: "Vorana",
+        seed: 1000i32,
+    }]
+
+    let (ds1, dd1, di1) = timeless_attr_delta_for_ws(st.clone(), raw_tree, 1i32, .Some(geom.clone()), .Some(td.clone()))
+    assert ds1 == 0.0 && dd1 == 0.0 && di1 == 15.0
+
+    let (ds2, dd2, di2) = timeless_attr_delta_for_ws(st.clone(), raw_tree, 2i32, .Some(geom.clone()), .Some(td))
+    assert ds2 == 0.0 && dd2 == 0.0 && di2 == 0.0
+
+    // WS1-only timeless jewel must NOT waive a real WS2 Intelligence warning or deficit.
+    let m2 = sebbuild.poe_pob_runner.StageMetrics {
+        tier: "early", total_ehp: 9983.0, phys_max_hit: 2624.0, weapon_set: 2i32, level: 75i32,
+        str_val: 118.0, dex_val: 83.0, int_val: 25.0,
+        req_str: 70.0, req_dex: 70.0, req_int: 30.0,
+        fire_res: 75.0, cold_res: 75.0, light_res: 75.0, chaos_res: 10.0,
+        spirit: 100.0, spirit_reserved: 90.0, life: 1665.0, es: 0.0,
+        warning_text: "You do not meet the Intelligence requirement of your total Intelligence support gems.",
+    }
+    let inv2 = Set.new<i32>()
+    let errs2 = Vec.new<str>()
+    validate_pob_stage_metrics_with_delta(7i32, 2i32, m2, st, gem_db, ds2, dd2, di2, true, mut inv2, mut errs2)
+    assert errs2.len() == 2u64 && inv2.contains(7i32)
+
+    // Active Voices on WS1 unlocks Sinister socket 62152 only on WS1, not WS2.
+    let vst = make_stub_stage_result(10i32, "Chase", .Chase).state
+    vst.ws1_nodes = [26725i32]
+    vst.jewels = [sebbuild.poe_types.JewelRecord {
+        kind: .Voices,
+        socket_nid: 26725i32,
+        name: "Voices",
+        base_name: "Sapphire",
+        level_bonus: 2i32,
+    }]
+    let conv_v = [jewel_record_to_poe_jewel_export(vst.jewels[0u64]) ?? sebbuild.poe_jewels.Jewel.Voices(sebbuild.poe_jewels.VoicesJewel { sinister_sockets: 2i32, socket_nid: 26725i32, corrupt_implicit: .None })]
+    let m1_mask = geom.raw_ids_to_mask(collect_ws_allocated_ids(vst, 1i32).view_of())
+    let (v_ws1, _) = geom.collect_voices_unlocked_sockets(m1_mask.clone(), conv_v.clone())
+    assert is_timeless_socket_active_on_ws(62152i32, geom, m1_mask, v_ws1)
+    let m2_mask = geom.raw_ids_to_mask(collect_ws_allocated_ids(vst, 2i32).view_of())
+    let (v_ws2, _) = geom.collect_voices_unlocked_sockets(m2_mask.clone(), conv_v)
+    assert !is_timeless_socket_active_on_ws(62152i32, geom, m2_mask, v_ws2)
 } }
 
 test "Endgame transitions identify unlock variants and actual defense losses" {

@@ -21,14 +21,49 @@ fn collect_ws_allocated_ids(state: sebbuild.poe_types.BuildState, ws_num: i32) -
             out.push(nid)
         }
     }
-    let ws_nodes = if ws_num == 2i32 { state.ws2_nodes } else { state.ws1_nodes }
+    for nid in state.asc_nodes {
+        if !seen.contains(nid) {
+            seen.insert(nid)
+            out.push(nid)
+        }
+    }
+    let ws_nodes = if ws_num == 2i32 {
+        state.ws2_nodes
+    } else if ws_num == 3i32 {
+        state.ws3_nodes
+    } else {
+        state.ws1_nodes
+    }
     for nid in ws_nodes {
         if !seen.contains(nid) {
             seen.insert(nid)
             out.push(nid)
         }
     }
+    // Include disconnected allocations (From Nothing / Controlled Metamorphosis),
+    // matching `poe_sim/evaluator.blood:209-211, 1010`.
+    for nid in state.disconnected_nodes {
+        if !seen.contains(nid) {
+            seen.insert(nid)
+            out.push(nid)
+        }
+    }
     out
+}
+
+fn is_timeless_socket_active_on_ws(
+    socket_nid: i32,
+    geom: sebbuild.poe_jewels.PassiveTreeGeometry,
+    alloc_mask: sebbuild.poe_types.BitSet88,
+    voices_unlocked: sebbuild.poe_types.BitSet88,
+) -> bool {
+    if socket_nid <= 0i32 {
+        return true
+    }
+    match geom.idx_of(socket_nid) {
+        .Some(idx) => alloc_mask.has(idx) || voices_unlocked.has(idx),
+        .None => false,
+    }
 }
 
 fn subtract_original_node_attrs(
@@ -102,6 +137,17 @@ pub fn timeless_attr_delta_for_ws(
 
     let alloc_ids = collect_ws_allocated_ids(state, ws_num)
     let alloc_mask = geom.raw_ids_to_mask(alloc_ids.view_of())
+    let all_converted = Vec.new<sebbuild.poe_jewels.Jewel>()
+    for jr_v in state.jewels.view_of() {
+        match jewel_record_to_poe_jewel_export(jr_v) {
+            .Some(jw_v) => all_converted.push(jw_v),
+            .None => {},
+        }
+    }
+    let (voices_unlocked, _) = geom.collect_voices_unlocked_sockets(
+        alloc_mask,
+        all_converted.view_of(),
+    )
     let empty_ids: [i32; 0] = []
     let empty_mask = geom.raw_ids_to_mask(empty_ids)
     let suppressed = Set.new<i32>()
@@ -110,6 +156,11 @@ pub fn timeless_attr_delta_for_ws(
     let di: f64 = 0.0
 
     for jr in state.jewels {
+        // Only jewels whose socket is active on `ws_num` (including Voices-unlocked
+        // Sinister sockets) contribute deltas, matching `poe_sim/evaluator.blood:1161`.
+        if !is_timeless_socket_active_on_ws(jr.socket_nid, geom, alloc_mask, voices_unlocked) {
+            continue
+        }
         match jr.kind {
             .HeroicTragedy => {
                 let leader_eff = if !jr.leader.is_empty() {
