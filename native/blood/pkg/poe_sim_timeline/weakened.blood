@@ -38,9 +38,11 @@ pub struct Blinder {
 }
 
 // A chance adds up until it is a whole event. The neighbours the same swing strikes are blinded with the target.
-fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled: bool, poison_chance: f64) {
+// `dealt` is the damage a boss had taken before this use. The next boss starts with full Life.
+fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled: bool, poison_chance: f64, dealt: f64) {
     let b = st.util.blind
-    let full = b.full_life && st.mob_hp >= st.cur_target_max_life - 1e-6 && (!st.scenario.is_boss() || st.total_direct_dmg <= 0.0)
+    let untouched = if st.scenario.is_boss() { dealt <= 0.0 || t > 0.0 && st.boss_spawn_t == t } else { st.mob_hp >= st.cur_target_max_life - 1e-6 }
+    let full = b.full_life && untouched
     let chance = if full || b.chilled && chilled { 1.0 } else { std.f64.max(b.chance, if b.poisoning { poison_chance } else { 0.0 }) }
     if chance <= 0.0 || hits <= 0.0 { return }
     st.util.blind.acc = std.f64.min(1.0, b.acc + hits * chance)

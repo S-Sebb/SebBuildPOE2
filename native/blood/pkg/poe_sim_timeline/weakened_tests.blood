@@ -1,0 +1,12 @@
+namespace sebbuild.poe_sim_timeline
+
+priv fn hit_for_weakness(_st: TimelineState, _t: f64, _amb: bool) -> HitEvalOutput { HitEvalOutput.simple_phys(0.5, 500.0, 20.0) }
+
+test "Surprise Attack blinds a boss with the hit that finds it at full Life" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.boss_max_hp = 1e9
+    cfg.init_utilities.blind.full_life = true
+    let rep = simulate_timeline(cfg, hit_for_weakness)
+    // Blind from the first hit on, 4 of 10 seconds, at 20% less Accuracy.
+    assert std.f64.abs(rep.weakness.accuracy - 0.92) < 0.011
+}

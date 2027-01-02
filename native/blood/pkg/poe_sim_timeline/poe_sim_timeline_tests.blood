@@ -7431,9 +7431,9 @@ test "Blind lasts 4 seconds on the enemies it reaches and takes 20% of their Acc
     let cfg = make_base_cfg(.Boss, 10.0)
     let st = TimelineState.new(cfg.clone())
     st.util.blind = Blinder { chance: 0.5 }
-    st.blind_on_hit(0.0, 1.0, false, 0.0)
+    st.blind_on_hit(0.0, 1.0, false, 0.0, 0.0)
     assert !target_is_blinded(st, 0.0)
-    st.blind_on_hit(0.0, 1.0, false, 0.0)
+    st.blind_on_hit(0.0, 1.0, false, 0.0, 0.0)
     assert target_is_blinded(st, 3.9) && !target_is_blinded(st, 4.0)
     st.t = 10.0
     settle_weakened(mut st, cfg)
