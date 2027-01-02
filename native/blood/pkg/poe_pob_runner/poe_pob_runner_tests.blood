@@ -748,6 +748,7 @@ test "An unknown gem names its own stage and still fails verification" {
     assert script.contains("exportProblems(skillSetId, resolvedWs)")
     assert script.contains("gem.grantedEffect or (gem.gemData and gem.gemData.grantedEffect)")
     assert script.contains("skill_curses_cannot_apply_to_targets_above_level")
+    assert script.contains("support_tempered_valour_%_armour_to_apply_to_elemental_damage")
     assert script.contains("physMaxHitNoIntimidate")
 }
 
