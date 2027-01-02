@@ -940,17 +940,6 @@ pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
     ItemCost { div: 0.0, source: .Unknown }
 }
 
-pub fn lookup_special_variant_price_div(db: EconomyDb, variant_key: str) -> ItemCost {
-    let fk = sebbuild.poe_types.norm_key(variant_key)
-    if fk.len() == 0u64 {
-        return ItemCost { div: 0.0, source: .Unknown }
-    }
-    if db.special_variant_prices.lookup(fk) is .Some(p) {
-        return ItemCost { div: round4(p), source: .Live }
-    }
-    ItemCost { div: 0.0, source: .Unknown }
-}
-
 pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
     if tier == .Campaign {
         return ItemCost { div: 0.0, source: .Table }
@@ -1395,28 +1384,6 @@ pub fn estimate_jewel_cost_div(
     tier: sebbuild.poe_types.StageTier,
 ) -> ItemCost {
     estimate_jewel_record_cost_div(db, jewel, tier)
-}
-
-pub fn reforge_3to1_recovery_cost_div(base_cost_div: f64) -> f64 {
-    if !std.f64.is_finite(base_cost_div) || base_cost_div <= 0.0 {
-        return 0.0
-    }
-    round4(base_cost_div * (2.0 / 3.0))
-}
-
-pub fn estimate_flux_swap_cost_div(db: EconomyDb, flux_name: str) -> ItemCost {
-    let fk = sebbuild.poe_types.norm_key(flux_name)
-    if db.expedition_prices.lookup(fk) is .Some(p) {
-        return ItemCost { div: round4(p), source: .Live }
-    }
-    ItemCost { div: 0.05, source: .Fallback }
-}
-
-pub fn estimate_sanctification_cost_div(db: EconomyDb) -> ItemCost {
-    match db.omen_prices.lookup("omen of sanctification") {
-        .Some(op) => ItemCost { div: round4(op + 1.0), source: .Live },
-        .None => ItemCost { div: 6.0, source: .Fallback },
-    }
 }
 
 // ---------------------------------------------------------------------------

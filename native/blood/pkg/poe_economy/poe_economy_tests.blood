@@ -73,16 +73,6 @@ test "socketable, anoint, flux, sanctification, and reforge helpers" {
     let anoint = estimate_anoint_cost_div(db, "A Debt to Darkness", .Mid)
     assert anoint.source == .Live
     assert approx_eq(anoint.div, 1.2866, 0.0001)
-
-    let flux = estimate_flux_swap_cost_div(db, "Blazing Flux")
-    assert flux.source == .Live
-    assert approx_eq(flux.div, 0.0733, 0.0001)
-
-    let sanct = estimate_sanctification_cost_div(db)
-    assert sanct.div >= 1.0
-
-    assert approx_eq(reforge_3to1_recovery_cost_div(3.0), 2.0, 0.0001)
-    assert reforge_3to1_recovery_cost_div(-1.0) == 0.0
 }
 
 test "unique pricing distinguishes Live, Table, and Unknown (W09 Bug #5)" {
@@ -429,12 +419,6 @@ test "jewel pricing delegates to poe_jewels within 0.01 Div" {
 test "special variant market, lineage fallback table, and base-aware item class" {
     let db = provide { std.sys.SystemFs } { load_real_db()? }
     assert db.special_variant_prices.len() == 16u64
-    let adorned_var = lookup_special_variant_price_div(db, "the_adorned_cult_rare_jewels")
-    assert adorned_var.source == .Live && approx_eq(adorned_var.div, 100.0, 0.0001)
-    let fidelio_var = lookup_special_variant_price_div(db, "fidelio_vaal_spirit_26")
-    assert fidelio_var.source == .Live && approx_eq(fidelio_var.div, 25.0, 0.0001)
-    let mb_var = lookup_special_variant_price_div(db, "mageblood_vaal_endurance_charge")
-    assert mb_var.source == .Unknown && mb_var.div == 0.0
     assert db.unique_prices_table.lookup("mageblood") is .Some(mb_p) && approx_eq(mb_p, 250.0, 0.01)
 
     // Absent from market_snapshot_1.0.json: as dear as Atziri's Communion, the dearest with a price.
