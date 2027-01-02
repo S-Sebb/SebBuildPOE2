@@ -26,7 +26,7 @@ priv fn light_stun_chance(
 ) -> f64 {
     let s = ws.stats
     if s.get(sebbuild.poe_types.STAT_CANNOT_BE_LIGHT_STUNNED) > 0.0 { return 0.0 }
-    let (fire, cold, light, chaos_res) = resolve_net_resistances(ws, ex, false, false, false, ws.max_res[1], ws.max_res[2], ws.max_res[3])
+    let (fire, cold, light, chaos_res) = resolve_net_resistances(ws, ex, false, false, false, ws.max_res[1], ws.max_res[2], ws.max_res[3], ws.max_res[4])
     let taken = std.f64.max(0.0, 1.0 + (ex.dmg_taken_inc_pct - ex.dmg_taken_red_pct) / 100.0)
     let phys = base * (1.0 - sebbuild.combat_sim.armour_reduction_signed(armour, base, 0.90)) * taken
     let other = (base * (3.0 - (fire + cold + light) / 100.0)
@@ -77,7 +77,7 @@ pub fn charm_every_s(
 // already at its maximum gains nothing.
 fn with_charm_res(
     net: (f64, f64, f64, f64), ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras,
-    cursed: bool, seraph: bool, ci: bool, max_f: f64, max_c: f64, max_l: f64,
+    cursed: bool, seraph: bool, ci: bool, max_f: f64, max_c: f64, max_l: f64, max_ch: f64,
 ) -> (f64, f64, f64, f64) {
     let c = ex.charms
     if c.res_share == [0.0; 5] { return net }
@@ -86,7 +86,7 @@ fn with_charm_res(
     more.campaign_cold_res_pct += c.res[2]
     more.campaign_light_res_pct += c.res[3]
     more.campaign_chaos_res_pct += c.res[4]
-    let (f, d, l, h) = resolve_net_resistances(ws, more, cursed, seraph, ci, max_f, max_c, max_l)
+    let (f, d, l, h) = resolve_net_resistances(ws, more, cursed, seraph, ci, max_f, max_c, max_l, max_ch)
     (net.0 + c.res_share[1] * (f - net.0), net.1 + c.res_share[2] * (d - net.1),
         net.2 + c.res_share[3] * (l - net.2), net.3 + c.res_share[4] * (h - net.3))
 }

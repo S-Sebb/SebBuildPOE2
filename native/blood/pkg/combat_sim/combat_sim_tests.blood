@@ -343,8 +343,8 @@ test "hit_pipeline matches conversion, trinity, luck, AoF lockout, molten gold a
     assert out_aof.pre[3u64] == 0.0
     assert out_aof.pre[4u64] == 0.0
     assert out_aof.post[0u64] == 0.0
-    // Trinity Fire Affinity under Avatar of Fire: 100 / 30 * 0.06 = +20% -> 100 * 1.20 = 120.0
-    assert std.f64.abs(out_aof.pre[1u64] - 120.0) < 1e-9
+    // Trinity Fire Affinity under Avatar of Fire: floor(100 / 30) * 0.06 = +18% -> 100 * 1.18 = 118.0
+    assert std.f64.abs(out_aof.pre[1u64] - 118.0) < 1e-9
 
     // Cross-layer Lucky/Unlucky cancellation and max(defy_w, amb_w)
     let inp_lk = inp
@@ -3624,4 +3624,97 @@ test "Fix3A-1 Wind Dancer Lv31-40 continues scaling down to 0.82s per stage" {
     // Verify Lv31 (0.91s) < Lv30 (0.92s) boundary using every_s = 0.915s.
     assert wind_dancer_stages(0.0, 2000.0, false, 0.95, 30i32, 0.915) == 0.0
     assert std.f64.abs(wind_dancer_stages(0.0, 2000.0, false, 0.95, 31i32, 0.915) - 1.0) < 1e-9
+}
+
+test "Fix3B-2 Molten Tenet fire-prevented recoup is not double-counted" {
+    let base = base_pob2_ehp_input()
+    base.has_brass_dome = 1i32
+    base.include_combat_mods = 1i32
+    base.armour = 0.0
+    base.effective_armour_for_phys = 0.0
+    base.armour_applies_to_ele_pct = 0.0
+    base.armour_to_fire_pct = 0.0
+    base.net_fire_res_pct = 75.0
+    base.net_cold_res_pct = 75.0
+    base.net_light_res_pct = 75.0
+    base.net_chaos_res_pct = 0.0
+    base.evade_chance = 0.0
+    base.block_chance = 0.0
+    base.deflect_chance = 0.0
+    // Level 82 map: Fire raw = 965, pen = 3% -> eff res = 72%, taken_f = 965 * 0.28 = 270.2, prevented = 694.8.
+    // 10% of prevented = 69.48 recouped per hit. Compare against equivalent flat life_recoup_pct.
+    let total_taken = 965.0 + 3.0 * 965.0 * 0.28 + 386.0
+    let equiv_recoup_pct = 100.0 * (694.8 * 0.10) / total_taken
+    let with_mt = base
+    with_mt.fire_prevented_life_recoup_pct = 10.0
+    let with_eq = base
+    with_eq.life_recoup_pct = equiv_recoup_pct
+    let ehp_mt = run_pob2_ehp_zero_alloc(with_mt)
+    let ehp_eq = run_pob2_ehp_zero_alloc(with_eq)
+    let ehp_base = run_pob2_ehp_zero_alloc(base)
+    assert ehp_mt > ehp_base
+    assert std.f64.abs(ehp_mt - ehp_eq) < 1e-4
+}
+
+test "Fix3B-2 mana_recoup_pct and blocked_recoup_mana_pct are gated on include_combat_mods" {
+    let bare = base_pob2_ehp_input()
+    bare.include_combat_mods = 0i32
+    bare.uncond_mom_frac = 1.0
+    bare.effective_life = 1000.0
+    bare.max_mana = 500.0
+    bare.block_chance = 0.50
+    let bare_plain = run_pob2_ehp_zero_alloc(bare)
+    let bare_rec = bare
+    bare_rec.mana_recoup_pct = 50.0
+    let ehp_bare_rec = estimate_pob2_total_ehp_with_avoidance(
+        bare_rec, [0.0; 5], EnemyAttacks {}, AilmentsOnYou {}, BurstGains { blocked_recoup_mana_pct: 50.0 },
+    )
+    assert std.f64.abs(ehp_bare_rec - bare_plain) < 1e-9
+
+    let cbt = bare_rec
+    cbt.include_combat_mods = 1i32
+    cbt.mom_effective_life = 1500.0
+    let cbt_plain = bare
+    cbt_plain.include_combat_mods = 1i32
+    cbt_plain.mom_effective_life = 1500.0
+    assert estimate_pob2_total_ehp_with_avoidance(
+        cbt, [0.0; 5], EnemyAttacks {}, AilmentsOnYou {}, BurstGains { blocked_recoup_mana_pct: 50.0 },
+    ) > run_pob2_ehp_zero_alloc(cbt_plain)
+}
+
+test "Fix3B-2 Trinity floors per-30 Affinity steps" {
+    let inp_lo = base_hit_core_input()
+    inp_lo.b_min = [0.0, 100.0, 0.0, 0.0, 0.0]
+    inp_lo.b_max = [0.0, 100.0, 0.0, 0.0, 0.0]
+    inp_lo.allow_trinity = 1i32
+    inp_lo.trinity_more_per_30 = 0.06
+    // e0 = 100, e1 = 0, e2 = 0 -> tr_bal = 100.0 -> floor(100/30) = 3 steps -> 1.18 (not 1.20)
+    let out_lo = eval_hit_core(inp_lo)
+    assert std.f64.abs(out_lo.pre[1u64] - 118.0) < 1e-9
+    // e0 = 100, e1 = 4.75 (0.19*25) -> tr_bal = 119.0 -> floor(119/30) = 3 steps -> still 1.18!
+    let inp_hi = inp_lo
+    inp_hi.b_min = [0.0, 100.0, 4.75, 0.0, 0.0]
+    inp_hi.b_max = [0.0, 100.0, 4.75, 0.0, 0.0]
+    let out_hi = eval_hit_core(inp_hi)
+    assert std.f64.abs(out_hi.pre[1u64] - 118.0) < 1e-9
+}
+
+test "Fix3B-2 AilmentsOnYou shock/chill/freeze fields and life_degen_per_s in hits_in_fight" {
+    let b = Burst { life_pool: 2000.0, es_pool: 0.0, es_rate: 0.0, life_rate_while_es: 0.0, life_rate: 400.0, chaos_from_es: 0.0 }
+    let hit = StandardAttack { phys: 500.0, fire: 500.0, chaos: 200.0, phys_taken: 1.0, fire_taken: 0.25, chaos_taken: 1.0, lands: 1.0 }
+    let base_a = AilmentsOnYou { ailment_threshold: 1000.0 }
+    let base_h = b.hits_in_fight(base_a, GainRates {}, hit, 0.0)
+    assert base_h < 5.0
+    assert b.hits_in_fight(AilmentsOnYou { cannot_be_shocked: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
+    assert b.hits_in_fight(AilmentsOnYou { cannot_be_frozen: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
+    assert b.hits_in_fight(AilmentsOnYou { cannot_be_chilled: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
+    assert b.hits_in_fight(AilmentsOnYou { unaffected_by_slows: true, ..base_a }, GainRates {}, hit, 0.0) > base_h
+    assert b.hits_in_fight(AilmentsOnYou { shock_s: 1.0, ..base_a }, GainRates {}, hit, 0.0) > base_h
+    assert b.hits_in_fight(AilmentsOnYou { freeze_s: 0.5, ..base_a }, GainRates {}, hit, 0.0) > base_h
+    assert b.hits_in_fight(AilmentsOnYou { chill_s: 0.5, ..base_a }, GainRates {}, hit, 0.0) > base_h
+
+    // Life degen works even with zero other gains or ailments.
+    let calm_h = b.hits_in_fight(AilmentsOnYou {}, GainRates {}, hit, 0.0)
+    let degen_h = b.hits_in_fight(AilmentsOnYou {}, GainRates { life_degen_per_s: 200.0 }, hit, 0.0)
+    assert degen_h < calm_h
 }

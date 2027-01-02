@@ -32,12 +32,22 @@ pub fn thorns_retaliation_dps(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStat
     retaliate_dps + proc_dps
 }
 
-/// Life recovery per second from Thorns life leech (Belly of the Beast), capped by default PoE2 leech rate.
-pub fn thorns_life_leech_per_s(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, evade_chance: f64) -> f64 {
+/// Life recovery per second from Thorns life leech (Belly of the Beast), including melee-hit procs
+/// (Prized Pain, Loreweave) at `player_aps`, capped by default PoE2 leech rate.
+pub fn thorns_life_leech_per_s_with(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    evade_chance: f64,
+    player_aps: f64,
+) -> f64 {
     let leech_pct = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_THORNS_LIFE_LEECH))
     if leech_pct <= 0.0 { return 0.0 }
-    let dps = thorns_retaliation_dps(ws_stats, evade_chance, 0.0)
+    let dps = thorns_retaliation_dps(ws_stats, evade_chance, std.f64.max(0.0, player_aps))
     if dps <= 0.0 { return 0.0 }
     let raw = dps * (leech_pct / 100.0)
     std.f64.min(raw, 0.20 * std.f64.max(0.0, ws_stats.max_life))
+}
+
+/// Life recovery per second from Thorns life leech (Belly of the Beast), capped by default PoE2 leech rate.
+pub fn thorns_life_leech_per_s(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, evade_chance: f64) -> f64 {
+    thorns_life_leech_per_s_with(ws_stats, evade_chance, 0.0)
 }

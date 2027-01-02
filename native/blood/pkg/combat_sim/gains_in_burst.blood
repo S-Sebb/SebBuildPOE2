@@ -20,6 +20,7 @@ pub struct BurstGains {
     // Per second averaged over the fight: regeneration and Ghost Dance.
     pub es_per_s: f64 = 0.0,
     pub life_per_s: f64 = 0.0,
+    pub life_degen_per_s: f64 = 0.0,
     // Energy Shield Recharge per second once it runs, and the wait for it. 0 without Recharge.
     pub recharge_per_s: f64 = 0.0,
     pub recharge_delay_s: f64 = 4.0,
@@ -35,7 +36,8 @@ pub struct BurstGains {
 
 pub fn BurstGains.any(g: BurstGains) -> bool {
     g.life_per_block > 0.0 || g.mana_per_block > 0.0 || g.es_per_block > 0.0 || g.ward_per_block > 0.0
-        || g.es_per_s_blocked > 0.0 || g.es_per_s > 0.0 || g.life_per_s > 0.0 || g.recharge_per_s > 0.0 || g.ele_recoup_es > 0.0
+        || g.es_per_s_blocked > 0.0 || g.es_per_s > 0.0 || g.life_per_s > 0.0 || g.life_degen_per_s > 0.0
+        || g.recharge_per_s > 0.0 || g.ele_recoup_es > 0.0
         || g.phys_recoup_es > 0.0 || g.chaos_recoup_es > 0.0 || g.phys_prevented_es > 0.0 || g.blocked_recoup_mana_pct > 0.0
 }
 
@@ -44,6 +46,7 @@ pub fn BurstGains.any(g: BurstGains) -> bool {
 pub struct GainRates {
     pub life_per_hit: f64 = 0.0,
     pub life_per_s: f64 = 0.0,
+    pub life_degen_per_s: f64 = 0.0,
     pub es_per_hit: f64 = 0.0,
     pub es_per_s: f64 = 0.0,
     pub recharge_per_hit: f64 = 0.0,
@@ -54,7 +57,7 @@ pub struct GainRates {
     pub every_s: f64 = ENEMY_ATTACK_S,   // between two attacks
 }
 
-pub fn GainRates.any_life(g: GainRates) -> bool { g.life_per_hit > 0.0 || g.life_per_s > 0.0 || g.life_recoup_per_hit > 0.0 }
+pub fn GainRates.any_life(g: GainRates) -> bool { g.life_per_hit > 0.0 || g.life_per_s > 0.0 || g.life_degen_per_s > 0.0 || g.life_recoup_per_hit > 0.0 }
 
 // Share of everything Recouped from steady damage over t seconds that has arrived by then.
 @budget(max_heap_allocs: 0)

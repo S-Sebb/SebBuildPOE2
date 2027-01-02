@@ -2830,3 +2830,105 @@ test "Fix3A-1 Barkskin armour_pct scales Barkskin Armour and Spirit alt_quality 
     assert std.f64.abs(e_alt[1u64].inc_eff - 0.0) < 1e-9
     assert std.f64.abs(e_alt[2u64].inc_eff - 0.0) < 1e-9
 }
+
+test "Fix3B-2 Mahuxotl +5% max Chaos res, Duskblight/flat phys max hits, Overamplification, Convalescence, Demon Form degen, Virtuous Barrier, Kalisa, Thorns _with, stat_keys" {
+    // 1. Mahuxotl's Machination grants +5% max Chaos res as well as Elemental.
+    let ws_m = make_test_ws_stats(2000.0, 1000.0, 0.0, 0.0, 0.0, 85.0, 85.0, 85.0, 85.0, 0u64)
+    let bare_m = compute_defense_for_ws_with(ws_m, 82i32, true, DefenseExtras { bare_pob: false })
+    let mahu_m = compute_defense_for_ws_with(ws_m, 82i32, true, DefenseExtras { bare_pob: false, mahuxotl_everlasting_sacrifice: true })
+    assert std.f64.abs(bare_m.net_chaos_res_pct - 75.0) < 1e-9
+    assert std.f64.abs(mahu_m.net_chaos_res_pct - 80.0) < 1e-9
+    assert std.f64.abs(mahu_m.net_fire_res_pct - 80.0) < 1e-9
+
+    // 2. Duskblight & flat_phys_taken_red affect max hits directly (and Duskblight is inert under CI).
+    let ws_d = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 6000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let s_d0 = compute_defense_for_ws_with(ws_d, 82i32, true, DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0 })
+    let s_db = compute_defense_for_ws_with(ws_d, 82i32, true, DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0, duskblight_ev_to_chaos_pct: 50.0 })
+    let s_fp = compute_defense_for_ws_with(ws_d, 82i32, true, DefenseExtras { bare_pob: false, enemy_accuracy_override: 2000.0, flat_phys_taken_red: 30.0 })
+    assert s_db.chaos_max_hit > s_d0.chaos_max_hit
+    assert s_fp.phys_max_hit > s_d0.phys_max_hit
+    let ws_ci = ws_d.clone()
+    ws_ci.keystone_flags = sebbuild.poe_types.KF_CI
+    ws_ci.max_es = 2000.0
+    assert std.f64.abs(
+        estimate_combat_ehp_for_ws_full(ws_ci, 82i32, true, DefenseExtras { bare_pob: false, duskblight_ev_to_chaos_pct: 50.0 })
+        - estimate_combat_ehp_for_ws_full(ws_ci, 82i32, true, DefenseExtras { bare_pob: false })
+    ) < 1e-6
+
+    // 3. Overamplification self-shock respects immunity & duration scaling.
+    let ws_ov = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let e_ov0 = estimate_combat_ehp_for_ws_full(ws_ov, 82i32, true, DefenseExtras { bare_pob: false })
+    let e_ov1 = estimate_combat_ehp_for_ws_full(ws_ov, 82i32, true, DefenseExtras { bare_pob: false, reflect_shock_to_self: true })
+    let e_ov_half = estimate_combat_ehp_for_ws_full(ws_ov, 82i32, true, DefenseExtras { bare_pob: false, reflect_shock_to_self: true, shock_dur_on_self_mult: 0.50 })
+    assert std.f64.abs(e_ov1 - e_ov0 / 1.30) < 1e-6
+    assert std.f64.abs(e_ov_half - e_ov0 / 1.15) < 1e-6
+    let ws_ov_red = ws_ov.clone()
+    ws_ov_red.stats.set(sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT, 50.0)
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws_ov_red, 82i32, true, DefenseExtras { bare_pob: false, reflect_shock_to_self: true }) - e_ov0 / 1.15) < 1e-6
+    let ws_ov_imm = ws_ov.clone()
+    ws_ov_imm.stats.set(sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED, 1.0)
+    assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws_ov_imm, 82i32, true, DefenseExtras { bare_pob: false, reflect_shock_to_self: true }) - e_ov0) < 1e-6
+
+    // 4. Convalescence increases ES recovery (including CI) and respects ZO / EB / 0 ES.
+    let ws_cv = make_test_ws_stats(2000.0, 2000.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let e_cv0 = estimate_combat_ehp_for_ws_full(ws_cv, 82i32, true, DefenseExtras { bare_pob: false })
+    let e_cv1 = estimate_combat_ehp_for_ws_full(ws_cv, 82i32, true, DefenseExtras { bare_pob: false, convalescence_es_per_s: 200.0 })
+    assert e_cv1 > e_cv0
+    let ws_cv_ci = ws_cv.clone()
+    ws_cv_ci.keystone_flags = sebbuild.poe_types.KF_CI
+    assert estimate_combat_ehp_for_ws_full(ws_cv_ci, 82i32, true, DefenseExtras { bare_pob: false, convalescence_es_per_s: 200.0 })
+        > estimate_combat_ehp_for_ws_full(ws_cv_ci, 82i32, true, DefenseExtras { bare_pob: false })
+    let ws_cv_zo = ws_cv.clone()
+    ws_cv_zo.stats.set(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE, 1.0)
+    assert std.f64.abs(
+        estimate_combat_ehp_for_ws_full(ws_cv_zo, 82i32, true, DefenseExtras { bare_pob: false, convalescence_es_per_s: 200.0 })
+        - estimate_combat_ehp_for_ws_full(ws_cv_zo, 82i32, true, DefenseExtras { bare_pob: false })
+    ) < 1e-6
+
+    // 5. Demon Form / Savage Fury life_degen_per_s lowers EHP (ignored under CI).
+    assert estimate_combat_ehp_for_ws_full(ws_ov, 82i32, true, DefenseExtras { bare_pob: false, life_degen_per_s: 185.0 }) < e_ov0
+    assert std.f64.abs(
+        estimate_combat_ehp_for_ws_full(ws_ci, 82i32, true, DefenseExtras { bare_pob: false, life_degen_per_s: 185.0 })
+        - estimate_combat_ehp_for_ws_full(ws_ci, 82i32, true, DefenseExtras { bare_pob: false })
+    ) < 1e-6
+
+    // 6. Virtuous Barrier blue motes boost life regen rate; green motes boost ES & reduce recharge delay.
+    let ws_vb = make_test_ws_stats(2000.0, 2000.0, 0.0, 0.0, 8000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_vb.stats.set(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S, 200.0)
+    let e_vb0 = estimate_combat_ehp_for_ws_full(ws_vb, 82i32, true, DefenseExtras { bare_pob: false })
+    assert estimate_combat_ehp_for_ws_full(ws_vb, 82i32, true, DefenseExtras { bare_pob: false, virtuous_barrier_blue_motes: 4.0 }) > e_vb0
+    assert estimate_combat_ehp_for_ws_full(ws_vb, 82i32, true, DefenseExtras { bare_pob: false, virtuous_barrier_green_motes: 4.0 }) > e_vb0
+
+    // 7. Kalisa's Crescendo pacify mitigation scales combat EHP.
+    assert std.f64.abs(
+        estimate_combat_ehp_for_ws_full(ws_ov, 82i32, false, DefenseExtras { bare_pob: false, kalisa_pacify_mit: 0.15 })
+        - e_ov0 / 0.85
+    ) < 1e-6
+
+    // 8. Thorns life leech _with plumbs player_aps.
+    let ws_th = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_th.stats.add(sebbuild.poe_types.STAT_THORNS_PHYS_MIN, 40.0)
+    ws_th.stats.add(sebbuild.poe_types.STAT_THORNS_PHYS_MAX, 40.0)
+    ws_th.stats.add(sebbuild.poe_types.STAT_THORNS_MELEE_HIT_CHANCE, 50.0)
+    ws_th.stats.add(sebbuild.poe_types.STAT_THORNS_LIFE_LEECH, 10.0)
+    assert std.f64.abs(thorns_life_leech_per_s(ws_th, 0.0) - thorns_life_leech_per_s_with(ws_th, 0.0, 0.0)) < 1e-9
+    assert thorns_life_leech_per_s_with(ws_th, 0.0, 2.5) > thorns_life_leech_per_s(ws_th, 0.0)
+
+    // 9. ailments_on_you early return populates all 7 new fields and zeroes durations on immunity.
+    let ws_ai = make_test_ws_stats(2000.0, 0.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    ws_ai.stats.set(sebbuild.poe_types.STAT_CANNOT_BE_FROZEN, 1.0)
+    ws_ai.stats.set(sebbuild.poe_types.STAT_CANNOT_BE_CHILLED, 1.0)
+    ws_ai.stats.set(sebbuild.poe_types.STAT_CANNOT_BE_SHOCKED, 1.0)
+    ws_ai.stats.set(sebbuild.poe_types.STAT_UNAFFECTED_BY_SLOWS, 1.0)
+    let ai_e = ailments_on_you(ws_ai, DefenseExtras {})
+    assert ai_e.cannot_be_frozen && ai_e.cannot_be_chilled && ai_e.cannot_be_shocked && ai_e.unaffected_by_slows
+    assert ai_e.freeze_s == 0.0 && ai_e.chill_s == 0.0 && ai_e.shock_s == 0.0
+
+    // 10. stat_keys round-trip lookup for relocated and new IDs.
+    assert sebbuild.poe_types.stat_name_from_id(sebbuild.poe_types.STAT_THORNS_PHYS_MIN) == "thorns_phys_min"
+    assert sebbuild.poe_types.stat_id_from_name("thorns_phys_min") == .Some(sebbuild.poe_types.STAT_THORNS_PHYS_MIN)
+    assert sebbuild.poe_types.stat_id_from_name("recoup_mana_pct") == .Some(sebbuild.poe_types.STAT_RECOUP_MANA_PCT)
+    assert sebbuild.poe_types.stat_id_from_name("reduced_freeze_dur_pct") == .Some(sebbuild.poe_types.STAT_REDUCED_FREEZE_DUR_PCT)
+    assert sebbuild.poe_types.stat_id_from_name("reduced_shock_dur_pct") == .Some(sebbuild.poe_types.STAT_REDUCED_SHOCK_DUR_PCT)
+    assert sebbuild.poe_types.resolve_gear_stat_id("mana_recoup_pct") == .Some(sebbuild.poe_types.STAT_RECOUP_MANA_PCT)
+}
