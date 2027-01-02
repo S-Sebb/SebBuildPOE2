@@ -1,5 +1,4 @@
 // Exact PoE2 1.0 Timeless Jewel RNG & Fast Seed Scanner.
-// Ported bit-exact from `src/sebbuild_poe2/core/_timeless_scan.cpp`.
 //
 // Implements GGG's PoE2 swapped-x/y TinyMT32 variant:
 //   - Heroic Tragedy (version 6, seeds 100..8000, 37 Kalguur notables, weights 250/500/1000)

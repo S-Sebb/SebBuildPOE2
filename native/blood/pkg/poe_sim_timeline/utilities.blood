@@ -1,7 +1,7 @@
 // Pure-Blood implementation of PoE2 1.0 utility casts, Chayula darkness/shades/eclipse,
 // frenzy charges, WS3 Dual Greentusk Engage, warcries/curses/marks/banners,
 // and declarative attack-triggered effects.
-// Includes W19 bugfixes:
+// Rules:
 //   - Probability-weighted recent crit tracking & `weighted_last_crit_t` for Grim Bargain.
 //   - Echoing Strikes quality scaling (+0.5% more afterimage dmg/q, +1% CDR/q).
 namespace sebbuild.poe_sim_timeline

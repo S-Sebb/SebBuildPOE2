@@ -1,6 +1,6 @@
 // Stage-legal rare and named unique item factories for `sebbuild.poe_catalog`.
-// FIX W15 Bug #2: normalize `slot == .Amulet` (and `"Amulet"` / `"Amulet1"`) for anoints.
-// FIX W15 Bug #5: `Valako's Roar` `Topaz Charm` uses `req_lv == 5` matching `bases_1.0.json`.
+// Normalize `slot == .Amulet` (and `"Amulet"` / `"Amulet1"`) for anoints.
+// `Valako's Roar` `Topaz Charm` uses `req_lv == 5` matching `bases_1.0.json`.
 // Verified `Blood Price` exact lines against `data/poe2db_1.0/Blood_Price.txt` GGPK block.
 namespace sebbuild.poe_catalog
 
@@ -555,7 +555,7 @@ priv fn single_base_item_db(bdef: sebbuild.poe_types.BaseItemDef) -> sebbuild.po
 }
 
 // Build a stage-legal rare item from Priority-1 `mods_json/` tables.
-// FIX W15 Bug #2: normalizes `slot == .Amulet` so anoints are always preserved.
+// Normalizes `slot == .Amulet` so anoints are always preserved.
 pub fn build_stage_rare_item(
     cat: Catalog,
     rules: sebbuild.poe_items.ItemRules,
@@ -682,7 +682,7 @@ pub fn build_stage_rare_item(
         std.text.concat(stage.name, std.text.concat(" ", base_name))
     }
     let quality = if stage.is_campaign() { 0i32 } else { sebbuild.poe_types.MAX_ITEM_QUALITY }
-    // FIX W15 Bug #2: check normalized `slot == .Amulet` (NOT fragile `"Amulet1"` string!).
+    // Check normalized `slot == .Amulet` (NOT fragile `"Amulet1"` string!).
     let eff_anoint_node = if is_amulet_slot(slot) { anoint_node } else { 0i32 }
     let eff_anoint_name = if is_amulet_slot(slot) { anoint_name.clone() } else { "" }
 
@@ -841,7 +841,7 @@ pub fn make_greentusk(
     it
 }
 
-// FIX W15 Bug #5: Topaz Charm req_lv == 5 matching `bases_1.0.json`
+// Topaz Charm req_lv == 5 matching `bases_1.0.json`
 pub fn make_valakos_roar(
     cat: Catalog,
     slot: sebbuild.poe_types.ItemSlot,

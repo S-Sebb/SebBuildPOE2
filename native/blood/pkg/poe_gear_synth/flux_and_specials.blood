@@ -2,7 +2,7 @@
 // and PoE2 1.0+ GGPK Flask/Charm synthesis in pure Blood.
 //
 // Fixes carried over cleanly into pure Blood:
-// - W17 Bug #2: `synthesize_flux_res_swap` enforces `validate_rare_item_policy` AND
+// - `synthesize_flux_res_swap` enforces `validate_rare_item_policy` AND
 //   strictly disallows silent tier upgrades in fallback (candidate tier must be >= old tier).
 // - Filters `spawnable == false` upgraded corrupted implicits & desecrated mods.
 // - Enforces Desecrated -> Essence -> Corrupted ordering so premature corruption never
@@ -10,7 +10,7 @@
 namespace sebbuild.poe_gear_synth
 
 // ---------------------------------------------------------------------------
-// 1. Expedition Flux Resistance Swapping (W17 Bug #2 Fix)
+// 1. Expedition Flux Resistance Swapping
 // ---------------------------------------------------------------------------
 
 @derive(Copy, Eq, Show)
@@ -114,7 +114,7 @@ priv fn cand_has_family(cand: AffixCand, fam: str) -> bool {
 // 1:1 PoE2 1.0 Flux resistance swap.
 // Preserves Desecrated hybrid mods, prevents duplicate target res family, rejects
 // corrupted/sanctified/unmodifiable items, DISALLOWS silent tier upgrades in fallback
-// (W17 Bug #2), and validates the result via `validate_rare_item_policy`.
+// and validates the result via `validate_rare_item_policy`.
 pub fn synthesize_flux_res_swap(
     item: sebbuild.poe_types.LiteralItem,
     base_implicits: [sebbuild.poe_types.StatDelta],
@@ -175,7 +175,7 @@ pub fn synthesize_flux_res_swap(
     }
 
     let old_aff = item.affixes[swap_idx.to_u64()]
-    // W17 Bug #2 FIX: strictly disallow silent tier upgrades!
+    // Strictly disallow silent tier upgrades!
     // Only consider target-res suffixes at or worse than `old_aff.affix_tier` (higher tier number = weaker).
     let best_idx = -1i32
     let best_tier = 9999i32
@@ -225,7 +225,7 @@ pub fn synthesize_flux_res_swap(
     let trial = clone_literal_item(item)
     trial.affixes[swap_idx.to_u64()] = new_va
 
-    // Enforce family exclusivity AND full `validate_rare_item_policy` (W17 Bug #2).
+    // Enforce family exclusivity AND full `validate_rare_item_policy`.
     if !check_affix_family_exclusivity(trial.affixes) {
         return .None
     }

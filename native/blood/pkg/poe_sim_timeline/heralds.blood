@@ -1,6 +1,6 @@
 // Pure-Blood implementation of PoE2 1.0 Herald effects, Chayula explosions,
 // and Clear/Expedition single-strike overkill curves.
-// Includes W19 bugfixes:
+// Rules:
 //   - Herald of Ash strictly gated to non-Herald Attack kills (`can_trigger_hoa`).
 //   - Echoing Strikes quality scaling (+0.5% more afterimage dmg/q, +1% CDR/q).
 //   - `poisoned_extra_chains_eff` uses effective gem level (`eff_gem_lv`), not raw `gem_lv`.

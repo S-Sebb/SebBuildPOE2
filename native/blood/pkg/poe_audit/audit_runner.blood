@@ -10688,7 +10688,7 @@ pub fn audit_unified_results_with_options(
         opts.allow_unverified_pob_ehp,
     )
 
-    // 6. Run poe_audit_core with EXPLICIT spec.export_locale (W23 Bug #5 FIX),
+    // 6. Run poe_audit_core with EXPLICIT spec.export_locale,
     // aligning XML stages by stage number/title (so stage_filter matches Spec[10], never Spec[0]).
     let core_docs = Vec.with_capacity<sebbuild.poe_audit_core.Pillar4BuildDoc>(docs.len())
     for doc in docs {

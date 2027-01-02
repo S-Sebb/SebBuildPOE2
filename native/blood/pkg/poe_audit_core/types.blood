@@ -45,7 +45,7 @@ pub struct SupportAuditInfo {
 }
 
 // Metadata for a candidate 30-Spirit skill tested by Pillar 2 unspent-Spirit checks.
-// FIX W23 Bug #3: must_be_both_weapon_sets prevents bogus single-WS recommendations.
+// must_be_both_weapon_sets prevents bogus single-WS recommendations.
 pub struct SpiritCandidate {
     pub name: str,
     pub reservation_spirit: f64,

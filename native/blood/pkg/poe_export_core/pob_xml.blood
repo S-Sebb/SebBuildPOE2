@@ -376,7 +376,7 @@ fn push_campaign_choice_inputs_for_act(
 }
 
 // ---------------------------------------------------------------------------
-// FIX W23 Bug #2: filter WS {1,2} BEFORE ranking primary active skill!
+// Filter WS {1,2} BEFORE ranking primary active skill!
 // ---------------------------------------------------------------------------
 
 pub fn select_ordered_pob_skills(skills: [PobSkillSpec], force_ws: i32) -> Vec<PobSkillSpec> {
@@ -479,7 +479,7 @@ fn gem_dedup_key(name: str, gem_id: str) -> str {
 }
 
 // ---------------------------------------------------------------------------
-// FIX W13 Bug #6: move (ws1_reg & ws2_reg) into shared_reg before effective_pts
+// Move (ws1_reg & ws2_reg) into shared_reg before effective_pts
 // ---------------------------------------------------------------------------
 
 pub fn compute_effective_passive_pts(
@@ -873,7 +873,7 @@ pub fn build_pob2_xml_with_weapon_sets(
             }
         }
 
-        // extra_mastery_effects — FIX W13 Bug #5: guard `anid in all_nodes_set` in ALL branches!
+        // extra_mastery_effects — Guard `anid in all_nodes_set` in ALL branches!
         for eme in st.extra_mastery_effects {
             if all_nodes_set.contains(eme.node_id) {
                 let key = (eme.node_id, eme.effect_id)
@@ -1111,7 +1111,7 @@ pub fn build_pob2_xml_with_weapon_sets(
 }
 
 // ---------------------------------------------------------------------------
-// Share-code helpers (FIX W13 Bug #8: always emit trailing '\n')
+// Share-code helpers (always emit trailing '\n')
 // ---------------------------------------------------------------------------
 
 pub fn encode_pob_file(xml_str: str) -> str {

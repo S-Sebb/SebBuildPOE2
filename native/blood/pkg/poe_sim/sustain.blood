@@ -89,7 +89,7 @@ priv fn SustainCase.campaign_failure(c: SustainCase, tl: sebbuild.poe_types.Time
     "${c.name}: ${tl.oom_events} casts without Mana, lowest Mana ${std.f64.floor(10.0 * tl.min_mana_pct) / 10.0}%${if tl.mana_settles { "" } else { " and falling to empty on a longer map" }}, lowest Life ${std.f64.floor(10.0 * tl.min_life_pct) / 10.0}%$life"
 }
 
-// G-CLR-01. See cb585a6f^ invoker/sim.py:18948. Lower levels and alternate reset modes
+// G-CLR-01. Lower levels and alternate reset modes
 // are sustain sensitivities only, never extra observations in the score.
 @derive(Copy)
 pub struct LayoutScores {

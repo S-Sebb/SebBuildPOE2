@@ -1260,7 +1260,7 @@ priv fn tree_socket_bonuses(
     let late = stage.tier == .Late || stage.tier == .Chase
     let act1 = stage.is_campaign() && stage.stage_num == 1i32
     if act1 || (!late && equipped.is_empty()) { return out }
-    // Match Python _node_weights_fallback: positive, non-downside stats only.
+    // Positive stats that are no downside only.
     let weights = Vec.filled<f64>(csr.n.to_u64(), 0.0)
     for i in 0u64..weights.len() {
         for k in csr.stat_off[i].to_u64()..csr.stat_off[i + 1u64].to_u64() {
@@ -1548,7 +1548,7 @@ fn run_tree_phase_with_deadline_and_req(
         ema_alpha: 0.5,
         pareto_profile: if cfg.is_fast { .Fast } else { .Standard },
         max_real_evals_per_iter: if cfg.is_fast { 2i32 } else { cfg.dp_max_real_evals },
-        // Match the tier-dependent socket opportunity cost in the Python solver.
+        // A jewel socket is worth more in later stages.
         socket_value_mult: match stage.tier {
             .Chase => 3.0, .Late => 2.2, .Mid => 1.5, _ => 1.0,
         },

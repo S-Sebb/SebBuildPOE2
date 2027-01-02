@@ -1,8 +1,8 @@
 // Deterministic compiler for all PoE2 1.0.1 Support Gems from supports_1.0.1.json.
 // Pure-Blood support-gem effect compiler with Priority-1 unit conversions
 // and bugfixes:
-//   - FIX W06 Bug #1: reservation_multiplier_pct defaults to 100 when omitted/null.
-//   - FIX W14 Bug #1: support_additional_fissures_damage_+%_final routes to global more_damage
+//   - reservation_multiplier_pct defaults to 100 when omitted/null.
+//   - support_additional_fissures_damage_+%_final routes to global more_damage
 //     (not hit-only), per supports_1.0.1.json ("Supported Skills deal 20%/40% less Damage").
 namespace sebbuild.poe_gems
 
@@ -283,7 +283,7 @@ fn round6(x: f64) -> f64 {
 
 fn is_global_more_dmg_key(key: str) -> bool {
     match key {
-        // FIX W14 Bug #1: Upheaval (-20%) & Seismic Upheaval (-40%) explicits state
+        // Upheaval (-20%) & Seismic Upheaval (-40%) explicits state
         // "Supported Skills deal 20%/40% less Damage" (global, NOT hit-only).
         "support_additional_fissures_damage_+%_final" => true,
         "support_ancestral_call_damage_+%_final" => true,
@@ -421,7 +421,7 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         .Some(v) => if v > 0u64 && v <= 65535u64 { v.to_u16() } else { 100u16 },
         .None => 100u16,
     }
-    // FIX W06 Bug #1: default reservation_multiplier_pct to 100 when omitted or null.
+    // Default reservation_multiplier_pct to 100 when omitted or null.
     let res_mult_pct: u16 = match c.opt_u64("reservation_multiplier_pct")? {
         .Some(v) => if v <= 65535u64 { v.to_u16() } else { 100u16 },
         .None => 100u16,

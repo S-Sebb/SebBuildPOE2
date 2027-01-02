@@ -1,5 +1,5 @@
 // Pillar 2 — Optimality, Hygiene & Dead-Capacity.
-// Includes W23 Bug #3 FIX: single-WS 30-Spirit candidates MUST respect `must_be_both_weapon_sets`.
+// Single-WS 30-Spirit candidates MUST respect `must_be_both_weapon_sets`.
 namespace sebbuild.poe_audit_core
 
 
@@ -21,7 +21,7 @@ pub fn can_fit_spirit_candidate(
         // Fits in BOTH Weapon Sets I & II.
         return (true, 3u8)
     }
-    // W23 Bug #3 FIX: a skill that `must_be_both_weapon_sets` CANNOT be suggested
+    // A skill that `must_be_both_weapon_sets` CANNOT be suggested
     // as a single-WS Spirit filler when only WS1 or only WS2 has >= cost unreserved!
     if cand.must_be_both_weapon_sets {
         return (false, 0u8)
@@ -236,7 +236,7 @@ pub fn audit_pillar_2_optimality(
         )
     }
 
-    // 2.5 Unspent 30-Spirit capacity (FIX W23 Bug #3: must_be_both_weapon_sets enforced!)
+    // 2.5 Unspent 30-Spirit capacity (must_be_both_weapon_sets enforced!)
     let rem1: f64 = ctx.spirit_ws1_unreserved
     let rem2: f64 = ctx.spirit_ws2_unreserved
     let max_rem: f64 = if rem1 > rem2 { rem1 } else { rem2 }

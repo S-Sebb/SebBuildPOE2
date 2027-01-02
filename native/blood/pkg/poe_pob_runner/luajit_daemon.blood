@@ -1,8 +1,6 @@
 // Headless PoB2 v0.28.0+ LuaJIT runtime resolver, persistent daemon runner,
 // one-shot fallback, JSON protocol codec, and SHA-256 response cache.
 // Pure Blood headless PoB2 runner core.
-// Fixes W12 Bug #2 (consistent `build:GetLoadoutByName`) and
-// W12 Bug #3 (evict and close daemon when `ack.ok == false`).
 namespace sebbuild.poe_pob_runner
 
 pub const ENV_POB2_SRC: str = "SEBBUILD_POB2_SRC"
@@ -112,7 +110,7 @@ pub fn lua_core_script() -> str {
     b.push_str("        local stageLv = tonumber(st.level)\n")
     b.push_str("        local specObj = build.treeTab.specList[specIdx]\n")
     b.push_str("        if not specObj then failValidation(tier .. \": missing spec index\") end\n")
-    // W12 Bug #2 fix: resolve named loadouts consistently via build:GetLoadoutByName
+    // Resolve named loadouts consistently via build:GetLoadoutByName
     b.push_str("        if #build.configTab.configSetOrderList > 1 then\n")
     b.push_str("            local loadout = build:GetLoadoutByName(specObj.title or \"Default\")\n")
     b.push_str("            if not loadout or loadout.configSetId ~= configSetId then failValidation(tier .. \": PoB2 GetLoadoutByName mismatch\") end\n")
@@ -921,7 +919,7 @@ pub fn decode_detailed_stages_json(
     }
 }
 
-// Persistent LuaJIT daemon session with explicit W12 Bug #3 eviction on `ack.ok == false`.
+// Persistent LuaJIT daemon session with eviction on `ack.ok == false`.
 pub struct PobDaemonSession {
     pub active: bool,
     pub evicted: bool,
@@ -933,7 +931,7 @@ pub fn daemon_session_new() -> PobDaemonSession {
 }
 
 // Process a daemon ack JSON line. When `ack.ok == false`, marks the session evicted & inactive
-// so the caller immediately closes and drops the wedged daemon instead of reusing it (W12 Bug #3).
+// so the caller immediately closes and drops the wedged daemon instead of reusing it.
 pub fn handle_daemon_ack(mut session: PobDaemonSession, ack_json: str) -> DaemonAck fails { PobError } {
     let ack = try {
         decode_daemon_ack(ack_json)?
@@ -1092,7 +1090,7 @@ pub struct DaemonBatchRequest {
 }
 
 // Run multiple PoB2 XML evaluation requests sequentially through a single warm LuaJIT daemon process.
-// Evicts & aborts the daemon immediately on `ack.ok == false` or malformed response (W12 Bug #3).
+// Evicts & aborts the daemon immediately on `ack.ok == false` or malformed response.
 pub fn run_daemon_batch(
     runtime: Pob2Runtime,
     runner_script_path: str,
@@ -1203,7 +1201,7 @@ pub fn run_daemon_batch(
             handle_daemon_ack(mut session, resp_json)?
         } catch {
             e => {
-                // W12 Bug #3 fix: immediately terminate/evict daemon when ack.ok == false or malformed.
+                // Immediately terminate/evict daemon when ack.ok == false or malformed.
                 child.abort()
                 fail e
             },

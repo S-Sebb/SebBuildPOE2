@@ -1,7 +1,7 @@
 // Pure-Blood character stat resolution (`resolve_ws_stats`).
 // Zero string hashing in the hot accumulation loop: all modifiers flow directly into
 // `sebbuild.poe_types.StatBlock` (`[f64; 768]`) using `u16` `STAT_*` / `EX_*` constants.
-// Includes all 4 W18 bugfixes:
+// Rules:
 //   1. Strict split of `STAT_LIFE_ON_KILL_FLAT` vs `STAT_LIFE_ON_KILL_PCT`.
 //   2. Pure `compute_defences(...)` helper recomputed cleanly when `Adonia's Ego` or
 //      `prim_pre_deltas` mutate raw resistances (preserving `body_armour_more_pct` &
@@ -11,7 +11,7 @@
 namespace sebbuild.poe_sim_stats
 
 // ---------------------------------------------------------------------------
-// Pure Defence Computation Structs & Helper (W18 Bugfix #2)
+// Pure Defence Computation Structs & Helper
 // ---------------------------------------------------------------------------
 @derive(Eq)
 pub struct DefenceInputs {
@@ -417,7 +417,7 @@ pub fn compute_defences(
 }
 
 // ---------------------------------------------------------------------------
-// Unified Flask Recovery Rate Calculation (W18 Bugfix #3)
+// Unified Flask Recovery Rate Calculation
 // Single additive `inc` bucket combining global + local + typed recovery rate.
 // ---------------------------------------------------------------------------
 @derive(Copy, Eq)
@@ -497,7 +497,7 @@ pub fn compute_flask_recovery_rates(
         let loc_m: f64 = std.f64.max(0.1, 1.0 + (mf_inc_amt + mf_typed_rec_inc - mf_red_amt) / 100.0)
         let glob_m: f64 = std.f64.max(0.1, 1.0 + (crw_mana_flask_rec_pct + global_mana_rec_inc) / 100.0)
         let amt_per_use: f64 = mf_base.amount * qual_m * loc_m * glob_m * dur_m * std.f64.max(0.0, mana_rec_mult)
-        // W18 Bugfix #3: unified single additive `inc` bucket for flask recovery rate!
+        // Unified single additive `inc` bucket for flask recovery rate!
         let total_rate_inc: f64 = global_flask_rec_rate_inc + mf_rec_rate_inc + global_mana_rate_inc + mf_typed_rate_inc
         let rate_m: f64 = std.f64.max(0.1, 1.0 + total_rate_inc / 100.0)
         m_eff_dur = std.f64.max(0.5, (mf_base.duration_s * dur_m) / rate_m)
@@ -534,7 +534,7 @@ pub fn compute_flask_recovery_rates(
         let loc_m: f64 = std.f64.max(0.1, 1.0 + (lf_inc_amt + lf_typed_rec_inc - lf_red_amt) / 100.0)
         let glob_m: f64 = std.f64.max(0.1, 1.0 + (crw_life_flask_rec_pct + global_life_rec_inc) / 100.0)
         let amt_per_use: f64 = lf_base.amount * qual_m * loc_m * glob_m * dur_m * std.f64.max(0.0, life_rec_mult)
-        // W18 Bugfix #3: unified single additive `inc` bucket for flask recovery rate!
+        // Unified single additive `inc` bucket for flask recovery rate!
         let total_rate_inc: f64 = global_flask_rec_rate_inc + lf_rec_rate_inc + global_life_rate_inc + lf_typed_rate_inc
         let rate_m: f64 = std.f64.max(0.1, 1.0 + total_rate_inc / 100.0)
         l_eff_dur = std.f64.max(0.5, (lf_base.duration_s * dur_m) / rate_m)
@@ -2285,7 +2285,7 @@ pub fn resolve_ws_stats_full(
         raw_light = raw_light - pc_pen
     }
 
-    // W18 Bugfix #2: cleanly recompute ALL defences via pure `compute_defences(...)`
+    // Cleanly recompute ALL defences via pure `compute_defences(...)`
     // whenever `Adonia's Ego` or `prim_pre_deltas` altered raw resistances!
     // Guarantees exact preservation of `body_armour_more_pct` AND EB `mana_extra_es`.
     if raw_fire != orig_raw_fire || raw_cold != orig_raw_cold || raw_light != orig_raw_light {
@@ -2322,7 +2322,7 @@ pub fn resolve_ws_stats_full(
         final_armour = 0.0
     }
 
-    // 12. Resistances & `max_res` (W18 Bugfix #4: strict `<= 90.0` clamp for non-CI).
+    // 12. Resistances & `max_res` (strict `<= 90.0` clamp for non-CI).
     let lw_raw: f64 = gs.get(sebbuild.poe_types.STAT_LOREWEAVE_MAX_RES)
     if lw_raw <= 0.0 && (legacy_uflags & UF_LOREWEAVE) != 0u64 {
         lw_raw = 78.0
@@ -2466,7 +2466,7 @@ pub fn resolve_ws_stats_full(
     ]
     let doryani_light_res: f64 = std.f64.min(max_light_res, light_uncap)
 
-    // 13. Flask recovery rates (W18 Bugfix #3: unified additive `inc` bucket).
+    // 13. Flask recovery rates (unified additive `inc` bucket).
     let has_mf = mf_idx >= 0i64 && state.items[mf_idx.to_u64()].name != "Lavianga's Spirits"
     let has_lf = lf_idx >= 0i64 && (extra_uflags & UF_EX_OLROTHS_RESOLVE) == 0u64
     let mf_zero = FlaskBase { amount: 0.0, duration_s: 1.0, max_charges: 0.0, charges_per_use: 10.0 }
@@ -2858,7 +2858,7 @@ pub fn resolve_ws_stats_full(
         sebbuild.poe_types.lua_round_dec(weap_max_sum[4] / n_w, 1i32),
     ]
 
-    // 16. Build final merged `StatBlock` (`ts + gs + prim_b`) with strict W18 Bugfix #1.
+    // 16. Build final merged `StatBlock` (`ts + gs + prim_b`).
     // "with this Weapon": each weapon strikes half of the time when dual wielding.
     if is_dw {
         for k in [sebbuild.poe_types.STAT_WEAPON_LIFE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_RAGE_ON_HIT, sebbuild.poe_types.STAT_WEAPON_ELE_PEN,
@@ -2873,7 +2873,7 @@ pub fn resolve_ws_stats_full(
         out_stats.vals[i] = ts.vals[i] + gs.vals[i] + prim_b.vals[i]
     }
 
-    // W18 Bugfix #1 + Priority-1 `tree-1.0.0.json`:
+    // Priority-1 `tree-1.0.0.json`:
     //   - Tree `STAT_LIFE_ON_KILL` is "% of maximum Life on Kill" -> `life_on_kill_pct`
     //   - Gear `STAT_LIFE_ON_KILL` is flat "+X Life on Kill" -> `life_on_kill_flat`
     //   - Explicit `STAT_LIFE_ON_KILL_FLAT` / `STAT_LIFE_ON_KILL_PCT` / `STAT_RECOVER_LIFE_ON_KILL` stay strictly separated.

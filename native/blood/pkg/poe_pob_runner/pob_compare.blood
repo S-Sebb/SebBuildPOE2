@@ -1,9 +1,9 @@
 // Read-only, matched-config PoB2 comparisons of complete single-loadout XML exports.
 // Pure Blood PoB2 single-loadout comparison runner.
 // Fixes:
-//   - W01 Bug #3: attribute-scoped `\n\t` preservation (does not rewrite outside attributes)
-//   - W01 Bug #4: explicit missing `<Config>` / `<ConfigSet>` error handling instead of panic
-//   - W01 Bug #5: finiteness checks on all 4 metrics (`TotalDPS`, `TotalEHP`, `minAttributeMargin`, `SpiritUnreserved`)
+//   - attribute-scoped `\n\t` preservation (does not rewrite outside attributes)
+//   - Explicit missing `<Config>` / `<ConfigSet>` error handling instead of panic
+//   - Finiteness checks on all 4 metrics (`TotalDPS`, `TotalEHP`, `minAttributeMargin`, `SpiritUnreserved`)
 namespace sebbuild.poe_pob_runner
 
 pub fn compare_lua_script() -> str {
@@ -83,14 +83,14 @@ priv fn weapon_slot_suffix(ws: i32) -> str {
     if ws == 1i32 { "" } else if ws == 2i32 { " Swap" } else { " Set 3" }
 }
 
-// W01 Bug #3 fix: attribute-scoped `\n\t` preservation when parsing XML for compare.
+// attribute-scoped `\n\t` preservation when parsing XML for compare.
 pub fn parse_compare_xml(xml_text: str) -> XmlElem fails { PobError } {
     reject_xml_parser_differentials(xml_text)?
     let escaped = escape_attr_multiline_entities(xml_text)
     parse_xml(escaped)?
 }
 
-// W01 Bug #4 fix: explicit error when `<Config>` or `<ConfigSet>` is missing instead of panicking.
+// Explicit error when `<Config>` or `<ConfigSet>` is missing instead of panicking.
 pub fn extract_pinnacle_config(own_root: XmlElem) -> XmlElem fails { PobError } {
     let config = match elem_find_child(own_root, "Config") {
         .Some(c) => c,
@@ -392,7 +392,7 @@ priv fn require_finite_metric(obj: std.json.Value, key: str, source_name: str) -
         .Some(f) => f,
         .None => fail pob_validation_error("Missing or non-numeric metric '${key}' for ${source_name}"),
     }
-    // W01 Bug #5 fix: enforce finiteness on ALL 4 metrics (TotalDPS, TotalEHP, minAttributeMargin, SpiritUnreserved).
+    // Enforce finiteness on ALL 4 metrics (TotalDPS, TotalEHP, minAttributeMargin, SpiritUnreserved).
     if !is_finite_f64(val) {
         fail pob_validation_error("Nonfinite metric '${key}' for ${source_name}")
     }

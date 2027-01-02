@@ -1,5 +1,5 @@
 // Pillar 4 — Export & Localization Integrity.
-// Includes W23 Bug #5 FIX: explicit `locale: ExportLocale` parameter — never sniff title/author text!
+// Explicit `locale: ExportLocale` parameter — never sniff title/author text!
 namespace sebbuild.poe_audit_core
 
 pub fn has_balanced_braces(s: str) -> bool {
@@ -372,7 +372,7 @@ pub fn audit_pillar_4_doc(
         check_build_doc_ws_passive_split(st, sname, doc, mut findings)
     }
 
-    // 4.6 zh_TW localization leak check — FIX W23 Bug #5: driven by explicit `locale` param!
+    // 4.6 zh_TW localization leak check — Driven by explicit `locale` param!
     if locale == .ZhTw {
         let leaks = find_english_leaks_zh_tw(doc.description)
         if leaks.len() < 8u64 {

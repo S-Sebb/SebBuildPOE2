@@ -1,7 +1,7 @@
 // Pure-Blood pricing engine for sebbuild.poe_economy.
 // Pure-Blood implementation of PoE2 1.0 pricing rules with fixes:
-//   - W09 Bug #5: ItemCost carries sebbuild.poe_types.PriceSource (Live/Table/Fallback/Unknown)
-//   - W09 Bug #6: TimeLost jewel fallback respects sebbuild.poe_types.StageTier
+//   - ItemCost carries sebbuild.poe_types.PriceSource (Live/Table/Fallback/Unknown)
+//   - TimeLost jewel fallback respects sebbuild.poe_types.StageTier
 namespace sebbuild.poe_economy
 
 @derive(Copy, Eq, Show)
@@ -835,7 +835,7 @@ pub fn estimate_rare_item_cost(db: EconomyDb, item: sebbuild.poe_types.LiteralIt
 }
 
 // ---------------------------------------------------------------------------
-// Unique Item Pricing (FIX W09 Bug #5: honest sebbuild.poe_types.PriceSource tracking)
+// Unique Item Pricing (honest sebbuild.poe_types.PriceSource tracking)
 // ---------------------------------------------------------------------------
 
 pub fn estimate_unique_item_cost_div(
@@ -1351,7 +1351,6 @@ pub fn estimate_typed_jewel_cost_div(
 }
 
 // Delegated jewel record pricing.
-// Keeps W09 Bug #5 (PriceSource) and Bug #6 (TimeLost tier scaling).
 pub fn estimate_jewel_record_cost_div(
     db: EconomyDb,
     jewel: sebbuild.poe_types.JewelRecord,
@@ -1359,7 +1358,7 @@ pub fn estimate_jewel_record_cost_div(
 ) -> ItemCost {
     match jewel.kind {
         .TimeLost => {
-            // FIX W09 Bug #6: TimeLost fallback respects sebbuild.poe_types.StageTier.
+            // TimeLost fallback respects sebbuild.poe_types.StageTier.
             let n_grants = jewel.notables.len() + jewel.mod_keys.len()
             let base: f64 = 1.5 + 1.0 * n_grants.to_f64()
             let tier_mult: f64 = match tier {

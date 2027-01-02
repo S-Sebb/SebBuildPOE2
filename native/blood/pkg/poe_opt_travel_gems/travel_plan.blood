@@ -1619,7 +1619,7 @@ priv fn clone_state_with_cc(
 ///   0) Free travel replanning respecting `max_respec_from_prev` / `remaining_travel_flips`
 ///   1) Act 4 tattoo swap (when tattoos are unlocked and stage_num == 4)
 ///   2) Generic rare attribute suffix allocation on Act 3..Mid (stages 3..8, within 15..65 pt cap)
-///      preserving pure-ES prefixes across ALL rare slots (W20 Bugfix #2).
+///      preserving pure-ES prefixes across ALL rare slots.
 ///
 /// Thin soft margins alone (legal + no zero margin) stop after Step 0 so we never trade
 /// objective or gem links just to pad a safety buffer.

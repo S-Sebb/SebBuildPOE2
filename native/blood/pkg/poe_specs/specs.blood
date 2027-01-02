@@ -7,7 +7,7 @@ pub const MID_EHP_TARGET: f64 = 11000.0
 pub const LATE_EHP_TARGET: f64 = 17500.0
 pub const CHASE_EHP_TARGET: f64 = 23000.0
 
-// Canonical class start node IDs from `core.passive_stat_bridge.CLASS_START_NODE`.
+// Canonical class start node IDs.
 pub fn class_start_node(class_name: str) -> Option<i32> {
     match class_name {
         "Warrior" => .Some(47175i32),
@@ -24,7 +24,7 @@ pub fn class_start_node(class_name: str) -> Option<i32> {
     }
 }
 
-// Campaign act max area level from `core.roll_policy.CAMPAIGN_ACT_MAX_AREA_LEVEL`.
+// Campaign act max area level.
 pub fn campaign_act_ilvl_cap(act: i32) -> i32 {
     match act {
         1i32 => 15i32,
@@ -37,7 +37,7 @@ pub fn campaign_act_ilvl_cap(act: i32) -> i32 {
     }
 }
 
-// Endgame stage level from `core.mechanics.TIER_LEVELS`.
+// Endgame stage level.
 pub fn endgame_stage_level(name: str) -> i32 {
     match name {
         "Early" => 75i32,
@@ -48,7 +48,7 @@ pub fn endgame_stage_level(name: str) -> i32 {
     }
 }
 
-// Endgame passive budget from `core.mechanics.stage_passive_budget`.
+// Endgame passive budget.
 pub fn endgame_passive_budget(name: str) -> i32 {
     match name {
         "Early" => 98i32,

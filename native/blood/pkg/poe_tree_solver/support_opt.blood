@@ -1,7 +1,6 @@
 // Exact 1-swap + 2-swap support gem optimizer, multi-skill fixed-point optimizer with
 // cross-skill Limit-1 Lineage transfer, and value-based skill-bar pruning.
 //
-// W11 Bug #1 fix included:
 //   - Non-Lineage multi-family supports (`family_count >= 2` or popcount across all 256 family bits > 1)
 //     that had 0 legal 1-swaps are ALWAYS included in Phase 2 `top_set` so simultaneous 2-swaps can discover them!
 //   - Accurate `eval_count` accounting: counts ONLY uncached evaluations with zero double-counting.
@@ -401,7 +400,7 @@ pub fn optimize_skill_supports_2swap_verified(
             }
         }
 
-        // Track per-pool-index best 1-swap score AND whether ANY legal 1-swap existed (fixes W11 Bug #1!).
+        // Track per-pool-index best 1-swap score AND whether ANY legal 1-swap existed.
         let pool_best_sc = Vec.filled<f64>(pool.len(), -1e18)
         let pool_had_legal_1swap = Vec.filled<u8>(pool.len(), 0u8)
 
@@ -535,7 +534,7 @@ pub fn optimize_skill_supports_2swap_verified(
         }
         // Always include:
         //   (a) ALL Lineage supports in avail_pi, AND
-        //   (b) W11 Bug #1 FIX: ALL non-Lineage multi-family supports that had 0 legal 1-swaps!
+        //   (b) ALL non-Lineage multi-family supports that had 0 legal 1-swaps!
         for pi in avail_pi {
             let sid = pool[pi]
             if contains_u16(top_set.view_of(), sid) { continue }

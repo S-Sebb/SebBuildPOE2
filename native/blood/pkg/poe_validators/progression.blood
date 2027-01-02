@@ -1,5 +1,5 @@
 // Passive stage progression validator, respec policy enforcement, weapon-set split validator,
-// and travel-attribute planner (fixing W09 Bug #3 and W09 Bug #4).
+// and travel-attribute planner.
 // Zero `std.Unsafe`, zero globals, pure Blood.
 namespace sebbuild.poe_validators
 
@@ -512,11 +512,11 @@ pub fn validate_weapon_set_split(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Joint Travel-Attribute Planner (FIX W09 Bug #3 & Bug #4)
+// 4. Joint Travel-Attribute Planner
 // ---------------------------------------------------------------------------
 
 /// Input for one stage in `plan_stage_travel_attributes`.
-/// FIX W09 Bug #3: `fixed_attrs` is strictly PURE NON-GEAR fixed attributes (never mixes gear grants).
+/// `fixed_attrs` is strictly PURE NON-GEAR fixed attributes (never mixes gear grants).
 pub struct StageTravelInput {
     pub stage: str,
     pub tier: sebbuild.poe_types.StageTier,
@@ -546,7 +546,7 @@ pub struct TravelPlanResult {
 }
 
 /// Consistent `(-need, attr != default_attr)` tie-breaking across Str/Dex/Int.
-/// FIX W09 Bug #4: used identically for BOTH `critical` and `earliest_need` branches in lookahead.
+/// Used identically for BOTH `critical` and `earliest_need` branches in lookahead.
 pub fn pick_attr_by_need_and_default(
     ns: i32,
     nd: i32,
@@ -670,7 +670,7 @@ priv fn future_lookahead_choice(
         }
     }
 
-    // FIX W09 Bug #4: consistent (-need, attr != default_attr) tie-breaking in BOTH branches.
+    // Consistent (-need, attr != default_attr) tie-breaking in BOTH branches.
     if has_crit {
         return pick_attr_by_need_and_default(crit_ns, crit_nd, crit_ni, default_attr)
     }
@@ -681,8 +681,8 @@ priv fn future_lookahead_choice(
 }
 
 /// Plan travel Str/Dex/Int assignments across ordered stages while respecting respec caps.
-/// Takes PURE non-gear `fixed_attrs` per stage (W09 Bug #3 fix) and uses consistent
-/// `(-need, attr != default_attr)` lookahead tie-breaking (W09 Bug #4 fix).
+/// Takes PURE non-gear `fixed_attrs` per stage and uses consistent
+/// `(-need, attr != default_attr)` lookahead tie-breaking.
 pub fn plan_stage_travel_attributes(
     stages: [StageTravelInput],
     default_attr: sebbuild.poe_types.TravelAttr,

@@ -1,5 +1,4 @@
 // Unified PoE2 1.0 jewel mechanics, obtainability, price-tier, structural & loadout validator.
-// Includes ALL W08 bugfixes and removes the duplicate Voices pass.
 namespace sebbuild.poe_jewels
 
 // ---------------------------------------------------------------------------

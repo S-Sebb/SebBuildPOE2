@@ -2250,7 +2250,7 @@ priv fn resolve_skill_and_supports_with_proj(
                         meta.embitter = true
                     }
                     if mp.perfect_timing_more > 0.0 && has_skill_type_tag(world, spec, "PerfectTiming") {
-                        // Python #133 assumes 65% successful releases with the narrower window.
+                        // Assumes 65% successful releases with the narrower window.
                         se.more_damage = se.more_damage * (1.0 + 0.65 * mp.perfect_timing_more)
                     }
                     if mp.vampiric_interval_s > 0.0 && meta.strike && eq.triggered_by.is_empty() {
@@ -3030,8 +3030,7 @@ priv fn bundle_node_has_stat(
     }
 }
 
-// Persistent buffs grant each named support once per active weapon set (#133
-// sim.py:_collect_persistent_spirit_support_bonuses). Apply before resolution
+// Persistent buffs grant each named support once per active weapon set. Apply before resolution
 // so ordinary regen, accuracy and flask modifiers and keystones still apply.
 // Spirit is billed separately per link in compute_build_spirit.
 priv fn append_persistent_support_deltas(

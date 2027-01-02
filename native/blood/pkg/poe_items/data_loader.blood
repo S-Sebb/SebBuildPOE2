@@ -853,7 +853,7 @@ pub fn load_item_database(poe2db_dir: str) -> ItemDatabase needs { std.sys.Fs } 
     load_item_database_with(poe2db_dir, gems)?
 }
 
-// The Genesis Tree (ASSUMPTIONS.md G-GEAR-01). Altered Collarbones desecrate an item with an
+// The Genesis Tree (ASSUMPTIONS.md G-MECH-15). Altered Collarbones desecrate an item with an
 // otherworldly affix, which then is its one desecrated affix like any other.
 fn load_genesis_mods_into(mut db: ItemDatabase, path: str) needs { std.sys.Fs } fails { ItemError } {
     let raw = try { std.sys.Fs.read(path)? } catch { _ => fail io_err("read genesis_mods_1.0.json", path) }

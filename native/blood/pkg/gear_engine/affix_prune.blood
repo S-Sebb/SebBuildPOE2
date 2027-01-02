@@ -97,7 +97,6 @@ pub struct GearAffixEntryC {
     pub extra_local_score: f64 // offset 184: caller pre-folds unskipped local_* weighted score
 }
 
-// Mirrors `economy._affix_pts(bucket, affix_tier)`.
 pub fn default_affix_pts(bucket: i32, affix_tier: i32) -> f64 {
     if bucket == BUCKET_PREMIUM {
         if affix_tier == 1i32 {

@@ -726,7 +726,7 @@ fn build_slot_desired_runes(
 
 // Fill ordinary Artificer sockets (and eligible innate unique sockets) with level-legal,
 // non-duplicate Runes/Soul Cores.
-// FIX W20 BUG #1: When filling remaining Soul Cores on `only_sc` uniques, price `chosen`
+// When filling remaining Soul Cores on `only_sc` uniques, price `chosen`
 // (the sliced/retained augment list actually kept) instead of stale `it.augments`!
 pub fn apply_stage_runes(
     mut items: Vec<sebbuild.poe_types.LiteralItem>,

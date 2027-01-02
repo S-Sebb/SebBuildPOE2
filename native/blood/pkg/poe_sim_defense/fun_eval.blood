@@ -78,7 +78,6 @@ priv fn popcount_u64(x: u64) -> i32 {
 }
 
 priv fn diminishing_sum_other(cnt: i32) -> f64 {
-    // Mirrors `_OTHER_FUN_WEIGHTS` diminishing returns.
     let total: f64 = 0.0
     if cnt >= 1i32 { total = total + 7.0 }
     if cnt >= 2i32 { total = total + 4.5 }
@@ -89,7 +88,6 @@ priv fn diminishing_sum_other(cnt: i32) -> f64 {
 }
 
 priv fn diminishing_sum_auto(cnt: i32) -> f64 {
-    // Mirrors `_AUTO_TRIGGER_WEIGHTS` diminishing returns.
     let total: f64 = 0.0
     if cnt >= 1i32 { total = total + 6.0 }
     if cnt >= 2i32 { total = total + 3.5 }
@@ -99,7 +97,6 @@ priv fn diminishing_sum_auto(cnt: i32) -> f64 {
 }
 
 priv fn diminishing_sum_vis(cnt: i32) -> f64 {
-    // Mirrors `_VISUAL_SOURCE_WEIGHTS` diminishing returns.
     let total: f64 = 0.0
     if cnt >= 1i32 { total = total + 4.0 }
     if cnt >= 2i32 { total = total + 2.5 }
@@ -186,7 +183,7 @@ pub fn evaluate_fun_detailed_with(
     // Eviscerate.txt:49-52,253-257. Require actual paid uses for mobility
     // and a sustained repeat for the distinct Eviscerate flicker source.
     if clear_tl.eviscerate_uses > 0i32 { has_tp_atk = true }
-    // Mirror poe_mechanics.fun_comfort.dedupe_generic_herald. A second
+    // A second
     // distinct Herald can qualify, the generic alias adds no further credit.
     let additional = std.num.max(0i32, popcount_u64(activated_mask & FUN_SPECIFIC_HERALDS) - 1i32)
     let vis_cnt = popcount_u64(activated_mask & FUN_VIS_ALL_MASK) + additional

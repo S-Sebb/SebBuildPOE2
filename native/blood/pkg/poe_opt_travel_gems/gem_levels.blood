@@ -1,9 +1,9 @@
 // Gem-level stage caps, attribute-constrained fitting, generic rare attribute suffix
-// allocation, and gem-level restoration with W20 bugfixes:
-//   W20 Bugfix #1: Equal-objective binary search in `restore_gem_levels` accepts higher
+// allocation, and gem-level restoration with these rules:
+//   Equal-objective binary search in `restore_gem_levels` accepts higher
 //                  legal gem levels with equal objective & fun count instead of rejecting
 //                  them downward (`hi = mid - 1`).
-//   W20 Bugfix #2: Preserve pure-ES prefixes across ALL non-weapon rare slots (not just
+//   Preserve pure-ES prefixes across ALL non-weapon rare slots (not just
 //                  Helm1) both in `allocate_generic_rare_attr_suffixes` and in
 //                  `restore_gem_levels` rare suffix repair.
 // Pure deterministic Blood implementation (zero std.Unsafe, zero globals).
@@ -355,12 +355,12 @@ priv fn is_attr_suffix_family(aff: sebbuild.poe_types.ValidatedAffix) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// 1. W20 Bugfix #2 helpers: pure-ES prefix detection across ALL rare slots
+// 1. Pure-ES prefix detection across ALL rare slots
 // ---------------------------------------------------------------------------
 
 /// Returns `true` when an item has Energy Shield prefix/affix line(s) and NO
 /// `"maximum Life"` affix line — matching pure-ES itemization.
-/// W20 Bugfix #2: applies to ALL non-weapon rare slots, not just `Helm1`.
+/// Applies to ALL non-weapon rare slots, not just `Helm1`.
 pub fn has_pure_es_prefixes(item: sebbuild.poe_types.LiteralItem) -> bool {
     let has_es = false
     let has_life = false
@@ -649,7 +649,7 @@ pub fn fit_gems_to_ws_attrs(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Generic rare attribute suffix budget & allocator (W20 Bugfix #2)
+// 3. Generic rare attribute suffix budget & allocator
 // ---------------------------------------------------------------------------
 
 pub fn stage_used_rare_attr_points(items: [sebbuild.poe_types.LiteralItem]) -> i32 {
@@ -666,7 +666,7 @@ pub fn stage_used_rare_attr_points(items: [sebbuild.poe_types.LiteralItem]) -> i
 }
 
 /// Request passed to the rare-suffix builder callback inside `allocate_generic_rare_attr_suffixes`.
-/// W20 Bugfix #2: `preserve_es_prefix` is computed across ALL non-weapon rare slots (not just Helm1).
+/// `preserve_es_prefix` is computed across ALL non-weapon rare slots (not just Helm1).
 pub struct RareAttrSuffixRequest {
     pub slot: sebbuild.poe_types.ItemSlot,
     pub base_item: sebbuild.poe_types.LiteralItem,
@@ -921,7 +921,7 @@ priv fn render_affix_text_preserving_br(raw_html: str, values: [f64]) -> str {
 /// with `row.level <= min(item.ilvl, stage.ilvl_cap)` matching the requested attribute(s)
 /// without colliding with existing suffix families or normalized signatures, rolls a legal
 /// value capped by the stage's roll fraction and `max_attr_suffix_points`, preserves all
-/// prefixes (including pure-ES prefixes — W20 Bugfix #2), and finalizes via
+/// prefixes (including pure-ES prefixes), and finalizes via
 /// `sebbuild.poe_items.finalize_item`. Returns `.None` if no legal repair exists.
 pub fn apply_attr_suffix_from_db(
     req: RareAttrSuffixRequest,
@@ -1203,7 +1203,7 @@ priv fn rank_need_tags(ds: i32, dd: i32, di: i32) -> Vec<str> {
 
 /// Add Priority-1 attribute suffix(es) on non-weapon rare slots within stages 3..8 budget (15..65 pts).
 /// Never touches weapons or jewels, returns `None` on Act 1..2 (budget 0) or Late/Chase (uncapped).
-/// W20 Bugfix #2: computes `preserve_es_prefix = should_preserve_es_prefix(ci_active, cur_it)`
+/// Computes `preserve_es_prefix = should_preserve_es_prefix(ci_active, cur_it)`
 /// across ALL non-weapon rare slots and passes it to `build_suffix_fn`.
 pub fn allocate_generic_rare_attr_suffixes(
     state: sebbuild.poe_types.BuildState,
@@ -1329,7 +1329,7 @@ pub fn allocate_rare_attr_suffixes(
                 combos.push(c3)
             }
 
-            // W20 Bugfix #2: preserve pure-ES prefixes on ALL non-weapon rare slots (not just Helm1).
+            // Preserve pure-ES prefixes on ALL non-weapon rare slots (not just Helm1).
             let preserve_es = should_preserve_es_prefix(ci_active, cur_it)
 
             for tags_try in combos {
@@ -1432,8 +1432,7 @@ pub fn allocate_rare_attr_suffixes(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Restore gem levels with W20 Bugfix #1 (equal-objective binary search)
-//    & W20 Bugfix #2 (pure-ES prefix preservation on all rare slots)
+// 4. Restore gem levels (equal-objective binary search, pure-ES prefixes kept on all rare slots)
 // ---------------------------------------------------------------------------
 
 /// Acceptance check for a candidate gem level `lv_t` over current baseline `base_ev`.
@@ -1458,7 +1457,7 @@ pub fn is_ok_better_gem_lv(
         && cand_ev.fun_met >= base_ev.fun_met
 }
 
-/// W20 Bugfix #1: Decide whether a legal candidate at `mid` beats the current best
+/// Decide whether a legal candidate at `mid` beats the current best
 /// binary-search level `best_lv` (with evaluation `best_ev`).
 /// Fixes the upstream bug where an equal-objective primary gem level failed
 /// `_is_strictly_better(m_res, best_lv_res, tol=1e-7)` and wrongly searched LOWER (`hi = mid - 1`)
@@ -1570,7 +1569,7 @@ priv fn try_co_adjust_gem_lv(
         }
     }
 
-    // (a2) / (a3) Allocate rare attribute suffix preserving pure-ES prefixes across ALL slots (W20 Bugfix #2).
+    // (a2) / (a3) Allocate rare attribute suffix preserving pure-ES prefixes across ALL slots.
     let still_needs_attr = r_c.has_attr_violation || (r_c.legal && ((!had_zm && c_m.has_zero_margin) || c_new_zm))
     if still_needs_attr {
         let is_late_or_chase = stage.tier == .Late || stage.tier == .Chase
@@ -1594,7 +1593,7 @@ priv fn try_co_adjust_gem_lv(
                     let it_idx = match idx_opt { .Some(ix) => ix, .None => continue }
                     let cur_it = cand.items[it_idx].clone()
                     if cur_it.rarity != .Rare || is_weapon_or_jewel_slot(cur_it.slot) { continue }
-                    // W20 Bugfix #2: preserve pure-ES prefix mode on EVERY rare slot, not just Helmet!
+                    // Preserve pure-ES prefix mode on EVERY rare slot, not just Helmet!
                     let keep_es = should_preserve_es_prefix(ci_active, cur_it)
                     let req_at = RareAttrSuffixRequest {
                         slot: sl,
@@ -1689,9 +1688,9 @@ priv fn try_co_adjust_gem_lv(
 }
 
 /// Restore enabled gems up toward their max stage level, co-adjusting travel attributes
-/// and rare attribute suffixes while enforcing BOTH W20 bugfixes:
-///   - W20 Bugfix #1: Equal-objective binary search advances `lo = mid + 1` on ties.
-///   - W20 Bugfix #2: `preserve_es_prefix` applies across ALL non-weapon rare slots.
+/// and rare attribute suffixes while following both rules:
+///   - Equal-objective binary search advances `lo = mid + 1` on ties.
+///   - `preserve_es_prefix` applies across ALL non-weapon rare slots.
 pub fn restore_gem_levels(
     gem_db: sebbuild.poe_gems.GemDB,
     state: sebbuild.poe_types.BuildState,
@@ -1778,7 +1777,7 @@ pub fn restore_gem_levels(
             continue
         }
 
-        // Binary search real obtainable levels in (base_lv, max_lv) with W20 Bugfix #1.
+        // Binary search real obtainable levels in (base_lv, max_lv).
         let cand_lvs = Vec.new<i32>()
         match sk_opt {
             .Some(sk) => {

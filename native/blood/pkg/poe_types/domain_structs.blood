@@ -21,7 +21,7 @@ pub fn is_manifold_master_weapon_mastery_id(nid: i32) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// 7-Choice PoE2 1.0+ Permanent Campaign Rewards (closed enums — fixes W09 Bug #1)
+// 7-Choice PoE2 1.0+ Permanent Campaign Rewards (closed enums)
 // ---------------------------------------------------------------------------
 @derive(Copy, Eq, Show)
 pub enum ClanRelicChoice { CharmCharges, PresenceAoe }

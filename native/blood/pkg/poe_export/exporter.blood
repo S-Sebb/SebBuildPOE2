@@ -3,7 +3,7 @@
 // `poe_export_core`, `poe_pob_runner`, `poe_mechanics`, `poe_versions`, `poe_tree_data`,
 // `poe_gems`, `poe_items`, `poe_specs`, and `poe_opt_io`.
 //
-// Fixes W23 Bug #1: when verifying PoB2 attribute requirements under The Vertex Variant 1
+// When verifying PoB2 attribute requirements under The Vertex Variant 1
 // (`STAT_VERTEX_EQUIPMENT_NO_ATTR_REQ`), equipment requirements are waived while gem
 // attribute requirements are still strictly enforced against `gem_db`.
 namespace sebbuild.poe_export
@@ -6615,7 +6615,7 @@ pub fn build_unified_pob2_xml(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Dual Weapon Set PoB2 EHP Verification (fixes W23 Bug #1!)
+// 3. Dual Weapon Set PoB2 EHP Verification
 // ---------------------------------------------------------------------------
 
 pub fn compute_vertex_waived_flags(items: [sebbuild.poe_types.LiteralItem]) -> (bool, bool) {
@@ -6693,7 +6693,7 @@ pub fn compute_equipped_item_attr_reqs(items: [sebbuild.poe_types.LiteralItem]) 
     (req_s, req_d, req_i)
 }
 
-// Check attribute requirements honoring The Vertex Variant 0 & Variant 1 (fixes W23 Bug #1!).
+// Check attribute requirements honoring The Vertex Variant 0 & Variant 1.
 // Variant 0 (`gems_waived`): waives gem attr reqs -> still checks equipment attr reqs!
 // Variant 1 (`equip_waived`): waives equipment attr reqs -> STILL checks gem attr reqs!
 pub fn check_pob_attr_requirements(
@@ -6713,7 +6713,7 @@ pub fn check_pob_attr_requirements(
         return .None
     }
     if vertex_equip && !vertex_gems {
-        // FIX W23 Bug #1: Variant 1 waives EQUIPMENT only — MUST still check GEM attribute requirements!
+        // Variant 1 waives EQUIPMENT only — MUST still check GEM attribute requirements!
         let (gs, gd, gi) = compute_equipped_gem_attr_reqs(state.skills.view_of(), gem_db)
         if str_val < gs.to_f64() || dex_val < gd.to_f64() || int_val < gi.to_f64() {
             return .Some("WS${i32_to_str(ws_num)} ${tier}: PoB2 unmet gem attribute requirements under The Vertex Variant 1")

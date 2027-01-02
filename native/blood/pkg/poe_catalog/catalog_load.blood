@@ -5,7 +5,7 @@
 //     reconciliation, dropping `Modifier(s) allowed` / `{variant:` bases,
 //     `Energy Blade`, `Runeforged Fists of Stone`, keeping `Fists of Stone` in
 //     `bases` while excluding it via `ephemeral_bases` for rare synthesis).
-//   - FIX W15 Bug #5: `Topaz Charm` `req_lv` stays aligned to `bases_1.0.json` (5).
+//   - `Topaz Charm` `req_lv` stays aligned to `bases_1.0.json` (5).
 //   - FIX Bug #4: canonical `STAT_IGNITE_FASTER_PCT` only (never duplicate `ignite_damage_faster_pct`).
 //   - Ascendancy skill ownership (`Grants Skill:` from `tree-1.0.0.json` + fallback map).
 //   - Unique market quotes from `special_variant_market_2026-12-16.json`.
@@ -1609,7 +1609,7 @@ priv fn add_canonical_extra_bases(mut map: std.Map<str, sebbuild.poe_types.BaseI
     anemic.implicit_lines.push("No Mana Recovery")
     upsert_base(mut map, move anemic)
 
-    // FIX W15 Bug #5: Topaz Charm req_lv aligned to `bases_1.0.json` (5, NOT 12).
+    // Topaz Charm req_lv aligned to `bases_1.0.json` (5, NOT 12).
     let topaz = default_base_def("Topaz Charm", "Charms", 5i32)
     topaz.implicit_lines.push("Used when you take Lightning damage from a Hit")
     upsert_base(mut map, move topaz)
@@ -1715,7 +1715,7 @@ priv fn add_flask_charm_overrides(mut map: std.Map<str, sebbuild.poe_types.BaseI
     staunch.implicit_lines.push("Used when you start Bleeding")
     upsert_base(mut map, move staunch)
 
-    // FIX W15 Bug #5: Topaz Charm req_lv aligned to `bases_1.0.json` (5, NOT 12).
+    // Topaz Charm req_lv aligned to `bases_1.0.json` (5, NOT 12).
     let topaz = default_base_def("Topaz Charm", "Charms", 5i32)
     topaz.implicit_lines.push("Used when you take Lightning damage from a Hit")
     upsert_base(mut map, move topaz)
@@ -2092,7 +2092,7 @@ pub fn load_catalog(root: str) -> Catalog needs { std.sys.Fs } {
         }
     }
 
-    // 5. Priority-1 flask / charm overrides (FIX W15 Bug #5: Topaz Charm req_lv == 5)
+    // 5. Priority-1 flask / charm overrides (Topaz Charm req_lv == 5)
     add_flask_charm_overrides(mut raw_map)
 
     // 6. Merge all PoE2 1.0+ bases from `bases_1.0.json`

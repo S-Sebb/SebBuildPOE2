@@ -11,7 +11,7 @@ pub const UNIFIED_BOSS_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_BOSS_WEIGHT
 pub const UNIFIED_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_CLEAR_WEIGHT
 pub const UNIFIED_EXPEDITION_CLEAR_WEIGHT: f64 = sebbuild.poe_types.UNIFIED_EXPEDITION_CLEAR_WEIGHT
 
-// Explicit evaluation status so timeouts NEVER poison memo caches as Illegal (fixes W05 bug).
+// Explicit evaluation status so timeouts NEVER poison memo caches as Illegal.
 @derive(Copy, Eq, Show)
 pub enum EvalStatus {
     Ok(f64),

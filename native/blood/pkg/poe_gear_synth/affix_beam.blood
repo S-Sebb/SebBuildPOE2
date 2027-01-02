@@ -2,7 +2,7 @@
 // directly over `sebbuild.gear_engine` and `sebbuild.poe_types`.
 //
 // Fixes carried over cleanly into pure Blood:
-// - W17 Bug #1: `AffixCand` and `prune_rare_to_budget` always carry exact `StatDelta` ops
+// - `AffixCand` and `prune_rare_to_budget` always carry exact `StatDelta` ops
 //   per affix (no fallback loss during downgrade, drop, or item finalization).
 // - Bug #3: `prune_rare_to_budget` gates strictly on `item_is_modifiable` before mutating.
 namespace sebbuild.poe_gear_synth
@@ -112,7 +112,7 @@ pub fn item_is_modifiable(item: sebbuild.poe_types.LiteralItem) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Affix Candidate Carrying Exact StatDelta Ops (W17 Bug #1 Fix)
+// Affix Candidate Carrying Exact StatDelta Ops
 // ---------------------------------------------------------------------------
 
 pub struct AffixCand {
@@ -433,7 +433,7 @@ pub fn validate_desecrated_affix_policy(
 }
 
 // ---------------------------------------------------------------------------
-// Cost Estimator (mirrors `economy._rare_item_cost_cached` for pure-Blood use)
+// Cost Estimator
 // ---------------------------------------------------------------------------
 
 priv fn synergy_mult_local(n_syn: i32) -> f64 {
@@ -1043,7 +1043,7 @@ pub fn synthesize_optimal_rare(
 // ---------------------------------------------------------------------------
 // Budget Pruner — calls `sebbuild.gear_engine.prune_rare_to_budget_greedy`
 // FIX Bug #3: gates on `item_is_modifiable` before pruning!
-// FIX W17 Bug #1: carries exact `StatDelta` ops for EVERY affix (no fallback loss)!
+// Carries exact `StatDelta` ops for EVERY affix (no fallback loss)!
 // ---------------------------------------------------------------------------
 
 // Clone a LiteralItem keeping every mutable container distinct.

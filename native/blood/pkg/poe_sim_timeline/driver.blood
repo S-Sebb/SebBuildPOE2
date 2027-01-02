@@ -1,6 +1,6 @@
 // Unified pure-Blood timeline driver fusing `sebbuild.combat_sim` (CombatSession, ailments,
 // ledgers, ignite max-overlap, poison top-K overlap) with native utility casts, all 5 heralds,
-// W19 bugfixes, and 60-pack steady-state + fast-pack sustain checks.
+// and 60-pack steady-state + fast-pack sustain checks.
 // ZERO host-language round-trips, ZERO burst marshalling, ZERO `std.Unsafe`.
 namespace sebbuild.poe_sim_timeline
 
@@ -720,7 +720,7 @@ pub fn rage_iii_speed_mult(cfg: TimelineConfig, rage: f64) -> f64 {
 }
 
 /// Core pure-Blood timeline simulation loop fusing `sebbuild.combat_sim.CombatSession`
-/// with native utility casts, all 5 Heralds, W19 bugfixes, and declarative attack triggers.
+/// with native utility casts, all 5 Heralds, and declarative attack triggers.
 /// Accepts an arbitrary read-borrowed context `ctx: C` so callers such as `poe_sim`
 /// can evaluate real `SkillHitTemplate` state without capturing function pointers.
 /// Zero per-tick clones and zero per-tick heap allocations.
