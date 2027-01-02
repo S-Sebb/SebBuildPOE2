@@ -585,7 +585,8 @@ priv fn is_non_hitting_spirit_buff_name(skill_name: str) -> bool {
         | "vaal standard"
         | "virtuous barrier"
         | "void illusion"
-        | "war banner" => true,
+        | "war banner"
+        | "withering presence" => true,
         _ => false,
     }
 }

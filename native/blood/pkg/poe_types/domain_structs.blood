@@ -781,6 +781,8 @@ pub struct TimelineReport {
     pub life_ok: bool = true,
     pub self_drain_ok: bool = true,
     pub es_cost_ok: bool = true,
+    pub full_armour_breaks: i32 = 0i32,
+    pub darkness_consumed: f64 = 0.0,
 }
 
 @derive(Eq)

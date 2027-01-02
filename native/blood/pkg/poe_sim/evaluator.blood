@@ -4062,6 +4062,34 @@ priv fn into_the_breach_interval_s(lv: i32) -> f64 {
     tbl[idx.to_u64()]
 }
 
+priv fn withering_presence_interval_s(gem_lv: i32, quality: f64, gemling_alt_q: bool) -> f64 {
+    // Exact Priority-1 PoB2 GGPK table from `Data/Skills/act_int.lua:24044-24129` (`WitheringPresencePlayer`):
+    // Lv 1..30: 1800ms -> 1420ms (Lv20) -> 1400ms (Lv21) -> 1220ms (Lv30) (-20ms/lv).
+    // Lv 31..40: 1210ms -> 1120ms (Lv40) (-10ms/lv).
+    // Alt quality (Gemling 14429): -25ms per 1% quality.
+    let lv: i32 = std.num.clamp(gem_lv, 1i32, 40i32)
+    let ms: f64 = if lv <= 30i32 {
+        (1820i32 - 20i32 * lv).to_f64()
+    } else {
+        (1220i32 - 10i32 * (lv - 30i32)).to_f64()
+    }
+    let q_ms: f64 = if gemling_alt_q { -25.0 * std.f64.clamp(quality, 0.0, 30.0) } else { 0.0 }
+    std.f64.max(0.1, (ms + q_ms) / 1000.0)
+}
+
+priv fn cloak_of_darkness_guard_per_darkness(gem_lv: i32) -> f64 {
+    // Exact Priority-1 datamine from `Cloak_of_Darkness.txt:40-100` & `act_int.lua:25530-25580`:
+    // Lv 1..14: 4,4,5,5,6,6,7,7,8,8,9,9,10,10; Lv 15..20: 12,14,16,18,20,22; Lv 21..40: 23..42.
+    let tbl: [f64; 40] = [
+        4.0, 4.0, 5.0, 5.0, 6.0, 6.0, 7.0, 7.0, 8.0, 8.0,
+        9.0, 9.0, 10.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0,
+        23.0, 24.0, 25.0, 26.0, 27.0, 28.0, 29.0, 30.0, 31.0, 32.0,
+        33.0, 34.0, 35.0, 36.0, 37.0, 38.0, 39.0, 40.0, 41.0, 42.0,
+    ]
+    let idx: i32 = std.num.clamp(gem_lv - 1i32, 0i32, 39i32)
+    tbl[idx.to_u64()]
+}
+
 priv fn into_the_breach_effect_inc_frac(lv: i32) -> f64 {
     // Exact Priority-1 datamine table from `data/poe2db_1.0/Into_the_Breach.txt:80-210` (Lv 1..40).
     let tbl: [f64; 40] = [
@@ -4429,6 +4457,16 @@ pub struct TimelineRunFlags {
     pub charge_reg_interval_s: f64 = 10.0,
     pub has_wind_dancer: bool = false,
     pub has_ghost_dance: bool = false,
+    pub has_withering_presence: bool = false,
+    pub wp_gem_lv: i32 = 20i32,
+    pub wp_quality: f64 = 0.0,
+    pub wp_interval_s: f64 = 0.0,
+    pub wp_dur_s: f64 = 0.0,
+    pub has_cloak_of_darkness: bool = false,
+    pub cod_gem_lv: i32 = 14i32,
+    pub has_scavenged_plating: bool = false,
+    pub sp_gem_lv: i32 = 4i32,
+    pub sp_quality: f64 = 0.0,
     pub has_berserk: bool = false,
     pub has_time_of_need: bool = false,
     pub blessing_life_s: f64 = 0.0,
@@ -5349,6 +5387,25 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_ghost_dance = true
             rf.gd_gem_lv = eff_lv
             rf.gd_cdr_rate = util_cdr_rate
+        } else if sn == "withering presence" {
+            // Priority-1 GGPK `act_int.lua:24036-24129` & `gem_quality_1.0.json:529`:
+            // 30 Spirit; base 6000ms duration + 50ms/Q (normal quality); alt quality -25ms frequency/Q.
+            let q_wp: f64 = std.f64.clamp(eff_q, 0.0, 30.0)
+            let base_dur_s: f64 = 6.0 + (if rf.gemling_alt_quality { 0.0 } else { 0.05 * q_wp })
+            rf.has_withering_presence = true
+            rf.wp_gem_lv = eff_lv
+            rf.wp_quality = q_wp
+            rf.wp_interval_s = withering_presence_interval_s(eff_lv, q_wp, rf.gemling_alt_quality)
+            rf.wp_dur_s = base_dur_s * std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+        } else if sn == "cloak of darkness" {
+            // Priority-1 `Cloak_of_Darkness.txt:10-100` & `act_int.lua:25472-25580`: 60 Spirit; Guard on Darkness consumed.
+            rf.has_cloak_of_darkness = true
+            rf.cod_gem_lv = eff_lv
+        } else if sn == "scavenged plating" {
+            // Priority-1 `Scavenged_Plating.txt:10-70` & `act_str.lua:16742-16860`: 30 Spirit; 4% more Armour/stack (0.3.0).
+            rf.has_scavenged_plating = true
+            rf.sp_gem_lv = eff_lv
+            rf.sp_quality = std.f64.clamp(eff_q, 0.0, 30.0)
         } else if sn == "berserk" {
             // Audit A #13: `Berserk.txt:47-52,158-166` — (53-59)% inc Rage effect (Lv 14-20) + quality.
             rf.has_berserk = true
@@ -5721,6 +5778,22 @@ priv fn scan_timeline_run_flags(
     }
     rf1.has_wind_dancer = rf1.has_wind_dancer || rf2.has_wind_dancer
     rf1.has_ghost_dance = rf1.has_ghost_dance || rf2.has_ghost_dance
+    if rf2.has_withering_presence && (!rf1.has_withering_presence || rf2.wp_gem_lv > rf1.wp_gem_lv || rf2.wp_dur_s > rf1.wp_dur_s) {
+        rf1.wp_gem_lv = rf2.wp_gem_lv
+        rf1.wp_quality = rf2.wp_quality
+        rf1.wp_interval_s = rf2.wp_interval_s
+        rf1.wp_dur_s = rf2.wp_dur_s
+    }
+    rf1.has_withering_presence = rf1.has_withering_presence || rf2.has_withering_presence
+    if rf2.has_cloak_of_darkness && (!rf1.has_cloak_of_darkness || rf2.cod_gem_lv > rf1.cod_gem_lv) {
+        rf1.cod_gem_lv = rf2.cod_gem_lv
+    }
+    rf1.has_cloak_of_darkness = rf1.has_cloak_of_darkness || rf2.has_cloak_of_darkness
+    if rf2.has_scavenged_plating && (!rf1.has_scavenged_plating || rf2.sp_gem_lv > rf1.sp_gem_lv || rf2.sp_quality > rf1.sp_quality) {
+        rf1.sp_gem_lv = rf2.sp_gem_lv
+        rf1.sp_quality = rf2.sp_quality
+    }
+    rf1.has_scavenged_plating = rf1.has_scavenged_plating || rf2.has_scavenged_plating
     rf1.has_berserk = rf1.has_berserk || rf2.has_berserk
     rf1.has_into_the_breach = rf1.has_into_the_breach || rf2.has_into_the_breach
     rf1.itb_khatal = rf1.itb_khatal || rf2.itb_khatal
@@ -7786,6 +7859,7 @@ priv fn run_template_timeline_impl(
         || rflags.has_archon
         || rflags.has_wither_away
         || rflags.has_blighted_blade
+        || rflags.has_withering_presence
         || rflags.has_withering_disintegration
         || wither_on_hit_ch > 0.0 || sup_meta.wither_per_threshold > 0.0
     // Audit A #8: Blood Price enemy life reservation (never touches player life).
@@ -8251,6 +8325,10 @@ priv fn run_template_timeline_impl(
         skill_dur_mult: skill_dur_mult,
         wither_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_WITHER_MAG_INC),
         has_wither: has_any_wither,
+        wp_interval_s: rflags.wp_interval_s,
+        wp_dur_s: rflags.wp_dur_s,
+        // Keywords.txt:1729: default Presence radius is 4m, scaled by Presence AoE modifiers.
+        wp_in_presence: rflags.weapon_range_m <= 4.0 * std.f64.sqrt(std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_PRESENCE_AOE_INC) / 100.0)),
         yoke_dur_mult: 1.0,
         wc_blood_dps: 0.0,
         blood_ground_until: -1.0,
@@ -8490,6 +8568,8 @@ priv fn run_template_timeline_impl(
     rep.life_ok = trep.life_ok
     rep.self_drain_ok = trep.self_drain_ok
     rep.es_cost_ok = trep.es_cost_ok
+    rep.full_armour_breaks = trep.full_armour_breaks
+    rep.darkness_consumed = trep.darkness_consumed
     (rep, trep.activated_mask, trep.self_curse_uptime, trep.banner_uptime, trep.defiance_banner_uptime, trep.drb_uptime, trep.max_rage_reached)
 }
 
@@ -8584,6 +8664,8 @@ priv fn skill_is_persistent_buff(
         || sk_low == "wind dancer"
         || sk_low == "attrition"
         || sk_low == "withering presence"
+        || sk_low == "cloak of darkness"
+        || sk_low == "scavenged plating"
         || sk_low == "blasphemy"
         || sk_low == "berserk"
         || sk_low == "barkskin"
@@ -9702,6 +9784,20 @@ priv fn build_defense_extras_for_ws(
         if rf.has_barkskin && ws_stats.max_es > 0.0 && ws_stats.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS) > 0.0 {
             ex.barkskin_es_lost_frac = 0.50
         }
+        if rf.has_scavenged_plating {
+            // Priority-1 `Scavenged_Plating.txt` (0.3.0): 4% more Armour per stack at all levels;
+            // Gemling alt quality adds +0.05%/Q per stack (`act_str.lua:16751-16753`).
+            ex.scavenged_plating_more_ar_per_stack = 0.04 + (if rf.gemling_alt_quality { 0.0005 * rf.sp_quality } else { 0.0 })
+            // Strictly gated on actual full Armour Breaks observed on the evaluated timeline (below).
+            ex.scavenged_plating_can_break_armour = false
+        }
+        if rf.has_cloak_of_darkness {
+            // Priority-1 `Cloak_of_Darkness.txt:40-100` & `act_int.lua:25530-25580`:
+            // Guard per Darkness consumed scales 4..42 across Lv 1..40.
+            // Strictly gated on actual Darkness consumption observed on the evaluated timeline (below).
+            ex.cloak_of_darkness_guard_per_darkness = cloak_of_darkness_guard_per_darkness(rf.cod_gem_lv)
+            ex.has_cloak_of_darkness_skill = false
+        }
     }
     let nt_active_def: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
     let bm_def: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
@@ -10753,6 +10849,8 @@ priv fn is_ineligible_primary_skill_name(sk_low: str) -> bool {
         // Duplicity.txt:13-19 only answers an incoming hit.
         | "duplicity"
         | "withering presence"
+        | "cloak of darkness"
+        | "scavenged plating"
         | "blasphemy"
         | "berserk"
         | "barkskin"
@@ -13348,6 +13446,10 @@ priv fn evaluate_ordered_windows(
     let drb_up_ws2: f64 = 0.0
     let max_rage_ws1: f64 = 0.0
     let max_rage_ws2: f64 = 0.0
+    let ab_ws1 = false
+    let ab_ws2 = false
+    let dc_ws1 = false
+    let dc_ws2 = false
 
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
         .Some(eq_b_raw) => {
@@ -13432,6 +13534,8 @@ priv fn evaluate_ordered_windows(
                 if db_b > db_up_ws1 { db_up_ws1 = db_b }
                 if drb_b > drb_up_ws1 { drb_up_ws1 = drb_b }
                 if mr_b > max_rage_ws1 { max_rage_ws1 = mr_b }
+                if rep.full_armour_breaks > 0i32 { ab_ws1 = true }
+                if rep.darkness_consumed > 0.0 { dc_ws1 = true }
             } else if b_ws == 2u8 {
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, b_stats, b_spec)
                 boss_presence_ws2 = b_tpl.presence_intimidate
@@ -13441,6 +13545,8 @@ priv fn evaluate_ordered_windows(
                 if db_b > db_up_ws2 { db_up_ws2 = db_b }
                 if drb_b > drb_up_ws2 { drb_up_ws2 = drb_b }
                 if mr_b > max_rage_ws2 { max_rage_ws2 = mr_b }
+                if rep.full_armour_breaks > 0i32 { ab_ws2 = true }
+                if rep.darkness_consumed > 0.0 { dc_ws2 = true }
             }
             }
         },
@@ -13565,6 +13671,8 @@ priv fn evaluate_ordered_windows(
                 if db_c > db_up_ws1 { db_up_ws1 = db_c }
                 if drb_c > drb_up_ws1 { drb_up_ws1 = drb_c }
                 if mr_c > max_rage_ws1 { max_rage_ws1 = mr_c }
+                if rep_c.full_armour_breaks > 0i32 { ab_ws1 = true }
+                if rep_c.darkness_consumed > 0.0 { dc_ws1 = true }
             } else if c_ws == 2u8 {
                 pob_hit_ws2 = pob_hit_ws2 || pob_primary_hit_evasion(world, c_stats, c_spec)
                 hit_ws2 = hit_ws2 || (rep_c.avg_hit > 0.0 && rep_c.hits_per_s >= 0.25 && rep_c.dps > 0.0)
@@ -13573,6 +13681,8 @@ priv fn evaluate_ordered_windows(
                 if db_c > db_up_ws2 { db_up_ws2 = db_c }
                 if drb_c > drb_up_ws2 { drb_up_ws2 = drb_c }
                 if mr_c > max_rage_ws2 { max_rage_ws2 = mr_c }
+                if rep_c.full_armour_breaks > 0i32 { ab_ws2 = true }
+                if rep_c.darkness_consumed > 0.0 { dc_ws2 = true }
             }
 
             let e_opts = build_template_opts(world, c_eff_state, c_spec, c_ws, false, true, c_flags, c_stats, c_meta)
@@ -13615,12 +13725,16 @@ priv fn evaluate_ordered_windows(
                 if db_e > db_up_ws1 { db_up_ws1 = db_e }
                 if drb_e > drb_up_ws1 { drb_up_ws1 = drb_e }
                 if mr_e > max_rage_ws1 { max_rage_ws1 = mr_e }
+                if rep_e.full_armour_breaks > 0i32 { ab_ws1 = true }
+                if rep_e.darkness_consumed > 0.0 { dc_ws1 = true }
             } else if c_ws == 2u8 {
                 sc_up_ws2 = std.f64.max(sc_up_ws2, sc_e)
                 if wb_e > wb_up_ws2 { wb_up_ws2 = wb_e }
                 if db_e > db_up_ws2 { db_up_ws2 = db_e }
                 if drb_e > drb_up_ws2 { drb_up_ws2 = drb_e }
                 if mr_e > max_rage_ws2 { max_rage_ws2 = mr_e }
+                if rep_e.full_armour_breaks > 0i32 { ab_ws2 = true }
+                if rep_e.darkness_consumed > 0.0 { dc_ws2 = true }
             }
             }
         },
@@ -13688,6 +13802,10 @@ priv fn evaluate_ordered_windows(
     ex2_cbt.defiance_banner_uptime = db_up_ws2
     ex1_cbt.dread_banner_uptime = drb_up_ws1
     ex2_cbt.dread_banner_uptime = drb_up_ws2
+    ex1_cbt.scavenged_plating_can_break_armour = tl_flags_ws1.has_scavenged_plating && ab_ws1
+    ex2_cbt.scavenged_plating_can_break_armour = tl_flags_ws2.has_scavenged_plating && ab_ws2
+    ex1_cbt.has_cloak_of_darkness_skill = tl_flags_ws1.has_cloak_of_darkness && dc_ws1 && ex1_cbt.max_darkness > 0.0
+    ex2_cbt.has_cloak_of_darkness_skill = tl_flags_ws2.has_cloak_of_darkness && dc_ws2 && ex2_cbt.max_darkness > 0.0
     // Refraction I/II (`supports_1.0.1.json`): Refractive Plating grants Deflection Rating from
     // Evasion and Armour applying to Elemental Hits while inside a supported placed Banner's aura.
     ex1_cbt.armour_to_ele_pct += std.f64.max(

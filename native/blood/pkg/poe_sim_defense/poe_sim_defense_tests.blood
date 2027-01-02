@@ -2572,3 +2572,44 @@ test "more EHP at rest or in a fight never lowers the score" {
         }
     }
 }
+
+test "Ghost Dance reflects combat Evasion multipliers and respects NO_ES_REGEN" {
+    let ws = make_test_ws_stats(1500.0, 1500.0, 2000.0, 500.0, 5000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ex_base = DefenseExtras {
+        bare_pob: false,
+        enemy_accuracy_override: 3000.0,
+        ghost_dance_lv: 20i32,
+        ghost_dance_cooldown_rate: 1.0,
+        ghost_dance_evasion: 5000.0,
+    }
+    let ehp_base = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_base)
+    // Defiance Banner and Charge Regulation Endurance boost combat Evasion AND Ghost Dance ES regen.
+    let ex_ev_mult = ex_base.clone()
+    ex_ev_mult.timeline_ev_mult = 1.50
+    let g_base = gains_in_burst(ws, ex_base, 1.0, 0.5, true, true, sebbuild.combat_sim.ENEMY_ATTACK_S, 1.0)
+    let g_mult = gains_in_burst(ws, ex_ev_mult, 1.0, 0.5, true, true, sebbuild.combat_sim.ENEMY_ATTACK_S, 1.50)
+    assert std.f64.abs(g_mult.es_per_s - g_base.es_per_s * 1.50) < 1e-9
+    // self_blinded_ev_mult scales Ghost Dance ES regen too.
+    let g_blind = gains_in_burst(ws, ex_base, 1.0, 0.5, true, true, sebbuild.combat_sim.ENEMY_ATTACK_S, 0.80)
+    assert std.f64.abs(g_blind.es_per_s - g_base.es_per_s * 0.80) < 1e-9
+    // STAT_NO_ES_REGEN_FLAG suppresses Ghost Dance ES regeneration (Ghost_Dance.txt:16).
+    let ws_no_regen = ws.clone()
+    ws_no_regen.stats.set(sebbuild.poe_types.STAT_NO_ES_REGEN_FLAG, 1.0)
+    let g_none = gains_in_burst(ws_no_regen, ex_base, 1.0, 0.5, true, true, sebbuild.combat_sim.ENEMY_ATTACK_S, 1.50)
+    assert g_none.es_per_s == 0.0
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_ev_mult) > ehp_base
+    // Verify Defiance Banner + Ghost Dance strictly beats Defiance Banner alone via Ghost Dance scaling.
+    let ex_db_no_gd = DefenseExtras {
+        bare_pob: false,
+        enemy_accuracy_override: 3000.0,
+        has_defiance_banner: true,
+        defiance_banner_uptime: 1.0,
+    }
+    let ex_db_gd = ex_base.clone()
+    ex_db_gd.has_defiance_banner = true
+    ex_db_gd.defiance_banner_uptime = 1.0
+    let ex_no_db_no_gd = DefenseExtras { bare_pob: false, enemy_accuracy_override: 3000.0 }
+    let gd_gain_plain = ehp_base - estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_no_db_no_gd)
+    let gd_gain_db = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_db_gd) - estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_db_no_gd)
+    assert gd_gain_db > gd_gain_plain
+}

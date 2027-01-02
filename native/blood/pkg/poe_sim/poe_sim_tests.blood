@@ -8746,3 +8746,53 @@ test "jagged edge scales shards past level 21, supports gemling duration quality
         assert std.f64.abs(u_alt.je_shard_dur_s - 12.0) < 1e-9
     }
 }
+
+test "Withering Presence, Cloak of Darkness, and Scavenged Plating datamine tables and gating" {
+    // Exact GGPK act_int.lua:24044-24129 Withering Presence frequency (ms -> s)
+    assert std.f64.abs(withering_presence_interval_s(1i32, 0.0, false) - 1.80) < 1e-9
+    assert std.f64.abs(withering_presence_interval_s(4i32, 0.0, false) - 1.74) < 1e-9
+    assert std.f64.abs(withering_presence_interval_s(20i32, 0.0, false) - 1.42) < 1e-9
+    assert std.f64.abs(withering_presence_interval_s(21i32, 0.0, false) - 1.40) < 1e-9
+    assert std.f64.abs(withering_presence_interval_s(30i32, 0.0, false) - 1.22) < 1e-9
+    assert std.f64.abs(withering_presence_interval_s(31i32, 0.0, false) - 1.21) < 1e-9
+    assert std.f64.abs(withering_presence_interval_s(40i32, 0.0, false) - 1.12) < 1e-9
+    // Gemling alt quality: -25ms per 1% quality
+    assert std.f64.abs(withering_presence_interval_s(20i32, 20.0, true) - 0.92) < 1e-9
+
+    // Exact Cloak_of_Darkness.txt:40-100 & act_int.lua:25530-25580 Guard per Darkness consumed
+    assert cloak_of_darkness_guard_per_darkness(1i32) == 4.0
+    assert cloak_of_darkness_guard_per_darkness(14i32) == 10.0
+    assert cloak_of_darkness_guard_per_darkness(15i32) == 12.0
+    assert cloak_of_darkness_guard_per_darkness(20i32) == 22.0
+    assert cloak_of_darkness_guard_per_darkness(21i32) == 23.0
+    assert cloak_of_darkness_guard_per_darkness(40i32) == 42.0
+
+    // Persistent buff & ineligible primary classification
+    assert is_ineligible_primary_skill_name("withering presence")
+    assert is_ineligible_primary_skill_name("cloak of darkness")
+    assert is_ineligible_primary_skill_name("scavenged plating")
+
+    // DefenseExtras gating: never grant fake Armour or Guard without actual timeline events.
+    let ws = mk_test_ws_stats_w14b()
+    ws.max_life = 2000.0
+    ws.armour = 5000.0
+    let rf = TimelineRunFlags {
+        has_scavenged_plating: true,
+        sp_gem_lv: 20i32,
+        sp_quality: 20.0,
+        has_cloak_of_darkness: true,
+        cod_gem_lv: 20i32,
+    }
+    let st = mk_empty_state_w19b("Monk", "Acolyte of Chayula", 90i32)
+    let ex = build_defense_extras_for_ws(st, 2u8, ws, TreeExtraFlags.empty(), rf, true, false)
+    assert std.f64.abs(ex.scavenged_plating_more_ar_per_stack - 0.04) < 1e-9
+    assert !ex.scavenged_plating_can_break_armour
+    assert std.f64.abs(ex.cloak_of_darkness_guard_per_darkness - 22.0) < 1e-9
+    assert !ex.has_cloak_of_darkness_skill
+
+    // Gemling alt quality adds +0.05%/Q per stack on Scavenged Plating.
+    let rf_alt = rf.clone()
+    rf_alt.gemling_alt_quality = true
+    let ex_alt = build_defense_extras_for_ws(st, 2u8, ws, TreeExtraFlags.empty(), rf_alt, true, false)
+    assert std.f64.abs(ex_alt.scavenged_plating_more_ar_per_stack - 0.05) < 1e-9
+}

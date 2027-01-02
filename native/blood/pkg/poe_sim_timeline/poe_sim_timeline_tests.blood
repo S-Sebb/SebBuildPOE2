@@ -8946,3 +8946,104 @@ test "jagged edge shard buffer holds up to level 40 plus quality without capping
     assert count_active_jagged_shards(st, 0.0) == 43i32
     assert count_active_jagged_shards(st, 13.0) == 1i32
 }
+
+priv fn hit_chaos_with_wither(st: TimelineState, t: f64, _amb: bool) -> HitEvalOutput {
+    let h = HitEvalOutput.simple_phys(1.0, 1.0, 0.0)
+    h.flags = HIT_FLAG_ATTACK | HIT_FLAG_IS_PRIMARY | HIT_FLAG_CAN_POISON
+    h.pre_phys = 0.0
+    h.post_phys = 0.0
+    h.pre_chaos = 100.0
+    h.post_chaos = 100.0
+    h.poison_chance = 1.0
+    h.poison_res_mult = 1.0
+    h.poison_mag_mult = 1.0
+    h.poison_dur_base = 2.0
+    h.poison_max_stacks = 1i32
+    let _ = st
+    let _ = t
+    h
+}
+
+priv fn hit_chaos_with_disint(st: TimelineState, t: f64, amb: bool) -> HitEvalOutput {
+    let h = hit_chaos_with_wither(st, t, amb)
+    let w = if st.withers_len > 10i32 { 10i32 } else { st.withers_len }
+    h.post_chaos = 100.0 * (1.0 + 0.05 * w.to_f64())
+    h
+}
+
+test "Withering Presence inflicts Wither at exact frequency, respects cap 10, gates clear Presence, and lifts Chaos/DoT DPS" {
+    let cfg = make_base_cfg(.Boss, 12.0)
+    cfg.wp_interval_s = 1.42 // Lv20 (act_int.lua:24109)
+    cfg.wp_dur_s = 6.0       // Q0 (act_int.lua:24081)
+    let st = TimelineState.new(cfg.clone())
+    tick_withering_presence(cfg, mut st, 0.0)
+    assert count_active_withers(st, 0.0) == 0i32
+    tick_withering_presence(cfg, mut st, 1.42)
+    assert count_active_withers(st, 1.42) == 1i32
+    tick_withering_presence(cfg, mut st, 2.84)
+    assert count_active_withers(st, 2.84) == 2i32
+    // At t = 7.10s (5 ticks: 1.42, 2.84, 4.26, 5.68, 7.10), first tick expires at 7.42s -> 5 active stacks.
+    tick_withering_presence(cfg, mut st, 7.10)
+    prune_withers(mut st, 7.10)
+    assert count_active_withers(st, 7.10) == 5i32
+    // After expiry of first tick (t = 7.50s), only 4 remain.
+    prune_withers(mut st, 7.50)
+    assert count_active_withers(st, 7.50) == 4i32
+
+    // Long duration caps at 10 active Wither stacks.
+    let cfg_cap = cfg.clone()
+    cfg_cap.wp_dur_s = 25.0
+    let st_cap = TimelineState.new(cfg_cap.clone())
+    tick_withering_presence(cfg_cap, mut st_cap, 20.0)
+    prune_withers(mut st_cap, 20.0)
+    assert count_active_withers(st_cap, 20.0) == 10i32
+
+    // Clear scenario only ticks when wp_in_presence is true.
+    let cfg_out = make_base_cfg(.Clear, 12.0)
+    cfg_out.wp_interval_s = 1.42
+    cfg_out.wp_dur_s = 6.0
+    cfg_out.wp_in_presence = false
+    let st_out = TimelineState.new(cfg_out.clone())
+    tick_withering_presence(cfg_out, mut st_out, 5.0)
+    assert count_active_withers(st_out, 5.0) == 0i32
+    let cfg_in = cfg_out.clone()
+    cfg_in.wp_in_presence = true
+    let st_in = TimelineState.new(cfg_in.clone())
+    tick_withering_presence(cfg_in, mut st_in, 5.0)
+    assert count_active_withers(st_in, 5.0) >= 3i32
+
+    // End-to-end timeline: Withering Presence raises Poison DoT DPS (and Chaos hit DPS with Withering Disintegration).
+    let cfg_off = make_base_cfg(.Boss, 15.0)
+    cfg_off.has_wither = false
+    cfg_off.wp_interval_s = 0.0
+    cfg_off.wp_dur_s = 0.0
+    let rep_off = simulate_timeline(cfg_off, hit_chaos_with_wither)
+
+    let cfg_on = cfg_off.clone()
+    cfg_on.has_wither = true
+    cfg_on.wp_interval_s = 1.42
+    cfg_on.wp_dur_s = 6.0
+    let rep_on = simulate_timeline(cfg_on, hit_chaos_with_wither)
+    assert rep_on.poison_dps > rep_off.poison_dps * 1.10
+
+    let cfg_wd = cfg_on.clone()
+    cfg_wd.has_withering_disintegration = true
+    let rep_wd = simulate_timeline(cfg_wd, hit_chaos_with_disint)
+    assert rep_wd.direct_dps > rep_on.direct_dps * 1.10
+
+    // Prolonged duration yields strictly higher DoT DPS than base 6s.
+    let cfg_dur = cfg_on.clone()
+    cfg_dur.wp_dur_s = 9.0
+    let rep_dur = simulate_timeline(cfg_dur, hit_chaos_with_wither)
+    assert rep_dur.poison_dps > rep_on.poison_dps
+}
+
+test "full_armour_breaks increments only on full Armour Break" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_armour = 1000.0
+    let st = TimelineState.new(cfg.clone())
+    apply_armour_break(mut st, cfg, 600.0, 1.0)
+    assert st.full_armour_breaks == 0i32
+    apply_armour_break(mut st, cfg, 500.0, 2.0)
+    assert st.full_armour_breaks == 1i32
+}

@@ -1909,3 +1909,35 @@ test "The parts of a charge rotation are found from skill types" {
     assert found == ["Eviscerate;", "Rending Dash;", "Engage;", "Shroud;"]
     }
 }
+
+test "Withering Presence, Cloak of Darkness, and Scavenged Plating load with exact stats and supports" {
+    provide { std.sys.SystemFs } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let reqs: [(str, f64); 3] = [("Withering Presence", 30.0), ("Cloak of Darkness", 60.0), ("Scavenged Plating", 30.0)]
+        for (name, spirit) in reqs {
+            let sid = get_skill_by_name(db, name) ?? 65535u16
+            assert sid != 65535u16
+            let sk = db.skills[sid.to_u64()]
+            assert sk.is_persistent && sk.is_spirit
+            assert approx_eq(sk.base_spirit, spirit, 1e-9)
+            for sup_name in ["Vitality I", "Clarity I", "Cannibalism I", "Atziri's Communion", "Her Declaration"] {
+                let sup_id = get_support_by_name(db, sup_name) ?? 65535u16
+                assert sup_id != 65535u16
+                assert is_support_compatible(db, sid, sup_id)
+            }
+        }
+        let wp_id = get_skill_by_name(db, "Withering Presence") ?? 65535u16
+        let sp_id = get_skill_by_name(db, "Scavenged Plating") ?? 65535u16
+        let pd2 = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
+        let cm = get_support_by_name(db, "Chaos Mastery") ?? 65535u16
+        let pm = get_support_by_name(db, "Physical Mastery") ?? 65535u16
+        let dd = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
+        assert pd2 != 65535u16 && cm != 65535u16 && pm != 65535u16 && dd != 65535u16
+        assert is_support_compatible(db, wp_id, pd2)
+        assert is_support_compatible(db, wp_id, cm)
+        assert is_support_compatible(db, wp_id, dd)
+        assert is_support_compatible(db, sp_id, pd2)
+        assert is_support_compatible(db, sp_id, pm)
+        assert is_support_compatible(db, sp_id, dd)
+    }
+}

@@ -50,6 +50,27 @@ pub fn push_wither_stack(mut st: TimelineState, expiry_t: f64) {
     }
 }
 
+/// Priority-1 `act_int.lua:24036-24129` (`WitheringPresencePlayer`):
+/// Periodically inflicts Withered on enemies in Presence every `wp_interval_s`
+/// for `wp_dur_s` seconds (base 6.0s + 50ms/Q + duration modifiers).
+/// Enemies are always in Presence during Boss fights; in Clear/Expedition fights
+/// `cfg.wp_in_presence` reflects whether engagement range <= Presence radius.
+pub fn tick_withering_presence(cfg: TimelineConfig, mut st: TimelineState, t: f64) {
+    if cfg.wp_interval_s <= 0.0 || cfg.wp_dur_s <= 0.0 { return }
+    if !st.scenario.is_boss() && !cfg.wp_in_presence { return }
+    let interval = std.f64.max(0.1, cfg.wp_interval_s)
+    if st.wp_next_t < 0.0 || (st.scenario.is_boss() && st.wp_next_t < st.boss_spawn_t) {
+        st.wp_next_t = st.boss_spawn_t + interval
+    }
+    while st.wp_next_t <= t + 1e-9 {
+        let exp_t = st.wp_next_t + cfg.wp_dur_s
+        if exp_t > t + 1e-9 {
+            push_wither_stack(mut st, exp_t)
+        }
+        st.wp_next_t = st.wp_next_t + interval
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Jagged Edge extraction shard tracking (Jagged_Edge.txt:34-75, 8s, max min(21, lv+1))
 // ---------------------------------------------------------------------------
@@ -3169,6 +3190,7 @@ priv fn apply_armour_break(mut st: TimelineState, cfg: TimelineConfig, amount: f
     if st.armour_break_acc >= cfg.monster_armour - 1e-9 {
         st.armour_break_acc = 0.0
         st.armour_broken_until = t + duration
+        st.full_armour_breaks = st.full_armour_breaks + 1i32
     }
 }
 

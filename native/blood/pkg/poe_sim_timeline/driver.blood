@@ -471,6 +471,8 @@ priv fn build_report(
         activated_mask: out_mask,
         batwing_ev_mult: bw_ev_mult,
         self_curse_uptime: std.f64.min(1.0, st.self_curse_active_s / dur_s),
+        full_armour_breaks: st.full_armour_breaks,
+        darkness_consumed: st.darkness_consumed,
     }
 }
 
@@ -659,6 +661,7 @@ priv fn advance_idle_step(
         idle_losing_rage = true
     }
     // R21 Code 2 #1: Process matured Red & Blue Flames during idle/wait/reposition intervals too.
+    tick_withering_presence(cfg, mut st, t)
     accrue_itb_flames_at(cfg, mut st, t)
     recover_remnant_mana(cfg, mut st, mut session, t)
     let (idle_rn, idle_ramt, idle_bn, idle_bamt) = drain_matured_rb_flames(cfg, mut st)
@@ -881,8 +884,9 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.active_shock_val = 0.0
             }
         }
-        // Prune expired Wither stacks, Jagged Edge shards, and Shadow Assault CW stacks
+        // Tick Withering Presence and prune expired Wither stacks, Jagged Edge shards, and Shadow Assault CW stacks
         // BEFORE evaluating the next hit so the first hit after expiry never sees stale stacks.
+        tick_withering_presence(cfg, mut st, t)
         if st.withers_len > 0i32 {
             prune_withers(mut st, t)
         }
@@ -1168,6 +1172,7 @@ pub fn simulate_timeline_with_ctx<C>(
             if st.util.has_shroud {
                 let expended_d: f64 = std.f64.max(0.0, st.darkness_cur)
                 st.darkness_cur = 0.0
+                st.darkness_consumed = st.darkness_consumed + expended_d
                 st.util.shroud_ambush_more_pct = expended_d * 2.0
             }
         }
