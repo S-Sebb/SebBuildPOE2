@@ -140,3 +140,45 @@ test "Doryani's Prototype Fire, Lightning and Chaos hits use exact LargestHit so
     let d_ci_ch = compute_defense_for_ws_with(ws_ci_ch, 82i32, false, dp_ci_ch)
     assert std.f64.abs(d_ci_ch.chaos_max_hit - 4000.0) < 0.05
 }
+
+test "exact threshold boundary solves to at least the exact pool and does not truncate" {
+    let none = DefenseExtras {}
+    let plain: [(u16, f64)] = []
+    let exact = largest(2000.0, 0.0, 0.0, 0.0, 0.0, plain, none)
+    assert exact >= 2000.0
+    assert exact.to_i64() == 2000i64
+    let exact_ward = largest(1500.0, 0.0, 0.0, 500.0, 0.0, plain, none)
+    assert exact_ward >= 2000.0
+    assert exact_ward.to_i64() == 2000i64
+    let exact_pdr = largest(2000.0, 0.0, 0.0, 0.0, 0.0, [(sebbuild.poe_types.STAT_PHYS_DR_PCT, 20.0)], none)
+    assert exact_pdr >= 2500.0
+    assert exact_pdr.to_i64() == 2500i64
+    let exact_shift = largest(1250.0, 0.0, 0.0, 0.0, 0.0, [(sebbuild.poe_types.STAT_PHYS_TAKEN_AS_FIRE, 50.0)], none)
+    assert exact_shift >= 2000.0
+    assert exact_shift.to_i64() == 2000i64
+}
+
+test "Guard absorbs before ES bypass while Runic Ward absorbs fatal damage after ES bypass" {
+    // 1000 Life, 30000 ES, 10% ES bypass, 0 Armour:
+    // - 500 Runic Ward (after ES bypass): 0.1 * raw <= 1000 + 500 => raw = 15000.
+    // - 500 Guard (before ES bypass): 0.1 * (raw - 500) <= 1000 => raw = 10500.
+    let ws = make_test_ws_stats(1000.0, 30000.0, 0.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let ward_mh = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        runic_ward_max: 500.0,
+    }).phys_max_hit
+    let guard_mh = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        guard_amount: 500.0,
+    }).phys_max_hit
+    assert std.f64.abs(ward_mh - 15000.0) < 0.01
+    assert std.f64.abs(guard_mh - 10500.0) < 0.01
+    // Without ES bypass, Guard and Runic Ward both add directly to the pool: 1000 + 30000 + 500 = 31500.
+    let guard_no_bp = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        guard_amount: 500.0,
+    }).phys_max_hit
+    assert std.f64.abs(guard_no_bp - 31500.0) < 0.01
+}

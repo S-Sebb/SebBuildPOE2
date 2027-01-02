@@ -15,13 +15,14 @@ struct LargestHit {
     chaos_immune: bool,
     life: f64,           // with the Mana that Mind over Matter spends next to it
     energy_shield: f64,
-    first: f64,          // Runic Ward and Guard, which absorb any type and no bypass avoids
+    guard: f64,          // Guard absorbs before Energy Shield and ES bypass (Keywords.txt:3252-3260)
+    ward: f64,           // Runic Ward absorbs fatal damage after Life drops to 1 (Keywords.txt:5974-5976)
     bypass: f64,         // share of the damage that skips Energy Shield
     ignore_light_res: bool = false, // Doryani's Prototype (uniques_1.0.json:2195-2200)
 }
 
-// CalcDefence.lua:455-489 (mitigation, Armour's share not rounded) and 606-640 (pools: Chaos first,
-// and it costs twice the Energy Shield).
+// CalcDefence.lua:455-489 (mitigation, Armour's share not rounded), 568-615 (Guard before ES/bypass,
+// Physical..Fire before Chaos), 617-640 (ES: Chaos first at 2x cost), and 689-705 (Runic Ward after Life drops to 1).
 priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
     let chaos = 0.0
     let other = 0.0
@@ -34,14 +35,18 @@ priv fn LargestHit.survives(h: LargestHit, share: [f64; 5], raw: f64) -> bool {
         let taken = part * std.f64.max(0.0, 1.0 - res / 100.0) * (1.0 - dr) * h.taken[d]
         if d == 4u64 { chaos = taken } else { other += taken }
     }
+    let guard_other = std.f64.min(other, h.guard)
+    let rem_other = other - guard_other
+    let guard_chaos = std.f64.min(chaos, h.guard - guard_other)
+    let rem_chaos = chaos - guard_chaos
     let on_es = 1.0 - h.bypass
-    let es_chaos = std.f64.min(chaos * on_es, h.energy_shield / 2.0)
-    let es_other = std.f64.min(other * on_es, h.energy_shield - 2.0 * es_chaos)
-    chaos - es_chaos + other - es_other < h.life + h.first
+    let es_chaos = std.f64.min(rem_chaos * on_es, h.energy_shield / 2.0)
+    let es_other = std.f64.min(rem_other * on_es, h.energy_shield - 2.0 * es_chaos)
+    rem_chaos - es_chaos + rem_other - es_other <= h.life + h.ward
 }
 
 fn LargestHit.solve(h: LargestHit, share: [f64; 5]) -> f64 {
-    let hi = std.f64.max(1.0, h.life + h.energy_shield + h.first)
+    let hi = std.f64.max(1.0, h.life + h.energy_shield + h.guard + h.ward)
     while h.survives(share, hi) {
         hi = hi * 2.0
         if hi > 1e15 { return std.f64.INFINITY }
@@ -49,8 +54,8 @@ fn LargestHit.solve(h: LargestHit, share: [f64; 5]) -> f64 {
     let lo = 0.0
     for _ in 0i32..100i32 {
         let mid = 0.5 * (lo + hi)
+        if mid == lo || mid == hi { break }
         if h.survives(share, mid) { lo = mid } else { hi = mid }
-        if hi - lo <= 1e-12 * hi { break }
     }
     lo
 }

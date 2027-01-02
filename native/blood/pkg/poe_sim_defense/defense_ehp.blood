@@ -1080,7 +1080,8 @@ pub fn compute_defense_for_ws_with(
         chaos_immune: is_ci,
         life: cur_life,
         energy_shield: cur_es,
-        first: if bare { ward } else { std.f64.max(0.0, ex.runic_ward_max + ex.guard_amount) },
+        guard: if bare { 0.0 } else { std.f64.max(0.0, ex.guard_amount) },
+        ward: if bare { ward } else if ex.runic_ward_max > 0.0 { ex.runic_ward_max } else { std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)) },
         bypass,
         ignore_light_res: ex.has_doryanis_prototype,
     }
