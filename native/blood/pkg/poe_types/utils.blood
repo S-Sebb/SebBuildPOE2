@@ -70,6 +70,22 @@ pub fn quality_stat_trunc(per_q: f64, quality: i32) -> i64 {
 
 // ASCII lowercase + UTF-8 common PoE2 Latin diacritic folding + curly quotes + collapsed whitespace + trim.
 pub fn norm_key(s: str) -> str {
+    // Nearly every name is plain ASCII with single spaces. Names with accents,
+    // curly quotes or other white space take the long way below.
+    let raw: [u8] = s
+    let key = std.bytes.Bytes.with_capacity(raw.len())
+    let space = true
+    let plain = for b in raw {
+        if b == 32u8 {
+            if space { break false }
+            space = true
+        } else {
+            if b < 33u8 || b > 126u8 { break false }
+            space = false
+        }
+        key.push_byte(if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b })
+    } else { true }
+    if plain && !space { return key.to_str() ?? "" }
     let trimmed = s.trim()
     let out = std.bytes.Bytes.with_capacity(trimmed.len())
     let n = trimmed.len()
