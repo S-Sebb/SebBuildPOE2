@@ -122,6 +122,9 @@ pub struct DefenseExtras {
     pub ghost_dance_lv: i32 = 0i32,
     pub ghost_dance_cooldown_rate: f64 = 1.0,
     pub ghost_dance_evasion: f64 = 0.0,
+    // Nothing but enemies takes from these pools in the fight, so what returns is not spent already.
+    pub life_at_rest: bool = true,
+    pub es_at_rest: bool = true,
     pub has_defiance_banner: bool = false,
     pub defiance_banner_uptime: f64 = -1.0,
     pub has_dread_banner: bool = false,
@@ -1451,15 +1454,29 @@ pub fn wind_dancer_stages_for(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStat
 }
 
 // What the standard enemy's attacks give back. ASSUMPTIONS.md G-MECH-19.
-fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, wind_dancer: f64, evade: f64) -> sebbuild.combat_sim.BurstGains {
+fn gains_in_burst(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, wind_dancer: f64, evade: f64, combat: bool) -> sebbuild.combat_sim.BurstGains {
     let s = ws_stats.stats
-    sebbuild.combat_sim.BurstGains {
+    let g = sebbuild.combat_sim.BurstGains {
         life_per_block: s.get(sebbuild.poe_types.STAT_LIFE_ON_BLOCK) + ws_stats.max_life * s.get(sebbuild.poe_types.STAT_LIFE_PCT_ON_BLOCK) / 100.0,
         mana_per_block: s.get(sebbuild.poe_types.STAT_MANA_ON_BLOCK),
         es_per_block: s.get(sebbuild.poe_types.STAT_ES_ON_BLOCK),
         es_per_s_blocked: s.get(sebbuild.poe_types.STAT_EX_AEGIS_ES_REGEN_ON_BLOCK_S),
         es_per_s: if ex.ghost_dance_lv > 0i32 { sebbuild.combat_sim.ghost_dance_es_per_s(ex.ghost_dance_evasion * wind_dancer, evade, ex.ghost_dance_lv, ex.ghost_dance_cooldown_rate) } else { 0.0 },
     }
+    // PoB2's EHP has nothing that comes back over time, so the floor leaves the rest out.
+    if !combat { return g }
+    if ex.life_at_rest { g.life_per_s = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S)) }
+    if ex.es_at_rest {
+        g.es_per_s += std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_EX_ES_REGEN_OUT_S))
+        if s.get(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE) <= 0.0 {
+            // Misc.lua:288: 750% a minute. Two ids, one for gear and one for passives.
+            let inc = s.get(sebbuild.poe_types.STAT_ES_RECHARGE_RATE) + s.get(sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC)
+            g.recharge_per_s = 0.125 * ws_stats.max_es * std.f64.max(0.0, 1.0 + inc / 100.0)
+            g.recharge_delay_s = ex.es_recharge_delay_s
+        }
+    }
+    g.ele_recoup_es = std.f64.max(0.0, s.get(sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT)) / 100.0
+    g
 }
 
 priv fn estimate_pob2_total_ehp_core(
@@ -1649,7 +1666,7 @@ priv fn estimate_pob2_total_ehp_core(
         ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
     }
     let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, intimidated, ailments_on_you(ws_stats, ex),
-        gains_in_burst(ws_stats, ex, wind_dancer, evade_c))
+        gains_in_burst(ws_stats, ex, wind_dancer, evade_c, include_combat_mods))
     if include_combat_mods {
         if ex.enemy_crit_dmg_more_pct > 0.0 {
             ehp = ehp / (1.0 + 0.06 * 0.30 * (ex.enemy_crit_dmg_more_pct / 100.0))

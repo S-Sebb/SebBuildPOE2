@@ -1880,14 +1880,13 @@ test "estimate_pob2_total_ehp covers Layer A, Layer B, Doryani, CI, Svalinn, ES 
     let exp_neg = (3000.0 / (965.0 * (1.0 + 1.10 + 1.0 + 1.0) + 386.0)) * 4246.0
     assert std.f64.abs(ehp_neg - exp_neg) < 1e-10
 
-    // 3. Layer B combat mods (overencumbrance 1.08x, ES recharge penalty, Runic Ward+Guard, Recoup, Mana-flask chaos, Abyssus, self-vuln, unlucky)
+    // 3. Layer B combat mods (overencumbrance 1.08x, Runic Ward+Guard, Recoup, Mana-flask chaos, Abyssus, self-vuln, unlucky)
     let e_b = base_pob2_ehp_input()
     e_b.energy_shield = 1000.0
-    e_b.es_recharge_delay_s = 6.0 // penalty 1 - 0.025*2 = 0.95 -> 950 ES in Layer B
     e_b.runic_ward_max = 300.0
     e_b.guard_amount = 200.0
     e_b.recoup_speed_inc = 100.0
-    e_b.life_recoup_pct = 40.0 // +10% life pool
+    e_b.life_recoup_pct = 40.0
     e_b.chaos_dmg_pct_current_mana_on_flask_end = 20.0
     e_b.overencumbrance_on_dodge_roll = 1i32
     e_b.self_vuln_cursed = 1i32
@@ -5056,15 +5055,20 @@ test "w28a r24 code1 #6 typed physical and elemental life recoup" {
     let e_p = base
     e_p.phys_life_recoup_pct = 20.0
     let eff_r_p = (t_phys * 20.0) / total_t
-    let exp_p = ehp_no_recoup * (1.0 + std.f64.min(0.15, (eff_r_p / 100.0) * 1.0 * 0.25))
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_p) - exp_p) < 1e-10
+    let same_p = base
+    same_p.life_recoup_pct = eff_r_p
+    let exp_p = run_pob2_ehp_zero_alloc(same_p)
+    assert exp_p > ehp_no_recoup
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_p) - exp_p) < 1e-5
 
     // Elemental-only recoup: Loose Flesh (13542) 20%
     let e_e = base
     e_e.ele_life_recoup_pct = 20.0
     let eff_r_e = (t_ele * 20.0) / total_t
-    let exp_e = ehp_no_recoup * (1.0 + std.f64.min(0.15, (eff_r_e / 100.0) * 1.0 * 0.25))
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_e) - exp_e) < 1e-10
+    let same_e = base
+    same_e.life_recoup_pct = eff_r_e
+    let exp_e = run_pob2_ehp_zero_alloc(same_e)
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_e) - exp_e) < 1e-5
 
     // Generic + Physical + Elemental: Phys=30%, Ele=25%, Chaos=10%
     let e_all = base
@@ -5072,8 +5076,10 @@ test "w28a r24 code1 #6 typed physical and elemental life recoup" {
     e_all.phys_life_recoup_pct = 20.0
     e_all.ele_life_recoup_pct = 15.0
     let eff_r_all = (t_phys * 30.0 + t_ele * 25.0 + t_chaos * 10.0) / total_t
-    let exp_all = ehp_no_recoup * (1.0 + std.f64.min(0.15, (eff_r_all / 100.0) * 1.0 * 0.25))
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_all) - exp_all) < 1e-10
+    let same_all = base
+    same_all.life_recoup_pct = eff_r_all
+    let exp_all = run_pob2_ehp_zero_alloc(same_all)
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_all) - exp_all) < 1e-5
 
     // Layer A ignores typed recoup just like generic recoup
     let e_la = e_all
@@ -5086,8 +5092,11 @@ test "w28a r24 code1 #6 typed physical and elemental life recoup" {
     let ehp_no_rec0 = run_pob2_ehp_zero_alloc(e_base0)
     let e_p0 = e_base0
     e_p0.phys_life_recoup_pct = 20.0
-    let exp_p0 = ehp_no_rec0 * (1.0 + std.f64.min(0.15, (eff_r_p / 100.0) * 0.125))
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_p0) - exp_p0) < 1e-10
+    let same_p0 = e_base0
+    same_p0.life_recoup_pct = eff_r_p
+    let exp_p0 = run_pob2_ehp_zero_alloc(same_p0)
+    assert exp_p0 < exp_p
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_p0) - exp_p0) < 1e-5
     assert run_pob2_ehp_zero_alloc(e_p0) > ehp_no_rec0
 
     // Chaos Inoculation ignores typed recoup just like generic recoup
@@ -5441,17 +5450,16 @@ test "w30a r26 code1 #6 #7 Made to Last and Mending Deflection recoup" {
     let t_chaos = 386.0 * crit_eff
     let tot_50 = t_phys_50 + t_ele + t_chaos
     let exp_eff_recoup_mtl = 100.0 * (t_phys_50 * 0.05) / tot_50
-    let exp_life_mtl = 3000.0 * (1.0 + (exp_eff_recoup_mtl / 100.0) * 0.125)
-    let exp_ehp_mtl = (exp_life_mtl / tot_50) * 4246.0
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_mtl) - exp_ehp_mtl) < 1e-10
+    let same_mtl = e_pdr
+    same_mtl.life_recoup_pct = exp_eff_recoup_mtl
+    let exp_ehp_mtl = run_pob2_ehp_zero_alloc(same_mtl)
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_mtl) - exp_ehp_mtl) < 1e-5
     assert run_pob2_ehp_zero_alloc(e_mtl) > run_pob2_ehp_zero_alloc(e_pdr)
 
-    // +100% recoup speed doubles Made to Last recovery rate (8s -> 4s).
+    // +100% recoup speed: over 4 s instead of 8 s.
     let e_mtl_fast = e_mtl
     e_mtl_fast.recoup_speed_inc = 100.0
-    let exp_life_mtl_fast = 3000.0 * (1.0 + (exp_eff_recoup_mtl / 100.0) * 2.0 * 0.125)
-    let exp_ehp_mtl_fast = (exp_life_mtl_fast / tot_50) * 4246.0
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_mtl_fast) - exp_ehp_mtl_fast) < 1e-10
+    assert run_pob2_ehp_zero_alloc(e_mtl_fast) > exp_ehp_mtl
 
     // With deflect_chance = 0.0, Mending Deflection gives zero bonus.
     let e_md_zero = base
@@ -5459,23 +5467,27 @@ test "w30a r26 code1 #6 #7 Made to Last and Mending Deflection recoup" {
     assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md_zero) - ehp_base) < 1e-10
 
     // deflect_chance = 1.0, deflect_prevent_pct = 10.0 -> defl_eff = 0.50, every hit is deflected:
-    // 20% of deflected hit damage taken recouped -> exact +2.5% effective Life (20% * 0.125).
+    // 20% of all damage taken.
     let e_d100 = base
     e_d100.deflect_chance = 1.0
     e_d100.deflect_prevent_pct = 10.0
     let ehp_d100 = run_pob2_ehp_zero_alloc(e_d100)
     let e_md100 = e_d100
     e_md100.deflected_recoup_life_pct = 20.0
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md100) - ehp_d100 * 1.025) < 1e-10
+    let same_d100 = e_d100
+    same_d100.life_recoup_pct = 20.0
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md100) - run_pob2_ehp_zero_alloc(same_d100)) < 1e-5
+    assert run_pob2_ehp_zero_alloc(e_md100) > ehp_d100
 
     // deflect_chance = 0.5, base defl_eff = 0.40 -> mit = 0.80, deflected taken = 0.30 * tot,
-    // recouped = 0.06 * tot -> eff_recoup_pct = 7.5% -> +0.9375% effective Life.
+    // recouped = 0.06 * tot -> eff_recoup_pct = 7.5%.
     let e_d50 = base
     e_d50.deflect_chance = 0.5
-    let ehp_d50 = run_pob2_ehp_zero_alloc(e_d50)
     let e_md50 = e_d50
     e_md50.deflected_recoup_life_pct = 20.0
-    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md50) - ehp_d50 * (1.0 + 0.075 * 0.125)) < 1e-10
+    let same_d50 = e_d50
+    same_d50.life_recoup_pct = 7.5
+    assert std.f64.abs(run_pob2_ehp_zero_alloc(e_md50) - run_pob2_ehp_zero_alloc(same_d50)) < 1e-5
 
     // Negative values clamp to 0.0 and CI gets no life recoup bonus.
     let e_neg = e_pdr
@@ -5874,10 +5886,10 @@ test "repeated ailment magnitudes add up as the sorted events do" {
 }
 
 test "gains during a burst: Wind Dancer, Ghost Dance and Block" {
-    // Nothing evaded: 1 / 1.12 stages and 1 / 0.7 hits a second. Every attack evaded up to the cap of 95%.
+    // Nothing evaded: hits come every 0.7 s and a stage takes 1.12 s. Evading 95% keeps nearly all three.
     let few = wind_dancer_stages(0.0, 2000.0, false, 0.95, 20i32)
     let many = wind_dancer_stages(1e9, 2000.0, false, 0.95, 20i32)
-    assert few > 0.3 && few < 0.8
+    assert few == 0.0
     assert many > 2.5 && many < 3.0
     assert wind_dancer_stages(5000.0, 2000.0, false, 0.95, 20i32) > wind_dancer_stages(5000.0, 2000.0, true, 0.95, 20i32)
     // Level 20: a Shroud every 10.1 s, and 4 s of 2% Evasion for each.
@@ -5897,4 +5909,17 @@ test "gains during a burst: Wind Dancer, Ghost Dance and Block" {
     // Life comes back only for the attacks after the first two, which Energy Shield took.
     let life = b.hits_in_fight(none, GainRates { life_per_hit: 100.0 }, hit, 0.0)
     assert std.f64.abs(life - 4.5) < 1e-6
+
+    // Recharge: nothing while hits come faster than the wait, more the more is evaded, never more
+    // than the hit before took. 75% Evade lets every fourth attack through, 2.8 s apart.
+    assert recharge_per_hit(500.0, 4.0, 0.75, 0.0, 400.0) == 0.0
+    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.75, 0.0, 400.0) - 150.0) < 1e-6
+    assert std.f64.abs(recharge_per_hit(500.0, 2.5, 0.9, 0.0, 400.0) - 400.0) < 1e-6
+    assert recharge_per_hit(500.0, 4.0, 0.75, 0.5, 400.0) > 50.0
+    let calm = b.hits_in_fight(none, GainRates { recharge_per_hit: 100.0 }, hit, 0.0)
+    assert std.f64.abs(calm - es) < 1e-6
+    let bled = b.hits_in_fight(AilmentsOnYou { bleed_chance: 1.0 }, GainRates { recharge_per_hit: 100.0 }, StandardAttack { phys: 1.0, ..hit }, 0.0)
+    assert bled < 4.01
+    // Recoup over 8 s: half of it has arrived when the damage has lasted 8 s.
+    assert recoup_arrived(8.0, 8.0) == 0.5 && recoup_arrived(2.0, 8.0) == 0.125 && recoup_arrived(16.0, 8.0) == 0.75
 }

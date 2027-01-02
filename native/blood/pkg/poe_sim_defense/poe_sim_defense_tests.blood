@@ -555,7 +555,7 @@ test "compute_stage_objective_full includes all parity terms and min_fun_criteri
     let cbt_up = clean_ex
     cbt_up.cbt_ehp_ws1 = 10000.0
     cbt_up.cbt_ehp_ws2 = 10000.0
-    cbt_up.es_rec_ws1 = 200.0
+    cbt_up.time_of_need_lps_ws1 = 200.0
     cbt_up.max_es_ws1 = 2000.0
     cbt_up.time_of_need_lps_ws2 = 200.0
     let cbt_up_v: f64 = compute_stage_objective_full(stg, 100000.0, 100000.0, 100000.0, 5000.0, 3000.0, 30.0, 0.0, 50.0, true, cbt_up)
@@ -1619,29 +1619,26 @@ test "W20A-13 Early 75/75/75 beats 76/46/59 with +30% DPS and campaign EHP nudge
     assert (c_over - c_cap) < 0.03
 }
 
-test "W20A-13 es_recharge_delay_s slows ES recharge and lowers combat EHP" {
-    let ws = make_test_ws_stats(1500.0, 3000.0, 500.0, 0.0, 5000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
-    let ex_4 = DefenseExtras { bare_pob: false, es_recharge_delay_s: 4.0 }
-    let ex_5 = DefenseExtras { bare_pob: false, es_recharge_delay_s: 5.0 }
-    let ehp_4: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_4)
-    let ehp_5: f64 = estimate_combat_ehp_for_ws_full(ws, 82i32, true, ex_5)
-    assert ehp_5 < ehp_4
-
-    // Layer A (bare_pob=true) ignores combat-time recharge delay penalty.
-    let ex_a4 = DefenseExtras { bare_pob: true, es_recharge_delay_s: 4.0 }
-    let ex_a5 = DefenseExtras { bare_pob: true, es_recharge_delay_s: 5.0 }
-    let ehp_a4: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_a4, false)
-    let ehp_a5: f64 = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, ex_a5, false)
-    assert std.f64.abs(ehp_a4 - ehp_a5) < 1e-9
-
-    // Exact scaling check on CI build (pure ES pool): delay 5.0 scales ES by 1 - 0.025*1 = 0.975.
-    let ws_ci = make_test_ws_stats(1.0, 4000.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
-    let ci_4: f64 = estimate_combat_ehp_for_ws_full(ws_ci, 82i32, true, ex_4)
-    let ci_5: f64 = estimate_combat_ehp_for_ws_full(ws_ci, 82i32, true, ex_5)
-    let ws_ci_ref = make_test_ws_stats(1.0, 3900.0, 500.0, 0.0, 0.0, 75.0, 75.0, 75.0, 0.0, sebbuild.poe_types.KF_CI)
-    let ci_ref: f64 = estimate_combat_ehp_for_ws_full(ws_ci_ref, 82i32, true, ex_4)
-    assert ci_5 < ci_4
-    assert std.f64.abs(ci_5 - ci_ref) < 1e-6
+test "Recharge, regeneration and recoup count in the EHP of a fight, and never in the floor" {
+    let ws = make_test_ws_stats(1500.0, 3000.0, 500.0, 0.0, 30000.0, 75.0, 75.0, 75.0, 0.0, 0u64)
+    let fight = DefenseExtras { bare_pob: false, es_recharge_delay_s: 2.0 }
+    let base = estimate_combat_ehp_for_ws_full(ws, 82i32, true, fight)
+    let bare = estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras {}, false)
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, DefenseExtras { bare_pob: false, es_recharge_delay_s: 4.0 }) < base - 1.0
+    for id in [sebbuild.poe_types.STAT_ES_RECHARGE_RATE, sebbuild.poe_types.STAT_ES_RECHARGE_RATE_INC, sebbuild.poe_types.STAT_ELE_RECOUP_ES_PCT,
+        sebbuild.poe_types.STAT_EX_ES_REGEN_OUT_S, sebbuild.poe_types.STAT_EX_LIFE_REGEN_OUT_S] {
+        let w = ws.clone()
+        w.stats.set(id, 20.0)
+        std.test.assert_eq("stat ${id}", estimate_combat_ehp_for_ws_full(w, 82i32, true, fight) > base + 1e-3, true)
+        assert estimate_pob2_total_ehp_for_ws(w, 82i32, true, DefenseExtras {}, false) == bare
+    }
+    // Zealot's Oath stops Recharge, and so does a skill that keeps taking Energy Shield.
+    let oath = ws.clone()
+    oath.stats.set(sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE, 1.0)
+    let none = estimate_combat_ehp_for_ws_full(oath, 82i32, true, fight)
+    assert none < base - 1.0
+    let spends = DefenseExtras { bare_pob: false, es_recharge_delay_s: 2.0, es_at_rest: false }
+    assert estimate_combat_ehp_for_ws_full(ws, 82i32, true, spends) == none
 }
 
 test "W21A-10 Early and Mid res cap 55->75 beats +120 flat life runes and +15% DPS while Campaign stays smooth" {

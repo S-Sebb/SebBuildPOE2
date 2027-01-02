@@ -577,9 +577,6 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     let ch_hit = t_chaos * mit
 
     let es_pool = std.f64.max(0.0, inp.energy_shield)
-    if inc_cm && inp.es_recharge_delay_s > 4.0 && es_pool > 0.0 {
-        es_pool = es_pool * std.f64.max(0.75, 1.0 - 0.025 * (inp.es_recharge_delay_s - 4.0))
-    }
     let ci_life = if is_ci { 1.0 } else { inp.effective_life }
     let life_pool = if inc_cm {
         std.f64.max(1.0, inp.mom_effective_life)
@@ -592,6 +589,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
     // PoB2 CalcDefence.lua:687-705,2118-2122: Ward absorbs damage
     // before the final point of life, without benefiting from MoM.
     life_pool = life_pool + std.f64.max(0.0, inp.runic_ward_max)
+    let life_recoup = 0.0
     if inc_cm {
         life_pool = life_pool + std.f64.max(0.0, inp.guard_amount)
         let total_taken = non_ch_raw + t_chaos
@@ -626,12 +624,7 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
         } else {
             base_r
         }
-        if eff_recoup_pct > 0.0 && !is_ci {
-            // PoE2 Keywords.txt:1951-1954: Recoup recovers % of hit damage over 8s (base 1/8 = 0.125/s),
-            // accelerated by `recoup_speed_inc` (+100% speed -> 4s = 0.25/s), capped at +15% effective Life.
-            let recoup_speed_mult = std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0)
-            life_pool = life_pool * (1.0 + std.f64.min(0.15, (eff_recoup_pct / 100.0) * recoup_speed_mult * 0.125))
-        }
+        if !is_ci { life_recoup = std.f64.max(0.0, eff_recoup_pct) / 100.0 }
         if inp.chaos_dmg_pct_current_mana_on_flask_end > 0.0 && !is_ci {
             let mm_ehp_dmg = inp.max_mana * (inp.chaos_dmg_pct_current_mana_on_flask_end / 100.0) * ch_m
             life_pool = std.f64.max(1.0, life_pool - mm_ehp_dmg)
@@ -659,17 +652,22 @@ pub fn estimate_pob2_total_ehp_with_avoidance(
             if losses[k] <= ng_cap { burst.guard_takes += losses[k] } else { burst.guard_passes += losses[k] }
         }
     }
-    let rates = GainRates {}
-    if gains.any() {
+    let rates = GainRates { recoup_s: 8.0 / std.f64.max(0.25, 1.0 + inp.recoup_speed_inc / 100.0) }
+    if gains.any() || life_recoup > 0.0 {
         // With part of the damage taken from Mana, Life that comes back counts for more, and Mana
         // only when it is the pool that runs out.
         let plain = if inc_cm { inp.mom_effective_life } else { compute_mom_pool_pure(ci_life, inp.max_mana, inp.uncond_mom_frac) }
         let mana_short = inp.uncond_mom_frac > 0.0 && plain >= ci_life + inp.max_mana - 1.0
-        rates.life_per_hit = block_c * ((if is_ci { 0.0 } else { gains.life_per_block * (if mana_short { 1.0 } else { plain / std.f64.max(1.0, ci_life) }) })
+        let worth = if is_ci { 0.0 } else if mana_short { 1.0 } else { plain / std.f64.max(1.0, ci_life) }
+        rates.life_per_hit = block_c * (gains.life_per_block * worth
             + (if mana_short { gains.mana_per_block } else { 0.0 })
             + (if inp.runic_ward_max > 0.0 { gains.ward_per_block } else { 0.0 }))
+        rates.life_per_s = gains.life_per_s * worth
+        rates.life_recoup_per_hit = life_recoup * (non_ch + ch_life_mult * ch_hit) * worth
         rates.es_per_hit = block_c * gains.es_per_block
         rates.es_per_s = gains.es_per_s + (if gains.es_per_s_blocked > 0.0 { gains.es_per_s_blocked * blocked_recently(block_c, ev_c) } else { 0.0 })
+        rates.es_recoup_per_hit = gains.ele_recoup_es * t_ele * mit
+        rates.recharge_per_hit = recharge_per_hit(gains.recharge_per_s, gains.recharge_delay_s, ev_c, if bdt_frac > 0.0 { 0.0 } else { block_c }, es_rate)
     }
     // The floor leaves damage over time out, like PoB2.
     let hits_to_die = burst.hits_in_fight(if inc_cm { ailments } else { AilmentsOnYou {} }, rates, StandardAttack {

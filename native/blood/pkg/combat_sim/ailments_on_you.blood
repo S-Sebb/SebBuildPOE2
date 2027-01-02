@@ -151,15 +151,22 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
     let ignites = if a.ailment_threshold > 0.0 && d.ignite > 0.0 { hit.fire / (5.0 * a.ailment_threshold) } else { 0.0 }
     let bleeding = a.bleed_chance > 0.0 && d.bleed > 0.0
     let poisoned = a.poison_chance > 0.0 && d.poison > 0.0
-    let es_back = if b.es_pool > 0.0 { g.es_per_hit + g.es_per_s * ENEMY_ATTACK_S / std.f64.max(0.05, 1.0 - evade) } else { 0.0 }
-    let gains = es_back > 0.0 || g.life_per_hit > 0.0
+    let lands = std.f64.max(0.05, 1.0 - evade)
+    let apart = ENEMY_ATTACK_S / lands
+    let has_es = b.es_pool > 0.0
+    let es_back = if has_es { g.es_per_hit + g.es_per_s * apart } else { 0.0 }
+    let recharge = if has_es { g.recharge_per_hit } else { 0.0 }
+    let es_recoup = if has_es { g.es_recoup_per_hit } else { 0.0 }
+    let gains = es_back + recharge + es_recoup > 0.0 || g.any_life()
     if !bleeding && !poisoned && ignites <= 0.0 && !gains { return free }
     // Gains can outrun the average attack, a fight's larger hits still kill.
     let most = if gains { 3.0 * free } else { free }
-    let lands = std.f64.max(0.05, 1.0 - evade)
     let t_bleed = time_affected(if bleeding { a.bleed_chance } else { 0.0 }, 0.0, hit.lands, a.bleed_s, most / lands)
     let t_poison = time_affected(if poisoned { a.poison_chance } else { 0.0 }, 0.0, hit.lands, a.poison_s, most / lands)
     let t_ignite = time_affected(ignites, ignites, hit.lands, a.ignite_s, most / lands)
+    // Every loss of Energy Shield or Life restarts the wait for Recharge, and an Ailment follows the hit.
+    es_back += recharge * (1.0 - (if bleeding { a.bleed_chance } else { 0.0 })) * (1.0 - (if poisoned { a.poison_chance } else { 0.0 })) * (1.0 - t_ignite.share)
+    let life_flat = g.life_per_hit + g.life_per_s * apart
     let lo = 0.0
     let hi = most
     for _ in 0i32..30i32 {
@@ -167,10 +174,11 @@ pub fn Burst.hits_in_fight(b: Burst, a: AilmentsOnYou, g: GainRates, hit: Standa
         let n = mid / lands
         let past = d.bleed * t_bleed.seconds(n) + d.poison * t_poison.seconds(n)
         let burn = d.ignite * t_ignite.seconds(n)
-        let es_lost = burn - es_back * mid
+        let es_lost = burn - (es_back + es_recoup * recoup_arrived(mid * apart, g.recoup_s)) * mid
         // Full Life gains nothing, so attacks that only meet Energy Shield give none back.
         let shielded = if b.es_rate > 1e-9 && b.life_rate_while_es <= 1e-9 { std.f64.max(0.0, b.es_pool - es_lost) / b.es_rate } else { 0.0 }
-        let life_back = g.life_per_hit * std.f64.max(0.0, mid - shielded)
+        let open = std.f64.max(0.0, mid - shielded)
+        let life_back = (life_flat + g.life_recoup_per_hit * recoup_arrived(open * apart, g.recoup_s)) * open
         let left = if a.spends_es { b.hits(es_lost + past, -life_back) } else { b.hits(es_lost, past - life_back) }
         if left >= mid { lo = mid } else { hi = mid }
     }

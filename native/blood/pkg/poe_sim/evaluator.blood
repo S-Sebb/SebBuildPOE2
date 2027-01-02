@@ -13616,6 +13616,10 @@ priv fn evaluate_ordered_windows(
         set_pools(mut hurt_ws2, ws2_stats, fights[k])
         ehp_ws1 = std.f64.min(ehp_ws1, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, def_lv, false, ex1_bare, false))
         ehp_ws2 = std.f64.min(ehp_ws2, sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, def_lv, true, ex2_bare, false))
+        ex1_cbt.life_at_rest = fights[k].life > 0.999
+        ex2_cbt.life_at_rest = ex1_cbt.life_at_rest
+        ex1_cbt.es_at_rest = fights[k].es > 0.999
+        ex2_cbt.es_at_rest = ex1_cbt.es_at_rest
         cbt_ehp_ws1 = std.f64.min(cbt_ehp_ws1, sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws1, def_lv, false, ex1_cbt))
         cbt_ehp_ws2 = std.f64.min(cbt_ehp_ws2, sebbuild.poe_sim_defense.estimate_combat_ehp_for_ws_full(hurt_ws2, def_lv, true, ex2_cbt))
         if lows[k] == fights[k] { continue }
@@ -13797,8 +13801,6 @@ priv fn evaluate_ordered_windows(
     obj_ex.pob_ehp_ws2 = ehp_ws2
     obj_ex.cbt_ehp_ws1 = cbt_ehp_ws1
     obj_ex.cbt_ehp_ws2 = cbt_ehp_ws2
-    obj_ex.es_rec_ws1 = ws1_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S)
-    obj_ex.es_rec_ws2 = ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_ES_REGEN_OUT_S)
     obj_ex.max_es_ws1 = ws1_stats.max_es
     obj_ex.max_es_ws2 = ws2_stats.max_es
     obj_ex.max_life_ws1 = ws1_stats.max_life

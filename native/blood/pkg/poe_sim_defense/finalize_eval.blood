@@ -58,8 +58,6 @@ pub struct StageObjectiveExtras {
     pub pob_ehp_ws2: f64 = 0.0,
     pub cbt_ehp_ws1: f64 = 0.0,
     pub cbt_ehp_ws2: f64 = 0.0,
-    pub es_rec_ws1: f64 = 0.0,
-    pub es_rec_ws2: f64 = 0.0,
     pub max_es_ws1: f64 = 0.0,
     pub max_es_ws2: f64 = 0.0,
     pub time_of_need_lps_ws1: f64 = 0.0,
@@ -285,10 +283,8 @@ pub fn compute_stage_objective_full(
         + ms_comfort_pen
 
     let combat_def_term: f64 = if ex.has_combat_def {
-        let rec_1: f64 = (if ex.max_es_ws1 <= 0.0 { 0.0 } else { std.f64.min(ex.es_rec_ws1, 0.25 * ex.max_es_ws1) })
-            + (if ex.ci_ws1 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws1 })
-        let rec_2: f64 = (if ex.max_es_ws2 <= 0.0 { 0.0 } else { std.f64.min(ex.es_rec_ws2, 0.25 * ex.max_es_ws2) })
-            + (if ex.ci_ws2 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws2 })
+        let rec_1: f64 = (if ex.ci_ws1 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws1 })
+        let rec_2: f64 = (if ex.ci_ws2 { 0.0 } else { 0.25 * ex.time_of_need_lps_ws2 })
         let pool_1: f64 = std.f64.max(1.0, (if ex.ci_ws1 { 0.0 } else { ex.max_life_ws1 }) + ex.max_es_ws1)
         let pool_2: f64 = std.f64.max(1.0, (if ex.ci_ws2 { 0.0 } else { ex.max_life_ws2 }) + ex.max_es_ws2)
         0.5 * (cbt_ehp_term(ex.cbt_ehp_ws1, ex.pob_ehp_ws1) + 0.030 * std.f64.ln(1.0 + std.f64.max(0.0, rec_1) / std.f64.max(40.0, 0.03 * pool_1)))
