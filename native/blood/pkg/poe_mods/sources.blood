@@ -20,43 +20,6 @@ pub struct Lowered {
 
 pub fn Lowered.new() -> Lowered { Lowered { mods: [], unread: [] } }
 
-fn Catalog.lower_into(mut c: Catalog, mut out: Lowered, owner: str, line: str, class: ItemClass, table: Table, sets: u8) {
-    let from = out.mods.len()
-    let source = c.add_source(owner, line)
-    let m = c.lower_line(line, class, table, source, mut out.mods)
-    if m != .Exact && m != .Alias { out.unread.push(line.clone()) }
-    for i in from..out.mods.len() { out.mods[i].sets = sets }
-}
-
-@derive(Copy, Eq, Show)
-pub enum PassiveKind {
-    Small,
-    Notable,
-    Keystone,
-    Attribute,
-    JewelSocket,
-    Mastery,
-    Start,
-}
-
-pub fn PassiveKind.of(n: sebbuild.poe_tree_data.RawTreeNode) -> PassiveKind {
-    if n.is_class_start || n.is_ascendancy_start { return .Start }
-    if n.is_jewel_socket { return .JewelSocket }
-    if n.is_keystone { return .Keystone }
-    if n.is_mastery { return .Mastery }
-    if n.is_generic_attribute { return .Attribute }
-    if n.is_notable { .Notable } else { .Small }
-}
-
-// `sets` is the weapon sets the point is allocated in; 7 for a shared point.
-pub fn Catalog.lower_passive(mut c: Catalog, n: sebbuild.poe_tree_data.RawTreeNode, sets: u8) -> Lowered {
-    let out = Lowered.new()
-    for raw in n.stats {
-        for l in sebbuild.poe_tree_data.split_stat_clauses(raw) { c.lower_into(mut out, n.name, l, .Other, .Passive, sets) }
-    }
-    out
-}
-
 // A support's stats by id, as the game grants them. Compatibility stays in
 // poe_gems/compat.blood, which already evaluates the game's own expressions.
 // These modifiers reach only the supported skill: resolve them with its group.

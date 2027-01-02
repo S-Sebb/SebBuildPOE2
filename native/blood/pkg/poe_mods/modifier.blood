@@ -138,8 +138,6 @@ pub enum Per {
     SocketFilled,
 }
 
-pub const PER_KINDS: u64 = 14u64
-
 pub fn Per.index(p: Per) -> u64 {
     match p {
         .One => 0u64, .Strength => 1u64, .Dexterity => 2u64, .Intelligence => 3u64,
@@ -151,8 +149,6 @@ pub fn Per.index(p: Per) -> u64 {
 
 // Damage a hit, an ailment from a hit, or other damage over time.
 pub const DEALS_HIT: u8 = 1u8
-pub const DEALS_AILMENT: u8 = 2u8
-pub const DEALS_DOT: u8 = 4u8
 pub const DEALS_ANY: u8 = 7u8
 
 @derive(Copy, Eq)

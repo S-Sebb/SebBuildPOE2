@@ -56,7 +56,6 @@ pub fn ItemClass.bit(c: ItemClass) -> u32 {
 pub const ONE_HAND_MELEE: u32 = 0x657u32   // dagger claw 1h-sword 1h-axe 1h-mace spear flail
 pub const TWO_HAND_MELEE: u32 = 0x101A8u32 // 2h-sword 2h-axe 2h-mace quarterstaff talisman
 pub const RANGED: u32 = 0x1800u32
-pub const CASTER: u32 = 0xE000u32
 pub const MARTIAL: u32 = 0x11FFFu32        // ONE_HAND_MELEE | TWO_HAND_MELEE | RANGED
 pub const WEAPONS: u32 = 0x1FFFFu32
 pub const ARMOUR_PIECES: u32 = 0x1EE0000u32 // shield buckler focus body helmet gloves boots

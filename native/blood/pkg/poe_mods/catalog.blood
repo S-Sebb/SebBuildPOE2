@@ -172,11 +172,6 @@ pub fn Catalog.proven(c: Catalog, stat: u16) -> bool {
     c.scopes[c.defs[stat.to_u64()].scope.to_u64()].evidence != .Unproven
 }
 
-pub fn Catalog.add_source(mut c: Catalog, owner: str, line: str) -> u16 {
-    c.sources.push(SourceText { owner: owner.clone(), line: line.clone() })
-    (c.sources.len() - 1u64).to_u16()
-}
-
 // Two wordings of one line mean the same when they feed the same dense stats, the
 // same way, under the same scope. Unproven ones are never the same.
 fn same_meaning(c: Catalog, a: u32, b: u32) -> bool {

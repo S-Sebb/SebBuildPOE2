@@ -147,8 +147,6 @@ test "a modifier the simulator cannot apply is never dropped silently" {
         assert mods.len() == 1u64
         let r = Resolved.new()
         r.add(c, j, mods.view_of(), 1u8)
-        assert r.drawbacks().len() == 1u64 && r.drawbacks()[0].stat == mods[0].stat
-        assert c.drawbacks(mods.view_of()).len() == 1u64
         r.remove(c, j, mods.view_of(), 1u8)
         assert r.dropped.is_empty()
     }

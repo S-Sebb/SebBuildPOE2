@@ -42,19 +42,6 @@ pub struct Resolved {
 
 pub fn Resolved.new() -> Resolved { Resolved { stats: sebbuild.poe_types.StatBlock.new(), more: [], dropped: [] } }
 
-// What legality must refuse. Empty for a loadout that can be simulated.
-pub fn Resolved.drawbacks(r: Resolved) -> Vec<Dropped> { [d for d in r.dropped if d.outcome == .UnsupportedDrawback] }
-
-// The same question for one source, before any skill or weapon is known.
-pub fn Catalog.drawbacks(c: Catalog, mods: [Modifier]) -> Vec<Dropped> {
-    let out: Vec<Dropped> = []
-    for m in mods {
-        let o = c.defs[m.stat.to_u64()].outcome(m.val)
-        if o == .UnsupportedDrawback { out.push(Dropped { stat: m.stat, source: m.source, outcome: o, val: m.val }) }
-    }
-    out
-}
-
 fn Resolved.drop_mod(mut r: Resolved, m: Modifier, outcome: Outcome, sign: f64) {
     if outcome == .Harmless { return }
     let row = Dropped { stat: m.stat, source: m.source, outcome: outcome, val: m.val }
