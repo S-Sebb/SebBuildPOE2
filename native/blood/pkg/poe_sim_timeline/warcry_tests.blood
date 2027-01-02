@@ -246,3 +246,56 @@ test "Whispers of the Damned only links enemies within its 6m radius and clears 
     share_fate(mut st, cfg.clone(), mut s, st.t, taken_next)
     assert st.nearby_damage[1u64] == expected
 }
+
+test "Whispers of the Damned with Echoing Cry links enemies reached by expanding echoes" {
+    let cfg = cry_cfg(.Standard)
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.warcry_count = 1i32
+    let wc = WarcryEntry.empty()
+    wc.active = true
+    wc.does_not_break_stealth = true
+    wc.cd_s = 6.0
+    wc.use_s = 0.5
+    wc.dur_m = 1.0
+    wc.empower_extra_chaos = 0.49
+    wc.fate_link_dur_s = 8.0
+    wc.fate_link_share = 0.25
+    wc.cry = CryTraits { radius_m: 6.0, echoes: true }
+    cfg.init_utilities.warcries[0u64] = wc
+    let st = in_first_pack(cfg.clone())
+    // Stand at (0,0): foe 0 at 1m (inside initial ~4.24m), foe 1 at 5m (missed by initial, hit by echo 1 at 6m),
+    // foe 2 at 7m (missed by echo 1, hit by echo 2 at ~7.35m), foe 3..9 outside 7.35m.
+    // Give foes 0..2 enough power within 6m for ready() (>= 8): foe 0 (5) + foe 1 (2) + foe 3 at 3.5m (2).
+    st.stand_x = 0.0
+    st.stand_y = 0.0
+    st.foes.x[0u64] = 1.0
+    st.foes.y[0u64] = 0.0
+    st.foes.x[1u64] = 5.0
+    st.foes.y[1u64] = 0.0
+    st.foes.x[2u64] = 7.0
+    st.foes.y[2u64] = 0.0
+    st.foes.x[3u64] = 3.5
+    st.foes.y[3u64] = 0.0
+    for j in 4u64..10u64 {
+        st.foes.x[j] = 10.0 + j.to_f64()
+        st.foes.y[j] = 0.0
+    }
+    st.mob_hp = pack_life(cfg, 0i32)
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    assert step_utility_casts_session(mut st, cfg.clone(), mut s)
+    // Initial shout (~4.24m) links foes 0 and 3, not foe 1 (5m) or foe 2 (7m).
+    assert (st.util.fate_link_mask & 1u32) != 0u32
+    assert (st.util.fate_link_mask & 8u32) != 0u32
+    assert (st.util.fate_link_mask & 2u32) == 0u32
+    assert (st.util.fate_link_mask & 4u32) == 0u32
+    // First echo at +0.6s expands to 6.0m and links foe 1 (5m), still not foe 2 (7m).
+    st.t += ECHO_GAP_S
+    step_echoes(mut st, cfg.clone())
+    assert (st.util.fate_link_mask & 2u32) != 0u32
+    assert (st.util.fate_link_mask & 4u32) == 0u32
+    // Second echo at +1.2s expands to ~7.35m and links foe 2 (7m), still not foe 4 (14m).
+    st.t += ECHO_GAP_S
+    step_echoes(mut st, cfg.clone())
+    assert (st.util.fate_link_mask & 4u32) != 0u32
+    assert (st.util.fate_link_mask & 16u32) == 0u32
+}

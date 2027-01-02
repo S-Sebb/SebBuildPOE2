@@ -2274,13 +2274,8 @@ pub fn step_utility_casts_session(
             st.util.wc_chaos_empowered_left = wc_emp
             st.util.wc_chaos_extra = st.util.warcries[wu].empower_extra_chaos
             if st.util.warcries[wu].fate_link_dur_s > 0.0 {
-                st.activated_mask = st.activated_mask | ACT_FATE_LINK
-                st.util.fate_link_until = st.t + st.util.warcries[wu].fate_link_dur_s * st.util.warcries[wu].dur_m
-                st.util.fate_link_share = st.util.warcries[wu].fate_link_share
-                let n = cfg.replay.size()
-                let link_r = st.util.warcries[wu].cry.radius_m * (if st.util.warcries[wu].cry.echoes { std.f64.sqrt(ECHO_AREA) } else { 1.0 })
-                st.util.fate_link_pack = if n > 0i32 { st.packs_killed - (st.packs_killed % n) } else { -1i32 }
-                st.util.fate_link_mask = link_mask_in_range(st, cfg, link_r)
+                let w = st.util.warcries[wu]
+                apply_fate_link(mut st, cfg, w, st.t, w.cry.echo_radius(0i32), false)
             }
         }
         if st.util.warcries[wu].empower_slam_aftershock {
