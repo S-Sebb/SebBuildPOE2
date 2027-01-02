@@ -168,7 +168,7 @@ priv fn with_anoint(bundle: sebbuild.poe_tree_data.TreeGraphBundle, mut st: sebb
             if sebbuild.poe_types.norm_key(line).contains("cannot be anointed") { return false }
         }
         st.items[i].anoint_node = node
-        st.items[i].anoint_name = name.clone()
+        st.items[i].anoint_name = name
         return true
     }
     false
