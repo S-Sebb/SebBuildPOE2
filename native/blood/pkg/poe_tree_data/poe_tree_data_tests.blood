@@ -475,3 +475,15 @@ test "a dead passive is waste only at the end of a branch or beside an equally s
     let .Some(f) = dead_detour(long, taken.view_of(), idle.view_of(), closed.view_of(), 2u64) else { assert false; return }
     assert f.remove == [2i32] && f.add.is_empty()
 }
+
+test "damage per Block and per shield defence is read, and Shield Skill damage is not" {
+    let d = parse_node_stats(.Notable, "Shield", [
+        "1% increased [Damage] per 1% Chance to [Block|Block]",
+        "4% increased [Attack] Damage per 75 [ItemArmour|Item Armour] and [ItemEvasion|Evasion] on Equipped Shield",
+        "3% increased Damage with Shield Skills per 2% Chance to Block [Attack] Damage",
+    ], ArchetypeMask.all())
+    assert d.deltas.len() == 2u64
+    for x in d.deltas.view_of() {
+        assert (x.id == sebbuild.poe_types.STAT_INC_DMG_PER_BLOCK && x.val == 1.0) || (x.id == sebbuild.poe_types.STAT_INC_ATTACK_PER_75_SHIELD_DEF && x.val == 4.0)
+    }
+}

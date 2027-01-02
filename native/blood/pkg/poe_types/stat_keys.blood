@@ -6,7 +6,7 @@ pub const STAT_BLOCK_CAP: u64 = 960u64
 // Ids below STAT_BLOCK_CAP are numbers every evaluation carries, so they are for stats the
 // simulator reads. Ids from 1000 name stats that lines and passives mention and nothing
 // reads: StatBlock ignores them. To start reading one, give it a free id below the cap.
-// Free: 0 90-93 95-97 110 112-113 117-118 124 127-128
+// Free: 0 93 95-97 110 112-113 117-118 124 127-128
 // 135 140 142 149 151-153 156 169 172-174 181-185 187 192 197-198 205 226 236 242 276-277 279-280
 // 282 284-285 298 303-304 310 317 320 337 342 347 360 368 375 384 387 411 418 435 454 460 462-465
 // 468 472-473 477-479 487 489 491 494 496-497 513-514 520-521 535 540 545 549 553 561 565 567-568
@@ -888,7 +888,9 @@ pub const STAT_EVASION_PCT_PER_RAGE: u16 = 89u16
 pub const STAT_EVASION_WHILE_MOVING: u16 = 1198u16
 pub const STAT_EXTRA_COOLDOWN_USES: u16 = 1205u16
 pub const STAT_EXTRA_PHYS_WHILE_READIED: u16 = 1226u16
-pub const STAT_FIRE_EXTRA_PER_BLOCK_PCT: u16 = 1236u16
+pub const STAT_FIRE_EXTRA_PER_BLOCK_PCT: u16 = 92u16
+pub const STAT_INC_DMG_PER_BLOCK: u16 = 90u16
+pub const STAT_INC_ATTACK_PER_75_SHIELD_DEF: u16 = 91u16
 pub const STAT_FLAMMABILITY_MAG_INC: u16 = 76u16
 pub const STAT_FULLY_BROKEN_ARMOUR_EFFECT_INC: u16 = 1276u16
 pub const STAT_GAIN_COLD_AS_FIRE: u16 = 1277u16
@@ -1232,7 +1234,9 @@ pub fn stat_name_from_id(id: u16) -> str {
         233u16 => "faster_debuff_expiry_pct",
         234u16 => "faster_es_recharge_start",
         235u16 => "fire_dmg_pct_per_rage",
-        1236u16 => "fire_extra_per_block_pct",
+        92u16 => "fire_extra_per_block_pct",
+        90u16 => "inc_dmg_per_block",
+        91u16 => "inc_attack_per_75_shield_def",
         237u16 => "fire_gem_lv",
         238u16 => "fire_pen",
         239u16 => "fire_res",
@@ -2207,7 +2211,9 @@ pub fn stat_id_from_name(name: str) -> Option<u16> {
         "faster_debuff_expiry_pct" => .Some(233u16),
         "faster_es_recharge_start" => .Some(234u16),
         "fire_dmg_pct_per_rage" => .Some(235u16),
-        "fire_extra_per_block_pct" => .Some(1236u16),
+        "fire_extra_per_block_pct" => .Some(92u16),
+        "inc_dmg_per_block" => .Some(90u16),
+        "inc_attack_per_75_shield_def" => .Some(91u16),
         "fire_gem_lv" => .Some(237u16),
         "fire_pen" => .Some(238u16),
         "fire_res" => .Some(239u16),
@@ -2989,7 +2995,9 @@ pub fn resolve_gear_stat_id(raw_key: str) -> Option<u16> {
         "faster_debuff_expiry_pct" => .Some(233u16),
         "faster_es_recharge_start" => .Some(234u16),
         "fire_dmg_pct_per_rage" => .Some(235u16),
-        "fire_extra_per_block_pct" => .Some(1236u16),
+        "fire_extra_per_block_pct" => .Some(92u16),
+        "inc_dmg_per_block" => .Some(90u16),
+        "inc_attack_per_75_shield_def" => .Some(91u16),
         "fire_gem_lv" => .Some(237u16),
         "fire_pen" => .Some(238u16),
         "fire_res" => .Some(239u16),

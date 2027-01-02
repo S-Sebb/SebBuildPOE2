@@ -2747,6 +2747,9 @@ fn parse_clause(
                 if contains_sub(sl, "while leeching") { add_delta(mut out, sebbuild.poe_types.STAT_INC_DMG_WHILE_LEECHING, v); return 0i32 }
                 if contains_sub(sl, "attack damage while on full life") { add_delta(mut out, sebbuild.poe_types.STAT_INC_ATK_FULL_LIFE, v); return 0i32 }
                 if contains_sub(sl, "attack damage while on low life") { add_delta(mut out, sebbuild.poe_types.STAT_INC_ATK_LOW_LIFE, v); return 0i32 }
+                // Lay Siege. Mighty Tower is for Shield Skills only.
+                if contains_sub(sl, "per 1% chance to block") && !contains_sub(sl, "with shield skills") { add_delta(mut out, sebbuild.poe_types.STAT_INC_DMG_PER_BLOCK, v); return 0i32 }
+                if contains_sub(sl, "attack damage per 75 item armour and evasion on equipped shield") { add_delta(mut out, sebbuild.poe_types.STAT_INC_ATTACK_PER_75_SHIELD_DEF, v); return 0i32 }
                 if contains_sub(sl, "per 15 strength") { add_delta(mut out, sebbuild.poe_types.STAT_INC_DMG_PER_15_STR, v); return 0i32 }
                 if contains_sub(sl, "lowest attribute") { add_delta(mut out, sebbuild.poe_types.STAT_INC_DMG_PER_5_LOWEST_ATTR, v); return 0i32 }
                 if contains_sub(sl, "critical hit in the past 8 seconds") { add_delta(mut out, sebbuild.poe_types.STAT_INC_DMG_RECENT_CRIT_8S, v); return 0i32 }

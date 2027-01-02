@@ -3217,6 +3217,24 @@ test "W30B-02 #9: Barkskin STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS sums only equipped
     assert approx(o_mix.stats.get(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS), 940.0, 1e-9)
 }
 
+test "damage that grows with Block or with the shield's defences, and not without a shield" {
+    let shield = mk_item(.Offhand1, .Rare, "Shield", "Tower Shield")
+    shield.local.armour = 200.0
+    shield.local.evasion = 110.0
+    shield.local.block_pct = 30.5
+    let lines: Vec<sebbuild.poe_types.StatDelta> = [
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_DMG_PER_BLOCK, val: 1.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_INC_ATTACK_PER_75_SHIELD_DEF, val: 4.0 },
+        sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT, val: 1.0 },
+    ]
+    let on = resolve_ws_stats(mk_state("Duelist", 10i32, 80i32, [], [], [shield]), 1u8, lines.view_of(), [], [], [])
+    assert approx(on.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG), 30.0, 1e-9)
+    assert approx(on.stats.get(sebbuild.poe_types.STAT_EXTRA_FIRE), 30.0, 1e-9)
+    assert approx(on.stats.get(sebbuild.poe_types.STAT_INC_ATTACK), 16.0, 1e-9) // 310 / 75 = 4 steps
+    let off = resolve_ws_stats(mk_state("Duelist", 10i32, 80i32, [], [], []), 1u8, lines.view_of(), [], [], [])
+    assert off.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG) == 0.0 && off.stats.get(sebbuild.poe_types.STAT_INC_ATTACK) == 0.0
+}
+
 test "W31 conditional regeneration and evasion, Scarred Faith and Nightguard" {
     let st = mk_state("Monk", 10i32, 80i32, [], [], [])
     let td: [sebbuild.poe_types.StatDelta; 8] = [

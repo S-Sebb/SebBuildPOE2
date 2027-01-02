@@ -182,6 +182,8 @@ fn state_rows() -> Vec<StatRow> {
         // Bosses are in your Presence. Ordinary packs are not assumed to be.
         glob("hit_damage_+%_against_enemies_in_presence", sebbuild.poe_types.STAT_TREE_STAT_INC_HIT_BOSS), glob("critical_strikes_ignore_lightning_resistance", sebbuild.poe_types.STAT_CRIT_IGNORES_LIGHT_RES),
         glob("damage_+%_per_15_strength", sebbuild.poe_types.STAT_INC_DMG_PER_15_STR),
+        glob("non_skill_all_damage_%_to_gain_as_fire_+_per_1%_attack_block_chance", sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT),
+        scaled("non_skill_all_damage_%_to_gain_as_fire_+_per_2%_attack_block_chance", sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT, 0.5),
         glob("movement_velocity_+%_when_on_full_life", sebbuild.poe_types.STAT_MOVE_SPEED_FULL_LIFE_PCT), glob("evasion_rating_+%_when_on_full_life", sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT),
         glob("evasion_rating_+%_when_on_low_life", sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT),
         glob("life_regeneration_rate_+%_while_moving", sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE_WHILE_MOVING), glob("mana_regeneration_rate_+%_while_stationary", sebbuild.poe_types.STAT_MANA_REGEN_PCT_WHILE_STATIONARY),

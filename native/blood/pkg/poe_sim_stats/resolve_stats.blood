@@ -3041,6 +3041,12 @@ pub fn resolve_ws_stats_full(
     out_stats.set(EX_EQ_SPIRIT_EFF, eq_spirit_eff)
     out_stats.set(EX_TREE_SPIRIT_EFF, tree_spirit_eff)
     out_stats.set(EX_LESS_SPIRIT_PCT, less_spirit_pct)
+    // Lay Siege, Greatest Defence, Spiked Shield and Chernobog's Pillar. Block after its
+    // maximum, as PoB2's BlockChance, and the shield's own Armour and Evasion.
+    out_stats.add(sebbuild.poe_types.STAT_INC_GENERIC_DMG, out_stats.get(sebbuild.poe_types.STAT_INC_DMG_PER_BLOCK) * std.f64.floor(block_pct + 1e-9))
+    out_stats.add(sebbuild.poe_types.STAT_EXTRA_FIRE, out_stats.get(sebbuild.poe_types.STAT_FIRE_EXTRA_PER_BLOCK_PCT) * std.f64.floor(block_pct + 1e-9))
+    out_stats.add(sebbuild.poe_types.STAT_INC_ATTACK, out_stats.get(sebbuild.poe_types.STAT_INC_ATTACK_PER_75_SHIELD_DEF)
+        * std.f64.floor(std.f64.max(0.0, shield_def[0u64] + shield_def[1u64]) / 75.0))
     out_stats.set(EX_DEFLECT_RATING, defl_rating)
     out_stats.set(sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, armour_items_local_ar)
     out_stats.set(EX_EV_PRE, defs.ev_pre)
