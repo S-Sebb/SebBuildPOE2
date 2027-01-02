@@ -529,7 +529,7 @@ priv fn polish_key(m: PolishMove) -> str {
     let .Some(it) = m.item else {
         return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.gem_lv}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
     }
-    let key = "${it.slot.as_str()}/${it.name}/${it.base_name}"
+    let key = "${it.slot.as_str()}/${it.name}/${it.base_name}/${it.catalyst}/${it.catalyst_quality}"
     for a in it.affixes.view_of() { key = "${key}/${a.text}" }
     for a in it.unique_lines.view_of() { key = "${key}/${a}" }
     for a in it.corrupted_implicit_lines.view_of() { key = "${key}/${a}" }
