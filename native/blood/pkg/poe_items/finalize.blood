@@ -1024,7 +1024,7 @@ pub fn finalize_item_with(
         if !takes_catalyst(base) { fail item_err("${item.name}: no Catalyst can be applied to ${base.base_name}") }
         if catalyst_tags(item.catalyst).is_empty() { fail item_err("${item.name}: unknown Catalyst '${item.catalyst}'") }
         if is_armour && item.quality != 0i32 { fail item_err("${item.name}: a Catalyst replaces other quality") }
-        let most = max_item_quality(loc.max_quality_bonus)
+        let most = max_item_quality(loc.max_quality_bonus + 10.0)
         if item.catalyst_quality < 1i32 || item.catalyst_quality > most {
             fail item_err("${item.name}: Catalyst quality out of range [1, ${most}]")
         }
@@ -1041,6 +1041,13 @@ pub fn finalize_item_with(
         let max_q = max_item_quality(loc.max_quality_bonus + 10.0)
         if item.quality < 0i32 || item.quality > max_q {
             fail item_err("${item.name}: quality out of range [0, ${max_q}]")
+        }
+    }
+    // "Can only be used on items at or above maximum quality", and adds up to 10%.
+    if item.infused != 0i32 {
+        let has = if item.catalyst.is_empty() { item.quality } else { item.catalyst_quality }
+        if item.infused < 0i32 || item.infused > 10i32 || has != std.num.min(50i32, max_item_quality(loc.max_quality_bonus) + item.infused) {
+            fail item_err("${item.name}: quality ${has}% does not fit ${item.infused}% from Infusers")
         }
     }
     let eff_q: f64 = item.quality.to_f64()

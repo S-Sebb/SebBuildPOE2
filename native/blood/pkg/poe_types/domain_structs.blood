@@ -299,6 +299,8 @@ pub struct LiteralItem {
     // other quality, whatever `quality` says.
     pub catalyst: str = "",
     pub catalyst_quality: i32 = 0i32,
+    // How much of its quality a Vaal Infuser gave, on top of the item's maximum.
+    pub infused: i32 = 0i32,
     pub socket_count: i32 = 0i32,
     pub affixes: Vec<ValidatedAffix> = [],
     pub unique_lines: Vec<str> = [],

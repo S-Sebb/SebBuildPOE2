@@ -277,7 +277,14 @@ priv fn append_slot_moves(
     for r in rares { menu.push(r.clone()) }
     gear_add_uniques_and_runes(world, spec, stage, st, it.slot, world.uniques.entries.len().to_i32(), mut menu)
     let offered = Vec.new<sebbuild.poe_types.LiteralItem>()
-    for m in menu { for c in catalysed_like(world, stage, it, m) { offered.push(c.clone()) } }
+    for m in menu {
+        for c in catalysed_like(world, stage, it, m) {
+            offered.push(c.clone())
+            if it.infused > 0i32 && !sebbuild.poe_economy.infuser_for(world.economy, c).is_empty() {
+                if infused_by(world, c, it.infused) is .Some(fin) { offered.push(fin) }
+            }
+        }
+    }
     for m in offered {
         if m.req_lv > stage.char_lv { continue }
         if !it.augments.is_empty() && m.augments != it.augments && m.augments.len() >= it.augments.len() {
@@ -401,6 +408,7 @@ fn append_item_moves(
 ) {
     append_affix_moves(world, stage, it, mut out)
     append_catalyst_moves(world, stage, it, mut out)
+    append_infusion_moves(world, stage, it, mut out)
     append_slot_moves(world, spec, stage, st, it, score, mut out)
     let sockets = Vec.new<sebbuild.poe_types.LiteralItem>()
     priced_socket_alternatives(world, stage, st, it, mut sockets)
@@ -530,7 +538,7 @@ priv fn polish_key(m: PolishMove) -> str {
     let .Some(it) = m.item else {
         return if m.gem is .Some(eq) { "gem/${eq.name}/${eq.gem_lv}/${eq.weapon_sets_mask}/${m.drop}/${m.sets}" } else if !m.drop.is_empty() { "drop/${m.drop}" } else if m.flip_packs { "packs/${m.host}" } else if m.sets != 0u8 { "sets/${m.host}/${m.sets}" } else { "level/${m.skill}/${m.level}" }
     }
-    let key = "${it.slot.as_str()}/${it.name}/${it.base_name}/${it.catalyst}/${it.catalyst_quality}"
+    let key = "${it.slot.as_str()}/${it.name}/${it.base_name}/${it.catalyst}/${it.catalyst_quality}/${it.infused}"
     for a in it.affixes.view_of() { key = "${key}/${a.text}" }
     for a in it.unique_lines.view_of() { key = "${key}/${a}" }
     for a in it.corrupted_implicit_lines.view_of() { key = "${key}/${a}" }

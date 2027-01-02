@@ -18,8 +18,14 @@ test "a catalyst raises its own kind of modifier and truncates" {
         let it = worn(db, "Iron Ring", lines, "Xoph's", 20i32).get()?
         assert stat(it, sebbuild.poe_types.STAT_FIRE_RES) == 39.0 && stat(it, sebbuild.poe_types.STAT_LIFE_FLAT) == 51.0
         assert it.affixes[0u64].text == lines[0u64]
-        // More than 20% needs "to Maximum Quality", and other bases take none.
-        assert worn(db, "Iron Ring", lines, "Flesh", 21i32) is .None
+        // More needs "to Maximum Quality" or Infusers, which add 10% at most, and other bases take none.
+        assert worn(db, "Iron Ring", lines, "Flesh", 31i32) is .None
+        assert max_normal_quality(db, it) == 20i32 && max_normal_quality(db, worn(db, "Breach Ring", lines, "Flesh", 40i32).get()?) == 40i32
+        let more = it.clone()
+        more.infused = 10i32
+        assert (try { finalize_item(db, mut more, 0i32, false)?; false } catch { ItemError { .. } => true })
+        more.catalyst_quality = 30i32
+        finalize_item(db, mut more, 0i32, false)?
         assert stat(worn(db, "Breach Ring", lines, "Flesh", 40i32).get()?, sebbuild.poe_types.STAT_LIFE_FLAT) == 71.0
         assert worn(db, "Heavy Belt", lines, "Flesh", 20i32) is .None
         // A Sovereign Alloy's resistance magnitudes add to the Catalyst's.

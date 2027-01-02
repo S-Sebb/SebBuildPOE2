@@ -1,0 +1,36 @@
+// What quality above an item's maximum costs.
+namespace sebbuild.poe_economy
+
+// The chance that a Vaal Infuser corrupts an item that has `n` points from Infusers: none
+// at first, then about 5% more for each point (poe2wiki.net/wiki/Infuser, which counts 1734
+// uses). It always adds its point, and nothing else can be done to the item afterwards.
+fn infusion_corrupts(n: i32) -> f64 { std.num.clamp(0.05 * n.to_f64(), 0.0, 1.0) }
+
+/// The Infuser for an item, or nothing when none fits (poe2db.tw/us/Vaal_Blacksmiths_Infuser).
+/// Wands, staves and sceptres have their own kind, which changes nothing we simulate.
+pub fn infuser_for(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> str {
+    let cls = item_class_for_item(db, it)
+    if it.rarity == .Normal || is_flask_or_charm_class(cls) { return "" }
+    if !it.catalyst.is_empty() { return "vaal catalysing infuser" }
+    if is_weapon_class(cls) {
+        return if cls == "Wands" || cls == "Staves" || cls == "Sceptres" { "" } else { "vaal blacksmith's infuser" }
+    }
+    if it.slot == .Body || it.slot == .Helmet || it.slot == .Boots || it.slot == .Gloves
+        || cls.contains("Shield") || cls == "Bucklers" || cls == "Foci" { return "vaal armourer's infuser" }
+    ""
+}
+
+/// The Infusers and the items lost on the way, for an item that costs `price` without them.
+/// An item corrupted too early counts as lost, which makes this a ceiling.
+pub fn infusion_cost_div(db: EconomyDb, it: sebbuild.poe_types.LiteralItem, price: f64) -> f64 {
+    if it.infused <= 0i32 { return 0.0 }
+    let each = db.currency_prices.lookup(infuser_for(db, it)) ?? 0.0
+    let alive: f64 = 1.0
+    let uses: f64 = 0.0
+    for n in 0i32..it.infused {
+        uses += alive
+        // The last use may corrupt it, unless a Vaal Orb still has to add its enchantment.
+        if n + 1i32 < it.infused || it.corrupted { alive = alive * (1.0 - infusion_corrupts(n)) }
+    }
+    (uses * each + price * (1.0 - alive)) / alive
+}
