@@ -77,6 +77,8 @@ priv fn carry_item(
         unique_lines: t.explicits.clone(), augments: t.runes.clone(),
         implicit_lines_override: t.implicits.clone(), corrupted: t.corrupted, is_sanctified: t.sanctified,
     }
+    // The item text names its legacies but not what they do. Our own belts carry both.
+    if t.rarity == .Unique { for l in sebbuild.poe_uniques.legacy_effect_lines(world.uniques, t.explicits.view_of()) { it.unique_lines.push(l.clone()) } }
     for l in t.enchants {
         if strip_head(l, "Allocates ") is .Some(n) {
             it.anoint_name = n.clone()

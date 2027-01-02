@@ -1287,53 +1287,6 @@ pub const KEYSTONE_OASIS_NODE_ID: i32 = 25100i32
 pub const KEYSTONE_CI_NODE_ID: i32 = 56349i32
 pub const KEYSTONE_BLOOD_MAGIC_NODE_ID: i32 = sebbuild.poe_types.KS_BLOOD_MAGIC
 
-fn scale_mageblood_legacy_line(effect: str, mult: f64) -> str {
-    if std.f64.abs(mult - 1.0) <= 1e-9 {
-        return effect.clone()
-    }
-    let n = effect.len()
-    let out = std.bytes.Bytes.with_capacity(n + 16u64)
-    let i = 0u64
-    while i < n {
-        let b = effect.byte(i)
-        if b >= 48u8 && b <= 57u8 {
-            let start = i
-            while i < n && effect.byte(i) >= 48u8 && effect.byte(i) <= 57u8 {
-                i = i + 1u64
-            }
-            if i + 1u64 < n && effect.byte(i) == 46u8 && effect.byte(i + 1u64) >= 48u8 && effect.byte(i + 1u64) <= 57u8 {
-                i = i + 1u64
-                while i < n && effect.byte(i) >= 48u8 && effect.byte(i) <= 57u8 {
-                    i = i + 1u64
-                }
-            }
-            let tok = effect[start..i]
-            let after_low = sebbuild.poe_types.norm_key(effect[i..n])
-            // Do not scale fixed area/duration numbers (e.g. Sulphur's "2.5 metres").
-            let skip_scale = after_low.starts_with("metre")
-                || after_low.starts_with("meter")
-                || after_low.starts_with("second")
-            if skip_scale {
-                out.push_str(tok)
-            } else {
-                let val_opt: Option<f64> = try { .Some(std.num.parse_f64(tok)?) } catch { std.Malformed { .. } => .None }
-                match val_opt {
-                    .Some(val) => {
-                        let scaled: f64 = val * mult
-                        let is_int = std.f64.abs(scaled - sebbuild.poe_types.lua_round(scaled).to_f64()) <= 1e-6
-                        out.push_str(fmt_flask_roll_val(scaled, is_int))
-                    }
-                    .None => out.push_str(tok),
-                }
-            }
-        } else {
-            out.push_byte(b)
-            i = i + 1u64
-        }
-    }
-    out.to_str() ?? effect.clone()
-}
-
 pub fn build_unified_mageblood(
     udb: sebbuild.poe_uniques.UniqueDb,
     tier: sebbuild.poe_types.StageTier,
@@ -1392,7 +1345,7 @@ pub fn build_unified_mageblood(
     for dnm in distinct {
         for ld in udb.mageblood_legacies {
             if ld.short_name == dnm {
-                lines.push(scale_mageblood_legacy_line(ld.effect, mult))
+                lines.push(sebbuild.poe_uniques.scale_mageblood_legacy_line(ld.effect, mult))
                 for sk in ld.stat_keys {
                     if sebbuild.poe_types.stat_id_from_name(sk.key) is .Some(sid) {
                         gstats.push(sebbuild.poe_types.StatDelta { id: sid, val: sk.value * mult })
@@ -2163,31 +2116,6 @@ fn push_armour_suffixes(mut out: Vec<str>, tier: sebbuild.poe_types.StageTier, s
 // ---------------------------------------------------------------------------
 // Magic Flasks, Belt Charm Slots & Complementary Charms
 // ---------------------------------------------------------------------------
-fn fmt_flask_roll_val(v: f64, is_int: bool) -> str {
-    if is_int {
-        let buf = std.bytes.Bytes.with_capacity(16u64)
-        buf.push_i64(sebbuild.poe_types.lua_round(v))
-        return buf.to_str() ?? "0"
-    }
-    let r2 = sebbuild.poe_types.lua_round_dec(v, 2i32)
-    let neg = r2 < 0.0
-    let av = if neg { -r2 } else { r2 }
-    let scaled = sebbuild.poe_types.lua_round(av * 100.0)
-    let whole = scaled / 100i64
-    let frac = scaled % 100i64
-    let buf = std.bytes.Bytes.with_capacity(16u64)
-    if neg { buf.push_byte(45u8) }
-    buf.push_i64(whole)
-    if frac != 0i64 {
-        buf.push_byte(46u8)
-        let d1 = frac / 10i64
-        let d2 = frac % 10i64
-        buf.push_byte((48i64 + d1).to_u8())
-        if d2 != 0i64 { buf.push_byte((48i64 + d2).to_u8()) }
-    }
-    buf.to_str() ?? "0"
-}
-
 fn flask_dash_len_at(s: str, p: u64) -> u64 {
     let n = s.len()
     if p >= n { return 0u64 }
@@ -2238,7 +2166,7 @@ fn resolve_flask_mod_line(line: str, roll_frac: f64) -> (str, Vec<f64>) {
                         let qv: f64 = sebbuild.poe_items.quantize_mod_roll(lo, hi, roll_frac)
                         let is_int = !std.text.contains(s1, ".") && !std.text.contains(s2, ".")
                         vals.push(qv)
-                        out.push_str(fmt_flask_roll_val(qv, is_int))
+                        out.push_str(sebbuild.poe_uniques.fmt_flask_roll_val(qv, is_int))
                         i = p + 1u64
                         continue
                     }

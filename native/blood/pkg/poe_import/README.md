@@ -15,6 +15,8 @@ with the `PlayerStat` values saved in the file, which include whatever buffs its
 
 - Rolls, catalysts and weapon sets are read the way PoB2 reads them (`Classes/Item.lua`,
   `Modules/ItemTools.lua`).
+- A Mageblood names its legacies without saying what they do. Their effects are added from
+  `uniques_1.0.json`, scaled by the belt's own duplicate roll.
 - Jewel lines are matched against the text our exporter writes, so a key we can write is a key
   we can read.
 - A file does not say which skill is for bosses. Every damage skill is tried on every set it may
