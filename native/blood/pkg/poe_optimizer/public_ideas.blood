@@ -317,7 +317,8 @@ priv fn point_prices(
     let cuts = Vec.new<sebbuild.poe_types.BuildState>()
     for t in prunable_branches(bundle, stage, st, [], 1u64) { if !armed || weapons_allowed(world, t) { cuts.push(t.clone()) } }
     let out = Vec.new<f64>()
-    for c in pair_trials(world, spec, stage, cuts.view_of()).view_of() { out.push(std.f64.max(0.0, have - capped_worth(c.score, enough))) }
+    let trials = pair_trials(world, spec, stage, cuts.view_of())
+    for c in trials.view_of() { out.push(std.f64.max(0.0, have - capped_worth(c.score, enough))) }
     evals += cuts.len()
     out.sort_by({ (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } })
     out
