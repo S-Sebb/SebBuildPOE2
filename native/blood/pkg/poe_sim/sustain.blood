@@ -332,10 +332,11 @@ pub fn SustainCase.gap(c: SustainCase, stage: sebbuild.poe_types.StageSpec, r: s
         + (if tl.mana_settles { 0.0 } else { 0.1 }) + (if tl.es_cost_ok && tl.ward_cost_ok { 0.0 } else { 0.5 })
 }
 
-// The same for the fight against the boss and the short window, 0 when no cast fails there.
+// The same for the boss, short Clear and Expedition windows, 0 when no cast fails there.
 pub fn campaign_window_gap(r: sebbuild.poe_types.SimResult) -> f64 {
     (if r.boss_oom_events > 0i32 { layout_gap(r.boss_timeline) } else { 0.0 })
         + (if r.clear_oom_events > 0i32 { layout_gap(r.clear_timeline) } else { 0.0 })
+        + (if r.exp_timeline.oom_events > 0i32 { layout_gap(r.exp_timeline) } else { 0.0 })
 }
 
 // How far a campaign build is from lasting (0 when every layout passes), and its shown

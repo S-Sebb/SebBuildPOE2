@@ -100,10 +100,19 @@ priv fn lasting_trial(
     }
     let r = eval_state(world, spec, stage, t)
     sebbuild.poe_sim.enforce_final_skill_roles(stage, t, mut r)
-    if !stage_gates_met(t, r, stage) || !polish_keeps(stage, from, base, floor, t, r)
+    let win_gap = sebbuild.poe_sim.campaign_window_gap(r)
+    // Allow stepping through intermediate OOM reductions when the starting build itself
+    // fails Mana sustain; `win_gap > 0.0` keeps such states in the search beam until
+    // every fight (boss, Clear, Expedition) and pack replay passes.
+    let gates_ok = if win_gap > 0.0 && !mana_sustainable(base) {
+        stage_non_mana_gates_met(t, r, stage)
+    } else {
+        stage_gates_met(t, r, stage)
+    }
+    if !gates_ok || !polish_keeps(stage, from, base, floor, t, r)
         || dead_passive_count(world, spec, bundle, kw, t) > dead { return .None }
     let (gap, clear) = sebbuild.poe_sim.campaign_start_gap(world, spec, stage, t)
-    .Some(LastTrial { state: t.clone(), gap: gap + sebbuild.poe_sim.campaign_window_gap(r), clear, score: lasting_score(r, clear), short: r })
+    .Some(LastTrial { state: t.clone(), gap: gap + win_gap, clear, score: lasting_score(r, clear), short: r })
 }
 
 priv fn push_distinct(mut out: Vec<LastTrial>, t: LastTrial) {

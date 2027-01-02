@@ -175,12 +175,12 @@ fn damage_qualified(stage: sebbuild.poe_types.StageSpec, r: sebbuild.poe_types.S
     }
 }
 
-pub fn stage_gates_met(
+fn stage_non_mana_gates_met(
     st: sebbuild.poe_types.BuildState,
     r: sebbuild.poe_types.SimResult,
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
-    if !r.legal || !damage_qualified(stage, r) || !mana_sustainable(r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
+    if !r.legal || !damage_qualified(stage, r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
     // A build that still has Ascendancy points to spend is not finished.
     if r.unspent_asc > 0i32 { return false }
     if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
@@ -196,6 +196,14 @@ pub fn stage_gates_met(
         return false
     }
     true
+}
+
+pub fn stage_gates_met(
+    st: sebbuild.poe_types.BuildState,
+    r: sebbuild.poe_types.SimResult,
+    stage: sebbuild.poe_types.StageSpec,
+) -> bool {
+    mana_sustainable(r) && stage_non_mana_gates_met(st, r, stage)
 }
 
 pub fn stage_budget_ok(

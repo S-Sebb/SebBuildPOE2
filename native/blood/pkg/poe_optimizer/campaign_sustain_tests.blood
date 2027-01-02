@@ -44,3 +44,27 @@ test "a campaign build that runs dry is repaired within the rules, and the pool 
         assert none is .None
     }
 }
+
+test "campaign window gap includes Expedition OOM and intermediate mana repairs clear non-mana gates" {
+    let spec = sebbuild.poe_specs.chayula_dagger_spec()
+    let stage = spec.stages[0u64]
+    let sample = make_test_stage_result(stage.stage_num, stage.name, 10.0)
+    let st = sample.state
+    let r = sample.sim
+    r.legal = true
+    r.boss_oom_events = 0i32
+    r.clear_oom_events = 0i32
+    r.boss_timeline.oom_events = 0i32
+    r.clear_timeline.oom_events = 0i32
+    r.exp_timeline.oom_events = 0i32
+    assert sebbuild.poe_sim.campaign_window_gap(r) == 0.0
+    assert stage_gates_met(st, r, stage)
+
+    r.exp_timeline.oom_events = 4i32
+    r.exp_timeline.duration_s = 10.0
+    r.exp_timeline.hits_per_s = 2.0
+    assert sebbuild.poe_sim.campaign_window_gap(r) > 0.0
+    assert !mana_sustainable(r)
+    assert !stage_gates_met(st, r, stage)
+    assert stage_non_mana_gates_met(st, r, stage)
+}
