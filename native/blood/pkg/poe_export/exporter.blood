@@ -1882,19 +1882,18 @@ fn state_derived_description_with_items(
 }
 
 // Top-left build description guide template (owner-approved, keep layout stable;
-// only add information a player truly needs to act on, no gear prices, no long explanations):
+// only add information a player truly needs to act on, no gear prices, no Respec/New/Keep/Flames rows):
 //   Setup rows (gold, omitted when empty):
 //     Quest reward (Acts 2-4) | Amulet anoint (endgame) | Free Weapon Mastery
-//     Respec (endgame, when passives/ascendancy change) | New (skills added/dropped, new item count) | Keep (mandatory sustain lines)
 //   Play rows:
 //     Clear: <rotation>
 //     Boss: <rotation>
-//     Flames: <chayula flame guidance, when helpful>
 //   Weapon set rows (when sets differ):
 //     Set I / Set II / Set III / Both sets: <assigned skills>
-//   Caution (orange, at most 2 actionable warnings):
-//     Keep Act 2 Spirit chest / Mana or Life dry warning / dangerous unique or support / low resistances
-// Panel holds 8 lines; overflow joins setup/set rows with " | " ("｜") while keeping Clear/Boss/Caution intact.
+//   Caution (orange, no fixed cap):
+//     Everything players need to know that does not fit above (e.g. Keep Act 2 Spirit chest, Mana/Life dry warning, dangerous unique/support, low resistances)
+// In-game top-left panel cuts off extra lines, while long lines fold automatically;
+// join setup/set rows with " | " ("｜") above 8 lines so nothing is cut off.
 fn state_derived_description_with_items_and_tree(
     spec: sebbuild.poe_types.BuildSpec,
     sr: sebbuild.poe_types.UnifiedStageResult,
@@ -1954,24 +1953,12 @@ fn state_derived_description_with_items_and_tree(
     }
     let mastery = format_manifold_master_summary(st, is_zh)
     if !mastery.is_empty() { setup.push("${gold}${if is_zh { "{免費武器專精：}" } else { "{Free Weapon Mastery:} " }}${mastery}") }
-    if !is_campaign {
-        let respec = respec_row(sr, prev, raw_tree, locale, zh_dict, own_first_text(sr, facts, gem_db, locale, zh_dict, if prev is .Some(old) { old.state.char_lv } else { 0i32 }))
-        if !respec.is_empty() { setup.push("${gold}${if is_zh { "{重置：}" } else { "{Respec:} " }}${respec}") }
-    }
-
-    let news = news_row(prev, sr, locale, gem_db, zh_dict)
-    if !news.is_empty() { setup.push("${gold}${if is_zh { "{本階段更新：}" } else { "{New:} " }}${news}") }
-
-    let keep = keep_row(facts, locale, zh_dict)
-    if !keep.is_empty() { setup.push("${gold}${if is_zh { "{務必保留：}" } else { "{Keep:} " }}${keep}") }
 
     let lines = Vec.new<str>()
     let clear = play_row(sr, false, locale, gem_db, zh_dict)
     let boss = play_row(sr, true, locale, gem_db, zh_dict)
     lines.push(if is_zh { "<rgb(255, 105, 105)>{清怪：}${clear}" } else { "<rgb(110, 195, 255)>{Clear:} ${clear}" })
     lines.push(if is_zh { "<rgb(105, 220, 135)>{打王：}${boss}" } else { "<orange>{Boss:} ${boss}" })
-    let flames = if facts.flames_help { flames_row(st, is_zh, facts.flames_pay) } else { "" }
-    if !flames.is_empty() { lines.push("${gold}${if is_zh { "{火焰：}" } else { "{Flames:} " }}${flames}") }
     // One set does all the fighting: put everything it uses in one row.
     let one = if same || (fights & 3u8) == 3u8 { 0u8 } else { fights & 3u8 }
     if one != 0u8 {
@@ -2048,7 +2035,6 @@ fn state_derived_description_with_items_and_tree(
     let chaos = std.f64.min(sr.sim.def_ws1.net_chaos_res_pct, sr.sim.def_ws2.net_chaos_res_pct)
     let low_res = res_caution(stage_spec.stage_num, pairs.view_of(), chaos, dropped, is_zh)
     if !low_res.is_empty() { cautions.push(low_res) }
-    if cautions.len() > 2u64 { cautions.truncate(2u64) }
     let last = Vec.new<str>()
     if !cautions.is_empty() {
         last.push(if is_zh { "<orange>{注意：}${std.text.join(cautions, "；")}" } else { "<orange>{Caution:} ${std.text.join(cautions, "; ")}" })
