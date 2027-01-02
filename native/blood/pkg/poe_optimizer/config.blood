@@ -251,6 +251,12 @@ priv fn primary_runs(r: sebbuild.poe_types.SimResult) -> bool {
     true
 }
 
+// An illegal build has no objective. Its damage still tells a search which of two equally
+// flawed builds is nearer to working, such as a main attack that waits less for its charges.
+fn search_progress(r: sebbuild.poe_types.SimResult) -> f64 {
+    if r.legal { r.objective } else { polish_damage(r) }
+}
+
 // Shared ordering for incomplete and complete candidates. A hard deficit
 // precedes comfort or objective. Missing gates remain searchable and the
 // authoritative ledger is checked separately at each stage boundary.
@@ -299,7 +305,7 @@ pub fn is_strictly_better_opt(
     tol: f64,
 ) -> bool {
     if feasibility_order(cand, best, stage, min_net_chaos_res_pct(cand), min_net_chaos_res_pct(best)) is .Some(take) { return take }
-    cand.objective > best.objective + tol
+    search_progress(cand) > search_progress(best) + tol
 }
 
 pub fn is_strictly_better_for_stage(
@@ -311,7 +317,7 @@ pub fn is_strictly_better_for_stage(
     tol: f64,
 ) -> bool {
     if state_feasibility_order(cand_st, cand, best_st, best, stage) is .Some(take) { return take }
-    cand.objective > best.objective + tol
+    search_progress(cand) > search_progress(best) + tol
 }
 
 priv fn state_feasibility_order(
