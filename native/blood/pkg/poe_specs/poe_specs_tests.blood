@@ -43,8 +43,8 @@ test "default 10 stages match canonical PoE2 1.0 budgets and floors" {
     assert sebbuild.poe_types.StageSpec.meets_ehp_floor(stages[9u64], 20000.1)
 
     // Chaos res, rarity, stage budget floors
-    assert stages[8u64].min_chaos_res_pct == 50.0
-    assert stages[9u64].min_chaos_res_pct == 60.0
+    assert stages[8u64].min_chaos_res_pct == 30.0
+    assert stages[9u64].min_chaos_res_pct == 50.0
     assert stages[8u64].min_item_rarity == 30.0
     assert stages[9u64].min_item_rarity == 100.0
     assert stages[8u64].stage_budget_floor_s == 90.0

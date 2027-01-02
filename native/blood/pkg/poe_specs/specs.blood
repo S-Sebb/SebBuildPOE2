@@ -144,9 +144,9 @@ priv fn make_endgame_stage(
         0.0
     }
     let min_chaos: f64 = if is_late {
-        50.0
+        30.0
     } else if is_chase {
-        60.0
+        50.0
     } else {
         0.0
     }
