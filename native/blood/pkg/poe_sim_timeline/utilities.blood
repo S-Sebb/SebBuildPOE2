@@ -1105,10 +1105,12 @@ priv fn finish_utility_cast_session_ex(
     }
     accrue_itb_flames_at(cfg, mut st, t0)
     let (u_red_n, u_red_amt, u_blue_n, u_blue_amt) = drain_matured_rb_flames(cfg, mut st)
+    settle_pools(mut st, cfg, session)
     session.spend(t0, mc, lc, waive_mana)
     // Atziris_Impatience.txt:46-48. The loss follows successful use.
     apply_atziri_loss(mut st, cfg, mut session, atziri_loss_pct)
     let (after_cost_life, after_cost_mana) = session.current_pools()
+    pools_paid(mut st, cfg, after_cost_life, after_cost_mana)
     if u_red_n > 0i32 && u_red_amt > 0.0 {
         for _ in 0i32..u_red_n {
             session.admit_non_hit_life_leech(t0, u_red_amt, false)

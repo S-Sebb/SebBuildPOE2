@@ -115,8 +115,24 @@ pub fn mana_for_hits(life: f64, mana: f64, share: f64) -> f64 {
     if share <= 0.0 { 0.0 } else if share >= 1.0 { mana } else { std.f64.min(mana, life * share / (1.0 - share)) }
 }
 
+priv fn pools_at(st: TimelineState, cfg: TimelineConfig, life: f64, mana: f64) -> sebbuild.poe_types.HitPools {
+    sebbuild.poe_types.HitPools {
+        life: damage_to_empty(std.f64.max(0.0, life), st.corrupted_blood),
+        mana: mana_for_hits(std.f64.max(0.0, life), std.f64.max(0.0, mana), cfg.damage_to_mana_frac),
+        es: st.es_pool_rem,
+    }
+}
+
+// A cost is gone at once and comes back over the time of the action, so a hit during it
+// meets what is left. Without this the dip between two uses would never be seen.
+fn pools_paid(mut st: TimelineState, cfg: TimelineConfig, life: f64, mana: f64) { st.pools_before = pools_at(st, cfg, life, mana) }
+
 // Sum the pools over time, all at the same moment, and remember the second in which they held least.
-priv fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, now: sebbuild.poe_types.HitPools, dt: f64) {
+fn settle_pools(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) {
+    let dt = st.t - st.pools_t
+    st.pools_t = st.t
+    let (life_now, mana_now) = session.current_pools()
+    let now = pools_at(st, cfg, life_now, mana_now)
     let was = if st.pools_before.life < 0.0 { now.clone() } else { st.pools_before.clone() }
     let life = 0.5 * (was.life + now.life) * dt
     let mana = 0.5 * (was.mana + now.mana) * dt
@@ -146,8 +162,8 @@ priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuil
     st.corrupted_blood = std.f64.max(0.0, before - (excess - st.corrupted_blood_excess))
     st.corrupted_blood_excess = excess
     let dt = st.t - st.settled_t
-    let (life, mana) = session.current_pools()
-    settle_pools(mut st, cfg, sebbuild.poe_types.HitPools { life: damage_to_empty(life, st.corrupted_blood), mana: mana_for_hits(life, mana, cfg.damage_to_mana_frac), es: st.es_pool_rem }, dt)
+    let (life, _) = session.current_pools()
+    settle_pools(mut st, cfg, session)
     let goal = cfg.replay.goal() * cfg.replay.size()
     let late = if goal > 0i32 { 3i32 * st.packs_killed >= 2i32 * goal } else { 3.0 * st.t >= 2.0 * cfg.dur_s }
     if late && st.es_pool_rem > st.late_es { st.late_es = st.es_pool_rem }
@@ -230,8 +246,8 @@ priv fn build_report(
     }
     let tot_herald: f64 = st.total_herald_dmg + dw_net_dmg
 
-    let mean_pools = if st.settled_t > 0.0 {
-        sebbuild.poe_types.HitPools { life: st.pools_s.life / st.settled_t, mana: st.pools_s.mana / st.settled_t, es: st.pools_s.es / st.settled_t }
+    let mean_pools = if st.pools_t > 0.0 {
+        sebbuild.poe_types.HitPools { life: st.pools_s.life / st.pools_t, mana: st.pools_s.mana / st.pools_t, es: st.pools_s.es / st.pools_t }
     } else { st.pools_before.clone() }
 
     // Ledger sustainability checks
@@ -1935,6 +1951,7 @@ pub fn simulate_timeline_with_ctx<C>(
             non_hit_life_leech_count: red_flame_n,
             non_hit_mana_leech_count: blue_flame_n,
         }
+        pools_paid(mut st, cfg, q_pre.life_cur - sus_in.life_spend - sus_in.extra_self_life_spend, q_pre.mana_cur - mana_spent - mana_damage)
         let q_post = session.step_full(ail_in, sus_in)
         let shock_probability = q_post.ail.last_hit_shock_prob
         if do_ml != 0i32 {

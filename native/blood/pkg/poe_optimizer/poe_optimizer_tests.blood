@@ -5977,11 +5977,12 @@ test "MAA shared Eviscerate uses three paid slots with Engage on packs and bosse
                 assert sim.legality_errors[1u64] == "Expedition timeline has 68 OOM events"
                 assert sim.exp_timeline.oom_events == 68i32
             } else {
-                assert sim.legality_errors.len() == 4u64
+                assert sim.legality_errors.len() == 5u64
                 assert sim.legality_errors[0u64] == "Boss timeline has 18 OOM events"
                 assert sim.boss_oom_events == 18i32
-                assert sim.legality_errors[1u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
-                assert sim.legality_errors[2u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
+                assert sim.legality_errors[1u64] == "EHP below stage floor"
+                assert sim.legality_errors[2u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
+                assert sim.legality_errors[3u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
             }
             assert sim.legality_errors[sim.legality_errors.len() - 1u64].contains("Primary boss skill Worldcutter is not allowed")
             let snap = build_eval_snapshot(world, spec, stage, st, sim)

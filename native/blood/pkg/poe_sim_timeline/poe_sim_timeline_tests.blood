@@ -8352,7 +8352,7 @@ test "Every way to pay and to protect gets the right verdict" {
         Payer { name: "A fifth from Mana", mana_share: 0.2, mana_cost: 50.0, mana_regen: 100.0, mean: 2500.0, low: 2500.0 },
         Payer { name: "A fifth from Mana, heavy use", mana_share: 0.2, mana_cost: 50.0, mana_regen: 86.0, mean: 2430.0, low: 2160.0 },
         // Eldritch Battery: the Energy Shield is Mana.
-        Payer { name: "Eldritch Battery with Mind Over Matter", mana: 4000.0, mana_share: 1.0, mana_cost: 100.0, mana_regen: 200.0, mean: 6000.0, low: 6000.0 },
+        Payer { name: "Eldritch Battery with Mind Over Matter", mana: 4000.0, mana_share: 1.0, mana_cost: 100.0, mana_regen: 200.0, mean: 6000.0, low: 5900.0 },
         Payer { name: "Energy Shield pays and comes back", es: 1000.0, es_cost: 50.0, es_regen: 100.0, mean: 3000.0, low: 2950.0 },
         Payer { name: "Energy Shield pays and only falls", es: 10000.0, es_cost: 50.0, fault: .EsFalls, mean: 9000.0, low: 6000.0 },
         Payer { name: "Energy Shield is too small for the cost", es: 40.0, es_cost: 50.0, fault: .EsUnpaid },

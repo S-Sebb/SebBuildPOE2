@@ -217,10 +217,11 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                     assert sim.legality_errors[3u64] == "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div"
                 }
             } else if stg.stage_num == 9i32 {
-                assert !ok && sim.legality_errors.len() == 3u64
+                assert !ok && sim.legality_errors.len() == 4u64
                 assert sim.legality_errors[0u64] == "Boss timeline has 18 OOM events"
-                assert sim.legality_errors[1u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
-                assert sim.legality_errors[2u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
+                assert sim.legality_errors[1u64] == "EHP below stage floor"
+                assert sim.legality_errors[2u64] == "slot Helmet cost 196.0338 Div exceeds late per-slot cap 20.0 Div"
+                assert sim.legality_errors[3u64] == "total build cost 264.852 Div exceeds late budget cap 25.0 Div"
             } else if !ok {
                 all_legal = false
             }
@@ -8399,10 +8400,12 @@ test "an attack kept from the stage before or used for both roles is not learned
 test "The long pack replays of a finalist decide its EHP, not only the short windows" {
     provide { std.sys.Host } {
         let world = load_world_context("../..")?
-        let ma = sebbuild.poe_opt_io.load_results_file_raw("../../builds/maa_sword_zh_tw/maa_sword_unified_results.json")?
-        let spec = make_build_spec(ma)
-        let sr = ma.results.stages[8u64]
-        let stage = ma.stage_specs[8u64]
+        let saved = sebbuild.poe_opt_io.load_results_file_raw("../../builds/chayula_dagger_en/chayula_dagger_unified_results.json")?
+        let spec = make_build_spec(saved)
+        let sr = saved.results.stages[8u64]
+        let stage = saved.stage_specs[8u64].clone()
+        // A floor well below this pack's 15,000, so that later changes to EHP don't decide this test.
+        stage.min_pob_ehp = 10000.0
         let short = evaluate_build_state(world, spec, stage, sr.state)
         assert short.sim_ehp_min >= stage.min_pob_ehp
         assert !short.legality_errors.contains("EHP below stage floor")
