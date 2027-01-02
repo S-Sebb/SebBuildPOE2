@@ -116,6 +116,11 @@ priv fn carry_skills(
         if automatic && attr(gems[0u64], "nameSpec") != main { continue }
         let hosts = [i for i in 0u64..gems.len() if sebbuild.poe_gems.get_skill_by_name(world.gems, attr(gems[i], "nameSpec")) is .Some(_)]
         if hosts.is_empty() { lost.push("skill ${attr(gems[0u64], "nameSpec")}"); continue }
+        // Blasphemy and the trigger gems use the spells in their own group (Blasphemy.txt:68-78).
+        let meta = for h in hosts {
+            let name = attr(gems[h], "nameSpec")
+            if name == "Blasphemy" || sebbuild.poe_gems.is_trigger_spell_meta_host(name) { break name }
+        } else { "" }
         let mask = (if attr(g, "set1") != "false" { 1u8 } else { 0u8 }) | (if attr(g, "set2") != "false" { 2u8 } else { 0u8 }) | (if attr(g, "set3") == "true" { 4u8 } else { 0u8 })
         for h in hosts {
             let Option.Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, attr(gems[h], "nameSpec")) else { continue }
@@ -126,6 +131,7 @@ priv fn carry_skills(
                 name: sk.name.clone(), skill_id: id, gem_lv: whole(attr(gems[h], "level")), quality: whole(attr(gems[h], "quality")),
                 weapon_sets_mask: mask, role: role_of(sk),
                 granted_by_item: source.starts_with("Item:"), granted_by_asc: source.starts_with("Tree:"),
+                triggered_by: if sk.name == meta { "" } else { meta.clone() },
             }
             for x in gems {
                 let name = attr(x, "nameSpec")
@@ -134,6 +140,8 @@ priv fn carry_skills(
                     if h == hosts[0u64] { lost.push("support $name on ${sk.name}") }
                     continue
                 }
+                // In such a group a link may fit the socketed spell only.
+                if sk.name == meta && !sebbuild.poe_gems.is_support_compatible(world.gems, id, sid) { continue }
                 eq.supports.push(world.gems.supports[sid.to_u64()].name.clone())
                 eq.support_ids.push(sid)
                 if h == hosts[0u64] && !world.gems.supports[sid.to_u64()].sim_modeled {
