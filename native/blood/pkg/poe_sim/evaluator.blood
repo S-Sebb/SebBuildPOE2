@@ -104,11 +104,6 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
 
     // Reconcile extension IDs 659..734 against `poe_sim_stats.EX_*`.
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_BODY_ARMOUR_MORE_PCT, sebbuild.poe_types.STAT_EX_BODY_ARMOUR_MORE_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC, sebbuild.poe_types.STAT_PARRIED_MAGNITUDE_INC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PARRIED_DURATION_INC, sebbuild.poe_types.STAT_PARRIED_DURATION_INC)
-    for sid in sebbuild.poe_types.STAT_PARRIED_EXTRA_S..=sebbuild.poe_types.STAT_ANCESTRAL_STRIKES_S { push_ex_delta(mut deltas, raw_block, sid, sid) }
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_FOCUS_ES_PCT, sebbuild.poe_types.STAT_FOCUS_ES_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH, sebbuild.poe_types.STAT_TREE_STAT_STRIKE_SPLASH)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_LIFE_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_LIFE_PCT)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_sim_stats.EX_LESS_MAX_MANA_PCT, sebbuild.poe_tree_data.TREE_STAT_LESS_MAX_MANA_PCT)
@@ -192,18 +187,12 @@ pub fn remap_tree_stat_block(raw_block: sebbuild.poe_types.StatBlock) -> (Vec<se
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_USED_RED)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS, sebbuild.poe_types.STAT_ITEM_ARMOUR_FROM_ARMOUR_ITEMS)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED, sebbuild.poe_tree_data.TREE_STAT_ACC_WHILE_SURROUNDED)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT, sebbuild.poe_types.STAT_EV_FULL_LIFE_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT, sebbuild.poe_types.STAT_EV_LOW_LIFE_PCT)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_SLAM_AOE_INC, sebbuild.poe_types.STAT_SLAM_AOE_INC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC, sebbuild.poe_types.STAT_TWO_HAND_MELEE_AOE_INC)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC, sebbuild.poe_types.STAT_QUARTERSTAFF_ATTACK_AOE_INC)
-    // Conditional passives share their canonical IDs with the raw tree.
-    for i in 886u64..897u64 {
+    // From here on the tree and the evaluation share one numbering, so every stat passes.
+    for i in 886u64..sebbuild.poe_types.STAT_BLOCK_CAP {
         push_ex_delta(mut deltas, raw_block, i.to_u16(), i.to_u16())
     }
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE, sebbuild.poe_types.STAT_TREE_STAT_ES_NO_RECHARGE)
     push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED, sebbuild.poe_types.STAT_TREE_STAT_ES_RECOVERY_RESTRICTED)
-    push_ex_delta(mut deltas, raw_block, sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER, sebbuild.poe_types.STAT_PHYS_PREVENTED_ES_RECOUP_PER_POWER)
     // Subtract Vaal Pact 33369's leaked `67% less quickly` so `make_session_config_ex`'s 0.33x never double-counts.
     let raw_less_ll_spd: f64 = raw_block.get(sebbuild.poe_tree_data.TREE_STAT_LESS_LIFE_LEECH_SPEED_PCT)
     let eff_less_ll_spd: f64 = if raw_has_vp && raw_less_ll_spd >= 67.0 {
