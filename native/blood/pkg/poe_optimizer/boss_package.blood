@@ -155,6 +155,49 @@ priv fn fit_boss_skill(
     MappingFit { out, evals }
 }
 
+// Engage needs a third weapon set of its own, a seat, and something that spends the charges
+// it grants. None of these helps alone, so no single change finds it. Try it next to the
+// main attacks a stage already has, by itself and with each helper that spends charges.
+priv fn challenge_refill_helper(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    score: sebbuild.poe_types.SimResult, mut out: Vec<sebbuild.poe_types.BuildState>,
+) -> u64 {
+    if sebbuild.poe_gems.find_role(world.gems, st.skills.view_of(), sebbuild.poe_gems.refills_from_parry) is .Some(_) { return 0u64 }
+    let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
+    let .Some(id) = eligible_role(world, ctx, sebbuild.poe_gems.refills_from_parry) else { return 0u64 }
+    let .Some(armed) = with_parrying_set(world, spec, stage, st) else { return 0u64 }
+    let set = resolve_active_ws_stats_for_state(world, spec, stage, armed)
+    if set.len() < 3u64 { return 0u64 }
+    let (s, d, i) = sebbuild.poe_opt_travel_gems.min_ws_attrs(set.view_of())
+    let gem = world.gems.skills[id.to_u64()]
+    let lv = resolve_obtainable_skill_level(gem, stage, 20i32, s, d, i)
+    if lv <= 0i32 { return 0u64 }
+    let core = armed.clone()
+    core.skills = [sebbuild.poe_types.EquippedSkill { name: gem.name.clone(), skill_id: id, gem_lv: lv, role: "utility", weapon_sets_mask: 4u8 }]
+    for eq in st.skills.view_of() { if eq.enabled && (eq.name == st.primary_boss_skill || eq.name == st.primary_clear_skill) { core.skills.push(eq.clone()) } }
+    let cores = [core.clone()].to_vec()
+    for uid in ctx.utility_skill_ids.view_of() {
+        let sk = world.gems.skills[uid.to_u64()]
+        if !sebbuild.poe_gems.skill_has_type(world.gems, sk, "skillconsumesfrenzychargesonuse")
+            || sebbuild.poe_opt_skills_spirit.has_skill_named(st.skills.view_of(), sk.name) { continue }
+        for mask in sebbuild.poe_opt_skills_spirit.utility_ws_options(world.gems, sk, st, ctx) {
+            let .Some(eq) = sebbuild.poe_opt_skills_spirit.try_make_equipped_for_state(st, sk, stage,
+                sebbuild.poe_opt_skills_spirit.role_for_utility(sk), mask, ctx) else { continue }
+            let pair = core.clone()
+            pair.skills.push(eq)
+            cores.push(pair)
+        }
+    }
+    let evals = 0u64
+    for c in cores.view_of() {
+        let .Some((fit, r)) = seat_boss_skills(world, spec, stage, st, ctx, c.clone(), mut evals) else { continue }
+        evals += fit_package_links(world, spec, stage, gem.name, false, false, mut fit, mut r)
+        out.push(fit)
+    }
+    evals
+}
+
 fn challenge_boss_attacks(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
@@ -172,6 +215,7 @@ fn challenge_boss_attacks(
         serial
     }
     let evals = challenge_charge_boss(world, spec, stage, st, score, mut out)
+        + challenge_refill_helper(world, spec, stage, st, score, mut out)
     let ranked = Vec.new<(sebbuild.poe_types.BuildState, sebbuild.poe_types.SimResult)>()
     for fit in fits.view_of() {
         for t in fit.out.view_of() {

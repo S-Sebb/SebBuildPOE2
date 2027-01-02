@@ -3684,8 +3684,8 @@ priv fn accept_fun_trial(
 }
 
 // Targeted Fun-criteria upgrade pass when `stage.min_fun_criteria > 0` and the build
-// still sits below the required criterion count. Tests enabling or adding legal utility
-// skills (and `Vitality II` on `War Banner` when legal & Spirit permits), strictly
+// still sits below the required criterion count. Tests enabling or adding every legal
+// helper (and `Vitality II` on a reservation when legal & Spirit permits), strictly
 // preserving legality, EHP, Chaos Res, IIR, and budget floors.
 pub fn run_fun_criteria_upgrade_pass(
     world: sebbuild.poe_sim.WorldContext,
@@ -3701,7 +3701,6 @@ pub fn run_fun_criteria_upgrade_pass(
     let cur_res = clone_sim_result(in_res)
     let changed = false
     let evals = 0u64
-    let cand_names: [str; 4] = ["Blade Conduit", "Slicing Winds", "Engage", "War Banner"]
     let legal_sks_raw = sebbuild.poe_catalog.legal_skills_for_spec(
         world.catalog, spec, stage, cur_st.ascendancy, world.gems.skills.view_of(),
     )
@@ -3710,6 +3709,12 @@ pub fn run_fun_criteria_upgrade_pass(
         if sebbuild.poe_gems.skill_is_obtainable_in_poe2_1_0(world.gems, lsk.name) {
             legal_sks.push(lsk.clone())
         }
+    }
+    // Any skill that helps an attack without being one: pressed, or held with Spirit.
+    let cand_names = Vec.new<str>()
+    for sk in legal_sks.view_of() {
+        if !sk.is_triggered && !sk.is_meta && (sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sk)
+            || sebbuild.poe_opt_skills_spirit.is_persistent_skill(sk)) { cand_names.push(sk.name.clone()) }
     }
     let (ws1_cls, ws1_dw) = sebbuild.poe_catalog.equipped_ws_weapon_profile(
         world.catalog, cur_st.items.view_of(), 1u8,
@@ -3745,7 +3750,7 @@ pub fn run_fun_criteria_upgrade_pass(
         let best_res = clone_sim_result(cur_res)
         let (enabled_cnt, slots_max) = count_enabled_skill_slots(cur_st)
 
-        for cname in cand_names {
+        for cname in cand_names.view_of() {
             let ck = sebbuild.poe_types.norm_key(cname)
             let existing_idx: Option<u64> = for si in 0u64..cur_st.skills.len() {
                 if sebbuild.poe_types.norm_key(cur_st.skills[si].name) == ck {
@@ -3807,7 +3812,7 @@ pub fn run_fun_criteria_upgrade_pass(
                     trial.skills.push(sebbuild.poe_types.EquippedSkill {
                         name: sdef.name.clone(),
                         skill_id: sdef.id,
-                        role: "utility",
+                        role: if sdef.is_herald { "herald" } else if sebbuild.poe_opt_skills_spirit.is_persistent_skill(sdef) { "spirit" } else { sebbuild.poe_opt_skills_spirit.role_for_utility(sdef) },
                         gem_lv: sk_gem_lv,
                         quality: sk_qual,
                         enabled: true,
@@ -3834,8 +3839,8 @@ pub fn run_fun_criteria_upgrade_pass(
                 best_found = true
             }
 
-            // For War Banner, also try attaching Vitality II when legal and Spirit permits.
-            if cname == "War Banner" && stage.max_links >= 2i32 {
+            // On a reservation, also try attaching Vitality II when legal and Spirit permits.
+            if (sdef.is_banner || sebbuild.poe_opt_skills_spirit.is_persistent_skill(sdef)) && stage.max_links >= 2i32 {
                 match vit_opt {
                     .Some(vit_id) => {
                         let has_vit = for esn in trial.skills[target_idx].supports.view_of() {

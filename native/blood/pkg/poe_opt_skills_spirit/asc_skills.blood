@@ -2146,8 +2146,7 @@ pub fn is_utility_candidate(db: sebbuild.poe_gems.GemDB, sk: sebbuild.poe_types.
     sk.is_warcry || sk.is_mark || sk.is_curse || sk.is_banner || sk.is_travel
         || has_skill_type_name(db, sk, "cangainglory")
         || has_skill_type_name(db, sk, "skillconsumesparried")
-        || sk.name == "Blade Conduit" || sk.name == "Slicing Winds"
-        || sk.name == "Echoing Strikes" || sk.name == "Blood Rage" || sk.name == "Cyclone"
+        || has_skill_type_name(db, sk, "buff") || sk.cooldown_s > 0.0
 }
 
 pub fn utility_ws_options(
@@ -2168,10 +2167,6 @@ pub fn utility_ws_options(
             for it in state.items.view_of() { if it.slot == hand { out.push(bit); break } }
         }
         return out
-    }
-    if sk.name == "Eviscerate" {
-        if (mask & 1u8) != 0u8 && state.primary_clear_skill == "Infernal Step" { return [1u8] }
-        return []
     }
     let ws1_ok = (mask & 1u8) != 0u8 && (!sk.requires_dual_wield || ctx.ws1_is_dw)
         && (sk.weapon_class_mask == 0u32 || ctx.ws1_weapon_mask == 0u32

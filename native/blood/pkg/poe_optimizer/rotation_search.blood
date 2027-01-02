@@ -1541,7 +1541,7 @@ priv fn refit_active_reservations(
             } else { false }
             if !bound && sebbuild.poe_gems.get_skill_by_name(world.gems, eq.name) is .Some(id) {
                 let sk = world.gems.skills[id.to_u64()]
-                if !sk.is_meta && (sk.is_persistent || sk.is_banner || sk.is_herald || eq.name == "Intimidate") {
+                if !sk.is_meta && (sk.is_persistent || sk.is_banner || sk.is_herald || sk.is_warcry) {
                     unused.push(eq.clone())
                     continue
                 }
@@ -1570,7 +1570,7 @@ priv fn refit_active_reservations(
                 let trial = bare.clone()
                 if k == bare.skills.len() { trial.skills.push(moved.clone()) }
                 else {
-                    if eq.name == "Intimidate" { continue }
+                    if eq.role == "warcry" { continue }
                     let old = bare.skills[k]
                     if !old.enabled || old.granted_by_item || old.granted_by_asc || !old.triggered_by.is_empty()
                         || (old.weapon_sets_mask & active) == 0u8 || (old.role != "spirit" && old.role != "banner" && old.role != "herald") { continue }
@@ -1585,11 +1585,11 @@ priv fn refit_active_reservations(
             }
         }
     }
-    // Intimidate.txt:46-56,282-286. When the primary roles share a set,
-    // a boss-only mask cannot remove the cast time from mapping.
+    // When the primary roles share a set, a boss-only mask cannot remove a warcry's
+    // cast time from mapping (Intimidate.txt:46-56,282-286).
     for i in 0u64..bare.skills.len() {
         let eq = bare.skills[i]
-        if !eq.enabled || eq.name != "Intimidate" || eq.granted_by_item || eq.granted_by_asc { continue }
+        if !eq.enabled || eq.role != "warcry" || eq.granted_by_item || eq.granted_by_asc { continue }
         let trial = bare.clone()
         trial.skills = []
         for j in 0u64..bare.skills.len() { if j != i { trial.skills.push(bare.skills[j].clone()) } }

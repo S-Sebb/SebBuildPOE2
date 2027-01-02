@@ -452,23 +452,17 @@ fn shared_eviscerate_seed(
     charge_package(world, spec, stage, st, ctx)
 }
 
-// An attack that needs charges, its opener and its refill on a third weapon set, with
-// the remaining sockets filled from the given bar.
-fn charge_package(
+// The third weapon set with the only blades whose own hits apply Parried
+// (Greentusk.txt:49-62). Master_at_Arms.txt:52-54 unlocks that set.
+fn with_parrying_set(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
 ) -> Option<sebbuild.poe_types.BuildState> {
-    if !spec.dual_wield_allowed || !st.asc_nodes.contains(50042i32) { return .None }
+    if !spec.dual_wield_allowed || !st.asc_nodes.contains(sebbuild.poe_opt_tree_rules.NODE_MANIFOLD_MASTER) { return .None }
     let available = for entry in sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, .Offhand3, spec, stage) {
         if entry.name == "Greentusk" { break true }
     } else { false }
     if !available { return .None }
-    let .Some(ev) = eligible_role(world, ctx, sebbuild.poe_gems.needs_frenzy) else { return .None }
-    let .Some(en) = eligible_role(world, ctx, sebbuild.poe_gems.refills_from_parry) else { return .None }
-    let .Some(rd) = eligible_role(world, ctx, sebbuild.poe_gems.opens_with_charges) else { return .None }
-    if ctx.skill_slots_max < 3i32 { return .None }
-    let (spender, refill, opener) = (world.gems.skills[ev.to_u64()].name.clone(), world.gems.skills[en.to_u64()].name.clone(), world.gems.skills[rd.to_u64()].name.clone())
     let cand = st.clone()
     cand.items = []
     for it in st.items.view_of() {
@@ -479,6 +473,22 @@ fn charge_package(
         blade.ilvl = std.num.min(blade.ilvl, stage.ilvl_cap)
         cand.items.push(blade)
     }
+    .Some(cand)
+}
+
+// An attack that needs charges, its opener and its refill on a third weapon set, with
+// the remaining sockets filled from the given bar.
+fn charge_package(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
+    ctx: sebbuild.poe_opt_skills_spirit.SkillOptContext,
+) -> Option<sebbuild.poe_types.BuildState> {
+    let .Some(cand) = with_parrying_set(world, spec, stage, st) else { return .None }
+    let .Some(ev) = eligible_role(world, ctx, sebbuild.poe_gems.needs_frenzy) else { return .None }
+    let .Some(en) = eligible_role(world, ctx, sebbuild.poe_gems.refills_from_parry) else { return .None }
+    let .Some(rd) = eligible_role(world, ctx, sebbuild.poe_gems.opens_with_charges) else { return .None }
+    if ctx.skill_slots_max < 3i32 { return .None }
+    let (spender, refill, opener) = (world.gems.skills[ev.to_u64()].name.clone(), world.gems.skills[en.to_u64()].name.clone(), world.gems.skills[rd.to_u64()].name.clone())
     // Global gem and cumulative support checks apply on every equipped set.
     // Resolve all three after the swap, then score the full bar as usual.
     let sets = resolve_active_ws_stats_for_state(world, spec, stage, cand)

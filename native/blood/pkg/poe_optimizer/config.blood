@@ -1246,9 +1246,7 @@ pub fn build_skill_opt_ctx(
         let (allowed, _, _, _, grant_mask) = skill_provenance_ok_for_state(state, sk.name)
         if !allowed || sk.is_triggered { continue }
         elig_ids.push(sk.id)
-        // Eviscerate is only tried alongside Infernal Step after the clear
-        // primary has been selected, which may change during this pass.
-        if sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sk) || sk.name == "Eviscerate" {
+        if sebbuild.poe_opt_skills_spirit.is_utility_candidate(world.gems, sk) {
             let mask = (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p1) { 1u8 } else { 0u8 })
                 | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p2) { 2u8 } else { 0u8 })
                 | (if sebbuild.poe_catalog.skill_matches_weapon_profile(sk, p3) { 4u8 } else { 0u8 })

@@ -3826,7 +3826,7 @@ test "Active search separates direct attacks, triggered effects and persistent s
     }
     assert sebbuild.poe_gems.get_skill_by_name(db, "Sectioned Bracers") is .None
     assert !resolve_skill_provenance(st, "Idle Hands", 3u8).0
-    for name in ["Archon of Chayula", "Blood Rage", "Bloodied Blade", "Cyclone", "Echoing Strikes",
+    for name in ["Archon of Chayula", "Blood Rage", "Bloodied Blade", "Echoing Strikes",
         "Eclipse", "Engage", "Gladiator's Prowess", "Nightmare", "Rain of Steel", "Sandblast"] {
         let sk = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, name) ?? 65535u16).to_u64()]
         assert is_utility_candidate(db, sk)
@@ -3842,11 +3842,6 @@ test "Active search separates direct attacks, triggered effects and persistent s
     st.asc_nodes = [50042i32]
     let third = utility_ws_options(db, engage, st, ctx)
     assert third.len() == 1u64 && third[0] == 4u8
-    let evis = db.skills[(sebbuild.poe_gems.get_skill_by_name(db, "Eviscerate") ?? 65535u16).to_u64()]
-    assert utility_ws_options(db, evis, st, ctx).is_empty()
-    st.primary_clear_skill = "Infernal Step"
-    let masks = utility_ws_options(db, evis, st, ctx)
-    assert masks.len() == 1u64 && masks[0] == 1u8
 }
 
 test "Active search tries Blade of Night and free persistent grants even at zero Spirit" {

@@ -134,3 +134,29 @@ test "mapping contest still fits attacks when the boss gem is bound to both weap
         assert opened
     }
 }
+
+test "A stage's main clear skill does not narrow its helpers" {
+    provide { std.sys.Host } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let st = sebbuild.poe_opt_io.load_results_file_raw("${root}/${spec.build_dir}/${spec.pob_stem}")?.results.stages[7u64].state
+        let stage = spec.stages[7u64]
+        let offered = Vec.new<Vec<str>>()
+        for main in ["Cyclone", "Eviscerate"] {
+            let limited = stage.clone()
+            limited.allowed_clear_skills = [main.clone()]
+            let r = eval_state(world, spec, limited, st)
+            let snap = build_eval_snapshot(world, spec, limited, st, r)
+            let names = Vec.new<str>()
+            for id in build_skill_opt_ctx(world, spec, limited, st, snap, false).utility_skill_ids.view_of() { names.push(world.gems.skills[id.to_u64()].name.clone()) }
+            for id in build_spirit_opt_ctx(world, spec, limited, st, snap, r, false).pool_skill_ids.view_of() { names.push(world.gems.skills[id.to_u64()].name.clone()) }
+            offered.push(names)
+        }
+        assert offered[0u64] == offered[1u64]
+        // What ladder builds wear around these attacks.
+        for name in ["Engage", "Infernal Cry", "Sandblast", "Slicing Winds", "War Banner", "Scavenged Plating", "Herald of Blood", "Herald of Ash"] {
+            assert offered[0u64].contains(name)
+        }
+    }
+}
