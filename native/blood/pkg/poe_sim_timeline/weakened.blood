@@ -87,6 +87,7 @@ pub struct Weakened {
     pub cursed_damage: f64 = 0.0,
     pub pace: f64 = 0.0,
     pub accuracy: f64 = 0.0,
+    pub blinded: f64 = 0.0,
     pub intimidated: f64 = 0.0,
     pub since: f64 = 0.0,
     pub walking: bool = false,     // to the next pack, since the last settlement
@@ -189,6 +190,7 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
     if st.util.blind.presence { blind = enemies }
     let s = b - a
     st.weakened.enemy_s += enemies * s
+    st.weakened.blinded += blind * s
     st.weakened.accuracy += blind * st.util.blind.less_accuracy * s
     st.weakened.intimidated += intimidated * s
     st.weakened.cursed_damage += enemies * (1.0 - damage) * s
@@ -201,6 +203,7 @@ fn Weakened.report(w: Weakened) -> sebbuild.poe_types.EnemyWeakness {
         cursed_damage: 1.0 - w.cursed_damage / w.enemy_s,
         pace: 1.0 - w.pace / w.enemy_s,
         accuracy: 1.0 - w.accuracy / w.enemy_s,
+        blinded: w.blinded / w.enemy_s,
         intimidated: w.intimidated / w.enemy_s,
     }
 }
