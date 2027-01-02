@@ -354,18 +354,6 @@ priv fn is_attr_suffix_family(aff: sebbuild.poe_types.ValidatedAffix) -> bool {
     false
 }
 
-priv fn format_attr_suffix_line(tag: str, pts: i32) -> (str, u16, f64) {
-    if tag == "all_attr" {
-        ("+${pts} to all Attributes", sebbuild.poe_types.STAT_ALL_ATTR, pts.to_f64())
-    } else if tag == "dex" {
-        ("+${pts} to Dexterity", sebbuild.poe_types.STAT_DEX, pts.to_f64())
-    } else if tag == "int" {
-        ("+${pts} to Intelligence", sebbuild.poe_types.STAT_INT, pts.to_f64())
-    } else {
-        ("+${pts} to Strength", sebbuild.poe_types.STAT_STR, pts.to_f64())
-    }
-}
-
 // ---------------------------------------------------------------------------
 // 1. W20 Bugfix #2 helpers: pure-ES prefix detection across ALL rare slots
 // ---------------------------------------------------------------------------
@@ -390,27 +378,6 @@ pub fn has_pure_es_prefixes(item: sebbuild.poe_types.LiteralItem) -> bool {
 /// True if pure-ES prefixes MUST be preserved when rebuilding/suffix-allocating `item`.
 pub fn should_preserve_es_prefix(ci_active: bool, item: sebbuild.poe_types.LiteralItem) -> bool {
     ci_active || has_pure_es_prefixes(item)
-}
-
-/// Infer ES-hybrid itemization mode when rare armour/amulet mixes ES and life affixes.
-pub fn infer_es_hybrid_mode(state: sebbuild.poe_types.BuildState, ci_es_mode: bool) -> bool {
-    if ci_es_mode { return false }
-    for it in state.items {
-        if it.rarity != .Rare { continue }
-        let is_es_slot = match it.slot {
-            .Body | .Helmet | .Gloves | .Boots | .Amulet => true,
-            _ => false,
-        }
-        if !is_es_slot { continue }
-        let has_es = false
-        let has_life = false
-        for a in it.affixes {
-            if std.text.contains(a.text, "Energy Shield") { has_es = true }
-            if std.text.contains(a.text, "maximum Life") { has_life = true }
-        }
-        if has_es && has_life { return true }
-    }
-    false
 }
 
 /// Check whether required attributes can be jointly satisfied using the travel-node point pool.
@@ -685,18 +652,6 @@ pub fn fit_gems_to_ws_attrs(
 // 3. Generic rare attribute suffix budget & allocator (W20 Bugfix #2)
 // ---------------------------------------------------------------------------
 
-pub fn slot_rare_attr_points(item: Option<sebbuild.poe_types.LiteralItem>) -> i32 {
-    match item {
-        .Some(it) => {
-            if it.rarity != .Rare { return 0i32 }
-            let lines = collect_explicit_lines(it)
-            let (_s, _d, _i, tot) = sebbuild.poe_items.count_rare_explicit_attr_points(lines.view_of())
-            tot
-        }
-        .None => 0i32,
-    }
-}
-
 pub fn stage_used_rare_attr_points(items: [sebbuild.poe_types.LiteralItem]) -> i32 {
     let tot = 0i32
     for it in items {
@@ -708,23 +663,6 @@ pub fn stage_used_rare_attr_points(items: [sebbuild.poe_types.LiteralItem]) -> i
         tot = tot + slot_tot
     }
     tot
-}
-
-pub fn remaining_rare_attr_pts(
-    items: [sebbuild.poe_types.LiteralItem],
-    slot: sebbuild.poe_types.ItemSlot,
-    stage: sebbuild.poe_types.StageSpec,
-) -> Option<i32> {
-    let bud = match sebbuild.poe_items.stage_generic_rare_attr_budget(stage.stage_num, stage.tier) {
-        .Some(b) => b,
-        .None => return .None,
-    }
-    let cur_item: Option<sebbuild.poe_types.LiteralItem> = match find_item_index_by_slot(items, slot) {
-        .Some(idx) => .Some(items[idx].clone()),
-        .None => .None,
-    }
-    let other = stage_used_rare_attr_points(items) - slot_rare_attr_points(cur_item)
-    .Some(gl_max_i32(0i32, bud - gl_max_i32(0i32, other)))
 }
 
 /// Request passed to the rare-suffix builder callback inside `allocate_generic_rare_attr_suffixes`.
@@ -775,66 +713,6 @@ priv fn roll_cap_in_range(lo_f: f64, hi_f: f64, tier: sebbuild.poe_types.StageTi
 priv fn ceil_pos_i32(v: f64) -> i32 {
     let fl = sebbuild.poe_types.floor_f64(v).to_i32()
     if v - fl.to_f64() > 1e-9 { fl + 1i32 } else { fl }
-}
-
-/// Datamined PoE2 1.0+ attribute suffix tier breakpoints for the legacy non-DB fallback.
-/// Returns `(tier_level, legal_roll)` with `tier_level <= max_lv`, value strictly within
-/// the tier's `[lo, hi]` range capped by `rare_roll_frac(stage_tier)` and `max_val_for_pts`.
-priv fn legacy_attr_tier_roll(
-    tag: str,
-    slot: sebbuild.poe_types.ItemSlot,
-    max_lv: i32,
-    stage_tier: sebbuild.poe_types.StageTier,
-    max_val_for_pts: i32,
-) -> Option<(i32, i32)> {
-    if max_lv <= 0i32 || max_val_for_pts <= 0i32 {
-        return .None
-    }
-    let has_best = false
-    let best_lv = 0i32
-    let best_roll = 0i32
-    if tag == "all_attr" {
-        let is_ring = slot == .Ring1 || slot == .Ring2
-        let is_amulet = slot == .Amulet
-        if !is_ring && !is_amulet {
-            return .None
-        }
-        let lvs: [i32; 9] = [1i32, 11i32, 22i32, 33i32, 44i32, 55i32, 66i32, 75i32, 82i32]
-        let los: [i32; 9] = [2i32, 5i32, 8i32, 11i32, 14i32, 17i32, 19i32, 21i32, 23i32]
-        let his: [i32; 9] = [4i32, 7i32, 10i32, 13i32, 16i32, 18i32, 20i32, 22i32, 24i32]
-        let n_tiers = if is_ring { 4u64 } else { 9u64 }
-        for ti in 0u64..n_tiers {
-            if lvs[ti] > max_lv { continue }
-            let cap_hi = roll_cap_in_range(los[ti].to_f64(), his[ti].to_f64(), stage_tier)
-            let chosen = gl_min_i32(cap_hi, max_val_for_pts)
-            if chosen < los[ti] { continue }
-            if !has_best || chosen > best_roll || (chosen == best_roll && lvs[ti] < best_lv) {
-                has_best = true
-                best_lv = lvs[ti]
-                best_roll = chosen
-            }
-        }
-    } else {
-        let allow_t81 = (slot == .Belt && tag == "str")
-            || (slot == .Gloves && tag == "dex")
-            || (slot == .Helmet && tag == "int")
-        let lvs: [i32; 9] = [1i32, 11i32, 22i32, 33i32, 44i32, 55i32, 66i32, 74i32, 81i32]
-        let los: [i32; 9] = [5i32, 9i32, 13i32, 17i32, 21i32, 25i32, 28i32, 31i32, 34i32]
-        let his: [i32; 9] = [8i32, 12i32, 16i32, 20i32, 24i32, 27i32, 30i32, 33i32, 36i32]
-        let n_tiers = if allow_t81 { 9u64 } else { 8u64 }
-        for ti in 0u64..n_tiers {
-            if lvs[ti] > max_lv { continue }
-            let cap_hi = roll_cap_in_range(los[ti].to_f64(), his[ti].to_f64(), stage_tier)
-            let chosen = gl_min_i32(cap_hi, max_val_for_pts)
-            if chosen < los[ti] { continue }
-            if !has_best || chosen > best_roll || (chosen == best_roll && lvs[ti] < best_lv) {
-                has_best = true
-                best_lv = lvs[ti]
-                best_roll = chosen
-            }
-        }
-    }
-    if has_best { .Some((best_lv, best_roll)) } else { .None }
 }
 
 priv fn subtract_stat_deltas(
@@ -1296,144 +1174,6 @@ pub fn apply_attr_suffix_from_db(
         return .None
     }
     .Some(fin)
-}
-
-/// Legacy pure-Blood suffix applier that preserves ALL non-attribute prefixes (including pure-ES
-/// prefixes — W20 Bugfix #2!), augments, and anoints, while adding attribute suffix line(s) capped
-/// at `req.max_attr_suffix_points`.
-/// Audit B #3: clamps affix level strictly to `<= min(item.ilvl, stage.ilvl_cap)` and rolls strictly
-/// within datamined PoE2 1.0+ tier bounds and stage roll fraction (never using `stage.char_lv`).
-/// New callers with an `ItemDatabase` should prefer `apply_attr_suffix_from_db`.
-pub fn apply_attr_suffix_preserving_prefixes(
-    req: RareAttrSuffixRequest,
-) -> Option<sebbuild.poe_types.LiteralItem> {
-    if req.max_attr_suffix_points <= 0i32 || req.suffix_tags.len() == 0u64 {
-        return .None
-    }
-    let eff_cap_lv = effective_attr_affix_ilvl_cap(req.base_item.ilvl, req.stage.ilvl_cap)
-    if eff_cap_lv <= 0i32 {
-        return .None
-    }
-    let kept_affixes = Vec.new<sebbuild.poe_types.ValidatedAffix>()
-    let dropped_stats = Vec.new<sebbuild.poe_types.StatDelta>()
-
-    for aff in req.base_item.affixes {
-        // W20 Bugfix #2: NEVER drop existing ES prefixes when preserving pure-ES mode.
-        if req.preserve_es_prefix && aff.is_prefix {
-            kept_affixes.push(aff.clone())
-            continue
-        }
-        if !aff.is_prefix && is_attr_suffix_family(aff) {
-            for dsd in aff.stats {
-                dropped_stats.push(dsd)
-            }
-            continue
-        }
-        kept_affixes.push(aff.clone())
-    }
-
-    // Start from all existing global stats (preserving implicit and augment attributes),
-    // then subtract only the stat deltas of dropped attribute suffix affixes.
-    let kept_stats = subtract_stat_deltas(req.base_item.global_stats.view_of(), dropped_stats.view_of())
-
-    // Distribute `max_attr_suffix_points` across requested tags (all_attr costs 3x points per roll),
-    // strictly clamped to datamined PoE2 1.0+ tier bounds for `eff_cap_lv` and stage roll fraction.
-    let max_mods = sebbuild.poe_items.rare_max_mods(req.stage.tier, false)
-    let rem_pts = req.max_attr_suffix_points
-    let added = false
-    for tag in req.suffix_tags {
-        if rem_pts <= 0i32 { break }
-        let unit_cost = if tag == "all_attr" { 3i32 } else { 1i32 }
-        let max_val_for_pts = rem_pts / unit_cost
-        let (tier_lv, roll) = match legacy_attr_tier_roll(tag, req.base_item.slot, eff_cap_lv, req.stage.tier, max_val_for_pts) {
-            .Some(pair) => pair,
-            .None => continue,
-        }
-        let fam_name = attr_tag_family_name(tag)
-        if affix_list_has_family(kept_affixes.view_of(), fam_name) {
-            continue
-        }
-        let (line, stat_id, stat_val) = format_attr_suffix_line(tag, roll)
-        // Enforce PoE2 rare 3-suffix / stage max-mod cap: if already at cap, evict the last
-        // non-attribute suffix before adding the attribute suffix.
-        let suf_cnt = 0i32
-        let evict_idx: i64 = -1i64
-        for ki in 0u64..kept_affixes.len() {
-            if !kept_affixes[ki].is_prefix {
-                suf_cnt = suf_cnt + 1i32
-                if !is_attr_suffix_family(kept_affixes[ki]) {
-                    evict_idx = ki.to_i64()
-                }
-            }
-        }
-        if suf_cnt >= 3i32 || kept_affixes.len().to_i32() >= max_mods {
-            if evict_idx < 0i64 { break }
-            let evicted_stats = Vec.new<sebbuild.poe_types.StatDelta>()
-            let next_aff = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(kept_affixes.len())
-            for ki in 0u64..kept_affixes.len() {
-                if ki.to_i64() == evict_idx {
-                    for dsd in kept_affixes[ki].stats {
-                        evicted_stats.push(dsd)
-                    }
-                } else {
-                    next_aff.push(kept_affixes[ki].clone())
-                }
-            }
-            kept_affixes = next_aff
-            kept_stats = subtract_stat_deltas(kept_stats.view_of(), evicted_stats.view_of())
-        }
-        kept_affixes.push(sebbuild.poe_types.ValidatedAffix {
-            table: "GenericAttrRepair",
-            mod_name: fam_name.clone(),
-            is_prefix: false,
-            level: tier_lv,
-            families: [fam_name],
-            values: [stat_val],
-            text: line,
-            affix_tier: 4i32,
-            stats: [sebbuild.poe_types.StatDelta { id: stat_id, val: stat_val }],
-        })
-        kept_stats.push(sebbuild.poe_types.StatDelta { id: stat_id, val: stat_val })
-        rem_pts = rem_pts - roll * unit_cost
-        added = true
-    }
-
-    if !added {
-        return .None
-    }
-
-    .Some(sebbuild.poe_types.LiteralItem {
-        slot: req.base_item.slot,
-        rarity: req.base_item.rarity,
-        name: req.base_item.name.clone(),
-        base_name: req.base_item.base_name.clone(),
-        base_id: req.base_item.base_id,
-        unique_id: req.base_item.unique_id,
-        ilvl: req.base_item.ilvl,
-        quality: req.base_item.quality,
-        socket_count: req.base_item.socket_count,
-        affixes: kept_affixes,
-        unique_lines: req.base_item.unique_lines.clone(),
-        augments: req.base_item.augments.clone(),
-        augment_ids: req.base_item.augment_ids.clone(),
-        local: req.base_item.local.clone(),
-        global_stats: kept_stats,
-        req_lv: req.base_item.req_lv,
-        req_str: req.base_item.req_str,
-        req_dex: req.base_item.req_dex,
-        req_int: req.base_item.req_int,
-        anoint_node: req.base_item.anoint_node,
-        anoint_name: req.base_item.anoint_name.clone(),
-        implicit_lines_override: req.base_item.implicit_lines_override.clone(),
-        notes: req.base_item.notes.clone(),
-        corrupted: req.base_item.corrupted,
-        corrupted_implicit_lines: req.base_item.corrupted_implicit_lines.clone(),
-        is_sanctified: req.base_item.is_sanctified,
-        bonded_applied: req.base_item.bonded_applied,
-        fingerprint: req.base_item.fingerprint,
-        cost_div: req.base_item.cost_div,
-        price_source: req.base_item.price_source,
-    })
 }
 
 priv fn rank_need_tags(ds: i32, dd: i32, di: i32) -> Vec<str> {

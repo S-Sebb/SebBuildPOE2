@@ -629,6 +629,19 @@ test "fit_gem_levels_to_attrs lowers gem level to satisfy tight per-WS attr marg
 // 4. Generic rare attr suffixes & W20 Bugfix #2 (pure-ES prefix preservation)
 // ---------------------------------------------------------------------------
 
+// Adds one Strength suffix worth the allowed points and keeps every prefix.
+fn with_strength_suffix(req: RareAttrSuffixRequest) -> Option<sebbuild.poe_types.LiteralItem> {
+    let it = req.base_item.clone()
+    let v = req.max_attr_suffix_points.to_f64()
+    let stat = sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: v }
+    it.affixes.push(sebbuild.poe_types.ValidatedAffix {
+        table: "Gloves", mod_name: "of the Brute", is_prefix: false, level: 1i32,
+        families: ["Strength"], values: [v], text: "+${req.max_attr_suffix_points} to Strength", affix_tier: 8i32, stats: [stat],
+    })
+    it.global_stats.push(stat)
+    .Some(it)
+}
+
 test "allocate_generic_rare_attr_suffixes enforces stage budgets and preserves pure-ES prefixes on ALL slots" {
     let act2 = make_stage(2i32, "Act 2", .Campaign, 24i32, .None)
     let act3 = make_stage(3i32, "Act 3", .Campaign, 36i32, .None)
@@ -662,10 +675,10 @@ test "allocate_generic_rare_attr_suffixes enforces stage budgets and preserves p
     // Act 2 (budget 0) and Late (uncapped) return None.
     let empty_pin: [sebbuild.poe_types.ItemSlot; 0] = []
     assert allocate_generic_rare_attr_suffixes(
-        st.clone(), act2, (30i32, 0i32, 0i32), (20i32, 0i32, 0i32), true, empty_pin, apply_attr_suffix_preserving_prefixes,
+        st.clone(), act2, (30i32, 0i32, 0i32), (20i32, 0i32, 0i32), true, empty_pin, with_strength_suffix,
     ) is .None
     assert allocate_generic_rare_attr_suffixes(
-        st.clone(), late, (30i32, 0i32, 0i32), (20i32, 0i32, 0i32), true, empty_pin, apply_attr_suffix_preserving_prefixes,
+        st.clone(), late, (30i32, 0i32, 0i32), (20i32, 0i32, 0i32), true, empty_pin, with_strength_suffix,
     ) is .None
 
     // Act 3 (budget 15): adds <=15 Str suffix while keeping BOTH pure-ES prefixes on Gloves1!
@@ -682,7 +695,7 @@ test "allocate_generic_rare_attr_suffixes enforces stage budgets and preserves p
             assert req.slot == .Gloves
             assert req.preserve_es_prefix
             saw_preserve_es = true
-            apply_attr_suffix_preserving_prefixes(req)
+            with_strength_suffix(req)
         },
     )
     assert saw_preserve_es
@@ -875,7 +888,7 @@ test "restore_gem_levels preserves pure-ES prefixes on Boots in Late tier (W20 B
                 assert req.preserve_es_prefix
                 saw_boots_preserve = true
             }
-            apply_attr_suffix_preserving_prefixes(req)
+            with_strength_suffix(req)
         },
     )
     assert saw_boots_preserve
@@ -1036,53 +1049,6 @@ test "calc_global_support_reqs_for_ws sums duplicate support occurrences without
     mirrored.weapon_sets_mask = 2u8
     let (ss, _, si) = calc_global_support_reqs_for_ws(db, [mirrored], 0u8)
     assert ss == 5i32 && si == 5i32
-}
-
-test "apply_attr_suffix_preserving_prefixes preserves implicit and augment attributes" {
-    let stage = make_stage(8i32, "Mid", .Mid, 82i32, .None)
-    // Item has +12 STR implicit/augment, +8 DEX implicit, and +15 STR explicit suffix.
-    // global_stats merges STR as 27.0 (12.0 implicit + 15.0 suffix).
-    let base_item = sebbuild.poe_types.LiteralItem {
-        slot: .Belt,
-        rarity: .Rare,
-        name: "Heavy Belt",
-        base_name: "Heavy Belt",
-        affixes: [
-            sebbuild.poe_types.ValidatedAffix {
-                table: "Belt", mod_name: "of the Brute", is_prefix: false, level: 50i32,
-                families: ["Strength"], values: [15.0],
-                text: "+15 to Strength", affix_tier: 5i32,
-                stats: [sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 15.0 }],
-            },
-        ],
-        global_stats: [
-            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_STR, val: 27.0 },
-            sebbuild.poe_types.StatDelta { id: sebbuild.poe_types.STAT_DEX, val: 8.0 },
-        ],
-    }
-    let req = RareAttrSuffixRequest {
-        slot: .Belt,
-        base_item: base_item,
-        stage: stage,
-        suffix_tags: ["int"],
-        max_attr_suffix_points: 10i32,
-        preserve_es_prefix: false,
-    }
-    let out = match apply_attr_suffix_preserving_prefixes(req) {
-        .Some(it) => it,
-        .None => { assert false; return },
-    }
-    let tot_s = 0.0
-    let tot_d = 0.0
-    let tot_i = 0.0
-    for sd in out.global_stats {
-        if sd.id == sebbuild.poe_types.STAT_STR { tot_s = tot_s + sd.val }
-        if sd.id == sebbuild.poe_types.STAT_DEX { tot_d = tot_d + sd.val }
-        if sd.id == sebbuild.poe_types.STAT_INT { tot_i = tot_i + sd.val }
-    }
-    assert std.f64.abs(tot_s - 12.0) < 1e-6
-    assert std.f64.abs(tot_d - 8.0) < 1e-6
-    assert std.f64.abs(tot_i - 10.0) < 1e-6
 }
 
 test "plan_travel_map_compute progression fallback does not add margin when axis req is zero" {
@@ -1377,23 +1343,6 @@ test "apply_attr_suffix_from_db selects real datamined suffixes <= ilvl and reje
     }
     assert apply_attr_suffix_from_db(req_unknown, item_db) is .None
 
-    // Case E: Legacy fallback clamps level strictly <= min(item.ilvl, stage.ilvl_cap), never stage.char_lv!
-    let legacy_53 = RareAttrSuffixRequest {
-        slot: .Ring2,
-        base_item: ring53,
-        stage: stage_53,
-        suffix_tags: ["str"],
-        max_attr_suffix_points: 30i32,
-        preserve_es_prefix: false,
-    }
-    match apply_attr_suffix_preserving_prefixes(legacy_53) {
-        .Some(out) => {
-            assert out.affixes.len() == 1u64
-            assert out.affixes[0u64].level <= 53i32
-            assert out.affixes[0u64].values[0u64] <= 24.0
-        }
-        .None => assert false,
-    }
 }
 
 test "fit_gems_to_ws_attrs checks each skill only against its active weapon sets" {

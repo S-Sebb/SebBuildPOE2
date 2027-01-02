@@ -165,15 +165,6 @@ priv fn ws_affine_for(affines: [WsAttrAffine], ws: u8) -> Option<WsAttrAffine> {
     .None
 }
 
-priv fn ws_index_in(active_ws: [u8], ws: u8) -> Option<u64> {
-    for i in 0u64..active_ws.len() {
-        if active_ws[i] == ws {
-            return .Some(i)
-        }
-    }
-    .None
-}
-
 priv fn active_role_is_primary(role: str) -> bool {
     role == "boss" || role == "clear" || role == "primary_boss" || role == "primary_clear"
 }
