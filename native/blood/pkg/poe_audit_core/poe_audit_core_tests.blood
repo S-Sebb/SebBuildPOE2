@@ -2923,6 +2923,12 @@ test "all three observed damage floors are inclusive and Expedition failed casts
     let clean = Vec.new<sebbuild.poe_types.AuditFinding>()
     audit_pillar_2_optimality(sr, StageAuditContext {}, mut clean)
     assert !has_code(clean.view_of(), "DAMAGE_AXIS_FLOOR")
+    // Without another build there is nothing to compare with, which is no failure but is said.
+    let alone = sr.clone()
+    alone.damage_benchmark = .Some(sebbuild.poe_types.DamageBenchmark {})
+    let said = Vec.new<sebbuild.poe_types.AuditFinding>()
+    audit_pillar_2_optimality(alone, StageAuditContext {}, mut said)
+    assert !has_code(said.view_of(), "DAMAGE_AXIS_FLOOR") && has_code(said.view_of(), "DAMAGE_AXIS_NOT_COMPARED")
     for axis in 0i32..3i32 {
         let bad = sr.clone()
         if axis == 0i32 { bad.sim.boss_dps = 74.999999 }

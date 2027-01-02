@@ -44,7 +44,12 @@ pub fn audit_pillar_2_optimality(
     let sname = sr.stage_name
 
     if sr.damage_benchmark is .Some(b) {
-        if !b.accepts(sr.sim) {
+        if b.samples == 0i32 {
+            // No other legal build was measured, so there is nothing to be 75% of. An
+            // illegal build is reported by the legality checks.
+            push_finding(mut findings, 2i32, if sr.tier == .Campaign { .Info } else { .Medium }, sname, "DAMAGE_AXIS_NOT_COMPARED",
+                "Check did not run: the search measured no other legal build to compare the damage with")
+        } else if !b.accepts(sr.sim) {
             push_finding(mut findings, 2i32, .High, sname, "DAMAGE_AXIS_FLOOR",
                 "Requires 75% per axis against observed legal alternatives (${b.samples} samples). Boss ${sr.sim.boss_dps}/${b.boss}, clear ${sr.sim.searched_clear()}/${b.clear}, Expedition ${sr.sim.exp_clear_dps}/${b.expedition}")
         }

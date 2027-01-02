@@ -15077,7 +15077,7 @@ priv fn optimize_stage_from_seed(
     }
     let final_benchmark = independent_reference(pool.benchmark, pool.keys.view_of(), sebbuild.poe_opt_io.serialize_build_state_json(out_st))
     stage.damage_benchmark = .Some(final_benchmark)
-    if !final_benchmark.accepts(out_res) {
+    if final_benchmark.samples > 0i32 && !final_benchmark.accepts(out_res) {
         warnings.push("No certified finalist reached all three 75% observed damage floors")
     }
     alternatives = if stage.is_campaign() || stage.tier == .Chase { [] }
