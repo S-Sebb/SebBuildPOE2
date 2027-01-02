@@ -608,6 +608,16 @@ pub struct SkillDelta {
     pub val: f64,
 }
 
+/// One weapon of the set. The set itself has the mean of both.
+@derive(Copy, Eq)
+pub struct WeaponHand {
+    pub min: [f64; 5] = [0.0; 5],
+    pub max: [f64; 5] = [0.0; 5],
+    pub crit_pct: f64 = 0.0,
+    pub bleed_pct: f64 = 0.0,
+    pub poison_pct: f64 = 0.0,
+}
+
 pub struct ResolvedWeaponSetStats {
     pub weapon_set: u8,
     pub by_skill: Vec<SkillDelta> = [],
@@ -640,6 +650,7 @@ pub struct ResolvedWeaponSetStats {
     pub weapon_crit_pct: f64,
     pub weapon_min: [f64; 5],
     pub weapon_max: [f64; 5],
+    pub hands: [WeaponHand; 2] = [WeaponHand {}; 2],
     pub stats: StatBlock,
 }
 

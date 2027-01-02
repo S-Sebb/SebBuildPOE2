@@ -1251,6 +1251,7 @@ pub fn resolve_ws_stats_full(
 
     // Active weapon averaging across mainhand + offhand weapons
     let weap_count = 0i32
+    let hands = [sebbuild.poe_types.WeaponHand {}; 2]
     let weap_time_sum: f64 = 0.0
     let weap_crit_sum: f64 = 0.0
     let weap_min_sum: [f64; 5] = [0.0; 5]
@@ -1323,6 +1324,15 @@ pub fn resolve_ws_stats_full(
 
         // Weapon local stats
         if is_any_ws_slot(it.slot) && item_is_weapon(it) {
+            if weap_count < 2i32 {
+                hands[weap_count.to_u64()] = sebbuild.poe_types.WeaponHand {
+                    min: [it.local.phys_min, it.local.fire_min, it.local.cold_min, it.local.light_min, it.local.chaos_min],
+                    max: [it.local.phys_max, it.local.fire_max, it.local.cold_max, it.local.light_max, it.local.chaos_max],
+                    crit_pct: it.local.crit_pct,
+                    bleed_pct: item_delta_val(it, sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE),
+                    poison_pct: item_delta_val(it, sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE),
+                }
+            }
             weap_count = weap_count + 1i32
             weap_time_sum += 1.0 / std.f64.max(0.01, it.local.aps)
             weap_crit_sum = weap_crit_sum + it.local.crit_pct
@@ -3178,6 +3188,7 @@ pub fn resolve_ws_stats_full(
         weapon_crit_pct: weapon_crit_pct,
         weapon_min: weapon_min,
         weapon_max: weapon_max,
+        hands,
         stats: out_stats,
     }
 }

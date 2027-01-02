@@ -3491,7 +3491,7 @@ priv fn make_session_config_ex(
     let self_degen_s: f64 = life_max * std.f64.max(0.0, self_degen_pct) / 100.0
     let bleed_ch: f64 = std.f64.clamp(
         (ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE) + ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE_PCT)
-            + ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE) + sup_meta.bleed_chance_pct) / 100.0
+            + (if is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_BLEED_CHANCE) } else { 0.0 }) + sup_meta.bleed_chance_pct) / 100.0
             * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC) / 100.0),
         0.0,
         1.0,
@@ -7367,6 +7367,12 @@ priv fn run_template_timeline_impl(
         tpl.is_attack,
     )
     sess_cfg.ail_cfg.bleed_dur_mult = sess_cfg.ail_cfg.bleed_dur_mult * rflags.bleed_base_mult
+    let ail_inc_m: f64 = 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC) / 100.0
+    let own_bleed = own_ailment(ws_stats, tpl, ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_BLEED_CHANCE_PCT) + sup_meta.bleed_chance_pct,
+        [ws_stats.hands[0].bleed_pct, ws_stats.hands[1].bleed_pct], ail_inc_m, false)
+    sess_cfg.ail_cfg.bleed_chance = own_bleed.chance
+    sess_cfg.ail_cfg.bleed_mag_mult = sess_cfg.ail_cfg.bleed_mag_mult * own_bleed.size
     let tpl_eff = tpl.clone()
     // Combo Finisher. Only the main skill waits for its Combo (use_limits.blood), so
     // on a Skewer or Engage used in between the bonus would be free.
@@ -7545,18 +7551,13 @@ priv fn run_template_timeline_impl(
     // +1 stack while DW), plus real enemy chaos res, poison duration, and stack limits.
     // Poison is Chaos damage, so a skill that deals none (Pure Brutality, Avatar of Fire) does not Poison.
     let no_poison: bool = rflags.no_dot || sup_meta.cannot_poison || sk_spec.cannot_poison || tpl.no_chaos_dmg || tpl.avatar_of_fire
-    let poison_ch: f64 = if no_poison {
-        0.0
-    } else if is_viper_strike {
-        1.0
+    let own_poison = if no_poison || is_viper_strike {
+        OwnAilment { chance: if no_poison { 0.0 } else { 1.0 } }
     } else {
-        std.f64.clamp(
-            (ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + (if tpl.is_attack { ws_stats.stats.get(sebbuild.poe_types.STAT_WEAPON_POISON_CHANCE) } else { 0.0 }) + sup_meta.poison_chance_pct) / 100.0
-                * (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_CHANCE_INC) / 100.0),
-            0.0,
-            1.0,
-        )
+        own_ailment(ws_stats, tpl, ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + sup_meta.poison_chance_pct,
+            [ws_stats.hands[0].poison_pct, ws_stats.hands[1].poison_pct], ail_inc_m, true)
     }
+    let poison_ch: f64 = own_poison.chance
     let vs_poison_mag: f64 = if is_viper_strike {
         // Gem and quality raise the same statistic, so the two add up.
         2.20 + 0.025 * std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64())
@@ -7566,7 +7567,7 @@ priv fn run_template_timeline_impl(
     } else {
         1.0
     }
-    let eff_poison_mag: f64 = tpl_eff.extra_more_poison_mag * vs_poison_mag * poison_mag_inc_mult(ws_stats.stats)
+    let eff_poison_mag: f64 = tpl_eff.extra_more_poison_mag * vs_poison_mag * poison_mag_inc_mult(ws_stats.stats) * own_poison.size
     let poison_res_mult: f64 = std.f64.max(0.0, 1.0 - enemy.res[4u64])
     let poison_dur_base: f64 = poison_base_duration_s(ws_stats, sup_meta.inc_duration) * sup_meta.poison_duration_mult
     // R23 Code 2 #1: Add passive/gear +max Poisons (Building Toxins 15986, Stacking Toxins 63759, Bombardment 18378).
