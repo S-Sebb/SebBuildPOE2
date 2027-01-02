@@ -19,7 +19,7 @@ fn wearing_errors(
         if world.items.find_base(it.base_name) is .Some(id) {
             let base = world.items.bases[id.to_u64()]
             if !slot_holds(it.slot, base.item_class) { errors.push("${it.name} (${base.item_class}) does not fit the ${slot} slot") }
-            let sockets = most_sockets(world, it, world.items.base_meta[id.to_u64()].socket_limit)
+            let sockets = most_sockets(world, it, base, world.items.base_meta[id.to_u64()].socket_limit)
             if it.socket_count > sockets { errors.push("${slot} ${it.name} has ${it.socket_count} Augment Sockets, its base allows ${sockets}") }
         }
         if it.anoint_node > 0i32 && it.slot != .Amulet && !(it.slot == .Helmet && is_raven_touched(it)) {
@@ -60,17 +60,44 @@ priv fn count_limited(world: WorldContext, it: sebbuild.poe_types.LiteralItem, m
     }
 }
 
-// socket_limit in bases_1.0.json. Some Uniques come with more, and corruption can add one.
-priv fn most_sockets(world: WorldContext, it: sebbuild.poe_types.LiteralItem, base_limit: i32) -> i32 {
-    if it.rarity != .Unique { return base_limit }
-    let .Some(id) = world.uniques.get_id(it.name) else { return std.num.max(base_limit, it.socket_count) }
-    let .Some(card) = world.uniques.get_entry_view(id) else { return std.num.max(base_limit, it.socket_count) }
+// socket_limit in bases_1.0.json. Bases with an explicit "Has N Sockets" implicit (such as
+// Runemastered Spiritbone Crown) and Uniques with innate sockets can gain +1 socket on corruption.
+priv fn most_sockets(world: WorldContext, it: sebbuild.poe_types.LiteralItem, base: sebbuild.poe_types.BaseItemDef, base_limit: i32) -> i32 {
+    let lim = base_limit
+    let explicit_ov = explicit_sockets_implicit(base.implicit_lines.view_of())
+    let ov2 = explicit_sockets_implicit(it.implicit_lines_override.view_of())
+    if ov2 > explicit_ov { explicit_ov = ov2 }
+    if explicit_ov > 0i32 && it.corrupted {
+        if sebbuild.poe_validators.get_augment_socket_caps(base.item_class, it.slot.as_str(), explicit_ov, base.base_name, false) is .Some(caps) {
+            lim = std.num.max(lim, caps.1)
+        }
+    }
+    if it.rarity != .Unique { return lim }
+    let .Some(id) = world.uniques.get_id(it.name) else { return std.num.max(lim, it.socket_count) }
+    let .Some(card) = world.uniques.get_entry_view(id) else { return std.num.max(lim, it.socket_count) }
     let innate = if card.innate_sockets > 0i32 && it.corrupted { card.innate_sockets + 1i32 } else { card.innate_sockets }
-    std.num.max(base_limit, innate)
+    std.num.max(lim, innate)
+}
+
+priv fn explicit_sockets_implicit(lines: [str]) -> i32 {
+    let best = 0i32
+    for ln in lines {
+        let s = ln.trim()
+        let v = if s == "Has 1 Socket" { 1i32 }
+            else if s == "Has 2 Sockets" { 2i32 }
+            else if s == "Has 3 Sockets" { 3i32 }
+            else if s == "Has 4 Sockets" { 4i32 }
+            else if s == "Has 5 Sockets" { 5i32 }
+            else { 0i32 }
+        if v > best { best = v }
+    }
+    best
 }
 
 priv fn is_raven_touched(it: sebbuild.poe_types.LiteralItem) -> bool {
     for sd in it.global_stats.view_of() { if sd.id == sebbuild.poe_types.STAT_RAVEN_TOUCHED && sd.val > 0.0 { return true } }
+    // augments_1.0.json:11309-11321: Raven-Touched Shard grants Raven-Touched even before finalize runs.
+    for aug in it.augments.view_of() { if strip_paren_suffix(aug) == "Raven-Touched Shard" { return true } }
     false
 }
 

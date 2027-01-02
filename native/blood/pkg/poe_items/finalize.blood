@@ -881,6 +881,8 @@ pub fn finalize_item_with(
         // Many names do not say the type: "Legacy of Bramblejack" is a Rune, "Carved Majesty" an Idol.
         if ad.aug_type == "Rune" { glob[sebbuild.poe_types.STAT_EX_SOCKETED_RUNE_COUNT.to_u64()] += 1.0 }
         if ad.aug_type == "Idol" { glob[sebbuild.poe_types.STAT_EX_SOCKETED_IDOL_COUNT.to_u64()] += 1.0 }
+        // augments_1.0.json:11309-11321: Raven-Touched Shard grants the Raven-Touched keyword line.
+        if ad.name == "Raven-Touched Shard" { glob[sebbuild.poe_types.STAT_RAVEN_TOUCHED.to_u64()] = 1.0 }
         let self_aug_eff: f64 = 0.0
         let self_rune_eff: f64 = 0.0
         for op in ad.global_effects {

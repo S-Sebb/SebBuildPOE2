@@ -30,5 +30,21 @@ test "one limited Augment per weapon set in use, and every item in its own slot"
 
         st.items = [worn(.Gloves, "Runemastered Stacked Sabatons", [])]
         assert wearing_errors(world, stage, st).len() == 1u64
+
+        // Raven-Touched Shard allows a helmet anoint (augments_1.0.json:11309-11321).
+        let helm = worn(.Helmet, "Runeforged Paragon Greathelm", ["Raven-Touched Shard"])
+        helm.anoint_node = 5332i32
+        st.items = [helm]
+        assert wearing_errors(world, stage, st).is_empty()
+
+        // Corrupted "Has 3 Sockets" Runemastered helmet may hold 4 sockets; uncorrupted may not.
+        let crown = worn(.Helmet, "Runemastered Spiritbone Crown", [])
+        crown.socket_count = 4i32
+        crown.corrupted = false
+        st.items = [crown.clone()]
+        assert wearing_errors(world, stage, st).len() == 1u64
+        crown.corrupted = true
+        st.items = [crown]
+        assert wearing_errors(world, stage, st).is_empty()
     }
 }
