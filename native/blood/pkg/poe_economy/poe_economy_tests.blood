@@ -811,3 +811,36 @@ test "every equipped item anoint is charged, and missing gem currencies or suppo
     assert mb.unpriced.contains("Lesser Jeweller's Orb")
     assert mb.unpriced.contains("Rapid Attacks II")
 }
+
+test "precomputed max prices match dearest and synthetic zero caches fall back" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.max_essence_div > 0.0 && db.max_essence_div == dearest(db.essence_prices)
+    assert db.max_unique_live_div > 0.0 && db.max_unique_live_div == dearest(db.unique_prices_live)
+    assert db.max_socketable_div > 0.0 && db.max_socketable_div == dearest(db.socketable_prices)
+    assert db.max_lineage_div > 0.0 && db.max_lineage_div == dearest(db.lineage_prices)
+    assert db.max_anoint_div > 0.0 && db.max_anoint_div == dearest(db.anoint_prices)
+    assert db.max_unique_jewel_div > 0.0 && db.max_unique_jewel_div == dearest(db.unique_jewel_prices)
+
+    // Hand-constructed EconomyDb keeps 0.0 cached maxes, so lookups fall back to dearest(map).
+    let syn = EconomyDb.empty()
+    assert syn.max_socketable_div == 0.0
+    assert cached_dearest(syn.max_socketable_div, syn.socketable_prices) == 0.0
+    syn.socketable_prices.insert("alpha rune", 1.25)
+    syn.socketable_prices.insert("beta rune", 7.5)
+    syn.essence_prices.insert("essence of test", 4.25)
+    syn.unique_prices_live.insert("test unique", 19.0)
+    syn.anoint_prices.insert("test notable", 3.5)
+    syn.lineage_prices.insert("test lineage", 11.0)
+    syn.lineage_tier_flags.insert("missing lineage", 1i32)
+    syn.unique_jewel_prices.insert("from nothing", 23.0)
+    assert approx_eq(estimate_socketable_cost_div(syn, "Unknown Rune").div, 7.5, 1e-6)
+    assert approx_eq(estimate_unique_item_cost_div(syn, sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Unique, name: "Missing Unique", base_name: "Greathelm",
+    }, .Late).0.div, 19.0, 1e-6)
+    assert approx_eq(estimate_anoint_cost_div(syn, "Missing Notable", .Late).div, 3.5, 1e-6)
+    assert approx_eq(estimate_lineage_support_cost_div(syn, "Missing Lineage", .Late).div, 11.0, 1e-6)
+    assert approx_eq(cached_dearest(syn.max_essence_div, syn.essence_prices), 4.25, 1e-6)
+    assert approx_eq(cached_dearest(syn.max_unique_jewel_div, syn.unique_jewel_prices), 23.0, 1e-6)
+    // Non-zero cached value is returned directly without rescanning.
+    assert cached_dearest(2.0, syn.socketable_prices) == 2.0
+}

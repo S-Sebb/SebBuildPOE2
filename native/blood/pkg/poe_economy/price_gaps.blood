@@ -8,6 +8,10 @@ pub fn dearest(prices: Map<str, f64>) -> f64 {
     top
 }
 
+pub fn cached_dearest(cached: f64, prices: Map<str, f64>) -> f64 {
+    if cached == 0.0 && prices.len() > 0u64 { dearest(prices) } else { cached }
+}
+
 fn is_named_craft(key: str) -> bool { key.contains("essence of ") || key.ends_with(" essence") || key.ends_with(" alloy") }
 
 /// Parts of one item that no source prices, in words.

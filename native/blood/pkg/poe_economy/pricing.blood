@@ -601,7 +601,7 @@ fn essence_tier_cost(db: EconomyDb, mod_name: str, level: i32, tier: sebbuild.po
         if db.essence_prices.lookup(low) is .Some(p) {
             return (p, is_high)
         }
-        if is_named_craft(low) && db.essence_prices.len() > 0u64 { return (dearest(db.essence_prices), is_high) }
+        if is_named_craft(low) && db.essence_prices.len() > 0u64 { return (cached_dearest(db.max_essence_div, db.essence_prices), is_high) }
     }
     if db.essence_medians.lookup(tier_key) is .Some(mp) {
         return (mp, is_high)
@@ -960,7 +960,7 @@ pub fn estimate_unique_item_cost_div(
         base = sv_p
         src = .Live
     } else {
-        base = dearest(db.unique_prices_live)
+        base = cached_dearest(db.max_unique_live_div, db.unique_prices_live)
     }
 
     let ic = item_class_for_item(db, item)
@@ -1000,7 +1000,7 @@ pub fn estimate_socketable_cost_div(db: EconomyDb, aug_name: str) -> ItemCost {
         let source: sebbuild.poe_types.PriceSource = if catalyst > 0.0 && unique > 0.0 { .Fallback } else { .Unknown }
         return ItemCost { div: round4(catalyst + unique), source }
     }
-    ItemCost { div: round4(dearest(db.socketable_prices)), source: .Unknown }
+    ItemCost { div: round4(cached_dearest(db.max_socketable_div, db.socketable_prices)), source: .Unknown }
 }
 
 pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: sebbuild.poe_types.StageTier) -> ItemCost {
@@ -1025,7 +1025,7 @@ pub fn estimate_lineage_support_cost_div(db: EconomyDb, sup_name: str, tier: seb
         .Some(flag) => {
             // Nobody in the snapshot sells it, so it is scarce.
             // Without a snapshot: lineage_supports_1.0.json tier prices (4.5 / 3.5 / 1.5 / 0.6 Div).
-            let top = round4(dearest(db.lineage_prices))
+            let top = round4(cached_dearest(db.max_lineage_div, db.lineage_prices))
             let p: f64 = if top > 0.0 { top } else if flag == 2i32 {
                 if tier == .Chase { 4.5 } else { 3.5 }
             } else if flag == 1i32 {
@@ -1047,7 +1047,7 @@ pub fn estimate_anoint_cost_div(db: EconomyDb, notable_name: str, tier: sebbuild
     if db.anoint_prices.lookup(fk) is .Some(live_p) {
         return ItemCost { div: round4(live_p), source: .Live }
     }
-    ItemCost { div: round4(dearest(db.anoint_prices)), source: .Unknown }
+    ItemCost { div: round4(cached_dearest(db.max_anoint_div, db.anoint_prices)), source: .Unknown }
 }
 
 fn jewel_market_name(kind: sebbuild.poe_types.JewelKind) -> str {
@@ -1362,7 +1362,7 @@ pub fn estimate_typed_jewel_cost_div(
     if mname.len() > 0u64 {
         let listed = lookup_jewel_market_price(db, mname)
         if listed is .None && db.unique_jewel_prices.len() > 0u64 {
-            return ItemCost { div: round4(std.f64.max(est, dearest(db.unique_jewel_prices))), source: .Unknown }
+            return ItemCost { div: round4(std.f64.max(est, cached_dearest(db.max_unique_jewel_div, db.unique_jewel_prices))), source: .Unknown }
         }
         if listed is .Some(floor) {
             if floor > 0.0 {

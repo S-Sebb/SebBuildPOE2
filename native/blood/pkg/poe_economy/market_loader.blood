@@ -39,6 +39,12 @@ pub struct EconomyDb {
     pub base_implicit_lines: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
     pub unique_innate_sockets: Map<str, i32> = Map.new<str, i32>(),
     pub runeforging: Map<str, f64> = Map.new<str, f64>(),  // cost in Divine by name of the finished base
+    pub max_essence_div: f64 = 0.0,
+    pub max_unique_live_div: f64 = 0.0,
+    pub max_socketable_div: f64 = 0.0,
+    pub max_lineage_div: f64 = 0.0,
+    pub max_anoint_div: f64 = 0.0,
+    pub max_unique_jewel_div: f64 = 0.0,
     pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
 }
 
@@ -839,5 +845,11 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     if std.sys.Fs.exists(tree_path)? {
         db.geom = .Some(sebbuild.poe_jewels.PassiveTreeGeometry.from_file(tree_path)?)
     }
+    db.max_essence_div = dearest(db.essence_prices)
+    db.max_unique_live_div = dearest(db.unique_prices_live)
+    db.max_socketable_div = dearest(db.socketable_prices)
+    db.max_lineage_div = dearest(db.lineage_prices)
+    db.max_anoint_div = dearest(db.anoint_prices)
+    db.max_unique_jewel_div = dearest(db.unique_jewel_prices)
     db
 }
