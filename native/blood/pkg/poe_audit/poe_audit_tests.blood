@@ -774,7 +774,7 @@ test "W9-06 fail-closed optimality_audit null/missing, Boots alias, and custom r
             display_name: "Test",
             class_name: "Monk",
             tree_root: 44683i32,
-            config: sebbuild.poe_types.OptimizerConfig.fast(),
+            config: sebbuild.poe_types.OptimizerConfig.full(1i32),
             stages: [sr1, sr2],
         }
         let rep = audit_unified_results_with_path(res, spec, ures, "/nonexistent_w9_06_export_dir", json_path)
@@ -1244,7 +1244,7 @@ test "W11-05 fail-closed missing metadata, res fallback, asc budget, spirit_cand
         let sr1 = make_synth_stage(1i32, "Act 1", .Campaign, "", empty_nids, empty_items, empty_skills, 100.0)
         let ures_p = sebbuild.poe_types.UnifiedBuildResults {
             schema_version: "unified_wave2_v2", build_id: "chayula_dagger", display_name: "Test",
-            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.fast(),
+            class_name: "Monk", tree_root: 44683i32, config: sebbuild.poe_types.OptimizerConfig.full(1i32),
             stages: [sr1],
         }
         let rep_p = audit_unified_results_dir_with_path("../..", spec, ures_p, "/nonexistent_w11_05_export_dir", json_path)

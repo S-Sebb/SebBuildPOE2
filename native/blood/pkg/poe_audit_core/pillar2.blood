@@ -103,7 +103,6 @@ pub fn audit_pillar_2_optimality(
     }
 
     // 2.2 Optimality audit completeness
-    let is_fast_large = ctx.is_fast_mode && st.shared_nodes.len() > 25u64
     if !ctx.has_optimality_audit {
         push_finding(
             mut findings,
@@ -114,7 +113,14 @@ pub fn audit_pillar_2_optimality(
             "Stage is missing a local-optimality audit certificate",
         )
     } else {
-        if !sr.passive_audit_complete && !is_fast_large {
+        // A quick run stops before its last round of these checks, so they say nothing
+        // about its build. A complete run has to finish them.
+        if ctx.is_fast_mode && (!sr.passive_audit_complete || !ctx.support_audit_complete) {
+            let open = if sr.passive_audit_complete { "support" } else if ctx.support_audit_complete { "passive" } else { "passive and support" }
+            push_finding(mut findings, 2i32, .Info, sname, "FAST_MODE_CHECKS_SKIPPED",
+                "Check did not run: a quick run does not finish the $open local-optimality audit")
+        }
+        if !sr.passive_audit_complete && !ctx.is_fast_mode {
             push_finding(
                 mut findings,
                 2i32,
@@ -123,17 +129,8 @@ pub fn audit_pillar_2_optimality(
                 "INCOMPLETE_PASSIVE_AUDIT",
                 "Passive local-optimality audit is incomplete",
             )
-        } else if !sr.passive_audit_complete && is_fast_large {
-            push_finding(
-                mut findings,
-                2i32,
-                .Info,
-                sname,
-                "FAST_MODE_LARGE_TREE_AUDIT_SKIPPED",
-                "Fast mode skipped >25-node exhaustive passive sweep (${st.shared_nodes.len()} nodes)",
-            )
         }
-        if !ctx.support_audit_complete {
+        if !ctx.support_audit_complete && !ctx.is_fast_mode {
             push_finding(
                 mut findings,
                 2i32,

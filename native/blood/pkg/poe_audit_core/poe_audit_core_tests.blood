@@ -2507,6 +2507,7 @@ test "w25a-10 pillar2 full-mode discrete and support 2-swap certificate checks" 
         sr,
         StageAuditContext {
             is_fast_mode: true,
+            support_audit_complete: false,
             has_full_cert_meta: true,
             discrete_audit_complete: false,
             support_2swap_required: true,
@@ -2515,6 +2516,8 @@ test "w25a-10 pillar2 full-mode discrete and support 2-swap certificate checks" 
         },
         mut f_fast,
     )
+    assert !has_code(f_fast.view_of(), "INCOMPLETE_SUPPORT_AUDIT")
+    assert has_code(f_fast.view_of(), "FAST_MODE_CHECKS_SKIPPED")
     assert !has_code(f_fast.view_of(), "INCOMPLETE_DISCRETE_AUDIT")
     assert !has_code(f_fast.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
     assert !has_code(f_fast.view_of(), "SUBOPTIMAL_DISCRETE_CHOICE")
