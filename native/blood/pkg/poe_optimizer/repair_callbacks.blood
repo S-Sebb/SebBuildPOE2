@@ -1922,9 +1922,6 @@ pub fn run_iir_fallback_upgrade_pass(
                 let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl) else { continue }
                 let is_u = cur_it.rarity == .Unique
                 if is_u != want_uniq { continue }
-                if _pass == 0i32 && is_u && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) {
-                    continue
-                }
                 let ci_on = is_ci_active(cur_st)
                 let cands = build_iir_rare_cands(world.items, stage, ci_on, sl, cur_it)
                 let best_found = false
@@ -2842,9 +2839,6 @@ pub fn run_defensive_ehp_upgrade_pass(
             let s_ch_ok = state_meets_chaos_res_floor(cur_st, cur_res, stage)
             if s_ehp_ok && s_ch_ok { break }
             let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), sl) else { continue }
-            if cur_it.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) {
-                continue
-            }
             let nr = sebbuild.poe_opt_repairs.compute_uncapped_net_ele_res(cur_st, act_opt)
             let cr_est = state_chaos_res_est(cur_st, stage)
             let cur_all_ele = sebbuild.poe_opt_repairs.item_global_stat(cur_it, sebbuild.poe_types.STAT_ALL_ELE_RES)
@@ -3065,12 +3059,6 @@ pub fn run_defensive_ehp_upgrade_pass(
         let init_clear_u = cur_res.clear_dps
         for usl in def_u_slots {
             if stage.meets_ehp_floor(cur_res.survival()) { break }
-            let cur_u_opt = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), usl)
-            let is_prot = match cur_u_opt {
-                .Some(cit) => cit.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cit.name),
-                .None => false,
-            }
-            if is_prot { continue }
             let legal_us = sebbuild.poe_catalog.legal_uniques_for_stage(world.catalog, usl, spec, stage)
             let best_u_st = clone_build_state(cur_st)
             let best_u_res = clone_sim_result(cur_res)
@@ -3177,9 +3165,6 @@ pub fn run_defensive_ehp_upgrade_pass(
         for bsl in def_base_slots {
             if stage.meets_ehp_floor(cur_res.survival()) { break }
             let .Some(cur_bi_it) = sebbuild.poe_opt_repairs.get_item_clone(cur_st.items.view_of(), bsl) else { continue }
-            if cur_bi_it.rarity == .Unique && sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_bi_it.name) {
-                continue
-            }
             let want_cls = if bsl == .Body { "Body Armours" } else { "Helmets" }
             let best_ev_ar: i32 = -1i32
             let best_ev_ar_sc: f64 = -1.0
@@ -3377,13 +3362,6 @@ pub fn build_budget_unique_alt_cands(
         let .Some(cur_it) = sebbuild.poe_opt_repairs.get_item_clone(state.items.view_of(), sl) else { continue }
         if cur_it.rarity != .Unique { continue }
         let u_cost = sebbuild.poe_opt_repairs.single_item_cost_div(world.economy, cur_it, stage.tier)
-        let exceeds_budget = match stage.budget_cap_div {
-            .Some(psc) => u_cost > psc + 1e-6,
-            .None => false,
-        }
-        if sebbuild.poe_opt_repairs.is_protected_flagship_unique(cur_it.name) && !exceeds_budget {
-            continue
-        }
         let keep_iir = stage.min_item_rarity > 0.0 && sebbuild.poe_opt_repairs.item_iir_pct(cur_it) > 0.0
         let .Some(cand_it) = resynth_rare_for_ehp_with_needs(
             world.items, stage, ci_on, sl, cur_it, keep_iir, need_ch, need_f, need_c, need_l,

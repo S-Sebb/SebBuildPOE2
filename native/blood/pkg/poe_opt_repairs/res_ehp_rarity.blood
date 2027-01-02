@@ -743,7 +743,7 @@ pub fn repair_ehp_floor(
             if stage.meets_ehp_floor(cur_sim.survival()) { break }
             if is_slot_pinned(pinned_mask, sl) { continue }
             let .Some(cur_it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
-            let elig = cur_it.rarity == .Rare || (cur_it.rarity == .Unique && !is_protected_flagship_unique(cur_it.name))
+            let elig = cur_it.rarity == .Rare || cur_it.rarity == .Unique
             if !elig { continue }
             let keep_iir = min_iir > 0.0 && item_iir_pct(cur_it) > 0.0
             let .Some(cand_it) = rare_ehp_fn(sl, cur_it, keep_iir) else { continue }
@@ -948,19 +948,8 @@ pub fn repair_item_rarity(
 
     // Phase 2: Rarity slot upgrades across Helmet, Gloves, Boots, Ring1, Ring2, Amulet (2 passes).
     let base_p2: [sebbuild.poe_types.ItemSlot; 6] = [.Helmet, .Gloves, .Boots, .Ring1, .Ring2, .Amulet]
-    for pass in 0i32..2i32 {
+    for _pass in 0i32..2i32 {
         if cur_sim.item_rarity_pct >= min_iir - RES_EPS { break }
-        let skipped_protected = false
-        if pass == 0i32 {
-            for sl in base_p2 {
-                match get_item_clone(cur_st.items.view_of(), sl) {
-                    .Some(it) => {
-                        if is_protected_flagship_unique(it.name) { skipped_protected = true }
-                    }
-                    .None => {}
-                }
-            }
-        }
         let clean_moves = 0i32
         let has_fb = false
         let fb_min_iir: f64 = 0.0
@@ -973,7 +962,6 @@ pub fn repair_item_rarity(
             for sl in base_p2 {
                 if is_slot_pinned(pinned_mask, sl) { continue }
                 let .Some(it) = get_item_clone(cur_st.items.view_of(), sl) else { continue }
-                if pass == 0i32 && is_protected_flagship_unique(it.name) { continue }
                 let is_u = it.rarity == .Unique
                 if is_u == want_uniq { ordered.push(sl) }
             }
@@ -1082,7 +1070,7 @@ pub fn repair_item_rarity(
             } else {
                 break
             }
-        } else if clean_moves == 0i32 && !skipped_protected {
+        } else if clean_moves == 0i32 {
             break
         }
     }

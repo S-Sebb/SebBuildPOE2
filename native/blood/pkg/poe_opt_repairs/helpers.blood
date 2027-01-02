@@ -290,17 +290,6 @@ pub fn state_has_andvarius(st: sebbuild.poe_types.BuildState) -> bool {
     false
 }
 
-pub fn is_protected_flagship_unique(name: str) -> bool {
-    let n = sebbuild.poe_types.norm_key(name)
-    n == "original sin" ||
-    n == "blood price" ||
-    n == "mageblood" ||
-    n == "headhunter" ||
-    n == "kalandra's touch" ||
-    n == "astramentis" ||
-    n == "ingenuity"
-}
-
 pub fn item_has_speed_or_res_aug(item_db: sebbuild.poe_items.ItemDatabase, aug_name: str) -> bool {
     match item_db.find_augment_for_key(aug_name) {
         .Some(id) => {

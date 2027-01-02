@@ -367,6 +367,30 @@ test "repair_ehp_floor uses data-driven defensive socketables from ItemDatabase"
     assert(out.sim.sim_ehp_min >= 12000.0)
 }
 
+test "repair_ehp_floor replaces any unique that keeps the build below its EHP" {
+    let item_db = make_test_item_db()
+    let econ_db = make_test_econ_db()
+    let stage = make_stage(.Late, 10i32, true, 12000.0, 0.0, .Some(50.0))
+    let belt = make_unique_item(.Belt, "Mageblood", "Utility Belt", 0i32, [], [], 1.0)
+    let st = make_base_state([belt])
+    let sr0 = make_sim_res(false, 10.0, 9000.0, 0.0, ["Estimated PoB EHP below floor"])
+
+    let out = repair_ehp_floor(
+        item_db, econ_db, st, sr0, stage, 0u32, [],
+        |s| {
+            let ok = false
+            for it in s.items { if it.rarity == .Rare { ok = true } }
+            let errs = Vec.new<str>()
+            if !ok { errs.push("Estimated PoB EHP below floor") }
+            make_sim_res(ok, 10.0, if ok { 13000.0 } else { 9000.0 }, 0.0, errs)
+        },
+        |_sl, _it, _stat, _augs| { .None },
+        |_sl, _it, _ki| { .Some(make_rare_item(.Belt, "EHP Belt", "Utility Belt", 0i32, [])) },
+    )
+    assert(out.changed)
+    assert(out.sim.legal)
+}
+
 test "repair_item_rarity fixes W20 _has_andv stale flag in Phase 3" {
     let item_db = make_test_item_db()
     let econ_db = make_test_econ_db()
