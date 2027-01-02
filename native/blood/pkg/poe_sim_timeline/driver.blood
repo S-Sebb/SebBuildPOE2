@@ -2310,6 +2310,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.electrocute_acc = 0.0
                 st.electrocute_until = t + 5.0
                 st.electrocute_hardened.add(t + sebbuild.combat_sim.ELECTROCUTE_HARDER_S)
+                st.immobilised(t)
                 elec_proc = true
                 if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, 1.0) }
             }
@@ -2324,6 +2325,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     st.pin_acc = 0.0
                     st.pin_until = t + 3.0        // Keywords.txt:787
                     st.pin_hardened.add(t + sebbuild.combat_sim.PIN_HARDER_S)
+                    st.immobilised(t)
                     pin_proc = true
                 }
             }

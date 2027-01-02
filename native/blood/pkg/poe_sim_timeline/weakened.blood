@@ -46,13 +46,16 @@ fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled:
 }
 
 // Everyone within `radius` of the target, which a wave around the character reaches too.
-fn TimelineState.blind_around(mut st: TimelineState, cfg: TimelineConfig, radius: f64, until: f64) {
-    st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, until)
+fn TimelineState.debuff_around(mut st: TimelineState, cfg: TimelineConfig, radius: f64, blinded_until: f64, intimidated_until: f64) {
+    st.enemy_blinded_until = std.f64.max(st.enemy_blinded_until, blinded_until)
     let n = cfg.replay.size()
     if n == 0i32 { return }
     let aim = (st.packs_killed % n).to_u64()
     for j in (aim + 1u64)..n.to_u64() {
-        if in_pack_radius(st.foes, aim, j, radius) { st.near[j].blinded_until = std.f64.max(st.near[j].blinded_until, until) }
+        if in_pack_radius(st.foes, aim, j, radius) {
+            st.near[j].blinded_until = std.f64.max(st.near[j].blinded_until, blinded_until)
+            st.near[j].intimidated_until = std.f64.max(st.near[j].intimidated_until, intimidated_until)
+        }
     }
 }
 
@@ -67,6 +70,7 @@ pub struct Weakened {
     pub cursed_damage: f64 = 0.0,
     pub pace: f64 = 0.0,
     pub accuracy: f64 = 0.0,
+    pub intimidated: f64 = 0.0,
     pub since: f64 = 0.0,
     pub walking: bool = false,     // to the next pack, since the last settlement
 }
@@ -80,6 +84,23 @@ fn covered(a: f64, b: f64, from: f64, until: f64) -> f64 {
 @derive(Copy, Eq)
 pub struct Hampered {
     pub pin_stops: bool = false,        // "Pinned enemies cannot perform actions"
+    // Keywords.txt:2730-2733: 10% reduced damage dealt, for 4 seconds unless the source says otherwise.
+    pub intimidate_effect: f64 = 1.0,
+    pub intimidated_on_enter: bool = false,     // Her Declaration, on a boss
+    pub intimidates_immobilised: bool = false,  // "Enemies are Intimidated for 4 seconds when you Immobilise them"
+}
+
+// Called when the target becomes Frozen, Electrocuted, Heavy Stunned or Pinned.
+fn TimelineState.immobilised(mut st: TimelineState, t: f64) {
+    if st.util.hampered.intimidates_immobilised { st.util.gear.intimidated_until = std.f64.max(st.util.gear.intimidated_until, t + INTIMIDATE_S) }
+}
+
+// What the target deals less on average from a to b.
+fn TimelineState.target_intimidated(st: TimelineState, a: f64, b: f64) -> f64 {
+    let u = st.util
+    let entered = if u.hampered.intimidated_on_enter { st.boss_spawn_t + INTIMIDATE_S } else { -1.0 }
+    let plain = covered(a, b, a, std.f64.max(std.f64.max(u.intimidate_until, u.gear.intimidated_until), entered)) * u.hampered.intimidate_effect
+    std.f64.max(plain, covered(a, b, a, u.boosts.intimidated_until) * (u.hampered.intimidate_effect + u.boosts.intimidate_effect - 1.0))
 }
 
 // Keywords.txt: Frozen (263-266), Electrocuted and Heavy Stunned enemies cannot act. Pinned ones
@@ -113,6 +134,7 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
     // The target first, then everyone else who still lives.
     let enemies: f64 = 1.0
     let blind = covered(a, b, a, st.enemy_blinded_until)
+    let intimidated = st.target_intimidated(a, b)
     let pace = (1.0 - covered(a, b, a, st.cannot_act_until())) * slowed
     if size > 0i32 {
         let first = st.packs_killed % size
@@ -121,6 +143,7 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
             if st.nearby_damage[i] > 0.0 && st.nearby_damage[i] >= pack_life(cfg, st.packs_killed - first + j) { continue }
             enemies += 1.0
             blind += covered(a, b, a, st.near[i].blinded_until)
+            intimidated += covered(a, b, a, st.near[i].intimidated_until) * st.util.hampered.intimidate_effect
             pace += slowed
         }
     }
@@ -128,6 +151,7 @@ fn settle_weakened(mut st: TimelineState, cfg: TimelineConfig) {
     let s = b - a
     st.weakened.enemy_s += enemies * s
     st.weakened.accuracy += blind * st.util.blind.less_accuracy * s
+    st.weakened.intimidated += intimidated * s
     st.weakened.cursed_damage += enemies * (1.0 - damage) * s
     st.weakened.pace += (enemies - pace) * s
 }
@@ -138,5 +162,6 @@ fn Weakened.report(w: Weakened) -> sebbuild.poe_types.EnemyWeakness {
         cursed_damage: 1.0 - w.cursed_damage / w.enemy_s,
         pace: 1.0 - w.pace / w.enemy_s,
         accuracy: 1.0 - w.accuracy / w.enemy_s,
+        intimidated: w.intimidated / w.enemy_s,
     }
 }

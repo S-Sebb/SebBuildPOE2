@@ -246,6 +246,7 @@ pub fn record_crit_prob_event(
 // times on a Unique one.
 fn note_freeze(mut st: TimelineState, cfg: TimelineConfig, t: f64, until: f64) {
     if until > std.f64.max(t, st.enemy_frozen_until) + 1e-9 {
+        st.immobilised(t)
         st.freezes_left = if st.scenario.is_boss() { 3.0 } else if pack_power(cfg, st.packs_killed) == 5.0 { 2.0 } else { 1.0 }
     }
     st.enemy_frozen_until = until
@@ -350,6 +351,7 @@ pub fn notify_heavy_stun_at(mut st: TimelineState, t: f64, dur_s: f64) {
     st.enemy_stun_buildup = 0.0
     st.heavy_stun_count = st.heavy_stun_count + 1i32
     st.stun_hardened.add(t + sebbuild.combat_sim.HEAVY_STUN_HARDER_S)
+    st.immobilised(t)
     let d: f64 = if dur_s > 0.0 { dur_s } else { 3.0 }
     st.enemy_heavy_stun_until = std.f64.max(st.enemy_heavy_stun_until, t + d)
     leave_sand_disk(mut st, t)
@@ -1418,7 +1420,7 @@ priv fn try_shroud(mut st: TimelineState, cfg: TimelineConfig, mut session: sebb
                 4.0
             }
             // Shroud.txt:60-65: within 2.5 metres, Unique enemies within 8.
-            st.blind_around(cfg, 2.5, st.t + sh_blind_dur)
+            st.debuff_around(cfg, 2.5, st.t + sh_blind_dur, -1.0)
             if sh_dmg > 0.0 {
                 st.total_direct_dmg = st.total_direct_dmg + sh_dmg
                 deplete_weakness(mut st, sh_dmg)
@@ -2213,10 +2215,12 @@ pub fn step_utility_casts_session(
             st.util.warcries[wu].life_rec_pct_per_sec_cd,
             st.util.warcries[wu].cd_s,
         )
-        if st.util.blind.warcries { st.blind_around(cfg, WARCRY_REACH_M, st.t + BLIND_S) }
+        let blinds = if st.util.blind.warcries { st.t + BLIND_S } else { -1.0 }
+        let intimidates = if st.util.warcries[wu].intimidate_dur_s > 0.0 { st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m } else { -1.0 }
+        if blinds > 0.0 || intimidates > 0.0 { st.debuff_around(cfg, WARCRY_REACH_M, blinds, intimidates) }
         if st.util.warcries[wu].intimidate_dur_s > 0.0 {
             st.activated_mask = st.activated_mask | ACT_INTIMIDATE
-            st.util.intimidate_until = st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m
+            st.util.intimidate_until = intimidates
             st.util.warcries[wu].active_until_zerphi = st.util.intimidate_until
             st.util.intimidate_sw_left = wc_emp
             st.util.intimidate_sw_dmg = st.util.warcries[wu].intimidate_sw_dmg

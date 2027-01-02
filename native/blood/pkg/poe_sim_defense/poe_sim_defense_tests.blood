@@ -535,6 +535,16 @@ test "estimate_combat_ehp_for_ws_full wires Layer B buffs and downsides" {
     assert estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras { weakness: blind }, false) == floor
     assert estimate_combat_ehp_for_ws_full(ws, 82i32, false, DefenseExtras { bare_pob: false, weakness: blind }) > base_ehp
 
+    // Intimidated by the replay, and by hitting you ("Intimidate enemies when they Hit you").
+    let scared = sebbuild.poe_types.EnemyWeakness { intimidated: 1.0 }
+    let from_fight = estimate_combat_ehp_for_ws_full(ws, 82i32, false, DefenseExtras { bare_pob: false, weakness: scared })
+    assert from_fight > 1.1 * base_ehp
+    assert estimate_pob2_total_ehp_for_ws(ws, 82i32, true, DefenseExtras { weakness: scared }, false) == floor
+    let heart = ws.clone()
+    heart.stats.set(sebbuild.poe_types.STAT_INTIMIDATE_WHO_HITS, 1.0)
+    let from_hits = estimate_combat_ehp_for_ws_full(heart, 82i32, false, DefenseExtras { bare_pob: false })
+    assert from_hits > base_ehp && from_hits <= from_fight + 1e-6
+
     // Reflect shock divides Layer B EHP by 1.30
     let rs_ex = DefenseExtras { bare_pob: false, reflect_shock_to_self: true }
     assert std.f64.abs(estimate_combat_ehp_for_ws_full(ws, 82i32, false, rs_ex) - (base_ehp / 1.30)) < 1e-4

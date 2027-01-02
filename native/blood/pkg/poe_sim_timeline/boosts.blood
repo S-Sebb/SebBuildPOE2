@@ -35,6 +35,7 @@ pub struct Boosts {
     pub used_ancestral: bool = false,
     pub intimidate_acc: f64 = 0.0,
     pub intimidated_until: f64 = -1.0,
+    struck_t: f64 = -1.0,
     pub onslaught_until: f64 = -1.0,
 }
 
@@ -106,6 +107,7 @@ fn Boosts.boosted_hit(mut b: Boosts, t: f64, hits: f64) {
     if b.intimidate_acc < 1.0 - 1e-9 { return }
     b.intimidate_acc = 0.0
     b.intimidated_until = t + INTIMIDATE_S
+    b.struck_t = t
 }
 
 fn Boosts.killed(mut b: Boosts, t: f64) {

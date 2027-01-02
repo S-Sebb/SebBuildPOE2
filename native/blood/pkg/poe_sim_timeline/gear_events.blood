@@ -25,6 +25,7 @@ pub struct GearEvents {
     pub onslaught_until: f64 = -1.0,
     pub intimidate_acc: f64 = 0.0,
     pub intimidated_until: f64 = -1.0,
+    struck_t: f64 = -1.0,                   // when a hit last Intimidated
 }
 
 // A chance adds up until it is a whole event.
@@ -50,6 +51,7 @@ fn GearEvents.hit(mut g: GearEvents, t: f64, hits: f64) {
     if g.intimidate_acc < 1.0 - 1e-9 { return }
     g.intimidate_acc = 0.0
     g.intimidated_until = t + INTIMIDATE_S
+    g.struck_t = t
 }
 
 fn TimelineState.has_onslaught(st: TimelineState, t: f64) -> bool {

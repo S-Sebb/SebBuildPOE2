@@ -1127,12 +1127,14 @@ fn apply_heralds_from_query(
         st.util.shocked_ground_until = -1.0
         st.util.intimidate_until = -1.0
         st.util.boosts.intimidated_until = -1.0
+        st.util.gear.intimidated_until = -1.0
         st.util.fate_link_until = -1.0
     }
     // Dread Longsword (`Two_Hand_Swords.txt:248-254`, `Keywords.txt:2730-2733`):
     // "Intimidate enemies in your Presence on kill" — 4.0s duration, 10% increased damage taken.
     if cfg.intimidate_on_kill {
         st.util.intimidate_until = std.f64.max(st.util.intimidate_until, t_death + 4.0)
+        for j in 0u64..10u64 { st.near[j].intimidated_until = std.f64.max(st.near[j].intimidated_until, t_death + 4.0) }
     }
     // Reset ALL target-owned state on pack death for BOTH .Clear and .ExpeditionClear.
     st.partial_break_until = -1.0
@@ -1227,6 +1229,7 @@ fn apply_heralds_from_query(
     } else {
         carry_poison(mut session, st.near[idx], t_death, 0i32)
         st.enemy_blinded_until = st.near[idx].blinded_until
+        st.util.intimidate_until = std.f64.max(st.util.intimidate_until, st.near[idx].intimidated_until)
         if st.near[idx].hit_t == t { st.struck_next_t = t_death }
         st.near[idx] = NearEnemy {}
     }

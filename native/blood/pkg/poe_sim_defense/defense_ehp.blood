@@ -1514,10 +1514,26 @@ priv fn attackers(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: Defen
     let intimidated = if fight { ex.presence_intimidate } else {
         ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_PRESENCE_FLAG) > 0.0
     }
+    let effect = if fight { 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_INTIMIDATE_EFFECT_INC) / 100.0 } else { 1.0 }
+    let times = std.f64.max(if intimidated { effect } else { 0.0 }, if fight { ex.weakness.intimidated } else { 0.0 })
     sebbuild.combat_sim.EnemyAttacks {
-        damage: ex.weakness.cursed_damage * (if intimidated { 0.9 } else { 1.0 }),
+        damage: ex.weakness.cursed_damage * (1.0 - 0.10 * times),
         pace: if fight { ex.weakness.pace } else { 1.0 },
     }
+}
+
+// "Intimidate Enemies on Block for 8 seconds" and "Intimidate enemies when they Hit you": the
+// standard enemy deals less from the attack after that one on.
+priv fn intimidate_attackers(mut e: sebbuild.combat_sim.EnemyAttacks, ws: sebbuild.poe_types.ResolvedWeaponSetStats, ex: DefenseExtras, evade: f64, block: f64) {
+    let s = ws.stats
+    let blocked_s = s.get(sebbuild.poe_types.STAT_INTIMIDATE_BLOCKED_S)
+    let who_hits = s.get(sebbuild.poe_types.STAT_INTIMIDATE_WHO_HITS) > 0.0
+    if blocked_s <= 0.0 && !who_hits || ex.presence_intimidate { return }
+    let share = std.f64.max(sebbuild.combat_sim.within_window((1.0 - evade) * block, blocked_s, e.every_s()),
+        if who_hits { sebbuild.combat_sim.within_window(1.0 - evade, 4.0, e.every_s()) } else { 0.0 })
+    let effect = 1.0 + s.get(sebbuild.poe_types.STAT_INTIMIDATE_EFFECT_INC) / 100.0
+    let before = ex.weakness.intimidated
+    e.damage = e.damage / (1.0 - 0.10 * before) * (1.0 - 0.10 * std.f64.max(before, before + share * (effect - before)))
 }
 
 // Average stages of Wind Dancer while the standard enemy attacks, 0 without the skill.
@@ -1755,6 +1771,7 @@ priv fn estimate_pob2_total_ehp_core(
         ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_LIGHT_HIT_PCT),
         ws_stats.stats.get(sebbuild.poe_types.STAT_AVOID_CHAOS_HIT_PCT),
     ]
+    if include_combat_mods { intimidate_attackers(mut enemy, ws_stats, ex, evade_c, ehp_inp.block_chance) }
     let ehp = sebbuild.combat_sim.estimate_pob2_total_ehp_with_avoidance(ehp_inp, avoid_pct, enemy, ailments_on_you(ws_stats, ex),
         gains_in_burst(ws_stats, ex, wind_dancer, evade_c, boss, include_combat_mods, enemy.every_s()))
     if include_combat_mods {

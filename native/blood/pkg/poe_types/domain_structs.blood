@@ -733,6 +733,7 @@ pub struct HitPools {
 @derive(Eq, Copy)
 pub struct EnemyWeakness {
     pub accuracy: f64 = 1.0,          // Blind
+    pub intimidated: f64 = 0.0,       // times of the plain Intimidate: 1 = all enemies, all the time
     pub cursed_damage: f64 = 1.0, // damage after Curses, which PoB2 counts as well
     pub pace: f64 = 1.0,          // attacks per second
 }

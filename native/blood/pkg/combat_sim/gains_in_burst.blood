@@ -124,8 +124,10 @@ pub fn ghost_dance_es_per_s(evasion: f64, evade: f64, gem_lv: i32, cooldown_rate
 @budget(max_heap_allocs: 0)
 pub fn hit_recently(evade: f64, every_s: f64) -> f64 { std.f64.clamp(RECENTLY_S / every_s * (1.0 - evade), 0.0, 1.0) }
 
-// Share of the time within 4 s of a Block.
+// Share of the time within `window_s` of an event that each attack brings with this chance.
 @budget(max_heap_allocs: 0)
-fn blocked_recently(block: f64, evade: f64, every_s: f64) -> f64 {
-    1.0 - std.f64.exp(RECENTLY_S / every_s * std.f64.ln(std.f64.max(1e-12, 1.0 - std.f64.clamp(block * (1.0 - evade), 0.0, 1.0))))
+pub fn within_window(chance: f64, window_s: f64, every_s: f64) -> f64 {
+    1.0 - std.f64.exp(window_s / every_s * std.f64.ln(std.f64.max(1e-12, 1.0 - std.f64.clamp(chance, 0.0, 1.0))))
 }
+
+fn blocked_recently(block: f64, evade: f64, every_s: f64) -> f64 { within_window(block * (1.0 - evade), RECENTLY_S, every_s) }
