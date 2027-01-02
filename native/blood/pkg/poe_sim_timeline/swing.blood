@@ -43,13 +43,33 @@ pub fn swing_of(skill: str) -> Swing {
         "blade of night" => Swing {
             range_m: 0.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SWATHE_ARC_DEG, ambush_dash_m: 7.8, landing_m: -0.4,
         },
-        // Not counted: the Shade of Shadow Extraction that Backstabs a target Engulfed in Darkness
-        // (Shadow_Extraction.txt:51-66). Something else has to Engulf it first.
+        // Shadow_Extraction.txt:51-66 (1.0.1): 360-deg swing; Shade Backstab deals 197-374% AD
+        // (Lv 7-20) against targets Engulfed in Darkness. See `shadow_extraction_backstab_mult`.
         "shadow extraction" | "cyclone" => Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
         // Throws knives. Its spin carries the character forward on every use.
         "whirling blades" => Swing { dash_m: 6.0, ambush_dash_m: 6.0 },
         "sword slash" | "axe slash" => Swing { arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG },
         "charged slash" => Swing { range_m: 0.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG },
+        // Haemorrhage.txt / HaemorrhagePlayer: +2.5m strike range (normal), +4.8m final; 200%/400% Rupture.
+        "haemorrhage" => Swing { range_m: 2.5, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG },
+        // Earthrend.txt / EarthrendPlayer: 6.0m fissure length (`active_skill_base_area_of_effect_radius: 60`).
+        "earthrend" => Swing { range_m: 4.7, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG },
+        // Rain_of_Steel.txt / RainOfSteelPlayer: 3.0m hail radius (`secondary: 30`), 360-deg impact storm.
+        "rain of steel" => Swing { range_m: 1.7, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
+        // Blade_Plunge.txt / BladePlungePlayer: 3 fissures, 1.1m plunge radius around player.
+        "blade plunge" => Swing { range_m: 1.5, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
+        // Bloodied_Blade.txt / ChannelledBloodiedBladePlayer: +0.8m strike range (`melee_range_+: 8`).
+        "bloodied blade" => Swing { range_m: 0.8, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG },
+        // Gladiators_Prowess.txt / GladiatorsProwessPlayer: +0.5m range, 360-deg whirl, 3 Sand Disks.
+        "gladiator's prowess" => Swing { range_m: 0.5, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
+        // Rending_Dash.txt / RendingDashPlayer: 9.0m dash (`base_melee_dash_range: 90`), 1.2m width.
+        "rending dash" => Swing { arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG, dash_m: 9.0, ambush_dash_m: 9.0 },
+        // Nightmare.txt / NightmarePlayer: 360-deg Demon Shade command, Shade Whip 111-156% AD.
+        "nightmare" => Swing { arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
+        // Batwing_Brume.txt / BatwingBrumePlayer: 12.0m travel, 2.2m storm radius, 12s duration, 0.33s hits.
+        "batwing brume" => Swing { range_m: 0.8, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG, dash_m: 12.0, ambush_dash_m: 12.0 },
+        // Duplicity.txt / DuplicityPlayer: 2.5m Grasp of Darkness trigger radius on reactive hit.
+        "duplicity" => Swing { range_m: 1.1, arc_deg: AROUND_ARC_DEG, ambush_arc_deg: AROUND_ARC_DEG },
         "sand scour" => Swing { range_m: 1.9, arc_deg: SLASH_ARC_DEG, ambush_arc_deg: SLASH_ARC_DEG },
         "perforate" => Swing { range_m: 0.5, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG },
         "engage" => Swing { range_m: 0.8, arc_deg: STAB_ARC_DEG, ambush_arc_deg: STAB_ARC_DEG },
@@ -93,6 +113,30 @@ fn PackReplay.scale_radii(mut p: PackReplay, radius_scale: f64) {
 
 /// Distance an ordinary use of an attack covers by itself, in metres.
 pub fn attack_dash_m(skill: str) -> f64 { swing_of(skill).dash_m }
+
+/// Shadow_Extraction.txt:51-66 (1.0.1): Shade Backstab Attack Damage multiplier (197-374% at Lv 7-20).
+/// Dual wielding hits separately with both weapons at 35% less damage (2 * 0.65 = 1.30x).
+pub fn shadow_extraction_backstab_mult(gem_lv: i32, dual_wield: bool) -> f64 {
+    let clv = std.num.clamp(gem_lv, 7i32, 20i32)
+    let base = 1.97 + (clv - 7i32).to_f64() * (3.74 - 1.97) / 13.0
+    if dual_wield { base * 1.30 } else { base }
+}
+
+/// Haemorrhage.txt / HaemorrhagePlayer: Ruptured Bleeding fraction of Physical Hit damage dealt.
+/// Normal strikes: 200% (+1%/Q). Final strike / Ready Stance: 400% (+1%/Q).
+pub fn haemorrhage_rupture_mult(quality: f64, is_final: bool) -> f64 {
+    let base = if is_final { 4.0 } else { 2.0 }
+    base + std.f64.clamp(quality, 0.0, 20.0) * 0.01
+}
+
+/// BatwingBrumePlayer (PoB2 0.28): storm hit interval (0.33s), max storms (2), duration (12s, +50% from Stealth).
+pub fn batwing_brume_duration_s(from_stealth: bool) -> f64 {
+    if from_stealth { 18.0 } else { 12.0 }
+}
+
+pub fn batwing_brume_hits_per_storm(from_stealth: bool) -> f64 {
+    batwing_brume_duration_s(from_stealth) / 0.33
+}
 
 // What earlier swings left on an enemy that is not the current target.
 @derive(Copy, Eq)

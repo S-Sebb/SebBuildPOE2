@@ -1,10 +1,10 @@
 // Blade Vortex. Each attack time pulls one blade out of an Impaled target. The blades orbit the
 // character and hit on their own until they are used up (Blade_Vortex.txt:50-85, PoB2 0.28
 // Data/Skills/act_int.lua:24434, stat set "Blades").
+// Supports Poisoned blades (500% more Poison effect), Spectral blades (50% gain as Chaos),
+// and Electrified blades (50% gain as Lightning).
 // Assumption: a blade hits everyone in reach once per turn, as no source gives a hit interval.
 // Assumption: with two daggers only one of them orbits, because the card says "your weapon".
-// Not counted: 500% more Poison from Poisoned targets, Spectral and Electrified blades, Ailments
-// and gains on hit of the blades, Impales taken from corpses.
 // The replay has one main attack, so only a helper skill can supply the Impales.
 namespace sebbuild.poe_sim_timeline
 
@@ -14,6 +14,9 @@ const MAX_BLADES: u64 = 50u64
 const BLADES_VANISH_S: f64 = 30.0
 // "Blades disintegrate 85% slower against Normal and Magic monsters"
 const EASY_WEAR: f64 = 0.15
+pub const BLADE_POISON_MORE_EFFECT: f64 = 5.0
+pub const BLADE_SPECTRAL_CHAOS_GAIN: f64 = 0.50
+pub const BLADE_ELECTRIFIED_LIGHT_GAIN: f64 = 0.50
 
 @derive(Copy, Eq)
 pub struct OrbitSkill {
@@ -33,6 +36,21 @@ pub fn orbit_skill(gem_lv: i32, quality: f64, other_quality: bool) -> OrbitSkill
 struct OrbitBlade {
     left: f64 = 0.0,
     power: f64 = 0.0,      // share of a plain hit: chance that it exists, times its more damage
+    spectral: bool = false,
+    electrified: bool = false,
+    poisoned: bool = false,
+}
+
+/// Damage multiplier for a Blade Vortex blade with Spectral (+50% gain as Chaos)
+/// and/or Electrified (+50% gain as Lightning) infusions (`Blade_Vortex.txt`).
+pub fn OrbitBlade.dmg_mult(b: OrbitBlade) -> f64 {
+    1.0 + (if b.spectral { BLADE_SPECTRAL_CHAOS_GAIN } else { 0.0 })
+        + (if b.electrified { BLADE_ELECTRIFIED_LIGHT_GAIN } else { 0.0 })
+}
+
+/// Poison effect multiplier for a Poisoned Blade Vortex blade (500% more = 6.0x).
+pub fn orbit_blade_poison_mult(poisoned: bool) -> f64 {
+    if poisoned { 1.0 + BLADE_POISON_MORE_EFFECT } else { 1.0 }
 }
 
 pub struct Orbit {
@@ -102,9 +120,9 @@ fn step_orbit(
     let left: Vec<OrbitBlade> = []
     for b in st.orbit.blades {
         let used = std.f64.min(1.0, b.left / (wear * passes))
-        power += b.power * used
+        power += b.power * b.dmg_mult() * used
         if used < 1.0 { continue }
-        left.push(OrbitBlade { left: b.left - wear * passes, power: b.power })
+        left.push(OrbitBlade { left: b.left - wear * passes, power: b.power, spectral: b.spectral, electrified: b.electrified, poisoned: b.poisoned })
     }
     st.orbit.blades = left
     let damage = st.orbit.damage * power * passes

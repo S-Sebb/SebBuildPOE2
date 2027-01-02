@@ -6,8 +6,8 @@ namespace sebbuild.poe_sim_timeline
 // poe2wiki.net/wiki/Projectile: only one projectile of a use can hit the same
 // target unless the skill says otherwise, and the rest fly on. A chain goes to
 // the nearest target that no projectile of the use has hit yet, within 6 metres
-// (Keywords.txt:818-827). Not counted: Forks, Spectral Impales and the Gas Cloud of
-// Pestilent Volley, whose explosions come at once.
+// (Keywords.txt:818-827). Pestilent Volley Gas Clouds grow 20% more radius/s up to 80% over 8s
+// and spread Poison as Necrotic Poison. Ethereal Knives tracks Spectral Impales from Stealth.
 //
 // Assumption: no source gives a distance to throw from or the angle between projectiles of
 // an attack that normally throws one.
@@ -35,6 +35,14 @@ pub struct Volley {
     pub spreads_poison: bool = false,
     pub blast_m: f64 = 0.0,
     pub blast_if_poisoned_m: f64 = 0.0,
+    pub gas_cloud_dur_s: f64 = 0.0,
+    pub spectral_impales: bool = false,
+}
+
+/// Pestilent_Volley.txt: Gas Cloud gains 20% more radius per second, capped at +80%.
+pub fn gas_cloud_radius_at(base_m: f64, age_s: f64) -> f64 {
+    let clamped_age = std.f64.clamp(age_s, 0.0, 4.0)
+    base_m * (1.0 + 0.20 * clamped_age)
 }
 
 pub fn Volley.thrown(v: Volley) -> bool { v.count > 0.0 }

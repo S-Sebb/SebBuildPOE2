@@ -50,6 +50,10 @@ pub const ACT_BEHEAD: u64 = 1u64 << 34u64
 pub const ACT_ARMOUR_EXPLOSION: u64 = 1u64 << 35u64
 pub const ACT_VOLATILE_SHADES: u64 = 1u64 << 36u64
 pub const ACT_FATE_LINK: u64 = 1u64 << 33u64
+pub const ACT_ANCESTRAL_CRY: u64 = 1u64 << 40u64
+pub const ACT_FORTIFYING_CRY: u64 = 1u64 << 41u64
+pub const ACT_BMARK: u64 = 1u64 << 42u64
+pub const ACT_VMARK: u64 = 1u64 << 43u64
 
 // Rising Tempest elemental skill type bitmask.
 pub const ELE_BIT_FIRE: u8 = 1u8
@@ -371,7 +375,15 @@ pub struct WarcryEntry {
     pub fate_link_dur_s: f64,
     pub fate_link_share: f64,
     pub empower_slam_aftershock: bool,
+    pub seismic_aftershock_mult: f64 = 0.70,
     pub has_slam_skill: bool,
+    pub ancestral_extra_strikes: i32 = 0i32,
+    pub ancestral_fire_conv: f64 = 0.0,
+    pub ancestral_dur_s: f64 = 0.0,
+    pub ancestral_fire_more_mult: f64 = 1.0,
+    pub fortifying_guard_per_5_mp: f64 = 0.0,
+    pub fortifying_guard_more_mult: f64 = 1.0,
+    pub fortifying_dur_s: f64 = 0.0,
     pub next_t: f64,
     // R26 Code 2 #5: Second Wind III life recovery (% of max Life per second of cooldown).
     pub life_rec_pct_per_sec_cd: f64 = 0.0,
@@ -785,6 +797,30 @@ pub struct UtilitySkillState {
     pub fate_link_pack: i32 = -1i32,
 
     pub seismic_slam_left: i32,
+    pub seismic_aftershock_mult: f64 = 0.70,
+    pub ancestral_until: f64 = -1.0,
+    pub ancestral_extra_strikes: i32 = 0i32,
+    pub ancestral_fire_more_mult: f64 = 1.0,
+    pub fortifying_until: f64 = -1.0,
+    pub fortifying_guard: f64 = 0.0,
+    pub fortifying_empowered_left: i32 = 0i32,
+    pub has_bmark: bool = false,
+    pub bmark_until: f64 = -1.0,
+    pub bmark_next_t: f64 = 0.0,
+    pub bmark_mana: f64 = 0.0,
+    pub bmark_cd_s: f64 = 0.5,
+    pub bmark_dur_s: f64 = 8.0,
+    pub bmark_explosion_pct: f64 = 0.05,
+    pub has_vmark: bool = false,
+    pub vmark_until: f64 = -1.0,
+    pub vmark_next_t: f64 = 0.0,
+    pub vmark_mana: f64 = 0.0,
+    pub vmark_cd_s: f64 = 0.5,
+    pub vmark_dur_s: f64 = 8.0,
+    pub vmark_elec_inc: f64 = 0.0,
+    pub vmark_buff_until: f64 = -1.0,
+    pub vmark_buff_dur_s: f64 = 10.0,
+    pub vmark_gain_light: f64 = 0.30,
 
     pub has_botb: bool,
     pub botb_dmg: f64,

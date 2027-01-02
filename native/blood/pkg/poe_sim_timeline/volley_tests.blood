@@ -48,3 +48,34 @@ test "Necrotic Poison keeps every stack, and only the poisons that counted turn 
     assert s.query(3.0).active_poison_dps == 50.0
     assert s.turn_necrotic(3.0) == 0.0
 }
+
+test "pestilent volley gas cloud linear radius growth and ethereal knives spectral impales" {
+    assert std.f64.abs(gas_cloud_radius_at(1.6, 0.0) - 1.6) < 1e-9
+    assert std.f64.abs(gas_cloud_radius_at(1.6, 2.0) - 1.6 * 1.40) < 1e-9
+    assert std.f64.abs(gas_cloud_radius_at(1.6, 4.0) - 1.6 * 1.80) < 1e-9
+    assert std.f64.abs(gas_cloud_radius_at(1.6, 8.0) - 1.6 * 1.80) < 1e-9
+    let v = Volley { count: 10.0, gas_cloud_dur_s: 8.0, spectral_impales: true }
+    assert v.gas_cloud_dur_s == 8.0 && v.spectral_impales
+}
+
+test "sword and dagger swing geometries and backstab rupture serpent helpers" {
+    assert std.f64.abs(swing_of("haemorrhage").range_m - 2.5) < 1e-9
+    assert std.f64.abs(swing_of("earthrend").range_m - 4.7) < 1e-9
+    assert std.f64.abs(swing_of("rain of steel").arc_deg - 360.0) < 1e-9
+    assert std.f64.abs(swing_of("blade plunge").range_m - 1.5) < 1e-9
+    assert std.f64.abs(swing_of("bloodied blade").range_m - 0.8) < 1e-9
+    assert std.f64.abs(swing_of("gladiator's prowess").arc_deg - 360.0) < 1e-9
+    assert std.f64.abs(swing_of("rending dash").dash_m - 9.0) < 1e-9
+    assert std.f64.abs(swing_of("batwing brume").dash_m - 12.0) < 1e-9
+    assert std.f64.abs(swing_of("duplicity").range_m - 1.1) < 1e-9
+    assert std.f64.abs(shadow_extraction_backstab_mult(7i32, false) - 1.97) < 1e-6
+    assert std.f64.abs(shadow_extraction_backstab_mult(20i32, false) - 3.74) < 1e-6
+    assert std.f64.abs(shadow_extraction_backstab_mult(20i32, true) - 3.74 * 1.30) < 1e-6
+    assert std.f64.abs(haemorrhage_rupture_mult(20.0, false) - 2.20) < 1e-9
+    assert std.f64.abs(haemorrhage_rupture_mult(20.0, true) - 4.20) < 1e-9
+    assert std.f64.abs(batwing_brume_duration_s(false) - 12.0) < 1e-9
+    assert std.f64.abs(batwing_brume_duration_s(true) - 18.0) < 1e-9
+    assert std.f64.abs(serpent_radius_m(0i32) - 1.8) < 1e-9
+    assert std.f64.abs(serpent_radius_m(10i32) - 1.8 * std.f64.sqrt(1.5)) < 1e-9
+    assert std.f64.abs(serpent_radius_m(20i32) - 1.8 * std.f64.sqrt(1.5)) < 1e-9
+}

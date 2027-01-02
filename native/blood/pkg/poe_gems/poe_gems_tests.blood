@@ -46,8 +46,8 @@ test "load real poe2db_1.0 counts and registries" { provide { std.sys.Host } {
     assert db.lineage_json_count == 90u64
     assert db.dnt_excluded_count == 11u64
 
-    // Active / spirit / meta skills (120 .txt + 24 GGPK supplemental = 144)
-    assert db.skills.len() == 144u64
+    // Active / spirit / meta skills (120 .txt + 32 GGPK supplemental = 152)
+    assert db.skills.len() == 152u64
 
     // Families & SkillTypes fit in fixed bitsets
     assert db.families.len() == 400u64
@@ -288,9 +288,9 @@ test "active skills parsed and target compatibility checks" { provide { std.sys.
         assert !is_support_compatible(db, sa, sf)
     }
 
-    // All 144 skills have valid dense ids, non-empty names, non-empty level tables, and types
+    // All 152 skills have valid dense ids, non-empty names, non-empty level tables, and types
     let n_skills = db.skills.len()
-    assert n_skills == 144u64
+    assert n_skills == 152u64
     for i in 0u64..n_skills {
         let sk = db.skills[i]
         assert sk.id.to_u64() == i
@@ -2096,5 +2096,29 @@ test "W2-R1 regular and persistent spirit supports parse exact Priority-1 stats"
         let r3 = db.support_mech[(get_support_by_name(db, "Retreat III") ?? 65535u16).to_u64()]
         assert r1.has_flag(SMFLAG_ZERO_MELEE_DMG) && approx_eq(r1.melee_hit_buff_more_proj, 0.20, 0.0001) && approx_eq(r1.melee_hit_buff_window_s, 8.0, 0.0001)
         assert r3.has_flag(SMFLAG_ZERO_MELEE_DMG) && approx_eq(r3.melee_hit_buff_more_proj, 0.35, 0.0001) && approx_eq(r3.melee_hit_buff_window_s, 4.0, 0.0001)
+    }
+}
+
+test "w2-s3 GGPK supplemental warcries marks curses and travel skills load cleanly" {
+    provide { std.sys.Host } {
+        let db = load_gem_db(find_poe2db_dir())?
+        let fort = get_skill_by_name(db, "Fortifying Cry") ?? 65535u16
+        assert fort != 65535u16 && db.skills[fort.to_u64()].is_warcry
+        assert approx_eq(db.skills[fort.to_u64()].cooldown_s, 8.0, 1e-9)
+        let vmark = get_skill_by_name(db, "Voltaic Mark") ?? 65535u16
+        assert vmark != 65535u16 && db.skills[vmark.to_u64()].is_mark
+        assert approx_eq(db.skills[vmark.to_u64()].cooldown_s, 0.5, 1e-9)
+        let dom = get_skill_by_name(db, "Dominate") ?? 65535u16
+        assert dom != 65535u16 && db.skills[dom.to_u64()].is_curse
+        let rep = get_skill_by_name(db, "Repulsion") ?? 65535u16
+        assert rep != 65535u16 && db.skills[rep.to_u64()].is_curse
+        let sblink = get_skill_by_name(db, "Sand Blink") ?? 65535u16
+        assert sblink != 65535u16 && db.skills[sblink.to_u64()].is_travel
+        let sstep = get_skill_by_name(db, "Shadowstep") ?? 65535u16
+        assert sstep != 65535u16 && db.skills[sstep.to_u64()].is_travel
+        let dpath = get_skill_by_name(db, "Dreamer's Path") ?? 65535u16
+        assert dpath != 65535u16 && db.skills[dpath.to_u64()].is_travel
+        let rtemp = get_skill_by_name(db, "Runic Tempering") ?? 65535u16
+        assert rtemp != 65535u16 && db.skills[rtemp.to_u64()].is_channelled
     }
 }

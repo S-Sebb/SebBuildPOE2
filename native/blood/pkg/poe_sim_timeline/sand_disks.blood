@@ -3,12 +3,13 @@
 // (Sand_of_the_Dunes.txt:30-46).
 //
 // Assumption: Zerphi's Infamy adds its 50 Glory to the 100 of Sandblast, because both use the same
-// stat, and disk hits inflict no Ailments. Not counted: the Blood Pool an expiring Vampiric disk
-// leaves (537 Physical damage a second for 4 seconds at level 20, and Blood Ground).
+// stat. Expiring Vampiric disks leave a Blood Pool (537 Physical DPS for 4 seconds at Lv 20, Blood Ground).
 namespace sebbuild.poe_sim_timeline
 
 const DISK_TICK_S: f64 = 0.15
 const DUNE_GROWTH: f64 = 1.5      // "up to 150% more area of effect over their base duration"
+pub const BLOOD_POOL_DUR_S: f64 = 4.0
+pub const BLOOD_POOL_DPS_LV20: f64 = 537.0
 
 @derive(Copy, Eq)
 pub struct SandDisk {
@@ -27,6 +28,12 @@ pub struct SandDisk {
     pub next_t: f64 = 1e9,
     // Extra time Sandblast has gained from other Sand Disks, as a share of its duration.
     pub extended: f64 = 0.0,
+    // Vampiric disk expiring Blood Pool (537 phys DPS for 4s at Lv 20, Blood Ground) and disk ailments.
+    pub vampiric: bool = false,
+    pub blood_pool_dps: f64 = 0.0,
+    pub blood_pool_until: f64 = -1.0,
+    pub blood_pool_done_t: f64 = -1.0,
+    pub ailment_dps: f64 = 0.0,
 }
 
 fn SandDisk.start(mut d: SandDisk, t: f64) {
@@ -53,10 +60,10 @@ fn step_sand_disks(
 ) {
     let blast = st.util.sb_disk
     run_disk(mut st, cfg, mut session, mut blast, now, end, in_reach, false)
-    st.util.sb_disk.next_t = blast.next_t
+    st.util.sb_disk = blast
     let dune = st.util.dune_disk
     run_disk(mut st, cfg, mut session, mut dune, now, end, in_reach, true)
-    st.util.dune_disk.next_t = dune.next_t
+    st.util.dune_disk = dune
 }
 
 fn run_disk(
@@ -74,6 +81,9 @@ fn run_disk(
         let damage = more * (if broken { d.damage_broken } else { d.damage })
         let radius = if at_target { d.radius_m * std.f64.sqrt(1.0 + DUNE_GROWTH * std.f64.min(1.0, (t - d.from) / d.lasts_s)) } else { d.radius_m }
         st.total_direct_dmg = st.total_direct_dmg + damage
+        if d.ailment_dps > 0.0 {
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + d.ailment_dps * DISK_TICK_S
+        }
         if !st.scenario.is_boss() {
             st.mob_hp = st.mob_hp - damage * pack_parried_more(st, t)
             if at_target { blast_others(mut st, cfg, mut session, now, damage, radius) }
@@ -81,6 +91,24 @@ fn run_disk(
         }
         apply_armour_break(mut st, cfg, d.armour_break, t)
         leech_from_hit(mut st, cfg, mut session, now, damage, more * (if broken { d.leechable_broken } else { d.leechable }), d.leech)
+    }
+    // Expiring Vampiric disk leaves a 4s Blood Pool (Blood Ground, 537 phys DPS at Lv 20).
+    if d.vampiric && d.blood_pool_dps > 0.0 && d.until > 0.0 && end >= d.until - 1e-9 && d.blood_pool_until < d.until {
+        d.blood_pool_until = d.until + BLOOD_POOL_DUR_S
+        d.blood_pool_done_t = d.until
+    }
+    if d.blood_pool_until > 0.0 && end > d.blood_pool_done_t {
+        let pool_end = std.f64.min(std.f64.min(end, cfg.dur_s), d.blood_pool_until)
+        let pool_dt = std.f64.max(0.0, pool_end - d.blood_pool_done_t)
+        d.blood_pool_done_t = pool_end
+        if pool_dt > 0.0 && in_reach {
+            let pool_dmg = d.blood_pool_dps * pool_dt
+            st.total_non_ailment_dot_dmg = st.total_non_ailment_dot_dmg + pool_dmg
+            if !st.scenario.is_boss() {
+                st.mob_hp = st.mob_hp - pool_dmg
+                blast_around_player(mut st, cfg, mut session, now, pool_dmg, d.radius_m)
+            }
+        }
     }
 }
 

@@ -1966,14 +1966,25 @@ priv fn cry_use_s(ws: sebbuild.poe_types.ResolvedWeaponSetStats, more_speed_pct:
 }
 
 priv fn cry_traits(
-    world: WorldContext, sk: sebbuild.poe_types.EquippedSkill, ws: sebbuild.poe_types.ResolvedWeaponSetStats, radius_m: f64,
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    sk: sebbuild.poe_types.EquippedSkill,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    radius_m: f64,
+    can_bypass_endurance: bool,
 ) -> sebbuild.poe_sim_timeline.CryTraits {
     let (_, _, meta) = resolve_skill_and_supports(world, sk, false)
-    let inc = ws.stats.get(sebbuild.poe_types.STAT_INC_AOE) + ws.stats.get(sebbuild.poe_types.STAT_WARCRY_AOE_INC) + meta.inc_aoe
+    let inc = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_AOE_INC) + meta.inc_aoe
+    // tree-1.0.0.json node 28613 (Roaring Cries): "Warcries have a minimum of 10 Power"
+    // tree-1.0.0.json node 46683 (Inherited Strength): "Warcries have 15% chance to Empower 3 additional Attacks"
     let cry = sebbuild.poe_sim_timeline.CryTraits {
         radius_m: radius_m * std.f64.sqrt(std.f64.max(0.0, (1.0 + inc / 100.0) * meta.more_aoe)),
-        power_mult: 1.0 + ws.stats.get(sebbuild.poe_types.STAT_WARCRY_POWER_INC) / 100.0,
-        extra_empowered: ws.stats.get(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER).to_i32(),
+        power_mult: 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_POWER_INC) / 100.0,
+        extra_empowered: ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER).to_i32(),
+        can_bypass_endurance: can_bypass_endurance,
+        min_power: if has_allocated_node_for_ws(state, ws, 28613i32) { 10.0 } else { 0.0 },
+        chance_extra_3: if has_allocated_node_for_ws(state, ws, 46683i32) { 0.15 } else { 0.0 },
     }
     for name in sk.supports.view_of() { cry.add_support(sebbuild.poe_types.norm_key(name)) }
     cry
@@ -5163,6 +5174,19 @@ pub struct TimelineRunFlags {
     pub extra_procs: sebbuild.poe_sim_timeline.SupportProcConfig = sebbuild.poe_sim_timeline.SupportProcConfig {},
     pub parried_more: f64 = 0.5,
     pub blink_cd_s: f64 = 0.0,
+    pub blink_dist_m: f64 = 0.0,
+    pub blink_spirit: f64 = 0.0,
+    pub sand_blink_cd_s: f64 = 0.0,
+    pub sand_blink_dist_m: f64 = 0.0,
+    pub shadowstep_cd_s: f64 = 0.0,
+    pub shadowstep_dist_m: f64 = 0.0,
+    pub has_dreamers_path: bool = false,
+    pub dreamers_path_cd_s: f64 = 1.0,
+    pub has_runic_tempering: bool = false,
+    pub runic_tempering_cd_s: f64 = 5.0,
+    pub runic_tempering_mana_s: f64 = 0.0,
+    pub has_liberators_chariot: bool = false,
+    pub has_shield_equipped: bool = false,
     pub has_rending_dash: bool = false,
     pub rd_gem_lv: i32 = 20i32,
     pub rd_cd_s: f64 = 4.1,
@@ -5182,6 +5206,21 @@ pub struct TimelineRunFlags {
     pub conduit_life: f64 = 0.0,
     pub intimidate: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
     pub whispers: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
+    pub seismic: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
+    pub ancestral: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
+    pub fortifying: Option<sebbuild.poe_sim_timeline.WarcryEntry> = .None,
+    pub has_bmark: bool = false,
+    pub bmark_mana: f64 = 0.0,
+    pub bmark_cd_s: f64 = 0.5,
+    pub bmark_dur_s: f64 = 8.0,
+    pub bmark_explosion_pct: f64 = 0.05,
+    pub has_vmark: bool = false,
+    pub vmark_mana: f64 = 0.0,
+    pub vmark_cd_s: f64 = 0.5,
+    pub vmark_dur_s: f64 = 8.0,
+    pub vmark_elec_inc: f64 = 0.0,
+    pub vmark_buff_dur_s: f64 = 10.0,
+    pub vmark_gain_light: f64 = 0.30,
     pub ic_zerphi_req: f64 = 0.0,
     pub has_infernal_cry: bool = false,
     pub curses: Vec<sebbuild.poe_sim_timeline.CurseEntry> = [],
@@ -5544,6 +5583,7 @@ priv fn scan_timeline_run_flags_for_ws(
     let has_sword_eq: bool = false
     let has_dagger_eq: bool = false
     let has_two_hand_eq: bool = false
+    let has_shield_eq: bool = false
     let active_rf_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
     for item_idx in active_rf_its.view_of() {
         let it = state.items[item_idx]
@@ -5552,6 +5592,16 @@ priv fn scan_timeline_run_flags_for_ws(
         }
         if it.rarity == .Unique && it.name == "Soul Tether" {
             has_soul_tether = true
+        }
+        if !is_weapon_slot(it.slot) {
+            match world.items.find_base(it.base_name) {
+                .Some(bid) => {
+                    if sebbuild.poe_items.is_shield_class(world.items.bases[bid.to_u64()].item_class) {
+                        has_shield_eq = true
+                    }
+                },
+                .None => {},
+            }
         }
         if is_weapon_slot(it.slot) {
             let hand = if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 { 0u64 } else { 1u64 }
@@ -5598,6 +5648,7 @@ priv fn scan_timeline_run_flags_for_ws(
         weapon_impales: weapon_impales,
         weapon_impales_frozen: weapon_impales_frozen,
         has_sword_equipped: has_sword_eq,
+        has_shield_equipped: has_shield_eq,
         weapon_range_m: if has_dagger_eq { 1.4 } else if has_two_hand_eq { 1.6 } else { 1.3 },
         has_dagger_equipped: has_dagger_eq,
         // Verified `tree-1.0.0.json` node 13437 ("Weapon Mastery: Conviction"):
@@ -6244,11 +6295,57 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.engage_stationary_req = sup_stationary_req
             rf.engage_extra_fc_pct = sup_extra_fc_pct
         } else if sn == "blink" {
-            // Blink.txt:20-31,162-166; GGPK act_int.lua:1304-1357.
-            // Each pair of levels shares a cooldown, starting at Lv2.
-            let base = (45i32 - std.num.clamp(eff_lv, 1i32, 40i32) / 2i32).to_f64() / 10.0
+            // Blink.txt:12-31,54-60,162-166; GGPK act_int.lua:1304-1357.
+            // Spirit reservation: 60. Lv 8: 4.3m, Lv 20: 4.9m (`4.0 + floor((clv - 1) / 2) * 0.1`).
+            let clv = std.num.clamp(eff_lv, 1i32, 40i32)
+            let base = (45i32 - clv / 2i32).to_f64() / 10.0
             let q = if rf.gemling_alt_quality { 0.0 } else { eff_q * 0.005 }
             rf.blink_cd_s = apply_flat_cd_s(base + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr))
+            rf.blink_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 + (if rf.gemling_alt_quality { 0.125 * eff_q } else { 0.0 })
+            rf.blink_spirit = 60.0
+        } else if sn == "sand blink" {
+            // PoB2 0.28 BlinkSandPlayer: CD 4.5s - 0.05s per floor(lv/2), 3 stored uses, 4.0..4.9m.
+            let clv = std.num.clamp(eff_lv, 1i32, 30i32)
+            let base = 4.5 - ((clv / 2i32).to_f64() * 0.1)
+            let q = if rf.gemling_alt_quality { 0.0 } else { eff_q * 0.005 }
+            rf.sand_blink_cd_s = apply_flat_cd_s(base + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr))
+            rf.sand_blink_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1
+        } else if sn == "shadowstep" {
+            // PoB2 0.28 ShadowstepPlayer: CD 6.0s - 0.2s per floor(lv/2), 4.0..4.9m (+0.05m/Q).
+            let clv = std.num.clamp(eff_lv, 1i32, 30i32)
+            let base = 6.0 - ((clv / 2i32).to_f64() * 0.2)
+            rf.shadowstep_cd_s = apply_flat_cd_s(base + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr))
+            rf.shadowstep_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 + 0.05 * eff_q
+        } else if sn == "dreamer's path" {
+            // PoB2 0.28 ChayulaCloneBodySwapPlayer: 1.0s CD instant Chaos AoE swap.
+            rf.has_dreamers_path = true
+            rf.dreamers_path_cd_s = apply_flat_cd_s(1.0 + sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+        } else if sn == "runic tempering" {
+            // PoB2 0.28 RunicTemperingPlayer: 5.0s CD channelling, ManaPerMinute 174..1179 (Lv 1..20).
+            rf.has_runic_tempering = true
+            rf.runic_tempering_cd_s = apply_flat_cd_s(5.0 + sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+            let mpm = interp_skill_val(eff_lv, 1i32, 20i32, 174.0, 1179.0)
+            rf.runic_tempering_mana_s = (mpm / 60.0) * sup_cost_mult
+        } else if sn == "liberator's chariot" {
+            // Liberators_Chariot.txt: Glory-gated (100) banner charge, +30% MS while charging, 10s Banner aura.
+            rf.has_liberators_chariot = true
+        } else if sn == "bloodhound's mark" {
+            // Bloodhounds_Mark.txt:65-160: Tier 9, Lv 9..20, Mana 39..79, CD 0.50s, Dur 8s.
+            rf.has_bmark = true
+            rf.bmark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 9i32, 39.0, 79.0)
+            rf.bmark_cd_s = apply_flat_cd_s(0.50 + sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+            rf.bmark_dur_s = 8.0 * util_dur_m
+            rf.bmark_explosion_pct = 0.05
+        } else if sn == "voltaic mark" {
+            // PoB2 0.28 VoltaicMarkPlayer: Tier 7, Lv 7..20, Mana 33..79, CD 0.50s, Dur 8s, Buff 10s (+30% gain Light).
+            rf.has_vmark = true
+            rf.vmark_mana = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 7i32, 33.0, 79.0)
+            rf.vmark_cd_s = apply_flat_cd_s(0.50 + sup_added_cooldown_s, temp_cdr_s, util_cdr_rate)
+            rf.vmark_dur_s = 8.0 * util_dur_m
+            rf.vmark_buff_dur_s = 10.0 * util_dur_m
+            let clv = std.num.clamp(eff_lv, 7i32, 20i32)
+            rf.vmark_elec_inc = (28.0 + ((clv - 6i32) / 2i32).to_f64() + (if rf.gemling_alt_quality { 0.0 } else { eff_q })) / 100.0
+            rf.vmark_gain_light = (30.0 + (if rf.gemling_alt_quality { 0.5 * eff_q } else { 0.0 })) / 100.0
         } else if sn == "rending dash" {
             // Priority-1 `Rending_Dash.txt:230-535`: exact datamined cooldown, mana, and AD% rows.
             rf.has_rending_dash = true
@@ -6321,7 +6418,7 @@ priv fn scan_timeline_run_flags_for_ws(
             // Intimidate.txt:101-304,326-327 (1.0.1): 5 (Lv 3-8), 6 (Lv 9-16), 7 (Lv 17-24), 8 (Lv 25-32), 9 (Lv 33-40).
             wc.intimidate_sw_max_t = 5i32 + (std.num.max(1i32, eff_lv) - 1i32) / 8i32
             wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
-            wc.cry = cry_traits(world, sk, ws_stats, 4.0)
+            wc.cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, true)
             let r_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
             let r_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its.view_of(), false)
             wc.cry.power_mult = wc.cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
@@ -6348,7 +6445,7 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.fate_link_dur_s = 6.5 + 0.10 * (std.num.min(lv, 20i32) - 5i32).to_f64() + 0.05 * std.num.max(0i32, lv - 20i32).to_f64()
                 + (if rf.gemling_alt_quality { 0.10 * eff_q } else { 0.0 })
             wc.fate_link_share = 0.25
-            wc.cry = cry_traits(world, sk, ws_stats, 6.0)
+            wc.cry = cry_traits(world, state, ws, sk, ws_stats, 6.0, false)
             wc.paquate = sup_paquate
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
@@ -6358,11 +6455,66 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.cry.power_mult = wc.cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd_w.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             rf.whispers = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "seismic cry" {
+            // Seismic_Cry.txt + GGPK SeismicCryPlayer: CD 8s, use 0.8s, Mana 49-85 (Lv 11-20), Endurance bypass,
+            // empowers Slams with an additional Aftershock (+0.5%/Q aftershock damage).
+            let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
+            wc.active = true
+            wc.use_s = cry_use_s(ws_stats, 0.0)
+            wc.cd_s = 8.0 / cry_cdr_rate
+            wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 11i32, 49.0, 85.0)
+            wc.requires_glory = sup_zerphi_glory_req
+            wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
+            wc.empower_slam_aftershock = true
+            wc.seismic_aftershock_mult = 0.70 + (if rf.gemling_alt_quality { 0.0 } else { 0.005 * eff_q })
+            wc.has_slam_skill = true
+            wc.cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, true)
+            wc.paquate = sup_paquate
+            rf.seismic = .Some(wc)
+            rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "ancestral cry" {
+            // Ancestral_Cry.txt + GGPK AncestralCryPlayer: Glory-gated (100), 8s base duration,
+            // strikes +2 additional enemies, 100% phys->fire conversion, Mana 10..44.
+            let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
+            wc.active = true
+            wc.use_s = cry_use_s(ws_stats, 0.0)
+            wc.cd_s = 0.0
+            wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 13i32, 29.0, 44.0)
+            wc.requires_glory = if sup_zerphi_glory_req > 0.0 { sup_zerphi_glory_req } else { 100.0 }
+            wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
+            wc.ancestral_extra_strikes = 2i32
+            wc.ancestral_fire_conv = 1.0
+            wc.ancestral_dur_s = 8.0
+            wc.ancestral_fire_more_mult = 1.0 + (if rf.gemling_alt_quality { 0.005 * eff_q } else { 0.0 })
+            wc.cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, false)
+            wc.paquate = sup_paquate
+            rf.ancestral = .Some(wc)
+            rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "fortifying cry" && rf.has_shield_equipped {
+            // PoB2 0.28 FortifyingCryPlayer: Requires Shield (Targe), CD 8s, use 0.8s, Mana 42-85 (Lv 9-20),
+            // Endurance bypass, grants Guard per 5 power (cap 20 power = 4x, 30..92 at Lv 9..20), altQ +1%/Q final Guard.
+            let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
+            wc.active = true
+            wc.use_s = cry_use_s(ws_stats, 0.0)
+            wc.cd_s = 8.0 / cry_cdr_rate
+            wc.dur_m = std.f64.max(0.1, 1.0 + (global_dur_inc + sup_inc_dur) / 100.0) * sup_more_dur
+            wc.mana_cost = skill_level_mana_cost(world, sk.name, eff_lv, sup_cost_mult, 9i32, 42.0, 85.0)
+            wc.requires_glory = sup_zerphi_glory_req
+            wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
+            wc.fortifying_dur_s = 8.0
+            wc.fortifying_guard_per_5_mp = interp_skill_val(eff_lv, 9i32, 20i32, 30.0, 92.0)
+            wc.fortifying_guard_more_mult = 1.0 + (if rf.gemling_alt_quality { 0.01 * eff_q } else { 0.0 })
+            wc.cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, true)
+            wc.paquate = sup_paquate
+            rf.fortifying = .Some(wc)
+            rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "infernal cry" {
             // Audit A #29: `Infernal_Cry.txt:46-75` — Cost 24-85 Mana, (32-49)% extra Fire (Lv 3-20), +0-10% extra Fire from quality.
             rf.has_infernal_cry = true
             rf.ic_zerphi_req = sup_zerphi_glory_req
-            rf.ic_cry = cry_traits(world, sk, ws_stats, 4.0)
+            rf.ic_cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, true)
             let r_its_i = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
             let r_cd_i = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its_i.view_of(), false)
             rf.ic_cry.power_mult = rf.ic_cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd_i.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
@@ -7290,7 +7442,9 @@ priv fn build_utility_state(
         || rf.has_defiance_banner || rf.has_dread_banner || rf.has_cfrenzy
         || rf.has_charge_reg || rf.has_archon || rf.has_shroud || rf.has_engage_ws3
         || rf.has_seething_metal || rf.has_slicing_winds || rf.has_echoing_strikes
-        || rf.has_botb || rf.has_rending_dash || rf.has_infernal_cry || (rf.intimidate is .Some(_)) || (rf.whispers is .Some(_)) || rf.has_saa
+        || rf.has_botb || rf.has_rending_dash || rf.has_infernal_cry || (rf.intimidate is .Some(_)) || (rf.whispers is .Some(_))
+        || (rf.seismic is .Some(_)) || (rf.ancestral is .Some(_)) || (rf.fortifying is .Some(_))
+        || rf.has_bmark || rf.has_vmark || rf.has_saa
         || rf.has_skewer || rf.has_blood_of_arena || rf.extra_blood_loss_kill_leech_pct > 0.0
         || rf.vs_burst_count > 0i32
         || (rf.has_jagged_edge && rf.has_impale_source)
@@ -7587,13 +7741,41 @@ priv fn build_utility_state(
         u.sm_ready_stance_active = rf.has_ready_stance_source
     }
     if rf.intimidate is .Some(wc) {
-        u.warcries[0u64] = wc
-        u.warcry_count = 1i32
+        u.warcries[u.warcry_count.to_u64()] = wc
+        u.warcry_count = u.warcry_count + 1i32
     }
     if rf.whispers is .Some(wc) {
         // A place of its own, so a replay records who used it.
-        u.warcries[1u64] = wc
-        u.warcry_count = 2i32
+        u.warcries[u.warcry_count.to_u64()] = wc
+        u.warcry_count = u.warcry_count + 1i32
+    }
+    if rf.seismic is .Some(wc) {
+        u.warcries[u.warcry_count.to_u64()] = wc
+        u.warcry_count = u.warcry_count + 1i32
+    }
+    if rf.ancestral is .Some(wc) {
+        u.warcries[u.warcry_count.to_u64()] = wc
+        u.warcry_count = u.warcry_count + 1i32
+    }
+    if rf.fortifying is .Some(wc) {
+        u.warcries[u.warcry_count.to_u64()] = wc
+        u.warcry_count = u.warcry_count + 1i32
+    }
+    if rf.has_bmark {
+        u.has_bmark = true
+        u.bmark_mana = rf.bmark_mana
+        u.bmark_cd_s = rf.bmark_cd_s
+        u.bmark_dur_s = rf.bmark_dur_s
+        u.bmark_explosion_pct = rf.bmark_explosion_pct
+    }
+    if rf.has_vmark {
+        u.has_vmark = true
+        u.vmark_mana = rf.vmark_mana
+        u.vmark_cd_s = rf.vmark_cd_s
+        u.vmark_dur_s = rf.vmark_dur_s
+        u.vmark_elec_inc = rf.vmark_elec_inc
+        u.vmark_buff_dur_s = rf.vmark_buff_dur_s
+        u.vmark_gain_light = rf.vmark_gain_light
     }
     if rf.no_rage_effect {
         for i in 0u64..u.warcry_count.to_u64() { u.warcries[i].cry.rage_per_power = 0.0 }
@@ -12013,6 +12195,16 @@ priv fn is_ineligible_primary_skill_name(sk_low: str) -> bool {
         | "attrition"
         | "slicing winds"
         | "ancestral cry"
+        | "seismic cry"
+        | "fortifying cry"
+        | "fervent cry"
+        | "bloodhound's mark"
+        | "voltaic mark"
+        | "dominate"
+        | "repulsion"
+        | "sand blink"
+        | "shadowstep"
+        | "runic tempering"
         | "hollow focus"
         | "blades of the blackguard"
         | "buried blade"
@@ -15287,9 +15479,16 @@ priv fn evaluate_ordered_windows(
         .None => 1u8,
     }
     let travel = if travel_ws == 2u8 { tl_flags_ws2 } else if travel_ws == 3u8 { tl_flags_ws3 } else { tl_flags_ws1 }
-    fun_ex.blink_cd_s_override = travel.blink_cd_s
-    fun_ex.fast_travel_cd_s_override = if travel.has_rending_dash { travel.rd_cd_s } else { 0.0 }
-    fun_ex.fast_travel_dist_m_override = if travel.has_rending_dash { 9.0 } else { 0.0 }
+    let best_blink_cd = travel.blink_cd_s
+    if travel.sand_blink_cd_s > 0.0 && (best_blink_cd <= 0.0 || travel.sand_blink_cd_s < best_blink_cd) {
+        best_blink_cd = travel.sand_blink_cd_s
+    }
+    if travel.shadowstep_cd_s > 0.0 && (best_blink_cd <= 0.0 || travel.shadowstep_cd_s < best_blink_cd) {
+        best_blink_cd = travel.shadowstep_cd_s
+    }
+    fun_ex.blink_cd_s_override = best_blink_cd
+    fun_ex.fast_travel_cd_s_override = if travel.has_rending_dash { travel.rd_cd_s } else if travel.has_dreamers_path { travel.dreamers_path_cd_s } else { 0.0 }
+    fun_ex.fast_travel_dist_m_override = if travel.has_rending_dash { 9.0 } else if travel.sand_blink_dist_m > 0.0 { travel.sand_blink_dist_m } else if travel.shadowstep_dist_m > 0.0 { travel.shadowstep_dist_m } else if travel.blink_dist_m > 0.0 { travel.blink_dist_m } else { 0.0 }
     // A strike that dashes on every paid use moves the player as well.
     let dash_m = sebbuild.poe_sim_timeline.attack_dash_m(sebbuild.poe_types.norm_key(state.primary_clear_skill))
     if dash_m > 0.0 && clear_tl.hits_per_s > 0.0 { fun_ex.atk_travel_m_override = dash_m }
@@ -15303,7 +15502,7 @@ priv fn evaluate_ordered_windows(
         let n = sebbuild.poe_types.norm_key(state.skills[i].name)
         if r == "spirit" || r == "banner" { pers_m = pers_m | sk_bit }
         if r == "herald" || n.starts_with("herald of ") { her_m = her_m | sk_bit }
-        if r == "travel" || n == "rending dash" || n == "blink" { trav_m = trav_m | sk_bit }
+        if r == "travel" || n == "rending dash" || n == "blink" || n == "sand blink" || n == "shadowstep" || n == "dreamer's path" { trav_m = trav_m | sk_bit }
     }
     fun_ex.persistent_mask = pers_m
     fun_ex.herald_mask = her_m

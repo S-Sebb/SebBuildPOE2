@@ -53,3 +53,12 @@ test "orbiting blades hit everyone near the character in a pack" {
     }
     assert reached >= 3i32
 }
+
+test "blade vortex supports spectral electrified and poisoned blade multipliers" {
+    assert std.f64.abs((OrbitBlade {}).dmg_mult() - 1.0) < 1e-9
+    assert std.f64.abs((OrbitBlade { spectral: true }).dmg_mult() - 1.5) < 1e-9
+    assert std.f64.abs((OrbitBlade { electrified: true }).dmg_mult() - 1.5) < 1e-9
+    assert std.f64.abs((OrbitBlade { spectral: true, electrified: true }).dmg_mult() - 2.0) < 1e-9
+    assert std.f64.abs(orbit_blade_poison_mult(false) - 1.0) < 1e-9
+    assert std.f64.abs(orbit_blade_poison_mult(true) - 6.0) < 1e-9
+}

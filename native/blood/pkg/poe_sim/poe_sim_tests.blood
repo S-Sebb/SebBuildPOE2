@@ -8883,8 +8883,8 @@ test "Vulnerability and Elemental Weakness match GGPK tables, hit DPS, curse lim
         let ws = mk_test_ws_stats_w14b()
         let pb = std.Map.new<str, i32>()
 
-        // 1. SIMULATED_CURSES includes Vulnerability and Elemental Weakness.
-        assert SIMULATED_CURSES.len() == 5u64
+        // 1. SIMULATED_CURSES includes Vulnerability, Elemental Weakness, Dominate, and Repulsion.
+        assert SIMULATED_CURSES.len() == 7u64
         assert curse_min_level("vulnerability") == 7i32
         assert curse_min_level("elemental weakness") == 7i32
 
@@ -9053,5 +9053,67 @@ test "Vulnerability and Elemental Weakness match GGPK tables, hit DPS, curse lim
         assert wod_curses.len() == 2u64
         assert std.f64.abs(wod_curses[0u64].delay_s - 3.0) < 1e-9
         assert wod_curses[1u64].is_aura && wod_curses[1u64].delay_s == 0.0
+    }
+}
+
+test "w2-s3 warcries marks curses and travel skills wire cleanly from datamine" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(95i32, false)
+        let state = mk_test_state_w14b(95i32)
+        let ws = mk_test_ws_stats_w14b()
+        let pb = std.Map.new<str, i32>()
+
+        // Warcries: Seismic, Ancestral, Fortifying (requires shield), Infernal, Intimidate, Whispers.
+        state.shared_nodes = [28613i32, 46683i32] // Roaring Cries + Inherited Strength
+        state.skills = [
+            sebbuild.poe_types.EquippedSkill { name: "Seismic Cry", gem_lv: 20i32, quality: 20i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Ancestral Cry", gem_lv: 20i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Fortifying Cry", gem_lv: 20i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Infernal Cry", gem_lv: 20i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Intimidate", gem_lv: 20i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Whispers of the Damned", gem_lv: 20i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Bloodhound's Mark", gem_lv: 20i32, quality: 0i32, role: "mark", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Voltaic Mark", gem_lv: 20i32, quality: 20i32, role: "mark", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Dominate", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Repulsion", gem_lv: 20i32, quality: 0i32, role: "curse", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Blink", gem_lv: 20i32, quality: 20i32, role: "travel", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Sand Blink", gem_lv: 20i32, quality: 0i32, role: "travel", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Shadowstep", gem_lv: 20i32, quality: 20i32, role: "travel", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Dreamer's Path", gem_lv: 20i32, quality: 0i32, role: "travel", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Runic Tempering", gem_lv: 20i32, quality: 0i32, role: "utility", weapon_sets_mask: 1u8 },
+            sebbuild.poe_types.EquippedSkill { name: "Liberator's Chariot", gem_lv: 20i32, quality: 0i32, role: "banner", weapon_sets_mask: 1u8 },
+        ]
+        let rf = scan_timeline_run_flags_for_ws(world, state, stage, 1u8, ws, pb)
+        assert rf.seismic is .Some(_)
+        assert rf.ancestral is .Some(_)
+        // Without shield, Fortifying Cry is gated out.
+        assert rf.fortifying is .None
+        if rf.seismic is .Some(sc) {
+            assert sc.cry.can_bypass_endurance
+            assert std.f64.abs(sc.cry.min_power - 10.0) < 1e-9
+            assert std.f64.abs(sc.cry.chance_extra_3 - 0.15) < 1e-9
+            assert std.f64.abs(sc.seismic_aftershock_mult - 0.80) < 1e-9
+        }
+        if rf.ancestral is .Some(ac) {
+            assert std.f64.abs(ac.requires_glory - 100.0) < 1e-9
+            assert ac.ancestral_extra_strikes == 2i32
+            assert std.f64.abs(ac.ancestral_fire_conv - 1.0) < 1e-9
+        }
+        if rf.whispers is .Some(wc) {
+            assert !wc.cry.can_bypass_endurance
+            assert std.f64.abs(wc.cry.min_power - 10.0) < 1e-9
+        }
+        assert rf.has_bmark && std.f64.abs(rf.bmark_mana - 79.0) < 1e-6
+        assert rf.has_vmark && std.f64.abs(rf.vmark_elec_inc - 0.55) < 1e-6
+        assert rf.curses.len() == 2u64
+        assert std.f64.abs(rf.curses[0u64].chaos_res_delta + 49.0) < 1e-6
+        assert std.f64.abs(rf.curses[1u64].mana_cost) < 1e-6 // Repulsion costs Ward
+        assert std.f64.abs(rf.blink_spirit - 60.0) < 1e-6
+        assert std.f64.abs(rf.blink_dist_m - 4.9) < 1e-6
+        assert rf.sand_blink_cd_s > 0.0 && std.f64.abs(rf.sand_blink_dist_m - 4.9) < 1e-6
+        assert rf.shadowstep_cd_s > 0.0 && std.f64.abs(rf.shadowstep_dist_m - 5.9) < 1e-6
+        assert rf.has_dreamers_path && rf.has_runic_tempering && rf.has_liberators_chariot
+        assert rf.runic_tempering_mana_s > 19.0
     }
 }

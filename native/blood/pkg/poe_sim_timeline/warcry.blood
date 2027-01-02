@@ -30,6 +30,9 @@ pub struct CryTraits {
     pub extra_empowered: i32 = 0i32,
     pub echoes: bool = false,
     pub bypass_rage: f64 = 0.0,     // Enraged Warcry: this much Rage instead of the cooldown
+    pub can_bypass_endurance: bool = false, // SkillConsumesEnduranceChargesOnUse
+    pub min_power: f64 = 0.0,       // Roaring Cries: minimum of 10 Power
+    pub chance_extra_3: f64 = 0.0,  // Inherited Strength: chance to Empower 3 additional Attacks
     pub keep_chance: f64 = 0.0,     // Tireless: an Empowered Attack does not count
     pub rage_per_power: f64 = 0.0,  // Raging Cry
     pub exposure_s: f64 = 0.0,      // Exposing Cry: Exposure on Hit duration
@@ -42,6 +45,7 @@ pub struct CryRun {
     pub echo_t: f64 = 0.0,
     pub used_at_m: f64 = -1000.0,   // metres walked by then
     pub kept: f64 = 0.0,
+    pub extra_3_acc: f64 = 0.0,
 }
 
 pub fn CryTraits.add_support(mut c: CryTraits, name: str) {
@@ -94,7 +98,8 @@ fn CryTraits.echo_radius(c: CryTraits, echo: i32) -> f64 {
 
 // The Power one shout counts. `echo` is 0 for the use itself, then 1 and 2.
 fn CryTraits.counts(c: CryTraits, st: TimelineState, cfg: TimelineConfig, echo: i32) -> f64 {
-    power_in_range(st, cfg, c.echo_radius(echo)) * c.power_mult * (if c.echoes { ECHO_POWER } else { 1.0 })
+    let raw = power_in_range(st, cfg, c.echo_radius(echo)) * c.power_mult * (if c.echoes { ECHO_POWER } else { 1.0 })
+    if c.min_power > 0.0 { std.f64.max(c.min_power, raw) } else { raw }
 }
 
 // Capture or expand the Whispers of the Damned linked-enemy set at `link_t` within `radius_m`.
@@ -126,14 +131,23 @@ fn apply_fate_link(mut st: TimelineState, cfg: TimelineConfig, w: WarcryEntry, l
 
 // A player shouts at a pack, not at what is left of one.
 fn CryTraits.ready(c: CryTraits, run: CryRun, st: TimelineState, cfg: TimelineConfig, next_t: f64) -> bool {
-    if st.t < next_t - 1e-9 && (c.bypass_rage <= 0.0 || st.rage < c.bypass_rage - 1e-9) { return false }
+    let on_cd = st.t < next_t - 1e-9
+    let can_rage = c.bypass_rage > 0.0 && st.rage >= c.bypass_rage - 1e-9
+    let can_end = c.can_bypass_endurance && st.endurance_charges > 0i32
+    if on_cd && !can_rage && !can_end { return false }
     if run.echoes_left > 0i32 || c.echoes && st.walked_m - run.used_at_m < ECHO_WALK_M - 1e-9 { return false }
-    cfg.replay.size() == 0i32 || power_in_range(st, cfg, c.radius_m) >= 0.5 * group_power(cfg.replay)
+    cfg.replay.size() == 0i32 || power_in_range(st, cfg, c.radius_m) >= 0.5 * group_power(cfg.replay) || c.min_power >= 10.0
 }
 
 // The use itself. Returns how many Attacks it Empowers.
 fn CryTraits.shout(c: CryTraits, mut run: CryRun, mut st: TimelineState, cfg: TimelineConfig, began: f64, next_t: f64) -> i32 {
-    if began < next_t - 1e-9 { st.rage = std.f64.max(0.0, st.rage - c.bypass_rage) }
+    if began < next_t - 1e-9 {
+        if c.bypass_rage > 0.0 && st.rage >= c.bypass_rage - 1e-9 {
+            st.rage = std.f64.max(0.0, st.rage - c.bypass_rage)
+        } else if c.can_bypass_endurance && st.endurance_charges > 0i32 {
+            st.endurance_charges = st.endurance_charges - 1i32
+        }
+    }
     let power = c.counts(st, cfg, 0i32)
     grant_rage(mut st, cfg, power * c.rage_per_power)
     run.used_at_m = st.walked_m
@@ -141,7 +155,15 @@ fn CryTraits.shout(c: CryTraits, mut run: CryRun, mut st: TimelineState, cfg: Ti
         run.echoes_left = ECHOES
         run.echo_t = st.t + ECHO_GAP_S
     }
-    empowered_by(power) + c.extra_empowered + spend_rage_on_warcry(mut st, cfg)
+    let bonus_3 = 0i32
+    if c.chance_extra_3 > 0.0 {
+        run.extra_3_acc += c.chance_extra_3
+        if run.extra_3_acc >= 1.0 - 1e-9 {
+            run.extra_3_acc -= 1.0
+            bonus_3 = 3i32
+        }
+    }
+    empowered_by(power) + c.extra_empowered + bonus_3 + spend_rage_on_warcry(mut st, cfg)
 }
 
 // Echoes that are due. They cost no time. Passives that Empower more count for the use only.
@@ -288,5 +310,33 @@ fn share_fate(
         // The hit itself settles whether the target dies.
         if j == aim { st.mob_hp = std.f64.max(std.f64.min(st.mob_hp, 1.0), st.mob_hp - loss) }
         else { let _ = hurt_nearby(mut st, cfg, mut session, t, loss, pack + aim, pack + j) }
+    }
+}
+
+// Whispers_of_the_Damned.txt:62-75: Chaos DoT (Poison / Necrotic Poison) dealt to the current
+// target also causes every other linked target in the pack to Lose Life.
+fn share_fate_dot(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, t: f64, chaos_dot_dmg: f64,
+) {
+    let n = cfg.replay.size()
+    if n == 0i32 || chaos_dot_dmg <= 0.0 || t >= st.util.fate_link_until || st.util.fate_link_mask == 0u32 { return }
+    let aim = st.packs_killed % n
+    let pack = st.packs_killed - aim
+    if st.util.fate_link_pack != pack { return }
+    let mask = st.util.fate_link_mask
+    if (mask & (1u32 << aim.to_u32())) == 0u32 { return }
+    let linked = 0i32
+    for j in aim..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
+        if j == aim || st.nearby_damage[j.to_u64()] < pack_life(cfg, pack + j) { linked += 1i32 }
+    }
+    if linked < 2i32 { return }
+    let share = st.util.fate_link_share * (1.0 - std.f64.min(LINK_LESS_MOST, LINK_LESS_PER_TARGET * linked.to_f64()))
+    let loss = share * chaos_dot_dmg
+    if loss <= 0.0 { return }
+    for j in (aim + 1i32)..n {
+        if (mask & (1u32 << j.to_u32())) == 0u32 { continue }
+        if st.nearby_damage[j.to_u64()] >= pack_life(cfg, pack + j) { continue }
+        let _ = hurt_nearby(mut st, cfg, mut session, t, loss, pack + aim, pack + j)
     }
 }

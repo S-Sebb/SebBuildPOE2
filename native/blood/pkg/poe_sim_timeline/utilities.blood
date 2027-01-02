@@ -2033,6 +2033,35 @@ pub fn step_utility_casts_session(
         return true
     }
 
+    // 7b. Bloodhound's Mark (Bloodhounds_Mark.txt:65-160).
+    if st.util.has_bmark && t >= st.util.bmark_next_t - 1e-9 && t >= st.util.bmark_until
+        && session.try_mana_cost(t, st.util.bmark_mana, false)
+    {
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, 0.50, st.util.bmark_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
+        record_manual_use(mut st, ACT_BMARK)
+        st.activated_mask = st.activated_mask | ACT_BMARK
+        st.util.bmark_until = st.t + st.util.bmark_dur_s
+        st.util.bmark_next_t = st.t + st.util.bmark_cd_s
+        return true
+    }
+
+    // 7c. Voltaic Mark (PoB2 0.28 VoltaicMarkPlayer): extra Electrocute buildup; consumes on Electrocute for 10s extra Lightning buff.
+    if st.util.has_vmark && t < st.util.vmark_until && t < st.electrocute_until {
+        st.util.vmark_until = -1.0
+        st.util.vmark_buff_until = t + st.util.vmark_buff_dur_s
+        st.activated_mask = st.activated_mask | ACT_VMARK
+    }
+    if st.util.has_vmark && t >= st.util.vmark_next_t - 1e-9 && t >= st.util.vmark_until && t >= st.util.vmark_buff_until
+        && session.try_mana_cost(t, st.util.vmark_mana, false)
+    {
+        let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, 0.50, st.util.vmark_mana, 0.0, false, false, .Mark, st.util.mark_atziri_loss_pct)
+        record_manual_use(mut st, ACT_VMARK)
+        st.activated_mask = st.activated_mask | ACT_VMARK
+        st.util.vmark_until = st.t + st.util.vmark_dur_s
+        st.util.vmark_next_t = st.t + st.util.vmark_cd_s
+        return true
+    }
+
     // 8. Skewer BEFORE Infernal Cry (R21 MAA 3 #3; Infernal_Cry.txt:50-54, Skewer.txt:40-52).
     // Opening Weakness before Infernal Cry avoids wasting an empowerment charge on Skewer.
     // If `empowered_left > 0` is ever still active when Skewer lands, consume 1 charge.
@@ -2292,7 +2321,9 @@ pub fn step_utility_casts_session(
         let need_slam: bool = st.util.warcries[wu].empower_slam_aftershock
             && st.util.has_slam_skill_ready()
             && st.util.seismic_slam_left <= 0i32
-        if !(need_intim || need_chaos || need_slam) {
+        let need_anc: bool = st.util.warcries[wu].ancestral_dur_s > 0.0 && t >= st.util.ancestral_until - 0.5
+        let need_fort: bool = st.util.warcries[wu].fortifying_dur_s > 0.0 && t >= st.util.fortifying_until - 0.5
+        if !(need_intim || need_chaos || need_slam || need_anc || need_fort) {
             continue
         }
         if !session.try_mana_cost(t, st.util.warcries[wu].mana_cost, false) { continue }
@@ -2360,6 +2391,25 @@ pub fn step_utility_casts_session(
         if st.util.warcries[wu].empower_slam_aftershock {
             st.activated_mask = st.activated_mask | ACT_SEISMIC_CRY
             st.util.seismic_slam_left = wc_emp
+            st.util.seismic_aftershock_mult = st.util.warcries[wu].seismic_aftershock_mult
+        }
+        if st.util.warcries[wu].ancestral_dur_s > 0.0 {
+            st.activated_mask = st.activated_mask | ACT_ANCESTRAL_CRY
+            let ec_spent = st.endurance_charges
+            st.endurance_charges = 0i32
+            let dur = st.util.warcries[wu].ancestral_dur_s * st.util.warcries[wu].dur_m * (1.0 + 0.50 * ec_spent.to_f64())
+            st.util.ancestral_until = st.t + dur
+            st.util.ancestral_extra_strikes = st.util.warcries[wu].ancestral_extra_strikes
+            st.util.ancestral_fire_more_mult = st.util.warcries[wu].ancestral_fire_more_mult
+        }
+        if st.util.warcries[wu].fortifying_dur_s > 0.0 {
+            st.activated_mask = st.activated_mask | ACT_FORTIFYING_CRY
+            let fpower = st.util.warcries[wu].cry.counts(st, cfg, 0i32)
+            let guard_stacks = std.f64.floor(std.f64.min(20.0, fpower) / 5.0 + 1e-9)
+            let emp_stacks = std.num.max(1i32, std.f64.floor(std.f64.min(50.0, fpower) / 5.0 + 1e-9).to_i32())
+            st.util.fortifying_until = st.t + st.util.warcries[wu].fortifying_dur_s * st.util.warcries[wu].dur_m
+            st.util.fortifying_guard = st.util.warcries[wu].fortifying_guard_per_5_mp * guard_stacks * st.util.warcries[wu].fortifying_guard_more_mult
+            st.util.fortifying_empowered_left = emp_stacks
         }
         return true
     }
@@ -2824,10 +2874,10 @@ pub fn step_attack_triggered_effects(
             st.total_direct_dmg = st.total_direct_dmg + st.util.intimidate_sw_dmg * sw_t_cnt
         }
 
-        // Seismic Cry Slam Aftershock (+70% cycle damage)
+        // Seismic Cry Slam Aftershock (+70% cycle damage, +0.5%/Q from Seismic_Cry.txt)
         if is_slam && st.util.seismic_slam_left > 0i32 {
             st.util.seismic_slam_left = st.util.seismic_slam_left - 1i32
-            st.total_direct_dmg = st.total_direct_dmg + cycle_dmg * 0.70
+            st.total_direct_dmg = st.total_direct_dmg + cycle_dmg * st.util.seismic_aftershock_mult
         }
 
         // Blades of the Blackguard (Blades_of_the_Blackguard.txt:37-71:

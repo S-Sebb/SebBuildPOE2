@@ -786,6 +786,10 @@ fn apply_heralds_from_query(
         dot_killed = d_kill
         dot_t_death = d_td
         st.mob_hp = st.mob_hp - d_tot
+        if active_poi_dps > 0.0 && t < st.util.fate_link_until {
+            let poi_share = active_poi_dps / std.f64.max(1e-9, total_dot_dps)
+            share_fate_dot(mut st, cfg, mut session, t, d_tot * poi_share)
+        }
     }
     st.last_bleed_dmg_dealt = bleed_dmg_dealt
     let missing_life: f64 = std.f64.clamp(bl_max_hp - std.f64.max(0.0, st.mob_hp), 0.0, bl_max_hp)
@@ -908,6 +912,17 @@ fn apply_heralds_from_query(
         if ic_exp_dmg > 0.0 {
             st.total_direct_dmg = st.total_direct_dmg + ic_exp_dmg
             st.activated_mask = st.activated_mask | ACT_INFERNAL_CRY
+        }
+    }
+
+    // Bloodhound's Mark: activates on death when marked target suffered Blood Loss
+    // (Bloodhounds_Mark.txt:65-160).
+    if st.util.has_bmark && t < st.util.bmark_until && st.mob_bl > 0.0 {
+        let bm_dmg: f64 = bl_max_hp * st.util.bmark_explosion_pct * std.f64.max(0.0, st.step_enemy_taken_mult)
+        if bm_dmg > 0.0 {
+            st.total_direct_dmg = st.total_direct_dmg + bm_dmg
+            st.activated_mask = st.activated_mask | ACT_BMARK
+            st.util.bmark_until = -1.0
         }
     }
 

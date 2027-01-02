@@ -299,3 +299,39 @@ test "Whispers of the Damned with Echoing Cry links enemies reached by expanding
     assert (st.util.fate_link_mask & 4u32) != 0u32
     assert (st.util.fate_link_mask & 16u32) == 0u32
 }
+
+test "warcry endurance bypass min 10 power and inherited strength extra 3" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.monster_power = 2.0
+    let st = TimelineState.new(cfg.clone())
+    st.t = 1.0
+    st.endurance_charges = 1i32
+    let cry = CryTraits { radius_m: 4.0, can_bypass_endurance: true, min_power: 10.0, chance_extra_3: 0.5 }
+    let run = CryRun {}
+    // On cooldown (next_t=5.0), bypasses via Endurance Charge.
+    assert cry.ready(run, st, cfg, 5.0)
+    let emp1 = cry.shout(mut run, mut st, cfg, 1.0, 5.0)
+    assert st.endurance_charges == 0i32
+    assert emp1 == 1i32
+    // Without Endurance Charge, blocked while on cooldown.
+    assert !cry.ready(run, st, cfg, 5.0)
+    // Second shout at t=6.0 triggers Inherited Strength +3 (0.5 + 0.5 = 1.0).
+    st.t = 6.0
+    let emp2 = cry.shout(mut run, mut st, cfg, 6.0, 5.0)
+    assert emp2 == 4i32
+}
+
+test "whispers fate link shares chaos DoT to linked pack members" {
+    let cfg = cry_cfg(.Standard)
+    let st = in_first_pack(cfg.clone())
+    st.util.fate_link_share = 0.25
+    st.util.fate_link_until = 5.0
+    st.util.fate_link_pack = 0i32
+    st.util.fate_link_mask = 7u32 // foes 0, 1, 2 linked
+    let s = sebbuild.combat_sim.CombatSession.new(cfg.session_cfg.clone())
+    share_fate_dot(mut st, cfg, mut s, 1.0, 100.0)
+    // 3 linked: 0.25 * (1 - 0.30) * 100 = 17.5 loss on foes 1 and 2, 0 on foe 3.
+    assert std.f64.abs(st.nearby_damage[1u64] - 17.5) < 1e-6
+    assert std.f64.abs(st.nearby_damage[2u64] - 17.5) < 1e-6
+    assert st.nearby_damage[3u64] == 0.0
+}

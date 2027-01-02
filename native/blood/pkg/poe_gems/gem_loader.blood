@@ -1896,6 +1896,120 @@ fn ggpk_supplemental_skills() -> Vec<ParsedSkillFile> {
     )
     pm.spec.weapon_class_mask = WC_BOWS | WC_CROSSBOWS | WC_SPEARS
     out.push(pm)
+    // PoB2 0.28 Data/Skills/act_str.lua: FortifyingCryPlayer (Tier 9, Lv 9..20).
+    let fort = make_supplemental_skill(
+        "Fortifying Cry", "Metadata/Items/Gems/SkillGemFortifyingCry", "Skill Gems", 9i32, 0.0, 1i32, 0i32, 0i32,
+        ["Warcry", "Area", "Duration", "Hit", "ConsumesCharges", "Cooldown", "Physical", "ShieldSkill", "EmpowersOtherSkill", "UsableWhileMoving", "SkillConsumesEnduranceChargesOnUse", "Nova"],
+    )
+    let fort_mana: [f64; 12] = [42.0, 46.0, 49.0, 52.0, 56.0, 60.0, 64.0, 68.0, 72.0, 76.0, 80.0, 85.0]
+    let fort_guard: [f64; 12] = [30.0, 35.0, 40.0, 45.0, 50.0, 55.0, 61.0, 67.0, 73.0, 79.0, 85.0, 92.0]
+    fort.spec.base_cast_time_s = 0.8
+    fort.spec.cooldown_s = 8.0
+    for i in 0u64..fort_mana.len() {
+        fort.spec.levels[i].mana_cost = fort_mana[i]
+        fort.spec.levels[i].extra_val = fort_guard[i]
+    }
+    out.push(fort)
+    // PoB2 0.28 Data/Skills/act_dex.lua: VoltaicMarkPlayer (Tier 7, Lv 7..20).
+    let vmark = make_supplemental_skill(
+        "Voltaic Mark", "Metadata/Items/Gems/SkillGemVoltaicMark", "Skill Gems", 7i32, 0.0, 0i32, 1i32, 0i32,
+        ["Totemable", "Multicastable", "Triggerable", "Duration", "UsableWhileMoving", "Mark", "Lightning", "Limit", "UsableWhileMounted", "Cooldown", "Buff"],
+    )
+    let vmark_mana: [f64; 14] = [33.0, 36.0, 39.0, 42.0, 46.0, 49.0, 52.0, 56.0, 59.0, 63.0, 67.0, 71.0, 75.0, 79.0]
+    let vmark_elec: [f64; 14] = [28.0, 29.0, 29.0, 30.0, 30.0, 31.0, 31.0, 32.0, 32.0, 33.0, 33.0, 34.0, 34.0, 35.0]
+    vmark.spec.base_cast_time_s = 0.5
+    vmark.spec.cooldown_s = 0.5
+    for i in 0u64..vmark_mana.len() {
+        vmark.spec.levels[i].mana_cost = vmark_mana[i]
+        vmark.spec.levels[i].extra_val = vmark_elec[i]
+    }
+    out.push(vmark)
+    // PoB2 0.28 Data/Skills: DominatePlayer (Curse, Lv 1..20).
+    let dom = make_supplemental_skill(
+        "Dominate", "Metadata/Items/Gems/SkillGemDominate", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "AppliesCurse", "Unleashable", "AreaSpell", "UsableWhileMoving", "Minion"],
+    )
+    let dom_mana: [f64; 20] = [41.0, 46.0, 52.0, 57.0, 63.0, 69.0, 76.0, 82.0, 89.0, 96.0, 103.0, 110.0, 118.0, 126.0, 134.0, 142.0, 151.0, 160.0, 169.0, 178.0]
+    let dom_chaos_res: [f64; 20] = [-35.0, -35.0, -36.0, -37.0, -38.0, -38.0, -39.0, -40.0, -41.0, -41.0, -42.0, -43.0, -44.0, -44.0, -45.0, -46.0, -47.0, -47.0, -48.0, -49.0]
+    dom.is_uncut_gem = false
+    dom.gem_tier = 0u8
+    dom.spec.base_cast_time_s = 0.7
+    for i in 0u64..dom_mana.len() {
+        dom.spec.levels[i].mana_cost = dom_mana[i]
+        dom.spec.levels[i].extra_val = dom_chaos_res[i]
+    }
+    out.push(dom)
+    // PoB2 0.28 Data/Skills: CurseOfRepulsionPlayer (Curse, Ward cost, Lv 1..20).
+    let rep = make_supplemental_skill(
+        "Repulsion", "Metadata/Items/Gems/SkillGemRepulsion", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        ["Spell", "Area", "Duration", "Totemable", "Multicastable", "Triggerable", "Cascadable", "AppliesCurse", "Unleashable", "AreaSpell", "UsableWhileMoving", "Physical"],
+    )
+    let rep_ward: [f64; 20] = [6.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0, 23.0, 24.0, 26.0, 28.0, 30.0, 32.0]
+    rep.is_uncut_gem = false
+    rep.gem_tier = 0u8
+    rep.spec.base_cast_time_s = 0.5
+    for i in 0u64..rep_ward.len() {
+        rep.spec.levels[i].extra_val = rep_ward[i]
+    }
+    out.push(rep)
+    // PoB2 0.28 Data/Skills: BlinkSandPlayer (Travel spell, 3 stored uses, Lv 1..20).
+    let sblink = make_supplemental_skill(
+        "Sand Blink", "Metadata/Items/Gems/SkillGemBlinkSandPlayer", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        ["Spell", "Travel", "Cooldown"],
+    )
+    let sblink_dist: [f64; 20] = [40.0, 40.0, 41.0, 41.0, 42.0, 42.0, 43.0, 43.0, 44.0, 44.0, 45.0, 45.0, 46.0, 46.0, 47.0, 47.0, 48.0, 48.0, 49.0, 49.0]
+    sblink.is_uncut_gem = false
+    sblink.gem_tier = 0u8
+    sblink.spec.base_cast_time_s = 0.7
+    sblink.spec.cooldown_s = 4.5
+    for i in 0u64..sblink_dist.len() {
+        sblink.spec.levels[i].extra_val = sblink_dist[i]
+    }
+    out.push(sblink)
+    // PoB2 0.28 Data/Skills: ShadowstepPlayer (Travel spell, grants Stealth, Lv 1..20).
+    let sstep = make_supplemental_skill(
+        "Shadowstep", "Metadata/Items/Gems/SkillGemShadowstepReservation", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        ["Spell", "Duration", "Travel", "Cooldown", "GrantsStealth"],
+    )
+    let sstep_dist: [f64; 20] = [40.0, 40.0, 41.0, 41.0, 42.0, 42.0, 43.0, 43.0, 44.0, 44.0, 45.0, 45.0, 46.0, 46.0, 47.0, 47.0, 48.0, 48.0, 49.0, 49.0]
+    sstep.is_uncut_gem = false
+    sstep.gem_tier = 0u8
+    sstep.spec.base_cast_time_s = 0.7
+    sstep.spec.cooldown_s = 6.0
+    for i in 0u64..sstep_dist.len() {
+        sstep.spec.levels[i].extra_val = sstep_dist[i]
+    }
+    out.push(sstep)
+    // PoB2 0.28 Data/Skills: ChayulaCloneBodySwapPlayer (Instant Chaos Travel spell, Lv 1..20).
+    let dpath = make_supplemental_skill(
+        "Dreamer's Path", "Metadata/Items/Gems/SkillGemChayulaCloneBodySwap", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        ["Spell", "Area", "Hit", "Instant", "Chaos", "Travel", "Cooldown"],
+    )
+    let dpath_lo: [f64; 20] = [16.0, 21.0, 29.0, 38.0, 48.0, 59.0, 72.0, 86.0, 103.0, 122.0, 143.0, 167.0, 195.0, 226.0, 262.0, 302.0, 349.0, 402.0, 462.0, 531.0]
+    let dpath_hi: [f64; 20] = [23.0, 31.0, 43.0, 56.0, 71.0, 88.0, 108.0, 130.0, 154.0, 183.0, 215.0, 251.0, 292.0, 339.0, 393.0, 454.0, 523.0, 603.0, 693.0, 797.0]
+    dpath.is_uncut_gem = false
+    dpath.gem_tier = 0u8
+    dpath.spec.base_cast_time_s = 0.0
+    dpath.spec.cooldown_s = 1.0
+    dpath.spec.flat_damage_type = 4u64
+    for i in 0u64..dpath_lo.len() {
+        dpath.spec.levels[i].flat_min = dpath_lo[i]
+        dpath.spec.levels[i].flat_max = dpath_hi[i]
+    }
+    out.push(dpath)
+    // PoB2 0.28 Data/Skills: RunicTemperingPlayer (Channelling utility, ManaPerMinute -> mana/s, Lv 1..20).
+    let rtemp = make_supplemental_skill(
+        "Runic Tempering", "Metadata/Items/Gems/SkillGemRunicTempering", "Skill Gems", 1i32, 0.0, 0i32, 0i32, 0i32,
+        ["Channel", "Cooldown", "Hit"],
+    )
+    let rtemp_mpm: [f64; 20] = [174.0, 201.0, 231.0, 262.0, 296.0, 332.0, 371.0, 412.0, 456.0, 503.0, 553.0, 606.0, 663.0, 724.0, 789.0, 857.0, 930.0, 1008.0, 1091.0, 1179.0]
+    rtemp.is_uncut_gem = false
+    rtemp.gem_tier = 0u8
+    rtemp.spec.cooldown_s = 5.0
+    for i in 0u64..rtemp_mpm.len() {
+        rtemp.spec.levels[i].mana_cost = rtemp_mpm[i] / 60.0
+    }
+    out.push(rtemp)
     out
 }
 
