@@ -15,6 +15,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | Limit | Decision |
 | --- | --- |
 | Main clear skill | Dagger: `Blade of Night` in Acts 1–6, then free except `Dagger Stab` and `Shadow Assault`. Sword: `Cyclone` from Act 2 to Mid, `Eviscerate` or `Infernal Step` in Late and Chase. Helper skills are always free. |
+| Weapons | Dagger: two daggers in every stage, never a shield, focus, or empty off hand. Sword: free choice of one sword, two swords, or a sword with a shield. |
 | Main boss skill | Sword: `Eviscerate` in Late and Chase. Otherwise free. |
 | `Shadow Assault` for clear | Not as the main clear skill. Its area is long and narrow, so its reach looks better than the number of enemies it hits. |
 | Respec | None in Acts 1–6. Free from Act 6 to Early and from Late to Chase. At most `10` points from Early to Mid and from Mid to Late. Changing the anoint counts as a respec. |
