@@ -442,10 +442,6 @@ priv fn evaluate_hit_with_medved_stacks(
 
     let ga_p: f64 = tpl.gain_all[DT_PHYS] + atalui_gain + dyn_state.empowered_extra_phys
     let ga_f: f64 = tpl.gain_all[DT_FIRE] + dyn_state.empowered_extra_fire + dyn_state.extra_fire_gain + std.f64.max(0.0, dyn_state.extra_fire_pct) / 100.0
-    if dyn_state.phys_as_fire_gain > 0.0 {
-        let all = b_min[0] + b_max[0] + b_min[1] + b_max[1] + b_min[2] + b_max[2] + b_min[3] + b_max[3] + b_min[4] + b_max[4]
-        if all > 0.0 { ga_f += dyn_state.phys_as_fire_gain * (b_min[DT_PHYS] + b_max[DT_PHYS]) / all }
-    }
     let ga_c: f64 = tpl.gain_all[DT_COLD] + dyn_state.ice_bite_extra_cold + dyn_state.extra_cold_gain
         + (if dyn_state.freezing_mark_active { dyn_state.freezing_mark_cold_gain } else { 0.0 })
         + bhatair_cold
@@ -756,6 +752,13 @@ priv fn evaluate_hit_with_medved_stacks(
 
     // Copy embedded `HitCoreInputC` template and patch only per-tick fields.
     let inp = tpl.core_inp
+    if dyn_state.phys_as_fire_gain > 0.0 {
+        // PoB2 CalcOffence.lua:173-190: gain-from-type applies to post-conversion Physical damage
+        // and preserves the Physical min/max spread for Lucky/Unlucky expectations.
+        let dst_dt: u64 = if tpl.embitter { DT_COLD } else { DT_FIRE }
+        inp.gain_from_type[dst_dt * 5u64 + DT_PHYS] = inp.gain_from_type[dst_dt * 5u64 + DT_PHYS] + dyn_state.phys_as_fire_gain
+        inp.has_gft = 1i32
+    }
     inp.b_min = b_min
     inp.b_max = b_max
     inp.ga = ga

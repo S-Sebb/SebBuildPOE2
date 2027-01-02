@@ -2631,3 +2631,104 @@ test "W2-U4 Nightfall Fire/Light->Cold shift and Molten Tenet Fire prevented rec
     let ehp_mt_on = estimate_combat_ehp_for_ws_full(ws_fire, 82i32, true, ex_mt_on)
     assert ehp_mt_on > ehp_mt_off
 }
+
+test "BUG-CORE-002 Atziri's Communion applies inc_res, more_res, and A Solid Plan to Life reservation" {
+    let st = make_test_build_state(95i32, move [])
+    let inputs = [
+        SpiritSkillResInput {
+            name: "Herald of Ice",
+            base_spirit: 30.0,
+            inc_res: 20.0,
+            more_res: 1.5,
+            is_persistent: true,
+            is_persistent_buff: true,
+            has_atziri_communion: true,
+            weapon_sets_mask: 3u8,
+            enabled: true,
+        },
+        SpiritSkillResInput {
+            name: "Minion Reserve",
+            base_spirit: 25.0,
+            inc_res: 0.0,
+            more_res: 1.0,
+            is_persistent: true,
+            is_persistent_buff: false,
+            has_atziri_communion: true,
+            weapon_sets_mask: 3u8,
+            enabled: true,
+        },
+    ]
+
+    // Without A Solid Plan:
+    // Herald of Ice: round(0.66 * 30 * 1.20 * 1.5, 2) = 35.64
+    // Minion Reserve: round(0.66 * 25, 2) = 16.50
+    // Total = 52.14. Spirit efficiency (global=50%, buff=40%) must NOT affect Life reservation.
+    let led_base = compute_spirit_ledger_for_ws_with_buffs(
+        st, 1u8, inputs[0u64..inputs.len()], 100i32, 0.0, 0.0, 0.0,
+        false, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, false, 0.0,
+        false, 40.0,
+    )
+    assert std.f64.abs(led_base.life_reserved_pct - 52.14) < 1e-6
+
+    // With A Solid Plan (0.5x more_res for persistent buffs only):
+    // Herald of Ice: round(0.66 * 30 * 1.20 * 1.5 * 0.5, 2) = 17.82
+    // Minion Reserve (not a persistent buff): 16.50
+    // Total = 34.32.
+    let led_sp = compute_spirit_ledger_for_ws_with_buffs(
+        st, 1u8, inputs[0u64..inputs.len()], 100i32, 0.0, 0.0, 0.0,
+        false, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, false, 0.0,
+        true, 40.0,
+    )
+    assert std.f64.abs(led_sp.life_reserved_pct - 34.32) < 1e-6
+
+    // inc_res <= -100% reduces Life reservation to 0%.
+    let zero_in = [
+        SpiritSkillResInput {
+            name: "Zeroed Reserve",
+            base_spirit: 30.0,
+            inc_res: -100.0,
+            more_res: 1.0,
+            is_persistent: true,
+            has_atziri_communion: true,
+            weapon_sets_mask: 3u8,
+            enabled: true,
+        },
+    ]
+    let led_zero = compute_spirit_ledger_for_ws(
+        st, 1u8, zero_in[0u64..zero_in.len()], 100i32, 0.0, 0.0, 0.0,
+        false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, false, 0.0,
+    )
+    assert std.f64.abs(led_zero.life_reserved_pct) < 1e-9
+}
+
+test "BUG-CORE-004 host_spirit_reservation does not become free at inc_eff <= -100%" {
+    let at_m99 = host_spirit_reservation(30.0, 0.0, 1.0, 0.0, 1.0, -99.0, 1.0)
+    let at_m99_9 = host_spirit_reservation(30.0, 0.0, 1.0, 0.0, 1.0, -99.9, 1.0)
+    let at_m100 = host_spirit_reservation(30.0, 0.0, 1.0, 0.0, 1.0, -100.0, 1.0)
+    let at_m150 = host_spirit_reservation(30.0, 0.0, 1.0, 0.0, 1.0, -150.0, 1.0)
+    assert at_m99 == 3000i32
+    assert at_m99_9 == 30000i32
+    assert at_m100 > at_m99_9
+    assert at_m150 == at_m100
+    assert host_spirit_reservation(30.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0) > 0i32
+    // Zero base reservation remains 0 even at -100% efficiency.
+    assert host_spirit_reservation(0.0, 0.0, 1.0, 0.0, 1.0, -100.0, 1.0) == 0i32
+
+    // Ledger marks -100% efficiency positive reservation as illegal.
+    let st = make_test_build_state(95i32, move [])
+    let inputs = [
+        SpiritSkillResInput {
+            name: "Wind Dancer",
+            base_spirit: 30.0,
+            is_persistent: true,
+            weapon_sets_mask: 3u8,
+            enabled: true,
+        },
+    ]
+    let led = compute_spirit_ledger_for_ws(
+        st, 1u8, inputs[0u64..inputs.len()], 100i32, 0.0, 0.0, 0.0,
+        false, 0.0, 0.0, 0.0, -100.0, 0.0, 0.0, false, 0.0,
+    )
+    assert led.total_reserved > led.total_capacity
+    assert !led.is_legal
+}

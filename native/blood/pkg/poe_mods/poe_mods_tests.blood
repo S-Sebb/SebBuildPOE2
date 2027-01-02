@@ -166,3 +166,31 @@ test "a wording without effects is never called consumed unless a handler is nam
         }
     }
 }
+
+test "BUG-CORE-003 grammar maps ignite, shock and chill duration to all three stats" {
+    provide { std.sys.Host } {
+        let (c, _) = real()?
+        let g = Grammar.new(c.types)
+        let found: bool = false
+        for q in g.percent.view_of() {
+            if q.text == "duration of ignite, shock and chill on enemies" {
+                found = true
+                assert q.keys[0u64] == sebbuild.poe_types.STAT_IGNITE_DUR_INC
+                assert q.keys[1u64] == sebbuild.poe_types.STAT_SHOCK_DURATION_INC
+                assert q.keys[2u64] == sebbuild.poe_types.STAT_CHILL_DUR_INC
+            }
+        }
+        assert found
+
+        let effs = c.line_effects("20% increased duration of ignite, shock and chill on enemies", .Other, .Passive)
+        let has_ign: bool = false
+        let has_shk: bool = false
+        let has_chl: bool = false
+        for e in effs.view_of() {
+            if e.key == sebbuild.poe_types.STAT_IGNITE_DUR_INC && e.val == 20.0 { has_ign = true }
+            if e.key == sebbuild.poe_types.STAT_SHOCK_DURATION_INC && e.val == 20.0 { has_shk = true }
+            if e.key == sebbuild.poe_types.STAT_CHILL_DUR_INC && e.val == 20.0 { has_chl = true }
+        }
+        assert has_ign && has_shk && has_chl
+    }
+}

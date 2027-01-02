@@ -5,6 +5,10 @@ priv fn lua_round_sp(x: f64) -> i32 {
     std.f64.floor(x + 0.5).to_i32()
 }
 
+priv fn lua_round_dec2(x: f64) -> f64 {
+    std.f64.floor(x * 100.0 + 0.5) / 100.0
+}
+
 priv fn lua_floor_dec4(x: f64) -> f64 {
     std.f64.floor(x * 10000.0 + 1e-12) / 10000.0
 }
@@ -81,16 +85,33 @@ pub fn host_spirit_reservation(
     inc_eff: f64,
     more_eff: f64,
 ) -> i32 {
-    if inc_eff <= -100.0 || more_eff <= 0.0 {
-        return 0i32
-    }
     let flat: f64 = (base + extra) * lua_floor_dec4(res_mult)
-    if !(more_res > 0.0 && inc_res > -100.0 && flat != 0.0) {
+    if !(more_res > 0.0 && inc_res > -100.0 && flat > 0.0) {
         return 0i32
     }
-    let raw: f64 = flat * (100.0 + inc_res) / 100.0 * more_res / (1.0 + inc_eff / 100.0) / more_eff
-    let r: i32 = lua_round_sp(raw)
+    // PoB2 CalcDefence.lua:285 clamps efficiency at -100%; clamp the divisor above 0
+    // so a positive reservation becomes prohibitively expensive instead of 0 (free).
+    let eff_denom: f64 = std.f64.max(1e-4, 1.0 + std.f64.max(inc_eff, -100.0) / 100.0)
+    let more_eff_denom: f64 = std.f64.max(0.01, more_eff)
+    let raw: f64 = flat * (100.0 + inc_res) / 100.0 * more_res / eff_denom / more_eff_denom
+    let r: i32 = lua_round_sp(std.f64.min(raw, 1000000.0))
     if r > 0i32 { r } else { 0i32 }
+}
+
+priv fn host_life_reservation_pct(
+    base: f64,
+    extra: f64,
+    res_mult: f64,
+    inc_res: f64,
+    more_res: f64,
+) -> f64 {
+    let flat_pct: f64 = 0.66 * (base + extra) * lua_floor_dec4(res_mult)
+    if !(more_res > 0.0 && inc_res > -100.0 && flat_pct > 0.0) {
+        return 0.0
+    }
+    let raw: f64 = flat_pct * (100.0 + inc_res) / 100.0 * more_res
+    let r: f64 = lua_round_dec2(raw)
+    if r > 0.0 { r } else { 0.0 }
 }
 
 /// Single source of truth for Spirit & `Atziri's Communion` Life reservations on weapon set `ws` (1, 2, or 3).
@@ -149,8 +170,9 @@ pub fn resolve_skill_reservation_entries(
         let scaled_ex: f64 = sk.extra_spirit * sk.res_mult
         if sk.has_atziri_communion {
             // Atziri's Communion: converts base Spirit reservation into % max Life reserved at 0.66%/Spirit;
-            // Spirit reservation efficiency never applies to Life reservation.
-            life_reserved_pct = life_reserved_pct + 0.66 * (scaled_base + scaled_ex)
+            // inc_res/more_res still apply (PoB2 CalcDefence.lua:275-296), while Spirit reservation
+            // efficiency never applies to Life reservation.
+            life_reserved_pct = life_reserved_pct + host_life_reservation_pct(scaled_base, scaled_ex, 1.0, sk.inc_res, sk.more_res)
             out.push(SpiritReservationEntry {
                 name: sk.name.clone(),
                 base_spirit: scaled_base,
@@ -250,9 +272,20 @@ pub fn compute_spirit_ledger_with_buff_mods(
     let res_eff_more_mult: f64 = std.f64.max(0.01, 1.0 - less_spirit_res_eff_pct / 100.0)
     let resolved_entries: Vec<SpiritReservationEntry> = []
     let tot_res: i32 = 0i32
+    let has_life_entries: bool = false
+    let life_res_from_entries: f64 = 0.0
     for i in 0u64..entries_in.len() {
         let e = entries_in[i]
         if e.is_life_reserved {
+            has_life_entries = true
+            let solid_plan_mult: f64 = if e.is_persistent_buff && has_solid_plan { 0.5 } else { 1.0 }
+            life_res_from_entries = life_res_from_entries + host_life_reservation_pct(
+                e.base_spirit,
+                e.extra_spirit,
+                e.res_mult,
+                e.inc_res,
+                e.more_res * solid_plan_mult,
+            )
             resolved_entries.push(SpiritReservationEntry {
                 name: e.name.clone(),
                 base_spirit: e.base_spirit,
@@ -260,8 +293,8 @@ pub fn compute_spirit_ledger_with_buff_mods(
                 res_mult: e.res_mult,
                 inc_res: e.inc_res,
                 more_res: e.more_res,
-                inc_eff: e.inc_eff,
-                more_eff: e.more_eff,
+                inc_eff: 0.0,
+                more_eff: 1.0,
                 reserved_spirit: 0i32,
                 is_life_reserved: true,
                 is_persistent_buff: e.is_persistent_buff,
@@ -307,7 +340,7 @@ pub fn compute_spirit_ledger_with_buff_mods(
         entries: resolved_entries,
         total_reserved: tot_res,
         unreserved_spirit: unres,
-        life_reserved_pct,
+        life_reserved_pct: if has_life_entries { life_res_from_entries } else { life_reserved_pct },
         is_legal: tot_res <= total_cap,
     }
 }

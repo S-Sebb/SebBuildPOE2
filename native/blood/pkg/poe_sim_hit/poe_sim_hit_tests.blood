@@ -3661,3 +3661,57 @@ test "W2-U4 Taryn's Shiver frozen dmg taken and The Pandemonius invert res on fr
     assert approx_eq(evaluate_template_hit(tpl_p, ds_dry).post_mit[DT_COLD], 50.0, 1e-9)
     assert approx_eq(evaluate_template_hit(tpl_p, ds_frz).post_mit[DT_COLD], 150.0, 1e-9)
 }
+
+test "BUG-CORE-001 phys_as_fire_gain uses post-conversion Physical damage and preserves Lucky spread" {
+    let sb = sebbuild.poe_types.StatBlock.new()
+    let sk = make_attack_skill(100.0, 0.0)
+    let eq = make_eq("PhysAsFire")
+    let ds_gain = HitDynState.default()
+    ds_gain.phys_as_fire_gain = 0.50
+
+    // 80% Phys -> Cold conversion: retained Phys is 20, so Extra Fire is 0.50 * 20 = 10 (not 50).
+    let ws100 = make_test_ws([100.0, 0.0, 0.0, 0.0, 0.0], [100.0, 0.0, 0.0, 0.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let opts80 = TemplateBuildOptions.default()
+    opts80.has_skill_conv = true
+    opts80.skill_conv[DT_PHYS * 5u64 + DT_COLD] = 0.80
+    let tpl80 = build_skill_hit_template_with_opts(ws100, sk, eq, [], EnemyDefenseProfile.zero(), opts80)
+    let hb80 = evaluate_template_hit(tpl80, ds_gain)
+    assert approx_eq(hb80.pre_mit[DT_PHYS], 20.0, 1e-9)
+    assert approx_eq(hb80.pre_mit[DT_COLD], 80.0, 1e-9)
+    assert approx_eq(hb80.pre_mit[DT_FIRE], 10.0, 1e-9)
+    assert approx_eq(hb80.post_mit[DT_FIRE], 10.0, 1e-9)
+
+    // Re-evaluating the same template without phys_as_fire_gain must not leak prior gain.
+    let hb80_zero = evaluate_template_hit(tpl80, HitDynState.default())
+    assert approx_eq(hb80_zero.pre_mit[DT_FIRE], 0.0, 1e-9)
+
+    // 100% Phys -> Light conversion: retained Phys is 0, so Extra Fire is 0.
+    let opts100 = TemplateBuildOptions.default()
+    opts100.has_skill_conv = true
+    opts100.skill_conv[DT_PHYS * 5u64 + DT_LIGHT] = 1.0
+    let tpl100 = build_skill_hit_template_with_opts(ws100, sk, eq, [], EnemyDefenseProfile.zero(), opts100)
+    let hb100 = evaluate_template_hit(tpl100, ds_gain)
+    assert approx_eq(hb100.pre_mit[DT_PHYS], 0.0, 1e-9)
+    assert approx_eq(hb100.pre_mit[DT_FIRE], 0.0, 1e-9)
+
+    // Embitter redirects phys_as_fire_gain to Cold using post-conversion Physical damage.
+    let opts_emb = TemplateBuildOptions.default()
+    opts_emb.has_skill_conv = true
+    opts_emb.skill_conv[DT_PHYS * 5u64 + DT_LIGHT] = 0.80
+    opts_emb.embitter = true
+    let tpl_emb = build_skill_hit_template_with_opts(ws100, sk, eq, [], EnemyDefenseProfile.zero(), opts_emb)
+    let hb_emb = evaluate_template_hit(tpl_emb, ds_gain)
+    assert approx_eq(hb_emb.pre_mit[DT_FIRE], 0.0, 1e-9)
+    assert approx_eq(hb_emb.pre_mit[DT_COLD], 10.0, 1e-9)
+
+    // Mixed base damage (Phys 10..100, Light 50..50) with Lucky preserves exact Phys spread on Extra Fire:
+    // Fire range is 5..50 => lucky expected = 5 + (2/3) * (50 - 5) = 35.0.
+    let ws_mix = make_test_ws([10.0, 0.0, 0.0, 50.0, 0.0], [100.0, 0.0, 0.0, 50.0, 0.0], 1.0, 0.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sb)
+    let tpl_mix = build_skill_hit_template(ws_mix, sk, eq, [], EnemyDefenseProfile.zero())
+    let ds_lucky = HitDynState.default()
+    ds_lucky.phys_as_fire_gain = 0.50
+    ds_lucky.all_damage_lucky = true
+    let hb_mix = evaluate_template_hit(tpl_mix, ds_lucky)
+    assert approx_eq(hb_mix.pre_mit[DT_FIRE], 35.0, 1e-9)
+    assert approx_eq(hb_mix.post_mit[DT_FIRE], 35.0, 1e-9)
+}

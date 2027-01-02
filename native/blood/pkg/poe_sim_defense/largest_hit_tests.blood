@@ -182,3 +182,43 @@ test "Guard absorbs before ES bypass while Runic Ward absorbs fatal damage after
     }).phys_max_hit
     assert std.f64.abs(guard_no_bp - 31500.0) < 0.01
 }
+
+test "BUG-CORE-005 non-physical and non-Doryani max hits use exact LargestHit pool ordering" {
+    // 1000 Life, 30000 ES, 0% all res, 10% ES bypass, 0 Armour:
+    // - 500 Runic Ward (after ES bypass): 0.1 * raw <= 1000 + 500 => raw = 15000.
+    // - 500 Guard (before ES bypass): 0.1 * (raw - 500) <= 1000 => raw = 10500.
+    let ws = make_test_ws_stats(1000.0, 30000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0u64)
+    let d_ward = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        runic_ward_max: 500.0,
+    })
+    let d_guard = compute_defense_for_ws_with(ws, 82i32, false, DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.1,
+        guard_amount: 500.0,
+    })
+    assert std.f64.abs(d_ward.fire_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_ward.cold_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_ward.light_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_ward.chaos_max_hit - 15000.0) < 0.05
+    assert std.f64.abs(d_guard.fire_max_hit - 10500.0) < 0.05
+    assert std.f64.abs(d_guard.cold_max_hit - 10500.0) < 0.05
+    assert std.f64.abs(d_guard.light_max_hit - 10500.0) < 0.05
+    assert std.f64.abs(d_guard.chaos_max_hit - 10500.0) < 0.05
+    assert d_ward.ele_ehp > d_guard.ele_ehp
+    assert d_ward.chaos_ehp > d_guard.chaos_ehp
+
+    // Chaos hit with 50% Chaos shifted to Fire (0% res), 1000 Life, 1000 ES, 500 Guard, 20% bypass:
+    // Guard absorbs Fire (other) before Chaos; then ES absorbs Chaos first at 2x cost (500 Chaos uses 1000 ES).
+    // At raw = 2000: other=1000 (Guard->500), chaos=1000 (ES->500); rem=500+500=1000 == Life.
+    let ws_ch = make_test_ws_stats(1000.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0u64)
+    let ex_ch_guard = DefenseExtras {
+        bare_pob: false,
+        damage_bypasses_es_frac: 0.2,
+        guard_amount: 500.0,
+    }
+    ex_ch_guard.conv[21u64] = 0.5 // Chaos (row 4) -> Fire (col 1)
+    let d_ch_guard = compute_defense_for_ws_with(ws_ch, 82i32, false, ex_ch_guard)
+    assert std.f64.abs(d_ch_guard.chaos_max_hit - 2000.0) < 0.05
+}

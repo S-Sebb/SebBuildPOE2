@@ -1167,14 +1167,17 @@ pub fn compute_defense_for_ws_with(
     let nl_mh: f64 = 0.0
     let has_nch: bool = false
     let nch_mh: f64 = 0.0
-    if ex.has_doryanis_prototype {
+    // Use the exact LargestHit solver for elemental and chaos hits whenever Doryani's Prototype,
+    // Guard, Runic Ward, or ES bypass is active so pool ordering matches Keywords.txt:3252-3260,5974-5976.
+    let exact_nonphys: bool = hit.guard > 0.0 || hit.ward > 0.0 || bypass > 0.0
+    if ex.has_doryanis_prototype || exact_nonphys {
         let sh_f: [f64; 5] = normalized_row(mat, 1u64)
-        if sh_f[3u64] > 0.0 {
+        if exact_nonphys || sh_f[3u64] > 0.0 {
             has_nf = true
             nf_mh = hit.solve(sh_f) * em_s
         }
         let sh_c: [f64; 5] = normalized_row(mat, 2u64)
-        if sh_c[3u64] > 0.0 {
+        if exact_nonphys || sh_c[3u64] > 0.0 {
             has_nc = true
             nc_mh = hit.solve(sh_c) * em_s
         }
@@ -1182,7 +1185,7 @@ pub fn compute_defense_for_ws_with(
         has_nl = true
         nl_mh = hit.solve(sh_l) * em_s
         let sh_ch: [f64; 5] = normalized_row(mat, 4u64)
-        if sh_ch[3u64] > 0.0 {
+        if exact_nonphys || sh_ch[3u64] > 0.0 {
             has_nch = true
             nch_mh = hit.solve(sh_ch) * cm_s
         }

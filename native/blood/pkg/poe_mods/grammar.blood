@@ -350,7 +350,7 @@ pub fn Grammar.new(t: SkillTypes) -> Grammar {
         ("effect of chill on you", one(NO_KEY)),
         ("effect of shock on you", one(NO_KEY)),
         ("magnitude of ignite on you", one(NO_KEY)),
-        ("duration of ignite, shock and chill on enemies", two(sebbuild.poe_types.STAT_IGNITE_DUR_INC, sebbuild.poe_types.STAT_SHOCK_DURATION_INC)),
+        ("duration of ignite, shock and chill on enemies", three(sebbuild.poe_types.STAT_IGNITE_DUR_INC, sebbuild.poe_types.STAT_SHOCK_DURATION_INC, sebbuild.poe_types.STAT_CHILL_DUR_INC)),
         ("flask charges used", one(NO_KEY)),
         ("charm charges used", one(NO_KEY)),
         ("buff effect", one(NO_KEY)),
