@@ -2165,6 +2165,7 @@ pub fn step_utility_casts_session(
         st.util.next_warcry_t = st.t + st.util.ic_cd_s
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, st.util.ic_cd_s)
         st.util.ic_destabilised_until = st.t + 8.0
+        if st.util.blind.warcries { st.debuff_around(cfg, WARCRY_REACH_M, st.t + BLIND_S, -1.0) }
         return true
     }
 

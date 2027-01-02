@@ -42,3 +42,15 @@ test "A projectile Blinds and Intimidates everyone it hits, as a swing does" {
     assert st.near[2u64].blinded_until < 0.0 && st.near[2u64].intimidated_until < 0.0
 }
 
+
+test "Infernal Cry Blinds like every other Warcry where Warcries inflict Blind" {
+    let cfg = make_base_cfg(.Boss, 10.0)
+    cfg.boss_max_hp = 1e9
+    cfg.init_utilities.enabled = true
+    cfg.init_utilities.has_infernal_cry = true
+    let plain = simulate_timeline(cfg.clone(), hit_for_weakness)
+    cfg.init_utilities.blind.warcries = true
+    let blinding = simulate_timeline(cfg, hit_for_weakness)
+    assert (blinding.activated_mask & ACT_INFERNAL_CRY) != 0u64
+    assert plain.weakness.blinded == 0.0 && blinding.weakness.blinded > 0.3
+}
