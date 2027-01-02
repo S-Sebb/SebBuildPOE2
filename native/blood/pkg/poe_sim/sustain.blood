@@ -181,6 +181,32 @@ priv fn first_sustain_failure(
     .None
 }
 
+/// Is this variant of a finalist legal over every replay, with a higher objective? Only the
+/// scored layouts decide the objective, so a variant that loses on them needs no others.
+pub fn beats_finalist(
+    world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
+    stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
+    objective: f64, mut memo: TimelineMemo,
+) -> bool {
+    let r = evaluate_build_state(world, spec, stage, state)
+    enforce_final_skill_roles(stage, state, mut r)
+    if !r.legal { return false }
+    let (hydrated, errors) = hydrate_state_for_eval_with_errors(world, state)
+    let measured = LayoutScores {}
+    for c in sustain_cases(spec.build_id) {
+        if !c.scored { continue }
+        let replay = c.replay
+        replay.fail_fast = true
+        let result = evaluate_hydrated_cached(world, spec, stage, hydrated, errors.view_of(), replay, .None, mut memo)
+        let tl = if replay.is_wave() { result.exp_timeline } else { result.clear_timeline }
+        if !c.passes(tl) { return false }
+        measured.observe(c, tl)
+    }
+    if score_measured_layouts(world, spec, stage, state, measured).objective <= objective { return false }
+    enforce_final_sustain_cached(world, spec, stage, state, mut r, mut memo)
+    r.legal && r.objective > objective
+}
+
 pub fn final_sustain_ok(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,

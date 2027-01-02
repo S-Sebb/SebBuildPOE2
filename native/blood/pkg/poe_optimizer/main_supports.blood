@@ -4,7 +4,8 @@
 namespace sebbuild.poe_optimizer
 
 priv const SUPPORT_SCANS: i32 = 3i32
-// Full replays per scan. Gains in the short windows often do not survive them.
+// Full replays per scan, shared by the main skills still being fitted. Gains in the
+// short windows often do not survive them.
 priv const SUPPORT_REPLAYS: u64 = 8u64
 
 // Swap or add one support on each main skill.
@@ -67,6 +68,9 @@ fn refit_main_supports(
         gains.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
             if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal }
         })
+        let fitting = 0u64
+        for host in 0u64..st.skills.len() { if hosts.contains(host) { fitting += 1u64 } }
+        let share = SUPPORT_REPLAYS / std.num.max(1u64, fitting)
         let moved = false
         for host in 0u64..st.skills.len() {
             if moved || settled.contains(host) || !hosts.contains(host) { continue }
@@ -74,7 +78,7 @@ fn refit_main_supports(
             for g in gains.view_of() {
                 let k = g.1
                 if hosts[k] != host { continue }
-                if replays == SUPPORT_REPLAYS { break }
+                if replays == share { break }
                 replays += 1u64
                 if !measured_challenge(world, spec, stage, mut pool, st, score, trials[k], scores[k]) { continue }
                 st = trials[k].clone()
@@ -82,7 +86,7 @@ fn refit_main_supports(
                 moved = true
                 break
             }
-            // What failed eight replays fails again. Only the other skill can go on.
+            // What failed its replays fails again. Only the other skill can go on.
             if !moved { settled.push(host) }
         }
         if !moved { break }

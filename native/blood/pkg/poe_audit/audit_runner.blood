@@ -4515,6 +4515,27 @@ fn compute_unused_gem_links(
     }
 }
 
+// Candidates for one link that are legal in the short windows, the best of those first.
+priv fn by_short_score(
+    world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec, sp: sebbuild.poe_types.StageSpec,
+    st: sebbuild.poe_types.BuildState, sk_idx: u64, cands: [str],
+) -> Vec<str> needs { std.tasks.Tasks } {
+    let scores = std.tasks.par_map<str, Option<f64>>(cands, |name| {
+        let trial = st.clone()
+        trial.skills[sk_idx].supports.push(name.clone())
+        let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
+        if r.legal { .Some(r.objective) } else { .None }
+    })
+    let order = Vec.new<(f64, u64)>()
+    for i in 0u64..scores.len() { if scores[i] is .Some(x) { order.push((x, i)) } }
+    order.sort_by({ (a: (f64, u64), b: (f64, u64)) -> std.Ordering =>
+        if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else if a.1 < b.1 { .Less } else { .Greater }
+    })
+    let out = Vec.new<str>()
+    for x in order.view_of() { out.push(cands[x.1].clone()) }
+    out
+}
+
 priv fn count_unused_gem_links_with_world(
     world: sebbuild.poe_sim.WorldContext,
     spec: sebbuild.poe_types.BuildSpec,
@@ -4534,9 +4555,10 @@ priv fn count_unused_gem_links_with_world(
     let unused = 0i32
     for (sk_idx, cands) in skill_cands {
         // Each probe starts from the original loadout. Bound temporary state
-        // and stop at the first batch containing a legal improvement. One is
-        // usually among the first, so start small: a full replay of a whole
-        // batch costs seconds.
+        // and stop at the first batch containing a legal improvement. Any one
+        // settles the link, so replay the most promising first and start small:
+        // a full replay of a whole batch costs seconds.
+        let cands = if measured { by_short_score(world, spec, sp, st, sk_idx, cands.view_of()) } else { cands.clone() }
         let start = 0u64
         let batch = 16u64
         while start < cands.len() {
@@ -4556,11 +4578,11 @@ priv fn count_unused_gem_links_with_world(
                 for i in first..std.num.min(first + stride, end) {
                     let trial = st.clone()
                     trial.skills[sk_idx].supports.push(cands[i].clone())
-                    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
                     if measured {
-                        sebbuild.poe_sim.enforce_final_skill_roles(sp, trial, mut r)
-                        sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, sp, trial, mut r, mut memo)
+                        if sebbuild.poe_sim.beats_finalist(world, spec, sp, trial, objective + 1e-6, mut memo) { return true }
+                        continue
                     }
+                    let r = sebbuild.poe_sim.evaluate_build_state(world, spec, sp, trial)
                     if r.legal && r.objective > objective + 1e-6 { return true }
                 }
                 false
