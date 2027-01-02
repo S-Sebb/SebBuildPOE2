@@ -1261,13 +1261,13 @@ priv fn finish_utility_cast_session_ex(
     settle_pools(mut st, cfg, session)
     let (_, before_cost_mana) = session.current_pools()
     session.spend(t0, mc, lc, waive_mana)
+    let (_, post_spend_mana) = session.current_pools()
+    if !cfg.blood_magic && mc > 0.0 {
+        st.total_mana_spent = st.total_mana_spent + std.f64.max(0.0, before_cost_mana - post_spend_mana)
+    }
     // Atziris_Impatience.txt:46-48. The loss follows successful use.
     apply_atziri_loss(mut st, cfg, mut session, atziri_loss_pct)
     let (after_cost_life, after_cost_mana) = session.current_pools()
-    if !cfg.blood_magic && mc > 0.0 {
-        let spent_u: f64 = std.f64.max(0.0, before_cost_mana - after_cost_mana)
-        st.total_mana_spent = st.total_mana_spent + spent_u
-    }
     pools_paid(mut st, cfg, after_cost_life, after_cost_mana)
     if u_red_n > 0i32 && u_red_amt > 0.0 {
         for _ in 0i32..u_red_n {
@@ -1890,7 +1890,12 @@ pub fn step_utility_casts_session(
                     st.coc_energy = std.f64.max(0.0, st.coc_energy - 10.0)
                 }
                 st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
+                let (_, c_pre_mana) = session.current_pools()
                 session.spend(t, st.util.curses[cu].mana_cost, 0.0, false)
+                if !cfg.blood_magic && st.util.curses[cu].mana_cost > 0.0 {
+                    let (_, c_post_mana) = session.current_pools()
+                    st.total_mana_spent = st.total_mana_spent + std.f64.max(0.0, c_pre_mana - c_post_mana)
+                }
                 if cfg.blood_magic {
                     credit_zerphi_spend(mut st, cfg, session.last_paid_skill_life, .Other)
                 }
@@ -1963,7 +1968,12 @@ pub fn step_utility_casts_session(
                     st.coc_energy = std.f64.max(0.0, st.coc_energy - 10.0)
                 }
                 st.meta_energy = std.f64.max(st.coc_energy, st.coea_energy)
+                let (_, am_pre_mana) = session.current_pools()
                 session.spend(t, st.util.am_mana, 0.0, false)
+                if !cfg.blood_magic && st.util.am_mana > 0.0 {
+                    let (_, am_post_mana) = session.current_pools()
+                    st.total_mana_spent = st.total_mana_spent + std.f64.max(0.0, am_pre_mana - am_post_mana)
+                }
                 if cfg.blood_magic {
                     credit_zerphi_spend(mut st, cfg, session.last_paid_skill_life, .Other)
                 }
