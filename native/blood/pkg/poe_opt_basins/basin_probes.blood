@@ -23,16 +23,6 @@ pub enum BasinKind {
     FlatCdBody,
 }
 
-pub fn BasinKind.as_str(k: BasinKind) -> str {
-    match k {
-        .ChaosInoculation => "chaos_inoculation",
-        .ItemGrantedClearSkill => "item_granted_clear_skill",
-        .Surrounded => "surrounded",
-        .EleToChaos => "ele_to_chaos",
-        .FlatCdBody => "flat_cd_body",
-    }
-}
-
 pub struct BasinProbeSpec {
     pub kind: BasinKind,
     pub name: str,

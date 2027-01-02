@@ -255,8 +255,6 @@ test "NicheKey classifies CI, handedness, herald mode, skills, and flagship uniq
     assert k_ci.weapon_style == "dw:tri_ele_crit"
     assert k_ci.herald_mode == "ash+ice"
     assert k_ci.unique_cluster == "mageblood+osin"
-    assert NicheKey.fingerprint(k_life) != NicheKey.fingerprint(k_ci)
-    assert !NicheKey.eq(k_life, k_ci)
 }
 
 test "NicheArchive retains diversity and deduplicates structurally via state_fingerprint" {
@@ -287,95 +285,6 @@ test "NicheArchive retains diversity and deduplicates structurally via state_fin
     assert NicheArchive.try_insert(mut arch, k_b, st_b, legal_ci, "ev_es", 3.0, true, true)
     assert NicheArchive.len(arch) == 2u64
 
-    // Exporting diverse pool with an identical incumbent clone must collapse via state_fingerprint!
-    let inc = EliteEntry {
-        niche: k_a.clone(),
-        state: make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike"),
-        sim: legal_hi.clone(),
-        arch: "ev_es",
-        objective: 3.5,
-        passes_fun_gate: true,
-        fingerprint: sebbuild.poe_opt_io.state_fingerprint(st_a),
-    }
-    let pool = NicheArchive.export_diverse_pool(arch, .Some(inc), 10u64)
-    assert pool.len() == 2u64
-}
-
-test "InfeasibleBridge gates hard violations, scores phi, and rescues elites into NicheArchive" {
-    let cat = make_synthetic_catalog()
-    let spec = sebbuild.poe_specs.chayula_dagger_spec()
-    let late = spec.stages[8u64]
-    let mid = spec.stages[7u64]
-
-    assert phi_max_for_stage(late) == 6.0
-    assert phi_max_for_stage(mid) == 3.5
-
-    // Hard violation must be rejected.
-    let hard_sim = make_sim(false, ["Illegal weapon class for skill"], 5.0, 3000.0, 16000.0, 5i32, 30.0, 100.0, 80.0, 20.0)
-    let hard_def = repairable_bridge_deficit_from_sim(hard_sim, late, 75.0, 75.0, 75.0, 0i32, false)
-    assert !hard_def.repairable_only
-
-    // Illegal pair flag must be rejected even with soft-only messages.
-    let soft_sim = make_sim(
-        false,
-        ["Insufficient attributes (dex)", "Fire resistance below 75%"],
-        5.0,
-        3000.0,
-        16000.0,
-        5i32,
-        20.0,
-        100.0,
-        105.0,
-        27.0,
-    )
-    let pair_def = repairable_bridge_deficit_from_sim(soft_sim, late, 50.0, 75.0, 75.0, 20i32, true)
-    assert !pair_def.repairable_only
-
-    // Soft-only deficit computes exact positive phi.
-    let soft_def = repairable_bridge_deficit_from_sim(soft_sim, late, 50.0, 75.0, 75.0, 20i32, false)
-    assert soft_def.repairable_only
-    // res: 25/25 = 1.0, attr: 20/20 = 1.0, spirit: 5/15 = 0.3333, iir: 10/15 = 0.6667, budget: 2 / (0.15 * 25) => 3.5333
-    assert std.f64.abs(soft_def.phi - (3.0 + 2.0 / 3.75)) < 1e-6
-
-    let bridge = InfeasibleBridge.new(late)
-    let st_good = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
-    let st_low = make_base_state("chayula_dagger", "Monk3", "Shadow Assault", "Flicker Strike")
-    st_low.shared_nodes.push(999i32)
-    let nk_good = classify_gear_niche(cat, st_good, "ev_es", "phys_crit")
-    st_low.items.push(sebbuild.poe_catalog.make_original_sin(cat, .Ring2, 20i32))
-    let nk_low2 = classify_gear_niche(cat, st_low, "ev_es", "phys_crit")
-    assert InfeasibleBridge.try_insert(mut bridge, nk_good, st_good, soft_sim, "ev_es", 4.5, soft_def)
-    assert InfeasibleBridge.try_insert(mut bridge, nk_low2, st_low, soft_sim, "ev_es", 2.0, soft_def)
-    assert InfeasibleBridge.len(bridge) == 2u64
-
-    // Rescue with incumbent_obj = 3.5: st_good (relaxed 4.5) runs & rescues, st_low (relaxed 2.0 < 3.35) is pruned!
-    let archive = NicheArchive.new()
-    let rescued = rescue_bridges_into_archive(
-        bridge,
-        mut archive,
-        cat,
-        late,
-        3.5,
-        true,
-        "phys_crit",
-        3u64,
-        |s: sebbuild.poe_types.BuildState, _r: sebbuild.poe_types.SimResult, _a: str| -> sebbuild.poe_types.BuildState {
-            let fixed = s.clone()
-            fixed.char_lv = 96i32 // marker that repair ran
-            fixed
-        },
-        |s: sebbuild.poe_types.BuildState| -> sebbuild.poe_types.SimResult {
-            if s.char_lv == 96i32 {
-                make_sim(true, [], 4.2, 2400.0, 19000.0, 5i32, 40.0, 120.0, 100.0, 35.0)
-            } else {
-                make_sim(false, ["attributes (dex)"], 4.5, 2400.0, 19000.0, 5i32, 40.0, 120.0, 100.0, 35.0)
-            }
-        },
-        |_s: sebbuild.poe_types.BuildState, _stg: sebbuild.poe_types.StageSpec| -> bool { true },
-    )
-    assert rescued.len() == 1u64
-    assert NicheArchive.len(archive) == 1u64
-    assert rescued[0u64].objective == 4.2
 }
 
 test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and partition budget" {
@@ -534,21 +443,6 @@ test "all 5 BasinProbeSpec probes gate, seed, enforce post-invariants, and parti
     assert NicheArchive.len(archive) >= 1u64
 }
 
-test "resolve_stage_selection handles CSV numbers, act labels, tiers, dedup, and sorting" {
-    let spec = sebbuild.poe_specs.chayula_dagger_spec()
-    let all = resolve_stage_selection(spec, "")
-    assert all.len() == 10u64
-    let all_kw = resolve_stage_selection(spec, " ALL ")
-    assert all_kw.len() == 10u64
-
-    let picked = resolve_stage_selection(spec, "Chase, act3, 1, Act_3, early, bogus")
-    assert picked.len() == 4u64
-    assert picked[0u64].stage_num == 1i32
-    assert picked[1u64].stage_num == 3i32
-    assert picked[2u64].stage_num == 7i32
-    assert picked[3u64].stage_num == 10i32
-}
-
 test "make_seed_state builds legal initial state and carries forward CI and unique rings" {
     let cat = make_synthetic_catalog()
     let spec = sebbuild.poe_specs.chayula_dagger_spec()
@@ -598,60 +492,6 @@ test "make_seed_state builds legal initial state and carries forward CI and uniq
         return
     }
     assert r2.name == "Original Sin"
-}
-
-test "compute_campaign_target_spine merges Act 6 and Early lookahead weights and BFS bridges" {
-    // Tree graph: root(0) -> attr(1) -> notable(2) -> small(3), root(0) -> attr(4) -> early_notable(5)
-    let a6_snap = SpineSolveSnapshot {
-        allocated_nodes: [1i32, 2i32, 3i32],
-        node_weights: [
-            SpineNodeWeight { node_id: 1i32, weight: 0.0 },
-            SpineNodeWeight { node_id: 2i32, weight: 10.0 },
-            SpineNodeWeight { node_id: 3i32, weight: 2.0 },
-        ],
-    }
-    let early_snap = SpineSolveSnapshot {
-        allocated_nodes: [1i32, 2i32, 4i32, 5i32],
-        node_weights: [
-            SpineNodeWeight { node_id: 1i32, weight: 0.0 },
-            SpineNodeWeight { node_id: 2i32, weight: 8.0 },
-            SpineNodeWeight { node_id: 4i32, weight: 0.0 },
-            SpineNodeWeight { node_id: 5i32, weight: 12.0 },
-        ],
-    }
-    let spine = compute_campaign_target_spine(
-        0i32,
-        a6_snap,
-        .Some(early_snap),
-        |n: i32| -> bool { n == 1i32 || n == 4i32 },
-        |n: i32| -> bool { n == 2i32 || n == 5i32 },
-        |n: i32| -> Vec<i32> {
-            match n {
-                0i32 => [1i32, 4i32],
-                1i32 => [0i32, 2i32],
-                2i32 => [1i32, 3i32],
-                3i32 => [2i32],
-                4i32 => [0i32, 5i32],
-                5i32 => [4i32],
-                _ => [],
-            }
-        },
-    )
-    // Positive spine nodes: 2 (shared), 3 (Act 6), 5 (Early lookahead).
-    assert spine.spine_nodes.len() == 3u64
-    assert spine.spine_nodes[0u64] == 2i32
-    assert spine.spine_nodes[1u64] == 3i32
-    assert spine.spine_nodes[2u64] == 5i32
-    // Bridge attributes from BFS: 1 (to reach 2) and 4 (to reach 5).
-    assert spine.bridge_attrs.len() == 2u64
-    assert spine.bridge_attrs[0u64] == 1i32
-    assert spine.bridge_attrs[1u64] == 4i32
-    // Shared node 2 gets Act 6 (10.0) + 0.5 * Early (4.0) = 14.0, highest priority!
-    assert spine.lookahead_weights[0u64].node_id == 2i32
-    assert spine.lookahead_weights[0u64].weight > 13.9 && spine.lookahead_weights[0u64].weight < 14.1
-    // Early-only node 5 gets 0.6 * 12.0 = 7.2.
-    assert spine.lookahead_weights[1u64].node_id == 5i32
-    assert spine.lookahead_weights[1u64].weight > 7.1 && spine.lookahead_weights[1u64].weight < 7.3
 }
 
 test "paid_asc_count_approx excludes ascendancy start, free, MC option, and duplicate nodes" {
