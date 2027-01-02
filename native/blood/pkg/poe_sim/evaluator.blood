@@ -10329,6 +10329,11 @@ priv fn count_asc_costs_and_bonus_passives(
     (spent_asc, bonus_passives)
 }
 
+pub fn unspent_ascendancy(world: WorldContext, stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState) -> i32 {
+    let (spent, _) = count_asc_costs_and_bonus_passives(world, st.asc_nodes.view_of())
+    std.num.max(0i32, stage.asc_pts - spent)
+}
+
 // Audit A #41: Explicitly translate `poe_sim_timeline.ACT_*` bits into
 // `poe_sim_defense.FUN_*` category bits (never pass raw `ACT_*` mask into `fun_eval`).
 priv fn shade_fun_mask(procs: i32, damage: f64, total: f64) -> u64 {

@@ -731,6 +731,9 @@ pub struct SimResult {
     pub exp_timeline: TimelineReport,
     pub def_ws1: DefenseSummary,
     pub def_ws2: DefenseSummary,
+    // Ascendancy points the stage has earned and this build leaves unused.
+    // Only set on fully measured builds.
+    pub unspent_asc: i32 = 0i32,
 }
 
 @derive(Copy, Eq)

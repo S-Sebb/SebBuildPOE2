@@ -13,3 +13,23 @@ test "a refit that always finds a new winner stops at its round limit and says s
     assert !cut
     assert few == 8u64
 }
+
+test "a measured build with unspent Ascendancy points does not meet the stage gates" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv } {
+        let root = find_repo_root()
+        let world = sebbuild.poe_sim.load_world_context(root)?
+        let spec = sebbuild.poe_specs.maa_sword_spec()
+        let stage = spec.stages[5u64].clone()
+        let loaded = load_warm_start_stages(root, spec)
+        let .Some(saved) = find_warm_stage(loaded.view_of(), stage.stage_num) else { assert false; return }
+        assert sebbuild.poe_sim.unspent_ascendancy(world, stage, saved.state) == 0i32
+        let short = saved.state.clone()
+        let _ = short.asc_nodes.pop()?
+        assert sebbuild.poe_sim.unspent_ascendancy(world, stage, short) == 1i32
+        let r = saved.sim.clone()
+        r.legal = true
+        assert stage_gates_met(saved.state, r, stage)
+        r.unspent_asc = 1i32
+        assert !stage_gates_met(saved.state, r, stage)
+    }
+}

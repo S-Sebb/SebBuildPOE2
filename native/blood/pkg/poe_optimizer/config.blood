@@ -195,6 +195,8 @@ pub fn stage_gates_met(
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
     if !r.legal || !damage_qualified(stage, r) || !mana_sustainable(r) || !sebbuild.poe_opt_repairs.boots_meet_floor(st, stage) { return false }
+    // A build that still has Ascendancy points to spend is not finished.
+    if r.unspent_asc > 0i32 { return false }
     if stage.min_fun_criteria > 0i32 && r.fun_criteria_met < stage.min_fun_criteria {
         return false
     }

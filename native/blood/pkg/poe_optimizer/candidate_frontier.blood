@@ -35,6 +35,7 @@ priv fn measure_finalist(
     short: sebbuild.poe_types.SimResult,
 ) -> sebbuild.poe_types.SimResult {
     let r = short.clone()
+    r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, stage, st)
     sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
     sebbuild.poe_sim.enforce_final_sustain(world, spec, stage, st, mut r)
     r
@@ -54,6 +55,7 @@ fn measure_or_reuse(
     // Never score under the relaxed admission gates or a short-probe floor.
     let stage = pool.scoring_stage
     let r = short.clone()
+    r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, stage, st)
     sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut r)
     sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, st, mut r, mut pool.timelines)
     remember_measurement(world, spec, st, key, r, mut pool)
@@ -235,6 +237,7 @@ fn benchmark_finalists(
         let serial = Vec.new<sebbuild.poe_types.SimResult>()
         for i in shortlist.view_of() {
             let r = trials[i].clone()
+            r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, stage, unique[i])
             sebbuild.poe_sim.enforce_final_skill_roles(stage, unique[i], mut r)
             sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, stage, unique[i], mut r, mut pool.timelines)
             serial.push(r)

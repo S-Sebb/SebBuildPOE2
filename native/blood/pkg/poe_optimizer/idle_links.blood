@@ -55,6 +55,7 @@ priv fn refill_link(
         let out = Vec.new<sebbuild.poe_types.SimResult>()
         for k in first..std.num.min(first + REFILL_GROUP, order.len()) {
             let r = quick[order[k]].clone()
+            r.unspent_asc = sebbuild.poe_sim.unspent_ascendancy(world, scoring, trials[order[k]])
             sebbuild.poe_sim.enforce_final_skill_roles(scoring, trials[order[k]], mut r)
             sebbuild.poe_sim.enforce_final_sustain_cached(world, spec, scoring, trials[order[k]], mut r, mut memo)
             out.push(r)
