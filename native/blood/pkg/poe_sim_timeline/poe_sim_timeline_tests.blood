@@ -7883,6 +7883,14 @@ test "A swing hits the enemies in its reach and arc, a single-target strike only
     cfg.on_kills = KillBonus { area: 50.0, area_base: 1.0 }
     st.note_kill(1.0, 0.0)
     assert std.f64.abs(live_replay(st, cfg, 2.0).reach_m - 2.1 * 0.86) < 1e-9
+    // Shadow Assault stays narrow: more area makes the stab longer, never the Shade's line wider.
+    p.set_swing("shadow assault", 1.4, 0.0)
+    for scale in [0.7f64, 1.0, 2.0] {
+        p.set_area(scale, true)
+        // From 1.4 m in front of the first enemy: the one right behind it, none of those beside it.
+        assert dash_path_hits(p, 0.0, 1.4, 0u64, 3u64)
+        for j in [1u64, 2u64, 4u64, 5u64] { assert !dash_path_hits(p, 0.0, 1.4, 0u64, j) }
+    }
     // Neither a strike without area damage nor Eviscerate, whose own zone grows.
     p.set_swing("dagger stab", 1.4, 0.0)
     p.set_area(2.0, false)
