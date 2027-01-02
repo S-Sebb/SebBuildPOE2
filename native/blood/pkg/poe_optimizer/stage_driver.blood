@@ -2285,6 +2285,7 @@ fn run_gear_and_unique_phase(
                 if parent is .Some(it) {
                     if it.rarity == .Rare && it.corrupted {
                         for upgrade in stage_special_upgrades(world, stage, it) { entries.push(upgrade.clone()) }
+                        for upgrade in other_rare_upgrades(world, stage, anchor, it) { entries.push(upgrade.clone()) }
                     }
                     if it.rarity != .Rare || !sebbuild.poe_gear_synth.item_is_modifiable(it) { parent = .None }
                 }

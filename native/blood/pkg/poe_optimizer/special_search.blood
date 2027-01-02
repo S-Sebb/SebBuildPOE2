@@ -162,9 +162,14 @@ priv fn worth_trying(st: sebbuild.poe_types.BuildState, m: sebbuild.poe_items.Sp
 // fixed order, which knows nothing about the build.
 priv fn other_rare_upgrades(
     world: sebbuild.poe_sim.WorldContext, stage: sebbuild.poe_types.StageSpec,
-    st: sebbuild.poe_types.BuildState, item: sebbuild.poe_types.LiteralItem,
+    st: sebbuild.poe_types.BuildState, finished: sebbuild.poe_types.LiteralItem,
 ) -> Vec<sebbuild.poe_types.LiteralItem> {
-    if stage.is_campaign() || item.rarity != .Rare || item.corrupted || item.is_sanctified || !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
+    if stage.is_campaign() || finished.rarity != .Rare || finished.is_sanctified || finished.sacrifice_cost_floor_div > 0.0 { return [] }
+    // A corrupted item cannot be changed. Make it again with the new affix, and corrupt it last.
+    let item = finished.clone()
+    item.corrupted = false
+    item.corrupted_implicit_lines = []
+    if !sebbuild.poe_gear_synth.item_is_modifiable(item) { return [] }
     let .Some(id) = world.items.base_by_name.lookup_str(item.base_name) else { return [] }
     if id.to_u64() >= world.items.base_spawn_tags.len() { return [] }
     let base = world.items.bases[id.to_u64()]
@@ -203,6 +208,12 @@ priv fn other_rare_upgrades(
                 done.push(key)
                 out.push(up)
             }
+        }
+    }
+    if finished.corrupted {
+        for i in 0u64..out.len() {
+            out[i].corrupted = true
+            out[i].corrupted_implicit_lines = finished.corrupted_implicit_lines.clone()
         }
     }
     priced_upgrades(world, stage, out)

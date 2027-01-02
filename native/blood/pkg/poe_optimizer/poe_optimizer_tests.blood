@@ -1375,6 +1375,19 @@ test "gear search refinalizes base implicits and generates distinct offensive ra
         let .Some(ring) = born else { fail sebbuild.poe_items.ItemError { msg: "no birthed ring" } }
         assert sebbuild.poe_opt_repairs.item_global_stat(ring, sebbuild.poe_types.STAT_REMNANT_PICKUP_RANGE_INC) >= 36.0
         assert ring.cost_div > 1.0 && ring.price_source == .Fallback && plain > 0.0
+        // Corrupted jewellery can be made again with such an affix. It stays corrupted and pays for both.
+        let sealed = rings[0].clone()
+        sealed.corrupted = true
+        sealed.corrupted_implicit_lines = ["56% increased Damage"]
+        let again = other_rare_upgrades(world, stage, collector, sealed)
+        assert again.len() >= 1u64
+        for it in again {
+            assert it.corrupted && it.corrupted_implicit_lines == sealed.corrupted_implicit_lines
+            let before = it.clone()
+            before.corrupted = false
+            before.corrupted_implicit_lines = []
+            assert it.cost_div > sebbuild.poe_economy.estimate_rare_item_cost_div(world.economy, before, stage.tier).0
+        }
         let three = ring.affixes.clone()
         for a in ring.affixes { if sebbuild.poe_types.is_birthed_affix(a) { three.push(a.clone()); three.push(a.clone()) } }
         assert sebbuild.poe_types.too_many_birthed(three.view_of()) && !sebbuild.poe_types.too_many_birthed(ring.affixes.view_of())
