@@ -16,6 +16,11 @@ fn link_is_idle(was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimRe
 const IDLE_ROUNDS: i32 = 6i32
 const REFILL_GROUP: u64 = 8u64
 
+// A last addition may not push a build below a 75% damage floor it met.
+priv fn keeps_floors(pool: FinalistPool, was: sebbuild.poe_types.SimResult, now: sebbuild.poe_types.SimResult) -> bool {
+    !pool.benchmark.accepts(was) || pool.benchmark.accepts(now)
+}
+
 // The support that helps skill `i` most, if any does, by the full measurement.
 priv fn refill_link(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
@@ -67,7 +72,7 @@ priv fn refill_link(
     for k in 0u64..order.len() {
         if dead_passive_count(world, spec, bundle, kw_table, trials[order[k]]) > dead { continue }
         let bar = if best < order.len() { results[best].objective } else { score.objective + 0.000001 }
-        if results[k].legal && results[k].objective > bar && !has_stale_supports(trials[order[k]]) { best = k }
+        if results[k].legal && results[k].objective > bar && keeps_floors(pool, score, results[k]) && !has_stale_supports(trials[order[k]]) { best = k }
     }
     if best == order.len() { return (false, trials.len()) }
     st = trials[order[best]].clone()
@@ -259,7 +264,7 @@ fn fill_spare_spirit(
         let best: Option<u64> = .None
         let bar = now + 0.000001
         for k in 0u64..trials.len() {
-            if measured[k].legal && measured[k].objective > bar && dead_passive_count(world, spec, bundle, kw_table, trials[k]) <= dead {
+            if measured[k].legal && measured[k].objective > bar && keeps_floors(pool, score, measured[k]) && dead_passive_count(world, spec, bundle, kw_table, trials[k]) <= dead {
                 best = .Some(k)
                 bar = measured[k].objective
             }
