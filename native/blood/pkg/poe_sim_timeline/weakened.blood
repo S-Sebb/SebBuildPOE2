@@ -19,6 +19,87 @@ const LEAST_PACE: f64 = 0.25
 
 // Keywords.txt:182-187: 4 seconds unless the source says otherwise. Hits only meet the living.
 const BLIND_S: f64 = 4.0
+// Keywords.txt:1657-1675: Exposure lowers Total Elemental Resistances by -30% for 4s by default,
+// scaled by rarity (15% less Magic, 30% less Rare, 50% less Unique == debuff_scale).
+pub const EXPOSURE_BASE_PCT: f64 = 30.0
+pub const EXPOSURE_DEFAULT_S: f64 = 4.0
+// Keywords.txt:2587-2592: Daze lasts 8s; Dazed enemies take 50% more Stun Buildup.
+pub const DAZE_S: f64 = 8.0
+const JOLT_MAX_STACKS: i32 = 6i32
+
+/// True when the current target has not yet taken damage (Full Life).
+/// `dealt` is damage dealt to a boss before this use; a fresh boss spawn at `t` is untouched.
+pub fn is_target_full_life(st: TimelineState, t: f64, dealt: f64) -> bool {
+    if st.scenario.is_boss() {
+        dealt <= 0.0 || (t > 0.0 && st.boss_spawn_t == t)
+    } else {
+        st.mob_hp >= st.cur_target_max_life - 1e-6
+    }
+}
+
+/// Apply or refresh Elemental Exposure on the current target.
+/// Non-stacking: a stronger active Exposure keeps its magnitude; equal/stronger refreshes duration.
+pub fn apply_enemy_exposure(mut st: TimelineState, cfg: TimelineConfig, t: f64, dur_s: f64, effect_inc: f64) {
+    if dur_s <= 0.0 { return }
+    let mag: f64 = EXPOSURE_BASE_PCT * std.f64.max(0.0, 1.0 + effect_inc) * debuff_scale(cfg.scenario)
+    if mag <= 0.0 { return }
+    let until: f64 = t + dur_s
+    if t >= st.enemy_exposure_until - 1e-9 || mag >= st.enemy_exposure_pct - 1e-9 {
+        st.enemy_exposure_pct = mag
+        st.enemy_exposure_until = std.f64.max(st.enemy_exposure_until, until)
+    }
+}
+
+/// Active Exposure resistance reduction in percentage points (0.0 when expired).
+pub fn active_enemy_exposure_pct(st: TimelineState, t: f64) -> f64 {
+    if t < st.enemy_exposure_until - 1e-9 && st.enemy_exposure_pct > 0.0 {
+        st.enemy_exposure_pct
+    } else {
+        0.0
+    }
+}
+
+/// Record Electrocution-driven Jolt stacks (Prolonged Electrocution, Keywords.txt:7381-7389).
+/// Gains 1 Jolt per second during Electrocution (max 6); after Electrocution ends, Jolts persist
+/// for an equal duration (`t + 2 * elec_dur_s`). Re-electrocuting refreshes the window.
+pub fn apply_enemy_jolt_from_electrocute(mut st: TimelineState, t: f64, elec_dur_s: f64, pct_per_stack: f64) {
+    if elec_dur_s <= 0.0 || pct_per_stack <= 0.0 { return }
+    let carried: i32 = active_jolt_stacks(st, t)
+    st.jolt_stacks_carried = if carried > JOLT_MAX_STACKS { JOLT_MAX_STACKS } else { carried }
+    st.jolt_elec_start_t = t
+    st.jolt_elec_end_t = t + elec_dur_s
+    st.jolt_expire_t = t + 2.0 * elec_dur_s
+    st.jolt_pct_per_stack = std.f64.max(st.jolt_pct_per_stack, pct_per_stack)
+}
+
+pub fn active_jolt_stacks(st: TimelineState, t: f64) -> i32 {
+    if st.jolt_pct_per_stack <= 0.0 || t >= st.jolt_expire_t - 1e-9 || t < st.jolt_elec_start_t - 1e-9 {
+        return 0i32
+    }
+    let elapsed: f64 = std.f64.min(t, st.jolt_elec_end_t) - st.jolt_elec_start_t
+    let gained: i32 = std.f64.floor(std.f64.max(0.0, elapsed) + 1e-9).to_i32()
+    let total: i32 = st.jolt_stacks_carried + gained
+    if total > JOLT_MAX_STACKS { JOLT_MAX_STACKS } else { total }
+}
+
+pub fn active_jolt_light_taken_pct(st: TimelineState, t: f64) -> f64 {
+    let n: i32 = active_jolt_stacks(st, t)
+    if n > 0i32 { n.to_f64() * st.jolt_pct_per_stack } else { 0.0 }
+}
+
+/// Reset target-scoped W2-R2 debuffs on boss phase rollover or new pack target.
+pub fn clear_target_debuffs(mut st: TimelineState) {
+    st.enemy_exposure_until = -1.0
+    st.enemy_exposure_pct = 0.0
+    st.enemy_dazed_until = -1.0
+    st.sitting_duck_until = -1.0
+    st.sitting_duck_pct = 0.0
+    st.jolt_elec_start_t = -1.0
+    st.jolt_elec_end_t = -1.0
+    st.jolt_expire_t = -1.0
+    st.jolt_pct_per_stack = 0.0
+    st.jolt_stacks_carried = 0i32
+}
 
 // What blinds enemies, and how much Accuracy that takes from them.
 @derive(Copy, Eq)
@@ -38,7 +119,7 @@ pub struct Blinder {
 // `dealt` is the damage a boss had taken before this use. The next boss starts with full Life.
 fn TimelineState.blind_on_hit(mut st: TimelineState, t: f64, hits: f64, chilled: bool, poison_chance: f64, dealt: f64) {
     let b = st.util.blind
-    let untouched = if st.scenario.is_boss() { dealt <= 0.0 || t > 0.0 && st.boss_spawn_t == t } else { st.mob_hp >= st.cur_target_max_life - 1e-6 }
+    let untouched = is_target_full_life(st, t, dealt)
     let full = b.full_life && untouched
     let chance = if full || b.chilled && chilled { 1.0 } else { std.f64.max(b.chance, if b.poisoning { poison_chance } else { 0.0 }) }
     if chance <= 0.0 || hits <= 0.0 { return }

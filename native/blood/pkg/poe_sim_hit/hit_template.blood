@@ -240,6 +240,10 @@ pub struct TemplateBuildOptions {
     pub dauntless_cap: f64 = 0.0,
     pub burgeon_per_s: f64 = 0.0,
     pub burgeon_cap: f64 = 0.0,
+    pub overchannel_after_s: f64 = 0.0,
+    pub overchannel_more_dmg: f64 = 0.0,
+    pub longshot_max_more: f64 = 0.0,
+    pub more_stun_buildup_mult: f64 = 1.0,
     pub momentum_more: f64 = 1.0,
     // Wave 11 support-fold & downside-keystone options (defaulted for backward compatibility).
     // NOTE: `extra_pen_ele_pct`, `extra_inc_cdr_pct`, and `extra_more_armour_break_mult` apply
@@ -644,6 +648,8 @@ pub struct SkillHitTemplate {
     pub dauntless_cap: f64,
     pub burgeon_per_s: f64,
     pub burgeon_cap: f64,
+    pub overchannel_after_s: f64 = 0.0,
+    pub overchannel_more_dmg: f64 = 0.0,
     pub momentum_more: f64,
     pub karui_pct: f64,
     pub atalui_rate: f64,
@@ -1235,6 +1241,16 @@ priv fn chain_support_extra_chains(sup_nk: str, metadata_id: str) -> i32 {
 
 // Heavy Swing (data/poe2db_1.0/Heavy_Swing.txt:45-47, supports_1.0.1.json):
 // 35% more Melee Physical Damage, 10% less Attack Speed.
+/// Close Combat I/II distance factor: 1.0 at <=1.0m, linear down to 0.0 at >=3.5m.
+pub fn close_combat_eff(dist_m: f64) -> f64 {
+    std.f64.clamp((3.5 - dist_m) / (3.5 - 1.0), 0.0, 1.0)
+}
+
+/// Longshot I/II distance factor: 0.0 at <=3.5m, linear up to 1.0 at >=7.0m.
+pub fn longshot_eff(dist_m: f64) -> f64 {
+    std.f64.clamp((dist_m - 3.5) / (7.0 - 3.5), 0.0, 1.0)
+}
+
 priv fn is_heavy_swing_support(sup_nk: str, metadata_id: str) -> bool {
     sup_nk == "heavy swing"
         || metadata_id == "SupportGemHeavySwing"
@@ -1448,7 +1464,7 @@ pub fn build_skill_hit_template_with_opts(
     let sup_ga_c_pct: f64 = 0.0
     let sup_ga_l_pct: f64 = 0.0
     let sup_ga_ch_pct: f64 = 0.0
-    let sup_stun_buildup_more_mult: f64 = 1.0
+    let sup_stun_buildup_more_mult: f64 = std.f64.max(0.0, opts.more_stun_buildup_mult)
     let sup_invert_ele_res: bool = false
     let sup_rakiata_empowered_only: bool = opts.rakiata_empowered_only
     let sup_crescendo_non_final_inc_as: f64 = 0.0
@@ -1481,7 +1497,11 @@ pub fn build_skill_hit_template_with_opts(
     } else {
         3.5
     }
-    let cc_eff: f64 = std.f64.clamp((3.5 - cc_dist_m) / (3.5 - 1.0), 0.0, 1.0)
+    let cc_eff: f64 = close_combat_eff(cc_dist_m)
+    let ls_eff: f64 = longshot_eff(cc_dist_m)
+    if skill.is_attack && opts.longshot_max_more > 0.0 {
+        sup_more_dmg = sup_more_dmg * (1.0 + opts.longshot_max_more * ls_eff)
+    }
 
     for se in supports {
         let sup_nk = sebbuild.poe_types.norm_key(se.name)
@@ -2515,6 +2535,8 @@ pub fn build_skill_hit_template_with_opts(
         dauntless_cap: opts.dauntless_cap,
         burgeon_per_s: if skill.is_channelled { opts.burgeon_per_s } else { 0.0 },
         burgeon_cap: if skill.is_channelled { opts.burgeon_cap } else { 0.0 },
+        overchannel_after_s: if skill.is_channelled { opts.overchannel_after_s } else { 0.0 },
+        overchannel_more_dmg: if skill.is_channelled { opts.overchannel_more_dmg } else { 0.0 },
         momentum_more: opts.momentum_more,
         karui_pct: opts.karui_pct,
         atalui_rate: opts.atalui_rate,

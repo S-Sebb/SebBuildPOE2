@@ -1655,12 +1655,13 @@ test "W28A-05 R24 Eternal Flame I/II, Inferno, Cool Headed, and ignite-duration 
     assert approx_eq(ef2.more_duration, 1.0, 0.0001)
     assert approx_eq(ef2_mp.more_damaging_ailment_dur_mult, 1.0, 0.0001)
 
-    // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162): unsimulated refresh-on-crit must not leak into ignite duration.
+    // Inferno (formerly Eternal Flame III, supports_1.0.1.json:23145-23162): refresh-on-crit is simulated directly and must not leak into ignite duration.
     let inf_id = get_support_by_name(db, "Inferno") ?? 65535u16
     assert inf_id != 65535u16
     let inf = db.supports[inf_id.to_u64()]
     let inf_mp = db.support_mech[inf_id.to_u64()]
-    assert inf.obtainable_in_101 && !inf.sim_modeled
+    assert inf.obtainable_in_101 && inf.sim_modeled
+    assert approx_eq(inf_mp.refresh_ignite_on_crit_chance, 0.20, 0.0001)
     assert approx_eq(inf_mp.inc_ignite_duration_pct, 0.0, 0.0001)
     assert approx_eq(find_stat_delta(inf, sebbuild.poe_types.STAT_IGNITE_DUR_INC), 0.0, 0.0001)
 
@@ -1976,5 +1977,74 @@ test "Withering Presence, Cloak of Darkness, and Scavenged Plating load with exa
         assert is_support_compatible(db, sp_id, pd2)
         assert is_support_compatible(db, sp_id, pm)
         assert is_support_compatible(db, sp_id, dd)
+    }
+}
+
+test "W2-R2 exposure, conditional crit, distance, ailment, and channeling supports parse and pass support_outcomes" {
+    provide { std.sys.SystemFs } {
+        let dir = find_poe2db_dir()
+        let db = load_gem_db(dir)?
+        let fe = db.support_mech[(get_support_by_name(db, "Fire Exposure") ?? 0u16).to_u64()]
+        let ce = db.support_mech[(get_support_by_name(db, "Cold Exposure") ?? 0u16).to_u64()]
+        let le = db.support_mech[(get_support_by_name(db, "Lightning Exposure") ?? 0u16).to_u64()]
+        let ec = db.support_mech[(get_support_by_name(db, "Exposing Cry") ?? 0u16).to_u64()]
+        let pe = db.support_mech[(get_support_by_name(db, "Potent Exposure") ?? 0u16).to_u64()]
+        assert approx_eq(fe.exposure_on_ignite_s, 8.0, 1e-6)
+        assert approx_eq(ce.exposure_on_freeze_s, 8.0, 1e-6)
+        assert approx_eq(le.exposure_on_shock_s, 8.0, 1e-6)
+        assert approx_eq(ec.exposure_on_hit_s, 5.0, 1e-6)
+        assert approx_eq(pe.exposure_effect_inc, 0.30, 1e-6)
+
+        let fw = db.support_mech[(get_support_by_name(db, "Find Weakness") ?? 0u16).to_u64()]
+        assert fw.crit_weakness_on_full_life == 5i32
+        let ha2 = db.support_mech[(get_support_by_name(db, "Heightened Accuracy II") ?? 0u16).to_u64()]
+        assert ha2.has_flag(SMFLAG_ALWAYS_HIT_FULL_LIFE)
+        assert approx_eq(ha2.more_accuracy, 0.50, 1e-6)
+
+        let ls1 = db.support_mech[(get_support_by_name(db, "Longshot I") ?? 0u16).to_u64()]
+        let ls2 = db.support_mech[(get_support_by_name(db, "Longshot II") ?? 0u16).to_u64()]
+        assert approx_eq(ls1.longshot_max_more, 0.25, 1e-6)
+        assert approx_eq(ls2.longshot_max_more, 0.35, 1e-6)
+
+        let br1 = db.support_mech[(get_support_by_name(db, "Brink I") ?? 0u16).to_u64()]
+        let br2 = db.support_mech[(get_support_by_name(db, "Brink II") ?? 0u16).to_u64()]
+        assert br1.has_flag(SMFLAG_BRINK_NO_STUN) && approx_eq(br1.more_stun_buildup, 1.30, 1e-6)
+        assert br2.has_flag(SMFLAG_BRINK_NO_STUN) && approx_eq(br2.more_stun_buildup, 1.50, 1e-6)
+        let om = db.support_mech[(get_support_by_name(db, "Opening Move") ?? 0u16).to_u64()]
+        assert om.has_flag(SMFLAG_DAZE_FULL_LIFE)
+        let sd = db.support_mech[(get_support_by_name(db, "Sitting Duck") ?? 0u16).to_u64()]
+        assert approx_eq(sd.sitting_duck_pin_pct, 20.0, 1e-6)
+
+        let ff = db.support_mech[(get_support_by_name(db, "Frostfire") ?? 0u16).to_u64()]
+        assert ff.has_flag(SMFLAG_FROSTFIRE_CONSUME) && ff.has_flag(SMFLAG_CANNOT_FREEZE)
+        assert approx_eq(ff.frostfire_ignite_vs_frozen_more, 0.25, 1e-6)
+        assert approx_eq(ff.frostfire_ignite_per_consume_more, 0.25, 1e-6)
+        let inf = db.support_mech[(get_support_by_name(db, "Inferno") ?? 0u16).to_u64()]
+        assert approx_eq(inf.refresh_ignite_on_crit_chance, 0.20, 1e-6)
+        let pr = db.support_mech[(get_support_by_name(db, "Prolonged Electrocution") ?? 0u16).to_u64()]
+        assert approx_eq(pr.electrocute_dur_mult, 1.25, 1e-6)
+        assert approx_eq(pr.jolt_light_taken_pct, 5.0, 1e-6)
+
+        let oc = db.support_mech[(get_support_by_name(db, "Overchannel") ?? 0u16).to_u64()]
+        assert approx_eq(oc.overchannel_after_s, 1.5, 1e-6)
+        assert approx_eq(oc.overchannel_more_dmg, 0.15, 1e-6)
+        let st1 = db.support_mech[(get_support_by_name(db, "Steadfast I") ?? 0u16).to_u64()]
+        let st2 = db.support_mech[(get_support_by_name(db, "Steadfast II") ?? 0u16).to_u64()]
+        assert approx_eq(st1.steadfast_stun_thresh_more, 1.50, 1e-6)
+        assert approx_eq(st1.steadfast_ailment_thresh_more, 1.00, 1e-6)
+        assert approx_eq(st2.steadfast_stun_thresh_more, 1.50, 1e-6)
+        assert approx_eq(st2.steadfast_ailment_thresh_more, 2.00, 1e-6)
+
+        for name in [
+            "Fire Exposure", "Cold Exposure", "Lightning Exposure", "Exposing Cry", "Potent Exposure",
+            "Find Weakness", "Heightened Accuracy II", "Longshot I", "Longshot II",
+            "Brink I", "Brink II", "Opening Move", "Sitting Duck",
+            "Frostfire", "Inferno", "Prolonged Electrocution",
+            "Overchannel", "Steadfast I", "Steadfast II",
+        ] {
+            let sid = (get_support_by_name(db, name) ?? 65535u16).to_u64()
+            assert sid != 65535u64
+            assert db.supports[sid].sim_modeled
+        }
     }
 }

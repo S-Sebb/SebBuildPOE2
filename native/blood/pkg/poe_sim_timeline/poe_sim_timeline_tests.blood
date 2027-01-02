@@ -9068,3 +9068,56 @@ test "full_armour_breaks increments only on full Armour Break" {
     apply_armour_break(mut st, cfg, 500.0, 2.0)
     assert st.full_armour_breaks == 1i32
 }
+
+test "W2-R2 Exposure rarity scaling, Brink/Daze stun buildup, and Prolonged Electrocution Jolt" {
+    // Exposure base -30% scaled by rarity (Keywords.txt:1665-1675): 0.85 clear / 0.70 exp / 0.50 boss.
+    let cfg_boss = make_base_cfg(.Boss, 15.0)
+    let st_b = TimelineState.new(cfg_boss.clone())
+    apply_enemy_exposure(mut st_b, cfg_boss, 1.0, 8.0, 0.0)
+    assert std.f64.abs(active_enemy_exposure_pct(st_b, 2.0) - 15.0) < 1e-6
+    // Potent Exposure (+30% effect) upgrades active Exposure and prevents weaker overwrite.
+    apply_enemy_exposure(mut st_b, cfg_boss, 2.0, 5.0, 0.30)
+    assert std.f64.abs(active_enemy_exposure_pct(st_b, 3.0) - 19.5) < 1e-6
+    apply_enemy_exposure(mut st_b, cfg_boss, 3.0, 10.0, 0.0)
+    assert std.f64.abs(active_enemy_exposure_pct(st_b, 4.0) - 19.5) < 1e-6
+    assert std.f64.abs(active_enemy_exposure_pct(st_b, 9.5)) < 1e-6
+
+    let cfg_clr = make_base_cfg(.Clear, 15.0)
+    let st_c = TimelineState.new(cfg_clr.clone())
+    apply_enemy_exposure(mut st_c, cfg_clr, 0.0, 8.0, 0.0)
+    assert std.f64.abs(active_enemy_exposure_pct(st_c, 1.0) - 25.5) < 1e-6
+
+    // Daze (+50% Stun Buildup) and Brink (cannot reach 100%).
+    let cfg_br = make_base_cfg(.Boss, 10.0)
+    cfg_br.heavy_stun_threshold = 100.0 * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
+    cfg_br.brink_no_stun = true
+    let st_br = TimelineState.new(cfg_br.clone())
+    st_br.enemy_dazed_until = 8.0
+    assert !apply_heavy_stun_buildup(mut st_br, cfg_br, 1.0, 40.0)
+    assert std.f64.abs(st_br.enemy_stun_buildup - 60.0) < 1e-6
+    assert !apply_heavy_stun_buildup(mut st_br, cfg_br, 2.0, 100.0)
+    assert st_br.enemy_stun_buildup * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE < cfg_br.heavy_stun_threshold
+    assert st_br.heavy_stun_count == 0i32
+
+    // Prolonged Electrocution Jolt: 1 stack/s while Electrocuted (max 6), persists equal duration after.
+    let st_j = TimelineState.new(cfg_boss.clone())
+    apply_enemy_jolt_from_electrocute(mut st_j, 0.0, 6.25, 5.0)
+    assert active_jolt_stacks(st_j, 0.5) == 0i32
+    assert active_jolt_stacks(st_j, 2.0) == 2i32
+    assert std.f64.abs(active_jolt_light_taken_pct(st_j, 2.0) - 10.0) < 1e-6
+    assert active_jolt_stacks(st_j, 6.25) == 6i32
+    assert std.f64.abs(active_jolt_light_taken_pct(st_j, 10.0) - 30.0) < 1e-6
+    assert active_jolt_stacks(st_j, 12.6) == 0i32
+
+    // clear_target_debuffs wipes all target-scoped W2-R2 debuffs cleanly.
+    st_j.enemy_exposure_until = 10.0
+    st_j.enemy_exposure_pct = 15.0
+    st_j.enemy_dazed_until = 10.0
+    st_j.sitting_duck_until = 10.0
+    st_j.sitting_duck_pct = 20.0
+    clear_target_debuffs(mut st_j)
+    assert std.f64.abs(active_enemy_exposure_pct(st_j, 1.0)) < 1e-6
+    assert active_jolt_stacks(st_j, 2.0) == 0i32
+    assert st_j.enemy_dazed_until < 0.0
+    assert st_j.sitting_duck_until < 0.0
+}

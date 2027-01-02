@@ -34,6 +34,7 @@ priv fn light_stun_chance(
     let life = std.f64.max(ws.max_life, s.get(sebbuild.poe_types.STAT_LIFE_FOR_THRESHOLD))
     let threshold = (life + s.get(sebbuild.poe_types.STAT_STUN_THRESHOLD_FLAT) + ws.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_STUN_THRESHOLD) / 100.0)
         * std.f64.max(0.01, 1.0 + s.get(sebbuild.poe_types.STAT_STUN_THRESHOLD_INC) / 100.0)
+        * std.f64.max(0.0, ex.more_stun_thresh_mult)
     let p = std.f64.min(1.0, (2.0 * phys + other) * 1.33 / std.f64.max(1.0, threshold))
     if p < 0.15 { 0.0 } else if ws.max_es > phys + other { 0.5 * p } else { p }
 }

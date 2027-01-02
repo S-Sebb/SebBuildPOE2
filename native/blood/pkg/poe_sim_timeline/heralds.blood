@@ -1009,7 +1009,7 @@ fn apply_heralds_from_query(
             st.step_eff_purple,
             st.step_att_m,
             st.step_enemy_taken_mult,
-            st.step_ele_res_delta,
+            st.step_ele_res_delta - std.f64.max(0.0, active_enemy_exposure_pct(st, t_led) - (if st.step_banner_on { hc.hoc_wb_exposure_pct } else { 0.0 })),
             st.step_chaos_res_delta,
         )
         // Herald_of_Chayula.txt:78-99,306-316.
@@ -1288,6 +1288,7 @@ fn apply_heralds_from_query(
     st.struck_next_t = -1.0
     st.enemy_blinded_until = -1.0
     st.enemy_chilled_until = -1.0
+    clear_target_debuffs(mut st)
     if idx == 0u64 {
         st.nearby_damage = [0.0; 10]
         st.near = [NearEnemy {}; 10]

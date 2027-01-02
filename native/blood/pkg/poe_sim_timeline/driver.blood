@@ -1817,6 +1817,18 @@ pub fn simulate_timeline_with_ctx<C>(
             let landed = eff_n_hits.to_f64() * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
             st.util.gear.hit(t, landed)
             st.blind_on_hit(t, landed, t < q_pre.ail.chill_until_t, std.f64.clamp(hit.poison_chance, 0.0, 1.0), st.boss_dmg_acc)
+            if landed > 0.0 {
+                let untouched_pre: bool = is_target_full_life(st, t, st.boss_dmg_acc)
+                if cfg.crit_weakness_on_full_life > 0i32 && untouched_pre {
+                    push_sa_crit_weakness(mut st, t + 8.0, cfg.crit_weakness_on_full_life)
+                }
+                if cfg.daze_full_life && untouched_pre {
+                    st.enemy_dazed_until = std.f64.max(st.enemy_dazed_until, t + DAZE_S)
+                }
+                if cfg.exposure_on_hit_s > 0.0 {
+                    apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_hit_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+                }
+            }
         }
         // Record elemental skill usage for Rising Tempest
         if hit.ele_mask != 0u8 {
@@ -1924,7 +1936,14 @@ pub fn simulate_timeline_with_ctx<C>(
         if !no_dot && can_ignite && ign_f > 0.0 {
             do_ign = 1i32
             ign_dur = eff_hit_ign_dur * cfg.yoke_dur_mult
-            ign_coeff = ignite.dps
+            let ff_mult: f64 = if cfg.frostfire_consume && is_enemy_frozen(st, t) {
+                session.end_freeze(t, false)
+                st.enemy_frozen_until = t
+                (1.0 + cfg.frostfire_ignite_vs_frozen_more) * (1.0 + cfg.frostfire_ignite_per_consume_more)
+            } else {
+                1.0
+            }
+            ign_coeff = ignite.dps * ff_mult
         }
 
         let do_poi: i32 = 0i32
@@ -2367,15 +2386,32 @@ pub fn simulate_timeline_with_ctx<C>(
                 push_wither_stack(mut st, t + 4.0 * cfg.skill_dur_mult)
             }
         }
+        if cfg.exposure_on_ignite_s > 0.0 && do_ign != 0i32 && cur_ig_prob > 0.0 {
+            apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_ignite_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+        }
+        if cfg.exposure_on_shock_s > 0.0 && do_ail_hit != 0i32 && can_shock && (cur_sh_prob > prev_sh_prob + 1e-9 || shock_probability > 0.0) {
+            apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_shock_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+        }
+        if !no_dot && cfg.refresh_ignite_on_crit_chance > 0.0 && hit.crit_chance > 0.0 && active_ign_dps_pre > 0.0 && eff_hit_ign_dur > 0.0 {
+            let p_ref_one: f64 = std.f64.clamp(hit.crit_chance * cfg.refresh_ignite_on_crit_chance, 0.0, 1.0)
+            let p_ref: f64 = 1.0 - std.f64.pow(1.0 - p_ref_one, std.f64.max(1.0, eff_n_hits.to_f64()))
+            if p_ref > 0.0 {
+                session.push_ignite_with_prob(t, t + eff_hit_ign_dur * cfg.yoke_dur_mult, active_ign_dps_pre, p_ref)
+            }
+        }
         let elec_proc: bool = false
         if hit.can_electrocute && ail_l > 0.0 && cfg.monster_poise > 0.0 && t >= st.electrocute_until - 1e-9 {
             st.electrocute_acc += ail_l * eff_ail_hits_total * am_immob_m * sebbuild.combat_sim.ELECTROCUTE_DMG_SCALE / st.electrocute_hardened.threshold(t)
             if st.electrocute_acc >= cfg.monster_poise - 1e-9 {
+                let elec_dur_s: f64 = 5.0 * std.f64.max(0.1, cfg.electrocute_dur_mult)
                 st.electrocute_acc = 0.0
-                st.electrocute_until = t + 5.0
+                st.electrocute_until = t + elec_dur_s
                 st.electrocute_hardened.add(t + sebbuild.combat_sim.ELECTROCUTE_HARDER_S)
                 st.immobilised(t)
                 elec_proc = true
+                if cfg.jolt_light_taken_pct > 0.0 {
+                    apply_enemy_jolt_from_electrocute(mut st, t, elec_dur_s, cfg.jolt_light_taken_pct)
+                }
                 if cfg.gains.light_after_shock > 0.0 { st.shocks.add(t, 1.0) }
             }
         }
@@ -2397,6 +2433,10 @@ pub fn simulate_timeline_with_ctx<C>(
                 }
             }
         }
+        if pin_proc && cfg.sitting_duck_pin_pct > 0.0 && st.pin_until > t + 1e-9 {
+            st.sitting_duck_until = std.f64.max(st.sitting_duck_until, st.pin_until)
+            st.sitting_duck_pct = std.f64.max(st.sitting_duck_pct, cfg.sitting_duck_pin_pct)
+        }
         // The Storm Lord (node 9029): "Targets you Electrocute are Shocked"
         if hit.shock_on_electrocute && elec_proc { credit_shock_glory(mut st, t, 1.0) }
         if hit.shock_on_electrocute && t < st.electrocute_until - 1e-9 {
@@ -2414,6 +2454,9 @@ pub fn simulate_timeline_with_ctx<C>(
         }
 
         let frz_delta: i32 = cur_frz_cnt - prev_frz
+        if cfg.exposure_on_freeze_s > 0.0 && frz_delta > 0i32 {
+            apply_enemy_exposure(mut st, cfg, t, cfg.exposure_on_freeze_s * std.f64.max(0.1, cfg.skill_dur_mult), cfg.exposure_effect_inc)
+        }
 
         // Freezing Mark activates on Freeze, granting Cold gain Buff.
         // Eternal Mark exempts remaining activations before consuming the Mark (`Eternal_Mark.txt:54-66`).
@@ -2916,6 +2959,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.util.parried_until = -1.0
                 st.util.boosts.intimidated_until = -1.0
                 st.util.gear.intimidated_until = -1.0
+                clear_target_debuffs(mut st)
             }
         }
 

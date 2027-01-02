@@ -45,6 +45,11 @@ pub const SMFLAG_ARMOUR_BREAK_LIGHTNING: u64 = 1u64 << 34u64
 pub const SMFLAG_CAN_ELECTROCUTE: u64 = 1u64 << 35u64
 pub const SMFLAG_CANNOT_ELE_AILMENTS: u64 = 1u64 << 36u64
 pub const SMFLAG_ZERPHI_GLORY: u64 = 1u64 << 37u64
+// Wave 2A Shard W2-R2 reserved bits (46..54).
+pub const SMFLAG_BRINK_NO_STUN: u64 = 1u64 << 46u64
+pub const SMFLAG_ALWAYS_HIT_FULL_LIFE: u64 = 1u64 << 47u64
+pub const SMFLAG_DAZE_FULL_LIFE: u64 = 1u64 << 48u64
+pub const SMFLAG_FROSTFIRE_CONSUME: u64 = 1u64 << 49u64
 // Wave 2A Shard W2-R3 reserved bits (55..63, disjoint from W2-R1/W2-R2).
 pub const SMFLAG_BREAK_ENDURANCE: u64 = 1u64 << 55u64
 pub const SMFLAG_IMPACT_SHOCKWAVE: u64 = 1u64 << 56u64
@@ -286,6 +291,25 @@ pub struct SupportMechParams {
     pub randomise_aoe_mean_pct: f64 = 0.0,
     pub randomise_proj_speed_mean_pct: f64 = 0.0,
     pub randomise_cost_recover_mean_pct: f64 = 0.0,
+    // Exposure, conditional crit/distance/control, ailment & channeling supports (W2-R2).
+    pub exposure_on_ignite_s: f64 = 0.0,
+    pub exposure_on_freeze_s: f64 = 0.0,
+    pub exposure_on_shock_s: f64 = 0.0,
+    pub exposure_on_hit_s: f64 = 0.0,
+    pub exposure_effect_inc: f64 = 0.0,
+    pub crit_weakness_on_full_life: i32 = 0i32,
+    pub longshot_max_more: f64 = 0.0,
+    pub more_stun_buildup: f64 = 1.0,
+    pub sitting_duck_pin_pct: f64 = 0.0,
+    pub frostfire_ignite_vs_frozen_more: f64 = 0.0,
+    pub frostfire_ignite_per_consume_more: f64 = 0.0,
+    pub refresh_ignite_on_crit_chance: f64 = 0.0,
+    pub electrocute_dur_mult: f64 = 1.0,
+    pub jolt_light_taken_pct: f64 = 0.0,
+    pub overchannel_after_s: f64 = 0.0,
+    pub overchannel_more_dmg: f64 = 0.0,
+    pub steadfast_stun_thresh_more: f64 = 1.0,
+    pub steadfast_ailment_thresh_more: f64 = 1.0,
 }
 
 pub fn SupportMechParams.has_flag(m: SupportMechParams, flag: u64) -> bool {
@@ -601,6 +625,53 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
         } else if key == "support_close_combat_attack_damage_+%_final_from_distance" {
             // Close Combat I/II: 20%/30% more Attack Damage at close range (<=1m -> 0 at >=3.5m).
             mech.close_combat_max_more = val / 100.0
+        } else if key == "support_far_combat_attack_damage_+%_final_from_distance" {
+            // Longshot I/II (supports_1.0.1.json): 25%/35% more Attack Damage past 7m, 0 at <=3.5m.
+            mech.longshot_max_more = val / 100.0
+        } else if key == "inflict_exposure_for_x_ms_on_ignite" {
+            mech.exposure_on_ignite_s = round6(val / 1000.0)
+        } else if key == "support_apply_exposure_for_X_ms_on_freeze" {
+            mech.exposure_on_freeze_s = round6(val / 1000.0)
+        } else if key == "inflict_exposure_for_x_ms_on_shock" {
+            mech.exposure_on_shock_s = round6(val / 1000.0)
+        } else if key == "all_exposure_on_hit_for_duration_ms" {
+            mech.exposure_on_hit_s = round6(val / 1000.0)
+        } else if key == "exposure_effect_+%" {
+            mech.exposure_effect_inc = mech.exposure_effect_inc + val / 100.0
+        } else if key == "apply_X_stacks_of_critical_weakness_on_hit_vs_enemies_on_full_life" {
+            // Find Weakness: 5 stacks of Critical Weakness on Hit vs Full Life enemies.
+            mech.crit_weakness_on_full_life = mech.crit_weakness_on_full_life + sebbuild.poe_types.lua_round(val).to_i32()
+        } else if key == "support_brink_hit_damage_stun_multiplier_+%_final" {
+            // Brink I/II: 30%/50% more Stun buildup (paired with SMFLAG_BRINK_NO_STUN).
+            mech.more_stun_buildup = mul_pct(mech.more_stun_buildup, val)
+        } else if key == "pinned_enemies_have_physical_damage_taken_+%" {
+            // Sitting Duck: enemies Pinned by supported skills take 20% increased Physical damage while Pinned.
+            mech.sitting_duck_pin_pct = mech.sitting_duck_pin_pct + val
+        } else if key == "ignite_effect_+%_final_against_frozen_enemies" {
+            mech.frostfire_ignite_vs_frozen_more = val / 100.0
+        } else if key == "support_frostfire_ignite_effect_+%_final_per_freeze_consumption" {
+            mech.frostfire_ignite_per_consume_more = val / 100.0
+        } else if key == "refresh_ignite_duration_on_critical_strike_chance_%" {
+            // Inferno: 20% chance to refresh Ignite duration on Critical Hit.
+            mech.refresh_ignite_on_crit_chance = val / 100.0
+        } else if key == "active_skill_electrocute_duration_+%_final" {
+            // Prolonged Electrocution: 25% more Electrocution Duration.
+            mech.electrocute_dur_mult = mul_pct(mech.electrocute_dur_mult, val)
+        } else if key == "jolt_lightning_damage_taken_+%_per_stack" {
+            // Prolonged Electrocution / Jolt (Keywords.txt:7381-7389): +5% Lightning damage taken per Jolt stack.
+            mech.jolt_light_taken_pct = mech.jolt_light_taken_pct + val
+        } else if key == "support_overflowing_channel_become_prepared_after_X_ms_of_channel_time" {
+            // Overchannel: prepared after 1500ms of channelling.
+            mech.overchannel_after_s = round6(val / 1000.0)
+        } else if key == "support_overflowing_channel_damage_+%_final" {
+            // Overchannel: 15% more damage while prepared.
+            mech.overchannel_more_dmg = val / 100.0
+        } else if key == "support_steadfast_stun_threshold_+%_final_while_channelling" {
+            // Steadfast I/II: 50% more Stun Threshold while channelling.
+            mech.steadfast_stun_thresh_more = mul_pct(mech.steadfast_stun_thresh_more, val)
+        } else if key == "support_steadfast_ailment_threshold_+%_final_while_channelling" {
+            // Steadfast II: 100% more Ailment Threshold while channelling.
+            mech.steadfast_ailment_thresh_more = mul_pct(mech.steadfast_ailment_thresh_more, val)
         } else if key == "support_crescendo_non_final_strike_attack_speed_+%" {
             // Crescendo II: +25% increased Attack Speed on non-final strikes.
             mech.crescendo_non_final_inc_as = val / 100.0
@@ -1264,6 +1335,14 @@ pub fn compile_support_from_json(c: std.json.Cursor, id: u16) -> RawCompiledSupp
             flags = flags | SMFLAG_WASTING_HEX
         } else if g == "support_trigger_shocked_ground_on_mark_activate" {
             flags = flags | SMFLAG_CHARGED_MARK
+        } else if g == "cannot_cause_stun_but_allow_stun_buildup" {
+            flags = flags | SMFLAG_BRINK_NO_STUN
+        } else if g == "cannot_miss_against_full_life_enemies" {
+            flags = flags | SMFLAG_ALWAYS_HIT_FULL_LIFE
+        } else if g == "daze_on_hit_vs_enemies_at_full_life" {
+            flags = flags | SMFLAG_DAZE_FULL_LIFE
+        } else if g == "consume_all_freeze_on_ignite" {
+            flags = flags | SMFLAG_FROSTFIRE_CONSUME
         }
     }
 

@@ -63,6 +63,9 @@ pub struct HitDynState {
     pub enemy_ele_res_delta: f64,
     pub enemy_chaos_res_delta: f64,
     pub banner_exposure_pct: f64,
+    pub enemy_exposure_pct: f64 = 0.0,
+    pub sitting_duck_phys_taken_pct: f64 = 0.0,
+    pub jolt_light_taken_pct: f64 = 0.0,
     pub crit_weakness_stacks: f64,
     pub crit_weakness_mag_mult: f64,
     pub enemy_self_crit_bonus: f64,
@@ -252,6 +255,11 @@ priv fn aof_proc_fire_mult(
         return nc_w * base_m + (cm_eff - nc_w) * std.f64.max(0.0, 1.0 - fr_min0)
     }
     base_m * cm_eff
+}
+
+/// Effective Exposure resistance reduction in percentage points (non-stacking: strongest wins).
+pub fn exposure_res_delta_pct(banner_exposure_pct: f64, enemy_exposure_pct: f64) -> f64 {
+    std.f64.max(banner_exposure_pct, enemy_exposure_pct)
 }
 
 // Whether this use has an Ancestral Boost. Outside a replay, the share of uses that get one
@@ -482,6 +490,9 @@ priv fn evaluate_hit_with_medved_stacks(
     if tpl.burgeon_per_s > 0.0 && channel_s > 0.0 {
         global_more = global_more * (1.0 + std.f64.min(tpl.burgeon_cap, tpl.burgeon_per_s * channel_s))
     }
+    if tpl.overchannel_more_dmg > 0.0 && channel_s >= tpl.overchannel_after_s - 1e-9 {
+        global_more = global_more * (1.0 + tpl.overchannel_more_dmg)
+    }
     if tpl.momentum_more > 1.0 && eff_moving {
         global_more = global_more * tpl.momentum_more
     }
@@ -711,11 +722,17 @@ priv fn evaluate_hit_with_medved_stacks(
     let phys_t_inc: f64 = (if dyn_state.enemy_armour_broken { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 })
         + open_wound_phys_taken_inc(tpl, dyn_state.enemy_bleeding)
         + uruk_inc
+        + dyn_state.sitting_duck_phys_taken_pct / 100.0
 
     let cold_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_cold { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
-    let light_t_add: f64 = if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 }
+    let light_t_add: f64 = (if dyn_state.enemy_armour_broken && tpl.armour_break_applies_to_lightning { FULLY_BROKEN_ARMOUR_PHYS_TAKEN_INC } else { 0.0 })
+        + dyn_state.jolt_light_taken_pct / 100.0
 
-    let res_delta: f64 = if tpl.zero_ele_res_in_presence { 0.0 } else { (dyn_state.enemy_ele_res_delta - dyn_state.banner_exposure_pct) / 100.0 }
+    let res_delta: f64 = if tpl.zero_ele_res_in_presence {
+        0.0
+    } else {
+        (dyn_state.enemy_ele_res_delta - exposure_res_delta_pct(dyn_state.banner_exposure_pct, dyn_state.enemy_exposure_pct)) / 100.0
+    }
     let fire_res_eff: f64 = tpl.enemy_res[DT_FIRE] + res_delta
     let cold_res_eff: f64 = tpl.enemy_res[DT_COLD] + res_delta
     let light_res_eff: f64 = tpl.enemy_res[DT_LIGHT] + res_delta

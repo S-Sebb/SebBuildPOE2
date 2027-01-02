@@ -3715,3 +3715,60 @@ test "BUG-CORE-001 phys_as_fire_gain uses post-conversion Physical damage and pr
     assert approx_eq(hb_mix.pre_mit[DT_FIRE], 35.0, 1e-9)
     assert approx_eq(hb_mix.post_mit[DT_FIRE], 35.0, 1e-9)
 }
+
+test "W2-R2 exposure non-stacking, longshot distance, sitting duck, jolt, and overchannel" {
+    let ws = make_test_ws([0.0, 100.0, 0.0, 0.0, 0.0], [0.0, 100.0, 0.0, 0.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let enemy = EnemyDefenseProfile.zero()
+    enemy.res[DT_FIRE] = 0.50
+    let tpl = build_skill_hit_template(ws, make_attack_skill(100.0, 100.0), make_eq("Exp"), [], enemy)
+    let ds = HitDynState.default()
+    let base = evaluate_template_hit(tpl, ds)
+    assert approx_eq(base.post_mit[DT_FIRE], 50.0, 1e-6)
+    ds.enemy_exposure_pct = 30.0
+    let exp_only = evaluate_template_hit(tpl, ds)
+    assert approx_eq(exp_only.post_mit[DT_FIRE], 80.0, 1e-6)
+    // Exposure never double-stacks with banner exposure; strongest wins.
+    ds.banner_exposure_pct = 15.0
+    assert approx_eq(evaluate_template_hit(tpl, ds).post_mit[DT_FIRE], 80.0, 1e-6)
+    ds.banner_exposure_pct = 39.0
+    assert approx_eq(evaluate_template_hit(tpl, ds).post_mit[DT_FIRE], 89.0, 1e-6)
+
+    // Longshot I/II scales linearly from 3.5m (0%) to 7.0m (100%).
+    assert approx_eq(longshot_eff(2.0), 0.0, 1e-9)
+    assert approx_eq(longshot_eff(3.5), 0.0, 1e-9)
+    assert approx_eq(longshot_eff(5.25), 0.5, 1e-9)
+    assert approx_eq(longshot_eff(7.0), 1.0, 1e-9)
+    assert approx_eq(longshot_eff(10.0), 1.0, 1e-9)
+    let ls_opts = TemplateBuildOptions.default()
+    ls_opts.longshot_max_more = 0.35
+    let eq_far = make_eq("Far")
+    eq_far.distance_m = 7.0
+    let eq_near = make_eq("Near")
+    eq_near.distance_m = 3.5
+    let h_far = evaluate_template_hit(build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 100.0), eq_far, [], EnemyDefenseProfile.zero(), ls_opts), HitDynState.default())
+    let h_near = evaluate_template_hit(build_skill_hit_template_with_opts(ws, make_attack_skill(100.0, 100.0), eq_near, [], EnemyDefenseProfile.zero(), ls_opts), HitDynState.default())
+    assert approx_eq(h_far.pre_mit[DT_FIRE], h_near.pre_mit[DT_FIRE] * 1.35, 1e-6)
+
+    // Sitting Duck (+20% Phys taken) & Jolt (+5% per stack Lightning taken).
+    let ws_pl = make_test_ws([100.0, 0.0, 0.0, 100.0, 0.0], [100.0, 0.0, 0.0, 100.0, 0.0], 1.0, 5.0, 10000.0, sebbuild.poe_types.KF_RESOLUTE_TECHNIQUE, sebbuild.poe_types.StatBlock.new())
+    let tpl_pl = build_skill_hit_template(ws_pl, make_attack_skill(100.0, 100.0), make_eq("PL"), [], EnemyDefenseProfile.zero())
+    let ds_pl = HitDynState.default()
+    ds_pl.sitting_duck_phys_taken_pct = 20.0
+    ds_pl.jolt_light_taken_pct = 30.0
+    let h_pl = evaluate_template_hit(tpl_pl, ds_pl)
+    assert approx_eq(h_pl.post_mit[DT_PHYS], 120.0, 1e-6)
+    assert approx_eq(h_pl.post_mit[DT_LIGHT], 130.0, 1e-6)
+
+    // Overchannel: 15% more damage after 1.5s of channelling.
+    let sk_ch = make_attack_skill(100.0, 100.0)
+    sk_ch.is_channelled = true
+    let oc_opts = TemplateBuildOptions.default()
+    oc_opts.overchannel_after_s = 1.5
+    oc_opts.overchannel_more_dmg = 0.15
+    let tpl_oc = build_skill_hit_template_with_opts(ws, sk_ch, make_eq("OC"), [], EnemyDefenseProfile.zero(), oc_opts)
+    let ds_oc = HitDynState.default()
+    ds_oc.channel_s = 1.0
+    assert approx_eq(evaluate_template_hit(tpl_oc, ds_oc).pre_mit[DT_FIRE], 100.0, 1e-6)
+    ds_oc.channel_s = 1.5
+    assert approx_eq(evaluate_template_hit(tpl_oc, ds_oc).pre_mit[DT_FIRE], 115.0, 1e-6)
+}

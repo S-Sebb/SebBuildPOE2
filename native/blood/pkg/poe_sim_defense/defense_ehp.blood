@@ -114,6 +114,8 @@ pub struct DefenseExtras {
     pub unlucky_scopes_mask: i32 = 0i32,
     pub lead_the_crusade_boss: bool = false,
     pub self_blinded_ev_mult: f64 = 1.0,
+    pub more_stun_thresh_mult: f64 = 1.0,
+    pub more_ailment_thresh_mult: f64 = 1.0,
     pub ele_pen_pct: f64 = 0.0,
     pub enemy_accuracy_override: f64 = 0.0,
     // Layer B combat buffs & downsides:
@@ -1283,6 +1285,7 @@ pub fn ailments_on_you(ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats, ex: 
     let threshold = (0.5 * life + s.get(sebbuild.poe_types.STAT_AILMENT_THRESHOLD_FLAT)
             + ws_stats.max_es * s.get(sebbuild.poe_types.STAT_ES_TO_AILMENT_THRESHOLD) / 100.0)
         * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_ELE_AILMENT_THRESHOLD_INC) / 100.0)
+        * std.f64.max(0.0, ex.more_ailment_thresh_mult)
     sebbuild.combat_sim.AilmentsOnYou {
         bleed_chance: able * (1.0 - ex.charms.no_bleeding) * (if ci { 0.0 } else { inflicted(s, ex.enemy_bleed_chance, sebbuild.poe_types.STAT_SELF_BLEED_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_BLEEDING) }),
         poison_chance: able * (1.0 - ex.charms.no_poison) * inflicted(s, ex.enemy_poison_chance, sebbuild.poe_types.STAT_SELF_POISON_CHANCE, sebbuild.poe_types.STAT_IMMUNE_TO_POISON),

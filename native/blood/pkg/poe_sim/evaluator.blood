@@ -2096,6 +2096,28 @@ pub struct SupportFoldMeta {
     pub dauntless_cap: f64 = 0.0,
     pub burgeon_per_s: f64 = 0.0,
     pub burgeon_cap: f64 = 0.0,
+    pub overchannel_after_s: f64 = 0.0,
+    pub overchannel_more_dmg: f64 = 0.0,
+    pub steadfast_stun_thresh_more: f64 = 1.0,
+    pub steadfast_ailment_thresh_more: f64 = 1.0,
+    pub exposure_on_ignite_s: f64 = 0.0,
+    pub exposure_on_freeze_s: f64 = 0.0,
+    pub exposure_on_shock_s: f64 = 0.0,
+    pub exposure_on_hit_s: f64 = 0.0,
+    pub exposure_effect_inc: f64 = 0.0,
+    pub crit_weakness_on_full_life: i32 = 0i32,
+    pub always_hit_full_life: bool = false,
+    pub longshot_max_more: f64 = 0.0,
+    pub more_stun_buildup: f64 = 1.0,
+    pub brink_no_stun: bool = false,
+    pub daze_full_life: bool = false,
+    pub sitting_duck_pin_pct: f64 = 0.0,
+    pub frostfire_ignite_vs_frozen_more: f64 = 0.0,
+    pub frostfire_ignite_per_consume_more: f64 = 0.0,
+    pub frostfire_consume: bool = false,
+    pub refresh_ignite_on_crit_chance: f64 = 0.0,
+    pub electrocute_dur_mult: f64 = 1.0,
+    pub jolt_light_taken_pct: f64 = 0.0,
     pub momentum_more: f64 = 1.0,
     pub hit_and_run_move_m: f64 = 0.0,
     pub zerphi_glory_req: f64 = 0.0,
@@ -2811,6 +2833,41 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.extra_crossbow_bolts = meta.extra_crossbow_bolts + mp.extra_crossbow_bolts
                     meta.reload_speed_more_mult = meta.reload_speed_more_mult * mp.reload_speed_more_mult
                     meta.ammo_preserve_chance_pct = meta.ammo_preserve_chance_pct + mp.ammo_preserve_chance_pct
+                    // W2-R2: Exposure, conditional crit/distance/control, ailment & channeling supports.
+                    if mp.exposure_on_ignite_s > meta.exposure_on_ignite_s { meta.exposure_on_ignite_s = mp.exposure_on_ignite_s }
+                    if mp.exposure_on_freeze_s > meta.exposure_on_freeze_s { meta.exposure_on_freeze_s = mp.exposure_on_freeze_s }
+                    if mp.exposure_on_shock_s > meta.exposure_on_shock_s { meta.exposure_on_shock_s = mp.exposure_on_shock_s }
+                    if mp.exposure_on_hit_s > meta.exposure_on_hit_s { meta.exposure_on_hit_s = mp.exposure_on_hit_s }
+                    meta.exposure_effect_inc = meta.exposure_effect_inc + mp.exposure_effect_inc
+                    meta.crit_weakness_on_full_life = meta.crit_weakness_on_full_life + mp.crit_weakness_on_full_life
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_ALWAYS_HIT_FULL_LIFE) { meta.always_hit_full_life = true }
+                    if mp.longshot_max_more > meta.longshot_max_more { meta.longshot_max_more = mp.longshot_max_more }
+                    if mp.more_stun_buildup > 0.0 { meta.more_stun_buildup = meta.more_stun_buildup * mp.more_stun_buildup }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_BRINK_NO_STUN) { meta.brink_no_stun = true }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_DAZE_FULL_LIFE) { meta.daze_full_life = true }
+                    meta.sitting_duck_pin_pct = meta.sitting_duck_pin_pct + mp.sitting_duck_pin_pct
+                    if mp.frostfire_ignite_vs_frozen_more > meta.frostfire_ignite_vs_frozen_more {
+                        meta.frostfire_ignite_vs_frozen_more = mp.frostfire_ignite_vs_frozen_more
+                    }
+                    if mp.frostfire_ignite_per_consume_more > meta.frostfire_ignite_per_consume_more {
+                        meta.frostfire_ignite_per_consume_more = mp.frostfire_ignite_per_consume_more
+                    }
+                    if mp.has_flag(sebbuild.poe_gems.SMFLAG_FROSTFIRE_CONSUME) { meta.frostfire_consume = true }
+                    if mp.refresh_ignite_on_crit_chance > meta.refresh_ignite_on_crit_chance {
+                        meta.refresh_ignite_on_crit_chance = mp.refresh_ignite_on_crit_chance
+                    }
+                    if mp.electrocute_dur_mult > 0.0 { meta.electrocute_dur_mult = meta.electrocute_dur_mult * mp.electrocute_dur_mult }
+                    meta.jolt_light_taken_pct = meta.jolt_light_taken_pct + mp.jolt_light_taken_pct
+                    if mp.overchannel_more_dmg > meta.overchannel_more_dmg {
+                        meta.overchannel_more_dmg = mp.overchannel_more_dmg
+                        meta.overchannel_after_s = mp.overchannel_after_s
+                    }
+                    if mp.steadfast_stun_thresh_more > 0.0 {
+                        meta.steadfast_stun_thresh_more = meta.steadfast_stun_thresh_more * mp.steadfast_stun_thresh_more
+                    }
+                    if mp.steadfast_ailment_thresh_more > 0.0 {
+                        meta.steadfast_ailment_thresh_more = meta.steadfast_ailment_thresh_more * mp.steadfast_ailment_thresh_more
+                    }
                 }
                 sups.push(se)
             },
@@ -3154,6 +3211,10 @@ priv fn build_template_opts(
     opts.dauntless_cap = sup_meta.dauntless_cap
     opts.burgeon_per_s = sup_meta.burgeon_per_s
     opts.burgeon_cap = sup_meta.burgeon_cap
+    opts.overchannel_after_s = sup_meta.overchannel_after_s
+    opts.overchannel_more_dmg = sup_meta.overchannel_more_dmg
+    opts.longshot_max_more = sup_meta.longshot_max_more
+    opts.more_stun_buildup_mult = sup_meta.more_stun_buildup
     opts.momentum_more = sup_meta.momentum_more
     if ws_stats.stats.get(sebbuild.poe_types.STAT_PHYS_DMG_LUCKY) > 0.0
         || (ws_stats.keystone_flags & sebbuild.poe_sim_stats.KF_MASTERY_CONVICTION) != 0u64 {
@@ -5017,6 +5078,8 @@ pub struct TimelineRunFlags {
     pub has_ready_stance_source: bool = false,
     pub has_blood_stance: bool = false,
     pub has_sand_stance: bool = false,
+    pub steadfast_stun_thresh_more: f64 = 1.0,
+    pub steadfast_ailment_thresh_more: f64 = 1.0,
     pub gd_gem_lv: i32 = 20i32,
     pub wd_gem_lv: i32 = 20i32,
     pub gd_cdr_rate: f64 = 1.0,
@@ -6381,6 +6444,7 @@ pub struct StepCtx {
     pub max_life: f64 = 0.0,
     pub chained_more: f64 = 1.0,
     pub banner_exposure_pct: f64 = 0.0,
+    pub always_hit_full_life: bool = false,
 }
 
 priv fn target_life_share(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
@@ -6527,6 +6591,14 @@ priv fn eval_step_with_ctx(
     dyn_st.archon_active = archon_on
     dyn_st.war_banner_active = banner_on
     if banner_on { dyn_st.banner_exposure_pct = ctx.banner_exposure_pct }
+    dyn_st.enemy_exposure_pct = sebbuild.poe_sim_timeline.active_enemy_exposure_pct(st, t)
+    if t < st.sitting_duck_until - 1e-9 && t < st.pin_until - 1e-9 {
+        dyn_st.sitting_duck_phys_taken_pct = st.sitting_duck_pct
+    }
+    dyn_st.jolt_light_taken_pct = sebbuild.poe_sim_timeline.active_jolt_light_taken_pct(st, t)
+    if ctx.always_hit_full_life && sebbuild.poe_sim_timeline.is_target_full_life(st, t, st.boss_dmg_acc) {
+        dyn_st.cannot_be_evaded = true
+    }
     dyn_st.freezing_mark_active = fmark_buff_on
     dyn_st.freezing_mark_cold_gain = ctx.fmark_cold_gain
     // Audit A #29: Infernal Cry extra fire damage on empowered melee attacks.
@@ -8575,6 +8647,7 @@ priv fn run_template_timeline_impl(
         max_life: ws_stats.max_life,
         chained_more: sup_meta.chained_more,
         banner_exposure_pct: std.f64.min(rflags.banner_exposure_cap, rflags.banner_exposure_per_1000 * ws_stats.armour / 1000.0),
+        always_hit_full_life: sup_meta.always_hit_full_life,
     }
 
     let (hoi_ind_c, hoi_ind_t): (f64, f64) = if rflags.has_hoi && !is_boss {
@@ -8941,6 +9014,21 @@ priv fn run_template_timeline_impl(
         stun_buildup_per_direct_dmg: boss_stun_per_dmg,
         heavy_stun_dur_s: 3.0,
         heavy_stun_immunity_s: 0.0,
+        exposure_on_ignite_s: sup_meta.exposure_on_ignite_s,
+        exposure_on_freeze_s: sup_meta.exposure_on_freeze_s,
+        exposure_on_shock_s: sup_meta.exposure_on_shock_s,
+        exposure_on_hit_s: sup_meta.exposure_on_hit_s,
+        exposure_effect_inc: sup_meta.exposure_effect_inc,
+        crit_weakness_on_full_life: sup_meta.crit_weakness_on_full_life,
+        daze_full_life: sup_meta.daze_full_life,
+        brink_no_stun: sup_meta.brink_no_stun,
+        sitting_duck_pin_pct: sup_meta.sitting_duck_pin_pct,
+        frostfire_ignite_vs_frozen_more: sup_meta.frostfire_ignite_vs_frozen_more,
+        frostfire_ignite_per_consume_more: sup_meta.frostfire_ignite_per_consume_more,
+        frostfire_consume: sup_meta.frostfire_consume,
+        refresh_ignite_on_crit_chance: sup_meta.refresh_ignite_on_crit_chance,
+        electrocute_dur_mult: sup_meta.electrocute_dur_mult,
+        jolt_light_taken_pct: sup_meta.jolt_light_taken_pct,
         reads_target_ailments: sup_meta.gains.fire_vs_ignited > 0.0 || tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] || tpl.inc_vs_ailment != [0.0, 0.0, 0.0, 0.0],
         lines: live_lines(ws_stats, sup_meta.lucky_when_surrounded),
         walk_per_frenzy: ws_stats.stats.get(sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY),
@@ -9826,6 +9914,10 @@ priv fn populate_utility_own_hits(
     rflags_in: TimelineRunFlags,
 ) -> TimelineRunFlags {
     let rf = rflags_in.clone()
+    if primary_spec.is_channelled {
+        rf.steadfast_stun_thresh_more = primary_sup_meta.steadfast_stun_thresh_more
+        rf.steadfast_ailment_thresh_more = primary_sup_meta.steadfast_ailment_thresh_more
+    }
     if rf.has_engage_ws3 {
         match find_enabled_engage_on_ws(state, ws) {
             .Some((eng_eq, eng_ws)) => {
@@ -10332,6 +10424,8 @@ priv fn build_defense_extras_for_ws(
     ex.bare_pob = bare_pob
     ex.is_boss_ws = is_boss_ws
     ex.self_blinded_ev_mult = rf.self_blind_mult
+    ex.more_stun_thresh_mult = rf.steadfast_stun_thresh_more
+    ex.more_ailment_thresh_mult = rf.steadfast_ailment_thresh_more
     for sk in state.skills.view_of() {
         if !sk.enabled || (sk.weapon_sets_mask & (1u8 << (ws - 1u8))) == 0u8 { continue }
         for sn in sk.supports.view_of() {

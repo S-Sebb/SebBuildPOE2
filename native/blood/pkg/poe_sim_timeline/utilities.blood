@@ -412,7 +412,16 @@ pub fn apply_heavy_stun_buildup(
     if thresh <= 0.0 {
         return false
     }
-    st.enemy_stun_buildup += gain / st.stun_hardened.threshold(t)
+    // Opening Move / Daze (Keywords.txt:2587-2592): Dazed enemies take 50% more Stun Buildup.
+    let daze_mult: f64 = if t < st.enemy_dazed_until - 1e-9 { 1.50 } else { 1.0 }
+    let next_buildup: f64 = st.enemy_stun_buildup + (gain * daze_mult) / st.stun_hardened.threshold(t)
+    // Brink I/II: stun buildup caused by supported skills cannot reach 100%.
+    if cfg.brink_no_stun {
+        let cap: f64 = (thresh * 0.9999) / sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE
+        st.enemy_stun_buildup = std.f64.max(st.enemy_stun_buildup, std.f64.min(next_buildup, cap))
+        return false
+    }
+    st.enemy_stun_buildup = next_buildup
     if st.enemy_stun_buildup * sebbuild.combat_sim.HEAVY_STUN_DMG_SCALE >= thresh - 1e-9 {
         let dur_s: f64 = if cfg.heavy_stun_dur_s > 0.0 { cfg.heavy_stun_dur_s } else { 3.0 }
         notify_heavy_stun_at(mut st, t, dur_s)
@@ -2240,6 +2249,9 @@ pub fn step_utility_casts_session(
         st.util.next_warcry_t = st.t + ic_cd
         apply_second_wind_life_rec(mut st, cfg, mut session, st.util.ic_life_rec_pct_per_sec_cd, ic_cd)
         st.util.ic_destabilised_until = st.t + 8.0
+        if st.util.ic_cry.exposure_s > 0.0 {
+            apply_enemy_exposure(mut st, cfg, t, st.util.ic_cry.exposure_s, st.util.ic_cry.exposure_effect_inc)
+        }
         if st.util.blind.warcries { st.debuff_around(cfg, st.util.ic_cry.radius_m, st.t + BLIND_S, -1.0) }
         return true
     }
@@ -2307,6 +2319,9 @@ pub fn step_utility_casts_session(
         )
         let blinds = if st.util.blind.warcries { st.t + BLIND_S } else { -1.0 }
         let intimidates = if st.util.warcries[wu].intimidate_dur_s > 0.0 { st.t + st.util.warcries[wu].intimidate_dur_s * st.util.warcries[wu].dur_m } else { -1.0 }
+        if st.util.warcries[wu].cry.exposure_s > 0.0 {
+            apply_enemy_exposure(mut st, cfg, t, st.util.warcries[wu].cry.exposure_s * st.util.warcries[wu].dur_m, st.util.warcries[wu].cry.exposure_effect_inc)
+        }
         if blinds > 0.0 || intimidates > 0.0 { st.debuff_around(cfg, st.util.warcries[wu].cry.radius_m, blinds, intimidates) }
         if st.util.warcries[wu].intimidate_dur_s > 0.0 {
             st.activated_mask = st.activated_mask | ACT_INTIMIDATE

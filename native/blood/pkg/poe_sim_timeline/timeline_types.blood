@@ -1599,6 +1599,22 @@ pub struct TimelineConfig {
     pub stun_buildup_per_direct_dmg: f64 = 0.0,
     pub heavy_stun_dur_s: f64 = 3.0,
     pub heavy_stun_immunity_s: f64 = 0.0,
+    // Exposure, conditional crit/distance/control & ailment supports (W2-R2).
+    pub exposure_on_ignite_s: f64 = 0.0,
+    pub exposure_on_freeze_s: f64 = 0.0,
+    pub exposure_on_shock_s: f64 = 0.0,
+    pub exposure_on_hit_s: f64 = 0.0,
+    pub exposure_effect_inc: f64 = 0.0,
+    pub crit_weakness_on_full_life: i32 = 0i32,
+    pub daze_full_life: bool = false,
+    pub brink_no_stun: bool = false,
+    pub sitting_duck_pin_pct: f64 = 0.0,
+    pub frostfire_ignite_vs_frozen_more: f64 = 0.0,
+    pub frostfire_ignite_per_consume_more: f64 = 0.0,
+    pub frostfire_consume: bool = false,
+    pub refresh_ignite_on_crit_chance: f64 = 0.0,
+    pub electrocute_dur_mult: f64 = 1.0,
+    pub jolt_light_taken_pct: f64 = 0.0,
     // Wave-28B Round-24 parity fields (defaulted for backward compatibility)
     // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611) & Vile Wounds (30695) hit scaling.
     pub harness_elements_pct_per_ail: f64 = 0.0,
@@ -1968,6 +1984,17 @@ pub struct TimelineState {
     pub shroud_recharge_t: f64 = 0.0,
     pub enemy_blinded_until: f64 = -1.0,
     pub bleed_until: f64 = -1.0,
+    // Exposure, Daze, Sitting Duck & Jolt target debuffs (W2-R2).
+    pub enemy_exposure_until: f64 = -1.0,
+    pub enemy_exposure_pct: f64 = 0.0,
+    pub enemy_dazed_until: f64 = -1.0,
+    pub sitting_duck_until: f64 = -1.0,
+    pub sitting_duck_pct: f64 = 0.0,
+    pub jolt_elec_start_t: f64 = -1.0,
+    pub jolt_elec_end_t: f64 = -1.0,
+    pub jolt_expire_t: f64 = -1.0,
+    pub jolt_pct_per_stack: f64 = 0.0,
+    pub jolt_stacks_carried: i32 = 0i32,
 }
 
 // Darkness.txt:102–107 and https://poe2db.tw/us/Darkness. Gains take
