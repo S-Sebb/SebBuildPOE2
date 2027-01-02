@@ -1046,12 +1046,6 @@ pub fn synthesize_optimal_rare(
 // FIX W17 Bug #1: carries exact `StatDelta` ops for EVERY affix (no fallback loss)!
 // ---------------------------------------------------------------------------
 
-pub struct PruneResult {
-    pub item: sebbuild.poe_types.LiteralItem,
-    pub cost_div: f64,
-    pub score: f64,
-}
-
 // Clone a LiteralItem keeping every mutable container distinct.
 pub fn clone_literal_item(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_types.LiteralItem {
     let affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(it.affixes.len())
@@ -1145,88 +1139,4 @@ pub fn clone_literal_item(it: sebbuild.poe_types.LiteralItem) -> sebbuild.poe_ty
         cost_div: it.cost_div,
         price_source: it.price_source,
     }
-}
-
-pub fn prune_rare_to_budget(
-    item: sebbuild.poe_types.LiteralItem,
-    base_implicits: [sebbuild.poe_types.StatDelta],
-    stage: sebbuild.poe_types.StageSpec,
-    gear_cfg: sebbuild.gear_engine.GearBaseCfgC,
-    affix_pool: [AffixCand],
-    init_indices: [i32],
-    is_weapon: bool,
-    is_jewel: bool,
-    allow_generic_attrs: bool,
-) -> Option<PruneResult> {
-    // FIX Bug #3: never prune corrupted, sanctified, or unmodifiable items.
-    if item.rarity != .Rare || !item_is_modifiable(item) {
-        return .None
-    }
-    let init_len = init_indices.len()
-    let pool_len = affix_pool.len()
-    if init_len == 0u64 || pool_len == 0u64 {
-        return .None
-    }
-
-    // FIX W17 Bug #1: validate EVERY pool entry carries exact StatDelta ops if present,
-    // and build parallel `GearAffixEntryC` slice directly from `affix_pool` (no fallback loss).
-    let entry_pool = Vec.with_capacity<sebbuild.gear_engine.GearAffixEntryC>(pool_len)
-    for a in affix_pool {
-        entry_pool.push(a.entry.clone())
-    }
-
-    let out_idx = Vec.filled<i32>(init_len, 0i32)
-    let out_len = 0i32
-    let out_cost: f64 = 0.0
-    let out_score: f64 = 0.0
-    let rc = sebbuild.gear_engine.prune_rare_to_budget_greedy(
-        gear_cfg,
-        entry_pool,
-        init_indices,
-        mut out_idx,
-        mut out_len,
-        mut out_cost,
-        mut out_score,
-    )
-    if rc != 1i32 || out_len <= 0i32 {
-        return .None
-    }
-
-    let kept_len = out_len.to_u64()
-    let new_affs = Vec.with_capacity<sebbuild.poe_types.ValidatedAffix>(kept_len)
-    let kept_cands = Vec.with_capacity<AffixCand>(kept_len)
-    for i in 0u64..kept_len {
-        let p = out_idx[i].to_u64()
-        if p >= pool_len {
-            return .None
-        }
-        let cand = affix_pool[p]
-        new_affs.push(affix_cand_to_validated(cand))
-        kept_cands.push(clone_affix_cand(cand))
-    }
-
-    let errs = validate_rare_item_policy(
-        stage.tier,
-        stage.stage_num,
-        is_weapon,
-        is_jewel,
-        new_affs,
-        allow_generic_attrs,
-        sebbuild.poe_types.item_affix_room(item),
-    )
-    if errs.len() > 0u64 {
-        return .None
-    }
-
-    // Preserve any existing `STAT_UNMODIFIABLE` (none here since checked above) and rebuild exact global_stats.
-    let no_extra = Vec.new<sebbuild.poe_types.StatDelta>()
-    let out_item = clone_literal_item(item)
-    out_item.affixes = new_affs
-    out_item.global_stats = aggregate_item_global_stats(base_implicits, out_item.affixes, no_extra)
-    out_item.cost_div = out_cost
-    .Some(PruneResult {
-        item: out_item,
-        cost_div: out_cost,
-        score: out_score,
-    })
 }
