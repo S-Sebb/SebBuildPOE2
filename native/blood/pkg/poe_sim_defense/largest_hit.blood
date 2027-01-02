@@ -78,7 +78,9 @@ fn LargestHit.solve(h: LargestHit, share: [f64; 5]) -> f64 {
 /// has. PoB2 shows a character without Rage.
 pub fn extras_for_largest_hit(ws: sebbuild.poe_types.ResolvedWeaponSetStats, bare: DefenseExtras, rage: f64) -> DefenseExtras {
     let ex = bare.clone()
+    if rage <= 0.0 || bare.rage_effect == 0.0 { return ex }
     let per_rage = ws.stats.get(sebbuild.poe_types.STAT_ABYSSUS_INC_PHYS_TAKEN_PER_RAGE)
-    ex.phys_dmg_taken_inc_pct += per_rage * std.f64.max(0.0, rage) * ex.rage_effect
+    if per_rage == 0.0 { return ex }
+    ex.phys_dmg_taken_inc_pct += per_rage * rage * ex.rage_effect
     ex
 }

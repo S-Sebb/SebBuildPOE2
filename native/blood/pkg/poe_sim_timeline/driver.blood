@@ -279,27 +279,68 @@ const MANA_FALL: f64 = 2.5
 // Of 72 replays that did not come back, 54 levelled off and lasted 600 packs, often near 35%, where
 // Low Mana makes skills cheaper. This gets all 54 right and 14 of the 18 that ran dry. The other 4
 // fail 1 to 4 casts between 240 and 600 packs.
+priv struct ManaTrack {
+    active: bool = false,
+    skip_dot_archive: bool = false,
+    goal_240: i32 = 0i32,
+    req_240: i32 = 0i32,
+    max_steps_240: i32 = 0i32,
+    checked_240: bool = false,
+    early_done: bool = false,
+    early_ok: bool = false,
+    late_mana_240: f64 = 0.0,
+    mana_thirds_240: [f64; 3] = [0.0; 3],
+    thirds_s_240: [f64; 3] = [0.0; 3],
+}
+
+priv fn mana_240_passes(mt: ManaTrack, cfg: TimelineConfig) -> bool {
+    if cfg.blood_magic || mt.late_mana_240 >= 0.99 * cfg.max_mana { return true }
+    let denom = std.f64.max(1.0, cfg.max_mana)
+    let m1 = 100.0 * mt.mana_thirds_240[1u64] / (std.f64.max(1e-9, mt.thirds_s_240[1u64]) * denom)
+    let m2 = 100.0 * mt.mana_thirds_240[2u64] / (std.f64.max(1e-9, mt.thirds_s_240[2u64]) * denom)
+    m1 - m2 <= MANA_FALL * 240.0 / 300.0
+}
+
 pub fn mana_lasts<C>(
     cfg: TimelineConfig, ctx: C, hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
 ) -> (bool, i32) {
-    let steps = 0i32
-    for packs in [240i32, 600i32] {
-        let long = cfg.clone()
-        long.replay.packs = packs
-        long.replay.fail_fast = true
-        // More packs need more steps, or the limit would end the fight and look like a failure.
-        long.max_steps = (if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }) * (packs / std.num.max(1i32, cfg.replay.goal()) + 1i32)
-        let r = simulate_timeline_with_ctx(long, ctx, hit_fn)
-        steps += r.steps_run
-        if r.mana_report.oom_events > 0i32 || r.packs_killed < packs * long.replay.size() { return (false, steps) }
-        if r.mana_settles || r.mana_means[1u64] - r.mana_means[2u64] <= MANA_FALL * packs.to_f64() / 300.0 { return (true, steps) }
+    let sz = cfg.replay.size()
+    if sz <= 0i32 || cfg.replay.sample {
+        let steps = 0i32
+        for packs in [240i32, 600i32] {
+            let long = cfg.clone()
+            long.replay.packs = packs
+            long.replay.fail_fast = true
+            long.max_steps = (if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }) * (packs / std.num.max(1i32, cfg.replay.goal()) + 1i32)
+            let r = simulate_timeline_with_ctx(long, ctx, hit_fn)
+            steps += r.steps_run
+            if r.mana_report.oom_events > 0i32 || r.packs_killed < packs * long.replay.size() { return (false, steps) }
+            if r.mana_settles || r.mana_means[1u64] - r.mana_means[2u64] <= MANA_FALL * packs.to_f64() / 300.0 { return (true, steps) }
+        }
+        return (true, steps)
     }
-    (true, steps)
+    let old_goal = std.num.max(1i32, cfg.replay.goal())
+    let base_steps = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
+    let long = cfg.clone()
+    long.replay.packs = 600i32
+    long.replay.fail_fast = true
+    long.max_steps = base_steps * (600i32 / old_goal + 1i32)
+    let mt = ManaTrack {
+        active: true,
+        skip_dot_archive: true,
+        goal_240: (cfg.replay.warm + 240i32) * sz,
+        req_240: 240i32 * sz,
+        max_steps_240: base_steps * (240i32 / old_goal + 1i32),
+    }
+    let r = simulate_timeline_tracked(long, ctx, hit_fn, mut mt)
+    if mt.early_done { return (mt.early_ok, r.steps_run) }
+    if r.mana_report.oom_events > 0i32 || r.packs_killed < 600i32 * sz { return (false, r.steps_run) }
+    (true, r.steps_run)
 }
 
 // Life recovered beyond the maximum removes Corrupted Blood (Keywords.txt:2420).
 // Keep the average of it and of Life, which is what a hit taken at any moment meets.
-priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) {
+priv fn settle_life_dt(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) -> (f64, f64) {
     let excess = session.excess_life()
     let before = st.corrupted_blood
     st.corrupted_blood = std.f64.max(0.0, before - (excess - st.corrupted_blood_excess))
@@ -321,6 +362,21 @@ priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuil
     st.life_s += 0.5 * ((if st.life_before < 0.0 { life } else { st.life_before }) + life) * dt
     st.life_before = life
     st.settled_t = st.t
+    (mana, dt)
+}
+
+priv fn settle_life(mut st: TimelineState, cfg: TimelineConfig, session: sebbuild.combat_sim.CombatSession) {
+    let _ = settle_life_dt(mut st, cfg, session)
+}
+
+priv fn note_mana_track(mut mt: ManaTrack, packs_killed: i32, mana: f64, dt: f64) {
+    if !mt.active || mt.checked_240 || mt.goal_240 <= 0i32 { return }
+    if 3i32 * packs_killed >= 2i32 * mt.goal_240 && mana > mt.late_mana_240 {
+        mt.late_mana_240 = mana
+    }
+    let third = std.num.min(2i32, 3i32 * packs_killed / mt.goal_240).to_u64()
+    mt.mana_thirds_240[third] += mana * dt
+    mt.thirds_s_240[third] += dt
 }
 
 priv fn build_report(
@@ -697,7 +753,7 @@ priv fn advance_idle_step(
     if cfg.primary_overabundance_self_curse && sc_end > t {
         st.self_curse_active_s = st.self_curse_active_s + (sc_end - t)
     }
-    let idle_q_pre = session.query(t)
+    let idle_q_pre = session.query_mut(t)
     note_freeze(mut st, cfg, t, idle_q_pre.ail.freeze_until_t)
     note_chill(mut st, t, idle_q_pre.ail)
     let idle_prev_bl_dps: f64 = if idle_q_pre.ail.has_bleed_events != 0i32 {
@@ -885,6 +941,16 @@ pub fn simulate_timeline_with_ctx<C>(
     ctx: C,
     hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
 ) -> TimelineReport {
+    let mt = ManaTrack {}
+    simulate_timeline_tracked(cfg, ctx, hit_fn, mut mt)
+}
+
+priv fn simulate_timeline_tracked<C>(
+    cfg: TimelineConfig,
+    ctx: C,
+    hit_fn: fn(C, TimelineState, f64, bool) -> HitEvalOutput,
+    mut mt: ManaTrack,
+) -> TimelineReport {
     let st = TimelineState.new(cfg)
     let eff_dam_dur_m: f64 = effective_damaging_ailment_dur_mult(cfg)
     let eff_session_cfg = cfg.session_cfg.clone()
@@ -912,17 +978,40 @@ pub fn simulate_timeline_with_ctx<C>(
     let max_steps: i32 = if cfg.max_steps > 0i32 { cfg.max_steps } else { 20000i32 }
 
     let kill_goal = cfg.replay.goal() * cfg.replay.size()
+    let skip_ail_arch = kill_goal > 0i32 && (cfg.replay.fail_fast || cfg.replay.sample)
+    if skip_ail_arch { session.set_skip_ail_archive(true) }
+    if mt.skip_dot_archive { session.set_skip_dot_archive(true) }
     if cfg.has_charms { st.start_charms(cfg) }
     while st.steps_run < max_steps && st.t < cfg.dur_s - 1e-9 {
         count_sample(mut st, cfg)
         if st.sample.slow { kill_goal = cfg.replay.slow_packs() * cfg.replay.size() }
-        settle_life(mut st, cfg, session)
+        let (sl_mana, sl_dt) = settle_life_dt(mut st, cfg, session)
+        if mt.active { note_mana_track(mut mt, st.packs_killed, sl_mana, sl_dt) }
         foes_walk(mut st, cfg)
         if st.chunks_len > 0i32 { burst_flesh_chunks(mut st, cfg, mut session, st.t) }
         tick_lines(mut st, cfg, mut session)
         st.tick_charms(cfg, mut session)
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
+        if mt.active && !mt.checked_240 {
+            if st.packs_killed >= mt.goal_240 {
+                mt.checked_240 = true
+                if session.mana_oom_events() > 0i32 || st.packs_killed < mt.req_240 {
+                    mt.early_done = true
+                    mt.early_ok = false
+                    break
+                }
+                if mana_240_passes(mt, cfg) {
+                    mt.early_done = true
+                    mt.early_ok = true
+                    break
+                }
+            } else if st.steps_run >= mt.max_steps_240 {
+                mt.early_done = true
+                mt.early_ok = false
+                break
+            }
+        }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
         // that follows dashes on. Walk what is left, in Stealth, before the attack.
         let travel_shroud = st.util.enabled && st.util.has_shroud && reserve_shroud_for_travel(cfg)
@@ -1029,7 +1118,7 @@ pub fn simulate_timeline_with_ctx<C>(
         // BEFORE evaluating the next hit so the first hit after expiry never sees stale stacks.
         tick_withering_presence(cfg, mut st, t)
         if st.withers_len > 0i32 {
-            let bf_ign_keep: bool = cfg.wither_no_expire_on_ignited && session.query(t).active_ignite_dps > 0.0
+            let bf_ign_keep: bool = cfg.wither_no_expire_on_ignited && session.query_mut(t).active_ignite_dps > 0.0
             if !bf_ign_keep {
                 prune_withers(mut st, t)
             }
@@ -1091,7 +1180,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let opening_rage = st.rage
         st.extra_extract = std.f64.floor(st.extract_acc + cfg.extra_extract_chance + 1e-9).to_i32()
         if cfg.reads_target_ailments {
-            let q = session.query(t)
+            let q = session.query_mut(t)
             st.target_ailments = [chance_of(q.ail.has_ignite_events, q.ail.ignite_prob), if t < q.ail.chill_until_t { 1.0 } else { 0.0 }, chance_of(q.ail.has_shock_events, q.ail.shock_prob),
                 chance_of(q.ail.has_bleed_events, q.ail.bleed_prob), if q.has_active_poison != 0i32 { 1.0 } else { 0.0 }]
         }
@@ -1412,7 +1501,7 @@ pub fn simulate_timeline_with_ctx<C>(
             1.0
         }
 
-        let q_pre = session.query(t)
+        let q_pre = session.query_mut(t)
         let prev_frz: i32 = q_pre.prev_freeze_count
         let has_act_poi: bool = q_pre.has_active_poison != 0i32
         let active_ign_dps_pre: f64 = q_pre.active_ignite_dps
@@ -2713,7 +2802,7 @@ pub fn simulate_timeline_with_ctx<C>(
         if lured > 0.0 {
             burst = bite(cfg, mut session, t, h_tot, dw_mult, bite_poison, lured)
             st.total_direct_dmg += burst.damage * (if is_boss { 1.0 } else { std.f64.max(1.0, hit.aoe_cov * 1.5) })
-            q_post = session.query(t)
+            q_post = session.query_mut(t)
         }
 
         if drill_ticks > 0i32 && cfg.perforate_drill_ratio > 0.0 && !no_dot && h_pre_p > 0.0 && hit.hit_chance > 0.0 {
@@ -2726,7 +2815,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 st.bleed_until = std.f64.max(st.bleed_until, contact + duration)
             }
             if has_u32(fl, HIT_FLAG_OPEN_WOUND) { st.open_wound_bleed_until = st.bleed_until }
-            q_post = session.query(t)
+            q_post = session.query_mut(t)
         }
         let cur_sh_len: i32 = q_post.ail.shock_event_count
         let cur_frz_cnt: i32 = q_post.ail.freeze_count
@@ -3512,13 +3601,21 @@ pub fn simulate_timeline_with_ctx<C>(
         flush_matured_fuses(mut st, cfg, mut session, cfg.dur_s, is_boss)
     }
 
-    settle_life(mut st, cfg, session)
+    let (end_mana, end_dt) = settle_life_dt(mut st, cfg, session)
+    if mt.active {
+        note_mana_track(mut mt, st.packs_killed, end_mana, end_dt)
+        if !mt.checked_240 && st.packs_killed >= mt.goal_240 {
+            mt.checked_240 = true
+            mt.early_done = true
+            mt.early_ok = session.mana_oom_events() == 0i32 && st.packs_killed >= mt.req_240 && mana_240_passes(mt, cfg)
+        }
+    }
     st.tick_charms(cfg, mut session)
     let end_t = if cfg.replay.size() > 0i32 { st.t } else { cfg.dur_s }
     process_expired_wind_blades_session(mut st, cfg, mut session, end_t)
     // Fail-fast callers and samples consume only paid HP depletion, primary actions and
     // sustain. Skip the quadratic retrospective uptime report, not live ticks.
-    let fin = if kill_goal > 0i32 && (cfg.replay.fail_fast || cfg.replay.sample) { session.finish_resources(end_t) } else { session.finish_timeline(end_t) }
+    let fin = if skip_ail_arch { session.finish_resources(end_t) } else { session.finish_timeline(end_t) }
     build_report(mut st, cfg, fin)
 }
 

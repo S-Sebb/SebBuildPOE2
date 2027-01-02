@@ -215,6 +215,7 @@ priv struct AilState {
     archived_ignite_events: Vec<QEv>
     archived_bleed_events: Vec<BleedEv>
     archived_blind_events: Vec<QEv>
+    skip_archive: bool = false
 }
 
 priv fn clone_ail_config(cfg: AilmentConfigC) -> AilmentConfigC {
@@ -309,6 +310,7 @@ priv fn new_ail_state() -> AilState {
         archived_ignite_events: Vec.new<QEv>(),
         archived_bleed_events: Vec.new<BleedEv>(),
         archived_blind_events: Vec.new<QEv>(),
+        skip_archive: false,
     }
 }
 
@@ -962,12 +964,14 @@ priv fn apply_shroud_cast_state(mut st: AilState, cfg: AilmentConfigC, ev: Ailme
     }
 }
 
-priv fn apply_hit_group_state(
+priv fn apply_hit_group_state_scaled(
     mut st: AilState,
     cfg: AilmentConfigC,
     ev: AilmentEventC,
     fbm_scale: f64,
     shm_scale: f64,
+    shock_dur_mult: f64,
+    freeze_dur_mult: f64,
 ) {
     st.prune(ev.t)
     st.last_ignite_hit_prob = 0.0
@@ -1031,7 +1035,7 @@ priv fn apply_hit_group_state(
                 }
                 st.last_freeze_t = ev.t
                 st.freeze_start_t = ev.t
-                let f_end = ev.t + 4.0 * std.f64.max(0.1, cfg.freeze_dur_mult)
+                let f_end = ev.t + 4.0 * std.f64.max(0.1, cfg.freeze_dur_mult * freeze_dur_mult)
                 st.freeze_until_t = f_end
                 st.freeze_windows.push(Win { st: ev.t, ex: f_end })
                 st.frozen_by_player = is_player
@@ -1081,7 +1085,7 @@ priv fn apply_hit_group_state(
             let q_sh = std.f64.pow(1.0 - p_sh_1, n_h)
             st.last_hit_shock_prob = std.f64.clamp(1.0 - q_sh, 0.0, 1.0)
             st.last_hit_expected_shocks = n_h * p_sh_1
-            push_qev(mut st.shock_events, ev.t, ev.t + cfg.shock_dur, q_sh, false)
+            push_qev(mut st.shock_events, ev.t, ev.t + cfg.shock_dur * shock_dur_mult, q_sh, false)
             if cfg.shock_val > 0.0 {
                 let eff_sv = effective_shock_magnitude(
                     cfg.shock_val,
@@ -1090,7 +1094,7 @@ priv fn apply_hit_group_state(
                     ev.p_hit_crit,
                 )
                 if eff_sv > 0.0 {
-                    st.shock_mag_events.push(BleedEv { st: ev.t, ex: ev.t + cfg.shock_dur, q: q_sh, dps: eff_sv, rolls: n_h * p_sh_1 })
+                    st.shock_mag_events.push(BleedEv { st: ev.t, ex: ev.t + cfg.shock_dur * shock_dur_mult, q: q_sh, dps: eff_sv, rolls: n_h * p_sh_1 })
                 }
             }
             if is_player {
@@ -1168,6 +1172,16 @@ priv fn apply_hit_group_state(
     }
 }
 
+priv fn apply_hit_group_state(
+    mut st: AilState,
+    cfg: AilmentConfigC,
+    ev: AilmentEventC,
+    fbm_scale: f64,
+    shm_scale: f64,
+) {
+    apply_hit_group_state_scaled(mut st, cfg, ev, fbm_scale, shm_scale, 1.0, 1.0)
+}
+
 priv fn archive_and_clear_win(mut dst: Vec<Win>, mut src: Vec<Win>, t: f64) {
     for i in 0u64..src.len() {
         let w = src[i]
@@ -1208,15 +1222,27 @@ priv fn archive_and_clear_bleed(mut dst: Vec<BleedEv>, mut src: Vec<BleedEv>, t:
 }
 
 priv fn clear_target_ailments_state(mut st: AilState, t: f64) {
-    archive_and_clear_win(mut st.archived_chill_windows, mut st.chill_windows, t)
-    archive_and_clear_win(mut st.archived_chilled_ground_windows, mut st.chilled_ground_windows, t)
-    archive_and_clear_win(mut st.archived_freeze_windows, mut st.freeze_windows, t)
-    archive_and_clear_win(mut st.archived_player_freeze_windows, mut st.player_freeze_windows, t)
-    archive_and_clear_win(mut st.archived_shroud_blind_windows, mut st.shroud_blind_windows, t)
-    archive_and_clear_qev(mut st.archived_shock_events, mut st.shock_events, t)
-    archive_and_clear_qev(mut st.archived_ignite_events, mut st.ignite_events, t)
-    archive_and_clear_bleed(mut st.archived_bleed_events, mut st.bleed_events, t)
-    archive_and_clear_qev(mut st.archived_blind_events, mut st.blind_events, t)
+    if st.skip_archive {
+        st.chill_windows.clear()
+        st.chilled_ground_windows.clear()
+        st.freeze_windows.clear()
+        st.player_freeze_windows.clear()
+        st.shroud_blind_windows.clear()
+        st.shock_events.clear()
+        st.ignite_events.clear()
+        st.bleed_events.clear()
+        st.blind_events.clear()
+    } else {
+        archive_and_clear_win(mut st.archived_chill_windows, mut st.chill_windows, t)
+        archive_and_clear_win(mut st.archived_chilled_ground_windows, mut st.chilled_ground_windows, t)
+        archive_and_clear_win(mut st.archived_freeze_windows, mut st.freeze_windows, t)
+        archive_and_clear_win(mut st.archived_player_freeze_windows, mut st.player_freeze_windows, t)
+        archive_and_clear_win(mut st.archived_shroud_blind_windows, mut st.shroud_blind_windows, t)
+        archive_and_clear_qev(mut st.archived_shock_events, mut st.shock_events, t)
+        archive_and_clear_qev(mut st.archived_ignite_events, mut st.ignite_events, t)
+        archive_and_clear_bleed(mut st.archived_bleed_events, mut st.bleed_events, t)
+        archive_and_clear_qev(mut st.archived_blind_events, mut st.blind_events, t)
+    }
     st.shock_mag_events.clear()
     st.flam_events.clear()
     st.freeze_buildup = 0.0

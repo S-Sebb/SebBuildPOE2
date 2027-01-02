@@ -22,6 +22,12 @@ pub fn RollSpread.best(s: RollSpread, n: f64, limit: f64) -> f64 {
         * (1.0 + crit * (s.crit_mult - 1.0)) / (1.0 + s.crit_chance * (s.crit_mult - 1.0))
 }
 
+priv fn expected_best_buf(mut active: Vec<DotProb>, limit: u64, rolls: RollSpread, mut dp: Vec<f64>) -> f64 {
+    let n = 0.0
+    for a in active { n += a.prob }
+    rolls.best(n, limit.to_f64()) * expected_topk_dot_dps_buf(mut active, limit, mut dp)
+}
+
 priv fn expected_best(mut active: Vec<DotProb>, limit: u64, rolls: RollSpread) -> f64 {
     let n = 0.0
     for a in active { n += a.prob }

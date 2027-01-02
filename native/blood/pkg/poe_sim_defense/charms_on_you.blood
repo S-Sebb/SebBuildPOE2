@@ -102,12 +102,19 @@ pub fn combat_ehp_with_charms(
     on.dmg_taken_red_pct += cover.less_taken
     // At most 200% of maximum Life (Keywords.txt:3252-3260).
     on.guard_amount += std.f64.min(cover.guard, 2.0 * ws.max_life)
-    let hurt = ws.clone()
-    hurt.max_res[4] += cover.max_chaos_res
-    let plain = estimate_combat_ehp_for_ws_full(hurt, enemy_lv, boss, on)
+    if cover.max_chaos_res != 0.0 {
+        let hurt = ws.clone()
+        hurt.max_res[4] += cover.max_chaos_res
+        let plain = estimate_combat_ehp_for_ws_full(hurt, enemy_lv, boss, on)
+        if cover.unlucky_lightning <= 0.0 { return plain }
+        on.unlucky_scopes_mask = on.unlucky_scopes_mask | sebbuild.combat_sim.EHP_UNLUCKY_LIGHT
+        let unlucky = estimate_combat_ehp_for_ws_full(hurt, enemy_lv, boss, on)
+        return 1.0 / ((1.0 - cover.unlucky_lightning) / std.f64.max(1.0, plain) + cover.unlucky_lightning / std.f64.max(1.0, unlucky))
+    }
+    let plain = estimate_combat_ehp_for_ws_full(ws, enemy_lv, boss, on)
     if cover.unlucky_lightning <= 0.0 { return plain }
     on.unlucky_scopes_mask = on.unlucky_scopes_mask | sebbuild.combat_sim.EHP_UNLUCKY_LIGHT
-    let unlucky = estimate_combat_ehp_for_ws_full(hurt, enemy_lv, boss, on)
+    let unlucky = estimate_combat_ehp_for_ws_full(ws, enemy_lv, boss, on)
     // Averages the damage taken, not the EHP.
     1.0 / ((1.0 - cover.unlucky_lightning) / std.f64.max(1.0, plain) + cover.unlucky_lightning / std.f64.max(1.0, unlucky))
 }

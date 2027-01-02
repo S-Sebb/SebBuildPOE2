@@ -93,9 +93,22 @@ fn opening_from(power: f64, is_boss: bool) -> f64 {
     if is_boss { 0.95 } else if power >= 5.0 { 0.90 } else if power >= 2.0 { 0.80 } else { 0.65 }
 }
 
+priv fn has_lines(l: LiveLines) -> bool {
+    l.remnant_mana_s > 0.0
+        || l.remnant_life_s > 0.0
+        || l.glory_per_s > 0.0
+        || l.banner_expiry_glory > 0.0
+        || l.glory_rage_cap > 0.0
+        || l.opening_damage != 0.0
+        || l.opening_crit != 0.0
+        || l.opening_crit_damage != 0.0
+        || l.glory_gain != 1.0
+}
+
 // Once per step: what runs on time, and what this step's target is.
 fn tick_lines(mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession) {
     let l = cfg.lines
+    if !has_lines(l) { return }
     let t = st.t
     let from = st.moments.ticked
     st.moments.ticked = t

@@ -1032,6 +1032,12 @@ priv fn sorcery_ward_ehp_mult(
     std.f64.max(1.0, sw_hits / base_hits)
 }
 
+priv fn has_virtuous_barrier_motes(ex: DefenseExtras) -> bool {
+    ex.virtuous_barrier_red_motes > 0.0
+        || ex.virtuous_barrier_blue_motes > 0.0
+        || ex.virtuous_barrier_green_motes > 0.0
+}
+
 priv fn apply_virtuous_barrier_to_stats(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     ex: DefenseExtras,
@@ -1042,8 +1048,15 @@ priv fn apply_virtuous_barrier_to_stats(
     if !has_r && !has_b && !has_g {
         return (ws_stats.clone(), ex.clone())
     }
-    let out_ws = ws_stats.clone()
     let out_ex = ex.clone()
+    if has_g {
+        // Virtuous_Barrier.txt:79-85: Dexterity Motes grant 5% increased Armour, Evasion and Energy Shield per Mote.
+        out_ex.virtuous_barrier_green_motes = 0.0
+    }
+    if !has_r && !has_b {
+        return (ws_stats.clone(), out_ex)
+    }
+    let out_ws = ws_stats.clone()
     if has_r {
         out_ws.max_life = out_ws.max_life * (1.0 + 0.02 * ex.virtuous_barrier_red_motes)
         out_ex.virtuous_barrier_red_motes = 0.0
@@ -1060,10 +1073,6 @@ priv fn apply_virtuous_barrier_to_stats(
             )
         }
         out_ex.virtuous_barrier_blue_motes = 0.0
-    }
-    if has_g {
-        // Virtuous_Barrier.txt:79-85: Dexterity Motes grant 5% increased Armour, Evasion and Energy Shield per Mote.
-        out_ex.virtuous_barrier_green_motes = 0.0
     }
     (out_ws, out_ex)
 }
@@ -1085,6 +1094,27 @@ pub fn compute_defense_for_ws_with(
     enemy_lv: i32,
     boss: bool,
     ex: DefenseExtras,
+) -> sebbuild.poe_types.DefenseSummary {
+    compute_defense_impl(ws_stats, enemy_lv, boss, ex, false)
+}
+
+/// Exact same `phys_max_hit` as `compute_defense_for_ws_with(...).phys_max_hit`,
+/// skipping the 4 elemental/chaos max-hit bisections and full EHP report when `mom_life + eff_es > 0`.
+pub fn compute_phys_max_hit_only(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy_lv: i32,
+    boss: bool,
+    ex: DefenseExtras,
+) -> f64 {
+    compute_defense_impl(ws_stats, enemy_lv, boss, ex, true).phys_max_hit
+}
+
+priv fn compute_defense_impl(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy_lv: i32,
+    boss: bool,
+    ex: DefenseExtras,
+    phys_only: bool,
 ) -> sebbuild.poe_types.DefenseSummary {
     let is_ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
     let is_mom: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_MOM) != 0u64
@@ -1234,14 +1264,19 @@ pub fn compute_defense_for_ws_with(
         ele_extra_armour: ele_extra,
         chaos_extra_armour: chaos_extra,
     }
-    let out = if has_typed_ar {
+    let total_hit_pool: f64 = mom_life + eff_es
+    let out = if phys_only && total_hit_pool > 0.0 {
+        sebbuild.combat_sim.DefenseOutputC {
+            phys_max_hit: 0.0, fire_max_hit: 0.0, cold_max_hit: 0.0, light_max_hit: 0.0,
+            ele_max_hit: 0.0, chaos_max_hit: 0.0, phys_ehp: 0.0, ele_ehp: 0.0, chaos_ehp: 0.0,
+        }
+    } else if has_typed_ar {
         let ar_pct_by_dt: [f64; 5] = [100.0, fire_ar_pct_eff, cold_ar_pct_eff, light_ar_pct_eff, chaos_ar_pct_eff]
         compute_typed_defense_max_hits(base_inp, ar_pct_by_dt)
     } else {
         sebbuild.combat_sim.compute_defense_max_hits(base_inp)
     }
 
-    let total_hit_pool: f64 = mom_life + eff_es
     if total_hit_pool <= 0.0 {
         return sebbuild.poe_types.DefenseSummary {
             phys_max_hit: out.phys_max_hit,
@@ -1471,6 +1506,25 @@ pub fn compute_defense_for_ws_with(
     }
     // Physical hits always use the exact LargestHit bisection solver (retaining flat PDR and exact pool ordering).
     let p_mh: f64 = hit.solve(normalized_row(mat, 0u64)) * pm_s
+    if phys_only {
+        return sebbuild.poe_types.DefenseSummary {
+            phys_max_hit: p_mh,
+            fire_max_hit: 0.0,
+            cold_max_hit: 0.0,
+            light_max_hit: 0.0,
+            ele_max_hit: 0.0,
+            chaos_max_hit: 0.0,
+            phys_ehp: 0.0,
+            ele_ehp: 0.0,
+            chaos_ehp: 0.0,
+            total_ehp: 0.0,
+            effective_pool: pool_val,
+            net_fire_res_pct: net_fire,
+            net_cold_res_pct: net_cold,
+            net_light_res_pct: net_light,
+            net_chaos_res_pct: net_chaos,
+        }
+    }
     // Doryani's Prototype Lightning Res override uses the same exact LargestHit solver for Lightning and any
     // non-Physical hit shifted partially or wholly to Lightning.
     let has_nf: bool = false
@@ -1749,12 +1803,6 @@ priv fn estimate_pob2_total_ehp_core(
     guard_ov: f64,
     abyssus_inc_ov: f64,
 ) -> f64 {
-    let is_ci: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
-    let is_mom: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_MOM) != 0u64
-    let is_eb: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
-    let is_bm: bool = (ws_stats.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
-    let is_campaign: bool = enemy_lv < 65i32 && !boss
-
     let vb_g_mult: f64 = if ex.virtuous_barrier_green_motes > 0.0 {
         1.0 + 0.05 * ex.virtuous_barrier_green_motes
     } else {
@@ -1763,7 +1811,49 @@ priv fn estimate_pob2_total_ehp_core(
     let core_armour_ov: f64 = armour_ov * vb_g_mult
     let core_evasion_ov: f64 = evasion_ov * vb_g_mult
     let core_max_es_ov: f64 = (max_es_ov + std.f64.max(0.0, ex.granted_flat_es)) * vb_g_mult
+    if !has_virtuous_barrier_motes(ex) {
+        return estimate_pob2_total_ehp_core_ready(
+            ws_stats, enemy_lv, boss, ex, include_combat_mods,
+            core_armour_ov, core_evasion_ov, ev_mult_ov, core_max_es_ov,
+            block_pct_ov, max_block_cap_frac,
+            max_res_f_ov, max_res_c_ov, max_res_l_ov,
+            runic_ward_ov, guard_ov, abyssus_inc_ov,
+        )
+    }
     let (cws, cex) = apply_virtuous_barrier_to_stats(ws_stats, ex)
+    estimate_pob2_total_ehp_core_ready(
+        cws, enemy_lv, boss, cex, include_combat_mods,
+        core_armour_ov, core_evasion_ov, ev_mult_ov, core_max_es_ov,
+        block_pct_ov, max_block_cap_frac,
+        max_res_f_ov, max_res_c_ov, max_res_l_ov,
+        runic_ward_ov, guard_ov, abyssus_inc_ov,
+    )
+}
+
+priv fn estimate_pob2_total_ehp_core_ready(
+    cws: sebbuild.poe_types.ResolvedWeaponSetStats,
+    enemy_lv: i32,
+    boss: bool,
+    cex: DefenseExtras,
+    include_combat_mods: bool,
+    core_armour_ov: f64,
+    core_evasion_ov: f64,
+    ev_mult_ov: f64,
+    core_max_es_ov: f64,
+    block_pct_ov: f64,
+    max_block_cap_frac: f64,
+    max_res_f_ov: f64,
+    max_res_c_ov: f64,
+    max_res_l_ov: f64,
+    runic_ward_ov: f64,
+    guard_ov: f64,
+    abyssus_inc_ov: f64,
+) -> f64 {
+    let is_ci: bool = (cws.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64
+    let is_mom: bool = (cws.keystone_flags & sebbuild.poe_types.KF_MOM) != 0u64
+    let is_eb: bool = (cws.keystone_flags & sebbuild.poe_types.KF_ELDRITCH_BATTERY) != 0u64
+    let is_bm: bool = (cws.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64
+    let is_campaign: bool = enemy_lv < 65i32 && !boss
 
     let mahu_on_ehp: bool = include_combat_mods && cex.mahuxotl_everlasting_sacrifice && core_max_es_ov > 0.0 && !is_eb
     let eff_es_raw: f64 = if is_eb { 0.0 } else { std.f64.max(0.0, core_max_es_ov) }
@@ -2007,17 +2097,17 @@ priv fn estimate_pob2_total_ehp_core(
         if cex.widows_reign_damage_reserves_life && !is_ci {
             ehp = ehp * 0.70
         }
-        if ex.self_chill_on_hit_risk {
+        if cex.self_chill_on_hit_risk {
             ehp = ehp * 0.90
         }
-        if ex.dot_bypasses_es && eff_es > 0.0 && !is_ci {
+        if cex.dot_bypasses_es && eff_es > 0.0 && !is_ci {
             let es_share_e: f64 = eff_es / std.f64.max(1.0, eff_es + eff_life)
             ehp = ehp * std.f64.max(0.50, 1.0 - 0.30 * es_share_e)
         }
-        if !is_ci && ex.corrupted_blood_extra_loss_mult > 1.0 {
-            ehp = ehp / ex.corrupted_blood_extra_loss_mult
+        if !is_ci && cex.corrupted_blood_extra_loss_mult > 1.0 {
+            ehp = ehp / cex.corrupted_blood_extra_loss_mult
         }
-        if ex.low_life_non_flask_rec_cap && !is_ci {
+        if cex.low_life_non_flask_rec_cap && !is_ci {
             ehp = ehp * 0.65
         }
     }
@@ -2155,12 +2245,6 @@ pub fn estimate_combat_ehp_for_ws_full(
     }
     // Sorcery Ward (Sorcery_Ward.txt:65-88) is applied once in estimate_pob2_total_ehp_core
     // as an Elemental-only hit barrier (never generic Guard).
-    let (cbt_ws_stats, cbt_ex) = apply_virtuous_barrier_to_stats(ws_stats, ex)
-    if ex.granted_life_remnants_s > 0.0 || ex.granted_feast_life_s > 0.0 {
-        cbt_ex.blessing_life_s = cbt_ex.blessing_life_s + ex.granted_life_remnants_s + ex.granted_feast_life_s
-    }
-    // Keep granted_{fire,cold,light}_res on cbt_ex so resolve_net_resistances applies them once.
-    cbt_ex = clear_applied_granted_for_core(cbt_ex)
     let cbt_max_f: f64 = std.f64.min(90.0, ws_stats.max_res[1u64] + add_max_res)
     let cbt_max_c: f64 = std.f64.min(90.0, ws_stats.max_res[2u64] + add_max_res)
     let cbt_max_l: f64 = std.f64.min(90.0, ws_stats.max_res[3u64] + add_max_res)
@@ -2183,13 +2267,33 @@ pub fn estimate_combat_ehp_for_ws_full(
     let eff_guard: f64 = ex.guard_amount + add_guard
     let eff_abyssus: f64 = effective_abyssus_inc_taken_pct(ws_stats, ex)
 
-    let base_cbt_ehp: f64 = estimate_pob2_total_ehp_core(
-        cbt_ws_stats, enemy_lv, boss, cbt_ex, true,
-        cbt_armour, cbt_evasion, ev_mult, cbt_es,
-        cbt_block_pct, max_blk_cap_frac,
-        cbt_max_f, cbt_max_c, cbt_max_l,
-        eff_rw, eff_guard, eff_abyssus,
-    )
+    let need_cbt_copy: bool = has_virtuous_barrier_motes(ex)
+        || ex.granted_life_remnants_s > 0.0
+        || ex.granted_feast_life_s > 0.0
+        || ex.granted_flat_es != 0.0
+    let base_cbt_ehp: f64 = if !need_cbt_copy {
+        estimate_pob2_total_ehp_core(
+            ws_stats, enemy_lv, boss, ex, true,
+            cbt_armour, cbt_evasion, ev_mult, cbt_es,
+            cbt_block_pct, max_blk_cap_frac,
+            cbt_max_f, cbt_max_c, cbt_max_l,
+            eff_rw, eff_guard, eff_abyssus,
+        )
+    } else {
+        let (cbt_ws_stats, cbt_ex) = apply_virtuous_barrier_to_stats(ws_stats, ex)
+        if ex.granted_life_remnants_s > 0.0 || ex.granted_feast_life_s > 0.0 {
+            cbt_ex.blessing_life_s = cbt_ex.blessing_life_s + ex.granted_life_remnants_s + ex.granted_feast_life_s
+        }
+        // Keep granted_{fire,cold,light}_res on cbt_ex so resolve_net_resistances applies them once.
+        cbt_ex = clear_applied_granted_for_core(cbt_ex)
+        estimate_pob2_total_ehp_core(
+            cbt_ws_stats, enemy_lv, boss, cbt_ex, true,
+            cbt_armour, cbt_evasion, ev_mult, cbt_es,
+            cbt_block_pct, max_blk_cap_frac,
+            cbt_max_f, cbt_max_c, cbt_max_l,
+            eff_rw, eff_guard, eff_abyssus,
+        )
+    }
     // Void Illusion decoy / Maraketh Standard blind / Time Freeze stop-time EHP factors.
     let ehp_mult: f64 = 1.0
     if ex.granted_void_illusion_on {

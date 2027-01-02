@@ -544,7 +544,7 @@ pub fn step_herald_effects_session(
     step_flags: HeraldStepFlags,
 ) {
     if st.pack_travel_s > 0.0 { return }
-    let q = session.query(st.t)
+    let q = session.query_mut(st.t)
     apply_heralds_from_query(mut st, cfg, mut session, q, single_target_dmg, single_hit_dmg,
         b_dps, dt, n_hits, grasp_exp_dmg, step_flags)
 }

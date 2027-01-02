@@ -58,12 +58,16 @@ fn leave_sand_disk(mut st: TimelineState, t: f64) {
 fn step_sand_disks(
     mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, now: f64, end: f64, in_reach: bool,
 ) {
-    let blast = st.util.sb_disk
-    run_disk(mut st, cfg, mut session, mut blast, now, end, in_reach, false)
-    st.util.sb_disk = blast
-    let dune = st.util.dune_disk
-    run_disk(mut st, cfg, mut session, mut dune, now, end, in_reach, true)
-    st.util.dune_disk = dune
+    if st.util.sb_disk.damage > 0.0 {
+        let blast = st.util.sb_disk
+        run_disk(mut st, cfg, mut session, mut blast, now, end, in_reach, false)
+        st.util.sb_disk = blast
+    }
+    if st.util.dune_disk.damage > 0.0 {
+        let dune = st.util.dune_disk
+        run_disk(mut st, cfg, mut session, mut dune, now, end, in_reach, true)
+        st.util.dune_disk = dune
+    }
 }
 
 fn run_disk(

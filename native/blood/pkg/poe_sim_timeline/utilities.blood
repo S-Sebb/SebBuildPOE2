@@ -1247,7 +1247,7 @@ priv fn finish_utility_cast_session_ex(
     if spender != .Mark && !(spender == .Warcry && !reset_ch) { break_stealth(mut st) }
     let step: f64 = std.f64.min(dt, std.f64.max(0.0, cfg.dur_s - t0))
     if st.util.weakness_rem > 0.0 {
-        let q_pre = session.query(t0)
+        let q_pre = session.query_mut(t0)
         let prev_bl_dps: f64 = if q_pre.ail.has_bleed_events != 0i32 { q_pre.ail.bleed_dps } else { 0.0 }
         let is_bleeding: bool = st.mob_bl > 0.0 || prev_bl_dps > 0.0
         grow_weakness_if_bleeding(mut st, cfg, is_bleeding, step)

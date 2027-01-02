@@ -338,6 +338,15 @@ pub fn on_support_kill(
     }
 }
 
+priv fn has_any_support_proc_dt(st: SupportProcState, cfg: SupportProcConfig) -> bool {
+    st.life_drain_rate > 0.0
+        || st.bounty_len > 0i32
+        || cfg.bursting_plague_store_pct > 0.0
+        || cfg.decaying_hex
+        || cfg.wasting_hex
+        || cfg.volt_gain_per_m > 0.0
+}
+
 /// Per-step tick for rolling support procs: Life Drain 4s recovery, Bounty +4s delayed charges,
 /// Bursting Plague poison accumulation, Volt travel charge gain, and Hex DoT ticks.
 pub fn step_support_procs_dt(
@@ -349,6 +358,7 @@ pub fn step_support_procs_dt(
     dist_moved_m: f64,
     active_poison_dps: f64,
 ) {
+    if !has_any_support_proc_dt(st.procs, cfg.procs) { return }
     if dt > 0.0 {
         // Life Drain recovery over 4s
         if st.procs.life_drain_rate > 0.0 && t < st.procs.life_drain_until - 1e-9 {
