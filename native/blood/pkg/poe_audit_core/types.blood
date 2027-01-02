@@ -129,6 +129,7 @@ pub struct StageAuditContext {
     pub support_2swap_audit_complete: bool = true,
     pub support_2swap_required: bool = false,
     pub improving_discrete_swaps: i32 = 0i32,
+    pub search_limits_hit: str = "",
     pub has_prev_dps: bool = false,
     pub prev_boss_dps: f64 = 0.0,
     pub prev_clear_dps: f64 = 0.0,

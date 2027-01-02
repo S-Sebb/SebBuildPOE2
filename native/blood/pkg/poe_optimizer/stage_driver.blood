@@ -15628,6 +15628,9 @@ priv fn optimize_stage_from_seed(
     let discrete_ok = checks.discrete_audit_ok && (cfg.is_fast || checks.general_audit_ok)
     if !cfg.is_fast && !checks.general_audit_ok {
         warnings.push("The general improvement pass is incomplete: ${polish_stop_text(checks.general_stop)}")
+        if checks.general_stop == .TimeLimit || checks.general_stop == .ReplayLimit || checks.general_stop == .RoundLimit {
+            pool.limits_hit.push("final improvement pass (${polish_stop_text(checks.general_stop)})")
+        }
     }
     let is_provably_local_opt = stage_gates_met(out_st, out_res, stage)
         && stage_budget_ok(world.economy, out_st, stage)
@@ -15664,6 +15667,7 @@ priv fn optimize_stage_from_seed(
         selected_armour_archetype: final_arch.clone(),
         ws_point_cap: final_ws_cap,
         pob_ehp_status: "",
+        search_limits_hit: std.text.join(pool.limits_hit, "; "),
     }
     StageOptOutcome {
         stage_result: sr,

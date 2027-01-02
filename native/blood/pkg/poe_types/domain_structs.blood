@@ -833,6 +833,8 @@ pub struct UnifiedStageResult {
     pub selected_armour_archetype: str = "",
     pub ws_point_cap: i32 = 0i32,
     pub pob_ehp_status: str = "",
+    // Searches that stopped at their limit instead of running out of ideas.
+    pub search_limits_hit: str = "",
 }
 
 pub struct UnifiedBuildResults {

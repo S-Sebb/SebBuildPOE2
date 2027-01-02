@@ -2823,10 +2823,13 @@ test "w25a-10 pillar2 full-mode discrete and support 2-swap certificate checks" 
             support_2swap_required: false,
             support_2swap_audit_complete: false,
             improving_discrete_swaps: 0i32,
+            search_limits_hit: "refit",
         },
         mut f_not_req,
     )
     assert !has_code(f_not_req.view_of(), "INCOMPLETE_SUPPORT_2SWAP_AUDIT")
+    assert has_code(f_not_req.view_of(), "SEARCH_LIMIT_HIT")
+    assert !has_code(f_clean.view_of(), "SEARCH_LIMIT_HIT")
 
     // 5. Full mode with has_full_cert_meta = true catches all three defects at High severity.
     let f_fail = Vec.new<sebbuild.poe_types.AuditFinding>()

@@ -24,6 +24,7 @@ pub struct StageOptimalityMeta {
     pub improving_passive_swaps_json: str = "[]",
     pub improving_support_swaps_json: str = "[]",
     pub improving_discrete_swaps_json: str = "[]",
+    pub search_limits_hit: str = "",
 }
 
 @derive(Copy)
@@ -2308,6 +2309,7 @@ fn parse_optimality_audit(c: std.json.Cursor) -> StageOptimalityMeta fails { std
         improving_passive_swaps_json: opt_raw_json_array(c, "improving_passive_swaps")?,
         improving_support_swaps_json: opt_raw_json_array(c, "improving_support_swaps")?,
         improving_discrete_swaps_json: opt_raw_json_array(c, "improving_discrete_swaps")?,
+        search_limits_hit: opt_str_or(c, "search_limits_hit", "")?,
     }
 }
 
@@ -2333,6 +2335,7 @@ fn write_optimality_audit_into(mut out: std.bytes.Bytes, oa: StageOptimalityMeta
     write_json_kv_sep(mut out, "ws3_node_count", false); write_json_i32(mut out, oa.ws3_node_count)
     write_json_kv_sep(mut out, "is_provably_local_optimum", false); write_json_bool(mut out, oa.is_provably_local_optimum)
     write_json_kv_sep(mut out, "fast_mode", false); write_json_bool(mut out, oa.fast_mode)
+    if !oa.search_limits_hit.is_empty() { write_json_kv_sep(mut out, "search_limits_hit", false); write_json_str(mut out, oa.search_limits_hit) }
     out.push_byte(125u8)
 }
 
@@ -2537,6 +2540,7 @@ pub fn load_results_raw(json_text: str) -> LoadedResults fails { std.json.Bad } 
                                 selected_armour_archetype: smeta.selected_armour_archetype.clone(),
                                 ws_point_cap: smeta.ws_point_cap,
                                 pob_ehp_status: pob_ehp_status,
+                                search_limits_hit: match oa_opt { .Some(oa) => oa.search_limits_hit.clone(), .None => "" },
                             })
                             extras.push(StageExtraMeta {
                                 optimality_audit: oa_opt,
@@ -2724,6 +2728,7 @@ pub fn serialize_results_json(loaded: LoadedResults) -> str {
                         ws3_node_count: sr.state.ws3_nodes.len().to_i32(),
                         is_provably_local_optimum: sr.is_provably_local_optimum,
                         fast_mode: r.config.is_fast || ex.search_metadata.mode == "fast",
+                        search_limits_hit: sr.search_limits_hit.clone(),
                     })
                 } else {
                     .None

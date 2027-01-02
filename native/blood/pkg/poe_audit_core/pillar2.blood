@@ -176,6 +176,16 @@ pub fn audit_pillar_2_optimality(
                     "Found ${ctx.improving_discrete_swaps} strictly improving legal discrete choice swap(s)",
                 )
             }
+            if !ctx.search_limits_hit.is_empty() {
+                push_finding(
+                    mut findings,
+                    2i32,
+                    .Medium,
+                    sname,
+                    "SEARCH_LIMIT_HIT",
+                    "The search stopped at a limit, so better builds may be left: ${ctx.search_limits_hit}",
+                )
+            }
         }
     }
 

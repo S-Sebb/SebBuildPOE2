@@ -25,6 +25,8 @@ struct FinalistPool {
     probe_scores: Vec<sebbuild.poe_types.SimResult> = [],
     // Loadouts whose links were already searched for a playable one.
     rescued: Vec<str> = [],
+    // Searches of this stage that stopped at their limit.
+    limits_hit: Vec<str> = [],
 }
 
 priv fn measure_finalist(
@@ -801,7 +803,7 @@ priv fn recover_chaos_frontier(
     evals
 }
 
-priv const REFIT_ROUNDS: u64 = 16u64
+const REFIT_ROUNDS: u64 = 16u64
 priv const REFIT_WORK_MS: u64 = 30000u64
 
 // The first mapping contest precedes passive, support and equipment polish.
@@ -844,20 +846,34 @@ priv fn refit_measured_mapping(
         trials.view_of(), CandidateFrontier {}, threads, mut anchor, mut score, mut pool)
     // A cheaper equivalent can expose another incumbent with the same
     // unused reservations. Refit each distinct winning bar at most once.
-    // Each refit adds finalists, so a new winner can always follow: bound the
-    // rounds and the work.
-    let tried = Vec.new<u64>()
     let work = WorkLimit.start(world, stage, REFIT_WORK_MS)
-    while tried.len() < REFIT_ROUNDS && !work.spent(world) {
+    let (n, stopped) = refit_each_winner({ tried, done =>
         let (winner, _) = measured_rank(world, spec, stage, mut pool)
-        if winner >= pool.keys.len() || tried.contains(winner) { break }
+        if winner >= pool.keys.len() || tried.contains(winner) { .None }
+        else if done || work.spent(world) { .Some((winner, .None)) }
+        else {
+            .Some((winner, .Some(refit_active_reservations(world, spec, stage, winner, work, mut pool)
+                + measure_open_mapping_links(world, spec, stage, winner, threads, mut pool))))
+        }
+    })
+    if stopped { pool.limits_hit.push("refit of the clear skill's reservations and links") }
+    evals + n + trials.len()
+}
+
+// Each refit adds finalists, so a new winner can always follow. Bound the
+// rounds, and say whether a limit cut off a winner still to come. A step gets
+// the winners so far and whether the rounds are used up. It returns the next
+// winner with the work spent on it, or without any when a limit forbids it.
+fn refit_each_winner(step: (Vec<u64>, bool) -> Option<(u64, Option<u64>)>) -> (u64, bool) {
+    let tried = Vec.new<u64>()
+    let evals = 0u64
+    while step(tried, tried.len() >= REFIT_ROUNDS) is .Some((winner, spent)) {
+        let .Some(n) = spent else { return (evals, true) }
         tried.push(winner)
-        let n = refit_active_reservations(world, spec, stage, winner, work, mut pool)
-            + measure_open_mapping_links(world, spec, stage, winner, threads, mut pool)
         if n == 0u64 { break }
         evals += n
     }
-    evals + trials.len()
+    (evals, false)
 }
 
 // A Herald or clear link can leave the short objective exactly unchanged

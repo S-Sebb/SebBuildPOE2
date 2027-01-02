@@ -105,6 +105,7 @@ pub struct JsonStageSimMeta {
     pub discrete_audit_complete: bool = false,
     pub support_2swap_audit_complete: bool = false,
     pub improving_discrete_swaps: i32 = 0i32,
+    pub search_limits_hit: str = "",
     pub cert_stage_name: str = "",
     pub cert_baseline_score: f64 = 0.0,
     pub has_cert_baseline_score: bool = false,
@@ -1469,6 +1470,7 @@ fn load_json_stage_sim_metas_with_augs(
                         let imp_s = 0i32
                         let imp_d = 0i32
                         let malformed_opt_fields = ""
+                        let limits_hit = ""
                         let cert_stage_name = ""
                         let cert_baseline_score: f64 = 0.0
                         let has_cert_baseline_score = false
@@ -1487,6 +1489,7 @@ fn load_json_stage_sim_metas_with_augs(
                                     imp_s = ns
                                     imp_d = nd
                                     malformed_opt_fields = invalid
+                                    limits_hit = (try { oac.opt_str("search_limits_hit")? } catch { std.json.Bad { .. } => .None }) ?? ""
                                     cert_stage_name = (try { oac.opt_str("stage_name")? } catch { std.json.Bad { .. } => .None }) ?? ""
                                     let bs_opt = try { oac.opt_f64("baseline_score")? } catch { std.json.Bad { .. } => .None }
                                     match bs_opt {
@@ -1621,6 +1624,7 @@ fn load_json_stage_sim_metas_with_augs(
                             discrete_audit_complete: d_done,
                             support_2swap_audit_complete: s2_done,
                             improving_discrete_swaps: imp_d,
+                            search_limits_hit: limits_hit,
                             cert_stage_name: cert_stage_name,
                             cert_baseline_score: cert_baseline_score,
                             has_cert_baseline_score: has_cert_baseline_score,
@@ -9819,6 +9823,7 @@ fn build_stage_contexts_with_opts(
         let sup_done = false
         let disc_done = sr.discrete_audit_complete
         let s2_done = sr.support_2swap_audit_complete
+        let limits_hit = sr.search_limits_hit.clone()
         let imp_p = 0i32
         let imp_s = 0i32
         let imp_d = 0i32
@@ -9844,6 +9849,7 @@ fn build_stage_contexts_with_opts(
                 imp_p = jm.improving_passive_swaps
                 imp_s = jm.improving_support_swaps
                 imp_d = jm.improving_discrete_swaps
+                limits_hit = jm.search_limits_hit.clone()
                 ws_cap = jm.ws_point_cap
             },
             .None => {},
@@ -10111,6 +10117,7 @@ fn build_stage_contexts_with_opts(
             support_2swap_audit_complete: s2_done,
             support_2swap_required: s2_required,
             improving_discrete_swaps: imp_d,
+            search_limits_hit: limits_hit,
             has_prev_dps: has_prev_dps,
             prev_boss_dps: prev_boss_dps,
             prev_clear_dps: prev_clear_dps,
