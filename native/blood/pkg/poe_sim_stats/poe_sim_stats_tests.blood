@@ -181,7 +181,8 @@ test "MAA life, armour, Iron Reflexes, dual-wield averaging, and Giant's Blood" 
     assert out.is_dual_wield
     assert approx(out.weapon_min[0], 120.0, 1e-6)
     assert approx(out.weapon_max[0], 230.0, 1e-6)
-    assert approx(out.weapon_aps, 1.3, 1e-6)
+    // The mean time of an attack, 1 / 1.2 and 1 / 1.4 seconds.
+    assert approx(out.weapon_aps, 1.292, 1e-6)
     assert approx(out.weapon_crit_pct, 6.0, 1e-6)
     // Giant's Blood 3x req scaled by Manifold Master (20% reduced) => floor(120 * 3 * 0.8) = 288
     assert approx(out.stats.get(EX_WEAPON_REQ_STR), 288.0, 1e-6)

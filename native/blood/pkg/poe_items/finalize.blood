@@ -1246,7 +1246,7 @@ pub fn aggregate_loadout(
     let w_lmax: f64 = 0.0
     let w_chmin: f64 = 0.0
     let w_chmax: f64 = 0.0
-    let w_aps: f64 = 0.0
+    let w_time: f64 = 0.0
     let w_crit: f64 = 0.0
     let w_pdps: f64 = 0.0
     let w_edps: f64 = 0.0
@@ -1310,7 +1310,7 @@ pub fn aggregate_loadout(
             w_lmax = w_lmax + it.local.light_max
             w_chmin = w_chmin + it.local.chaos_min
             w_chmax = w_chmax + it.local.chaos_max
-            w_aps = w_aps + it.local.aps
+            w_time += 1.0 / std.f64.max(0.01, it.local.aps)
             w_crit = w_crit + it.local.crit_pct
             let (pd, ed, cd) = weapon_slot_dps(it.local)
             w_pdps = w_pdps + pd
@@ -1364,7 +1364,7 @@ pub fn aggregate_loadout(
     }
 
     let nw: f64 = if active_w_count > 0i32 { active_w_count.to_f64() } else { 1.0 }
-    let avg_aps: f64 = if active_w_count > 0i32 { sebbuild.poe_types.lua_round_dec(w_aps / nw, 3i32) } else { 1.0 }
+    let avg_aps: f64 = if active_w_count > 0i32 { sebbuild.poe_types.lua_round_dec(nw / w_time, 3i32) } else { 1.0 }
     let avg_crit: f64 = if active_w_count > 0i32 { sebbuild.poe_types.lua_round_dec(w_crit / nw, 2i32) } else { 5.0 }
     let avg_pdps: f64 = sebbuild.poe_types.lua_round_dec(w_pdps / nw, 1i32)
     let avg_edps: f64 = sebbuild.poe_types.lua_round_dec(w_edps / nw, 1i32)

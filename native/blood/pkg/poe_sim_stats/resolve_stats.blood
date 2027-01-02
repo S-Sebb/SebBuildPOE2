@@ -1257,7 +1257,7 @@ pub fn resolve_ws_stats_full(
 
     // Active weapon averaging across mainhand + offhand weapons
     let weap_count = 0i32
-    let weap_aps_sum: f64 = 0.0
+    let weap_time_sum: f64 = 0.0
     let weap_crit_sum: f64 = 0.0
     let weap_min_sum: [f64; 5] = [0.0; 5]
     let weap_max_sum: [f64; 5] = [0.0; 5]
@@ -1330,7 +1330,7 @@ pub fn resolve_ws_stats_full(
         // Weapon local stats
         if is_any_ws_slot(it.slot) && item_is_weapon(it) {
             weap_count = weap_count + 1i32
-            weap_aps_sum = weap_aps_sum + it.local.aps
+            weap_time_sum += 1.0 / std.f64.max(0.01, it.local.aps)
             weap_crit_sum = weap_crit_sum + it.local.crit_pct
             weap_min_sum[0] = weap_min_sum[0] + it.local.phys_min
             weap_max_sum[0] = weap_max_sum[0] + it.local.phys_max
@@ -2817,7 +2817,9 @@ pub fn resolve_ws_stats_full(
     // 15. Weapon local averages (`is_dual_wield`, `weapon_aps`, `weapon_crit_pct`, `weapon_min/max`).
     let is_dw = weap_count >= 2i32
     let n_w: f64 = if weap_count > 0i32 { weap_count.to_f64() } else { 1.0 }
-    let weapon_aps: f64 = if weap_count > 0i32 { sebbuild.poe_types.lua_round_dec(weap_aps_sum / n_w, 3i32) } else { 1.0 }
+    // Two weapons take turns, or both hit in a use that lasts as long as the two on average
+    // (PoB2 0.28 CalcOffence.lua:3439,3461-3485). Average the time of an attack, not the speed.
+    let weapon_aps: f64 = if weap_count > 0i32 { sebbuild.poe_types.lua_round_dec(n_w / weap_time_sum, 3i32) } else { 1.0 }
     let weapon_crit_pct: f64 = if weap_count > 0i32 { sebbuild.poe_types.lua_round_dec(weap_crit_sum / n_w, 2i32) } else { 0.0 }
     let weapon_min: [f64; 5] = [
         sebbuild.poe_types.lua_round_dec(weap_min_sum[0] / n_w, 1i32),
