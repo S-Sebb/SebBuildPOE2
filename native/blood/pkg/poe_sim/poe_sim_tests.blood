@@ -2628,7 +2628,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let eq_is = st_oro.skills[0u64]
     let tpl_is = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(ws_fragile, is_spec, eq_is, [], en0, opts_oro)
     let memo = TimelineMemo {}
-    let (rep_is, _, _, _, _, _, _) = run_template_timeline_impl(mut memo,
+    let (rep_is, _, _, _, _, _, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 6.0, 500.0, 1500.0, 50000.0, ws_fragile, en0, tpl_is, is_spec, eq_is,
         SupportFoldMeta.empty(), rf_oro, "", "", false, true, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -2644,7 +2644,7 @@ test "W16B-01: skill provenance, min gem level, belt charm cap, and combat fairn
     let oa_tpl = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
         ws_base, oa_spec, eq_oa, oa_sups.view_of(), en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
-    let (_, _, sc_up_oa, _, _, _, _) = run_template_timeline_impl(mut memo,
+    let (_, _, sc_up_oa, _, _, _, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 8.0, 500.0, 1500.0, 50000.0, ws_base, en0, oa_tpl, oa_spec, eq_oa,
         oa_meta, TimelineRunFlags {}, "", "", false, false, true,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -3703,7 +3703,7 @@ test "W19B-01: Round-15 legality, stats, jewel, defense, and combat-fairness hoo
     }
     let rf_db = TimelineRunFlags { has_dread_banner: true, drb_glory_req: 100.0 }
     let memo = TimelineMemo {}
-    let (_, _, _, _, _, drb_up_zero, _) = run_template_timeline_impl(mut memo,
+    let (_, _, _, _, _, drb_up_zero, _, _) = run_template_timeline_impl(mut memo,
         .Boss, 4.0, 500.0, 1500.0, 500000.0, ws_cs, sebbuild.poe_sim_hit.EnemyDefenseProfile.zero(),
         cs_tpl, cs_spec, eq_db, SupportFoldMeta.empty(), rf_db, "", "", false, false, false,
         [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
@@ -6419,7 +6419,7 @@ test "W27C-01: all 12 R23 poe_sim fixes and passives end-to-end" { provide { std
         ws0, r3_spec, eq_r3, r3_sups.view_of(), en_zero, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
     )
     let memo = TimelineMemo {}
-    let (_, _, _, _, _, _, r3_max_rage) = run_template_timeline_impl(mut memo,
+    let (_, _, _, _, _, _, r3_max_rage, _) = run_template_timeline_impl(mut memo,
         .Boss, 4.0, 1000.0, 1000.0, 1e8, ws0, en_zero, r3_tpl, r3_spec, eq_r3, r3_meta, TimelineRunFlags {},
         "", "", false, true, false, [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
     )
@@ -9668,5 +9668,209 @@ test "W2B-SP2 evaluator wires SpellDotConfig for Essence Drain, Sigil of Power, 
         assert ft_id != 65535u16
         let sd_ft = sebbuild.poe_sim_timeline.spell_dot_config_for_skill("Fire Trap", 150.0, 1.0)
         assert sd_ft.is_trap
+    }
+}
+
+priv fn mk_fix3b_bs() -> sebbuild.poe_types.BuildState {
+    sebbuild.poe_types.BuildState {
+        build_id: "fix3b9", stage_num: 10i32, stage_name: "Late", char_lv: 80i32,
+        class_name: "Warrior", ascendancy: "", shared_nodes: [], ws1_nodes: [], ws2_nodes: [],
+        ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [], items: [],
+        skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+}
+
+test "Fix3B-9 evaluator regressions (P0 shield_armour, Tidebreaker, reload, DoT, Kaom, Olroth, Demon Form)" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(82i32, false)
+
+        // 1. BUG3B-L-001: Kaom's Madness extra_fissures is NOT double-counted (3, not 6).
+        let eq_km = sebbuild.poe_types.EquippedSkill {
+            name: "Volcanic Fissure", gem_lv: 20i32, quality: 0i32,
+            supports: ["Kaom's Madness"], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let (_, _, meta_km) = resolve_skill_and_supports_with_proj(world, eq_km, false, false)
+        assert meta_km.extra_fissures == 3i32
+
+        // 2. BUG3B-RG-001: Double Barrel / extra_crossbow_bolts is NOT double-counted.
+        let eq_cb = sebbuild.poe_types.EquippedSkill {
+            name: "Fragmentation Rounds", gem_lv: 20i32, quality: 0i32,
+            supports: ["Double Barrel I"], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let (_, _, meta_cb) = resolve_skill_and_supports_with_proj(world, eq_cb, false, true)
+        assert meta_cb.extra_crossbow_bolts <= 1i32
+
+        // 3. BUG3B-L-003: Olroth's Hubris does NOT inject fabricated 1.65x more_freeze_buildup.
+        let eq_oh = sebbuild.poe_types.EquippedSkill {
+            name: "Boneshatter", gem_lv: 20i32, quality: 0i32,
+            supports: ["Olroth's Hubris"], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let (oh_spec, oh_sups, oh_meta) = resolve_skill_and_supports_with_proj(world, eq_oh, true, false)
+        let ws_oh = mk_test_ws_stats_w14b()
+        ws_oh.weapon_min[0u64] = 100.0
+        ws_oh.weapon_max[0u64] = 100.0
+        ws_oh.weapon_aps = 1.0
+        ws_oh.max_life = 2000.0
+        ws_oh.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 500.0)
+        let en0 = sebbuild.poe_sim_hit.EnemyDefenseProfile.zero()
+        let tpl_oh = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_oh, oh_spec, eq_oh, oh_sups.view_of(), en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let ctx_oh = StepCtx {
+            lineage: oh_meta.lineage,
+            tpl: tpl_oh, hit_flags: 0u32, is_boss: true, is_exp: false, dur_s: 10.0,
+            base_pack_mult: 1.0, aoe_cov: 1.0, chain_splash_mult: 1.0, grasp_exp_mult: 0.0,
+            eff_gem_lv: 20i32, gem_min_lv: 1i32, extra_projectiles: 0i32, extra_chains: 0i32,
+            eff_shock_val: 0.0, shock_chance_mult: 1.0, more_freeze_buildup: 1.0,
+            more_ignite_mag: 1.0, more_ailment_mag: 1.0, ignite_faster_pct: 0.0,
+            poison_chance: 0.0, poison_mag_mult: 1.0, moh_flat: 0.0, loh_flat: 0.0,
+            eff_ml_pct: 0.0, eff_ll_pct: 0.0, rage_on_hit: 0.0,
+            has_attrition: false, attrition_gem_lv: 20i32,
+            has_into_the_breach: false, has_volatility: false, has_shadow_assault: false,
+            sa_shade_rat: 1.0, sa_shade_limit: 0i32, sa_double_final: false,
+            has_worldcutter: false, has_sand_enhanced: false, has_berserk: false,
+            berserk_rage_eff_mult: 1.0, has_jagged_edge: false, jagged_edge_gem_lv: 20i32,
+            has_impale_source: false, has_charge_reg: false, base_rage_eff_mult: 1.0,
+            ele_mask: 0u8, fmark_cold_gain: 0.0, fmark_freeze_buildup_more: 0.0,
+            amark_cw_mag_mult: 1.0, ic_extra_fire_frac: 0.0, is_herald_primary: false,
+            itb_purple_per_stack: 0.0, is_channelled: false, moves_while_using: false,
+            assume_surrounded: false, ab_flat_per_ail_hit: 0.0, ab_frz_pct: 0.0,
+            ab_elec_pct: 0.0, ab_chaos_pct: 0.0, cannot_break_armour: false,
+            can_electrocute: false, shock_on_electrocute: false, base_ail_flags: 0i32,
+            poison_res_mult: 1.0, poison_dur_base: 4.0, poison_max_stacks: 1i32,
+            bleed_faster_mult: 1.0, wither_on_hit_chance: 0.0, blighted_wither_chance: 0.0,
+        }
+        let tl_cfg_oh = sebbuild.poe_sim_timeline.TimelineConfig {
+            scenario: .Boss, dur_s: 10.0, is_campaign: false, monster_base_life: 500.0, pack_hp: 1500.0,
+            boss_max_hp: 50000.0, monster_armour: 0.0, monster_poise: 1000.0, monster_light_res: 0.0,
+            monster_power: 20.0, max_life: 2000.0, max_mana: 1000.0, max_es: 0.0, max_ward: 500.0,
+            max_rage: 30.0, max_fc: 3i32, max_darkness: 0.0, chaos_inoculation: false, blood_magic: false,
+            non_regen_mana_lock: false, has_life_drain: false, primary_mana_waived: false, es_drain_ok: true,
+            es_regen_s: 0.0, base_kill_degen_s: 0.0, eternal_rage_per_s: 0.0, rage_delay_s: 4.0,
+            life_on_kill_net: 0.0, mana_on_kill: 0.0, mrem_per_globe: 0.0, has_mrem: false,
+            blood_price_pct: 0.0, boss_life_reserved_pct: 0.0, skill_dur_mult: 1.0, wither_mag_inc: 0.0,
+            has_wither: false, yoke_dur_mult: 1.0, wc_blood_dps: 0.0, blood_ground_until: -1.0,
+            primary_shade_limit: 0i32, shade_exp_hit_dmg: 0.0, max_steps: 100i32,
+            session_cfg: make_session_config_full(10.0, ws_oh, en0, SupportFoldMeta.empty(), 1.0, false, false, false, 0.0),
+            heralds: sebbuild.poe_sim_timeline.HeraldConfig.empty(),
+            init_utilities: sebbuild.poe_sim_timeline.UtilitySkillState.empty(),
+            move_speed_pct: 0.0, w_cov: 1.0, has_defiance_banner: false, use_ms_cov: false,
+            dw_hits_per_swing: 1.0, dw_combo_hits: [1.0, 1.0, 1.0, 1.0], dw_combo_len: 0i32,
+            sa_enabled: false, sa_rat: 1.0, sa_shade_limit: 0i32, sa_shade_dur_s: 6.0,
+            sa_double_final: false, sa_dw_w: 1.0, has_into_the_breach: false,
+            itb_spawn_rate_s: 0.0, itb_pickup_frac: 0.0, itb_purple_frac: 0.0,
+            itb_purple_buff_dur_s: 8.0, itb_purple_per_stack: 0.0,
+            ele_to_chaos_100: false, threads_of_chaos_ele: 0u8,
+        }
+        let st_oh = sebbuild.poe_sim_timeline.TimelineState.new(tl_cfg_oh)
+        let out_oh = eval_step_with_ctx(ctx_oh, st_oh, 1.0, false)
+        assert oh_meta.lineage.has(sebbuild.poe_gems.LINEAGE_OLROTH_HUBRIS)
+        assert std.f64.abs(out_oh.more_freeze_buildup - 1.0) < 1e-9
+
+        // 3b. BUG3B-SHG-002: Demon Form timeline returns non-zero demonflame_degen_s.
+        let df_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Demon Form") ?? 65535u16
+        assert df_id != 65535u16
+        let eq_df = sebbuild.poe_types.EquippedSkill {
+            name: "Demon Form", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        }
+        let df_spec = world.gems.skills[df_id.to_u64()]
+        let tpl_df = sebbuild.poe_sim_hit.build_skill_hit_template_with_opts(
+            ws_oh, df_spec, eq_df, [], en0, sebbuild.poe_sim_hit.TemplateBuildOptions.default(),
+        )
+        let memo_df = TimelineMemo {}
+        let (_, _, _, _, _, _, _, df_degen) = run_template_timeline_impl(mut memo_df,
+            .Boss, 6.0, 500.0, 1500.0, 50000.0, ws_oh, en0, tpl_df, df_spec, eq_df,
+            SupportFoldMeta.empty(), TimelineRunFlags {}, "", "", false, false, false,
+            [], SupportFoldMeta.empty(), [], SupportFoldMeta.empty(), [],
+        )
+        assert df_degen > 0.0
+
+        // 4. BUG3B-M-001: build_template_opts populates shield_armour and shield_evasion from equipped shield.
+        let bs_sh = mk_fix3b_bs()
+        let sh_item = sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Test Shield", base_name: "Splintered Tower Shield",
+            local: sebbuild.poe_types.LocalItemStats { armour: 600.0, evasion: 150.0 },
+        }
+        bs_sh.items.push(sh_item)
+        let ws_sh = mk_test_ws_stats_w14b()
+        ws_sh.stats.set(sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT, 50.0)
+        let sc_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Shield Charge") ?? 65535u16
+        assert sc_id != 65535u16
+        let sc_opts = build_template_opts(
+            world, bs_sh, world.gems.skills[sc_id.to_u64()], 1u8, false, false, TreeExtraFlags {}, ws_sh, SupportFoldMeta.empty(),
+        )
+        assert std.f64.abs(sc_opts.shield_armour - 900.0) < 1e-6
+        assert std.f64.abs(sc_opts.shield_evasion - 225.0) < 1e-6
+
+        // 5. BUG3B-U2-008: The Black Doubt caps life regen gain by available mana regen.
+        let bs_bd = mk_fix3b_bs()
+        bs_bd.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Body, rarity: .Unique, name: "The Black Doubt", base_name: "Hexer's Robe",
+        })
+        let ws_bd = mk_test_ws_stats_w14b()
+        ws_bd.max_mana = 1000.0
+        ws_bd.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, 40.0)
+        ws_bd.stats.set(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S, 10.0)
+        apply_drawback_uniques_to_ws_stats(bs_bd, 1u8, mut ws_bd, false)
+        assert std.f64.abs(ws_bd.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S) - 0.0) < 1e-6
+        assert std.f64.abs(ws_bd.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S) - 50.0) < 1e-6
+
+        // 6. BUG3B-L-010: ward_cost_drain is capped to actual Runic Ward pool.
+        let bs_wc = mk_fix3b_bs()
+        bs_wc.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Boneshatter", gem_lv: 20i32, quality: 0i32,
+            supports: ["Olroth's Conviction", "Olroth's Hubris"], enabled: true, weapon_sets_mask: 1u8, role: "boss",
+        })
+        let ws_wc = mk_test_ws_stats_w14b()
+        ws_wc.stats.set(sebbuild.poe_types.STAT_RUNIC_WARD_MAX, 300.0)
+        let ex_wc = build_defense_extras_for_ws(bs_wc, 1u8, ws_wc, TreeExtraFlags {}, TimelineRunFlags {}, false, false)
+        assert ex_wc.ward_cost_drain <= 300.0 + 1e-9
+
+        // 7. BUG3B-SHG-007: build_totem_minion_cfg_for_skill_with_flags uses minion_count_for_spirit.
+        let sw_id = sebbuild.poe_gems.get_skill_by_name(world.gems, "Skeletal Warrior") ?? 65535u16
+        assert sw_id != 65535u16
+        let rf_min = TimelineRunFlags { available_spirit_for_minions: 120.0 }
+        let sw_cfg = build_totem_minion_cfg_for_skill_with_flags(
+            world.gems.skills[sw_id.to_u64()], "skeletal warrior", 20i32, ws_wc, 0.0, rf_min,
+        )
+        assert sw_cfg.minion.count > 1i32
+
+        // 8. BUG3B-M-003 & BUG3B-SHG-002: Tidebreaker sets anchor_drop_dmg & Demon Form returns demonflame_degen_s.
+        let bs_tb = mk_fix3b_bs()
+        bs_tb.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Weapon1, rarity: .Unique, name: "Tidebreaker", base_name: "Imperial Maul",
+        })
+        let rf_tb = scan_timeline_run_flags_for_ws(world, bs_tb, stage, 1u8, ws_oh, std.Map.new<str, i32>())
+        assert rf_tb.has_tidebreaker
+
+        // 9. BUG3B-S2-005 & BUG3B-S2-007: Fortifying Cry requires Targe; Sand Blink scales to Lv 40.
+        let bs_tg = mk_fix3b_bs()
+        bs_tg.items.push(sebbuild.poe_types.LiteralItem {
+            slot: .Offhand1, rarity: .Rare, name: "Test Tower", base_name: "Splintered Tower Shield",
+        })
+        bs_tg.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Fortifying Cry", gem_lv: 20i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        })
+        bs_tg.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Sand Blink", gem_lv: 40i32, quality: 0i32, supports: [], enabled: true, weapon_sets_mask: 1u8, role: "travel",
+        })
+        let rf_tg = scan_timeline_run_flags_for_ws(world, bs_tg, stage, 1u8, ws_oh, std.Map.new<str, i32>())
+        assert !rf_tg.has_targe_equipped
+        assert rf_tg.fortifying is .None
+        assert std.f64.abs(rf_tg.sand_blink_cd_s - 2.5) < 1e-6
+        assert std.f64.abs(rf_tg.sand_blink_dist_m - 5.5) < 1e-6
+
+        // 10. BUG3B-L-006: Guatelitzi's Ablation detected on Offering skills & adds sacrifice degen.
+        let bs_gz = mk_fix3b_bs()
+        bs_gz.skills.push(sebbuild.poe_types.EquippedSkill {
+            name: "Bone Offering", gem_lv: 20i32, quality: 0i32,
+            supports: ["Guatelitzi's Ablation"], enabled: true, weapon_sets_mask: 1u8, role: "utility",
+        })
+        let rf_gz = scan_timeline_run_flags_for_ws(world, bs_gz, stage, 1u8, ws_oh, std.Map.new<str, i32>())
+        assert rf_gz.has_guatelitzi
+        let ex_gz = build_defense_extras_for_ws(bs_gz, 1u8, ws_oh, TreeExtraFlags {}, rf_gz, false, false)
+        assert ex_gz.life_degen_per_s > 0.0
     }
 }

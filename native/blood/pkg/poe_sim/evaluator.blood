@@ -1978,13 +1978,17 @@ priv fn cry_traits(
     let inc = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_AOE_INC) + meta.inc_aoe
     // tree-1.0.0.json node 28613 (Roaring Cries): "Warcries have a minimum of 10 Power"
     // tree-1.0.0.json node 46683 (Inherited Strength): "Warcries have 15% chance to Empower 3 additional Attacks"
+    let r_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    let r_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its.view_of(), false)
     let cry = sebbuild.poe_sim_timeline.CryTraits {
         radius_m: radius_m * std.f64.sqrt(std.f64.max(0.0, (1.0 + inc / 100.0) * meta.more_aoe)),
-        power_mult: 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_POWER_INC) / 100.0,
+        power_mult: (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_POWER_INC) / 100.0)
+            * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER)),
         extra_empowered: ws_stats.stats.get(sebbuild.poe_types.STAT_WARCRY_EXTRA_EMPOWER).to_i32(),
         can_bypass_endurance: can_bypass_endurance,
         min_power: if has_allocated_node_for_ws(state, ws, 28613i32) { 10.0 } else { 0.0 },
         chance_extra_3: if has_allocated_node_for_ws(state, ws, 46683i32) { 0.15 } else { 0.0 },
+        exposure_effect_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC) / 100.0,
     }
     for name in sk.supports.view_of() { cry.add_support(sebbuild.poe_types.norm_key(name)) }
     cry
@@ -2258,6 +2262,7 @@ pub struct SupportFoldMeta {
     // Wave 2A Shard W2-L1 Lineage Support fold fields.
     pub more_hit_vs_isolated: f64 = 0.0,
     pub echoed_aoe_inc: f64 = 0.0,
+    pub has_xibaqua_jumping: bool = false,
     pub flamepierce_min_fire: f64 = 0.0,
     pub flamepierce_max_fire: f64 = 0.0,
     pub flamepierce_pierce_ignited: bool = false,
@@ -2529,8 +2534,7 @@ priv fn resolve_skill_and_supports_with_proj(
                             se.more_damage = se.more_damage * sebbuild.poe_sim_timeline.amanamu_abyssal_buff_mult(meta.gains.culls, 0.35)
                         }
                         if mp.lineage.has(sebbuild.poe_gems.LINEAGE_XIBAQUA) && !is_boss && has_skill_type_tag(world, spec, "Jumping") {
-                            // Conservative pack detonation bonus from 1.0.0 Fiery Reclamation (10% corpse max life Fire, 2m radius).
-                            se.more_damage = se.more_damage * 1.18
+                            meta.has_xibaqua_jumping = true
                         }
                     }
                     if mp.extra_fissures > 0i32 {
@@ -2552,7 +2556,6 @@ priv fn resolve_skill_and_supports_with_proj(
                     meta.added_cold_pct_ward_cost = meta.added_cold_pct_ward_cost + mp.added_cold_pct_ward_cost
                     meta.phys_can_freeze = meta.phys_can_freeze || mp.phys_can_freeze
                     meta.empower_extra_skills = meta.empower_extra_skills + mp.empower_extra_skills
-                    meta.extra_crossbow_bolts = meta.extra_crossbow_bolts + mp.extra_crossbow_bolts
                     meta.curse_zone = meta.curse_zone || mp.curse_zone
                     // `gem_lv_bonus`, `more_crit_dmg_bonus`, and `gain_extra_chaos` are already emitted
                     // by `poe_gems/support_effects.blood` into `SupportEffect.stat_deltas`,
@@ -2901,7 +2904,6 @@ priv fn resolve_skill_and_supports_with_proj(
                         meta.bursting_plague_cap_pct = std.f64.max(meta.bursting_plague_cap_pct, mp.bursting_plague_cap_pct)
                     }
                     meta.echoed_aoe_inc_pct = meta.echoed_aoe_inc_pct + mp.echoed_aoe_inc_pct
-                    meta.extra_fissures = meta.extra_fissures + mp.extra_fissures
                     if mp.dual_cascade_aftershocks > 0i32 {
                         meta.dual_cascade_aftershocks = meta.dual_cascade_aftershocks + mp.dual_cascade_aftershocks
                         meta.dual_cascade_aftershock_dmg_mult = meta.dual_cascade_aftershock_dmg_mult * mp.dual_cascade_aftershock_dmg_mult
@@ -3179,11 +3181,11 @@ priv fn merge_support_proc_cfg(
         bursting_plague_cap_pct: sup_meta.bursting_plague_cap_pct,
         battershout: util_procs.battershout,
         corrupting_cry: util_procs.corrupting_cry,
-        warcry_gem_lv: std.num.max(eff_gem_lv, util_procs.warcry_gem_lv),
+        warcry_gem_lv: if util_procs.warcry_gem_lv > 0i32 { util_procs.warcry_gem_lv } else { eff_gem_lv },
         abide_hex_more_dur_pct: util_procs.abide_hex_more_dur_pct,
         decaying_hex: util_procs.decaying_hex,
         wasting_hex: util_procs.wasting_hex,
-        curse_gem_lv: std.num.max(eff_gem_lv, util_procs.curse_gem_lv),
+        curse_gem_lv: if util_procs.curse_gem_lv > 0i32 { util_procs.curse_gem_lv } else { eff_gem_lv },
         curse_chaos_res: enemy.res[4u64],
         charged_mark: util_procs.charged_mark,
     }
@@ -3394,6 +3396,8 @@ priv fn build_template_opts(
 
     let nt_active: bool = is_necromantic_talisman_active(state, ws) || tree_flags.amulet_disabled
     let active_tpl_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
+    let shield_ar_raw: f64 = 0.0
+    let shield_ev_raw: f64 = 0.0
     for item_idx in active_tpl_its.view_of() {
         let it = state.items[item_idx]
         if nt_active && it.slot == .Amulet {
@@ -3412,7 +3416,11 @@ priv fn build_template_opts(
                     opts.has_two_hand_melee = true
                 }
                 if cls == "Bows" { opts.has_bow = true }
-                if sebbuild.poe_items.is_shield_class(cls) { opts.has_shield = true }
+                if sebbuild.poe_items.is_shield_class(cls) {
+                    opts.has_shield = true
+                    shield_ar_raw = shield_ar_raw + std.f64.max(0.0, it.local.armour)
+                    shield_ev_raw = shield_ev_raw + std.f64.max(0.0, it.local.evasion)
+                }
                 if sebbuild.poe_items.is_two_hand_weapon_class(cls) { opts.has_2h = true }
             },
             .None => {},
@@ -3522,7 +3530,18 @@ priv fn build_template_opts(
     opts.trinity_q_speed_inc = tr_q_spd
     opts.extra_flat_mana_cost = opts.extra_flat_mana_cost + resolve_archmage_mana_cost_for_opts(world, state, ws, ws_stats, sk_spec, opts.gemling_alt_quality)
     opts.is_shield_skill = has_skill_type_tag(world, sk_spec, "ShieldSkill")
+    if opts.has_shield && (shield_ar_raw > 0.0 || shield_ev_raw > 0.0) {
+        let shield_def_mult: f64 = std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHIELD_DEFENCES_PCT) / 100.0)
+        opts.shield_armour = shield_ar_raw * shield_def_mult
+        opts.shield_evasion = shield_ev_raw * shield_def_mult
+    }
     opts.has_chains = has_skill_type_tag(world, sk_spec, "Chains")
+    if !sk_spec.throw.cannot_chain && sk_spec.throw.chains_if_poisoned.len() > 0u64 {
+        let raw_ic = sebbuild.poe_types.at_gem_level(sk_spec.throw.chains_if_poisoned, 20i32)
+        if raw_ic > 0.0 {
+            opts.innate_chains = std.f64.floor(raw_ic).to_i32()
+        }
+    }
     opts.passive_extra_chains = if sk_spec.is_attack {
         std.f64.floor(ws_stats.stats.get(sebbuild.poe_types.STAT_ATTACK_EXTRA_CHAINS)).to_i32()
     } else {
@@ -3530,8 +3549,23 @@ priv fn build_template_opts(
     }
     opts.has_dominus_grasp = sup_meta.lineage.has(sebbuild.poe_gems.LINEAGE_DOMINUS)
     opts.quality_extra_chains = sup_meta.quality_extra_chains
+    // Mace / Martial attack helpers (Leap Slam stun & broken-armour scaling).
+    if sebbuild.poe_types.norm_key(sk_spec.name) == "leap slam" {
+        opts.more_stun_buildup_mult = opts.more_stun_buildup_mult * sebbuild.poe_sim_timeline.leap_slam_stun_mult(true)
+    }
     apply_lineage_options(mut opts, world, state, sk_spec, ws, ws_stats, sup_meta.lineage, is_boss, sup_meta.cannot_ignite)
     opts
+}
+
+priv fn apply_innate_chains_for_lv(
+    mut opts: sebbuild.poe_sim_hit.TemplateBuildOptions,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    gem_lv: i32,
+) {
+    if !sk_spec.throw.cannot_chain && sk_spec.throw.chains_if_poisoned.len() > 0u64 {
+        let ic = sebbuild.poe_types.at_gem_level(sk_spec.throw.chains_if_poisoned, gem_lv)
+        if ic > 0.0 { opts.innate_chains = std.f64.floor(ic).to_i32() }
+    }
 }
 
 // Only forward `extra_inc_crit` here: `poe_sim_hit/hit_template.blood` already folds
@@ -3547,10 +3581,11 @@ priv fn apply_support_meta_to_ws_stats(
     ws_sk
 }
 
-priv fn apply_bespoke_ab_to_ws_stats(
+priv fn apply_bespoke_ab_to_ws_stats_ex(
     state: sebbuild.poe_types.BuildState,
     ws: u8,
     sk_spec: sebbuild.poe_types.SkillSpec,
+    target_ignited: bool,
     mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
 ) {
     let idxs = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
@@ -3564,7 +3599,7 @@ priv fn apply_bespoke_ab_to_ws_stats(
     if stun_b > 0.0 {
         ws_sk.stats.add(sebbuild.poe_types.STAT_STUN_BUILDUP_INC, stun_b)
     }
-    let (cor_fire, cor_ll) = sebbuild.poe_uniques.bespoke_corona_red_sun_leech(fx, sebbuild.poe_uniques.BespokeQuery { flag_a: sk_spec.is_attack, flag_b: false })
+    let (cor_fire, cor_ll) = sebbuild.poe_uniques.bespoke_corona_red_sun_leech(fx, sebbuild.poe_uniques.BespokeQuery { flag_a: sk_spec.is_attack, flag_b: target_ignited })
     if cor_fire {
         ws_sk.stats.set(sebbuild.poe_types.STAT_LEECH_FIRE_FLAG, 1.0)
         if cor_ll > 0.0 {
@@ -3575,6 +3610,26 @@ priv fn apply_bespoke_ab_to_ws_stats(
     if apep_poi > 0.0 {
         ws_sk.stats.add(sebbuild.poe_types.STAT_POISON_CHANCE_PCT, apep_poi)
     }
+    // BUG3B-U2-003: Ensure Essentia Sanguis clears per-skill Life Leech too (by_skill is cloned before drawback mutation).
+    let du_sk = sebbuild.poe_uniques.collect_drawback_summary(active_items_for_ws_vec(state, ws).view_of())
+    if du_sk.essentia_sanguis {
+        ws_sk.stats.set(sebbuild.poe_types.STAT_PHYS_LIFE_LEECH, 0.0)
+        ws_sk.stats.set(sebbuild.poe_types.STAT_PHYS_ATK_LIFE_LEECH, 0.0)
+        ws_sk.stats.set(sebbuild.poe_types.STAT_SPELL_LIFE_LEECH_PCT, 0.0)
+    }
+}
+
+priv fn apply_bespoke_ab_to_ws_stats(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    mut ws_sk: sebbuild.poe_types.ResolvedWeaponSetStats,
+) {
+    let can_ignite: bool = ws_sk.weapon_max[1u64] > 0.0
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_FLAT_ATK_FIRE_MAX) > 0.0
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_GLOB_FIRE_MAX) > 0.0
+        || ws_sk.stats.get(sebbuild.poe_types.STAT_IGNITE_MAG_INC) > 0.0
+    apply_bespoke_ab_to_ws_stats_ex(state, ws, sk_spec, can_ignite, mut ws_sk)
 }
 
 priv fn has_black_scythe_training(state: sebbuild.poe_types.BuildState) -> bool {
@@ -5326,6 +5381,7 @@ pub struct TimelineRunFlags {
     pub blink_spirit: f64 = 0.0,
     pub sand_blink_cd_s: f64 = 0.0,
     pub sand_blink_dist_m: f64 = 0.0,
+    pub sand_blink_max_uses: i32 = 3i32,
     pub shadowstep_cd_s: f64 = 0.0,
     pub shadowstep_dist_m: f64 = 0.0,
     pub has_dreamers_path: bool = false,
@@ -5335,6 +5391,14 @@ pub struct TimelineRunFlags {
     pub runic_tempering_mana_s: f64 = 0.0,
     pub has_liberators_chariot: bool = false,
     pub has_shield_equipped: bool = false,
+    pub has_targe_equipped: bool = false,
+    pub has_tidebreaker: bool = false,
+    pub offering_cfg: sebbuild.poe_sim_timeline.OfferingConfig = sebbuild.poe_sim_timeline.OfferingConfig {},
+    pub has_grim_feast: bool = false,
+    pub has_sacrifice: bool = false,
+    pub has_cast_on_minion_death: bool = false,
+    pub extra_totems: i32 = 0i32,
+    pub available_spirit_for_minions: f64 = 0.0,
     pub has_rending_dash: bool = false,
     pub rd_gem_lv: i32 = 20i32,
     pub rd_cd_s: f64 = 4.1,
@@ -5750,6 +5814,8 @@ priv fn scan_timeline_run_flags_for_ws(
     let has_dagger_eq: bool = false
     let has_two_hand_eq: bool = false
     let has_shield_eq: bool = false
+    let has_targe_eq: bool = false
+    let has_tidebreaker_eq: bool = false
     let has_talisman_eq: bool = false
     let active_rf_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
     for item_idx in active_rf_its.view_of() {
@@ -5763,14 +5829,19 @@ priv fn scan_timeline_run_flags_for_ws(
         if !is_weapon_slot(it.slot) {
             match world.items.find_base(it.base_name) {
                 .Some(bid) => {
-                    if sebbuild.poe_items.is_shield_class(world.items.bases[bid.to_u64()].item_class) {
+                    let scls = world.items.bases[bid.to_u64()].item_class
+                    if sebbuild.poe_items.is_shield_class(scls) {
                         has_shield_eq = true
+                        if scls == "Targes" { has_targe_eq = true }
                     }
                 },
                 .None => {},
             }
         }
         if is_weapon_slot(it.slot) {
+            if sebbuild.poe_types.norm_key(it.name) == "tidebreaker" {
+                has_tidebreaker_eq = true
+            }
             let hand = if it.slot == .Weapon1 || it.slot == .Weapon2 || it.slot == .Weapon3 { 0u64 } else { 1u64 }
             for d in it.global_stats.view_of() {
                 if d.id == sebbuild.poe_types.STAT_WEAPON_IMPALES { weapon_impales[hand] += d.val.to_i32() }
@@ -5817,6 +5888,8 @@ priv fn scan_timeline_run_flags_for_ws(
         weapon_impales_frozen: weapon_impales_frozen,
         has_sword_equipped: has_sword_eq,
         has_shield_equipped: has_shield_eq,
+        has_targe_equipped: has_targe_eq,
+        has_tidebreaker: has_tidebreaker_eq,
         weapon_range_m: if has_dagger_eq { 1.4 } else if has_two_hand_eq { 1.6 } else { 1.3 },
         has_dagger_equipped: has_dagger_eq,
         // Verified `tree-1.0.0.json` node 13437 ("Weapon Mastery: Conviction"):
@@ -6524,18 +6597,30 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.blink_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 + (if rf.gemling_alt_quality { 0.125 * eff_q } else { 0.0 })
             rf.blink_spirit = 60.0
         } else if sn == "sand blink" {
-            // PoB2 0.28 BlinkSandPlayer: CD 4.5s - 0.05s per floor(lv/2), 3 stored uses, 4.0..4.9m.
-            let clv = std.num.clamp(eff_lv, 1i32, 30i32)
+            // PoB2 0.28 BlinkSandPlayer: CD 4.5s - 0.1s per floor(lv/2) up to Lv 40 (2.5s), 3 stored uses.
+            let clv = std.num.clamp(eff_lv, 1i32, 40i32)
             let base = 4.5 - ((clv / 2i32).to_f64() * 0.1)
             let q = if rf.gemling_alt_quality { 0.0 } else { eff_q * 0.005 }
             rf.sand_blink_cd_s = apply_flat_cd_s(base + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr + q) * sup_more_cdr))
-            rf.sand_blink_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1
+            rf.sand_blink_max_uses = std.num.max(3i32, sup_cd_uses)
+            rf.sand_blink_dist_m = if clv >= 40i32 { 5.5 }
+                else if clv >= 35i32 { 5.4 }
+                else if clv >= 30i32 { 5.3 }
+                else if clv >= 25i32 { 5.1 }
+                else if clv >= 21i32 { 5.0 }
+                else { 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 }
         } else if sn == "shadowstep" {
-            // PoB2 0.28 ShadowstepPlayer: CD 6.0s - 0.2s per floor(lv/2), 4.0..4.9m (+0.05m/Q).
-            let clv = std.num.clamp(eff_lv, 1i32, 30i32)
+            // PoB2 0.28 ShadowstepPlayer: CD 6.0s - 0.2s per floor(lv/2) up to Lv 40 (2.0s), +0.05m/Q.
+            let clv = std.num.clamp(eff_lv, 1i32, 40i32)
             let base = 6.0 - ((clv / 2i32).to_f64() * 0.2)
             rf.shadowstep_cd_s = apply_flat_cd_s(base + sup_added_cooldown_s, temp_cdr_s, std.f64.max(0.10, (1.0 + global_cdr_inc + sup_inc_cdr) * sup_more_cdr))
-            rf.shadowstep_dist_m = 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 + 0.05 * eff_q
+            let base_d: f64 = if clv >= 40i32 { 5.5 }
+                else if clv >= 35i32 { 5.4 }
+                else if clv >= 30i32 { 5.3 }
+                else if clv >= 25i32 { 5.1 }
+                else if clv >= 21i32 { 5.0 }
+                else { 4.0 + ((clv - 1i32) / 2i32).to_f64() * 0.1 }
+            rf.shadowstep_dist_m = base_d + 0.05 * eff_q
         } else if sn == "dreamer's path" {
             // PoB2 0.28 ChayulaCloneBodySwapPlayer: 1.0s CD instant Chaos AoE swap.
             rf.has_dreamers_path = true
@@ -6644,9 +6729,6 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.intimidate_sw_max_t = 5i32 + (std.num.max(1i32, eff_lv) - 1i32) / 8i32
             wc.life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             wc.cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, true)
-            let r_its = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-            let r_cd = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its.view_of(), false)
-            wc.cry.power_mult = wc.cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             wc.paquate = sup_paquate
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
@@ -6676,9 +6758,6 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.paquate_gem_lv = eff_lv
             wc.vruun_aftermath = sk.supports.contains("Vruun's Aftermath")
             wc.olroth_extra_empowers = if sk.supports.contains("Olroth's Conviction") { 2i32 } else { 0i32 }
-            let r_its_w = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-            let r_cd_w = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its_w.view_of(), false)
-            wc.cry.power_mult = wc.cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd_w.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             rf.whispers = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
         } else if sn == "seismic cry" {
@@ -6718,7 +6797,7 @@ priv fn scan_timeline_run_flags_for_ws(
             wc.paquate = sup_paquate
             rf.ancestral = .Some(wc)
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
-        } else if sn == "fortifying cry" && rf.has_shield_equipped {
+        } else if sn == "fortifying cry" && rf.has_targe_equipped {
             // PoB2 0.28 FortifyingCryPlayer: Requires Shield (Targe), CD 8s, use 0.8s, Mana 42-85 (Lv 9-20),
             // Endurance bypass, grants Guard per 5 power (cap 20 power = 4x, 30..92 at Lv 9..20), altQ +1%/Q final Guard.
             let wc = sebbuild.poe_sim_timeline.WarcryEntry.empty()
@@ -6741,9 +6820,6 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.has_infernal_cry = true
             rf.ic_zerphi_req = sup_zerphi_glory_req
             rf.ic_cry = cry_traits(world, state, ws, sk, ws_stats, 4.0, true)
-            let r_its_i = sebbuild.poe_sim_stats.active_item_indices_for_ws(state.items.view_of(), ws)
-            let r_cd_i = sebbuild.poe_uniques.scan_bespoke_cd_items(state.items.view_of(), r_its_i.view_of(), false)
-            rf.ic_cry.power_mult = rf.ic_cry.power_mult * sebbuild.poe_uniques.redblade_warcry_power_mult(r_cd_i.has(sebbuild.poe_uniques.BESPOKE_CD_REDBLADE_BANNER))
             rf.ic_use_s = cry_use_s(ws_stats, 0.0)
             rf.ic_gem_lv = eff_lv
             rf.ic_supports = sk.supports.clone()
@@ -6754,6 +6830,24 @@ priv fn scan_timeline_run_flags_for_ws(
             rf.ic_life_rec_pct_per_sec_cd = sup_life_rec_pct_per_sec_cd
             rf.ic_combust_on_death_pct = 0.0
             rf.wc_atziri_loss_pct = std.f64.max(rf.wc_atziri_loss_pct, sup_atziri_loss_pct)
+        } else if sn == "bone offering" {
+            rf.offering_cfg.has_bone = true
+            rf.offering_cfg.bone_lv = std.num.max(rf.offering_cfg.bone_lv, eff_lv)
+            if sk.supports.contains("Guatelitzi's Ablation") { rf.has_guatelitzi = true }
+        } else if sn == "pain offering" {
+            rf.offering_cfg.has_pain = true
+            rf.offering_cfg.pain_lv = std.num.max(rf.offering_cfg.pain_lv, eff_lv)
+            if sk.supports.contains("Guatelitzi's Ablation") { rf.has_guatelitzi = true }
+        } else if sn == "soul offering" {
+            rf.offering_cfg.has_soul = true
+            rf.offering_cfg.soul_lv = std.num.max(rf.offering_cfg.soul_lv, eff_lv)
+            if sk.supports.contains("Guatelitzi's Ablation") { rf.has_guatelitzi = true }
+        } else if sn == "grim feast" {
+            rf.has_grim_feast = true
+        } else if sn == "sacrifice" {
+            rf.has_sacrifice = true
+        } else if sn == "cast on minion death" {
+            rf.has_cast_on_minion_death = true
         } else if sn == "frost wall" || sn == "grim pillars" || sn == "ice nova" {
             rf.has_ice_crystals = true
         } else if sn == "escape shot" || sn == "shard of winter" {
@@ -6881,10 +6975,6 @@ priv fn scan_timeline_run_flags(
     rf1.has_war_banner = rf1.has_war_banner || rf2.has_war_banner
     rf1.banner_exposure_per_1000 = std.f64.max(rf1.banner_exposure_per_1000, rf2.banner_exposure_per_1000)
     rf1.banner_exposure_cap = std.f64.max(rf1.banner_exposure_cap, rf2.banner_exposure_cap)
-    if rf2.bespoke_ab.blackflame_active { rf1.bespoke_ab.blackflame_active = true }
-    if rf2.bespoke_ab.cospris_will_wither_inf { rf1.bespoke_ab.cospris_will_wither_inf = true }
-    if rf2.bespoke_ab.alphas_howl { rf1.bespoke_ab.alphas_howl = true }
-    if rf2.bespoke_ab.fury_of_the_king { rf1.bespoke_ab.fury_of_the_king = true }
     rf1.wb_refract_ar_ele = std.f64.max(rf1.wb_refract_ar_ele, rf2.wb_refract_ar_ele)
     rf1.wb_refract_ev_defl = std.f64.max(rf1.wb_refract_ev_defl, rf2.wb_refract_ev_defl)
     rf1.db_refract_ar_ele = std.f64.max(rf1.db_refract_ar_ele, rf2.db_refract_ar_ele)
@@ -6932,11 +7022,6 @@ priv fn scan_timeline_run_flags(
         rf1.sp_quality = rf2.sp_quality
     }
     rf1.has_scavenged_plating = rf1.has_scavenged_plating || rf2.has_scavenged_plating
-    if rf2.has_barkskin && (!rf1.has_barkskin || rf2.barkskin_gem_lv > rf1.barkskin_gem_lv || rf2.barkskin_quality > rf1.barkskin_quality) {
-        rf1.barkskin_gem_lv = rf2.barkskin_gem_lv
-        rf1.barkskin_quality = rf2.barkskin_quality
-    }
-    rf1.has_barkskin = rf1.has_barkskin || rf2.has_barkskin
     if rf2.has_convalescence && (!rf1.has_convalescence || rf2.conv_gem_lv > rf1.conv_gem_lv || rf2.conv_quality > rf1.conv_quality) {
         rf1.conv_gem_lv = rf2.conv_gem_lv
         rf1.conv_quality = rf2.conv_quality
@@ -7576,7 +7661,6 @@ priv fn eval_step_with_ctx(
     out.shock_chance_mult = ctx.shock_chance_mult
     out.more_freeze_buildup = ctx.more_freeze_buildup
         * (if fmark_target_on { 1.0 + ctx.fmark_freeze_buildup_more } else { 1.0 })
-        * (if ctx.lineage.has(sebbuild.poe_gems.LINEAGE_OLROTH_HUBRIS) { 1.65 } else { 1.0 })
     out.more_ignite_mag = ctx.more_ignite_mag
     out.more_ailment_mag = ctx.more_ailment_mag
     out.ignite_faster_pct = ctx.ignite_faster_pct
@@ -8859,6 +8943,17 @@ priv fn build_totem_minion_cfg_for_skill(
     ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
     base_hit_dmg: f64,
 ) -> sebbuild.poe_sim_timeline.TotemMinionConfig {
+    build_totem_minion_cfg_for_skill_with_flags(sk_spec, sk_low, eff_gem_lv, ws_stats, base_hit_dmg, TimelineRunFlags {})
+}
+
+priv fn build_totem_minion_cfg_for_skill_with_flags(
+    sk_spec: sebbuild.poe_types.SkillSpec,
+    sk_low: str,
+    eff_gem_lv: i32,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    base_hit_dmg: f64,
+    rflags: TimelineRunFlags,
+) -> sebbuild.poe_sim_timeline.TotemMinionConfig {
     let t_kind = sebbuild.poe_sim_timeline.totem_kind_from_name(sk_low)
     let m_kind = sebbuild.poe_sim_timeline.minion_kind_from_name(sk_low)
     let is_demon = sk_low == "demon form"
@@ -8869,6 +8964,10 @@ priv fn build_totem_minion_cfg_for_skill(
     let lv = std.num.clamp(eff_gem_lv, 1i32, 20i32)
     let out = sebbuild.poe_sim_timeline.TotemMinionConfig.empty()
     out.enabled = true
+    out.offering = rflags.offering_cfg
+    out.has_grim_feast = rflags.has_grim_feast
+    out.has_sacrifice = rflags.has_sacrifice
+    out.has_cast_on_minion_death = rflags.has_cast_on_minion_death
     if is_demon {
         out.demon_form = sebbuild.poe_sim_timeline.DemonFormConfig {
             enabled: true,
@@ -8880,10 +8979,15 @@ priv fn build_totem_minion_cfg_for_skill(
         }
     }
     if is_lunar {
+        let rage_avail: f64 = if rflags.rage_on_hit > 0.0 || rflags.has_berserk {
+            std.f64.min(30.0, std.f64.max(0.0, rflags.rage_on_hit * 10.0))
+        } else {
+            0.0
+        }
         out.lunar = sebbuild.poe_sim_timeline.LunarBlessingConfig {
             enabled: true,
             cold_gain_pct: sebbuild.poe_sim_timeline.lunar_blessing_cold_gain_pct(lv),
-            rage_spent: 0.0,
+            rage_spent: rage_avail,
             cooldown_s: 22.0,
         }
     }
@@ -8896,7 +9000,7 @@ priv fn build_totem_minion_cfg_for_skill(
         out.totem = sebbuild.poe_sim_timeline.TotemConfig {
             enabled: true,
             kind: t_kind,
-            limit: 1i32,
+            limit: std.num.max(1i32, 1i32 + rflags.extra_totems),
             duration_s: sebbuild.poe_sim_timeline.totem_base_duration_s(t_kind),
             place_time_s: std.f64.max(0.1, sk_spec.base_cast_time_s),
             attack_interval_s: std.f64.max(0.1, atk_iv),
@@ -8904,10 +9008,21 @@ priv fn build_totem_minion_cfg_for_skill(
         }
     }
     if m_kind != .None {
+        let unit_sp: f64 = if sk_spec.levels.len() > 0u64 {
+            let li = std.num.clamp(eff_gem_lv, 1i32, sk_spec.levels.len().to_i32()).to_u64() - 1u64
+            sk_spec.levels[li].spirit_cost
+        } else {
+            0.0
+        }
+        let m_count: i32 = if unit_sp > 0.0 {
+            std.num.max(1i32, sebbuild.poe_sim_timeline.minion_count_for_spirit(rflags.available_spirit_for_minions, unit_sp, 0i32, 20i32))
+        } else {
+            1i32
+        }
         out.minion = sebbuild.poe_sim_timeline.MinionGroupConfig {
             kind: m_kind,
             minion_lv: lv,
-            count: 1i32,
+            count: m_count,
             player_str: ws_stats.str_val,
             player_dex: ws_stats.dex_val,
         }
@@ -8939,7 +9054,7 @@ priv fn run_template_timeline_impl(
     hot_sups: [sebbuild.poe_types.SupportEffect],
     hot_meta: SupportFoldMeta,
     ic_sups: [sebbuild.poe_types.SupportEffect],
-) -> (sebbuild.poe_types.TimelineReport, u64, f64, f64, f64, f64, f64) {
+) -> (sebbuild.poe_types.TimelineReport, u64, f64, f64, f64, f64, f64, f64) {
     // Secondary damage uses the same target and engagement as this skill.
     let enemy = target
     if tpl.zero_ele_res_in_presence { enemy.res = tpl.enemy_res }
@@ -9128,16 +9243,10 @@ priv fn run_template_timeline_impl(
     }
 
     // Area coverage scaling: eff_aoe sqrt curve, base_pack_mult, chain_splash_mult, and w_cov.
-    // Zarokh's Refrain / Spell Echo: echoed AoE is already folded into `sup_meta.inc_aoe` via
-    // `echoed_aoe_inc_pct`; only apply `echoed_aoe_inc` fallback when `echoed_aoe_inc_pct <= 0.0`.
-    let echoed_aoe_bonus: f64 = if sup_meta.spell_echo_cascades > 0i32 && sup_meta.echoed_aoe_inc_pct <= 0.0 && sup_meta.echoed_aoe_inc > 0.0 {
-        100.0 * sup_meta.echoed_aoe_inc * sup_meta.spell_echo_cascades.to_f64() / (1.0 + sup_meta.spell_echo_cascades.to_f64())
-    } else {
-        0.0
-    }
+    // Zarokh's Refrain / Spell Echo: echoed AoE is already folded into `sup_meta.inc_aoe` via `echoed_aoe_inc_pct`.
     let eff_aoe: f64 = std.f64.max(
         0.25,
-        (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + tpl.scoped_aoe_inc + sup_meta.inc_aoe + echoed_aoe_bonus) / 100.0) * sup_meta.more_aoe,
+        (1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE) + tpl.scoped_aoe_inc + sup_meta.inc_aoe) / 100.0) * sup_meta.more_aoe,
     )
     let aoe_cov: f64 = if eff_aoe < 1.0 { eff_aoe } else { std.f64.sqrt(eff_aoe) }
     // Upheaval / Seismic Upheaval, Tectonic Slams, Spell Cascade clear coverage bonuses.
@@ -9146,7 +9255,8 @@ priv fn run_template_timeline_impl(
             aoe_cov = aoe_cov + 0.30 * sup_meta.extra_fissures.to_f64()
         }
         if sup_meta.dual_cascade_aftershocks > 0i32 {
-            aoe_cov = aoe_cov + 0.50 * sup_meta.dual_cascade_aftershocks.to_f64()
+            // Tectonic Slams: 1 additional aftershock ahead AND 1 to each side = 3 per dual_cascade_aftershocks.
+            aoe_cov = aoe_cov + 0.50 * (sup_meta.dual_cascade_aftershocks.to_f64() * 3.0)
                 * std.f64.max(0.0, sup_meta.dual_cascade_aftershock_dmg_mult)
                 * std.f64.sqrt(std.f64.max(0.25, sup_meta.dual_cascade_aftershock_aoe_mult))
         }
@@ -9191,8 +9301,8 @@ priv fn run_template_timeline_impl(
     let own_poison = if no_poison || is_viper_strike {
         OwnAilment { chance: if no_poison { 0.0 } else { 1.0 } }
     } else {
-        own_ailment(ws_stats, tpl, ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + sup_meta.poison_chance_pct
-            + sebbuild.poe_uniques.bespoke_apep_spell_poison(rflags.bespoke_ab, !tpl.is_attack),
+        // BUG3B-U3-010: Apep's Supremacy spell poison chance is already added once in `apply_bespoke_ab_to_ws_stats`.
+        own_ailment(ws_stats, tpl, ws_stats.stats.get(sebbuild.poe_types.STAT_POISON_CHANCE_PCT) + sup_meta.poison_chance_pct,
             [ws_stats.hands[0].poison_pct, ws_stats.hands[1].poison_pct], ail_inc_m, true)
     }
     let poison_ch: f64 = own_poison.chance
@@ -9650,10 +9760,17 @@ priv fn run_template_timeline_impl(
         if rflags.rd_off_packs { util.has_rd_sword = false }
     }
     let mace_kind = sebbuild.poe_sim_timeline.mace_skill_kind(sk_low)
+    let prim_ad_pct = std.f64.max(1.0, tpl.ad_scale * 100.0)
+    // Tidebreaker grants Level 11 Anchor Drop (GGPK Lv1=580%..Lv20=1529%, Lv11 ≈ 1079% AD), triggered on Rare/Unique Heavy Stun.
+    let tidebreaker_anchor_dmg: f64 = if rflags.has_tidebreaker {
+        let lv11_ad = 580.0 + (1529.0 - 580.0) * (10.0 / 19.0)
+        base_hb.total_post_mit * lv11_ad / prim_ad_pct
+    } else {
+        0.0
+    }
     let mace_cfg = if mace_kind != .None {
-        let prim_ad = std.f64.max(1.0, tpl.ad_scale * 100.0)
         let sec_ad = sebbuild.poe_gems.mace_secondary_attack_dmg_pct(sk_spec.name, eff_gem_lv)
-        let sec_dmg = if sec_ad > 0.0 { base_hb.total_post_mit * sec_ad / prim_ad } else { 0.0 }
+        let sec_dmg = if sec_ad > 0.0 { base_hb.total_post_mit * sec_ad / prim_ad_pct } else { 0.0 }
         let q_eff = std.num.max(0i32, eq_skill.quality + sup_meta.gem_quality_bonus)
         sebbuild.poe_sim_timeline.MaceSlamConfig {
             kind: mace_kind,
@@ -9663,7 +9780,7 @@ priv fn run_template_timeline_impl(
             is_rare_or_unique: is_boss || scenario.is_expedition(),
             aftershock_dmg: match mace_kind {
                 .Earthquake => sec_dmg,
-                .Stampede => base_hb.total_post_mit * 40.0 / prim_ad,
+                .Stampede => base_hb.total_post_mit * 40.0 / prim_ad_pct,
                 .SuperchargedSlam => base_hb.total_post_mit,
                 _ => 0.0,
             },
@@ -9676,7 +9793,7 @@ priv fn run_template_timeline_impl(
                 _ => 0.0,
             },
             star_fall_dmg: if mace_kind == .StarbornOnslaught { sec_dmg } else { 0.0 },
-            anchor_drop_dmg: if mace_kind == .AnchorDrop { base_hb.total_post_mit } else { 0.0 },
+            anchor_drop_dmg: if mace_kind == .AnchorDrop { base_hb.total_post_mit } else { tidebreaker_anchor_dmg },
             anchor_drop_cd_s: 2.0,
             max_patches: sebbuild.poe_gems.mace_earthquake_max_patches(eff_gem_lv).to_i32(),
             max_fissures: if mace_kind == .ForgeHammer { 10i32 } else { 8i32 },
@@ -9689,22 +9806,60 @@ priv fn run_template_timeline_impl(
             anvil_hit_limit: 6i32,
             glory_required: 20.0,
         }
+    } else if rflags.has_tidebreaker && tpl.is_attack {
+        sebbuild.poe_sim_timeline.MaceSlamConfig {
+            kind: .None,
+            gem_lv: eff_gem_lv,
+            quality: std.num.max(0i32, eq_skill.quality + sup_meta.gem_quality_bonus),
+            is_unique_target: is_boss,
+            is_rare_or_unique: is_boss || scenario.is_expedition(),
+            anchor_drop_dmg: tidebreaker_anchor_dmg,
+            anchor_drop_cd_s: 2.0,
+        }
     } else {
         sebbuild.poe_sim_timeline.MaceSlamConfig {}
     }
+    let eff_ranged_ammo = sebbuild.poe_sim_timeline.ranged_ammo_spec_for(sk_low, eff_gem_lv)
+    if eff_ranged_ammo.is_crossbow_ammo() && sup_meta.extra_crossbow_bolts > 0i32 {
+        eff_ranged_ammo.bolt_capacity = eff_ranged_ammo.bolt_capacity + sup_meta.extra_crossbow_bolts
+    }
+    let est_shock_pct: f64 = if base_hb.post_mit[3u64] > 0.0 || rflags.has_blade_conduit {
+        std.f64.clamp(20.0 * std.f64.max(0.1, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) / 100.0), 0.0, 100.0)
+    } else {
+        0.0
+    }
+    let num_ele_grounds: i32 = (if rflags.has_blade_conduit || rflags.extra_procs.charged_mark { 1i32 } else { 0i32 })
+        + (if rflags.has_ice_crystals || rflags.has_ice_fragments { 1i32 } else { 0i32 })
+    let dot_inc_pct: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+        + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_SPELL)
+        + (if (ele_mask & sebbuild.poe_sim_timeline.ELE_BIT_FIRE) != 0u8 { ws_stats.stats.get(sebbuild.poe_types.STAT_INC_FIRE) } else { 0.0 })
+        + (if (ele_mask & sebbuild.poe_sim_timeline.ELE_BIT_COLD) != 0u8 { ws_stats.stats.get(sebbuild.poe_types.STAT_INC_COLD) } else { 0.0 })
+        + (if (ele_mask & sebbuild.poe_sim_timeline.ELE_BIT_LIGHT) != 0u8 { ws_stats.stats.get(sebbuild.poe_types.STAT_INC_LIGHT) } else { 0.0 })
+        + (if ele_mask != 0u8 { ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE) } else { 0.0 })
+        + (if !tpl.no_chaos_dmg && sk_low.contains("chaos") || sk_low == "contagion" || sk_low == "essence drain" || sk_low == "profane ritual" || sk_low == "hexblast" {
+            ws_stats.stats.get(sebbuild.poe_types.STAT_INC_CHAOS)
+        } else { 0.0 })
+        + (if !tpl.no_phys_dmg && (sk_low.contains("bone") || sk_low.contains("bleed") || sk_low.contains("exsang")) {
+            ws_stats.stats.get(sebbuild.poe_types.STAT_INC_PHYS)
+        } else { 0.0 })
+    let dot_spell_dmg_mult: f64 = std.f64.max(0.1, 1.0 + dot_inc_pct / 100.0)
+        * sup_meta.extra_more_dmg_mult
+        * std.f64.max(0.1, sup_meta.more_dot_dmg)
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         procs: merge_support_proc_cfg(sup_meta, rflags.extra_procs, enemy, eff_gem_lv),
         max_ec: std.num.max(0i32, 3i32 + ws_stats.stats.get(sebbuild.poe_types.STAT_MAX_ENDURANCE_CHARGES).to_i32()),
         replay: replay,
         mace_cfg: mace_cfg,
         volley: volley,
-        ranged_ammo: sebbuild.poe_sim_timeline.ranged_ammo_spec_for(sk_low, eff_gem_lv),
-        spell_delivery: sebbuild.poe_sim_timeline.spell_delivery_for(sk_low, eff_gem_lv, eq_skill.quality + sup_meta.gem_quality_bonus, sebbuild.poe_sim_timeline.SpellDeliveryFlags { gemling_alt_quality: rflags.gemling_alt_quality }, 0.0, 0i32),
+        ranged_ammo: eff_ranged_ammo,
+        reload_speed_inc_pct: 0.0,
+        reload_speed_more: std.f64.max(0.1, sup_meta.reload_speed_more_mult),
+        spell_delivery: sebbuild.poe_sim_timeline.spell_delivery_for(sk_low, eff_gem_lv, eq_skill.quality + sup_meta.gem_quality_bonus, sebbuild.poe_sim_timeline.SpellDeliveryFlags { gemling_alt_quality: rflags.gemling_alt_quality }, est_shock_pct, num_ele_grounds),
         spell_dot: if !tpl.is_attack || sk_low.contains("trap") {
             sebbuild.poe_sim_timeline.spell_dot_config_for_skill(
                 eq_skill.name,
                 tpl.row_extra_val,
-                (1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_SPELL) / 100.0) * sup_meta.extra_more_dmg_mult,
+                dot_spell_dmg_mult,
             )
         } else { sebbuild.poe_sim_timeline.SpellDotConfig {} },
         orbit: if sk_low == "blade vortex" {
@@ -9956,7 +10111,7 @@ priv fn run_template_timeline_impl(
         exposure_on_freeze_s: sup_meta.exposure_on_freeze_s,
         exposure_on_shock_s: sup_meta.exposure_on_shock_s,
         exposure_on_hit_s: sup_meta.exposure_on_hit_s,
-        exposure_effect_inc: sup_meta.exposure_effect_inc,
+        exposure_effect_inc: sup_meta.exposure_effect_inc + ws_stats.stats.get(sebbuild.poe_types.STAT_EXPOSURE_EFFECT_INC) / 100.0,
         crit_weakness_on_full_life: sup_meta.crit_weakness_on_full_life,
         daze_full_life: sup_meta.daze_full_life,
         brink_no_stun: sup_meta.brink_no_stun,
@@ -10033,7 +10188,7 @@ priv fn run_template_timeline_impl(
         // R26 Chayula 3 #2 (`tree-1.0.0.json` node 40480 Harmonic Generator): additive with shock_mag_inc on crits.
         shock_mag_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_INC) + ws_stats.stats.get(sebbuild.poe_types.STAT_AILMENT_MAG_INC),
         shock_mag_crit_inc: ws_stats.stats.get(sebbuild.poe_types.STAT_SHOCK_MAG_CRIT_INC),
-        totem_minion: build_totem_minion_cfg_for_skill(sk_spec, sk_low, eff_gem_lv, ws_stats, base_hb.total_post_mit),
+        totem_minion: build_totem_minion_cfg_for_skill_with_flags(sk_spec, sk_low, eff_gem_lv, ws_stats, base_hb.total_post_mit, rflags),
     }
 
     let trep = run_timeline_cached(tl_cfg, ctx, mut memo)
@@ -10098,7 +10253,50 @@ priv fn run_template_timeline_impl(
     rep.es_cost_ok = trep.es_cost_ok
     rep.full_armour_breaks = trep.full_armour_breaks
     rep.darkness_consumed = trep.darkness_consumed
-    (rep, trep.activated_mask, trep.self_curse_uptime, trep.banner_uptime, trep.defiance_banner_uptime, trep.drb_uptime, trep.max_rage_reached)
+    // BUG3B-L-008: Xibaqua's Rending (Fiery Reclamation) real corpse detonation damage in clear.
+    if sup_meta.has_xibaqua_jumping && !is_boss && mob_hp > 0.0 && actual_hits_per_s > 0.0 {
+        let fire_area_inc: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_FIRE)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_ELE)
+            + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_AOE)
+        let det_dmg = sebbuild.poe_sim_timeline.xibaqua_corpse_detonation_dmg(
+            mob_hp, 2i32, enemy.res[1u64] * 100.0, 1.0 + fire_area_inc / 100.0, false,
+        )
+        let det_dps = det_dmg * actual_hits_per_s
+        rep.dps = rep.dps + det_dps
+        rep.total_damage = rep.total_damage + det_dps * eff_dur
+    }
+    // BUG3B-M-004: Martial skill profile bonuses (Falling Thunder / Flicker Strike / Wind Serpent / Blood Hunt).
+    if sebbuild.poe_sim_timeline.martial_profile_of(sk_low) is .Some(_) && actual_hits_per_s > 0.0 {
+        let extra_mult: f64 = match sk_low {
+            "flicker strike" => {
+                let pc = std.num.max(0i32, tl_cfg.max_pc)
+                if pc > 0i32 { sebbuild.poe_sim_timeline.flicker_strike_total_hits(pc, 1i32).to_f64() } else { 1.0 }
+            },
+            "falling thunder" => {
+                let pc = std.num.max(0i32, tl_cfg.max_pc)
+                if pc > 0i32 { 1.0 + 0.15 * (sebbuild.poe_sim_timeline.falling_thunder_projectiles(pc) - 1i32).to_f64() } else { 1.0 }
+            },
+            "wind serpent's fury" => {
+                let fc = std.num.max(0i32, tl_cfg.max_fc)
+                if fc > 0i32 { 1.0 + 0.15 * (sebbuild.poe_sim_timeline.wind_serpent_count(fc) - 1i32).to_f64() } else { 1.0 }
+            },
+            "blood hunt" => {
+                1.0 + sebbuild.poe_sim_timeline.spear_blood_hunt_explosion_bonus(true, mob_hp * 0.20, base_hb.total_post_mit) / std.f64.max(1.0, base_hb.total_post_mit)
+            },
+            "tempest bell" => {
+                let (p_hit, _) = sebbuild.poe_sim_timeline.tempest_bell_pulse_counts(eff_dur, actual_hits_per_s, 10i32, 0.30)
+                if p_hit > 0i32 { 1.0 + 0.10 * std.f64.min(10.0, p_hit.to_f64() / std.f64.max(1.0, eff_dur)) } else { 1.0 }
+            },
+            _ => 1.0,
+        }
+        if extra_mult > 1.0 {
+            let bonus_dps = rep.dps * (extra_mult - 1.0)
+            rep.dps = rep.dps + bonus_dps
+            rep.total_damage = rep.total_damage + bonus_dps * eff_dur
+        }
+    }
+    (rep, trep.activated_mask, trep.self_curse_uptime, trep.banner_uptime, trep.defiance_banner_uptime, trep.drb_uptime, trep.max_rage_reached, trep.demonflame_degen_s)
 }
 
 pub fn run_template_timeline(
@@ -10117,7 +10315,7 @@ pub fn run_template_timeline(
     let fb_spec = fallback_skill_spec(eq_skill.name, tpl.is_spell && !tpl.is_attack)
     let empty_sups: [sebbuild.poe_types.SupportEffect; 0] = []
     let memo = TimelineMemo {}
-    let (rep, mask, _, _, _, _, _) = run_template_timeline_impl(mut memo,
+    let (rep, mask, _, _, _, _, _, _) = run_template_timeline_impl(mut memo,
         scenario, dur_s, mob_hp, pack_hp, boss_hp, ws_stats, enemy, tpl,
         fb_spec, eq_skill, sup_meta, rflags, "", "", false,
         false, false, empty_sups, SupportFoldMeta.empty(), empty_sups, SupportFoldMeta.empty(), empty_sups,
@@ -11388,13 +11586,16 @@ priv fn apply_drawback_uniques_to_ws_stats(
         ws_stats.stats.set(sebbuild.poe_sim_stats.EX_SELF_LIFE_DEGEN_PCT_S, cur_dg + extra_degen_pct)
     }
     // The Black Doubt: sacrifice 10% max Mana/s to recover that much Life while not Full Life.
+    // BUG3B-U2-008: Cap life gain by actual available Mana regeneration so excess isn't free Life regen.
     if du.the_black_doubt {
         let (m_drain, l_gain) = sebbuild.poe_uniques.black_doubt_exchange(max_mana, false, ci, bm)
         if m_drain > 0.0 {
             let cur_mr = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S)
             let cur_lr = ws_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S)
-            ws_stats.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, std.f64.max(0.0, cur_mr - m_drain))
-            ws_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S, cur_lr + l_gain)
+            let actual_drain = std.f64.min(m_drain, std.f64.max(0.0, cur_mr))
+            let actual_gain = std.f64.min(l_gain, actual_drain)
+            ws_stats.stats.set(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S, std.f64.max(0.0, cur_mr - actual_drain))
+            ws_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_REGEN_OUT_S, cur_lr + actual_gain)
         }
     }
     // Essentia Sanguis: Life Leech is converted to Energy Shield Leech (remove Life Leech).
@@ -11469,12 +11670,22 @@ priv fn build_defense_extras_for_ws(
                 let rw_max: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
                 ex.ward_cost_drain = ex.ward_cost_drain + sebbuild.poe_sim_timeline.olroth_conviction_ward_drain(rw_max, 500.0)
             }
-            if !bare_pob && (sn == "Olroth's Hubris" || sn == "Runic Infusion") {
+            if !bare_pob && sn == "Olroth's Hubris" || !bare_pob && sn == "Runic Infusion" {
                 let rw_max: f64 = ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX)
                 let (_, _, w_drain) = sebbuild.poe_sim_timeline.olroth_hubris_ward_effect(rw_max, 20.0, 0.0, 0.0)
                 ex.ward_cost_drain = ex.ward_cost_drain + w_drain
             }
         }
+    }
+    // BUG3B-L-010: Cap total combat Runic Ward cost drain to actual max Runic Ward pool.
+    let rw_pool_cap: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_types.STAT_RUNIC_WARD_MAX))
+    if ex.ward_cost_drain > rw_pool_cap {
+        ex.ward_cost_drain = rw_pool_cap
+    }
+    // BUG3B-L-006: Guatelitzi's Ablation 25% Life sacrifice drawback on Offerings.
+    if !bare_pob && rf.has_guatelitzi && ws_stats.max_life > 0.0 {
+        let (_, sac_pct_s) = sebbuild.poe_sim_timeline.guatelitzi_ablation_rates(8.0, 8.0)
+        ex.life_degen_per_s = ex.life_degen_per_s + ws_stats.max_life * sac_pct_s / 100.0
     }
     if !bare_pob {
         let rc = collect_reflected_self_curse(rf.curses.view_of())
@@ -15104,6 +15315,149 @@ priv fn evaluate_hydrated_windows(
     r
 }
 
+priv fn apply_granted_skills_static_to_defense(
+    gs: GrantedSkillsState,
+    mut ex: sebbuild.poe_sim_defense.DefenseExtras,
+) {
+    if gs.has_sorcery_ward {
+        ex.sorcery_ward_pct_ar_ev = 30.0
+        ex.sorcery_ward_cap = 5000.0
+    }
+    if gs.has_virtuous_barrier {
+        ex.virtuous_barrier_red_motes = 2.0
+        ex.virtuous_barrier_blue_motes = 2.0
+        ex.virtuous_barrier_green_motes = 2.0
+    }
+    if gs.has_purity_fire {
+        ex.granted_fire_res = ex.granted_fire_res + purity_res_pct(gs.purity_fire_lv)
+    }
+    if gs.has_purity_ice {
+        ex.granted_cold_res = ex.granted_cold_res + purity_res_pct(gs.purity_ice_lv)
+    }
+    if gs.has_purity_light {
+        ex.granted_light_res = ex.granted_light_res + purity_res_pct(gs.purity_light_lv)
+    }
+    if gs.has_discipline {
+        ex.granted_flat_es = ex.granted_flat_es + discipline_flat_es(gs.discipline_lv)
+    }
+}
+
+priv fn apply_self_chill_risk_for_ws(
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    mut ex: sebbuild.poe_sim_defense.DefenseExtras,
+) {
+    let du = sebbuild.poe_uniques.collect_drawback_summary(active_items_for_ws_vec(state, ws).view_of())
+    if (du.icefang_orbit && ex.enemy_poison_chance > 0.0) || (du.venopuncture && ex.enemy_bleed_chance > 0.0) {
+        ex.self_chill_on_hit_risk = true
+    }
+}
+
+priv fn compute_meta_trigger_bonus_dps(
+    world: WorldContext,
+    state: sebbuild.poe_types.BuildState,
+    ws: u8,
+    rflags: TimelineRunFlags,
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    hits_per_s: f64,
+    crit_chance: f64,
+    base_dps: f64,
+    enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+    is_boss: bool,
+) -> f64 {
+    let bit: u8 = 1u8 << (ws - 1u8)
+    let total_dps: f64 = 0.0
+    let avail_mana_s: f64 = std.f64.max(0.0, ws_stats.stats.get(sebbuild.poe_sim_stats.EX_MANA_REGEN_OUT_S))
+    let mpwr: f64 = sebbuild.poe_sim_timeline.meta_monster_power(
+        if is_boss { sebbuild.poe_sim_timeline.MetaEnemyRarity.Unique } else { sebbuild.poe_sim_timeline.MetaEnemyRarity.Normal },
+    )
+    for meta_sk in state.skills.view_of() {
+        if !meta_sk.enabled || (meta_sk.weapon_sets_mask & bit) == 0u8 { continue }
+        let mk_low = sebbuild.poe_types.norm_key(meta_sk.name)
+        let .Some(mkind) = sebbuild.poe_sim_timeline.meta_trigger_kind_by_name(mk_low) else { continue }
+        let tot_ct: f64 = 0.0
+        let tot_hit: f64 = 0.0
+        let tot_cost: f64 = 0.0
+        let linked_n: i32 = 0i32
+        for sub in state.skills.view_of() {
+            if !sub.enabled || (sub.weapon_sets_mask & bit) == 0u8 { continue }
+            if sebbuild.poe_types.norm_key(sub.triggered_by) != mk_low { continue }
+            let .Some(sid) = sebbuild.poe_gems.get_skill_by_name(world.gems, sub.name) else { continue }
+            let sspec = world.gems.skills[sid.to_u64()]
+            let ct = std.f64.max(0.20, sspec.base_cast_time_s)
+            let lv_i = if sspec.levels.len() > 0u64 {
+                std.num.clamp(sub.gem_lv, 1i32, sspec.levels.len().to_i32()).to_u64() - 1u64
+            } else { 0u64 }
+            let mc = if sspec.levels.len() > 0u64 { sspec.levels[lv_i].mana_cost } else { 20.0 }
+            let avg_dmg = if sspec.levels.len() > 0u64 {
+                let row = sspec.levels[lv_i]
+                let base_raw = 0.5 * (row.flat_min + row.flat_max)
+                let inc_sp = 1.0 + (ws_stats.stats.get(sebbuild.poe_types.STAT_INC_SPELL) + ws_stats.stats.get(sebbuild.poe_types.STAT_INC_GENERIC_DMG)) / 100.0
+                let res_mit = std.f64.clamp(1.0 - enemy.res[1u64], 0.0, 2.0)
+                std.f64.max(0.0, base_raw * std.f64.max(0.1, inc_sp) * res_mit)
+            } else {
+                0.0
+            }
+            tot_ct = tot_ct + ct
+            tot_hit = tot_hit + avg_dmg
+            tot_cost = tot_cost + mc
+            linked_n = linked_n + 1i32
+        }
+        if linked_n <= 0i32 && !(mkind is .ProjectedMirage) { continue }
+        let inp = sebbuild.poe_sim_timeline.MetaTriggerInputs {
+            gem_lv: meta_sk.gem_lv,
+            quality: meta_sk.quality.to_f64(),
+            gemling_alt_q: rflags.gemling_alt_quality,
+            total_socketed_cast_time_s: std.f64.max(0.20, tot_ct),
+            socketed_avg_hit_dmg: tot_hit,
+            socketed_mana_cost: tot_cost,
+            available_mana_per_s: if avail_mana_s > 0.0 { avail_mana_s } else { 1e9 },
+            monster_power: mpwr,
+            crits_per_s: std.f64.max(0.0, hits_per_s * std.f64.clamp(crit_chance, 0.0, 1.0)),
+            ignites_per_s: std.f64.max(0.0, hits_per_s * 0.25),
+            shocks_per_s: std.f64.max(0.0, hits_per_s * 0.25),
+            freezes_per_s: std.f64.max(0.0, hits_per_s * 0.15),
+            dodge_units_per_s: if is_boss { 0.4 } else { 0.2 },
+            es_dmg_taken_per_s: std.f64.max(0.0, ws_stats.max_es * 0.10),
+            mana_spent_per_s: std.f64.max(0.0, avail_mana_s * 0.50),
+            melee_kills_per_s: if is_boss { 0.0 } else { 2.0 },
+            mirage_dodge_rate_s: if is_boss { 0.15 } else { 0.05 },
+            mirage_attack_dps: base_dps * 0.50,
+            cdr_rate: std.f64.max(0.25, 1.0 + ws_stats.stats.get(sebbuild.poe_types.STAT_CDR_INC) / 100.0),
+        }
+        let mres = sebbuild.poe_sim_timeline.simulate_meta_trigger(mkind, inp)
+        total_dps = total_dps + mres.triggered_dps
+    }
+    total_dps
+}
+
+priv fn compute_mitigated_thorns_boss_dps(
+    ws_stats: sebbuild.poe_types.ResolvedWeaponSetStats,
+    evade_chance: f64,
+    player_aps: f64,
+    boss_enemy: sebbuild.poe_sim_hit.EnemyDefenseProfile,
+) -> f64 {
+    let raw_dps = sebbuild.poe_sim_defense.thorns_retaliation_dps(ws_stats, evade_chance, player_aps)
+    if raw_dps <= 0.0 { return 0.0 }
+    let s = ws_stats.stats
+    let phys = std.f64.max(0.0, 0.5 * (s.get(sebbuild.poe_types.STAT_THORNS_PHYS_MIN) + s.get(sebbuild.poe_types.STAT_THORNS_PHYS_MAX)))
+    let fire = std.f64.max(0.0, 0.5 * (s.get(sebbuild.poe_types.STAT_THORNS_FIRE_MIN) + s.get(sebbuild.poe_types.STAT_THORNS_FIRE_MAX)))
+    let cold = std.f64.max(0.0, 0.5 * (s.get(sebbuild.poe_types.STAT_THORNS_COLD_MIN) + s.get(sebbuild.poe_types.STAT_THORNS_COLD_MAX)))
+    let tot = phys + fire + cold
+    if tot <= 0.0 { return 0.0 }
+    let inc = std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_THORNS_INC_DMG) / 100.0)
+    let phys_hit = phys * inc
+    let phys_dr = if boss_enemy.armour > 0.0 && phys_hit > 0.0 {
+        std.f64.clamp(boss_enemy.armour / (boss_enemy.armour + 10.0 * phys_hit), 0.0, 0.90)
+    } else {
+        0.0
+    }
+    let mit_mult = (phys / tot) * (1.0 - phys_dr)
+        + (fire / tot) * std.f64.clamp(1.0 - boss_enemy.res[1u64], 0.0, 2.0)
+        + (cold / tot) * std.f64.clamp(1.0 - boss_enemy.res[2u64], 0.0, 2.0)
+    raw_dps * std.f64.max(0.0, mit_mult)
+}
+
 priv fn evaluate_ordered_windows(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec, stage: sebbuild.poe_types.StageSpec,
     state: sebbuild.poe_types.BuildState, hydrate_errors: [str],
@@ -15218,6 +15572,8 @@ priv fn evaluate_ordered_windows(
         let cur_lr2: f64 = ws2_stats.stats.get(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT)
         ws2_stats.stats.set(sebbuild.poe_sim_stats.EX_LIFE_RESERVED_PCT, cur_lr2 + spirit_ws2.life_reserved_pct)
     }
+    tl_flags_ws1.available_spirit_for_minions = std.f64.max(0.0, (spirit_ws1.total_capacity - spirit_ws1.total_reserved).to_f64())
+    tl_flags_ws2.available_spirit_for_minions = std.f64.max(0.0, (spirit_ws2.total_capacity - spirit_ws2.total_reserved).to_f64())
 
     // 6b. Resolve WS3 only when active (Manifold Master 50042 unlocked & WS3 nodes/gear/skills present)
     //     or when a primary skill is WS3-only (`weapon_sets_mask == 4u8`).
@@ -15351,6 +15707,8 @@ priv fn evaluate_ordered_windows(
     let c_crit_est = 0.0
     let b_ws_used = 2u8
     let c_ws_used = 1u8
+    let boss_demon_degen_s: f64 = 0.0
+    let clear_demon_degen_s: f64 = 0.0
 
     match find_primary_skill(state, "boss", state.primary_boss_skill) {
         .Some(eq_b_raw) => {
@@ -15380,6 +15738,7 @@ priv fn evaluate_ordered_windows(
             }
             let b_eff_state = if b_ws == 1u8 { eff_state_ws1 } else if b_ws == 3u8 { eff_state_ws3 } else { eff_state_ws2 }
             let b_opts = build_template_opts(world, b_eff_state, b_spec, b_ws, true, false, b_flags, b_stats, b_meta)
+            apply_innate_chains_for_lv(mut b_opts, b_spec, eq_b.gem_lv)
             b_opts.projectile_component_active = b_proj_active
             if b_jwl.flesh_crucible_less_dmg_mult != 1.0 && b_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 b_opts.extra_more_damage_mult = b_opts.extra_more_damage_mult * b_jwl.flesh_crucible_less_dmg_mult
@@ -15428,12 +15787,13 @@ priv fn evaluate_ordered_windows(
             }
             let b_is_strike: bool = is_skill_strike(world, b_spec)
             let b_is_slam: bool = is_skill_slam(world, b_spec)
-            let (rep, m, sc_b, wb_b, db_b, drb_b, mr_b) = run_template_timeline_impl(mut memo,
+            let (rep, m, sc_b, wb_b, db_b, drb_b, mr_b, df_deg_b) = run_template_timeline_impl(mut memo,
                 .Boss, boss_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_b_sk, boss_enemy, b_tpl, b_spec, eq_b, b_meta, b_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 b_is_strike, b_is_slam, b_hoi_sups.view_of(), b_hoi_meta, b_hot_sups.view_of(), b_hot_meta, b_ic_sups.view_of(),
             )
             boss_tl = rep
+            boss_demon_degen_s = std.f64.max(boss_demon_degen_s, df_deg_b)
             if b_tl_flags.has_hayoxi {
                 let hy_dps = sebbuild.poe_sim_timeline.hayoxi_annihilation_dps(b_tl_flags.hayoxi_curse_lv, boss_dur_s, true)
                 boss_tl.dps = boss_tl.dps + hy_dps
@@ -15443,6 +15803,13 @@ priv fn evaluate_ordered_windows(
                 let dd_dps = sebbuild.poe_sim_timeline.doedre_witchtoad_dps(b_tl_flags.doedre_curse_lv, true)
                 boss_tl.dps = boss_tl.dps + dd_dps
                 boss_tl.total_damage = boss_tl.total_damage + dd_dps * boss_dur_s
+            }
+            let b_meta_dps = compute_meta_trigger_bonus_dps(
+                world, b_eff_state, b_ws, b_tl_flags, ws_b_sk, boss_tl.hits_per_s, b_crit_est, boss_tl.dps, boss_enemy, true,
+            )
+            if b_meta_dps > 0.0 {
+                boss_tl.dps = boss_tl.dps + b_meta_dps
+                boss_tl.total_damage = boss_tl.total_damage + b_meta_dps * boss_dur_s
             }
             keep_weakest(mut weak, mut weak_seen, b_ws, rep.weakness)
             fights.push((boss_tl.pools.clone(), boss_tl.low_pools.clone(), boss_tl.charm_cover))
@@ -15522,6 +15889,7 @@ priv fn evaluate_ordered_windows(
             }
             let c_eff_state = if c_ws == 1u8 { eff_state_ws1 } else if c_ws == 3u8 { eff_state_ws3 } else { eff_state_ws2 }
             let c_opts = build_template_opts(world, c_eff_state, c_spec, c_ws, false, false, c_flags, c_stats, c_meta)
+            apply_innate_chains_for_lv(mut c_opts, c_spec, eq_c.gem_lv)
             c_opts.projectile_component_active = c_proj_active
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 c_opts.extra_more_damage_mult = c_opts.extra_more_damage_mult * c_jwl.flesh_crucible_less_dmg_mult
@@ -15583,11 +15951,12 @@ priv fn evaluate_ordered_windows(
             let shade_total: f64 = 0.0
             for c in cases.view_of() {
                 c_tl_flags.replay = c.replay
-                let (rep, mask, sc, wb, db, drb, mr) = run_template_timeline_impl(mut memo,
+                let (rep, mask, sc, wb, db, drb, mr, df_deg_c) = run_template_timeline_impl(mut memo,
                     .Clear, clear_dur_s, clear_mob_hp, clear_pack_hp, boss_max_hp, ws_c_sk, clear_enemy, c_tpl, c_spec, eq_c, c_meta, c_tl_flags,
                     state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                     c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, c_ic_sups.view_of(),
                 )
+                clear_demon_degen_s = std.f64.max(clear_demon_degen_s, df_deg_c)
                 sampled.observe(c, rep)
                 fights.push((rep.pools.clone(), rep.low_pools.clone(), rep.charm_cover))
                 keep_weakest(mut weak, mut weak_seen, c_ws, rep.weakness)
@@ -15609,6 +15978,23 @@ priv fn evaluate_ordered_windows(
             if c_meta.volatile_shades || c_tl_flags.shroud_volatile { shade_credit = shade_fun_mask(shade_procs, shade_damage, shade_total) }
             if cases.len() > 1u64 { rep_c.dps = sampled.clear }
             clear_tl = rep_c
+            if c_tl_flags.has_hayoxi {
+                let hy_c_dps = sebbuild.poe_sim_timeline.hayoxi_annihilation_dps(c_tl_flags.hayoxi_curse_lv, clear_dur_s, false)
+                clear_tl.dps = clear_tl.dps + hy_c_dps
+                clear_tl.total_damage = clear_tl.total_damage + hy_c_dps * clear_dur_s
+            }
+            if c_tl_flags.has_doedre {
+                let dd_c_dps = sebbuild.poe_sim_timeline.doedre_witchtoad_dps(c_tl_flags.doedre_curse_lv, false)
+                clear_tl.dps = clear_tl.dps + dd_c_dps
+                clear_tl.total_damage = clear_tl.total_damage + dd_c_dps * clear_dur_s
+            }
+            let c_meta_dps = compute_meta_trigger_bonus_dps(
+                world, c_eff_state, c_ws, c_tl_flags, ws_c_sk, clear_tl.hits_per_s, c_crit_est, clear_tl.dps, clear_enemy, false,
+            )
+            if c_meta_dps > 0.0 {
+                clear_tl.dps = clear_tl.dps + c_meta_dps
+                clear_tl.total_damage = clear_tl.total_damage + c_meta_dps * clear_dur_s
+            }
             played = played | (1u8 << (c_ws - 1u8))
             clear_mask = m_c
             act_mask = act_mask | m_c
@@ -15653,6 +16039,7 @@ priv fn evaluate_ordered_windows(
             }
 
             let e_opts = build_template_opts(world, c_eff_state, c_spec, c_ws, false, true, c_flags, c_stats, c_meta)
+            apply_innate_chains_for_lv(mut e_opts, c_spec, eq_c.gem_lv)
             e_opts.projectile_component_active = c_proj_active
             if c_jwl.flesh_crucible_less_dmg_mult != 1.0 && c_jwl.flesh_crucible_less_dmg_mult > 0.0 {
                 e_opts.extra_more_damage_mult = e_opts.extra_more_damage_mult * c_jwl.flesh_crucible_less_dmg_mult
@@ -15675,7 +16062,7 @@ priv fn evaluate_ordered_windows(
             } else {
                 Vec.new<sebbuild.poe_types.SupportEffect>()
             }
-            let (rep_e, m_e, sc_e, wb_e, db_e, drb_e, mr_e) = run_template_timeline_impl(mut memo,
+            let (rep_e, m_e, sc_e, wb_e, db_e, drb_e, mr_e, _) = run_template_timeline_impl(mut memo,
                 .ExpeditionClear, exp_dur_s, exp_mob_hp, exp_pack_hp, boss_max_hp, ws_c_sk, exp_enemy, e_tpl, c_spec, eq_c, c_meta, e_tl_flags,
                 state.lucid_dreaming_color, state.threads_of_chaos_ele, state.assume_surrounded,
                 c_is_strike, c_is_slam, c_hoi_sups.view_of(), c_hoi_meta, c_hot_sups.view_of(), c_hot_meta, e_ic_sups.view_of(),
@@ -15778,6 +16165,18 @@ priv fn evaluate_ordered_windows(
     ex2_cbt.enemy_bleed_chance = map_bleed
     ex1_cbt.enemy_poison_chance = map_poison
     ex2_cbt.enemy_poison_chance = map_poison
+    // BUG3B-U2-001: Evaluate Icefang Orbit / Venopuncture self-chill risk AFTER enemy ailment chances are populated.
+    apply_self_chill_risk_for_ws(eff_state_ws1, 1u8, mut ex1_cbt)
+    apply_self_chill_risk_for_ws(eff_state_ws2, 2u8, mut ex2_cbt)
+    // BUG3B-SHG-002: Propagate Demon Form Demonflame degen from timeline reports into combat DefenseExtras.
+    if boss_demon_degen_s > 0.0 {
+        if b_ws_used == 1u8 { ex1_cbt.life_degen_per_s = ex1_cbt.life_degen_per_s + boss_demon_degen_s }
+        else if b_ws_used == 2u8 { ex2_cbt.life_degen_per_s = ex2_cbt.life_degen_per_s + boss_demon_degen_s }
+    }
+    if clear_demon_degen_s > 0.0 {
+        if c_ws_used == 1u8 { ex1_cbt.life_degen_per_s = ex1_cbt.life_degen_per_s + clear_demon_degen_s }
+        else if c_ws_used == 2u8 { ex2_cbt.life_degen_per_s = ex2_cbt.life_degen_per_s + clear_demon_degen_s }
+    }
     // Sustained combat approximation: at least one damaging hit per four seconds.
     ex1_cbt.hit_enemy_recently = hit_ws1
     ex1_cbt.presence_intimidate = clear_presence_ws1
@@ -15813,8 +16212,11 @@ priv fn evaluate_ordered_windows(
     ex2_cbt.reflect_shock_to_self = tl_flags_ws2.reflect_shock_to_self
     let gs_ws1 = collect_granted_skills_for_ws(eff_state_ws1, 1u8)
     let gs_ws2 = collect_granted_skills_for_ws(eff_state_ws2, 2u8)
-    apply_granted_skills_to_defense(gs_ws1, false, mut ex1_cbt)
-    apply_granted_skills_to_defense(gs_ws2, true, mut ex2_cbt)
+    // BUG3B-SHG-005: Apply always-on granted defenses to bare/largest_hit extras, and match real boss/clear weapon sets.
+    apply_granted_skills_static_to_defense(gs_ws1, mut ex1_bare)
+    apply_granted_skills_static_to_defense(gs_ws2, mut ex2_bare)
+    apply_granted_skills_to_defense(gs_ws1, b_ws_used == 1u8, mut ex1_cbt)
+    apply_granted_skills_to_defense(gs_ws2, b_ws_used == 2u8, mut ex2_cbt)
     // Refraction I/II (`supports_1.0.1.json`): Refractive Plating grants Deflection Rating from
     // Evasion and Armour applying to Elemental Hits while inside a supported placed Banner's aura.
     ex1_cbt.armour_to_ele_pct += std.f64.max(
@@ -16011,8 +16413,27 @@ priv fn evaluate_ordered_windows(
         best_blink_cd = travel.shadowstep_cd_s
     }
     fun_ex.blink_cd_s_override = best_blink_cd
-    fun_ex.fast_travel_cd_s_override = if travel.has_rending_dash { travel.rd_cd_s } else if travel.has_dreamers_path { travel.dreamers_path_cd_s } else { 0.0 }
-    fun_ex.fast_travel_dist_m_override = if travel.has_rending_dash { 9.0 } else if travel.sand_blink_dist_m > 0.0 { travel.sand_blink_dist_m } else if travel.shadowstep_dist_m > 0.0 { travel.shadowstep_dist_m } else if travel.blink_dist_m > 0.0 { travel.blink_dist_m } else { 0.0 }
+    // BUG3B-S2-008: Pick (cd_s, dist_m) as a coherent pair from the same best travel skill.
+    let ft_cd_s: f64 = 0.0
+    let ft_dist_m: f64 = 0.0
+    if travel.has_rending_dash && travel.rd_cd_s > 0.0 {
+        ft_cd_s = travel.rd_cd_s
+        ft_dist_m = 9.0
+    } else if travel.has_dreamers_path && travel.dreamers_path_cd_s > 0.0 {
+        ft_cd_s = travel.dreamers_path_cd_s
+        ft_dist_m = 4.5
+    } else if travel.sand_blink_cd_s > 0.0 && travel.sand_blink_cd_s <= best_blink_cd + 1e-9 {
+        ft_cd_s = travel.sand_blink_cd_s
+        ft_dist_m = travel.sand_blink_dist_m
+    } else if travel.shadowstep_cd_s > 0.0 && travel.shadowstep_cd_s <= best_blink_cd + 1e-9 {
+        ft_cd_s = travel.shadowstep_cd_s
+        ft_dist_m = travel.shadowstep_dist_m
+    } else if travel.blink_cd_s > 0.0 {
+        ft_cd_s = travel.blink_cd_s
+        ft_dist_m = travel.blink_dist_m
+    }
+    fun_ex.fast_travel_cd_s_override = ft_cd_s
+    fun_ex.fast_travel_dist_m_override = ft_dist_m
     // A strike that dashes on every paid use moves the player as well.
     let dash_m = sebbuild.poe_sim_timeline.attack_dash_m(sebbuild.poe_types.norm_key(state.primary_clear_skill))
     if dash_m > 0.0 && clear_tl.hits_per_s > 0.0 { fun_ex.atk_travel_m_override = dash_m }
@@ -16149,7 +16570,16 @@ priv fn evaluate_ordered_windows(
         || has_allocated_node_for_ws(eff_state_ws2, 2u8, 25100i32)
         || (need_ws3_ev && (flags_ws3.cannot_use_charms || has_allocated_node_for_ws(eff_state_ws3, 3u8, 25100i32)))
 
-    let thorns_boss_dps = sebbuild.poe_sim_defense.thorns_retaliation_dps(ws1_stats, 0.0, 0.0)
+    let thorns_ws_stats = if b_ws_used == 1u8 { ws1_stats } else if b_ws_used == 3u8 { ws3_stats } else { ws2_stats }
+    let thorns_cannot_evade: bool = if b_ws_used == 1u8 { ex1_cbt.cannot_evade } else if b_ws_used == 2u8 { ex2_cbt.cannot_evade } else { false }
+    let thorns_acc_lv: i32 = std.num.clamp(def_lv, 1i32, 100i32)
+    let thorns_enemy_acc: f64 = sebbuild.poe_mechanics.MONSTER_ACCURACY_TABLE[(thorns_acc_lv - 1i32).to_u64()].to_f64()
+    let thorns_evade: f64 = if thorns_cannot_evade || thorns_ws_stats.evasion <= 0.0 {
+        0.0
+    } else {
+        std.f64.clamp(sebbuild.combat_sim.player_evade_chance(thorns_ws_stats.evasion, thorns_enemy_acc), 0.0, 0.95)
+    }
+    let thorns_boss_dps = compute_mitigated_thorns_boss_dps(thorns_ws_stats, thorns_evade, boss_tl.hits_per_s, boss_enemy)
     let boss_dps_eff = boss_dps_out + thorns_boss_dps
     let obj: f64 = sebbuild.poe_sim_defense.compute_stage_objective_full(
         stage, boss_dps_eff, clear_score, wave_score, std.f64.min(ehp_min, stage.hit_as_ehp(phys_hit)), def_min.effective_pool, move_speed, iir, fun_score, legal, obj_ex,
