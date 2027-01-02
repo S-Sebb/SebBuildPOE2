@@ -803,6 +803,13 @@ test "W13-04: per-WS weapon profile, skill revalidation, dead flags, and asc_cho
         assert rv_st.asc_choices.len() == 1u64
         assert rv_st.asc_choices[0u64] == (30726i32, 49529i32)
 
+        // With no allowed skill for these weapons nothing is swapped in: the old bar stays.
+        let limited = stage.clone()
+        limited.allowed_clear_skills = ["Worldcutter"]
+        let (lim_st, lim_chg) = revalidate_skills_for_equipped_weapons(world, spec, limited, st)
+        assert !lim_chg && lim_st.skills.len() == 1u64
+        assert lim_st.primary_boss_skill == "Worldcutter" && lim_st.primary_clear_skill == "Worldcutter"
+
         // reconcile_travel_attrs drops unallocated node 99999 while keeping allocated 10.
         let (rec_st, rec_chg) = reconcile_travel_attrs(st)
         assert rec_chg
