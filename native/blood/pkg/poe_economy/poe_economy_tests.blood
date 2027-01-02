@@ -29,6 +29,8 @@ priv fn make_affix(mod_name: str, text: str, affix_tier: i32, level: i32, is_des
 test "load real market snapshot and lookup tables" {
     let db = provide { std.sys.SystemFs } { load_real_db()? }
     assert db.snapshot_date.len() > 0u64
+    // The Chase budget is one Mirror.
+    assert db.currency_prices.lookup_str(sebbuild.poe_types.norm_key("Mirror of Kalandra")) == .Some(sebbuild.poe_types.MIRROR_DIV)
     assert db.lineage_prices.len() > 50u64
     assert db.socketable_prices.len() > 100u64
     assert db.essence_prices.len() > 40u64

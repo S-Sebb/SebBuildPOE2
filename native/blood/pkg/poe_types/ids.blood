@@ -73,14 +73,17 @@ pub enum StageTier {
     Chase,
 }
 
-// Whole equipped loadout, BUILD_PRINCIPLES §5 and ASSUMPTIONS G-BUD-01.
+// One Mirror of Kalandra in Divine Orbs, by the market snapshot that prices everything else.
+pub const MIRROR_DIV: f64 = 2648.0
+
+// Whole equipped loadout, BUILD_PRINCIPLES §0 and ASSUMPTIONS G-BUD-01.
 pub fn StageTier.total_build_cap_div(t: StageTier) -> Option<f64> {
     match t {
         .Campaign => .Some(0.5),
         .Early => .Some(5.0),
         .Mid => .Some(6.0),
         .Late => .Some(25.0),
-        .Chase => .None,
+        .Chase => .Some(MIRROR_DIV),
     }
 }
 

@@ -20,7 +20,7 @@ These are the only project limits on top of the game's own rules. Do not add ano
 | `Shadow Assault` for clear | Not as the main clear skill. Its area is long and narrow, so its reach looks better than the number of enemies it hits. |
 | Respec | None in Acts 1–6. Free from Act 6 to Early and from Late to Chase. At most `10` points from Early to Mid and from Mid to Late. Changing the anoint counts as a respec. |
 | Flasks | A life or mana flask may never have to be pressed. `Lavianga's Spirits` is fine, because it needs no press. |
-| Budget | Whole build: Early `5`, Mid `6`, Late `25` Divine, Chase unlimited. |
+| Budget | Whole build: Early `5`, Mid `6`, Late `25` Divine, Chase `1` Mirror of Kalandra (`2,648` Divine in the market snapshot of 2026-12-28; owner, 2027-01-02). |
 | Rare items | Plain up to Mid: few mods, middling rolls, and weapons with only added damage and increased Physical Damage. Late: up to `5` mods, none top-tier. Chase: open, with up to `2` top-tier mods per item. |
 | Lineage supports | From Early on, when the budget allows. Level `21` gems only at Chase. |
 | Minimum EHP | Early `6,000`, Mid `9,000`, Late `15,000`, Chase `20,000`. |
@@ -99,7 +99,7 @@ Published Mid and Late builds target **`6 Div`** and **`25 Div`** respectively f
 | Early (`Lv75`) | Self-found / `<= 5 Div` | Mostly T3/T4 rolls; `Lv17` gems, affordable Lineage supports, `<= 2`-mod rare jewels |
 | Mid (`Lv85`) | `<= 6 Div` total | Mostly T2/T3 rolls; `Lv19` gems, affordable Lineage supports, `<= 3`-mod rare jewels |
 | Late (`Lv95`) | `<= 25 Div` total | Realistic T2/T3 rolls; `Lv20` base gems, affordable Lineage supports, `<= 3`-mod rares |
-| Chase (`Lv98`) | `500+ Div` | Selective high-tier rolls, `Lv21` corrupted gems, premium supports, chase uniques/jewels |
+| Chase (`Lv98`) | `<= 1` Mirror of Kalandra (`2,648 Div`) total | Selective high-tier rolls, `Lv21` corrupted gems, premium supports, chase uniques/jewels |
 
 Use identical literal items for simulation and export, enforcing [`core/roll_policy.py`](../src/sebbuild_poe2/core/roll_policy.py), [`core/gear_attributes.py`](../src/sebbuild_poe2/core/gear_attributes.py), [`core/jewel_engine.py`](../src/sebbuild_poe2/core/jewel_engine.py), and [`core/special_variants.py`](../src/sebbuild_poe2/core/special_variants.py). Act 1 uses `0` jewels; Acts 2–6 allow 1-desired-mod rare jewels on allocated sockets.
 
