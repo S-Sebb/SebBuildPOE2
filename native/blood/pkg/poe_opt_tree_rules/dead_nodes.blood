@@ -1457,6 +1457,7 @@ pub fn dead_archetype_node_ids_mask(
     let out = sebbuild.poe_types.BitSet88.empty()
     let n_u = table.n.to_u64()
     for i in 0u64..n_u {
+        if table.raw_ids[i] == sebbuild.poe_types.BANNED_PASSIVE && i < sebbuild.poe_types.MAX_NODES { sebbuild.poe_types.BitSet88.set(mut out, i) }
         if table.eligible[i] == 0u8 {
             continue
         }

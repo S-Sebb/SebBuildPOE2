@@ -21,59 +21,6 @@ pub const EXPEDITION_CLEAR_CHAOS_RES: f64 = 0.50
 
 pub const MAX_DEFENSE_TIEBREAK_LOG: f64 = 0.010
 
-// 14540 = Unwavering Stance (halves Sprint Movement Speed bonus).
-pub const BANNED_PLAYFEEL_KEYSTONES: [i32; 1] = [14540i32]
-
-pub fn endgame_boss_profile() -> MonsterProfile {
-    monster_stats(ENDGAME_BOSS_LEVEL, .Pinnacle)
-}
-
-pub fn is_banned_playfeel_keystone(node_id: i32) -> bool {
-    for k in BANNED_PLAYFEEL_KEYSTONES {
-        if k == node_id {
-            return true
-        }
-    }
-    false
-}
-
-pub fn banned_playfeel_keystone_name(node_id: i32) -> Option<str> {
-    match node_id {
-        14540i32 => .Some("Unwavering Stance (halves Sprint Movement Speed bonus)"),
-        _ => .None,
-    }
-}
-
-pub fn find_banned_playfeel_keystones(nodes: [i32]) -> Vec<i32> {
-    let out = Vec.new<i32>()
-    for n in nodes {
-        if is_banned_playfeel_keystone(n) {
-            let exists = for e in out {
-                if e == n {
-                    break true
-                }
-            } else {
-                false
-            }
-            if !exists {
-                out.push(n)
-            }
-        }
-    }
-    // Sort ascending
-    let n_len = out.len()
-    for i in 0u64..n_len {
-        for j in (i + 1u64)..n_len {
-            if out[j] < out[i] {
-                let tmp = out[i]
-                out[i] = out[j]
-                out[j] = tmp
-            }
-        }
-    }
-    out
-}
-
 pub fn capped_defense_tiebreak(headroom_ratios: [f64], cap: f64) -> f64 {
     if !cap.is_finite() || cap <= 0.0 || headroom_ratios.len() == 0u64 {
         return 0.0

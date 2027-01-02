@@ -198,7 +198,8 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     apply_weapon_classes_to_flags(mut f_dagger, ["Dagger"], true, false, false)
     let dead_dagger = dead_archetype_node_ids_mask(kw_table, f_dagger)
     let dead_dagger_cnt = sebbuild.poe_types.BitSet88.count(dead_dagger)
-    assert dead_dagger_cnt == 762u64
+    // And the forbidden Unwavering Stance, for every weapon.
+    assert dead_dagger_cnt == 762u64 + 1u64
 
     // Bow + projectile + quiver build (599 -> 611 -> 652 -> 660 dead nodes: +9 non-bow W28A-06 + 3 dagger W28A-06 + 41 W29A-03 companion-only nodes + 8 W31A-05 Invocation nodes under KW_SPELL_ONLY)
     let f_bow = ArchetypeDeadFlags.empty()
@@ -206,12 +207,12 @@ test "dead_archetype_node_ids, cache diff, and min_respec_to_clear_dead on live 
     f_bow.has_projectile = true
     f_bow.has_quiver = true
     let dead_bow = dead_archetype_node_ids_mask(kw_table, f_bow)
-    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 660u64
+    assert sebbuild.poe_types.BitSet88.count(dead_bow) == 660u64 + 1u64
     // Without equipped quiver, all 6 quiver nodes are dead (660 + 6 = 666).
     let f_bow_no_quiver = ArchetypeDeadFlags.empty()
     apply_weapon_classes_to_flags(mut f_bow_no_quiver, ["Bow"], false, false, false)
     f_bow_no_quiver.has_projectile = true
-    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 666u64
+    assert sebbuild.poe_types.BitSet88.count(dead_archetype_node_ids_mask(kw_table, f_bow_no_quiver)) == 666u64 + 1u64
 
     // Never marks ascendancy nodes, jewel sockets, generic attributes, or root as dead
     let dead_idxs = sebbuild.poe_types.BitSet88.to_indices(dead_dagger)

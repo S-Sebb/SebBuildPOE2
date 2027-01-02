@@ -306,3 +306,7 @@ priv fn has_line_with(it: LiteralItem, text: str) -> bool {
     for line in it.unique_lines { if std.text.contains(norm_key(line), text) { return true } }
     false
 }
+
+/// The one passive the user forbids: Unwavering Stance, which halves the Movement Speed bonus
+/// of Sprinting (tree-1.0.0.json, node 14540). BUILD_PRINCIPLES.md section 0.
+pub const BANNED_PASSIVE: i32 = 14540i32

@@ -2449,7 +2449,7 @@ priv fn collect_anoints_for_mana(
     for nid in anoint_nids {
         if alloc.contains(nid)
             || ctx.dead_nodes.contains(nid)
-            || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING
+            || nid == sebbuild.poe_types.BANNED_PASSIVE
             || is_dead_anoint_notable_for_loadout_full(
                 nid, ctx.csr, ctx.raw_to_idx,
                 has_attack_anc_boost, has_equipped_quiver, equipped_wpn_mask,

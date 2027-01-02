@@ -483,9 +483,6 @@ pub fn unmet_unlock_constraints_csr(
 // 3. Stage Progression & Weapon-Set Split Validation
 // ---------------------------------------------------------------------------
 
-// Raw PoE2 1.0 passive node ID for Unwavering Stance (halves Sprint Movement Speed bonus).
-const BANNED_PLAYFEEL_UNWAVERING_STANCE_RAW_ID: i32 = 14540i32
-
 pub struct StageTreeSnapshot {
     pub stage: str,
     pub tier: sebbuild.poe_types.StageTier,
@@ -649,7 +646,7 @@ pub fn validate_stage_progression(
                 errors.push(sb_finish(b))
             }
             let has_banned_us = for i in 0u64..csr.raw_ids.len() {
-                if csr.raw_ids[i] == BANNED_PLAYFEEL_UNWAVERING_STANCE_RAW_ID && sebbuild.poe_types.BitSet88.has(snap.allocated, i) {
+                if csr.raw_ids[i] == sebbuild.poe_types.BANNED_PASSIVE && sebbuild.poe_types.BitSet88.has(snap.allocated, i) {
                     break true
                 }
             } else {

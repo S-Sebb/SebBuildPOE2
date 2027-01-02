@@ -7,7 +7,6 @@ namespace sebbuild.poe_opt_jewels
 // Verified Policy Constants
 // ---------------------------------------------------------------------------
 
-pub const BANNED_PLAYFEEL_KEYSTONE_UNWAVERING: i32 = 14540i32
 pub const CAMPAIGN_JEWEL_MAX_MODS: i32 = 1i32
 pub const EARLY_JEWEL_MAX_MODS: i32 = 2i32
 
@@ -1788,7 +1787,7 @@ pub fn select_from_nothing_notables(
     let candidates = Vec.new<(f64, i32)>()
     for nid in geom.mask_to_raw_ids(avail_mask) {
         if !geom.is_notable_passive(nid) { continue }
-        if alloc.contains(nid) || dead_nodes.contains(nid) || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING { continue }
+        if alloc.contains(nid) || dead_nodes.contains(nid) || nid == sebbuild.poe_types.BANNED_PASSIVE { continue }
         if anoint_nid > 0i32 && nid == anoint_nid { continue }
         let w: f64 = weights.lookup(nid) ?? 0.0
         if w > 1e-9 {
@@ -2334,7 +2333,7 @@ pub fn build_unique_jewel_candidates(
             let kn = prior_ks[ki].clone()
             match geom.resolve_keystone_nid(kn) {
                 .Some(knid) => {
-                    if fc_alloc.contains(knid) || knid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING {
+                    if fc_alloc.contains(knid) || knid == sebbuild.poe_types.BANNED_PASSIVE {
                         continue
                     }
                     let fcj: sebbuild.poe_jewels.Jewel = .FleshCrucible(sebbuild.poe_jewels.FleshCrucibleJewel {
@@ -2567,7 +2566,7 @@ pub fn build_unique_jewel_candidates(
                     let nts = Vec.new<(f64, i32)>()
                     for nid in geom.mask_to_raw_ids(mask) {
                         if !geom.is_notable_passive(nid) { continue }
-                        if cm_alloc.contains(nid) || dead_nodes.contains(nid) || nid == BANNED_PLAYFEEL_KEYSTONE_UNWAVERING { continue }
+                        if cm_alloc.contains(nid) || dead_nodes.contains(nid) || nid == sebbuild.poe_types.BANNED_PASSIVE { continue }
                         let w: f64 = node_weights.lookup(nid) ?? 0.0
                         if w > 1e-9 { nts.push((-w, nid)) }
                     }

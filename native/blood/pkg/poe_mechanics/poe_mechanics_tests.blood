@@ -189,9 +189,6 @@ test "skills quality specs keystones wind dancer and ghost dance cdr fix" {
 }
 
 test "scoring fun_comfort and ehp_gate" {
-    let banned = find_banned_playfeel_keystones([123i32, 14540i32, 99i32])
-    assert banned.len() == 1u64 && banned[0] == 14540i32
-
     let tb_inf = capped_defense_tiebreak([1000.0, 1000.0], MAX_DEFENSE_TIEBREAK_LOG)
     assert tb_inf <= MAX_DEFENSE_TIEBREAK_LOG && tb_inf > 0.009
     let obj1 = compute_unified_endgame_objective(1000.0, 1000.0, 1000.0, [], 0.0, 0.0, 1.0)
