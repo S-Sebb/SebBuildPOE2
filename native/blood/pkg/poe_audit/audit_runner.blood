@@ -3372,7 +3372,7 @@ fn collect_ws_raw_nodes(st: sebbuild.poe_types.BuildState, ws: u8) -> Vec<i32> {
         }
     }
     for it in st.items {
-        if it.anoint_node > 0i32 && (it.slot == .Amulet || it.slot == .Helmet) {
+        if it.anoint_node > 0i32 && (it.slot == .Amulet || (it.slot == .Helmet && sebbuild.poe_sim.is_raven_touched(it))) {
             if !sebbuild.poe_audit_core.i32_vec_contains(out.view_of(), it.anoint_node) {
                 out.push(it.anoint_node)
             }
@@ -4673,17 +4673,13 @@ fn audit_pillar_1_extra_items(
                 "${it.slot.as_str()}: ${it.name} has ${it.affixes.len()} chosen mods (max ${sebbuild.poe_types.CAMPAIGN_NON_UNIQUE_MAX_MODS} in campaign)",
             )
         }
-        let has_raven_touched = for sd in it.global_stats {
-            if sd.id == sebbuild.poe_types.STAT_RAVEN_TOUCHED && sd.val > 0.0 {
-                break true
-            }
-        } else {
-            false
-        }
-        if it.slot != .Amulet && it.anoint_node > 0i32 && !(it.slot == .Helmet && has_raven_touched) {
+        let has_raven_touched = sebbuild.poe_sim.is_raven_touched(it)
+        let has_anoint = it.anoint_node > 0i32 || !it.anoint_name.trim().is_empty()
+        if it.slot != .Amulet && has_anoint && !(it.slot == .Helmet && has_raven_touched) {
+            let label = if !it.anoint_name.trim().is_empty() { it.anoint_name.clone() } else { "${it.anoint_node}" }
             sebbuild.poe_audit_core.push_finding(
                 mut findings, 1i32, .High, sname, "NON_AMULET_ANOINT_LEAK",
-                "${it.slot.as_str()} (${it.name}) carries unexpected anoint_node=${it.anoint_node}",
+                "${it.slot.as_str()} (${it.name}) carries unexpected anoint_node=${label}",
             )
         }
         if it.rarity == .Rare {

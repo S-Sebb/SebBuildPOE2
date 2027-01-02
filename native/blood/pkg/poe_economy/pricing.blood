@@ -1438,16 +1438,39 @@ fn purchased_host(sk: sebbuild.poe_types.EquippedSkill) -> bool {
     sk.enabled && !sk.granted_by_item && !sk.granted_by_asc && !sebbuild.poe_types.skill_is_default_weapon_attack(sk.name)
 }
 
-pub fn uncut_host_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
-    if !purchased_host(sk) { return 0.0 }
+fn resolve_canonical_anoint_name(db: EconomyDb, anoint_node: i32) -> Option<str> {
+    if anoint_node <= 0i32 { return .None }
+    match db.geom {
+        .Some(g) => {
+            match g.raw_to_idx.lookup(anoint_node) {
+                .Some(idx) => {
+                    if idx < g.names.len() && g.anointable_notable_mask.has(idx) {
+                        let nm = g.names[idx].trim()
+                        if !nm.is_empty() { return .Some(nm) }
+                    }
+                    .None
+                },
+                .None => .None,
+            }
+        },
+        .None => .None,
+    }
+}
+
+fn lookup_uncut_host_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> Option<f64> {
     let kind = if sk.role == "spirit" || sk.role == "herald" || sk.role == "banner" || sk.role == "persistent" {
         "spirit"
     } else { "skill" }
     // The snapshot lacks the lowest Uncut Spirit Gems. The next level it has costs no less.
     for lv in std.num.min(20i32, sk.gem_lv)..21i32 {
-        if db.currency_prices.lookup("uncut ${kind} gem (level ${lv})") is .Some(p) { return p }
+        if db.currency_prices.lookup("uncut ${kind} gem (level ${lv})") is .Some(p) { return .Some(p) }
     }
-    0.0
+    .None
+}
+
+pub fn uncut_host_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
+    if !purchased_host(sk) { return 0.0 }
+    lookup_uncut_host_price(db, sk) ?? cached_dearest(db.max_currency_div, db.currency_prices)
 }
 
 // A Vaal Orb leaves a gem as it is, moves its level by 1, adds or removes a socket, or changes its
@@ -1461,29 +1484,46 @@ fn gem_tries(sk: sebbuild.poe_types.EquippedSkill) -> f64 {
 }
 
 // The cheapest Uncut Gem that any skill can be made from and that is levelled up later.
-fn spare_gem_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
-    let best = uncut_host_price(db, sk)
+fn lookup_spare_gem_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> Option<f64> {
+    let best: f64 = 0.0
     for lv in 15i32..20i32 {
         let other = sk.clone()
         other.gem_lv = lv
-        let p = uncut_host_price(db, other)
-        if p > 0.0 && p < best { best = p }
+        if lookup_uncut_host_price(db, other) is .Some(p) {
+            if p > 0.0 && (best <= 0.0 || p < best) { best = p }
+        }
     }
-    best
+    if lookup_uncut_host_price(db, sk) is .Some(p) {
+        if p > 0.0 && (best <= 0.0 || p < best) { best = p }
+    }
+    if best > 0.0 { .Some(best) } else { .None }
+}
+
+fn spare_gem_price(db: EconomyDb, sk: sebbuild.poe_types.EquippedSkill) -> f64 {
+    lookup_spare_gem_price(db, sk) ?? cached_dearest(db.max_currency_div, db.currency_prices)
 }
 
 // poe2db.tw/us/{Lesser,Greater,Perfect}_Jewellers_Orb: each sets the
 // final socket count directly. Never charge all three for one five-link.
+fn lookup_host_socket_price(db: EconomyDb, n: u64) -> Option<f64> {
+    if n < 3u64 { return .Some(0.0) }
+    let key = if n == 3u64 { "lesser" } else if n == 4u64 { "greater" } else { "perfect" }
+    db.currency_prices.lookup("${key} jeweller's orb")
+}
+
 fn host_socket_price(db: EconomyDb, n: u64) -> f64 {
     if n < 3u64 { return 0.0 }
-    let key = if n == 3u64 { "lesser" } else if n == 4u64 { "greater" } else { "perfect" }
-    db.currency_prices.lookup("${key} jeweller's orb") ?? 0.0
+    lookup_host_socket_price(db, n) ?? cached_dearest(db.max_currency_div, db.currency_prices)
+}
+
+fn lookup_regular_support_price(db: EconomyDb, name: str) -> Option<f64> {
+    let key = strip_support_suffix(sebbuild.poe_types.norm_key(name))
+    let tier = db.support_tiers.lookup(key) ?? 5u64
+    db.currency_prices.lookup("uncut support gem (level ${tier})")
 }
 
 pub fn regular_support_price(db: EconomyDb, name: str) -> f64 {
-    let key = strip_support_suffix(sebbuild.poe_types.norm_key(name))
-    let tier = db.support_tiers.lookup(key) ?? 5u64
-    db.currency_prices.lookup("uncut support gem (level ${tier})") ?? 0.0
+    lookup_regular_support_price(db, name) ?? cached_dearest(db.max_currency_div, db.currency_prices)
 }
 
 // Conservative shopping reserve for finishing an unqualified base. Currency
@@ -1547,10 +1587,21 @@ pub fn estimate_build_total_cost_div(
         }
         socketables_raw = socketables_raw + slot_sock_div
 
-        if item.anoint_name.len() > 0u64 {
-            let an = estimate_anoint_cost_div(db, item.anoint_name, tier)
+        if item.anoint_node > 0i32 || item.anoint_name.len() > 0u64 {
+            let price_name: str = match resolve_canonical_anoint_name(db, item.anoint_node) {
+                .Some(canon) => canon,
+                .None => item.anoint_name.clone(),
+            }
+            let an: ItemCost = if price_name.len() > 0u64 {
+                estimate_anoint_cost_div(db, price_name, tier)
+            } else {
+                ItemCost { div: round4(cached_dearest(db.max_anoint_div, db.anoint_prices)), source: .Unknown }
+            }
             if an.source == .Live { snapshot = snapshot + an.div }
-            if an.source == .Unknown { unpriced.push("anoint ${item.anoint_name}") }
+            if an.source == .Unknown {
+                let label = if price_name.len() > 0u64 { price_name } else { "node ${item.anoint_node}" }
+                unpriced.push("anoint ${label}")
+            }
             anoint_raw = anoint_raw + an.div
         }
 
@@ -1596,31 +1647,68 @@ pub fn estimate_build_total_cost_div(
         if purchased_host(sk) {
             let tries = gem_tries(sk)
             if tries > 1.0 {
-                let orb = db.currency_prices.lookup_str("vaal orb") ?? 0.0
-                if orb <= 0.0 { unpriced.push("Vaal Orb") }
+                let orb = match db.currency_prices.lookup_str("vaal orb") {
+                    .Some(p) => p,
+                    .None => {
+                        unpriced.push("Vaal Orb")
+                        let fb = cached_dearest(db.max_currency_div, db.currency_prices)
+                        snapshot = snapshot - tries * fb
+                        fb
+                    },
+                }
                 gems = gems + tries * orb
             }
             // Assumption: while levelling, Uncut Skill and Spirit Gems of one's own level drop like
             // ordinary rares do. Everything else on a gem is counted in the acts too.
             if !is_campaign {
-                let host = uncut_host_price(db, sk)
-                if host <= 0.0 { unpriced.push("${sk.name} (level ${sk.gem_lv})") }
-                gems = gems + host + (if tries > 1.0 { tries * spare_gem_price(db, sk) } else { 0.0 })
+                let host = match lookup_uncut_host_price(db, sk) {
+                    .Some(p) => p,
+                    .None => {
+                        unpriced.push("${sk.name} (level ${sk.gem_lv})")
+                        let fb = cached_dearest(db.max_currency_div, db.currency_prices)
+                        snapshot = snapshot - fb
+                        fb
+                    },
+                }
+                let spare_extra = if tries > 1.0 {
+                    let spare_p = match lookup_spare_gem_price(db, sk) {
+                        .Some(p) => p,
+                        .None => {
+                            let fb = cached_dearest(db.max_currency_div, db.currency_prices)
+                            snapshot = snapshot - tries * fb
+                            fb
+                        },
+                    }
+                    tries * spare_p
+                } else { 0.0 }
+                gems = gems + host + spare_extra
             }
             // poe2wiki.net/wiki/Quality (Amount): 5 quality per Prism.
             let prisms = (std.num.clamp(sk.quality, 0i32, 20i32) + 4i32) / 5i32
             if prisms > 0i32 {
-                let prism_p = db.currency_prices.lookup_str("gemcutter's prism") ?? 0.0
-                if prism_p <= 0.0 { unpriced.push("Gemcutter's Prism") }
+                let prism_p = match db.currency_prices.lookup_str("gemcutter's prism") {
+                    .Some(p) => p,
+                    .None => {
+                        unpriced.push("Gemcutter's Prism")
+                        let fb = cached_dearest(db.max_currency_div, db.currency_prices)
+                        snapshot = snapshot - tries * prisms.to_f64() * fb
+                        fb
+                    },
+                }
                 quality = quality + tries * prisms.to_f64() * prism_p
             }
             if sk.supports.len() >= 3u64 {
-                let sock_p = host_socket_price(db, sk.supports.len())
-                if sock_p <= 0.0 {
-                    let orb_name = if sk.supports.len() == 3u64 { "Lesser Jeweller's Orb" }
-                        else if sk.supports.len() == 4u64 { "Greater Jeweller's Orb" }
-                        else { "Perfect Jeweller's Orb" }
-                    unpriced.push(orb_name)
+                let sock_p = match lookup_host_socket_price(db, sk.supports.len()) {
+                    .Some(p) => p,
+                    .None => {
+                        let orb_name = if sk.supports.len() == 3u64 { "Lesser Jeweller's Orb" }
+                            else if sk.supports.len() == 4u64 { "Greater Jeweller's Orb" }
+                            else { "Perfect Jeweller's Orb" }
+                        unpriced.push(orb_name)
+                        let fb = cached_dearest(db.max_currency_div, db.currency_prices)
+                        snapshot = snapshot - tries * fb
+                        fb
+                    },
                 }
                 sockets = sockets + tries * sock_p
             }
@@ -1629,13 +1717,12 @@ pub fn estimate_build_total_cost_div(
             let lc = estimate_lineage_support_cost_div(db, sup, tier)
             let ordinary = db.support_tiers.contains_str(strip_support_suffix(sebbuild.poe_types.norm_key(sup)))
             if ordinary || lc.source == .Unknown {
-                let regular = regular_support_price(db, sup)
+                let reg_opt = lookup_regular_support_price(db, sup)
+                let regular = reg_opt ?? cached_dearest(db.max_currency_div, db.currency_prices)
                 gems = gems + regular
-                if !ordinary {
+                if !ordinary || reg_opt is .None {
                     unpriced.push(sup.clone())
                     snapshot = snapshot - regular
-                } else if regular <= 0.0 {
-                    unpriced.push(sup.clone())
                 }
             } else {
                 if lc.source == .Live { snapshot = snapshot + lc.div }

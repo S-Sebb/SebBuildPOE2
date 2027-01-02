@@ -338,12 +338,30 @@ priv fn is_valid_amulet_anoint_node_in_raw(
     }
 }
 
+priv fn item_allows_anoint(it: sebbuild.poe_types.LiteralItem) -> bool {
+    it.slot == .Amulet || (it.slot == .Helmet && is_raven_touched(it))
+}
+
+priv fn raw_anoint_node_name(
+    raw_tree: sebbuild.poe_tree_data.RawTreeData,
+    raw_id: i32,
+) -> Option<str> {
+    if raw_id <= 0i32 { return .None }
+    match raw_tree.id_to_raw_idx.lookup(raw_id) {
+        .Some(ri) => {
+            if ri < 0i32 || ri.to_u64() >= raw_tree.nodes.len() { return .None }
+            .Some(raw_tree.nodes[ri.to_u64()].name.clone())
+        },
+        .None => .None,
+    }
+}
+
 priv fn strip_invalid_amulet_anoints(
     raw_tree: sebbuild.poe_tree_data.RawTreeData,
     state: sebbuild.poe_types.BuildState,
 ) -> sebbuild.poe_types.BuildState {
     let any_invalid: bool = for it in state.items.view_of() {
-        if it.slot == .Amulet && it.anoint_node > 0i32 && !is_valid_amulet_anoint_node_in_raw(raw_tree, it.anoint_node) {
+        if item_allows_anoint(it) && it.anoint_node > 0i32 && !is_valid_amulet_anoint_node_in_raw(raw_tree, it.anoint_node) {
             break true
         }
     } else {
@@ -355,7 +373,7 @@ priv fn strip_invalid_amulet_anoints(
     let out = state.clone()
     let new_items = Vec.with_capacity<sebbuild.poe_types.LiteralItem>(out.items.len())
     for it in out.items.view_of() {
-        if it.slot == .Amulet && it.anoint_node > 0i32 && !is_valid_amulet_anoint_node_in_raw(raw_tree, it.anoint_node) {
+        if item_allows_anoint(it) && it.anoint_node > 0i32 && !is_valid_amulet_anoint_node_in_raw(raw_tree, it.anoint_node) {
             let cleaned = it.clone()
             cleaned.anoint_node = 0i32
             cleaned.anoint_name = ""
@@ -368,6 +386,30 @@ priv fn strip_invalid_amulet_anoints(
     out
 }
 
+priv fn resolve_anoint_node_idx(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    raw_id: i32,
+) -> i32 {
+    if raw_id <= 0i32 || bundle.asc_deltas_by_raw_id.contains(raw_id) {
+        return -1i32
+    }
+    match bundle.raw_id_to_idx.lookup(raw_id) {
+        .Some(idx) => {
+            if idx >= 0i32 && idx.to_u64() < bundle.csr.flags.len() {
+                let fl: u8 = bundle.csr.flags[idx.to_u64()]
+                let is_not: bool = (fl & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8
+                let is_ks: bool = (fl & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8
+                let is_asc: bool = (fl & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8
+                if is_not && !is_ks && !is_asc {
+                    return idx
+                }
+            }
+        },
+        .None => {},
+    }
+    -1i32
+}
+
 priv fn find_amulet_anoint_idx_for_ws(
     bundle: sebbuild.poe_tree_data.TreeGraphBundle,
     state: sebbuild.poe_types.BuildState,
@@ -378,23 +420,23 @@ priv fn find_amulet_anoint_idx_for_ws(
     }
     for it in state.items.view_of() {
         if it.slot == .Amulet && it.anoint_node > 0i32 {
-            if bundle.asc_deltas_by_raw_id.contains(it.anoint_node) {
-                continue
-            }
-            match bundle.raw_id_to_idx.lookup(it.anoint_node) {
-                .Some(idx) => {
-                    if idx >= 0i32 && idx.to_u64() < bundle.csr.flags.len() {
-                        let fl: u8 = bundle.csr.flags[idx.to_u64()]
-                        let is_not: bool = (fl & sebbuild.poe_types.NODE_FLAG_NOTABLE) != 0u8
-                        let is_ks: bool = (fl & sebbuild.poe_types.NODE_FLAG_KEYSTONE) != 0u8
-                        let is_asc: bool = (fl & sebbuild.poe_types.NODE_FLAG_ASCENDANCY) != 0u8
-                        if is_not && !is_ks && !is_asc {
-                            return idx
-                        }
-                    }
-                },
-                .None => {},
-            }
+            let idx = resolve_anoint_node_idx(bundle, it.anoint_node)
+            if idx >= 0i32 { return idx }
+        }
+    }
+    -1i32
+}
+
+// Raven-Touched Helmets carry an independent Notable anoint unaffected by Necromantic Talisman
+// (Keywords.txt:2169-2174, Keywords.txt:6449-6452, augments_1.0.json:11309-11321).
+priv fn find_helmet_anoint_idx_for_ws(
+    bundle: sebbuild.poe_tree_data.TreeGraphBundle,
+    state: sebbuild.poe_types.BuildState,
+) -> i32 {
+    for it in state.items.view_of() {
+        if it.slot == .Helmet && is_raven_touched(it) && it.anoint_node > 0i32 {
+            let idx = resolve_anoint_node_idx(bundle, it.anoint_node)
+            if idx >= 0i32 { return idx }
         }
     }
     -1i32
@@ -446,13 +488,20 @@ pub fn aggregate_ws_tree_stats(
     push_raw_node_idxs(bundle, ord_shared.view_of(), mut idxs)
     push_raw_node_idxs(bundle, ord_disc.view_of(), mut idxs)
     push_raw_node_idxs(bundle, ord_ws.view_of(), mut idxs)
-    // Deduplicate amulet anoint against already-allocated ordinary/ascendancy nodes.
+    // Deduplicate amulet and Raven-Touched helmet anoints against already-allocated nodes.
     let anoint_idx_raw: i32 = find_amulet_anoint_idx_for_ws(bundle, state, ws)
     let anoint_idx: i32 = if anoint_idx_raw >= 0i32 && anoint_idx_raw < bundle.csr.n {
         let a_rid = bundle.csr.raw_ids[anoint_idx_raw.to_u64()]
         if seen_raw.contains(a_rid) { -1i32 } else { anoint_idx_raw }
     } else {
         -1i32
+    }
+    let helm_anoint_idx: i32 = find_helmet_anoint_idx_for_ws(bundle, state)
+    if helm_anoint_idx >= 0i32 && helm_anoint_idx < bundle.csr.n && helm_anoint_idx != anoint_idx {
+        let h_rid = bundle.csr.raw_ids[helm_anoint_idx.to_u64()]
+        if seen_raw.insert(h_rid) {
+            idxs.push(helm_anoint_idx)
+        }
     }
     let has_smith_mw: bool = for aid_sm in state.asc_nodes.view_of() {
         if aid_sm == 9988i32 { break true }
@@ -3000,6 +3049,10 @@ fn gate_differences_in(world: WorldContext, b: sebbuild.poe_tree_data.TreeGraphB
     }
     let anoint = find_amulet_anoint_idx_for_ws(b, state, ws)
     if anoint >= 0i32 && anoint < b.csr.n { push_gated(world.passive_gates, b, anoint, mut stats) }
+    let helm_anoint = find_helmet_anoint_idx_for_ws(b, state)
+    if helm_anoint >= 0i32 && helm_anoint < b.csr.n && helm_anoint != anoint {
+        push_gated(world.passive_gates, b, helm_anoint, mut stats)
+    }
     for id in state.asc_nodes.view_of() {
         if b.asc_deltas_by_raw_id.lookup(id) is .Some(l) { for x in l { if x.gate != 0u8 && world.passive_gates.by_skill(x.gate) { stats.push(sebbuild.poe_mods.GatedStat { id: x.id, val: x.val, gate: x.gate }) } } }
     }
@@ -3170,11 +3223,13 @@ priv fn append_ws_dynamic_tree_deltas(
     let nt_pb: bool = is_necromantic_talisman_active(state, ws)
     for pid in poison_bonus_ids {
         let has_alloc: bool = has_allocated_node_for_ws(state, ws, pid)
-        let has_anoint: bool = !nt_pb && (for it_p in state.items.view_of() {
-            if it_p.slot == .Amulet && it_p.anoint_node == pid { break true }
+        let has_anoint: bool = for it_p in state.items.view_of() {
+            let am_ok = it_p.slot == .Amulet && !nt_pb
+            let hm_ok = it_p.slot == .Helmet && is_raven_touched(it_p)
+            if (am_ok || hm_ok) && it_p.anoint_node == pid { break true }
         } else {
             false
-        })
+        }
         if (has_alloc || has_anoint)
             && !class_node_has_stat(world, state.class_name, pid, sebbuild.poe_types.STAT_MAX_POISONS)
         {
@@ -4725,17 +4780,18 @@ priv fn has_notable_for_ws(
     if has_allocated_node_for_ws(state, ws, target_id) {
         return true
     }
-    if !is_necromantic_talisman_active(state, ws) {
-        for it in state.items.view_of() {
-            if it.slot == .Amulet {
-                if it.anoint_node == target_id {
-                    return true
-                }
-                if !target_name_low.is_empty() && it.anoint_node <= 0i32
-                    && sebbuild.poe_types.norm_key(it.anoint_name) == target_name_low
-                {
-                    return true
-                }
+    let nt_af = is_necromantic_talisman_active(state, ws)
+    for it in state.items.view_of() {
+        let am_ok = it.slot == .Amulet && !nt_af
+        let hm_ok = it.slot == .Helmet && is_raven_touched(it)
+        if am_ok || hm_ok {
+            if it.anoint_node == target_id {
+                return true
+            }
+            if !target_name_low.is_empty() && it.anoint_node <= 0i32
+                && sebbuild.poe_types.norm_key(it.anoint_name) == target_name_low
+            {
+                return true
             }
         }
     }
@@ -12161,12 +12217,26 @@ priv fn validate_with_jewel_bundles(
     let nt_af_ws1: bool = nodes1.talisman || flags_ws1.amulet_disabled
     let nt_af_ws2: bool = nodes2.talisman || flags_ws2.amulet_disabled
     for it in state.items.view_of() {
-        if it.slot == .Amulet && it.anoint_node > 0i32 {
+        if !item_allows_anoint(it) { continue }
+        let label = if it.slot == .Amulet { "amulet" } else { "helmet" }
+        if it.anoint_node > 0i32 {
             if !is_valid_amulet_anoint_node_in_raw(world.raw_tree, it.anoint_node) {
-                errors.push("Invalid amulet anoint node ${it.anoint_node}: must be an anointable ordinary passive Notable")
-            } else if it.anoint_node == 17696i32 && (!nt_af_ws1 || !nt_af_ws2) {
-                has_aug_flesh_anoint = true
+                errors.push("Invalid ${label} anoint node ${it.anoint_node}: must be an anointable ordinary passive Notable")
+            } else {
+                if !it.anoint_name.trim().is_empty() {
+                    if raw_anoint_node_name(world.raw_tree, it.anoint_node) is .Some(canon) {
+                        if sebbuild.poe_types.norm_key(it.anoint_name) != sebbuild.poe_types.norm_key(canon) {
+                            errors.push("Invalid ${label} anoint name '${it.anoint_name}': does not match node ${it.anoint_node} ('${canon}')")
+                        }
+                    }
+                }
+                let active = if it.slot == .Amulet { !nt_af_ws1 || !nt_af_ws2 } else { true }
+                if it.anoint_node == 17696i32 && active {
+                    has_aug_flesh_anoint = true
+                }
             }
+        } else if !it.anoint_name.trim().is_empty() {
+            errors.push("Invalid ${label} anoint '${it.anoint_name}': missing anoint_node")
         }
     }
     let aug_flesh_bonus: i32 = if nodes1.flesh || nodes2.flesh || nodes3.flesh

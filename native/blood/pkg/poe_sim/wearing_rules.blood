@@ -66,8 +66,9 @@ fn wearing_errors(
         if it.corrupted && ord_sockets >= 0i32 && used_sockets > ord_sockets && bound_count > ord_sockets {
             errors.push("${slot} ${it.name} is corrupted and cannot socket ${bound_count} socket-bound augments into ${ord_sockets} pre-corruption sockets")
         }
-        if it.anoint_node > 0i32 && it.slot != .Amulet && !(it.slot == .Helmet && (has_raven_aug || is_raven_touched(it))) {
-            errors.push("${slot} ${it.name} has an anoint, which only an Amulet can have")
+        let has_anoint = it.anoint_node > 0i32 || !it.anoint_name.trim().is_empty()
+        if has_anoint && it.slot != .Amulet && !(it.slot == .Helmet && (has_raven_aug || is_raven_touched(it))) {
+            errors.push("${slot} ${it.name} has an anoint, which only an Amulet or Raven-Touched Helmet can have")
         }
         if !stage.allows_uniques() && it.rarity == .Unique {
             errors.push("${slot} ${it.name} is a Unique, which is not allowed before Act ${sebbuild.poe_types.FIRST_UNIQUE_STAGE}")
@@ -241,7 +242,7 @@ priv fn explicit_sockets_implicit(lines: [str], base_ord: i32) -> i32 {
     best
 }
 
-priv fn is_raven_touched(it: sebbuild.poe_types.LiteralItem) -> bool {
+pub fn is_raven_touched(it: sebbuild.poe_types.LiteralItem) -> bool {
     for sd in it.global_stats.view_of() { if sd.id == sebbuild.poe_types.STAT_RAVEN_TOUCHED && sd.val > 0.0 { return true } }
     // augments_1.0.json:11309-11321: Raven-Touched Shard grants Raven-Touched even before finalize runs.
     for aug in it.augments.view_of() { if strip_paren_suffix(aug) == "Raven-Touched Shard" { return true } }

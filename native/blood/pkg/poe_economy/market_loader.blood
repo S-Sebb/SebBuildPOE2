@@ -39,12 +39,15 @@ pub struct EconomyDb {
     pub base_implicit_lines: Map<str, Vec<str>> = Map.new<str, Vec<str>>(),
     pub unique_innate_sockets: Map<str, i32> = Map.new<str, i32>(),
     pub runeforging: Map<str, f64> = Map.new<str, f64>(),  // cost in Divine by name of the finished base
+    pub runeforging_unpriced: Set<str> = Set.new<str>(),  // runeforging recipes with missing ingredient prices
     pub max_essence_div: f64 = 0.0,
     pub max_unique_live_div: f64 = 0.0,
     pub max_socketable_div: f64 = 0.0,
     pub max_lineage_div: f64 = 0.0,
     pub max_anoint_div: f64 = 0.0,
     pub max_unique_jewel_div: f64 = 0.0,
+    pub max_currency_div: f64 = 0.0,
+    pub max_runeforging_div: f64 = 0.0,
     pub geom: Option<sebbuild.poe_jewels.PassiveTreeGeometry>,
 }
 
@@ -796,17 +799,33 @@ fn load_runeforging_into(path: str, mut db: EconomyDb) needs { std.sys.Fs } fail
     if !(std.sys.Fs.exists(path)?) { return }
     let raw = std.sys.Fs.read(path)?
     let cur = std.json.Cursor.new(raw.view_of()).field("recipes")?
+    let max_cur = cached_dearest(db.max_currency_div, db.currency_prices)
+    let max_complete: f64 = 0.0
     while cur.next_field()? is .Some(f) {
         let name = f.key_str()?
+        let key = sebbuild.poe_types.norm_key(name)
         let total: f64 = 0.0
         let known = true
         let mats = f.value.field("cost")?
         while mats.next_field()? is .Some(m) {
             let n = m.value.as_f64()?
-            if db.currency_prices.lookup(sebbuild.poe_types.norm_key(m.key_str()?)) is .Some(p) { total += n * p } else { known = false }
+            let mat_key = sebbuild.poe_types.norm_key(m.key_str()?)
+            if db.currency_prices.lookup(mat_key) is .Some(p) {
+                total += n * p
+            } else {
+                known = false
+                total += n * max_cur
+            }
         }
-        if known { db.runeforging.insert(sebbuild.poe_types.norm_key(name), total) }
+        if known {
+            db.runeforging.insert(key, total)
+            if total > max_complete { max_complete = total }
+        } else {
+            db.runeforging.insert(key.clone(), total)
+            db.runeforging_unpriced.insert(key)
+        }
     }
+    db.max_runeforging_div = if max_complete > 0.0 { max_complete } else { dearest(db.runeforging) }
 }
 
 // Load all PoE2 1.0 market data from `poe2db_dir` once into an immutable EconomyDb.
@@ -814,6 +833,7 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     let db = EconomyDb.empty()
     let snap_path = std.path.join(poe2db_dir, "market_snapshot_1.0.json")
     load_market_snapshot_into(snap_path, mut db)?
+    db.max_currency_div = dearest(db.currency_prices)
     load_runeforging_into(std.path.join(poe2db_dir, "runeforging_1.0.json"), mut db)?
     let supports_path = std.path.join(poe2db_dir, "supports_1.0.1.json")
     if std.sys.Fs.exists(supports_path)? {
@@ -851,5 +871,9 @@ pub fn load_economy_db(poe2db_dir: str) -> EconomyDb needs { std.sys.Fs } fails 
     db.max_lineage_div = dearest(db.lineage_prices)
     db.max_anoint_div = dearest(db.anoint_prices)
     db.max_unique_jewel_div = dearest(db.unique_jewel_prices)
+    db.max_currency_div = dearest(db.currency_prices)
+    if db.max_runeforging_div == 0.0 {
+        db.max_runeforging_div = dearest(db.runeforging)
+    }
     db
 }

@@ -844,3 +844,106 @@ test "precomputed max prices match dearest and synthetic zero caches fall back" 
     // Non-zero cached value is returned directly without rescanning.
     assert cached_dearest(2.0, syn.socketable_prices) == 2.0
 }
+
+test "anoint_node resolves canonical name for pricing even when anoint_name is blank or spoofed" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.geom is .Some(_)
+    let real_cost = estimate_anoint_cost_div(db, "Crystallised Immunities", .Mid)
+    let cheap_cost = estimate_anoint_cost_div(db, "Adaptable Assault", .Mid)
+    assert real_cost.source == .Live && real_cost.div > cheap_cost.div
+
+    // 1. Empty anoint_name with valid anoint_node 5332 (Crystallised Immunities) is still charged.
+    let blank_am = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Stellar Amulet",
+        anoint_node: 5332i32, anoint_name: "",
+    }
+    let st_blank = sebbuild.poe_types.BuildState {
+        build_id: "anoint_blank", stage_num: 8i32, stage_name: "", char_lv: 80i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [blank_am], skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let bd_blank = estimate_build_total_cost_div(db, st_blank, .Mid)
+    assert approx_eq(bd_blank.anoint_div, real_cost.div, 0.001)
+
+    // 2. Spoofed cheap anoint_name with expensive anoint_node still charges canonical notable price.
+    let spoof_helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Helm", base_name: "Paragon Greathelm",
+        anoint_node: 5332i32, anoint_name: "Adaptable Assault",
+        augments: ["Raven-Touched Shard"],
+    }
+    let st_spoof = st_blank.clone()
+    st_spoof.items = [spoof_helm]
+    let bd_spoof = estimate_build_total_cost_div(db, st_spoof, .Mid)
+    assert approx_eq(bd_spoof.anoint_div, real_cost.div, 0.001)
+
+    // 3. Invalid anoint_node with blank anoint_name falls back to max_anoint_div and marks unpriced.
+    let bad_am = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Stellar Amulet",
+        anoint_node: 30457i32, anoint_name: "",
+    }
+    let st_bad = st_blank.clone()
+    st_bad.items = [bad_am]
+    let bd_bad = estimate_build_total_cost_div(db, st_bad, .Mid)
+    assert approx_eq(bd_bad.anoint_div, round4(db.max_anoint_div), 0.001)
+    assert bd_bad.unpriced.contains("anoint node 30457")
+}
+
+test "missing gem currencies and runeforging ingredients fall back to category max and record unpriced" {
+    let db = provide { std.sys.SystemFs } { load_real_db()? }
+    assert db.max_currency_div > 0.0 && db.max_currency_div == dearest(db.currency_prices)
+    assert db.max_runeforging_div > 0.0 && db.max_runeforging_div == dearest(db.runeforging)
+
+    // Unknown runeforged/runemastered base charges max_runeforging_div instead of 0.0.
+    assert approx_eq(runeforging_cost_div(db, "Runemastered Stacked Sabatons"), db.max_runeforging_div, 1e-6)
+
+    // Synthetic DB with one sentinel currency price: every missing gem currency uses 2.5 (never 0.0).
+    let syn = EconomyDb.empty()
+    syn.currency_prices.insert("chaos orb", 2.5)
+    syn.max_currency_div = dearest(syn.currency_prices)
+    syn.support_tiers.insert("rapid attacks ii", 2u64)
+    let sk = sebbuild.poe_types.EquippedSkill {
+        name: "Blade of Night", gem_lv: 21i32, quality: 20i32,
+        supports: ["Rapid Attacks II", "Close Combat II", "Efficiency II"],
+    }
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "miss_max", stage_num: 10i32, stage_name: "", char_lv: 95i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [], skills: [sk], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let bd = estimate_build_total_cost_div(syn, st, .Chase)
+    assert bd.gems_div > 0.0 && bd.gem_quality_div > 0.0 && bd.gem_sockets_div > 0.0
+    assert bd.unpriced.contains("Vaal Orb")
+    assert bd.unpriced.contains("Blade of Night (level 21)")
+    assert bd.unpriced.contains("Gemcutter's Prism")
+    assert bd.unpriced.contains("Lesser Jeweller's Orb")
+    assert bd.unpriced.contains("Rapid Attacks II")
+    // 8 tries * (1 Vaal + 1 spare) + 1 host + 3 supports = 20 * 2.5 = 50.0
+    assert approx_eq(bd.gems_div, 50.0, 0.001)
+    // 8 tries * 4 prisms * 2.5 = 80.0
+    assert approx_eq(bd.gem_quality_div, 80.0, 0.001)
+    // 8 tries * 1 Jeweller's Orb * 2.5 = 20.0
+    assert approx_eq(bd.gem_sockets_div, 20.0, 0.001)
+    // None of the fallbacks are counted as live snapshot spend.
+    assert approx_eq(bd.snapshot_div, 0.0, 0.001)
+
+    // Missing Runeforging ingredient is NOT dropped and is priced at max_currency_div + recorded unpriced.
+    let tmp_path = "/media/ssd2/tony/scratch/SebBuildPOE2/test_runeforging_missing.json"
+    provide { std.sys.SystemFs } {
+        let json = "{\"recipes\":{\"Runeforged Complete\":{\"from\":\"Complete\",\"cost\":{\"Chaos Orb\":2}},\"Runeforged Missing\":{\"from\":\"Missing\",\"cost\":{\"Unknown Ore\":3}}}}"
+        std.sys.Fs.write(tmp_path, std.bytes.of_str(json))?
+        let rf_db = EconomyDb.empty()
+        rf_db.currency_prices.insert("chaos orb", 2.5)
+        rf_db.max_currency_div = dearest(rf_db.currency_prices)
+        load_runeforging_into(tmp_path, mut rf_db)?
+        std.sys.Fs.remove(tmp_path)?
+        assert approx_eq(runeforging_cost_div(rf_db, "Runeforged Complete"), 5.0, 1e-6)
+        assert approx_eq(runeforging_cost_div(rf_db, "Runeforged Missing"), 7.5, 1e-6)
+        assert approx_eq(rf_db.max_runeforging_div, 5.0, 1e-6)
+        let it_miss = sebbuild.poe_types.LiteralItem {
+            slot: .Boots, rarity: .Rare, name: "Miss", base_name: "Runeforged Missing",
+        }
+        assert unpriced_parts(rf_db, it_miss) == ["runeforged base Runeforged Missing"]
+    }
+}

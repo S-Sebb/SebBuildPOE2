@@ -20,8 +20,11 @@ pub fn unpriced_parts(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> Vec<
     let base = sebbuild.poe_types.norm_key(it.base_name)
     if it.rarity != .Unique {
         if sebbuild.poe_types.changes_affix_room(it.base_name) { out.push("base ${it.base_name}") }
-        // poe2db.tw/us/Runeforging has no recipe that makes an ordinary item with such a base.
-        if is_runeforged(base) && !db.runeforging.contains_str(base) { out.push("runeforged base ${it.base_name}") }
+        // poe2db.tw/us/Runeforging has no recipe that makes an ordinary item with such a base,
+        // or a recipe ingredient lacked a snapshot price.
+        if is_runeforged(base) && (!db.runeforging.contains_str(base) || db.runeforging_unpriced.contains(base)) {
+            out.push("runeforged base ${it.base_name}")
+        }
     }
     for a in it.affixes {
         let key = sebbuild.poe_types.norm_key(a.mod_name)
@@ -36,7 +39,18 @@ pub fn unpriced_parts(db: EconomyDb, it: sebbuild.poe_types.LiteralItem) -> Vec<
 
 fn is_runeforged(base: str) -> bool { base.starts_with("runeforged ") || base.starts_with("runemastered ") }
 
-/// What the Runeforging of a base costs. 0 for other bases and where the recipe is unknown.
+/// What the Runeforging of a base costs. 0 for non-runeforged bases; when a runeforged/runemastered
+/// base has no known recipe (or a missing-ingredient recipe had no currency prices), falls back to
+/// the dearest known Runeforging recipe so it never looks free.
 pub fn runeforging_cost_div(db: EconomyDb, base_name: str) -> f64 {
-    db.runeforging.lookup(sebbuild.poe_types.norm_key(base_name)) ?? 0.0
+    let key = sebbuild.poe_types.norm_key(base_name)
+    if db.runeforging.lookup(key) is .Some(p) {
+        if p > 0.0 || !db.runeforging_unpriced.contains(key) {
+            return p
+        }
+    }
+    if is_runeforged(key) {
+        return cached_dearest(db.max_runeforging_div, db.runeforging)
+    }
+    0.0
 }

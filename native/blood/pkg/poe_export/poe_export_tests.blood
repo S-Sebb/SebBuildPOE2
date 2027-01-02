@@ -4559,3 +4559,35 @@ test "items_news treats re-corrupted implicit or socket changes as new items" {
     // Old uncorrupted -> new corrupted => Finished.
     assert items_news(mk_news_test_state(unc), mk_news_test_state(old_corr))[0u64] == .Finished
 }
+
+test "collect_ws_alloc_ids_and_anoint includes Raven-Touched helmet anoint only" {
+    let am = sebbuild.poe_types.LiteralItem {
+        slot: .Amulet, rarity: .Rare, name: "Am", base_name: "Jade Amulet",
+        anoint_node: 21537i32, anoint_name: "Fervour",
+    }
+    let rt_helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "RT", base_name: "Paragon Greathelm",
+        socket_count: 1i32, augments: ["Raven-Touched Shard"],
+        anoint_node: 59208i32, anoint_name: "Frantic Fighter",
+    }
+    let plain_helm = sebbuild.poe_types.LiteralItem {
+        slot: .Helmet, rarity: .Rare, name: "Plain", base_name: "Paragon Greathelm",
+        anoint_node: 5332i32, anoint_name: "Crystallised Immunities",
+    }
+    let st_rt = sebbuild.poe_types.BuildState {
+        build_id: "rt", stage_num: 9i32, stage_name: "late", char_lv: 90i32, class_name: "Monk", ascendancy: "",
+        shared_nodes: [], ws1_nodes: [], ws2_nodes: [], ws3_nodes: [], asc_nodes: [], disconnected_nodes: [], travel_attrs: [],
+        items: [am.clone(), rt_helm], skills: [], jewels: [], campaign_choices: sebbuild.poe_types.CampaignChoices {},
+        primary_boss_skill: "", primary_clear_skill: "",
+    }
+    let (ids_rt, set_rt, am_name) = collect_ws_alloc_ids_and_anoint(st_rt, 1u8)
+    assert set_rt.contains(21537i32) && set_rt.contains(59208i32)
+    assert ids_rt.len() == 2u64
+    assert am_name == "Fervour"
+
+    let st_plain = st_rt.clone()
+    st_plain.items = [am, plain_helm]
+    let (ids_plain, set_plain, _) = collect_ws_alloc_ids_and_anoint(st_plain, 1u8)
+    assert set_plain.contains(21537i32) && !set_plain.contains(5332i32)
+    assert ids_plain.len() == 1u64
+}

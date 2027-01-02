@@ -1946,9 +1946,12 @@ fn state_derived_description_with_items_and_tree(
     }
     if !is_campaign {
         for it in st.items {
-            if it.slot != .Amulet || it.anoint_name.is_empty() { continue }
-            setup.push("${gold}${if is_zh { "{項鍊塗油：}" } else { "{Amulet anoint:} " }}${zh_dict.loc_anoint(it.anoint_name, locale)}")
-            break
+            if it.anoint_name.is_empty() { continue }
+            if it.slot == .Amulet {
+                setup.push("${gold}${if is_zh { "{項鍊塗油：}" } else { "{Amulet anoint:} " }}${zh_dict.loc_anoint(it.anoint_name, locale)}")
+            } else if it.slot == .Helmet && sebbuild.poe_sim.is_raven_touched(it) {
+                setup.push("${gold}${if is_zh { "{頭盔塗油：}" } else { "{Helmet anoint:} " }}${zh_dict.loc_anoint(it.anoint_name, locale)}")
+            }
         }
     }
     let mastery = format_manifold_master_summary(st, is_zh)
@@ -4689,6 +4692,10 @@ fn collect_ws_alloc_ids_and_anoint(
             }
             if !it.anoint_name.is_empty() {
                 amulet_anoint = it.anoint_name.clone()
+            }
+        } else if it.slot == .Helmet && sebbuild.poe_sim.is_raven_touched(it) {
+            if it.anoint_node > 0i32 && alloc_set.insert(it.anoint_node) {
+                alloc_ids.push(it.anoint_node)
             }
         }
     }

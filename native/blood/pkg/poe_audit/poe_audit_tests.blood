@@ -35,7 +35,8 @@ fn count_finding_code(findings: [sebbuild.poe_types.AuditFinding], code: str) ->
 // Frozen artifacts predate whole-loadout pricing and the MAA boss policy.
 // Check exact stage/code pairs. Live replay is tested separately below.
 fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa: bool, late_only: bool) {
-    let expected = if late_only { 2i32 } else if maa { 7i32 } else { 4i32 }
+    // CH Act 6 adds WHOLE_BUILD_BUDGET_EXCEEDED once unknown Runemastered bases charge max_runeforging_div.
+    let expected = if late_only { 2i32 } else if maa { 7i32 } else { 5i32 }
     // Supports the game has removed, one finding per skill wearing one.
     let removed = if late_only { 1i32 } else if maa { 3i32 } else { 15i32 }
     assert count_finding_code(report.findings.view_of(), "INVALID_SUPPORT_GROUP") == removed
@@ -70,11 +71,11 @@ fn assert_historical_critical(report: sebbuild.poe_types.UnifiedAuditReport, maa
             assert f.message == "Transition Mid -> Late uses $cost respec points (limit 10)"
         } else if f.code == "WHOLE_BUILD_BUDGET_EXCEEDED" {
             assert f.pillar == 1i32
-            assert f.stage == "Late" || (!late_only && (f.stage == "Mid" || (!maa && f.stage == "Early")))
-            let cap = if f.stage == "Early" { "5.0" } else if f.stage == "Mid" { "6.0" } else { "25.0" }
+            assert f.stage == "Late" || (!late_only && (f.stage == "Mid" || (!maa && (f.stage == "Act 6" || f.stage == "Early"))))
+            let cap = if f.stage == "Act 6" { "0.5" } else if f.stage == "Early" { "5.0" } else if f.stage == "Mid" { "6.0" } else { "25.0" }
             assert f.message.contains("budget_cap_div $cap")
             if f.stage == "Late" {
-                let total = if maa { "459.022" } else { "254.5179" }
+                let total = if maa { "459.1451" } else { "254.5179" }
                 assert f.message == "Late whole-build cost $total div > budget_cap_div 25.0"
             }
         } else {

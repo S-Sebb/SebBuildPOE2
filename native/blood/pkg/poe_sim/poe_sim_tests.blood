@@ -174,14 +174,19 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 }
             } else if stg.stage_num == 7i32 || stg.stage_num == 8i32 {
                 assert !ok && sim.legality_errors.len() == 1u64
-                let error = if stg.stage_num == 7i32 { "total build cost 5.417 Div exceeds early budget cap 5.0 Div" }
-                    else { "total build cost 12.3761 Div exceeds mid budget cap 6.0 Div" }
+                let error = if stg.stage_num == 7i32 { "total build cost 5.54 Div exceeds early budget cap 5.0 Div" }
+                    else { "total build cost 12.4991 Div exceeds mid budget cap 6.0 Div" }
                 assert sim.legality_errors[0u64] == error
             } else if stg.stage_num <= 6i32 {
                 // Frozen campaign snapshots predate the owner's 1-mod cap on non-unique campaign items (10 slots each).
-                assert !ok && sim.legality_errors.len() == 10u64
-                for e in sim.legality_errors.view_of() {
-                    assert e.ends_with("allowed on non-unique campaign items")
+                // Act 6 also wears two unknown Runemastered bases priced at max_runeforging_div (0.5395 > 0.5 Div).
+                let want_errs: u64 = if stg.stage_num == 6i32 { 11u64 } else { 10u64 }
+                assert !ok && sim.legality_errors.len() == want_errs
+                for ei in 0u64..10u64 {
+                    assert sim.legality_errors[ei].ends_with("allowed on non-unique campaign items")
+                }
+                if stg.stage_num == 6i32 {
+                    assert sim.legality_errors[10u64] == "total build cost 0.5395 Div exceeds campaign budget cap 0.5 Div"
                 }
             } else if !ok {
                 all_legal = false
@@ -262,12 +267,12 @@ test "load WorldContext and evaluate all 20 committed stages + par batch + swap 
                 assert mod_errs == mod_cap_errs
                 assert other[0u64].starts_with("Boss timeline fails life/self-drain sustain: Life keeps falling")
                 if stg.stage_num >= 7i32 { assert other[1u64] == "EHP below stage floor" }
-                if stg.stage_num == 8i32 { assert other[2u64] == "total build cost 12.0461 Div exceeds mid budget cap 6.0 Div" }
+                if stg.stage_num == 8i32 { assert other[2u64] == "total build cost 12.1691 Div exceeds mid budget cap 6.0 Div" }
             } else if stg.stage_num == 9i32 {
                 assert !ok && sim.legality_errors.len() == 4u64
                 assert sim.legality_errors[0u64].starts_with("Boss timeline has ") && sim.legality_errors[1u64].starts_with("Expedition timeline has ")
                 assert sim.legality_errors[2u64] == "EHP below stage floor"
-                assert sim.legality_errors[3u64] == "total build cost 459.022 Div exceeds late budget cap 25.0 Div"
+                assert sim.legality_errors[3u64] == "total build cost 459.1451 Div exceeds late budget cap 25.0 Div"
             } else if !ok {
                 all_legal = false
             }
@@ -8573,5 +8578,109 @@ test "The long pack replays of a finalist decide its EHP, not only the samples" 
         assert long.sim_ehp_ws1 == short.sim_ehp_ws1
         assert long.sim_ehp_min == 9000.0 && long.low_ehp == 4000.0
         assert long.legality_errors.contains("EHP below stage floor")
+    }
+}
+
+test "Raven-Touched helmet anoint resolves independently and invalid or mismatched anoints are rejected" {
+    provide { std.sys.Host } {
+        let world = load_world_context("../..")?
+        let stage = mk_test_stage_w14b(90i32, true)
+        let empty_pb = std.Map.new<str, i32>()
+        let empty_sd: [sebbuild.poe_types.StatDelta; 0] = []
+        let empty_tf = TreeExtraFlags.empty()
+        let sp0 = sebbuild.poe_sim_defense.SpiritLedger {
+            campaign_spirit: 100i32, equipment_spirit_effective: 0i32, jewel_item_spirit_effective: 0i32,
+            passive_area_spirit: 0i32, grace_body_spirit: 0i32, stripped_item_spirit: 0i32,
+            less_spirit_mult: 1.0, total_capacity: 200i32,
+            entries: Vec.new<sebbuild.poe_sim_defense.SpiritReservationEntry>(),
+            total_reserved: 0i32, unreserved_spirit: 200i32, life_reserved_pct: 0.0, is_legal: true,
+        }
+        let b_tl = to_types_timeline_report(1000.0, 500.0, 2.0, 10000.0, 10.0, 0i32, 100.0, 100.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        let c_tl = b_tl.clone()
+        let e_tl = b_tl.clone()
+        let cost_bd = sebbuild.poe_economy.BuildCostBreakdown {
+            rares_div: 0.0, uniques_div: 0.0, special_mods_div: 0.0, socketables_div: 0.0,
+            lineage_div: 0.0, jewels_div: 0.0, anoint_div: 0.0, total_div: 0.0,
+            budget_cap_div: .None,
+            per_slot_div: Vec.new<sebbuild.poe_economy.SlotCost>(),
+            itemized_notes: Vec.new<str>(), violations: Vec.new<str>(), unknown_price_count: 0i32,
+        }
+        let ws0 = mk_test_ws_stats_w14b()
+
+        // Valid Raven-Touched helmet anoint (59208 = Frantic Fighter) resolves alongside an amulet anoint (21537 = Fervour)
+        // and remains active even when Necromantic Talisman disables the amulet.
+        let helm_ok = sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, base_name: "Paragon Greathelm", name: "RT Helm", rarity: .Rare, ilvl: 80i32, req_lv: 1i32,
+            socket_count: 1i32, augments: ["Raven-Touched Shard"],
+            anoint_node: 59208i32, anoint_name: "Frantic Fighter",
+        }
+        let am_ok = sebbuild.poe_types.LiteralItem {
+            slot: .Amulet, base_name: "Jade Amulet", name: "Am", rarity: .Rare, ilvl: 80i32, req_lv: 1i32,
+            anoint_node: 21537i32, anoint_name: "Fervour",
+        }
+        let st_both = mk_test_state_w14b(90i32)
+        st_both.class_name = "Monk"
+        st_both.items = [helm_ok.clone(), am_ok.clone()]
+        let st_am_only = st_both.clone()
+        st_am_only.items = [am_ok.clone()]
+        assert find_helmet_anoint_idx_for_ws(world.monk_bundle, st_both) >= 0i32
+        let (rb_both, _, _) = aggregate_class_tree_stats(world, "Monk", st_both, 1u8)
+        let (rb_am, _, _) = aggregate_class_tree_stats(world, "Monk", st_am_only, 1u8)
+        let diff_sum: f64 = 0.0
+        for i in 0u64..rb_both.vals.len() { diff_sum += std.f64.abs(rb_both.vals[i] - rb_am.vals[i]) }
+        assert diff_sum > 0.0
+
+        // Necromantic Talisman disables amulet anoint, NOT Raven-Touched helmet anoint.
+        let st_nt = st_both.clone()
+        st_nt.disconnected_nodes = [sebbuild.poe_sim_stats.NODE_NECROMANTIC_TALISMAN]
+        assert find_amulet_anoint_idx_for_ws(world.monk_bundle, st_nt, 1u8) == -1i32
+        assert find_helmet_anoint_idx_for_ws(world.monk_bundle, st_nt) >= 0i32
+        assert has_notable_for_ws(st_nt, 1u8, 59208i32, "frantic fighter")
+        assert !has_notable_for_ws(st_nt, 1u8, 21537i32, "fervour")
+
+        // Invalid helmet anoint_node (30457 small passive) is stripped AND rejected.
+        let helm_bad = helm_ok.clone()
+        helm_bad.anoint_node = 30457i32
+        helm_bad.anoint_name = ""
+        let st_hbad = st_both.clone()
+        st_hbad.items = [helm_bad]
+        let stripped = strip_invalid_amulet_anoints(world.raw_tree, st_hbad)
+        assert stripped.items[0u64].anoint_node == 0i32
+        let errs_hbad = collect_legality_errors_full_with_root(
+            world, st_hbad, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+            empty_sd, empty_sd, empty_sd, empty_sd, empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+        )
+        assert has_err_substr(errs_hbad.view_of(), "Invalid helmet anoint node 30457")
+
+        // Mismatched anoint_name vs anoint_node is rejected on both Amulet and Raven-Touched Helmet.
+        let helm_mismatch = helm_ok.clone()
+        helm_mismatch.anoint_name = "Fervour"
+        let st_hm = st_both.clone()
+        st_hm.items = [helm_mismatch]
+        let errs_hm = collect_legality_errors_full_with_root(
+            world, st_hm, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+            empty_sd, empty_sd, empty_sd, empty_sd, empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+        )
+        assert has_err_substr(errs_hm.view_of(), "does not match node 59208")
+
+        // Non-empty anoint_name with anoint_node == 0 is rejected.
+        let am_nonode = am_ok.clone()
+        am_nonode.anoint_node = 0i32
+        let st_nn = st_both.clone()
+        st_nn.items = [am_nonode]
+        let errs_nn = collect_legality_errors_full_with_root(
+            world, st_nn, ws0, ws0, empty_sd, empty_sd, empty_tf, empty_tf,
+            empty_sd, empty_sd, empty_sd, empty_sd, empty_pb, sp0, sp0, b_tl, c_tl, e_tl, stage, 0.0, cost_bd, 0i32,
+        )
+        assert has_err_substr(errs_nn.view_of(), "missing anoint_node")
+
+        // Non-Raven-Touched helmet with anoint_name only (anoint_node == 0) is rejected by wearing_errors.
+        let plain_helm = sebbuild.poe_types.LiteralItem {
+            slot: .Helmet, base_name: "Paragon Greathelm", name: "Plain Helm", rarity: .Rare, ilvl: 80i32, req_lv: 1i32,
+            anoint_node: 0i32, anoint_name: "Frantic Fighter",
+        }
+        let st_ph = st_both.clone()
+        st_ph.items = [plain_helm]
+        assert wearing_errors(world, stage, st_ph).len() == 1u64
     }
 }
