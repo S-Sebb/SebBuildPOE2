@@ -715,6 +715,7 @@ pub fn simulate_timeline_with_ctx<C>(
         settle_life(mut st, cfg, session)
         foes_walk(mut st, cfg)
         if st.chunks_len > 0i32 { burst_flesh_chunks(mut st, cfg, mut session, st.t) }
+        tick_lines(mut st, cfg, mut session)
         if kill_goal > 0i32 && st.packs_killed >= kill_goal { break }
         if cfg.replay.fail_fast && kill_goal > 0i32 && st.t > 0.0 && session.failed_replay_floor() { break }
         // Shroud.txt:21-28,47-59,83-92. Its dash crosses 4.5 m of the gap and the Ambush
@@ -865,6 +866,7 @@ pub fn simulate_timeline_with_ctx<C>(
             st.target_ailments = [chance_of(q.ail.has_ignite_events, q.ail.ignite_prob), if t < q.ail.chill_until_t { 1.0 } else { 0.0 }, chance_of(q.ail.has_shock_events, q.ail.shock_prob),
                 chance_of(q.ail.has_bleed_events, q.ail.bleed_prob), if q.has_active_poison != 0i32 { 1.0 } else { 0.0 }]
         }
+        look_around(mut st, cfg, is_ambush)
         let hit: HitEvalOutput = hit_fn(ctx, st, t, is_ambush)
         let fl: u32 = hit.flags
         let is_attack: bool = has_u32(fl, HIT_FLAG_ATTACK)
@@ -1040,17 +1042,21 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         st.rage = rage_after_cost
         if uses.frenzy_more_speed > 0.0 && !cfg.eviscerate_charge_strikes && st.frenzy > 0i32 {
-            st.frenzy = st.frenzy - 1i32 + retained_charges(1i32, uses.keep_chance, mut st.eviscerate_fc_keep_acc)
+            let held = st.frenzy
+            st.frenzy = held - 1i32 + retained_charges(1i32, uses.keep_chance, mut st.eviscerate_fc_keep_acc)
+            if st.frenzy < held { note_frenzy_spent(mut st, t) }
         }
 
         // Consume Zerphi's Infamy Glory & arm Hit and Run movement requirement on primary use.
-        if cfg.primary_meginord { st.meginord_glory = 0.0 }
+        if cfg.primary_meginord && !use_glory(mut st, cfg, 30.0) { st.meginord_glory = 0.0 }
         if cfg.primary_paquate {
             hit.life_cost = hit.life_cost + paquate_cost(mut st.paquate_uses, t, cfg.max_life)
         }
         if cfg.primary_zerphi_glory_req > 0.0 {
             st.activated_mask = st.activated_mask | ACT_ZERPHI
-            st.zerphi_glory = std.f64.max(0.0, st.zerphi_glory - cfg.primary_zerphi_glory_req)
+            if !use_glory(mut st, cfg, cfg.primary_zerphi_glory_req) {
+                st.zerphi_glory = std.f64.max(0.0, st.zerphi_glory - cfg.primary_zerphi_glory_req)
+            }
         }
         if cfg.primary_hit_and_run_move_m > 0.0 {
             st.hit_and_run_rem_m = cfg.primary_hit_and_run_move_m
@@ -1211,8 +1217,9 @@ pub fn simulate_timeline_with_ctx<C>(
             hit.attack_time_s
         }
         let base_rage_gain = if is_melee && !no_damage && h_tot > 0.0 {
-            hit.rage_on_hit + (if cfg.primary_medved && !hit.medved_blocked && start_life > hit.life_cost { 0.20 * cfg.max_rage } else { 0.0 })
+            rage_from_hit(st, cfg, hit.rage_on_hit) + (if cfg.primary_medved && !hit.medved_blocked && start_life > hit.life_cost { 0.20 * rage_cap(st, cfg) } else { 0.0 })
         } else { 0.0 }
+        if is_melee && is_attack && !no_damage && h_tot > 0.0 && t - st.moments.spent_frenzy < RECENTLY_S { base_rage_gain += cfg.lines.spent_rage }
         // A bleed inflicted by this hit cannot qualify the hit itself.
         let conditional_gain = if is_melee && is_attack && !no_damage && h_tot > 0.0 { hit.rage_on_bleeding_hit } else { 0.0 }
         let hit_rage_gain = base_rage_gain + conditional_gain * prev_bl_p_cl
@@ -1245,7 +1252,10 @@ pub fn simulate_timeline_with_ctx<C>(
             }
             let kept_fc = retained_charges(consumed_fc, keep_chance + uses.keep_chance, mut st.eviscerate_fc_keep_acc)
             st.frenzy = std.num.min(cfg.max_fc, kept_fc)
-            if consumed_fc > st.frenzy { st.util.br_recent_until = t + 4.0 }
+            if consumed_fc > st.frenzy {
+                st.util.br_recent_until = t + 4.0
+                note_frenzy_spent(mut st, t)
+            }
             can_gen_fc = false
 
             // Each Strike meets another enemy, or the same one with less Life.
@@ -1285,7 +1295,7 @@ pub fn simulate_timeline_with_ctx<C>(
                     let landed = std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                     let any_hit = if dw_mult == 2.0 { landed * (2.0 - landed) } else { landed }
                     let gain = base_rage_gain + conditional_gain * strike_bleed
-                    land_strike(mut strike_rage, strike_t, any_hit, gain, cfg.max_rage, cfg.lose_rage_at_max)
+                    land_strike(mut strike_rage, strike_t, any_hit, gain, rage_cap(st, cfg), cfg.lose_rage_at_max)
                     if inflict > 0.0 {
                         let miss = 1.0 - landed * inflict
                         strike_bleed = 1.0 - (1.0 - strike_bleed) * (if dw_mult == 2.0 { miss * miss } else { miss })
@@ -1535,11 +1545,13 @@ pub fn simulate_timeline_with_ctx<C>(
         if !no_damage && is_attack && hit.hit_chance > 0.0 {
             let g = cfg.gains
             if g.implosion.damage > 0.0 && hit.consumes_broken_armour {
+                st.moments.triggered = t
                 nova_damage += g.implosion.damage * frac
                 if !is_boss { blast_others(mut st, cfg, mut session, t, g.implosion.damage * frac, g.implosion.reach_m) }
             }
             if g.blade.damage > 0.0 && t >= st.next_blade_t - 1e-9 {
                 st.next_blade_t = t + g.blade_cd_s
+                st.moments.triggered = t
                 nova_damage += g.blade.damage * frac
                 store_impales(mut st, g.blade.impale, g.blade_impales, g.blade.hit_chance)
                 if !is_boss { pierce_line(mut st, cfg, mut session, t, g.blade.damage * frac, g.blade.reach_m) }
@@ -1743,7 +1755,7 @@ pub fn simulate_timeline_with_ctx<C>(
         let n_sa_dash_hits: i32 = if n_sa_dash_r > 0i32 { n_sa_dash_r } else { 0i32 }
         let sh_tot: f64 = h_tot / echo_div
         let sh_pch: f64 = h_pch / echo_div
-        let toc_e: u8 = cfg.threads_of_chaos_ele
+        let toc_e: u8 = threads_now(cfg.threads_of_chaos_ele, t)
         let ail_c: f64 = if can_ele_ail {
             (h_pc / echo_div) + (if (toc_e & ELE_BIT_COLD) != 0u8 { sh_pch } else { 0.0 })
         } else {
@@ -2409,7 +2421,8 @@ pub fn simulate_timeline_with_ctx<C>(
                 * std.f64.clamp(hit.hit_chance, 0.0, 1.0)
                 * (if is_boss { 0.5 } else { 1.0 })
             if b_glory > 0.0 {
-                credit_sandblast_glory(mut st, t, b_glory)
+                credit_sandblast_glory(mut st, t, b_glory * cfg.lines.glory_gain)
+                b_glory = b_glory * cfg.lines.banner_glory_gain
                 if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
                     let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
                     st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + b_glory)
@@ -2638,7 +2651,7 @@ pub fn simulate_timeline_with_ctx<C>(
                 } else {
                     p_one_a
                 }
-                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + pack_power(cfg, st.packs_killed) * p_ev_a)
+                st.util.glory_archon = std.f64.min(100.0, st.util.glory_archon + pack_power(cfg, st.packs_killed) * p_ev_a * cfg.lines.glory_gain)
                 st.last_archon_glory_t = t
             }
         }

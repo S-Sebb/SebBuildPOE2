@@ -102,6 +102,7 @@ pub fn record_remnant_collected(mut st: TimelineState, t: f64) {
     // At 1.75 / 1.2 per second, a 16-entry queue evicted active Flames during
     // the 5s delay + 8s duration. Counting timestamps does not require sorted order.
     let cap = st.remnant_collected_t.len()
+    st.moments.remnant = t
     st.remnant_collected_t[st.remnant_next] = t
     st.remnant_next = (st.remnant_next + 1u64) % cap
     if st.remnant_collected_len.to_u64() < cap {
@@ -825,7 +826,7 @@ priv fn credit_zerphi_spend(
     if actual_life_spent <= 0.0 {
         return
     }
-    let gain: f64 = 0.05 * actual_life_spent
+    let gain: f64 = 0.05 * actual_life_spent * cfg.lines.glory_gain
     // Keywords.txt:4440-4446. Separate pools, other skills only. Neither
     // the lingering empowerment nor an active Intimidate may self-refill.
     if spender != .InfernalCry && st.util.ic_zerphi_req > 0.0 && st.util.empowered_left <= 0i32
@@ -1028,7 +1029,7 @@ pub fn spawn_shade(
     st.shades_len = st.shades_len + 1i32
     if st.util.has_nm && st.t >= st.util.nm_until {
         st.last_nm_glory_t = st.t
-        st.util.glory_nm = std.f64.min(100.0, st.util.glory_nm + 10.0)
+        st.util.glory_nm = std.f64.min(100.0, st.util.glory_nm + 10.0 * st.moments.glory_gain)
     }
 }
 
@@ -1135,7 +1136,7 @@ pub fn advance_darkness_and_shades(mut st: TimelineState, cfg: TimelineConfig, d
         gain_darkness(mut st, cfg, new_d - cur_d)
         if st.util.has_eclipse && gained > 0.0 {
             st.last_eclipse_glory_t = st.t + dt_s
-            st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + gained)
+            st.util.glory_eclipse = std.f64.min(100.0, st.util.glory_eclipse + gained * cfg.lines.glory_gain)
         }
     }
 }
@@ -1247,7 +1248,7 @@ priv fn paquate_cost(mut uses: [f64; 3], t: f64, max_life: f64) -> f64 {
 priv fn credit_meginord(mut st: TimelineState, cfg: TimelineConfig, t: f64, landed: f64, source: GlorySpender) {
     if !cfg.primary_meginord && !st.util.rd_meginord && !st.util.engage_meginord && st.util.skewer_meg_req <= 0.0 { return }
     if t - st.last_meginord_t < 0.5 - 1e-9 && st.last_pack_kill_t <= st.last_meginord_t { return }
-    let gain = 0.50 * pack_power(cfg, st.packs_killed) * std.f64.clamp(landed, 0.0, 1.0)
+    let gain = 0.50 * cfg.lines.glory_gain * pack_power(cfg, st.packs_killed) * std.f64.clamp(landed, 0.0, 1.0)
     if gain <= 0.0 { return }
     if st.util.rd_meginord {
         if source == .Dash || (source == .Primary && cfg.primary_combo_slot == COMBO_DASH) { return }
@@ -1287,7 +1288,8 @@ priv fn credit_attack_banner_glory_and_hoc_decay(
     }
     let glory: f64 = pack_power(cfg, st.packs_killed) * (if is_boss { 0.5 } else { 1.0 })
     if glory > 0.0 {
-        credit_sandblast_glory(mut st, t, glory)
+        credit_sandblast_glory(mut st, t, glory * cfg.lines.glory_gain)
+        glory = glory * cfg.lines.banner_glory_gain
         if st.util.has_wb && t - st.last_war_banner_glory_t >= 0.5 - 1e-9 {
             let wb_cap: f64 = std.f64.max(100.0, st.util.wb_glory_req)
             st.util.glory_wb = std.f64.min(wb_cap, st.util.glory_wb + glory)
@@ -1320,6 +1322,8 @@ priv fn credit_attack_banner_glory_and_hoc_decay(
 priv fn record_manual_use(mut st: TimelineState, bit: u64) {
     st.manual_repeated = st.manual_repeated | (st.manual_seen & bit)
     st.manual_seen = st.manual_seen | bit
+    // Slicing_Winds.txt:288, Shock_and_Awe.txt:253, Echoing_Strikes.txt:232, Despair.txt:287. Marks, Warcries and Banners are no Spells.
+    if (bit & (ACT_SLICING_WINDS | ACT_SHOCK_AND_AWE | ACT_ECHOING_STRIKES)) != 0u64 { st.moments.cast_spell = st.t }
 }
 
 // Shroud.txt: shadow_smoke_bomb_travel_distance 45.
@@ -1561,8 +1565,8 @@ pub fn step_utility_casts_session(
             let boosted = engage.damage[boost] > 0.0
             if boost != 0u64 { gain_glory(mut st, cfg, st.util.glory_per_boosted_use) }
             if st.util.engage_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
-            st.util.engage_zerphi = 0.0
-            if st.util.engage_meginord { st.meginord_glory = 0.0 }
+            if st.util.engage_zerphi_req > 0.0 && !use_glory(mut st, cfg, st.util.engage_zerphi_req) { st.util.engage_zerphi = 0.0 }
+            if st.util.engage_meginord && !use_glory(mut st, cfg, 30.0) { st.meginord_glory = 0.0 }
             let eff_eng_dmg: f64 = if boosted {
                 engage.damage[boost]
             } else if st.util.engage_own_avg_hit > 0.0 {
@@ -1683,8 +1687,8 @@ pub fn step_utility_casts_session(
         // Rending_Dash.txt:46-55,545,550-554.
         let landed = st.util.rd_hit_chance
         if st.util.rd_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
-        st.util.rd_zerphi = 0.0
-        if st.util.rd_meginord { st.meginord_glory = 0.0 }
+        if st.util.rd_zerphi_req > 0.0 && !use_glory(mut st, cfg, st.util.rd_zerphi_req) { st.util.rd_zerphi = 0.0 }
+        if st.util.rd_meginord && !use_glory(mut st, cfg, 30.0) { st.meginord_glory = 0.0 }
         credit_meginord(mut st, cfg, t, landed, .Dash)
         let rd_base = eff_rd_dmg
         eff_rd_dmg = eff_rd_dmg * melee_utility_multiplier(mut st, cfg, COMBO_DASH, t, landed)
@@ -1803,6 +1807,7 @@ pub fn step_utility_casts_session(
             let _ = finish_utility_cast_session_ex(mut st, cfg, mut session, cast_s, mana, 0.0, false, false, .Other, st.util.curse_atziri_loss_pct)
             lose_life_and_es(mut st, cfg, mut session, st.util.curses[cu].life_es_loss_pct)
             record_manual_use(mut st, 1u64 << (48u64 + cu))
+            st.moments.cast_spell = st.t
             st.activated_mask = st.activated_mask | ACT_CURSE
             record_recent_ele_skill(mut st, em, st.t)
             let new_from: f64 = st.t + dly
@@ -1882,7 +1887,7 @@ pub fn step_utility_casts_session(
         let prev_cyc: i32 = st.util.eclipse_cycles
         st.util.eclipse_cycles = prev_cyc + 1i32
         let ret: bool = ((st.util.eclipse_cycles * st.util.ecl_retain_pct) / 100i32) > ((prev_cyc * st.util.ecl_retain_pct) / 100i32)
-        st.util.glory_eclipse = if ret { 40.0 } else { 0.0 }
+        if !use_glory(mut st, cfg, 100.0) { st.util.glory_eclipse = if ret { 40.0 } else { 0.0 } }
         return true
     }
 
@@ -1952,12 +1957,11 @@ pub fn step_utility_casts_session(
             }
             if st.util.skewer_zerphi_glory_req > 0.0 {
                 st.activated_mask = st.activated_mask | ACT_ZERPHI
-                st.util.skewer_zerphi_glory = std.f64.max(
-                    0.0,
-                    st.util.skewer_zerphi_glory - st.util.skewer_zerphi_glory_req,
-                )
+                if !use_glory(mut st, cfg, st.util.skewer_zerphi_glory_req) {
+                    st.util.skewer_zerphi_glory = std.f64.max(0.0, st.util.skewer_zerphi_glory - st.util.skewer_zerphi_glory_req)
+                }
             }
-            if st.util.skewer_meg_req > 0.0 {
+            if st.util.skewer_meg_req > 0.0 && !use_glory(mut st, cfg, st.util.skewer_meg_req) {
                 st.util.skewer_meg_glory = st.util.skewer_meg_glory - st.util.skewer_meg_req
             }
             if rf_ok && st.util.skewer_rf_cost > 0.0 {
@@ -2139,7 +2143,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.ic_mana, false)
     {
         if st.util.ic_zerphi_req > 0.0 {
-            st.util.ic_zerphi = 0.0
+            if !use_glory(mut st, cfg, st.util.ic_zerphi_req) { st.util.ic_zerphi = 0.0 }
             st.activated_mask = st.activated_mask | ACT_ZERPHI
         }
         let life = if st.util.ic_paquate { paquate_cost(mut st.util.ic_paquate_uses, t, cfg.max_life) } else { 0.0 }
@@ -2183,7 +2187,9 @@ pub fn step_utility_casts_session(
         }
         if !session.try_mana_cost(t, st.util.warcries[wu].mana_cost, false) { continue }
         if st.util.warcries[wu].requires_glory > 0.0 {
-            st.util.warcries[wu].glory_cur = st.util.warcries[wu].glory_cur - st.util.warcries[wu].requires_glory
+            if !use_glory(mut st, cfg, st.util.warcries[wu].requires_glory) {
+                st.util.warcries[wu].glory_cur = st.util.warcries[wu].glory_cur - st.util.warcries[wu].requires_glory
+            }
             st.activated_mask = st.activated_mask | ACT_ZERPHI
         }
         let use_s: f64 = st.util.warcries[wu].use_s
@@ -2265,7 +2271,10 @@ pub fn step_utility_casts_session(
         st.frenzy = std.num.min(cfg.max_fc, k_fc)
         let benefit = fc_u.to_f64() * (1.0 + sw.double_chance)
         // Blood Rage quality, Keywords.txt:569-570 ("Recently").
-        if fc_u > st.frenzy { st.util.br_recent_until = st.t + 4.0 }
+        if fc_u > st.frenzy {
+            st.util.br_recent_until = st.t + 4.0
+            note_frenzy_spent(mut st, st.t)
+        }
         let still_active: bool = started_while_active || st.t < st.util.sw_until - 1e-9
         let prev_sw_fc: i32 = if still_active { st.util.sw_fc_stacks } else { 0i32 }
         st.util.sw_fc_stacks = std.num.min(cfg.max_fc, prev_sw_fc + round_pos_half_even(benefit))
@@ -2289,7 +2298,10 @@ pub fn step_utility_casts_session(
         let echo = st.util.echo_supports
         st.frenzy = retained_charges(fc_u, echo.keep_chance, mut st.util.fc_keep_acc)
         st.util.echo_afterimages = 1i32 + round_pos_half_even(fc_u.to_f64() * (1.0 + echo.double_chance))
-        if fc_u > st.frenzy { st.util.br_recent_until = st.t + 4.0 }
+        if fc_u > st.frenzy {
+            st.util.br_recent_until = st.t + 4.0
+            note_frenzy_spent(mut st, st.t)
+        }
         let eff_cd: f64 = echoing_strikes_effective_cd(st.util.echo_base_cd_s, st.util.echo_cdr_inc, st.util.echo_quality)
         st.util.next_echo_t = st.t + eff_cd
         record_manual_use(mut st, ACT_ECHOING_STRIKES)
@@ -2303,7 +2315,7 @@ pub fn step_utility_casts_session(
         && session.try_mana_cost(t, st.util.saa_mana, false)
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.75, st.util.saa_mana, 0.0, true, false)
-        st.util.glory_saa = 0.0
+        if !use_glory(mut st, cfg, 50.0) { st.util.glory_saa = 0.0 }
         st.util.saa_until = st.t + st.util.saa_dur_s
         if st.util.saa_cd_s > 0.0 {
             st.util.next_saa_t = st.t + st.util.saa_cd_s
@@ -2336,7 +2348,7 @@ pub fn step_utility_casts_session(
     {
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.60, st.util.nm_mana, st.util.nm_life, true, false)
         spawn_shade(mut st, st.util.shroud_shade_dur_s, cfg.primary_shade_limit, 0.0)
-        st.util.glory_nm = 0.0
+        if !use_glory(mut st, cfg, 100.0) { st.util.glory_nm = 0.0 }
         let n_dem: i32 = if st.shades_len > 1i32 { st.shades_len } else { 1i32 }
         st.shades_len = 0i32
         st.util.demon_shades = n_dem
@@ -2395,10 +2407,10 @@ pub fn step_utility_casts_session(
         let _ = finish_utility_cast_session(mut st, cfg, mut session, dt_a, 0.0, 0.0, true, false)
         record_manual_use(mut st, ACT_ARCHON)
         st.activated_mask = st.activated_mask | ACT_ARCHON
-        let archon_dur: f64 = 10.0 * st.util.archon_dur_mult
-        st.util.glory_archon = 0.0
+        let archon_dur: f64 = 10.0 * st.util.archon_dur_mult * cfg.lines.archon_duration
+        if !use_glory(mut st, cfg, 100.0) { st.util.glory_archon = 0.0 }
         st.util.archon_until = st.t + archon_dur
-        st.util.archon_rec_until = st.util.archon_until + 20.0 * (1.0 + st.util.archon_rec_slower / 100.0)
+        st.util.archon_rec_until = st.util.archon_until + 20.0 * cfg.lines.archon_recovery
         st.util.next_chayula_will_t = st.t + 3.0
         return true
     }
@@ -2408,8 +2420,8 @@ pub fn step_utility_casts_session(
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
         record_manual_use(mut st, ACT_WAR_BANNER)
         st.activated_mask = st.activated_mask | ACT_WAR_BANNER
-        st.util.glory_wb = 0.0
-        st.util.wb_until = st.t + st.util.wb_dur_s
+        if !use_glory(mut st, cfg, st.util.wb_glory_req) { st.util.glory_wb = 0.0 }
+        st.util.wb_until = st.t + st.util.wb_dur_s * cfg.lines.banner_duration
         if st.util.max_active_banners <= 1i32 {
             st.util.db_until = -1.0
             st.util.drb_until = -1.0
@@ -2420,8 +2432,8 @@ pub fn step_utility_casts_session(
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
         record_manual_use(mut st, ACT_DEFIANCE_BANNER)
         st.activated_mask = st.activated_mask | ACT_DEFIANCE_BANNER
-        st.util.glory_db = 0.0
-        st.util.db_until = st.t + st.util.db_dur_s
+        if !use_glory(mut st, cfg, st.util.db_glory_req) { st.util.glory_db = 0.0 }
+        st.util.db_until = st.t + st.util.db_dur_s * cfg.lines.banner_duration
         if st.util.max_active_banners <= 1i32 {
             st.util.wb_until = -1.0
             st.util.drb_until = -1.0
@@ -2432,8 +2444,8 @@ pub fn step_utility_casts_session(
         let _ = finish_utility_cast_session(mut st, cfg, mut session, 0.5, 0.0, 0.0, true, false)
         record_manual_use(mut st, ACT_DREAD_BANNER)
         st.activated_mask = st.activated_mask | ACT_DREAD_BANNER
-        st.util.glory_drb = 0.0
-        st.util.drb_until = st.t + st.util.drb_dur_s
+        if !use_glory(mut st, cfg, st.util.drb_glory_req) { st.util.glory_drb = 0.0 }
+        st.util.drb_until = st.t + st.util.drb_dur_s * cfg.lines.banner_duration
         if st.util.max_active_banners <= 1i32 {
             st.util.wb_until = -1.0
             st.util.db_until = -1.0
@@ -2449,7 +2461,7 @@ pub fn step_utility_casts_session(
         let _ = finish_utility_cast_session(mut st, cfg, mut session, st.util.sb_cast_s, st.util.sb_mana, st.util.sb_life, true, false)
         record_manual_use(mut st, ACT_SANDBLAST)
         st.activated_mask = st.activated_mask | ACT_SANDBLAST
-        st.util.glory_sb = 0.0
+        if !use_glory(mut st, cfg, 100.0) { st.util.glory_sb = 0.0 }
         if st.util.sb_zerphi_req > 0.0 { st.activated_mask = st.activated_mask | ACT_ZERPHI }
         let now = st.t
         st.util.sb_disk.start(now)
@@ -2921,7 +2933,7 @@ pub fn step_attack_triggered_effects(
         st.util.archon_torn_len = w_t
         if cw_hits > 0.0 {
             let ac_m: f64 = if archon_on {
-                1.0 + 0.20 * std.f64.max(0.0, 1.0 - st.util.archon_less_effect / 100.0)
+                1.0 + 0.20 * cfg.lines.archon_effect
             } else {
                 1.0
             }
@@ -3120,7 +3132,7 @@ priv fn apply_armour_break(mut st: TimelineState, cfg: TimelineConfig, amount: f
 // Glory once per monster, weighted by P(at least one Shock).
 priv fn credit_shock_glory(mut st: TimelineState, t: f64, probability: f64) {
     if st.util.has_saa && t >= st.util.saa_until && probability > 0.0 && t - st.last_saa_glory_t >= 0.5 - 1e-9 {
-        st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock * probability)
+        st.util.glory_saa = std.f64.min(50.0, st.util.glory_saa + st.util.saa_glory_per_shock * probability * st.moments.glory_gain)
         st.last_saa_glory_t = t
     }
 }
@@ -3234,20 +3246,28 @@ pub fn boss_life_share(st: TimelineState, t: f64, boss_life: f64, fight_s: f64) 
 
 // Keywords.txt:214-217: Culling Strike kills at 35% Life, or 20% Magic, 10% Rare. The
 // threshold is checked before the damage. Boss damage is not measured by kills.
-fn cull_share(cfg: TimelineConfig, base: f64) -> f64 { base * (1.0 + cfg.gains.cull_threshold_inc) }
+// The support's larger threshold follows an earlier Cull.
+fn cull_share(cfg: TimelineConfig, power: f64, earlier_cull: f64) -> f64 {
+    let base: f64 = if power == 5.0 { 0.10 } else if power == 2.0 { 0.20 } else { 0.35 }
+    let more: f64 = if power == 5.0 { cfg.lines.cull_rare + earlier_cull } else { 0.0 }
+    base * (1.0 + cfg.lines.cull + more)
+}
 
 // The end of a boss fight that Culling Strike saves. Uniques die at 5% Life, where no
 // earlier Cull can have raised the threshold.
 fn culled_end(st: TimelineState, cfg: TimelineConfig) -> f64 {
     if !st.scenario.is_boss() { 1.0 }
-    else if cfg.culling_strike || cfg.gains.culls { 1.0 / 0.95 }
-    else { 1.0 + st.crit_cull_chance * (1.0 / 0.95 - 1.0) }
+    else {
+        let end = 1.0 / (1.0 - 0.05 * (1.0 + cfg.lines.cull + cfg.lines.cull_rare))
+        if cfg.culling_strike || cfg.gains.culls { end }
+        else { 1.0 + st.crit_cull_chance * (end - 1.0) }
+    }
 }
 
 fn in_culling_range(st: TimelineState, cfg: TimelineConfig) -> bool {
     let power = pack_power(cfg, st.packs_killed)
     let share: f64 = if cfg.replay.size() > 0i32 {
-        if power == 5.0 { cull_share(cfg, 0.10) } else if power == 2.0 { 0.20 } else { 0.35 }
-    } else if st.scenario.is_expedition() { 0.20 } else { 0.35 }
+        cull_share(cfg, power, cfg.gains.cull_threshold_inc)
+    } else { cull_share(cfg, if st.scenario.is_expedition() { 2.0 } else { 1.0 }, 0.0) }
     st.mob_hp <= share * current_target_max_hp(st, cfg) + 1e-9
 }

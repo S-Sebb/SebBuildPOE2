@@ -1039,6 +1039,14 @@ priv fn hit_original_sin_toc_cold(_st: TimelineState, _t: f64, _amb: bool) -> Hi
     h
 }
 
+test "Unravelling takes Freeze, Ignite and Shock in turns of two seconds" {
+    assert threads_now(UNRAVELLING, 0.0) == ELE_BIT_COLD
+    assert threads_now(UNRAVELLING, 2.0) == ELE_BIT_FIRE
+    assert threads_now(UNRAVELLING, 5.9) == ELE_BIT_LIGHT
+    assert threads_now(UNRAVELLING, 6.0) == ELE_BIT_COLD
+    assert threads_now(ELE_BIT_FIRE, 4.0) == ELE_BIT_FIRE
+}
+
 test "W6-03 Herald of Ice triggers under Original Sin (ele_to_chaos_100) with zero raw cold hit" {
     // Two-hit pack: hit 1 freezes via Original Sin + Threads of Chaos (Cold),
     // hit 2 shatters and triggers HoI, and freeze_uptime reflects live-pack freeze time.
@@ -8569,4 +8577,31 @@ priv fn for_sum(v: [f64; 10]) -> f64 {
     let total = 0.0
     for i in 0u64..10u64 { total += v[i] }
     total
+}
+
+test "Surrounded is judged where a dash lands, and passive Glory leaves Glory from hits alone" {
+    let cfg = make_base_cfg(.Clear, 30.0)
+    cfg.replay.layout = .Spread
+    cfg.replay.set_swing("shadow assault", 1.4, 0.0)
+    cfg.lines.reads_distance = true
+    let st = TimelineState.new(cfg)
+    look_around(mut st, cfg, false)
+    assert !surrounded_before(st, cfg.lines)
+    assert surrounded_share(st, cfg.lines, false) == 1.0
+    // Strikes that kill one enemy after the other soon leave too few.
+    let share = surrounded_share(st, cfg.lines, true)
+    assert share > 0.0 && share < 1.0
+    // The look ahead moves nobody, and with the pack nearly dead nobody is Surrounded.
+    assert st.entered == -1i32
+    st.packs_killed = 8i32
+    st.entered = 0i32
+    look_around(mut st, cfg, false)
+    assert surrounded_share(st, cfg.lines, false) == 0.0
+
+    st.util.has_wb = true
+    st.util.wb_glory_req = 100.0
+    st.t = 7.0
+    passive_glory(mut st, cfg, 4.0)
+    assert st.util.glory_wb == 4.0
+    assert st.last_war_banner_glory_t < 7.0
 }

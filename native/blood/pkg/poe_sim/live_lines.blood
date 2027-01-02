@@ -1,0 +1,90 @@
+// Passive and item lines that hold in certain moments: their sizes for the replay, and what
+// they add to one hit. The replay judges each moment (poe_sim_timeline/conditional_lines.blood).
+namespace sebbuild.poe_sim
+
+fn live_lines(ws: sebbuild.poe_types.ResolvedWeaponSetStats, lucky_when_surrounded: bool) -> sebbuild.poe_sim_timeline.LiveLines {
+    let s = ws.stats
+    let glory = s.get(sebbuild.poe_types.STAT_GLORY_GEN_INC)
+    let life_regen = if s.get(sebbuild.poe_sim_stats.EX_NO_LIFE_REGEN_FLAG) > 0.0 || (ws.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64 { 0.0 } else {
+        std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_INC_LIFE_REGEN_RATE) / 100.0)
+    }
+    sebbuild.poe_sim_timeline.LiveLines {
+        spent_gain: [s.get(sebbuild.poe_types.STAT_EXTRA_FIRE_CONSUMED_FRENZY) / 100.0, s.get(sebbuild.poe_types.STAT_EXTRA_COLD_CONSUMED_FRENZY) / 100.0, s.get(sebbuild.poe_types.STAT_EXTRA_LIGHT_CONSUMED_FRENZY) / 100.0],
+        spent_speed_8s: s.get(sebbuild.poe_types.STAT_FRENZY_SPEED_8S) / 100.0,
+        spent_speed: s.get(sebbuild.poe_types.STAT_SKILL_SPEED_FRENZY_RECENTLY) / 100.0,
+        spent_damage_8s: s.get(sebbuild.poe_types.STAT_FRENZY_DMG_8S),
+        spent_rage: s.get(sebbuild.poe_types.STAT_RAGE_ON_MELEE_HIT_FRENZY_RECENT),
+        empowered_phys: s.get(sebbuild.poe_types.STAT_EMPOWERED_EXTRA_PHYS_PCT) / 100.0,
+        empowered_cold: s.get(sebbuild.poe_types.STAT_EMP_EXTRA_COLD) / 100.0,
+        empowered_phys_as_fire: s.get(sebbuild.poe_types.STAT_EMP_EXTRA_PHYS_FIRE) / 100.0,
+        opening_damage: s.get(sebbuild.poe_types.STAT_TREE_STAT_OPENING_BLOW_DMG),
+        opening_crit: s.get(sebbuild.poe_types.STAT_OPENING_CRIT_INC),
+        opening_crit_damage: s.get(sebbuild.poe_types.STAT_OPENING_BLOW_CRIT_MULTI),
+        intimidate_effect: s.get(sebbuild.poe_types.STAT_INTIMIDATE_EFFECT_INC) / 100.0,
+        triggered_damage: s.get(sebbuild.poe_types.STAT_DMG_TRIGGERED_RECENTLY),
+        cast_attack_damage: s.get(sebbuild.poe_types.STAT_ATK_DMG_CAST_RECENTLY),
+        power_crit_damage: s.get(sebbuild.poe_types.STAT_CRIT_DMG_POWER_RECENTLY),
+        glory_rage_cap: s.get(sebbuild.poe_types.STAT_MAX_RAGE_AFTER_GLORY),
+        glory_attack_damage: s.get(sebbuild.poe_types.STAT_ATK_DMG_PER_GLORY),
+        glory_keep: s.get(sebbuild.poe_types.STAT_GLORY_KEEP_CHANCE) / 100.0,
+        glory_per_s: s.get(sebbuild.poe_types.STAT_TREE_STAT_GLORY_PER_S_RARE_UNIQUE),
+        glory_gain: std.f64.max(0.0, 1.0 + glory / 100.0),
+        banner_glory_gain: std.f64.max(0.0, 1.0 + (glory + s.get(sebbuild.poe_types.STAT_BANNER_GLORY_GEN_INC)) / 100.0),
+        remnant_life_s: s.get(sebbuild.poe_types.STAT_LIFE_REGEN_PCT_REMNANT) / 100.0 * ws.max_life * life_regen,
+        remnant_mana_s: s.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT_REMNANT) / 100.0 * ws.max_mana * std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_MANA_REGEN_PCT) / 100.0),
+        full_rage_chance: s.get(sebbuild.poe_types.STAT_FULL_RAGE_ON_HIT_CHANCE) / 100.0,
+        reads_distance: lucky_when_surrounded || s.get(sebbuild.poe_types.STAT_AS_PER_ENEMY_WITHIN_2M) != 0.0 || s.get(sebbuild.poe_types.STAT_INC_AS_WHILE_SURROUNDED) != 0.0
+            || s.get(sebbuild.poe_types.STAT_INC_ATK_WHILE_SURROUNDED) != 0.0 || s.get(sebbuild.poe_types.STAT_TREE_STAT_ACC_WHILE_SURROUNDED) != 0.0,
+        speed_per_close: s.get(sebbuild.poe_types.STAT_AS_PER_ENEMY_WITHIN_2M) / 100.0,
+        surrounded_by: std.f64.max(1.0, 5.0 - s.get(sebbuild.poe_types.STAT_SURROUNDED_FEWER_ENEMIES)).to_i32(),
+        surrounded_m: 3.0 * std.f64.sqrt(std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_SURROUNDED_AREA_INC) / 100.0)),
+        banner_expiry_glory: s.get(sebbuild.poe_types.STAT_BANNER_EXPIRY_GLORY_PCT) / 100.0,
+        banner_duration: std.f64.max(0.1, 1.0 + s.get(sebbuild.poe_types.STAT_BANNER_DURATION_INC) / 100.0),
+        cull: s.get(sebbuild.poe_types.STAT_CULLING_STRIKE_THRESHOLD_INC) / 100.0,
+        cull_rare: s.get(sebbuild.poe_types.STAT_CULL_THRESHOLD_RARE_UNIQUE_INC) / 100.0,
+        archon_effect: std.f64.max(0.0, 1.0 + s.get(sebbuild.poe_types.STAT_ARCHON_EFFECT_INC) / 100.0) * std.f64.max(0.0, 1.0 - s.get(sebbuild.poe_types.STAT_TREE_STAT_ARCHON_LESS_EFFECT) / 100.0),
+        archon_duration: std.f64.max(0.1, 1.0 + s.get(sebbuild.poe_types.STAT_ARCHON_DURATION_INC) / 100.0),
+        // "Expires faster" shortens it, "slower" is the negative of the same stat.
+        archon_recovery: if s.get(sebbuild.poe_types.STAT_ARCHON_NO_RECOVERY) > 0.0 { 0.0 } else { 1.0 / std.f64.max(0.1, 1.0 + (s.get(sebbuild.poe_types.STAT_ARCHON_FASTER_RECOVERY) - s.get(sebbuild.poe_types.STAT_TREE_STAT_ARCHON_REC_SLOWER)) / 100.0) },
+        archon_crit_damage: s.get(sebbuild.poe_types.STAT_ARCHON_CRIT_DMG),
+    }
+}
+
+priv fn opening_of_use(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
+    let hits = strikes_of_use(ctx, st)
+    let life = if ctx.is_boss { ctx.boss_max_hp } else if ctx.single_enemy_life > 0.0 { ctx.single_enemy_life } else { st.cur_target_max_life }
+    let each = if st.neutral_use_dmg <= 0.0 || life <= 0.0 { 0.0 } else if ctx.single_enemy_life > 0.0 { st.neutral_use_dmg / life } else { st.neutral_use_dmg / hits / life }
+    let left = target_life_share(ctx, st, t)
+    // One boss: its Life does not refill within a use.
+    if ctx.is_boss { return if left < sebbuild.poe_sim_timeline.opening_threshold(st) { 0.0 } else { 1.0 / hits } }
+    sebbuild.poe_sim_timeline.opening_share(left, sebbuild.poe_sim_timeline.opening_threshold(st), hits, each)
+}
+
+fn set_live_lines(mut dyn_st: sebbuild.poe_sim_hit.HitDynState, ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) {
+    let l = ctx.lines
+    // Melee weapons reach less than 2 metres. Nobody else has to stand near a boss.
+    if ctx.is_boss && !ctx.tpl.is_melee { l.speed_per_close = 0.0 }
+    dyn_st.surrounded_before = sebbuild.poe_sim_timeline.surrounded_before(st, ctx.lines)
+    dyn_st.surrounded_share = sebbuild.poe_sim_timeline.surrounded_share(st, ctx.lines, ctx.spends_charges_per_strike)
+    if l == (sebbuild.poe_sim_timeline.LiveLines {}) { return }
+    let opening = if l.opening_damage != 0.0 || l.opening_crit != 0.0 || l.opening_crit_damage != 0.0 { opening_of_use(ctx, st, t) } else { 0.0 }
+    let b = sebbuild.poe_sim_timeline.live_bonus(st, l, t, ctx.tpl.is_attack, opening)
+    dyn_st.bonus_inc_dmg_pct += b.damage
+    dyn_st.inc_speed += b.speed
+    dyn_st.inc_crit += b.crit
+    dyn_st.inc_crit_damage += b.crit_damage
+    dyn_st.intimidate_effect += l.intimidate_effect
+    dyn_st.archon_effect = l.archon_effect
+    // This use consumes a charge. A supported skill keeps its one charge at times.
+    let spends = if st.frenzy <= 0i32 { 0.0 } else if ctx.spends_charges_per_strike { 1.0 } else if ctx.use_supports.frenzy_more_speed > 0.0 { 1.0 - ctx.use_supports.keep_chance } else { 0.0 }
+    if spends > 0.0 {
+        dyn_st.extra_fire_gain += l.spent_gain[0] * spends
+        dyn_st.extra_cold_gain += l.spent_gain[1] * spends
+        dyn_st.extra_light_gain += l.spent_gain[2] * spends
+    }
+    if ctx.tpl.is_attack && (dyn_st.is_empowered || dyn_st.vampiric_boost || dyn_st.ancestral_boost) {
+        dyn_st.empowered_extra_phys += l.empowered_phys
+        dyn_st.extra_cold_gain += l.empowered_cold
+        dyn_st.phys_as_fire_gain += l.empowered_phys_as_fire
+    }
+}

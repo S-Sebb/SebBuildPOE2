@@ -119,7 +119,7 @@ fn HitEvalOutput.low_life_factor(h: HitEvalOutput, low: bool) -> f64 { if low { 
 fn distance(x: f64, y: f64, u: f64, v: f64) -> f64 { std.f64.sqrt((x-u)*(x-u) + (y-v)*(y-v)) }
 
 // Packs are entered from each side in turn, so no template favours an arc.
-priv fn entry_side(pack: i32) -> (f64, f64) {
+fn entry_side(pack: i32) -> (f64, f64) {
     match pack % 4i32 { 0i32 => (0.0, -1.0), 1i32 => (1.0, 0.0), 2i32 => (0.0, 1.0), _ => (-1.0, 0.0) }
 }
 
@@ -228,7 +228,7 @@ fn rend_aim(st: TimelineState, cfg: TimelineConfig, damage: f64) -> (i32, i32) {
     for j in first..n {
         let life = pack_life(cfg, pack + j)
         let left = if j == first { st.mob_hp } else { life - st.nearby_damage[j.to_u64()] }
-        dies[j.to_u64()] = left > 0.0 && (left <= damage || left <= rank_cull_share(pack_power(cfg, pack + j)) * life)
+        dies[j.to_u64()] = left > 0.0 && (left <= damage || left <= cull_share(cfg, pack_power(cfg, pack + j), 0.0) * life)
     }
     let best = first
     let most = -1i32
@@ -264,14 +264,12 @@ fn rend_path(
         let i = j.to_u64()
         let left = pack_life(cfg, pack + j) - st.nearby_damage[i]
         if left <= 0.0 || (j != toward && !path_hits(st.foes, st.stand_x, st.stand_y, toward.to_u64(), i, REND_PATH_M, st.util.rd_half_width_m)) { continue }
-        let culled = left <= rank_cull_share(pack_power(cfg, pack + j)) * pack_life(cfg, pack + j)
+        let culled = left <= cull_share(cfg, pack_power(cfg, pack + j), 0.0) * pack_life(cfg, pack + j)
         let (_, killed) = hurt_nearby(mut st, cfg, mut session, t, if culled { left } else { damage }, pack + aim, pack + j)
         if killed { charges += rend_charges(cfg, pack + j) }
     }
     charges
 }
-
-fn rank_cull_share(power: f64) -> f64 { if power == 5.0 { 0.10 } else if power == 2.0 { 0.20 } else { 0.35 } }
 
 // An explosion around the current target that hits the others near it.
 fn blast_others(

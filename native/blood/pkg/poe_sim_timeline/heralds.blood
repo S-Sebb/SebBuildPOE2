@@ -197,7 +197,7 @@ priv fn herald_of_chayula_explosion_parts(
     }
     let hm_shared: f64 = hc.hoc_hm_core
     if ctx.archon_on {
-        hm_shared = hm_shared * 1.20
+        hm_shared = hm_shared * (1.0 + 0.20 * hc.archon_effect)
     }
     if ctx.banner_on {
         hm_shared = hm_shared * 1.25
@@ -978,7 +978,7 @@ fn apply_heralds_from_query(
         if hc_dmg * hc_overlap > 0.0 { st.activated_mask = st.activated_mask | ACT_HOC }
         // R21 Chayula 3 #2: Ordinary Lightning damage in HoC explosions contributes to Shock
         // even WITHOUT Threads of Chaos; ELE_BIT_LIGHT unlocks Chaos contributing to Shock.
-        let has_toc_light: bool = (cfg.threads_of_chaos_ele & ELE_BIT_LIGHT) != 0u8
+        let has_toc_light: bool = (threads_now(cfg.threads_of_chaos_ele, t_led) & ELE_BIT_LIGHT) != 0u8
         let shock_light_part: f64 = hc_parts.4 + (if has_toc_light { hc_parts.1 } else { 0.0 })
         if shock_light_part > 0.0 {
             hoc_shock_total = hc_dmg

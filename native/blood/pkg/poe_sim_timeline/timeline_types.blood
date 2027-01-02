@@ -158,6 +158,7 @@ pub struct CritProbEvent {
 // ---------------------------------------------------------------------------
 @derive(Eq)
 pub struct HeraldConfig {
+    pub archon_effect: f64 = 1.0,
     pub plague: sebbuild.poe_types.PlagueSpread = sebbuild.poe_types.PlagueSpread {},
     pub has_hoi: bool,
     pub hoi_total_dmg: f64,
@@ -721,10 +722,8 @@ pub struct UtilitySkillState {
     // Archon of Chayula
     pub has_archon: bool,
     pub archon_dur_mult: f64,
-    pub archon_rec_slower: f64,
     pub archon_cw_hit_dmg: f64,
     pub archon_cw_hit_chance: f64 = 1.0,
-    pub archon_less_effect: f64,
     pub archon_until: f64,
     pub archon_rec_until: f64,
     pub next_chayula_will_t: f64,
@@ -1054,9 +1053,7 @@ pub fn UtilitySkillState.empty() -> UtilitySkillState {
         skewer_ab_mult: 1.0,
         has_archon: false,
         archon_dur_mult: 1.0,
-        archon_rec_slower: 0.0,
         archon_cw_hit_dmg: 0.0,
-        archon_less_effect: 0.0,
         archon_until: -1.0,
         archon_rec_until: -1.0,
         next_chayula_will_t: 1e9,
@@ -1579,6 +1576,7 @@ pub struct TimelineConfig {
     // R24 Chayula 3 #2 & #3: Dynamic Harness the Elements (12611) & Vile Wounds (30695) hit scaling.
     pub harness_elements_pct_per_ail: f64 = 0.0,
     pub on_kills: KillBonus = KillBonus {},
+    pub lines: LiveLines = LiveLines {},
     pub reads_target_ailments: bool = false,   // fills TimelineState.target_ailments
     pub counts_as_low_life: bool = false,
     pub lose_rage_at_max: bool = false,
@@ -1723,6 +1721,7 @@ pub struct TimelineState {
     pub last_pack_kill_t: f64,
     // When the last kills happened, neighbours included. See `recent_kills`.
     kill_times: [f64; 10] = [-100.0; 10],
+    moments: Moments = Moments {},
     kill_count: u64 = 0u64,
     // Chance that the target bleeds, and that a kill of the past 4 seconds did.
     target_bleeds: f64 = 0.0,
@@ -1918,16 +1917,16 @@ fn rage_after_gain(rage: f64, cap: f64, lose_at_max: bool) -> f64 {
 
 fn gain_rage(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
     if amount <= 0.0 { return }
-    st.max_rage_reached = std.f64.max(st.max_rage_reached, std.f64.min(cfg.max_rage, st.rage + amount))
-    st.rage = rage_after_gain(st.rage + amount, cfg.max_rage, cfg.lose_rage_at_max)
-    let room = std.f64.max(cfg.max_darkness, cfg.max_rage) - st.rage
+    st.max_rage_reached = std.f64.max(st.max_rage_reached, std.f64.min(rage_cap(st, cfg), st.rage + amount))
+    st.rage = rage_after_gain(st.rage + amount, rage_cap(st, cfg), cfg.lose_rage_at_max)
+    let room = std.f64.max(cfg.max_darkness, rage_cap(st, cfg)) - st.rage
     st.darkness_cur = std.f64.min(st.darkness_cur, room)
 }
 
 fn gain_darkness(mut st: TimelineState, cfg: TimelineConfig, amount: f64) {
     if amount <= 0.0 { return }
     st.darkness_cur = std.f64.min(cfg.max_darkness, st.darkness_cur + amount)
-    let room = std.f64.max(cfg.max_darkness, cfg.max_rage) - st.darkness_cur
+    let room = std.f64.max(cfg.max_darkness, rage_cap(st, cfg)) - st.darkness_cur
     st.rage = std.f64.min(st.rage, room)
 }
 

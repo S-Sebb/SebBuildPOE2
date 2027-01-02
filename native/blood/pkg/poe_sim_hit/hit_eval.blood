@@ -22,6 +22,14 @@ pub struct HitDynState {
     pub empowered_extra_chaos: f64,
     pub extra_fire_gain: f64,
     pub extra_light_gain: f64 = 0.0,
+    pub extra_cold_gain: f64 = 0.0,
+    pub phys_as_fire_gain: f64 = 0.0,      // of Physical Damage only
+    pub inc_speed: f64 = 0.0,
+    pub surrounded_before: bool = false,      // when the use starts, so for its speed
+    pub surrounded_share: f64 = 0.0,          // of its hits, where they land
+    pub inc_crit: f64 = 0.0,               // percent, as is the next
+    pub inc_crit_damage: f64 = 0.0,
+    pub archon_effect: f64 = 1.0,
     pub vampiric_boost: bool,
     pub vampiric_disk: bool = false,   // no Boost, but the same 30% more
     pub freezing_mark_active: bool,
@@ -297,9 +305,10 @@ priv fn evaluate_hit_with_medved_stacks(
     tpl: SkillHitTemplate, dyn_state: HitDynState, med_stacks: f64,
 ) -> sebbuild.poe_types.HitBreakdown {
     let surrounded = dyn_state.surrounded || tpl.surrounded_by_target
+    let around: f64 = if surrounded { 1.0 } else { dyn_state.surrounded_share }
     let inc_spd: f64 = tpl.base_inc_spd
-        + (if surrounded && tpl.is_attack { tpl.inc_as_surrounded_pct / 100.0 } else { 0.0 })
-        + 0.05 * med_stacks
+        + (if (surrounded || dyn_state.surrounded_before) && tpl.is_attack { tpl.inc_as_surrounded_pct / 100.0 } else { 0.0 })
+        + 0.05 * med_stacks + dyn_state.inc_speed
         // Tenfold Attacks (25971) checks incoming hits only.
         + (if tpl.is_attack && dyn_state.was_hit_recently { tpl.atk_speed_if_hit_recently_pct / 100.0 } else { 0.0 })
         + (if dyn_state.war_banner_active && tpl.is_attack { 0.25 } else { 0.0 })
@@ -433,7 +442,11 @@ priv fn evaluate_hit_with_medved_stacks(
 
     let ga_p: f64 = tpl.gain_all[DT_PHYS] + atalui_gain + dyn_state.empowered_extra_phys
     let ga_f: f64 = tpl.gain_all[DT_FIRE] + dyn_state.empowered_extra_fire + dyn_state.extra_fire_gain + std.f64.max(0.0, dyn_state.extra_fire_pct) / 100.0
-    let ga_c: f64 = tpl.gain_all[DT_COLD] + dyn_state.ice_bite_extra_cold
+    if dyn_state.phys_as_fire_gain > 0.0 {
+        let all = b_min[0] + b_max[0] + b_min[1] + b_max[1] + b_min[2] + b_max[2] + b_min[3] + b_max[3] + b_min[4] + b_max[4]
+        if all > 0.0 { ga_f += dyn_state.phys_as_fire_gain * (b_min[DT_PHYS] + b_max[DT_PHYS]) / all }
+    }
+    let ga_c: f64 = tpl.gain_all[DT_COLD] + dyn_state.ice_bite_extra_cold + dyn_state.extra_cold_gain
         + (if dyn_state.freezing_mark_active { dyn_state.freezing_mark_cold_gain } else { 0.0 })
         + bhatair_cold
     let ga_l: f64 = tpl.gain_all[DT_LIGHT] + dyn_state.extra_light_gain
@@ -492,7 +505,7 @@ priv fn evaluate_hit_with_medved_stacks(
         global_more = global_more * (1.0 + 0.01 * eff_rage.to_f64())
     }
 
-    let archon_m: f64 = if dyn_state.archon_active { 1.20 } else { 1.0 }
+    let archon_m: f64 = if dyn_state.archon_active { 1.0 + 0.20 * dyn_state.archon_effect } else { 1.0 }
     let vamp_phys_m: f64 = if dyn_state.vampiric_boost || dyn_state.vampiric_disk { 1.30 } else { 1.0 }
     let more_t: [f64; 5] = [
         tpl.base_more_by_type[DT_PHYS] * archon_m * vamp_phys_m,
@@ -508,7 +521,7 @@ priv fn evaluate_hit_with_medved_stacks(
     let extra_acc_pct = (if dyn_state.war_banner_active { 50.0 } else { 0.0 })
         + (if eff_moving { tpl.acc_while_moving_pct } else { 0.0 })
         // Frantic Fighter (59208) pairs its damage bonus with reduced Accuracy.
-        + (if surrounded { tpl.acc_while_surrounded_pct } else { 0.0 })
+        + tpl.acc_while_surrounded_pct * around
     let acc_eff: f64 = if extra_acc_pct != 0.0 && tpl.is_attack {
         if tpl.base_acc_rating > 0.0 {
             tpl.base_acc_rating * std.f64.max(0.0, 1.0 + (tpl.acc_inc_pct + extra_acc_pct) / 100.0)
@@ -542,7 +555,7 @@ priv fn evaluate_hit_with_medved_stacks(
         let raw_cr: f64 = tpl.base_crit_raw
         // Seske's Spoon (uniques_1.0.json:21041-21076) shares the
         // increased-chance bucket on Ambushing hits only.
-        let conditional_inc = dyn_state.grim_crit_inc + (if dyn_state.is_ambush { tpl.ambush_crit_inc } else { 0.0 })
+        let conditional_inc = dyn_state.grim_crit_inc + dyn_state.inc_crit + (if dyn_state.is_ambush { tpl.ambush_crit_inc } else { 0.0 })
         if conditional_inc != 0.0 {
             let bcr: f64 = std.f64.max(0.0, (tpl.base_crit_pct + tpl.global_base_crit_flat) / 100.0)
             raw_cr = std.f64.min(1.0, bcr * std.f64.max(0.0, 1.0 + (tpl.crit_chance_inc_sum + conditional_inc) / 100.0) * tpl.base_more_crit)
@@ -558,7 +571,7 @@ priv fn evaluate_hit_with_medved_stacks(
         let eff_cdb: f64 = if tpl.fixed_crit_dmg_bonus >= 0.0 {
             tpl.fixed_crit_dmg_bonus
         } else {
-            let cdb: f64 = tpl.base_crit_dmg_bonus
+            let cdb: f64 = tpl.base_crit_dmg_bonus + (dyn_state.inc_crit_damage / 100.0) * tpl.base_cdb_mult
             if dyn_state.is_ambush && tpl.crit_multi_ambushing != 0.0 {
                 cdb = cdb + (tpl.crit_multi_ambushing / 100.0) * tpl.base_cdb_mult
             }
@@ -642,7 +655,7 @@ priv fn evaluate_hit_with_medved_stacks(
         + (if dyn_state.enemy_armour_broken { tpl.inc_dmg_vs_broken_armour } else { 0.0 })
         + tpl.inc_vs_ailment[0] * dyn_state.target_ailments[0] + tpl.inc_vs_ailment[1] * dyn_state.target_ailments[1]
         + tpl.inc_vs_ailment[2] * dyn_state.target_ailments[2] + tpl.inc_vs_ailment[3] * dyn_state.target_ailments[3]
-        + (if surrounded && tpl.is_attack { tpl.inc_atk_surrounded_sum } else { 0.0 })
+        + (if tpl.is_attack { tpl.inc_atk_surrounded_sum * around } else { 0.0 })
         + killer_instinct_inc
         + tpl.inc_dmg_recent_crit_8s_sum * crit_8s_uptime
         + (if tpl.inc_dmg_vs_immobilised > 0.0 && dyn_state.enemy_frozen { tpl.inc_dmg_vs_immobilised } else { 0.0 })
@@ -726,8 +739,8 @@ priv fn evaluate_hit_with_medved_stacks(
     let eff_echo_mult: f64 = unleash_echo_mult(tpl, atk_time, ancestral) * (if tpl.is_attack { 1.0 + dyn_state.parried_more } else { 1.0 })
     let defy_lk_w: f64 = if dyn_state.all_damage_lucky {
         1.0
-    } else if tpl.lucky_hits_while_surrounded && surrounded {
-        if dyn_state.use_clear_defy_lucky_prob { 0.40 } else { 1.0 }
+    } else if tpl.lucky_hits_while_surrounded && around > 0.0 {
+        if dyn_state.use_clear_defy_lucky_prob { 0.40 } else { around }
     } else {
         0.0
     }

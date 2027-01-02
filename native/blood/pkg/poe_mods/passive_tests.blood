@@ -1621,13 +1621,12 @@ test "W30B-01 R26 Wildwood Persistence, Shock chance/mag, General Electric, Flas
     assert ungated(p44527, sebbuild.poe_types.STAT_LIFE_FLASK_CHARGES_GAINED) == 0.0
     assert ungated(p44527, sebbuild.poe_types.STAT_MANA_FLASK_CHARGES_GAINED) == 0.0
 
-    // 7. Bonus check (W30A-05): Frenetic (40270) stays unparsed with 0 leak into unconditional damage
-    //    because STAT_FRENZY_DMG_8S (272u16) is not yet consumed by poe_sim / poe_sim_stats.
+    // 7. Frenetic (40270) counts only after a Frenzy Charge was spent, never as plain damage.
     let n40270 = raw.nodes[find_raw_node_idx(raw, 40270i32)]
     assert n40270.name == "Frenetic"
     let p40270 = parse_typed(cat, .Notable, n40270.name, n40270.stats.view_of(), all_arch)
     assert ungated(p40270, sebbuild.poe_types.STAT_INC_GENERIC_DMG) == 0.0
-    assert ungated(p40270, sebbuild.poe_types.STAT_FRENZY_DMG_8S) == 0.0
+    assert ungated(p40270, sebbuild.poe_types.STAT_FRENZY_DMG_8S) == 35.0
 }
 
 test "W31 scoped tree modifiers stay separate from unconditional bonuses" {
@@ -1782,5 +1781,18 @@ test "a skill of another kind gets its own answer from the passives of its weapo
         gates.difference(stats.view_of(), attack, warcry, 8u16, mut d)
         gates.difference(stats.view_of(), warcry, attack, 7u16, mut d)
         assert d.len() == 2u64 && d[0].val == 16.0 && d[0].skill_id == 8u16 && d[1].val == -16.0
+    }
+}
+
+test "Strike Range passives are read in metres" {
+    let cat = provide { std.sys.Host } { Catalog.load(DATA, sebbuild.poe_gems.load_gem_db(DATA)?)? }
+    let raw = provide { std.sys.SystemFs } { load_real_tree()? }
+    let all = sebbuild.poe_tree_data.ArchetypeMask.all()
+    let rows: [(i32, u16, f64); 4] = [(17372i32, sebbuild.poe_types.STAT_MELEE_STRIKE_RANGE_M, 0.2), (56366i32, sebbuild.poe_types.STAT_MELEE_RANGE_DAGGER_M, 0.4),
+        (9762i32, sebbuild.poe_types.STAT_MELEE_RANGE_SWORD_M, 0.1), (10048i32, sebbuild.poe_types.STAT_MELEE_RANGE_TWO_HAND_M, 0.3)]
+    for (id, key, metres) in rows {
+        let n = raw.nodes[find_raw_node_idx(raw, id)]
+        let v = lookup_delta(parse_typed(cat, .Notable, n.name, n.stats.view_of(), all).deltas.view_of(), key)
+        std.test.assert_eq("${n.name} ${v}", std.f64.abs(v - metres) < 1e-5, true)
     }
 }

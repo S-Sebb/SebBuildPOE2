@@ -59,6 +59,7 @@ priv fn spend_combo(mut st: TimelineState, cfg: TimelineConfig, slot: u64, t: f6
     st.culmination[slot] = Culmination {}
     if ailith && spent > 0i32 && cfg.max_pc > 0i32 {
         st.power_charges = std.num.min(cfg.max_pc, st.power_charges + 1i32)
+        st.moments.gained_power = t
         st.power_until = t + std.f64.max(0.0, 15.0 * (1.0 + cfg.charge_duration_inc_pct / 100.0))
     }
     spent
