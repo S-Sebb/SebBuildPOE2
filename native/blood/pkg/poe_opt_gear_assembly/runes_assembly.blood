@@ -2627,22 +2627,6 @@ pub fn effective_charm_slot_capacity(
     if total < 1i32 { 1i32 } else if total > 3i32 { 3i32 } else { total }
 }
 
-fn preferred_charm_names(ci_es_mode: bool) -> Vec<str> {
-    let pref = Vec.new<str>()
-    pref.push("Thawing Charm")
-    pref.push("Staunching Charm")
-    if !ci_es_mode {
-        pref.push("Amethyst Charm")
-    }
-    pref.push("Grounding Charm")
-    pref.push("Stone Charm")
-    pref.push("Silver Charm")
-    pref.push("Topaz Charm")
-    pref.push("Sapphire Charm")
-    pref.push("Ruby Charm")
-    pref
-}
-
 fn slice_contains_str(xs: [str], target: str) -> bool {
     for x in xs {
         if x == target {
@@ -2652,28 +2636,15 @@ fn slice_contains_str(xs: [str], target: str) -> bool {
     false
 }
 
+// Only a starting point: the search weighs every base and modifier afterwards.
 fn pick_next_charm_base(
-    cat: sebbuild.poe_catalog.Catalog,
-    charm_bases: [sebbuild.poe_types.BaseItemDef],
-    pref_charms: [str],
-    used_charms: [str],
-    char_lv: i32,
+    cat: sebbuild.poe_catalog.Catalog, used_charms: [str], ci: bool, char_lv: i32,
 ) -> Option<sebbuild.poe_types.BaseItemDef> {
-    for cname in pref_charms {
-        if slice_contains_str(used_charms, cname) { continue }
-        if find_charm_base_def(cat, charm_bases, cname) is .Some(cb) {
-            if cb.req_lv <= char_lv {
-                return .Some(cb)
-            }
-        }
-    }
-    for cb in charm_bases {
-        if !slice_contains_str(used_charms, cb.base_name) && cb.req_lv <= char_lv {
-            return .Some(cb.clone())
-        }
-    }
-    if used_charms.is_empty() && !charm_bases.is_empty() {
-        return .Some(charm_bases[0u64].clone())
+    for cb in cat.bases.view_of() {
+        if cb.item_class != "Charms" || cb.req_lv > char_lv || slice_contains_str(used_charms, cb.base_name) { continue }
+        // Chaos damage, which uses this one, is nothing to Chaos Inoculation.
+        if ci && cb.base_name == "Amethyst Charm" { continue }
+        return .Some(cb.clone())
     }
     .None
 }
@@ -2716,8 +2687,6 @@ pub fn sync_stage_charms_for_state(
     }
     if cap > 0i32 {
         let ci_es_mode = state_has_ci(out)
-        let charm_bases = sebbuild.poe_gear_synth.canonical_charm_bases()
-        let pref_charms = preferred_charm_names(ci_es_mode)
         let charm_slots: [sebbuild.poe_types.ItemSlot; 3] = [.Charm1, .Charm2, .Charm3]
         let max_charms = if cap > 3i32 { 3u64 } else { cap.to_u64() }
         let used_charms = Vec.new<str>()
@@ -2726,10 +2695,7 @@ pub fn sync_stage_charms_for_state(
             let preserved: Option<sebbuild.poe_types.LiteralItem> = .None
             for ch in existing_charms {
                 if ch.slot == sl {
-                    let skip_ci_amethyst = ci_es_mode && ch.base_name == "Amethyst Charm"
-                    if !skip_ci_amethyst && !used_charms.contains(ch.base_name) {
-                        preserved = .Some(sebbuild.poe_gear_synth.clone_literal_item(ch))
-                    }
+                    preserved = .Some(sebbuild.poe_gear_synth.clone_literal_item(ch))
                     break
                 }
             }
@@ -2739,9 +2705,7 @@ pub fn sync_stage_charms_for_state(
                     kept.push(ch)
                 }
                 .None => {
-                    if pick_next_charm_base(
-                        cat, charm_bases.view_of(), pref_charms.view_of(), used_charms.view_of(), stage.char_lv,
-                    ) is .Some(cb) {
+                    if pick_next_charm_base(cat, used_charms.view_of(), ci_es_mode, stage.char_lv) is .Some(cb) {
                         used_charms.push(cb.base_name.clone())
                         kept.push(make_stage_magic_charm(db, sl, cb, stage))
                     }
@@ -2751,22 +2715,6 @@ pub fn sync_stage_charms_for_state(
     }
     out.items = kept
     out
-}
-
-fn find_charm_base_def(
-    cat: sebbuild.poe_catalog.Catalog,
-    canonical: [sebbuild.poe_types.BaseItemDef],
-    name: str,
-) -> Option<sebbuild.poe_types.BaseItemDef> {
-    if sebbuild.poe_catalog.get_base_def(cat, name) is .Some(b) {
-        return .Some(b.clone())
-    }
-    for cb in canonical {
-        if cb.base_name == name {
-            return .Some(cb.clone())
-        }
-    }
-    .None
 }
 
 fn make_stage_magic_charm(
@@ -3038,7 +2986,6 @@ pub fn assemble_stage_items(
         let (mf_name, mf_req) = select_stage_flask_base(db, .ManaFlask1, flask_lv_cap)
         items.push(make_stage_magic_flask(db, .ManaFlask1, mf_name, mf_req, stage))
     }
-    let charm_bases = sebbuild.poe_gear_synth.canonical_charm_bases()
     let charm_slots: [sebbuild.poe_types.ItemSlot; 3] = [.Charm1, .Charm2, .Charm3]
     let max_charms = if belt_cslots > 3i32 { 3u64 } else if belt_cslots < 1i32 { 1u64 } else { belt_cslots.to_u64() }
     let used_charms = Vec.new<str>()
@@ -3054,7 +3001,6 @@ pub fn assemble_stage_items(
             }
         }
     }
-    let pref_charms = preferred_charm_names(params.ci_es_mode)
     for ci in 0u64..max_charms {
         let already = for (bi, _bit) in built_charms {
             if bi == ci { break true }
@@ -3070,9 +3016,7 @@ pub fn assemble_stage_items(
             }
             continue
         }
-        if pick_next_charm_base(
-            cat, charm_bases.view_of(), pref_charms.view_of(), used_charms.view_of(), stage.char_lv,
-        ) is .Some(cb) {
+        if pick_next_charm_base(cat, used_charms.view_of(), params.ci_es_mode, stage.char_lv) is .Some(cb) {
             used_charms.push(cb.base_name.clone())
             items.push(make_stage_magic_charm(db, charm_slots[ci], cb, stage))
         }
@@ -3120,6 +3064,43 @@ pub fn rolled_special_entry(
     }
 }
 
+// Every prefix and every suffix at its best tier. Prefixes decide what a Charm does and suffixes
+// how often, so another base shows its worth with each prefix beside one suffix. The base worn
+// now gets all pairs.
+priv fn magic_charms(
+    slot: sebbuild.poe_types.ItemSlot, stage: sebbuild.poe_types.StageSpec, base: sebbuild.poe_types.BaseItemDef,
+    pool: [sebbuild.poe_gear_synth.SpecialModEntry], all_pairs: bool,
+) -> Vec<sebbuild.poe_types.LiteralItem> {
+    let best = Vec.new<sebbuild.poe_gear_synth.SpecialModEntry>()
+    for m in pool {
+        let known = for b in best.view_of() { if b.group == m.group { break true } } else { false }
+        if known { continue }
+        let top = m.clone()
+        for o in pool { if o.group == m.group && o.level > top.level { top = o.clone() } }
+        best.push(top)
+    }
+    let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for p in best.view_of() {
+        if !p.is_prefix { continue }
+        for s in best.view_of() {
+            if s.is_prefix { continue }
+            for it in sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(slot, stage, [base.clone()], [p.clone(), s.clone()], 1u64) { out.push(it.clone()) }
+            if !all_pairs { break }
+        }
+    }
+    out
+}
+
+// Charms that differ only in lines without a counted effect would be evaluated twice, and so
+// would any two that nothing uses in a fight.
+priv fn new_charm_effect(it: sebbuild.poe_types.LiteralItem, mut seen: Vec<sebbuild.poe_types.Charm>) -> bool {
+    let .Some(found) = sebbuild.poe_items.charm_of(it, 0.0, 0.0, 0.0, 0.0) else { return true }
+    let c = if found.trigger == .Unknown { sebbuild.poe_types.Charm {} } else { found }
+    for s in seen.view_of() { if s == c { return false } }
+    seen.push(c)
+    true
+}
+
 pub fn stage_magic_alternatives(
     db: sebbuild.poe_items.ItemDatabase,
     cat: sebbuild.poe_catalog.Catalog,
@@ -3132,12 +3113,10 @@ pub fn stage_magic_alternatives(
     if slot == .ManaFlask1 && state_has_blood_magic(st) { return [] }
     let cap = std.num.min(stage.ilvl_cap, stage.char_lv)
     let names = Vec.new<str>()
-    let used = Vec.new<str>()
     if charm {
         let capacity = if state_has_oasis(st) { 0i32 } else { 1i32 + act2_charm_slot_quest_bonus(stage, st) }
         for it in st.items.view_of() {
             if it.slot == .Belt { capacity = effective_charm_slot_capacity(cat, it, stage, st) }
-            if it.slot != slot && is_charm_slot(it.slot) { used.push(it.base_name.clone()) }
         }
         if capacity < (if slot == .Charm1 { 1i32 } else if slot == .Charm2 { 2i32 } else { 3i32 }) { return [] }
     } else {
@@ -3148,12 +3127,13 @@ pub fn stage_magic_alternatives(
     let cls = if charm { "Charms" } else if slot == .ManaFlask1 { "Mana Flasks" } else { "Life Flasks" }
     let ci = state_has_ci(st)
     for b in db.bases.view_of() {
-        if b.item_class != cls || b.req_lv > cap || used.contains(b.base_name) || names.contains(b.base_name) { continue }
+        if b.item_class != cls || b.req_lv > cap || names.contains(b.base_name) { continue }
         if charm && ci && b.base_name == "Amethyst Charm" { continue }
         if !charm && !b.base_name.ends_with(if slot == .ManaFlask1 { "Mana Flask" } else { "Life Flask" }) { continue }
         names.push(b.base_name.clone())
     }
     let out = Vec.new<sebbuild.poe_types.LiteralItem>()
+    let effects = Vec.new<sebbuild.poe_types.Charm>()
     for name in names {
         let .Some(id) = db.base_by_name.lookup_str(name) else { continue }
         if id.to_u64() >= db.base_spawn_tags.len() { continue }
@@ -3164,9 +3144,13 @@ pub fn stage_magic_alternatives(
         for m in mods {
             if m.level > stage.ilvl_cap || m.level * 4i32 / 5i32 > stage.char_lv { continue }
             if !special_mod_matches(m, db.base_spawn_tags[id.to_u64()].view_of()) { continue }
+            if charm {
+                pool.push(rolled_special_entry(db.rules, .Flask, m, stage, m.mod_type == "Prefix", m.level.to_f64()))
+                continue
+            }
             // Only unconditional recovery and charge modifiers are simulated.
             let rank = match m.group_name {
-                "FlaskIncreasedRecoveryAmount" | "CharmIncreasedDuration" | "FlaskChargesUsed" => 3.0,
+                "FlaskIncreasedRecoveryAmount" | "FlaskChargesUsed" => 3.0,
                 "FlaskIncreasedRecoverySpeed" | "FlaskGainChargePerMinute" => 2.0,
                 "FlaskIncreasedMaxCharges" | "FlaskIncreasedChargesAdded" => 1.0,
                 _ => continue,
@@ -3174,9 +3158,14 @@ pub fn stage_magic_alternatives(
             pool.push(rolled_special_entry(db.rules, .Flask, m, stage, m.mod_type == "Prefix", rank + m.level.to_f64() / 100.0))
         }
         if pool.is_empty() { continue }
-        let options = sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(
-            slot, stage, [base.clone()], pool.view_of(), if !charm && name == names[0] { 6u64 } else { 1u64 },
-        )
+        let options = if charm {
+            let worn = for it in st.items.view_of() { if it.slot == slot { break it.base_name == name } } else { false }
+            magic_charms(slot, stage, base, pool.view_of(), worn)
+        } else {
+            sebbuild.poe_gear_synth.synthesize_optimal_flask_or_charm(
+                slot, stage, [base.clone()], pool.view_of(), if name == names[0] { 6u64 } else { 1u64 },
+            )
+        }
         for raw in options {
             let it = raw.clone()
             // Special pools have no ordinary mods_json table.
@@ -3185,7 +3174,9 @@ pub fn stage_magic_alternatives(
                 .Some(sebbuild.poe_items.finalize_item(db, mut it, base.req_lv, false)?)
             } catch { sebbuild.poe_items.ItemError { .. } => .None }
             if fin is .Some(f) {
-                if f.req_lv <= stage.char_lv && f.ilvl <= stage.ilvl_cap { out.push(f) }
+                if f.req_lv > stage.char_lv || f.ilvl > stage.ilvl_cap { continue }
+                if charm && !new_charm_effect(f, mut effects) { continue }
+                out.push(f)
             }
         }
     }
