@@ -2054,9 +2054,24 @@ fn state_derived_description_with_items_and_tree(
     let (ws1_res, ws2_res) = compute_stage_ele_res_pair_pct_with_context(
         sr, stage_spec, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
-    let (ws1_caps, ws2_caps) = compute_stage_ele_res_caps_pair_pct(
+    let (ws1_caps_raw, ws2_caps_raw) = compute_stage_ele_res_caps_pair_pct(
         sr, gem_db, item_db_opt, raw_tree, geom_opt, td_opt, pale_sovereign_affinities,
     )
+    let no_ele_res = false
+    for it in st.items {
+        for ln in it.unique_lines {
+            if sebbuild.poe_types.norm_key(ln).trim() == "you have no elemental resistances" {
+                no_ele_res = true
+                break
+            }
+        }
+        if no_ele_res { break }
+    }
+    let ws1_caps: (f64, f64, f64) = if no_ele_res { (0.0, 0.0, 0.0) } else { ws1_caps_raw }
+    let ws2_caps: (f64, f64, f64) = if no_ele_res { (0.0, 0.0, 0.0) } else { ws2_caps_raw }
+    if no_ele_res {
+        cautions.push(if is_zh { "裝備會將元素抗性設為 0%，不需堆元素抗性" } else { "Gear sets Elemental Resistances to 0% (no need to stack them)" })
+    }
     let pairs = Vec.new<((f64, f64, f64), (f64, f64, f64))>()
     if ws1_res is .Some(net) { pairs.push((net, ws1_caps)) }
     if ws2_res is .Some(net) { pairs.push((net, ws2_caps)) }
