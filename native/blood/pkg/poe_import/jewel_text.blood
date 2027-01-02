@@ -1,0 +1,153 @@
+// Reads jewels. Each line is matched against the text our own exporter writes for a pool
+// key, so what we can write we can read, and the rest is reported.
+namespace sebbuild.poe_import
+
+priv fn first_number(s: str) -> f64 {
+    let n = sebbuild.poe_items.extract_numbers(s)
+    if n.is_empty() { 0.0 } else { n[0u64] }
+}
+
+priv fn same_text(a: str, b: str) -> bool { sebbuild.poe_types.norm_key(a) == sebbuild.poe_types.norm_key(b) }
+
+priv fn key_for(line: str, keys: [str], text: |str, f64| -> str) -> Option<(str, f64)> {
+    let v = first_number(line)
+    for k in keys { if same_text(text(k, v), line) { return .Some((k.clone(), v)) } }
+    .None
+}
+
+priv fn strip_head(line: str, head: str) -> Option<str> { if line.starts_with(head) { .Some(line[head.len()..line.len()].clone()) } else { .None } }
+
+priv fn between(line: str, head: str, tail: str) -> Option<str> {
+    if line.starts_with(head) && line.ends_with(tail) && line.len() > head.len() + tail.len() { .Some(line[head.len()..line.len() - tail.len()].clone()) } else { .None }
+}
+
+const SMALL: str = "Small Passive Skills in Radius also grant "
+const NOTABLE: str = "Notable Passive Skills in Radius also grant "
+
+// PoB2 shows the lines of a crafted Time-Lost jewel without what they apply to.
+priv fn time_lost_target(base: str, key: str, val: f64) -> str {
+    for target in ["notable", "small"] {
+        for des in [false, true] {
+            if sebbuild.poe_jewels.time_lost_pool_spec(base, target, key, des) is .Some(s) { if val >= s.min_val && val <= s.max_val { return target.clone() } }
+        }
+    }
+    "small"
+}
+
+fn read_jewel(t: ItemText, nid: i32, mut lost: Vec<str>) -> Option<sebbuild.poe_types.JewelRecord> {
+    let timeless = t.base.starts_with("Time-Lost ")
+    let base = if timeless { t.base[10u64..t.base.len()].clone() } else { t.base.clone() }
+    let j = sebbuild.poe_types.JewelRecord { kind: .StandardRare, socket_nid: nid, name: t.name.clone(), base_name: base.clone(), is_corrupted: t.corrupted }
+    if t.rarity == .Unique {
+        j.base_name = t.base.clone()
+        match t.name {
+            "From Nothing" => { j.kind = .FromNothing }, "Controlled Metamorphosis" => { j.kind = .ControlledMetamorphosis },
+            "Prism of Belief" => { j.kind = .PrismOfBelief }, "Flesh Crucible" => { j.kind = .FleshCrucible },
+            "Megalomaniac" => { j.kind = .Megalomaniac }, "Against the Darkness" => { j.kind = .AgainstTheDarkness },
+            "Heart of the Well" => { j.kind = .HeartOfTheWell }, "Grand Spectrum" => { j.kind = .GrandSpectrum },
+            "The Adorned" => { j.kind = .TheAdorned }, "Heroic Tragedy" => { j.kind = .HeroicTragedy },
+            "Undying Hate" => { j.kind = .UndyingHate }, "Voices" => { j.kind = .Voices },
+            "Split Personality" => { j.kind = .SplitPersonality }, "Pale Sovereign's Demand" => { j.kind = .PaleSovereignsDemand },
+            _ => { lost.push("jewel ${t.name}"); return .None },
+        }
+    } else if timeless {
+        j.kind = .TimeLost
+        j.ring_name = sebbuild.poe_types.norm_key(t.radius)
+    }
+    for l in t.enchants { if !read_unique_line(mut j, l) { read_corruption(mut j, l, mut lost) } }
+    for l in t.implicits { if !read_unique_line(mut j, l) { read_corruption(mut j, l, mut lost) } }
+    for l in t.explicits {
+        if read_unique_line(mut j, l) { continue }
+        let found: Option<(str, f64)> = match j.kind {
+            .HeartOfTheWell => key_for(l, sebbuild.poe_jewels.heart_of_the_well_keys().view_of(), |k, v| sebbuild.poe_export_core.format_heart_of_the_well_mod_line(k, v)),
+            .AgainstTheDarkness => key_for(l, sebbuild.poe_jewels.against_the_darkness_keys().view_of(), |k, v| darkness_text(k, v, l)),
+            .UndyingHate => key_for(l, sebbuild.poe_jewels.undying_hate_keys().view_of(), |k, v| sebbuild.poe_export_core.format_undying_hate_mod_line(k, v)),
+            .TimeLost => time_lost_line(mut j, l),
+            .StandardRare => key_for(l, sebbuild.poe_jewels.rare_jewel_keys().view_of(), |k, v| sebbuild.poe_export_core.format_rare_mod_line(k, v)),
+            _ => .None,
+        }
+        match found {
+            .Some((k, v)) => { if !k.is_empty() { j.mod_keys.push(k); j.mod_vals.push(v) } },
+            .None => lost.push("jewel line on ${t.name}: $l"),
+        }
+    }
+    if j.kind == .GrandSpectrum { j.mod_keys = [sebbuild.poe_types.norm_key(base)]; j.mod_vals = [0.0] }
+    .Some(j)
+}
+
+// The file may leave out which passives the line is for.
+priv fn darkness_text(key: str, val: f64, line: str) -> str {
+    let full = sebbuild.poe_export_core.format_against_the_darkness_mod_line(key, val)
+    if line.contains("Passive Skills in Radius") { return full }
+    if strip_head(full, SMALL) is .Some(s) { return s }
+    strip_head(full, NOTABLE) ?? full
+}
+
+priv fn time_lost_line(mut j: sebbuild.poe_types.JewelRecord, l: str) -> Option<(str, f64)> {
+    if l.ends_with(" Passive Skills in Radius") && l.contains("% increased Effect of ") {
+        j.mod_targets.push("")
+        return .Some((if l.contains("Notable") { "notable_effect_pct" } else { "small_effect_pct" }, first_number(l)))
+    }
+    // The drawback of a larger radius is part of the radius.
+    if l.starts_with("Upgrades Radius to ") || l.ends_with("% reduced Effect of Small Passive Skills in Radius") { return .Some(("", 0.0)) }
+    let (target, text) = if strip_head(l, SMALL) is .Some(s) { ("small", s) } else if strip_head(l, NOTABLE) is .Some(s) { ("notable", s) } else { ("", l.clone()) }
+    let Option.Some((k, v)) = key_for(text, sebbuild.poe_jewels.rare_jewel_keys().view_of(), |k, v| sebbuild.poe_export_core.format_rare_mod_line(k, v)) else { return .None }
+    j.mod_targets.push(if target.is_empty() { time_lost_target(j.base_name, k, v) } else { target })
+    .Some((k, v))
+}
+
+// Lines that say which one it is, and lines that only repeat the jewel's rule.
+priv fn read_unique_line(mut j: sebbuild.poe_types.JewelRecord, l: str) -> bool {
+    match j.kind {
+        .FromNothing => { if between(l, "Passives in Radius of ", " can be Allocated without being connected to your tree") is .Some(k) { j.keystone_name = k; return true } },
+        .ControlledMetamorphosis => {
+            if between(l, "Only affects Passives in ", " Ring") is .Some(k) { j.ring_name = sebbuild.poe_types.norm_key(k).replace(" ", "_").replace("-", "_"); return true }
+            if l.contains("to all Elemental Resistances") { j.ele_res_penalty = first_number(l); return true }
+            return l.starts_with("Passives in Radius can be Allocated")
+        },
+        .PrismOfBelief => { if l.contains(" to Level of all ") { let at = l.find(" all ") ?? 0u64; j.level_bonus = first_number(l).to_i32(); j.skill_name = l[at + 5u64..l.len() - " Skills".len()].clone(); return true } },
+        .FleshCrucible => {
+            if l.contains("% less ") {
+                j.penalty_pct = first_number(l).to_i32()
+                let low = sebbuild.poe_types.norm_key(l)
+                j.penalty_type = if low.contains("defences") { "less_defences" } else if low.contains("life") { "less_life" } else if low.contains("mana") { "less_mana" }
+                    else if low.contains("movement") { "less_ms" } else if low.contains("spirit") { "less_spirit" } else { "less_damage" }
+                return true
+            }
+            if sebbuild.poe_items.extract_numbers(l).is_empty() { j.keystone_name = strip_head(l, "Allocates ") ?? l.clone(); return true }
+        },
+        .Megalomaniac => { if strip_head(l, "Allocates ") is .Some(n) { j.notables.push(n); return true } },
+        .PaleSovereignsDemand => { if l.ends_with(" Affinity") { j.notables.push(strip_head(l, "Grants ") ?? l.clone()); return true } },
+        .GrandSpectrum => return l.ends_with("per socketed Grand Spectrum"),
+        .Voices => { if l.ends_with("Sinister Jewel sockets") || l.ends_with("Sinister Jewel socket") { j.level_bonus = first_number(l).to_i32(); return true } },
+        .SplitPersonality => { if between(l, "Can Allocate Passive Skills from the ", "'s starting point") is .Some(c) { j.leader = c.clone(); j.keystone_name = c; return true } },
+        .HeroicTragedy | .UndyingHate => {
+            if l.starts_with("Remembrancing ") || l.starts_with("Glorifying ") {
+                j.seed = first_number(l).to_i32()
+                let words = std.text.split(l, " ")
+                j.leader = words[words.len() - 1u64].clone()
+                j.keystone_name = j.leader.clone()
+                return true
+            }
+            return l.starts_with("Passives in radius are Conquered") || l == "Historic" || l.starts_with("Desecration makes")
+        },
+        .TheAdorned => {
+            if l.contains("Jewel Socket Passive Skills") {
+                if l.contains("Rare Jewels") { j.mod_vals = [0.0, first_number(l)]; j.mod_keys = ["", ""] } else { j.mod_vals = [first_number(l)]; j.mod_keys = [""] }
+                return true
+            }
+        },
+        _ => {},
+    }
+    false
+}
+
+priv fn read_corruption(mut j: sebbuild.poe_types.JewelRecord, l: str, mut lost: Vec<str>) {
+    let keys: [str; 11] = ["strength", "dexterity", "intelligence", "fire_res", "cold_res", "lightning_res", "chaos_res", "immune_maim", "cannot_be_hindered", "corrupted_blood_immunity", "cannot_be_blinded"]
+    match key_for(l, keys, |k, v| sebbuild.poe_export_core.format_corrupt_implicit_line(k, v)) {
+        .Some((k, v)) => {
+            if !j.corrupt_implicit_key.is_empty() { lost.push("second corruption on ${j.name}: $l"); return }
+            j.corrupt_implicit_key = k; j.corrupt_implicit_val = if v == 0.0 { 1.0 } else { v } },
+        .None => lost.push("jewel implicit on ${j.name}: $l"),
+    }
+}

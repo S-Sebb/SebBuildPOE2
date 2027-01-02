@@ -441,7 +441,7 @@ pub fn format_unified_pob_item_simple(item: sebbuild.poe_types.LiteralItem) -> s
 // Jewel Formatting (all 16 PoE2 1.0+ JewelKind families)
 // ---------------------------------------------------------------------------
 
-fn ring_display_name(ring: str) -> str {
+pub fn ring_display_name(ring: str) -> str {
     match ring {
         "very_small" => "Very Small",
         "small" => "Small",
@@ -489,7 +489,7 @@ fn format_adorned_penalty_line(pen_key: str, pen_val: i32) -> str {
     }
 }
 
-fn format_corrupt_implicit_line(key: str, val: f64) -> str {
+pub fn format_corrupt_implicit_line(key: str, val: f64) -> str {
     let v = fmt_num_compact(val)
     match key {
         "strength" => "+${v} to Strength",
@@ -548,7 +548,7 @@ fn is_time_lost_notable_only_key(key: str) -> bool {
     }
 }
 
-fn format_rare_mod_line(key: str, val: f64) -> str {
+pub fn format_rare_mod_line(key: str, val: f64) -> str {
     let v = fmt_num_compact(val)
     match key {
         "ailment_chance_inc" => "${v}% increased chance to inflict Ailments",
@@ -897,7 +897,7 @@ pub fn format_heart_of_the_well_mod_line(key: str, val: f64) -> str {
     }
 }
 
-fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
+pub fn format_against_the_darkness_mod_line(key: str, val: f64) -> str {
     let v = fmt_num_compact(val)
     match key {
         "notable_extra_chaos" => "Notable Passive Skills in Radius also grant Gain ${v}% of Damage as Extra Chaos Damage",

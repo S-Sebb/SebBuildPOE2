@@ -280,6 +280,7 @@ pub fn dispatch_cli_streaming(args: [str], stream_progress: bool) -> CmdOutput n
         .Compare { args: cargs } => run_compare_cmd(root, cargs),
         .Unified { args: uargs } => run_unified_optimize_ex(root, uargs, stream_progress),
         .Sim { args: sargs } => run_sim_command_ex(root, sargs, stream_progress),
+        .Import { args: iargs } => run_import_command(root, iargs),
     }
 }
 

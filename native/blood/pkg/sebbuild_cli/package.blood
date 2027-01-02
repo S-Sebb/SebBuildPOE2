@@ -13,7 +13,9 @@ Package {
         Dep { name: "sebbuild.poe_audit", caps: [.Fs, .Env, .Process, .Scheduler] }
         Dep { name: "sebbuild.poe_export", caps: [.Fs, .Env, .Process] }
         Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
         Dep { name: "sebbuild.poe_opt_io" }
+        Dep { name: "sebbuild.poe_import", caps: [.Fs, .Env, .Process] }
         Dep { name: "sebbuild.poe_optimizer", caps: [.Fs, .Env, .Process, .Stdio, .Clock, .Scheduler] }
     ]
 }

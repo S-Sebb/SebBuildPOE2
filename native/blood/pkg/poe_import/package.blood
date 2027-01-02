@@ -1,0 +1,19 @@
+Package {
+    name: "sebbuild.poe_import"
+    version: "0.1.0"
+    caps: [.Fs, .Env, .Process]
+    deps: [
+        Dep { name: "sebbuild.poe_types" }
+        Dep { name: "sebbuild.poe_mods", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_mechanics" }
+        Dep { name: "sebbuild.poe_gems", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_items", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_uniques", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_jewels", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_tree_data", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_specs" }
+        Dep { name: "sebbuild.poe_sim", caps: [.Fs] }
+        Dep { name: "sebbuild.poe_export_core" }
+        Dep { name: "sebbuild.poe_pob_runner", caps: [.Fs, .Env, .Process] }
+    ]
+}

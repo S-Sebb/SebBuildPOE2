@@ -41,6 +41,12 @@ pub struct SimArgs {
     pub as_json: bool = false,
 }
 
+pub struct ImportArgs {
+    pub paths: Vec<str>,
+    pub out_dir: Option<str> = .None,
+    pub as_json: bool = false,
+}
+
 pub enum CliCommand {
     Help,
     PrintVersion,
@@ -48,6 +54,7 @@ pub enum CliCommand {
     Compare { args: CompareArgs },
     Unified { args: UnifiedArgs },
     Sim { args: SimArgs },
+    Import { args: ImportArgs },
 }
 
 pub struct ParsedCli {
@@ -64,7 +71,7 @@ priv fn parse_err(msg: str) -> CliParseError {
 }
 
 pub fn top_level_help_text() -> str {
-    "usage: sebbuild [-h] [-V] [--repo-root PATH] {compare,version,unified,sim} ...\n\nPoE2 1.0 discrete-event combat simulators, tree optimizers, and 10-stage BuildPlanner generators.\n\noptions:\n  -h, --help            show this help message and exit\n  -V, --version         show program's version number and exit\n  --repo-root PATH      override SebBuildPOE2 repository root directory\n\nsubcommands:\n  version               Print project version and per-build manifest versions\n  compare               Replay complete public PoB2 XMLs under the local Pinnacle configuration\n  unified               Run the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor\n  sim                   Evaluate committed *_unified_results.json across stages via poe_sim\n"
+    "usage: sebbuild [-h] [-V] [--repo-root PATH] {compare,version,unified,sim,import} ...\n\nPoE2 1.0 discrete-event combat simulators, tree optimizers, and 10-stage BuildPlanner generators.\n\noptions:\n  -h, --help            show this help message and exit\n  -V, --version         show program's version number and exit\n  --repo-root PATH      override SebBuildPOE2 repository root directory\n\nsubcommands:\n  version               Print project version and per-build manifest versions\n  compare               Replay complete public PoB2 XMLs under the local Pinnacle configuration\n  unified               Run the unified PoE2 1.0+ optimizer, exporter, and 4-pillar auditor\n  sim                   Evaluate committed *_unified_results.json across stages via poe_sim\n  import                Read public PoB2 XMLs, simulate them and list what is ignored\n"
 }
 
 pub fn version_help_text() -> str {
@@ -617,6 +624,38 @@ priv fn parse_sim_args(args: [str], start: u64, init_repo_root: Option<str>) -> 
     }
 }
 
+pub fn import_help_text() -> str {
+    "usage: sebbuild import [-h] [--json] [--out-dir DIR] [--repo-root PATH] xml [xml ...]\n\nRead public PoB2 XMLs as builds, simulate them, and list what could not be carried over\nand every line the simulator gives no effect. --out-dir also writes each build back as a\nPoB2 XML, to compare it with the original there.\n"
+}
+
+priv fn parse_import_args(args: [str], start: u64, init_repo_root: Option<str>) -> ParsedCli fails { CliParseError } {
+    let repo_root = clone_opt_str(init_repo_root)
+    let out = ImportArgs { paths: [] }
+    let i = start
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" { return ParsedCli { repo_root: repo_root, command: .Help } }
+        if a == "--json" { out.as_json = true; i += 1u64; continue }
+        if a == "--repo-root" || a.starts_with("--repo-root=") {
+            let (v, next_i) = take_flag_value(args, i, "--repo-root")?
+            repo_root = .Some(v)
+            i = next_i
+            continue
+        }
+        if a == "--out-dir" || a.starts_with("--out-dir=") {
+            let (v, next_i) = take_flag_value(args, i, "--out-dir")?
+            out.out_dir = .Some(v)
+            i = next_i
+            continue
+        }
+        if a.starts_with("-") { fail parse_err("unrecognized arguments: ${a}") }
+        out.paths.push(a.clone())
+        i += 1u64
+    }
+    if out.paths.is_empty() { fail parse_err("import: the following arguments are required: xml") }
+    ParsedCli { repo_root: repo_root, command: .Import { args: out } }
+}
+
 pub fn parse_cli(args: [str]) -> ParsedCli fails { CliParseError } {
     let repo_root: Option<str> = .None
     let i = 0u64
@@ -638,7 +677,8 @@ pub fn parse_cli(args: [str]) -> ParsedCli fails { CliParseError } {
                 "compare" => parse_compare_args(args, i + 1u64, repo_root)?,
                 "unified" => parse_unified_args(args, i + 1u64, repo_root)?,
                 "sim" => parse_sim_args(args, i + 1u64, repo_root)?,
-                _ => fail parse_err("invalid choice: '${a}' (choose from 'compare', 'version', 'unified', 'sim')"),
+                "import" => parse_import_args(args, i + 1u64, repo_root)?,
+                _ => fail parse_err("invalid choice: '${a}' (choose from 'compare', 'version', 'unified', 'sim', 'import')"),
             }
         }
     }
@@ -665,6 +705,7 @@ pub fn help_text_for_args(args: [str]) -> str {
                 "compare" => compare_help_text(),
                 "unified" => unified_help_text(),
                 "sim" => sim_help_text(),
+                "import" => import_help_text(),
                 _ => top_level_help_text(),
             }
         }

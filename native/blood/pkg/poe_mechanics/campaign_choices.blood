@@ -355,6 +355,25 @@ pub fn pob2_quest_reward_nodes_and_overrides(
     (nodes, vars)
 }
 
+// The choices behind PoB2's effect ids, the inverse of `pob2_quest_reward_nodes_and_overrides`.
+pub fn campaign_choices_from_effects(effects: [i32]) -> sebbuild.poe_types.CampaignChoices {
+    let cc = sebbuild.poe_types.CampaignChoices {}
+    for e in effects {
+        match e {
+            53229i32 => { cc.clan_relic = .PresenceAoe }, 59392i32 => { cc.clan_relic = .CharmCharges },
+            51539i32 => { cc.venom_draught = .StunThreshold }, 1322i32 => { cc.venom_draught = .EleAilmentThreshold },
+            23584i32 => { cc.venom_draught = .ManaRegen },
+            28411i32 => { cc.tattoo_ngamahu = .Attr }, 47471i32 => { cc.tattoo_ngamahu = .Res },
+            27836i32 => { cc.tattoo_hinekora = .Attr }, 24890i32 => { cc.tattoo_hinekora = .Res },
+            29191i32 => { cc.tattoo_tasalio = .Attr }, 37405i32 => { cc.tattoo_tasalio = .Res },
+            28333i32 => { cc.karui_lesson = .Rakiata }, 53541i32 => { cc.karui_lesson = .Kaom },
+            37114i32 => { cc.goddess_of_justice = .FlaskLife }, 57480i32 => { cc.goddess_of_justice = .FlaskMana },
+            _ => {},
+        }
+    }
+    cc
+}
+
 pub fn format_campaign_quest_guide_line(stage: i32, cc: sebbuild.poe_types.CampaignChoices, locale: sebbuild.poe_types.ExportLocale) -> Option<str> {
     if locale == .ZhTw {
         if stage == 2i32 {

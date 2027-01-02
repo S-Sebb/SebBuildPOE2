@@ -1,0 +1,69 @@
+// Every key of the pools in pools.blood, for reading a jewel's text back into its keys.
+namespace sebbuild.poe_jewels
+
+// Rare, Magic and Time-Lost jewels.
+pub fn rare_jewel_keys() -> Vec<str> {
+    [
+        "ailment_chance_inc", "ailment_mag", "armour_break_inc", "armour_evasion_energy_shield", "bleed_duration_inc", "blind_effect_inc",
+        "bow_acc_inc", "cast_speed", "cdr", "chain_from_terrain_chance", "charm_charges_gained", "charm_charges_per_second", "charm_duration",
+        "chill_duration", "crit_ailment_mag", "crossbow_reload_speed", "curse_aoe_inc", "curse_duration", "curse_mag_inc", "damage_recoup_life",
+        "damage_recoup_mana", "damaging_ailment_duration", "ele_ailment_duration", "ele_ailment_threshold_inc", "es_to_ailment_threshold",
+        "es_to_stun_threshold", "faster_ailment_dmg", "faster_curse_activation_pct", "faster_debuff_expiry_pct", "faster_es_recharge_start",
+        "flask_charges_gained", "flask_duration", "flask_life_rec_inc", "flask_mana_recovery", "fork_extra_proj_chance", "freeze_buildup_inc",
+        "freeze_threshold", "hazard_rearm_chance", "herald_dmg_inc", "hit_critical", "ignite_mag_inc", "impale_mag_inc", "inc_acc", "inc_ambush",
+        "inc_aoe", "inc_armour", "inc_armour_break_dur", "inc_as", "inc_attack", "inc_banner_aoe", "inc_banner_duration", "inc_banner_glory",
+        "inc_bleed_mag", "inc_block", "inc_bow", "inc_chaos", "inc_cold", "inc_companion_dmg", "inc_companion_life", "inc_crit_dmg", "inc_crossbow",
+        "inc_dagger", "inc_dmg_active_charm", "inc_dmg_recent_corpse", "inc_dmg_shapeshifted", "inc_dmg_vs_armour_broken", "inc_dmg_vs_rare_unique",
+        "inc_ele", "inc_empowered", "inc_es", "inc_evasion", "inc_fire", "inc_flammability_mag", "inc_focus_es", "inc_fragment_dmg",
+        "inc_hazard_dmg", "inc_knockback_dist", "inc_life_leeched", "inc_life_regen_rate", "inc_light", "inc_mace", "inc_mana_leeched", "inc_melee",
+        "inc_melee_dmg_recent_proj", "inc_ms", "inc_parry_dmg", "inc_phys", "inc_plant_dmg", "inc_proj", "inc_proj_dmg_recent_melee",
+        "inc_quarterstaff", "inc_quiver_bonuses", "inc_shield_defences", "inc_spear", "inc_spell", "inc_sword", "inc_thorns_dmg", "inc_totem_dmg",
+        "inc_totem_life", "inc_totem_placement_speed", "inc_trap_dmg", "inc_triggered_spell_dmg", "inc_warcry_dmg", "life",
+        "life_flask_charges_gained", "life_flask_charges_per_s", "mace_stun_buildup", "mana_cost_efficiency", "mana_cost_to_life_pct",
+        "mana_flask_charges_gained", "mana_flask_charges_per_s", "mana_on_kill_pct", "mana_pct", "mana_regen_pct", "mark_duration",
+        "mark_effect_inc", "mark_use_speed", "max_cold_res", "max_fire_res", "max_impales", "max_light_res", "max_rage", "meta_energy_gain_inc",
+        "minion_aoe", "minion_attack_speed", "minion_chaos_res", "minion_crit_chance", "minion_crit_dmg", "minion_ele_res", "minion_inc_dmg",
+        "minion_life", "minion_pdr_pct", "mom_pct", "offering_duration", "offering_life", "parried_debuff_duration", "pen_cold", "pen_fire",
+        "pen_light", "pin_buildup_inc", "poison_duration", "poison_mag_inc", "presence_aoe_inc", "proj_speed_inc", "quarterstaff_freeze_buildup",
+        "rage_on_melee_hit", "rage_when_hit", "recoup_life_pct", "recover_life_on_kill", "reduced_slow_potency_pct", "regenerate_life",
+        "sand_disk_aoe_inc", "sand_disk_travel_distance_inc", "shade_dur_inc", "shade_life", "shock_chance_inc", "shock_duration", "shock_mag_inc",
+        "skill_dur_inc", "stun_buildup_inc", "stun_threshold_during_parry", "stun_threshold_inc", "stun_threshold_no_recent_stun",
+        "surpassing_chance_fissure", "surpassing_chance_impale_extract", "surpassing_chance_pierce", "trap_cdr", "warcry_cdr", "warcry_speed",
+        "wither_mag_inc",
+    ]
+}
+
+pub fn heart_of_the_well_keys() -> Vec<str> {
+    [
+        "aggravate_bleeding_chance", "all_max_ele_res", "armour_body_armour", "attack_speed_presence", "charm_effect", "charm_free_trigger_chance",
+        "charm_recover_mana", "cooldown_recovery", "culling_strike_threshold", "damage_companion_presence", "es_body_armour", "evasion_body_armour",
+        "exposure_effect", "extra_chaos", "extra_cold", "extra_fire", "extra_lightning", "ice_crystal_life", "instant_leech",
+        "life_regen_after_flask", "lightning_lucky", "mana_cost_efficiency", "mana_regen_moving", "minions_life_as_extra_es", "minions_life_regen",
+        "minions_revive_speed", "phys_prevented_recouped_life", "phys_thorns_from_body_armour", "recoup_speed", "recover_life_on_poisoned_kill",
+        "skill_effect_duration", "skill_speed", "surpassing_pierce_chance", "thorns_crit_chance", "trigger_refund_half_energy", "ailment_chance",
+        "attack_speed", "bleed_chance", "cast_speed", "cooldown_recovery_suffix", "crit_chance", "crit_damage_bonus", "damage_recouped_as_life",
+        "damage_taken_from_mana", "damaging_ailments_faster", "debuffs_expire_faster", "ele_ailment_threshold", "es_to_ailment_threshold",
+        "es_to_stun_threshold", "flask_charges_gained", "flask_duration", "life_regen_rate", "mana_cost_converted_to_life", "mana_regen_rate",
+        "max_cold_res", "max_fire_res", "max_lightning_res", "minions_all_ele_res", "minions_attack_cast_speed", "minions_crit_chance",
+        "minions_pdr", "movement_speed", "poison_chance", "rage_on_melee_hit", "rage_when_hit", "recover_life_on_kill", "recover_mana_on_kill",
+        "reduced_slow_potency", "skill_effect_duration_suffix", "spell_crit_chance", "spell_crit_damage_bonus", "stun_buildup", "stun_threshold",
+    ]
+}
+
+pub fn against_the_darkness_keys() -> Vec<str> {
+    [
+        "notable_extra_chaos", "notable_extra_cold", "notable_extra_fire", "notable_extra_lightning", "notable_max_chaos_res",
+        "notable_max_cold_res", "notable_max_fire_res", "notable_max_lightning_res", "notable_pct_dex", "notable_pct_int", "notable_pct_str",
+        "notable_spirit", "small_chaos_res", "small_cold_res", "small_fire_res", "small_flat_life", "small_flat_mana", "small_lightning_res",
+        "small_reduced_freeze_dur", "small_reduced_ignite_dur", "small_reduced_shock_dur",
+    ]
+}
+
+pub fn undying_hate_keys() -> Vec<str> {
+    [
+        "attr_all_attributes", "attr_dexterity", "attr_intelligence", "attr_strength", "attr_tribute", "small_armour", "small_attack_damage",
+        "small_chaos_damage", "small_ele_ailment_threshold", "small_elemental_damage", "small_energy_shield", "small_evasion",
+        "small_life_regen_rate", "small_mana_regen_rate", "small_minion_damage", "small_physical_damage", "small_spell_damage",
+        "small_stun_threshold",
+    ]
+}

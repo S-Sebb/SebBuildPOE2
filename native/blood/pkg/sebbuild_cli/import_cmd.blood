@@ -1,0 +1,182 @@
+// `sebbuild import`: public PoB2 XMLs through our simulator.
+namespace sebbuild.sebbuild_cli
+
+struct ImportRow {
+    path: str,
+    problem: str = "",
+    build: Option<sebbuild.poe_import.ImportedBuild> = .None,
+    result: Option<sebbuild.poe_import.Assessment> = .None,
+    saved_as: str = "",
+}
+
+// Our value, and the name under which a PoB2 file saves the same one.
+priv fn sheet_rows(a: sebbuild.poe_import.Assessment) -> Vec<(str, f64)> {
+    if a.active_set > a.sheet.len().to_i32() { return [] }
+    let at = if a.active_set == 2i32 && a.sheet.len() > 1u64 { 1u64 } else { 0u64 }
+    let p = a.sheet[at]
+    let s = p.stats
+    let spirit = if at == 1u64 { a.sim.spirit_total_ws2 } else { a.sim.spirit_total_ws1 }
+    [
+        ("Str", s.str_val), ("Dex", s.dex_val), ("Int", s.int_val), ("Life", s.max_life), ("Mana", s.max_mana), ("EnergyShield", s.max_es),
+        ("Armour", s.armour - s.combat_leech_armour), ("Evasion", p.pob_evasion), ("Spirit", spirit),
+        ("FireResist", s.res[1u64]), ("ColdResist", s.res[2u64]), ("LightningResist", s.res[3u64]), ("ChaosResist", s.res[4u64]),
+    ]
+}
+
+priv fn saved_stat(b: sebbuild.poe_import.ImportedBuild, name: str) -> Option<f64> {
+    for (n, v) in b.stats { if n == name { return .Some(v) } }
+    .None
+}
+
+priv fn stem_of(path: str) -> str {
+    let parts = std.text.split(path, "/")
+    let last = parts[parts.len() - 1u64]
+    if last.ends_with(".xml") { last[0u64..last.len() - 4u64].clone() } else { last.clone() }
+}
+
+// The build on its own, as our exporter writes it for PoB2.
+priv fn export_back(world: sebbuild.poe_sim.WorldContext, a: sebbuild.poe_import.Assessment) -> Result<str, str> needs { std.sys.Fs } {
+    let Option.Some(spec) = sebbuild.poe_specs.get_build_spec(a.build_id) else { return .Err("unknown build") }
+    spec.class_name = a.state.class_name.clone()
+    spec.tree_root = sebbuild.poe_specs.class_start_node(a.state.class_name) ?? spec.tree_root
+    spec.allowed_ascendancies = [a.state.ascendancy.clone()]
+    let results = sebbuild.poe_types.UnifiedBuildResults {
+        schema_version: "", build_id: a.build_id.clone(), display_name: "", class_name: a.state.class_name.clone(),
+        tree_root: spec.tree_root, config: sebbuild.poe_types.OptimizerConfig {}, stages: [],
+    }
+    let Option.Some(stage) = sebbuild.poe_specs.find_stage_by_num(spec, a.stage_num) else { return .Err("unknown stage") }
+    results.stages.push(sebbuild.poe_types.UnifiedStageResult {
+        stage_num: a.stage_num, stage_name: stage.name.clone(), tier: stage.tier, state: sebbuild.poe_sim.hydrate_state_for_eval(world, a.state), sim: a.sim.clone(), elapsed_s: 0.0, respec_from_prev: 0i32, passive_audit_complete: false,
+    })
+    let paths = sebbuild.poe_types.repo_paths(world.repo_root)
+    sebbuild.poe_export.build_unified_pob2_xml_full_checked_with_variants_and_jewels_and_affs(
+        spec, results, world.raw_tree, world.gems, .Some(world.items.clone()), sebbuild.poe_export.load_support_pob_gem_ids(paths.poe2db_dir),
+        sebbuild.poe_export.load_tree_variants(paths.tree_json), .Some(world.jewel_geom.clone()), .Some(world.timeless.clone()),
+        world.pale_sovereign_affinities, .Some(if a.active_set == 2i32 { 2u8 } else { 1u8 }),
+    )
+}
+
+priv fn write_row(mut w: std.json.Writer, r: ImportRow) {
+    w.begin_object()
+    w.field_str("file", r.path)
+    if !r.problem.is_empty() { w.field_str("problem", r.problem) }
+    if r.build is .Some(b) {
+        w.field_str("class", b.class_name)
+        w.field_str("ascendancy", b.ascendancy)
+        w.field_i64("level", b.level.to_i64())
+        w.field_str("file_main", b.main_skill)
+        w.key("lost")
+        w.begin_array()
+        for l in b.lost { w.str(l) }
+        w.end_array()
+        w.key("ignored")
+        w.begin_array()
+        for i in b.ignored {
+            w.begin_object()
+            w.field_str("kind", i.kind)
+            w.field_str("owner", i.owner)
+            w.field_str("line", i.line)
+            w.field_bool("drawback", i.drawback)
+            w.end_object()
+        }
+        w.end_array()
+        if r.result is .Some(a) {
+            w.field_str("build_id", a.build_id)
+            w.field_i64("stage", a.stage_num.to_i64())
+            w.field_i64("active_set", a.active_set.to_i64())
+            w.field_str("boss_skill", a.state.primary_boss_skill)
+            w.field_str("clear_skill", a.state.primary_clear_skill)
+            w.field_f64("boss_dps", a.sim.boss_dps)
+            w.field_f64("clear_dps", a.sim.clear_dps)
+            w.field_f64("exp_dps", a.sim.exp_clear_dps)
+            w.field_f64("ehp", a.sim.sim_ehp_min)
+            w.key("sheet")
+            w.begin_object()
+            for (name, ours) in sheet_rows(a) {
+                w.key(name)
+                w.begin_array()
+                w.f64(ours)
+                if saved_stat(b, name) is .Some(v) { w.f64(v) }
+                w.end_array()
+            }
+            w.end_object()
+            w.key("rules")
+            w.begin_array()
+            for e in a.sim.legality_errors { w.str(e) }
+            w.end_array()
+            if !r.saved_as.is_empty() { w.field_str("exported", r.saved_as) }
+            w.key("state")
+            try { w.raw(sebbuild.poe_opt_io.serialize_build_state_json(a.state))? } catch { std.json.Bad { .. } => w.null() }
+        }
+    }
+    w.end_object()
+}
+
+priv fn shown(v: f64) -> str { std.text.show<i64>(sebbuild.poe_types.lua_round(v)) }
+
+priv fn text_row(r: ImportRow) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("${stem_of(r.path)}: ")
+    if !r.problem.is_empty() { out.push_str("${r.problem}\n"); return out.to_str() ?? "" }
+    let Option.Some(b) = r.build else { return "" }
+    out.push_str("${b.class_name} ${b.ascendancy} Lv${b.level}\n")
+    if r.result is .Some(a) {
+        if a.sim.boss_dps <= 0.0 { out.push_str("  none of its skills deals damage in our simulator\n") }
+        out.push_str("  boss ${shown(a.sim.boss_dps)} (${a.state.primary_boss_skill}) | clear ${shown(a.sim.clear_dps)} (${a.state.primary_clear_skill}) | Expedition ${shown(a.sim.exp_clear_dps)} | EHP ${shown(a.sim.sim_ehp_min)}\n")
+        for (name, ours) in sheet_rows(a) {
+            if saved_stat(b, name) is .Some(v) { if std.f64.abs(v - ours) > 1.0 + 0.005 * std.f64.abs(v) { out.push_str("  $name ${shown(ours)}, file says ${shown(v)}\n") } }
+        }
+        for e in a.sim.legality_errors { out.push_str("  rule: $e\n") }
+    }
+    for l in b.lost { out.push_str("  not carried over: $l\n") }
+    for i in b.ignored { out.push_str("  no effect (${i.kind} ${i.owner}): ${i.line}\n") }
+    out.to_str() ?? ""
+}
+
+pub fn run_import_command(root: str, args: ImportArgs) -> CmdOutput needs { std.sys.Fs, std.tasks.Tasks } {
+    let world = try { sebbuild.poe_sim.load_world_context(root)? } catch {
+        std.sys.IoError { path: p, .. } => return CmdOutput { exit_code: 1u8, stdout: "", stderr: "Error: cannot read ${p}\n" },
+        sebbuild.poe_items.ItemError { msg: m } => return CmdOutput { exit_code: 1u8, stdout: "", stderr: "Error: ${m}\n" },
+        std.Malformed { at: n } => return CmdOutput { exit_code: 1u8, stdout: "", stderr: "Error: game data is malformed at byte ${n}\n" },
+        std.json.Bad { at: n, .. } => return CmdOutput { exit_code: 1u8, stdout: "", stderr: "Error: game data is invalid JSON at byte ${n}\n" },
+    }
+    // (path, text, why it cannot be read)
+    let texts = Vec.new<(str, str, str)>()
+    for p in args.paths {
+        try { texts.push((p.clone(), std.sys.Fs.read_text(p)?, "")) } catch {
+            std.sys.IoError { path: at, .. } => texts.push((p.clone(), "", "cannot read ${at}")),
+            std.Malformed { at: n } => texts.push((p.clone(), "", "not UTF-8 at byte ${n}")),
+        }
+    }
+    let rows = std.tasks.par_map_dynamic<(str, str, str), ImportRow>(texts.view_of(), 1u64, |t| {
+        if !t.2.is_empty() { return ImportRow { path: t.0.clone(), problem: t.2.clone() } }
+        let xml = try { sebbuild.poe_pob_runner.parse_xml(t.1)? } catch { e => return ImportRow { path: t.0.clone(), problem: e.message } }
+        let b = sebbuild.poe_import.import_build(world, xml)
+        let a = sebbuild.poe_import.assess(world, b)
+        ImportRow { path: t.0.clone(), build: .Some(b), result: .Some(a) }
+    })
+    let err = std.bytes.Bytes.new()
+    if args.out_dir is .Some(dir) {
+        for i in 0u64..rows.len() {
+            let back = match rows[i].result { .Some(a) => export_back(world, a), .None => continue }
+            let stem = stem_of(rows[i].path)
+            let to = std.path.join(dir, "${stem}.xml")
+            match back {
+                .Ok(x) => {
+                    let ok = try { std.sys.Fs.make_dir_all(dir)?; std.sys.write_text(to, x)?; true } catch { std.sys.IoError { .. } => false }
+                    if ok { rows[i].saved_as = to.clone() } else { err.push_str("Error: cannot write ${to}\n") }
+                },
+                .Err(m) => err.push_str("${stem}: not exported: $m\n"),
+            }
+        }
+    }
+    let bad = for r in rows { if !r.problem.is_empty() { break true } } else { false }
+    let out = if args.as_json {
+        let w = std.json.Writer.new()
+        w.begin_array()
+        for r in rows { write_row(mut w, r) }
+        w.end_array()
+        "${w.finish()}\n"
+    } else { std.text.join([text_row(r) for r in rows], "\n") }
+    CmdOutput { exit_code: if bad { 1u8 } else { 0u8 }, stdout: out, stderr: err.to_str() ?? "" }
+}

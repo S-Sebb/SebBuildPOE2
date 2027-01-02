@@ -10,6 +10,7 @@ Workspace {
         "pkg/poe_versions",
         "pkg/poe_tree_data",
         "pkg/poe_gems",
+        "pkg/poe_import",
         "pkg/poe_items",
         "pkg/poe_mods",
         "pkg/poe_economy",

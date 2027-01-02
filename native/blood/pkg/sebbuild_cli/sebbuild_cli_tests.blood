@@ -2886,3 +2886,11 @@ test "R27 Code 5 #1 --export-only refuses --results-json colliding with export o
         assert validate_results_json_not_overwritten_by_export(std.path.join(std.path.join(out_dir, "pob2_backup"), "results.json"), out_dir) is .Ok(())
     }
 }
+
+test "import takes files and an optional folder" {
+    match parse_cli(make_args(["import", "a.xml", "--out-dir", "back", "b.xml", "--json"]).view_of())?.command {
+        .Import { args } => { assert args.paths == ["a.xml", "b.xml"] && args.out_dir == .Some("back") && args.as_json },
+        _ => { assert false },
+    }
+    assert_parse_fails(make_args(["import", "--json"]).view_of())
+}

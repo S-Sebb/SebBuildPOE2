@@ -1,0 +1,282 @@
+// A PoB2 XML as one of our builds: what we could carry over, what we could not, and every
+// line of it that our simulator gives no effect. Nothing here knows a build by name.
+namespace sebbuild.poe_import
+
+// A line, gem or passive the simulator gives no effect.
+pub struct Ignored {
+    pub kind: str,     // "item", "augment", "passive", "support"
+    pub owner: str,
+    pub line: str,
+    pub drawback: bool,
+}
+
+pub struct ImportedBuild {
+    pub class_name: str,
+    pub ascendancy: str,
+    pub level: i32,
+    pub main_skill: str,       // the skill selected in the file
+    pub active_set: i32,       // the weapon set its stats were calculated with
+    pub state: sebbuild.poe_types.BuildState,
+    pub lost: Vec<str>,        // not carried over
+    pub ignored: Vec<Ignored>,
+    pub stats: Vec<(str, f64)>,   // PlayerStat values saved in the file
+}
+
+priv fn attr(e: sebbuild.poe_pob_runner.XmlElem, name: str) -> str { sebbuild.poe_pob_runner.elem_get_attr(e, name) ?? "" }
+
+priv fn child(e: sebbuild.poe_pob_runner.XmlElem, tag: str) -> sebbuild.poe_pob_runner.XmlElem {
+    sebbuild.poe_pob_runner.elem_find_child(e, tag) ?? sebbuild.poe_pob_runner.XmlElem { tag: tag.clone(), attrs: [], text: "", children: [] }
+}
+
+// The child with this id, or the first one.
+priv fn chosen(e: sebbuild.poe_pob_runner.XmlElem, tag: str, id: str) -> sebbuild.poe_pob_runner.XmlElem {
+    for c in e.children { if c.tag == tag && attr(c, "id") == id { return c.clone() } }
+    child(e, tag)
+}
+
+priv fn ids(list: str) -> Vec<i32> { [whole(x) for x in std.text.split(list, ",") if !x.is_empty()] }
+
+priv fn slot_named(name: str) -> Option<sebbuild.poe_types.ItemSlot> {
+    match name {
+        "Weapon 1" => .Some(.Weapon1), "Weapon 2" => .Some(.Offhand1),
+        "Weapon 1 Swap" => .Some(.Weapon2), "Weapon 2 Swap" => .Some(.Offhand2),
+        "Weapon 1 Set 3" => .Some(.Weapon3), "Weapon 2 Set 3" => .Some(.Offhand3),
+        "Helmet" => .Some(.Helmet), "Body Armour" => .Some(.Body), "Gloves" => .Some(.Gloves), "Boots" => .Some(.Boots),
+        "Amulet" => .Some(.Amulet), "Ring 1" => .Some(.Ring1), "Ring 2" => .Some(.Ring2), "Belt" => .Some(.Belt),
+        "Charm 1" => .Some(.Charm1), "Charm 2" => .Some(.Charm2), "Charm 3" => .Some(.Charm3),
+        _ => .None,
+    }
+}
+
+priv fn note_line(world: sebbuild.poe_sim.WorldContext, kind: str, owner: str, line: str, class: sebbuild.poe_mods.ItemClass, mut out: Vec<Ignored>) {
+    if line.starts_with("Grants Skill:") || line.starts_with("Allocates ") { return }
+    let rules = world.items.rules
+    let o = rules.catalog.states.for_item(line, owner) ?? rules.catalog.line_outcome(line, class, .Item)
+    let ops = rules.line(line, class)
+    if o == .Harmless || (o == .Consumed && (ops.is_empty() || rules.any_read(ops.view_of()))) { return }
+    out.push(Ignored { kind: kind.clone(), owner: owner.clone(), line: line.clone(), drawback: o == .UnsupportedDrawback })
+}
+
+priv fn carry_item(
+    world: sebbuild.poe_sim.WorldContext, t: ItemText, slot: sebbuild.poe_types.ItemSlot,
+    mut lost: Vec<str>, mut ignored: Vec<Ignored>,
+) -> Option<sebbuild.poe_types.LiteralItem> {
+    let base = t.base.clone()
+    if world.items.find_base(base) is .None {
+        base = find_base_in(world.items, if base.is_empty() { t.name } else { t.base })
+        if base.is_empty() && t.rarity == .Unique {
+            if world.uniques.get_id(t.name) is .Some(u) { base = world.uniques.entries[u.to_u64()].base_name.clone() }
+        }
+    }
+    let Option.Some(base_id) = world.items.find_base(base) else { lost.push("item ${t.name}: unknown base '${t.base}'"); return .None }
+    let def = world.items.bases[base_id.to_u64()]
+    let class = sebbuild.poe_mods.ItemClass.from_name(def.item_class)
+    let it = sebbuild.poe_types.LiteralItem {
+        slot: slot, rarity: t.rarity, name: t.name.clone(), base_name: def.base_name.clone(), base_id: base_id,
+        ilvl: t.ilvl, quality: t.quality, socket_count: std.num.max(t.sockets, t.runes.len().to_i32()),
+        unique_lines: t.explicits.clone(), augments: t.runes.clone(),
+        implicit_lines_override: t.implicits.clone(), corrupted: t.corrupted, is_sanctified: t.sanctified,
+    }
+    for l in t.enchants {
+        if strip_head(l, "Allocates ") is .Some(n) {
+            it.anoint_name = n.clone()
+            for rn in world.raw_tree.nodes { if rn.is_notable && same_text(rn.name, n) { it.anoint_node = rn.raw_id; break } }
+            if it.anoint_node == 0i32 { lost.push("anoint $n") }
+        } else if t.corrupted { it.corrupted_implicit_lines.push(l.clone()) } else { it.implicit_lines_override.push(l.clone()) }
+    }
+    for list in [it.implicit_lines_override.view_of(), it.corrupted_implicit_lines.view_of(), it.unique_lines.view_of()] {
+        for l in list { note_line(world, "item", t.name, l, class, mut ignored) }
+    }
+    for r in t.runes {
+        let Option.Some(id) = world.items.find_augment_for_key(r) else { lost.push("augment $r on ${t.name}"); continue }
+        for l in world.items.augments[id.to_u64()].lines { note_line(world, "augment", r, l, class, mut ignored) }
+    }
+    .Some(it)
+}
+
+priv fn role_of(s: sebbuild.poe_types.SkillSpec) -> str {
+    if s.is_herald { "herald" } else if s.is_banner { "banner" } else if s.is_curse { "curse" } else if s.is_mark { "mark" }
+    else if s.is_spirit || s.base_spirit > 0.0 { "spirit" } else if s.is_travel { "travel" } else if s.is_warcry { "warcry" } else { "utility" }
+}
+
+priv fn carry_skills(
+    world: sebbuild.poe_sim.WorldContext, group: sebbuild.poe_pob_runner.XmlElem, main: str,
+    mut lost: Vec<str>, mut ignored: Vec<Ignored>,
+) -> Vec<sebbuild.poe_types.EquippedSkill> {
+    let out = Vec.new<sebbuild.poe_types.EquippedSkill>()
+    for g in group.children {
+        if g.tag != "Skill" || attr(g, "enabled") == "false" { continue }
+        let source = attr(g, "source")
+        let gems = [x.clone() for x in g.children if x.tag == "Gem" && attr(x, "enabled") != "false" && !attr(x, "nameSpec").is_empty()]
+        if gems.is_empty() { continue }
+        // Every weapon comes with its own attack. Only the one in use is a choice.
+        let automatic = source == "Default Attack" || source == "Thorns" || source == "Explode"
+        if automatic && attr(gems[0u64], "nameSpec") != main { continue }
+        let hosts = [i for i in 0u64..gems.len() if sebbuild.poe_gems.get_skill_by_name(world.gems, attr(gems[i], "nameSpec")) is .Some(_)]
+        if hosts.is_empty() { lost.push("skill ${attr(gems[0u64], "nameSpec")}"); continue }
+        let mask = (if attr(g, "set1") != "false" { 1u8 } else { 0u8 }) | (if attr(g, "set2") != "false" { 2u8 } else { 0u8 }) | (if attr(g, "set3") == "true" { 4u8 } else { 0u8 })
+        for h in hosts {
+            let Option.Some(id) = sebbuild.poe_gems.get_skill_by_name(world.gems, attr(gems[h], "nameSpec")) else { continue }
+            let sk = world.gems.skills[id.to_u64()]
+            let known = for s in out { if s.name == sk.name && (s.weapon_sets_mask & mask) != 0u8 { break true } } else { false }
+            if known { continue }
+            let eq = sebbuild.poe_types.EquippedSkill {
+                name: sk.name.clone(), skill_id: id, gem_lv: whole(attr(gems[h], "level")), quality: whole(attr(gems[h], "quality")),
+                weapon_sets_mask: mask, role: role_of(sk),
+                granted_by_item: source.starts_with("Item:"), granted_by_asc: source.starts_with("Tree:"),
+            }
+            for x in gems {
+                let name = attr(x, "nameSpec")
+                if sebbuild.poe_gems.get_skill_by_name(world.gems, name) is .Some(_) { continue }
+                let Option.Some(sid) = sebbuild.poe_gems.get_support_by_name(world.gems, name) else {
+                    if h == hosts[0u64] { lost.push("support $name on ${sk.name}") }
+                    continue
+                }
+                eq.supports.push(world.gems.supports[sid.to_u64()].name.clone())
+                eq.support_ids.push(sid)
+                if h == hosts[0u64] && !world.gems.supports[sid.to_u64()].sim_modeled {
+                    ignored.push(Ignored { kind: "support", owner: sk.name.clone(), line: name, drawback: false })
+                }
+            }
+            out.push(eq)
+        }
+    }
+    out
+}
+
+priv fn note_passives(world: sebbuild.poe_sim.WorldContext, nodes: [i32], mut ignored: Vec<Ignored>) {
+    let all = sebbuild.poe_tree_data.ArchetypeMask.all()
+    for id in nodes {
+        let Option.Some(at) = world.raw_tree.id_to_raw_idx.lookup(id) else { continue }
+        let n = world.raw_tree.nodes[at.to_u64()]
+        // Keystones act by name, and the attribute or jewel socket is a choice, not a line.
+        if n.is_keystone || n.is_generic_attribute || n.is_jewel_socket { continue }
+        for s in n.stats {
+            for l in sebbuild.poe_tree_data.split_stat_clauses(s) {
+                let typed: Option<sebbuild.poe_tree_data.PassiveLine> = match world.raw_tree.lines { .Some(m) => m.get_cloned(l), .None => .None }
+                let stats = if typed is .Some(p) && p.complete { [sebbuild.poe_types.StatDelta { id: x.id, val: x.val } for x in p.stats] }
+                    else { sebbuild.poe_tree_data.parse_node_lines(.Notable, n.name, [l.clone()], all, .None).deltas }
+                // A line nobody has declared yet counts as a drawback.
+                let o = world.items.rules.catalog.passive_outcome(l, stats.view_of()) ?? .UnsupportedDrawback
+                if o == .Consumed || o == .Harmless { continue }
+                ignored.push(Ignored { kind: "passive", owner: n.name.clone(), line: l.clone(), drawback: o == .UnsupportedDrawback })
+            }
+        }
+    }
+}
+
+// The skill of the selected socket group. PoB2 counts groups and active gems from 1.
+priv fn selected_skill(build: sebbuild.poe_pob_runner.XmlElem, set: sebbuild.poe_pob_runner.XmlElem) -> str {
+    let n = whole(attr(build, "mainSocketGroup"))
+    let groups = sebbuild.poe_pob_runner.elem_findall(set, "Skill")
+    if n < 1i32 || n.to_u64() > groups.len() { return "" }
+    let g = groups[n.to_u64() - 1u64]
+    let gems = sebbuild.poe_pob_runner.elem_findall(g, "Gem")
+    if gems.is_empty() { "" } else { attr(gems[0u64], "nameSpec") }
+}
+
+// PoB2 calculates with the selected weapon set, or the first one the main skill may use.
+priv fn set_in_use(build: sebbuild.poe_pob_runner.XmlElem, set: sebbuild.poe_pob_runner.XmlElem, selected: i32) -> i32 {
+    let want = std.num.clamp(selected, 1i32, 3i32)
+    let n = whole(attr(build, "mainSocketGroup"))
+    let groups = sebbuild.poe_pob_runner.elem_findall(set, "Skill")
+    if n < 1i32 || n.to_u64() > groups.len() { return want }
+    let g = groups[n.to_u64() - 1u64]
+    for k in [want, 1i32, 2i32, 3i32] { if attr(g, "set$k") != "false" { return k } }
+    want
+}
+
+pub fn import_build(world: sebbuild.poe_sim.WorldContext, root: sebbuild.poe_pob_runner.XmlElem) -> ImportedBuild {
+    let build = child(root, "Build")
+    let lost = Vec.new<str>()
+    let ignored = Vec.new<Ignored>()
+    let skills_el = child(root, "Skills")
+    let skill_set = chosen(skills_el, "SkillSet", attr(skills_el, "activeSkillSet"))
+    let main = selected_skill(build, skill_set)
+    let class_name = attr(build, "className")
+    let asc_name = attr(build, "ascendClassName")
+
+    // Passive tree.
+    let tree = child(root, "Tree")
+    let specs = sebbuild.poe_pob_runner.elem_findall(tree, "Spec")
+    let at = std.num.max(1i32, whole(attr(tree, "activeSpec"))).to_u64() - 1u64
+    let spec = if at < specs.len() { specs[at].clone() } else { child(tree, "Spec") }
+    let version = attr(spec, "treeVersion")
+    if version != "1_0" { lost.push("passive tree of version $version") }
+    let own = [Vec.new<i32>(), Vec.new<i32>(), Vec.new<i32>()]
+    for k in 0u64..3u64 { own[k] = ids(attr(child(spec, "WeaponSet${k + 1u64}"), "nodes")) }
+    let asc_id = for c in world.raw_tree.classes { if c.name == class_name { break for a in c.ascendancies { if a.name == asc_name { break a.id.clone() } } else { "" } } } else { "" }
+    let (quest_nodes, _) = sebbuild.poe_mechanics.pob2_quest_reward_nodes_and_overrides(.None, sebbuild.poe_types.CampaignChoices {})
+    let shared = Vec.new<i32>()
+    let asc = Vec.new<i32>()
+    for id in ids(attr(spec, "nodes")) {
+        let Option.Some(i) = world.raw_tree.id_to_raw_idx.lookup(id) else { lost.push("unknown passive $id"); continue }
+        let n = world.raw_tree.nodes[i.to_u64()]
+        // Quest rewards are nodes without a name or links. Ours are fixed by the stage.
+        if n.name.is_empty() && n.out_ids.is_empty() && n.in_ids.is_empty() {
+            if !quest_nodes.contains(id) { lost.push("reward passive $id") }
+            continue
+        }
+        if n.is_class_start || n.is_ascendancy_start { continue }
+        if own[0u64].contains(id) || own[1u64].contains(id) || own[2u64].contains(id) { continue }
+        if n.ascendancy_id.is_empty() { shared.push(id) } else { asc.push(id) }
+    }
+    let travel = Vec.new<(i32, sebbuild.poe_types.TravelAttr)>()
+    let choices = Vec.new<(i32, i32)>()
+    let effects = Vec.new<i32>()
+    for o in child(spec, "Overrides").children {
+        if o.tag == "VariantOverride" {
+            let (node, effect) = (whole(attr(o, "nodeId")), whole(attr(o, "effectId")))
+            if asc.contains(node) { choices.push((node, effect)) } else { effects.push(effect) }
+        } else if o.tag == "AttributeOverride" {
+            for id in ids(attr(o, "strNodes")) { travel.push((id, .Str)) }
+            for id in ids(attr(o, "dexNodes")) { travel.push((id, .Dex)) }
+            for id in ids(attr(o, "intNodes")) { travel.push((id, .Int)) }
+        }
+    }
+
+    // Items and jewels.
+    let items_el = child(root, "Items")
+    let item_set = chosen(items_el, "ItemSet", attr(items_el, "activeItemSet"))
+    let texts = Map.new<str, ItemText>()
+    for i in items_el.children { if i.tag == "Item" { if read_item_text(i.text, world.items.rules.catalog) is .Some(t) { texts.insert(attr(i, "id"), t) } } }
+    let items = Vec.new<sebbuild.poe_types.LiteralItem>()
+    for s in item_set.children {
+        if s.tag != "Slot" { continue }
+        let Option.Some(t) = texts.lookup(attr(s, "itemId")) else { continue }
+        let name = attr(s, "name")
+        let slot: Option<sebbuild.poe_types.ItemSlot> = if name == "Flask 1" || name == "Flask 2" {
+            let text = "${t.base} ${t.name}"
+            if text.contains("Life Flask") { Option.Some(sebbuild.poe_types.ItemSlot.LifeFlask1) } else if text.contains("Mana Flask") { Option.Some(sebbuild.poe_types.ItemSlot.ManaFlask1) }
+            else if name == "Flask 1" { Option.Some(sebbuild.poe_types.ItemSlot.LifeFlask1) } else { Option.Some(sebbuild.poe_types.ItemSlot.ManaFlask1) }
+        } else { slot_named(name) }
+        match slot {
+            .Some(sl) => { if carry_item(world, t, sl, mut lost, mut ignored) is .Some(it) { items.push(it) } },
+            .None => lost.push("$name: ${t.name}"),
+        }
+    }
+    let jewels = Vec.new<sebbuild.poe_types.JewelRecord>()
+    for s in child(spec, "Sockets").children {
+        let Option.Some(t) = texts.lookup(attr(s, "itemId")) else { continue }
+        if read_jewel(t, whole(attr(s, "nodeId")), mut lost) is .Some(j) { jewels.push(j) }
+    }
+
+    let skills = carry_skills(world, skill_set, main, mut lost, mut ignored)
+    for list in [shared.view_of(), own[0u64].view_of(), own[1u64].view_of(), own[2u64].view_of(), asc.view_of()] { note_passives(world, list, mut ignored) }
+
+    let level = std.num.max(1i32, whole(attr(build, "level")))
+    let st = sebbuild.poe_types.BuildState {
+        build_id: "", stage_num: 0i32, stage_name: "", char_lv: level, class_name: class_name.clone(), ascendancy: asc_id.clone(),
+        shared_nodes: shared, ws1_nodes: own[0u64].clone(), ws2_nodes: own[1u64].clone(), ws3_nodes: own[2u64].clone(),
+        asc_nodes: asc, disconnected_nodes: [], travel_attrs: travel, items: items, skills: skills, jewels: jewels,
+        campaign_choices: sebbuild.poe_mechanics.campaign_choices_from_effects(effects.view_of()),
+        primary_boss_skill: main.clone(), primary_clear_skill: main.clone(), asc_choices: choices,
+    }
+    let stats = Vec.new<(str, f64)>()
+    for p in build.children { if p.tag == "PlayerStat" { stats.push((attr(p, "stat"), number(attr(p, "value")))) } }
+    ImportedBuild {
+        class_name: class_name, ascendancy: asc_name, level: level, main_skill: main,
+        active_set: set_in_use(build, skill_set, whole(attr(item_set, "weaponSet"))),
+        state: st, lost: lost, ignored: ignored, stats: stats,
+    }
+}
