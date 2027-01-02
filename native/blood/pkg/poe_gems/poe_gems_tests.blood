@@ -12,7 +12,6 @@
 //   - Family conflict bitset [u64; 7], Lineage Limit-1, fixed-point add_skill_types pass
 namespace sebbuild.poe_gems
 
-
 fn path_exists(p: str) -> bool needs { std.sys.Fs } {
     try { std.sys.Fs.exists(p)? } catch { std.sys.IoError { .. } => false }
 }
@@ -526,17 +525,8 @@ test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std
     assert comet != 65535u16
     assert db.skill_compat[coc.to_u64()].is_trigger_spell_meta_host
 
-    let conc = get_support_by_name(db, "Concentrated Area") ?? 65535u16
-    let mag1 = get_support_by_name(db, "Magnified Area I") ?? 65535u16
     let eff1 = get_support_by_name(db, "Efficiency I") ?? 65535u16
-    let echo = get_support_by_name(db, "Spell Echo") ?? 65535u16
-    let cc1 = get_support_by_name(db, "Close Combat I") ?? 65535u16
-    let dialla = get_support_by_name(db, "Dialla's Desire") ?? 65535u16
-    let uruk = get_support_by_name(db, "Uruk's Smelting") ?? 65535u16
-    let br = get_support_by_name(db, "Breachlord's Rift") ?? 65535u16
 
-    let empty_spells: [u16; 0] = []
-    let with_comet: [u16; 1] = [comet]
     let banner = get_skill_by_name(db, "War Banner") ?? 65535u16
     let duration = get_support_by_name(db, "Prolonged Duration II") ?? 65535u16
     assert validate_support_group(db, banner, [duration]).ok
@@ -547,25 +537,6 @@ test "W4-02 Cast on Critical meta_socketed_spells compatibility" { provide { std
         assert is_support_compatible(db, comet, eff)
     }
 
-    // Without socketed spell: rejected by CoC's Supported By bitset (except unrestricted/leveled)
-    assert !is_support_compatible_with_meta_spells(db, coc, conc, empty_spells)
-    assert !is_support_compatible_with_meta_spells(db, coc, mag1, empty_spells)
-    assert !is_support_compatible_with_meta_spells(db, coc, eff1, empty_spells)
-    assert !is_support_compatible_with_meta_spells(db, coc, echo, empty_spells)
-    assert !is_support_compatible_with_meta_spells(db, coc, cc1, empty_spells)
-    assert !is_support_compatible_with_meta_spells(db, coc, br, empty_spells)
-    assert is_support_compatible_with_meta_spells(db, coc, dialla, empty_spells)
-    assert is_support_compatible_with_meta_spells(db, coc, uruk, empty_spells)
-
-    // With Comet socketed: Comet-supported supports pass, Triggered-excluded & melee-only still fail
-    assert is_support_compatible_with_meta_spells(db, coc, conc, with_comet)
-    assert is_support_compatible_with_meta_spells(db, coc, mag1, with_comet)
-    assert is_support_compatible_with_meta_spells(db, coc, eff1, with_comet)
-    assert is_support_compatible_with_meta_spells(db, coc, br, with_comet)
-    assert !is_support_compatible_with_meta_spells(db, coc, echo, with_comet)
-    assert !is_support_compatible_with_meta_spells(db, coc, cc1, with_comet)
-    assert is_support_compatible_with_meta_spells(db, coc, dialla, with_comet)
-    assert is_support_compatible_with_meta_spells(db, coc, uruk, with_comet)
 } }
 
 test "W6-05 SupportEffect carries all 11 typed multiplier and mechanic fields" { provide { std.sys.Host } {
@@ -1275,7 +1246,6 @@ test "W19A-02 active-gem provenance excludes obsolete Flammability and accepts E
     assert skill_is_obsolete_or_unused("Hypothermia")
     assert skill_is_obsolete_or_unused("Conductivity")
     assert skill_is_obsolete_or_unused("Bolstered Bulwark")
-    assert !skill_is_uncut_gem(db, "Flammability")
     assert !skill_has_positive_provenance(db, "Flammability")
     assert !skill_is_obtainable_in_poe2_1_0(db, "Flammability")
     assert !skill_is_obtainable_in_poe2_1_0(db, "Bolstered Bulwark")
@@ -1286,7 +1256,6 @@ test "W19A-02 active-gem provenance excludes obsolete Flammability and accepts E
 
     // Elemental Weakness IS obtainable as a Tier 7 Uncut Skill Gem (min Lv 7).
     assert !skill_is_obsolete_or_unused("Elemental Weakness")
-    assert skill_is_uncut_gem(db, "Elemental Weakness")
     assert skill_has_positive_provenance(db, "Elemental Weakness")
     assert skill_is_obtainable_in_poe2_1_0(db, "Elemental Weakness")
     let ew_id = get_skill_by_name(db, "Elemental Weakness") ?? 65535u16

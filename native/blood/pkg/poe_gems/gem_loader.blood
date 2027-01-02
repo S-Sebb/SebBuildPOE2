@@ -9,7 +9,6 @@
 //   - 704-bit Supported By bitsets ([u64; 11])
 namespace sebbuild.poe_gems
 
-
 // ---------------------------------------------------------------------------
 // Standard PoE2 1.0 gem requirement curves (levels 1..21)
 // ---------------------------------------------------------------------------
@@ -87,9 +86,6 @@ pub fn gem_dual_attr(level: i32) -> i32 {
         _ => 86i32,
     }
 }
-
-pub const BASE_SKILL_GEM_SLOTS: i32 = 9i32
-pub const SUPPORT_ATTR_REQ_PER_GEM: u32 = 5u32
 
 // ---------------------------------------------------------------------------
 // Registries & GemDB
@@ -290,17 +286,6 @@ pub fn skill_is_obsolete_or_unused(name: str) -> bool {
             | "bolstered bulwark" => true,
         _ => false,
     }
-}
-
-pub fn skill_is_uncut_gem(db: GemDB, name: str) -> bool {
-    if skill_is_obsolete_or_unused(name) {
-        return false
-    }
-    let .Some(id) = get_skill_by_name(db, name) else { return false }
-    let idx = id.to_u64()
-    if idx >= db.skill_compat.len() { return false }
-    let sc = db.skill_compat[idx]
-    sc.is_uncut_gem && !sc.is_dnt_unused
 }
 
 // Positive acquisition provenance check for PoE2 1.0+ active/spirit/meta skills.
@@ -1808,32 +1793,6 @@ fn slice_before(s: str, marker: str) -> str {
         .Some(idx) => s[0u64..idx].clone(),
         .None => s.clone(),
     }
-}
-
-fn slice_after(s: str, marker: str) -> Option<str> {
-    let idx_opt: Option<u64> = try { .Some(s.find(marker)?) } catch { std.NotFound { .. } => .None }
-    match idx_opt {
-        .Some(idx) => {
-            let start = idx + marker.len()
-            if start <= s.len() { .Some(s[start..s.len()].clone()) } else { .None }
-        },
-        .None => .None,
-    }
-}
-
-fn parse_pct_before_marker(s: str, marker: str) -> Option<f64> {
-    let idx_opt: Option<u64> = try { .Some(s.find(marker)?) } catch { std.NotFound { .. } => .None }
-    let .Some(idx) = idx_opt else { return .None }
-    let p = idx
-    while p > 0u64 && (s.byte(p - 1u64) == 32u8 || s.byte(p - 1u64) == 9u8) {
-        p = p - 1u64
-    }
-    let end = p
-    while p > 0u64 && (is_digit(s.byte(p - 1u64)) || s.byte(p - 1u64) == 46u8) {
-        p = p - 1u64
-    }
-    if p == end { return .None }
-    try { .Some(std.num.parse_f64(s[p..end])?) } catch { std.Malformed { .. } => .None }
 }
 
 fn has_cost_per_second(card_norm: str) -> bool {

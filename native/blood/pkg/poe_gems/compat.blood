@@ -8,14 +8,12 @@
 //   - Duplicate support check within a group
 namespace sebbuild.poe_gems
 
-
 pub const RPN_OR: u16 = 0xFF01u16
 pub const RPN_AND: u16 = 0xFF02u16
 pub const RPN_NOT: u16 = 0xFF03u16
 
 pub const SUP_BITSET_WORDS: u64 = 11u64
 pub const SUP_BITSET_CAP: u64 = 704u64
-pub const FAM_BITSET_WORDS: u64 = 7u64
 pub const FAM_BITSET_CAP: u64 = 448u64
 
 @derive(Eq)
@@ -373,74 +371,6 @@ pub fn check_support_compatible_with_types(
     eff_types: sebbuild.poe_types.SkillTypeSet,
 ) -> CompatVerdict {
     check_support_compatible_core(host, hc, sup, sc, eff_types, false, false)
-}
-
-// Support-gem compatibility check with optional `meta_socketed_spells` resolution
-// for TRIGGER_SPELL_META_HOSTS (Cast on Critical, Cast on Elemental Ailment, Reaper's Invocation).
-pub fn check_support_compatible_with_meta_spells(
-    db: GemDB,
-    host_id: u16,
-    sup_id: u16,
-    eff_types: sebbuild.poe_types.SkillTypeSet,
-    meta_socketed_spell_ids: [u16],
-) -> CompatVerdict {
-    let hi = host_id.to_u64()
-    let si = sup_id.to_u64()
-    if hi >= db.skills.len() {
-        return CompatVerdict { ok: false, reason: "invalid host skill id" }
-    }
-    if si >= db.supports.len() {
-        return CompatVerdict { ok: false, reason: "invalid support id" }
-    }
-    let sc = db.support_compat[si]
-    let compat_with_meta_spell = false
-    if db.skill_compat[hi].is_trigger_spell_meta_host {
-        for sp_id in meta_socketed_spell_ids {
-            let spi = sp_id.to_u64()
-            if spi < db.skills.len() {
-                let sp_hc = db.skill_compat[spi]
-                let sp_types = db.skills[spi].skill_types
-                let hit_sb = sp_hc.has_supported_by && sp_hc.supported_by.has(sup_id)
-                let hit_br = sc.is_breachlords_rift
-                    && (match_host_types_rpn(sc, sp_types) == 1i32
-                        || (sp_hc.has_supported_by
-                            && sp_hc.brittle_armour_sup_id != 0xFFFFu16
-                            && sp_hc.supported_by.has(sp_hc.brittle_armour_sup_id)))
-                if hit_sb || hit_br {
-                    compat_with_meta_spell = true
-                    break
-                }
-            }
-        }
-    }
-    check_support_compatible_core(
-        db.skills[hi],
-        db.skill_compat[hi],
-        db.supports[si],
-        sc,
-        eff_types,
-        true,
-        compat_with_meta_spell,
-    )
-}
-
-pub fn is_support_compatible_with_meta_spells(
-    db: GemDB,
-    host_id: u16,
-    sup_id: u16,
-    meta_socketed_spell_ids: [u16],
-) -> bool {
-    let hi = host_id.to_u64()
-    if hi >= db.skills.len() {
-        return false
-    }
-    check_support_compatible_with_meta_spells(
-        db,
-        host_id,
-        sup_id,
-        db.skills[hi].skill_types,
-        meta_socketed_spell_ids,
-    ).ok
 }
 
 pub fn check_support_compatible(db: GemDB, host_id: u16, sup_id: u16) -> CompatVerdict {
