@@ -5710,6 +5710,7 @@ pub struct StepCtx {
     pub impale_magnitude: f64 = 1.0,
     pub innate_impale: bool = false,
     pub spectral_when_hidden: bool = false,
+    pub cannot_impale: bool = false,
     pub wither_per_threshold: f64 = 0.0,
     pub life_bounty: f64 = 1.0,
     pub mana_bounty: f64 = 1.0,
@@ -6038,8 +6039,8 @@ priv fn eval_step_with_ctx(
     // Keywords.txt:3841-3880. Resolve one extracting contact against the
     // current target. A preview may be discarded by the action's cost gates.
     let gear_impales = st.util.gear.weapon_impales(dyn_st.enemy_frozen)
-    let can_impale = gear_impales > 0i32 || st.util.gear.crit_impales > 0i32
-    let extract_count = if !can_impale && st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && !uses.impales_on_hit && !uses.cannot_extract {
+    let can_impale = !ctx.cannot_impale && (gear_impales > 0i32 || st.util.gear.crit_impales > 0i32)
+    let extract_count = if !can_impale && st.impales_len > 0i32 && ctx.tpl.is_attack && !ctx.innate_impale && (!uses.impales_on_hit || ctx.cannot_impale) && !uses.cannot_extract {
         std.num.min(st.impales_len, 1i32 + uses.extra_extract + st.extra_extract)
     } else { 0i32 }
     // Blade_of_Night.txt:49–100,486–492. Ambushing replaces the
@@ -6115,7 +6116,7 @@ priv fn eval_step_with_ctx(
     out.extract_count = extract_count
     out.physical = hb.physical_contact
     // Ethereal_Knives.txt:42-48. Never substitute physical stacks for Spectral.
-    if (uses.impales_on_hit || ctx.innate_impale) && ctx.tpl.is_attack && !(ctx.spectral_when_hidden && is_ambush) {
+    if (uses.impales_on_hit || ctx.innate_impale) && !ctx.cannot_impale && ctx.tpl.is_attack && !(ctx.spectral_when_hidden && is_ambush) {
         out.new_impales = (if uses.impales_on_hit { 1i32 } else { 0i32 }) + (if ctx.innate_impale { 1i32 } else { 0i32 })
         out.impale_mag = ctx.impale_magnitude
     }
@@ -7699,6 +7700,7 @@ priv fn run_template_timeline_impl(
         lines: live_lines(ws_stats, sup_meta.lucky_when_surrounded),
         innate_impale: innate_more > 1.0,
         spectral_when_hidden: sk_low == "ethereal knives",
+        cannot_impale: sk_low == "blade vortex",
         lineage: sup_meta.lineage,
         tpl: tpl_eff.clone(),
         hit_flags: hit_flags,
@@ -8001,6 +8003,9 @@ priv fn run_template_timeline_impl(
     let tl_cfg = sebbuild.poe_sim_timeline.TimelineConfig {
         replay: replay,
         volley: volley,
+        orbit: if sk_low == "blade vortex" {
+            sebbuild.poe_sim_timeline.orbit_skill(eff_gem_lv, std.f64.max(0.0, (eq_skill.quality + sup_meta.gem_quality_bonus).to_f64()), rflags.gemling_alt_quality)
+        } else { sebbuild.poe_sim_timeline.OrbitSkill {} },
         serpent_ratio: if is_vipers_bite { tpl.row_extra_val / std.f64.max(1.0, tpl.ad_scale * 100.0) } else { 0.0 },
         primary_combo_slot: combo_slot,
         primary_behead: is_strike_skill && sup_meta.behead,

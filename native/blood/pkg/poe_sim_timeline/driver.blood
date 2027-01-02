@@ -691,6 +691,7 @@ priv fn advance_idle_step(
     }
     let disk_from = st.total_direct_dmg
     step_sand_disks(mut st, cfg, mut session, t_next, t_next, is_boss)
+    if cfg.orbit.hits > 0.0 { step_orbit(mut st, cfg, mut session, t_next, t_next, is_boss, false) }
     let disk_damage = st.total_direct_dmg - disk_from
     deplete_weakness(mut st, disk_damage)
     process_expired_wind_blades_session(mut st, cfg, mut session, t_next)
@@ -1050,6 +1051,10 @@ pub fn simulate_timeline_with_ctx<C>(
         }
         if is_ambush && cfg.replay.ambush_reach_m > 0.0 { st.pack_travel_s = 0.0 }
         approach(mut st, cfg, st.packs_killed, is_ambush)
+        if cfg.orbit.hits > 0.0 && !extract_blade(mut st, cfg, hit, t) {
+            hit.misses()
+            no_damage = true
+        }
         let volley_pack_mult = 1.0
         if cfg.volley.thrown() && !no_damage {
             let (on_target, on_pack) = throw_volley(mut st, cfg, mut session, t, hit.post_phys + hit.post_cold + hit.post_fire + hit.post_light + hit.post_chaos, is_ambush, is_boss)
@@ -1788,6 +1793,7 @@ pub fn simulate_timeline_with_ctx<C>(
             TriggerStepFlags { is_ambush, archon_on, defer_wind_blade_flush: true },
         )
         step_sand_disks(mut st, cfg, mut session, t, t + dt, true)
+        if cfg.orbit.hits > 0.0 { step_orbit(mut st, cfg, mut session, t, t + dt, true, true) }
 
         // Shocked ground uptime
         if sg_active {

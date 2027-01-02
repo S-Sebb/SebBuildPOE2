@@ -1,0 +1,118 @@
+// Blade Vortex. Each attack time pulls one blade out of an Impaled target. The blades orbit the
+// character and hit on their own until they are used up (Blade_Vortex.txt:50-85, PoB2 0.28
+// Data/Skills/act_int.lua:24434, stat set "Blades"). ASSUMPTIONS.md G-MECH-37.
+namespace sebbuild.poe_sim_timeline
+
+const ORBIT_PER_S: f64 = 540.0 / 360.0   // a blade passes each enemy once per turn
+const ORBIT_REACH_M: f64 = 1.5 + 0.7     // orbit and blade radius
+const MAX_BLADES: u64 = 50u64
+const BLADES_VANISH_S: f64 = 30.0
+// "Blades disintegrate 85% slower against Normal and Magic monsters"
+const EASY_WEAR: f64 = 0.15
+
+@derive(Copy, Eq)
+pub struct OrbitSkill {
+    pub hits: f64 = 0.0,       // of one blade before it disintegrates, 0 without the skill
+    pub more_each: f64 = 1.0,  // more damage for each additional Impale
+}
+
+// 6 hits at level 1 and one more every 6 levels. Quality gives a hit per 10%, a Gemling's
+// other quality 1.5% more damage for each additional Impale.
+pub fn orbit_skill(gem_lv: i32, quality: f64, other_quality: bool) -> OrbitSkill {
+    let hits = 6.0 + (std.num.max(0i32, gem_lv - 1i32) / 6i32).to_f64()
+    if other_quality { return OrbitSkill { hits, more_each: 1.0 + 0.015 * quality } }
+    OrbitSkill { hits: hits + std.f64.floor(quality / 10.0 + 1e-9) }
+}
+
+@derive(Copy, Eq)
+struct OrbitBlade {
+    left: f64 = 0.0,
+    power: f64 = 0.0,      // share of a plain hit: chance that it exists, times its more damage
+}
+
+pub struct Orbit {
+    blades: Vec<OrbitBlade> = [],
+    made_t: f64 = -1e9,
+    done_t: f64 = 0.0,
+    // Expected damage of one blade hit, from the last use.
+    damage: f64 = 0.0,
+    leechable: f64 = 0.0,
+    leech: f64 = 0.0,
+}
+
+// A use at `t`. True if it found an Impaled target. Otherwise it hits nothing.
+fn extract_blade(mut st: TimelineState, cfg: TimelineConfig, hit: HitEvalOutput, t: f64) -> bool {
+    st.orbit.damage = hit.post_phys + hit.post_cold + hit.post_fire + hit.post_light + hit.post_chaos
+    st.orbit.leechable = hit.post_phys
+    st.orbit.leech = hit.eff_ll_pct
+    if st.impales_len <= 0i32 || hit.extract_count <= 0i32 || hit.hit_chance <= 0.0 { return false }
+    let extra = std.num.min(hit.extract_count, st.impales_len) - 1i32
+    if st.orbit.blades.len() < MAX_BLADES {
+        st.orbit.blades.push(OrbitBlade { left: cfg.orbit.hits, power: std.f64.min(1.0, hit.hit_chance) * (1.0 + cfg.orbit.more_each * extra.to_f64()) })
+    }
+    st.orbit.made_t = t
+    true
+}
+
+fn HitEvalOutput.misses(mut h: HitEvalOutput) {
+    h.flags = h.flags | HIT_FLAG_NO_DAMAGE
+    h.hit_chance = 0.0
+    h.crit_chance = 0.0
+    h.pre_phys = 0.0
+    h.pre_fire = 0.0
+    h.pre_chaos = 0.0
+    h.pre_mit_chaos = 0.0
+    h.pre_mit_fire = 0.0
+    h.pre_mit_igniting_cold = 0.0
+    h.pre_mit_phys_post_crit = 0.0
+    h.post_phys = 0.0
+    h.post_cold = 0.0
+    h.post_fire = 0.0
+    h.post_light = 0.0
+    h.post_chaos = 0.0
+}
+
+// Let the blades turn up to `end`. The weapon itself is one more while the skill is channelled.
+fn step_orbit(
+    mut st: TimelineState, cfg: TimelineConfig, mut session: sebbuild.combat_sim.CombatSession, now: f64, end: f64, in_reach: bool, channelling: bool,
+) {
+    let passes = ORBIT_PER_S * std.f64.max(0.0, std.f64.min(end, cfg.dur_s) - st.orbit.done_t)
+    st.orbit.done_t = std.f64.max(st.orbit.done_t, end)
+    if end - st.orbit.made_t > BLADES_VANISH_S { st.orbit.blades = [] }
+    if passes <= 0.0 || !in_reach || st.orbit.damage <= 0.0 { return }
+    let n = cfg.replay.size()
+    let is_boss = st.scenario.is_boss()
+    let aim = if n > 0i32 { st.packs_killed % n } else { 0i32 }
+    let pack = st.packs_killed - aim
+    let reach = ORBIT_REACH_M * live_replay(st, cfg, now).radius_scale
+    let others: Vec<i32> = []
+    let wear = orbit_wear(cfg, st.packs_killed, is_boss)
+    for j in (aim + 1i32)..n {
+        let i = j.to_u64()
+        if st.nearby_damage[i] >= pack_life(cfg, pack + j) || distance(st.stand_x, st.stand_y, st.foes.x[i], st.foes.y[i]) > reach { continue }
+        others.push(pack + j)
+        wear += orbit_wear(cfg, pack + j, is_boss)
+    }
+    let power = if channelling { 1.0 } else { 0.0 }
+    let left: Vec<OrbitBlade> = []
+    for b in st.orbit.blades {
+        let used = std.f64.min(1.0, b.left / (wear * passes))
+        power += b.power * used
+        if used < 1.0 { continue }
+        left.push(OrbitBlade { left: b.left - wear * passes, power: b.power })
+    }
+    st.orbit.blades = left
+    let damage = st.orbit.damage * power * passes
+    if damage <= 0.0 { return }
+    let more = if boss_is_parried(st, now) { 1.0 + st.util.parried_more } else { 1.0 }
+    st.total_direct_dmg += damage * more
+    if !is_boss {
+        st.mob_hp -= damage * pack_parried_more(st, now)
+        for other in others { let _ = hurt_nearby(mut st, cfg, mut session, now, damage, st.packs_killed, other) }
+    }
+    leech_from_hit(mut st, cfg, mut session, now, st.orbit.damage, st.orbit.leechable, st.orbit.leech)
+}
+
+fn orbit_wear(cfg: TimelineConfig, target: i32, is_boss: bool) -> f64 {
+    if is_boss || pack_power(cfg, target) >= 5.0 { 1.0 } else { EASY_WEAR }
+}

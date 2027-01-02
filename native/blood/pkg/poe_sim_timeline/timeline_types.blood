@@ -1401,6 +1401,7 @@ pub struct TimelineConfig {
     pub gains: StateGains = StateGains {},
     pub replay: PackReplay = PackReplay {},
     pub volley: Volley = Volley {},
+    pub orbit: OrbitSkill = OrbitSkill {},
     // Damage of one bite of Viper's Bite's serpent per damage of its stab. 0: no serpent.
     pub serpent_ratio: f64 = 0.0,
     pub primary_combo_slot: u64 = COMBO_MAIN,
@@ -1636,6 +1637,7 @@ pub struct TimelineState {
     pub pack_travel_s: f64 = 0.0,
     pub sample: SampleStart = SampleStart {},
     pub last_spin: SwingHit = SwingHit {},
+    orbit: Orbit = Orbit {},
     walk_stop_m: f64 = 0.0,         // walk this near instead of into the main attack's reach
     between_packs_m: f64 = 0.0,     // the way covered from pack to pack
     pub shrouded_pack: i32 = 0i32, // the pack whose approach already had its chance to use Shroud
