@@ -6522,9 +6522,15 @@ fn build_pob2_xml_with_measured_ehp(
         .Some((ws1, ws2)) => if last_active_ws == 2u8 { ws2 } else { ws1 },
         .None => if expected_ehp > 0.0 { expected_ehp } else if last_sr.sim.sim_ehp_min > 0.0 { last_sr.sim.sim_ehp_min } else { last_sr.sim.effective_pool },
     }
-    let (last_life, last_es, last_mana, last_ci, last_bm) = estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
-        spec, last_sr, last_stage_spec, raw_tree, last_active_ws, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
-    )
+    // The simulator's own pools. Files from before it saved them fall back to the estimate.
+    let shown = if last_active_ws == 2u8 { last_sr.sim.def_ws2 } else { last_sr.sim.def_ws1 }
+    let (last_life, last_es, last_mana, last_ci, last_bm) = if shown.max_life > 0.0 {
+        (shown.max_life, shown.max_es, shown.max_mana, shown.max_life == 1.0, shown.max_mana == 0.0)
+    } else {
+        estimate_stage_player_pools_detail_for_ws_with_jewels_and_affs(
+            spec, last_sr, last_stage_spec, raw_tree, last_active_ws, geom_opt, td_opt, item_db_opt, pale_sovereign_affinities,
+        )
+    }
     let explicit_player_stats = Vec.new<sebbuild.poe_export_core.PobStatEntry>()
     if last_ci {
         explicit_player_stats.push(sebbuild.poe_export_core.PobStatEntry { name: "Life", value: "1" })

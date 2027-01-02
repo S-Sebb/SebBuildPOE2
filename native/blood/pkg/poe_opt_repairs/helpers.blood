@@ -88,24 +88,7 @@ pub fn clone_timeline_report(t: sebbuild.poe_types.TimelineReport) -> sebbuild.p
 }
 
 pub fn clone_defense_summary(d: sebbuild.poe_types.DefenseSummary) -> sebbuild.poe_types.DefenseSummary {
-    sebbuild.poe_types.DefenseSummary {
-        phys_max_hit: d.phys_max_hit,
-        fire_max_hit: d.fire_max_hit,
-        cold_max_hit: d.cold_max_hit,
-        light_max_hit: d.light_max_hit,
-        ele_max_hit: d.ele_max_hit,
-        chaos_max_hit: d.chaos_max_hit,
-        phys_ehp: d.phys_ehp,
-        ele_ehp: d.ele_ehp,
-        chaos_ehp: d.chaos_ehp,
-        total_ehp: d.total_ehp,
-        effective_pool: d.effective_pool,
-        net_fire_res_pct: d.net_fire_res_pct,
-        net_cold_res_pct: d.net_cold_res_pct,
-        net_light_res_pct: d.net_light_res_pct,
-        net_chaos_res_pct: d.net_chaos_res_pct,
-        pob_view_ehp: d.pob_view_ehp,
-    }
+    d.clone()
 }
 
 pub fn clone_sim_result(r: sebbuild.poe_types.SimResult) -> sebbuild.poe_types.SimResult {

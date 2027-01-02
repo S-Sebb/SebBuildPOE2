@@ -5822,6 +5822,12 @@ fn set_pools(mut hurt: sebbuild.poe_types.ResolvedWeaponSetStats, whole: sebbuil
     hurt.max_es = whole.max_es * left.es
 }
 
+fn set_shown_pools(mut d: sebbuild.poe_types.DefenseSummary, s: sebbuild.poe_types.ResolvedWeaponSetStats) {
+    d.max_life = if (s.keystone_flags & sebbuild.poe_types.KF_CI) != 0u64 { 1.0 } else { s.max_life }
+    d.max_es = s.max_es
+    d.max_mana = if (s.keystone_flags & sebbuild.poe_types.KF_BLOOD_MAGIC) != 0u64 { 0.0 } else { s.max_mana }
+}
+
 // Clash, supports_1.0.1.json: compares the shares of Life left before this hit.
 priv fn clash_mult(ctx: StepCtx, st: sebbuild.poe_sim_timeline.TimelineState, t: f64) -> f64 {
     if ctx.clash_higher == 0.0 && ctx.clash_lower == 0.0 { return 1.0 }
@@ -13523,6 +13529,8 @@ priv fn evaluate_ordered_windows(
     let def_ws2 = sebbuild.poe_sim_defense.compute_defense_for_ws_with(hurt_ws2, def_lv, true, ex2_bare)
     def_ws1.pob_view_ehp = if stage.is_campaign() { sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws1, 82i32, true, ex1_bare, false) } else { def_ws1.total_ehp }
     def_ws2.pob_view_ehp = if stage.is_campaign() { sebbuild.poe_sim_defense.estimate_pob2_total_ehp_for_ws(hurt_ws2, 82i32, true, ex2_bare, false) } else { def_ws2.total_ehp }
+    set_shown_pools(mut def_ws1, ws1_stats)
+    set_shown_pools(mut def_ws2, ws2_stats)
     // Stone of Lazhwar: 5% Block for each full 10% of Mana, and a fight spends that Mana.
     let least_mana = std.f64.clamp(std.f64.min(boss_tl.min_mana_pct, std.f64.min(clear_tl.min_mana_pct, exp_tl.min_mana_pct)), 0.0, 100.0)
     let mana_left_block = 5.0 * sebbuild.poe_types.floor_f64(least_mana / 10.0)

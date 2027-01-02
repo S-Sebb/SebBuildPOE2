@@ -373,6 +373,12 @@ pub fn run_sim_command_ex(
                 w.end_array()
             }
             w.end_array()
+            for (set, d) in [("ws1", sim.def_ws1.clone()), ("ws2", sim.def_ws2.clone())] {
+                push_f64_or_zero(mut w, "${set}_phys_max_hit", d.phys_max_hit)
+                push_f64_or_zero(mut w, "${set}_life", d.max_life)
+                push_f64_or_zero(mut w, "${set}_energy_shield", d.max_es)
+                push_f64_or_zero(mut w, "${set}_mana", d.max_mana)
+            }
             push_f64_or_zero(mut w, "ws1_total_ehp", sim.def_ws1.total_ehp)
             push_f64_or_zero(mut w, "ws2_total_ehp", sim.def_ws2.total_ehp)
             push_f64_or_zero(mut w, "move_speed_pct", sim.move_speed_pct)

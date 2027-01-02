@@ -801,6 +801,10 @@ pub struct DefenseSummary {
     // The TotalEHP PoB2 should show for the exported file: full Life, against its Pinnacle Boss at
     // every stage. The EHP floor starts from what skill costs leave of Life and Mana instead.
     pub pob_view_ehp: f64 = 0.0,
+    // Maximum Life, Energy Shield and Mana, which the exported file shows. Life is 0 when nobody measured them.
+    pub max_life: f64 = 0.0,
+    pub max_es: f64 = 0.0,
+    pub max_mana: f64 = 0.0,
 }
 
 // Per-host modifiers, separate from the player's own defences and DPS.

@@ -1989,7 +1989,13 @@ fn parse_sim_summary(
     def_ws1.pob_view_ehp = opt_f64_or(c, "pob_view_ehp_ws1", 0.0)?
     def_ws2.pob_view_ehp = opt_f64_or(c, "pob_view_ehp_ws2", 0.0)?
     def_ws1.phys_max_hit = opt_f64_or(c, "phys_max_hit_ws1", 0.0)?
+    def_ws1.max_life = opt_f64_or(c, "max_life_ws1", 0.0)?
+    def_ws1.max_es = opt_f64_or(c, "max_es_ws1", 0.0)?
+    def_ws1.max_mana = opt_f64_or(c, "max_mana_ws1", 0.0)?
     def_ws2.phys_max_hit = opt_f64_or(c, "phys_max_hit_ws2", 0.0)?
+    def_ws2.max_life = opt_f64_or(c, "max_life_ws2", 0.0)?
+    def_ws2.max_es = opt_f64_or(c, "max_es_ws2", 0.0)?
+    def_ws2.max_mana = opt_f64_or(c, "max_mana_ws2", 0.0)?
     let opt_ws1_cap: Option<f64> = c.opt_f64("spirit_ws1_cap")?
     let opt_ws1_used: Option<f64> = c.opt_f64("spirit_ws1_used")?
     let opt_ws2_cap: Option<f64> = c.opt_f64("spirit_ws2_cap")?
@@ -2148,10 +2154,16 @@ fn write_sim_summary_into(mut out: std.bytes.Bytes, st: sebbuild.poe_types.Build
     if s.def_ws1.pob_view_ehp > 0.0 {
         write_json_kv_sep(mut out, "pob_view_ehp_ws1", false); write_json_f64(mut out, s.def_ws1.pob_view_ehp)
         write_json_kv_sep(mut out, "phys_max_hit_ws1", false); write_json_f64(mut out, s.def_ws1.phys_max_hit)
+        write_json_kv_sep(mut out, "max_life_ws1", false); write_json_f64(mut out, s.def_ws1.max_life)
+        write_json_kv_sep(mut out, "max_es_ws1", false); write_json_f64(mut out, s.def_ws1.max_es)
+        write_json_kv_sep(mut out, "max_mana_ws1", false); write_json_f64(mut out, s.def_ws1.max_mana)
     }
     if s.def_ws2.pob_view_ehp > 0.0 {
         write_json_kv_sep(mut out, "pob_view_ehp_ws2", false); write_json_f64(mut out, s.def_ws2.pob_view_ehp)
         write_json_kv_sep(mut out, "phys_max_hit_ws2", false); write_json_f64(mut out, s.def_ws2.phys_max_hit)
+        write_json_kv_sep(mut out, "max_life_ws2", false); write_json_f64(mut out, s.def_ws2.max_life)
+        write_json_kv_sep(mut out, "max_es_ws2", false); write_json_f64(mut out, s.def_ws2.max_es)
+        write_json_kv_sep(mut out, "max_mana_ws2", false); write_json_f64(mut out, s.def_ws2.max_mana)
     }
     write_json_kv_sep(mut out, "boss_dps", false); write_json_f64(mut out, s.boss_dps)
     write_json_kv_sep(mut out, "clear_dps", false); write_json_f64(mut out, s.clear_dps)
