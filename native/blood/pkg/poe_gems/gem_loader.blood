@@ -2112,10 +2112,6 @@ fn read_json_str_map(c: std.json.Cursor, key: str) -> Map<str, str> fails { std.
     out
 }
 
-fn is_deprioritized_dump(filename: str) -> bool {
-    filename == "Sand_and_Blood.txt" || filename == "Sniper_Mark.txt"
-}
-
 fn is_ggpk_unrestricted_support(norm_name: str) -> bool {
     norm_name == "uruk's smelting"
 }
@@ -2237,7 +2233,7 @@ pub fn load_gem_db(poe2db_dir: str) -> GemDB needs { std.sys.Fs } fails { std.sy
     let entries = std.sys.Fs.list(poe2db_dir)?
     let filenames = Vec.new<str>()
     for e in entries {
-        if e.name.ends_with(".txt") && !is_deprioritized_dump(e.name) {
+        if e.name.ends_with(".txt") {
             filenames.push(e.name.clone())
         }
     }
