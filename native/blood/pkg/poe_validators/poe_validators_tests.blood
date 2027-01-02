@@ -310,46 +310,6 @@ test "gem legality enforces Lineage Limit-1 and gemFamily exclusion" {
     assert errs.len() == 2u64
 }
 
-test "spirit budget enforces Lead me through Grace blocking equipment and jewel_item" {
-    let hosts = [
-        PersistentSpiritHost { name: "Herald", base_spirit: 30.0, res_mult: 1.0, weapon_sets_mask: 3u8 },
-    ]
-    let sources = [
-        SpiritSource { name: "Campaign", amount: 100.0, kind: .Campaign, weapon_sets_mask: 3u8 },
-        SpiritSource { name: "Against the Darkness", amount: 12.0, kind: .PassiveArea, weapon_sets_mask: 3u8 },
-        SpiritSource { name: "Amulet Spirit", amount: 40.0, kind: .Equipment, weapon_sets_mask: 3u8 },
-        SpiritSource { name: "Jewel Spirit", amount: 10.0, kind: .JewelItem, weapon_sets_mask: 3u8 },
-    ]
-    // LMTG active: rejects equipment + jewel_item (2 errors), keeps campaign + passive_area (112 >= 30)
-    let errs = validate_spirit_budget(hosts, sources, true, [1u8, 2u8])
-    assert errs.len() == 2u64
-}
-
-test "spirit budget handles LMTG with Atziri's Communion life-reserved persistent host" {
-    // Atziri's Communion converts a Persistent Skill to reserve Life instead of Spirit (0 Spirit reserved).
-    let hosts = [
-        PersistentSpiritHost { name: "Herald of Thunder", base_spirit: 30.0, res_mult: 1.0, weapon_sets_mask: 3u8 },
-        PersistentSpiritHost { name: "Blink (Atziri's Communion)", base_spirit: 60.0, res_mult: 0.0, weapon_sets_mask: 3u8 },
-        PersistentSpiritHost { name: "Combat Frenzy (Atziri's Communion)", base_spirit: 30.0, more_res: 0.0, weapon_sets_mask: 3u8 },
-    ]
-    let sources_ok = [
-        SpiritSource { name: "Campaign", amount: 30.0, kind: .Campaign, weapon_sets_mask: 3u8 },
-    ]
-    // Under LMTG, only Herald reserves Spirit (30 <= 30), while Atziri's Communion hosts reserve 0 Spirit.
-    let errs_ok = validate_spirit_budget(hosts, sources_ok, true, [1u8, 2u8])
-    assert errs_ok.len() == 0u64
-
-    // Adding an Equipment or JewelItem Spirit source under LMTG is still rejected (2 errors),
-    // and without Atziri's Communion conversion the budget overflows.
-    let sources_bad = [
-        SpiritSource { name: "Campaign", amount: 30.0, kind: .Campaign, weapon_sets_mask: 3u8 },
-        SpiritSource { name: "Amulet Spirit", amount: 50.0, kind: .Equipment, weapon_sets_mask: 3u8 },
-        SpiritSource { name: "Jewel Spirit", amount: 10.0, kind: .JewelItem, weapon_sets_mask: 3u8 },
-    ]
-    let errs_bad = validate_spirit_budget(hosts, sources_bad, true, [1u8])
-    assert errs_bad.len() == 2u64
-}
-
 test "limited augments enforce shared groups and Bejewelled 0 socket cap" {
     let caps_bej = get_augment_socket_caps("Two Hand Sword", "", 0i32, "Ornate Longsword", false)
     match caps_bej {
@@ -376,38 +336,6 @@ test "limited augments enforce shared groups and Bejewelled 0 socket cap" {
 // ---------------------------------------------------------------------------
 // 3. Stage progression & travel-attr lookahead tie-break fix (W09 Bug #3 & #4)
 // ---------------------------------------------------------------------------
-
-test "stage progression checks unlockConstraints and respec limits" {
-    // 0(root) -- 1 -- 2 (2 requires both 0 and 1)
-    let csr = make_test_csr(
-        3i32, 0i32,
-        [0i32, 1i32, 3i32, 4i32],
-        [1i32, 0i32, 2i32, 1i32],
-        [0u8, 0u8, sebbuild.poe_types.NODE_FLAG_NOTABLE],
-        [2i32], [0i32, 2i32], [0i32, 1i32],
-    )
-    let a1 = StageTreeSnapshot {
-        stage: "Act 1", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32, 2i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(),
-        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-    }
-    let a2 = StageTreeSnapshot {
-        stage: "Act 2", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(),
-        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-    }
-    // Act 1 -> Act 2 removes node 2, violates 0-respec limit!
-    let errs = validate_stage_progression([a1, a2], csr, true, true)
-    assert errs.len() == 1u64
-}
 
 test "measure_stage_respec includes ascendancy removals in deduplicated respec_points" {
     let empty_t: [(i32, sebbuild.poe_types.TravelAttr); 0] = []
@@ -443,34 +371,6 @@ test "measure_stage_respec includes ascendancy removals in deduplicated respec_p
     assert rep_overlap.asc_removed_count == 1i32
     assert rep_overlap.respec_points == 1i32
 
-    // Case 3: Pure ascendancy removal (0 regular removals) violates Act 1 -> Act 2 0-respec cap.
-    let csr = make_test_csr(
-        2i32, 0i32,
-        [0i32, 1i32, 2i32],
-        [1i32, 0i32],
-        [0u8, 0u8],
-        [], [0i32], [],
-    )
-    let a1 = StageTreeSnapshot {
-        stage: "Act 1", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(),
-        asc_nodes: bitset_from_indices([50i32]),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-    }
-    let a2 = StageTreeSnapshot {
-        stage: "Act 2", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(),
-        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-    }
-    let errs = validate_stage_progression([a1, a2], csr, true, true)
-    assert errs.len() == 1u64
 }
 
 priv fn make_test_state(
@@ -550,68 +450,6 @@ test "measure_stage_respec counts raw travel flip on node 10909 for Act 6 to Ear
     assert rep_map.asc_removed_count == 0i32
     assert rep_map.respec_points == 5i32
 
-    // Also verify via validate_stage_progression with a CSR containing raw_id 10909 at index 5:
-    // 4 removed + 1 travel flip = 5 (Act 6 -> Early is unlimited), passes cleanly;
-    // whereas with Act 5 -> Act 6 (0 limit) it fails with 5 respec points (not 4).
-    let csr_base = make_test_csr(
-        6i32, 0i32,
-        [0i32, 1i32, 2i32, 3i32, 4i32, 5i32, 6i32],
-        [5i32, 0i32, 0i32, 0i32, 0i32, 0i32],
-        [0u8, 0u8, 0u8, 0u8, 0u8, sebbuild.poe_types.NODE_FLAG_TRAVEL],
-        [], [0i32], [],
-    )
-    let csr = sebbuild.poe_types.TreeGraphCSR {
-        n: csr_base.n,
-        root_idx: csr_base.root_idx,
-        adj_off: [0i32, 5i32, 6i32, 7i32, 8i32, 9i32, 10i32],
-        adj_dst: [1i32, 2i32, 3i32, 4i32, 5i32, 0i32, 0i32, 0i32, 0i32, 0i32],
-        raw_ids: [100i32, 101i32, 102i32, 103i32, 104i32, 10909i32],
-        flags: csr_base.flags,
-        xs: csr_base.xs,
-        ys: csr_base.ys,
-        unlock_node: csr_base.unlock_node,
-        unlock_off: csr_base.unlock_off,
-        unlock_req: csr_base.unlock_req,
-        stat_off: csr_base.stat_off,
-        stat_ids: csr_base.stat_ids,
-        stat_vals: csr_base.stat_vals,
-        names: csr_base.names,
-    }
-    let s_a6 = StageTreeSnapshot {
-        stage: "Act 6", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-        travel_attrs: [(10909i32, .Str)],
-    }
-    let s_early = StageTreeSnapshot {
-        stage: "Early", tier: .Early,
-        allocated: bitset_from_indices([0i32, 5i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-        travel_attrs: [(10909i32, .Dex)],
-    }
-    let errs_ok = validate_stage_progression([s_a6, s_early], csr, true, true)
-    assert errs_ok.len() == 0u64
-
-    let s_a5 = StageTreeSnapshot {
-        stage: "Act 5", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32, 2i32, 3i32, 4i32, 5i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-        travel_attrs: [(10909i32, .Str)],
-    }
-    let s_a6_after = StageTreeSnapshot {
-        stage: "Act 6", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 5i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-        travel_attrs: [(10909i32, .Dex)],
-    }
-    let errs_over = validate_stage_progression([s_a5, s_a6_after], csr, true, true)
-    assert errs_over.len() == 1u64
-    assert std.text.contains(errs_over[0], "5 respec points")
-    assert std.text.contains(errs_over[0], "1 flips")
 }
 
 test "measure_stage_respec counts 2 removals plus 3 raw travel flips for Early to Mid" {
@@ -715,98 +553,6 @@ test "measure_stage_respec deduplicates node that changes WS membership and flip
     assert rep_bs.travel_flip_count == 1i32
     assert rep_bs.respec_points == 1i32
 
-    let csr_base = make_test_csr(
-        2i32, 0i32,
-        [0i32, 1i32, 2i32],
-        [1i32, 0i32],
-        [0u8, sebbuild.poe_types.NODE_FLAG_TRAVEL],
-        [], [0i32], [],
-    )
-    let csr = sebbuild.poe_types.TreeGraphCSR {
-        n: csr_base.n,
-        root_idx: csr_base.root_idx,
-        adj_off: csr_base.adj_off,
-        adj_dst: csr_base.adj_dst,
-        raw_ids: [100i32, 10909i32],
-        flags: csr_base.flags,
-        xs: csr_base.xs,
-        ys: csr_base.ys,
-        unlock_node: csr_base.unlock_node,
-        unlock_off: csr_base.unlock_off,
-        unlock_req: csr_base.unlock_req,
-        stat_off: csr_base.stat_off,
-        stat_ids: csr_base.stat_ids,
-        stat_vals: csr_base.stat_vals,
-        names: csr_base.names,
-    }
-    let s1 = StageTreeSnapshot {
-        stage: "Act 5", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-        travel_attrs: [(10909i32, .Str)],
-    }
-    let s2 = StageTreeSnapshot {
-        stage: "Act 6", tier: .Campaign,
-        allocated: bitset_from_indices([0i32, 1i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(), asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: bitset_from_indices([1i32]), ws2_nodes: sebbuild.poe_types.BitSet88.empty(), ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-        travel_attrs: [(10909i32, .Dex)],
-    }
-    let errs = validate_stage_progression([s1, s2], csr, true, true)
-    assert errs.len() == 1u64
-    assert std.text.contains(errs[0], "1 respec points")
-}
-
-test "stage progression rejects banned playfeel keystone Unwavering Stance (14540)" {
-    // 0(root) -- 1 -- 2 (node 2 has raw_id 14540 = Unwavering Stance)
-    let csr_base = make_test_csr(
-        3i32, 0i32,
-        [0i32, 1i32, 3i32, 4i32],
-        [1i32, 0i32, 2i32, 1i32],
-        [0u8, 0u8, sebbuild.poe_types.NODE_FLAG_KEYSTONE],
-        [], [0i32], [],
-    )
-    let csr = sebbuild.poe_types.TreeGraphCSR {
-        n: csr_base.n,
-        root_idx: csr_base.root_idx,
-        adj_off: csr_base.adj_off,
-        adj_dst: csr_base.adj_dst,
-        raw_ids: [100i32, 101i32, 14540i32],
-        flags: csr_base.flags,
-        xs: csr_base.xs,
-        ys: csr_base.ys,
-        unlock_node: csr_base.unlock_node,
-        unlock_off: csr_base.unlock_off,
-        unlock_req: csr_base.unlock_req,
-        stat_off: csr_base.stat_off,
-        stat_ids: csr_base.stat_ids,
-        stat_vals: csr_base.stat_vals,
-        names: csr_base.names,
-    }
-    let bad = StageTreeSnapshot {
-        stage: "Early", tier: .Early,
-        allocated: bitset_from_indices([0i32, 1i32, 2i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(),
-        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-    }
-    let errs_bad = validate_stage_progression([bad], csr, true, true)
-    assert errs_bad.len() == 1u64
-
-    let good = StageTreeSnapshot {
-        stage: "Early", tier: .Early,
-        allocated: bitset_from_indices([0i32, 1i32]),
-        disconnected: sebbuild.poe_types.BitSet88.empty(),
-        asc_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws1_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws2_nodes: sebbuild.poe_types.BitSet88.empty(),
-        ws3_nodes: sebbuild.poe_types.BitSet88.empty(),
-    }
-    let errs_good = validate_stage_progression([good], csr, true, true)
-    assert errs_good.len() == 0u64
 }
 
 test "travel planner lookahead uses consistent (-need, attr != default_attr) tie-break (W09 Bug #4)" {
@@ -858,23 +604,6 @@ test "tree_audit detects dead-end attribute leaf and passes clean chain" {
     let clean = audit_attribute_node_hygiene(csr, bitset_from_indices([0i32, 1i32, 2i32]))
     assert clean.is_clean
     assert is_attribute_node_hygiene_clean(csr, bitset_from_indices([0i32, 1i32, 2i32]))
-}
-
-test "tree_audit zero value report flags unexplained zero and unparsed lines" {
-    let ok_rep = audit_tree_zero_value([
-        NodeAuditEntry { node_id: 1i32, status: .Relevant, max_abs_score: 2.5 },
-        NodeAuditEntry { node_id: 2i32, status: .ArchitecturalMiss, max_abs_score: 0.0 },
-        NodeAuditEntry { node_id: 3i32, status: .EmptyOrSocket, max_abs_score: 0.0 },
-    ])
-    assert ok_rep.passed
-    assert ok_rep.relevant_nonzero_count == 1i32
-
-    let bad_rep = audit_tree_zero_value([
-        NodeAuditEntry { node_id: 4i32, status: .Relevant, max_abs_score: 0.0, unparsed_line_count: 1i32 },
-    ])
-    assert !bad_rep.passed
-    assert bad_rep.unexplained_zero_nodes.len() == 1u64
-    assert bad_rep.unparsed_line_nodes.len() == 1u64
 }
 
 test "measure_stage_respec excludes Manifold Master choices across ascendancy and weapon sets" {

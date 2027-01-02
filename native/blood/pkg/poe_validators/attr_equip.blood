@@ -99,9 +99,6 @@ priv fn ws_in_mask(mask: u8, ws: u8) -> bool {
 /// PoE2 cumulative support attribute requirement: +5 per socketed support of that colour.
 pub const SUPPORT_ATTR_REQ_PER_GEM: i32 = 5i32
 
-/// Default weapon-set bitmask (WS1 | WS2).
-pub const WS_MASK_12: u8 = 3u8
-
 @derive(Copy, Eq)
 pub struct AttributeTriple {
     pub strength: f64 = 0.0,
@@ -126,14 +123,6 @@ pub fn AttributeTriple.add(a: AttributeTriple, b: AttributeTriple) -> AttributeT
         strength: a.strength + b.strength,
         dexterity: a.dexterity + b.dexterity,
         intelligence: a.intelligence + b.intelligence,
-    }
-}
-
-pub fn AttributeTriple.sub(a: AttributeTriple, b: AttributeTriple) -> AttributeTriple {
-    AttributeTriple {
-        strength: a.strength - b.strength,
-        dexterity: a.dexterity - b.dexterity,
-        intelligence: a.intelligence - b.intelligence,
     }
 }
 
