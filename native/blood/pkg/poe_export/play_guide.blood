@@ -159,9 +159,7 @@ fn play_row(
                     continue
                 }
                 let banner = p.skill.name.ends_with("Banner")
-                // Staying at the banner and moving all the time exclude each other.
-                let near = if moves { "" } else if zh { "（待在旗邊）" } else { " (stay near it)" }
-                glory.push(if zh { if banner { "插${nm}${near}" } else { "用${nm}" } } else if banner { "place ${nm}${near}" } else { "use ${nm}" })
+                glory.push(if zh { if banner { "插${nm}" } else { "用${nm}" } } else if banner { "place ${nm}" } else { "use ${nm}" })
             }
             .Travel => tail.push(if boss { if zh { "${nm}冷卻好就用" } else { "${nm} whenever ready" } }
                 else if zh { "怪群之間用${nm}趕路" } else { "${nm} between packs" }),

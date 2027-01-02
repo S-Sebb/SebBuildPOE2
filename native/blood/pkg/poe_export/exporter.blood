@@ -1972,10 +1972,8 @@ fn state_derived_description_with_items_and_tree(
         let colors = ["<rgb(255, 105, 105)>", "<rgb(105, 220, 135)>", "<rgb(255, 220, 110)>", "<rgb(110, 195, 255)>"]
         for k in if same { [3u64, 0u64, 1u64, 2u64] } else { [0u64, 1u64, 2u64, 3u64] } {
             if on_set[k].is_empty() { continue }
-            let holds = if k == 2u64 || (k < 2u64 && split_gear) { set_weapons(st, k, locale, zh_dict) } else { "" }
-            let shown = if !same || k == 2u64 { "${labels[k]}$holds" } else if is_zh { "技能（套裝 I、II 相同，全部設為共用）" } else { "Skills (Sets I and II are the same, assign all to both)" }
-            let hint = if same || one == 0u8 || k != one.to_u64() - 1u64 { "" } else if is_zh { "（平常都用這套）" } else { " (your normal set)" }
-            let label = if is_zh { "{${shown}${hint}：}" } else { "{${shown}${hint}:} " }
+            let shown = if !same || k == 2u64 { labels[k].clone() } else if is_zh { "技能（套裝 I、II 相同，全部設為共用）" } else { "Skills (Sets I and II are the same, assign all to both)" }
+            let label = if is_zh { "{${shown}：}" } else { "{${shown}:} " }
             let own = if k == 2u64 { own_set_three_passives(st) } else { 0u64 }
             let more = if own == 0u64 { "" } else if is_zh { "（另有 $own 個專屬天賦，見天賦樹）" } else if own == 1u64 { " (and 1 passive of its own, see the tree)" } else { " (and $own passives of its own, see the tree)" }
             set_rows.push("${colors[k]}${label}${std.text.join(on_set[k], sep)}$more")
