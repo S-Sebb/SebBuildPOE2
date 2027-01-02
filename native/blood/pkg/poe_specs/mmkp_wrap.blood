@@ -45,48 +45,6 @@ pub fn MmkpResources8.to_vec(r: MmkpResources8) -> Vec<f64> {
     v
 }
 
-pub fn MmkpResources8.from_slice(s: [f64]) -> Option<MmkpResources8> {
-    if s.len() != NUM_MMKP_RES8 {
-        return .None
-    }
-    .Some(MmkpResources8 {
-        fire_res: s[0u64],
-        cold_res: s[1u64],
-        light_res: s[2u64],
-        chaos_res: s[3u64],
-        str_req: s[4u64],
-        dex_req: s[5u64],
-        int_req: s[6u64],
-        spirit: s[7u64],
-    })
-}
-
-pub fn MmkpResources8.add(a: MmkpResources8, b: MmkpResources8) -> MmkpResources8 {
-    MmkpResources8 {
-        fire_res: a.fire_res + b.fire_res,
-        cold_res: a.cold_res + b.cold_res,
-        light_res: a.light_res + b.light_res,
-        chaos_res: a.chaos_res + b.chaos_res,
-        str_req: a.str_req + b.str_req,
-        dex_req: a.dex_req + b.dex_req,
-        int_req: a.int_req + b.int_req,
-        spirit: a.spirit + b.spirit,
-    }
-}
-
-pub fn MmkpResources8.scale2(r: MmkpResources8) -> MmkpResources8 {
-    MmkpResources8 {
-        fire_res: 2.0 * r.fire_res,
-        cold_res: 2.0 * r.cold_res,
-        light_res: 2.0 * r.light_res,
-        chaos_res: 2.0 * r.chaos_res,
-        str_req: 2.0 * r.str_req,
-        dex_req: 2.0 * r.dex_req,
-        int_req: 2.0 * r.int_req,
-        spirit: 2.0 * r.spirit,
-    }
-}
-
 pub struct MmkpCandidate {
     pub cand_id: str,
     pub group_idx: i32,
@@ -96,27 +54,6 @@ pub struct MmkpCandidate {
     pub limit_mask: u64 = 0u64,
     pub payload_a: i32 = -1i32,
     pub payload_b: i32 = -1i32,
-}
-
-pub fn MmkpCandidate.with_res8(
-    cand_id: str,
-    group_idx: i32,
-    value: f64,
-    cost: f64,
-    res: MmkpResources8,
-    limit_mask: u64,
-    payload_a: i32,
-) -> MmkpCandidate {
-    MmkpCandidate {
-        cand_id: cand_id.clone(),
-        group_idx: group_idx,
-        value: value,
-        cost: cost,
-        resources: MmkpResources8.to_vec(res),
-        limit_mask: limit_mask,
-        payload_a: payload_a,
-        payload_b: -1i32,
-    }
 }
 
 pub struct MmkpSolution {
