@@ -835,14 +835,14 @@ priv fn refit_measured_mapping(
     }
     if donors.is_empty() { return 0u64 }
     let trials = Vec.new<sebbuild.poe_types.BuildState>()
-    let evals = search_mapping_rotations(world, spec, stage, st, short, donors.view_of(), threads, mut trials)
+    let evals = search_mapping_rotations(world, spec, stage, st, short, pool.prev, donors.view_of(), threads, mut trials)
     evals += refit_attack_gear(world, spec, stage, st, mut pool)
     evals += refit_mapping_speed(world, spec, stage, st, short, mut pool)
     let (leader, rank) = measured_rank(world, spec, stage, mut pool)
     if rank < 2i32 && leader < pool.keys.len()
         && pool.keys[leader] != sebbuild.poe_opt_io.serialize_build_state_json(st) {
         let r = eval_state(world, spec, stage, pool.states[leader])
-        evals += 1u64 + search_mapping_rotations(world, spec, stage, pool.states[leader], r, donors.view_of(), threads, mut trials)
+        evals += 1u64 + search_mapping_rotations(world, spec, stage, pool.states[leader], r, pool.prev, donors.view_of(), threads, mut trials)
     }
     let anchor = st.clone()
     let score = short.clone()

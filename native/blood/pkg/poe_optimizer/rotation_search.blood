@@ -1284,7 +1284,8 @@ priv fn fit_mapping_skill(
 fn search_mapping_rotations(
     world: sebbuild.poe_sim.WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, st: sebbuild.poe_types.BuildState,
-    score: sebbuild.poe_types.SimResult, refit: [sebbuild.poe_types.BuildState], threads: u64,
+    score: sebbuild.poe_types.SimResult, prev: Option<sebbuild.poe_types.UnifiedStageResult>,
+    refit: [sebbuild.poe_types.BuildState], threads: u64,
     mut out: Vec<sebbuild.poe_types.BuildState>,
 ) -> u64 needs { std.tasks.Tasks } {
     let ctx = build_skill_opt_ctx(world, spec, stage, st, build_eval_snapshot(world, spec, stage, st, score), false)
@@ -1303,16 +1304,23 @@ fn search_mapping_rotations(
             if other_source && sebbuild.poe_gems.needs_frenzy(world.gems, world.gems.skills[id.to_u64()].name) { jobs.push((mask, id, false)) }
         }
     }
+    let evals = 0u64
+    let clears = Vec.new<u16>()
+    for id in ctx.eligible_skill_ids.view_of() {
+        let sk = world.gems.skills[id.to_u64()]
+        if sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(sk.name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
+            && sebbuild.poe_opt_skills_spirit.is_primary_candidate(st.items.view_of(), st.asc_nodes.view_of(), world.gems, sk, stage, ctx, false) { clears.push(id) }
+    }
+    let spared = spared_trees(world, spec, stage, prev, st, clears.view_of(), mut evals)
     let fits = if threads > 1u64 {
         meter_map<(u8, u16, bool), MappingFit>(world, stage, jobs.view_of(), |job| {
-            fit_mapping_skill(world, spec, stage, st, ctx, boss, refit, job.0, job.1, job.2)
+            fit_mapping_skill(world, spec, stage, spared_host(world, spared.view_of(), st, job.1), ctx, boss, refit, job.0, job.1, job.2)
         })
     } else {
         let serial = Vec.new<MappingFit>()
-        for (mask, id, dash) in jobs.view_of() { serial.push(fit_mapping_skill(world, spec, stage, st, ctx, boss, refit, mask, id, dash)) }
+        for (mask, id, dash) in jobs.view_of() { serial.push(fit_mapping_skill(world, spec, stage, spared_host(world, spared.view_of(), st, id), ctx, boss, refit, mask, id, dash)) }
         serial
     }
-    let evals = 0u64
     for fit in fits.view_of() {
         for t in fit.out.view_of() { out.push(t.clone()) }
         evals += fit.evals

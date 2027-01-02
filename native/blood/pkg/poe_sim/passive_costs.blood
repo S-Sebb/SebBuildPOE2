@@ -79,3 +79,21 @@ fn refuse_costly_passives(world: WorldContext, state: sebbuild.poe_types.BuildSt
         }
     }
 }
+
+/// Allocated passives with a drawback that starts to count once the build uses this skill.
+pub fn passives_against_skill(world: WorldContext, state: sebbuild.poe_types.BuildState, skill: sebbuild.poe_types.SkillSpec) -> Vec<i32> {
+    let out = Vec.new<i32>()
+    for list in [state.shared_nodes.view_of(), state.ws1_nodes.view_of(), state.ws2_nodes.view_of(), state.ws3_nodes.view_of()] {
+        for id in list {
+            let .Some(at) = world.costly_passives.by_id.lookup(id) else { continue }
+            let counts = for c in world.costly_passives.list[at.to_u64()].costs {
+                let hit = for t in c.when {
+                    if t.kind != .Item && skill.skill_types.has(t.skill_type) && (t.kind == .Has || !skill.is_persistent) { break true }
+                } else { false }
+                if hit { break true }
+            } else { false }
+            if counts && !out.contains(id) { out.push(id) }
+        }
+    }
+    out
+}

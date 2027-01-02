@@ -115,9 +115,9 @@ test "mapping contest still fits attacks when the boss gem is bound to both weap
         let score = eval_state(world, spec, stage, st)
         let serial = Vec.new<sebbuild.poe_types.BuildState>()
         let parallel = Vec.new<sebbuild.poe_types.BuildState>()
-        let n = search_mapping_rotations(world, spec, stage, st, score, [], 1u64, mut serial)
+        let n = search_mapping_rotations(world, spec, stage, st, score, .None, [], 1u64, mut serial)
         assert n > 0u64 && !serial.is_empty()
-        assert search_mapping_rotations(world, spec, stage, st, score, [], 4u64, mut parallel) == n
+        assert search_mapping_rotations(world, spec, stage, st, score, .None, [], 4u64, mut parallel) == n
         assert parallel.len() == serial.len()
         for i in 0u64..serial.len() {
             assert sebbuild.poe_opt_io.serialize_build_state_json(serial[i]) == sebbuild.poe_opt_io.serialize_build_state_json(parallel[i])

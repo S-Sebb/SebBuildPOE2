@@ -14312,7 +14312,7 @@ priv fn optimize_stage_from_seed(
     if !cfg.is_fast && !stage.is_campaign() && spec.build_id == "chayula_dagger" {
         let mapping = Vec.new<sebbuild.poe_types.BuildState>()
         pool.compare_mapping = true
-        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, [], opts.threads, mut mapping)
+        total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, prev_opt, [], opts.threads, mut mapping)
         benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
             opts.threads, mut cur_st, mut cur_res, mut pool)
         total_evals += mapping.len()
@@ -14434,7 +14434,7 @@ priv fn optimize_stage_from_seed(
         // every permitted one again before certifying the winner.
         if pool.compare_mapping {
             let mapping = Vec.new<sebbuild.poe_types.BuildState>()
-            total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, [], opts.threads, mut mapping)
+            total_evals += search_mapping_rotations(world, spec, stage, cur_st, cur_res, prev_opt, [], opts.threads, mut mapping)
             benchmark_finalists(world, spec, stage, prev_opt, bundle, mapping.view_of(), frontier,
                 opts.threads, mut cur_st, mut cur_res, mut pool)
             total_evals += mapping.len()
