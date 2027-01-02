@@ -15312,7 +15312,7 @@ priv fn optimize_stage_from_seed(
     total_evals += challenge_final_loadout(world, asc_meta, bundle, kw_table, ci_incompat, ci_idx,
         spec, stage, prev_opt, t0, checks_ms, opts, p7_imp_eps, short, mut pool, mut out_st, mut out_res, mut checks)
     stage.damage_benchmark = .None
-    if !opts.fast {
+    {
         let repair = StageTimer.start(world, stage)
         let (repaired, n) = make_campaign_last(world, spec, stage, bundle, kw_table, prev_opt, opts.threads, mut pool, mut out_st)
         total_evals += n

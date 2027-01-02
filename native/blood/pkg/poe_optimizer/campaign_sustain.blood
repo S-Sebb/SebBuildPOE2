@@ -12,8 +12,6 @@ priv const LAST_WORK_MS: u64 = 15000u64
 // A support with a long cooldown saves Mana by leaving the character standing.
 priv const LAST_KEEP: f64 = 0.70
 priv const LAST_EHP: f64 = 0.85
-// Of the objective, for a build that stays without a repair. An error costs 2.
-priv const LAST_PENALTY: f64 = 1.0
 
 priv struct LastTrial {
     state: sebbuild.poe_types.BuildState,
@@ -105,7 +103,7 @@ priv fn lasting_trial(
     if !stage_gates_met(t, r, stage) || !polish_keeps(stage, from, base, floor, t, r)
         || dead_passive_count(world, spec, bundle, kw, t) > dead { return .None }
     let (gap, clear) = sebbuild.poe_sim.campaign_start_gap(world, spec, stage, t)
-    .Some(LastTrial { state: t.clone(), gap, clear, score: lasting_score(r, clear), short: r })
+    .Some(LastTrial { state: t.clone(), gap: gap + sebbuild.poe_sim.campaign_window_gap(r), clear, score: lasting_score(r, clear), short: r })
 }
 
 priv fn push_distinct(mut out: Vec<LastTrial>, t: LastTrial) {
@@ -174,6 +172,7 @@ fn make_campaign_last(
     let score = eval_state(world, spec, stage, st)
     if !score.legal { return (.None, 1u64) }
     let (gap, clear) = sebbuild.poe_sim.campaign_shortfall(world, spec, stage, st)
+    gap += sebbuild.poe_sim.campaign_window_gap(score)
     if gap <= 0.0 { return (.None, 2u64) }
     let floor = polish_floor(stage, score)
     floor.ehp = LAST_EHP * score.sim_ehp_min
@@ -186,6 +185,7 @@ fn make_campaign_last(
     let work = WorkLimit.start(world, stage, LAST_WORK_MS)
     let beam: Vec<LastTrial> = [LastTrial { state: st.clone(), short: score.clone(), gap, clear, score: lasting_score(score, clear) }]
     let best: Option<LastTrial> = .None
+    let from = st.clone()
     let nearest = gap
     for _ in 0i32..LAST_STEPS {
         if work.spent(world) { break }
@@ -222,7 +222,19 @@ fn make_campaign_last(
         let _ = lasting_scan(world, spec, stage, bundle, kw, prev, floor, least_clear, dead, st, score, [b.clone()], mut best, mut evals)
         if best is .Some(now) { if now.score <= b.score { break } }
     }
-    let .Some(b) = best else { return (.None, evals) }
+    let .Some(b) = best else {
+        // No repair within the floors. Another finalist that lasts takes its place.
+        let lasting = pool.clone()
+        require_lasting(world, spec, threads, mut lasting)
+        let strict = lasting.scoring_stage.clone()
+        let kept = score.clone()
+        if !reselect_measured(world, spec, strict, mut lasting, mut st, mut kept) || !kept.legal {
+            st = from
+            return (.None, evals)
+        }
+        pool = lasting
+        return (.Some(eval_state(world, spec, stage, st)), evals)
+    }
     st = b.state.clone()
     pool.states.push(st.clone())
     require_lasting(world, spec, threads, mut pool)
@@ -230,7 +242,7 @@ fn make_campaign_last(
 }
 
 // Search starts compare their finished stages by objective. Put them on one scale:
-// the Clear a player gets, and a build that stops halfway behind one that does not.
+// the Clear a player gets. A build that runs dry is not legal and stays behind all others.
 fn score_lasting_result(stage: sebbuild.poe_types.StageSpec, measured: bool, mut r: sebbuild.poe_types.SimResult) {
     if !stage.is_campaign() || !r.legal { return }
     // The rounds after a repair already score the replayed Clear.
@@ -238,7 +250,6 @@ fn score_lasting_result(stage: sebbuild.poe_types.StageSpec, measured: bool, mut
         r.objective += sebbuild.poe_mechanics.UNIFIED_CLEAR_WEIGHT
             * (std.f64.ln(std.f64.max(1.0, r.clear_dps)) - std.f64.ln(std.f64.max(1.0, r.searched_clear())))
     }
-    if !r.sustain_warnings.is_empty() { r.objective -= LAST_PENALTY }
 }
 
 // Measure what was retained so far again. Scores taken without the replays must not

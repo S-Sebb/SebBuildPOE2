@@ -235,9 +235,10 @@ pub fn enforce_final_sustain_cached(
     if !sim.legal { return }
     if stage.is_campaign() {
         if !stage.must_last { return }
-        let (gap, clear) = campaign_shortfall(world, spec, stage, state)
+        // The fights are already there, so a build that fails one needs no replay.
+        let (gap, clear): (f64, f64) = if campaign_window_gap(sim) > 0.0 { (1.0, 0.0) } else { campaign_shortfall(world, spec, stage, state) }
         if gap > 0.0 {
-            sim.legality_errors.push("Mana or Life does not last through the campaign pack replays")
+            sim.legality_errors.push("Mana or Life does not last through the campaign boss fight and pack replays")
             sim.legal = false
             sim.objective = 0.0
             return
@@ -263,8 +264,8 @@ pub fn enforce_final_sustain_cached(
 
 // The damage to show for a finished stage, from the replays that score a legal endgame
 // stage. The search's samples are too short to show whether Mana and Life last, so their
-// damage is not a result. Campaign stages keep their objective and legality from the
-// samples, and list the replays they do not sustain.
+// damage is not a result. Campaign stages keep their objective from the samples. One whose
+// Mana or Life runs out in a replay or against the boss is not legal.
 pub fn show_measured_damage(
     world: WorldContext, spec: sebbuild.poe_types.BuildSpec,
     stage: sebbuild.poe_types.StageSpec, state: sebbuild.poe_types.BuildState,
@@ -279,6 +280,13 @@ pub fn show_measured_damage(
     if !stage.is_campaign() { return }
     sim.clear_window_dps = searched
     sim.sustain_warnings = campaign_failures(world, spec, stage, state)
+    if sim.boss_oom_events > 0i32 { sim.sustain_warnings.push("boss: ${sim.boss_oom_events} casts without Mana") }
+    if sim.clear_oom_events > 0i32 && sim.sustain_warnings.is_empty() { sim.sustain_warnings.push("short clear: ${sim.clear_oom_events} casts without Mana") }
+    if !sim.sustain_warnings.is_empty() {
+        sim.legality_errors.push("Mana or Life runs out without a flask. ${std.text.join(sim.sustain_warnings, "; ")}")
+        sim.legal = false
+        sim.objective = 0.0
+    }
     // As for a scored endgame stage, see `evaluate_hydrated_windows`.
     sim.clear_timeline.frenzy_wait_s = measured.frenzy_wait_s
     sim.clear_timeline.min_ordinary_packs = measured.min_ordinary_packs
@@ -320,6 +328,12 @@ pub fn SustainCase.gap(c: SustainCase, stage: sebbuild.poe_types.StageSpec, r: s
     layout_gap(tl) + std.f64.max(0.0, 1.0 - tl.targets_killed.to_f64() / goal)
         + (if tough { 0.0 } else { 0.05 + 1.0 - r.sim_ehp_min / stage.min_pob_ehp })
         + (if tl.mana_settles { 0.0 } else { 0.1 }) + (if tl.es_cost_ok && tl.ward_cost_ok { 0.0 } else { 0.5 })
+}
+
+// The same for the fight against the boss and the short window, 0 when no cast fails there.
+pub fn campaign_window_gap(r: sebbuild.poe_types.SimResult) -> f64 {
+    (if r.boss_oom_events > 0i32 { layout_gap(r.boss_timeline) } else { 0.0 })
+        + (if r.clear_oom_events > 0i32 { layout_gap(r.clear_timeline) } else { 0.0 })
 }
 
 // How far a campaign build is from lasting (0 when every layout passes), and its shown
