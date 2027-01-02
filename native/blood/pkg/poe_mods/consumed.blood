@@ -389,6 +389,7 @@ fn gear_benefit_rows() -> Vec<StatRow> {
         glob("on_kill_effects_occur_twice", sebbuild.poe_types.STAT_ON_KILL_TWICE),
         glob("hit_damage_immobilisation_multiplier_+%", sebbuild.poe_types.STAT_FREEZE_BUILDUP_INC), glob("hit_damage_immobilisation_multiplier_+%", sebbuild.poe_types.STAT_STUN_BUILDUP_INC),
         glob("curse_effect_on_self_+%", sebbuild.poe_types.STAT_CURSE_EFFECT_ON_SELF), glob("immune_to_curses", sebbuild.poe_types.STAT_IMMUNE_TO_CURSES), scaled("you_are_cursed_with_despair", sebbuild.poe_types.STAT_SELF_DESPAIR, 49.0),
+        glob("movement_velocity_+%_per_frenzy_charge", sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY),
         // Only Frenzy Charges are limited by how fast they are gained. A random Charge is one in three.
         glob("chance_to_gain_1_more_charge_%", sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT), scaled("chance_to_gain_1_more_random_charge_%", sebbuild.poe_types.STAT_EXTRA_FRENZY_CHARGE_CHANCE_PCT, 1.0 / 3.0),
         glob("base_armour_%_applies_to_chaos_damage", sebbuild.poe_types.STAT_ARMOUR_TO_CHAOS), glob("ignore_armour_movement_penalties", sebbuild.poe_types.STAT_IGNORE_ARMOUR_MS_PENALTY),

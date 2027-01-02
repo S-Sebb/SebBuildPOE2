@@ -8261,6 +8261,7 @@ priv fn run_template_timeline_impl(
         heavy_stun_immunity_s: 0.0,
         reads_target_ailments: sup_meta.gains.fire_vs_ignited > 0.0 || tpl.has_yoke_of_suffering || tpl.flat_vs_ailment != [0.0, 0.0, 0.0, 0.0, 0.0, 0.0] || tpl.inc_vs_ailment != [0.0, 0.0, 0.0, 0.0],
         lines: live_lines(ws_stats, sup_meta.lucky_when_surrounded),
+        walk_per_frenzy: ws_stats.stats.get(sebbuild.poe_types.STAT_MOVE_SPEED_PER_FRENZY),
         on_kills: sebbuild.poe_sim_timeline.KillBonus {
             damage: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_KILLED_RECENTLY_DMG),
             damage_bleeding: ws_stats.stats.get(sebbuild.poe_types.STAT_TREE_STAT_KILLED_BLEEDING_RECENTLY_DMG),

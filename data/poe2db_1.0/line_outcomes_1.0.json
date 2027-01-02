@@ -486,7 +486,7 @@
     "#% increased movement speed": {"state": "modelled", "via": "parser", "scope": "player", "stat_ids": ["base_movement_velocity_+%"]},
     "#% increased movement speed penalty while readied": {"state": "unsupported_drawback", "reason": "Ignored: Readied movement penalty.", "stat_ids": ["movement_speed_penalty_+%_while_performing_ready_stance"]},
     "#% increased movement speed per # spirit, up to a maximum of #%": {"state": "unsupported_benefit", "reason": "Not credited."},
-    "#% increased movement speed per frenzy charge": {"state": "unsupported_benefit", "stat_ids": ["movement_velocity_+%_per_frenzy_charge"], "reason": "Not credited."},
+    "#% increased movement speed per frenzy charge": {"state": "modelled", "via": "parser", "scope": "on the way, with the Frenzy Charges held", "stat_ids": ["movement_velocity_+%_per_frenzy_charge"]},
     "#% increased movement speed when on full life": {"state": "unsupported_benefit", "reason": "Full Life uptime is not assumed.", "stat_ids": ["movement_velocity_+%_when_on_full_life"]},
     "#% increased movement speed when on low life": {"state": "unsupported_benefit", "stat_ids": ["movement_velocity_+%_when_on_low_life"], "reason": "Not credited."},
     "#% increased movement speed while in stealth": {"state": "unsupported_benefit", "stat_ids": ["movement_speed_+%_while_in_stealth"], "reason": "Not credited."},

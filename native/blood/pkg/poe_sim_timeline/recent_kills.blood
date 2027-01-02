@@ -76,6 +76,6 @@ fn live_replay(st: TimelineState, cfg: TimelineConfig, t: f64) -> PackReplay {
 }
 
 fn walk_speed_pct(st: TimelineState, cfg: TimelineConfig, t: f64) -> f64 {
-    cfg.move_speed_pct + (if st.has_onslaught(t) { 10.0 } else { 0.0 })
+    cfg.move_speed_pct + (if st.has_onslaught(t) { 10.0 } else { 0.0 }) + cfg.walk_per_frenzy * st.frenzy.to_f64()
         + (if cfg.on_kills.walk == 0.0 || st.recent_kills(t) == 0i32 { 0.0 } else { cfg.on_kills.walk })
 }
