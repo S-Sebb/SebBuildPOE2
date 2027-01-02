@@ -497,3 +497,26 @@ test "Parry weapons are known by their lines, in one sentence or three" {
     one.unique_lines = ["Engage applies Parried on Hit while in Off-hand"]
     assert applies_parried(one) && !keeps_parried(one)
 }
+
+// Workers take free ids in parallel branches, and a merge keeps both lines without a conflict.
+test "no two stats share an id" {
+    provide { std.sys.SystemFs } {
+        let path = ""
+        for up in ["pkg/", "", "../", "../../pkg/", "native/blood/pkg/"] {
+            let here = "${up}poe_types/stat_keys.blood"
+            if path == "" && std.sys.Fs.exists(here)? { path = here }
+        }
+        let owner = std.Map.new<str, str>()
+        let wrong = Vec.new<str>()
+        for line in std.sys.Fs.read_text(path)?.lines() {
+            if !line.starts_with("pub const STAT_") || !line.contains(": u16 = ") { continue }
+            let p = line.split(": u16 = ")
+            let name = p[0u64].clone()
+            let id = p[1u64].split("u16")[0u64].clone()
+            let first = owner.get(id) ?? ""
+            if first == "" { owner.insert(id, name) } else { wrong.push("${id}: ${first} and ${name}") }
+        }
+        assert owner.len() > 600u64
+        std.test.assert_eq(std.text.join(wrong, "\n"), wrong.len(), 0u64)
+    }
+}
