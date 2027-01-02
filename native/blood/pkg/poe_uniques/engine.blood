@@ -1019,7 +1019,7 @@ pub fn synthesize_unique_variants(
 
 // Atziri's Splendour rolls one of four types, each a line of its own
 // (stat_descriptions_1.0.tsv:180-189, uniques_1.0.json). Assumption: each costs the listed price, as
-// no source prices them apart. The last variant becomes four.
+// no source prices them apart, and so does every Spirit of Rite of Passage. The last variant becomes four.
 priv fn name_socketable_type(mut out: Vec<UniqueVariant>) {
     let any = "[Random socketable equipment type]"
     let last = out.len() - 1u64
