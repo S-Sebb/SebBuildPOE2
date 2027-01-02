@@ -560,13 +560,7 @@ pub fn skill_min_req_lv(sk: sebbuild.poe_types.SkillSpec) -> i32 {
 }
 
 pub fn is_skill_allowed_by_lists(name: str, allowed: [str], banned: [str]) -> bool {
-    if allowed.len() > 0u64 && !contains_str(allowed, name) {
-        return false
-    }
-    if contains_str(banned, name) || (contains_str(banned, "Dagger Stab") && sebbuild.poe_types.is_dagger_stab(name)) {
-        return false
-    }
-    true
+    (allowed.is_empty() || sebbuild.poe_types.skill_listed(allowed, name)) && !sebbuild.poe_types.skill_listed(banned, name)
 }
 
 priv fn has_skill_type_name(

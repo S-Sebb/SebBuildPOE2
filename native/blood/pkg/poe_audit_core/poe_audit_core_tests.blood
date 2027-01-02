@@ -3227,15 +3227,23 @@ test "all three observed damage floors are inclusive and Expedition failed casts
     assert has_code(clean.view_of(), "FAILED_CASTS")
 }
 
-test "Chayula rejects Dagger Stab clear even without a saved stage spec" {
+test "A banned clear skill is rejected under any of its names and only as a clear skill" {
     let sr = make_clean_stage(9i32, "Late", .Late)
-    sr.state.build_id = "chayula_dagger"
+    let ctx = StageAuditContext {
+        stage_spec: .Some(sebbuild.poe_types.StageSpec {
+            stage_num: 9i32, name: "Late", tier: .Late, char_lv: 95i32,
+            passive_budget: 4i32, asc_pts: 8i32, ilvl_cap: 82i32, max_support_tier: 5i32,
+            allow_lineage: true, max_links: 6i32, budget_cap_div: .None,
+            require_ele_res_cap: false, min_pob_ehp: 0.0, max_respec_from_prev: .None,
+            banned_clear_skills: ["Dagger Stab"],
+        }),
+    }
     sr.state.primary_boss_skill = "Dagger Stab"
     let ok = Vec.new<sebbuild.poe_types.AuditFinding>()
-    audit_pillar_1_legality(sr, StageAuditContext {}, mut ok)
-    assert !has_code(ok.view_of(), "DISALLOWED_BOSS_SKILL")
+    audit_pillar_1_legality(sr, ctx, mut ok)
+    assert !has_code(ok.view_of(), "DISALLOWED_BOSS_SKILL") && !has_code(ok.view_of(), "DISALLOWED_CLEAR_SKILL")
     sr.state.primary_clear_skill = "PlayerDefaultDaggerDagger"
     let bad = Vec.new<sebbuild.poe_types.AuditFinding>()
-    audit_pillar_1_legality(sr, StageAuditContext {}, mut bad)
+    audit_pillar_1_legality(sr, ctx, mut bad)
     assert has_critical_code(bad.view_of(), "DISALLOWED_CLEAR_SKILL")
 }

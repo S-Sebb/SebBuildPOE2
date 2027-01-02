@@ -12850,13 +12850,6 @@ priv fn pob_primary_hit_evasion(
     true
 }
 
-priv fn role_list_contains(names: [str], key: str) -> bool {
-    for name in names {
-        if sebbuild.poe_types.norm_key(name) == key { return true }
-    }
-    false
-}
-
 // Search scores a single skill in both roles before pairing the best
 // candidates. Apply role lists only when replaying or publishing a stage.
 pub fn enforce_final_skill_roles(
@@ -12876,9 +12869,7 @@ pub fn enforce_final_skill_roles(
                 if !hint.is_empty() && key != sebbuild.poe_types.norm_key(hint) {
                     sim.legality_errors.push("Primary ${role} skill ${hint} is not enabled on the skill bar")
                 }
-                // Older snapshots predate the clear restriction.
-                if (!boss && state.build_id == "chayula_dagger" && sebbuild.poe_types.is_dagger_stab(eq.name))
-                    || (!allowed.is_empty() && !role_list_contains(allowed, key)) || role_list_contains(banned, key) {
+                if (!allowed.is_empty() && !sebbuild.poe_types.skill_listed(allowed, eq.name)) || sebbuild.poe_types.skill_listed(banned, eq.name) {
                     sim.legality_errors.push("Primary ${role} skill ${eq.name} is not allowed in stage ${stage.stage_num}")
                 }
             },

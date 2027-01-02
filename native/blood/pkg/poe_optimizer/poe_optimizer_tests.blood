@@ -6404,11 +6404,9 @@ test "Chayula rejects Dagger Stab clear aliases and keeps boss use" {
             st.primary_clear_skill = name.clone()
             st.skills[1u64].name = name.clone()
             assert !sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(name, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
-            let stale = stage.clone()
-            stale.banned_clear_skills = ["Shadow Assault"]
-            assert !stage_primary_skills_allowed_opt(st, stale)
+            assert !stage_primary_skills_allowed_opt(st, stage)
             let blocked = sr.sim.clone()
-            sebbuild.poe_sim.enforce_final_skill_roles(stale, st, mut blocked)
+            sebbuild.poe_sim.enforce_final_skill_roles(stage, st, mut blocked)
             assert !blocked.legal && blocked.objective == 0.0
         }
     }

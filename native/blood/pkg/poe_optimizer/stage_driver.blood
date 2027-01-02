@@ -410,24 +410,8 @@ fn build_initial_seed_and_carry(
 // Phase 1: Ascendancy -> Active skills -> Supports -> Spirit -> Utility
 // ---------------------------------------------------------------------------
 
-priv fn skill_in_allowed_list_opt(name: str, allowed: [str]) -> bool {
-    if allowed.is_empty() { return true }
-    let nk = sebbuild.poe_types.norm_key(name)
-    for a in allowed {
-        if sebbuild.poe_types.norm_key(a) == nk { return true }
-    }
-    false
-}
-
 priv fn skill_allowed_and_not_banned_opt(name: str, allowed: [str], banned: [str]) -> bool {
-    if !skill_in_allowed_list_opt(name, allowed) {
-        return false
-    }
-    let nk = sebbuild.poe_types.norm_key(name)
-    for b in banned {
-        if sebbuild.poe_types.norm_key(b) == nk { return false }
-    }
-    true
+    sebbuild.poe_opt_skills_spirit.is_skill_allowed_by_lists(name, allowed, banned)
 }
 
 fn stage_primary_skills_allowed_opt(
@@ -435,7 +419,6 @@ fn stage_primary_skills_allowed_opt(
     stage: sebbuild.poe_types.StageSpec,
 ) -> bool {
     if st.primary_boss_skill.is_empty() || st.primary_clear_skill.is_empty() { return false }
-    if st.build_id == "chayula_dagger" && sebbuild.poe_types.is_dagger_stab(st.primary_clear_skill) { return false }
     skill_allowed_and_not_banned_opt(st.primary_boss_skill, stage.allowed_boss_skills.view_of(), stage.banned_boss_skills.view_of())
         && skill_allowed_and_not_banned_opt(st.primary_clear_skill, stage.allowed_clear_skills.view_of(), stage.banned_clear_skills.view_of())
 }

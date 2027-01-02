@@ -235,6 +235,15 @@ pub fn is_dagger_stab(name: str) -> bool {
     }
 }
 
+/// Is a skill on a stage's list of allowed or banned skills, under any of its names?
+pub fn skill_listed(list: [str], name: str) -> bool {
+    let key = norm_key(name)
+    for x in list {
+        if norm_key(x) == key || (is_dagger_stab(x) && is_dagger_stab(name)) { return true }
+    }
+    false
+}
+
 // Weapon-granted default attacks (including Parry) verified against Priority-1
 // data/poe2db_1.0/ (Dagger_Stab.txt:59-61, Sword_Slash.txt:36-42,
 // Stoicism_II.txt:244-265,293-296, Two_Hand_Swords.txt:199,302).
